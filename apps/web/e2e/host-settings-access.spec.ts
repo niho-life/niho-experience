@@ -13,6 +13,7 @@ test.beforeAll(async () => {
     resolve: { alias: {
       "@": fileURLToPath(new URL("../src", import.meta.url)),
       "next/image": fileURLToPath(new URL("./fixtures/host-settings-image.ts", import.meta.url)),
+      "next/navigation": fileURLToPath(new URL("./fixtures/host-settings-navigation.ts", import.meta.url)),
     } },
     define: { "process.env.NODE_ENV": JSON.stringify("development") },
     build: {

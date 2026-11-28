@@ -251,8 +251,8 @@ describe("PostgreSQL booking transaction", { skip: databaseUrl === undefined }, 
       // The same device subscribed again by another user: it is theirs now, failures forgotten.
       await store.save({ hostIdentityId: "user-b", connectionId: "conn-b", endpoint: phone, ...keys, deviceLabel: "iphone" });
       assert.equal(await store.has("user-a", phone), false);
-      const rows = await pool.query<{ failure_count: number; member_identity_id: string }>("SELECT failure_count, member_identity_id FROM host_push_subscriptions WHERE endpoint=$1", [phone]);
-      assert.deepEqual(rows.rows[0], { failure_count: 0, member_identity_id: "user-b" });
+      const rows = await pool.query<{ failure_count: number; host_identity_id: string }>("SELECT failure_count, host_identity_id FROM host_push_subscriptions WHERE endpoint=$1", [phone]);
+      assert.deepEqual(rows.rows[0], { failure_count: 0, host_identity_id: "user-b" });
 
       assert.equal((await store.recipients("provider-a", recent)).length, 2);
       assert.equal((await store.recipients("provider-a", new Date(Date.now() + 60_000))).length, 0);

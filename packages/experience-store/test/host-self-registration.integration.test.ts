@@ -69,11 +69,11 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
       );
       const member = (await pool.query("SELECT role, active FROM provider_memberships WHERE provider_id = $1 AND member_identity_id = $2", [result.providerId, result.hostAccountId])).rows;
       assert.deepEqual(member.map((row) => [row.role, row.active]), [["OWNER", true]]);
-      const record = (await pool.query("SELECT member_identity_id, host_terms_version, host_terms_accepted_at FROM experience_provider_self_registrations WHERE provider_id = $1", [result.providerId])).rows[0]!;
+      const record = (await pool.query("SELECT host_account_id, host_terms_version, host_terms_accepted_at FROM experience_provider_self_registrations WHERE provider_id = $1", [result.providerId])).rows[0]!;
       assert.deepEqual([record.host_account_id, record.host_terms_version, (record.host_terms_accepted_at as Date).toISOString()], [result.hostAccountId, "host-terms-2026-11-28", at(MINUTE)]);
 
       // The address waits for its link and is never a sign-in address.
-      const pending = (await pool.query("SELECT member_identity_id, email FROM host_notification_address_confirmations")).rows;
+      const pending = (await pool.query("SELECT host_account_id, email FROM host_notification_address_confirmations")).rows;
       assert.deepEqual(pending.map((row) => [row.host_account_id, row.email]), [[result.hostAccountId, "Tea@Example.com"]]);
       assert.equal((await pool.query("SELECT 1 FROM outbox_messages WHERE topic = 'host.mail.address_confirmation' AND provider_id = $1", [result.providerId])).rowCount, 1);
       assert.equal(await count(pool, "host_notification_addresses"), 0);
