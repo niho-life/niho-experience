@@ -4,7 +4,8 @@ export const GA4_CONSENT_STORAGE_KEY = "niho-experience-ga4-consent-v1";
 export const GA4_CONSENT_RETENTION_MS = 180 * 24 * 60 * 60 * 1000;
 export const GA4_COOKIE_EXPIRES_SECONDS = 60 * 24 * 60 * 60;
 export const GA4_COOKIE_PREFIX = "niho_experience";
-export const ANALYTICS_PREFERENCES_EVENT = "niho:open-analytics-preferences";
+export const ANALYTICS_CHOICE_REQUEST_EVENT = "niho:request-analytics-choice";
+export const ANALYTICS_CHOICE_CHANGE_EVENT = "niho:analytics-choice-change";
 
 type ConsentState = "granted" | "denied";
 export type Ga4ConsentDefault = Readonly<{
@@ -54,13 +55,13 @@ export function createGa4ConsentChoiceStore(storage: Ga4ConsentStorage) {
   };
 }
 
-/** Basic consent mode: this is sent only after an affirmative choice and before the Google tag is loaded. */
+/** Analytics is enabled by default; advertising and personalization remain disabled. */
 export function ga4ConsentDefaults(): Ga4ConsentDefault {
   return {
     ad_storage: "denied",
     ad_user_data: "denied",
     ad_personalization: "denied",
-    analytics_storage: "denied",
+    analytics_storage: "granted",
   };
 }
 
@@ -98,7 +99,7 @@ export function serializeGa4Consent(choice: Ga4ConsentChoice, now = Date.now()):
 }
 
 export function shouldLoadGa4(choice: Ga4ConsentChoice | null, doNotTrack: string | null | undefined): boolean {
-  return choice === "granted" && doNotTrack !== "1" && doNotTrack !== "yes";
+  return choice !== "denied" && doNotTrack !== "1" && doNotTrack !== "yes";
 }
 
 /** Cookie deletion must wait until the browser's persisted consent has hydrated. */

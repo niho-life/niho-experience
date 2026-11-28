@@ -1,11 +1,11 @@
 "use client";
 
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Suspense, useEffect, useRef, useSyncExternalStore } from "react";
 import { doNotTrackEnabled, sanitizeUmamiPayload } from "@/lib/analytics";
-import { LocalizedLink as Link } from "@/components/LocalizedLink";
 import {
-  ANALYTICS_PREFERENCES_EVENT,
+  ANALYTICS_CHOICE_CHANGE_EVENT,
+  ANALYTICS_CHOICE_REQUEST_EVENT,
   GA4_CONSENT_STORAGE_KEY,
   GA4_COOKIE_SETTINGS,
   createGa4ConsentChoiceStore,
@@ -21,7 +21,6 @@ import { createGtagQueue, type GtagCommand } from "@/lib/ga4-queue";
 
 const EXPERIENCE_ORIGIN = "https://travel.niho.life";
 const GA4_SCRIPT_ID = "niho-experience-ga4-tracker";
-const GA4_CONSENT_CHANGE_EVENT = "niho:ga4-consent-change";
 const MEASUREMENT_ID = /^G-[A-Za-z0-9]{4,24}$/;
 const consentChoiceStore = createGa4ConsentChoiceStore({
   getItem: (key) => window.localStorage.getItem(key),
@@ -115,7 +114,7 @@ function installGoogleTag(measurementId: string, page: SafePageView, pageReferre
   Reflect.set(window, ga4DisabledFlag(measurementId), false);
   if (!configured) {
     window.__nihoGa4MeasurementId = measurementId;
-    // Basic mode: set all consent defaults to denied, then grant analytics only after the visitor opted in.
+    // The Japan-market default enables analytics while keeping advertising and personalization disabled.
     gtag("consent", "default", ga4ConsentDefaults());
     gtag("js", new Date());
     gtag("consent", "update", {
@@ -159,7 +158,7 @@ function readChoice(): Ga4ConsentChoice | null {
 
 function saveChoice(choice: Ga4ConsentChoice): void {
   consentChoiceStore.save(choice);
-  window.dispatchEvent(new Event(GA4_CONSENT_CHANGE_EVENT));
+  window.dispatchEvent(new CustomEvent(ANALYTICS_CHOICE_CHANGE_EVENT, { detail: choice }));
 }
 
 function subscribeToChoice(onChange: () => void): () => void {
@@ -168,10 +167,10 @@ function subscribeToChoice(onChange: () => void): () => void {
     onChange();
   };
   window.addEventListener("storage", onStorage);
-  window.addEventListener(GA4_CONSENT_CHANGE_EVENT, onChange);
+  window.addEventListener(ANALYTICS_CHOICE_CHANGE_EVENT, onChange);
   return () => {
     window.removeEventListener("storage", onStorage);
-    window.removeEventListener(GA4_CONSENT_CHANGE_EVENT, onChange);
+    window.removeEventListener(ANALYTICS_CHOICE_CHANGE_EVENT, onChange);
   };
 }
 
@@ -182,17 +181,21 @@ function AnalyticsConsentAndPageMeasurement({ measurementId }: { measurementId: 
   const lastLocation = useRef<string | null>(null);
   const ready = useSyncExternalStore(subscribeToBrowserReady, getBrowserReadySnapshot, getServerBrowserReadySnapshot);
   const choice = useSyncExternalStore(subscribeToChoice, readChoice, getServerConsentSnapshot);
-  const [preferencesOpen, setPreferencesOpen] = useState(false);
-  const dnt = doNotTrackEnabled(typeof navigator === "undefined" ? undefined : navigator.doNotTrack);
 
   useEffect(() => {
     if (shouldStopGa4(choice, ready, navigator.doNotTrack)) stopGoogleTag();
   }, [choice, ready]);
 
   useEffect(() => {
-    const openPreferences = () => setPreferencesOpen(true);
-    window.addEventListener(ANALYTICS_PREFERENCES_EVENT, openPreferences);
-    return () => window.removeEventListener(ANALYTICS_PREFERENCES_EVENT, openPreferences);
+    const onChoiceRequest = (event: Event) => {
+      const next = (event as CustomEvent<unknown>).detail;
+      if (next !== "granted" && next !== "denied") return;
+      if (next === "granted" && doNotTrackEnabled(navigator.doNotTrack)) return;
+      saveChoice(next);
+      if (next === "denied") stopGoogleTag();
+    };
+    window.addEventListener(ANALYTICS_CHOICE_REQUEST_EVENT, onChoiceRequest);
+    return () => window.removeEventListener(ANALYTICS_CHOICE_REQUEST_EVENT, onChoiceRequest);
   }, []);
 
   useEffect(() => {
@@ -228,91 +231,10 @@ function AnalyticsConsentAndPageMeasurement({ measurementId }: { measurementId: 
     lastLocation.current = page.location;
   }, [choice, measurementId, pathname, ready, search]);
 
-  if (!measurementId || !ready) return null;
-
-  const showPanel = preferencesOpen;
-  if (!showPanel) return null;
-
-  const choose = (next: Ga4ConsentChoice) => {
-    if (next === "granted" && doNotTrackEnabled(navigator.doNotTrack)) return;
-    saveChoice(next);
-    if (next === "denied") stopGoogleTag();
-    setPreferencesOpen(false);
-  };
-
-  return (
-    <section
-      aria-labelledby="analytics-consent-title"
-      className="fixed inset-x-4 bottom-4 z-[80] mx-auto max-w-3xl rounded-2xl border border-line bg-white p-5 shadow-xl sm:p-6"
-      role="region"
-    >
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h2 id="analytics-consent-title" className="text-lg font-extrabold">Your choice about analytics</h2>
-          <p className="mt-2 text-sm leading-relaxed text-ink-soft">
-            {dnt
-              ? "Do Not Track is enabled in this browser, so Google Analytics stays off. You can reject a saved choice here."
-              : choice === "granted"
-                ? "Optional Google Analytics is on for selected public page visits. You can turn it off at any time."
-                : choice === "denied"
-                  ? "Optional Google Analytics is off. You can allow it later from this page."
-                  : "We use Google Analytics to count visits to selected public pages. It stays off unless you allow it. Your choice is saved in this browser for up to 180 days."}
-          </p>
-          <p className="mt-2 text-sm text-ink-soft">
-            <Link href="/privacy" className="font-bold text-moss underline underline-offset-4">Read our privacy notice</Link>
-          </p>
-        </div>
-        {preferencesOpen && choice !== null ? (
-          <button type="button" className="min-h-11 shrink-0 rounded-full px-3 font-bold text-moss underline underline-offset-4" onClick={() => setPreferencesOpen(false)}>
-            Close
-          </button>
-        ) : null}
-      </div>
-      <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:justify-end">
-        {dnt ? (
-          choice === "granted" ? (
-            <button type="button" className="min-h-11 rounded-full border border-line px-5 font-extrabold text-ink" onClick={() => choose("denied")}>
-              Turn analytics off
-            </button>
-          ) : (
-            <button type="button" className="min-h-11 rounded-full border border-line px-5 font-extrabold text-ink" onClick={() => setPreferencesOpen(false)}>
-              Close
-            </button>
-          )
-        ) : choice === "granted" ? (
-          <>
-            <button type="button" className="min-h-11 rounded-full border border-line px-5 font-extrabold text-ink" onClick={() => choose("denied")}>
-              Turn analytics off
-            </button>
-            <button type="button" className="min-h-11 rounded-full bg-moss px-5 font-extrabold text-white" onClick={() => choose("granted")}>
-              Keep analytics on
-            </button>
-          </>
-        ) : choice === "denied" ? (
-          <>
-            <button type="button" className="min-h-11 rounded-full border border-line px-5 font-extrabold text-ink" onClick={() => choose("denied")}>
-              Keep analytics off
-            </button>
-            <button type="button" className="min-h-11 rounded-full bg-moss px-5 font-extrabold text-white" onClick={() => choose("granted")}>
-              Allow analytics
-            </button>
-          </>
-        ) : (
-          <>
-            <button type="button" className="min-h-11 rounded-full border border-line px-5 font-extrabold text-ink" onClick={() => choose("denied")}>
-              Reject analytics
-            </button>
-            <button type="button" className="min-h-11 rounded-full bg-moss px-5 font-extrabold text-white" onClick={() => choose("granted")}>
-              Allow analytics
-            </button>
-          </>
-        )}
-      </div>
-    </section>
-  );
+  return null;
 }
 
-/** GA4 page views and its standard session events load only after opt-in on eligible public pages. */
+/** GA4 page views and standard session events load by default on eligible public pages. */
 export function ExperienceGa4Analytics({ measurementId }: { measurementId: string | null }) {
   useEffect(() => {
     if (!measurementId) stopGoogleTag();
