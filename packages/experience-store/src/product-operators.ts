@@ -14,7 +14,7 @@ import { assertNonEmptyText, assertStoreIdentifier } from "./validation.ts";
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-export interface ProductOperatorAdminActor { readonly nihoUserId: string }
+export interface ProductOperatorAdminActor { readonly actorId: string }
 
 export interface CreateProductOperatorInvitationInput {
   readonly providerId: string;
@@ -70,7 +70,7 @@ function invitation(row: DbRow): ProductOperatorInvitationRecord {
     productTitle: String(row.public_title), sellerDisplayName: String(row.seller_display_name ?? ""),
     assignmentLabel: String(row.assignment_label), state: String(row.state) as ProductOperatorInvitationState,
     expiresAtUtc: isoValue(row, "expires_at"),
-    ...(row.accepted_niho_user_id ? { acceptedNihoUserId: String(row.accepted_niho_user_id) } : {}),
+    ...(row.accepted_by_actor_id ? { acceptedByActorId: String(row.accepted_by_actor_id) } : {}),
     ...(row.accepted_at ? { acceptedAtUtc: isoValue(row, "accepted_at") } : {}),
     ...(row.revoked_at ? { revokedAtUtc: isoValue(row, "revoked_at") } : {}),
     revision: Number(row.revision), createdAtUtc: isoValue(row, "created_at"),
@@ -80,7 +80,7 @@ function invitation(row: DbRow): ProductOperatorInvitationRecord {
 function grant(row: DbRow): ProductOperatorGrantRecord {
   return {
     providerId: String(row.provider_id), productId: String(row.product_id), productTitle: String(row.public_title),
-    sellerDisplayName: String(row.seller_display_name ?? ""), nihoUserId: String(row.niho_user_id),
+    sellerDisplayName: String(row.seller_display_name ?? ""), operatorIdentityId: String(row.operator_identity_id),
     assignmentLabel: String(row.assignment_label), active: row.active === true,
     ...(row.expires_at ? { expiresAtUtc: isoValue(row, "expires_at") } : {}), version: Number(row.version),
     grantedAtUtc: isoValue(row, "granted_at"), ...(row.revoked_at ? { revokedAtUtc: isoValue(row, "revoked_at") } : {}),
@@ -100,7 +100,7 @@ function grantCommandResult(result: Record<string, unknown>): ProductOperatorGra
   if (!value || typeof value !== "object" || Array.isArray(value)
     || typeof (value as { providerId?: unknown }).providerId !== "string"
     || typeof (value as { productId?: unknown }).productId !== "string"
-    || typeof (value as { nihoUserId?: unknown }).nihoUserId !== "string") {
+    || typeof (value as { operatorIdentityId?: unknown }).operatorIdentityId !== "string") {
     throw new StoreConflictError("The grant command result is invalid.");
   }
   return value as ProductOperatorGrantRecord;
@@ -110,12 +110,12 @@ async function previousCommand(client: PoolClient, actor: ProductOperatorAdminAc
   uuid(commandId, "commandId");
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 41))", [`product-operator-command:${commandId}`]);
   const result = await client.query<DbRow>(
-    "SELECT actor_niho_user_id,action,request_fingerprint,result FROM product_operator_commands WHERE command_id=$1::uuid",
+    "SELECT actor_id,action,request_fingerprint,result FROM product_operator_commands WHERE command_id=$1::uuid",
     [commandId],
   );
   const row = result.rows[0];
   if (!row) return null;
-  if (row.actor_niho_user_id !== actor.nihoUserId || row.action !== action || row.request_fingerprint !== requestFingerprint) {
+  if (row.actor_id !== actor.actorId || row.action !== action || row.request_fingerprint !== requestFingerprint) {
     throw new StoreConflictError("The operator command ID was already used with different input.");
   }
   if (!row.result || typeof row.result !== "object" || Array.isArray(row.result)) throw new StoreConflictError("The operator command result is invalid.");
@@ -124,19 +124,19 @@ async function previousCommand(client: PoolClient, actor: ProductOperatorAdminAc
 
 async function completeCommand(client: PoolClient, actor: ProductOperatorAdminActor, commandId: string, action: string, requestFingerprint: string, result: Record<string, unknown>): Promise<void> {
   await client.query(
-    `INSERT INTO product_operator_commands (command_id,actor_niho_user_id,action,request_fingerprint,result)
+    `INSERT INTO product_operator_commands (command_id,actor_id,action,request_fingerprint,result)
      VALUES ($1::uuid,$2,$3,$4,$5::jsonb)`,
-    [commandId, actor.nihoUserId, action, requestFingerprint, JSON.stringify(result)],
+    [commandId, actor.actorId, action, requestFingerprint, JSON.stringify(result)],
   );
 }
 
-async function audit(client: PoolClient, input: { providerId: string; productId: string; invitationId?: string; grantNihoUserId?: string; actorNihoUserId: string; action: string; metadata?: Record<string, unknown> }): Promise<void> {
+async function audit(client: PoolClient, input: { providerId: string; productId: string; invitationId?: string; grantOperatorIdentityId?: string; actorId: string; action: string; metadata?: Record<string, unknown> }): Promise<void> {
   await client.query(
     `INSERT INTO product_operator_audit_events
-       (id,provider_id,product_id,invitation_id,grant_niho_user_id,actor_niho_user_id,action,metadata)
+       (id,provider_id,product_id,invitation_id,grant_operator_identity_id,actor_id,action,metadata)
      VALUES ($1::uuid,$2,$3,$4::uuid,$5,$6,$7,$8::jsonb)`,
-    [randomUUID(), input.providerId, input.productId, input.invitationId ?? null, input.grantNihoUserId ?? null,
-      input.actorNihoUserId, input.action, JSON.stringify(input.metadata ?? {})],
+    [randomUUID(), input.providerId, input.productId, input.invitationId ?? null, input.grantOperatorIdentityId ?? null,
+      input.actorId, input.action, JSON.stringify(input.metadata ?? {})],
   );
 }
 
@@ -164,15 +164,15 @@ export class ProductOperatorRepository {
   readonly #pool: Pool;
   constructor(pool: Pool) { this.#pool = pool; }
 
-  async listAssignments(nihoUserId: string): Promise<readonly ProductOperatorAssignment[]> {
-    assertStoreIdentifier(nihoUserId, "nihoUserId");
+  async listAssignments(operatorIdentityId: string): Promise<readonly ProductOperatorAssignment[]> {
+    assertStoreIdentifier(operatorIdentityId, "operatorIdentityId");
     const result = await this.#pool.query<DbRow>(
       `SELECT g.provider_id,g.product_id,g.assignment_label,g.version,g.expires_at,p.public_title,p.seller_display_name
          FROM product_operator_grants g JOIN experience_products p ON p.provider_id=g.provider_id AND p.id=g.product_id
-        WHERE g.niho_user_id=$1 AND g.active=true AND (g.expires_at IS NULL OR g.expires_at>clock_timestamp())
+        WHERE g.operator_identity_id=$1 AND g.active=true AND (g.expires_at IS NULL OR g.expires_at>clock_timestamp())
           AND p.status<>'ARCHIVED'
         ORDER BY p.seller_display_name COLLATE "C",p.public_title COLLATE "C" LIMIT 200`,
-      [nihoUserId],
+      [operatorIdentityId],
     );
     return result.rows.map((row) => ({
       providerId: String(row.provider_id), productId: String(row.product_id), productTitle: String(row.public_title),
@@ -197,7 +197,7 @@ export class ProductOperatorRepository {
   }
 
   async createInvitation(actor: ProductOperatorAdminActor, input: CreateProductOperatorInvitationInput, commandId: string): Promise<CreatedProductOperatorInvitation> {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId");
     assertStoreIdentifier(input.providerId, "providerId");
     assertStoreIdentifier(input.productId, "productId");
     assertNonEmptyText(input.assignmentLabel, "assignmentLabel", 100);
@@ -218,15 +218,15 @@ export class ProductOperatorRepository {
       const token = randomBytes(32).toString("base64url");
       const saved = await client.query<DbRow>(
         `INSERT INTO product_operator_invitations
-           (id,provider_id,product_id,token_hash,assignment_label,invited_by_niho_user_id,expires_at)
+           (id,provider_id,product_id,token_hash,assignment_label,invited_by_actor_id,expires_at)
          VALUES ($1::uuid,$2,$3,$4,$5,$6,statement_timestamp()+make_interval(days=>$7::integer)) RETURNING *`,
-        [id, input.providerId, input.productId, tokenDigest(token), assignmentLabel, actor.nihoUserId, expiresInDays],
+        [id, input.providerId, input.productId, tokenDigest(token), assignmentLabel, actor.actorId, expiresInDays],
       );
       const row = { ...saved.rows[0]!, public_title: "", seller_display_name: "" };
       const hydrated = await client.query<DbRow>(`${INVITATION_SELECT} WHERE i.id=$1::uuid`, [id]);
       const record = invitation(hydrated.rows[0] ?? row);
       await completeCommand(client, actor, commandId, "INVITATION_CREATE", requestFingerprint, { invitation: record });
-      await audit(client, { providerId: input.providerId, productId: input.productId, invitationId: id, actorNihoUserId: actor.nihoUserId, action: "INVITATION_CREATED", metadata: { expiresAtUtc: record.expiresAtUtc } });
+      await audit(client, { providerId: input.providerId, productId: input.productId, invitationId: id, actorId: actor.actorId, action: "INVITATION_CREATED", metadata: { expiresAtUtc: record.expiresAtUtc } });
       return { invitation: record, token, repeated: false };
     });
   }
@@ -244,9 +244,9 @@ export class ProductOperatorRepository {
     return { invitationId, expiresAtUtc: isoValue(row, "expires_at") };
   }
 
-  async inspectForIdentity(invitationId: string, token: string, nihoUserId: string): Promise<ProductOperatorInvitationRecord> {
+  async inspectForIdentity(invitationId: string, token: string, actorId: string): Promise<ProductOperatorInvitationRecord> {
     uuid(invitationId, "invitationId");
-    assertStoreIdentifier(nihoUserId, "nihoUserId");
+    assertStoreIdentifier(actorId, "actorId");
     const result = await this.#pool.query<DbRow>(
       `SELECT i.*,p.public_title,p.seller_display_name,clock_timestamp() AS db_now
          FROM product_operator_invitations i
@@ -255,13 +255,13 @@ export class ProductOperatorRepository {
     );
     const row = result.rows[0];
     if (!row || !secureTokenMatch(row.token_hash, token) || row.state === "REVOKED" || isoValue(row, "expires_at") <= isoValue(row, "db_now")
-      || (row.state === "ACCEPTED" && row.accepted_niho_user_id !== nihoUserId)) throw new StoreAccessDeniedError();
+      || (row.state === "ACCEPTED" && row.accepted_by_actor_id !== actorId)) throw new StoreAccessDeniedError();
     return invitation(row);
   }
 
-  async accept(invitationId: string, token: string, nihoUserId: string): Promise<ProductOperatorGrantRecord> {
+  async accept(invitationId: string, token: string, actorId: string): Promise<ProductOperatorGrantRecord> {
     uuid(invitationId, "invitationId");
-    assertStoreIdentifier(nihoUserId, "nihoUserId");
+    assertStoreIdentifier(actorId, "actorId");
     return withTransaction(this.#pool, async (client) => {
       let scope: { providerId: string; productId: string };
       try { scope = await lockInvitationProviderInventory(client, invitationId); }
@@ -272,25 +272,25 @@ export class ProductOperatorRepository {
       );
       const row = locked.rows[0];
       if (!row || !secureTokenMatch(row.token_hash, token) || row.state === "REVOKED") throw new StoreAccessDeniedError();
-      if (row.state === "ACCEPTED" && row.accepted_niho_user_id !== nihoUserId) throw new StoreConflictError("This invitation has already been accepted.");
+      if (row.state === "ACCEPTED" && row.accepted_by_actor_id !== actorId) throw new StoreConflictError("This invitation has already been accepted.");
       if (row.state === "PENDING" && isoValue(row, "expires_at") <= isoValue(row, "db_now")) throw new StoreAccessDeniedError();
       if (row.state === "PENDING") {
         await client.query(
-          `UPDATE product_operator_invitations SET state='ACCEPTED',accepted_niho_user_id=$2,accepted_at=clock_timestamp(),
-             revision=revision+1,updated_at=clock_timestamp() WHERE id=$1::uuid`, [invitationId, nihoUserId],
+          `UPDATE product_operator_invitations SET state='ACCEPTED',accepted_by_actor_id=$2,accepted_at=clock_timestamp(),
+             revision=revision+1,updated_at=clock_timestamp() WHERE id=$1::uuid`, [invitationId, actorId],
         );
         await client.query(
           `INSERT INTO product_operator_grants
-             (provider_id,product_id,niho_user_id,invitation_id,assignment_label)
+             (provider_id,product_id,operator_identity_id,invitation_id,assignment_label)
            VALUES ($1,$2,$3,$4::uuid,$5)
-           ON CONFLICT (provider_id,product_id,niho_user_id) DO UPDATE SET
+           ON CONFLICT (provider_id,product_id,operator_identity_id) DO UPDATE SET
              invitation_id=EXCLUDED.invitation_id,assignment_label=EXCLUDED.assignment_label,active=true,expires_at=NULL,
              version=product_operator_grants.version+1,revoked_at=NULL,updated_at=clock_timestamp()`,
-          [providerId, productId, nihoUserId, invitationId, row.assignment_label],
+          [providerId, productId, actorId, invitationId, row.assignment_label],
         );
-        await audit(client, { providerId, productId, invitationId, grantNihoUserId: nihoUserId, actorNihoUserId: nihoUserId, action: "INVITATION_ACCEPTED" });
+        await audit(client, { providerId, productId, invitationId, grantOperatorIdentityId: actorId, actorId, action: "INVITATION_ACCEPTED" });
       }
-      const result = await client.query<DbRow>(`${GRANT_SELECT} WHERE g.provider_id=$1 AND g.product_id=$2 AND g.niho_user_id=$3`, [providerId, productId, nihoUserId]);
+      const result = await client.query<DbRow>(`${GRANT_SELECT} WHERE g.provider_id=$1 AND g.product_id=$2 AND g.operator_identity_id=$3`, [providerId, productId, actorId]);
       const saved = result.rows[0];
       if (!saved || saved.active !== true) throw new StoreAccessDeniedError();
       return grant(saved);
@@ -298,7 +298,7 @@ export class ProductOperatorRepository {
   }
 
   async revokeInvitation(actor: ProductOperatorAdminActor, invitationId: string, expectedRevision: number, commandId: string): Promise<ProductOperatorInvitationRecord> {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId"); uuid(invitationId, "invitationId"); uuid(commandId, "commandId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId"); uuid(invitationId, "invitationId"); uuid(commandId, "commandId");
     if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1) throw new StoreValidationError("expectedRevision must be positive.");
     const requestFingerprint = fingerprint({ invitationId, expectedRevision });
     return withTransaction(this.#pool, async (client) => {
@@ -313,31 +313,31 @@ export class ProductOperatorRepository {
       const result = await client.query<DbRow>(`${INVITATION_SELECT} WHERE i.id=$1::uuid`, [invitationId]);
       const record = invitation(result.rows[0]!);
       await completeCommand(client, actor, commandId, "INVITATION_REVOKE", requestFingerprint, { invitation: record });
-      await audit(client, { providerId, productId, invitationId, actorNihoUserId: actor.nihoUserId, action: "INVITATION_REVOKED" });
+      await audit(client, { providerId, productId, invitationId, actorId: actor.actorId, action: "INVITATION_REVOKED" });
       return record;
     });
   }
 
-  async revokeGrant(actor: ProductOperatorAdminActor, providerId: string, productId: string, nihoUserId: string, expectedVersion: number, commandId: string): Promise<ProductOperatorGrantRecord> {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId"); assertStoreIdentifier(providerId, "providerId");
-    assertStoreIdentifier(productId, "productId"); assertStoreIdentifier(nihoUserId, "nihoUserId"); uuid(commandId, "commandId");
+  async revokeGrant(actor: ProductOperatorAdminActor, providerId: string, productId: string, operatorIdentityId: string, expectedVersion: number, commandId: string): Promise<ProductOperatorGrantRecord> {
+    assertStoreIdentifier(actor.actorId, "actor.actorId"); assertStoreIdentifier(providerId, "providerId");
+    assertStoreIdentifier(productId, "productId"); assertStoreIdentifier(operatorIdentityId, "operatorIdentityId"); uuid(commandId, "commandId");
     if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new StoreValidationError("expectedVersion must be positive.");
-    const requestFingerprint = fingerprint({ providerId, productId, nihoUserId, expectedVersion });
+    const requestFingerprint = fingerprint({ providerId, productId, operatorIdentityId, expectedVersion });
     return withTransaction(this.#pool, async (client) => {
       await lockProviderInventory(client, providerId);
       const previous = await previousCommand(client, actor, commandId, "GRANT_REVOKE", requestFingerprint);
       if (previous) return grantCommandResult(previous);
       const updated = await client.query(
         `UPDATE product_operator_grants SET active=false,revoked_at=clock_timestamp(),version=version+1,updated_at=clock_timestamp()
-          WHERE provider_id=$1 AND product_id=$2 AND niho_user_id=$3 AND version=$4 AND active=true`,
-        [providerId, productId, nihoUserId, expectedVersion],
+          WHERE provider_id=$1 AND product_id=$2 AND operator_identity_id=$3 AND version=$4 AND active=true`,
+        [providerId, productId, operatorIdentityId, expectedVersion],
       );
       if (!updated.rowCount) throw new StoreConflictError("Grant version mismatch or grant already revoked.");
-      const result = await client.query<DbRow>(`${GRANT_SELECT} WHERE g.provider_id=$1 AND g.product_id=$2 AND g.niho_user_id=$3`, [providerId, productId, nihoUserId]);
+      const result = await client.query<DbRow>(`${GRANT_SELECT} WHERE g.provider_id=$1 AND g.product_id=$2 AND g.operator_identity_id=$3`, [providerId, productId, operatorIdentityId]);
       if (!result.rows[0]) throw new StoreNotFoundError("operator grant");
       const record = grant(result.rows[0]);
       await completeCommand(client, actor, commandId, "GRANT_REVOKE", requestFingerprint, { grant: record });
-      await audit(client, { providerId, productId, grantNihoUserId: nihoUserId, actorNihoUserId: actor.nihoUserId, action: "GRANT_REVOKED" });
+      await audit(client, { providerId, productId, grantOperatorIdentityId: operatorIdentityId, actorId: actor.actorId, action: "GRANT_REVOKED" });
       return record;
     });
   }

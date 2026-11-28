@@ -94,7 +94,7 @@ export class OfficeThreads {
    * command with the same words is the same message; with other words, StoreConflictError. Queued for the mail job as the host's replies are.
    */
   async replyToQuestion(actor: SupportActor, threadId: string, input: { readonly commandId: string; readonly message: string }): Promise<{ readonly repeated: boolean }> {
-    const adminId = actor?.nihoUserId;
+    const adminId = actor?.actorId;
     if (typeof adminId !== "string" || adminId.trim() !== adminId || adminId.length < 1 || adminId.length > 256) throw new StoreValidationError("A verified Admin actor is required.");
     if (typeof threadId !== "string" || !UUID.test(threadId)) throw new StoreValidationError("threadId is invalid.");
     if (typeof input?.commandId !== "string" || !UUID_V4.test(input.commandId)) throw new StoreValidationError("commandId must be a UUID v4.");
@@ -109,14 +109,14 @@ export class OfficeThreads {
       if (row.booking_id !== null) throw new StoreConflictError("A booking's thread is answered with the booking's support message.");
       const providerId = String(row.provider_id);
       const previous = await client.query<DbRow>(
-        "SELECT body, author_niho_user_id, thread_id::text AS thread_id FROM guest_question_messages WHERE provider_id = $1 AND command_id = $2::uuid", [providerId, input.commandId],
+        "SELECT body, author_actor_id, thread_id::text AS thread_id FROM guest_question_messages WHERE provider_id = $1 AND command_id = $2::uuid", [providerId, input.commandId],
       );
       if (previous.rows[0]) {
-        if (previous.rows[0].body === message && previous.rows[0].author_niho_user_id === adminId && previous.rows[0].thread_id === threadId) return { repeated: true };
+        if (previous.rows[0].body === message && previous.rows[0].author_actor_id === adminId && previous.rows[0].thread_id === threadId) return { repeated: true };
         throw new StoreConflictError("The reply command was already used with another request.");
       }
       await client.query(
-        `INSERT INTO guest_question_messages (id, provider_id, thread_id, author, source, body, author_niho_user_id, command_id, delivery_status, created_at)
+        `INSERT INTO guest_question_messages (id, provider_id, thread_id, author, source, body, author_actor_id, command_id, delivery_status, created_at)
          VALUES ($1::uuid, $2, $3::uuid, 'SUPPORT', 'SUPPORT_CONSOLE', $4, $5, $6::uuid, 'PENDING', clock_timestamp())`,
         [randomUUID(), providerId, threadId, message, adminId, input.commandId],
       );

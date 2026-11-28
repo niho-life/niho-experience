@@ -55,10 +55,10 @@ async function agentOwner(pool: Pool, providerId = PROVIDER, email = "agent-owne
   await seedNotificationAddresses(pool, hostAccountId);
   await pool.query(
     `INSERT INTO experience_provider_public_profiles
-       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_niho_user_id)
+       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_actor_id)
      VALUES ($1,'合成の主催者','Synthetic Host','PERSON','host-terms-synthetic-v1',clock_timestamp(),'OWNER',$2,NULL) ON CONFLICT DO NOTHING`,
     [providerId, hostAccountId]);
-  return { providerId, nihoUserId: hostAccountId };
+  return { providerId, actorId: hostAccountId };
 }
 
 const NAME = "合成 販売者";
@@ -161,7 +161,7 @@ const dispute = (pool: Pool, publicBookingId: string, amount: number, status: st
    SELECT b.provider_id,b.id,'dp_'||replace($2::text,'-',''),$3,'JPY',$4,'evt_'||replace($2::text,'-',''),clock_timestamp() FROM bookings b WHERE b.public_booking_id=$1::uuid`,
   [publicBookingId, randomUUID(), amount, status]);
 const destination = async (pool: Pool) => {
-  const owner = (await pool.query("SELECT niho_user_id FROM provider_memberships WHERE provider_id=$1 AND role='OWNER'", [PROVIDER])).rows[0]!.niho_user_id as string;
+  const owner = (await pool.query("SELECT member_identity_id FROM provider_memberships WHERE provider_id=$1 AND role='OWNER'", [PROVIDER])).rows[0]!.member_identity_id as string;
   const id = randomUUID();
   await pool.query("INSERT INTO experience_connect_accounts (id,provider_id,purpose,stripe_account_ref,creation_params,created_by_host_account_id) VALUES ($1,$2,'PAYOUT',$3,'{}'::jsonb,$4)", [id, PROVIDER, ACCOUNT, owner]);
   return { connectAccountId: id, accountRef: ACCOUNT };
@@ -248,10 +248,10 @@ describe("agent payouts: the ledger", { skip }, () => {
       await w.repo.prepare(payoutId!);
       assert.equal((await payoutOf(pool, id)).hold_reason, "DISPUTE_OPEN");
       await pool.query("UPDATE managed_booking_disputes SET status='WARNING_CLOSED'");
-      await pool.query("UPDATE experience_providers SET operations_suspended_at=clock_timestamp(),operations_suspension_code='TEST',operations_suspended_by_niho_user_id='admin-x' WHERE id=$1", [PROVIDER]);
+      await pool.query("UPDATE experience_providers SET operations_suspended_at=clock_timestamp(),operations_suspension_code='TEST',operations_suspended_by_actor_id='admin-x' WHERE id=$1", [PROVIDER]);
       await w.repo.prepare(payoutId!);
       assert.equal((await payoutOf(pool, id)).hold_reason, "PROVIDER_SUSPENDED");
-      await pool.query("UPDATE experience_providers SET operations_suspended_at=NULL,operations_suspension_code=NULL,operations_suspended_by_niho_user_id=NULL WHERE id=$1", [PROVIDER]);
+      await pool.query("UPDATE experience_providers SET operations_suspended_at=NULL,operations_suspension_code=NULL,operations_suspended_by_actor_id=NULL WHERE id=$1", [PROVIDER]);
       const prepared = await w.repo.prepare(payoutId!);
       assert.equal(prepared.kind, "destination");
       assert.equal((await payoutOf(pool, id)).hold_reason, null);
@@ -473,7 +473,7 @@ describe("agent payouts: the ledger", { skip }, () => {
       assert.deepEqual(mine.map((row) => row.state), ["SCHEDULED", "SCHEDULED"]);
       assert.equal(mine.some((row) => row.publicBookingId === theirs), false);
       assert.deepEqual((await other.repo.listForHost(other.owner)).map((row) => row.publicBookingId), [theirs]);
-      const cohost: HostActor = { providerId: PROVIDER, nihoUserId: "someone-else" };
+      const cohost: HostActor = { providerId: PROVIDER, actorId: "someone-else" };
       await assert.rejects(w.repo.listForHost(cohost), StoreAccessDeniedError);
       // Before the transfer begins the host may cancel; after it, only the office.
       const [payoutId] = (await pool.query("SELECT p.id::text AS id FROM experience_agent_payouts p JOIN bookings b ON b.id=p.booking_id WHERE b.public_booking_id=$1::uuid", [id])).rows.map((row) => String(row.id));
@@ -640,7 +640,7 @@ describe("agent payouts: the ledger", { skip }, () => {
       assert.equal(await w.repo.begin(payoutId!, { destination: dest, charge }), null);
       assert.deepEqual([(await payoutOf(pool, id)).status, (await payoutOf(pool, id)).issue_code, (await payoutOf(pool, id)).command_id], ["AWAITING_ACCOUNT", "payout_account_changed", null]);
       await pool.query("UPDATE experience_agent_payouts SET status='SCHEDULED',claimed_until=NULL");
-      const owner = (await pool.query("SELECT niho_user_id FROM provider_memberships WHERE provider_id=$1 AND role='OWNER'", [PROVIDER])).rows[0]!.niho_user_id as string;
+      const owner = (await pool.query("SELECT member_identity_id FROM provider_memberships WHERE provider_id=$1 AND role='OWNER'", [PROVIDER])).rows[0]!.member_identity_id as string;
       const next = randomUUID();
       await pool.query("INSERT INTO experience_connect_accounts (id,provider_id,purpose,stripe_account_ref,creation_params,created_by_host_account_id) VALUES ($1,$2,'PAYOUT','acct_HostPayout0002','{}'::jsonb,$3)", [next, PROVIDER, owner]);
       assert.equal(await w.repo.begin(payoutId!, { destination: { connectAccountId: next, accountRef: ACCOUNT }, charge }), null);

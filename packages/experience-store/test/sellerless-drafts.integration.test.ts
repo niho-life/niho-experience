@@ -44,7 +44,7 @@ async function sellerlessOwner(pool: Pool): Promise<HostActor> {
   const granted = await accounts.grantProviderOwner({ providerId: PROVIDER, hostAccountId, nowUtc: new Date().toISOString() });
   assert.equal(granted.kind, "granted");
   await seedNotificationAddresses(pool, hostAccountId);
-  return { providerId: PROVIDER, nihoUserId: hostAccountId };
+  return { providerId: PROVIDER, actorId: hostAccountId };
 }
 
 const sellerColumns = async (pool: Pool, productId: string) => (await pool.query(
@@ -126,9 +126,9 @@ describe("drafts of a provider with no seller (#704)", { skip }, () => {
         `INSERT INTO experience_product_publications
            (provider_id,product_id,draft_version,sale_terms_version,slug,public_title,content,currency,unit_amount,
             cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,
-            published_by_niho_user_id,publisher_kind,sale_terms_snapshot)
+            published_by_actor_id,publisher_kind,sale_terms_snapshot)
          VALUES ($1,$2,1,1,'x','x','{}'::jsonb,'JPY',1000,'t',NULL,NULL,NULL,'c',$3,'OWNER','{}'::jsonb)`,
-        [PROVIDER, draft.id, owner.nihoUserId]), { code: "23514" });
+        [PROVIDER, draft.id, owner.actorId]), { code: "23514" });
 
       // Booking terms, checkout and the Admin proxy refuse the draft.
       const guests = new GuestBookingRepository(pool);
@@ -139,7 +139,7 @@ describe("drafts of a provider with no seller (#704)", { skip }, () => {
         bookingQuestionsFingerprint: "0".repeat(64), termsConsentVersion: "v1", currentConsentVersion: "v1",
         guestName: "Synthetic Guest", guestEmail: "guest@example.test", guestLanguage: "EN", clientRequestKey: randomUUID(),
       }), StoreNotFoundError);
-      const admin = { nihoUserId: "admin-synthetic" };
+      const admin = { actorId: "admin-synthetic" };
       await assert.rejects(publications.getAdminDraftProduct(admin, PROVIDER, draft.id), StoreNotFoundError);
       await assert.rejects(publications.publishAdminDraft(admin, PROVIDER, draft.id, {} as never));
     });

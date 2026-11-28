@@ -28,7 +28,7 @@ const HOST_ACCOUNT = "acct_HostPayoutSyn01";
 const AGREEMENT = "niho-support-synthetic-v1";
 const CONSENT = "publication-niho-support-synthetic-v1";
 const SELLER = { legalName: "Synthetic NIHO Seller KK", disclosureUrl: "https://travel-stg.example.test/legal", sellerRef: "niho-support-seller-synthetic", platformAccountId: PLATFORM };
-const ADMIN = { nihoUserId: "admin-support-payout" } as const;
+const ADMIN = { actorId: "admin-support-payout" } as const;
 const CHECKS = { manuscriptReady: true, photosReady: true } as const;
 const emptyQuestions = createHash("sha256").update("[]").digest("hex");
 const manuscript = {
@@ -55,9 +55,9 @@ async function setup(pool: Pool, providerId = "provider-support-payout", ruleOve
   await seedNotificationAddresses(pool, hostAccountId);
   await pool.query(
     `INSERT INTO experience_provider_public_profiles
-       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_niho_user_id)
+       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_actor_id)
      VALUES ($1,'合成の主催者','Synthetic Host','PERSON','host-terms-synthetic-v1',clock_timestamp(),'OWNER',$2,NULL)`, [providerId, hostAccountId]);
-  const actor: HostActor = { providerId, nihoUserId: hostAccountId };
+  const actor: HostActor = { providerId, actorId: hostAccountId };
   const publications = new ExperiencePublicationRepository(pool);
   const draft = await publications.createDraft(actor, { slug: `walk-${providerId}`, publicTitle: "Synthetic walk", content: manuscript, currency: "JPY", unitAmount: 10_000 });
   const rule: ScheduleRule = {
@@ -276,7 +276,7 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       const month = payoutMonthOf(await localDateOf(pool, a.publicBookingId));
       const statement = await statements.calculate(actor.providerId, month, LATER);
       await assert.rejects(statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version + 1 }, LATER), StoreConflictError, "a stale version");
-      await assert.rejects(statements.createSendCommand({ nihoUserId: "" }, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version }, LATER));
+      await assert.rejects(statements.createSendCommand({ actorId: "" }, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version }, LATER));
 
       const commandId = randomUUID();
       const made = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId, expectedVersion: statement.version }, LATER);
@@ -382,7 +382,7 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       await statements.calculate(one.actor.providerId, payoutMonthOf(await localDateOf(pool, a.publicBookingId)), LATER);
       assert.equal((await statements.listForHost(one.actor)).length, 1);
       assert.deepEqual(await statements.listForHost(two.actor), []);
-      await assert.rejects(statements.listForHost({ providerId: one.actor.providerId, nihoUserId: two.actor.nihoUserId }), StoreAccessDeniedError);
+      await assert.rejects(statements.listForHost({ providerId: one.actor.providerId, actorId: two.actor.actorId }), StoreAccessDeniedError);
     });
   });
 });

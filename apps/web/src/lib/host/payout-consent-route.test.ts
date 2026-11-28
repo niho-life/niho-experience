@@ -92,7 +92,7 @@ describe("POST /host/api/payout-account-consent", () => {
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(publications.currentHostAccountSellerProfile).toHaveBeenCalledWith(HOST, PROVIDER);
     expect(consents.record).toHaveBeenCalledWith(
-      { providerId: PROVIDER, nihoUserId: HOST },
+      { providerId: PROVIDER, actorId: HOST },
       { stripeConnectAccountRef: ACCOUNT, consentVersion: "payout-v1", nowUtc: expect.stringMatching(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/) },
     );
   });
@@ -100,7 +100,7 @@ describe("POST /host/api/payout-account-consent", () => {
   it("withdraws the consent", async () => {
     const response = await post(withdrawForm);
     expect(response.headers.get("location")).toBe(settingsWith("withdrawn"));
-    expect(consents.revoke).toHaveBeenCalledWith({ providerId: PROVIDER, nihoUserId: HOST }, { nowUtc: expect.any(String) });
+    expect(consents.revoke).toHaveBeenCalledWith({ providerId: PROVIDER, actorId: HOST }, { nowUtc: expect.any(String) });
     expect(consents.record).not.toHaveBeenCalled();
   });
 

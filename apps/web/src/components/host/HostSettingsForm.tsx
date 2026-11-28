@@ -58,8 +58,12 @@ export interface HostSettingsFormProps {
    * state and the OWNER's consent, with its own forms outside this one). `payout` still feeds the review row.
    */
   payoutPanel?: ReactNode;
+  /** Per-experience booking instructions in HTTP mode; null in the legacy preview. */
+  bookingGuidesHref?: string | null;
   hostBio?: HostBioState | "unavailable" | null;
   hostBioHref?: string | null;
+  /** Experience's owner-consented public name, separate from the legacy NIHO profile. */
+  publicNameEditor?: ReactNode;
 }
 
 /**
@@ -79,7 +83,7 @@ export interface HostSettingsFormProps {
  * their own, and a form cannot hold another. The meeting fields join it with `form`, so 保存 still
  * checks them.
  */
-export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, notificationAddress, payoutPanel, hostBio, hostBioHref, section = "all" }: HostSettingsFormProps) {
+export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, notificationAddress, payoutPanel, bookingGuidesHref = null, hostBio, hostBioHref, publicNameEditor, section = "all" }: HostSettingsFormProps) {
   const ids = useId();
   const formId = `${ids}-form`;
   const owner = role === "OWNER";
@@ -247,7 +251,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
       <div className="flex flex-col gap-3.5">
         <form id={formId} className="flex flex-col gap-3.5" onSubmit={submit}>
           {show("provider") ? <FieldSection id="settings-provider" title="提供者情報" status={!preview && reviewStatus ? PROVIDER_REVIEW_STATUS[reviewStatus] : null}>
-            <FieldRow label="掲載名" htmlFor="settings-display-name">
+            {preview ? <FieldRow label="掲載名" htmlFor="settings-display-name">
               <input
                 id="settings-display-name"
                 readOnly={!preview}
@@ -259,7 +263,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
                 onChange={(event) => edit("displayName", event.currentTarget.value)}
                 className={`${INPUT} ${NARROW}`}
               />
-            </FieldRow>
+            </FieldRow> : publicNameEditor}
             <FieldRow label="種別" labelId="settings-kind-label">
               <KindSegment name="settings-kind" labelId="settings-kind-label" defaultValue={settings.kind} disabled describedBy={kindHelp} />
               <p id={kindHelp} className="mt-1 text-xs text-muted">

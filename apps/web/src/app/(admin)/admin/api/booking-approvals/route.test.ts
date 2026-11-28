@@ -76,7 +76,7 @@ describe("managed booking approval Admin BFF", () => {
     const response = await GET(new Request(URL));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(state.approvals.listPending).toHaveBeenCalledWith({ nihoUserId: "admin-current" }, 1);
+    expect(state.approvals.listPending).toHaveBeenCalledWith({ actorId: "admin-current" }, 1);
     state.load.mockResolvedValueOnce({ status: "signed-out" });
     expect((await GET(new Request(URL))).status).toBe(401);
   });
@@ -94,7 +94,7 @@ describe("managed booking approval Admin BFF", () => {
     state.approvals.listPending.mockResolvedValueOnce({ requests: [], page: 2, hasNext: false });
     const response = await GET(new Request(`${URL}?page=2`));
     expect(await response.json()).toEqual({ requests: [], page: 2, hasNext: false });
-    expect(state.approvals.listPending).toHaveBeenCalledWith({ nihoUserId: "admin-current" }, 2);
+    expect(state.approvals.listPending).toHaveBeenCalledWith({ actorId: "admin-current" }, 2);
     expect((await GET(new Request(`${URL}?page=2&page=3`))).status).toBe(400);
   });
 
@@ -102,7 +102,7 @@ describe("managed booking approval Admin BFF", () => {
     const response = await POST(post({ action: "APPROVE", publicBookingId: BOOKING }));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ decision: "APPROVED", paymentUrl: "https://checkout.stripe.com/c/pay/approval", paymentEmailQueued: true });
-    expect(state.approvals.approve).toHaveBeenCalledWith({ nihoUserId: "admin-current" }, BOOKING);
+    expect(state.approvals.approve).toHaveBeenCalledWith({ actorId: "admin-current" }, BOOKING);
     expect(state.create).toHaveBeenCalledWith(expect.objectContaining({
       booking, returnOrigin: "https://experience.example", returnPath: "/booking/return?type=instant",
       cancelPath: "/booking/return", customerEmail: "guest@example.test",
@@ -121,7 +121,7 @@ describe("managed booking approval Admin BFF", () => {
 
   it("declines without Stripe and maps a decision collision", async () => {
     expect((await POST(post({ action: "DECLINE", publicBookingId: BOOKING }))).status).toBe(200);
-    expect(state.approvals.decline).toHaveBeenCalledWith({ nihoUserId: "admin-current" }, BOOKING);
+    expect(state.approvals.decline).toHaveBeenCalledWith({ actorId: "admin-current" }, BOOKING);
     expect(state.account).not.toHaveBeenCalled(); expect(state.create).not.toHaveBeenCalled();
     state.approvals.decline.mockRejectedValueOnce(new StoreConflictError("approved"));
     expect((await POST(post({ action: "DECLINE", publicBookingId: BOOKING }))).status).toBe(409);

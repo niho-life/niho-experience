@@ -14,10 +14,10 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 /** 設定 › カレンダー (#109): the Google connection's state and the bookings feed, against a real schema, synthetic data only. */
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-const secondOwnerA = { providerId: "provider-a", nihoUserId: "owner-a2" } as const;
-const editorA = { providerId: "provider-a", nihoUserId: "editor-a" } as const;
-const ownerB = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+const secondOwnerA = { providerId: "provider-a", actorId: "owner-a2" } as const;
+const editorA = { providerId: "provider-a", actorId: "editor-a" } as const;
+const ownerB = { providerId: "provider-b", actorId: "owner-b" } as const;
 const CONSENT = "sample-terms-2026-10";
 const NO_QUESTIONS = createHash("sha256").update("[]", "utf8").digest("hex");
 const HOUR_MS = 3_600_000;
@@ -55,7 +55,7 @@ async function withSchema(run: (context: Context) => Promise<void>): Promise<voi
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'), ('provider-b')");
     await pool.query(
-      `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active)
+      `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active)
        VALUES ('provider-a','owner-a','OWNER',true), ('provider-a','owner-a2','OWNER',true), ('provider-a','editor-a','EDITOR',true),
               ('provider-a','former-a','OWNER',false), ('provider-b','owner-b','OWNER',true)`,
     );
@@ -123,14 +123,14 @@ describe("PostgreSQL host calendar settings (#109)", { skip: databaseUrl === und
       assert.deepEqual(await settings.getFeed(ownerA), { salt: secondSalt, tokenHash: hashOf("second-token"), issuedAtUtc: second.issuedAtUtc });
       assert.equal(await settings.readFeed(hashOf("first-token"), window(-1, 30), accept), null);
       assert.equal((await settings.readFeed(hashOf("second-token"), window(-1, 30), accept))?.providerId, "provider-a");
-      const stored = await pool.query("SELECT issued_by_niho_user_id FROM provider_calendar_feeds");
-      assert.deepEqual(stored.rows, [{ issued_by_niho_user_id: "owner-a2" }]);
+      const stored = await pool.query("SELECT issued_by_actor_id FROM provider_calendar_feeds");
+      assert.deepEqual(stored.rows, [{ issued_by_actor_id: "owner-a2" }]);
 
       // Not the OWNER, an inactive OWNER, another provider's OWNER, NIHO capping the role, a product operator.
       for (const actor of [
         editorA,
-        { providerId: "provider-a", nihoUserId: "former-a" },
-        { providerId: "provider-a", nihoUserId: "owner-b" },
+        { providerId: "provider-a", actorId: "former-a" },
+        { providerId: "provider-a", actorId: "owner-b" },
         { ...ownerA, calendarRoleCeiling: "EDITOR" as const },
         { ...ownerA, calendarScope: "OPERATOR" as const },
       ]) {
@@ -142,9 +142,9 @@ describe("PostgreSQL host calendar settings (#109)", { skip: databaseUrl === und
       assert.notEqual(await settings.readFeed(hashOf("second-token"), window(-1, 30), accept), null);
 
       // The issuer stops being the provider's OWNER: the address answers nothing, though the row stays.
-      await pool.query("UPDATE provider_memberships SET active=false WHERE niho_user_id='owner-a2'");
+      await pool.query("UPDATE provider_memberships SET active=false WHERE member_identity_id='owner-a2'");
       assert.equal(await settings.readFeed(hashOf("second-token"), window(-1, 30), accept), null);
-      await pool.query("UPDATE provider_memberships SET active=true WHERE niho_user_id='owner-a2'");
+      await pool.query("UPDATE provider_memberships SET active=true WHERE member_identity_id='owner-a2'");
 
       assert.equal(await settings.revokeFeed(ownerA), true);
       assert.equal(await settings.revokeFeed(ownerA), false);
@@ -205,7 +205,7 @@ describe("PostgreSQL host calendar settings (#109)", { skip: databaseUrl === und
     await withSchema(async ({ pool, settings }) => {
       assert.equal(await settings.googleConnection(ownerA), null);
       await pool.query(
-        `INSERT INTO provider_google_connections (provider_id, connected_by_niho_user_id, encrypted_refresh_token, granted_scopes, busy_calendar_id, booking_calendar_id)
+        `INSERT INTO provider_google_connections (provider_id, connected_by_actor_id, encrypted_refresh_token, granted_scopes, busy_calendar_id, booking_calendar_id)
          VALUES ('provider-a', 'owner-a2', $1, ARRAY['https://www.googleapis.com/auth/calendar.freebusy'], 'primary-sample', 'booking-sample')`,
         [`v1.${"a".repeat(40)}`],
       );
@@ -236,7 +236,7 @@ describe("PostgreSQL host calendar settings (#109)", { skip: databaseUrl === und
       assert.equal((await settings.googleConnection(ownerA))?.revoked, false);
 
       // Whoever connected it is no longer the OWNER: the connection is not read any more.
-      await pool.query("UPDATE provider_memberships SET active=false WHERE niho_user_id='owner-a2'");
+      await pool.query("UPDATE provider_memberships SET active=false WHERE member_identity_id='owner-a2'");
       assert.equal(await settings.googleConnection(ownerA), null);
       assert.equal(await settings.googleConnection(ownerB), null);
     });

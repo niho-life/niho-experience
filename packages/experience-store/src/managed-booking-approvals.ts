@@ -75,7 +75,7 @@ export class ManagedBookingApprovalRepository {
   constructor(pool: Pool) { this.#pool = pool; }
 
   async listPending(actor: PublicationAdminDraftActor, page = 1, limit = 100): Promise<ManagedBookingApprovalPage> {
-    assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor?.actorId, "actor.actorId");
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new StoreValidationError("limit must be from 1 to 100.");
     if (!Number.isInteger(page) || page < 1 || page > 999_999) throw new StoreValidationError("page is out of range.");
     const rows = await this.#pool.query<DbRow>(
@@ -112,7 +112,7 @@ export class ManagedBookingApprovalRepository {
   }
 
   async approve(actor: PublicationAdminDraftActor, publicBookingId: string): Promise<ApprovedManagedBookingRequest> {
-    assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId"); requestId(publicBookingId);
+    assertStoreIdentifier(actor?.actorId, "actor.actorId"); requestId(publicBookingId);
     const located = await this.#pool.query<DbRow>("SELECT provider_id FROM bookings WHERE public_booking_id=$1::uuid", [publicBookingId]);
     if (!located.rows[0]) throw new StoreNotFoundError("approval request");
     const providerId = String(located.rows[0].provider_id);
@@ -122,7 +122,7 @@ export class ManagedBookingApprovalRepository {
         `SELECT b.id,b.public_booking_id::text AS public_booking_id,b.provider_id,b.product_id,b.occurrence_id,
                 b.status,b.seats,b.idempotency_key,b.hold_expires_at,b.occurrence_snapshot,b.pricing_snapshot,
                 b.seller_snapshot,b.stripe_payment_ref,b.created_at,b.confirmed_at,
-                g.approval_status,g.approval_decided_by_admin_niho_user_id,
+                g.approval_status,g.approval_decided_by_admin_actor_id,
                 g.guest_email,g.checkout_session_ref,b.hold_expires_at > clock_timestamp() AS hold_active,
                 b.hold_expires_at > clock_timestamp() + interval '32 minutes' AS checkout_window_open
            FROM bookings b JOIN booking_guests g ON g.provider_id=b.provider_id AND g.booking_id=b.id
@@ -149,9 +149,9 @@ export class ManagedBookingApprovalRepository {
       if (row.approval_status === "PENDING") {
         await client.query(
           `UPDATE booking_guests SET approval_status='APPROVED',
-              approval_decided_by_admin_niho_user_id=$3,approval_decided_at=clock_timestamp()
+              approval_decided_by_admin_actor_id=$3,approval_decided_at=clock_timestamp()
             WHERE provider_id=$1 AND booking_id=$2 AND approval_status='PENDING'`,
-          [providerId, row.id, actor.nihoUserId],
+          [providerId, row.id, actor.actorId],
         );
       }
       return {
@@ -163,7 +163,7 @@ export class ManagedBookingApprovalRepository {
   }
 
   async decline(actor: PublicationAdminDraftActor, publicBookingId: string): Promise<void> {
-    assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId"); requestId(publicBookingId);
+    assertStoreIdentifier(actor?.actorId, "actor.actorId"); requestId(publicBookingId);
     const located = await this.#pool.query<DbRow>("SELECT provider_id FROM bookings WHERE public_booking_id=$1::uuid", [publicBookingId]);
     if (!located.rows[0]) throw new StoreNotFoundError("approval request");
     const providerId = String(located.rows[0].provider_id);
@@ -183,9 +183,9 @@ export class ManagedBookingApprovalRepository {
       if (row.status !== "HOLD" && row.status !== "EXPIRED") throw new StoreConflictError("The request can no longer be declined.");
       await client.query(
         `UPDATE booking_guests SET approval_status='DECLINED',
-            approval_decided_by_admin_niho_user_id=$3,approval_decided_at=clock_timestamp()
+            approval_decided_by_admin_actor_id=$3,approval_decided_at=clock_timestamp()
           WHERE provider_id=$1 AND booking_id=$2 AND approval_status='PENDING'`,
-        [providerId, row.id, actor.nihoUserId],
+        [providerId, row.id, actor.actorId],
       );
       await enqueueManagedRequestDeclined(client, { providerId, publicBookingId });
       if (row.status === "HOLD") {

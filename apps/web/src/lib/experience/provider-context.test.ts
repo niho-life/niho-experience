@@ -22,7 +22,7 @@ describe("resolveProviderContext", () => {
     const two = await resolveProviderContext(session, null, ["OWNER"], reader([{ providerId: "a", role: "OWNER" }, { providerId: "b", role: "OWNER" }]));
     expect(!two.ok && two.response.status).toBe(409);
     const one = await resolveProviderContext(session, null, ["OWNER"], reader([{ providerId: "a", role: "OWNER" }, { providerId: "b", role: "VIEWER" }]));
-    expect(one.ok && one.value).toEqual({ actor: { providerId: "a", nihoUserId: session.hostAccountId }, role: "OWNER", accountActive: true });
+    expect(one.ok && one.value).toEqual({ actor: { providerId: "a", actorId: session.hostAccountId }, role: "OWNER", accountActive: true });
   });
 
   it("widens by role only when the caller names the roles", async () => {

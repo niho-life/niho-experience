@@ -13,7 +13,8 @@ import { parseSiteSaleInput, runSiteSale, type SiteSaleCommand } from "../src/si
 import { createIsolatedDatabase, type IsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const OWNER = { providerId: "sample-provider-a", nihoUserId: "sample-user-a" } as const;
+const OWNER = { providerId: "sample-provider-a", actorId: "sample-user-a" } as const;
+const OWNER_MEMBERSHIP = { providerId: OWNER.providerId, nihoUserId: OWNER.actorId } as const;
 
 const QUESTIONS: BookingQuestion[] = [
   { id: "diet", prompt: "Food needs", description: null, inputType: "SINGLE_SELECT", required: true, options: [{ id: "veg", label: "Vegetarian" }, { id: "none", label: "No restrictions" }] },
@@ -73,7 +74,7 @@ async function withSchema(run: (context: Context) => Promise<void>): Promise<voi
 /** Provider, OWNER, product and fee: everything register writes. */
 async function registered(registration: SiteSaleRegistration): Promise<void> {
   await registration.registerProvider({ providerId: "sample-provider-a" });
-  await registration.linkProviderMember({ ...OWNER, role: "OWNER" });
+  await registration.linkProviderMember({ ...OWNER_MEMBERSHIP, role: "OWNER" });
   await registration.registerProduct(product());
   await registration.setProviderSaleSettings("sample-provider-a", { supportEnabled: false });
 }
@@ -144,14 +145,14 @@ describe("SiteSaleRegistration (#285 slice 9)", { skip: databaseUrl === undefine
     await withSchema(async ({ pool, registration }) => {
       assert.equal(await registration.registerProvider({ providerId: "sample-provider-a" }), "CREATED");
       assert.equal(await registration.registerProvider({ providerId: "sample-provider-a" }), "UNCHANGED");
-      assert.equal(await registration.linkProviderMember({ ...OWNER, role: "OWNER" }), "CREATED");
-      assert.equal(await registration.linkProviderMember({ ...OWNER, role: "OWNER" }), "UNCHANGED");
-      await pool.query("UPDATE provider_memberships SET active=false, role='EDITOR' WHERE niho_user_id='sample-user-a'");
-      assert.equal(await registration.linkProviderMember({ ...OWNER, role: "OWNER" }), "UPDATED");
+      assert.equal(await registration.linkProviderMember({ ...OWNER_MEMBERSHIP, role: "OWNER" }), "CREATED");
+      assert.equal(await registration.linkProviderMember({ ...OWNER_MEMBERSHIP, role: "OWNER" }), "UNCHANGED");
+      await pool.query("UPDATE provider_memberships SET active=false, role='EDITOR' WHERE member_identity_id='sample-user-a'");
+      assert.equal(await registration.linkProviderMember({ ...OWNER_MEMBERSHIP, role: "OWNER" }), "UPDATED");
       const rows = await pool.query("SELECT role, active FROM provider_memberships WHERE provider_id='sample-provider-a'");
       assert.deepEqual(rows.rows, [{ role: "OWNER", active: true }]);
-      await assert.rejects(registration.linkProviderMember({ providerId: "sample-provider-x", nihoUserId: "sample-user-a", role: "OWNER" }), StoreNotFoundError);
-      await assert.rejects(registration.linkProviderMember({ ...OWNER, role: "ADMIN" as "OWNER" }), StoreValidationError);
+      await assert.rejects(registration.linkProviderMember({ providerId: "sample-provider-x", nihoUserId: OWNER.actorId, role: "OWNER" }), StoreNotFoundError);
+      await assert.rejects(registration.linkProviderMember({ ...OWNER_MEMBERSHIP, role: "ADMIN" as "OWNER" }), StoreValidationError);
       await assert.rejects(registration.registerProvider({ providerId: " bad id" }), StoreValidationError);
     });
   });
@@ -330,7 +331,7 @@ describe("SiteSaleRegistration (#285 slice 9)", { skip: databaseUrl === undefine
         out: (line) => lines.push(line),
       });
       const slug = input.product.slug;
-      const host = { providerId: input.provider.id, nihoUserId: input.owner.nihoUserId } as const;
+      const host = { providerId: input.provider.id, actorId: input.owner.nihoUserId } as const;
 
       assert.equal(await run("plan", false), 0);
       assert.equal(await run("register"), 0);

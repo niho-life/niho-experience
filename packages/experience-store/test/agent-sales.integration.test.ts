@@ -31,7 +31,7 @@ const CONSENT = "publication-agent-synthetic-v1";
 const AGENT_AGREEMENT = "agent-sales-synthetic-v1";
 const RECEIVER = "Synthetic NIHO Receiver KK";
 const CHECKS = { manuscriptReady: true, photosReady: true } as const;
-const ADMIN = { nihoUserId: "admin-agent-synthetic" } as const;
+const ADMIN = { actorId: "admin-agent-synthetic" } as const;
 const emptyQuestions = createHash("sha256").update("[]").digest("hex");
 const manuscript = {
   lead: "A synthetic lead.", description: "A synthetic description.", facts: { language: "English" },
@@ -57,10 +57,10 @@ async function agentOwner(pool: Pool, providerId = PROVIDER, email = "agent-owne
   await seedNotificationAddresses(pool, hostAccountId);
   await pool.query(
     `INSERT INTO experience_provider_public_profiles
-       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_niho_user_id)
+       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_actor_id)
      VALUES ($1,'合成の主催者','Synthetic Host','PERSON','host-terms-synthetic-v1',clock_timestamp(),'OWNER',$2,NULL) ON CONFLICT DO NOTHING`,
     [providerId, hostAccountId]);
-  return { providerId, nihoUserId: hostAccountId };
+  return { providerId, actorId: hostAccountId };
 }
 
 const NAME = "合成 販売者";
@@ -152,7 +152,7 @@ describe("migration 0096: agent sales data", { skip }, () => {
       // Direct rows (15% and 10%) and the 20% row keep their shapes; seller_party is computed.
       await insert({ revision: 1 });
       await insert({ revision: 2, plan: "INDEPENDENT_10", fee_basis_points: 1000 });
-      await insert({ revision: 3, plan: "MANAGED_20", charge_mode: "PLATFORM", fee_basis_points: 2000, payment_due_days: 10, pilot_approved: true, activated_by_admin_niho_user_id: "admin" });
+      await insert({ revision: 3, plan: "MANAGED_20", charge_mode: "PLATFORM", fee_basis_points: 2000, payment_due_days: 10, pilot_approved: true, activated_by_admin_actor_id: "admin" });
       assert.deepEqual((await pool.query("SELECT revision,seller_party,payout_delay_days,receiving_agent_name FROM experience_product_sales_plan_versions ORDER BY revision")).rows,
         [{ revision: "1", seller_party: "PROVIDER", payout_delay_days: null, receiving_agent_name: null },
           { revision: "2", seller_party: "PROVIDER", payout_delay_days: null, receiving_agent_name: null },
@@ -167,7 +167,7 @@ describe("migration 0096: agent sales data", { skip }, () => {
       await assert.rejects(insert({ revision: 4, ...agent, pilot_approved: true }), { code: "23514" });
       await assert.rejects(insert({ revision: 4, ...agent, agreement_confirmation_method: "WRITTEN" }), { code: "23514" });
       await assert.rejects(insert({ revision: 4, payout_delay_days: 3 }), { code: "23514" }, "a Direct row carries no payout delay");
-      await assert.rejects(insert({ revision: 4, plan: "MANAGED_20", charge_mode: "PLATFORM", fee_basis_points: 2000, payment_due_days: 10, pilot_approved: true, activated_by_admin_niho_user_id: "admin", receiving_agent_name: "x" }), { code: "23514" });
+      await assert.rejects(insert({ revision: 4, plan: "MANAGED_20", charge_mode: "PLATFORM", fee_basis_points: 2000, payment_due_days: 10, pilot_approved: true, activated_by_admin_actor_id: "admin", receiving_agent_name: "x" }), { code: "23514" });
       await insert({ revision: 4, ...agent });
       assert.equal((await pool.query("SELECT seller_party FROM experience_product_sales_plan_versions WHERE revision=4")).rows[0]?.seller_party, "PROVIDER");
       // The revision stays immutable, and an approval request is still only for MANAGED_20 (0072).
@@ -182,11 +182,11 @@ describe("migration 0096: agent sales data", { skip }, () => {
       const ref = `agt_${"b".repeat(32)}`;
       const insert = (sellerRef: string) => pool.query(
         "INSERT INTO provider_agent_sales_consents (id,provider_id,seller_ref,consent_version,consented_by_host_account_id,consented_at) VALUES ($1,$2,$3,'v1',$4,clock_timestamp())",
-        [randomUUID(), PROVIDER, sellerRef, owner.nihoUserId]);
+        [randomUUID(), PROVIDER, sellerRef, owner.actorId]);
       await assert.rejects(insert("sel_bad"), { code: "23514" });
       await insert(ref);
       await assert.rejects(insert(ref), { code: "23505" }, "one active consent");
-      await pool.query("UPDATE provider_agent_sales_consents SET revoked_at=clock_timestamp(),revoked_by_host_account_id=$1", [owner.nihoUserId]);
+      await pool.query("UPDATE provider_agent_sales_consents SET revoked_at=clock_timestamp(),revoked_by_host_account_id=$1", [owner.actorId]);
       await assert.rejects(insert(`agt_${"c".repeat(32)}`), /never changes/);
       await insert(ref);
       await assert.rejects(pool.query("DELETE FROM provider_agent_sales_consents"), /never deleted/);
@@ -218,7 +218,7 @@ describe("choosing agent sales", { skip }, () => {
       assert.deepEqual([current.revision, current.plan, current.chargeMode, current.sellerParty, current.feeBasisPoints, current.payoutDelayDays, current.receivingAgentName],
         [1, "SUPPORTED_15", "PLATFORM", "PROVIDER", 1500, 3, RECEIVER]);
       assert.deepEqual([current.sellerDisplayName, current.stripeAccountRef, current.sellerNihoAccountRef, current.agreementVersion, current.agreementConfirmedBy, current.agreementConfirmationMethod],
-        [NAME, PLATFORM, chosen.sellerRef, AGENT_AGREEMENT, owner.nihoUserId, "OWNER_WEB"]);
+        [NAME, PLATFORM, chosen.sellerRef, AGENT_AGREEMENT, owner.actorId, "OWNER_WEB"]);
       assert.equal(chosen.state.version, 1);
       const after = await new ExperiencePublicationRepository(pool).getProduct(owner, draft.id);
       assert.deepEqual(after.seller, { sellerNihoAccountRef: chosen.sellerRef, stripeConnectAccountRef: PLATFORM, sellerDisplayName: NAME });
@@ -248,9 +248,9 @@ describe("choosing agent sales", { skip }, () => {
 
       const accounts = new HostAccounts(pool);
       const editor = await accounts.provisionHostAccount({ email: "agent-editor@example.test", nowUtc: new Date().toISOString() });
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,'EDITOR',true)", [PROVIDER, editor.hostAccountId]);
-      await assert.rejects(agent.choose({ providerId: PROVIDER, nihoUserId: editor.hostAccountId }, draft.id, choice()), StoreAccessDeniedError);
-      await assert.rejects(agent.choose({ providerId: PROVIDER, nihoUserId: "niho-user-1" }, draft.id, choice()), StoreAccessDeniedError);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'EDITOR',true)", [PROVIDER, editor.hostAccountId]);
+      await assert.rejects(agent.choose({ providerId: PROVIDER, actorId: editor.hostAccountId }, draft.id, choice()), StoreAccessDeniedError);
+      await assert.rejects(agent.choose({ providerId: PROVIDER, actorId: "niho-user-1" }, draft.id, choice()), StoreAccessDeniedError);
       await assert.rejects(agent.choose(owner, draft.id, choice({ accepted: false as never })));
       await assert.rejects(agent.choose(owner, draft.id, choice({ payoutDelayDays: 0 })));
       await assert.rejects(agent.choose(owner, draft.id, choice({ platformAccountId: "acct_x" })));
@@ -290,7 +290,7 @@ describe("choosing agent sales", { skip }, () => {
       const other = await product(pool, owner, "agent-other");
       await pool.query(
         `INSERT INTO experience_product_sales_plan_versions (provider_id,product_id,revision,plan,charge_mode,provider_public_profile_version,seller_display_name,seller_disclosure_url,
-           seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,agreement_confirmed_by,agreement_confirmation_method,agreement_confirmed_at,payment_due_days,pilot_approved,activated_by_admin_niho_user_id)
+           seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,agreement_confirmed_by,agreement_confirmation_method,agreement_confirmed_at,payment_due_days,pilot_approved,activated_by_admin_actor_id)
          VALUES ($1,$2,1,'MANAGED_20','PLATFORM',1,'N','https://example.test/n','niho-seller',$3,2000,'v','a','WRITTEN',clock_timestamp(),10,true,'admin')`, [PROVIDER, other.draft.id, PLATFORM]);
       await pool.query("INSERT INTO experience_product_sales_plan_states (provider_id,product_id,current_revision) VALUES ($1,$2,1)", [PROVIDER, other.draft.id]);
       await assert.rejects(agent.choose(owner, other.draft.id, choice({ expectedStateVersion: 1 })), /another plan/);
@@ -328,7 +328,7 @@ describe("opening bookings with agent sales", { skip }, () => {
       await pool.query("UPDATE provider_seller_disclosures SET seller_display_name='別の名前' WHERE provider_id=$1", [PROVIDER]);
       assert.deepEqual(await reasons(open(pool, owner, draft.id)), ["SELLER_DISCLOSURE_REQUIRED"]);
       await pool.query("UPDATE provider_seller_disclosures SET seller_display_name=$2 WHERE provider_id=$1", [PROVIDER, NAME]);
-      await pool.query("UPDATE provider_seller_disclosures SET method='WITHDRAWN',representative_name=NULL,public_address=NULL,public_phone=NULL,public_email=NULL,withdrawn_at=clock_timestamp(),withdrawn_by_niho_user_id=$2 WHERE provider_id=$1", [PROVIDER, owner.nihoUserId]);
+      await pool.query("UPDATE provider_seller_disclosures SET method='WITHDRAWN',representative_name=NULL,public_address=NULL,public_phone=NULL,public_email=NULL,withdrawn_at=clock_timestamp(),withdrawn_by_actor_id=$2 WHERE provider_id=$1", [PROVIDER, owner.actorId]);
       assert.deepEqual(await reasons(open(pool, owner, draft.id)), ["SELLER_DISCLOSURE_REQUIRED"]);
       await saveDisclosure(pool, owner, NAME, 1);
 
@@ -503,8 +503,8 @@ describe("the public seller disclosure of a host with no seller profile", { skip
       await assert.rejects(disclosures.getForOwner(owner), StoreAccessDeniedError);
       assert.deepEqual(await disclosures.getForOwner(owner, { agentSales: true }), { sellerDisplayName: "", disclosure: null, nameEditable: true });
       const stranger = await agentOwner(pool, "provider-agent-other", "agent-other@example.test");
-      await assert.rejects(disclosures.getForOwner({ providerId: PROVIDER, nihoUserId: stranger.nihoUserId }, { agentSales: true }), StoreAccessDeniedError);
-      await assert.rejects(disclosures.getForOwner({ providerId: PROVIDER, nihoUserId: "niho-user-1" }, { agentSales: true }), StoreAccessDeniedError);
+      await assert.rejects(disclosures.getForOwner({ providerId: PROVIDER, actorId: stranger.actorId }, { agentSales: true }), StoreAccessDeniedError);
+      await assert.rejects(disclosures.getForOwner({ providerId: PROVIDER, actorId: "niho-user-1" }, { agentSales: true }), StoreAccessDeniedError);
 
       const saved = await saveDisclosure(pool, owner);
       assert.equal(saved.sellerDisplayName, NAME);

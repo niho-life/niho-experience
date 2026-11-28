@@ -142,27 +142,27 @@ const CURRENT_SALES_PLAN = `
 
 async function ownerSeller(client: PoolClient, actor: HostActor, options: SellerDisclosureOptions = {}): Promise<OwnerSellerOrSelf> {
   assertStoreIdentifier(actor.providerId, "providerId");
-  assertStoreIdentifier(actor.nihoUserId, "nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actorId");
   const found = await client.query<DbRow>(
     `SELECT profile.seller_display_name,profile.seller_niho_account_ref,profile.stripe_connect_account_ref
        FROM provider_memberships membership
        JOIN experience_host_seller_profiles profile ON profile.provider_id=membership.provider_id
-      WHERE membership.provider_id=$1 AND membership.niho_user_id=$2
+      WHERE membership.provider_id=$1 AND membership.member_identity_id=$2
         AND membership.active=true AND membership.role='OWNER'
         AND ${sellerOwnerSql("membership", "profile")}
       FOR SHARE OF membership,profile`,
-    [actor.providerId, actor.nihoUserId],
+    [actor.providerId, actor.actorId],
   );
   if (found.rows[0] === undefined) {
     if (options.agentSales !== true) throw new StoreAccessDeniedError();
     // No seller profile at all, and the actor is an active OWNER signed in with an ACTIVE host account.
     const sellerless = await client.query(
       `SELECT 1 FROM provider_memberships membership
-         JOIN host_accounts account ON account.id=membership.niho_user_id AND account.status='ACTIVE'
-        WHERE membership.provider_id=$1 AND membership.niho_user_id=$2 AND membership.active=true AND membership.role='OWNER'
+         JOIN host_accounts account ON account.id=membership.member_identity_id AND account.status='ACTIVE'
+        WHERE membership.provider_id=$1 AND membership.member_identity_id=$2 AND membership.active=true AND membership.role='OWNER'
           AND NOT EXISTS (SELECT 1 FROM experience_host_seller_profiles profile WHERE profile.provider_id=membership.provider_id)
         FOR SHARE OF membership,account`,
-      [actor.providerId, actor.nihoUserId],
+      [actor.providerId, actor.actorId],
     );
     if (sellerless.rows[0] === undefined) throw new StoreAccessDeniedError();
     return { sellerDisplayName: null, sellerNihoAccountRef: null, stripeConnectAccountRef: null };
@@ -214,13 +214,13 @@ async function activePublicationsMatchSeller(client: PoolClient, actor: HostActo
 
 async function previousResult(client: PoolClient, actor: HostActor, commandId: string, requestFingerprint: string): Promise<SellerDisclosureState | null> {
   const result = await client.query<DbRow>(
-    `SELECT actor_niho_user_id,request_fingerprint,applied_version FROM provider_seller_disclosure_commands
+    `SELECT actor_id,request_fingerprint,applied_version FROM provider_seller_disclosure_commands
       WHERE provider_id=$1 AND command_id=$2`,
     [actor.providerId, commandId],
   );
   const row = result.rows[0];
   if (!row) return null;
-  if (row.actor_niho_user_id !== actor.nihoUserId || row.request_fingerprint !== requestFingerprint) {
+  if (row.actor_id !== actor.actorId || row.request_fingerprint !== requestFingerprint) {
     throw new StoreConflictError("commandId was already used for another seller disclosure request or actor.");
   }
   const current = await client.query<DbRow>(
@@ -243,9 +243,9 @@ async function recordResult(
 ): Promise<void> {
   await client.query(
     `INSERT INTO provider_seller_disclosure_commands
-       (provider_id,command_id,actor_niho_user_id,action,request_fingerprint,applied_version)
+       (provider_id,command_id,actor_id,action,request_fingerprint,applied_version)
      VALUES ($1,$2,$3,$4,$5,$6)`,
-    [actor.providerId, commandId, actor.nihoUserId, action, requestFingerprint, appliedVersion],
+    [actor.providerId, commandId, actor.actorId, action, requestFingerprint, appliedVersion],
   );
 }
 
@@ -302,19 +302,19 @@ export class ProviderSellerDisclosureRepository {
       const result = await client.query<DbRow>(
         `INSERT INTO provider_seller_disclosures
            (provider_id,method,seller_kind,seller_display_name,representative_name,public_address,public_phone,public_email,
-            external_url,consent_version,consented_at,consented_by_niho_user_id,withdrawn_at,withdrawn_by_niho_user_id,version)
+            external_url,consent_version,consented_at,consented_by_actor_id,withdrawn_at,withdrawn_by_actor_id,version)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,clock_timestamp(),$11,NULL,NULL,1)
          ON CONFLICT (provider_id) DO UPDATE SET
            method=EXCLUDED.method,seller_kind=EXCLUDED.seller_kind,seller_display_name=EXCLUDED.seller_display_name,
            representative_name=EXCLUDED.representative_name,public_address=EXCLUDED.public_address,public_phone=EXCLUDED.public_phone,
            public_email=EXCLUDED.public_email,external_url=EXCLUDED.external_url,consent_version=EXCLUDED.consent_version,
-           consented_at=EXCLUDED.consented_at,consented_by_niho_user_id=EXCLUDED.consented_by_niho_user_id,
-           withdrawn_at=NULL,withdrawn_by_niho_user_id=NULL,version=provider_seller_disclosures.version+1,updated_at=clock_timestamp()
+           consented_at=EXCLUDED.consented_at,consented_by_actor_id=EXCLUDED.consented_by_actor_id,
+           withdrawn_at=NULL,withdrawn_by_actor_id=NULL,version=provider_seller_disclosures.version+1,updated_at=clock_timestamp()
          RETURNING *`,
         [actor.providerId, disclosure.method, disclosure.sellerKind, disclosure.sellerDisplayName,
           disclosure.representativeName, disclosure.publicAddress, disclosure.publicPhone, disclosure.publicEmail,
           // NATIVE 保存は旧EXTERNAL行の external_url も必ず消す（0059 の method 別 CHECK 制約に合わせる）。
-          null, disclosure.consentVersion, actor.nihoUserId],
+          null, disclosure.consentVersion, actor.actorId],
       );
       const saved = stateFromRow(result.rows[0]!);
       await recordResult(client, actor, command.commandId, "SAVE", requestFingerprint, saved.version);
@@ -338,10 +338,10 @@ export class ProviderSellerDisclosureRepository {
       const result = await client.query<DbRow>(
         `UPDATE provider_seller_disclosures SET
            method='WITHDRAWN',representative_name=NULL,public_address=NULL,public_phone=NULL,public_email=NULL,external_url=NULL,
-           withdrawn_at=clock_timestamp(),withdrawn_by_niho_user_id=$3,version=version+1,updated_at=clock_timestamp()
+           withdrawn_at=clock_timestamp(),withdrawn_by_actor_id=$3,version=version+1,updated_at=clock_timestamp()
          WHERE provider_id=$1 AND version=$2 AND method <> 'WITHDRAWN'
          RETURNING *`,
-        [actor.providerId, command.expectedVersion, actor.nihoUserId],
+        [actor.providerId, command.expectedVersion, actor.actorId],
       );
       if (!result.rows[0]) throw new StoreConflictError("Seller disclosure version changed or is already withdrawn; read it again.");
       const withdrawn = stateFromRow(result.rows[0]);

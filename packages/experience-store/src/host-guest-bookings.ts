@@ -208,14 +208,14 @@ const LOCAL_TIME_FORMAT = /^([01]\d|2[0-3]):[0-5]\d$/;
 /** A current OWNER, not capped below OWNER by NIHO and not a product operator (as 予約前の質問). */
 export async function requireBookingsOwner(client: PoolClient, actor: HostActor): Promise<void> {
   assertStoreIdentifier(actor.providerId, "actor.providerId");
-  assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actor.actorId");
   if (await calendarMembershipRole(client, actor, ["OWNER"]) !== "OWNER") throw new StoreAccessDeniedError();
 }
 
 /** Current OWNER or COHOST for reservation reading/replying; never use for cancellation, refund, sales or consent. */
 export async function requireBookingsReader(client: PoolClient, actor: HostActor): Promise<void> {
   assertStoreIdentifier(actor.providerId, "actor.providerId");
-  assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actor.actorId");
   if (!await calendarMembershipRole(client, actor, ["OWNER", "COHOST"])) throw new StoreAccessDeniedError();
 }
 

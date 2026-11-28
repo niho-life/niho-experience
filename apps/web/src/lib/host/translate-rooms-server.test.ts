@@ -202,7 +202,7 @@ describe("translate rooms server boundary", () => {
     mocks.readHost.mockResolvedValue({ kind: "niho", accessToken: "sealed-host-token" });
     const booking = { status: "CONFIRMED", cancelledAtUtc: null, language: "EN", localDate: "2099-01-01" };
     const getGuestBookingForHost = vi.fn().mockResolvedValue(booking);
-    mocks.owner.mockResolvedValue({ ok: true, bookings: { getGuestBookingForHost }, actor: { providerId: "provider_1", nihoUserId: "owner_1", calendarRoleCeiling: "OWNER" } });
+    mocks.owner.mockResolvedValue({ ok: true, bookings: { getGuestBookingForHost }, actor: { providerId: "provider_1", actorId: "owner_1", calendarRoleCeiling: "OWNER" } });
     expect((await loadSiteTranslateRoomsClient("provider_1", "booking_1", "create")).ok).toBe(true);
     expect(getGuestBookingForHost).toHaveBeenCalledWith(expect.objectContaining({ providerId: "provider_1" }), "booking_1", { ownerOnly: true });
 
@@ -231,7 +231,7 @@ describe("translate rooms server boundary", () => {
     mocks.readHost.mockResolvedValue({ kind: "niho", accessToken: "sealed-host-token" });
     const booking = { status: "CONFIRMED", cancelledAtUtc: null, language: "EN", localDate: "2099-01-01" };
     const getGuestBookingForHost = vi.fn().mockResolvedValue(booking);
-    mocks.owner.mockResolvedValue({ ok: true, bookings: { getGuestBookingForHost }, actor: { providerId: "provider_1", nihoUserId: "owner_1", calendarRoleCeiling: "OWNER" } });
+    mocks.owner.mockResolvedValue({ ok: true, bookings: { getGuestBookingForHost }, actor: { providerId: "provider_1", actorId: "owner_1", calendarRoleCeiling: "OWNER" } });
     const result = await loadSiteTranslateRoomsClient("provider_1", "booking_1", "create");
     expect(result.ok).toBe(true);
     expect(getGuestBookingForHost).toHaveBeenCalledWith(expect.objectContaining({ providerId: "provider_1" }), "booking_1", { ownerOnly: true });
@@ -242,7 +242,7 @@ describe("translate rooms server boundary", () => {
     Object.assign(mocks.config, { experienceTranslateApiEnabled: true, hostAccountsEnabled: true, guestBookingEnabled: false });
     mocks.readHost.mockResolvedValue({ kind: "experience", hostAccountId: "host_1" });
     const getGuestBookingForHost = vi.fn().mockResolvedValue({ status: "CONFIRMED", cancelledAtUtc: null, language: "EN", localDate: "2099-01-01" });
-    const actor = { providerId: "provider_1", nihoUserId: "host_1", calendarRoleCeiling: "OWNER" };
+    const actor = { providerId: "provider_1", actorId: "host_1", calendarRoleCeiling: "OWNER" };
     mocks.owner.mockResolvedValue({ ok: true, bookings: { getGuestBookingForHost }, actor });
     expect(await loadSiteTranslateRoomsClient("provider_1", "booking_1", "create")).toMatchObject({ ok: true, serviceAuth: true });
     expect(getGuestBookingForHost).toHaveBeenCalledWith(actor, "booking_1", { ownerOnly: true });

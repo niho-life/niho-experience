@@ -53,7 +53,7 @@ export const agentPlanSql = (plan: string): string => `(${plan}.charge_mode='PLA
  */
 export const countedAgentConsentSql = (providerId: string, plan: string): string => `EXISTS (
   SELECT 1 FROM provider_agent_sales_consents consent
-    JOIN provider_memberships owner ON owner.provider_id=consent.provider_id AND owner.niho_user_id=consent.consented_by_host_account_id
+    JOIN provider_memberships owner ON owner.provider_id=consent.provider_id AND owner.member_identity_id=consent.consented_by_host_account_id
      AND owner.active=true AND owner.role='OWNER'
     JOIN host_accounts account ON account.id=consent.consented_by_host_account_id AND account.status='ACTIVE'
    WHERE consent.provider_id=${providerId} AND consent.seller_ref=${plan}.seller_niho_account_ref AND consent.revoked_at IS NULL)`;

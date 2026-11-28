@@ -17,8 +17,8 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 /** 予約の日時変更 (#720 stage 1) against a real schema, synthetic data only. */
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-const support = { nihoUserId: "support-a" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+const support = { actorId: "support-a" } as const;
 const CONSENT = "sample-terms-2026-10";
 const NO_QUESTIONS = createHash("sha256").update("[]", "utf8").digest("hex");
 const HOUR_MS = 3_600_000;
@@ -62,7 +62,7 @@ async function withSchema(run: (context: Context) => Promise<void>, policy: "FRE
   const pool = db.pool;
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-    await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a','owner-a','OWNER',true)");
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a','owner-a','OWNER',true)");
     await pool.query(
       `INSERT INTO experience_products
          (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
@@ -162,7 +162,7 @@ describe("PostgreSQL guest booking changes (#720 stage 1)", { skip: databaseUrl 
       assert.deepEqual(await context.changes.listChangeOptions(session, off.publicBookingId), { changeable: false });
       const refused = await context.changes.changeAsGuest(session, off.publicBookingId, moveToDate(tenAm(day(5)), day(6)));
       assert.equal(refused?.outcome, "NOT_CHANGEABLE");
-      await assert.rejects(context.changes.setGuestChangeAllowed({ providerId: "provider-a", nihoUserId: "someone-else" }, "walk", true));
+      await assert.rejects(context.changes.setGuestChangeAllowed({ providerId: "provider-a", actorId: "someone-else" }, "walk", true));
     });
     await withSchema(async (context) => {
       const made = await paid(context);
@@ -178,8 +178,8 @@ describe("PostgreSQL guest booking changes (#720 stage 1)", { skip: databaseUrl 
         `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
           ('provider-a','editor-a','EDITOR',true), ('provider-b','owner-b','OWNER',true)`,
       );
-      const editor = { providerId: "provider-a", nihoUserId: "editor-a" } as const;
-      const otherOwner = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
+      const editor = { providerId: "provider-a", actorId: "editor-a" } as const;
+      const otherOwner = { providerId: "provider-b", actorId: "owner-b" } as const;
 
       const direct = await paid(context, { guestEmail: "direct@example.com" });
       await patchSnapshots(pool, direct.publicBookingId,
@@ -245,7 +245,7 @@ describe("PostgreSQL guest booking changes (#720 stage 1)", { skip: databaseUrl 
       const { pool, changes } = context;
       await pool.query(
         `INSERT INTO provider_google_connections
-           (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+           (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-a','owner-a',$1,ARRAY['scope'],'primary-a','booking-a')`, ["x".repeat(40)],
       );
       const made = await paid(context);

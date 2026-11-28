@@ -13,12 +13,12 @@ describe("PostgreSQL provider notification settings (#109)", { skip: databaseUrl
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
       await pool.query(
-        `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
+        `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES
            ('provider-a','owner-a','OWNER',true),('provider-a','editor-a','EDITOR',true),
            ('provider-a','former-a','OWNER',false),('provider-b','owner-b','OWNER',true)`,
       );
       const settings = new ProviderNotificationSettings(pool);
-      const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
+      const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
 
       // Nothing saved yet: all notification keys, in order, all on; only the three stoppable ones unlocked.
       const initial = await settings.get(ownerA);
@@ -46,9 +46,9 @@ describe("PostgreSQL provider notification settings (#109)", { skip: databaseUrl
 
       // Not the OWNER, an inactive OWNER, another provider's OWNER, NIHO capping the role, a product operator.
       for (const actor of [
-        { providerId: "provider-a", nihoUserId: "editor-a" },
-        { providerId: "provider-a", nihoUserId: "former-a" },
-        { providerId: "provider-a", nihoUserId: "owner-b" },
+        { providerId: "provider-a", actorId: "editor-a" },
+        { providerId: "provider-a", actorId: "former-a" },
+        { providerId: "provider-a", actorId: "owner-b" },
         { ...ownerA, calendarRoleCeiling: "EDITOR" as const },
         { ...ownerA, calendarScope: "OPERATOR" as const },
       ]) {
@@ -65,10 +65,10 @@ describe("PostgreSQL provider notification settings (#109)", { skip: databaseUrl
       await assert.rejects(() => settings.update(ownerA, { SOMETHING: false } as never), StoreValidationError);
       await assert.rejects(() => settings.update(ownerA, {}), StoreValidationError);
       await assert.rejects(() => settings.update(ownerA, { GUEST_MESSAGE: "no" } as never), StoreValidationError);
-      const stored = await pool.query("SELECT notification_key, updated_by_niho_user_id FROM provider_notification_preferences ORDER BY notification_key");
+      const stored = await pool.query("SELECT notification_key, updated_by_actor_id FROM provider_notification_preferences ORDER BY notification_key");
       assert.deepEqual(stored.rows, [
-        { notification_key: "DAY_BEFORE_SUMMARY", updated_by_niho_user_id: "owner-a" },
-        { notification_key: "NEW_REVIEW", updated_by_niho_user_id: "owner-a" },
+        { notification_key: "DAY_BEFORE_SUMMARY", updated_by_actor_id: "owner-a" },
+        { notification_key: "NEW_REVIEW", updated_by_actor_id: "owner-a" },
       ]);
     } finally {
       await db.dispose();

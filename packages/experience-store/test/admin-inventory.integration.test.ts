@@ -12,11 +12,11 @@ describe("PostgreSQL Admin shared inventory", { skip: databaseUrl === undefined 
   it("uses a dedicated Admin actor without weakening host membership or tenant/version fences", async () => {
     const db = await createIsolatedDatabase(databaseUrl, "admin_inventory", { max: 4 });
     const pool = db.pool;
-    const admin = { nihoUserId: "verified-admin" } as const;
-    const owner = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
+    const admin = { actorId: "verified-admin" } as const;
+    const owner = { providerId: "provider-a", actorId: "owner-a" } as const;
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
       await pool.query(
         `INSERT INTO experience_products
           (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
@@ -31,10 +31,10 @@ describe("PostgreSQL Admin shared inventory", { skip: databaseUrl === undefined 
       assert.equal((await store.saveInventoryResourceAsAdmin(admin, "provider-a", {
         id: "room-a", kind: "VENUE", displayName: "Synthetic room", active: true,
       }, null, resourceCommand)).repeated, true);
-      await assert.rejects(() => store.saveInventoryResourceAsAdmin({ nihoUserId: "" }, "provider-a", {
+      await assert.rejects(() => store.saveInventoryResourceAsAdmin({ actorId: "" }, "provider-a", {
         id: "bad", kind: "VENUE", displayName: "Bad", active: false,
       }, null, command(2)), StoreValidationError);
-      await assert.rejects(() => store.saveInventoryResource({ providerId: "provider-a", nihoUserId: "not-a-member" }, {
+      await assert.rejects(() => store.saveInventoryResource({ providerId: "provider-a", actorId: "not-a-member" }, {
         id: "host-bypass", kind: "VENUE", displayName: "Bad", active: false,
       }, null, command(3)), StoreAccessDeniedError);
 

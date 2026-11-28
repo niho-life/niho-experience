@@ -17,7 +17,7 @@ describe("PostgreSQL reservation read dispatch", { skip: databaseUrl === undefin
     try {
 
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER'),('provider-b','owner-b','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER'),('provider-b','owner-b','OWNER')");
       for (const [providerId, productId] of [
         ["provider-a", "tea"], ["provider-a", "no-anchor"], ["provider-a", "unsupported"], ["provider-b", "walk"],
       ] as const) {
@@ -35,8 +35,8 @@ describe("PostgreSQL reservation read dispatch", { skip: databaseUrl === undefin
         durationMinutes: 60, capacity: 4, bookingCutoffMinutes: 0, busyBufferBeforeMinutes: 0,
         busyBufferAfterMinutes: 0, recurrence: { kind: "DAILY" },
       });
-      await store.saveScheduleRule({ providerId: "provider-a", nihoUserId: "owner-a" }, "tea", rule("tea-rule"), null, randomUUID());
-      await store.saveScheduleRule({ providerId: "provider-b", nihoUserId: "owner-b" }, "walk", rule("walk-rule"), null, randomUUID());
+      await store.saveScheduleRule({ providerId: "provider-a", actorId: "owner-a" }, "tea", rule("tea-rule"), null, randomUUID());
+      await store.saveScheduleRule({ providerId: "provider-b", actorId: "owner-b" }, "walk", rule("walk-rule"), null, randomUUID());
 
       const runtime = new ChannelRuntime(pool, {
         now: () => now,
@@ -44,7 +44,7 @@ describe("PostgreSQL reservation read dispatch", { skip: databaseUrl === undefin
           "Airbnb/browser-v1@1": { canObserve: true, canReadReservations: true },
         },
       });
-      const admin = { nihoUserId: "admin-a" };
+      const admin = { actorId: "admin-a" };
       for (const [providerId, accountId, externalAccountId] of [
         ["provider-a", "account-a", "external-a"], ["provider-b", "account-b", "external-b"],
       ] as const) {
@@ -74,7 +74,7 @@ describe("PostgreSQL reservation read dispatch", { skip: databaseUrl === undefin
       }
       await runtime.reconcileListing(admin, "listing-a", randomUUID());
       await runtime.reconcileListing(admin, "listing-b", randomUUID());
-      await store.saveScheduleRule({ providerId: "provider-a", nihoUserId: "owner-a" }, "tea",
+      await store.saveScheduleRule({ providerId: "provider-a", actorId: "owner-a" }, "tea",
         { ...rule("tea-rule"), startsOn: "2099-01-02" }, 1, randomUUID());
       await runtime.reconcileListing(admin, "listing-a", randomUUID());
       assert.equal((await pool.query(

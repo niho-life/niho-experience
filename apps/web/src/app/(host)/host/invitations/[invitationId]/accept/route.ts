@@ -28,12 +28,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!session || !accessTokenUsable(session, Date.now())) return noStoreJson({ error: "unauthenticated" }, 401);
   const identity = await loadHostProviders();
   if (identity.status !== "ok") return noStoreJson({ error: identity.status === "error" ? "identity_unavailable" : "unauthenticated" }, identity.status === "error" ? 503 : 401);
-  const nihoUserId = identity.nihoUserId;
-  if (!nihoUserId) return noStoreJson({ error: "identity_unavailable" }, 503);
+  const actorId = identity.actorId;
+  if (!actorId) return noStoreJson({ error: "identity_unavailable" }, 503);
   const repository = productOperatorRepository();
   if (!repository) return noStoreJson({ error: "unavailable" }, 503);
   try {
-    const grant = await repository.accept(invitationId, prepared.token, nihoUserId);
+    const grant = await repository.accept(invitationId, prepared.token, actorId);
     const response = noStoreJson({ href: withProvider("/host/calendar", grant.providerId) });
     clearOperatorInvitationCookie(response);
     return response;

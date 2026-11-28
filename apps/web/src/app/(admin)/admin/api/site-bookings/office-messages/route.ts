@@ -31,7 +31,7 @@ function failure(error: unknown): Response {
 
 async function signedIn() {
   const loaded = await loadAdminHttpSession();
-  if (loaded.status === "ok") return { ok: true as const, actor: { nihoUserId: loaded.actor.id } };
+  if (loaded.status === "ok") return { ok: true as const, actor: { actorId: loaded.actor.id } };
   return { ok: false as const, response: adminJson({ error: loaded.status === "error" ? "unavailable" : "unauthenticated" }, loaded.status === "error" ? 503 : 401) };
 }
 

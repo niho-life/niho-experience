@@ -405,19 +405,19 @@ describe("PostgreSQL host accounts (ADR 0003)", { skip: databaseUrl === undefine
       const grant = (providerId: string, hostAccountId: string) => accounts.grantProviderOwner({ providerId, hostAccountId, nowUtc: at(MINUTE) });
 
       assert.deepEqual(await grant("provider-a", first), { kind: "granted" });
-      const row = (await pool.query("SELECT role, active, created_at FROM provider_memberships WHERE provider_id = 'provider-a' AND niho_user_id = $1", [first])).rows[0]!;
+      const row = (await pool.query("SELECT role, active, created_at FROM provider_memberships WHERE provider_id = 'provider-a' AND member_identity_id = $1", [first])).rows[0]!;
       assert.deepEqual([row.role, row.active, (row.created_at as Date).toISOString()], ["OWNER", true, at(MINUTE)]);
       assert.deepEqual(await grant("provider-a", first), { kind: "already-owner" });
       // One host-account OWNER registered per provider by this path.
       assert.deepEqual(await grant("provider-a", second), { kind: "provider-has-host-owner" });
       // A NIHO user's OWNER membership (the current sign-in) does not block the host account, and stays.
-      await pool.query("INSERT INTO provider_memberships (provider_id, niho_user_id, role, active) VALUES ('provider-b', 'niho-owner-b', 'OWNER', true)");
+      await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES ('provider-b', 'niho-owner-b', 'OWNER', true)");
       assert.deepEqual(await grant("provider-b", second), { kind: "granted" });
       assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM provider_memberships WHERE provider_id = 'provider-b' AND role = 'OWNER' AND active")).rows[0]!.n), 2);
       // An existing role or an inactive membership is never changed here.
-      await pool.query("INSERT INTO provider_memberships (provider_id, niho_user_id, role, active) VALUES ('provider-c', $1, 'EDITOR', true)", [editor]);
+      await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES ('provider-c', $1, 'EDITOR', true)", [editor]);
       assert.deepEqual(await grant("provider-c", editor), { kind: "membership-conflict" });
-      assert.equal((await pool.query("SELECT role FROM provider_memberships WHERE provider_id = 'provider-c' AND niho_user_id = $1", [editor])).rows[0]!.role, "EDITOR");
+      assert.equal((await pool.query("SELECT role FROM provider_memberships WHERE provider_id = 'provider-c' AND member_identity_id = $1", [editor])).rows[0]!.role, "EDITOR");
       assert.deepEqual(await grant("provider-c", suspended), { kind: "host-account-not-active" });
       assert.deepEqual(await grant("provider-c", `hst_${"0".repeat(32)}`), { kind: "host-account-not-active" });
       assert.deepEqual(await grant("provider-missing", second), { kind: "provider-not-found" });
@@ -444,7 +444,7 @@ describe("PostgreSQL host accounts (ADR 0003)", { skip: databaseUrl === undefine
       const other = await provision(accounts, "other@example.com");
       assert.deepEqual(await accounts.grantProviderOwner({ providerId: "provider-bare", hostAccountId: host, nowUtc: at(0) }), { kind: "granted" });
       await pool.query(
-        `INSERT INTO provider_memberships (provider_id, niho_user_id, role, active) VALUES
+        `INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES
            ('provider-named', $1, 'EDITOR', true), ('provider-viewer', $1, 'VIEWER', true), ('provider-inactive', $1, 'EDITOR', false),
            ('provider-other', $2, 'OWNER', true)`,
         [host, other],
@@ -473,8 +473,8 @@ describe("PostgreSQL host accounts (ADR 0003)", { skip: databaseUrl === undefine
       const keys = { p256dh: `B${"A".repeat(86)}`, auth: "A".repeat(22) };
       const phone = await signIn(accounts, "push-host@example.com", MINUTE, "phone");
       const laptop = await signIn(accounts, "push-host@example.com", 2 * MINUTE, "laptop");
-      await push.save({ nihoUserId: host, connectionId: phone.sessionRef, endpoint: "https://web.push.apple.com/synthetic-host-phone", ...keys, deviceLabel: "iphone" });
-      await push.save({ nihoUserId: host, connectionId: laptop.sessionRef, endpoint: "https://fcm.googleapis.com/fcm/send/synthetic-host-laptop", ...keys, deviceLabel: "android" });
+      await push.save({ hostIdentityId: host, connectionId: phone.sessionRef, endpoint: "https://web.push.apple.com/synthetic-host-phone", ...keys, deviceLabel: "iphone" });
+      await push.save({ hostIdentityId: host, connectionId: laptop.sessionRef, endpoint: "https://fcm.googleapis.com/fcm/send/synthetic-host-laptop", ...keys, deviceLabel: "android" });
       const endpoints = async () => (await push.recipients("provider-push", new Date(0))).map((recipient) => recipient.endpoint).sort();
       assert.deepEqual(await endpoints(), ["https://fcm.googleapis.com/fcm/send/synthetic-host-laptop", "https://web.push.apple.com/synthetic-host-phone"]);
 
@@ -484,8 +484,8 @@ describe("PostgreSQL host accounts (ADR 0003)", { skip: databaseUrl === undefine
 
       // A subscription left behind (written after the suspension's delete) still gets nothing while the account is suspended.
       await accounts.suspendHostAccount({ actorId: "test-actor", hostAccountId: host, nowUtc: at(4 * MINUTE) });
-      assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM host_push_subscriptions WHERE niho_user_id = $1", [host])).rows[0]!.n), 0);
-      await push.save({ nihoUserId: host, connectionId: laptop.sessionRef, endpoint: "https://fcm.googleapis.com/fcm/send/synthetic-host-laptop", ...keys, deviceLabel: "android" });
+      assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM host_push_subscriptions WHERE host_identity_id = $1", [host])).rows[0]!.n), 0);
+      await push.save({ hostIdentityId: host, connectionId: laptop.sessionRef, endpoint: "https://fcm.googleapis.com/fcm/send/synthetic-host-laptop", ...keys, deviceLabel: "android" });
       assert.deepEqual(await endpoints(), []);
       assert.deepEqual(await push.ownerRecipients("provider-push", new Date(0)), []);
       assert.deepEqual(await push.productRecipients("provider-push", "product-synthetic", new Date(0)), []);
@@ -497,8 +497,8 @@ describe("PostgreSQL host accounts (ADR 0003)", { skip: databaseUrl === undefine
       assert.deepEqual(await endpoints(), []);
 
       // A NIHO user's subscription is not affected by the host-account rule.
-      await pool.query("INSERT INTO provider_memberships (provider_id, niho_user_id, role, active) VALUES ('provider-push', 'niho-user-push', 'EDITOR', true)");
-      await push.save({ nihoUserId: "niho-user-push", connectionId: "conn-niho-push", endpoint: "https://web.push.apple.com/synthetic-niho", ...keys, deviceLabel: "iphone" });
+      await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES ('provider-push', 'niho-user-push', 'EDITOR', true)");
+      await push.save({ hostIdentityId: "niho-user-push", connectionId: "conn-niho-push", endpoint: "https://web.push.apple.com/synthetic-niho", ...keys, deviceLabel: "iphone" });
       assert.deepEqual(await endpoints(), ["https://web.push.apple.com/synthetic-niho"]);
     });
   });

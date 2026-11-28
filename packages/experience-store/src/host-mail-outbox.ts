@@ -151,22 +151,22 @@ const RECIPIENT = (row: string) => `${row}.payload->>'to'`;
 const STILL_RECIPIENT = (row: string) =>
   `(${HOST_ACCOUNT_USABLE(RECIPIENT(row))} AND (
     (${row}.topic <> '${HOST_MAIL_TOPICS.assignmentRequest}' AND EXISTS (SELECT 1 FROM provider_memberships rm
-             WHERE rm.provider_id = ${row}.provider_id AND rm.niho_user_id = ${RECIPIENT(row)} AND rm.active AND rm.role = 'OWNER'))
+             WHERE rm.provider_id = ${row}.provider_id AND rm.member_identity_id = ${RECIPIENT(row)} AND rm.active AND rm.role = 'OWNER'))
     OR (${row}.topic = '${HOST_MAIL_TOPICS.guestQuestion}' AND ${row}.payload->>'toMemberId' = ${RECIPIENT(row)} AND EXISTS (SELECT 1 FROM provider_memberships rm
-             WHERE rm.provider_id = ${row}.provider_id AND rm.niho_user_id = ${RECIPIENT(row)} AND rm.active AND rm.role IN ('OWNER', 'COHOST')))
+             WHERE rm.provider_id = ${row}.provider_id AND rm.member_identity_id = ${RECIPIENT(row)} AND rm.active AND rm.role IN ('OWNER', 'COHOST')))
     OR (${row}.topic = '${HOST_MAIL_TOPICS.otaBooking}' AND EXISTS (
           SELECT 1 FROM product_operator_grants rg
            WHERE rg.provider_id = ${row}.provider_id AND rg.product_id = ${row}.payload->>'productId'
-             AND rg.niho_user_id = ${RECIPIENT(row)} AND rg.active AND (rg.expires_at IS NULL OR rg.expires_at > clock_timestamp())))
+             AND rg.operator_identity_id = ${RECIPIENT(row)} AND rg.active AND (rg.expires_at IS NULL OR rg.expires_at > clock_timestamp())))
     OR (${row}.topic = '${HOST_MAIL_TOPICS.assignmentRequest}'
         AND (EXISTS (SELECT 1 FROM provider_memberships rm
-                      WHERE rm.provider_id = ${row}.provider_id AND rm.niho_user_id = ${RECIPIENT(row)} AND rm.active AND rm.role IN ('OWNER', 'COHOST'))
+                      WHERE rm.provider_id = ${row}.provider_id AND rm.member_identity_id = ${RECIPIENT(row)} AND rm.active AND rm.role IN ('OWNER', 'COHOST'))
              OR EXISTS (SELECT 1 FROM product_operator_grants rg
                          WHERE rg.provider_id = ${row}.provider_id AND rg.product_id = ${row}.payload->>'productId'
-                           AND rg.niho_user_id = ${RECIPIENT(row)} AND rg.active AND (rg.expires_at IS NULL OR rg.expires_at > clock_timestamp())))
+                           AND rg.operator_identity_id = ${RECIPIENT(row)} AND rg.active AND (rg.expires_at IS NULL OR rg.expires_at > clock_timestamp())))
         AND NOT EXISTS (SELECT 1 FROM occurrence_assignments ra
                          WHERE ra.provider_id = ${row}.provider_id AND ra.occurrence_id = ${row}.payload->>'occurrenceId'
-                           AND ra.released_at IS NULL AND ra.assignee_niho_user_id <> ${RECIPIENT(row)}))))`;
+                           AND ra.released_at IS NULL AND ra.assignee_identity_id <> ${RECIPIENT(row)}))))`;
 
 export class HostMailOutbox {
   readonly #pool: Pool;
@@ -187,7 +187,7 @@ export class HostMailOutbox {
               CASE WHEN ${STILL_RECIPIENT("c")} THEN COALESCE(a.override_email, a.login_email) END AS recipient_email,
               g.guest_name
          FROM claimed c
-         LEFT JOIN host_notification_addresses a ON a.niho_user_id = ${RECIPIENT("c")}
+         LEFT JOIN host_notification_addresses a ON a.host_identity_id = ${RECIPIENT("c")}
          LEFT JOIN external_reservations e ON c.topic = '${HOST_MAIL_TOPICS.otaBooking}'
                AND e.host_ref = (CASE WHEN c.payload->>'ref' ~ ${UUID_TEXT} THEN (c.payload->>'ref')::uuid END)
          LEFT JOIN external_reservation_guests g ON g.source_site = e.source_site
@@ -233,7 +233,7 @@ export class HostMailOutbox {
               (k.created_at + make_interval(mins => ${HOST_NOTIFICATION_ADDRESS_LIMITS.confirmationMinutes})) AS expires_at,
               (k.used_at IS NULL AND k.cancelled_at IS NULL
                AND k.created_at > clock_timestamp() - make_interval(mins => ${HOST_NOTIFICATION_ADDRESS_LIMITS.confirmationMinutes})
-               AND ${HAS_HOST_ACCESS("k.niho_user_id")}) AS open
+               AND ${HAS_HOST_ACCESS("k.host_identity_id")}) AS open
          FROM claimed c
          LEFT JOIN host_notification_address_confirmations k
                 ON k.id = (CASE WHEN c.aggregate_id ~ ${UUID_TEXT} THEN c.aggregate_id::uuid END)`,
@@ -275,7 +275,7 @@ export class HostMailOutbox {
                         AND s.requirements_hash = c.payload->>'requirementsHash'
                    THEN COALESCE(a.override_email, a.login_email) END AS recipient_email
          FROM claimed c
-         LEFT JOIN host_notification_addresses a ON a.niho_user_id = ${RECIPIENT("c")}
+         LEFT JOIN host_notification_addresses a ON a.host_identity_id = ${RECIPIENT("c")}
          LEFT JOIN experience_connect_accounts k ON k.id = (CASE WHEN c.aggregate_id ~ ${UUID_TEXT} THEN c.aggregate_id::uuid END)
          LEFT JOIN experience_connect_account_snapshots s ON s.connect_account_id = k.id`,
     );
@@ -295,7 +295,7 @@ export class HostMailOutbox {
               CASE WHEN ${STILL_RECIPIENT("c")} AND p.status = 'AWAITING_ACCOUNT'
                    THEN COALESCE(a.override_email, a.login_email) END AS recipient_email
          FROM claimed c
-         LEFT JOIN host_notification_addresses a ON a.niho_user_id = ${RECIPIENT("c")}
+         LEFT JOIN host_notification_addresses a ON a.host_identity_id = ${RECIPIENT("c")}
          LEFT JOIN experience_agent_payouts p ON p.id = (CASE WHEN c.aggregate_id ~ ${UUID_TEXT} THEN c.aggregate_id::uuid END)`,
     );
     const mails = rows.map((row): ClaimedHostAgentPayoutMail => {

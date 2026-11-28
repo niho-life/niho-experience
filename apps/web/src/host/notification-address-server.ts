@@ -25,7 +25,7 @@ async function currentUserId(providerId: string): Promise<string | null> {
   if (providers.status !== "ok") return null;
   const provider = providers.providers.find((entry) => entry.id === providerId);
   if (provider && provider.memberRole !== "OWNER") return null;
-  return providers.nihoUserId;
+  return providers.actorId;
 }
 
 export async function loadNotificationAddress(providerId: string, addresses: () => Store | null = hostNotificationAddresses): Promise<HostNotificationAddressLoad> {
@@ -60,7 +60,7 @@ export async function changeNotificationAddress(change: NotificationAddressChang
     if (change.kind === "request") {
       const email = notificationAddressInput(change.email);
       if (!email) return { ok: false, message: NOTIFICATION_ADDRESS_TEXT.invalid };
-      const result = await store.requestChange({ nihoUserId, providerId, email });
+      const result = await store.requestChange({ hostIdentityId: nihoUserId, providerId, email });
       const message = result.kind === "PENDING" ? NOTIFICATION_ADDRESS_TEXT.sent : result.kind === "DEFAULT" ? NOTIFICATION_ADDRESS_TEXT.backToLogin : NOTIFICATION_ADDRESS_TEXT.unchanged;
       return { ok: true, message, address: notificationAddressView(result.address) };
     }

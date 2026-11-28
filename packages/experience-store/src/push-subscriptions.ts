@@ -8,7 +8,7 @@ export type HostPushDeviceLabel = "iphone" | "ipad" | "android" | "mac" | "windo
 const DEVICE_LABELS: ReadonlySet<string> = new Set<HostPushDeviceLabel>(["iphone", "ipad", "android", "mac", "windows", "other"]);
 
 export interface HostPushSubscriptionInput {
-  readonly nihoUserId: string;
+  readonly hostIdentityId: string;
   readonly connectionId: string;
   readonly endpoint: string;
   readonly p256dh: string;
@@ -54,8 +54,8 @@ function recipientFromRow(row: DbRow): HostPushRecipient {
  * ACTIVE: a suspension also deletes its subscriptions (HostAccounts), and this keeps a missed one silent. A NIHO user's
  * subscription is not affected.
  */
-const ACTIVE_HOST_ACCOUNT = `(s.niho_user_id !~ '^hst_[0-9a-f]{32}$'
-               OR EXISTS (SELECT 1 FROM host_accounts ha WHERE ha.id = s.niho_user_id AND ha.status = 'ACTIVE'))`;
+const ACTIVE_HOST_ACCOUNT = `(s.host_identity_id !~ '^hst_[0-9a-f]{32}$'
+               OR EXISTS (SELECT 1 FROM host_accounts ha WHERE ha.id = s.host_identity_id AND ha.status = 'ACTIVE'))`;
 
 export class HostPushSubscriptions {
   readonly #pool: Pool;
@@ -66,45 +66,45 @@ export class HostPushSubscriptions {
 
   /** The device now belongs to whoever subscribed last: a new owner, connection or key replaces the old. */
   async save(input: HostPushSubscriptionInput): Promise<void> {
-    assertStoreIdentifier(input.nihoUserId, "nihoUserId");
+    assertStoreIdentifier(input.hostIdentityId, "hostIdentityId");
     assertConnection(input.connectionId);
     assertEndpoint(input.endpoint);
     if (!P256DH.test(input.p256dh) || !AUTH.test(input.auth)) throw new StoreValidationError("p256dh and auth must be unpadded base64url keys.");
     if (!DEVICE_LABELS.has(input.deviceLabel)) throw new StoreValidationError("deviceLabel is not a known device kind.");
     await this.#pool.query(
-      `INSERT INTO host_push_subscriptions (niho_user_id, connection_id, endpoint, p256dh, auth, device_label)
+      `INSERT INTO host_push_subscriptions (host_identity_id, connection_id, endpoint, p256dh, auth, device_label)
        VALUES ($1, $2, $3, $4, $5, $6)
        ON CONFLICT (endpoint) DO UPDATE
-          SET niho_user_id = EXCLUDED.niho_user_id,
+          SET host_identity_id = EXCLUDED.host_identity_id,
               connection_id = EXCLUDED.connection_id,
               p256dh = EXCLUDED.p256dh,
               auth = EXCLUDED.auth,
               device_label = EXCLUDED.device_label,
               last_seen_at = clock_timestamp(),
               failure_count = 0`,
-      [input.nihoUserId, input.connectionId, input.endpoint, input.p256dh, input.auth, input.deviceLabel],
+      [input.hostIdentityId, input.connectionId, input.endpoint, input.p256dh, input.auth, input.deviceLabel],
     );
   }
 
   /** Only the user's own row; true when one was removed. */
-  async remove(nihoUserId: string, endpoint: string): Promise<boolean> {
-    assertStoreIdentifier(nihoUserId, "nihoUserId");
+  async remove(hostIdentityId: string, endpoint: string): Promise<boolean> {
+    assertStoreIdentifier(hostIdentityId, "hostIdentityId");
     assertEndpoint(endpoint);
-    const result = await this.#pool.query("DELETE FROM host_push_subscriptions WHERE niho_user_id = $1 AND endpoint = $2", [nihoUserId, endpoint]);
+    const result = await this.#pool.query("DELETE FROM host_push_subscriptions WHERE host_identity_id = $1 AND endpoint = $2", [hostIdentityId, endpoint]);
     return (result.rowCount ?? 0) > 0;
   }
 
-  async has(nihoUserId: string, endpoint: string): Promise<boolean> {
-    return (await this.find(nihoUserId, endpoint)) !== null;
+  async has(hostIdentityId: string, endpoint: string): Promise<boolean> {
+    return (await this.find(hostIdentityId, endpoint)) !== null;
   }
 
   /** The user's own subscription on this endpoint (for 設定's テスト通知), or null. */
-  async find(nihoUserId: string, endpoint: string): Promise<HostPushRecipient | null> {
-    assertStoreIdentifier(nihoUserId, "nihoUserId");
+  async find(hostIdentityId: string, endpoint: string): Promise<HostPushRecipient | null> {
+    assertStoreIdentifier(hostIdentityId, "hostIdentityId");
     assertEndpoint(endpoint);
     const result = await this.#pool.query<DbRow>(
-      "SELECT id::text AS id, endpoint, p256dh, auth FROM host_push_subscriptions WHERE niho_user_id = $1 AND endpoint = $2",
-      [nihoUserId, endpoint],
+      "SELECT id::text AS id, endpoint, p256dh, auth FROM host_push_subscriptions WHERE host_identity_id = $1 AND endpoint = $2",
+      [hostIdentityId, endpoint],
     );
     const row = result.rows[0];
     return row === undefined ? null : recipientFromRow(row);
@@ -114,13 +114,13 @@ export class HostPushSubscriptions {
    * 設定 opened on this device: the user's own row follows the session's current connection and counts
    * as seen, so a sign-in after the one that subscribed keeps it. False when the user has no row here.
    */
-  async claim(nihoUserId: string, endpoint: string, connectionId: string): Promise<boolean> {
-    assertStoreIdentifier(nihoUserId, "nihoUserId");
+  async claim(hostIdentityId: string, endpoint: string, connectionId: string): Promise<boolean> {
+    assertStoreIdentifier(hostIdentityId, "hostIdentityId");
     assertEndpoint(endpoint);
     assertConnection(connectionId);
     const result = await this.#pool.query(
-      "UPDATE host_push_subscriptions SET connection_id = $3, last_seen_at = clock_timestamp() WHERE niho_user_id = $1 AND endpoint = $2",
-      [nihoUserId, endpoint, connectionId],
+      "UPDATE host_push_subscriptions SET connection_id = $3, last_seen_at = clock_timestamp() WHERE host_identity_id = $1 AND endpoint = $2",
+      [hostIdentityId, endpoint, connectionId],
     );
     return (result.rowCount ?? 0) > 0;
   }
@@ -145,7 +145,7 @@ export class HostPushSubscriptions {
     const result = await this.#pool.query<DbRow>(
       `SELECT s.id::text AS id, s.endpoint, s.p256dh, s.auth
          FROM host_push_subscriptions s
-         JOIN provider_memberships m ON m.niho_user_id = s.niho_user_id
+         JOIN provider_memberships m ON m.member_identity_id = s.host_identity_id
         WHERE m.provider_id = $1
           AND m.active = true
           AND s.last_seen_at >= $2
@@ -168,7 +168,7 @@ export class HostPushSubscriptions {
          FROM host_push_subscriptions s
         WHERE s.last_seen_at >= $2
           AND EXISTS (SELECT 1 FROM provider_memberships m
-                       WHERE m.provider_id = $1 AND m.niho_user_id = s.niho_user_id AND m.active = true AND m.role = 'OWNER')
+                       WHERE m.provider_id = $1 AND m.member_identity_id = s.host_identity_id AND m.active = true AND m.role = 'OWNER')
           AND ${ACTIVE_HOST_ACCOUNT}
         ORDER BY s.id`,
       [providerId, seenAfter.toISOString()],
@@ -189,8 +189,8 @@ export class HostPushSubscriptions {
          FROM host_push_subscriptions s
         WHERE s.last_seen_at >= $3
           AND EXISTS (SELECT 1 FROM provider_memberships m
-                       WHERE m.provider_id = $1 AND m.niho_user_id = s.niho_user_id AND m.active = true
-                         AND (m.role = 'OWNER' OR ($2::text IS NOT NULL AND m.niho_user_id = $2 AND m.role = 'COHOST')))
+                       WHERE m.provider_id = $1 AND m.member_identity_id = s.host_identity_id AND m.active = true
+                         AND (m.role = 'OWNER' OR ($2::text IS NOT NULL AND m.member_identity_id = $2 AND m.role = 'COHOST')))
           AND ${ACTIVE_HOST_ACCOUNT}
         ORDER BY s.id`,
       [providerId, memberId, seenAfter.toISOString()],
@@ -212,9 +212,9 @@ export class HostPushSubscriptions {
          FROM host_push_subscriptions s
         WHERE s.last_seen_at >= $3
           AND (EXISTS (SELECT 1 FROM provider_memberships m
-                        WHERE m.provider_id = $1 AND m.niho_user_id = s.niho_user_id AND m.active = true AND m.role = 'OWNER')
+                        WHERE m.provider_id = $1 AND m.member_identity_id = s.host_identity_id AND m.active = true AND m.role = 'OWNER')
                OR EXISTS (SELECT 1 FROM product_operator_grants g
-                           WHERE g.provider_id = $1 AND g.product_id = $2 AND g.niho_user_id = s.niho_user_id AND g.active = true
+                           WHERE g.provider_id = $1 AND g.product_id = $2 AND g.operator_identity_id = s.host_identity_id AND g.active = true
                              AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())))
           AND ${ACTIVE_HOST_ACCOUNT}
         ORDER BY s.id`,
@@ -238,13 +238,13 @@ export class HostPushSubscriptions {
          FROM host_push_subscriptions s
         WHERE s.last_seen_at >= $4
           AND (EXISTS (SELECT 1 FROM provider_memberships m
-                        WHERE m.provider_id = $1 AND m.niho_user_id = s.niho_user_id AND m.active = true AND m.role IN ('OWNER', 'COHOST'))
+                        WHERE m.provider_id = $1 AND m.member_identity_id = s.host_identity_id AND m.active = true AND m.role IN ('OWNER', 'COHOST'))
                OR EXISTS (SELECT 1 FROM product_operator_grants g
-                           WHERE g.provider_id = $1 AND g.product_id = $2 AND g.niho_user_id = s.niho_user_id AND g.active = true
+                           WHERE g.provider_id = $1 AND g.product_id = $2 AND g.operator_identity_id = s.host_identity_id AND g.active = true
                              AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())))
           AND NOT EXISTS (SELECT 1 FROM occurrence_assignments a
                            WHERE a.provider_id = $1 AND a.occurrence_id = $3 AND a.released_at IS NULL
-                             AND a.assignee_niho_user_id <> s.niho_user_id)
+                             AND a.assignee_identity_id <> s.host_identity_id)
           AND ${ACTIVE_HOST_ACCOUNT}
         ORDER BY s.id`,
       [providerId, productId, occurrenceId, seenAfter.toISOString()],

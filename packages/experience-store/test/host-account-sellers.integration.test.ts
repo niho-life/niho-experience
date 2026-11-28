@@ -51,14 +51,14 @@ async function hostOwner(pool: Pool, providerId: string, email: string): Promise
   const { hostAccountId } = await accounts.provisionHostAccount({ email, nowUtc: at() });
   const granted = await accounts.grantProviderOwner({ providerId, hostAccountId, nowUtc: at() });
   assert.equal(granted.kind, "granted");
-  return { providerId, nihoUserId: hostAccountId };
+  return { providerId, actorId: hostAccountId };
 }
 
 /** A host account with another role (or an extra OWNER), inserted as Admin would by hand. */
 async function hostMember(pool: Pool, providerId: string, email: string, role: "OWNER" | "EDITOR"): Promise<HostActor> {
   const { hostAccountId } = await new HostAccounts(pool).provisionHostAccount({ email, nowUtc: at() });
-  await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ($1,$2,$3)", [providerId, hostAccountId, role]);
-  return { providerId, nihoUserId: hostAccountId };
+  await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ($1,$2,$3)", [providerId, hostAccountId, role]);
+  return { providerId, actorId: hostAccountId };
 }
 
 /** A seller mapped to NIHO (the NIHO login's provisioning) with its NIHO OWNER. */
@@ -67,7 +67,7 @@ async function nihoSeller(pool: Pool, providerId: string, nihoUserId: string, ac
     providerId, legacyProviderId: `legacy-${providerId}`, providerDisplayName: "NIHO mapped provider",
     sellerNihoAccountRef: nihoUserId, stripeConnectAccountRef: account, sellerDisplayName: "NIHO Legal Seller", supportEnabled: false,
   });
-  await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ($1,$2,'OWNER')", [providerId, nihoUserId]);
+  await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ($1,$2,'OWNER')", [providerId, nihoUserId]);
 }
 
 async function sellerRef(pool: Pool, providerId: string): Promise<string> {
@@ -87,9 +87,9 @@ async function listedProduct(pool: Pool, actor: HostActor, slug: string, account
   const publication = await pool.query<{ id: string }>(
     `INSERT INTO experience_product_publications
        (provider_id,product_id,draft_version,slug,public_title,content,currency,unit_amount,cancellation_terms_ref,
-        seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_niho_user_id,sale_terms_version,sale_terms_snapshot)
+        seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_actor_id,sale_terms_version,sale_terms_snapshot)
      VALUES ($1,$2,1,$2,'Synthetic supper','{}','JPY',5000,'synthetic-terms',$3,$4,$5,'publication-v1',$6,1,'{"fixture":true}'::jsonb) RETURNING id::text`,
-    [actor.providerId, slug, ref, account, sellerName, actor.nihoUserId],
+    [actor.providerId, slug, ref, account, sellerName, actor.actorId],
   );
   await pool.query(
     `INSERT INTO experience_product_publication_states (provider_id,product_id,current_publication_id,booking_publication_id,first_published_at)
@@ -204,7 +204,7 @@ describe("moving a seller mapped to NIHO onto host accounts", { skip }, () => {
         assert.equal(Number(product.version), versionsBefore.get(product.id)! + 1);
       }
       // The host account is the OWNER, beside the NIHO OWNER, and resolves the moved seller.
-      const owners = (await pool.query("SELECT niho_user_id FROM provider_memberships WHERE provider_id='provider-moving' AND role='OWNER' AND active ORDER BY niho_user_id")).rows.map((row) => row.niho_user_id);
+      const owners = (await pool.query("SELECT member_identity_id FROM provider_memberships WHERE provider_id='provider-moving' AND role='OWNER' AND active ORDER BY member_identity_id")).rows.map((row) => row.member_identity_id);
       assert.deepEqual(owners, [owner, "niho-user-moving"].sort());
       assert.equal((await new ExperiencePublicationRepository(pool).currentHostAccountSellerProfile(owner)).kind, "ready");
 
@@ -233,23 +233,23 @@ describe("moving a seller mapped to NIHO onto host accounts", { skip }, () => {
       await assert.rejects(() => move(suspended), StoreConflictError);
       await unchanged();
       const editor = await hostMember(pool, "provider-blocked", "editor-blocked@example.test", "EDITOR");
-      await assert.rejects(() => move(editor.nihoUserId), StoreConflictError);
+      await assert.rejects(() => move(editor.actorId), StoreConflictError);
       await unchanged();
       await nihoSeller(pool, "provider-other", "niho-user-other", OTHER_ACCOUNT);
       const elsewhere = await hostMember(pool, "provider-other", "owner-elsewhere@example.test", "OWNER");
       for (const extra of ["provider-other-2", "provider-other-3"]) {
         await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [extra]);
-        await pool.query("INSERT INTO provider_memberships (provider_id, niho_user_id, role, active) VALUES ($1, $2, 'OWNER', true)", [extra, elsewhere.nihoUserId]);
+        await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES ($1, $2, 'OWNER', true)", [extra, elsewhere.actorId]);
       }
-      await assert.rejects(() => move(elsewhere.nihoUserId), StoreConflictError);
+      await assert.rejects(() => move(elsewhere.actorId), StoreConflictError);
       await unchanged();
 
       // A listing (live or stopped) on a NIHO-era version: refused, even for an OWNER who could be granted.
-      await listedProduct(pool, { providerId: "provider-blocked", nihoUserId: "niho-user-blocked" }, "synthetic-blocked-listed");
+      await listedProduct(pool, { providerId: "provider-blocked", actorId: "niho-user-blocked" }, "synthetic-blocked-listed");
       const owner = await provision(pool, "blocked-owner@example.test");
       await assert.rejects(() => move(owner), StoreConflictError);
       await unchanged();
-      assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM provider_memberships WHERE provider_id='provider-blocked' AND niho_user_id=$1", [owner])).rows[0]!.n), 0);
+      assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM provider_memberships WHERE provider_id='provider-blocked' AND member_identity_id=$1", [owner])).rows[0]!.n), 0);
     });
   });
 });
@@ -267,10 +267,10 @@ describe("the seller a host account acts for", { skip }, () => {
       // An OWNER whose provider has no seller yet, or a seller mapped to NIHO: setup-required.
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-bare')");
       const bare = await hostOwner(pool, "provider-bare", "bare@example.test");
-      assert.deepEqual(await publications.currentHostAccountSellerProfile(bare.nihoUserId), { kind: "setup-required", providerId: "provider-bare" });
+      assert.deepEqual(await publications.currentHostAccountSellerProfile(bare.actorId), { kind: "setup-required", providerId: "provider-bare" });
       await nihoSeller(pool, "provider-niho", "niho-user-synthetic-1", OTHER_ACCOUNT);
       const onNiho = await hostOwner(pool, "provider-niho", "on-niho@example.test");
-      assert.deepEqual(await publications.currentHostAccountSellerProfile(onNiho.nihoUserId), { kind: "setup-required", providerId: "provider-niho" });
+      assert.deepEqual(await publications.currentHostAccountSellerProfile(onNiho.actorId), { kind: "setup-required", providerId: "provider-niho" });
 
       await registration.provisionHostAccountSeller(seller("provider-supper"));
       const owner = await hostOwner(pool, "provider-supper", "owner@example.test");
@@ -283,22 +283,22 @@ describe("the seller a host account acts for", { skip }, () => {
           sellerNihoAccountRef: ref, stripeConnectAccountRef: ACCOUNT, sellerDisplayName: "Synthetic Legal Seller KK",
         },
       };
-      assert.deepEqual(await publications.currentHostAccountSellerProfile(owner.nihoUserId), ready);
-      await accounts.suspendHostAccount({ actorId: "test-actor", hostAccountId: owner.nihoUserId, nowUtc: at(1) });
-      assert.deepEqual(await publications.currentHostAccountSellerProfile(owner.nihoUserId), { ...ready, hostAccountActive: false });
-      await accounts.reactivateHostAccount({ actorId: "test-actor", hostAccountId: owner.nihoUserId, nowUtc: at(2) });
+      assert.deepEqual(await publications.currentHostAccountSellerProfile(owner.actorId), ready);
+      await accounts.suspendHostAccount({ actorId: "test-actor", hostAccountId: owner.actorId, nowUtc: at(1) });
+      assert.deepEqual(await publications.currentHostAccountSellerProfile(owner.actorId), { ...ready, hostAccountActive: false });
+      await accounts.reactivateHostAccount({ actorId: "test-actor", hostAccountId: owner.actorId, nowUtc: at(2) });
 
       // The NIHO login's lookups skip a host-account seller.
-      assert.deepEqual(await publications.currentOwnerSellerProfile(owner.nihoUserId), { kind: "setup-required" });
-      assert.deepEqual(await publications.listHostProviders(owner.nihoUserId), []);
+      assert.deepEqual(await publications.currentOwnerSellerProfile(owner.actorId), { kind: "setup-required" });
+      assert.deepEqual(await publications.listHostProviders(owner.actorId), []);
       assert.deepEqual(await publications.ensureMappedOwnerMembership(ref), { kind: "no-mapping" });
 
       // OWNER of two providers (only by hand): ambiguous.
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-bare',$1,'OWNER')", [owner.nihoUserId]);
-      assert.deepEqual(await publications.currentHostAccountSellerProfile(owner.nihoUserId), { kind: "ambiguous" });
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-bare',$1,'OWNER')", [owner.actorId]);
+      assert.deepEqual(await publications.currentHostAccountSellerProfile(owner.actorId), { kind: "ambiguous" });
       // Naming the provider resolves exactly that OWNER provider, and a provider the account is not in is none.
-      assert.deepEqual(await publications.currentHostAccountSellerProfile(owner.nihoUserId, "provider-supper"), ready);
-      assert.deepEqual(await publications.currentHostAccountSellerProfile(owner.nihoUserId, "provider-niho"), { kind: "none" });
+      assert.deepEqual(await publications.currentHostAccountSellerProfile(owner.actorId, "provider-supper"), ready);
+      assert.deepEqual(await publications.currentHostAccountSellerProfile(owner.actorId, "provider-niho"), { kind: "none" });
     });
   });
 
@@ -311,15 +311,15 @@ describe("the seller a host account acts for", { skip }, () => {
       await assert.rejects(() => publications.listHostAccountMemberships("niho-user-synthetic"), StoreValidationError);
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-m1'),('provider-m2'),('provider-m3')");
       const person = await hostOwner(pool, "provider-m1", "member@example.test");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-m2',$1,'EDITOR')", [person.nihoUserId]);
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-m3',$1,'OWNER',false)", [person.nihoUserId]);
-      assert.deepEqual(await publications.listHostAccountMemberships(person.nihoUserId), [
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-m2',$1,'EDITOR')", [person.actorId]);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-m3',$1,'OWNER',false)", [person.actorId]);
+      assert.deepEqual(await publications.listHostAccountMemberships(person.actorId), [
         { providerId: "provider-m1", role: "OWNER", accountActive: true },
         { providerId: "provider-m2", role: "EDITOR", accountActive: true },
       ]);
-      assert.deepEqual(await publications.listHostAccountMemberships(person.nihoUserId, "provider-m2"), [{ providerId: "provider-m2", role: "EDITOR", accountActive: true }]);
-      assert.deepEqual(await publications.listHostAccountMemberships(person.nihoUserId, "provider-m3"), []);
-      assert.deepEqual(await publications.listHostAccountMemberships(person.nihoUserId, "provider-nope"), []);
+      assert.deepEqual(await publications.listHostAccountMemberships(person.actorId, "provider-m2"), [{ providerId: "provider-m2", role: "EDITOR", accountActive: true }]);
+      assert.deepEqual(await publications.listHostAccountMemberships(person.actorId, "provider-m3"), []);
+      assert.deepEqual(await publications.listHostAccountMemberships(person.actorId, "provider-nope"), []);
     });
   });
 });
@@ -339,7 +339,7 @@ describe("the OWNER's payout-account consent", { skip }, () => {
         await assert.rejects(() => consents.record(owner, { stripeConnectAccountRef: ACCOUNT, consentVersion: bad, nowUtc: at(1) }), StoreValidationError);
       }
       await assert.rejects(() => consents.record(owner, { stripeConnectAccountRef: ACCOUNT, consentVersion: VERSION, nowUtc: "2026-11-07" }), StoreValidationError);
-      const expected = { stripeConnectAccountRef: ACCOUNT, consentVersion: VERSION, consentedAtUtc: at(1), consentedByHostAccountId: owner.nihoUserId };
+      const expected = { stripeConnectAccountRef: ACCOUNT, consentVersion: VERSION, consentedAtUtc: at(1), consentedByHostAccountId: owner.actorId };
       assert.deepEqual(await consents.record(owner, { stripeConnectAccountRef: ACCOUNT, consentVersion: VERSION, nowUtc: at(1) }), { outcome: "RECORDED", consent: expected });
       assert.deepEqual(await consents.current(owner), expected);
       assert.deepEqual(await consents.record(owner, { stripeConnectAccountRef: ACCOUNT, consentVersion: VERSION, nowUtc: at(2) }), { outcome: "UNCHANGED", consent: expected });
@@ -347,9 +347,9 @@ describe("the OWNER's payout-account consent", { skip }, () => {
       assert.equal(next.outcome, "RECORDED");
       assert.equal(next.consent.consentVersion, "payout-account-consent-v2");
       assert.equal(await activeConsents(pool, "provider-supper"), 1);
-      const history = await pool.query("SELECT consent_version,revoked_at,revoked_by_niho_user_id FROM provider_payout_account_consents WHERE provider_id='provider-supper' ORDER BY consented_at");
-      assert.deepEqual(history.rows.map((row) => [row.consent_version, (row.revoked_at as Date | null)?.toISOString() ?? null, row.revoked_by_niho_user_id]), [
-        [VERSION, at(3), owner.nihoUserId],
+      const history = await pool.query("SELECT consent_version,revoked_at,revoked_by_actor_id FROM provider_payout_account_consents WHERE provider_id='provider-supper' ORDER BY consented_at");
+      assert.deepEqual(history.rows.map((row) => [row.consent_version, (row.revoked_at as Date | null)?.toISOString() ?? null, row.revoked_by_actor_id]), [
+        [VERSION, at(3), owner.actorId],
         ["payout-account-consent-v2", null, null],
       ]);
       // Admin/ops changing the account leaves no consent that counts.
@@ -364,19 +364,19 @@ describe("the OWNER's payout-account consent", { skip }, () => {
       const { owner, consents } = await supper(pool);
       const input = { stripeConnectAccountRef: ACCOUNT, consentVersion: VERSION, nowUtc: at(1) };
       const editor = await hostMember(pool, "provider-supper", "editor@example.test", "EDITOR");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-supper','niho-user-synthetic-9','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-supper','niho-user-synthetic-9','OWNER')");
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-other')");
       const otherOwner = await hostOwner(pool, "provider-other", "other@example.test");
-      for (const actor of [editor, { providerId: "provider-supper", nihoUserId: "niho-user-synthetic-9" }, { providerId: "provider-supper", nihoUserId: otherOwner.nihoUserId }]) {
-        await assert.rejects(() => consents.record(actor, input), StoreAccessDeniedError, actor.nihoUserId);
-        await assert.rejects(() => consents.current(actor), StoreAccessDeniedError, actor.nihoUserId);
-        await assert.rejects(() => consents.revoke(actor, { nowUtc: at(1) }), StoreAccessDeniedError, actor.nihoUserId);
+      for (const actor of [editor, { providerId: "provider-supper", actorId: "niho-user-synthetic-9" }, { providerId: "provider-supper", actorId: otherOwner.actorId }]) {
+        await assert.rejects(() => consents.record(actor, input), StoreAccessDeniedError, actor.actorId);
+        await assert.rejects(() => consents.current(actor), StoreAccessDeniedError, actor.actorId);
+        await assert.rejects(() => consents.revoke(actor, { nowUtc: at(1) }), StoreAccessDeniedError, actor.actorId);
       }
       // A suspended OWNER is refused until reactivated.
       const accounts = new HostAccounts(pool);
-      await accounts.suspendHostAccount({ actorId: "test-actor", hostAccountId: owner.nihoUserId, nowUtc: at(1) });
+      await accounts.suspendHostAccount({ actorId: "test-actor", hostAccountId: owner.actorId, nowUtc: at(1) });
       await assert.rejects(() => consents.record(owner, input), StoreAccessDeniedError);
-      await accounts.reactivateHostAccount({ actorId: "test-actor", hostAccountId: owner.nihoUserId, nowUtc: at(2) });
+      await accounts.reactivateHostAccount({ actorId: "test-actor", hostAccountId: owner.actorId, nowUtc: at(2) });
       assert.equal((await consents.record(owner, { ...input, nowUtc: at(3) })).outcome, "RECORDED");
       // A host-account OWNER of a seller mapped to NIHO has nothing to consent to here.
       await nihoSeller(pool, "provider-niho", "niho-user-synthetic-1", OTHER_ACCOUNT);
@@ -414,15 +414,15 @@ describe("the OWNER's payout-account consent", { skip }, () => {
       // OWNER change: the consent of an OWNER who left no longer counts; the new OWNER consents again.
       await consents.record(owner, { stripeConnectAccountRef: ACCOUNT, consentVersion: VERSION, nowUtc: at(4) });
       const successor = await hostMember(pool, "provider-supper", "successor@example.test", "OWNER");
-      assert.equal((await consents.current(successor))?.consentedByHostAccountId, owner.nihoUserId);
-      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-supper' AND niho_user_id=$1", [owner.nihoUserId]);
+      assert.equal((await consents.current(successor))?.consentedByHostAccountId, owner.actorId);
+      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-supper' AND member_identity_id=$1", [owner.actorId]);
       assert.equal(await consents.current(successor), null);
       const replaced = await consents.record(successor, { stripeConnectAccountRef: ACCOUNT, consentVersion: VERSION, nowUtc: at(5) });
       assert.equal(replaced.outcome, "RECORDED");
-      assert.equal(replaced.consent.consentedByHostAccountId, successor.nihoUserId);
+      assert.equal(replaced.consent.consentedByHostAccountId, successor.actorId);
       assert.equal(await activeConsents(pool, "provider-supper"), 1);
-      const left = await pool.query("SELECT revoked_by_niho_user_id FROM provider_payout_account_consents WHERE consented_by_niho_user_id=$1 AND revoked_at IS NOT NULL ORDER BY consented_at DESC LIMIT 1", [owner.nihoUserId]);
-      assert.equal(left.rows[0]!.revoked_by_niho_user_id, successor.nihoUserId);
+      const left = await pool.query("SELECT revoked_by_actor_id FROM provider_payout_account_consents WHERE consented_by_actor_id=$1 AND revoked_at IS NOT NULL ORDER BY consented_at DESC LIMIT 1", [owner.actorId]);
+      assert.equal(left.rows[0]!.revoked_by_actor_id, successor.actorId);
     });
   });
 
@@ -466,9 +466,9 @@ describe("the OWNER's payout-account consent", { skip }, () => {
       assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM provider_payout_account_consents")).rows[0]!.n), 4);
       // The partial unique index holds even without the store's lock.
       await assert.rejects(() => pool.query(
-        `INSERT INTO provider_payout_account_consents (id,provider_id,stripe_connect_account_ref,consent_version,consented_by_niho_user_id,consented_at)
+        `INSERT INTO provider_payout_account_consents (id,provider_id,stripe_connect_account_ref,consent_version,consented_by_actor_id,consented_at)
          VALUES ($1,'provider-supper',$2,'v-raw',$3,clock_timestamp())`,
-        [randomUUID(), ACCOUNT, owner.nihoUserId],
+        [randomUUID(), ACCOUNT, owner.actorId],
       ), (error: { code?: string }) => error.code === "23505");
     });
   });
@@ -480,24 +480,24 @@ describe("seller disclosure and host bio for a host-account seller", { skip }, (
       await new SiteSaleRegistration(pool).provisionHostAccountSeller(seller("provider-supper"));
       const owner = await hostOwner(pool, "provider-supper", "owner@example.test");
       const editor = await hostMember(pool, "provider-supper", "editor@example.test", "EDITOR");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-supper','niho-user-synthetic-9','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-supper','niho-user-synthetic-9','OWNER')");
       await nihoSeller(pool, "provider-niho", "niho-user-synthetic-1", OTHER_ACCOUNT);
       const onNiho = await hostOwner(pool, "provider-niho", "on-niho@example.test");
 
       const disclosures = new ProviderSellerDisclosureRepository(pool);
       const bios = new ProviderHostBioRepository(pool);
       assert.deepEqual(await disclosures.getForOwner(owner), { sellerDisplayName: "Synthetic Legal Seller KK", disclosure: null });
-      for (const actor of [editor, { providerId: "provider-supper", nihoUserId: "niho-user-synthetic-9" }, onNiho]) {
-        await assert.rejects(() => disclosures.getForOwner(actor), StoreAccessDeniedError, actor.nihoUserId);
+      for (const actor of [editor, { providerId: "provider-supper", actorId: "niho-user-synthetic-9" }, onNiho]) {
+        await assert.rejects(() => disclosures.getForOwner(actor), StoreAccessDeniedError, actor.actorId);
       }
       // The NIHO user stays the OWNER of its own NIHO-mapped seller.
-      assert.equal((await disclosures.getForOwner({ providerId: "provider-niho", nihoUserId: "niho-user-synthetic-1" })).sellerDisplayName, "NIHO Legal Seller");
+      assert.equal((await disclosures.getForOwner({ providerId: "provider-niho", actorId: "niho-user-synthetic-1" })).sellerDisplayName, "NIHO Legal Seller");
 
       // 外部URL方式は廃止: 旧行が残っていても公開側は読まず、NATIVEで保存し直すと external_url が消える。
       await pool.query(
-        `INSERT INTO provider_seller_disclosures (provider_id,method,seller_kind,seller_display_name,external_url,consent_version,consented_at,consented_by_niho_user_id)
+        `INSERT INTO provider_seller_disclosures (provider_id,method,seller_kind,seller_display_name,external_url,consent_version,consented_at,consented_by_actor_id)
          VALUES ('provider-supper','EXTERNAL','BUSINESS','Synthetic Legal Seller KK','https://example.test/legal','seller-public-disclosure-v1',clock_timestamp(),$1)`,
-        [owner.nihoUserId],
+        [owner.actorId],
       );
       const legacy = await disclosures.getForOwner(owner);
       assert.equal(legacy.disclosure?.method, "EXTERNAL");
@@ -529,10 +529,10 @@ describe("seller disclosure and host bio for a host-account seller", { skip }, (
       assert.deepEqual(await bios.getPublicBySlug("synthetic-supper-public"), { ja: "合成の紹介文です。", en: null });
       // Without an ACTIVE host-account OWNER the public seller and bio disappear (the NIHO OWNER row does not count).
       const accounts = new HostAccounts(pool);
-      await accounts.suspendHostAccount({ actorId: "test-actor", hostAccountId: owner.nihoUserId, nowUtc: at(1) });
+      await accounts.suspendHostAccount({ actorId: "test-actor", hostAccountId: owner.actorId, nowUtc: at(1) });
       assert.equal(await disclosures.getPublicBySlug("synthetic-supper-public"), null);
       assert.equal(await bios.getPublicBySlug("synthetic-supper-public"), null);
-      await accounts.reactivateHostAccount({ actorId: "test-actor", hostAccountId: owner.nihoUserId, nowUtc: at(2) });
+      await accounts.reactivateHostAccount({ actorId: "test-actor", hostAccountId: owner.actorId, nowUtc: at(2) });
       assert.notEqual(await disclosures.getPublicBySlug("synthetic-supper-public"), null);
     });
   });

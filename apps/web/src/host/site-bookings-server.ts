@@ -40,15 +40,15 @@ export const SITE_BOOKING_OWNER_ONLY_TEXT = "このサイトで受けた予約�
 const LIST_LIMIT = 100;
 
 /** Use the authenticated NIHO identity returned by contract v1; Experience checks membership again. */
-export function ownerActor(provider: Pick<HostProvider, "id" | "nihoUserId" | "memberRole">): HostActor {
+export function ownerActor(provider: Pick<HostProvider, "id" | "actorId" | "memberRole">): HostActor {
   if (provider.memberRole !== "OWNER") throw new Error("A current provider owner is required.");
-  return { providerId: provider.id, nihoUserId: provider.nihoUserId, calendarRoleCeiling: "OWNER" };
+  return { providerId: provider.id, actorId: provider.actorId, calendarRoleCeiling: "OWNER" };
 }
 
 /** Read/reply authority only. Do not pass this actor to cancellation, refund, sales or payout code. */
-export function bookingReaderActor(provider: Pick<HostProvider, "id" | "nihoUserId" | "memberRole">): HostActor {
+export function bookingReaderActor(provider: Pick<HostProvider, "id" | "actorId" | "memberRole">): HostActor {
   if (provider.memberRole !== "OWNER" && provider.memberRole !== "COHOST") throw new Error("A current booking reader is required.");
-  return { providerId: provider.id, nihoUserId: provider.nihoUserId, calendarRoleCeiling: provider.memberRole === "OWNER" ? "OWNER" : "EDITOR" };
+  return { providerId: provider.id, actorId: provider.actorId, calendarRoleCeiling: provider.memberRole === "OWNER" ? "OWNER" : "EDITOR" };
 }
 
 /** The start of the day in Japan: the list's これから counts today's bookings, as the screen does (ホーム's 今日 too). */

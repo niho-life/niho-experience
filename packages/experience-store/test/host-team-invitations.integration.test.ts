@@ -46,7 +46,7 @@ async function withTeam(run: (context: Context) => Promise<void>): Promise<void>
     }
     await pool.query("INSERT INTO host_accounts (id,email,email_key,status,suspended_at,created_at,updated_at) VALUES ($1,'suspended@example.test','suspended@example.test','SUSPENDED',$2,$2,$2)", [SUSPENDED, at(0)]);
     await pool.query(
-      `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,'OWNER',true),($1,$3,'COHOST',true),($4,$5,'OWNER',true)`,
+      `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'OWNER',true),($1,$3,'COHOST',true),($4,$5,'OWNER',true)`,
       [PROVIDER, OWNER, COHOST, OTHER, OTHER_OWNER],
     );
     await run({ pool, invitations: new HostTeamInvitations(pool), team: new HostTeamRepository(pool), identities: new HostAccountIdentities(pool) });
@@ -76,7 +76,7 @@ async function opened(context: Context, email: string, label: string, offsetMs =
 }
 
 const membership = async (pool: Pool, hostAccountId: string) =>
-  (await pool.query("SELECT role, active FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2", [PROVIDER, hostAccountId])).rows[0];
+  (await pool.query("SELECT role, active FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2", [PROVIDER, hostAccountId])).rows[0];
 const revision = async (pool: Pool): Promise<number> =>
   Number((await pool.query("SELECT COALESCE((SELECT version FROM provider_team_revisions WHERE provider_id=$1), 0) AS v", [PROVIDER])).rows[0]!.v);
 const invitationRow = async (pool: Pool, id: string) => (await pool.query("SELECT * FROM provider_team_invitations WHERE id=$1::uuid", [id])).rows[0]!;
@@ -85,7 +85,7 @@ describe("provider team invitations", { skip: databaseUrl === undefined }, () =>
   it("brings in a person with no host account: a new account, bound to NIHO, added as COHOST, the address dropped", async () => {
     await withTeam(async (context) => {
       const { pool, invitations, team, identities } = context;
-      await pool.query("INSERT INTO experience_provider_public_profiles (provider_id,public_display_name,consent_version,consented_at,consent_source,consented_by_admin_niho_user_id) VALUES ($1,'Synthetic Farm','v1',$2,'ADMIN','niho-admin-synthetic')", [PROVIDER, at(0)]);
+      await pool.query("INSERT INTO experience_provider_public_profiles (provider_id,public_display_name,consent_version,consented_at,consent_source,consented_by_admin_actor_id) VALUES ($1,'Synthetic Farm','v1',$2,'ADMIN','niho-admin-synthetic')", [PROVIDER, at(0)]);
       const before = await revision(pool);
       const sent = await invite(context, "  New.Person@Example.test ", HOUR);
       assert.match(sent.token, /^[A-Za-z0-9_-]{43}$/);
@@ -224,7 +224,7 @@ describe("provider team invitations", { skip: databaseUrl === undefined }, () =>
       for (const [id, subject, role, active] of [[editor, "niho-user-synthetic-editor", "EDITOR", true], [former, "niho-user-synthetic-former", "COHOST", false]] as const) {
         await pool.query("INSERT INTO host_accounts (id,email,email_key,created_at,updated_at) VALUES ($1,$2,$2,$3,$3)", [id, `${id}@example.test`, at(0)]);
         await pool.query("INSERT INTO host_account_identities (host_account_id,provider,subject,linked_via,linked_at) VALUES ($1,'NIHO',$2,'OPS',$3)", [id, subject, at(0)]);
-        await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,$3,$4)", [PROVIDER, id, role, active]);
+        await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,$3,$4)", [PROVIDER, id, role, active]);
       }
       for (const [id, subject] of [[OWNER, "niho-user-synthetic-owner"], [COHOST, "niho-user-synthetic-cohost"]] as const) {
         await pool.query("INSERT INTO host_account_identities (host_account_id,provider,subject,linked_via,linked_at) VALUES ($1,'NIHO',$2,'OPS',$3)", [id, subject, at(0)]);
@@ -314,9 +314,9 @@ describe("provider team invitations", { skip: databaseUrl === undefined }, () =>
         await assert.rejects(invitations.list({ ...actor, nowUtc: base.nowUtc }), StoreAccessDeniedError);
         await assert.rejects(invitations.revoke({ ...actor, invitationId: sent.invitationId, nowUtc: base.nowUtc }), StoreAccessDeniedError);
       }
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,'OWNER',true)", [PROVIDER, SUSPENDED]);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'OWNER',true)", [PROVIDER, SUSPENDED]);
       await assert.rejects(invitations.create({ providerId: PROVIDER, hostAccountId: SUSPENDED, ...base }), StoreAccessDeniedError);
-      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND niho_user_id=$2", [PROVIDER, OWNER]);
+      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND member_identity_id=$2", [PROVIDER, OWNER]);
       await assert.rejects(invitations.create({ ...owner, ...base }), StoreAccessDeniedError);
       await assert.rejects(invitations.create({ ...owner, email: "not-an-address", nowUtc: at(HOUR) }), StoreValidationError);
     });
@@ -340,9 +340,9 @@ describe("provider team invitations", { skip: databaseUrl === undefined }, () =>
       assert.deepEqual(await invitations.create({ ...owner, email: "owner@example.test", nowUtc: at(HOUR) }), { kind: "already-member" });
       assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM provider_team_invitations")).rows[0]!.n), rows);
       // A former member's address is not a member.
-      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND niho_user_id=$2", [PROVIDER, COHOST]);
+      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND member_identity_id=$2", [PROVIDER, COHOST]);
       assert.equal((await invitations.create({ ...owner, email: "cohost@example.test", nowUtc: at(HOUR) })).kind, "created");
-      await pool.query("UPDATE provider_memberships SET active=true WHERE provider_id=$1 AND niho_user_id=$2", [PROVIDER, COHOST]);
+      await pool.query("UPDATE provider_memberships SET active=true WHERE provider_id=$1 AND member_identity_id=$2", [PROVIDER, COHOST]);
 
       // The cap: expired ones and replaced ones do not count.
       const open = Number((await pool.query("SELECT count(*)::int AS n FROM provider_team_invitations WHERE provider_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL", [PROVIDER])).rows[0]!.n);
@@ -394,11 +394,11 @@ describe("provider team invitations", { skip: databaseUrl === undefined }, () =>
       const watched = ["experience_host_seller_profiles", "experience_provider_public_profiles", "provider_publication_readiness", "provider_seller_disclosures", "provider_payout_account_consents", "experience_products"];
       const counts = async () => Promise.all(watched.map(async (table) => Number((await pool.query(`SELECT count(*)::int AS n FROM ${table}`)).rows[0]!.n)));
       const before = await counts();
-      const others = (await pool.query("SELECT * FROM provider_memberships WHERE provider_id <> $1 ORDER BY niho_user_id", [PROVIDER])).rows;
+      const others = (await pool.query("SELECT * FROM provider_memberships WHERE provider_id <> $1 ORDER BY member_identity_id", [PROVIDER])).rows;
       const sent = await opened(context, "delete@example.test", "del");
       assert.equal((await invitations.accept({ browserBindingHash: browser("del"), nihoUserId: NIHO_A, nowUtc: at(2 * HOUR) })).kind, "accepted");
       assert.deepEqual(await counts(), before);
-      assert.deepEqual((await pool.query("SELECT * FROM provider_memberships WHERE provider_id <> $1 ORDER BY niho_user_id", [PROVIDER])).rows, others);
+      assert.deepEqual((await pool.query("SELECT * FROM provider_memberships WHERE provider_id <> $1 ORDER BY member_identity_id", [PROVIDER])).rows, others);
       await assert.rejects(pool.query("DELETE FROM provider_team_invitations WHERE id=$1::uuid", [sent.invitationId]), /never deleted/);
       await assert.rejects(pool.query("DELETE FROM provider_team_invitations"), /never deleted/);
     });

@@ -16,7 +16,7 @@ describe("operator calendar read model", () => {
       getGoogleCalendar: vi.fn().mockResolvedValue(null),
     };
     const data = await readHostCalendar({ query: vi.fn() } as never, store as never,
-      { providerId: "provider-a", nihoUserId: "owner-a" }, "2099-01-01", "2099-01-01");
+      { providerId: "provider-a", actorId: "owner-a" }, "2099-01-01", "2099-01-01");
     expect(data).toMatchObject({ scope: "MEMBER", canEdit: true, experiences: [], occurrences: [] });
   });
 
@@ -29,7 +29,7 @@ describe("operator calendar read model", () => {
       verifyActiveMembership: vi.fn().mockResolvedValue({ role: "OWNER" }), getGoogleCalendar: vi.fn().mockResolvedValue(null),
     };
     const pool = { query: vi.fn() };
-    const data = await readHostCalendar(pool as never, store as never, { providerId: "provider-a", nihoUserId: "owner-a" }, "2099-01-01", "2099-01-01");
+    const data = await readHostCalendar(pool as never, store as never, { providerId: "provider-a", actorId: "owner-a" }, "2099-01-01", "2099-01-01");
     expect(data.occurrences[0]).toMatchObject({ confirmedSeats: 2, heldSeats: 0, canReschedule: false });
     expect(pool.query).not.toHaveBeenCalled();
   });
@@ -44,7 +44,7 @@ describe("operator calendar read model", () => {
     };
     const pool = { query: vi.fn().mockImplementation(async (sql: string) => sql.includes("FROM bookings")
       ? { rows: [{ occurrence_id: "rule-a@2099-01-01", confirmed_seats: "2", held_seats: "0" }] } : { rows: [] }) };
-    const data = await readHostCalendar(pool as never, store as never, { providerId: "provider-a", nihoUserId: "operator-a" }, "2099-01-01", "2099-01-01");
+    const data = await readHostCalendar(pool as never, store as never, { providerId: "provider-a", actorId: "operator-a" }, "2099-01-01", "2099-01-01");
     expect(data.scope).toBe("OPERATOR");
     expect(data.busyIntervals).toEqual([]);
     expect(data.google).toEqual({ connected: false, canManage: false, blockingEnabled: false, syncStatus: "STALE" });

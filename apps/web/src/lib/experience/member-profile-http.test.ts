@@ -27,7 +27,7 @@ function request(path: string, method: "PUT" | "POST", body: unknown) {
 beforeEach(() => {
   vi.resetAllMocks();
   context.mutation = true;
-  context.host.mockResolvedValue({ status: "ok", nihoUserId: ref.memberId, providers: [{ id: ref.providerId, memberRole: "COHOST" }] });
+  context.host.mockResolvedValue({ status: "ok", actorId: ref.memberId, providers: [{ id: ref.providerId, memberRole: "COHOST" }] });
   context.admin.mockResolvedValue({ status: "ok", actor: { id: "admin-one" } });
   for (const fn of Object.values(context.repository)) fn.mockResolvedValue({});
 });
@@ -45,7 +45,7 @@ describe("member profile BFF", () => {
   it("checks same-origin writes and authorizes only an OWNER for product selections", async () => {
     const path = "/host/api/products/product-one/members?providerId=provider-one";
     expect((await productMemberSelectionRequest(request(path, "PUT", { selected: [ref], expected: [] }), "product-one")).status).toBe(403);
-    context.host.mockResolvedValue({ status: "ok", nihoUserId: ref.memberId, providers: [{ id: ref.providerId, memberRole: "OWNER" }] });
+    context.host.mockResolvedValue({ status: "ok", actorId: ref.memberId, providers: [{ id: ref.providerId, memberRole: "OWNER" }] });
     context.mutation = false;
     expect((await productMemberSelectionRequest(request(path, "PUT", { selected: [ref], expected: [] }), "product-one")).status).toBe(403);
     expect(context.repository.saveProductSelection).not.toHaveBeenCalled();

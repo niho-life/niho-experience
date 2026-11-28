@@ -33,14 +33,14 @@ describe("Experience Admin notifications API", () => {
     const response = await GET(new Request(`${BASE}?unreadOnly=true`));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(mocks.repo.listNotifications).toHaveBeenCalledWith({ nihoUserId: "admin-a" }, { limit: 50, unreadOnly: true });
+    expect(mocks.repo.listNotifications).toHaveBeenCalledWith({ actorId: "admin-a" }, { limit: 50, unreadOnly: true });
     expect((await GET(new Request(`${BASE}?unreadOnly=yes`))).status).toBe(400);
     expect((await GET(new Request(`${BASE}?providerId=all`))).status).toBe(400);
   });
 
   it("marks one notification read idempotently for the current Admin only", async () => {
     expect((await POST(post({ notificationId: ID }))).status).toBe(200);
-    expect(mocks.repo.markNotificationRead).toHaveBeenCalledWith({ nihoUserId: "admin-a" }, ID);
+    expect(mocks.repo.markNotificationRead).toHaveBeenCalledWith({ actorId: "admin-a" }, ID);
     mocks.load.mockResolvedValueOnce({ status: "rejected" });
     expect((await POST(post({ notificationId: ID }))).status).toBe(401);
     mocks.repo.markNotificationRead.mockRejectedValueOnce(new StoreNotFoundError("notification"));

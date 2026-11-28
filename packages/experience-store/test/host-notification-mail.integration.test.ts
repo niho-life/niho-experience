@@ -13,8 +13,8 @@ describe("host optional and mandatory notification mail producers", { skip: data
     const db = await createIsolatedDatabase(databaseUrl, "host_notification_mail", { max: 4 });
     try {
       await db.pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-      await db.pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a','owner-a','OWNER',true)");
-      await db.pool.query("INSERT INTO host_notification_addresses (niho_user_id,login_email,login_email_at) VALUES ('owner-a','owner@example.test',clock_timestamp())");
+      await db.pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a','owner-a','OWNER',true)");
+      await db.pool.query("INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ('owner-a','owner@example.test',clock_timestamp())");
       await withTransaction(db.pool, async (client) => {
         await enqueueGuestMessageNotification(client, { providerId: "provider-a", bookingId: "booking-1", messageId: "message-1", experienceTitle: "Synthetic walk", startsAt: "2099-01-02T01:00:00.000Z", seats: 2 });
         await enqueueNewReviewNotification(client, { providerId: "provider-a", reviewId: "10000000-0000-4000-8000-000000000109", experienceTitle: "Synthetic walk" });
@@ -38,8 +38,8 @@ describe("host optional and mandatory notification mail producers", { skip: data
     try {
       await db.pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
       await db.pool.query("INSERT INTO host_accounts (id,email,email_key,created_at,updated_at) VALUES ($1,'owner@example.test','owner@example.test',clock_timestamp(),clock_timestamp())", [owner]);
-      await db.pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a',$1,'OWNER',true)", [owner]);
-      await db.pool.query("INSERT INTO host_notification_addresses (niho_user_id,login_email,login_email_at) VALUES ($1,'owner@example.test',clock_timestamp())", [owner]);
+      await db.pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a',$1,'OWNER',true)", [owner]);
+      await db.pool.query("INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ($1,'owner@example.test',clock_timestamp())", [owner]);
       const enqueue = (id: string) => withTransaction(db.pool, (client) => enqueueNewReviewNotification(client, { providerId: "provider-a", reviewId: id, experienceTitle: "Synthetic walk" }));
       await enqueue("10000000-0000-4000-8000-000000000101");
       await db.pool.query("UPDATE host_accounts SET status='SUSPENDED',suspended_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1", [owner]);

@@ -21,14 +21,14 @@ describe("Admin product draft handoff (#169)", { skip: databaseUrl === undefined
     const db = await createIsolatedDatabase(databaseUrl, "admin_product_draft", { max: 4 });
     const pool = db.pool;
     const providerId = "provider-assisted-synthetic";
-    const admin = { nihoUserId: "admin-assisted-synthetic" } as const;
+    const admin = { actorId: "admin-assisted-synthetic" } as const;
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [providerId]);
       const accounts = new HostAccounts(pool);
       const ownerId = kind === "experience"
         ? (await accounts.provisionHostAccount({ email: "synthetic-owner@example.test", nowUtc: new Date().toISOString() })).hostAccountId
         : "owner-assisted-synthetic";
-      const owner = { providerId, nihoUserId: ownerId };
+      const owner = { providerId, actorId: ownerId };
       await seedNotificationAddresses(pool, ownerId);
       await pool.query(
         `INSERT INTO experience_host_seller_profiles
@@ -117,7 +117,7 @@ describe("Admin product draft handoff (#169)", { skip: databaseUrl === undefined
       });
 
       await assert.rejects(
-        publications.publish({ providerId, nihoUserId: admin.nihoUserId }, draft.id, {
+        publications.publish({ providerId, actorId: admin.actorId }, draft.id, {
           expectedDraftVersion: versionAfterMedia, expectedStateVersion: null,
           expectedSaleTermsVersion: 1, consentVersion: "publication-consent-synthetic-v1",
           checks: { manuscriptReady: true, photosReady: true },
@@ -129,7 +129,7 @@ describe("Admin product draft handoff (#169)", { skip: databaseUrl === undefined
       if (kind === "experience") {
         assert.equal((await accounts.grantProviderOwner({ providerId, hostAccountId: ownerId, nowUtc: new Date().toISOString() })).kind, "granted");
       } else {
-        assert.deepEqual(await publications.ensureMappedOwnerMembership(owner.nihoUserId), { kind: "linked" });
+        assert.deepEqual(await publications.ensureMappedOwnerMembership(owner.actorId), { kind: "linked" });
       }
       await new GuestBookingRepository(pool).setProviderSupportSettings(owner, {
         supportEnabled: false, consentVersion: EXPERIENCE_SUPPORT_CONSENT_VERSION, expectedVersion: 1,
@@ -168,17 +168,17 @@ describe("Admin product draft handoff (#169)", { skip: databaseUrl === undefined
         await publish(accountCheck);
         assert.equal((await pool.query("SELECT count(*)::int AS n FROM provider_publication_readiness")).rows[0]?.n, 0);
         const proxyAudit = await pool.query(
-          "SELECT actor_niho_user_id, seller_confirmation_method FROM admin_proxy_publication_audit_events WHERE provider_id=$1 AND product_id=$2",
+          "SELECT actor_id, seller_confirmation_method FROM admin_proxy_publication_audit_events WHERE provider_id=$1 AND product_id=$2",
           [providerId, draft.id],
         );
-        assert.deepEqual(proxyAudit.rows, [{ actor_niho_user_id: admin.nihoUserId, seller_confirmation_method: "WRITTEN" }]);
+        assert.deepEqual(proxyAudit.rows, [{ actor_id: admin.actorId, seller_confirmation_method: "WRITTEN" }]);
       } else {
         const now = Date.now();
         await publications.recordReadiness(owner, {
           accountUsable: true, connectReady: true, paymentReuseConsentAccepted: true,
           paymentReuseConsentVersion: "synthetic-payment-reuse-v1",
           paymentReuseConsentedAtUtc: new Date(now - 2_000).toISOString(), sellerDisplayReady: true,
-          sellerNihoAccountRef: owner.nihoUserId, stripeConnectAccountRef: stripeAccount,
+          sellerNihoAccountRef: owner.actorId, stripeConnectAccountRef: stripeAccount,
           sellerDisplayName: "Synthetic Craft Seller", requiredConsentVersion: publicationConsent,
           observedAtUtc: new Date(now - 1_000).toISOString(), validUntilUtc: new Date(now + 60_000).toISOString(),
         }, null);
@@ -196,12 +196,12 @@ describe("Admin product draft handoff (#169)", { skip: databaseUrl === undefined
         "a published product is no longer available through the Admin draft boundary",
       );
 
-      const audit = await pool.query<{ actor_niho_user_id: string; action: string }>(
-        "SELECT actor_niho_user_id,action FROM admin_product_draft_audit_events WHERE provider_id=$1 AND product_id=$2 ORDER BY id",
+      const audit = await pool.query<{ actor_id: string; action: string }>(
+        "SELECT actor_id,action FROM admin_product_draft_audit_events WHERE provider_id=$1 AND product_id=$2 ORDER BY id",
         [providerId, draft.id],
       );
       assert.deepEqual(audit.rows.map((row) => row.action), ["DRAFT_CREATED", "MEDIA_ADDED", "MEDIA_ADDED", "SCHEDULE_SAVED", "SALE_TERMS_SAVED"]);
-      assert.ok(audit.rows.every((row) => row.actor_niho_user_id === admin.nihoUserId));
+      assert.ok(audit.rows.every((row) => row.actor_id === admin.actorId));
     } finally {
       await db.dispose();
     }

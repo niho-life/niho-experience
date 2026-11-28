@@ -26,7 +26,7 @@ vi.mock("./guest-reviews-server", () => ({ loadGuestReviews: (...args: unknown[]
 
 import { loadHomeTodos } from "./home-server";
 
-const PROVIDER = { id: "sample-provider", nihoUserId: "sample-owner", displayName: "Synthetic provider", memberRole: "OWNER" } as never;
+const PROVIDER = { id: "sample-provider", actorId: "sample-owner", displayName: "Synthetic provider", memberRole: "OWNER" } as never;
 
 const THREAD: HostThread = {
   id: "thread-1", experienceId: "walk", guest: "Lucas", topic: null, booking: null,

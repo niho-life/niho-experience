@@ -9,7 +9,7 @@ import { HOST_NOTIFICATION_TOPICS, HostNotificationOutbox } from "../src/host-no
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
 
 interface Context {
   readonly pool: Pool;
@@ -23,7 +23,7 @@ async function withSchema(run: (context: Context) => Promise<void>): Promise<voi
   const pool = db.pool;
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-    await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a','owner-a','OWNER',true)");
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a','owner-a','OWNER',true)");
     await pool.query(
       `INSERT INTO experience_products
          (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)

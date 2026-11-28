@@ -23,7 +23,7 @@ async function connection(pool: Pool, providerId: string): Promise<ConnectionSna
   return (await pool.query<ConnectionSnapshot>(
     `SELECT c.encrypted_refresh_token,c.granted_scopes,c.booking_calendar_id,c.connection_generation
        FROM provider_google_connections c
-       JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+       JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
         AND m.active=true AND m.role='OWNER'
       WHERE c.provider_id=$1`, [providerId],
   )).rows[0] ?? null;
@@ -47,7 +47,7 @@ export async function refreshResourceGoogleOwnerSnapshot(pool: Pool, actor: Host
       await pool.query(
         `UPDATE provider_google_connections c SET encrypted_refresh_token=$3,updated_at=clock_timestamp()
           WHERE c.provider_id=$1 AND c.connection_generation=$2 AND EXISTS (SELECT 1 FROM provider_memberships m
-            WHERE m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id AND m.active=true AND m.role='OWNER')`,
+            WHERE m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER')`,
         [actor.providerId, snapshot.connection_generation, sealGoogleRefreshToken(runtime.key, actor.providerId, token.refreshToken)],
       );
     }
@@ -114,7 +114,7 @@ async function claimDue(pool: Pool, claimant: ResourceGoogleClaimant): Promise<D
          FROM resource_google_calendars g
          JOIN provider_google_connections c ON c.provider_id=g.provider_id AND c.connection_generation=g.connection_generation
          JOIN provider_memberships owner_membership ON owner_membership.provider_id=c.provider_id
-          AND owner_membership.niho_user_id=c.connected_by_niho_user_id AND owner_membership.active=true AND owner_membership.role='OWNER'
+          AND owner_membership.member_identity_id=c.connected_by_actor_id AND owner_membership.active=true AND owner_membership.role='OWNER'
          ${assignmentJoin}
         WHERE g.enabled=true AND g.next_sync_due_at<=clock_timestamp()
           AND (g.sync_claim_id IS NULL OR g.sync_lease_expires_at<=clock_timestamp())
@@ -190,7 +190,7 @@ async function finishClaim(pool: Pool, claimant: ResourceGoogleClaimant, claim: 
     }
     const current = await client.query<{ connection_generation: string }>(
       `SELECT c.connection_generation FROM provider_google_connections c
-        JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+        JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
           AND m.active=true AND m.role='OWNER'
        WHERE c.provider_id=$1 FOR SHARE OF c,m`, [claim.providerId],
     );
@@ -319,7 +319,7 @@ async function syncOneDueResource(pool: Pool, claimant: ResourceGoogleClaimant):
     if (token.refreshToken) await pool.query(
       `UPDATE provider_google_connections c SET encrypted_refresh_token=$3,updated_at=clock_timestamp()
         WHERE c.provider_id=$1 AND c.connection_generation=$2 AND EXISTS (SELECT 1 FROM provider_memberships m
-          WHERE m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id AND m.active=true AND m.role='OWNER')`,
+          WHERE m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER')`,
       [claim.providerId, claim.generation, sealGoogleRefreshToken(runtime.key, claim.providerId, token.refreshToken)],
     );
     const uniqueIds = [...new Set(claim.resources.map((resource) => resource.calendarId))];
@@ -380,7 +380,7 @@ export async function acceptResourceGoogleWatch(pool: Pool, headers: Headers): P
       `UPDATE resource_google_calendars SET sync_dirty=true,next_sync_due_at=LEAST(next_sync_due_at,clock_timestamp()),updated_at=clock_timestamp()
         WHERE provider_id=$1 AND resource_id=$2 AND enabled=true AND connection_generation=$3 AND settings_version=$4
           AND EXISTS (SELECT 1 FROM provider_google_connections c
-            JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id AND m.active=true AND m.role='OWNER'
+            JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER'
             WHERE c.provider_id=$1 AND c.connection_generation=$3)`,
       [watch.provider_id, watch.resource_id, watch.connection_generation, watch.settings_version],
     );

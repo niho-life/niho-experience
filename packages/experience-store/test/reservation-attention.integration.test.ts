@@ -11,9 +11,9 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const T0 = Date.parse("2099-01-01T00:00:00.000Z");
 const at = (seconds: number) => new Date(T0 + seconds * 1_000).toISOString();
-const owner = { providerId: "provider-a", nihoUserId: "owner-a" };
-const admin = { nihoUserId: "admin-a" };
-const otherAdmin = { nihoUserId: "admin-b" };
+const owner = { providerId: "provider-a", actorId: "owner-a" };
+const admin = { actorId: "admin-a" };
+const otherAdmin = { actorId: "admin-b" };
 const listings = {
   air: { externalProductId: "tea-air", externalOptionId: "morning" },
   gyg: { externalProductId: "tea-gyg", externalOptionId: "" },
@@ -37,7 +37,7 @@ describe("PostgreSQL external reservation attention", { skip: databaseUrl === un
     const clock = { now: new Date(T0) };
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
       for (const id of ["tea", "solo"]) {
         await pool.query(
           `INSERT INTO experience_products
@@ -252,8 +252,8 @@ describe("PostgreSQL external reservation attention", { skip: databaseUrl === un
       await windowRead("listing-gyg", [observation("gyg", "R2", "2099-01-03", 1, at(375), "CANCELLED")]);
       const cleared = await runtime.runWatchdog();
       assert.deepEqual(conflictTransitions(cleared), ["resolved"]);
-      const caseAState = (await pool.query("SELECT status,resolution,resolved_by_niho_user_id FROM external_reservation_conflict_cases WHERE id=$1::uuid", [caseA])).rows[0];
-      assert.deepEqual({ ...caseAState }, { status: "RESOLVED", resolution: "CONFLICT_CLEARED", resolved_by_niho_user_id: null });
+      const caseAState = (await pool.query("SELECT status,resolution,resolved_by_admin_actor_id FROM external_reservation_conflict_cases WHERE id=$1::uuid", [caseA])).rows[0];
+      assert.deepEqual({ ...caseAState }, { status: "RESOLVED", resolution: "CONFLICT_CLEARED", resolved_by_admin_actor_id: null });
       assert.equal((await pool.query("SELECT resolved_at IS NOT NULL AS resolved FROM channel_runtime_incidents WHERE subject_id=$1", [caseA])).rows[0]?.resolved, true);
       assert.equal((await measurement("R2"))?.status, "ABANDONED");
       assert.deepEqual((await targetsOf("R2")).map((target) => target.outcome), ["UNVERIFIED"]);
@@ -304,8 +304,8 @@ describe("PostgreSQL external reservation attention", { skip: databaseUrl === un
       assert.deepEqual((await pool.query("SELECT * FROM external_reservations ORDER BY external_reservation_id")).rows, reservationsBefore);
       assert.deepEqual((await pool.query("SELECT id,status,seats,updated_at FROM bookings ORDER BY id")).rows, bookingsBefore);
       assert.deepEqual((await pool.query("SELECT id,status FROM channel_jobs ORDER BY id")).rows, jobsBefore);
-      const caseBState = (await pool.query("SELECT resolution,resolved_by_niho_user_id FROM external_reservation_conflict_cases WHERE id=$1::uuid", [caseB])).rows[0];
-      assert.deepEqual({ ...caseBState }, { resolution: "ACCEPTED_BOTH", resolved_by_niho_user_id: "admin-a" });
+      const caseBState = (await pool.query("SELECT resolution,resolved_by_admin_actor_id FROM external_reservation_conflict_cases WHERE id=$1::uuid", [caseB])).rows[0];
+      assert.deepEqual({ ...caseBState }, { resolution: "ACCEPTED_BOTH", resolved_by_admin_actor_id: "admin-a" });
       assert.equal((await pool.query("SELECT count(*)::int AS count FROM channel_audit_events WHERE resource_type='conflict_case' AND resource_id=$1", [caseB])).rows[0]?.count, 2);
       assert.deepEqual(conflictTransitions(await runtime.runWatchdog()), ["resolved"]);
       assert.equal((await pool.query("SELECT count(*)::int AS count FROM channel_runtime_incidents WHERE kind='EXTERNAL_RESERVATION_CONFLICT' AND resolved_at IS NULL")).rows[0]?.count, 0);

@@ -49,7 +49,7 @@ async function sellerlessOwner(pool: Pool): Promise<HostActor> {
   const granted = await accounts.grantProviderOwner({ providerId: PROVIDER, hostAccountId, nowUtc: new Date().toISOString() });
   assert.equal(granted.kind, "granted");
   await seedNotificationAddresses(pool, hostAccountId);
-  return { providerId: PROVIDER, nihoUserId: hostAccountId };
+  return { providerId: PROVIDER, actorId: hostAccountId };
 }
 
 /** A sellerless draft with a photo and sale terms: everything a PAGE needs (no schedule, no seller). */
@@ -96,7 +96,7 @@ async function becomeSeller(pool: Pool, owner: HostActor, productId: string): Pr
 
 
 const command = (suffix: string) => `00000000-0000-4000-8000-${suffix.padStart(12, "0")}`;
-const admin = { nihoUserId: "admin-channels" };
+const admin = { actorId: "admin-channels" };
 
 /** An open booking with an external channel listing whose slots are desired OPEN, and a worker that can claim jobs. */
 async function openWithChannel(pool: Pool) {
@@ -185,7 +185,7 @@ describe("stopping bookings closes the external channel slots (#705)", { skip },
       await withDb(async (pool) => {
         const { publications, owner, draft, opened, runtime, worker } = await openWithChannel(pool);
         if (how === "self-stop") await publications.stop(owner, draft.id, opened.version);
-        else if (how === "suspension") await publications.suspendByOperations({ nihoUserId: "ops-synthetic" }, PROVIDER, draft.id, "POLICY_REVIEW", opened.version);
+        else if (how === "suspension") await publications.suspendByOperations({ actorId: "ops-synthetic" }, PROVIDER, draft.id, "POLICY_REVIEW", opened.version);
         else {
           const consents = new ProviderPayoutAccountConsents(pool);
           await consents.record(owner, { stripeConnectAccountRef: ACCOUNT, consentVersion: "payout-account-consent-v1", nowUtc: new Date().toISOString() });

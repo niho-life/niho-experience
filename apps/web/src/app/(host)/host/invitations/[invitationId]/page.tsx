@@ -21,12 +21,12 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
   if (!session) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={hostInvitationLoginPath(invitationId)} detail={null} />;
   const identity = await loadHostProviders();
   if (identity.status !== "ok") return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={identity.status === "refresh" || identity.status === "rejected" || identity.status === "signed-out" ? hostInvitationLoginPath(invitationId) : null} detail={null} />;
-  const nihoUserId = identity.nihoUserId;
-  if (!nihoUserId) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={null} accountName={session.displayName} />;
+  const actorId = identity.actorId;
+  if (!actorId) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={null} accountName={session.displayName} />;
   const repository = productOperatorRepository();
   let detail = null;
   try {
-    const record = repository ? await repository.inspectForIdentity(invitationId, prepared.token, nihoUserId) : null;
+    const record = repository ? await repository.inspectForIdentity(invitationId, prepared.token, actorId) : null;
     if (record) detail = { productTitle: record.productTitle, sellerDisplayName: record.sellerDisplayName, assignmentLabel: record.assignmentLabel };
   } catch { /* The client renders the safe unavailable state without private product data. */ }
   return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={detail} accountName={session.displayName} />;

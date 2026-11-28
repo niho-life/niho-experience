@@ -110,7 +110,7 @@ describe("guide admin internal routes", () => {
     }), writerContext);
     expect(response.status).toBe(200);
     expect(mocks.repository.putWriterGrant).toHaveBeenCalledWith(
-      { idempotencyKey: mutationHeaders["idempotency-key"], actorNihoUserId: "admin-synthetic" },
+      { idempotencyKey: mutationHeaders["idempotency-key"], actorId: "admin-synthetic" },
       "writer-synthetic",
       body,
     );
@@ -139,7 +139,7 @@ describe("guide admin internal routes", () => {
     }), categoryContext);
     expect(response.status).toBe(200);
     expect(mocks.repository.putCategory).toHaveBeenCalledWith(
-      { idempotencyKey: mutationHeaders["idempotency-key"], actorNihoUserId: "admin-synthetic" },
+      { idempotencyKey: mutationHeaders["idempotency-key"], actorId: "admin-synthetic" },
       "culture",
       body,
     );

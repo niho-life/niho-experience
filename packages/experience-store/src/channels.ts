@@ -64,7 +64,7 @@ export type ChannelOutcome = "VERIFIED" | "RESERVATION_VERIFIED" | "AUTH_REQUIRE
  * This actor must be built only after the HTTP boundary has authenticated a current NIHO Admin.
  * Submitted user IDs, provider IDs, cookies, and role strings are never actor evidence.
  */
-export interface ChannelAdminActor { readonly nihoUserId: string }
+export interface ChannelAdminActor { readonly actorId: string }
 
 export interface ChannelCapabilities {
   readonly canObserve?: boolean;
@@ -664,7 +664,7 @@ export class ChannelRuntime {
   #nowIso(): string { return this.#now().toISOString(); }
 
   #validateActor(actor: ChannelAdminActor): void {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId");
   }
 
   #capabilities(site: string, input: Pick<ChannelListingInput, "adapter" | "adapterVersion" | "capabilities">): Required<ChannelCapabilities> {
@@ -695,10 +695,10 @@ export class ChannelRuntime {
   async #previousCommand(client: PoolClient, actor: ChannelAdminActor, commandId: string, action: string, request: string): Promise<Record<string, unknown> | null> {
     assertUuid(commandId, "commandId");
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,7))", [commandId]);
-    const result = await client.query<DbRow>("SELECT actor_niho_user_id,action,request_fingerprint,result FROM channel_admin_commands WHERE command_id=$1::uuid", [commandId]);
+    const result = await client.query<DbRow>("SELECT actor_id,action,request_fingerprint,result FROM channel_admin_commands WHERE command_id=$1::uuid", [commandId]);
     const row = result.rows[0];
     if (!row) return null;
-    if (row.actor_niho_user_id !== actor.nihoUserId || row.action !== action || row.request_fingerprint !== request) {
+    if (row.actor_id !== actor.actorId || row.action !== action || row.request_fingerprint !== request) {
       throw new StoreConflictError("The channel command ID was already used with different input.");
     }
     if (!row.result || typeof row.result !== "object" || Array.isArray(row.result)) throw new StoreConflictError("Channel command result is invalid.");
@@ -706,10 +706,10 @@ export class ChannelRuntime {
   }
 
   async #completeCommand(client: PoolClient, actor: ChannelAdminActor, commandId: string, action: string, request: string, result: Record<string, unknown>, providerId?: string, resourceType?: string, resourceId?: string): Promise<void> {
-    await client.query("INSERT INTO channel_admin_commands (command_id,actor_niho_user_id,action,request_fingerprint,result) VALUES ($1::uuid,$2,$3,$4,$5::jsonb)", [commandId, actor.nihoUserId, action, request, JSON.stringify(result)]);
+    await client.query("INSERT INTO channel_admin_commands (command_id,actor_id,action,request_fingerprint,result) VALUES ($1::uuid,$2,$3,$4,$5::jsonb)", [commandId, actor.actorId, action, request, JSON.stringify(result)]);
     if (resourceType && resourceId) await client.query(
-      "INSERT INTO channel_audit_events (actor_niho_user_id,provider_id,resource_type,resource_id,action,command_id) VALUES ($1,$2,$3,$4,$5,$6::uuid)",
-      [actor.nihoUserId, providerId ?? null, resourceType, resourceId, action, commandId],
+      "INSERT INTO channel_audit_events (actor_id,provider_id,resource_type,resource_id,action,command_id) VALUES ($1,$2,$3,$4,$5,$6::uuid)",
+      [actor.actorId, providerId ?? null, resourceType, resourceId, action, commandId],
     );
   }
 
@@ -3670,8 +3670,8 @@ export class ChannelRuntime {
       if (row.resolved_at !== null) throw new StoreConflictError("The runtime incident is already resolved.");
       const nowUtc = this.#nowIso();
       await client.query(
-        "UPDATE channel_runtime_incidents SET assignee_niho_user_id=$2,acknowledged_at=$3,updated_at=$3 WHERE id=$1::bigint",
-        [incidentId, actor.nihoUserId, nowUtc],
+        "UPDATE channel_runtime_incidents SET assignee_admin_actor_id=$2,acknowledged_at=$3,updated_at=$3 WHERE id=$1::bigint",
+        [incidentId, actor.actorId, nowUtc],
       );
       await this.#completeCommand(client, actor, commandId, "incident.acknowledge", request, { incidentId, acknowledgedAtUtc: nowUtc },
         row.provider_id === null ? undefined : text(row, "provider_id"), "runtime_incident", incidentId);
@@ -3682,14 +3682,14 @@ export class ChannelRuntime {
   async runtimeOverview(actor: ChannelAdminActor, providerId: string): Promise<ChannelRuntimeOverview> {
     this.#validateActor(actor);
     assertStoreIdentifier(providerId, "providerId");
-    return loadChannelRuntimeOverview(this.#pool, providerId, actor.nihoUserId, this.#now());
+    return loadChannelRuntimeOverview(this.#pool, providerId, actor.actorId, this.#now());
   }
 
   /** OPEN conflict cases and those resolved in the last 30 days. No customer data or external account ID is returned. */
   async conflictCases(actor: ChannelAdminActor, providerId: string): Promise<readonly ConflictCaseView[]> {
     this.#validateActor(actor);
     assertStoreIdentifier(providerId, "providerId");
-    return loadConflictCases(this.#pool, providerId, actor.nihoUserId, this.#now());
+    return loadConflictCases(this.#pool, providerId, actor.actorId, this.#now());
   }
 
   /** Staff takes ownership of an open conflict case. Nothing about the reservations changes. */
@@ -3705,8 +3705,8 @@ export class ChannelRuntime {
       if (row.status !== "OPEN") throw new StoreConflictError("The conflict case is already resolved.");
       const nowUtc = this.#nowIso();
       await client.query(
-        "UPDATE external_reservation_conflict_cases SET assignee_niho_user_id=$2,acknowledged_at=$3,updated_at=$3 WHERE id=$1::uuid",
-        [caseId, actor.nihoUserId, nowUtc],
+        "UPDATE external_reservation_conflict_cases SET assignee_admin_actor_id=$2,acknowledged_at=$3,updated_at=$3 WHERE id=$1::uuid",
+        [caseId, actor.actorId, nowUtc],
       );
       await this.#completeCommand(client, actor, commandId, "conflictCase.acknowledge", request, { caseId, acknowledgedAtUtc: nowUtc },
         text(row, "provider_id"), "conflict_case", caseId);
@@ -3732,9 +3732,9 @@ export class ChannelRuntime {
       const nowUtc = this.#nowIso();
       const resolvedAtUtc = nowUtc < isoValue(row, "opened_at") ? isoValue(row, "opened_at") : nowUtc;
       await client.query(
-        `UPDATE external_reservation_conflict_cases SET status='RESOLVED',resolution=$2,resolved_at=$3,resolved_by_niho_user_id=$4,updated_at=$5
+        `UPDATE external_reservation_conflict_cases SET status='RESOLVED',resolution=$2,resolved_at=$3,resolved_by_admin_actor_id=$4,updated_at=$5
           WHERE id=$1::uuid AND status='OPEN'`,
-        [caseId, resolution, resolvedAtUtc, actor.nihoUserId, nowUtc],
+        [caseId, resolution, resolvedAtUtc, actor.actorId, nowUtc],
       );
       await this.#completeCommand(client, actor, commandId, "conflictCase.resolve", request, { caseId, resolution, resolvedAtUtc },
         text(row, "provider_id"), "conflict_case", caseId);
@@ -3767,7 +3767,7 @@ export class ChannelRuntime {
 
   async hostStatuses(actor: HostActor): Promise<readonly HostChannelStatus[]> {
     assertStoreIdentifier(actor.providerId, "actor.providerId");
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId");
     const products = await listCalendarProductsForActor(this.#pool, actor, true);
     if (products.length === 0 && !await calendarMembershipRole(this.#pool, actor)) throw new StoreAccessDeniedError();
     const workers = await providerWorkerSignals(this.#pool, actor.providerId, this.#now());

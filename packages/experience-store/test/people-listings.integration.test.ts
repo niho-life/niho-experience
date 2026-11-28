@@ -9,7 +9,7 @@ import { PeopleListingRepository } from "../src/people-listings.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ADMIN = { nihoUserId: "adm_synthetic_people" } as const;
+const ADMIN = { actorId: "adm_synthetic_people" } as const;
 const JA = { role: "金継ぎ職人", area: "長谷", quote: null, intro: "合成の紹介文です。" };
 const EN = { role: "Kintsugi artist", area: "Hase", quote: null, intro: "Synthetic introduction." };
 const draft = (name: string) => ({ name, ja: JA, en: null, photo: null, expectedVersion: null });
@@ -20,14 +20,14 @@ async function fixture(pool: Pool) {
   const profiles = new MemberProfileRepository(pool);
   const { providerId } = await publications.createAdminProvider(ADMIN, { publicDisplayName: "Synthetic Business", providerKind: "BUSINESS", consentVersion: "public-profile-v1" });
   async function member(memberId: string, role: "OWNER" | "COHOST" | "EDITOR"): Promise<MemberProfileRef> {
-    await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,$3,true)", [providerId, memberId, role]);
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,$3,true)", [providerId, memberId, role]);
     return { providerId, memberId };
   }
   const photo = async (ref: MemberProfileRef, version: number, admin?: string) => {
     const id = randomUUID();
     return profiles.addPhoto(ref, version, "合成写真", { id, objectKey: `experience-provider-media/${id}.jpg`, sourceRefHash: "a".repeat(64), width: 800, height: 800, byteSize: 4096 }, admin);
   };
-  const list = (ref: MemberProfileRef, slug: string, sortOrder = 100) => people.adminSave(ADMIN.nihoUserId, null, null, ref, { slug, sortOrder });
+  const list = (ref: MemberProfileRef, slug: string, sortOrder = 100) => people.adminSave(ADMIN.actorId, null, null, ref, { slug, sortOrder });
   const product = async (slug: string, current: boolean) => {
     await pool.query(
       `INSERT INTO experience_products (provider_id,id,slug,status,public_title,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
@@ -36,7 +36,7 @@ async function fixture(pool: Pool) {
     if (!current) return;
     const versions = await pool.query<{ id: string }>(
       `INSERT INTO experience_product_publications (provider_id,product_id,draft_version,slug,public_title,content,currency,unit_amount,cancellation_terms_ref,
-         seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_niho_user_id,sale_terms_version,sale_terms_snapshot)
+         seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_actor_id,sale_terms_version,sale_terms_snapshot)
        VALUES ($1,$2,1,$2,$2,'{}','JPY',5000,'terms','seller','acct_x','Seller','consent-v1','member-owner',1,'{"fixture":true}'::jsonb) RETURNING id::text`, [providerId, slug],
     );
     await pool.query("INSERT INTO experience_product_publication_states (provider_id,product_id,current_publication_id,booking_publication_id,first_published_at) VALUES ($1,$2,$3::bigint,$3::bigint,clock_timestamp())", [providerId, slug, versions.rows[0]!.id]);
@@ -84,16 +84,16 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
       const publishedEn = await profiles.publish(cohost, updated.draft!.version, true);
       assert.equal((await profiles.listPublicForExperience("public-product", "en"))[0]?.text.intro, EN.intro);
 
-      await people.adminWithdraw(ADMIN.nihoUserId, listed.id, 1);
+      await people.adminWithdraw(ADMIN.actorId, listed.id, 1);
       assert.equal(await people.getPublicBySlug("member-person"), null);
       assert.equal((await profiles.listPublicForExperience("public-product", "en"))[0]?.slug, null);
       assert.ok(await publications.getPublicProviderMediaAsset(photoId, false));
       await list(cohost, "member-person");
-      await db.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND niho_user_id=$2", [cohost.providerId, cohost.memberId]);
+      await db.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND member_identity_id=$2", [cohost.providerId, cohost.memberId]);
       assert.deepEqual(await people.listPublic(), []);
       assert.deepEqual(await profiles.listPublicForExperience("public-product", "ja"), []);
       assert.equal(await publications.getPublicProviderMediaAsset(photoId), null);
-      await db.pool.query("UPDATE provider_memberships SET active=true WHERE provider_id=$1 AND niho_user_id=$2", [cohost.providerId, cohost.memberId]);
+      await db.pool.query("UPDATE provider_memberships SET active=true WHERE provider_id=$1 AND member_identity_id=$2", [cohost.providerId, cohost.memberId]);
       await profiles.withdraw(cohost, publishedEn.publication!.id, true);
       assert.deepEqual(await people.listPublic(), []);
       assert.deepEqual(await profiles.listPublicForExperience("public-product", "ja"), []);
@@ -109,7 +109,7 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
     try {
       const { people, profiles, member, photo, list } = await fixture(db.pool);
       const ref = await member("member-owner", "OWNER");
-      const adminId = ADMIN.nihoUserId;
+      const adminId = ADMIN.actorId;
       const verifier = "adm_synthetic_verifier";
       await list(ref, "proxy-person");
       await assert.rejects(profiles.save(ref, draft("代理入力"), adminId), StoreAccessDeniedError);
@@ -151,11 +151,11 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
       const ref = await member("member-owner", "OWNER");
       const id = "plg_00000000000000000000000000000011";
       await db.pool.query(
-        `INSERT INTO experience_people_listings (id,provider_id,slug,name_ja,area_ja,role_ja,intro_ja,sort_order,updated_by_admin_niho_user_id)
+        `INSERT INTO experience_people_listings (id,provider_id,slug,name_ja,area_ja,role_ja,intro_ja,sort_order,updated_by_admin_actor_id)
          VALUES ($1,$2,'legacy-person','既存の名前','鎌倉','職人','既存の原稿',10,'adm_original')`,
         [id, providerId],
       );
-      await people.adminSave(ADMIN.nihoUserId, id, 1, ref, { slug: "legacy-person", sortOrder: 10 });
+      await people.adminSave(ADMIN.actorId, id, 1, ref, { slug: "legacy-person", sortOrder: 10 });
       const state = await profiles.get(ref);
       assert.equal(state.draft?.name, "既存の名前");
       assert.equal(state.draft?.updatedBy.id, "adm_original");
@@ -180,7 +180,7 @@ it("migration 0090 keeps legacy content and the first three identifiable links w
     for (const [order, memberId] of [...originalIds, null].entries()) {
       const id = `plg_${String(order + 1).padStart(32, "0")}`;
       await db.pool.query(
-        `INSERT INTO experience_people_listings (id,provider_id,member_id,slug,name_ja,role_ja,area_ja,intro_ja,sort_order,updated_by_admin_niho_user_id)
+        `INSERT INTO experience_people_listings (id,provider_id,member_id,slug,name_ja,role_ja,area_ja,intro_ja,sort_order,updated_by_admin_actor_id)
          VALUES ($1,$2,$3,$4,$5,'職人','長谷','旧版の紹介文',$6,'adm_original')`,
         [id, providerId, memberId, `migration-person-${order}`, `旧版の名前 ${order}`, memberId === null ? 0 : (order + 1) * 10],
       );

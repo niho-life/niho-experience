@@ -15,7 +15,7 @@ import { sealGoogleRefreshToken } from "./google-token-crypto";
 import { createIsolatedDatabase } from "../../../../../packages/experience-store/test/helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const actor: HostActor = { providerId: "provider-a", nihoUserId: "owner-a", calendarRoleCeiling: "OWNER" };
+const actor: HostActor = { providerId: "provider-a", actorId: "owner-a", calendarRoleCeiling: "OWNER" };
 const occurrenceId = "rule-a@2099-01-01";
 const tokenKey = Buffer.alloc(32, 11);
 const command = (suffix: number) => `00000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
@@ -25,7 +25,7 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "OPEN") {
   const db = await createIsolatedDatabase(databaseUrl, "google_anchor", { max: 10 });
   const pool = db.pool;
   await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-  await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+  await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
   await pool.query(`INSERT INTO experience_products
     (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
     VALUES ('provider-a','tea','tea','DRAFT','Synthetic Tea','{}','JPY',1000,'terms','seller','acct','Seller')`);
@@ -48,7 +48,7 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "OPEN") {
     VALUES ('listing-a','provider-a',$1,$2,'SYNTHETIC',7,1,'2099-01-01T01:00:00Z','2099-01-01T02:00:00Z')`,
   [occurrenceId, desiredState]);
   await pool.query(`INSERT INTO provider_google_connections
-    (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+    (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
     VALUES ('provider-a','owner-a',$1,$2,'busy-a','booking-a')`,
   [sealGoogleRefreshToken(tokenKey, "provider-a", "synthetic-refresh"), [...GOOGLE_SCOPES]]);
   const generation = (await pool.query("SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].connection_generation;
@@ -56,7 +56,7 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "OPEN") {
     (provider_id,listing_id,mapping_version,connection_generation,opaque_calendar_id,active)
     VALUES ('provider-a','listing-a',1,$1,'output-a',false)`, [generation]);
   await pool.query(`INSERT INTO google_channel_setup_journals
-    (provider_id,command_id,listing_id,account_id,request_fingerprint,created_by_niho_user_id,operation_nonce,
+    (provider_id,command_id,listing_id,account_id,request_fingerprint,created_by_actor_id,operation_nonce,
      expected_mapping_version,account_version,connection_generation,granted_scopes_digest,calendar_summary,phase,created_calendar_id)
     SELECT 'provider-a',$1::uuid,'listing-a','account-a',$2,'owner-a',$3::uuid,1,a.version,$4,$5,
            'NIHO Airbnb | Synthetic','READY_FOR_CONNECTION','output-a'
@@ -255,7 +255,7 @@ describe.skipIf(!databaseUrl)("Google anchor real store/executor/helper integrat
       try {
         const repository = new GoogleChannelAnchorRepository(value.pool);
         const prepared = await repository.prepare(actor, input());
-        if (kind === "owner") await value.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND niho_user_id='owner-a'");
+        if (kind === "owner") await value.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND member_identity_id='owner-a'");
         if (kind === "account") await value.pool.query("UPDATE channel_external_accounts SET version=version+1 WHERE id='account-a'");
         if (kind === "listing") await value.pool.query("UPDATE channel_listings SET active=false WHERE id='listing-a'");
         if (kind === "mapping") await value.pool.query("UPDATE channel_listings SET mapping_version=2 WHERE id='listing-a'");
@@ -283,7 +283,7 @@ describe.skipIf(!databaseUrl)("Google anchor real store/executor/helper integrat
           }
           writes += 1;
           event = JSON.parse(String(init.body)) as Record<string, unknown>;
-          if (kind === "owner") await value.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND niho_user_id='owner-a'");
+          if (kind === "owner") await value.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND member_identity_id='owner-a'");
           if (kind === "account") await value.pool.query("UPDATE channel_external_accounts SET version=version+1 WHERE id='account-a'");
           if (kind === "listing") await value.pool.query("UPDATE channel_listings SET active=false WHERE id='listing-a'");
           if (kind === "mapping") await value.pool.query("UPDATE channel_listings SET mapping_version=2 WHERE id='listing-a'");

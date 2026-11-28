@@ -36,4 +36,4 @@
 
 ## #680 から分ける事項
 
-設定の「掲載名」と登録フォームは、旧 NIHO provider API に依存し、現行 HTTP mode では保存できない。#680 では表示名の編集可否を偽らず、掲載名のExperience内編集は別Issue #682 とする。
+掲載名は Experience DB/API を正本とし、登録時は `/host/api/registration`、登録後は `/host/api/public-name` で保存する。公開同意と公開中ページへの影響は [ホストの掲載名](host-public-name.md) に記載する。

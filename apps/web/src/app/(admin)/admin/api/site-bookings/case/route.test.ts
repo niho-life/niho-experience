@@ -50,7 +50,7 @@ describe("Experience Admin support case API", () => {
     const response = await GET(new Request(`${BASE}?publicBookingId=${BOOKING}`));
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(mocks.repo.getCase).toHaveBeenCalledWith({ nihoUserId: "admin-a" }, BOOKING);
+    expect(mocks.repo.getCase).toHaveBeenCalledWith({ actorId: "admin-a" }, BOOKING);
     mocks.load.mockResolvedValueOnce({ status: "rejected" });
     expect((await GET(new Request(`${BASE}?publicBookingId=${BOOKING}`))).status).toBe(401);
     expect((await GET(new Request(`${BASE}?publicBookingId=bad`))).status).toBe(400);
@@ -60,7 +60,7 @@ describe("Experience Admin support case API", () => {
     const body = { publicBookingId: BOOKING, commandId: COMMAND, expectedRevision: 0, assignedAdminUserId: "admin-b", internalMemo: "Private" };
     expect((await POST(post(body))).status).toBe(200);
     expect(mocks.roster).toHaveBeenCalledTimes(1);
-    expect(mocks.repo.updateCase).toHaveBeenCalledWith({ nihoUserId: "admin-a" }, BOOKING, {
+    expect(mocks.repo.updateCase).toHaveBeenCalledWith({ actorId: "admin-a" }, BOOKING, {
       commandId: COMMAND, expectedRevision: 0, assignedAdminUserId: "admin-b", internalMemo: "Private",
     });
     mocks.roster.mockResolvedValueOnce({ ok: true, data: { admins: [], truncated: false } });
@@ -73,7 +73,7 @@ describe("Experience Admin support case API", () => {
     mocks.load.mockResolvedValue({ status: "ok", kind: "experience", actor: { id: admin, displayName: "admin.sample@niho.life" }, session: { kind: "experience" } });
     const self = await POST(post({ publicBookingId: BOOKING, commandId: COMMAND, expectedRevision: 0, assignedAdminUserId: "SELF", internalMemo: null }));
     expect(self.status).toBe(200);
-    expect(mocks.repo.updateCase).toHaveBeenLastCalledWith({ nihoUserId: admin }, BOOKING, expect.objectContaining({ assignedAdminUserId: admin }));
+    expect(mocks.repo.updateCase).toHaveBeenLastCalledWith({ actorId: admin }, BOOKING, expect.objectContaining({ assignedAdminUserId: admin }));
     const other = await POST(post({ publicBookingId: BOOKING, commandId: "00000000-0000-4000-8000-000000000222", expectedRevision: 1, assignedAdminUserId: "admin-b", internalMemo: null }));
     expect(other.status).toBe(409);
     expect(await other.json()).toEqual({ error: "assignee_unavailable" });
@@ -87,7 +87,7 @@ describe("Experience Admin support case API", () => {
     expect(mocks.roster).not.toHaveBeenCalled();
     const self = await POST(post({ publicBookingId: BOOKING, commandId: "00000000-0000-4000-8000-000000000222", expectedRevision: 1, assignedAdminUserId: "SELF", internalMemo: null }));
     expect(self.status).toBe(200);
-    expect(mocks.repo.updateCase).toHaveBeenLastCalledWith({ nihoUserId: "admin-a" }, BOOKING, expect.objectContaining({ assignedAdminUserId: "admin-a" }));
+    expect(mocks.repo.updateCase).toHaveBeenLastCalledWith({ actorId: "admin-a" }, BOOKING, expect.objectContaining({ assignedAdminUserId: "admin-a" }));
   });
 
   it("keeps same-origin, closed DTO, and store conflict boundaries", async () => {

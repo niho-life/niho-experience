@@ -20,7 +20,7 @@ vi.mock("./store-server", () => ({ providerSellerDisclosureRepository: () => moc
 
 import { deleteSellerDisclosure, getSellerDisclosure, putSellerDisclosure } from "./seller-disclosure-http";
 
-const actor = { providerId: "provider-private", nihoUserId: "user-private" };
+const actor = { providerId: "provider-private", actorId: "user-private" };
 const native = {
   method: "NATIVE" as const, sellerKind: "PERSON" as const, sellerDisplayName: "Synthetic Legal Seller", representativeName: null,
   publicAddress: "Synthetic public address", publicPhone: "046-000-0000", publicEmail: "public@example.test",

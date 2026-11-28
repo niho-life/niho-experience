@@ -18,7 +18,7 @@ import { SiteSaleRegistration } from "../src/site-sale-registration.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ADMIN = { nihoUserId: "admin-managed-synthetic" } as const;
+const ADMIN = { actorId: "admin-managed-synthetic" } as const;
 const PLATFORM = "acct_PlatformSynthetic1";
 const CONNECT = "acct_OwnerSynthetic0001";
 const PUBLICATION_CONSENT = "publication-managed-synthetic-v1";
@@ -280,14 +280,14 @@ describe("managed Experience sale end-to-end (#507/#508/#509)", { skip: database
       const accounts = new HostAccounts(pool);
       const nowUtc = new Date().toISOString();
       const account = await accounts.provisionHostAccount({ email: "owner-managed@example.test", nowUtc });
-      const owner = { providerId: profile.providerId, nihoUserId: account.hostAccountId };
+      const owner = { providerId: profile.providerId, actorId: account.hostAccountId };
       await new SiteSaleRegistration(pool).provisionHostAccountSeller({
         providerId: profile.providerId,
         providerDisplayName: "Synthetic Actual Provider",
         sellerDisplayName: "Synthetic Owner Seller",
         stripeConnectAccountRef: CONNECT,
       });
-      assert.equal((await accounts.grantProviderOwner({ providerId: owner.providerId, hostAccountId: owner.nihoUserId, nowUtc })).kind, "granted");
+      assert.equal((await accounts.grantProviderOwner({ providerId: owner.providerId, hostAccountId: owner.actorId, nowUtc })).kind, "granted");
       await new ProviderPayoutAccountConsents(pool).record(owner, { stripeConnectAccountRef: CONNECT, consentVersion: "payout-synthetic-v1", nowUtc: new Date().toISOString() });
       const disclosures = new ProviderSellerDisclosureRepository(pool);
       const disclosure = {
@@ -333,7 +333,7 @@ describe("managed Experience sale end-to-end (#507/#508/#509)", { skip: database
       });
       const direct = await guests.startGuestBooking(bookingRequest(draft.slug, offerId, day(2), 2, "direct@example.test"));
       assert.deepEqual([direct.booking.sellerSnapshot.chargeMode, direct.booking.sellerSnapshot.salesPlan, direct.booking.sellerSnapshot.stripeConnectAccountRef], ["CONNECT_DIRECT", "SUPPORTED_15", CONNECT]);
-      const registeredSeller = await publications.currentHostAccountSellerProfile(owner.nihoUserId);
+      const registeredSeller = await publications.currentHostAccountSellerProfile(owner.actorId);
       assert.equal(registeredSeller.kind, "ready");
       assert.equal(direct.booking.sellerSnapshot.nihoAccountRef, registeredSeller.profile.sellerNihoAccountRef);
       const oldAfterSwitch = await store.getBooking(owner, paid.publicBookingId);

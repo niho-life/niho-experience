@@ -63,10 +63,10 @@ describe("Experience host accounts: session and providers", () => {
     const load = await loadHostProvidersFresh();
     expect(load).toEqual({
       status: "ok",
-      nihoUserId: HOST,
+      actorId: HOST,
       providers: [
-        { id: "provider-kitchen", legacyProviderId: "", displayName: "Synthetic Kitchen", memberRole: "OWNER", nihoUserId: HOST },
-        { id: "provider-walk", legacyProviderId: "legacy-walk", displayName: "Synthetic Walk", memberRole: "EDITOR", nihoUserId: HOST },
+        { id: "provider-kitchen", legacyProviderId: "", displayName: "Synthetic Kitchen", memberRole: "OWNER", actorId: HOST },
+        { id: "provider-walk", legacyProviderId: "legacy-walk", displayName: "Synthetic Walk", memberRole: "EDITOR", actorId: HOST },
       ],
     });
     expect(state.listProviderMemberships).toHaveBeenCalledWith({ hostAccountId: HOST });

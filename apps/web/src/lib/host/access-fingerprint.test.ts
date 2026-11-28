@@ -15,14 +15,14 @@ vi.mock("@/lib/experience/store-server", () => ({
 }));
 vi.mock("@/lib/host/server", () => ({
   readHostSession: async () => state.session,
-  loadHostProvidersFresh: async () => ({ status: state.status, nihoUserId: state.session?.hostAccountId, providers: state.providers }),
+  loadHostProvidersFresh: async () => ({ status: state.status, actorId: state.session?.hostAccountId, providers: state.providers }),
   noStoreJson: (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { "cache-control": "private, no-store" } }),
 }));
 import { renderedHostAccessFingerprint } from "./access-fingerprint";
 import { GET } from "@/app/(host)/host/api/team/access/route";
 
 const accountId = `hst_${"01".repeat(16)}`;
-const provider = (id: string): HostProvider => ({ id, displayName: "Synthetic workspace", memberRole: "OWNER", nihoUserId: accountId, legacyProviderId: id });
+const provider = (id: string): HostProvider => ({ id, displayName: "Synthetic workspace", memberRole: "OWNER", actorId: accountId, legacyProviderId: id });
 const request = () => new Request("https://experience.example.test/host/api/team/access");
 
 beforeEach(() => {

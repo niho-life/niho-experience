@@ -80,7 +80,7 @@ export interface GuideDraftCover {
 export interface GuideMediaAssetRecord {
   readonly id: string;
   readonly articleId: string;
-  readonly creatorNihoUserId: string;
+  readonly creatorActorId: string;
   readonly uploadedByActorId: string;
   /** Private storage detail. Never serialize this record into a browser response. */
   readonly objectKey: string;
@@ -90,7 +90,7 @@ export interface GuideMediaAssetRecord {
   readonly byteSize?: number;
   readonly publicCredit?: string;
   readonly webConfirmedAtUtc?: string;
-  readonly webConfirmedByNihoUserId?: string;
+  readonly webConfirmedByActorId?: string;
 }
 
 export interface GuideMediaAssetSummary {
@@ -202,7 +202,7 @@ const MAX_MARKDOWN_LENGTH = 500_000;
 const MAX_GUIDE_FIGURES = 10;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ARTICLE_COLUMNS = `
-  a.id, a.slug, a.creator_niho_user_id, a.subject_kind, a.subject_provider_id,
+  a.id, a.slug, a.creator_actor_id, a.subject_kind, a.subject_provider_id,
   a.category_slug, a.title, a.description, a.content,
   a.cover_asset_id::text AS cover_asset_id, a.cover_alt, a.cover_credit, a.cover_web_confirmed,
   a.status, a.ops_stop_reason, a.ops_stop_contact, a.revision,
@@ -223,15 +223,15 @@ const PUBLICATION_COLUMNS = `
   p.slug, p.subject_kind, p.subject_provider_id, p.category_slug,
   p.category_label_en, p.category_label_ja, p.category_display_order,
   p.title, p.description, p.content,
-  p.visibility, p.published_at, p.published_by_niho_user_id`;
+  p.visibility, p.published_at, p.published_by_actor_id`;
 const FIRST_PUBLICATION_COLUMN = `
   (SELECT min(first_publication.published_at)
      FROM guide_publications first_publication
     WHERE first_publication.article_id=p.article_id AND first_publication.sealed=true) AS first_published_at`;
 const MEDIA_ASSET_COLUMNS = `
-  id::text AS id, article_id, creator_niho_user_id, uploaded_by_actor_id, object_key, state,
+  id::text AS id, article_id, creator_actor_id, uploaded_by_actor_id, object_key, state,
   width, height, byte_size, public_credit, web_confirmed_at,
-  web_confirmed_by_niho_user_id`;
+  web_confirmed_by_actor_id`;
 
 function stringValue(row: DbRow, key: string): string {
   const value = row[key];
@@ -771,11 +771,11 @@ function mediaAssetFromRow(row: DbRow): GuideMediaAssetRecord {
   const byteSize = row.byte_size === null || row.byte_size === undefined ? undefined : integerValue(row, "byte_size");
   const publicCredit = optionalString(row, "public_credit");
   const webConfirmedAtUtc = optionalIsoValue(row, "web_confirmed_at");
-  const webConfirmedByNihoUserId = optionalString(row, "web_confirmed_by_niho_user_id");
+  const webConfirmedByActorId = optionalString(row, "web_confirmed_by_actor_id");
   return {
     id: stringValue(row, "id"),
     articleId: stringValue(row, "article_id"),
-    creatorNihoUserId: stringValue(row, "creator_niho_user_id"),
+    creatorActorId: stringValue(row, "creator_actor_id"),
     uploadedByActorId: stringValue(row, "uploaded_by_actor_id"),
     objectKey: stringValue(row, "object_key"),
     state: stringValue(row, "state") as GuideMediaAssetState,
@@ -784,7 +784,7 @@ function mediaAssetFromRow(row: DbRow): GuideMediaAssetRecord {
     ...(byteSize === undefined ? {} : { byteSize }),
     ...(publicCredit === undefined ? {} : { publicCredit }),
     ...(webConfirmedAtUtc === undefined ? {} : { webConfirmedAtUtc }),
-    ...(webConfirmedByNihoUserId === undefined ? {} : { webConfirmedByNihoUserId }),
+    ...(webConfirmedByActorId === undefined ? {} : { webConfirmedByActorId }),
   };
 }
 
@@ -814,7 +814,7 @@ async function requireCurrentOwner(
   }
   const result = await client.query(
     `SELECT 1 FROM provider_memberships
-      WHERE provider_id=$1 AND niho_user_id=$2 AND active=true AND role='OWNER'
+      WHERE provider_id=$1 AND member_identity_id=$2 AND active=true AND role='OWNER'
       FOR SHARE`,
     [providerId, actorId],
   );
@@ -838,7 +838,7 @@ async function selectOwnedArticle(
   if (row === undefined) throw new StoreAccessDeniedError();
   const article = articleFromRow(row);
   if (article.subject.kind === "PROVIDER") await requireCurrentOwner(client, article.subject.providerId, actorId, office);
-  else if (stringValue(row, "creator_niho_user_id") !== actorId || office) throw new StoreAccessDeniedError();
+  else if (stringValue(row, "creator_actor_id") !== actorId || office) throw new StoreAccessDeniedError();
   return article;
 }
 
@@ -860,7 +860,7 @@ async function getOwnedArticleForUpdate(
   if (row === undefined) throw new StoreAccessDeniedError();
   const article = articleFromRow(row);
   if (article.subject.kind === "PROVIDER") await requireCurrentOwner(client, article.subject.providerId, actorId, office);
-  else if (stringValue(row, "creator_niho_user_id") !== actorId || office) throw new StoreAccessDeniedError();
+  else if (stringValue(row, "creator_actor_id") !== actorId || office) throw new StoreAccessDeniedError();
   return article;
 }
 
@@ -892,11 +892,11 @@ async function authorizeCurrentProductLink(
          FROM provider_memberships membership
         WHERE membership.provider_id=$1 AND membership.role='OWNER' AND membership.active
           AND (
-            membership.niho_user_id=$2
+            membership.member_identity_id=$2
             OR EXISTS (
               SELECT 1 FROM host_account_identities identity
                 JOIN host_accounts account ON account.id=identity.host_account_id AND account.status='ACTIVE'
-               WHERE identity.host_account_id=membership.niho_user_id
+               WHERE identity.host_account_id=membership.member_identity_id
                  AND identity.provider='NIHO' AND identity.subject=$2 AND identity.unlinked_at IS NULL
             )
           )
@@ -935,7 +935,7 @@ async function lockReadyAssets(
       `SELECT ${MEDIA_ASSET_COLUMNS}
          FROM guide_media_assets
         WHERE id=$1::uuid AND article_id=$2
-          AND creator_niho_user_id=(SELECT creator_niho_user_id FROM guide_articles WHERE id=$2)
+          AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$2)
           AND state='READY'
         FOR ${lock}`,
       [assetId, article.id],
@@ -969,7 +969,7 @@ async function activePublicLinksByPublication(
   if (publicationIds.length === 0) return links;
   const result = await client.query<DbRow>(
     `SELECT l.publication_id, l.provider_id, l.product_id, product.slug AS product_slug,
-            publication.subject_kind, article.creator_niho_user_id
+            publication.subject_kind, article.creator_actor_id
        FROM guide_publication_product_links l
        JOIN guide_publications publication ON publication.id=l.publication_id
        JOIN guide_articles article ON article.id=publication.article_id
@@ -993,11 +993,11 @@ async function activePublicLinksByPublication(
             AND (
           -- 運営の CLI (#576 ⑤): a link made when the office published (the creator is an Admin actor ID, which only a verified
           -- Admin session and the office repository can write, and no provider membership carries) stays with that publication.
-          l.link_created_by_niho_user_id ~ '^adm_[0-9a-f]{32}$'
+          l.link_created_by_actor_id ~ '^adm_[0-9a-f]{32}$'
           OR EXISTS (
             SELECT 1 FROM provider_memberships membership
              WHERE membership.provider_id=l.provider_id
-               AND membership.niho_user_id=l.link_created_by_niho_user_id
+               AND membership.member_identity_id=l.link_created_by_actor_id
                AND membership.active=true
                AND membership.role='OWNER'
           )
@@ -1019,7 +1019,7 @@ async function activePublicLinksByPublication(
   if (writerAuthorityCheck) {
     for (const [publicationId, rows] of writerRows) {
       try {
-        const actorId = stringValue(rows[0]!, "creator_niho_user_id");
+        const actorId = stringValue(rows[0]!, "creator_actor_id");
         const authority = await writerAuthorityCheck(actorId, [...new Set(rows.map((row) => stringValue(row, "provider_id")))].sort(), client);
         if (authority.writer) writerAuthorities.set(publicationId, authority);
       } catch {
@@ -1036,10 +1036,10 @@ async function activePublicLinksByPublication(
       const currentOwner = await client.query(
         `SELECT 1 FROM provider_memberships membership
           WHERE membership.provider_id=$1 AND membership.role='OWNER' AND membership.active
-            AND (membership.niho_user_id=$2 OR EXISTS (
+            AND (membership.member_identity_id=$2 OR EXISTS (
               SELECT 1 FROM host_account_identities identity
                 JOIN host_accounts account ON account.id=identity.host_account_id AND account.status='ACTIVE'
-               WHERE identity.host_account_id=membership.niho_user_id AND identity.provider='NIHO'
+               WHERE identity.host_account_id=membership.member_identity_id AND identity.provider='NIHO'
                  AND identity.subject=$2 AND identity.unlinked_at IS NULL
             )) LIMIT 1`,
         [providerId, authority.inviterNihoUserId],
@@ -1072,8 +1072,8 @@ async function activePublicMediaByPublication(
        JOIN guide_media_assets asset
          ON asset.id=media.asset_id
         AND asset.article_id=media.article_id
-        AND asset.creator_niho_user_id=(
-          SELECT creator_niho_user_id FROM guide_articles WHERE id=media.article_id
+        AND asset.creator_actor_id=(
+          SELECT creator_actor_id FROM guide_articles WHERE id=media.article_id
         )
         AND asset.state='READY'
       WHERE media.publication_id=ANY($1::bigint[])
@@ -1154,7 +1154,7 @@ export class GuideRepository {
         else if (this.#office) throw new StoreAccessDeniedError();
         const inserted = await client.query(
           `INSERT INTO guide_articles (
-             id, slug, creator_niho_user_id, subject_kind, subject_provider_id,
+             id, slug, creator_actor_id, subject_kind, subject_provider_id,
              category_slug, title, description, content
            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)
            ON CONFLICT DO NOTHING
@@ -1198,7 +1198,7 @@ export class GuideRepository {
       }
       const owners = await client.query<DbRow>(
         `SELECT provider_id FROM provider_memberships
-          WHERE niho_user_id=$1 AND active=true AND role='OWNER'
+          WHERE member_identity_id=$1 AND active=true AND role='OWNER'
           ORDER BY provider_id
           FOR SHARE`,
         [actorId],
@@ -1209,7 +1209,7 @@ export class GuideRepository {
            FROM guide_articles a
            LEFT JOIN guide_publications p ON p.id=a.current_publication_id
           WHERE (a.subject_kind='PROVIDER' AND a.subject_provider_id=ANY($1::text[]))
-             OR (a.subject_kind='WRITER' AND a.creator_niho_user_id=$2)
+             OR (a.subject_kind='WRITER' AND a.creator_actor_id=$2)
           ORDER BY a.updated_at DESC, a.id`,
         [providerIds, actorId],
       );
@@ -1321,7 +1321,7 @@ export class GuideRepository {
                FROM guide_publications p
               WHERE p.id=$1 AND p.article_id=$2 AND p.sealed=true
                 AND p.source_revision=$3 AND p.visibility=$4
-                AND p.published_by_niho_user_id=$5`,
+                AND p.published_by_actor_id=$5`,
             [article.currentPublication.id, articleId, input.expectedRevision, input.visibility, actorId],
           );
           const publication = retryResult.rows[0];
@@ -1404,7 +1404,7 @@ export class GuideRepository {
         `INSERT INTO guide_publications (
            article_id, publication_number, source_revision, slug, subject_kind, subject_provider_id,
            category_slug, category_label_en, category_label_ja, category_display_order,
-           title, description, content, visibility, published_by_niho_user_id
+           title, description, content, visibility, published_by_actor_id
          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15)
          RETURNING ${PUBLICATION_COLUMNS.replaceAll("p.", "")}`,
         [
@@ -1432,7 +1432,7 @@ export class GuideRepository {
         await client.query(
           `INSERT INTO guide_publication_product_links (
              article_id, publication_id, provider_id, product_id, display_order,
-             link_created_by_niho_user_id, permission_basis
+             link_created_by_actor_id, permission_basis
            ) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
           [articleId, publicationId, link.providerId, link.productId, index + 1, actorId, article.subject.kind === "WRITER" ? "GUIDE_PRODUCT_LINK_MEMBERSHIP" : "PROVIDER_MEMBERSHIP"],
         );
@@ -1527,9 +1527,9 @@ export class GuideRepository {
       if (article.subject.kind === "WRITER") await currentWriterAuthority(this.#writerAuthority, actorId, [], client);
       const result = await client.query<DbRow>(
         `INSERT INTO guide_media_assets (
-           id, article_id, creator_niho_user_id, uploaded_by_actor_id, object_key
+           id, article_id, creator_actor_id, uploaded_by_actor_id, object_key
          )
-         SELECT $1::uuid, article.id, article.creator_niho_user_id, $3, $4
+         SELECT $1::uuid, article.id, article.creator_actor_id, $3, $4
            FROM guide_articles article
           WHERE article.id=$2
          RETURNING ${MEDIA_ASSET_COLUMNS}`,
@@ -1560,7 +1560,7 @@ export class GuideRepository {
         `UPDATE guide_media_assets
             SET state='READY', width=$3, height=$4, byte_size=$5, ready_at=clock_timestamp()
           WHERE id=$1::uuid AND article_id=$2
-            AND creator_niho_user_id=(SELECT creator_niho_user_id FROM guide_articles WHERE id=$2)
+            AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$2)
             AND state='UPLOADING'
           RETURNING ${MEDIA_ASSET_COLUMNS}`,
         [assetId, articleId, input.width, input.height, input.byteSize],
@@ -1580,7 +1580,7 @@ export class GuideRepository {
         `SELECT ${MEDIA_ASSET_COLUMNS}
            FROM guide_media_assets
           WHERE id=$1::uuid AND article_id=$2
-            AND creator_niho_user_id=(SELECT creator_niho_user_id FROM guide_articles WHERE id=$2)
+            AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$2)
             AND state='READY'
           FOR SHARE`,
         [assetId, articleId],
@@ -1599,7 +1599,7 @@ export class GuideRepository {
         `SELECT ${MEDIA_ASSET_COLUMNS}
            FROM guide_media_assets
           WHERE article_id=$1
-            AND creator_niho_user_id=(SELECT creator_niho_user_id FROM guide_articles WHERE id=$1)
+            AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$1)
             AND state='READY'
           ORDER BY created_at DESC, id
           FOR SHARE`,
@@ -1639,7 +1639,7 @@ export class GuideRepository {
         `SELECT ${MEDIA_ASSET_COLUMNS}
            FROM guide_media_assets
           WHERE id=$1::uuid AND article_id=$2
-            AND creator_niho_user_id=(SELECT creator_niho_user_id FROM guide_articles WHERE id=$2)
+            AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$2)
             AND state='READY'
           FOR UPDATE`,
         [assetId, articleId],
@@ -1653,9 +1653,9 @@ export class GuideRepository {
       if (asset.publicCredit === undefined) {
         const updated = await client.query<DbRow>(
           `UPDATE guide_media_assets
-              SET public_credit=$4, web_confirmed_at=clock_timestamp(), web_confirmed_by_niho_user_id=$3
+              SET public_credit=$4, web_confirmed_at=clock_timestamp(), web_confirmed_by_actor_id=$3
             WHERE id=$1::uuid AND article_id=$2
-              AND creator_niho_user_id=(SELECT creator_niho_user_id FROM guide_articles WHERE id=$2)
+              AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$2)
               AND state='READY'
             RETURNING ${MEDIA_ASSET_COLUMNS}`,
           [assetId, articleId, actorId, normalizedCredit],
@@ -1692,7 +1692,7 @@ export class GuideRepository {
         `SELECT ${MEDIA_ASSET_COLUMNS}
            FROM guide_media_assets
           WHERE id=$1::uuid AND article_id=$2
-            AND creator_niho_user_id=(SELECT creator_niho_user_id FROM guide_articles WHERE id=$2)
+            AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$2)
           FOR UPDATE`,
         [assetId, articleId],
       );
@@ -1798,7 +1798,7 @@ export class GuideRepository {
                AND media.article_id=article.id
                AND media.asset_id=guide_media_assets.id
              WHERE article.id=guide_media_assets.article_id
-               AND guide_media_assets.creator_niho_user_id=article.creator_niho_user_id
+               AND guide_media_assets.creator_actor_id=article.creator_actor_id
                AND article.status='PUBLISHED'
           )
         LIMIT 1`,

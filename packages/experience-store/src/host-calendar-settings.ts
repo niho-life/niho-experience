@@ -71,7 +71,7 @@ const END = "(b.occurrence_snapshot->>'endUtc')::timestamptz";
 /** A current OWNER, not capped below OWNER by NIHO and not a product operator. */
 async function requireOwner(client: PoolClient, actor: HostActor): Promise<void> {
   assertStoreIdentifier(actor.providerId, "actor.providerId");
-  assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actor.actorId");
   if (await calendarMembershipRole(client, actor, ["OWNER"]) !== "OWNER") throw new StoreAccessDeniedError();
 }
 
@@ -129,7 +129,7 @@ export class HostCalendarSettings {
                          WHERE o.provider_id = c.provider_id
                            AND o.deduplication_key = 'host-push:google-calendar:revoked:' || c.connection_generation::text) AS revoked_notice
            FROM provider_google_connections c
-           JOIN provider_memberships m ON m.provider_id = c.provider_id AND m.niho_user_id = c.connected_by_niho_user_id
+           JOIN provider_memberships m ON m.provider_id = c.provider_id AND m.member_identity_id = c.connected_by_actor_id
             AND m.active = true AND m.role = 'OWNER'
            LEFT JOIN provider_google_calendars g ON g.provider_id = c.provider_id
           WHERE c.provider_id = $1`,
@@ -168,15 +168,15 @@ export class HostCalendarSettings {
       await requireOwner(client, actor);
       const current = await client.query<DbRow>("SELECT provider_id FROM provider_calendar_feeds WHERE provider_id = $1 FOR UPDATE", [actor.providerId]);
       const issued = await client.query<DbRow>(
-        `INSERT INTO provider_calendar_feeds (provider_id, issued_by_niho_user_id, feed_salt, token_hash)
+        `INSERT INTO provider_calendar_feeds (provider_id, issued_by_actor_id, feed_salt, token_hash)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (provider_id) DO UPDATE
-            SET issued_by_niho_user_id = EXCLUDED.issued_by_niho_user_id,
+            SET issued_by_actor_id = EXCLUDED.issued_by_actor_id,
                 feed_salt = EXCLUDED.feed_salt,
                 token_hash = EXCLUDED.token_hash,
                 issued_at = clock_timestamp()
          RETURNING issued_at`,
-        [actor.providerId, actor.nihoUserId, input.salt, input.tokenHash],
+        [actor.providerId, actor.actorId, input.salt, input.tokenHash],
       );
       return { issuedAtUtc: isoValue(issued.rows[0]!, "issued_at"), replaced: current.rows.length > 0 };
     });
@@ -212,7 +212,7 @@ export class HostCalendarSettings {
       const feed = await client.query<DbRow>(
         `SELECT f.provider_id, f.feed_salt
            FROM provider_calendar_feeds f
-           JOIN provider_memberships m ON m.provider_id = f.provider_id AND m.niho_user_id = f.issued_by_niho_user_id
+           JOIN provider_memberships m ON m.provider_id = f.provider_id AND m.member_identity_id = f.issued_by_actor_id
             AND m.active = true AND m.role = 'OWNER'
           WHERE f.token_hash = $1`,
         [tokenHash],

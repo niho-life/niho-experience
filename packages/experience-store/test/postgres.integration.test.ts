@@ -25,14 +25,14 @@ describe("PostgreSQL booking transaction", { skip: databaseUrl === undefined }, 
       await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", ["provider-a"]);
       await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", ["provider-b"]);
       await pool.query(
-        "INSERT INTO provider_memberships (provider_id, niho_user_id, role) VALUES ($1,$2,'OWNER')",
+        "INSERT INTO provider_memberships (provider_id, member_identity_id, role) VALUES ($1,$2,'OWNER')",
         ["provider-a", "user-a"],
       );
-      await pool.query("INSERT INTO provider_memberships (provider_id, niho_user_id, role) VALUES ($1,$2,'VIEWER')", ["provider-a", "user-viewer"]);
-      await pool.query("INSERT INTO provider_memberships (provider_id, niho_user_id, role) VALUES ('provider-b','user-b','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role) VALUES ($1,$2,'VIEWER')", ["provider-a", "user-viewer"]);
+      await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role) VALUES ('provider-b','user-b','OWNER')");
 
       const store = new ExperienceStore(pool);
-      const actor = { providerId: "provider-a", nihoUserId: "user-a" } as const;
+      const actor = { providerId: "provider-a", actorId: "user-a" } as const;
       await store.createProduct(actor, {
         id: "tea",
         slug: "tea",
@@ -70,7 +70,7 @@ describe("PostgreSQL booking transaction", { skip: databaseUrl === undefined }, 
       assert.equal((await pool.query("SELECT 1 FROM schedule_rules WHERE provider_id='provider-a' AND id='tea-am'")).rowCount, 1);
       assert.equal((await pool.query("SELECT 1 FROM calendar_outbox_events WHERE provider_id='provider-a' AND command_id='00000000-0000-4000-8000-000000000001'")).rowCount, 1);
       await assert.rejects(
-        () => store.saveScheduleRule({ providerId: "provider-a", nihoUserId: "user-viewer" }, "tea", { ...rule, id: "viewer-rule" }, null, "00000000-0000-4000-8000-000000000099"),
+        () => store.saveScheduleRule({ providerId: "provider-a", actorId: "user-viewer" }, "tea", { ...rule, id: "viewer-rule" }, null, "00000000-0000-4000-8000-000000000099"),
         StoreAccessDeniedError,
       );
       const occurrenceId = occurrenceIdFor(rule.id, "2099-01-01");
@@ -133,11 +133,11 @@ describe("PostgreSQL booking transaction", { skip: databaseUrl === undefined }, 
       assert.equal(confirmed.booking.status, "CONFIRMED");
       assert.equal((await store.confirmBookingPayment({ providerId: actor.providerId }, payment)).duplicateEvent, true);
       await assert.rejects(
-        () => store.setOccurrenceSalesState({ providerId: "provider-a", nihoUserId: "user-viewer" }, "tea", rule.id, { occurrenceId: nextOccurrenceId, desiredState: "CLOSED" }, null, "00000000-0000-4000-8000-000000000090"),
+        () => store.setOccurrenceSalesState({ providerId: "provider-a", actorId: "user-viewer" }, "tea", rule.id, { occurrenceId: nextOccurrenceId, desiredState: "CLOSED" }, null, "00000000-0000-4000-8000-000000000090"),
         StoreAccessDeniedError,
       );
       await assert.rejects(
-        () => store.setOccurrenceSalesState({ providerId: "provider-a", nihoUserId: "user-b" }, "tea", rule.id, { occurrenceId: nextOccurrenceId, desiredState: "CLOSED" }, null, "00000000-0000-4000-8000-000000000091"),
+        () => store.setOccurrenceSalesState({ providerId: "provider-a", actorId: "user-b" }, "tea", rule.id, { occurrenceId: nextOccurrenceId, desiredState: "CLOSED" }, null, "00000000-0000-4000-8000-000000000091"),
         StoreAccessDeniedError,
       );
       await store.setOccurrenceSalesState(actor, "tea", rule.id, { occurrenceId: nextOccurrenceId, desiredState: "CLOSED" }, null, "00000000-0000-4000-8000-000000000006");
@@ -189,7 +189,7 @@ describe("PostgreSQL booking transaction", { skip: databaseUrl === undefined }, 
         await pool.query(await readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
       }
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-legacy')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-legacy','legacy-owner','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-legacy','legacy-owner','OWNER')");
       await pool.query(`INSERT INTO experience_products
         (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
         VALUES ('provider-legacy','tea','tea','PUBLISHED','Synthetic tea','{}','JPY',1000,'terms','seller','acct_synthetic','Synthetic Seller')`);
@@ -209,7 +209,7 @@ describe("PostgreSQL booking transaction", { skip: databaseUrl === undefined }, 
       assert.equal(migrated.rows[0]?.created_at.toISOString(), "2026-01-01T00:00:00.000Z");
       assert.equal(migrated.rows[0]?.updated_at.toISOString(), "2026-01-02T00:00:00.000Z");
       assert.equal((await pool.query("SELECT 1 FROM schedule_occurrence_overrides WHERE kind='CLOSE'")).rowCount, 0);
-      const [view] = await new ExperienceStore(pool).listSchedule({ providerId: "provider-legacy", nihoUserId: "legacy-owner" }, "tea");
+      const [view] = await new ExperienceStore(pool).listSchedule({ providerId: "provider-legacy", actorId: "legacy-owner" }, "tea");
       assert.equal(view?.overrides.length, 0);
       assert.equal(view?.salesStates[0]?.state.desiredState, "CLOSED");
       assert.equal(view?.salesStates[0]?.version, 7);
@@ -225,12 +225,12 @@ describe("PostgreSQL booking transaction", { skip: databaseUrl === undefined }, 
     const pool = db.pool;
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", ["provider-a"]);
-      await pool.query("INSERT INTO provider_memberships (provider_id, niho_user_id, role) VALUES ($1,'user-a','OWNER'), ($1,'user-b','EDITOR')", ["provider-a"]);
+      await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role) VALUES ($1,'user-a','OWNER'), ($1,'user-b','EDITOR')", ["provider-a"]);
       const store = new HostPushSubscriptions(pool);
       const keys = { p256dh: `B${"A".repeat(86)}`, auth: "A".repeat(22) };
       const phone = "https://web.push.apple.com/synthetic-phone";
-      await store.save({ nihoUserId: "user-a", connectionId: "conn-a", endpoint: phone, ...keys, deviceLabel: "iphone" });
-      await store.save({ nihoUserId: "user-b", connectionId: "conn-b", endpoint: "https://fcm.googleapis.com/fcm/send/synthetic", ...keys, deviceLabel: "android" });
+      await store.save({ hostIdentityId: "user-a", connectionId: "conn-a", endpoint: phone, ...keys, deviceLabel: "iphone" });
+      await store.save({ hostIdentityId: "user-b", connectionId: "conn-b", endpoint: "https://fcm.googleapis.com/fcm/send/synthetic", ...keys, deviceLabel: "android" });
       assert.equal(await store.has("user-a", phone), true);
       assert.equal(await store.has("user-b", phone), false);
       // A later sign-in on the same device takes the row over; another user's endpoint stays theirs.
@@ -245,21 +245,21 @@ describe("PostgreSQL booking transaction", { skip: databaseUrl === undefined }, 
       await store.recordFailure(first.id);
       await store.recordFailure(first.id);
       // The same device subscribed again by another user: it is theirs now, failures forgotten.
-      await store.save({ nihoUserId: "user-b", connectionId: "conn-b", endpoint: phone, ...keys, deviceLabel: "iphone" });
+      await store.save({ hostIdentityId: "user-b", connectionId: "conn-b", endpoint: phone, ...keys, deviceLabel: "iphone" });
       assert.equal(await store.has("user-a", phone), false);
-      const rows = await pool.query<{ failure_count: number; niho_user_id: string }>("SELECT failure_count, niho_user_id FROM host_push_subscriptions WHERE endpoint=$1", [phone]);
-      assert.deepEqual(rows.rows[0], { failure_count: 0, niho_user_id: "user-b" });
+      const rows = await pool.query<{ failure_count: number; member_identity_id: string }>("SELECT failure_count, member_identity_id FROM host_push_subscriptions WHERE endpoint=$1", [phone]);
+      assert.deepEqual(rows.rows[0], { failure_count: 0, member_identity_id: "user-b" });
 
       assert.equal((await store.recipients("provider-a", recent)).length, 2);
       assert.equal((await store.recipients("provider-a", new Date(Date.now() + 60_000))).length, 0);
       await store.touchConnection("conn-b");
-      await pool.query("UPDATE provider_memberships SET active=false WHERE niho_user_id='user-b'");
+      await pool.query("UPDATE provider_memberships SET active=false WHERE member_identity_id='user-b'");
       assert.equal((await store.recipients("provider-a", recent)).length, 0);
 
       assert.equal(await store.remove("user-a", phone), false);
       assert.equal(await store.removeConnection("conn-b"), 2);
       assert.equal((await pool.query("SELECT 1 FROM host_push_subscriptions")).rowCount, 0);
-      await assert.rejects(() => store.save({ nihoUserId: "user-a", connectionId: "conn-a", endpoint: "http://web.push.apple.com/x", ...keys, deviceLabel: "iphone" }));
+      await assert.rejects(() => store.save({ hostIdentityId: "user-a", connectionId: "conn-a", endpoint: "http://web.push.apple.com/x", ...keys, deviceLabel: "iphone" }));
     } finally {
       await db.dispose();
     }

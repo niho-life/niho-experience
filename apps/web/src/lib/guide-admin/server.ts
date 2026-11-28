@@ -99,12 +99,12 @@ export function exactObject(value: unknown, keys: readonly string[]): Record<str
   return record;
 }
 
-export function guideAdminCommandHeaders(request: Request): { readonly idempotencyKey: string; readonly actorNihoUserId: string } {
+export function guideAdminCommandHeaders(request: Request): { readonly idempotencyKey: string; readonly actorId: string } {
   const idempotencyKey = request.headers.get("idempotency-key") ?? "";
-  const actorNihoUserId = request.headers.get("x-niho-admin-actor-id") ?? "";
+  const actorId = request.headers.get("x-niho-admin-actor-id") ?? "";
   if (!UUID_V4.test(idempotencyKey)) throw new StoreValidationError("Idempotency-Key must be a UUID v4.");
-  if (!STABLE_ID.test(actorNihoUserId)) throw new StoreValidationError("X-NIHO-Admin-Actor-Id must be a stable NIHO user ID.");
-  return { idempotencyKey, actorNihoUserId };
+  if (!STABLE_ID.test(actorId)) throw new StoreValidationError("X-NIHO-Admin-Actor-Id must be a stable NIHO user ID.");
+  return { idempotencyKey, actorId };
 }
 
 export function guideAdminTargetId(value: string): string {

@@ -74,7 +74,7 @@ describe("POST /host/api/payout-account/onboarding", () => {
     expect(response.headers.get("location")).toBe(STRIPE);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(state.start).toHaveBeenCalledWith({ providerId: "provider-a", nihoUserId: HOST }, state.deps);
+    expect(state.start).toHaveBeenCalledWith({ providerId: "provider-a", actorId: HOST }, state.deps);
   });
 
   it("refuses a cross-site post, an unexpected query, and a missing sign-in", async () => {
@@ -104,7 +104,7 @@ describe("POST /host/api/payout-account/onboarding", () => {
     expect(state.start).not.toHaveBeenCalled();
     // Naming one of them works, for that one.
     expect((await postPayoutOnboarding(post("?providerId=provider-b"))).status).toBe(303);
-    expect(state.start).toHaveBeenCalledWith({ providerId: "provider-b", nihoUserId: HOST }, state.deps);
+    expect(state.start).toHaveBeenCalledWith({ providerId: "provider-b", actorId: HOST }, state.deps);
   });
 
   it("goes back to 受取口座 with what happened when the flow could not finish", async () => {

@@ -25,7 +25,7 @@ beforeEach(() => {
   state.repository.getPublicMediaAsset.mockResolvedValue({
     id: ASSET_ID,
     articleId: "article-synthetic",
-    creatorNihoUserId: "writer-synthetic",
+    creatorActorId: "writer-synthetic",
     objectKey: "private/never-expose-this-key.jpg",
     state: "READY",
     width: 1200,

@@ -49,7 +49,7 @@ async function sellerlessOwner(pool: Pool): Promise<HostActor> {
   const granted = await accounts.grantProviderOwner({ providerId: PROVIDER, hostAccountId, nowUtc: new Date().toISOString() });
   assert.equal(granted.kind, "granted");
   await seedNotificationAddresses(pool, hostAccountId);
-  return { providerId: PROVIDER, nihoUserId: hostAccountId };
+  return { providerId: PROVIDER, actorId: hostAccountId };
 }
 
 /** A sellerless draft with a photo and sale terms: everything a PAGE needs (no schedule, no seller). */
@@ -94,7 +94,7 @@ async function becomeSeller(pool: Pool, owner: HostActor, productId: string): Pr
   await new ExperienceStore(pool).saveScheduleRule(owner, productId, rule, null, randomUUID());
 }
 
-const OPS = { nihoUserId: "ops-synthetic" };
+const OPS = { actorId: "ops-synthetic" };
 const CHANNEL_CAUSE = "operations_suspended";
 
 const stateRow = async (pool: Pool, productId: string) => (await pool.query(
@@ -141,9 +141,9 @@ describe("host-wide suspension (#711)", { skip }, () => {
       assert.ok(after > before, "the external slots are asked to close");
       assert.equal(await publications.getPublicBySlug("ops-a"), null);
       assert.equal(await publications.getPublicBySlug("ops-b"), null);
-      const row = (await pool.query("SELECT operations_suspension_code AS code,operations_suspended_by_niho_user_id AS by FROM experience_providers WHERE id=$1", [PROVIDER])).rows[0];
+      const row = (await pool.query("SELECT operations_suspension_code AS code,operations_suspended_by_actor_id AS by FROM experience_providers WHERE id=$1", [PROVIDER])).rows[0];
       assert.deepEqual(row, { code: "POLICY_VIOLATION", by: "ops-synthetic" });
-      assert.deepEqual((await pool.query("SELECT kind,reason,actor_niho_user_id AS actor FROM experience_provider_operations_events WHERE provider_id=$1 ORDER BY id", [PROVIDER])).rows,
+      assert.deepEqual((await pool.query("SELECT kind,reason,actor_id AS actor FROM experience_provider_operations_events WHERE provider_id=$1 ORDER BY id", [PROVIDER])).rows,
         [{ kind: "SUSPENDED", reason: "POLICY_VIOLATION", actor: "ops-synthetic" }]);
       // The host is told once per experience it lost (the individually suspended one was told earlier, not again).
       const mails = (await pool.query("SELECT count(*)::int AS n FROM outbox_messages WHERE provider_id=$1 AND topic='host.notify.listing_suspension'", [PROVIDER])).rows[0];
@@ -350,7 +350,7 @@ describe("the host list (#711)", { skip }, () => {
   it("shows route, owners, counts, first dates and the suspension, never a NIHO user ID", async () => {
     await withDb(async (pool) => {
       const { owner, publications, a } = await threeExperiences(pool);
-      await pool.query("INSERT INTO experience_provider_public_profiles (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,version,consent_source,consented_by_admin_niho_user_id) VALUES ($1,'合成の会','Synthetic Club','BUSINESS','v1',clock_timestamp(),1,'ADMIN','admin-synthetic')", [PROVIDER]);
+      await pool.query("INSERT INTO experience_provider_public_profiles (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,version,consent_source,consented_by_admin_actor_id) VALUES ($1,'合成の会','Synthetic Club','BUSINESS','v1',clock_timestamp(),1,'ADMIN','admin-synthetic')", [PROVIDER]);
       // A second provider, registered by its own owner and never published.
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-self')");
       const accounts = new HostAccounts(pool);
@@ -370,7 +370,7 @@ describe("the host list (#711)", { skip }, () => {
       assert.equal(main.route, "OFFICE");
       assert.equal(main.publicDisplayName, "合成の会");
       assert.equal(main.consentSource, "ADMIN");
-      assert.deepEqual(main.owners.map((o) => ({ id: o.hostAccountId, status: o.status, email: o.email })), [{ id: owner.nihoUserId, status: "ACTIVE", email: "page-booking@example.test" }]);
+      assert.deepEqual(main.owners.map((o) => ({ id: o.hostAccountId, status: o.status, email: o.email })), [{ id: owner.actorId, status: "ACTIVE", email: "page-booking@example.test" }]);
       assert.equal(main.publicPages, 0, "a suspended host has no public page, whatever its current versions");
       assert.equal(main.sellingPages, 0, "suspended: nothing is selling");
       assert.ok(main.firstPublishedAtUtc);

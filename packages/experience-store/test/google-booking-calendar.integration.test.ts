@@ -36,7 +36,7 @@ describe("Google booking calendar events", { skip: databaseUrl === undefined }, 
     const pool = db.pool;
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER'),('provider-b','owner-b','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER'),('provider-b','owner-b','OWNER')");
       for (const [provider, id, title] of [["provider-a", "tea", "Tea   ceremony"], ["provider-b", "zen", "Zen"]] as const) {
         await pool.query(
           `INSERT INTO experience_products
@@ -51,7 +51,7 @@ describe("Google booking calendar events", { skip: databaseUrl === undefined }, 
       }
       await pool.query(
         `INSERT INTO provider_google_connections
-          (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+          (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-a','owner-a',$1,ARRAY['scope'],'primary-a','booking-a')`, ["x".repeat(40)],
       );
       const generation = async () => Number((await pool.query("SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].connection_generation);
@@ -148,7 +148,7 @@ describe("Google booking calendar events", { skip: databaseUrl === undefined }, 
     const pool = db.pool;
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
       await pool.query(
         `INSERT INTO experience_products
            (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
@@ -161,7 +161,7 @@ describe("Google booking calendar events", { skip: databaseUrl === undefined }, 
       );
       await pool.query(
         `INSERT INTO provider_google_connections
-          (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+          (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-a','owner-a',$1,ARRAY['scope'],'primary-a','booking-a')`, ["x".repeat(40)],
       );
       for (const day of ["01", "02", "03"]) await booking(pool, "tea", `2099-01-${day}T01:00:00.000Z`);

@@ -78,7 +78,7 @@ export async function loadExperiencePayout(
 async function nativeDisclosureExists(hostAccountId: string, providerId: string): Promise<boolean> {
   const disclosures = providerSellerDisclosureRepository();
   if (!disclosures) return false;
-  const state = await disclosures.getForOwner({ providerId, nihoUserId: hostAccountId }, { agentSales: true }).catch(() => null);
+  const state = await disclosures.getForOwner({ providerId, actorId: hostAccountId }, { agentSales: true }).catch(() => null);
   return state?.disclosure?.method === "NATIVE";
 }
 

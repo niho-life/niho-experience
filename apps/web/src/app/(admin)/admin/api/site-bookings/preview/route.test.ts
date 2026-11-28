@@ -24,7 +24,7 @@ import { POST } from "./route";
 
 const URL = "https://experience.example/admin/api/site-bookings/preview";
 const BOOKING = "0f8fad5b-d9cb-469f-a165-708677289501";
-const ACTOR = { nihoUserId: "admin-a" };
+const ACTOR = { actorId: "admin-a" };
 const PREVIEW = {
   action: "CANCEL", expectedSnapshot: "a".repeat(64), publicBookingId: BOOKING, providerId: "provider-a",
   experienceTitle: "Synthetic walk", startUtc: "2026-11-10T01:00:00.000Z", bookingStatus: "CONFIRMED",

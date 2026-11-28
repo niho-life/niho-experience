@@ -49,7 +49,7 @@ export class ProductClassificationRepository {
   /** The product's OWNER reads it. */
   async readForOwner(actor: HostActor, productId: string): Promise<ExperienceClassification> {
     assertStoreIdentifier(actor?.providerId, "actor.providerId");
-    assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor?.actorId, "actor.actorId");
     assertStoreIdentifier(productId, "productId");
     return withTransaction(this.#pool, async (client) => {
       if (await calendarMembershipRole(client, actor, ["OWNER"]) !== "OWNER") throw new StoreAccessDeniedError();
@@ -68,20 +68,20 @@ export class ProductClassificationRepository {
   /** The product's OWNER sets it (a whole value, not a patch). */
   async saveForOwner(actor: HostActor, productId: string, value: unknown): Promise<ExperienceClassification> {
     assertStoreIdentifier(actor?.providerId, "actor.providerId");
-    assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor?.actorId, "actor.actorId");
     assertStoreIdentifier(productId, "productId");
     const classification = checked(value);
     return withTransaction(this.#pool, async (client) => {
       if (await calendarMembershipRole(client, actor, ["OWNER"]) !== "OWNER") throw new StoreAccessDeniedError();
       await this.#lock(client, actor.providerId, productId);
-      await this.#upsert(client, actor.providerId, productId, classification, actor.nihoUserId, false);
+      await this.#upsert(client, actor.providerId, productId, classification, actor.actorId, false);
       return classification;
     });
   }
 
   /** The office reads every product that is not archived, to set them together. */
-  async adminList(actor: { readonly nihoUserId: string }): Promise<readonly AdminProductClassificationRow[]> {
-    assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId");
+  async adminList(actor: { readonly actorId: string }): Promise<readonly AdminProductClassificationRow[]> {
+    assertStoreIdentifier(actor?.actorId, "actor.actorId");
     const rows = await this.#pool.query<DbRow>(
       `SELECT p.provider_id, p.id, p.slug, p.public_title, p.status, c.category, c.area, c.companions, c.occasions
          FROM experience_products p
@@ -97,8 +97,8 @@ export class ProductClassificationRepository {
   }
 
   /** The office reads one product's. */
-  async adminRead(actor: { readonly nihoUserId: string }, providerId: string, productId: string): Promise<ExperienceClassification> {
-    assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId");
+  async adminRead(actor: { readonly actorId: string }, providerId: string, productId: string): Promise<ExperienceClassification> {
+    assertStoreIdentifier(actor?.actorId, "actor.actorId");
     assertStoreIdentifier(providerId, "providerId");
     assertStoreIdentifier(productId, "productId");
     const found = await this.#pool.query<DbRow>(
@@ -117,8 +117,8 @@ export class ProductClassificationRepository {
    * #576). The product's current value must still be that, or nothing is saved (StoreConflictError): somebody changed it
    * meanwhile. Without `expected` the value is simply set, as the Admin screens do.
    */
-  async adminSave(actor: { readonly nihoUserId: string }, items: readonly { readonly providerId: string; readonly productId: string; readonly classification: unknown; readonly expected?: unknown }[]): Promise<number> {
-    assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId");
+  async adminSave(actor: { readonly actorId: string }, items: readonly { readonly providerId: string; readonly productId: string; readonly classification: unknown; readonly expected?: unknown }[]): Promise<number> {
+    assertStoreIdentifier(actor?.actorId, "actor.actorId");
     if (!Array.isArray(items) || items.length === 0 || items.length > BULK_LIMIT) throw new StoreValidationError(`items must hold 1-${BULK_LIMIT} products.`);
     const seen = new Set<string>();
     const prepared = items.map((item) => {
@@ -142,7 +142,7 @@ export class ProductClassificationRepository {
         );
         if (!found.rows[0]) throw new StoreNotFoundError("product");
         if (item.expected !== undefined && JSON.stringify(fromRow(found.rows[0])) !== JSON.stringify(item.expected)) throw new StoreConflictError("The classification changed after it was read.");
-        await this.#upsert(client, item.providerId, item.productId, item.classification, actor.nihoUserId, true);
+        await this.#upsert(client, item.providerId, item.productId, item.classification, actor.actorId, true);
       }
       return prepared.length;
     });

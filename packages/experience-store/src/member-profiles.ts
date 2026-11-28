@@ -120,7 +120,7 @@ const content = (value: unknown): MemberProfileText => value as MemberProfileTex
 
 export function activeProfileMember(provider: string, member: string): string {
   return `EXISTS (SELECT 1 FROM provider_memberships profile_member
-    WHERE profile_member.provider_id=${provider} AND profile_member.niho_user_id=${member}
+    WHERE profile_member.provider_id=${provider} AND profile_member.member_identity_id=${member}
       AND profile_member.active AND profile_member.role IN ${CURRENT_MEMBER_ROLES})`;
 }
 
@@ -147,7 +147,7 @@ function keys(ref: MemberProfileRef): [string, string] {
 async function lockMember(client: PoolClient, ref: MemberProfileRef, role: "OWNER" | "MEMBER", lock: "SHARE" | "UPDATE" = "SHARE"): Promise<void> {
   const result = await client.query(
     `SELECT 1 FROM provider_memberships
-      WHERE provider_id=$1 AND niho_user_id=$2 AND active AND role IN ${role === "OWNER" ? "('OWNER')" : CURRENT_MEMBER_ROLES}
+      WHERE provider_id=$1 AND member_identity_id=$2 AND active AND role IN ${role === "OWNER" ? "('OWNER')" : CURRENT_MEMBER_ROLES}
       FOR ${lock}`, keys(ref),
   );
   if (!result.rowCount) throw new StoreAccessDeniedError();
@@ -330,7 +330,7 @@ export class MemberProfileRepository {
       if (!await draftForUpdate(client, ref, version)) throw new StoreNotFoundError("Save the draft first.");
       await client.query(
         `INSERT INTO experience_provider_media_assets
-           (id,provider_id,object_key,source_ref_hash,width,height,byte_size,rights_confirmed_at,rights_confirmed_by_admin_niho_user_id,rights_consent_version)
+           (id,provider_id,object_key,source_ref_hash,width,height,byte_size,rights_confirmed_at,rights_confirmed_by_admin_actor_id,rights_consent_version)
          VALUES ($1,$2,$3,$4,$5,$6,$7,clock_timestamp(),$8,$9)`,
         [asset.id, ref.providerId, asset.objectKey, asset.sourceRefHash, asset.width, asset.height, asset.byteSize, adminId ?? null, adminId === undefined ? null : "member-profile-photo-v1"],
       );

@@ -28,7 +28,7 @@ export async function GET(request: Request) {
   const repository = experienceSupportRepository();
   if (!repository) return adminJson({ error: "unavailable" }, 503);
   try {
-    return adminJson({ case: await repository.getCase({ nihoUserId: session.actor.id }, publicBookingId), currentAdminUserId: session.actor.id });
+    return adminJson({ case: await repository.getCase({ actorId: session.actor.id }, publicBookingId), currentAdminUserId: session.actor.id });
   } catch (error) {
     return failed(error);
   }
@@ -50,10 +50,10 @@ export async function POST(request: Request) {
     || (body.internalMemo !== null && typeof body.internalMemo !== "string")) return adminJson({ error: "invalid_input" }, 400);
   const repository = experienceSupportRepository();
   if (!repository) return adminJson({ error: "unavailable" }, 503);
-  const actor = { nihoUserId: session.actor.id };
+  const actor = { actorId: session.actor.id };
   try {
-    const assignedAdminUserId = body.assignedAdminUserId === "SELF" ? actor.nihoUserId : body.assignedAdminUserId as string | null;
-    if (assignedAdminUserId !== null && assignedAdminUserId !== actor.nihoUserId) {
+    const assignedAdminUserId = body.assignedAdminUserId === "SELF" ? actor.actorId : body.assignedAdminUserId as string | null;
+    if (assignedAdminUserId !== null && assignedAdminUserId !== actor.actorId) {
       const current = await repository.getCase(actor, body.publicBookingId);
       if (current?.assignedAdminUserId !== assignedAdminUserId) {
         // The other admins are NIHO's list, read with the NIHO admin token: with the Google login (ADR 0003) a case is
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
       assignedAdminUserId,
       internalMemo: body.internalMemo as string | null,
     });
-    return adminJson({ case: saved, currentAdminUserId: actor.nihoUserId });
+    return adminJson({ case: saved, currentAdminUserId: actor.actorId });
   } catch (error) {
     return failed(error);
   }

@@ -46,7 +46,7 @@ export interface GoogleChannelAnchorSecretSnapshot {
   readonly record: GoogleChannelAnchorRecord;
   readonly providerId: string;
   readonly accountId: string;
-  readonly actorNihoUserId: string;
+  readonly actorId: string;
   readonly operation: GoogleChannelAnchorOperation;
   readonly operationNonce: string;
   readonly operationEpoch: number;
@@ -102,7 +102,7 @@ function iso(value: unknown): string {
   return parsed.toISOString();
 }
 function assertActor(actor: HostActor): void {
-  if (!actor.providerId || !actor.nihoUserId || actor.calendarScope === "OPERATOR" || actor.calendarRoleCeiling !== "OWNER") {
+  if (!actor.providerId || !actor.actorId || actor.calendarScope === "OPERATOR" || actor.calendarRoleCeiling !== "OWNER") {
     throw new StoreAccessDeniedError();
   }
 }
@@ -132,7 +132,7 @@ function sameSnapshot(row: JournalRow, snapshot: GoogleChannelAnchorSecretSnapsh
     && String(row.account_id) === snapshot.accountId
     && String(row.listing_id) === snapshot.record.listingId
     && String(row.occurrence_id) === snapshot.record.occurrenceId
-    && String(row.actor_niho_user_id) === snapshot.actorNihoUserId
+    && String(row.actor_id) === snapshot.actorId
     && String(row.operation_nonce) === snapshot.operationNonce
     && integer(row.operation_epoch) === snapshot.operationEpoch
     && row.operation === snapshot.operation.toUpperCase()
@@ -169,10 +169,10 @@ export class GoogleChannelAnchorRepository {
     assertActor(actor);
     const allowed = await client.query(
       `SELECT 1 FROM provider_google_connections c
-        JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+        JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
           AND m.active=true AND m.role='OWNER'
-       WHERE c.provider_id=$1 AND c.connected_by_niho_user_id=$2 FOR SHARE OF c,m`,
-      [actor.providerId, actor.nihoUserId],
+       WHERE c.provider_id=$1 AND c.connected_by_actor_id=$2 FOR SHARE OF c,m`,
+      [actor.providerId, actor.actorId],
     );
     if (!allowed.rows[0]) throw new StoreAccessDeniedError();
   }
@@ -200,7 +200,7 @@ export class GoogleChannelAnchorRepository {
               d.desired_state,d.desired_version,d.mapping_version AS desired_mapping_version,
               d.source_start_at,d.source_end_at,b.opaque_calendar_id,b.binding_version,
               b.mapping_version AS binding_mapping_version,b.connection_generation,b.active AS binding_active,
-              c.encrypted_refresh_token,c.granted_scopes,c.connected_by_niho_user_id,
+              c.encrypted_refresh_token,c.granted_scopes,c.connected_by_actor_id,
               s.command_id AS setup_command_id
          FROM channel_listings l
          JOIN channel_external_accounts a ON a.provider_id=l.provider_id AND a.id=l.account_id
@@ -209,17 +209,17 @@ export class GoogleChannelAnchorRepository {
          JOIN provider_google_connections c ON c.provider_id=l.provider_id AND c.connection_generation=b.connection_generation
          JOIN google_channel_setup_journals s ON s.provider_id=l.provider_id AND s.listing_id=l.id
           AND s.phase='READY_FOR_CONNECTION' AND s.created_calendar_id=b.opaque_calendar_id
-          AND s.created_by_niho_user_id=c.connected_by_niho_user_id AND s.account_id=l.account_id
+          AND s.created_by_actor_id=c.connected_by_actor_id AND s.account_id=l.account_id
           AND s.expected_mapping_version=b.mapping_version AND s.connection_generation=b.connection_generation
-         JOIN provider_memberships m ON m.provider_id=l.provider_id AND m.niho_user_id=$3
+         JOIN provider_memberships m ON m.provider_id=l.provider_id AND m.member_identity_id=$3
           AND m.active=true AND m.role='OWNER'
         WHERE l.provider_id=$1 AND l.id=$2${lock ? " FOR UPDATE OF l,a,d,b,c FOR SHARE OF s,m" : ""}`,
-      [actor.providerId, listingId, actor.nihoUserId, occurrenceId],
+      [actor.providerId, listingId, actor.actorId, occurrenceId],
     );
     const row = result.rows[0];
     const now = new Date().toISOString();
     if (!row) throw new StoreConflictError("Google anchor target is not provisioned.");
-    if (row.connected_by_niho_user_id !== actor.nihoUserId) throw new StoreAccessDeniedError();
+    if (row.connected_by_actor_id !== actor.actorId) throw new StoreAccessDeniedError();
     if (row.site !== "Airbnb" || row.adapter !== "airbnb-google-busy" || row.adapter_version !== "1"
       || row.connection_mode !== "GOOGLE" || row.account_active !== true || row.listing_active !== true
       || row.binding_active !== false || row.revoked_at !== null || row.quarantined_at !== null
@@ -269,7 +269,7 @@ export class GoogleChannelAnchorRepository {
   #snapshot(row: JournalRow, authority: AuthorityRow, canPerform: boolean): GoogleChannelAnchorSecretSnapshot {
     return {
       record: record(row), providerId: String(row.provider_id), accountId: String(row.account_id),
-      actorNihoUserId: String(row.actor_niho_user_id), operation: row.operation.toLowerCase() as GoogleChannelAnchorOperation,
+      actorId: String(row.actor_id), operation: row.operation.toLowerCase() as GoogleChannelAnchorOperation,
       operationNonce: String(row.operation_nonce), operationEpoch: integer(row.operation_epoch),
       accountVersion: integer(row.account_version), mappingVersion: integer(row.mapping_version),
       bindingVersion: integer(row.binding_version), connectionGeneration: integer(row.connection_generation),
@@ -283,7 +283,7 @@ export class GoogleChannelAnchorRepository {
 
   #authorityMatches(row: JournalRow, authority: AuthorityRow, actor: HostActor): boolean {
     return String(row.account_id) === authority.account_id
-      && String(row.actor_niho_user_id) === actor.nihoUserId
+      && String(row.actor_id) === actor.actorId
       && integer(row.account_version) === integer(authority.account_version)
       && integer(row.mapping_version) === integer(authority.mapping_version)
       && integer(row.binding_version) === integer(authority.binding_version)
@@ -311,7 +311,7 @@ export class GoogleChannelAnchorRepository {
       );
       let row = prior.rows[0];
       if (row) {
-        if (String(row.request_fingerprint) !== requestFingerprint || String(row.actor_niho_user_id) !== actor.nihoUserId
+        if (String(row.request_fingerprint) !== requestFingerprint || String(row.actor_id) !== actor.actorId
           || !this.#authorityMatches(row, authority, actor)) {
           throw new StoreConflictError("Command ID was reused or Google anchor authority changed.");
         }
@@ -325,12 +325,12 @@ export class GoogleChannelAnchorRepository {
              operation_epoch=operation_epoch+1,phase='UNCERTAIN',reason=COALESCE(reason,'WRITE_UNCERTAIN'),updated_at=clock_timestamp()
            WHERE provider_id=$1 AND command_id=$2::uuid AND operation_nonce=$4::uuid AND operation_epoch=$5
              AND phase IN ('INITIALIZING','UNCERTAIN') AND account_id=$6 AND listing_id=$7 AND occurrence_id=$8
-             AND actor_niho_user_id=$9 AND request_fingerprint=$10 AND account_version=$11 AND mapping_version=$12
+             AND actor_id=$9 AND request_fingerprint=$10 AND account_version=$11 AND mapping_version=$12
              AND binding_version=$13 AND connection_generation=$14 AND binding_calendar_digest=$15
              AND granted_scopes_digest=$16 AND desired_state=$17 AND desired_version=$18
              AND source_start_at=$19 AND source_end_at=$20 RETURNING *`,
           [actor.providerId, input.commandId, operationNonce, row.operation_nonce, row.operation_epoch,
-            row.account_id, row.listing_id, row.occurrence_id, row.actor_niho_user_id, row.request_fingerprint,
+            row.account_id, row.listing_id, row.occurrence_id, row.actor_id, row.request_fingerprint,
             row.account_version, row.mapping_version, row.binding_version, row.connection_generation,
             row.binding_calendar_digest, row.granted_scopes_digest, row.desired_state, row.desired_version,
             iso(row.source_start_at), iso(row.source_end_at)],
@@ -348,13 +348,13 @@ export class GoogleChannelAnchorRepository {
       if (unresolved.rows[0]) throw new StoreConflictError("Google anchor initialization is unresolved.");
       const inserted = await client.query<JournalRow>(
         `INSERT INTO google_channel_anchor_journals
-          (provider_id,command_id,account_id,listing_id,occurrence_id,actor_niho_user_id,request_fingerprint,
+          (provider_id,command_id,account_id,listing_id,occurrence_id,actor_id,request_fingerprint,
            operation,operation_nonce,account_version,mapping_version,binding_version,connection_generation,
            binding_calendar_digest,granted_scopes_digest,desired_state,desired_version,source_start_at,source_end_at,phase)
          VALUES ($1,$2::uuid,$3,$4,$5,$6,$7,'INITIALIZE',$8::uuid,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,'PREPARING')
          RETURNING *`,
         [actor.providerId, input.commandId, authority.account_id, input.listingId, input.occurrenceId,
-          actor.nihoUserId, requestFingerprint, randomUUID(), authority.account_version, authority.mapping_version,
+          actor.actorId, requestFingerprint, randomUUID(), authority.account_version, authority.mapping_version,
           authority.binding_version, authority.connection_generation, digest(authority.opaque_calendar_id),
           scopesDigest(authority.granted_scopes), authority.desired_state, authority.desired_version,
           iso(authority.source_start_at), iso(authority.source_end_at)],
@@ -375,7 +375,7 @@ export class GoogleChannelAnchorRepository {
         [actor.providerId, input.commandId],
       )).rows[0];
       if (!row) return null;
-      if (row.request_fingerprint !== fingerprint(actor.providerId, input) || row.actor_niho_user_id !== actor.nihoUserId) {
+      if (row.request_fingerprint !== fingerprint(actor.providerId, input) || row.actor_id !== actor.actorId) {
         throw new StoreConflictError("Command ID was reused with different input.");
       }
       if (row.phase === "FAILED_BEFORE_INITIALIZE" && row.reason === "PREPARATION_CANCELLED") return record(row);
@@ -385,10 +385,10 @@ export class GoogleChannelAnchorRepository {
             SET operation='INSPECT',operation_nonce=$3::uuid,operation_epoch=operation_epoch+1,
                 phase='FAILED_BEFORE_INITIALIZE',reason='PREPARATION_CANCELLED',updated_at=clock_timestamp()
           WHERE provider_id=$1 AND command_id=$2::uuid AND operation_nonce=$4::uuid AND operation_epoch=$5
-            AND phase='PREPARING' AND actor_niho_user_id=$6 AND request_fingerprint=$7
+            AND phase='PREPARING' AND actor_id=$6 AND request_fingerprint=$7
             AND listing_id=$8 AND occurrence_id=$9 RETURNING *`,
         [actor.providerId, input.commandId, randomUUID(), row.operation_nonce, row.operation_epoch,
-          actor.nihoUserId, row.request_fingerprint, input.listingId, input.occurrenceId],
+          actor.actorId, row.request_fingerprint, input.listingId, input.occurrenceId],
       );
       if (!updated.rows[0]) throw new StoreConflictError("Google anchor preparation recovery was fenced.");
       return record(updated.rows[0]);
@@ -410,7 +410,7 @@ export class GoogleChannelAnchorRepository {
       const row = found.rows[0];
       if (!row) return null;
       if (row.phase === "PREPARING" || (row.phase === "FAILED_BEFORE_INITIALIZE" && row.reason === "PREPARATION_CANCELLED")) {
-        if (row.actor_niho_user_id !== actor.nihoUserId) throw new StoreAccessDeniedError();
+        if (row.actor_id !== actor.actorId) throw new StoreAccessDeniedError();
         return record(row);
       }
       const authority = await this.#authority(
@@ -424,7 +424,7 @@ export class GoogleChannelAnchorRepository {
   async markInitializing(snapshot: GoogleChannelAnchorSecretSnapshot): Promise<void> {
     await transaction(this.#pool, snapshot.providerId, async (client) => {
       const actor: HostActor = {
-        providerId: snapshot.providerId, nihoUserId: snapshot.actorNihoUserId, calendarRoleCeiling: "OWNER",
+        providerId: snapshot.providerId, actorId: snapshot.actorId, calendarRoleCeiling: "OWNER",
       };
       const authority = await this.#authority(
         client, actor, snapshot.record.listingId, snapshot.record.occurrenceId,
@@ -444,12 +444,12 @@ export class GoogleChannelAnchorRepository {
             AND operation_epoch=$4 AND phase='PREPARING' AND account_version=$5 AND mapping_version=$6
             AND binding_version=$7 AND connection_generation=$8 AND binding_calendar_digest=$9
             AND granted_scopes_digest=$10 AND desired_version=$11 AND account_id=$12 AND listing_id=$13
-            AND occurrence_id=$14 AND actor_niho_user_id=$15 AND desired_state=$16
+            AND occurrence_id=$14 AND actor_id=$15 AND desired_state=$16
             AND source_start_at=$17 AND source_end_at=$18`,
         [snapshot.providerId, snapshot.record.commandId, snapshot.operationNonce, snapshot.operationEpoch,
           snapshot.accountVersion, snapshot.mappingVersion, snapshot.bindingVersion, snapshot.connectionGeneration,
           snapshot.bindingCalendarDigest, snapshot.grantedScopesDigest, snapshot.desiredVersion, snapshot.accountId,
-          snapshot.record.listingId, snapshot.record.occurrenceId, snapshot.actorNihoUserId, snapshot.desiredState,
+          snapshot.record.listingId, snapshot.record.occurrenceId, snapshot.actorId, snapshot.desiredState,
           snapshot.sourceStartAtUtc, snapshot.sourceEndAtUtc],
       );
       if (updated.rowCount !== 1) throw new StoreConflictError("Google anchor initialize fence was lost.");
@@ -459,7 +459,7 @@ export class GoogleChannelAnchorRepository {
   async assertCurrent(snapshot: GoogleChannelAnchorSecretSnapshot): Promise<void> {
     await transaction(this.#pool, snapshot.providerId, async (client) => {
       const actor: HostActor = {
-        providerId: snapshot.providerId, nihoUserId: snapshot.actorNihoUserId, calendarRoleCeiling: "OWNER",
+        providerId: snapshot.providerId, actorId: snapshot.actorId, calendarRoleCeiling: "OWNER",
       };
       const authority = await this.#authority(
         client, actor, snapshot.record.listingId, snapshot.record.occurrenceId,
@@ -485,7 +485,7 @@ export class GoogleChannelAnchorRepository {
     }
     return transaction(this.#pool, snapshot.providerId, async (client) => {
       const actor: HostActor = {
-        providerId: snapshot.providerId, nihoUserId: snapshot.actorNihoUserId, calendarRoleCeiling: "OWNER",
+        providerId: snapshot.providerId, actorId: snapshot.actorId, calendarRoleCeiling: "OWNER",
       };
       const authority = await this.#authority(
         client, actor, snapshot.record.listingId, snapshot.record.occurrenceId,
@@ -508,14 +508,14 @@ export class GoogleChannelAnchorRepository {
            AND phase=$16 AND account_version=$17 AND mapping_version=$18 AND binding_version=$19
            AND connection_generation=$20 AND binding_calendar_digest=$21 AND granted_scopes_digest=$22
            AND desired_version=$23 AND account_id=$24 AND listing_id=$25 AND occurrence_id=$26
-           AND actor_niho_user_id=$27 AND desired_state=$28 AND source_start_at=$29 AND source_end_at=$30
+           AND actor_id=$27 AND desired_state=$28 AND source_start_at=$29 AND source_end_at=$30
            RETURNING *`,
         [snapshot.providerId, snapshot.record.commandId, snapshot.operationNonce, snapshot.operationEpoch,
           metadata.eventId, metadata.etag, metadata.bindingHash, metadata.mappingVersion, metadata.desiredVersion,
           metadata.startAtUtc, metadata.endAtUtc, metadata.desiredState, metadata.transparency, changed,
           writeAcknowledged, expectedPhase, snapshot.accountVersion, snapshot.mappingVersion, snapshot.bindingVersion,
           snapshot.connectionGeneration, snapshot.bindingCalendarDigest, snapshot.grantedScopesDigest, snapshot.desiredVersion,
-          snapshot.accountId, snapshot.record.listingId, snapshot.record.occurrenceId, snapshot.actorNihoUserId,
+          snapshot.accountId, snapshot.record.listingId, snapshot.record.occurrenceId, snapshot.actorId,
           snapshot.desiredState, snapshot.sourceStartAtUtc, snapshot.sourceEndAtUtc],
       );
       if (!updated.rows[0]) throw new StoreConflictError("Google anchor verify commit lost its capability.");
@@ -547,13 +547,13 @@ export class GoogleChannelAnchorRepository {
       const updated = await client.query<JournalRow>(
         `UPDATE google_channel_anchor_journals SET phase=$5,reason=$6,updated_at=clock_timestamp()
           WHERE provider_id=$1 AND command_id=$2::uuid AND operation_nonce=$3::uuid AND operation_epoch=$4
-            AND phase=$7 AND account_id=$8 AND listing_id=$9 AND occurrence_id=$10 AND actor_niho_user_id=$11
+            AND phase=$7 AND account_id=$8 AND listing_id=$9 AND occurrence_id=$10 AND actor_id=$11
             AND account_version=$12 AND mapping_version=$13 AND binding_version=$14 AND connection_generation=$15
             AND binding_calendar_digest=$16 AND granted_scopes_digest=$17 AND desired_state=$18
             AND desired_version=$19 AND source_start_at=$20 AND source_end_at=$21 RETURNING *`,
         [snapshot.providerId, snapshot.record.commandId, snapshot.operationNonce, snapshot.operationEpoch,
           to, reason, from, snapshot.accountId, snapshot.record.listingId, snapshot.record.occurrenceId,
-          snapshot.actorNihoUserId, snapshot.accountVersion, snapshot.mappingVersion, snapshot.bindingVersion,
+          snapshot.actorId, snapshot.accountVersion, snapshot.mappingVersion, snapshot.bindingVersion,
           snapshot.connectionGeneration, snapshot.bindingCalendarDigest, snapshot.grantedScopesDigest,
           snapshot.desiredState, snapshot.desiredVersion, snapshot.sourceStartAtUtc, snapshot.sourceEndAtUtc],
       );
@@ -573,10 +573,10 @@ export class GoogleChannelAnchorRepository {
     return transaction(this.#pool, snapshot.providerId, async (client) => {
       const updated = await client.query(
         `UPDATE provider_google_connections c SET encrypted_refresh_token=$4,updated_at=clock_timestamp()
-          WHERE c.provider_id=$1 AND c.connection_generation=$2 AND c.connected_by_niho_user_id=$3
+          WHERE c.provider_id=$1 AND c.connection_generation=$2 AND c.connected_by_actor_id=$3
             AND EXISTS (SELECT 1 FROM provider_memberships m WHERE m.provider_id=c.provider_id
-              AND m.niho_user_id=$3 AND m.active=true AND m.role='OWNER')`,
-        [snapshot.providerId, snapshot.connectionGeneration, snapshot.actorNihoUserId, encryptedRefreshToken],
+              AND m.member_identity_id=$3 AND m.active=true AND m.role='OWNER')`,
+        [snapshot.providerId, snapshot.connectionGeneration, snapshot.actorId, encryptedRefreshToken],
       );
       return updated.rowCount === 1;
     });

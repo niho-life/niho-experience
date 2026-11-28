@@ -7,8 +7,8 @@ import { GuestReviewRepository, type HostGuestReview, type SubmitGuestReviewInpu
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-const ownerB = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+const ownerB = { providerId: "provider-b", actorId: "owner-b" } as const;
 const LONG_SELLER = `Sample Seller ${"x".repeat(60)}`;
 
 interface Context {
@@ -33,7 +33,7 @@ async function withSchema(run: (context: Context) => Promise<void>): Promise<voi
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
     await pool.query(
-      `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
+      `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES
          ('provider-a','owner-a','OWNER',true),('provider-a','editor-a','EDITOR',true),
          ('provider-a','former-a','OWNER',false),('provider-b','owner-b','OWNER',true)`,
     );
@@ -141,11 +141,11 @@ async function insertRaw(pool: Pool, bookingId: string, overrides: Record<string
   await pool.query(`INSERT INTO guest_reviews (${columns.join(", ")}) VALUES (${columns.map((_, index) => `$${index + 1}`).join(", ")})`, Object.values(row));
 }
 
-async function seedNativePublication(pool: Pool): Promise<{ providerId: string; productId: string; owner: { providerId: string; nihoUserId: string } }> {
+async function seedNativePublication(pool: Pool): Promise<{ providerId: string; productId: string; owner: { providerId: string; actorId: string } }> {
   const providerId = "provider-native";
   const productId = "native";
   await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [providerId]);
-  await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,'owner-native','OWNER',true)", [providerId]);
+  await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,'owner-native','OWNER',true)", [providerId]);
   await pool.query(
     `INSERT INTO experience_host_seller_profiles
        (provider_id,legacy_provider_id,provider_display_name,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
@@ -167,7 +167,7 @@ async function seedNativePublication(pool: Pool): Promise<{ providerId: string; 
   const publication = await pool.query<{ id: string }>(
     `INSERT INTO experience_product_publications
        (provider_id,product_id,draft_version,slug,public_title,content,currency,unit_amount,cancellation_terms_ref,
-        seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_niho_user_id,sale_terms_version,sale_terms_snapshot)
+        seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_actor_id,sale_terms_version,sale_terms_snapshot)
      VALUES ($1,$2,1,'native-live','Native live','{}','JPY',1000,'terms','seller-native','acct_NativeSynthetic','Native Seller','consent-v1','owner-native',1,'{"fixture":true}'::jsonb)
      RETURNING id::text`,
     [providerId, productId],
@@ -177,7 +177,7 @@ async function seedNativePublication(pool: Pool): Promise<{ providerId: string; 
      SELECT $1,$2,$3::bigint,$3::bigint,published_at FROM experience_product_publications WHERE id=$3::bigint`,
     [providerId, productId, publication.rows[0]!.id],
   );
-  return { providerId, productId, owner: { providerId, nihoUserId: "owner-native" } };
+  return { providerId, productId, owner: { providerId, actorId: "owner-native" } };
 }
 
 /** A different snapshot end for a booking, past the snapshot trigger. */
@@ -530,14 +530,14 @@ describe("PostgreSQL guest reviews (#104 #108)", { skip: databaseUrl === undefin
       await pool.query(
         `UPDATE experience_product_publication_states
             SET self_stopped_at=NULL,operations_suspended_at=clock_timestamp(),operations_suspension_code='POLICY_REVIEW',
-                operations_suspended_by_niho_user_id='operations-synthetic',owner_resume_required=true
+                operations_suspended_by_actor_id='operations-synthetic',owner_resume_required=true
           WHERE provider_id=$1 AND product_id=$2`,
         [native.providerId, native.productId],
       );
       assert.equal(await reviews.listPublishedReviews("native-live"), null);
       await pool.query(
         `UPDATE experience_product_publication_states
-            SET operations_suspended_at=NULL,operations_suspension_code=NULL,operations_suspended_by_niho_user_id=NULL
+            SET operations_suspended_at=NULL,operations_suspension_code=NULL,operations_suspended_by_actor_id=NULL
           WHERE provider_id=$1 AND product_id=$2`,
         [native.providerId, native.productId],
       );
@@ -562,7 +562,7 @@ describe("PostgreSQL guest reviews (#104 #108)", { skip: databaseUrl === undefin
       await pool.query(
         `INSERT INTO experience_product_publications
            (provider_id,product_id,draft_version,slug,public_title,content,currency,unit_amount,cancellation_terms_ref,
-            seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_niho_user_id,sale_terms_version,sale_terms_snapshot)
+            seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_actor_id,sale_terms_version,sale_terms_snapshot)
          VALUES ($1,$2,2,'native-old','Native old','{}','JPY',1000,'terms','seller-native','acct_NativeSynthetic','Native Seller','consent-v2','owner-native',1,'{"fixture":true}'::jsonb)`,
         [native.providerId, native.productId],
       );
@@ -598,9 +598,9 @@ describe("PostgreSQL guest reviews (#104 #108)", { skip: databaseUrl === undefin
       const report = { reason: "PERSONAL" as const, note: "It names a person.", commandId: randomUUID() };
       // Not the OWNER, an inactive OWNER, another provider's OWNER, NIHO capping the role, a product operator.
       for (const actor of [
-        { providerId: "provider-a", nihoUserId: "editor-a" },
-        { providerId: "provider-a", nihoUserId: "former-a" },
-        { providerId: "provider-a", nihoUserId: "owner-b" },
+        { providerId: "provider-a", actorId: "editor-a" },
+        { providerId: "provider-a", actorId: "former-a" },
+        { providerId: "provider-a", actorId: "owner-b" },
         { ...ownerA, calendarRoleCeiling: "EDITOR" as const },
         { ...ownerA, calendarScope: "OPERATOR" as const },
       ]) {

@@ -32,7 +32,7 @@ async function insertArticle(pool: Pool, input: {
 }): Promise<void> {
   await pool.query(
     `INSERT INTO guide_articles
-       (id, slug, creator_niho_user_id, subject_kind, subject_provider_id, category_slug, title, description, content)
+       (id, slug, creator_actor_id, subject_kind, subject_provider_id, category_slug, title, description, content)
      VALUES ($1, $2, $3, $4, $5, $6, $7, 'Synthetic draft description', $8)`,
     [input.id, input.slug, input.creator, input.subjectProviderId === undefined ? "WRITER" : "PROVIDER",
       input.subjectProviderId ?? null, input.categorySlug, input.title, JSON.stringify(content)],
@@ -44,8 +44,8 @@ async function insertReadyAsset(pool: Pool, input: {
 }): Promise<void> {
   await pool.query(
     `INSERT INTO guide_media_assets
-       (id, article_id, creator_niho_user_id, uploaded_by_actor_id, object_key, state, width, height, byte_size, ready_at,
-        public_credit, web_confirmed_at, web_confirmed_by_niho_user_id)
+       (id, article_id, creator_actor_id, uploaded_by_actor_id, object_key, state, width, height, byte_size, ready_at,
+        public_credit, web_confirmed_at, web_confirmed_by_actor_id)
      VALUES ($1::uuid, $2, $3, $3, $4, 'READY', $5, $6, 4096, '2026-10-01T00:00:00Z',
         $7, CASE WHEN $7::text IS NULL THEN NULL ELSE '2026-10-02T00:00:00Z'::timestamptz END,
         CASE WHEN $7::text IS NULL THEN NULL ELSE $3 END)`,
@@ -63,7 +63,7 @@ async function insertPublication(pool: Pool, input: {
     `INSERT INTO guide_publications
        (article_id, publication_number, source_revision, slug, subject_kind, subject_provider_id,
         category_slug, category_label_en, category_label_ja, category_display_order,
-        title, description, content, visibility, published_by_niho_user_id, published_at)
+        title, description, content, visibility, published_by_actor_id, published_at)
      VALUES ($1, $2::bigint, $2::bigint + 1, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
      RETURNING id::int AS id`,
     [input.articleId, input.number, input.slug, input.subjectProviderId === undefined ? "WRITER" : "PROVIDER",
@@ -93,7 +93,7 @@ describe("public guide reads after the Store write path was removed", { skip: da
 
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'), ('provider-b')");
       await pool.query(
-        `INSERT INTO provider_memberships (provider_id, niho_user_id, role, active)
+        `INSERT INTO provider_memberships (provider_id, member_identity_id, role, active)
          VALUES ('provider-a','host-a','OWNER',true), ('provider-a','former-host','EDITOR',false)`,
       );
       await pool.query(
@@ -116,17 +116,17 @@ describe("public guide reads after the Store write path was removed", { skip: da
                 ('food','Food','食',10,true), ('retired','Retired','終了',5,false)`,
       );
       await pool.query(
-        `INSERT INTO guide_writer_grants (niho_user_id, granted_by_niho_user_id, active)
+        `INSERT INTO guide_writer_grants (niho_user_id, granted_by_actor_id, active)
          VALUES ('writer-a','admin-synthetic',true), ('writer-b','admin-synthetic',false)`,
       );
       await pool.query(
         `INSERT INTO guide_product_link_invitations
-           (id, provider_id, writer_niho_user_id, invited_by_niho_user_id, state, accepted_at)
+           (id, provider_id, writer_niho_user_id, invited_by_actor_id, state, accepted_at)
          VALUES ('00000000-0000-4000-8000-000000000101','provider-b','writer-a','host-b','ACCEPTED',clock_timestamp()),
                 ('00000000-0000-4000-8000-000000000102','provider-b','writer-b','host-b','ACCEPTED',clock_timestamp())`,
       );
       await pool.query(
-        `INSERT INTO guide_product_link_memberships (provider_id, niho_user_id, granted_by_niho_user_id)
+        `INSERT INTO guide_product_link_memberships (provider_id, niho_user_id, granted_by_actor_id)
          VALUES ('provider-b','writer-a','host-b'), ('provider-b','writer-b','host-b')`,
       );
 
@@ -153,7 +153,7 @@ describe("public guide reads after the Store write path was removed", { skip: da
       });
       await pool.query(
         `INSERT INTO guide_publication_product_links
-           (article_id, publication_id, provider_id, product_id, link_created_by_niho_user_id, permission_basis, display_order)
+           (article_id, publication_id, provider_id, product_id, link_created_by_actor_id, permission_basis, display_order)
          VALUES
            ('article-public',$1,'provider-b','walk','writer-a','GUIDE_PRODUCT_LINK_MEMBERSHIP',1),
            ('article-public',$1,'provider-a','tea','host-a','PROVIDER_MEMBERSHIP',2),
@@ -257,13 +257,13 @@ describe("public guide reads after the Store write path was removed", { skip: da
       assert.deepEqual(await repository.getPublicArticleBySlug("public-guide"), expectedPublic);
       assert.equal(expectedPublic.productLinks.some((link) => link.providerId === "provider-b"), false);
       await pool.query(
-        "UPDATE provider_memberships SET role='EDITOR' WHERE provider_id='provider-a' AND niho_user_id='host-a'",
+        "UPDATE provider_memberships SET role='EDITOR' WHERE provider_id='provider-a' AND member_identity_id='host-a'",
       );
       const bodyWithoutOwnerLink = await repository.getPublicArticleBySlug("public-guide");
       assert.equal(bodyWithoutOwnerLink?.title, "Synthetic public title");
       assert.deepEqual(bodyWithoutOwnerLink?.productLinks, []);
       await pool.query(
-        "UPDATE provider_memberships SET role='OWNER' WHERE provider_id='provider-a' AND niho_user_id='host-a'",
+        "UPDATE provider_memberships SET role='OWNER' WHERE provider_id='provider-a' AND member_identity_id='host-a'",
       );
 
       const unlisted = await repository.getPublicArticleBySlug("unlisted-guide");
@@ -312,7 +312,7 @@ describe("public guide reads after the Store write path was removed", { skip: da
       assert.deepEqual(await repository.getPublicMediaAsset(ASSET.figure), {
         id: ASSET.figure,
         articleId: "article-public",
-        creatorNihoUserId: "writer-a",
+        creatorActorId: "writer-a",
         uploadedByActorId: "writer-a",
         objectKey: `synthetic/guides/${ASSET.figure}.jpg`,
         state: "READY",
@@ -321,12 +321,12 @@ describe("public guide reads after the Store write path was removed", { skip: da
         byteSize: 4096,
         publicCredit: "Synthetic Photographer",
         webConfirmedAtUtc: "2026-10-02T00:00:00.000Z",
-        webConfirmedByNihoUserId: "writer-a",
+        webConfirmedByActorId: "writer-a",
       });
       assert.deepEqual(await repository.getPublicMediaAsset(ASSET.cover), {
         id: ASSET.cover,
         articleId: "article-public",
-        creatorNihoUserId: "writer-a",
+        creatorActorId: "writer-a",
         uploadedByActorId: "writer-a",
         objectKey: `synthetic/guides/${ASSET.cover}.jpg`,
         state: "READY",

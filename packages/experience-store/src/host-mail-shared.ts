@@ -85,8 +85,8 @@ export async function ownerMailDestinationMissing(client: PoolClient, providerId
     `SELECT EXISTS (SELECT 1 FROM provider_memberships o WHERE o.provider_id = $1 AND o.active AND o.role = 'OWNER')
         AND NOT EXISTS (
           SELECT 1 FROM provider_memberships m
-            JOIN host_notification_addresses a ON a.niho_user_id = m.niho_user_id
-           WHERE m.provider_id = $1 AND m.active AND m.role = 'OWNER' AND ${HOST_MAIL_DESTINATION_READY("a", "m.niho_user_id")}
+            JOIN host_notification_addresses a ON a.host_identity_id = m.member_identity_id
+           WHERE m.provider_id = $1 AND m.active AND m.role = 'OWNER' AND ${HOST_MAIL_DESTINATION_READY("a", "m.member_identity_id")}
         ) AS missing`,
     [providerId],
   );
@@ -94,8 +94,8 @@ export async function ownerMailDestinationMissing(client: PoolClient, providerId
 }
 
 export const HAS_HOST_ACCESS = (user: string) =>
-  `(${HOST_ACCOUNT_USABLE(user)} AND (EXISTS (SELECT 1 FROM provider_memberships hm WHERE hm.niho_user_id = ${user} AND hm.active)
-    OR EXISTS (SELECT 1 FROM product_operator_grants hg WHERE hg.niho_user_id = ${user} AND hg.active
+  `(${HOST_ACCOUNT_USABLE(user)} AND (EXISTS (SELECT 1 FROM provider_memberships hm WHERE hm.member_identity_id = ${user} AND hm.active)
+    OR EXISTS (SELECT 1 FROM product_operator_grants hg WHERE hg.operator_identity_id = ${user} AND hg.active
                 AND (hg.expires_at IS NULL OR hg.expires_at > clock_timestamp()))))`;
 
 /**
@@ -135,20 +135,20 @@ export async function enqueueHostBookingMails(
   if ("guestName" in input.payload || "to" in input.payload) throw new StoreValidationError("A host email row carries no guest name.");
   const result = await client.query(
     `INSERT INTO outbox_messages (provider_id, aggregate_type, aggregate_id, topic, deduplication_key, payload)
-     SELECT $1, $2, $3, $4, $5 || ':' || md5(r.niho_user_id), $6::jsonb || jsonb_build_object('to', r.niho_user_id)
-       FROM (SELECT m.niho_user_id FROM provider_memberships m
+     SELECT $1, $2, $3, $4, $5 || ':' || md5(r.host_identity_id), $6::jsonb || jsonb_build_object('to', r.host_identity_id)
+       FROM (SELECT m.member_identity_id FROM provider_memberships m
               WHERE m.provider_id = $1 AND m.active AND m.role = ANY($8::text[])
              UNION
-             SELECT m.niho_user_id FROM provider_memberships m
-              WHERE $9::text IS NOT NULL AND m.provider_id = $1 AND m.niho_user_id = $9 AND m.active AND m.role IN ('OWNER', 'COHOST')
+             SELECT m.member_identity_id FROM provider_memberships m
+              WHERE $9::text IS NOT NULL AND m.provider_id = $1 AND m.member_identity_id = $9 AND m.active AND m.role IN ('OWNER', 'COHOST')
              UNION
-             SELECT g.niho_user_id FROM product_operator_grants g
+             SELECT g.operator_identity_id FROM product_operator_grants g
               WHERE $7::text IS NOT NULL AND g.provider_id = $1 AND g.product_id = $7 AND g.active
                 AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp())) r
-       JOIN host_notification_addresses a ON a.niho_user_id = r.niho_user_id
-      WHERE ${HOST_MAIL_DESTINATION_READY("a", "r.niho_user_id")}
+       JOIN host_notification_addresses a ON a.host_identity_id = r.host_identity_id
+      WHERE ${HOST_MAIL_DESTINATION_READY("a", "r.host_identity_id")}
       -- One order whatever the collation, so the rows (and their emails) come in the same order every time.
-      ORDER BY r.niho_user_id COLLATE "C"
+      ORDER BY r.host_identity_id COLLATE "C"
      ON CONFLICT (provider_id, deduplication_key) DO NOTHING`,
     [input.providerId, input.aggregateType, input.aggregateId, input.topic, `host-mail:${input.deduplicationKey}`, JSON.stringify(input.payload), input.productId ?? null, input.serves === true ? ["OWNER", "COHOST"] : ["OWNER"], input.alsoTo ?? null],
   );

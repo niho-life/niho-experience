@@ -37,10 +37,10 @@ export function productOperatorsPreview(): ProductOperatorAdminSnapshot {
       { ...tea, id: ids.invitationRevoked, assignmentLabel: "合成 失効済みC", state: "REVOKED", expiresAtUtc: "2099-12-24T00:00:00.000Z", revokedAtUtc: "2026-11-02T00:00:00.000Z", revision: 2, createdAtUtc: "2026-11-01T00:00:00.000Z" },
     ],
     grants: [
-      { ...kitchen, nihoUserId: ids.userKitchen, assignmentLabel: "合成 担当A", active: true, version: 3, grantedAtUtc: "2026-10-20T00:00:00.000Z" },
-      { ...tea, nihoUserId: ids.userTea, assignmentLabel: "合成 担当D", active: true, expiresAtUtc: "2099-12-31T00:00:00.000Z", version: 1, grantedAtUtc: "2026-10-21T00:00:00.000Z" },
-      { ...tea, nihoUserId: ids.userGone, assignmentLabel: "合成 解除済みE", active: false, version: 4, grantedAtUtc: "2026-10-01T00:00:00.000Z", revokedAtUtc: "2026-10-15T00:00:00.000Z" },
-      { ...archived, nihoUserId: ids.userArchived, assignmentLabel: "合成 担当F", active: true, version: 2, grantedAtUtc: "2026-09-01T00:00:00.000Z" },
+      { ...kitchen, operatorIdentityId: ids.userKitchen, assignmentLabel: "合成 担当A", active: true, version: 3, grantedAtUtc: "2026-10-20T00:00:00.000Z" },
+      { ...tea, operatorIdentityId: ids.userTea, assignmentLabel: "合成 担当D", active: true, expiresAtUtc: "2099-12-31T00:00:00.000Z", version: 1, grantedAtUtc: "2026-10-21T00:00:00.000Z" },
+      { ...tea, operatorIdentityId: ids.userGone, assignmentLabel: "合成 解除済みE", active: false, version: 4, grantedAtUtc: "2026-10-01T00:00:00.000Z", revokedAtUtc: "2026-10-15T00:00:00.000Z" },
+      { ...archived, operatorIdentityId: ids.userArchived, assignmentLabel: "合成 担当F", active: true, version: 2, grantedAtUtc: "2026-09-01T00:00:00.000Z" },
     ],
   };
 }

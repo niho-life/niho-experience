@@ -19,11 +19,11 @@ describe("resource Google inventory", { skip: databaseUrl === undefined }, () =>
   it("isolates resources, respects half-open buffers, fails closed, rejects ABA, and rolls command/outbox back together", async () => {
     const db = await createIsolatedDatabase(databaseUrl, "resource_google", { max: 4 });
     const pool = db.pool;
-    const actor = { providerId: "provider-a", nihoUserId: "owner-a", calendarRoleCeiling: "OWNER" as const };
+    const actor = { providerId: "provider-a", actorId: "owner-a", calendarRoleCeiling: "OWNER" as const };
     let sequence = 1;
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER'),('provider-a','operator-a','EDITOR')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER'),('provider-a','operator-a','EDITOR')");
       const store = new ExperienceStore(pool);
       for (const id of ["uses-room-a", "uses-room-b"]) await store.createProduct(actor, {
         id, slug: id, status: "PUBLISHED", publicTitle: id, content: {}, currency: "JPY", unitAmount: 1000,
@@ -35,7 +35,7 @@ describe("resource Google inventory", { skip: databaseUrl === undefined }, () =>
       await store.saveProductInventorySetting(actor, "uses-room-b", { bookingMode: "SEAT", resources: [{ resourceId: "room-b", prepareMinutes: 30, cleanupMinutes: 15 }] }, null, command(sequence++));
       await pool.query(
         `INSERT INTO provider_google_connections
-          (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+          (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-a','owner-a',$1,ARRAY['scope'],'legacy','booking-output')`, ["x".repeat(40)],
       );
       const generation = Number((await pool.query("SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].connection_generation);
@@ -86,7 +86,7 @@ describe("resource Google inventory", { skip: databaseUrl === undefined }, () =>
       assert.equal(disconnected.resources.find((item) => item.resourceId === "room-a")?.enabled, true);
       await pool.query(
         `INSERT INTO provider_google_connections
-          (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+          (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-a','owner-a',$1,ARRAY['scope'],'legacy','booking-output')`, ["y".repeat(40)],
       );
       const newGeneration = Number((await pool.query("SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].connection_generation);

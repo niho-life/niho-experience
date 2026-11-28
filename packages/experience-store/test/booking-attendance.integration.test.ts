@@ -15,9 +15,9 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 /** 出欠 (#107) against a real schema, synthetic data only. */
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-const editorA = { providerId: "provider-a", nihoUserId: "editor-a" } as const;
-const ownerB = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+const editorA = { providerId: "provider-a", actorId: "editor-a" } as const;
+const ownerB = { providerId: "provider-b", actorId: "owner-b" } as const;
 const CONSENT = "sample-terms-2026-10";
 const NO_QUESTIONS = createHash("sha256").update("[]", "utf8").digest("hex");
 const HOUR_MS = 3_600_000;
@@ -56,7 +56,7 @@ async function withSchema(run: (context: Context) => Promise<void>): Promise<voi
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'), ('provider-b')");
     await pool.query(
-      `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active)
+      `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active)
        VALUES ('provider-a','owner-a','OWNER',true), ('provider-a','editor-a','EDITOR',true), ('provider-b','owner-b','OWNER',true)`,
     );
     await pool.query(

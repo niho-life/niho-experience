@@ -9,7 +9,7 @@ describe("provider seller disclosure validation", () => {
     const migration = await readFile(new URL("../migrations/0059_provider_seller_disclosures.sql", import.meta.url), "utf8");
     const receiptTable = migration.slice(migration.indexOf("CREATE TABLE provider_seller_disclosure_commands"), migration.indexOf("CREATE FUNCTION reject_provider_seller_disclosure_command_mutation"));
     assert.match(receiptTable, /request_fingerprint text NOT NULL/);
-    assert.match(receiptTable, /actor_niho_user_id text NOT NULL/);
+    assert.match(receiptTable, /actor_id text NOT NULL/);
     assert.match(receiptTable, /applied_version bigint NOT NULL/);
     assert.doesNotMatch(receiptTable, /result_json|public_address|public_phone|public_email|external_url/);
   });

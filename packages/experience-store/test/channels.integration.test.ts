@@ -17,7 +17,7 @@ describe("PostgreSQL channel runtime", { skip: databaseUrl === undefined }, () =
     let now = new Date("2099-01-01T00:00:00.000Z");
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER'),('provider-b','owner-b','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER'),('provider-b','owner-b','OWNER')");
       for (const providerId of ["provider-a", "provider-b"]) {
         await pool.query(
           `INSERT INTO experience_products
@@ -31,12 +31,12 @@ describe("PostgreSQL channel runtime", { skip: databaseUrl === undefined }, () =
         id: "tea-am", timeZone: "Asia/Tokyo", startsOn: "2099-01-01", localStartTime: "10:00", durationMinutes: 60,
         capacity: 1, bookingCutoffMinutes: 30, busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0, recurrence: { kind: "DAILY" },
       };
-      await store.saveScheduleRule({ providerId: "provider-a", nihoUserId: "owner-a" }, "tea", rule, null, command("1"));
+      await store.saveScheduleRule({ providerId: "provider-a", actorId: "owner-a" }, "tea", rule, null, command("1"));
       const runtime = new ChannelRuntime(pool, {
         now: () => now,
         supportedAdapters: { "Airbnb/browser-v1@1": { canObserve: true, canClose: true, canOpen: true } },
       });
-      const admin = { nihoUserId: "admin-a" };
+      const admin = { actorId: "admin-a" };
       const account = await runtime.createExternalAccount(admin, {
         id: "account-a", providerId: "provider-a", site: "Airbnb", externalAccountId: "external-a", displayName: "Synthetic account",
         operatingModel: 2, active: true, delegatedUntilUtc: "2099-02-01T00:00:00.000Z", privateProfileRef: "profile-ref-synthetic",
@@ -179,7 +179,7 @@ describe("PostgreSQL channel runtime", { skip: databaseUrl === undefined }, () =
         resultId: command("23"), leaseToken: failedJob.leaseToken, outcome: "AUTH_REQUIRED", stopped: true, target: failedJob.target,
       })).acceptedAsCurrent, false);
       assert.equal((await pool.query<{ quarantined: boolean }>("SELECT quarantined_at IS NOT NULL AS quarantined FROM channel_external_accounts WHERE id='account-a'")).rows[0]?.quarantined, true);
-      assert.equal((await runtime.hostStatuses({ providerId: "provider-a", nihoUserId: "owner-a" }))[0]?.error, "ACCOUNT_QUARANTINED");
+      assert.equal((await runtime.hostStatuses({ providerId: "provider-a", actorId: "owner-a" }))[0]?.error, "ACCOUNT_QUARANTINED");
       const terminalRecovery = await runtime.recoverQuarantinedLease(admin, account.id, true, command("24"));
       const terminalObserve = await runtime.claim(secondWorker);
       assert.equal(terminalObserve?.id, terminalRecovery.observeJobId);
@@ -190,14 +190,14 @@ describe("PostgreSQL channel runtime", { skip: databaseUrl === undefined }, () =
         observedState: "OPEN", observedBookable: false, observedManuallyBlocked: false, observedAtUtc: now.toISOString(),
       })).acceptedAsCurrent, true);
       const runtimeWithoutAdapters = new ChannelRuntime(pool, { now: () => now });
-      assert.equal((await runtimeWithoutAdapters.hostStatuses({ providerId: "provider-a", nihoUserId: "owner-a" }))[0]?.error, "ADAPTER_UNAVAILABLE");
+      assert.equal((await runtimeWithoutAdapters.hostStatuses({ providerId: "provider-a", actorId: "owner-a" }))[0]?.error, "ADAPTER_UNAVAILABLE");
       await pool.query("UPDATE experience_products SET status='ARCHIVED' WHERE provider_id='provider-a' AND id='tea'");
-      assert.equal((await runtime.hostStatuses({ providerId: "provider-a", nihoUserId: "owner-a" }))[0]?.error, "PRODUCT_UNPUBLISHED");
+      assert.equal((await runtime.hostStatuses({ providerId: "provider-a", actorId: "owner-a" }))[0]?.error, "PRODUCT_UNPUBLISHED");
       await pool.query("UPDATE experience_products SET status='PUBLISHED' WHERE provider_id='provider-a' AND id='tea'");
       const staleTimingJob = await runtime.claim(secondWorker);
       assert.ok(staleTimingJob);
       const sourceDate = staleTimingJob.occurrenceId.slice(staleTimingJob.occurrenceId.lastIndexOf("@") + 1);
-      await store.saveOccurrenceOverride({ providerId: "provider-a", nihoUserId: "owner-a" }, "tea", "tea-am", {
+      await store.saveOccurrenceOverride({ providerId: "provider-a", actorId: "owner-a" }, "tea", "tea-am", {
         kind: "RESCHEDULE", occurrenceId: staleTimingJob.occurrenceId, localDate: sourceDate, localStartTime: "11:30",
       }, null, command("26"));
       assert.equal((await runtime.submitResult(secondWorker, staleTimingJob.id, {
@@ -229,15 +229,15 @@ describe("PostgreSQL channel runtime", { skip: databaseUrl === undefined }, () =
   it("rejects assignment ABA and stale CLOSE, and resumes fan-out beyond 2,000 occurrences", async () => {
     const db = await createIsolatedDatabase(databaseUrl, "channel_regression", { max: 4 });
     const pool = db.pool;
-    const admin = { nihoUserId: "synthetic-admin" };
-    const actor = { providerId: "provider", nihoUserId: "owner" };
+    const admin = { actorId: "synthetic-admin" };
+    const actor = { providerId: "provider", actorId: "owner" };
     const now = new Date("2099-01-01T00:00:00.000Z");
     const runtime = new ChannelRuntime(pool, { now: () => now,
       supportedAdapters: { "GetYourGuide/gyg-browser@1": { canObserve: true, canClose: true, canOpen: true } } });
     const store = new ExperienceStore(pool);
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider','owner','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider','owner','OWNER')");
       await pool.query(`INSERT INTO experience_products
         (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
         VALUES ('provider','tea','synthetic-tea','PUBLISHED','Synthetic tea','{}','JPY',1000,'terms','seller','acct_synthetic','Synthetic')`);

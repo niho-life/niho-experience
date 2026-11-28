@@ -45,7 +45,7 @@ vi.mock("./store-server", () => ({
 import { POST } from "@/app/(host)/host/api/products/[productId]/independent-sales/route";
 
 const HOST = `hst_${"a".repeat(32)}`;
-const actor = { providerId: "provider-a", nihoUserId: HOST };
+const actor = { providerId: "provider-a", actorId: HOST };
 const COMMAND = "11111111-1111-4111-8111-111111111111";
 const ACCOUNT = "acct_SyntheticDirect0001";
 const body = (over: Record<string, unknown> = {}) => ({ commandId: COMMAND, expectedStateVersion: null, agreementVersion: "independent-sales-v1", accepted: true, ...over });

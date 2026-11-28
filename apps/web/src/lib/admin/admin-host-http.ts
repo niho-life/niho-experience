@@ -18,7 +18,7 @@ export const validProviderId = (value: string): boolean => PROVIDER_ID.test(valu
 export const validAccountId = (value: string): boolean => isHostAccountId(value);
 export const validReason = (value: unknown): value is string => typeof value === "string" && REASON.test(value);
 
-export type HostAdminActor = { readonly nihoUserId: string };
+export type HostAdminActor = { readonly actorId: string };
 
 /** The outcome of a failed store call as the API's answer. */
 export function hostAdminFailure(error: unknown) {
@@ -58,7 +58,7 @@ export async function hostAdminRun(
     return adminJson({ error: "invalid_input" }, 400);
   }
   try {
-    return adminJson(await action({ nihoUserId: loaded.actor.id }, body));
+    return adminJson(await action({ actorId: loaded.actor.id }, body));
   } catch (error) {
     return hostAdminFailure(error);
   }

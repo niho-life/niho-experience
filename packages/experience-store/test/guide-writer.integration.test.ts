@@ -49,7 +49,7 @@ describe("NIHO-authorized personal guide writer", { skip: databaseUrl === undefi
         [writerActor, ownerActor],
       );
       await pool.query(
-        "INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a',$1,'OWNER',true)",
+        "INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a',$1,'OWNER',true)",
         [ownerActor],
       );
       await pool.query(
@@ -80,7 +80,7 @@ describe("NIHO-authorized personal guide writer", { skip: databaseUrl === undefi
       await assert.rejects(() => repository.getArticle(otherActor, created.id), StoreAccessDeniedError);
 
       const uploaded = await repository.createMediaAsset(writerActor, created.id, { id: assetId, objectKey: `private/guides/${assetId}.jpg` });
-      assert.equal(uploaded.creatorNihoUserId, writerActor);
+      assert.equal(uploaded.creatorActorId, writerActor);
       await repository.markMediaAssetReady(writerActor, created.id, assetId, { width: 1200, height: 800, byteSize: 4096 });
 
       const saved = await repository.saveDraft(writerActor, created.id, {
@@ -117,10 +117,10 @@ describe("NIHO-authorized personal guide writer", { skip: databaseUrl === undefi
       assert.equal(providerArticle.subject.kind, "PROVIDER");
 
       authority = { writer: true, links: [{ providerId: "provider-a", inviterNihoUserId: "niho-owner" }] };
-      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND niho_user_id=$1", [ownerActor]);
+      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND member_identity_id=$1", [ownerActor]);
       assert.equal(await articleAuthority.providerNameForOwner("provider-a", "niho-owner"), null);
       assert.deepEqual((await repository.getPublicArticleBySlug(created.slug))?.productLinks, []);
-      await pool.query("UPDATE provider_memberships SET active=true WHERE provider_id='provider-a' AND niho_user_id=$1", [ownerActor]);
+      await pool.query("UPDATE provider_memberships SET active=true WHERE provider_id='provider-a' AND member_identity_id=$1", [ownerActor]);
       await pool.query("UPDATE experience_products SET status='ARCHIVED' WHERE provider_id='provider-a' AND id='tea'");
       assert.deepEqual((await repository.getPublicArticleBySlug(created.slug))?.productLinks, []);
       const latest = await repository.getArticle(writerActor, created.id);

@@ -13,23 +13,23 @@ describe("provider seller disclosure persistence", { skip: databaseUrl === undef
     const pool = db.pool;
     try {
 
-      const actor = { providerId: "provider-seller-synthetic", nihoUserId: "owner-seller-synthetic" } as const;
-      const concurrentActor = { providerId: "provider-seller-concurrent", nihoUserId: "owner-seller-concurrent" } as const;
+      const actor = { providerId: "provider-seller-synthetic", actorId: "owner-seller-synthetic" } as const;
+      const concurrentActor = { providerId: "provider-seller-concurrent", actorId: "owner-seller-concurrent" } as const;
       await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [actor.providerId]);
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ($1,$2,'OWNER')", [actor.providerId, actor.nihoUserId]);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ($1,$2,'OWNER')", [actor.providerId, actor.actorId]);
       await pool.query(
         `INSERT INTO experience_host_seller_profiles
           (provider_id,legacy_provider_id,provider_display_name,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
          VALUES ($1,'legacy-seller-synthetic','Synthetic Provider',$2,'acct_SellerSynthetic','Synthetic Legal Seller')`,
-        [actor.providerId, actor.nihoUserId],
+        [actor.providerId, actor.actorId],
       );
       await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [concurrentActor.providerId]);
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ($1,$2,'OWNER')", [concurrentActor.providerId, concurrentActor.nihoUserId]);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ($1,$2,'OWNER')", [concurrentActor.providerId, concurrentActor.actorId]);
       await pool.query(
         `INSERT INTO experience_host_seller_profiles
           (provider_id,legacy_provider_id,provider_display_name,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
          VALUES ($1,'legacy-seller-concurrent','Concurrent Provider',$2,'acct_SellerConcurrent','Concurrent Legal Seller')`,
-        [concurrentActor.providerId, concurrentActor.nihoUserId],
+        [concurrentActor.providerId, concurrentActor.actorId],
       );
       const repository = new ProviderSellerDisclosureRepository(pool);
       assert.deepEqual(await repository.getForOwner(actor), { sellerDisplayName: "Synthetic Legal Seller", disclosure: null });
@@ -93,15 +93,15 @@ describe("provider seller disclosure persistence", { skip: databaseUrl === undef
            (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,
             seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
          VALUES ($1,'product-seller','synthetic-seller-page','PUBLISHED','Synthetic seller page','{}','JPY',5000,'synthetic-terms',$2,'acct_SellerSynthetic','Synthetic Legal Seller')`,
-        [actor.providerId, actor.nihoUserId],
+        [actor.providerId, actor.actorId],
       );
       const publication = await pool.query<{ id: string }>(
         `INSERT INTO experience_product_publications
            (provider_id,product_id,draft_version,slug,public_title,content,currency,unit_amount,cancellation_terms_ref,
-            seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_niho_user_id,sale_terms_version,sale_terms_snapshot)
+            seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_actor_id,sale_terms_version,sale_terms_snapshot)
          VALUES ($1,'product-seller',1,'synthetic-seller-page','Synthetic seller page','{}','JPY',5000,'synthetic-terms',$2,
                  'acct_SellerSynthetic','Synthetic Legal Seller','publication-v1',$2,1,'{"fixture":true}'::jsonb) RETURNING id::text`,
-        [actor.providerId, actor.nihoUserId],
+        [actor.providerId, actor.actorId],
       );
       await pool.query(
         `INSERT INTO experience_product_publication_states
@@ -140,9 +140,9 @@ describe("provider seller disclosure persistence", { skip: databaseUrl === undef
       await pool.query("UPDATE experience_product_publication_states SET self_stopped_at=clock_timestamp() WHERE provider_id=$1", [actor.providerId]);
       assert.equal(await repository.getPublicBySlug("synthetic-seller-page"), null);
       await pool.query("UPDATE experience_product_publication_states SET self_stopped_at=NULL WHERE provider_id=$1", [actor.providerId]);
-      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND niho_user_id=$2", [actor.providerId, actor.nihoUserId]);
+      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND member_identity_id=$2", [actor.providerId, actor.actorId]);
       assert.equal(await repository.getPublicBySlug("synthetic-seller-page"), null);
-      await pool.query("UPDATE provider_memberships SET active=true WHERE provider_id=$1 AND niho_user_id=$2", [actor.providerId, actor.nihoUserId]);
+      await pool.query("UPDATE provider_memberships SET active=true WHERE provider_id=$1 AND member_identity_id=$2", [actor.providerId, actor.actorId]);
       await pool.query("UPDATE experience_host_seller_profiles SET seller_display_name='Different Legal Seller' WHERE provider_id=$1", [actor.providerId]);
       assert.equal(await repository.getPublicBySlug("synthetic-seller-page"), null);
       await pool.query("UPDATE experience_host_seller_profiles SET seller_display_name='Synthetic Legal Seller' WHERE provider_id=$1", [actor.providerId]);

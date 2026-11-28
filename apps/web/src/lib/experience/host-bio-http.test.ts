@@ -21,7 +21,7 @@ vi.mock("@/lib/translation/anthropic", () => ({ anthropicTranslator: () => mocks
 
 import { deleteHostBio, getHostBio, putHostBio, translateHostBio } from "./host-bio-http";
 
-const actor = { providerId: "provider-private", nihoUserId: "user-private" };
+const actor = { providerId: "provider-private", actorId: "user-private" };
 const CONSENT = "host-bio-save-publishes-v2";
 const state = { version: 1, bioJa: "鎌倉で茶道を教えています。", bioEn: null, englishConfirmed: false, consentVersion: CONSENT, updatedAtUtc: "2026-11-06T00:00:00.000Z" };
 const empty = { version: 0, bioJa: null, bioEn: null, englishConfirmed: false, consentVersion: null, updatedAtUtc: null };

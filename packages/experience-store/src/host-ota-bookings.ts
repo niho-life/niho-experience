@@ -94,13 +94,13 @@ const DAY_MS = 86_400_000;
 /** The products the actor may read the OTA bookings of: every one (null) for the OWNER, else the operator's grants. */
 async function readableProducts(client: PoolClient, actor: HostActor): Promise<readonly string[] | null> {
   assertStoreIdentifier(actor.providerId, "actor.providerId");
-  assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actor.actorId");
   if (await calendarMembershipRole(client, actor, ["OWNER"]) === "OWNER") return null;
   const grants = await client.query<DbRow>(
     `SELECT product_id FROM product_operator_grants
-      WHERE provider_id=$1 AND niho_user_id=$2 AND active=true AND (expires_at IS NULL OR expires_at>clock_timestamp())
+      WHERE provider_id=$1 AND operator_identity_id=$2 AND active=true AND (expires_at IS NULL OR expires_at>clock_timestamp())
       ORDER BY product_id FOR SHARE`,
-    [actor.providerId, actor.nihoUserId],
+    [actor.providerId, actor.actorId],
   );
   if (grants.rows.length === 0) throw new StoreAccessDeniedError();
   return grants.rows.map((row) => String(row.product_id));
@@ -281,7 +281,7 @@ export class HostOtaBookings {
            SET status = EXCLUDED.status, recorded_by = EXCLUDED.recorded_by,
                version = external_reservation_attendance.version + 1, updated_at = clock_timestamp()
            WHERE external_reservation_attendance.status <> EXCLUDED.status`,
-        [row.host_ref, actor.providerId, status, actor.nihoUserId],
+        [row.host_ref, actor.providerId, status, actor.actorId],
       );
       return { outcome: "RECORDED", status: await current() };
     });

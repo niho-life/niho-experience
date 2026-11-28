@@ -52,14 +52,14 @@ export interface PayoutAccountConsentWithdrawal {
 const CONNECT_ACCOUNT = /^acct_[A-Za-z0-9]{8,250}$/;
 const CONTROL = /[\p{Cc}\p{Cf}]/u;
 const CONSENT_LOCK_SEED = 73;
-const CONSENT_COLUMNS = "stripe_connect_account_ref,consent_version,consented_at,consented_by_niho_user_id";
+const CONSENT_COLUMNS = "stripe_connect_account_ref,consent_version,consented_at,consented_by_actor_id";
 
 function consentFromRow(row: DbRow): PayoutAccountConsent {
   return {
     stripeConnectAccountRef: String(row.stripe_connect_account_ref),
     consentVersion: String(row.consent_version),
     consentedAtUtc: isoValue(row, "consented_at"),
-    consentedByHostAccountId: String(row.consented_by_niho_user_id),
+    consentedByHostAccountId: String(row.consented_by_actor_id),
   };
 }
 
@@ -67,7 +67,7 @@ function validActor(actor: HostActor): void {
   if (typeof actor?.providerId !== "string") throw new StoreValidationError("actor.providerId must be a stable 1-256 character identifier.");
   assertStoreIdentifier(actor.providerId, "actor.providerId");
   // A NIHO user is never this consent's actor.
-  if (!isHostAccountId(actor.nihoUserId)) throw new StoreAccessDeniedError();
+  if (!isHostAccountId(actor.actorId)) throw new StoreAccessDeniedError();
 }
 
 function now(value: unknown): string {
@@ -96,10 +96,10 @@ async function lockConsents(client: PoolClient, providerId: string): Promise<voi
 async function requireHostAccountOwner(client: PoolClient, actor: HostActor): Promise<void> {
   const owner = await client.query(
     `SELECT 1 FROM provider_memberships membership
-       JOIN host_accounts account ON account.id=membership.niho_user_id AND account.status='ACTIVE'
-      WHERE membership.provider_id=$1 AND membership.niho_user_id=$2 AND membership.active=true AND membership.role='OWNER'
+       JOIN host_accounts account ON account.id=membership.member_identity_id AND account.status='ACTIVE'
+      WHERE membership.provider_id=$1 AND membership.member_identity_id=$2 AND membership.active=true AND membership.role='OWNER'
       FOR SHARE OF membership,account`,
-    [actor.providerId, actor.nihoUserId],
+    [actor.providerId, actor.actorId],
   );
   if ((owner.rowCount ?? 0) === 0) throw new StoreAccessDeniedError();
 }
@@ -124,8 +124,8 @@ async function countingConsent(client: PoolClient, providerId: string, account: 
   const found = await client.query<DbRow>(
     `SELECT ${CONSENT_COLUMNS} FROM provider_payout_account_consents consent
       JOIN provider_memberships owner ON owner.provider_id=consent.provider_id
-        AND owner.niho_user_id=consent.consented_by_niho_user_id AND owner.active=true AND owner.role='OWNER'
-      JOIN host_accounts owner_account ON owner_account.id=owner.niho_user_id AND owner_account.status='ACTIVE'
+        AND owner.member_identity_id=consent.consented_by_actor_id AND owner.active=true AND owner.role='OWNER'
+      JOIN host_accounts owner_account ON owner_account.id=owner.member_identity_id AND owner_account.status='ACTIVE'
       WHERE consent.provider_id=$1 AND consent.revoked_at IS NULL AND consent.stripe_connect_account_ref=$2
       ${lockOwner ? "FOR SHARE OF owner, owner_account" : ""}`,
     [providerId, account],
@@ -178,23 +178,23 @@ export async function recordPayoutConsentIn(
     [actor.providerId],
   );
   const row = active.rows[0];
-  if (row && row.stripe_connect_account_ref === account && row.consent_version === version && row.consented_by_niho_user_id === actor.nihoUserId) {
+  if (row && row.stripe_connect_account_ref === account && row.consent_version === version && row.consented_by_actor_id === actor.actorId) {
     return { outcome: "UNCHANGED", consent: consentFromRow(row) };
   }
   if (row) {
     await client.query(
       `UPDATE provider_payout_account_consents
-          SET revoked_at=GREATEST($2::timestamptz,consented_at),revoked_by_niho_user_id=$3
+          SET revoked_at=GREATEST($2::timestamptz,consented_at),revoked_by_actor_id=$3
         WHERE id=$1 AND revoked_at IS NULL`,
-      [row.id, at, actor.nihoUserId],
+      [row.id, at, actor.actorId],
     );
   }
   const inserted = await client.query<DbRow>(
     `INSERT INTO provider_payout_account_consents
-       (id,provider_id,stripe_connect_account_ref,consent_version,consented_by_niho_user_id,consented_at)
+       (id,provider_id,stripe_connect_account_ref,consent_version,consented_by_actor_id,consented_at)
      VALUES ($1::uuid,$2,$3,$4,$5,$6::timestamptz)
      RETURNING ${CONSENT_COLUMNS}`,
-    [randomUUID(), actor.providerId, account, version, actor.nihoUserId, at],
+    [randomUUID(), actor.providerId, account, version, actor.actorId, at],
   );
   return { outcome: "RECORDED", consent: consentFromRow(inserted.rows[0]!) };
 }
@@ -251,9 +251,9 @@ export class ProviderPayoutAccountConsents {
       await requireHostAccountOwner(client, actor);
       const revoked = await client.query(
         `UPDATE provider_payout_account_consents
-            SET revoked_at=GREATEST($2::timestamptz,consented_at),revoked_by_niho_user_id=$3
+            SET revoked_at=GREATEST($2::timestamptz,consented_at),revoked_by_actor_id=$3
           WHERE provider_id=$1 AND revoked_at IS NULL`,
-        [actor.providerId, at, actor.nihoUserId],
+        [actor.providerId, at, actor.actorId],
       );
       if ((revoked.rowCount ?? 0) === 0) return { outcome: "NONE", stoppedPublications: 0 };
       const stopped = await client.query<{ product_id: string; booking_publication_id: string | number; version: string | number; selling: boolean }>(
@@ -272,7 +272,7 @@ export class ProviderPayoutAccountConsents {
       for (const row of stopped.rows) {
         if (row.selling) {
           await recordBookingEvent(client, { providerId: actor.providerId, productId: row.product_id, version: Number(row.version) },
-            Number(row.booking_publication_id), "STOPPED", "CONSENT_REVOKED", actor.nihoUserId);
+            Number(row.booking_publication_id), "STOPPED", "CONSENT_REVOKED", actor.actorId);
         }
       }
       // The external channel slots of the stopped products close too.

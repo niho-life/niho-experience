@@ -48,10 +48,10 @@ async function owner(pool: Pool, providerId = PROVIDER, email = "direct-owner@ex
   await seedNotificationAddresses(pool, hostAccountId);
   await pool.query(
     `INSERT INTO experience_provider_public_profiles
-       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_niho_user_id)
+       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_actor_id)
      VALUES ($1,'合成の主催者','Synthetic Host','PERSON','host-terms-synthetic-v1',clock_timestamp(),'OWNER',$2,NULL) ON CONFLICT DO NOTHING`,
     [providerId, hostAccountId]);
-  return { providerId, nihoUserId: hostAccountId };
+  return { providerId, actorId: hostAccountId };
 }
 
 async function saveDisclosure(pool: Pool, actor: HostActor, name = NAME) {
@@ -155,7 +155,7 @@ describe("reserving a row by purpose", { skip }, () => {
       // A withdrawn consent is still history: NIHO still sends what it took.
       await pool.query(
         `INSERT INTO provider_agent_sales_consents (id,provider_id,seller_ref,consent_version,consented_by_host_account_id,consented_at,revoked_at,revoked_by_host_account_id)
-         VALUES ($1,$2,$3,'v1',$4,clock_timestamp(),clock_timestamp(),$4)`, [randomUUID(), PROVIDER, `agt_${"b".repeat(32)}`, actor.nihoUserId]);
+         VALUES ($1,$2,$3,'v1',$4,clock_timestamp(),clock_timestamp(),$4)`, [randomUUID(), PROVIDER, `agt_${"b".repeat(32)}`, actor.actorId]);
       assert.equal(await store.agentSalesHistoryExists(PROVIDER), true);
       assert.equal((await store.reserve(actor, { creationParams: params("payout") })).created, true);
       await assert.rejects(() => store.reserve(actor, { creationParams: params("direct"), purpose: "DIRECT" }), conflict("SELLER_EXISTS"));
@@ -178,7 +178,7 @@ describe("reserving a row by purpose", { skip }, () => {
       await assert.rejects(() => store.reserve(actor, { creationParams: params("payout") }), conflict("SELLER_EXISTS"));
       await pool.query(
         `INSERT INTO provider_agent_sales_consents (id,provider_id,seller_ref,consent_version,consented_by_host_account_id,consented_at)
-         VALUES ($1,$2,$3,'v1',$4,clock_timestamp())`, [randomUUID(), PROVIDER, `agt_${"e".repeat(32)}`, actor.nihoUserId]);
+         VALUES ($1,$2,$3,'v1',$4,clock_timestamp())`, [randomUUID(), PROVIDER, `agt_${"e".repeat(32)}`, actor.actorId]);
       assert.deepEqual(await store.payoutBlock(PROVIDER), { current: null });
       assert.equal((await store.reserve(actor, { creationParams: params("payout") })).created, true);
     });
@@ -257,9 +257,9 @@ describe("registering the seller from the host's own account", { skip }, () => {
       // Not an OWNER, and not a host account.
       const accounts = new HostAccounts(pool);
       const editor = await accounts.provisionHostAccount({ email: "direct-editor@example.test", nowUtc: new Date().toISOString() });
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,'EDITOR',true)", [PROVIDER, editor.hostAccountId]);
-      await assert.rejects(() => register(pool, { providerId: PROVIDER, nihoUserId: editor.hostAccountId }), StoreAccessDeniedError);
-      await assert.rejects(() => register(pool, { providerId: PROVIDER, nihoUserId: "niho-user-1" }), StoreAccessDeniedError);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'EDITOR',true)", [PROVIDER, editor.hostAccountId]);
+      await assert.rejects(() => register(pool, { providerId: PROVIDER, actorId: editor.hostAccountId }), StoreAccessDeniedError);
+      await assert.rejects(() => register(pool, { providerId: PROVIDER, actorId: "niho-user-1" }), StoreAccessDeniedError);
       await assert.rejects(() => register(pool, actor, { consentVersion: " " }), /consentVersion/);
       await assert.rejects(() => register(pool, actor, { stripeConnectAccountRef: "acct_x" }), /stripeConnectAccountRef/);
       await noProfile();

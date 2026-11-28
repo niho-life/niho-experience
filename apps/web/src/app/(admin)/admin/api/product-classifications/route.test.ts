@@ -56,7 +56,7 @@ describe("Admin product classifications (#529)", () => {
     const items = [{ providerId: "p1", productId: "a", classification: value, expected: { category: null, area: null, companions: [], occasions: [] } }];
     state.repository.adminSave.mockResolvedValue(1);
     expect(await (await PUT(put({ items }))).json()).toEqual({ saved: 1 });
-    expect(state.repository.adminSave).toHaveBeenCalledWith({ nihoUserId: "admin-synthetic" }, items);
+    expect(state.repository.adminSave).toHaveBeenCalledWith({ actorId: "admin-synthetic" }, items);
     state.repository.adminSave.mockRejectedValue(new StoreConflictError("changed"));
     const refused = await PUT(put({ items }));
     expect(refused.status).toBe(409);
@@ -68,7 +68,7 @@ describe("Admin product classifications (#529)", () => {
     state.repository.adminSave.mockResolvedValue(2);
     const items = [{ providerId: "p1", productId: "a", classification: value }, { providerId: "p1", productId: "b", classification: value }];
     expect(await (await PUT(put({ items }))).json()).toEqual({ saved: 2 });
-    expect(state.repository.adminSave).toHaveBeenCalledWith({ nihoUserId: "admin-synthetic" }, items);
+    expect(state.repository.adminSave).toHaveBeenCalledWith({ actorId: "admin-synthetic" }, items);
     expect((await PUT(put({ items, extra: 1 }))).status).toBe(400);
     expect((await PUT(put({ items: [{ providerId: "p1", productId: "a" }] }))).status).toBe(400);
     expect((await PUT(put({ items: [{ ...items[0], updatedBy: "x" }] }))).status).toBe(400);

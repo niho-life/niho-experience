@@ -146,7 +146,7 @@ export class BookingAttendance {
                version = booking_attendance.version + 1, updated_at = clock_timestamp()
            WHERE booking_attendance.status <> EXCLUDED.status
          RETURNING version`,
-        [actor.providerId, booking.id, status, actor.nihoUserId],
+        [actor.providerId, booking.id, status, actor.actorId],
       );
       if (changed.rows[0]) {
         // A corrected mark supersedes an unsent invitation from the previous attendance version.

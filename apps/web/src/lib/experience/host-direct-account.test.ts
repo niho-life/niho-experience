@@ -4,7 +4,7 @@ import { applyAccountUpdated, startPayoutOnboarding, type PayoutOnboardingDeps, 
 import { loadDirectScreenState, refreshDirectOnboardingLink, registerDirectSeller, startDirectOnboarding, type DirectAccountDeps } from "./host-direct-account";
 
 /* 自分の Stripe アカウント (#726, 3c-1): the flow with a fake store and a stub Stripe. No real Stripe, synthetic data only. */
-const ACTOR = { providerId: "provider-synthetic", nihoUserId: `hst_${"a".repeat(32)}` };
+const ACTOR = { providerId: "provider-synthetic", actorId: `hst_${"a".repeat(32)}` };
 const NOW = new Date("2026-11-28T03:00:00.000Z");
 const ACCOUNT = "acct_SampleDirect0001";
 const LINK = "https://connect.stripe.com/setup/e/acct_SampleDirect0001/abc";
@@ -27,9 +27,9 @@ function fakeStore(initial: ConnectAccountRecord | null = null, options: { selle
   const store: PayoutOnboardingStore = {
     reserve: vi.fn(async (actor, input) => {
       if (options.seller) throw new StoreConflictError("SELLER_EXISTS");
-      if (actor.nihoUserId !== ACTOR.nihoUserId) throw new StoreAccessDeniedError();
+      if (actor.actorId !== ACTOR.actorId) throw new StoreAccessDeniedError();
       if (row) return { account: row, created: false };
-      row = { id: input.id!, providerId: actor.providerId, purpose: input.purpose ?? "PAYOUT", stripeAccountRef: null, creationParams: input.creationParams, createdByHostAccountId: actor.nihoUserId, createdAtUtc: NOW.toISOString(), retiredAtUtc: null };
+      row = { id: input.id!, providerId: actor.providerId, purpose: input.purpose ?? "PAYOUT", stripeAccountRef: null, creationParams: input.creationParams, createdByHostAccountId: actor.actorId, createdAtUtc: NOW.toISOString(), retiredAtUtc: null };
       return { account: row, created: true };
     }),
     recordAccountRef: vi.fn(async (_actor, id, ref) => {
@@ -90,7 +90,7 @@ describe("startDirectOnboarding", () => {
   });
 
   it("finds an old unfinished creation by its metadata (purpose direct) and never creates another", async () => {
-    const old: ConnectAccountRecord = { id: "123e4567-e89b-42d3-a456-426614174000", providerId: ACTOR.providerId, purpose: "DIRECT", stripeAccountRef: null, creationParams: {}, createdByHostAccountId: ACTOR.nihoUserId, createdAtUtc: new Date(NOW.getTime() - 25 * 3_600_000).toISOString(), retiredAtUtc: null };
+    const old: ConnectAccountRecord = { id: "123e4567-e89b-42d3-a456-426614174000", providerId: ACTOR.providerId, purpose: "DIRECT", stripeAccountRef: null, creationParams: {}, createdByHostAccountId: ACTOR.actorId, createdAtUtc: new Date(NOW.getTime() - 25 * 3_600_000).toISOString(), retiredAtUtc: null };
     const stripe = okStripe();
     expect(await startDirectOnboarding(ACTOR, deps(fakeStore(old).store, stripe))).toEqual({ kind: "failed", outcome: "directReview" });
     stripe.accounts.list.mockResolvedValue({ data: [stripeAccount({ metadata: { provider_id: ACTOR.providerId, creation_id: old.id, source: "niho-experience", purpose: "payout" } })], has_more: false });
@@ -102,7 +102,7 @@ describe("startDirectOnboarding", () => {
 
   it("tells a seller, a stranger and a failure apart", async () => {
     expect(await startDirectOnboarding(ACTOR, deps(fakeStore(null, { seller: true }).store, okStripe()))).toEqual({ kind: "failed", outcome: "directSeller" });
-    expect(await startDirectOnboarding({ ...ACTOR, nihoUserId: `hst_${"b".repeat(32)}` }, deps(fakeStore().store, okStripe()))).toEqual({ kind: "failed", outcome: "directForbidden" });
+    expect(await startDirectOnboarding({ ...ACTOR, actorId: `hst_${"b".repeat(32)}` }, deps(fakeStore().store, okStripe()))).toEqual({ kind: "failed", outcome: "directForbidden" });
     const broken = okStripe();
     broken.accounts.create.mockRejectedValue(new Error("down"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);

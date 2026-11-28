@@ -209,7 +209,7 @@ export async function publicationHostBoundary(
       return { ok: false, response: error("SELLER_IDENTITY_MISMATCH", 403) };
     }
 
-    const actor: HostActor = { providerId: provider.providerId, nihoUserId: identity.data.nihoUserId };
+    const actor: HostActor = { providerId: provider.providerId, actorId: identity.data.nihoUserId };
     // An operation that needs no sale (the host bio, #709) is membership only, as on the Experience account path: no
     // payout account lookup at NIHO, so an unreachable or unready account never blocks it.
     if (sales === "none") return { ok: true, value: { actor, role: "OWNER", provider: null, readiness: null } };

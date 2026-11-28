@@ -68,7 +68,7 @@ describe("publication FAQ authoring validation", () => {
       connect: () => { throw new Error("database reached"); },
       query: () => { throw new Error("database reached"); },
     } as never);
-    const actor = { providerId: "provider-synthetic", nihoUserId: "owner-synthetic" } as const;
+    const actor = { providerId: "provider-synthetic", actorId: "owner-synthetic" } as const;
     const draft = (content: Record<string, unknown>) => ({ slug: "synthetic-tea", publicTitle: TITLE, content: content as never, currency: "JPY", unitAmount: 4000 });
     const blank = [{ question: "Q", answer: " " }];
     await assert.rejects(repository.createDraft(actor, draft({ ...englishContent, faq: blank })), StoreValidationError);

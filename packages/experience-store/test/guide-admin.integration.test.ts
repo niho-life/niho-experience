@@ -16,7 +16,7 @@ const baseMigrations = [
 
 const command = (suffix: string) => ({
   idempotencyKey: `00000000-0000-4000-8000-${suffix.padStart(12, "0")}`,
-  actorNihoUserId: "admin-synthetic",
+  actorId: "admin-synthetic",
 });
 
 describe("PostgreSQL guide administration", { skip: databaseUrl === undefined }, () => {
@@ -31,7 +31,7 @@ describe("PostgreSQL guide administration", { skip: databaseUrl === undefined },
         await pool.query(await readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
       }
       await pool.query(
-        `INSERT INTO guide_writer_grants (niho_user_id, granted_by_niho_user_id)
+        `INSERT INTO guide_writer_grants (niho_user_id, granted_by_actor_id)
          VALUES ('writer-legacy','admin-legacy')`,
       );
       await pool.query(

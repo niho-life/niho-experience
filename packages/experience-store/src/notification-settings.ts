@@ -59,7 +59,7 @@ const SELECT_ROWS = "SELECT notification_key, enabled FROM provider_notification
 /** A current OWNER, not capped below OWNER by NIHO and not a product operator. */
 async function requireOwner(client: PoolClient, actor: HostActor): Promise<void> {
   assertStoreIdentifier(actor.providerId, "actor.providerId");
-  assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actor.actorId");
   if (await calendarMembershipRole(client, actor, ["OWNER"]) !== "OWNER") throw new StoreAccessDeniedError();
 }
 
@@ -89,13 +89,13 @@ export class ProviderNotificationSettings {
       await requireOwner(client, actor);
       for (const [key, enabled] of entries) {
         await client.query(
-          `INSERT INTO provider_notification_preferences (provider_id, notification_key, enabled, updated_by_niho_user_id)
+          `INSERT INTO provider_notification_preferences (provider_id, notification_key, enabled, updated_by_actor_id)
            VALUES ($1, $2, $3, $4)
            ON CONFLICT (provider_id, notification_key) DO UPDATE
               SET enabled = EXCLUDED.enabled,
-                  updated_by_niho_user_id = EXCLUDED.updated_by_niho_user_id,
+                  updated_by_actor_id = EXCLUDED.updated_by_actor_id,
                   updated_at = clock_timestamp()`,
-          [actor.providerId, key, enabled, actor.nihoUserId],
+          [actor.providerId, key, enabled, actor.actorId],
         );
       }
       return items((await client.query<DbRow>(SELECT_ROWS, [actor.providerId])).rows);

@@ -95,14 +95,14 @@ export class PeopleListingRepository {
                 listing.name_ja AS legacy_name,member.role
            FROM experience_people_listings listing
            LEFT JOIN provider_memberships member
-             ON member.provider_id=listing.provider_id AND member.niho_user_id=listing.member_id
+             ON member.provider_id=listing.provider_id AND member.member_identity_id=listing.member_id
             AND member.active AND member.role IN ('OWNER','COHOST')
           UNION ALL
-         SELECT NULL,member.provider_id,member.niho_user_id,NULL,NULL,NULL,NULL,NULL,member.role
+         SELECT NULL,member.provider_id,member.member_identity_id,NULL,NULL,NULL,NULL,NULL,member.role
            FROM provider_memberships member
           WHERE member.active AND member.role IN ('OWNER','COHOST')
             AND NOT EXISTS (SELECT 1 FROM experience_people_listings listing
-                 WHERE listing.provider_id=member.provider_id AND listing.member_id=member.niho_user_id)
+                 WHERE listing.provider_id=member.provider_id AND listing.member_id=member.member_identity_id)
        )
        SELECT people.*,COALESCE(provider.public_display_name,people.provider_id) AS provider_name,
               published.name_ja,
@@ -142,7 +142,7 @@ export class PeopleListingRepository {
       if (!provider.rowCount) throw new StoreNotFoundError("The provider was not found.");
       if (target.memberId !== null) {
         const member = await client.query(
-          "SELECT 1 FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2 AND active AND role IN ('OWNER','COHOST') FOR SHARE",
+          "SELECT 1 FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2 AND active AND role IN ('OWNER','COHOST') FOR SHARE",
           [target.providerId, target.memberId],
         );
         if (!member.rowCount) throw new StoreValidationError("The member must be a current OWNER or co-host.");
@@ -152,7 +152,7 @@ export class PeopleListingRepository {
         if (listingId === null) {
           if (target.memberId === null) throw new StoreValidationError("A member is required for a new listing.");
           await client.query(
-            `INSERT INTO experience_people_listings (id,provider_id,member_id,slug,sort_order,updated_by_admin_niho_user_id)
+            `INSERT INTO experience_people_listings (id,provider_id,member_id,slug,sort_order,updated_by_admin_actor_id)
              VALUES ($1,$2,$3,$4,$5,$6)`, [id, target.providerId, target.memberId, slug, sortOrder, adminId],
           );
         } else {
@@ -170,14 +170,14 @@ export class PeopleListingRepository {
               `INSERT INTO experience_provider_member_profiles
                  (provider_id,member_id,name_ja,content_ja,photo_provider_id,photo_asset_id,photo_alt_ja,photo_credit,updated_at,updated_by,updated_by_kind)
                SELECT provider_id,$2,name_ja,jsonb_build_object('role',role_ja,'area',area_ja,'quote',quote_ja,'intro',intro_ja),
-                      photo_provider_id,photo_asset_id,photo_alt_ja,photo_credit,updated_at,updated_by_admin_niho_user_id,'ADMIN'
+                      photo_provider_id,photo_asset_id,photo_alt_ja,photo_credit,updated_at,updated_by_admin_actor_id,'ADMIN'
                  FROM experience_people_listings WHERE id=$1
                ON CONFLICT DO NOTHING`, [id, target.memberId],
             );
           }
           await client.query(
             `UPDATE experience_people_listings
-                SET member_id=$3,slug=$4,sort_order=$5,updated_by_admin_niho_user_id=$6,version=version+1,updated_at=clock_timestamp()
+                SET member_id=$3,slug=$4,sort_order=$5,updated_by_admin_actor_id=$6,version=version+1,updated_at=clock_timestamp()
               WHERE id=$1 AND provider_id=$2`, [id, target.providerId, target.memberId, slug, sortOrder, adminId],
           );
         }

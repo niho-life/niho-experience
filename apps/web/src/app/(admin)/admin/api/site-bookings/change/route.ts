@@ -10,5 +10,5 @@ export async function POST(request: Request): Promise<Response> {
   if (!adminMutationAllowed(request)) return bookingEmpty(403);
   const session = await loadAdminHttpSession();
   if (session.status !== "ok") return bookingEmpty(session.status === "error" ? 503 : 401);
-  return operatorBookingChange(request, { kind: "support", actor: { nihoUserId: session.actor.id } });
+  return operatorBookingChange(request, { kind: "support", actor: { actorId: session.actor.id } });
 }

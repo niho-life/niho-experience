@@ -85,7 +85,7 @@ import { GET as readBookingGuide, PUT as saveBookingGuide } from "@/app/(host)/h
 import { POST as translateProduct } from "@/app/(host)/host/api/products/[productId]/translation/route";
 import { publicationManuscriptFingerprint } from "@niho-experience/experience-store";
 
-const actor = { providerId: "provider-private", nihoUserId: "niho-user-private" };
+const actor = { providerId: "provider-private", actorId: "niho-user-private" };
 const hostContext = {
   actor,
   provider: { providerId: "provider-private", legacyProviderId: "legacy-provider-private", providerDisplayName: "Panasonic", sellerNihoAccountRef: "niho-user-private", stripeConnectAccountRef: "acct_PRIVATE", sellerDisplayName: "Panasonic" },

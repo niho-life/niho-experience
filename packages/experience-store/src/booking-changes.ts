@@ -304,8 +304,8 @@ interface LocatedBooking {
 }
 
 function operatorRef(access: Exclude<ChangeAccess, { readonly kind: "GUEST" }>): string {
-  assertStoreIdentifier(access.actor.nihoUserId, "actor.nihoUserId");
-  return access.actor.nihoUserId;
+  assertStoreIdentifier(access.actor.actorId, "actor.actorId");
+  return access.actor.actorId;
 }
 
 async function locateAccess(pool: Pool, access: ChangeAccess): Promise<LocatedBooking | null> {
@@ -582,13 +582,13 @@ export class BookingChanges {
            ON CONFLICT (provider_id, booking_id) DO UPDATE
            SET revision=experience_support_cases.revision+1,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()
            RETURNING revision`,
-          [booking.providerId, booking.rowId, access.actor.nihoUserId],
+          [booking.providerId, booking.rowId, access.actor.actorId],
         );
         await client.query(
           `INSERT INTO experience_support_case_events
              (id,provider_id,booking_id,actor_admin_user_id,event_type,revision,command_id,action,outcome)
            VALUES ($1::uuid,$2,$3::bigint,$4,'SUPPORT_ACTION',$5,$6::uuid,'SUPPORT_CHANGE','OK')`,
-          [randomUUID(), booking.providerId, booking.rowId, access.actor.nihoUserId, caseRevision.rows[0]!.revision, input.commandId],
+          [randomUUID(), booking.providerId, booking.rowId, access.actor.actorId, caseRevision.rows[0]!.revision, input.commandId],
         );
       }
       return done("OK", { changeNumber, changeId });

@@ -214,7 +214,7 @@ export async function readHostPayout(
     if (identity.status !== "ok") return { status: "error" };
     const repository = experiencePublicationRepository();
     if (!repository) return { status: "error" };
-    const mapping = await repository.currentOwnerSellerProfile(identity.nihoUserId);
+    const mapping = await repository.currentOwnerSellerProfile(identity.actorId);
     if (mapping.kind !== "ready" || mapping.profile.providerId !== provider.id || mapping.profile.legacyProviderId !== provider.legacyProviderId) return { status: "error" };
     const reason = readiness.data.stripeAccountId === mapping.profile.stripeConnectAccountRef
       ? readiness.data.readiness.reason

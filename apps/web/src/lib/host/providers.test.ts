@@ -4,7 +4,7 @@ import { hasOwnerMembership, nihoIdOrNull, providerRoleLabel, selectProvider, to
 const provider = (fields: Partial<HostProvider> = {}): HostProvider => ({
   id: "experience-provider-1",
   legacyProviderId: "niho-legacy-provider-1",
-  nihoUserId: "current-niho-user-1",
+  actorId: "current-niho-user-1",
   displayName: "合成の台所",
   memberRole: "OWNER",
   ...fields,

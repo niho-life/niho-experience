@@ -66,7 +66,7 @@ export async function loadGooglePropagationAuthority(
             wa.version AS current_assignment_version,
             b.mapping_version AS current_binding_mapping_version,b.connection_generation AS current_connection_generation,
             b.binding_version AS current_binding_version,b.opaque_calendar_id,c.granted_scopes,
-            (m.niho_user_id IS NOT NULL) AS current_owner,
+            (m.member_identity_id IS NOT NULL) AS current_owner,
             EXISTS (SELECT 1 FROM provider_google_calendars pgc WHERE pgc.opaque_calendar_id=b.opaque_calendar_id)
               OR EXISTS (SELECT 1 FROM resource_google_calendars rgc WHERE rgc.opaque_calendar_id=b.opaque_calendar_id)
               OR EXISTS (SELECT 1 FROM provider_google_connections pic
@@ -88,7 +88,7 @@ export async function loadGooglePropagationAuthority(
        LEFT JOIN provider_google_connections c ON c.provider_id=w.provider_id
          AND c.connection_generation=b.connection_generation
        LEFT JOIN provider_memberships m ON m.provider_id=c.provider_id
-         AND m.niho_user_id=c.connected_by_niho_user_id AND m.active=true AND m.role='OWNER'
+         AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER'
       WHERE w.delivery_id=$1::uuid ${lockWait ? "FOR UPDATE OF w" : ""}`,
     [deliveryId],
   );

@@ -92,7 +92,7 @@ describe("POST /host/api/direct-account/onboarding", () => {
     expect(response.headers.get("location")).toBe(STRIPE);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-    expect(state.start).toHaveBeenCalledWith({ providerId: "provider-a", nihoUserId: HOST }, state.deps);
+    expect(state.start).toHaveBeenCalledWith({ providerId: "provider-a", actorId: HOST }, state.deps);
   });
 
   it("refuses a cross-site post, an unexpected query, and a missing sign-in", async () => {
@@ -154,7 +154,7 @@ describe("POST /host/api/direct-account/seller", () => {
     expect(response.headers.get("location")).toBe("/host/settings?providerId=provider-a&payout=directRegistered#settings-payout");
     expect(state.register).toHaveBeenCalledTimes(1);
     const [actor, , input] = state.register.mock.calls[0]!;
-    expect(actor).toEqual({ providerId: "provider-a", nihoUserId: HOST });
+    expect(actor).toEqual({ providerId: "provider-a", actorId: HOST });
     expect(input).toEqual({ accountLast4: "0001", consentVersion: "consent-v1" });
   });
 

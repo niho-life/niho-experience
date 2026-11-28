@@ -52,15 +52,15 @@ function email(value: unknown, path: string): string {
 
 const optionalText = (value: unknown): string | null => (typeof value === "string" && value.length > 0 ? value : null);
 
-async function readAddress(db: Pool | PoolClient, nihoUserId: string): Promise<HostNotificationAddress> {
+async function readAddress(db: Pool | PoolClient, hostIdentityId: string): Promise<HostNotificationAddress> {
   const result = await db.query<DbRow>(
     `SELECT a.login_email, a.override_email,
             (SELECT c.email FROM host_notification_address_confirmations c
-              WHERE c.niho_user_id = $1 AND ${OPEN_REQUEST("c")}
+              WHERE c.host_identity_id = $1 AND ${OPEN_REQUEST("c")}
               ORDER BY c.created_at DESC, c.id LIMIT 1) AS pending_email
-       FROM (SELECT $1::text AS niho_user_id) u
-       LEFT JOIN host_notification_addresses a ON a.niho_user_id = u.niho_user_id`,
-    [nihoUserId],
+       FROM (SELECT $1::text AS host_identity_id) u
+       LEFT JOIN host_notification_addresses a ON a.host_identity_id = u.host_identity_id`,
+    [hostIdentityId],
   );
   const row = result.rows[0] ?? {};
   const loginEmail = optionalText(row.login_email);
@@ -69,28 +69,28 @@ async function readAddress(db: Pool | PoolClient, nihoUserId: string): Promise<H
 }
 
 /** One person's changes in order (a request, a confirmation, 戻す): the rate limit counts within it. */
-async function lockPerson(client: PoolClient, nihoUserId: string): Promise<void> {
-  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('host-notification-address:' || $1, 0))", [nihoUserId]);
+async function lockPerson(client: PoolClient, hostIdentityId: string): Promise<void> {
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended('host-notification-address:' || $1, 0))", [hostIdentityId]);
 }
 
-async function cancelOpenRequests(client: PoolClient, nihoUserId: string): Promise<void> {
+async function cancelOpenRequests(client: PoolClient, hostIdentityId: string): Promise<void> {
   await client.query(
-    "UPDATE host_notification_address_confirmations SET cancelled_at = clock_timestamp() WHERE niho_user_id = $1 AND used_at IS NULL AND cancelled_at IS NULL",
-    [nihoUserId],
+    "UPDATE host_notification_address_confirmations SET cancelled_at = clock_timestamp() WHERE host_identity_id = $1 AND used_at IS NULL AND cancelled_at IS NULL",
+    [hostIdentityId],
   );
 }
 
 /** A row with neither address is not kept. */
-async function dropEmptyRow(client: PoolClient, nihoUserId: string): Promise<void> {
-  await client.query("DELETE FROM host_notification_addresses WHERE niho_user_id = $1 AND login_email IS NULL AND override_email IS NULL", [nihoUserId]);
+async function dropEmptyRow(client: PoolClient, hostIdentityId: string): Promise<void> {
+  await client.query("DELETE FROM host_notification_addresses WHERE host_identity_id = $1 AND login_email IS NULL AND override_email IS NULL", [hostIdentityId]);
 }
 
-async function clearOverride(client: PoolClient, nihoUserId: string): Promise<void> {
+async function clearOverride(client: PoolClient, hostIdentityId: string): Promise<void> {
   await client.query(
-    "UPDATE host_notification_addresses SET override_email = NULL, override_confirmed_at = NULL, updated_at = clock_timestamp() WHERE niho_user_id = $1",
-    [nihoUserId],
+    "UPDATE host_notification_addresses SET override_email = NULL, override_confirmed_at = NULL, updated_at = clock_timestamp() WHERE host_identity_id = $1",
+    [hostIdentityId],
   );
-  await dropEmptyRow(client, nihoUserId);
+  await dropEmptyRow(client, hostIdentityId);
 }
 
 /**
@@ -100,42 +100,42 @@ async function clearOverride(client: PoolClient, nihoUserId: string): Promise<vo
  */
 export async function requestHostNotificationAddressChangeIn(
   client: PoolClient,
-  input: { readonly nihoUserId: string; readonly providerId: string; readonly email: string },
+  input: { readonly hostIdentityId: string; readonly providerId: string; readonly email: string },
 ): Promise<HostNotificationAddressChange> {
-  assertStoreIdentifier(input.nihoUserId, "nihoUserId");
+  assertStoreIdentifier(input.hostIdentityId, "hostIdentityId");
   assertStoreIdentifier(input.providerId, "providerId");
   const address = email(input.email, "email");
-  await lockPerson(client, input.nihoUserId);
+  await lockPerson(client, input.hostIdentityId);
   const member = await client.query(
-    `SELECT 1 WHERE EXISTS (SELECT 1 FROM provider_memberships m WHERE m.provider_id = $1 AND m.niho_user_id = $2 AND m.active)
-        OR EXISTS (SELECT 1 FROM product_operator_grants g WHERE g.provider_id = $1 AND g.niho_user_id = $2 AND g.active
+    `SELECT 1 WHERE EXISTS (SELECT 1 FROM provider_memberships m WHERE m.provider_id = $1 AND m.member_identity_id = $2 AND m.active)
+        OR EXISTS (SELECT 1 FROM product_operator_grants g WHERE g.provider_id = $1 AND g.operator_identity_id = $2 AND g.active
                     AND (g.expires_at IS NULL OR g.expires_at > clock_timestamp()))`,
-    [input.providerId, input.nihoUserId],
+    [input.providerId, input.hostIdentityId],
   );
   if (member.rows.length === 0) throw new StoreAccessDeniedError();
-  const current = await readAddress(client, input.nihoUserId);
+  const current = await readAddress(client, input.hostIdentityId);
   if (sameEmail(address, current.overrideEmail) || (current.overrideEmail === null && sameEmail(address, current.loginEmail))) {
-    await cancelOpenRequests(client, input.nihoUserId);
-    return { kind: "UNCHANGED", address: await readAddress(client, input.nihoUserId) };
+    await cancelOpenRequests(client, input.hostIdentityId);
+    return { kind: "UNCHANGED", address: await readAddress(client, input.hostIdentityId) };
   }
   if (sameEmail(address, current.loginEmail)) {
-    await cancelOpenRequests(client, input.nihoUserId);
-    await clearOverride(client, input.nihoUserId);
-    return { kind: "DEFAULT", address: await readAddress(client, input.nihoUserId) };
+    await cancelOpenRequests(client, input.hostIdentityId);
+    await clearOverride(client, input.hostIdentityId);
+    return { kind: "DEFAULT", address: await readAddress(client, input.hostIdentityId) };
   }
   const recent = await client.query<DbRow>(
     `SELECT count(*)::int AS requests, EXTRACT(EPOCH FROM (min(created_at) + interval '1 hour' - clock_timestamp()))::int AS wait
        FROM host_notification_address_confirmations
-      WHERE niho_user_id = $1 AND created_at > clock_timestamp() - interval '1 hour'`,
-    [input.nihoUserId],
+      WHERE host_identity_id = $1 AND created_at > clock_timestamp() - interval '1 hour'`,
+    [input.hostIdentityId],
   );
   if (Number(recent.rows[0]?.requests ?? 0) >= HOST_NOTIFICATION_ADDRESS_LIMITS.requestsPerHour) {
     throw new StoreRateLimitedError(Math.max(1, Number(recent.rows[0]?.wait ?? 60)));
   }
-  await cancelOpenRequests(client, input.nihoUserId);
+  await cancelOpenRequests(client, input.hostIdentityId);
   const created = await client.query<DbRow>(
-    "INSERT INTO host_notification_address_confirmations (niho_user_id, email) VALUES ($1, $2) RETURNING id::text AS id",
-    [input.nihoUserId, address],
+    "INSERT INTO host_notification_address_confirmations (host_identity_id, email) VALUES ($1, $2) RETURNING id::text AS id",
+    [input.hostIdentityId, address],
   );
   const id = String(created.rows[0]?.id);
   await client.query(
@@ -143,7 +143,7 @@ export async function requestHostNotificationAddressChangeIn(
      VALUES ($1, 'host_notification_address', $2, $3, $4, $5::jsonb)`,
     [input.providerId, id, HOST_MAIL_TOPICS.addressConfirmation, `host-mail:address-confirmation:${id}`, JSON.stringify({ v: 1 })],
   );
-  return { kind: "PENDING", address: await readAddress(client, input.nihoUserId) };
+  return { kind: "PENDING", address: await readAddress(client, input.hostIdentityId) };
 }
 
 export class HostNotificationAddresses {
@@ -159,38 +159,38 @@ export class HostNotificationAddresses {
    * accept an invitation (`invitation`; kept for a day before the grant exists). Null clears the copy of an earlier
    * sign-in: an address NIHO no longer calls verified is not used. A choice made in 設定 › 通知 stays.
    */
-  async recordLogin(input: { readonly nihoUserId: string; readonly verifiedEmail: string | null; readonly invitation?: boolean }): Promise<HostLoginEmailOutcome> {
-    assertStoreIdentifier(input.nihoUserId, "nihoUserId");
+  async recordLogin(input: { readonly hostIdentityId: string; readonly verifiedEmail: string | null; readonly invitation?: boolean }): Promise<HostLoginEmailOutcome> {
+    assertStoreIdentifier(input.hostIdentityId, "hostIdentityId");
     if (input.verifiedEmail === null) {
       return withTransaction(this.#pool, async (client) => {
         const cleared = await client.query(
           `UPDATE host_notification_addresses SET login_email = NULL, login_email_at = NULL, updated_at = clock_timestamp()
-            WHERE niho_user_id = $1 AND login_email IS NOT NULL`,
-          [input.nihoUserId],
+            WHERE host_identity_id = $1 AND login_email IS NOT NULL`,
+          [input.hostIdentityId],
         );
-        await dropEmptyRow(client, input.nihoUserId);
+        await dropEmptyRow(client, input.hostIdentityId);
         return (cleared.rowCount ?? 0) > 0 ? "cleared" : "skipped";
       });
     }
     const verified = email(input.verifiedEmail, "verifiedEmail");
     const invitation = input.invitation === true;
     const result = await this.#pool.query(
-      `INSERT INTO host_notification_addresses (niho_user_id, login_email, login_email_at, access_grace_until)
+      `INSERT INTO host_notification_addresses (host_identity_id, login_email, login_email_at, access_grace_until)
        SELECT $1, $2, clock_timestamp(), CASE WHEN $3 THEN clock_timestamp() + make_interval(hours => $4) END
         WHERE $3 OR ${HAS_HOST_ACCESS("$1")}
-       ON CONFLICT (niho_user_id) DO UPDATE
+       ON CONFLICT (host_identity_id) DO UPDATE
           SET login_email = EXCLUDED.login_email,
               login_email_at = EXCLUDED.login_email_at,
               access_grace_until = GREATEST(host_notification_addresses.access_grace_until, EXCLUDED.access_grace_until),
               updated_at = clock_timestamp()`,
-      [input.nihoUserId, verified, invitation, HOST_NOTIFICATION_ADDRESS_LIMITS.accessGraceHours],
+      [input.hostIdentityId, verified, invitation, HOST_NOTIFICATION_ADDRESS_LIMITS.accessGraceHours],
     );
     return (result.rowCount ?? 0) > 0 ? "stored" : "skipped";
   }
 
-  async get(nihoUserId: string): Promise<HostNotificationAddress> {
-    assertStoreIdentifier(nihoUserId, "nihoUserId");
-    return readAddress(this.#pool, nihoUserId);
+  async get(hostIdentityId: string): Promise<HostNotificationAddress> {
+    assertStoreIdentifier(hostIdentityId, "hostIdentityId");
+    return readAddress(this.#pool, hostIdentityId);
   }
 
   /**
@@ -199,28 +199,28 @@ export class HostNotificationAddresses {
    * once); the mail job sends it through the outbox. A newer request cancels the older ones. At most
    * HOST_NOTIFICATION_ADDRESS_LIMITS.requestsPerHour requests an hour.
    */
-  async requestChange(input: { readonly nihoUserId: string; readonly providerId: string; readonly email: string }): Promise<HostNotificationAddressChange> {
+  async requestChange(input: { readonly hostIdentityId: string; readonly providerId: string; readonly email: string }): Promise<HostNotificationAddressChange> {
     return withTransaction(this.#pool, (client) => requestHostNotificationAddressChangeIn(client, input));
   }
 
   /** 「ログインのメールに戻す」: the choice goes, and any open request with it. */
-  async useLoginEmail(nihoUserId: string): Promise<HostNotificationAddress> {
-    assertStoreIdentifier(nihoUserId, "nihoUserId");
+  async useLoginEmail(hostIdentityId: string): Promise<HostNotificationAddress> {
+    assertStoreIdentifier(hostIdentityId, "hostIdentityId");
     return withTransaction(this.#pool, async (client) => {
-      await lockPerson(client, nihoUserId);
-      await cancelOpenRequests(client, nihoUserId);
-      await clearOverride(client, nihoUserId);
-      return readAddress(client, nihoUserId);
+      await lockPerson(client, hostIdentityId);
+      await cancelOpenRequests(client, hostIdentityId);
+      await clearOverride(client, hostIdentityId);
+      return readAddress(client, hostIdentityId);
     });
   }
 
   /** 「取り消す」 under a request: its link no longer works. */
-  async cancelChange(nihoUserId: string): Promise<HostNotificationAddress> {
-    assertStoreIdentifier(nihoUserId, "nihoUserId");
+  async cancelChange(hostIdentityId: string): Promise<HostNotificationAddress> {
+    assertStoreIdentifier(hostIdentityId, "hostIdentityId");
     return withTransaction(this.#pool, async (client) => {
-      await lockPerson(client, nihoUserId);
-      await cancelOpenRequests(client, nihoUserId);
-      return readAddress(client, nihoUserId);
+      await lockPerson(client, hostIdentityId);
+      await cancelOpenRequests(client, hostIdentityId);
+      return readAddress(client, hostIdentityId);
     });
   }
 
@@ -233,30 +233,30 @@ export class HostNotificationAddresses {
     const hash = tokenHash(token);
     return withTransaction(this.#pool, async (client) => {
       const found = await client.query<DbRow>(
-        "SELECT niho_user_id FROM host_notification_address_confirmations WHERE token_hash = $1",
+        "SELECT host_identity_id FROM host_notification_address_confirmations WHERE token_hash = $1",
         [hash],
       );
-      const nihoUserId = found.rows[0]?.niho_user_id;
-      if (typeof nihoUserId !== "string") return null;
-      await lockPerson(client, nihoUserId);
+      const hostIdentityId = found.rows[0]?.host_identity_id;
+      if (typeof hostIdentityId !== "string") return null;
+      await lockPerson(client, hostIdentityId);
       const open = await client.query<DbRow>(
         `UPDATE host_notification_address_confirmations c SET used_at = clock_timestamp()
-          WHERE c.token_hash = $1 AND ${OPEN_REQUEST("c")} AND ${HAS_HOST_ACCESS("c.niho_user_id")}
+          WHERE c.token_hash = $1 AND ${OPEN_REQUEST("c")} AND ${HAS_HOST_ACCESS("c.host_identity_id")}
           RETURNING c.id, c.email`,
         [hash],
       );
       const confirmed = open.rows[0];
       if (!confirmed || typeof confirmed.email !== "string") return null;
       await client.query(
-        "UPDATE host_notification_address_confirmations SET cancelled_at = clock_timestamp() WHERE niho_user_id = $1 AND id <> $2 AND used_at IS NULL AND cancelled_at IS NULL",
-        [nihoUserId, confirmed.id],
+        "UPDATE host_notification_address_confirmations SET cancelled_at = clock_timestamp() WHERE host_identity_id = $1 AND id <> $2 AND used_at IS NULL AND cancelled_at IS NULL",
+        [hostIdentityId, confirmed.id],
       );
       await client.query(
-        `INSERT INTO host_notification_addresses (niho_user_id, override_email, override_confirmed_at)
+        `INSERT INTO host_notification_addresses (host_identity_id, override_email, override_confirmed_at)
          VALUES ($1, $2, clock_timestamp())
-         ON CONFLICT (niho_user_id) DO UPDATE
+         ON CONFLICT (host_identity_id) DO UPDATE
             SET override_email = EXCLUDED.override_email, override_confirmed_at = EXCLUDED.override_confirmed_at, updated_at = clock_timestamp()`,
-        [nihoUserId, confirmed.email],
+        [hostIdentityId, confirmed.email],
       );
       return { email: confirmed.email };
     });
@@ -274,18 +274,18 @@ export class HostNotificationAddresses {
     }
     const result = await this.#pool.query<DbRow>(
       `WITH gone AS (
-         SELECT a.niho_user_id FROM host_notification_addresses a
-          WHERE NOT ${HAS_HOST_ACCESS("a.niho_user_id")}
+         SELECT a.host_identity_id FROM host_notification_addresses a
+          WHERE NOT ${HAS_HOST_ACCESS("a.host_identity_id")}
             AND (a.access_grace_until IS NULL OR a.access_grace_until <= clock_timestamp())
-          ORDER BY a.niho_user_id
+          ORDER BY a.host_identity_id
           LIMIT $1
           FOR UPDATE SKIP LOCKED
        ), addresses AS (
-         DELETE FROM host_notification_addresses a USING gone WHERE a.niho_user_id = gone.niho_user_id RETURNING a.niho_user_id
+         DELETE FROM host_notification_addresses a USING gone WHERE a.host_identity_id = gone.host_identity_id RETURNING a.host_identity_id
        ), requests AS (
          -- A request is good for an hour, so one a day old is spent, cancelled or expired whatever its columns say.
          DELETE FROM host_notification_address_confirmations c
-          WHERE c.niho_user_id IN (SELECT niho_user_id FROM gone)
+          WHERE c.host_identity_id IN (SELECT host_identity_id FROM gone)
              OR c.created_at < clock_timestamp() - make_interval(hours => $2)
          RETURNING c.id
        )

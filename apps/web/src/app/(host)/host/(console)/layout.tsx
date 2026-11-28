@@ -72,7 +72,7 @@ export default async function HostConsoleLayout({ children }: { children: React.
     const repository = productOperatorRepository();
     if (!repository) assignmentsAvailable = false;
     else {
-      try { assignments = await repository.listAssignments(load.nihoUserId); }
+      try { assignments = await repository.listAssignments(load.actorId); }
       catch { assignmentsAvailable = false; }
     }
   }

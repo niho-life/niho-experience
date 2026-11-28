@@ -82,7 +82,7 @@ describe("Experience publication NIHO contract v1 boundary", () => {
     if (!result.ok) return;
     expect(mocks.ownerProfile).toHaveBeenCalledWith("niho-user-synthetic");
     expect(mocks.getConnect).toHaveBeenCalledWith("niho-legacy-provider-synthetic");
-    expect(result.value.actor).toEqual({ providerId: "experience-provider-synthetic", nihoUserId: "niho-user-synthetic" });
+    expect(result.value.actor).toEqual({ providerId: "experience-provider-synthetic", actorId: "niho-user-synthetic" });
     expect(result.value.readiness).toMatchObject({
       accountUsable: true,
       connectReady: true,
@@ -102,7 +102,7 @@ describe("Experience publication NIHO contract v1 boundary", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(mocks.getConnect).not.toHaveBeenCalled();
-    expect(result.value).toMatchObject({ actor: { providerId: "experience-provider-synthetic", nihoUserId: "niho-user-synthetic" }, role: "OWNER", provider: null, readiness: null });
+    expect(result.value).toMatchObject({ actor: { providerId: "experience-provider-synthetic", actorId: "niho-user-synthetic" }, role: "OWNER", provider: null, readiness: null });
     // A provider the NIHO person is not the OWNER of is still refused.
     expect((await publicationHostBoundary("OWNER", { sales: "none", providerId: "another-provider" })).ok).toBe(false);
   });
@@ -195,8 +195,8 @@ describe("Experience publication NIHO contract v1 boundary", () => {
       if (!result.ok) return;
       expect(mocks.hostAccountProfile).toHaveBeenCalledWith(hostAccountId, profile.providerId);
       expect(mocks.retrieve).toHaveBeenCalledWith({ accountId: profile.stripeConnectAccountRef, platformStripeKey: "sk_test_synthetic" });
-      expect(mocks.currentConsent).toHaveBeenCalledWith({ providerId: profile.providerId, nihoUserId: hostAccountId });
-      expect(result.value.actor).toEqual({ providerId: profile.providerId, nihoUserId: hostAccountId });
+      expect(mocks.currentConsent).toHaveBeenCalledWith({ providerId: profile.providerId, actorId: hostAccountId });
+      expect(result.value.actor).toEqual({ providerId: profile.providerId, actorId: hostAccountId });
       expect(result.value.provider).toEqual(hostProfile);
       const { observedAtUtc, validUntilUtc, ...rest } = result.value.readiness;
       expect(rest).toEqual({
@@ -239,7 +239,7 @@ describe("Experience publication NIHO contract v1 boundary", () => {
           expect(await result.response.json()).toEqual({ error: { code: "READINESS_UNAVAILABLE" } });
         }
         expect(mocks.refreshReadiness).toHaveBeenCalledOnce();
-        expect(mocks.refreshReadiness.mock.calls[0]![0]).toEqual({ providerId: profile.providerId, nihoUserId: hostAccountId });
+        expect(mocks.refreshReadiness.mock.calls[0]![0]).toEqual({ providerId: profile.providerId, actorId: hostAccountId });
         expect(mocks.refreshReadiness.mock.calls[0]![1]).toMatchObject({ connectReady: false, paymentReuseConsentAccepted: false, paymentReuseConsentVersion: null, paymentReuseConsentedAtUtc: null });
       }
       // A failing snapshot write does not open anything either.
@@ -308,7 +308,7 @@ describe("Experience publication NIHO contract v1 boundary", () => {
         members([profile.providerId, "OWNER"], [other, "OWNER"]);
         const result = await publicationHostBoundary("OWNER", { providerId: other, sales: "none" });
         expect(result.ok).toBe(true);
-        if (result.ok) expect(result.value).toMatchObject({ actor: { providerId: other, nihoUserId: hostAccountId }, role: "OWNER", provider: null, readiness: null });
+        if (result.ok) expect(result.value).toMatchObject({ actor: { providerId: other, actorId: hostAccountId }, role: "OWNER", provider: null, readiness: null });
         expect(mocks.memberships).toHaveBeenCalledWith(hostAccountId, other);
       });
 
@@ -358,7 +358,7 @@ describe("Experience publication NIHO contract v1 boundary", () => {
         mocks.hasSeller.mockResolvedValue(false);
         for (const operation of ["READ", "EDIT", "OWNER"] as const) {
           const none = await publicationHostBoundary(operation, { sales: "optional" });
-          expect(none.ok && none.value).toMatchObject({ actor: { providerId: profile.providerId, nihoUserId: hostAccountId }, role: "OWNER", provider: null, readiness: null });
+          expect(none.ok && none.value).toMatchObject({ actor: { providerId: profile.providerId, actorId: hostAccountId }, role: "OWNER", provider: null, readiness: null });
         }
         expect(mocks.hasSeller).toHaveBeenCalledWith(profile.providerId);
         for (const mock of [mocks.hostAccountProfile, mocks.retrieve, mocks.currentConsent, mocks.refreshReadiness]) expect(mock).not.toHaveBeenCalled();

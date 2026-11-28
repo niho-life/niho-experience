@@ -24,7 +24,7 @@ describe("Japanese guides in the CMS (#154)", { skip: databaseUrl === undefined 
       await pool.query(`CREATE SCHEMA "${schema}"`);
       for (const migration of migrations) await pool.query(await readFile(new URL(`../migrations/${migration}`, import.meta.url), "utf8"));
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a',$1,'OWNER',true)", [owner]);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a',$1,'OWNER',true)", [owner]);
       await pool.query("INSERT INTO guide_categories (slug,label_en,label_ja,display_order,active) VALUES ('walks','Walks','歩く',10,true)");
       const repository = new GuideRepository(pool);
 

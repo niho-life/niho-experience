@@ -287,8 +287,8 @@ export class ExperienceSupportRepository {
   constructor(pool: Pool) { this.#pool = pool; }
 
   /** Admin only. Internal notes are returned only here; the separate host interface never selects this table. */
-  async getCase(actor: { readonly nihoUserId: string }, publicBookingId: string): Promise<ExperienceSupportCase | null> {
-    adminId(actor?.nihoUserId);
+  async getCase(actor: { readonly actorId: string }, publicBookingId: string): Promise<ExperienceSupportCase | null> {
+    adminId(actor?.actorId);
     const bookingId = publicBookingIdOf(publicBookingId);
     const found = await this.#pool.query<DbRow>(
       `SELECT c.assigned_admin_user_id, c.internal_memo, c.revision, c.updated_by, c.updated_at,
@@ -312,11 +312,11 @@ export class ExperienceSupportRepository {
   }
 
   async updateCase(
-    actor: { readonly nihoUserId: string },
+    actor: { readonly actorId: string },
     publicBookingId: string,
     input: { readonly commandId: string; readonly expectedRevision: number; readonly assignedAdminUserId: string | null; readonly internalMemo: string | null },
   ): Promise<ExperienceSupportCase> {
-    const admin = adminId(actor?.nihoUserId);
+    const admin = adminId(actor?.actorId);
     const bookingId = publicBookingIdOf(publicBookingId);
     if (typeof input.commandId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.commandId)) throw new StoreValidationError("commandId must be a UUID v4.");
     if (!Number.isSafeInteger(input?.expectedRevision) || input.expectedRevision < 0) throw new StoreValidationError("expectedRevision must be a non-negative integer.");
@@ -387,8 +387,8 @@ export class ExperienceSupportRepository {
     };
   }
 
-  async listNotifications(actor: { readonly nihoUserId: string }, options: { readonly limit?: number; readonly unreadOnly?: boolean } = {}): Promise<ExperienceSupportNotification[]> {
-    const admin = adminId(actor?.nihoUserId);
+  async listNotifications(actor: { readonly actorId: string }, options: { readonly limit?: number; readonly unreadOnly?: boolean } = {}): Promise<ExperienceSupportNotification[]> {
+    const admin = adminId(actor?.actorId);
     const limit = options.limit ?? 50;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new StoreValidationError("limit must be 1-100.");
     const found = await this.#pool.query<DbRow>(
@@ -403,8 +403,8 @@ export class ExperienceSupportRepository {
     return found.rows.map((row) => ({ id: text(row, "id"), publicBookingId: text(row, "public_booking_id"), providerId: text(row, "provider_id"), topic: text(row, "topic") as ExperienceSupportNotification["topic"], createdAtUtc: isoValue(row, "created_at"), read: row.is_read === true }));
   }
 
-  async markNotificationRead(actor: { readonly nihoUserId: string }, notificationId: string): Promise<void> {
-    const admin = adminId(actor?.nihoUserId);
+  async markNotificationRead(actor: { readonly actorId: string }, notificationId: string): Promise<void> {
+    const admin = adminId(actor?.actorId);
     if (typeof notificationId !== "string" || !/^[0-9a-f-]{36}$/i.test(notificationId)) throw new StoreValidationError("notificationId is invalid.");
     const result = await this.#pool.query(
       `INSERT INTO experience_support_admin_notification_reads (notification_id,admin_user_id)

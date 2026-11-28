@@ -49,7 +49,7 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
       }
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
       await pool.query(
-        `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active)
+        `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active)
          VALUES ('provider-a',$1,'OWNER',true),('provider-a',$2,'OWNER',true),
                 ('provider-a',$3,'EDITOR',true),('provider-a',$4,'VIEWER',true),
                 ('provider-b','hst_other_owner','OWNER',true)`,
@@ -198,7 +198,7 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
         id: assetId,
         objectKey: `private/guides/${assetId}.jpg`,
       });
-      assert.equal(uploaded.creatorNihoUserId, actorId);
+      assert.equal(uploaded.creatorActorId, actorId);
       assert.equal(uploaded.uploadedByActorId, secondOwnerId);
       await repository.markMediaAssetReady(secondOwnerId, created.id, assetId, {
         width: 1200,
@@ -206,9 +206,9 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
         byteSize: 4096,
       });
       const unconfirmedAsset = await repository.getReadyMediaAsset(secondOwnerId, created.id, assetId);
-      assert.equal(unconfirmedAsset.creatorNihoUserId, actorId);
+      assert.equal(unconfirmedAsset.creatorActorId, actorId);
       assert.equal(unconfirmedAsset.uploadedByActorId, secondOwnerId);
-      assert.equal(unconfirmedAsset.webConfirmedByNihoUserId, undefined);
+      assert.equal(unconfirmedAsset.webConfirmedByActorId, undefined);
       assert.equal(await repository.getPublicMediaAsset(assetId), null);
 
       const figureMarkdown = `${baseContent.markdown}\n\n![A synthetic blue rectangle](niho-guide-asset:${assetId})`;
@@ -231,9 +231,9 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
       );
       await repository.confirmMediaAssetWebRights(secondOwnerId, created.id, assetId, "Photo: Synthetic Host");
       const ownedAsset = await repository.getReadyMediaAsset(secondOwnerId, created.id, assetId);
-      assert.equal(ownedAsset.creatorNihoUserId, actorId);
+      assert.equal(ownedAsset.creatorActorId, actorId);
       assert.equal(ownedAsset.uploadedByActorId, secondOwnerId);
-      assert.equal(ownedAsset.webConfirmedByNihoUserId, secondOwnerId);
+      assert.equal(ownedAsset.webConfirmedByActorId, secondOwnerId);
       const confirmedCover = await repository.saveDraft(secondOwnerId, created.id, {
         slug: saved.slug,
         title: saved.title,
@@ -283,7 +283,7 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
         width: 1200,
         height: 800,
       });
-      assert.doesNotMatch(JSON.stringify(first), /private\/guides|creatorActorId|creatorNihoUserId|publishedBy|objectKey/i);
+      assert.doesNotMatch(JSON.stringify(first), /private\/guides|creatorActorId|creatorActorId|publishedBy|objectKey/i);
       assert.equal((await repository.getPublicMediaAsset(assetId))?.objectKey, `private/guides/${assetId}.jpg`);
       const firstRetry = await repository.commitPublication(secondOwnerId, created.id, {
         expectedRevision: confirmedCover.revision,
@@ -333,7 +333,7 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
       );
 
       await pool.query(
-        "UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND niho_user_id=$1",
+        "UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND member_identity_id=$1",
         [actorId],
       );
       assert.deepEqual((await repository.getPublicArticleBySlug(created.slug))?.productLinks, []);
@@ -355,7 +355,7 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
       );
 
       await pool.query(
-        "UPDATE provider_memberships SET active=true WHERE provider_id='provider-a' AND niho_user_id=$1",
+        "UPDATE provider_memberships SET active=true WHERE provider_id='provider-a' AND member_identity_id=$1",
         [actorId],
       );
       const beforeOpsStop = await repository.getArticle(actorId, created.id);
@@ -434,17 +434,17 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
       assert.equal(await repository.getPublicArticleBySlug(created.slug), null);
       assert.deepEqual(
         (await pool.query(
-          `SELECT a.creator_niho_user_id, m.creator_niho_user_id AS photo_creator,
-                  m.uploaded_by_actor_id, array_agg(p.published_by_niho_user_id ORDER BY p.publication_number) AS publishers
+          `SELECT a.creator_actor_id, m.creator_actor_id AS photo_creator,
+                  m.uploaded_by_actor_id, array_agg(p.published_by_actor_id ORDER BY p.publication_number) AS publishers
              FROM guide_articles a
              JOIN guide_media_assets m ON m.article_id=a.id
              JOIN guide_publications p ON p.article_id=a.id
             WHERE a.id=$1
-            GROUP BY a.creator_niho_user_id, m.creator_niho_user_id, m.uploaded_by_actor_id`,
+            GROUP BY a.creator_actor_id, m.creator_actor_id, m.uploaded_by_actor_id`,
           [created.id],
         )).rows,
         [{
-          creator_niho_user_id: actorId,
+          creator_actor_id: actorId,
           photo_creator: actorId,
           uploaded_by_actor_id: secondOwnerId,
           publishers: [secondOwnerId, actorId, actorId],

@@ -16,8 +16,8 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 /** 予約ごとのメッセージ (#285 slice 6b): a booking's thread between its guest and the host, against a real schema. Synthetic data only. */
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-const ownerB = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+const ownerB = { providerId: "provider-b", actorId: "owner-b" } as const;
 const CONSENT = "sample-terms-2026-10";
 const NO_QUESTIONS = createHash("sha256").update("[]", "utf8").digest("hex");
 const DAY_MS = 86_400_000;
@@ -55,7 +55,7 @@ async function withSchema(run: (context: Context) => Promise<void>): Promise<voi
   const pool = db.pool;
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
-    await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a','owner-a','OWNER',true),('provider-a','editor-a','EDITOR',true),('provider-b','owner-b','OWNER',true)");
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a','owner-a','OWNER',true),('provider-a','editor-a','EDITOR',true),('provider-b','owner-b','OWNER',true)");
     await pool.query(
       `INSERT INTO experience_products
          (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
@@ -305,7 +305,7 @@ describe("PostgreSQL booking messages (#285 slice 6b)", { skip: databaseUrl === 
       await assert.rejects(() => questions.getThread(ownerB, first.threadId), StoreNotFoundError);
       await assert.rejects(() => questions.replyToBooking(ownerB, booking.publicBookingId, reply("Hi")), StoreNotFoundError);
       await assert.rejects(() => questions.findBookingThread(ownerA, randomUUID()), StoreNotFoundError);
-      await assert.rejects(() => questions.findBookingThread({ providerId: "provider-a", nihoUserId: "editor-a" }, booking.publicBookingId));
+      await assert.rejects(() => questions.findBookingThread({ providerId: "provider-a", actorId: "editor-a" }, booking.publicBookingId));
       const hold = await context.guests.startGuestBooking(request());
       await assert.rejects(() => questions.findBookingThread(ownerA, hold.publicBookingId), StoreNotFoundError);
       assert.equal(Number((await pool.query("SELECT count(*) FROM guest_question_threads WHERE booking_id IS NOT NULL")).rows[0]!.count), 1);

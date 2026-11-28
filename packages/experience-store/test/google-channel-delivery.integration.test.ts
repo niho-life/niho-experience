@@ -17,7 +17,7 @@ describe("PostgreSQL Google channel delivery journal", { skip: databaseUrl === u
     let now = new Date("2099-01-01T00:00:00.000Z");
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
       await pool.query(`INSERT INTO experience_products
         (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
         VALUES ('provider-a','tea','tea','PUBLISHED','Synthetic tea','{}','JPY',1000,'terms','seller','acct_synthetic','Synthetic Seller')`);
@@ -26,12 +26,12 @@ describe("PostgreSQL Google channel delivery journal", { skip: databaseUrl === u
         id: "tea-am", timeZone: "Asia/Tokyo", startsOn: "2099-01-01", endsOn: "2099-01-01", localStartTime: "10:00", durationMinutes: 60,
         capacity: 1, bookingCutoffMinutes: 30, busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0, recurrence: { kind: "DAILY" },
       };
-      await store.saveScheduleRule({ providerId: "provider-a", nihoUserId: "owner-a" }, "tea", rule, null, command("1"));
+      await store.saveScheduleRule({ providerId: "provider-a", actorId: "owner-a" }, "tea", rule, null, command("1"));
       const runtime = new ChannelRuntime(pool, {
         now: () => now,
         supportedAdapters: { "Airbnb/airbnb-google-busy@1": { canOpen: true, canClose: true } },
       });
-      const admin = { nihoUserId: "admin-a" };
+      const admin = { actorId: "admin-a" };
       const account = await runtime.createExternalAccount(admin, {
         id: "account-a", providerId: "provider-a", site: "Airbnb", externalAccountId: "external-a",
         displayName: "Synthetic account", operatingModel: 2, active: true, delegatedUntilUtc: "2099-02-01T00:00:00.000Z",
@@ -43,7 +43,7 @@ describe("PostgreSQL Google channel delivery journal", { skip: databaseUrl === u
       }, command("3"));
       await pool.query(
         `INSERT INTO provider_google_connections
-          (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+          (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-a','owner-a',$1,$2,'provider-busy','booking-output')`,
         ["synthetic-ciphertext-".padEnd(48, "x"), ["https://www.googleapis.com/auth/calendar.app.created"]],
       );
@@ -131,9 +131,9 @@ describe("PostgreSQL Google channel delivery journal", { skip: databaseUrl === u
       await assert.rejects(() => repository.prepareDispatch(worker, reclaimed.id, reclaimed.leaseToken));
       await pool.query("UPDATE channel_jobs SET target_adapter='airbnb-google-busy',target_connection_mode='GOOGLE' WHERE id=$1::uuid", [reclaimed.id]);
 
-      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND niho_user_id='owner-a'");
+      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND member_identity_id='owner-a'");
       await assert.rejects(() => repository.prepareDispatch(worker, reclaimed.id, reclaimed.leaseToken), StoreConflictError);
-      await pool.query("UPDATE provider_memberships SET active=true WHERE provider_id='provider-a' AND niho_user_id='owner-a'");
+      await pool.query("UPDATE provider_memberships SET active=true WHERE provider_id='provider-a' AND member_identity_id='owner-a'");
 
       await pool.query("UPDATE channel_worker_accounts SET revoked_at=clock_timestamp() WHERE worker_id='studio-1' AND account_id='account-a'");
       await assert.rejects(() => repository.prepareDispatch(worker, reclaimed.id, reclaimed.leaseToken));

@@ -6,6 +6,7 @@ import { AccountPanel } from "@/components/host/HostAccountPanel";
 import { HostNotificationAddress } from "@/components/host/HostNotificationAddress";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { HostSettingsForm } from "@/components/host/HostSettingsForm";
+import { HostPublicNameForm } from "@/components/host/HostPublicNameForm";
 import type { HostSettingsSection } from "@/lib/host/settings-navigation";
 import { HostSettingsIndex } from "@/components/host/HostSettingsIndex";
 import { HostSupportSettingsPanel } from "@/components/host/HostSupportSettingsPanel";
@@ -133,9 +134,15 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const bioEnabled = !isHostMock() && config.experienceHostPublicationApiEnabled && !providerNotFound;
   const showBio = bioEnabled && (section === "all" || section === "provider") && (provider.memberRole === "OWNER" || provider.memberRole === "COHOST");
   const hostBio = showBio
-    ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, nihoUserId: provider.nihoUserId })
+    ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, actorId: provider.actorId })
       .then(({ state }) => state).catch(() => "unavailable" as const) ?? "unavailable"
     : null;
+  const publicNameEditor = provider.memberRole === "OWNER" && session.kind === "experience"
+    && config.experienceHostPublicationApiEnabled && config.apiMode === "http" && !providerNotFound
+    ? <HostPublicNameForm providerId={provider.id} />
+    : <FieldRow label="掲載名" labelId="settings-public-name">
+      <p className="min-h-10 py-2 text-sm text-ink-soft">{provider.memberRole === "OWNER" ? "NIHO アカウントでログインすると掲載名を編集できます。" : "掲載名はオーナーが管理します。"}</p>
+    </FieldRow>;
   // Provider-wide only: the person's own settings (login, device, address) are at /host/account, the team at /host/members.
   const showAccountSection = (part: HostSettingsSection) => section === "all" || section === part;
   const accountContent = <div className="grid gap-3.5">
@@ -164,6 +171,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
         payoutPanel={payoutPanel}
         hostBio={hostBio}
         hostBioHref={bioEnabled && provider.memberRole === "OWNER" ? withProvider("/host/profile", provider.id) : null}
+        publicNameEditor={publicNameEditor}
         account={accountContent}
       />
     </HostPageBody>

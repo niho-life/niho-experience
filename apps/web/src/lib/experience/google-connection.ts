@@ -37,8 +37,8 @@ export async function saveGoogleConnection(
     await client.query("BEGIN");
     await lockProviderInventory(client, actor.providerId);
     const member = await client.query<{ role: string }>(
-      "SELECT role FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2 AND active=true FOR SHARE",
-      [actor.providerId, actor.nihoUserId],
+      "SELECT role FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2 AND active=true FOR SHARE",
+      [actor.providerId, actor.actorId],
     );
     if (member.rows[0]?.role !== "OWNER") throw new StoreAccessDeniedError();
     await lockGoogleCalendarUsage(client, [busyCalendarId, bookingCalendarId]);
@@ -50,17 +50,17 @@ export async function saveGoogleConnection(
     if (outputCollision.rows[0]) throw new StoreConflictError("An Airbnb output calendar cannot be used as a Google input or booking calendar.");
     await client.query(
       `INSERT INTO provider_google_connections
-        (provider_id, connected_by_niho_user_id, encrypted_refresh_token, granted_scopes, busy_calendar_id, booking_calendar_id)
+        (provider_id, connected_by_actor_id, encrypted_refresh_token, granted_scopes, busy_calendar_id, booking_calendar_id)
        VALUES ($1,$2,$3,$4,$5,$6)
        ON CONFLICT (provider_id) DO UPDATE SET
-         connected_by_niho_user_id=EXCLUDED.connected_by_niho_user_id,
+         connected_by_actor_id=EXCLUDED.connected_by_actor_id,
          encrypted_refresh_token=EXCLUDED.encrypted_refresh_token,
          granted_scopes=EXCLUDED.granted_scopes,
          busy_calendar_id=EXCLUDED.busy_calendar_id,
          booking_calendar_id=EXCLUDED.booking_calendar_id,
          connection_generation=nextval('provider_google_connection_generation_seq'),
          updated_at=clock_timestamp()`,
-      [actor.providerId, actor.nihoUserId, sealed, [...token.scopes], busyCalendarId, bookingCalendarId],
+      [actor.providerId, actor.actorId, sealed, [...token.scopes], busyCalendarId, bookingCalendarId],
     );
     await client.query(
       `INSERT INTO provider_google_calendars (provider_id, opaque_calendar_id, blocking_enabled, sync_status)
@@ -106,7 +106,7 @@ async function loadConnection(pool: Pool, providerId: string): Promise<StoredGoo
   const result = await pool.query<StoredGoogleConnection>(
     `SELECT c.encrypted_refresh_token,c.granted_scopes,c.busy_calendar_id,c.booking_calendar_id,c.connection_generation
        FROM provider_google_connections c
-       JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+       JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
         AND m.active=true AND m.role='OWNER'
       WHERE c.provider_id=$1`,
     [providerId],
@@ -130,7 +130,7 @@ export async function syncGoogleBusy(pool: Pool, store: ExperienceStore, provide
     if (token.refreshToken) {
       await pool.query(`UPDATE provider_google_connections c SET encrypted_refresh_token=$3,updated_at=clock_timestamp()
         WHERE c.provider_id=$1 AND c.connection_generation=$2 AND EXISTS (SELECT 1 FROM provider_memberships m
-          WHERE m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id AND m.active=true AND m.role='OWNER')`,
+          WHERE m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER')`,
       [providerId, connection.connection_generation, sealGoogleRefreshToken(runtime.key, providerId, token.refreshToken)]);
     }
     const fromUtc = new Date(now.getTime() - 86_400_000).toISOString();
@@ -192,7 +192,7 @@ export async function syncOneDueProviderGoogle(pool: Pool, store: ExperienceStor
       WHERE g.provider_id=(
         SELECT d.provider_id FROM provider_google_calendars d
           JOIN provider_google_connections c ON c.provider_id=d.provider_id AND c.busy_calendar_id=d.opaque_calendar_id
-          JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+          JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
             AND m.active=true AND m.role='OWNER'
          WHERE d.blocking_enabled=true AND d.next_sync_due_at<=clock_timestamp()
            AND (d.sync_lease_expires_at IS NULL OR d.sync_lease_expires_at<=clock_timestamp())
@@ -223,8 +223,8 @@ export async function disconnectGoogleCalendar(pool: Pool, actor: HostActor): Pr
     await client.query("BEGIN");
     await lockProviderInventory(client, actor.providerId);
     const member = await client.query<{ role: string }>(
-      "SELECT role FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2 AND active=true FOR SHARE",
-      [actor.providerId, actor.nihoUserId],
+      "SELECT role FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2 AND active=true FOR SHARE",
+      [actor.providerId, actor.actorId],
     );
     if (member.rows[0]?.role !== "OWNER") throw new StoreAccessDeniedError();
     await client.query("DELETE FROM provider_google_connections WHERE provider_id=$1", [actor.providerId]);
@@ -274,7 +274,7 @@ export async function googleAccessTokenForConnection(pool: Pool, providerId: str
   if (token.refreshToken) {
     await pool.query(`UPDATE provider_google_connections c SET encrypted_refresh_token=$3,updated_at=clock_timestamp()
       WHERE c.provider_id=$1 AND c.connection_generation=$2 AND EXISTS (SELECT 1 FROM provider_memberships m
-        WHERE m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id AND m.active=true AND m.role='OWNER')`,
+        WHERE m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER')`,
     [providerId, generation, sealGoogleRefreshToken(runtime.key, providerId, token.refreshToken)]);
   }
   return token.accessToken;

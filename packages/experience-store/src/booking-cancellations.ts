@@ -153,7 +153,7 @@ export interface HostCancellationInput {
 
 /** An Admin NIHO verified (current ADMIN role); the store records who acted. */
 export interface SupportActor {
-  readonly nihoUserId: string;
+  readonly actorId: string;
 }
 
 /** Full: the whole payment. Partial: the amount support enters. NIHO's fee is returned in proportion to either refund. */
@@ -343,8 +343,8 @@ function expectedSnapshotOf(value: unknown): string | null {
 }
 
 function supportActorOf(actor: SupportActor): string {
-  assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId");
-  return actor.nihoUserId;
+  assertStoreIdentifier(actor?.actorId, "actor.actorId");
+  return actor.actorId;
 }
 
 const fingerprint = (parts: readonly unknown[]): string => createHash("sha256").update(JSON.stringify(parts), "utf8").digest("hex");
@@ -1098,7 +1098,7 @@ export class BookingCancellations {
       await lockProviderInventory(client, actor.providerId);
       await requireBookingsOwner(client, actor);
       const key: CommandKey = {
-        commandId, providerId: actor.providerId, actorKind: "HOST", actorRef: actor.nihoUserId, action: "HOST_CANCEL",
+        commandId, providerId: actor.providerId, actorKind: "HOST", actorRef: actor.actorId, action: "HOST_CANCEL",
         fingerprint: fingerprint(["HOST_CANCEL", id, reason, note]),
       };
       const previous = await previousResult(client, key);
@@ -1134,7 +1134,7 @@ export class BookingCancellations {
       await lockProviderInventory(client, actor.providerId);
       await requireBookingsOwner(client, actor);
       const key: CommandKey = {
-        commandId, providerId: actor.providerId, actorKind: "HOST", actorRef: actor.nihoUserId, action: "HOST_CANCEL_SESSION",
+        commandId, providerId: actor.providerId, actorKind: "HOST", actorRef: actor.actorId, action: "HOST_CANCEL_SESSION",
         fingerprint: fingerprint(["HOST_CANCEL_SESSION", sessionKey.productId, sessionKey.offerId, sessionKey.localDate, sessionKey.localStartTime, reason, note]),
       };
       const previous = await previousResult(client, key);

@@ -18,7 +18,7 @@ describe("office-written guides (#576)", { skip: databaseUrl === undefined ? "TE
     try {
       const pool = db.pool;
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a',$1,'OWNER',true)", [owner]);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a',$1,'OWNER',true)", [owner]);
       await pool.query(
         `INSERT INTO experience_products
            (provider_id,id,slug,status,public_title,content,currency,unit_amount,
@@ -47,7 +47,7 @@ describe("office-written guides (#576)", { skip: databaseUrl === undefined ? "TE
     try {
       const pool = db.pool;
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a',$1,'OWNER',true)", [owner]);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a',$1,'OWNER',true)", [owner]);
       await pool.query("INSERT INTO guide_categories (slug,label_en,label_ja,display_order,active) VALUES ('walks','Walks','歩く',10,true)");
       const office = new GuideRepository(pool, { office: true });
       const host = new GuideRepository(pool);

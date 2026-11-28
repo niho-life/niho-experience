@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     const verifier = createPkceVerifier();
     const state = createLoginState();
     const response = seeOther(googleAuthorizationUrl(google.google, state, pkceChallenge(verifier)));
-    response.cookies.set(GOOGLE_OAUTH_COOKIE, encodeGoogleOAuthState({ state, verifier, providerId: result.actor.providerId, nihoUserId: result.actor.nihoUserId, expiresAt: Date.now() + GOOGLE_OAUTH_MAX_AGE * 1000 }), hostCookieOptions(GOOGLE_OAUTH_COOKIE_PATH, GOOGLE_OAUTH_MAX_AGE));
+    response.cookies.set(GOOGLE_OAUTH_COOKIE, encodeGoogleOAuthState({ state, verifier, providerId: result.actor.providerId, actorId: result.actor.actorId, expiresAt: Date.now() + GOOGLE_OAUTH_MAX_AGE * 1000 }), hostCookieOptions(GOOGLE_OAUTH_COOKIE_PATH, GOOGLE_OAUTH_MAX_AGE));
     return response;
   } catch {
     return noStoreJson({ error: "calendar_unavailable" }, 503);

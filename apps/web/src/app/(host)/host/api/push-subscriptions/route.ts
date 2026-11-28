@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
   const store = hostPushStore();
   if (!store) return pushNotConfigured();
   try {
-    await store.save({ nihoUserId: opened.nihoUserId, connectionId: pushConnectionKey(opened.session), ...parsed.subscription, deviceLabel: pushDeviceLabel(request.headers.get("user-agent")) });
+    await store.save({ hostIdentityId: opened.hostIdentityId, connectionId: pushConnectionKey(opened.session), ...parsed.subscription, deviceLabel: pushDeviceLabel(request.headers.get("user-agent")) });
   } catch {
     return pushUnavailable();
   }
@@ -29,7 +29,7 @@ export async function DELETE(request: NextRequest) {
   const store = hostPushStore();
   if (!store) return pushNotConfigured();
   try {
-    await store.remove(opened.nihoUserId, parsed.endpoint);
+    await store.remove(opened.hostIdentityId, parsed.endpoint);
   } catch {
     return pushUnavailable();
   }

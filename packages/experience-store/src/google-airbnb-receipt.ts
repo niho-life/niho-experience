@@ -61,7 +61,7 @@ export async function verifyGoogleAirbnbReceipt(
        JOIN provider_google_connections c
          ON c.provider_id=d.provider_id AND c.connection_generation=b.connection_generation
        JOIN provider_memberships m
-         ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+         ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
         AND m.active=true AND m.role='OWNER'
       WHERE d.id=$1::uuid
       FOR SHARE OF d,b,c,m`,

@@ -29,7 +29,7 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "CLOSED") {
   const occurrenceDate = `${occurrenceValues.year}-${occurrenceValues.month}-${occurrenceValues.day}`;
   const authorityExpiresAtUtc = new Date(now.getTime() + 30 * 24 * 60 * 60 * 1_000).toISOString();
   await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-  await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+  await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
   await pool.query(`INSERT INTO experience_products
     (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
     VALUES ('provider-a','tea','tea','PUBLISHED','Synthetic tea','{}','JPY',1000,'terms','seller','acct_synthetic','Synthetic Seller')`);
@@ -39,10 +39,10 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "CLOSED") {
     localStartTime: "10:00", durationMinutes: 60, capacity: 1, bookingCutoffMinutes: 30,
     busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0, recurrence: { kind: "DAILY" },
   };
-  await store.saveScheduleRule({ providerId: "provider-a", nihoUserId: "owner-a" }, "tea", rule, null, command(1));
+  await store.saveScheduleRule({ providerId: "provider-a", actorId: "owner-a" }, "tea", rule, null, command(1));
   if (desiredState === "CLOSED") {
     await store.setOccurrenceSalesState(
-      { providerId: "provider-a", nihoUserId: "owner-a" }, "tea", rule.id,
+      { providerId: "provider-a", actorId: "owner-a" }, "tea", rule.id,
       { occurrenceId: `${rule.id}@${occurrenceDate}`, desiredState: "CLOSED" }, null, command(2),
     );
   }
@@ -52,7 +52,7 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "CLOSED") {
   };
   const disabledRuntime = new ChannelRuntime(pool, options);
   const runtime = new ChannelRuntime(pool, { ...options, googleAirbnbObservationEnabled: true });
-  const admin = { nihoUserId: "admin-a" };
+  const admin = { actorId: "admin-a" };
   const account = await runtime.createExternalAccount(admin, {
     id: "account-a", providerId: "provider-a", site: "Airbnb", externalAccountId: "12345",
     displayName: "Synthetic account", operatingModel: 2, active: true, delegatedUntilUtc: authorityExpiresAtUtc,
@@ -64,7 +64,7 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "CLOSED") {
   }, command(4));
   await pool.query(
     `INSERT INTO provider_google_connections
-      (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+      (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
      VALUES ('provider-a','owner-a',$1,$2,'provider-busy','booking-input')`,
     ["synthetic-ciphertext-".padEnd(48, "x"), scopes],
   );
@@ -201,7 +201,7 @@ describe("PostgreSQL Google/Airbnb typed result receipt", { skip: databaseUrl ==
         )).rows[0];
         assert.equal(desired.observed_state, desiredState);
         assert.ok(desired.last_verified_at);
-        assert.equal((await value.runtime.hostStatuses({ providerId: "provider-a", nihoUserId: "owner-a" }))[0]?.label, "SYNCED");
+        assert.equal((await value.runtime.hostStatuses({ providerId: "provider-a", actorId: "owner-a" }))[0]?.label, "SYNCED");
       } finally { await cleanup(value); }
     }
   });
@@ -314,9 +314,9 @@ describe("PostgreSQL Google/Airbnb typed result receipt", { skip: databaseUrl ==
       await assertRejected(value.result(command(29)));
       await value.pool.query("UPDATE provider_google_connections SET granted_scopes=$1 WHERE provider_id='provider-a'", [scopes]);
 
-      await value.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND niho_user_id='owner-a'");
+      await value.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND member_identity_id='owner-a'");
       await assertRejected(value.result(command(30)));
-      await value.pool.query("UPDATE provider_memberships SET active=true WHERE provider_id='provider-a' AND niho_user_id='owner-a'");
+      await value.pool.query("UPDATE provider_memberships SET active=true WHERE provider_id='provider-a' AND member_identity_id='owner-a'");
 
       const unresolvedId = command(91);
       await value.pool.query(
@@ -423,10 +423,10 @@ describe("PostgreSQL Google/Airbnb typed result receipt", { skip: databaseUrl ==
         else if (kind === "mapping") await value.pool.query("UPDATE channel_listings SET mapping_version=mapping_version+1 WHERE id='listing-a'");
         else if (kind === "connection") await value.pool.query("UPDATE provider_google_connections SET connection_generation=connection_generation+1 WHERE provider_id='provider-a'");
         else if (kind === "scope") await value.pool.query("UPDATE provider_google_connections SET granted_scopes=ARRAY['synthetic.revoked.scope'] WHERE provider_id='provider-a'");
-        else if (kind === "owner") await value.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND niho_user_id='owner-a'");
+        else if (kind === "owner") await value.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND member_identity_id='owner-a'");
         else if (kind === "input") await value.pool.query("UPDATE provider_google_connections SET busy_calendar_id='airbnb-output' WHERE provider_id='provider-a'");
         else await new ExperienceStore(value.pool).setOccurrenceSalesState(
-          { providerId: "provider-a", nihoUserId: "owner-a" }, "tea", "tea-once",
+          { providerId: "provider-a", actorId: "owner-a" }, "tea", "tea-once",
           { occurrenceId: value.claimed.occurrenceId, desiredState: "CLOSED" }, null, command(416),
         );
         assert.deepEqual(await value.runtime.enqueueDueGoogleAirbnbObservations(value.worker, 1), { enqueued: 0 });
@@ -449,7 +449,7 @@ describe("PostgreSQL Google/Airbnb typed result receipt", { skip: databaseUrl ==
   });
 
   it("does not show expired, stale, disabled, or manually held propagation as pending", async () => {
-    const actor = { providerId: "provider-a", nihoUserId: "owner-a" };
+    const actor = { providerId: "provider-a", actorId: "owner-a" };
     for (const kind of ["deadline", "desired", "mapping", "disabled", "manual", "worker"] as const) {
       const value = await fixture("CLOSED");
       try {
@@ -507,7 +507,7 @@ describe("PostgreSQL Google/Airbnb typed result receipt", { skip: databaseUrl ==
       assert.deepEqual(await value.runtime.submitResult(value.worker, value.claimed.id, initial), {
         acceptedAsCurrent: false, repeated: false,
       });
-      assert.equal((await value.runtime.hostStatuses({ providerId: "provider-a", nihoUserId: "owner-a" }))[0]?.label, "PENDING");
+      assert.equal((await value.runtime.hostStatuses({ providerId: "provider-a", actorId: "owner-a" }))[0]?.label, "PENDING");
       assert.deepEqual(await value.runtime.submitResult(value.worker, value.claimed.id, initial), {
         acceptedAsCurrent: false, repeated: true,
       });
@@ -537,7 +537,7 @@ describe("PostgreSQL Google/Airbnb typed result receipt", { skip: databaseUrl ==
 
       // Finishing the source lease must make the global executor available to
       // a separately assigned account before this wait becomes due.
-      const admin = { nihoUserId: "admin-a" };
+      const admin = { actorId: "admin-a" };
       const accountB = await value.runtime.createExternalAccount(admin, {
         id: "account-b", providerId: "provider-a", site: "Airbnb", externalAccountId: "other-account",
         displayName: "Other synthetic account", operatingModel: 2, active: true,
@@ -586,7 +586,7 @@ describe("PostgreSQL Google/Airbnb typed result receipt", { skip: databaseUrl ==
       const observe = await restarted.claim(value.worker);
       assert.ok(observe);
       assert.equal(observe.googleDeliveryOperation, "observe");
-      assert.equal((await restarted.hostStatuses({ providerId: "provider-a", nihoUserId: "owner-a" }))[0]?.label, "CHECKING");
+      assert.equal((await restarted.hostStatuses({ providerId: "provider-a", actorId: "owner-a" }))[0]?.label, "CHECKING");
       const repository = new GoogleChannelDeliveryRepository(value.pool, restarted);
       const observation = await repository.prepareObservation(value.worker, observe.id, observe.leaseToken);
       assert.equal(observation.operation, "observe");
@@ -658,7 +658,7 @@ describe("PostgreSQL Google/Airbnb typed result receipt", { skip: databaseUrl ==
       assert.deepEqual(await restarted.submitResult(value.worker, matchingObserve.id, matchedInput), {
         acceptedAsCurrent: true, repeated: false,
       });
-      assert.equal((await restarted.hostStatuses({ providerId: "provider-a", nihoUserId: "owner-a" }))[0]?.label, "SYNCED");
+      assert.equal((await restarted.hostStatuses({ providerId: "provider-a", actorId: "owner-a" }))[0]?.label, "SYNCED");
       assert.equal((await value.pool.query(
         "SELECT status,pending_job_id FROM google_airbnb_propagation_waits WHERE delivery_id=$1::uuid",
         [value.delivery.deliveryId],
@@ -674,7 +674,7 @@ describe("PostgreSQL Google/Airbnb typed result receipt", { skip: databaseUrl ==
     try {
       await value.runtime.submitResult(value.worker, value.claimed.id, mismatch(value, command(500)));
       // Another account's listing, settled before the wait runs: its rows are the "not a target" baseline.
-      const admin = { nihoUserId: "admin-a" };
+      const admin = { actorId: "admin-a" };
       const accountB = await value.runtime.createExternalAccount(admin, {
         id: "account-b", providerId: "provider-a", site: "Airbnb", externalAccountId: "other-account",
         displayName: "Other synthetic account", operatingModel: 2, active: true,

@@ -47,9 +47,9 @@ export async function readHostCalendar(pool: Pool, store: ExperienceStore, actor
   const busyResult = scope === "MEMBER" && google ? await pool.query<{ start_at: Date; end_at: Date }>(
     `SELECT b.start_at, b.end_at FROM google_busy_intervals b
       WHERE b.provider_id=$1 AND b.opaque_calendar_id=$3 AND b.end_at>$4 AND b.start_at<$5
-        AND EXISTS (SELECT 1 FROM provider_memberships m WHERE m.provider_id=b.provider_id AND m.niho_user_id=$2 AND m.active=true)
+        AND EXISTS (SELECT 1 FROM provider_memberships m WHERE m.provider_id=b.provider_id AND m.member_identity_id=$2 AND m.active=true)
       ORDER BY b.start_at LIMIT 5000`,
-    [actor.providerId, actor.nihoUserId, google.opaqueCalendarId, fromUtc, untilUtc],
+    [actor.providerId, actor.actorId, google.opaqueCalendarId, fromUtc, untilUtc],
   ) : { rows: [] };
   const busyIntervals: BusyInterval[] = busyResult.rows.map((row) => ({ startUtc: row.start_at.toISOString(), endUtc: row.end_at.toISOString() }));
 

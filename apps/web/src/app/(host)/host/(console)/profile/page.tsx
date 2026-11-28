@@ -14,7 +14,7 @@ export default async function HostProfilePage({ searchParams }: { searchParams: 
   const { provider, providerNotFound } = context;
   const editable = provider?.memberRole === "OWNER" && !providerNotFound && config.experienceHostPublicationApiEnabled && config.apiMode === "http";
   const overview = editable
-    ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, nihoUserId: provider.nihoUserId }).catch(() => null)
+    ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, actorId: provider.actorId }).catch(() => null)
     : null;
   const description = overview?.kind === "PERSON"
     ? "旅行者に向けて、ホストとしてのあなた自身を紹介する文章です。"

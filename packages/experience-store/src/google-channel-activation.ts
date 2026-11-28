@@ -57,7 +57,7 @@ function iso(value: unknown): string {
   return parsed.toISOString();
 }
 function assertActor(actor: HostActor): void {
-  if (!actor.providerId || !actor.nihoUserId || actor.calendarScope === "OPERATOR" || actor.calendarRoleCeiling !== "OWNER") {
+  if (!actor.providerId || !actor.actorId || actor.calendarScope === "OPERATOR" || actor.calendarRoleCeiling !== "OWNER") {
     throw new StoreAccessDeniedError();
   }
 }
@@ -103,18 +103,18 @@ export class GoogleChannelActivationRepository {
     assertActor(actor);
     const found = await client.query(
       `SELECT 1 FROM provider_google_connections c
-        JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+        JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
           AND m.active=true AND m.role='OWNER'
-       WHERE c.provider_id=$1 AND c.connected_by_niho_user_id=$2 FOR SHARE OF c,m`,
-      [actor.providerId, actor.nihoUserId],
+       WHERE c.provider_id=$1 AND c.connected_by_actor_id=$2 FOR SHARE OF c,m`,
+      [actor.providerId, actor.actorId],
     );
     if (!found.rows[0]) throw new StoreAccessDeniedError();
   }
 
   async #assertCurrentGoogleScopes(client: PoolClient, actor: HostActor): Promise<void> {
     const row = (await client.query<{ granted_scopes: string[] }>(
-      "SELECT granted_scopes FROM provider_google_connections WHERE provider_id=$1 AND connected_by_niho_user_id=$2",
-      [actor.providerId, actor.nihoUserId],
+      "SELECT granted_scopes FROM provider_google_connections WHERE provider_id=$1 AND connected_by_actor_id=$2",
+      [actor.providerId, actor.actorId],
     )).rows[0];
     if (!row || !Array.isArray(row.granted_scopes)
       || !REQUIRED_GOOGLE_SCOPES.every((scope) => row.granted_scopes.includes(scope))) {
@@ -140,7 +140,7 @@ export class GoogleChannelActivationRepository {
               d.desired_state,d.desired_version,d.mapping_version AS desired_mapping_version,d.source_start_at,d.source_end_at,
               b.opaque_calendar_id,b.binding_version,b.mapping_version AS binding_mapping_version,
               b.connection_generation,b.active AS binding_active,b.initialize_missing_open_anchor,
-              c.granted_scopes,c.connected_by_niho_user_id,c.connection_generation AS current_connection_generation,
+              c.granted_scopes,c.connected_by_actor_id,c.connection_generation AS current_connection_generation,
               s.command_id AS setup_command_id,s.account_version AS setup_account_version,
               s.granted_scopes_digest AS setup_scopes_digest,
               h.command_id AS anchor_command_id,h.account_version AS anchor_account_version,
@@ -163,30 +163,30 @@ export class GoogleChannelActivationRepository {
          JOIN channel_desired_states d ON d.provider_id=l.provider_id AND d.listing_id=l.id AND d.occurrence_id=$4
          JOIN google_channel_output_bindings b ON b.provider_id=l.provider_id AND b.listing_id=l.id
          JOIN provider_google_connections c ON c.provider_id=l.provider_id AND c.connection_generation=b.connection_generation
-         JOIN provider_memberships m ON m.provider_id=l.provider_id AND m.niho_user_id=$3
+         JOIN provider_memberships m ON m.provider_id=l.provider_id AND m.member_identity_id=$3
           AND m.active=true AND m.role='OWNER'
          JOIN google_channel_setup_journals s ON s.provider_id=l.provider_id AND s.listing_id=l.id
           AND s.phase='READY_FOR_CONNECTION' AND s.created_calendar_id=b.opaque_calendar_id
           AND s.account_id=l.account_id AND s.expected_mapping_version=b.mapping_version
-          AND s.connection_generation=b.connection_generation AND s.created_by_niho_user_id=c.connected_by_niho_user_id
+          AND s.connection_generation=b.connection_generation AND s.created_by_actor_id=c.connected_by_actor_id
          JOIN google_channel_anchor_journals h ON h.provider_id=l.provider_id AND h.listing_id=l.id
           AND h.occurrence_id=d.occurrence_id AND h.phase='GOOGLE_VERIFIED' AND h.account_id=l.account_id
-          AND h.actor_niho_user_id=c.connected_by_niho_user_id AND h.mapping_version=b.mapping_version
+          AND h.actor_id=c.connected_by_actor_id AND h.mapping_version=b.mapping_version
           AND (h.binding_version=b.binding_version OR (b.active=true AND h.binding_version=b.binding_version-1))
           AND h.connection_generation=b.connection_generation
           AND h.desired_state=d.desired_state AND h.desired_version=d.desired_version
           AND h.source_start_at=d.source_start_at AND h.source_end_at=d.source_end_at
          LEFT JOIN google_channel_activation_commands ac ON ac.provider_id=l.provider_id AND ac.listing_id=l.id
-          AND ac.occurrence_id=d.occurrence_id AND ac.actor_niho_user_id=c.connected_by_niho_user_id
+          AND ac.occurrence_id=d.occurrence_id AND ac.actor_id=c.connected_by_actor_id
           AND ac.binding_version_after=b.binding_version AND ac.anchor_command_id=h.command_id
         WHERE l.provider_id=$1 AND l.id=$2
         ORDER BY h.created_at DESC,s.created_at DESC LIMIT 1
         ${lock ? "FOR UPDATE OF l,a,d,b,c FOR SHARE OF m,s,h" : ""}`,
-      [actor.providerId, listingId, actor.nihoUserId, occurrenceId],
+      [actor.providerId, listingId, actor.actorId, occurrenceId],
     );
     const row = result.rows[0];
     if (!row) throw new StoreConflictError("Google activation authority is not ready.");
-    if (row.connected_by_niho_user_id !== actor.nihoUserId) throw new StoreAccessDeniedError();
+    if (row.connected_by_actor_id !== actor.actorId) throw new StoreAccessDeniedError();
     if (lock) await lockGoogleCalendarUsage(client, [row.opaque_calendar_id]);
     const now = new Date().toISOString();
     if (!Array.isArray(row.granted_scopes)) throw new StoreConflictError("The current Google grant is invalid.");
@@ -284,15 +284,15 @@ export class GoogleChannelActivationRepository {
          JOIN channel_desired_states d ON d.provider_id=l.provider_id AND d.listing_id=l.id AND d.occurrence_id=$4
          JOIN google_channel_output_bindings b ON b.provider_id=l.provider_id AND b.listing_id=l.id
           AND b.active=true AND b.initialize_missing_open_anchor=true
-         JOIN provider_google_connections c ON c.provider_id=l.provider_id AND c.connected_by_niho_user_id=$3
+         JOIN provider_google_connections c ON c.provider_id=l.provider_id AND c.connected_by_actor_id=$3
          JOIN google_channel_activation_commands ac ON ac.provider_id=l.provider_id AND ac.listing_id=l.id
-          AND ac.account_id=l.account_id AND ac.actor_niho_user_id=$3 AND ac.binding_version_after=b.binding_version
+          AND ac.account_id=l.account_id AND ac.actor_id=$3 AND ac.binding_version_after=b.binding_version
           AND ac.mapping_version=b.mapping_version AND ac.connection_generation=b.connection_generation
          JOIN google_channel_setup_journals s ON s.provider_id=ac.provider_id AND s.command_id=ac.setup_command_id
           AND s.phase='READY_FOR_CONNECTION' AND s.created_calendar_id=b.opaque_calendar_id
-          AND s.created_by_niho_user_id=$3
+          AND s.created_by_actor_id=$3
         WHERE l.provider_id=$1 AND l.id=$2 LIMIT 1`,
-      [actor.providerId, listingId, actor.nihoUserId, occurrenceId],
+      [actor.providerId, listingId, actor.actorId, occurrenceId],
     )).rows[0];
     if (!row || row.site !== "Airbnb" || row.adapter !== "airbnb-google-busy" || row.adapter_version !== "1"
       || row.connection_mode !== "GOOGLE" || row.listing_active !== true || row.account_active !== true
@@ -363,11 +363,11 @@ export class GoogleChannelActivationRepository {
     return transaction(this.#pool, actor.providerId, async (client) => {
       await this.#assertCurrentOwner(client, actor);
       const prior = (await client.query<Record<string, unknown>>(
-        "SELECT request_fingerprint,actor_niho_user_id,listing_id,occurrence_id FROM google_channel_activation_commands WHERE provider_id=$1 AND command_id=$2::uuid",
+        "SELECT request_fingerprint,actor_id,listing_id,occurrence_id FROM google_channel_activation_commands WHERE provider_id=$1 AND command_id=$2::uuid",
         [actor.providerId, input.commandId],
       )).rows[0];
       if (prior) {
-        if (prior.request_fingerprint !== requestFingerprint || prior.actor_niho_user_id !== actor.nihoUserId
+        if (prior.request_fingerprint !== requestFingerprint || prior.actor_id !== actor.actorId
           || prior.listing_id !== input.listingId || prior.occurrence_id !== input.occurrenceId) {
           throw new StoreConflictError("Command ID was reused with different activation input.");
         }
@@ -389,11 +389,11 @@ export class GoogleChannelActivationRepository {
       if (updated.rowCount !== 1) throw new StoreConflictError("Google activation binding fence was lost.");
       await client.query(
         `INSERT INTO google_channel_activation_commands
-          (provider_id,command_id,account_id,listing_id,occurrence_id,actor_niho_user_id,request_fingerprint,
+          (provider_id,command_id,account_id,listing_id,occurrence_id,actor_id,request_fingerprint,
            account_version,mapping_version,binding_version_before,binding_version_after,desired_version,
            connection_generation,binding_calendar_digest,granted_scopes_digest,setup_command_id,anchor_command_id)
          VALUES ($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16::uuid,$17::uuid)`,
-        [actor.providerId, input.commandId, row.account_id, input.listingId, input.occurrenceId, actor.nihoUserId,
+        [actor.providerId, input.commandId, row.account_id, input.listingId, input.occurrenceId, actor.actorId,
           requestFingerprint, row.account_version, input.expectedMappingVersion, input.expectedBindingVersion,
           input.expectedBindingVersion + 1, input.expectedDesiredVersion, row.connection_generation,
           digest(row.opaque_calendar_id), scopesDigest(row.granted_scopes), row.setup_command_id, row.anchor_command_id],

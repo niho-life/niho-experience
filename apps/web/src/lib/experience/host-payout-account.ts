@@ -58,7 +58,7 @@ export async function readHostPayoutAccount(hostAccountId: string, deps: HostPay
   catch { return { kind: "unavailable" }; }
   if (resolved.kind !== "ready") return resolved;
   const { profile, hostAccountActive } = resolved;
-  const actor: HostActor = { providerId: profile.providerId, nihoUserId: hostAccountId };
+  const actor: HostActor = { providerId: profile.providerId, actorId: hostAccountId };
   try {
     const [stripe, consent] = await Promise.all([
       deps.retrieve({ accountId: profile.stripeConnectAccountRef, platformStripeKey }),

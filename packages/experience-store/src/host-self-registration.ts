@@ -93,7 +93,7 @@ export async function createSelfRegisteredProviderIn(
   await client.query("INSERT INTO experience_provider_media_state (provider_id) VALUES ($1)", [providerId]);
   await client.query(
     `INSERT INTO experience_provider_public_profiles
-       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_niho_user_id)
+       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_actor_id)
      VALUES ($1,$2,$3,$4,$5,$6::timestamptz,'OWNER',$7,NULL)`,
     [providerId, details.publicDisplayName, details.publicDisplayNameEn, details.providerKind, details.hostTermsVersion, at, hostAccountId],
   );
@@ -107,6 +107,6 @@ export async function createSelfRegisteredProviderIn(
     [providerId, hostAccountId, details.hostTermsVersion, at],
   );
   // The memberships' column still holds the host account ID (`hst_`), as for every host; the address is not a sign-in address.
-  const change = await requestHostNotificationAddressChangeIn(client, { nihoUserId: hostAccountId, providerId, email: details.notificationEmail });
+  const change = await requestHostNotificationAddressChangeIn(client, { hostIdentityId: hostAccountId, providerId, email: details.notificationEmail });
   return { kind: "registered", providerId, notificationAddress: change.kind };
 }

@@ -42,7 +42,7 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "CLOSED") {
   const db = await createIsolatedDatabase(databaseUrl, "web_google_delivery", { max: 8 });
   const pool = db.pool;
   await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-  await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+  await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
   await pool.query(`INSERT INTO experience_products
     (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
     VALUES ('provider-a','tea','tea','PUBLISHED','Synthetic tea','{}','JPY',1000,'terms','seller','acct_synthetic','Synthetic Seller')`);
@@ -60,10 +60,10 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "CLOSED") {
     localStartTime: "10:00", durationMinutes: 60, capacity: 1, bookingCutoffMinutes: 30,
     busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0, recurrence: { kind: "DAILY" },
   };
-  await store.saveScheduleRule({ providerId: "provider-a", nihoUserId: "owner-a" }, "tea", rule, null, command(1));
+  await store.saveScheduleRule({ providerId: "provider-a", actorId: "owner-a" }, "tea", rule, null, command(1));
   if (desiredState === "CLOSED") {
     await store.setOccurrenceSalesState(
-      { providerId: "provider-a", nihoUserId: "owner-a" }, "tea", rule.id,
+      { providerId: "provider-a", actorId: "owner-a" }, "tea", rule.id,
       { occurrenceId: `${rule.id}@${occurrenceDate}`, desiredState: "CLOSED" }, null, command(11),
     );
   }
@@ -72,7 +72,7 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "CLOSED") {
     supportedAdapters: { "Airbnb/airbnb-google-busy@1": { canOpen: true, canClose: true, canObserve: true } },
     googleAirbnbObservationEnabled: true,
   });
-  const admin = { nihoUserId: "admin-a" };
+  const admin = { actorId: "admin-a" };
   const account = await runtime.createExternalAccount(admin, {
     id: "account-a", providerId: "provider-a", site: "Airbnb", externalAccountId: "external-a",
     displayName: "Synthetic account", operatingModel: 2, active: true, delegatedUntilUtc: authorityExpiresAtUtc,
@@ -84,7 +84,7 @@ async function fixture(desiredState: "OPEN" | "CLOSED" = "CLOSED") {
   }, command(3));
   await pool.query(
     `INSERT INTO provider_google_connections
-      (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+      (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
      VALUES ('provider-a','owner-a',$1,$2,'provider-busy','booking-output')`,
     ["synthetic-ciphertext-".padEnd(48, "x"), [...GOOGLE_SCOPES]],
   );
@@ -650,16 +650,16 @@ describe.skipIf(!databaseUrl)("Google delivery runtime/repository/helper integra
       await value.pool.query("DELETE FROM google_channel_deliveries");
 
       await value.pool.query("INSERT INTO experience_providers (id) VALUES ('provider-b')");
-      await value.pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-b','owner-b','OWNER')");
+      await value.pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-b','owner-b','OWNER')");
       await expect(saveGoogleConnection(value.pool, {
-        providerId: "provider-b", nihoUserId: "owner-b", calendarRoleCeiling: "OWNER",
+        providerId: "provider-b", actorId: "owner-b", calendarRoleCeiling: "OWNER",
       }, {
         accessToken: "synthetic", expiresAtUtc: "2099-01-01T01:00:00.000Z", refreshToken: "synthetic-refresh", scopes: [...GOOGLE_SCOPES],
       }, "airbnb-output", "provider-b-booking")).rejects.toBeInstanceOf(StoreConflictError);
 
       await value.pool.query(
         `INSERT INTO provider_google_connections
-          (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+          (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-b','owner-b',$1,$2,'provider-b-busy','provider-b-booking')`, ["b".repeat(48), [...GOOGLE_SCOPES]],
       );
       await value.pool.query("INSERT INTO inventory_resources (provider_id,id,kind,display_name) VALUES ('provider-b','room-b','VENUE','Room B')");
@@ -667,7 +667,7 @@ describe.skipIf(!databaseUrl)("Google delivery runtime/repository/helper integra
         "SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-b'",
       )).rows[0].connection_generation);
       const resources = new ResourceGoogleRepository(value.pool);
-      const actor = { providerId: "provider-b", nihoUserId: "owner-b", calendarRoleCeiling: "OWNER" as const };
+      const actor = { providerId: "provider-b", actorId: "owner-b", calendarRoleCeiling: "OWNER" as const };
       await resources.replaceCalendarInventory(actor, {
         connectionGeneration: generation, fetchedAtUtc: new Date().toISOString(),
         calendars: [{ id: "airbnb-output", name: "Must be excluded", primary: false }],

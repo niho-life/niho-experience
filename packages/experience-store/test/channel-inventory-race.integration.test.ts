@@ -20,9 +20,9 @@ it("serializes an OPEN result with a concurrent group hold before accepting its 
   let holdPending: Promise<unknown> | undefined;
   try {
     await pool.query("INSERT INTO experience_providers(id) VALUES ('provider')");
-    await pool.query("INSERT INTO provider_memberships(provider_id,niho_user_id,role) VALUES ('provider','owner','OWNER')");
-    const actor = { providerId: "provider", nihoUserId: "owner" };
-    const admin = { nihoUserId: "synthetic-admin" };
+    await pool.query("INSERT INTO provider_memberships(provider_id,member_identity_id,role) VALUES ('provider','owner','OWNER')");
+    const actor = { providerId: "provider", actorId: "owner" };
+    const admin = { actorId: "synthetic-admin" };
     const store = new ExperienceStore(pool);
     await store.createProduct(actor, { id: "group", slug: "synthetic-group", status: "PUBLISHED", publicTitle: "Synthetic group",
       content: {}, currency: "JPY", unitAmount: 1000, cancellationTermsRef: "terms", sellerNihoAccountRef: "synthetic",

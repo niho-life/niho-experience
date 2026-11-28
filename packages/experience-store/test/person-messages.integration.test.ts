@@ -10,14 +10,14 @@ import { PeopleListingRepository } from "../src/people-listings.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ADMIN = { nihoUserId: "adm_synthetic_person_messages" } as const;
+const ADMIN = { actorId: "adm_synthetic_person_messages" } as const;
 const CONSENT = "provider-public-profile-v1";
 
 /**
  * A listed person with a photo. `owner` gives the provider a current OWNER account that is the person; without it the listing is
  * a draft (no member). A provider can have several people: pass `providerId` to add one to a provider that exists.
  */
-async function listedPerson(pool: Pool, name: string, slug: string, owner: boolean, existing?: { providerId: string }): Promise<{ providerId: string; actor: { providerId: string; nihoUserId: string } }> {
+async function listedPerson(pool: Pool, name: string, slug: string, owner: boolean, existing?: { providerId: string }): Promise<{ providerId: string; actor: { providerId: string; actorId: string } }> {
   const publications = new ExperiencePublicationRepository(pool);
   let providerId = existing?.providerId;
   if (!providerId) {
@@ -26,7 +26,7 @@ async function listedPerson(pool: Pool, name: string, slug: string, owner: boole
   }
   const nihoUserId = `owner-${slug}`;
   if (owner) {
-    await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,$3,true)", [providerId, nihoUserId, existing ? "COHOST" : "OWNER"]);
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,$3,true)", [providerId, nihoUserId, existing ? "COHOST" : "OWNER"]);
     const target = { providerId, memberId: nihoUserId };
     const profiles = new MemberProfileRepository(pool);
     const initial = await profiles.save(target, { expectedVersion: null, name, ja: { role: "合成の職人", area: "合成の町", quote: null, intro: "合成の紹介です。" }, en: null, photo: null });
@@ -35,12 +35,12 @@ async function listedPerson(pool: Pool, name: string, slug: string, owner: boole
       id, objectKey: `experience-provider-media/${id}.jpg`, sourceRefHash: "b".repeat(64), width: 800, height: 800, byteSize: 4096,
     });
     await profiles.publish(target, withPhoto.draft!.version, true);
-    await new PeopleListingRepository(pool).adminSave(ADMIN.nihoUserId, null, null, target, { slug, sortOrder: 100 });
+    await new PeopleListingRepository(pool).adminSave(ADMIN.actorId, null, null, target, { slug, sortOrder: 100 });
   } else {
     const listingId = `plg_${randomUUID().replaceAll("-", "")}`;
-    await pool.query("INSERT INTO experience_people_listings (id,provider_id,slug,name_ja,updated_by_admin_niho_user_id) VALUES ($1,$2,$3,$4,$5)", [listingId, providerId, slug, name, ADMIN.nihoUserId]);
+    await pool.query("INSERT INTO experience_people_listings (id,provider_id,slug,name_ja,updated_by_admin_actor_id) VALUES ($1,$2,$3,$4,$5)", [listingId, providerId, slug, name, ADMIN.actorId]);
   }
-  return { providerId, actor: { providerId, nihoUserId } };
+  return { providerId, actor: { providerId, actorId: nihoUserId } };
 }
 
 function message(overrides: Partial<SubmitPersonMessageInput> = {}): SubmitPersonMessageInput {
@@ -98,7 +98,7 @@ describe("PostgreSQL messages to a person (#589)", { skip: databaseUrl === undef
       assert.equal(mine.threads[0]!.language, "JA");
       assert.deepEqual((await questions.listThreads(other.actor)).threads, []);
       await assert.rejects(() => questions.getThread(other.actor, threadId), StoreNotFoundError);
-      await assert.rejects(() => questions.reply({ providerId: takuya.providerId, nihoUserId: "someone-else" }, threadId, { english: "x", japanese: null, commandId: randomUUID() }), StoreAccessDeniedError);
+      await assert.rejects(() => questions.reply({ providerId: takuya.providerId, actorId: "someone-else" }, threadId, { english: "x", japanese: null, commandId: randomUUID() }), StoreAccessDeniedError);
       assert.equal(JSON.stringify(mine).includes("example.com"), false);
 
       // Three new messages per guest address and person an hour; another person counts on their own.
@@ -178,8 +178,8 @@ describe("PostgreSQL messages to a person (#589)", { skip: databaseUrl === undef
       // One provider (NIHO kamakura), two people: its OWNER and a co-host, each with their own page.
       const takuya = await listedPerson(pool, "高浜 拓也", "takuya", true);
       const staff = await listedPerson(pool, "スタッフ 花", "staff-hana", true, { providerId: takuya.providerId });
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,'editor-user','EDITOR',true)", [takuya.providerId]);
-      const editor = { providerId: takuya.providerId, nihoUserId: "editor-user" };
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,'editor-user','EDITOR',true)", [takuya.providerId]);
+      const editor = { providerId: takuya.providerId, actorId: "editor-user" };
 
       await questions.submitPersonMessage(message({ personSlug: "takuya", guestName: "山田 花子" }));
       await questions.submitPersonMessage(message({ personSlug: "staff-hana", guestName: "鈴木 太郎", guestEmail: "taro@example.com" }));
@@ -226,7 +226,7 @@ describe("PostgreSQL messages to a person (#589)", { skip: databaseUrl === undef
       await listedPerson(pool, "スタッフ 次郎", "staff-jiro", true, { providerId: takuya.providerId });
       // Everyone has an address here; the OWNER and two co-hosts.
       for (const user of ["owner-takuya", "owner-staff-hana", "owner-staff-jiro"]) {
-        await pool.query("INSERT INTO host_notification_addresses (niho_user_id, override_email, override_confirmed_at) VALUES ($1, $2, clock_timestamp())", [user, `${user}@example.com`]);
+        await pool.query("INSERT INTO host_notification_addresses (host_identity_id, override_email, override_confirmed_at) VALUES ($1, $2, clock_timestamp())", [user, `${user}@example.com`]);
       }
       const recipients = async () => (await pool.query("SELECT payload->>'to' AS recipient FROM outbox_messages WHERE topic = 'host.mail.guest_question' ORDER BY 1")).rows.map((row) => row.recipient);
 

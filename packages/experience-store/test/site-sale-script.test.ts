@@ -233,7 +233,7 @@ describe("register-site-sale flow (#285 slice 9)", () => {
         stripeConnectAccountRef: INPUT.product.stripeConnectAccountRef,
         sellerDisplayName: INPUT.product.sellerDisplayName,
       }],
-      ["linkProviderMember", { providerId: INPUT.provider.id, nihoUserId: INPUT.owner.nihoUserId, role: "OWNER" }],
+      ["linkProviderMember", { providerId: INPUT.provider.id, actorId: INPUT.owner.nihoUserId, role: "OWNER" }],
       ["registerProduct", registerProductInput(INPUT), undefined],
       ["setProviderSaleSettings", INPUT.provider.id, { supportEnabled: false }, undefined],
     ]);

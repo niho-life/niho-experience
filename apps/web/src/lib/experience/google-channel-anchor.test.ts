@@ -34,14 +34,14 @@ vi.mock("./google-token-crypto", () => ({ openGoogleRefreshToken: mocks.open, se
 import { executeGoogleChannelAnchor, googleChannelAnchorDto, googleChannelAnchorEnabled } from "./google-channel-anchor";
 
 const originalFlag = process.env.EXPERIENCE_AIRBNB_GOOGLE_SETUP_ENABLED;
-const actor = { providerId: "provider-a", nihoUserId: "owner-a", calendarRoleCeiling: "OWNER" } as const;
+const actor = { providerId: "provider-a", actorId: "owner-a", calendarRoleCeiling: "OWNER" } as const;
 const input = {
   listingId: "listing-a", occurrenceId: "rule-a@2030-01-01", expectedMappingVersion: 3,
   expectedDesiredVersion: 7, commandId: "00000000-0000-4000-8000-000000000278", operation: "initialize" as const,
 };
 const snapshot = {
   record: { commandId: input.commandId, listingId: input.listingId, occurrenceId: input.occurrenceId, state: "PREPARING" },
-  providerId: actor.providerId, accountId: "account-a", actorNihoUserId: actor.nihoUserId,
+  providerId: actor.providerId, accountId: "account-a", actorId: actor.actorId,
   operation: "initialize", operationNonce: "nonce", operationEpoch: 1, accountVersion: 2,
   mappingVersion: 3, bindingVersion: 1, connectionGeneration: 4,
   bindingCalendarDigest: "digest", grantedScopesDigest: "scope-digest", desiredState: "OPEN", desiredVersion: 7,

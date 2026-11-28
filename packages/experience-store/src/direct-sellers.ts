@@ -60,16 +60,16 @@ export interface DirectSellerRegistration {
 function validActor(actor: HostActor): void {
   if (typeof actor?.providerId !== "string") throw new StoreValidationError("actor.providerId must be a stable 1-256 character identifier.");
   assertStoreIdentifier(actor.providerId, "actor.providerId");
-  if (!isHostAccountId(actor.nihoUserId)) throw new StoreAccessDeniedError();
+  if (!isHostAccountId(actor.actorId)) throw new StoreAccessDeniedError();
 }
 
 async function requireHostAccountOwner(client: PoolClient, actor: HostActor): Promise<void> {
   const owner = await client.query(
     `SELECT 1 FROM provider_memberships membership
-       JOIN host_accounts account ON account.id=membership.niho_user_id AND account.status='ACTIVE'
-      WHERE membership.provider_id=$1 AND membership.niho_user_id=$2 AND membership.active=true AND membership.role='OWNER'
+       JOIN host_accounts account ON account.id=membership.member_identity_id AND account.status='ACTIVE'
+      WHERE membership.provider_id=$1 AND membership.member_identity_id=$2 AND membership.active=true AND membership.role='OWNER'
       FOR SHARE OF membership,account`,
-    [actor.providerId, actor.nihoUserId],
+    [actor.providerId, actor.actorId],
   );
   if ((owner.rowCount ?? 0) === 0) throw new StoreAccessDeniedError();
 }
@@ -182,7 +182,7 @@ export class ProviderDirectSellers {
       );
       if (prior.rows[0]) {
         if (prior.rows[0].plan !== "INDEPENDENT_10" || prior.rows[0].charge_mode !== "CONNECT_DIRECT"
-          || prior.rows[0].agreement_version !== input.agreementVersion || prior.rows[0].agreement_confirmed_by !== actor.nihoUserId) {
+          || prior.rows[0].agreement_version !== input.agreementVersion || prior.rows[0].agreement_confirmed_by !== actor.actorId) {
           throw new StoreConflictError("The command was already used.");
         }
         const state = await readSalesPlanState(client, actor.providerId, productId);
@@ -206,8 +206,8 @@ export class ProviderDirectSellers {
       if ((account.rowCount ?? 0) === 0) throw new StoreConflictError("DIRECT_SELLER_REQUIRED");
       const consent = await client.query(
         `SELECT 1 FROM provider_payout_account_consents
-          WHERE provider_id=$1 AND stripe_connect_account_ref=$2 AND consented_by_niho_user_id=$3 AND revoked_at IS NULL LIMIT 1 FOR SHARE`,
-        [actor.providerId, accountRef, actor.nihoUserId],
+          WHERE provider_id=$1 AND stripe_connect_account_ref=$2 AND consented_by_actor_id=$3 AND revoked_at IS NULL LIMIT 1 FOR SHARE`,
+        [actor.providerId, accountRef, actor.actorId],
       );
       if ((consent.rowCount ?? 0) === 0) throw new StoreConflictError("PAYOUT_CONSENT_REQUIRED");
       const disclosureName = await nativeDisclosureName(client, actor.providerId, true);
@@ -234,7 +234,7 @@ export class ProviderDirectSellers {
             agreement_confirmation_method,owner_switch_command_id)
          VALUES ($1,$2,1,'INDEPENDENT_10','CONNECT_DIRECT',$3,$4,$5,$6,$7,1000,$8,$9,$10,'OWNER_WEB',$11::uuid)`,
         [actor.providerId, productId, publicProfile.rows[0].version, disclosureName, input.sellerDisclosureUrl, sellerRef, accountRef,
-          input.agreementVersion, actor.nihoUserId, at, input.commandId],
+          input.agreementVersion, actor.actorId, at, input.commandId],
       );
       await client.query(
         "INSERT INTO experience_product_sales_plan_states (provider_id,product_id,current_revision) VALUES ($1,$2,1)", [actor.providerId, productId],

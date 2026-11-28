@@ -52,14 +52,14 @@ describe("trigger functions pin their search_path (0100)", { skip }, () => {
       const hostAccountId = await hostOwning(pool, "provider-limit-1", "limit-owner@example.test");
       for (const n of [2, 3]) {
         await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [`provider-limit-${n}`]);
-        await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,'OWNER',true)", [`provider-limit-${n}`, hostAccountId]);
+        await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'OWNER',true)", [`provider-limit-${n}`, hostAccountId]);
       }
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-limit-4')");
       const client = await pool.connect();
       try {
-        await client.query("CREATE TEMP TABLE provider_memberships (niho_user_id text, role text, active boolean, provider_id text)");
+        await client.query("CREATE TEMP TABLE provider_memberships (member_identity_id text, role text, active boolean, provider_id text)");
         await assert.rejects(
-          () => client.query("INSERT INTO public.provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-limit-4',$1,'OWNER',true)", [hostAccountId]),
+          () => client.query("INSERT INTO public.provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-limit-4',$1,'OWNER',true)", [hostAccountId]),
           /at most 3 providers/);
       } finally {
         await client.query("DROP TABLE IF EXISTS pg_temp.provider_memberships").catch(() => undefined);

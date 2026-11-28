@@ -231,7 +231,7 @@ export function AdminProductOperators({ initial, now: initialNow }: { initial: P
                 {empty ? null : (
                   <ul className="divide-y divide-line">
                     {grants.map((item) => (
-                      <li key={`${item.nihoUserId}`} className={`${LIST_ROW} flex-wrap`}>
+                      <li key={`${item.operatorIdentityId}`} className={`${LIST_ROW} flex-wrap`}>
                         <InitialAvatar name={item.assignmentLabel} />
                         <div className="min-w-0 flex-[1_1_90px]">
                           <p className={LIST_ROW_TITLE}>{item.assignmentLabel}</p>
@@ -270,7 +270,7 @@ export function AdminProductOperators({ initial, now: initialNow }: { initial: P
       {linkView ? <InviteLinkDialog view={linkView} onClose={() => setLinkView(null)} /> : null}
       {confirmItem ? <RevokeDialog confirm={confirmItem} nameOf={nameOf} onConfirm={() => void post(confirmItem.kind === "invitation"
         ? { action: "revokeInvitation", invitationId: confirmItem.item.id, expectedRevision: confirmItem.item.revision }
-        : { action: "revokeGrant", providerId: confirmItem.item.providerId, productId: confirmItem.item.productId, nihoUserId: confirmItem.item.nihoUserId, expectedVersion: confirmItem.item.version })} onClose={() => setConfirm(null)} /> : null}
+        : { action: "revokeGrant", providerId: confirmItem.item.providerId, productId: confirmItem.item.productId, operatorIdentityId: confirmItem.item.operatorIdentityId, expectedVersion: confirmItem.item.version })} onClose={() => setConfirm(null)} /> : null}
     </HostPageBody>
   );
 }

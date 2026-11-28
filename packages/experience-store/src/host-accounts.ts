@@ -203,7 +203,7 @@ const REVOKE_ACCOUNT_SESSIONS = `UPDATE host_sessions SET revoked_at = GREATEST(
  * Every push subscription of an account (`$1`), deleted with its sessions: a device signed out everywhere or of a
  * suspended account gets no more booking notifications (some carry a guest's name).
  */
-const FORGET_ACCOUNT_PUSH = "DELETE FROM host_push_subscriptions WHERE niho_user_id = $1";
+const FORGET_ACCOUNT_PUSH = "DELETE FROM host_push_subscriptions WHERE host_identity_id = $1";
 
 /** The push subscriptions of one signed-out session (`$1` its session_ref, which the subscriptions hold as connection_id). */
 const FORGET_SESSION_PUSH = "DELETE FROM host_push_subscriptions WHERE connection_id = $1";
@@ -391,9 +391,9 @@ export class HostAccounts {
     const found = await this.#pool.query<DbRow>(
       `SELECT m.provider_id, m.role, p.provider_display_name, p.legacy_provider_id
          FROM provider_memberships m
-         JOIN host_accounts a ON a.id = m.niho_user_id AND a.status = 'ACTIVE'
+         JOIN host_accounts a ON a.id = m.member_identity_id AND a.status = 'ACTIVE'
          LEFT JOIN experience_host_seller_profiles p ON p.provider_id = m.provider_id
-        WHERE m.niho_user_id = $1 AND m.active AND m.role IN ('OWNER', 'COHOST', 'EDITOR')
+        WHERE m.member_identity_id = $1 AND m.active AND m.role IN ('OWNER', 'COHOST', 'EDITOR')
         ORDER BY COALESCE(p.provider_display_name, m.provider_id) COLLATE "C", m.provider_id COLLATE "C"`,
       [account],
     );
@@ -608,7 +608,7 @@ export async function grantProviderOwnerIn(
   const host = await client.query<DbRow>("SELECT status FROM host_accounts WHERE id = $1 FOR SHARE", [account]);
   if (host.rows[0]?.status !== "ACTIVE") return { kind: "host-account-not-active" } as const;
   const existing = await client.query<DbRow>(
-    "SELECT role, active FROM provider_memberships WHERE provider_id = $1 AND niho_user_id = $2 FOR UPDATE",
+    "SELECT role, active FROM provider_memberships WHERE provider_id = $1 AND member_identity_id = $2 FOR UPDATE",
     [providerId, account],
   );
   if (existing.rows[0]) {
@@ -617,17 +617,17 @@ export async function grantProviderOwnerIn(
       : { kind: "membership-conflict" } as const;
   }
   const owned = await client.query<DbRow>(
-    "SELECT count(*)::int AS owned FROM provider_memberships WHERE niho_user_id = $1 AND active AND role = 'OWNER'",
+    "SELECT count(*)::int AS owned FROM provider_memberships WHERE member_identity_id = $1 AND active AND role = 'OWNER'",
     [account],
   );
   if (Number(owned.rows[0]?.owned ?? 0) >= HOST_PROVIDER_OWNER_LIMIT) return { kind: "owner-limit-reached" } as const;
   const hostOwner = await client.query(
-    "SELECT 1 FROM provider_memberships WHERE provider_id = $1 AND active AND role = 'OWNER' AND niho_user_id ~ '^hst_[0-9a-f]{32}$' LIMIT 1",
+    "SELECT 1 FROM provider_memberships WHERE provider_id = $1 AND active AND role = 'OWNER' AND member_identity_id ~ '^hst_[0-9a-f]{32}$' LIMIT 1",
     [providerId],
   );
   if ((hostOwner.rowCount ?? 0) > 0) return { kind: "provider-has-host-owner" } as const;
   await client.query(
-    `INSERT INTO provider_memberships (provider_id, niho_user_id, role, active, created_at, updated_at)
+    `INSERT INTO provider_memberships (provider_id, member_identity_id, role, active, created_at, updated_at)
      VALUES ($1, $2, 'OWNER', true, $3::timestamptz, $3::timestamptz)`,
     [providerId, account, at],
   );

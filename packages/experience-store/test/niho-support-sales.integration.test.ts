@@ -30,7 +30,7 @@ const CONSENT = "publication-niho-support-synthetic-v1";
 const AGREEMENT = "niho-support-synthetic-v1";
 const SELLER = { legalName: "Synthetic NIHO Seller KK", disclosureUrl: "https://travel-stg.example.test/legal", sellerRef: "niho-support-seller-synthetic", platformAccountId: PLATFORM };
 const CHECKS = { manuscriptReady: true, photosReady: true } as const;
-const ADMIN = { nihoUserId: "admin-niho-support-synthetic" } as const;
+const ADMIN = { actorId: "admin-niho-support-synthetic" } as const;
 const emptyQuestions = createHash("sha256").update("[]").digest("hex");
 const manuscript = {
   lead: "A synthetic lead.", description: "A synthetic description.", facts: { language: "English" },
@@ -56,10 +56,10 @@ async function owner(pool: Pool, providerId = PROVIDER, email = "niho-support-ow
   await seedNotificationAddresses(pool, hostAccountId);
   await pool.query(
     `INSERT INTO experience_provider_public_profiles
-       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_niho_user_id)
+       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_actor_id)
      VALUES ($1,'合成の主催者','Synthetic Host','PERSON','host-terms-synthetic-v1',clock_timestamp(),'OWNER',$2,NULL) ON CONFLICT DO NOTHING`,
     [providerId, hostAccountId]);
-  return { providerId, nihoUserId: hostAccountId };
+  return { providerId, actorId: hostAccountId };
 }
 
 const choice = (over: Partial<NihoSupportChoiceInput> = {}): NihoSupportChoiceInput => ({
@@ -129,7 +129,7 @@ describe("migration 0101: the NIHO support revision", { skip }, () => {
       await assert.rejects(insert({ fee_basis_points: 2000 }), { code: "23514" });
       await assert.rejects(insert({ seller_niho_account_ref: `agt_${"a".repeat(32)}` }), { code: "23514" }, "never a host's agent reference");
       await assert.rejects(insert({ pilot_approved: true }), { code: "23514" });
-      await assert.rejects(insert({ activated_by_admin_niho_user_id: "admin" }), { code: "23514" });
+      await assert.rejects(insert({ activated_by_admin_actor_id: "admin" }), { code: "23514" });
       await assert.rejects(insert({ agreement_confirmation_method: "WRITTEN" }), { code: "23514" });
       await assert.rejects(insert({ payout_delay_days: 3 }), { code: "23514" }, "no 代理受領 values");
       await assert.rejects(insert({ receiving_agent_name: "x" }), { code: "23514" });
@@ -142,7 +142,7 @@ describe("migration 0101: the NIHO support revision", { skip }, () => {
       // The old plans keep their shapes and their computed seller.
       await insert({ revision: 2, plan: "SUPPORTED_15", charge_mode: "CONNECT_DIRECT", stripe_account_ref: "acct_SyntheticDirect1" });
       await insert({ revision: 3, plan: "INDEPENDENT_10", charge_mode: "CONNECT_DIRECT", fee_basis_points: 1000, stripe_account_ref: "acct_SyntheticDirect1" });
-      await insert({ revision: 4, plan: "MANAGED_20", fee_basis_points: 2000, payment_due_days: 10, pilot_approved: true, activated_by_admin_niho_user_id: "admin" });
+      await insert({ revision: 4, plan: "MANAGED_20", fee_basis_points: 2000, payment_due_days: 10, pilot_approved: true, activated_by_admin_actor_id: "admin" });
       await insert({ revision: 5, plan: "SUPPORTED_15", seller_niho_account_ref: `agt_${"b".repeat(32)}`, payout_delay_days: 3, receiving_agent_name: "Synthetic Receiver KK" });
       assert.deepEqual((await pool.query("SELECT revision,plan,seller_party FROM experience_product_sales_plan_versions ORDER BY revision")).rows,
         [{ revision: "1", plan: "NIHO_SUPPORT_15", seller_party: "NIHO" }, { revision: "2", plan: "SUPPORTED_15", seller_party: "PROVIDER" },
@@ -168,7 +168,7 @@ describe("choosing NIHO support", { skip }, () => {
       assert.deepEqual([current.revision, current.plan, current.chargeMode, current.sellerParty, current.feeBasisPoints, current.payoutDelayDays, current.receivingAgentName, current.acceptanceMode],
         [1, "NIHO_SUPPORT_15", "PLATFORM", "NIHO", 1500, null, null, "INSTANT"]);
       assert.deepEqual([current.sellerDisplayName, current.stripeAccountRef, current.sellerNihoAccountRef, current.sellerDisclosureUrl, current.agreementVersion, current.agreementConfirmedBy, current.agreementConfirmationMethod],
-        [SELLER.legalName, PLATFORM, SELLER.sellerRef, SELLER.disclosureUrl, AGREEMENT, actor.nihoUserId, "OWNER_WEB"]);
+        [SELLER.legalName, PLATFORM, SELLER.sellerRef, SELLER.disclosureUrl, AGREEMENT, actor.actorId, "OWNER_WEB"]);
       assert.equal(salesKindOf({ chargeMode: current.chargeMode, salesPlan: current.plan, sellerParty: current.sellerParty, feeBasisPoints: current.feeBasisPoints }), "NIHO_SUPPORT_15");
       const after = await new ExperiencePublicationRepository(pool).getProduct(actor, draft.id);
       assert.deepEqual(after.seller, { sellerNihoAccountRef: SELLER.sellerRef, stripeConnectAccountRef: PLATFORM, sellerDisplayName: SELLER.legalName });
@@ -193,9 +193,9 @@ describe("choosing NIHO support", { skip }, () => {
       const { draft } = await product(pool, actor);
       const accounts = new HostAccounts(pool);
       const editor = await accounts.provisionHostAccount({ email: "niho-support-editor@example.test", nowUtc: new Date().toISOString() });
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,'EDITOR',true)", [PROVIDER, editor.hostAccountId]);
-      await assert.rejects(sales.choose({ providerId: PROVIDER, nihoUserId: editor.hostAccountId }, draft.id, choice()), StoreAccessDeniedError);
-      await assert.rejects(sales.choose({ providerId: PROVIDER, nihoUserId: "niho-user-1" }, draft.id, choice()), StoreAccessDeniedError);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'EDITOR',true)", [PROVIDER, editor.hostAccountId]);
+      await assert.rejects(sales.choose({ providerId: PROVIDER, actorId: editor.hostAccountId }, draft.id, choice()), StoreAccessDeniedError);
+      await assert.rejects(sales.choose({ providerId: PROVIDER, actorId: "niho-user-1" }, draft.id, choice()), StoreAccessDeniedError);
       await assert.rejects(sales.choose(actor, draft.id, choice({ accepted: false as never })));
       await assert.rejects(sales.choose(actor, draft.id, choice({ seller: { ...SELLER, sellerRef: `agt_${"a".repeat(32)}` } })));
       await assert.rejects(sales.choose(actor, draft.id, choice({ seller: { ...SELLER, platformAccountId: "acct_x" } })));
@@ -212,7 +212,7 @@ describe("choosing NIHO support", { skip }, () => {
       const other = await product(pool, actor, "niho-support-other");
       await pool.query(
         `INSERT INTO experience_product_sales_plan_versions (provider_id,product_id,revision,plan,charge_mode,provider_public_profile_version,seller_display_name,seller_disclosure_url,
-           seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,agreement_confirmed_by,agreement_confirmation_method,agreement_confirmed_at,payment_due_days,pilot_approved,activated_by_admin_niho_user_id)
+           seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,agreement_confirmed_by,agreement_confirmation_method,agreement_confirmed_at,payment_due_days,pilot_approved,activated_by_admin_actor_id)
          VALUES ($1,$2,1,'MANAGED_20','PLATFORM',1,'N','https://example.test/n','niho-seller',$3,2000,'v','a','WRITTEN',clock_timestamp(),10,true,'admin')`, [PROVIDER, other.draft.id, PLATFORM]);
       await pool.query("INSERT INTO experience_product_sales_plan_states (provider_id,product_id,current_revision) VALUES ($1,$2,1)", [PROVIDER, other.draft.id]);
       await assert.rejects(sales.choose(actor, other.draft.id, choice({ expectedStateVersion: 1 })), /another plan/);

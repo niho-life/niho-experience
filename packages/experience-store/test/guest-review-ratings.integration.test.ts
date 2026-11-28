@@ -9,8 +9,8 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 /** 体験の一覧's ★ (#108): every shown review counted and averaged by experience, against a real schema, synthetic data only. */
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-const ownerB = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+const ownerB = { providerId: "provider-b", actorId: "owner-b" } as const;
 
 async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
   const db = await createIsolatedDatabase(databaseUrl, "review_ratings", { max: 4 });
@@ -18,7 +18,7 @@ async function withSchema(run: (pool: Pool) => Promise<void>): Promise<void> {
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
     await pool.query(
-      `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
+      `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES
          ('provider-a','owner-a','OWNER',true),('provider-a','editor-a','EDITOR',true),
          ('provider-a','former-a','OWNER',false),('provider-b','owner-b','OWNER',true)`,
     );
@@ -106,9 +106,9 @@ describe("PostgreSQL guest review ratings (#108)", { skip: databaseUrl === undef
       const ratings = new GuestReviewRatings(pool);
       await review(pool, "provider-a", "walk", 5, 1);
       for (const actor of [
-        { providerId: "provider-a", nihoUserId: "editor-a" },
-        { providerId: "provider-a", nihoUserId: "former-a" },
-        { providerId: "provider-a", nihoUserId: "owner-b" },
+        { providerId: "provider-a", actorId: "editor-a" },
+        { providerId: "provider-a", actorId: "former-a" },
+        { providerId: "provider-a", actorId: "owner-b" },
         { ...ownerA, calendarRoleCeiling: "EDITOR" as const },
         { ...ownerA, calendarScope: "OPERATOR" as const },
       ]) {

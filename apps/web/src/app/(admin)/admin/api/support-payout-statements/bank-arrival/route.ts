@@ -22,7 +22,7 @@ export async function POST(request: Request): Promise<Response> {
   const repository = supportPayoutStatements();
   if (!repository) return adminJson({ error: "unavailable" }, 503);
   try {
-    const payout = await repository.confirmPayoutArrival({ nihoUserId: loaded.actor.id }, body.commandId, {
+    const payout = await repository.confirmPayoutArrival({ actorId: loaded.actor.id }, body.commandId, {
       payoutRef: body.payoutRef, expectedVersion: body.expectedVersion, arrivedAtUtc: new Date(arrivedAt).toISOString(),
       evidenceReference: body.evidenceReference,
     });

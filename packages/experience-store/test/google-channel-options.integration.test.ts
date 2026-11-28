@@ -10,13 +10,13 @@ const databaseUrl = process.env.TEST_DATABASE_URL;
 const occurrenceId = "rule-a@2099-01-01";
 const setupCommandId = "00000000-0000-4000-8000-000000000317";
 const anchorCommandId = "00000000-0000-4000-8000-000000000318";
-const owner: HostActor = { providerId: "provider-a", nihoUserId: "owner-a", calendarRoleCeiling: "OWNER" };
+const owner: HostActor = { providerId: "provider-a", actorId: "owner-a", calendarRoleCeiling: "OWNER" };
 
 async function fixture() {
   const db = await createIsolatedDatabase(databaseUrl, "google_options", { max: 4 });
   const pool = db.pool;
   await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
-  await pool.query(`INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES
+  await pool.query(`INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES
     ('provider-a','owner-a','OWNER'),('provider-a','owner-b','OWNER'),('provider-a','cohost-a','EDITOR'),
     ('provider-b','owner-b','OWNER')`);
   await pool.query(`INSERT INTO experience_products
@@ -38,16 +38,16 @@ async function fixture() {
     (listing_id,provider_id,occurrence_id,desired_state,reason,desired_version,mapping_version,source_start_at,source_end_at)
     VALUES ('listing-a','provider-a',$1,'OPEN','SYNTHETIC',7,1,'2099-01-01T01:00:00Z','2099-01-01T02:00:00Z')`, [occurrenceId]);
   await pool.query(`INSERT INTO provider_google_connections
-    (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+    (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
     VALUES ('provider-a','owner-a',$1,ARRAY[]::text[],'busy-a','booking-a')`, ["ciphertext".padEnd(48, "x")]);
   const generation = (await pool.query("SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].connection_generation;
   await pool.query(`INSERT INTO google_channel_setup_journals
-    (provider_id,command_id,listing_id,account_id,request_fingerprint,created_by_niho_user_id,operation_nonce,
+    (provider_id,command_id,listing_id,account_id,request_fingerprint,created_by_actor_id,operation_nonce,
      expected_mapping_version,account_version,connection_generation,granted_scopes_digest,calendar_summary,phase)
     VALUES ('provider-a',$1::uuid,'listing-a','account-a',$2,'owner-a',$3::uuid,1,1,$4,$5,'NIHO Airbnb | Synthetic','PREPARING')`,
   [setupCommandId, "a".repeat(64), randomUUID(), generation, "b".repeat(64)]);
   await pool.query(`INSERT INTO google_channel_anchor_journals
-    (provider_id,command_id,account_id,listing_id,occurrence_id,actor_niho_user_id,request_fingerprint,
+    (provider_id,command_id,account_id,listing_id,occurrence_id,actor_id,request_fingerprint,
      operation,operation_nonce,account_version,mapping_version,binding_version,connection_generation,
      binding_calendar_digest,granted_scopes_digest,desired_state,desired_version,source_start_at,source_end_at,phase)
     VALUES ('provider-a',$1::uuid,'account-a','listing-a',$2,'owner-a',$3,'INITIALIZE',$4::uuid,1,1,1,$5,
@@ -81,7 +81,7 @@ describe("PostgreSQL Google channel OWNER options", { skip: databaseUrl === unde
       await value.pool.query("DELETE FROM provider_google_connections WHERE provider_id='provider-a'");
       assert.equal((await repository.get(owner, "tea", occurrenceId)).connected, false);
       await value.pool.query(`INSERT INTO provider_google_connections
-        (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+        (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
         VALUES ('provider-a','owner-b',$1,ARRAY[]::text[],'busy-b','booking-b')`, ["ciphertext".padEnd(48, "y")]);
       await assert.rejects(() => repository.get(owner, "tea", occurrenceId), StoreAccessDeniedError);
     } finally { await cleanup(value); }
@@ -92,7 +92,7 @@ describe("PostgreSQL Google channel OWNER options", { skip: databaseUrl === unde
     try {
       const repository = new GoogleChannelOptionsRepository(value.pool);
       await assert.rejects(() => repository.get({ ...owner, calendarScope: "OPERATOR" }, "tea", occurrenceId), StoreAccessDeniedError);
-      await assert.rejects(() => repository.get({ providerId: "provider-a", nihoUserId: "cohost-a", calendarRoleCeiling: "EDITOR" }, "tea", occurrenceId), StoreAccessDeniedError);
+      await assert.rejects(() => repository.get({ providerId: "provider-a", actorId: "cohost-a", calendarRoleCeiling: "EDITOR" }, "tea", occurrenceId), StoreAccessDeniedError);
       await assert.rejects(() => repository.get({ ...owner, providerId: "provider-b" }, "tea", occurrenceId), StoreAccessDeniedError);
       await assert.rejects(() => repository.get(owner, "missing", occurrenceId), StoreValidationError);
       await assert.rejects(() => repository.get(owner, "tea", "rule-a@2099-01-02"), StoreValidationError);

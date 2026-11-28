@@ -21,7 +21,7 @@ import { changeNotificationSettings, loadNotificationSettings } from "./notifica
 import { NOTIFICATION_OWNER_ONLY_TEXT, NOTIFICATION_SAVE_FAILED_TEXT } from "./notifications";
 
 const ITEMS = [{ key: "NEW_REVIEW", enabled: false, locked: false }];
-const OWNER = { id: "sample-provider", nihoUserId: "sample-niho-user", memberRole: "OWNER" } as HostProvider;
+const OWNER = { id: "sample-provider", actorId: "sample-niho-user", memberRole: "OWNER" } as HostProvider;
 const calls: { method: string; actor: HostActor; changes?: HostNotificationChanges }[] = [];
 
 function storeAnswering(answer: () => Promise<unknown>) {
@@ -43,7 +43,7 @@ beforeEach(() => {
 describe("loadNotificationSettings", () => {
   it("reads the owner's settings as the OWNER NIHO says this account is", async () => {
     expect(await loadNotificationSettings(OWNER)).toEqual({ status: "live", items: ITEMS });
-    expect(calls).toEqual([{ method: "get", actor: { providerId: "sample-provider", nihoUserId: "sample-niho-user", calendarRoleCeiling: "OWNER" } }]);
+    expect(calls).toEqual([{ method: "get", actor: { providerId: "sample-provider", actorId: "sample-niho-user", calendarRoleCeiling: "OWNER" } }]);
   });
 
   it("distinguishes a disabled flag, a non-owner, a missing store and a revoked DB membership", async () => {
@@ -63,9 +63,9 @@ describe("loadNotificationSettings", () => {
   });
 
   it("reads a native OWNER using the hst account and keeps the saved value on reload", async () => {
-    const nativeOwner = { ...OWNER, nihoUserId: "hst_00000000000000000000000000000001" };
+    const nativeOwner = { ...OWNER, actorId: "hst_00000000000000000000000000000001" };
     let current = ITEMS;
-    state.session = { kind: "experience", hostAccountId: nativeOwner.nihoUserId };
+    state.session = { kind: "experience", hostAccountId: nativeOwner.actorId };
     state.providers = { status: "ok", providers: [nativeOwner] };
     state.store = {
       get: async (actor) => (calls.push({ method: "get", actor }), current),
@@ -78,14 +78,14 @@ describe("loadNotificationSettings", () => {
     expect(await loadNotificationSettings(nativeOwner)).toEqual({ status: "live", items: ITEMS });
     expect(await changeNotificationSettings(nativeOwner.id, { NEW_REVIEW: true })).toMatchObject({ ok: true, items: [{ key: "NEW_REVIEW", enabled: true }] });
     expect(await loadNotificationSettings(nativeOwner)).toMatchObject({ status: "live", items: [{ key: "NEW_REVIEW", enabled: true }] });
-    expect(calls.map((call) => call.actor.nihoUserId)).toEqual([nativeOwner.nihoUserId, nativeOwner.nihoUserId, nativeOwner.nihoUserId]);
+    expect(calls.map((call) => call.actor.actorId)).toEqual([nativeOwner.actorId, nativeOwner.actorId, nativeOwner.actorId]);
   });
 });
 
 describe("changeNotificationSettings", () => {
   it("saves the changes for the owner and answers the settings as they are now", async () => {
     expect(await changeNotificationSettings("sample-provider", { NEW_REVIEW: false })).toEqual({ ok: true, message: "保存しました", items: ITEMS });
-    expect(calls).toEqual([{ method: "update", actor: { providerId: "sample-provider", nihoUserId: "sample-niho-user", calendarRoleCeiling: "OWNER" }, changes: { NEW_REVIEW: false } }]);
+    expect(calls).toEqual([{ method: "update", actor: { providerId: "sample-provider", actorId: "sample-niho-user", calendarRoleCeiling: "OWNER" }, changes: { NEW_REVIEW: false } }]);
   });
 
   it("asks for a sign-in when the session has ended", async () => {

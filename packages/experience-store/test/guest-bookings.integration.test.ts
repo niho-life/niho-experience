@@ -28,11 +28,11 @@ import { consentSupportOffForTest } from "./helpers/experience-publication-fixtu
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-const editorA = { providerId: "provider-a", nihoUserId: "editor-a" } as const;
-const cohostA = { providerId: "provider-a", nihoUserId: "cohost-a", calendarRoleCeiling: "EDITOR" as const } as const;
-const viewerA = { providerId: "provider-a", nihoUserId: "viewer-a" } as const;
-const ownerB = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+const editorA = { providerId: "provider-a", actorId: "editor-a" } as const;
+const cohostA = { providerId: "provider-a", actorId: "cohost-a", calendarRoleCeiling: "EDITOR" as const } as const;
+const viewerA = { providerId: "provider-a", actorId: "viewer-a" } as const;
+const ownerB = { providerId: "provider-b", actorId: "owner-b" } as const;
 const CONSENT = "sample-terms-2026-10";
 const CONDITIONS = "c0".repeat(32);
 
@@ -150,7 +150,7 @@ async function refreshTestPublication(pool: Pool, providerId: string, productId:
     `INSERT INTO experience_product_publications
        (provider_id,product_id,draft_version,sale_terms_version,slug,public_title,content,currency,unit_amount,
         cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,
-        consent_version,published_by_niho_user_id,sale_terms_snapshot)
+        consent_version,published_by_actor_id,sale_terms_snapshot)
      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb)
      ON CONFLICT (provider_id,product_id,draft_version,sale_terms_version,consent_version) DO NOTHING
      RETURNING id`,
@@ -190,7 +190,7 @@ async function withSchema(run: (context: Context) => Promise<void>): Promise<voi
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
     await pool.query(
-      `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
+      `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES
          ('provider-a','owner-a','OWNER',true),('provider-a','cohost-a','COHOST',true),('provider-a','editor-a','EDITOR',true),
          ('provider-a','viewer-a','VIEWER',true),('provider-b','owner-b','OWNER',true)`,
     );
@@ -599,7 +599,7 @@ describe("PostgreSQL guest bookings (#285)", { skip: databaseUrl === undefined }
 
   it("lets only the provider's active, uncapped OWNER read or change the support setting, and a refusal changes nothing", async () => {
     await withSchema(async ({ pool, guests }) => {
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a','former-a','OWNER',false)");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a','former-a','OWNER',false)");
       const row = async () => (await pool.query(
         "SELECT support_enabled, platform_fee_basis_points, support_consent_version, support_agreement_revision, version FROM provider_sale_settings WHERE provider_id='provider-a'",
       )).rows[0];
@@ -613,8 +613,8 @@ describe("PostgreSQL guest bookings (#285)", { skip: databaseUrl === undefined }
         cohostA,
         editorA,
         viewerA,
-        { providerId: "provider-a", nihoUserId: "former-a" },
-        { providerId: "provider-a", nihoUserId: "owner-b" },
+        { providerId: "provider-a", actorId: "former-a" },
+        { providerId: "provider-a", actorId: "owner-b" },
         { ...ownerA, calendarRoleCeiling: "EDITOR" as const },
         { ...ownerA, calendarScope: "OPERATOR" as const },
       ]) {
@@ -1724,18 +1724,18 @@ describe("PostgreSQL guest bookings for the host's 予約 (#285 slice 8)", { ski
       await assert.rejects(() => guests.getGuestBookingForHost(cohostA, tea.publicBookingId, { ownerOnly: true }), StoreAccessDeniedError);
       assert.equal((await guests.getGuestBookingForHost(ownerA, tea.publicBookingId, { ownerOnly: true })).publicBookingId, tea.publicBookingId);
       assert.ok(await guests.countGuestBookingsForHost(cohostA) > 0);
-      const denied = [editorA, viewerA, { ...ownerA, calendarRoleCeiling: "EDITOR" as const }, { ...ownerA, calendarScope: "OPERATOR" as const }, { providerId: "provider-a", nihoUserId: "stranger" }];
+      const denied = [editorA, viewerA, { ...ownerA, calendarRoleCeiling: "EDITOR" as const }, { ...ownerA, calendarScope: "OPERATOR" as const }, { providerId: "provider-a", actorId: "stranger" }];
       for (const actor of denied) {
-        await assert.rejects(() => guests.listGuestBookingsForHost(actor), StoreAccessDeniedError, actor.nihoUserId);
-        await assert.rejects(() => guests.getGuestBookingForHost(actor, tea.publicBookingId), StoreAccessDeniedError, actor.nihoUserId);
-        await assert.rejects(() => guests.countGuestBookingsForHost(actor), StoreAccessDeniedError, actor.nihoUserId);
+        await assert.rejects(() => guests.listGuestBookingsForHost(actor), StoreAccessDeniedError, actor.actorId);
+        await assert.rejects(() => guests.getGuestBookingForHost(actor, tea.publicBookingId), StoreAccessDeniedError, actor.actorId);
+        await assert.rejects(() => guests.countGuestBookingsForHost(actor), StoreAccessDeniedError, actor.actorId);
       }
       // Another provider's OWNER sees none of them, and not one by its ID.
       assert.deepEqual(await guests.listGuestBookingsForHost(ownerB), { bookings: [], nextCursor: null });
       assert.equal(await guests.countGuestBookingsForHost(ownerB), 0);
       await assert.rejects(() => guests.getGuestBookingForHost(ownerB, tea.publicBookingId), StoreNotFoundError);
       // An OWNER whose membership ended.
-      await pool.query("UPDATE provider_memberships SET active=false WHERE niho_user_id='owner-a'");
+      await pool.query("UPDATE provider_memberships SET active=false WHERE member_identity_id='owner-a'");
       await assert.rejects(() => guests.listGuestBookingsForHost(ownerA), StoreAccessDeniedError);
     });
   });
@@ -1867,14 +1867,14 @@ describe("PostgreSQL guest sessions for the host's ホーム and この回 (#285
       const session = key("tea", "sample-am", day(2), "10:00");
       assert.ok((await guests.listGuestSessionsForHost(cohostA)).length > 0);
       assert.ok((await guests.listGuestBookingsForSession(cohostA, session)).length > 0);
-      const denied = [editorA, viewerA, { ...ownerA, calendarRoleCeiling: "EDITOR" as const }, { ...ownerA, calendarScope: "OPERATOR" as const }, { providerId: "provider-a", nihoUserId: "stranger" }];
+      const denied = [editorA, viewerA, { ...ownerA, calendarRoleCeiling: "EDITOR" as const }, { ...ownerA, calendarScope: "OPERATOR" as const }, { providerId: "provider-a", actorId: "stranger" }];
       for (const actor of denied) {
-        await assert.rejects(() => guests.listGuestSessionsForHost(actor), StoreAccessDeniedError, actor.nihoUserId);
-        await assert.rejects(() => guests.listGuestBookingsForSession(actor, session), StoreAccessDeniedError, actor.nihoUserId);
+        await assert.rejects(() => guests.listGuestSessionsForHost(actor), StoreAccessDeniedError, actor.actorId);
+        await assert.rejects(() => guests.listGuestBookingsForSession(actor, session), StoreAccessDeniedError, actor.actorId);
       }
       assert.deepEqual(await guests.listGuestSessionsForHost(ownerB, { from: "2019-12-31T15:00:00.000Z" }), []);
       assert.deepEqual(await guests.listGuestBookingsForSession(ownerB, session), []);
-      await pool.query("UPDATE provider_memberships SET active=false WHERE niho_user_id='owner-a'");
+      await pool.query("UPDATE provider_memberships SET active=false WHERE member_identity_id='owner-a'");
       await assert.rejects(() => guests.listGuestSessionsForHost(ownerA), StoreAccessDeniedError);
       await assert.rejects(() => guests.listGuestBookingsForSession(ownerA, session), StoreAccessDeniedError);
     });
@@ -1905,17 +1905,17 @@ describe("PostgreSQL guest sessions for the host's ホーム and この回 (#285
       await pool.query("ALTER TABLE bookings DISABLE TRIGGER bookings_protect_snapshots");
       await pool.query("UPDATE bookings SET pricing_snapshot=jsonb_set(pricing_snapshot,'{platformFee,supportConsentVersion}',to_jsonb('2025-01-01'::text)) WHERE public_booking_id=$1", [historical.publicBookingId]);
       await pool.query("ALTER TABLE bookings ENABLE TRIGGER bookings_protect_snapshots");
-      const caseValue = await support.updateCase({ nihoUserId: "admin-a" }, historical.publicBookingId, {
+      const caseValue = await support.updateCase({ actorId: "admin-a" }, historical.publicBookingId, {
         commandId: randomUUID(), expectedRevision: 0, assignedAdminUserId: "admin-b", internalMemo: "Private Admin-only note",
       });
       assert.equal(caseValue.internalMemo, "Private Admin-only note");
       assert.deepEqual(caseValue.events.map((event) => event.type).sort(), ["ASSIGNEE_CHANGED", "INTERNAL_MEMO_CHANGED"]);
-      const firstNotice = (await support.listNotifications({ nihoUserId: "admin-a" })).find((item) => item.publicBookingId === historical.publicBookingId && item.topic === "BOOKING_RECEIVED");
+      const firstNotice = (await support.listNotifications({ actorId: "admin-a" })).find((item) => item.publicBookingId === historical.publicBookingId && item.topic === "BOOKING_RECEIVED");
       assert.ok(firstNotice);
       const contactCommandId = randomUUID();
-      assert.deepEqual(await messages.sendSupportMessage({ nihoUserId: "admin-a" }, historical.publicBookingId, { commandId: contactCommandId, message: "NIHO support contact" }), { status: "received", repeated: false });
-      assert.deepEqual(await messages.sendSupportMessage({ nihoUserId: "admin-a" }, historical.publicBookingId, { commandId: contactCommandId, message: "NIHO support contact" }), { status: "received", repeated: true });
-      assert.equal((await support.listNotifications({ nihoUserId: "admin-a" })).some((item) => item.publicBookingId === historical.publicBookingId && item.topic === "GUEST_MESSAGE"), false);
+      assert.deepEqual(await messages.sendSupportMessage({ actorId: "admin-a" }, historical.publicBookingId, { commandId: contactCommandId, message: "NIHO support contact" }), { status: "received", repeated: false });
+      assert.deepEqual(await messages.sendSupportMessage({ actorId: "admin-a" }, historical.publicBookingId, { commandId: contactCommandId, message: "NIHO support contact" }), { status: "received", repeated: true });
+      assert.equal((await support.listNotifications({ actorId: "admin-a" })).some((item) => item.publicBookingId === historical.publicBookingId && item.topic === "GUEST_MESSAGE"), false);
       const thread = await pool.query("SELECT id FROM guest_question_threads WHERE booking_id=(SELECT id FROM bookings WHERE public_booking_id=$1)", [historical.publicBookingId]);
       assert.ok(thread.rows[0]?.id);
       await pool.query(
@@ -1923,15 +1923,15 @@ describe("PostgreSQL guest sessions for the host's ホーム and この回 (#285
          VALUES ($1::uuid,'provider-a',$2::uuid,'GUEST','BOOKING_PAGE','A guest question','notice-key-' || $1::text)`,
         [randomUUID(), thread.rows[0].id],
       );
-      assert.equal((await support.listNotifications({ nihoUserId: "admin-a" })).filter((item) => item.publicBookingId === historical.publicBookingId && item.topic === "GUEST_MESSAGE").length, 1);
-      await support.markNotificationRead({ nihoUserId: "admin-a" }, firstNotice.id);
-      assert.equal((await support.listNotifications({ nihoUserId: "admin-a" })).find((item) => item.id === firstNotice.id)?.read, true);
-      assert.equal((await support.listNotifications({ nihoUserId: "admin-b" })).find((item) => item.id === firstNotice.id)?.read, false);
+      assert.equal((await support.listNotifications({ actorId: "admin-a" })).filter((item) => item.publicBookingId === historical.publicBookingId && item.topic === "GUEST_MESSAGE").length, 1);
+      await support.markNotificationRead({ actorId: "admin-a" }, firstNotice.id);
+      assert.equal((await support.listNotifications({ actorId: "admin-a" })).find((item) => item.id === firstNotice.id)?.read, true);
+      assert.equal((await support.listNotifications({ actorId: "admin-b" })).find((item) => item.id === firstNotice.id)?.read, false);
 
-      await cancellations.cancelAsSupport({ nihoUserId: "admin-a" }, historical.publicBookingId, {
+      await cancellations.cancelAsSupport({ actorId: "admin-a" }, historical.publicBookingId, {
         commandId: randomUUID(), reason: "GUEST_REQUEST", note: null, refund: { kind: "FULL" },
       });
-      const afterAction = await support.getCase({ nihoUserId: "admin-a" }, historical.publicBookingId);
+      const afterAction = await support.getCase({ actorId: "admin-a" }, historical.publicBookingId);
       assert.equal(afterAction?.internalMemo, "Private Admin-only note");
       assert.ok(afterAction?.events.some((event) => event.type === "SUPPORT_ACTION" && event.action === "SUPPORT_CANCEL" && event.outcome === "CANCELLED"));
       const hostView = await guests.getGuestBookingForHost(ownerA, historical.publicBookingId);
@@ -1945,8 +1945,8 @@ describe("PostgreSQL guest sessions for the host's ホーム and この回 (#285
       await pool.query("ALTER TABLE bookings DISABLE TRIGGER bookings_protect_snapshots");
       await pool.query("UPDATE bookings SET pricing_snapshot=pricing_snapshot #- '{platformFee,supportConsentVersion}' #- '{platformFee,supportAgreementRevision}' WHERE public_booking_id=$1", [legacy.publicBookingId]);
       await pool.query("ALTER TABLE bookings ENABLE TRIGGER bookings_protect_snapshots");
-      assert.equal(await support.getCase({ nihoUserId: "admin-a" }, legacy.publicBookingId), null);
-      await assert.rejects(() => cancellations.cancelAsSupport({ nihoUserId: "admin-a" }, legacy.publicBookingId, {
+      assert.equal(await support.getCase({ actorId: "admin-a" }, legacy.publicBookingId), null);
+      await assert.rejects(() => cancellations.cancelAsSupport({ actorId: "admin-a" }, legacy.publicBookingId, {
         commandId: randomUUID(), reason: "GUEST_REQUEST", note: null, refund: { kind: "FULL" },
       }), StoreAccessDeniedError);
 
@@ -2020,7 +2020,7 @@ describe("PostgreSQL guest sessions for the host's ホーム and この回 (#285
       const settledBeforeCancellation = await support.recordStripeEvidence(settledBeforeRefund.publicBookingId, appPaidEvidence);
       assert.equal(settledBeforeCancellation.final, true);
       assert.equal(settledBeforeCancellation.status, "SETTLED");
-      await cancellations.cancelAsSupport({ nihoUserId: "admin-a" }, settledBeforeRefund.publicBookingId, {
+      await cancellations.cancelAsSupport({ actorId: "admin-a" }, settledBeforeRefund.publicBookingId, {
         commandId: randomUUID(), reason: "GUEST_REQUEST", note: null, refund: { kind: "FULL" },
       });
       assert.ok((await support.claimDueSettlements()).includes(settledBeforeRefund.publicBookingId));

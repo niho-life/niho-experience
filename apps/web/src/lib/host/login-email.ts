@@ -11,7 +11,7 @@ import { verifiedEmailFromIdToken } from "./id-token-email";
  */
 /**
  * The same for an Experience host account (ADR 0003): opening the emailed link proved the address, so it becomes the
- * sign-in's copy for this host account (`hst_` in the `niho_user_id` key). `invitation` when the sign-in returns to a
+ * sign-in's copy for this host account (`hst_` in the `host_account_id` key). `invitation` when the sign-in returns to a
  * product operator's invitation (kept for a day before the grant exists). Never waits on failing; logs the class only.
  */
 export async function recordHostAccountLoginEmail(
@@ -21,7 +21,7 @@ export async function recordHostAccountLoginEmail(
   try {
     const store = addresses();
     if (!store) return;
-    await store.recordLogin({ nihoUserId: input.hostAccountId, verifiedEmail: input.email, invitation: input.invitation });
+    await store.recordLogin({ hostIdentityId: input.hostAccountId, verifiedEmail: input.email, invitation: input.invitation });
   } catch (error) {
     console.error(`[host-auth] sign-in address not copied: ${error instanceof Error ? error.name : "unknown error"}`);
   }
@@ -34,7 +34,7 @@ export async function copyLoginEmail(
   try {
     const store = addresses();
     if (!store) return;
-    await store.recordLogin({ nihoUserId: input.nihoUserId, verifiedEmail: verifiedEmailFromIdToken(input.idToken, input.nihoUserId), invitation: input.invitation });
+    await store.recordLogin({ hostIdentityId: input.nihoUserId, verifiedEmail: verifiedEmailFromIdToken(input.idToken, input.nihoUserId), invitation: input.invitation });
   } catch (error) {
     console.error(`[host-auth] sign-in address not copied: ${error instanceof Error ? error.name : "unknown error"}`);
   }

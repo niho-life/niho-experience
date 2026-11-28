@@ -394,7 +394,7 @@ export class SupportPayoutStatements {
   ): Promise<{ readonly command: SupportPayoutCommand; readonly transfer: SupportTransferRecord; readonly replayed: boolean }> {
     assertStoreIdentifier(providerId, "providerId");
     const month = validMonth(payoutMonth);
-    const adminId = actor?.nihoUserId;
+    const adminId = actor?.actorId;
     if (typeof adminId !== "string" || adminId.trim() !== adminId || adminId.length < 1 || adminId.length > 256) throw new StoreValidationError("A verified Admin actor is required.");
     if (!UUID_V4.test(input?.commandId ?? "") || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) throw new StoreValidationError("The send command is invalid.");
     return withTransaction(this.#pool, async (client) => {
@@ -651,7 +651,7 @@ export class SupportPayoutStatements {
     readonly arrivedAtUtc: string;
     readonly evidenceReference: string;
   }): Promise<SupportTransferRecord> {
-    const adminId = actor?.nihoUserId;
+    const adminId = actor?.actorId;
     const evidence = input?.evidenceReference;
     if (typeof adminId !== "string" || adminId.trim() !== adminId || adminId.length < 1 || adminId.length > 256
       || !UUID_V4.test(commandId) || !Number.isSafeInteger(input?.expectedVersion) || input.expectedVersion < 1 || !PAYOUT_REF.test(input?.payoutRef ?? "")

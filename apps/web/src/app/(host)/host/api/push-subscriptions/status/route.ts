@@ -16,7 +16,7 @@ export async function POST(request: NextRequest) {
   const store = hostPushStore();
   if (!store) return pushNotConfigured();
   try {
-    return noStoreJson({ subscribed: await store.claim(opened.nihoUserId, parsed.endpoint, pushConnectionKey(opened.session)) });
+    return noStoreJson({ subscribed: await store.claim(opened.hostIdentityId, parsed.endpoint, pushConnectionKey(opened.session)) });
   } catch {
     return pushUnavailable();
   }

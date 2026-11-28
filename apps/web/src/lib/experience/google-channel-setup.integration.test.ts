@@ -20,8 +20,8 @@ import { createIsolatedDatabase } from "../../../../../packages/experience-store
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const command = (suffix: number) => `00000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
-const actorA: HostActor = { providerId: "provider-a", nihoUserId: "owner-a", calendarRoleCeiling: "OWNER" };
-const actorB: HostActor = { providerId: "provider-b", nihoUserId: "owner-b", calendarRoleCeiling: "OWNER" };
+const actorA: HostActor = { providerId: "provider-a", actorId: "owner-a", calendarRoleCeiling: "OWNER" };
+const actorB: HostActor = { providerId: "provider-b", actorId: "owner-b", calendarRoleCeiling: "OWNER" };
 const tokenKey = Buffer.alloc(32, 7);
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;
@@ -30,7 +30,7 @@ async function fixture() {
   const db = await createIsolatedDatabase(databaseUrl, "google_setup", { max: 10 });
   const pool = db.pool;
   await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
-  await pool.query(`INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES
+  await pool.query(`INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES
     ('provider-a','owner-a','OWNER'),('provider-a','other-owner','OWNER'),('provider-b','owner-b','OWNER')`);
   await pool.query(`INSERT INTO experience_products
     (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
@@ -44,7 +44,7 @@ async function fixture() {
     (id,provider_id,account_id,product_id,external_product_id,adapter,adapter_version,connection_mode,active)
     VALUES ('listing-a','provider-a','account-a','tea','67890','airbnb-google-busy','1','GOOGLE',true)`);
   await pool.query(`INSERT INTO provider_google_connections
-    (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+    (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
     VALUES ('provider-a','owner-a',$1,$3,'busy-a','booking-a'),('provider-b','owner-b',$2,$3,'busy-b','booking-b')`,
   [sealGoogleRefreshToken(tokenKey, "provider-a", "synthetic-refresh-a"), sealGoogleRefreshToken(tokenKey, "provider-b", "synthetic-refresh-b"), [...GOOGLE_SCOPES]]);
   return { pool, db };
@@ -124,7 +124,7 @@ describe.skipIf(!databaseUrl)("Google output setup runtime/repository/create int
     try {
       const repository = new GoogleChannelSetupRepository(value.pool);
       const prepared = await repository.prepare(actorA, setupInput());
-      await expect(repository.cancelPreparing({ ...actorA, nihoUserId: "other-owner" }, setupInput())).rejects.toBeInstanceOf(StoreAccessDeniedError);
+      await expect(repository.cancelPreparing({ ...actorA, actorId: "other-owner" }, setupInput())).rejects.toBeInstanceOf(StoreAccessDeniedError);
       await expect(repository.cancelPreparing(actorA, { ...setupInput(), expectedMappingVersion: 2 })).rejects.toBeInstanceOf(StoreConflictError);
       await repository.markCreating(prepared);
       await expect(repository.cancelPreparing(actorA, setupInput())).rejects.toBeInstanceOf(StoreConflictError);
@@ -231,7 +231,7 @@ describe.skipIf(!databaseUrl)("Google output setup runtime/repository/create int
     let creates = 0;
     try {
       await expect(executeGoogleChannelSetup(value.pool, {
-        providerId: "provider-a", nihoUserId: "other-owner", calendarRoleCeiling: "OWNER",
+        providerId: "provider-a", actorId: "other-owner", calendarRoleCeiling: "OWNER",
       }, setupInput(), injected(async () => { creates += 1; return Response.json({ id: "must-not-create" }); }))).rejects.toThrow();
       expect(creates).toBe(0);
       expect((await value.pool.query("SELECT count(*)::int AS count FROM google_channel_setup_journals")).rows[0].count).toBe(0);
@@ -283,7 +283,7 @@ describe.skipIf(!databaseUrl)("Google output setup runtime/repository/create int
     const value = await fixture();
     try {
       const fetchImpl: typeof fetch = async () => {
-        if (kind === "owner") await value.pool.query("UPDATE provider_memberships SET role='EDITOR' WHERE provider_id='provider-a' AND niho_user_id='owner-a'");
+        if (kind === "owner") await value.pool.query("UPDATE provider_memberships SET role='EDITOR' WHERE provider_id='provider-a' AND member_identity_id='owner-a'");
         if (kind === "mapping") await value.pool.query("UPDATE channel_listings SET mapping_version=mapping_version+1 WHERE id='listing-a'");
         if (kind === "generation") await value.pool.query("UPDATE provider_google_connections SET connection_generation=nextval('provider_google_connection_generation_seq') WHERE provider_id='provider-a'");
         if (kind === "scope") await value.pool.query("UPDATE provider_google_connections SET granted_scopes=ARRAY['https://www.googleapis.com/auth/calendar.app.created'] WHERE provider_id='provider-a'");
@@ -324,7 +324,7 @@ describe.skipIf(!databaseUrl)("Google output setup runtime/repository/create int
       const repository = new GoogleChannelSetupRepository(value.pool);
       const snapshot = await repository.prepare(actorA, setupInput());
       await expect(repository.markCreating({ ...snapshot, providerId: "provider-b" })).rejects.toThrow();
-      await expect(repository.markCreating({ ...snapshot, createdByNihoUserId: "other-owner" })).rejects.toThrow();
+      await expect(repository.markCreating({ ...snapshot, createdByActorId: "other-owner" })).rejects.toThrow();
       await expect(repository.markCreating({ ...snapshot, operationNonce: randomUUID() })).rejects.toBeInstanceOf(StoreConflictError);
       expect((await value.pool.query("SELECT phase FROM google_channel_setup_journals WHERE provider_id='provider-a'")).rows[0].phase).toBe("PREPARING");
       await repository.failBeforeCreate(snapshot, "AUTHORITY_CHANGED");

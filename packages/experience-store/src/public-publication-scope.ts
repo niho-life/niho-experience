@@ -21,7 +21,7 @@ export const VISIBLE_PUBLICATION_COLUMNS = `
     )
      FROM admin_proxy_publication_audit_events audit
     WHERE audit.publication_id=p.id AND audit.provider_id=p.provider_id AND audit.product_id=p.product_id
-      AND audit.draft_version=p.draft_version AND audit.actor_niho_user_id=p.published_by_admin_niho_user_id
+      AND audit.draft_version=p.draft_version AND audit.actor_id=p.published_by_admin_actor_id
   ) AS admin_proxy_review`;
 
 export const VISIBLE_PUBLICATIONS_CTE = `
@@ -52,7 +52,7 @@ export const CLAIMED_PUBLICATION_SLUGS_CTE = `
       FROM experience_products product
      WHERE EXISTS (SELECT 1 FROM experience_host_seller_profiles seller WHERE seller.provider_id=product.provider_id)
         OR EXISTS (SELECT 1 FROM provider_memberships member
-                     JOIN host_accounts account ON account.id=member.niho_user_id
+                     JOIN host_accounts account ON account.id=member.member_identity_id
                     WHERE member.provider_id=product.provider_id)
         OR EXISTS (SELECT 1 FROM experience_product_publications ever
                     WHERE ever.provider_id=product.provider_id AND ever.product_id=product.id)

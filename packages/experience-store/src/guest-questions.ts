@@ -407,14 +407,14 @@ export async function createBookingThread(
 /** A current OWNER or native COHOST may handle guest questions and booking messages. */
 export async function requireGuestResponder(client: PoolClient, actor: HostActor): Promise<void> {
   assertStoreIdentifier(actor.providerId, "actor.providerId");
-  assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actor.actorId");
   if (!await calendarMembershipRole(client, actor, ["OWNER", "COHOST"])) throw new StoreAccessDeniedError();
 }
 
 /** Review and rating workflows remain OWNER-only; do not reuse the responder boundary for them. */
 export async function requireOwner(client: PoolClient, actor: HostActor): Promise<void> {
   assertStoreIdentifier(actor.providerId, "actor.providerId");
-  assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actor.actorId");
   if (await calendarMembershipRole(client, actor, ["OWNER"]) !== "OWNER") throw new StoreAccessDeniedError();
 }
 
@@ -598,22 +598,22 @@ async function insertHostReply(client: PoolClient, actor: HostActor, threadId: s
     reply = { english: validated.japanese, japanese: validated.japanese, commandId: validated.commandId };
   }
   const previous = await client.query<DbRow>(
-    `SELECT ${MESSAGE_COLUMNS}, thread_id, author_niho_user_id FROM guest_question_messages WHERE provider_id = $1 AND command_id = $2::uuid`,
+    `SELECT ${MESSAGE_COLUMNS}, thread_id, author_actor_id FROM guest_question_messages WHERE provider_id = $1 AND command_id = $2::uuid`,
     [actor.providerId, reply.commandId],
   );
   const before = previous.rows[0];
   if (before) {
-    const same = String(before.thread_id) === threadId && before.body === reply.english && (before.body_ja ?? null) === reply.japanese && before.author_niho_user_id === actor.nihoUserId;
+    const same = String(before.thread_id) === threadId && before.body === reply.english && (before.body_ja ?? null) === reply.japanese && before.author_actor_id === actor.actorId;
     if (!same) throw new StoreConflictError("The reply command ID was already used with a different reply.");
     return messageFromRow(before);
   }
   if (!open) throw new BookingMessagesClosedError();
   const inserted = await client.query<DbRow>(
     `INSERT INTO guest_question_messages
-       (id, provider_id, thread_id, author, source, body, body_ja, author_niho_user_id, command_id, delivery_status, created_at)
+       (id, provider_id, thread_id, author, source, body, body_ja, author_actor_id, command_id, delivery_status, created_at)
      VALUES ($1::uuid, $2, $3::uuid, 'HOST', 'HOST_CONSOLE', $4, $5, $6, $7::uuid, 'PENDING', clock_timestamp())
      RETURNING ${MESSAGE_COLUMNS}`,
-    [randomUUID(), actor.providerId, threadId, reply.english, reply.japanese, actor.nihoUserId, reply.commandId],
+    [randomUUID(), actor.providerId, threadId, reply.english, reply.japanese, actor.actorId, reply.commandId],
   );
   const message = inserted.rows[0]!;
   // Dated by the message itself (a Date parameter would lose the microseconds).

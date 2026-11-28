@@ -15,9 +15,9 @@ async function claimQuestions(questions: GuestQuestionRepository, options: { lim
     return reply as ClaimedQuestionReply;
   });
 }
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-const cohostA = { providerId: "provider-a", nihoUserId: "cohost-a", calendarRoleCeiling: "EDITOR" as const } as const;
-const ownerB = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+const cohostA = { providerId: "provider-a", actorId: "cohost-a", calendarRoleCeiling: "EDITOR" as const } as const;
+const ownerB = { providerId: "provider-b", actorId: "owner-b" } as const;
 
 /** A fresh schema with every migration and synthetic providers, members and experiences. */
 async function withSchema(run: (pool: Pool, repository: GuestQuestionRepository) => Promise<void>): Promise<void> {
@@ -26,7 +26,7 @@ async function withSchema(run: (pool: Pool, repository: GuestQuestionRepository)
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
     await pool.query(
-      `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
+      `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES
          ('provider-a','owner-a','OWNER',true),('provider-a','cohost-a','COHOST',true),('provider-a','editor-a','EDITOR',true),
          ('provider-a','former-a','OWNER',false),('provider-b','owner-b','OWNER',true)`,
     );
@@ -168,9 +168,9 @@ describe("PostgreSQL guest questions (#105 #106)", { skip: databaseUrl === undef
 
       // Not the OWNER, an inactive OWNER, another provider's OWNER, NIHO capping the role, a product operator.
       for (const actor of [
-        { providerId: "provider-a", nihoUserId: "editor-a" },
-        { providerId: "provider-a", nihoUserId: "former-a" },
-        { providerId: "provider-a", nihoUserId: "owner-b" },
+        { providerId: "provider-a", actorId: "editor-a" },
+        { providerId: "provider-a", actorId: "former-a" },
+        { providerId: "provider-a", actorId: "owner-b" },
         { ...ownerA, calendarRoleCeiling: "EDITOR" as const },
         { ...ownerA, calendarScope: "OPERATOR" as const },
       ]) {

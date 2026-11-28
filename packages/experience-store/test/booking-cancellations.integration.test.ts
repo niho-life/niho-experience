@@ -17,9 +17,9 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 /** 取消と返金 (#285 slice 7) against a real schema, synthetic data only. */
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-const editorA = { providerId: "provider-a", nihoUserId: "editor-a" } as const;
-const support = { nihoUserId: "support-admin-1" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+const editorA = { providerId: "provider-a", actorId: "editor-a" } as const;
+const support = { actorId: "support-admin-1" } as const;
 const CONSENT = "sample-terms-2026-10";
 const NO_QUESTIONS = createHash("sha256").update("[]", "utf8").digest("hex");
 const HOUR_MS = 3_600_000;
@@ -62,7 +62,7 @@ async function withSchema(
   const pool = db.pool;
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-    await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a','owner-a','OWNER',true), ('provider-a','editor-a','EDITOR',true)");
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a','owner-a','OWNER',true), ('provider-a','editor-a','EDITOR',true)");
     await pool.query(
       `INSERT INTO experience_products
          (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
@@ -564,7 +564,7 @@ describe("PostgreSQL booking cancellations and refunds (#285 slice 7)", { skip: 
       assert.equal(approved.outcome, "CANCELLED");
       assert.equal(approved.refunds[0]?.refundApplicationFee, true);
       const requests = await pool.query("SELECT status, resolved_by FROM booking_cancellation_requests ORDER BY created_at");
-      assert.deepEqual(requests.rows.map((row) => [row.status, row.resolved_by]), [["DECLINED", support.nihoUserId], ["APPROVED", support.nihoUserId]]);
+      assert.deepEqual(requests.rows.map((row) => [row.status, row.resolved_by]), [["DECLINED", support.actorId], ["APPROVED", support.actorId]]);
 
       // A late payment (under review): what Stripe captured goes back in full; the host was never told, so no push.
       const late = await paid(context, { guestEmail: "late@example.com" }, 100);
@@ -615,8 +615,8 @@ describe("PostgreSQL booking cancellations and refunds (#285 slice 7)", { skip: 
       const { pool, cancellations } = context;
       const made = await paid(context, { guestEmail: "stale-admin@example.com" });
       const stale = await cancellations.previewSupportOperation(support, { action: "CANCEL", publicBookingId: made.publicBookingId, refund: { kind: "FULL" } });
-      const winning = await cancellations.previewSupportOperation({ nihoUserId: "support-admin-2" }, { action: "CANCEL", publicBookingId: made.publicBookingId, refund: { kind: "PARTIAL", amount: 1000 } });
-      await cancellations.cancelAsSupport({ nihoUserId: "support-admin-2" }, made.publicBookingId, {
+      const winning = await cancellations.previewSupportOperation({ actorId: "support-admin-2" }, { action: "CANCEL", publicBookingId: made.publicBookingId, refund: { kind: "PARTIAL", amount: 1000 } });
+      await cancellations.cancelAsSupport({ actorId: "support-admin-2" }, made.publicBookingId, {
         commandId: randomUUID(), expectedSnapshot: winning.expectedSnapshot, reason: "OTHER", refund: { kind: "PARTIAL", amount: 1000 },
       });
       const before = await pool.query("SELECT (SELECT count(*) FROM booking_cancellation_commands)::int AS commands, (SELECT count(*) FROM booking_refunds)::int AS refunds");
@@ -1069,8 +1069,8 @@ describe("PostgreSQL Admin notices from the booking events (#121)", { skip: data
       const session = await sessionFor(context, made.publicBookingId);
       await new GuestBookingMessages(pool).sendMessage(session, made.publicBookingId, { message: "Hello", clientRequestKey: randomUUID() });
       const reader = new ExperienceSupportRepository(pool);
-      const first = { nihoUserId: "admin-1" };
-      const second = { nihoUserId: "admin-2" };
+      const first = { actorId: "admin-1" };
+      const second = { actorId: "admin-2" };
       const listed = await reader.listNotifications(first);
       assert.deepEqual(listed.map((notice) => notice.topic).sort(), ["BOOKING_RECEIVED", "GUEST_MESSAGE"]);
       assert.ok(listed.every((notice) => notice.publicBookingId === made.publicBookingId && notice.read === false));
@@ -1098,7 +1098,7 @@ describe("PostgreSQL Admin case timeline: what survives a reload", { skip: datab
 
       const contactOf = async () => (await reader.getCase(support, made.publicBookingId))!.events.filter((event) => event.type === "GUEST_CONTACT_SENT");
       const [queued] = await contactOf();
-      assert.deepEqual([queued?.commandId, queued?.delivery, queued?.actorAdminUserId], [commandId, "PENDING", support.nihoUserId]);
+      assert.deepEqual([queued?.commandId, queued?.delivery, queued?.actorAdminUserId], [commandId, "PENDING", support.actorId]);
 
       // The mail job moves the message on; the same read shows where it is.
       await pool.query("UPDATE guest_question_messages SET delivery_status='SENT', delivered_at=clock_timestamp(), lease_until=NULL WHERE command_id=$1::uuid", [commandId]);

@@ -121,9 +121,9 @@ export async function loadWriteContext(providerId?: string): Promise<
   if (config.nihoWriterEnabled) {
     try {
       const identities = hostAccountIdentities();
-      const nihoUserId = providers.nihoUserId.startsWith("hst_") && identities
-        ? await identities.readNihoUserId({ hostAccountId: providers.nihoUserId })
-        : providers.nihoUserId;
+      const nihoUserId = providers.actorId.startsWith("hst_") && identities
+        ? await identities.readNihoUserId({ hostAccountId: providers.actorId })
+        : providers.actorId;
       writerStatus = nihoUserId && (await checkNihoArticleAuthority(nihoUserId, [])).writer ? "authorized" : "revoked";
     } catch { writerStatus = "unavailable"; }
   }
@@ -137,7 +137,7 @@ export async function loadWriteContext(providerId?: string): Promise<
   return {
     ok: true,
     value: {
-      actorId: providers.nihoUserId,
+      actorId: providers.actorId,
       ownerProviders: owners.map((provider) => ({ id: provider.id, displayName: provider.displayName })),
       ownerProviderIds: owners.map((provider) => provider.id),
       writerStatus,
@@ -346,7 +346,7 @@ export async function createGuideIdempotently(
   let link: GuideProductLinkInput | null = null;
   if (experienceSlug) {
     if (input.subject.kind === "PROVIDER") {
-      const products = await context.products.listProducts({ providerId: input.subject.providerId, nihoUserId: context.actorId });
+      const products = await context.products.listProducts({ providerId: input.subject.providerId, actorId: context.actorId });
       const product = products.find((candidate) => candidate.slug === experienceSlug && candidate.status === "PUBLISHED");
       if (product) link = { providerId: input.subject.providerId, productId: product.id };
     }
