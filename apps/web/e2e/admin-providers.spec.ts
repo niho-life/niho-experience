@@ -110,8 +110,8 @@ const rowOf = (page: Page, text: string) => list(page).getByRole("link").filter(
 test("the list: a row per provider, a pill only for an exception, each a link", async ({ page }) => {
   await signIn(page);
   await page.goto("/admin/products");
-  await expect(page.getByRole("heading", { level: 1, name: "体験・掲載管理" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "管理メニュー" }).getByRole("link", { name: "体験・掲載管理", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 1, name: "掲載管理" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "管理メニュー" }).getByRole("link", { name: "掲載管理", exact: true })).toHaveAttribute("aria-current", "page");
   const kitchen = rowOf(page, "サンプルの台所");
   await expect(kitchen).toHaveAttribute("href", `/admin/products/${KITCHEN}`);
   await expect(kitchen).toContainText("サンプル販売者");
@@ -229,12 +229,12 @@ test("on a phone the provider's page has a ホスト band and no tabs; nothing s
   const menu = page.getByRole("navigation", { name: "管理メニュー" });
   if (testInfo.project.name.includes("mobile")) {
     await expect(menu).toHaveCount(0);
-    const back = page.getByRole("link", { name: "体験・掲載管理へ戻る" });
+    const back = page.getByRole("link", { name: "掲載管理へ戻る" });
     await expect(back).toHaveAttribute("href", "/admin/products");
     await back.click();
     await page.waitForURL(/\/admin\/products$/);
-    await expect(menu.getByRole("link", { name: "体験・掲載管理", exact: true })).toBeVisible();
+    await expect(menu.getByRole("link", { name: "掲載管理", exact: true })).toBeVisible();
   } else {
-    await expect(menu.getByRole("link", { name: "体験・掲載管理", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(menu.getByRole("link", { name: "掲載管理", exact: true })).toHaveAttribute("aria-current", "page");
   }
 });

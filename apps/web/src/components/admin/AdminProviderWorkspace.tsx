@@ -148,7 +148,7 @@ export function AdminProviderWorkspace({ providerId }: { providerId: string }) {
   if (!body && !error) return <HostPageBody><p className="text-muted">読み込み中…</p></HostPageBody>;
   const photoReady = Boolean(body?.profile);
   return <HostPageBody>
-    <SubPageHead backHref="/admin/products" backLabel="体験・掲載管理" title={body ? providerLabel(body.provider) : "ホスト"} />
+    <SubPageHead backHref="/admin/products" backLabel="掲載管理" title={body ? providerLabel(body.provider) : "ホスト"} />
     <div className={noticeLine ? "mb-3.5" : ""}><HostNoticeLine notice={noticeLine} /></div>
     {body ? <>
       <div className="flex flex-col gap-3.5 md:max-w-[720px]">

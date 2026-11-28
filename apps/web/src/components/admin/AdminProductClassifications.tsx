@@ -84,7 +84,7 @@ export function AdminProductClassifications() {
 
   return <HostPageBody>
     <PageHead title="商品の分類">
-      <Link href="/admin/products" className={consoleButtonClass("secondary")}>体験・掲載管理へ</Link>
+      <Link href="/admin/products" className={consoleButtonClass("secondary")}>掲載管理へ</Link>
     </PageHead>
     <p className="mb-3 text-sm text-ink-soft">日本語サイトの一覧で探すための、カテゴリー（1つ）・エリア（1つ）・だれと・こんな日に。公開中の商品が先に並びます。決めなくても掲載できます。</p>
     {error ? <div className="mb-3"><HostNoticeLine notice={{ tone: "error", message: error }} /></div> : null}
