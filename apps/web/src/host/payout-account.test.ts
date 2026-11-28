@@ -25,7 +25,7 @@ const profile = {
 const summary = { idLast4: "er01", country: "JP", defaultCurrency: "jpy", chargesEnabled: true, payoutsEnabled: true, detailsSubmitted: true };
 const consent = { stripeConnectAccountRef: profile.stripeConnectAccountRef, consentVersion: "payout-v1", consentedAtUtc: "2026-11-07T01:00:00.000Z", consentedByHostAccountId: HOST };
 const read = (overrides: Partial<Extract<HostPayoutAccountRead, { kind: "read" }>> = {}): HostPayoutAccountRead => ({
-  kind: "read", actor: { providerId: profile.providerId, nihoUserId: HOST }, profile, hostAccountActive: true,
+  kind: "read", actor: { providerId: profile.providerId, actorId: HOST }, profile, hostAccountActive: true,
   stripe: { kind: "ready", account: summary }, consent, ...overrides,
 });
 type Owner = Extract<ExperiencePayoutLoad, { status: "owner" }>;
@@ -63,7 +63,7 @@ describe("受取口座 from Stripe and the OWNER's consent", () => {
     expect(experiencePayoutLines(unreachable)[0]).toContain("Stripe でこの口座を確認できません");
     expect(hostPayoutLoadOf(unreachable)).toMatchObject({ payout: { reason: "RESTRICTED" } });
     // Stripe not answering now: shown as unknown, never as ready.
-    const unknown = experiencePayoutLoadOf({ kind: "stripe-unavailable", actor: { providerId: profile.providerId, nihoUserId: HOST }, profile, hostAccountActive: true }, profile.providerId, "payout-v1") as Owner;
+    const unknown = experiencePayoutLoadOf({ kind: "stripe-unavailable", actor: { providerId: profile.providerId, actorId: HOST }, profile, hostAccountActive: true }, profile.providerId, "payout-v1") as Owner;
     expect(unknown).toMatchObject({ stripe: "unknown", consent: { state: "unknown" } });
     expect(hostPayoutLoadOf(unknown)).toEqual({ status: "error" });
   });

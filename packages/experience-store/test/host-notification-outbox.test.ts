@@ -308,7 +308,7 @@ describe("listing suspension notifications (#109)", () => {
     assert.deepEqual(parseListingSuspensionPayload(listing), listing);
     assert.deepEqual(parseListingSuspensionPayload({ ...listing, change: "CLEARED" }), { ...listing, change: "CLEARED" });
     for (const bad of [
-      { ...listing, reasonCode: "POLICY_REVIEW" }, { ...listing, actorNihoUserId: "niho-user-1" },
+      { ...listing, reasonCode: "POLICY_REVIEW" }, { ...listing, actorId: "niho-user-1" },
       { v: 1, productId: "sample-product-tea", change: "SUSPENDED" }, { v: 1, experienceTitle: "Synthetic Tea Ceremony", change: "SUSPENDED" },
       { ...listing, v: 2 }, { ...listing, change: "STOPPED" }, { ...listing, change: null }, { ...listing, productId: 7 },
       { ...listing, productId: "" }, { ...listing, productId: "-x" }, { ...listing, productId: "a b" }, { ...listing, productId: "p".repeat(257) },

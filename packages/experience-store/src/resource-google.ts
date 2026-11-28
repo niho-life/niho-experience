@@ -50,8 +50,8 @@ async function transaction<T>(pool: Pool, work: (client: PoolClient) => Promise<
 async function requireOwner(client: PoolClient, actor: HostActor): Promise<void> {
   if (actor.calendarScope === "OPERATOR" || actor.calendarRoleCeiling !== "OWNER") throw new StoreAccessDeniedError();
   const owner = await client.query(
-    "SELECT 1 FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2 AND active=true AND role='OWNER' FOR SHARE",
-    [actor.providerId, actor.nihoUserId],
+    "SELECT 1 FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2 AND active=true AND role='OWNER' FOR SHARE",
+    [actor.providerId, actor.actorId],
   );
   if (!owner.rows[0]) throw new StoreAccessDeniedError();
 }
@@ -70,7 +70,7 @@ export class ResourceGoogleRepository {
       await requireOwner(client, actor);
       const connection = await client.query<{ connection_generation: string; booking_calendar_id: string }>(
         `SELECT c.connection_generation,c.booking_calendar_id FROM provider_google_connections c
-          JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+          JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
             AND m.active=true AND m.role='OWNER'
          WHERE c.provider_id=$1 FOR UPDATE OF c`,
         [actor.providerId],
@@ -109,7 +109,7 @@ export class ResourceGoogleRepository {
       await requireOwner(client, actor);
       const connection = await client.query<{ connection_generation: string }>(
         `SELECT c.connection_generation FROM provider_google_connections c
-          JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+          JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
             AND m.active=true AND m.role='OWNER'
          WHERE c.provider_id=$1`,
         [actor.providerId],
@@ -275,7 +275,7 @@ export class ResourceGoogleRepository {
       if (!resource.rows[0]) throw new StoreConflictError("Inventory resource was not found.");
       const connection = await client.query<{ connection_generation: string; booking_calendar_id: string }>(
         `SELECT c.connection_generation,c.booking_calendar_id FROM provider_google_connections c
-          JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+          JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
             AND m.active=true AND m.role='OWNER'
          WHERE c.provider_id=$1 FOR SHARE OF c`,
         [actor.providerId],

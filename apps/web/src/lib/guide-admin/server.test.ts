@@ -154,7 +154,7 @@ describe("guide admin HTTP boundary", () => {
     expect(exactObject(await readGuideAdminMutation(valid), ["active"])).toEqual({ active: true });
     expect(guideAdminCommandHeaders(valid)).toEqual({
       idempotencyKey: "00000000-0000-4000-8000-000000000001",
-      actorNihoUserId: "admin-synthetic",
+      actorId: "admin-synthetic",
     });
 
     const query = new Request("https://experience.example/internal/guide-admin/v1/categories/culture?force=true", {

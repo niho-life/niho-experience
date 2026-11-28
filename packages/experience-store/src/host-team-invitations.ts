@@ -140,7 +140,7 @@ export class HostTeamInvitations {
       await lockTeam(client, actor.providerId);
       await consumeResolveBucket(client, actor);
       const member = await client.query(
-        `SELECT 1 FROM provider_memberships m JOIN host_accounts a ON a.id = m.niho_user_id
+        `SELECT 1 FROM provider_memberships m JOIN host_accounts a ON a.id = m.member_identity_id
           WHERE m.provider_id = $1 AND a.email_key = $2 AND m.active AND m.role IN ('OWNER', 'COHOST')`,
         [actor.providerId, emailKey],
       );
@@ -329,20 +329,20 @@ export class HostTeamInvitations {
       const hostAccountId = resolved.hostAccountId;
 
       const membership = await client.query<DbRow>(
-        "SELECT active FROM provider_memberships WHERE provider_id = $1 AND niho_user_id = $2 FOR UPDATE",
+        "SELECT active FROM provider_memberships WHERE provider_id = $1 AND member_identity_id = $2 FOR UPDATE",
         [providerId, hostAccountId],
       );
       let joined = false;
       if (!membership.rows[0]) {
         await client.query(
-          `INSERT INTO provider_memberships (provider_id, niho_user_id, role, active, created_at, updated_at)
+          `INSERT INTO provider_memberships (provider_id, member_identity_id, role, active, created_at, updated_at)
            VALUES ($1, $2, 'COHOST', true, clock_timestamp(), clock_timestamp())`,
           [providerId, hostAccountId],
         );
         joined = true;
       } else if (membership.rows[0].active !== true) {
         await client.query(
-          "UPDATE provider_memberships SET role = 'COHOST', active = true, updated_at = clock_timestamp() WHERE provider_id = $1 AND niho_user_id = $2",
+          "UPDATE provider_memberships SET role = 'COHOST', active = true, updated_at = clock_timestamp() WHERE provider_id = $1 AND member_identity_id = $2",
           [providerId, hostAccountId],
         );
         joined = true;

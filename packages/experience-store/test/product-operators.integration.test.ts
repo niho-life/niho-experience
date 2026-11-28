@@ -16,11 +16,11 @@ describe("PostgreSQL product operators", { skip: databaseUrl === undefined }, ()
     const pool = db.pool;
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER'),('provider-b','owner-b','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER'),('provider-b','owner-b','OWNER')");
       const store = new ExperienceStore(pool);
-      const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-      const ownerB = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
-      const createProduct = (owner: { readonly providerId: string; readonly nihoUserId: string }, id: string) => store.createProduct(owner, {
+      const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+      const ownerB = { providerId: "provider-b", actorId: "owner-b" } as const;
+      const createProduct = (owner: { readonly providerId: string; readonly actorId: string }, id: string) => store.createProduct(owner, {
         id, slug: id, status: "PUBLISHED", publicTitle: `Synthetic ${id}`, content: {}, currency: "JPY", unitAmount: 1000,
         cancellationTermsRef: "synthetic-terms", sellerNihoAccountRef: "synthetic-seller",
         stripeConnectAccountRef: `acct_${owner.providerId}`, sellerDisplayName: `Synthetic ${owner.providerId}`,
@@ -39,7 +39,7 @@ describe("PostgreSQL product operators", { skip: databaseUrl === undefined }, ()
       assert.ok((await store.listCalendarProducts(downgraded)).every((product) => product.access.basis === "MEMBER" && product.access.role === "VIEWER"));
       await assert.rejects(() => store.saveScheduleRule(downgraded, "tea-b", rule("cohost-rule"), null, command(9)), StoreAccessDeniedError);
       const operators = new ProductOperatorRepository(pool);
-      const admin = { nihoUserId: "synthetic-admin" };
+      const admin = { actorId: "synthetic-admin" };
       const created = await operators.createInvitation(admin, { providerId: "provider-a", productId: "tea-a", assignmentLabel: "Synthetic teacher" }, command(10));
       const invitationToken = created.token;
       assert.ok(invitationToken);
@@ -55,14 +55,14 @@ describe("PostgreSQL product operators", { skip: databaseUrl === undefined }, ()
       assert.equal(accepted.active, true);
       assert.equal((await operators.accept(created.invitation.id, invitationToken, "operator-a")).version, accepted.version);
       await assert.rejects(() => operators.accept(created.invitation.id, invitationToken, "operator-b"), StoreConflictError);
-      const actor = { providerId: "provider-a", nihoUserId: "operator-a", calendarScope: "OPERATOR" } as const;
+      const actor = { providerId: "provider-a", actorId: "operator-a", calendarScope: "OPERATOR" } as const;
       // Current NIHO identity no longer has this provider. A stale local OWNER must not widen its product grant.
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','operator-a','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','operator-a','OWNER')");
       assert.deepEqual((await store.listCalendarProducts(actor)).map((product) => product.id), ["tea-a"]);
       assert.equal((await store.listSchedule(actor, "tea-a")).length, 1);
       await assert.rejects(() => store.listSchedule(actor, "tea-b"), StoreAccessDeniedError);
       await assert.rejects(() => store.saveScheduleRule(actor, "tea-b", rule("foreign-rule"), null, command(18)), StoreAccessDeniedError);
-      await assert.rejects(() => store.listSchedule({ providerId: "provider-b", nihoUserId: "operator-a" }, "tea-c"), StoreAccessDeniedError);
+      await assert.rejects(() => store.listSchedule({ providerId: "provider-b", actorId: "operator-a" }, "tea-c"), StoreAccessDeniedError);
       await assert.rejects(() => store.getProduct(actor, "tea-a"), StoreAccessDeniedError);
       await assert.rejects(() => store.getBooking(actor, "synthetic-other-booking"), StoreAccessDeniedError);
       await assert.rejects(() => store.getGoogleCalendar(actor), StoreAccessDeniedError);
@@ -123,8 +123,8 @@ describe("PostgreSQL product operators", { skip: databaseUrl === undefined }, ()
       await assert.rejects(() => operators.revokeInvitation(admin, pending.invitation.id, pending.invitation.revision + 1, command(32)), StoreConflictError);
       const limited = await operators.createInvitation(admin, { providerId: "provider-a", productId: "tea-a", assignmentLabel: "Limited teacher" }, command(33));
       await operators.accept(limited.invitation.id, limited.token!, "operator-c");
-      await pool.query("UPDATE product_operator_grants SET granted_at=statement_timestamp()-interval '2 days',expires_at=statement_timestamp()-interval '1 day' WHERE niho_user_id='operator-c'");
-      const expiredActor = { providerId: "provider-a", nihoUserId: "operator-c", calendarScope: "OPERATOR" } as const;
+      await pool.query("UPDATE product_operator_grants SET granted_at=statement_timestamp()-interval '2 days',expires_at=statement_timestamp()-interval '1 day' WHERE operator_identity_id='operator-c'");
+      const expiredActor = { providerId: "provider-a", actorId: "operator-c", calendarScope: "OPERATOR" } as const;
       assert.deepEqual(await store.listCalendarProducts(expiredActor), []);
       await assert.rejects(() => store.listSchedule(expiredActor, "tea-a"), StoreAccessDeniedError);
     } finally {

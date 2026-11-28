@@ -49,7 +49,7 @@ function iso(value: unknown): string | undefined {
 }
 
 function assertActor(actor: HostActor): void {
-  if (!actor.providerId || !actor.nihoUserId || actor.calendarScope === "OPERATOR" || actor.calendarRoleCeiling !== "OWNER") {
+  if (!actor.providerId || !actor.actorId || actor.calendarScope === "OPERATOR" || actor.calendarRoleCeiling !== "OWNER") {
     throw new StoreAccessDeniedError();
   }
 }
@@ -85,8 +85,8 @@ export class GoogleChannelOptionsRepository {
     return transaction(this.#pool, actor.providerId, async (client) => {
       const membership = await client.query(
         `SELECT 1 FROM provider_memberships
-          WHERE provider_id=$1 AND niho_user_id=$2 AND active=true AND role='OWNER' FOR SHARE`,
-        [actor.providerId, actor.nihoUserId],
+          WHERE provider_id=$1 AND member_identity_id=$2 AND active=true AND role='OWNER' FOR SHARE`,
+        [actor.providerId, actor.actorId],
       );
       if (!membership.rows[0]) throw new StoreAccessDeniedError();
       const product = await client.query(
@@ -94,11 +94,11 @@ export class GoogleChannelOptionsRepository {
         [actor.providerId, productId],
       );
       if (!product.rows[0]) throw new StoreValidationError("Unknown Google channel product.");
-      const connection = (await client.query<{ connected_by_niho_user_id: string }>(
-        "SELECT connected_by_niho_user_id FROM provider_google_connections WHERE provider_id=$1 FOR SHARE",
+      const connection = (await client.query<{ connected_by_actor_id: string }>(
+        "SELECT connected_by_actor_id FROM provider_google_connections WHERE provider_id=$1 FOR SHARE",
         [actor.providerId],
       )).rows[0];
-      if (connection && connection.connected_by_niho_user_id !== actor.nihoUserId) throw new StoreAccessDeniedError();
+      if (connection && connection.connected_by_actor_id !== actor.actorId) throw new StoreAccessDeniedError();
 
       const rows = (await client.query<CandidateRow>(
         `SELECT l.id AS listing_id,l.mapping_version,a.display_name,
@@ -111,12 +111,12 @@ export class GoogleChannelOptionsRepository {
            LEFT JOIN channel_desired_states d ON d.provider_id=l.provider_id AND d.listing_id=l.id AND d.occurrence_id=$4
            LEFT JOIN LATERAL (
              SELECT command_id,expected_mapping_version FROM google_channel_setup_journals
-              WHERE provider_id=l.provider_id AND listing_id=l.id AND created_by_niho_user_id=$3
+              WHERE provider_id=l.provider_id AND listing_id=l.id AND created_by_actor_id=$3
                 AND phase IN ('PREPARING','CREATING','UNCERTAIN') ORDER BY created_at DESC LIMIT 1
            ) s ON true
            LEFT JOIN LATERAL (
              SELECT command_id,mapping_version,desired_version FROM google_channel_anchor_journals
-              WHERE provider_id=l.provider_id AND listing_id=l.id AND occurrence_id=$4 AND actor_niho_user_id=$3
+              WHERE provider_id=l.provider_id AND listing_id=l.id AND occurrence_id=$4 AND actor_id=$3
                 AND phase IN ('PREPARING','INITIALIZING','UNCERTAIN') ORDER BY created_at DESC LIMIT 1
            ) h ON true
           WHERE l.provider_id=$1 AND l.product_id=$2 AND l.active=true
@@ -126,7 +126,7 @@ export class GoogleChannelOptionsRepository {
             AND (a.delegated_until IS NULL OR a.delegated_until > clock_timestamp())
             AND a.external_account_id ~ '^[1-9][0-9]{0,127}$'
           ORDER BY a.display_name,l.id`,
-        [actor.providerId, productId, actor.nihoUserId, occurrenceId],
+        [actor.providerId, productId, actor.actorId, occurrenceId],
       )).rows;
 
       const candidates: GoogleChannelOptionCandidate[] = [];

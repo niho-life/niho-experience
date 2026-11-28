@@ -37,7 +37,7 @@ describe("Admin product operator BFF", () => {
     expect(response.status).toBe(201);
     const body = await response.json();
     expect(body.link).toBe(`https://experience.example/host/invitations/${ID}#${"a".repeat(43)}`);
-    expect(mocks.create).toHaveBeenCalledWith({ nihoUserId: "admin-a" }, expect.objectContaining({ providerId: "provider-a", productId: "tea" }), COMMAND);
+    expect(mocks.create).toHaveBeenCalledWith({ actorId: "admin-a" }, expect.objectContaining({ providerId: "provider-a", productId: "tea" }), COMMAND);
   });
 
   it("does not recreate or reveal the token for a repeated create command", async () => {
@@ -45,5 +45,20 @@ describe("Admin product operator BFF", () => {
     const response = await POST(request({ action: "createInvitation", commandId: COMMAND, providerId: "provider-a", productId: "tea", assignmentLabel: "Teacher" }));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ invitation: { id: ID }, repeated: true });
+  });
+
+  it("accepts the canonical operator identity key and the previous key during rolling deploy", async () => {
+    mocks.revokeGrant.mockResolvedValue({ providerId: "provider-a", productId: "tea", operatorIdentityId: "hst_operator", active: false });
+    const canonical = await POST(request({ action: "revokeGrant", commandId: COMMAND, providerId: "provider-a", productId: "tea", operatorIdentityId: "hst_operator", expectedVersion: 2 }));
+    expect(canonical.status).toBe(200);
+    expect(mocks.revokeGrant).toHaveBeenLastCalledWith({ actorId: "admin-a" }, "provider-a", "tea", "hst_operator", 2, COMMAND);
+
+    const previous = await POST(request({ action: "revokeGrant", commandId: COMMAND, providerId: "provider-a", productId: "tea", hostAccountId: "hst_operator", expectedVersion: 2 }));
+    expect(previous.status).toBe(200);
+    expect(mocks.revokeGrant).toHaveBeenLastCalledWith({ actorId: "admin-a" }, "provider-a", "tea", "hst_operator", 2, COMMAND);
+
+    const conflicting = await POST(request({ action: "revokeGrant", commandId: COMMAND, providerId: "provider-a", productId: "tea", operatorIdentityId: "identity-a", hostAccountId: "identity-b", expectedVersion: 2 }));
+    expect(conflicting.status).toBe(400);
+    expect(mocks.revokeGrant).toHaveBeenCalledTimes(2);
   });
 });

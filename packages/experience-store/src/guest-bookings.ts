@@ -1776,7 +1776,7 @@ export class GuestBookingRepository {
     input: { readonly supportEnabled: boolean; readonly consentVersion: string; readonly expectedVersion: number },
   ): Promise<ProviderSaleSettings> {
     assertStoreIdentifier(actor?.providerId, "actor.providerId");
-    assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor?.actorId, "actor.actorId");
     if (typeof input?.supportEnabled !== "boolean" || input.consentVersion !== EXPERIENCE_SUPPORT_CONSENT_VERSION) {
       throw new StoreValidationError("The support setting and current consent version are required.");
     }
@@ -1797,7 +1797,7 @@ export class GuestBookingRepository {
           `INSERT INTO provider_sale_settings
              (provider_id, support_enabled, platform_fee_basis_points, support_consent_version, support_agreement_revision, support_consented_by, support_consented_at)
            VALUES ($1,$2,$3,$4,1,$5,clock_timestamp()) RETURNING ${SALE_SETTINGS_COLUMNS}`,
-          [actor.providerId, input.supportEnabled, basisPoints, input.consentVersion, actor.nihoUserId],
+          [actor.providerId, input.supportEnabled, basisPoints, input.consentVersion, actor.actorId],
         );
         return saleSettingsFromRow(inserted.rows[0]!);
       }
@@ -1809,7 +1809,7 @@ export class GuestBookingRepository {
                 support_consented_by=$6, support_consented_at=clock_timestamp(),
                 version=version+1, updated_at=clock_timestamp()
           WHERE provider_id=$1 AND version=$5 RETURNING ${SALE_SETTINGS_COLUMNS}`,
-        [actor.providerId, input.supportEnabled, basisPoints, input.consentVersion, input.expectedVersion, actor.nihoUserId],
+        [actor.providerId, input.supportEnabled, basisPoints, input.consentVersion, input.expectedVersion, actor.actorId],
       );
       if (!updated.rows[0]) throw new StoreConflictError("Sale settings version mismatch.");
       return saleSettingsFromRow(updated.rows[0]);
@@ -1818,7 +1818,7 @@ export class GuestBookingRepository {
 
   async getProviderSupportSettings(actor: HostActor): Promise<ProviderSaleSettings | null> {
     assertStoreIdentifier(actor?.providerId, "actor.providerId");
-    assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor?.actorId, "actor.actorId");
     return withTransaction(this.#pool, async (client) => {
       await requireBookingsOwner(client, actor);
       const result = await client.query<DbRow>(

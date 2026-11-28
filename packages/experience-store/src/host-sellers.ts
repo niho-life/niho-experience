@@ -27,9 +27,9 @@ export const hasExperienceActorShape = (value: unknown): boolean => typeof value
  * for a host-account seller, an ACTIVE host account.
  */
 export function sellerOwnerSql(membership: string, profile: string): string {
-  return `(${profile}.seller_niho_account_ref=${membership}.niho_user_id
+  return `(${profile}.seller_niho_account_ref=${membership}.member_identity_id
     OR (${profile}.legacy_provider_id IS NULL AND ${profile}.seller_niho_account_ref ~ '${HOST_SELLER_REF_SQL}'
-      AND ${membership}.niho_user_id ~ '${HOST_ACCOUNT_ID_SQL}'
+      AND ${membership}.member_identity_id ~ '${HOST_ACCOUNT_ID_SQL}'
       AND EXISTS (SELECT 1 FROM host_accounts seller_owner_account
-                   WHERE seller_owner_account.id=${membership}.niho_user_id AND seller_owner_account.status='ACTIVE')))`;
+                   WHERE seller_owner_account.id=${membership}.member_identity_id AND seller_owner_account.status='ACTIVE')))`;
 }

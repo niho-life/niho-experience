@@ -21,9 +21,9 @@ export type HostProvider = {
   readonly id: string;
   readonly displayName: string;
   readonly memberRole: HostProviderRole | null;
+  readonly actorId: string;
   /** Whether the provider has one active Experience membership, for wording only. */
   readonly singleMember?: boolean;
-  readonly nihoUserId: string;
   readonly legacyProviderId: string;
   /** Legacy editor metadata is optional while E connects the Experience product API. */
   readonly kind?: HostProviderKind;

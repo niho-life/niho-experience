@@ -122,7 +122,7 @@ function oneRow(rows: readonly DbRow[], resource: string): DbRow {
 function validateActor(actor: HostActor, allowOperator = false): void {
   if (actor.calendarScope === "OPERATOR" && !allowOperator) throw new StoreAccessDeniedError();
   assertStoreIdentifier(actor.providerId, "actor.providerId");
-  assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actor.actorId");
 }
 
 function validateScope(scope: ProviderScope): void {
@@ -130,7 +130,7 @@ function validateScope(scope: ProviderScope): void {
 }
 
 function validateInventoryAdmin(actor: InventoryAdminActor): void {
-  assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actor.actorId");
 }
 
 function validateCommandId(commandId: string): void {
@@ -205,7 +205,7 @@ export async function requireMembership(
   if (!role) throw new StoreAccessDeniedError();
   return {
     providerId: actor.providerId,
-    nihoUserId: actor.nihoUserId,
+    memberIdentityId: actor.actorId,
     role,
     active: true,
   };
@@ -343,17 +343,17 @@ export class ExperienceStore {
   async verifyActiveMembership(actor: HostActor): Promise<ProviderMembership | null> {
     validateActor(actor);
     const result = await this.#pool.query<DbRow>(
-      `SELECT provider_id, niho_user_id, role, active
+      `SELECT provider_id, member_identity_id, role, active
          FROM provider_memberships
-        WHERE provider_id = $1 AND niho_user_id = $2 AND active = true`,
-      [actor.providerId, actor.nihoUserId],
+        WHERE provider_id = $1 AND member_identity_id = $2 AND active = true`,
+      [actor.providerId, actor.actorId],
     );
     const row = result.rows[0];
     return row === undefined
       ? null
       : {
           providerId: String(row.provider_id),
-          nihoUserId: String(row.niho_user_id),
+          memberIdentityId: String(row.member_identity_id),
           role: effectiveCalendarRole(actor, String(row.role) as MembershipRole)!,
           active: true,
         };
@@ -423,9 +423,9 @@ export class ExperienceStore {
         WHERE p.provider_id = $1 AND p.id = $3
           AND EXISTS (
             SELECT 1 FROM provider_memberships m
-             WHERE m.provider_id=p.provider_id AND m.niho_user_id=$2 AND m.active=true
+             WHERE m.provider_id=p.provider_id AND m.member_identity_id=$2 AND m.active=true
           )`,
-      [actor.providerId, actor.nihoUserId, productId],
+      [actor.providerId, actor.actorId, productId],
     );
     return productFromRow(oneRow(result.rows, "product"));
   }
@@ -507,9 +507,9 @@ export class ExperienceStore {
          FROM inventory_resources r
         WHERE r.provider_id=$1 AND EXISTS (
           SELECT 1 FROM provider_memberships m
-           WHERE m.provider_id=r.provider_id AND m.niho_user_id=$2 AND m.active=true)
+           WHERE m.provider_id=r.provider_id AND m.member_identity_id=$2 AND m.active=true)
         ORDER BY r.id COLLATE "C"`,
-      [actor.providerId, actor.nihoUserId],
+      [actor.providerId, actor.actorId],
     );
     return result.rows.map((row) => ({
       providerId: String(row.provider_id), id: String(row.id), kind: String(row.kind) as InventoryResourceRecord["kind"],
@@ -731,9 +731,9 @@ export class ExperienceStore {
     }, async (client) => {
       await client.query(
         `INSERT INTO admin_product_draft_audit_events
-           (actor_niho_user_id,provider_id,product_id,action,metadata)
+           (actor_id,provider_id,product_id,action,metadata)
          VALUES ($1,$2,$3,'SCHEDULE_SAVED',$4::jsonb)`,
-        [actor.nihoUserId, providerId, productId, JSON.stringify({ ruleId: rule.id })],
+        [actor.actorId, providerId, productId, JSON.stringify({ ruleId: rule.id })],
       );
     });
   }
@@ -1112,9 +1112,9 @@ export class ExperienceStore {
         WHERE g.provider_id=$1
           AND EXISTS (
             SELECT 1 FROM provider_memberships m
-             WHERE m.provider_id=g.provider_id AND m.niho_user_id=$2 AND m.active=true
+             WHERE m.provider_id=g.provider_id AND m.member_identity_id=$2 AND m.active=true
           )`,
-      [actor.providerId, actor.nihoUserId],
+      [actor.providerId, actor.actorId],
     );
     return result.rows[0] === undefined ? null : googleCalendarFromRow(result.rows[0]);
   }
@@ -1132,7 +1132,7 @@ export class ExperienceStore {
         `SELECT ${GOOGLE_COLUMNS} FROM provider_google_calendars
           WHERE provider_id=$1 AND opaque_calendar_id=$2
             AND ($3::bigint IS NULL OR EXISTS (SELECT 1 FROM provider_google_connections c
-              JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+              JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
                 AND m.active=true AND m.role='OWNER'
               WHERE c.provider_id=$1 AND c.connection_generation=$3)) FOR UPDATE`,
         [scope.providerId, input.opaqueCalendarId, input.connectionGeneration ?? null],
@@ -1190,7 +1190,7 @@ export class ExperienceStore {
         `SELECT ${GOOGLE_COLUMNS} FROM provider_google_calendars
           WHERE provider_id=$1 AND opaque_calendar_id=$2
             AND ($3::bigint IS NULL OR EXISTS (SELECT 1 FROM provider_google_connections c
-              JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+              JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
                 AND m.active=true AND m.role='OWNER'
               WHERE c.provider_id=$1 AND c.connection_generation=$3)) FOR UPDATE`,
         [scope.providerId, input.opaqueCalendarId, input.connectionGeneration ?? null],
@@ -1439,9 +1439,9 @@ export class ExperienceStore {
         WHERE b.provider_id=$1 AND b.public_booking_id=$3::uuid
           AND EXISTS (
             SELECT 1 FROM provider_memberships m
-             WHERE m.provider_id=b.provider_id AND m.niho_user_id=$2 AND m.active=true
+             WHERE m.provider_id=b.provider_id AND m.member_identity_id=$2 AND m.active=true
           )`,
-      [actor.providerId, actor.nihoUserId, publicBookingId],
+      [actor.providerId, actor.actorId, publicBookingId],
     );
     return bookingFromRow(oneRow(result.rows, "booking"));
   }

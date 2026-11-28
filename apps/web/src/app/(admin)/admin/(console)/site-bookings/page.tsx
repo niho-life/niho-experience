@@ -44,7 +44,7 @@ export default async function AdminSiteBookingsPage() {
     queue = await cancellations.supportQueue({ limit: 100 });
     [supportBookings, notifications, settlements] = await Promise.all([
       cancellations.supportEnabledBookings(),
-      support.listNotifications({ nihoUserId: loaded.actor.id }, { limit: 50 }),
+      support.listNotifications({ actorId: loaded.actor.id }, { limit: 50 }),
       support.listAdminSummaries(100),
     ]);
   } catch {
@@ -52,14 +52,14 @@ export default async function AdminSiteBookingsPage() {
   }
   const approvalsEnabled = config.managedSalesEnabled && config.managedSalesWebhooksEnabled;
   if (approvalsEnabled) {
-    try { approvalRequests = await managedBookingApprovalRepository()?.listPending({ nihoUserId: loaded.actor.id }) ?? null; }
+    try { approvalRequests = await managedBookingApprovalRepository()?.listPending({ actorId: loaded.actor.id }) ?? null; }
     catch { /* The refund and cancellation queue remains available independently. */ }
   }
   // 開催回の担当 (#535 v0): independent of the approval list; a read failure leaves the rest of the page as it is.
   let assignmentRows: readonly AdminAssignmentRow[] | null = null;
   const assignmentsEnabled = config.occurrenceAssignmentEnabled && config.managedSalesEnabled;
   if (assignmentsEnabled) {
-    try { assignmentRows = await occurrenceAssignmentRepository()?.adminList({ nihoUserId: loaded.actor.id }) ?? null; }
+    try { assignmentRows = await occurrenceAssignmentRepository()?.adminList({ actorId: loaded.actor.id }) ?? null; }
     catch { /* The queues below remain available. */ }
   }
   const assignments = assignmentRows ? <AdminOccurrenceAssignments initial={assignmentRows} /> : assignmentsEnabled ? <p role="alert">開催回の担当を読み込めませんでした。ページを再読み込みしてください。</p> : null;

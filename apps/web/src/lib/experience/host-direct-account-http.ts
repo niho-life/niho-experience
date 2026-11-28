@@ -34,7 +34,7 @@ function leave(result: DirectOnboardingResult, providerId: string): Response {
 }
 
 type Prepared =
-  | { readonly ok: true; readonly actor: { readonly providerId: string; readonly nihoUserId: string }; readonly providerId: string }
+  | { readonly ok: true; readonly actor: { readonly providerId: string; readonly actorId: string }; readonly providerId: string }
   | { readonly ok: false; readonly response: Response };
 
 /** The shared gate: the provider hint, the host session, a sign-in within 30 minutes (else sign in again and come back), the OWNER. */

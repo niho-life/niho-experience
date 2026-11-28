@@ -19,17 +19,18 @@ export interface HostActor {
   /** Current NIHO role, normalized to the local read/write role ceiling. */
   readonly calendarRoleCeiling?: MembershipRole;
   readonly providerId: string;
-  readonly nihoUserId: string;
+  /** The authenticated NIHO identity or Experience host-account identity for this request. */
+  readonly actorId: string;
 }
 
 /** Built only after the HTTP boundary has verified a current NIHO Admin. */
 export interface InventoryAdminActor {
-  readonly nihoUserId: string;
+  readonly actorId: string;
 }
 
 /** Built only after the dedicated NIHO Admin HTTP session is verified. */
 export interface PublicationAdminDraftActor {
-  readonly nihoUserId: string;
+  readonly actorId: string;
 }
 
 export interface InventoryAdminProvider {
@@ -83,7 +84,7 @@ export interface ProductOperatorInvitationRecord {
   readonly assignmentLabel: string;
   readonly state: ProductOperatorInvitationState;
   readonly expiresAtUtc: string;
-  readonly acceptedNihoUserId?: string;
+  readonly acceptedByActorId?: string;
   readonly acceptedAtUtc?: string;
   readonly revokedAtUtc?: string;
   readonly revision: number;
@@ -95,7 +96,7 @@ export interface ProductOperatorGrantRecord {
   readonly productId: string;
   readonly productTitle: string;
   readonly sellerDisplayName: string;
-  readonly nihoUserId: string;
+  readonly operatorIdentityId: string;
   readonly assignmentLabel: string;
   readonly active: boolean;
   readonly expiresAtUtc?: string;
@@ -142,7 +143,7 @@ export interface ProviderScope {
 
 export interface ProviderMembership {
   readonly providerId: string;
-  readonly nihoUserId: string;
+  readonly memberIdentityId: string;
   readonly role: MembershipRole;
   readonly active: boolean;
 }

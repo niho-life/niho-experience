@@ -16,7 +16,7 @@ export async function consentSupportOffForTest(guests: Pick<GuestBookingReposito
 /** Seed the immutable public copies required by guest-booking integration fixtures. */
 export async function seedTestPublications(pool: Pool): Promise<void> {
   const products = await pool.query<Record<string, unknown>>(
-    `SELECT p.*, m.niho_user_id AS publisher_niho_user_id,
+    `SELECT p.*, m.member_identity_id AS publisher_actor_id,
             t.child_price_amount,t.child_min_age,t.child_max_age,t.child_adult_required,
             t.minimum_participants,t.minimum_chargeable_participants,t.max_party_size,t.cancellation_policy,
             t.cancellation_window_minutes_before_start,t.cancellation_refund_basis_points,t.minimum_attendance,
@@ -25,9 +25,9 @@ export async function seedTestPublications(pool: Pool): Promise<void> {
        FROM experience_products p
        JOIN experience_product_sale_terms t ON t.provider_id=p.provider_id AND t.product_id=p.id
        JOIN LATERAL (
-         SELECT niho_user_id FROM provider_memberships
+         SELECT member_identity_id FROM provider_memberships
           WHERE provider_id=p.provider_id AND role='OWNER' AND active=true
-          ORDER BY niho_user_id LIMIT 1
+          ORDER BY member_identity_id LIMIT 1
        ) m ON true
       WHERE p.status='PUBLISHED'
       ORDER BY p.provider_id,p.id`,
@@ -64,14 +64,14 @@ export async function seedTestPublications(pool: Pool): Promise<void> {
       `INSERT INTO experience_product_publications
          (provider_id,product_id,draft_version,sale_terms_version,slug,public_title,content,currency,unit_amount,
           cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,
-          consent_version,published_by_niho_user_id,sale_terms_snapshot)
+          consent_version,published_by_actor_id,sale_terms_snapshot)
        VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16::jsonb)
        ON CONFLICT (provider_id,product_id,draft_version,sale_terms_version,consent_version) DO NOTHING
        RETURNING id`,
       [providerId, productId, row.version, row.terms_version, row.slug, row.public_title, JSON.stringify(row.content),
         row.currency, row.unit_amount, row.cancellation_terms_ref, row.seller_niho_account_ref,
         row.stripe_connect_account_ref, row.seller_display_name, TEST_PUBLICATION_CONSENT,
-        row.publisher_niho_user_id, JSON.stringify(saleTermsSnapshot)],
+        row.publisher_actor_id, JSON.stringify(saleTermsSnapshot)],
     );
     const publicationId = publication.rows[0]?.id ?? (await pool.query<{ id: string | number }>(
       `SELECT id FROM experience_product_publications

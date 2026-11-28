@@ -583,7 +583,7 @@ export class SiteSaleRegistration {
         `SELECT provider_id,legacy_provider_id,provider_display_name,seller_niho_account_ref,
                 stripe_connect_account_ref,seller_display_name
            FROM experience_host_seller_profiles WHERE provider_id=$1`, [query.providerId]),
-      pool.query<DbRow>("SELECT role, active FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2", [query.providerId, query.nihoUserId]),
+      pool.query<DbRow>("SELECT role, active FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2", [query.providerId, query.nihoUserId]),
       pool.query<DbRow>(`SELECT ${PRODUCT_COLUMNS} FROM experience_products WHERE provider_id=$1 AND id=$2`, [query.providerId, query.productId]),
       pool.query<DbRow>(`SELECT ${SALE_SETTINGS_COLUMNS} FROM provider_sale_settings WHERE provider_id=$1`, [query.providerId]),
       readSaleTerms(pool, query.providerId, query.productId),
@@ -697,13 +697,13 @@ export class SiteSaleRegistration {
       return await withTransaction(this.#pool, async (client) => {
         await requireProvider(client, input.providerId);
         const current = await client.query<DbRow>(
-          "SELECT role, active FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2 FOR UPDATE",
+          "SELECT role, active FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2 FOR UPDATE",
           [input.providerId, input.nihoUserId],
         );
         const row = current.rows[0];
         if (row === undefined) {
           await client.query(
-            "INSERT INTO provider_memberships (provider_id, niho_user_id, role, active) VALUES ($1,$2,$3,true)",
+            "INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES ($1,$2,$3,true)",
             [input.providerId, input.nihoUserId, input.role],
           );
           return "CREATED";
@@ -711,7 +711,7 @@ export class SiteSaleRegistration {
         if (String(row.role) === input.role && row.active === true) return "UNCHANGED";
         await client.query(
           `UPDATE provider_memberships SET role=$3, active=true, updated_at=clock_timestamp()
-            WHERE provider_id=$1 AND niho_user_id=$2`,
+            WHERE provider_id=$1 AND member_identity_id=$2`,
           [input.providerId, input.nihoUserId, input.role],
         );
         return "UPDATED";

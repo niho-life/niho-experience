@@ -33,11 +33,11 @@ describe.skipIf(!databaseUrl)("resource Google sync epochs", () => {
     const pool = db.pool;
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
       await pool.query("INSERT INTO inventory_resources (provider_id,id,kind,display_name) VALUES ('provider-a','room-a','VENUE','Room A')");
       await pool.query(
         `INSERT INTO provider_google_connections
-          (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+          (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-a','owner-a',$1,$2,'legacy','booking-output')`, ["r".repeat(40), [...GOOGLE_SCOPES]],
       );
       const generation = Number((await pool.query("SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].connection_generation);
@@ -94,7 +94,7 @@ describe.skipIf(!databaseUrl)("resource Google sync epochs", () => {
       await pool.query("DELETE FROM provider_google_connections WHERE provider_id='provider-a'");
       await pool.query(
         `INSERT INTO provider_google_connections
-          (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+          (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-a','owner-a',$1,$2,'legacy','booking-output')`, ["n".repeat(40), [...GOOGLE_SCOPES]],
       );
       const reconnectGeneration = Number((await pool.query("SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].connection_generation);
@@ -144,11 +144,11 @@ describe.skipIf(!databaseUrl)("resource Google sync epochs", () => {
     };
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
       await pool.query("INSERT INTO inventory_resources (provider_id,id,kind,display_name) VALUES ('provider-a','room-a','VENUE','Room A')");
       await pool.query(
         `INSERT INTO provider_google_connections
-          (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+          (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-a','owner-a',$1,$2,'legacy','booking-output')`, ["r".repeat(40), [...GOOGLE_SCOPES]],
       );
       const generation = Number((await pool.query("SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].connection_generation);
@@ -212,7 +212,7 @@ describe.skipIf(!databaseUrl)("resource Google sync epochs", () => {
       expect(failed).toMatchObject({ sync_status: "FAILED", backed_off: true });
       expect(await syncOneDueResourceGoogle(pool, worker)).toEqual({ processed: false, applied: false });
       expect((await pool.query("SELECT count(*)::int AS count FROM resource_google_busy_intervals WHERE provider_id='provider-a'")).rows[0].count).toBe(1);
-      const cached = await refreshResourceGoogleOwnerSnapshot(pool, { providerId: "provider-a", nihoUserId: "owner-a", calendarRoleCeiling: "OWNER" });
+      const cached = await refreshResourceGoogleOwnerSnapshot(pool, { providerId: "provider-a", actorId: "owner-a", calendarRoleCeiling: "OWNER" });
       expect(cached.resources.find((resource) => resource.resourceId === "room-a")).toMatchObject({ enabled: true, syncStatus: "STALE" });
 
       process.env.EXPERIENCE_RESOURCE_GOOGLE_WATCH_ENABLED = "true";

@@ -71,9 +71,9 @@ export function japanMinute(utc: string): string {
   return actionTime(todayInJapan(at), at);
 }
 
-function ownerActor(provider: Pick<HostProvider, "id" | "nihoUserId" | "memberRole">): HostActor {
+function ownerActor(provider: Pick<HostProvider, "id" | "actorId" | "memberRole">): HostActor {
   if (provider.memberRole !== "OWNER" && provider.memberRole !== "COHOST") throw new Error("A current provider responder is required.");
-  return { providerId: provider.id, nihoUserId: provider.nihoUserId, calendarRoleCeiling: provider.memberRole === "OWNER" ? "OWNER" : "EDITOR" };
+  return { providerId: provider.id, actorId: provider.actorId, calendarRoleCeiling: provider.memberRole === "OWNER" ? "OWNER" : "EDITOR" };
 }
 
 /** One stored message as メッセージ shows it: the guest's words (translation still null) or the host's reply and its email. */

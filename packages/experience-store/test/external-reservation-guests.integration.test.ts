@@ -18,12 +18,12 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const T0 = Date.parse("2099-01-01T00:00:00.000Z");
 const at = (seconds: number) => new Date(T0 + seconds * 1_000).toISOString();
-const admin = { nihoUserId: "admin-a" };
-const owner = { providerId: "provider-a", nihoUserId: "owner-a" };
-const editor = { providerId: "provider-a", nihoUserId: "editor-a" };
-const teaOperator = { providerId: "provider-a", nihoUserId: "operator-tea", calendarScope: "OPERATOR" as const };
-const soloOperator = { providerId: "provider-a", nihoUserId: "operator-solo", calendarScope: "OPERATOR" as const };
-const otherOwner = { providerId: "provider-b", nihoUserId: "owner-b" };
+const admin = { actorId: "admin-a" };
+const owner = { providerId: "provider-a", actorId: "owner-a" };
+const editor = { providerId: "provider-a", actorId: "editor-a" };
+const teaOperator = { providerId: "provider-a", actorId: "operator-tea", calendarScope: "OPERATOR" as const };
+const soloOperator = { providerId: "provider-a", actorId: "operator-solo", calendarScope: "OPERATOR" as const };
+const otherOwner = { providerId: "provider-b", actorId: "owner-b" };
 const listings = {
   gyg: { externalProductId: "tea-gyg", externalOptionId: "morning" },
   air: { externalProductId: "tea-air", externalOptionId: "" },
@@ -51,7 +51,7 @@ describe("PostgreSQL OTA reservation guests (#194)", { skip: databaseUrl === und
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
       await pool.query(
-        `INSERT INTO provider_memberships (provider_id,niho_user_id,role)
+        `INSERT INTO provider_memberships (provider_id,member_identity_id,role)
          VALUES ('provider-a','owner-a','OWNER'),('provider-a','editor-a','EDITOR'),('provider-b','owner-b','OWNER')`,
       );
       for (const [provider, id] of [["provider-a", "tea"], ["provider-a", "solo"], ["provider-b", "other"]] as const) {
@@ -68,13 +68,13 @@ describe("PostgreSQL OTA reservation guests (#194)", { skip: databaseUrl === und
         const invitation = randomUUID();
         await pool.query(
           `INSERT INTO product_operator_invitations
-            (id,provider_id,product_id,token_hash,assignment_label,invited_by_niho_user_id,expires_at,state,accepted_niho_user_id,accepted_at)
+            (id,provider_id,product_id,token_hash,assignment_label,invited_by_actor_id,expires_at,state,accepted_by_actor_id,accepted_at)
            VALUES ($1,'provider-a',$2,decode(repeat('ab',32),'hex'),'Synthetic instructor','owner-a',clock_timestamp()+interval '1 day',
                    'ACCEPTED',$3,clock_timestamp())`,
           [invitation, productId, userId],
         );
         await pool.query(
-          `INSERT INTO product_operator_grants (provider_id,product_id,niho_user_id,invitation_id,assignment_label)
+          `INSERT INTO product_operator_grants (provider_id,product_id,operator_identity_id,invitation_id,assignment_label)
            VALUES ('provider-a',$1,$2,$3,'Synthetic instructor')`,
           [productId, userId, invitation],
         );
@@ -187,7 +187,7 @@ describe("PostgreSQL OTA reservation guests (#194)", { skip: databaseUrl === und
       // Their addresses here (#194 PR A): the OWNER, an EDITOR and both operators signed in; their emails follow the push.
       const addresses = new HostNotificationAddresses(pool);
       for (const userId of ["owner-a", "editor-a", "operator-tea", "operator-solo"]) {
-        assert.equal(await addresses.recordLogin({ nihoUserId: userId, verifiedEmail: `${userId}@example.test` }), "stored");
+        assert.equal(await addresses.recordLogin({ hostIdentityId: userId, verifiedEmail: `${userId}@example.test` }), "stored");
       }
 
       // Next read: R1 again with a phone the site shows only now (no new revision), and a new R2.
@@ -334,7 +334,7 @@ describe("PostgreSQL OTA reservation guests (#194)", { skip: databaseUrl === und
       const subscriptions = new HostPushSubscriptions(pool);
       const endpointOf = (userId: string) => `https://fcm.googleapis.com/fcm/send/synthetic-${userId}`;
       for (const userId of ["owner-a", "editor-a", "operator-tea", "operator-solo", "owner-b"]) {
-        await subscriptions.save({ nihoUserId: userId, connectionId: `conn-${userId}`, endpoint: endpointOf(userId), p256dh: "A".repeat(87), auth: "B".repeat(22), deviceLabel: "iphone" });
+        await subscriptions.save({ hostIdentityId: userId, connectionId: `conn-${userId}`, endpoint: endpointOf(userId), p256dh: "A".repeat(87), auth: "B".repeat(22), deviceLabel: "iphone" });
       }
       const since = new Date(Date.now() - 60_000);
       const endpoints = async () => (await subscriptions.productRecipients("provider-a", "tea", since)).map((item) => item.endpoint).sort();
@@ -345,11 +345,11 @@ describe("PostgreSQL OTA reservation guests (#194)", { skip: databaseUrl === und
       assert.deepEqual(await ownerEndpoints(new Date(Date.now() + 60_000)), []);
       await assert.rejects(() => subscriptions.ownerRecipients("", since), StoreValidationError);
       await assert.rejects(() => subscriptions.ownerRecipients("provider-a", new Date(Number.NaN)), StoreValidationError);
-      await pool.query("UPDATE product_operator_grants SET active=false,revoked_at=clock_timestamp() WHERE niho_user_id='operator-tea'");
+      await pool.query("UPDATE product_operator_grants SET active=false,revoked_at=clock_timestamp() WHERE operator_identity_id='operator-tea'");
       assert.deepEqual(await endpoints(), [endpointOf("owner-a")]);
-      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND niho_user_id='owner-a'");
+      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id='provider-a' AND member_identity_id='owner-a'");
       assert.deepEqual(await ownerEndpoints(), [], "a former OWNER gets nothing");
-      await pool.query("UPDATE provider_memberships SET active=true WHERE provider_id='provider-a' AND niho_user_id='owner-a'");
+      await pool.query("UPDATE provider_memberships SET active=true WHERE provider_id='provider-a' AND member_identity_id='owner-a'");
       await assert.rejects(() => bookings.listForHost(teaOperator, window), StoreAccessDeniedError);
 
       // The push job's completion drops the name from the row; a row never sent loses it after 48 hours.

@@ -11,12 +11,12 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 import { seedNotificationAddresses } from "./helpers/notification-address.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const OWNER = { providerId: "provider-synthetic", nihoUserId: "owner-synthetic" } as const;
-const EDITOR = { providerId: OWNER.providerId, nihoUserId: "editor-synthetic" } as const;
-const OPS = { nihoUserId: "operations-synthetic" } as const;
+const OWNER = { providerId: "provider-synthetic", actorId: "owner-synthetic" } as const;
+const EDITOR = { providerId: OWNER.providerId, actorId: "editor-synthetic" } as const;
+const OPS = { actorId: "operations-synthetic" } as const;
 const CHECKS = { manuscriptReady: true, photosReady: true } as const;
 
-async function consentSupport(pool: import("pg").Pool, actor: typeof OWNER | { providerId: string; nihoUserId: string }) {
+async function consentSupport(pool: import("pg").Pool, actor: typeof OWNER | { providerId: string; actorId: string }) {
   const guests = new GuestBookingRepository(pool);
   const current = await guests.getProviderSupportSettings(actor);
   await guests.setProviderSupportSettings(actor, {
@@ -64,8 +64,8 @@ describe("Experience publication persistence (#330 #369)", { skip: databaseUrl =
     const pool = db.pool;
     try {
 
-      const firstOwner = { providerId: "provider-slug-first", nihoUserId: "owner-slug-first" } as const;
-      const secondOwner = { providerId: "provider-slug-second", nihoUserId: "owner-slug-second" } as const;
+      const firstOwner = { providerId: "provider-slug-first", actorId: "owner-slug-first" } as const;
+      const secondOwner = { providerId: "provider-slug-second", actorId: "owner-slug-second" } as const;
       await pool.query("INSERT INTO experience_providers (id) VALUES ($1),($2)", [firstOwner.providerId, secondOwner.providerId]);
       await pool.query(
         `INSERT INTO experience_host_seller_profiles
@@ -75,10 +75,10 @@ describe("Experience publication persistence (#330 #369)", { skip: databaseUrl =
         [firstOwner.providerId, secondOwner.providerId],
       );
       await pool.query(
-        "INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ($1,$2,'OWNER'),($3,$4,'OWNER')",
-        [firstOwner.providerId, firstOwner.nihoUserId, secondOwner.providerId, secondOwner.nihoUserId],
+        "INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ($1,$2,'OWNER'),($3,$4,'OWNER')",
+        [firstOwner.providerId, firstOwner.actorId, secondOwner.providerId, secondOwner.actorId],
       );
-      await seedNotificationAddresses(pool, firstOwner.nihoUserId, secondOwner.nihoUserId);
+      await seedNotificationAddresses(pool, firstOwner.actorId, secondOwner.actorId);
       await pool.query(
         "INSERT INTO provider_sale_settings (provider_id,support_enabled,platform_fee_basis_points) VALUES ($1,false,1000),($2,false,1000)",
         [firstOwner.providerId, secondOwner.providerId],
@@ -90,7 +90,7 @@ describe("Experience publication persistence (#330 #369)", { skip: databaseUrl =
         await consentSupport(pool, owner);
         await publications.recordReadiness(owner, readiness(), null);
       }
-      const prepareProduct = async (owner: { readonly providerId: string; readonly nihoUserId: string }, id: string, slug: string) => {
+      const prepareProduct = async (owner: { readonly providerId: string; readonly actorId: string }, id: string, slug: string) => {
         const product = await store.createProduct(owner, {
           id, slug, status: "PUBLISHED", publicTitle: `Synthetic ${id}`, content: manuscript(`Synthetic ${id} copy.`),
           currency: "JPY", unitAmount: 4_000, cancellationTermsRef: `terms-${id}`,
@@ -180,10 +180,10 @@ describe("Experience publication persistence (#330 #369)", { skip: databaseUrl =
         [OWNER.providerId],
       );
       await pool.query(
-        "INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ($1,$2,'OWNER'),($1,$3,'EDITOR')",
-        [OWNER.providerId, OWNER.nihoUserId, EDITOR.nihoUserId],
+        "INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ($1,$2,'OWNER'),($1,$3,'EDITOR')",
+        [OWNER.providerId, OWNER.actorId, EDITOR.actorId],
       );
-      await seedNotificationAddresses(pool, OWNER.nihoUserId);
+      await seedNotificationAddresses(pool, OWNER.actorId);
       await pool.query(
         "INSERT INTO provider_sale_settings (provider_id,support_enabled,platform_fee_basis_points) VALUES ($1,false,1000)",
         [OWNER.providerId],
@@ -224,9 +224,9 @@ describe("Experience publication persistence (#330 #369)", { skip: databaseUrl =
       await assert.rejects(
         pool.query(
           `INSERT INTO experience_product_publication_states
-             (provider_id,product_id,operations_suspended_at,operations_suspended_by_niho_user_id)
+             (provider_id,product_id,operations_suspended_at,operations_suspended_by_actor_id)
            VALUES ($1,$2,clock_timestamp(),$3)`,
-          [OWNER.providerId, original.id, OPS.nihoUserId],
+          [OWNER.providerId, original.id, OPS.actorId],
         ),
         suspensionCheckViolation,
         "an operations suspension must include its reason code",
@@ -536,7 +536,7 @@ describe("Experience publication persistence (#330 #369)", { skip: databaseUrl =
       }
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM experience_product_media_assets WHERE provider_id=$1 AND product_id=$2 AND source_ref_hash=$3", [OWNER.providerId, original.id, "4".repeat(64)])).rows[0]?.n, 1);
 
-      await publications.saveAdminProviderPublicProfile({ nihoUserId: "admin-synthetic" }, OWNER.providerId, null, {
+      await publications.saveAdminProviderPublicProfile({ actorId: "admin-synthetic" }, OWNER.providerId, null, {
         publicDisplayName: "Synthetic Actual Host",
         providerKind: "PERSON",
         consentVersion: "provider-public-profile-v1",
@@ -611,7 +611,7 @@ describe("Experience publication persistence (#330 #369)", { skip: databaseUrl =
       assert.ok(await publications.getPublicBySlug(original.slug));
       const readyAgain = await publications.recordReadiness(OWNER, readiness(), unusableAccount.version);
       assert.ok(await publications.getPublicBySlug(original.slug));
-      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND niho_user_id=$2", [OWNER.providerId, OWNER.nihoUserId]);
+      await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND member_identity_id=$2", [OWNER.providerId, OWNER.actorId]);
       assert.ok(await publications.getPublicBySlug(original.slug));
       assert.equal((await publications.listPublic()).length, 1);
       assert.equal(readyAgain.version, 6);

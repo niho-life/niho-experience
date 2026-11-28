@@ -6,6 +6,7 @@ import { PROVIDER_REVIEW_STATUS } from "@/host/status";
 import type { HostProviderReviewStatus } from "@/lib/host/providers";
 import { FieldRow, FieldSection } from "./fields";
 import { HostBioForm } from "./HostBioForm";
+import { HostPublicNameForm } from "./HostPublicNameForm";
 import { MemberProfileEditor, type MemberProfilePreview } from "./MemberProfileEditor";
 import type { HostBioDraft } from "./host-bio-form-model";
 import { InitialAvatar, StatusPill } from "./ui";
@@ -65,7 +66,7 @@ export function HostProfileWorkspace({ providerId, name, kind, reviewStatus, ini
 
     <FieldSection title="ホストのプロフィール" status={reviewStatus ? PROVIDER_REVIEW_STATUS[reviewStatus] : null} plain>
       <p className="mb-3 text-sm text-ink-soft">{kind === "PERSON" ? "個人のホストは、このプロフィールがあなたの紹介です。" : "ホストの紹介はオーナーが書きます。"}</p>
-      <FieldRow label="掲載名" labelId="profile-display-name"><p className="break-words">{name}</p></FieldRow>
+      {live && editable ? <HostPublicNameForm providerId={providerId} /> : <FieldRow label="掲載名" labelId="profile-display-name"><p className="break-words">{name}</p></FieldRow>}
       <FieldRow label="種別" labelId="profile-kind"><p>{kind === "BUSINESS" ? "団体・お店" : kind === "PERSON" ? "個人" : "未設定"}</p></FieldRow>
       {live && editable ? <HostBioForm providerId={providerId} onPreview={setDraft} /> : <>
         <FieldRow label="紹介文" labelId="profile-bio-ja"><p className="whitespace-pre-wrap break-words">{initialBio.bioJa || "未公開"}</p></FieldRow>

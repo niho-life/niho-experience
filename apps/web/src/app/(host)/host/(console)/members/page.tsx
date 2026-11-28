@@ -28,7 +28,7 @@ export default async function HostMembersPage({ searchParams }: { searchParams: 
         <p className="-mt-1.5 mb-3.5 text-ink-soft md:mb-[18px]">{provider.displayName} を一緒に運営する人です。</p>
         {/* Keyed by provider and role: switching the provider starts from that provider's own team, never from the other one's
             candidate, typed address or ended state. */}
-        <HostOperatingTeamPanel key={`${provider.id}:${provider.memberRole ?? "none"}`} providerId={provider.id} role={provider.memberRole} mode={hostTeamMode(session)} invitationsEnabled={config.hostTeamInvitationsEnabled} self={{ id: provider.nihoUserId, label: session.displayName }} singleMember={provider.singleMember} />
+        <HostOperatingTeamPanel key={`${provider.id}:${provider.memberRole ?? "none"}`} providerId={provider.id} role={provider.memberRole} mode={hostTeamMode(session)} invitationsEnabled={config.hostTeamInvitationsEnabled} self={{ id: provider.actorId, label: session.displayName }} singleMember={provider.singleMember} />
       </HostPageBody>
     </>
   );

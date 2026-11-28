@@ -23,18 +23,18 @@ export async function calendarActor(providerId: unknown): Promise<CalendarActorR
   if (providers.status !== "ok") return { response: noStoreJson({ error: "identity_unavailable" }, 503) };
   const provider = providers.providers.find((entry) => entry.id === id);
   if (provider && (provider.memberRole === "OWNER" || provider.memberRole === "EDITOR" || provider.memberRole === "COHOST")) {
-    const currentIdentity = providers.nihoUserId;
-    if (!currentIdentity || provider.nihoUserId !== currentIdentity) return { response: noStoreJson({ error: "identity_unavailable" }, 503) };
+    const currentIdentity = providers.actorId;
+    if (!currentIdentity || provider.actorId !== currentIdentity) return { response: noStoreJson({ error: "identity_unavailable" }, 503) };
     return {
-      actor: { providerId: id, nihoUserId: currentIdentity, calendarRoleCeiling: provider.memberRole === "OWNER" ? "OWNER" : "EDITOR" },
+      actor: { providerId: id, actorId: currentIdentity, calendarRoleCeiling: provider.memberRole === "OWNER" ? "OWNER" : "EDITOR" },
       access: { kind: "MEMBER", nihoRole: provider.memberRole },
     };
   }
-  const identity = providers.nihoUserId;
+  const identity = providers.actorId;
   if (!identity) return { response: noStoreJson({ error: "identity_unavailable" }, 503) };
   const repository = productOperatorRepository();
   const assignments = repository ? (await repository.listAssignments(identity)).filter((entry) => entry.providerId === id) : [];
-  if (assignments.length) return { actor: { providerId: id, nihoUserId: identity, calendarScope: "OPERATOR" }, access: { kind: "OPERATOR", assignments } };
+  if (assignments.length) return { actor: { providerId: id, actorId: identity, calendarScope: "OPERATOR" }, access: { kind: "OPERATOR", assignments } };
   return { response: noStoreJson({ error: repository ? "forbidden" : "calendar_not_configured" }, repository ? 403 : 503) };
 }
 
@@ -49,7 +49,7 @@ export async function resolveCalendarContext(query: Record<string, string | stri
   if (!session || !accessTokenUsable(session, Date.now())) return null;
   const load = await loadHostProviders();
   if (load.status !== "ok") return null;
-  const identity = load.nihoUserId;
+  const identity = load.actorId;
   const repository = productOperatorRepository();
   const assignments = identity && repository ? await repository.listAssignments(identity) : [];
   const choices = calendarConsoleChoices(load.providers, assignments);

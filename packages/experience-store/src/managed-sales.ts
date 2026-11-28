@@ -148,7 +148,7 @@ function text(value: unknown, name: string): string {
 }
 
 function validateAdmin(actor: PublicationAdminDraftActor): void {
-  assertStoreIdentifier(actor?.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor?.actorId, "actor.actorId");
 }
 
 export function managedPaymentDueDate(localDate: string, endUtc: string, seller: Record<string, unknown>): string {
@@ -327,7 +327,7 @@ export class ManagedExperienceSalesRepository {
       );
       if (prior.rows[0]) {
         if (prior.rows[0].plan !== input.plan || prior.rows[0].agreement_version !== input.agreementVersion
-          || prior.rows[0].agreement_confirmed_by !== actor.nihoUserId
+          || prior.rows[0].agreement_confirmed_by !== actor.actorId
           || (supportSeller !== null && (prior.rows[0].seller_display_name !== supportSeller.legalSellerName
             || prior.rows[0].seller_disclosure_url !== supportSeller.commercialTransactionsUrl
             || prior.rows[0].seller_niho_account_ref !== supportSeller.sellerNihoAccountRef
@@ -379,9 +379,9 @@ export class ManagedExperienceSalesRepository {
       }
       const consent = toNihoSupport ? { rows: [{}] } : await client.query<DbRow>(
         `SELECT 1 FROM provider_payout_account_consents
-          WHERE provider_id=$1 AND stripe_connect_account_ref=$2 AND consented_by_niho_user_id=$3
+          WHERE provider_id=$1 AND stripe_connect_account_ref=$2 AND consented_by_actor_id=$3
             AND revoked_at IS NULL LIMIT 1 FOR SHARE`,
-        [actor.providerId, seller.rows[0]?.stripe_connect_account_ref, actor.nihoUserId],
+        [actor.providerId, seller.rows[0]?.stripe_connect_account_ref, actor.actorId],
       );
       if (!toNihoSupport && (!seller.rows[0] || !consent.rows[0])) throw new StoreAccessDeniedError();
       const profile = await client.query<DbRow>("SELECT version FROM experience_provider_public_profiles WHERE provider_id=$1 FOR SHARE", [actor.providerId]);
@@ -396,7 +396,7 @@ export class ManagedExperienceSalesRepository {
            VALUES ($1,$2,$3,'NIHO_SUPPORT_15','PLATFORM',$4,$5,$6,$7,$8,1500,$9,$10,$11,'OWNER_WEB',$12::uuid)`,
           [actor.providerId, productId, next, profile.rows[0].version, supportSeller!.legalSellerName,
             supportSeller!.commercialTransactionsUrl, supportSeller!.sellerNihoAccountRef, supportSeller!.platformAccountId,
-            input.agreementVersion, actor.nihoUserId, input.agreementConfirmedAtUtc, input.commandId],
+            input.agreementVersion, actor.actorId, input.agreementConfirmedAtUtc, input.commandId],
         );
       } else {
         const fee = input.plan === "SUPPORTED_15" ? 1500 : 1000;
@@ -411,7 +411,7 @@ export class ManagedExperienceSalesRepository {
             AND d.seller_display_name=$6
             AND d.method='NATIVE'`,
         [actor.providerId, productId, next, input.plan, profile.rows[0].version, seller.rows[0]!.seller_display_name,
-          seller.rows[0]!.stripe_connect_account_ref, fee, input.agreementVersion, actor.nihoUserId, input.agreementConfirmedAtUtc,
+          seller.rows[0]!.stripe_connect_account_ref, fee, input.agreementVersion, actor.actorId, input.agreementConfirmedAtUtc,
           input.sellerDisclosureUrl, seller.rows[0]!.seller_niho_account_ref, input.commandId],
       ).then((result) => { if (result.rowCount !== 1) throw new StoreConflictError("The seller disclosure is missing."); });
       }
@@ -474,7 +474,7 @@ export class ManagedExperienceSalesRepository {
       await requireMembership(client, actor, ["OWNER"]);
       const state = await readSalesPlanState(client, actor.providerId, productId, true);
       if (!state || state.transitionCommandId !== commandId || state.version !== expectedVersion || !state.pending) throw new StoreConflictError("Sales plan version mismatch.");
-      if (state.pending.agreementConfirmedBy !== actor.nihoUserId) throw new StoreAccessDeniedError();
+      if (state.pending.agreementConfirmedBy !== actor.actorId) throw new StoreAccessDeniedError();
       const pendingKind = salesKindOf({ chargeMode: state.pending.chargeMode, salesPlan: state.pending.plan,
         sellerParty: state.pending.sellerParty, feeBasisPoints: state.pending.feeBasisPoints });
       if (pendingKind !== "NIHO_SUPPORT_15") {
@@ -485,9 +485,9 @@ export class ManagedExperienceSalesRepository {
              JOIN provider_seller_disclosures d ON d.provider_id=p.provider_id AND d.withdrawn_at IS NULL
               AND d.seller_display_name=p.seller_display_name AND d.method='NATIVE'
             WHERE p.provider_id=$1 AND p.seller_niho_account_ref=$2 AND p.stripe_connect_account_ref=$3
-              AND p.seller_display_name=$4 AND c.consented_by_niho_user_id=$5 FOR SHARE OF p,c,d`,
+              AND p.seller_display_name=$4 AND c.consented_by_actor_id=$5 FOR SHARE OF p,c,d`,
           [actor.providerId, state.pending.sellerNihoAccountRef, state.pending.stripeAccountRef,
-            state.pending.sellerDisplayName, actor.nihoUserId],
+            state.pending.sellerDisplayName, actor.actorId],
         );
         if (!ready.rows[0]) throw new StoreConflictError("The registered payout account, consent or seller disclosure changed during the switch.");
       }
@@ -573,9 +573,9 @@ export class ManagedExperienceSalesRepository {
         [row.provider_id, row.id, text(pricing.currency, "currency"), captured, refunded, disputed, fee, net - fee, dueOn, status],
       );
       await client.query(
-        `INSERT INTO managed_provider_compensation_events (provider_id,booking_id,command_id,actor_admin_niho_user_id,action,amount)
+        `INSERT INTO managed_provider_compensation_events (provider_id,booking_id,command_id,admin_actor_id,action,amount)
          VALUES ($1,$2,$3::uuid,$4,'CALCULATED',$5) ON CONFLICT DO NOTHING`,
-        [row.provider_id, row.id, commandId, actor.nihoUserId, net - fee],
+        [row.provider_id, row.id, commandId, actor.actorId, net - fee],
       );
       return this.#compensation(client, publicBookingId);
     });
@@ -591,7 +591,7 @@ export class ManagedExperienceSalesRepository {
       const changed = await client.query<DbRow>(
         `UPDATE managed_provider_compensations c SET recipient_verified_at=COALESCE(recipient_verified_at,clock_timestamp()),
             status='PREPARED',preparation_id=$2::uuid,prepared_amount=provider_amount,
-            prepared_by_admin_niho_user_id=$3,version=version+1,updated_at=clock_timestamp()
+            prepared_by_admin_actor_id=$3,version=version+1,updated_at=clock_timestamp()
           FROM bookings b WHERE b.provider_id=c.provider_id AND b.id=c.booking_id AND b.public_booking_id=$1::uuid
             AND c.version=$4 AND c.status='READY' AND c.provider_amount>0
             AND c.refunded_amount=COALESCE((SELECT sum(r.amount) FROM booking_refunds r
@@ -603,13 +603,13 @@ export class ManagedExperienceSalesRepository {
             AND NOT EXISTS (SELECT 1 FROM managed_booking_disputes d
               WHERE d.provider_id=b.provider_id AND d.booking_id=b.id AND d.status IN ('NEEDS_RESPONSE','UNDER_REVIEW'))
           RETURNING c.provider_id,c.booking_id,c.provider_amount`,
-        [publicBookingId, input.commandId, actor.nihoUserId, input.expectedVersion],
+        [publicBookingId, input.commandId, actor.actorId, input.expectedVersion],
       );
       if (!changed.rows[0]) throw new StoreConflictError("The compensation is not ready or its version changed.");
       await client.query(
-        `INSERT INTO managed_provider_compensation_events (provider_id,booking_id,command_id,actor_admin_niho_user_id,action,amount)
+        `INSERT INTO managed_provider_compensation_events (provider_id,booking_id,command_id,admin_actor_id,action,amount)
          VALUES ($1,$2,$3::uuid,$4,'PREPARED',$5)`,
-        [changed.rows[0].provider_id, changed.rows[0].booking_id, input.commandId, actor.nihoUserId, changed.rows[0].provider_amount],
+        [changed.rows[0].provider_id, changed.rows[0].booking_id, input.commandId, actor.actorId, changed.rows[0].provider_amount],
       );
       return this.#compensation(client, publicBookingId);
     });
@@ -630,9 +630,9 @@ export class ManagedExperienceSalesRepository {
       );
       if (!changed.rows[0]) throw new StoreConflictError("The compensation preparation changed or is not awaiting a result.");
       await client.query(
-        `INSERT INTO managed_provider_compensation_events (provider_id,booking_id,command_id,actor_admin_niho_user_id,action,amount)
+        `INSERT INTO managed_provider_compensation_events (provider_id,booking_id,command_id,admin_actor_id,action,amount)
          VALUES ($1,$2,$3::uuid,$4,'RESULT_UNKNOWN',$5)`,
-        [changed.rows[0].provider_id, changed.rows[0].booking_id, input.commandId, actor.nihoUserId, changed.rows[0].provider_amount],
+        [changed.rows[0].provider_id, changed.rows[0].booking_id, input.commandId, actor.actorId, changed.rows[0].provider_amount],
       );
       return this.#compensation(client, publicBookingId);
     });
@@ -647,17 +647,17 @@ export class ManagedExperienceSalesRepository {
       if (repeated) return repeated;
       const changed = await client.query<DbRow>(
         `UPDATE managed_provider_compensations c SET status=CASE WHEN provider_amount=$5 THEN 'PAID' ELSE 'ADJUSTMENT_REQUIRED' END,
-            statement_reference=$2,paid_amount=$5,paid_by_admin_niho_user_id=$3,paid_at=$4,version=version+1,updated_at=clock_timestamp()
+            statement_reference=$2,paid_amount=$5,paid_by_admin_actor_id=$3,paid_at=$4,version=version+1,updated_at=clock_timestamp()
           FROM bookings b WHERE b.provider_id=c.provider_id AND b.id=c.booking_id AND b.public_booking_id=$1::uuid
             AND c.version=$6 AND c.status IN ('PREPARED','RESULT_UNKNOWN') AND c.recipient_verified_at IS NOT NULL
           RETURNING c.provider_id,c.booking_id,c.provider_amount`,
-        [publicBookingId, input.statementReference.trim(), actor.nihoUserId, input.paidAtUtc, input.paidAmount, input.expectedVersion],
+        [publicBookingId, input.statementReference.trim(), actor.actorId, input.paidAtUtc, input.paidAmount, input.expectedVersion],
       );
       if (!changed.rows[0]) throw new StoreConflictError("The compensation result cannot be reconciled at this version.");
       await client.query(
-        `INSERT INTO managed_provider_compensation_events (provider_id,booking_id,command_id,actor_admin_niho_user_id,action,amount)
+        `INSERT INTO managed_provider_compensation_events (provider_id,booking_id,command_id,admin_actor_id,action,amount)
          VALUES ($1,$2,$3::uuid,$4,'RECONCILED_PAID',$5)`,
-        [changed.rows[0].provider_id, changed.rows[0].booking_id, input.commandId, actor.nihoUserId, input.paidAmount],
+        [changed.rows[0].provider_id, changed.rows[0].booking_id, input.commandId, actor.actorId, input.paidAmount],
       );
       return this.#compensation(client, publicBookingId);
     });
@@ -682,7 +682,7 @@ export class ManagedExperienceSalesRepository {
       if (repeated) return repeated;
       const changed = await client.query<DbRow>(
         `UPDATE managed_provider_compensations c SET status='REVIEW_REQUIRED',recipient_verified_at=NULL,
-            preparation_id=NULL,prepared_amount=NULL,prepared_by_admin_niho_user_id=NULL,version=version+1,updated_at=clock_timestamp()
+            preparation_id=NULL,prepared_amount=NULL,prepared_by_admin_actor_id=NULL,version=version+1,updated_at=clock_timestamp()
           FROM bookings b WHERE b.provider_id=c.provider_id AND b.id=c.booking_id AND b.public_booking_id=$1::uuid
             AND c.version=$2 AND c.status='RESULT_UNKNOWN' RETURNING c.provider_id,c.booking_id`,
         [publicBookingId, input.expectedVersion],
@@ -691,9 +691,9 @@ export class ManagedExperienceSalesRepository {
       if (!booking) throw new StoreConflictError("Only an unknown result can be reconciled as unpaid.");
       await client.query(
         `INSERT INTO managed_provider_compensation_events
-           (provider_id,booking_id,command_id,actor_admin_niho_user_id,action,amount,statement_reference)
+           (provider_id,booking_id,command_id,admin_actor_id,action,amount,statement_reference)
          VALUES ($1,$2,$3::uuid,$4,'RECONCILED_NOT_PAID',0,$5)`,
-        [booking.provider_id, booking.booking_id, input.commandId, actor.nihoUserId, reference],
+        [booking.provider_id, booking.booking_id, input.commandId, actor.actorId, reference],
       );
       return this.#compensation(client, publicBookingId);
     });

@@ -110,7 +110,7 @@ describe("host account NIHO identities", () => {
       assert.deepEqual(await accounts.grantProviderOwner({ providerId: "provider-synthetic", hostAccountId: host, nowUtc: at(0) }), { kind: "granted" });
       const rowsBefore = {
         account: (await pool.query("SELECT * FROM host_accounts WHERE id = $1", [host])).rows,
-        memberships: (await pool.query("SELECT * FROM provider_memberships WHERE niho_user_id = $1", [host])).rows,
+        memberships: (await pool.query("SELECT * FROM provider_memberships WHERE member_identity_id = $1", [host])).rows,
         providers: await accounts.listProviderMemberships({ hostAccountId: host }),
       };
       assert.equal(await identities.readNihoIdentity({ hostAccountId: host }), null);
@@ -147,7 +147,7 @@ describe("host account NIHO identities", () => {
       assert.equal((await identities.readNihoIdentity({ hostAccountId: host }))?.lastLoginAtUtc, at(HOUR));
 
       // Roles, seller-facing memberships and the account row are exactly as before; the binding only added its own rows.
-      assert.deepEqual((await pool.query("SELECT * FROM provider_memberships WHERE niho_user_id = $1", [host])).rows, rowsBefore.memberships);
+      assert.deepEqual((await pool.query("SELECT * FROM provider_memberships WHERE member_identity_id = $1", [host])).rows, rowsBefore.memberships);
       assert.deepEqual(await accounts.listProviderMemberships({ hostAccountId: host }), rowsBefore.providers);
       assert.deepEqual((await pool.query("SELECT * FROM host_accounts WHERE id = $1", [host])).rows, rowsAfterEmail);
       assert.equal(rowsBefore.account[0]!.id, host);

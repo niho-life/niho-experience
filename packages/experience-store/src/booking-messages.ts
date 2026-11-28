@@ -203,7 +203,7 @@ export class GuestBookingMessages {
     publicBookingId: string,
     input: { readonly commandId: string; readonly message: string },
   ): Promise<{ readonly status: "received"; readonly repeated: boolean }> {
-    const adminId = actor?.nihoUserId;
+    const adminId = actor?.actorId;
     const bookingId = publicBookingIdOf(publicBookingId);
     if (typeof adminId !== "string" || adminId.trim() !== adminId || adminId.length < 1 || adminId.length > 256) throw new StoreValidationError("A verified Admin actor is required.");
     if (typeof input?.commandId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(input.commandId)) throw new StoreValidationError("commandId must be a UUID v4.");
@@ -229,13 +229,13 @@ export class GuestBookingMessages {
       await lockBookingMessages(client, providerId, bookingRowId);
       let threadId = await lockedBookingThread(client, providerId, bookingRowId);
       const previous = await client.query<DbRow>(
-        `SELECT m.body,m.author_niho_user_id,m.thread_id::text AS thread_id,t.booking_id::text AS booking_id
+        `SELECT m.body,m.author_actor_id,m.thread_id::text AS thread_id,t.booking_id::text AS booking_id
            FROM guest_question_messages m JOIN guest_question_threads t ON t.provider_id=m.provider_id AND t.id=m.thread_id
           WHERE m.provider_id=$1 AND m.command_id=$2::uuid`,
         [providerId, input.commandId],
       );
       if (previous.rows[0]) {
-        if (previous.rows[0].body === message && previous.rows[0].author_niho_user_id === adminId && previous.rows[0].booking_id === bookingRowId) {
+        if (previous.rows[0].body === message && previous.rows[0].author_actor_id === adminId && previous.rows[0].booking_id === bookingRowId) {
           return { status: "received", repeated: true };
         }
         throw new StoreConflictError("The support message command was already used with another request.");
@@ -243,7 +243,7 @@ export class GuestBookingMessages {
       const guestLanguage = row.guest_language === "JA" ? "JA" : "EN";
       if (!threadId) threadId = await createBookingThread(client, { providerId, bookingRowId, productId: String(row.product_id), language: guestLanguage, handler: bookingThreadHandler(row.seller_snapshot) });
       await client.query(
-        `INSERT INTO guest_question_messages (id,provider_id,thread_id,author,source,body,author_niho_user_id,command_id,delivery_status,created_at)
+        `INSERT INTO guest_question_messages (id,provider_id,thread_id,author,source,body,author_actor_id,command_id,delivery_status,created_at)
          VALUES ($1::uuid,$2,$3::uuid,'SUPPORT','SUPPORT_CONSOLE',$4,$5,$6::uuid,'PENDING',clock_timestamp())`, [randomUUID(), providerId, threadId, message, adminId, input.commandId],
       );
       await client.query("UPDATE guest_question_threads SET needs_reply=false,last_message_at=clock_timestamp() WHERE provider_id=$1 AND id=$2::uuid", [providerId, threadId]);

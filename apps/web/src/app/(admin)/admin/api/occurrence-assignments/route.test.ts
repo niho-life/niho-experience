@@ -51,32 +51,32 @@ describe("Admin occurrence assignments (#535)", () => {
   it("lists, and reads one occurrence's candidates and history", async () => {
     state.repository.adminList.mockResolvedValue([]);
     expect(await (await GET(new Request(URL))).json()).toEqual({ rows: [] });
-    state.repository.adminCandidates.mockResolvedValue([{ nihoUserId: "u1", label: "A", kind: "MEMBER" }]);
+    state.repository.adminCandidates.mockResolvedValue([{ identityId: "u1", label: "A", kind: "MEMBER" }]);
     state.repository.adminHistory.mockResolvedValue([]);
     const read = await GET(new Request(`${URL}?providerId=provider-synthetic&occurrenceId=occurrence-synthetic`));
     expect(read.status).toBe(200);
-    expect(await read.json()).toEqual({ candidates: [{ nihoUserId: "u1", label: "A", kind: "MEMBER" }], history: [] });
+    expect(await read.json()).toEqual({ candidates: [{ identityId: "u1", label: "A", kind: "MEMBER" }], history: [] });
     expect((await GET(new Request(`${URL}?providerId=provider-synthetic`))).status).toBe(400);
   });
 
   it("records for someone as the office and returns 409 when another person already took it", async () => {
     state.repository.adminRecord.mockResolvedValueOnce({ outcome: "ASSIGNED", repeated: false });
-    const ok = await POST(post({ ...base, action: "CLAIM", subjectNihoUserId: "user-1", reason: "LINEで返事" }));
+    const ok = await POST(post({ ...base, action: "CLAIM", subjectIdentityId: "user-1", reason: "LINEで返事" }));
     expect(ok.status).toBe(200);
-    expect(state.repository.adminRecord).toHaveBeenCalledWith({ nihoUserId: "admin-synthetic" }, { ...base, action: "CLAIM", subjectNihoUserId: "user-1", reason: "LINEで返事" });
+    expect(state.repository.adminRecord).toHaveBeenCalledWith({ actorId: "admin-synthetic" }, { ...base, action: "CLAIM", subjectIdentityId: "user-1", reason: "LINEで返事" });
     state.repository.adminRecord.mockResolvedValueOnce({ outcome: "TAKEN", repeated: false });
-    const taken = await POST(post({ ...base, action: "CLAIM", subjectNihoUserId: "user-2" }));
+    const taken = await POST(post({ ...base, action: "CLAIM", subjectIdentityId: "user-2" }));
     expect(taken.status).toBe(409);
     expect((await taken.json()).error).toBe("already_assigned");
     state.repository.adminRecord.mockRejectedValueOnce(new StoreConflictError("closed"));
-    expect((await POST(post({ ...base, action: "DECLINE", subjectNihoUserId: "user-1" }))).status).toBe(409);
+    expect((await POST(post({ ...base, action: "DECLINE", subjectIdentityId: "user-1" }))).status).toBe(409);
   });
 
   it("sets the agreed fee by hand and rejects malformed or forged input", async () => {
     state.repository.adminSetAgreedFee.mockResolvedValue({ outcome: "FEE_SET", repeated: false });
     const term = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
     expect((await POST(post({ ...base, action: "SET_FEE", assignmentId: term, agreedFeeYen: 5000 }))).status).toBe(200);
-    expect(state.repository.adminSetAgreedFee).toHaveBeenCalledWith({ nihoUserId: "admin-synthetic" }, { ...base, assignmentId: term, agreedFeeYen: 5000 });
+    expect(state.repository.adminSetAgreedFee).toHaveBeenCalledWith({ actorId: "admin-synthetic" }, { ...base, assignmentId: term, agreedFeeYen: 5000 });
     expect((await POST(post({ ...base, action: "SET_FEE", assignmentId: term, agreedFeeYen: "5000" }))).status).toBe(400);
     // The term the office saw is required, and a hand-over in between is a conflict, not a write to the next person.
     expect((await POST(post({ ...base, action: "SET_FEE", agreedFeeYen: 5000 }))).status).toBe(400);

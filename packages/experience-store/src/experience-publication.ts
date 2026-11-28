@@ -244,7 +244,7 @@ export interface ProviderPublicationReadinessInput {
 
 export interface ProviderPublicationReadiness extends ProviderPublicationReadinessInput {
   readonly providerId: string;
-  readonly ownerNihoUserId: string;
+  readonly ownerMemberIdentityId: string;
   readonly version: number;
   readonly updatedAtUtc: string;
 }
@@ -358,8 +358,8 @@ export interface ExperiencePublicationState {
 }
 
 export interface PublicationOperationsActor {
-  /** A stable NIHO user ID, established only after the operations/Admin boundary authenticates it. */
-  readonly nihoUserId: string;
+  /** An actor ID established only after the operations/Admin boundary authenticates it. */
+  readonly actorId: string;
 }
 
 export interface PublicExperienceMediaAsset {
@@ -546,7 +546,7 @@ export function isSelling(state: ExperiencePublicationState | null): boolean {
 function readinessFromRow(row: DbRow): ProviderPublicationReadiness {
   return {
     providerId: String(row.provider_id),
-    ownerNihoUserId: String(row.owner_niho_user_id),
+    ownerMemberIdentityId: String(row.owner_member_identity_id),
     accountUsable: row.account_usable === true,
     connectReady: row.connect_ready === true,
     paymentReuseConsentAccepted: row.payment_reuse_consent_accepted === true,
@@ -642,7 +642,7 @@ export function publicationManuscriptReview(
 }
 
 function validateAdminDraftActor(actor: PublicationAdminDraftActor): void {
-  assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actor.actorId");
 }
 
 function validateAdminProviderProfileInput(
@@ -789,10 +789,10 @@ async function matchingAdminEnglishReview(
   const result = await client.query<DbRow>(
     `SELECT reviewed_at,content_fingerprint,japanese_fingerprint,english_fingerprint
        FROM admin_product_english_reviews
-      WHERE provider_id=$1 AND product_id=$2 AND draft_version=$3 AND actor_niho_user_id=$4
+      WHERE provider_id=$1 AND product_id=$2 AND draft_version=$3 AND actor_id=$4
         AND content_fingerprint=$5 AND japanese_fingerprint=$6 AND english_fingerprint=$7
       ORDER BY reviewed_at DESC,id DESC LIMIT 1`,
-    [product.providerId, product.id, product.version, actor.nihoUserId,
+    [product.providerId, product.id, product.version, actor.actorId,
       review.contentFingerprint, review.japaneseFingerprint, review.englishFingerprint],
   );
   return result.rows[0] ? {
@@ -813,9 +813,9 @@ async function auditAdminDraft(
 ): Promise<void> {
   await client.query(
     `INSERT INTO admin_product_draft_audit_events
-       (actor_niho_user_id,provider_id,product_id,action,metadata)
+       (actor_id,provider_id,product_id,action,metadata)
      VALUES ($1,$2,$3,$4,$5::jsonb)`,
-    [actor.nihoUserId, providerId, productId, action, JSON.stringify(metadata)],
+    [actor.actorId, providerId, productId, action, JSON.stringify(metadata)],
   );
 }
 
@@ -988,18 +988,18 @@ async function suspendListingIn(
   const result = await client.query<DbRow>(
     `UPDATE experience_product_publication_states
         SET operations_suspended_at=clock_timestamp(),operations_suspension_code=$4,
-            operations_suspended_by_niho_user_id=$5,owner_resume_required=true,
+            operations_suspended_by_actor_id=$5,owner_resume_required=true,
             version=version+1,updated_at=clock_timestamp()
       WHERE provider_id=$1 AND product_id=$2 AND version=$3 AND current_publication_id IS NOT NULL
       RETURNING provider_id,product_id,current_publication_id,booking_publication_id,self_stopped_at,operations_suspended_at,
         operations_suspension_code,owner_resume_required,first_published_at,version,updated_at`,
-    [providerId, productId, expectedStateVersion, reasonCode, actor.nihoUserId],
+    [providerId, productId, expectedStateVersion, reasonCode, actor.actorId],
   );
   if (!result.rows[0]) throw new StoreConflictError("Publication state version mismatch or publication not found.");
   if (before.rows[0]?.suspended !== true) await notifyListingSuspension(client, result.rows[0], "SUSPENDED");
   const suspended = stateFromRow(result.rows[0]);
   if (beforeState?.bookingPublicationId != null) {
-    if (isSelling(beforeState)) await recordBookingEvent(client, suspended, beforeState.bookingPublicationId, "STOPPED", "OPERATIONS_SUSPENDED", actor.nihoUserId);
+    if (isSelling(beforeState)) await recordBookingEvent(client, suspended, beforeState.bookingPublicationId, "STOPPED", "OPERATIONS_SUSPENDED", actor.actorId);
     await requestChannelReconciliation(client, providerId, "operations_suspended");
   }
   return suspended;
@@ -1010,7 +1010,7 @@ async function clearListingSuspensionIn(client: PoolClient, providerId: string, 
   const result = await client.query<DbRow>(
     `UPDATE experience_product_publication_states
         SET operations_suspended_at=NULL,operations_suspension_code=NULL,
-            operations_suspended_by_niho_user_id=NULL,version=version+1,updated_at=clock_timestamp()
+            operations_suspended_by_actor_id=NULL,version=version+1,updated_at=clock_timestamp()
       WHERE provider_id=$1 AND product_id=$2 AND version=$3 AND operations_suspended_at IS NOT NULL
       RETURNING provider_id,product_id,current_publication_id,booking_publication_id,self_stopped_at,operations_suspended_at,
         operations_suspension_code,owner_resume_required,first_published_at,version,updated_at`,
@@ -1023,7 +1023,7 @@ async function clearListingSuspensionIn(client: PoolClient, providerId: string, 
 
 async function readinessRow(client: PoolClient, providerId: string, lock = false): Promise<DbRow | null> {
   const result = await client.query<DbRow>(
-    `SELECT provider_id,owner_niho_user_id,account_usable,connect_ready,payment_reuse_consent_accepted,
+    `SELECT provider_id,owner_member_identity_id,account_usable,connect_ready,payment_reuse_consent_accepted,
             payment_reuse_consent_version,payment_reuse_consented_at,seller_display_ready,
             seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,
             required_consent_version,observed_at,valid_until,version,updated_at,
@@ -1062,7 +1062,7 @@ function isExperienceSeller(seller: ExperienceHostSellerProfile): boolean {
 async function pageOwnerBlockers(client: PoolClient, providerId: string): Promise<ExperiencePublicationBlocker[]> {
   const facts = await client.query<{ has_owner: boolean; has_usable_owner: boolean; readiness_unusable: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM provider_memberships m WHERE m.provider_id=$1 AND m.role='OWNER' AND m.active=true) AS has_owner,
-            EXISTS (SELECT 1 FROM provider_memberships m LEFT JOIN host_accounts a ON a.id=m.niho_user_id
+            EXISTS (SELECT 1 FROM provider_memberships m LEFT JOIN host_accounts a ON a.id=m.member_identity_id
                      WHERE m.provider_id=$1 AND m.role='OWNER' AND m.active=true AND (a.id IS NULL OR a.status='ACTIVE')) AS has_usable_owner,
             EXISTS (SELECT 1 FROM provider_publication_readiness r WHERE r.provider_id=$1 AND r.account_usable=false
                      AND r.observed_at <= clock_timestamp() AND r.valid_until > clock_timestamp()) AS readiness_unusable`,
@@ -1302,9 +1302,9 @@ async function blockers(
   const currentOwner = await client.query<{ current_owner: boolean }>(
     `SELECT EXISTS (
        SELECT 1 FROM provider_memberships m
-        WHERE m.provider_id=$1 AND m.niho_user_id=$2 AND m.role='OWNER' AND m.active=true
+        WHERE m.provider_id=$1 AND m.member_identity_id=$2 AND m.role='OWNER' AND m.active=true
      ) AS current_owner`,
-    [product.providerId, readiness.ownerNihoUserId],
+    [product.providerId, readiness.ownerMemberIdentityId],
   );
   if (currentOwner.rows[0]?.current_owner !== true) result.push("OWNER_NOT_CURRENT");
   if (!readiness.accountUsable) result.push("ACCOUNT_NOT_USABLE");
@@ -1356,7 +1356,7 @@ async function insertOrFindSalePublication(
     `INSERT INTO experience_product_publications
        (provider_id,product_id,draft_version,sale_terms_version,slug,public_title,content,currency,unit_amount,
         cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,
-        consent_version,published_by_niho_user_id,published_by_admin_niho_user_id,publisher_kind,sale_terms_snapshot)
+        consent_version,published_by_actor_id,published_by_admin_actor_id,publisher_kind,sale_terms_snapshot)
      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18::jsonb)
      RETURNING id`,
     [product.providerId, product.id, product.version, saleTermsVersion, product.slug, product.publicTitle,
@@ -1402,7 +1402,7 @@ async function insertOrFindPagePublication(client: PoolClient, product: ProductR
   const inserted = await client.query<DbRow>(
     `INSERT INTO experience_product_publications
        (provider_id,product_id,draft_version,sale_terms_version,slug,public_title,content,currency,unit_amount,
-        cancellation_terms_ref,published_by_niho_user_id,publisher_kind,sale_terms_snapshot)
+        cancellation_terms_ref,published_by_actor_id,publisher_kind,sale_terms_snapshot)
      VALUES ($1,$2,$3,0,$4,$5,$6::jsonb,$7,$8,$9,$10,'OWNER','{}'::jsonb)
      RETURNING id`,
     [product.providerId, product.id, product.version, product.slug, product.publicTitle, JSON.stringify(product.content),
@@ -1491,11 +1491,11 @@ export class ExperiencePublicationRepository {
       await client.query("INSERT INTO experience_provider_media_state (provider_id) VALUES ($1)", [providerId]);
       const result = await client.query<DbRow>(
         `INSERT INTO experience_provider_public_profiles
-           (provider_id,public_display_name,provider_kind,consent_version,consented_at,consented_by_admin_niho_user_id,public_display_name_en,
+           (provider_id,public_display_name,provider_kind,consent_version,consented_at,consented_by_admin_actor_id,public_display_name_en,
             consent_source,consented_by_host_account_id)
          VALUES ($1,$2,$3,$4,clock_timestamp(),$5,$6,'ADMIN',NULL)
          RETURNING provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,version`,
-        [providerId, input.publicDisplayName, input.providerKind, input.consentVersion, actor.nihoUserId, englishNameOf(input)],
+        [providerId, input.publicDisplayName, input.providerKind, input.consentVersion, actor.actorId, englishNameOf(input)],
       );
       return adminProviderProfileFromRow(result.rows[0]!);
     });
@@ -1542,21 +1542,21 @@ export class ExperiencePublicationRepository {
       const result = expectedVersion === null
         ? await client.query<DbRow>(
           `INSERT INTO experience_provider_public_profiles
-             (provider_id,public_display_name,provider_kind,consent_version,consented_at,consented_by_admin_niho_user_id,public_display_name_en,
+             (provider_id,public_display_name,provider_kind,consent_version,consented_at,consented_by_admin_actor_id,public_display_name_en,
               consent_source,consented_by_host_account_id)
            VALUES ($1,$2,$3,$4,clock_timestamp(),$5,$6,'ADMIN',NULL)
            ON CONFLICT DO NOTHING
            RETURNING provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,version`,
-          [providerId, input.publicDisplayName, input.providerKind, input.consentVersion, actor.nihoUserId, englishNameOf(input)],
+          [providerId, input.publicDisplayName, input.providerKind, input.consentVersion, actor.actorId, englishNameOf(input)],
         )
         : await client.query<DbRow>(
           `UPDATE experience_provider_public_profiles
               SET public_display_name=$2,provider_kind=$3,consent_version=$4,consented_at=clock_timestamp(),
-                  consented_by_admin_niho_user_id=$5,consent_source='ADMIN',consented_by_host_account_id=NULL,version=version+1,updated_at=clock_timestamp(),
+                  consented_by_admin_actor_id=$5,consent_source='ADMIN',consented_by_host_account_id=NULL,version=version+1,updated_at=clock_timestamp(),
                   public_display_name_en=CASE WHEN $7::boolean THEN $8 ELSE public_display_name_en END
             WHERE provider_id=$1 AND version=$6
             RETURNING provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,version`,
-          [providerId, input.publicDisplayName, input.providerKind, input.consentVersion, actor.nihoUserId, expectedVersion, input.publicDisplayNameEn !== undefined, englishNameOf(input)],
+          [providerId, input.publicDisplayName, input.providerKind, input.consentVersion, actor.actorId, expectedVersion, input.publicDisplayNameEn !== undefined, englishNameOf(input)],
         );
       if (!result.rows[0]) throw new StoreConflictError("Provider public profile version mismatch.");
       return adminProviderProfileFromRow(result.rows[0]);
@@ -1679,9 +1679,9 @@ export class ExperiencePublicationRepository {
       if (reviewBlockers.length > 0) throw new ExperiencePublicationBlockedError([...new Set(reviewBlockers)]);
       await client.query(
         `INSERT INTO admin_product_english_reviews
-           (actor_niho_user_id,provider_id,product_id,draft_version,content_fingerprint,japanese_fingerprint,english_fingerprint)
+           (actor_id,provider_id,product_id,draft_version,content_fingerprint,japanese_fingerprint,english_fingerprint)
          VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,
-        [actor.nihoUserId, providerId, productId, product.version,
+        [actor.actorId, providerId, productId, product.version,
           review.contentFingerprint, review.japaneseFingerprint, review.englishFingerprint],
       );
       const matched = await matchingAdminEnglishReview(client, actor, product);
@@ -1751,7 +1751,7 @@ export class ExperiencePublicationRepository {
         [providerId, productId, product.version],
       );
       if (changed.rowCount !== 1) throw new StoreConflictError("Product changed while publishing.");
-      const publicationId = await insertOrFindSalePublication(client, product, input.consentVersion, actor.nihoUserId, "ADMIN_PROXY");
+      const publicationId = await insertOrFindSalePublication(client, product, input.consentVersion, actor.actorId, "ADMIN_PROXY");
       const published = state === null
         ? await client.query<DbRow>(
           `INSERT INTO experience_product_publication_states
@@ -1773,16 +1773,16 @@ export class ExperiencePublicationRepository {
           [providerId, productId, publicationId, state.version],
         );
       if (!published.rows[0]) throw new StoreConflictError("Publication state changed while publishing.");
-      await recordBookingEvent(client, stateFromRow(published.rows[0]), publicationId, "OPENED", "ADMIN_PROXY_OPENED", actor.nihoUserId);
+      await recordBookingEvent(client, stateFromRow(published.rows[0]), publicationId, "OPENED", "ADMIN_PROXY_OPENED", actor.actorId);
       await enqueueOfficeNotices(client, providerId, productId, firsts, true);
       await client.query(
         `INSERT INTO admin_proxy_publication_audit_events
            (publication_id,provider_id,product_id,draft_version,sale_terms_version,consent_version,
-            actor_niho_user_id,seller_confirmation_method,seller_confirmation_checked,photo_rights_confirmed,
+            actor_id,seller_confirmation_method,seller_confirmation_checked,photo_rights_confirmed,
             content_fingerprint,japanese_fingerprint,english_fingerprint)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
         [publicationId, providerId, productId, product.version, terms.version, input.consentVersion,
-          actor.nihoUserId, input.sellerConfirmationMethod, input.accepted, input.photoRightsConfirmed,
+          actor.actorId, input.sellerConfirmationMethod, input.accepted, input.photoRightsConfirmed,
           review.contentFingerprint, review.japaneseFingerprint, review.englishFingerprint],
       );
       return stateFromRow(published.rows[0]);
@@ -1900,12 +1900,12 @@ export class ExperiencePublicationRepository {
           `INSERT INTO experience_product_sales_plan_versions
              (provider_id,product_id,revision,plan,charge_mode,provider_public_profile_version,seller_display_name,
               seller_disclosure_url,seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,agreement_confirmed_by,
-              agreement_confirmed_at,agreement_confirmation_method,payment_due_policy,pilot_approved,activated_by_admin_niho_user_id,
+              agreement_confirmed_at,agreement_confirmation_method,payment_due_policy,pilot_approved,activated_by_admin_actor_id,
               acceptance_mode)
            VALUES ($1,$2,1,'MANAGED_20','PLATFORM',$3,$4,$5,$6,$7,2000,$8,$11,$9,$10,'NEXT_MONTH_END',true,$11,$12)`,
           [providerId, id, profile.rows[0]!.version, seller.sellerDisplayName, managed.seller.commercialTransactionsUrl,
             seller.sellerNihoAccountRef, seller.stripeConnectAccountRef, managed.agreementVersion, managed.agreementConfirmedAtUtc,
-            managed.agreementConfirmationMethod, actor.nihoUserId, managed.acceptanceMode ?? "INSTANT"],
+            managed.agreementConfirmationMethod, actor.actorId, managed.acceptanceMode ?? "INSTANT"],
         );
         await client.query("INSERT INTO experience_product_sales_plan_states (provider_id,product_id,current_revision) VALUES ($1,$2,1)", [providerId, id]);
       }
@@ -2124,7 +2124,7 @@ export class ExperiencePublicationRepository {
       if (mapped.rows.length !== 1) return { kind: "ambiguous" } as const;
       const providerId = String(mapped.rows[0]!.provider_id);
       const existing = await client.query<DbRow>(
-        `SELECT role,active FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2 FOR UPDATE`,
+        `SELECT role,active FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2 FOR UPDATE`,
         [providerId, nihoUserId],
       );
       if (existing.rows.length > 0) {
@@ -2135,13 +2135,13 @@ export class ExperiencePublicationRepository {
       }
       const owners = await client.query<DbRow>(
         `SELECT provider_id FROM provider_memberships
-          WHERE niho_user_id=$1 AND active=true AND role='OWNER'
+          WHERE member_identity_id=$1 AND active=true AND role='OWNER'
           ORDER BY provider_id COLLATE "C" FOR UPDATE`,
         [nihoUserId],
       );
       if (owners.rows.length > 0) return { kind: "ambiguous" } as const;
       await client.query(
-        `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active)
+        `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active)
          VALUES ($1,$2,'OWNER',true)`,
         [providerId, nihoUserId],
       );
@@ -2163,7 +2163,7 @@ export class ExperiencePublicationRepository {
                   AND team_member.niho_user_id !~ '^hst_[0-9a-f]{32}$') AS single_member
          FROM provider_memberships m
          JOIN experience_host_seller_profiles p ON p.provider_id=m.provider_id AND p.legacy_provider_id IS NOT NULL
-        WHERE m.niho_user_id=$1 AND m.active=true AND m.role IN ('OWNER','EDITOR')
+        WHERE m.member_identity_id=$1 AND m.active=true AND m.role IN ('OWNER','EDITOR')
         ORDER BY p.provider_display_name COLLATE "C",p.provider_id COLLATE "C"`,
       [nihoUserId],
     );
@@ -2195,7 +2195,7 @@ export class ExperiencePublicationRepository {
               p.stripe_connect_account_ref,p.seller_display_name
          FROM provider_memberships m
          LEFT JOIN experience_host_seller_profiles p ON p.provider_id=m.provider_id
-        WHERE m.niho_user_id=$1 AND m.active=true AND m.role='OWNER'
+        WHERE m.member_identity_id=$1 AND m.active=true AND m.role='OWNER'
         ORDER BY m.provider_id COLLATE "C"`,
       [nihoUserId],
     );
@@ -2226,9 +2226,9 @@ export class ExperiencePublicationRepository {
       `SELECT m.provider_id,a.status AS account_status,p.provider_id AS profile_provider_id,p.legacy_provider_id,
               p.provider_display_name,p.seller_niho_account_ref,p.stripe_connect_account_ref,p.seller_display_name
          FROM provider_memberships m
-         JOIN host_accounts a ON a.id=m.niho_user_id
+         JOIN host_accounts a ON a.id=m.member_identity_id
          LEFT JOIN experience_host_seller_profiles p ON p.provider_id=m.provider_id
-        WHERE m.niho_user_id=$1 AND m.active=true AND m.role='OWNER'
+        WHERE m.member_identity_id=$1 AND m.active=true AND m.role='OWNER'
           AND ($2::text IS NULL OR m.provider_id=$2)
         ORDER BY m.provider_id COLLATE "C"`,
       [hostAccountId, onlyProviderId ?? null],
@@ -2276,8 +2276,8 @@ export class ExperiencePublicationRepository {
     const result = await this.#pool.query<DbRow>(
       `SELECT m.provider_id,m.role,a.status AS account_status
          FROM provider_memberships m
-         JOIN host_accounts a ON a.id=m.niho_user_id
-        WHERE m.niho_user_id=$1 AND m.active=true AND ($2::text IS NULL OR m.provider_id=$2)
+         JOIN host_accounts a ON a.id=m.member_identity_id
+        WHERE m.member_identity_id=$1 AND m.active=true AND ($2::text IS NULL OR m.provider_id=$2)
         ORDER BY m.provider_id COLLATE "C"`,
       [hostAccountId, providerId ?? null],
     );
@@ -2370,7 +2370,7 @@ export class ExperiencePublicationRepository {
       // withdrawal takes this inventory lock first, so under it the claim is checked again: a consent read before a
       // withdrawal is written as no consent, never back as a valid one.
       let consent = { accepted: input.paymentReuseConsentAccepted, version: input.paymentReuseConsentVersion, at: input.paymentReuseConsentedAtUtc };
-      if (consent.accepted && isHostAccountId(membership.nihoUserId)) {
+      if (consent.accepted && isHostAccountId(membership.memberIdentityId)) {
         const counts = consent.version !== null && consent.at !== null && await payoutConsentStillCounts(client, {
           providerId: actor.providerId,
           stripeConnectAccountRef: input.stripeConnectAccountRef,
@@ -2381,13 +2381,13 @@ export class ExperiencePublicationRepository {
       }
       const result = await client.query<DbRow>(
         `INSERT INTO provider_publication_readiness
-           (provider_id,owner_niho_user_id,account_usable,connect_ready,payment_reuse_consent_accepted,
+           (provider_id,owner_member_identity_id,account_usable,connect_ready,payment_reuse_consent_accepted,
             payment_reuse_consent_version,payment_reuse_consented_at,seller_display_ready,
             seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,
             required_consent_version,observed_at,valid_until)
          VALUES ($1,$2,$3,$4,$5,$6,$7::timestamptz,$8,$9,$10,$11,$12,$13::timestamptz,$14::timestamptz)
          ON CONFLICT (provider_id) DO UPDATE
-           SET owner_niho_user_id=EXCLUDED.owner_niho_user_id,
+           SET owner_member_identity_id=EXCLUDED.owner_member_identity_id,
                account_usable=EXCLUDED.account_usable,connect_ready=EXCLUDED.connect_ready,
                payment_reuse_consent_accepted=EXCLUDED.payment_reuse_consent_accepted,
                payment_reuse_consent_version=EXCLUDED.payment_reuse_consent_version,
@@ -2399,11 +2399,11 @@ export class ExperiencePublicationRepository {
                required_consent_version=EXCLUDED.required_consent_version,
                observed_at=EXCLUDED.observed_at,valid_until=EXCLUDED.valid_until,
                version=provider_publication_readiness.version+1,updated_at=clock_timestamp()
-         RETURNING provider_id,owner_niho_user_id,account_usable,connect_ready,payment_reuse_consent_accepted,
+         RETURNING provider_id,owner_member_identity_id,account_usable,connect_ready,payment_reuse_consent_accepted,
            payment_reuse_consent_version,payment_reuse_consented_at,seller_display_ready,
            seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,
            required_consent_version,observed_at,valid_until,version,updated_at`,
-        [actor.providerId, membership.nihoUserId, input.accountUsable, input.connectReady,
+        [actor.providerId, membership.memberIdentityId, input.accountUsable, input.connectReady,
           consent.accepted, consent.version, consent.at,
           input.sellerDisplayReady, input.sellerNihoAccountRef, input.stripeConnectAccountRef,
           input.sellerDisplayName, input.requiredConsentVersion, input.observedAtUtc, input.validUntilUtc],
@@ -2488,10 +2488,10 @@ export class ExperiencePublicationRepository {
       await client.query(
         `INSERT INTO experience_provider_media_assets
            (id,provider_id,object_key,source_ref_hash,width,height,byte_size,rights_confirmed_at,
-            rights_confirmed_by_admin_niho_user_id,rights_consent_version)
+            rights_confirmed_by_admin_actor_id,rights_consent_version)
          VALUES ($1::uuid,$2,$3,$4,$5,$6,$7,clock_timestamp(),$8,$9)`,
         [input.id, providerId, input.objectKey, input.sourceRefHash, input.width, input.height, input.byteSize,
-          actor.nihoUserId, rightsConsentVersion],
+          actor.actorId, rightsConsentVersion],
       );
       await client.query(
         `INSERT INTO experience_provider_media_selection
@@ -2762,7 +2762,7 @@ export class ExperiencePublicationRepository {
       // same provider lock. A provider that has a profile needs a current readiness, as before. Never from the client.
       const profile = await client.query("SELECT 1 FROM experience_host_seller_profiles WHERE provider_id=$1 FOR SHARE", [actor.providerId]);
       const readinessResult = await client.query<DbRow>(
-        `SELECT owner_niho_user_id,account_usable,seller_display_ready,seller_niho_account_ref,
+        `SELECT owner_member_identity_id,account_usable,seller_display_ready,seller_niho_account_ref,
                 stripe_connect_account_ref,seller_display_name,
                 observed_at <= clock_timestamp() AND valid_until > clock_timestamp()
                   AND valid_until <= observed_at + interval '10 minutes' AS currently_valid
@@ -2772,7 +2772,7 @@ export class ExperiencePublicationRepository {
       const readiness = readinessResult.rows[0];
       let seller: { readonly sellerNihoAccountRef: string; readonly stripeConnectAccountRef: string; readonly sellerDisplayName: string } | null = null;
       if (profile.rows[0] || readiness) {
-        if (!readiness || String(readiness.owner_niho_user_id) !== membership.nihoUserId
+        if (!readiness || String(readiness.owner_member_identity_id) !== membership.memberIdentityId
             || readiness.account_usable !== true || readiness.seller_display_ready !== true
             || readiness.currently_valid !== true) {
           throw new StoreValidationError("A current OWNER and seller profile are required to create a product.");
@@ -2916,7 +2916,7 @@ export class ExperiencePublicationRepository {
         };
       }
 
-      const publicationId = await insertOrFindSalePublication(client, product, consentVersion, actor.nihoUserId);
+      const publicationId = await insertOrFindSalePublication(client, product, consentVersion, actor.actorId);
       const updatedState = await client.query<DbRow>(
         `UPDATE experience_product_publication_states
             SET current_publication_id=$3,booking_publication_id=$3,version=version+1,updated_at=clock_timestamp()
@@ -2927,7 +2927,7 @@ export class ExperiencePublicationRepository {
       );
       if (!updatedState.rows[0]) throw new StoreConflictError("Publication state version mismatch.");
       if (state.bookingPublicationId !== publicationId) {
-        await recordBookingEvent(client, { providerId: actor.providerId, productId, version: stateFromRow(updatedState.rows[0]).version }, publicationId, "OPENED", "OWNER_REPUBLISHED", actor.nihoUserId);
+        await recordBookingEvent(client, { providerId: actor.providerId, productId, version: stateFromRow(updatedState.rows[0]).version }, publicationId, "OPENED", "OWNER_REPUBLISHED", actor.actorId);
       }
       return {
         draftVersion: product.version,
@@ -2949,32 +2949,32 @@ export class ExperiencePublicationRepository {
     return withTransaction(this.#pool, async (client) => {
       await lockProviderInventory(client, actor.providerId);
       const membership = await requireMembership(client, actor, ["OWNER"]);
-      const values = [actor.providerId, membership.nihoUserId, input.accountUsable, input.connectReady,
+      const values = [actor.providerId, membership.memberIdentityId, input.accountUsable, input.connectReady,
         input.paymentReuseConsentAccepted, input.paymentReuseConsentVersion, input.paymentReuseConsentedAtUtc,
         input.sellerDisplayReady, input.sellerNihoAccountRef, input.stripeConnectAccountRef,
         input.sellerDisplayName, input.requiredConsentVersion, input.observedAtUtc, input.validUntilUtc];
       const result = expectedVersion === null
         ? await client.query<DbRow>(
           `INSERT INTO provider_publication_readiness
-             (provider_id,owner_niho_user_id,account_usable,connect_ready,payment_reuse_consent_accepted,
+             (provider_id,owner_member_identity_id,account_usable,connect_ready,payment_reuse_consent_accepted,
               payment_reuse_consent_version,payment_reuse_consented_at,seller_display_ready,
               seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,
               required_consent_version,observed_at,valid_until)
            VALUES ($1,$2,$3,$4,$5,$6,$7::timestamptz,$8,$9,$10,$11,$12,$13::timestamptz,$14::timestamptz)
            ON CONFLICT DO NOTHING
-           RETURNING provider_id,owner_niho_user_id,account_usable,connect_ready,payment_reuse_consent_accepted,
+           RETURNING provider_id,owner_member_identity_id,account_usable,connect_ready,payment_reuse_consent_accepted,
              payment_reuse_consent_version,payment_reuse_consented_at,seller_display_ready,
              seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,
              required_consent_version,observed_at,valid_until,version,updated_at`, values)
         : await client.query<DbRow>(
           `UPDATE provider_publication_readiness
-              SET owner_niho_user_id=$2,account_usable=$3,connect_ready=$4,payment_reuse_consent_accepted=$5,
+              SET owner_member_identity_id=$2,account_usable=$3,connect_ready=$4,payment_reuse_consent_accepted=$5,
                   payment_reuse_consent_version=$6,payment_reuse_consented_at=$7::timestamptz,seller_display_ready=$8,
                   seller_niho_account_ref=$9,stripe_connect_account_ref=$10,seller_display_name=$11,
                   required_consent_version=$12,observed_at=$13::timestamptz,valid_until=$14::timestamptz,
                   version=version+1,updated_at=clock_timestamp()
             WHERE provider_id=$1 AND version=$15
-            RETURNING provider_id,owner_niho_user_id,account_usable,connect_ready,payment_reuse_consent_accepted,
+            RETURNING provider_id,owner_member_identity_id,account_usable,connect_ready,payment_reuse_consent_accepted,
               payment_reuse_consent_version,payment_reuse_consented_at,seller_display_ready,
               seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,
               required_consent_version,observed_at,valid_until,version,updated_at`, [...values, expectedVersion]);
@@ -3032,8 +3032,8 @@ export class ExperiencePublicationRepository {
         && state.operationsSuspendedAtUtc === null && !state.ownerResumeRequired;
       if (!active || blocked.length > 0) return { draft, publicationUpdated: false, blockers: blocked };
       const publicationId = withBooking
-        ? await insertOrFindSalePublication(client, draft, consent!, actor.nihoUserId)
-        : await insertOrFindPagePublication(client, draft, actor.nihoUserId);
+        ? await insertOrFindSalePublication(client, draft, consent!, actor.actorId)
+        : await insertOrFindPagePublication(client, draft, actor.actorId);
       const changed = await client.query<DbRow>(
         `UPDATE experience_product_publication_states
             SET current_publication_id=$3,booking_publication_id=CASE WHEN $5::boolean THEN $3::bigint ELSE NULL END,
@@ -3044,7 +3044,7 @@ export class ExperiencePublicationRepository {
       );
       if (changed.rowCount !== 1) throw new StoreConflictError("Publication state version mismatch.");
       if (withBooking && state.bookingPublicationId !== publicationId) {
-        await recordBookingEvent(client, { providerId: actor.providerId, productId: input.id, version: Number(changed.rows[0]!.version) }, publicationId, "OPENED", "OWNER_REPUBLISHED", actor.nihoUserId);
+        await recordBookingEvent(client, { providerId: actor.providerId, productId: input.id, version: Number(changed.rows[0]!.version) }, publicationId, "OPENED", "OWNER_REPUBLISHED", actor.actorId);
       }
       return { draft, publicationUpdated: true, blockers: [] };
     });
@@ -3130,9 +3130,9 @@ export class ExperiencePublicationRepository {
           "UPDATE experience_products SET status='PUBLISHED' WHERE provider_id=$1 AND id=$2 AND status='DRAFT'",
           [actor.providerId, productId],
         );
-        publicationId = await insertOrFindSalePublication(client, product, consentVersion!, actor.nihoUserId);
+        publicationId = await insertOrFindSalePublication(client, product, consentVersion!, actor.actorId);
       } else {
-        publicationId = await insertOrFindPagePublication(client, product, actor.nihoUserId);
+        publicationId = await insertOrFindPagePublication(client, product, actor.actorId);
       }
       const result = state === null
         ? await client.query<DbRow>(
@@ -3167,7 +3167,7 @@ export class ExperiencePublicationRepository {
         // Written even when the sale version is the same row: re-opening after a stop or a suspension is a (re)start of selling.
         const resumed = state !== null && (state.selfStoppedAtUtc !== null || state.ownerResumeRequired);
         await recordBookingEvent(client, published, publicationId, "OPENED",
-          resumed ? "OWNER_RESUMED" : bookingWasOpen ? "OWNER_REPUBLISHED" : "OWNER_OPENED", actor.nihoUserId);
+          resumed ? "OWNER_RESUMED" : bookingWasOpen ? "OWNER_REPUBLISHED" : "OWNER_OPENED", actor.actorId);
         await requestChannelReconciliation(client, actor.providerId, "booking_opened");
       }
       await enqueueOfficeNotices(client, actor.providerId, productId, firsts, withBooking);
@@ -3204,7 +3204,7 @@ export class ExperiencePublicationRepository {
       );
       const stopped = stateFromRow(result.rows[0]);
       // A product already closed by a self-stop or an operations suspension recorded its STOPPED then: no second one.
-      if (isSelling(before)) await recordBookingEvent(client, stopped, before.bookingPublicationId, "STOPPED", "OWNER_STOPPED", actor.nihoUserId);
+      if (isSelling(before)) await recordBookingEvent(client, stopped, before.bookingPublicationId, "STOPPED", "OWNER_STOPPED", actor.actorId);
       // Close the external channel slots too: the DRAFT product is no longer reconciled as open (see ChannelRepository).
       await requestChannelReconciliation(client, actor.providerId, "booking_stopped");
       return stopped;
@@ -3229,7 +3229,7 @@ export class ExperiencePublicationRepository {
       if (!result.rows[0]) throw new StoreConflictError("Publication state version mismatch or publication not found.");
       const stopped = stateFromRow(result.rows[0]);
       if (before?.bookingPublicationId != null) {
-        if (isSelling(before)) await recordBookingEvent(client, stopped, before.bookingPublicationId, "STOPPED", "OWNER_SELF_STOPPED", actor.nihoUserId);
+        if (isSelling(before)) await recordBookingEvent(client, stopped, before.bookingPublicationId, "STOPPED", "OWNER_SELF_STOPPED", actor.actorId);
         await requestChannelReconciliation(client, actor.providerId, "listing_stopped");
       }
       return stopped;
@@ -3241,7 +3241,7 @@ export class ExperiencePublicationRepository {
    * `expectedStateVersion`. null while the product was never published. Read-only; the Admin boundary has authenticated the actor.
    */
   async getStateForOperations(actor: PublicationOperationsActor, providerId: string, productId: string): Promise<ExperiencePublicationState | null> {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId");
     assertStoreIdentifier(providerId, "providerId");
     assertStoreIdentifier(productId, "productId");
     return withTransaction(this.#pool, (client) => lockedState(client, providerId, productId, false));
@@ -3254,7 +3254,7 @@ export class ExperiencePublicationRepository {
     reasonCode: string,
     expectedStateVersion: number,
   ): Promise<ExperiencePublicationState> {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId");
     assertStoreIdentifier(providerId, "providerId");
     assertStoreIdentifier(productId, "productId");
     if (!/^[A-Z0-9_]{1,80}$/.test(reasonCode)) throw new StoreValidationError("reasonCode must be an uppercase machine code.");
@@ -3273,7 +3273,7 @@ export class ExperiencePublicationRepository {
     productId: string,
     expectedStateVersion: number,
   ): Promise<ExperiencePublicationState> {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId");
     assertStoreIdentifier(providerId, "providerId");
     assertStoreIdentifier(productId, "productId");
     validateExpectedVersion(expectedStateVersion, "expectedStateVersion");
@@ -3291,7 +3291,7 @@ export class ExperiencePublicationRepository {
    * host's mail). One transaction under the provider's inventory lock. Already suspended: nothing changes (idempotent).
    */
   async suspendProviderByOperations(actor: PublicationOperationsActor, providerId: string, reasonCode: string): Promise<ProviderOperationsSuspensionResult> {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId");
     assertStoreIdentifier(providerId, "providerId");
     if (!/^[A-Z0-9_]{1,80}$/.test(reasonCode)) throw new StoreValidationError("reasonCode must be an uppercase machine code.");
     return withTransaction(this.#pool, async (client) => {
@@ -3301,13 +3301,13 @@ export class ExperiencePublicationRepository {
       if (provider.rows[0].operations_suspended_at !== null) return { changed: false, suspendedProducts: 0 };
       await client.query(
         `UPDATE experience_providers
-            SET operations_suspended_at=clock_timestamp(),operations_suspension_code=$2,operations_suspended_by_niho_user_id=$3
+            SET operations_suspended_at=clock_timestamp(),operations_suspension_code=$2,operations_suspended_by_actor_id=$3
           WHERE id=$1`,
-        [providerId, reasonCode, actor.nihoUserId],
+        [providerId, reasonCode, actor.actorId],
       );
       await client.query(
-        "INSERT INTO experience_provider_operations_events (provider_id,kind,reason,actor_niho_user_id) VALUES ($1,'SUSPENDED',$2,$3)",
-        [providerId, reasonCode, actor.nihoUserId],
+        "INSERT INTO experience_provider_operations_events (provider_id,kind,reason,actor_id) VALUES ($1,'SUSPENDED',$2,$3)",
+        [providerId, reasonCode, actor.actorId],
       );
       const open = await client.query<{ product_id: string; version: string | number }>(
         `SELECT product_id,version FROM experience_product_publication_states
@@ -3325,7 +3325,7 @@ export class ExperiencePublicationRepository {
    * stopped for another reason stays stopped. Each experience still waits for its owner's restart (owner_resume_required).
    */
   async clearProviderOperationsSuspension(actor: PublicationOperationsActor, providerId: string): Promise<ProviderOperationsSuspensionResult> {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId");
     assertStoreIdentifier(providerId, "providerId");
     return withTransaction(this.#pool, async (client) => {
       await lockProviderInventory(client, providerId);
@@ -3334,13 +3334,13 @@ export class ExperiencePublicationRepository {
       if (provider.rows[0].operations_suspended_at === null) return { changed: false, suspendedProducts: 0 };
       await client.query(
         `UPDATE experience_providers
-            SET operations_suspended_at=NULL,operations_suspension_code=NULL,operations_suspended_by_niho_user_id=NULL
+            SET operations_suspended_at=NULL,operations_suspension_code=NULL,operations_suspended_by_actor_id=NULL
           WHERE id=$1`,
         [providerId],
       );
       await client.query(
-        "INSERT INTO experience_provider_operations_events (provider_id,kind,reason,actor_niho_user_id) VALUES ($1,'CLEARED',$2,$3)",
-        [providerId, String(provider.rows[0].operations_suspension_code), actor.nihoUserId],
+        "INSERT INTO experience_provider_operations_events (provider_id,kind,reason,actor_id) VALUES ($1,'CLEARED',$2,$3)",
+        [providerId, String(provider.rows[0].operations_suspension_code), actor.actorId],
       );
       const held = await client.query<{ product_id: string; version: string | number }>(
         `SELECT product_id,version FROM experience_product_publication_states
@@ -3358,13 +3358,13 @@ export class ExperiencePublicationRepository {
    * is never returned), what is public and selling, the first publication and first bookings, and the host's suspension.
    */
   async listAdminHosts(actor: PublicationOperationsActor): Promise<readonly ExperienceAdminHost[]> {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId");
     return this.#adminHosts(null);
   }
 
   /** One host of the office's list, found by its ID and not by its place in the newest 500, or null when there is none (#711). */
   async getAdminHost(actor: PublicationOperationsActor, providerId: string): Promise<ExperienceAdminHost | null> {
-    assertStoreIdentifier(actor.nihoUserId, "actor.nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actor.actorId");
     assertStoreIdentifier(providerId, "providerId");
     return (await this.#adminHosts(providerId))[0] ?? null;
   }
@@ -3377,12 +3377,12 @@ export class ExperiencePublicationRepository {
               COALESCE((
                 SELECT jsonb_agg(jsonb_build_object('accountId',account.id,'status',account.status,'email',account.email) ORDER BY account.id)
                   FROM provider_memberships membership
-                  JOIN host_accounts account ON account.id=membership.niho_user_id
+                  JOIN host_accounts account ON account.id=membership.member_identity_id
                  WHERE membership.provider_id=provider.id AND membership.role='OWNER' AND membership.active=true
               ),'[]'::jsonb) AS owners,
               EXISTS (SELECT 1 FROM provider_memberships membership
                        WHERE membership.provider_id=provider.id AND membership.role='OWNER' AND membership.active=true
-                         AND membership.niho_user_id !~ '^hst_[0-9a-f]{32}$') AS has_other_owner,
+                         AND membership.member_identity_id !~ '^hst_[0-9a-f]{32}$') AS has_other_owner,
               -- "Public" is what the public site shows (VISIBLE_PUBLICATIONS_CTE): a page that is self-stopped, suspended, waiting
               -- for its owner's restart, archived or with a photo that is not ready is not public, whatever its current version.
               (SELECT count(*) FROM experience_product_publication_states state

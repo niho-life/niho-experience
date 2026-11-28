@@ -35,7 +35,7 @@ export async function hostMemberActor(providerId: string, ownerOnly = false): Pr
   if (loaded.status !== "ok") return loaded.status === "error" ? failure("UNAVAILABLE", 503) : failure("SESSION_REQUIRED", 401);
   const membership = loaded.providers.find((provider) => provider.id === providerId);
   if (membership?.memberRole !== "OWNER" && (ownerOnly || membership?.memberRole !== "COHOST")) return failure("FORBIDDEN", 403);
-  return { providerId, memberId: loaded.nihoUserId };
+  return { providerId, memberId: loaded.actorId };
 }
 
 async function adminMemberActor(ref: MemberProfileRef): Promise<string | Response> {

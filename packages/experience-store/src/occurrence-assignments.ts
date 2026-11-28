@@ -29,7 +29,7 @@ export type AssignmentAction = "CLAIM" | "DECLINE" | "RELEASE" | "SET_FEE";
 export type AssignmentRecordedBy = "SELF" | "ADMIN";
 
 /** Who is acting as NIHO's office. Built only after the HTTP boundary verified a current Admin. */
-export interface AssignmentAdminActor { readonly nihoUserId: string }
+export interface AssignmentAdminActor { readonly actorId: string }
 
 export type AssignmentOutcome =
   | "ASSIGNED"        // this call made the person the assignee
@@ -95,11 +95,11 @@ export interface AdminAssignmentRow {
   readonly firstRequestedAtUtc: string;
   readonly status: "OPEN" | "ASSIGNED";
   /** `assignmentId` is the term the office saw: a change of the amount names it, so that a hand-over in between is refused. */
-  readonly assignee: { readonly assignmentId: string; readonly nihoUserId: string; readonly label: string; readonly claimedAtUtc: string; readonly recordedByAdmin: boolean; readonly agreedFeeYen: number | null } | null;
-  readonly declined: readonly { readonly nihoUserId: string; readonly label: string; readonly reason: string | null; readonly atUtc: string }[];
+  readonly assignee: { readonly assignmentId: string; readonly identityId: string; readonly label: string; readonly claimedAtUtc: string; readonly recordedByAdmin: boolean; readonly agreedFeeYen: number | null } | null;
+  readonly declined: readonly { readonly identityId: string; readonly label: string; readonly reason: string | null; readonly atUtc: string }[];
 }
 
-export interface AssignmentCandidate { readonly nihoUserId: string; readonly label: string; readonly kind: "MEMBER" | "OPERATOR" }
+export interface AssignmentCandidate { readonly identityId: string; readonly label: string; readonly kind: "MEMBER" | "OPERATOR" }
 
 export interface AssignmentHistoryItem {
   readonly id: string;
@@ -188,9 +188,9 @@ export class OccurrenceAssignmentRepository {
     if (productId === null) return false;
     const grant = await client.query<DbRow>(
       `SELECT 1 FROM product_operator_grants
-        WHERE provider_id=$1 AND product_id=$3 AND niho_user_id=$2 AND active=true
+        WHERE provider_id=$1 AND product_id=$3 AND operator_identity_id=$2 AND active=true
           AND (expires_at IS NULL OR expires_at>clock_timestamp()) FOR SHARE`,
-      [actor.providerId, actor.nihoUserId, productId],
+      [actor.providerId, actor.actorId, productId],
     );
     return grant.rows[0] !== undefined;
   }
@@ -225,12 +225,12 @@ export class OccurrenceAssignmentRepository {
    */
   async #replay(client: PoolClient, providerId: string, commandId: string, expect: CommandKey): Promise<AssignmentResult | null> {
     const prior = await client.query<DbRow>(
-      "SELECT occurrence_id,action,actor_niho_user_id,subject_niho_user_id,outcome FROM occurrence_assignment_commands WHERE provider_id=$1 AND command_id=$2::uuid",
+      "SELECT occurrence_id,action,actor_id,subject_identity_id,outcome FROM occurrence_assignment_commands WHERE provider_id=$1 AND command_id=$2::uuid",
       [providerId, commandId],
     );
     const row = prior.rows[0];
     if (!row) return null;
-    if (row.occurrence_id !== expect.occurrenceId || row.action !== expect.action || row.actor_niho_user_id !== expect.actor || (row.subject_niho_user_id ?? null) !== expect.subject) {
+    if (row.occurrence_id !== expect.occurrenceId || row.action !== expect.action || row.actor_id !== expect.actor || (row.subject_identity_id ?? null) !== expect.subject) {
       throw new StoreConflictError("The command ID was already used for another request.");
     }
     return { outcome: row.outcome as AssignmentOutcome, repeated: true };
@@ -239,7 +239,7 @@ export class OccurrenceAssignmentRepository {
   /** Keeps the first result of a command, with or without a change, and returns it. */
   async #remember(client: PoolClient, providerId: string, commandId: string, key: CommandKey, outcome: AssignmentOutcome): Promise<AssignmentResult> {
     await client.query(
-      `INSERT INTO occurrence_assignment_commands (provider_id,command_id,occurrence_id,action,actor_niho_user_id,subject_niho_user_id,outcome)
+      `INSERT INTO occurrence_assignment_commands (provider_id,command_id,occurrence_id,action,actor_id,subject_identity_id,outcome)
        VALUES ($1,$2::uuid,$3,$4,$5,$6,$7)`,
       [providerId, commandId, key.occurrenceId, key.action, key.actor, key.subject, outcome],
     );
@@ -248,11 +248,11 @@ export class OccurrenceAssignmentRepository {
 
   async #openTerm(client: PoolClient, providerId: string, occurrenceId: string): Promise<{ id: string; assignee: string; fee: number | null } | null> {
     const term = await client.query<DbRow>(
-      "SELECT id::text AS id,assignee_niho_user_id,agreed_fee_yen FROM occurrence_assignments WHERE provider_id=$1 AND occurrence_id=$2 AND released_at IS NULL FOR UPDATE",
+      "SELECT id::text AS id,assignee_identity_id,agreed_fee_yen FROM occurrence_assignments WHERE provider_id=$1 AND occurrence_id=$2 AND released_at IS NULL FOR UPDATE",
       [providerId, occurrenceId],
     );
     const row = term.rows[0];
-    return row ? { id: String(row.id), assignee: String(row.assignee_niho_user_id), fee: row.agreed_fee_yen === null ? null : Number(row.agreed_fee_yen) } : null;
+    return row ? { id: String(row.id), assignee: String(row.assignee_identity_id), fee: row.agreed_fee_yen === null ? null : Number(row.agreed_fee_yen) } : null;
   }
 
   async #event(client: PoolClient, input: {
@@ -261,7 +261,7 @@ export class OccurrenceAssignmentRepository {
   }): Promise<void> {
     await client.query(
       `INSERT INTO occurrence_assignment_events
-         (command_id,provider_id,occurrence_id,assignment_id,action,recorded_by,subject_niho_user_id,actor_niho_user_id,reason,fee_yen)
+         (command_id,provider_id,occurrence_id,assignment_id,action,recorded_by,subject_identity_id,actor_id,reason,fee_yen)
        VALUES ($1::uuid,$2,$3,$4::uuid,$5,$6,$7,$8,$9,$10)`,
       [input.commandId, input.providerId, input.occurrenceId, input.assignmentId, input.action, input.recordedBy, input.subject, input.actor, input.reason, input.feeYen ?? null],
     );
@@ -277,7 +277,7 @@ export class OccurrenceAssignmentRepository {
     const term = await this.#openTerm(client, args.providerId, args.occurrenceId);
     if (term) return this.#remember(client, args.providerId, args.commandId, key, term.assignee === args.subject ? "ALREADY_YOURS" : "TAKEN");
     const inserted = await client.query<DbRow>(
-      `INSERT INTO occurrence_assignments (provider_id,occurrence_id,assignee_niho_user_id) VALUES ($1,$2,$3)
+      `INSERT INTO occurrence_assignments (provider_id,occurrence_id,assignee_identity_id) VALUES ($1,$2,$3)
        ON CONFLICT DO NOTHING RETURNING id::text AS id`,
       [args.providerId, args.occurrenceId, args.subject],
     );
@@ -296,7 +296,7 @@ export class OccurrenceAssignmentRepository {
     if (term?.assignee === args.subject) throw new StoreConflictError("The assignee must step down instead.");
     const latest = await client.query<DbRow>(
       `SELECT action FROM occurrence_assignment_events
-        WHERE provider_id=$1 AND occurrence_id=$2 AND subject_niho_user_id=$3 AND action IN ('CLAIM','DECLINE','RELEASE')
+        WHERE provider_id=$1 AND occurrence_id=$2 AND subject_identity_id=$3 AND action IN ('CLAIM','DECLINE','RELEASE')
         ORDER BY id DESC LIMIT 1`,
       [args.providerId, args.occurrenceId, args.subject],
     );
@@ -333,16 +333,16 @@ export class OccurrenceAssignmentRepository {
   /** 募集中の回 and the回 the caller is assigned to, for one provider. */
   async list(actor: HostActor): Promise<HostAssignmentList> {
     ident(actor?.providerId, "actor.providerId");
-    ident(actor?.nihoUserId, "actor.nihoUserId");
+    ident(actor?.actorId, "actor.actorId");
     return withTransaction(this.#pool, async (client) => {
       const wholeProvider = await calendarMembershipRole(client, actor, ["OWNER", "COHOST"]) !== null;
       const rows = await client.query<DbRow>(
         `WITH ${LIVE_CTE("b.provider_id=$1")}
          SELECT o.provider_id,o.occurrence_id,o.product_id,o.rule_id,p.public_title,${DAY} AS local_day,${CLOCK} AS local_clock,o.start_at,
                 live.booking_count,live.participants,live.first_requested_at,
-                t.assignee_niho_user_id AS assignee,t.claimed_at,t.agreed_fee_yen,
+                t.assignee_identity_id AS assignee,t.claimed_at,t.agreed_fee_yen,
                 (SELECT e.action FROM occurrence_assignment_events e
-                  WHERE e.provider_id=o.provider_id AND e.occurrence_id=o.occurrence_id AND e.subject_niho_user_id=$2
+                  WHERE e.provider_id=o.provider_id AND e.occurrence_id=o.occurrence_id AND e.subject_identity_id=$2
                     AND e.action IN ('CLAIM','DECLINE','RELEASE') ORDER BY e.id DESC LIMIT 1) AS declined_action
            FROM live
            JOIN schedule_occurrences o ON o.provider_id=live.provider_id AND o.occurrence_id=live.occurrence_id
@@ -351,12 +351,12 @@ export class OccurrenceAssignmentRepository {
           WHERE o.start_at > clock_timestamp()
             AND ($3::boolean OR EXISTS (
               SELECT 1 FROM product_operator_grants g
-               WHERE g.provider_id=o.provider_id AND g.product_id=o.product_id AND g.niho_user_id=$2 AND g.active=true
+               WHERE g.provider_id=o.provider_id AND g.product_id=o.product_id AND g.operator_identity_id=$2 AND g.active=true
                  AND (g.expires_at IS NULL OR g.expires_at>clock_timestamp())))
           ORDER BY o.start_at,o.occurrence_id LIMIT ${LIST_LIMIT}`,
-        [actor.providerId, actor.nihoUserId, wholeProvider],
+        [actor.providerId, actor.actorId, wholeProvider],
       );
-      const all = rows.rows.map((row) => occurrenceFromRow(row, actor.nihoUserId));
+      const all = rows.rows.map((row) => occurrenceFromRow(row, actor.actorId));
       return { open: all.filter((item) => item.status === "OPEN"), mine: all.filter((item) => item.assignedToMe), taken: all.filter((item) => item.status === "ASSIGNED" && !item.assignedToMe) };
     });
   }
@@ -364,58 +364,58 @@ export class OccurrenceAssignmentRepository {
   /** 対応する. The first valid press wins; a later one learns it was TAKEN. Pressing again is harmless. */
   async claim(actor: HostActor, input: { occurrenceId: string; commandId: string }): Promise<AssignmentResult> {
     const { providerId, occurrenceId } = target(actor?.providerId, input?.occurrenceId);
-    ident(actor.nihoUserId, "actor.nihoUserId");
+    ident(actor.actorId, "actor.actorId");
     const commandId = uuid(input.commandId, "commandId");
     return withTransaction(this.#pool, async (client) => {
       await this.#lock(client, providerId, occurrenceId);
       const served = await this.#occurrence(client, providerId, occurrenceId);
       if (!served || !await this.#canServe(client, actor, served.productId)) throw new StoreAccessDeniedError();
-      return this.#claim(client, { providerId, occurrenceId, commandId, subject: actor.nihoUserId, actor: actor.nihoUserId, recordedBy: "SELF", reason: null });
+      return this.#claim(client, { providerId, occurrenceId, commandId, subject: actor.actorId, actor: actor.actorId, recordedBy: "SELF", reason: null });
     });
   }
 
   /** 行けません: optional, changes no state of the booking and no assignee. */
   async decline(actor: HostActor, input: { occurrenceId: string; commandId: string; reason?: string | null }): Promise<AssignmentResult> {
     const { providerId, occurrenceId } = target(actor?.providerId, input?.occurrenceId);
-    ident(actor.nihoUserId, "actor.nihoUserId");
+    ident(actor.actorId, "actor.actorId");
     const commandId = uuid(input.commandId, "commandId");
     const reason = reasonOf(input.reason);
     return withTransaction(this.#pool, async (client) => {
       await this.#lock(client, providerId, occurrenceId);
       const served = await this.#occurrence(client, providerId, occurrenceId);
       if (!served || !await this.#canServe(client, actor, served.productId)) throw new StoreAccessDeniedError();
-      return this.#decline(client, { providerId, occurrenceId, commandId, subject: actor.nihoUserId, actor: actor.nihoUserId, recordedBy: "SELF", reason });
+      return this.#decline(client, { providerId, occurrenceId, commandId, subject: actor.actorId, actor: actor.actorId, recordedBy: "SELF", reason });
     });
   }
 
   /** The assignee steps down: the occurrence is open again. The guests' bookings are not touched. */
   async release(actor: HostActor, input: { occurrenceId: string; commandId: string; reason?: string | null }): Promise<AssignmentResult> {
     const { providerId, occurrenceId } = target(actor?.providerId, input?.occurrenceId);
-    ident(actor.nihoUserId, "actor.nihoUserId");
+    ident(actor.actorId, "actor.actorId");
     const commandId = uuid(input.commandId, "commandId");
     const reason = reasonOf(input.reason);
     return withTransaction(this.#pool, async (client) => {
       await this.#lock(client, providerId, occurrenceId);
       const served = await this.#occurrence(client, providerId, occurrenceId);
       if (!served || !await this.#canServe(client, actor, served.productId)) throw new StoreAccessDeniedError();
-      return this.#release(client, { providerId, occurrenceId, commandId, actor: actor.nihoUserId, recordedBy: "SELF", reason, onlyIfAssignee: actor.nihoUserId });
+      return this.#release(client, { providerId, occurrenceId, commandId, actor: actor.actorId, recordedBy: "SELF", reason, onlyIfAssignee: actor.actorId });
     });
   }
 
   /** The history of one occurrence, as a person who can serve it sees it: no names, others' reasons or fees. */
   async history(actor: HostActor, input: { occurrenceId: string }): Promise<readonly AssignmentHistoryItem[]> {
     const { providerId, occurrenceId } = target(actor?.providerId, input?.occurrenceId);
-    ident(actor.nihoUserId, "actor.nihoUserId");
+    ident(actor.actorId, "actor.actorId");
     return withTransaction(this.#pool, async (client) => {
       const served = await this.#occurrence(client, providerId, occurrenceId);
       if (!served || !await this.#canServe(client, actor, served.productId)) throw new StoreAccessDeniedError();
       const rows = await client.query<DbRow>(
-        `SELECT e.id::text AS id,e.occurred_at,e.action,e.recorded_by,e.subject_niho_user_id,e.reason,e.fee_yen
+        `SELECT e.id::text AS id,e.occurred_at,e.action,e.recorded_by,e.subject_identity_id,e.reason,e.fee_yen
            FROM occurrence_assignment_events e WHERE e.provider_id=$1 AND e.occurrence_id=$2 ORDER BY e.id`,
         [providerId, occurrenceId],
       );
       return rows.rows.flatMap((row): AssignmentHistoryItem[] => {
-        const mine = row.subject_niho_user_id === actor.nihoUserId;
+        const mine = row.subject_identity_id === actor.actorId;
         // A fee is read by its owner only; the history of someone else's fee is not shown.
         if (row.action === "SET_FEE" && !mine) return [];
         return [{
@@ -431,28 +431,28 @@ export class OccurrenceAssignmentRepository {
 
   /** The occurrences with live requests or bookings that have no assignee, then the assigned ones, with who said 行けません. */
   async adminList(actor: AssignmentAdminActor): Promise<readonly AdminAssignmentRow[]> {
-    ident(actor?.nihoUserId, "actor.nihoUserId");
+    ident(actor?.actorId, "actor.actorId");
     const rows = await this.#pool.query<DbRow>(
       `WITH ${LIVE_CTE("true")}
        SELECT o.provider_id,o.occurrence_id,o.product_id,o.rule_id,p.public_title,${DAY} AS local_day,${CLOCK} AS local_clock,o.start_at,
               live.booking_count,live.participants,live.first_requested_at,
-              t.id::text AS assignment_id,t.assignee_niho_user_id AS assignee,COALESCE(ha.email,t.assignee_niho_user_id) AS assignee_label,t.claimed_at,t.agreed_fee_yen,
+              t.id::text AS assignment_id,t.assignee_identity_id AS assignee,COALESCE(ha.email,t.assignee_identity_id) AS assignee_label,t.claimed_at,t.agreed_fee_yen,
               (SELECT e.recorded_by='ADMIN' FROM occurrence_assignment_events e WHERE e.assignment_id=t.id AND e.action='CLAIM' LIMIT 1) AS claimed_by_admin,
               COALESCE((
-                SELECT jsonb_agg(jsonb_build_object('id',d.subject_niho_user_id,'label',COALESCE(da.email,d.subject_niho_user_id),'reason',d.reason,'at',d.occurred_at) ORDER BY d.id)
+                SELECT jsonb_agg(jsonb_build_object('id',d.subject_identity_id,'label',COALESCE(da.email,d.subject_identity_id),'reason',d.reason,'at',d.occurred_at) ORDER BY d.id)
                   FROM (
-                    SELECT DISTINCT ON (e.subject_niho_user_id) e.id,e.subject_niho_user_id,e.action,e.reason,e.occurred_at
+                    SELECT DISTINCT ON (e.subject_identity_id) e.id,e.subject_identity_id,e.action,e.reason,e.occurred_at
                       FROM occurrence_assignment_events e
                      WHERE e.provider_id=o.provider_id AND e.occurrence_id=o.occurrence_id AND e.action IN ('CLAIM','DECLINE','RELEASE')
-                     ORDER BY e.subject_niho_user_id,e.id DESC
-                  ) d LEFT JOIN host_accounts da ON da.id=d.subject_niho_user_id
+                     ORDER BY e.subject_identity_id,e.id DESC
+                  ) d LEFT JOIN host_accounts da ON da.id=d.subject_identity_id
                  WHERE d.action='DECLINE'
               ),'[]'::jsonb) AS declined
          FROM live
          JOIN schedule_occurrences o ON o.provider_id=live.provider_id AND o.occurrence_id=live.occurrence_id
          JOIN experience_products p ON p.provider_id=o.provider_id AND p.id=o.product_id
          LEFT JOIN occurrence_assignments t ON t.provider_id=o.provider_id AND t.occurrence_id=o.occurrence_id AND t.released_at IS NULL
-         LEFT JOIN host_accounts ha ON ha.id=t.assignee_niho_user_id
+         LEFT JOIN host_accounts ha ON ha.id=t.assignee_identity_id
         WHERE o.start_at > clock_timestamp()
         ORDER BY (t.id IS NOT NULL),o.start_at,o.provider_id,o.occurrence_id LIMIT ${LIST_LIMIT}`,
     );
@@ -462,70 +462,70 @@ export class OccurrenceAssignmentRepository {
       startsAtUtc: isoValue(row, "start_at"), bookingCount: Number(row.booking_count), participants: Number(row.participants),
       firstRequestedAtUtc: isoValue(row, "first_requested_at"), status: row.assignee === null ? "OPEN" : "ASSIGNED",
       assignee: row.assignee === null ? null : {
-        assignmentId: String(row.assignment_id), nihoUserId: String(row.assignee), label: String(row.assignee_label), claimedAtUtc: isoValue(row, "claimed_at"),
+        assignmentId: String(row.assignment_id), identityId: String(row.assignee), label: String(row.assignee_label), claimedAtUtc: isoValue(row, "claimed_at"),
         recordedByAdmin: row.claimed_by_admin === true, agreedFeeYen: row.agreed_fee_yen === null ? null : Number(row.agreed_fee_yen),
       },
       declined: (Array.isArray(row.declined) ? row.declined : []).map((item: Record<string, unknown>) => ({
-        nihoUserId: String(item.id), label: String(item.label), reason: item.reason === null || item.reason === undefined ? null : String(item.reason), atUtc: new Date(String(item.at)).toISOString(),
+        identityId: String(item.id), label: String(item.label), reason: item.reason === null || item.reason === undefined ? null : String(item.reason), atUtc: new Date(String(item.at)).toISOString(),
       })),
     }));
   }
 
   /** The people the office may record for: provider members who can serve and operators of the product. */
   async adminCandidates(actor: AssignmentAdminActor, input: { providerId: string; occurrenceId: string }): Promise<readonly AssignmentCandidate[]> {
-    ident(actor?.nihoUserId, "actor.nihoUserId");
+    ident(actor?.actorId, "actor.actorId");
     const { providerId, occurrenceId } = target(input?.providerId, input?.occurrenceId);
     const rows = await this.#pool.query<DbRow>(
-      `SELECT m.niho_user_id AS id,COALESCE(a.email,m.niho_user_id) AS label,'MEMBER' AS kind
+      `SELECT m.member_identity_id AS id,COALESCE(a.email,m.member_identity_id) AS label,'MEMBER' AS kind
          FROM provider_memberships m
-         LEFT JOIN host_accounts a ON a.id=m.niho_user_id
+         LEFT JOIN host_accounts a ON a.id=m.member_identity_id
         WHERE m.provider_id=$1 AND m.active AND m.role IN ('OWNER','COHOST')
-          AND (m.niho_user_id !~ '^hst_[0-9a-f]{32}$' OR a.status='ACTIVE')
+          AND (m.member_identity_id !~ '^hst_[0-9a-f]{32}$' OR a.status='ACTIVE')
        UNION ALL
-       SELECT g.niho_user_id,g.assignment_label,'OPERATOR'
+       SELECT g.operator_identity_id,g.assignment_label,'OPERATOR'
          FROM product_operator_grants g
          JOIN schedule_occurrences o ON o.provider_id=g.provider_id AND o.product_id=g.product_id
         WHERE g.provider_id=$1 AND o.occurrence_id=$2 AND g.active=true AND (g.expires_at IS NULL OR g.expires_at>clock_timestamp())
        ORDER BY 3,2,1`,
       [providerId, occurrenceId],
     );
-    return rows.rows.map((row) => ({ nihoUserId: String(row.id), label: String(row.label), kind: row.kind === "OPERATOR" ? "OPERATOR" : "MEMBER" }));
+    return rows.rows.map((row) => ({ identityId: String(row.id), label: String(row.label), kind: row.kind === "OPERATOR" ? "OPERATOR" : "MEMBER" }));
   }
 
   /** 事務局が代わりに記録する: 対応する / 行けません / 外れた, for someone who can serve. Recorded as the office's. */
   async adminRecord(actor: AssignmentAdminActor, input: {
-    providerId: string; occurrenceId: string; commandId: string; action: "CLAIM" | "DECLINE" | "RELEASE"; subjectNihoUserId?: string; reason?: string | null;
+    providerId: string; occurrenceId: string; commandId: string; action: "CLAIM" | "DECLINE" | "RELEASE"; subjectIdentityId?: string; reason?: string | null;
   }): Promise<AssignmentResult> {
-    ident(actor?.nihoUserId, "actor.nihoUserId");
+    ident(actor?.actorId, "actor.actorId");
     const { providerId, occurrenceId } = target(input?.providerId, input?.occurrenceId);
     const commandId = uuid(input.commandId, "commandId");
     const reason = reasonOf(input.reason);
     if (input.action !== "CLAIM" && input.action !== "DECLINE" && input.action !== "RELEASE") throw new StoreValidationError("action is invalid.");
-    if (input.action !== "RELEASE") ident(input.subjectNihoUserId, "subjectNihoUserId");
+    if (input.action !== "RELEASE") ident(input.subjectIdentityId, "subjectIdentityId");
     return withTransaction(this.#pool, async (client) => {
       await this.#lock(client, providerId, occurrenceId);
       const served = await this.#occurrence(client, providerId, occurrenceId);
       if (!served) throw new StoreAccessDeniedError();
       if (input.action === "RELEASE") {
-        return this.#release(client, { providerId, occurrenceId, commandId, actor: actor.nihoUserId, recordedBy: "ADMIN", reason, onlyIfAssignee: null });
+        return this.#release(client, { providerId, occurrenceId, commandId, actor: actor.actorId, recordedBy: "ADMIN", reason, onlyIfAssignee: null });
       }
-      const subject = input.subjectNihoUserId as string;
-      if (!await this.#canServe(client, { providerId, nihoUserId: subject }, served.productId)) throw new StoreValidationError("The person cannot be assigned to this occurrence.");
-      const args = { providerId, occurrenceId, commandId, subject, actor: actor.nihoUserId, recordedBy: "ADMIN" as const, reason };
+      const subject = input.subjectIdentityId as string;
+      if (!await this.#canServe(client, { providerId, actorId: subject }, served.productId)) throw new StoreValidationError("The person cannot be assigned to this occurrence.");
+      const args = { providerId, occurrenceId, commandId, subject, actor: actor.actorId, recordedBy: "ADMIN" as const, reason };
       return input.action === "CLAIM" ? this.#claim(client, args) : this.#decline(client, args);
     });
   }
 
   /** The agreed amount for the current assignee, typed by hand (null clears it). Nothing is calculated or paid. */
   async adminSetAgreedFee(actor: AssignmentAdminActor, input: { providerId: string; occurrenceId: string; commandId: string; assignmentId: string; agreedFeeYen: number | null }): Promise<AssignmentResult> {
-    ident(actor?.nihoUserId, "actor.nihoUserId");
+    ident(actor?.actorId, "actor.actorId");
     const { providerId, occurrenceId } = target(input?.providerId, input?.occurrenceId);
     const commandId = uuid(input.commandId, "commandId");
     const assignmentId = uuid(input.assignmentId, "assignmentId");
     const fee = feeOf(input.agreedFeeYen);
     return withTransaction(this.#pool, async (client) => {
       await this.#lock(client, providerId, occurrenceId);
-      const key: CommandKey = { occurrenceId, action: "SET_FEE", actor: actor.nihoUserId, subject: null };
+      const key: CommandKey = { occurrenceId, action: "SET_FEE", actor: actor.actorId, subject: null };
       const replay = await this.#replay(client, providerId, commandId, key);
       if (replay) return replay;
       const term = await this.#openTerm(client, providerId, occurrenceId);
@@ -534,18 +534,18 @@ export class OccurrenceAssignmentRepository {
       if (term.id !== assignmentId) throw new StoreConflictError("The assignee changed since the screen was read.");
       if (term.fee === fee) return this.#remember(client, providerId, commandId, key, "FEE_SET");
       await client.query("UPDATE occurrence_assignments SET agreed_fee_yen=$2,agreed_fee_set_at=clock_timestamp() WHERE id=$1::uuid AND released_at IS NULL", [term.id, fee]);
-      await this.#event(client, { providerId, occurrenceId, commandId, assignmentId: term.id, action: "SET_FEE", recordedBy: "ADMIN", subject: term.assignee, actor: actor.nihoUserId, reason: null, feeYen: fee });
+      await this.#event(client, { providerId, occurrenceId, commandId, assignmentId: term.id, action: "SET_FEE", recordedBy: "ADMIN", subject: term.assignee, actor: actor.actorId, reason: null, feeYen: fee });
       return this.#remember(client, providerId, commandId, key, "FEE_SET");
     });
   }
 
   /** The whole history, with names and amounts, for the office. */
   async adminHistory(actor: AssignmentAdminActor, input: { providerId: string; occurrenceId: string }): Promise<readonly AssignmentHistoryItem[]> {
-    ident(actor?.nihoUserId, "actor.nihoUserId");
+    ident(actor?.actorId, "actor.actorId");
     const { providerId, occurrenceId } = target(input?.providerId, input?.occurrenceId);
     const rows = await this.#pool.query<DbRow>(
-      `SELECT e.id::text AS id,e.occurred_at,e.action,e.recorded_by,e.subject_niho_user_id,COALESCE(a.email,e.subject_niho_user_id) AS label,e.reason,e.fee_yen
-         FROM occurrence_assignment_events e LEFT JOIN host_accounts a ON a.id=e.subject_niho_user_id
+      `SELECT e.id::text AS id,e.occurred_at,e.action,e.recorded_by,e.subject_identity_id,COALESCE(a.email,e.subject_identity_id) AS label,e.reason,e.fee_yen
+         FROM occurrence_assignment_events e LEFT JOIN host_accounts a ON a.id=e.subject_identity_id
         WHERE e.provider_id=$1 AND e.occurrence_id=$2 ORDER BY e.id`,
       [providerId, occurrenceId],
     );

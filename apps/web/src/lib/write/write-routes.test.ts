@@ -59,8 +59,8 @@ const ARTICLE = {
 function owner(providerId = "provider-a") {
   state.providers = {
     status: "ok",
-    nihoUserId: "niho-user-a",
-    providers: [{ id: providerId, displayName: "Owner", memberRole: "OWNER", nihoUserId: "niho-user-a", legacyProviderId: providerId }],
+    actorId: "niho-user-a",
+    providers: [{ id: providerId, displayName: "Owner", memberRole: "OWNER", actorId: "niho-user-a", legacyProviderId: providerId }],
   };
 }
 
@@ -113,7 +113,7 @@ describe("/write API authority and optimistic writes", () => {
   it("creates a personal WRITER article only from the linked hst actor with current NIHO writer authority", async () => {
     const actorId = `hst_${"a".repeat(32)}`;
     state.config.nihoWriterEnabled = true;
-    state.providers = { status: "ok", nihoUserId: actorId, providers: [] };
+    state.providers = { status: "ok", actorId, providers: [] };
     const writerArticle = { ...ARTICLE, subject: { kind: "WRITER" as const } };
     state.repository.createArticle.mockResolvedValue(writerArticle);
     state.repository.getArticle.mockResolvedValue(writerArticle);

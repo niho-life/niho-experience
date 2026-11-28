@@ -16,6 +16,6 @@ export default async function AdminHostsPage() {
   const unavailable = <main className="mx-auto max-w-3xl px-4 py-10"><p role="alert">ホストの一覧を読み込めませんでした。</p></main>;
   if (!repository) return unavailable;
   let hosts;
-  try { hosts = await repository.listAdminHosts({ nihoUserId: loaded.actor.id }); } catch { return unavailable; }
+  try { hosts = await repository.listAdminHosts({ actorId: loaded.actor.id }); } catch { return unavailable; }
   return <AdminHosts initial={hosts} />;
 }

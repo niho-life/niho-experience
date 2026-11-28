@@ -49,7 +49,7 @@ export type GuideAdminCategoryPutResult =
 
 interface CommandIdentity {
   readonly idempotencyKey: string;
-  readonly actorNihoUserId: string;
+  readonly actorId: string;
 }
 
 function stringValue(row: DbRow, key: string): string {
@@ -95,7 +95,7 @@ function validateCategorySlug(value: string): void {
 
 function validateCommand(command: CommandIdentity): void {
   validateUuidV4(command.idempotencyKey, "idempotencyKey");
-  assertStoreIdentifier(command.actorNihoUserId, "actorNihoUserId");
+  assertStoreIdentifier(command.actorId, "actorId");
 }
 
 function writerFromRow(row: DbRow): GuideAdminWriterGrant {
@@ -156,12 +156,12 @@ async function insertReceipt(
 ): Promise<void> {
   await client.query(
     `INSERT INTO guide_admin_command_receipts (
-       idempotency_key, request_hash, actor_niho_user_id, target_kind, target_id, action, result
+       idempotency_key, request_hash, actor_id, target_kind, target_id, action, result
      ) VALUES ($1::uuid,$2,$3,$4,$5,$6,$7::jsonb)`,
     [
       input.idempotencyKey,
       input.requestHash,
-      input.actorNihoUserId,
+      input.actorId,
       input.targetKind,
       input.targetId,
       input.action,
@@ -269,7 +269,7 @@ export class GuideAdminRepository {
     validateUuidV4(input.sourceInvitationId, "sourceInvitationId");
     const requestHash = semanticHash({
       route: "PUT /internal/guide-admin/v1/writers/{nihoUserId}",
-      actorNihoUserId: normalizedCommand.actorNihoUserId,
+      actorId: normalizedCommand.actorId,
       target: { nihoUserId },
       body: {
         active: input.active,
@@ -305,16 +305,16 @@ export class GuideAdminRepository {
       } else {
         const updated = await client.query<DbRow>(
           `INSERT INTO guide_writer_grants (
-             niho_user_id, granted_by_niho_user_id, active, source_version, source_invitation_id
+             niho_user_id, granted_by_actor_id, active, source_version, source_invitation_id
            ) VALUES ($1,$2,$3,$4,$5::uuid)
            ON CONFLICT (niho_user_id) DO UPDATE
-             SET granted_by_niho_user_id=EXCLUDED.granted_by_niho_user_id,
+             SET granted_by_actor_id=EXCLUDED.granted_by_actor_id,
                  active=EXCLUDED.active,
                  source_version=EXCLUDED.source_version,
                  source_invitation_id=EXCLUDED.source_invitation_id,
                  updated_at=clock_timestamp()
            RETURNING niho_user_id, active, source_version, source_invitation_id::text`,
-          [nihoUserId, normalizedCommand.actorNihoUserId, input.active, input.sourceVersion, input.sourceInvitationId],
+          [nihoUserId, normalizedCommand.actorId, input.active, input.sourceVersion, input.sourceInvitationId],
         );
         result = { status: "APPLIED", writer: writerFromRow(updated.rows[0]!) };
       }
@@ -355,7 +355,7 @@ export class GuideAdminRepository {
     validateExpectedRevision(input.expectedRevision);
     const requestHash = semanticHash({
       route: "PUT /internal/guide-admin/v1/categories/{slug}",
-      actorNihoUserId: normalizedCommand.actorNihoUserId,
+      actorId: normalizedCommand.actorId,
       target: { slug },
       body: {
         labelEn: input.labelEn,

@@ -20,7 +20,7 @@ async function seed(pool: Pool) {
     await pool.query("INSERT INTO host_accounts (id,email,email_key,status,created_at,updated_at) VALUES ($1,$2,$2,'ACTIVE',clock_timestamp(),clock_timestamp())", [id, email]);
   }
   await pool.query(
-    `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
+    `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES
      ($1,$2,'OWNER',true),($1,$3,'EDITOR',true),('other-provider',$4,'OWNER',true)`,
     [PROVIDER, OWNER, EDITOR, OTHER_OWNER],
   );
@@ -58,11 +58,11 @@ describe("Experience-native host team", { skip: databaseUrl === undefined }, () 
       assert.equal(removed.teamRevision, 2); assert.equal(removed.members.some((member) => member.hostAccountId === CANDIDATE), false);
       await assert.rejects(repository.addCohost({ ...actor, targetHostAccountId: CANDIDATE, commandId: ADD, expectedRevision: 0 }), StoreConflictError);
 
-      await db.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND niho_user_id=$2", [PROVIDER, OWNER]);
+      await db.pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND member_identity_id=$2", [PROVIDER, OWNER]);
       await assert.rejects(repository.removeCohost({ ...actor, targetHostAccountId: CANDIDATE, commandId: REMOVE, expectedRevision: 1 }), StoreAccessDeniedError);
-      await db.pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,'OWNER',true)", [PROVIDER, OTHER_OWNER]);
+      await db.pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'OWNER',true)", [PROVIDER, OTHER_OWNER]);
       await assert.rejects(repository.addCohost({ providerId: PROVIDER, hostAccountId: OTHER_OWNER, targetHostAccountId: CANDIDATE, commandId: ADD, expectedRevision: 0 }), StoreConflictError);
-      assert.equal((await db.pool.query("SELECT role,active FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2", [PROVIDER, CANDIDATE])).rows[0].active, false);
+      assert.equal((await db.pool.query("SELECT role,active FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2", [PROVIDER, CANDIDATE])).rows[0].active, false);
     } finally { await db.dispose(); }
   });
 
@@ -85,7 +85,7 @@ describe("Experience-native host team", { skip: databaseUrl === undefined }, () 
       await seed(db.pool);
       const writer = `hst_${"05".repeat(16)}`;
       await db.pool.query("INSERT INTO host_accounts (id,email,email_key,created_at,updated_at) VALUES ($1,NULL,NULL,clock_timestamp(),clock_timestamp())", [writer]);
-      await db.pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,'COHOST',true)", [PROVIDER, writer]);
+      await db.pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'COHOST',true)", [PROVIDER, writer]);
       const members = (await new HostTeamRepository(db.pool).list({ providerId: PROVIDER, hostAccountId: OWNER })).members;
       assert.deepEqual(members.find((member) => member.hostAccountId === writer), { hostAccountId: writer, role: "COHOST", label: "メールアドレス未登録のメンバー" });
     } finally { await db.dispose(); }

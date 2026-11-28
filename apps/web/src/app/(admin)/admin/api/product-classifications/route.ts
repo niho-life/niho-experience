@@ -28,7 +28,7 @@ async function boundary(request: Request, mutation: boolean) {
   if (loaded.status !== "ok") return { ok: false as const, response: adminJson({ error: loaded.status === "error" ? "unavailable" : "unauthenticated" }, loaded.status === "error" ? 503 : 401) };
   const repository = productClassificationRepository();
   if (!repository) return { ok: false as const, response: adminJson({ error: "unavailable" }, 503) };
-  return { ok: true as const, actor: { nihoUserId: loaded.actor.id }, repository };
+  return { ok: true as const, actor: { actorId: loaded.actor.id }, repository };
 }
 
 /** No query: every product. `providerId` and `productId`: that product's classification. */

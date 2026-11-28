@@ -114,7 +114,7 @@ describe("Admin product draft BFF", () => {
     expect(first.headers.get("referrer-policy")).toBe("no-referrer");
     expect(first.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(mocks.load).toHaveBeenCalledTimes(2);
-    expect(mocks.repository.listAdminDraftSellers).toHaveBeenCalledWith({ nihoUserId: "admin-current" });
+    expect(mocks.repository.listAdminDraftSellers).toHaveBeenCalledWith({ actorId: "admin-current" });
     const body = await first.json();
     expect(body).toEqual({
       sellers: [{ providerId: "provider-readable", providerDisplayName: "鎌倉の工房", sellerDisplayName: "工房販売者" }],
@@ -132,7 +132,7 @@ describe("Admin product draft BFF", () => {
       body: JSON.stringify({ publicDisplayName: "実際の講師", providerKind: "PERSON", consentVersion: PROVIDER_PUBLIC_PROFILE_CONSENT_VERSION, consentConfirmed: true }),
     }));
     expect(response.status).toBe(201);
-    expect(mocks.repository.createAdminProvider).toHaveBeenCalledWith({ nihoUserId: "admin-current" }, {
+    expect(mocks.repository.createAdminProvider).toHaveBeenCalledWith({ actorId: "admin-current" }, {
       publicDisplayName: "実際の講師", providerKind: "PERSON", consentVersion: PROVIDER_PUBLIC_PROFILE_CONSENT_VERSION,
     });
     expect(JSON.stringify(await response.json())).not.toMatch(/seller|stripe|owner/i);
@@ -148,7 +148,7 @@ describe("Admin product draft BFF", () => {
     }), { params: Promise.resolve({ providerId: "provider-readable" }) });
     expect(response.status).toBe(200);
     expect(mocks.repository.saveAdminProviderPublicProfile).toHaveBeenCalledWith(
-      { nihoUserId: "admin-current" }, "provider-readable", 2,
+      { actorId: "admin-current" }, "provider-readable", 2,
       { publicDisplayName: "実際の提供者", providerKind: "PERSON", consentVersion: PROVIDER_PUBLIC_PROFILE_CONSENT_VERSION },
     );
   });
@@ -159,7 +159,7 @@ describe("Admin product draft BFF", () => {
       { params: Promise.resolve({ providerId: "provider-readable" }) },
     );
     expect(response.status).toBe(200);
-    expect(mocks.repository.listAdminDraftProducts).toHaveBeenCalledWith({ nihoUserId: "admin-current" }, "provider-readable");
+    expect(mocks.repository.listAdminDraftProducts).toHaveBeenCalledWith({ actorId: "admin-current" }, "provider-readable");
   });
 
   it("re-verifies the ADMIN before rejecting a cross-origin mutation", async () => {
@@ -217,7 +217,7 @@ describe("Admin product draft BFF", () => {
     const response = await adminDraftPublishRequest(publishRequest(), publishContext);
     expect(mocks.retrieve).toHaveBeenCalledWith({ accountId: account, platformStripeKey: "synthetic-test-key" });
     expect(mocks.repository.publishAdminDraft).toHaveBeenCalledWith(
-      { nihoUserId: "admin-current" }, "provider-readable", "product-one",
+      { actorId: "admin-current" }, "provider-readable", "product-one",
       expect.objectContaining({ payoutConsentVersion: "payout-v1", accountCheck: { stripeConnectAccountRef: account, checkedAtUtc: expect.any(String) } }),
     );
     expect(response.status).toBe(200);

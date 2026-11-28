@@ -70,13 +70,13 @@ function stateFromRow(row: DbRow): HostBioState {
 
 async function assertCurrentOwner(client: PoolClient, actor: HostActor): Promise<void> {
   assertStoreIdentifier(actor.providerId, "providerId");
-  assertStoreIdentifier(actor.nihoUserId, "nihoUserId");
+  assertStoreIdentifier(actor.actorId, "actorId");
   const found = await client.query(
     `SELECT 1 FROM provider_memberships membership
-      WHERE membership.provider_id=$1 AND membership.niho_user_id=$2
+      WHERE membership.provider_id=$1 AND membership.member_identity_id=$2
         AND membership.active=true AND membership.role='OWNER'
       FOR SHARE OF membership`,
-    [actor.providerId, actor.nihoUserId],
+    [actor.providerId, actor.actorId],
   );
   if (found.rows[0] === undefined) throw new StoreAccessDeniedError();
 }
@@ -93,14 +93,14 @@ export class ProviderHostBioRepository {
 
   async getConsoleOverview(actor: HostActor): Promise<{ state: HostBioState; kind: "PERSON" | "BUSINESS" | null; displayName: string | null }> {
     assertStoreIdentifier(actor.providerId, "providerId");
-    assertStoreIdentifier(actor.nihoUserId, "nihoUserId");
+    assertStoreIdentifier(actor.actorId, "actorId");
     const result = await this.#pool.query<DbRow>(
       `SELECT bio.*,profile.provider_kind,profile.public_display_name FROM provider_memberships membership
          LEFT JOIN provider_host_bios bio ON bio.provider_id=membership.provider_id
          LEFT JOIN experience_provider_public_profiles profile ON profile.provider_id=membership.provider_id
-        WHERE membership.provider_id=$1 AND membership.niho_user_id=$2
+        WHERE membership.provider_id=$1 AND membership.member_identity_id=$2
           AND membership.active AND membership.role IN ('OWNER','COHOST')`,
-      [actor.providerId, actor.nihoUserId],
+      [actor.providerId, actor.actorId],
     );
     const row = result.rows[0];
     if (!row) throw new StoreAccessDeniedError();
@@ -129,11 +129,11 @@ export class ProviderHostBioRepository {
         // A concurrent first save waits on the primary key and then inserts nothing: it is a conflict.
         const inserted = await client.query<DbRow>(
           `INSERT INTO provider_host_bios
-             (provider_id,bio_ja,bio_en,english_source_fingerprint,consent_version,consented_at,consented_by_niho_user_id,version)
+             (provider_id,bio_ja,bio_en,english_source_fingerprint,consent_version,consented_at,consented_by_actor_id,version)
            VALUES ($1,$2,$3,$4,$5,clock_timestamp(),$6,1)
            ON CONFLICT (provider_id) DO NOTHING
            RETURNING *`,
-          [actor.providerId, input.bioJa, input.bioEn, englishFingerprint, input.consentVersion, actor.nihoUserId],
+          [actor.providerId, input.bioJa, input.bioEn, englishFingerprint, input.consentVersion, actor.actorId],
         );
         if (!inserted.rows[0]) throw new StoreConflictError("A host bio already exists; read it again.");
         return stateFromRow(inserted.rows[0]);
@@ -143,10 +143,10 @@ export class ProviderHostBioRepository {
       const updated = await client.query<DbRow>(
         `UPDATE provider_host_bios SET
            bio_ja=$2,bio_en=$3,english_source_fingerprint=$4,consent_version=$5,consented_at=clock_timestamp(),
-           consented_by_niho_user_id=$6,version=version+1,updated_at=clock_timestamp()
+           consented_by_actor_id=$6,version=version+1,updated_at=clock_timestamp()
          WHERE provider_id=$1
          RETURNING *`,
-        [actor.providerId, input.bioJa, input.bioEn, englishFingerprint, input.consentVersion, actor.nihoUserId],
+        [actor.providerId, input.bioJa, input.bioEn, englishFingerprint, input.consentVersion, actor.actorId],
       );
       return stateFromRow(updated.rows[0]!);
     });

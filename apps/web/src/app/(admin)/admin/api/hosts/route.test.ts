@@ -45,7 +45,7 @@ describe("Admin hosts API (#711)", () => {
     const response = await GET(new Request("https://experience.example/admin/api/hosts"));
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ hosts: [{ providerId: "prv_1" }] });
-    expect(mocks.list).toHaveBeenCalledWith({ nihoUserId: "admin-a" });
+    expect(mocks.list).toHaveBeenCalledWith({ actorId: "admin-a" });
     expect((await GET(new Request("https://experience.example/admin/api/hosts?q=x"))).status).toBe(400);
     mocks.load.mockResolvedValue({ status: "signed-out" });
     expect((await GET(new Request("https://experience.example/admin/api/hosts"))).status).toBe(401);
@@ -60,7 +60,7 @@ describe("Admin hosts API (#711)", () => {
     const found = await getHost(new Request("https://experience.example/admin/api/hosts/prv_1"), ctx({ providerId: "prv_1" }));
     expect(found.status).toBe(200);
     expect(await found.json()).toEqual({ host: { providerId: "prv_1" } });
-    expect(mocks.get).toHaveBeenCalledWith({ nihoUserId: "admin-a" }, "prv_1");
+    expect(mocks.get).toHaveBeenCalledWith({ actorId: "admin-a" }, "prv_1");
     mocks.get.mockResolvedValue(null);
     expect((await getHost(new Request("https://experience.example/admin/api/hosts/prv_9"), ctx({ providerId: "prv_9" }))).status).toBe(404);
     expect((await getHost(new Request("https://experience.example/admin/api/hosts/%20"), ctx({ providerId: " " }))).status).toBe(400);
@@ -73,7 +73,7 @@ describe("Admin hosts API (#711)", () => {
     const ok = await suspend(post("prv_1/suspend", { reasonCode: "POLICY_VIOLATION" }), ctx({ providerId: "prv_1" }));
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ providerId: "prv_1", changed: true, suspendedProducts: 2 });
-    expect(mocks.suspend).toHaveBeenCalledWith({ nihoUserId: "admin-a" }, "prv_1", "POLICY_VIOLATION");
+    expect(mocks.suspend).toHaveBeenCalledWith({ actorId: "admin-a" }, "prv_1", "POLICY_VIOLATION");
     mocks.csrf = false;
     expect((await suspend(post("prv_1/suspend", { reasonCode: "X" }), ctx({ providerId: "prv_1" }))).status).toBe(403);
     mocks.csrf = true;
@@ -93,7 +93,7 @@ describe("Admin hosts API (#711)", () => {
   it("lifts a host's suspension and reports a blocked or unknown host", async () => {
     const ok = await clear(post("prv_1/clear-suspension"), ctx({ providerId: "prv_1" }));
     expect(ok.status).toBe(200);
-    expect(mocks.clear).toHaveBeenCalledWith({ nihoUserId: "admin-a" }, "prv_1");
+    expect(mocks.clear).toHaveBeenCalledWith({ actorId: "admin-a" }, "prv_1");
     expect((await clear(post("prv_1/clear-suspension", { reasonCode: "X" }), ctx({ providerId: "prv_1" }))).status).toBe(400);
     mocks.clear.mockRejectedValueOnce(new StoreNotFoundError("provider"));
     expect((await clear(post("prv_9/clear-suspension"), ctx({ providerId: "prv_9" }))).status).toBe(404);

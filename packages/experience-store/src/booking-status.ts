@@ -27,13 +27,13 @@ export async function recordBookingEvent(
   publicationId: number,
   kind: "OPENED" | "STOPPED",
   reason: string,
-  actorNihoUserId: string | null,
+  actorId: string | null,
 ): Promise<void> {
   await client.query(
     `INSERT INTO experience_product_booking_events
-       (provider_id,product_id,publication_id,kind,reason,actor_niho_user_id,state_version)
+       (provider_id,product_id,publication_id,kind,reason,actor_id,state_version)
      VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-    [state.providerId, state.productId, publicationId, kind, reason, actorNihoUserId, state.version],
+    [state.providerId, state.productId, publicationId, kind, reason, actorId, state.version],
   );
 }
 

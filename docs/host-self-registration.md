@@ -2,6 +2,8 @@
 
 NIHO アカウントを持つ人が、事務局を通さずにホストとして登録する流れの、画面と入口です。登録の store（provider・公開名・OWNER・規約の同意・連絡用アドレス）は段階 2a（#707）。用語は [用語集](glossary.md)、モックは `idea/mock/host-self-registration-v2/index.html`。
 
+掲載名の登録後の編集、公開同意、公開中の体験ページへの反映については [ホストの掲載名](host-public-name.md) を参照。
+
 `EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED`（既定 `false`、配備変数 `HOST_SELF_REGISTRATION_ENABLED`）が `true` のときだけ動く。OFF のあいだは、`/host/start`・`/host/terms`・`/host/api/registration` は 404、`/host/auth/login?intent=register` の `intent` は無視され、ふつうのログイン、未登録の案内も今のまま。http では `HOST_CONSOLE_ENABLED`・`EXPERIENCE_HOST_ACCOUNTS_ENABLED`・`EXPERIENCE_HOST_NIHO_LOGIN_ENABLED`・`EXPERIENCE_HOST_MAIL_ENABLED`・DB（migration 0093）が必須。プレビュー（mock）は NIHO ログインだけで動き、何も保存しない。**ホームの入口（`/host`、`/ja/host`）の切り替えは段階 5（#712）。この段階では変えない。**
 
 ## 流れ

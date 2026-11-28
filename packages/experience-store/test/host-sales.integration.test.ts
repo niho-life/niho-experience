@@ -13,10 +13,10 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 /** 売上 (#91) against a real schema: the ledger of guest bookings as the OWNER reads it. Synthetic data only. */
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-const editorA = { providerId: "provider-a", nihoUserId: "editor-a" } as const;
-const ownerB = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
-const support = { nihoUserId: "support-admin-1" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
+const editorA = { providerId: "provider-a", actorId: "editor-a" } as const;
+const ownerB = { providerId: "provider-b", actorId: "owner-b" } as const;
+const support = { actorId: "support-admin-1" } as const;
 const CONSENT = "sample-terms-2026-10";
 const NO_QUESTIONS = createHash("sha256").update("[]", "utf8").digest("hex");
 const ACCOUNT = "acct_SampleA0001";
@@ -46,7 +46,7 @@ async function withSchema(run: (context: Context) => Promise<void>): Promise<voi
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'), ('provider-b')");
     await pool.query(
-      `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active)
+      `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active)
        VALUES ('provider-a','owner-a','OWNER',true), ('provider-a','editor-a','EDITOR',true), ('provider-b','owner-b','OWNER',true)`,
     );
     await pool.query(
@@ -198,9 +198,9 @@ describe("売上: the ledger of guest bookings for the OWNER", { skip: !database
   it("is the current OWNER's only, and takes a bounded window", async () => {
     await withSchema(async (context) => {
       await assert.rejects(context.guests.listGuestSalesForHost(editorA, NOVEMBER), StoreAccessDeniedError);
-      await assert.rejects(context.guests.listGuestSalesForHost({ providerId: "provider-a", nihoUserId: "owner-b" }, NOVEMBER), StoreAccessDeniedError);
+      await assert.rejects(context.guests.listGuestSalesForHost({ providerId: "provider-a", actorId: "owner-b" }, NOVEMBER), StoreAccessDeniedError);
       await assert.rejects(context.guests.listGuestSalesForHost({ ...ownerA, calendarRoleCeiling: "EDITOR" }, NOVEMBER), StoreAccessDeniedError);
-      await context.pool.query("UPDATE provider_memberships SET active = false WHERE niho_user_id = 'owner-a'");
+      await context.pool.query("UPDATE provider_memberships SET active = false WHERE member_identity_id = 'owner-a'");
       await assert.rejects(context.guests.listGuestSalesForHost(ownerA, NOVEMBER), StoreAccessDeniedError);
       await assert.rejects(context.guests.listGuestSalesForHost(ownerB, { from: NOVEMBER.to, to: NOVEMBER.from }), StoreValidationError);
       await assert.rejects(context.guests.listGuestSalesForHost(ownerB, { from: "2026-01-01T00:00:00.000Z", to: "2026-12-31T00:00:00.000Z" }), StoreValidationError);
@@ -243,7 +243,7 @@ describe("この口座への入金: the Stripe accounts of the OWNER's sales her
     await withSchema(async (current) => {
       context = current;
       await assert.rejects(context.guests.listPayoutAccountsForHost(editorA), StoreAccessDeniedError);
-      await assert.rejects(context.guests.listPayoutAccountsForHost({ providerId: "provider-a", nihoUserId: "owner-b" }), StoreAccessDeniedError);
+      await assert.rejects(context.guests.listPayoutAccountsForHost({ providerId: "provider-a", actorId: "owner-b" }), StoreAccessDeniedError);
       for (const n of [4, 5, 6, 7]) {
         await product(`more-${n}`, `acct_SampleA000${n}`);
         await terms(`more-${n}`);

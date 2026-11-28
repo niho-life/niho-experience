@@ -67,7 +67,7 @@ describe("Admin channel workspace BFF", () => {
     const json = await response.json();
     expect(json.selected.products[0]).toEqual({ id: "tea", publicTitle: "Synthetic tea", sellerDisplayName: "Synthetic provider", status: "PUBLISHED" });
     expect(JSON.stringify(json)).not.toContain("must-not-leak");
-    expect(mocks.snapshot).toHaveBeenCalledWith({ nihoUserId: "verified-admin" }, "provider-a");
+    expect(mocks.snapshot).toHaveBeenCalledWith({ actorId: "verified-admin" }, "provider-a");
   });
 
   it("requires same-origin, bounded exact JSON, UUID v4, and positive versions", async () => {
@@ -91,7 +91,7 @@ describe("Admin channel workspace BFF", () => {
     }));
     expect(response.status).toBe(409);
     expect(mocks.saveInventory).toHaveBeenCalledWith(
-      { nihoUserId: "verified-admin" }, "provider-b", "foreign-product",
+      { actorId: "verified-admin" }, "provider-b", "foreign-product",
       { bookingMode: "PRIVATE_GROUP", resources: [{ resourceId: "foreign-room", prepareMinutes: 10, cleanupMinutes: 15 }] }, 3, COMMAND,
     );
   });

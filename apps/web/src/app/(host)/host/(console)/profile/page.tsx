@@ -22,20 +22,19 @@ export default async function HostProfilePage({ searchParams }: { searchParams: 
     const isMember = provider.memberRole === "OWNER" || provider.memberRole === "COHOST";
     if (!isMember && provider.memberRole !== "EDITOR") return <p className="text-ink-soft">プロフィールを表示できません。</p>;
     const overview = live && isMember
-      ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, nihoUserId: provider.nihoUserId }).catch(() => null)
+      ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, actorId: provider.actorId }).catch(() => null)
       : null;
     if (live && isMember && !overview) return <p role="alert">プロフィールを読み込めませんでした。再読み込みしてください。</p>;
 
     const kind = overview?.kind ?? (provider.kind === "INDIVIDUAL" ? "PERSON" : provider.kind === "BUSINESS" || provider.kind === "SPOT" ? "BUSINESS" : null);
     const summaries = live && isMember && kind !== "PERSON"
-      ? await memberProfileRepository()?.listOtherMemberSummaries({ providerId: provider.id, memberId: provider.nihoUserId }).catch(() => null) ?? null
+      ? await memberProfileRepository()?.listOtherMemberSummaries({ providerId: provider.id, memberId: provider.actorId }).catch(() => null) ?? null
       : null;
     return <HostProfileWorkspace key={`${provider.id}:${provider.memberRole}:${kind}`} providerId={provider.id}
       name={overview?.displayName ?? provider.displayName} kind={kind} reviewStatus={provider.reviewStatus ?? undefined}
       initialBio={{ bioJa: overview?.state.bioJa ?? (config.apiMode === "mock" ? provider.bio ?? "" : ""), bioEn: overview?.state.englishConfirmed ? overview.state.bioEn ?? "" : "" }}
       editable={provider.memberRole === "OWNER"} live={live && isMember} summaries={summaries} />;
   }
-
   return <HostPageBody>
     <HostSettingsBackLink providerId={providerNotFound ? undefined : provider?.id} />
     <PageHead title="プロフィール" />

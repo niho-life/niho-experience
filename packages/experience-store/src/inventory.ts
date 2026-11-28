@@ -170,7 +170,7 @@ export async function evaluateStoredInventories(
        FROM resource_google_calendars g
        LEFT JOIN provider_google_connections c ON c.provider_id=g.provider_id
         AND EXISTS (SELECT 1 FROM provider_memberships m WHERE m.provider_id=c.provider_id
-          AND m.niho_user_id=c.connected_by_niho_user_id AND m.active=true AND m.role='OWNER')
+          AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER')
       WHERE g.provider_id=$1 AND g.resource_id=ANY($2::text[])`,
     [providerId, resourceIds],
   );

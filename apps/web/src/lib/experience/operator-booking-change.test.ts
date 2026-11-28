@@ -68,8 +68,8 @@ describe("booking changes by the host or office", () => {
     expect((await hostChange(request(options))).status).toBe(200);
     expect(state.hostOptions).toHaveBeenCalledWith(state.actor, publicBookingId);
     expect((await adminChange(request(options))).status).toBe(200);
-    expect(state.supportOptions).toHaveBeenCalledWith({ nihoUserId: "admin-a" }, publicBookingId);
-    expect((await hostChange(request({ ...command, actor: { nihoUserId: "admin-a" } }))).status).toBe(400);
+    expect(state.supportOptions).toHaveBeenCalledWith({ actorId: "admin-a" }, publicBookingId);
+    expect((await hostChange(request({ ...command, actor: { actorId: "admin-a" } }))).status).toBe(400);
     expect(state.hostChange).not.toHaveBeenCalled();
     const response = await adminChange(request(command));
     expect(await response.json()).toEqual({ outcome: "OK" });

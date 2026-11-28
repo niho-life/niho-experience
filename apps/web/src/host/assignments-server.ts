@@ -24,7 +24,7 @@ export const assignmentsEnabled = () => !isHostMock() && config.occurrenceAssign
 
 const canServe = (provider: Pick<HostProvider, "memberRole">) => provider.memberRole === "OWNER" || provider.memberRole === "COHOST";
 
-export async function loadAssignments(provider: Pick<HostProvider, "id" | "nihoUserId" | "memberRole">): Promise<HostAssignmentsLoad> {
+export async function loadAssignments(provider: Pick<HostProvider, "id" | "actorId" | "memberRole">): Promise<HostAssignmentsLoad> {
   if (!assignmentsEnabled() || !canServe(provider)) return { status: "closed" };
   const repository = occurrenceAssignmentRepository();
   if (!repository) return { status: "closed" };

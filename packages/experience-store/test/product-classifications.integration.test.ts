@@ -5,7 +5,7 @@ import { ProductClassificationRepository } from "../src/product-classifications.
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ADMIN = { nihoUserId: "admin-classification-synthetic" } as const;
+const ADMIN = { actorId: "admin-classification-synthetic" } as const;
 
 describe("product classification (#529)", { skip: databaseUrl === undefined ? "TEST_DATABASE_URL is not set" : false }, () => {
   it("is set by the product's OWNER or the office, read back exactly, and shown on the public side only for published products", async () => {
@@ -19,9 +19,9 @@ describe("product classification (#529)", { skip: databaseUrl === undefined ? "T
            VALUES ($1,$2,$2,$3,$4,'JPY',5000,'terms','seller','acct_x','Seller')`, [provider, product, status, `Title ${product}`],
         );
       }
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('prov-a','owner-a','OWNER',true),('prov-a','editor-a','EDITOR',true),('prov-b','owner-b','OWNER',true)");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('prov-a','owner-a','OWNER',true),('prov-a','editor-a','EDITOR',true),('prov-b','owner-b','OWNER',true)");
       const repository = new ProductClassificationRepository(pool);
-      const owner = { providerId: "prov-a", nihoUserId: "owner-a" };
+      const owner = { providerId: "prov-a", actorId: "owner-a" };
 
       // Nothing yet: empty, not an error.
       assert.deepEqual(await repository.readForOwner(owner, "p-live"), { category: null, area: null, companions: [], occasions: [] });
@@ -34,9 +34,9 @@ describe("product classification (#529)", { skip: databaseUrl === undefined ? "T
       assert.deepEqual(await repository.readForOwner(owner, "p-live"), { category: "sea", area: null, companions: [], occasions: [] });
 
       // Only the OWNER, only of their own provider's product; unknown ids and shapes are refused.
-      await assert.rejects(repository.saveForOwner({ providerId: "prov-a", nihoUserId: "editor-a" }, "p-live", saved), StoreAccessDeniedError);
-      await assert.rejects(repository.saveForOwner({ providerId: "prov-a", nihoUserId: "owner-b" }, "p-live", saved), StoreAccessDeniedError);
-      await assert.rejects(repository.readForOwner({ providerId: "prov-b", nihoUserId: "owner-b" }, "p-live"), StoreNotFoundError);
+      await assert.rejects(repository.saveForOwner({ providerId: "prov-a", actorId: "editor-a" }, "p-live", saved), StoreAccessDeniedError);
+      await assert.rejects(repository.saveForOwner({ providerId: "prov-a", actorId: "owner-b" }, "p-live", saved), StoreAccessDeniedError);
+      await assert.rejects(repository.readForOwner({ providerId: "prov-b", actorId: "owner-b" }, "p-live"), StoreNotFoundError);
       for (const bad of [
         { category: "cooking", area: null, companions: [], occasions: [] }, { category: null, area: "tokyo", companions: [], occasions: [] },
         { category: null, area: null, companions: ["solo", "solo"], occasions: [] }, { category: null, area: null, companions: [], occasions: ["rain", "x"] },

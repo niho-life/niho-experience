@@ -125,8 +125,8 @@ export async function consumeResolveBucket(client: PoolClient, actor: HostTeamAc
 export async function requireCurrentOwner(client: PoolClient, actor: HostTeamActor, lock: "FOR SHARE" | "FOR UPDATE" = "FOR SHARE"): Promise<void> {
   const result = await client.query<DbRow>(
     `SELECT 1 FROM provider_memberships m
-       JOIN host_accounts a ON a.id=m.niho_user_id AND a.status='ACTIVE'
-      WHERE m.provider_id=$1 AND m.niho_user_id=$2 AND m.active AND m.role='OWNER' ${lock}`,
+       JOIN host_accounts a ON a.id=m.member_identity_id AND a.status='ACTIVE'
+      WHERE m.provider_id=$1 AND m.member_identity_id=$2 AND m.active AND m.role='OWNER' ${lock}`,
     [actor.providerId, actor.hostAccountId],
   );
   if (!result.rows[0]) throw new StoreAccessDeniedError();
@@ -146,15 +146,15 @@ export async function lockTeam(client: PoolClient, providerId: string): Promise<
 
 async function members(client: PoolClient, providerId: string): Promise<readonly HostTeamMember[]> {
   const found = await client.query<DbRow>(
-    `SELECT m.niho_user_id,m.role,a.email FROM provider_memberships m
-       JOIN host_accounts a ON a.id=m.niho_user_id AND a.status='ACTIVE'
-      WHERE m.provider_id=$1 AND m.active AND m.niho_user_id ~ '^hst_[0-9a-f]{32}$'
+    `SELECT m.member_identity_id,m.role,a.email FROM provider_memberships m
+       JOIN host_accounts a ON a.id=m.member_identity_id AND a.status='ACTIVE'
+      WHERE m.provider_id=$1 AND m.active AND m.member_identity_id ~ '^hst_[0-9a-f]{32}$'
         AND m.role IN ('OWNER','COHOST','EDITOR','VIEWER')
-      ORDER BY CASE m.role WHEN 'OWNER' THEN 0 WHEN 'COHOST' THEN 1 WHEN 'EDITOR' THEN 2 ELSE 3 END,m.niho_user_id COLLATE "C"`,
+      ORDER BY CASE m.role WHEN 'OWNER' THEN 0 WHEN 'COHOST' THEN 1 WHEN 'EDITOR' THEN 2 ELSE 3 END,m.member_identity_id COLLATE "C"`,
     [providerId],
   );
   return found.rows.map((row) => {
-    const id = String(row.niho_user_id);
+    const id = String(row.member_identity_id);
     const role = String(row.role);
     if (!isHostAccountId(id) || !["OWNER", "COHOST", "EDITOR", "VIEWER"].includes(role)) throw new StoreError("Database returned an invalid team member.");
     return { hostAccountId: id, role: role as HostTeamMemberRole, label: memberLabel(row.email) };
@@ -235,23 +235,23 @@ export class HostTeamRepository {
 
       const targetAccount = await client.query<DbRow>("SELECT status FROM host_accounts WHERE id=$1 FOR UPDATE", [target]);
       if (!targetAccount.rows[0] || targetAccount.rows[0].status !== "ACTIVE") throw new StoreNotFoundError("active host account");
-      const targetMembership = await client.query<DbRow>("SELECT role,active FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2 FOR UPDATE", [actor.providerId, target]);
+      const targetMembership = await client.query<DbRow>("SELECT role,active FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2 FOR UPDATE", [actor.providerId, target]);
       const existingRole = targetMembership.rows[0]?.role;
       const active = targetMembership.rows[0]?.active === true;
       if (operation === "ADD_COHOST") {
         if (existingRole && (existingRole !== "COHOST" || active)) throw new StoreConflictError("The account already has a provider role.");
         if (existingRole === "COHOST") {
-          await client.query("UPDATE provider_memberships SET active=true,updated_at=clock_timestamp() WHERE provider_id=$1 AND niho_user_id=$2", [actor.providerId, target]);
+          await client.query("UPDATE provider_memberships SET active=true,updated_at=clock_timestamp() WHERE provider_id=$1 AND member_identity_id=$2", [actor.providerId, target]);
         } else {
           await client.query(
-            `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active,created_at,updated_at)
+            `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active,created_at,updated_at)
              VALUES ($1,$2,'COHOST',true,clock_timestamp(),clock_timestamp())`,
             [actor.providerId, target],
           );
         }
       } else {
         if (existingRole !== "COHOST" || !active) throw new StoreConflictError("Only an active COHOST may be removed.");
-        await client.query("UPDATE provider_memberships SET active=false,updated_at=clock_timestamp() WHERE provider_id=$1 AND niho_user_id=$2 AND role='COHOST'", [actor.providerId, target]);
+        await client.query("UPDATE provider_memberships SET active=false,updated_at=clock_timestamp() WHERE provider_id=$1 AND member_identity_id=$2 AND role='COHOST'", [actor.providerId, target]);
       }
 
       const version = current + 1;

@@ -43,7 +43,7 @@ export function AdminOccurrenceAssignments({ initial }: { initial: readonly Admi
       const response = await fetch(`${API}?providerId=${encodeURIComponent(row.providerId)}&occurrenceId=${encodeURIComponent(row.occurrenceId)}`, { cache: "no-store", credentials: "same-origin" });
       const body = await response.json().catch(() => null) as Detail | null;
       if (!response.ok || !Array.isArray(body?.candidates) || !Array.isArray(body?.history)) throw new Error("detail");
-      setDetail(body); setOpen(key(row)); setSubject(body.candidates[0]?.nihoUserId ?? ""); setReason(""); setFee(row.assignee?.agreedFeeYen?.toString() ?? "");
+      setDetail(body); setOpen(key(row)); setSubject(body.candidates[0]?.identityId ?? ""); setReason(""); setFee(row.assignee?.agreedFeeYen?.toString() ?? "");
     } catch { setError("履歴と候補を読み込めませんでした。もう一度お試しください。"); }
     finally { setBusy(false); }
   }
@@ -99,15 +99,15 @@ export function AdminOccurrenceAssignments({ initial }: { initial: readonly Admi
             {row.status === "OPEN" ? <div className="grid gap-2 sm:grid-cols-2">
               <label className="text-xs font-extrabold text-ink-soft">だれについて記録するか
                 <select value={subject} onChange={(event) => setSubject(event.target.value)} className="mt-1 block w-full rounded-lg border border-line-strong px-3 py-2 text-sm font-normal">
-                  {detail.candidates.map((person) => <option key={person.nihoUserId} value={person.nihoUserId}>{person.label}{person.kind === "OPERATOR" ? "（商品の運営者）" : ""}</option>)}
+                  {detail.candidates.map((person) => <option key={person.identityId} value={person.identityId}>{person.label}{person.kind === "OPERATOR" ? "（商品の運営者）" : ""}</option>)}
                 </select>
               </label>
               <label className="text-xs font-extrabold text-ink-soft">連絡の方法やひとこと（任意）
                 <input value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} className="mt-1 block w-full rounded-lg border border-line-strong px-3 py-2 text-sm font-normal" />
               </label>
               <div className="flex flex-wrap gap-2 sm:col-span-2">
-                <button type="button" className={BUTTON} disabled={busy || !subject} onClick={() => void send(row, { action: "CLAIM", subjectNihoUserId: subject, reason }, "担当として記録しました。")}>この人が対応すると記録</button>
-                <button type="button" className={BUTTON} disabled={busy || !subject} onClick={() => void send(row, { action: "DECLINE", subjectNihoUserId: subject, reason }, "行けないと記録しました。")}>この人は行けないと記録</button>
+                <button type="button" className={BUTTON} disabled={busy || !subject} onClick={() => void send(row, { action: "CLAIM", subjectIdentityId: subject, reason }, "担当として記録しました。")}>この人が対応すると記録</button>
+                <button type="button" className={BUTTON} disabled={busy || !subject} onClick={() => void send(row, { action: "DECLINE", subjectIdentityId: subject, reason }, "行けないと記録しました。")}>この人は行けないと記録</button>
               </div>
             </div> : <div className="space-y-2">
               <label className="block text-xs font-extrabold text-ink-soft">合意した額（円・空欄は未設定）。計算・送金はしません。

@@ -13,18 +13,18 @@ describe("PostgreSQL shared inventory", { skip: databaseUrl === undefined }, () 
   it("serializes private groups and shared resources while keeping legacy seats and durable reconciliation", async () => {
     const db = await createIsolatedDatabase(databaseUrl, "shared_inventory", { max: 8 });
     const pool = db.pool;
-    const actor = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
-    const otherActor = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
+    const actor = { providerId: "provider-a", actorId: "owner-a" } as const;
+    const otherActor = { providerId: "provider-b", actorId: "owner-b" } as const;
     let sequence = 1;
     const nextCommand = () => command(sequence++);
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
       await pool.query(
-        `INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES
+        `INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES
           ('provider-a','owner-a','OWNER'),('provider-a','editor-a','EDITOR'),('provider-b','owner-b','OWNER')`,
       );
       const store = new ExperienceStore(pool);
-      const createProduct = async (id: string, provider: { readonly providerId: string; readonly nihoUserId: string } = actor) => store.createProduct(provider, {
+      const createProduct = async (id: string, provider: { readonly providerId: string; readonly actorId: string } = actor) => store.createProduct(provider, {
         id, slug: id, status: "PUBLISHED", publicTitle: `Synthetic ${id}`, content: {}, currency: "JPY", unitAmount: 1000,
         cancellationTermsRef: "synthetic-terms", sellerNihoAccountRef: "synthetic-seller",
         stripeConnectAccountRef: `acct_${provider.providerId}`, sellerDisplayName: "Synthetic Seller",
@@ -201,7 +201,7 @@ describe("PostgreSQL shared inventory", { skip: databaseUrl === undefined }, () 
         now: () => runtimeNow,
         supportedAdapters: { "Synthetic/browser-v1@1": { canObserve: true, canClose: true, canOpen: true } },
       });
-      const admin = { nihoUserId: "synthetic-admin" };
+      const admin = { actorId: "synthetic-admin" };
       const account = await runtime.createExternalAccount(admin, {
         id: "account-a", providerId: actor.providerId, site: "Synthetic", externalAccountId: "synthetic-account",
         displayName: "Synthetic account", operatingModel: 2, active: true, delegatedUntilUtc: "2099-02-01T00:00:00.000Z",

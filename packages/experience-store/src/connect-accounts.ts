@@ -111,16 +111,16 @@ function snapshotFromRow(row: DbRow): ConnectAccountSnapshot | null {
 function validActor(actor: HostActor): void {
   if (typeof actor?.providerId !== "string") throw new StoreValidationError("actor.providerId must be a stable 1-256 character identifier.");
   assertStoreIdentifier(actor.providerId, "actor.providerId");
-  if (!isHostAccountId(actor.nihoUserId)) throw new StoreAccessDeniedError();
+  if (!isHostAccountId(actor.actorId)) throw new StoreAccessDeniedError();
 }
 
 async function requireHostAccountOwner(client: PoolClient, actor: HostActor): Promise<void> {
   const owner = await client.query(
     `SELECT 1 FROM provider_memberships membership
-       JOIN host_accounts account ON account.id=membership.niho_user_id AND account.status='ACTIVE'
-      WHERE membership.provider_id=$1 AND membership.niho_user_id=$2 AND membership.active=true AND membership.role='OWNER'
+       JOIN host_accounts account ON account.id=membership.member_identity_id AND account.status='ACTIVE'
+      WHERE membership.provider_id=$1 AND membership.member_identity_id=$2 AND membership.active=true AND membership.role='OWNER'
       FOR SHARE OF membership,account`,
-    [actor.providerId, actor.nihoUserId],
+    [actor.providerId, actor.actorId],
   );
   if ((owner.rowCount ?? 0) === 0) throw new StoreAccessDeniedError();
 }
@@ -260,7 +260,7 @@ export class ExperienceConnectAccounts {
          VALUES ($1::uuid,$2,$5,$3::jsonb,$4)
          ON CONFLICT (provider_id,purpose) WHERE retired_at IS NULL DO NOTHING
          RETURNING ${COLUMNS}`,
-        [id, actor.providerId, JSON.stringify(input.creationParams), actor.nihoUserId, purpose],
+        [id, actor.providerId, JSON.stringify(input.creationParams), actor.actorId, purpose],
       );
       if (inserted.rows[0]) return { account: accountFromRow(inserted.rows[0]), created: true };
       const existing = await client.query<DbRow>(

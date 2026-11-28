@@ -31,7 +31,7 @@ const BOOKING = "0f8fad5b-d9cb-469f-a165-708677289501";
 const REFUND_ID = "7f1c2b9e-3a4d-4c5e-8f70-112233445566";
 const COMMAND = "00000000-0000-4000-8000-000000000221";
 const SNAPSHOT = "a".repeat(64);
-const ACTOR = { nihoUserId: "admin-a" };
+const ACTOR = { actorId: "admin-a" };
 const SUBMISSION = {
   refundId: REFUND_ID, publicBookingId: BOOKING, connectedAccountId: "acct_SampleA0001", stripePaymentRef: "pi_SampleA0001",
   kind: "PARTIAL", amount: 3000, currency: "JPY", refundApplicationFee: true,
@@ -88,7 +88,7 @@ describe("Admin site bookings BFF", () => {
     mocks.load.mockResolvedValue({ status: "ok", kind: "experience", actor: { id: admin, displayName: "admin.sample@niho.life" }, session: { kind: "experience" } });
     const response = await POST(post({ action: "RESOLVE_PAYMENT_REVIEW", commandId: COMMAND, expectedSnapshot: SNAPSHOT, publicBookingId: BOOKING }));
     expect(response.status).toBe(200);
-    expect(mocks.store.resolvePaymentReview).toHaveBeenCalledWith({ nihoUserId: admin }, BOOKING, { commandId: COMMAND, expectedSnapshot: SNAPSHOT });
+    expect(mocks.store.resolvePaymentReview).toHaveBeenCalledWith({ actorId: admin }, BOOKING, { commandId: COMMAND, expectedSnapshot: SNAPSHOT });
   });
 
   it("answers requests, resolves late payments and retries or closes refunds", async () => {

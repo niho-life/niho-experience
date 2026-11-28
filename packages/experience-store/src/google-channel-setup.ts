@@ -18,7 +18,7 @@ export interface GoogleChannelSetupSecretSnapshot {
   readonly record: GoogleChannelSetupRecord;
   readonly providerId: string;
   readonly accountId: string;
-  readonly createdByNihoUserId: string;
+  readonly createdByActorId: string;
   readonly operationNonce: string;
   readonly expectedMappingVersion: number;
   readonly accountVersion: number;
@@ -71,7 +71,7 @@ function record(row: JournalRow, override?: GoogleChannelSetupPhase): GoogleChan
   };
 }
 function assertActor(actor: HostActor): void {
-  if (!actor.providerId || !actor.nihoUserId || actor.calendarScope === "OPERATOR" || actor.calendarRoleCeiling !== "OWNER") {
+  if (!actor.providerId || !actor.actorId || actor.calendarScope === "OPERATOR" || actor.calendarRoleCeiling !== "OWNER") {
     throw new StoreAccessDeniedError();
   }
 }
@@ -83,7 +83,7 @@ function sameSnapshot(row: JournalRow, snapshot: GoogleChannelSetupSecretSnapsho
     && String(row.listing_id) === snapshot.record.listingId
     && String(row.account_id) === snapshot.accountId
     && String(row.command_id) === snapshot.record.commandId
-    && String(row.created_by_niho_user_id) === snapshot.createdByNihoUserId
+    && String(row.created_by_actor_id) === snapshot.createdByActorId
     && String(row.operation_nonce) === snapshot.operationNonce
     && integer(row.expected_mapping_version) === snapshot.expectedMappingVersion
     && integer(row.account_version) === snapshot.accountVersion
@@ -105,10 +105,10 @@ export class GoogleChannelSetupRepository {
     assertActor(actor);
     const allowed = await client.query(
       `SELECT 1 FROM provider_google_connections c
-        JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+        JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
           AND m.active=true AND m.role='OWNER'
-       WHERE c.provider_id=$1 AND c.connected_by_niho_user_id=$2 FOR SHARE OF c,m`,
-      [actor.providerId, actor.nihoUserId],
+       WHERE c.provider_id=$1 AND c.connected_by_actor_id=$2 FOR SHARE OF c,m`,
+      [actor.providerId, actor.actorId],
     );
     if (!allowed.rows[0]) throw new StoreAccessDeniedError();
   }
@@ -119,18 +119,18 @@ export class GoogleChannelSetupRepository {
       `SELECT l.account_id,l.mapping_version,l.active AS listing_active,l.adapter,l.adapter_version,l.connection_mode,
               a.site,a.external_account_id,l.external_product_id,l.external_option_id,
               a.active AS account_active,a.revoked_at,a.delegated_until,a.version AS account_version,
-              p.public_title,c.connection_generation,c.encrypted_refresh_token,c.granted_scopes,c.connected_by_niho_user_id
+              p.public_title,c.connection_generation,c.encrypted_refresh_token,c.granted_scopes,c.connected_by_actor_id
          FROM channel_listings l
          JOIN channel_external_accounts a ON a.provider_id=l.provider_id AND a.id=l.account_id
          JOIN experience_products p ON p.provider_id=l.provider_id AND p.id=l.product_id
          JOIN provider_google_connections c ON c.provider_id=l.provider_id
          JOIN provider_memberships actor_membership ON actor_membership.provider_id=l.provider_id
-          AND actor_membership.niho_user_id=$3 AND actor_membership.active=true AND actor_membership.role='OWNER'
+          AND actor_membership.member_identity_id=$3 AND actor_membership.active=true AND actor_membership.role='OWNER'
         WHERE l.provider_id=$1 AND l.id=$2${lock ? " FOR UPDATE OF l,a,c FOR SHARE OF p,actor_membership" : ""}`,
-      [actor.providerId, listingId, actor.nihoUserId],
+      [actor.providerId, listingId, actor.actorId],
     );
     const row = result.rows[0];
-    if (!row || row.connected_by_niho_user_id !== actor.nihoUserId) throw new StoreAccessDeniedError();
+    if (!row || row.connected_by_actor_id !== actor.actorId) throw new StoreAccessDeniedError();
     if (row.site !== "Airbnb" || row.adapter !== "airbnb-google-busy" || row.adapter_version !== "1"
       || row.connection_mode !== "GOOGLE" || row.account_active !== true || row.listing_active !== true
       || typeof row.external_account_id !== "string" || !/^[1-9]\d{0,127}$/.test(row.external_account_id)
@@ -148,7 +148,7 @@ export class GoogleChannelSetupRepository {
   #snapshot(row: JournalRow, authority: AuthorityRow, canCreate: boolean): GoogleChannelSetupSecretSnapshot {
     return {
       record: record(row), providerId: String(row.provider_id), accountId: String(row.account_id),
-      createdByNihoUserId: String(row.created_by_niho_user_id), operationNonce: String(row.operation_nonce),
+      createdByActorId: String(row.created_by_actor_id), operationNonce: String(row.operation_nonce),
       expectedMappingVersion: integer(row.expected_mapping_version), accountVersion: integer(row.account_version),
       connectionGeneration: integer(row.connection_generation), grantedScopesDigest: row.granted_scopes_digest,
       encryptedRefreshToken: authority.encrypted_refresh_token, grantedScopes: authority.granted_scopes, canCreate,
@@ -157,7 +157,7 @@ export class GoogleChannelSetupRepository {
 
   #authorityMatches(row: JournalRow, authority: AuthorityRow, actor: HostActor): boolean {
     return String(row.account_id) === authority.account_id
-      && String(row.created_by_niho_user_id) === actor.nihoUserId
+      && String(row.created_by_actor_id) === actor.actorId
       && integer(row.expected_mapping_version) === integer(authority.mapping_version)
       && integer(row.account_version) === integer(authority.account_version)
       && integer(row.connection_generation) === integer(authority.connection_generation)
@@ -179,7 +179,7 @@ export class GoogleChannelSetupRepository {
       if (prior.rows[0]) {
         const row = prior.rows[0];
         if (String(row.request_fingerprint) !== requestFingerprint || String(row.listing_id) !== input.listingId
-          || String(row.created_by_niho_user_id) !== actor.nihoUserId) throw new StoreConflictError("Command ID was reused with different setup input.");
+          || String(row.created_by_actor_id) !== actor.actorId) throw new StoreConflictError("Command ID was reused with different setup input.");
         const currentReady = row.phase !== "READY_FOR_CONNECTION" || (this.#authorityMatches(row, authority, actor)
           && Boolean((await client.query(
             `SELECT 1 FROM google_channel_output_bindings
@@ -205,10 +205,10 @@ export class GoogleChannelSetupRepository {
       const operationNonce = randomUUID();
       const inserted = await client.query<JournalRow>(
         `INSERT INTO google_channel_setup_journals
-          (provider_id,command_id,listing_id,account_id,request_fingerprint,created_by_niho_user_id,operation_nonce,
+          (provider_id,command_id,listing_id,account_id,request_fingerprint,created_by_actor_id,operation_nonce,
            expected_mapping_version,account_version,connection_generation,granted_scopes_digest,calendar_summary,phase)
          VALUES ($1,$2::uuid,$3,$4,$5,$6,$7::uuid,$8,$9,$10,$11,$12,'PREPARING') RETURNING *`,
-        [actor.providerId, input.commandId, input.listingId, authority.account_id, requestFingerprint, actor.nihoUserId,
+        [actor.providerId, input.commandId, input.listingId, authority.account_id, requestFingerprint, actor.actorId,
           operationNonce, input.expectedMappingVersion, authority.account_version, authority.connection_generation,
           scopesDigest(authority.granted_scopes), summary],
       );
@@ -228,7 +228,7 @@ export class GoogleChannelSetupRepository {
         "SELECT * FROM google_channel_setup_journals WHERE provider_id=$1 AND command_id=$2::uuid FOR UPDATE",
         [actor.providerId, input.commandId],
       )).rows[0];
-      if (!row || row.listing_id !== input.listingId || row.created_by_niho_user_id !== actor.nihoUserId
+      if (!row || row.listing_id !== input.listingId || row.created_by_actor_id !== actor.actorId
         || row.request_fingerprint !== fingerprint(actor.providerId, input.listingId, input.expectedMappingVersion)) {
         throw new StoreConflictError("Google setup preparation does not match the command.");
       }
@@ -238,8 +238,8 @@ export class GoogleChannelSetupRepository {
         `UPDATE google_channel_setup_journals
             SET operation_nonce=$3::uuid,phase='FAILED_BEFORE_CREATE',failure_reason='PREPARATION_CANCELLED',updated_at=clock_timestamp()
           WHERE provider_id=$1 AND command_id=$2::uuid AND operation_nonce=$4::uuid AND phase='PREPARING'
-            AND listing_id=$5 AND created_by_niho_user_id=$6 AND request_fingerprint=$7 RETURNING *`,
-        [actor.providerId, input.commandId, randomUUID(), row.operation_nonce, input.listingId, actor.nihoUserId, row.request_fingerprint],
+            AND listing_id=$5 AND created_by_actor_id=$6 AND request_fingerprint=$7 RETURNING *`,
+        [actor.providerId, input.commandId, randomUUID(), row.operation_nonce, input.listingId, actor.actorId, row.request_fingerprint],
       );
       if (!updated.rows[0]) throw new StoreConflictError("Google setup preparation recovery was fenced.");
       return record(updated.rows[0]);
@@ -259,7 +259,7 @@ export class GoogleChannelSetupRepository {
       const row = found.rows[0];
       if (!row) return null;
       if (row.phase === "PREPARING" || (row.phase === "FAILED_BEFORE_CREATE" && row.failure_reason === "PREPARATION_CANCELLED")) {
-        if (row.created_by_niho_user_id !== actor.nihoUserId) throw new StoreAccessDeniedError();
+        if (row.created_by_actor_id !== actor.actorId) throw new StoreAccessDeniedError();
         return record(row);
       }
       const authority = await this.#authority(client, actor, listingId, false);
@@ -277,7 +277,7 @@ export class GoogleChannelSetupRepository {
   async markCreating(snapshot: GoogleChannelSetupSecretSnapshot): Promise<void> {
     await transaction(this.#pool, async (client) => {
       await lockProviderInventory(client, snapshot.providerId);
-      const actor: HostActor = { providerId: snapshot.providerId, nihoUserId: snapshot.createdByNihoUserId, calendarRoleCeiling: "OWNER" };
+      const actor: HostActor = { providerId: snapshot.providerId, actorId: snapshot.createdByActorId, calendarRoleCeiling: "OWNER" };
       const authority = await this.#authority(client, actor, snapshot.record.listingId, true);
       const journal = await client.query<JournalRow>(
         "SELECT * FROM google_channel_setup_journals WHERE provider_id=$1 AND command_id=$2::uuid FOR UPDATE",
@@ -289,10 +289,10 @@ export class GoogleChannelSetupRepository {
       }
       const updated = await client.query(
         `UPDATE google_channel_setup_journals SET phase='CREATING',updated_at=clock_timestamp()
-          WHERE provider_id=$1 AND listing_id=$2 AND command_id=$3::uuid AND created_by_niho_user_id=$4
+          WHERE provider_id=$1 AND listing_id=$2 AND command_id=$3::uuid AND created_by_actor_id=$4
             AND operation_nonce=$5::uuid AND phase='PREPARING' AND expected_mapping_version=$6
             AND account_version=$7 AND connection_generation=$8 AND granted_scopes_digest=$9`,
-        [snapshot.providerId, snapshot.record.listingId, snapshot.record.commandId, snapshot.createdByNihoUserId,
+        [snapshot.providerId, snapshot.record.listingId, snapshot.record.commandId, snapshot.createdByActorId,
           snapshot.operationNonce, snapshot.expectedMappingVersion, snapshot.accountVersion,
           snapshot.connectionGeneration, snapshot.grantedScopesDigest],
       );
@@ -305,7 +305,7 @@ export class GoogleChannelSetupRepository {
     return transaction(this.#pool, async (client) => {
       await lockProviderInventory(client, snapshot.providerId);
       await lockGoogleCalendarUsage(client, [calendarId]);
-      const actor: HostActor = { providerId: snapshot.providerId, nihoUserId: snapshot.createdByNihoUserId, calendarRoleCeiling: "OWNER" };
+      const actor: HostActor = { providerId: snapshot.providerId, actorId: snapshot.createdByActorId, calendarRoleCeiling: "OWNER" };
       const authority = await this.#authority(client, actor, snapshot.record.listingId, true);
       const journal = await client.query<JournalRow>(
         "SELECT * FROM google_channel_setup_journals WHERE provider_id=$1 AND command_id=$2::uuid FOR UPDATE",
@@ -333,10 +333,10 @@ export class GoogleChannelSetupRepository {
       const updated = await client.query<JournalRow>(
         `UPDATE google_channel_setup_journals
             SET phase='READY_FOR_CONNECTION',created_calendar_id=$10,failure_reason=NULL,updated_at=clock_timestamp()
-          WHERE provider_id=$1 AND listing_id=$2 AND command_id=$3::uuid AND created_by_niho_user_id=$4
+          WHERE provider_id=$1 AND listing_id=$2 AND command_id=$3::uuid AND created_by_actor_id=$4
             AND operation_nonce=$5::uuid AND phase='CREATING' AND expected_mapping_version=$6
             AND account_version=$7 AND connection_generation=$8 AND granted_scopes_digest=$9 RETURNING *`,
-        [snapshot.providerId, snapshot.record.listingId, snapshot.record.commandId, snapshot.createdByNihoUserId,
+        [snapshot.providerId, snapshot.record.listingId, snapshot.record.commandId, snapshot.createdByActorId,
           snapshot.operationNonce, snapshot.expectedMappingVersion, snapshot.accountVersion,
           snapshot.connectionGeneration, snapshot.grantedScopesDigest, calendarId],
       );
@@ -360,10 +360,10 @@ export class GoogleChannelSetupRepository {
       await lockProviderInventory(client, snapshot.providerId);
       const updated = await client.query<JournalRow>(
         `UPDATE google_channel_setup_journals SET phase=$10,failure_reason=$11,updated_at=clock_timestamp()
-          WHERE provider_id=$1 AND listing_id=$2 AND command_id=$3::uuid AND created_by_niho_user_id=$4
+          WHERE provider_id=$1 AND listing_id=$2 AND command_id=$3::uuid AND created_by_actor_id=$4
             AND operation_nonce=$5::uuid AND phase=$6 AND expected_mapping_version=$7
             AND account_version=$8 AND connection_generation=$9 AND granted_scopes_digest=$12 RETURNING *`,
-        [snapshot.providerId, snapshot.record.listingId, snapshot.record.commandId, snapshot.createdByNihoUserId,
+        [snapshot.providerId, snapshot.record.listingId, snapshot.record.commandId, snapshot.createdByActorId,
           snapshot.operationNonce, from, snapshot.expectedMappingVersion, snapshot.accountVersion,
           snapshot.connectionGeneration, to, reason, snapshot.grantedScopesDigest],
       );
@@ -383,10 +383,10 @@ export class GoogleChannelSetupRepository {
   async saveRotatedRefreshToken(snapshot: GoogleChannelSetupSecretSnapshot, encryptedRefreshToken: string): Promise<boolean> {
     const updated = await this.#pool.query(
       `UPDATE provider_google_connections c SET encrypted_refresh_token=$4,updated_at=clock_timestamp()
-        WHERE c.provider_id=$1 AND c.connection_generation=$2 AND c.connected_by_niho_user_id=$3
+        WHERE c.provider_id=$1 AND c.connection_generation=$2 AND c.connected_by_actor_id=$3
           AND EXISTS (SELECT 1 FROM provider_memberships m WHERE m.provider_id=c.provider_id
-            AND m.niho_user_id=$3 AND m.active=true AND m.role='OWNER')`,
-      [snapshot.providerId, snapshot.connectionGeneration, snapshot.createdByNihoUserId, encryptedRefreshToken],
+            AND m.member_identity_id=$3 AND m.active=true AND m.role='OWNER')`,
+      [snapshot.providerId, snapshot.connectionGeneration, snapshot.createdByActorId, encryptedRefreshToken],
     );
     return updated.rowCount === 1;
   }

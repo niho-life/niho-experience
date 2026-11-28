@@ -21,7 +21,7 @@ describe("legacy Guide ops import", { skip: databaseUrl === undefined ? "TEST_DA
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-import')");
       await pool.query(
-        `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active)
+        `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active)
          VALUES ('provider-import','owner-import','OWNER',true),
                 ('provider-import','editor-import','EDITOR',true)`,
       );
@@ -36,7 +36,7 @@ describe("legacy Guide ops import", { skip: databaseUrl === undefined ? "TEST_DA
       const experiencePublication = await pool.query<{ id: string }>(
         `INSERT INTO experience_product_publications
            (provider_id,product_id,draft_version,slug,public_title,content,currency,unit_amount,cancellation_terms_ref,
-            seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_niho_user_id,sale_terms_version,sale_terms_snapshot)
+            seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_actor_id,sale_terms_version,sale_terms_snapshot)
          VALUES ('provider-import','dinner',1,'kamakura-community-dinner','Synthetic dinner','{}','JPY',5000,
                  'synthetic-terms','synthetic-seller','acct_SyntheticImport','Synthetic Seller','synthetic-v1','owner-import',1,'{"fixture":true}'::jsonb)
          RETURNING id::text`,
@@ -107,7 +107,7 @@ describe("legacy Guide ops import", { skip: databaseUrl === undefined ? "TEST_DA
         (error: unknown) => error instanceof LegacyGuideImportError && /exists but is inactive/.test(error.message),
       );
       await pool.query("UPDATE guide_categories SET active=true WHERE slug='evenings'");
-      await pool.query("UPDATE provider_memberships SET active=false WHERE niho_user_id='owner-import'");
+      await pool.query("UPDATE provider_memberships SET active=false WHERE member_identity_id='owner-import'");
       await assert.rejects(
         () => importLegacyGuide(pool, { ...input, dryRun: false }),
         (error: unknown) => error instanceof LegacyGuideImportError && /current active OWNER/.test(error.message),

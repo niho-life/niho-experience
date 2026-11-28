@@ -30,7 +30,7 @@ const AGREEMENT = "niho-support-synthetic-v1";
 const CONSENT = "publication-niho-support-synthetic-v1";
 const SELLER = { legalName: "Synthetic NIHO Seller KK", disclosureUrl: "https://travel-stg.example.test/legal", sellerRef: "niho-support-seller-synthetic", platformAccountId: PLATFORM };
 const CHECKS = { manuscriptReady: true, photosReady: true } as const;
-const ADMIN = { nihoUserId: "admin-niho-support-routing" } as const;
+const ADMIN = { actorId: "admin-niho-support-routing" } as const;
 const emptyQuestions = createHash("sha256").update("[]").digest("hex");
 const manuscript = {
   lead: "A synthetic lead.", description: "A synthetic description.", facts: { language: "English" },
@@ -54,10 +54,10 @@ async function owner(pool: Pool, providerId: string, email: string): Promise<Hos
   await seedNotificationAddresses(pool, hostAccountId);
   await pool.query(
     `INSERT INTO experience_provider_public_profiles
-       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_niho_user_id)
+       (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,consent_source,consented_by_host_account_id,consented_by_admin_actor_id)
      VALUES ($1,'合成の主催者','Synthetic Host','PERSON','host-terms-synthetic-v1',clock_timestamp(),'OWNER',$2,NULL) ON CONFLICT DO NOTHING`,
     [providerId, hostAccountId]);
-  return { providerId, nihoUserId: hostAccountId };
+  return { providerId, actorId: hostAccountId };
 }
 
 /** An open product on NIHO support (when `support`), or one with no sales plan at all (the host-handled baseline). */
@@ -216,7 +216,7 @@ describe("a booking on NIHO support: messages, cancellation, refunds", { skip },
       const cancelled = await cancellations.cancelAsSupport(ADMIN, booking.publicBookingId, { commandId: randomUUID(), expectedSnapshot: preview.expectedSnapshot, reason: "GUEST_REQUEST", refund: { kind: "FULL" } });
       assert.equal(cancelled.outcome, "CANCELLED");
       assert.deepEqual([cancelled.refunds[0]?.chargeMode, cancelled.refunds[0]?.refundApplicationFee], ["PLATFORM", false]);
-      await assert.rejects(cancellations.cancelAsSupport({ nihoUserId: "" }, booking.publicBookingId, { commandId: randomUUID(), expectedSnapshot: preview.expectedSnapshot, reason: "GUEST_REQUEST", refund: { kind: "FULL" } }));
+      await assert.rejects(cancellations.cancelAsSupport({ actorId: "" }, booking.publicBookingId, { commandId: randomUUID(), expectedSnapshot: preview.expectedSnapshot, reason: "GUEST_REQUEST", refund: { kind: "FULL" } }));
     });
   });
 });

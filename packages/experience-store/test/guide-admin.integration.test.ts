@@ -1,22 +1,16 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import { GuideAdminRepository } from "../src/guide-admin.ts";
 import { GuideRepository } from "../src/guides.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const baseMigrations = [
-  "0001_experience_store.sql",
-  "0002_google_oauth.sql",
-  "0003_google_busy_coverage.sql",
-  "0004_host_push_subscriptions.sql",
-  "0005_guide_cms.sql",
-] as const;
+const migrationsUrl = new URL("../migrations/", import.meta.url);
 
 const command = (suffix: string) => ({
   idempotencyKey: `00000000-0000-4000-8000-${suffix.padStart(12, "0")}`,
-  actorNihoUserId: "admin-synthetic",
+  actorId: "admin-synthetic",
 });
 
 describe("PostgreSQL guide administration", { skip: databaseUrl === undefined }, () => {
@@ -27,18 +21,21 @@ describe("PostgreSQL guide administration", { skip: databaseUrl === undefined },
     const pool = new Pool({ connectionString: databaseUrl, max: 4, options: `-c search_path=${schema}` });
     try {
       await pool.query(`CREATE SCHEMA ${quotedSchema}`);
-      for (const name of baseMigrations) {
-        await pool.query(await readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
+      const names = (await readdir(migrationsUrl)).filter((name) => /^\d{4}.*\.sql$/.test(name)).sort();
+      for (const name of names) {
+        if (name === "0012_guide_admin.sql") {
+          // Seed the original 0005 grant before 0012 and later migrations evolve its schema.
+          await pool.query(
+            `INSERT INTO guide_writer_grants (niho_user_id, granted_by_niho_user_id)
+             VALUES ('writer-legacy','admin-legacy')`,
+          );
+          await pool.query(
+            `INSERT INTO guide_categories (slug, label_en, label_ja, display_order, active)
+             VALUES ('legacy','Legacy','旧',20,false)`,
+          );
+        }
+        await pool.query(await readFile(new URL(name, migrationsUrl), "utf8"));
       }
-      await pool.query(
-        `INSERT INTO guide_writer_grants (niho_user_id, granted_by_niho_user_id)
-         VALUES ('writer-legacy','admin-legacy')`,
-      );
-      await pool.query(
-        `INSERT INTO guide_categories (slug, label_en, label_ja, display_order, active)
-         VALUES ('legacy','Legacy','旧',20,false)`,
-      );
-      await pool.query(await readFile(new URL("../migrations/0012_guide_admin.sql", import.meta.url), "utf8"));
 
       const admin = new GuideAdminRepository(pool);
       assert.deepEqual(await admin.getWriterGrant("writer-missing"), {

@@ -138,11 +138,8 @@ export async function lookupNihoIdentity(accessToken: string): Promise<NihoIdent
 }
 
 export type ProvidersLoad =
-  /**
-   * `nihoUserId` is the identity the experience DB's `*_niho_user_id` columns hold for this person: the NIHO user ID
-   * with the NIHO login, the Experience host account ID (`hst_` + 32 hex) with host accounts (ADR 0003).
-   */
-  | { status: "ok"; nihoUserId: string; providers: HostProvider[] }
+  /** The authenticated actor ID can be a NIHO identity or an Experience host-account ID. */
+  | { status: "ok"; actorId: string; providers: HostProvider[] }
   | { status: "signed-out" }
   /** The NIHO Web access token is (nearly) expired: the browser refreshes, then reloads. */
   | { status: "refresh" }
@@ -193,7 +190,7 @@ export async function loadHostProvidersFresh(): Promise<ProvidersLoad> {
   if (session.kind === "experience") {
     try {
       const providers = await listExperienceHostProviders(session);
-      return providers ? { status: "ok", nihoUserId: session.hostAccountId, providers } : { status: "error" };
+      return providers ? { status: "ok", actorId: session.hostAccountId, providers } : { status: "error" };
     } catch {
       return { status: "error" };
     }
@@ -223,8 +220,8 @@ export async function loadHostProvidersFresh(): Promise<ProvidersLoad> {
         legacyProviderId: provider.id,
         displayName: provider.displayName,
         memberRole: session.mockScenario === "cohost" && provider.id === "sample-provider-kitchen" ? "COHOST" as const : provider.memberRole,
+        actorId: identityResult.data.nihoUserId,
         singleMember: provider.memberRole === "OWNER" && session.mockScenario !== "cohost",
-        nihoUserId: identityResult.data.nihoUserId,
         kind: provider.kind,
         bio: provider.bio,
         sellerDisclosureUrl: provider.sellerDisclosureUrl,
@@ -232,7 +229,7 @@ export async function loadHostProvidersFresh(): Promise<ProvidersLoad> {
         consentVersion: provider.consentVersion,
         paymentReuseSourceSpotId: provider.paymentReuseSourceSpotId,
       })));
-      return { status: "ok", nihoUserId: identityResult.data.nihoUserId, providers };
+      return { status: "ok", actorId: identityResult.data.nihoUserId, providers };
     }
     const repository = experiencePublicationRepository();
     if (!repository) return { status: "error" };
@@ -250,10 +247,10 @@ export async function loadHostProvidersFresh(): Promise<ProvidersLoad> {
       legacyProviderId: member.legacyProviderId,
       displayName: member.providerDisplayName,
       memberRole: member.memberRole,
+      actorId: identityResult.data.nihoUserId,
       ...(member.singleMember === undefined ? {} : { singleMember: member.singleMember }),
-      nihoUserId: identityResult.data.nihoUserId,
     })));
-    return { status: "ok", nihoUserId: identityResult.data.nihoUserId, providers };
+    return { status: "ok", actorId: identityResult.data.nihoUserId, providers };
   } catch {
     // A misconfigured origin or an unusable token: show the error state, never the token.
     return { status: "error" };

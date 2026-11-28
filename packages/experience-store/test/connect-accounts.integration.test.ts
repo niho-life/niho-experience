@@ -31,7 +31,7 @@ async function owner(pool: Pool, providerId = PROVIDER, email = "payout-owner@ex
   const granted = await accounts.grantProviderOwner({ providerId, hostAccountId, nowUtc: new Date().toISOString() });
   assert.equal(granted.kind, "granted");
   await seedNotificationAddresses(pool, hostAccountId);
-  return { providerId, nihoUserId: hostAccountId };
+  return { providerId, actorId: hostAccountId };
 }
 
 const facts = (over: Record<string, unknown> = {}) => ({
@@ -70,8 +70,8 @@ describe("experience connect accounts (payout account)", { skip }, () => {
       const actor = await owner(pool);
       const stranger = await owner(pool, "provider-someone-else", "someone@example.test");
       const store = new ExperienceConnectAccounts(pool);
-      await assert.rejects(() => store.reserve({ providerId: PROVIDER, nihoUserId: stranger.nihoUserId }, { creationParams: params }), StoreAccessDeniedError);
-      await assert.rejects(() => store.reserve({ providerId: PROVIDER, nihoUserId: "niho-user-1" }, { creationParams: params }), StoreAccessDeniedError);
+      await assert.rejects(() => store.reserve({ providerId: PROVIDER, actorId: stranger.actorId }, { creationParams: params }), StoreAccessDeniedError);
+      await assert.rejects(() => store.reserve({ providerId: PROVIDER, actorId: "niho-user-1" }, { creationParams: params }), StoreAccessDeniedError);
       await pool.query(
         `INSERT INTO experience_host_seller_profiles (provider_id,legacy_provider_id,provider_display_name,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
          VALUES ($1,'legacy-x','X','seller-x','acct_SyntheticSeller001','X')`, [PROVIDER]);

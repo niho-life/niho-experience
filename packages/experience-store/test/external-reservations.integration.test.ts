@@ -22,7 +22,7 @@ describe("PostgreSQL external reservation ledger", { skip: databaseUrl === undef
     let releasePausedHold = () => {};
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
       for (const [id, slug] of [["tea", "tea"], ["craft", "craft"], ["remote", "remote"], ["empty", "empty"]] as const) {
         await pool.query(
           `INSERT INTO experience_products
@@ -32,8 +32,8 @@ describe("PostgreSQL external reservation ledger", { skip: databaseUrl === undef
         );
       }
       const store = new ExperienceStore(pool);
-      const owner = { providerId: "provider-a", nihoUserId: "owner-a" };
-      const admin = { nihoUserId: "admin-a" };
+      const owner = { providerId: "provider-a", actorId: "owner-a" };
+      const admin = { actorId: "admin-a" };
       const rule = (id: string): ScheduleRule => ({
         id: `${id}-rule`, timeZone: "Asia/Tokyo", startsOn: "2099-01-01", endsOn: "2099-01-10", localStartTime: "10:00",
         durationMinutes: 60, capacity: 4, bookingCutoffMinutes: 0, busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0,

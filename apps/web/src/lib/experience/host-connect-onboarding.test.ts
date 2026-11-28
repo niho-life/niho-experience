@@ -3,7 +3,7 @@ import { StoreAccessDeniedError, StoreConflictError, type ConnectAccountRecord, 
 import { applyAccountUpdated, loadPayoutScreenState, refreshPayoutOnboardingLink, startPayoutOnboarding, type PayoutOnboardingDeps, type PayoutOnboardingStore } from "./host-connect-onboarding";
 
 /* 受取口座の登録 (#710): the flow with a fake store and a stub Stripe. No real Stripe, synthetic data only. */
-const ACTOR = { providerId: "provider-synthetic", nihoUserId: `hst_${"a".repeat(32)}` };
+const ACTOR = { providerId: "provider-synthetic", actorId: `hst_${"a".repeat(32)}` };
 const NOW = new Date("2026-11-28T03:00:00.000Z");
 const ACCOUNT = "acct_SamplePayout0001";
 const LINK = "https://connect.stripe.com/setup/e/acct_SamplePayout0001/abc";
@@ -26,9 +26,9 @@ function fakeStore(initial: ConnectAccountRecord | null = null, options: { selle
   const store: PayoutOnboardingStore = {
     reserve: vi.fn(async (actor, input) => {
       if (options.seller) throw new StoreConflictError("SELLER_EXISTS");
-      if (actor.nihoUserId !== ACTOR.nihoUserId) throw new StoreAccessDeniedError();
+      if (actor.actorId !== ACTOR.actorId) throw new StoreAccessDeniedError();
       if (row) return { account: row, created: false };
-      row = { id: input.id!, providerId: actor.providerId, purpose: input.purpose ?? "PAYOUT", stripeAccountRef: null, creationParams: input.creationParams, createdByHostAccountId: actor.nihoUserId, createdAtUtc: NOW.toISOString(), retiredAtUtc: null };
+      row = { id: input.id!, providerId: actor.providerId, purpose: input.purpose ?? "PAYOUT", stripeAccountRef: null, creationParams: input.creationParams, createdByHostAccountId: actor.actorId, createdAtUtc: NOW.toISOString(), retiredAtUtc: null };
       return { account: row, created: true };
     }),
     recordAccountRef: vi.fn(async (_actor, id, ref) => {
@@ -105,7 +105,7 @@ describe("startPayoutOnboarding", () => {
   it("resumes an unfinished creation with the stored parameters and key (a crash before the ID was written)", async () => {
     const { payoutAccountCreationParams } = await import("@niho-experience/experience-payments");
     const id = "123e4567-e89b-42d3-a456-426614174111";
-    const row: ConnectAccountRecord = { id, providerId: ACTOR.providerId, purpose: "PAYOUT", stripeAccountRef: null, creationParams: payoutAccountCreationParams({ providerId: ACTOR.providerId, creationId: id }) as never, createdByHostAccountId: ACTOR.nihoUserId, createdAtUtc: new Date(NOW.getTime() - 22 * 3600_000).toISOString(), retiredAtUtc: null };
+    const row: ConnectAccountRecord = { id, providerId: ACTOR.providerId, purpose: "PAYOUT", stripeAccountRef: null, creationParams: payoutAccountCreationParams({ providerId: ACTOR.providerId, creationId: id }) as never, createdByHostAccountId: ACTOR.actorId, createdAtUtc: new Date(NOW.getTime() - 22 * 3600_000).toISOString(), retiredAtUtc: null };
     const fake = fakeStore(row);
     const stripe = okStripe();
     stripe.accounts.create.mockImplementation(async (params: { metadata: Record<string, string> }) => stripeAccount({ metadata: params.metadata }));
@@ -116,7 +116,7 @@ describe("startPayoutOnboarding", () => {
 
   it("after 23 hours it looks the account up by its creation id and never creates another", async () => {
     const id = "123e4567-e89b-42d3-a456-426614174222";
-    const old: ConnectAccountRecord = { id, providerId: ACTOR.providerId, purpose: "PAYOUT", stripeAccountRef: null, creationParams: {}, createdByHostAccountId: ACTOR.nihoUserId, createdAtUtc: new Date(NOW.getTime() - 24 * 3600_000).toISOString(), retiredAtUtc: null };
+    const old: ConnectAccountRecord = { id, providerId: ACTOR.providerId, purpose: "PAYOUT", stripeAccountRef: null, creationParams: {}, createdByHostAccountId: ACTOR.actorId, createdAtUtc: new Date(NOW.getTime() - 24 * 3600_000).toISOString(), retiredAtUtc: null };
     const found = fakeStore(old);
     const stripe = okStripe();
     stripe.accounts.list.mockResolvedValue({ data: [stripeAccount({ metadata: { provider_id: ACTOR.providerId, creation_id: id, source: "niho-experience", purpose: "payout" } })], has_more: false });
@@ -136,7 +136,7 @@ describe("startPayoutOnboarding", () => {
     const stripe = okStripe();
     expect(await startPayoutOnboarding(ACTOR, deps(seller.store, stripe))).toEqual({ kind: "failed", outcome: "connectSeller" });
     const other = fakeStore();
-    expect(await startPayoutOnboarding({ ...ACTOR, nihoUserId: `hst_${"b".repeat(32)}` }, deps(other.store, stripe))).toEqual({ kind: "failed", outcome: "connectForbidden" });
+    expect(await startPayoutOnboarding({ ...ACTOR, actorId: `hst_${"b".repeat(32)}` }, deps(other.store, stripe))).toEqual({ kind: "failed", outcome: "connectForbidden" });
     expect(stripe.accounts.create).not.toHaveBeenCalled();
   });
 

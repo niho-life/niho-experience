@@ -13,7 +13,7 @@ export async function countingAgentConsent(client: Pick<PoolClient, "query">, pr
     `SELECT consent.seller_ref,consent.consent_version,consent.consented_at,consent.consented_by_host_account_id
        FROM provider_agent_sales_consents consent
        JOIN provider_memberships membership ON membership.provider_id=consent.provider_id
-        AND membership.niho_user_id=consent.consented_by_host_account_id AND membership.active=true AND membership.role='OWNER'
+        AND membership.member_identity_id=consent.consented_by_host_account_id AND membership.active=true AND membership.role='OWNER'
        JOIN host_accounts account ON account.id=consent.consented_by_host_account_id AND account.status='ACTIVE'
       WHERE consent.provider_id=$1 AND consent.seller_ref=$2 AND consent.revoked_at IS NULL${lock ? " FOR SHARE OF consent" : ""}`,
     [providerId, sellerRef],

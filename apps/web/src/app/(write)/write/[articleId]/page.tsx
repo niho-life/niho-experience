@@ -45,7 +45,7 @@ async function readArticle(context: Awaited<ReturnType<typeof loadWritePageAcces
       context.context.repository.listActiveCategories(),
       context.context.repository.listReadyMediaAssets(context.context.actorId, articleId),
       article.subject.kind === "PROVIDER"
-        ? context.context.products.listProducts({ providerId: article.subject.providerId, nihoUserId: context.context.actorId })
+        ? context.context.products.listProducts({ providerId: article.subject.providerId, actorId: context.context.actorId })
         : writerProducts(context.context.actorId),
     ]);
     return {

@@ -201,7 +201,7 @@ describe("proxy (運営の CLI)", () => {
     expect(response.status).toBe(200);
     const result = await GET(forwarded(request, response));
     expect(result.status).toBe(200);
-    expect(state.repository.adminList).toHaveBeenCalledWith({ nihoUserId: ACTOR });
+    expect(state.repository.adminList).toHaveBeenCalledWith({ actorId: ACTOR });
     expect(state.requests.record).not.toHaveBeenCalled();
   });
 
@@ -219,7 +219,7 @@ describe("proxy (運営の CLI)", () => {
     expect(adminMutationAllowed(incoming)).toBe(true);
     const result = await PUT(incoming);
     expect(result.status).toBe(200);
-    expect(state.repository.adminSave).toHaveBeenCalledWith({ nihoUserId: ACTOR }, body.items);
+    expect(state.repository.adminSave).toHaveBeenCalledWith({ actorId: ACTOR }, body.items);
   });
 
   it("refuses the same operation ID a second time and never reaches the route", async () => {

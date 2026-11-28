@@ -10,14 +10,14 @@ const state = vi.hoisted(() => ({
   selectedHostClient: null as unknown,
   publicationRepository: null as unknown,
   notificationLoad: { status: "preparing" } as import("./notification-settings-server").HostNotificationSettingsLoad,
-  notificationCalls: [] as { providerId: string; nihoUserId: string }[],
+  notificationCalls: [] as { providerId: string; actorId: string }[],
   sessionMode: "niho" as "niho" | "experience" | "none",
 }));
 vi.mock("server-only", () => ({}));
 // The experience DB's 通知 (#109) is its own module; here only what it answers.
 vi.mock("./notification-settings-server", () => ({
   loadNotificationSettings: async (provider: HostProvider) => {
-    state.notificationCalls.push({ providerId: provider.id, nihoUserId: provider.nihoUserId });
+    state.notificationCalls.push({ providerId: provider.id, actorId: provider.actorId });
     return state.notificationLoad;
   },
 }));
@@ -51,7 +51,7 @@ import { MOCK_SALES_PERIOD } from "./mock/sales";
 
 /** A local Experience seller membership joined to synthetic NIHO identity. */
 const provider = (fields: Pick<HostProvider, "id" | "displayName" | "memberRole"> & Partial<HostProvider>): HostProvider => ({
-  nihoUserId: "sample-user",
+  actorId: "sample-user",
   legacyProviderId: "sample-legacy-provider",
   kind: "INDIVIDUAL",
   bio: "",
@@ -154,7 +154,7 @@ describe("loadHostConsoleData", () => {
     expect(state.notificationCalls).toEqual([]);
     const live = await loadHostConsoleData(KITCHEN, { notifications: true });
     expect(live.settings).toMatchObject({ notifications: { email: { addresses: [] }, items }, notificationSource: "live" });
-    expect(state.notificationCalls).toEqual([{ providerId: KITCHEN.id, nihoUserId: "sample-user" }]);
+    expect(state.notificationCalls).toEqual([{ providerId: KITCHEN.id, actorId: "sample-user" }]);
     expect(calls).toEqual([]);
     state.notificationLoad = { status: "error" };
     expect((await loadHostConsoleData(KITCHEN, { notifications: true })).settings.notificationSource).toBe("error");
@@ -167,7 +167,7 @@ describe("loadHostConsoleData", () => {
   it("http: native sessions read notifications, while a missing session is explicitly expired without a synthetic snapshot", async () => {
     state.config.apiMode = "http";
     state.sessionMode = "experience";
-    const nativeOwner = provider({ id: KITCHEN.id, displayName: KITCHEN.displayName, memberRole: "OWNER", nihoUserId: "hst_00000000000000000000000000000001" });
+    const nativeOwner = provider({ id: KITCHEN.id, displayName: KITCHEN.displayName, memberRole: "OWNER", actorId: "hst_00000000000000000000000000000001" });
     state.notificationLoad = { status: "live", items: [{ key: "NEW_REVIEW", enabled: true, locked: false }] };
     expect((await loadHostConsoleData(nativeOwner, { notifications: true })).settings).toMatchObject({ notificationSource: "live", notifications: { email: { addresses: [] } } });
     state.sessionMode = "none";
@@ -300,7 +300,7 @@ describe("loadHostPayout", () => {
         providerId: KITCHEN.id,
         legacyProviderId: KITCHEN.legacyProviderId,
         providerDisplayName: KITCHEN.displayName,
-        sellerNihoAccountRef: KITCHEN.nihoUserId,
+        sellerNihoAccountRef: KITCHEN.actorId,
         stripeConnectAccountRef: "acct_synthetic12345678",
         sellerDisplayName: "Synthetic legal seller",
       } }),

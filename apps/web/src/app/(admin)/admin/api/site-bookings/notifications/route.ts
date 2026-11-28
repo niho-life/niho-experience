@@ -10,12 +10,12 @@ const enabled = () => config.guestBookingEnabled && isAdminHttp();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type CurrentAdmin =
-  | { readonly kind: "ok"; readonly actor: { readonly nihoUserId: string } }
+  | { readonly kind: "ok"; readonly actor: { readonly actorId: string } }
   | { readonly kind: "error"; readonly response: Response };
 
 async function currentAdmin(): Promise<CurrentAdmin> {
   const session = await loadAdminHttpSession();
-  if (session.status === "ok") return { kind: "ok", actor: { nihoUserId: session.actor.id } };
+  if (session.status === "ok") return { kind: "ok", actor: { actorId: session.actor.id } };
   return { kind: "error", response: adminJson({ error: session.status === "error" ? "unavailable" : "unauthenticated" }, session.status === "error" ? 503 : 401) };
 }
 

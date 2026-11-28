@@ -835,12 +835,12 @@ export class HostNotificationOutbox {
          RETURNING provider_id,aggregate_id,payload
        ), mailed AS (
          INSERT INTO outbox_messages (provider_id,aggregate_type,aggregate_id,topic,deduplication_key,payload)
-         SELECT p.provider_id,'host_day_before_summary',p.aggregate_id,$3,'host-mail:day-before-summary:'||p.aggregate_id||':'||md5(m.niho_user_id),
-                p.payload||jsonb_build_object('to',m.niho_user_id)
+         SELECT p.provider_id,'host_day_before_summary',p.aggregate_id,$3,'host-mail:day-before-summary:'||p.aggregate_id||':'||md5(m.member_identity_id),
+                p.payload||jsonb_build_object('to',m.member_identity_id)
            FROM pushed p JOIN provider_memberships m ON m.provider_id=p.provider_id AND m.active AND m.role='OWNER'
-           JOIN host_notification_addresses a ON a.niho_user_id=m.niho_user_id
+           JOIN host_notification_addresses a ON a.host_identity_id=m.member_identity_id
           WHERE COALESCE(a.override_email,a.login_email) IS NOT NULL
-          ORDER BY p.provider_id COLLATE "C",m.niho_user_id COLLATE "C"
+          ORDER BY p.provider_id COLLATE "C",m.member_identity_id COLLATE "C"
          ON CONFLICT (provider_id, deduplication_key) DO NOTHING RETURNING 1
        ) SELECT count(*)::int AS added FROM pushed`,
       [now.toISOString(), HOST_NOTIFICATION_TOPICS.dayBeforeSummary, HOST_MAIL_TOPICS.dayBeforeSummary],

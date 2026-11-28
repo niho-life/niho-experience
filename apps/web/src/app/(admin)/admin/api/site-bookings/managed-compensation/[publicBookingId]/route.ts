@@ -39,7 +39,7 @@ async function contextOf(context: Context) {
   if (loaded.status !== "ok") return { ok: false as const, response: adminJson({ error: loaded.status === "error" ? "unavailable" : "unauthenticated" }, loaded.status === "error" ? 503 : 401) };
   const repository = managedExperienceSalesRepository();
   if (!repository) return { ok: false as const, response: adminJson({ error: "unavailable" }, 503) };
-  return { ok: true as const, publicBookingId, actor: { nihoUserId: loaded.actor.id }, repository };
+  return { ok: true as const, publicBookingId, actor: { actorId: loaded.actor.id }, repository };
 }
 
 export async function GET(request: Request, context: Context): Promise<Response> {

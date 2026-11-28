@@ -358,11 +358,11 @@ function directMemberStatus(row: DbRow, nowUtc: string): string {
 }
 
 /** OPEN cases and those resolved in the last 30 days. No customer data exists to return; external account IDs are omitted. */
-export async function loadConflictCases(db: Pool | PoolClient, providerId: string, viewerNihoUserId: string, now: Date): Promise<readonly ConflictCaseView[]> {
+export async function loadConflictCases(db: Pool | PoolClient, providerId: string, viewerAdminActorId: string, now: Date): Promise<readonly ConflictCaseView[]> {
   const nowUtc = now.toISOString();
   const since = new Date(now.getTime() - ATTENTION_WINDOW_DAYS * 86_400_000).toISOString();
   const cases = await db.query<DbRow>(
-    `SELECT c.id::text,c.product_id,c.occurrence_id,c.status,c.opened_at,c.last_seen_at,c.assignee_niho_user_id,c.acknowledged_at,
+    `SELECT c.id::text,c.product_id,c.occurrence_id,c.status,c.opened_at,c.last_seen_at,c.assignee_admin_actor_id,c.acknowledged_at,
             c.resolved_at,c.resolution,p.public_title,
             COALESCE(so.start_at,(SELECT min(e.source_start_at) FROM external_reservations e
               WHERE e.provider_id=c.provider_id AND e.occurrence_id=c.occurrence_id)) AS occurrence_start_at
@@ -400,7 +400,7 @@ export async function loadConflictCases(db: Pool | PoolClient, providerId: strin
     ...(row.occurrence_start_at === null ? {} : { occurrenceStartAtUtc: isoValue(row, "occurrence_start_at") }),
     status: row.status === "OPEN" ? "OPEN" as const : "RESOLVED" as const,
     openedAtUtc: isoValue(row, "opened_at"), lastSeenAtUtc: isoValue(row, "last_seen_at"),
-    acknowledged: row.acknowledged_at !== null, assignedToMe: row.assignee_niho_user_id === viewerNihoUserId,
+    acknowledged: row.acknowledged_at !== null, assignedToMe: row.assignee_admin_actor_id === viewerAdminActorId,
     ...(row.resolved_at === null ? {} : { resolvedAtUtc: isoValue(row, "resolved_at") }),
     ...(row.resolution === null ? {} : { resolution: String(row.resolution) as ConflictCaseResolution }),
     members: byCase.get(String(row.id)) ?? [],

@@ -65,7 +65,7 @@ export async function resolveProviderContext(
   return {
     ok: true,
     value: {
-      actor: { providerId: membership.providerId, nihoUserId: session.hostAccountId },
+      actor: { providerId: membership.providerId, actorId: session.hostAccountId },
       role: membership.role,
       accountActive: membership.accountActive,
     },

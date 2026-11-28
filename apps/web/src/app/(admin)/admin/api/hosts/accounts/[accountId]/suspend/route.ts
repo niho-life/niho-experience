@@ -14,7 +14,7 @@ export async function POST(request: Request, context: Context) {
   return hostAdminRun(request, { write: true }, async (actor) => {
     const accounts = adminHostAccounts();
     if (!accounts) throw new Error("unavailable");
-    const change = await accounts.suspendHostAccount({ hostAccountId: accountId, actorId: actor.nihoUserId, nowUtc: new Date().toISOString() });
+    const change = await accounts.suspendHostAccount({ hostAccountId: accountId, actorId: actor.actorId, nowUtc: new Date().toISOString() });
     return { hostAccountId: accountId, changed: change === "CHANGED" };
   });
 }

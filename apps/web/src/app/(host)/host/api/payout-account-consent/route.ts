@@ -59,7 +59,7 @@ export async function POST(request: NextRequest) {
   if (resolved.kind !== "ready" || resolved.profile.providerId !== providerId) return back(providerId, "forbidden");
   const { profile } = resolved;
   if (form.values.get("accountLast4") !== profile.stripeConnectAccountRef.slice(-4)) return back(providerId, "changed");
-  const actor = { providerId, nihoUserId: session.hostAccountId };
+  const actor = { providerId, actorId: session.hostAccountId };
 
   try {
     if (action === "consent") {

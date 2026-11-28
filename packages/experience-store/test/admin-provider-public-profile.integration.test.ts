@@ -6,7 +6,7 @@ import { ExperiencePublicationRepository } from "../src/experience-publication.t
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ADMIN = { nihoUserId: "adm_synthetic_provider_identity" } as const;
+const ADMIN = { actorId: "adm_synthetic_provider_identity" } as const;
 
 describe("Admin provider public identity persistence (#507 #378)", { skip: databaseUrl === undefined ? "TEST_DATABASE_URL is not set" : false }, () => {
   it("records consent without creating seller or membership state and keeps media provider-scoped", async () => {
@@ -23,10 +23,10 @@ describe("Admin provider public identity persistence (#507 #378)", { skip: datab
       assert.equal((await db.pool.query("SELECT count(*)::int AS n FROM provider_memberships WHERE provider_id=$1", [profile.providerId])).rows[0]?.n, 0);
       assert.equal((await db.pool.query("SELECT count(*)::int AS n FROM experience_host_seller_profiles WHERE provider_id=$1", [profile.providerId])).rows[0]?.n, 0);
       const stored = (await db.pool.query(
-        "SELECT consented_by_admin_niho_user_id FROM experience_provider_public_profiles WHERE provider_id=$1",
+        "SELECT consented_by_admin_actor_id FROM experience_provider_public_profiles WHERE provider_id=$1",
         [profile.providerId],
       )).rows[0];
-      assert.equal(stored?.consented_by_admin_niho_user_id, ADMIN.nihoUserId);
+      assert.equal(stored?.consented_by_admin_actor_id, ADMIN.actorId);
 
       const assetId = randomUUID();
       const media = await repository.addProviderMediaAsAdmin(ADMIN, profile.providerId, 1, "provider-public-profile-v1", {
@@ -43,11 +43,11 @@ describe("Admin provider public identity persistence (#507 #378)", { skip: datab
       });
       assert.equal(media.assets[0]?.id, assetId);
       const assetConsent = (await db.pool.query(
-        "SELECT rights_confirmed_by_admin_niho_user_id,rights_consent_version FROM experience_provider_media_assets WHERE id=$1",
+        "SELECT rights_confirmed_by_admin_actor_id,rights_consent_version FROM experience_provider_media_assets WHERE id=$1",
         [assetId],
       )).rows[0];
       assert.deepEqual(assetConsent, {
-        rights_confirmed_by_admin_niho_user_id: ADMIN.nihoUserId,
+        rights_confirmed_by_admin_actor_id: ADMIN.actorId,
         rights_consent_version: "provider-public-profile-v1",
       });
 

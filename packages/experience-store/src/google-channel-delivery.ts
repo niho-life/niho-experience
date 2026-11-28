@@ -146,7 +146,7 @@ export class GoogleChannelDeliveryRepository {
          JOIN channel_worker_accounts wa ON wa.worker_id=$2 AND wa.account_id=j.account_id AND wa.revoked_at IS NULL
          JOIN google_channel_output_bindings b ON b.provider_id=j.provider_id AND b.listing_id=j.listing_id AND b.active=true
          JOIN provider_google_connections c ON c.provider_id=j.provider_id AND c.connection_generation=b.connection_generation
-         JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id AND m.active=true AND m.role='OWNER'
+         JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER'
         WHERE j.id=$1::uuid FOR UPDATE OF j,a,l,d,wa,b,c FOR SHARE OF p`,
       [context.jobId, identity.workerId],
     );
@@ -514,7 +514,7 @@ export class GoogleChannelDeliveryRepository {
       `UPDATE provider_google_connections c SET encrypted_refresh_token=$3,updated_at=clock_timestamp()
         WHERE c.provider_id=$1 AND c.connection_generation=$2 AND EXISTS (
           SELECT 1 FROM provider_memberships m WHERE m.provider_id=c.provider_id
-            AND m.niho_user_id=c.connected_by_niho_user_id AND m.active=true AND m.role='OWNER')`,
+            AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER')`,
       [providerId, generation, encryptedRefreshToken],
     );
     return updated.rowCount === 1;

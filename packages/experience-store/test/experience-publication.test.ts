@@ -169,7 +169,7 @@ describe("experience publication readiness validation", () => {
   const repository = new ExperiencePublicationRepository({
     query: () => { throw new Error("database must not be reached for invalid readiness"); },
   } as never);
-  const actor = { providerId: "provider-synthetic", nihoUserId: "owner-synthetic" } as const;
+  const actor = { providerId: "provider-synthetic", actorId: "owner-synthetic" } as const;
   const readiness = (observedAt: number, validUntil: number) => ({
     accountUsable: true,
     connectReady: true,

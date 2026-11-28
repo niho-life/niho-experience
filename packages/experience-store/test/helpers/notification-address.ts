@@ -7,7 +7,7 @@ import type { Pool } from "pg";
 export async function seedNotificationAddresses(pool: Pool, ...userIds: readonly string[]): Promise<void> {
   for (const userId of userIds) {
     await pool.query(
-      "INSERT INTO host_notification_addresses (niho_user_id,login_email,login_email_at) VALUES ($1,$2,clock_timestamp()) ON CONFLICT (niho_user_id) DO NOTHING",
+      "INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ($1,$2,clock_timestamp()) ON CONFLICT (host_identity_id) DO NOTHING",
       [userId, `${userId.replace(/[^a-z0-9]+/gi, "-")}@example.test`],
     );
   }

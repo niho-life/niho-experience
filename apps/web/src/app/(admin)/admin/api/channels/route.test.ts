@@ -53,7 +53,7 @@ describe("Admin channel BFF", () => {
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(JSON.stringify(data)).not.toContain("must-not-leak");
-    expect(mocks.runtime!.listExternalAccounts!).toHaveBeenCalledWith({ nihoUserId: "verified-admin" }, "provider-a");
+    expect(mocks.runtime!.listExternalAccounts!).toHaveBeenCalledWith({ actorId: "verified-admin" }, "provider-a");
   });
 
   it("updates the account target explicitly and rejects private profile input", async () => {
@@ -65,7 +65,7 @@ describe("Admin channel BFF", () => {
     const input = { id: "account-a", providerId: "provider-a", site: "Airbnb", externalAccountId: "external-b", displayName: "Account", operatingModel: 2, active: false };
     const response = await POST(request({ action: "updateAccount", commandId: "00000000-0000-4000-8000-000000000235", accountId: "account-a", expectedVersion: 1, account: input }));
     expect(response.status).toBe(200);
-    expect(mocks.runtime!.updateExternalAccount).toHaveBeenCalledWith({ nihoUserId: "verified-admin" }, "account-a", {
+    expect(mocks.runtime!.updateExternalAccount).toHaveBeenCalledWith({ actorId: "verified-admin" }, "account-a", {
       site: "Airbnb", externalAccountId: "external-b", displayName: "Account", operatingModel: 2, active: false,
     }, 1, "00000000-0000-4000-8000-000000000235");
     expect((await POST(request({ action: "createAccount", commandId: "00000000-0000-4000-8000-000000000236", account: { ...input, privateProfileRef: "profile-secret" } }))).status).toBe(400);
@@ -90,7 +90,7 @@ describe("Admin channel BFF", () => {
     }));
     expect(response.status).toBe(201);
     expect(mocks.runtime!.createListing).toHaveBeenCalledWith(
-      { nihoUserId: "verified-admin" }, expect.objectContaining({ capabilities: { canObserve: true, canReadReservations: true } }),
+      { actorId: "verified-admin" }, expect.objectContaining({ capabilities: { canObserve: true, canReadReservations: true } }),
       "00000000-0000-4000-8000-000000000237",
     );
     expect((await POST(request({
@@ -104,7 +104,7 @@ const randomUUIDForTest = "00000000-0000-4000-8000-000000000238";
 
 describe("Admin channel runtime operations", () => {
   const commandId = "00000000-0000-4000-8000-000000000240";
-  const actor = { nihoUserId: "verified-admin" };
+  const actor = { actorId: "verified-admin" };
 
   it("returns an allowlisted runtime overview without worker credentials or external account IDs", async () => {
     mocks.runtime!.runtimeOverview = vi.fn().mockResolvedValue({
@@ -176,7 +176,7 @@ describe("Admin channel runtime operations", () => {
 describe("Admin external reservation attention", () => {
   const commandId = "00000000-0000-4000-8000-000000000250";
   const caseId = "00000000-0000-4000-8000-000000000251";
-  const actor = { nihoUserId: "verified-admin" };
+  const actor = { actorId: "verified-admin" };
 
   it("lists conflict cases and metrics through allowlisted DTOs only", async () => {
     mocks.runtime!.conflictCases = vi.fn().mockResolvedValue([{

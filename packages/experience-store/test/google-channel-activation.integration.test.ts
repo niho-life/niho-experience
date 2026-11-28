@@ -9,7 +9,7 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const occurrenceId = "rule-a@2099-01-01";
-const owner: HostActor = { providerId: "provider-a", nihoUserId: "owner-a", calendarRoleCeiling: "OWNER" };
+const owner: HostActor = { providerId: "provider-a", actorId: "owner-a", calendarRoleCeiling: "OWNER" };
 const scopes = [
   "https://www.googleapis.com/auth/calendar.calendarlist.readonly",
   "https://www.googleapis.com/auth/calendar.events.freebusy",
@@ -27,7 +27,7 @@ async function fixture() {
   const db = await createIsolatedDatabase(databaseUrl, "google_activation", { max: 4 });
   const pool = db.pool;
   await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
-  await pool.query(`INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES
+  await pool.query(`INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES
     ('provider-a','owner-a','OWNER'),('provider-a','owner-b','OWNER'),('provider-a','cohost-a','EDITOR'),
     ('provider-b','owner-b','OWNER')`);
   await pool.query(`INSERT INTO experience_products
@@ -48,7 +48,7 @@ async function fixture() {
     (listing_id,provider_id,occurrence_id,desired_state,reason,desired_version,mapping_version,source_start_at,source_end_at)
     VALUES ('listing-a','provider-a',$1,'OPEN','SYNTHETIC',7,1,'2099-01-01T01:00:00Z','2099-01-01T02:00:00Z')`, [occurrenceId]);
   await pool.query(`INSERT INTO provider_google_connections
-    (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+    (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
     VALUES ('provider-a','owner-a',$1,$2,'busy-a','booking-a')`, ["ciphertext".padEnd(48, "x"), [...scopes]]);
   const generation = (await pool.query("SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].connection_generation;
   const accountVersion = (await pool.query("SELECT version FROM channel_external_accounts WHERE id='account-a'")).rows[0].version;
@@ -56,13 +56,13 @@ async function fixture() {
     (provider_id,listing_id,mapping_version,connection_generation,opaque_calendar_id,active)
     VALUES ('provider-a','listing-a',1,$1,'output-a',false)`, [generation]);
   await pool.query(`INSERT INTO google_channel_setup_journals
-    (provider_id,command_id,listing_id,account_id,request_fingerprint,created_by_niho_user_id,operation_nonce,
+    (provider_id,command_id,listing_id,account_id,request_fingerprint,created_by_actor_id,operation_nonce,
      expected_mapping_version,account_version,connection_generation,granted_scopes_digest,calendar_summary,phase,created_calendar_id)
     VALUES ('provider-a',$1::uuid,'listing-a','account-a',$2,'owner-a',$3::uuid,1,$4,$5,$6,
       'NIHO Airbnb | Synthetic','READY_FOR_CONNECTION','output-a')`,
   [command(900), "a".repeat(64), randomUUID(), accountVersion, generation, scopeDigest]);
   await pool.query(`INSERT INTO google_channel_anchor_journals
-    (provider_id,command_id,account_id,listing_id,occurrence_id,actor_niho_user_id,request_fingerprint,
+    (provider_id,command_id,account_id,listing_id,occurrence_id,actor_id,request_fingerprint,
      operation,operation_nonce,account_version,mapping_version,binding_version,connection_generation,
      binding_calendar_digest,granted_scopes_digest,desired_state,desired_version,source_start_at,source_end_at,
      phase,event_id,event_etag,google_binding_hash,google_mapping_version,google_desired_version,
@@ -90,9 +90,9 @@ describe("PostgreSQL Google channel OWNER activation", { skip: databaseUrl === u
       });
       for (const actor of [
         { ...owner, calendarRoleCeiling: "VIEWER" as const },
-        { providerId: "provider-a", nihoUserId: "cohost-a", calendarRoleCeiling: "EDITOR" as const },
-        { providerId: "provider-a", nihoUserId: "owner-a", calendarScope: "OPERATOR" as const },
-        { providerId: "provider-a", nihoUserId: "owner-b", calendarRoleCeiling: "OWNER" as const },
+        { providerId: "provider-a", actorId: "cohost-a", calendarRoleCeiling: "EDITOR" as const },
+        { providerId: "provider-a", actorId: "owner-a", calendarScope: "OPERATOR" as const },
+        { providerId: "provider-a", actorId: "owner-b", calendarRoleCeiling: "OWNER" as const },
       ]) await assert.rejects(() => repository.activate(actor, input()), StoreAccessDeniedError);
       assert.equal((await value.pool.query("SELECT count(*)::int AS count FROM google_channel_activation_commands")).rows[0].count, 0);
 

@@ -64,17 +64,17 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
       assert.equal(await count(pool, "experience_provider_media_state"), 1);
       const profile = (await pool.query("SELECT * FROM experience_provider_public_profiles WHERE provider_id = $1", [result.providerId])).rows[0]!;
       assert.deepEqual(
-        [profile.public_display_name, profile.public_display_name_en, profile.provider_kind, profile.consent_version, profile.consent_source, profile.consented_by_host_account_id, profile.consented_by_admin_niho_user_id],
+        [profile.public_display_name, profile.public_display_name_en, profile.provider_kind, profile.consent_version, profile.consent_source, profile.consented_by_host_account_id, profile.consented_by_admin_actor_id],
         ["鎌倉の茶室", "Kamakura Tea Room", "PERSON", "host-terms-2026-11-28", "OWNER", result.hostAccountId, null],
       );
-      const member = (await pool.query("SELECT role, active FROM provider_memberships WHERE provider_id = $1 AND niho_user_id = $2", [result.providerId, result.hostAccountId])).rows;
+      const member = (await pool.query("SELECT role, active FROM provider_memberships WHERE provider_id = $1 AND member_identity_id = $2", [result.providerId, result.hostAccountId])).rows;
       assert.deepEqual(member.map((row) => [row.role, row.active]), [["OWNER", true]]);
       const record = (await pool.query("SELECT host_account_id, host_terms_version, host_terms_accepted_at FROM experience_provider_self_registrations WHERE provider_id = $1", [result.providerId])).rows[0]!;
       assert.deepEqual([record.host_account_id, record.host_terms_version, (record.host_terms_accepted_at as Date).toISOString()], [result.hostAccountId, "host-terms-2026-11-28", at(MINUTE)]);
 
       // The address waits for its link and is never a sign-in address.
-      const pending = (await pool.query("SELECT niho_user_id, email FROM host_notification_address_confirmations")).rows;
-      assert.deepEqual(pending.map((row) => [row.niho_user_id, row.email]), [[result.hostAccountId, "Tea@Example.com"]]);
+      const pending = (await pool.query("SELECT host_identity_id, email FROM host_notification_address_confirmations")).rows;
+      assert.deepEqual(pending.map((row) => [row.host_identity_id, row.email]), [[result.hostAccountId, "Tea@Example.com"]]);
       assert.equal((await pool.query("SELECT 1 FROM outbox_messages WHERE topic = 'host.mail.address_confirmation' AND provider_id = $1", [result.providerId])).rowCount, 1);
       assert.equal(await count(pool, "host_notification_addresses"), 0);
 
@@ -120,7 +120,7 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
       const first = await registered(identities, NIHO_A);
       // The person has used up the hour's confirmation requests.
       for (let i = 0; i < 5; i += 1) {
-        await pool.query("INSERT INTO host_notification_address_confirmations (niho_user_id, email, cancelled_at) VALUES ($1, $2, clock_timestamp())", [first.hostAccountId, `earlier-${i}@example.com`]);
+        await pool.query("INSERT INTO host_notification_address_confirmations (host_identity_id, email, cancelled_at) VALUES ($1, $2, clock_timestamp())", [first.hostAccountId, `earlier-${i}@example.com`]);
       }
       const before = await snapshot(pool);
       await assert.rejects(identities.registerHostSelfForAccount({ hostAccountId: first.hostAccountId, nowUtc: at(2 * MINUTE), ...form({ notificationEmail: "another@example.com" }) }), StoreRateLimitedError);
@@ -175,7 +175,7 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
       const raced = await Promise.all([1, 2].map((n) =>
         identities.registerHostSelfForAccount({ hostAccountId: first.hostAccountId, nowUtc: at(3 * MINUTE), ...form({ publicDisplayName: `同時 ${n}`, notificationEmail: `race${n}@example.com` }) })));
       assert.deepEqual(raced.map((result) => result.kind).sort(), ["owner-limit-reached", "registered"]);
-      assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM provider_memberships WHERE niho_user_id = $1 AND role = 'OWNER' AND active", [first.hostAccountId])).rows[0]!.n), 3);
+      assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM provider_memberships WHERE member_identity_id = $1 AND role = 'OWNER' AND active", [first.hostAccountId])).rows[0]!.n), 3);
       assert.equal(await count(pool, "experience_providers"), 3);
     });
   });
@@ -191,14 +191,14 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
       assert.deepEqual(await grant("p3"), { kind: "already-owner" });
       assert.deepEqual(await grant("p4"), { kind: "owner-limit-reached" });
       // The trigger: a direct write cannot make a 4th, by insert or by turning one on.
-      await assert.rejects(pool.query("INSERT INTO provider_memberships (provider_id, niho_user_id, role, active) VALUES ('p4', $1, 'OWNER', true)", [hostAccountId]), /at most 3 providers/);
-      await pool.query("INSERT INTO provider_memberships (provider_id, niho_user_id, role, active) VALUES ('p4', $1, 'EDITOR', true), ('p5', $1, 'OWNER', false)", [hostAccountId]);
-      await assert.rejects(pool.query("UPDATE provider_memberships SET role = 'OWNER' WHERE provider_id = 'p4' AND niho_user_id = $1", [hostAccountId]), /at most 3 providers/);
-      await assert.rejects(pool.query("UPDATE provider_memberships SET active = true WHERE provider_id = 'p5' AND niho_user_id = $1", [hostAccountId]), /at most 3 providers/);
+      await assert.rejects(pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES ('p4', $1, 'OWNER', true)", [hostAccountId]), /at most 3 providers/);
+      await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES ('p4', $1, 'EDITOR', true), ('p5', $1, 'OWNER', false)", [hostAccountId]);
+      await assert.rejects(pool.query("UPDATE provider_memberships SET role = 'OWNER' WHERE provider_id = 'p4' AND member_identity_id = $1", [hostAccountId]), /at most 3 providers/);
+      await assert.rejects(pool.query("UPDATE provider_memberships SET active = true WHERE provider_id = 'p5' AND member_identity_id = $1", [hostAccountId]), /at most 3 providers/);
       // Giving one up makes room; the old NIHO user IDs are not limited.
-      await pool.query("UPDATE provider_memberships SET active = false WHERE provider_id = 'p1' AND niho_user_id = $1", [hostAccountId]);
-      await pool.query("UPDATE provider_memberships SET active = true WHERE provider_id = 'p5' AND niho_user_id = $1", [hostAccountId]);
-      for (const provider of ["p1", "p2", "p3", "p4", "p5"]) await pool.query("INSERT INTO provider_memberships (provider_id, niho_user_id, role, active) VALUES ($1, 'niho-legacy-owner', 'OWNER', true)", [provider]);
+      await pool.query("UPDATE provider_memberships SET active = false WHERE provider_id = 'p1' AND member_identity_id = $1", [hostAccountId]);
+      await pool.query("UPDATE provider_memberships SET active = true WHERE provider_id = 'p5' AND member_identity_id = $1", [hostAccountId]);
+      for (const provider of ["p1", "p2", "p3", "p4", "p5"]) await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES ($1, 'niho-legacy-owner', 'OWNER', true)", [provider]);
       // An account counts under its own lock, in the caller's transaction as well.
       const other = (await accounts.provisionHostAccount({ email: "other@example.com", nowUtc: at(0) })).hostAccountId;
       assert.deepEqual(await withTransaction(pool, (client) => grantProviderOwnerIn(client, { providerId: "p1", hostAccountId: other, nowUtc: at(MINUTE) })), { kind: "granted" });
@@ -210,7 +210,7 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
       const host = await registered(identities, NIHO_A);
       await pool.query("INSERT INTO experience_providers (id) VALUES ('p-admin'), ('p-bad')");
       const insert = (providerId: string, source: string | null, admin: string | null, hostAccount: string | null) => pool.query(
-        `INSERT INTO experience_provider_public_profiles (provider_id, public_display_name, consent_version, consented_at, consent_source, consented_by_admin_niho_user_id, consented_by_host_account_id)
+        `INSERT INTO experience_provider_public_profiles (provider_id, public_display_name, consent_version, consented_at, consent_source, consented_by_admin_actor_id, consented_by_host_account_id)
          VALUES ($1, 'Synthetic', 'v1', clock_timestamp(), $2, $3, $4)`, [providerId, source, admin, hostAccount]);
       await insert("p-admin", "ADMIN", "niho-admin-synthetic", null);
       for (const [source, admin, hostAccount] of [
@@ -221,9 +221,9 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
         await assert.rejects(insert("p-bad", source, admin, hostAccount), (error) => (error as { code?: string }).code === "23514" || (error as { code?: string }).code === "23502", `${source}/${admin}/${hostAccount}`);
       }
       // An OWNER's consent is replaced by an ADMIN's in one write, never mixed.
-      await assert.rejects(pool.query("UPDATE experience_provider_public_profiles SET consent_source = 'ADMIN', consented_by_admin_niho_user_id = 'niho-admin-synthetic' WHERE provider_id = $1", [host.providerId]));
+      await assert.rejects(pool.query("UPDATE experience_provider_public_profiles SET consent_source = 'ADMIN', consented_by_admin_actor_id = 'niho-admin-synthetic' WHERE provider_id = $1", [host.providerId]));
       await pool.query(
-        "UPDATE experience_provider_public_profiles SET consent_source = 'ADMIN', consented_by_admin_niho_user_id = 'niho-admin-synthetic', consented_by_host_account_id = NULL WHERE provider_id = $1", [host.providerId]);
+        "UPDATE experience_provider_public_profiles SET consent_source = 'ADMIN', consented_by_admin_actor_id = 'niho-admin-synthetic', consented_by_host_account_id = NULL WHERE provider_id = $1", [host.providerId]);
     });
   });
 

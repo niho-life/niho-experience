@@ -205,7 +205,7 @@ describe("NIHO Host API v1 → Experience owner publication → booking (synthet
       const boundary = await publicationHostBoundary("OWNER");
       expect(boundary.ok).toBe(true);
       if (!boundary.ok) return;
-      expect(boundary.value.actor).toEqual({ providerId: EXPERIENCE_PROVIDER_ID, nihoUserId: NIHO_USER_ID });
+      expect(boundary.value.actor).toEqual({ providerId: EXPERIENCE_PROVIDER_ID, actorId: NIHO_USER_ID });
       expect(boundary.value.readiness).toMatchObject({
         accountUsable: true,
         connectReady: true,
@@ -214,10 +214,10 @@ describe("NIHO Host API v1 → Experience owner publication → booking (synthet
         sellerNihoAccountRef: NIHO_USER_ID,
         stripeConnectAccountRef: CONNECT_ACCOUNT_ID,
       });
-      expect(await pool.query("SELECT role,active FROM provider_memberships WHERE provider_id=$1 AND niho_user_id=$2", [EXPERIENCE_PROVIDER_ID, NIHO_USER_ID]))
+      expect(await pool.query("SELECT role,active FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2", [EXPERIENCE_PROVIDER_ID, NIHO_USER_ID]))
         .toMatchObject({ rows: [{ role: "OWNER", active: true }] });
       // A page is published only when the OWNER has an address the host emails reach (NOTIFICATION_ADDRESS_REQUIRED, #708).
-      await pool.query("INSERT INTO host_notification_addresses (niho_user_id,login_email,login_email_at) VALUES ($1,'owner-contract@example.test',clock_timestamp())", [NIHO_USER_ID]);
+      await pool.query("INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ($1,'owner-contract@example.test',clock_timestamp())", [NIHO_USER_ID]);
       const confirmation = await confirmPublicationEnglish(() => ({ japanese, english }));
       const createResponse = await publicationCollectionRequest(new Request("https://experience.example.test/host/api/products", {
         method: "POST",

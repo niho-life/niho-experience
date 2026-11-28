@@ -49,7 +49,7 @@ async function sellerlessOwner(pool: Pool): Promise<HostActor> {
   const granted = await accounts.grantProviderOwner({ providerId: PROVIDER, hostAccountId, nowUtc: new Date().toISOString() });
   assert.equal(granted.kind, "granted");
   await seedNotificationAddresses(pool, hostAccountId);
-  return { providerId: PROVIDER, nihoUserId: hostAccountId };
+  return { providerId: PROVIDER, actorId: hostAccountId };
 }
 
 /** A sellerless draft with a photo and sale terms: everything a PAGE needs (no schedule, no seller). */
@@ -308,8 +308,8 @@ describe("page and bookings are separate states (#705)", { skip }, () => {
 
       // Publication rows: the seller group is all-or-none, a page row has no terms, a new sale row has terms.
       const insert = (columns: string, values: string) => pool.query(
-        `INSERT INTO experience_product_publications (provider_id,product_id,draft_version,slug,public_title,content,currency,unit_amount,cancellation_terms_ref,published_by_niho_user_id,${columns})
-         VALUES ($1,$2,99,'z','z','{}','JPY',1000,'t',$3,${values})`, [PROVIDER, draft.id, owner.nihoUserId]);
+        `INSERT INTO experience_product_publications (provider_id,product_id,draft_version,slug,public_title,content,currency,unit_amount,cancellation_terms_ref,published_by_actor_id,${columns})
+         VALUES ($1,$2,99,'z','z','{}','JPY',1000,'t',$3,${values})`, [PROVIDER, draft.id, owner.actorId]);
       await assert.rejects(insert("seller_niho_account_ref", "'sel_only'"), { code: "23514" });
       await assert.rejects(insert("sale_terms_version", "3"), { code: "23514" });
       await assert.rejects(insert("seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,sale_terms_version",
@@ -339,14 +339,14 @@ describe("page and bookings are separate states (#705)", { skip }, () => {
       await publications.openBooking(owner, draft.id, input(await version()));
       assert.equal(isSelling(await publications.getState(owner, draft.id)), true);
       // Operations suspension, its lifting (selling stays closed until the owner restarts) and the restart.
-      await publications.suspendByOperations({ nihoUserId: "ops-synthetic" }, PROVIDER, draft.id, "POLICY_REVIEW", await version());
-      await publications.clearOperationsSuspension({ nihoUserId: "ops-synthetic" }, PROVIDER, draft.id, await version());
+      await publications.suspendByOperations({ actorId: "ops-synthetic" }, PROVIDER, draft.id, "POLICY_REVIEW", await version());
+      await publications.clearOperationsSuspension({ actorId: "ops-synthetic" }, PROVIDER, draft.id, await version());
       assert.equal(isSelling(await publications.getState(owner, draft.id)), false, "owner_resume_required keeps it closed");
       await publications.openBooking(owner, draft.id, input(await version()));
       // Closing what is already closed writes no second STOPPED: a suspension of a self-stopped listing is not a new stop.
       await publications.stop(owner, draft.id, await version());
-      await publications.suspendByOperations({ nihoUserId: "ops-synthetic" }, PROVIDER, draft.id, "POLICY_REVIEW", await version());
-      await publications.clearOperationsSuspension({ nihoUserId: "ops-synthetic" }, PROVIDER, draft.id, await version());
+      await publications.suspendByOperations({ actorId: "ops-synthetic" }, PROVIDER, draft.id, "POLICY_REVIEW", await version());
+      await publications.clearOperationsSuspension({ actorId: "ops-synthetic" }, PROVIDER, draft.id, await version());
       await publications.openBooking(owner, draft.id, input(await version()));
       // Stopping bookings of a listing a self-stop already closed writes no second STOPPED, then it opens again.
       await publications.stop(owner, draft.id, await version());

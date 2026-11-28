@@ -6,7 +6,7 @@ import type { HostProvider } from "@/lib/host/providers";
 const state = vi.hoisted(() => ({
   store: null as null | { list: ReturnType<typeof vi.fn>; claim: ReturnType<typeof vi.fn>; decline: ReturnType<typeof vi.fn>; release: ReturnType<typeof vi.fn>; history: ReturnType<typeof vi.fn> },
   session: null as null | { nihoUserId: string; accessTokenExpiresAt: number },
-  providers: { status: "ok", providers: [] } as { status: string; providers?: Pick<HostProvider, "id" | "nihoUserId" | "memberRole">[] },
+  providers: { status: "ok", providers: [] } as { status: string; providers?: Pick<HostProvider, "id" | "actorId" | "memberRole">[] },
   mock: false,
   config: { occurrenceAssignmentEnabled: true, managedSalesEnabled: true },
 }));
@@ -20,7 +20,7 @@ import { assignmentFor } from "./assignments";
 import { claimOccurrence, declineOccurrence, loadAssignments, readAssignmentHistory, releaseOccurrence } from "./assignments-server";
 
 const COMMAND = "0f8fad5b-d9cb-469f-a165-708677289501";
-const member = (memberRole: HostProvider["memberRole"], id = "sample-provider") => ({ id, nihoUserId: "sample-user", memberRole }) as HostProvider;
+const member = (memberRole: HostProvider["memberRole"], id = "sample-provider") => ({ id, actorId: "sample-user", memberRole }) as HostProvider;
 const item = (over: Partial<AssignmentOccurrence> = {}): AssignmentOccurrence => ({
   providerId: "sample-provider", occurrenceId: "occ-1", productId: "tea", ruleId: "rule-1", experienceTitle: "Synthetic", localDate: "2026-12-05", localStartTime: "10:00",
   startsAtUtc: "2026-12-05T01:00:00.000Z", bookingCount: 1, participants: 2, firstRequestedAtUtc: "2026-11-13T00:00:00.000Z", status: "OPEN",
@@ -56,7 +56,7 @@ describe("loadAssignments", () => {
 
   it("reads the list for an OWNER or COHOST as the provider's reader, never as a higher role", async () => {
     expect(await loadAssignments(member("COHOST"))).toEqual({ status: "live", ...LIST });
-    expect(state.store!.list).toHaveBeenCalledWith({ providerId: "sample-provider", nihoUserId: "sample-user", calendarRoleCeiling: "EDITOR" });
+    expect(state.store!.list).toHaveBeenCalledWith({ providerId: "sample-provider", actorId: "sample-user", calendarRoleCeiling: "EDITOR" });
   });
 
   it("says closed when the store refuses and error when it fails", async () => {
@@ -71,7 +71,7 @@ describe("claim / decline / release", () => {
   it("claims for a member and answers with the list as it is now", async () => {
     const answer = await claimOccurrence("sample-provider", "occ-1", COMMAND);
     expect(answer).toMatchObject({ ok: true, outcome: "ASSIGNED", list: LIST });
-    expect(state.store!.claim).toHaveBeenCalledWith(expect.objectContaining({ providerId: "sample-provider", nihoUserId: "sample-user" }), { occurrenceId: "occ-1", commandId: COMMAND });
+    expect(state.store!.claim).toHaveBeenCalledWith(expect.objectContaining({ providerId: "sample-provider", actorId: "sample-user" }), { occurrenceId: "occ-1", commandId: COMMAND });
   });
 
   it("tells a late 対応する that someone else already is the assignee, with the list, and does not fail", async () => {

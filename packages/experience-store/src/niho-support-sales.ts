@@ -100,7 +100,7 @@ export class ProviderNihoSupportSales {
       );
       if (prior.rows[0]) {
         if (prior.rows[0].plan !== "NIHO_SUPPORT_15" || prior.rows[0].charge_mode !== "PLATFORM"
-          || prior.rows[0].agreement_version !== input.agreementVersion || prior.rows[0].agreement_confirmed_by !== actor.nihoUserId) {
+          || prior.rows[0].agreement_version !== input.agreementVersion || prior.rows[0].agreement_confirmed_by !== actor.actorId) {
           throw new StoreConflictError("The command was already used.");
         }
         const state = await readSalesPlanState(client, actor.providerId, productId);
@@ -142,7 +142,7 @@ export class ProviderNihoSupportSales {
             agreement_confirmation_method,owner_switch_command_id)
          VALUES ($1,$2,$3,'NIHO_SUPPORT_15','PLATFORM',$4,$5,$6,$7,$8,1500,$9,$10,$11,'OWNER_WEB',$12::uuid)`,
         [actor.providerId, productId, revision, publicProfile.rows[0].version, seller.legalName, seller.disclosureUrl, seller.sellerRef,
-          seller.platformAccountId, input.agreementVersion, actor.nihoUserId, nowUtc, input.commandId],
+          seller.platformAccountId, input.agreementVersion, actor.actorId, nowUtc, input.commandId],
       );
       if (state === null) {
         await client.query(

@@ -61,7 +61,7 @@ describe("host account invitations", () => {
       assert.deepEqual(await accounts.grantProviderOwner({ providerId: "provider-synthetic", hostAccountId: host, nowUtc: at(0) }), { kind: "granted" });
       const before = {
         account: (await pool.query("SELECT * FROM host_accounts WHERE id = $1", [host])).rows,
-        memberships: (await pool.query("SELECT * FROM provider_memberships WHERE niho_user_id = $1", [host])).rows,
+        memberships: (await pool.query("SELECT * FROM provider_memberships WHERE member_identity_id = $1", [host])).rows,
         providers: await accounts.listProviderMemberships({ hostAccountId: host }),
       };
 
@@ -85,7 +85,7 @@ describe("host account invitations", () => {
       const opened = await identities.startSessionForNihoIdentity({ nihoUserId: NIHO_A, authenticatedAtUtc: at(2 * HOUR + 2 * MINUTE), nowUtc: at(2 * HOUR + 3 * MINUTE) });
       assert.equal(opened.kind, "ok");
       assert.equal((opened as { hostAccountId: string }).hostAccountId, host);
-      assert.deepEqual((await pool.query("SELECT * FROM provider_memberships WHERE niho_user_id = $1", [host])).rows, before.memberships);
+      assert.deepEqual((await pool.query("SELECT * FROM provider_memberships WHERE member_identity_id = $1", [host])).rows, before.memberships);
       assert.deepEqual(await accounts.listProviderMemberships({ hostAccountId: host }), before.providers);
       assert.deepEqual((await pool.query("SELECT * FROM host_accounts WHERE id = $1", [host])).rows, before.account);
       assert.deepEqual((await pool.query("SELECT event_kind, via FROM host_account_identity_events WHERE host_account_id = $1", [host])).rows, [{ event_kind: "LINKED", via: "INVITATION" }]);

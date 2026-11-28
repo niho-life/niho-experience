@@ -10,7 +10,7 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 import { seedNotificationAddresses } from "./helpers/notification-address.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const OWNER = { providerId: "provider-owner-seller-synthetic", nihoUserId: "owner-seller-synthetic" } as const;
+const OWNER = { providerId: "provider-owner-seller-synthetic", actorId: "owner-seller-synthetic" } as const;
 const CONDITIONS = "a4".repeat(32);
 const CONSENT = "listing-owner-seller-v1";
 const SLUG = "owner-seller-synthetic";
@@ -28,8 +28,8 @@ describe("Experience owner publication is the only Experience checkout source", 
     const pool = db.pool;
     try {
       await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [OWNER.providerId]);
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ($1,$2,'OWNER')", [OWNER.providerId, OWNER.nihoUserId]);
-      await seedNotificationAddresses(pool, OWNER.nihoUserId);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ($1,$2,'OWNER')", [OWNER.providerId, OWNER.actorId]);
+      await seedNotificationAddresses(pool, OWNER.actorId);
 
       const store = new ExperienceStore(pool);
       const publications = new ExperiencePublicationRepository(pool);

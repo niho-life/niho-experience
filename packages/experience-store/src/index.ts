@@ -49,6 +49,8 @@ export type { ClaimedOfficeNotice, OfficeNoticeKind, OfficeNoticeOutcome, Office
 export { ProviderSellerDisclosureRepository, validateSellerDisclosureInput } from "./provider-seller-disclosures.ts";
 export { EMPTY_HOST_BIO_STATE, ProviderHostBioRepository, hostBioSourceFingerprint } from "./provider-host-bios.ts";
 export type { HostBioState, PublicHostBio, SaveHostBioCommand } from "./provider-host-bios.ts";
+export { ProviderPublicNameRepository, PROVIDER_PUBLIC_NAME_CONSENT_VERSION } from "./provider-public-names.ts";
+export type { HostPublicNameActor, HostPublicNameState, SaveHostPublicNameInput } from "./provider-public-names.ts";
 export {
   HOST_BIO_CONSENT_VERSION,
   HOST_BIO_LIMITS,

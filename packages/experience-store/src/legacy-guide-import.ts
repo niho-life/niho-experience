@@ -83,7 +83,7 @@ function publicationTime(source: LegacyGuideSource): string {
 type ExistingRow = {
   id: string;
   slug: string;
-  creator_niho_user_id: string;
+  creator_actor_id: string;
   subject_provider_id: string;
   category_slug: string;
   title: string;
@@ -95,7 +95,7 @@ type ExistingRow = {
   publication_number: string | number | null;
   source_revision: string | number | null;
   visibility: string | null;
-  published_by_niho_user_id: string | null;
+  published_by_actor_id: string | null;
   published_at: Date | string | null;
   sealed: boolean | null;
   publication_count: string | number;
@@ -109,9 +109,9 @@ function numberValue(value: string | number | null): number {
 
 async function existingImport(client: PoolClient, source: LegacyGuideSource): Promise<ExistingRow | undefined> {
   const result = await client.query<ExistingRow>(
-    `SELECT a.id,a.slug,a.creator_niho_user_id,a.subject_provider_id,a.category_slug,
+    `SELECT a.id,a.slug,a.creator_actor_id,a.subject_provider_id,a.category_slug,
             a.title,a.description,a.content,a.status,a.revision,a.current_publication_id,
-            p.publication_number,p.source_revision,p.visibility,p.published_by_niho_user_id,
+            p.publication_number,p.source_revision,p.visibility,p.published_by_actor_id,
             p.published_at,p.sealed,
             (SELECT count(*) FROM guide_publications all_p WHERE all_p.article_id=a.id) AS publication_count,
             (SELECT count(*) FROM guide_legacy_slug_reservations r WHERE r.slug=$2) AS reservation_count,
@@ -129,7 +129,7 @@ async function existingImport(client: PoolClient, source: LegacyGuideSource): Pr
 function verifyExisting(row: ExistingRow, input: LegacyGuideImportInput, content: GuideContent, publishedAt: string): number {
   const matches = row.id === ARTICLE_ID
     && row.slug === input.source.slug
-    && row.creator_niho_user_id === input.ownerId
+    && row.creator_actor_id === input.ownerId
     && row.subject_provider_id === input.providerId
     && row.category_slug === input.categorySlug
     && row.title === input.source.title
@@ -141,7 +141,7 @@ function verifyExisting(row: ExistingRow, input: LegacyGuideImportInput, content
     && numberValue(row.publication_number) === 1
     && numberValue(row.source_revision) === 1
     && row.visibility === "UNLISTED"
-    && row.published_by_niho_user_id === input.ownerId
+    && row.published_by_actor_id === input.ownerId
     && row.published_at !== null
     && new Date(row.published_at).toISOString() === publishedAt
     && row.sealed === true
@@ -158,7 +158,7 @@ async function requireOwnerAndCategory(client: PoolClient, input: LegacyGuideImp
 }> {
   const owner = await client.query(
     `SELECT 1 FROM provider_memberships
-      WHERE provider_id=$1 AND niho_user_id=$2 AND active=true AND role='OWNER'
+      WHERE provider_id=$1 AND member_identity_id=$2 AND active=true AND role='OWNER'
       FOR SHARE`,
     [input.providerId, input.ownerId],
   );
@@ -254,7 +254,7 @@ export async function importLegacyGuide(pool: Pool, rawInput: LegacyGuideImportI
     const products = await currentPublishedProducts(client, input);
     await client.query(
       `INSERT INTO guide_articles (
-         id,slug,creator_niho_user_id,subject_kind,subject_provider_id,category_slug,
+         id,slug,creator_actor_id,subject_kind,subject_provider_id,category_slug,
          title,description,content,status,revision,created_at,updated_at
        ) VALUES ($1,$2,$3,'PROVIDER',$4,$5,$6,$7,$8::jsonb,'DRAFT',1,$9::timestamptz,$9::timestamptz)`,
       [ARTICLE_ID, input.source.slug, input.ownerId, input.providerId, input.categorySlug,
@@ -271,7 +271,7 @@ export async function importLegacyGuide(pool: Pool, rawInput: LegacyGuideImportI
       `INSERT INTO guide_publications (
          article_id,publication_number,source_revision,slug,subject_kind,subject_provider_id,
          category_slug,category_label_en,category_label_ja,category_display_order,
-         title,description,content,visibility,published_by_niho_user_id,published_at
+         title,description,content,visibility,published_by_actor_id,published_at
        ) VALUES ($1,1,1,$2,'PROVIDER',$3,$4,$5,$6,$7,$8,$9,$10::jsonb,'UNLISTED',$11,$12::timestamptz)
        RETURNING id`,
       [ARTICLE_ID, input.source.slug, input.providerId, input.categorySlug, category.label_en,
@@ -283,7 +283,7 @@ export async function importLegacyGuide(pool: Pool, rawInput: LegacyGuideImportI
       await client.query(
         `INSERT INTO guide_publication_product_links (
            article_id,publication_id,provider_id,product_id,display_order,
-           link_created_by_niho_user_id,permission_basis
+           link_created_by_actor_id,permission_basis
          ) VALUES ($1,$2,$3,$4,$5,$6,'PROVIDER_MEMBERSHIP')`,
         [ARTICLE_ID, publicationId, input.providerId, product.id, index + 1, input.ownerId],
       );

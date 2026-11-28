@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { previousClosedPayoutMonth, StoreConflictError, type SupportPayoutStatements } from "@niho-experience/experience-store";
 import { supportPayoutSchedule } from "./support-payout-calendar";
 
-const JOB_ACTOR = { nihoUserId: "scheduler:experience-support-payouts" };
+const JOB_ACTOR = { actorId: "scheduler:experience-support-payouts" };
 const PAGE_SIZE = 20;
 
 interface MonthlyPayoutJobDependencies {

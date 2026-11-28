@@ -17,8 +17,8 @@ export async function hostActor(providerId: unknown): Promise<{ actor: HostActor
   const provider = providers.providers.find((entry) => entry.id === id);
   if (!provider) return { response: noStoreJson({ error: "forbidden" }, 403) };
   // Current NIHO identity comes from contract v1; Experience membership is resolved separately.
-  const identity = providers.nihoUserId;
-  if (!identity || provider.nihoUserId !== identity) return { response: noStoreJson({ error: "identity_unavailable" }, 503) };
+  const identity = providers.actorId;
+  if (!identity || provider.actorId !== identity) return { response: noStoreJson({ error: "identity_unavailable" }, 503) };
   const calendarRoleCeiling = provider.memberRole === "OWNER" ? "OWNER" : provider.memberRole === "EDITOR" || provider.memberRole === "COHOST" ? "EDITOR" : "VIEWER";
-  return { actor: { providerId: id, nihoUserId: identity, calendarRoleCeiling }, nihoRole: provider.memberRole };
+  return { actor: { providerId: id, actorId: identity, calendarRoleCeiling }, nihoRole: provider.memberRole };
 }

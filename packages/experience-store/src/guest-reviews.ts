@@ -750,11 +750,11 @@ export class GuestReviewRepository {
       await client.query(
         `UPDATE guest_reviews
             SET reply_body = $3, reply_body_ja = $4, reply_command_id = $5::uuid, reply_revision = reply_revision + 1,
-                reply_author_niho_user_id = COALESCE(reply_author_niho_user_id, $6),
+                reply_author_actor_id = COALESCE(reply_author_actor_id, $6),
                 replied_at = COALESCE(replied_at, clock_timestamp()),
                 reply_edited_at = CASE WHEN reply_revision >= 1 THEN clock_timestamp() ELSE reply_edited_at END
           WHERE provider_id = $1 AND id = $2::uuid`,
-        [actor.providerId, id, english, japanese, commandId, actor.nihoUserId],
+        [actor.providerId, id, english, japanese, commandId, actor.actorId],
       );
       return hostReview(client, actor.providerId, id);
     });
@@ -787,9 +787,9 @@ export class GuestReviewRepository {
       }
       await client.query(
         `UPDATE guest_reviews
-            SET report_reason = $3, report_note = $4, report_command_id = $5::uuid, reported_by_niho_user_id = $6, reported_at = clock_timestamp()
+            SET report_reason = $3, report_note = $4, report_command_id = $5::uuid, reported_by_actor_id = $6, reported_at = clock_timestamp()
           WHERE provider_id = $1 AND id = $2::uuid`,
-        [actor.providerId, id, reason, note, commandId, actor.nihoUserId],
+        [actor.providerId, id, reason, note, commandId, actor.actorId],
       );
       return hostReview(client, actor.providerId, id);
     });

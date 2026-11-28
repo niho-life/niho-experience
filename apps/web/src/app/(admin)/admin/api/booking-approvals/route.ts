@@ -37,7 +37,7 @@ async function boundary(request: Request, mutation: boolean) {
   const approvals = managedBookingApprovalRepository();
   const bookings = guestBookingRepository();
   if (!approvals || !bookings) return { ok: false as const, response: adminJson({ error: "unavailable" }, 503) };
-  return { ok: true as const, actor: { nihoUserId: loaded.actor.id }, approvals, bookings };
+  return { ok: true as const, actor: { actorId: loaded.actor.id }, approvals, bookings };
 }
 
 export async function GET(request: Request): Promise<Response> {

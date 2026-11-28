@@ -67,10 +67,10 @@ function consentFromRow(row: DbRow): AgentSalesConsent {
 /** The OWNER of the provider, signed in as an ACTIVE host account (shared with the NIHO support choice, #507). */
 export async function requireHostAccountOwner(client: PoolClient, actor: HostActor): Promise<void> {
   assertStoreIdentifier(actor?.providerId, "providerId");
-  if (!isHostAccountId(actor.nihoUserId)) throw new StoreAccessDeniedError();
+  if (!isHostAccountId(actor.actorId)) throw new StoreAccessDeniedError();
   await requireMembership(client, actor, ["OWNER"]);
   const account = await client.query(
-    "SELECT 1 FROM host_accounts WHERE id=$1 AND status='ACTIVE' FOR SHARE", [actor.nihoUserId],
+    "SELECT 1 FROM host_accounts WHERE id=$1 AND status='ACTIVE' FOR SHARE", [actor.actorId],
   );
   if (account.rowCount === 0) throw new StoreAccessDeniedError();
 }
@@ -122,7 +122,7 @@ export class ProviderAgentSales {
       await requireHostAccountOwner(client, actor);
       const revoked = await client.query(
         `UPDATE provider_agent_sales_consents SET revoked_at=GREATEST($2::timestamptz,consented_at),revoked_by_host_account_id=$3
-          WHERE provider_id=$1 AND revoked_at IS NULL`, [actor.providerId, nowUtc, actor.nihoUserId],
+          WHERE provider_id=$1 AND revoked_at IS NULL`, [actor.providerId, nowUtc, actor.actorId],
       );
       return (revoked.rowCount ?? 0) > 0 ? "REVOKED" : "NONE";
     });
@@ -148,7 +148,7 @@ export class ProviderAgentSales {
       );
       if (prior.rows[0]) {
         if (prior.rows[0].plan !== "SUPPORTED_15" || prior.rows[0].charge_mode !== "PLATFORM"
-          || prior.rows[0].agreement_version !== input.agreementVersion || prior.rows[0].agreement_confirmed_by !== actor.nihoUserId) {
+          || prior.rows[0].agreement_version !== input.agreementVersion || prior.rows[0].agreement_confirmed_by !== actor.actorId) {
           throw new StoreConflictError("The command was already used.");
         }
         const state = await readSalesPlanState(client, actor.providerId, productId);
@@ -196,18 +196,18 @@ export class ProviderAgentSales {
           WHERE provider_id=$1 AND revoked_at IS NULL FOR UPDATE`, [actor.providerId],
       );
       const same = active.rows[0] && active.rows[0].consent_version === input.agreementVersion
-        && active.rows[0].consented_by_host_account_id === actor.nihoUserId;
+        && active.rows[0].consented_by_host_account_id === actor.actorId;
       if (!same) {
         if (active.rows[0]) {
           await client.query(
             "UPDATE provider_agent_sales_consents SET revoked_at=GREATEST($2::timestamptz,consented_at),revoked_by_host_account_id=$3 WHERE id=$1",
-            [active.rows[0].id, nowUtc, actor.nihoUserId],
+            [active.rows[0].id, nowUtc, actor.actorId],
           );
         }
         await client.query(
           `INSERT INTO provider_agent_sales_consents (id,provider_id,seller_ref,consent_version,consented_by_host_account_id,consented_at)
            VALUES ($1,$2,$3,$4,$5,$6)`,
-          [randomUUID(), actor.providerId, sellerRef, input.agreementVersion, actor.nihoUserId, nowUtc],
+          [randomUUID(), actor.providerId, sellerRef, input.agreementVersion, actor.actorId, nowUtc],
         );
       }
 
@@ -219,7 +219,7 @@ export class ProviderAgentSales {
             agreement_confirmation_method,payout_delay_days,receiving_agent_name,owner_switch_command_id)
          VALUES ($1,$2,$3,'SUPPORTED_15','PLATFORM',$4,$5,$6,$7,$8,1500,$9,$10,$11,'OWNER_WEB',$12,$13,$14::uuid)`,
         [actor.providerId, productId, revision, publicProfile.rows[0].version, disclosureName, input.sellerDisclosureUrl, sellerRef,
-          input.platformAccountId, input.agreementVersion, actor.nihoUserId, nowUtc, input.payoutDelayDays, input.receivingAgentName, input.commandId],
+          input.platformAccountId, input.agreementVersion, actor.actorId, nowUtc, input.payoutDelayDays, input.receivingAgentName, input.commandId],
       );
       if (state === null) {
         await client.query(

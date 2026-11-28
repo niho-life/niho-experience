@@ -72,7 +72,7 @@ describe("Experience runtime grants", () => {
     // The office's tools (#711): the operations log is append-only, the host's suspension columns are the only provider columns that move.
     assert.deepEqual(RUNTIME_TABLE_GRANTS.experience_provider_operations_events, { write: ["INSERT"] });
     assert.deepEqual(RUNTIME_TABLE_GRANTS.experience_providers?.updateColumns,
-      ["created_at", "operations_suspended_at", "operations_suspension_code", "operations_suspended_by_niho_user_id"]);
+      ["created_at", "operations_suspended_at", "operations_suspension_code", "operations_suspended_by_actor_id"]);
     assert.deepEqual(RUNTIME_TABLE_GRANTS.host_account_operation_events, { write: ["INSERT"] });
     assert.deepEqual(RUNTIME_TABLE_GRANTS.experience_office_notices, { write: ["INSERT", "UPDATE"] });
     // The host's payout account (#710): the runtime inserts a row and writes its Stripe account ID once; it neither deletes nor retires.

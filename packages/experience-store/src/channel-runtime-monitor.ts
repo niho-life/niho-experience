@@ -399,7 +399,7 @@ function incidentDetail(value: unknown): ChannelIncidentDetail {
   return detail;
 }
 
-export async function loadChannelRuntimeOverview(db: Pool, providerId: string, viewerNihoUserId: string, now: Date): Promise<ChannelRuntimeOverview> {
+export async function loadChannelRuntimeOverview(db: Pool, providerId: string, viewerAdminActorId: string, now: Date): Promise<ChannelRuntimeOverview> {
   const nowMs = now.getTime();
   const nowUtc = now.toISOString();
   const overdueBefore = new Date(nowMs - OVERDUE_MS).toISOString();
@@ -499,7 +499,7 @@ export async function loadChannelRuntimeOverview(db: Pool, providerId: string, v
   });
 
   const incidentRows = await db.query<DbRow>(
-    `SELECT id,kind,subject_type,subject_id,opened_at,escalated_at,acknowledged_at,assignee_niho_user_id,detail
+    `SELECT id,kind,subject_type,subject_id,opened_at,escalated_at,acknowledged_at,assignee_admin_actor_id,detail
        FROM channel_runtime_incidents
       WHERE resolved_at IS NULL AND (provider_id=$1 OR (subject_type='worker' AND subject_id=ANY($2::text[])))
       ORDER BY escalated_at IS NULL,opened_at,id LIMIT 100`,
@@ -516,7 +516,7 @@ export async function loadChannelRuntimeOverview(db: Pool, providerId: string, v
       subjectType: row.subject_type === "worker" ? "worker" as const : row.subject_type === "conflict_case" ? "conflict_case" as const : "account" as const,
       subjectId: String(row.subject_id),
       openedAtUtc: isoValue(row, "opened_at"), escalated: row.escalated_at !== null, acknowledged: row.acknowledged_at !== null,
-      assignedToMe: row.assignee_niho_user_id === viewerNihoUserId, detail: incidentDetail(row.detail),
+      assignedToMe: row.assignee_admin_actor_id === viewerAdminActorId, detail: incidentDetail(row.detail),
     })),
   };
 }

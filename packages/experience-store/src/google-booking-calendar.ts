@@ -42,7 +42,7 @@ const CANDIDATES = `
   WITH connection AS (
     SELECT c.provider_id,c.connection_generation,c.booking_calendar_id
       FROM provider_google_connections c
-      JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+      JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
         AND m.active=true AND m.role='OWNER'
   ), wanted AS (
     SELECT b.provider_id,b.id AS booking_id,c.connection_generation,c.booking_calendar_id AS calendar_id,'WRITE' AS action,b.updated_at AS changed_at

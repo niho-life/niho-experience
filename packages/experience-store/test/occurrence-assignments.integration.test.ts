@@ -10,7 +10,7 @@ import { HostPushSubscriptions as PushSubscriptionsForTest } from "../src/push-s
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ADMIN = { nihoUserId: "admin-assignment-synthetic" } as const;
+const ADMIN = { actorId: "admin-assignment-synthetic" } as const;
 const PROVIDER = "provider-assignment";
 const OTHER_PROVIDER = "provider-assignment-other";
 const OWNER = "user-owner-synthetic";
@@ -19,7 +19,7 @@ const EDITOR = "user-editor-synthetic";
 const OPERATOR = "user-operator-synthetic";
 const STRANGER = "user-stranger-synthetic";
 
-const actor = (nihoUserId: string, providerId = PROVIDER) => ({ providerId, nihoUserId });
+const actor = (actorId: string, providerId = PROVIDER) => ({ providerId, actorId });
 const cmd = () => randomUUID();
 
 async function seedProvider(pool: Pool, providerId: string, productId: string): Promise<void> {
@@ -82,7 +82,7 @@ describe("occurrence assignee (#535 v0)", { skip: databaseUrl === undefined ? "T
       await seedProvider(pool, OTHER_PROVIDER, "product-z");
       await pool.query("INSERT INTO schedule_rules (provider_id,id,product_id,time_zone,starts_on,local_start_time,duration_minutes,capacity,booking_cutoff_minutes,busy_buffer_before_minutes,busy_buffer_after_minutes,recurrence) SELECT provider_id,'rule-product-b','product-a',time_zone,starts_on,'14:00',duration_minutes,capacity,booking_cutoff_minutes,busy_buffer_before_minutes,busy_buffer_after_minutes,recurrence FROM schedule_rules WHERE provider_id=$1", [PROVIDER]);
       await pool.query(
-        `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
+        `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES
            ($1,$2,'OWNER',true),($1,$3,'COHOST',true),($1,$4,'EDITOR',true),($1,'user-inactive','COHOST',false),($5,$6,'OWNER',true)`,
         [PROVIDER, OWNER, COHOST, EDITOR, OTHER_PROVIDER, STRANGER],
       );
@@ -127,7 +127,7 @@ describe("occurrence assignee (#535 v0)", { skip: databaseUrl === undefined ? "T
       await assert.rejects(repository.decline(actor(COHOST), { occurrenceId: "occ-open", commandId: cmd(), reason: "x".repeat(301) }), StoreValidationError);
       let rows = (await repository.adminList(ADMIN)).filter((row) => row.occurrenceId === "occ-open");
       assert.equal(rows.length, 1);
-      assert.deepEqual(rows[0]?.declined.map((item) => [item.nihoUserId, item.reason]), [[COHOST, "その日は不在"]]);
+      assert.deepEqual(rows[0]?.declined.map((item) => [item.identityId, item.reason]), [[COHOST, "その日は不在"]]);
       assert.equal(rows[0]?.status, "OPEN");
 
       // The same command ID cannot be reused for another request.
@@ -138,7 +138,7 @@ describe("occurrence assignee (#535 v0)", { skip: databaseUrl === undefined ? "T
       const winners = results.filter((result) => result.outcome === "ASSIGNED");
       assert.equal(winners.length, 1);
       assert.ok(results.every((result) => ["ASSIGNED", "ALREADY_YOURS", "TAKEN"].includes(result.outcome)));
-      const open = await pool.query<{ assignee: string }>("SELECT assignee_niho_user_id AS assignee FROM occurrence_assignments WHERE occurrence_id='occ-open' AND released_at IS NULL");
+      const open = await pool.query<{ assignee: string }>("SELECT assignee_identity_id AS assignee FROM occurrence_assignments WHERE occurrence_id='occ-open' AND released_at IS NULL");
       assert.equal(open.rows.length, 1);
       const winner = open.rows[0]!.assignee;
       const loser = winner === OWNER ? COHOST : OWNER;
@@ -203,7 +203,7 @@ describe("occurrence assignee (#535 v0)", { skip: databaseUrl === undefined ? "T
       await assert.rejects(pool.query("DELETE FROM occurrence_assignment_events"), /append-only/);
       await assert.rejects(pool.query("TRUNCATE occurrence_assignment_events"), /append-only/);
       await assert.rejects(pool.query("DELETE FROM occurrence_assignments"), /never deleted/);
-      await assert.rejects(pool.query("UPDATE occurrence_assignments SET assignee_niho_user_id='someone-else'"), /only changes by release or fee/);
+      await assert.rejects(pool.query("UPDATE occurrence_assignments SET assignee_identity_id='someone-else'"), /only changes by release or fee/);
       await assert.rejects(pool.query("UPDATE occurrence_assignments SET agreed_fee_yen=1 WHERE released_at IS NOT NULL"), /immutable/);
     } finally {
       await db.dispose();
@@ -216,7 +216,7 @@ describe("occurrence assignee (#535 v0)", { skip: databaseUrl === undefined ? "T
       const pool = db.pool;
       await seedProvider(pool, PROVIDER, "product-a");
       await pool.query("INSERT INTO schedule_rules (provider_id,id,product_id,time_zone,starts_on,local_start_time,duration_minutes,capacity,booking_cutoff_minutes,busy_buffer_before_minutes,busy_buffer_after_minutes,recurrence) SELECT provider_id,'rule-other','product-a',time_zone,starts_on,'14:00',duration_minutes,capacity,booking_cutoff_minutes,busy_buffer_before_minutes,busy_buffer_after_minutes,recurrence FROM schedule_rules WHERE provider_id=$1", [PROVIDER]);
-      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,'OWNER',true),($1,$3,'EDITOR',true)", [PROVIDER, OWNER, EDITOR]);
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'OWNER',true),($1,$3,'EDITOR',true)", [PROVIDER, OWNER, EDITOR]);
       await seedOperatorGrant(pool, randomUUID(), PROVIDER, "product-a", OPERATOR);
       await seedOccurrence(pool, PROVIDER, "product-a", "occ-office", 4);
       await seedBooking(pool, PROVIDER, "product-a", "occ-office", "confirmed");
@@ -224,19 +224,19 @@ describe("occurrence assignee (#535 v0)", { skip: databaseUrl === undefined ? "T
 
       // The operator of this product can serve it (an existing authority, no new team model).
       assert.deepEqual((await repository.list(actor(OPERATOR))).open.map((item) => item.occurrenceId), ["occ-office"]);
-      assert.deepEqual((await repository.adminCandidates(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office" })).map((item) => [item.nihoUserId, item.kind]), [[OWNER, "MEMBER"], [OPERATOR, "OPERATOR"]]);
+      assert.deepEqual((await repository.adminCandidates(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office" })).map((item) => [item.identityId, item.kind]), [[OWNER, "MEMBER"], [OPERATOR, "OPERATOR"]]);
 
       // The office records for someone who can serve; an editor or a stranger cannot be recorded.
-      await assert.rejects(repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "CLAIM", subjectNihoUserId: EDITOR }), StoreValidationError);
-      await assert.rejects(repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "CLAIM", subjectNihoUserId: STRANGER }), StoreValidationError);
-      assert.equal((await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "DECLINE", subjectNihoUserId: OPERATOR, reason: "LINEで辞退" })).outcome, "DECLINED");
+      await assert.rejects(repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "CLAIM", subjectIdentityId: EDITOR }), StoreValidationError);
+      await assert.rejects(repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "CLAIM", subjectIdentityId: STRANGER }), StoreValidationError);
+      assert.equal((await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "DECLINE", subjectIdentityId: OPERATOR, reason: "LINEで辞退" })).outcome, "DECLINED");
       const claim = cmd();
-      assert.deepEqual(await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: claim, action: "CLAIM", subjectNihoUserId: OWNER, reason: "LINEで返事" }), { outcome: "ASSIGNED", repeated: false });
-      assert.deepEqual(await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: claim, action: "CLAIM", subjectNihoUserId: OWNER }), { outcome: "ASSIGNED", repeated: true });
-      assert.equal((await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "CLAIM", subjectNihoUserId: OPERATOR })).outcome, "TAKEN");
+      assert.deepEqual(await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: claim, action: "CLAIM", subjectIdentityId: OWNER, reason: "LINEで返事" }), { outcome: "ASSIGNED", repeated: false });
+      assert.deepEqual(await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: claim, action: "CLAIM", subjectIdentityId: OWNER }), { outcome: "ASSIGNED", repeated: true });
+      assert.equal((await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "CLAIM", subjectIdentityId: OPERATOR })).outcome, "TAKEN");
       const row = (await repository.adminList(ADMIN)).find((item) => item.occurrenceId === "occ-office");
-      assert.deepEqual([row?.status, row?.assignee?.nihoUserId, row?.assignee?.recordedByAdmin], ["ASSIGNED", OWNER, true]);
-      assert.deepEqual(row?.declined.map((item) => item.nihoUserId), [OPERATOR]);
+      assert.deepEqual([row?.status, row?.assignee?.identityId, row?.assignee?.recordedByAdmin], ["ASSIGNED", OWNER, true]);
+      assert.deepEqual(row?.declined.map((item) => item.identityId), [OPERATOR]);
       // The office can free the occurrence again on behalf of the assignee.
       assert.equal((await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "RELEASE", reason: "連絡が取れない" })).outcome, "RELEASED");
       assert.equal((await repository.adminList(ADMIN)).find((item) => item.occurrenceId === "occ-office")?.status, "OPEN");
@@ -247,25 +247,25 @@ describe("occurrence assignee (#535 v0)", { skip: databaseUrl === undefined ? "T
       const release = (commandId: string) => repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId, action: "RELEASE" });
       const stale = cmd();
       assert.deepEqual(await release(stale), { outcome: "ALREADY_OPEN", repeated: false });
-      assert.equal((await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "CLAIM", subjectNihoUserId: OWNER })).outcome, "ASSIGNED");
+      assert.equal((await repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: cmd(), action: "CLAIM", subjectIdentityId: OWNER })).outcome, "ASSIGNED");
       assert.deepEqual(await release(stale), { outcome: "ALREADY_OPEN", repeated: true });
-      assert.equal((await repository.adminList(ADMIN)).find((item) => item.occurrenceId === "occ-office")?.assignee?.nihoUserId, OWNER);
+      assert.equal((await repository.adminList(ADMIN)).find((item) => item.occurrenceId === "occ-office")?.assignee?.identityId, OWNER);
       // The same holds for a claim that lost: TAKEN stays TAKEN after the assignee stepped down, and nobody is assigned by the resend.
       const lost = cmd();
-      const claimAsOperator = (commandId: string) => repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId, action: "CLAIM", subjectNihoUserId: OPERATOR });
+      const claimAsOperator = (commandId: string) => repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId, action: "CLAIM", subjectIdentityId: OPERATOR });
       assert.deepEqual(await claimAsOperator(lost), { outcome: "TAKEN", repeated: false });
       assert.equal((await release(cmd())).outcome, "RELEASED");
       assert.deepEqual(await claimAsOperator(lost), { outcome: "TAKEN", repeated: true });
       assert.equal((await repository.adminList(ADMIN)).find((item) => item.occurrenceId === "occ-office")?.status, "OPEN");
       // The command ID still belongs to one request only, and results that changed nothing are not history.
-      await assert.rejects(repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: stale, action: "CLAIM", subjectNihoUserId: OWNER }), StoreConflictError);
+      await assert.rejects(repository.adminRecord(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office", commandId: stale, action: "CLAIM", subjectIdentityId: OWNER }), StoreConflictError);
       assert.deepEqual((await repository.adminHistory(ADMIN, { providerId: PROVIDER, occurrenceId: "occ-office" })).map((item) => `${item.action}:${item.recordedBy}`), ["DECLINE:ADMIN", "CLAIM:ADMIN", "RELEASE:ADMIN", "CLAIM:ADMIN", "RELEASE:ADMIN"]);
       // The record of commands is append-only too.
       await assert.rejects(pool.query("UPDATE occurrence_assignment_commands SET outcome='TAKEN' WHERE command_id=$1::uuid", [stale]), /append-only/);
       await assert.rejects(pool.query("DELETE FROM occurrence_assignment_commands WHERE command_id=$1::uuid", [stale]), /append-only/);
 
       // A revoked operator grant no longer serves the occurrence.
-      await pool.query("UPDATE product_operator_grants SET active=false,revoked_at=clock_timestamp() WHERE niho_user_id=$1", [OPERATOR]);
+      await pool.query("UPDATE product_operator_grants SET active=false,revoked_at=clock_timestamp() WHERE operator_identity_id=$1", [OPERATOR]);
       assert.deepEqual((await repository.list(actor(OPERATOR))).open, []);
       await assert.rejects(repository.claim(actor(OPERATOR), { occurrenceId: "occ-office", commandId: cmd() }), StoreAccessDeniedError);
     } finally {
@@ -277,12 +277,12 @@ describe("occurrence assignee (#535 v0)", { skip: databaseUrl === undefined ? "T
 async function seedOperatorGrant(pool: Pool, invitationId: string, providerId: string, productId: string, userId: string): Promise<void> {
   // A grant needs its accepted invitation; insert the minimum a real acceptance leaves.
   await pool.query(
-    `INSERT INTO product_operator_invitations (id,provider_id,product_id,token_hash,assignment_label,invited_by_niho_user_id,expires_at,state,accepted_niho_user_id,accepted_at)
+    `INSERT INTO product_operator_invitations (id,provider_id,product_id,token_hash,assignment_label,invited_by_actor_id,expires_at,state,accepted_by_actor_id,accepted_at)
      VALUES ($1,$2,$3,decode(repeat('ab',32),'hex'),'運営担当','admin-assignment-synthetic',clock_timestamp()+interval '3 days','ACCEPTED',$4,clock_timestamp())`,
     [invitationId, providerId, productId, userId],
   );
   await pool.query(
-    `INSERT INTO product_operator_grants (provider_id,product_id,niho_user_id,invitation_id,assignment_label) VALUES ($1,$2,$3,$4,'運営担当')`,
+    `INSERT INTO product_operator_grants (provider_id,product_id,operator_identity_id,invitation_id,assignment_label) VALUES ($1,$2,$3,$4,'運営担当')`,
     [providerId, productId, userId, invitationId],
   );
 }
@@ -294,14 +294,14 @@ describe("occurrence assignee notifications (#535 v0 ②)", { skip: databaseUrl 
       const pool = db.pool;
       await seedProvider(pool, PROVIDER, "product-a");
       await pool.query(
-        `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ($1,$2,'OWNER',true),($1,$3,'COHOST',true),($1,$4,'EDITOR',true)`,
+        `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'OWNER',true),($1,$3,'COHOST',true),($1,$4,'EDITOR',true)`,
         [PROVIDER, OWNER, COHOST, EDITOR],
       );
       await seedOperatorGrant(pool, randomUUID(), PROVIDER, "product-a", OPERATOR);
       for (const [index, person] of [OWNER, COHOST, EDITOR, OPERATOR, STRANGER].entries()) {
-        await pool.query("INSERT INTO host_notification_addresses (niho_user_id,login_email,login_email_at) VALUES ($1,$2,clock_timestamp())", [person, `person${index}@example.test`]);
+        await pool.query("INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ($1,$2,clock_timestamp())", [person, `person${index}@example.test`]);
         await pool.query(
-          `INSERT INTO host_push_subscriptions (niho_user_id,connection_id,endpoint,p256dh,auth,device_label) VALUES ($1,'conn',$2,$3,$4,'iphone')`,
+          `INSERT INTO host_push_subscriptions (host_identity_id,connection_id,endpoint,p256dh,auth,device_label) VALUES ($1,'conn',$2,$3,$4,'iphone')`,
           [person, `https://push.example.test/${index}`, "A".repeat(87), "B".repeat(22)],
         );
       }

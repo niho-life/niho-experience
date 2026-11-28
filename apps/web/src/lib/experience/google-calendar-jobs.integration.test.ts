@@ -23,7 +23,7 @@ import { syncOneDueResourceGoogleAsScheduler } from "./resource-google";
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const saved = { ...process.env };
 const command = (suffix: number) => `00000000-0000-4000-8000-${String(suffix).padStart(12, "0")}`;
-const actor = { providerId: "provider-a", nihoUserId: "owner-a", calendarRoleCeiling: "OWNER" as const };
+const actor = { providerId: "provider-a", actorId: "owner-a", calendarRoleCeiling: "OWNER" as const };
 
 /** A synthetic Google: the token endpoint, freeBusy and the booking calendar's events. Nothing leaves the process. */
 function fakeGoogle() {
@@ -122,7 +122,7 @@ describe.skipIf(!databaseUrl)("Google calendar jobs against a synthetic Google a
     pool = new Pool({ connectionString: databaseUrl, max: 4, options: `-c search_path=${schema}` });
     await migrate(pool, schema);
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-    await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
     const store = new ExperienceStore(pool);
     let sequence = 1;
     for (const [id, kind] of [["instructor-a", "INSTRUCTOR"], ["instructor-b", "INSTRUCTOR"], ["venue-1", "VENUE"]] as const) {
@@ -145,7 +145,7 @@ describe.skipIf(!databaseUrl)("Google calendar jobs against a synthetic Google a
     }
     await pool.query(
       `INSERT INTO provider_google_connections
-        (provider_id,connected_by_niho_user_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+        (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
        VALUES ('provider-a','owner-a',$1,$2,'primary-a','booking-a')`, ["r".repeat(40), [...GOOGLE_SCOPES]],
     );
     await pool.query("INSERT INTO provider_google_calendars (provider_id,opaque_calendar_id,blocking_enabled,sync_status) VALUES ('provider-a','primary-a',true,'STALE')");

@@ -17,7 +17,7 @@ import { consentSupportOffForTest, seedTestPublications } from "./helpers/experi
  * the same opaque reference as the booking outbox mails; a reply to a question before booking does not. Synthetic data only.
  */
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
+const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
 const CONSENT = "sample-terms-2026-10";
 const NO_QUESTIONS = createHash("sha256").update("[]", "utf8").digest("hex");
 const REF = /^ex1_[0-9a-f]{32}$/;
@@ -55,7 +55,7 @@ async function withSchema(run: (context: Context) => Promise<void>): Promise<voi
   const pool = db.pool;
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-    await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES ('provider-a','owner-a','OWNER',true)");
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a','owner-a','OWNER',true)");
     await pool.query(
       `INSERT INTO experience_products
          (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
@@ -202,7 +202,7 @@ describe("PostgreSQL booking thread mail feedback (#128)", { skip: databaseUrl =
       const { pool, guests, messages, questions, outbox } = context;
       await guests.setProviderSupportSettings(ownerA, { supportEnabled: true, consentVersion: EXPERIENCE_SUPPORT_CONSENT_VERSION, expectedVersion: 1 });
       const booking = await confirmed(context, { guestEmail: "support-bounce@example.com" });
-      assert.deepEqual(await messages.sendSupportMessage({ nihoUserId: "admin-a" }, booking.publicBookingId, { commandId: randomUUID(), message: "NIHO support contact" }), { status: "received", repeated: false });
+      assert.deepEqual(await messages.sendSupportMessage({ actorId: "admin-a" }, booking.publicBookingId, { commandId: randomUUID(), message: "NIHO support contact" }), { status: "received", repeated: false });
       const [claimed] = await questions.claimReplyDeliveries(LEASE);
       assert.ok(claimed && claimed.kind === "BOOKING_SUPPORT");
       assert.match(claimed.deliveryRef, REF);

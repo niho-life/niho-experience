@@ -12,7 +12,7 @@ describe("publication state for operations", { skip: databaseUrl === undefined ?
     const db = await createIsolatedDatabase(databaseUrl, "publication_state_ops", { max: 2 });
     try {
       const repository = new ExperiencePublicationRepository(db.pool);
-      const actor = { nihoUserId: "adm_0123456789abcdef0123456789abcdef" };
+      const actor = { actorId: "adm_0123456789abcdef0123456789abcdef" };
       assert.equal(await repository.getStateForOperations(actor, "prov-a", "p-1"), null);
       await db.pool.query("INSERT INTO experience_providers (id) VALUES ('prov-a')");
       await db.pool.query(

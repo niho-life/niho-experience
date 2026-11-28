@@ -42,10 +42,10 @@ async function installStubs(page: Page): Promise<Backend> {
         { ...tea, id: "7b1f0a52-3c64-4d8e-9a1b-2c3d4e5f6a03", assignmentLabel: "合成 失効済みC", state: "REVOKED", expiresAtUtc: "2099-12-24T00:00:00.000Z", revokedAtUtc: "2026-11-02T00:00:00.000Z", revision: 2, createdAtUtc: "2026-11-01T00:00:00.000Z" },
       ],
       grants: [
-        { ...kitchen, nihoUserId: "11111111-1111-4111-8111-111111111111", assignmentLabel: "合成 担当A", active: true, version: 3, grantedAtUtc: "2026-10-20T00:00:00.000Z" },
-        { ...tea, nihoUserId: USER_TEA, assignmentLabel: "合成 担当D", active: true, expiresAtUtc: "2099-12-31T00:00:00.000Z", version: 1, grantedAtUtc: "2026-10-21T00:00:00.000Z" },
-        { ...tea, nihoUserId: "33333333-3333-4333-8333-333333333333", assignmentLabel: "合成 解除済みE", active: false, version: 4, grantedAtUtc: "2026-10-01T00:00:00.000Z", revokedAtUtc: "2026-10-15T00:00:00.000Z" },
-        { ...archived, nihoUserId: "44444444-4444-4444-8444-444444444444", assignmentLabel: "合成 担当F", active: true, version: 2, grantedAtUtc: "2026-09-01T00:00:00.000Z" },
+        { ...kitchen, operatorIdentityId: "11111111-1111-4111-8111-111111111111", assignmentLabel: "合成 担当A", active: true, version: 3, grantedAtUtc: "2026-10-20T00:00:00.000Z" },
+        { ...tea, operatorIdentityId: USER_TEA, assignmentLabel: "合成 担当D", active: true, expiresAtUtc: "2099-12-31T00:00:00.000Z", version: 1, grantedAtUtc: "2026-10-21T00:00:00.000Z" },
+        { ...tea, operatorIdentityId: "33333333-3333-4333-8333-333333333333", assignmentLabel: "合成 解除済みE", active: false, version: 4, grantedAtUtc: "2026-10-01T00:00:00.000Z", revokedAtUtc: "2026-10-15T00:00:00.000Z" },
+        { ...archived, operatorIdentityId: "44444444-4444-4444-8444-444444444444", assignmentLabel: "合成 担当F", active: true, version: 2, grantedAtUtc: "2026-09-01T00:00:00.000Z" },
       ],
     },
     posts: [],
@@ -66,7 +66,7 @@ async function installStubs(page: Page): Promise<Backend> {
       return json(route, 200, backend.link ? { link: backend.link, repeated: false } : { repeated: true });
     }
     if (body.action === "revokeInvitation") backend.snapshot.invitations = backend.snapshot.invitations.map((item) => item.id === body.invitationId ? { ...item, state: "REVOKED" } : item);
-    if (body.action === "revokeGrant") backend.snapshot.grants = backend.snapshot.grants.map((item) => item.nihoUserId === body.nihoUserId ? { ...item, active: false } : item);
+    if (body.action === "revokeGrant") backend.snapshot.grants = backend.snapshot.grants.map((item) => item.operatorIdentityId === body.operatorIdentityId ? { ...item, active: false } : item);
     return json(route, 200, { repeated: false });
   });
   return backend;
@@ -197,7 +197,7 @@ test("cancelling an invitation and ending an assignment go through a confirmatio
   await expect(dialog).toContainText("合成 担当D · Sample Tea Hour");
   await dialog.getByRole("button", { name: "解除する" }).click();
   await expect(page.getByRole("status").filter({ hasText: "担当を解除しました" })).toBeVisible();
-  expect(backend.posts[1]).toMatchObject({ action: "revokeGrant", ...T, nihoUserId: USER_TEA, expectedVersion: 1 });
+  expect(backend.posts[1]).toMatchObject({ action: "revokeGrant", ...T, operatorIdentityId: USER_TEA, expectedVersion: 1 });
   await expect(surface(page, "Sample Tea Hour").getByText("合成 担当D")).toHaveCount(0);
 });
 

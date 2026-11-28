@@ -12,7 +12,7 @@ export async function GET(request: Request) {
   try {
     const providers = await loadHostProvidersFresh();
     if (providers.status === "signed-out" || providers.status === "rejected" || providers.status === "refresh") return noStoreJson({ error: "unauthenticated" }, 401);
-    if (providers.status !== "ok" || providers.nihoUserId !== session.hostAccountId) return noStoreJson({ error: "access_unavailable" }, 503);
+    if (providers.status !== "ok" || providers.actorId !== session.hostAccountId) return noStoreJson({ error: "access_unavailable" }, 503);
     const operators = productOperatorRepository();
     const assignments = operators ? await operators.listAssignments(session.hostAccountId) : [];
     return noStoreJson({ contractVersion: 1, fingerprint: renderedHostAccessFingerprint(providers.providers, assignments) });

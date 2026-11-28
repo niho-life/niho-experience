@@ -9,8 +9,8 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const now = new Date("2099-01-01T00:00:00.000Z");
-const admin = { nihoUserId: "synthetic-admin" };
-const actor = { providerId: "provider", nihoUserId: "owner" };
+const admin = { actorId: "synthetic-admin" };
+const actor = { providerId: "provider", actorId: "owner" };
 const ADAPTER = "GetYourGuide/gyg-browser@1";
 const WITH_CREATE: ChannelCapabilities = { canObserve: true, canClose: true, canOpen: true, canCreate: true };
 const WITHOUT_CREATE: ChannelCapabilities = { canObserve: true, canClose: true, canOpen: true };
@@ -38,7 +38,7 @@ async function withRuntime(prefix: string, listings: Readonly<Record<string, Lis
   const pool = db.pool;
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider')");
-    await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider','owner','OWNER')");
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider','owner','OWNER')");
     await pool.query(`INSERT INTO experience_products
       (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
       VALUES ('provider','tea','synthetic-tea','PUBLISHED','Synthetic tea','{}','JPY',1000,'terms','seller','acct_synthetic','Synthetic')`);

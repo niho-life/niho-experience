@@ -14,7 +14,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/host/data", () => ({
   hostPageContext: async () => ({
-    provider: { id: "provider-a", kind: state.providerKind, displayName: "合成ホスト", nihoUserId: "member-a", memberRole: state.role },
+    provider: { id: "provider-a", kind: state.providerKind, displayName: "合成ホスト", actorId: "member-a", memberRole: state.role },
     providerNotFound: state.providerNotFound,
   }),
 }));

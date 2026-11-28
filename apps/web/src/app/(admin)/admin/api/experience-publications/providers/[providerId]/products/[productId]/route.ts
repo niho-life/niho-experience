@@ -26,7 +26,7 @@ export async function GET(request: Request, context: Context): Promise<NextRespo
   const repository = experiencePublicationRepository();
   if (!repository) return json({ error: { code: "STORE_UNAVAILABLE" } }, 503);
   try {
-    const state = await repository.getStateForOperations({ nihoUserId: session.actor.id }, providerId, productId);
+    const state = await repository.getStateForOperations({ actorId: session.actor.id }, providerId, productId);
     if (!state) return json({ error: { code: "NOT_FOUND" } }, 404);
     return json({ publication: {
       stateVersion: state.version, published: state.currentPublicationId !== null, firstPublishedAtUtc: state.firstPublishedAtUtc,

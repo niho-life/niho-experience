@@ -17,7 +17,7 @@ import type { HostPushDeps } from "./notify";
  */
 const MAX_BODY_BYTES = 4096;
 
-export type PushBffRequest = { response: NextResponse } | { session: HostSession; nihoUserId: string; body: Record<string, unknown> };
+export type PushBffRequest = { response: NextResponse } | { session: HostSession; hostIdentityId: string; body: Record<string, unknown> };
 
 /**
  * What a device's subscription follows (`host_push_subscriptions.connection_id`, text of 1-256 characters): the NIHO
@@ -44,10 +44,10 @@ export async function openPushBff(request: NextRequest): Promise<PushBffRequest>
     return { response: noStoreJson({ error: body.reason === "too_large" ? "payload_too_large" : body.reason === "media_type" ? "unsupported_media_type" : "invalid_body" }, status) };
   }
   if (!isRecord(body.value)) return { response: noStoreJson({ error: "invalid_body" }, 400) };
-  if (isHostMock()) return { session, nihoUserId: "synthetic-host-user", body: body.value };
+  if (isHostMock()) return { session, hostIdentityId: "synthetic-host-user", body: body.value };
   const providers = await loadHostProviders();
   if (providers.status !== "ok") return { response: noStoreJson({ error: providers.status === "error" ? "identity_unavailable" : "unauthenticated" }, providers.status === "error" ? 503 : 401) };
-  return { session, nihoUserId: providers.nihoUserId, body: body.value };
+  return { session, hostIdentityId: providers.actorId, body: body.value };
 }
 
 /** `{ endpoint }` of a browser push service, or the 400 to answer. */
@@ -104,12 +104,12 @@ export function hostPushDeps(subscriptions: HostPushDeps["subscriptions"]): Host
 const TEST_INTERVAL_MS = 30_000;
 const lastTest = new Map<string, number>();
 
-/** テスト通知: one per 30 seconds per NIHO user on this instance. Seconds to wait, or 0 when it may go. */
-export function takePushTestSlot(nihoUserId: string, now = Date.now()): number {
+/** テスト通知: one per 30 seconds per host identity on this instance. Seconds to wait, or 0 when it may go. */
+export function takePushTestSlot(hostIdentityId: string, now = Date.now()): number {
   for (const [user, at] of lastTest) if (now - at >= TEST_INTERVAL_MS) lastTest.delete(user);
-  const at = lastTest.get(nihoUserId);
+  const at = lastTest.get(hostIdentityId);
   if (at !== undefined) return Math.ceil((TEST_INTERVAL_MS - (now - at)) / 1000);
-  lastTest.set(nihoUserId, now);
+  lastTest.set(hostIdentityId, now);
   return 0;
 }
 

@@ -10,9 +10,9 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const T0 = "2099-01-01T00:00:00.000Z";
-const owner = { providerId: "provider-a", nihoUserId: "owner-a" };
-const admin = { nihoUserId: "admin-a" };
-const otherAdmin = { nihoUserId: "admin-b" };
+const owner = { providerId: "provider-a", actorId: "owner-a" };
+const admin = { actorId: "admin-a" };
+const otherAdmin = { actorId: "admin-b" };
 const supported: Readonly<Record<string, ChannelCapabilities>> = {
   "Airbnb/browser-v1@1": { canObserve: true, canReadReservations: true, canClose: true, canOpen: true },
   "GetYourGuide/gyg-browser@1": { canObserve: true, canClose: true, canOpen: true },
@@ -32,7 +32,7 @@ async function withFixture(name: string, work: (fixture: Fixture) => Promise<voi
   const clock = { now: new Date(T0) };
   try {
     await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
-    await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-a','owner-a','OWNER')");
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','owner-a','OWNER')");
     await pool.query(
       `INSERT INTO experience_products
         (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,

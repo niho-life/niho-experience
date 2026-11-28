@@ -4,7 +4,7 @@ vi.mock("server-only", () => ({}));
 
 const state = vi.hoisted(() => ({
   accounts: ["acct_Synthetic123"] as string[],
-  provider: { id: "provider_synthetic", nihoUserId: "user_synthetic", memberRole: "OWNER" as string | null },
+  provider: { id: "provider_synthetic", actorId: "user_synthetic", memberRole: "OWNER" as string | null },
   listPayoutAccountsForHost: vi.fn(async () => state.accounts),
   payout: null as null | { account: { stripeAccountRef: string | null; purpose: string } },
   connectOn: true,
@@ -36,7 +36,7 @@ import { hostStripeLoginUrl } from "./stripe-login-server";
 describe("hostStripeLoginUrl", () => {
   beforeEach(() => {
     state.accounts = ["acct_Synthetic123"];
-    state.provider = { id: "provider_synthetic", nihoUserId: "user_synthetic", memberRole: "OWNER" };
+    state.provider = { id: "provider_synthetic", actorId: "user_synthetic", memberRole: "OWNER" };
     state.payout = null;
     state.direct = false;
     state.connectOn = true;
@@ -49,7 +49,7 @@ describe("hostStripeLoginUrl", () => {
 
   it("creates a login link only for the selected provider's single account", async () => {
     await expect(hostStripeLoginUrl("provider_synthetic")).resolves.toBe("https://stripe.com/express/synthetic-one-time-link");
-    expect(state.listPayoutAccountsForHost).toHaveBeenCalledWith({ providerId: "provider_synthetic", nihoUserId: "user_synthetic", calendarRoleCeiling: "OWNER" });
+    expect(state.listPayoutAccountsForHost).toHaveBeenCalledWith({ providerId: "provider_synthetic", actorId: "user_synthetic", calendarRoleCeiling: "OWNER" });
     expect(state.createLoginLink).toHaveBeenCalledWith({ accountId: "acct_Synthetic123", platformStripeKey: "sk_test_synthetic" });
   });
 

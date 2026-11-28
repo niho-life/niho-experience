@@ -48,7 +48,7 @@ it("allows an authenticated admin to settle an accepted booking after new sales 
     expect((await GET(new Request(url), context)).status).toBe(200);
     expect((await POST(post(), context)).status).toBe(200);
     expect(mocks.repository.getCompensation).toHaveBeenCalledWith(bookingId);
-    expect(mocks.repository.calculateCompensation).toHaveBeenCalledWith({ nihoUserId: "admin-a" }, bookingId, commandId);
+    expect(mocks.repository.calculateCompensation).toHaveBeenCalledWith({ actorId: "admin-a" }, bookingId, commandId);
   } finally {
     vi.unstubAllEnvs();
   }

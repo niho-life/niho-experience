@@ -35,7 +35,7 @@ async function boundary(request: Request, mutation: boolean) {
   if (mutation && !adminMutationAllowed(request)) return { ok: false as const, response: adminJson({ error: "forbidden" }, 403) };
   const assignments = occurrenceAssignmentRepository();
   if (!assignments) return { ok: false as const, response: adminJson({ error: "unavailable" }, 503) };
-  return { ok: true as const, actor: { nihoUserId: loaded.actor.id }, assignments };
+  return { ok: true as const, actor: { actorId: loaded.actor.id }, assignments };
 }
 
 /** No query: the list. `providerId` and `occurrenceId`: the candidates to record for and the whole history of that occurrence. */
@@ -61,7 +61,7 @@ export async function POST(request: Request): Promise<Response> {
     if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("shape");
     body = value as Record<string, unknown>;
   } catch { return adminJson({ error: "invalid_input" }, 400); }
-  const allowed = ["action", "providerId", "occurrenceId", "commandId", "subjectNihoUserId", "reason", "agreedFeeYen", "assignmentId"];
+  const allowed = ["action", "providerId", "occurrenceId", "commandId", "subjectIdentityId", "reason", "agreedFeeYen", "assignmentId"];
   if (Object.keys(body).some((key) => !allowed.includes(key))
     || typeof body.providerId !== "string" || !ID.test(body.providerId)
     || typeof body.occurrenceId !== "string" || !ID.test(body.occurrenceId)
@@ -78,10 +78,10 @@ export async function POST(request: Request): Promise<Response> {
     }
     if (body.action !== "CLAIM" && body.action !== "DECLINE" && body.action !== "RELEASE") return adminJson({ error: "invalid_input" }, 400);
     if (body.reason !== undefined && body.reason !== null && typeof body.reason !== "string") return adminJson({ error: "invalid_input" }, 400);
-    if (body.action !== "RELEASE" && (typeof body.subjectNihoUserId !== "string" || !ID.test(body.subjectNihoUserId))) return adminJson({ error: "invalid_input" }, 400);
+    if (body.action !== "RELEASE" && (typeof body.subjectIdentityId !== "string" || !ID.test(body.subjectIdentityId))) return adminJson({ error: "invalid_input" }, 400);
     const result = await current.assignments.adminRecord(current.actor, {
       ...base, action: body.action, reason: body.reason as string | null | undefined,
-      ...(typeof body.subjectNihoUserId === "string" ? { subjectNihoUserId: body.subjectNihoUserId } : {}),
+      ...(typeof body.subjectIdentityId === "string" ? { subjectIdentityId: body.subjectIdentityId } : {}),
     });
     // 担当済み is the answer to a claim that lost the race: the office must read the list again.
     return result.outcome === "TAKEN" ? adminJson({ error: "already_assigned", ...result }, 409) : adminJson(result);

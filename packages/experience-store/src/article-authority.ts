@@ -54,9 +54,9 @@ export class ArticleAuthorityRepository {
     this.pool = pool;
   }
 
-  async providerNameForOwner(providerId: string, ownerNihoUserId: string): Promise<string | null> {
+  async providerNameForOwner(providerId: string, ownerHostAccountId: string): Promise<string | null> {
     assertProviderId(providerId);
-    assertUserId(ownerNihoUserId);
+    assertUserId(ownerHostAccountId);
     const result = await this.pool.query<DbRow>(
       `SELECT min(p.seller_display_name) AS provider_name
          FROM experience_products p
@@ -67,16 +67,16 @@ export class ArticleAuthorityRepository {
         WHERE p.provider_id=$1
           AND p.status='PUBLISHED'
           AND (
-            m.niho_user_id=$2
+            m.member_identity_id=$2
             OR EXISTS (
               SELECT 1 FROM host_account_identities identity
                 JOIN host_accounts account ON account.id=identity.host_account_id AND account.status='ACTIVE'
-               WHERE identity.host_account_id=m.niho_user_id
+               WHERE identity.host_account_id=m.member_identity_id
                  AND identity.provider='NIHO' AND identity.subject=$2 AND identity.unlinked_at IS NULL
             )
           )
         HAVING count(*) > 0`,
-      [providerId, ownerNihoUserId],
+      [providerId, ownerHostAccountId],
     );
     return result.rows[0] ? stringValue(result.rows[0], "provider_name", 300) : null;
   }
@@ -104,24 +104,24 @@ export class ArticleAuthorityRepository {
     });
   }
 
-  async ownedProviderIds(ownerNihoUserId: string): Promise<readonly string[]> {
-    assertUserId(ownerNihoUserId);
+  async ownedProviderIds(ownerHostAccountId: string): Promise<readonly string[]> {
+    assertUserId(ownerHostAccountId);
     const result = await this.pool.query<DbRow>(
       `SELECT DISTINCT m.provider_id
          FROM provider_memberships m
          JOIN experience_products p ON p.provider_id=m.provider_id AND p.status='PUBLISHED'
         WHERE m.role='OWNER' AND m.active
           AND (
-            m.niho_user_id=$1
+            m.member_identity_id=$1
             OR EXISTS (
               SELECT 1 FROM host_account_identities identity
                 JOIN host_accounts account ON account.id=identity.host_account_id AND account.status='ACTIVE'
-               WHERE identity.host_account_id=m.niho_user_id
+               WHERE identity.host_account_id=m.member_identity_id
                  AND identity.provider='NIHO' AND identity.subject=$1 AND identity.unlinked_at IS NULL
             )
           )
         ORDER BY m.provider_id`,
-      [ownerNihoUserId],
+      [ownerHostAccountId],
     );
     return result.rows.map((row) => stringValue(row, "provider_id", 256));
   }
@@ -132,10 +132,10 @@ export class ArticleAuthorityRepository {
     providerIds.forEach(assertProviderId);
     const result = await this.pool.query<DbRow>(
       `SELECT membership.provider_id,
-              coalesce(identity.subject, membership.niho_user_id) AS niho_user_id
+              coalesce(identity.subject, membership.member_identity_id) AS niho_user_id
          FROM provider_memberships membership
          LEFT JOIN host_account_identities identity
-           ON identity.host_account_id=membership.niho_user_id
+           ON identity.host_account_id=membership.member_identity_id
           AND identity.provider='NIHO' AND identity.unlinked_at IS NULL
          LEFT JOIN host_accounts account ON account.id=identity.host_account_id
         WHERE membership.provider_id=ANY($1::text[]) AND membership.role='OWNER' AND membership.active
