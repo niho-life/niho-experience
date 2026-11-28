@@ -374,6 +374,7 @@ describe.skipIf(!databaseUrl)("Google output setup runtime/repository/create int
         await resources.replaceCalendarInventory(actorB, { connectionGeneration: generation, fetchedAtUtc: new Date().toISOString(), calendars: [{ id: "cross-provider-calendar", name: "Synthetic candidate", primary: false }] });
         configureInput = () => resources.save(actorB, { resourceId: "room-b", calendarId: "cross-provider-calendar", enabled: true }, null, command(2));
       } else if (kind === "connection") {
+        await value.pool.query("UPDATE provider_google_connections SET busy_calendar_id='cross-provider-calendar' WHERE provider_id='provider-b'");
         vi.stubEnv("EXPERIENCE_GOOGLE_CLIENT_ID", "synthetic");
         vi.stubEnv("EXPERIENCE_GOOGLE_CLIENT_SECRET", "synthetic");
         vi.stubEnv("EXPERIENCE_GOOGLE_TOKEN_KEY", tokenKey.toString("base64"));
