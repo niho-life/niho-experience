@@ -61,8 +61,10 @@ test("a host signs in from /host, switches provider, opens a section and signs o
 
   await expectProvider(page, "サンプルの台所");
   await providerMenu(page).click();
-  await expect(page.getByRole("link", { name: /サンプル工房/ })).toContainText("編集者");
-  await page.getByRole("link", { name: /サンプル工房/ }).click();
+  const studio = page.getByRole("link", { name: /サンプル工房/ });
+  await expect(studio).toContainText("サンプル工房");
+  await expect(studio).not.toContainText(/オーナー|スタッフ|編集者|閲覧者/);
+  await studio.click();
   await page.waitForURL(/providerId=sample-provider-studio/);
   await expectProvider(page, "サンプル工房");
 
