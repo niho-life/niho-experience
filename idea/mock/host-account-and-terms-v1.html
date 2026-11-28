@@ -11,12 +11,13 @@
   案（モックの番号と同じ）:
     1. アカウントは「あなた」のもの（どのホストでも同じもの）だけ: ログイン・通知・この端末・所属しているホスト
     2. 「メンバーの紹介」をアカウントから外し、設定の「プロフィール」へ
-    3. 役割（オーナー／メンバー）は、所属しているホストの一覧とメンバーの画面だけで出す
+    3. 役割（オーナー／スタッフ）は、所属しているホストの一覧とメンバーの画面だけで出す
     4. 設定を「旅行者に見せる／お金／運営」に分ける。提供者情報とホスト紹介は「プロフィール」に1つにする
     5. プロフィールの画面の先頭に、体験ページでの見え方を出す（何のための紹介かが分かる）
     6. 旅行者に見せる顔は「プロフィール」の1語。ホストのプロフィールと、メンバー一人ひとりのプロフィール。個人のホストは1つだけ
-    7. 役割の名前は「オーナー」「メンバー」「体験ごとのメンバー」だけ
+    7. 全員がメンバー。役割は「オーナー」「スタッフ」、扱う範囲は「担当」（すべての体験／選んだ体験）。「体験ごとのメンバー」は「スタッフ（担当：選んだ体験）」にする
     8. サイドバーの「あなたはオーナー」をやめる
+  改定（2026-11-29 オーナー確定）: 役割名を「スタッフ」にし、担当を足した（docs/glossary.md も同じ）。販売者はホストの別名ではない（NIHOサポートでは NIHO）。
   作っていない: API・実保存・翻訳・写真のアップロード・権限ごとの出し分けの細部・事務局の画面。
   ホスト名「NIHO kamakura」以外の人名・メール・文・ホストはすべて合成。storage・実サービスへの送信なし。
 -->
@@ -166,7 +167,11 @@ textarea.inp{resize:none;min-height:96px;display:block}
 .sw{position:relative;width:44px;height:26px;border-radius:999px;background:var(--line-strong);flex:none;transition:background .15s}
 .sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.25);transition:transform .15s}
 .sw[aria-checked=true]{background:#4f8a2b}.sw[aria-checked=true]::after{transform:translateX(18px)}
-select.role{border:1px solid var(--line-strong);border-radius:999px;height:32px;padding:0 10px;background:#fff;font-size:12.5px;font-weight:700}
+select.role{border:1px solid var(--line-strong);border-radius:999px;height:32px;padding:0 10px;background:#fff;font-size:12.5px;font-weight:700;width:104px}
+.row .sc{flex:0 0 170px}
+.row .rolev{width:104px;padding-left:11px;font-weight:700}
+.sp .mrow{flex-wrap:wrap}
+.sp .mrow .sc{flex:1 0 60%;order:3;padding-left:48px}
 
 /* 見え方のプレビュー（旅行者の体験ページ） */
 .preview{border-radius:14px;background:var(--sand);padding:18px}
@@ -239,12 +244,12 @@ select.role{border:1px solid var(--line-strong);border-radius:999px;height:32px;
     <h2>主体は3つ、呼び方は1つずつ</h2>
     <div class="model">
       <div class="ent"><b>あなた<span>人</span></b><div>NIHO アカウントでログインする人。どのホストでも同じ。→「アカウント」</div></div>
-      <div class="arrow">↓ メンバーとして入る（役割：オーナー／メンバー／体験ごとのメンバー）</div>
+      <div class="arrow">↓ メンバーとして入る。役割はオーナーかスタッフ、担当はすべての体験か選んだ体験</div>
       <div class="ent"><b>ホスト<span>単位</span></b><div>体験を出す名前。個人なら本人、団体なら屋号（NIHO kamakura）。体験・予約・売上が属する。→「設定」</div></div>
-      <div class="ent"><b>販売者<span>名義</span></b><div>ホストの、契約とお金の名義（特商法の表示）。「販売者表示」と受取口座だけに出す。</div></div>
+      <div class="ent"><b>販売者<span>名義</span></b><div>体験を売るときの名義（特商法の表示）。独立販売ならホスト自身、NIHOサポートならNIHO。ホストの別名ではないので、販売者表示・受取口座・販売プランだけに出す。</div></div>
       <div class="ent"><b>プロフィール<span>顔</span></b><div>旅行者に見せる顔。ホストのプロフィール（屋号の紹介）と、メンバー一人ひとりのプロフィール。個人のホストは1つだけ。</div></div>
     </div>
-    <div class="stop">使わない：<s>提供者</s><s>事業者</s><s>迎える人</s><s>ホスト紹介</s><s>メンバーの紹介</s><s>案内するメンバー</s><s>共同ホスト</s><s>サブホスト</s><s>運営チーム</s><s>商品限定オペレーター</s><s>編集者</s></div>
+    <div class="stop">使わない：<s>提供者</s><s>事業者</s><s>迎える人</s><s>ホスト紹介</s><s>メンバーの紹介</s><s>案内するメンバー</s><s>共同ホスト</s><s>サブホスト</s><s>運営チーム</s><s>商品限定オペレーター</s><s>体験ごとのメンバー</s><s>編集者</s></div>
 
     <h2>変えたところ</h2>
     <ol>
@@ -254,7 +259,7 @@ select.role{border:1px solid var(--line-strong);border-radius:999px;height:32px;
       <li><i class="mk">4</i><div><b>設定を「旅行者に見せる／お金／運営」に</b>「提供者情報」と「ホスト紹介」を「プロフィール」1つにまとめる。</div></li>
       <li><i class="mk">5</i><div><b>体験ページでの見え方を先頭に</b>何のための紹介かが一目で分かる。入力するとその場で変わる。</div></li>
       <li><i class="mk">6</i><div><b>顔は「プロフィール」の1語</b>ホストのプロフィールとメンバーのプロフィールを1ページに。体験の編集の「迎える人」も、このプロフィールから選ぶ。個人のホストはプロフィール1つ。</div></li>
-      <li><i class="mk">7</i><div><b>役割は「オーナー」「メンバー」「体験ごとのメンバー」だけ</b>説明は1行。</div></li>
+      <li><i class="mk">7</i><div><b>全員がメンバー。役割は「オーナー」「スタッフ」、範囲は「担当」</b>「体験ごとのメンバー」は「スタッフ（担当：選んだ体験）」として同じ一覧に並べる。できることと招待の経路は今のまま。</div></li>
       <li><i class="mk">8</i><div><b>サイドバーの「あなたはオーナー」をやめる</b>ホスト名と切り替えだけにする。</div></li>
     </ol>
   </aside>
@@ -301,7 +306,7 @@ const back = (label, go) => `<button class="back" data-go="${go}">${ic("left", '
 function account() {
   const hosts = kind === "org"
     ? row({ av: `<span class="av sq">N</span>`, title: "NIHO kamakura", small: "オーナー", right: `<span class="tag cur">表示中</span>` })
-      + row({ av: `<span class="av sq b">Y</span>`, title: "由比ヶ浜の陶芸工房", small: "メンバー", right: `<span class="val">切り替える</span>`, chev: true, act: "noop" })
+      + row({ av: `<span class="av sq b">Y</span>`, title: "由比ヶ浜の陶芸工房", small: "スタッフ", right: `<span class="val">切り替える</span>`, chev: true, act: "noop" })
     : row({ av: `<span class="av sq">T</span>`, title: "Takuya", small: "あなたのホスト", right: `<span class="tag cur">表示中</span>` });
   return `
     <h1>アカウント</h1>
@@ -339,7 +344,7 @@ function settings() {
     </div>
     <p class="glabel">運営</p>
     <div class="list">
-      ${row({ title: "メンバー", small: kind === "org" ? "一緒に運営する人と役割" : "一緒に運営する人を招待する", right: `<span class="val">${kind === "org" ? "3人" : "あなただけ"}</span>`, chev: true, go: "members" })}
+      ${row({ title: "メンバー", small: kind === "org" ? "一緒に運営する人・役割と担当" : "一緒に運営する人を招待する", right: `<span class="val">${kind === "org" ? "4人" : "あなただけ"}</span>`, chev: true, go: "members" })}
       ${row({ title: "カレンダー連携", small: "Google の予定と空き状況", chev: true, act: "noop" })}
       ${row({ title: "集合案内", small: "予約後に伝える場所と当日の案内", chev: true, act: "noop" })}
       ${row({ title: "通知の種類", small: "このホストで受け取る通知", chev: true, act: "noop" })}
@@ -388,18 +393,20 @@ function profile() {
 /* ── 4. メンバー ── */
 function members() {
   const h = HOST[kind];
-  const roleSel = (v) => `<select class="role" aria-label="役割"><option ${v === "オーナー" ? "selected" : ""}>オーナー</option><option ${v === "メンバー" ? "selected" : ""}>メンバー</option></select>`;
+  const roleSel = (v) => `<select class="role" aria-label="役割"><option ${v === "オーナー" ? "selected" : ""}>オーナー</option><option ${v === "スタッフ" ? "selected" : ""}>スタッフ</option></select>`;
+  const scope = (s, note) => `<span class="tx sc"><small>担当</small><b style="font-size:13px;font-weight:700">${s}</b>${note ? `<small>${note}</small>` : ""}</span>`;
+  const person = (av, name, mail, sc, right) => `<div class="row mrow">${av}<span class="tx"><b>${name}</b><small>${mail}</small></span>${sc}${right}</div>`;
   const list = kind === "org"
-    ? row({ av: `<span class="av d">T</span>`, title: "Takuya（あなた）", small: "takuya@example.com", right: `<span class="val">オーナー</span>` })
-      + row({ av: `<span class="av b">A</span>`, title: "Aki", small: "aki@example.com", right: roleSel("メンバー") })
-      + row({ av: `<span class="av c">M</span>`, title: "Mina", small: "mina@example.com", right: roleSel("メンバー") })
+    ? person(`<span class="av d">T</span>`, "Takuya（あなた）", "takuya@example.com", scope("すべての体験"), `<span class="val rolev">オーナー</span>`)
+      + person(`<span class="av b">A</span>`, "Aki", "aki@example.com", scope("すべての体験"), roleSel("スタッフ"))
+      + person(`<span class="av c">M</span>`, "Mina", "mina@example.com", scope("すべての体験"), roleSel("スタッフ"))
+      + person(`<span class="av">K</span>`, "Ken", "ken@example.com", scope("Community Dinner", "日程だけ・事務局が招待"), `<span class="val rolev">スタッフ</span>`)
     : row({ av: `<span class="av d">T</span>`, title: "Takuya（あなた）", small: "takuya@example.com", right: "" });
   return `${back("設定", "settings")}<h1>メンバー${mk(7)}</h1><p class="sub">${h.name} を一緒に運営する人です。</p>
     ${sec("メンバー", `<div class="list">${list}</div>
-      <div class="inline"><input class="inp" style="max-width:300px" placeholder="NIHO に登録しているメールアドレス" aria-label="招待する人のメールアドレス"><button class="btn" data-act="noop">招待する</button></div>
-      ${kind === "org" ? `<p class="hint">オーナー：すべての操作。メンバー：日程・予約・予約者への返信。</p>` : `<p class="hint">招待すると、日程・予約・予約者への返信を一緒に扱えます。</p>`}`, { first: true })}
-    ${kind === "org" ? sec("体験ごとのメンバー", `<div class="list">${row({ av: `<span class="av">K</span>`, title: "Ken", small: "Kamakura Community Dinner の日程だけ", right: `<button class="btn sm ghost" data-act="noop">外す</button>` })}</div>
-      <button class="btn sm" style="align-self:flex-start" data-act="noop">${ic("plus", 'style="width:15px;height:15px"')}追加</button>`, { desc: "決まった体験の日程だけを扱う人です。" }) : ""}`;
+      <div class="inline"><input class="inp" style="max-width:300px" placeholder="NIHO に登録しているメールアドレス" aria-label="招待する人のメールアドレス"><button class="btn" data-act="noop">スタッフとして招待</button></div>
+      ${kind === "org" ? `<p class="hint">役割　オーナー：すべての操作。スタッフ：担当の体験の日程・予約・予約者への返信。<br>担当　すべての体験か、選んだ体験。選んだ体験に絞ったスタッフは、今は日程だけを扱い、招待は事務局が行います。</p>` : `<p class="hint">招待した人はスタッフになり、日程・予約・予約者への返信を一緒に扱えます。1人のあいだは、役割と担当は出しません。</p>`}`,
+      { first: true, desc: kind === "org" ? "全員がメンバー。それぞれに役割と担当があります。" : "" })}`;
 }
 
 /* ── 描画 ── */
