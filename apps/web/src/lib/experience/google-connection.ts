@@ -41,11 +41,17 @@ export async function saveGoogleConnection(
       [actor.providerId, actor.nihoUserId],
     );
     if (member.rows[0]?.role !== "OWNER") throw new StoreAccessDeniedError();
-    await lockGoogleCalendarUsage(client, [busyCalendarId, bookingCalendarId]);
+    const previous = await client.query<{ busy_calendar_id: string }>(
+      "SELECT busy_calendar_id FROM provider_google_connections WHERE provider_id=$1 FOR UPDATE",
+      [actor.providerId],
+    );
+    // A reconnect refreshes credentials; it must not silently undo the OWNER's calendar choice.
+    const selectedBusyCalendarId = previous.rows[0]?.busy_calendar_id ?? busyCalendarId;
+    await lockGoogleCalendarUsage(client, [selectedBusyCalendarId, bookingCalendarId]);
     const outputCollision = await client.query(
       `SELECT 1 FROM google_channel_output_bindings
         WHERE opaque_calendar_id=ANY($1::text[]) FOR SHARE`,
-      [[busyCalendarId, bookingCalendarId]],
+      [[selectedBusyCalendarId, bookingCalendarId]],
     );
     if (outputCollision.rows[0]) throw new StoreConflictError("An Airbnb output calendar cannot be used as a Google input or booking calendar.");
     await client.query(
@@ -60,17 +66,17 @@ export async function saveGoogleConnection(
          booking_calendar_id=EXCLUDED.booking_calendar_id,
          connection_generation=nextval('provider_google_connection_generation_seq'),
          updated_at=clock_timestamp()`,
-      [actor.providerId, actor.nihoUserId, sealed, [...token.scopes], busyCalendarId, bookingCalendarId],
+      [actor.providerId, actor.nihoUserId, sealed, [...token.scopes], selectedBusyCalendarId, bookingCalendarId],
     );
     await client.query(
       `INSERT INTO provider_google_calendars (provider_id, opaque_calendar_id, blocking_enabled, sync_status)
        VALUES ($1,$2,true,'STALE')
        ON CONFLICT (provider_id) DO UPDATE SET
          opaque_calendar_id=EXCLUDED.opaque_calendar_id, blocking_enabled=true, sync_status='STALE',
-         fresh_until=NULL, coverage_start=NULL, coverage_end=NULL,
+         last_attempted_at=NULL,last_succeeded_at=NULL,fresh_until=NULL,coverage_start=NULL,coverage_end=NULL,
          next_sync_due_at=clock_timestamp(), sync_lease_expires_at=NULL, failing_since=NULL,
          version=provider_google_calendars.version+1, updated_at=clock_timestamp()`,
-      [actor.providerId, busyCalendarId],
+      [actor.providerId, selectedBusyCalendarId],
     );
     await client.query("DELETE FROM google_busy_intervals WHERE provider_id=$1", [actor.providerId]);
     await client.query(
@@ -124,6 +130,7 @@ export async function syncGoogleBusy(pool: Pool, store: ExperienceStore, provide
   const connection = await loadConnection(pool, providerId);
   if (!runtime || !connection) throw new Error("Google connection is unavailable");
   const now = new Date();
+  const attemptedAtUtc = now.toISOString();
   try {
     const refreshToken = openGoogleRefreshToken(runtime.key, providerId, connection.encrypted_refresh_token);
     const token = await refreshGoogleToken(runtime.google, refreshToken, connection.granted_scopes);
@@ -136,26 +143,31 @@ export async function syncGoogleBusy(pool: Pool, store: ExperienceStore, provide
     const fromUtc = new Date(now.getTime() - 86_400_000).toISOString();
     const toUtc = new Date(now.getTime() + 90 * 86_400_000).toISOString();
     const busyIntervals = await queryGoogleBusy(runtime.google, token.accessToken, [connection.busy_calendar_id], fromUtc, toUtc);
-    await store.recordGoogleBusySync({ providerId }, {
+    const synced = await store.recordGoogleBusySync({ providerId }, {
       connectionGeneration: Number(connection.connection_generation),
-      opaqueCalendarId: connection.busy_calendar_id, attemptedAtUtc: now.toISOString(),
+      opaqueCalendarId: connection.busy_calendar_id, attemptedAtUtc,
       freshUntilUtc: new Date(now.getTime() + GOOGLE_BUSY_FRESH_MINUTES * 60_000).toISOString(),
       coverageStartUtc: fromUtc, coverageEndUtc: toUtc, busyIntervals,
     });
-    await pool.query(
-      `UPDATE provider_google_calendars SET failing_since=NULL,next_sync_due_at=clock_timestamp()+$3::integer*interval '1 minute'
-        WHERE provider_id=$1 AND opaque_calendar_id=$2`,
-      [providerId, connection.busy_calendar_id, GOOGLE_BUSY_DUE_MINUTES],
-    );
+    if (synced.syncStatus === "FRESH" && synced.lastAttemptedAtUtc === attemptedAtUtc) {
+      await pool.query(
+        `UPDATE provider_google_calendars SET failing_since=NULL,next_sync_due_at=clock_timestamp()+$3::integer*interval '1 minute'
+          WHERE provider_id=$1 AND opaque_calendar_id=$2 AND sync_status='FRESH' AND last_attempted_at=$4::timestamptz
+            AND EXISTS (SELECT 1 FROM provider_google_connections c WHERE c.provider_id=$1 AND c.busy_calendar_id=$2 AND c.connection_generation=$5)`,
+        [providerId, connection.busy_calendar_id, GOOGLE_BUSY_DUE_MINUTES, attemptedAtUtc, connection.connection_generation],
+      );
+    }
   } catch (error) {
-    await store.recordGoogleSyncFailure({ providerId }, { connectionGeneration: Number(connection.connection_generation), opaqueCalendarId: connection.busy_calendar_id, attemptedAtUtc: now.toISOString() });
-    await recordProviderBusyFailure(pool, providerId, connection, googleBusyFailureReason(error));
+    await store.recordGoogleSyncFailure({ providerId }, { connectionGeneration: Number(connection.connection_generation), opaqueCalendarId: connection.busy_calendar_id, attemptedAtUtc });
+    await recordProviderBusyFailure(pool, providerId, connection, googleBusyFailureReason(error), attemptedAtUtc);
     throw error;
   }
 }
 
 /** The run of failures for the provider-wide input, for the connection that failed only (a reconnect starts over). */
-async function recordProviderBusyFailure(pool: Pool, providerId: string, connection: StoredGoogleConnection, reason: "REVOKED" | "UNAVAILABLE"): Promise<void> {
+async function recordProviderBusyFailure(
+  pool: Pool, providerId: string, connection: StoredGoogleConnection, reason: "REVOKED" | "UNAVAILABLE", attemptedAtUtc: string,
+): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
@@ -164,8 +176,9 @@ async function recordProviderBusyFailure(pool: Pool, providerId: string, connect
          next_sync_due_at=clock_timestamp()+$4::integer*interval '1 minute'
         WHERE g.provider_id=$1 AND g.opaque_calendar_id=$2 AND EXISTS (SELECT 1 FROM provider_google_connections c
           WHERE c.provider_id=g.provider_id AND c.connection_generation=$3)
+          AND g.sync_status='FAILED' AND g.last_attempted_at=$6::timestamptz
         RETURNING g.failing_since,g.failing_since<=clock_timestamp()-$5::integer*interval '1 minute' AS long_failing`,
-      [providerId, connection.busy_calendar_id, connection.connection_generation, googleBusyRetryMinutes(reason), GOOGLE_BUSY_NOTICE_AFTER_MINUTES],
+      [providerId, connection.busy_calendar_id, connection.connection_generation, googleBusyRetryMinutes(reason), GOOGLE_BUSY_NOTICE_AFTER_MINUTES, attemptedAtUtc],
     );
     const row = failed.rows[0];
     if (row) await noticeGoogleBusyFailure(client, {

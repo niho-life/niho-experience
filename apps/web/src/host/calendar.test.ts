@@ -176,7 +176,7 @@ describe("the calendar in http mode (#109)", () => {
   });
 
   it("says when Google's busy times were last read, or that reading them fails and new bookings wait", () => {
-    const detail = { text: "メインのカレンダーの予定と重なる回は、体験サイトで満席と同じ扱いになります（理由は予約者に出しません）", tone: "muted" };
+    const detail = { text: "選択したカレンダーの予定と重なる回は、体験サイトで満席と同じ扱いになります（理由は予約者に出しません）", tone: "muted" };
     expect(liveGoogleSyncLines(connected, { lastCheckedAt: "2026-11-01T10:05", failing: false })).toEqual([detail, { text: "最後に確かめた時刻 11月1日 10:05", tone: "muted" }]);
     expect(liveGoogleSyncLines(connected, { lastCheckedAt: "2026-11-01T10:05", failing: true })).toEqual([detail, { text: GOOGLE_SYNC_FAILING_TEXT, tone: "warn" }]);
     expect(liveGoogleSyncLines(connected, { lastCheckedAt: null, failing: false })[1]).toEqual({ text: "まだ Google の予定を確かめていません", tone: "muted" });

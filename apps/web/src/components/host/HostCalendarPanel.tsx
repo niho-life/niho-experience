@@ -24,6 +24,7 @@ import {
   writableCalendars,
   type CalendarChange,
   type HostCalendarLoad,
+  type HostGoogleSync,
 } from "@/host/calendar";
 import { issueHostCalendarFeed, revokeHostCalendarFeed } from "@/host/calendar-actions";
 import type { HostNotice } from "@/host/payout";
@@ -36,6 +37,7 @@ import { consoleButtonClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
 import { HostNoticeLine } from "./HostNoticeLine";
 import { StatusPill } from "./ui";
+import { HostGoogleBusyCalendarPicker } from "./HostGoogleBusyCalendarPicker";
 
 const CONNECT_ID = "settings-calendar-connect";
 const BLOCK_ID = "settings-calendar-block";
@@ -287,6 +289,7 @@ export function HostCalendarPanel({ calendar: initial, connection, preview }: { 
  */
 export function HostLiveCalendarPanel({ providerId, load }: { providerId: string; load: Extract<HostCalendarLoad, { status: "live" }> }) {
   const [google, setGoogle] = useState(load.google);
+  const [googleSync, setGoogleSync] = useState<HostGoogleSync | null>(load.googleSync);
   const [feedUrl, setFeedUrl] = useState(load.feed?.url ?? null);
   const [notice, setNotice] = useState<HostNotice | null>(null);
   const [asking, setAsking] = useState<"disconnect" | "renew" | "revoke" | null>(null);
@@ -294,7 +297,7 @@ export function HostLiveCalendarPanel({ providerId, load }: { providerId: string
   const stay = useRef<HTMLButtonElement>(null);
   const urlInput = useRef<HTMLInputElement>(null);
   const focusLater = useFocusAfterRender();
-  const syncLines = google ? liveGoogleSyncLines(google, load.googleSync) : [];
+  const syncLines = google ? liveGoogleSyncLines(google, googleSync) : [];
   const button = consoleButtonClass("secondary", "sm", DISABLED);
   const connectHref = withProvider("/host/calendar/google/connect", providerId);
 
@@ -356,6 +359,12 @@ export function HostLiveCalendarPanel({ providerId, load }: { providerId: string
               </a>
             )}
           </div>
+        </FieldRow>
+      ) : null}
+
+      {google?.status === "connected" ? (
+        <FieldRow label="空き確認に使うカレンダー" htmlFor="settings-calendar-busy-calendar">
+          <HostGoogleBusyCalendarPicker providerId={providerId} onSyncResult={setGoogleSync} />
         </FieldRow>
       ) : null}
 
