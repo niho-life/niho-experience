@@ -4,29 +4,25 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useSyncExternalStore } from "react";
 import { doNotTrackEnabled, sanitizeUmamiPayload } from "@/lib/analytics";
 import {
-  ANALYTICS_CHOICE_CHANGE_EVENT,
   ANALYTICS_CHOICE_REQUEST_EVENT,
-  GA4_CONSENT_STORAGE_KEY,
   GA4_COOKIE_SETTINGS,
-  createGa4ConsentChoiceStore,
   ga4ConsentDefaults,
   ga4CookieNames,
   isGa4ExcludedPath,
   shouldLoadGa4,
   shouldMeasureGa4Path,
   shouldStopGa4,
-  type Ga4ConsentChoice,
 } from "@/lib/ga4-consent";
+import {
+  getGa4ConsentChoiceSnapshot,
+  saveGa4ConsentChoice,
+  subscribeToGa4ConsentChoice,
+} from "@/lib/ga4-consent-client";
 import { createGtagQueue, type GtagCommand } from "@/lib/ga4-queue";
 
 const EXPERIENCE_ORIGIN = "https://travel.niho.life";
 const GA4_SCRIPT_ID = "niho-experience-ga4-tracker";
 const MEASUREMENT_ID = /^G-[A-Za-z0-9]{4,24}$/;
-const consentChoiceStore = createGa4ConsentChoiceStore({
-  getItem: (key) => window.localStorage.getItem(key),
-  setItem: (key, value) => window.localStorage.setItem(key, value),
-});
-
 function subscribeToBrowserReady(): () => void {
   return () => {};
 }
@@ -114,7 +110,7 @@ function installGoogleTag(measurementId: string, page: SafePageView, pageReferre
   Reflect.set(window, ga4DisabledFlag(measurementId), false);
   if (!configured) {
     window.__nihoGa4MeasurementId = measurementId;
-    // The Japan-market default enables analytics while keeping advertising and personalization disabled.
+    // The all-region default enables analytics while keeping advertising and personalization disabled.
     gtag("consent", "default", ga4ConsentDefaults());
     gtag("js", new Date());
     gtag("consent", "update", {
@@ -152,35 +148,13 @@ function installGoogleTag(measurementId: string, page: SafePageView, pageReferre
   return true;
 }
 
-function readChoice(): Ga4ConsentChoice | null {
-  return consentChoiceStore.read();
-}
-
-function saveChoice(choice: Ga4ConsentChoice): void {
-  consentChoiceStore.save(choice);
-  window.dispatchEvent(new CustomEvent(ANALYTICS_CHOICE_CHANGE_EVENT, { detail: choice }));
-}
-
-function subscribeToChoice(onChange: () => void): () => void {
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === GA4_CONSENT_STORAGE_KEY || event.key === null) consentChoiceStore.syncFromStorage();
-    onChange();
-  };
-  window.addEventListener("storage", onStorage);
-  window.addEventListener(ANALYTICS_CHOICE_CHANGE_EVENT, onChange);
-  return () => {
-    window.removeEventListener("storage", onStorage);
-    window.removeEventListener(ANALYTICS_CHOICE_CHANGE_EVENT, onChange);
-  };
-}
-
 function AnalyticsConsentAndPageMeasurement({ measurementId }: { measurementId: string }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const search = searchParams.toString();
   const lastLocation = useRef<string | null>(null);
   const ready = useSyncExternalStore(subscribeToBrowserReady, getBrowserReadySnapshot, getServerBrowserReadySnapshot);
-  const choice = useSyncExternalStore(subscribeToChoice, readChoice, getServerConsentSnapshot);
+  const choice = useSyncExternalStore(subscribeToGa4ConsentChoice, getGa4ConsentChoiceSnapshot, getServerConsentSnapshot);
 
   useEffect(() => {
     if (shouldStopGa4(choice, ready, navigator.doNotTrack)) stopGoogleTag();
@@ -191,7 +165,7 @@ function AnalyticsConsentAndPageMeasurement({ measurementId }: { measurementId: 
       const next = (event as CustomEvent<unknown>).detail;
       if (next !== "granted" && next !== "denied") return;
       if (next === "granted" && doNotTrackEnabled(navigator.doNotTrack)) return;
-      saveChoice(next);
+      saveGa4ConsentChoice(next);
       if (next === "denied") stopGoogleTag();
     };
     window.addEventListener(ANALYTICS_CHOICE_REQUEST_EVENT, onChoiceRequest);
