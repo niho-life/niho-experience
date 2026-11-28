@@ -1,4 +1,5 @@
 import type { SitePublicExperience } from "./site-publications";
+import { providerNameFor } from "./provider-name";
 
 export function siteSellerDisplayName(item: SitePublicExperience, locale: "en" | "ja"): string {
   const { publication, saleTerms, sellerDisclosure } = item;
@@ -15,4 +16,9 @@ export function siteSellerInformationHref(item: SitePublicExperience, locale: "e
   if (saleTerms?.sellerDisclosureUrl) return saleTerms.sellerDisclosureUrl;
   if (!sellerDisclosure) return null;
   return `${locale === "ja" ? "/ja" : ""}/experiences/${encodeURIComponent(publication.slug)}/seller`;
+}
+
+/** The actual public provider, never completed from the legal seller. */
+export function siteProviderDisplayName(item: SitePublicExperience, locale: "en" | "ja"): string | null {
+  return providerNameFor(item.publication, locale);
 }

@@ -69,6 +69,17 @@ describe("日本語のゲストへのメール（#59）", () => {
     expect(bookingConfirmationEmail(confirmation, { siteUrl: SITE, now: NOW }).text).not.toContain("代金の受領");
   });
 
+  it("NIHOサポート予約の販売者・実際のホスト・事務局連絡先を分ける", () => {
+    const mail = bookingConfirmationEmail({
+      ...confirmation,
+      hostDisplayName: "合成NIHO販売者",
+      bookingIdentity: { sellerDisplayName: "合成NIHO販売者", providerDisplayName: "合成の主催者", bookingContact: "NIHO_SUPPORT" },
+    }, { siteUrl: SITE, now: NOW, bookingPageGrant: GRANT });
+    expect(mail.text).toContain("販売者: 合成NIHO販売者\n体験のホスト: 合成の主催者\n予約の連絡先: NIHO事務局");
+    expect(mail.text).toContain("予約ページからNIHO事務局へメッセージ");
+    expect(mail.text).not.toContain("合成の主催者へメッセージ");
+  });
+
   it("英語のゲストの確定メールは変わらない", () => {
     const mail = bookingConfirmationEmail({ ...confirmation, guestLanguage: "EN", experienceTitle: "Synthetic tea ceremony", hostDisplayName: "Sample Host", guestName: "Sample Guest" }, { siteUrl: SITE, now: NOW, bookingPageGrant: null });
     expect(mail.subject).toBe("Your booking is confirmed: Synthetic tea ceremony, Sat 14 Nov 2026 10:00");

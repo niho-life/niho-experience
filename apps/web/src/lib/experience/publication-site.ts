@@ -1,14 +1,15 @@
 import "server-only";
 import type { ExperienceSummaryV11 } from "@niho-experience/api-client";
-import type { PublicBookingTerms, PublicExperiencePublication, PublicSellerDisclosure } from "@niho-experience/experience-store";
+import type { PublicExperiencePublication, PublicSellerDisclosure } from "@niho-experience/experience-store";
 import type { ExperiencePublicationDetailForSite } from "@/lib/experience-types";
 import { experiencePublicationRepository, guestBookingRepository, providerSellerDisclosureRepository } from "./store-server";
 import { config } from "@/lib/config";
 import { providerKindFor, providerNameFor } from "./provider-name";
+import { projectSitePublicSaleTerms, type SitePublicSaleTerms } from "./site-publications";
 
 type Locale = "en" | "ja";
 
-function summaryOf(publication: PublicExperiencePublication, terms: PublicBookingTerms | null, locale: Locale, disclosure: PublicSellerDisclosure | null): ExperienceSummaryV11 {
+function summaryOf(publication: PublicExperiencePublication, terms: SitePublicSaleTerms | null, locale: Locale, disclosure: PublicSellerDisclosure | null): ExperienceSummaryV11 {
   const durations = terms?.offers.map((offer) => offer.durationMinutes) ?? [];
   const prices = terms?.offers.map((offer) => offer.pricing.adultPriceYen) ?? [];
   const firstPhoto = publication.photos[0];
@@ -30,7 +31,7 @@ function summaryOf(publication: PublicExperiencePublication, terms: PublicBookin
   };
 }
 
-function detailOf(publication: PublicExperiencePublication, terms: PublicBookingTerms | null, locale: Locale, disclosure: PublicSellerDisclosure | null): ExperiencePublicationDetailForSite {
+function detailOf(publication: PublicExperiencePublication, terms: SitePublicSaleTerms | null, locale: Locale, disclosure: PublicSellerDisclosure | null): ExperiencePublicationDetailForSite {
   const japanese = locale === "ja" ? publication.japanese : null;
   const content = japanese ? {
     title: japanese.title,
@@ -130,7 +131,7 @@ function detailOf(publication: PublicExperiencePublication, terms: PublicBooking
       logo: !publication.providerPublicName || providerKind === "BUSINESS" ? businessLogo : null,
     },
     region: { key: "kamakura", name: "Kamakura" },
-    seller: { displayName: publication.sellerDisplayName ?? "", legalNoticeUrl: sellerLegalUrl },
+    seller: { displayName: terms?.sellerDisplayName ?? publication.sellerDisplayName ?? "", legalNoticeUrl: sellerLegalUrl },
     slug: publication.slug,
     timeline: [...content.timeline],
     title: content.title,
@@ -150,8 +151,8 @@ export async function getPublicationDetail(slug: string, locale: Locale = "en"):
     booking ? booking.publicBookingTerms(slug) : null,
     providerSellerDisclosureRepository()?.getPublicBySlug(slug) ?? null,
   ]);
-  const terms = candidate?.conditionsVersion === null ? candidate : null;
-  const safeDisclosure = disclosure && (!candidate || candidate.sellerDisplayName === disclosure.sellerDisplayName) ? disclosure : null;
+  const terms = projectSitePublicSaleTerms(candidate);
+  const safeDisclosure = disclosure && (!terms || terms.sellerDisplayName === disclosure.sellerDisplayName) ? disclosure : null;
   return detailOf(publication, terms, locale, safeDisclosure);
 }
 
@@ -171,8 +172,9 @@ export async function listPublicationSummaries(region?: string, locale: Locale =
         booking ? booking.publicBookingTerms(publication.slug) : null,
         publication.providerPublicName ? null : disclosures?.getPublicBySlug(publication.slug) ?? null,
       ]);
-      const safeDisclosure = disclosure && terms?.sellerDisplayName === disclosure.sellerDisplayName ? disclosure : null;
-      return terms?.conditionsVersion === null && terms.offers.length ? summaryOf(publication, terms, locale, safeDisclosure) : null;
+      const projected = projectSitePublicSaleTerms(terms);
+      const safeDisclosure = disclosure && projected?.sellerDisplayName === disclosure.sellerDisplayName ? disclosure : null;
+      return projected && projected.offers.length ? summaryOf(publication, projected, locale, safeDisclosure) : null;
     }));
   return summaries.filter((item): item is ExperienceSummaryV11 => item !== null);
 }

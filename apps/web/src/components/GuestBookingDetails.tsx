@@ -129,17 +129,28 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
   const locale: Locale = booking.guestLanguage === "JA" ? "ja" : "en";
   const ja = locale === "ja";
   const officeContact = booking.bookingContact === "NIHO_SUPPORT";
-  const messageContactName = officeContact ? (ja ? "NIHO事務局" : "NIHO support") : booking.hostDisplayName;
+  const explicitSeller = booking.sellerDisplayName;
+  const explicitProvider = booking.providerDisplayName;
+  const messageContactName = officeContact ? (ja ? "NIHO事務局" : "NIHO support") : explicitProvider ?? booking.hostDisplayName;
   const status = STATUS[booking.status];
   const policy = booking.status === "CANCELLED" ? null : booking.totalAmount === 0
     ? (ja ? "無料のご予約は、体験が終わるまでいつでもキャンセルできます。" : "This free booking can be cancelled any time before the experience ends.")
     : ja ? cancellationWordsJa(booking, now) : cancellationWords(booking, now);
+  const identityRows: [string, string][] = explicitSeller ? (ja ? [
+    ["販売者", explicitSeller],
+    ...(explicitProvider ? [["体験のホスト", explicitProvider] as [string, string]] : []),
+    ["予約の連絡先", officeContact ? "NIHO事務局" : explicitProvider ?? explicitSeller],
+  ] : [
+    ["Seller", explicitSeller],
+    ...(explicitProvider ? [["Experience host", explicitProvider] as [string, string]] : []),
+    ["Booking contact", officeContact ? "NIHO support" : explicitProvider ?? explicitSeller],
+  ]) : [[ja ? "ホスト" : "Host", booking.hostDisplayName]];
   const rows: [string, string][] = ja ? [
     ["日付", calendarDateJa(booking.localDate)],
     ["時間", `${booking.localStartTime}（${zoneNameJa(booking.timeZone)}）`],
     ["人数", partyJa(booking.adultCount, booking.childCount)],
     [booking.totalAmount === 0 ? "合計" : "お支払い額", booking.totalAmount === 0 ? "無料" : moneyJa(booking.totalAmount, booking.currency)],
-    ["ホスト", booking.hostDisplayName],
+    ...identityRows,
     ["お申込み者", booking.guestName],
     ["お申込み日時", moment(booking.bookedAtUtc, booking.timeZone, "ja")],
     ["予約番号", booking.publicBookingId],
@@ -148,7 +159,7 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
     ["Time", `${booking.localStartTime} ${zoneName(booking.timeZone)}`],
     ["Guests", party(booking.adultCount, booking.childCount)],
     [booking.totalAmount === 0 ? "Total" : "Total paid", booking.totalAmount === 0 ? "Free" : money(booking.totalAmount, booking.currency)],
-    ["Host", booking.hostDisplayName],
+    ...identityRows,
     ["Booked by", booking.guestName],
     ["Booked on", `${zonedMoment(Date.parse(booking.bookedAtUtc), booking.timeZone)} ${zoneName(booking.timeZone)}`],
     ["Booking reference", booking.publicBookingId],

@@ -29,7 +29,7 @@
 - `POST /host/api/products/{productId}/niho-support-sales?providerId=`（OWNER・直近 30 分のログイン・同一 origin。JSON は `commandId`・`expectedStateVersion`・`agreementVersion`・`accepted`）。販売者プロフィール・Stripe の販売用アカウント・特商法の NATIVE 表示を**要らない**。商品の販売者列は NIHO（設定）になる。store は `ProviderNihoSupportSales.choose`（`niho-support-sales.ts`）。
 - プランの無い商品はそのまま選ぶ。既存プランからは、先に予約受付を明示的に止め、`beginOwnerSwitch` → 旧 Checkout の失効／決済済み照合 → `finalizeSwitch` で切り替える。NIHOサポート 15% ↔ 独立 10%、旧 `MANAGED_20`／`SUPPORTED_15` の Direct・代理受領 → 新2プランを同じ transition 台帳で扱う。結果不明は `UNKNOWN` のまま受付停止を保ち、同じ command で再照合する。切替後の受付再開は別操作で、URL・原稿・開催枠・在庫は維持する。販売プランの版を持たない旧 Direct は、受付停止と旧仮押さえの解消を確認してから選び直せる。
 - 受付：`blockers` の `NIHO_SUPPORT` 分岐。fee settings・support consent・ホストの readiness・受取口座は見ない。版の有効、商品の販売者列と版の一致、版の同意の版が設定と同じこと（`NIHO_SUPPORT_CONSENT_REQUIRED`）、設定の販売者が版と同じこと、プラットフォームの口座の確認が 5 分以内（`CONNECT_NOT_READY`）を見る。確認（`nihoSupportCheck`）が無ければ開かない（flag が OFF の build も同じ）。
-- Checkout は既存の `createPlatformCheckout`（署名済み Webhook・返金・異議申立ては既存のプラットフォームの経路）。`transfer_group`・`custom_text` は付けない。
+- Checkout は既存の `createPlatformCheckout`（署名済み Webhook・返金・異議申立ては既存のプラットフォームの経路）。`transfer_group` は付けない。新規予約の Checkout には、確定した販売者名と事務局窓口を表示する（#743）。
 - stg の sandbox 口座が `charges_enabled=false` でも、同じ設定済みplatform口座・Stripe test key・`details_submitted=true`・JP/JPYがそろう NIHOサポートだけは公開 readiness と Checkout の共通判定で通す。旧platformプラン、Direct、live key は通常どおり拒む。
 
 ## 顧客対応（3）

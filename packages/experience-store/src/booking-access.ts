@@ -82,6 +82,10 @@ export interface GuestBookingView {
   readonly freeCancellationUntilUtc: string | null;
   /** The seller's name fixed at booking. */
   readonly hostDisplayName: string;
+  /** Legal seller fixed at booking. Additive: hostDisplayName keeps its legacy meaning for old clients. */
+  readonly sellerDisplayName?: string;
+  /** Actual public provider fixed at booking and localized for this booking. Absent on historical snapshots. */
+  readonly providerDisplayName?: string;
   /** Who owns the booking thread, derived only from the immutable seller snapshot. Absent in older fixtures. */
   readonly bookingContact?: "INDEPENDENT" | "NIHO_SUPPORT";
   readonly guestName: string;
@@ -158,6 +162,13 @@ function viewFromRow(row: DbRow): GuestBookingView {
   const occurrence = record(row.occurrence_snapshot);
   const pricing = record(row.pricing_snapshot);
   const seller = record(row.seller_snapshot);
+  const providerDisplayName = row.guest_language !== "JA" && typeof seller.providerDisplayNameEn === "string" && seller.providerDisplayNameEn.length > 0
+    ? seller.providerDisplayNameEn
+    : typeof seller.providerDisplayName === "string" && seller.providerDisplayName.length > 0 ? seller.providerDisplayName : null;
+  const salesKind = salesKindOf(seller as SalesKindInput);
+  const bookingContact = salesKind === "NIHO_SUPPORT_15" ? "NIHO_SUPPORT" as const
+    : salesKind === "DIRECT" && seller.chargeMode === "CONNECT_DIRECT" && seller.salesPlan === "INDEPENDENT_10"
+      && seller.sellerParty === "PROVIDER" && seller.feeBasisPoints === 1000 ? "INDEPENDENT" as const : null;
   const policy = typeof pricing.cancellationPolicy === "string" && POLICIES.has(pricing.cancellationPolicy) ? pricing.cancellationPolicy as GuestCancellationPolicy : null;
   const startUtc = text(occurrence.startUtc, "occurrence_snapshot.startUtc");
   const cancellation = cancellationTermsOf(pricing);
@@ -187,9 +198,11 @@ function viewFromRow(row: DbRow): GuestBookingView {
     cancellationRefundBasisPoints: cancellation.refundBasisPoints,
     freeCancellationUntilUtc,
     hostDisplayName: text(seller.displayName, "seller_snapshot.displayName"),
-    ...(salesKindOf(seller as SalesKindInput) === "NIHO_SUPPORT_15" ? { bookingContact: "NIHO_SUPPORT" as const }
-      : seller.chargeMode === "CONNECT_DIRECT" && seller.salesPlan === "INDEPENDENT_10" && seller.feeBasisPoints === 1000
-        ? { bookingContact: "INDEPENDENT" as const } : {}),
+    ...(bookingContact ? {
+      sellerDisplayName: text(seller.displayName, "seller_snapshot.displayName"),
+      ...(providerDisplayName ? { providerDisplayName } : {}),
+      bookingContact,
+    } : {}),
     guestName: text(row.guest_name, "guest_name"),
     guestLanguage: row.guest_language === "JA" ? "JA" : "EN",
     bookedAtUtc: isoValue(row, "created_at"),

@@ -438,6 +438,7 @@ export async function createDirectCheckout(input: CreateDirectCheckoutInput): Pr
         },
       ],
       metadata: { source: "niho-experience", booking_id: bookingId },
+      ...sellerSubmitText(input.booking, input.locale),
       payment_intent_data: {
         application_fee_amount: applicationFeeAmount,
         metadata: { source: "niho-experience", booking_id: bookingId },
@@ -459,9 +460,8 @@ export async function createDirectCheckout(input: CreateDirectCheckoutInput): Pr
 export async function createPlatformCheckout(input: Omit<CreateDirectCheckoutInput, "applicationFeeAmount">): Promise<DirectCheckoutResult> {
   assertBookingForCheckout(input.booking);
   // MANAGED_20 (NIHO sells) and AGENT_15 (the host sells, NIHO takes the payment as its agent, #725): the same platform charge.
-  // NIHO_SUPPORT_15 (#507: NIHO sells at 15%) is the same platform charge, with no transfer group and no extra wording: the host's monthly
-  // payment is a separate ledger, and the legal wording of the Checkout page is not decided yet. A PLATFORM booking that is none of
-  // them (sales-kind.ts) is refused.
+  // NIHO_SUPPORT_15 (#507) takes payment as NIHO's sale. The host's monthly reward uses its own ledger, so the charge has no transfer group.
+  // A PLATFORM booking that matches none of these plans is refused.
   const kind = input.booking.sellerSnapshot.chargeMode === "PLATFORM" ? salesKindOf(input.booking.sellerSnapshot) : null;
   if (kind !== "MANAGED_20" && kind !== "AGENT_15" && kind !== "NIHO_SUPPORT_15") {
     throw new ExperiencePaymentsValidationError("The booking is not a managed platform charge.");
@@ -485,7 +485,8 @@ export async function createPlatformCheckout(input: Omit<CreateDirectCheckoutInp
       // The payout (3b-2) finds the payment by this group; the prefix is not the settlement's.
       ...(kind === "AGENT_15" ? { transfer_group: `niho-experience-agent-payout:${bookingId}` } : {}),
     },
-    ...(kind === "AGENT_15" ? { custom_text: { submit: { message: agentSubmitMessage(input.booking, input.locale) } } } : {}),
+    ...(kind === "AGENT_15" ? { custom_text: { submit: { message: agentSubmitMessage(input.booking, input.locale) } } }
+      : sellerSubmitText(input.booking, input.locale)),
   }, { idempotencyKey: `experience-platform-checkout:${bookingId}` });
   if (!session.id || !session.url) throw new ExperiencePaymentsValidationError("Stripe returned a Checkout Session without a redirect URL.");
   return { checkoutSessionId: session.id, checkoutUrl: platformCheckoutUrl(session.url) };
@@ -494,11 +495,28 @@ export async function createPlatformCheckout(input: Omit<CreateDirectCheckoutInp
 const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g;
 const SUBMIT_MESSAGE_LIMIT = 1200;
 
+function cleanSubmitName(value: string | undefined): string {
+  return (value ?? "").replace(CONTROL_CHARACTERS, " ").replace(/\s+/g, " ").trim();
+}
+
+function sellerSubmitText(booking: Readonly<BookingRecord>, locale: CreateDirectCheckoutInput["locale"]): Pick<Stripe.Checkout.SessionCreateParams, "custom_text"> {
+  const snapshot = booking.sellerSnapshot;
+  // The public host names are fixed in new booking snapshots. Existing bookings keep their original Stripe create parameters on retry.
+  if (!snapshot.providerDisplayName && !snapshot.providerDisplayNameEn) return {};
+  const office = salesKindOf(snapshot) === "NIHO_SUPPORT_15";
+  if (!office && !(snapshot.salesPlan === "INDEPENDENT_10" && snapshot.chargeMode === "CONNECT_DIRECT" && snapshot.feeBasisPoints === 1000)) return {};
+  const seller = cleanSubmitName(snapshot.displayName).replace(/[\[\]]/g, (character) => character === "[" ? "［" : "］");
+  if (!seller) throw new ExperiencePaymentsValidationError("The booking has no seller name.");
+  const message = locale === "ja"
+    ? `販売者は${seller}です。${office ? "予約に関するご相談はNIHO事務局が承ります。" : "予約に関するご相談はホストが承ります。"}`
+    : `${seller} is the seller. ${office ? "NIHO support handles questions about this booking." : "Your host handles questions about this booking."}`;
+  return { custom_text: { submit: { message: message.length <= SUBMIT_MESSAGE_LIMIT ? message : `${message.slice(0, SUBMIT_MESSAGE_LIMIT - 1)}…` } } };
+}
+
 /** Stripe shows this beside the pay button: who the seller is, and who takes the payment for it (代理受領, #725). */
 function agentSubmitMessage(booking: Readonly<BookingRecord>, locale: "auto" | "ja" | undefined): string {
-  const clean = (value: string | undefined) => (value ?? "").replace(CONTROL_CHARACTERS, " ").replace(/\s+/g, " ").trim();
-  const seller = clean(booking.sellerSnapshot.displayName);
-  const agent = clean(booking.sellerSnapshot.receivingAgentName);
+  const seller = cleanSubmitName(booking.sellerSnapshot.displayName);
+  const agent = cleanSubmitName(booking.sellerSnapshot.receivingAgentName);
   if (seller.length === 0 || agent.length === 0) throw new ExperiencePaymentsValidationError("The agent-sales booking has no seller or receiving party name.");
   const message = locale === "ja"
     ? `販売者：${seller}。お支払いは${agent}が販売者に代わって受け取ります。`

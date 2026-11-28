@@ -20,7 +20,7 @@ describe("site publication booking seller terms", () => {
   it.each([
     ["en", "Panasonic Holdings Corporation", "seller information for Panasonic Holdings Corporation"],
     ["ja", "パナソニックホールディングス株式会社", "パナソニックホールディングス株式会社の販売者情報"],
-  ] as const)("shows the official seller name once in the %s consent before submission", (locale, seller, link) => {
+  ] as const)("shows the official seller and its disclosure in the %s confirmation before submission", (locale, seller, link) => {
     const html = renderToStaticMarkup(createElement(SitePublicationBooking, {
       item: {
         publication: { slug: "synthetic-experience", publicTitle: "Synthetic experience", japanese: { title: "体験サンプル" } },
@@ -30,9 +30,33 @@ describe("site publication booking seller terms", () => {
       siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, locale,
     }));
     expect(html).toContain(link);
-    expect(html.split(seller)).toHaveLength(2);
+    expect(html.split(seller)).toHaveLength(3);
     expect(html.indexOf(link)).toBeGreaterThan(html.indexOf('type="checkbox"'));
     expect(html.indexOf(link)).toBeLessThan(html.indexOf('type="submit"'));
+  });
+
+  it.each([
+    ["en", "Sold by Synthetic NIHO Seller", "Experience host: Synthetic Actual Host", "Booking contact: NIHO support"],
+    ["ja", "販売者：Synthetic NIHO Seller", "体験のホスト：合成の主催者", "予約についての連絡先：NIHO事務局"],
+  ] as const)("separates seller, provider and office contact for NIHO support in %s", (locale, seller, host, contact) => {
+    const html = renderToStaticMarkup(createElement(SitePublicationBooking, {
+      item: {
+        publication: {
+          slug: "support-experience", publicTitle: "Support experience", japanese: { title: "サポート体験" },
+          providerPublicName: "合成の主催者", providerPublicNameEn: "Synthetic Actual Host",
+        },
+        saleTerms: {
+          sellerDisplayName: "Synthetic NIHO Seller", sellerDisclosureUrl: "https://seller.example.test/legal",
+          bookingContact: "NIHO_SUPPORT", offers: [offer],
+        },
+        sellerDisclosure: null,
+      } as never,
+      siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, locale,
+    }));
+    expect(html).toContain(seller);
+    expect(html).toContain(host);
+    expect(html).toContain(contact);
+    expect(html).not.toMatch(/nihoAccountRef|stripeConnectAccountRef|providerId|guest@example/);
   });
 
   it("shows a request form without promising immediate checkout for managed approval", () => {

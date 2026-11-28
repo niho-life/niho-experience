@@ -13,7 +13,6 @@ import { absolute, body, mail, oneLine, type MailBlock, type QuestionReplyMailIn
 /** `{SITE_URL}/bookings/open?lang=ja#g=<grant>`：grant は fragment だけ。`lang=ja` は、リンクが使えなかったときの案内を日本語にするため。 */
 const bookingPageLink = (siteUrl: string, grant: string) => `${absolute(siteUrl, "/bookings/open")}?lang=ja#g=${encodeURIComponent(grant)}`;
 const NEW_LINK_PAGE = (siteUrl: string) => `${absolute(siteUrl, "/bookings")}?lang=ja`;
-
 const SUPPORT_REPLY = "ご不明な点や変更・取消のご希望は、このメールに返信してください。NIHO事務局が日本語でご案内します。";
 
 const greeting = (name: string): MailBlock => ({ kind: "p", text: `${oneLine(name)} 様` });
@@ -26,6 +25,7 @@ export function bookingConfirmationEmailJa(
 ): RenderedMail {
   const experience = oneLine(email.experienceTitle);
   const host = oneLine(email.hostDisplayName);
+  const identity = email.bookingIdentity;
   const managed = email.managedSeller;
   const provider = managed?.providerDisplayName ? oneLine(managed.providerDisplayName) : null;
   const free = email.totalAmount === 0;
@@ -42,7 +42,11 @@ export function bookingConfirmationEmailJa(
         ["時間", `${email.localStartTime}（${zoneNameJa(email.timeZone)}）`],
         ["人数", partyJa(email.adultCount, email.childCount)],
         [free ? "合計" : "お支払い額", free ? "無料" : moneyJa(email.totalAmount, email.currency)],
-        ...(managed ? [["販売者", oneLine(managed.displayName)] as const, ...(provider ? [["ホスト", provider] as const] : [])] : [[email.agentSeller ? "販売者" : "ホスト", host] as const]),
+        ...(identity
+          ? [["販売者", oneLine(identity.sellerDisplayName)] as const,
+              ...(identity.providerDisplayName ? [["体験のホスト", oneLine(identity.providerDisplayName)] as const] : []),
+              ["予約の連絡先", identity.bookingContact === "NIHO_SUPPORT" ? "NIHO事務局" : oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)] as const]
+          : managed ? [["販売者", oneLine(managed.displayName)] as const, ...(provider ? [["ホスト", provider] as const] : [])] : [[email.agentSeller ? "販売者" : "ホスト", host] as const]),
         // 代理受領 (#725): 販売者はホスト。代金は NIHO の受領者が販売者に代わって受け取った。
         ...(email.agentSeller && !free ? [["代金の受領", `${oneLine(email.agentSeller.receivingAgentName)}（${oneLine(email.agentSeller.displayName)}に代わって受領）`] as const] : []),
         ["予約番号", email.publicBookingId],
@@ -59,9 +63,15 @@ export function bookingConfirmationEmailJa(
           } as const,
         ]
       : []),
-    { kind: "p", text: `${managed ? "NIHO事務局" : host}から、開催前に集合場所などのご案内をお送りします。` },
+    { kind: "p", text: `${identity?.bookingContact === "NIHO_SUPPORT" || (!identity && managed) ? "NIHO事務局" : oneLine(identity?.providerDisplayName ?? host)}から、開催前に集合場所などのご案内をお送りします。` },
     { kind: "link", lead: "体験のページ：", label: experience, href: absolute(options.siteUrl, `/ja/experiences/${encodeURIComponent(email.experienceSlug)}`) },
-    { kind: "p", text: SUPPORT_REPLY },
+    { kind: "p", text: identity?.bookingContact === "PROVIDER"
+      ? grant
+        ? `ご不明な点や変更・取消のご希望は、予約ページから${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)}へメッセージをお送りください。このメールへの返信はホストではなくNIHO事務局に届きます。`
+        : "ホストへの連絡は、確認メールのリンクから予約ページを開いてお送りください。このメールへの返信はホストではなくNIHO事務局に届きます。"
+      : identity?.bookingContact === "NIHO_SUPPORT"
+        ? "ご不明な点や変更・取消のご希望は、予約ページからNIHO事務局へメッセージを送るか、このメールに返信してください。"
+        : SUPPORT_REPLY },
   ]);
 }
 
@@ -93,12 +103,18 @@ export function bookingLinkEmailJa(email: BookingLinkEmail, options: { readonly 
 export function bookingNoticeEmailJa(email: BookingNoticeEmail, options: { readonly siteUrl: string; readonly bookingPageGrant?: string | null }): RenderedMail {
   const experience = oneLine(email.experienceTitle);
   const day = when(email.localDate, email.localStartTime);
+  const identity = email.bookingIdentity;
   const facts: MailBlock = {
     kind: "facts",
     rows: [
       ["体験", experience],
       ["日付", calendarDateJa(email.localDate)],
       ["時間", `${email.localStartTime}（${zoneNameJa(email.timeZone)}）`],
+      ...(identity
+        ? [["販売者", oneLine(identity.sellerDisplayName)] as const,
+            ...(identity.providerDisplayName ? [["体験のホスト", oneLine(identity.providerDisplayName)] as const] : []),
+            ["予約の連絡先", identity.bookingContact === "NIHO_SUPPORT" ? "NIHO事務局" : oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)] as const]
+        : []),
       ["予約番号", email.publicBookingId],
     ],
   };
@@ -108,14 +124,18 @@ export function bookingNoticeEmailJa(email: BookingNoticeEmail, options: { reado
         { kind: "link", lead: "サイトでご予約を確認できます。リンクは1回だけ使えます。転送しないでください。", label: "ご予約を確認する", href: bookingPageLink(options.siteUrl, grant) },
       ]
     : [];
-  const support: MailBlock = { kind: "p", text: "ご不明な点は、このメールに返信してください。NIHO事務局が日本語でご案内します。" };
+  const support: MailBlock = { kind: "p", text: identity?.bookingContact === "PROVIDER"
+    ? grant
+      ? `ご不明な点は、予約ページから${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)}へメッセージをお送りください。このメールへの返信はホストではなくNIHO事務局に届きます。`
+      : "ホストへの連絡は、確認メールのリンクから予約ページを開いてお送りください。このメールへの返信はホストではなくNIHO事務局に届きます。"
+    : grant ? "ご不明な点は、予約ページからNIHO事務局へメッセージを送るか、このメールに返信してください。" : "ご不明な点は、このメールに返信してください。NIHO事務局が日本語でご案内します。" };
   if (email.kind === "CANCELLED") {
     const refund = email.refundAmount > 0
       ? `お支払いのカードへ ${moneyJa(email.refundAmount, email.currency)} の返金を手続きしました。完了したら、あらためてメールでお知らせします。`
       : email.totalAmount === 0 ? "お支払いはありませんでしたので、返金はありません。" : "このご予約は返金の対象ではありません。";
     return japanMail(`ご予約がキャンセルされました：${experience}（${day}）`, [
       greeting(email.guestName),
-      { kind: "p", text: cancelledByJa({ cancelledBy: email.cancelledBy, cancellationReason: email.reason, hostDisplayName: oneLine(email.hostDisplayName) }) },
+      { kind: "p", text: cancelledByJa({ cancelledBy: email.cancelledBy, cancellationReason: email.reason, hostDisplayName: identity?.providerDisplayName ? oneLine(identity.providerDisplayName) : identity?.bookingContact === "NIHO_SUPPORT" ? "体験のホスト" : oneLine(email.hostDisplayName) }) },
       facts,
       { kind: "p", text: refund },
       ...page,
