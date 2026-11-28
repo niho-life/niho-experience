@@ -209,12 +209,16 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       const month = payoutMonthOf(await localDateOf(pool, booking.publicBookingId));
       const statements = new SupportPayoutStatements(pool);
       const before = await statements.calculate(actor.providerId, month, LATER);
+      assert.deepEqual((await statements.listProvidersForMonth(month, { now: LATER, needsAttention: true })).items, []);
       const cancellations = new BookingCancellations(pool);
       const refund = { kind: "PARTIAL" as const, amount: 2_000 };
       const preview = await cancellations.previewSupportOperation(ADMIN, { action: "CANCEL", publicBookingId: booking.publicBookingId, refund });
       const cancellation = await cancellations.cancelAsSupport(ADMIN, booking.publicBookingId, {
         commandId: randomUUID(), expectedSnapshot: preview.expectedSnapshot, reason: "GUEST_REQUEST", refund,
       });
+      const attention = await statements.listProvidersForMonth(month, { now: LATER, needsAttention: true });
+      assert.deepEqual(attention.items.map((item) => [item.providerId, item.statement?.status, item.bookings[0]?.exceptions]),
+        [[actor.providerId, "READY", ["REFUND_IN_PROGRESS"]]], "a new refund is exposed even while the saved statement is READY");
       const send = () => statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: before.version }, LATER);
       await assert.rejects(send(), /bookings changed after the statement was calculated/);
       await cancellations.recordRefundSubmission(cancellation.refunds[0]!.refundId, { kind: "accepted", stripeRefundRef: "re_SupportRefundAfterReview", status: "succeeded" });

@@ -334,11 +334,8 @@ export class SupportPayoutStatements {
            LEFT JOIN experience_provider_public_profiles public_profile ON public_profile.provider_id=providers.provider_id
            LEFT JOIN experience_host_seller_profiles seller ON seller.provider_id=providers.provider_id
            LEFT JOIN experience_support_payout_statements statement ON statement.provider_id=providers.provider_id AND statement.payout_month=$1::date
-           LEFT JOIN experience_support_payout_commands payout_command ON payout_command.statement_id=statement.id
-           LEFT JOIN experience_support_payout_transfers transfer ON transfer.command_id=payout_command.id
-          WHERE NOT $4::boolean OR statement.id IS NULL OR statement.status IN ('NEEDS_ATTENTION','COMMANDED') OR transfer.status IN ('FAILED','RESULT_UNKNOWN')
-          ORDER BY providers.provider_id COLLATE "C" LIMIT $5`,
-        [month, nextMonth(month), cursor, options.needsAttention === true, limit + 1],
+          ORDER BY providers.provider_id COLLATE "C" LIMIT $4`,
+        [month, nextMonth(month), cursor, limit + 1],
       );
       const scanned = rows.rows.slice(0, limit);
       const items: AdminSupportPayoutProvider[] = [];
@@ -350,6 +347,7 @@ export class SupportPayoutStatements {
         ) : null;
         const transfer = transferRows?.rows[0] ? transferFromRow(transferRows.rows[0]) : null;
         const attention = statement === null || statement.status === "NEEDS_ATTENTION" || statement.drift.length > 0
+          || bookings.some((booking) => booking.payoutStatus === "NEEDS_ATTENTION")
           || transfer?.status === "FAILED" || transfer?.status === "RESULT_UNKNOWN" || transfer?.payoutStatus === "FAILED" || transfer?.payoutStatus === "CANCELED";
         if (!options.needsAttention || attention) items.push({
           providerId: String(row.provider_id), providerName: String(row.provider_name), statement,
