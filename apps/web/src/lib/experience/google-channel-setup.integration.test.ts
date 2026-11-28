@@ -69,6 +69,24 @@ function injected(fetchImpl: typeof fetch) {
 const setupInput = (commandId = command(1)) => ({ listingId: "listing-a", expectedMappingVersion: 1, commandId });
 
 describe.skipIf(!databaseUrl)("Google output setup runtime/repository/create integration", () => {
+  it("keeps the OWNER's selected busy calendar when OAuth reconnect offers a different primary", async () => {
+    const value = await fixture();
+    vi.stubEnv("EXPERIENCE_GOOGLE_CLIENT_ID", "synthetic");
+    vi.stubEnv("EXPERIENCE_GOOGLE_CLIENT_SECRET", "synthetic");
+    vi.stubEnv("EXPERIENCE_GOOGLE_TOKEN_KEY", tokenKey.toString("base64"));
+    try {
+      await saveGoogleConnection(value.pool, actorA, {
+        accessToken: "synthetic", refreshToken: "synthetic-refresh", expiresAtUtc: "2099-01-01T01:00:00.000Z", scopes: [...GOOGLE_SCOPES],
+      }, "new-primary", "new-booking");
+      expect((await value.pool.query("SELECT busy_calendar_id,booking_calendar_id FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0])
+        .toEqual({ busy_calendar_id: "busy-a", booking_calendar_id: "new-booking" });
+      expect((await value.pool.query("SELECT opaque_calendar_id FROM provider_google_calendars WHERE provider_id='provider-a'")).rows[0].opaque_calendar_id).toBe("busy-a");
+    } finally {
+      vi.unstubAllEnvs();
+      await cleanup(value);
+    }
+  });
+
   it("creates one calendar, saves one inactive binding, and ACKs GET/same-command replay without another create", async () => {
     const value = await fixture();
     let creates = 0;
