@@ -1,0 +1,546 @@
+<!doctype html>
+<!--
+  mock: 書体の整理 v1 — ロゴ（NIHO Travel）の組を1つにし、英語の書体を役割ごとに絞り、日本語の体験の題名をやわらげる案
+  Issue: #765（2026-11-29 オーナー確認、推奨案で進める）
+  題材: Community Dinner（/experiences/community-dinner-with-locals と /ja/…）。PC とスマホ、英語と日本語
+  元にしたモック: ../experience-detail-refine-v2/index.html（色・ヘッダー・写真の並び・予約カードの作りを複製して書体だけを比べる形にした）
+
+  2026-11-29 に本番（travel.niho.life）で読み取った現状:
+    ロゴ「NIHO Travel」の組が場所ごとに違う
+      - ゲストのヘッダー: Fraunces「NIHO」600 ＋「Travel」400 灰。幅 480px 未満は「Travel」を隠して「NIHO」だけ（SiteChrome.tsx SiteHeader）
+      - ゲストのフッター: Fraunces「NIHO Travel」600、2語とも墨（SiteChrome.tsx SiteFooter）
+      - ホスト画面のサイドバー: Nunito 500、アイコンなし。font-display を使うが、<html lang="ja"> で sans に置き換わる（HostNav.tsx、AdminNav.tsx も同じ）
+      - 管理画面のログイン・招待: 「NIHO TRAVEL」Nunito 800 の大文字・字間あり・moss（admin/page.tsx、ProductOperatorInvitation.tsx）
+    英語の詳細ページに Fraunces が 3 つの太さで出る: 題名・欄の見出し 400、ロゴ 600、小見出し（Included / Not included / Cancellation など h3）800。
+      h3 に font-extrabold を付けたまま、基本の h1〜h3 = Fraunces の指定を受けている。ほかに Nunito 400/700/800/900 と Caveat 600
+    日本語の詳細ページの題名: ヒラギノ角ゴ W6・52px（スマホ 34px）・行間 1.1・字間 0。行間は globals.css の日本語用 1.35 を、ページの leading-[1.1] が上書きしている
+    日本語の予約カードの「料金」: 手書き（Caveat）の指定のまま日本語なので、角ゴ W3 を 80% に縮めた moss の字になる。ほかのラベル（日にち・人数）と書体がずれる
+
+  論点:
+    1. ロゴは「アイコン＋NIHO（Nunito 800・字間 0.1em）＋Travel（Nunito 600・灰）」の1つの組にし、ゲスト・ホスト・管理画面・メールで同じにする（v1.1、2026-11-29 オーナー指摘）。
+       NIHO の他のロゴは Nunito 系: NIHO kamakura のロゴは字間の広いサンセリフの「NIHO」、NIHO アプリは「NIHO」を Nunito 700・字間 0.18em、kamakura.niho.life の英字ラベルも Nunito 700。
+       今のヘッダーの Fraunces の組は 2026-10-20 の刷新（b4c431b0）で入ったもので、ロゴ探索（docs/mock/logo）で決めたのはアイコン M2e だけ。書体の決定はない。
+       Nunito はどの画面（英語・日本語・ホスト・管理）でも英字の書体なので、lang で書体が変わる問題も起きない。部品（BrandWordmark）1つにし、ホスト・管理は組の横の小さな「ホスト」「管理」の札で区別する。
+       上の「ロゴの書体」で Fraunces の組（v1 の案）と見比べられる
+    2. 英語の Fraunces は「題名と欄の見出し（h1・h2）を 400」だけにする。小見出し（h3）・ラベルは Nunito 800。手書きは見出しの上の一言と単位だけ（今のまま）
+    3. 日本語の題名は角ゴのまま（#670 の決定）で、太さ・大きさ・行間・字詰めでやわらげる。A（W5・推奨）、B（W3・細く大きく）を比べる。
+       C（明朝）は英語の Fraunces と対にする参考で、#670 の「見出しも角ゴ」とは別の方向
+    4. 日本語の「料金」は手書きをやめ、日にち・人数と同じラベルにする（手書きは英字の一言だけ、design-system.md §2.2）
+
+  作っていない:
+    - ヘッダー・フッター・カードのリンク、日にちの選択、写真の拡大は押しても動かない。予約の吹き出し、レビュー、場所、ホストの欄、ほかの体験は置いていない
+    - ホスト画面・管理画面は、ロゴの並び（上の「表示」→「ロゴの並び」）で該当の一角だけを描いた。本物の画面の残りは描いていない
+    - 「ホスト」「管理」の札は案。本番にはまだない
+    - Windows / Android（游ゴシック・Noto）での見え方。ヒラギノの W4・W5 が無い端末では近い太さに落ちる
+  写真: 本番サイト（travel.niho.life）で公開中の画像を URL で参照。リポには写真を置かない。通信できない環境では写真が出ない
+  書体: ../home-list-neighborhoods-v1/assets/fonts/（Nunito・Fraunces・Caveat の latin）。日本語は端末のヒラギノを local() で指す（本番と同じ）
+  見かた: file:// では書体と写真が読めない。idea/mock を静的サーバー（python3 -m http.server）で開く
+  参照: apps/web/src/app/globals.css（NIHO Sans・#670）/ apps/web/src/components/SiteChrome.tsx / components/host/HostNav.tsx /
+        packages/experience-presentation/src/v1/views.tsx（詳細の h1）/ docs/design-system.md §2.2 / docs/mock/logo/README.md（ロゴ M2e と Fraunces 600 の wordmark）
+-->
+<html lang="ja" data-lang="ja" data-view="pc" data-screen="page" data-type="now" data-logo="nunito" data-jt="now">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>書体の整理 v1（ロゴ・英語・日本語の題名）</title>
+<style>
+@font-face{font-family:"Nunito";src:url(../home-list-neighborhoods-v1/assets/fonts/nunito-latin-wght-normal.woff2) format("woff2");font-weight:200 1000;font-display:swap}
+@font-face{font-family:"Fraunces";src:url(../home-list-neighborhoods-v1/assets/fonts/fraunces-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:"Caveat";src:url(../home-list-neighborhoods-v1/assets/fonts/caveat-latin-wght-normal.woff2) format("woff2");font-weight:400 700;font-display:swap}
+/* 本番の NIHO Sans（globals.css と同じ割り当て） */
+@font-face{font-family:"NIHO Sans";font-weight:100 400;src:local("Hiragino Sans W3"),local("HiraginoSans-W3"),local("Hiragino Kaku Gothic ProN W3"),local("HiraKakuProN-W3")}
+@font-face{font-family:"NIHO Sans";font-weight:500;src:local("Hiragino Sans W5"),local("HiraginoSans-W5")}
+@font-face{font-family:"NIHO Sans";font-weight:600 700;src:local("Hiragino Sans W6"),local("HiraginoSans-W6"),local("Hiragino Kaku Gothic ProN W6"),local("HiraKakuProN-W6")}
+@font-face{font-family:"NIHO Sans";font-weight:800;src:local("Hiragino Sans W7"),local("HiraginoSans-W7")}
+@font-face{font-family:"NIHO Sans";font-weight:900;src:local("Hiragino Sans W8"),local("HiraginoSans-W8")}
+@font-face{font-family:"NIHO Hand JA";font-weight:100 900;size-adjust:80%;src:local("Hiragino Sans W3"),local("HiraginoSans-W3"),local("Hiragino Kaku Gothic ProN W3"),local("HiraKakuProN-W3");unicode-range:U+3000-30FF,U+3400-4DBF,U+4E00-9FFF,U+F900-FAFF,U+FF00-FFEF}
+/* 題名の案だけで使う太さ（W3・W4・W5・W6 を明示して指す） */
+@font-face{font-family:"Title Kaku";font-weight:300;src:local("Hiragino Sans W3"),local("HiraginoSans-W3")}
+@font-face{font-family:"Title Kaku";font-weight:400;src:local("Hiragino Sans W4"),local("HiraginoSans-W4")}
+@font-face{font-family:"Title Kaku";font-weight:500;src:local("Hiragino Sans W5"),local("HiraginoSans-W5")}
+@font-face{font-family:"Title Kaku";font-weight:600;src:local("Hiragino Sans W6"),local("HiraginoSans-W6")}
+:root{
+  --bg:#fff;--sand:#f5f5f2;--ink:#1c1c1a;--ink2:#4b4b47;--muted:#6c6c67;--line:#e8e8e4;--line2:#d4d4cf;
+  --moss:#355e1f;--leaf:#b2d67c;--leaf-h:#a3c86b;--leaf-pale:#eef5e3;--r:22px;
+  --en-sans:"Nunito","Hiragino Sans","Noto Sans JP",ui-sans-serif,system-ui,sans-serif;
+  --ja-sans:"Nunito","NIHO Sans","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,"Noto Sans JP",ui-sans-serif,system-ui,sans-serif;
+  --display:"Fraunces",Georgia,"Hiragino Mincho ProN",serif;
+  --brand:"Fraunces",Georgia,serif;
+  --brand-nu:"Nunito",ui-rounded,ui-sans-serif,system-ui,sans-serif;
+  --hand:"Caveat","NIHO Hand JA","Bradley Hand",cursive;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;height:100dvh;background:#e6e5df;color:var(--ink);font:15px/1.5 var(--en-sans);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+a{color:inherit;text-decoration:none}
+img{display:block;max-width:100%}
+h1,h2,h3,p,ul,ol,dl,dd,figure{margin:0}
+ul,ol{padding:0;list-style:none}
+
+/* ---- mock chrome（オーナー向けの操作。デザインの一部ではない） ---- */
+.mockbar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;padding:7px 14px;background:var(--ink);color:rgba(255,255,255,.8);font-size:12.5px}
+.mockbar>b{color:#fff;font-weight:800;margin-right:4px}
+.seg{display:flex;align-items:center;gap:3px}
+.seg>span{margin-right:3px;white-space:nowrap}
+.seg button{padding:3px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.28);white-space:nowrap;color:rgba(255,255,255,.86)}
+.seg button[aria-pressed=true]{background:var(--leaf);border-color:var(--leaf);color:var(--ink);font-weight:800}
+html[data-lang=en] .seg[data-key=jt]{opacity:.35;pointer-events:none}
+html[data-type=now][data-screen=page] .seg[data-key=logo]{opacity:.35}
+.spec{flex:none;display:flex;flex-wrap:wrap;gap:4px 18px;padding:6px 14px;background:#2d2d2a;color:rgba(255,255,255,.88);font-size:12px;line-height:1.55}
+.spec b{color:var(--leaf);font-weight:800;margin-right:5px}
+.stage{flex:1;min-height:0;display:flex;justify-content:center;padding:10px}
+.frame{display:flex;flex-direction:column;width:min(100%,1440px);height:100%;background:#fff;border-radius:12px;overflow:hidden;box-shadow:0 2px 14px rgba(0,0,0,.14)}
+html[data-view=sp] .frame{width:390px;max-height:860px;margin-block:auto;border:9px solid var(--ink);border-radius:36px}
+.urlbar{flex:none;display:flex;align-items:center;gap:7px;padding:7px 14px;background:#f1f0ec;border-bottom:1px solid var(--line2);font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.urlbar b{color:var(--ink);font-weight:800;overflow:hidden;text-overflow:ellipsis}
+@media (max-width:760px){
+  .stage{padding:0}
+  .frame,html[data-view=sp] .frame{width:100%;max-height:none;margin:0;border:0;border-radius:0}
+  .seg[data-key=view]{display:none}
+  .mockbar{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:6px 12px}
+  .mockbar>b{display:none}
+}
+html[data-screen=logo] #screen-page,html[data-screen=page] #screen-logo{display:none!important}
+
+/* ---- page ---- */
+.vp{flex:1;min-height:0;position:relative;overflow:hidden;container:page/size;background:var(--bg);font:16.5px/1.6 var(--en-sans)}
+html[data-lang=ja] .vp{font-family:var(--ja-sans);font-synthesis-weight:none}
+.scroll{height:100%;overflow-y:auto;overscroll-behavior:contain}
+.wrap{max-width:1200px;margin-inline:auto;padding-inline:20px}
+.ico{width:22px;height:22px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.hand{font-family:var(--hand);font-weight:600;color:var(--moss);line-height:1}
+
+/* 見出しの基本（本番 globals.css と同じ） */
+.vp h1,.vp h2,.vp h3{font-family:var(--display);font-weight:400;line-height:1.12;letter-spacing:-.015em;text-wrap:balance}
+html[data-lang=ja] .vp :is(h1,h2,h3){font-family:var(--ja-sans);font-weight:600;letter-spacing:0;line-height:1.35;word-break:auto-phrase;overflow-wrap:break-word}
+
+/* ロゴ */
+.lockup{display:inline-flex;align-items:center;gap:8px;font-family:var(--brand);font-size:20px;font-weight:600;letter-spacing:-.01em;line-height:1.2;white-space:nowrap}
+.lockup img{width:28px;height:28px}
+.lockup .p2{font-weight:400;color:var(--ink2)}
+/* 整理後のロゴ（Nunito の組）。v1 の Fraunces の組は「ロゴの書体：Fraunces」で見る */
+html[data-type=fix][data-logo=nunito] #screen-page .lockup,html[data-logo=nunito] .fixrow .lockup{font-family:var(--brand-nu);font-weight:800;font-size:19px;letter-spacing:.1em;gap:9px}
+html[data-type=fix][data-logo=nunito] #screen-page .lockup .p2,html[data-logo=nunito] .fixrow .lockup .p2{font-weight:600;letter-spacing:0;margin-left:-3px}
+html[data-logo=nunito] .fixrow .lockup.sm{font-size:17px}
+html[data-logo=nunito] .fixrow .lockup.xs{font-size:16px;gap:7px}
+@container page (max-width:479px){html[data-type=fix][data-logo=nunito] #screen-page .hd .lockup{font-size:16.5px;letter-spacing:.08em;gap:7px}html[data-type=fix] .hd nav a.m{padding-inline:6px}}
+/* 現状のフッター: 2語とも 600 の墨 */
+html[data-type=now] .ft .lockup .p2{font-weight:600;color:var(--ink)}
+/* 現状のスマホのヘッダー: Travel を隠す */
+@container page (max-width:479px){html[data-type=now] .hd .lockup .p2{display:none}}
+
+/* header */
+.hd{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.95);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.hd .wrap{display:flex;align-items:center;gap:6px;height:64px}
+.hd nav{margin-left:auto;display:flex;align-items:center;gap:2px;font-weight:700;font-size:15px}
+.hd nav a{display:none;padding:7px 11px;border-radius:999px;white-space:nowrap}
+.hd nav a.m{display:inline-flex}
+.hd nav a.hostlink{align-items:center;gap:6px}
+.hd nav a.hostlink i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--leaf-pale);color:var(--moss);font-style:normal;font-size:13px}
+.hd .lang{border:1px solid var(--line2);border-radius:999px;padding:4px 10px;font-size:13px;font-weight:800;margin-left:4px;white-space:nowrap}
+.hd .menu{width:38px;height:38px;display:grid;place-items:center;border-radius:50%}
+@container page (max-width:479px){.hd .lockup{font-size:18px}.hd .lockup img{width:26px;height:26px}.hd nav{font-size:14.5px}.hd nav a{padding:6px 8px}}
+
+/* gallery */
+.crumb{display:none}
+.galwrap{padding-inline:0!important}
+.galbox{position:relative}
+.gal{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;aspect-ratio:4/3;scrollbar-width:none;background:var(--sand)}
+.gal::-webkit-scrollbar{display:none}
+.gal img{flex:0 0 100%;width:100%;height:100%;object-fit:cover;scroll-snap-align:start}
+.gal-count{position:absolute;right:12px;bottom:12px;padding:3px 11px;border-radius:999px;background:rgba(28,28,26,.72);color:#fff;font-size:12.5px;font-weight:800}
+.gal-all{display:none}
+
+/* title block（本番 views.tsx の値） */
+.main{padding-top:20px;padding-bottom:40px}
+.eyebrow{display:flex;align-items:center;gap:6px;font-size:22px}
+.eyebrow svg{width:18px;height:18px}
+html .vp .title h1{margin-top:6px;font-size:34px;line-height:1.1}
+.loc{margin-top:10px;font-size:15px;font-weight:700;color:var(--ink2)}
+.by{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:15px;font-weight:700}
+.by .ini{display:grid;place-items:center;width:28px;height:28px;border-radius:8px;background:var(--leaf-pale);color:var(--moss);font-weight:800;font-size:13px}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px;margin-top:20px;padding:18px 0;border-block:1px solid var(--line)}
+.facts dt{font-size:12.5px;font-weight:700;color:var(--muted)}
+.facts dd{font-size:15.5px;font-weight:800}
+
+/* sections */
+.sec{padding-block:30px;border-bottom:1px solid var(--line)}
+.sec:last-child{border-bottom:0}
+.sec>h2{font-size:24px;margin-bottom:14px}
+.prose{color:var(--ink2)}
+.prose p+p{margin-top:12px}
+html[data-lang=ja] .prose{line-height:1.85}
+.incl{display:grid;gap:22px}
+.incl h3{font-size:16.5px;font-weight:800;margin-bottom:8px;letter-spacing:0}
+/* 本番: 英語の h3 は Fraunces 800（font-extrabold が基本の Fraunces に乗る）。日本語は角ゴ W6 */
+html[data-lang=ja] .incl h3{font-weight:600}
+html[data-type=fix] .incl h3{font-family:var(--en-sans);font-weight:800}
+html[data-type=fix][data-lang=ja] .incl h3{font-family:var(--ja-sans);font-weight:700}
+.incl li{display:flex;gap:10px;align-items:flex-start;padding:3px 0;color:var(--ink2)}
+.incl .ico{width:18px;height:18px;margin-top:5px;color:var(--moss);stroke-width:2.2}
+.incl .no .ico{color:var(--muted)}
+
+/* booking card */
+.aside{margin-top:24px}
+.card{border:1px solid var(--line);border-radius:var(--r);padding:22px;box-shadow:0 1px 2px rgb(28 28 26/.04),0 10px 30px rgb(28 28 26/.08)}
+.plabel{font-family:var(--hand);font-size:26px;font-weight:600;line-height:1.05;color:var(--moss)}
+html[data-type=fix][data-lang=ja] .plabel{font-family:var(--ja-sans);font-size:13px;font-weight:700;line-height:1.4;color:var(--ink2)}
+.price{display:flex;align-items:baseline;gap:8px;margin-top:4px}
+.price b{font-size:30px;font-weight:800;line-height:1.2}
+.price span{font-size:14px}
+.sel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.sel div{border:1px solid var(--line2);border-radius:14px;padding:8px 12px}
+.sel small{display:block;font-size:12px;font-weight:700;color:var(--ink2)}
+.sel b{font-size:16.5px;font-weight:800}
+.near{margin-top:14px;font-size:12px;font-weight:800;color:var(--ink2)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.chips span{border:1px solid var(--line2);border-radius:999px;padding:5px 12px;font-size:14px;font-weight:700}
+.btn{display:flex;align-items:center;justify-content:center;min-height:50px;margin-top:16px;border-radius:999px;background:var(--leaf);font-weight:800;font-size:16px}
+.alt{display:block;margin-top:12px;text-align:center;color:var(--moss);font-weight:700;text-decoration:underline;text-underline-offset:4px}
+
+/* footer */
+.ft{border-top:1px solid var(--line);margin-top:24px}
+.ft .wrap{display:grid;gap:26px;padding-block:36px}
+.ft .about p{margin-top:8px;font-size:14px;color:var(--ink2)}
+.ft .about p+p{color:var(--muted)}
+.ft nav{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+.ft nav h2{font-family:var(--en-sans)!important;font-size:14px!important;font-weight:700!important;letter-spacing:0!important;line-height:1.4!important}
+html[data-lang=ja] .ft nav h2{font-family:var(--ja-sans)!important}
+.ft nav ul{margin-top:10px;display:grid;gap:7px;font-size:14px;color:var(--ink2)}
+.ft .copy{border-top:1px solid var(--line);padding-top:16px;font-size:13px;color:var(--muted)}
+
+/* ---- 日本語の題名の案（h1 と欄の見出し h2） ---- */
+html[data-lang=ja][data-jt=a] .title h1{font-family:"Nunito","Title Kaku","NIHO Sans",sans-serif;font-weight:500;font-size:29px;line-height:1.4;letter-spacing:.02em;font-feature-settings:"palt"}
+html[data-lang=ja][data-jt=b] .title h1{font-family:"Nunito","Title Kaku","NIHO Sans",sans-serif;font-weight:300;font-size:30px;line-height:1.45;letter-spacing:.04em;font-feature-settings:"palt"}
+html[data-lang=ja][data-jt=b] .sec>h2{font-family:"Nunito","Title Kaku","NIHO Sans",sans-serif;font-weight:500}
+html[data-lang=ja][data-jt=c] .title h1{font-family:"Hiragino Mincho ProN","Yu Mincho","YuMincho",serif;font-weight:300;font-size:30px;line-height:1.45;letter-spacing:.04em;font-feature-settings:"palt"}
+html[data-lang=ja][data-jt=c] .sec>h2{font-family:"Hiragino Mincho ProN","Yu Mincho","YuMincho",serif;font-weight:600;letter-spacing:.03em;font-feature-settings:"palt"}
+
+/* ---- desktop ---- */
+@container page (min-width:700px){
+  .wrap{padding-inline:28px}
+  .gal{aspect-ratio:16/9}
+  .facts{grid-template-columns:repeat(4,auto);justify-content:start;gap:12px 36px}
+  .incl{grid-template-columns:1fr 1fr}
+  .ft nav{grid-template-columns:repeat(4,1fr)}
+}
+@container page (min-width:960px){
+  .wrap{padding-inline:40px}
+  .hd nav a{display:inline-flex}
+  .crumb{display:flex;gap:7px;align-items:center;padding:14px 0 12px;font-size:13.5px;color:var(--ink);font-weight:800}
+  .galwrap{padding-inline:40px!important}
+  .gal{display:grid;grid-template-columns:2fr 1fr 1fr;grid-template-rows:1fr 1fr;gap:6px;aspect-ratio:auto;height:clamp(300px,48cqh,440px);overflow:hidden;border-radius:var(--r)}
+  .gal img{width:100%;height:100%;min-height:0}
+  .gal img:first-child{grid-row:1/3}
+  .gal img:nth-child(n+6){display:none}
+  .gal-count{display:none}
+  .gal-all{display:inline-flex;align-items:center;position:absolute;right:14px;bottom:14px;min-height:36px;padding:0 15px;border-radius:999px;background:#fff;box-shadow:0 1px 5px rgba(0,0,0,.2);font-size:13px;font-weight:800}
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:72px;align-items:start}
+  .main{padding-top:24px;padding-bottom:56px}
+  html .vp .title h1{font-size:52px;max-width:20ch}
+  .hd .menu{display:none}
+  html[data-lang=ja][data-jt=a] .title h1{font-size:44px}
+  html[data-lang=ja][data-jt=b] .title h1,html[data-lang=ja][data-jt=c] .title h1{font-size:46px}
+  .sec{padding-block:38px}
+  .aside{margin-top:0;position:sticky;top:84px}
+  .ft .wrap{grid-template-columns:minmax(12rem,1fr) 3fr}
+  .ft .copy{grid-column:1/-1}
+}
+
+/* ---- ロゴの並び ---- */
+#screen-logo{padding:28px 20px 48px;background:var(--sand);min-height:100%}
+.board{max-width:1180px;margin:0 auto}
+.board h2.bh{font-family:var(--ja-sans)!important;font-size:15px!important;font-weight:700!important;letter-spacing:0!important;color:var(--ink2);margin:0 0 12px}
+.board h2.bh b{display:inline-block;margin-right:8px;padding:2px 10px;border-radius:999px;background:var(--ink);color:#fff;font-size:12.5px}
+.board .row+.bh{margin-top:34px}
+.board h2.bh b.ok{background:var(--leaf);color:var(--ink)}
+.row{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.cell{background:#fff;border-radius:16px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column}
+.cell .ctx{flex:1;display:flex;align-items:center;min-height:96px;padding:0 16px}
+.cell figcaption{border-top:1px solid var(--line);padding:9px 14px 11px;font-family:var(--ja-sans);font-size:12.5px;line-height:1.55;color:var(--ink2)}
+.cell figcaption b{display:block;color:var(--ink);font-size:13px}
+.ctx.hdr{border-bottom:1px solid var(--line);align-items:center;justify-content:space-between;gap:10px;min-height:64px;margin-bottom:auto}
+.ctx.hdr .mini{display:flex;gap:6px;font-family:var(--en-sans);font-weight:700;font-size:12.5px;color:var(--ink2)}
+.ctx.side{align-items:flex-start;flex-direction:column;gap:2px;padding:18px 12px;border-right:1px solid var(--line);width:232px;max-width:100%;font-family:var(--ja-sans)}
+.ctx.side .nv{display:flex;align-items:center;gap:10px;width:100%;padding:7px 10px;border-radius:10px;font-size:14px;font-weight:700;color:var(--ink2)}
+.ctx.side .nv.on{background:var(--sand);color:var(--ink)}
+.ctx.side .nv i{width:16px;height:16px;border-radius:5px;border:1.6px solid currentColor;flex:none}
+.ctx.side .top{padding:2px 10px 14px}
+.ctx.admin{flex-direction:column;align-items:flex-start;justify-content:center;gap:6px;padding:20px 18px;font-family:var(--ja-sans)}
+.ctx.admin h3{font-family:var(--ja-sans)!important;font-size:19px!important;font-weight:600!important;letter-spacing:0!important;line-height:1.35!important}
+.ctx.foot{align-items:flex-start;flex-direction:column;justify-content:center;gap:6px;padding:18px 16px;font-family:var(--ja-sans);font-size:12.5px;color:var(--ink2)}
+/* 現状の各組（本番の値） */
+.cur-hd{font-family:var(--brand);font-size:20px;font-weight:600;letter-spacing:-.01em;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.cur-hd img{width:28px;height:28px}
+.cur-hd .p2{font-weight:400;color:var(--ink2)}
+.cur-ft{font-family:var(--brand);font-size:20px;font-weight:600;display:inline-flex;align-items:center;gap:8px;white-space:nowrap}
+.cur-ft img{width:28px;height:28px}
+.cur-host{font-family:var(--ja-sans);font-size:19px;font-weight:500;letter-spacing:-.01em;line-height:1.1;white-space:nowrap}
+.cur-admin{font-family:var(--ja-sans);font-size:12px;font-weight:800;letter-spacing:.08em;color:var(--moss)}
+.fam-kmk img{height:70px;width:auto}
+.fam-app{display:flex;flex-direction:column;align-items:center;gap:8px;margin-inline:auto}
+.fam-app img{width:52px;height:52px;border-radius:14px;box-shadow:0 3px 12px rgba(60,70,40,.14)}
+.fam-app b{font-family:var(--brand-nu);font-size:14px;font-weight:700;letter-spacing:.18em;color:#5d5d58}
+.fam-lbl{display:flex;flex-wrap:wrap;gap:6px 14px;font-family:var(--brand-nu);font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--ink2)}
+.tag{display:inline-flex;align-items:center;margin-left:2px;padding:2px 8px;border-radius:999px;background:var(--sand);border:1px solid var(--line2);font-family:var(--ja-sans);font-size:11px;font-weight:800;letter-spacing:0;color:var(--ink2)}
+.cell .lockup.sm{font-size:18px}
+.cell .lockup.sm img{width:24px;height:24px}
+.cell .lockup.xs{font-size:17px;gap:6px}
+.cell .lockup.xs img{width:22px;height:22px}
+.rules{margin-top:34px;display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.rule{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 20px;font-family:var(--ja-sans);font-size:14px;line-height:1.7;color:var(--ink2)}
+.rule h3{font-family:var(--ja-sans)!important;font-size:15px!important;font-weight:700!important;letter-spacing:0!important;color:var(--ink);margin-bottom:8px!important;line-height:1.4!important}
+.rule .sample{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px;margin:6px 0 10px;color:var(--ink)}
+.rule .s-fr{font-family:var(--display);font-size:26px;font-weight:400;letter-spacing:-.015em}
+.rule .s-nu{font-family:var(--en-sans);font-size:16px;font-weight:800}
+.rule .s-nu4{font-family:var(--en-sans);font-size:16px;font-weight:400}
+.rule .s-cv{font-family:var(--hand);font-size:24px;font-weight:600;color:var(--moss)}
+.rule .s-ja{font-family:var(--ja-sans);font-size:17px;font-weight:600}
+.rule .s-ja4{font-family:var(--ja-sans);font-size:15px;font-weight:400}
+.rule li{padding-left:1em;text-indent:-1em}
+.rule li::before{content:"・"}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M4.8 12.6l4.6 4.6L19.4 7"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.4 6.4l11.2 11.2M17.6 6.4L6.4 17.6"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4.6 7.4h14.8M4.6 12h14.8M4.6 16.6h14.8"/></symbol>
+    <symbol id="i-pot" viewBox="0 0 24 24"><path d="M4 11h16M5.5 11v4.5A4.5 4.5 0 0 0 10 20h4a4.5 4.5 0 0 0 4.5-4.5V11M9 7.5c0-1 1-1.5 1-2.5M13 7.5c0-1 1-1.5 1-2.5"/></symbol>
+  </defs>
+</svg>
+
+<div class="mockbar">
+  <b>書体の整理 v1</b>
+  <div class="seg" data-key="screen"><span>表示</span><button data-val="page">体験詳細</button><button data-val="logo">ロゴの並び</button></div>
+  <div class="seg" data-key="view"><span>画面</span><button data-val="pc">PC</button><button data-val="sp">スマホ</button></div>
+  <div class="seg" data-key="lang"><span>言語</span><button data-val="ja">日本語</button><button data-val="en">English</button></div>
+  <div class="seg" data-key="type"><span>ロゴ・英字</span><button data-val="now">現状</button><button data-val="fix">整理後</button></div>
+  <div class="seg" data-key="logo"><span>ロゴの書体</span><button data-val="nunito">Nunito（推奨）</button><button data-val="fraunces">Fraunces（v1 案）</button></div>
+  <div class="seg" data-key="jt"><span>日本語の題名</span><button data-val="now">現状</button><button data-val="a">A 推奨</button><button data-val="b">B 細く</button><button data-val="c">C 明朝（参考）</button></div>
+</div>
+<div class="spec" id="spec"></div>
+
+<div class="stage">
+<div class="frame">
+  <div class="urlbar"><span>travel.niho.life</span><b id="path">/ja/experiences/community-dinner-with-locals</b></div>
+  <div class="vp" id="vp">
+    <div class="scroll">
+
+      <!-- ============ 体験詳細 ============ -->
+      <div id="screen-page">
+        <header class="hd">
+          <div class="wrap">
+            <a class="lockup" href="#"><img src="https://travel.niho.life/icon.svg" alt=""><span>NIHO</span><span class="p2">Travel</span></a>
+            <nav>
+              <a class="m" href="#" data-en="Experiences">体験をさがす</a>
+              <a href="#" data-en="Journal">読みもの</a>
+              <a href="#" data-en="About">はじめての方へ</a>
+              <a href="#" class="ja-nav">企業・学校</a>
+              <a href="#" data-en="Help">ヘルプ</a>
+              <a href="#" class="hostlink"><i>⌂</i><span data-en="Host dashboard">ホスト画面</span></a>
+              <button class="lang" data-en="日本語">EN</button>
+              <button class="menu" aria-label="menu"><svg class="ico"><use href="#i-menu"/></svg></button>
+            </nav>
+          </div>
+        </header>
+
+        <div class="wrap"><nav class="crumb"><a href="#" data-en="Experiences">体験</a><span>/</span><a href="#" data-en="Cook &amp; eat">つくる・食べる</a></nav></div>
+        <div class="wrap galwrap">
+          <div class="galbox">
+            <div class="gal">
+              <img src="https://travel.niho.life/api/public/experience-media/c3c1fd51-f1bf-4477-8868-eb6fa90ed290" alt="">
+              <img src="https://travel.niho.life/api/public/experience-media/ef4632ee-40e6-4cf5-9a1c-f9ffba371358" alt="">
+              <img src="https://travel.niho.life/api/public/experience-media/ed552df1-80c2-4654-a9ce-3468c581fd6b" alt="">
+              <img src="https://travel.niho.life/api/public/experience-media/02ec6083-3e2d-4154-ae07-da38f33ecf5d" alt="">
+              <img src="https://travel.niho.life/api/public/experience-media/e26812d4-06f5-4c0b-9a35-0e7987bfb02f" alt="">
+            </div>
+            <span class="gal-count">1 / 6</span>
+            <span class="gal-all" data-en="Show all 6 photos">6枚の写真をすべて見る</span>
+          </div>
+        </div>
+
+        <div class="wrap main cols">
+          <div class="left">
+            <header class="title">
+              <p class="eyebrow hand"><svg class="ico"><use href="#i-pot"/></svg>cook &amp; eat</p>
+              <h1 data-en="Kamakura Community Dinner with Locals">鎌倉の住民と作って囲むコミュニティディナー</h1>
+              <p class="loc" data-en="Around Kamakura Station">鎌倉駅まわり</p>
+              <p class="by"><span class="ini">N</span><span data-en="Hosted by NIHO kamakura">NIHO kamakura が開催</span></p>
+              <dl class="facts">
+                <div><dt data-en="Duration">所要時間</dt><dd data-en="2 hours">2時間</dd></div>
+                <div><dt data-en="Languages">対応言語</dt><dd data-en="English, Japanese">英語・日本語</dd></div>
+                <div><dt data-en="Group size">参加人数</dt><dd data-en="1–8 guests">1–8名</dd></div>
+                <div><dt data-en="When">開催日時</dt><dd data-en="Sat · Sun · 6:00 PM JST">日 · 土 · 18:00 JST</dd></div>
+              </dl>
+            </header>
+
+            <div class="aside sp-card"></div>
+
+            <section class="sec">
+              <h2 data-en="What you’ll do">体験内容</h2>
+              <div class="prose">
+                <p data-en="Spend an evening cooking and eating together in a shared kitchen in Kamakura. After a welcome drink and introductions, prepare four or five seasonal, home-style Japanese dishes with your hosts. No cooking experience is needed. Sit down at one table to enjoy the meal and exchange stories about everyday life in Kamakura.">ウェルカムドリンクと自己紹介のあと、ホストと一緒に旬の食材を使う家庭料理を4〜5品作ります。料理の経験は必要ありません。できあがった料理を一つのテーブルで囲み、鎌倉の日常や文化について話しましょう。</p>
+                <p data-en="The menu changes with the season. Local participants and hosts may vary by date, and English fluency varies among community members.">献立は季節に応じて変わります。英語力には個人差があります。</p>
+              </div>
+            </section>
+
+            <section class="sec">
+              <h2 data-en="What’s included">料金に含まれるもの</h2>
+              <div class="incl">
+                <div>
+                  <h3 data-en="Included">含まれるもの</h3>
+                  <ul>
+                    <li><svg class="ico"><use href="#i-check"/></svg><span data-en="A welcome non-alcoholic drink">ウェルカムドリンク（ノンアルコール）</span></li>
+                    <li><svg class="ico"><use href="#i-check"/></svg><span data-en="Ingredients and hands-on cooking with your hosts">食材とホストとの料理体験</span></li>
+                    <li><svg class="ico"><use href="#i-check"/></svg><span data-en="Dinner with four or five seasonal dishes">季節の料理4〜5品の夕食</span></li>
+                    <li><svg class="ico"><use href="#i-check"/></svg><span data-en="Conversation and cultural exchange">会話と文化交流</span></li>
+                  </ul>
+                </div>
+                <div class="no">
+                  <h3 data-en="Not included">含まれないもの</h3>
+                  <ul>
+                    <li><svg class="ico"><use href="#i-x"/></svg><span data-en="Transportation to and from NIHO">会場までの往復交通費</span></li>
+                    <li><svg class="ico"><use href="#i-x"/></svg><span data-en="Additional drinks">追加の飲み物</span></li>
+                  </ul>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <aside class="aside pc-card">
+            <div class="card" id="card">
+              <p class="plabel" data-en="From">料金</p>
+              <p class="price"><b>¥30,000</b><span data-en="per adult">大人1名から</span></p>
+              <div class="sel">
+                <div><small data-en="Date">日にち</small><b data-en="Select">選択する</b></div>
+                <div><small data-en="Guests">人数</small><b data-en="Select">選択する</b></div>
+              </div>
+              <p class="near" data-en="Next dates">近い開催日</p>
+              <div class="chips"><span data-en="Sat 5 Dec">12月5日(土)</span><span data-en="Sun 6 Dec">12月6日(日)</span><span data-en="Sat 12 Dec">12月12日(土)</span></div>
+              <a class="btn" href="#" data-en="Choose a date">日にちを選ぶ</a>
+              <a class="alt" href="#" data-en="Other dates or a group">ほかの日・グループの相談</a>
+            </div>
+          </aside>
+        </div>
+
+        <footer class="ft">
+          <div class="wrap">
+            <div class="about">
+              <a class="lockup" href="#"><img src="https://travel.niho.life/icon.svg" alt=""><span>NIHO</span><span class="p2">Travel</span></a>
+              <p data-en="Book small experiences with people who live in Kamakura.">鎌倉に暮らす人が開く、少人数の体験を予約できるサイトです。</p>
+              <p data-en="Made by NIHO, the town’s living room, two minutes from Kamakura Station.">運営：NIHO kamakura（鎌倉駅西口から歩いて2分）</p>
+            </div>
+            <nav>
+              <div><h2 data-en="Explore">体験をさがす</h2><ul><li data-en="All experiences">すべての体験</li><li data-en="Journal">読みもの</li></ul></div>
+              <div><h2 data-en="Plan your visit">ご利用ガイド</h2><ul><li data-en="How booking works">予約のながれ</li><li data-en="Help">ヘルプ</li></ul></div>
+              <div><h2 data-en="Groups">団体・ご相談</h2><ul><li data-en="Groups &amp; schools">企業・学校</li></ul></div>
+              <div><h2 data-en="For hosts">ホストの方</h2><ul><li data-en="Host an experience">体験を開く</li></ul></div>
+            </nav>
+            <p class="copy">© NIHO kamakura</p>
+          </div>
+        </footer>
+      </div>
+
+      <!-- ============ ロゴの並び ============ -->
+      <div id="screen-logo">
+        <div class="board">
+          <h2 class="bh"><b>NIHO</b>ほかの NIHO のロゴと英字（ロゴを合わせる相手）</h2>
+          <div class="row">
+            <figure class="cell"><div class="ctx fam-kmk" style="justify-content:center"><img src="https://kamakura-media.niho.life/studio/design-asset-files/s-245x127_147b0664-4f1a-485e-80d7-235d6b59a05a.svg" alt="NIHO kamakura のロゴ"></div><figcaption><b>NIHO kamakura のロゴ</b>小石の印＋字間の広いサンセリフの「NIHO」（kamakura.niho.life）</figcaption></figure>
+            <figure class="cell"><div class="ctx" style="justify-content:center;padding-block:14px"><div class="fam-app"><img src="https://niho.life/niho-logo.png" alt=""><b>NIHO</b></div></div><figcaption><b>NIHO アプリ</b>「NIHO」を Nunito 700・字間 0.18em（get-app の画面）。英字は全体が Nunito</figcaption></figure>
+            <figure class="cell"><div class="ctx"><div class="fam-lbl"><span>ABOUT</span><span>SERVICE</span><span>PRICE</span><span>CALENDAR</span><span>RENTAL</span></div></div><figcaption><b>kamakura.niho.life の英字</b>メニューの英字ラベルは Nunito 700（日本語は丸ゴ）</figcaption></figure>
+          </div>
+
+          <h2 class="bh"><b>現状</b>本番の5か所（2026-11-29 に本番で読み取った値）</h2>
+          <div class="row">
+            <figure class="cell"><div class="ctx hdr"><span class="cur-hd"><img src="https://travel.niho.life/icon.svg" alt=""><span>NIHO</span><span class="p2">Travel</span></span><span class="mini">Help</span></div><figcaption><b>ゲストのヘッダー（PC）</b>Fraunces「NIHO」600＋「Travel」400 灰・20px</figcaption></figure>
+            <figure class="cell"><div class="ctx hdr"><span class="cur-hd"><img src="https://travel.niho.life/icon.svg" alt=""><span>NIHO</span></span><span class="mini">≡</span></div><figcaption><b>ゲストのヘッダー（スマホ）</b>幅 480px 未満は「Travel」を隠し、「NIHO」だけ</figcaption></figure>
+            <figure class="cell"><div class="ctx foot"><span class="cur-ft"><img src="https://travel.niho.life/icon.svg" alt="">NIHO Travel</span><span>鎌倉に暮らす人が開く、少人数の体験を…</span></div><figcaption><b>ゲストのフッター</b>Fraunces 600・2語とも墨。ヘッダーと色・太さが違う</figcaption></figure>
+            <figure class="cell"><div class="ctx side"><div class="top"><span class="cur-host">NIHO Travel</span></div><span class="nv on"><i></i>ホーム</span><span class="nv"><i></i>体験</span><span class="nv"><i></i>カレンダー</span></div><figcaption><b>ホスト画面のサイドバー</b>Nunito 500・19px・アイコンなし。lang="ja" で見出し書体が角ゴの組に置き換わるため</figcaption></figure>
+            <figure class="cell"><div class="ctx admin"><span class="cur-admin">NIHO TRAVEL</span><h3>予約支援の管理画面</h3></div><figcaption><b>管理画面のログイン・招待</b>Nunito 800 の大文字・字間 0.08em・moss（小見出し扱い）</figcaption></figure>
+          </div>
+
+          <h2 class="bh"><b class="ok">整理後</b>どこでも同じ1つの組。画面の違いは小さな札で示す（上の「ロゴの書体」で切り替え）</h2>
+          <div class="row fixrow">
+            <figure class="cell"><div class="ctx hdr"><span class="lockup"><img src="https://travel.niho.life/icon.svg" alt=""><span>NIHO</span><span class="p2">Travel</span></span><span class="mini">Help</span></div><figcaption><b>ゲストのヘッダー（PC）</b>これを基準の組にする</figcaption></figure>
+            <figure class="cell"><div class="ctx hdr"><span class="lockup sm"><img src="https://travel.niho.life/icon.svg" alt=""><span>NIHO</span><span class="p2">Travel</span></span><span class="mini">≡</span></div><figcaption><b>ゲストのヘッダー（スマホ）</b>少し小さく（Nunito は 16.5px）して「Travel」も出す。幅 360px 未満だけ「NIHO」に縮める</figcaption></figure>
+            <figure class="cell"><div class="ctx foot"><span class="lockup"><img src="https://travel.niho.life/icon.svg" alt=""><span>NIHO</span><span class="p2">Travel</span></span><span>鎌倉に暮らす人が開く、少人数の体験を…</span></div><figcaption><b>ゲストのフッター</b>ヘッダーと同じ組</figcaption></figure>
+            <figure class="cell"><div class="ctx side"><div class="top"><span class="lockup xs"><img src="https://travel.niho.life/icon.svg" alt=""><span>NIHO</span><span class="p2">Travel</span><span class="tag">ホスト</span></span></div><span class="nv on"><i></i>ホーム</span><span class="nv"><i></i>体験</span><span class="nv"><i></i>カレンダー</span></div><figcaption><b>ホスト画面のサイドバー</b>同じ組＋「ホスト」の札。書体は言語で変えない</figcaption></figure>
+            <figure class="cell"><div class="ctx admin"><span class="lockup sm"><img src="https://travel.niho.life/icon.svg" alt=""><span>NIHO</span><span class="p2">Travel</span><span class="tag">管理</span></span><h3>予約支援の管理画面</h3></div><figcaption><b>管理画面のログイン・招待</b>大文字の小見出しをやめ、同じ組＋「管理」の札</figcaption></figure>
+          </div>
+
+          <div class="rules">
+            <div class="rule">
+              <h3>英語のサイトの書体は3つの役割だけ</h3>
+              <div class="sample"><span class="s-fr">What you’ll do</span><span class="s-nu">Included</span><span class="s-nu4">Spend an evening…</span><span class="s-cv">cook &amp; eat</span></div>
+              <ul>
+                <li>Fraunces 400：題名と欄の見出し（h1・h2）だけ。数字の節は 300</li>
+                <li>Nunito：本文・小見出し（h3）・ラベル・ボタン。小見出しの Fraunces 800 をやめる</li>
+                <li>Caveat：見出しの上の一言と、時刻・単位などの短い英字</li>
+                <li>ロゴは Nunito の組（NIHO の他のロゴと同じ系統）。Fraunces は見出しだけの書体になる</li>
+              </ul>
+            </div>
+            <div class="rule">
+              <h3>日本語のサイトは角ゴ＋Nunito（#670 のまま）</h3>
+              <div class="sample"><span class="s-ja">料金に含まれるもの</span><span class="s-ja4">ウェルカムドリンク</span><span class="s-cv">cook &amp; eat</span></div>
+              <ul>
+                <li>ロゴは英語と同じ Nunito の組。日本語の画面でも英字は Nunito なので、書体がずれない</li>
+                <li>手書きは英字の一言だけ。「料金」など日本語のラベルは手書きにしない</li>
+                <li>題名は太さ・行間・字詰めで やわらげる（上の「体験詳細」で A・B・C を比べる）</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+  const root = document.documentElement;
+  // 予約カードは PC では右の列、スマホでは題名の下に置く（同じ要素を移す）
+  const card = $('#card'), pcSlot = $('.pc-card'), spSlot = $('.sp-card');
+  const placeCard = () => { const w = $('#vp').clientWidth; (w >= 960 ? pcSlot : spSlot).appendChild(card); spSlot.hidden = w >= 960; pcSlot.hidden = w < 960; };
+  new ResizeObserver(placeCard).observe($('#vp'));
+
+  $$('[data-en]').forEach(el => { el.dataset.ja = el.innerHTML; });
+  const SPEC = {
+    type: {
+      now: 'ロゴは場所ごとに違う（ヘッダー：Fraunces 600＋400 灰、スマホは NIHO だけ／フッター：Fraunces 600 の墨／ホスト：Nunito 500）。英語の小見出し（Included など）は Fraunces 800。日本語の「料金」は手書き（角ゴ W3 を縮めた moss）',
+      fix: 'ロゴはどこでも同じ組（LOGO）。英語の小見出しは Nunito 800、Fraunces は h1・h2 の 400 だけ。日本語の「料金」は日にち・人数と同じラベル'
+    },
+    jt: {
+      now: '角ゴ W6・52px（スマホ 34px）・行間 1.1・字間 0',
+      a: '角ゴ W5・44px（スマホ 29px）・行間 1.4・字間 0.02em・かなを詰める（palt）。欄の見出しは W6 のまま',
+      b: '角ゴ W3・46px（スマホ 30px）・行間 1.45・字間 0.04em・palt。欄の見出しも W5 に下げる。英語の Fraunces 400 と同じ軽さ',
+      c: 'ヒラギノ明朝 W3・46px（スマホ 30px）・行間 1.45・字間 0.04em・palt。欄の見出しは明朝 W6。#670（見出しも角ゴ）とは別の方向の参考'
+    }
+  };
+  const render = () => {
+    const { lang, type, jt } = root.dataset;
+    root.lang = lang;
+    $$('.seg').forEach(seg => $$('button', seg).forEach(b => b.setAttribute('aria-pressed', String(root.dataset[seg.dataset.key] === b.dataset.val))));
+    $$('[data-en]').forEach(el => { el.innerHTML = lang === 'en' ? el.dataset.en : el.dataset.ja; });
+    $$('.ja-nav').forEach(el => { el.hidden = lang === 'en'; });
+    $('#path').textContent = root.dataset.screen === 'logo' ? '（ロゴの並び：ゲスト・ホスト・管理画面）' : (lang === 'en' ? '' : '/ja') + '/experiences/community-dinner-with-locals';
+    const logo = root.dataset.logo === 'nunito' ? 'Nunito：NIHO 800・字間 0.1em＋Travel 600 灰。NIHO kamakura・NIHO アプリと同じ系統' : 'Fraunces：NIHO 600＋Travel 400 灰（v1 の案）';
+    $('#spec').innerHTML = `<span><b>ロゴ・英字</b>${SPEC.type[type].replace('LOGO', logo)}</span>` +
+      `<span><b>日本語の題名</b>${lang === 'en' ? '「言語：日本語」で比べられます' : SPEC.jt[jt]}</span>`;
+  };
+  $$('.seg button').forEach(b => b.addEventListener('click', () => { root.dataset[b.parentElement.dataset.key] = b.dataset.val; render(); placeCard(); }));
+  $('.hd .lang').addEventListener('click', () => { root.dataset.lang = root.dataset.lang === 'ja' ? 'en' : 'ja'; render(); });
+  render();
+})();
+</script>
+</body>
+</html>
