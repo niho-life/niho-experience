@@ -137,6 +137,26 @@ test("the host editor opens on the English tab with four in-page tabs and transl
   expect(errors).toEqual([]);
 });
 
+test("editing the address keeps the public link on the saved publication", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+
+  await expect(page.getByRole("link", { name: "https://experience.example/experiences/synthetic-product", exact: true })).toHaveAttribute("href", "/experiences/synthetic-product");
+  await page.getByRole("tab", { name: "掲載設定" }).click();
+  await page.getByRole("button", { name: "変更", exact: true }).click();
+  await page.getByRole("textbox", { name: "ページのアドレス", exact: true }).fill("new-unsaved-slug");
+  await expect(page.getByRole("textbox", { name: "ページのアドレス", exact: true })).toHaveValue("new-unsaved-slug");
+  await expect(page.getByRole("link", { name: "https://experience.example/experiences/synthetic-product", exact: true })).toHaveAttribute("href", "/experiences/synthetic-product");
+  await expect(page.getByRole("link", { name: "https://experience.example/experiences/new-unsaved-slug", exact: true })).toHaveCount(0);
+});
+
+test("an unavailable current public address is shown without a link", async ({ page }) => {
+  const draftAddress = "https://experience.example/experiences/synthetic-product";
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true, publicationNeedsUpdate: true }));
+
+  await expect(page.getByText(draftAddress, { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: draftAddress, exact: true })).toHaveCount(0);
+});
+
 test("rows are typed one per line, empty rows are dropped on save, and saving confirms the English", async ({ page }) => {
   const patches: Array<Record<string, unknown>> = [];
   await mountHost(page, baseProduct(), patches);
@@ -396,6 +416,45 @@ test("迎える人 keeps its public order across tabs and saves from the editor'
   await expect.poll(() => memberWrites.length).toBe(1);
   expect(memberWrites[0]!.selected.map((item) => item.memberId)).toEqual(["member-two", "member-one"]);
   expect(memberWrites[0]!.expected.map((item) => item.memberId)).toEqual(["member-one"]);
+  await expect(page.getByText("未保存の変更があります")).toHaveCount(0);
+});
+
+test("迎える人 controls stay disabled during the editor's other save requests", async ({ page }) => {
+  const first = { providerId: "synthetic-provider", memberId: "member-one", name: "合成の一郎" };
+  const second = { providerId: "synthetic-provider", memberId: "member-two", name: "合成の二郎" };
+  const memberWrites: Array<{ selected: Array<{ providerId: string; memberId: string }> }> = [];
+  await page.route(`${ORIGIN}/host/api/products/synthetic-product/members?providerId=synthetic-provider`, async (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON() as typeof memberWrites[number];
+      memberWrites.push(body);
+      await route.fulfill({ json: { options: [first, second], selected: body.selected.map((item) => item.memberId === first.memberId ? first : second) } });
+      return;
+    }
+    await route.fulfill({ json: { options: [first, second], selected: [first] } });
+  });
+  await mountHost(page, baseProduct(), [], [], { host: "members" });
+  const members = page.getByRole("group", { name: "この体験で迎える人" });
+  await expect(members.getByRole("checkbox", { name: /合成の二郎/ })).toBeVisible();
+  await members.getByRole("checkbox", { name: /合成の二郎/ }).check();
+  await page.getByLabel("体験名").fill("更新中の商品名");
+
+  let releasePatch!: () => void;
+  let markPatchStarted!: () => void;
+  const patchStarted = new Promise<void>((resolve) => { markPatchStarted = resolve; });
+  const patchGate = new Promise<void>((resolve) => { releasePatch = resolve; });
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product`, async (route) => {
+    if (route.request().method() !== "PATCH") { await route.fallback(); return; }
+    markPatchStarted();
+    await patchGate;
+    await route.fallback();
+  });
+
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await patchStarted;
+  await expect(members.getByRole("checkbox", { name: /合成の一郎/ })).toBeDisabled();
+  releasePatch();
+  await expect.poll(() => memberWrites.length).toBe(1);
+  expect(memberWrites[0]!.selected.map((item) => item.memberId)).toEqual(["member-one", "member-two"]);
   await expect(page.getByText("未保存の変更があります")).toHaveCount(0);
 });
 
