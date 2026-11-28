@@ -99,7 +99,7 @@ export function AdminOccurrenceAssignments({ initial }: { initial: readonly Admi
             {row.status === "OPEN" ? <div className="grid gap-2 sm:grid-cols-2">
               <label className="text-xs font-extrabold text-ink-soft">だれについて記録するか
                 <select value={subject} onChange={(event) => setSubject(event.target.value)} className="mt-1 block w-full rounded-lg border border-line-strong px-3 py-2 text-sm font-normal">
-                  {detail.candidates.map((person) => <option key={person.identityId} value={person.identityId}>{person.label}{person.kind === "OPERATOR" ? "（商品の運営者）" : ""}</option>)}
+                  {detail.candidates.map((person) => <option key={person.identityId} value={person.identityId}>{person.label}{person.kind === "OPERATOR" ? "（スタッフ、担当：選んだ体験）" : ""}</option>)}
                 </select>
               </label>
               <label className="text-xs font-extrabold text-ink-soft">連絡の方法やひとこと（任意）

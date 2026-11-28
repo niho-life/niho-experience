@@ -214,12 +214,12 @@ export function AdminChannelWorkspace({ initialProviders }: { initialProviders: 
     {conflict ? <button type="button" disabled={busy} onClick={() => void loadProvider(providerId)} className={consoleButtonClass("secondary", "md", "min-h-11")}>一覧を再読込</button> : null}
   </>;
 
-  if (providers.length === 0) return <div className="mx-auto max-w-5xl px-4 py-8 md:px-7"><h1 className="text-2xl font-medium">掲載先</h1><p className="mt-5 text-ink-soft">設定できる提供者はありません。</p></div>;
+  if (providers.length === 0) return <div className="mx-auto max-w-5xl px-4 py-8 md:px-7"><h1 className="text-2xl font-medium">掲載先</h1><p className="mt-5 text-ink-soft">設定できるホストはありません。</p></div>;
 
   return <div className="mx-auto max-w-6xl space-y-5 px-4 py-8 md:px-7">
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div><h1 className="font-display text-2xl font-medium">掲載先</h1></div>
-      <label className={`${LABEL} w-full sm:w-72`}>提供者
+      <label className={`${LABEL} w-full sm:w-72`}>ホスト
         <select value={providerId} disabled={locked} onChange={(event) => { request.current.controller?.abort(); request.current.sequence += 1; setSnapshot(null); setAccounts([]); setListings([]); setLoading(true); setEditor(null); setConflict(false); setMessage(null); setProviderId(event.currentTarget.value); }} className={FIELD}>
           {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.displayName}</option>)}
         </select>

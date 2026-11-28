@@ -228,7 +228,7 @@ test("団体のスタッフは自分のプロフィールだけを公開・撤�
   expect(errors).toEqual([]);
 });
 
-test("個人のホストの紹介文が見え方に反映される", async ({ page }) => {
+test("個人ホストのプロフィールが見え方に反映される", async ({ page }) => {
   const errors = await mountHarness(page);
   await page.route(`${ORIGIN}/host/api/host-bio?*`, (route) => route.fulfill({ json: {
     consentVersion: "host-bio-save-publishes-v2",

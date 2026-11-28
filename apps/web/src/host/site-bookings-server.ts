@@ -34,7 +34,7 @@ import type { HostBooking } from "./types";
  * existing bookings read-only for the OWNER's interpreter flow. The guest's address never reaches the console.
  */
 
-export const SITE_BOOKING_OWNER_ONLY_TEXT = "このサイトで受けた予約はオーナーと共同ホストが確認できます";
+export const SITE_BOOKING_OWNER_ONLY_TEXT = "このサイトで受けた予約は、オーナーとスタッフ（担当：すべての体験）が確認できます";
 
 /** The list reads this many bookings: the upcoming ones from today, the nearest first, then the latest past ones. */
 const LIST_LIMIT = 100;

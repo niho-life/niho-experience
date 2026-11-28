@@ -240,7 +240,7 @@ test("a provider switch hides the previous product and rejects a delayed old res
   });
   await page.goto("/admin/channels");
   await expect.poll(() => requested).toBe(true);
-  await page.getByRole("combobox", { name: "提供者", exact: true }).selectOption("synthetic-b");
+  await page.getByRole("combobox", { name: "ホスト", exact: true }).selectOption("synthetic-b");
   await expect(page.getByText("合成の書道", { exact: true })).toBeVisible();
   release();
   await expect.poll(() => finished).toBe(true);

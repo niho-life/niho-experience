@@ -142,7 +142,7 @@ test("an editor cannot open sales or the payout account", async ({ page }, testI
 
 test("a new provider: registered through NIHO, led from 売上 to its payout account and shares a spot's account", async ({ page }, testInfo) => {
   await signIn(page, "?mock=empty");
-  await page.getByRole("link", { name: "提供者として登録" }).click();
+  await page.getByRole("link", { name: "ホストとして登録" }).click();
   await page.waitForURL(/\/host\/register$/);
   await page.getByRole("radio", { name: "団体・お店" }).check();
   await page.getByRole("textbox", { name: "掲載名" }).fill("合成スタジオ");

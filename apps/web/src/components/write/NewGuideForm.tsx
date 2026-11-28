@@ -57,7 +57,7 @@ export function NewGuideForm({ providers, writerStatus = "disabled", experience,
       {choices.length > 1 ? (
         <>
           <label>
-            {canWritePersonal ? "記事を書く名義" : "記事を書く提供者"}
+            {canWritePersonal ? "記事を書く名義" : "記事を書くホスト"}
             <select required value={subject} onChange={(event) => setSubject(event.target.value)}>
               <option value="">選択してください</option>
               {choices.map((choice) => <option key={choice.value} value={choice.value}>{choice.label}</option>)}
@@ -67,14 +67,14 @@ export function NewGuideForm({ providers, writerStatus = "disabled", experience,
         </>
       ) : <p className="write-help">{choices[0]?.label}</p>}
       {writerStatus === "revoked" ? <p className="write-error" role="status">記事ライター権限が現在ありません。既存の入力は保持されますが、自分の記事の保存・公開はできません。</p> : null}
-      {writerStatus === "unavailable" ? <p className="write-error" role="status">記事ライター権限を確認できません。提供者の記事は続けられますが、自分の記事の新規作成は一時停止しています。</p> : null}
+      {writerStatus === "unavailable" ? <p className="write-error" role="status">記事ライター権限を確認できません。ホストの記事は続けられますが、自分の記事の新規作成は一時停止しています。</p> : null}
       <fieldset className="write-language-choice">
         <legend>記事を書く言語</legend>
         <label><input type="radio" name="guide-language" value="en" checked={language === "en"} onChange={() => setLanguage("en")} /> 英語（英語サイトの記事）</label>
         <label><input type="radio" name="guide-language" value="ja" checked={language === "ja"} onChange={() => setLanguage("ja")} /> 日本語（日本語サイトの「読みもの」。英語サイトには出ません）</label>
       </fieldset>
       <label>記事タイトル<input autoFocus maxLength={110} value={title} onChange={(event) => setTitle(event.target.value)} placeholder={language === "ja" ? "記事のタイトル（あとから入れても大丈夫です）" : "English title (can be added later)"} /></label>
-      {experience ? <p className="write-help">体験「{experience}」が同じ提供者の公開中の商品なら関連付けます。見つからなくても記事は作成できます。</p> : null}
+      {experience ? <p className="write-help">体験「{experience}」が同じホストの公開中の体験なら関連付けます。見つからなくても記事は作成できます。</p> : null}
       <p className="write-help">作成しても公開はされません。本文や公開設定は次の画面で編集します。</p>
       {error ? <p className="write-error" role="alert">{error}</p> : null}
       <button className="write-primary write-full-action" type="submit" disabled={busy || !subject}>{busy ? "作成中…" : "下書きを作成"}</button>

@@ -60,7 +60,7 @@ const KIND_OPTIONS: { value: HostProviderKind; label: string }[] = [
 ];
 
 /**
- * 個人 / 店舗・事業者 as a segmented control. Native radios, so keyboard and screen readers work as
+ * 個人 / 団体・お店 as a segmented control. Native radios, so keyboard and screen readers work as
  * usual. `disabled` shows the kind without letting it change (NIHO keeps it from the registration).
  */
 export function KindSegment({ name, labelId, defaultValue, disabled = false, describedBy }: { name: string; labelId: string; defaultValue: HostProviderKind | null; disabled?: boolean; describedBy?: string }) {

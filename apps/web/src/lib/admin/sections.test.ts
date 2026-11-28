@@ -5,13 +5,13 @@ const ALL: AdminSectionFlags = { bookingSupport: true, siteBookings: true, notif
 
 describe("adminSections", () => {
   it("lists every section in the menu order", () => {
-    expect(adminSections(ALL).map((section) => section.label)).toEqual(["予約支援", "予約", "通知", "相談", "提供者", "ホスト", "街の人", "運営者", "掲載準備", "掲載先"]);
+    expect(adminSections(ALL).map((section) => section.label)).toEqual(["予約支援", "予約", "通知", "相談", "掲載管理", "ホスト管理", "街の人", "運営者", "掲載準備", "掲載先"]);
     expect(adminSections(ALL).map((section) => section.href)).toEqual([
       "/admin/bookings", "/admin/site-bookings", "/admin/notifications", "/admin/inquiries", "/admin/products", "/admin/hosts", "/admin/people", "/admin/operators", "/admin/preparations", "/admin/channels",
     ]);
   });
 
-  it("shows only 予約・提供者・ホスト・街の人・運営者 for a Google sign-in", () => {
+  it("shows only 予約・掲載管理・ホスト管理・街の人・運営者 for a Google sign-in", () => {
     const google = { ...ALL, bookingSupport: false, notifications: false, inquiries: false, preparations: false, channels: false };
     expect(adminSections(google).map((section) => section.key)).toEqual(["site-bookings", "products", "hosts", "people", "operators"]);
   });
@@ -43,8 +43,8 @@ describe("isAdminSectionActive", () => {
 });
 
 describe("adminBackLink", () => {
-  it("is 提供者 on the page of one provider only", () => {
-    expect(adminBackLink("/admin/products/provider-sample-kitchen")).toEqual({ href: "/admin/products", label: "提供者" });
+  it("is 掲載管理 on the page of one provider only", () => {
+    expect(adminBackLink("/admin/products/provider-sample-kitchen")).toEqual({ href: "/admin/products", label: "掲載管理" });
     expect(adminBackLink("/admin/products/provider-sample-kitchen/")).not.toBeNull();
     expect(adminBackLink("/admin/products")).toBeNull();
     expect(adminBackLink("/admin/products/provider-sample-kitchen/new")).toBeNull();

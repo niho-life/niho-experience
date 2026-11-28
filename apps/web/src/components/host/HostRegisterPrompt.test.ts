@@ -33,7 +33,7 @@ describe("HostRegisterPrompt (#695)", () => {
     expect(hrefs(html)).not.toContain("/host/support");
     expect(hrefs(html)).not.toContain("/write");
     expect(html).not.toContain("NIHO に接続できませんでした");
-    expect(html).not.toContain("提供者として登録");
+    expect(html).not.toContain("ホストとして登録");
   });
 
   it("shows the writer and support links only where those features are on, and falls back to mail when the inquiry form is closed", () => {
@@ -58,7 +58,7 @@ describe("HostRegisterPrompt (#695)", () => {
   it("keeps the registration prompt in the preview", () => {
     state.mock = true;
     const html = renderToStaticMarkup(createElement(HostRegisterPrompt, { title: "ホーム" }));
-    expect(html).toContain("提供者として登録");
+    expect(html).toContain("ホストとして登録");
     expect(hrefs(html)).toContain("/host/register");
     expect(hrefs(html)).toContain("/host/support");
   });

@@ -1,7 +1,7 @@
 import type { ExperiencePreparationImage, ExperiencePreparationProposal } from "@niho-experience/api-client/experience-preparations";
 
 const WEEKDAYS = ["日", "月", "火", "水", "木", "金", "土"];
-const PARTY = { PROVIDER: "店舗", NIHO: "NIHO事務局", COLLABORATOR: "協力者" } as const;
+const PARTY = { PROVIDER: "ホスト", NIHO: "NIHO事務局", COLLABORATOR: "協力者" } as const;
 const CANCELLATION = {
   FLEXIBLE: "体験開始の24時間前まで無料で取り消せます。24時間前を過ぎた場合は返金されません。",
   MODERATE: "体験開始の48時間前まで無料で取り消せます。48時間前を過ぎた場合は返金されません。",
@@ -47,9 +47,9 @@ export function PreparationProposalView({ proposal, images }: { proposal: Experi
   return (
     <div className="space-y-8">
       <section aria-labelledby="preparation-provider-heading" className="space-y-3">
-        <div><p className="text-xs font-extrabold tracking-[0.12em] text-ink-soft">販売者</p><h2 id="preparation-provider-heading" className="font-display text-2xl font-medium">{proposal.provider.displayName}</h2></div>
-        <p className="whitespace-pre-wrap text-ink-soft">{proposal.provider.bio || "店舗・提供者紹介はありません。"}</p>
-        <dl className="grid gap-3 sm:grid-cols-2"><div><dt className="text-xs font-bold text-ink-soft">販売者区分</dt><dd>{proposal.provider.kind === "BUSINESS" ? "事業者" : "個人"}</dd></div></dl>
+        <div><p className="text-xs font-extrabold tracking-[0.12em] text-ink-soft">ホスト</p><h2 id="preparation-provider-heading" className="font-display text-2xl font-medium">{proposal.provider.displayName}</h2></div>
+        <p className="whitespace-pre-wrap text-ink-soft">{proposal.provider.bio || "ホストのプロフィールはありません。"}</p>
+        <dl className="grid gap-3 sm:grid-cols-2"><div><dt className="text-xs font-bold text-ink-soft">ホストの種別</dt><dd>{proposal.provider.kind === "BUSINESS" ? "団体・お店" : "個人"}</dd></div></dl>
       </section>
 
       <section aria-labelledby="preparation-listing-heading" className="space-y-4 border-t border-line pt-7">
@@ -73,7 +73,7 @@ export function PreparationProposalView({ proposal, images }: { proposal: Experi
           <div><dt className="text-xs font-bold text-ink-soft">子どもの同伴条件</dt><dd>{offer.adultRequiredForChild ? "大人の同伴が必要" : "大人の同伴は必須ではありません"}</dd></div>
           <div><dt className="text-xs font-bold text-ink-soft">人数</dt><dd>{offer.minimumParticipants}〜{offer.capacity}人（1予約 最大{offer.maxPartySize}人）</dd></div>
           <div><dt className="text-xs font-bold text-ink-soft">開催</dt><dd>{offer.weekdays.map((day) => WEEKDAYS[day]).join("・") || "曜日未設定"} {offer.startTime}、{offer.durationMinutes}分</dd></div>
-          <div><dt className="text-xs font-bold text-ink-soft">受付</dt><dd>{offer.cutoffDays}日前まで・{offer.acceptanceMode === "INSTANT" ? "予約時に確定" : "店舗の確認後に確定"}</dd></div>
+          <div><dt className="text-xs font-bold text-ink-soft">受付</dt><dd>{offer.cutoffDays}日前まで・{offer.acceptanceMode === "INSTANT" ? "予約時に確定" : "ホストの確認後に確定"}</dd></div>
           <div><dt className="text-xs font-bold text-ink-soft">休業日</dt><dd>{offer.closedDates.join("、") || "設定なし"}</dd></div>
           <div className="sm:col-span-2"><dt className="text-xs font-bold text-ink-soft">取消条件</dt><dd>{CANCELLATION[offer.cancellationPolicy]}</dd></div>
         </dl>
@@ -82,7 +82,7 @@ export function PreparationProposalView({ proposal, images }: { proposal: Experi
       <section aria-labelledby="preparation-roles-heading" className="space-y-4 border-t border-line pt-7">
         <div><p className="text-xs font-extrabold tracking-[0.12em] text-ink-soft">運営分担</p><h2 id="preparation-roles-heading" className="font-display text-2xl font-medium">誰が何をするか</h2></div>
         <div className="grid gap-4 sm:grid-cols-2">{proposal.operatingRoles.map((role, index) => <div key={`${role.party}-${index}`}><h3 className="font-extrabold">{PARTY[role.party]}</h3><TextItems items={role.responsibilities} /></div>)}</div>
-        <div className="rounded-xl bg-sand p-4"><h3 className="font-extrabold">サブホスト</h3>{proposal.cohosts.length ? <ul className="mt-2 list-disc pl-5">{proposal.cohosts.map((cohost) => <li key={cohost.userId}>{cohost.displayName}</li>)}</ul> : <p className="mt-1 text-ink-soft">サブホストはいません。</p>}<p className="mt-2 text-sm text-ink-soft">表示されたサブホストは、この提供者のすべての体験・開催条件・予約、予約者情報と返信を継続して担当します。販売者名義・法的同意・Stripe・売上受取・メンバー管理はオーナー専用です。</p></div>
+        <div className="rounded-xl bg-sand p-4"><h3 className="font-extrabold">スタッフ（担当：すべての体験）</h3>{proposal.cohosts.length ? <ul className="mt-2 list-disc pl-5">{proposal.cohosts.map((cohost) => <li key={cohost.userId}>{cohost.displayName}</li>)}</ul> : <p className="mt-1 text-ink-soft">スタッフはいません。</p>}<p className="mt-2 text-sm text-ink-soft">スタッフ（担当：すべての体験）は、このホストの開催条件・予約・予約者情報・返信を担当します。販売者名義・法的同意・Stripe・売上受取・メンバー管理はオーナー専用です。</p></div>
       </section>
     </div>
   );

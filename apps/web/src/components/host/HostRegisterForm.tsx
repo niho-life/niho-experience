@@ -56,7 +56,7 @@ export function HostRegisterForm({ consent, preview }: { consent: { version: str
   const busy = pending || leaving;
   return (
     <form className="flex flex-col gap-3.5" onSubmit={submit}>
-      <FieldSection id="register-provider" title="提供者情報">
+      <FieldSection id="register-provider" title="ホスト情報">
         <FieldRow label="種別" labelId="register-kind-label">
           <KindSegment name="kind" labelId="register-kind-label" defaultValue="INDIVIDUAL" />
         </FieldRow>
@@ -73,7 +73,7 @@ export function HostRegisterForm({ consent, preview }: { consent: { version: str
             className={`${INPUT} ${NARROW}`}
           />
           <p id="register-display-name-help" className="mt-1 text-xs text-muted">
-            体験ページに「提供者」として表示する名前です。
+            体験ページに「ホスト」として表示する名前です。
           </p>
         </FieldRow>
       </FieldSection>
@@ -91,7 +91,7 @@ export function HostRegisterForm({ consent, preview }: { consent: { version: str
           {busy ? "登録しています…" : "登録する"}
         </button>
         {preview ? (
-          <p className="mt-2 text-xs text-muted">プレビューでは登録の内容は保存されません。登録のあとは、登録したばかりの状態の合成の提供者で続きを試せます。</p>
+          <p className="mt-2 text-xs text-muted">プレビューでは登録の内容は保存されません。登録のあとは、登録したばかりの状態の合成のホストで続きを試せます。</p>
         ) : null}
       </div>
     </form>

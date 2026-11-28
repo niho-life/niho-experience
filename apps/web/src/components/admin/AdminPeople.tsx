@@ -30,7 +30,7 @@ export function AdminPeople({ initial }: { initial: AdminPeopleListingRow[] }) {
     {message ? <p role="alert" className="font-bold text-danger">{message}</p> : null}
     <ul className="space-y-4">
       {rows.map((row) => <PersonCard key={`${row.key}:${row.listing?.version ?? 0}`} row={row} candidates={rows.filter((candidate) => candidate.providerId === row.providerId && !candidate.listing && candidate.memberRole !== null)} onChanged={setRows} reload={reload} />)}
-      {rows.length === 0 ? <li className="rounded-2xl border border-line bg-canvas p-8 text-center text-ink-soft">提供者のオーナー・共同ホストはまだいません。</li> : null}
+      {rows.length === 0 ? <li className="rounded-2xl border border-line bg-canvas p-8 text-center text-ink-soft">ホストのオーナー・スタッフはまだいません。</li> : null}
     </ul>
   </div>;
 }
@@ -75,10 +75,10 @@ function PersonCard({ row, candidates, onChanged, reload }: {
         <h2 className="text-lg font-extrabold">{displayName}</h2>
         <span className="text-sm font-bold text-ink-soft">{row.visible ? "掲載中" : row.listing ? "掲載先を登録済み・非表示" : "掲載先未登録"}</span>
       </div>
-      <p className="break-all text-sm text-muted">{row.providerName}{row.memberId ? ` · ${row.memberRole === "OWNER" ? "オーナー" : row.memberRole === "COHOST" ? "共同ホスト" : "現役メンバー外"} · ${row.memberId}` : " · メンバー未設定"}</p>
+      <p className="break-all text-sm text-muted">{row.providerName}{row.memberId ? ` · ${row.memberRole === "OWNER" ? "オーナー" : row.memberRole === "COHOST" ? "スタッフ（担当：すべての体験）" : "現役メンバー外"} · ${row.memberId}` : " · メンバー未設定"}</p>
     </div>
     <form onSubmit={(event) => { event.preventDefault(); void send("PUT"); }} className="grid gap-3 sm:grid-cols-2">
-      {!row.memberId && candidates.length ? <label className="text-sm font-bold sm:col-span-2">既存の紹介を引き継ぐメンバー
+      {!row.memberId && candidates.length ? <label className="text-sm font-bold sm:col-span-2">既存のプロフィールを引き継ぐメンバー
         <select className={FIELD} value={assignedMember} onChange={(event) => setAssignedMember(event.target.value)}>
           <option value="">選択してください</option>
           {candidates.map((candidate) => <option key={candidate.key} value={candidate.memberId!}>{candidate.name ?? candidate.memberId}</option>)}

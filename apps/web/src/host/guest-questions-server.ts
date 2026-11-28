@@ -43,7 +43,7 @@ import type { HostThread, HostThreadBooking, HostThreadMessage } from "./types";
  * yet opens as an empty one (`?booking=`), which the host's first message starts.
  */
 
-export const GUEST_QUESTION_OWNER_ONLY_TEXT = "予約前の質問はオーナーと共同ホストが読み書きできます";
+export const GUEST_QUESTION_OWNER_ONLY_TEXT = "予約前の質問は、オーナーとスタッフ（担当：すべての体験）が読み書きできます";
 export const GUEST_QUESTION_MISSING_TEXT = "このやりとりは見つかりませんでした。一覧から選び直してください。";
 export const GUEST_QUESTION_LOAD_FAILED_TEXT = "やりとりを読み込めませんでした。時間をおいて、もう一度お試しください。";
 export const GUEST_QUESTION_REPLY_FAILED_TEXT = "返信を送れませんでした。時間をおいて、もう一度お試しください。";

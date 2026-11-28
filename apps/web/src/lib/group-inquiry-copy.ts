@@ -64,7 +64,7 @@ export const INQUIRY_CHOICE_LABEL: Record<string, InquiryCopy> = {
 export const INQUIRY_ENTRY_LABEL: Record<GroupInquiryEntry, InquiryCopy> = {
   DIRECT: t("相談フォームから直接", "The inquiry form directly"),
   EXPERIENCE: t("体験ページから", "From an experience page"),
-  PROVIDER: t("人物（提供者）のページから", "From a host's page"),
+  PROVIDER: t("ホストのプロフィールから", "From a host's page"),
   SCHOOL: t("学校向けの案内から", "From the schools page"),
   CORPORATE: t("法人向けの案内から", "From the companies page"),
   LISTING: t("掲載の案内から", "From the listing page"),

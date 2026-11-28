@@ -13,7 +13,7 @@ import { withProvider } from "@/lib/host/routes";
 
 function errorMessage(status: number): string {
   if (status === 401) return "ログインの有効期限が切れました。再読み込みしてください。";
-  if (status === 403 || status === 404) return "この提供者を操作する権限が終了しています。";
+  if (status === 403 || status === 404) return "このホストを操作する権限が終了しています。";
   return "体験を読み込めませんでした。時間をおいてもう一度お試しください。";
 }
 

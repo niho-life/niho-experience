@@ -12,7 +12,7 @@ export default async function WriteNewPage({ searchParams }: { readonly searchPa
   const experience = query.experience;
   const returnPath = experience ? `/write/new?experience=${encodeURIComponent(experience)}` : "/write/new";
   const access = await loadWritePageAccess(returnPath);
-  if (!access.ok) return <main id="main" className="write-state"><h1>新しい記事</h1><p>{access.reason === "forbidden" ? "現在の記事ライター権限、または記事を書ける提供者 OWNER 権限がありません。" : access.reason === "preparing" ? "記事機能を準備中です。公開サイトの切替が完了するまで、下書きは作成されません。" : "記事の権限を確認できません。入力は変更されていません。"}</p><Link href="/host">ホスト画面へ戻る</Link></main>;
+  if (!access.ok) return <main id="main" className="write-state"><h1>新しい記事</h1><p>{access.reason === "forbidden" ? "現在の記事ライター権限、または記事を書けるホストのオーナー権限がありません。" : access.reason === "preparing" ? "記事機能を準備中です。公開サイトの切替が完了するまで、下書きは作成されません。" : "記事の権限を確認できません。入力は変更されていません。"}</p><Link href="/host">ホスト画面へ戻る</Link></main>;
   let articles: ReturnType<typeof privateGuideArticle>[] = [];
   let categories: Awaited<ReturnType<typeof access.context.repository.listActiveCategories>> = [];
   try { articles = (await access.context.repository.listArticles(access.context.actorId)).map(privateGuideArticle); }

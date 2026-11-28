@@ -165,7 +165,7 @@ export default async function HostHomePage({ searchParams }: { searchParams: Pro
       <PageHead title="ホーム" />
       {providerNotFound ? (
         <p role="alert" className="mb-3.5 rounded-2xl border border-warn/20 bg-warn-pale px-4 py-3 text-warn">
-          指定された提供者を開けませんでした。権限が無いか、URL が正しくありません。{provider.displayName}を表示しています。
+          指定されたホストを開けませんでした。権限が無いか、URL が正しくありません。{provider.displayName}を表示しています。
         </p>
       ) : null}
       {site.status === "error" ? (

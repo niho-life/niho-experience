@@ -147,9 +147,9 @@ export function hostInvitationEmail(input: { readonly siteUrl: string; readonly 
 export function hostTeamInvitationEmail(input: { readonly siteUrl: string; readonly token: string; readonly expiresAt: string; readonly providerDisplayName: string | null }): RenderedMail {
   const until = JST.format(new Date(input.expiresAt));
   const name = input.providerDisplayName && input.providerDisplayName.trim() !== "" ? input.providerDisplayName.trim() : null;
-  return mail(name ? `「${name}」のメンバーへのご招待` : "NIHO Travel ホストのメンバーへのご招待", [
-    { kind: "p", text: `NIHO Travel ホストで、${name ?? "体験の提供者"} を一緒に運営するメンバー（共同ホスト）に招待されました。` },
-    { kind: "p", text: "共同ホストは、開催枠の編集、予約の確認、予約者への返信ができます。" },
+  return mail(name ? `「${name}」のメンバーへのご招待` : "NIHO Travel のホストからメンバーへのご招待", [
+    { kind: "p", text: name ? `NIHO Travel のホスト「${name}」のメンバー（スタッフ、担当：すべての体験）として招待されました。` : "NIHO Travel のホストに、メンバー（スタッフ、担当：すべての体験）として招待されました。" },
+    { kind: "p", text: "スタッフ（担当：すべての体験）は、開催枠の編集、予約の確認、予約者への返信ができます。" },
     {
       kind: "link",
       lead: `下のリンクを開いて、NIHO アカウントでログインすると参加できます。リンクは ${until} まで、1 回だけ使えます。最初にリンクを開いたブラウザで続けてください。`,

@@ -36,7 +36,7 @@ type RoomStatus = HostTranslateRoomStatusResponse;
 
 function startError(status: number): string {
   if (status === 401) return "ログイン状態を確認できません。ページを再読み込みして、必要なら NIHO でログインし直してください。";
-  if (status === 403) return "この予約で通訳を始める権限がありません。提供者を切り替えるか、権限を確認してください。";
+  if (status === 403) return "この予約で通訳を始める権限がありません。ホストを切り替えるか、権限を確認してください。";
   if (status === 404) return "この予約では通訳を始められません。";
   if (status === 409) return "いまは通訳の部屋を作れません。しばらくしてからもう一度お試しください。";
   if (status === 429) return "通訳の利用上限に達しています。時間をおいてもう一度お試しいただくか、NIHOサポートにご相談ください。";

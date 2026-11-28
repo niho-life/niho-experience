@@ -301,7 +301,7 @@ describe("MANAGED_20 booking mail", () => {
       publicBookingId: managed.publicBookingId, experienceTitle: managed.experienceTitle, localDate: managed.localDate,
       localStartTime: managed.localStartTime, timeZone: managed.timeZone, adultCount: 1, childCount: 0,
     }, SITE);
-    expect(mail.subject).toContain("[体験提供者] 予約確定");
+    expect(mail.subject).toContain("[体験ホスト] 予約確定");
     expect(`${mail.subject}${mail.text}${mail.html}`).not.toMatch(/Synthetic Guest|managed@example\.test|https?:\/\/|支払いへ進む/);
   });
 });

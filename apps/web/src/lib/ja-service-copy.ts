@@ -165,7 +165,7 @@ export const CONCIERGE_INTRO = {
     { title: "相談を送る", body: "下のフォームから。決まっていないことは空欄のままで大丈夫です。" },
     { title: "お話をうかがう", body: `電話などで、${n("freeConsultMinutes")}ほど。ここまでは無料です。` },
     { title: "内容と料金をご案内", body: "企画や調整が必要なときは、内容とお見積りをお送りします。進めるかどうかは、それを見て決めてください。" },
-    { title: "当日まで", body: "担い手との調整とお支払いの窓口は、事務局がまとめて担当します。" },
+    { title: "当日まで", body: "ホストとの調整とお支払いの窓口は、事務局がまとめて担当します。" },
   ] satisfies readonly TitledText[],
   feesTitle: BUSINESS_GUIDE.feesTitle,
   fees: BUSINESS_GUIDE.fees,

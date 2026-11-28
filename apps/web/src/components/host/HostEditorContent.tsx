@@ -351,7 +351,7 @@ export function HostEditorContent({ content, update, host, settingsHref, lang, e
       </EditorPanel>
 
       {/* The host's name and introduction live in 設定 › 提供者情報, shared by every experience. */}
-      <EditorPanel id="editor-host" title="迎える人">
+      <EditorPanel id="editor-host" title="ホストのプロフィール">
         <div className="flex flex-wrap items-start gap-3">
           <InitialAvatar name={host.name} className="size-11 text-base" />
           <div className="min-w-0 flex-1 basis-40">

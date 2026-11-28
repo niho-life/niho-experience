@@ -77,9 +77,9 @@ export function liveListingView(listing: ExperienceProviderPageListing | null, p
 
 /** The provider's own review, when it is not 審査済み: one line, and whether 設定 is where to act. */
 export function providerReviewLine(reviewStatus: HostProviderReviewStatus | null): { text: string; link: string | null } | null {
-  if (reviewStatus === "DRAFT") return { text: "提供者の審査をまだ申請していません。", link: "設定で審査を申請" };
-  if (reviewStatus === "REQUESTED") return { text: "提供者の審査を NIHO が確認しています。", link: null };
-  if (reviewStatus === "SUSPENDED") return { text: "提供者情報の確認が必要です。", link: "設定で確認" };
+  if (reviewStatus === "DRAFT") return { text: "ホストの確認をまだ申請していません。", link: "設定で確認を申請" };
+  if (reviewStatus === "REQUESTED") return { text: "ホストの確認を NIHO が進めています。", link: null };
+  if (reviewStatus === "SUSPENDED") return { text: "ホスト情報の確認が必要です。", link: "設定で確認" };
   return null;
 }
 

@@ -33,7 +33,7 @@ function MemberList({ members, selfId, action }: {
         <strong className="min-w-0 break-words">{member.label}{member.id === selfId ? "（あなた）" : ""}</strong>
       </div>
       {showRoles ? <>
-        <span className="text-sm text-muted"><span className="sr-only">担当 </span>すべての体験</span>
+        <span className="text-sm text-muted"><span className="sr-only">担当：</span>すべての体験</span>
         <span className="pl-12 text-sm md:pl-0">{providerRoleLabel(member.role)}</span>
       </> : null}
       <div className={showRoles ? "justify-self-end" : "col-start-2 justify-self-end md:col-start-4"}>{action?.(member.id)}</div>

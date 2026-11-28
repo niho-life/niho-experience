@@ -7,7 +7,7 @@ import { loadRegistrationConsent } from "@/host/data";
 import { HOST_REGISTER_PATH } from "@/lib/host/routes";
 import { isHostMock } from "@/lib/host/server";
 
-export const metadata: Metadata = { title: "提供者の登録" };
+export const metadata: Metadata = { title: "ホストの登録" };
 
 /**
  * Provider registration (#88): the form sends the registration with the version of NIHO's
@@ -19,10 +19,10 @@ export default async function HostRegisterPage() {
   const consent = await loadRegistrationConsent();
   return (
     <HostPageBody>
-      <PageHead title="提供者の登録" />
+      <PageHead title="ホストの登録" />
       {consent ? (
         <>
-          <p className="mb-3.5 text-ink-soft">体験サイトに表示する提供者の情報です。登録のあと、体験ページを作れます。</p>
+          <p className="mb-3.5 text-ink-soft">体験サイトに表示するホストの情報です。登録のあと、体験ページを作れます。</p>
           <HostRegisterForm consent={{ version: consent.version, text: consent.text }} preview={isHostMock()} />
         </>
       ) : (

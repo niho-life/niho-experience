@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
 import { AdminProducts } from "@/components/admin/AdminProducts";
 
-export const metadata: Metadata = { title: "提供者" };
+export const metadata: Metadata = { title: "掲載管理" };
 export default function AdminProductsPage() { return <AdminProducts />; }

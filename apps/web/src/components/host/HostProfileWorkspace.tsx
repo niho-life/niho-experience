@@ -65,7 +65,7 @@ export function HostProfileWorkspace({ providerId, name, kind, reviewStatus, ini
     </FieldSection>
 
     <FieldSection title="ホストのプロフィール" status={reviewStatus ? PROVIDER_REVIEW_STATUS[reviewStatus] : null} plain>
-      <p className="mb-3 text-sm text-ink-soft">{kind === "PERSON" ? "個人のホストは、このプロフィールがあなたの紹介です。" : "ホストの紹介はオーナーが書きます。"}</p>
+      <p className="mb-3 text-sm text-ink-soft">{kind === "PERSON" ? "個人ホストでは、ホストと本人が同じなので、このプロフィールもあなた自身のものです。" : "ホストのプロフィールはオーナーが編集します。"}</p>
       {live && editable ? <HostPublicNameForm providerId={providerId} /> : <FieldRow label="掲載名" labelId="profile-display-name"><p className="break-words">{name}</p></FieldRow>}
       <FieldRow label="種別" labelId="profile-kind"><p>{kind === "BUSINESS" ? "団体・お店" : kind === "PERSON" ? "個人" : "未設定"}</p></FieldRow>
       {live && editable ? <HostBioForm providerId={providerId} onPreview={setDraft} /> : <>
@@ -76,7 +76,7 @@ export function HostProfileWorkspace({ providerId, name, kind, reviewStatus, ini
 
     {hasMemberProfiles ? <>
       <FieldSection title="あなたのプロフィール" plain>
-        <p className="mb-3 text-sm text-ink-soft">{name} のメンバーとしてのあなたの紹介です。あなただけが書けます。</p>
+        <p className="mb-3 text-sm text-ink-soft">{name} のメンバーとして表示する、あなたのプロフィールです。あなただけが編集できます。</p>
         <MemberProfileEditor api={memberProfileApi} onPreview={setOwnProfile} />
       </FieldSection>
       <FieldSection title="ほかのメンバー" plain>

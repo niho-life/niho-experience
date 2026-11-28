@@ -14,16 +14,16 @@ export function PreparationDraftFields({ draft, onChange, basicInfoDisabled = fa
   const offer = (patch: Partial<ExperiencePreparationDraft["offer"]>) => onChange({ ...draft, offer: { ...draft.offer, ...patch } });
   return (
     <div className="space-y-8">
-      <fieldset className="space-y-4"><legend className="font-display text-xl font-medium">店舗・販売者</legend>
+      <fieldset className="space-y-4"><legend className="font-display text-xl font-medium">ホスト・販売者</legend>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className={labelClass}>種別<select className={inputClass} disabled={basicInfoDisabled} value={draft.provider.kind} onChange={(event) => provider({ kind: event.target.value as "INDIVIDUAL" | "BUSINESS" })}><option value="BUSINESS">事業者</option><option value="INDIVIDUAL">個人</option></select></label>
-          <label className={labelClass}>店舗名<input className={inputClass} disabled={basicInfoDisabled} required maxLength={100} value={draft.provider.displayName} onChange={(event) => provider({ displayName: event.target.value })} /></label>
-          <label className={`${labelClass} sm:col-span-2`}>店舗紹介<textarea className={inputClass} disabled={basicInfoDisabled} rows={3} maxLength={4000} value={draft.provider.bio} onChange={(event) => provider({ bio: event.target.value })} /></label>
+          <label className={labelClass}>種別<select className={inputClass} disabled={basicInfoDisabled} value={draft.provider.kind} onChange={(event) => provider({ kind: event.target.value as "INDIVIDUAL" | "BUSINESS" })}><option value="BUSINESS">団体・お店</option><option value="INDIVIDUAL">個人</option></select></label>
+          <label className={labelClass}>ホスト名<input className={inputClass} disabled={basicInfoDisabled} required maxLength={100} value={draft.provider.displayName} onChange={(event) => provider({ displayName: event.target.value })} /></label>
+          <label className={`${labelClass} sm:col-span-2`}>ホストのプロフィール<textarea className={inputClass} disabled={basicInfoDisabled} rows={3} maxLength={4000} value={draft.provider.bio} onChange={(event) => provider({ bio: event.target.value })} /></label>
           <label className={labelClass}>ページslug<input className={inputClass} disabled={basicInfoDisabled} required pattern="[a-z0-9][a-z0-9-]{1,46}[a-z0-9]" value={draft.pageSlugBase} onChange={(event) => onChange({ ...draft, pageSlugBase: event.target.value })} /></label>
           <label className={labelClass}>事務局連絡先名<input className={inputClass} disabled={basicInfoDisabled} required maxLength={120} value={draft.provider.contactName} onChange={(event) => provider({ contactName: event.target.value })} /></label><label className={labelClass}>事務局連絡先メール<input className={inputClass} disabled={basicInfoDisabled} required type="email" maxLength={320} value={draft.provider.contactEmail} onChange={(event) => provider({ contactEmail: event.target.value })} /></label>
         </div>
-        {basicInfoDisabled ? <p className="rounded-xl bg-sand p-3 text-sm">正式な店舗・商品へ反映済みのため、店舗・販売者の基本情報とページURLはこの案件では変更できません。</p> : null}
-        {draft.target.mode === "EXISTING_PROVIDER" ? <p className="rounded-xl bg-sand p-3">既存の店舗へ接続します。本人受入時に、現在の店舗代表者であることを確認します。</p> : <p className="text-sm text-ink-soft">新しい店舗として準備します。既存店舗への接続変更が必要な場合は、保存前に連携担当へ確認してください。</p>}
+        {basicInfoDisabled ? <p className="rounded-xl bg-sand p-3 text-sm">正式なホスト・体験へ反映済みのため、ホスト・販売者の基本情報とページURLはこの案件では変更できません。</p> : null}
+        {draft.target.mode === "EXISTING_PROVIDER" ? <p className="rounded-xl bg-sand p-3">既存のホストへ接続します。本人受入時に、現在のホスト代表者であることを確認します。</p> : <p className="text-sm text-ink-soft">新しいホストとして準備します。既存ホストへの接続変更が必要な場合は、保存前に連携担当へ確認してください。</p>}
       </fieldset>
 
       {(["ja", "en"] as const).map((locale) => <fieldset key={locale} className="space-y-4 border-t border-line pt-7"><legend className="font-display text-xl font-medium">{locale === "ja" ? "日本語の掲載内容" : "公開する英語"}</legend>
@@ -44,7 +44,7 @@ export function PreparationDraftFields({ draft, onChange, basicInfoDisabled = fa
         <label className={labelClass}>休業日（YYYY-MM-DD、1行1件）<textarea className={inputClass} rows={3} value={draft.offer.closedDates.join("\n")} onChange={(event) => offer({ closedDates: lines(event.target.value) })} /></label>
       </fieldset>
 
-      <fieldset className="space-y-4 border-t border-line pt-7"><legend className="font-display text-xl font-medium">運営分担</legend>{draft.operatingRoles.map((role, index) => <label key={`${role.party}-${index}`} className={labelClass}>{role.party === "PROVIDER" ? "店舗" : role.party === "NIHO" ? "NIHO" : "協力者"}（1行1件）<textarea className={inputClass} rows={3} value={role.responsibilities.join("\n")} onChange={(event) => onChange({ ...draft, operatingRoles: draft.operatingRoles.map((item, itemIndex) => itemIndex === index ? { ...item, responsibilities: lines(event.target.value) } : item) })} /></label>)}</fieldset>
+      <fieldset className="space-y-4 border-t border-line pt-7"><legend className="font-display text-xl font-medium">運営分担</legend>{draft.operatingRoles.map((role, index) => <label key={`${role.party}-${index}`} className={labelClass}>{role.party === "PROVIDER" ? "ホスト" : role.party === "NIHO" ? "NIHO" : "協力者"}（1行1件）<textarea className={inputClass} rows={3} value={role.responsibilities.join("\n")} onChange={(event) => onChange({ ...draft, operatingRoles: draft.operatingRoles.map((item, itemIndex) => itemIndex === index ? { ...item, responsibilities: lines(event.target.value) } : item) })} /></label>)}</fieldset>
       <fieldset className="border-t border-line pt-7"><legend className="font-display text-xl font-medium">支援範囲</legend><div className="mt-3 grid gap-2 sm:grid-cols-2">{([['DRAFT_EDITING','原稿作成'],['TRANSLATION','翻訳'],['SCHEDULING','日程調整'],['ONBOARDING_GUIDANCE','本人手続きの案内']] as const).map(([value, label]) => <label key={value} className="inline-flex items-center gap-2"><input type="checkbox" checked={draft.supportScopes.includes(value)} onChange={(event) => onChange({ ...draft, supportScopes: event.target.checked ? [...draft.supportScopes, value] : draft.supportScopes.filter((item) => item !== value) })} />{label}</label>)}</div></fieldset>
     </div>
   );

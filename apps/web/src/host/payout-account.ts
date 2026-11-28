@@ -85,7 +85,7 @@ export const DIRECT_PAYOUT_STATES: Readonly<Record<ConnectPayoutState, { readonl
 
 /** Stripe's reasons in plain words, in the order they are listed. */
 export const PAYOUT_ACCOUNT_PROBLEM_TEXT: Readonly<Record<ConnectedAccountProblem, string>> = {
-  DETAILS_NOT_SUBMITTED: "Stripe への登録情報（事業者の情報・本人確認・振込先の銀行口座）に、まだ入力されていないものがあります。",
+  DETAILS_NOT_SUBMITTED: "Stripe への登録情報（販売者情報・本人確認・振込先の銀行口座）に、まだ入力されていないものがあります。",
   CHARGES_DISABLED: "Stripe で、決済の受け付けが止まっています。",
   PAYOUTS_DISABLED: "Stripe で、銀行口座への入金が止まっています。",
   NOT_JAPAN: "口座の国が日本ではありません。この販売で使えるのは日本の口座だけです。",
@@ -96,7 +96,7 @@ export const PAYOUT_ACCOUNT_TEXT = {
   ready: "売上を受け取る準備ができています。",
   unreachable: "Stripe でこの口座を確認できません（この販売の仕組みにつながっていない口座です）。運営にお問い合わせください。",
   unknown: "Stripe から口座の状態を読み込めませんでした。時間をおいて、ページを読み込み直してください。",
-  setupRequired: "受取口座がまだ登録されていません。運営が事業者と口座を確認して登録します。運営にお問い合わせください。",
+  setupRequired: "受取口座がまだ登録されていません。NIHO事務局がホストと受取口座を確認して登録します。お問い合わせください。",
   ownerOnly: "受取口座はオーナーが確認できます",
   unreadable: "受取口座を読み込めませんでした。時間をおいて、ページを読み込み直してください。",
   consentCurrent: "この口座で売上を受け取ることに同意しています。",
@@ -114,7 +114,7 @@ export const PAYOUT_ACCOUNT_TEXT = {
  * docs/host-accounts.md, waiting for the owner's approval; a change of this text needs a new version.
  */
 export function payoutAccountConsentText(input: { readonly providerName: string; readonly accountLast4: string }): string {
-  const name = input.providerName.trim() || "この提供者";
+  const name = input.providerName.trim() || "このホスト";
   return `${name}が NIHO Travel で販売する体験の売上は、Stripe の口座（末尾 ${input.accountLast4}）で受け取ります。`
     + "売上からは、販売条件に示す Stripe の決済手数料と NIHO の手数料が差し引かれます。"
     + "この同意を取り消すと、公開中の体験は止まり、新しい公開と販売はできなくなります。";
@@ -166,7 +166,7 @@ export const PAYOUT_CONSENT_OUTCOMES = {
   withdrawn: { tone: "success", message: "同意を取り消しました。公開中だった体験は止めました。" },
   unchecked: { tone: "error", message: "同意の内容を確認して、チェックを入れてから押してください。" },
   changed: { tone: "error", message: "受取口座または同意の内容が変わりました。表示し直した内容を確認してください。" },
-  forbidden: { tone: "error", message: "この操作は、提供者のオーナーだけができます。" },
+  forbidden: { tone: "error", message: "この操作は、ホストのオーナーだけができます。" },
   unavailable: { tone: "error", message: "記録できませんでした。時間をおいて、もう一度お試しください。" },
   // 受取口座の登録 (#710)
   connectForbidden: { tone: "error", message: "受取口座の登録は、ホストのオーナーだけができます。" },

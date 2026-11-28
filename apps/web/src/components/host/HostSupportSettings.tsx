@@ -44,7 +44,7 @@ function stateFingerprint(value: ExperienceHostSupportSettingsStateResponse): st
 }
 
 function kindLabel(kind: ExperienceHostSupportSettingsHostKind): string {
-  return kind === "SPOT" ? "通常拠点" : "外部提供者";
+  return kind === "SPOT" ? "通常拠点" : "外部ホスト";
 }
 
 function phaseLabel(value: ExperienceHostSupportSettingsStateResponse) {
@@ -286,12 +286,12 @@ export function HostSupportSettings({ enabled, requestedKind, requestedId, malfo
     <HostSubHeader backHref={HOST_HOME_PATH} backLabel="ホーム" title="NIHOサポート" />
     <HostPageBody>
       <PageHead title="NIHOサポート" />
-      <p className="mb-4 max-w-3xl text-ink-soft">ご本人が現在管理している通常拠点または外部提供者ごとに、NIHO事務局のサポートを設定します。</p>
+      <p className="mb-4 max-w-3xl text-ink-soft">ご本人が現在管理している通常拠点または外部ホストごとに、NIHO事務局のサポートを設定します。</p>
       {listPhase === "loading" ? <p role="status">設定できる対象を読み込んでいます…</p> : null}
       {listPhase === "signed-out" ? <section role="alert" className={`${HOST_SURFACE} p-5`}><h2 className="font-bold">もう一度ログインしてください</h2><p className="mt-2 text-ink-soft">NIHOとの接続が終了したため、読み込んだ設定と入力を消去しました。</p><HostLoginLink href={HOST_LOGIN_PATH} className={`${consoleButtonClass("primary")} mt-4`}>NIHOでログイン</HostLoginLink></section> : null}
       {listPhase === "forbidden" ? <section role="alert" className={`${HOST_SURFACE} p-5`}><h2 className="font-bold">設定対象を確認できません</h2><p className="mt-2 text-ink-soft">NIHOでご本人が現在管理している対象を確認できませんでした。事務局の権限で代わりに変更することはありません。</p></section> : null}
       {listPhase === "error" ? <section role="alert" className={`${HOST_SURFACE} p-5`}><h2 className="font-bold">設定対象を読み込めませんでした</h2><p className="mt-2 text-ink-soft">対象が0件なのではなく、NIHOへの接続に失敗しています。</p><button type="button" onClick={() => window.location.reload()} className={`${consoleButtonClass("secondary")} mt-4`}>もう一度読み込む</button></section> : null}
-      {listPhase === "ready" && hosts?.hosts.length === 0 ? <section className={`${HOST_SURFACE} p-5`}><h2 className="font-bold">設定できる対象はありません</h2><p className="mt-2 text-ink-soft">現在管理している通常拠点または外部提供者がありません。通常拠点の設定確認に提供者登録は必要ありません。</p>{hosts.truncated ? <p className="mt-2 font-bold text-warn">一覧は上限に達しています。表示外の対象がある可能性があります。</p> : null}</section> : null}
+      {listPhase === "ready" && hosts?.hosts.length === 0 ? <section className={`${HOST_SURFACE} p-5`}><h2 className="font-bold">設定できる対象はありません</h2><p className="mt-2 text-ink-soft">現在管理している通常拠点または外部ホストがありません。通常拠点の設定確認にホスト登録は必要ありません。</p>{hosts.truncated ? <p className="mt-2 font-bold text-warn">一覧は上限に達しています。表示外の対象がある可能性があります。</p> : null}</section> : null}
       {listPhase === "ready" && hosts && hosts.hosts.length > 0 ? <div className="grid gap-4 md:grid-cols-[240px_minmax(0,1fr)] md:items-start">
         <aside className={`${HOST_SURFACE} p-2.5`} aria-label="設定対象">
           <ul className="space-y-1">{hosts.hosts.map((item) => <li key={targetKey(item)}><Link href={hostSupportPath(item.kind, item.id)} aria-current={target && targetKey(item) === targetKey(target) ? "page" : undefined} className={`block min-h-12 rounded-xl px-3 py-2 ${target && targetKey(item) === targetKey(target) ? "bg-sand" : "hover:bg-sand"}`}><strong className="block break-words">{item.displayName}</strong><span className="text-xs text-muted">{kindLabel(item.kind)}</span></Link></li>)}</ul>

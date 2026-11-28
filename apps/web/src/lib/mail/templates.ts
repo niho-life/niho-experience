@@ -478,7 +478,7 @@ export function managedGuestBookingEmail(
 export function managedOperationsBookingEmail(email: ManagedOperationsMailEmail, siteUrl: string): RenderedMail {
   const experience = oneLine(email.experienceTitle);
   const event = email.kind === "NEW_REQUEST" ? "新しい申込" : email.kind === "CONFIRMED" ? "予約確定" : "予約取消";
-  const audience = email.role === "OFFICE" ? "NIHO事務局" : "体験提供者";
+  const audience = email.role === "OFFICE" ? "NIHO事務局" : "体験ホスト";
   return mail(`[${audience}] ${event}：${experience}`, [
     { kind: "facts", rows: [
       ["体験", experience],
