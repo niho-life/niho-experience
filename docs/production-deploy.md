@@ -1,5 +1,7 @@
 # 本番候補の配備と公開ゲート
 
+> 販売プランの切替は [#507](https://github.com/niho-life/niho-experience/issues/507) と [販売プランの新仕様](experience-sales-plans.md) を参照。以下のおまかせ20%・代理受領15%・体験後3日の送金は切替前の運用です。新規開放では、新しいサポート15%の販売法人・Stripe設定・顧客対応・月次払いと、独立10%のDirect Chargeをstgで確認してから [#712](https://github.com/niho-life/niho-experience/issues/712) に進みます。
+
 対象: [#5](https://github.com/niho-life/niho-experience/issues/5)、[#15](https://github.com/niho-life/niho-experience/issues/15)、[#92](https://github.com/niho-life/niho-experience/issues/92)、[#84](https://github.com/niho-life/niho-experience/issues/84)（機能のフラグ）。2026-11-08 更新。**販売開始、検索公開、外部提供者登録、ホストのカレンダーは別々に受入する。**
 
 ## 固定する構成
