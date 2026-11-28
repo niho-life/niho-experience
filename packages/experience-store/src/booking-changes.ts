@@ -576,19 +576,19 @@ export class BookingChanges {
         [booking.providerId, booking.rowId, occurrence.endUtc, BOOKING_ACCESS_LIMITS.daysAfterExperience],
       );
       if (access.kind === "SUPPORT") {
+        const caseRevision = await client.query<DbRow>(
+          `INSERT INTO experience_support_cases (provider_id, booking_id, revision, updated_by)
+           VALUES ($1,$2::bigint,1,$3)
+           ON CONFLICT (provider_id, booking_id) DO UPDATE
+           SET revision=experience_support_cases.revision+1,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()
+           RETURNING revision`,
+          [booking.providerId, booking.rowId, access.actor.nihoUserId],
+        );
         await client.query(
-          `WITH current_case AS (
-             INSERT INTO experience_support_cases (provider_id, booking_id, revision, updated_by)
-             VALUES ($1,$2::bigint,1,$3)
-             ON CONFLICT (provider_id, booking_id) DO UPDATE
-             SET revision=experience_support_cases.revision+1,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()
-             RETURNING revision
-           )
-           INSERT INTO experience_support_case_events
+          `INSERT INTO experience_support_case_events
              (id,provider_id,booking_id,actor_admin_user_id,event_type,revision,command_id,action,outcome)
-           SELECT $5::uuid,$1,$2::bigint,$3,'SUPPORT_ACTION',revision,$4::uuid,'SUPPORT_CHANGE','OK'
-             FROM current_case`,
-          [booking.providerId, booking.rowId, access.actor.nihoUserId, input.commandId, randomUUID()],
+           VALUES ($1::uuid,$2,$3::bigint,$4,'SUPPORT_ACTION',$5,$6::uuid,'SUPPORT_CHANGE','OK')`,
+          [randomUUID(), booking.providerId, booking.rowId, access.actor.nihoUserId, caseRevision.rows[0]!.revision, input.commandId],
         );
       }
       return done("OK", { changeNumber, changeId });
