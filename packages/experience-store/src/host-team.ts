@@ -154,7 +154,7 @@ async function members(client: PoolClient, providerId: string): Promise<readonly
     [providerId],
   );
   return found.rows.map((row) => {
-    const id = String(row.host_account_id);
+    const id = String(row.member_identity_id);
     const role = String(row.role);
     if (!isHostAccountId(id) || !["OWNER", "COHOST", "EDITOR", "VIEWER"].includes(role)) throw new StoreError("Database returned an invalid team member.");
     return { hostAccountId: id, role: role as HostTeamMemberRole, label: memberLabel(row.email) };

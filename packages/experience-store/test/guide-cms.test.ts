@@ -17,7 +17,7 @@ describe("guide CMS schema", () => {
     assert.match(sql, /ADD COLUMN ops_stop_contact text/);
     assert.match(sql, /ADD COLUMN uploaded_by_actor_id text/);
     assert.match(sql, /DISABLE TRIGGER guide_media_assets_protect/);
-    assert.match(sql, /SET uploaded_by_actor_id = creator_actor_id/);
+    assert.match(sql, /SET uploaded_by_actor_id = creator_niho_user_id/);
     assert.match(sql, /ENABLE TRIGGER guide_media_assets_protect/);
     assert.match(sql, /ALTER COLUMN uploaded_by_actor_id SET NOT NULL/);
     assert.match(sql, /NEW\.uploaded_by_actor_id IS DISTINCT FROM OLD\.uploaded_by_actor_id/);
@@ -58,7 +58,7 @@ describe("guide CMS schema", () => {
     assert.match(sql, /COMMIT;\s*$/);
     assert.match(sql, /public_credit text/);
     assert.match(sql, /web_confirmed_at timestamptz/);
-    assert.match(sql, /web_confirmed_by_actor_id text/);
+    assert.match(sql, /web_confirmed_by_niho_user_id text/);
     assert.match(sql, /ADD PRIMARY KEY \(publication_id, slot\)/);
     assert.match(sql, /placement = 'COVER' AND slot = 0/);
     assert.match(sql, /placement = 'FIGURE' AND slot BETWEEN 1 AND 10/);

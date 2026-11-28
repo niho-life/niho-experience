@@ -55,9 +55,9 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
 
       const account = (await pool.query("SELECT email, email_key, email_verified_at, status FROM host_accounts WHERE id = $1", [result.hostAccountId])).rows[0]!;
       assert.deepEqual([account.email, account.email_key, account.email_verified_at, account.status], [null, null, null, "ACTIVE"]);
-      const identity = (await pool.query("SELECT subject, linked_via, unlinked_at FROM host_account_identities WHERE member_identity_id = $1", [result.hostAccountId])).rows;
+      const identity = (await pool.query("SELECT subject, linked_via, unlinked_at FROM host_account_identities WHERE host_account_id = $1", [result.hostAccountId])).rows;
       assert.deepEqual(identity.map((row) => [row.subject, row.linked_via, row.unlinked_at]), [[NIHO_A, "SELF_REGISTRATION", null]]);
-      const events = (await pool.query("SELECT event_kind, via FROM host_account_identity_events WHERE member_identity_id = $1", [result.hostAccountId])).rows;
+      const events = (await pool.query("SELECT event_kind, via FROM host_account_identity_events WHERE host_account_id = $1", [result.hostAccountId])).rows;
       assert.deepEqual(events.map((row) => [row.event_kind, row.via]), [["LINKED", "SELF_REGISTRATION"]]);
 
       assert.equal(await count(pool, "experience_providers"), 1);

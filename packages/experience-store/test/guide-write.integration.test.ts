@@ -1,6 +1,4 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import {
   StoreAccessDeniedError,
@@ -8,22 +6,9 @@ import {
   StoreValidationError,
 } from "../src/errors.ts";
 import { GuideRepository } from "../src/guides.ts";
+import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
-const migrations = [
-  "0001_experience_store.sql",
-  "0002_google_oauth.sql",
-  "0003_google_busy_coverage.sql",
-  "0004_host_push_subscriptions.sql",
-  "0005_guide_cms.sql",
-  "0006_calendar_commands_and_sales_state.sql",
-  "0007_channel_runtime.sql",
-  "0008_guide_link_invitations.sql",
-  "0009_guide_media.sql",
-  "0010_guide_body_media.sql",
-  "0011_guide_draft_product_links.sql",
-  "0067_guide_provider_ownership.sql",
-] as const;
 
 const actorId = "hst_synthetic_owner";
 const secondOwnerId = "hst_synthetic_second_owner";
@@ -38,15 +23,9 @@ const baseContent = {
 
 describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "TEST_DATABASE_URL is not set" : false }, () => {
   it("creates, saves, publishes immutable updates, enforces current OWNER authority, and stops", async () => {
-    const { Pool } = await import("pg");
-    const schema = `experience_guide_write_${randomUUID().replaceAll("-", "")}`;
-    const quotedSchema = `"${schema}"`;
-    const pool = new Pool({ connectionString: databaseUrl, max: 2, options: `-c search_path=${schema}` });
+    const db = await createIsolatedDatabase(databaseUrl, "guide_write", { max: 2 });
+    const pool = db.pool;
     try {
-      await pool.query(`CREATE SCHEMA ${quotedSchema}`);
-      for (const migration of migrations) {
-        await pool.query(await readFile(new URL(`../migrations/${migration}`, import.meta.url), "utf8"));
-      }
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a'),('provider-b')");
       await pool.query(
         `INSERT INTO provider_memberships (provider_id,member_identity_id,role,active)
@@ -458,8 +437,7 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
         "3",
       );
     } finally {
-      await pool.query(`DROP SCHEMA IF EXISTS ${quotedSchema} CASCADE`).catch(() => undefined);
-      await pool.end();
+      await db.dispose();
     }
   });
 });

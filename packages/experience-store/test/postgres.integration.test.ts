@@ -189,7 +189,7 @@ describe("PostgreSQL booking transaction", { skip: databaseUrl === undefined }, 
         await pool.query(await readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
       }
       await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-legacy')");
-      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-legacy','legacy-owner','OWNER')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('provider-legacy','legacy-owner','OWNER')");
       await pool.query(`INSERT INTO experience_products
         (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
         VALUES ('provider-legacy','tea','tea','PUBLISHED','Synthetic tea','{}','JPY',1000,'terms','seller','acct_synthetic','Synthetic Seller')`);
