@@ -36,6 +36,8 @@ export const agentSalesEnabled = () => config.hostAgentSalesEnabled && config.ho
 
 export async function agentSalesRequest(request: Request, context: Context): Promise<Response> {
   if (!agentSalesEnabled()) return error("NOT_FOUND", 404);
+  // NIHOサポート 15% (#507): while its staging-only gate is on, 代理受領 is not chosen any more (the plan it replaces). Bookings already taken are untouched.
+  if (config.nihoSupportSalesEnabled) return error("PLAN_NOT_AVAILABLE", 409);
   if (!publicationHostMutationAllowed(request) || request.method === "GET") return error("FORBIDDEN", 403);
   if (request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") return error("INVALID_INPUT", 400);
   const requested = requestedProviderId(request, INVALID_INPUT); if (!requested.ok) return requested.response;

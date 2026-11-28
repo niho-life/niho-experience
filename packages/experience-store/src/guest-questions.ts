@@ -5,6 +5,7 @@ import { enqueueBookingMessageNotification, enqueueGuestQuestionNotification } f
 import { LISTED_PUBLIC_MEMBER_JOIN } from "./people-listings.ts";
 import { calendarMembershipRole } from "./product-calendar-authorization.ts";
 import { isoValue, type DbRow } from "./rows.ts";
+import { nihoSupportPlanSql, nihoSupportSnapshotSql, salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
 import type { HostActor } from "./types.ts";
 import { assertCanonicalInstant, assertStoreIdentifier } from "./validation.ts";
@@ -222,7 +223,7 @@ export interface GuestQuestionReplyLink {
   readonly guestName: string;
   /** The language the guest wrote in: a Japanese guest reads the page, and the host's words, in Japanese. */
   readonly language: GuestQuestionLanguage;
-  readonly messages: readonly { readonly from: "guest" | "host"; readonly atUtc: string; readonly body: string }[];
+  readonly messages: readonly { readonly from: "guest" | "host" | "support"; readonly atUtc: string; readonly body: string }[];
   readonly expiresAtUtc: string;
 }
 
@@ -363,14 +364,42 @@ export async function lockedBookingThread(client: PoolClient, providerId: string
   return found.rows[0] ? String(found.rows[0].id) : null;
 }
 
+/**
+ * Who answers a thread (#507, migration 0102): the host, or NIHO's office. Fixed when the thread is created and never moved. A booking's
+ * messages follow the seller snapshot of that booking (NIHOサポート 15% is the office's); a pre-booking question follows the sales plan the
+ * product is sold on when the guest writes (`questionThreadHandler`).
+ */
+export type ThreadHandler = "HOST" | "OFFICE";
+
+/** A booking's thread handler, from the booking's own snapshot, never from the product's plan now. */
+export function bookingThreadHandler(sellerSnapshot: unknown): ThreadHandler {
+  const seller = typeof sellerSnapshot === "object" && sellerSnapshot !== null ? sellerSnapshot as SalesKindInput : null;
+  return seller !== null && salesKindOf(seller) === "NIHO_SUPPORT_15" ? "OFFICE" : "HOST";
+}
+
+/** The handler of a pre-booking question about the product: the office when its current sales plan is NIHOサポート 15%. */
+export async function questionThreadHandler(client: PoolClient, providerId: string, productId: string): Promise<ThreadHandler> {
+  const plan = await client.query(
+    `SELECT 1 FROM experience_product_sales_plan_states state
+       JOIN experience_product_sales_plan_versions plan
+         ON plan.provider_id = state.provider_id AND plan.product_id = state.product_id AND plan.revision = state.current_revision
+      WHERE state.provider_id = $1 AND state.product_id = $2 AND ${nihoSupportPlanSql("plan")}`,
+    [providerId, productId],
+  );
+  return (plan.rowCount ?? 0) > 0 ? "OFFICE" : "HOST";
+}
+
 /** A booking's thread, started by whoever writes first. It keeps no name or address: they stay in booking_guests. */
-export async function createBookingThread(client: PoolClient, booking: { providerId: string; bookingRowId: string; productId: string; language: GuestQuestionLanguage }): Promise<string> {
+export async function createBookingThread(
+  client: PoolClient,
+  booking: { providerId: string; bookingRowId: string; productId: string; language: GuestQuestionLanguage; handler?: ThreadHandler },
+): Promise<string> {
   const threadId = randomUUID();
   await client.query(
     `WITH now AS (SELECT clock_timestamp() AS at)
-     INSERT INTO guest_question_threads (id, provider_id, product_id, booking_id, guest_language, last_message_at, created_at)
-     SELECT $1::uuid, $2, $3, $4::bigint, $5, now.at, now.at FROM now`,
-    [threadId, booking.providerId, booking.productId, booking.bookingRowId, booking.language],
+     INSERT INTO guest_question_threads (id, provider_id, product_id, booking_id, guest_language, handler, last_message_at, created_at)
+     SELECT $1::uuid, $2, $3, $4::bigint, $5, $6, now.at, now.at FROM now`,
+    [threadId, booking.providerId, booking.productId, booking.bookingRowId, booking.language, booking.handler ?? "HOST"],
   );
   return threadId;
 }
@@ -409,8 +438,11 @@ async function enqueue(client: PoolClient, providerId: string, threadId: string,
 async function enqueueGuestMessage(
   client: PoolClient, providerId: string, threadId: string, messageId: string, experienceTitle: string,
   person?: { readonly name: string; readonly memberId: string | null },
+  handler: ThreadHandler = "HOST",
 ): Promise<void> {
   await enqueue(client, providerId, threadId, messageId, "guest_question.received");
+  // The office's thread is not the host's: no push, no mail to the host (#507).
+  if (handler === "OFFICE") return;
   await enqueueGuestQuestionNotification(client, { providerId, threadId, messageId, experienceTitle, ...(person === undefined ? {} : { person }) });
 }
 
@@ -420,10 +452,13 @@ async function enqueueGuestMessage(
  */
 export async function enqueueBookingGuestMessage(
   client: PoolClient,
-  input: { providerId: string; threadId: string; messageId: string; experienceTitle: string; startsAt: string; seats: number },
+  input: { providerId: string; threadId: string; messageId: string; experienceTitle: string; startsAt: string; seats: number; handler?: ThreadHandler },
 ): Promise<void> {
   await enqueue(client, input.providerId, input.threadId, input.messageId, "guest_question.received");
-  await enqueueBookingMessageNotification(client, input);
+  // The office's thread is not the host's: no push to the host (#507).
+  if (input.handler === "OFFICE") return;
+  const { handler: _handler, ...facts } = input;
+  await enqueueBookingMessageNotification(client, facts);
 }
 
 const MESSAGE_COLUMNS = "id, author, source, body, body_ja, created_at, delivery_status";
@@ -529,7 +564,9 @@ export async function bookingForThread(client: PoolClient, providerId: string, p
        JOIN booking_guests g ON g.provider_id = b.provider_id AND g.booking_id = b.id
        JOIN experience_products p ON p.provider_id = b.provider_id AND p.id = b.product_id
        LEFT JOIN guest_question_threads t ON t.provider_id = b.provider_id AND t.booking_id = b.id
-      WHERE b.provider_id = $1 AND b.public_booking_id = $2::uuid AND b.status = ANY($3::text[]) AND g.pii_erased_at IS NULL`,
+      WHERE b.provider_id = $1 AND b.public_booking_id = $2::uuid AND b.status = ANY($3::text[]) AND g.pii_erased_at IS NULL
+        -- NIHOサポート 15% (#507): the booking's messages are the office's. The host neither opens nor starts its thread.
+        AND NOT ${nihoSupportSnapshotSql("b.seller_snapshot")}`,
     [providerId, publicBookingId, BOOKING_THREAD_STATUSES],
   );
   const row = found.rows[0];
@@ -667,12 +704,14 @@ export class GuestQuestionRepository {
 
       const threadId = randomUUID();
       const messageId = randomUUID();
+      // Who answers is decided now, by the plan the product is sold on, and stays (migration 0102).
+      const handler = await questionThreadHandler(client, providerId, productId);
       await client.query(
         `WITH now AS (SELECT clock_timestamp() AS at)
          INSERT INTO guest_question_threads
-           (id, provider_id, product_id, topic, guest_name, guest_email, guest_email_key, guest_language, client_request_key, last_message_at, created_at)
-         SELECT $1::uuid, $2, $3, $4, $5, $6, lower($6), $7, $8, now.at, now.at FROM now`,
-        [threadId, providerId, productId, question.topic, question.guestName, question.guestEmail, question.language, question.clientRequestKey],
+           (id, provider_id, product_id, topic, guest_name, guest_email, guest_email_key, guest_language, client_request_key, handler, last_message_at, created_at)
+         SELECT $1::uuid, $2, $3, $4, $5, $6, lower($6), $7, $8, $9, now.at, now.at FROM now`,
+        [threadId, providerId, productId, question.topic, question.guestName, question.guestEmail, question.language, question.clientRequestKey, handler],
       );
       await client.query(
         `INSERT INTO guest_question_messages (id, provider_id, thread_id, author, source, body, created_at)
@@ -680,7 +719,7 @@ export class GuestQuestionRepository {
            FROM guest_question_threads WHERE provider_id = $2 AND id = $3::uuid`,
         [messageId, providerId, threadId, question.message],
       );
-      await enqueueGuestMessage(client, providerId, threadId, messageId, String(product.public_title));
+      await enqueueGuestMessage(client, providerId, threadId, messageId, String(product.public_title), undefined, handler);
       return RECEIVED;
     });
   }
@@ -771,7 +810,7 @@ export class GuestQuestionRepository {
               WHERE provider_id = t.provider_id AND thread_id = t.id
               ORDER BY created_at DESC, id DESC LIMIT 1
            ) m ON true
-          WHERE t.provider_id = $1
+          WHERE t.provider_id = $1 AND t.handler = 'HOST'
             AND (NOT $2::boolean OR t.host_read_at IS NULL)
             AND ($3::timestamptz IS NULL OR (t.last_message_at, t.id) < ($3::timestamptz, $4::uuid))
             AND ($6::text IS NULL OR ($6::text = 'BOOKING') = (t.booking_id IS NOT NULL))
@@ -794,7 +833,7 @@ export class GuestQuestionRepository {
       await requireGuestResponder(client, actor);
       const counted = await client.query<DbRow>(
         `SELECT count(*)::int AS count FROM guest_question_threads t
-          WHERE t.provider_id = $1 AND ($2::text IS NULL OR ($2::text = 'BOOKING') = (t.booking_id IS NOT NULL))`,
+          WHERE t.provider_id = $1 AND t.handler = 'HOST' AND ($2::text IS NULL OR ($2::text = 'BOOKING') = (t.booking_id IS NOT NULL))`,
         [actor.providerId, kind],
       );
       return Number(counted.rows[0]?.count ?? 0);
@@ -808,7 +847,7 @@ export class GuestQuestionRepository {
       await requireGuestResponder(client, actor);
       const thread = await client.query<DbRow>(
         `SELECT ${THREAD_COLUMNS} FROM ${THREAD_FROM}
-          WHERE t.provider_id = $1 AND t.id = $2::uuid`,
+          WHERE t.provider_id = $1 AND t.id = $2::uuid AND t.handler = 'HOST'`,
         [actor.providerId, id],
       );
       const row = thread.rows[0];
@@ -849,7 +888,7 @@ export class GuestQuestionRepository {
     await withTransaction(this.#pool, async (client) => {
       await requireGuestResponder(client, actor);
       const result = await client.query(
-        "UPDATE guest_question_threads SET host_read_at = COALESCE(host_read_at, clock_timestamp()) WHERE provider_id = $1 AND id = $2::uuid",
+        "UPDATE guest_question_threads SET host_read_at = COALESCE(host_read_at, clock_timestamp()) WHERE provider_id = $1 AND id = $2::uuid AND handler = 'HOST'",
         [actor.providerId, id],
       );
       if ((result.rowCount ?? 0) === 0) throw new StoreNotFoundError("guest question");
@@ -870,9 +909,10 @@ export class GuestQuestionRepository {
         `SELECT t.booking_id IS NULL OR ${bookingMessagesOpenSql("b")} AS open
            FROM guest_question_threads t
            LEFT JOIN bookings b ON b.provider_id = t.provider_id AND b.id = t.booking_id
-          WHERE t.provider_id = $1 AND t.id = $2::uuid FOR NO KEY UPDATE OF t`,
+          WHERE t.provider_id = $1 AND t.id = $2::uuid AND t.handler = 'HOST' FOR NO KEY UPDATE OF t`,
         [actor.providerId, id],
       );
+      // An OFFICE thread is NIHO's to answer (#507): to the host it does not exist.
       if (!thread.rows[0]) throw new StoreNotFoundError("guest question");
       return insertHostReply(client, actor, id, reply, thread.rows[0].open === true);
     }));
@@ -1114,7 +1154,7 @@ export class GuestQuestionRepository {
       // The host's English, or for a guest who wrote in Japanese the Japanese the host wrote (the English when they wrote
       // none), as the email did. The Japanese of an English-writing guest's thread is for the host console.
       messages: messages.rows.map((message) => ({
-        from: message.author === "HOST" ? "host" : "guest",
+        from: message.author === "SUPPORT" ? "support" : message.author === "HOST" ? "host" : "guest",
         atUtc: isoValue(message, "created_at"),
         body: japanese && message.author === "HOST" && typeof message.body_ja === "string" && message.body_ja !== "" ? message.body_ja : String(message.body),
       })),
@@ -1147,7 +1187,7 @@ export class GuestQuestionRepository {
         const providerId = String(link.provider_id);
         const threadId = String(link.thread_id);
         const thread = await client.query<DbRow>(
-          `SELECT p.public_title, t.person_name, listing.member_id
+          `SELECT p.public_title, t.person_name, listing.member_id, t.handler
              FROM guest_question_threads t
              LEFT JOIN experience_products p ON p.provider_id = t.provider_id AND p.id = t.product_id
              LEFT JOIN experience_people_listings listing ON listing.id = t.person_listing_id AND listing.provider_id = t.provider_id
@@ -1176,7 +1216,8 @@ export class GuestQuestionRepository {
         // A message addressed to a person goes to them and the OWNERs; one whose listing is gone (or has no member now) still names them and goes to the OWNERs only.
         const addressed = thread.rows[0]!;
         const person = typeof addressed.person_name === "string" ? { name: addressed.person_name, memberId: typeof addressed.member_id === "string" ? addressed.member_id : null } : undefined;
-        await enqueueGuestMessage(client, providerId, threadId, String(created.id), String(addressed.public_title ?? PERSON_THREAD_LABEL), person);
+        await enqueueGuestMessage(client, providerId, threadId, String(created.id), String(addressed.public_title ?? PERSON_THREAD_LABEL), person,
+          addressed.handler === "OFFICE" ? "OFFICE" : "HOST");
         return RECEIVED;
       });
     } catch (error) {

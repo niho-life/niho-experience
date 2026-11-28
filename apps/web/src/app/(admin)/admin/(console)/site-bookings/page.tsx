@@ -7,9 +7,10 @@ import { AdminSiteBookings } from "@/components/admin/AdminSiteBookings";
 import { AdminAgentPayoutAttention } from "@/components/admin/AdminAgentPayoutAttention";
 import { AdminBookingApprovals } from "@/components/admin/AdminBookingApprovals";
 import { AdminOccurrenceAssignments } from "@/components/admin/AdminOccurrenceAssignments";
+import { AdminOfficeMessages } from "@/components/admin/AdminOfficeMessages";
 import { config } from "@/lib/config";
 import { isAdminHttp, isAdminPreview, loadAdminHttpSession } from "@/lib/admin/server";
-import { agentPayoutRepository, bookingCancellations, experienceSupportRepository, managedBookingApprovalRepository, occurrenceAssignmentRepository } from "@/lib/experience/store-server";
+import { agentPayoutRepository, bookingCancellations, experienceSupportRepository, managedBookingApprovalRepository, occurrenceAssignmentRepository, officeThreads } from "@/lib/experience/store-server";
 
 export const metadata: Metadata = { title: "予約 | NIHO 管理" };
 export const dynamic = "force-dynamic";
@@ -72,7 +73,9 @@ export default async function AdminSiteBookingsPage() {
   const payoutAttention: ReactNode = payoutFailed
     ? <p role="alert">ホストへの送金の確認一覧を読み込めませんでした。ページを再読み込みしてください。</p>
     : payoutItems ? <AdminAgentPayoutAttention items={payoutItems} /> : null;
-  const todoSlot = approvals || assignments || payoutAttention ? <div className="grid gap-3 [&>section]:mt-0">{approvals}{assignments}{payoutAttention}</div> : null;
+  const threads = config.nihoSupportSalesEnabled ? await officeThreads()?.inbox().catch(() => null) : null;
+  const office = threads ? <AdminOfficeMessages initial={threads} /> : config.nihoSupportSalesEnabled ? <p role="alert">事務局の問い合わせを読み込めませんでした。ページを再読み込みしてください。</p> : null;
+  const todoSlot = approvals || assignments || payoutAttention || office ? <div className="grid gap-3 [&>section]:mt-0">{approvals}{assignments}{payoutAttention}{office}</div> : null;
   const todoSlotCount = (approvalRequests?.requests.length ?? 0) + (assignmentRows?.filter((row) => row.status === "OPEN").length ?? 0);
   return <AdminSiteBookings initial={queue} supportBookings={supportBookings} notifications={notifications} settlements={settlements}
     managedCompensationAvailable={config.managedSalesWebhooksEnabled} agentPayoutsAvailable={config.hostAgentPayoutsEnabled} agentPayoutsPaused={config.hostAgentPayoutsPaused} todoSlot={todoSlot} todoSlotCount={todoSlotCount} />;

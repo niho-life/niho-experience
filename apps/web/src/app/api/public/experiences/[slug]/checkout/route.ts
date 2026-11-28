@@ -73,6 +73,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       // 代理受領 (#725): its own flag, independent of the 20% sale's. The same platform webhook and key carry it.
       agentSalesEnabled: config.hostAgentSalesEnabled
         && Boolean(process.env.EXPERIENCE_STRIPE_PLATFORM_WEBHOOK_SECRET?.trim() && stripeKey?.trim()),
+      // NIHOサポート 15% (#507): its own staging-only gate. While it is on, the plans it replaces take no new booking (the store decides).
+      nihoSupportSalesEnabled: config.nihoSupportSalesEnabled
+        && Boolean(process.env.EXPERIENCE_STRIPE_PLATFORM_WEBHOOK_SECRET?.trim() && stripeKey?.trim()),
     });
   } catch (error) {
     if (error instanceof GuestCheckoutError) {

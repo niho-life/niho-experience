@@ -2,7 +2,7 @@ import "server-only";
 import { config } from "@/lib/config";
 import { parseChannelAdapters } from "./channel-adapters";
 import { Pool } from "pg";
-import { AdminSessions, AgentPayoutRepository, ExperienceConnectAccounts, OperatorCliRequests, ArticleAuthorityRepository, BookingAttendance, BookingCancellations, BookingChanges, ChannelRuntime, ExperiencePublicationRepository, ExperienceStore, ExperienceSupportRepository, GuestBookingAccess, GuestBookingMessages, GuestBookingRepository, GuestMeetingGuideRepository, GuestQuestionRepository, GuestReviewRatings, GuestReviewRepository, GuideAdminRepository, GroupInquiryRepository, PeopleListingRepository, MemberProfileRepository, GuideRepository, HostAccountIdentities, HostAccounts, HostInvitations, HostTeamInvitations, NihoAccountStatusStore, TravelerAccounts, HostCalendarSettings, HostNotificationAddresses, HostOtaBookings, HostTeamRepository, ManagedBookingApprovalRepository, ManagedExperienceSalesRepository, ProviderAgentSales, OccurrenceAssignmentRepository, ProductClassificationRepository, ProductOperatorRepository, ProviderHostBioRepository, ProviderNotificationSettings, ProviderDirectSellers, ProviderPayoutAccountConsents, ProviderSellerDisclosureRepository, isHostAccountId, type ChannelCapabilities, type GuestThreadKind } from "@niho-experience/experience-store";
+import { AdminSessions, AgentPayoutRepository, ExperienceConnectAccounts, OperatorCliRequests, ArticleAuthorityRepository, BookingAttendance, BookingCancellations, BookingChanges, ChannelRuntime, ExperiencePublicationRepository, ExperienceStore, ExperienceSupportRepository, GuestBookingAccess, GuestBookingMessages, GuestBookingRepository, GuestMeetingGuideRepository, GuestQuestionRepository, GuestReviewRatings, GuestReviewRepository, GuideAdminRepository, GroupInquiryRepository, PeopleListingRepository, MemberProfileRepository, GuideRepository, HostAccountIdentities, HostAccounts, HostInvitations, HostTeamInvitations, NihoAccountStatusStore, TravelerAccounts, HostCalendarSettings, HostNotificationAddresses, HostOtaBookings, HostTeamRepository, ManagedBookingApprovalRepository, ManagedExperienceSalesRepository, ProviderAgentSales, ProviderNihoSupportSales, OfficeThreads, OccurrenceAssignmentRepository, ProductClassificationRepository, ProductOperatorRepository, ProviderHostBioRepository, ProviderNotificationSettings, ProviderDirectSellers, ProviderPayoutAccountConsents, ProviderSellerDisclosureRepository, isHostAccountId, type ChannelCapabilities, type GuestThreadKind } from "@niho-experience/experience-store";
 
 const globalPool = globalThis as typeof globalThis & { __nihoExperiencePool?: Pool };
 
@@ -38,7 +38,13 @@ export function providerAgentSales(): ProviderAgentSales | null {
   return pool ? new ProviderAgentSales(pool) : null;
 }
 
-export function managedBookingApprovalRepository(): ManagedBookingApprovalRepository | null {
+/** NIHOサポート 15% を選ぶ (#507): the OWNER's choice of the plan on which NIHO is the seller. Callers check EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED first. */
+export function providerNihoSupportSales(): ProviderNihoSupportSales | null {
+  const pool = experiencePool();
+  return pool ? new ProviderNihoSupportSales(pool) : null;
+}
+
+export function managedBookingApprovalRepository():ManagedBookingApprovalRepository | null {
   const pool = experiencePool();
   return pool ? new ManagedBookingApprovalRepository(pool) : null;
 }
@@ -393,6 +399,13 @@ export function guestBookingMessages(): GuestBookingMessages | null {
   if (!config.guestBookingEnabled || !config.guestMailEnabled) return null;
   const pool = experiencePool();
   return pool ? new GuestBookingMessages(pool) : null;
+}
+
+/** NIHO's office inbox of the threads the host does not handle (#507: NIHOサポート 15% questions and booking messages). Needs the guest mail to answer. */
+export function officeThreads(): OfficeThreads | null {
+  if (!config.guestBookingEnabled || !config.guestMailEnabled) return null;
+  const pool = experiencePool();
+  return pool ? new OfficeThreads(pool) : null;
 }
 
 /**

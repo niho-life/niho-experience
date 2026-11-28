@@ -96,6 +96,29 @@ describe("managed platform payment boundary", () => {
     assert.equal("payment_method_types" in params, false, "platform Checkout uses Stripe's dynamic payment methods");
   });
 
+  it("creates the same platform Checkout for NIHO support (#507), with no transfer group and no added wording, and refuses a snapshot that is not exactly that plan", async () => {
+    const support = (over: Record<string, unknown> = {}): BookingRecord => {
+      const base = booking();
+      return { ...base, sellerSnapshot: { ...base.sellerSnapshot, salesPlan: "NIHO_SUPPORT_15", sellerParty: "NIHO", feeBasisPoints: 1_500, acceptanceMode: "INSTANT", ...over } as BookingRecord["sellerSnapshot"] };
+    };
+    const calls: unknown[][] = [];
+    const stripe = { checkout: { sessions: { create: async (...args: unknown[]) => {
+      calls.push(args); return { id: "cs_test_platform_synthetic", url: "https://checkout.stripe.com/c/pay/platform" };
+    } } } } as unknown as PaymentsStripeClient;
+    await createPlatformCheckout({ booking: support(), returnOrigin: "https://example.test", returnPath: "/return", locale: "ja", stripe, now: NOW });
+    const [params, options] = calls[0]! as [Record<string, unknown>, Record<string, unknown>];
+    assert.deepEqual(options, { idempotencyKey: `experience-platform-checkout:${BOOKING_ID}` }, "no account header");
+    assert.deepEqual(params.metadata, { source: "niho-experience-platform", booking_id: BOOKING_ID }, "the platform webhook's two keys");
+    const intent = params.payment_intent_data as Record<string, unknown>;
+    assert.equal("application_fee_amount" in intent, false);
+    assert.equal("transfer_group" in intent, false, "the host's monthly payment is a separate ledger, not a per-booking transfer");
+    assert.equal("custom_text" in params, false, "no legal wording is invented for the Checkout page");
+    const refusing = { checkout: { sessions: { create: async () => { throw new Error("Stripe must not be called"); } } } } as unknown as PaymentsStripeClient;
+    for (const bad of [{ sellerParty: undefined }, { sellerParty: "PROVIDER" }, { feeBasisPoints: 2_000 }, { feeBasisPoints: 1_000 }, { salesPlan: "SUPPORTED_15" }]) {
+      await assert.rejects(() => createPlatformCheckout({ booking: support(bad), returnOrigin: "https://example.test", returnPath: "/return", stripe: refusing, now: NOW }), /not a managed platform charge|no seller or receiving party name/, JSON.stringify(bad));
+    }
+  });
+
   it("creates the same platform Checkout for agent sales, plus a transfer group and the seller-and-receiver notice (ja and en)", async () => {
     const run = async (locale: "auto" | "ja", target: BookingRecord) => {
       const calls: unknown[][] = [];

@@ -23,6 +23,7 @@ import {
   validateGuestMeetingGuide,
   salesKindOf,
   type AgentPublishCheck,
+  type NihoSupportPublishCheck,
 } from "@niho-experience/experience-store";
 import { createHash, randomUUID } from "node:crypto";
 import { config } from "@/lib/config";
@@ -229,6 +230,7 @@ async function productDto(repository: NonNullable<ReturnType<typeof experiencePu
   const photosReady = gallery.length > 0 && gallery.every((asset) => asset.altText.trim() !== "" && asset.altTextJa.trim() !== "");
   const agentSales = await agentSalesOffer(repository, actor, salesPlan);
   const independentSales = await independentSalesOffer(actor);
+  const nihoSupportSales = nihoSupportSalesOffer(salesPlan);
   const publicationBlockers = await repository.getPublicationBlockers(
     actor,
     productId,
@@ -283,6 +285,8 @@ async function productDto(repository: NonNullable<ReturnType<typeof experiencePu
     agentSales,
     // 独立 10% (3c-2, #726): the choice for a host whose seller is its own Stripe account. Null with the flag off and for any other host.
     independentSales,
+    // NIHOサポート 15% (#507): the choice for any host. Null while the staging-only gate is off.
+    nihoSupportSales,
     offers,
     media: media.map((asset) => ({
       ...asset,
@@ -302,6 +306,8 @@ async function agentSalesOffer(repository: NonNullable<ReturnType<typeof experie
   const isAgentPlan = salesPlan !== null && salesKindOf({ chargeMode: salesPlan.current.chargeMode, salesPlan: salesPlan.current.plan,
     sellerParty: salesPlan.current.sellerParty, feeBasisPoints: salesPlan.current.feeBasisPoints }) === "AGENT_15";
   if (hasSeller && !isAgentPlan) return null;
+  // NIHOサポート 15% (#507): while that gate is on 代理受領 is not offered; a product still on it is shown, not offered again.
+  if (config.nihoSupportSalesEnabled && !isAgentPlan) return null;
   const disclosures = providerSellerDisclosureRepository();
   const disclosure = disclosures ? (await disclosures.getForOwner(actor, { agentSales: true }).catch(() => null))?.disclosure ?? null : null;
   // For an agent plan: does the OWNER's consent still count, and which name does the plan sell under (the screen offers a new choice when either differs)?
@@ -311,9 +317,27 @@ async function agentSalesOffer(repository: NonNullable<ReturnType<typeof experie
     receiverName: config.hostAgentReceiverName,
     payoutDelayDays: config.hostAgentPayoutDelayDays,
     sellerName: disclosure?.method === "NATIVE" ? disclosure.sellerDisplayName : null,
-    ...(hasSeller ? { choosable: false as const } : {}),
+    ...(hasSeller || config.nihoSupportSalesEnabled ? { choosable: false as const } : {}),
     ...(isAgentPlan ? { planSellerName: salesPlan.current.sellerDisplayName } : {}),
     ...(consentCounted === undefined ? {} : { consentCounted }),
+  };
+}
+
+/**
+ * The choice of NIHOサポート 15% (#507) as the host screen shows it: the configured consent version and the seller the product would be sold under
+ * (NIHO's, never the host's), and whether the plan is on and still current for this product. Null while the gate is off. It needs no seller profile.
+ */
+function nihoSupportSalesOffer(salesPlan: Awaited<ReturnType<NonNullable<ReturnType<typeof managedExperienceSalesRepository>>["get"]>> | null) {
+  if (!config.nihoSupportSalesEnabled || !config.hostAccountsEnabled) return null;
+  const onPlan = salesPlan !== null && salesKindOf({ chargeMode: salesPlan.current.chargeMode, salesPlan: salesPlan.current.plan,
+    sellerParty: salesPlan.current.sellerParty, feeBasisPoints: salesPlan.current.feeBasisPoints }) === "NIHO_SUPPORT_15";
+  return {
+    agreementVersion: config.nihoSupportAgreementVersion,
+    sellerName: config.nihoSupportSellerLegalName,
+    // Offered when the product has no plan yet, or is on this plan under another consent version or seller (it is chosen again, with bookings stopped).
+    choosable: salesPlan === null || onPlan,
+    onPlan,
+    ...(onPlan ? { current: salesPlan.current.agreementVersion === config.nihoSupportAgreementVersion && salesPlan.current.sellerDisplayName === config.nihoSupportSellerLegalName } : {}),
   };
 }
 
@@ -358,7 +382,8 @@ function actionSales(action: Action): "readiness" | "optional" | "none" {
   // 代理受領 (#725): opening bookings needs no seller profile or payout account for a host that sells that way. "optional" reads the readiness
   // only when the host has a seller profile, so every other host is checked exactly as before.
   // Stopping the page, and the older `publish` (page and bookings together), follow the same rule: a host with no seller profile can stop its page.
-  if ((action === "openBooking" || action === "publish" || action === "stop") && config.hostAgentSalesEnabled && config.hostAccountsEnabled) return "optional";
+  // NIHOサポート 15% (#507) is the same: no seller profile or payout account of the host is needed.
+  if ((action === "openBooking" || action === "publish" || action === "stop") && (config.hostAgentSalesEnabled || config.nihoSupportSalesEnabled) && config.hostAccountsEnabled) return "optional";
   return action === "publish" || action === "openBooking" || action === "stop" ? "readiness" : "optional";
 }
 
@@ -511,9 +536,32 @@ export async function publicationRequest(request: Request, context: PublicationP
     if (action === "publish" || action === "openBooking") {
       // 代理受領 (#725): a product whose sales-plan revision is the agent plan is not judged by the host's payout account or readiness. NIHO's own
       // platform account is read from Stripe now, and the store checks the consent and the public seller disclosure.
-      const salesPlan = config.hostAgentSalesEnabled ? await managedExperienceSalesRepository()?.get(actor.providerId, productId) ?? null : null;
-      const agent = salesPlan !== null && salesKindOf({ chargeMode: salesPlan.current.chargeMode, salesPlan: salesPlan.current.plan,
-        sellerParty: salesPlan.current.sellerParty, feeBasisPoints: salesPlan.current.feeBasisPoints }) === "AGENT_15";
+      const salesPlan = config.hostAgentSalesEnabled || config.nihoSupportSalesEnabled ? await managedExperienceSalesRepository()?.get(actor.providerId, productId) ?? null : null;
+      const planKind = salesPlan === null ? null : salesKindOf({ chargeMode: salesPlan.current.chargeMode, salesPlan: salesPlan.current.plan,
+        sellerParty: salesPlan.current.sellerParty, feeBasisPoints: salesPlan.current.feeBasisPoints });
+      const agent = planKind === "AGENT_15" && config.hostAgentSalesEnabled;
+      // NIHOサポート 15% (#507): the platform account as Stripe shows it now, with the configured seller and consent version. Only with the gate on and only
+      // for that plan; with the gate off the store finds no check and keeps the product closed.
+      const nihoSupport = planKind === "NIHO_SUPPORT_15" && config.nihoSupportSalesEnabled;
+      let nihoSupportCheck: NihoSupportPublishCheck | undefined;
+      if (nihoSupport) {
+        const platformKey = process.env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY;
+        const platformAccount = salesPlan!.current.stripeAccountRef;
+        let accountCheck: NihoSupportPublishCheck["accountCheck"] = null;
+        try {
+          if (platformKey && platformAccount === config.nihoSupportPlatformAccountId) {
+            const account = await retrievePlatformAccount({ expectedAccountId: platformAccount, platformStripeKey: platformKey });
+            // This path requires a sandbox key at startup. Stripe allows sandbox Checkout even when live charges are disabled.
+            if (account.detailsSubmitted && account.country === "JP" && account.defaultCurrency === "JPY") {
+              accountCheck = { stripeConnectAccountRef: platformAccount, checkedAtUtc: new Date().toISOString() };
+            }
+          }
+        } catch { return responseError("READINESS_UNAVAILABLE", 502); }
+        nihoSupportCheck = {
+          agreementVersion: config.nihoSupportAgreementVersion, sellerDisplayName: config.nihoSupportSellerLegalName,
+          sellerNihoAccountRef: config.nihoSupportSellerRef, accountCheck,
+        };
+      }
       let agentCheck: AgentPublishCheck | undefined;
       if (agent) {
         const platformKey = process.env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY;
@@ -528,7 +576,8 @@ export async function publicationRequest(request: Request, context: PublicationP
           }
         } catch { return responseError("READINESS_UNAVAILABLE", 502); }
         agentCheck = { agreementVersion: config.hostAgentSalesAgreementVersion, accountCheck };
-      } else if (!prepared.context.readiness?.connectReady) return responseError("PUBLICATION_BLOCKED", 422, { blockers: ["CONNECT_NOT_READY"] });
+      } else if (nihoSupport) { /* the store checks the plan, the configured seller and the platform account (nihoSupportCheck) */ }
+      else if (!prepared.context.readiness?.connectReady && planKind !== "NIHO_SUPPORT_15") return responseError("PUBLICATION_BLOCKED", 422, { blockers: ["CONNECT_NOT_READY"] });
       const currentTermsVersion = terms.saleTerms?.version ?? null;
       if (currentTermsVersion !== revision!.saleTerms) return responseError("VERSION_CONFLICT", 409);
       await (action === "openBooking" ? repository.openBooking : repository.publish).call(repository, actor, productId, {
@@ -538,6 +587,7 @@ export async function publicationRequest(request: Request, context: PublicationP
         consentVersion: config.experiencePublicationConsentVersion,
         checks,
         ...(agentCheck ? { agentCheck } : {}),
+        ...(nihoSupportCheck ? { nihoSupportCheck } : {}),
       });
       return noStoreJson({ product: await productDto(repository, actor, productId) });
     }

@@ -71,6 +71,8 @@ const TERMS_KEYS = [
 
 function managedServerSettings() {
   if (process.env.EXPERIENCE_MANAGED_SALES_ENABLED !== "true") return null;
+  // NIHOサポート 15% (#507): while that staging-only gate is on, no new 20% product is created (the plan it replaces). Existing 20% history stays.
+  if (process.env.EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED === "true") return null;
   if (!process.env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY?.trim()
     || !process.env.EXPERIENCE_STRIPE_PLATFORM_WEBHOOK_SECRET?.trim()) return null;
   const legalSellerName = process.env.EXPERIENCE_MANAGED_LEGAL_SELLER_NAME?.trim() ?? "";

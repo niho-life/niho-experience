@@ -64,7 +64,8 @@ function consentFromRow(row: DbRow): AgentSalesConsent {
   };
 }
 
-async function requireHostAccountOwner(client: PoolClient, actor: HostActor): Promise<void> {
+/** The OWNER of the provider, signed in as an ACTIVE host account (shared with the NIHO support choice, #507). */
+export async function requireHostAccountOwner(client: PoolClient, actor: HostActor): Promise<void> {
   assertStoreIdentifier(actor?.providerId, "providerId");
   if (!isHostAccountId(actor.nihoUserId)) throw new StoreAccessDeniedError();
   await requireMembership(client, actor, ["OWNER"]);

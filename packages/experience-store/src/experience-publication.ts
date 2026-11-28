@@ -58,6 +58,8 @@ export type ExperiencePublicationBlocker =
   | "CONNECT_NOT_READY"
   | "CONSENT_OUTDATED"
   | "FEE_SETTINGS_REQUIRED"
+  /** NIHOサポート 15% (#507): the revision's consent is not the configured version, or the configured NIHO seller is not the one the revision names. */
+  | "NIHO_SUPPORT_CONSENT_REQUIRED"
   | "SUPPORT_CONSENT_REQUIRED"
   | "MANUSCRIPT_REQUIRED"
   /** The provider has an OWNER and none has an address the host emails reach (a confirmed one, or the sign-in's) (#708). */
@@ -96,10 +98,23 @@ export interface PublishInput {
    * without the Stripe and version comparisons.
    */
   readonly agentCheck?: AgentPublishCheck;
+  /**
+   * NIHOサポート 15% (#507): present on a publish that starts bookings, only while the stg-only gate is on. The configured seller (name,
+   * reference), the configured consent version and the platform account as Stripe showed it just now. Absent: a product on that plan is
+   * not ready to take bookings (fail closed), which is also what a build with the gate off sees.
+   */
+  readonly nihoSupportCheck?: NihoSupportPublishCheck;
 }
 
 export interface AgentPublishCheck {
   readonly agreementVersion: string;
+  readonly accountCheck: { readonly stripeConnectAccountRef: string; readonly checkedAtUtc: string } | null;
+}
+
+export interface NihoSupportPublishCheck {
+  readonly agreementVersion: string;
+  readonly sellerDisplayName: string;
+  readonly sellerNihoAccountRef: string;
   readonly accountCheck: { readonly stripeConnectAccountRef: string; readonly checkedAtUtc: string } | null;
 }
 
@@ -1070,6 +1085,9 @@ async function blockers(
   agentCheck?: AgentPublishCheck,
   /** A publish that starts bookings: an agent-sales product without an `agentCheck` is not ready (fail closed). */
   requireAgentCheck = false,
+  nihoSupportCheck?: NihoSupportPublishCheck,
+  /** A publish that starts bookings: a NIHO support product without a `nihoSupportCheck` is not ready (fail closed). */
+  requireNihoSupportCheck = false,
 ): Promise<ExperiencePublicationBlocker[]> {
   const page = scope === "PAGE";
   const result: ExperiencePublicationBlocker[] = [];
@@ -1131,7 +1149,7 @@ async function blockers(
   );
   const managedPlan = await client.query<DbRow>(
     `SELECT plan.plan,plan.charge_mode,plan.seller_display_name,plan.seller_niho_account_ref,
-            plan.stripe_account_ref,plan.pilot_approved,plan.seller_party,plan.fee_basis_points,state.phase
+            plan.stripe_account_ref,plan.pilot_approved,plan.seller_party,plan.fee_basis_points,plan.agreement_version,state.phase
        FROM experience_product_sales_plan_states state
        JOIN experience_product_sales_plan_versions plan
          ON plan.provider_id=state.provider_id AND plan.product_id=state.product_id AND plan.revision=state.current_revision
@@ -1144,18 +1162,23 @@ async function blockers(
     chargeMode: managedPlan.rows[0].charge_mode as "PLATFORM" | "CONNECT_DIRECT", salesPlan: managedPlan.rows[0].plan as "SUPPORTED_15",
     sellerParty: managedPlan.rows[0].seller_party as "PROVIDER", feeBasisPoints: Number(managedPlan.rows[0].fee_basis_points),
   }) === "AGENT_15";
+  // NIHOサポート 15% (#507): NIHO sells. No fee settings, support consent, host readiness or payout account; its own checks come below.
+  const nihoSupport = !managed && !agent && managedPlan.rows[0] !== undefined && salesKindOf({
+    chargeMode: managedPlan.rows[0].charge_mode as "PLATFORM" | "CONNECT_DIRECT", salesPlan: managedPlan.rows[0].plan as "NIHO_SUPPORT_15",
+    sellerParty: managedPlan.rows[0].seller_party as "NIHO", feeBasisPoints: Number(managedPlan.rows[0].fee_basis_points),
+  }) === "NIHO_SUPPORT_15";
   // A product with no seller gets SELLER_REQUIRED in place of the fee setting, readiness and payout reasons. Its content
   // reasons (manuscript, photos, terms, schedule, price, slug) stay, since the host still has to finish them (#704).
   const seller = product.seller;
   // 独立 10% (3c-2, #726): a host whose seller profile is its own Stripe account (connect_account_id) sells on a sales-plan revision, never on
   // fee settings. The host without that column (the Admin-registered Direct host) is checked exactly as before.
-  const ownStripeSeller = seller !== null && !managed && !agent && await hasOwnStripeSeller(client, product.providerId);
+  const ownStripeSeller = seller !== null && !managed && !agent && !nihoSupport && await hasOwnStripeSeller(client, product.providerId);
   const independent = ownStripeSeller && managedPlan.rows[0]?.plan === "INDEPENDENT_10" && managedPlan.rows[0]?.charge_mode === "CONNECT_DIRECT";
   const planRequired = ownStripeSeller && managedPlan.rows[0] === undefined;
   if (page) { /* fee settings and support consent only matter for bookings */ }
   else if (independent || planRequired) { /* a sales-plan revision, not fee settings, decides (below) */ }
-  else if (!managed && !agent && seller !== null && !feeSettings.rows[0]) result.push("FEE_SETTINGS_REQUIRED");
-  else if (!managed && !agent && seller !== null && (feeSettings.rows[0].support_consent_version !== EXPERIENCE_SUPPORT_CONSENT_VERSION
+  else if (!managed && !agent && !nihoSupport && seller !== null && !feeSettings.rows[0]) result.push("FEE_SETTINGS_REQUIRED");
+  else if (!managed && !agent && !nihoSupport && seller !== null && (feeSettings.rows[0].support_consent_version !== EXPERIENCE_SUPPORT_CONSENT_VERSION
     || feeSettings.rows[0].support_agreement_revision === null)) result.push("SUPPORT_CONSENT_REQUIRED");
   if (facts.rows[0]?.sale_terms !== true || product.cancellationTermsRef.trim() === "") result.push("CANCELLATION_TERMS_REQUIRED");
   if (!page && facts.rows[0]?.schedule !== true) result.push("SCHEDULE_REQUIRED");
@@ -1201,6 +1224,28 @@ async function blockers(
         || !Number.isFinite(checkedAt) || checkedAt > now || now - checkedAt >= 5 * 60_000) result.push("CONNECT_NOT_READY");
     }
     return result;
+  }
+
+  if (nihoSupport) {
+    const plan = managedPlan.rows[0]!;
+    // The Admin proxy does not publish NIHO support sales: the host's own agreement is the OWNER's act.
+    if (adminPayout !== undefined) result.push("SELLER_MISMATCH");
+    if (plan.phase !== "ACTIVE" || plan.seller_display_name !== seller.sellerDisplayName
+      || plan.seller_niho_account_ref !== seller.sellerNihoAccountRef
+      || plan.stripe_account_ref !== seller.stripeConnectAccountRef) result.push("SELLER_MISMATCH");
+    if (nihoSupportCheck === undefined && requireNihoSupportCheck) result.push("CONNECT_NOT_READY");
+    if (nihoSupportCheck !== undefined) {
+      // The revision keeps the consent version and the seller it was agreed under; a change of the configured version or seller closes it.
+      if (plan.agreement_version !== nihoSupportCheck.agreementVersion) result.push("NIHO_SUPPORT_CONSENT_REQUIRED");
+      if (plan.seller_display_name !== nihoSupportCheck.sellerDisplayName || plan.seller_niho_account_ref !== nihoSupportCheck.sellerNihoAccountRef) {
+        result.push("SELLER_MISMATCH");
+      }
+      const checkedAt = nihoSupportCheck.accountCheck ? Date.parse(nihoSupportCheck.accountCheck.checkedAtUtc) : NaN;
+      const now = Date.parse(await databaseNow(client));
+      if (nihoSupportCheck.accountCheck?.stripeConnectAccountRef !== plan.stripe_account_ref
+        || !Number.isFinite(checkedAt) || checkedAt > now || now - checkedAt >= 5 * 60_000) result.push("CONNECT_NOT_READY");
+    }
+    return [...new Set(result)];
   }
 
   if (planRequired) {
@@ -3068,7 +3113,8 @@ export class ExperiencePublicationRepository {
         consentVersion = standing.rows[0] ? String(standing.rows[0].consent_version) : null;
       }
       const blocked = await blockers(client, product, input.checks, withBooking ? consentVersion : null, state, undefined, withBooking ? "ALL" : "PAGE",
-        requested === "BOOKING" ? input.agentCheck : undefined, requested === "BOOKING");
+        requested === "BOOKING" ? input.agentCheck : undefined, requested === "BOOKING",
+        requested === "BOOKING" ? input.nihoSupportCheck : undefined, requested === "BOOKING");
       if (blocked.length > 0) throw new ExperiencePublicationBlockedError(blocked);
       // Read before anything is written: is this the host's first page / first bookings (#711)?
       const firsts = await readHostFirsts(client, actor.providerId);

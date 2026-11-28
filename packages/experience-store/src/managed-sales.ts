@@ -305,6 +305,12 @@ export class ManagedExperienceSalesRepository {
         && !(input.plan === "INDEPENDENT_10" && input.allowAgentToIndependent === true && await hasOwnStripeSeller(client, actor.providerId))) {
         throw new StoreConflictError("An agent-sales product cannot switch to a Direct charge.");
       }
+      // NIHOサポート 15% (#507): the plan's Checkouts are NIHO's platform payments and its host has no seller of its own; leaving it for a Direct charge needs
+      // a switch that is not built, so it is refused (fail closed).
+      if (salesKindOf({ chargeMode: state.current.chargeMode, salesPlan: state.current.plan, sellerParty: state.current.sellerParty,
+        feeBasisPoints: state.current.feeBasisPoints }) === "NIHO_SUPPORT_15") {
+        throw new StoreConflictError("A NIHO support product cannot switch to a Direct charge.");
+      }
       const consent = await client.query<DbRow>(
         `SELECT 1 FROM provider_payout_account_consents
           WHERE provider_id=$1 AND stripe_connect_account_ref=$2 AND consented_by_niho_user_id=$3

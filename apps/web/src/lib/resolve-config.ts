@@ -475,6 +475,46 @@ function hostAgentSalesSetting(apiMode: "mock" | "http", env: Env, needs: { read
 }
 
 /**
+ * NIHOサポート 15% (#507, docs/experience-sales-plans.md): NIHO Travel's operating company is the seller and the guest pays the platform account.
+ * The legal side (the seller's formal name, its 特定商取引法 page, the consent wording) is undecided, so nothing here has a default: the seller's name,
+ * its page, its seller reference, the platform account and the consent version are all settings, each required while the gate is on, and none is
+ * read from the 20% sale's or agent sales' settings. The gate is its own flag, off by default, and only the staging site may turn it on (the origin is
+ * checked here and the deploy table refuses it in production). With it on, new bookings on the plans it replaces (20%, 代理受領, a Direct 15%) are closed.
+ */
+const NIHO_SUPPORT_STAGING_ORIGIN = "https://travel-stg.niho.life";
+function nihoSupportSalesSetting(apiMode: "mock" | "http", env: Env, needs: { readonly hostConsoleEnabled: boolean; readonly hostAccountsEnabled: boolean }): {
+  readonly enabled: boolean; readonly agreementVersion: string; readonly sellerLegalName: string; readonly sellerPageUrl: string;
+  readonly sellerRef: string; readonly platformAccountId: string;
+} {
+  const off = { enabled: false, agreementVersion: "", sellerLegalName: "", sellerPageUrl: "", sellerRef: "", platformAccountId: "" } as const;
+  const name = "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED";
+  if (apiMode !== "http" || env[name] !== "true") return off;
+  const siteOrigin = (() => { try { return new URL(env.SITE_URL ?? "").origin; } catch { return ""; } })();
+  if (siteOrigin !== NIHO_SUPPORT_STAGING_ORIGIN) throw new Error(`${name}=true is only allowed on the staging site`);
+  if (!needs.hostConsoleEnabled) throw new Error(`${name}=true needs HOST_CONSOLE_ENABLED=true in http mode`);
+  if (!needs.hostAccountsEnabled) throw new Error(`${name}=true needs EXPERIENCE_HOST_ACCOUNTS_ENABLED=true in http mode`);
+  if (env.EXPERIENCE_MANAGED_SALES_WEBHOOKS_ENABLED !== "true") throw new Error(`${name}=true needs EXPERIENCE_MANAGED_SALES_WEBHOOKS_ENABLED=true in http mode`);
+  if (env.EXPERIENCE_HOST_PUBLICATION_API_ENABLED !== "true") throw new Error(`${name}=true needs EXPERIENCE_HOST_PUBLICATION_API_ENABLED=true in http mode`);
+  if (!env.EXPERIENCE_DATABASE_URL?.trim()) throw new Error(`${name}=true needs EXPERIENCE_DATABASE_URL in http mode`);
+  if (!/^(?:sk|rk)_test_[a-zA-Z0-9_]+$/.test(env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY ?? "")) {
+    throw new Error(`${name}=true needs a Stripe test-mode EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY`);
+  }
+  const agreementVersion = env.EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION?.trim() ?? "";
+  if (!/^[\x21-\x7e]{1,160}$/.test(agreementVersion)) throw new Error(`${name}=true needs EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION in http mode`);
+  const sellerLegalName = env.EXPERIENCE_NIHO_SUPPORT_SELLER_NAME?.trim() ?? "";
+  if (sellerLegalName.length < 1 || sellerLegalName.length > 300 || /[\u0000-\u001f\u007f]/.test(sellerLegalName)) throw new Error(`${name}=true needs EXPERIENCE_NIHO_SUPPORT_SELLER_NAME in http mode`);
+  const sellerPageUrl = env.EXPERIENCE_NIHO_SUPPORT_SELLER_PAGE_URL?.trim() ?? "";
+  if (!/^https:\/\/[^\s]{1,2040}$/.test(sellerPageUrl)) throw new Error(`${name}=true needs EXPERIENCE_NIHO_SUPPORT_SELLER_PAGE_URL (https) in http mode`);
+  const sellerRef = env.EXPERIENCE_NIHO_SUPPORT_SELLER_REF?.trim() ?? "";
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:@-]{0,255}$/.test(sellerRef) || sellerRef.startsWith("agt_")) throw new Error(`${name}=true needs EXPERIENCE_NIHO_SUPPORT_SELLER_REF in http mode`);
+  const platformAccountId = env.EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID?.trim() ?? "";
+  if (!/^acct_[A-Za-z0-9]{8,}$/.test(platformAccountId)) throw new Error(`${name}=true needs EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID in http mode`);
+  // The platform webhook and refunds work against EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID: this plan's account must be that same account (checked, never defaulted).
+  if (platformAccountId !== (env.EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID?.trim() ?? "")) throw new Error(`${name}=true needs EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID to be EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID`);
+  return { enabled: true, agreementVersion, sellerLegalName, sellerPageUrl, sellerRef, platformAccountId };
+}
+
+/**
  * 代理受領の送金 (#725, 3b-2): the job that sends the host's share after the experience, and the office's tools for it. With the flag off no
  * payout job runs and the office's route is a 404 (a payout already begun waits). Turning agent sales off does not stop the payouts of bookings
  * already taken; this flag alone is the emergency stop of payouts. Needs the same pieces as agent sales' payment (the platform key and account).
@@ -1083,6 +1123,7 @@ export function resolveConfig(env: Env) {
   const hostStandardOnboarding = hostStandardOnboardingSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled });
   const hostAgentPayoutsEnabled = hostAgentPayoutsSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled, hostMailEnabled });
   const hostAgentSales = hostAgentSalesSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled, hostMailEnabled });
+  const nihoSupportSales = nihoSupportSalesSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled });
   const travelerAccountsEnabled = travelerAccountsSetting(apiMode, env, hostConsoleEnabled, hostAccountsEnabled);
   const nihoLoginPromptEnabled = nihoLoginPromptSetting(env, hostNihoLoginEnabled);
   const nihoAccountStatusCheckEnabled = nihoAccountStatusCheckSetting(apiMode, env, hostConsoleEnabled, hostAccountsEnabled);
@@ -1306,6 +1347,13 @@ export function resolveConfig(env: Env) {
     hostAgentSalesAgreementVersion: hostAgentSales.agreementVersion,
     hostAgentReceiverName: hostAgentSales.receiverName,
     hostAgentPayoutDelayDays: hostAgentSales.payoutDelayDays,
+    // NIHOサポート 15% (#507): staging only, its own gate; every value that names the seller is a setting (see nihoSupportSalesSetting).
+    nihoSupportSalesEnabled: nihoSupportSales.enabled,
+    nihoSupportAgreementVersion: nihoSupportSales.agreementVersion,
+    nihoSupportSellerLegalName: nihoSupportSales.sellerLegalName,
+    nihoSupportSellerPageUrl: nihoSupportSales.sellerPageUrl,
+    nihoSupportSellerRef: nihoSupportSales.sellerRef,
+    nihoSupportPlatformAccountId: nihoSupportSales.platformAccountId,
     occurrenceAssignmentEnabled,
     googleBusySyncEnabled: googleCalendarJobs.busySyncEnabled,
     googleBookingEventsEnabled: googleCalendarJobs.bookingEventsEnabled,

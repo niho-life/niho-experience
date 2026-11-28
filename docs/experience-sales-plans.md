@@ -34,4 +34,4 @@ NIHOアカウントでホスト登録し、ページ公開と予約受付を別�
 
 オーナー確認により、旧プラン予約の移行や並行運用は不要。既存商品のURL・原稿・開催枠を維持し、旧プランでの新規Checkoutを止めてから2プランに切り替える。過去の決済・監査記録は保持する。新規受付では、販売者、窓口、決済口座、料率、価格・取消条件、合意の版、報酬条件を予約時に固定する。プランを変える場合は旧版のCheckoutを閉じ、新版の条件と公開表示を揃えて受付を再開する。
 
-実装前の旧仕様・PR経緯は [受取口座の実装記録](host-payouts.md) と [#725](https://github.com/niho-life/niho-experience/issues/725)。新プランは、[法務・税務項目](https://github.com/niho-life/niho-experience/issues/507#法務税務で確定すること) の確認とstgでの両プランの受入後に開放する。
+実装メモと stg の手順、未実装の境界は [NIHOサポート 15% の実装メモ](niho-support-sales.md)。実装前の旧仕様・PR経緯は [受取口座の実装記録](host-payouts.md) と [#725](https://github.com/niho-life/niho-experience/issues/725)。新プランは、[法務・税務項目](https://github.com/niho-life/niho-experience/issues/507#法務税務で確定すること) の確認とstgでの両プランの受入後に開放する。

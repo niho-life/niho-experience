@@ -343,7 +343,8 @@ export interface SellerSnapshot {
 }
 
 export type ExperienceChargeMode = "PLATFORM" | "CONNECT_DIRECT";
-export type ExperienceSalesPlan = "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10";
+/** `NIHO_SUPPORT_15` (#507): NIHO is the seller on the platform charge at 15%. It is none of the others; see sales-kind.ts. */
+export type ExperienceSalesPlan = "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15";
 export type ManagedPaymentDuePolicy = "NEXT_MONTH_END";
 export type BookingAcceptanceMode = "INSTANT" | "APPROVAL";
 

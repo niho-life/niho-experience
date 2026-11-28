@@ -130,6 +130,7 @@ const CONFIG_KEY: Record<string, keyof ReturnType<typeof resolveConfig>> = {
   EXPERIENCE_HOST_AGENT_SALES_ENABLED: "hostAgentSalesEnabled",
   EXPERIENCE_HOST_AGENT_PAYOUTS_ENABLED: "hostAgentPayoutsEnabled",
   EXPERIENCE_HOST_AGENT_PAYOUTS_PAUSED: "hostAgentPayoutsPaused",
+  EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED: "nihoSupportSalesEnabled",
   EXPERIENCE_OCCURRENCE_ASSIGNMENT_ENABLED: "occurrenceAssignmentEnabled",
   EXPERIENCE_JAPANESE_SITE_ENABLED: "japaneseSiteEnabled",
   EXPERIENCE_CHANNEL_WATCHDOG_ENABLED: "channelWatchdogEnabled",
@@ -186,7 +187,7 @@ const BASE = {
 };
 
 /** What Secret Manager would give, where resolve-config checks its shape. */
-const SECRET_VALUE: Record<string, string> = { ADMIN_SESSION_SECRET: "a".repeat(48), EXPERIENCE_SMTP_HOST: "smtp.example.com", EXPERIENCE_SMTP_PORT: "587", HOST_PUSH_VAPID_PRIVATE_KEY: "A".repeat(43), EXPERIENCE_CALENDAR_FEED_KEY: `${"A".repeat(43)}=` };
+const SECRET_VALUE: Record<string, string> = { EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY: "sk_test_synthetic", ADMIN_SESSION_SECRET: "a".repeat(48), EXPERIENCE_SMTP_HOST: "smtp.example.com", EXPERIENCE_SMTP_PORT: "587", HOST_PUSH_VAPID_PRIVATE_KEY: "A".repeat(43), EXPERIENCE_CALENDAR_FEED_KEY: `${"A".repeat(43)}=` };
 
 /** The revision's environment: the base, the table's values, and a synthetic value for each Secret reference. */
 function revision(target: Target, resolved: Resolved): Record<string, string> {
@@ -566,8 +567,35 @@ describe("the deploy workflows' feature flags", () => {
       expect(resolve(target, missing).problems.join(" ")).toContain(`${PREFIX[target]}_HOST_INDEPENDENT_SALES_AGREEMENT_VERSION`);
       expect(resolveConfig(revision(target, resolve(target, {}))).hostStandardOnboardingEnabled).toBe(false);
     }
-    // Nothing is staging-only any more.
-    expect(FLAGS.filter((other) => other.stagingOnly).map(flagId)).toEqual([]);
+    // Only the NIHO support gate (#507) is staging-only.
+    expect(FLAGS.filter((other) => other.stagingOnly).map(flagId)).toEqual(["EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED"]);
+  });
+
+  it("opens NIHO support sales in staging only, with the seller and the consent version as required settings and no fallback to the 20% sale's", () => {
+    const id = "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED";
+    const flag = byId.get(id)!;
+    expect(flag.stagingOnly).toBe(true);
+    expect((flag.settings ?? []).map((setting) => setting.env)).toEqual([
+      "EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION", "EXPERIENCE_NIHO_SUPPORT_SELLER_NAME", "EXPERIENCE_NIHO_SUPPORT_SELLER_PAGE_URL",
+      "EXPERIENCE_NIHO_SUPPORT_SELLER_REF", "EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID",
+    ]);
+    expect((flag.settings ?? []).some((setting) => setting.optional)).toBe(false);
+    const stg = resolve("stg", closure("stg", id));
+    expect(stg.problems).toEqual([]);
+    expect(resolveConfig(revision("stg", stg))).toMatchObject({ nihoSupportSalesEnabled: true, nihoSupportSellerLegalName: SETTING.sellerName });
+    // Production: the deploy table refuses it, and the server refuses to start on a production site.
+    expect(resolve("prod", closure("prod", id)).problems).toContain(`${id} (PROD_NIHO_SUPPORT_SALES_ENABLED) is not allowed in production yet`);
+    expect(() => resolveConfig({ ...revision("stg", stg), SITE_URL: SITE.prod })).toThrow("only allowed on the staging site");
+    // Each seller setting is required: the 20% sale's own settings (still set in staging) are never borrowed.
+    for (const setting of flag.settings ?? []) {
+      const missing = Object.fromEntries(Object.entries(closure("stg", id)).filter(([name]) => name !== `STG_${setting.variable}`));
+      expect(resolve("stg", missing).problems.join(" "), setting.env).toContain(`STG_${setting.variable}`);
+      expect(() => resolveConfig({ ...revision("stg", stg), [setting.env]: "" }), setting.env).toThrow();
+    }
+    expect(() => resolveConfig({ ...revision("stg", stg), EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY: "sk_live_synthetic" })).toThrow("needs a Stripe test-mode");
+    // The platform account must be the one the platform webhook uses.
+    expect(() => resolveConfig({ ...revision("stg", stg), EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID: "acct_SomeOtherAccount1" })).toThrow("to be EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID");
+    expect(resolveConfig(revision("stg", resolve("stg", {}))).nihoSupportSalesEnabled).toBe(false);
   });
 
   it("every need and prodNeed is a capability or a flag of the table (a misspelling fails)", () => {

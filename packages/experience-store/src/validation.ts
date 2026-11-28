@@ -103,6 +103,9 @@ function guestPlatformFee(settings: GuestPricingInput["platformFee"], totalAmoun
   const { supportEnabled, basisPoints, supportConsentVersion, supportAgreementRevision, salesPlan } = settings;
   if (salesPlan === "MANAGED_20") {
     if (basisPoints !== 2000 || supportEnabled) throw new StoreValidationError("The managed revenue share is invalid.");
+  } else if (salesPlan === "NIHO_SUPPORT_15") {
+    // NIHO sells and keeps 15% of the confirmed sale (no Stripe application fee): the only combination this plan has.
+    if (basisPoints !== 1500 || !supportEnabled) throw new StoreValidationError("The NIHO support revenue share is invalid.");
   } else if (basisPoints !== (supportEnabled ? 1500 : 1000)) throw new StoreValidationError("The platform fee does not match the support setting.");
   if (typeof supportConsentVersion !== "string" || supportConsentVersion.length < 1 || supportConsentVersion.length > 64) {
     throw new StoreValidationError("The support consent version is missing.");
@@ -128,7 +131,7 @@ export function buildSnapshots(
     readonly stripeConnectAccountRef: string;
     readonly sellerDisplayName: string;
     readonly chargeMode?: "PLATFORM" | "CONNECT_DIRECT";
-    readonly salesPlan?: "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10";
+    readonly salesPlan?: "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15";
     readonly salesPlanRevision?: number;
     readonly feeBasisPoints?: 1000 | 1500 | 2000;
     readonly sellerDisclosureUrl?: string;

@@ -73,9 +73,9 @@ import {
 } from "./repository.ts";
 import { bookingFromRow, isoValue, overrideFromRow, productFromRow, salesStateFromRow, scheduleRuleFromRow, type DbRow } from "./rows.ts";
 import { countingAgentConsent, nativeDisclosureName } from "./agent-consent.ts";
-import { agentPlanSql, countedAgentConsentSql, salesKindOf } from "./sales-kind.ts";
+import { agentPlanSql, countedAgentConsentSql, nihoSupportPlanSql, salesKindOf } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
-import type { BookingRecord, BookingStatus, GuestCancellationPolicy, HostActor, ProductRecord, ProductSeller, StoredScheduleRule } from "./types.ts";
+import type { BookingRecord, BookingStatus, ExperienceSalesPlan, GuestCancellationPolicy, HostActor, ProductRecord, ProductSeller, StoredScheduleRule } from "./types.ts";
 import { assertCanonicalInstant, assertMoney, assertNonEmptyText, assertStoreIdentifier, chargeablePlatformFee } from "./validation.ts";
 
 /**
@@ -310,6 +310,11 @@ export interface StartGuestBookingInput {
   readonly managedSalesEnabled?: boolean;
   /** 代理受領 (#725): only an explicit true opens a booking the host sells while NIHO takes the payment. Absent or false closes it. */
   readonly agentSalesEnabled?: boolean;
+  /**
+   * NIHOサポート 15% (#507): only an explicit true opens a booking sold on the new plan. Absent or false closes it. While it is true,
+   * new bookings on the plans it replaces (the 20% sale, 代理受領, a Direct 15% sale) are closed; an independent 10% sale is not.
+   */
+  readonly nihoSupportSalesEnabled?: boolean;
   readonly answers?: readonly GuestBookingAnswer[];
   /** consent.agreedVersion of the request. */
   readonly termsConsentVersion: string;
@@ -792,7 +797,7 @@ interface Sellable {
     readonly platformFeeBasisPoints: 1000 | 1500 | 2000;
     readonly supportConsentVersion: string;
     readonly supportAgreementRevision: number;
-    readonly salesPlan?: "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10";
+    readonly salesPlan?: ExperienceSalesPlan;
   };
 }
 
@@ -870,7 +875,7 @@ export async function loadSellable(client: Queryable, slug: string, lock: boolea
     product = {
       ...product,
       chargeMode: String(row.charge_mode) as "PLATFORM" | "CONNECT_DIRECT",
-      salesPlan: String(row.sales_plan) as "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10",
+      salesPlan: String(row.sales_plan) as ExperienceSalesPlan,
       salesPlanRevision: Number(row.sales_plan_revision),
       seller: {
         sellerDisplayName: String(row.plan_seller_display_name),
@@ -907,7 +912,7 @@ export async function loadSellable(client: Queryable, slug: string, lock: boolea
   if (product.salesPlanRevision !== undefined) {
     const basisPoints = product.feeBasisPoints!;
     const settings: Sellable["settings"] = {
-      supportEnabled: product.salesPlan === "SUPPORTED_15",
+      supportEnabled: product.salesPlan === "SUPPORTED_15" || product.salesPlan === "NIHO_SUPPORT_15",
       platformFeeBasisPoints: basisPoints,
       supportConsentVersion: product.salesAgreementVersion!,
       supportAgreementRevision: product.salesPlanRevision,
@@ -941,9 +946,20 @@ export async function loadSellable(client: Queryable, slug: string, lock: boolea
  * Whether a platform-charge sale is closed by its flag (#725): NIHO's own sale by `managedSalesEnabled` (closed only by an explicit
  * false, as before), the host's agent sale by `agentSalesEnabled` (closed unless it is true). The two flags are independent.
  */
-function platformSaleClosed(seller: Parameters<typeof salesKindOf>[0] & object, input: Pick<StartGuestBookingInput, "managedSalesEnabled" | "agentSalesEnabled">): boolean {
+export function platformSaleClosed(
+  seller: Parameters<typeof salesKindOf>[0] & object,
+  input: Pick<StartGuestBookingInput, "managedSalesEnabled" | "agentSalesEnabled" | "nihoSupportSalesEnabled">,
+  /** The rate the sale is made at (a Direct sale has no plan revision to say it). */
+  feeBasisPoints?: number | null,
+): boolean {
+  const kind = seller.chargeMode === "PLATFORM" ? salesKindOf(seller) : "DIRECT";
+  // NIHOサポート 15% (#507): its own gate, and while the gate is on the plans it replaces take no new booking: the 20% sale, 代理受領 and any
+  // Direct 15%. An independent 10% sale (Direct at 10%) and an old Direct 10% are not touched.
+  if (kind === "NIHO_SUPPORT_15") return input.nihoSupportSalesEnabled !== true;
+  if (input.nihoSupportSalesEnabled === true && (kind === "MANAGED_20" || kind === "AGENT_15"
+    || (kind === "DIRECT" && (feeBasisPoints ?? seller.feeBasisPoints) === 1500))) return true;
   if (seller.chargeMode !== "PLATFORM") return false;
-  return salesKindOf(seller) === "AGENT_15" ? input.agentSalesEnabled !== true : input.managedSalesEnabled === false;
+  return kind === "AGENT_15" ? input.agentSalesEnabled !== true : input.managedSalesEnabled === false;
 }
 
 export function sellableProduct(product: Pick<ProductRecord, "id" | "currency" | "unitAmount">): boolean {
@@ -1840,7 +1856,7 @@ export class GuestBookingRepository {
               plan.revision AS sales_plan_revision,plan.fee_basis_points AS sales_plan_fee_basis_points,
               plan.agreement_version AS sales_plan_agreement_version,plan_state.phase AS sales_plan_phase,
               ${agentPlanSql("plan")} AS plan_is_agent,
-              (plan.charge_mode='PLATFORM' AND NOT (plan.plan='MANAGED_20' OR ${agentPlanSql("plan")})) AS plan_is_unknown_platform,
+              (plan.charge_mode='PLATFORM' AND NOT (plan.plan='MANAGED_20' OR ${agentPlanSql("plan")} OR ${nihoSupportPlanSql("plan")})) AS plan_is_unknown_platform,
               ${countedAgentConsentSql("p.provider_id", "plan")} AS agent_consent_ok,
               EXISTS (SELECT 1 FROM provider_seller_disclosures d
                        WHERE d.provider_id=p.provider_id AND d.method='NATIVE' AND d.withdrawn_at IS NULL
@@ -2019,7 +2035,7 @@ export class GuestBookingRepository {
         if (booking.status === "HOLD" && booking.sellerSnapshot.salesPlanRevision !== product.salesPlanRevision) {
           throw new GuestCheckoutError("CONSENT_OUTDATED", { field: "salesPlanRevision" });
         }
-        if (booking.status === "HOLD" && platformSaleClosed(booking.sellerSnapshot, input)) {
+        if (booking.status === "HOLD" && platformSaleClosed(booking.sellerSnapshot, input, booking.pricingSnapshot.platformFee?.basisPoints)) {
           throw new StoreNotFoundError("experience for sale");
         }
         return { kind: "started", booking: startResult(
@@ -2034,7 +2050,7 @@ export class GuestBookingRepository {
       }
 
       if (platformSaleClosed({ chargeMode: product.chargeMode, salesPlan: product.salesPlan, sellerParty: product.sellerParty,
-        feeBasisPoints: product.feeBasisPoints }, input)) throw new StoreNotFoundError("experience for sale");
+        feeBasisPoints: product.feeBasisPoints }, input, settings.platformFeeBasisPoints)) throw new StoreNotFoundError("experience for sale");
       const nowUtc = await databaseNow(client);
       const ipWindow = request.checkoutIpDigest === null ? null : await lockCheckoutIpWindow(client, request.checkoutIpDigest, nowUtc);
       if (ipWindow && ipWindow.retryAfterSeconds > 0) {

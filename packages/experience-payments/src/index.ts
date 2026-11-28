@@ -459,9 +459,11 @@ export async function createDirectCheckout(input: CreateDirectCheckoutInput): Pr
 export async function createPlatformCheckout(input: Omit<CreateDirectCheckoutInput, "applicationFeeAmount">): Promise<DirectCheckoutResult> {
   assertBookingForCheckout(input.booking);
   // MANAGED_20 (NIHO sells) and AGENT_15 (the host sells, NIHO takes the payment as its agent, #725): the same platform charge.
-  // A PLATFORM booking that is neither (sales-kind.ts) is refused.
+  // NIHO_SUPPORT_15 (#507: NIHO sells at 15%) is the same platform charge, with no transfer group and no extra wording: the host's monthly
+  // payment is a separate ledger, and the legal wording of the Checkout page is not decided yet. A PLATFORM booking that is none of
+  // them (sales-kind.ts) is refused.
   const kind = input.booking.sellerSnapshot.chargeMode === "PLATFORM" ? salesKindOf(input.booking.sellerSnapshot) : null;
-  if (kind !== "MANAGED_20" && kind !== "AGENT_15") {
+  if (kind !== "MANAGED_20" && kind !== "AGENT_15" && kind !== "NIHO_SUPPORT_15") {
     throw new ExperiencePaymentsValidationError("The booking is not a managed platform charge.");
   }
   const customerEmail = checkoutEmail(input.customerEmail);

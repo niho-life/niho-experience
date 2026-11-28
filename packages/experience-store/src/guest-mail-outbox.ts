@@ -435,7 +435,8 @@ function emailFromRow(row: DbRow): BookingConfirmationEmail | null {
     cancellationWindowMinutesBeforeStart: cancellation.cancellationWindowMinutesBeforeStart,
     cancellationRefundBasisPoints: cancellation.refundBasisPoints,
     hostDisplayName: sellerName,
-    ...(seller.chargeMode === "PLATFORM" && seller.salesPlan === "MANAGED_20" ? {
+    // NIHO is the seller under the 20% sale and under NIHOサポート 15% (#507): the same "Seller / Host" lines, in the guest's language.
+    ...((seller.chargeMode === "PLATFORM" && seller.salesPlan === "MANAGED_20") || salesKindOf(seller as SalesKindInput) === "NIHO_SUPPORT_15" ? {
       managedSeller: {
         displayName: sellerName,
         // The provider as the guest's language names them: an English guest reads the English public name when there is one (#587).

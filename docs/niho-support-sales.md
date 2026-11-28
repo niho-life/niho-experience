@@ -1,0 +1,58 @@
+# NIHOサポート 15% の実装メモと stg の手順（#507）
+
+仕様の正本は [体験ごとの販売プランと精算](experience-sales-plans.md)。ここは実装の置き場所、stg で確かめる手順、まだ作っていない境界を書く。**法務・税務の確認が済むまで本番では開かない**（flag は stg 専用）。以前の完全代行 20%・代理受領 15%・Direct 15% の本番の動作と DB の履歴は変えない。
+
+## 判定：旧プランと取り違えない
+
+- 販売プランの版の `plan` に **`NIHO_SUPPORT_15`** を足した（`SUPPORTED_15` を使い回さない）。`charge_mode=PLATFORM`・`fee_basis_points=1500`・販売者は NIHO（`seller_party` は plan から計算する生成列で、`MANAGED_20` と `NIHO_SUPPORT_15` が `NIHO`）。`activated_by_admin_niho_user_id`・`pilot_approved`・`payout_delay_days`・`receiving_agent_name`・`payment_due_*` は持てず、販売者の参照は `agt_…` にできない（0101 の CHECK）。承認制（`APPROVAL`）は 20% の pilot だけのまま。
+- `salesKindOf` は `NIHO_SUPPORT_15` ＋ `sellerParty=NIHO` ＋ 1500 ＋ PLATFORM がそろうときだけ `NIHO_SUPPORT_15`。どれかが欠けた snapshot は `null`（拒む）。SQL は `nihoSupportPlanSql`（版）と `nihoSupportSnapshotSql`（予約の snapshot）。
+- 予約の `sellerSnapshot` と `pricingSnapshot.platformFee.salesPlan` に同じ値が固定される。後から商品のプランが変わっても、その予約の扱いは snapshot に従う。
+
+## 設定と flag
+
+`EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED`（既定 OFF、**stagingOnly**）。ON にする stg は次を**すべて**渡す。値は 20% の `EXPERIENCE_MANAGED_*` からも代理受領の設定からも補わない。
+
+| 設定 | 意味 |
+| --- | --- |
+| `EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION` | テスト用の同意の版（ホストの OWNER が同意する版。版に固定される） |
+| `EXPERIENCE_NIHO_SUPPORT_SELLER_NAME` | 合成事業者の名義（販売者名。Checkout・確認メール・申込の確認に出る） |
+| `EXPERIENCE_NIHO_SUPPORT_SELLER_PAGE_URL` | その特商法のページ（https） |
+| `EXPERIENCE_NIHO_SUPPORT_SELLER_REF` | 販売者の参照（`agt_` で始まらない） |
+| `EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID` | プラットフォームの口座。`EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID`（プラットフォームの Webhook が見る口座）と同じでなければ起動しない |
+
+- 本番では deploy の表（`stagingOnly`）が拒み、`resolve-config.ts` も `SITE_URL` が `https://travel-stg.niho.life` で、Stripe のテストキーを使う場合に限り起動する。
+- ON の間、置き換える旧プランは**新しい予約・選択が止まる**：20% の新しい商品の作成、代理受領を選ぶ route、Direct 15% への切替、旧プランの新規予約（`startGuestBooking` が 404）と、HOLD の再送。既にある予約の決済・返金・精算・DB の履歴は触らない。独立 10% はそのまま。OFF なら何も変わらない。
+- 法務が未確定のため、同意の本文・正式名称・Checkout の追加文言はコードに置かない。ホストの画面は担当範囲（仕様の表）と設定の販売者名・同意の版だけを出す。
+
+## 選ぶ・公開・受付
+
+- `POST /host/api/products/{productId}/niho-support-sales?providerId=`（OWNER・直近 30 分のログイン・同一 origin。JSON は `commandId`・`expectedStateVersion`・`agreementVersion`・`accepted`）。販売者プロフィール・Stripe の販売用アカウント・特商法の NATIVE 表示を**要らない**。商品の販売者列は NIHO（設定）になる。store は `ProviderNihoSupportSales.choose`（`niho-support-sales.ts`）。
+- 選べるのは、プランの無い商品と、このプランの商品（同意の版か販売者が変わったとき、受付を止めてから選び直す）。**別のプランとの切替は作っていない**（独立 10% ↔ サポート、旧プラン → サポート）。`beginOwnerSwitch` はこのプランからの Direct への切替を 409 にする。
+- 受付：`blockers` の `NIHO_SUPPORT` 分岐。fee settings・support consent・ホストの readiness・受取口座は見ない。版の有効、商品の販売者列と版の一致、版の同意の版が設定と同じこと（`NIHO_SUPPORT_CONSENT_REQUIRED`）、設定の販売者が版と同じこと、プラットフォームの口座の確認が 5 分以内（`CONNECT_NOT_READY`）を見る。確認（`nihoSupportCheck`）が無ければ開かない（flag が OFF の build も同じ）。
+- Checkout は既存の `createPlatformCheckout`（署名済み Webhook・返金・異議申立ては既存のプラットフォームの経路）。`transfer_group`・`custom_text` は付けない。
+
+## 顧客対応（3）
+
+- migration 0102：`guest_question_threads.handler`（`HOST`／`OFFICE`）。**スレッドの作成時に固定**し、変更は trigger が拒む。予約前の質問は、そのときの商品のプランがこのプランなら `OFFICE`。予約のメッセージは予約の snapshot で決める（予約後にプランが変わっても動かない）。
+- `OFFICE` のスレッドは、ホストの一覧・件数・読む・既読・返信（`reply`／`replyToBooking`／`findBookingThread`）から出ない（見つからない）。ホストへの push・メールも積まない。ホストは予約の実施に必要な情報（新規予約の通知など）は今まで通り受ける。
+- ホストの取消（`cancelAsHost`）と回の中止（`cancelSessionAsHost`）は、サポートの予約があると `NOT_CANCELLABLE`（何も取り消さず、席も閉じない）。取消・返金は事務局（`cancelAsSupport`・申込の処理・返金の再送）。事務局の対応の履歴は既存の `experience_support_*`。
+- 事務局の受信箱：`GET /admin/api/site-bookings/office-messages`（待っているスレッド）・`?threadId=`（1 件）、`POST`（予約前の質問への返信）。予約のスレッドへの返信は今までの `CONTACT_GUEST`。0102 は、事務局の SUPPORT メッセージを予約のスレッドに加えて `OFFICE` のスレッドにも許す。
+- 管理画面の「予約」の要対応に、事務局の問い合わせ一覧と返信欄を表示する。ホストの予約詳細の取消ボタンの出し分けは残っている。サーバーはホストからの取消操作を拒む。
+
+## 月次の報酬（4）：台帳まで
+
+- 規則（`support-monthly.ts`、DB なし）：実施日（JST の `localDate`）の月、翌月 15 日（暦の 15 日。休日ルールは決まっていないので入れない）、予約ごとに `confirmed = 決済 − 成功した返金 − 負けた異議申立て`、NIHO は 15% の円未満切り捨て、残りがホスト。返金と異議申立ての合計が決済を超えれば不一致（二重控除しない）。例外（受取口座なし・未確認、決済の確認中、返金の処理中・失敗、異議申立て中、額の不一致、決済が無い）が 1 件でもあれば、その月は丸ごと保留。
+- migration 0103：`experience_support_payout_statements`（ホスト × 月、不変になる）・`..._lines`（予約ごと、予約は 1 回だけ）・`..._commands`（1 ホスト 1 月に 1 つ、不変、READY で額が一致するときだけ作れる）・`..._transfers`（Transfer の状態。`PAYOUT` の列は銀行側の事実で別。`PAID` と着金日時がそろって初めて入金済み）。
+- store：`SupportPayoutStatements`（`calculate`・`get`・`listForHost`・`createSendCommand`・`beginSend`・`recordTransfer`・`recordPayout`）。`beginSend` は PENDING → SUBMITTING を 1 回だけ（同時の 2 つの送金者のうち 1 つ）。結果不明は再送せず照合する。コマンド後の返金は `drift` として報告し、自動で相殺しない。
+- **作っていないもの**：Stripe への Transfer の呼び出し・月次の job・flag・事務局とホストの画面と route・Stripe の Payout／着金の取り込み・取り戻し・相殺・失効・休日ルール・本番送金。台帳に送る処理が無いので、途中の状態で送金が起きることはない。
+
+## stg の手順
+
+1. migration `0101`〜`0103` を、コードより先に stg に適用する（`0103` の grants は `scripts/gcp/experience-db-grants.mjs`、`0101` は列を作り直すので `seller_party` を読むコードの前）。
+2. stg の変数（`STG_NIHO_SUPPORT_SALES_ENABLED=true` と上の 5 つの設定）を足し、deploy。合成販売者の案内先は `https://travel-stg.niho.life/stg-seller/niho-support`。`MANAGED_SALES_WEBHOOKS_ENABLED`・ホストの公開 API・ホストアカウントが ON の stg でだけ起動する。
+3. 合成のホスト（Stripe の販売用アカウントなし）で、体験を作り、料金・予約で「NIHOサポート 15%」に同意して選び、ページと予約の受付を始める。別の体験で、独立 10%（自分の Stripe をつなぐ）も選ぶ。
+4. 旅行者として `/` と `/ja/` で、販売者（合成事業者）と窓口を確認し、サポートの体験を Stripe の test mode で購入する（テストカード）。確認メールの販売者・Webhook で CONFIRMED になること。独立 10% の体験は本人の口座の Direct charge のままであること。
+5. 質問・予約後のメッセージを送り、ホストの一覧に出ず push も来ず、`GET /admin/api/site-bookings/office-messages` に出ること。ホストの取消が拒まれ、事務局の取消（部分返金）がプラットフォームの決済へ返ること。
+6. 月が閉じたあと、`SupportPayoutStatements.calculate` の結果（予約ごとの明細・15% の切り捨て・例外）を確かめる（画面と route は未実装なので、いまは store を直接）。
+
+DB のテスト（`TEST_DATABASE_URL` が要る）は、`packages/experience-store/test/niho-support-sales.integration.test.ts`・`niho-support-routing.integration.test.ts`・`support-payout-statements.integration.test.ts`。
