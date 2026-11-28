@@ -125,7 +125,11 @@ export function useProductMemberSelection(input: { providerId: string; productId
   };
 }
 
-export function ProductMemberSelection({ model, providerId }: { model: ProductMemberSelectionModel; providerId: string }) {
+export function ProductMemberSelection({ model, providerId, disabled = false }: {
+  model: ProductMemberSelectionModel;
+  providerId: string;
+  disabled?: boolean;
+}) {
   const { data, selected, options, busy, error, status } = model;
   const move = (index: number, direction: -1 | 1) => {
     const next = [...selected];
@@ -137,7 +141,7 @@ export function ProductMemberSelection({ model, providerId }: { model: ProductMe
 
   return <div className="space-y-3">
     <p className="text-sm text-ink-soft">公開中のプロフィールを最大3人選べます。選んだ順に体験ページへ表示します。</p>
-    <fieldset disabled={busy || !data}>
+    <fieldset disabled={busy || disabled || !data}>
       <legend className="sr-only">この体験で迎える人</legend>
       <div className="overflow-hidden rounded-xl border border-line-strong">
         {options.map((member) => {

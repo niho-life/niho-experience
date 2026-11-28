@@ -1775,7 +1775,7 @@ export function HostPublicationWorkspace({
     const hostSection = <section id="publication-host" className={sectionClass} aria-labelledby="publication-host-title">
       <h2 id="publication-host-title" className={headingClass}>迎える人{tag("optional")}<HostInfoTip label="迎える人">体験ページに出すメンバーの順番と、販売者の写真・ロゴです。メンバーの選択はこの体験だけ、写真とロゴはすべての体験に使われます。</HostInfoTip></h2>
       <p className="text-sm text-ink-soft">販売者表示: <span className="font-bold text-ink">{product.sellerDisplayName || "未設定"}</span></p>
-      {membersProviderId ? <div className="mt-4"><ProductMemberSelection model={memberSelection} providerId={membersProviderId} /></div> : null}
+      {membersProviderId ? <div className="mt-4"><ProductMemberSelection model={memberSelection} providerId={membersProviderId} disabled={busy || !!conflictProduct} /></div> : null}
       <div className="mt-3 grid gap-3">
         {providerMediaDraft.map((photo) => <div key={photo.id} className="grid gap-3 rounded-xl border border-line p-3 md:grid-cols-[5rem_1fr]">
           <Image src={photo.previewUrl} alt={L === "ja" ? photo.altTextJa : photo.altText} width={80} height={80} unoptimized className="size-20 rounded-lg object-cover" />
@@ -1956,6 +1956,7 @@ export function HostPublicationWorkspace({
     const uploadReady = !!selectedPhoto && rightsConfirmed && !busy && !conflictProduct && (!listing.ja || photoAltJa.trim().length > 0) && (!listing.en || photoAlt.trim().length > 0);
     const publicPath = `${japaneseOnly ? "/ja" : ""}/experiences/${encodeURIComponent(slug)}`;
     const publicAddress = `${publicSiteOrigin?.replace(/\/$/, "") ?? ""}${publicPath}`;
+    const publishedAddress = publicHref ? `${publicSiteOrigin?.replace(/\/$/, "") ?? ""}${publicHref}` : null;
     const pagePublished = product.status === "PUBLISHED";
     const addressState = product.status === "DRAFT" ? "公開前" : product.status === "PUBLISHED" ? (product.publicationNeedsUpdate ? "公開中・変更は未反映" : "公開中") : product.status === "SUSPENDED" ? "運営停止中" : "停止中";
     const translationWillReplace = translateConfirm === "en"
@@ -1967,7 +1968,7 @@ export function HostPublicationWorkspace({
         <div className="min-w-0 flex-1">
           <h1 className="font-display text-[1.375rem] leading-[1.35] font-medium tracking-[-0.01em] [overflow-wrap:anywhere] md:text-[1.625rem]">{titleText}</h1>
           <p className="mt-1 text-[0.8125rem] text-muted [overflow-wrap:anywhere]">
-            {pagePublished ? <Link href={publicPath} className="font-bold text-moss underline underline-offset-4">{publicAddress}</Link> : <span>{publicAddress}</span>}
+            {publicHref && publishedAddress ? <Link href={publicHref} className="font-bold text-moss underline underline-offset-4">{publishedAddress}</Link> : <span>{publicAddress}</span>}
             <span className="ml-2 whitespace-nowrap">（{addressState}）</span>
           </p>
         </div>
