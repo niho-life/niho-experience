@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ProductMemberSelection } from "./ProductMemberSelection";
+import { ProductMemberSelection, useProductMemberSelection } from "./ProductMemberSelection";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -25,8 +25,8 @@ import {
   type PublicationTermsForm,
 } from "./publication-terms";
 import { publicationBlockerDestination, publicationCanPublish, publicationNextAction } from "./publication-workflow";
-import { HostPublicationStages } from "./HostPublicationStages";
-import { PUBLICATION_ACTION_NOTICE, PUBLICATION_ACTION_PATH, SECTION_NEED_LABEL, publicationConfirmCopy, publicationStages, publicationStatusLabel, splitBlockers, type PublicationAction, type SectionNeed } from "./publication-stages";
+import { HostPublicationActionBand } from "./HostPublicationStages";
+import { PUBLICATION_ACTION_NOTICE, PUBLICATION_ACTION_PATH, publicationConfirmCopy, publicationStages, publicationStatusLabel, splitBlockers, type PublicationAction, type SectionNeed } from "./publication-stages";
 import { canonicalPublicationJson as canonicalJson, confirmPublicationEnglish, englishIsConfirmed, englishPublicationManuscript, liveEnglishStaleNote, publicationManuscriptFingerprint } from "./publication-confirmation";
 import { photoRightsConfirmed, type PhotoRightsConfirmation } from "./photo-rights";
 import { reapplyProviderMediaEdits } from "./publication-conflict";
@@ -36,7 +36,7 @@ import { providerBookingLinkAvailable } from "@/lib/provider-booking-link";
 import { EMBED_JAPANESE_ONLY, EMBED_NOT_PUBLISHED, embedIntro } from "@/host/embed-copy";
 import { ProductClassificationFields, useProductClassification } from "./ProductClassificationPanel";
 import { HostInfoTip } from "./HostInfoTip";
-import { EDITOR_INPUT, EditorCheckList, EditorChoice, EditorDialog, EditorField, EditorReference, EditorRows, EditorSubheading, EditorSwitch, EditorUnitField } from "./HostEditorParts";
+import { EDITOR_INPUT, EditorCheckList, EditorChoice, EditorDialog, EditorField, EditorRows, EditorSubheading, EditorSwitch, EditorUnitField } from "./HostEditorParts";
 import { BLANK_JAPANESE_MANUSCRIPT, fillUnlistedAlt, languageSyncFollower, languageSyncOutOfSync, manuscriptHasContent, publicationEnglishTitle, publicationListing, readLanguageSync, savedLanguageSync, withLanguageSync, withPublicationListing, withoutEmptyRows, type PublicationListing } from "./publication-language";
 import { publicationSlugFromTitle, publicationSlugRetry } from "./publication-slug";
 import { PUBLICATION_FAQ_LIMITS, publicationContentFaqProblem, publicationFaqProblem, publicationFaqRows, withPublicationFaq, type PublicationFaqRow } from "./publication-faq";
@@ -428,7 +428,6 @@ export function HostPublicationWorkspace({
   /** null: the default, English when it is published and Japanese when it is not. */
   const [editorLocale, setEditorLocale] = useState<"ja" | "en" | null>(null);
   // 通常 host mode only: the editor's own screen state.
-  const [compare, setCompare] = useState(false);
   const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
   const [photoDialog, setPhotoDialog] = useState<null | "gallery" | "provider">(null);
   const [createOpen, setCreateOpen] = useState(create && !adminDraft);
@@ -442,8 +441,6 @@ export function HostPublicationWorkspace({
   const [blockerDialog, setBlockerDialog] = useState(false);
   /** Which button's reasons the blocker dialog lists: the page's, or the start of bookings'. */
   const [blockerScope, setBlockerScope] = useState<"page" | "booking">("booking");
-  /** The blocker dialog was shown: until the page is published, the tabs it names carry a small mark. */
-  const [blockersShown, setBlockersShown] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [slugEditing, setSlugEditing] = useState(false);
   /** null: open when a slot already has its own price. */
@@ -470,6 +467,7 @@ export function HostPublicationWorkspace({
   const menuRef = useRef<HTMLDivElement>(null);
   const japaneseSourceRef = useRef<LocaleManuscript>(blankJapanese);
   const englishDraftRef = useRef<{ title: string; content: Record<string, unknown> }>({ title: "", content: blankContent });
+  const memberSelection = useProductMemberSelection(!adminDraft && productId && membersProviderId ? { productId, providerId: membersProviderId } : null);
 
   const baselineForm = useMemo(() => parseBaseline(baseline), [baseline]);
   // jsonb may return object keys in a different order; only content changes are unsaved.
@@ -491,7 +489,8 @@ export function HostPublicationWorkspace({
   // 分類 is saved on its own route, but the host edits it with the page: it counts as one of the unsaved changes.
   const classification = useProductClassification(!adminDraft && productId ? { kind: "host", productId, providerId } : null);
   const classificationDirty = !adminDraft && !!product && classification.dirty;
-  const dirty = adminCreate ? Boolean(slug || title || unitAmount) : !!product && (draftDirty || termsDirty || mediaEdited || providerMediaEdited || classificationDirty);
+  const memberSelectionDirty = !adminDraft && !!product && memberSelection.dirty;
+  const dirty = adminCreate ? Boolean(slug || title || unitAmount) : !!product && (draftDirty || termsDirty || mediaEdited || providerMediaEdited || classificationDirty || memberSelectionDirty);
   const needsSave = dirty || mediaDirty || providerMediaDirty;
   const updateContent = useCallback((key: string, value: unknown) => setContent((current) => ({ ...current, [key]: value })), []);
 
@@ -789,8 +788,8 @@ export function HostPublicationWorkspace({
     if (saveDraft && amount === null) { setError("料金は無料なら0円、有料なら50円以上の整数で入力してください。"); return null; }
     const faqProblem = saveDraft ? publicationContentFaqProblem(content) : null;
     if (faqProblem) { setError(`${faqProblem}入力はこのブラウザーに保持しています。`); return null; }
-    if (!saveDraft && !mediaDirty && !termsDirty && !providerMediaDirty && !classificationDirty) return product;
-    if (termsDirty && !saleTerms && !saveDraft && !mediaDirty && !providerMediaDirty && !classificationDirty) {
+    if (!saveDraft && !mediaDirty && !termsDirty && !providerMediaDirty && !classificationDirty && !memberSelectionDirty) return product;
+    if (termsDirty && !saleTerms && !saveDraft && !mediaDirty && !providerMediaDirty && !classificationDirty && !memberSelectionDirty) {
       setError("料金・取消条件はまだ保存できません。人数と、確定した取消期限・返金割合を入力してください。入力はこのブラウザーに保持しています。");
       return null;
     }
@@ -912,14 +911,17 @@ export function HostPublicationWorkspace({
       setBaseline(JSON.stringify({ slug: saved.draft.slug, title: saved.draft.publicTitle, unitAmount: String(saved.draft.unitAmount), content: baselineContent, terms: savedTerms, media: mediaForm(saved.media), providerMedia: savedProviderMediaForm }));
       if (termsSaved) setTerms(savedTerms);
       clearLocal(storageNamespace, saved.id); setConflictProduct(null);
-      // 分類 is saved last; if only it fails, everything else stays saved and the reason is shown.
+      // 分類 and then 迎える人 use their existing routes; failures leave later input live and keep earlier saves.
       const classificationFailed = classificationDirty ? !(await classification.save()) : false;
+      // 迎える人 has its own optimistic contract. It is saved after the product and classification; a failure keeps its live choices.
+      const memberSelectionFailed = !classificationFailed && memberSelectionDirty ? !(await memberSelection.save()) : false;
       if (classificationFailed) setError("分類を保存できませんでした。ほかの変更は保存しています。時間をおいて、もう一度保存してください。");
+      else if (memberSelectionFailed) setError("迎える人以外の変更は保存しました。迎える人の選択は保持しています。内容を確かめて、もう一度保存してください。");
       else if (publicationUpdated) setNotice("保存しました。掲載内容も更新しました。");
       else if (termsDirty && !saleTerms) setNotice("原稿・写真・販売者プロフィールを保存しました。料金・取消条件は入力途中のため、まだ保存されていません。");
       else if (saved.publicationNeedsUpdate) setNotice("下書きを保存しました。掲載中の内容は維持されています。公開条件を整えると変更を反映できます。");
       else setNotice("下書きを保存しました。");
-      return classificationFailed || (termsDirty && !saleTerms) ? null : saved;
+      return classificationFailed || memberSelectionFailed || (termsDirty && !saleTerms) ? null : saved;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "保存結果を確認できませんでした。最新状態を読み直してください。");
       // Only an uncertain write outcome or an explicit version conflict needs reconciliation.
@@ -998,7 +1000,7 @@ export function HostPublicationWorkspace({
     try {
       const latest = await refresh(false);
       clearLocal(storageNamespace, latest.id);
-      if (!adminDraft) await classification.reload();
+      if (!adminDraft) { await classification.reload(); await memberSelection.reload(false); }
       setError("");
       setNotice("最新の保存内容を読み込みました。");
     } catch (reason) {
@@ -1046,7 +1048,6 @@ export function HostPublicationWorkspace({
       }
       const saved = (body as ProductResponse).product;
       setProduct(saved); setNotice(action === "publish" ? "公開しました。" : PUBLICATION_ACTION_NOTICE[action]);
-      if (action === "publish" || action === "publish-page" || action === "open-booking") setBlockersShown(false);
       await refresh();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "処理結果を確認できませんでした。入力は保持しています。");
@@ -1110,7 +1111,6 @@ export function HostPublicationWorkspace({
       englishDraftRef.current = { title: english.title, content: apply(englishDraftRef.current.content) };
       if (!japaneseOnlyPage) setTitle(english.title);
       setContent(apply);
-      setCompare(true);
       setNotice("日本語から翻訳しました。内容を確かめてから保存してください。");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "翻訳できませんでした。日本語原稿は保持しています。"); }
     finally { setTranslationBusy(false); }
@@ -1142,7 +1142,6 @@ export function HostPublicationWorkspace({
       // A Japanese-only page's public title is its Japanese title.
       if (content.japaneseOnly === true) setTitle(next.title);
       setContent((current) => withLanguageSync({ ...current, [current.englishOnly === true ? "jaDraft" : "ja"]: next, translation: { sourceFingerprint: null, confirmedSourceFingerprint: null } }, "en", sourceFingerprint));
-      setCompare(true);
       setNotice("英語から翻訳しました。内容を確かめてから保存してください。");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "翻訳できませんでした。英語原稿は保持しています。"); }
     finally { setTranslationBusy(false); }
@@ -1216,17 +1215,13 @@ export function HostPublicationWorkspace({
     const split = splitBlockers(current);
     const selling = current.bookingOpen ?? current.status === "PUBLISHED";
     const needs = action === "open-booking" || selling ? [...split.page, ...split.booking] : split.page;
-    if (needs.length > 0) { setBlockerScope(action === "open-booking" ? "booking" : "page"); setBlockersShown(true); setBlockerDialog(true); return; }
+    if (needs.length > 0) { setBlockerScope(action === "open-booking" ? "booking" : "page"); setBlockerDialog(true); return; }
     setStateConfirm(action);
   }
 
-  /** 「日本語から翻訳」(into the English tab) or 「英語から翻訳」(into the Japanese tab): asks first when the tab already has something written. */
+  /** 「日本語から翻訳」(into the English tab) or 「英語から翻訳」(into the Japanese tab): always explains the target and replacement before translating. */
   function requestTranslation(into: "en" | "ja") {
-    const written = into === "en"
-      ? manuscriptHasContent({ title: publicationEnglishTitle(content, title), lead: content.lead, description: content.description })
-      : manuscriptHasContent(japaneseManuscript(content));
-    if (written) setTranslateConfirm(into);
-    else void (into === "en" ? generateEnglish() : generateJapanese());
+    setTranslateConfirm(into);
   }
 
   async function switchManagedSalesPlan() {
@@ -1489,7 +1484,7 @@ export function HostPublicationWorkspace({
   const galleryMedia = mediaDraft.filter((item) => item.placement === "GALLERY");
   const calendarHref = adminDraft ? `${experiencesBase}/${encodeURIComponent(product.id)}/calendar` : page(`/host/calendar?experience=${encodeURIComponent(product.id)}`);
   const savedBlockers = product.publicationBlockers ?? [];
-  /** The two buttons (#706): what is shown, what can be pressed, and why not. */
+  /** The shared publication rules behind the one next-action band and the status popover (#706, #749). */
   const stages = publicationStages({
     status: product.status, publicationBlockers: savedBlockers, pageBlockers: product.pageBlockers, bookingBlockers: product.bookingBlockers,
     bookingOpen: product.bookingOpen, publicationNeedsUpdate: product.publicationNeedsUpdate, dirty: needsSave, conflict: !!conflictProduct,
@@ -1610,7 +1605,6 @@ export function HostPublicationWorkspace({
     const O: "en" | "ja" = L === "en" ? "ja" : "en";
     const englishWritten = manuscriptHasContent(english);
     const japaneseWritten = manuscriptHasContent(japanese);
-    const showCompare = compare && englishWritten && japaneseWritten;
     // 英語と日本語の両方を掲載するときだけ: the tab of the language that follows the other is told when the source moved on.
     const sync = readLanguageSync(content);
     const syncCurrent = sync.source === "ja" ? japaneseFingerprint : englishFingerprint;
@@ -1625,12 +1619,10 @@ export function HostPublicationWorkspace({
     };
     const setRows = (key: RowKey, next: string[]) => { if (L === "ja") updateJapanese(key, next); else updateEnglishContent(key, next); };
     const manuscriptField = (label: string, key: TextKey, options: { rows?: number; info?: string } = {}) => (
-      <EditorField label={label} rows={options.rows} info={options.info} value={manuscriptOf(L)[key]} onChange={(next) => setText(key, next)}
-        reference={showCompare ? <EditorReference language={NAME[O]} text={manuscriptOf(O)[key]} /> : undefined} />
+      <EditorField label={label} rows={options.rows} info={options.info} value={manuscriptOf(L)[key]} onChange={(next) => setText(key, next)} />
     );
     const rowsEditor = (label: string, key: RowKey, small?: string) => (
-      <EditorRows label={label} small={small} values={manuscriptOf(L)[key]} onChange={(next) => setRows(key, next)} disabled={busy}
-        references={showCompare ? manuscriptOf(O)[key] : undefined} language={NAME[O]} />
+      <EditorRows label={label} small={small} values={manuscriptOf(L)[key]} onChange={(next) => setRows(key, next)} disabled={busy} />
     );
     const makeCoverPhoto = (id: string) => setMediaDraft((current) => {
       const gallery = current.filter((item) => item.placement === "GALLERY");
@@ -1645,14 +1637,10 @@ export function HostPublicationWorkspace({
       setPhotoRights(null);
       setPhotoDialog(kind);
     };
-    const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-
     const activeIndex = mediaDraft.findIndex((item) => item.id === activePhotoId);
     const activePhoto = activeIndex >= 0 ? mediaDraft[activeIndex]! : null;
     const timeline = L === "ja" ? japanese.timeline : timelineItems(content.timeline);
-    const otherTimeline = O === "ja" ? japanese.timeline : timelineItems(content.timeline);
     const faqRows = publicationFaqRows(L === "ja" ? japanese.faq : content.faq);
-    const otherFaqRows = publicationFaqRows(O === "ja" ? japanese.faq : content.faq);
     const faqProblem = publicationFaqProblem(faqRows, NAME[L]);
     const faqFull = faqRows.length >= PUBLICATION_FAQ_LIMITS.maxItems;
     const changeFaq = (index: number, key: keyof PublicationFaqRow, value: string) => updateFaq(L, faqRows.map((row, at) => at === index ? { ...row, [key]: value } : row));
@@ -1665,23 +1653,26 @@ export function HostPublicationWorkspace({
       : product.status === "DRAFT" ? "bg-sand text-ink-soft"
         : product.status === "RESTART_REQUIRED" ? "bg-warn-pale text-warn" : "bg-danger-pale text-danger";
     // Booking reasons are normal on a page whose bookings are not open yet: they only say "changes not shown" while bookings are open.
-    const pendingChanges = product.status === "PUBLISHED" && (product.publicationNeedsUpdate || (bookingIsOpen && savedBlockers.length > 0));
     const titleText = L === "ja" ? japanese.title || english.title || "体験を編集" : english.title || japanese.title || "体験を編集";
     const dialogBlockers = blockerScope === "page" ? stages.page.blockers : stages.booking.blockers;
     const blockerGoal = blockerScope === "booking" ? (product.status === "STOPPED" || product.status === "RESTART_REQUIRED" ? "予約の受付を再開する" : "予約の受付を始める")
       : product.status === "PUBLISHED" ? "公開中のページに反映する" : product.status === "STOPPED" || product.status === "RESTART_REQUIRED" ? "ページを公開し直す" : "ページを公開する";
     const markedTabs = new Set<string>();
-    if (blockersShown && !dirty) for (const blocker of savedBlockers) { const destination = publicationBlockerDestination(blocker); if (destination?.kind === "tab") markedTabs.add(destination.tab); }
-    const missingAltMark = blockersShown && savedBlockers.includes("PHOTOS_REQUIRED");
+    for (const blocker of savedBlockers) {
+      const destination = publicationBlockerDestination(blocker);
+      if (destination?.kind === "tab") markedTabs.add(destination.tab);
+      else if (destination?.kind === "calendar") markedTabs.add("schedule");
+    }
+    const missingAltMark = savedBlockers.includes("PHOTOS_REQUIRED");
     const perOffer = perOfferOpen ?? terms.offerPrices.some((price) => price.adultPriceYen !== "");
-    const sectionClass = `${HOST_SURFACE} scroll-mt-4 p-4 md:p-6`;
-    const headingClass = "mb-3.5 flex flex-wrap items-center text-base font-extrabold";
-    /** The small tag on a section (#706): what it is needed for, and once it is saved and met, 「入力済み」. */
+    const sectionClass = "scroll-mt-24 border-t border-line py-5 first:border-t-0 md:grid md:grid-cols-[176px_minmax(0,1fr)] md:gap-x-8 md:py-6 md:[&>*]:col-start-2 md:[&>h2]:col-start-1 md:[&>h2]:row-start-1";
+    const headingClass = "mb-3 text-base font-extrabold md:mb-0";
+    /** Only missing requirements and optionality are named; completed fields have no badge. */
     const savedNeeds = new Set(savedBlockers);
     const tag = (need: SectionNeed, codes: readonly string[] = []) => {
-      const met = need !== "optional" && !codes.some((code) => savedNeeds.has(code));
-      const tone = met ? "bg-leaf-pale text-moss" : need === "page" ? "bg-warn-pale text-warn" : "bg-sand text-ink-soft";
-      return <small data-section-need={met ? "met" : need} className={`ml-2 inline-flex h-5 items-center rounded-full px-2 text-[0.6875rem] font-extrabold ${tone}`}>{met ? "✓ 入力済み" : SECTION_NEED_LABEL[need]}</small>;
+      if (need === "optional") return <small data-section-need="optional" className="mt-1 block text-xs font-normal text-muted">任意</small>;
+      if (!codes.some((code) => savedNeeds.has(code))) return null;
+      return <small data-section-need={need} className="mt-1 block text-xs font-extrabold text-warn">公開に必要</small>;
     };
     const setTermsField = <K extends keyof PublicationTermsForm>(key: K, value: PublicationTermsForm[K]) => setTerms((current) => ({ ...current, [key]: value }));
     const classificationShown = listing.ja && !classification.hidden && classification.value !== null;
@@ -1700,9 +1691,6 @@ export function HostPublicationWorkspace({
         {tabButton("en")}
         {tabButton("ja")}
       </div>
-      <HostInfoTip label="原稿の言語">「英語」は英語ページ、「日本語」は日本語ページの原稿です。直接書いても、もう一方の言語から翻訳しても作れます。翻訳はボタンを押したときだけ行われ、自動では書き換わりません。掲載しない言語は、翻訳のもとになる下書きとして使えます。写真の並び・料金・日程は共通です。</HostInfoTip>
-      <span className="grow" />
-      {englishWritten && japaneseWritten ? <button type="button" aria-pressed={compare} className={`${consoleButtonClass("ghost", "sm")} ${compare ? "bg-sand text-ink" : ""}`} onClick={() => setCompare((current) => !current)}>{compare ? "✓ " : ""}{NAME[O]}と見比べる</button> : null}
       <button type="button" disabled={busy || translationBusy || !otherWritten} className={consoleButtonClass(!currentWritten && otherWritten ? "primary" : "secondary", "sm")} onClick={() => requestTranslation(L)}>{translationBusy ? "翻訳中…" : `${NAME[O]}から翻訳`}</button>
     </div>;
     const staleNotice = languageStale && L === staleTab ? <section className="flex flex-wrap items-center justify-between gap-3.5 rounded-2xl bg-warn-pale px-[18px] py-3.5 text-ink">
@@ -1735,17 +1723,17 @@ export function HostPublicationWorkspace({
           </div>
         </div>
         <EditorField label="写真の説明" info="何が写っているかを一言で書きます。読み上げと検索に使われます。" value={L === "ja" ? activePhoto.altTextJa : activePhoto.altText}
-          onChange={(next) => updatePhoto(activePhoto.id, L === "ja" ? { altTextJa: next } : { altText: next })}
-          reference={showCompare ? <EditorReference language={NAME[O]} text={O === "ja" ? activePhoto.altTextJa : activePhoto.altText} /> : undefined} />
+          onChange={(next) => updatePhoto(activePhoto.id, L === "ja" ? { altTextJa: next } : { altText: next })} />
         <EditorField label="クレジット" small="任意" placeholder="撮影者名など" value={activePhoto.publicCredit ?? ""} onChange={(next) => updatePhoto(activePhoto.id, { publicCredit: next.trim() ? next : null })} />
       </div> : null}
     </section>;
 
     const timelineSection = <section id="publication-timeline" className={sectionClass} aria-labelledby="publication-timeline-title">
       <h2 id="publication-timeline-title" className={headingClass}>当日の流れ{tag("optional")}</h2>
-      <div className="grid gap-2">
-        {timeline.map((item, index) => <div key={index}>
-          <div className="grid grid-cols-[1fr_34px] items-start gap-2 rounded-xl bg-sand p-2.5 md:grid-cols-[96px_1fr_34px]">
+      <div>
+        {timeline.length ? <div className="overflow-hidden rounded-xl border border-line-strong">
+        {timeline.map((item, index) => <div key={index} className="group border-t border-line p-2.5 first:border-t-0 focus-within:bg-sand/35">
+          <div className="grid grid-cols-[1fr_40px] items-start gap-2 md:grid-cols-[96px_1fr_40px]">
             <input aria-label={`時刻 ${index + 1}`} value={item.time} onChange={(event) => updateTimeline(L, index, "time", event.target.value)} className={`${EDITOR_INPUT} col-start-1 row-start-1`} />
             <div className="col-span-2 row-start-2 grid gap-1.5 md:col-span-1 md:col-start-2 md:row-start-1">
               <input aria-label={`見出し ${index + 1}`} value={item.title} onChange={(event) => updateTimeline(L, index, "title", event.target.value)} className={EDITOR_INPUT} />
@@ -1755,46 +1743,45 @@ export function HostPublicationWorkspace({
                 {galleryMedia.map((photo, at) => <option key={photo.id} value={photo.sourcePosition}>写真 {at + 1}</option>)}
               </select>
             </div>
-            <button type="button" aria-label={`項目 ${index + 1} を削除`} onClick={() => removeTimeline(L, index)} className="col-start-2 row-start-1 h-10 w-[34px] rounded-[9px] text-[1.0625rem] text-muted hover:bg-line hover:text-ink md:col-start-3">×</button>
+            <button type="button" aria-label={`項目 ${index + 1} を削除`} onClick={() => removeTimeline(L, index)} className="col-start-2 row-start-1 h-10 w-10 rounded-[9px] text-[1.0625rem] text-muted hover:bg-line hover:text-ink md:col-start-3 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:group-focus-within:opacity-100">×</button>
           </div>
-          {showCompare && otherTimeline[index] ? <EditorReference language={NAME[O]} text={`${otherTimeline[index]!.title}　${otherTimeline[index]!.text}`} /> : null}
         </div>)}
-        <button type="button" onClick={() => addTimeline(L)} className="justify-self-start px-0.5 py-1.5 text-[0.8125rem] font-extrabold text-moss">＋ 項目を足す</button>
+        </div> : null}
+        <button type="button" onClick={() => addTimeline(L)} className="mt-1.5 px-0.5 py-1.5 text-[0.8125rem] font-extrabold text-moss">＋ 項目を足す</button>
       </div>
     </section>;
 
     const faqSection = <div role="group" aria-labelledby="publication-faq-title">
       <EditorSubheading id="publication-faq-title" label="よくある質問" small="任意" info="予約前によく聞かれることを、質問と答えの組で書きます。書かなければ公開ページに出ません。" />
       <p className="mb-2 text-xs text-muted">最大{PUBLICATION_FAQ_LIMITS.maxItems}件、質問{PUBLICATION_FAQ_LIMITS.questionMaxLength}文字・答え{PUBLICATION_FAQ_LIMITS.answerMaxLength}文字まで。</p>
-      <div className="grid gap-2">
-        {faqRows.map((row, index) => <div key={index}>
-          <div className="grid grid-cols-[1fr_34px] gap-2 rounded-xl bg-sand p-2.5">
+      <div>
+        {faqRows.length ? <div className="overflow-hidden rounded-xl border border-line-strong">
+        {faqRows.map((row, index) => <div key={index} className="group grid grid-cols-[1fr_40px] gap-2 border-t border-line p-2.5 first:border-t-0 focus-within:bg-sand/35">
             <div className="grid gap-1.5">
               <input aria-label={`質問 ${index + 1}`} placeholder="質問" value={row.question} onChange={(event) => changeFaq(index, "question", event.target.value)} className={EDITOR_INPUT} />
               <p className={`text-right text-xs ${row.question.length > PUBLICATION_FAQ_LIMITS.questionMaxLength ? "font-bold text-danger" : "text-muted"}`}>{row.question.length}/{PUBLICATION_FAQ_LIMITS.questionMaxLength}文字</p>
               <textarea aria-label={`答え ${index + 1}`} placeholder="答え" rows={2} value={row.answer} onChange={(event) => changeFaq(index, "answer", event.target.value)} className={`${EDITOR_INPUT} resize-y`} />
               <p className={`text-right text-xs ${row.answer.length > PUBLICATION_FAQ_LIMITS.answerMaxLength ? "font-bold text-danger" : "text-muted"}`}>{row.answer.length}/{PUBLICATION_FAQ_LIMITS.answerMaxLength}文字</p>
             </div>
-            <button type="button" aria-label={`質問 ${index + 1} を削除`} onClick={() => updateFaq(L, faqRows.filter((_, at) => at !== index))} className="h-10 w-[34px] rounded-[9px] text-[1.0625rem] text-muted hover:bg-line hover:text-ink">×</button>
-          </div>
-          {showCompare && otherFaqRows[index] ? <EditorReference language={NAME[O]} text={`${otherFaqRows[index]!.question}　${otherFaqRows[index]!.answer}`} /> : null}
+            <button type="button" aria-label={`質問 ${index + 1} を削除`} onClick={() => updateFaq(L, faqRows.filter((_, at) => at !== index))} className="h-10 w-10 rounded-[9px] text-[1.0625rem] text-muted hover:bg-line hover:text-ink md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:group-focus-within:opacity-100">×</button>
         </div>)}
-        <button type="button" disabled={faqFull} onClick={() => updateFaq(L, [...faqRows, { question: "", answer: "" }])} className="justify-self-start px-0.5 py-1.5 text-[0.8125rem] font-extrabold text-moss disabled:opacity-45">＋ 質問を足す</button>
+        </div> : null}
+        <button type="button" disabled={faqFull} onClick={() => updateFaq(L, [...faqRows, { question: "", answer: "" }])} className="mt-1.5 px-0.5 py-1.5 text-[0.8125rem] font-extrabold text-moss disabled:opacity-45">＋ 質問を足す</button>
       </div>
       {faqFull ? <p className="text-sm text-muted">質問は{PUBLICATION_FAQ_LIMITS.maxItems}件まで追加できます。</p> : null}
       <p aria-live="polite" className="text-sm font-bold text-danger">{faqProblem ?? ""}</p>
     </div>;
 
     const hostSection = <section id="publication-host" className={sectionClass} aria-labelledby="publication-host-title">
-      <h2 id="publication-host-title" className={headingClass}>迎える人{tag("optional")}<HostInfoTip label="迎える人">販売者の表示と、提供者の写真・ロゴです。すべての体験に同じ内容が出ます。</HostInfoTip></h2>
+      <h2 id="publication-host-title" className={headingClass}>迎える人{tag("optional")}<HostInfoTip label="迎える人">体験ページに出すメンバーの順番と、販売者の写真・ロゴです。メンバーの選択はこの体験だけ、写真とロゴはすべての体験に使われます。</HostInfoTip></h2>
       <p className="text-sm text-ink-soft">販売者表示: <span className="font-bold text-ink">{product.sellerDisplayName || "未設定"}</span></p>
+      {membersProviderId ? <div className="mt-4"><ProductMemberSelection model={memberSelection} providerId={membersProviderId} /></div> : null}
       <div className="mt-3 grid gap-3">
         {providerMediaDraft.map((photo) => <div key={photo.id} className="grid gap-3 rounded-xl border border-line p-3 md:grid-cols-[5rem_1fr]">
           <Image src={photo.previewUrl} alt={L === "ja" ? photo.altTextJa : photo.altText} width={80} height={80} unoptimized className="size-20 rounded-lg object-cover" />
           <div>
             <p className="text-sm font-bold text-ink-soft">{photo.placement === "PROVIDER_PHOTO" ? "提供者写真" : "事業者ロゴ"}</p>
-            <EditorField label="写真の説明" value={L === "ja" ? photo.altTextJa : photo.altText} onChange={(next) => updateProviderPhoto(photo.id, L === "ja" ? { altTextJa: next } : { altText: next })}
-              reference={showCompare ? <EditorReference language={NAME[O]} text={O === "ja" ? photo.altTextJa : photo.altText} /> : undefined} />
+            <EditorField label="写真の説明" value={L === "ja" ? photo.altTextJa : photo.altText} onChange={(next) => updateProviderPhoto(photo.id, L === "ja" ? { altTextJa: next } : { altText: next })} />
             <EditorField label="クレジット" small="任意" value={photo.publicCredit ?? ""} onChange={(next) => updateProviderPhoto(photo.id, { publicCredit: next.trim() ? next : null })} />
             <button type="button" disabled={busy || !!conflictProduct} className={`${consoleButtonClass("secondary", "sm")} mt-3`} onClick={() => void removeProviderMedia(photo.id)}>全商品から削除</button>
           </div>
@@ -1806,8 +1793,7 @@ export function HostPublicationWorkspace({
 
     const pageTab = <>
       {languageBar}
-      <div className="grid gap-8 md:grid-cols-[minmax(0,1fr)_176px] md:items-start">
-        <div className="grid min-w-0 gap-4">
+      <div className="max-w-[900px] min-w-0">
           {staleNotice}
           {photoSection}
           <section id="publication-intro" className={sectionClass} aria-labelledby="publication-intro-title">
@@ -1864,17 +1850,10 @@ export function HostPublicationWorkspace({
             <div className="mt-5">{faqSection}</div>
           </section>
           {hostSection}
-        </div>
-        <nav aria-label="このページの項目" className="sticky top-4 hidden gap-0.5 text-[0.8125rem] md:grid">
-          <b className="mb-1.5 text-[0.6875rem] tracking-[0.04em] text-muted">このページ</b>
-          {([["publication-photos", "写真"], ["publication-intro", "紹介"], ["publication-highlights", "見どころ"], ["publication-timeline", "当日の流れ"], ["publication-meeting", "集合場所"], ["publication-notes", "注意・質問"], ["publication-host", "迎える人"]] as const).map(([id, label]) => (
-            <button key={id} type="button" onClick={() => scrollTo(id)} className="rounded-lg px-2.5 py-1.5 text-left text-ink-soft hover:bg-sand hover:text-ink">{label}</button>
-          ))}
-        </nav>
       </div>
     </>;
 
-    const pricingTab = <div className="grid max-w-[720px] gap-4">
+    const pricingTab = <div className="max-w-[900px]">
       <HostAgentSalesSection product={product} busy={busy} dirty={dirty} accepted={agentConsentAccepted} onAccept={setAgentConsentAccepted} retrying={agentCommandId !== null} onChoose={() => void chooseAgentSales()} sellerHref={api("/host/seller")} />
       <HostIndependentSalesSection product={product} busy={busy} dirty={dirty} accepted={independentConsentAccepted} onAccept={setIndependentConsentAccepted} retrying={independentCommandId !== null} onChoose={() => void chooseIndependentSales()} />
       <HostNihoSupportSalesSection product={product} busy={busy} dirty={dirty} accepted={nihoSupportConsentAccepted} onAccept={setNihoSupportConsentAccepted} retrying={nihoSupportCommandId !== null} onChoose={() => void chooseNihoSupportSales()} />
@@ -1926,7 +1905,7 @@ export function HostPublicationWorkspace({
       </section>
     </div>;
 
-    const scheduleTab = <div className="grid max-w-[720px] gap-4">
+    const scheduleTab = <div className="max-w-[900px]">
       <section id="publication-offers" className={sectionClass} aria-labelledby="publication-offers-title">
         <h2 id="publication-offers-title" className={headingClass}>開催枠{tag("booking", ["SCHEDULE_REQUIRED"])}<HostInfoTip label="開催枠">旅行者が選べる曜日と時刻です。枠の追加・休止・回ごとの変更は、カレンダーで行います。</HostInfoTip></h2>
         {product.offers.length ? <ul>{product.offers.map((offer) => <li key={offer.id} className="border-t border-line py-3 first:border-t-0 first:pt-0">{offerLabel(offer)}</li>)}</ul> : <p className="text-sm text-muted">開催枠はまだありません。</p>}
@@ -1934,7 +1913,7 @@ export function HostPublicationWorkspace({
       </section>
     </div>;
 
-    const settingsTab = <div className="grid max-w-[720px] gap-4">
+    const settingsTab = <div className="max-w-[900px]">
       <section id="publication-listing" className={sectionClass} aria-labelledby="publication-listing-title">
         <h2 id="publication-listing-title" className={headingClass}>掲載言語<HostInfoTip label="掲載言語">英語ページは海外からの旅行者向け、日本語ページは日本語で探す人向けです。両方作ることも、片方だけにすることもできます。選んだ言語の原稿が必要です。掲載をやめた言語のページは、次の公開から表示されなくなります。</HostInfoTip></h2>
         <EditorCheckList legend="掲載する言語" legendHidden disabled={busy || !!conflictProduct} onChange={(key, checked) => changeListing({ ...listing, [key]: checked })}
@@ -1944,10 +1923,6 @@ export function HostPublicationWorkspace({
           ]} />
         {listingNotice ? <p role="status" className="mt-2 text-sm font-bold text-warn">{listingNotice}</p> : null}
       </section>
-      {membersProviderId ? <section id="publication-members" className={sectionClass} aria-labelledby="publication-members-title">
-        <h2 id="publication-members-title" className={headingClass}>案内するメンバー{tag("optional")}</h2>
-        <ProductMemberSelection key={`${membersProviderId}/${product.id}`} providerId={membersProviderId} productId={product.id} />
-      </section> : null}
       <section id="publication-slug" className={sectionClass} aria-labelledby="publication-slug-title">
         <h2 id="publication-slug-title" className={headingClass}>ページのアドレス<HostInfoTip label="ページのアドレス">体験を作ったときに自動で決まります。変えたいときだけ「変更」を押してください。半角の英小文字・数字・ハイフンで入力します。</HostInfoTip></h2>
         {slugEditing ? <div className="flex items-center overflow-hidden rounded-[10px] border border-line-strong bg-canvas focus-within:border-moss focus-within:ring-2 focus-within:ring-moss/20">
@@ -1979,27 +1954,51 @@ export function HostPublicationWorkspace({
     const tabs = [["page", "体験ページ"], ["pricing", "料金・予約"], ["schedule", "日程"], ["settings", "掲載設定"]] as const;
     const photoDialogOpen = photoDialog !== null;
     const uploadReady = !!selectedPhoto && rightsConfirmed && !busy && !conflictProduct && (!listing.ja || photoAltJa.trim().length > 0) && (!listing.en || photoAlt.trim().length > 0);
+    const publicPath = `${japaneseOnly ? "/ja" : ""}/experiences/${encodeURIComponent(slug)}`;
+    const publicAddress = `${publicSiteOrigin?.replace(/\/$/, "") ?? ""}${publicPath}`;
+    const pagePublished = product.status === "PUBLISHED";
+    const addressState = product.status === "DRAFT" ? "公開前" : product.status === "PUBLISHED" ? (product.publicationNeedsUpdate ? "公開中・変更は未反映" : "公開中") : product.status === "SUSPENDED" ? "運営停止中" : "停止中";
+    const translationWillReplace = translateConfirm === "en"
+      ? manuscriptHasContent({ title: publicationEnglishTitle(content, title), lead: content.lead, description: content.description })
+      : translateConfirm === "ja" ? manuscriptHasContent(japaneseManuscript(content)) : false;
     return <HostPageBody>
       <Link href={page(experiencesBase)} className="mb-1.5 inline-flex items-center gap-1 text-[0.8125rem] font-bold text-muted hover:text-ink">‹ 体験</Link>
-      <div className="mb-3.5 flex flex-col gap-3 md:flex-row md:items-start">
-        <h1 className="min-w-0 flex-1 font-display text-[1.375rem] leading-[1.35] font-medium tracking-[-0.01em] [overflow-wrap:anywhere] md:text-[1.625rem]">
-          {titleText}
-          <span className={`${pillBase} ${statusTone} ml-2.5 align-middle`}>{stages.statusLabel}</span>
-          {pendingChanges ? <button type="button" disabled={busy} onClick={() => void requestPublish("publish-page")} className={`${pillBase} ml-2 bg-warn-pale align-middle text-warn`}>未反映の変更あり</button> : null}
-        </h1>
-        <div ref={menuRef} className="relative flex shrink-0 items-center gap-2 pt-0.5 max-md:w-full">
-          {publicHref ? <Link className={consoleButtonClass("secondary")} href={publicHref}>公開ページを見る ↗</Link> : null}
-          {product.status === "PUBLISHED" ? <button type="button" aria-label="そのほかの操作" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((current) => !current)} className={consoleButtonClass("secondary", "md", "w-[38px] px-0 text-lg tracking-[1px]")}>⋯</button> : null}
-          {menuOpen ? <div role="menu" className="absolute top-12 right-0 z-20 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-canvas p-1.5 shadow-[0_10px_30px_rgb(28_28_26/0.12)]">
-            {publicSiteOrigin && providerBookingLinkAvailable(product) ? <div className="px-3 py-2"><HostBookingLinkCopy slug={product.draft.slug} origin={publicSiteOrigin} japaneseOnly={japaneseOnly} /></div> : null}
-            <button type="button" role="menuitem" disabled={busy || dirty || !!conflictProduct} onClick={() => { setMenuOpen(false); void changeState("stop"); }} className="block w-full rounded-[9px] px-3 py-2 text-left text-[0.8125rem] font-bold text-danger hover:bg-sand disabled:opacity-45">ページを止める（予約も止まります）</button>
+      <div className="mb-3.5 flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="font-display text-[1.375rem] leading-[1.35] font-medium tracking-[-0.01em] [overflow-wrap:anywhere] md:text-[1.625rem]">{titleText}</h1>
+          <p className="mt-1 text-[0.8125rem] text-muted [overflow-wrap:anywhere]">
+            {pagePublished ? <Link href={publicPath} className="font-bold text-moss underline underline-offset-4">{publicAddress}</Link> : <span>{publicAddress}</span>}
+            <span className="ml-2 whitespace-nowrap">（{addressState}）</span>
+          </p>
+        </div>
+        <div ref={menuRef} className="relative shrink-0 pt-0.5">
+          <button type="button" aria-label={`公開状態: ${stages.statusLabel}`} aria-haspopup="dialog" aria-expanded={menuOpen} onClick={() => setMenuOpen((current) => !current)} className={`${pillBase} ${statusTone} h-9 px-3.5`}>{stages.statusLabel}<span aria-hidden="true">⌄</span></button>
+          {menuOpen ? <div role="dialog" aria-label="公開状態を変更" className="absolute top-11 right-0 z-20 w-[340px] max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-canvas p-4 shadow-[0_10px_30px_rgb(28_28_26/0.12)]">
+            <div className="space-y-1">
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-b border-line py-2 text-sm font-bold">
+                <span>
+                  ページを公開
+                  {pagePublished && dirty ? <small className="mt-0.5 block text-xs font-normal text-muted">入力を保存すると操作できます</small> : null}
+                </span>
+                <input type="checkbox" role="switch" aria-label="ページを公開" checked={pagePublished} disabled={busy || !!conflictProduct || product.status === "SUSPENDED" || (pagePublished && dirty)} onChange={(event) => { setMenuOpen(false); if (event.target.checked) void requestPublish("publish-page"); else void changeState("stop"); }} className="size-5 accent-moss" />
+              </label>
+              <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 border-b border-line py-2 text-sm font-bold">
+                <span>
+                  予約を受け付ける
+                  {!pagePublished ? <small className="mt-0.5 block text-xs font-normal text-muted">ページを公開すると選べます</small> : bookingIsOpen && dirty ? <small className="mt-0.5 block text-xs font-normal text-muted">入力を保存すると操作できます</small> : null}
+                </span>
+                <input type="checkbox" role="switch" aria-label="予約を受け付ける" checked={bookingIsOpen} disabled={busy || !!conflictProduct || product.status === "SUSPENDED" || !pagePublished || (bookingIsOpen && dirty)} onChange={(event) => { setMenuOpen(false); if (event.target.checked) void requestPublish("open-booking"); else void changeState("stop-booking"); }} className="size-5 accent-moss" />
+              </label>
+            </div>
+            {publicSiteOrigin && providerBookingLinkAvailable(product) ? <HostBookingLinkCopy slug={product.draft.slug} origin={publicSiteOrigin} japaneseOnly={japaneseOnly} /> : null}
+            {embedEnabled && providerBookingLinkAvailable(product) && !japaneseOnly ? <Link href={page(`${experiencesBase}/${encodeURIComponent(product.id)}/embed`)} onClick={() => setMenuOpen(false)} className="mt-2 block text-[0.8125rem] font-bold text-moss underline underline-offset-4">自分のサイトに貼る</Link> : null}
           </div> : null}
         </div>
       </div>
-      <HostPublicationStages
-        stages={stages} busy={busy} publicHref={publicHref}
-        onRun={(action) => { if (action === "stop-booking") void changeState("stop-booking"); else void requestPublish(action); }}
-        onShowBlockers={(scope) => { setBlockerScope(scope); setBlockersShown(true); setBlockerDialog(true); }}
+      <HostPublicationActionBand
+        stages={stages} status={product.status} busy={busy}
+        onRun={(action) => void requestPublish(action)}
+        onShowBlockers={(scope) => { setBlockerScope(scope); setBlockerDialog(true); }}
       />
       {(error && !photoDialog) || conflictProduct ? <div role="alert" className="mb-3 rounded-xl bg-danger-pale p-3 text-danger">{error && !photoDialog ? <p><HostErrorMessage text={error} /></p> : null}{conflictProduct ? <><p className="mt-2 text-sm">サーバーの最新状態: {conflictProduct.draft.publicTitle}（{STATUS_COPY[conflictProduct.status]}・version {conflictProduct.version}）</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={busy} className={consoleButtonClass("secondary")} onClick={() => void replaceDraftWithLatest()}>入力を破棄して最新を読み込む</button><button type="button" disabled={busy} className={consoleButtonClass("primary")} onClick={() => void reapplyDraftOnLatest()}>自分の入力を残して続ける</button></div></> : null}</div> : null}
       {product.status === "SUSPENDED" ? <p className="mb-3 rounded-xl bg-warn-pale p-3 text-warn">運営停止中です。入力と下書きは保存できますが、再開は運営の停止解除後に行えます。</p> : null}
@@ -2024,7 +2023,7 @@ export function HostPublicationWorkspace({
         </div> : null}
       </form>
       {stateConfirm && stateConfirm !== "publish" ? <HostConfirmDialog title={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).title} description={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).description} focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>{publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).confirm}</button>} onConfirm={() => { const action = stateConfirm; void runStateChange(action); }} onClose={() => setStateConfirm(null)} /> : null}
-      {translateConfirm ? <HostConfirmDialog title={`今の${NAME[translateConfirm]}を置き換えますか？`} description={`${translateConfirm === "en" ? "日本語" : "英語"}の原稿から翻訳し直します。${NAME[translateConfirm]}に手で書いた内容は消えます。`} focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>置き換える</button>} onConfirm={() => void (translateConfirm === "en" ? generateEnglish() : generateJapanese())} onClose={() => setTranslateConfirm(null)} /> : null}
+      {translateConfirm ? <HostConfirmDialog title={translationWillReplace ? `今の${NAME[translateConfirm]}を置き換えますか？` : `${translateConfirm === "en" ? "日本語" : "英語"}から${NAME[translateConfirm]}へ翻訳しますか？`} description={`${translateConfirm === "en" ? "日本語" : "英語"}の原稿から翻訳案を作ります。翻訳はこの操作でだけ行われ、自動では書き換わりません。掲載しない言語も翻訳のもとになる下書きとして使えます。${translationWillReplace ? `${NAME[translateConfirm]}に手で書いた内容は消えます。` : "作った内容を確かめてから保存してください。"}`} focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>{translationWillReplace ? "置き換える" : "翻訳する"}</button>} onConfirm={() => void (translateConfirm === "en" ? generateEnglish() : generateJapanese())} onClose={() => setTranslateConfirm(null)} /> : null}
       {discardConfirm ? <HostConfirmDialog title="変更を元に戻しますか？" description="保存していない入力は消えて、最後に保存した内容に戻ります。" focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>元に戻す</button>} onConfirm={() => void discardToLatest()} onClose={() => setDiscardConfirm(false)} /> : null}
       <EditorDialog open={blockerDialog} onClose={() => setBlockerDialog(false)} title={`${blockerGoal}には、あと${dialogBlockers.length}つ必要です`}>
         <ul className="mt-3">

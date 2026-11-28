@@ -127,6 +127,10 @@ ExperienceはNIHO v1選別client、本人／local OWNER／exact Connect boundary
 
 **HTTP**（`publicationHostBoundary` の販売の文脈は段階0の表に沿う）：`POST /host/api/products/{id}/publish-page`（`sales:"optional"`）、`…/open-booking`（`"readiness"`、本文は `publish` と同じ）、`…/stop-booking`（`"none"`、Stripe が落ちていても止められる）。従来の `publish`・`stop` は今のまま。
 
+**通常ホストの編集画面**（#749）：状態操作は題名右の状態ピルに集約し、「ページを公開」「予約を受け付ける」の2 switchで上記の操作を呼ぶ。OFFは既存の `publicationConfirmCopy` で確認する。次の操作があるときだけ題名下に帯を1本出し、`publicationStages` が返す現在の次の一手だけを主ボタンにする。serverの `pageBlockers` / `bookingBlockers` を作り直さず、その名前と既存の入力先をdialogに出す。停止中は `publishPage`、成功後に `openBooking` の順で、2段階を短絡しない。予約受付中で未反映の変更がなければ帯は出さない。保存後に `publicationNeedsUpdate` が残れば「公開ページに反映」を出す。公開アドレスは題名下の1か所だけで、公開中はリンク、公開前・停止中は状態つきの文字にする。予約リンク／埋込入口は `providerBookingLinkAvailable`・embed flag・日本語のみ掲載の既存条件を変えない。
+
+商品に出すメンバーは体験ページの「迎える人」で公開順に選び、商品本文・写真・販売条件・分類のあと、既存のメンバー選択APIへ順番に保存する。別の保存ボタンは置かない。メンバーAPIが409なら最新の選択を比較用に読み直すが、画面の選択順は保持して再保存できるようにする。応答不明時は読み直した選択が画面と完全一致するときだけ成功として確定し、一致しない／読み取れないときは入力を保持する。先に保存済みの商品変更は巻き戻さず、「迎える人以外は保存済み」と分けて知らせる。この範囲では自動mergeや強制reloadは行わない。
+
 **予約の経路はデータベースで閉じる**：`loadSellable`（予約の条件・checkout・embed・availability の入口）・`sellableSlugs`・管理承認・販売者表示・受取口座の同意は `booking_publication_id` と `status='PUBLISHED'` を読む。HTTP の `bookingRouteAllowedForSlug`（旧 `publicExperienceRouteAllowedForSlug`）はページの `bookingAvailable` と販売条件を重ねて確かめる二つ目の鍵で、詳細ページ・カタログには使わない。予約ページ（`/book`）は予約が開いていなければ詳細ページへ戻す（embed は「利用できません」）。
 
 **読み取りの分類**（`PAGE`＝ページだけの商品も見せる／`SALE`＝予約が開いていることを要る）
