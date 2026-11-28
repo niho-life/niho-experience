@@ -15,6 +15,10 @@
 | GitHub | `production` environment は `main` のみ。owner決定（2026-11-03）によりrequired reviewerは不要。起動者IDと再実行者をworkflowで検査し、WIFも本人IDへ限定。`PRODUCTION_DEPLOY_ENABLED=true` は設定が揃うまで付けない |
 | 初期revision | `EXPERIENCE_API_MODE=http`、`EXPERIENCE_PUBLIC_API_VERSION=1.0`、`EXPERIENCE_GUIDE_PUBLIC_SOURCE=static`、`SITE_URL=https://travel.niho.life`、`NEXT_PUBLIC_NIHO_WEB_ORIGIN=https://niho.life`、`SITE_INDEXING=allow`（オーナー決定 2026-11-07。それまでは `block`）、`BOOKINGS_ENABLED=false`、`HOST_SIGNUP_MODE=pilot`、`NIHO_HOST_START_URL=https://niho.life/experiences/provider`、`HOST_CONSOLE_ENABLED=false`。`MOCK_CATALOG` と `UMAMI_WEBSITE_ID` は渡さない |
 
+### Mapboxの公開トークン
+
+体験の地図は `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` をNext.jsのビルド時にブラウザー用JavaScriptへ埋め込む。Cloud Runのruntime環境変数やSecret Managerに登録するだけでは反映されない。`niho-app` と共有するURL制限済みの公開 `pk.` トークンを、このリポジトリの `MAPBOX_PUBLIC_TOKEN` GitHub repository variable に設定し、本番・stagingのDocker buildで `NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN` build argとして渡す。許可URLには `https://travel.niho.life/*`、`https://travel-candidate.niho.life/*`、`https://travel-stg.niho.life/*` を含める。公開トークンの値はGit、Issue、PR、workflow出力へ書かない。Previewは許可URL外のためトークンを渡さない。
+
 初期pilotでは既存の `niho-app-prd` にCloud Runサービスと限定した配備IDを足し、既存のglobal external Application Load BalancerとCloudflare proxyを再利用する。新規プロジェクト作成と新しいロードバランサーは不要。GCP project Owner、請求、API有効化、クォータの管理境界は共有する一方、GitHub deployerのCloud Run Adminは `niho-experience` サービスだけに付け、既存アプリのサービス・runtime identity・DB/Secretsへ権限を与えない（[Cloud Runのリソース単位IAM](https://docs.cloud.google.com/run/docs/securing/managing-access)）。売上や取り扱いデータが増える、組織ポリシー・障害範囲・請求分離が必要になる段階では専用GCP projectへ移行する。Googleは Cloud Run domain mapping をproductionに推奨していないため、DNS onlyのdomain mappingは採らない。Cloud RunはALB経由だけを受けるingressとし、候補も読み取り専用の専用edge経路で確認する。プレビュー用deployerに本番権限は付けない。
 
 ## 初回準備（本番設定の確認後）

@@ -64,6 +64,7 @@ jobs:
     timeout-minutes: 20
     env:
       IMAGE: host-staging:${{ github.sha }}
+      MAPBOX_PUBLIC_TOKEN: ${{ vars.MAPBOX_PUBLIC_TOKEN }}
     outputs:
       archive_sha256: ${{ steps.archive.outputs.sha256 }}
     steps:
@@ -72,7 +73,11 @@ jobs:
           persist-credentials: false
       - name: Build and smoke with staging CSP
         run: |
-          docker build --build-arg NIHO_WEB_CSP_ORIGIN=https://app-stg.niho.life -t "$IMAGE" .
+          if [[ ! "$MAPBOX_PUBLIC_TOKEN" =~ ^pk\.[A-Za-z0-9._-]{20,}$ ]]; then
+            echo "::error::Set the URL-restricted public Mapbox token in the MAPBOX_PUBLIC_TOKEN repository variable."
+            exit 1
+          fi
+          docker build --build-arg NIHO_WEB_CSP_ORIGIN=https://app-stg.niho.life --build-arg NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN="$MAPBOX_PUBLIC_TOKEN" -t "$IMAGE" .
           sh scripts/container-smoke.sh "$IMAGE" https://app-stg.niho.life
       - name: Save image without credentials
         id: archive
