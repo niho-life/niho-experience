@@ -20,7 +20,7 @@ export const HOST_SETTINGS_SECTIONS = [
 export type HostSettingsSection = (typeof HOST_SETTINGS_SECTIONS)[number];
 
 export const HOST_SETTINGS_SECTION_TITLES: Readonly<Record<HostSettingsSection, string>> = {
-  provider: "提供者情報",
+  provider: "プロフィール",
   payout: "受取口座",
   calendar: "カレンダー連携",
   meeting: "集合案内",
@@ -68,7 +68,7 @@ export interface HostSettingsIndexItem {
 }
 
 export interface HostSettingsIndexGroup {
-  readonly label: "掲載" | "販売" | "運営";
+  readonly label: "旅行者に見せる" | "お金" | "運営";
   readonly items: readonly HostSettingsIndexItem[];
 }
 
@@ -107,15 +107,13 @@ export function hostSettingsIndexGroups(input: {
   const selling: HostSettingsIndexItem[] = [];
   const operations: HostSettingsIndexItem[] = [];
 
-  if (role === "OWNER" || role === "EDITOR") {
-    listing.push({ label: "提供者情報", description: "掲載名・事業者の紹介", href: section("provider") });
+  if (role === "OWNER" || role === "COHOST" || role === "EDITOR") {
+    listing.push({ label: "プロフィール", description: "体験ページの「ホスト」の欄に出る紹介", href: withProvider(HOST_PROFILE_PATH, providerId) });
   }
   if (role === "OWNER") {
-    listing.push({ label: "ホスト紹介", description: "迎える人の紹介文", href: withProvider(HOST_PROFILE_PATH, providerId) });
-    selling.push(
-      { label: "販売者表示", description: "旅行者に公開する販売者の情報", href: withProvider(HOST_SELLER_PATH, providerId) },
-      { label: "受取口座", description: "売上を受け取る口座", href: section("payout") },
-    );
+    listing.push({ label: "販売者表示", description: "特定商取引法の表示", href: withProvider(HOST_SELLER_PATH, providerId) });
+    selling.push({ label: "受取口座", description: "売上を受け取る口座", href: section("payout") });
+    operations.push({ label: "メンバー", description: "一緒に運営する人", href: withProvider(HOST_MEMBERS_PATH, providerId) });
   }
   // Preserve the former account entry for every provider role; the API checks ownership.
   selling.push({ label: "NIHOサポート", description: "サポートの利用条件・手数料", href: hostSupportPath("EXPERIENCE_PROVIDER", providerId) });
@@ -124,13 +122,12 @@ export function hostSettingsIndexGroups(input: {
     operations.push({ label: "集合案内", description: "予約後に伝える場所と当日の案内", href: section("meeting") });
   }
   // Every signed-in provider role gets the notification switches; the panel keeps provider-wide ones permissioned.
-  operations.push({ label: "通知の種類", description: "この提供者で受け取る通知", href: section("notifications") });
-  if (role === "OWNER") operations.push({ label: "メンバー", description: "この提供者を一緒に運営する人", href: withProvider(HOST_MEMBERS_PATH, providerId) });
+  operations.push({ label: "通知の種類", description: "このホストで受け取る通知", href: section("notifications") });
   if (role === "OWNER" && input.articlesEnabled) operations.push({ label: "記事連携", description: "記事ライターとのつながり", href: section("articles") });
 
   return [
-    ...(listing.length ? [{ label: "掲載" as const, items: listing }] : []),
-    ...(selling.length ? [{ label: "販売" as const, items: selling }] : []),
+    ...(listing.length ? [{ label: "旅行者に見せる" as const, items: listing }] : []),
+    ...(selling.length ? [{ label: "お金" as const, items: selling }] : []),
     ...(operations.length ? [{ label: "運営" as const, items: operations }] : []),
   ];
 }

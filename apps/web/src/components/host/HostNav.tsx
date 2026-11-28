@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { hostBackLink, isHostNavActive, providerSwitchPath } from "@/host/nav";
-import { hasOwnerMembership, nihoIdOrNull, providerRoleLabel, selectProvider, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
+import { hasOwnerMembership, nihoIdOrNull, selectProvider, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
 import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_DAILY_NAV, HOST_HOME_PATH, HOST_LOGOUT_PATH, HOST_MESSAGES_PATH, HOST_NAV, withProvider } from "@/lib/host/routes";
 import { HostIcon, type HostIconName } from "./HostIcon";
 import { AccountAvatar, InitialAvatar, type HostAccount } from "./ui";
@@ -89,11 +89,6 @@ function useProviderId(): string | null {
   return nihoIdOrNull(useSearchParams().get("providerId"));
 }
 
-/** What the person is to this provider ("オーナー"), or null when there is none to tell. */
-function choiceRoleLabel(choice: HostConsoleChoice): string | null {
-  return choice.kind === "OPERATOR" ? "商品運営者" : providerRoleLabel(choice.memberRole);
-}
-
 /** Fired when a header/sidebar menu opens, so the other one closes. */
 const MENU_OPENED_EVENT = "host-menu-opened";
 
@@ -150,7 +145,6 @@ function ProviderLinks({ providers, currentId, onPick, basePath }: { providers: 
     <ul className="flex flex-col gap-0.5">
       {providers.map((provider) => {
         const selected = provider.id === currentId;
-        const role = choiceRoleLabel(provider);
         return (
           <li key={provider.id}>
             <Link
@@ -162,7 +156,6 @@ function ProviderLinks({ providers, currentId, onPick, basePath }: { providers: 
               <InitialAvatar name={provider.displayName} />
               <span className="min-w-0 flex-1 leading-tight">
                 <span className="block truncate text-[0.8125rem] font-extrabold">{provider.displayName}</span>
-                {role ? <span className="block text-xs text-muted">{role}</span> : null}
               </span>
               {selected ? <HostIcon name="check" className="size-4 text-ink" /> : null}
             </Link>
@@ -180,13 +173,11 @@ function SidebarProviderSwitcher({ providers, providerIdOverride, basePath }: { 
   const menu = useRef<HTMLDetailsElement>(null);
   const { provider: current } = selectProvider(providers, providerId);
   if (!current) return null;
-  const role = choiceRoleLabel(current);
   const face = (
     <>
       <InitialAvatar name={current.displayName} />
       <span className="min-w-0 flex-1 leading-tight">
         <span className="block truncate text-[0.8125rem] font-extrabold">{current.displayName}</span>
-        {role ? <span className="block truncate text-xs text-muted">あなたは{role}</span> : null}
       </span>
     </>
   );
@@ -195,7 +186,7 @@ function SidebarProviderSwitcher({ providers, providerIdOverride, basePath }: { 
     <details ref={menu} className="group mb-3.5">
       <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-xl border border-line px-2.5 py-2 hover:bg-sand [&::-webkit-details-marker]:hidden">
         {face}
-        <span className="sr-only">（提供者を切り替える）</span>
+        <span className="sr-only">（ホストを切り替える）</span>
         <HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" />
       </summary>
       <div className="mt-1.5 rounded-xl border border-line p-1">
@@ -375,7 +366,7 @@ function MobileProviderMenu({ providers, providerId, basePath }: { providers: re
         </div>
         {providers.length > 1 ? (
           <div className="mt-1 border-t border-line pt-2 pb-1">
-            <p className="px-2.5 pb-1 text-xs font-bold text-muted">提供者を切り替える</p>
+            <p className="px-2.5 pb-1 text-xs font-bold text-muted">ホストを切り替える</p>
             <ProviderLinks providers={providers} currentId={current.id} onPick={close} basePath={basePath} />
           </div>
         ) : null}

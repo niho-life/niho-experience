@@ -15,7 +15,7 @@ test("設定の独立した画面から同じ提供者の一覧へ戻れる", as
     await expect(back).toHaveAttribute("href", `/host/settings?providerId=${providerId}`);
     await back.click();
     await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2 })).toHaveText(["掲載", "販売", "運営"]);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営"]);
   }
 });
 
@@ -39,7 +39,7 @@ test("旧設定の「ログイン情報」「この端末」「チーム」の�
   await page.waitForURL(/\/host\/home/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen#settings-account");
   await expect(page).toHaveURL(/\/host\/account\?providerId=sample-provider-kitchen$/);
-  await expect(page.getByRole("heading", { level: 1, name: "あなたのアカウント" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "アカウント" })).toBeVisible();
   await page.goto("/host/settings?providerId=sample-provider-kitchen#settings-device");
   await expect(page).toHaveURL(/\/host\/account\?providerId=sample-provider-kitchen#account-device$/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen#settings-team");
@@ -72,21 +72,21 @@ test("項目別の設定は必要なパネルだけを開き、未保存の入�
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/home/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
-  await page.getByRole("link", { name: /^提供者情報/ }).click();
-  const name = page.getByRole("textbox", { name: "掲載名", exact: true });
-  await expect(name).toBeVisible();
-  await expect(page.getByRole("region", { name: "通知", exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: /^通知の種類/ }).click();
+  const review = page.getByRole("switch", { name: "新しいレビュー", exact: true });
+  await expect(review).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "掲載名" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "カレンダー", exact: true })).toHaveCount(0);
-  await name.fill("編集中の提供者");
+  await review.uncheck();
   await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
   const leave = page.getByRole("dialog", { name: "保存していない変更があります", exact: true });
   await expect(leave).toBeVisible();
   await leave.getByRole("button", { name: "編集を続ける", exact: true }).click();
-  await expect(name).toHaveValue("編集中の提供者");
+  await expect(review).not.toBeChecked();
   await page.goBack();
   await expect(leave).toBeVisible();
   await leave.getByRole("button", { name: "編集を続ける", exact: true }).click();
-  await expect(name).toHaveValue("編集中の提供者");
+  await expect(review).not.toBeChecked();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
   await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
@@ -105,4 +105,19 @@ test("通知だけを開いた画面でも保存でき、他項目の非表示�
   await expect(review).not.toBeChecked();
   await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定", exact: true })).toBeVisible();
+});
+
+test("個人と団体のホストのプロフィールは設定から開ける", async ({ page }) => {
+  await page.goto("/host/auth/mock-login");
+  await page.waitForURL(/\/host\/home/);
+  for (const [id, kind] of [["sample-provider-kitchen", "個人"], ["sample-provider-studio", "団体・お店"]] as const) {
+    await page.goto(`/host/settings?providerId=${id}`);
+    await page.getByRole("link", { name: /^プロフィール/ }).click();
+    await expect(page).toHaveURL(`/host/profile?providerId=${id}`);
+    await expect(page.getByRole("heading", { name: "プロフィール", exact: true, level: 1 })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "見え方", exact: true })).toBeVisible();
+    await expect(page.getByRole("region", { name: "ホストのプロフィール" })).toContainText(kind);
+    const personCopy = page.getByText("個人のホストは、このプロフィールがあなたの紹介です。");
+    await expect(personCopy).toHaveCount(kind === "個人" ? 1 : 0);
+  }
 });

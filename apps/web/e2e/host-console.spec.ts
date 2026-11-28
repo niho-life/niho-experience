@@ -20,7 +20,7 @@ async function noHorizontalScroll(page: Page) {
 }
 
 /** The provider switch: the sidebar's chip on PC, the header's chip on phones. Only one is visible. */
-const PROVIDER_MENU = /提供者を切り替える|のメニュー/;
+const PROVIDER_MENU = /ホストを切り替える|のメニュー/;
 const providerMenu = (page: Page) => page.locator("summary:visible", { hasText: PROVIDER_MENU });
 
 /** The provider being shown, as the visible switch names it. */

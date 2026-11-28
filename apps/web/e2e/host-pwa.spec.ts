@@ -156,7 +156,7 @@ test("inside the app, a browser session is never used: the app signs in on its o
 
   await page.goto("/host/account");
   const device = page.getByRole("region", { name: "この端末" });
-  await expect(device.getByRole("group", { name: "アプリ" })).toHaveText("この端末ではアプリとして使っています。");
+  await expect(device.getByRole("group", { name: "ホーム画面に追加" })).toHaveText("この端末ではアプリとして使っています。");
   await page.getByRole("region", { name: "ログイン" }).getByRole("button", { name: "ログアウト" }).click();
   await page.waitForURL(/\/host\/launch$/);
   await expect(loginLink(page)).toHaveAttribute("href", "/host/auth/login?surface=app");
@@ -169,7 +169,7 @@ test("あなたのアカウント shows ログイン above この端末", async 
   const headings = await page.locator("main").getByRole("heading", { level: 2 }).allTextContents();
   expect(headings.indexOf("ログイン")).toBeGreaterThanOrEqual(0);
   expect(headings.indexOf("この端末")).toBeGreaterThan(headings.indexOf("ログイン"));
-  await expect(page.getByRole("region", { name: "この端末" }).getByRole("group", { name: "アプリ" })).not.toBeEmpty();
+  await expect(page.getByRole("region", { name: "この端末" }).getByRole("group", { name: "ホーム画面に追加" })).not.toBeEmpty();
 });
 
 test("/host/launch has no WCAG 2.2 AA violations, in a browser and inside the app", async ({ page }) => {
@@ -184,7 +184,7 @@ test("/host/launch has no WCAG 2.2 AA violations, in a browser and inside the ap
 
 // Push (#177 P2) in the preview: HOST_PUSH_ENABLED=true on this server; mock mode checks and answers, never stores or sends.
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
-const pushRow = (page: Page) => page.getByRole("region", { name: "この端末" }).getByRole("group", { name: "通知" });
+const pushRow = (page: Page) => page.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "この端末への通知" });
 
 /** A stand-in for the browser's Notification and PushManager; the subscription survives reloads in sessionStorage. */
 async function stubPush(page: Page) {
@@ -239,7 +239,7 @@ test.describe("通知 on an iPhone's browser tab", () => {
     await page.waitForURL(/\/host\/home$/);
     await page.goto("/host/account");
     await expect(pushRow(page)).toHaveText("ホーム画面に追加したアプリから通知を受け取れます。");
-    await expect(page.getByRole("region", { name: "この端末" })).toContainText("ロック画面には体験名・日時・人数だけを表示します。");
+    await expect(page.getByRole("region", { name: "通知", exact: true })).toContainText("ロック画面には体験名・日時・人数だけを表示します。");
   });
 });
 
@@ -252,13 +252,13 @@ test("通知 inside the app: on, checked again after a reload, a test, and off, 
   await page.goto("/host/account");
 
   const row = pushRow(page);
-  await row.getByRole("button", { name: "この端末で通知を受け取る" }).click();
-  await expect(row).toContainText("この端末に通知が届きます");
+  await row.getByRole("switch", { checked: false }).click();
+  await expect(row.getByRole("switch")).toBeChecked();
   expect(calls).toEqual(["POST /host/api/push-subscriptions"]);
 
   // On every visit the server says whether this device is still the host's.
   await page.reload();
-  await expect(row).toContainText("この端末に通知が届きます");
+  await expect(row.getByRole("switch")).toBeChecked();
   expect(calls.at(-1)).toBe("POST /host/api/push-subscriptions/status");
 
   await row.getByRole("button", { name: "テスト通知を送る" }).click();
@@ -266,8 +266,8 @@ test("通知 inside the app: on, checked again after a reload, a test, and off, 
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(results.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`)).toEqual([]);
 
-  await row.getByRole("button", { name: "この端末の通知を止める" }).click();
-  await expect(row.getByRole("button", { name: "この端末で通知を受け取る" })).toBeVisible();
+  await row.getByRole("switch", { checked: true }).click();
+  await expect(row.getByRole("switch", { checked: false })).toBeVisible();
   expect(calls).toEqual(["POST /host/api/push-subscriptions", "POST /host/api/push-subscriptions/status", "POST /host/api/push-subscriptions/test", "DELETE /host/api/push-subscriptions"]);
 });
 
@@ -278,17 +278,17 @@ test("VAPID 鍵が変わった端末はオンと表示せず、再登録でき�
   await page.waitForURL(/\/host\/home$/);
   await page.goto("/host/account");
   const row = pushRow(page);
-  await row.getByRole("button", { name: "この端末で通知を受け取る" }).click();
-  await expect(row).toContainText("この端末に通知が届きます");
+  await row.getByRole("switch", { checked: false }).click();
+  await expect(row.getByRole("switch")).toBeChecked();
 
   await page.evaluate(() => sessionStorage.setItem("e2e-push-subscription", JSON.stringify([1, 2, 3])));
   await page.reload();
-  await expect(row.getByRole("button", { name: "この端末で通知を受け取る" })).toBeVisible();
+  await expect(row.getByRole("switch", { checked: false })).toBeVisible();
   await expect(page.getByText("通知の鍵が更新されました。もう一度オンにしてください。")).toBeVisible();
   await expect(row).not.toContainText("この端末に通知が届きます");
 
-  await row.getByRole("button", { name: "この端末で通知を受け取る" }).click();
-  await expect(row).toContainText("この端末に通知が届きます");
+  await row.getByRole("switch", { checked: false }).click();
+  await expect(row.getByRole("switch")).toBeChecked();
 });
 
 test("ブラウザとサーバーの解除が両方失敗したらオンを維持して再試行を案内する", async ({ page }) => {
@@ -298,23 +298,23 @@ test("ブラウザとサーバーの解除が両方失敗したらオンを維�
   await page.waitForURL(/\/host\/home$/);
   await page.goto("/host/account");
   const row = pushRow(page);
-  await row.getByRole("button", { name: "この端末で通知を受け取る" }).click();
-  await expect(row).toContainText("この端末に通知が届きます");
+  await row.getByRole("switch", { checked: false }).click();
+  await expect(row.getByRole("switch")).toBeChecked();
 
   await page.evaluate(() => sessionStorage.setItem("e2e-push-unsubscribe-fails", "1"));
   const url = "**/host/api/push-subscriptions";
   await page.route(url, (route) => route.request().method() === "DELETE"
     ? route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' })
     : route.continue());
-  await row.getByRole("button", { name: "この端末の通知を止める" }).click();
-  await expect(row).toContainText("この端末に通知が届きます");
+  await row.getByRole("switch", { checked: true }).click();
+  await expect(row.getByRole("switch")).toBeChecked();
   await expect(page.getByText("通知を止められませんでした。もう一度お試しください。")).toBeVisible();
-  await expect(row.getByRole("button", { name: "この端末で通知を受け取る" })).toHaveCount(0);
+  await expect(row.getByRole("switch", { checked: false })).toHaveCount(0);
 
   await page.evaluate(() => sessionStorage.removeItem("e2e-push-unsubscribe-fails"));
   await page.unroute(url);
-  await row.getByRole("button", { name: "この端末の通知を止める" }).click();
-  await expect(row.getByRole("button", { name: "この端末で通知を受け取る" })).toBeVisible();
+  await row.getByRole("switch", { checked: true }).click();
+  await expect(row.getByRole("switch", { checked: false })).toBeVisible();
 });
 
 test("状態確認が失敗した場合は通知をオフと断定しない", async ({ page }) => {
@@ -324,13 +324,13 @@ test("状態確認が失敗した場合は通知をオフと断定しない", as
   await page.waitForURL(/\/host\/home$/);
   await page.goto("/host/account");
   const row = pushRow(page);
-  await row.getByRole("button", { name: "この端末で通知を受け取る" }).click();
-  await expect(row).toContainText("この端末に通知が届きます");
+  await row.getByRole("switch", { checked: false }).click();
+  await expect(row.getByRole("switch")).toBeChecked();
 
   await page.route("**/host/api/push-subscriptions/status", (route) => route.fulfill({ status: 503, contentType: "application/json", body: '{"error":"unavailable"}' }));
   await page.reload();
   await expect(row).toContainText("通知の状態を確認できません。");
   await expect(page.getByText("通知の状態を確認できません。通信を確認してページを再読み込みしてください。")).toBeVisible();
-  await expect(row.getByRole("button", { name: "この端末で通知を受け取る" })).toHaveCount(0);
-  await expect(row.getByRole("button", { name: "この端末の通知を止める" })).toHaveCount(0);
+  await expect(row.getByRole("switch", { checked: false })).toHaveCount(0);
+  await expect(row.getByRole("switch", { checked: true })).toHaveCount(0);
 });

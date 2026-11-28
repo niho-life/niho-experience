@@ -12,11 +12,11 @@ import { AccountAvatar } from "./ui";
  * ログイン: the NIHO account (or, with Experience host accounts, the address the host signs in with, and with the NIHO
  * account login the NIHO account it is bound to, Epic #591) and ログアウト (its form cannot sit inside a settings form).
  */
-export function AccountPanel({ session, niho = null }: { session: Pick<HostSession, "kind" | "displayName" | "iconUrl">; niho?: NihoAccountRowData | null }) {
+export function AccountPanel({ session, niho = null, plain = false }: { session: Pick<HostSession, "kind" | "displayName" | "iconUrl">; niho?: NihoAccountRowData | null; plain?: boolean }) {
   const account = { displayName: session.displayName, iconUrl: session.iconUrl };
   const experience = session.kind === "experience";
   return (
-    <FieldSection id="settings-account" title="ログイン">
+    <FieldSection id="settings-account" title="ログイン" plain={plain}>
       <FieldRow label={experience ? "ログインのメール" : "NIHO アカウント"} labelId="settings-account-label">
         <div role="group" aria-labelledby="settings-account-label" className="flex min-h-10 flex-wrap items-center gap-2.5">
           <AccountAvatar account={account} className="size-6 text-[0.75rem]" />
