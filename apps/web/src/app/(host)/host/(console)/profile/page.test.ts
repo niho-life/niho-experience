@@ -75,6 +75,7 @@ describe("host profile page", () => {
 
   it("shows host media editing to the owner on the profile page", async () => {
     state.overview.mockResolvedValue({ kind: "BUSINESS", displayName: "合成ホスト", state: { bioJa: "", bioEn: null } });
+    state.summaries.mockResolvedValue([]);
     const media = (await profileElements()).find((element) => element.type === HostProviderMediaForm);
     expect(media?.props).toMatchObject({ providerId: "provider-a", providerKind: "BUSINESS" });
   });
