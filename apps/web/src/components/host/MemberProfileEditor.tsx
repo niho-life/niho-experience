@@ -43,7 +43,16 @@ function sameText(a: MemberProfileText, b: MemberProfileText): boolean {
   return FIELDS.every(([field]) => (a[field]?.trim() || null) === b[field]);
 }
 
-export function MemberProfileEditor({ api, admin = false, changed }: { api: string; admin?: boolean; changed?: () => void }) {
+export type MemberProfilePreview = { name: string; role: string | null; photoUrl: string | null; photoAlt: string };
+
+export function MemberProfileEditor({ api, admin = false, changed, onPreview, legacyActionsOnly = false }: {
+  api: string;
+  admin?: boolean;
+  changed?: () => void;
+  onPreview?: (profile: MemberProfilePreview | null) => void;
+  /** Keep withdrawal and consent-revocation controls for profiles published before a host became personal. */
+  legacyActionsOnly?: boolean;
+}) {
   const [state, setState] = useState<MemberProfileState | null>(null);
   const [name, setName] = useState("");
   const [ja, setJa] = useState<MemberProfileText>(EMPTY);
@@ -68,6 +77,16 @@ export function MemberProfileEditor({ api, admin = false, changed }: { api: stri
   const dirty = name.trim() !== (saved?.name ?? "") || !sameText(ja, saved?.ja ?? EMPTY)
     || (!admin && JSON.stringify(outgoingEn) !== JSON.stringify(saved?.en ?? null)) || JSON.stringify(photo) !== JSON.stringify(saved?.photo ?? null);
   const canPublish = saved && !dirty && Boolean(saved.ja.intro) && saved.photoReady;
+
+  const previewReady = photo && saved?.photoReady;
+  useEffect(() => {
+    if (!onPreview) return;
+    onPreview(state && name.trim() ? {
+      name, role: ja.role,
+      photoUrl: photo && previewReady ? `${api}/photo?assetId=${encodeURIComponent(photo.assetId)}` : null,
+      photoAlt: photo?.alt ?? "",
+    } : null);
+  }, [api, ja.role, name, onPreview, photo, previewReady, state]);
 
   function replaceForm(next: MemberProfileState) {
     setState(next);
@@ -142,6 +161,32 @@ export function MemberProfileEditor({ api, admin = false, changed }: { api: stri
     <option value="">選択してください</option><option value="ORAL">口頭</option><option value="WRITTEN">書面</option>
   </select></label>;
 
+  if (legacyActionsOnly) {
+    if (busy && !state) return null;
+    if (!state || (!publication && !permission)) return feedback ? <div className="space-y-2">
+      <p role={feedback.error ? "alert" : "status"} className={`text-sm ${feedback.error ? "text-danger" : "text-ink-soft"}`}>{feedback.text}</p>
+      {!busy && !state ? <button type="button" className={consoleButtonClass("secondary", "sm")} onClick={() => { setBusy(true); setReload((count) => count + 1); }}>再読み込み</button> : null}
+    </div> : null;
+    return <details className="border-t border-line pt-3">
+      <summary className="cursor-pointer text-sm font-bold">以前のメンバープロフィール</summary>
+      <div className="space-y-3 py-3">
+        {publication ? <>
+          <p className="text-sm text-ink-soft">{publication.visible ? "以前のメンバープロフィールを公開中です。" : "以前のメンバープロフィールは現在表示されていません。"}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy || requiresReload} onClick={() => withdraw(false)}>公開を取り下げる</button>
+            <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy || requiresReload} onClick={() => withdraw(true)}>写真の掲載同意を取り下げる</button>
+          </div>
+        </> : null}
+        {permission ? <div>
+          <p className="text-sm text-ink-soft">事務局による代理入力を許可しています。</p>
+          <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy || requiresReload} onClick={() => void update({ action: "proxyPermission", granted: false }, "代理入力の許可を取り下げました。")}>代理入力の許可を取り下げる</button>
+        </div> : null}
+        {feedback ? <p role={feedback.error ? "alert" : "status"} className={`text-sm ${feedback.error ? "text-danger" : "text-moss"}`}>{feedback.text}</p> : null}
+        {!busy && (requiresReload || !state) ? <button type="button" className={consoleButtonClass("secondary", "sm")} onClick={() => { setBusy(true); setReload((count) => count + 1); }}>再読み込み</button> : null}
+      </div>
+    </details>;
+  }
+
   return <div className="space-y-4">
     {busy && !state ? <p role="status" className="text-sm text-muted">読み込み中です…</p> : null}
     {state ? <>
@@ -172,7 +217,7 @@ export function MemberProfileEditor({ api, admin = false, changed }: { api: stri
               {file ? <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={!rights} onClick={uploadPhoto}>写真をアップロードする</button> : null}
             </div> : <p className="text-sm text-muted">下書きを保存すると、写真を追加できます。</p>}
           </div>
-          {!admin ? <details open={en ? true : undefined} className="rounded-xl border border-line p-3">
+          {!admin ? <details open={en ? true : undefined} className="border-t border-line pt-3">
             <summary className="cursor-pointer text-sm font-bold">英語版（任意）</summary>
             <div className="mt-3 space-y-3">
               <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={!ja.intro?.trim()} onClick={() => { if (!en || window.confirm("今の英語の入力を翻訳案で置き換えますか？")) void askTranslation(); }}>日本語から英語案を作る</button>
@@ -188,7 +233,7 @@ export function MemberProfileEditor({ api, admin = false, changed }: { api: stri
             {saved ? <span className="text-xs text-muted">最終編集 {saved.updatedBy.kind === "ADMIN" ? "事務局" : "本人"}・{new Date(saved.updatedBy.at).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" })}</span> : null}
           </div>
         </fieldset>
-        {canPublish ? <fieldset disabled={busy || requiresReload} className="space-y-2 rounded-xl border border-line p-3">
+        {canPublish ? <fieldset disabled={busy || requiresReload} className={admin ? "space-y-2 rounded-xl border border-line p-3" : "space-y-2 border-t border-line py-3"}>
           <legend className="px-1 text-sm font-bold">{admin ? "現在の下書きを代理公開" : "現在の下書きを公開"}</legend>
           {admin && !saved.pendingConsent ? methodSelect : null}
           {!admin || !saved.pendingConsent ? <>

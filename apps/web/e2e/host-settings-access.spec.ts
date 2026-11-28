@@ -10,7 +10,10 @@ test.beforeAll(async () => {
   const result = await build({
     configFile: false, envDir: false, logLevel: "error",
     root: fileURLToPath(new URL("..", import.meta.url)),
-    resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } },
+    resolve: { alias: {
+      "@": fileURLToPath(new URL("../src", import.meta.url)),
+      "next/image": fileURLToPath(new URL("./fixtures/host-settings-image.ts", import.meta.url)),
+    } },
     define: { "process.env.NODE_ENV": JSON.stringify("development") },
     build: {
       lib: { entry: fileURLToPath(new URL("./fixtures/host-settings-client.tsx", import.meta.url)), name: "HostSettingsTest", formats: ["iife"] },
@@ -183,4 +186,56 @@ test("a list begun before adding a member cannot roll back the successful team r
   } finally {
     release();
   }
+});
+
+test("団体のスタッフは自分のプロフィールだけを公開・撤回できる", async ({ page }) => {
+  const errors = await mountHarness(page);
+  const draft = {
+    name: "合成の本人", ja: { role: "案内役", area: null, quote: null, intro: "合成の紹介です。" }, en: null,
+    version: 1, photo: { assetId: "sample-photo", alt: "合成の写真", credit: null }, photoReady: true,
+    updatedBy: { kind: "MEMBER", id: "sample-member", at: "2026-01-01T00:00:00Z" }, pendingConsent: null,
+  };
+  const publication = { id: "sample-publication", version: 1, name: draft.name, visible: true, english: false };
+  const actions: string[] = [];
+  await page.route(`${ORIGIN}/host/api/member-profiles/provider-a`, async (route) => {
+    const request = route.request();
+    if (request.method() === "GET") return route.fulfill({ json: { draft, publication: null, proxyPermission: null } });
+    const body = request.postDataJSON() as { action: string };
+    actions.push(body.action);
+    return route.fulfill({ json: { draft, publication: body.action === "publish" ? publication : null, proxyPermission: null } });
+  });
+  await page.route(`${ORIGIN}/host/api/member-profiles/provider-a/photo?*`, (route) => route.fulfill({ status: 204 }));
+  await page.evaluate(() => window.mountHostProfile(false, "BUSINESS"));
+  const host = page.getByRole("region", { name: "ホストのプロフィール" });
+  await expect(host).toContainText("公開中の合成紹介");
+  await expect(host.getByRole("textbox")).toHaveCount(0);
+  const own = page.getByRole("region", { name: "あなたのプロフィール" });
+  await expect(own.getByRole("textbox", { name: "掲載する名前" })).toHaveValue(draft.name);
+  await expect(page.getByRole("region", { name: "見え方" })).toContainText(draft.name);
+  await own.getByRole("textbox", { name: "掲載する名前" }).fill("書きかけの名前");
+  await expect(page.getByRole("region", { name: "見え方" })).toContainText("書きかけの名前");
+  await own.getByRole("textbox", { name: "掲載する名前" }).fill(draft.name);
+  await own.getByLabel("この下書きの内容を体験ページなどに公開することに同意します。").check();
+  await own.getByLabel("この写真を掲載することに同意します。").check();
+  await own.getByRole("button", { name: "同意して公開する" }).click();
+  await expect(own.getByText("プロフィールを公開しました。")).toBeVisible();
+  page.once("dialog", (dialog) => dialog.accept());
+  await own.getByRole("button", { name: "公開を取り下げる" }).click();
+  await expect(own.getByText("公開を取り下げました。")).toBeVisible();
+  await expect(page.getByRole("region", { name: "ほかのメンバー" })).toContainText("公開前のメンバー");
+  expect(actions).toEqual(["publish", "withdraw"]);
+  expect(errors).toEqual([]);
+});
+
+test("個人のホストの紹介文が見え方に反映される", async ({ page }) => {
+  const errors = await mountHarness(page);
+  await page.route(`${ORIGIN}/host/api/host-bio?*`, (route) => route.fulfill({ json: {
+    consentVersion: "host-bio-save-publishes-v2",
+    hostBio: { version: 1, bioJa: "公開中の合成紹介", bioEn: null, englishConfirmed: false, consentVersion: "host-bio-save-publishes-v2", updatedAtUtc: "2026-01-01T00:00:00.000Z" },
+  } }));
+  await page.evaluate(() => window.mountHostProfile(true, "PERSON"));
+  await page.getByRole("textbox", { name: "紹介文", exact: true }).fill("書きかけの紹介文");
+  await expect(page.getByRole("region", { name: "見え方" })).toContainText("書きかけの紹介文");
+  await expect(page.getByRole("region", { name: "あなたのプロフィール" })).toHaveCount(0);
+  expect(errors).toEqual([]);
 });

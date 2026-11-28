@@ -85,6 +85,7 @@ export async function listExperienceHostProviders(session: ExperienceHostSession
     legacyProviderId: membership.legacyProviderId ?? "",
     displayName: membership.displayName,
     memberRole: membership.memberRole,
+    ...(membership.singleMember === undefined ? {} : { singleMember: membership.singleMember }),
     nihoUserId: session.hostAccountId,
   })));
 }

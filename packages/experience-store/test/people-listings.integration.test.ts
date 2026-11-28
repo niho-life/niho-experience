@@ -55,7 +55,11 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
       await product("public-product", true);
       await assert.rejects(profiles.save(editor, draft("編集者")), StoreAccessDeniedError);
       await assert.rejects(list(editor, "editor-person"), StoreValidationError);
+      await assert.rejects(profiles.listOtherMemberSummaries(editor), StoreAccessDeniedError);
+      await assert.rejects(profiles.listOtherMemberSummaries({ ...owner, memberId: "other-host" }), StoreAccessDeniedError);
       const initial = await profiles.save(cohost, draft("名前"));
+      assert.deepEqual(await profiles.listOtherMemberSummaries(owner), [{ name: "名前", visible: false }]);
+      assert.deepEqual(await profiles.listOtherMemberSummaries(cohost), [{ name: null, visible: false }]);
       const withPhoto = await photo(cohost, initial.draft!.version);
       const photoId = withPhoto.draft!.photo!.assetId;
       const listed = await list(cohost, "member-person");
@@ -66,6 +70,7 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
       await assert.rejects(profiles.publish(cohost, withPhoto.draft!.version, false), StoreValidationError);
 
       const publishedJa = await profiles.publish(cohost, withPhoto.draft!.version, true);
+      assert.deepEqual(await profiles.listOtherMemberSummaries(owner), [{ name: "名前", visible: true }]);
       assert.equal((await people.getPublicBySlug("member-person"))?.name, "名前");
       assert.ok(await publications.getPublicProviderMediaAsset(photoId));
       assert.equal(await publications.getPublicProviderMediaAsset(photoId, false), null);
@@ -79,6 +84,7 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
 
       const updated = await profiles.save(cohost, { name: "更新した名前", ja: JA, en: EN, photo: withPhoto.draft!.photo, expectedVersion: withPhoto.draft!.version });
       assert.equal(updated.publication?.id, publishedJa.publication?.id);
+      assert.deepEqual(await profiles.listOtherMemberSummaries(owner), [{ name: "名前", visible: true }]);
       assert.equal((await people.getPublicBySlug("member-person"))?.name, "名前");
       assert.deepEqual(await profiles.listPublicForExperience("public-product", "en"), []);
       const publishedEn = await profiles.publish(cohost, updated.draft!.version, true);
@@ -95,6 +101,7 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
       assert.equal(await publications.getPublicProviderMediaAsset(photoId), null);
       await db.pool.query("UPDATE provider_memberships SET active=true WHERE provider_id=$1 AND niho_user_id=$2", [cohost.providerId, cohost.memberId]);
       await profiles.withdraw(cohost, publishedEn.publication!.id, true);
+      assert.deepEqual(await profiles.listOtherMemberSummaries(owner), [{ name: "更新した名前", visible: false }]);
       assert.deepEqual(await people.listPublic(), []);
       assert.deepEqual(await profiles.listPublicForExperience("public-product", "ja"), []);
       assert.deepEqual(await profiles.listPublicForExperience("public-product", "en"), []);

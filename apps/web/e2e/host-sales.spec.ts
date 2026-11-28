@@ -11,11 +11,11 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const isDesktop = (projectName: string) => projectName === "host-desktop";
 const menu = (page: Page) => page.getByRole("navigation", { name: "ホストのメニュー" });
-const PROVIDER_MENU = /提供者を切り替える|のメニュー/;
+const PROVIDER_MENU = /ホストを切り替える|のメニュー/;
 const monthNav = (page: Page) => page.getByRole("navigation", { name: "表示する月" });
 const summary = (page: Page, month: string) => page.getByRole("region", { name: `${month}の集計` });
 const lines = (page: Page, month: string) => page.getByRole("region", { name: `${month}の明細` });
-const providerPanel = (page: Page) => page.getByRole("region", { name: "提供者情報" });
+const providerPanel = (page: Page) => page.getByRole("region", { name: "掲載情報" });
 const payoutPanel = (page: Page) => page.getByRole("region", { name: "売上受取口座" });
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 /** A number of the month: the value next to its label. */
@@ -136,7 +136,7 @@ test("an editor cannot open sales or the payout account", async ({ page }, testI
   await expect(provider.getByRole("link", { name: "販売者情報を確認・編集" })).toHaveCount(0);
   await expect(provider).toContainText("販売者情報はオーナーが管理します。");
   await expect(provider.getByRole("button", { name: "審査を申請" })).toHaveCount(0);
-  await expect(provider).toContainText("提供者規約");
+  await expect(provider).toContainText("掲載に関する規約");
   await expect(payoutPanel(page)).toHaveCount(0);
 });
 
@@ -144,7 +144,7 @@ test("a new provider: registered through NIHO, led from 売上 to its payout acc
   await signIn(page, "?mock=empty");
   await page.getByRole("link", { name: "提供者として登録" }).click();
   await page.waitForURL(/\/host\/register$/);
-  await page.getByRole("radio", { name: "店舗・事業者" }).check();
+  await page.getByRole("radio", { name: "団体・お店" }).check();
   await page.getByRole("textbox", { name: "掲載名" }).fill("合成スタジオ");
   await page.getByRole("checkbox", { name: /提供者規約に同意します/ }).check();
   await expect(page.getByRole("textbox", { name: "特商法表示 URL" })).toHaveCount(0);
@@ -159,7 +159,7 @@ test("a new provider: registered through NIHO, led from 売上 to its payout acc
   const provider = providerPanel(page);
   const payout = payoutPanel(page);
   await expect(provider.getByRole("group", { name: "販売者表示" })).toBeVisible();
-  await expect(provider).toContainText("提供者規約");
+  await expect(provider).toContainText("掲載に関する規約");
   await expect(provider).toContainText("同意済み");
   await expect(provider.getByRole("button", { name: "審査を申請" })).toHaveCount(0);
   await expect(provider).not.toContainText("審査");
@@ -203,12 +203,12 @@ test("提供者情報: preview saves an ordinary change without review", async (
   await expect(provider.getByRole("textbox", { name: "特商法表示 URL" })).toHaveCount(0);
   await expect(provider.getByRole("link", { name: "販売者情報を確認・編集" })).toHaveAttribute("href", "/host/seller?providerId=sample-provider-kitchen");
   await expect(provider.getByRole("group", { name: "販売者表示" })).not.toContainText("準備中");
-  await expect(provider).toContainText("提供者規約");
+  await expect(provider).toContainText("掲載に関する規約");
   await expect(provider).toContainText("同意済み");
 
   await displayName.fill("  合成の提供者  ");
   await save.click();
-  await expect(page.getByRole("dialog", { name: /提供者情報/ })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: /掲載情報/ })).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
   // What the preview kept for this request: the words without the spaces around them.
   await expect(displayName).toHaveValue("合成の提供者");

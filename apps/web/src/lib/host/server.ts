@@ -223,6 +223,7 @@ export async function loadHostProvidersFresh(): Promise<ProvidersLoad> {
         legacyProviderId: provider.id,
         displayName: provider.displayName,
         memberRole: session.mockScenario === "cohost" && provider.id === "sample-provider-kitchen" ? "COHOST" as const : provider.memberRole,
+        singleMember: provider.memberRole === "OWNER" && session.mockScenario !== "cohost",
         nihoUserId: identityResult.data.nihoUserId,
         kind: provider.kind,
         bio: provider.bio,
@@ -249,6 +250,7 @@ export async function loadHostProvidersFresh(): Promise<ProvidersLoad> {
       legacyProviderId: member.legacyProviderId,
       displayName: member.providerDisplayName,
       memberRole: member.memberRole,
+      ...(member.singleMember === undefined ? {} : { singleMember: member.singleMember }),
       nihoUserId: identityResult.data.nihoUserId,
     })));
     return { status: "ok", nihoUserId: identityResult.data.nihoUserId, providers };

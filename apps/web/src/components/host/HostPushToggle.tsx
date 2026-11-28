@@ -184,22 +184,18 @@ export function HostPushToggle({ labelId, vapidPublicKey }: { labelId: string; v
   let content = null;
   if (availability && availability !== "available") content = <p className="text-ink-soft">{UNAVAILABLE_TEXT[availability]}</p>;
   else if (availability === "available" && state === "unknown") content = <span>通知の状態を確認できません。</span>;
-  else if (availability === "available" && state === "off") {
-    content = (
-      <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy} onClick={() => void turnOn()}>
-        この端末で通知を受け取る
-      </button>
-    );
-  } else if (availability === "available" && state === "on") {
+  else if (availability === "available" && (state === "off" || state === "on")) {
+    const checked = state === "on";
     content = (
       <>
-        <span>この端末に通知が届きます</span>
-        <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy} onClick={() => void sendTest()}>
+        <button type="button" role="switch" aria-checked={checked} aria-labelledby={labelId} disabled={busy}
+          onClick={() => void (checked ? turnOff() : turnOn())}
+          className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-line-strong bg-line p-0.5 transition-colors aria-checked:border-moss aria-checked:bg-moss disabled:opacity-50">
+          <span aria-hidden className={`size-[18px] rounded-full bg-canvas shadow-sm transition-transform ${checked ? "translate-x-[18px]" : ""}`} />
+        </button>
+        {checked ? <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy} onClick={() => void sendTest()}>
           テスト通知を送る
-        </button>
-        <button type="button" className={consoleButtonClass("ghost", "sm")} disabled={busy} onClick={() => void turnOff()}>
-          この端末の通知を止める
-        </button>
+        </button> : null}
       </>
     );
   }
@@ -212,7 +208,7 @@ export function HostPushToggle({ labelId, vapidPublicKey }: { labelId: string; v
       <p role="status" className="text-[0.8125rem] text-ink-soft empty:hidden">
         {notice}
       </p>
-      <p className="text-xs leading-normal text-muted">届く通知の種類は「通知」の設定に従います。ロック画面には体験名・日時・人数だけを表示します。</p>
+      <p className="text-xs leading-normal text-muted">届く通知の種類はホストの「通知の種類」の設定に従います。ロック画面には体験名・日時・人数だけを表示します。</p>
     </div>
   );
 }
