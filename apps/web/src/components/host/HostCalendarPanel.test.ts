@@ -42,6 +42,8 @@ describe("HostLiveCalendarPanel", () => {
     expect(fresh).toContain("接続中 予定がある時間は予約を受け付けません");
     expect(fresh).toContain("接続を切る");
     expect(fresh).toContain("空きの確認");
+    expect(fresh).toContain("空き確認に使うカレンダー");
+    expect(fresh).toContain("カレンダーを読み込んでいます");
     expect(fresh).toContain("最後に確かめた時刻 11月1日 10:05");
     const failing = panel(live({ google: connected, googleSync: { lastCheckedAt: "2026-11-01T10:05", failing: true } }));
     expect(failing).toContain(`text-warn">${GOOGLE_SYNC_FAILING_TEXT}`);

@@ -1,10 +1,12 @@
-import { isValidElement, type ReactNode } from "react";
+import { createElement, isValidElement, type ReactElement, type ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { HostProviderMediaForm } from "@/components/host/HostProviderMediaForm";
 import { HostProfileWorkspace } from "@/components/host/HostProfileWorkspace";
 import HostProfilePage from "./page";
 
 const state = vi.hoisted(() => ({
   role: "OWNER",
+  providerKind: "BUSINESS",
   providerNotFound: false,
   overview: vi.fn(),
   summaries: vi.fn(),
@@ -12,7 +14,7 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/host/data", () => ({
   hostPageContext: async () => ({
-    provider: { id: "provider-a", displayName: "合成ホスト", nihoUserId: "member-a", memberRole: state.role },
+    provider: { id: "provider-a", kind: state.providerKind, displayName: "合成ホスト", nihoUserId: "member-a", memberRole: state.role },
     providerNotFound: state.providerNotFound,
   }),
 }));
@@ -21,24 +23,28 @@ vi.mock("@/lib/experience/store-server", () => ({
   providerHostBioRepository: () => ({ getConsoleOverview: state.overview }),
   memberProfileRepository: () => ({ listOtherMemberSummaries: state.summaries }),
 }));
+vi.mock("@/components/host/HostProviderMediaForm", () => ({
+  HostProviderMediaForm: (props: Record<string, unknown>) => createElement("div", { ...props, "data-form": "media" }),
+}));
+vi.mock("@/components/host/HostSettingsBackLink", () => ({ HostSettingsBackLink: () => null }));
+vi.mock("@/components/host/ui", () => ({
+  HostPageBody: ({ children }: { children: ReactNode }) => createElement("main", null, children),
+  PageHead: ({ title }: { title: string }) => createElement("h1", null, title),
+}));
 
-function workspaceProps(node: ReactNode): Record<string, unknown> | null {
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      const props = workspaceProps(child);
-      if (props) return props;
-    }
-  }
-  if (!isValidElement<Record<string, unknown>>(node)) return null;
-  return node.type === HostProfileWorkspace ? node.props : workspaceProps(node.props.children as ReactNode);
+function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
+  if (Array.isArray(node)) return node.flatMap(elements);
+  if (!isValidElement<Record<string, unknown>>(node)) return [];
+  return [node, ...elements(node.props.children as ReactNode)];
 }
 
-async function openProfile() {
-  return workspaceProps(await HostProfilePage({ searchParams: Promise.resolve({ providerId: "provider-a" }) }));
+async function profileElements() {
+  return elements(await HostProfilePage({ searchParams: Promise.resolve({ providerId: "provider-a" }) }));
 }
 
 beforeEach(() => {
   state.role = "OWNER";
+  state.providerKind = "BUSINESS";
   state.providerNotFound = false;
   state.overview.mockReset();
   state.summaries.mockReset();
@@ -46,25 +52,45 @@ beforeEach(() => {
 
 describe("host profile page", () => {
   it("loads a personal host without reading member summaries", async () => {
+    state.providerKind = "INDIVIDUAL";
     state.overview.mockResolvedValue({ kind: "PERSON", displayName: "公開する名前", state: { bioJa: "現在の紹介文", bioEn: null } });
-    expect(await openProfile()).toMatchObject({ kind: "PERSON", name: "公開する名前", editable: true, initialBio: { bioJa: "現在の紹介文" } });
+    const tree = await profileElements();
+    const workspace = tree.find((element) => element.type === HostProfileWorkspace);
+    expect(workspace?.props).toMatchObject({ kind: "PERSON", name: "公開する名前", editable: true, initialBio: { bioJa: "現在の紹介文" } });
     expect(state.summaries).not.toHaveBeenCalled();
   });
 
-  it("lets staff read only the confirmed host bio and loads member summaries for the current host", async () => {
+  it("lets staff read the confirmed host bio and loads summaries for the current host", async () => {
     state.role = "COHOST";
     state.overview.mockResolvedValue({ kind: "BUSINESS", state: { bioJa: "現在の紹介文", bioEn: "Unconfirmed", englishConfirmed: false } });
     state.summaries.mockResolvedValue([{ name: "合成メンバー", visible: true }]);
-    expect(await openProfile()).toMatchObject({
+    const tree = await profileElements();
+    const workspace = tree.find((element) => element.type === HostProfileWorkspace);
+    expect(workspace?.props).toMatchObject({
       kind: "BUSINESS", editable: false, live: true, summaries: [{ name: "合成メンバー", visible: true }],
       initialBio: { bioJa: "現在の紹介文", bioEn: "" },
     });
     expect(state.summaries).toHaveBeenCalledWith({ providerId: "provider-a", memberId: "member-a" });
   });
 
+  it("shows host media editing to the owner on the profile page", async () => {
+    state.overview.mockResolvedValue({ kind: "BUSINESS", displayName: "合成ホスト", state: { bioJa: "", bioEn: null } });
+    const media = (await profileElements()).find((element) => element.type === HostProviderMediaForm);
+    expect(media?.props).toMatchObject({ providerId: "provider-a", providerKind: "BUSINESS" });
+  });
+
+  it("does not show host media editing to a non-owner", async () => {
+    state.role = "EDITOR";
+    const tree = await profileElements();
+    expect(tree.some((element) => element.type === HostProviderMediaForm)).toBe(false);
+    expect(state.overview).not.toHaveBeenCalled();
+  });
+
   it("does not load another host's profile through the selected host fallback", async () => {
     state.providerNotFound = true;
-    expect(await openProfile()).toBeNull();
+    const tree = await profileElements();
+    expect(tree.some((element) => element.type === HostProfileWorkspace)).toBe(false);
+    expect(tree.some((element) => element.type === HostProviderMediaForm)).toBe(false);
     expect(state.overview).not.toHaveBeenCalled();
     expect(state.summaries).not.toHaveBeenCalled();
   });

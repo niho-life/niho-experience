@@ -61,6 +61,30 @@ export async function refreshResourceGoogleOwnerSnapshot(pool: Pool, actor: Host
   }
 }
 
+/** Refreshes the OWNER's single provider-wide busy-calendar choice list without the resource-calendar feature flag. */
+export async function refreshProviderGoogleBusyCalendarSnapshot(pool: Pool, actor: HostActor) {
+  const runtime = googleRuntimeConfig();
+  const snapshot = await connection(pool, actor.providerId);
+  const repository = new ResourceGoogleRepository(pool);
+  if (!snapshot) return repository.providerBusyCalendarSnapshot(actor);
+  if (!runtime) throw new StoreConflictError("Google connection is unavailable.");
+  const refreshToken = openGoogleRefreshToken(runtime.key, actor.providerId, snapshot.encrypted_refresh_token);
+  const token = await refreshGoogleToken(runtime.google, refreshToken, snapshot.granted_scopes);
+  if (token.refreshToken) {
+    await pool.query(
+      `UPDATE provider_google_connections c SET encrypted_refresh_token=$3,updated_at=clock_timestamp()
+        WHERE c.provider_id=$1 AND c.connection_generation=$2 AND EXISTS (SELECT 1 FROM provider_memberships m
+          WHERE m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id AND m.active=true AND m.role='OWNER')`,
+      [actor.providerId, snapshot.connection_generation, sealGoogleRefreshToken(runtime.key, actor.providerId, token.refreshToken)],
+    );
+  }
+  const calendars = await listGoogleCalendars(runtime.google, token.accessToken);
+  await repository.replaceCalendarInventory(actor, {
+    connectionGeneration: Number(snapshot.connection_generation), calendars, fetchedAtUtc: new Date().toISOString(),
+  });
+  return repository.providerBusyCalendarSnapshot(actor);
+}
+
 /**
  * Who reads the due resources: the OTA worker (Studio, through /internal/ota/v1/google-sync, with its account
  * assignment re-checked after the external call) or the Google busy job that Cloud Scheduler runs on this server (#238).

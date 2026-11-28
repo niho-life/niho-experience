@@ -134,7 +134,7 @@ export { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
 export { ResourceGoogleRepository } from "./resource-google.ts";
 export { GoogleBookingCalendarEvents } from "./google-booking-calendar.ts";
 export type { BookingCalendarOutcome, BookingCalendarWork } from "./google-booking-calendar.ts";
-export type { ResourceGoogleOwnerSnapshot, ResourceGoogleSetting } from "./resource-google.ts";
+export type { ProviderGoogleBusyCalendarSnapshot, ResourceGoogleOwnerSnapshot, ResourceGoogleSetting } from "./resource-google.ts";
 export { ProductOperatorRepository } from "./product-operators.ts";
 export type { CreatedProductOperatorInvitation, CreateProductOperatorInvitationInput, PreparedProductOperatorInvitation, ProductOperatorAdminActor, ProductOperatorAdminSnapshot } from "./product-operators.ts";
 export type { InventoryAvailability, InventoryEvaluationRequest, InventoryOccupancySnapshot } from "./inventory.ts";

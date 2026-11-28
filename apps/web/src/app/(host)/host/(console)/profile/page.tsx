@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { HostProfileWorkspace } from "@/components/host/HostProfileWorkspace";
 import { HostProviderRequiredNotice } from "@/components/host/HostProviderRequired";
+import { HostProviderMediaForm } from "@/components/host/HostProviderMediaForm";
 import { HostSettingsBackLink } from "@/components/host/HostSettingsBackLink";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext } from "@/host/data";
@@ -14,6 +15,7 @@ export default async function HostProfilePage({ searchParams }: { searchParams: 
   if (!context) return null;
   const { provider, providerNotFound } = context;
   const live = config.experienceHostPublicationApiEnabled && config.apiMode === "http";
+  const editable = provider?.memberRole === "OWNER" && !providerNotFound && live;
 
   async function profile() {
     if (!provider || providerNotFound) return <HostProviderRequiredNotice />;
@@ -39,5 +41,6 @@ export default async function HostProfilePage({ searchParams }: { searchParams: 
     <PageHead title="プロフィール" />
     <p className="-mt-1.5 mb-5 text-ink-soft">旅行者に見せる紹介です。体験ページの「ホスト」の欄に出ます。</p>
     {await profile()}
+    {editable && provider ? <HostProviderMediaForm key={`media-${provider.id}`} providerId={provider.id} providerKind={provider.kind} /> : null}
   </HostPageBody>;
 }
