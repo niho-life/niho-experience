@@ -67,8 +67,13 @@ export async function runSupportPayoutMonth(deps: MonthlyPayoutJobDependencies, 
     const ids = await deps.statements.listEarlierSendIds(month, after, now);
     for (const id of ids) {
       try {
-        const payout = await deps.payout(id, { create: false });
+        // Every earlier command has already reached its target date. The bank runner can start a Payout only from a confirmed
+        // Transfer with no Payout claim; an existing or uncertain Payout always takes its read-only reconciliation path.
+        const payout = await deps.payout(id, { create: true });
+        if (payout.kind === "submitted") counts.payoutsSubmitted += 1;
         if (payout.kind === "observed" || payout.kind === "confirmed") counts.olderReconciled += 1;
+        if (payout.kind === "waiting" || payout.kind === "in_flight" || payout.kind === "busy") counts.waiting += 1;
+        if (payout.kind !== "confirmed") counts.pastDue += 1;
         if (payout.kind === "review" || payout.kind === "review_required") counts.attention += 1;
       } catch (error) {
         if (error instanceof StoreConflictError) counts.attention += 1;

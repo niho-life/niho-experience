@@ -56,7 +56,7 @@
 ### stg の月次実行
 
 - migration 0104〜0106 を先に適用する。月次送金の起動スイッチは `STG_NIHO_SUPPORT_PAYOUT_JOB_ENABLED=true`。NIHOサポートの受付・受取口座の登録、Stripeのテストキーが有効なstgで使う。
-- Cloud Schedulerから `POST /internal/experience-support-payouts/v1/run` を呼ぶ。Experienceジョブ用サービスアカウントで、同エンドポイントの完全なURLをOIDC audienceに指定する。日次実行で前月開催分を処理し、前月より前に始めた送金の結果不明や未確定の着金もStripeへ照会する。
+- Cloud Schedulerから `POST /internal/experience-support-payouts/v1/run` を呼ぶ。Experienceジョブ用サービスアカウントで、同エンドポイントの完全なURLをOIDC audienceに指定する。日次実行で前月開催分を処理し、前月より前に始めた送金も照会し、Transferが済んで銀行Payoutが未開始ならその処理を続ける。
 - 受入では合成ホストの受取専用Express、テスト決済とテスト残高を用意する。月次Transferの資金だけを確認できる日本円残高から銀行Payoutを作成する。残高不足や別の入金が混ざる場合は事務局が照合する。
 - 停止は当該Cloud Schedulerジョブの停止またはスイッチのOFFで行う。再開時は、前回のDBとStripeの照会結果を読み、結果不明と支払確定後の差異を確認する。再実行では同じ月次コマンドとStripeの既存記録を使う。本番開放は #712。
 

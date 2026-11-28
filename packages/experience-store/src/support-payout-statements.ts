@@ -449,7 +449,7 @@ export class SupportPayoutStatements {
          JOIN experience_support_payout_transfers t ON t.command_id=c.id
         WHERE c.payout_month < $1::date AND ($2::uuid IS NULL OR c.id > $2::uuid)
           AND (t.status IN ('SUBMITTING','RESULT_UNKNOWN')
-            OR (t.status='TRANSFERRED' AND (t.payout_status IN ('SUBMITTING','RESULT_UNKNOWN','PENDING','IN_TRANSIT')
+            OR (t.status='TRANSFERRED' AND (t.payout_status IS NULL OR t.payout_status IN ('SUBMITTING','RESULT_UNKNOWN','PENDING','IN_TRANSIT')
               OR (t.payout_status='PAID' AND (t.payout_arrived_at IS NULL OR t.payout_stripe_paid_at >= $3::timestamptz - INTERVAL '14 days')))))
         ORDER BY c.id LIMIT 20`, [month, after, now.toISOString()],
     );

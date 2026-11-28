@@ -325,6 +325,7 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       // Reconciled: Stripe has the Transfer.
       const transferred = await statements.recordTransfer(command.id, { kind: "TRANSFERRED", stripeTransferRef: "tr_SupportPayout01", transferredAtUtc: new Date().toISOString() });
       assert.deepEqual([transferred.status, transferred.stripeTransferRef, transferred.payoutStatus, transferred.payoutArrivedAtUtc], ["TRANSFERRED", "tr_SupportPayout01", null, null]);
+      assert.deepEqual(await statements.listEarlierSendIds(nextMonth(month), null, LATER), [command.id], "a Transfer without a bank Payout remains visible after the next month closes");
       // The same answer again is the same state; another Transfer is refused.
       assert.equal((await statements.recordTransfer(command.id, { kind: "TRANSFERRED", stripeTransferRef: "tr_SupportPayout01", transferredAtUtc: new Date().toISOString() })).status, "TRANSFERRED");
       await assert.rejects(statements.recordTransfer(command.id, { kind: "TRANSFERRED", stripeTransferRef: "tr_SupportPayout02", transferredAtUtc: new Date().toISOString() }), StoreConflictError);

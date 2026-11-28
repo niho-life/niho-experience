@@ -35,11 +35,11 @@ describe("monthly support payout job", () => {
     expect(s.payout).toHaveBeenLastCalledWith("command-host-b", { create: true });
   });
 
-  it("only reconciles prior commands after the month boundary", async () => {
+  it("continues earlier bank payouts without making a new Stripe Transfer", async () => {
     const s = setup();
     s.statements.listEarlierSendIds.mockResolvedValueOnce(["earlier-command"]);
-    await s.run("2026-08-06T15:00:00.000Z");
-    expect(s.payout).toHaveBeenLastCalledWith("earlier-command", { create: false });
+    await expect(s.run("2026-08-06T15:00:00.000Z")).resolves.toMatchObject({ payoutsSubmitted: 3, pastDue: 1 });
+    expect(s.payout).toHaveBeenLastCalledWith("earlier-command", { create: true });
     expect(s.transfer).not.toHaveBeenCalledWith("earlier-command");
   });
 
