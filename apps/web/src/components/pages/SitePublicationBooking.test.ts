@@ -36,9 +36,9 @@ describe("site publication booking seller terms", () => {
   });
 
   it.each([
-    ["en", "Sold by Synthetic NIHO Seller", "Experience host: Synthetic Actual Host", "Booking contact: NIHO support"],
-    ["ja", "販売者：Synthetic NIHO Seller", "体験のホスト：合成の主催者", "予約についての連絡先：NIHO事務局"],
-  ] as const)("separates seller, provider and office contact for NIHO support in %s", (locale, seller, host, contact) => {
+    ["en", "Sold by ", "Experience host: Synthetic Actual Host", "Booking contact: NIHO support"],
+    ["ja", "販売者：", "体験のホスト：合成の主催者", "予約についての連絡先：NIHO事務局"],
+  ] as const)("separates seller, provider and office contact for NIHO support in %s", (locale, sellerLabel, host, contact) => {
     const html = renderToStaticMarkup(createElement(SitePublicationBooking, {
       item: {
         publication: {
@@ -53,7 +53,7 @@ describe("site publication booking seller terms", () => {
       } as never,
       siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, locale,
     }));
-    expect(html).toContain(seller);
+    expect(html).toMatch(new RegExp(`${sellerLabel}<a [^>]*href="https://seller\\.example\\.test/legal"[^>]*>Synthetic NIHO Seller</a>`));
     expect(html).toContain(host);
     expect(html).toContain(contact);
     expect(html).not.toMatch(/nihoAccountRef|stripeConnectAccountRef|providerId|guest@example/);
