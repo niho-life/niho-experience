@@ -48,7 +48,8 @@
 - migration 0104：月末をまたいでまだ終了していない開催回を、月次明細の要確認理由に追加する。
 - store：`SupportPayoutStatements`（`calculate`・`get`・`listForHost`・`listProvidersForMonth`・`createSendCommand`・`beginSend`・`recordTransfer`・`recordPayout`）。月次対象providerは実際のNIHO_SUPPORT_15予約をkey cursorで100件以下ずつ読む。GETは未計算の月を作らず、Adminの明示POSTだけが1ホスト・1月を再計算する。`beginSend` は PENDING → SUBMITTING を 1 回だけ（同時の 2 つの送金者のうち 1 つ）。結果不明は再送せず照合する。コマンド後の返金は `drift` として報告し、自動で相殺しない。
 - #744 の画面：Host OWNERは既存の「売上」で自providerの月・予約明細・15日期日・NIHO 15%・ホスト報酬を見る。Adminは「予約」から月次一覧へ進み、終了済み月を要確認で絞り、明示的にホスト単位で再計算する。金額はJPYと明記し、Stripe Transferと銀行入金を別の状態で表示する。受取口座なしは期限切れにせず手動対応し、確定後の遅い返金・異議申立ても後月へ自動相殺しない。未確認の税控除はしない。
-- **作っていないもの（#745）**：Stripe への Transfer の呼び出し・月次 job・Payout／着金の自動取り込み・取り戻し・相殺・失効・休日ルール・本番送金。15日は公式期日のまま、休日より前のprepare・銀行着金に間に合わせる実行は #745 で扱う。#744 のGETや再計算POSTから送金は起きない。
+- **#745 part 1（まだ実行入口なし）**：Stripe TEST mode 専用の月次 Transfer wrapper と、明示した1 commandだけを処理するstaging-only orchestrationを追加した。exact `transfer_group` の完全な照合、platformのJPY available残高、現行のJP/JPY payout-only Express readiness、凍結明細のdriftなしを送信直前に再確認する。古い `SUBMITTING`／`RESULT_UNKNOWN` は読取照合だけで、見つからないだけでは再送しない。create前の未送信、create後の拒否、結果不明を別状態にし、結果不明の再送はexact version・同じidempotency key・未送信確認の明示認可がある場合だけ。agent／settlement Transferの`source_transaction`とgroupは変えず、月次Transferには`source_transaction`を付けない。
+- **まだ作っていないもの（#745 part 2以降）**：月次 job／API・Payout／銀行着金の自動取り込みとdispatch・取り戻し・相殺・失効・休日ルール・本番送金。15日は公式期日のまま、休日より前のprepare・銀行着金に間に合わせる実行は後続で扱う。#744 のGETや再計算POSTから送金は起きない。
 
 ## stg の手順
 
