@@ -1,0 +1,452 @@
+<!doctype html>
+<!--
+  mock: NIHO Experience ホスト「アカウント」（/host/account）の整理と、主体・呼び方の整理 v1（2026-11-29）。
+  オーナーの指摘（2026-11-29）: アカウントの画面がぐちゃぐちゃ。「メンバーの紹介」が何か分からない。
+  メンバー・ホスト・オーナーなど、主体とその呼び方が複数あって分かりにくい。
+  見立て:
+    - 呼び方は #681（2026-11-26 決定）で決まっているが、画面にまだ入っていない（提供者・共同ホスト・サブホスト・運営チーム・商品限定オペレーターが残る）
+    - 旅行者に見せる「紹介」が、ホスト紹介・提供者情報の紹介・メンバーの紹介・迎える人・案内するメンバーの5つの名前で、設定・アカウント・体験の編集の3か所に散らばっている
+    - 「あなた個人の設定」の画面に、ホストごとの紹介（メンバーの紹介）が大きな入力欄ごと入っている
+    - 1人で運営するホストにも、オーナー・メンバーなどチームの言葉を出している
+  案（モックの番号と同じ）:
+    1. アカウントは「あなた」のもの（どのホストでも同じもの）だけ: ログイン・通知・この端末・所属しているホスト
+    2. 「メンバーの紹介」をアカウントから外し、設定の「プロフィール」へ
+    3. 役割（オーナー／メンバー）は、所属しているホストの一覧とメンバーの画面だけで出す
+    4. 設定を「旅行者に見せる／お金／運営」に分ける。提供者情報とホスト紹介は「プロフィール」に1つにする
+    5. プロフィールの画面の先頭に、体験ページでの見え方を出す（何のための紹介かが分かる）
+    6. 旅行者に見せる顔は「プロフィール」の1語。ホストのプロフィールと、メンバー一人ひとりのプロフィール。個人のホストは1つだけ
+    7. 役割の名前は「オーナー」「メンバー」「体験ごとのメンバー」だけ
+    8. サイドバーの「あなたはオーナー」をやめる
+  作っていない: API・実保存・翻訳・写真のアップロード・権限ごとの出し分けの細部・事務局の画面。
+  ホスト名「NIHO kamakura」以外の人名・メール・文・ホストはすべて合成。storage・実サービスへの送信なし。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>アカウントと呼び方 整理案 v1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --canvas:#fff;--sand:#f5f5f2;--ink:#1c1c1a;--soft:#4b4b47;--muted:#6c6c67;--line:#e8e8e4;--line-strong:#d4d4cf;
+  --moss:#355e1f;--leaf:#b2d67c;--leaf-hover:#a3c86b;--leaf-pale:#eef5e3;--danger:#a8321e;--danger-pale:#fcece8;
+  --warn:#7a4b00;--warn-pale:#fff3dc;--info:#1e4ea8;--info-pale:#eaf2ff;
+  --font:"Nunito","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#ecece8;color:var(--ink);font:14px/1.65 var(--font);-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+h1,h2,h3,p{margin:0}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:3px solid var(--moss);outline-offset:2px;border-radius:6px}
+[hidden]{display:none!important}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* モックの操作 */
+.review{max-width:1480px;margin:auto;padding:16px 24px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;font-size:12px;color:#55554f}
+.review>b{font-size:14px;color:var(--ink);margin-right:6px}
+.grp{display:flex;align-items:center;gap:7px}
+.rseg{display:inline-flex;border:1px solid #d6d6d0;border-radius:999px;background:#fff;padding:2px}
+.rseg button{height:26px;padding:0 11px;border-radius:999px;font-size:12px;font-weight:700;color:#55554f}
+.rseg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.stage{max-width:1480px;margin:0 auto 40px;padding:0 24px;display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
+@media (max-width:1180px){.stage{grid-template-columns:1fr}}
+
+/* 右の説明 */
+.notes{position:sticky;top:16px;background:#fff;border-radius:16px;padding:18px;font-size:12.5px;line-height:1.6;color:var(--soft);max-height:calc(100vh - 32px);overflow:auto}
+.notes h2{font-size:14px;color:var(--ink);margin:0 0 8px}
+.notes h2:not(:first-child){margin-top:18px}
+.notes ol{list-style:none;margin:0;padding:0}
+.notes li{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:9px 0;border-top:1px solid var(--line)}
+.notes li b{display:block;color:var(--ink);font-size:13px;margin-bottom:1px}
+.model{border:1px solid var(--line);border-radius:12px;padding:12px;display:grid;gap:8px}
+.ent{display:grid;grid-template-columns:86px 1fr;gap:8px;align-items:baseline}
+.ent b{color:var(--ink);font-size:13.5px}
+.ent b span{display:inline-block;font-size:10px;font-weight:800;color:var(--muted);margin-left:4px}
+.arrow{color:var(--muted);font-size:12px;padding-left:4px}
+.stop{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.stop s{background:var(--sand);border-radius:6px;padding:0 6px;color:var(--muted);text-decoration-color:#b9b9b3}
+.mk{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--info);color:#fff;font-size:11px;font-weight:800;line-height:1;flex:none;vertical-align:middle;font-style:normal}
+.screen .mk{margin:0 6px;box-shadow:0 0 0 3px #fff}
+body.no-mk .screen .mk{display:none}
+
+/* 端末 */
+.device{background:var(--canvas);border:1px solid #d9d9d3;border-radius:14px;overflow:clip;box-shadow:0 10px 30px rgb(28 28 26/.08);margin:0 auto;width:100%}
+.device.sp{max-width:400px;border-radius:30px}
+.urlbar{display:flex;align-items:center;gap:8px;padding:9px 14px;background:#f4f4f1;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.urlbar .dots{display:flex;gap:5px;margin-right:6px}.urlbar .dots i{width:10px;height:10px;border-radius:50%;background:#d9d9d3}
+.urlbar b{color:var(--ink);font-weight:600}
+.sp .urlbar .dots{display:none}
+.ws{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:860px}
+.sp .ws{grid-template-columns:1fr;min-height:760px}
+.side{border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:2px}
+.sp .side{display:none}
+.brand{font-size:18px;font-weight:700;padding:2px 10px 14px}
+.chip{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:9px 11px;margin-bottom:12px;text-align:left;width:100%}
+.chip b{display:block;font-size:13px;line-height:1.3;flex:1}
+.chip svg.i{width:15px;height:15px;color:var(--muted)}
+.av{width:30px;height:30px;border-radius:50%;background:var(--leaf-pale);color:var(--moss);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.av.sq{border-radius:9px}
+.av.b{background:#f1ece3;color:#7a4b00}.av.c{background:#e8eef7;color:#1e4ea8}.av.d{background:var(--sand);color:var(--ink)}
+.nav{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:12px;font-weight:700;color:var(--soft);font-size:14px;text-align:left;width:100%}
+.nav[aria-current=page]{background:var(--sand);color:var(--ink)}
+.side hr{border:0;border-top:1px solid var(--line);margin:8px 4px}
+.side .grow{flex:1}
+.me{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:12px;text-align:left;width:100%}
+.me[aria-current=page]{background:var(--sand)}
+.me b{display:block;font-size:13px;line-height:1.3}.me small{display:block;font-size:11px;color:var(--muted)}
+
+.col{min-width:0;display:flex;flex-direction:column}
+.sp-top{display:none;align-items:center;justify-content:space-between;height:52px;padding:0 12px;border-bottom:1px solid var(--line)}
+.sp .sp-top{display:flex}
+.sp-top .chip{width:auto;margin:0;padding:5px 10px 5px 6px;border-radius:999px}
+.sp-top .chip .av{width:24px;height:24px;font-size:11px}
+.screen{width:100%;max-width:960px;margin:0 auto;padding:26px 44px 48px;flex:1}
+.sp .screen{padding:18px 18px 32px}
+.back{display:inline-flex;align-items:center;gap:2px;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:6px}
+h1{font-size:24px;line-height:1.35;font-weight:800;display:flex;align-items:center;flex-wrap:wrap}
+.sp h1{font-size:21px}
+.sub{color:var(--muted);margin-top:4px;display:flex;align-items:center;flex-wrap:wrap}
+
+/* 欄（線で区切る2列） */
+.sec{display:grid;grid-template-columns:184px minmax(0,1fr);gap:14px 40px;padding:28px 0;border-top:1px solid var(--line)}
+.sec.first{border-top:0}
+.sec-h h2{font-size:15px;font-weight:800;line-height:1.4;display:flex;align-items:center;flex-wrap:wrap;gap:2px}
+.sec-h p{font-size:12px;color:var(--muted);margin-top:3px}
+.sec-b{min-width:0;display:flex;flex-direction:column;gap:18px}
+.sp .sec{grid-template-columns:1fr;gap:12px;padding:22px 0}
+
+/* 行 */
+.list{border:1px solid var(--line-strong);border-radius:12px;background:#fff;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;padding:13px 14px;border-top:1px solid var(--line);min-height:56px;width:100%;text-align:left}
+.row:first-child{border-top:0}
+button.row:hover,a.row:hover{background:#fafaf7}
+.row .tx{flex:1;min-width:0}
+.row .tx b{display:block;font-size:14px;line-height:1.4}
+.row .tx small{display:block;font-size:12.5px;color:var(--muted);line-height:1.5}
+.row .val{color:var(--soft);font-size:13px;white-space:nowrap}
+.row>svg.i{color:var(--muted);width:16px;height:16px}
+.row .av{width:36px;height:36px;font-size:14px}
+.tag{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;font-size:11.5px;font-weight:800;white-space:nowrap;background:var(--sand);color:var(--soft)}
+.tag.ok{background:var(--leaf-pale);color:var(--moss)}
+.tag.warn{background:var(--warn-pale);color:var(--warn)}
+.tag.cur{background:transparent;border:1px solid var(--line-strong)}
+.glabel{font-size:12px;font-weight:800;color:var(--muted);margin:26px 0 8px;letter-spacing:.02em}
+.glabel:first-of-type{margin-top:22px}
+.ident{display:flex;align-items:center;gap:16px;margin-top:22px;padding-bottom:6px}
+.ident .av{width:56px;height:56px;font-size:22px}
+.ident b{display:block;font-size:17px}
+.ident small{display:block;color:var(--muted);font-size:13px}
+
+/* 入力 */
+.f{display:flex;flex-direction:column;gap:7px;min-width:0}
+.f>label,.lbl{font-size:13px;font-weight:700;color:var(--soft);display:flex;align-items:center;gap:6px}
+.lbl small,.f>label small{font-weight:600;color:var(--muted);font-size:12px}
+.inp{width:100%;border:1px solid var(--line-strong);border-radius:10px;background:#fff;padding:10px 13px;line-height:1.6;outline:none}
+.inp:focus{border-color:var(--ink);box-shadow:0 0 0 3px rgb(28 28 26/.06)}
+textarea.inp{resize:none;min-height:96px;display:block}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.sp .two{grid-template-columns:1fr}
+.hint{font-size:12px;color:var(--muted)}
+.inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.photo{display:flex;align-items:center;gap:14px}
+.photo .av{width:64px;height:64px;font-size:24px}
+.quiet{align-self:flex-start;font-size:13px;font-weight:700;color:var(--danger);text-decoration:underline;text-underline-offset:3px}
+.statusline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:var(--sand)}
+.statusline p{flex:1;min-width:160px;font-size:13px;color:var(--soft)}
+.statusline p b{color:var(--ink)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--line-strong);background:#fff;font-weight:800;font-size:13.5px;white-space:nowrap}
+.btn:hover{background:var(--sand)}
+.btn.primary{background:var(--leaf);border-color:transparent}
+.btn.primary:hover{background:var(--leaf-hover)}
+.btn.ghost{border-color:transparent;color:var(--soft)}
+.btn.sm{height:32px;padding:0 12px;font-size:12.5px}
+.sw{position:relative;width:44px;height:26px;border-radius:999px;background:var(--line-strong);flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.25);transition:transform .15s}
+.sw[aria-checked=true]{background:#4f8a2b}.sw[aria-checked=true]::after{transform:translateX(18px)}
+select.role{border:1px solid var(--line-strong);border-radius:999px;height:32px;padding:0 10px;background:#fff;font-size:12.5px;font-weight:700}
+
+/* 見え方のプレビュー（旅行者の体験ページ） */
+.preview{border-radius:14px;background:var(--sand);padding:18px}
+.preview .cap{font-size:11.5px;font-weight:800;color:var(--muted);margin-bottom:10px;display:flex;justify-content:space-between}
+.pv{background:#fff;border-radius:12px;padding:18px 20px}
+.pv h3{font-size:18px;font-weight:800;margin-bottom:12px}
+.pv-host{display:flex;gap:14px;align-items:flex-start}
+.pv-host .av{width:52px;height:52px;font-size:20px}
+.pv-host b{display:block;font-size:15px}
+.pv-host p{font-size:13px;color:var(--soft);margin-top:4px;line-height:1.7}
+.pv-mem{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-top:16px;padding-top:14px;border-top:1px solid var(--line)}
+.sp .pv-mem{grid-template-columns:1fr}
+.pv-mem div{display:flex;gap:10px;align-items:center}
+.pv-mem .av{width:38px;height:38px}
+.pv-mem b{display:block;font-size:13px;line-height:1.3}.pv-mem small{display:block;font-size:11.5px;color:var(--muted);line-height:1.4}
+.pv-mem .you{outline:2px solid var(--info);outline-offset:4px;border-radius:10px}
+
+.savebar{position:sticky;bottom:0;z-index:20;background:rgb(255 255 255/.94);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
+.savebar .in{max-width:960px;margin:0 auto;padding:12px 44px;display:flex;align-items:center;gap:12px}
+.savebar p{flex:1;font-weight:800}
+.sp .savebar .in{padding:10px 14px}.sp .savebar p{display:none}.sp .savebar .btn.primary{flex:1;height:46px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;font-weight:700;font-size:13.5px;transition:.2s;z-index:80;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4Z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5Z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10.5a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5Z"/><path d="M9.5 12h5M9.5 15.5h5"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-updown" viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+</svg>
+
+<div class="review">
+  <b>アカウントと呼び方 整理案 v1</b>
+  <div class="grp">画面 <div class="rseg" data-ctl="screen">
+    <button aria-pressed="true" data-v="account">アカウント</button>
+    <button aria-pressed="false" data-v="settings">設定</button>
+    <button aria-pressed="false" data-v="profile">プロフィール</button>
+    <button aria-pressed="false" data-v="members">メンバー</button>
+  </div></div>
+  <div class="grp">ホスト <div class="rseg" data-ctl="kind"><button aria-pressed="true" data-v="org">団体（NIHO kamakura）</button><button aria-pressed="false" data-v="person">個人</button></div></div>
+  <div class="grp">表示 <div class="rseg" data-ctl="view"><button aria-pressed="true" data-v="pc">PC</button><button aria-pressed="false" data-v="sp">スマホ</button></div></div>
+  <div class="grp">番号 <div class="rseg" data-ctl="mk"><button aria-pressed="true" data-v="on">出す</button><button aria-pressed="false" data-v="off">隠す</button></div></div>
+</div>
+
+<div class="stage">
+  <div class="device" id="device">
+    <div class="urlbar"><span class="dots"><i></i><i></i><i></i></span><svg class="i" style="width:13px;height:13px"><use href="#i-lock"/></svg><span>travel.niho.life</span><b id="path">/host/account</b></div>
+    <div class="ws">
+      <aside class="side" id="side"></aside>
+      <div class="col">
+        <div class="sp-top" id="spTop"></div>
+        <main class="screen" id="screen"></main>
+        <div class="savebar" id="savebar" hidden><div class="in"><p>未保存の変更があります</p><button class="btn ghost" data-act="undo">元に戻す</button><button class="btn primary" data-act="save">保存</button></div></div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="notes">
+    <h2>主体は3つ、呼び方は1つずつ</h2>
+    <div class="model">
+      <div class="ent"><b>あなた<span>人</span></b><div>NIHO アカウントでログインする人。どのホストでも同じ。→「アカウント」</div></div>
+      <div class="arrow">↓ メンバーとして入る（役割：オーナー／メンバー／体験ごとのメンバー）</div>
+      <div class="ent"><b>ホスト<span>単位</span></b><div>体験を出す名前。個人なら本人、団体なら屋号（NIHO kamakura）。体験・予約・売上が属する。→「設定」</div></div>
+      <div class="ent"><b>販売者<span>名義</span></b><div>ホストの、契約とお金の名義（特商法の表示）。「販売者表示」と受取口座だけに出す。</div></div>
+      <div class="ent"><b>プロフィール<span>顔</span></b><div>旅行者に見せる顔。ホストのプロフィール（屋号の紹介）と、メンバー一人ひとりのプロフィール。個人のホストは1つだけ。</div></div>
+    </div>
+    <div class="stop">使わない：<s>提供者</s><s>事業者</s><s>迎える人</s><s>ホスト紹介</s><s>メンバーの紹介</s><s>案内するメンバー</s><s>共同ホスト</s><s>サブホスト</s><s>運営チーム</s><s>商品限定オペレーター</s><s>編集者</s></div>
+
+    <h2>変えたところ</h2>
+    <ol>
+      <li><i class="mk">1</i><div><b>アカウントは「あなた」のものだけ</b>ログイン・通知・この端末・所属しているホスト。どのホストを開いていても同じ中身。</div></li>
+      <li><i class="mk">2</i><div><b>「メンバーの紹介」をアカウントから外す</b>ホストごとの紹介なので、設定の「プロフィール」へ。入力欄・公開の同意・事務局の代理入力もそちらへ。</div></li>
+      <li><i class="mk">3</i><div><b>役割を出すのは2か所だけ</b>アカウントの「所属しているホスト」と、設定の「メンバー」。個人のホストでは出さない。</div></li>
+      <li><i class="mk">4</i><div><b>設定を「旅行者に見せる／お金／運営」に</b>「提供者情報」と「ホスト紹介」を「プロフィール」1つにまとめる。</div></li>
+      <li><i class="mk">5</i><div><b>体験ページでの見え方を先頭に</b>何のための紹介かが一目で分かる。入力するとその場で変わる。</div></li>
+      <li><i class="mk">6</i><div><b>顔は「プロフィール」の1語</b>ホストのプロフィールとメンバーのプロフィールを1ページに。体験の編集の「迎える人」も、このプロフィールから選ぶ。個人のホストはプロフィール1つ。</div></li>
+      <li><i class="mk">7</i><div><b>役割は「オーナー」「メンバー」「体験ごとのメンバー」だけ</b>説明は1行。</div></li>
+      <li><i class="mk">8</i><div><b>サイドバーの「あなたはオーナー」をやめる</b>ホスト名と切り替えだけにする。</div></li>
+    </ol>
+  </aside>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const ic = (id, extra = "") => `<svg class="i" ${extra}><use href="#i-${id}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const mk = (n) => `<i class="mk">${n}</i>`;
+
+let screen = "account", kind = "org";
+const HOST = {
+  org: { name: "NIHO kamakura", init: "N", bio: "鎌倉駅から歩いて2分のシェアリビング。旅の人と街の人が、台所と食卓を囲んで過ごせる場所です。" },
+  person: { name: "Takuya", init: "T", bio: "鎌倉で暮らして10年。台所に人が集まる時間が好きで、季節の家庭料理を一緒に作る会を開いています。" },
+};
+let me = { name: "Takuya", title: "コミュニティマネージャー", one: "台所に人が集まる時間が好きです。", bio: "大阪生まれ。いくつかの町で暮らしたあと鎌倉へ。旅の人と街の人が一緒にごはんを作る夜を、月に何度か開いています。" };
+const OTHERS = [{ n: "Aki", i: "A", c: "b", t: "料理担当", s: "公開中" }, { n: "Mina", i: "M", c: "c", t: "英語の案内", s: "下書き" }];
+
+/* ── サイドバー ── */
+function renderSide() {
+  const h = HOST[kind];
+  const inSettings = screen !== "account";
+  $("#side").innerHTML = `
+    <div class="brand">NIHO Travel</div>
+    <button class="chip" data-act="switch"><span class="av sq">${h.init}</span><b>${h.name}</b>${mk(8)}${ic("updown")}</button>
+    ${[["grid", "体験"], ["cal", "カレンダー"], ["ticket", "予約"], ["chat", "メッセージ"], ["chart", "売上"]].map(([i, t]) => `<button class="nav">${ic(i)}${t}</button>`).join("")}
+    <button class="nav" data-go="settings" ${inSettings ? 'aria-current="page"' : ""}>${ic("sliders")}設定</button>
+    <hr><button class="nav">${ic("doc")}記事</button>
+    <div class="grow"></div>
+    <button class="nav">${ic("ext")}体験サイトを見る</button>
+    <button class="me" data-go="account" ${screen === "account" ? 'aria-current="page"' : ""}><span class="av d">T</span><div><b>Takuya</b><small>アカウント</small></div></button>`;
+  $("#spTop").innerHTML = `<button class="chip" data-act="switch"><span class="av sq">${h.init}</span><b>${h.name}</b>${ic("updown")}</button><button class="av d" data-go="account" aria-label="アカウント">T</button>`;
+}
+
+/* ── 共通の部品 ── */
+const sec = (title, body, { desc, first, mark } = {}) => `<section class="sec${first ? " first" : ""}"><div class="sec-h"><h2>${title}${mark ? mk(mark) : ""}</h2>${desc ? `<p>${desc}</p>` : ""}</div><div class="sec-b">${body}</div></section>`;
+const row = ({ av, title, small, right = "", chev, go, act }) => `<${go || act ? "button" : "div"} class="row" ${go ? `data-go="${go}"` : ""} ${act ? `data-act="${act}"` : ""}>${av || ""}<span class="tx"><b>${title}</b>${small ? `<small>${small}</small>` : ""}</span>${right}${chev ? ic("right") : ""}</${go || act ? "button" : "div"}>`;
+const back = (label, go) => `<button class="back" data-go="${go}">${ic("left", 'style="width:15px;height:15px"')}${label}</button>`;
+
+/* ── 1. アカウント ── */
+function account() {
+  const hosts = kind === "org"
+    ? row({ av: `<span class="av sq">N</span>`, title: "NIHO kamakura", small: "オーナー", right: `<span class="tag cur">表示中</span>` })
+      + row({ av: `<span class="av sq b">Y</span>`, title: "由比ヶ浜の陶芸工房", small: "メンバー", right: `<span class="val">切り替える</span>`, chev: true, act: "noop" })
+    : row({ av: `<span class="av sq">T</span>`, title: "Takuya", small: "あなたのホスト", right: `<span class="tag cur">表示中</span>` });
+  return `
+    <h1>アカウント</h1>
+    <p class="sub">あなた個人の設定です。どのホストを開いていても同じです。${mk(1)}</p>
+    <div class="ident"><span class="av d">T</span><div><b>Takuya</b><small>takuya@example.com</small></div></div>
+    ${sec("ログイン", `
+      <div class="list">${row({ title: "NIHO アカウント", small: "2026/11/14 に結び付け・最後のログイン 11/29", right: `<span class="tag ok">結び付け済み</span>` })}</div>
+      <div class="inline"><button class="btn" data-act="noop">ログアウト</button></div>
+      <button class="quiet" data-act="noop">NIHO アカウントとの結び付けを解除する</button>`, { first: false })}
+    ${sec("通知", `
+      <div class="list">
+        ${row({ title: "メールの宛先", small: "takuya@example.com", right: `<button class="btn sm" data-act="noop">変える</button>` })}
+        ${row({ title: "この端末への通知", small: "予約とメッセージが届いたとき", right: `<button class="sw" role="switch" aria-checked="true" data-sw aria-label="この端末への通知"></button>` })}
+      </div>`)}
+    ${sec("この端末", `<div class="list">${row({ title: "ホーム画面に追加", small: "アプリのように開けます", right: `<button class="btn sm" data-act="noop">追加する</button>` })}</div>`)}
+    ${sec(`所属しているホスト`, `<div class="list">${hosts}</div>
+      <button class="btn sm" style="align-self:flex-start" data-act="noop">${ic("plus", 'style="width:15px;height:15px"')}ホストを追加</button>`, { desc: "あなたが入っているホストと、そこでの役割です。", mark: 3 })}`;
+}
+
+/* ── 2. 設定 ── */
+function settings() {
+  const h = HOST[kind];
+  return `
+    <h1>${h.name} の設定</h1>
+    <p class="sub">このホストの設定です。あなた個人の設定は「アカウント」にあります。${mk(4)}</p>
+    <p class="glabel">旅行者に見せる</p>
+    <div class="list">
+      ${row({ title: `プロフィール${mk(2)}`, small: kind === "org" ? "ホストとメンバーの紹介・写真。体験ページの「ホスト」の欄に出ます" : "あなたの紹介・写真。体験ページの「ホスト」の欄に出ます", right: kind === "org" ? `<span class="tag warn">あなたの分は公開前</span>` : `<span class="tag ok">公開中</span>`, chev: true, go: "profile" })}
+      ${row({ title: "販売者表示", small: "特定商取引法の表示", chev: true, act: "noop" })}
+    </div>
+    <p class="glabel">お金</p>
+    <div class="list">
+      ${row({ title: "受取口座", small: "売上を受け取る口座", right: `<span class="tag ok">使えます</span>`, chev: true, act: "noop" })}
+      ${row({ title: "NIHOサポート", small: "サポートの利用条件・手数料", chev: true, act: "noop" })}
+    </div>
+    <p class="glabel">運営</p>
+    <div class="list">
+      ${row({ title: "メンバー", small: kind === "org" ? "一緒に運営する人と役割" : "一緒に運営する人を招待する", right: `<span class="val">${kind === "org" ? "3人" : "あなただけ"}</span>`, chev: true, go: "members" })}
+      ${row({ title: "カレンダー連携", small: "Google の予定と空き状況", chev: true, act: "noop" })}
+      ${row({ title: "集合案内", small: "予約後に伝える場所と当日の案内", chev: true, act: "noop" })}
+      ${row({ title: "通知の種類", small: "このホストで受け取る通知", chev: true, act: "noop" })}
+      ${row({ title: "記事連携", small: "記事ライターとのつながり", chev: true, act: "noop" })}
+    </div>`;
+}
+
+/* ── 3. プロフィール ── */
+function preview() {
+  const h = HOST[kind];
+  const members = kind === "org" ? `<div class="pv-mem">
+      <div class="you"><span class="av d">T</span><span><b data-pv="name">${esc(me.name)}</b><small data-pv="title">${esc(me.title)}</small></span></div>
+      ${OTHERS.filter((o) => o.s === "公開中").map((o) => `<div><span class="av ${o.c}">${o.i}</span><span><b>${o.n}</b><small>${o.t}</small></span></div>`).join("")}
+    </div>` : "";
+  return `<div class="preview"><p class="cap"><span>体験ページの「ホスト」の欄</span><span>旅行者の画面</span></p>
+    <div class="pv"><h3>ホスト</h3>
+      <div class="pv-host"><span class="av ${kind === "org" ? "sq" : "d"}">${h.init}</span><div><b data-pv="host">${h.name}</b><p data-pv="bio">${esc(h.bio)}</p></div></div>
+      ${members}
+    </div></div>`;
+}
+function profile() {
+  const h = HOST[kind];
+  const hostSec = sec(kind === "org" ? "ホストのプロフィール" : "プロフィール", `
+      <div class="photo"><span class="av ${kind === "org" ? "sq" : "d"}">${h.init}</span><div class="inline"><button class="btn sm" data-act="noop">写真を変える</button><span class="hint">${kind === "org" ? "ロゴやお店の写真" : "あなたの顔が分かる写真"}</span></div></div>
+      <div class="f"><label for="p-host">${kind === "org" ? "掲載名" : "名前"}</label><input class="inp" id="p-host" data-bind="host" value="${esc(h.name)}"></div>
+      <div class="f"><label for="p-bio">紹介文<small>200字くらいが目安</small></label><textarea class="inp" id="p-bio" data-bind="bio">${esc(h.bio)}</textarea></div>
+      <div class="statusline"><p><b>日本語と英語で公開中</b>　英語は日本語から翻訳して確かめたものです。</p><button class="btn sm" data-act="noop">英語を見る</button></div>`,
+    { desc: kind === "org" ? `${h.name} の紹介です。オーナーが書きます。` : "個人のホストは、このプロフィールがあなたの紹介です。", mark: 6 });
+  if (kind === "person") return `${back("設定", "settings")}<h1>プロフィール</h1><p class="sub">旅行者に見せる紹介です。体験ページの「ホスト」の欄に出ます。</p>
+    ${sec(`見え方${mk(5)}`, preview(), { first: true })}${hostSec}`;
+  return `${back("設定", "settings")}<h1>プロフィール</h1><p class="sub">旅行者に見せる紹介です。体験ページの「ホスト」の欄に出ます。</p>
+    ${sec(`見え方${mk(5)}`, preview() + `<p class="hint">体験ごとに、出すメンバーを3人まで選べます（体験の編集 ›「ホスト」）。</p>`, { first: true })}
+    ${hostSec}
+    ${sec("あなたのプロフィール", `
+      <div class="statusline"><p><b>まだ公開していません</b>　公開すると、選ばれた体験のページに出ます。</p><button class="btn sm primary" data-act="publish">公開する</button></div>
+      <div class="photo"><span class="av d">T</span><div class="inline"><button class="btn sm" data-act="noop">写真を変える</button></div></div>
+      <div class="two"><div class="f"><label for="m-name">名前</label><input class="inp" id="m-name" data-bind="name" value="${esc(me.name)}"></div><div class="f"><label for="m-title">肩書</label><input class="inp" id="m-title" data-bind="title" value="${esc(me.title)}"></div></div>
+      <div class="f"><label for="m-one">ひとこと</label><input class="inp" id="m-one" data-bind="one" value="${esc(me.one)}"></div>
+      <div class="f"><label for="m-bio">紹介文<small>200字くらいが目安</small></label><textarea class="inp" id="m-bio" data-bind="mbio">${esc(me.bio)}</textarea></div>
+      <div class="list">${row({ title: "事務局に代わりに書いてもらう", small: "書けないときだけ。公開はあなたが決めます", right: `<button class="sw" role="switch" aria-checked="false" data-sw aria-label="事務局の代理入力"></button>` })}</div>`,
+      { desc: `${h.name} のメンバーとしてのあなたの紹介です。あなただけが書けます。` })}
+    ${sec("ほかのメンバー", `<div class="list">${OTHERS.map((o) => row({ av: `<span class="av ${o.c}">${o.i}</span>`, title: o.n, small: o.t, right: `<span class="tag ${o.s === "公開中" ? "ok" : ""}">${o.s}</span>` })).join("")}</div>`,
+      { desc: "紹介はそれぞれ本人が書きます。" })}`;
+}
+
+/* ── 4. メンバー ── */
+function members() {
+  const h = HOST[kind];
+  const roleSel = (v) => `<select class="role" aria-label="役割"><option ${v === "オーナー" ? "selected" : ""}>オーナー</option><option ${v === "メンバー" ? "selected" : ""}>メンバー</option></select>`;
+  const list = kind === "org"
+    ? row({ av: `<span class="av d">T</span>`, title: "Takuya（あなた）", small: "takuya@example.com", right: `<span class="val">オーナー</span>` })
+      + row({ av: `<span class="av b">A</span>`, title: "Aki", small: "aki@example.com", right: roleSel("メンバー") })
+      + row({ av: `<span class="av c">M</span>`, title: "Mina", small: "mina@example.com", right: roleSel("メンバー") })
+    : row({ av: `<span class="av d">T</span>`, title: "Takuya（あなた）", small: "takuya@example.com", right: "" });
+  return `${back("設定", "settings")}<h1>メンバー${mk(7)}</h1><p class="sub">${h.name} を一緒に運営する人です。</p>
+    ${sec("メンバー", `<div class="list">${list}</div>
+      <div class="inline"><input class="inp" style="max-width:300px" placeholder="NIHO に登録しているメールアドレス" aria-label="招待する人のメールアドレス"><button class="btn" data-act="noop">招待する</button></div>
+      ${kind === "org" ? `<p class="hint">オーナー：すべての操作。メンバー：日程・予約・予約者への返信。</p>` : `<p class="hint">招待すると、日程・予約・予約者への返信を一緒に扱えます。</p>`}`, { first: true })}
+    ${kind === "org" ? sec("体験ごとのメンバー", `<div class="list">${row({ av: `<span class="av">K</span>`, title: "Ken", small: "Kamakura Community Dinner の日程だけ", right: `<button class="btn sm ghost" data-act="noop">外す</button>` })}</div>
+      <button class="btn sm" style="align-self:flex-start" data-act="noop">${ic("plus", 'style="width:15px;height:15px"')}追加</button>`, { desc: "決まった体験の日程だけを扱う人です。" }) : ""}`;
+}
+
+/* ── 描画 ── */
+const PATHS = { account: "/host/account", settings: "/host/settings", profile: "/host/profile", members: "/host/members" };
+function render() {
+  renderSide();
+  $("#path").textContent = PATHS[screen];
+  $("#screen").innerHTML = { account, settings, profile, members }[screen]();
+  $$("[data-ctl=screen] button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === screen)));
+  $("#savebar").hidden = true;
+}
+let tt;
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("show"); clearTimeout(tt); tt = setTimeout(() => t.classList.remove("show"), 2000); }
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  const ctl = t.closest("[data-ctl]");
+  if (ctl) {
+    const v = t.dataset.v;
+    $$("button", ctl).forEach((b) => b.setAttribute("aria-pressed", String(b === t)));
+    if (ctl.dataset.ctl === "screen") screen = v;
+    if (ctl.dataset.ctl === "kind") kind = v;
+    if (ctl.dataset.ctl === "view") $("#device").classList.toggle("sp", v === "sp");
+    if (ctl.dataset.ctl === "mk") document.body.classList.toggle("no-mk", v === "off");
+    if (ctl.dataset.ctl !== "mk") render();
+    return;
+  }
+  if (t.dataset.go) { screen = t.dataset.go; render(); window.scrollTo({ top: 0 }); return; }
+  if (t.hasAttribute("data-sw")) { t.setAttribute("aria-checked", String(t.getAttribute("aria-checked") !== "true")); return; }
+  const a = t.dataset.act;
+  if (a === "switch") toast("ホストを切り替えるメニュー（今のまま）");
+  if (a === "publish") toast("公開の同意を確かめてから公開します");
+  if (a === "save" || a === "undo") { $("#savebar").hidden = true; toast(a === "save" ? "保存しました" : "元に戻しました"); }
+});
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (!el.closest("#device")) return;
+  const b = el.dataset.bind;
+  if (b === "host") { HOST[kind].name = el.value; $$('[data-pv="host"]').forEach((x) => (x.textContent = el.value)); }
+  if (b === "bio") { HOST[kind].bio = el.value; $$('[data-pv="bio"]').forEach((x) => (x.textContent = el.value)); }
+  if (b === "name" || b === "title") { me[b] = el.value; $$(`[data-pv="${b}"]`).forEach((x) => (x.textContent = el.value)); }
+  if (b === "one") me.one = el.value;
+  if (b === "mbio") me.bio = el.value;
+  $("#savebar").hidden = false;
+});
+render();
+</script>
+</body>
+</html>
