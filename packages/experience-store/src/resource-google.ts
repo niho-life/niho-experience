@@ -25,6 +25,13 @@ export interface ResourceGoogleOwnerSnapshot {
   readonly inventoryFetchedAtUtc?: string;
 }
 
+export interface ProviderGoogleBusyCalendarSnapshot {
+  readonly connectionGeneration: number | null;
+  readonly selectedCalendarId: string | null;
+  readonly calendars: readonly { id: string; name: string; primary: boolean }[];
+  readonly inventoryFetchedAtUtc?: string;
+}
+
 function iso(value: unknown): string | undefined {
   if (value === null || value === undefined) return undefined;
   if (value instanceof Date) return value.toISOString();
@@ -139,6 +146,108 @@ export class ResourceGoogleRepository {
           };
         }),
       };
+    });
+  }
+
+  async providerBusyCalendarSnapshot(actor: HostActor): Promise<ProviderGoogleBusyCalendarSnapshot> {
+    return transaction(this.pool, async (client) => {
+      await requireOwner(client, actor);
+      const connection = await client.query<{ connection_generation: string; busy_calendar_id: string }>(
+        `SELECT c.connection_generation,c.busy_calendar_id FROM provider_google_connections c
+          JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+            AND m.active=true AND m.role='OWNER'
+         WHERE c.provider_id=$1`,
+        [actor.providerId],
+      );
+      const row = connection.rows[0];
+      const generation = row ? Number(row.connection_generation) : null;
+      const calendars = await client.query<{ opaque_calendar_id: string; display_name: string; is_primary: boolean; fetched_at: Date }>(
+        `SELECT opaque_calendar_id,display_name,is_primary,fetched_at FROM provider_google_calendar_inventory
+          WHERE provider_id=$1 AND ($2::bigint IS NULL OR connection_generation=$2)
+          ORDER BY is_primary DESC,display_name COLLATE "C",opaque_calendar_id COLLATE "C"`,
+        [actor.providerId, generation],
+      );
+      return {
+        connectionGeneration: generation,
+        selectedCalendarId: row?.busy_calendar_id ?? null,
+        ...(calendars.rows[0] ? { inventoryFetchedAtUtc: calendars.rows[0].fetched_at.toISOString() } : {}),
+        calendars: calendars.rows.map((calendar) => ({ id: calendar.opaque_calendar_id, name: calendar.display_name, primary: calendar.is_primary })),
+      };
+    });
+  }
+
+  async saveProviderBusyCalendar(
+    actor: HostActor,
+    input: { calendarId: string; expectedCalendarId: string },
+    commandId: string,
+  ): Promise<{ selectedCalendarId: string; changed: boolean; repeated: boolean }> {
+    if (!UUID_V4.test(commandId) || !input.calendarId || input.calendarId.length > 512
+      || !input.expectedCalendarId || input.expectedCalendarId.length > 512) throw new StoreValidationError("Invalid provider Google calendar command.");
+    const fingerprint = `sha256:${createHash("sha256").update(JSON.stringify(input)).digest("hex")}`;
+    return transaction(this.pool, async (client) => {
+      await lockProviderInventory(client, actor.providerId);
+      await requireOwner(client, actor);
+      const prior = await client.query<{ action: string; request_fingerprint: string; result: { selectedCalendarId?: unknown; changed?: unknown } }>(
+        "SELECT action,request_fingerprint,result FROM calendar_commands WHERE provider_id=$1 AND command_id=$2::uuid FOR UPDATE",
+        [actor.providerId, commandId],
+      );
+      if (prior.rows[0]) {
+        const result = prior.rows[0].result;
+        if (prior.rows[0].action !== "provider_google_busy_calendar.save" || prior.rows[0].request_fingerprint !== fingerprint
+          || typeof result.selectedCalendarId !== "string" || typeof result.changed !== "boolean") {
+          throw new StoreConflictError("Command ID was reused with different input.");
+        }
+        return { selectedCalendarId: result.selectedCalendarId, changed: result.changed, repeated: true };
+      }
+      const connection = await client.query<{ connection_generation: string; busy_calendar_id: string; booking_calendar_id: string }>(
+        `SELECT c.connection_generation,c.busy_calendar_id,c.booking_calendar_id FROM provider_google_connections c
+          JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.niho_user_id=c.connected_by_niho_user_id
+            AND m.active=true AND m.role='OWNER'
+         WHERE c.provider_id=$1 FOR UPDATE OF c`,
+        [actor.providerId],
+      );
+      const current = connection.rows[0];
+      if (!current) throw new StoreConflictError("Google is not connected.");
+      if (current.busy_calendar_id !== input.expectedCalendarId) throw new StoreConflictError("Google busy calendar changed.");
+      await lockGoogleCalendarUsage(client, [input.expectedCalendarId, input.calendarId]);
+      if (input.calendarId === current.booking_calendar_id) throw new StoreConflictError("The booking calendar cannot be used as busy input.");
+      const output = await client.query("SELECT 1 FROM google_channel_output_bindings WHERE opaque_calendar_id=$1 FOR SHARE", [input.calendarId]);
+      if (output.rows[0]) throw new StoreConflictError("An Airbnb output calendar cannot be used as busy input.");
+      const selectable = await client.query(
+        `SELECT 1 FROM provider_google_calendar_inventory
+          WHERE provider_id=$1 AND connection_generation=$2 AND opaque_calendar_id=$3
+            AND fetched_at>clock_timestamp()-interval '10 minutes' FOR SHARE`,
+        [actor.providerId, current.connection_generation, input.calendarId],
+      );
+      if (!selectable.rows[0]) throw new StoreConflictError("Calendar inventory is not fresh.");
+      const changed = current.busy_calendar_id !== input.calendarId;
+      if (changed) {
+        await client.query(
+          `UPDATE provider_google_connections SET busy_calendar_id=$2,updated_at=clock_timestamp() WHERE provider_id=$1`,
+          [actor.providerId, input.calendarId],
+        );
+        const configured = await client.query(
+          `UPDATE provider_google_calendars SET opaque_calendar_id=$2,blocking_enabled=true,sync_status='STALE',
+             last_attempted_at=clock_timestamp(),last_succeeded_at=NULL,fresh_until=NULL,coverage_start=NULL,coverage_end=NULL,
+             next_sync_due_at=clock_timestamp(),sync_lease_expires_at=NULL,failing_since=NULL,
+             version=version+1,updated_at=clock_timestamp()
+            WHERE provider_id=$1`,
+          [actor.providerId, input.calendarId],
+        );
+        if (configured.rowCount !== 1) throw new StoreConflictError("Google calendar configuration is missing.");
+        await client.query("DELETE FROM google_busy_intervals WHERE provider_id=$1", [actor.providerId]);
+        await enqueueCalendarRecalculation(client, {
+          providerId: actor.providerId, aggregateType: "google_calendar", aggregateId: actor.providerId,
+          cause: "google_busy_calendar_changed",
+        });
+      }
+      const result = { selectedCalendarId: input.calendarId, changed };
+      await client.query(
+        `INSERT INTO calendar_commands (provider_id,command_id,action,request_fingerprint,result)
+         VALUES ($1,$2::uuid,'provider_google_busy_calendar.save',$3,$4::jsonb)`,
+        [actor.providerId, commandId, fingerprint, JSON.stringify(result)],
+      );
+      return { ...result, repeated: false };
     });
   }
 

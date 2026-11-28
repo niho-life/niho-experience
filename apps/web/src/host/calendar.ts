@@ -221,7 +221,7 @@ export function liveGoogleText(google: HostGoogleCalendar): string {
  */
 export function liveGoogleSyncLines(google: HostGoogleCalendar, sync: HostGoogleSync | null): { text: string; tone: "muted" | "warn" }[] {
   if (google.status !== "connected" || !google.blockBusy) return [];
-  const detail = { text: "メインのカレンダーの予定と重なる回は、体験サイトで満席と同じ扱いになります（理由は予約者に出しません）", tone: "muted" as const };
+  const detail = { text: "選択したカレンダーの予定と重なる回は、体験サイトで満席と同じ扱いになります（理由は予約者に出しません）", tone: "muted" as const };
   if (sync?.failing) return [detail, { text: GOOGLE_SYNC_FAILING_TEXT, tone: "warn" }];
   const checked = sync?.lastCheckedAt ? `最後に確かめた時刻 ${monthDayJa(sync.lastCheckedAt.slice(0, 10))} ${sync.lastCheckedAt.slice(11, 16)}` : "まだ Google の予定を確かめていません";
   return [detail, { text: checked, tone: "muted" }];

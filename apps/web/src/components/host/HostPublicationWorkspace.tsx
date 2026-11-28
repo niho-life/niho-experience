@@ -29,7 +29,6 @@ import { HostPublicationActionBand } from "./HostPublicationStages";
 import { PUBLICATION_ACTION_NOTICE, PUBLICATION_ACTION_PATH, publicationConfirmCopy, publicationStages, publicationStatusLabel, splitBlockers, type PublicationAction, type SectionNeed } from "./publication-stages";
 import { canonicalPublicationJson as canonicalJson, confirmPublicationEnglish, englishIsConfirmed, englishPublicationManuscript, liveEnglishStaleNote, publicationManuscriptFingerprint } from "./publication-confirmation";
 import { photoRightsConfirmed, type PhotoRightsConfirmation } from "./photo-rights";
-import { reapplyProviderMediaEdits } from "./publication-conflict";
 import { HostBookingLinkCopy } from "./HostBookingLinkCopy";
 import { HostBookingGuideCard } from "./HostBookingGuides";
 import { providerBookingLinkAvailable } from "@/lib/provider-booking-link";
@@ -58,7 +57,6 @@ type SaleTerms = {
   updatedAtUtc: string;
 };
 type Media = { id: string; position: number; sourcePosition: number; placement: "GALLERY"; width: number; height: number; byteSize: number; altText: string; altTextJa: string; publicCredit: string | null; previewUrl: string };
-type ProviderMedia = { id: string; placement: "PROVIDER_PHOTO" | "BUSINESS_LOGO"; width: number; height: number; byteSize: number; altText: string; altTextJa: string; publicCredit: string | null; previewUrl: string };
 type Product = {
   id: string;
   version: string;
@@ -256,14 +254,6 @@ function storedMedia(value: unknown, fallback: Media[]): Media[] {
     && typeof item.id === "string" && item.placement === "GALLERY"
     && typeof item.altText === "string" && typeof item.altTextJa === "string") ? value as Media[] : fallback;
 }
-function providerMediaForm(items: readonly ProviderMedia[]) {
-  return items.map(({ id, placement, altText, altTextJa, publicCredit }) => ({ id, placement, altText, altTextJa, publicCredit }));
-}
-function storedProviderMedia(value: unknown, fallback: ProviderMedia[]): ProviderMedia[] {
-  return Array.isArray(value) && value.every((item) => isRecord(item)
-    && typeof item.id === "string" && ["PROVIDER_PHOTO", "BUSINESS_LOGO"].includes(String(item.placement))
-    && typeof item.altText === "string" && typeof item.altTextJa === "string") ? value as ProviderMedia[] : fallback;
-}
 function storedTerms(value: unknown, fallback: PublicationTermsForm): PublicationTermsForm {
   if (!isRecord(value)) return fallback;
   const restoredPrices = new Map((Array.isArray(value.offerPrices) ? value.offerPrices : []).filter(isRecord)
@@ -413,23 +403,19 @@ export function HostPublicationWorkspace({
   const [photoAlt, setPhotoAlt] = useState("");
   const [photoAltJa, setPhotoAltJa] = useState("");
   const [photoCredit, setPhotoCredit] = useState("");
-  const [photoPlacement, setPhotoPlacement] = useState<"GALLERY" | "PROVIDER_PHOTO" | "BUSINESS_LOGO">("GALLERY");
   const [mediaDraft, setMediaDraft] = useState<Media[]>([]);
-  const [providerMediaDraft, setProviderMediaDraft] = useState<ProviderMedia[]>([]);
-  const [providerMediaVersion, setProviderMediaVersion] = useState<number | null>(null);
-  const [providerMediaBaseline, setProviderMediaBaseline] = useState("");
   const [photoRights, setPhotoRights] = useState<PhotoRightsConfirmation<File> | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
   // The photo came from Android's share sheet (#177 P3): the file input cannot show it, so its name is shown beside it.
   const [sharedPhotoName, setSharedPhotoName] = useState<string | null>(null);
-  const rightsConfirmed = photoRightsConfirmed(photoRights, selectedPhoto, product?.id ?? null, photoPlacement);
+  const rightsConfirmed = photoRightsConfirmed(photoRights, selectedPhoto, product?.id ?? null, "GALLERY");
   const [translationBusy, setTranslationBusy] = useState(false);
   const [workspaceSection, setWorkspaceSection] = useState<"page" | "pricing" | "schedule" | "settings">("page");
   /** null: the default, English when it is published and Japanese when it is not. */
   const [editorLocale, setEditorLocale] = useState<"ja" | "en" | null>(null);
   // 通常 host mode only: the editor's own screen state.
   const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
-  const [photoDialog, setPhotoDialog] = useState<null | "gallery" | "provider">(null);
+  const [photoDialog, setPhotoDialog] = useState<null | "gallery">(null);
   const [createOpen, setCreateOpen] = useState(create && !adminDraft);
   const [createListing, setCreateListing] = useState<PublicationListing>({ en: true, ja: false });
   const [listingNotice, setListingNotice] = useState("");
@@ -478,20 +464,17 @@ export function HostPublicationWorkspace({
   const listing = publicationListing(content);
   // A language that is not published takes the published one's photo descriptions when it has none (the upload API wants both).
   const effectiveMedia = adminDraft ? mediaDraft : fillUnlistedAlt(mediaDraft, listing);
-  const effectiveProviderMedia = adminDraft ? providerMediaDraft : fillUnlistedAlt(providerMediaDraft, listing);
   // What the host changed (shown as unsaved)…
   const mediaEdited = !!product && (!baselineForm || JSON.stringify(mediaForm(mediaDraft)) !== JSON.stringify(baselineForm.media));
-  const providerMediaEdited = !adminDraft && !!product && JSON.stringify(providerMediaForm(providerMediaDraft)) !== providerMediaBaseline;
   // …and what a save sends, the filled descriptions included. A page that only needs the fill is not shown as unsaved:
   // the next save, or 「同意して公開」, writes it.
   const mediaDirty = mediaEdited || (!!product && effectiveMedia !== mediaDraft);
-  const providerMediaDirty = providerMediaEdited || (!adminDraft && !!product && effectiveProviderMedia !== providerMediaDraft);
   // 分類 is saved on its own route, but the host edits it with the page: it counts as one of the unsaved changes.
   const classification = useProductClassification(!adminDraft && productId ? { kind: "host", productId, providerId } : null);
   const classificationDirty = !adminDraft && !!product && classification.dirty;
   const memberSelectionDirty = !adminDraft && !!product && memberSelection.dirty;
-  const dirty = adminCreate ? Boolean(slug || title || unitAmount) : !!product && (draftDirty || termsDirty || mediaEdited || providerMediaEdited || classificationDirty || memberSelectionDirty);
-  const needsSave = dirty || mediaDirty || providerMediaDirty;
+  const dirty = adminCreate ? Boolean(slug || title || unitAmount) : !!product && (draftDirty || termsDirty || mediaEdited || classificationDirty || memberSelectionDirty);
+  const needsSave = dirty || mediaDirty;
   const updateContent = useCallback((key: string, value: unknown) => setContent((current) => ({ ...current, [key]: value })), []);
 
   // 英語と日本語のずれ: the Japanese manuscript's fingerprint now, computed after each edit (an older answer is dropped).
@@ -597,46 +580,30 @@ export function HostPublicationWorkspace({
       setConflictProduct(current);
       return current;
     }
-    let currentProviderMedia: ProviderMedia[] = [];
-    let providerVersion: number | null = null;
-    if (!adminDraft) {
-      const providerResponse = await fetch(api("/host/api/provider-media"), { cache: "no-store", credentials: "same-origin" });
-      const providerBody: unknown = await providerResponse.json().catch(() => null);
-      if (!providerResponse.ok) throw new Error(apiErrorMessage(providerBody, providerResponse.status));
-      if (!isRecord(providerBody) || !isRecord(providerBody.providerMedia) || !Array.isArray(providerBody.providerMedia.assets)
-        || !Number.isSafeInteger(providerBody.providerMedia.version)) throw new Error("販売者プロフィールを読み込めませんでした。");
-      currentProviderMedia = providerBody.providerMedia.assets as ProviderMedia[];
-      providerVersion = providerBody.providerMedia.version as number;
-    }
     setProduct(current); setConsentVersion(result.publicationConsentVersion ?? "");
     if (adminDraft) {
       setSellerConfirmed(false);
       setSellerConfirmationMethod("");
       setPublicationPhotoRightsConfirmed(false);
     }
-    setProviderMediaVersion(providerVersion);
     const restored = (() => { try { const saved = window.sessionStorage.getItem(`${storageNamespace}:${current.id}`); return saved ? JSON.parse(saved) as Record<string, unknown> : null; } catch { return null; } })();
     const nextContent = contentFrom(current);
     japaneseSourceRef.current = japaneseManuscript(nextContent);
     englishDraftRef.current = { title: publicationEnglishTitle(nextContent, current.draft.publicTitle), content: nextContent };
     const nextTerms = publicationTermsForm(current.saleTerms, current.offers);
-    const serverForm = { slug: current.draft.slug, title: current.draft.publicTitle, unitAmount: String(current.draft.unitAmount), content: nextContent, terms: nextTerms, media: mediaForm(current.media), providerMedia: providerMediaForm(currentProviderMedia) };
+    const serverForm = { slug: current.draft.slug, title: current.draft.publicTitle, unitAmount: String(current.draft.unitAmount), content: nextContent, terms: nextTerms, media: mediaForm(current.media) };
     if (restoreLocal && restored && isRecord(restored) && typeof restored.slug === "string" && typeof restored.title === "string" && isRecord(restored.content) && isRecord(restored.terms)) {
-      const restoredProviderMedia = storedProviderMedia(restored.providerMedia, currentProviderMedia);
       const restoredTerms = storedTerms(restored.terms, nextTerms);
       const restoredMedia = storedMedia(restored.media, current.media);
-      const restoredForm = { slug: restored.slug, title: restored.title, unitAmount: String(restored.unitAmount ?? ""), content: restored.content, terms: restoredTerms, media: mediaForm(restoredMedia), providerMedia: providerMediaForm(restoredProviderMedia) };
-      setSlug(restoredForm.slug); setTitle(restoredForm.title); setUnitAmount(restoredForm.unitAmount); setContent(restoredForm.content); setTerms(restoredTerms); setMediaDraft(restoredMedia); setProviderMediaDraft(restoredProviderMedia);
+      const restoredForm = { slug: restored.slug, title: restored.title, unitAmount: String(restored.unitAmount ?? ""), content: restored.content, terms: restoredTerms, media: mediaForm(restoredMedia) };
+      setSlug(restoredForm.slug); setTitle(restoredForm.title); setUnitAmount(restoredForm.unitAmount); setContent(restoredForm.content); setTerms(restoredTerms); setMediaDraft(restoredMedia);
       setBaseline(JSON.stringify(serverForm));
-      setProviderMediaBaseline(JSON.stringify(providerMediaForm(currentProviderMedia)));
       if (canonicalJson(restoredForm) !== canonicalJson(serverForm)) setNotice("保存していない入力を復元しました。");
       japaneseSourceRef.current = japaneseManuscript(restored.content);
       englishDraftRef.current = { title: publicationEnglishTitle(restored.content, restored.title), content: restored.content };
     } else {
       setSlug(current.draft.slug); setTitle(current.draft.publicTitle); setUnitAmount(String(current.draft.unitAmount)); setContent(nextContent); setTerms(nextTerms); setMediaDraft(current.media);
-      setProviderMediaDraft(currentProviderMedia);
       setBaseline(JSON.stringify(serverForm));
-      setProviderMediaBaseline(JSON.stringify(providerMediaForm(currentProviderMedia)));
       japaneseSourceRef.current = japaneseManuscript(nextContent);
       englishDraftRef.current = { title: publicationEnglishTitle(nextContent, current.draft.publicTitle), content: nextContent };
     }
@@ -708,8 +675,8 @@ export function HostPublicationWorkspace({
   }, [adminCreate, api, apiBase, productId]);
 
   useEffect(() => {
-    if (dirty && product) saveLocal(storageNamespace, product.id, { slug, title, unitAmount, content, terms, media: mediaDraft, providerMedia: providerMediaDraft });
-  }, [content, dirty, mediaDraft, product, providerMediaDraft, slug, storageNamespace, terms, title, unitAmount]);
+    if (dirty && product) saveLocal(storageNamespace, product.id, { slug, title, unitAmount, content, terms, media: mediaDraft });
+  }, [content, dirty, mediaDraft, product, slug, storageNamespace, terms, title, unitAmount]);
 
   // A host's notice is one line above the save bar and goes by itself; an error stays.
   useEffect(() => {
@@ -788,8 +755,8 @@ export function HostPublicationWorkspace({
     if (saveDraft && amount === null) { setError("料金は無料なら0円、有料なら50円以上の整数で入力してください。"); return null; }
     const faqProblem = saveDraft ? publicationContentFaqProblem(content) : null;
     if (faqProblem) { setError(`${faqProblem}入力はこのブラウザーに保持しています。`); return null; }
-    if (!saveDraft && !mediaDirty && !termsDirty && !providerMediaDirty && !classificationDirty && !memberSelectionDirty) return product;
-    if (termsDirty && !saleTerms && !saveDraft && !mediaDirty && !providerMediaDirty && !classificationDirty && !memberSelectionDirty) {
+    if (!saveDraft && !mediaDirty && !termsDirty && !classificationDirty && !memberSelectionDirty) return product;
+    if (termsDirty && !saleTerms && !saveDraft && !mediaDirty && !classificationDirty && !memberSelectionDirty) {
       setError("料金・取消条件はまだ保存できません。人数と、確定した取消期限・返金割合を入力してください。入力はこのブラウザーに保持しています。");
       return null;
     }
@@ -867,7 +834,6 @@ export function HostPublicationWorkspace({
       }
       let saved = current;
       let termsSaved = false;
-      let savedProviderMedia = providerMediaDraft;
       if (termsDirty && saleTerms) {
         shouldReconcile = true;
         const termsResponse = await fetch(api(`${apiBase}/${encodeURIComponent(saved.id)}/sale-terms`), { method: "PUT", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ version: saved.version, saleTerms }) });
@@ -883,32 +849,10 @@ export function HostPublicationWorkspace({
         termsSaved = true;
         publicationUpdated = Boolean((termsBody as { publicationUpdated?: boolean }).publicationUpdated);
       }
-      if (providerMediaDirty) {
-        if (providerMediaVersion === null) throw new Error("販売者プロフィールの保存版がありません。再読み込みしてください。");
-        shouldReconcile = true;
-        const profileResponse = await fetch(api("/host/api/provider-media"), {
-          method: "PUT", credentials: "same-origin", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ version: providerMediaVersion, media: providerMediaForm(effectiveProviderMedia) }),
-        });
-        const profileBody: unknown = await profileResponse.json().catch(() => null);
-        if (!profileResponse.ok) {
-          shouldReconcile = writeOutcomeNeedsReconciliation(profileResponse.status);
-          throw new Error(apiErrorMessage(profileBody, profileResponse.status));
-        }
-        if (!isRecord(profileBody) || !isRecord(profileBody.providerMedia) || !Array.isArray(profileBody.providerMedia.assets)
-          || !Number.isSafeInteger(profileBody.providerMedia.version)) throw new Error("販売者プロフィールの保存結果を確認できませんでした。");
-        const savedProfile = profileBody.providerMedia;
-        setProviderMediaVersion(savedProfile.version as number);
-        savedProviderMedia = savedProfile.assets as ProviderMedia[];
-        setProviderMediaDraft(savedProviderMedia);
-        shouldReconcile = false;
-      }
       const baselineContent = contentFrom(saved);
       const savedTerms = publicationTermsForm(saved.saleTerms, saved.offers);
       setMediaDraft(saved.media);
-      const savedProviderMediaForm = providerMediaForm(savedProviderMedia);
-      setProviderMediaBaseline(JSON.stringify(savedProviderMediaForm));
-      setBaseline(JSON.stringify({ slug: saved.draft.slug, title: saved.draft.publicTitle, unitAmount: String(saved.draft.unitAmount), content: baselineContent, terms: savedTerms, media: mediaForm(saved.media), providerMedia: savedProviderMediaForm }));
+      setBaseline(JSON.stringify({ slug: saved.draft.slug, title: saved.draft.publicTitle, unitAmount: String(saved.draft.unitAmount), content: baselineContent, terms: savedTerms, media: mediaForm(saved.media) }));
       if (termsSaved) setTerms(savedTerms);
       clearLocal(storageNamespace, saved.id); setConflictProduct(null);
       // 分類 and then 迎える人 use their existing routes; failures leave later input live and keep earlier saves.
@@ -918,7 +862,7 @@ export function HostPublicationWorkspace({
       if (classificationFailed) setError("分類を保存できませんでした。ほかの変更は保存しています。時間をおいて、もう一度保存してください。");
       else if (memberSelectionFailed) setError("迎える人以外の変更は保存しました。迎える人の選択は保持しています。内容を確かめて、もう一度保存してください。");
       else if (publicationUpdated) setNotice("保存しました。掲載内容も更新しました。");
-      else if (termsDirty && !saleTerms) setNotice("原稿・写真・販売者プロフィールを保存しました。料金・取消条件は入力途中のため、まだ保存されていません。");
+      else if (termsDirty && !saleTerms) setNotice("原稿・写真を保存しました。料金・取消条件は入力途中のため、まだ保存されていません。");
       else if (saved.publicationNeedsUpdate) setNotice("下書きを保存しました。掲載中の内容は維持されています。公開条件を整えると変更を反映できます。");
       else setNotice("下書きを保存しました。");
       return classificationFailed || memberSelectionFailed || (termsDirty && !saleTerms) ? null : saved;
@@ -945,20 +889,8 @@ export function HostPublicationWorkspace({
       if (!response.ok) throw new Error(apiErrorMessage(body, response.status));
       if (!isRecord(body) || !isRecord(body.product)) throw new Error("最新の商品状態を読み込めませんでした。");
       const latest = body.product as Product;
-      let latestProviderMedia: ProviderMedia[] = [];
-      let latestProviderVersion: number | null = null;
-      if (!adminDraft) {
-        const providerResponse = await fetch(api("/host/api/provider-media"), { cache: "no-store", credentials: "same-origin" });
-        const providerBody: unknown = await providerResponse.json().catch(() => null);
-        if (!providerResponse.ok) throw new Error(apiErrorMessage(providerBody, providerResponse.status));
-        if (!isRecord(providerBody) || !isRecord(providerBody.providerMedia) || !Array.isArray(providerBody.providerMedia.assets)
-          || !Number.isSafeInteger(providerBody.providerMedia.version)) throw new Error("最新の販売者プロフィールを読み込めませんでした。");
-        latestProviderMedia = providerBody.providerMedia.assets as ProviderMedia[];
-        latestProviderVersion = providerBody.providerMedia.version as number;
-      }
       const latestContent = contentFrom(latest);
       const latestTerms = publicationTermsForm(latest.saleTerms, latest.offers);
-      const latestProviderMediaForm = providerMediaForm(latestProviderMedia);
       const latestBaseline = {
         slug: latest.draft.slug,
         title: latest.draft.publicTitle,
@@ -966,16 +898,11 @@ export function HostPublicationWorkspace({
         content: latestContent,
         terms: latestTerms,
         media: mediaForm(latest.media),
-        providerMedia: latestProviderMediaForm,
       };
-      const retainedProviderMedia = reapplyProviderMediaEdits(latestProviderMedia, providerMediaDraft, JSON.parse(providerMediaBaseline || "[]") as ReturnType<typeof providerMediaForm>);
-      const localDraft = { slug, title, unitAmount, content, terms, media: mediaDraft, providerMedia: retainedProviderMedia };
-      const localComparable = { ...localDraft, media: mediaForm(mediaDraft), providerMedia: providerMediaForm(retainedProviderMedia) };
+      const localDraft = { slug, title, unitAmount, content, terms, media: mediaDraft };
+      const localComparable = { ...localDraft, media: mediaForm(mediaDraft) };
       setProduct(latest);
       setConsentVersion(isRecord(body) && typeof body.publicationConsentVersion === "string" ? body.publicationConsentVersion : consentVersion);
-      setProviderMediaVersion(latestProviderVersion);
-      setProviderMediaDraft(retainedProviderMedia);
-      setProviderMediaBaseline(JSON.stringify(latestProviderMediaForm));
       setBaseline(JSON.stringify(latestBaseline));
       if (canonicalJson(localComparable) === canonicalJson(latestBaseline)) clearLocal(storageNamespace, latest.id);
       else saveLocal(storageNamespace, latest.id, localDraft);
@@ -1342,48 +1269,15 @@ export function HostPublicationWorkspace({
     try {
       // A Japanese-only page asks for one description: the upload API wants both, so the English one is the same sentence.
       const altEnglish = !adminDraft && !listing.en ? photoAltJa : photoAlt;
-      const profileAsset = !adminDraft && photoPlacement !== "GALLERY";
-      if (profileAsset && providerMediaVersion === null) throw new Error("販売者プロフィールの保存版がありません。再読み込みしてください。");
-      const response = await fetch(api(profileAsset ? "/host/api/provider-media/upload" : `${apiBase}/${encodeURIComponent(product.id)}/media`), { method: "POST", credentials: "same-origin", headers: { "content-type": selectedPhoto.type, "x-experience-photo-rights-confirmed": "true", "x-experience-photo-alt-text-utf8-base64url": base64UrlUtf8(altEnglish), "x-experience-photo-alt-text-ja-utf8-base64url": base64UrlUtf8(!adminDraft && !listing.ja ? photoAlt : photoAltJa), "x-experience-media-placement": adminDraft ? "GALLERY" : photoPlacement, ...(profileAsset ? { "x-experience-provider-media-version": String(providerMediaVersion) } : {}), ...(photoCredit.trim() ? { "x-experience-photo-credit-utf8-base64url": base64UrlUtf8(photoCredit.trim()) } : {}) }, body: selectedPhoto });
+      const response = await fetch(api(`${apiBase}/${encodeURIComponent(product.id)}/media`), { method: "POST", credentials: "same-origin", headers: { "content-type": selectedPhoto.type, "x-experience-photo-rights-confirmed": "true", "x-experience-photo-alt-text-utf8-base64url": base64UrlUtf8(altEnglish), "x-experience-photo-alt-text-ja-utf8-base64url": base64UrlUtf8(!adminDraft && !listing.ja ? photoAlt : photoAltJa), "x-experience-media-placement": "GALLERY", ...(photoCredit.trim() ? { "x-experience-photo-credit-utf8-base64url": base64UrlUtf8(photoCredit.trim()) } : {}) }, body: selectedPhoto });
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(apiErrorMessage(body, response.status));
-      if (profileAsset) {
-        if (!isRecord(body) || !isRecord(body.providerMedia) || !Array.isArray(body.providerMedia.assets) || !Number.isSafeInteger(body.providerMedia.version)) throw new Error("販売者プロフィールの保存結果を確認できませんでした。再読み込みしてください。");
-        const profile = body.providerMedia;
-        setProviderMediaVersion(profile.version as number);
-        setProviderMediaDraft(profile.assets as ProviderMedia[]);
-        setProviderMediaBaseline(JSON.stringify(providerMediaForm(profile.assets as ProviderMedia[])));
-        setNotice(photoPlacement === "PROVIDER_PHOTO" ? "提供者写真を登録しました。販売する体験すべてに反映されました。" : "事業者ロゴを登録しました。販売する体験すべてに反映されました。");
-      } else {
-        const next = (body as ProductResponse).product;
-        setProduct(next); setMediaDraft(next.media);
-        setNotice("体験写真を追加しました。保存すると公開中の商品にも反映されます。");
-      }
+      const next = (body as ProductResponse).product;
+      setProduct(next); setMediaDraft(next.media);
+      setNotice("体験写真を追加しました。保存すると公開中の商品にも反映されます。");
       setSelectedPhoto(null); setSharedPhotoName(null); setPhotoRights(null); setPhotoAlt(""); setPhotoAltJa(""); setPhotoCredit("");
       return true;
     } catch (reason) { setError(reason instanceof Error ? reason.message : "写真を追加できませんでした。選択した写真と入力を保持しています。"); return false; }
-    finally { setBusy(false); }
-  }
-
-  async function removeProviderMedia(assetId: string) {
-    if (providerMediaVersion === null || busy || conflictProduct) return;
-    const asset = providerMediaDraft.find((item) => item.id === assetId);
-    if (!asset || !window.confirm(asset.placement === "PROVIDER_PHOTO" ? "販売中のすべての体験から提供者写真を削除しますか？" : "販売中のすべての体験から事業者ロゴを削除しますか？")) return;
-    setBusy(true); setError(""); setNotice("");
-    try {
-      const response = await fetch(api(`/host/api/provider-media/${encodeURIComponent(asset.id)}`), {
-        method: "DELETE", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ version: providerMediaVersion }),
-      });
-      const body: unknown = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(apiErrorMessage(body, response.status));
-      if (!isRecord(body) || !isRecord(body.providerMedia) || !Array.isArray(body.providerMedia.assets) || !Number.isSafeInteger(body.providerMedia.version)) throw new Error("削除結果を確認できませんでした。再読み込みしてください。");
-      const profile = body.providerMedia;
-      setProviderMediaVersion(profile.version as number);
-      setProviderMediaDraft(profile.assets as ProviderMedia[]);
-      setProviderMediaBaseline(JSON.stringify(providerMediaForm(profile.assets as ProviderMedia[])));
-      setNotice("販売中のすべての体験から画像を削除しました。");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "画像を削除できませんでした。入力は保持しています。"); }
     finally { setBusy(false); }
   }
 
@@ -1563,7 +1457,6 @@ export function HostPublicationWorkspace({
     </section>;
   };
   const updatePhoto = (id: string, patch: Partial<Pick<Media, "altText" | "altTextJa" | "publicCredit">>) => setMediaDraft((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
-  const updateProviderPhoto = (id: string, patch: Partial<Pick<ProviderMedia, "altText" | "altTextJa" | "publicCredit">>) => setProviderMediaDraft((current) => current.map((item) => item.id === id ? { ...item, ...patch } : item));
   const movePhoto = (id: string, direction: -1 | 1) => setMediaDraft((current) => {
     const gallery = current.filter((item) => item.placement === "GALLERY");
     const index = gallery.findIndex((item) => item.id === id);
@@ -1632,10 +1525,9 @@ export function HostPublicationWorkspace({
       let cursor = 0;
       return current.map((item) => item.placement === "GALLERY" ? ordered[cursor++]! : item);
     });
-    const openPhotoDialog = (kind: "gallery" | "provider") => {
-      setPhotoPlacement(kind === "gallery" ? "GALLERY" : "PROVIDER_PHOTO");
+    const openPhotoDialog = () => {
       setPhotoRights(null);
-      setPhotoDialog(kind);
+      setPhotoDialog("gallery");
     };
     const activeIndex = mediaDraft.findIndex((item) => item.id === activePhotoId);
     const activePhoto = activeIndex >= 0 ? mediaDraft[activeIndex]! : null;
@@ -1709,7 +1601,7 @@ export function HostPublicationWorkspace({
           {missingAltMark && !(L === "ja" ? photo.altTextJa : photo.altText).trim() ? <span className="absolute right-[7px] bottom-[7px] rounded-full bg-warn-pale px-[9px] py-px text-[0.6875rem] font-extrabold text-warn">説明なし</span> : null}
           {index === 0 ? <span className="absolute top-[7px] left-[7px] rounded-full bg-canvas px-[9px] py-px text-[0.6875rem] font-extrabold">表紙</span> : <span className="absolute top-1.5 right-2 text-[0.6875rem] font-extrabold text-canvas [text-shadow:0_1px_2px_rgb(0_0_0/0.35)]">{index + 1}</span>}
         </button>)}
-        <button type="button" disabled={!!conflictProduct} onClick={() => openPhotoDialog("gallery")} className="grid aspect-[4/3] w-full place-items-center rounded-xl border-[1.5px] border-dashed border-line-strong bg-sand text-[0.8125rem] font-extrabold text-ink-soft hover:bg-line">＋ 写真を追加</button>
+        <button type="button" disabled={!!conflictProduct} onClick={openPhotoDialog} className="grid aspect-[4/3] w-full place-items-center rounded-xl border-[1.5px] border-dashed border-line-strong bg-sand text-[0.8125rem] font-extrabold text-ink-soft hover:bg-line">＋ 写真を追加</button>
       </div>
       {!mediaDraft.length ? <p className="mt-3 text-sm text-muted">表紙の写真がありません。公開するには、掲載許諾を確認した写真を追加してください。</p> : null}
       {activePhoto ? <div className="mt-3 rounded-2xl bg-sand p-4">
@@ -1773,22 +1665,11 @@ export function HostPublicationWorkspace({
     </div>;
 
     const hostSection = <section id="publication-host" className={sectionClass} aria-labelledby="publication-host-title">
-      <h2 id="publication-host-title" className={headingClass}>迎える人{tag("optional")}<HostInfoTip label="迎える人">体験ページに出すメンバーの順番と、販売者の写真・ロゴです。メンバーの選択はこの体験だけ、写真とロゴはすべての体験に使われます。</HostInfoTip></h2>
+      <h2 id="publication-host-title" className={headingClass}>迎える人{tag("optional")}<HostInfoTip label="迎える人">販売者表示と、この体験を迎えるメンバーの選択です。ホスト共通の写真・ロゴはプロフィールで設定します。</HostInfoTip></h2>
       <p className="text-sm text-ink-soft">販売者表示: <span className="font-bold text-ink">{product.sellerDisplayName || "未設定"}</span></p>
       {membersProviderId ? <div className="mt-4"><ProductMemberSelection model={memberSelection} providerId={membersProviderId} disabled={busy || !!conflictProduct} /></div> : null}
-      <div className="mt-3 grid gap-3">
-        {providerMediaDraft.map((photo) => <div key={photo.id} className="grid gap-3 rounded-xl border border-line p-3 md:grid-cols-[5rem_1fr]">
-          <Image src={photo.previewUrl} alt={L === "ja" ? photo.altTextJa : photo.altText} width={80} height={80} unoptimized className="size-20 rounded-lg object-cover" />
-          <div>
-            <p className="text-sm font-bold text-ink-soft">{photo.placement === "PROVIDER_PHOTO" ? "提供者写真" : "事業者ロゴ"}</p>
-            <EditorField label="写真の説明" value={L === "ja" ? photo.altTextJa : photo.altText} onChange={(next) => updateProviderPhoto(photo.id, L === "ja" ? { altTextJa: next } : { altText: next })} />
-            <EditorField label="クレジット" small="任意" value={photo.publicCredit ?? ""} onChange={(next) => updateProviderPhoto(photo.id, { publicCredit: next.trim() ? next : null })} />
-            <button type="button" disabled={busy || !!conflictProduct} className={`${consoleButtonClass("secondary", "sm")} mt-3`} onClick={() => void removeProviderMedia(photo.id)}>全商品から削除</button>
-          </div>
-        </div>)}
-        {!providerMediaDraft.length ? <p className="text-sm text-muted">提供者写真・事業者ロゴは未設定です。</p> : null}
-        <button type="button" disabled={!!conflictProduct} className={`${consoleButtonClass("secondary", "sm")} justify-self-start`} onClick={() => openPhotoDialog("provider")}>写真を追加</button>
-      </div>
+      <p className="mt-3 text-sm text-ink-soft">ホストの写真・ロゴはプロフィールで編集できます。</p>
+      <Link href={page("/host/profile")} className={`${consoleButtonClass("secondary", "sm")} mt-2 inline-flex`}>ホストの写真・ロゴを編集</Link>
     </section>;
 
     const pageTab = <>
@@ -2045,16 +1926,13 @@ export function HostPublicationWorkspace({
       </EditorDialog>
       <EditorDialog open={photoDialogOpen} onClose={() => setPhotoDialog(null)} title="写真を追加">
         <div className="space-y-1">
-          {photoDialog === "provider" ? <label className="block text-[0.8125rem] font-bold text-ink-soft">写真の用途
-            <select value={photoPlacement} disabled={busy} onChange={(event) => { setPhotoPlacement(event.target.value as typeof photoPlacement); setPhotoRights(null); }} className={`${EDITOR_INPUT} mt-1`}><option value="PROVIDER_PHOTO">提供者写真（全商品）</option><option value="BUSINESS_LOGO">事業者ロゴ（全商品）</option></select>
-          </label> : null}
           {listing.en ? <EditorField label="写真の説明（英語）" value={photoAlt} onChange={setPhotoAlt} /> : null}
           {listing.ja ? <EditorField label="写真の説明（日本語）" value={photoAltJa} onChange={setPhotoAltJa} /> : null}
           <EditorField label="クレジット" small="任意" value={photoCredit} onChange={setPhotoCredit} />
           <div className="pt-3"><HostSharedPhotoOffer disabled={busy || !!conflictProduct} onUse={(photo) => { setSelectedPhoto(photo); setSharedPhotoName(photo.name); setPhotoRights(null); }} /></div>
           <label className="block pt-3 text-[0.8125rem] font-bold text-ink-soft">端末から選ぶ<input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(event) => { setSelectedPhoto(event.target.files?.[0] ?? null); setSharedPhotoName(null); setPhotoRights(null); }} className="mt-1 block max-w-full font-normal" /></label>
           {sharedPhotoName && selectedPhoto ? <p className="text-sm text-ink-soft">共有された写真を選択中: <span className="[overflow-wrap:anywhere]">{sharedPhotoName}</span></p> : null}
-          <label className="flex items-start gap-2 pt-3 text-sm"><input type="checkbox" className="mt-1 accent-moss" checked={rightsConfirmed} disabled={busy || !selectedPhoto} onChange={(event) => setPhotoRights(event.target.checked && selectedPhoto ? { file: selectedPhoto, productId: product.id, placement: photoPlacement } : null)} /><span>この写真を「{photoPlacement === "GALLERY" ? "この体験の写真" : photoPlacement === "PROVIDER_PHOTO" ? "提供者写真" : "事業者ロゴ"}」として{photoPlacement === "GALLERY" ? "この商品" : "販売者のすべての商品"}に公開する権利があり、権利者と写っている方から明示的な許諾を得ています。</span></label>
+          <label className="flex items-start gap-2 pt-3 text-sm"><input type="checkbox" className="mt-1 accent-moss" checked={rightsConfirmed} disabled={busy || !selectedPhoto} onChange={(event) => setPhotoRights(event.target.checked && selectedPhoto ? { file: selectedPhoto, productId: product.id, placement: "GALLERY" } : null)} /><span>この写真をこの体験に公開する権利があり、権利者と写っている方から明示的な許諾を得ています。</span></label>
         </div>
         {error ? <p role="alert" className="mt-3 rounded-xl bg-danger-pale p-3 text-danger"><HostErrorMessage text={error} /></p> : null}
         <div className="mt-5 flex justify-end gap-2">
@@ -2144,8 +2022,9 @@ export function HostPublicationWorkspace({
         <p className="text-sm text-muted">取消期限と返金割合には確定済みの条件を入力してください。未設定の値は公開できません。最少催行人数は運営情報で、達しない場合の自動取消・返金はありません。</p>
       </section>
       <section className={`${HOST_SURFACE} space-y-4 p-4 md:p-6`}>
-        <h2 className="text-base font-extrabold">{adminDraft ? "商品写真" : "写真・販売者プロフィール"}</h2>
-        <p className="text-sm text-ink-soft">{adminDraft ? "代理登録ではこの商品の写真だけを準備できます。販売者共通の写真・ロゴは変更できません。" : "体験写真はこの商品に、提供者写真と事業者ロゴは同じ販売者の全商品に反映されます。事業者サイトがなくても販売者名を表示します。"}</p>
+        <h2 className="text-base font-extrabold">{adminDraft ? "商品写真" : "体験の写真"}</h2>
+        <p className="text-sm text-ink-soft">{adminDraft ? "代理登録ではこの商品の写真だけを準備できます。" : "ここで設定する写真はこの体験にだけ反映されます。ホスト共通の写真・ロゴはプロフィールで設定できます。"}</p>
+        {!adminDraft ? <Link href={page("/host/profile")} className={`${consoleButtonClass("secondary", "sm")} inline-flex`}>ホストの写真・ロゴをプロフィールで編集</Link> : null}
         <h3 className="font-bold">この体験の写真</h3>
         {mediaDraft.map((photo) => <div key={photo.id} className="grid gap-3 rounded-xl border border-line p-3 md:grid-cols-[5rem_1fr]">
           <Image src={photo.previewUrl} alt={photo.altText} width={80} height={80} unoptimized className="size-20 rounded-lg object-cover" />
@@ -2161,29 +2040,13 @@ export function HostPublicationWorkspace({
           </div>
         </div>)}
         {!mediaDraft.length ? <p className="text-sm text-muted">掲載写真はまだありません。</p> : null}
-        {!adminDraft ? <div className="border-t border-line pt-4">
-          <h3 className="font-bold">販売者プロフィール画像（すべての体験に適用）</h3>
-          <p className="mt-1 text-sm text-ink-soft">NIHOアカウントの本人写真や拠点ロゴは転用しません。提供者写真・事業者ロゴは個別に選び、権利を確認してください。</p>
-          {providerMediaDraft.map((photo) => <div key={photo.id} className="mt-3 grid gap-3 rounded-xl border border-line p-3 md:grid-cols-[5rem_1fr]">
-            <Image src={photo.previewUrl} alt={photo.altText} width={80} height={80} unoptimized className="size-20 rounded-lg object-cover" />
-            <div className="grid gap-3 md:grid-cols-2">
-              <p className="text-sm font-bold text-ink-soft">{photo.placement === "PROVIDER_PHOTO" ? "提供者写真" : "事業者ロゴ"}</p>
-              <Field label="写真の説明（英語）" value={photo.altText} onChange={(next) => updateProviderPhoto(photo.id, { altText: next })} />
-              <Field label="写真の説明（日本語）" value={photo.altTextJa} onChange={(next) => updateProviderPhoto(photo.id, { altTextJa: next })} />
-              <Field label="写真クレジット（任意）" value={photo.publicCredit ?? ""} onChange={(next) => updateProviderPhoto(photo.id, { publicCredit: next.trim() ? next : null })} />
-              <button type="button" disabled={busy || !!conflictProduct} className={`${consoleButtonClass("secondary", "sm")} justify-self-start`} onClick={() => void removeProviderMedia(photo.id)}>全商品から削除</button>
-            </div>
-          </div>)}
-          {!providerMediaDraft.length ? <p className="mt-2 text-sm text-muted">プロフィール画像は未設定です。</p> : null}
-        </div> : null}
-        {!adminDraft ? <label className="block text-sm font-bold text-ink-soft">新しい写真の用途<select value={photoPlacement} disabled={busy} onChange={(event) => { setPhotoPlacement(event.target.value as typeof photoPlacement); setPhotoRights(null); }} className="mt-1 block w-full rounded-xl border border-line bg-white px-3 py-2"><option value="GALLERY">この体験の写真</option><option value="PROVIDER_PHOTO">提供者写真（全商品）</option><option value="BUSINESS_LOGO">事業者ロゴ（全商品）</option></select></label> : null}
         <label className="block text-sm font-bold text-ink-soft">写真の説明（英語）<input value={photoAlt} onChange={(event) => setPhotoAlt(event.target.value)} className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 font-normal" /></label>
         <label className="block text-sm font-bold text-ink-soft">写真の説明（日本語）<input value={photoAltJa} onChange={(event) => setPhotoAltJa(event.target.value)} className="mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 font-normal" /></label>
         <Field label="写真クレジット（任意）" value={photoCredit} onChange={setPhotoCredit} />
         {!adminDraft ? <HostSharedPhotoOffer disabled={busy || !!conflictProduct} onUse={(photo) => { setSelectedPhoto(photo); setSharedPhotoName(photo.name); setPhotoRights(null); }} /> : null}
         <label className="block text-sm"><input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(event) => { setSelectedPhoto(event.target.files?.[0] ?? null); setSharedPhotoName(null); setPhotoRights(null); }} className="block" /></label>
         {sharedPhotoName && selectedPhoto ? <p className="text-sm text-ink-soft">共有された写真を選択中: <span className="[overflow-wrap:anywhere]">{sharedPhotoName}</span>。写真の説明と権利の確認はこの下の入力で行います。</p> : null}
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={rightsConfirmed} disabled={busy || !selectedPhoto} onChange={(event) => setPhotoRights(event.target.checked && selectedPhoto ? { file: selectedPhoto, productId: product.id, placement: photoPlacement } : null)} /><span>この写真を「{photoPlacement === "GALLERY" ? "この体験の写真" : photoPlacement === "PROVIDER_PHOTO" ? "提供者写真" : "事業者ロゴ"}」として{photoPlacement === "GALLERY" ? "この商品" : "販売者のすべての商品"}に公開する権利があり、権利者と写っている方から明示的な許諾を得ています。</span></label>
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={rightsConfirmed} disabled={busy || !selectedPhoto} onChange={(event) => setPhotoRights(event.target.checked && selectedPhoto ? { file: selectedPhoto, productId: product.id, placement: "GALLERY" } : null)} /><span>この写真をこの体験に公開する権利があり、権利者と写っている方から明示的な許諾を得ています。</span></label>
         <button type="button" disabled={busy || !!conflictProduct || !selectedPhoto || !rightsConfirmed || !photoAlt.trim() || !photoAltJa.trim()} className={consoleButtonClass("secondary")} onClick={() => void uploadPhoto()}>写真を追加・差し替え</button>
       </section>
       </fieldset>

@@ -41,9 +41,36 @@ describe("resource Google inventory", { skip: databaseUrl === undefined }, () =>
       const generation = Number((await pool.query("SELECT connection_generation FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].connection_generation);
       const resourceGoogle = new ResourceGoogleRepository(pool);
       await resourceGoogle.replaceCalendarInventory(actor, { connectionGeneration: generation, fetchedAtUtc: new Date().toISOString(), calendars: [
+        { id: "provider-busy-a", name: "Primary calendar", primary: true }, { id: "provider-busy-b", name: "Busy calendar", primary: false },
         { id: "room-a-private", name: "Room A calendar", primary: false }, { id: "room-b-private", name: "Room B calendar", primary: false },
         { id: "booking-output", name: "Output", primary: false },
       ] });
+      await pool.query("INSERT INTO provider_google_calendars (provider_id,opaque_calendar_id,blocking_enabled) VALUES ('provider-a','legacy',true)");
+      await pool.query(
+        `INSERT INTO google_busy_intervals (provider_id,opaque_calendar_id,start_at,end_at,sync_version)
+         VALUES ('provider-a','legacy','2099-01-01T02:00:00Z','2099-01-01T03:00:00Z',1)`,
+      );
+      const busySnapshot = await resourceGoogle.providerBusyCalendarSnapshot(actor);
+      assert.equal(busySnapshot.selectedCalendarId, "legacy");
+      assert.equal(busySnapshot.calendars.some((item) => item.id === "booking-output"), false);
+      const busyCommand = command(sequence++);
+      const busySaved = await resourceGoogle.saveProviderBusyCalendar(actor, {
+        calendarId: "provider-busy-b", expectedCalendarId: "legacy",
+      }, busyCommand);
+      assert.deepEqual(busySaved, { selectedCalendarId: "provider-busy-b", changed: true, repeated: false });
+      assert.equal((await pool.query("SELECT busy_calendar_id FROM provider_google_connections WHERE provider_id='provider-a'")).rows[0].busy_calendar_id, "provider-busy-b");
+      assert.equal((await pool.query("SELECT opaque_calendar_id,sync_status,fresh_until FROM provider_google_calendars WHERE provider_id='provider-a'")).rows[0].sync_status, "STALE");
+      assert.equal((await pool.query("SELECT count(*)::int AS count FROM google_busy_intervals WHERE provider_id='provider-a'")).rows[0].count, 0);
+      assert.equal((await resourceGoogle.saveProviderBusyCalendar(actor, {
+        calendarId: "provider-busy-b", expectedCalendarId: "legacy",
+      }, busyCommand)).repeated, true);
+      await assert.rejects(() => resourceGoogle.saveProviderBusyCalendar(actor, {
+        calendarId: "provider-busy-a", expectedCalendarId: "legacy",
+      }, busyCommand), StoreConflictError);
+      await assert.rejects(() => resourceGoogle.saveProviderBusyCalendar(actor, {
+        calendarId: "provider-busy-a", expectedCalendarId: "legacy",
+      }, command(sequence++)), StoreConflictError);
+      await pool.query("DELETE FROM provider_google_calendars WHERE provider_id='provider-a'");
       const saveCommand = command(sequence++);
       const saved = await resourceGoogle.save(actor, { resourceId: "room-a", calendarId: "room-a-private", enabled: true }, null, saveCommand);
       assert.equal(saved.version, 1);
