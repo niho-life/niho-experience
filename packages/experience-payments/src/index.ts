@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import Stripe from "stripe";
 import { salesKindOf } from "@niho-experience/experience-store/sales-kind";
-import type { AgentPayoutCommand, BookingRecord, RefundSubmission, SettlementTransferCommand, StripeRefundAnswer, StripeRefundStatus, StripeSettlementEvidence } from "@niho-experience/experience-store";
+import type { AgentPayoutCommand, BookingRecord, RefundSubmission, SettlementTransferCommand, StripeRefundAnswer, StripeRefundStatus, StripeSettlementEvidence, SupportPayoutCommand } from "@niho-experience/experience-store";
 
 const STRIPE_MINIMUM_EXPIRY_SECONDS = 30 * 60;
 const STRIPE_MAXIMUM_EXPIRY_SECONDS = 24 * 60 * 60;
@@ -1966,6 +1966,153 @@ export async function retrievePayoutAccountStatus(input: RetrievePayoutAccountSt
   }
   if (account?.id !== input.accountId) throw new ExperiencePaymentsValidationError("Stripe returned another account.");
   return { kind: "read", ...payoutAccountFactsOf(account, input.providerId) };
+}
+
+/* ---------- NIHO support monthly payout Transfer (#745 part 1; staging test mode only) ---------- */
+
+export type SupportPayoutStripeClient = Pick<Stripe, "accounts" | "balance" | "transfers">;
+
+const SUPPORT_PAYOUT_GROUP_PREFIX = "niho-experience-support-payout:";
+const STRIPE_TEST_SECRET_KEY = /^(?:sk|rk)_test_[A-Za-z0-9_]+$/;
+
+/** A read failed before this invocation made any Transfer create request. */
+export class SupportPayoutPreflightError extends Error {
+  constructor(cause: unknown) {
+    super("The support payout Stripe preflight failed.", { cause });
+    this.name = "SupportPayoutPreflightError";
+  }
+}
+
+/** The create request was attempted, but its outcome is not known. Reconcile the exact transfer group; never blindly retry it. */
+export class SupportPayoutCreationUnknownError extends Error {
+  constructor(cause: unknown) {
+    super("The support payout Transfer result is unknown.", { cause });
+    this.name = "SupportPayoutCreationUnknownError";
+  }
+}
+
+function resolveSupportPayoutClient(key: string | undefined, injected: SupportPayoutStripeClient | undefined): SupportPayoutStripeClient {
+  if (injected !== undefined && key !== undefined) throw new ExperiencePaymentsValidationError("Provide either platformStripeKey or stripe, not both.");
+  if (injected !== undefined) return injected;
+  if (typeof key !== "string" || !STRIPE_TEST_SECRET_KEY.test(key)) {
+    throw new ExperiencePaymentsValidationError("Support payouts require a Stripe test-mode platform key.");
+  }
+  return new Stripe(key, { timeout: AGENT_PAYOUT_STRIPE_TIMEOUT_MS, maxNetworkRetries: AGENT_PAYOUT_STRIPE_RETRIES });
+}
+
+/** The account read used immediately before a support Transfer, using the same bounded SDK client as the Transfer calls. */
+export async function retrieveSupportPayoutAccountStatus(input: {
+  readonly accountId: string;
+  readonly providerId: string;
+  readonly platformStripeKey?: string;
+  readonly stripe?: SupportPayoutStripeClient;
+}): Promise<PayoutAccountStatus> {
+  const stripe = resolveSupportPayoutClient(input.platformStripeKey, input.stripe);
+  return retrievePayoutAccountStatus({ accountId: input.accountId, providerId: input.providerId, stripe });
+}
+
+export interface SubmitSupportPayoutTransferInput {
+  readonly command: SupportPayoutCommand;
+  readonly platformStripeKey?: string;
+  readonly stripe?: SupportPayoutStripeClient;
+  /** false reconciles by exact transfer_group only and cannot read balance or create. */
+  readonly create: boolean;
+}
+
+export type SupportPayoutTransferAnswer =
+  | { readonly kind: "transferred" | "already_transferred"; readonly stripeTransferRef: string; readonly transferredAtUtc: string }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "not_created"; readonly reason: "available_balance_short" }
+  | { readonly kind: "refused"; readonly issueCode: string }
+  | { readonly kind: "review_required"; readonly issueCode: string };
+
+function assertSupportPayoutCommand(command: SupportPayoutCommand): void {
+  const group = `${SUPPORT_PAYOUT_GROUP_PREFIX}${command.providerId}:${command.payoutMonth}`;
+  if (!UUID_V4.test(command.id) || !UUID_V4.test(command.statementId) || typeof command.providerId !== "string" || command.providerId.length < 1
+    || !/^\d{4}-(?:0[1-9]|1[0-2])-01$/.test(command.payoutMonth) || !CONNECTED_ACCOUNT_ID.test(command.destinationAccountRef)
+    || !Number.isSafeInteger(command.amountYen) || command.amountYen <= 0 || command.amountYen > MAXIMUM_AMOUNT
+    || command.transferGroup !== group || command.idempotencyKey !== `experience-support-payout:${command.id.toLowerCase()}`
+    || !Number.isFinite(Date.parse(command.createdAtUtc))) {
+    throw new ExperiencePaymentsValidationError("Support payout transfer command is malformed.");
+  }
+}
+
+function supportTransferEvidence(transfer: Stripe.Transfer, command: SupportPayoutCommand): { readonly ref: string; readonly at: string } | null {
+  const metadata = transfer.metadata ?? {};
+  const expectedMetadata = {
+    source: "niho-experience", purpose: "support_payout", provider_id: command.providerId,
+    payout_month: command.payoutMonth, statement_id: command.statementId.toLowerCase(), command_id: command.id.toLowerCase(),
+  };
+  const destination = typeof transfer.destination === "string" ? transfer.destination : transfer.destination?.id;
+  const createdAtMs = Number.isSafeInteger(transfer.created) ? transfer.created * 1_000 : Number.NaN;
+  if (!TRANSFER_ID.test(transfer.id) || transfer.amount !== command.amountYen || String(transfer.currency).toLowerCase() !== "jpy"
+    || destination !== command.destinationAccountRef || transfer.transfer_group !== command.transferGroup
+    || transfer.reversed !== false || transfer.amount_reversed !== 0
+    || JSON.stringify(Object.keys(metadata).sort()) !== JSON.stringify(Object.keys(expectedMetadata).sort())
+    || Object.entries(expectedMetadata).some(([key, value]) => metadata[key] !== value)
+    || !Number.isFinite(createdAtMs) || createdAtMs <= 0 || createdAtMs + 5 * 60 * 1_000 < Date.parse(command.createdAtUtc)) return null;
+  return { ref: transfer.id, at: new Date(createdAtMs).toISOString() };
+}
+
+/**
+ * Reconciles the exact immutable transfer group before any create. A complete empty list plus sufficient platform JPY available balance is the
+ * only initial-create path. The Transfer is not charge-backed (`source_transaction` is intentionally absent). Test-mode keys are mandatory.
+ */
+export async function submitSupportPayoutTransfer(input: SubmitSupportPayoutTransferInput): Promise<SupportPayoutTransferAnswer> {
+  assertSupportPayoutCommand(input.command);
+  const stripe = resolveSupportPayoutClient(input.platformStripeKey, input.stripe);
+  let listed: Stripe.ApiList<Stripe.Transfer>;
+  try {
+    listed = await stripe.transfers.list({ transfer_group: input.command.transferGroup, limit: 100 });
+  } catch (error) {
+    throw new SupportPayoutPreflightError(error);
+  }
+  if (listed.has_more) return { kind: "review_required", issueCode: "support_payout_transfer_history_truncated" };
+  if (!Array.isArray(listed.data)) return { kind: "review_required", issueCode: "support_payout_transfer_list_malformed" };
+  if (listed.data.some((transfer) => transfer.transfer_group !== input.command.transferGroup)) {
+    return { kind: "review_required", issueCode: "support_payout_transfer_list_mismatch" };
+  }
+  if (listed.data.length > 1) return { kind: "review_required", issueCode: "support_payout_duplicate_transfers" };
+  const previous = listed.data[0];
+  if (previous) {
+    const evidence = supportTransferEvidence(previous, input.command);
+    if (!evidence) return { kind: "review_required", issueCode: "support_payout_transfer_mismatch" };
+    return { kind: "already_transferred", stripeTransferRef: evidence.ref, transferredAtUtc: evidence.at };
+  }
+  if (!input.create) return { kind: "not_found" };
+
+  let platformBalance: Stripe.Balance;
+  try {
+    platformBalance = await stripe.balance.retrieve();
+  } catch (error) {
+    throw new SupportPayoutPreflightError(error);
+  }
+  const jpyAvailable = balanceOf(platformBalance).find((amount) => amount.currency === "JPY")?.available ?? 0;
+  if (jpyAvailable < input.command.amountYen) return { kind: "not_created", reason: "available_balance_short" };
+
+  let transfer: Stripe.Transfer;
+  try {
+    transfer = await stripe.transfers.create({
+      amount: input.command.amountYen,
+      currency: "jpy",
+      destination: input.command.destinationAccountRef,
+      transfer_group: input.command.transferGroup,
+      metadata: {
+        source: "niho-experience", purpose: "support_payout", provider_id: input.command.providerId,
+        payout_month: input.command.payoutMonth, statement_id: input.command.statementId.toLowerCase(), command_id: input.command.id.toLowerCase(),
+      },
+    }, { idempotencyKey: input.command.idempotencyKey });
+  } catch (error) {
+    const refusal = definitiveRefusal(error);
+    if (refusal !== null && BALANCE_REFUSALS.has(refusal)) {
+      return { kind: "not_created", reason: "available_balance_short" };
+    }
+    if (refusal !== null) return { kind: "refused", issueCode: `support_payout_transfer_${refusal}` };
+    throw new SupportPayoutCreationUnknownError(error);
+  }
+  const evidence = supportTransferEvidence(transfer, input.command);
+  if (!evidence) return { kind: "review_required", issueCode: "support_payout_transfer_mismatch" };
+  return { kind: "transferred", stripeTransferRef: evidence.ref, transferredAtUtc: evidence.at };
 }
 
 export interface FindPayoutAccountInput {

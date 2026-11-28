@@ -15,9 +15,10 @@ import { assertStoreIdentifier } from "./validation.ts";
  * NIHOサポート 15% の月次の報酬の台帳 (#507, migration 0103, support-monthly.ts for the rules). One statement per host and Japan-time month, one line per
  * booking (each in one statement, once), and one immutable send command per statement with the transfer's own state beside it.
  *
- * What this file does not do: send money. No Stripe call is made here and nothing calls `beginSend` yet; a flag, a worker and the Stripe wrapper
- * are the next step, and what is not decided (a clawback or setoff of what a later refund takes, an expiry, a bank-holiday rule, the production
- * run) is not assumed anywhere. A booking whose refund or dispute changes after its month was commanded is reported as `drift`, never netted.
+ * What this file does not do: send money. No Stripe call is made here; #745 part 1's staging-only orchestration calls these transitions, but no
+ * route, scheduler or production run invokes it yet. What is not decided (a clawback or setoff of what a later refund takes, an expiry, a
+ * bank-holiday rule) is not assumed anywhere. A booking whose refund or dispute changes after its month was commanded is reported as `drift`,
+ * never netted.
  */
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -67,6 +68,7 @@ export interface SupportPayoutCommand {
   readonly destinationAccountRef: string;
   readonly transferGroup: string;
   readonly idempotencyKey: string;
+  readonly createdAtUtc: string;
 }
 
 export interface SupportTransferRecord {
@@ -79,6 +81,13 @@ export interface SupportTransferRecord {
   readonly payoutStatus: SupportPayoutStatus | null;
   readonly payoutArrivedAtUtc: string | null;
   readonly version: number;
+  readonly updatedAtUtc: string;
+}
+
+export interface SupportPayoutSendState {
+  readonly command: SupportPayoutCommand;
+  readonly transfer: SupportTransferRecord;
+  readonly statement: SupportPayoutStatement;
 }
 
 /** What the host sees of a month: the statement, its lines, and where the money is (Transfer sent, and separately the bank arrival). */
@@ -144,6 +153,7 @@ function transferFromRow(row: DbRow): SupportTransferRecord {
     payoutStatus: typeof row.payout_status === "string" ? row.payout_status as SupportPayoutStatus : null,
     payoutArrivedAtUtc: row.payout_arrived_at === null || row.payout_arrived_at === undefined ? null : isoValue(row, "payout_arrived_at"),
     version: num(row.version, "version"),
+    updatedAtUtc: isoValue(row, "updated_at"),
   };
 }
 
@@ -151,12 +161,12 @@ function commandFromRow(row: DbRow): SupportPayoutCommand {
   return {
     id: String(row.id), statementId: String(row.statement_id), providerId: String(row.provider_id), payoutMonth: String(row.payout_month),
     amountYen: num(row.amount, "amount"), destinationAccountRef: String(row.destination_account_ref), transferGroup: String(row.transfer_group),
-    idempotencyKey: String(row.idempotency_key),
+    idempotencyKey: String(row.idempotency_key), createdAtUtc: isoValue(row, "created_at"),
   };
 }
 
 const COMMAND_COLUMNS = `id::text AS id, statement_id::text AS statement_id, provider_id, to_char(payout_month,'YYYY-MM-DD') AS payout_month, amount, destination_account_ref,
-  transfer_group, idempotency_key`;
+  transfer_group, idempotency_key, created_at`;
 
 const MONTH_BOOKINGS = `b.provider_id = $1 AND ${nihoSupportSnapshotSql("b.seller_snapshot")}
   AND b.status IN ('CONFIRMED', 'CANCELLED', 'PAYMENT_REVIEW')
@@ -416,6 +426,23 @@ export class SupportPayoutStatements {
   }
 
   /**
+   * The immutable command, its current transfer state and the statement's current drift. This read never takes a send lease and is used before
+   * every Stripe read as well as for old SUBMITTING/RESULT_UNKNOWN reconciliation.
+   */
+  async readSend(commandId: string, now: Date = new Date()): Promise<SupportPayoutSendState> {
+    if (!UUID_V4.test(commandId)) throw new StoreValidationError("commandId is invalid.");
+    return withTransaction(this.#pool, async (client) => {
+      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const command = await client.query<DbRow>(`SELECT ${COMMAND_COLUMNS} FROM experience_support_payout_commands WHERE id=$1::uuid`, [commandId.toLowerCase()]);
+      if (!command.rows[0]) throw new StoreNotFoundError("support payout command");
+      const transfer = await client.query<DbRow>("SELECT * FROM experience_support_payout_transfers WHERE command_id=$1::uuid", [commandId.toLowerCase()]);
+      if (!transfer.rows[0]) throw new StoreNotFoundError("support payout transfer");
+      const saved = commandFromRow(command.rows[0]);
+      return { command: saved, transfer: transferFromRow(transfer.rows[0]), statement: await this.#statementWithDrift(client, saved.statementId, now) };
+    });
+  }
+
+  /**
    * One sender takes a PENDING command: PENDING -> SUBMITTING, once. Two concurrent senders cannot both get it (null for the loser), and a command
    * that is SUBMITTING, TRANSFERRED, FAILED or RESULT_UNKNOWN is never taken again here (an unknown result is reconciled, not re-sent).
    */
@@ -435,13 +462,28 @@ export class SupportPayoutStatements {
   /** What Stripe answered to the Transfer: created (its ID), refused, or not known (a timeout: it may exist). Only a SUBMITTING row (or a reconciled unknown) takes it. */
   async recordTransfer(
     commandId: string,
-    outcome: { readonly kind: "TRANSFERRED"; readonly stripeTransferRef: string; readonly transferredAtUtc: string } | { readonly kind: "FAILED"; readonly failureCode: string } | { readonly kind: "UNKNOWN" },
+    outcome: { readonly kind: "TRANSFERRED"; readonly stripeTransferRef: string; readonly transferredAtUtc: string }
+      | { readonly kind: "FAILED"; readonly failureCode: string }
+      | { readonly kind: "UNKNOWN" }
+      /** The Stripe wrapper proved that this invocation made no create request. Only the exact SUBMITTING version may be released. */
+      | { readonly kind: "NOT_SENT"; readonly expectedVersion: number },
   ): Promise<SupportTransferRecord> {
     if (!UUID_V4.test(commandId)) throw new StoreValidationError("commandId is invalid.");
     if (outcome.kind === "TRANSFERRED" && (!TRANSFER_REF.test(outcome.stripeTransferRef) || Number.isNaN(Date.parse(outcome.transferredAtUtc)))) throw new StoreValidationError("The transfer is invalid.");
     if (outcome.kind === "FAILED" && (outcome.failureCode.length < 1 || outcome.failureCode.length > 120)) throw new StoreValidationError("The failure code is invalid.");
-    const target = outcome.kind === "TRANSFERRED" ? "TRANSFERRED" : outcome.kind === "FAILED" ? "FAILED" : "RESULT_UNKNOWN";
+    if (outcome.kind === "NOT_SENT" && (!Number.isSafeInteger(outcome.expectedVersion) || outcome.expectedVersion < 1)) throw new StoreValidationError("The transfer version is invalid.");
+    const target = outcome.kind === "TRANSFERRED" ? "TRANSFERRED" : outcome.kind === "FAILED" ? "FAILED" : outcome.kind === "NOT_SENT" ? "PENDING" : "RESULT_UNKNOWN";
     return withTransaction(this.#pool, async (client) => {
+      if (outcome.kind === "NOT_SENT") {
+        const released = await client.query<DbRow>(
+          `UPDATE experience_support_payout_transfers
+              SET status='PENDING',version=version+1,updated_at=clock_timestamp()
+            WHERE command_id=$1::uuid AND status='SUBMITTING' AND version=$2 RETURNING *`,
+          [commandId.toLowerCase(), outcome.expectedVersion],
+        );
+        if (!released.rows[0]) throw new StoreConflictError("The transfer is not the authorized unsent version.");
+        return transferFromRow(released.rows[0]);
+      }
       const changed = await client.query<DbRow>(
         `UPDATE experience_support_payout_transfers
             SET status=$2,stripe_transfer_ref=$3,transferred_at=$4::timestamptz,failure_code=$5,version=version+1,updated_at=clock_timestamp()
@@ -457,6 +499,32 @@ export class SupportPayoutStatements {
         if (row.status === target && (outcome.kind !== "TRANSFERRED" || row.stripe_transfer_ref === outcome.stripeTransferRef)) return transferFromRow(row);
         throw new StoreConflictError("The transfer is not awaiting this answer.");
       }
+      return transferFromRow(changed.rows[0]);
+    });
+  }
+
+  /**
+   * An office-controlled retry after read-only reconciliation proved that an old RESULT_UNKNOWN has no Transfer. The immutable idempotency key
+   * and the transfer version are both part of the authorization; SUBMITTING is deliberately not eligible.
+   */
+  async authorizeRetry(
+    commandId: string,
+    input: { readonly expectedVersion: number; readonly idempotencyKey: string; readonly confirmedNoTransfer: true },
+  ): Promise<SupportTransferRecord> {
+    if (!UUID_V4.test(commandId) || !Number.isSafeInteger(input?.expectedVersion) || input.expectedVersion < 1 || input.confirmedNoTransfer !== true) {
+      throw new StoreValidationError("The retry authorization is invalid.");
+    }
+    return withTransaction(this.#pool, async (client) => {
+      const changed = await client.query<DbRow>(
+        `UPDATE experience_support_payout_transfers transfer
+            SET status='PENDING',version=transfer.version+1,updated_at=clock_timestamp()
+           FROM experience_support_payout_commands command
+          WHERE transfer.command_id=$1::uuid AND command.id=transfer.command_id AND transfer.status='RESULT_UNKNOWN'
+            AND transfer.version=$2 AND command.idempotency_key=$3
+          RETURNING transfer.*`,
+        [commandId.toLowerCase(), input.expectedVersion, input.idempotencyKey],
+      );
+      if (!changed.rows[0]) throw new StoreConflictError("The unknown transfer is not authorized for retry.");
       return transferFromRow(changed.rows[0]);
     });
   }

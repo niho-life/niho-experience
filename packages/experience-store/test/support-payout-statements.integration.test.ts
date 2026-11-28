@@ -201,6 +201,41 @@ describe("a host's month of NIHOサポート 15%", { skip }, () => {
 });
 
 describe("the send command, the transfer and the arrival", { skip }, () => {
+  it("reads the immutable send state and retries only a versioned known-no-send or explicitly authorized unknown", async () => {
+    await withDb(async (pool) => {
+      const { actor, draft, rule, hostAccountId } = await setup(pool);
+      await payoutAccount(pool, actor.providerId, hostAccountId);
+      const booking = await paidBooking(pool, draft.slug, rule.id, 3, "retry-authorization@example.test");
+      const month = payoutMonthOf(await localDateOf(pool, booking.publicBookingId));
+      const statements = new SupportPayoutStatements(pool);
+      const statement = await statements.calculate(actor.providerId, month, LATER);
+      const { command } = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version }, LATER);
+
+      const initial = await statements.readSend(command.id, LATER);
+      assert.deepEqual([initial.transfer.status, initial.command.idempotencyKey, initial.command.createdAtUtc, initial.statement.drift],
+        ["PENDING", `experience-support-payout:${command.id}`, command.createdAtUtc, []]);
+      const first = await statements.beginSend(command.id);
+      assert.ok(first);
+      await assert.rejects(statements.recordTransfer(command.id, { kind: "NOT_SENT", expectedVersion: first.transfer.version + 1 }), StoreConflictError);
+      assert.equal((await statements.recordTransfer(command.id, { kind: "NOT_SENT", expectedVersion: first.transfer.version })).status, "PENDING");
+
+      const second = await statements.beginSend(command.id);
+      assert.ok(second);
+      const unknown = await statements.recordTransfer(command.id, { kind: "UNKNOWN" });
+      await assert.rejects(statements.authorizeRetry(command.id, {
+        expectedVersion: unknown.version, idempotencyKey: "experience-support-payout:another", confirmedNoTransfer: true,
+      }), StoreConflictError);
+      await assert.rejects(statements.authorizeRetry(command.id, {
+        expectedVersion: unknown.version + 1, idempotencyKey: command.idempotencyKey, confirmedNoTransfer: true,
+      }), StoreConflictError);
+      const retried = await statements.authorizeRetry(command.id, {
+        expectedVersion: unknown.version, idempotencyKey: command.idempotencyKey, confirmedNoTransfer: true,
+      });
+      assert.equal(retried.status, "PENDING");
+      assert.ok(await statements.beginSend(command.id), "the authorized cohort may use the same immutable command again");
+    });
+  });
+
   it("refuses to freeze a statement when a refund was requested or succeeded after calculation", async () => {
     await withDb(async (pool) => {
       const { actor, draft, rule, hostAccountId } = await setup(pool);
