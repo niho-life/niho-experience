@@ -16,7 +16,7 @@ This measurement does not use cookies or store an identifier on your device. We 
 
 ## 掲載前の照合
 
-- [ ] この文案はUmamiの送信だけを説明している。ExperienceのGA4は日本市場向け方針と `/privacy` の停止設定に従い、previewやmockからは送らない。
+- [ ] この文案はUmamiの送信だけを説明している。ExperienceのGA4は全地域向け方針と `/privacy` の停止設定に従い、previewやmockからは送らない。
 - [ ] 実際の送信内容が[`analytics-decision.md`](analytics-decision.md)と[`funnel-measurement.md`](funnel-measurement.md)の許可範囲に収まる。URLのqueryは許可したUTMだけ、予約関連のquery・hash・referrerのpath/queryは送らない。
 - [ ] 計測イベントに自由記述、健康情報、予約token、StripeセッションID、個人の連絡先が入らない。計測を遮断しても予約操作が動く。
 - [ ] Umamiのプランと保存期間を公開時に再確認する。広告タグ・cookie・session replay・個人単位の流入突合を追加するなら、この文案をそのまま流用しない。
