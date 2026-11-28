@@ -95,6 +95,33 @@ export const HOST_PAGE = {
   loginLabel: "ホスト画面にログイン",
 } as const;
 
+export const HOST_TWO_PLANS: readonly HostPlanCopy[] = [
+  {
+    id: "independent", name: "独立販売", rate: percent(SALES_PLAN_BASIS_POINTS.independent), seller: "あなたが販売", highlight: false,
+    lead: "ご自身のStripeアカウントで旅行者の支払いを受け取ります。",
+    you: ["掲載・開催日程・当日の実施", "Stripeでの決済と入金の管理", "問い合わせ・日程変更・取消・返金"],
+    niho: ["掲載・予約・決済の仕組み"],
+  },
+  {
+    id: "support", name: "NIHOサポート", rate: percent(SALES_PLAN_BASIS_POINTS.support), seller: "NIHOが販売", highlight: true,
+    lead: "Stripeの販売用アカウントを作らずに受付を始められます。報酬の受取手続きは別途ご案内します。",
+    you: ["掲載・開催日程・当日の実施"],
+    niho: ["旅行者の決済と問い合わせへの返信", "日程変更・取消・返金", "開催月の報酬をまとめて翌月15日までに銀行口座へ振込"],
+  },
+];
+
+export const HOST_TWO_PLAN_PAGE: HostPageContentCopy = {
+  ...HOST_PAGE,
+  note: { title: "お客さんとのやりとりを事務局に任せられます", body: "NIHOサポートでは、予約前の問い合わせから日程変更や返金まで、事務局がお客さんに対応します。" },
+  plansTitle: "体験ごとに選べる二つの販売プラン",
+  switchNote: "プランを切り替えるときは、いったん予約の受付を止めて新しい条件を確認します。",
+  questions: [
+    { question: "報酬はどう決まりますか", answer: "独立販売の手数料は10%です。NIHOサポートでは、決済額から確定した返金などを引いた額に対して、NIHOの取り分15%を計算します。販売手数料には決済手数料が含まれます。" },
+    { question: "入金はいつですか", answer: "独立販売はご自身のStripeの入金設定に従います。NIHOサポートは開催月ごとの報酬をまとめ、翌月15日までに指定の銀行口座にお支払いします。" },
+    ...HOST_PAGE.questions.slice(3),
+  ],
+};
+
 export const USAGE_PAGE = {
   metaTitle: "ご利用の案内",
   metaDescription: "参加する方と、体験を提供する方への案内。取消、実施できないとき、天気、連絡とお支払いについて。",

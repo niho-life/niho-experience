@@ -1,5 +1,5 @@
 import type { HostPageContentCopy, HostPlanCopy, TitledText } from "./ja-service-copy";
-import { HOST_PLANS } from "./ja-service-copy";
+import { HOST_PLANS, HOST_TWO_PLANS } from "./ja-service-copy";
 
 /** English copy for the shared host listing page. The Japanese plan definitions remain the source for the published rates. */
 export const HOST_PAGE_EN = {
@@ -53,3 +53,30 @@ export const HOST_PLANS_EN: readonly HostPlanCopy[] = [
     niho: ["Provide the listing, booking and payment tools", "Provide basic site support"],
   },
 ];
+
+export const HOST_TWO_PLANS_EN: readonly HostPlanCopy[] = [
+  {
+    id: "independent", name: "Independent", rate: HOST_TWO_PLANS[0]!.rate, seller: "You sell", highlight: false,
+    lead: "Accept payment from travelers in your own Stripe account.",
+    you: ["Manage your listing and dates, and host the experience", "Manage payments and payouts in Stripe", "Answer questions and handle changes, cancellations and refunds"],
+    niho: ["Provide the tools to list, book and accept payment"],
+  },
+  {
+    id: "support", name: "NIHO Support", rate: HOST_TWO_PLANS[1]!.rate, seller: "NIHO sells", highlight: true,
+    lead: "Start taking bookings without setting up a Stripe account to sell. We will help you set up your payouts separately.",
+    you: ["Manage your listing and dates, and host the experience"],
+    niho: ["Collect payment and answer guest questions", "Handle date changes, cancellations and refunds", "Pay each month's earnings into your bank account by the 15th of the following month"],
+  },
+];
+
+export const HOST_TWO_PLAN_PAGE_EN: HostPageContentCopy = {
+  ...HOST_PAGE_EN,
+  note: { title: "NIHO can look after your guests", body: "With NIHO Support, our team answers questions before booking and helps guests with date changes and refunds." },
+  plansTitle: "Two sales plans for your experiences",
+  switchNote: "To switch plans, pause bookings and confirm the new terms for the experience.",
+  questions: [
+    { question: "How are fees and earnings calculated?", answer: "The Independent fee is 10%. For NIHO Support, NIHO keeps 15% of the amount collected after confirmed refunds and similar adjustments. Payment processing is included in the fee." },
+    { question: "When do I get paid?", answer: "With Independent, Stripe pays you according to the schedule you set. With NIHO Support, we pay the earnings for experiences you hosted each month into your bank account by the 15th of the following month." },
+    ...HOST_PAGE_EN.questions.slice(3),
+  ],
+};

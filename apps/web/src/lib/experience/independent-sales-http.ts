@@ -26,7 +26,7 @@ const BODY_LIMIT = 4 * 1024;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PRODUCT_ID = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,255}$/;
 const INVALID_INPUT = { code: "INVALID_INPUT", status: 400 } as const;
-const PASS_THROUGH = new Set(["DIRECT_SELLER_REQUIRED", "PAYOUT_CONSENT_REQUIRED", "SELLER_DISCLOSURE_REQUIRED", "SELLER_MISMATCH", "PUBLIC_PROFILE_MISSING"]);
+const PASS_THROUGH = new Set(["DIRECT_SELLER_REQUIRED", "PAYOUT_CONSENT_REQUIRED", "SELLER_DISCLOSURE_REQUIRED", "SELLER_MISMATCH", "PUBLIC_PROFILE_MISSING", "BOOKINGS_MUST_BE_STOPPED", "LEGACY_BOOKING_HOLD"]);
 const error = (code: string, status: number) => noStoreJson({ error: { code } }, status);
 
 type Context = { params: Promise<{ productId: string }> };
@@ -94,14 +94,23 @@ export async function independentSalesRequest(request: Request, context: Context
     if (!disclosure || disclosure.method !== "NATIVE" || disclosure.sellerDisplayName !== provider.sellerDisplayName) return error("SELLER_DISCLOSURE_REQUIRED", 409);
     const product = await publications.getProduct(actor, productId);
     const sellerDisclosureUrl = `${config.siteUrl}/experiences/${encodeURIComponent(product.slug)}/seller`;
-    const agent = state !== null && salesKindOf({ chargeMode: state.current.chargeMode, salesPlan: state.current.plan,
-      sellerParty: state.current.sellerParty, feeBasisPoints: state.current.feeBasisPoints }) === "AGENT_15";
-    if (resuming || agent) {
-      // From 代理受領: the switch the sales-plan route runs. The read version must be the state's.
+    const currentKind = state === null ? null : salesKindOf({ chargeMode: state.current.chargeMode, salesPlan: state.current.plan,
+      sellerParty: state.current.sellerParty, feeBasisPoints: state.current.feeBasisPoints });
+    const agent = currentKind === "AGENT_15";
+    const currentIndependent = state?.current.plan === "INDEPENDENT_10" && state.current.chargeMode === "CONNECT_DIRECT";
+    const newModeSwitch = config.nihoSupportSalesEnabled && state !== null
+      && (!currentIndependent || state.current.agreementVersion !== body.agreementVersion);
+    if (resuming || agent || newModeSwitch) {
+      // #741: in the staging two-plan mode every old plan and NIHO support moves through the same fenced Checkout reconciliation.
       if (body.expectedStateVersion === null) return error("VERSION_CONFLICT", 409);
       const transition = await managed.beginOwnerSwitch(actor, productId, {
         commandId: body.commandId, expectedVersion: body.expectedStateVersion as number, plan: "INDEPENDENT_10",
-        agreementVersion: body.agreementVersion, agreementConfirmedAtUtc: new Date().toISOString(), sellerDisclosureUrl, stripeReady: true, allowAgentToIndependent: true,
+        agreementVersion: body.agreementVersion, agreementConfirmedAtUtc: new Date().toISOString(), sellerDisclosureUrl, stripeReady: true,
+        allowAgentToIndependent: true,
+        ...(config.nihoSupportSalesEnabled ? {
+          allowNihoSupportToIndependent: true as const, requireBookingsStopped: true as const, requireOwnStripeSeller: true as const,
+          allowSamePlanRevision: true as const,
+        } : {}),
       });
       const completed = await completeSalesPlanSwitch({ repository: managed, bookings, releases }, actor, productId, body.commandId, transition);
       return noStoreJson({ salesPlan: agentSalesPlanDto(completed.state), switched: completed.switched, replayed: false });
@@ -109,6 +118,7 @@ export async function independentSalesRequest(request: Request, context: Context
     const chosen = await sellers!.chooseIndependent(actor, productId, {
       commandId: body.commandId, expectedStateVersion: body.expectedStateVersion as number | null,
       agreementVersion: body.agreementVersion, sellerDisclosureUrl, nowUtc: new Date().toISOString(),
+      ...(config.nihoSupportSalesEnabled ? { allowLegacyDirectCutover: true as const } : {}),
     });
     return noStoreJson({ salesPlan: agentSalesPlanDto(chosen.state), productVersion: chosen.productVersion, switched: false, replayed: chosen.replayed });
   } catch (caught) {

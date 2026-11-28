@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  config: { apiMode: "http" as "http" | "mock", experiencePublicationsEnabled: true, guestBookingEnabled: true },
+  config: { apiMode: "http" as "http" | "mock", experiencePublicationsEnabled: true, guestBookingEnabled: true, nihoSupportSalesEnabled: false },
   publications: {
     getPublicBySlug: vi.fn(),
     claimsSlug: vi.fn(),
@@ -54,7 +54,7 @@ const terms = {
 describe("Experience site publication selection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    Object.assign(mocks.config, { apiMode: "http", experiencePublicationsEnabled: true, guestBookingEnabled: true });
+    Object.assign(mocks.config, { apiMode: "http", experiencePublicationsEnabled: true, guestBookingEnabled: true, nihoSupportSalesEnabled: false });
     mocks.publications.getPublicBySlug.mockResolvedValue(publication);
     mocks.publications.claimsSlug.mockResolvedValue(false);
     mocks.publications.listPublic.mockResolvedValue([publication]);
@@ -82,6 +82,21 @@ describe("Experience site publication selection", () => {
     mocks.publications.claimsSlug.mockResolvedValue(true);
     expect(await getSitePublicExperience("stopped-experience")).toEqual({ kind: "reserved" });
     expect(mocks.bookings.publicBookingTerms).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes legacy sale terms across the page and booking routes in two-plan mode without exposing the internal plan", async () => {
+    mocks.config.nihoSupportSalesEnabled = true;
+    const saleTerms = { ...terms, currency: "JPY" as const, offers: [] };
+    expect(projectSitePublicSaleTerms({ ...saleTerms, salesPlan: "MANAGED_20" })).toBeNull();
+    expect(projectSitePublicSaleTerms({ ...saleTerms, salesPlan: "SUPPORTED_15" })).toBeNull();
+    expect(projectSitePublicSaleTerms(saleTerms)).toBeNull();
+    for (const salesPlan of ["INDEPENDENT_10", "NIHO_SUPPORT_15"] as const) {
+      const projected = projectSitePublicSaleTerms({ ...saleTerms, salesPlan });
+      expect(projected).not.toBeNull();
+      expect(projected).not.toHaveProperty("salesPlan");
+    }
+    mocks.bookings.publicBookingTerms.mockResolvedValueOnce({ ...saleTerms, salesPlan: "MANAGED_20" });
+    expect(await bookingRouteAllowedForSlug(publication.slug)).toBe(false);
   });
 
   it("reads the selected member profiles in the requested language", async () => {

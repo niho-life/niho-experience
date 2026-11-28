@@ -80,6 +80,20 @@ describe("Host an experience (/host)", () => {
   });
 });
 
+it("shows only the two new sales plans in both languages when the stg flag is on", async () => {
+  state.config = { ...state.config, nihoSupportSalesEnabled: true };
+  const render = async (locale: "ja" | "en") => renderToStaticMarkup(await HostPageContent({ searchParams: Promise.resolve({}), locale }));
+  const ja = await render("ja");
+  const en = await render("en");
+  for (const html of [ja, en]) expect(html.match(/<article/g)).toHaveLength(2);
+  expect(text(ja)).toContain("独立販売 10%");
+  expect(text(ja)).toContain("NIHOサポート 15%");
+  expect(text(ja)).toContain("翌月15日");
+  expect(text(en)).toContain("Independent 10%");
+  expect(text(en)).toContain("NIHO Support 15%");
+  expect(text(en)).toContain("15th of the following month");
+});
+
 describe("相談のページ (/ja/inquiry)", () => {
   const page = (search: Record<string, string>, locale: "ja" | "en" = "ja") => renderToStaticMarkup(createElement(InquiryPage, { locale, search }));
 

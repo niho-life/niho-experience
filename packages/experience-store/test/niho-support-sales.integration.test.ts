@@ -216,9 +216,36 @@ describe("choosing NIHO support", { skip }, () => {
          VALUES ($1,$2,1,'MANAGED_20','PLATFORM',1,'N','https://example.test/n','niho-seller',$3,2000,'v','a','WRITTEN',clock_timestamp(),10,true,'admin')`, [PROVIDER, other.draft.id, PLATFORM]);
       await pool.query("INSERT INTO experience_product_sales_plan_states (provider_id,product_id,current_revision) VALUES ($1,$2,1)", [PROVIDER, other.draft.id]);
       await assert.rejects(sales.choose(actor, other.draft.id, choice({ expectedStateVersion: 1 })), /another plan/);
+      const managed = new ManagedExperienceSalesRepository(pool);
+      const switchCommand = randomUUID();
+      const transition = await managed.beginOwnerSwitch(actor, other.draft.id, {
+        commandId: switchCommand, expectedVersion: 1, plan: "NIHO_SUPPORT_15", agreementVersion: AGREEMENT,
+        agreementConfirmedAtUtc: new Date().toISOString(), requireBookingsStopped: true,
+        nihoSupportSeller: {
+          legalSellerName: SELLER.legalName, commercialTransactionsUrl: SELLER.disclosureUrl,
+          sellerNihoAccountRef: SELLER.sellerRef, platformAccountId: SELLER.platformAccountId,
+        },
+      });
+      assert.deepEqual([transition.state.pending?.plan, transition.openCheckouts.length], ["NIHO_SUPPORT_15", 0]);
+      await assert.rejects(managed.beginOwnerSwitch(actor, other.draft.id, {
+        commandId: switchCommand, expectedVersion: transition.state.version, plan: "NIHO_SUPPORT_15", agreementVersion: "other-terms",
+        agreementConfirmedAtUtc: new Date().toISOString(), requireBookingsStopped: true,
+        nihoSupportSeller: {
+          legalSellerName: SELLER.legalName, commercialTransactionsUrl: SELLER.disclosureUrl,
+          sellerNihoAccountRef: SELLER.sellerRef, platformAccountId: SELLER.platformAccountId,
+        },
+      }), /already used/);
+      const switched = await managed.finalizeSwitch(actor, other.draft.id, switchCommand, transition.state.version);
+      assert.deepEqual([switched.current.plan, switched.current.stripeAccountRef, switched.current.agreementVersion], ["NIHO_SUPPORT_15", PLATFORM, AGREEMENT]);
+      assert.deepEqual((await publications.getProduct(actor, other.draft.id)).seller, {
+        sellerNihoAccountRef: SELLER.sellerRef, stripeConnectAccountRef: PLATFORM, sellerDisplayName: SELLER.legalName,
+      });
       const legacy = await product(pool, actor, "niho-support-legacy");
       await pool.query("UPDATE experience_products SET seller_niho_account_ref='seller-x',stripe_connect_account_ref='acct_SyntheticSeller001',seller_display_name='X' WHERE provider_id=$1 AND id=$2", [PROVIDER, legacy.draft.id]);
       await assert.rejects(sales.choose(actor, legacy.draft.id, choice()), /already has a seller/);
+      const cutover = await sales.choose(actor, legacy.draft.id, { ...choice(), allowLegacyDirectCutover: true });
+      assert.equal(cutover.state.current.plan, "NIHO_SUPPORT_15");
+      assert.equal((await publications.getProduct(actor, legacy.draft.id)).slug, legacy.draft.slug);
       // And a NIHO support product cannot begin the Direct switch (its Checkouts are NIHO's platform payments).
       await assert.rejects(new ManagedExperienceSalesRepository(pool).beginOwnerSwitch(actor, draft.id, {
         commandId: randomUUID(), expectedVersion: (await new ManagedExperienceSalesRepository(pool).get(PROVIDER, draft.id))!.version, plan: "INDEPENDENT_10",

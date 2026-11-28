@@ -7,6 +7,7 @@ import { checkoutError, readGuestCheckout, storeCheckoutError, stripeReturnPath 
 import { fromThisSite, publicEmpty, publicJson } from "@/lib/experience/public-http";
 import { bookingRouteAllowedForSlug } from "@/lib/experience/site-publications";
 import { guestBookingRepository } from "@/lib/experience/store-server";
+import { platformAccountAcceptsCheckout } from "@/lib/experience/platform-checkout-readiness";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -107,7 +108,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   try {
     if (started.booking.sellerSnapshot.chargeMode === "PLATFORM") {
       const account = await retrievePlatformAccount({ expectedAccountId: started.booking.sellerSnapshot.stripeConnectAccountRef, platformStripeKey: stripeKey });
-      if (!account.chargesEnabled || !account.detailsSubmitted || account.country !== "JP" || account.defaultCurrency !== "JPY") return checkoutError("UNAVAILABLE");
+      if (!platformAccountAcceptsCheckout({
+        account, seller: started.booking.sellerSnapshot, nihoSupportSalesEnabled: config.nihoSupportSalesEnabled,
+        nihoSupportPlatformAccountId: config.nihoSupportPlatformAccountId, platformStripeKey: stripeKey,
+      })) return checkoutError("UNAVAILABLE");
     } else {
       const account = await retrieveConnectedAccount({ accountId: started.booking.sellerSnapshot.stripeConnectAccountRef, platformStripeKey: stripeKey });
       if (account.kind === "unreachable") return checkoutError("CHECKOUT_UNAVAILABLE");
@@ -152,7 +156,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
     return checkoutError("CHECKOUT_UNAVAILABLE");
   }
   try {
-    await bookings.attachCheckoutSession(started.publicBookingId, session.checkoutSessionId);
+    if (config.nihoSupportSalesEnabled) await bookings.attachCheckoutSession(started.publicBookingId, session.checkoutSessionId, true);
+    else await bookings.attachCheckoutSession(started.publicBookingId, session.checkoutSessionId);
   } catch (error) {
     try {
       const expire = started.booking.sellerSnapshot.chargeMode === "PLATFORM" ? expirePlatformCheckout : expireDirectCheckout;

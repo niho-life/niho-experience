@@ -10,9 +10,12 @@ export interface IndependentSalesOffer {
   readonly agreementVersion: string;
   /** The seller name the product is sold under (the host's seller profile, which is its public NATIVE disclosure). */
   readonly sellerName: string;
+  /** #741's staging-only replacement of all legacy plans with the two current choices. */
+  readonly twoPlanMode?: boolean;
 }
 
 export interface IndependentSalesProduct {
+  readonly bookingOpen?: boolean;
   readonly independentSales?: IndependentSalesOffer | null;
   readonly salesPlan: null | {
     readonly current: { readonly revision: number; readonly plan?: string; readonly agreementVersion: string; readonly chargeMode?: string; readonly sellerParty?: string };
@@ -32,11 +35,15 @@ const isAgentPlan = (product: Pick<IndependentSalesProduct, "salesPlan">): boole
  * "choose": the product has no plan. "switch": it is sold with 代理受領 now. "resume": a switch to 独立 10% stopped half way (the old Checkouts are
  * not all reconciled), finished with the same command. null: nothing to choose (already 独立 10%, or another plan).
  */
-export function independentSalesAction(product: IndependentSalesProduct): "choose" | "switch" | "resume" | null {
+export function independentSalesAction(product: IndependentSalesProduct): "choose" | "switch" | "reconsent" | "resume" | null {
   if (!product.independentSales) return null;
   if (product.salesPlan === null) return "choose";
   if (product.salesPlan.phase !== undefined && product.salesPlan.phase !== "ACTIVE") {
     return product.salesPlan.pending?.plan === "INDEPENDENT_10" && product.salesPlan.transitionCommandId ? "resume" : null;
+  }
+  if (product.independentSales.twoPlanMode) {
+    if (!isIndependentSalesPlan(product)) return "switch";
+    return product.salesPlan.current.agreementVersion !== product.independentSales.agreementVersion ? "reconsent" : null;
   }
   return isAgentPlan(product) ? "switch" : null;
 }
@@ -68,15 +75,18 @@ export function HostIndependentSalesSection({ product, busy, dirty, accepted, on
     </section> : null}
     {action !== null ? <section className={`${HOST_SURFACE} space-y-3 p-4 md:p-5`} aria-labelledby="independent-sales-title">
       <h2 id="independent-sales-title" className="font-extrabold">独立 10%（自分の Stripe で販売）</h2>
-      {action === "switch" ? <p className="text-sm text-ink-soft">いまは「サポート 15%（NIHO が代金を受け取る）」です。受付中でも切り替えられます。切り替え前に受けた予約は、今までどおり受取口座へ送金されます。</p> : null}
+      {action === "switch" ? <p className="text-sm text-ink-soft">{offer.twoPlanMode
+        ? "現在のプランの新規受付を止め、開いている旧決済を照合してから切り替えます。過去の予約と決済記録は元の条件のまま残ります。"
+        : "いまは「サポート 15%（NIHO が代金を受け取る）」です。受付中でも切り替えられます。切り替え前に受けた予約は、今までどおり受取口座へ送金されます。"}</p> : null}
       <ul className="list-disc space-y-1 pl-5 text-sm">
         <li>販売者はあなた（{offer.sellerName}）です。</li>
         <li>代金は、あなたの Stripe アカウントで直接受け取ります。</li>
         <li>料率は10%です（決済手数料こみ。NIHO が補います）。</li>
         <li>返金・異議申立ての損失は、あなたの負担です。</li>
       </ul>
+      {product.bookingOpen === true && action !== "choose" ? <p className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-950">販売プランを変える前に、この画面の「予約受付を止める」で受付を停止してください。切替後は新しい条件を確認して、明示的に受付を再開します。</p> : null}
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms" target="_blank" rel="noreferrer">規約</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
-      <button type="button" disabled={busy || dirty || !accepted} className={consoleButtonClass("primary")} onClick={onChoose}>{retrying ? "同じ操作の結果を確認" : action === "switch" ? "独立 10% に切り替える" : "独立 10% で売る"}</button>
+      <button type="button" disabled={busy || dirty || !accepted || (product.bookingOpen === true && action !== "choose")} className={consoleButtonClass("primary")} onClick={onChoose}>{retrying ? "同じ操作の結果を確認" : action === "switch" ? "独立 10% に切り替える" : action === "reconsent" ? "新しい条件に同意する" : "独立 10% で売る"}</button>
     </section> : null}
   </>;
 }

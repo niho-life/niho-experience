@@ -17,7 +17,8 @@ const BODY_LIMIT = 4 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function enabled(): boolean {
-  return isAdminHttp() && config.guestBookingEnabled && config.managedSalesEnabled && config.managedSalesWebhooksEnabled;
+  return isAdminHttp() && config.guestBookingEnabled && config.managedSalesEnabled && config.managedSalesWebhooksEnabled
+    && !config.nihoSupportSalesEnabled;
 }
 
 function failure(error: unknown): Response {

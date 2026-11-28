@@ -4,7 +4,7 @@ import { nativeDisclosureName } from "./agent-consent.ts";
 import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { isHostAccountId } from "./host-accounts.ts";
 import { lockProviderInventory } from "./inventory.ts";
-import { readSalesPlanState, type SalesPlanState } from "./managed-sales.ts";
+import { assertLegacyDirectCutoverReady, readSalesPlanState, type SalesPlanState } from "./managed-sales.ts";
 import { recordPayoutConsentIn, validPayoutConsentInstant, validPayoutConsentVersion, type PayoutAccountConsentRecord } from "./payout-account-consents.ts";
 import type { DbRow } from "./rows.ts";
 import { attachSellerToSellerlessProducts } from "./seller-attachment.ts";
@@ -38,6 +38,7 @@ export interface IndependentSalesChoiceInput {
   /** The host's own `/experiences/{slug}/seller` page. */
   readonly sellerDisclosureUrl: string;
   readonly nowUtc: string;
+  readonly allowLegacyDirectCutover?: true;
 }
 
 export interface IndependentSalesChoice {
@@ -216,8 +217,12 @@ export class ProviderDirectSellers {
       // A product that has a sales plan already is switched (beginOwnerSwitch), not chosen: the state must be none, and so must the version read.
       if (state !== null || input.expectedStateVersion !== null) throw new StoreConflictError("VERSION_CONFLICT");
       const productSeller = product.rows[0].seller_niho_account_ref;
-      if (productSeller !== null && (productSeller !== sellerRef || product.rows[0].stripe_connect_account_ref !== accountRef)) {
-        throw new StoreConflictError("SELLER_MISMATCH");
+      if (productSeller !== null) {
+        if (input.allowLegacyDirectCutover === true) {
+          await assertLegacyDirectCutoverReady(client, actor.providerId, productId);
+        } else if (productSeller !== sellerRef || product.rows[0].stripe_connect_account_ref !== accountRef) {
+          throw new StoreConflictError("SELLER_MISMATCH");
+        }
       }
       const publicProfile = await client.query<DbRow>("SELECT version FROM experience_provider_public_profiles WHERE provider_id=$1 FOR SHARE", [actor.providerId]);
       if (!publicProfile.rows[0]) throw new StoreConflictError("PUBLIC_PROFILE_MISSING");

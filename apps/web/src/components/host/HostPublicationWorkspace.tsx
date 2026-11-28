@@ -81,7 +81,7 @@ type Product = {
   salesPlan: {
     current: { revision: number; plan: "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15"; feeBasisPoints: 1000 | 1500 | 2000; agreementVersion: string; chargeMode?: "PLATFORM" | "CONNECT_DIRECT"; sellerParty?: "NIHO" | "PROVIDER" };
     phase: "ACTIVE" | "EXPIRING_OLD_CHECKOUTS" | "RECONCILING";
-    pending: { revision: number; plan: "SUPPORTED_15" | "INDEPENDENT_10"; feeBasisPoints: 1000 | 1500; agreementVersion: string } | null;
+    pending: { revision: number; plan: "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15"; feeBasisPoints: 1000 | 1500; agreementVersion: string } | null;
     transitionCommandId: string | null;
     version: number;
   } | null;
@@ -144,6 +144,10 @@ const readError: Record<string, string> = {
   READINESS_UNAVAILABLE: "Stripeの状態を確認できませんでした。時間をおいて再度お試しください。",
   SELLER_EXISTS: "販売者プロフィールがあるホストは、この選択はできません。",
   CONNECT_NOT_READY: "自分の Stripe アカウントの状態を確認できませんでした。設定の受取口座を確認してください。",
+  DIRECT_SELLER_REQUIRED: "独立 10% に切り替えるには、自分の Standard Stripe アカウントを販売用として登録してください。",
+  LEGACY_BOOKING_HOLD: "旧条件の決済を確認中です。確認が終わってからプランを変更してください。",
+  BOOKINGS_MUST_BE_STOPPED: "販売プランを変える前に、予約受付を停止してください。",
+  PLAN_NOT_AVAILABLE: "この販売プランは現在選べません。ページを読み込み直し、「独立 10%」か「NIHOサポート 15%」を選んでください。",
   SELLER_MISMATCH: "この体験の販売者が、登録した販売者と一致しません。",
   SELLER_DISCLOSURE_REQUIRED: "先に「販売者表示」で、特定商取引法に基づく表記を保存してください。",
   CONSENT_OUTDATED: "同意の内容が更新されました。ページを読み込み直して、もう一度ご確認ください。",
@@ -1282,13 +1286,15 @@ export function HostPublicationWorkspace({
   /** 「NIHOサポート 15%」を選ぶ (#507). The same command ID is kept until the result is read back. */
   async function chooseNihoSupportSales() {
     const offer = product?.nihoSupportSales;
-    if (!product || !offer || busy || !nihoSupportConsentAccepted) return;
-    const commandId = nihoSupportCommandId ?? crypto.randomUUID();
+    const stopped = product?.salesPlan?.pending?.plan === "NIHO_SUPPORT_15" && product.salesPlan.transitionCommandId !== null && product.salesPlan.phase !== "ACTIVE";
+    if (!product || !offer || busy || (!stopped && !nihoSupportConsentAccepted)) return;
+    const commandId = (stopped ? product.salesPlan?.transitionCommandId : null) ?? nihoSupportCommandId ?? crypto.randomUUID();
+    const agreementVersion = stopped ? product.salesPlan!.pending!.agreementVersion : offer.agreementVersion;
     setNihoSupportCommandId(commandId); setBusy(true); setError(""); setNotice("");
     try {
       const response = await fetch(api(`${apiBase}/${encodeURIComponent(product.id)}/niho-support-sales`), {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ commandId, expectedStateVersion: product.salesPlan?.version ?? null, agreementVersion: offer.agreementVersion, accepted: true }),
+        body: JSON.stringify({ commandId, expectedStateVersion: product.salesPlan?.version ?? null, agreementVersion, accepted: true }),
       });
       const body: unknown = await response.json().catch(() => null);
       if (response.status === 401 && typeof body === "object" && body !== null && (body as { error?: { code?: unknown; href?: unknown } }).error?.code === "REAUTH_REQUIRED") {
@@ -2048,7 +2054,7 @@ export function HostPublicationWorkspace({
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={sellerConfirmed} onChange={(event) => setSellerConfirmed(event.target.checked)} className="mt-1" /><span>販売者へ現在の公開内容・販売条件・掲載条件を確認済みです。</span></label>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={publicationPhotoRightsConfirmed} onChange={(event) => setPublicationPhotoRightsConfirmed(event.target.checked)} className="mt-1" /><span>公開対象の写真について掲載権利を確認済みです。</span></label>
     </section> : null}
-    {!adminDraft && product.salesPlan && !(product.salesPlan.current.chargeMode === "PLATFORM" && product.salesPlan.current.sellerParty === "PROVIDER") && product.salesPlan.current.plan !== "NIHO_SUPPORT_15" && !(product.independentSales && product.salesPlan.current.plan === "INDEPENDENT_10") ? <section className={`${HOST_SURFACE} mb-4 space-y-3 p-4 md:p-5`} aria-labelledby="owner-sales-plan-title">
+    {!adminDraft && !product.nihoSupportSales && product.salesPlan && !(product.salesPlan.current.chargeMode === "PLATFORM" && product.salesPlan.current.sellerParty === "PROVIDER") && product.salesPlan.current.plan !== "NIHO_SUPPORT_15" && !(product.independentSales && product.salesPlan.current.plan === "INDEPENDENT_10") ? <section className={`${HOST_SURFACE} mb-4 space-y-3 p-4 md:p-5`} aria-labelledby="owner-sales-plan-title">
       <h2 id="owner-sales-plan-title" className="font-extrabold">{product.salesPlan.current.plan === "MANAGED_20" ? "NIHO完全代行から本人販売へ切り替える" : "本人販売のプランを変更する"}</h2>
       <p className="text-sm text-ink-soft">この体験だけを切り替えます。公開URL・商品・開催枠・在庫は変わりません。切替中は新しい受付を止め、残っている旧条件の決済を元のStripeアカウントで失効または照合してから新条件へ切り替えます。</p>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm"><dt>現在</dt><dd>{product.salesPlan.current.plan === "MANAGED_20" ? "完全代行 20%" : product.salesPlan.current.plan === "SUPPORTED_15" ? "本人販売＋サポート 15%" : "本人販売 10%"}（版 {product.salesPlan.current.revision}）</dd><dt>切替状態</dt><dd>{product.salesPlan.phase === "ACTIVE" ? "受付中" : "旧決済の照合中（新規受付停止）"}</dd></dl>

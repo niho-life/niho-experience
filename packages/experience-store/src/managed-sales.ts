@@ -16,6 +16,21 @@ const ACCOUNT = /^acct_[A-Za-z0-9]{8,}$/;
 const HTTPS = /^https:\/\/[^\s]{1,2040}$/;
 const VERSION = /^[\x21-\x7e]{1,160}$/;
 
+/** Called under the provider inventory lock before replacing a seller that predates sales-plan revisions. */
+export async function assertLegacyDirectCutoverReady(client: PoolClient, providerId: string, productId: string): Promise<void> {
+  const pending = await client.query<DbRow>(
+    `SELECT EXISTS (
+        SELECT 1 FROM experience_product_publication_states
+         WHERE provider_id=$1 AND product_id=$2 AND booking_publication_id IS NOT NULL
+      ) AS booking_open, EXISTS (
+        SELECT 1 FROM bookings WHERE provider_id=$1 AND product_id=$2 AND status='HOLD'
+      ) AS held`,
+    [providerId, productId],
+  );
+  if (pending.rows[0]?.booking_open === true) throw new StoreConflictError("BOOKINGS_MUST_BE_STOPPED");
+  if (pending.rows[0]?.held === true) throw new StoreConflictError("LEGACY_BOOKING_HOLD");
+}
+
 export interface ManagedPlatformSellerConfig {
   readonly legalSellerName: string;
   readonly commercialTransactionsUrl: string;
@@ -63,6 +78,26 @@ export interface SalesPlanTransition {
   readonly state: SalesPlanState;
   readonly openCheckouts: readonly { readonly publicBookingId: string; readonly checkoutSessionRef: string }[];
 }
+
+export type OwnerSalesPlanSwitchInput = {
+  readonly commandId: string;
+  readonly expectedVersion: number;
+  readonly plan: "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15";
+  readonly agreementVersion: string;
+  readonly agreementConfirmedAtUtc: string;
+  /** Required for a Direct target; absent for NIHO support. */
+  readonly sellerDisclosureUrl?: string;
+  readonly stripeReady?: true;
+  /** The NIHO seller is server configuration, never request data. Required only for NIHO_SUPPORT_15. */
+  readonly nihoSupportSeller?: ManagedPlatformSellerConfig;
+  /** Only the 独立 10% route can authorize these legacy platform exits. */
+  readonly allowAgentToIndependent?: true;
+  readonly allowNihoSupportToIndependent?: true;
+  readonly requireOwnStripeSeller?: true;
+  readonly allowSamePlanRevision?: true;
+  /** #741's new two-plan mode requires the owner to stop booking before beginning the cutover. */
+  readonly requireBookingsStopped?: true;
+};
 
 export type CheckoutTransitionOutcome = "EXPIRED" | "PAID" | "UNKNOWN";
 
@@ -264,27 +299,35 @@ export class ManagedExperienceSalesRepository {
   async beginOwnerSwitch(
     actor: HostActor,
     productId: string,
-    input: { readonly commandId: string; readonly expectedVersion: number; readonly plan: "SUPPORTED_15" | "INDEPENDENT_10"; readonly agreementVersion: string; readonly agreementConfirmedAtUtc: string; readonly sellerDisclosureUrl: string; readonly stripeReady: true;
-      /** Only the 独立 10% route (3c-2) passes it: 代理受領 -> 独立 10% for a host whose seller is its own Stripe account. */
-      readonly allowAgentToIndependent?: true },
+    input: OwnerSalesPlanSwitchInput,
   ): Promise<SalesPlanTransition> {
     assertStoreIdentifier(productId, "productId");
-    if (!UUID_V4.test(input.commandId) || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 || input.stripeReady !== true) throw new StoreValidationError("The switch command is invalid.");
+    const toNihoSupport = input.plan === "NIHO_SUPPORT_15";
+    if (!UUID_V4.test(input.commandId) || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1
+      || (toNihoSupport ? !input.nihoSupportSeller : input.stripeReady !== true)) throw new StoreValidationError("The switch command is invalid.");
     validateAgreement(input.agreementVersion, input.agreementConfirmedAtUtc);
-    if (!HTTPS.test(input.sellerDisclosureUrl)) throw new StoreValidationError("sellerDisclosureUrl is invalid.");
+    const supportSeller = toNihoSupport ? validateManagedPlatformSellerConfig(input.nihoSupportSeller!) : null;
+    if (!toNihoSupport && (typeof input.sellerDisclosureUrl !== "string" || !HTTPS.test(input.sellerDisclosureUrl))) throw new StoreValidationError("sellerDisclosureUrl is invalid.");
     return withTransaction(this.#pool, async (client) => {
       await lockProviderInventory(client, actor.providerId);
       await requireMembership(client, actor, ["OWNER"]);
       const state = await readSalesPlanState(client, actor.providerId, productId, true);
       if (!state) throw new StoreNotFoundError("sales plan");
       const prior = await client.query<DbRow>(
-        `SELECT plan,agreement_version,agreement_confirmed_by FROM experience_product_sales_plan_versions
+        `SELECT plan,agreement_version,agreement_confirmed_by,seller_display_name,seller_disclosure_url,
+                seller_niho_account_ref,stripe_account_ref FROM experience_product_sales_plan_versions
           WHERE provider_id=$1 AND product_id=$2 AND owner_switch_command_id=$3::uuid`,
         [actor.providerId, productId, input.commandId],
       );
       if (prior.rows[0]) {
         if (prior.rows[0].plan !== input.plan || prior.rows[0].agreement_version !== input.agreementVersion
-          || prior.rows[0].agreement_confirmed_by !== actor.nihoUserId) throw new StoreConflictError("The switch command was already used.");
+          || prior.rows[0].agreement_confirmed_by !== actor.nihoUserId
+          || (supportSeller !== null && (prior.rows[0].seller_display_name !== supportSeller.legalSellerName
+            || prior.rows[0].seller_disclosure_url !== supportSeller.commercialTransactionsUrl
+            || prior.rows[0].seller_niho_account_ref !== supportSeller.sellerNihoAccountRef
+            || prior.rows[0].stripe_account_ref !== supportSeller.platformAccountId))) {
+          throw new StoreConflictError("The switch command was already used.");
+        }
         if (state.transitionCommandId === input.commandId) {
           return { state, openCheckouts: await this.#openCheckouts(client, actor.providerId, productId, input.commandId) };
         }
@@ -292,7 +335,22 @@ export class ManagedExperienceSalesRepository {
         return { state, openCheckouts: [] };
       }
       if (state.version !== input.expectedVersion || state.phase !== "ACTIVE") throw new StoreConflictError("Sales plan version mismatch.");
-      if (state.current.plan === input.plan) throw new StoreConflictError("The product already uses this sales plan.");
+      if (state.current.plan === input.plan) {
+        const sameTerms = state.current.agreementVersion === input.agreementVersion
+          && (supportSeller === null || (state.current.sellerDisplayName === supportSeller.legalSellerName
+            && state.current.sellerDisclosureUrl === supportSeller.commercialTransactionsUrl
+            && state.current.sellerNihoAccountRef === supportSeller.sellerNihoAccountRef
+            && state.current.stripeAccountRef === supportSeller.platformAccountId));
+        if (input.allowSamePlanRevision !== true || sameTerms) throw new StoreConflictError("The product already uses these sales-plan terms.");
+      }
+      if (input.requireBookingsStopped === true) {
+        const selling = await client.query(
+          `SELECT 1 FROM experience_product_publication_states
+            WHERE provider_id=$1 AND product_id=$2 AND booking_publication_id IS NOT NULL AND self_stopped_at IS NULL
+              AND operations_suspended_at IS NULL AND owner_resume_required=false`, [actor.providerId, productId],
+        );
+        if ((selling.rowCount ?? 0) > 0) throw new StoreConflictError("BOOKINGS_MUST_BE_STOPPED");
+      }
       const seller = await client.query<DbRow>(
         `SELECT seller_niho_account_ref,stripe_connect_account_ref,seller_display_name
            FROM experience_host_seller_profiles WHERE provider_id=$1 FOR SHARE`, [actor.providerId],
@@ -300,29 +358,43 @@ export class ManagedExperienceSalesRepository {
       // 代理受領 (#725): NIHO takes this product's payments for the host and owes it a payout. Moving to a Direct charge is allowed
       // only to 独立 10% (3c-2, #726), only when the caller says so (the 独立 10% route), and only when the host's seller profile is its own
       // Stripe account (connect_account_id).
-      if (salesKindOf({ chargeMode: state.current.chargeMode, salesPlan: state.current.plan, sellerParty: state.current.sellerParty,
-        feeBasisPoints: state.current.feeBasisPoints }) === "AGENT_15"
+      const currentKind = salesKindOf({ chargeMode: state.current.chargeMode, salesPlan: state.current.plan, sellerParty: state.current.sellerParty,
+        feeBasisPoints: state.current.feeBasisPoints });
+      if (currentKind === "AGENT_15" && !toNihoSupport
         && !(input.plan === "INDEPENDENT_10" && input.allowAgentToIndependent === true && await hasOwnStripeSeller(client, actor.providerId))) {
         throw new StoreConflictError("An agent-sales product cannot switch to a Direct charge.");
       }
-      // NIHOサポート 15% (#507): the plan's Checkouts are NIHO's platform payments and its host has no seller of its own; leaving it for a Direct charge needs
-      // a switch that is not built, so it is refused (fail closed).
-      if (salesKindOf({ chargeMode: state.current.chargeMode, salesPlan: state.current.plan, sellerParty: state.current.sellerParty,
-        feeBasisPoints: state.current.feeBasisPoints }) === "NIHO_SUPPORT_15") {
+      if (currentKind === "NIHO_SUPPORT_15" && !toNihoSupport
+        && !(input.plan === "INDEPENDENT_10" && input.allowNihoSupportToIndependent === true && await hasOwnStripeSeller(client, actor.providerId))) {
         throw new StoreConflictError("A NIHO support product cannot switch to a Direct charge.");
       }
-      const consent = await client.query<DbRow>(
+      if (!toNihoSupport && input.requireOwnStripeSeller === true && !await hasOwnStripeSeller(client, actor.providerId)) {
+        throw new StoreConflictError("DIRECT_SELLER_REQUIRED");
+      }
+      const consent = toNihoSupport ? { rows: [{}] } : await client.query<DbRow>(
         `SELECT 1 FROM provider_payout_account_consents
           WHERE provider_id=$1 AND stripe_connect_account_ref=$2 AND consented_by_niho_user_id=$3
             AND revoked_at IS NULL LIMIT 1 FOR SHARE`,
         [actor.providerId, seller.rows[0]?.stripe_connect_account_ref, actor.nihoUserId],
       );
-      if (!seller.rows[0] || !consent.rows[0]) throw new StoreAccessDeniedError();
+      if (!toNihoSupport && (!seller.rows[0] || !consent.rows[0])) throw new StoreAccessDeniedError();
       const profile = await client.query<DbRow>("SELECT version FROM experience_provider_public_profiles WHERE provider_id=$1 FOR SHARE", [actor.providerId]);
       if (!profile.rows[0]) throw new StoreConflictError("The public provider profile is missing.");
       const next = state.current.revision + 1;
-      const fee = input.plan === "SUPPORTED_15" ? 1500 : 1000;
-      await client.query(
+      if (toNihoSupport) {
+        await client.query(
+          `INSERT INTO experience_product_sales_plan_versions
+             (provider_id,product_id,revision,plan,charge_mode,provider_public_profile_version,seller_display_name,
+              seller_disclosure_url,seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,
+              agreement_confirmed_by,agreement_confirmed_at,agreement_confirmation_method,owner_switch_command_id)
+           VALUES ($1,$2,$3,'NIHO_SUPPORT_15','PLATFORM',$4,$5,$6,$7,$8,1500,$9,$10,$11,'OWNER_WEB',$12::uuid)`,
+          [actor.providerId, productId, next, profile.rows[0].version, supportSeller!.legalSellerName,
+            supportSeller!.commercialTransactionsUrl, supportSeller!.sellerNihoAccountRef, supportSeller!.platformAccountId,
+            input.agreementVersion, actor.nihoUserId, input.agreementConfirmedAtUtc, input.commandId],
+        );
+      } else {
+        const fee = input.plan === "SUPPORTED_15" ? 1500 : 1000;
+        await client.query(
         `INSERT INTO experience_product_sales_plan_versions
            (provider_id,product_id,revision,plan,charge_mode,provider_public_profile_version,seller_display_name,
             seller_disclosure_url,seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,
@@ -332,10 +404,11 @@ export class ManagedExperienceSalesRepository {
           WHERE d.provider_id=$1 AND d.withdrawn_at IS NULL
             AND d.seller_display_name=$6
             AND d.method='NATIVE'`,
-        [actor.providerId, productId, next, input.plan, profile.rows[0].version, seller.rows[0].seller_display_name,
-          seller.rows[0].stripe_connect_account_ref, fee, input.agreementVersion, actor.nihoUserId, input.agreementConfirmedAtUtc,
-          input.sellerDisclosureUrl, seller.rows[0].seller_niho_account_ref, input.commandId],
+        [actor.providerId, productId, next, input.plan, profile.rows[0].version, seller.rows[0]!.seller_display_name,
+          seller.rows[0]!.stripe_connect_account_ref, fee, input.agreementVersion, actor.nihoUserId, input.agreementConfirmedAtUtc,
+          input.sellerDisclosureUrl, seller.rows[0]!.seller_niho_account_ref, input.commandId],
       ).then((result) => { if (result.rowCount !== 1) throw new StoreConflictError("The seller disclosure is missing."); });
+      }
       await client.query(
         `UPDATE experience_product_sales_plan_states
             SET phase='EXPIRING_OLD_CHECKOUTS',pending_revision=$3,transition_command_id=$4::uuid,
@@ -396,18 +469,22 @@ export class ManagedExperienceSalesRepository {
       const state = await readSalesPlanState(client, actor.providerId, productId, true);
       if (!state || state.transitionCommandId !== commandId || state.version !== expectedVersion || !state.pending) throw new StoreConflictError("Sales plan version mismatch.");
       if (state.pending.agreementConfirmedBy !== actor.nihoUserId) throw new StoreAccessDeniedError();
-      const ready = await client.query(
-        `SELECT 1 FROM experience_host_seller_profiles p
-           JOIN provider_payout_account_consents c ON c.provider_id=p.provider_id
-            AND c.stripe_connect_account_ref=p.stripe_connect_account_ref AND c.revoked_at IS NULL
-           JOIN provider_seller_disclosures d ON d.provider_id=p.provider_id AND d.withdrawn_at IS NULL
-            AND d.seller_display_name=p.seller_display_name AND d.method='NATIVE'
-          WHERE p.provider_id=$1 AND p.seller_niho_account_ref=$2 AND p.stripe_connect_account_ref=$3
-            AND p.seller_display_name=$4 AND c.consented_by_niho_user_id=$5 FOR SHARE OF p,c,d`,
-        [actor.providerId, state.pending.sellerNihoAccountRef, state.pending.stripeAccountRef,
-          state.pending.sellerDisplayName, actor.nihoUserId],
-      );
-      if (!ready.rows[0]) throw new StoreConflictError("The registered payout account, consent or seller disclosure changed during the switch.");
+      const pendingKind = salesKindOf({ chargeMode: state.pending.chargeMode, salesPlan: state.pending.plan,
+        sellerParty: state.pending.sellerParty, feeBasisPoints: state.pending.feeBasisPoints });
+      if (pendingKind !== "NIHO_SUPPORT_15") {
+        const ready = await client.query(
+          `SELECT 1 FROM experience_host_seller_profiles p
+             JOIN provider_payout_account_consents c ON c.provider_id=p.provider_id
+              AND c.stripe_connect_account_ref=p.stripe_connect_account_ref AND c.revoked_at IS NULL
+             JOIN provider_seller_disclosures d ON d.provider_id=p.provider_id AND d.withdrawn_at IS NULL
+              AND d.seller_display_name=p.seller_display_name AND d.method='NATIVE'
+            WHERE p.provider_id=$1 AND p.seller_niho_account_ref=$2 AND p.stripe_connect_account_ref=$3
+              AND p.seller_display_name=$4 AND c.consented_by_niho_user_id=$5 FOR SHARE OF p,c,d`,
+          [actor.providerId, state.pending.sellerNihoAccountRef, state.pending.stripeAccountRef,
+            state.pending.sellerDisplayName, actor.nihoUserId],
+        );
+        if (!ready.rows[0]) throw new StoreConflictError("The registered payout account, consent or seller disclosure changed during the switch.");
+      }
       const unresolved = await client.query<DbRow>(
         `SELECT count(*)::int AS n FROM experience_sales_plan_transition_checkouts
           WHERE provider_id=$1 AND product_id=$2 AND command_id=$3::uuid AND status IN ('PENDING','UNKNOWN')`,

@@ -18,6 +18,9 @@ const mocks = vi.hoisted(() => ({
   mutationAllowed: true,
   boundary: vi.fn(),
   nihoSupport: { choose: vi.fn() },
+  managed: { get: vi.fn(), beginOwnerSwitch: vi.fn(), recordCheckoutOutcome: vi.fn(), finalizeSwitch: vi.fn() },
+  bookings: { getBooking: vi.fn() },
+  releases: { expireGuestHoldForSalesPlanSwitch: vi.fn() },
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ get config() { return mocks.config; } }));
@@ -31,7 +34,12 @@ vi.mock("./publication-host-boundary", () => ({ publicationHostBoundary: mocks.b
 vi.mock("./provider-context", () => ({
   requestedProviderId: (request: Request) => ({ ok: true, providerId: new URL(request.url).searchParams.get("providerId") }),
 }));
-vi.mock("./store-server", () => ({ providerNihoSupportSales: () => mocks.nihoSupport }));
+vi.mock("./store-server", () => ({
+  providerNihoSupportSales: () => mocks.nihoSupport,
+  managedExperienceSalesRepository: () => mocks.managed,
+  experienceStore: () => mocks.bookings,
+  guestHoldReleases: () => mocks.releases,
+}));
 
 import { POST } from "@/app/(host)/host/api/products/[productId]/niho-support-sales/route";
 
@@ -47,7 +55,11 @@ const call = (payload: unknown = body(), query = "?providerId=provider-a") => PO
 const code = async (response: Response) => ((await response.json()) as { error?: { code?: string } }).error?.code;
 
 const state = {
-  current: { revision: 1, plan: "NIHO_SUPPORT_15", feeBasisPoints: 1500, agreementVersion: "niho-support-v1", chargeMode: "PLATFORM", sellerParty: "NIHO" },
+  current: {
+    revision: 1, plan: "NIHO_SUPPORT_15", feeBasisPoints: 1500, agreementVersion: "niho-support-v1", chargeMode: "PLATFORM", sellerParty: "NIHO",
+    sellerDisplayName: "Synthetic NIHO Seller KK", sellerDisclosureUrl: "https://travel-stg.example.test/legal",
+    sellerNihoAccountRef: "niho-support-seller-synthetic", stripeAccountRef: "acct_PlatformSample1",
+  },
   phase: "ACTIVE", pending: null, transitionCommandId: null, version: 1,
 };
 
@@ -58,6 +70,10 @@ beforeEach(() => {
   mocks.mutationAllowed = true;
   mocks.boundary.mockReset().mockResolvedValue({ ok: true, value: { actor, role: "OWNER", provider: null, readiness: null } });
   mocks.nihoSupport.choose.mockReset().mockResolvedValue({ state, productVersion: 5, replayed: false });
+  mocks.managed.get.mockReset().mockResolvedValue(null);
+  mocks.managed.beginOwnerSwitch.mockReset();
+  mocks.managed.recordCheckoutOutcome.mockReset();
+  mocks.managed.finalizeSwitch.mockReset();
 });
 
 describe("POST /host/api/products/{productId}/niho-support-sales", () => {
@@ -117,12 +133,31 @@ describe("POST /host/api/products/{productId}/niho-support-sales", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ salesPlan: { current: { plan: "NIHO_SUPPORT_15", chargeMode: "PLATFORM", sellerParty: "NIHO" }, version: 1 }, productVersion: 5, replayed: false });
     expect(mocks.nihoSupport.choose).toHaveBeenCalledWith(actor, "product-1", {
-      commandId: COMMAND, expectedStateVersion: null, agreementVersion: "niho-support-v1", accepted: true,
+      commandId: COMMAND, expectedStateVersion: null, agreementVersion: "niho-support-v1", accepted: true, allowLegacyDirectCutover: true,
       seller: { legalName: "Synthetic NIHO Seller KK", disclosureUrl: "https://travel-stg.example.test/legal", sellerRef: "niho-support-seller-synthetic", platformAccountId: "acct_PlatformSample1" },
     });
     mocks.nihoSupport.choose.mockResolvedValueOnce({ state, productVersion: 5, replayed: true });
     const again = await call();
     expect(again.status).toBe(200);
     expect(await again.json()).toMatchObject({ replayed: true, productVersion: 5 });
+  });
+
+  it("switches an old plan through the fenced reconciliation with the configured NIHO seller and stopped-booking requirement", async () => {
+    const old = { ...state, current: { ...state.current, plan: "MANAGED_20", feeBasisPoints: 2000, agreementVersion: "managed-v1" } };
+    const pending = { ...state.current, revision: 2 };
+    mocks.managed.get.mockResolvedValue(old);
+    mocks.managed.beginOwnerSwitch.mockResolvedValue({ state: { ...old, phase: "RECONCILING", pending, transitionCommandId: COMMAND, version: 2 }, openCheckouts: [] });
+    mocks.managed.finalizeSwitch.mockResolvedValue({ ...state, current: pending, version: 3 });
+    const response = await call(body({ expectedStateVersion: 1 }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ switched: true, salesPlan: { current: { plan: "NIHO_SUPPORT_15" } } });
+    expect(mocks.managed.beginOwnerSwitch).toHaveBeenCalledWith(actor, "product-1", expect.objectContaining({
+      plan: "NIHO_SUPPORT_15", requireBookingsStopped: true,
+      nihoSupportSeller: {
+        legalSellerName: "Synthetic NIHO Seller KK", commercialTransactionsUrl: "https://travel-stg.example.test/legal",
+        sellerNihoAccountRef: "niho-support-seller-synthetic", platformAccountId: "acct_PlatformSample1",
+      },
+    }));
+    expect(mocks.nihoSupport.choose).not.toHaveBeenCalled();
   });
 });

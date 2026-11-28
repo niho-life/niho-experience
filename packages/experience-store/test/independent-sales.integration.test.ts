@@ -395,3 +395,82 @@ describe("switching from 代理受領 to 独立 10%", { skip }, () => {
     });
   });
 });
+
+describe("switching between the two new sales plans (#741)", { skip }, () => {
+  it("fences checkout, reconciles the old session, and reopens the same product under the chosen seller", async () => {
+    await withDb(async (pool) => {
+      const actor = await owner(pool);
+      const { draft, rule } = await product(pool, actor);
+      const registered = await ownStripeSeller(pool, actor);
+      const independent = await choose(pool, actor, draft.id);
+      await readiness(pool, actor, registered.sellerRef);
+      await openDirect(pool, actor, draft.id);
+
+      const publications = new ExperiencePublicationRepository(pool);
+      const guests = new GuestBookingRepository(pool);
+      const managed = new ManagedExperienceSalesRepository(pool);
+      const held = await guests.startGuestBooking(request(draft.slug, rule.id, "old-held@example.test", 1));
+      await guests.attachCheckoutSession(held.publicBookingId, "cs_test_cutover_old", true);
+      const unlinked = await guests.startGuestBooking(request(draft.slug, rule.id, "old-unlinked@example.test", 1));
+      const commandId = randomUUID();
+      const supportSeller = {
+        legalSellerName: "Synthetic NIHO Travel",
+        commercialTransactionsUrl: "https://example.test/synthetic-seller",
+        sellerNihoAccountRef: "synthetic-niho-seller",
+        platformAccountId: PLATFORM,
+      };
+      const switchToSupport = () => managed.beginOwnerSwitch(actor, draft.id, {
+        commandId, expectedVersion: independent.state.version, plan: "NIHO_SUPPORT_15",
+        agreementVersion: "support-synthetic-v1", agreementConfirmedAtUtc: new Date().toISOString(),
+        nihoSupportSeller: supportSeller, requireBookingsStopped: true,
+      });
+
+      await assert.rejects(switchToSupport, conflict("BOOKINGS_MUST_BE_STOPPED"));
+      await publications.stopBooking(actor, draft.id, (await publications.getState(actor, draft.id))!.version);
+      await assert.rejects(guests.attachCheckoutSession(unlinked.publicBookingId, "cs_test_cutover_unlinked", true), /not open/);
+      const pending = await switchToSupport();
+      assert.deepEqual(pending.openCheckouts, [{ publicBookingId: held.publicBookingId, checkoutSessionRef: "cs_test_cutover_old" }]);
+      const unknown = await managed.recordCheckoutOutcome(actor, draft.id, commandId, "cs_test_cutover_old", "UNKNOWN");
+      await assert.rejects(managed.finalizeSwitch(actor, draft.id, commandId, unknown.version), /not reconciled/);
+      assert.deepEqual((await switchToSupport()).openCheckouts, pending.openCheckouts);
+      await guests.expireGuestHoldForSalesPlanSwitch(actor, held.publicBookingId, "cs_test_cutover_old");
+      const resolved = await managed.recordCheckoutOutcome(actor, draft.id, commandId, "cs_test_cutover_old", "EXPIRED");
+      const support = await managed.finalizeSwitch(actor, draft.id, commandId, resolved.version);
+      assert.deepEqual([support.current.plan, support.current.stripeAccountRef, support.current.feeBasisPoints], ["NIHO_SUPPORT_15", PLATFORM, 1500]);
+
+      const after = await publications.getProduct(actor, draft.id);
+      const stopped = (await publications.getState(actor, draft.id))!;
+      assert.equal(stopped.bookingPublicationId, null);
+      assert.equal(after.slug, draft.slug);
+      await publications.openBooking(actor, draft.id, {
+        expectedDraftVersion: after.version, expectedStateVersion: stopped.version, consentVersion: CONSENT, checks: CHECKS,
+        nihoSupportCheck: {
+          agreementVersion: support.current.agreementVersion, sellerDisplayName: supportSeller.legalSellerName,
+          sellerNihoAccountRef: supportSeller.sellerNihoAccountRef, accountCheck: { stripeConnectAccountRef: PLATFORM, checkedAtUtc: new Date().toISOString() },
+        },
+      });
+      const started = await guests.startGuestBooking(request(draft.slug, rule.id, "support-guest@example.test", 2, {
+        occurrenceDate: day(4), nihoSupportSalesEnabled: true,
+      }));
+      assert.equal(salesKindOf(started.booking.sellerSnapshot), "NIHO_SUPPORT_15");
+      await assert.rejects(guests.attachCheckoutSession(unlinked.publicBookingId, "cs_test_cutover_unlinked", true), /revision/);
+
+      await publications.stopBooking(actor, draft.id, (await publications.getState(actor, draft.id))!.version);
+      const backCommand = randomUUID();
+      const back = await managed.beginOwnerSwitch(actor, draft.id, {
+        commandId: backCommand, expectedVersion: support.version, plan: "INDEPENDENT_10", agreementVersion: AGREEMENT,
+        agreementConfirmedAtUtc: new Date().toISOString(), sellerDisclosureUrl: "https://example.test/host-seller", stripeReady: true,
+        requireBookingsStopped: true, allowNihoSupportToIndependent: true, requireOwnStripeSeller: true,
+      });
+      const direct = await managed.finalizeSwitch(actor, draft.id, backCommand, back.state.version);
+      assert.deepEqual([direct.current.plan, direct.current.stripeAccountRef, direct.current.feeBasisPoints], ["INDEPENDENT_10", ACCOUNT, 1000]);
+      await readiness(pool, actor, registered.sellerRef);
+      await openDirect(pool, actor, draft.id);
+      const next = await guests.startGuestBooking(request(draft.slug, rule.id, "direct-guest@example.test", 3, {
+        occurrenceDate: day(5), nihoSupportSalesEnabled: true,
+      }));
+      assert.equal(next.booking.sellerSnapshot.stripeConnectAccountRef, ACCOUNT);
+      assert.equal(next.booking.occurrenceSnapshot.localDate, day(5));
+    });
+  });
+});

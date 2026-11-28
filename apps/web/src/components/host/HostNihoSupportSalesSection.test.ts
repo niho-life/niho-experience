@@ -35,7 +35,7 @@ describe("the NIHOサポート 15% section of 料金・予約", () => {
     expect(html(product({ nihoSupportSales: undefined }))).toBe("");
   });
 
-  it("shows the current plan, does not offer it again while it is current or while bookings are open, and offers it again when the consent version or the seller changed", () => {
+  it("shows the current plan, and requires booking to stop before applying changed terms", () => {
     const current = product({ salesPlan: plan(), nihoSupportSales: { ...offer, onPlan: true, current: true } });
     expect(isNihoSupportPlan(current)).toBe(true);
     expect(words(html(current))).toContain("販売者は合成 NIHO 販売者です。旅行者の代金は NIHO の Stripe で受け");
@@ -43,16 +43,18 @@ describe("the NIHOサポート 15% section of 料金・予約", () => {
     expect(nihoSupportChoosable(current)).toBe(false);
     const outdated = product({ salesPlan: plan(), nihoSupportSales: { ...offer, onPlan: true, current: false } });
     expect(nihoSupportChoosable(outdated)).toBe(true);
-    expect(nihoSupportChoosable({ ...outdated, bookingOpen: true })).toBe(false);
-    expect(words(html(outdated))).toContain("NIHOサポート 15% で売る");
+    expect(nihoSupportChoosable({ ...outdated, bookingOpen: true })).toBe(true);
+    expect(words(html({ ...outdated, bookingOpen: true }, { accepted: true }))).toContain("予約受付を止める");
+    expect(html({ ...outdated, bookingOpen: true }, { accepted: true })).toContain("disabled");
+    expect(words(html(outdated))).toContain("新しい条件に同意する");
   });
 
-  it("offers nothing for a product on another plan, and the old plans are not read as this one", () => {
+  it("offers the replacement choice for old plans without reading them as NIHO support", () => {
     for (const other of [plan({ plan: "MANAGED_20" }), plan({ plan: "SUPPORTED_15", sellerParty: "PROVIDER" }), plan({ plan: "INDEPENDENT_10", chargeMode: "CONNECT_DIRECT", sellerParty: "PROVIDER" })]) {
-      const value = product({ salesPlan: other, nihoSupportSales: { ...offer, choosable: false } });
+      const value = product({ salesPlan: other });
       expect(isNihoSupportPlan(value)).toBe(false);
-      expect(nihoSupportChoosable(value)).toBe(false);
-      expect(html(value)).toBe("");
+      expect(nihoSupportChoosable(value)).toBe(true);
+      expect(words(html(value, { accepted: true }))).toContain("NIHOサポート 15% に切り替える");
     }
   });
 });

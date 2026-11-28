@@ -22,10 +22,18 @@ export async function completeSalesPlanSwitch(
   for (const checkout of transition.openCheckouts) {
     const booking = await deps.bookings.getBooking(actor, checkout.publicBookingId);
     const expireCheckout = booking.sellerSnapshot.chargeMode === "PLATFORM" ? expirePlatformCheckout : expireDirectCheckout;
-    const outcome = await expireCheckout({
-      booking, checkoutSessionId: checkout.checkoutSessionRef,
-      platformStripeKey: process.env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY,
-    });
+    let outcome: Awaited<ReturnType<typeof expireCheckout>>;
+    try {
+      outcome = await expireCheckout({
+        booking, checkoutSessionId: checkout.checkoutSessionRef,
+        platformStripeKey: process.env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY,
+      });
+    } catch (error) {
+      // Stripe timed out after it may have accepted the expiry. Persist UNKNOWN before returning an error: the plan stays fenced and the same
+      // command can retrieve/expire the original Session again. Never activate the pending seller on an indeterminate result.
+      await deps.repository.recordCheckoutOutcome(actor, productId, commandId, checkout.checkoutSessionRef, "UNKNOWN");
+      throw error;
+    }
     if (outcome === "expired") await deps.releases.expireGuestHoldForSalesPlanSwitch(actor, checkout.publicBookingId, checkout.checkoutSessionRef);
     transition = {
       state: await deps.repository.recordCheckoutOutcome(actor, productId, commandId, checkout.checkoutSessionRef,

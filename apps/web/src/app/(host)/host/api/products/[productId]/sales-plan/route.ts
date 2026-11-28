@@ -54,6 +54,9 @@ export async function GET(request: Request, context: Context): Promise<Response>
 
 export async function POST(request: Request, context: Context): Promise<Response> {
   if (!publicationHostMutationAllowed(request)) return noStoreJson({ error: { code: "FORBIDDEN" } }, 403);
+  // #741's staging two-plan mode uses the reauthenticated independent/NIHO-support routes only. The legacy 15% selector and its old resume
+  // endpoint stay intact when the flag is off, but cannot create or revive an old-plan cutover while it is on.
+  if (config.nihoSupportSalesEnabled) return noStoreJson({ error: { code: "PLAN_NOT_AVAILABLE" } }, 409);
   if (request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") return noStoreJson({ error: { code: "INVALID_INPUT" } }, 400);
   const requested = requestedProviderId(request, INVALID_INPUT); if (!requested.ok) return requested.response;
   // Switching the plan is a sale: seller and a fresh 受取口座 readiness.
@@ -90,8 +93,6 @@ export async function POST(request: Request, context: Context): Promise<Response
       // A host whose seller is its own Stripe account (3c) sells with 独立 10% only, chosen on the independent-sales route: no Direct 15%, and no
       // switch of an agent-sales product on this route's consent version. A switch that has begun can still be resumed.
       if (await repository.hasOwnStripeSeller(boundary.value.actor.providerId)) return noStoreJson({ error: { code: "PLAN_NOT_AVAILABLE" } }, 409);
-      // NIHOサポート 15% (#507): while its staging-only gate is on, the old Direct 15% is not chosen any more (it is replaced by NIHO support).
-      if (config.nihoSupportSalesEnabled && body.plan === "SUPPORTED_15") return noStoreJson({ error: { code: "PLAN_NOT_AVAILABLE" } }, 409);
       if (process.env.EXPERIENCE_MANAGED_SALES_ENABLED !== "true") return noStoreJson({ error: { code: "NOT_FOUND" } }, 404);
       if (body.agreementVersion !== process.env.EXPERIENCE_OWNER_SALES_PLAN_AGREEMENT_VERSION) {
         return noStoreJson({ error: { code: "CONSENT_OUTDATED" } }, 409);
