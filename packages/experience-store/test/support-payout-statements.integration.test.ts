@@ -10,7 +10,7 @@ import { GuestBookingRepository } from "../src/guest-bookings.ts";
 import { HostAccounts } from "../src/host-accounts.ts";
 import { ProviderNihoSupportSales } from "../src/niho-support-sales.ts";
 import { ExperienceStore } from "../src/repository.ts";
-import { payoutDueOn, payoutMonthOf } from "../src/support-monthly.ts";
+import { nextMonth, payoutDueOn, payoutMonthOf } from "../src/support-monthly.ts";
 import { SupportPayoutStatements } from "../src/support-payout-statements.ts";
 import type { HostActor } from "../src/types.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
@@ -46,7 +46,7 @@ async function withDb(run: (pool: Pool) => Promise<void>): Promise<void> {
   try { await run(db.pool); } finally { await db.dispose(); }
 }
 
-async function setup(pool: Pool, providerId = "provider-support-payout") {
+async function setup(pool: Pool, providerId = "provider-support-payout", ruleOver: Partial<ScheduleRule> = {}) {
   await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [providerId]);
   await pool.query("INSERT INTO experience_provider_media_state (provider_id) VALUES ($1)", [providerId]);
   const accounts = new HostAccounts(pool);
@@ -63,6 +63,7 @@ async function setup(pool: Pool, providerId = "provider-support-payout") {
   const rule: ScheduleRule = {
     id: "walk-daily", timeZone: "Asia/Tokyo", startsOn: day(-1), localStartTime: "10:00", durationMinutes: 90,
     capacity: 6, bookingCutoffMinutes: 60, busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0, recurrence: { kind: "DAILY" },
+    ...ruleOver,
   };
   await new ExperienceStore(pool).saveScheduleRule(actor, draft.id, rule, null, randomUUID());
   const photoId = randomUUID();
@@ -111,6 +112,30 @@ async function payoutAccount(pool: Pool, providerId: string, hostAccountId: stri
 const localDateOf = async (pool: Pool, publicBookingId: string) => String((await pool.query("SELECT occurrence_snapshot->>'localDate' AS d FROM bookings WHERE public_booking_id=$1::uuid", [publicBookingId])).rows[0]?.d);
 
 describe("a host's month of NIHOサポート 15%", { skip }, () => {
+  it("pages actual providers without calculating on read, and keeps a month-end overnight booking pending through its snapshot end", async () => {
+    await withDb(async (pool) => {
+      const { actor, draft, rule, hostAccountId } = await setup(pool, "provider-support-overnight", { localStartTime: "23:30", durationMinutes: 120 });
+      await payoutAccount(pool, actor.providerId, hostAccountId);
+      const today = day(0);
+      const [year, monthNumber] = today.split("-").map(Number) as [number, number, number];
+      const lastDayNextMonth = new Date(Date.UTC(year, monthNumber + 1, 0)).toISOString().slice(0, 10);
+      const offset = Math.round((Date.parse(`${lastDayNextMonth}T00:00:00.000Z`) - Date.parse(`${today}T00:00:00.000Z`)) / (24 * 60 * 60 * 1000));
+      const booking = await paidBooking(pool, draft.slug, rule.id, offset, "overnight@example.test");
+      const payoutMonth = payoutMonthOf(await localDateOf(pool, booking.publicBookingId));
+      const monthBoundaryUtc = new Date(`${nextMonth(payoutMonth)}T00:00:00+09:00`);
+      const statements = new SupportPayoutStatements(pool);
+
+      const page = await statements.listProvidersForMonth(payoutMonth, { limit: 1, now: monthBoundaryUtc });
+      assert.deepEqual(page.items.map((item) => [item.providerId, item.statement, item.bookings[0]?.payoutStatus]), [[actor.providerId, null, "NEEDS_ATTENTION"]], "GET is bounded and does not calculate");
+      const pending = await statements.calculate(actor.providerId, payoutMonth, monthBoundaryUtc);
+      assert.deepEqual([pending.status, pending.exceptions, pending.lines.length], ["NEEDS_ATTENTION", ["OCCURRENCE_IN_PROGRESS"], 0]);
+
+      const endUtc = String((await pool.query("SELECT occurrence_snapshot->>'endUtc' AS end_utc FROM bookings WHERE public_booking_id=$1::uuid", [booking.publicBookingId])).rows[0]?.end_utc);
+      const ready = await statements.calculate(actor.providerId, payoutMonth, new Date(endUtc));
+      assert.deepEqual([ready.status, ready.exceptions, ready.lines.length], ["READY", [], 1]);
+    });
+  });
+
   it("is calculated per Japan-time month with each booking's line, the 15% rounded down, a refund taken off once, and replaced while open", async () => {
     await withDb(async (pool) => {
       const { actor, draft, rule, hostAccountId } = await setup(pool);
@@ -169,7 +194,7 @@ describe("a host's month of NIHOサポート 15%", { skip }, () => {
       await pool.query("UPDATE managed_booking_disputes SET status='LOST'");
       const lost = await statements.calculate(actor.providerId, month, LATER);
       assert.deepEqual([lost.status, lost.lostDisputeYen, lost.hostYen], ["NOTHING_TO_PAY", 10_000, 0]);
-      await assert.rejects(statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: lost.version }), StoreConflictError);
+      await assert.rejects(statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: lost.version }, LATER), StoreConflictError);
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM experience_support_payout_commands")).rows[0]?.n, 0);
     });
   });
@@ -190,13 +215,13 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       const cancellation = await cancellations.cancelAsSupport(ADMIN, booking.publicBookingId, {
         commandId: randomUUID(), expectedSnapshot: preview.expectedSnapshot, reason: "GUEST_REQUEST", refund,
       });
-      const send = () => statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: before.version });
+      const send = () => statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: before.version }, LATER);
       await assert.rejects(send(), /bookings changed after the statement was calculated/);
       await cancellations.recordRefundSubmission(cancellation.refunds[0]!.refundId, { kind: "accepted", stripeRefundRef: "re_SupportRefundAfterReview", status: "succeeded" });
       await assert.rejects(send(), /bookings changed after the statement was calculated/);
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM experience_support_payout_commands")).rows[0]?.n, 0);
       const recalculated = await statements.calculate(actor.providerId, month, LATER);
-      const refreshed = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: recalculated.version });
+      const refreshed = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: recalculated.version }, LATER);
       assert.equal(refreshed.command.amountYen, 6_800);
     });
   });
@@ -209,14 +234,14 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       const a = await paidBooking(pool, draft.slug, rule.id, 3, "a@example.test");
       const month = payoutMonthOf(await localDateOf(pool, a.publicBookingId));
       const statement = await statements.calculate(actor.providerId, month, LATER);
-      await assert.rejects(statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version + 1 }), StoreConflictError, "a stale version");
-      await assert.rejects(statements.createSendCommand({ nihoUserId: "" }, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version }));
+      await assert.rejects(statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version + 1 }, LATER), StoreConflictError, "a stale version");
+      await assert.rejects(statements.createSendCommand({ nihoUserId: "" }, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version }, LATER));
 
       const commandId = randomUUID();
-      const made = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId, expectedVersion: statement.version });
+      const made = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId, expectedVersion: statement.version }, LATER);
       assert.equal(made.replayed, false);
       assert.deepEqual([made.command.amountYen, made.command.destinationAccountRef, made.command.idempotencyKey, made.transfer.status], [8_500, HOST_ACCOUNT, `experience-support-payout:${commandId}`, "PENDING"]);
-      const again = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version });
+      const again = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version }, LATER);
       assert.deepEqual([again.replayed, again.command.id], [true, made.command.id], "one command per month, whoever asks");
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM experience_support_payout_commands")).rows[0]?.n, 1);
 
@@ -246,7 +271,7 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       const a = await paidBooking(pool, draft.slug, rule.id, 3, "a@example.test");
       const month = payoutMonthOf(await localDateOf(pool, a.publicBookingId));
       const statement = await statements.calculate(actor.providerId, month, LATER);
-      const { command } = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version });
+      const { command } = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version }, LATER);
 
       // Two senders at once: one takes it.
       const taken = await Promise.all([statements.beginSend(command.id), statements.beginSend(command.id)]);

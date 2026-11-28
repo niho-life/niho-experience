@@ -6,7 +6,7 @@ import { lockProviderInventory } from "./inventory.ts";
 import { requireMembership } from "./repository.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { nihoSupportSnapshotSql } from "./sales-kind.ts";
-import { monthClosed, monthStatement, nextMonth, payoutDueOn, type BookingPayoutFacts, type MonthTotals, type SupportPayoutException } from "./support-monthly.ts";
+import { bookingLine, monthClosed, monthStatement, nextMonth, payoutDueOn, type BookingPayoutFacts, type MonthTotals, type SupportPayoutException } from "./support-monthly.ts";
 import { withTransaction } from "./transaction.ts";
 import type { HostActor } from "./types.ts";
 import { assertStoreIdentifier } from "./validation.ts";
@@ -45,6 +45,7 @@ export interface SupportPayoutStatementRecord extends MonthTotals {
   readonly providerId: string;
   readonly payoutMonth: string;
   readonly dueOn: string;
+  readonly currency: "JPY";
   readonly status: SupportPayoutStatementStatus;
   readonly exceptions: readonly SupportPayoutException[];
   readonly version: number;
@@ -85,6 +86,34 @@ export interface HostSupportPayoutMonth extends SupportPayoutStatement {
   readonly transfer: Pick<SupportTransferRecord, "status" | "payoutStatus" | "payoutArrivedAtUtc"> | null;
 }
 
+export interface AdminSupportPayoutProvider {
+  readonly providerId: string;
+  readonly providerName: string;
+  /** null means this actual NIHO_SUPPORT_15 month has not been calculated yet. GET never creates it. */
+  readonly statement: SupportPayoutStatement | null;
+  readonly transfer: Pick<SupportTransferRecord, "status" | "payoutStatus" | "payoutArrivedAtUtc"> | null;
+  readonly bookings: readonly AdminSupportPayoutBooking[];
+}
+
+export interface AdminSupportPayoutBooking {
+  readonly publicBookingId: string;
+  readonly localDate: string;
+  readonly bookingStatus: BookingPayoutFacts["status"];
+  readonly payoutStatus: "INCLUDED" | "NEEDS_ATTENTION" | "NOTHING_TO_PAY";
+  readonly exceptions: readonly SupportPayoutException[];
+  readonly capturedYen: number | null;
+  readonly refundedYen: number;
+  readonly lostDisputeYen: number;
+  readonly nihoYen: number | null;
+  readonly hostYen: number | null;
+}
+
+export interface AdminSupportPayoutProviderPage {
+  readonly payoutMonth: string;
+  readonly items: readonly AdminSupportPayoutProvider[];
+  readonly nextCursor: string | null;
+}
+
 const num = (value: unknown, name: string): number => {
   const parsed = typeof value === "number" ? value : Number(value);
   if (!Number.isSafeInteger(parsed)) throw new StoreValidationError(`Database returned an invalid ${name}.`);
@@ -92,8 +121,9 @@ const num = (value: unknown, name: string): number => {
 };
 
 function statementFromRow(row: DbRow): SupportPayoutStatementRecord {
+  if (row.currency !== "JPY") throw new StoreValidationError("Database returned a non-JPY support payout statement.");
   return {
-    id: String(row.id), providerId: String(row.provider_id), payoutMonth: String(row.payout_month), dueOn: String(row.due_on),
+    id: String(row.id), providerId: String(row.provider_id), payoutMonth: String(row.payout_month), dueOn: String(row.due_on), currency: "JPY",
     status: String(row.status) as SupportPayoutStatementStatus, exceptions: (row.exceptions as string[]) as SupportPayoutException[],
     version: num(row.version, "version"), calculatedAtUtc: isoValue(row, "calculated_at"),
     bookingCount: num(row.booking_count, "booking_count"), capturedYen: num(row.captured_amount, "captured_amount"), refundedYen: num(row.refunded_amount, "refunded_amount"),
@@ -102,7 +132,7 @@ function statementFromRow(row: DbRow): SupportPayoutStatementRecord {
   };
 }
 
-const STATEMENT_COLUMNS = `id::text AS id, provider_id, to_char(payout_month,'YYYY-MM-DD') AS payout_month, to_char(due_on,'YYYY-MM-DD') AS due_on, status, exceptions, version,
+const STATEMENT_COLUMNS = `id::text AS id, provider_id, to_char(payout_month,'YYYY-MM-DD') AS payout_month, to_char(due_on,'YYYY-MM-DD') AS due_on, currency, status, exceptions, version,
   calculated_at, booking_count, captured_amount, refunded_amount, disputed_amount, confirmed_amount, niho_amount, host_amount`;
 
 function transferFromRow(row: DbRow): SupportTransferRecord {
@@ -132,10 +162,11 @@ const MONTH_BOOKINGS = `b.provider_id = $1 AND ${nihoSupportSnapshotSql("b.selle
   AND b.status IN ('CONFIRMED', 'CANCELLED', 'PAYMENT_REVIEW')
   AND (b.occurrence_snapshot->>'localDate')::date >= $2::date AND (b.occurrence_snapshot->>'localDate')::date < $3::date`;
 
-/** The NIHOサポート 15% bookings of the provider held in the month, with the facts a line needs. Read inside the statement's lock. */
+/** The NIHOサポート 15% bookings of the provider held in the month. All ledger/refund/dispute facts come from one SQL statement snapshot inside the payout lock. */
 async function monthFacts(client: Pick<PoolClient, "query">, providerId: string, month: string): Promise<{ facts: BookingPayoutFacts[]; localDates: Map<string, string>; publicIds: Map<string, string> }> {
   const found = await client.query<DbRow>(
     `SELECT b.id::text AS booking_id, b.public_booking_id::text AS public_booking_id, b.status, b.occurrence_snapshot->>'localDate' AS local_date,
+            b.occurrence_snapshot->>'endUtc' AS occurrence_end_utc,
             (b.pricing_snapshot->>'totalAmount')::bigint AS priced_total,
             (SELECT l.amount FROM payment_ledger_entries l WHERE l.provider_id = b.provider_id AND l.booking_id = b.id
                AND l.kind = 'PAYMENT_CAPTURED' AND l.stripe_payment_ref = b.stripe_payment_ref ORDER BY l.created_at DESC LIMIT 1) AS captured,
@@ -160,6 +191,7 @@ async function monthFacts(client: Pick<PoolClient, "query">, providerId: string,
       capturedYen: row.captured === null ? null : num(row.captured, "captured"), pricedTotalYen: num(row.priced_total, "priced_total"),
       refundedYen: num(row.refunded, "refunded"), lostDisputeYen: num(row.lost, "lost"),
       refundInProgress: row.refund_in_progress === true, refundFailedOpen: row.refund_failed === true, disputeOpen: row.dispute_open === true,
+      occurrenceEndUtc: String(row.occurrence_end_utc),
     };
   });
   return { facts, localDates, publicIds };
@@ -198,20 +230,11 @@ export class SupportPayoutStatements {
     return withTransaction(this.#pool, async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 61))", [`support-payout:${providerId}:${month}`]);
       const existing = await client.query<DbRow>(`SELECT ${STATEMENT_COLUMNS} FROM experience_support_payout_statements WHERE provider_id = $1 AND payout_month = $2::date FOR UPDATE`, [providerId, month]);
+      if (existing.rows[0]?.status === "COMMANDED") return this.#statementWithDrift(client, String(existing.rows[0].id), now);
       const { facts, localDates, publicIds } = await monthFacts(client, providerId, month);
+      if (facts.length === 0 && !existing.rows[0]) throw new StoreNotFoundError("support payout bookings for the month");
       const account = await payoutAccount(client, providerId);
-      const computed = monthStatement(facts, { exists: account.exists, ready: account.ready });
-      if (existing.rows[0]?.status === "COMMANDED") {
-        // Frozen: report what moved since, change nothing.
-        const frozen = await this.#lines(client, String(existing.rows[0].id));
-        const byBooking = new Map(computed.lines.map((line) => [publicIds.get(line.bookingId)!, line]));
-        const drift = new Set<string>();
-        for (const line of frozen) {
-          const current = byBooking.get(line.publicBookingId);
-          if (!current || current.hostYen !== line.hostYen || current.refundedYen !== line.refundedYen || current.lostDisputeYen !== line.lostDisputeYen) drift.add(line.publicBookingId);
-        }
-        return { ...statementFromRow(existing.rows[0]), lines: frozen, drift: [...drift].sort() };
-      }
+      const computed = monthStatement(facts, account, now);
       const status: SupportPayoutStatementStatus = computed.exceptions.length > 0 ? "NEEDS_ATTENTION" : computed.totals.hostYen > 0 ? "READY" : "NOTHING_TO_PAY";
       const totals = computed.totals;
       let id: string;
@@ -249,8 +272,11 @@ export class SupportPayoutStatements {
   async get(providerId: string, payoutMonth: string): Promise<SupportPayoutStatement | null> {
     assertStoreIdentifier(providerId, "providerId");
     const month = validMonth(payoutMonth);
-    const found = await this.#pool.query<DbRow>("SELECT id::text AS id FROM experience_support_payout_statements WHERE provider_id = $1 AND payout_month = $2::date", [providerId, month]);
-    return found.rows[0] ? this.#statement(this.#pool, String(found.rows[0].id), []) : null;
+    return withTransaction(this.#pool, async (client) => {
+      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const found = await client.query<DbRow>("SELECT id::text AS id FROM experience_support_payout_statements WHERE provider_id = $1 AND payout_month = $2::date", [providerId, month]);
+      return found.rows[0] ? this.#statementWithDrift(client, String(found.rows[0].id), new Date()) : null;
+    });
   }
 
   /**
@@ -260,13 +286,14 @@ export class SupportPayoutStatements {
   async listForHost(actor: HostActor, limit = 24): Promise<readonly HostSupportPayoutMonth[]> {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 60) throw new StoreValidationError("limit must be 1-60.");
     return withTransaction(this.#pool, async (client) => {
+      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
       await requireMembership(client, actor, ["OWNER"]);
       const rows = await client.query<DbRow>(
         `SELECT id::text AS id FROM experience_support_payout_statements WHERE provider_id = $1 ORDER BY payout_month DESC LIMIT $2`, [actor.providerId, limit],
       );
       const months: HostSupportPayoutMonth[] = [];
       for (const row of rows.rows) {
-        const statement = await this.#statement(client, String(row.id), []);
+        const statement = await this.#statementWithDrift(client, String(row.id), new Date());
         const transfer = await client.query<DbRow>(
           `SELECT t.* FROM experience_support_payout_transfers t JOIN experience_support_payout_commands c ON c.id = t.command_id WHERE c.statement_id = $1::uuid`, [statement.id],
         );
@@ -278,12 +305,70 @@ export class SupportPayoutStatements {
   }
 
   /**
+   * A bounded key-cursor page of providers that really have NIHO_SUPPORT_15 booking snapshots in a supplied closed JST month.
+   * It is read-only: an uncalculated provider is returned with `statement: null`; GET callers must never calculate implicitly.
+   */
+  async listProvidersForMonth(
+    payoutMonth: string,
+    options: { readonly cursor?: string | null; readonly limit?: number; readonly needsAttention?: boolean; readonly now?: Date } = {},
+  ): Promise<AdminSupportPayoutProviderPage> {
+    const month = validMonth(payoutMonth);
+    const now = options.now ?? new Date();
+    if (!monthClosed(month, now)) throw new StoreConflictError("The month has not ended in Japan time.");
+    const limit = options.limit ?? 50;
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new StoreValidationError("limit must be 1-100.");
+    const cursor = options.cursor ?? "";
+    if (cursor !== "") assertStoreIdentifier(cursor, "cursor");
+    return withTransaction(this.#pool, async (client) => {
+      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY");
+      const rows = await client.query<DbRow>(
+        `SELECT providers.provider_id,
+                COALESCE(NULLIF(BTRIM(public_profile.public_display_name),''),NULLIF(BTRIM(seller.provider_display_name),''),providers.provider_id) AS provider_name,
+                statement.id::text AS statement_id
+           FROM (SELECT DISTINCT b.provider_id FROM bookings b
+                  WHERE ${nihoSupportSnapshotSql("b.seller_snapshot")}
+                    AND b.status IN ('CONFIRMED','CANCELLED','PAYMENT_REVIEW')
+                    AND (b.occurrence_snapshot->>'localDate')::date >= $1::date
+                    AND (b.occurrence_snapshot->>'localDate')::date < $2::date
+                    AND b.provider_id COLLATE "C" > $3 COLLATE "C") providers
+           LEFT JOIN experience_provider_public_profiles public_profile ON public_profile.provider_id=providers.provider_id
+           LEFT JOIN experience_host_seller_profiles seller ON seller.provider_id=providers.provider_id
+           LEFT JOIN experience_support_payout_statements statement ON statement.provider_id=providers.provider_id AND statement.payout_month=$1::date
+           LEFT JOIN experience_support_payout_commands payout_command ON payout_command.statement_id=statement.id
+           LEFT JOIN experience_support_payout_transfers transfer ON transfer.command_id=payout_command.id
+          WHERE NOT $4::boolean OR statement.id IS NULL OR statement.status IN ('NEEDS_ATTENTION','COMMANDED') OR transfer.status IN ('FAILED','RESULT_UNKNOWN')
+          ORDER BY providers.provider_id COLLATE "C" LIMIT $5`,
+        [month, nextMonth(month), cursor, options.needsAttention === true, limit + 1],
+      );
+      const scanned = rows.rows.slice(0, limit);
+      const items: AdminSupportPayoutProvider[] = [];
+      for (const row of scanned) {
+        const statement = row.statement_id ? await this.#statementWithDrift(client, String(row.statement_id), now) : null;
+        const bookings = await this.#adminBookings(client, String(row.provider_id), month, now);
+        const transferRows = statement ? await client.query<DbRow>(
+          `SELECT t.* FROM experience_support_payout_transfers t JOIN experience_support_payout_commands c ON c.id=t.command_id WHERE c.statement_id=$1::uuid`, [statement.id],
+        ) : null;
+        const transfer = transferRows?.rows[0] ? transferFromRow(transferRows.rows[0]) : null;
+        const attention = statement === null || statement.status === "NEEDS_ATTENTION" || statement.drift.length > 0
+          || transfer?.status === "FAILED" || transfer?.status === "RESULT_UNKNOWN" || transfer?.payoutStatus === "FAILED" || transfer?.payoutStatus === "CANCELED";
+        if (!options.needsAttention || attention) items.push({
+          providerId: String(row.provider_id), providerName: String(row.provider_name), statement,
+          transfer: transfer ? { status: transfer.status, payoutStatus: transfer.payoutStatus, payoutArrivedAtUtc: transfer.payoutArrivedAtUtc } : null,
+          bookings,
+        });
+      }
+      return { payoutMonth: month, items, nextCursor: rows.rows.length > limit ? String(scanned.at(-1)!.provider_id) : null };
+    });
+  }
+
+  /**
    * The send command of a READY statement: exactly one per host and month, with the idempotency key and the destination fixed now. The same
    * statement again (also from another request or another command ID) answers the command that exists. A statement that is not READY, whose version
    * moved, or whose payout account is not the stored ready one, is a conflict: no command and no transfer row are made.
    */
   async createSendCommand(
     actor: SupportActor, providerId: string, payoutMonth: string, input: { readonly commandId: string; readonly expectedVersion: number },
+    now: Date = new Date(),
   ): Promise<{ readonly command: SupportPayoutCommand; readonly transfer: SupportTransferRecord; readonly replayed: boolean }> {
     assertStoreIdentifier(providerId, "providerId");
     const month = validMonth(payoutMonth);
@@ -309,7 +394,7 @@ export class SupportPayoutStatements {
       const account = await payoutAccount(client, providerId);
       if (!account.exists || !account.ready || account.ref === null) throw new StoreConflictError("The host has no ready payout account.");
       const { facts, localDates, publicIds } = await monthFacts(client, providerId, month);
-      const computed = monthStatement(facts, account);
+      const computed = monthStatement(facts, account, now);
       const saved = await this.#lines(client, String(row.id));
       const current = new Map(computed.lines.map((line) => [publicIds.get(line.bookingId), { ...line, localDate: localDates.get(line.bookingId) }]));
       if (!computed.payable || saved.length !== current.size || saved.some((line) => {
@@ -422,5 +507,37 @@ export class SupportPayoutStatements {
     const row = await client.query<DbRow>(`SELECT ${STATEMENT_COLUMNS} FROM experience_support_payout_statements WHERE id = $1::uuid`, [id]);
     if (!row.rows[0]) throw new StoreNotFoundError("support payout statement");
     return { ...statementFromRow(row.rows[0]), lines: await this.#lines(client, id), drift };
+  }
+
+  async #statementWithDrift(client: Pick<PoolClient, "query">, id: string, now: Date): Promise<SupportPayoutStatement> {
+    const statement = await this.#statement(client, id, []);
+    if (statement.status !== "COMMANDED") return statement;
+    const { facts, localDates, publicIds } = await monthFacts(client, statement.providerId, statement.payoutMonth);
+    const current = monthStatement(facts, { exists: true, ready: true }, now);
+    const byBooking = new Map(current.lines.map((line) => [publicIds.get(line.bookingId)!, line]));
+    const frozenIds = new Set(statement.lines.map((line) => line.publicBookingId));
+    const drift = new Set<string>();
+    for (const line of statement.lines) {
+      const refreshed = byBooking.get(line.publicBookingId);
+      if (!refreshed || localDates.get(refreshed.bookingId) !== line.localDate || refreshed.capturedYen !== line.capturedYen
+        || refreshed.hostYen !== line.hostYen || refreshed.refundedYen !== line.refundedYen || refreshed.lostDisputeYen !== line.lostDisputeYen) {
+        drift.add(line.publicBookingId);
+      }
+    }
+    for (const publicBookingId of byBooking.keys()) if (!frozenIds.has(publicBookingId)) drift.add(publicBookingId);
+    return { ...statement, drift: [...drift].sort() };
+  }
+
+  async #adminBookings(client: Pick<PoolClient, "query">, providerId: string, month: string, now: Date): Promise<AdminSupportPayoutBooking[]> {
+    const { facts, localDates, publicIds } = await monthFacts(client, providerId, month);
+    return facts.map((facts) => {
+      const result = bookingLine(facts, now);
+      return {
+        publicBookingId: publicIds.get(facts.bookingId)!, localDate: localDates.get(facts.bookingId)!, bookingStatus: facts.status,
+        payoutStatus: result.exceptions.length > 0 ? "NEEDS_ATTENTION" : result.line ? "INCLUDED" : "NOTHING_TO_PAY",
+        exceptions: result.exceptions, capturedYen: facts.capturedYen, refundedYen: facts.refundedYen, lostDisputeYen: facts.lostDisputeYen,
+        nihoYen: result.line?.nihoYen ?? null, hostYen: result.line?.hostYen ?? null,
+      };
+    });
   }
 }

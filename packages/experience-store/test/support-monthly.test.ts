@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { StoreConflictError, StoreValidationError } from "../src/errors.ts";
-import { bookingLine, confirmedSale, monthClosed, monthStatement, nextMonth, payoutDueOn, payoutMonthOf, supportShare, type BookingPayoutFacts } from "../src/support-monthly.ts";
+import { bookingLine, confirmedSale, monthClosed, monthStatement, nextMonth, payoutDueOn, payoutMonthOf, previousClosedPayoutMonth, supportShare, type BookingPayoutFacts } from "../src/support-monthly.ts";
 
 /* #507 (4): the monthly reward's pure rules: the Japan-time month, the 15th, the 15% rounded down, refunds and disputes taken off once, and the exceptions. */
 
 const facts = (over: Partial<BookingPayoutFacts> = {}): BookingPayoutFacts => ({
   bookingId: "1", status: "CONFIRMED", capturedYen: 10_000, pricedTotalYen: 10_000, refundedYen: 0, lostDisputeYen: 0,
-  refundInProgress: false, refundFailedOpen: false, disputeOpen: false, ...over,
+  refundInProgress: false, refundFailedOpen: false, disputeOpen: false, occurrenceEndUtc: "2020-01-01T00:00:00.000Z", ...over,
 });
 const ready = { exists: true, ready: true } as const;
 
@@ -33,6 +33,12 @@ describe("the month of an experience and its payment day", () => {
     assert.equal(monthClosed("2026-11-01", new Date("2026-11-30T15:00:00.000Z")), true, "00:00 on 12/01 in Japan");
     assert.equal(monthClosed("2026-12-01", new Date("2026-12-31T15:00:00.000Z")), true);
     assert.equal(monthClosed("2026-12-01", new Date("2026-12-31T14:59:59.999Z")), false);
+  });
+
+  it("selects the previous closed JST month at its UTC boundary", () => {
+    assert.equal(previousClosedPayoutMonth(new Date("2026-11-30T14:59:59.999Z")), "2026-10-01");
+    assert.equal(previousClosedPayoutMonth(new Date("2026-11-30T15:00:00.000Z")), "2026-11-01");
+    assert.equal(previousClosedPayoutMonth(new Date("2026-12-31T15:00:00.000Z")), "2026-12-01");
   });
 });
 
@@ -62,6 +68,7 @@ describe("a booking's share", () => {
       [{ refundInProgress: true }, ["REFUND_IN_PROGRESS"]],
       [{ refundFailedOpen: true }, ["REFUND_FAILED"]],
       [{ disputeOpen: true }, ["DISPUTE_OPEN"]],
+      [{ occurrenceEndUtc: "2999-12-01T16:00:00.000Z" }, ["OCCURRENCE_IN_PROGRESS"]],
       [{ capturedYen: null }, ["NO_CAPTURED_PAYMENT"]],
       [{ capturedYen: 9_000 }, ["AMOUNT_MISMATCH"]],
       [{ refundedYen: 6_000, lostDisputeYen: 5_000 }, ["AMOUNT_MISMATCH"]],
@@ -76,6 +83,13 @@ describe("a booking's share", () => {
     assert.deepEqual(bookingLine(facts({ status: "CONFIRMED", capturedYen: null, pricedTotalYen: 0 })), { line: null, exceptions: [] });
     assert.equal(bookingLine(facts({ status: "CANCELLED", refundedYen: 10_000 })).line?.hostYen, 0);
   });
+
+  it("keeps a month-end cross-midnight occurrence pending until its genuine snapshot end", () => {
+    const overnight = facts({ occurrenceEndUtc: "2026-11-30T16:00:00.000Z" }); // 12/1 01:00 JST, but localDate is 11/30.
+    assert.deepEqual(bookingLine(overnight, new Date("2026-11-30T15:00:00.000Z")).exceptions, ["OCCURRENCE_IN_PROGRESS"]);
+    assert.equal(bookingLine(overnight, new Date("2026-11-30T15:59:59.999Z")).line, null);
+    assert.equal(bookingLine(overnight, new Date("2026-11-30T16:00:00.000Z")).line?.hostYen, 8_500);
+  });
 });
 
 describe("a host's month", () => {
@@ -87,6 +101,7 @@ describe("a host's month", () => {
     assert.equal(month.payable, true);
     assert.equal(monthStatement([facts({ refundedYen: 10_000, status: "CANCELLED" })], ready).payable, false, "nothing to pay");
     assert.equal(monthStatement([], ready).payable, false);
+    assert.deepEqual(monthStatement([facts({ refundedYen: 10_000, status: "CANCELLED" })], { exists: false, ready: false }).exceptions, [], "nothing payable does not require a bank account");
   });
 
   it("waits, whole, for the office when one booking or the payout account is not in order", () => {

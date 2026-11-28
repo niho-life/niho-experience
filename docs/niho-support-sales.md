@@ -43,18 +43,20 @@
 
 ## 月次の報酬（4）：台帳まで
 
-- 規則（`support-monthly.ts`、DB なし）：実施日（JST の `localDate`）の月、翌月 15 日（暦の 15 日。休日ルールは決まっていないので入れない）、予約ごとに `confirmed = 決済 − 成功した返金 − 負けた異議申立て`、NIHO は 15% の円未満切り捨て、残りがホスト。返金と異議申立ての合計が決済を超えれば不一致（二重控除しない）。例外（受取口座なし・未確認、決済の確認中、返金の処理中・失敗、異議申立て中、額の不一致、決済が無い）が 1 件でもあれば、その月は丸ごと保留。
+- 規則（`support-monthly.ts`、DB なし）：実施日（JST の `localDate`）の月、翌月 15 日（暦の 15 日。休業日の前倒しは支払実行時に扱う）、予約ごとに `confirmed = 決済 − 成功した返金 − 負けた異議申立て`、NIHO は 15% の円未満切り捨て、残りがホスト。返金と異議申立ての合計が決済を超えれば不一致（二重控除しない）。例外（受取口座なし・未確認、開催終了前、決済の確認中、返金の処理中・失敗、異議申立て中、額の不一致、決済が無い）が 1 件でもあれば、その月は丸ごと保留。月末をまたぐ開催回も予約snapshotの `endUtc` までは保留し、月だけ閉じている間に明細を固定しない。支払額が0円の月は受取口座を要求しない。
 - migration 0103：`experience_support_payout_statements`（ホスト × 月、不変になる）・`..._lines`（予約ごと、予約は 1 回だけ）・`..._commands`（1 ホスト 1 月に 1 つ、不変、READY で額が一致するときだけ作れる）・`..._transfers`（Transfer の状態。`PAYOUT` の列は銀行側の事実で別。`PAID` と着金日時がそろって初めて入金済み）。
-- store：`SupportPayoutStatements`（`calculate`・`get`・`listForHost`・`createSendCommand`・`beginSend`・`recordTransfer`・`recordPayout`）。`beginSend` は PENDING → SUBMITTING を 1 回だけ（同時の 2 つの送金者のうち 1 つ）。結果不明は再送せず照合する。コマンド後の返金は `drift` として報告し、自動で相殺しない。
-- **作っていないもの**：Stripe への Transfer の呼び出し・月次の job・flag・事務局とホストの画面と route・Stripe の Payout／着金の取り込み・取り戻し・相殺・失効・休日ルール・本番送金。台帳に送る処理が無いので、途中の状態で送金が起きることはない。
+- migration 0104：月末をまたいでまだ終了していない開催回を、月次明細の要確認理由に追加する。
+- store：`SupportPayoutStatements`（`calculate`・`get`・`listForHost`・`listProvidersForMonth`・`createSendCommand`・`beginSend`・`recordTransfer`・`recordPayout`）。月次対象providerは実際のNIHO_SUPPORT_15予約をkey cursorで100件以下ずつ読む。GETは未計算の月を作らず、Adminの明示POSTだけが1ホスト・1月を再計算する。`beginSend` は PENDING → SUBMITTING を 1 回だけ（同時の 2 つの送金者のうち 1 つ）。結果不明は再送せず照合する。コマンド後の返金は `drift` として報告し、自動で相殺しない。
+- #744 の画面：Host OWNERは既存の「売上」で自providerの月・予約明細・15日期日・NIHO 15%・ホスト報酬を見る。Adminは「予約」から月次一覧へ進み、終了済み月を要確認で絞り、明示的にホスト単位で再計算する。金額はJPYと明記し、Stripe Transferと銀行入金を別の状態で表示する。受取口座なしは期限切れにせず手動対応し、確定後の遅い返金・異議申立ても後月へ自動相殺しない。未確認の税控除はしない。
+- **作っていないもの（#745）**：Stripe への Transfer の呼び出し・月次 job・Payout／着金の自動取り込み・取り戻し・相殺・失効・休日ルール・本番送金。15日は公式期日のまま、休日より前のprepare・銀行着金に間に合わせる実行は #745 で扱う。#744 のGETや再計算POSTから送金は起きない。
 
 ## stg の手順
 
-1. migration `0101`〜`0103` を、コードより先に stg に適用する（`0103` の grants は `scripts/gcp/experience-db-grants.mjs`、`0101` は列を作り直すので `seller_party` を読むコードの前）。
+1. migration `0101`〜`0104` を、コードより先に stg に適用する（`0103` の grants は `scripts/gcp/experience-db-grants.mjs`、`0101` は列を作り直すので `seller_party` を読むコードの前）。
 2. stg の変数（`STG_NIHO_SUPPORT_SALES_ENABLED=true` と上の 5 つの設定）を足し、deploy。合成販売者の案内先は `https://travel-stg.niho.life/stg-seller/niho-support`。`MANAGED_SALES_WEBHOOKS_ENABLED`・ホストの公開 API・ホストアカウントが ON の stg でだけ起動する。
 3. 合成のホスト（Stripe の販売用アカウントなし）で、体験を作り、料金・予約で「NIHOサポート 15%」に同意して選び、ページと予約の受付を始める。別の体験で、独立 10%（自分の Stripe をつなぐ）も選ぶ。受付を止めて両方向へ切り替え、旧 Checkout の照合後も受付が停止したままで、明示的な再開後だけ新条件の予約が作られることを確認する。
 4. 旅行者として `/` と `/ja/` で、販売者（合成事業者）と窓口を確認し、サポートの体験を Stripe の test mode で購入する（テストカード）。確認メールの販売者・Webhook で CONFIRMED になること。独立 10% の体験は本人の口座の Direct charge のままであること。
 5. 質問・予約後のメッセージを送り、ホストの一覧に出ず push も来ず、`GET /admin/api/site-bookings/office-messages` に出ること。ホストの取消が拒まれ、事務局の取消（部分返金）がプラットフォームの決済へ返ること。
-6. 月が閉じたあと、`SupportPayoutStatements.calculate` の結果（予約ごとの明細・15% の切り捨て・例外）を確かめる（画面と route は未実装なので、いまは store を直接）。
+6. 月が閉じたあと、Adminの月次報酬で対象providerを読み、明示的に再計算する。Hostの「売上」とAdminの両方で、予約ごとの明細・15% の切り捨て・JPY・15日期日、Transferと銀行入金の分離を確かめる。月末をまたぐ開催回は `endUtc` まで「開催終了を待っています」となり、statementを確定できないことも確認する。
 
 DB のテスト（`TEST_DATABASE_URL` が要る）は、`packages/experience-store/test/niho-support-sales.integration.test.ts`・`niho-support-routing.integration.test.ts`・`support-payout-statements.integration.test.ts`。

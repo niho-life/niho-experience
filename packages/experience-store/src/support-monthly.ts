@@ -63,9 +63,19 @@ export function nextMonth(payoutMonth: string): string {
 
 /** The month has ended in Japan time at `nowUtc` (the day after its last day has begun there). Only a closed month is calculated. */
 export function monthClosed(payoutMonth: string, nowUtc: Date): boolean {
+  if (!(nowUtc instanceof Date) || !Number.isFinite(nowUtc.getTime())) throw new StoreValidationError("nowUtc must be a valid Date.");
   const end = nextMonth(payoutMonth);
   const japanToday = new Date(nowUtc.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
   return japanToday >= end;
+}
+
+/** The most recent Japan-time month that has fully ended at `nowUtc`. */
+export function previousClosedPayoutMonth(nowUtc: Date): string {
+  if (!(nowUtc instanceof Date) || !Number.isFinite(nowUtc.getTime())) throw new StoreValidationError("nowUtc must be a valid Date.");
+  const japanNow = new Date(nowUtc.getTime() + 9 * 60 * 60 * 1000);
+  const year = japanNow.getUTCFullYear();
+  const month = japanNow.getUTCMonth();
+  return month === 0 ? `${year - 1}-12-01` : `${year}-${String(month).padStart(2, "0")}-01`;
 }
 
 /** Why a booking, or the host's month, cannot be paid as it stands. The office resolves each; none is guessed. */
@@ -78,6 +88,7 @@ export const SUPPORT_PAYOUT_EXCEPTIONS = [
   "DISPUTE_OPEN",
   "AMOUNT_MISMATCH",
   "NO_CAPTURED_PAYMENT",
+  "OCCURRENCE_IN_PROGRESS",
   "TRANSFER_RESULT_UNKNOWN",
 ] as const;
 export type SupportPayoutException = (typeof SUPPORT_PAYOUT_EXCEPTIONS)[number];
@@ -94,6 +105,8 @@ export interface BookingPayoutFacts {
   readonly refundInProgress: boolean;
   readonly refundFailedOpen: boolean;
   readonly disputeOpen: boolean;
+  /** Immutable booking snapshot. A cross-midnight occurrence still belongs to `localDate`, but cannot settle before this instant. */
+  readonly occurrenceEndUtc: string;
 }
 
 export interface BookingPayoutLine {
@@ -107,8 +120,12 @@ export interface BookingPayoutLine {
 }
 
 /** One booking's line, or the reasons it cannot have one. A booking with an exception contributes nothing to the totals: the month waits for the office. */
-export function bookingLine(facts: BookingPayoutFacts): { readonly line: BookingPayoutLine | null; readonly exceptions: readonly SupportPayoutException[] } {
+export function bookingLine(facts: BookingPayoutFacts, nowUtc: Date = new Date()): { readonly line: BookingPayoutLine | null; readonly exceptions: readonly SupportPayoutException[] } {
   const exceptions: SupportPayoutException[] = [];
+  if (!(nowUtc instanceof Date) || !Number.isFinite(nowUtc.getTime())) throw new StoreValidationError("nowUtc must be a valid Date.");
+  const occurrenceEnd = Date.parse(facts.occurrenceEndUtc);
+  if (!Number.isFinite(occurrenceEnd)) throw new StoreValidationError("occurrenceEndUtc must be an ISO date-time.");
+  if (occurrenceEnd > nowUtc.getTime()) exceptions.push("OCCURRENCE_IN_PROGRESS");
   if (facts.status === "PAYMENT_REVIEW") exceptions.push("PAYMENT_REVIEW");
   if (facts.refundInProgress) exceptions.push("REFUND_IN_PROGRESS");
   if (facts.refundFailedOpen) exceptions.push("REFUND_FAILED");
@@ -140,7 +157,7 @@ export interface MonthTotals {
 }
 
 /** The host's month: the sum of the bookings' lines (each rounded on its own, so the statement is exactly its lines), and every exception found. */
-export function monthStatement(facts: readonly BookingPayoutFacts[], hostAccount: { readonly exists: boolean; readonly ready: boolean }): {
+export function monthStatement(facts: readonly BookingPayoutFacts[], hostAccount: { readonly exists: boolean; readonly ready: boolean }, nowUtc: Date = new Date()): {
   readonly lines: readonly BookingPayoutLine[];
   readonly totals: MonthTotals;
   readonly exceptions: readonly SupportPayoutException[];
@@ -154,17 +171,20 @@ export function monthStatement(facts: readonly BookingPayoutFacts[], hostAccount
     // One booking is one line, once: a repeated booking would be paid twice.
     if (seen.has(booking.bookingId)) throw new StoreConflictError("A booking appears twice in one month.");
     seen.add(booking.bookingId);
-    const result = bookingLine(booking);
+    const result = bookingLine(booking, nowUtc);
     for (const exception of result.exceptions) exceptions.add(exception);
     if (result.line) lines.push(result.line);
   }
-  if (!hostAccount.exists) exceptions.add("NO_PAYOUT_ACCOUNT");
-  else if (!hostAccount.ready) exceptions.add("PAYOUT_ACCOUNT_NOT_READY");
   const sum = (pick: (line: BookingPayoutLine) => number) => lines.reduce((total, line) => total + pick(line), 0);
   const totals: MonthTotals = {
     bookingCount: lines.length, capturedYen: sum((line) => line.capturedYen), refundedYen: sum((line) => line.refundedYen), lostDisputeYen: sum((line) => line.lostDisputeYen),
     confirmedYen: sum((line) => line.confirmedYen), nihoYen: sum((line) => line.nihoYen), hostYen: sum((line) => line.hostYen),
   };
+  // A zero-payable month does not need a bank account and must not become a confusing account alert.
+  if (totals.hostYen > 0) {
+    if (!hostAccount.exists) exceptions.add("NO_PAYOUT_ACCOUNT");
+    else if (!hostAccount.ready) exceptions.add("PAYOUT_ACCOUNT_NOT_READY");
+  }
   const ordered = SUPPORT_PAYOUT_EXCEPTIONS.filter((exception) => exceptions.has(exception));
   return { lines, totals, exceptions: ordered, payable: ordered.length === 0 && totals.hostYen > 0 };
 }
