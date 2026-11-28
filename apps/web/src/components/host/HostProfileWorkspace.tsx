@@ -25,6 +25,7 @@ export function HostProfileWorkspace({ providerId, name, kind, reviewStatus, ini
   const [draft, setDraft] = useState(initialBio);
   const [ownProfile, setOwnProfile] = useState<MemberProfilePreview | null>(null);
   const hasMemberProfiles = live && kind !== "PERSON";
+  const memberProfileApi = `/host/api/member-profiles/${encodeURIComponent(providerId)}`;
   const [locale, setLocale] = useState<"ja" | "en">("ja");
   const previewBio = locale === "en" ? draft.bioEn : draft.bioJa;
   const visibleMembers = summaries?.filter((member) => member.visible && member.name).slice(0, ownProfile ? 2 : 3) ?? [];
@@ -75,7 +76,7 @@ export function HostProfileWorkspace({ providerId, name, kind, reviewStatus, ini
     {hasMemberProfiles ? <>
       <FieldSection title="あなたのプロフィール" plain>
         <p className="mb-3 text-sm text-ink-soft">{name} のメンバーとしてのあなたの紹介です。あなただけが書けます。</p>
-        <MemberProfileEditor api={`/host/api/member-profiles/${encodeURIComponent(providerId)}`} onPreview={setOwnProfile} />
+        <MemberProfileEditor api={memberProfileApi} onPreview={setOwnProfile} />
       </FieldSection>
       <FieldSection title="ほかのメンバー" plain>
         {summaries === null ? <p role="status" className="text-sm text-ink-soft">メンバーの公開状態を読み込めませんでした。</p>
@@ -86,6 +87,6 @@ export function HostProfileWorkspace({ providerId, name, kind, reviewStatus, ini
             </li>)}
           </ul> : <p className="text-sm text-muted">ほかのメンバーはいません。</p>}
       </FieldSection>
-    </> : null}
+    </> : live && kind === "PERSON" ? <MemberProfileEditor api={memberProfileApi} legacyActionsOnly /> : null}
   </div>;
 }
