@@ -36,6 +36,7 @@ export interface PayoutOnboardingDeps {
   readonly siteOrigin: string;
   readonly now: () => Date;
   readonly newId?: () => string;
+  readonly supportMonthly?: (providerId: string) => Promise<boolean>;
 }
 
 /** What went wrong, in the words 設定 › 受取口座 says near the button (`?payout=`). */
@@ -72,7 +73,11 @@ async function linkFor(deps: PayoutOnboardingDeps, providerId: string, accountId
 export async function startPayoutOnboarding(actor: HostActor, deps: PayoutOnboardingDeps): Promise<PayoutOnboardingResult> {
   try {
     const id = (deps.newId ?? randomUUID)();
-    const reserved = await deps.accounts.reserve(actor, { id, creationParams: payoutAccountCreationParams({ providerId: actor.providerId, creationId: id }) as unknown as Record<string, unknown> });
+    const supportMonthly = await deps.supportMonthly?.(actor.providerId) === true;
+    const creationParams = payoutAccountCreationParams({ providerId: actor.providerId, creationId: id, supportMonthly });
+    const reserved = await deps.accounts.reserve(actor, {
+      id, creationParams: creationParams as unknown as Record<string, unknown>, ...(supportMonthly ? { supportMonthly: true } : {}),
+    });
     let row: ConnectAccountRecord = reserved.account;
     if (row.stripeAccountRef === null) {
       let accountId: string | null;

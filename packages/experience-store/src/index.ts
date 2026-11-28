@@ -25,7 +25,7 @@ export type {
 export type { AgentSalesChoice, AgentSalesChoiceInput, AgentSalesConsent } from "./agent-sales.ts";
 export { SupportPayoutStatements } from "./support-payout-statements.ts";
 export type {
-  AdminSupportPayoutBooking, AdminSupportPayoutProvider, AdminSupportPayoutProviderPage, HostSupportPayoutMonth, SupportPayoutCommand, SupportPayoutLineRecord, SupportPayoutSendState, SupportPayoutStatement, SupportPayoutStatementStatus, SupportPayoutStatus, SupportTransferRecord, SupportTransferStatus,
+  AdminSupportPayoutBooking, AdminSupportPayoutProvider, AdminSupportPayoutProviderPage, HostSupportPayoutMonth, SupportPayoutCommand, SupportPayoutLineRecord, SupportPayoutSendState, SupportPayoutStatement, SupportPayoutStatementStatus, SupportPayoutStatus, SupportStripePayoutStatus, SupportTransferRecord, SupportTransferStatus,
 } from "./support-payout-statements.ts";
 export { SUPPORT_PAYOUT_EXCEPTIONS, SUPPORT_SHARE_BASIS_POINTS, confirmedSale, monthClosed, payoutDueOn, payoutMonthOf, previousClosedPayoutMonth, supportShare } from "./support-monthly.ts";
 export type { SupportPayoutException } from "./support-monthly.ts";

@@ -86,6 +86,7 @@ describe("Experience runtime grants", () => {
     assert.deepEqual(RUNTIME_TABLE_GRANTS.experience_agent_payout_adjustments, { write: ["INSERT", "UPDATE"] });
     assert.deepEqual(RUNTIME_TABLE_GRANTS.experience_agent_payout_offsets, { write: ["INSERT"] });
     assert.deepEqual(RUNTIME_TABLE_GRANTS.experience_agent_payout_events, { write: ["INSERT"] });
+    assert.deepEqual(RUNTIME_TABLE_GRANTS.experience_support_payout_events, { write: ["INSERT"] });
     const binding = RUNTIME_TABLE_GRANTS.google_channel_output_bindings!;
     assert.equal(updateAllowed(binding, "active=true,binding_version=binding_version+1,updated_at=clock_timestamp()"), true);
     assert.equal(updateAllowed(binding, "active=true,opaque_calendar_id=$1"), false);

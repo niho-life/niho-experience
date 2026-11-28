@@ -4,6 +4,7 @@ import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from
 import { isHostAccountId } from "./host-accounts.ts";
 import { enqueueHostBookingMails, HOST_MAIL_TOPICS } from "./host-mail-shared.ts";
 import { isoValue, type DbRow } from "./rows.ts";
+import { nihoSupportPlanSql } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
 import type { HostActor } from "./types.ts";
 import { assertCanonicalInstant, assertStoreIdentifier } from "./validation.ts";
@@ -124,6 +125,17 @@ async function requireHostAccountOwner(client: PoolClient, actor: HostActor): Pr
   if ((owner.rowCount ?? 0) === 0) throw new StoreAccessDeniedError();
 }
 
+async function supportMonthlyPayoutEligible(client: Pick<PoolClient, "query">, providerId: string): Promise<boolean> {
+  const result = await client.query<{ eligible: boolean }>(
+    `SELECT EXISTS (
+       SELECT 1 FROM experience_product_sales_plan_states s
+       JOIN experience_product_sales_plan_versions p ON (p.provider_id,p.product_id,p.revision)=(s.provider_id,s.product_id,s.current_revision)
+       WHERE s.provider_id=$1 AND s.phase='ACTIVE' AND ${nihoSupportPlanSql("p")}
+     ) AND NOT EXISTS (SELECT 1 FROM provider_agent_sales_consents WHERE provider_id=$1) AS eligible`, [providerId],
+  );
+  return result.rows[0]?.eligible === true;
+}
+
 export class ExperienceConnectAccounts {
   readonly #pool: Pool;
 
@@ -160,10 +172,15 @@ export class ExperienceConnectAccounts {
    * The one rule for 設定 › 受取口座's Express block for a host that has a seller profile (and for reserving a payout row): it is shown
    * while the provider has a valid PAYOUT row (`current`) or has ever agreed to agent sales. null: not shown.
    */
-  async payoutBlock(providerId: string): Promise<{ readonly current: ConnectAccountWithSnapshot | null } | null> {
+  async payoutBlock(providerId: string, includeSupport = false): Promise<{ readonly current: ConnectAccountWithSnapshot | null } | null> {
     const current = await this.currentPayout(providerId);
-    if (current || await this.agentSalesHistoryExists(providerId)) return { current };
+    if (current || await this.agentSalesHistoryExists(providerId) || (includeSupport && await this.supportMonthlyPayoutEligible(providerId))) return { current };
     return null;
+  }
+
+  async supportMonthlyPayoutEligible(providerId: string): Promise<boolean> {
+    assertStoreIdentifier(providerId, "providerId");
+    return supportMonthlyPayoutEligible(this.#pool, providerId);
   }
 
   /**
@@ -207,7 +224,7 @@ export class ExperienceConnectAccounts {
    */
   async reserve(
     actor: HostActor,
-    input: { readonly creationParams: Record<string, unknown>; readonly id?: string; readonly purpose?: ConnectAccountPurpose },
+    input: { readonly creationParams: Record<string, unknown>; readonly id?: string; readonly purpose?: ConnectAccountPurpose; readonly supportMonthly?: true },
   ): Promise<ConnectAccountReservation> {
     validActor(actor);
     const purpose = input.purpose ?? "PAYOUT";
@@ -226,13 +243,17 @@ export class ExperienceConnectAccounts {
         );
         if (have.rows[0]) return { account: accountFromRow(have.rows[0]), created: false };
       }
+      const monthlySupport = purpose === "PAYOUT" && input.supportMonthly === true;
+      if (monthlySupport && !await supportMonthlyPayoutEligible(client, actor.providerId)) {
+        throw new StoreConflictError("SUPPORT_PAYOUT_INELIGIBLE");
+      }
       // Making a new row needs no seller profile yet. A payout row is also made for a provider that agreed to agent sales (3b-1) before it chose its own
       // account (`payoutBlockShown`'s other half: NIHO still sends it what it took).
       const seller = await client.query("SELECT 1 FROM experience_host_seller_profiles WHERE provider_id=$1 FOR SHARE", [actor.providerId]);
       if ((seller.rowCount ?? 0) > 0) {
         if (purpose === "DIRECT") throw new StoreConflictError("SELLER_EXISTS");
         const history = await client.query("SELECT 1 FROM provider_agent_sales_consents WHERE provider_id=$1 LIMIT 1", [actor.providerId]);
-        if ((history.rowCount ?? 0) === 0) throw new StoreConflictError("SELLER_EXISTS");
+        if ((history.rowCount ?? 0) === 0 && !monthlySupport) throw new StoreConflictError("SELLER_EXISTS");
       }
       const inserted = await client.query<DbRow>(
         `INSERT INTO experience_connect_accounts (id,provider_id,purpose,creation_params,created_by_host_account_id)

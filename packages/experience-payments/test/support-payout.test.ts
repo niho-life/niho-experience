@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  retrieveSupportPayoutAccountStatus, submitSupportPayoutTransfer, SupportPayoutCreationUnknownError,
+  retrieveSupportPayoutAccountStatus, submitSupportBankPayout, submitSupportPayoutTransfer, SupportBankPayoutCreationUnknownError,
+  SupportPayoutCreationUnknownError,
   type SupportPayoutStripeClient,
 } from "../src/index.ts";
 
@@ -24,6 +25,21 @@ const metadata = {
 const transfer = (over: Record<string, unknown> = {}) => ({
   id: "tr_SupportPayout0001", amount: 8_500, currency: "jpy", destination: ACCOUNT, transfer_group: GROUP,
   metadata, reversed: false, amount_reversed: 0, created: CREATED, ...over,
+});
+const bankTransfer = (over: Record<string, unknown> = {}) => ({
+  ...transfer(), livemode: false, source_transaction: null, destination_payment: "py_SupportPayout0001", source_type: "card", ...over,
+});
+const bankMetadata = { ...metadata, purpose: "support_bank_payout", transfer_id: "tr_SupportPayout0001" };
+const payout = (over: Record<string, unknown> = {}) => ({
+  id: "po_SupportPayout0001", amount: 8_500, currency: "jpy", livemode: false, automatic: false, method: "standard",
+  type: "bank_account", source_type: "card", original_payout: null, reversed_by: null, status: "pending", arrival_date: CREATED + 86_400,
+  failure_code: null, metadata: bankMetadata, ...over,
+});
+const payoutAccount = (over: Record<string, unknown> = {}) => ({
+  id: ACCOUNT, type: "express", country: "JP", default_currency: "jpy", details_submitted: true, payouts_enabled: true, charges_enabled: false,
+  capabilities: { transfers: "active" }, requirements: { currently_due: [], past_due: [], pending_verification: [], disabled_reason: null },
+  controller: { losses: { payments: "application" }, fees: { payer: "application_express" }, requirement_collection: "stripe", stripe_dashboard: { type: "express" } },
+  settings: { payouts: { schedule: { interval: "manual" } } }, metadata: { provider_id: PROVIDER, source: "niho-experience", purpose: "payout" }, ...over,
 });
 
 function client(over: { data?: unknown[]; hasMore?: boolean; available?: number; create?: () => Promise<unknown>; account?: unknown } = {}): SupportPayoutStripeClient {
@@ -110,5 +126,74 @@ describe("support payout Transfer wrapper", () => {
   it("refuses live or malformed keys before constructing a network client", async () => {
     await assert.rejects(submitSupportPayoutTransfer({ command: command(), platformStripeKey: "sk_live_never", create: false }), /test-mode/);
     await assert.rejects(retrieveSupportPayoutAccountStatus({ accountId: ACCOUNT, providerId: PROVIDER, platformStripeKey: "rk_live_never" }), /test-mode/);
+  });
+});
+
+function bankClient(over: {
+  payouts?: unknown[];
+  transfer?: Record<string, unknown>;
+  balance?: () => Promise<unknown>;
+  source?: () => Promise<unknown>;
+  create?: () => Promise<unknown>;
+  account?: Record<string, unknown>;
+} = {}): SupportPayoutStripeClient {
+  return {
+    accounts: { retrieve: async () => payoutAccount(over.account) },
+    transfers: { retrieve: async () => bankTransfer(over.transfer) },
+    balance: { retrieve: over.balance ?? (async () => ({ available: [{ amount: 8_500, currency: "jpy" }], pending: [] })) },
+    balanceTransactions: { list: over.source ?? (async () => ({ has_more: false, data: [{
+      id: "txn_SupportPayout0001", type: "payment", amount: 8_500, net: 8_500, currency: "jpy", source: "py_SupportPayout0001", status: "available",
+    }] })) },
+    payouts: {
+      list: async () => ({ has_more: false, data: over.payouts ?? [] }),
+      retrieve: async (id: string) => payout({ id }),
+      create: over.create ?? (async () => payout()),
+    },
+  } as unknown as SupportPayoutStripeClient;
+}
+
+describe("support bank Payout wrapper", () => {
+  it("retries the safe balance read while the Transfer credit is pending and never creates", async () => {
+    let reads = 0;
+    let creates = 0;
+    const stripe = bankClient({
+      balance: async () => { reads += 1; return { available: [], pending: [{ amount: 8_500, currency: "jpy" }] }; },
+      source: async () => ({ has_more: false, data: [{
+        id: "txn_SupportPayout0001", type: "payment", amount: 8_500, net: 8_500, currency: "jpy", source: "py_SupportPayout0001", status: "pending",
+      }] }),
+      create: async () => { creates += 1; return payout(); },
+    });
+    assert.deepEqual(await submitSupportBankPayout({ command: command(), stripeTransferRef: "tr_SupportPayout0001", stripe, create: true }), {
+      kind: "waiting", reason: "balance_pending",
+    });
+    assert.equal(reads, 2);
+    assert.equal(creates, 0);
+  });
+
+  it("rejects duplicate, mismatched, and reversed identities using retrieve", async () => {
+    const duplicate = bankClient({ payouts: [payout(), payout({ id: "po_SupportPayout0002" })] });
+    assert.deepEqual(await submitSupportBankPayout({ command: command(), stripeTransferRef: "tr_SupportPayout0001", stripe: duplicate, create: false }), {
+      kind: "review_required", issueCode: "support_bank_payout_duplicate",
+    });
+    const reversed = bankClient({ transfer: { reversed: true, amount_reversed: 8_500 } });
+    assert.deepEqual(await submitSupportBankPayout({ command: command(), stripeTransferRef: "tr_SupportPayout0001", stripe: reversed, create: false }), {
+      kind: "review_required", issueCode: "support_bank_payout_transfer_mismatch",
+    });
+    const mismatch = bankClient({ payouts: [payout()] });
+    mismatch.payouts.retrieve = (async () => payout({ reversed_by: "po_SupportPayoutReverse" })) as never;
+    assert.deepEqual(await submitSupportBankPayout({ command: command(), stripeTransferRef: "tr_SupportPayout0001", stripe: mismatch, create: false }), {
+      kind: "review_required", issueCode: "support_bank_payout_mismatch",
+    });
+  });
+
+  it("uses the command idempotency key and never translates an uncertain create into a retryable answer", async () => {
+    let options: Record<string, unknown> | undefined;
+    const stripe = bankClient({ create: async () => { throw Object.assign(new Error("timeout"), { type: "StripeConnectionError" }); } });
+    stripe.payouts.create = (async (_params: unknown, request: Record<string, unknown>) => { options = request; throw Object.assign(new Error("timeout"), { type: "StripeConnectionError" }); }) as never;
+    await assert.rejects(
+      submitSupportBankPayout({ command: command(), stripeTransferRef: "tr_SupportPayout0001", stripe, create: true }),
+      SupportBankPayoutCreationUnknownError,
+    );
+    assert.equal(options?.idempotencyKey, `experience-support-bank-payout:${COMMAND}`);
   });
 });

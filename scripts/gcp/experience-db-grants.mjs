@@ -108,6 +108,7 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   experience_support_payout_lines: { write: IUD },
   experience_support_payout_commands: { write: I },
   experience_support_payout_transfers: { write: IU },
+  experience_support_payout_events: { write: I },
   experience_agent_payout_adjustments: { write: IU },
   experience_agent_payout_offsets: { write: I },
   experience_agent_payout_events: { write: I },

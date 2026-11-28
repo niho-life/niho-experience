@@ -8,5 +8,9 @@ export function payoutOnboardingDeps(): PayoutOnboardingDeps | null {
   const accounts = connectAccounts();
   const platformStripeKey = process.env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY?.trim();
   if (!accounts || !platformStripeKey) return null;
-  return { accounts, platformStripeKey, siteOrigin: new URL(config.siteUrl).origin, now: () => new Date() };
+  return {
+    accounts, platformStripeKey, siteOrigin: new URL(config.siteUrl).origin, now: () => new Date(),
+    ...(config.nihoSupportSalesEnabled
+      ? { supportMonthly: (providerId: string) => accounts.supportMonthlyPayoutEligible(providerId) } : {}),
+  };
 }

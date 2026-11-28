@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { previousClosedPayoutMonth } from "@niho-experience/experience-store";
+import { AdminSupportPayoutArrival } from "@/components/admin/AdminSupportPayoutArrival";
 import { AdminSupportPayoutCalculate } from "@/components/admin/AdminSupportPayoutCalculate";
 import { HOST_SURFACE } from "@/components/host/host-ui";
 import { config } from "@/lib/config";
@@ -51,6 +52,7 @@ export default async function AdminSupportPayoutsPage({ searchParams }: { search
           <div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-extrabold">{item.providerName}</h2><p className="text-xs text-muted">{item.providerId}</p></div><p className="text-sm font-bold">{view?.statusLabel ?? "未計算"}</p></div>
           {statement && view ? <>
             <p className="mt-2 text-sm text-muted">{view.monthLabel} · {view.dueLabel}</p>
+            {item.pastDue ? <p className="mt-1 text-sm font-bold text-warn">支払期日を過ぎています。銀行への着金を確認してください。</p> : null}
             <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
               <div><dt className="text-xs text-muted">支払済み売上</dt><dd className="font-bold">{supportYen(statement.capturedYen)}</dd></div>
               <div><dt className="text-xs text-muted">返金 / 異議申立て</dt><dd className="font-bold">{supportYen(statement.refundedYen)} / {supportYen(statement.lostDisputeYen)}</dd></div>
@@ -63,6 +65,9 @@ export default async function AdminSupportPayoutsPage({ searchParams }: { search
           </> : <p className="mt-2 text-sm text-muted">再計算するとこの月の明細を確認できます。</p>}
           {item.bookings.length ? <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[860px] text-left text-xs"><thead className="text-muted"><tr><th className="py-2">開催日 / 予約</th><th>予約</th><th>月次状態</th><th>支払済み</th><th>返金</th><th>異議申立て</th><th>NIHO 15%</th><th>ホスト報酬</th></tr></thead><tbody className="divide-y divide-line">{item.bookings.map((booking) => <tr key={booking.publicBookingId}><td className="py-2 pr-2">{booking.localDate}<br/><span className="break-all text-muted">{booking.publicBookingId}</span></td><td>{booking.bookingStatus === "CONFIRMED" ? "確定" : booking.bookingStatus === "CANCELLED" ? "取消" : "決済確認中"}</td><td className={booking.payoutStatus === "NEEDS_ATTENTION" ? "font-bold text-warn" : "font-bold"}>{booking.payoutStatus === "INCLUDED" ? "計上対象" : booking.payoutStatus === "NOTHING_TO_PAY" ? "支払なし" : "要確認"}{booking.exceptions.length ? `（${booking.exceptions.map(supportPayoutExceptionLabel).join("、")}）` : ""}</td><td>{booking.capturedYen === null ? "—" : supportYen(booking.capturedYen)}</td><td>{supportYen(booking.refundedYen)}</td><td>{supportYen(booking.lostDisputeYen)}</td><td>{booking.nihoYen === null ? "—" : supportYen(booking.nihoYen)}</td><td className="font-bold">{booking.hostYen === null ? "—" : supportYen(booking.hostYen)}</td></tr>)}</tbody></table></div> : null}
           <AdminSupportPayoutCalculate providerId={item.providerId} payoutMonth={month} />
+          {item.transfer?.payoutStatus === "PAID" && item.transfer.payoutRef && !item.transfer.payoutArrivedAtUtc
+            ? <AdminSupportPayoutArrival commandId={item.transfer.commandId} payoutRef={item.transfer.payoutRef} version={item.transfer.version} />
+            : null}
         </article>;
       })}</div>}
     {page?.nextCursor ? <Link className="mt-5 inline-block rounded-full border border-line-strong px-4 py-2 text-sm font-extrabold" href={`/admin/support-payouts?month=${monthQuery}${attention ? "&attention=1" : ""}&cursor=${encodeURIComponent(page.nextCursor)}`}>次の50件</Link> : null}

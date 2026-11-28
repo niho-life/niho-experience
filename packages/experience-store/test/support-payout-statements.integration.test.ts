@@ -244,14 +244,16 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       const month = payoutMonthOf(await localDateOf(pool, booking.publicBookingId));
       const statements = new SupportPayoutStatements(pool);
       const before = await statements.calculate(actor.providerId, month, LATER);
-      assert.deepEqual((await statements.listProvidersForMonth(month, { now: LATER, needsAttention: true })).items, []);
+      const reviewAt = new Date(`${nextMonth(month)}T03:00:00+09:00`);
+      assert.deepEqual((await statements.listProvidersForMonth(month, { now: reviewAt, needsAttention: true })).items, []);
+      assert.equal((await statements.listProvidersForMonth(month, { now: LATER, needsAttention: true })).items[0]?.pastDue, true);
       const cancellations = new BookingCancellations(pool);
       const refund = { kind: "PARTIAL" as const, amount: 2_000 };
       const preview = await cancellations.previewSupportOperation(ADMIN, { action: "CANCEL", publicBookingId: booking.publicBookingId, refund });
       const cancellation = await cancellations.cancelAsSupport(ADMIN, booking.publicBookingId, {
         commandId: randomUUID(), expectedSnapshot: preview.expectedSnapshot, reason: "GUEST_REQUEST", refund,
       });
-      const attention = await statements.listProvidersForMonth(month, { now: LATER, needsAttention: true });
+      const attention = await statements.listProvidersForMonth(month, { now: reviewAt, needsAttention: true });
       assert.deepEqual(attention.items.map((item) => [item.providerId, item.statement?.status, item.bookings[0]?.exceptions]),
         [[actor.providerId, "READY", ["REFUND_IN_PROGRESS"]]], "a new refund is exposed even while the saved statement is READY");
       const send = () => statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: before.version }, LATER);
@@ -319,22 +321,52 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       // The answer is not known (a timeout): the command is not taken again; it waits to be reconciled.
       assert.equal((await statements.recordTransfer(command.id, { kind: "UNKNOWN" })).status, "RESULT_UNKNOWN");
       assert.equal(await statements.beginSend(command.id), null, "an unknown result is reconciled, not re-sent");
-      await assert.rejects(statements.recordPayout(command.id, { payoutRef: "po_SupportPayout01", status: "PAID", arrivedAtUtc: new Date().toISOString() }), StoreConflictError, "no payout before a Transfer");
+      assert.equal(await statements.beginPayout(command.id, (await statements.readSend(command.id)).transfer.version), null, "no payout before a Transfer");
       // Reconciled: Stripe has the Transfer.
       const transferred = await statements.recordTransfer(command.id, { kind: "TRANSFERRED", stripeTransferRef: "tr_SupportPayout01", transferredAtUtc: new Date().toISOString() });
       assert.deepEqual([transferred.status, transferred.stripeTransferRef, transferred.payoutStatus, transferred.payoutArrivedAtUtc], ["TRANSFERRED", "tr_SupportPayout01", null, null]);
+      assert.deepEqual(await statements.listEarlierSendIds(nextMonth(month), null, LATER), [command.id], "a Transfer without a bank Payout remains visible after the next month closes");
       // The same answer again is the same state; another Transfer is refused.
       assert.equal((await statements.recordTransfer(command.id, { kind: "TRANSFERRED", stripeTransferRef: "tr_SupportPayout01", transferredAtUtc: new Date().toISOString() })).status, "TRANSFERRED");
       await assert.rejects(statements.recordTransfer(command.id, { kind: "TRANSFERRED", stripeTransferRef: "tr_SupportPayout02", transferredAtUtc: new Date().toISOString() }), StoreConflictError);
       // The host's view says Transferred, not paid into the bank.
       const month1 = (await statements.listForHost(actor))[0]!;
       assert.deepEqual([month1.transfer?.status, month1.transfer?.payoutStatus, month1.transfer?.payoutArrivedAtUtc], ["TRANSFERRED", null, null]);
-      // The payout is its own fact: in transit, then paid with its arrival; a paid payout is final.
-      assert.equal((await statements.recordPayout(command.id, { payoutRef: "po_SupportPayout01", status: "IN_TRANSIT", arrivedAtUtc: null })).payoutStatus, "IN_TRANSIT");
-      assert.equal((await statements.recordPayout(command.id, { payoutRef: "po_SupportPayout01", status: "PAID", arrivedAtUtc: "2026-12-16T00:00:00.000Z" })).payoutArrivedAtUtc, "2026-12-16T00:00:00.000Z");
-      assert.equal((await statements.recordPayout(command.id, { payoutRef: "po_SupportPayout01", status: "PAID", arrivedAtUtc: "2026-12-16T00:00:00.000Z" })).payoutStatus, "PAID");
-      await assert.rejects(statements.recordPayout(command.id, { payoutRef: "po_SupportPayout01", status: "FAILED", arrivedAtUtc: null }), StoreConflictError);
-      await assert.rejects(statements.recordPayout(command.id, { payoutRef: "po_SupportPayout01", status: "PAID", arrivedAtUtc: null }), /invalid/i, "PAID needs its arrival time");
+      // The payout is claimed before Stripe, then its server-authenticated states and the office-confirmed bank arrival are separate evidence.
+      const firstClaim = await statements.beginPayout(command.id, transferred.version);
+      assert.equal(firstClaim?.payoutStatus, "SUBMITTING");
+      await assert.rejects(statements.releasePayoutClaim(command.id, transferred.version), StoreConflictError);
+      const released = await statements.releasePayoutClaim(command.id, firstClaim!.version);
+      assert.equal(released.payoutStatus, null);
+      const claim = await statements.beginPayout(command.id, released.version);
+      assert.equal(claim?.payoutIdempotencyKey, firstClaim?.payoutIdempotencyKey);
+      await assert.rejects(pool.query("UPDATE experience_support_payout_transfers SET payout_status='PAID',version=version+1"), /does not move|check constraint/);
+      const inTransit = await statements.recordPayoutObservation(command.id, {
+        expectedVersion: claim!.version, payoutRef: "po_SupportPayout01", status: "IN_TRANSIT", expectedArrivalAtUtc: "2026-12-16T00:00:00.000Z",
+        failureCode: null, observedAtUtc: "2026-12-15T00:00:00.000Z",
+      });
+      assert.deepEqual(await statements.listEarlierSendIds(nextMonth(month), null, LATER), [command.id]);
+      const paid = await statements.recordPayoutObservation(command.id, {
+        expectedVersion: inTransit.version, payoutRef: "po_SupportPayout01", status: "PAID", expectedArrivalAtUtc: "2026-12-16T00:00:00.000Z",
+        failureCode: null, observedAtUtc: "2026-12-16T00:00:00.000Z",
+      });
+      assert.equal(paid.payoutArrivedAtUtc, null, "Stripe PAID is expected availability, not confirmed arrival");
+      const arrived = await statements.confirmPayoutArrival(ADMIN, command.id, {
+        expectedVersion: paid.version, payoutRef: "po_SupportPayout01", arrivedAtUtc: "2026-12-16T01:00:00.000Z", evidenceReference: "office-bank-ledger:synthetic-1",
+      });
+      assert.equal(arrived.payoutArrivedAtUtc, "2026-12-16T01:00:00.000Z");
+      // Stripe documents that a later failure can follow PAID. It keeps the prior paid evidence and cannot be overwritten by a stale PAID read.
+      const failed = await statements.recordPayoutObservation(command.id, {
+        expectedVersion: arrived.version, payoutRef: "po_SupportPayout01", status: "FAILED", expectedArrivalAtUtc: "2026-12-16T00:00:00.000Z",
+        failureCode: "account_closed", observedAtUtc: "2026-12-17T00:00:00.000Z",
+      });
+      assert.deepEqual([failed.payoutStatus, failed.payoutArrivedAtUtc, failed.payoutStripePaidAtUtc], ["FAILED", "2026-12-16T01:00:00.000Z", "2026-12-16T00:00:00.000Z"]);
+      assert.deepEqual(await statements.listEarlierSendIds(nextMonth(month), null, LATER), []);
+      await assert.rejects(statements.recordPayoutObservation(command.id, {
+        expectedVersion: paid.version, payoutRef: "po_SupportPayout01", status: "PAID", expectedArrivalAtUtc: "2026-12-16T00:00:00.000Z",
+        failureCode: null, observedAtUtc: "2026-12-16T00:00:00.000Z",
+      }), StoreConflictError, "an old PAID observation cannot overwrite the later failure");
+      assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM experience_support_payout_events WHERE command_id=$1::uuid", [command.id])).rows[0]?.n), 4);
       await assert.rejects(pool.query("UPDATE experience_support_payout_transfers SET status='PENDING',version=version+1"), /does not move/);
       await assert.rejects(pool.query("DELETE FROM experience_support_payout_transfers"), /never deleted/);
     });

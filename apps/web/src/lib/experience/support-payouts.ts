@@ -1,8 +1,9 @@
 import "server-only";
 import {
-  retrieveSupportPayoutAccountStatus, submitSupportPayoutTransfer, SupportPayoutPreflightError, type SupportPayoutTransferAnswer,
+  retrieveSupportPayoutAccountStatus, submitSupportBankPayout, submitSupportPayoutTransfer, SupportBankPayoutCreationUnknownError,
+  SupportPayoutPreflightError, type SupportBankPayoutAnswer, type SupportPayoutTransferAnswer,
 } from "@niho-experience/experience-payments";
-import type { ExperienceConnectAccounts, SupportPayoutSendState, SupportPayoutStatements } from "@niho-experience/experience-store";
+import type { ExperienceConnectAccounts, SupportPayoutSendState, SupportPayoutStatements, SupportPayoutStatus } from "@niho-experience/experience-store";
 
 const STAGING_ORIGIN = "https://travel-stg.niho.life";
 const TEST_KEY = /^(?:sk|rk)_test_[A-Za-z0-9_]+$/;
@@ -11,10 +12,12 @@ export const SUPPORT_PAYOUT_RECONCILIATION_AGE_MS = 5 * 60 * 1000;
 export interface SupportPayoutPayments {
   readonly retrieveAccountStatus: typeof retrieveSupportPayoutAccountStatus;
   readonly submitTransfer: typeof submitSupportPayoutTransfer;
+  readonly submitBankPayout: typeof submitSupportBankPayout;
 }
 
 export interface SupportPayoutDeps {
-  readonly statements: Pick<SupportPayoutStatements, "readSend" | "beginSend" | "recordTransfer" | "authorizeRetry">;
+  readonly statements: Pick<SupportPayoutStatements,
+    "readSend" | "beginSend" | "recordTransfer" | "authorizeRetry" | "beginPayout" | "releasePayoutClaim" | "recordPayoutUnknown" | "recordPayoutObservation">;
   readonly connectAccounts: Pick<ExperienceConnectAccounts, "currentPayout" | "saveSnapshot">;
   /** The existing staging-only NIHO support sales gate. There is no scheduler/API entry in this slice. */
   readonly nihoSupportSalesEnabled: boolean;
@@ -36,6 +39,11 @@ export type SupportPayoutRunResult =
   | { readonly kind: "transferred"; readonly stripeTransferRef: string; readonly adopted: boolean }
   | { readonly kind: "complete" | "failed" | "busy" | "waiting" | "reconciled_absent"; readonly issueCode?: string }
   | { readonly kind: "result_unknown" };
+
+export type SupportBankPayoutRunResult =
+  | { readonly kind: "disabled" | "busy" | "in_flight" }
+  | { readonly kind: "waiting" | "review_required"; readonly issueCode: string }
+  | { readonly kind: "recorded"; readonly status: Exclude<SupportPayoutStatus, "SUBMITTING" | "RESULT_UNKNOWN"> };
 
 function testOnlyEntryEnabled(deps: SupportPayoutDeps): boolean {
   if (!deps.nihoSupportSalesEnabled) return false;
@@ -71,6 +79,7 @@ export async function runSupportPayoutTransfer(
   const payments: SupportPayoutPayments = {
     retrieveAccountStatus: retrieveSupportPayoutAccountStatus,
     submitTransfer: submitSupportPayoutTransfer,
+    submitBankPayout: submitSupportBankPayout,
     ...deps.payments,
   };
   const now = () => deps.now?.() ?? new Date();
@@ -113,7 +122,7 @@ export async function runSupportPayoutTransfer(
   let accountStatus;
   try {
     accountStatus = await payments.retrieveAccountStatus({
-      accountId: state.command.destinationAccountRef, providerId: state.command.providerId, platformStripeKey: deps.platformStripeKey,
+      accountId: state.command.destinationAccountRef, providerId: state.command.providerId, platformStripeKey: deps.platformStripeKey, requireManualBankPayout: true,
     });
   } catch {
     return { kind: "waiting", issueCode: "support_payout_account_read_failed" };
@@ -163,4 +172,122 @@ export async function runSupportPayoutTransfer(
   const issueCode = answer.kind === "refused" || answer.kind === "review_required" ? answer.issueCode : "support_payout_unexpected_not_found";
   await deps.statements.recordTransfer(commandId, { kind: "FAILED", failureCode: issueCode });
   return { kind: "failed", issueCode };
+}
+
+/**
+ * One explicit command's bank Payout. Like part 1, this has no route or schedule. Old uncertain Transfers and Payouts are reconciled read-only
+ * before refund drift is considered. A durable versioned claim precedes the only Payout create, and an uncertain create is never retried.
+ */
+export async function runSupportBankPayout(
+  commandId: string, deps: SupportPayoutDeps, options: { readonly create: boolean } = { create: true },
+): Promise<SupportBankPayoutRunResult> {
+  if (!testOnlyEntryEnabled(deps)) return { kind: "disabled" };
+  const payments: SupportPayoutPayments = {
+    retrieveAccountStatus: retrieveSupportPayoutAccountStatus,
+    submitTransfer: submitSupportPayoutTransfer,
+    submitBankPayout: submitSupportBankPayout,
+    ...deps.payments,
+  };
+  const now = () => deps.now?.() ?? new Date();
+  let state = await deps.statements.readSend(commandId, now());
+
+  // A prior Transfer invocation may have reached Stripe before its DB write failed. Reconcile it first; never let refund drift hide that money.
+  if (state.transfer.status === "SUBMITTING" || state.transfer.status === "RESULT_UNKNOWN") {
+    await runSupportPayoutTransfer(commandId, deps);
+    state = await deps.statements.readSend(commandId, now());
+  }
+  if (state.transfer.status === "PENDING") return { kind: "waiting", issueCode: "support_bank_payout_transfer_not_sent" };
+  if (state.transfer.status === "SUBMITTING" || state.transfer.status === "RESULT_UNKNOWN") return { kind: "in_flight" };
+  if (state.transfer.status === "FAILED") return { kind: "review_required", issueCode: state.transfer.failureCode ?? "support_bank_payout_transfer_failed" };
+  if (!state.transfer.stripeTransferRef) return { kind: "review_required", issueCode: "support_bank_payout_transfer_identity_missing" };
+
+  const bankRead = (current: SupportPayoutSendState, create: boolean): Promise<SupportBankPayoutAnswer> => payments.submitBankPayout({
+    command: current.command,
+    stripeTransferRef: current.transfer.stripeTransferRef!,
+    expectedPayoutRef: current.transfer.payoutRef,
+    platformStripeKey: deps.platformStripeKey,
+    create,
+    now: now(),
+  });
+
+  // Once claimed, every run is reconciliation only, including PAID: Stripe may later report FAILED for the same Payout.
+  if (state.transfer.payoutStatus !== null) {
+    let answer: SupportBankPayoutAnswer;
+    try { answer = await bankRead(state, false); }
+    catch (error) {
+      if (error instanceof SupportPayoutPreflightError) return { kind: "waiting", issueCode: "support_bank_payout_read_failed" };
+      throw error;
+    }
+    if (answer.kind === "observed") {
+      const saved = await deps.statements.recordPayoutObservation(commandId, {
+        expectedVersion: state.transfer.version, ...answer.observation,
+      });
+      if (saved.payoutStatus === "SUBMITTING" || saved.payoutStatus === "RESULT_UNKNOWN" || saved.payoutStatus === null) return { kind: "in_flight" };
+      return { kind: "recorded", status: saved.payoutStatus };
+    }
+    if (answer.kind === "review_required" || answer.kind === "not_created") return { kind: "review_required", issueCode: answer.issueCode };
+    if (answer.kind === "waiting") return { kind: "waiting", issueCode: "support_bank_payout_balance_pending" };
+    // Absence/readiness after an uncertain create is evidence only for an operator; it never authorizes another create.
+    return { kind: "in_flight" };
+  }
+
+  if (!options.create) return { kind: "waiting", issueCode: "support_bank_payout_before_submission" };
+  if (!immutableFactsMatch(state)) return { kind: "review_required", issueCode: "support_bank_payout_settlement_drift" };
+  const current = await deps.connectAccounts.currentPayout(state.command.providerId);
+  const account = current?.account;
+  if (!account || account.purpose !== "PAYOUT" || account.providerId !== state.command.providerId || account.retiredAtUtc !== null
+    || account.stripeAccountRef !== state.command.destinationAccountRef) {
+    return { kind: "review_required", issueCode: "support_bank_payout_account_changed" };
+  }
+
+  let preflight: SupportBankPayoutAnswer;
+  try { preflight = await bankRead(state, false); }
+  catch (error) {
+    if (error instanceof SupportPayoutPreflightError) return { kind: "waiting", issueCode: "support_bank_payout_read_failed" };
+    throw error;
+  }
+  if (preflight.kind === "observed") return { kind: "review_required", issueCode: "support_bank_payout_unclaimed_external_payout" };
+  if (preflight.kind === "waiting") return { kind: "waiting", issueCode: "support_bank_payout_balance_pending" };
+  if (preflight.kind === "review_required" || preflight.kind === "not_created") return { kind: "review_required", issueCode: preflight.issueCode };
+  if (preflight.kind !== "ready") return { kind: "review_required", issueCode: "support_bank_payout_preflight_incomplete" };
+
+  // Fence the DB facts and current account after the external reads, then take the one durable execution claim.
+  const checkedVersion = state.transfer.version;
+  state = await deps.statements.readSend(commandId, now());
+  const currentAgain = await deps.connectAccounts.currentPayout(state.command.providerId);
+  if (state.transfer.status !== "TRANSFERRED" || state.transfer.payoutStatus !== null || state.transfer.version !== checkedVersion || !immutableFactsMatch(state)
+    || currentAgain?.account.id !== account.id || currentAgain.account.stripeAccountRef !== state.command.destinationAccountRef
+    || currentAgain.account.retiredAtUtc !== null) return { kind: "busy" };
+  const claimed = await deps.statements.beginPayout(commandId, checkedVersion);
+  if (!claimed) return { kind: "busy" };
+  state = { ...state, transfer: claimed };
+
+  let answer: SupportBankPayoutAnswer;
+  try {
+    answer = await bankRead(state, true);
+  } catch (error) {
+    if (error instanceof SupportPayoutPreflightError) {
+      await deps.statements.releasePayoutClaim(commandId, claimed.version);
+      return { kind: "waiting", issueCode: "support_bank_payout_read_failed" };
+    }
+    if (error instanceof SupportBankPayoutCreationUnknownError) {
+      await deps.statements.recordPayoutUnknown(commandId, claimed.version);
+      return { kind: "in_flight" };
+    }
+    throw error;
+  }
+  if (answer.kind === "observed") {
+    // Do not translate a persistence failure into UNKNOWN: Stripe's outcome is known, while the durable claim deliberately remains SUBMITTING for reconciliation.
+    const saved = await deps.statements.recordPayoutObservation(commandId, { expectedVersion: claimed.version, ...answer.observation });
+    if (saved.payoutStatus === "SUBMITTING" || saved.payoutStatus === "RESULT_UNKNOWN" || saved.payoutStatus === null) return { kind: "in_flight" };
+    return { kind: "recorded", status: saved.payoutStatus };
+  }
+  if (answer.kind === "waiting" || answer.kind === "not_created") {
+    await deps.statements.releasePayoutClaim(commandId, claimed.version);
+    return answer.kind === "waiting"
+      ? { kind: "waiting", issueCode: "support_bank_payout_balance_pending" }
+      : { kind: "review_required", issueCode: answer.issueCode };
+  }
+  if (answer.kind === "review_required") return { kind: "review_required", issueCode: answer.issueCode };
+  return { kind: "review_required", issueCode: "support_bank_payout_create_incomplete" };
 }

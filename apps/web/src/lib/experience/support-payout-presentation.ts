@@ -22,9 +22,11 @@ const TRANSFER_LABELS: Record<SupportTransferStatus, string> = {
 };
 
 const PAYOUT_LABELS: Record<SupportPayoutStatus, string> = {
+  SUBMITTING: "銀行送金を処理中",
+  RESULT_UNKNOWN: "銀行送金を照合中",
   PENDING: "銀行入金の手続き待ち",
   IN_TRANSIT: "銀行へ入金中",
-  PAID: "銀行入金済み",
+  PAID: "Stripe送金完了（銀行着金未確認）",
   FAILED: "銀行入金 要確認",
   CANCELED: "銀行入金 取消",
 };
@@ -50,18 +52,21 @@ export interface SupportPayoutPresentation {
 /** Host/Admin share the same words. A Stripe Transfer is deliberately never presented as a bank arrival. */
 export function supportPayoutPresentation(month: SupportPayoutStatement & { readonly transfer?: HostSupportPayoutMonth["transfer"] }): SupportPayoutPresentation {
   const transfer = month.transfer ?? null;
+  const bankFailed = transfer?.payoutStatus === "FAILED" || transfer?.payoutStatus === "CANCELED";
   const attention = month.exceptions.map(supportPayoutExceptionLabel);
   if (month.drift.length > 0) attention.push(`確定後に返金・異議申立て等の変更があります（自動相殺しません）：予約 ${month.drift.join("、")}`);
   const statusLabel = month.drift.length > 0 ? "確定後の変更あり"
     : month.status === "NEEDS_ATTENTION" ? "要確認"
     : month.status === "NOTHING_TO_PAY" ? "支払なし"
     : month.status === "READY" ? "支払準備前"
-    : transfer?.payoutStatus === "PAID" && transfer.payoutArrivedAtUtc ? "銀行入金済み"
+    : bankFailed ? "銀行送金 要確認"
+    : transfer?.payoutArrivedAtUtc ? "銀行着金確認済み"
     : "送金指示済み";
   return {
     monthLabel: supportMonthLabel(month.payoutMonth), dueLabel: `${month.dueOn}（15日支払期日）`, statusLabel,
     transferLabel: transfer ? TRANSFER_LABELS[transfer.status] : "Stripe Transfer 未実行",
-    bankLabel: transfer?.payoutStatus ? PAYOUT_LABELS[transfer.payoutStatus] : "銀行入金 未記録",
+    bankLabel: transfer?.payoutArrivedAtUtc && !bankFailed ? "銀行着金確認済み"
+      : transfer?.payoutStatus ? PAYOUT_LABELS[transfer.payoutStatus] : "銀行入金 未記録",
     attention,
   };
 }

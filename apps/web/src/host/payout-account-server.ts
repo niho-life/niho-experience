@@ -93,7 +93,7 @@ async function ownerExtras(read: HostPayoutAccountRead, providerId: string): Pro
   const own = await deps.accounts.findByAccountRef(read.profile.stripeConnectAccountRef);
   if (own && own.account.purpose === "DIRECT" && own.account.providerId === providerId && own.account.retiredAtUtc === null) extras.standard = true;
   if (config.hostConnectOnboardingEnabled) {
-    const block = await deps.accounts.payoutBlock(providerId);
+    const block = await deps.accounts.payoutBlock(providerId, Boolean(deps.supportMonthly));
     if (block?.current) {
       const screen = await loadPayoutScreenState(providerId, deps);
       if (screen !== "seller") extras.payout = screen.state;

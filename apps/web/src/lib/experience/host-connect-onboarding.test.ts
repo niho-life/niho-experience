@@ -84,6 +84,14 @@ describe("startPayoutOnboarding", () => {
     });
   });
 
+  it("reserves a manual payout schedule for an eligible NIHO support host", async () => {
+    const fake = fakeStore();
+    const stripe = okStripe();
+    await expect(startPayoutOnboarding(ACTOR, { ...deps(fake.store, stripe), supportMonthly: async () => true }))
+      .resolves.toEqual({ kind: "link", url: LINK });
+    expect(fake.row?.creationParams).toMatchObject({ settings: { payouts: { schedule: { interval: "manual" } } } });
+  });
+
   it("two presses leave one account: the second reuses the row and its account", async () => {
     const fake = fakeStore();
     const stripe = okStripe();

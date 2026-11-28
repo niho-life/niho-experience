@@ -131,6 +131,7 @@ const CONFIG_KEY: Record<string, keyof ReturnType<typeof resolveConfig>> = {
   EXPERIENCE_HOST_AGENT_PAYOUTS_ENABLED: "hostAgentPayoutsEnabled",
   EXPERIENCE_HOST_AGENT_PAYOUTS_PAUSED: "hostAgentPayoutsPaused",
   EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED: "nihoSupportSalesEnabled",
+  EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED: "nihoSupportPayoutJobEnabled",
   EXPERIENCE_OCCURRENCE_ASSIGNMENT_ENABLED: "occurrenceAssignmentEnabled",
   EXPERIENCE_JAPANESE_SITE_ENABLED: "japaneseSiteEnabled",
   EXPERIENCE_CHANNEL_WATCHDOG_ENABLED: "channelWatchdogEnabled",
@@ -567,8 +568,9 @@ describe("the deploy workflows' feature flags", () => {
       expect(resolve(target, missing).problems.join(" ")).toContain(`${PREFIX[target]}_HOST_INDEPENDENT_SALES_AGREEMENT_VERSION`);
       expect(resolveConfig(revision(target, resolve(target, {}))).hostStandardOnboardingEnabled).toBe(false);
     }
-    // Only the NIHO support gate (#507) is staging-only.
-    expect(FLAGS.filter((other) => other.stagingOnly).map(flagId)).toEqual(["EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED"]);
+    expect(FLAGS.filter((other) => other.stagingOnly).map(flagId)).toEqual([
+      "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED", "EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED",
+    ]);
   });
 
   it("opens NIHO support sales in staging only, with the seller and the consent version as required settings and no fallback to the 20% sale's", () => {
@@ -596,6 +598,18 @@ describe("the deploy workflows' feature flags", () => {
     // The platform account must be the one the platform webhook uses.
     expect(() => resolveConfig({ ...revision("stg", stg), EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID: "acct_SomeOtherAccount1" })).toThrow("to be EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID");
     expect(resolveConfig(revision("stg", resolve("stg", {}))).nihoSupportSalesEnabled).toBe(false);
+  });
+
+  it("only enables the separate NIHO support payout job on the test site", () => {
+    const id = "EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED";
+    const stg = resolve("stg", closure("stg", id));
+    const env = revision("stg", stg);
+    expect(stg.problems).toEqual([]);
+    expect(resolveConfig(env).nihoSupportPayoutJobEnabled).toBe(true);
+    expect(resolveConfig({ ...env, [id]: "false" }).nihoSupportPayoutJobEnabled).toBe(false);
+    expect(() => resolveConfig({ ...env, EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_SERVICE_ACCOUNT_EMAIL: "" })).toThrow("needs a Google service account");
+    expect(() => resolveConfig({ ...env, SITE_URL: SITE.prod })).toThrow("only allowed on the staging site");
+    expect(resolve("prod", closure("prod", id)).problems.join(" ")).toContain("PROD_NIHO_SUPPORT_PAYOUT_JOB_ENABLED");
   });
 
   it("every need and prodNeed is a capability or a flag of the table (a misspelling fails)", () => {

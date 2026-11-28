@@ -464,6 +464,14 @@ export const FLAGS = Object.freeze([
       { env: "EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID", variable: "NIHO_SUPPORT_PLATFORM_ACCOUNT_ID", shape: "stripeAccount" },
     ],
   },
+  // 月次の送金は独立したスイッチで停止できる。合成データとStripeのテストキーを使うstgだけで有効。
+  {
+    env: "EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED",
+    variable: "NIHO_SUPPORT_PAYOUT_JOB_ENABLED",
+    stagingOnly: true,
+    needs: ["DATABASE", "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED", "EXPERIENCE_HOST_CONNECT_ONBOARDING_ENABLED"],
+    fixed: { EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_SERVICE_ACCOUNT_EMAIL: serviceAccount("experience-jobs") },
+  },
   // 開催回の担当 (#535 v0, docs/occurrence-assignments.md): 承認後決済の開催回に1人の内部担当。報酬の計算・送金はしない。
   {
     env: "EXPERIENCE_OCCURRENCE_ASSIGNMENT_ENABLED",
