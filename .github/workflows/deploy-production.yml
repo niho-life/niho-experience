@@ -59,6 +59,7 @@ jobs:
     env:
       IMAGE: web:${{ github.sha }}
       ARTIFACT_NAME: production-image-${{ github.run_id }}-${{ github.run_attempt }}
+      MAPBOX_PUBLIC_TOKEN: ${{ vars.MAPBOX_PUBLIC_TOKEN }}
     outputs:
       image_sha256: ${{ steps.image.outputs.sha256 }}
     steps:
@@ -76,7 +77,11 @@ jobs:
         # The checkout above is the reviewed workflow SHA.
         run: |
           bash scripts/check-production-owner.sh
-          docker build -t "$IMAGE" .
+          if [[ ! "$MAPBOX_PUBLIC_TOKEN" =~ ^pk\.[A-Za-z0-9._-]{20,}$ ]]; then
+            echo "::error::Set the URL-restricted public Mapbox token in the MAPBOX_PUBLIC_TOKEN repository variable."
+            exit 1
+          fi
+          docker build --build-arg NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN="$MAPBOX_PUBLIC_TOKEN" -t "$IMAGE" .
       - name: Smoke test image
         run: sh scripts/container-smoke.sh "$IMAGE"
       - name: Save image artifact

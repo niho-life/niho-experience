@@ -1,5 +1,5 @@
 # Public site image for Cloud Run (docs/adr/0001-web-stack.md).
-# Built from a reviewed commit with no secrets; environment settings are given at deploy time.
+# Built from a reviewed commit without credentials. Public client configuration is compiled into the image.
 ARG NODE_IMAGE=node:24-bookworm-slim@sha256:a5f4366e834695d5f363b920c104953a535d3a9864d1bdf74566a0ebe01daee5
 
 FROM ${NODE_IMAGE} AS build
@@ -13,7 +13,10 @@ RUN npm ci --no-audit --no-fund
 COPY . .
 # CSP headers are immutable: candidates receive their approved API origin at build time.
 ARG NIHO_WEB_CSP_ORIGIN=https://niho.life
-RUN NEXT_PUBLIC_NIHO_WEB_ORIGIN="$NIHO_WEB_CSP_ORIGIN" npm run build
+ARG NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN=""
+RUN NEXT_PUBLIC_NIHO_WEB_ORIGIN="$NIHO_WEB_CSP_ORIGIN" \
+    NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN="$NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN" \
+    npm run build
 
 FROM ${NODE_IMAGE} AS runtime
 WORKDIR /app
