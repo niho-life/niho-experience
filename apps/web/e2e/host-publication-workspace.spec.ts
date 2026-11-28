@@ -9,7 +9,7 @@ test.beforeAll(async () => {
   const result = await build({
     configFile: false, envDir: false, logLevel: "error",
     root: fileURLToPath(new URL("..", import.meta.url)),
-    resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)) } },
+    resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)), "next/image": fileURLToPath(new URL("./fixtures/next-image.tsx", import.meta.url)) } },
     define: { "process.env.NODE_ENV": JSON.stringify("development") },
     build: {
       lib: { entry: fileURLToPath(new URL("./fixtures/host-publication-client.tsx", import.meta.url)), name: "HostPublicationTest", formats: ["iife"] },
@@ -71,7 +71,13 @@ const baseProduct = (over: Record<string, unknown> = {}, content: Record<string,
 });
 
 // Mounts the host editor on synthetic responses. PATCH answers with the posted draft so the form is level with the server again.
-async function mountHost(page: Page, product: ReturnType<typeof baseProduct>, patches: Array<Record<string, unknown>> = [], translations: Array<Record<string, unknown>> = []) {
+async function mountHost(
+  page: Page,
+  product: ReturnType<typeof baseProduct>,
+  patches: Array<Record<string, unknown>> = [],
+  translations: Array<Record<string, unknown>> = [],
+  options: { owner?: boolean; embedEnabled?: boolean; guideResponse?: Record<string, unknown>; guidePutResponse?: Record<string, unknown>; guideSaves?: Array<Record<string, unknown>>; guideSaveStatus?: number } = {},
+) {
   await page.route(`${ORIGIN}/`, (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><div id="root"></div>' }));
   await page.route(`${ORIGIN}/synthetic/products/synthetic-product`, async (route) => {
     if (route.request().method() === "PATCH") {
@@ -86,11 +92,17 @@ async function mountHost(page: Page, product: ReturnType<typeof baseProduct>, pa
     await route.fulfill({ json: { sourceFingerprint: "e".repeat(64), japanese: { ...(posted.english ?? {}), title: "翻訳された商品", lead: "翻訳された紹介", description: "翻訳された説明", language: "日本語" } } });
   });
   await page.route(`${ORIGIN}/host/api/provider-media`, (route) => route.fulfill({ json: { providerMedia: { version: 1, assets: [] } } }));
+  await page.route(`${ORIGIN}/host/api/products/synthetic-product/booking-guide`, async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: options.guideResponse ?? { bookingGuide: { version: 3, guide: null, updatedAtUtc: null } } });
+    const posted = route.request().postDataJSON() as Record<string, unknown>;
+    options.guideSaves?.push(posted);
+    return route.fulfill({ status: options.guideSaveStatus ?? 200, json: options.guidePutResponse ?? { bookingGuide: { version: 4, guide: posted.guide, updatedAtUtc: "2026-11-29T00:00:00.000Z" } } });
+  });
   await page.route(`${ORIGIN}/host/api/products/synthetic-product/classification`, (route) => route.fulfill({ status: 404, json: {} }));
   await page.goto(`${ORIGIN}/`);
   await page.evaluate(() => Object.defineProperty(globalThis, "process", { value: { env: { NODE_ENV: "development" } } }));
   await page.addScriptTag({ content: bundle });
-  await page.evaluate(() => window.mountHostPublication());
+  await page.evaluate((value) => window.mountHostPublication(false, undefined, value.owner, value.embedEnabled), { owner: options.owner ?? true, embedEnabled: options.embedEnabled ?? true });
 }
 
 test("the host editor opens on the English tab with four in-page tabs and translates only into English", async ({ page }) => {
@@ -316,10 +328,10 @@ test("the info tip opens a bubble and closes with Escape", async ({ page }) => {
   await expect(page.getByText("1枚目が体験ページの表紙です。")).toBeHidden();
 });
 
-async function mountHostList(page: Page, host: "list" | "create", posts: Array<{ status: number; body: Record<string, unknown> }>, sent: Array<Record<string, unknown>>) {
+async function mountHostList(page: Page, host: "list" | "create", posts: Array<{ status: number; body: Record<string, unknown> }>, sent: Array<Record<string, unknown>>, products: Array<Record<string, unknown>> = []) {
   await page.route(`${ORIGIN}/`, (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><div id="root"></div>' }));
   await page.route(`${ORIGIN}/synthetic/products`, async (route) => {
-    if (route.request().method() === "GET") return route.fulfill({ json: { products: [] } });
+    if (route.request().method() === "GET") return route.fulfill({ json: { products } });
     sent.push(route.request().postDataJSON() as Record<string, unknown>);
     const next = posts.shift() ?? { status: 201, body: { product: { id: "created" } } };
     return route.fulfill({ status: next.status, json: next.body });
@@ -327,8 +339,123 @@ async function mountHostList(page: Page, host: "list" | "create", posts: Array<{
   await page.goto(`${ORIGIN}/`);
   await page.evaluate(() => Object.defineProperty(globalThis, "process", { value: { env: { NODE_ENV: "development" } } }));
   await page.addScriptTag({ content: bundle });
-  await page.evaluate((mode) => window.mountHostPublication(false, mode), host);
+  await page.evaluate((mode) => window.mountHostPublication(false, mode, true), host);
 }
+
+test("the list is a photo, name, price, language and publication status with a row link", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  const product = baseProduct({
+    status: "PUBLISHED", bookingOpen: true, publicationNeedsUpdate: true,
+    media: [{ id: "cover-one", previewUrl: `${ORIGIN}/cover-one.jpg`, width: 960, height: 720, byteSize: 100, altText: "Cover", altTextJa: "表紙", publicCredit: null, position: 0, sourcePosition: 0, placement: "GALLERY" }],
+  });
+  const sent: Array<Record<string, unknown>> = [];
+  await mountHostList(page, "list", [], sent, [product]);
+
+  const list = page.getByRole("region", { name: "体験の一覧" });
+  const row = list.getByRole("listitem");
+  await expect(page.getByRole("button", { name: /体験を作成/ })).toBeVisible();
+  await expect(page.getByText("あなたが販売する体験")).toHaveCount(0);
+  await expect(row.getByRole("link")).toHaveAttribute("href", "/host/experiences/synthetic-product");
+  await expect(row).toContainText("Synthetic product");
+  await expect(row).toContainText("大人1人 ¥5,000 ・ 英語・日本語");
+  await expect(row).toContainText("公開中・予約受付中");
+  await expect(row).toContainText("未反映の変更あり");
+  await expect(row.locator("img")).toHaveCount(1);
+  await expect(row).not.toContainText("synthetic-product");
+  await expect(row).not.toContainText("予約リンクをコピー");
+  await expect(row).not.toContainText("自分のサイトに貼る");
+  await expect(row).not.toContainText("置く場所");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  expect(sent).toEqual([]);
+});
+
+test("the detail menu copies one fixed provider/referral link in one click", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async (text: string) => { (window as Window & { copiedLink?: string }).copiedLink = text; } } });
+  });
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+  await page.getByRole("button", { name: "そのほかの操作" }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem")).toHaveText(["予約リンクをコピー", "ページを止める（予約も止まります）"]);
+  await menu.getByRole("menuitem", { name: "予約リンクをコピー" }).click();
+  await expect(menu.getByRole("status")).toHaveText("予約リンクをコピーしました。");
+  expect(await page.evaluate(() => (window as Window & { copiedLink?: string }).copiedLink))
+    .toBe("https://experience.example/experiences/synthetic-product?utm_source=provider&utm_medium=referral");
+  await expect(page.getByText("置く場所")).toHaveCount(0);
+});
+
+test("the embed entry sits last in listing settings and gives the reason when unavailable", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+  await page.getByRole("tab", { name: "掲載設定" }).click();
+  const embed = page.locator("#publication-embed");
+  await expect(embed).toContainText("自分のサイトに貼る");
+  await expect(embed.getByRole("link", { name: "埋め込みコードを見る ›" })).toHaveAttribute("href", "/host/experiences/synthetic-product/embed");
+  await expect(embed).toContainText("STUDIO・WordPress・Wix などで作ったサイトに、「Synthetic product」の予約を表示できます。");
+
+  await mountHost(page, baseProduct({ status: "DRAFT" }));
+  await page.getByRole("tab", { name: "掲載設定" }).click();
+  const notPublished = page.locator("#publication-embed");
+  await expect(notPublished.getByRole("button", { name: "埋め込みコードを見る ›" })).toBeDisabled();
+  await expect(notPublished).toContainText("この体験を公開すると使えます。");
+});
+
+test("Japanese-only embeds are disabled with the right-top menu guidance, and the section is hidden when off", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }, { japaneseOnly: true }));
+  await page.getByRole("tab", { name: "掲載設定" }).click();
+  const japaneseOnly = page.locator("#publication-embed");
+  await expect(japaneseOnly.getByRole("button", { name: "埋め込みコードを見る ›" })).toBeDisabled();
+  await expect(japaneseOnly).toContainText("右上の ⋯ の「予約リンクをコピー」は使えます。");
+
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }), [], [], { embedEnabled: false });
+  await page.getByRole("tab", { name: "掲載設定" }).click();
+  await expect(page.locator("#publication-embed")).toHaveCount(0);
+});
+
+test("a booking guide saves independently with expectedVersion and stays available from both manuscript tabs", async ({ page }) => {
+  const media = [{ id: "cover-one", previewUrl: `${ORIGIN}/cover-one.jpg`, width: 960, height: 720, byteSize: 100, altText: "Cover", altTextJa: "表紙", publicCredit: null, position: 0, sourcePosition: 0, placement: "GALLERY" }];
+  const product = baseProduct({ media });
+  const saves: Array<Record<string, unknown>> = [];
+  const patches: Array<Record<string, unknown>> = [];
+  await mountHost(page, product, patches, [], { guideSaves: saves });
+
+  await page.getByRole("textbox", { name: "体験名", exact: true }).fill("Unsaved page title");
+  await expect(page.getByText("未保存の変更があります")).toBeVisible();
+  await expect(page.getByText("まだありません。予約者には集合の概要だけが届きます。")).toBeVisible();
+  await page.getByRole("button", { name: "集合案内を書く" }).click();
+  const dialog = page.getByRole("dialog", { name: "予約後に送る集合案内" });
+  await dialog.getByRole("textbox", { name: "集合場所の目印" }).fill("赤い郵便ポストの前");
+  await dialog.getByRole("textbox", { name: "住所" }).fill("神奈川県鎌倉市1-2-3");
+  await dialog.getByRole("textbox", { name: "道順" }).fill("駅から海側へ歩きます。");
+  await dialog.getByRole("textbox", { name: "入口・外観の説明" }).fill("青いのれんが目印です。");
+  await dialog.getByRole("textbox", { name: "地図URL" }).fill("https://maps.example/meet");
+  await dialog.getByRole("textbox", { name: "持ち物（1行に1つ）" }).fill("帽子\n飲み物");
+  await dialog.getByRole("textbox", { name: "雨天時の案内" }).fill("雨天時は屋内で開催します。");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0]).toMatchObject({
+    expectedVersion: 3,
+    guide: {
+      collectionOverview: "赤い郵便ポストの前", address: "神奈川県鎌倉市1-2-3", accessInstructions: "駅から海側へ歩きます。",
+      entranceInstructions: "青いのれんが目印です。", mapUrl: "https://maps.example/meet", photoAssetId: "cover-one",
+      itemsToBring: ["帽子", "飲み物"], weatherPlan: "雨天時は屋内で開催します。",
+    },
+  });
+  expect(patches).toEqual([]);
+  await expect(page.getByText("未保存の変更があります")).toBeVisible();
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await page.getByRole("button", { name: "日本語", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "予約後に送る集合案内" })).toBeVisible();
+});
+
+test("non-owners can read a booking guide but cannot edit or save it", async ({ page }) => {
+  const media = [{ id: "cover-one", previewUrl: `${ORIGIN}/cover-one.jpg`, width: 960, height: 720, byteSize: 100, altText: "Cover", altTextJa: "表紙", publicCredit: null, position: 0, sourcePosition: 0, placement: "GALLERY" }];
+  await mountHost(page, baseProduct({ media }), [], [], { owner: false, guideResponse: { bookingGuide: { version: 3, guide: { collectionOverview: "郵便ポスト前", address: "鎌倉", accessInstructions: "駅から歩く", entranceInstructions: "青いのれん", mapUrl: null, photoAssetId: "cover-one", itemsToBring: [], weatherPlan: "" }, updatedAtUtc: null } } });
+  await page.getByRole("button", { name: "集合案内を編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "予約後に送る集合案内" });
+  await expect(dialog.getByRole("textbox", { name: "集合場所の目印" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "保存", exact: true })).toHaveCount(0);
+  await expect(dialog).toContainText("閲覧のみです。保存はオーナーが行えます。");
+});
 
 test("体験を作成 opens a dialog on the list and sends the name, price and an address made from the name", async ({ page }) => {
   const sent: Array<Record<string, unknown>> = [];

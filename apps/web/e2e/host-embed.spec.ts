@@ -13,7 +13,7 @@ async function signIn(page: Page) {
   await page.waitForURL(/\/host\/home(\?|$)/);
 }
 
-test("the editor's ページ opens 自分のサイトに貼る, with the widget's code, its URL and the booking button", async ({ page }) => {
+test("the editor's ページ opens 自分のサイトに貼る, with the widget, its URL and a fixed provider/referral booking button", async ({ page }) => {
   await signIn(page);
   await page.goto(DINNER);
   await expect(page.getByRole("textbox", { name: "題名" })).toBeVisible();
@@ -49,6 +49,7 @@ test("the editor's ページ opens 自分のサイトに貼る, with the widget'
 
   await page.getByRole("button", { name: /予約ボタン/ }).click();
   await expect(page.getByRole("button", { name: /予約ボタン/ })).toHaveAttribute("aria-pressed", "true");
+  // The embed's booking button uses the same fixed provider/referral attribution as the detail-menu copy action (#751).
   await expect(snippet).toContainText(`/experiences/${SLUG}?utm_source=provider&amp;utm_medium=referral" target="_blank"`);
   await expect(snippet).toContainText(">Book now</a>");
   await expect(code.getByRole("button", { name: "URL だけ" })).toHaveCount(0);

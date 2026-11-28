@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HOST_SURFACE, consoleButtonClass } from "./host-ui";
 import { MapboxLocationMap, type MapArea, type MapCoordinate } from "@/components/MapboxLocationMap";
 import { HostPageBody, PageHead } from "./ui";
+import { HostIcon } from "./HostIcon";
 import { HostAgentSalesSection } from "./HostAgentSalesSection";
 import { HostIndependentSalesSection } from "./HostIndependentSalesSection";
 import { HostNihoSupportSalesSection } from "./HostNihoSupportSalesSection";
@@ -25,12 +26,14 @@ import {
 } from "./publication-terms";
 import { publicationBlockerDestination, publicationCanPublish, publicationNextAction } from "./publication-workflow";
 import { HostPublicationStages } from "./HostPublicationStages";
-import { PUBLICATION_ACTION_NOTICE, PUBLICATION_ACTION_PATH, SECTION_NEED_LABEL, publicationConfirmCopy, publicationStages, splitBlockers, type PublicationAction, type SectionNeed } from "./publication-stages";
+import { PUBLICATION_ACTION_NOTICE, PUBLICATION_ACTION_PATH, SECTION_NEED_LABEL, publicationConfirmCopy, publicationStages, publicationStatusLabel, splitBlockers, type PublicationAction, type SectionNeed } from "./publication-stages";
 import { canonicalPublicationJson as canonicalJson, confirmPublicationEnglish, englishIsConfirmed, englishPublicationManuscript, liveEnglishStaleNote, publicationManuscriptFingerprint } from "./publication-confirmation";
 import { photoRightsConfirmed, type PhotoRightsConfirmation } from "./photo-rights";
 import { reapplyProviderMediaEdits } from "./publication-conflict";
 import { HostBookingLinkCopy } from "./HostBookingLinkCopy";
+import { HostBookingGuideCard } from "./HostBookingGuides";
 import { providerBookingLinkAvailable } from "@/lib/provider-booking-link";
+import { EMBED_JAPANESE_ONLY, EMBED_NOT_PUBLISHED, embedIntro } from "@/host/embed-copy";
 import { ProductClassificationFields, useProductClassification } from "./ProductClassificationPanel";
 import { HostInfoTip } from "./HostInfoTip";
 import { EDITOR_INPUT, EditorCheckList, EditorChoice, EditorDialog, EditorField, EditorReference, EditorRows, EditorSubheading, EditorSwitch, EditorUnitField } from "./HostEditorParts";
@@ -106,7 +109,7 @@ type Props = {
   providerId?: string | null;
   productId?: string;
   create?: boolean;
-  bookingGuideHref?: string;
+  owner?: boolean;
   paymentConsentHref?: string;
   /** The button to the payment consent: NIHO's page by default; 設定 › 受取口座 with Experience host accounts. */
   paymentConsentLabel?: string;
@@ -368,7 +371,7 @@ export function HostPublicationWorkspace({
   membersProviderId,
   providerId = null,
   create = false,
-  bookingGuideHref,
+  owner = false,
   paymentConsentHref,
   paymentConsentLabel = "NIHOで受取口座を確認",
   mode = "host",
@@ -1430,11 +1433,38 @@ export function HostPublicationWorkspace({
     <button disabled={busy || !slug.trim() || !title.trim() || asPublicationPrice(unitAmount) === null || (createManagedSales && !managedDraftReady)} className={consoleButtonClass("primary")}>{busy ? "作成中…" : "下書きを作成"}</button>
   </form></HostPageBody>;
 
-  if (!productId) return <HostPageBody><PageHead title={adminDraft ? "代理登録の商品" : "体験"}>{bookingGuideHref ? <Link className={consoleButtonClass("secondary")} href={bookingGuideHref}>予約後の集合案内</Link> : null}</PageHead><section className={`${HOST_SURFACE} p-4 md:p-6`}>
-    <div className="mb-4 flex items-center justify-between gap-3"><p className="text-ink-soft">{adminDraft ? "事務局が作成した、一度も公開していない下書き" : "あなたが販売する体験"}</p>{adminDraft ? <Link className={consoleButtonClass("primary")} href={createHref}>商品を代理登録</Link> : <button type="button" className={consoleButtonClass("primary")} onClick={() => setCreateOpen(true)}>体験を作成</button>}</div>
-    {error && !(createOpen && !adminDraft) ? <p role="alert" className={`mb-3 rounded-xl p-3 ${adminDraft ? "bg-rose-50 text-rose-900" : "bg-danger-pale text-danger"}`}><HostErrorMessage text={error} /></p> : null}
-    {products.length ? <ul className="divide-y divide-line">{products.map((item) => <li key={item.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><Link className="font-extrabold underline-offset-2 hover:underline" href={page(`${experiencesBase}/${encodeURIComponent(item.id)}`)}>{item.draft.publicTitle || "題名なし"}</Link><p className="text-sm text-muted">{item.draft.slug}</p>{!adminDraft && publicSiteOrigin && providerBookingLinkAvailable(item) ? <HostBookingLinkCopy slug={item.draft.slug} origin={publicSiteOrigin} japaneseOnly={item.draft.content.japaneseOnly === true} /> : null}{embedEnabled && !adminDraft && publicSiteOrigin && providerBookingLinkAvailable(item) && item.draft.content.japaneseOnly !== true ? <p className="mt-1.5"><Link className="text-sm font-bold text-moss underline underline-offset-4" href={page(`${experiencesBase}/${encodeURIComponent(item.id)}/embed`)}>自分のサイトに貼る</Link></p> : null}</div><span className="rounded-full bg-sand px-2.5 py-1 text-xs font-extrabold">{STATUS_COPY[item.status]}</span></li>)}</ul> : <p className="py-6 text-center text-muted">{error ? "商品を読み込めませんでした。" : "まだ商品がありません。"}</p>}
-  </section>
+  if (!productId) return <HostPageBody>
+    <PageHead title={adminDraft ? "代理登録の商品" : "体験"}>
+      {!adminDraft ? <button type="button" className={consoleButtonClass("primary")} onClick={() => setCreateOpen(true)}>＋ 体験を作成</button> : null}
+    </PageHead>
+    <section aria-label="体験の一覧" className={`${HOST_SURFACE} p-4 md:p-6`}>
+      {adminDraft ? <div className="mb-4 flex items-center justify-between gap-3"><p className="text-ink-soft">事務局が作成した、一度も公開していない下書き</p><Link className={consoleButtonClass("primary")} href={createHref}>商品を代理登録</Link></div> : null}
+      {error && !(createOpen && !adminDraft) ? <p role="alert" className={`mb-3 rounded-xl p-3 ${adminDraft ? "bg-rose-50 text-rose-900" : "bg-danger-pale text-danger"}`}><HostErrorMessage text={error} /></p> : null}
+      {products.length ? <ul className="divide-y divide-line">
+        {products.map((item) => {
+          if (adminDraft) return <li key={item.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><Link className="font-extrabold underline-offset-2 hover:underline" href={page(`${experiencesBase}/${encodeURIComponent(item.id)}`)}>{item.draft.publicTitle || "題名なし"}</Link><p className="text-sm text-muted">{item.draft.slug}</p></div><span className="rounded-full bg-sand px-2.5 py-1 text-xs font-extrabold">{STATUS_COPY[item.status]}</span></li>;
+          const language = publicationListing(item.draft.content);
+          const languageLabel = language.en && language.ja ? "英語・日本語" : language.en ? "英語" : "日本語のみ";
+          const bookingOpen = item.bookingOpen ?? item.status === "PUBLISHED";
+          const statusLabel = publicationStatusLabel(item.status, bookingOpen);
+          const pendingChanges = item.status === "PUBLISHED" && (item.publicationNeedsUpdate || (bookingOpen && (item.publicationBlockers ?? []).length > 0));
+          const statusTone = item.status === "PUBLISHED" ? "bg-leaf-pale text-moss" : item.status === "DRAFT" ? "bg-sand text-ink-soft" : item.status === "RESTART_REQUIRED" ? "bg-warn-pale text-warn" : "bg-danger-pale text-danger";
+          const cover = item.media[0];
+          const pill = <span className={`inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full px-[11px] text-xs font-extrabold whitespace-nowrap before:size-1.5 before:rounded-full before:bg-current before:content-[''] ${statusTone}`}>{statusLabel}</span>;
+          const changed = pendingChanges ? <span className="inline-flex h-[26px] shrink-0 items-center rounded-full bg-warn-pale px-[11px] text-xs font-extrabold whitespace-nowrap text-warn">未反映の変更あり</span> : null;
+          return <li key={item.id} className="relative flex min-h-[72px] items-center gap-3 border-t border-line px-3.5 py-3 first:border-t-0 hover:bg-sand/60 md:px-4">
+            {cover ? <Image src={cover.previewUrl} alt="" width={96} height={72} sizes="(max-width: 767px) 64px, 96px" unoptimized className="h-12 w-16 shrink-0 rounded-[10px] bg-sand object-cover md:h-[72px] md:w-24" /> : <span aria-hidden="true" className="block h-12 w-16 shrink-0 rounded-[10px] bg-sand md:h-[72px] md:w-24" />}
+            <div className="min-w-0 flex-1">
+              <Link href={page(`${experiencesBase}/${encodeURIComponent(item.id)}`)} className="flex min-h-6 items-center text-[0.875rem] leading-[1.4] font-extrabold [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-moss">{item.draft.publicTitle || "題名なし"}</Link>
+              <p className="text-[0.78125rem] leading-normal text-muted">大人1人 ¥{item.draft.unitAmount.toLocaleString("ja-JP")} ・ {languageLabel}</p>
+              <div className="mt-1 flex flex-wrap gap-1.5 md:hidden">{pill}{changed}</div>
+            </div>
+            <div className="hidden shrink-0 items-center gap-1.5 md:flex">{pill}{changed}</div>
+            <HostIcon name="chevronRight" className="size-4 shrink-0 text-line-strong" />
+          </li>;
+        })}
+      </ul> : <p className="py-6 text-center text-muted">{error ? "商品を読み込めませんでした。" : "まだ体験がありません。"}</p>}
+    </section>
   {!adminDraft ? <EditorDialog open={createOpen} onClose={closeCreateDialog} title="体験を作成">
     <form onSubmit={(event) => void createHostProduct(event)} className="space-y-1">
       <EditorCheckList legend="掲載言語" info="英語ページは海外からの旅行者向け、日本語ページは日本語で探す人向けです。両方作ることも、片方だけにすることもできます。選んだ言語の原稿が必要です。掲載をやめた言語のページは、次の公開から表示されなくなります。"
@@ -1825,6 +1855,7 @@ export function HostPublicationWorkspace({
                 })}
               />
             </div>
+            {!adminDraft ? <HostBookingGuideCard productId={product.id} providerId={providerId} owner={owner} media={product.media} /> : null}
           </section>
           <section id="publication-notes" className={sectionClass} aria-labelledby="publication-notes-title">
             <h2 id="publication-notes-title" className={headingClass}>注意事項・よくある質問{tag("optional")}</h2>
@@ -1932,6 +1963,17 @@ export function HostPublicationWorkspace({
         <h2 id="publication-classification-title" className={headingClass}>日本語の一覧での分類<small className="ml-1.5 text-xs font-normal text-muted">任意</small><HostInfoTip label="日本語の一覧での分類">日本語の一覧で、カテゴリーやエリアから探せるようになります。決めなくても掲載できます。「だれと」「こんな日に」は、当てはまるものをすべて選べます。</HostInfoTip></h2>
         <ProductClassificationFields value={classification.value!} onChange={classification.setValue} disabled={busy} />
       </section> : null}
+      {embedEnabled && !adminDraft ? (() => {
+        const reason = !providerBookingLinkAvailable(product) ? EMBED_NOT_PUBLISHED : japaneseOnly ? EMBED_JAPANESE_ONLY : null;
+        return <section id="publication-embed" className={sectionClass} aria-labelledby="publication-embed-title">
+          <h2 id="publication-embed-title" className={headingClass}>自分のサイトに貼る<small className="ml-1.5 text-xs font-normal text-muted">任意</small></h2>
+          <p className="text-sm text-ink-soft">{embedIntro(titleText)}</p>
+          {reason ? <p className="text-sm text-ink-soft">{reason}</p> : null}
+          {reason
+            ? <button type="button" disabled className={consoleButtonClass("secondary")}>埋め込みコードを見る ›</button>
+            : <Link className={consoleButtonClass("secondary")} href={page(`${experiencesBase}/${encodeURIComponent(product.id)}/embed`)}>埋め込みコードを見る ›</Link>}
+        </section>;
+      })() : null}
     </div>;
 
     const tabs = [["page", "体験ページ"], ["pricing", "料金・予約"], ["schedule", "日程"], ["settings", "掲載設定"]] as const;
@@ -1950,7 +1992,6 @@ export function HostPublicationWorkspace({
           {product.status === "PUBLISHED" ? <button type="button" aria-label="そのほかの操作" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((current) => !current)} className={consoleButtonClass("secondary", "md", "w-[38px] px-0 text-lg tracking-[1px]")}>⋯</button> : null}
           {menuOpen ? <div role="menu" className="absolute top-12 right-0 z-20 w-72 max-w-[calc(100vw-2rem)] rounded-2xl border border-line bg-canvas p-1.5 shadow-[0_10px_30px_rgb(28_28_26/0.12)]">
             {publicSiteOrigin && providerBookingLinkAvailable(product) ? <div className="px-3 py-2"><HostBookingLinkCopy slug={product.draft.slug} origin={publicSiteOrigin} japaneseOnly={japaneseOnly} /></div> : null}
-            {embedEnabled && publicHref && !japaneseOnly ? <Link role="menuitem" href={page(`${experiencesBase}/${encodeURIComponent(product.id)}/embed`)} onClick={() => setMenuOpen(false)} className="block w-full rounded-[9px] px-3 py-2 text-left text-[0.8125rem] font-bold text-ink hover:bg-sand">自分のサイトに貼る</Link> : null}
             <button type="button" role="menuitem" disabled={busy || dirty || !!conflictProduct} onClick={() => { setMenuOpen(false); void changeState("stop"); }} className="block w-full rounded-[9px] px-3 py-2 text-left text-[0.8125rem] font-bold text-danger hover:bg-sand disabled:opacity-45">ページを止める（予約も止まります）</button>
           </div> : null}
         </div>

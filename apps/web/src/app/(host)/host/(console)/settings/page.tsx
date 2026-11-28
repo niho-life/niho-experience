@@ -162,7 +162,6 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
         preview={isHostMock()}
         notificationAddress={notificationAddress}
         payoutPanel={payoutPanel}
-        bookingGuidesHref={config.experienceHostPublicationApiEnabled ? withProvider("/host/booking-guides", provider.id) : null}
         hostBio={hostBio}
         hostBioHref={bioEnabled && provider.memberRole === "OWNER" ? withProvider("/host/profile", provider.id) : null}
         account={accountContent}

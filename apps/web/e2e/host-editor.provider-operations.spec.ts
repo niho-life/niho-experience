@@ -177,7 +177,7 @@ test("a new page goes through photo upload, product, preview, review and resubmi
 
   await page.goto("/host/auth/mock-login");
   await page.goto(`/host/experiences?providerId=${PROVIDER}`);
-  await page.getByRole("button", { name: "新しい体験" }).click();
+  await page.getByRole("button", { name: "体験を作成" }).click();
   await page.getByRole("textbox", { name: "題名" }).fill("合成の新しい体験");
   await page.getByRole("combobox", { name: "言語" }).selectOption("EN");
   await page.getByRole("button", { name: "下書きを作成" }).click();

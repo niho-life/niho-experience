@@ -121,7 +121,7 @@ SMTPがメールを受け付けた直後に応答が失われるケースと、S
 
 ### 予約後の集合案内（#376）
 
-ホスト OWNER は `/host/booking-guides` から商品ごとの集合案内を保存する。`GET/PUT /host/api/products/{productId}/booking-guide` は `EXPERIENCE_HOST_PUBLICATION_API_ENABLED` と既存の OWNER BFF 境界を使い、公開原稿・販売条件・取消条件は変更しない。保存は `expectedVersion` で競合を検出する。写真は同じ商品の権利確認済み READY media だけを選べる。
+ホスト OWNER は体験詳細の「体験ページ」タブ › 「集合場所」の末尾から、体験ごとの集合案内を保存する。`/host/booking-guides` は providerId を保ったまま `/host/experiences` へ転送する。`GET/PUT /host/api/products/{productId}/booking-guide` は `EXPERIENCE_HOST_PUBLICATION_API_ENABLED` と既存の OWNER BFF 境界を使い、公開原稿・販売条件・取消条件は変更しない。保存は `expectedVersion` で競合を検出し、ページ原稿の保存とは独立している。写真は同じ商品の権利確認済み READY media だけを選べる。
 
 - 内容は集合場所の目印・住所・道順・入口説明・HTTPS地図URL・写真・持ち物・雨天時の案内。電話番号はこの契約に含めない。公開商品ページ・公開API・未確定予約には出さない。
 - 支払い確定 transaction で、現在の案内を予約単位の変更不可 snapshot に写す。設定が空だった予約は、開催前に初めて案内を保存した時だけ snapshot を作る。後の編集は既存予約へ反映しない。
