@@ -13,7 +13,8 @@ describe("NIHOサポート月次報酬の日本語表示", () => {
   it("JPYを明記し、Transfer済みを銀行入金済みとは表示しない", () => {
     expect(supportYen(8_500)).toBe("8,500円（JPY）");
     expect(supportPayoutPresentation(month())).toMatchObject({ statusLabel: "送金指示済み", transferLabel: "Stripe Transfer 済み", bankLabel: "銀行入金 未記録" });
-    expect(supportPayoutPresentation(month({ transfer: { status: "TRANSFERRED", payoutStatus: "PAID", payoutArrivedAtUtc: "2026-12-16T01:00:00.000Z" } }))).toMatchObject({ statusLabel: "銀行入金済み", bankLabel: "銀行入金済み" });
+    expect(supportPayoutPresentation(month({ transfer: { status: "TRANSFERRED", payoutStatus: "PAID", payoutArrivedAtUtc: null } }))).toMatchObject({ statusLabel: "送金指示済み", bankLabel: "Stripe送金完了（銀行着金未確認）" });
+    expect(supportPayoutPresentation(month({ transfer: { status: "TRANSFERRED", payoutStatus: "PAID", payoutArrivedAtUtc: "2026-12-16T01:00:00.000Z" } }))).toMatchObject({ statusLabel: "銀行着金確認済み", bankLabel: "銀行着金確認済み" });
   });
 
   it("開催中と確定後差分を要確認として説明する", () => {

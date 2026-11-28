@@ -28,7 +28,8 @@ const PAYOUT_REF = /^po_[A-Za-z0-9_]{8,250}$/;
 
 export type SupportPayoutStatementStatus = "NEEDS_ATTENTION" | "NOTHING_TO_PAY" | "READY" | "COMMANDED";
 export type SupportTransferStatus = "PENDING" | "SUBMITTING" | "TRANSFERRED" | "FAILED" | "RESULT_UNKNOWN";
-export type SupportPayoutStatus = "PENDING" | "IN_TRANSIT" | "PAID" | "FAILED" | "CANCELED";
+export type SupportPayoutStatus = "SUBMITTING" | "RESULT_UNKNOWN" | "PENDING" | "IN_TRANSIT" | "PAID" | "FAILED" | "CANCELED";
+export type SupportStripePayoutStatus = Exclude<SupportPayoutStatus, "SUBMITTING" | "RESULT_UNKNOWN">;
 
 export interface SupportPayoutLineRecord {
   readonly publicBookingId: string;
@@ -80,6 +81,11 @@ export interface SupportTransferRecord {
   readonly payoutRef: string | null;
   readonly payoutStatus: SupportPayoutStatus | null;
   readonly payoutArrivedAtUtc: string | null;
+  readonly payoutIdempotencyKey: string | null;
+  readonly payoutClaimedAtUtc: string | null;
+  readonly payoutExpectedArrivalAtUtc: string | null;
+  readonly payoutStripePaidAtUtc: string | null;
+  readonly payoutFailureCode: string | null;
   readonly version: number;
   readonly updatedAtUtc: string;
 }
@@ -100,8 +106,9 @@ export interface AdminSupportPayoutProvider {
   readonly providerName: string;
   /** null means this actual NIHO_SUPPORT_15 month has not been calculated yet. GET never creates it. */
   readonly statement: SupportPayoutStatement | null;
-  readonly transfer: Pick<SupportTransferRecord, "status" | "payoutStatus" | "payoutArrivedAtUtc"> | null;
+  readonly transfer: Pick<SupportTransferRecord, "status" | "payoutStatus" | "payoutArrivedAtUtc" | "payoutRef" | "commandId" | "version"> | null;
   readonly bookings: readonly AdminSupportPayoutBooking[];
+  readonly pastDue: boolean;
 }
 
 export interface AdminSupportPayoutBooking {
@@ -152,6 +159,11 @@ function transferFromRow(row: DbRow): SupportTransferRecord {
     payoutRef: typeof row.payout_ref === "string" ? row.payout_ref : null,
     payoutStatus: typeof row.payout_status === "string" ? row.payout_status as SupportPayoutStatus : null,
     payoutArrivedAtUtc: row.payout_arrived_at === null || row.payout_arrived_at === undefined ? null : isoValue(row, "payout_arrived_at"),
+    payoutIdempotencyKey: typeof row.payout_idempotency_key === "string" ? row.payout_idempotency_key : null,
+    payoutClaimedAtUtc: row.payout_claimed_at === null || row.payout_claimed_at === undefined ? null : isoValue(row, "payout_claimed_at"),
+    payoutExpectedArrivalAtUtc: row.payout_expected_arrival_at === null || row.payout_expected_arrival_at === undefined ? null : isoValue(row, "payout_expected_arrival_at"),
+    payoutStripePaidAtUtc: row.payout_stripe_paid_at === null || row.payout_stripe_paid_at === undefined ? null : isoValue(row, "payout_stripe_paid_at"),
+    payoutFailureCode: typeof row.payout_failure_code === "string" ? row.payout_failure_code : null,
     version: num(row.version, "version"),
     updatedAtUtc: isoValue(row, "updated_at"),
   };
@@ -291,7 +303,7 @@ export class SupportPayoutStatements {
 
   /**
    * The host's own months, newest first (OWNER only): the statement with its booking lines and where the money is. A Transfer is not an arrival:
-   * the bank's arrival is `transfer.payoutArrivedAtUtc`, set only when the payout is PAID.
+   * the bank's arrival is `transfer.payoutArrivedAtUtc`, set only by a distinct authenticated office confirmation.
    */
   async listForHost(actor: HostActor, limit = 24): Promise<readonly HostSupportPayoutMonth[]> {
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 60) throw new StoreValidationError("limit must be 1-60.");
@@ -325,6 +337,7 @@ export class SupportPayoutStatements {
     const month = validMonth(payoutMonth);
     const now = options.now ?? new Date();
     if (!monthClosed(month, now)) throw new StoreConflictError("The month has not ended in Japan time.");
+    const todayJst = new Date(now.getTime() + 9 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const limit = options.limit ?? 50;
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new StoreValidationError("limit must be 1-100.");
     const cursor = options.cursor ?? "";
@@ -356,13 +369,14 @@ export class SupportPayoutStatements {
           `SELECT t.* FROM experience_support_payout_transfers t JOIN experience_support_payout_commands c ON c.id=t.command_id WHERE c.statement_id=$1::uuid`, [statement.id],
         ) : null;
         const transfer = transferRows?.rows[0] ? transferFromRow(transferRows.rows[0]) : null;
-        const attention = statement === null || statement.status === "NEEDS_ATTENTION" || statement.drift.length > 0
+        const pastDue = Boolean(statement && statement.hostYen > 0 && todayJst > statement.dueOn && !transfer?.payoutArrivedAtUtc);
+        const attention = pastDue || statement === null || statement.status === "NEEDS_ATTENTION" || statement.drift.length > 0
           || bookings.some((booking) => booking.payoutStatus === "NEEDS_ATTENTION")
           || transfer?.status === "FAILED" || transfer?.status === "RESULT_UNKNOWN" || transfer?.payoutStatus === "FAILED" || transfer?.payoutStatus === "CANCELED";
         if (!options.needsAttention || attention) items.push({
           providerId: String(row.provider_id), providerName: String(row.provider_name), statement,
-          transfer: transfer ? { status: transfer.status, payoutStatus: transfer.payoutStatus, payoutArrivedAtUtc: transfer.payoutArrivedAtUtc } : null,
-          bookings,
+          transfer: transfer ? { status: transfer.status, payoutStatus: transfer.payoutStatus, payoutArrivedAtUtc: transfer.payoutArrivedAtUtc, payoutRef: transfer.payoutRef, commandId: transfer.commandId, version: transfer.version } : null,
+          bookings, pastDue,
         });
       }
       return { payoutMonth: month, items, nextCursor: rows.rows.length > limit ? String(scanned.at(-1)!.provider_id) : null };
@@ -423,6 +437,23 @@ export class SupportPayoutStatements {
       await client.query("UPDATE experience_support_payout_statements SET status='COMMANDED',version=version+1,updated_at=clock_timestamp() WHERE id=$1::uuid", [row.id]);
       return { command: commandFromRow(inserted.rows[0]!), transfer: transferFromRow(transfer.rows[0]!), replayed: false };
     });
+  }
+
+  /** Earlier in-flight Stripe outcomes can still arrive after the next month has started. */
+  async listEarlierSendIds(payoutMonth: string, after: string | null, now: Date): Promise<readonly string[]> {
+    const month = validMonth(payoutMonth);
+    if (after !== null && !UUID_V4.test(after)) throw new StoreValidationError("The send cursor is invalid.");
+    const rows = await this.#pool.query<DbRow>(
+      `SELECT c.id::text AS id
+         FROM experience_support_payout_commands c
+         JOIN experience_support_payout_transfers t ON t.command_id=c.id
+        WHERE c.payout_month < $1::date AND ($2::uuid IS NULL OR c.id > $2::uuid)
+          AND (t.status IN ('SUBMITTING','RESULT_UNKNOWN')
+            OR (t.status='TRANSFERRED' AND (t.payout_status IN ('SUBMITTING','RESULT_UNKNOWN','PENDING','IN_TRANSIT')
+              OR (t.payout_status='PAID' AND (t.payout_arrived_at IS NULL OR t.payout_stripe_paid_at >= $3::timestamptz - INTERVAL '14 days')))))
+        ORDER BY c.id LIMIT 20`, [month, after, now.toISOString()],
+    );
+    return rows.rows.map((row) => String(row.id));
   }
 
   /**
@@ -529,28 +560,119 @@ export class SupportPayoutStatements {
     });
   }
 
+  /** Claims the one bank Payout execution before Stripe can be written. The key is derived from the immutable command and never changes. */
+  async beginPayout(commandId: string, expectedVersion: number): Promise<SupportTransferRecord | null> {
+    if (!UUID_V4.test(commandId) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new StoreValidationError("The payout claim is invalid.");
+    const id = commandId.toLowerCase();
+    const claimed = await this.#pool.query<DbRow>(
+      `UPDATE experience_support_payout_transfers
+          SET payout_status='SUBMITTING',payout_idempotency_key=$3,payout_claimed_at=clock_timestamp(),version=version+1,updated_at=clock_timestamp()
+        WHERE command_id=$1::uuid AND status='TRANSFERRED' AND payout_status IS NULL AND version=$2 RETURNING *`,
+      [id, expectedVersion, `experience-support-bank-payout:${id}`],
+    );
+    return claimed.rows[0] ? transferFromRow(claimed.rows[0]) : null;
+  }
+
+  /** Releases only an exact claim for which the Stripe wrapper proved it made no create request. */
+  async releasePayoutClaim(commandId: string, expectedVersion: number): Promise<SupportTransferRecord> {
+    if (!UUID_V4.test(commandId) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new StoreValidationError("The payout claim version is invalid.");
+    const released = await this.#pool.query<DbRow>(
+      `UPDATE experience_support_payout_transfers
+          SET payout_status=NULL,payout_idempotency_key=NULL,payout_claimed_at=NULL,version=version+1,updated_at=clock_timestamp()
+        WHERE command_id=$1::uuid AND status='TRANSFERRED' AND payout_status='SUBMITTING' AND payout_ref IS NULL AND version=$2 RETURNING *`,
+      [commandId.toLowerCase(), expectedVersion],
+    );
+    if (!released.rows[0]) throw new StoreConflictError("The bank payout is not the authorized unsubmitted version.");
+    return transferFromRow(released.rows[0]);
+  }
+
+  /** The create request may have reached Stripe. It is never retried; later runs reconcile metadata and then retrieve the one Payout. */
+  async recordPayoutUnknown(commandId: string, expectedVersion: number): Promise<SupportTransferRecord> {
+    if (!UUID_V4.test(commandId) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new StoreValidationError("The payout version is invalid.");
+    const changed = await this.#pool.query<DbRow>(
+      `UPDATE experience_support_payout_transfers SET payout_status='RESULT_UNKNOWN',version=version+1,updated_at=clock_timestamp()
+        WHERE command_id=$1::uuid AND status='TRANSFERRED' AND payout_status='SUBMITTING' AND payout_ref IS NULL AND version=$2 RETURNING *`,
+      [commandId.toLowerCase(), expectedVersion],
+    );
+    if (!changed.rows[0]) throw new StoreConflictError("The bank payout is not awaiting this unknown result.");
+    return transferFromRow(changed.rows[0]);
+  }
+
   /**
-   * The bank-side fact, kept apart from the Transfer: the payout that carries the host's balance, and when it arrived. Only a TRANSFERRED command
-   * has one; "paid out" (入金済み) is a PAID payout with its arrival time, never the Transfer.
+   * Records a server-authenticated Stripe retrieve with a version fence and one append-only evidence row. `PAID` is Stripe's expected bank
+   * availability only. The independent `payoutArrivedAtUtc` is untouched. A fresh same-ID FAILED may follow PAID; a stale PAID cannot overwrite it.
    */
-  async recordPayout(commandId: string, payout: { readonly payoutRef: string; readonly status: SupportPayoutStatus; readonly arrivedAtUtc: string | null }): Promise<SupportTransferRecord> {
-    if (!UUID_V4.test(commandId) || !PAYOUT_REF.test(payout.payoutRef) || !["PENDING", "IN_TRANSIT", "PAID", "FAILED", "CANCELED"].includes(payout.status)
-      || (payout.status === "PAID") !== (payout.arrivedAtUtc !== null) || (payout.arrivedAtUtc !== null && Number.isNaN(Date.parse(payout.arrivedAtUtc)))) {
-      throw new StoreValidationError("The payout is invalid.");
+  async recordPayoutObservation(commandId: string, payout: {
+    readonly expectedVersion: number;
+    readonly payoutRef: string;
+    readonly status: SupportStripePayoutStatus;
+    readonly expectedArrivalAtUtc: string;
+    readonly failureCode: string | null;
+    readonly observedAtUtc: string;
+  }): Promise<SupportTransferRecord> {
+    const validStatus = ["PENDING", "IN_TRANSIT", "PAID", "FAILED", "CANCELED"].includes(payout.status);
+    if (!UUID_V4.test(commandId) || !Number.isSafeInteger(payout.expectedVersion) || payout.expectedVersion < 1 || !PAYOUT_REF.test(payout.payoutRef)
+      || !validStatus || Number.isNaN(Date.parse(payout.expectedArrivalAtUtc)) || Number.isNaN(Date.parse(payout.observedAtUtc))
+      || ((payout.status === "FAILED") !== (payout.failureCode !== null))
+      || (payout.failureCode !== null && (payout.failureCode.length < 1 || payout.failureCode.length > 120))) {
+      throw new StoreValidationError("The payout observation is invalid.");
+    }
+    return withTransaction(this.#pool, async (client) => {
+      const locked = await client.query<DbRow>("SELECT * FROM experience_support_payout_transfers WHERE command_id=$1::uuid FOR UPDATE", [commandId.toLowerCase()]);
+      const current = locked.rows[0];
+      if (!current) throw new StoreNotFoundError("support payout transfer");
+      if (num(current.version, "version") !== payout.expectedVersion) throw new StoreConflictError("The payout observation is stale.");
+      if (current.payout_ref === payout.payoutRef && current.payout_status === payout.status
+        && (current.payout_expected_arrival_at === null ? null : isoValue(current, "payout_expected_arrival_at")) === payout.expectedArrivalAtUtc
+        && (typeof current.payout_failure_code === "string" ? current.payout_failure_code : null) === payout.failureCode) return transferFromRow(current);
+      const changed = await client.query<DbRow>(
+        `UPDATE experience_support_payout_transfers
+            SET payout_ref=$2,payout_status=$3,payout_expected_arrival_at=$4::timestamptz,payout_failure_code=$5,
+                payout_stripe_paid_at=CASE WHEN $3='PAID' THEN COALESCE(payout_stripe_paid_at,$6::timestamptz) ELSE payout_stripe_paid_at END,
+                version=version+1,updated_at=clock_timestamp()
+          WHERE command_id=$1::uuid AND status='TRANSFERRED' AND version=$7 RETURNING *`,
+        [commandId.toLowerCase(), payout.payoutRef, payout.status, payout.expectedArrivalAtUtc, payout.failureCode, payout.observedAtUtc, payout.expectedVersion],
+      );
+      if (!changed.rows[0]) throw new StoreConflictError("The payout observation is stale.");
+      await client.query(
+        `INSERT INTO experience_support_payout_events
+           (id,command_id,payout_ref,kind,payout_status,observed_at,expected_arrival_at,failure_code)
+         VALUES ($1::uuid,$2::uuid,$3,'STRIPE_STATE',$4,$5::timestamptz,$6::timestamptz,$7)`,
+        [randomUUID(), commandId.toLowerCase(), payout.payoutRef, payout.status, payout.observedAtUtc, payout.expectedArrivalAtUtc, payout.failureCode],
+      );
+      return transferFromRow(changed.rows[0]);
+    });
+  }
+
+  /** Durable root operation for a separately authenticated office entry path. Raw evidence is private and never included in host projections. */
+  async confirmPayoutArrival(actor: SupportActor, commandId: string, input: {
+    readonly expectedVersion: number;
+    readonly payoutRef: string;
+    readonly arrivedAtUtc: string;
+    readonly evidenceReference: string;
+  }): Promise<SupportTransferRecord> {
+    const adminId = actor?.nihoUserId;
+    const evidence = input?.evidenceReference;
+    if (typeof adminId !== "string" || adminId.trim() !== adminId || adminId.length < 1 || adminId.length > 256
+      || !UUID_V4.test(commandId) || !Number.isSafeInteger(input?.expectedVersion) || input.expectedVersion < 1 || !PAYOUT_REF.test(input?.payoutRef ?? "")
+      || Number.isNaN(Date.parse(input?.arrivedAtUtc ?? "")) || typeof evidence !== "string" || evidence.trim() !== evidence || evidence.length < 1 || evidence.length > 500) {
+      throw new StoreValidationError("The bank arrival confirmation is invalid.");
     }
     return withTransaction(this.#pool, async (client) => {
       const changed = await client.query<DbRow>(
-        `UPDATE experience_support_payout_transfers SET payout_ref=$2,payout_status=$3,payout_arrived_at=$4::timestamptz,version=version+1,updated_at=clock_timestamp()
-          WHERE command_id=$1::uuid AND status='TRANSFERRED' AND payout_status IS DISTINCT FROM 'PAID' RETURNING *`,
-        [commandId.toLowerCase(), payout.payoutRef, payout.status, payout.arrivedAtUtc],
+        `UPDATE experience_support_payout_transfers
+            SET payout_arrived_at=$4::timestamptz,version=version+1,updated_at=clock_timestamp()
+          WHERE command_id=$1::uuid AND status='TRANSFERRED' AND payout_status='PAID' AND payout_ref=$2 AND payout_arrived_at IS NULL AND version=$3
+          RETURNING *`,
+        [commandId.toLowerCase(), input.payoutRef, input.expectedVersion, input.arrivedAtUtc],
       );
-      if (!changed.rows[0]) {
-        const current = await client.query<DbRow>("SELECT * FROM experience_support_payout_transfers WHERE command_id=$1::uuid", [commandId.toLowerCase()]);
-        const row = current.rows[0];
-        if (!row) throw new StoreNotFoundError("support payout transfer");
-        if (row.payout_status === "PAID" && row.payout_ref === payout.payoutRef && payout.status === "PAID") return transferFromRow(row);
-        throw new StoreConflictError("The transfer cannot take this payout.");
-      }
+      if (!changed.rows[0]) throw new StoreConflictError("The bank arrival confirmation is stale or the Stripe payout is not paid.");
+      await client.query(
+        `INSERT INTO experience_support_payout_events
+           (id,command_id,payout_ref,kind,observed_at,arrived_at,evidence_reference,recorded_by)
+         VALUES ($1::uuid,$2::uuid,$3,'OFFICE_ARRIVAL',$4::timestamptz,$4::timestamptz,$5,$6)`,
+        [randomUUID(), commandId.toLowerCase(), input.payoutRef, input.arrivedAtUtc, evidence, adminId],
+      );
       return transferFromRow(changed.rows[0]);
     });
   }

@@ -514,6 +514,15 @@ function nihoSupportSalesSetting(apiMode: "mock" | "http", env: Env, needs: { re
   return { enabled: true, agreementVersion, sellerLegalName, sellerPageUrl, sellerRef, platformAccountId };
 }
 
+function nihoSupportPayoutJobSetting(apiMode: "mock" | "http", env: Env, salesEnabled: boolean, onboardingEnabled: boolean): boolean {
+  if (apiMode !== "http" || env.EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED !== "true") return false;
+  if (!salesEnabled || !onboardingEnabled) throw new Error("The support payout job needs NIHO support sales and payout onboarding.");
+  if (!/^[a-z0-9][a-z0-9-]+@[a-z0-9][a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(env.EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_SERVICE_ACCOUNT_EMAIL ?? "")) {
+    throw new Error("The support payout job needs a Google service account.");
+  }
+  return true;
+}
+
 /**
  * 代理受領の送金 (#725, 3b-2): the job that sends the host's share after the experience, and the office's tools for it. With the flag off no
  * payout job runs and the office's route is a 404 (a payout already begun waits). Turning agent sales off does not stop the payouts of bookings
@@ -1124,6 +1133,7 @@ export function resolveConfig(env: Env) {
   const hostAgentPayoutsEnabled = hostAgentPayoutsSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled, hostMailEnabled });
   const hostAgentSales = hostAgentSalesSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled, hostMailEnabled });
   const nihoSupportSales = nihoSupportSalesSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled });
+  const nihoSupportPayoutJobEnabled = nihoSupportPayoutJobSetting(apiMode, env, nihoSupportSales.enabled, hostConnectOnboardingEnabled);
   const travelerAccountsEnabled = travelerAccountsSetting(apiMode, env, hostConsoleEnabled, hostAccountsEnabled);
   const nihoLoginPromptEnabled = nihoLoginPromptSetting(env, hostNihoLoginEnabled);
   const nihoAccountStatusCheckEnabled = nihoAccountStatusCheckSetting(apiMode, env, hostConsoleEnabled, hostAccountsEnabled);
@@ -1349,6 +1359,7 @@ export function resolveConfig(env: Env) {
     hostAgentPayoutDelayDays: hostAgentSales.payoutDelayDays,
     // NIHOサポート 15% (#507): staging only, its own gate; every value that names the seller is a setting (see nihoSupportSalesSetting).
     nihoSupportSalesEnabled: nihoSupportSales.enabled,
+    nihoSupportPayoutJobEnabled,
     nihoSupportAgreementVersion: nihoSupportSales.agreementVersion,
     nihoSupportSellerLegalName: nihoSupportSales.sellerLegalName,
     nihoSupportSellerPageUrl: nihoSupportSales.sellerPageUrl,

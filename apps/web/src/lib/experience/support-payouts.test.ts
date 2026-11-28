@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { SupportPayoutCreationUnknownError } from "@niho-experience/experience-payments";
-import { runSupportPayoutTransfer, type SupportPayoutDeps } from "./support-payouts";
+import { SupportBankPayoutCreationUnknownError, SupportPayoutCreationUnknownError } from "@niho-experience/experience-payments";
+import { runSupportBankPayout, runSupportPayoutTransfer, type SupportPayoutDeps } from "./support-payouts";
 
 const COMMAND = "123e4567-e89b-42d3-a456-426614174001";
 const STATEMENT = "123e4567-e89b-42d3-a456-426614174002";
@@ -85,7 +85,7 @@ describe("runSupportPayoutTransfer", () => {
     });
     expect(s.statements.readSend).toHaveBeenCalledTimes(2);
     expect(s.connectAccounts.currentPayout).toHaveBeenCalledTimes(2);
-    expect(s.payments.retrieveAccountStatus).toHaveBeenCalledWith({ accountId: ACCOUNT, providerId: PROVIDER, platformStripeKey: "sk_test_synthetic" });
+    expect(s.payments.retrieveAccountStatus).toHaveBeenCalledWith({ accountId: ACCOUNT, providerId: PROVIDER, platformStripeKey: "sk_test_synthetic", requireManualBankPayout: true });
     expect(s.statements.beginSend).toHaveBeenCalledOnce();
     expect(s.statements.recordTransfer).toHaveBeenCalledWith(COMMAND, {
       kind: "TRANSFERRED", stripeTransferRef: "tr_SupportPayout0001", transferredAtUtc: "2026-12-10T00:00:00.000Z",
@@ -172,5 +172,115 @@ describe("runSupportPayoutTransfer", () => {
     expect(off.statements.readSend).not.toHaveBeenCalled();
     await expect(runSupportPayoutTransfer(COMMAND, setup({ origin: "https://travel.niho.life" }).deps)).rejects.toThrow("staging");
     await expect(runSupportPayoutTransfer(COMMAND, setup({ key: "sk_live_never" }).deps)).rejects.toThrow("test-mode");
+  });
+});
+
+function bankSetup(over: { payoutStatus?: string | null; payoutRef?: string | null; drift?: string[]; saveFails?: boolean } = {}) {
+  let version = 4;
+  let payoutStatus = over.payoutStatus ?? null;
+  let payoutRef = over.payoutRef ?? (payoutStatus && !["SUBMITTING", "RESULT_UNKNOWN"].includes(payoutStatus) ? "po_SupportPayout0001" : null);
+  const command = {
+    id: COMMAND, statementId: STATEMENT, providerId: PROVIDER, payoutMonth: MONTH, amountYen: 8_500, destinationAccountRef: ACCOUNT,
+    transferGroup: `niho-experience-support-payout:${PROVIDER}:${MONTH}`, idempotencyKey: `experience-support-payout:${COMMAND}`,
+    createdAtUtc: "2026-12-10T00:00:00.000Z",
+  };
+  const transfer = () => ({
+    commandId: COMMAND, status: "TRANSFERRED" as const, attempts: 1, stripeTransferRef: "tr_SupportPayout0001", failureCode: null,
+    payoutRef, payoutStatus, payoutArrivedAtUtc: null, payoutIdempotencyKey: payoutStatus ? `experience-support-bank-payout:${COMMAND}` : null,
+    payoutClaimedAtUtc: payoutStatus ? "2026-12-10T00:05:00.000Z" : null, payoutExpectedArrivalAtUtc: null,
+    payoutStripePaidAtUtc: payoutStatus === "PAID" ? "2026-12-10T00:08:00.000Z" : null, payoutFailureCode: null,
+    version, updatedAtUtc: "2026-12-10T00:05:00.000Z",
+  });
+  const send = () => ({
+    command, transfer: transfer(), statement: {
+      id: STATEMENT, providerId: PROVIDER, payoutMonth: MONTH, dueOn: "2026-12-15", currency: "JPY" as const, status: "COMMANDED" as const,
+      exceptions: [], version: 2, calculatedAtUtc: "2026-12-01T00:00:00.000Z", bookingCount: 1, capturedYen: 10_000,
+      refundedYen: 0, lostDisputeYen: 0, confirmedYen: 10_000, nihoYen: 1_500, hostYen: 8_500, lines: [], drift: over.drift ?? [],
+    },
+  });
+  const statements = {
+    readSend: vi.fn(async () => send()), beginSend: vi.fn(), recordTransfer: vi.fn(), authorizeRetry: vi.fn(),
+    beginPayout: vi.fn(async (_id: string, expected: number) => {
+      if (payoutStatus !== null || expected !== version) return null;
+      payoutStatus = "SUBMITTING"; version += 1; return transfer();
+    }),
+    releasePayoutClaim: vi.fn(async () => { payoutStatus = null; payoutRef = null; version += 1; return transfer(); }),
+    recordPayoutUnknown: vi.fn(async (_id: string, expected: number) => {
+      if (expected !== version) throw new Error("stale");
+      payoutStatus = "RESULT_UNKNOWN"; version += 1; return transfer();
+    }),
+    recordPayoutObservation: vi.fn(async (_id: string, observation: { expectedVersion: number; status: string; payoutRef: string }) => {
+      if (over.saveFails) throw new Error("temporary bank store failure");
+      if (observation.expectedVersion !== version) throw new Error("stale");
+      payoutStatus = observation.status; payoutRef = observation.payoutRef; version += 1; return transfer();
+    }),
+  };
+  const account = {
+    id: ACCOUNT_ROW, providerId: PROVIDER, purpose: "PAYOUT", stripeAccountRef: ACCOUNT, creationParams: {}, createdByHostAccountId: "hst_sample",
+    createdAtUtc: "2026-11-01T00:00:00.000Z", retiredAtUtc: null,
+  };
+  const submitBankPayout = vi.fn();
+  const deps = {
+    statements, connectAccounts: { currentPayout: vi.fn(async () => ({ account, snapshot: null })), saveSnapshot: vi.fn() },
+    payments: { submitBankPayout, submitTransfer: vi.fn(), retrieveAccountStatus: vi.fn() }, nihoSupportSalesEnabled: true,
+    siteOrigin: "https://travel-stg.niho.life", platformStripeKey: "sk_test_synthetic", now: () => NOW,
+  } as unknown as SupportPayoutDeps;
+  return { deps, statements, submitBankPayout, state: () => ({ payoutStatus, payoutRef, version }) };
+}
+
+const BANK_OBSERVATION = {
+  payoutRef: "po_SupportPayout0001", status: "PENDING" as const, expectedArrivalAtUtc: "2026-12-11T00:00:00.000Z",
+  failureCode: null, observedAtUtc: "2026-12-10T00:10:00.000Z",
+};
+
+describe("runSupportBankPayout", () => {
+  it("does not claim when the transferred credit is still pending or the read finds a duplicate", async () => {
+    const pending = bankSetup();
+    pending.submitBankPayout.mockResolvedValueOnce({ kind: "waiting", reason: "balance_pending" });
+    await expect(runSupportBankPayout(COMMAND, pending.deps)).resolves.toEqual({ kind: "waiting", issueCode: "support_bank_payout_balance_pending" });
+    expect(pending.statements.beginPayout).not.toHaveBeenCalled();
+
+    const duplicate = bankSetup();
+    duplicate.submitBankPayout.mockResolvedValueOnce({ kind: "review_required", issueCode: "support_bank_payout_duplicate" });
+    await expect(runSupportBankPayout(COMMAND, duplicate.deps)).resolves.toEqual({ kind: "review_required", issueCode: "support_bank_payout_duplicate" });
+    expect(duplicate.statements.beginPayout).not.toHaveBeenCalled();
+  });
+
+  it("leaves an unsubmitted bank payout untouched in a read-only run", async () => {
+    const s = bankSetup();
+    await expect(runSupportBankPayout(COMMAND, s.deps, { create: false }))
+      .resolves.toEqual({ kind: "waiting", issueCode: "support_bank_payout_before_submission" });
+    expect(s.submitBankPayout).not.toHaveBeenCalled();
+    expect(s.statements.beginPayout).not.toHaveBeenCalled();
+  });
+
+  it("keeps an uncertain create in flight and never releases it for retry", async () => {
+    const s = bankSetup();
+    s.submitBankPayout.mockResolvedValueOnce({ kind: "ready" }).mockRejectedValueOnce(new SupportBankPayoutCreationUnknownError(new Error("timeout")));
+    await expect(runSupportBankPayout(COMMAND, s.deps)).resolves.toEqual({ kind: "in_flight" });
+    expect(s.state().payoutStatus).toBe("RESULT_UNKNOWN");
+    expect(s.statements.recordPayoutUnknown).toHaveBeenCalledOnce();
+    expect(s.statements.releasePayoutClaim).not.toHaveBeenCalled();
+  });
+
+  it("leaves the durable claim SUBMITTING when saving a known Stripe create result fails", async () => {
+    const s = bankSetup({ saveFails: true });
+    s.submitBankPayout.mockResolvedValueOnce({ kind: "ready" }).mockResolvedValueOnce({ kind: "observed", observation: BANK_OBSERVATION, adopted: false });
+    await expect(runSupportBankPayout(COMMAND, s.deps)).rejects.toThrow("temporary bank store failure");
+    expect(s.state().payoutStatus).toBe("SUBMITTING");
+    expect(s.statements.recordPayoutUnknown).not.toHaveBeenCalled();
+    expect(s.statements.releasePayoutClaim).not.toHaveBeenCalled();
+  });
+
+  it("records a fresh same-ID late failure after PAID with the observed version", async () => {
+    const s = bankSetup({ payoutStatus: "PAID", payoutRef: "po_SupportPayout0001" });
+    const expectedVersion = s.state().version;
+    s.submitBankPayout.mockResolvedValueOnce({ kind: "observed", adopted: false, observation: {
+      ...BANK_OBSERVATION, status: "FAILED", failureCode: "account_closed",
+    } });
+    await expect(runSupportBankPayout(COMMAND, s.deps)).resolves.toEqual({ kind: "recorded", status: "FAILED" });
+    expect(s.statements.recordPayoutObservation).toHaveBeenCalledWith(COMMAND, expect.objectContaining({
+      expectedVersion, payoutRef: "po_SupportPayout0001", status: "FAILED", failureCode: "account_closed",
+    }));
   });
 });

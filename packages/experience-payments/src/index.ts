@@ -1760,7 +1760,7 @@ export interface PayoutAccountCreationParams {
     readonly stripe_dashboard: { readonly type: "express" };
   };
   readonly capabilities: { readonly transfers: { readonly requested: true } };
-  readonly settings: { readonly payouts: { readonly schedule: { readonly interval: "monthly"; readonly monthly_anchor: number } } };
+  readonly settings: { readonly payouts: { readonly schedule: { readonly interval: "monthly"; readonly monthly_anchor: number } | { readonly interval: "manual" } } };
   readonly metadata: {
     readonly provider_id: string;
     readonly creation_id: string;
@@ -1773,7 +1773,7 @@ export interface PayoutAccountCreationParams {
  * Express, Japan, transfers only, monthly payouts. `business_type` is left out on purpose: whether the host is an individual
  * or a company is chosen in Stripe's own screens, not derived from the host's kind.
  */
-export function payoutAccountCreationParams(input: { readonly providerId: string; readonly creationId: string }): PayoutAccountCreationParams {
+export function payoutAccountCreationParams(input: { readonly providerId: string; readonly creationId: string; readonly supportMonthly?: boolean }): PayoutAccountCreationParams {
   if (typeof input.providerId !== "string" || input.providerId.length < 1 || input.providerId.length > 256) {
     throw new ExperiencePaymentsValidationError("providerId must be 1-256 characters.");
   }
@@ -1787,7 +1787,7 @@ export function payoutAccountCreationParams(input: { readonly providerId: string
       stripe_dashboard: { type: "express" },
     },
     capabilities: { transfers: { requested: true } },
-    settings: { payouts: { schedule: { interval: "monthly", monthly_anchor: PAYOUT_MONTHLY_ANCHOR } } },
+    settings: { payouts: { schedule: input.supportMonthly ? { interval: "manual" } : { interval: "monthly", monthly_anchor: PAYOUT_MONTHLY_ANCHOR } } },
     metadata: { provider_id: input.providerId, creation_id: input.creationId.toLowerCase(), source: PAYOUT_ACCOUNT_SOURCE, purpose: PAYOUT_ACCOUNT_PURPOSE },
   };
 }
@@ -1811,7 +1811,7 @@ function assertPayoutCreationParams(params: PayoutAccountCreationParams, creatio
     && params.controller?.requirement_collection === "stripe"
     && params.controller?.stripe_dashboard?.type === "express"
     && JSON.stringify(params.capabilities) === JSON.stringify({ transfers: { requested: true } })
-    && params.settings?.payouts?.schedule?.interval === "monthly"
+    && (params.settings?.payouts?.schedule?.interval === "monthly" || params.settings?.payouts?.schedule?.interval === "manual")
     && params.metadata?.creation_id === creationId.toLowerCase()
     && params.metadata?.source === PAYOUT_ACCOUNT_SOURCE
     && params.metadata?.purpose === PAYOUT_ACCOUNT_PURPOSE
@@ -1835,6 +1835,10 @@ export interface CreatePayoutAccountInput {
 export async function createPayoutAccount(input: CreatePayoutAccountInput): Promise<{ readonly accountId: string }> {
   if (typeof input.creationId !== "string" || !UUID.test(input.creationId)) throw new ExperiencePaymentsValidationError("creationId must be a UUID.");
   assertPayoutCreationParams(input.creationParams, input.creationId);
+  if (!input.stripe && input.creationParams.settings.payouts.schedule.interval === "manual"
+    && !/^(?:sk|rk)_test_[A-Za-z0-9_]+$/.test(input.platformStripeKey ?? "")) {
+    throw new ExperiencePaymentsValidationError("The support payout onboarding requires a Stripe test-mode key.");
+  }
   const stripe = payoutClient(input.platformStripeKey, input.stripe);
   const account = await stripe.accounts.create(
     input.creationParams as unknown as Stripe.AccountCreateParams,
@@ -1970,7 +1974,7 @@ export async function retrievePayoutAccountStatus(input: RetrievePayoutAccountSt
 
 /* ---------- NIHO support monthly payout Transfer (#745 part 1; staging test mode only) ---------- */
 
-export type SupportPayoutStripeClient = Pick<Stripe, "accounts" | "balance" | "transfers">;
+export type SupportPayoutStripeClient = Pick<Stripe, "accounts" | "balance" | "balanceTransactions" | "payouts" | "transfers">;
 
 const SUPPORT_PAYOUT_GROUP_PREFIX = "niho-experience-support-payout:";
 const STRIPE_TEST_SECRET_KEY = /^(?:sk|rk)_test_[A-Za-z0-9_]+$/;
@@ -1991,6 +1995,14 @@ export class SupportPayoutCreationUnknownError extends Error {
   }
 }
 
+/** The bank Payout create request was attempted, but its outcome is unknown. The immutable command is reconciled and never blindly retried. */
+export class SupportBankPayoutCreationUnknownError extends Error {
+  constructor(cause: unknown) {
+    super("The support bank Payout result is unknown.", { cause });
+    this.name = "SupportBankPayoutCreationUnknownError";
+  }
+}
+
 function resolveSupportPayoutClient(key: string | undefined, injected: SupportPayoutStripeClient | undefined): SupportPayoutStripeClient {
   if (injected !== undefined && key !== undefined) throw new ExperiencePaymentsValidationError("Provide either platformStripeKey or stripe, not both.");
   if (injected !== undefined) return injected;
@@ -2006,9 +2018,27 @@ export async function retrieveSupportPayoutAccountStatus(input: {
   readonly providerId: string;
   readonly platformStripeKey?: string;
   readonly stripe?: SupportPayoutStripeClient;
+  readonly requireManualBankPayout?: boolean;
 }): Promise<PayoutAccountStatus> {
   const stripe = resolveSupportPayoutClient(input.platformStripeKey, input.stripe);
-  return retrievePayoutAccountStatus({ accountId: input.accountId, providerId: input.providerId, stripe });
+  if (!input.requireManualBankPayout) return retrievePayoutAccountStatus({ accountId: input.accountId, providerId: input.providerId, stripe });
+  if (!CONNECTED_ACCOUNT_ID.test(input.accountId) || !input.providerId) throw new ExperiencePaymentsValidationError("The payout account identity is invalid.");
+  let account: Stripe.Account;
+  try { account = await stripe.accounts.retrieve(input.accountId); }
+  catch (error) {
+    if (accountOutOfReach(error)) return { kind: "unreachable" };
+    throw error;
+  }
+  if (account.id !== input.accountId) throw new ExperiencePaymentsValidationError("Stripe returned another account.");
+  const facts = payoutAccountFactsOf(account, input.providerId);
+  return supportManualBankAccount(account, facts)
+    ? { kind: "read", ...facts }
+    : { kind: "read", ...facts, payoutReady: false, state: facts.state === "READY" ? "ACTION_REQUIRED" : facts.state };
+}
+
+function supportManualBankAccount(account: Stripe.Account, facts: PayoutAccountFacts): boolean {
+  return facts.payoutReady && account.charges_enabled !== true && account.capabilities?.card_payments !== "active"
+    && account.settings?.payouts?.schedule?.interval === "manual";
 }
 
 export interface SubmitSupportPayoutTransferInput {
@@ -2113,6 +2143,205 @@ export async function submitSupportPayoutTransfer(input: SubmitSupportPayoutTran
   const evidence = supportTransferEvidence(transfer, input.command);
   if (!evidence) return { kind: "review_required", issueCode: "support_payout_transfer_mismatch" };
   return { kind: "transferred", stripeTransferRef: evidence.ref, transferredAtUtc: evidence.at };
+}
+
+/* ---------- NIHO support monthly bank Payout (#745 part 2; staging test mode only) ---------- */
+
+const SUPPORT_BANK_PAYOUT_ID = /^po_[A-Za-z0-9_]{8,250}$/;
+const SUPPORT_BANK_PAYOUT_STATUSES = new Set(["pending", "in_transit", "paid", "failed", "canceled"]);
+
+export interface SubmitSupportBankPayoutInput {
+  readonly command: SupportPayoutCommand;
+  readonly stripeTransferRef: string;
+  readonly expectedPayoutRef?: string | null;
+  readonly platformStripeKey?: string;
+  readonly stripe?: SupportPayoutStripeClient;
+  /** False is read-only preflight/reconciliation. True is permitted only after the caller durably claims the command. */
+  readonly create: boolean;
+  readonly now?: Date;
+}
+
+export interface SupportBankPayoutObservation {
+  readonly payoutRef: string;
+  readonly status: "PENDING" | "IN_TRANSIT" | "PAID" | "FAILED" | "CANCELED";
+  readonly expectedArrivalAtUtc: string;
+  readonly failureCode: string | null;
+  readonly observedAtUtc: string;
+}
+
+export type SupportBankPayoutAnswer =
+  | { readonly kind: "ready" }
+  | { readonly kind: "waiting"; readonly reason: "balance_pending" }
+  | { readonly kind: "not_found" }
+  | { readonly kind: "observed"; readonly observation: SupportBankPayoutObservation; readonly adopted: boolean }
+  | { readonly kind: "not_created"; readonly issueCode: string }
+  | { readonly kind: "review_required"; readonly issueCode: string };
+
+const payoutMetadata = (command: SupportPayoutCommand, transferRef: string) => ({
+  source: "niho-experience", purpose: "support_bank_payout", provider_id: command.providerId,
+  payout_month: command.payoutMonth, statement_id: command.statementId.toLowerCase(), command_id: command.id.toLowerCase(),
+  transfer_id: transferRef,
+});
+
+const stripeObjectId = (value: unknown): string | null => typeof value === "string" ? value
+  : value !== null && typeof value === "object" && typeof (value as { id?: unknown }).id === "string" ? String((value as { id: string }).id) : null;
+
+function supportBankObservation(
+  payout: Stripe.Payout,
+  command: SupportPayoutCommand,
+  transferRef: string,
+  sourceType: "bank_account" | "card" | "fpx",
+  observedAtUtc: string,
+): SupportBankPayoutObservation | null {
+  const expectedMetadata = payoutMetadata(command, transferRef);
+  const metadata = payout.metadata ?? {};
+  const arrivalMs = Number.isSafeInteger(payout.arrival_date) ? payout.arrival_date * 1_000 : Number.NaN;
+  const status = String(payout.status).toLowerCase();
+  if (!SUPPORT_BANK_PAYOUT_ID.test(payout.id) || payout.amount !== command.amountYen || String(payout.currency).toLowerCase() !== "jpy"
+    || payout.livemode !== false || payout.automatic !== false || payout.method !== "standard" || payout.type !== "bank_account"
+    || payout.source_type !== sourceType || stripeObjectId(payout.original_payout) !== null || stripeObjectId(payout.reversed_by) !== null
+    || !SUPPORT_BANK_PAYOUT_STATUSES.has(status) || !Number.isFinite(arrivalMs)
+    || JSON.stringify(Object.keys(metadata).sort()) !== JSON.stringify(Object.keys(expectedMetadata).sort())
+    || Object.entries(expectedMetadata).some(([key, value]) => metadata[key] !== value)) return null;
+  const failureCode = status === "failed"
+    ? (typeof payout.failure_code === "string" && /^[a-z0-9_]{1,120}$/.test(payout.failure_code) ? payout.failure_code : "stripe_payout_failed")
+    : null;
+  return {
+    payoutRef: payout.id,
+    status: status.toUpperCase() as SupportBankPayoutObservation["status"],
+    expectedArrivalAtUtc: new Date(arrivalMs).toISOString(), failureCode, observedAtUtc,
+  };
+}
+
+type BankFundingRead = { readonly kind: "ready"; readonly sourceType: "bank_account" | "card" | "fpx" }
+  | { readonly kind: "waiting" }
+  | { readonly kind: "review_required"; readonly issueCode: string };
+
+async function supportBankFunding(
+  stripe: SupportPayoutStripeClient,
+  command: SupportPayoutCommand,
+  destinationPayment: string,
+  sourceType: "bank_account" | "card" | "fpx",
+): Promise<BankFundingRead> {
+  const options = { stripeAccount: command.destinationAccountRef };
+  for (let read = 0; read < 2; read += 1) {
+    let balance: Stripe.Balance;
+    let sources: Stripe.ApiList<Stripe.BalanceTransaction>;
+    try {
+      [balance, sources] = await Promise.all([
+        stripe.balance.retrieve({}, options),
+        stripe.balanceTransactions.list({ currency: "jpy", source: destinationPayment, limit: 100 }, options),
+      ]);
+    } catch (error) {
+      throw new SupportPayoutPreflightError(error);
+    }
+    if (sources.has_more || !Array.isArray(sources.data) || sources.data.length !== 1) {
+      return { kind: "review_required", issueCode: "support_bank_payout_funding_source_ambiguous" };
+    }
+    const source = sources.data[0]!;
+    if ((source.type !== "transfer" && source.type !== "payment") || source.amount !== command.amountYen || source.net !== command.amountYen
+      || String(source.currency).toLowerCase() !== "jpy" || stripeObjectId(source.source) !== destinationPayment
+      || !["available", "pending"].includes(String(source.status))) {
+      return { kind: "review_required", issueCode: "support_bank_payout_funding_source_mismatch" };
+    }
+    const jpy = balanceOf(balance).find((amount) => amount.currency === "JPY") ?? { currency: "JPY", available: 0, pending: 0 };
+    if (jpy.available + jpy.pending !== command.amountYen) {
+      return { kind: "review_required", issueCode: "support_bank_payout_balance_unattributed" };
+    }
+    if (jpy.pending > 0 || source.status === "pending") {
+      if (read === 0) continue;
+      return { kind: "waiting" };
+    }
+    if (jpy.available !== command.amountYen || source.status !== "available") {
+      return { kind: "review_required", issueCode: "support_bank_payout_balance_unattributed" };
+    }
+    return { kind: "ready", sourceType };
+  }
+  return { kind: "waiting" };
+}
+
+/**
+ * Server-authenticated bank Payout preflight/reconciliation/create. It never changes an account's payout schedule. A manual JP/JPY payout-only
+ * Express account, the unreversed immutable Transfer, exact connected-account funding source, and the full JPY available/pending balance must all
+ * agree. An uncertain create is never retried.
+ */
+export async function submitSupportBankPayout(input: SubmitSupportBankPayoutInput): Promise<SupportBankPayoutAnswer> {
+  assertSupportPayoutCommand(input.command);
+  if (!TRANSFER_ID.test(input.stripeTransferRef) || (input.expectedPayoutRef != null && !SUPPORT_BANK_PAYOUT_ID.test(input.expectedPayoutRef))) {
+    throw new ExperiencePaymentsValidationError("The support bank payout identity is malformed.");
+  }
+  const observedAtUtc = (input.now ?? new Date()).toISOString();
+  if (Number.isNaN(Date.parse(observedAtUtc))) throw new ExperiencePaymentsValidationError("The support bank payout read time is invalid.");
+  const stripe = resolveSupportPayoutClient(input.platformStripeKey, input.stripe);
+  let account: Stripe.Account;
+  let transfer: Stripe.Transfer;
+  try {
+    [account, transfer] = await Promise.all([
+      stripe.accounts.retrieve(input.command.destinationAccountRef),
+      stripe.transfers.retrieve(input.stripeTransferRef),
+    ]);
+  } catch (error) {
+    throw new SupportPayoutPreflightError(error);
+  }
+  const accountFacts = payoutAccountFactsOf(account, input.command.providerId);
+  if (account.id !== input.command.destinationAccountRef || accountFacts.mismatch) {
+    return { kind: "review_required", issueCode: "support_bank_payout_account_incompatible" };
+  }
+  const transferEvidence = supportTransferEvidence(transfer, input.command);
+  const destinationPayment = stripeObjectId(transfer.destination_payment);
+  const sourceType = transfer.source_type;
+  if (!transferEvidence || transferEvidence.ref !== input.stripeTransferRef || transfer.livemode !== false || transfer.source_transaction !== null || destinationPayment === null
+    || (sourceType !== "bank_account" && sourceType !== "card" && sourceType !== "fpx")) {
+    return { kind: "review_required", issueCode: "support_bank_payout_transfer_mismatch" };
+  }
+
+  const options = { stripeAccount: input.command.destinationAccountRef };
+  let listed: Stripe.ApiList<Stripe.Payout>;
+  try {
+    listed = await stripe.payouts.list({ created: { gte: Math.max(0, Math.floor(Date.parse(input.command.createdAtUtc) / 1000) - 300) }, limit: 100 }, options);
+  } catch (error) {
+    throw new SupportPayoutPreflightError(error);
+  }
+  if (listed.has_more || !Array.isArray(listed.data)) return { kind: "review_required", issueCode: "support_bank_payout_history_truncated" };
+  const candidates = listed.data.filter((payout) => payout.metadata?.source === "niho-experience"
+    && payout.metadata?.purpose === "support_bank_payout" && payout.metadata?.command_id === input.command.id.toLowerCase());
+  if (candidates.length > 1) return { kind: "review_required", issueCode: "support_bank_payout_duplicate" };
+  if (input.expectedPayoutRef && candidates[0]?.id !== input.expectedPayoutRef) {
+    return { kind: "review_required", issueCode: "support_bank_payout_identity_mismatch" };
+  }
+  const candidateRef = input.expectedPayoutRef ?? candidates[0]?.id ?? null;
+  if (candidateRef !== null) {
+    let retrieved: Stripe.Payout;
+    try { retrieved = await stripe.payouts.retrieve(candidateRef, {}, options); }
+    catch (error) { throw new SupportPayoutPreflightError(error); }
+    const observation = supportBankObservation(retrieved, input.command, input.stripeTransferRef, sourceType, observedAtUtc);
+    if (!observation || observation.payoutRef !== candidateRef) {
+      return { kind: "review_required", issueCode: "support_bank_payout_mismatch" };
+    }
+    return { kind: "observed", observation, adopted: input.expectedPayoutRef == null };
+  }
+  if (input.expectedPayoutRef) return { kind: "review_required", issueCode: "support_bank_payout_identity_missing" };
+
+  if (!supportManualBankAccount(account, accountFacts)) return { kind: "review_required", issueCode: "support_bank_payout_account_incompatible" };
+  const funding = await supportBankFunding(stripe, input.command, destinationPayment, sourceType);
+  if (funding.kind === "waiting") return { kind: "waiting", reason: "balance_pending" };
+  if (funding.kind === "review_required") return funding;
+  if (!input.create) return { kind: "ready" };
+
+  let payout: Stripe.Payout;
+  try {
+    payout = await stripe.payouts.create({
+      amount: input.command.amountYen, currency: "jpy", method: "standard", source_type: funding.sourceType,
+      metadata: payoutMetadata(input.command, input.stripeTransferRef),
+    }, { ...options, idempotencyKey: `experience-support-bank-payout:${input.command.id.toLowerCase()}` });
+  } catch (error) {
+    const refusal = definitiveRefusal(error);
+    if (refusal !== null) return { kind: "not_created", issueCode: `support_bank_payout_${refusal}` };
+    throw new SupportBankPayoutCreationUnknownError(error);
+  }
+  const observation = supportBankObservation(payout, input.command, input.stripeTransferRef, sourceType, observedAtUtc);
+  if (!observation) return { kind: "review_required", issueCode: "support_bank_payout_mismatch" };
+  return { kind: "observed", observation, adopted: false };
 }
 
 export interface FindPayoutAccountInput {
