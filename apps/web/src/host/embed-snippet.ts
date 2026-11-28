@@ -46,7 +46,7 @@ export function embedBookSnippet(input: { readonly siteOrigin: string; readonly 
 
 /** A link styled as a button to the public page with the provider's mark (予約リンク, #531), opening in a new tab. */
 export function bookButtonSnippet(input: { readonly siteOrigin: string; readonly slug: string }): string | null {
-  const href = providerBookingLink({ origin: input.siteOrigin, slug: input.slug, placement: "referral" });
+  const href = providerBookingLink({ origin: input.siteOrigin, slug: input.slug });
   if (!href) return null;
   return [
     `<a href="${attribute(href)}" target="_blank" rel="noopener"`,

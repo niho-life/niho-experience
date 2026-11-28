@@ -40,6 +40,7 @@ export function HostLiveExperienceRow({ page, rating, linkProviderId }: { page: 
           {page.title || "題名なし"}
         </Link>
         <p className="text-[0.78125rem] leading-normal text-muted">{page.language === "JA" ? "日本語" : "英語"}</p>
+        <span className="mt-1 inline-block md:hidden"><StatusPill status={PROVIDER_PAGE_STATUS[page.status]} /></span>
         {rating ? (
           <Link
             href={withProvider(reviewsHref({ experience: rating.productId }), linkProviderId)}
@@ -52,13 +53,13 @@ export function HostLiveExperienceRow({ page, rating, linkProviderId }: { page: 
           </Link>
         ) : null}
       </div>
-      <StatusPill status={PROVIDER_PAGE_STATUS[page.status]} />
-      <HostIcon name="chevronRight" className="size-4 text-line-strong max-md:hidden" />
+      <span className="hidden md:block"><StatusPill status={PROVIDER_PAGE_STATUS[page.status]} /></span>
+      <HostIcon name="chevronRight" className="size-4 text-line-strong" />
     </li>
   );
 }
 
-export function HostLiveExperiences({ providerId, linkProviderId, ratings = {}, bookingGuideHref }: { providerId: string; linkProviderId: string | null; ratings?: HostLiveExperienceRatings; bookingGuideHref?: string }) {
+export function HostLiveExperiences({ providerId, linkProviderId, ratings = {} }: { providerId: string; linkProviderId: string | null; ratings?: HostLiveExperienceRatings }) {
   const [data, setData] = useState<ExperienceProviderPageListResponse | null>(null);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -91,7 +92,7 @@ export function HostLiveExperiences({ providerId, linkProviderId, ratings = {}, 
   }
 
   return <HostPageBody>
-    <PageHead title="体験"><div className="flex flex-wrap items-center gap-2">{bookingGuideHref ? <Link href={bookingGuideHref} className={consoleButtonClass("secondary")}>予約後の集合案内</Link> : null}<button type="button" className={consoleButtonClass("primary")} onClick={() => setCreating((value) => !value)}><HostIcon name="plus" className="size-4" />新しい体験</button></div></PageHead>
+    <PageHead title="体験"><button type="button" className={consoleButtonClass("primary")} onClick={() => setCreating((value) => !value)}><HostIcon name="plus" className="size-4" />体験を作成</button></PageHead>
     {creating ? <form onSubmit={create} className={`${HOST_SURFACE} mb-3.5 grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_8rem_auto]`}><label className="font-extrabold">題名<input required maxLength={95} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3" /></label><label className="font-extrabold">言語<select value={language} onChange={(event) => setLanguage(event.target.value as "JA" | "EN")} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3"><option value="JA">日本語</option><option value="EN">英語</option></select></label><button disabled={busy} className={`${consoleButtonClass("primary")} self-end disabled:opacity-50`}>{busy ? "作成中…" : "下書きを作成"}</button></form> : null}
     {error ? <p role="alert" className="mb-3.5 rounded-xl bg-danger-pale p-4 text-danger">{error} <button type="button" className="font-extrabold underline" onClick={() => void load()}>再試行</button></p> : null}
     <section aria-label="体験の一覧" className={HOST_SURFACE}>{data === null && !error ? <p className="p-5 text-ink-soft">読み込み中…</p> : data?.pages.length ? <ul>{data.pages.map((page) => <HostLiveExperienceRow key={page.id} page={page} rating={ratings[page.slug]} linkProviderId={linkProviderId} />)}</ul> : data ? <p className="p-5 text-ink-soft">まだ体験がありません。</p> : null}</section>

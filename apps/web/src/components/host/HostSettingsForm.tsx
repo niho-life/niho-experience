@@ -12,7 +12,7 @@ import { PROVIDER_REVIEW_STATUS } from "@/host/status";
 import type { HostGoogleConnection, HostMeetingDefaults, HostNotificationKey, HostSettings } from "@/host/types";
 import type { HostBioState } from "@niho-experience/experience-store";
 import type { HostProviderRole } from "@/lib/host/providers";
-import { HOST_CALENDAR_PATH, HOST_SELLER_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, withProvider } from "@/lib/host/routes";
 import type { HostSettingsSection } from "@/lib/host/settings-navigation";
 import { DISABLED } from "./editor-parts";
 import { FieldRow, FieldSection, INPUT, KindSegment, NARROW } from "./fields";
@@ -58,11 +58,6 @@ export interface HostSettingsFormProps {
    * state and the OWNER's consent, with its own forms outside this one). `payout` still feeds the review row.
    */
   payoutPanel?: ReactNode;
-  /**
-   * 予約後の集合案内 (Experience's own, per experience) when it is open (the host publication API): where 既定の集合案内
-   * points in http mode, where NIHO's provider-wide default is not read.
-   */
-  bookingGuidesHref?: string | null;
   hostBio?: HostBioState | "unavailable" | null;
   hostBioHref?: string | null;
 }
@@ -84,7 +79,7 @@ export interface HostSettingsFormProps {
  * their own, and a form cannot hold another. The meeting fields join it with `form`, so 保存 still
  * checks them.
  */
-export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, notificationAddress, payoutPanel , bookingGuidesHref = null, hostBio, hostBioHref, section = "all" }: HostSettingsFormProps) {
+export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, notificationAddress, payoutPanel, hostBio, hostBioHref, section = "all" }: HostSettingsFormProps) {
   const ids = useId();
   const formId = `${ids}-form`;
   const owner = role === "OWNER";
@@ -345,8 +340,8 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
             role === "OWNER" || role === "EDITOR" ? (
               // http mode reads no provider-wide default from NIHO: the meeting guide is kept per experience in Experience.
               <p className="text-ink-soft">
-                集合場所と当日の案内は、体験ごとに「予約後の集合案内」で設定します。
-                {bookingGuidesHref ? <> <Link href={bookingGuidesHref} className="font-bold text-moss underline underline-offset-4">予約後の集合案内を開く</Link></> : null}
+                集合場所と当日の案内は、体験ごとの「集合場所」で設定します。
+                {" "}<Link href={withProvider(HOST_EXPERIENCES_PATH, providerId)} className="font-bold text-moss underline underline-offset-4">体験の一覧を開く</Link>
               </p>
             ) : <p className="text-ink-soft">既定の集合案内はオーナーと編集者が変えられます。</p>
           )}
