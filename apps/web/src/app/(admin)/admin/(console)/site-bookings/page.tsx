@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import type { AdminAssignmentRow, AgentPayoutRepository, ExperienceSettlementSummary, ExperienceSupportNotification, ManagedBookingApprovalPage, SupportEnabledBookingsPage, SupportQueue } from "@niho-experience/experience-store";
 import type { ReactNode } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { adminSiteBookingsPreview } from "@/admin/site-bookings-preview";
 import { AdminSiteBookings } from "@/components/admin/AdminSiteBookings";
@@ -76,7 +77,8 @@ export default async function AdminSiteBookingsPage() {
     : payoutItems ? <AdminAgentPayoutAttention items={payoutItems} /> : null;
   const threads = config.nihoSupportSalesEnabled ? await officeThreads()?.inbox().catch(() => null) : null;
   const office = threads ? <AdminOfficeMessages initial={threads} /> : config.nihoSupportSalesEnabled ? <p role="alert">事務局の問い合わせを読み込めませんでした。ページを再読み込みしてください。</p> : null;
-  const todoSlot = approvals || assignments || payoutAttention || office ? <div className="grid gap-3 [&>section]:mt-0">{approvals}{assignments}{payoutAttention}{office}</div> : null;
+  const supportPayouts = config.nihoSupportSalesEnabled ? <section className="rounded-xl border border-line p-4"><h2 className="font-extrabold">NIHOサポートの月次報酬</h2><p className="mt-1 text-sm text-muted">終了した開催月の報酬statementと要確認を確認します。</p><Link href="/admin/support-payouts" className="mt-2 inline-block text-sm font-extrabold underline underline-offset-2">月次報酬を開く</Link></section> : null;
+  const todoSlot = approvals || assignments || payoutAttention || office || supportPayouts ? <div className="grid gap-3 [&>section]:mt-0">{approvals}{assignments}{payoutAttention}{office}{supportPayouts}</div> : null;
   const todoSlotCount = (approvalRequests?.requests.length ?? 0) + (assignmentRows?.filter((row) => row.status === "OPEN").length ?? 0);
   return <AdminSiteBookings initial={queue} supportBookings={supportBookings} notifications={notifications} settlements={settlements}
     operatorBookingChangesAvailable={operatorBookingChangesEnabled()} managedCompensationAvailable={config.managedSalesWebhooksEnabled} agentPayoutsAvailable={config.hostAgentPayoutsEnabled} agentPayoutsPaused={config.hostAgentPayoutsPaused} todoSlot={todoSlot} todoSlotCount={todoSlotCount} />;
