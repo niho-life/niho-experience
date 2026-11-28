@@ -447,6 +447,23 @@ export const FLAGS = Object.freeze([
       { env: "EXPERIENCE_HOST_INDEPENDENT_SALES_AGREEMENT_VERSION", variable: "HOST_INDEPENDENT_SALES_AGREEMENT_VERSION", shape: "consentVersion" },
     ],
   },
+  // NIHOサポート 15% (#507, docs/experience-sales-plans.md): NIHO Travel の運営法人が販売者で、旅行者はプラットフォームの Stripe で払う。**ステージングだけ**
+  // （`stagingOnly`。resolve-config.ts も本番のサイトでは起動を拒む）。法務が未確定なので、販売者の名義・その特商法のページ・販売者参照・同意の版・プラットフォームの
+  // 口座はすべて設定で渡し、20% の設定や代理受領の設定からは補わない（口座は EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID と同じでなければ起動しない）。ON の間は、
+  // 置き換える旧プラン（おまかせ 20%・代理受領・Direct 15%）の新しい予約・選択が止まる。Migration 0101 をコードより先に適用する。
+  {
+    env: "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED",
+    variable: "NIHO_SUPPORT_SALES_ENABLED",
+    stagingOnly: true,
+    needs: ["HOST_CONSOLE", "DATABASE", "EXPERIENCE_MANAGED_SALES_WEBHOOKS_ENABLED", "EXPERIENCE_HOST_ACCOUNTS_ENABLED", "EXPERIENCE_HOST_PUBLICATION_API_ENABLED"],
+    settings: [
+      { env: "EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION", variable: "NIHO_SUPPORT_AGREEMENT_VERSION", shape: "consentVersion" },
+      { env: "EXPERIENCE_NIHO_SUPPORT_SELLER_NAME", variable: "NIHO_SUPPORT_SELLER_NAME", shape: "sellerName" },
+      { env: "EXPERIENCE_NIHO_SUPPORT_SELLER_PAGE_URL", variable: "NIHO_SUPPORT_SELLER_PAGE_URL", shape: "httpsUrl" },
+      { env: "EXPERIENCE_NIHO_SUPPORT_SELLER_REF", variable: "NIHO_SUPPORT_SELLER_REF", shape: "sellerReference" },
+      { env: "EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID", variable: "NIHO_SUPPORT_PLATFORM_ACCOUNT_ID", shape: "stripeAccount" },
+    ],
+  },
   // 開催回の担当 (#535 v0, docs/occurrence-assignments.md): 承認後決済の開催回に1人の内部担当。報酬の計算・送金はしない。
   {
     env: "EXPERIENCE_OCCURRENCE_ASSIGNMENT_ENABLED",

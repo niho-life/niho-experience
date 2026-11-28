@@ -1,0 +1,73 @@
+import { HOST_SURFACE, consoleButtonClass } from "./host-ui";
+
+/*
+ * 「NIHOサポート 15%」(#507, docs/experience-sales-plans.md) の欄。料金・予約のタブに出す。ステージングだけ（flag が ON のとき商品の `nihoSupportSales` が
+ * null でない）。ホストの Stripe アカウントも販売者プロフィールも要らない。
+ *
+ * 載せるのは、オーナー決定の担当範囲（docs/experience-sales-plans.md の表）だけ。法務確認が済むまで、同意の本文・販売者の正式名称は
+ * コードに置かず、名称と同意の版は設定から来る（`offer.sellerName`・`offer.agreementVersion`）。
+ */
+
+export interface NihoSupportSalesOffer {
+  readonly agreementVersion: string;
+  /** NIHO's seller name from configuration (never the host's). */
+  readonly sellerName: string;
+  /** The product has no plan yet, or is on this plan: it can be chosen (again). */
+  readonly choosable: boolean;
+  readonly onPlan: boolean;
+  /** On the plan: the revision's consent version and seller are the configured ones. */
+  readonly current?: boolean;
+}
+
+export interface NihoSupportSalesProduct {
+  readonly bookingOpen?: boolean;
+  readonly nihoSupportSales?: NihoSupportSalesOffer | null;
+  readonly salesPlan: null | {
+    readonly current: { readonly revision: number; readonly plan?: string; readonly agreementVersion: string; readonly chargeMode?: string; readonly sellerParty?: string };
+  };
+}
+
+export const isNihoSupportPlan = (product: Pick<NihoSupportSalesProduct, "salesPlan">): boolean =>
+  product.salesPlan?.current.plan === "NIHO_SUPPORT_15" && product.salesPlan.current.chargeMode === "PLATFORM" && product.salesPlan.current.sellerParty === "NIHO";
+
+/** 選べる（選び直せる）か。受付中は出さない。プランが無ければ選べる。このプランの版が今の同意の版・販売者と違うときは選び直せる。 */
+export function nihoSupportChoosable(product: NihoSupportSalesProduct): boolean {
+  const offer = product.nihoSupportSales;
+  if (!offer || !offer.choosable || product.bookingOpen === true) return false;
+  if (product.salesPlan === null) return true;
+  return isNihoSupportPlan(product) && offer.current === false;
+}
+
+export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, onAccept, retrying, onChoose }: {
+  product: NihoSupportSalesProduct;
+  busy: boolean;
+  dirty: boolean;
+  accepted: boolean;
+  onAccept: (value: boolean) => void;
+  /** 同じ command の結果の再確認（直前の通信の結果が分からない）。 */
+  retrying: boolean;
+  onChoose: () => void;
+}) {
+  const offer = product.nihoSupportSales;
+  if (!offer) return null;
+  const choosable = nihoSupportChoosable(product);
+  return <>
+    {isNihoSupportPlan(product) ? <section className={`${HOST_SURFACE} space-y-2 p-4 md:p-5`} aria-labelledby="niho-support-current-title">
+      <h2 id="niho-support-current-title" className="font-extrabold">NIHOサポート 15%</h2>
+      <p className="text-sm text-ink-soft">販売者は{offer.sellerName}です。旅行者の代金は NIHO の Stripe で受け、相談・変更・取消・返金は事務局が対応します（版 {product.salesPlan!.current.revision}）。</p>
+    </section> : null}
+    {choosable ? <section className={`${HOST_SURFACE} space-y-3 p-4 md:p-5`} aria-labelledby="niho-support-title">
+      <h2 id="niho-support-title" className="font-extrabold">NIHOサポート 15%</h2>
+      <p className="text-sm text-ink-soft">Stripe の販売用アカウントを用意しなくても、予約を受け付けられます。</p>
+      <ul className="list-disc space-y-1 pl-5 text-sm">
+        <li>販売者は{offer.sellerName}です。旅行者との契約は NIHO と結ばれます。</li>
+        <li>旅行者の決済は NIHO の Stripe で行います。</li>
+        <li>予約前の相談、予約後のメッセージ、日程変更・取消・返金・異議申立ては、NIHO 事務局が対応します。</li>
+        <li>体験の作成、日程・在庫、当日の実施はあなたが行います。開催の変更や中止は事務局にも連絡します。</li>
+        <li>料率は15%です（決済手数料こみ）。前月に終了した体験の報酬を、ホストごとにまとめて翌月15日に支払います。</li>
+      </ul>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms" target="_blank" rel="noreferrer">規約</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
+      <button type="button" disabled={busy || dirty || !accepted} className={consoleButtonClass("primary")} onClick={onChoose}>{retrying ? "同じ操作の結果を確認" : "NIHOサポート 15% で売る"}</button>
+    </section> : null}
+  </>;
+}

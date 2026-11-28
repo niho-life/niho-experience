@@ -103,6 +103,11 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   // 代理受領の送金 (#725, 0097): one row per booking, moved by the payout job and the office's tools (a trigger refuses deleting and changing the
   // facts); a taking-back after a payout is inserted and moved; the offsets and the events are append-only.
   experience_agent_payouts: { write: IU },
+  // NIHOサポート 15% の月次の報酬 (#507, migration 0103): statements and their lines are replaced while open, a command is only inserted, the transfer moves forward.
+  experience_support_payout_statements: { write: IU },
+  experience_support_payout_lines: { write: IUD },
+  experience_support_payout_commands: { write: I },
+  experience_support_payout_transfers: { write: IU },
   experience_agent_payout_adjustments: { write: IU },
   experience_agent_payout_offsets: { write: I },
   experience_agent_payout_events: { write: I },

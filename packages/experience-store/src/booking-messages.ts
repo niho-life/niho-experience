@@ -6,6 +6,7 @@ import type { SupportActor } from "./booking-cancellations.ts";
 import { publicBookingIdOf } from "./host-guest-bookings.ts";
 import {
   bookingMessagesOpenSql,
+  bookingThreadHandler,
   createBookingThread,
   enqueueBookingGuestMessage,
   GUEST_QUESTION_LIMITS,
@@ -73,7 +74,7 @@ async function sessionBooking(client: PoolClient, sessionId: string, publicBooki
   if (!ref) return null;
   const found = await client.query<DbRow>(
     `SELECT b.product_id, p.public_title, g.guest_language, g.adult_count + g.child_count AS seats,
-            b.occurrence_snapshot->>'startUtc' AS start_utc, ${bookingMessagesOpenSql("b")} AS open
+            b.occurrence_snapshot->>'startUtc' AS start_utc, b.seller_snapshot, ${bookingMessagesOpenSql("b")} AS open
        FROM bookings b
        JOIN booking_guests g ON g.provider_id = b.provider_id AND g.booking_id = b.id
        JOIN experience_products p ON p.provider_id = b.provider_id AND p.id = b.product_id
@@ -91,6 +92,8 @@ async function sessionBooking(client: PoolClient, sessionId: string, publicBooki
     seats: Number(row.seats),
     startsAt: new Date(String(row.start_utc)).toISOString(),
     open: row.open === true,
+    // Who answers this booking's messages: from the booking's own snapshot (NIHOサポート 15% is the office's, #507).
+    handler: bookingThreadHandler(row.seller_snapshot),
   };
 }
 
@@ -188,6 +191,7 @@ export class GuestBookingMessages {
         experienceTitle: booking.experienceTitle,
         startsAt: booking.startsAt,
         seats: booking.seats,
+        handler: booking.handler,
       });
       return { status: "received", repeated: false };
     });
@@ -207,7 +211,7 @@ export class GuestBookingMessages {
     if (!message || message.length > 4000) throw new StoreValidationError("message must contain 1-4000 characters.");
     return withTransaction(this.#pool, async (client) => {
       const found = await client.query<DbRow>(
-        `SELECT b.provider_id,b.id::text AS booking_row_id,b.product_id,b.pricing_snapshot,b.occurrence_snapshot,
+        `SELECT b.provider_id,b.id::text AS booking_row_id,b.product_id,b.pricing_snapshot,b.occurrence_snapshot,b.seller_snapshot,
                 b.status,g.guest_language,g.guest_email,g.guest_name,g.pii_erased_at,p.public_title
            FROM bookings b JOIN booking_guests g ON g.provider_id=b.provider_id AND g.booking_id=b.id
            JOIN experience_products p ON p.provider_id=b.provider_id AND p.id=b.product_id
@@ -237,7 +241,7 @@ export class GuestBookingMessages {
         throw new StoreConflictError("The support message command was already used with another request.");
       }
       const guestLanguage = row.guest_language === "JA" ? "JA" : "EN";
-      if (!threadId) threadId = await createBookingThread(client, { providerId, bookingRowId, productId: String(row.product_id), language: guestLanguage });
+      if (!threadId) threadId = await createBookingThread(client, { providerId, bookingRowId, productId: String(row.product_id), language: guestLanguage, handler: bookingThreadHandler(row.seller_snapshot) });
       await client.query(
         `INSERT INTO guest_question_messages (id,provider_id,thread_id,author,source,body,author_niho_user_id,command_id,delivery_status,created_at)
          VALUES ($1::uuid,$2,$3::uuid,'SUPPORT','SUPPORT_CONSOLE',$4,$5,$6::uuid,'PENDING',clock_timestamp())`, [randomUUID(), providerId, threadId, message, adminId, input.commandId],

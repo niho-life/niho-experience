@@ -74,6 +74,15 @@ describe("POST /host/api/products/{productId}/agent-sales", () => {
     expect(mocks.agentSales.choose).not.toHaveBeenCalled();
   });
 
+  it("is closed (409 PLAN_NOT_AVAILABLE) while the NIHO support gate is on: the plan it replaces is not chosen any more", async () => {
+    (mocks.config as Record<string, unknown>).nihoSupportSalesEnabled = true;
+    const response = await call();
+    expect([response.status, await code(response)]).toEqual([409, "PLAN_NOT_AVAILABLE"]);
+    expect(mocks.agentSales.choose).not.toHaveBeenCalled();
+    (mocks.config as Record<string, unknown>).nihoSupportSalesEnabled = false;
+    expect((await call()).status).toBe(200);
+  });
+
   it("refuses a cross-site post, a wrong body, and an unchecked consent", async () => {
     mocks.mutationAllowed = false;
     expect((await call()).status).toBe(403);

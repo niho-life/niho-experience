@@ -9,9 +9,9 @@ import { lockProviderInventory } from "./inventory.ts";
 import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
 import { enqueueManagedBookingCancelled } from "./managed-booking-mail.ts";
 import { isoValue, type DbRow } from "./rows.ts";
-import { salesKindOf, type SalesKind } from "./sales-kind.ts";
+import { salesKindOf, type SalesKind, type SalesKindInput } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
-import type { GuestCancellationPolicy, HostActor } from "./types.ts";
+import type { ExperienceSalesPlan, GuestCancellationPolicy, HostActor } from "./types.ts";
 import { assertCanonicalInstant, assertStoreIdentifier } from "./validation.ts";
 
 /*
@@ -390,6 +390,8 @@ interface LockedBooking {
   readonly connectedAccountId: string;
   readonly chargeMode: "PLATFORM" | "CONNECT_DIRECT";
   readonly managed20: boolean;
+  /** NIHOサポート 15% (#507): cancelling and refunding it is the office's, never the host's. From the booking's own snapshot. */
+  readonly nihoSupport: boolean;
   readonly stripePaymentRef: string | null;
   readonly party: number;
   readonly title: string;
@@ -434,6 +436,7 @@ function lockedFromRow(row: DbRow): LockedBooking {
     connectedAccountId: text(seller.stripeConnectAccountRef, "seller_snapshot.stripeConnectAccountRef"),
     chargeMode: seller.chargeMode === "PLATFORM" ? "PLATFORM" : "CONNECT_DIRECT",
     managed20: seller.chargeMode === "PLATFORM" && seller.salesPlan === "MANAGED_20",
+    nihoSupport: salesKindOf(seller as SalesKindInput) === "NIHO_SUPPORT_15",
     stripePaymentRef: typeof row.stripe_payment_ref === "string" ? row.stripe_payment_ref : null,
     party: amount(row.party, "party"),
     title: text(row.public_title, "public_title"),
@@ -974,7 +977,7 @@ function queueBookingFromRow(row: DbRow): SupportQueueBooking {
       || (seller.chargeMode === "PLATFORM" && seller.salesPlan === "MANAGED_20" && seller.feeBasisPoints === 2000),
     salesKind: salesKindOf({
       chargeMode: seller.chargeMode === "PLATFORM" ? "PLATFORM" : "CONNECT_DIRECT",
-      salesPlan: typeof seller.salesPlan === "string" ? seller.salesPlan as "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10" : undefined,
+      salesPlan: typeof seller.salesPlan === "string" ? seller.salesPlan as ExperienceSalesPlan : undefined,
       sellerParty: seller.sellerParty === "NIHO" || seller.sellerParty === "PROVIDER" ? seller.sellerParty : undefined,
       feeBasisPoints: typeof seller.feeBasisPoints === "number" ? seller.feeBasisPoints : undefined,
     }),
@@ -1099,7 +1102,8 @@ export class BookingCancellations {
       const booking = await lockBooking(client, "b.provider_id = $1 AND b.public_booking_id = $2::uuid", [actor.providerId, id]);
       if (!booking || booking.status === "HOLD" || booking.status === "EXPIRED") throw new StoreNotFoundError("guest booking");
       // 代理受領の送金 (#725): once NIHO has begun sending the host's share (a transfer command exists), the host cannot cancel by itself; the office does.
-      if (booking.status !== "CONFIRMED" || await payoutBegun(client, booking.providerId, booking.rowId)) {
+      // NIHOサポート 15% (#507): NIHO is the seller and decides cancellation and refund; the host cannot (the guest and the office use their own paths).
+      if (booking.status !== "CONFIRMED" || booking.nihoSupport || await payoutBegun(client, booking.providerId, booking.rowId)) {
         await recordResult(client, key, { outcome: "NOT_CANCELLABLE", bookingIds: [] });
         return { outcome: "NOT_CANCELLABLE", repeated: false, bookingIds: [], refunds: [] };
       }
@@ -1145,6 +1149,12 @@ export class BookingCancellations {
       const bookings = found.rows.map(lockedFromRow);
       // Never report a whole-session cancellation after silently truncating the confirmed bookings.
       if (bookings.length > BOOKING_CANCELLATION_LIMITS.sessionBookingsMax) throw new StoreConflictError("Too many bookings to cancel in one command.");
+      // NIHOサポート 15% (#507): refunding a booking is NIHO's. A session with one of them is not called off by the host in one go (nothing is
+      // cancelled, no seat is closed); the host tells the office, which cancels each booking with its own refund.
+      if (bookings.some((booking) => booking.nihoSupport)) {
+        await recordResult(client, key, { outcome: "NOT_CANCELLABLE", bookingIds: [] });
+        return { outcome: "NOT_CANCELLABLE", repeated: false, bookingIds: [], refunds: [] };
+      }
       const emptyOccurrences = bookings.length === 0 ? await client.query<DbRow>(
         `SELECT o.occurrence_id, o.rule_id
            FROM schedule_occurrences o

@@ -56,7 +56,7 @@ vi.mock("./publication-host-boundary", () => ({
 vi.mock("./store-server", () => ({
   experiencePublicationRepository: () => mocks.repository,
   guestMeetingGuideRepository: () => mocks.meetingGuides,
-  managedExperienceSalesRepository: () => (mocks.config.hostAgentSalesEnabled === true ? { get: mocks.managedSalesGet } : null),
+  managedExperienceSalesRepository: () => (mocks.config.hostAgentSalesEnabled === true || (mocks.config as Record<string, unknown>).nihoSupportSalesEnabled === true ? { get: mocks.managedSalesGet } : null),
   providerSellerDisclosureRepository: () => ({ getForOwner: mocks.disclosureRead }),
   providerAgentSales: () => ({ consentCounts: mocks.consentCounts }),
   directSellers: () => ({ ownStripeSellerName: mocks.ownStripe }),
@@ -650,6 +650,82 @@ describe("Experience owner product API", () => {
       expect(notReady.status).toBe(422);
       expect((await notReady.json()).error.blockers).toEqual(["CONNECT_NOT_READY"]);
       expect(mocks.repository.openBooking).toHaveBeenCalledTimes(1);
+    });
+
+    describe("with NIHO support (#507)", () => {
+      const nihoPlan = (over: Record<string, unknown> = {}) => ({
+        current: { revision: 1, plan: "NIHO_SUPPORT_15", chargeMode: "PLATFORM", sellerParty: "NIHO", feeBasisPoints: 1500, agreementVersion: "niho-support-v1", stripeAccountRef: "acct_PlatformSample1", sellerDisplayName: "Synthetic NIHO Seller KK", sellerNihoAccountRef: "niho-support-seller-synthetic", ...over },
+        phase: "ACTIVE", pending: null, transitionCommandId: null, version: 1,
+      });
+      const withoutSeller = { ...hostContext, provider: null, readiness: null };
+      const open = async () => {
+        const version = (await (await readProduct(request(`/host/api/products/${product.id}`), context)).json()).product.version;
+        mocks.boundary.mockClear();
+        return { version, response: await openBooking(request(`/host/api/products/${product.id}/open-booking`, "POST", { version, consentVersion: "listing-v1", accepted: true }), context) };
+      };
+      beforeEach(() => {
+        Object.assign(mocks.config, {
+          nihoSupportSalesEnabled: true, hostAccountsEnabled: true, nihoSupportAgreementVersion: "niho-support-v1", nihoSupportSellerLegalName: "Synthetic NIHO Seller KK",
+          nihoSupportSellerRef: "niho-support-seller-synthetic", nihoSupportPlatformAccountId: "acct_PlatformSample1", hostAgentSalesEnabled: false,
+        });
+        mocks.managedSalesGet.mockResolvedValue(nihoPlan());
+        mocks.platformAccount.mockResolvedValue({ id: "acct_PlatformSample1", chargesEnabled: true, detailsSubmitted: true, country: "JP", defaultCurrency: "JPY" });
+        vi.stubEnv("EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY", "sk_test_synthetic");
+        mocks.boundary.mockResolvedValue({ ok: true, value: withoutSeller });
+      });
+      afterEach(() => { vi.unstubAllEnvs(); Object.assign(mocks.config, { nihoSupportSalesEnabled: false }); });
+
+      it("opens bookings with no seller profile or readiness, and hands the store the configured seller, consent version and the platform account check", async () => {
+        const { response } = await open();
+        expect(response.status).toBe(200);
+        expect(mocks.boundary).toHaveBeenLastCalledWith("OWNER", { providerId: null, sales: "optional" });
+        expect(mocks.platformAccount).toHaveBeenCalledWith({ expectedAccountId: "acct_PlatformSample1", platformStripeKey: "sk_test_synthetic" });
+        const input = mocks.repository.openBooking.mock.lastCall![2] as Record<string, unknown>;
+        expect(input.nihoSupportCheck).toEqual({
+          agreementVersion: "niho-support-v1", sellerDisplayName: "Synthetic NIHO Seller KK", sellerNihoAccountRef: "niho-support-seller-synthetic",
+          accountCheck: { stripeConnectAccountRef: "acct_PlatformSample1", checkedAtUtc: expect.any(String) },
+        });
+        expect(input.agentCheck, "no 代理受領 check on this plan").toBeUndefined();
+      });
+
+      it("accepts the verified Japanese sandbox even when Stripe disables live charges", async () => {
+        mocks.platformAccount.mockResolvedValueOnce({ id: "acct_PlatformSample1", chargesEnabled: false, detailsSubmitted: true, country: "JP", defaultCurrency: "JPY" });
+        expect((await open()).response.status).toBe(200);
+        expect((mocks.repository.openBooking.mock.lastCall![2] as { nihoSupportCheck: { accountCheck: unknown } }).nihoSupportCheck.accountCheck)
+          .toEqual({ stripeConnectAccountRef: "acct_PlatformSample1", checkedAtUtc: expect.any(String) });
+      });
+
+      it("rejects an unverified platform account and names Stripe's outage as unavailable", async () => {
+        mocks.platformAccount.mockResolvedValueOnce({ id: "acct_PlatformSample1", chargesEnabled: false, detailsSubmitted: false, country: "JP", defaultCurrency: "JPY" });
+        expect((await open()).response.status).toBe(200);
+        expect((mocks.repository.openBooking.mock.lastCall![2] as { nihoSupportCheck: { accountCheck: unknown } }).nihoSupportCheck.accountCheck).toBeNull();
+        mocks.platformAccount.mockRejectedValueOnce(new Error("synthetic outage"));
+        expect((await open()).response.status).toBe(502);
+      });
+
+      it("sends no check with the gate off, so the store keeps the product closed (fail closed), and never falls back to the host's readiness", async () => {
+        mocks.config.nihoSupportSalesEnabled = false;
+        mocks.boundary.mockResolvedValue({ ok: true, value: hostContext });
+        const { response } = await open();
+        expect(response.status).toBe(200);
+        expect(mocks.platformAccount).not.toHaveBeenCalled();
+        expect(mocks.repository.openBooking).toHaveBeenLastCalledWith(actor, product.id, expect.not.objectContaining({ nihoSupportCheck: expect.anything() }));
+        expect(mocks.boundary).toHaveBeenLastCalledWith("OWNER", { providerId: null });
+      });
+
+      it("shows the choice with the configured seller and consent version, to any host, only while the gate is on", async () => {
+        const read = async () => (await (await readProduct(request(`/host/api/products/${product.id}`), context)).json()).product.nihoSupportSales;
+        expect(await read()).toEqual({ agreementVersion: "niho-support-v1", sellerName: "Synthetic NIHO Seller KK", choosable: true, onPlan: true, current: true });
+        mocks.managedSalesGet.mockResolvedValue(nihoPlan({ agreementVersion: "niho-support-v0" }));
+        expect(await read()).toMatchObject({ onPlan: true, current: false, choosable: true });
+        mocks.managedSalesGet.mockResolvedValue(null);
+        expect(await read()).toEqual({ agreementVersion: "niho-support-v1", sellerName: "Synthetic NIHO Seller KK", choosable: true, onPlan: false });
+        // A product on another plan is not offered the choice.
+        mocks.managedSalesGet.mockResolvedValue({ current: { revision: 1, plan: "INDEPENDENT_10", chargeMode: "CONNECT_DIRECT", sellerParty: "PROVIDER", feeBasisPoints: 1000, agreementVersion: "v" }, phase: "ACTIVE", pending: null, transitionCommandId: null, version: 1 });
+        expect(await read()).toMatchObject({ choosable: false, onPlan: false });
+        mocks.config.nihoSupportSalesEnabled = false;
+        expect(await read()).toBeNull();
+      });
     });
 
     describe("with agent sales (#725)", () => {

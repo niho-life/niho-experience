@@ -4,17 +4,20 @@
  * 決済の方式 (`chargeMode`) は PLATFORM のまま、販売者が誰かを `sellerParty` で表す:
  *   MANAGED_20  NIHO が販売者（完全代行 20%）
  *   AGENT_15    ホストが販売者で、代金は NIHO が代理で受領する（サポート 15%・代理受領）
- *   DIRECT      ホストの Connect 口座への Direct charge（`chargeMode` が無い古い予約もここ）
+ *   NIHO_SUPPORT_15  NIHO Travel の運営法人が販売者で、プラットフォームの決済で受ける（新しい「NIHOサポート 15%」, #507）。
+ *               plan `NIHO_SUPPORT_15` は旧 MANAGED_20・AGENT_15・Direct 15%（`SUPPORTED_15` + CONNECT_DIRECT）のどれとも別の値で、
+ *               販売者（NIHO）・料率（1500）・決済の方式（PLATFORM）がそろうときだけこの種類になる。
+ *   DIRECT     ホストの Connect 口座への Direct charge（`chargeMode` が無い古い予約もここ）
  *   null        PLATFORM だが 20% でも代理受領でもない。拒む側に倒す。
  *
  * 古い予約の snapshot に `sellerParty` は補わない。`sellerParty` の無い PLATFORM は 20% だけだった。
  */
 
-export type SalesKind = "MANAGED_20" | "AGENT_15" | "DIRECT";
+export type SalesKind = "MANAGED_20" | "AGENT_15" | "NIHO_SUPPORT_15" | "DIRECT";
 
 export interface SalesKindInput {
   readonly chargeMode?: "PLATFORM" | "CONNECT_DIRECT" | null | undefined;
-  readonly salesPlan?: "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10" | null | undefined;
+  readonly salesPlan?: "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15" | null | undefined;
   readonly sellerParty?: "NIHO" | "PROVIDER" | null | undefined;
   readonly feeBasisPoints?: number | null | undefined;
 }
@@ -28,8 +31,18 @@ export function salesKindOf(seller: SalesKindInput | null | undefined): SalesKin
   if (salesPlan === "MANAGED_20" && (party === undefined || party === "NIHO")
     && (feeBasisPoints === undefined || feeBasisPoints === null || feeBasisPoints === 2000)) return "MANAGED_20";
   if (salesPlan === "SUPPORTED_15" && party === "PROVIDER" && feeBasisPoints === 1500) return "AGENT_15";
+  // The new NIHO support plan names its seller and rate explicitly; a snapshot that lacks either is never read as this kind.
+  if (salesPlan === "NIHO_SUPPORT_15" && party === "NIHO" && feeBasisPoints === 1500) return "NIHO_SUPPORT_15";
   return null;
 }
+
+/** SQL: the alias names a sales-plan revision row that is the new NIHO support plan (the revision-side twin of `salesKindOf` = NIHO_SUPPORT_15). */
+export const nihoSupportPlanSql = (plan: string): string =>
+  `(${plan}.charge_mode='PLATFORM' AND ${plan}.plan='NIHO_SUPPORT_15' AND ${plan}.seller_party='NIHO' AND ${plan}.fee_basis_points=1500)`;
+
+/** SQL: the alias names a booking's seller snapshot (jsonb) that is the new NIHO support plan (the snapshot-side twin of `salesKindOf`). */
+export const nihoSupportSnapshotSql = (snapshot: string): string =>
+  `((${snapshot}->>'chargeMode'='PLATFORM' AND ${snapshot}->>'salesPlan'='NIHO_SUPPORT_15' AND ${snapshot}->>'sellerParty'='NIHO' AND ${snapshot}->>'feeBasisPoints'='1500') IS TRUE)`;
 
 /** SQL: the alias names a sales-plan revision row (experience_product_sales_plan_versions) that is agent sales (the revision-side twin of `salesKindOf` = AGENT_15). */
 export const agentPlanSql = (plan: string): string => `(${plan}.charge_mode='PLATFORM' AND ${plan}.plan='SUPPORTED_15' AND ${plan}.seller_party='PROVIDER')`;
