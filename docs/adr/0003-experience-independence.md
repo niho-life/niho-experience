@@ -51,6 +51,8 @@ NIHO の user ID は、`provider_memberships.niho_user_id`、販売者 profile �
 - NIHO で接続済みの既存口座（初回のコミュニティディナーの受取口座など）は、Admin が事業者と口座を確認して登録する。登録は監査ログに残す。
 - 新しい販売者の口座は、Experience が Stripe の Express アカウントを作り、Stripe がホストする本人確認（Account Links）で接続する。Experience は本人確認書類を扱わない。**改め（2026-11-28、Epic #700、#710）**：「新しい販売者の口座は Express」は、[host-payouts.md](../host-payouts.md) の 2 つの流れに改める。NIHO が受けてあとで送る「サポート 15%」の**受取口座**は Express（ホストが設定 › 受取口座 から自分で登録する。口座は `experience_connect_accounts`、Direct charge の販売者プロフィールとは別。Express の口座では決済を作らない）。本人の Stripe で直接受ける「独立 10%」の本人の口座は Standard（3c）。今の Direct charge の販売者の口座（Admin が登録）はそのまま。
 
+- **新しい販売プラン（2026-11-28、#507）**：独立10%はホストが販売者となり、本人のStripe口座で直接決済する。サポート15%はNIHOの運営法人が販売者となり、NIHOのStripeで決済・返金し、ホストに開催月の翌月15日に報酬をまとめて支払う。受取専用Expressは月次支払の候補。プランと顧客対応の正本は [体験ごとの販売プランと精算](../experience-sales-plans.md)。
+
 ### 3. Stripe のプラットフォームは共有し、キーと webhook は分ける
 
 - Stripe のプラットフォームは NIHO と同じものを使い続ける。プラットフォームを分けると、既存の口座は本人確認からやり直しになる（Stripe の口座は 1 つのプラットフォームにしか属せない）。プラットフォームは Stripe 上の資源で、niho-app のコードではないので、共有しても Experience の配備は NIHO に依存しない。
