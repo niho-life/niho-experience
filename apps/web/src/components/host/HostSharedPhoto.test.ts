@@ -2,8 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ pathname: "/host/home" }));
-vi.mock("next/navigation", () => ({ usePathname: () => state.pathname }));
+const state = vi.hoisted(() => ({ pathname: "/host/home", providerId: "sample-provider" }));
+vi.mock("next/navigation", () => ({ usePathname: () => state.pathname, useSearchParams: () => new URLSearchParams(`providerId=${state.providerId}`) }));
 
 import { clearSharedPhoto, holdSharedPhoto, markSharedPhotoMissed } from "@/lib/host/shared-photo";
 import { HostSharedPhotoNotice, HostSharedPhotoOffer } from "./HostSharedPhoto";
@@ -44,6 +44,12 @@ describe("the shared photo in the console (#177 P3)", () => {
     expect(notice()).not.toContain('href="/host/experiences"');
     state.pathname = "/host/experiences";
     expect(notice()).not.toContain('href="/host/experiences"');
+    expect(notice()).toContain('href="/host/profile?providerId=sample-provider"');
+    state.pathname = "/host/profile";
+    const profile = notice();
+    expect(profile).toContain("プロフィールで");
+    expect(profile).not.toContain('href="/host/profile?providerId=sample-provider"');
+    expect(profile).toContain('href="/host/experiences"');
   });
 
   it("says when a share did not arrive, and offers no photo", () => {
@@ -52,6 +58,7 @@ describe("the shared photo in the console (#177 P3)", () => {
     expect(html).toContain("共有された写真を受け取れませんでした");
     expect(html).toContain("閉じる");
     expect(html).not.toContain("体験を開く");
+    expect(html).not.toContain("プロフィールを開く");
     expect(offer()).toBe("");
   });
 });

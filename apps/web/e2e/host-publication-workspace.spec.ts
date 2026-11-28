@@ -78,6 +78,7 @@ async function mountHost(
   translations: Array<Record<string, unknown>> = [],
   options: { owner?: boolean; embedEnabled?: boolean; host?: "members"; guideResponse?: Record<string, unknown>; guidePutResponse?: Record<string, unknown>; guideSaves?: Array<Record<string, unknown>>; guideSaveStatus?: number } = {},
 ) {
+  let providerMediaReads = 0;
   await page.route(`${ORIGIN}/`, (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><div id="root"></div>' }));
   await page.route(`${ORIGIN}/synthetic/products/synthetic-product`, async (route) => {
     if (route.request().method() === "PATCH") {
@@ -91,7 +92,10 @@ async function mountHost(
     const posted = translations.at(-1) as { english?: Record<string, unknown> };
     await route.fulfill({ json: { sourceFingerprint: "e".repeat(64), japanese: { ...(posted.english ?? {}), title: "翻訳された商品", lead: "翻訳された紹介", description: "翻訳された説明", language: "日本語" } } });
   });
-  await page.route(`${ORIGIN}/host/api/provider-media`, (route) => route.fulfill({ json: { providerMedia: { version: 1, assets: [] } } }));
+  await page.route(`${ORIGIN}/host/api/provider-media*`, (route) => {
+    providerMediaReads += 1;
+    return route.fulfill({ json: { providerMedia: { version: 1, assets: [] } } });
+  });
   await page.route(`${ORIGIN}/host/api/products/synthetic-product/booking-guide`, async (route) => {
     if (route.request().method() === "GET") return route.fulfill({ json: options.guideResponse ?? { bookingGuide: { version: 3, guide: null, updatedAtUtc: null } } });
     const posted = route.request().postDataJSON() as Record<string, unknown>;
@@ -103,6 +107,7 @@ async function mountHost(
   await page.evaluate(() => Object.defineProperty(globalThis, "process", { value: { env: { NODE_ENV: "development" } } }));
   await page.addScriptTag({ content: bundle });
   await page.evaluate((value) => window.mountHostPublication(false, value.host, value.owner ?? true, value.embedEnabled ?? true), options);
+  return { providerMediaReads: () => providerMediaReads };
 }
 
 test("the host editor opens on the English tab with four in-page tabs and translates only into English", async ({ page }) => {
@@ -135,6 +140,17 @@ test("the host editor opens on the English tab with four in-page tabs and transl
   await expect(page.getByRole("textbox", { name: "集合の概要" })).toHaveCount(0);
   for (const name of ["料金・予約", "日程", "掲載設定", "体験ページ"]) await page.getByRole("tab", { name }).click();
   expect(errors).toEqual([]);
+});
+
+test("host-wide photos and logos are edited in the host profile, not the experience editor", async ({ page }) => {
+  const { providerMediaReads } = await mountHost(page, baseProduct());
+  const hostSection = page.locator("#publication-host");
+  await expect(hostSection.getByText("ホストの写真・ロゴはプロフィールで編集できます。", { exact: true })).toBeVisible();
+  await expect(hostSection.getByRole("link", { name: "ホストの写真・ロゴを編集" })).toHaveAttribute("href", "/host/profile");
+  await expect(page.locator("#publication-photos")).toBeVisible();
+  await expect(page.getByText("提供者写真", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("事業者ロゴ", { exact: true })).toHaveCount(0);
+  expect(providerMediaReads()).toBe(0);
 });
 
 test("editing the address keeps the public link on the saved publication", async ({ page }) => {

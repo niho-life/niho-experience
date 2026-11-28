@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { HostBioForm } from "@/components/host/HostBioForm";
+import { HostProviderMediaForm } from "@/components/host/HostProviderMediaForm";
 import { HostSettingsBackLink } from "@/components/host/HostSettingsBackLink";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext } from "@/host/data";
@@ -26,7 +27,8 @@ export default async function HostProfilePage({ searchParams }: { searchParams: 
     <PageHead title="ホスト紹介" />
     {editable ? <>
       <p className="mb-4 text-ink-soft">{description}日本語で書き、英語は内容を確認してから公開します。紹介文は200字くらいが目安です。</p>
-      <HostBioForm key={provider.id} providerId={provider.id} />
+      <HostBioForm key={`bio-${provider.id}`} providerId={provider.id} />
+      <HostProviderMediaForm key={`media-${provider.id}`} providerId={provider.id} providerKind={provider.kind} />
     </> : <p className="text-ink-soft">{providerNotFound ? "指定した提供者を開けませんでした。" : "ホスト紹介の編集には提供者のオーナー権限が必要です。"}</p>}
   </HostPageBody>;
 }
