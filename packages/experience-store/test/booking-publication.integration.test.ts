@@ -143,7 +143,7 @@ describe("page and bookings are separate states (#705)", { skip }, () => {
 
       // The host's bio shows on a page that has no seller (it used to need the seller profile).
       const bios = new ProviderHostBioRepository(pool);
-      await bios.save(owner, { bioJa: "合成のホスト紹介です。", bioEn: null, expectedVersion: null, consentVersion: "host-bio-consent-v1" });
+      await bios.save(owner, { bioJa: "合成のホスト紹介です。", bioEn: null, expectedVersion: null, consentVersion: "host-bio-save-publishes-v2" });
       assert.deepEqual(await bios.getPublicBySlug(draft.slug), { ja: "合成のホスト紹介です。", en: null });
 
       // The page row has no seller, no consent and no sale terms; no sale event exists.

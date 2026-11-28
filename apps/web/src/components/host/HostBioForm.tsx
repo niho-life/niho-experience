@@ -7,7 +7,7 @@ import { PROVIDER_REQUIRED_MESSAGE, hostApiPath, isProviderRequired } from "@/li
 import {
   canSaveHostBio,
   draftFromState,
-  englishCheckable,
+  hostBioDraftHasChanges,
   hostBioCount,
   hostBioFieldError,
   hostBioMutationOutcome,
@@ -25,10 +25,9 @@ import {
 
 const API = "/host/api/host-bio";
 const FIELD = "w-full rounded-xl border border-line-strong bg-canvas px-3 py-2 text-[1rem] leading-relaxed md:text-[0.875rem] disabled:bg-sand aria-[invalid=true]:border-danger";
-const EMPTY_DRAFT: HostBioDraft = { bioJa: "", bioEn: "", englishChecked: false };
+const EMPTY_DRAFT: HostBioDraft = { bioJa: "", bioEn: "" };
 const AUTH_MESSAGE = "権限を確認できません。入力内容は画面から消去しました。もう一度ログインしてください。";
 const unknownMessage = (operation: HostBioUnknownOperation) => `通信結果を確認できません。${operation === "DELETE" ? "撤回できたかどうか" : "保存できたかどうか"}分からないため、入力はそのまま残しています。「再読込して現在の内容を確認」を押してください。`;
-export const HOST_BIO_CONSENT_TEXT = "ここに書いた内容は、あなたの体験ページ（日本語・英語）に公開されます。電話番号・メール・住所など、公開したくない情報は書かないでください。";
 
 type ReadResult = { kind: "ok"; load: HostBioLoad } | { kind: "auth" } | { kind: "provider-required" } | { kind: "failed" };
 
@@ -55,7 +54,6 @@ export function HostBioForm({ providerId }: { providerId?: string | null }) {
   const id = useId();
   const [loaded, setLoaded] = useState<HostBioLoad | null>(null);
   const [draft, setDraft] = useState<HostBioDraft>(EMPTY_DRAFT);
-  const [consented, setConsented] = useState(false);
   const [busy, setBusy] = useState<"save" | "withdraw" | "translate" | "reload" | null>(null);
   /** The save (PUT) or withdrawal (DELETE) whose result is unknown. Nothing is sent again until the current value is read. */
   const [unknownResult, setUnknownResult] = useState<HostBioUnknownOperation | null>(null);
@@ -63,7 +61,7 @@ export function HostBioForm({ providerId }: { providerId?: string | null }) {
   const withdrawDialog = useRef<HTMLDialogElement>(null);
 
   const clearPrivateView = (text: string) => {
-    setLoaded(null); setDraft(EMPTY_DRAFT); setConsented(false); setUnknownResult(null); setMessage(text);
+    setLoaded(null); setDraft(EMPTY_DRAFT); setUnknownResult(null); setMessage(text);
   };
 
   useEffect(() => {
@@ -79,8 +77,8 @@ export function HostBioForm({ providerId }: { providerId?: string | null }) {
     return () => controller.abort();
   }, [api]);
 
-  /** Re-read the saved value. The host's text stays in the form unless `replaceDraft` (nothing to lose). */
-  const reload = async (after: "unknown" | "conflict" | "manual") => {
+  /** Re-read after an unknown result or version conflict; only confirmed outcomes replace the draft. */
+  const reload = async (after: "unknown" | "conflict") => {
     const unknownOperation = unknownResult;
     setBusy("reload");
     try {
@@ -89,7 +87,7 @@ export function HostBioForm({ providerId }: { providerId?: string | null }) {
       if (result.kind === "provider-required") return setMessage(PROVIDER_REQUIRED_MESSAGE);
       if (result.kind === "failed") return setMessage("現在の内容を読み込めませんでした。時間をおいて再度お試しください。");
       const state = result.load.hostBio;
-      setLoaded(result.load); setConsented(false); setUnknownResult(null);
+      setLoaded(result.load); setUnknownResult(null);
       if (after === "unknown") {
         // The unknown request decides what the re-read means; a withdrawal is judged by the bio being gone, not by the draft.
         const resolution = resolveUnknownResult(unknownOperation ?? "PUT", state, draft);
@@ -99,8 +97,6 @@ export function HostBioForm({ providerId }: { providerId?: string | null }) {
         else setMessage("入力内容は保存されていませんでした。入力はそのまま残しています。内容を確認して、もう一度保存してください。");
       } else if (after === "conflict") {
         setMessage("別の画面で内容が変わっていました。保存されている内容を読み直しました（入力はそのまま残しています）。確認してから保存し直してください。");
-      } else {
-        setDraft(draftFromState(state)); setMessage("保存されている内容を読み直しました。");
       }
     } catch {
       setMessage("現在の内容を読み込めませんでした。通信状態を確認して再度お試しください。");
@@ -122,7 +118,6 @@ export function HostBioForm({ providerId }: { providerId?: string | null }) {
       if (outcome.kind === "CONFIRMED") {
         setLoaded({ ...loaded, hostBio: outcome.state });
         setDraft(draftFromState(outcome.state));
-        setConsented(false);
         setMessage(method === "DELETE" ? "ホスト紹介を撤回しました。体験ページからは表示されなくなります。" : `保存しました。${hostBioPublicationNote(outcome.state)}`);
         return;
       }
@@ -146,8 +141,8 @@ export function HostBioForm({ providerId }: { providerId?: string | null }) {
       const outcome = hostBioTranslationOutcome(response.status, value);
       if (outcome.kind === "AUTH_REJECTED") return clearPrivateView(AUTH_MESSAGE);
       if (outcome.kind === "FAILED") return setMessage("英語案を作れませんでした。時間をおいて再度お試しいただくか、英語を直接入力してください。");
-      setDraft((current) => ({ ...current, bioEn: outcome.bioEn, englishChecked: false }));
-      setMessage("英語案を作りました。内容を確認し、必要なら直してから「英語を確認しました」にチェックしてください。");
+      setDraft((current) => ({ ...current, bioEn: outcome.bioEn }));
+      setMessage("英語案を作りました。必要に応じて編集してください。");
     } catch {
       setMessage("英語案を作れませんでした。通信状態を確認して再度お試しください。");
     } finally { setBusy(null); }
@@ -165,8 +160,8 @@ export function HostBioForm({ providerId }: { providerId?: string | null }) {
   const jaError = hostBioFieldError(draft.bioJa, "ja");
   const enError = hostBioFieldError(draft.bioEn, "en");
   const canTranslate = !locked && draft.bioJa.trim().length > 0 && jaError === null;
-  const canCheckEnglish = englishCheckable(draft.bioEn);
-  const saveAllowed = canSaveHostBio(draft, consented, locked);
+  const draftHasChanges = hostBioDraftHasChanges(draft, state);
+  const saveAllowed = canSaveHostBio(draft, locked);
 
   return <div className="space-y-4">
     <section className="rounded-2xl border border-line bg-canvas p-4 sm:p-5" aria-labelledby={`${id}-status`}>
@@ -201,7 +196,7 @@ export function HostBioForm({ providerId }: { providerId?: string | null }) {
             {busy === "translate" ? "英語案を作成中…" : "英語案を作る"}
           </button>
         </div>
-        <p className="text-sm text-ink-soft">「英語案を作る」を押すと、日本語の文章が外部のAI翻訳サービスに送られます。機械翻訳の案はそのまま公開されません。内容を確認してから公開してください。日本語を変えると、英語は確認し直すまで公開されません。</p>
+        <p className="text-sm text-ink-soft">「英語案を作る」を押すと、日本語の文章が外部のAI翻訳サービスに送られます。</p>
         <textarea
           id={`${id}-en`} lang="en" rows={8} className={FIELD} disabled={locked} value={draft.bioEn}
           aria-invalid={enError ? true : undefined} aria-describedby={`${id}-en-count${enError ? ` ${id}-en-error` : ""}`}
@@ -209,22 +204,13 @@ export function HostBioForm({ providerId }: { providerId?: string | null }) {
         />
         <Counter id={`${id}-en-count`} text={draft.bioEn} locale="en" />
         {enError ? <p id={`${id}-en-error`} role="alert" className="text-sm font-bold text-danger">{enError}</p> : null}
-        <label className="mt-1 flex min-h-11 items-start gap-2 font-bold">
-          <input className="mt-1.5" type="checkbox" disabled={locked || !canCheckEnglish} checked={draft.englishChecked && canCheckEnglish} onChange={(event) => setDraft((current) => ({ ...current, englishChecked: event.target.checked }))} />
-          英語を確認しました（チェックした時だけ英語も公開します）
-        </label>
       </div>
-
-      <label className="mt-5 flex items-start gap-2 rounded-xl bg-sand p-3 font-bold">
-        <input className="mt-1" type="checkbox" disabled={locked} checked={consented} onChange={(event) => setConsented(event.target.checked)} />
-        {HOST_BIO_CONSENT_TEXT}
-      </label>
 
       <div className="mt-5 flex flex-wrap gap-2">
         {unknownResult !== null
           ? <button type="button" className={consoleButtonClass("primary", "lg", "w-full sm:w-auto")} disabled={busy !== null} onClick={() => void reload("unknown")}>再読込して現在の内容を確認</button>
-          : <button type="button" className={consoleButtonClass("primary", "lg", "w-full sm:w-auto")} disabled={!saveAllowed} onClick={() => void mutate("PUT")}>{busy === "save" ? "保存中…" : "保存"}</button>}
-        {unknownResult === null ? <button type="button" className={consoleButtonClass("secondary", "md", "self-center")} disabled={locked} onClick={() => void reload("manual")}>保存済みの内容に戻す</button> : null}
+          : <button type="button" className={consoleButtonClass("primary", "lg", "w-full sm:w-auto")} disabled={!saveAllowed} onClick={() => void mutate("PUT")}>{busy === "save" ? "保存中…" : "保存して公開"}</button>}
+        {unknownResult === null && draftHasChanges ? <button type="button" className={consoleButtonClass("secondary", "md", "self-center")} disabled={locked} onClick={() => { setDraft(draftFromState(state)); setMessage("編集を取り消しました。"); }}>キャンセル</button> : null}
       </div>
       {message ? <p role="status" className="mt-4 font-bold"><HostErrorMessage text={message} /></p> : null}
 
