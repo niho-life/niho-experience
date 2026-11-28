@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import Stripe from "stripe";
 import { salesKindOf } from "@niho-experience/experience-store/sales-kind";
 import type { AgentPayoutCommand, BookingRecord, RefundSubmission, SettlementTransferCommand, StripeRefundAnswer, StripeRefundStatus, StripeSettlementEvidence, SupportPayoutCommand } from "@niho-experience/experience-store";
@@ -2435,7 +2436,7 @@ function assertDirectCreationParams(params: DirectAccountCreationParams, creatio
     && params.controller?.fees?.payer === "account"
     && params.controller?.requirement_collection === "stripe"
     && params.controller?.stripe_dashboard?.type === "full"
-    && JSON.stringify(params.capabilities) === JSON.stringify({ card_payments: { requested: true }, transfers: { requested: true } })
+    && isDeepStrictEqual(params.capabilities, { card_payments: { requested: true }, transfers: { requested: true } })
     && params.metadata?.creation_id === creationId.toLowerCase()
     && params.metadata?.source === PAYOUT_ACCOUNT_SOURCE
     && params.metadata?.purpose === DIRECT_ACCOUNT_PURPOSE
