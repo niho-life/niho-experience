@@ -79,6 +79,17 @@ describe("support payout Transfer wrapper", () => {
     assert.deepEqual(await run([transfer()], true), { kind: "review_required", issueCode: "support_payout_transfer_history_truncated" });
   });
 
+  it("treats a definitive create-time balance shortage as unsent", async () => {
+    for (const code of ["balance_insufficient", "insufficient_funds"]) {
+      const stripe = client({ create: async () => {
+        throw { type: "StripeInvalidRequestError", code, statusCode: 400 };
+      } });
+      assert.deepEqual(await submitSupportPayoutTransfer({ command: command(), stripe, create: true }), {
+        kind: "not_created", reason: "available_balance_short",
+      });
+    }
+  });
+
   it("does not attempt create when the platform's available JPY is short", async () => {
     let creates = 0;
     const stripe = client({ available: 8_499 });

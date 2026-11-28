@@ -2104,6 +2104,9 @@ export async function submitSupportPayoutTransfer(input: SubmitSupportPayoutTran
     }, { idempotencyKey: input.command.idempotencyKey });
   } catch (error) {
     const refusal = definitiveRefusal(error);
+    if (refusal !== null && BALANCE_REFUSALS.has(refusal)) {
+      return { kind: "not_created", reason: "available_balance_short" };
+    }
     if (refusal !== null) return { kind: "refused", issueCode: `support_payout_transfer_${refusal}` };
     throw new SupportPayoutCreationUnknownError(error);
   }
