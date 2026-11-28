@@ -153,6 +153,27 @@ function bankClient(over: {
 }
 
 describe("support bank Payout wrapper", () => {
+  it("uses the requested capabilities of a Stripe-hosted transfers-only account", async () => {
+    const account = { charges_enabled: true };
+    const stripe = bankClient({ account });
+    const eligibility = await retrieveSupportPayoutAccountStatus({
+      accountId: ACCOUNT, providerId: PROVIDER, stripe, requireManualBankPayout: true,
+    });
+    assert.equal(eligibility.kind, "read");
+    assert.equal(eligibility.payoutReady, true);
+    const input = { command: command(), stripeTransferRef: "tr_SupportPayout0001", create: false } as const;
+    assert.deepEqual(await submitSupportBankPayout({ ...input, stripe }), { kind: "ready" });
+
+    for (const paymentCapability of ["card_payments", "jcb_payments"]) {
+      const acceptsPayments = bankClient({
+        account: { ...account, capabilities: { transfers: "active", [paymentCapability]: "active" } },
+      });
+      assert.deepEqual(await submitSupportBankPayout({ ...input, stripe: acceptsPayments }), {
+        kind: "review_required", issueCode: "support_bank_payout_account_incompatible",
+      });
+    }
+  });
+
   it("retries the safe balance read while the Transfer credit is pending and never creates", async () => {
     let reads = 0;
     let creates = 0;

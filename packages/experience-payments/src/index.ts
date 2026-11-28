@@ -2038,8 +2038,9 @@ export async function retrieveSupportPayoutAccountStatus(input: {
 }
 
 function supportManualBankAccount(account: Stripe.Account, facts: PayoutAccountFacts): boolean {
-  return facts.payoutReady && account.charges_enabled !== true && account.capabilities?.card_payments !== "active"
-    && account.settings?.payouts?.schedule?.interval === "manual";
+  // Stripe can report charges_enabled on a sandbox account whose only requested capability is transfers.
+  const transfersOnly = Object.keys(account.capabilities ?? {}).every((capability) => capability === "transfers");
+  return facts.payoutReady && transfersOnly && account.settings?.payouts?.schedule?.interval === "manual";
 }
 
 export interface SubmitSupportPayoutTransferInput {
