@@ -109,6 +109,15 @@ describe("日本語のゲストへのメール（#59）", () => {
     expect(refunded.subject).toContain("返金が完了しました");
     expect(refunded.text).toContain("5〜10営業日");
     expect(links(refunded)).toContain(`${SITE}/bookings/open?lang=ja#g=${GRANT}`);
+    const bookingIdentity = { sellerDisplayName: "合成販売者", providerDisplayName: "合成ホスト", bookingContact: "PROVIDER" } as const;
+    for (const guestLanguage of ["JA", "EN"] as const) {
+      for (const notice of [cancelled, { ...facts, kind: "REFUNDED" as const, amount: 10_000, currency: "JPY" }]) {
+        const message = bookingNoticeEmail({ ...notice, guestLanguage, bookingIdentity }, { siteUrl: SITE, bookingPageGrant: GRANT });
+        expect(message.text).toContain(guestLanguage === "JA" ? "このメールに返信してください" : "Reply to this email");
+        expect(message.text).not.toContain("合成ホストへメッセージをお送りください");
+        expect(message.text).not.toContain("message 合成ホスト there");
+      }
+    }
 
     const declined = bookingNoticeEmail({ ...facts, kind: "REQUEST_DECLINED", message: "規定により取消はできません。" }, { siteUrl: SITE });
     expect(declined.text).toContain("規定により取消はできません。");

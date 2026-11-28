@@ -124,7 +124,9 @@ export function bookingNoticeEmailJa(email: BookingNoticeEmail, options: { reado
         { kind: "link", lead: "サイトでご予約を確認できます。リンクは1回だけ使えます。転送しないでください。", label: "ご予約を確認する", href: bookingPageLink(options.siteUrl, grant) },
       ]
     : [];
-  const support: MailBlock = { kind: "p", text: identity?.bookingContact === "PROVIDER"
+  const support: MailBlock = { kind: "p", text: email.kind !== "CHANGED"
+    ? "ご不明な点は、このメールに返信してください。NIHO事務局がご案内します。"
+    : identity?.bookingContact === "PROVIDER"
     ? grant
       ? `ご不明な点は、予約ページから${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)}へメッセージをお送りください。このメールへの返信はホストではなくNIHO事務局に届きます。`
       : "ホストへの連絡は、確認メールのリンクから予約ページを開いてお送りください。このメールへの返信はホストではなくNIHO事務局に届きます。"

@@ -351,7 +351,9 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
     ? [{ kind: "link", lead: "See your booking on our site. The link works once, so please don't forward it.", label: "View your booking", href: bookingPageLink(options.siteUrl, grant) }]
     : [];
   const greeting: Block = { kind: "p", text: `Hi ${oneLine(email.guestName)},` };
-  const contact: Block = { kind: "p", text: identity?.bookingContact === "PROVIDER"
+  const contact: Block = { kind: "p", text: email.kind !== "CHANGED"
+    ? "Questions? Reply to this email and NIHO support will help."
+    : identity?.bookingContact === "PROVIDER"
     ? grant
       ? `Questions? Open your booking and message ${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)} there. Replying to this email reaches NIHO support, not the host.`
       : "To contact the host, open your booking from your confirmation link. Replying to this email reaches NIHO support, not the host."
