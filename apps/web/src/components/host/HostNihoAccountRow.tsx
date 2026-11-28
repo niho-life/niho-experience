@@ -36,7 +36,7 @@ export function HostNihoAccountRow({ providerId, status, outcome }: { providerId
         ) : status === null ? (
           <>
             <p className="text-ink">結び付けていません</p>
-            <p className="text-[0.875rem] text-ink-soft">結び付けると、「NIHO アカウントでログイン」でこのホストアカウントに入れます。結び付けるには、30 分以内のログインが必要です。</p>
+            <p className="text-[0.875rem] text-ink-soft">結び付けると、「NIHO アカウントでログイン」でこの画面にログインできます。結び付けるには、30 分以内のログインが必要です。</p>
             <form method="post" action={HOST_NIHO_IDENTITY_PATH} data-niho-navigation-form>
               <Hidden action="link" providerId={providerId} />
               <button type="submit" className={consoleButtonClass("secondary", "sm")}>NIHO アカウントを結び付ける</button>
@@ -50,7 +50,7 @@ export function HostNihoAccountRow({ providerId, status, outcome }: { providerId
               {status.lastLoginAtUtc ? `　最後のログイン：${day(status.lastLoginAtUtc)}` : ""}
             </p>
             <details className="text-[0.875rem]">
-              <summary className="cursor-pointer font-bold text-ink-soft underline underline-offset-4 hover:text-ink">結び付けを解除する</summary>
+              <summary className="cursor-pointer text-muted underline underline-offset-4 hover:text-ink">結び付けを解除する</summary>
               <form method="post" action={HOST_NIHO_IDENTITY_PATH} data-niho-navigation-form className="mt-2.5 grid gap-2.5">
                 <Hidden action="unlink" providerId={providerId} />
                 <p className="text-ink-soft">解除すると、この NIHO アカウントではホストにログインできなくなります。いまのログインはそのまま続きます。解除には、30 分以内のログインが必要です。</p>

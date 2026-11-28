@@ -10,7 +10,6 @@ import { notificationChanges, notificationPanelView, notificationRows, toggleNot
 import { reviewRow, saveNeedsReviewConfirm, type HostNotice, type HostPayoutLoad, type ProviderProfile } from "@/host/payout";
 import { PROVIDER_REVIEW_STATUS } from "@/host/status";
 import type { HostGoogleConnection, HostMeetingDefaults, HostNotificationKey, HostSettings } from "@/host/types";
-import type { HostBioState } from "@niho-experience/experience-store";
 import type { HostProviderRole } from "@/lib/host/providers";
 import { HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, withProvider } from "@/lib/host/routes";
 import type { HostSettingsSection } from "@/lib/host/settings-navigation";
@@ -58,18 +57,14 @@ export interface HostSettingsFormProps {
    * state and the OWNER's consent, with its own forms outside this one). `payout` still feeds the review row.
    */
   payoutPanel?: ReactNode;
-  hostBio?: HostBioState | "unavailable" | null;
-  hostBioHref?: string | null;
-  /** Experience's owner-consented public name, separate from the legacy NIHO profile. */
-  publicNameEditor?: ReactNode;
 }
 
 /**
- * 設定 (mock v2): one panel per group and one 保存. 提供者情報 is NIHO's (#88/#91): 保存 sends
+ * 設定 (mock v2): one panel per group and one 保存. 掲載情報 is NIHO's (#88/#91): 保存 sends
  * the fields that changed to the provider API and shows what NIHO kept. The HTTP legacy screen asks
  * before a save that sends a reviewed provider back to review; the preview's self-publication flow does not.
  * 既定の集合案内 (#89, OWNER and EDITOR) is NIHO's
- * too and saved after 提供者情報 by the same 保存; changing it stops every listed experience of the
+ * too and saved after 掲載情報 by the same 保存; changing it stops every listed experience of the
  * provider, so the host is asked first (one dialog with the review's sentence when both apply). The
  * preview keeps it on screen only. 審査を申請, the payout account and カレンダー (#109) work on their
  * own: カレンダー is the preview's synthetic panel, the OWNER's live one in http mode (`liveCalendar`), or else the link
@@ -77,11 +72,11 @@ export interface HostSettingsFormProps {
  * once it is open there (`settings.notificationSource`), on screen only in the preview, and 準備中
  * until then.
  *
- * Only 提供者情報 and the payout account sit inside the <form>: カレンダー's dialogs are forms of
+ * Only 掲載情報 and the payout account sit inside the <form>: カレンダー's dialogs are forms of
  * their own, and a form cannot hold another. The meeting fields join it with `form`, so 保存 still
  * checks them.
  */
-export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, notificationAddress, payoutPanel, hostBio, hostBioHref, publicNameEditor, section = "all" }: HostSettingsFormProps) {
+export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, notificationAddress, payoutPanel, section = "all" }: HostSettingsFormProps) {
   const ids = useId();
   const formId = `${ids}-form`;
   const owner = role === "OWNER";
@@ -177,7 +172,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
       return;
     }
     startSaving(async () => {
-      // 提供者情報, then the meeting point, then 通知: a refused later part leaves the earlier ones saved.
+      // 掲載情報, then the meeting point, then 通知: a refused later part leaves the earlier ones saved.
       let message = "保存しました";
       const savedParts: string[] = [];
       if (unsaved) {
@@ -190,13 +185,13 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
         setProfile(result.profile);
         if (!preview) setReviewStatus(result.reviewStatus);
         message = result.message;
-        savedParts.push("提供者情報");
+        savedParts.push("掲載情報");
       }
       if (meetingNow && preview) keepMeeting(meetingNow);
       else if (meetingNow) {
         const result = await saveProviderMeetingPoint({ providerId, meetingPoint: meetingNow });
         if (!result.ok) {
-          setNotice({ tone: "error", message: unsaved ? "提供者情報は保存しました。既定の集合案内は保存できませんでした。" : result.message });
+          setNotice({ tone: "error", message: unsaved ? "掲載情報は保存しました。既定の集合案内は保存できませんでした。" : result.message });
           return;
         }
         keepMeeting(result.meetingPoint);
@@ -248,8 +243,8 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
       {leaveMode ? <HostSettingsLeaveProtection mode={leaveMode} /> : null}
       <div className="flex flex-col gap-3.5">
         <form id={formId} className="flex flex-col gap-3.5" onSubmit={submit}>
-          {show("provider") ? <FieldSection id="settings-provider" title="提供者情報" status={!preview && reviewStatus ? PROVIDER_REVIEW_STATUS[reviewStatus] : null}>
-            {preview ? <FieldRow label="掲載名" htmlFor="settings-display-name">
+          {show("provider") ? <FieldSection id="settings-provider" title="掲載情報" status={!preview && reviewStatus ? PROVIDER_REVIEW_STATUS[reviewStatus] : null}>
+            <FieldRow label="掲載名" htmlFor="settings-display-name">
               <input
                 id="settings-display-name"
                 readOnly={!preview}
@@ -261,21 +256,12 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
                 onChange={(event) => edit("displayName", event.currentTarget.value)}
                 className={`${INPUT} ${NARROW}`}
               />
-            </FieldRow> : publicNameEditor}
+            </FieldRow>
             <FieldRow label="種別" labelId="settings-kind-label">
               <KindSegment name="settings-kind" labelId="settings-kind-label" defaultValue={settings.kind} disabled describedBy={kindHelp} />
               <p id={kindHelp} className="mt-1 text-xs text-muted">
                 種別を変えるときは NIHO にお問い合わせください。
               </p>
-            </FieldRow>
-            <FieldRow label="ホスト紹介" labelId="settings-host-bio">
-              <div role="group" aria-labelledby="settings-host-bio" className="space-y-2 text-sm">
-                {hostBio === "unavailable" ? <p className="text-muted">公開状態を確認できませんでした。</p>
-                  : hostBio ? <><p className="font-bold">{hostBio.bioJa ? "公開設定済み" : "未公開"}{hostBio.englishConfirmed ? "・英語版あり" : ""}</p>
-                    {hostBio.bioJa ? <p className="line-clamp-2 break-words text-ink-soft">{hostBio.bioJa}</p> : null}</>
-                  : <p className="text-muted">{owner ? "ホスト紹介の公開設定は利用できません。" : "ホスト紹介はオーナーが編集します。"}</p>}
-                {hostBioHref ? <Link href={hostBioHref} className={consoleButtonClass("secondary", "sm")}>ホスト紹介を確認・編集</Link> : null}
-              </div>
             </FieldRow>
             <FieldRow label="販売者表示" labelId="settings-seller-label">
               <div role="group" aria-labelledby="settings-seller-label" className="space-y-2">
@@ -283,7 +269,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
                 {owner ? <Link href={withProvider(HOST_SELLER_PATH, providerId)} className={consoleButtonClass("secondary", "sm")}>販売者情報を確認・編集</Link> : <p className="text-xs text-muted">販売者情報はオーナーが管理します。</p>}
               </div>
             </FieldRow>
-            {preview ? <FieldRow label="提供者規約" labelId="settings-consent-label">
+            {preview ? <FieldRow label="掲載に関する規約" labelId="settings-consent-label">
               <div role="group" aria-labelledby="settings-consent-label" className="flex min-h-10 flex-wrap items-center gap-x-2.5 gap-y-1">
                 <StatusPill status={consentStatus} />
                 <span className="text-[0.78125rem] text-muted">
@@ -381,10 +367,10 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
 
       {confirming ? (
         <HostConfirmDialog
-          title={reviewConfirm && meetingConfirm ? "提供者情報と既定の集合案内を保存しますか？" : reviewConfirm ? "提供者情報を保存しますか？" : "既定の集合案内を保存しますか？"}
+          title={reviewConfirm && meetingConfirm ? "掲載情報と既定の集合案内を保存しますか？" : reviewConfirm ? "掲載情報を保存しますか？" : "既定の集合案内を保存しますか？"}
           description={[
             reviewConfirm ? (reviewStatus === "APPROVED" ? "保存すると NIHO の再審査（審査待ち）になり、審査が済むまで掲載中の体験は止まります。" : "保存すると NIHO の再審査（審査待ち）になります。") : null,
-            meetingConfirm ? "この提供者の掲載中の体験はすべて止まり、NIHO がもう一度確認するまで体験サイトに出ません。" : null,
+            meetingConfirm ? "このホストの掲載中の体験はすべて止まり、NIHO がもう一度確認するまで体験サイトに出ません。" : null,
           ].filter(Boolean).join("")}
           focusRef={stay}
           stayRef={stay}

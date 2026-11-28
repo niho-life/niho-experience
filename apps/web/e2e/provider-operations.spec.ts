@@ -72,7 +72,7 @@ test("owner adds two exact-email cohosts and removes one from the current backen
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
   await expect(page.getByText("合成 サブホスト一郎")).toHaveCount(0);
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "範囲を確認してサブホストにする" }).click();
+  await page.getByRole("button", { name: "範囲を確認してスタッフにする" }).click();
   await expect(page.getByRole("status").filter({ hasText: "追加しました" })).toBeVisible();
 
   for (const email of ["cohost-one@example.test"]) {
@@ -80,7 +80,7 @@ test("owner adds two exact-email cohosts and removes one from the current backen
     await page.getByRole("button", { name: "アカウントを確認" }).click();
     await expect(page.getByText(candidates.get(email)!.displayName)).toBeVisible();
     page.once("dialog", (dialog) => dialog.accept());
-    await page.getByRole("button", { name: "範囲を確認してサブホストにする" }).click();
+    await page.getByRole("button", { name: "範囲を確認してスタッフにする" }).click();
     await expect(page.getByRole("status").filter({ hasText: "追加しました" })).toBeVisible();
   }
   await expect(page.getByText("合成 サブホスト一郎")).toBeVisible();
@@ -278,7 +278,7 @@ test("cohost has operational navigation but no sales, Stripe or member controls"
   await page.goto(`/host/home?providerId=${PROVIDER}`);
   await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "メッセージ", exact: true })).toBeVisible();
   await page.goto(`/host/members?providerId=${PROVIDER}`);
-  await expect(page.getByText("あなたはサブホストです")).toBeVisible();
+  await expect(page.getByText(/スタッフとして、すべての体験/)).toBeVisible();
   await expect(page.getByLabel("登録済みNIHOアカウントのメールアドレス")).toHaveCount(0);
   await expect(page.getByText("売上受取口座")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "売上", exact: true })).toHaveCount(0);

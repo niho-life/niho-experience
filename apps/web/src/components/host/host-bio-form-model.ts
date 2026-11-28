@@ -104,8 +104,8 @@ export function hostBioSaveBody(draft: HostBioDraft, state: HostBioState, consen
 
 /** What the saved state publishes, in the host's words. */
 export function hostBioPublicationNote(state: HostBioState): string {
-  if (state.version === 0) return "ホスト紹介はまだ公開されていません。";
-  if (state.englishConfirmed) return "日本語と英語のホスト紹介を公開しています。";
+  if (state.version === 0) return "紹介文はまだ公開されていません。";
+  if (state.englishConfirmed) return "日本語と英語の紹介文を公開しています。";
   if (state.bioEn !== null) return "日本語を公開しています。英語は現在の日本語に対応していないため、まだ公開されていません。";
   return "日本語を公開しています。英語はまだ公開されていません。";
 }

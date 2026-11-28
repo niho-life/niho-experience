@@ -86,6 +86,7 @@ export async function listExperienceHostProviders(session: ExperienceHostSession
     displayName: membership.displayName,
     memberRole: membership.memberRole,
     actorId: session.hostAccountId,
+    ...(membership.singleMember === undefined ? {} : { singleMember: membership.singleMember }),
   })));
 }
 

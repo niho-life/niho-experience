@@ -221,6 +221,7 @@ export async function loadHostProvidersFresh(): Promise<ProvidersLoad> {
         displayName: provider.displayName,
         memberRole: session.mockScenario === "cohost" && provider.id === "sample-provider-kitchen" ? "COHOST" as const : provider.memberRole,
         actorId: identityResult.data.nihoUserId,
+        singleMember: provider.memberRole === "OWNER" && session.mockScenario !== "cohost",
         kind: provider.kind,
         bio: provider.bio,
         sellerDisclosureUrl: provider.sellerDisclosureUrl,
@@ -247,6 +248,7 @@ export async function loadHostProvidersFresh(): Promise<ProvidersLoad> {
       displayName: member.providerDisplayName,
       memberRole: member.memberRole,
       actorId: identityResult.data.nihoUserId,
+      ...(member.singleMember === undefined ? {} : { singleMember: member.singleMember }),
     })));
     return { status: "ok", actorId: identityResult.data.nihoUserId, providers };
   } catch {

@@ -266,6 +266,33 @@ export class MemberProfileRepository {
     });
   }
 
+  /** Only names and visibility for other current members of the same host. */
+  async listOtherMemberSummaries(ref: MemberProfileRef): Promise<readonly { name: string | null; visible: boolean }[]> {
+    return withTransaction(this.#pool, async (client) => {
+      const parameters = keys(ref);
+      if (/^hst_[0-9a-f]{32}$/.test(ref.memberId)) {
+        const actor = await client.query("SELECT 1 FROM host_accounts WHERE id=$1 AND status='ACTIVE' FOR SHARE", [ref.memberId]);
+        if (!actor.rowCount) throw new StoreAccessDeniedError();
+      }
+      await lockMember(client, ref, "MEMBER");
+      const found = await client.query<DbRow>(
+        `SELECT coalesce(published.name_ja, draft.name_ja) AS name, published.id IS NOT NULL AS visible
+           FROM provider_memberships member
+           LEFT JOIN experience_provider_member_profile_publications published
+             ON published.provider_id=member.provider_id AND published.member_id=member.niho_user_id AND ${VISIBLE_MEMBER_PROFILE}
+           LEFT JOIN experience_provider_member_profiles draft
+             ON draft.provider_id=member.provider_id AND draft.member_id=member.niho_user_id
+          WHERE member.provider_id=$1 AND member.niho_user_id<>$2 AND member.active AND member.role IN ${CURRENT_MEMBER_ROLES}
+            AND (member.niho_user_id !~ '^hst_[0-9a-f]{32}$' OR EXISTS (
+              SELECT 1 FROM host_accounts account WHERE account.id=member.niho_user_id AND account.status='ACTIVE'
+            ))
+          ORDER BY member.role DESC, coalesce(published.name_ja, draft.name_ja) COLLATE "C" NULLS LAST, member.niho_user_id COLLATE "C"`,
+        parameters,
+      );
+      return found.rows.map((row) => ({ name: nullableText(row.name), visible: row.visible === true }));
+    });
+  }
+
   async getAsAdmin(ref: MemberProfileRef): Promise<MemberProfileState> {
     return withTransaction(this.#pool, async (client) => {
       await lockMember(client, ref, "MEMBER");

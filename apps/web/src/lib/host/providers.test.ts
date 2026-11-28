@@ -47,7 +47,7 @@ describe("Experience provider choices", () => {
     expect(providerRoleLabel("OWNER")).toBe("オーナー");
     expect(providerRoleLabel("EDITOR")).toBe("編集者");
     expect(providerRoleLabel("VIEWER")).toBe("閲覧者");
-    expect(providerRoleLabel("COHOST")).toBe("サブホスト");
+    expect(providerRoleLabel("COHOST")).toBe("スタッフ");
     expect(providerRoleLabel(null)).toBeNull();
   });
 });

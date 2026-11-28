@@ -105,7 +105,7 @@ describe("HostSettingsForm's カレンダー", () => {
     }));
     const shown = text(html);
     expect(shown).toContain("販売者表示");
-    expect(shown).toContain("提供者規約 同意済み");
+    expect(shown).toContain("掲載に関する規約 同意済み");
     expect(shown).toContain("売上受取口座 準備済み");
     expect(shown).not.toContain("審査済み");
     expect(shown).not.toContain("審査を申請");

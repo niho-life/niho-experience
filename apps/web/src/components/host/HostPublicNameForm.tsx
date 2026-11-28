@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState } from "react";
+import { useRouter } from "next/navigation";
 import { hostApiPath } from "@/lib/host/api-path";
 import { FieldRow, INPUT, NARROW } from "./fields";
 import { consoleButtonClass } from "./host-ui";
@@ -28,6 +29,7 @@ function sameName(a: Pick<PublicNameState, "publicDisplayName" | "publicDisplayN
 
 export function HostPublicNameForm({ providerId }: { providerId: string }) {
   const id = useId();
+  const router = useRouter();
   const api = hostApiPath(API, providerId);
   const [saved, setSaved] = useState<PublicNameState | null>(null);
   const [ja, setJa] = useState("");
@@ -93,6 +95,7 @@ export function HostPublicNameForm({ providerId }: { providerId: string }) {
       if (!state) { setUnknown(true); setMessage("保存の結果を確認できません。再読込して現在の内容を確認してください。"); return; }
       setSaved(state); setJa(state.publicDisplayName); setEn(state.publicDisplayNameEn ?? ""); setConsented(false);
       setMessage("保存しました。公開中の体験ページと一覧にもすぐ反映されます。予約受付や販売者情報は変わりません。");
+      router.refresh();
     } catch {
       setUnknown(true); setMessage("保存の結果を確認できません。再読込して現在の内容を確認してください。");
     } finally { setBusy(false); }

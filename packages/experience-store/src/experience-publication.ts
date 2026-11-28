@@ -275,6 +275,7 @@ export interface HostAccountSellerProfile extends ExperienceHostSellerProfile {
 }
 
 export interface ExperienceHostProviderMembership extends NihoMappedSellerProfile {
+  readonly singleMember?: boolean;
   readonly memberRole: "OWNER" | "EDITOR";
 }
 
@@ -2156,7 +2157,10 @@ export class ExperiencePublicationRepository {
     assertStoreIdentifier(nihoUserId, "nihoUserId");
     const result = await this.#pool.query<DbRow>(
       `SELECT p.provider_id,p.legacy_provider_id,p.provider_display_name,p.seller_niho_account_ref,
-              p.stripe_connect_account_ref,p.seller_display_name,m.role
+              p.stripe_connect_account_ref,p.seller_display_name,m.role,
+              (SELECT count(*) = 1 FROM provider_memberships team_member
+                WHERE team_member.provider_id=m.provider_id AND team_member.active
+                  AND team_member.niho_user_id !~ '^hst_[0-9a-f]{32}$') AS single_member
          FROM provider_memberships m
          JOIN experience_host_seller_profiles p ON p.provider_id=m.provider_id AND p.legacy_provider_id IS NOT NULL
         WHERE m.member_identity_id=$1 AND m.active=true AND m.role IN ('OWNER','EDITOR')
@@ -2171,6 +2175,7 @@ export class ExperiencePublicationRepository {
       stripeConnectAccountRef: String(row.stripe_connect_account_ref),
       sellerDisplayName: String(row.seller_display_name),
       memberRole: String(row.role) as "OWNER" | "EDITOR",
+      singleMember: row.single_member === true,
     }));
   }
 

@@ -20,11 +20,11 @@ export const FIELD_DISABLED = "disabled:cursor-not-allowed disabled:bg-sand disa
 export const NARROW = "md:max-w-[360px]";
 
 /** One group of settings in its own panel, with its state on the right of the title. */
-export function FieldSection({ id, title, status, children }: { id?: string; title: string; status?: StatusLabel | null; children: ReactNode }) {
+export function FieldSection({ id, title, status, plain = false, children }: { id?: string; title: string; status?: StatusLabel | null; plain?: boolean; children: ReactNode }) {
   const generatedId = useId();
   const headingId = id ?? generatedId;
   return (
-    <section aria-labelledby={headingId} className={`${HOST_SURFACE} p-4 md:px-5 md:py-[18px]`}>
+    <section aria-labelledby={headingId} className={plain ? "border-t border-line pt-4 first:border-t-0 md:pt-5" : `${HOST_SURFACE} p-4 md:px-5 md:py-[18px]`}>
       <div className="mb-3 flex min-h-6 items-center justify-between gap-2.5">
         <SectionTitle id={headingId}>{title}</SectionTitle>
         {status ? <StatusPill status={status} /> : null}
@@ -56,7 +56,7 @@ export function FieldRow({ label, htmlFor, labelId, children }: { label: string;
 
 const KIND_OPTIONS: { value: HostProviderKind; label: string }[] = [
   { value: "INDIVIDUAL", label: "個人" },
-  { value: "BUSINESS", label: "店舗・事業者" },
+  { value: "BUSINESS", label: "団体・お店" },
 ];
 
 /**

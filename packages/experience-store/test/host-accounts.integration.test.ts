@@ -446,16 +446,22 @@ describe("PostgreSQL host accounts (ADR 0003)", { skip: databaseUrl === undefine
       await pool.query(
         `INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES
            ('provider-named', $1, 'EDITOR', true), ('provider-viewer', $1, 'VIEWER', true), ('provider-inactive', $1, 'EDITOR', false),
-           ('provider-other', $2, 'OWNER', true)`,
+           ('provider-other', $2, 'OWNER', true), ('provider-named', $2, 'COHOST', true)`,
         [host, other],
       );
 
       // By name in byte order (COLLATE "C", as listHostProviders): "Zen Kitchen" before "provider-bare".
       assert.deepEqual(await accounts.listProviderMemberships({ hostAccountId: host }), [
-        { providerId: "provider-named", displayName: "Zen Kitchen", memberRole: "EDITOR", legacyProviderId: "legacy-named" },
-        { providerId: "provider-bare", displayName: "provider-bare", memberRole: "OWNER", legacyProviderId: null },
+        { providerId: "provider-named", displayName: "Zen Kitchen", memberRole: "EDITOR", singleMember: false, legacyProviderId: "legacy-named" },
+        { providerId: "provider-bare", displayName: "provider-bare", memberRole: "OWNER", singleMember: true, legacyProviderId: null },
       ]);
-      assert.deepEqual((await accounts.listProviderMemberships({ hostAccountId: other })).map((row) => row.providerId), ["provider-other"]);
+      assert.deepEqual((await accounts.listProviderMemberships({ hostAccountId: other })).map((row) => row.providerId), ["provider-named", "provider-other"]);
+      await pool.query(
+        `INSERT INTO experience_provider_public_profiles
+           (provider_id,public_display_name,provider_kind,consent_version,consented_at,consent_source,consented_by_admin_niho_user_id)
+         VALUES ('provider-bare','A Studio','BUSINESS','public-profile-v1',clock_timestamp(),'ADMIN','adm_synthetic')`,
+      );
+      assert.deepEqual((await accounts.listProviderMemberships({ hostAccountId: host })).map((row) => row.displayName), ["A Studio", "Zen Kitchen"]);
       // A suspended or unknown account opens nothing; a NIHO user ID is not a host account ID.
       await accounts.suspendHostAccount({ actorId: "test-actor", hostAccountId: host, nowUtc: at(MINUTE) });
       assert.deepEqual(await accounts.listProviderMemberships({ hostAccountId: host }), []);

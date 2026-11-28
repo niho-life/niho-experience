@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExperienceProviderMember, ExperienceProviderResolveMemberResponse } from "@niho-experience/api-client/experience-provider-operations";
-import type { HostProviderRole } from "@/lib/host/providers";
+import { providerRoleLabel, type HostProviderRole } from "@/lib/host/providers";
 import { parseTeamInvitationCreated, parseTeamInvitations, parseTeamMutation, parseTeamResolveResult, parseTeamSnapshot, teamMutationMatchesCommand, type TeamInvitationView } from "@/lib/host/team-contract";
 import { FieldSection } from "./fields";
+import { InitialAvatar } from "./ui";
 import { consoleButtonClass } from "./host-ui";
 import { HostTeamAsyncGate } from "./host-team-async";
 
@@ -17,23 +18,59 @@ export type HostTeamMode = "native" | "legacy" | "off";
 const dayJa = (utc: string) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "numeric", day: "numeric" }).format(new Date(utc));
 const INVITATION_STATE_LABEL: Record<TeamInvitationView["state"], string> = { QUEUED: "送信待ち", SENT: "送信済み", OPENED: "相手が開きました" };
 
-/** `invitationsEnabled` (EXPERIENCE_HOST_TEAM_INVITATIONS_ENABLED, #636): the OWNER invites by email instead of finding an account by address. */
-export function HostOperatingTeamPanel({ providerId, role, mode, invitationsEnabled = false }: { providerId: string; role: HostProviderRole | null; mode: HostTeamMode; invitationsEnabled?: boolean }) {
-  if (mode === "native") return <NativeTeamPanel key={`${providerId}:${role ?? "none"}:${invitationsEnabled ? "invite" : "resolve"}`} providerId={providerId} role={role} invitationsEnabled={invitationsEnabled} />;
-  return <LegacyTeamPanel providerId={providerId} role={role} enabled={mode === "legacy"} />;
+type TeamMemberSummary = { id: string; label: string; role: HostProviderRole };
+
+function MemberList({ members, selfId, action }: {
+  members: readonly TeamMemberSummary[];
+  selfId?: string;
+  action?: (memberId: string) => React.ReactNode;
+}) {
+  const showRoles = members.length > 1;
+  return <ul className="divide-y divide-line border-y border-line">
+    {members.map((member) => <li key={member.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2 py-3 md:grid-cols-[minmax(0,1fr)_8rem_7rem_auto]">
+      <div className="flex min-w-0 items-center gap-3">
+        <InitialAvatar name={member.label} />
+        <strong className="min-w-0 break-words">{member.label}{member.id === selfId ? "（あなた）" : ""}</strong>
+      </div>
+      {showRoles ? <>
+        <span className="text-sm text-muted"><span className="sr-only">担当 </span>すべての体験</span>
+        <span className="pl-12 text-sm md:pl-0">{providerRoleLabel(member.role)}</span>
+      </> : null}
+      <div className={showRoles ? "justify-self-end" : "col-start-2 justify-self-end md:col-start-4"}>{action?.(member.id)}</div>
+    </li>)}
+  </ul>;
+}
+
+/** The mode selects the existing membership endpoint. Only owners receive its roster and controls. */
+export function HostOperatingTeamPanel({ providerId, role, mode, self, singleMember, invitationsEnabled = false }: {
+  providerId: string;
+  role: HostProviderRole | null;
+  mode: HostTeamMode;
+  self?: { id: string; label: string };
+  singleMember?: boolean;
+  invitationsEnabled?: boolean;
+}) {
+  if (role === "COHOST") return <p className="border-t border-line py-3 text-sm text-ink-soft">スタッフとして、すべての体験の日程・予約の確認・予約者への返信を担当できます。</p>;
+  if (role !== "OWNER") return null;
+  if (mode === "off") return <div className="space-y-4">
+    {self && singleMember ? <MemberList members={[{ ...self, role }]} selfId={self.id} /> : null}
+    <p className="text-sm text-muted">メンバーの管理は現在利用できません。</p>
+  </div>;
+  if (mode === "native") return <NativeTeamPanel key={`${providerId}:${invitationsEnabled ? "invite" : "resolve"}`} providerId={providerId} invitationsEnabled={invitationsEnabled} selfId={self?.id} />;
+  return <LegacyTeamPanel providerId={providerId} selfId={self?.id} />;
 }
 
 type NativeMember = { readonly hostAccountId: string; readonly role: "OWNER" | "COHOST" | "EDITOR" | "VIEWER"; readonly label: string };
 type PendingCommand = { readonly operation: "add" | "remove"; readonly target: string; readonly commandId: string; readonly expectedRevision: number };
 
-function NativeTeamPanel({ providerId, role, invitationsEnabled }: { providerId: string; role: HostProviderRole | null; invitationsEnabled: boolean }) {
+function NativeTeamPanel({ providerId, invitationsEnabled, selfId }: { providerId: string; invitationsEnabled: boolean; selfId?: string }) {
   const [members, setMembers] = useState<readonly NativeMember[]>([]); const [revision, setRevision] = useState(0);
   const [email, setEmail] = useState(""); const [candidate, setCandidate] = useState<{ hostAccountId: string; label: string } | null>(null);
   const [candidateEmail, setCandidateEmail] = useState(""); const [pending, setPending] = useState<PendingCommand | null>(null);
   const [busy, setBusy] = useState(""); const [error, setError] = useState(""); const [notice, setNotice] = useState(""); const [ended, setEnded] = useState(false);
   const [invitations, setInvitations] = useState<readonly TeamInvitationView[]>([]); const [inviteEmail, setInviteEmail] = useState("");
   const gate = useRef(new HostTeamAsyncGate());
-  const controllers = useRef(new Set<AbortController>()); const root = `/host/api/team/${encodeURIComponent(providerId)}/members`; const invitationsRoot = `/host/api/team/${encodeURIComponent(providerId)}/invitations`; const scopeKey = `${providerId}:${role ?? "none"}`;
+  const controllers = useRef(new Set<AbortController>()); const root = `/host/api/team/${encodeURIComponent(providerId)}/members`; const invitationsRoot = `/host/api/team/${encodeURIComponent(providerId)}/invitations`; const scopeKey = providerId;
 
   const clearPrivate = useCallback(() => { setMembers([]); setCandidate(null); setCandidateEmail(""); setEmail(""); setPending(null); setBusy(""); setInvitations([]); setInviteEmail(""); }, []);
   const endAccess = useCallback((message: string) => {
@@ -47,13 +84,13 @@ function NativeTeamPanel({ providerId, role, invitationsEnabled }: { providerId:
       const response = await fetch(root, { cache: "no-store", signal: controller.signal });
       if (!gate.current.current(token) || token.scope !== expectedScope) return false;
       if (!response.ok) {
-        if (response.status === 401 || response.status === 403) endAccess(response.status === 401 ? "ログインの有効期限が切れました。" : "チームを管理する権限が終了しています。");
-        throw new Error(response.status === 401 ? "ログインの有効期限が切れました。" : response.status === 403 ? "チームを管理する権限が終了しています。" : "運営チームを読み込めませんでした。");
+        if (response.status === 401 || response.status === 403) endAccess(response.status === 401 ? "ログインの有効期限が切れました。" : "メンバーを管理する権限が終了しています。");
+        throw new Error(response.status === 401 ? "ログインの有効期限が切れました。" : response.status === 403 ? "メンバーを管理する権限が終了しています。" : "メンバーを読み込めませんでした。");
       }
       const value: unknown = await response.json();
       if (!gate.current.current(token) || token.scope !== expectedScope) return false;
       const parsed = parseTeamSnapshot(value);
-      if (!parsed) throw new Error("運営チームの応答を確認できませんでした。再読込してください。");
+      if (!parsed) throw new Error("メンバーの応答を確認できませんでした。再読込してください。");
       setMembers(parsed.members); setRevision(parsed.teamRevision); return true;
     } finally { window.clearTimeout(timeout); controllers.current.delete(controller); }
   }, [endAccess, root, scopeKey]);
@@ -64,8 +101,8 @@ function NativeTeamPanel({ providerId, role, invitationsEnabled }: { providerId:
       const response = await fetch(invitationsRoot, { cache: "no-store", signal: controller.signal });
       if (!gate.current.current(token) || token.scope !== expectedScope) return false;
       if (!response.ok) {
-        if (response.status === 401 || response.status === 403 || response.status === 404) endAccess(response.status === 401 ? "ログインの有効期限が切れました。" : "チームを管理する権限が終了しています。");
-        throw new Error(response.status === 401 ? "ログインの有効期限が切れました。" : response.status === 403 || response.status === 404 ? "チームを管理する権限が終了しています。" : "招待中の一覧を読み込めませんでした。");
+        if (response.status === 401 || response.status === 403 || response.status === 404) endAccess(response.status === 401 ? "ログインの有効期限が切れました。" : "メンバーを管理する権限が終了しています。");
+        throw new Error(response.status === 401 ? "ログインの有効期限が切れました。" : response.status === 403 || response.status === 404 ? "メンバーを管理する権限が終了しています。" : "招待中の一覧を読み込めませんでした。");
       }
       const value: unknown = await response.json();
       if (!gate.current.current(token) || token.scope !== expectedScope) return false;
@@ -79,16 +116,13 @@ function NativeTeamPanel({ providerId, role, invitationsEnabled }: { providerId:
     const requests = gate.current;
     const activeControllers = controllers.current;
     requests.activate(scopeKey);
-    if (role === "OWNER") void load(scopeKey).catch((reason) => { if (requests.active(scopeKey)) setError(teamError(reason, "運営チームを読み込めませんでした。再読込してください。")); });
-    if (role === "OWNER" && invitationsEnabled) void loadInvitations(scopeKey).catch((reason) => { if (requests.active(scopeKey)) setError(teamError(reason, "招待中の一覧を読み込めませんでした。再読込してください。")); });
+    void load(scopeKey).catch((reason) => { if (requests.active(scopeKey)) setError(teamError(reason, "メンバーを読み込めませんでした。再読込してください。")); });
+    if (invitationsEnabled) void loadInvitations(scopeKey).catch((reason) => { if (requests.active(scopeKey)) setError(teamError(reason, "招待中の一覧を読み込めませんでした。再読込してください。")); });
     return () => {
       requests.deactivate();
       for (const controller of activeControllers) controller.abort(); activeControllers.clear();
     };
-  }, [invitationsEnabled, load, loadInvitations, role, scopeKey]);
-
-  if (role === "COHOST") return <FieldSection id="settings-team" title="運営チーム"><div className="p-4"><p className="font-extrabold">あなたは共同ホストです</p><p className="mt-1 text-sm text-ink-soft">開催枠、予約の参照、予約者への返信を担当できます。本文・料金・販売者情報・受取口座・売上・手数料同意・公開と停止・取消と返金・チーム・通知設定はオーナー専用です。</p></div></FieldSection>;
-  if (role !== "OWNER") return null;
+  }, [invitationsEnabled, load, loadInvitations, scopeKey]);
 
   async function resolve(event: React.FormEvent) {
     event.preventDefault(); if (pending) return;
@@ -117,12 +151,12 @@ function NativeTeamPanel({ providerId, role, invitationsEnabled }: { providerId:
     try {
       const response = await fetch(`${root}/${encodeURIComponent(command.target)}`, { method: command.operation === "add" ? "PUT" : "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ commandId: command.commandId, expectedRevision: command.expectedRevision }), signal: controller.signal });
       if (!gate.current.current(token) || token.scope !== expectedScope) return;
-      if (response.status === 401 || response.status === 403) { endAccess("チームを管理する権限が終了しています。"); throw new Error("チームを管理する権限が終了しています。"); }
+      if (response.status === 401 || response.status === 403) { endAccess("メンバーを管理する権限が終了しています。"); throw new Error("メンバーを管理する権限が終了しています。"); }
       if (response.status === 409) {
         setPending(null);
         await load(expectedScope);
         if (!gate.current.current(token) || token.scope !== expectedScope) return;
-        throw new Error("チームが変更されました。再読込した内容を確認してください。");
+        throw new Error("メンバーが変更されました。再読込した内容を確認してください。");
       }
       if (response.status === 400 || response.status === 404) {
         setPending(null);
@@ -137,25 +171,25 @@ function NativeTeamPanel({ providerId, role, invitationsEnabled }: { providerId:
       }
       gate.current.invalidate("list"); gate.current.invalidate("resolve");
       setMembers(parsed.members); setRevision(parsed.teamRevision); setPending(null); setCandidate(null); setCandidateEmail(""); setEmail("");
-      setNotice(command.operation === "add" ? "共同ホストを追加しました。" : "共同ホストを外しました。");
+      setNotice(command.operation === "add" ? "スタッフを追加しました。" : "スタッフを外しました。");
     } catch (reason) { if (gate.current.current(token)) setError(teamError(reason, "変更結果を確認できません。同じ操作を再送してください。")); }
     finally { window.clearTimeout(timeout); controllers.current.delete(controller); if (gate.current.current(token)) setBusy(""); }
   }
 
   function add() {
     if (!candidate || candidateEmail !== email.trim() || pending || busy) return;
-    if (!window.confirm("共同ホストは開催枠・予約者情報・返信を扱えます。本文・料金・金融・公開・取消返金・設定は扱えません。追加しますか？")) return;
+    if (!window.confirm("スタッフは開催枠・予約者情報・返信を扱えます。本文・料金・金融・公開・取消返金・設定は扱えません。追加しますか？")) return;
     void sendCommand({ operation: "add", target: candidate.hostAccountId, commandId: crypto.randomUUID(), expectedRevision: revision });
   }
   function remove(member: NativeMember) {
-    if (member.role !== "COHOST" || pending || busy || !window.confirm("この共同ホストの当該提供者へのアクセスを外しますか？")) return;
+    if (member.role !== "COHOST" || pending || busy || !window.confirm("このスタッフをメンバーから外しますか？")) return;
     void sendCommand({ operation: "remove", target: member.hostAccountId, commandId: crypto.randomUUID(), expectedRevision: revision });
   }
 
   async function invite(event: React.FormEvent) {
     event.preventDefault(); if (busy || pending) return;
     const submitted = inviteEmail.trim(); if (submitted === "") return;
-    if (!window.confirm("共同ホストは開催枠・予約者情報・返信を扱えます。本文・料金・金融・公開・取消返金・設定は扱えません。招待しますか？")) return;
+    if (!window.confirm("スタッフは開催枠・予約者情報・返信を扱えます。本文・料金・金融・公開・取消返金・設定は扱えません。招待しますか？")) return;
     const token = gate.current.begin("invitations"); const expectedScope = scopeKey; const controller = new AbortController(); controllers.current.add(controller); const timeout = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
     setBusy("invite"); setError(""); setNotice("");
     try {
@@ -211,7 +245,7 @@ function NativeTeamPanel({ providerId, role, invitationsEnabled }: { providerId:
           <p className="font-extrabold">招待中</p>
           <ul className="mt-2 space-y-2">
             {invitations.map((item) => (
-              <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sand p-3">
+              <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line py-3">
                 <span><strong>{item.email}</strong><span className="ml-2 text-xs text-muted">{INVITATION_STATE_LABEL[item.state]}</span><span className="ml-2 text-xs text-muted">{dayJa(item.expiresAt)} まで</span></span>
                 <button type="button" disabled={Boolean(busy) || pending !== null} onClick={() => void revokeInvitation(item)} className={consoleButtonClass("secondary", "sm")}>取り消す</button>
               </li>
@@ -222,35 +256,33 @@ function NativeTeamPanel({ providerId, role, invitationsEnabled }: { providerId:
     </div>
   );
 
-  if (ended) return <FieldSection id="settings-team" title="運営チーム"><p role="alert" className="m-4 rounded-xl bg-danger-pale p-3 text-danger">{error || "チームを管理する権限が終了しています。"}</p></FieldSection>;
-  return <FieldSection id="settings-team" title="運営チーム"><div className="space-y-4 p-4"><div><p className="font-extrabold">この提供者の運営メンバー</p><p className="mt-1 text-sm text-ink-soft">共同ホストは開催枠・予約の参照・予約者への返信を担当します。本文・料金・販売者情報・受取口座・売上・手数料同意・公開/停止・取消返金・チーム・通知はオーナー専用です。編集者と商品限定オペレーターの権限は変わりません。</p></div>{error ? <p role="alert" className="rounded-xl bg-danger-pale p-3 text-danger">{error}</p> : null}{notice ? <p role="status" className="rounded-xl bg-leaf-pale p-3 text-moss">{notice}</p> : null}{pending ? <p className="rounded-xl bg-warn-pale p-3 text-sm">結果が不明です。他の操作は行わず、同じ操作だけを再送してください。<button type="button" disabled={Boolean(busy)} onClick={() => void sendCommand(pending)} className={`${consoleButtonClass("secondary", "sm")} ml-2`}>同じ操作を再送</button></p> : null}<ul className="space-y-2">{members.map((member) => <li key={member.hostAccountId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sand p-3"><span><strong>{member.label}</strong><span className="ml-2 text-xs text-muted">{member.role === "OWNER" ? "オーナー" : member.role === "COHOST" ? "共同ホスト" : member.role === "EDITOR" ? "編集者" : "閲覧者"}</span></span>{member.role === "COHOST" ? <button type="button" disabled={Boolean(busy) || pending !== null} onClick={() => remove(member)} className={consoleButtonClass("secondary", "sm")}>外す</button> : null}</li>)}</ul>{invitationsEnabled ? <><p className="font-extrabold">メンバーを招待</p>{inviteSection}</> : <><form onSubmit={resolve} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"><label className="font-extrabold">相手のメールアドレス<input type="email" required maxLength={254} autoComplete="off" value={email} disabled={pending !== null} onChange={(event) => { gate.current.invalidate("resolve"); if (busy === "resolve") setBusy(""); setEmail(event.target.value); setCandidate(null); setCandidateEmail(""); setError(""); }} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3" /></label><button disabled={Boolean(busy) || pending !== null} className={`${consoleButtonClass("secondary")} self-end`}>{busy === "resolve" ? "確認中…" : "アカウントを確認"}</button></form>{candidate ? <div className="rounded-xl border border-line-strong p-4"><p className="font-extrabold">{candidate.label}</p><p className="mt-1 text-sm text-ink-soft">確認したアドレス: {candidateEmail}</p><p className="mt-1 text-sm text-ink-soft">共同ホストとして、開催枠・予約者情報・返信を担当できるようにします。</p><button type="button" disabled={Boolean(busy) || pending !== null || candidateEmail !== email.trim()} onClick={add} className={`${consoleButtonClass("primary")} mt-3`}>範囲を確認して共同ホストにする</button></div> : null}<p className="text-xs text-muted">追加できるのは、NIHO への登録が済んでいる人です。この画面からメールは送られません（確認は1時間に12回まで）。</p></>}</div></FieldSection>;
+  if (ended) return <FieldSection id="settings-team" title="メンバー" plain><p role="alert" className="m-4 rounded-xl bg-danger-pale p-3 text-danger">{error || "メンバーを管理する権限が終了しています。"}</p></FieldSection>;
+  return <FieldSection id="settings-team" title="メンバー" plain><div className="space-y-4">{error ? <p role="alert" className="rounded-xl bg-danger-pale p-3 text-danger">{error}</p> : null}{notice ? <p role="status" className="rounded-xl bg-leaf-pale p-3 text-moss">{notice}</p> : null}{pending ? <p className="rounded-xl bg-warn-pale p-3 text-sm">結果が不明です。他の操作は行わず、同じ操作だけを再送してください。<button type="button" disabled={Boolean(busy)} onClick={() => void sendCommand(pending)} className={`${consoleButtonClass("secondary", "sm")} ml-2`}>同じ操作を再送</button></p> : null}<MemberList members={members.map(({ hostAccountId, label, role }) => ({ id: hostAccountId, label, role }))} selfId={selfId} action={(id) => {
+    const member = members.find((item) => item.hostAccountId === id);
+    return member?.role === "COHOST" ? <button type="button" disabled={Boolean(busy) || pending !== null} onClick={() => remove(member)} className={consoleButtonClass("secondary", "sm")}>外す</button> : null;
+  }} />{invitationsEnabled ? <><p className="font-extrabold">メンバーを招待</p>{inviteSection}</> : <><form onSubmit={resolve} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"><label className="font-extrabold">相手のメールアドレス<input type="email" required maxLength={254} autoComplete="off" value={email} disabled={pending !== null} onChange={(event) => { gate.current.invalidate("resolve"); if (busy === "resolve") setBusy(""); setEmail(event.target.value); setCandidate(null); setCandidateEmail(""); setError(""); }} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3" /></label><button disabled={Boolean(busy) || pending !== null} className={`${consoleButtonClass("secondary")} self-end`}>{busy === "resolve" ? "確認中…" : "アカウントを確認"}</button></form>{candidate ? <div className="rounded-xl border border-line-strong p-4"><p className="font-extrabold">{candidate.label}</p><p className="mt-1 text-sm text-ink-soft">確認したアドレス: {candidateEmail}</p><p className="mt-1 text-sm text-ink-soft">スタッフとして、開催枠・予約者情報・返信を担当できるようにします。</p><button type="button" disabled={Boolean(busy) || pending !== null || candidateEmail !== email.trim()} onClick={add} className={`${consoleButtonClass("primary")} mt-3`}>範囲を確認してスタッフにする</button></div> : null}<p className="text-xs text-muted">追加できるのは、NIHO への登録が済んでいる人です。この画面からメールは送られません（確認は1時間に12回まで）。</p></>}</div></FieldSection>;
 }
 
-function LegacyTeamPanel({ providerId, role, enabled }: { providerId: string; role: HostProviderRole | null; enabled: boolean }) {
+function LegacyTeamPanel({ providerId, selfId }: { providerId: string; selfId?: string }) {
   const [members, setMembers] = useState<ExperienceProviderMember[]>([]); const [email, setEmail] = useState("");
   const [candidate, setCandidate] = useState<ExperienceProviderResolveMemberResponse["candidate"] | null>(null);
   const [candidateEmail, setCandidateEmail] = useState(""); const [busy, setBusy] = useState(""); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
   const [ended, setEnded] = useState(false);
   const lookup = useRef(0); const root = `/host/api/provider-operations/${encodeURIComponent(providerId)}/members`;
   const load = useCallback(async () => {
-    if (role !== "OWNER" || !enabled) return;
     const response = await fetch(root, { cache: "no-store" });
     if (!response.ok) {
       if (response.status === 401 || response.status === 403 || response.status === 404) { setMembers([]); setCandidate(null); setEnded(true); }
-      throw new Error(response.status === 401 ? "ログインの有効期限が切れました。" : response.status === 404 || response.status === 403 ? "チームを管理する権限が終了しています。" : "運営チームを読み込めませんでした。");
+      throw new Error(response.status === 401 ? "ログインの有効期限が切れました。" : response.status === 404 || response.status === 403 ? "メンバーを管理する権限が終了しています。" : "メンバーを読み込めませんでした。");
     }
     const value = await response.json() as { members: ExperienceProviderMember[] }; setMembers(value.members);
-  }, [enabled, role, root]);
+  }, [root]);
   useEffect(() => {
     const version = ++lookup.current;
     let active = true;
-    queueMicrotask(() => { if (active) void load().catch((reason) => { if (active && version === lookup.current) setError(reason instanceof Error ? reason.message : "運営チームを読み込めませんでした。"); }); });
+    queueMicrotask(() => { if (active) void load().catch((reason) => { if (active && version === lookup.current) setError(reason instanceof Error ? reason.message : "メンバーを読み込めませんでした。"); }); });
     return () => { active = false; lookup.current += 1; };
   }, [load, providerId]);
-
-  if (role === "COHOST") return <FieldSection id="settings-team" title="運営チーム"><div className="p-4"><p className="font-extrabold">あなたはサブホストです</p><p className="mt-1 text-sm text-ink-soft">この提供者のすべての体験・開催条件・予約対応・予約者への返信を担当できます。販売者名義、Stripe・売上受取、法的同意、メンバー管理はオーナーが行います。</p></div></FieldSection>;
-  if (role !== "OWNER") return null;
-  if (!enabled) return <FieldSection id="settings-team" title="運営チーム"><p className="p-4 text-ink-soft">サブホスト管理は現在利用できません。</p></FieldSection>;
 
   async function resolve(event: React.FormEvent) {
     event.preventDefault(); const submitted = email.trim(); const version = ++lookup.current; setBusy("resolve"); setError(""); setNotice(""); setCandidate(null); setCandidateEmail("");
@@ -259,16 +291,19 @@ function LegacyTeamPanel({ providerId, role, enabled }: { providerId: string; ro
   }
   async function add() {
     if (!candidate || candidateEmail !== email.trim() || busy) return; setBusy(`add:${candidate.userId}`); setError(""); setNotice("");
-    if (!window.confirm(`${candidate.displayName}をサブホストにしますか？ この提供者のすべての体験・予約・予約者情報を継続して扱えるようになります。`)) { setBusy(""); return; }
-    try { const response = await fetch(`${root}/${encodeURIComponent(candidate.userId)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "COHOST" }) }); if (!response.ok) { if (response.status === 401 || response.status === 403 || response.status === 404) setEnded(true); throw new Error(response.status === 401 ? "ログインの有効期限が切れました。" : response.status === 404 || response.status === 403 ? "権限または候補の状態が変わりました。現在のチームを確認してください。" : "サブホストを追加できませんでした。"); } await load(); setCandidate(null); setCandidateEmail(""); setEmail(""); setNotice("現在の運営チームにサブホストを追加しました。"); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "サブホストを追加できませんでした。"); } finally { setBusy(""); }
+    if (!window.confirm(`${candidate.displayName}をスタッフにしますか？ このホストのすべての体験・予約・予約者情報を継続して扱えるようになります。`)) { setBusy(""); return; }
+    try { const response = await fetch(`${root}/${encodeURIComponent(candidate.userId)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ role: "COHOST" }) }); if (!response.ok) { if (response.status === 401 || response.status === 403 || response.status === 404) setEnded(true); throw new Error(response.status === 401 ? "ログインの有効期限が切れました。" : response.status === 404 || response.status === 403 ? "権限または候補の状態が変わりました。現在のメンバーを確認してください。" : "スタッフを追加できませんでした。"); } await load(); setCandidate(null); setCandidateEmail(""); setEmail(""); setNotice("現在のメンバーにスタッフを追加しました。"); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "スタッフを追加できませんでした。"); } finally { setBusy(""); }
   }
   async function remove(member: ExperienceProviderMember) {
-    if (member.role !== "COHOST" || busy || !window.confirm(`${member.displayName}をサブホストから外しますか？ この提供者の体験・予約・予約者情報へアクセスできなくなります。`)) return;
+    if (member.role !== "COHOST" || busy || !window.confirm(`${member.displayName}をスタッフから外しますか？ このホストの体験・予約・予約者情報へアクセスできなくなります。`)) return;
     setBusy(`remove:${member.userId}`); setError(""); setNotice("");
-    try { const response = await fetch(`${root}/${encodeURIComponent(member.userId)}`, { method: "DELETE" }); if (!response.ok && response.status !== 204) { if (response.status === 401 || response.status === 403 || response.status === 404) setEnded(true); throw new Error(response.status === 401 ? "ログインの有効期限が切れました。" : response.status === 404 || response.status === 403 ? "権限またはメンバーの状態が変わりました。現在のチームを確認してください。" : "サブホストを外せませんでした。"); } await load(); setNotice("現在の運営チームからサブホストを外しました。"); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : "サブホストを外せませんでした。"); } finally { setBusy(""); }
+    try { const response = await fetch(`${root}/${encodeURIComponent(member.userId)}`, { method: "DELETE" }); if (!response.ok && response.status !== 204) { if (response.status === 401 || response.status === 403 || response.status === 404) setEnded(true); throw new Error(response.status === 401 ? "ログインの有効期限が切れました。" : response.status === 404 || response.status === 403 ? "権限またはメンバーの状態が変わりました。現在のメンバーを確認してください。" : "スタッフを外せませんでした。"); } await load(); setNotice("現在のメンバーからスタッフを外しました。"); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : "スタッフを外せませんでした。"); } finally { setBusy(""); }
   }
-  if (ended) return <FieldSection id="settings-team" title="運営チーム"><p role="alert" className="m-4 rounded-xl bg-danger-pale p-3 text-danger">{error || "チームを管理する権限が終了しています。"}</p></FieldSection>;
-  return <FieldSection id="settings-team" title="運営チーム"><div className="space-y-4 p-4"><div><p className="font-extrabold">この提供者の運営メンバー</p><p className="mt-1 text-sm text-ink-soft">サブホストの権限はこの提供者の全体に適用され、すべての体験と予約を操作できます。販売者・法的同意・Stripe・売上受取・メンバー管理はオーナー専用です。</p></div>{error ? <p role="alert" className="rounded-xl bg-danger-pale p-3 text-danger">{error}</p> : null}{notice ? <p role="status" className="rounded-xl bg-leaf-pale p-3 text-moss">{notice}</p> : null}<ul className="space-y-2">{members.map((member) => <li key={member.userId} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sand p-3"><span><strong>{member.displayName}</strong><span className="ml-2 text-xs text-muted">{member.role === "OWNER" ? "オーナー" : member.role === "COHOST" ? "サブホスト" : "編集者"}</span></span>{member.role === "COHOST" ? <button type="button" disabled={Boolean(busy)} onClick={() => void remove(member)} className={consoleButtonClass("secondary", "sm")}>外す</button> : null}</li>)}</ul><form onSubmit={resolve} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"><label className="font-extrabold">登録済みNIHOアカウントのメールアドレス<input type="email" required maxLength={320} autoComplete="off" value={email} onChange={(event) => { lookup.current += 1; setBusy(""); setEmail(event.target.value); setCandidate(null); setCandidateEmail(""); setError(""); }} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3" /></label><button disabled={Boolean(busy)} className={`${consoleButtonClass("secondary")} self-end`}>{busy === "resolve" ? "確認中…" : "アカウントを確認"}</button></form>{candidate ? <div className="rounded-xl border border-line-strong p-4"><p className="font-extrabold">{candidate.displayName}</p><p className="mt-1 text-sm text-ink-soft">この方をサブホストにすると、この提供者のすべての体験・開催条件・予約、予約者情報と返信を継続して担当できます。</p><button type="button" disabled={Boolean(busy) || candidateEmail !== email.trim()} onClick={() => void add()} className={`${consoleButtonClass("primary")} mt-3`}>{busy.startsWith("add:") ? "追加中…" : "範囲を確認してサブホストにする"}</button></div> : null}<p className="text-xs text-muted">招待メールは送りません。既に登録済みのアカウントだけを完全一致で確認します。</p></div></FieldSection>;
+  if (ended) return <FieldSection id="settings-team" title="メンバー" plain><p role="alert" className="m-4 rounded-xl bg-danger-pale p-3 text-danger">{error || "メンバーを管理する権限が終了しています。"}</p></FieldSection>;
+  return <FieldSection id="settings-team" title="メンバー" plain><div className="space-y-4">{error ? <p role="alert" className="rounded-xl bg-danger-pale p-3 text-danger">{error}</p> : null}{notice ? <p role="status" className="rounded-xl bg-leaf-pale p-3 text-moss">{notice}</p> : null}<MemberList members={members.map(({ userId, displayName, role }) => ({ id: userId, label: displayName, role }))} selfId={selfId} action={(id) => {
+    const member = members.find((item) => item.userId === id);
+    return member?.role === "COHOST" ? <button type="button" disabled={Boolean(busy)} onClick={() => void remove(member)} className={consoleButtonClass("secondary", "sm")}>外す</button> : null;
+  }} /><form onSubmit={resolve} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]"><label className="font-extrabold">登録済みNIHOアカウントのメールアドレス<input type="email" required maxLength={320} autoComplete="off" value={email} onChange={(event) => { lookup.current += 1; setBusy(""); setEmail(event.target.value); setCandidate(null); setCandidateEmail(""); setError(""); }} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3" /></label><button disabled={Boolean(busy)} className={`${consoleButtonClass("secondary")} self-end`}>{busy === "resolve" ? "確認中…" : "アカウントを確認"}</button></form>{candidate ? <div className="rounded-xl border border-line-strong p-4"><p className="font-extrabold">{candidate.displayName}</p><p className="mt-1 text-sm text-ink-soft">この方をスタッフにすると、このホストのすべての体験・開催条件・予約、予約者情報と返信を継続して担当できます。</p><button type="button" disabled={Boolean(busy) || candidateEmail !== email.trim()} onClick={() => void add()} className={`${consoleButtonClass("primary")} mt-3`}>{busy.startsWith("add:") ? "追加中…" : "範囲を確認してスタッフにする"}</button></div> : null}<p className="text-xs text-muted">招待メールは送りません。既に登録済みのアカウントだけを完全一致で確認します。</p></div></FieldSection>;
 }

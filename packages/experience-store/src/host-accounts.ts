@@ -102,9 +102,11 @@ export type HostAccountChange = "CHANGED" | "UNCHANGED";
 /** A provider the /host console may open for a host account (its active OWNER, COHOST or EDITOR membership). */
 export interface HostAccountProviderMembership {
   readonly providerId: string;
-  /** The provider's name from its seller profile when Admin/ops registered one; otherwise the provider ID. */
+  /** The host's public name, with the legacy seller profile and provider ID as fallbacks. */
   readonly displayName: string;
   readonly memberRole: "OWNER" | "COHOST" | "EDITOR";
+  /** Only whether the workspace is single-member; never exposes the team roster. */
+  readonly singleMember?: boolean;
   /** NIHO's legacy Connect lookup key of a registered seller profile; null without one (not needed to sign in). */
   readonly legacyProviderId: string | null;
 }
@@ -389,12 +391,20 @@ export class HostAccounts {
   async listProviderMemberships(input: { readonly hostAccountId: string }): Promise<readonly HostAccountProviderMembership[]> {
     const account = hostAccountId(input?.hostAccountId);
     const found = await this.#pool.query<DbRow>(
-      `SELECT m.provider_id, m.role, p.provider_display_name, p.legacy_provider_id
+      `SELECT m.provider_id, m.role, p.legacy_provider_id,
+              coalesce(nullif(btrim(public_profile.public_display_name), ''), nullif(btrim(p.provider_display_name), ''), m.provider_id) COLLATE "C" AS provider_display_name,
+              (SELECT count(*) = 1
+                 FROM provider_memberships team_member
+                 JOIN host_accounts team_account ON team_account.id=team_member.member_identity_id AND team_account.status='ACTIVE'
+                WHERE team_member.provider_id=m.provider_id AND team_member.active
+                  AND team_member.member_identity_id ~ '^hst_[0-9a-f]{32}$'
+                  AND team_member.role IN ('OWNER','COHOST','EDITOR','VIEWER')) AS single_member
          FROM provider_memberships m
          JOIN host_accounts a ON a.id = m.member_identity_id AND a.status = 'ACTIVE'
          LEFT JOIN experience_host_seller_profiles p ON p.provider_id = m.provider_id
+         LEFT JOIN experience_provider_public_profiles public_profile ON public_profile.provider_id = m.provider_id
         WHERE m.member_identity_id = $1 AND m.active AND m.role IN ('OWNER', 'COHOST', 'EDITOR')
-        ORDER BY COALESCE(p.provider_display_name, m.provider_id) COLLATE "C", m.provider_id COLLATE "C"`,
+        ORDER BY provider_display_name, m.provider_id COLLATE "C"`,
       [account],
     );
     return found.rows.map((row) => {
@@ -407,6 +417,7 @@ export class HostAccounts {
         providerId,
         displayName: typeof name === "string" && name.trim() !== "" ? name : providerId,
         memberRole: role,
+        singleMember: row.single_member === true,
         legacyProviderId: typeof legacy === "string" && legacy !== "" ? legacy : null,
       };
     });

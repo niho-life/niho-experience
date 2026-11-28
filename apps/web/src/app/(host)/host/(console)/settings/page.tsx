@@ -6,7 +6,6 @@ import { AccountPanel } from "@/components/host/HostAccountPanel";
 import { HostNotificationAddress } from "@/components/host/HostNotificationAddress";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { HostSettingsForm } from "@/components/host/HostSettingsForm";
-import { HostPublicNameForm } from "@/components/host/HostPublicNameForm";
 import type { HostSettingsSection } from "@/lib/host/settings-navigation";
 import { HostSettingsIndex } from "@/components/host/HostSettingsIndex";
 import { HostSupportSettingsPanel } from "@/components/host/HostSupportSettingsPanel";
@@ -21,13 +20,13 @@ import { loadExperiencePayout } from "@/host/payout-account-server";
 import { NOTIFICATION_ADDRESS_TEXT, previewNotificationAddress } from "@/host/notification-address";
 import { loadNotificationAddress } from "@/host/notification-address-server";
 import { config } from "@/lib/config";
-import { providerHostBioRepository } from "@/lib/experience/store-server";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { nihoAccount } from "@/lib/host/niho-account-row-server";
-import { HOST_ACCOUNT_PATH, HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
 import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSectionOrNull } from "@/lib/host/settings-navigation";
 import type { HostSession } from "@/lib/host/session";
 import { isHostMock } from "@/lib/host/server";
+import { nihoIdOrNull } from "@/lib/host/providers";
 
 export const metadata: Metadata = { title: "設定" };
 
@@ -84,7 +83,9 @@ async function loadAccountPayout(session: HostSession, provider: Parameters<type
 export default async function HostSettingsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   // 設定 › チーム / この端末 / ログイン情報 moved (old bookmarks, and the fragments of the old sections, land here first).
-  const forwardTo = hostSettingsForwardPath(query);
+  const forwardTo = query.section === "provider" && !isHostMock()
+    ? withProvider(HOST_PROFILE_PATH, nihoIdOrNull(query.providerId))
+    : hostSettingsForwardPath(query);
   if (forwardTo) redirect(forwardTo);
   const context = await hostPageContext(query);
   if (!context) return null;
@@ -104,7 +105,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
       <HostPageBody>
         <PageHead title={`${provider.displayName} の設定`} />
         <p className="-mt-1.5 mb-3.5 text-ink-soft md:mb-[18px]">
-          この提供者に関わる設定です。あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="font-bold text-moss underline underline-offset-4">アカウント設定</Link>」にあります。
+          このホストの設定です。あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="font-bold text-moss underline underline-offset-4">アカウント</Link>」にあります。
         </p>
         <HostSettingsIndex
           providerId={provider.id}
@@ -131,18 +132,6 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const payoutPanel = accountPayout
     ? <HostPayoutAccountPanel providerId={provider.id} load={accountPayout.experience} notice={payoutOutcome ? PAYOUT_CONSENT_OUTCOMES[payoutOutcome] : null} />
     : undefined;
-  const bioEnabled = !isHostMock() && config.experienceHostPublicationApiEnabled && !providerNotFound;
-  const showBio = bioEnabled && (section === "all" || section === "provider") && (provider.memberRole === "OWNER" || provider.memberRole === "COHOST");
-  const hostBio = showBio
-    ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, actorId: provider.actorId })
-      .then(({ state }) => state).catch(() => "unavailable" as const) ?? "unavailable"
-    : null;
-  const publicNameEditor = provider.memberRole === "OWNER" && session.kind === "experience"
-    && config.experienceHostPublicationApiEnabled && config.apiMode === "http" && !providerNotFound
-    ? <HostPublicNameForm providerId={provider.id} />
-    : <FieldRow label="掲載名" labelId="settings-public-name">
-      <p className="min-h-10 py-2 text-sm text-ink-soft">{provider.memberRole === "OWNER" ? "NIHO アカウントでログインすると掲載名を編集できます。" : "掲載名はオーナーが管理します。"}</p>
-    </FieldRow>;
   // Provider-wide only: the person's own settings (login, device, address) are at /host/account, the team at /host/members.
   const showAccountSection = (part: HostSettingsSection) => section === "all" || section === part;
   const accountContent = <div className="grid gap-3.5">
@@ -169,9 +158,6 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
         preview={isHostMock()}
         notificationAddress={notificationAddress}
         payoutPanel={payoutPanel}
-        hostBio={hostBio}
-        hostBioHref={bioEnabled && provider.memberRole === "OWNER" ? withProvider("/host/profile", provider.id) : null}
-        publicNameEditor={publicNameEditor}
         account={accountContent}
       />
     </HostPageBody>
