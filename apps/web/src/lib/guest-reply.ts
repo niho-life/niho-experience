@@ -18,7 +18,7 @@ export function tokenFromFragment(hash: string): string | null {
 }
 
 export interface ReplyLinkMessage {
-  from: "guest" | "host";
+  from: "guest" | "host" | "support";
   atUtc: string;
   body: string;
 }
@@ -40,7 +40,7 @@ const isText = (value: unknown, max: number): value is string => typeof value ==
 const isInstant = (value: unknown): value is string => typeof value === "string" && value.length <= 40 && Number.isFinite(Date.parse(value));
 
 function isMessage(value: unknown): value is ReplyLinkMessage {
-  return isObject(value) && (value.from === "guest" || value.from === "host") && isInstant(value.atUtc) && isText(value.body, 4000);
+  return isObject(value) && (value.from === "guest" || value.from === "host" || value.from === "support") && isInstant(value.atUtc) && isText(value.body, 4000);
 }
 
 /** The open route's `{ link }`, only in its closed shape. */

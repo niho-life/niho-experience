@@ -223,7 +223,7 @@ export interface GuestQuestionReplyLink {
   readonly guestName: string;
   /** The language the guest wrote in: a Japanese guest reads the page, and the host's words, in Japanese. */
   readonly language: GuestQuestionLanguage;
-  readonly messages: readonly { readonly from: "guest" | "host"; readonly atUtc: string; readonly body: string }[];
+  readonly messages: readonly { readonly from: "guest" | "host" | "support"; readonly atUtc: string; readonly body: string }[];
   readonly expiresAtUtc: string;
 }
 
@@ -1154,7 +1154,7 @@ export class GuestQuestionRepository {
       // The host's English, or for a guest who wrote in Japanese the Japanese the host wrote (the English when they wrote
       // none), as the email did. The Japanese of an English-writing guest's thread is for the host console.
       messages: messages.rows.map((message) => ({
-        from: message.author === "HOST" ? "host" : "guest",
+        from: message.author === "SUPPORT" ? "support" : message.author === "HOST" ? "host" : "guest",
         atUtc: isoValue(message, "created_at"),
         body: japanese && message.author === "HOST" && typeof message.body_ja === "string" && message.body_ja !== "" ? message.body_ja : String(message.body),
       })),

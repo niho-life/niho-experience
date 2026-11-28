@@ -25,7 +25,7 @@ function Conversation({ link }: { link: ReplyLinkView }) {
     <ol aria-label={ja ? "やりとり" : "Your conversation"} className="mt-6 flex flex-col gap-3.5">
       {link.messages.map((message, index) => {
         const mine = message.from === "guest";
-        const who = mine ? (ja ? "あなた" : "You") : link.hostDisplayName;
+        const who = mine ? (ja ? "あなた" : "You") : message.from === "support" ? (ja ? "NIHO事務局" : "NIHO Support") : link.hostDisplayName;
         return (
           <li key={`${message.atUtc}-${index}`} className={`flex flex-col ${mine ? "items-end" : "items-start"}`}>
             <div className={`max-w-[88%] rounded-2xl px-4 py-3 [overflow-wrap:anywhere] ${mine ? "rounded-tr-md bg-leaf-pale" : "rounded-tl-md bg-sand"}`}>

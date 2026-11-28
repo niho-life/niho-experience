@@ -144,6 +144,11 @@ describe("pre-booking questions on NIHO support", { skip }, () => {
       await assert.rejects(office.replyToQuestion(ADMIN, thread.id, { commandId, message: "Another answer" }), StoreConflictError);
       assert.deepEqual(await office.inbox(), []);
       assert.equal((await pool.query("SELECT delivery_status FROM guest_question_messages WHERE author='SUPPORT'")).rows[0]?.delivery_status, "PENDING", "queued for the guest's mail");
+      const [delivery] = await questions.claimReplyDeliveries({ limit: 1, leaseSeconds: 30, linkTtlDays: 7 });
+      assert.equal(delivery?.kind, "QUESTION");
+      assert.deepEqual((await questions.openReplyLink(delivery.replyToken))?.messages.map(({ from, body }) => ({ from, body })), [
+        { from: "guest", body: "Is there a vegetarian option?" }, { from: "support", body: "Yes, we can." },
+      ]);
 
       // A later plan switch does not move a thread that already exists: its handler is fixed (migration 0102).
       await assert.rejects(pool.query("UPDATE guest_question_threads SET handler='HOST' WHERE id=$1", [thread.id]), /fixed when it is created/);

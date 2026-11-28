@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import type { SupportActor } from "./booking-cancellations.ts";
 import { StoreConflictError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
+import { lockProviderInventory } from "./inventory.ts";
 import { requireMembership } from "./repository.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { nihoSupportSnapshotSql } from "./sales-kind.ts";
@@ -127,6 +128,10 @@ function commandFromRow(row: DbRow): SupportPayoutCommand {
 const COMMAND_COLUMNS = `id::text AS id, statement_id::text AS statement_id, provider_id, to_char(payout_month,'YYYY-MM-DD') AS payout_month, amount, destination_account_ref,
   transfer_group, idempotency_key`;
 
+const MONTH_BOOKINGS = `b.provider_id = $1 AND ${nihoSupportSnapshotSql("b.seller_snapshot")}
+  AND b.status IN ('CONFIRMED', 'CANCELLED', 'PAYMENT_REVIEW')
+  AND (b.occurrence_snapshot->>'localDate')::date >= $2::date AND (b.occurrence_snapshot->>'localDate')::date < $3::date`;
+
 /** The NIHOサポート 15% bookings of the provider held in the month, with the facts a line needs. Read inside the statement's lock. */
 async function monthFacts(client: Pick<PoolClient, "query">, providerId: string, month: string): Promise<{ facts: BookingPayoutFacts[]; localDates: Map<string, string>; publicIds: Map<string, string> }> {
   const found = await client.query<DbRow>(
@@ -140,9 +145,7 @@ async function monthFacts(client: Pick<PoolClient, "query">, providerId: string,
             EXISTS (SELECT 1 FROM booking_refunds r WHERE r.provider_id = b.provider_id AND r.booking_id = b.id AND r.status = 'FAILED' AND r.closed_at IS NULL) AS refund_failed,
             EXISTS (SELECT 1 FROM managed_booking_disputes d WHERE d.provider_id = b.provider_id AND d.booking_id = b.id AND d.status IN ('NEEDS_RESPONSE', 'UNDER_REVIEW')) AS dispute_open
        FROM bookings b
-      WHERE b.provider_id = $1 AND ${nihoSupportSnapshotSql("b.seller_snapshot")}
-        AND b.status IN ('CONFIRMED', 'CANCELLED', 'PAYMENT_REVIEW')
-        AND (b.occurrence_snapshot->>'localDate')::date >= $2::date AND (b.occurrence_snapshot->>'localDate')::date < $3::date
+      WHERE ${MONTH_BOOKINGS}
       ORDER BY b.id`,
     [providerId, month, nextMonth(month)],
   );
@@ -298,8 +301,24 @@ export class SupportPayoutStatements {
         return { command: commandFromRow(existing.rows[0]), transfer: transferFromRow(transfer.rows[0]!), replayed: true };
       }
       if (row.status !== "READY" || num(row.version, "version") !== input.expectedVersion) throw new StoreConflictError("The statement is not READY at this version.");
+      await lockProviderInventory(client, providerId);
+      const monthArgs = [providerId, month, nextMonth(month)];
+      await client.query(`SELECT b.id FROM bookings b WHERE ${MONTH_BOOKINGS} ORDER BY b.id FOR NO KEY UPDATE OF b`, monthArgs);
+      await client.query(`SELECT r.id FROM booking_refunds r JOIN bookings b ON b.provider_id=r.provider_id AND b.id=r.booking_id
+        WHERE ${MONTH_BOOKINGS} ORDER BY r.id FOR SHARE OF r`, monthArgs);
       const account = await payoutAccount(client, providerId);
       if (!account.exists || !account.ready || account.ref === null) throw new StoreConflictError("The host has no ready payout account.");
+      const { facts, localDates, publicIds } = await monthFacts(client, providerId, month);
+      const computed = monthStatement(facts, account);
+      const saved = await this.#lines(client, String(row.id));
+      const current = new Map(computed.lines.map((line) => [publicIds.get(line.bookingId), { ...line, localDate: localDates.get(line.bookingId) }]));
+      if (!computed.payable || saved.length !== current.size || saved.some((line) => {
+        const refreshed = current.get(line.publicBookingId);
+        return !refreshed || refreshed.localDate !== line.localDate || refreshed.capturedYen !== line.capturedYen
+          || refreshed.refundedYen !== line.refundedYen || refreshed.lostDisputeYen !== line.lostDisputeYen;
+      }) || computed.totals.hostYen !== num(row.host_amount, "host_amount")) {
+        throw new StoreConflictError("The bookings changed after the statement was calculated.");
+      }
       const id = input.commandId.toLowerCase();
       const inserted = await client.query<DbRow>(
         `INSERT INTO experience_support_payout_commands

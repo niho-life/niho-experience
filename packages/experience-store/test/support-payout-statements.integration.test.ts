@@ -176,6 +176,31 @@ describe("a host's month of NIHOサポート 15%", { skip }, () => {
 });
 
 describe("the send command, the transfer and the arrival", { skip }, () => {
+  it("refuses to freeze a statement when a refund was requested or succeeded after calculation", async () => {
+    await withDb(async (pool) => {
+      const { actor, draft, rule, hostAccountId } = await setup(pool);
+      await payoutAccount(pool, actor.providerId, hostAccountId);
+      const booking = await paidBooking(pool, draft.slug, rule.id, 3, "refund-after-review@example.test");
+      const month = payoutMonthOf(await localDateOf(pool, booking.publicBookingId));
+      const statements = new SupportPayoutStatements(pool);
+      const before = await statements.calculate(actor.providerId, month, LATER);
+      const cancellations = new BookingCancellations(pool);
+      const refund = { kind: "PARTIAL" as const, amount: 2_000 };
+      const preview = await cancellations.previewSupportOperation(ADMIN, { action: "CANCEL", publicBookingId: booking.publicBookingId, refund });
+      const cancellation = await cancellations.cancelAsSupport(ADMIN, booking.publicBookingId, {
+        commandId: randomUUID(), expectedSnapshot: preview.expectedSnapshot, reason: "GUEST_REQUEST", refund,
+      });
+      const send = () => statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: before.version });
+      await assert.rejects(send(), /bookings changed after the statement was calculated/);
+      await cancellations.recordRefundSubmission(cancellation.refunds[0]!.refundId, { kind: "accepted", stripeRefundRef: "re_SupportRefundAfterReview", status: "succeeded" });
+      await assert.rejects(send(), /bookings changed after the statement was calculated/);
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM experience_support_payout_commands")).rows[0]?.n, 0);
+      const recalculated = await statements.calculate(actor.providerId, month, LATER);
+      const refreshed = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: recalculated.version });
+      assert.equal(refreshed.command.amountYen, 6_800);
+    });
+  });
+
   it("is one immutable command per host and month, answered again for the same statement, and takes only a READY statement at its version", async () => {
     await withDb(async (pool) => {
       const { actor, draft, rule, hostAccountId } = await setup(pool);
