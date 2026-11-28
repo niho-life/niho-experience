@@ -97,7 +97,7 @@ describe("NOTIFICATION_ADDRESS_REQUIRED (#708)", { skip }, () => {
       const { publications, draft } = await readyDraft(pool, owner, "address-walk");
       await pool.query("INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ($1,'sign-in@example.test',clock_timestamp())", [owner.actorId]);
       assert.deepEqual(await pageBlockers(publications, owner, draft.id), []);
-      await pool.query("UPDATE host_notification_addresses SET login_email=NULL, login_email_at=NULL, override_email='chosen@example.test', override_confirmed_at=clock_timestamp() WHERE host_account_id=$1", [owner.actorId]);
+      await pool.query("UPDATE host_notification_addresses SET login_email=NULL, login_email_at=NULL, override_email='chosen@example.test', override_confirmed_at=clock_timestamp() WHERE host_identity_id=$1", [owner.actorId]);
       assert.deepEqual(await pageBlockers(publications, owner, draft.id), [], "a confirmed choice counts without a sign-in address");
       const state = await publications.publishPage(owner, draft.id, { expectedDraftVersion: draft.version, expectedStateVersion: null, checks: CHECKS });
       assert.ok(state.currentPublicationId !== null);
@@ -108,10 +108,10 @@ describe("NOTIFICATION_ADDRESS_REQUIRED (#708)", { skip }, () => {
     await withDb(async (pool) => {
       const owner = await ownerWithoutAddress(pool);
       const { publications, draft } = await readyDraft(pool, owner, "unusable-address-walk");
-      await pool.query("INSERT INTO host_notification_addresses (host_account_id,login_email,login_email_at) VALUES ('editor-synthetic','editor@example.test',clock_timestamp())");
+      await pool.query("INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ('editor-synthetic','editor@example.test',clock_timestamp())");
       await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ($1,'editor-synthetic','EDITOR')", [PROVIDER]);
       assert.deepEqual(await pageBlockers(publications, owner, draft.id), [REQUIRED], "only an OWNER's address is the host's");
-      await pool.query("INSERT INTO host_notification_addresses (host_account_id,login_email,login_email_at) VALUES ($1,'owner@example.test',clock_timestamp())", [owner.actorId]);
+      await pool.query("INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ($1,'owner@example.test',clock_timestamp())", [owner.actorId]);
       assert.deepEqual(await pageBlockers(publications, owner, draft.id), []);
       const missing = async () => { const client = await pool.connect(); try { return await ownerMailDestinationMissing(client, PROVIDER); } finally { client.release(); } };
       assert.equal(await missing(), false);
@@ -135,9 +135,9 @@ describe("NOTIFICATION_ADDRESS_REQUIRED (#708)", { skip }, () => {
     await withDb(async (pool) => {
       const owner = await ownerWithoutAddress(pool);
       const { publications, draft } = await readyDraft(pool, owner, "already-public-walk");
-      await pool.query("INSERT INTO host_notification_addresses (host_account_id,login_email,login_email_at) VALUES ($1,'owner@example.test',clock_timestamp())", [owner.actorId]);
+      await pool.query("INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ($1,'owner@example.test',clock_timestamp())", [owner.actorId]);
       const state = await publications.publishPage(owner, draft.id, { expectedDraftVersion: draft.version, expectedStateVersion: null, checks: CHECKS });
-      await pool.query("DELETE FROM host_notification_addresses WHERE host_account_id=$1", [owner.actorId]);
+      await pool.query("DELETE FROM host_notification_addresses WHERE host_identity_id=$1", [owner.actorId]);
       assert.ok(await publications.getPublicBySlug(draft.slug), "the public page stays");
       assert.equal((await publications.getState(owner, draft.id))?.version, state.version);
       await assert.rejects(

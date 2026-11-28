@@ -178,7 +178,11 @@ BEGIN
     ALTER TABLE guide_articles ALTER COLUMN creator_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE guide_publications ADD COLUMN published_by_actor_id text;
+  -- The migration transaction holds the table lock, so no application write can run while
+  -- the immutable snapshot guard is temporarily disabled for this compatibility backfill.
+  ALTER TABLE guide_publications DISABLE TRIGGER guide_publications_protect_snapshot;
   UPDATE guide_publications SET published_by_actor_id = published_by_niho_user_id;
+  ALTER TABLE guide_publications ENABLE TRIGGER guide_publications_protect_snapshot;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'guide_publications'::regclass AND attname = 'published_by_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -518,7 +522,11 @@ BEGIN
     ALTER TABLE experience_people_listings ALTER COLUMN updated_by_admin_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE experience_product_booking_events ADD COLUMN actor_id text;
+  -- Backfill only the new alias column. The prior event values stay unchanged, and the
+  -- append-only guard is restored before this transaction can commit.
+  ALTER TABLE experience_product_booking_events DISABLE TRIGGER experience_product_booking_events_no_update;
   UPDATE experience_product_booking_events SET actor_id = actor_niho_user_id;
+  ALTER TABLE experience_product_booking_events ENABLE TRIGGER experience_product_booking_events_no_update;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'experience_product_booking_events'::regclass AND attname = 'actor_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -526,7 +534,9 @@ BEGIN
     ALTER TABLE experience_product_booking_events ALTER COLUMN actor_id SET NOT NULL;
   END IF;
   ALTER TABLE experience_provider_operations_events ADD COLUMN actor_id text;
+  ALTER TABLE experience_provider_operations_events DISABLE TRIGGER experience_provider_operations_events_no_update;
   UPDATE experience_provider_operations_events SET actor_id = actor_niho_user_id;
+  ALTER TABLE experience_provider_operations_events ENABLE TRIGGER experience_provider_operations_events_no_update;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'experience_provider_operations_events'::regclass AND attname = 'actor_niho_user_id' AND attnotnull AND NOT attisdropped

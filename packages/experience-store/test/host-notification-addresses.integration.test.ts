@@ -243,12 +243,12 @@ describe("PostgreSQL host notification addresses (#194)", { skip: databaseUrl ==
       // Access ends: the operator whose grant was revoked, an EDITOR who left, an expired grant. An invitation's sign-in waits a day.
       await addresses.recordLogin({ hostIdentityId: "invitee", verifiedEmail: "invitee@example.test", invitation: true });
       await pool.query("UPDATE provider_memberships SET active=false WHERE member_identity_id='editor-a'");
-      await pool.query("UPDATE product_operator_grants SET granted_at=granted_at - interval '1 day', expires_at=clock_timestamp() - interval '1 minute' WHERE host_account_id='operator-solo'");
+      await pool.query("UPDATE product_operator_grants SET granted_at=granted_at - interval '1 day', expires_at=clock_timestamp() - interval '1 minute' WHERE operator_identity_id='operator-solo'");
       const purged = await addresses.purge({ limit: 50 });
       assert.equal(purged, 3);
-      const kept = (await pool.query("SELECT host_identity_id FROM host_notification_addresses ORDER BY host_identity_id")).rows.map((row) => row.host_account_id);
+      const kept = (await pool.query("SELECT host_identity_id FROM host_notification_addresses ORDER BY host_identity_id")).rows.map((row) => row.host_identity_id);
       assert.deepEqual(kept, ["invitee", "owner-a", "owner-b"]);
-      await pool.query("UPDATE host_notification_addresses SET access_grace_until=clock_timestamp() - interval '1 second' WHERE host_account_id='invitee'");
+      await pool.query("UPDATE host_notification_addresses SET access_grace_until=clock_timestamp() - interval '1 second' WHERE host_identity_id='invitee'");
       assert.equal(await addresses.purge(), 1);
       assert.equal(await addresses.purge(), 0);
       await assert.rejects(() => addresses.purge({ limit: 0 }), StoreValidationError);
