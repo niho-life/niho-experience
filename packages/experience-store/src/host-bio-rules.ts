@@ -8,8 +8,8 @@ import { StoreValidationError } from "./errors.ts";
 
 /** Characters (Unicode code points, as PostgreSQL char_length counts them). */
 export const HOST_BIO_LIMITS = Object.freeze({ ja: 600, en: 1500 });
-/** The wording the OWNER agrees to on the host form. A new wording needs a new version. */
-export const HOST_BIO_CONSENT_VERSION = "host-bio-consent-v1";
+/** Version of the OWNER's save-and-publish action recorded with each save. */
+export const HOST_BIO_CONSENT_VERSION = "host-bio-save-publishes-v2";
 
 /** Control characters other than LF (normalization turns CR into LF first). C1 controls are rejected too. */
 const CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/;

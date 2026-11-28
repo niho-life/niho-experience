@@ -21,8 +21,6 @@ export type HostBioLoad = { readonly hostBio: HostBioState; readonly consentVers
 export type HostBioDraft = {
   readonly bioJa: string;
   readonly bioEn: string;
-  /** 「英語を確認しました」. Only a checked, valid English text is sent and published. */
-  readonly englishChecked: boolean;
 };
 
 type JsonObject = Record<string, unknown>;
@@ -49,26 +47,24 @@ export function parseHostBioLoad(value: unknown): HostBioLoad | null {
   return hostBio ? { hostBio, consentVersion: value.consentVersion } : null;
 }
 
-/** The form's starting text: the saved bio, with the English check only while the saved English is published. */
+/** The form's starting text: the last saved Japanese and English. */
 export function draftFromState(state: HostBioState): HostBioDraft {
-  return { bioJa: state.bioJa ?? "", bioEn: state.bioEn ?? "", englishChecked: state.englishConfirmed };
+  return { bioJa: state.bioJa ?? "", bioEn: state.bioEn ?? "" };
 }
 
-/** A changed Japanese text takes the English confirmation away: the English must be checked again. */
+/** Update the host's Japanese draft. Saving is the explicit publication action for both fields. */
 export function withJapanese(draft: HostBioDraft, bioJa: string): HostBioDraft {
-  return bioJa === draft.bioJa ? draft : { ...draft, bioJa, englishChecked: false };
+  return bioJa === draft.bioJa ? draft : { ...draft, bioJa };
 }
 
-/** English that can be confirmed: not empty, no control characters, within the limit. */
-export const englishCheckable = (bioEn: string): boolean => hostBioTextIssue(normalizeHostBioText(bioEn), "en") === null;
-
-/**
- * An edited English text. English that cannot be confirmed (emptied, too long, control characters) cannot stay
- * confirmed either: the check box is shown unchecked and disabled for such a text while Save would stay blocked by the
- * hidden confirmation, so the host could not save a Japanese-only bio.
- */
+/** Update the optional English draft. */
 export function withEnglish(draft: HostBioDraft, bioEn: string): HostBioDraft {
-  return bioEn === draft.bioEn ? draft : { ...draft, bioEn, englishChecked: draft.englishChecked && englishCheckable(bioEn) };
+  return bioEn === draft.bioEn ? draft : { ...draft, bioEn };
+}
+
+/** Whether either edited field differs from the last loaded value. */
+export function hostBioDraftHasChanges(draft: HostBioDraft, state: HostBioState): boolean {
+  return draft.bioJa !== (state.bioJa ?? "") || draft.bioEn !== (state.bioEn ?? "");
 }
 
 export type HostBioCount = { readonly length: number; readonly limit: number; readonly remaining: number; readonly over: boolean };
@@ -88,19 +84,19 @@ export function hostBioFieldError(text: string, locale: "ja" | "en"): string | n
   return null;
 }
 
-export const englishSendable = (draft: HostBioDraft): boolean => draft.englishChecked && hostBioTextIssue(normalizeHostBioText(draft.bioEn), "en") === null;
-
-export function canSaveHostBio(draft: HostBioDraft, consented: boolean, locked: boolean): boolean {
-  if (locked || !consented) return false;
+export function canSaveHostBio(draft: HostBioDraft, locked: boolean): boolean {
+  if (locked) return false;
   if (hostBioTextIssue(normalizeHostBioText(draft.bioJa), "ja") !== null) return false;
-  return !draft.englishChecked || englishSendable(draft);
+  const english = normalizeHostBioText(draft.bioEn);
+  return english.length === 0 || hostBioTextIssue(english, "en") === null;
 }
 
-/** The PUT body. English is sent only when the host checked it; otherwise no English is published. */
+/** The PUT body. Saving publishes the non-empty text currently shown in each field. */
 export function hostBioSaveBody(draft: HostBioDraft, state: HostBioState, consentVersion: string) {
+  const normalizedEnglish = normalizeHostBioText(draft.bioEn);
   return {
     bioJa: draft.bioJa,
-    bioEn: englishSendable(draft) ? draft.bioEn : null,
+    bioEn: normalizedEnglish.length > 0 ? draft.bioEn : null,
     expectedVersion: state.version === 0 ? null : state.version,
     consentVersion,
   };
@@ -110,7 +106,7 @@ export function hostBioSaveBody(draft: HostBioDraft, state: HostBioState, consen
 export function hostBioPublicationNote(state: HostBioState): string {
   if (state.version === 0) return "ホスト紹介はまだ公開されていません。";
   if (state.englishConfirmed) return "日本語と英語のホスト紹介を公開しています。";
-  if (state.bioEn !== null) return "日本語を公開しています。英語は日本語の変更後に確認されていないため、まだ公開されていません。";
+  if (state.bioEn !== null) return "日本語を公開しています。英語は現在の日本語に対応していないため、まだ公開されていません。";
   return "日本語を公開しています。英語はまだ公開されていません。";
 }
 
@@ -147,8 +143,9 @@ export function hostBioTranslationOutcome(status: number, value: unknown): HostB
 /** After an unknown result, the re-read tells whether the host's text was saved. */
 export function savedMatchesDraft(state: HostBioState, draft: HostBioDraft): boolean {
   if (state.bioJa !== normalizeHostBioText(draft.bioJa)) return false;
-  const english = englishSendable(draft) ? normalizeHostBioText(draft.bioEn) : null;
-  return english === null ? state.bioEn === null : state.englishConfirmed && state.bioEn === english;
+  const normalizedEnglish = normalizeHostBioText(draft.bioEn);
+  if (normalizedEnglish.length === 0) return state.bioEn === null && !state.englishConfirmed;
+  return state.englishConfirmed && state.bioEn === normalizedEnglish;
 }
 
 /** The request whose result is unknown: a save (PUT) or a withdrawal (DELETE). */
