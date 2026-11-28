@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
-import { HOST_EXPERIENCES_PATH, HOST_SHARED_QUERY } from "@/lib/host/routes";
+import { HOST_EXPERIENCES_PATH, HOST_PROFILE_PATH, HOST_SHARED_QUERY, withProvider } from "@/lib/host/routes";
 import { clearSharedPhoto, holdSharedPhoto, markSharedPhotoMissed, sharedPhotoState, subscribeSharedPhoto, takeSharedPhotoFromWorker } from "@/lib/host/shared-photo";
 import { consoleButtonClass } from "./host-ui";
 
@@ -39,17 +39,21 @@ export function HostSharedPhotoReceiver({ enabled }: { enabled: boolean }) {
 export function HostSharedPhotoNotice() {
   const { photo, missed } = useSharedPhoto();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   if (!photo && !missed) return null;
   const onExperiences = pathname === HOST_EXPERIENCES_PATH || pathname.startsWith(`${HOST_EXPERIENCES_PATH}/`);
+  const onProfile = pathname === HOST_PROFILE_PATH;
+  const profileHref = withProvider(HOST_PROFILE_PATH, searchParams.get("providerId"));
   return (
     <div role="status" className={BOX}>
       {photo ? (
-        <p>共有された写真「<span className="[overflow-wrap:anywhere]">{photo.name}</span>」を受け取りました。写真を追加する体験の編集画面で「この写真を使う」を押してください。</p>
+        <p>共有された写真「<span className="[overflow-wrap:anywhere]">{photo.name}</span>」を受け取りました。体験の写真に使う場合は体験の編集画面で、ホストの写真・ロゴに使う場合はプロフィールで「この写真を使う」を押してください。</p>
       ) : (
         <p>共有された写真を受け取れませんでした。もう一度、写真アプリの共有から「体験ホスト」を選んでください。</p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         {photo && !onExperiences ? <Link href={HOST_EXPERIENCES_PATH} className={consoleButtonClass("secondary", "sm")}>体験を開く</Link> : null}
+        {photo && !onProfile ? <Link href={profileHref} className={consoleButtonClass("secondary", "sm")}>プロフィールを開く</Link> : null}
         <button type="button" className={consoleButtonClass("secondary", "sm")} onClick={clearSharedPhoto}>{photo ? "この写真を使わない" : "閉じる"}</button>
       </div>
     </div>
