@@ -142,6 +142,7 @@ export interface GuestCancellationInput {
   readonly choice: "FULL_REFUND" | "POLICY_CANCEL" | "REQUEST";
   /** The free cancellation deadline the page showed (GuestBookingView.freeCancellationUntilUtc); null when none. */
   readonly shownDeadlineUtc: string | null;
+  readonly independentRequestsToHost?: true;
 }
 
 export interface HostCancellationInput {
@@ -392,6 +393,7 @@ interface LockedBooking {
   readonly managed20: boolean;
   /** NIHOサポート 15% (#507): cancelling and refunding it is the office's, never the host's. From the booking's own snapshot. */
   readonly nihoSupport: boolean;
+  readonly independent10: boolean;
   readonly stripePaymentRef: string | null;
   readonly party: number;
   readonly title: string;
@@ -437,6 +439,7 @@ function lockedFromRow(row: DbRow): LockedBooking {
     chargeMode: seller.chargeMode === "PLATFORM" ? "PLATFORM" : "CONNECT_DIRECT",
     managed20: seller.chargeMode === "PLATFORM" && seller.salesPlan === "MANAGED_20",
     nihoSupport: salesKindOf(seller as SalesKindInput) === "NIHO_SUPPORT_15",
+    independent10: seller.chargeMode === "CONNECT_DIRECT" && seller.salesPlan === "INDEPENDENT_10" && seller.feeBasisPoints === 1000,
     stripePaymentRef: typeof row.stripe_payment_ref === "string" ? row.stripe_payment_ref : null,
     party: amount(row.party, "party"),
     title: text(row.public_title, "public_title"),
@@ -1059,6 +1062,7 @@ export class BookingCancellations {
         return done("CANCELLED", refund ? [refund] : []);
       }
       if (free) return done("CHANGED");
+      if (input.independentRequestsToHost === true && booking.independent10) return done("NOT_CANCELLABLE");
       if (booking.endUtc <= booking.nowUtc) return done("NOT_CANCELLABLE");
       // One request per booking: an open one is the answer again, and one support declined is not asked again here.
       const existing = await client.query<DbRow>(

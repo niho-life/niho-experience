@@ -53,5 +53,5 @@ export default async function GuestBookingPage({ params, searchParams }: { param
       changeable = false;
     }
   }
-  return <GuestBookingDetails booking={booking} now={new Date()} conversation={conversation} translationNotice={translationNoticeShown(config)} changeable={changeable} />;
+  return <GuestBookingDetails booking={booking} now={new Date()} conversation={conversation} translationNotice={translationNoticeShown(config)} changeable={changeable} independentRequestsToHost={config.nihoSupportSalesEnabled} />;
 }

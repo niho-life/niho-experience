@@ -409,6 +409,26 @@ describe("PostgreSQL booking cancellations and refunds (#285 slice 7)", { skip: 
     }, "NONE");
   });
 
+  it("keeps discretionary cancellation requests for Independent sales with the host", async () => {
+    await withSchema(async (context) => {
+      const { pool, cancellations } = context;
+      const made = await paid(context);
+      await pool.query("ALTER TABLE bookings DISABLE TRIGGER bookings_protect_snapshots");
+      await pool.query(
+        `UPDATE bookings SET seller_snapshot=seller_snapshot ||
+           '{"chargeMode":"CONNECT_DIRECT","salesPlan":"INDEPENDENT_10","sellerParty":"PROVIDER","feeBasisPoints":1000}'::jsonb
+          WHERE public_booking_id=$1::uuid`, [made.publicBookingId],
+      );
+      await pool.query("ALTER TABLE bookings ENABLE TRIGGER bookings_protect_snapshots");
+      const session = await sessionFor(context, made.publicBookingId);
+      const result = await cancellations.cancelAsGuest(session, made.publicBookingId, {
+        commandId: randomUUID(), choice: "REQUEST", shownDeadlineUtc: null, independentRequestsToHost: true,
+      });
+      assert.equal(result?.outcome, "NOT_CANCELLABLE");
+      assert.equal((await pool.query("SELECT count(*)::int AS total FROM booking_cancellation_requests")).rows[0]?.total, 0);
+    }, "NONE");
+  });
+
   it("lets only one of concurrent cancellations happen and never refunds twice", async () => {
     await withSchema(async (context) => {
       const { pool, cancellations } = context;

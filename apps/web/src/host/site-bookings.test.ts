@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { refundedFeeShare, type HostGuestBooking } from "@niho-experience/experience-store";
+import { HostBookingDetail } from "@/components/host/HostBookingDetail";
 import { bookingActions, bookingGroups, bookingRequestRows, bookingsHref, bookingStateRows, bookingStatusLabel, matchesBookingFilter, refundedFeeShareYen, siteFeeBreakdown } from "./bookings";
 import { mergeSiteBookings, mergeSiteExperiences, SITE_BOOKING_EMBED_CHANNEL, SITE_BOOKING_ERASED_TEXT, siteBooking, siteBookingExperiences, siteCancellationLines } from "./site-bookings";
 
@@ -95,7 +98,7 @@ describe("siteBooking", () => {
       refundedYen: 0,
       timeline: [{ at: "2026-10-31T12:04", text: "申込" }, { at: "2026-10-31T12:06", text: "支払い" }],
       site: {
-        fee: { amountYen: 1000, percent: 10, supportEnabled: false }, payoutYen: 9000, cancellationPolicy: "FREE_UNTIL_24H",
+        timeZone: "Asia/Tokyo", fee: { amountYen: 1000, percent: 10, supportEnabled: false }, payoutYen: 9000, cancellationPolicy: "FREE_UNTIL_24H",
         cancellation: { by: null, reason: null, note: null, refundedYen: 0, refundPendingYen: 0, refundFailed: false, requested: false },
       },
     });
@@ -113,7 +116,7 @@ describe("siteBooking", () => {
 
     const erased = siteBooking({ ...STORED, guest: null, platformFee: null, cancellationPolicy: null, paidAtUtc: null, childCount: 0, childUnitAmount: null });
     expect({ guest: erased.guest, note: erased.note, answers: erased.answers, site: erased.site, timeline: erased.timeline.length }).toEqual({
-      guest: SITE_BOOKING_ERASED_TEXT, note: "", answers: [], site: { fee: null, payoutYen: 9000, cancellationPolicy: null, cancellation: { by: null, reason: null, note: null, refundedYen: 0, refundPendingYen: 0, refundFailed: false, requested: false } }, timeline: 1,
+      guest: SITE_BOOKING_ERASED_TEXT, note: "", answers: [], site: { timeZone: "Asia/Tokyo", fee: null, payoutYen: 9000, cancellationPolicy: null, cancellation: { by: null, reason: null, note: null, refundedYen: 0, refundPendingYen: 0, refundFailed: false, requested: false } }, timeline: 1,
     });
   });
 
@@ -143,14 +146,22 @@ describe("siteBooking", () => {
 
   it("shares only support action, outcome, and time with the host", () => {
     const booking = siteBooking({ ...STORED, supportHistory: [
+      { type: "SUPPORT_ACTION", action: "SUPPORT_CHANGE", outcome: "OK", occurredAtUtc: "2026-11-01T00:00:30.000Z" },
       { type: "SUPPORT_ACTION", action: "SUPPORT_APPROVE", outcome: "CANCELLED", occurredAtUtc: "2026-11-01T00:00:00.000Z" },
       { type: "GUEST_CONTACT_SENT", action: null, outcome: null, occurredAtUtc: "2026-11-01T00:01:00.000Z" },
     ] });
     expect(booking.site?.supportHistory).toEqual([
+      { at: "2026-11-01T09:00", text: "予約日の変更 · 変更しました" },
       { at: "2026-11-01T09:00", text: "取消依頼の承認・返金 · 予約を取り消しました" },
       { at: "2026-11-01T09:01", text: "NIHOサポートから予約者へ連絡" },
     ]);
     expect(JSON.stringify(booking.site?.supportHistory)).not.toMatch(/admin|memo|commandId|Private/);
+  });
+
+  it("carries only the booking-time operator kind into the host UI", () => {
+    expect(siteBooking({ ...STORED, salesKind: "INDEPENDENT_10" }).site).toMatchObject({ salesKind: "INDEPENDENT_10", timeZone: "Asia/Tokyo" });
+    expect(siteBooking({ ...STORED, salesKind: "NIHO_SUPPORT_15" }).site).toMatchObject({ salesKind: "NIHO_SUPPORT_15", timeZone: "Asia/Tokyo" });
+    expect(siteBooking(STORED).site).not.toHaveProperty("salesKind");
   });
 
   it("adds the cancellation policy to 申込内容 (the fee is 料金・精算状況), and no refund total to 状態", () => {
@@ -212,6 +223,36 @@ describe("siteBooking", () => {
     expect(matchesBookingFilter(review, "past", "2026-11-06")).toBe(true);
     const [group] = bookingGroups([confirmed, review], siteBookingExperiences([STORED]), { filter: "upcoming", experienceId: null }, "2026-11-01");
     expect({ seats: group?.seats, bookings: group?.bookings.length }).toEqual({ seats: "3名", bookings: 2 });
+  });
+});
+
+describe("HostBookingDetail operator boundaries", () => {
+  const render = (stored: HostGuestBooking, endpoint?: string) => renderToStaticMarkup(createElement(HostBookingDetail, {
+    booking: siteBooking(stored), experienceTitle: stored.productTitle, today: "2026-11-01", headingId: "booking-heading", notice: "",
+    conversation: { href: "/host/messages?booking=sample", last: null }, providerId: "sample-provider",
+    supportPreview: false, supportHistoryEnabled: false, feeSummaryEnabled: false, translateEnabled: false,
+    bookingChangeEndpoint: endpoint, onApprove: () => undefined, onDecline: () => undefined, onCancel: () => undefined,
+    onSiteCancel: () => undefined,
+  }));
+
+  it("lets an exact independent booking change date without replacing the normal detail panels", () => {
+    const html = render({ ...STORED, salesKind: "INDEPENDENT_10" }, "/host/api/bookings/change?providerId=sample-provider");
+    expect(html).toContain("予約日を変更する");
+    expect(html).toContain("人数と料金を変えずに変更します");
+    expect(html).toContain("申込内容");
+    expect(html).toContain("メッセージを送る");
+  });
+
+  it("keeps a NIHO-support booking practical and historical, with direct controls owned by the office", () => {
+    const html = render({ ...STORED, salesKind: "NIHO_SUPPORT_15", supportHistory: [
+      { type: "SUPPORT_ACTION", action: "SUPPORT_CHANGE", outcome: "OK", occurredAtUtc: "2026-11-01T00:00:00.000Z" },
+    ] }, "/host/api/bookings/change?providerId=sample-provider");
+    expect(html).toContain("この予約のメッセージ、日付変更、取消・返金はNIHO事務局が対応します");
+    expect(html).toContain("予約日の変更 · 変更しました");
+    expect(html).toContain("申込内容");
+    expect(html).not.toContain("予約日を変更する");
+    expect(html).not.toContain("メッセージを送る");
+    expect(html).not.toContain("取り消して全額を返金する");
   });
 });
 
