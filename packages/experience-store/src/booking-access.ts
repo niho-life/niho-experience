@@ -4,6 +4,7 @@ import { cancellationTermsOf, freeCancellationDeadlineUtc } from "./cancellation
 import { StoreError, StoreValidationError } from "./errors.ts";
 import { validateGuestMeetingGuide, type GuestBookingMeetingGuide } from "./guest-meeting-guides.ts";
 import { isoValue, type DbRow } from "./rows.ts";
+import { salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
 import type { GuestCancellationPolicy } from "./types.ts";
 
@@ -81,6 +82,8 @@ export interface GuestBookingView {
   readonly freeCancellationUntilUtc: string | null;
   /** The seller's name fixed at booking. */
   readonly hostDisplayName: string;
+  /** Who owns the booking thread, derived only from the immutable seller snapshot. Absent in older fixtures. */
+  readonly bookingContact?: "INDEPENDENT" | "NIHO_SUPPORT";
   readonly guestName: string;
   /** The display language chosen at checkout (#59). The page is English only in v0; a "JA" booking gets a Japanese notice. */
   readonly guestLanguage: "EN" | "JA";
@@ -184,6 +187,9 @@ function viewFromRow(row: DbRow): GuestBookingView {
     cancellationRefundBasisPoints: cancellation.refundBasisPoints,
     freeCancellationUntilUtc,
     hostDisplayName: text(seller.displayName, "seller_snapshot.displayName"),
+    ...(salesKindOf(seller as SalesKindInput) === "NIHO_SUPPORT_15" ? { bookingContact: "NIHO_SUPPORT" as const }
+      : seller.chargeMode === "CONNECT_DIRECT" && seller.salesPlan === "INDEPENDENT_10" && seller.feeBasisPoints === 1000
+        ? { bookingContact: "INDEPENDENT" as const } : {}),
     guestName: text(row.guest_name, "guest_name"),
     guestLanguage: row.guest_language === "JA" ? "JA" : "EN",
     bookedAtUtc: isoValue(row, "created_at"),

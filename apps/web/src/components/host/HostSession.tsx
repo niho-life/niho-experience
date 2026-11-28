@@ -267,7 +267,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null 
 
   const messageHref = (booking: HostBooking) => {
     // An OTA booking's guest is written to on its site (#194).
-    if (booking.ota) return null;
+    if (booking.ota || booking.site?.salesKind === "NIHO_SUPPORT_15") return null;
     // This site's bookings (#285 slice 6b): the booking's thread, or its empty one, among this site's threads.
     return site?.messages ? messagesHref({ providerId, booking: booking.id }) : null;
   };
@@ -281,7 +281,8 @@ export function HostSession({ session, now, providerId, site = null, ota = null 
   // This site's bookings are called off with their own action (paid bookings are refunded by the store), below.
   const cancellable = !site && canCancelSession(own, phase, cancellation !== null);
   const siteConfirmed = site ? own.filter((booking) => booking.status === "confirmed") : [];
-  const siteCancellable = !site?.preview && Boolean(site?.providerId) && phase === "before" && siteConfirmed.length > 0;
+  const hasOfficeBooking = siteConfirmed.some((booking) => booking.site?.salesKind === "NIHO_SUPPORT_15");
+  const siteCancellable = !site?.preview && Boolean(site?.providerId) && phase === "before" && siteConfirmed.length > 0 && !hasOfficeBooking;
   const siteRefundYen = siteConfirmed.reduce((total, booking) => total + booking.amountYen, 0);
   const siteCancellationLabel = siteRefundYen === 0
     ? "この回を中止する（無料予約を取り消す）"
@@ -538,7 +539,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null 
                 {siteCancel.busy ? "中止しています…" : siteCancellationLabel}
               </button>
             ) : null}
-            <p className="text-[0.8125rem] leading-normal text-ink-soft">{SITE_SESSION_SUPPORT_TEXT}</p>
+            <p className="text-[0.8125rem] leading-normal text-ink-soft">{hasOfficeBooking ? "開催中止を検討する場合は、NIHO事務局にご相談ください。" : SITE_SESSION_SUPPORT_TEXT}</p>
           </div>
         ) : null}
         {contacts.length || cancellable ? (

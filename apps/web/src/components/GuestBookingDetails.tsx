@@ -42,7 +42,7 @@ function refundLine(refund: GuestRefundView, timeZone: string, locale: Locale = 
  * answers by email while the booking stays confirmed. A cancelled booking shows its refunds as they are, never a
  * refund that has not been made.
  */
-function CancelSection({ booking, locale }: { booking: GuestBookingView; locale: Locale }) {
+function CancelSection({ booking, locale, requestsToHost }: { booking: GuestBookingView; locale: Locale; requestsToHost: boolean }) {
   const ja = locale === "ja";
   const p = "mt-3 text-[0.9375rem] text-ink-soft";
   let body: ReactNode;
@@ -85,6 +85,10 @@ function CancelSection({ booking, locale }: { booking: GuestBookingView; locale:
         <p className={p}>{ja ? "ご返信は、NIHO事務局からのメールへの返信でお願いします。" : "To reply, answer the email from NIHO support."}</p>
       </>
     );
+  } else if (requestsToHost) {
+    body = <p className={p}>{ja
+      ? "キャンセルについては、上のメッセージからホストにご相談ください。ホストからご案内するまで、ご予約は有効です。"
+      : "If you need to cancel, message your host above. Your booking stays confirmed until your host gets back to you."}</p>;
   } else {
     body = (
       <>
@@ -113,17 +117,19 @@ function CancelSection({ booking, locale }: { booking: GuestBookingView; locale:
  * words and the host's English, and a box to write while the booking takes messages. `conversation` is null when the
  * messages could not be read (the rest of the page still shows).
  */
-export function GuestBookingDetails({ booking, now, conversation = null, translationNotice = false, changeable = false }: {
+export function GuestBookingDetails({ booking, now, conversation = null, translationNotice = false, changeable = false, independentRequestsToHost = false }: {
   booking: GuestBookingView;
   now: Date;
   conversation?: GuestBookingConversation | null;
   translationNotice?: boolean;
   /** 予約の日時変更 (#720): the server found that this booking may be moved now (its flag on); the dates are read when asked. */
-  changeable?: boolean;
+  changeable?: boolean; independentRequestsToHost?: boolean;
 }) {
   // The page speaks the language the booking was made in (#59); nothing else changes between the two.
   const locale: Locale = booking.guestLanguage === "JA" ? "ja" : "en";
   const ja = locale === "ja";
+  const officeContact = booking.bookingContact === "NIHO_SUPPORT";
+  const messageContactName = officeContact ? (ja ? "NIHO事務局" : "NIHO support") : booking.hostDisplayName;
   const status = STATUS[booking.status];
   const policy = booking.status === "CANCELLED" ? null : booking.totalAmount === 0
     ? (ja ? "無料のご予約は、体験が終わるまでいつでもキャンセルできます。" : "This free booking can be cancelled any time before the experience ends.")
@@ -202,13 +208,20 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
       ) : null}
 
       <section aria-labelledby="booking-messages" className="mt-10 border-t border-line pt-6">
-        <h2 id="booking-messages" className="font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">{ja ? "ホストとのメッセージ" : "Messages with your host"}</h2>
+        <h2 id="booking-messages" className="font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">
+          {officeContact ? (ja ? "NIHO事務局とのメッセージ" : "Messages with NIHO support") : (ja ? "ホストとのメッセージ" : "Messages with your host")}
+        </h2>
+        {officeContact ? (
+          <p className="mt-3 text-[0.9375rem] text-ink-soft">
+            {ja ? "このご予約の連絡はNIHO事務局が承ります。日付変更のご希望も、このメッセージでご相談ください。" : "NIHO support handles this booking. To request a different date, write to us in this thread."}
+          </p>
+        ) : null}
         <BookingMessages
           publicBookingId={booking.publicBookingId}
-          hostDisplayName={booking.hostDisplayName}
+          hostDisplayName={messageContactName}
           timeZone={booking.timeZone}
           conversation={conversation}
-          translationNotice={translationNotice && !ja}
+          translationNotice={translationNotice && !ja && !officeContact}
           locale={locale}
           quickReplies={booking.status === "CONFIRMED" && booking.meetingGuide?.isDayOf ? (ja ? [
             { label: "遅れそうです", message: "遅れそうです。到着予定時刻は次のとおりです：" },
@@ -221,14 +234,14 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
           ]) : []}
         />
       </section>
-      {changeable && booking.status === "CONFIRMED" && !booking.experienceEnded ? (
+      {changeable && !officeContact && booking.status === "CONFIRMED" && !booking.experienceEnded ? (
         <section aria-labelledby="booking-date-change" className="mt-8">
           <h2 id="booking-date-change" className="font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">{ja ? "日付の変更" : "Change date"}</h2>
           <p className="mt-3 text-[0.9375rem] text-ink-soft">{ja ? "同じ体験の別の日付に、同じ人数・同じ料金で変更できます。" : "You can move this booking to another date of the same experience, for the same group and price."}</p>
           <BookingChange publicBookingId={booking.publicBookingId} timeZone={booking.timeZone} locale={locale} />
         </section>
       ) : null}
-      <CancelSection booking={booking} locale={locale} />
+      <CancelSection booking={booking} locale={locale} requestsToHost={independentRequestsToHost && booking.bookingContact === "INDEPENDENT"} />
 
       <section aria-labelledby="booking-device" className="mt-10 border-t border-line pt-6">
         <h2 id="booking-device" className="font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">{ja ? "この端末について" : "This device"}</h2>

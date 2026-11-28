@@ -11,6 +11,7 @@ import { AdminOfficeMessages } from "@/components/admin/AdminOfficeMessages";
 import { config } from "@/lib/config";
 import { isAdminHttp, isAdminPreview, loadAdminHttpSession } from "@/lib/admin/server";
 import { agentPayoutRepository, bookingCancellations, experienceSupportRepository, managedBookingApprovalRepository, occurrenceAssignmentRepository, officeThreads } from "@/lib/experience/store-server";
+import { operatorBookingChangesEnabled } from "@/lib/experience/operator-booking-change";
 
 export const metadata: Metadata = { title: "予約 | NIHO 管理" };
 export const dynamic = "force-dynamic";
@@ -78,5 +79,5 @@ export default async function AdminSiteBookingsPage() {
   const todoSlot = approvals || assignments || payoutAttention || office ? <div className="grid gap-3 [&>section]:mt-0">{approvals}{assignments}{payoutAttention}{office}</div> : null;
   const todoSlotCount = (approvalRequests?.requests.length ?? 0) + (assignmentRows?.filter((row) => row.status === "OPEN").length ?? 0);
   return <AdminSiteBookings initial={queue} supportBookings={supportBookings} notifications={notifications} settlements={settlements}
-    managedCompensationAvailable={config.managedSalesWebhooksEnabled} agentPayoutsAvailable={config.hostAgentPayoutsEnabled} agentPayoutsPaused={config.hostAgentPayoutsPaused} todoSlot={todoSlot} todoSlotCount={todoSlotCount} />;
+    operatorBookingChangesAvailable={operatorBookingChangesEnabled()} managedCompensationAvailable={config.managedSalesWebhooksEnabled} agentPayoutsAvailable={config.hostAgentPayoutsEnabled} agentPayoutsPaused={config.hostAgentPayoutsPaused} todoSlot={todoSlot} todoSlotCount={todoSlotCount} />;
 }
