@@ -72,6 +72,12 @@ export interface BookingConfirmationEmail {
   readonly cancellationRefundBasisPoints: number;
   /** The seller's name fixed at booking. */
   readonly hostDisplayName: string;
+  /** Exact seller/provider/contact identity for the two active sales plans. */
+  readonly bookingIdentity?: {
+    readonly sellerDisplayName: string;
+    readonly providerDisplayName: string | null;
+    readonly bookingContact: "NIHO_SUPPORT" | "PROVIDER";
+  };
   /** A platform booking has a separate seller and a consented public provider name. */
   readonly managedSeller?: { readonly displayName: string; readonly providerDisplayName: string | null };
   /** 代理受領 (#725): the host sells and NIHO's receiving party takes the payment for it. Absent for every other booking. */
@@ -197,6 +203,8 @@ export interface BookingNoticeFacts {
   readonly localStartTime: string;
   readonly timeZone: string;
   readonly hostDisplayName: string;
+  /** Exact seller/provider/contact identity for the two active sales plans. */
+  readonly bookingIdentity?: BookingConfirmationEmail["bookingIdentity"];
 }
 
 /** A cancellation, a refund Stripe finished, or support's answer to "Ask to cancel" (#285 slice 7). */
@@ -401,6 +409,30 @@ function guestLanguageOf(row: DbRow): "EN" | "JA" {
   return row.guest_language === "JA" ? "JA" : "EN";
 }
 
+/** Public provider identity fixed at booking; old rows may safely fall back to the current public profile, never the seller. */
+function providerNameForBooking(row: DbRow, seller: Record<string, unknown>): string | null {
+  if (guestLanguageOf(row) === "EN" && typeof seller.providerDisplayNameEn === "string" && seller.providerDisplayNameEn.length > 0) {
+    return seller.providerDisplayNameEn;
+  }
+  if (typeof seller.providerDisplayName === "string" && seller.providerDisplayName.length > 0) return seller.providerDisplayName;
+  if (guestLanguageOf(row) === "EN" && typeof row.provider_public_name_en === "string" && row.provider_public_name_en.length > 0) {
+    return row.provider_public_name_en;
+  }
+  return typeof row.provider_public_name === "string" && row.provider_public_name.length > 0 ? row.provider_public_name : null;
+}
+
+function bookingIdentity(row: DbRow, seller: Record<string, unknown>): BookingConfirmationEmail["bookingIdentity"] {
+  const kind = salesKindOf(seller as SalesKindInput);
+  const bookingContact = kind === "NIHO_SUPPORT_15" ? "NIHO_SUPPORT" as const
+    : kind === "DIRECT" && seller.chargeMode === "CONNECT_DIRECT" && seller.salesPlan === "INDEPENDENT_10"
+      && seller.sellerParty === "PROVIDER" && seller.feeBasisPoints === 1000 ? "PROVIDER" as const : null;
+  return bookingContact ? {
+    sellerDisplayName: text(seller.displayName, "seller_snapshot.displayName"),
+    providerDisplayName: providerNameForBooking(row, seller),
+    bookingContact,
+  } : undefined;
+}
+
 function count(value: unknown, key: string): number {
   const parsed = typeof value === "number" ? value : typeof value === "string" ? Number(value) : Number.NaN;
   if (!Number.isSafeInteger(parsed) || parsed < 0) throw new StoreError(`Database returned an invalid ${key}.`);
@@ -415,6 +447,7 @@ function emailFromRow(row: DbRow): BookingConfirmationEmail | null {
   const policy = pricing.cancellationPolicy;
   const cancellation = cancellationTermsOf(pricing);
   const sellerName = text(seller.displayName, "seller_snapshot.displayName");
+  const identity = bookingIdentity(row, seller);
   return {
     publicBookingId: text(row.public_booking_id, "public_booking_id"),
     guestEmail: text(row.guest_email, "guest_email"),
@@ -435,12 +468,13 @@ function emailFromRow(row: DbRow): BookingConfirmationEmail | null {
     cancellationWindowMinutesBeforeStart: cancellation.cancellationWindowMinutesBeforeStart,
     cancellationRefundBasisPoints: cancellation.refundBasisPoints,
     hostDisplayName: sellerName,
+    ...(identity ? { bookingIdentity: identity } : {}),
     // NIHO is the seller under the 20% sale and under NIHOサポート 15% (#507): the same "Seller / Host" lines, in the guest's language.
     ...((seller.chargeMode === "PLATFORM" && seller.salesPlan === "MANAGED_20") || salesKindOf(seller as SalesKindInput) === "NIHO_SUPPORT_15" ? {
       managedSeller: {
         displayName: sellerName,
         // The provider as the guest's language names them: an English guest reads the English public name when there is one (#587).
-        providerDisplayName: row.guest_language !== "JA" && typeof row.provider_public_name_en === "string" ? row.provider_public_name_en : typeof row.provider_public_name === "string" ? row.provider_public_name : null,
+        providerDisplayName: providerNameForBooking(row, seller),
       },
     } : {}),
     ...(salesKindOf(seller as SalesKindInput) === "AGENT_15" && typeof seller.receivingAgentName === "string" && seller.receivingAgentName.length > 0 ? {
@@ -505,6 +539,7 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
   if (row.guest_email === null || row.guest_name === null) return null;
   const occurrence = record(row.occurrence_snapshot);
   const seller = record(row.seller_snapshot);
+  const identity = bookingIdentity(row, seller);
   const facts: BookingNoticeFacts = {
     publicBookingId: text(row.public_booking_id, "public_booking_id"),
     guestEmail: text(row.guest_email, "guest_email"),
@@ -516,6 +551,7 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
     hostDisplayName: text(seller.displayName, "seller_snapshot.displayName"),
+    ...(identity ? { bookingIdentity: identity } : {}),
   };
   if (row.topic === GUEST_NOTICE_TOPICS.cancelled) {
     const by = row.cancelled_by;

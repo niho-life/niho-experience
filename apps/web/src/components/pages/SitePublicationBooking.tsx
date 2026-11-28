@@ -15,7 +15,7 @@ import { BookingCalendar } from "@/components/BookingCalendar";
 import { expectedSiteBookingTotalYen } from "@/lib/experience/site-booking-rules";
 import { answersForCheckout } from "@/lib/experience/site-booking-answers";
 import type { SitePublicExperience, SitePublicOffer } from "@/lib/experience/site-publications";
-import { siteSellerDisplayName, siteSellerInformationHref } from "@/lib/experience/site-seller-information";
+import { siteProviderDisplayName, siteSellerDisplayName, siteSellerInformationHref } from "@/lib/experience/site-seller-information";
 import { buttonClass } from "@/components/ui";
 
 type QuestionAnswers = Record<string, string | string[]>;
@@ -48,6 +48,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion, booki
   const ja = locale === "ja";
   const sellerInformationUrl = siteSellerInformationHref(item, locale);
   const sellerInformationName = siteSellerDisplayName(item, locale);
+  const providerDisplayName = siteProviderDisplayName(item, locale);
   const offers = saleTerms?.offers ?? NO_OFFERS;
   const firstOffer = offers[0];
   const [api] = useState<ExperienceApiClient>(() => getSiteBookingApi(siteOrigin, locale));
@@ -309,7 +310,20 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion, booki
         <p className="mt-2 text-ink-soft">{ja ? "最低請求人数がある場合は合計に含まれます。席を確保する前に最終金額を再確認します。" : "The total includes the offer’s minimum chargeable guest count where one is set. The final amount is checked again before a seat is held."}</p>
       </div>;
   const sellerAndConsent = <>
-      {!sellerInformationUrl ? <p className="wrap-anywhere text-sm text-ink-soft">{ja ? `販売者：${sellerInformationName}` : `Sold by ${sellerInformationName}`}</p> : null}
+      <p className="wrap-anywhere text-sm text-ink-soft">
+        {ja ? "販売者：" : "Sold by "}
+        {sellerInformationUrl
+          ? <a className="font-extrabold underline underline-offset-2" href={sellerInformationUrl} target="_blank" rel="noreferrer">{sellerInformationName}</a>
+          : sellerInformationName}
+      </p>
+      {providerDisplayName && providerDisplayName !== sellerInformationName
+        ? <p className="wrap-anywhere text-sm text-ink-soft">{ja ? `体験のホスト：${providerDisplayName}` : `Experience host: ${providerDisplayName}`}</p>
+        : null}
+      {item.saleTerms?.bookingContact === "NIHO_SUPPORT"
+        ? <p className="wrap-anywhere text-sm text-ink-soft">{ja ? "予約についての連絡先：NIHO事務局" : "Booking contact: NIHO support"}</p>
+        : item.saleTerms?.bookingContact === "PROVIDER"
+          ? <p className="wrap-anywhere text-sm text-ink-soft">{ja ? `予約についての連絡先：${providerDisplayName ?? sellerInformationName}` : `Booking contact: ${providerDisplayName ?? sellerInformationName}`}</p>
+          : null}
       {item.saleTerms?.paymentCollectedBy && !free ? <p className="wrap-anywhere text-sm text-ink-soft">{ja ? `代金は${item.saleTerms.paymentCollectedBy}が販売者（${sellerInformationName}）に代わって受け取ります。` : `${item.saleTerms.paymentCollectedBy} receives your payment on behalf of the seller, ${sellerInformationName}.`}</p> : null}
       <label className="flex items-start gap-3 text-sm text-ink-soft">
         <input type="checkbox" required checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1 size-4 shrink-0" />

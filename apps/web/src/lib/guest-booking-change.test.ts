@@ -205,14 +205,29 @@ describe("the booking page's date change section", () => {
   });
 
   it("routes a NIHO-support sale to the office thread and never exposes guest self-change", () => {
-    const english = page({ bookingContact: "NIHO_SUPPORT" }, true);
+    const english = page({ bookingContact: "NIHO_SUPPORT", sellerDisplayName: "Synthetic NIHO Seller", providerDisplayName: "Synthetic Actual Host" }, true);
+    expect(english).toContain("Seller</dt><dd");
+    expect(english).toContain("Synthetic NIHO Seller");
+    expect(english).toContain("Experience host</dt><dd");
+    expect(english).toContain("Synthetic Actual Host");
+    expect(english).toContain("Booking contact</dt><dd");
     expect(english).toContain("Messages with NIHO support");
     expect(english).toContain("To request a different date, write to us in this thread.");
     expect(english).not.toContain("Change my date");
-    const japanese = page({ bookingContact: "NIHO_SUPPORT", guestLanguage: "JA" }, true);
+    const japanese = page({ bookingContact: "NIHO_SUPPORT", sellerDisplayName: "Synthetic NIHO Seller", providerDisplayName: "合成の主催者", guestLanguage: "JA" }, true);
+    expect(japanese).toContain("販売者</dt><dd");
+    expect(japanese).toContain("体験のホスト</dt><dd");
+    expect(japanese).toContain("予約の連絡先</dt><dd");
     expect(japanese).toContain("NIHO事務局とのメッセージ");
     expect(japanese).toContain("日付変更のご希望も、このメッセージでご相談ください。");
     expect(japanese).not.toContain("日付を変更する");
+  });
+
+  it("does not label the legal NIHO seller as the host for an old support snapshot", () => {
+    const html = page({ bookingContact: "NIHO_SUPPORT", sellerDisplayName: "Synthetic NIHO Seller", providerDisplayName: undefined });
+    expect(html).toContain("Seller</dt><dd");
+    expect(html).not.toContain("Experience host</dt><dd");
+    expect(html).toContain("Booking contact</dt><dd");
   });
 });
 

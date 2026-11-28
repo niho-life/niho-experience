@@ -184,6 +184,7 @@ export function bookingConfirmationEmail(
   if (email.guestLanguage === "JA") return bookingConfirmationEmailJa(email, options);
   const experience = oneLine(email.experienceTitle);
   const host = oneLine(email.hostDisplayName);
+  const identity = email.bookingIdentity;
   const managed = email.managedSeller;
   const provider = managed?.providerDisplayName ? oneLine(managed.providerDisplayName) : null;
   const time = `${email.localStartTime} ${zoneName(email.timeZone)}`;
@@ -202,7 +203,11 @@ export function bookingConfirmationEmail(
         ["Time", time],
         ["Guests", party(email.adultCount, email.childCount)],
         [email.totalAmount === 0 ? "Total" : "Total paid", email.totalAmount === 0 ? "Free" : money(email.totalAmount, email.currency)],
-        ...(managed ? [["Seller", oneLine(managed.displayName)] as const, ...(provider ? [["Host", provider] as const] : [])] : [[email.agentSeller ? "Seller" : "Host", host] as const]),
+        ...(identity
+          ? [["Seller", oneLine(identity.sellerDisplayName)] as const,
+              ...(identity.providerDisplayName ? [["Experience host", oneLine(identity.providerDisplayName)] as const] : []),
+              ["Booking contact", identity.bookingContact === "NIHO_SUPPORT" ? "NIHO support" : oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)] as const]
+          : managed ? [["Seller", oneLine(managed.displayName)] as const, ...(provider ? [["Host", provider] as const] : [])] : [[email.agentSeller ? "Seller" : "Host", host] as const]),
         // 代理受領 (#725): the host is the seller; the payment was taken for it by NIHO's receiving party.
         ...(email.agentSeller && email.totalAmount !== 0 ? [["Payment received by", `${oneLine(email.agentSeller.receivingAgentName)} (on behalf of ${oneLine(email.agentSeller.displayName)})`] as const] : []),
         ["Booking reference", email.publicBookingId],
@@ -217,9 +222,15 @@ export function bookingConfirmationEmail(
           href: bookingPageLink(options.siteUrl, grant),
         } as const]
       : []),
-    { kind: "p", text: `${managed ? "NIHO support" : host} will share the meeting details with you before the day.` },
+    { kind: "p", text: `${identity?.bookingContact === "NIHO_SUPPORT" || (!identity && managed) ? "NIHO support" : oneLine(identity?.providerDisplayName ?? host)} will share the meeting details with you before the day.` },
     { kind: "link", lead: "The experience page:", label: experience, href: absolute(options.siteUrl, `${email.japaneseOnly ? "/ja" : ""}/experiences/${encodeURIComponent(email.experienceSlug)}`) },
-    { kind: "p", text: "Questions, or need to change or cancel? Reply to this email and NIHO support will help." },
+    { kind: "p", text: identity?.bookingContact === "PROVIDER"
+      ? grant
+        ? `Questions, or need to change or cancel? Open your booking and message ${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)} there. Replying to this email reaches NIHO support, not the host.`
+        : "To contact the host, open your booking from your confirmation link. Replying to this email reaches NIHO support, not the host."
+      : identity?.bookingContact === "NIHO_SUPPORT"
+        ? "Questions, or need to change or cancel? Open your booking to message NIHO support, or reply to this email."
+        : "Questions, or need to change or cancel? Reply to this email and NIHO support will help." },
   ]);
 }
 
@@ -320,12 +331,18 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
   if (email.guestLanguage === "JA") return bookingNoticeEmailJa(email, options);
   const experience = oneLine(email.experienceTitle);
   const when = `${calendarDate(email.localDate, DATE_SHORT)} ${email.localStartTime}`;
+  const identity = email.bookingIdentity;
   const facts: Block = {
     kind: "facts",
     rows: [
       ["Experience", experience],
       ["Date", calendarDate(email.localDate, DATE_LONG)],
       ["Time", `${email.localStartTime} ${zoneName(email.timeZone)}`],
+      ...(identity
+        ? [["Seller", oneLine(identity.sellerDisplayName)] as const,
+            ...(identity.providerDisplayName ? [["Experience host", oneLine(identity.providerDisplayName)] as const] : []),
+            ["Booking contact", identity.bookingContact === "NIHO_SUPPORT" ? "NIHO support" : oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)] as const]
+        : []),
       ["Booking reference", email.publicBookingId],
     ],
   };
@@ -334,8 +351,16 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
     ? [{ kind: "link", lead: "See your booking on our site. The link works once, so please don't forward it.", label: "View your booking", href: bookingPageLink(options.siteUrl, grant) }]
     : [];
   const greeting: Block = { kind: "p", text: `Hi ${oneLine(email.guestName)},` };
+  const contact: Block = { kind: "p", text: email.kind !== "CHANGED"
+    ? "Questions? Reply to this email and NIHO support will help."
+    : identity?.bookingContact === "PROVIDER"
+    ? grant
+      ? `Questions? Open your booking and message ${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)} there. Replying to this email reaches NIHO support, not the host.`
+      : "To contact the host, open your booking from your confirmation link. Replying to this email reaches NIHO support, not the host."
+    : grant ? "Questions? Open your booking to message NIHO support, or reply to this email." : "Questions? Reply to this email and NIHO support will help." };
   if (email.kind === "CANCELLED") {
-    const host = oneLine(email.hostDisplayName);
+    const host = identity?.providerDisplayName ? oneLine(identity.providerDisplayName)
+      : identity?.bookingContact === "NIHO_SUPPORT" ? "the experience host" : oneLine(email.hostDisplayName);
     const refund = email.refundAmount > 0
       ? `We've started a refund of ${money(email.refundAmount, email.currency)} to the card you paid with. We'll email you again when it's done.`
       : email.totalAmount === 0 ? "No payment was required, so no refund is due." : "No refund is due for this booking.";
@@ -345,7 +370,7 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
       facts,
       { kind: "p", text: refund },
       ...page,
-      { kind: "p", text: "Questions? Reply to this email and NIHO support will help." },
+      contact,
     ]);
   }
   if (email.kind === "CHANGED") {
@@ -362,7 +387,7 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
       facts,
       { kind: "p", text: deadline ? `${price} ${deadline}` : price },
       ...page,
-      { kind: "p", text: "Questions? Reply to this email and NIHO support will help." },
+      contact,
     ]);
   }
   if (email.kind === "REFUNDED") {
@@ -371,7 +396,7 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
       { kind: "p", text: `We've refunded ${money(email.amount, email.currency)} to the card you paid with. ${REFUND_TIMING}` },
       facts,
       ...page,
-      { kind: "p", text: "Questions? Reply to this email and NIHO support will help." },
+      contact,
     ]);
   }
   return mail(`About your request to cancel: ${experience}, ${when}`, [

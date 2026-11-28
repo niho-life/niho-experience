@@ -96,7 +96,7 @@ describe("managed platform payment boundary", () => {
     assert.equal("payment_method_types" in params, false, "platform Checkout uses Stripe's dynamic payment methods");
   });
 
-  it("creates the same platform Checkout for NIHO support (#507), with no transfer group and no added wording, and refuses a snapshot that is not exactly that plan", async () => {
+  it("creates the same platform Checkout for NIHO support (#507), without a per-booking transfer and labels the seller and contact for new snapshots", async () => {
     const support = (over: Record<string, unknown> = {}): BookingRecord => {
       const base = booking();
       return { ...base, sellerSnapshot: { ...base.sellerSnapshot, salesPlan: "NIHO_SUPPORT_15", sellerParty: "NIHO", feeBasisPoints: 1_500, acceptanceMode: "INSTANT", ...over } as BookingRecord["sellerSnapshot"] };
@@ -112,7 +112,20 @@ describe("managed platform payment boundary", () => {
     const intent = params.payment_intent_data as Record<string, unknown>;
     assert.equal("application_fee_amount" in intent, false);
     assert.equal("transfer_group" in intent, false, "the host's monthly payment is a separate ledger, not a per-booking transfer");
-    assert.equal("custom_text" in params, false, "no legal wording is invented for the Checkout page");
+    assert.equal("custom_text" in params, false, "a historical retry keeps its original parameters");
+    for (const [locale, message] of [
+      ["ja", "販売者は合成 販売者です。予約に関するご相談はNIHO事務局が承ります。"],
+      ["auto", "合成 販売者 is the seller. NIHO support handles questions about this booking."],
+    ] as const) {
+      await createPlatformCheckout({
+        booking: support({ displayName: "合成 販売者", providerDisplayName: "合成ホスト" }),
+        returnOrigin: "https://example.test", returnPath: "/return", locale, stripe, now: NOW,
+      });
+      const [next, nextOptions] = calls.at(-1)! as [Record<string, unknown>, Record<string, unknown>];
+      assert.deepEqual(nextOptions, options);
+      assert.deepEqual(next.payment_intent_data, intent);
+      assert.deepEqual(next.custom_text, { submit: { message } });
+    }
     const refusing = { checkout: { sessions: { create: async () => { throw new Error("Stripe must not be called"); } } } } as unknown as PaymentsStripeClient;
     for (const bad of [{ sellerParty: undefined }, { sellerParty: "PROVIDER" }, { feeBasisPoints: 2_000 }, { feeBasisPoints: 1_000 }, { salesPlan: "SUPPORTED_15" }]) {
       await assert.rejects(() => createPlatformCheckout({ booking: support(bad), returnOrigin: "https://example.test", returnPath: "/return", stripe: refusing, now: NOW }), /not a managed platform charge|no seller or receiving party name/, JSON.stringify(bad));

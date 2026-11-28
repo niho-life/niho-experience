@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SAMPLE_TERMS } from "@/lib/testing/guest-booking-fixtures";
 
 const state = vi.hoisted(() => ({
-  config: { experiencePublicationsEnabled: true, guestBookingEnabled: true, guestBookingConsentVersion: "consent-synthetic-v1", siteUrl: "https://experience.example.test" },
+  config: { experiencePublicationsEnabled: true, guestBookingEnabled: true, guestBookingConsentVersion: "consent-synthetic-v1", siteUrl: "https://experience.example.test", nihoSupportSalesEnabled: false },
   publications: { getPublicBySlug: vi.fn(), listPublic: vi.fn() },
   bookings: { publicBookingTerms: vi.fn() },
   disclosures: { getPublicBySlug: vi.fn() },
@@ -47,7 +47,7 @@ const publication = {
 
 describe("Experience public site DTO", () => {
   beforeEach(() => {
-    state.config = { experiencePublicationsEnabled: true, guestBookingEnabled: true, guestBookingConsentVersion: "consent-synthetic-v1", siteUrl: "https://experience.example.test" };
+    state.config = { experiencePublicationsEnabled: true, guestBookingEnabled: true, guestBookingConsentVersion: "consent-synthetic-v1", siteUrl: "https://experience.example.test", nihoSupportSalesEnabled: false };
     state.publications.getPublicBySlug.mockReset().mockResolvedValue(publication);
     state.publications.listPublic.mockReset().mockResolvedValue([publication]);
     state.bookings.publicBookingTerms.mockReset().mockResolvedValue({ ...SAMPLE_TERMS, sellerDisplayName: "Panasonic" });
@@ -158,6 +158,25 @@ describe("Experience public site DTO", () => {
     });
     state.bookings.publicBookingTerms.mockResolvedValue({ ...SAMPLE_TERMS, sellerDisplayName: "Different Seller" });
     expect(await getPublicationDetail(publication.slug, "en")).toMatchObject({ seller: { legalNoticeUrl: "" }, booking: { legalDocuments: [] } });
+  });
+
+  it("uses the immutable NIHO-support disclosure and applies the same two-plan gate as checkout", async () => {
+    state.config.nihoSupportSalesEnabled = true;
+    state.bookings.publicBookingTerms.mockResolvedValue({
+      ...SAMPLE_TERMS,
+      sellerDisplayName: "Synthetic NIHO Seller",
+      sellerDisclosureUrl: "https://seller.example.test/niho-support",
+      bookingContact: "NIHO_SUPPORT",
+      salesPlan: "NIHO_SUPPORT_15",
+    });
+    expect(await getPublicationDetail(publication.slug, "en")).toMatchObject({
+      seller: { displayName: "Synthetic NIHO Seller", legalNoticeUrl: "https://seller.example.test/niho-support" },
+      booking: { legalDocuments: [{ kind: "COMMERCIAL_TRANSACTIONS", url: "https://seller.example.test/niho-support" }] },
+      provider: { name: "Synthetic Actual Host" },
+    });
+    state.bookings.publicBookingTerms.mockResolvedValue({ ...SAMPLE_TERMS, salesPlan: "MANAGED_20" });
+    expect(await getPublicationDetail(publication.slug, "en")).toMatchObject({ booking: { checkoutAvailable: false }, offers: [] });
+    expect(await listPublicationSummaries("kamakura", "en")).toEqual([]);
   });
 });
 

@@ -323,6 +323,10 @@ export interface SellerSnapshot {
   readonly nihoAccountRef: string;
   readonly stripeConnectAccountRef: string;
   readonly displayName: string;
+  /** Public provider name at booking time. Optional for historical rows; never substitute the legal seller for it. */
+  readonly providerDisplayName?: string;
+  /** English public provider name at booking time. Falls back to providerDisplayName for an English guest. */
+  readonly providerDisplayNameEn?: string;
   /** Absent means a historical CONNECT_DIRECT booking. Never fill it from the current product. */
   readonly chargeMode?: ExperienceChargeMode;
   readonly salesPlan?: ExperienceSalesPlan;

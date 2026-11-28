@@ -130,6 +130,8 @@ export function buildSnapshots(
     readonly sellerNihoAccountRef: string;
     readonly stripeConnectAccountRef: string;
     readonly sellerDisplayName: string;
+    readonly providerDisplayName?: string;
+    readonly providerDisplayNameEn?: string;
     readonly chargeMode?: "PLATFORM" | "CONNECT_DIRECT";
     readonly salesPlan?: "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15";
     readonly salesPlanRevision?: number;
@@ -187,6 +189,8 @@ export function buildSnapshots(
       nihoAccountRef: product.sellerNihoAccountRef,
       stripeConnectAccountRef: product.stripeConnectAccountRef,
       displayName: product.sellerDisplayName,
+      ...(product.providerDisplayName ? { providerDisplayName: product.providerDisplayName } : {}),
+      ...(product.providerDisplayNameEn ? { providerDisplayNameEn: product.providerDisplayNameEn } : {}),
       ...(product.chargeMode ? { chargeMode: product.chargeMode } : {}),
       ...(product.salesPlan ? { salesPlan: product.salesPlan } : {}),
       ...(product.salesPlanRevision ? { salesPlanRevision: product.salesPlanRevision } : {}),

@@ -134,6 +134,26 @@ describe("createDirectCheckout", () => {
     assert.equal(receivedParams?.locale, "ja");
   });
 
+  it("names the independent seller and contact on the host's Direct Checkout", async () => {
+    let receivedParams: Stripe.Checkout.SessionCreateParams | undefined;
+    let receivedOptions: Stripe.RequestOptions | undefined;
+    const stripe = {
+      checkout: { sessions: { create: async (params: Stripe.Checkout.SessionCreateParams, options: Stripe.RequestOptions) => {
+        receivedParams = params;
+        receivedOptions = options;
+        return { id: "cs_test_synthetic", url: "https://checkout.stripe.com/c/pay/synthetic" };
+      } } },
+    } as unknown as PaymentsStripeClient;
+    const original = booking();
+    await createDirectCheckout({
+      booking: { ...original, sellerSnapshot: { ...original.sellerSnapshot, chargeMode: "CONNECT_DIRECT", salesPlan: "INDEPENDENT_10", feeBasisPoints: 1000, providerDisplayName: "Sample provider" } },
+      applicationFeeAmount: 800, returnOrigin: "https://experience.example.test", returnPath: "/booking/return", stripe, now: NOW,
+    });
+    assert.deepEqual(receivedParams?.custom_text, { submit: { message: "Synthetic Host is the seller. Your host handles questions about this booking." } });
+    assert.equal(receivedOptions?.stripeAccount, "acct_Synthetic123");
+    assert.equal(receivedParams?.payment_intent_data?.application_fee_amount, 800);
+  });
+
   it("charges a guest booking's snapshot total when children have their own price (#285)", async () => {
     let receivedParams: Stripe.Checkout.SessionCreateParams | undefined;
     const stripe = {

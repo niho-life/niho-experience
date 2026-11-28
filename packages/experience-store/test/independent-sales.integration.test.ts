@@ -489,6 +489,11 @@ describe("switching between the two new sales plans (#741)", { skip }, () => {
         occurrenceDate: day(4), nihoSupportSalesEnabled: true,
       }));
       assert.equal(salesKindOf(started.booking.sellerSnapshot), "NIHO_SUPPORT_15");
+      assert.deepEqual(
+        [started.booking.sellerSnapshot.displayName, started.booking.sellerSnapshot.providerDisplayName, started.booking.sellerSnapshot.providerDisplayNameEn],
+        [supportSeller.legalSellerName, "合成の主催者", "Synthetic Host"],
+      );
+      assert.equal((await guests.publicBookingTerms(draft.slug))?.bookingContact, "NIHO_SUPPORT");
       await assert.rejects(guests.attachCheckoutSession(unlinked.publicBookingId, "cs_test_cutover_unlinked", true), /revision/);
 
       await publications.stopBooking(actor, draft.id, (await publications.getState(actor, draft.id))!.version);
@@ -500,12 +505,25 @@ describe("switching between the two new sales plans (#741)", { skip }, () => {
       });
       const direct = await managed.finalizeSwitch(actor, draft.id, backCommand, back.state.version);
       assert.deepEqual([direct.current.plan, direct.current.stripeAccountRef, direct.current.feeBasisPoints], ["INDEPENDENT_10", ACCOUNT, 1000]);
+      const preserved = await pool.query<{ seller_snapshot: Record<string, unknown> }>(
+        "SELECT seller_snapshot FROM bookings WHERE public_booking_id=$1::uuid", [started.publicBookingId],
+      );
+      assert.deepEqual(
+        [preserved.rows[0]?.seller_snapshot.displayName, preserved.rows[0]?.seller_snapshot.providerDisplayNameEn],
+        [supportSeller.legalSellerName, "Synthetic Host"],
+        "the booking keeps the legal seller and public host from the support sale after the product switches plans",
+      );
       await readiness(pool, actor, registered.sellerRef);
       await openDirect(pool, actor, draft.id);
       const next = await guests.startGuestBooking(request(draft.slug, rule.id, "direct-guest@example.test", 3, {
         occurrenceDate: day(5), nihoSupportSalesEnabled: true,
       }));
       assert.equal(next.booking.sellerSnapshot.stripeConnectAccountRef, ACCOUNT);
+      assert.deepEqual(
+        [next.booking.sellerSnapshot.displayName, next.booking.sellerSnapshot.providerDisplayNameEn],
+        [NAME, "Synthetic Host"],
+      );
+      assert.equal((await guests.publicBookingTerms(draft.slug))?.bookingContact, "PROVIDER");
       assert.equal(next.booking.occurrenceSnapshot.localDate, day(5));
     });
   });

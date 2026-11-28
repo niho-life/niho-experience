@@ -85,7 +85,7 @@ export function HostIndependentSalesSection({ product, busy, dirty, accepted, on
         <li>返金・異議申立ての損失は、あなたの負担です。</li>
       </ul>
       {product.bookingOpen === true && action !== "choose" ? <p className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-950">販売プランを変える前に、この画面の「予約受付を止める」で受付を停止してください。切替後は新しい条件を確認して、明示的に受付を再開します。</p> : null}
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms" target="_blank" rel="noreferrer">規約</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href={offer.twoPlanMode ? "/host/terms/sales/independent" : "/host/terms"} target="_blank" rel="noreferrer">販売条件</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
       <button type="button" disabled={busy || dirty || !accepted || (product.bookingOpen === true && action !== "choose")} className={consoleButtonClass("primary")} onClick={onChoose}>{retrying ? "同じ操作の結果を確認" : action === "switch" ? "独立 10% に切り替える" : action === "reconsent" ? "新しい条件に同意する" : "独立 10% で売る"}</button>
     </section> : null}
   </>;
