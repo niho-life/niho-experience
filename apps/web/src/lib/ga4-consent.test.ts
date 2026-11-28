@@ -16,18 +16,18 @@ import {
   shouldStopGa4,
 } from "./ga4-consent";
 
-describe("GA4 basic consent", () => {
-  it("denies analytics and all advertising consent by default", () => {
+describe("GA4 default settings", () => {
+  it("enables analytics by default and denies advertising consent", () => {
     expect(ga4ConsentDefaults()).toEqual({
-      analytics_storage: "denied",
+      analytics_storage: "granted",
       ad_storage: "denied",
       ad_user_data: "denied",
       ad_personalization: "denied",
     });
   });
 
-  it("loads the tag only after an affirmative choice and when Do Not Track is off", () => {
-    expect(shouldLoadGa4(null, undefined)).toBe(false);
+  it("loads analytics by default unless denied or Do Not Track is on", () => {
+    expect(shouldLoadGa4(null, undefined)).toBe(true);
     expect(shouldLoadGa4("denied", undefined)).toBe(false);
     expect(shouldLoadGa4("granted", "1")).toBe(false);
     expect(shouldLoadGa4("granted", "yes")).toBe(false);
@@ -37,7 +37,7 @@ describe("GA4 basic consent", () => {
 
   it("does not stop the tag before the browser's saved consent has hydrated", () => {
     expect(shouldStopGa4(null, false, undefined)).toBe(false);
-    expect(shouldStopGa4(null, true, undefined)).toBe(true);
+    expect(shouldStopGa4(null, true, undefined)).toBe(false);
     expect(shouldStopGa4("denied", true, undefined)).toBe(true);
     expect(shouldStopGa4("granted", true, undefined)).toBe(false);
     expect(shouldStopGa4("granted", true, "1")).toBe(true);
@@ -67,7 +67,8 @@ describe("GA4 basic consent", () => {
     expect(store.read(1_800_000_000_001)).toBe("granted");
   });
 
-  it("stops analytics on booking and private paths even after consent", () => {
+  it("stops analytics on booking and private paths while public pages use the default", () => {
+    expect(shouldMeasureGa4Path(null, undefined, "/experiences")).toBe(true);
     expect(shouldMeasureGa4Path("granted", undefined, "/experiences")).toBe(true);
     expect(shouldMeasureGa4Path("granted", undefined, "/booking/complete")).toBe(false);
     expect(shouldMeasureGa4Path("granted", undefined, "/account")).toBe(false);

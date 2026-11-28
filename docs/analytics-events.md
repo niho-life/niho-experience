@@ -51,6 +51,6 @@
 ## Experience公開設定（#70）
 
 - GA4はNIHOapp #19255の `GET /api/public/experiences/site-settings` が返すExperience専用の公開設定だけを使う。`siteId`・承認origin・production-only gate・preview無効を閉じた形で検証し、未設定・不正・通信失敗なら読み込まない。
-- GA4は承認originの安全なページビューだけを送り、既存の予約ファネルイベントや売上・確定予約は転送しない。page location/titleは既存Umamiと同じ公開ルートallowlistで再構築し、予約結果ID・query・hash・自由入力を送らない。DNT時はタグ自体を読み込まない。
+- GA4は承認originの安全なページビューだけを送り、既存の予約ファネルイベントや売上・確定予約は転送しない。page location/titleは既存Umamiと同じ公開ルートallowlistで再構築し、予約結果ID・query・hash・自由入力を送らない。初期状態から読み込み、DNTまたは `/privacy` で停止されている場合はタグを読み込まない（同意方針は [analytics-decision.md](growth/analytics-decision.md)）。
 - Search Console確認metaは本番のホームページだけに出す。DNS方式、未確認、無効設定では出さず、設定APIの解除後はSSRでmetaを返さない。
 - GA4 web data streamでは、自動履歴pageviewとURLを送るEnhanced Measurementを無効にする。実際のGA4/GSC設定、ポリシー公表と本番HTMLの受入はEが行う。GA4 IDやSearch Console確認値が設定されるまでは公開タグは出ない。

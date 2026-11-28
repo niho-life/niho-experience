@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { CONCIERGE_INTRO, HOST_PAGE, HOST_PLANS, SALES_PLAN_BASIS_POINTS, USAGE_PAGE } from "./ja-service-copy";
 import { BUSINESS_GUIDE } from "./group-inquiry-guide";
@@ -7,11 +6,8 @@ import { BUSINESS_GUIDE } from "./group-inquiry-guide";
 const ALL = JSON.stringify({ HOST_PAGE, HOST_PLANS, USAGE_PAGE, CONCIERGE_INTRO });
 
 describe("the sales plan rates", () => {
-  it("are the ones in docs/experience-sales-plans.md, and the same as the store's three fee rates", () => {
-    const doc = readFileSync(new URL("../../../../docs/experience-sales-plans.md", import.meta.url), "utf8");
-    expect(doc).toContain("NIHO完全代行（試験導入）20%");
-    expect(doc).toContain("NIHOサポート 15%");
-    expect(doc).toContain("独立販売 10%");
+  it("match the current runtime plans until the #507 cutover is implemented", () => {
+    // docs/experience-sales-plans.md records the target after the #507 cutover, not the current runtime state.
     expect(SALES_PLAN_BASIS_POINTS).toEqual({ omakase: 2000, support: 1500, independent: 1000 });
     expect(HOST_PLANS.map((plan) => [plan.name, plan.rate])).toEqual([["おまかせ", "20%"], ["サポート", "15%"], ["自分で販売", "10%"]]);
     const stated = ALL.match(/\d+(?:\.\d+)?%/g) ?? [];
