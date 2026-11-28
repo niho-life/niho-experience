@@ -138,6 +138,8 @@ test("lets a writer remove a saved experience link that is no longer available",
   const api = await mockWriterApi(page, false, true);
   await page.goto(`/write/write-e2e-fixture/edit-revoked-link/${ID}`);
   await expect(page.getByRole("heading", { name: "記事の設定" })).toBeVisible();
+  // The heading can render on the server before the title field has its React change handler.
+  await expect(page.locator(".write-prosemirror[contenteditable='true']")).toBeVisible();
   await page.getByLabel("タイトル", { exact: true }).fill("Text saved after removing the expired link");
   await expect(page.getByRole("alert").filter({ hasText: "現在は関連付けられない体験があります" })).toBeVisible({ timeout: 15_000 });
   await page.getByText("関連する体験", { exact: true }).click();
