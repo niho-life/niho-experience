@@ -10,11 +10,13 @@ import { StoreAccessDeniedError, StoreConflictError } from "../src/errors.ts";
 import { ExperiencePublicationBlockedError, ExperiencePublicationRepository } from "../src/experience-publication.ts";
 import { GuestBookingRepository, type StartGuestBookingInput } from "../src/guest-bookings.ts";
 import { HostAccounts } from "../src/host-accounts.ts";
-import { ManagedExperienceSalesRepository } from "../src/managed-sales.ts";
+import { lockProviderInventory } from "../src/inventory.ts";
+import { assertLegacyDirectCutoverReady, ManagedExperienceSalesRepository } from "../src/managed-sales.ts";
 import { ProviderPayoutAccountConsents } from "../src/payout-account-consents.ts";
 import { ProviderSellerDisclosureRepository } from "../src/provider-seller-disclosures.ts";
 import { ExperienceStore } from "../src/repository.ts";
 import { salesKindOf } from "../src/sales-kind.ts";
+import { withTransaction } from "../src/transaction.ts";
 import type { HostActor } from "../src/types.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 import { seedNotificationAddresses } from "./helpers/notification-address.ts";
@@ -397,6 +399,40 @@ describe("switching from 代理受領 to 独立 10%", { skip }, () => {
 });
 
 describe("switching between the two new sales plans (#741)", { skip }, () => {
+  it("blocks a chargeable legacy hold and lets an elapsed hold without a Checkout Session fall away", async () => {
+    await withDb(async (pool) => {
+      const actor = await owner(pool);
+      const { draft, rule } = await product(pool, actor);
+      const registered = await ownStripeSeller(pool, actor);
+      await choose(pool, actor, draft.id);
+      await readiness(pool, actor, registered.sellerRef);
+      await openDirect(pool, actor, draft.id);
+
+      const guests = new GuestBookingRepository(pool);
+      const linked = await guests.startGuestBooking(request(draft.slug, rule.id, "linked-hold@example.test", 1));
+      await guests.attachCheckoutSession(linked.publicBookingId, "cs_test_legacy_linked");
+      const unlinked = await guests.startGuestBooking(request(draft.slug, rule.id, "unlinked-hold@example.test", 1));
+      const publications = new ExperiencePublicationRepository(pool);
+      await publications.stopBooking(actor, draft.id, (await publications.getState(actor, draft.id))!.version);
+      const legacyReady = () => withTransaction(pool, async (client) => {
+        await lockProviderInventory(client, actor.providerId);
+        await assertLegacyDirectCutoverReady(client, actor.providerId, draft.id);
+      });
+      await assert.rejects(legacyReady, conflict("LEGACY_BOOKING_HOLD"));
+
+      // Advance the two synthetic hold deadlines without changing the database server's clock.
+      await pool.query("ALTER TABLE bookings DISABLE TRIGGER bookings_protect_snapshots");
+      await pool.query(
+        "UPDATE bookings SET created_at=clock_timestamp()-interval '2 minutes',hold_expires_at=clock_timestamp()-interval '1 minute' WHERE public_booking_id=ANY($1::uuid[])",
+        [[linked.publicBookingId, unlinked.publicBookingId]],
+      );
+      await pool.query("ALTER TABLE bookings ENABLE TRIGGER bookings_protect_snapshots");
+      await assert.rejects(legacyReady, conflict("LEGACY_BOOKING_HOLD"));
+      await guests.expireGuestHoldForSalesPlanSwitch(actor, linked.publicBookingId, "cs_test_legacy_linked");
+      await legacyReady();
+    });
+  });
+
   it("fences checkout, reconciles the old session, and reopens the same product under the chosen seller", async () => {
     await withDb(async (pool) => {
       const actor = await owner(pool);

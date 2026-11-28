@@ -16,14 +16,20 @@ const ACCOUNT = /^acct_[A-Za-z0-9]{8,}$/;
 const HTTPS = /^https:\/\/[^\s]{1,2040}$/;
 const VERSION = /^[\x21-\x7e]{1,160}$/;
 
-/** Called under the provider inventory lock before replacing a seller that predates sales-plan revisions. */
+/**
+ * Called under the provider inventory lock before replacing a seller that predates sales-plan revisions.
+ * An elapsed hold without a Stripe Session can no longer take payment. A linked Session needs reconciliation even after the local hold elapsed.
+ */
 export async function assertLegacyDirectCutoverReady(client: PoolClient, providerId: string, productId: string): Promise<void> {
   const pending = await client.query<DbRow>(
     `SELECT EXISTS (
         SELECT 1 FROM experience_product_publication_states
          WHERE provider_id=$1 AND product_id=$2 AND booking_publication_id IS NOT NULL
       ) AS booking_open, EXISTS (
-        SELECT 1 FROM bookings WHERE provider_id=$1 AND product_id=$2 AND status='HOLD'
+        SELECT 1 FROM bookings b
+        LEFT JOIN booking_guests g ON g.provider_id=b.provider_id AND g.booking_id=b.id
+         WHERE b.provider_id=$1 AND b.product_id=$2 AND b.status='HOLD'
+           AND (b.hold_expires_at > clock_timestamp() OR g.checkout_session_ref IS NOT NULL)
       ) AS held`,
     [providerId, productId],
   );
