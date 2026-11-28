@@ -197,7 +197,7 @@ test("cancelling an invitation and ending an assignment go through a confirmatio
   await expect(dialog).toContainText("合成 担当D · Sample Tea Hour");
   await dialog.getByRole("button", { name: "解除する" }).click();
   await expect(page.getByRole("status").filter({ hasText: "担当を解除しました" })).toBeVisible();
-  expect(backend.posts[1]).toMatchObject({ action: "revokeGrant", ...T, nihoUserId: USER_TEA, expectedVersion: 1 });
+  expect(backend.posts[1]).toMatchObject({ action: "revokeGrant", ...T, operatorIdentityId: USER_TEA, expectedVersion: 1 });
   await expect(surface(page, "Sample Tea Hour").getByText("合成 担当D")).toHaveCount(0);
 });
 

@@ -261,7 +261,7 @@ describe("POST /host/auth/open", () => {
     expect(recordLogin).not.toHaveBeenCalled();
     Object.assign(state.config, { hostMailEnabled: true });
     expect((await open(`${LINK_BINDING_COOKIE}=${BINDING}`)).status).toBe(204);
-    expect(recordLogin).toHaveBeenCalledExactlyOnceWith({ nihoUserId: HOST, verifiedEmail: ADDRESS, invitation: false });
+    expect(recordLogin).toHaveBeenCalledExactlyOnceWith({ hostIdentityId: HOST, verifiedEmail: ADDRESS, invitation: false });
     // A failing copy never blocks the sign-in.
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     recordLogin.mockRejectedValueOnce(new Error("db down"));

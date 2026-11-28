@@ -136,7 +136,7 @@ export async function enqueueHostBookingMails(
   const result = await client.query(
     `INSERT INTO outbox_messages (provider_id, aggregate_type, aggregate_id, topic, deduplication_key, payload)
      SELECT $1, $2, $3, $4, $5 || ':' || md5(r.host_identity_id), $6::jsonb || jsonb_build_object('to', r.host_identity_id)
-       FROM (SELECT m.member_identity_id FROM provider_memberships m
+       FROM (SELECT m.member_identity_id AS host_identity_id FROM provider_memberships m
               WHERE m.provider_id = $1 AND m.active AND m.role = ANY($8::text[])
              UNION
              SELECT m.member_identity_id FROM provider_memberships m

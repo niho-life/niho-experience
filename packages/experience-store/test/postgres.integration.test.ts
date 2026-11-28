@@ -201,6 +201,10 @@ describe("PostgreSQL booking transaction", { skip: databaseUrl === undefined }, 
         VALUES ('provider-legacy','tea-am','tea-am@2099-01-02','CLOSE',7,'2026-01-01T00:00:00Z','2026-01-02T00:00:00Z')`);
 
       await pool.query(await readFile(new URL("../migrations/0006_calendar_commands_and_sales_state.sql", import.meta.url), "utf8"));
+      const laterMigrations = (await readdir(new URL("../migrations/", import.meta.url)))
+        .filter((name) => /^\d{4}.*\.sql$/.test(name) && name > "0006_calendar_commands_and_sales_state.sql")
+        .sort();
+      for (const name of laterMigrations) await pool.query(await readFile(new URL(`../migrations/${name}`, import.meta.url), "utf8"));
       const migrated = await pool.query<{ desired_state: string; version: string; created_at: Date; updated_at: Date }>(
         "SELECT desired_state, version::text, created_at, updated_at FROM schedule_occurrence_sales_states WHERE provider_id='provider-legacy' AND occurrence_id='tea-am@2099-01-02'",
       );

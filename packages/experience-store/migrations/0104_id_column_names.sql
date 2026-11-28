@@ -4,7 +4,7 @@ BEGIN;
 -- in-flight Cloud Run revisions and traffic rollback. Values are copied unchanged. A later
 -- cleanup migration may drop the aliases after old revisions are no longer rollback targets.
 CREATE FUNCTION sync_identity_column_compatibility() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
   current_row jsonb := to_jsonb(NEW);
   previous_row jsonb;
@@ -713,7 +713,7 @@ FOR EACH ROW EXECUTE FUNCTION sync_identity_column_compatibility('operations_sus
 -- The alias trigger runs first so existing guards and foreign keys observe synchronized values.
 -- Keep database guards aligned with the canonical names; the compatibility trigger syncs legacy aliases first.
 CREATE OR REPLACE FUNCTION protect_guide_publication_snapshot() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF TG_OP = 'DELETE' OR OLD.sealed THEN
     RAISE EXCEPTION 'guide publication snapshots are immutable' USING ERRCODE = 'check_violation';
@@ -742,7 +742,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION protect_guide_media_asset() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF TG_OP = 'DELETE'
      OR NEW.id IS DISTINCT FROM OLD.id
@@ -787,7 +787,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION protect_guest_reviews() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF NEW.id IS DISTINCT FROM OLD.id OR NEW.provider_id IS DISTINCT FROM OLD.provider_id
      OR NEW.product_id IS DISTINCT FROM OLD.product_id OR NEW.booking_id IS DISTINCT FROM OLD.booking_id
@@ -820,7 +820,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION require_admin_proxy_publication_audit() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF NEW.publisher_kind = 'ADMIN_PROXY' AND NOT EXISTS (
     SELECT 1
@@ -848,7 +848,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION protect_booking_guest_approval() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF OLD.approval_status IS NULL AND NEW.approval_status IS NOT NULL THEN
     RAISE EXCEPTION 'instant bookings cannot become approval requests' USING ERRCODE = 'check_violation';
@@ -870,7 +870,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION protect_occurrence_assignment() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'occurrence assignments are never deleted' USING ERRCODE = 'check_violation';
@@ -893,7 +893,7 @@ END;
 $$;
 
 CREATE OR REPLACE FUNCTION enforce_host_provider_owner_limit() RETURNS trigger
-LANGUAGE plpgsql AS $$
+LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 BEGIN
   IF NEW.role = 'OWNER' AND NEW.active AND NEW.member_identity_id ~ '^hst_[0-9a-f]{32}$' THEN
     PERFORM pg_advisory_xact_lock(hashtextextended('experience-host-owner:' || NEW.member_identity_id, 47));

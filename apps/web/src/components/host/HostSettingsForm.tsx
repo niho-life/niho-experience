@@ -58,8 +58,6 @@ export interface HostSettingsFormProps {
    * state and the OWNER's consent, with its own forms outside this one). `payout` still feeds the review row.
    */
   payoutPanel?: ReactNode;
-  /** Per-experience booking instructions in HTTP mode; null in the legacy preview. */
-  bookingGuidesHref?: string | null;
   hostBio?: HostBioState | "unavailable" | null;
   hostBioHref?: string | null;
   /** Experience's owner-consented public name, separate from the legacy NIHO profile. */
@@ -83,7 +81,7 @@ export interface HostSettingsFormProps {
  * their own, and a form cannot hold another. The meeting fields join it with `form`, so 保存 still
  * checks them.
  */
-export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, notificationAddress, payoutPanel, bookingGuidesHref = null, hostBio, hostBioHref, publicNameEditor, section = "all" }: HostSettingsFormProps) {
+export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, notificationAddress, payoutPanel, hostBio, hostBioHref, publicNameEditor, section = "all" }: HostSettingsFormProps) {
   const ids = useId();
   const formId = `${ids}-form`;
   const owner = role === "OWNER";

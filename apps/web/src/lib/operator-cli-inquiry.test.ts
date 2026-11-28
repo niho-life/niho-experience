@@ -74,7 +74,7 @@ describe("assignment", () => {
   const api: Api = {
     env: "stg", aiKind: "codex",
     async get(path) { return { status: 200, body: path.includes("?") ? { candidates: [{ nihoUserId: "u1", label: "A", kind: "MEMBER" }], history: [] } : { rows: [] } }; },
-    async send(_m, _p, body): Promise<ApiResponse> { sent.push(body as Record<string, unknown>); return (body as { subjectHostAccountId?: string }).subjectHostAccountId === "taken" ? { status: 409, body: { error: "already_assigned", outcome: "TAKEN" } } : { status: 200, body: { outcome: "RECORDED" } }; },
+    async send(_m, _p, body): Promise<ApiResponse> { sent.push(body as Record<string, unknown>); return (body as { subjectIdentityId?: string }).subjectIdentityId === "taken" ? { status: 409, body: { error: "already_assigned", outcome: "TAKEN" } } : { status: 200, body: { outcome: "RECORDED" } }; },
   };
   const flags = ["--provider", "prv_1", "--occurrence", "occ_1"];
   it("lists, shows an occurrence's candidates and history, and records a claim only with --yes", async () => {
@@ -85,7 +85,7 @@ describe("assignment", () => {
     expect(sent).toEqual([]);
     const done = out(await exec("assignment", api, ["claim", ...flags, "--subject", "u1", "--reason", "代行", "--yes"]));
     expect(done.result.status).toBe("applied");
-    expect(sent[0]).toMatchObject({ action: "CLAIM", providerId: "prv_1", occurrenceId: "occ_1", subjectHostAccountId: "u1", reason: "代行" });
+    expect(sent[0]).toMatchObject({ action: "CLAIM", providerId: "prv_1", occurrenceId: "occ_1", subjectIdentityId: "u1", reason: "代行" });
     expect(sent[0]!.commandId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
   it("records the same claim again only with --again (after a release the first record would be replayed)", async () => {

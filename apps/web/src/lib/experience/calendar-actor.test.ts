@@ -47,7 +47,7 @@ describe("calendar actor", () => {
 
   it("uses the Host v1 identity when no seller membership is returned", async () => {
     mocks.load = { status: "ok", actorId: "operator-a", providers: [] };
-    expect(await calendarActor("provider-a")).toMatchObject({ actor: { nihoUserId: "operator-a", calendarScope: "OPERATOR" }, access: { kind: "OPERATOR" } });
+    expect(await calendarActor("provider-a")).toMatchObject({ actor: { actorId: "operator-a", calendarScope: "OPERATOR" }, access: { kind: "OPERATOR" } });
     expect(await resolveCalendarContext({ providerId: "provider-a" })).toMatchObject({ choice: { kind: "OPERATOR", id: "provider-a" }, providerNotFound: false });
     expect(mocks.assignments).toHaveBeenCalledWith("operator-a");
   });
@@ -96,7 +96,7 @@ describe("calendar actor", () => {
 
   it("uses the authenticated NIHO identity for a cohost", async () => {
     mocks.load = { status: "ok", actorId: "operator-a", providers: [{ id: "provider-a", actorId: "operator-a", displayName: "Member provider", memberRole: "COHOST" }] };
-    expect(await calendarActor("provider-a")).toMatchObject({ actor: { nihoUserId: "operator-a", calendarRoleCeiling: "EDITOR" }, access: { kind: "MEMBER", nihoRole: "COHOST" } });
+    expect(await calendarActor("provider-a")).toMatchObject({ actor: { actorId: "operator-a", calendarRoleCeiling: "EDITOR" }, access: { kind: "MEMBER", nihoRole: "COHOST" } });
     expect(mocks.assignments).not.toHaveBeenCalled();
   });
 });

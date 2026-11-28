@@ -65,7 +65,7 @@ describe("the notification address on the server", () => {
     const s = store();
     expect(await changeNotificationAddress({ kind: "request", providerId: "provider-a", email: " desk@example.test " }, () => s))
       .toMatchObject({ ok: true, message: NOTIFICATION_ADDRESS_TEXT.sent, address: { pending: "desk@example.test" } });
-    expect(s.requestChange).toHaveBeenCalledWith({ nihoUserId: "owner-a", providerId: "provider-a", email: "desk@example.test" });
+    expect(s.requestChange).toHaveBeenCalledWith({ hostIdentityId: "owner-a", providerId: "provider-a", email: "desk@example.test" });
     expect(await changeNotificationAddress({ kind: "request", providerId: "../x", email: "desk@example.test" }, () => s)).toEqual({ ok: false, message: NOTIFICATION_ADDRESS_TEXT.failed });
     expect(await changeNotificationAddress({ kind: "request", providerId: "provider-a", email: "desk" }, () => s)).toEqual({ ok: false, message: NOTIFICATION_ADDRESS_TEXT.invalid });
     s.requestChange.mockRejectedValueOnce(new StoreRateLimitedError(60));

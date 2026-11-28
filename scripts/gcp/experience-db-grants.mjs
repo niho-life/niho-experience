@@ -91,7 +91,7 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   // A host workspace is created only after the BFF verifies the current NIHO OWNER.
   // A seller mapping is operator-provisioned; the BFF binds OWNER after the current NIHO identity matches it.
   // 運営停止 (#711): the three columns move together, by the store's suspend / clear only.
-  experience_providers: { write: I, updateColumns: ["created_at", "operations_suspended_at", "operations_suspension_code", "operations_suspended_by_niho_user_id"] },
+  experience_providers: { write: I, updateColumns: ["created_at", "operations_suspended_at", "operations_suspension_code", "operations_suspended_by_actor_id"] },
   // The log of those suspensions and lifts (#711): append-only.
   experience_provider_operations_events: { write: I },
   // The office's suspension and reactivation of a host account (#711): append-only.
@@ -227,7 +227,7 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   provider_team_invitations: { write: IU },
   // 受取口座の利用同意 (ADR 0003, 0065): the current host-account OWNER records a consent; a withdrawal or a replacement
   // only marks the active row revoked (the rows are the consent's history: no DELETE, no other column changes).
-  provider_payout_account_consents: { write: I, updateColumns: ["revoked_at", "revoked_by_niho_user_id"] },
+  provider_payout_account_consents: { write: I, updateColumns: ["revoked_at", "revoked_by_actor_id"] },
   // 代理受領の同意 (#725, 0096): the same shape. The OWNER's consent is inserted; a withdrawal only marks the active row revoked
   // (a trigger refuses DELETE, any other column, and a second seller reference for the provider).
   provider_agent_sales_consents: { write: I, updateColumns: ["revoked_at", "revoked_by_host_account_id"] },

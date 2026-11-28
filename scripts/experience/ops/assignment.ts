@@ -43,7 +43,7 @@ function record(action: "CLAIM" | "DECLINE" | "RELEASE", summary: string): Actio
       // The same record sent again the same day is one record (a retry); the same words on another day, or with --again, are a new decision
       // (a person taking an occurrence again after releasing it).
       const commandId = stableCommandId("assignment", action, providerId, occurrenceId, subject ?? "", String(reason ?? ""), new Date(context.now()).toISOString().slice(0, 10), context.args.flags.again === true ? String(context.now()) : "");
-      const body = { action, providerId, occurrenceId, commandId, ...(subject ? { subjectNihoUserId: subject } : {}), ...(typeof reason === "string" ? { reason } : {}) };
+      const body = { action, providerId, occurrenceId, commandId, ...(subject ? { subjectIdentityId: subject } : {}), ...(typeof reason === "string" ? { reason } : {}) };
       if (!context.apply) return { status: "dry_run", record: body };
       // "Already recorded" is not "done" (the server records an operation ID before it runs); the command ID makes the record itself
       // idempotent, so a repeat under a fresh operation ID is safe.
@@ -61,7 +61,7 @@ export const assignmentTarget: Target = {
   summary: "Occurrence assignments: who takes an occurrence (claim, decline, release on someone's behalf). Fees are not handled here.",
   actions: {
     list,
-    claim: record("CLAIM", "Records that a person takes an occurrence (--provider, --occurrence, --subject <niho user id>, --reason?). Refused (exit 4) when someone else holds it. --again records the same claim once more after the occurrence was released."),
+    claim: record("CLAIM", "Records that a person takes an occurrence (--provider, --occurrence, --subject <identity id>, --reason?). Refused (exit 4) when someone else holds it. --again records the same claim once more after the occurrence was released."),
     decline: record("DECLINE", "Records that a person declines an occurrence (--provider, --occurrence, --subject, --reason?)."),
     release: record("RELEASE", "Releases the current assignee of an occurrence (--provider, --occurrence, --reason?)."),
   },

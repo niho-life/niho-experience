@@ -67,7 +67,7 @@ describe("Experience host public name", { skip: databaseUrl === undefined ? "TES
                 seller.seller_display_name,provider.operations_suspended_at
            FROM experience_provider_public_profiles profile
            JOIN experience_host_seller_profiles seller USING (provider_id)
-           JOIN experience_providers provider USING (id)
+           JOIN experience_providers provider ON provider.id=profile.provider_id
           WHERE profile.provider_id=$1`,
         [providerId],
       );
