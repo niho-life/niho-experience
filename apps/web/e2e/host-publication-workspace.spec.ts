@@ -71,7 +71,7 @@ const baseProduct = (over: Record<string, unknown> = {}, content: Record<string,
 });
 
 // Mounts the host editor on synthetic responses. PATCH answers with the posted draft so the form is level with the server again.
-async function mountHost(page: Page, product: ReturnType<typeof baseProduct>, patches: Array<Record<string, unknown>> = [], translations: Array<Record<string, unknown>> = []) {
+async function mountHost(page: Page, product: ReturnType<typeof baseProduct>, patches: Array<Record<string, unknown>> = [], translations: Array<Record<string, unknown>> = [], mode?: "members") {
   await page.route(`${ORIGIN}/`, (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><div id="root"></div>' }));
   await page.route(`${ORIGIN}/synthetic/products/synthetic-product`, async (route) => {
     if (route.request().method() === "PATCH") {
@@ -90,7 +90,7 @@ async function mountHost(page: Page, product: ReturnType<typeof baseProduct>, pa
   await page.goto(`${ORIGIN}/`);
   await page.evaluate(() => Object.defineProperty(globalThis, "process", { value: { env: { NODE_ENV: "development" } } }));
   await page.addScriptTag({ content: bundle });
-  await page.evaluate(() => window.mountHostPublication());
+  await page.evaluate((selectedMode) => window.mountHostPublication(false, selectedMode), mode);
 }
 
 test("the host editor opens on the English tab with four in-page tabs and translates only into English", async ({ page }) => {
@@ -101,6 +101,19 @@ test("the host editor opens on the English tab with four in-page tabs and transl
   // 英語 first; a draft that never remembered a Japanese version also shows the small mark in its name.
   await expect(page.getByRole("group", { name: "原稿の言語" }).getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Synthetic product");
+  await expect(page.getByText("/experiences/synthetic-product", { exact: false })).toBeVisible();
+  await expect(page.getByText("（公開前）", { exact: true })).toBeVisible();
+  await expect(page.getByText("公開ページを見る", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "そのほかの操作" })).toHaveCount(0);
+  await expect(page.getByText(/入力済み/)).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "このページの項目" })).toHaveCount(0);
+  const status = page.getByRole("button", { name: "公開状態: 下書き" });
+  await status.click();
+  await expect(page.getByRole("switch", { name: "ページを公開" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "予約を受け付ける" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "予約を受け付ける" })).toBeDisabled();
+  await expect(page.getByText("ページを公開すると選べます")).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "日本語から翻訳", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "英語から翻訳", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "日本語", exact: true }).click();
@@ -253,36 +266,65 @@ test("the photo dialog asks both descriptions on a page in both languages", asyn
   await expect(dialog.getByLabel("写真の用途")).toHaveCount(0);
 });
 
-test("the two buttons say in words what is missing, and the list opens from there (#706)", async ({ page }) => {
+test("the one band names the page blockers and marks only fields with missing publication requirements (#749)", async ({ page }) => {
   await mountHost(page, baseProduct({ publicationBlockers: ["SCHEDULE_REQUIRED", "PRICE_REQUIRED", "CONNECT_NOT_READY"] }));
-  await expect(page.getByRole("img", { name: "確認が必要" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "ページを公開する", exact: true })).toBeDisabled();
   await expect(page.getByText("ページの公開には、料金が必要です。")).toBeVisible();
-  await expect(page.getByRole("button", { name: "予約の受付を始める", exact: true })).toBeDisabled();
-  await expect(page.getByText("予約の受付には、料金・受取口座・開催枠が必要です。")).toBeVisible();
-  await page.getByRole("button", { name: "必要なことを見る" }).last().click();
-  const dialog = page.getByRole("dialog", { name: "予約の受付を始めるには、あと3つ必要です" });
+  await expect(page.getByRole("button", { name: "予約の受付を始める", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "足りない条件を確認" }).click();
+  const dialog = page.getByRole("dialog", { name: "ページを公開するには、あと1つ必要です" });
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("link", { name: "カレンダーを開く" })).toBeVisible();
   await expect(dialog.getByRole("button", { name: "入力する" })).toHaveCount(1);
   await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(page.getByRole("tab", { name: /料金・予約/ }).getByRole("img", { name: "確認が必要" })).toHaveCount(1);
-  await expect(page.getByRole("tab", { name: /日程/ }).getByRole("img", { name: "確認が必要" })).toHaveCount(0);
+  await expect(page.getByRole("tab", { name: /日程/ }).getByRole("img", { name: "確認が必要" })).toHaveCount(1);
 });
 
 test("only the booking reasons left: the page can be published, and starting bookings stays off with its reasons", async ({ page }) => {
   await mountHost(page, baseProduct({ publicationBlockers: ["SCHEDULE_REQUIRED", "CONNECT_NOT_READY"] }));
   await expect(page.getByRole("button", { name: "ページを公開する", exact: true })).toBeEnabled();
-  await expect(page.getByRole("button", { name: "予約の受付を始める", exact: true })).toBeDisabled();
-  await expect(page.getByText("予約の受付には、受取口座・開催枠が必要です。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "予約の受付を始める", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "ページを公開する", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "体験のページを公開しますか？" })).toBeVisible();
 });
 
-test("with nothing missing both buttons open their confirmations", async ({ page }) => {
+test("with nothing missing the band offers only the current next step", async ({ page }) => {
   await mountHost(page, baseProduct());
-  await page.getByRole("button", { name: "予約の受付を始める", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "予約の受付を始めますか？" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "予約の受付を始める", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "ページを公開する", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "体験のページを公開しますか？" })).toBeVisible();
+});
+
+test("the status pill keeps both off transitions behind publicationConfirmCopy dialogs", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+  await expect(page.getByText("公開ページを見る", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "/experiences/synthetic-product" })).toHaveAttribute("href", "/experiences/synthetic-product");
+  await page.getByRole("button", { name: "公開状態: 公開中・予約受付中" }).click();
+  await page.getByRole("switch", { name: "予約を受け付ける" }).click();
+  await expect(page.getByRole("dialog", { name: "予約の受付を止めますか？" })).toContainText("ページは公開のまま");
+  await page.getByRole("button", { name: "やめる" }).click();
+  await page.getByRole("button", { name: "公開状態: 公開中・予約受付中" }).click();
+  await page.getByRole("switch", { name: "ページを公開" }).click();
+  await expect(page.getByRole("dialog", { name: "ページを止めますか？" })).toContainText("新しい予約も止まります");
+});
+
+test("a stopped experience resumes the page before the booking switch can be enabled", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "STOPPED", bookingOpen: false }));
+  await expect(page.getByRole("button", { name: "公開を再開する", exact: true })).toBeEnabled();
+  await page.getByRole("button", { name: "公開状態: 停止中" }).click();
+  await expect(page.getByRole("switch", { name: "予約を受け付ける" })).toBeDisabled();
+  await page.getByRole("switch", { name: "ページを公開" }).click();
+  const confirmation = page.getByRole("dialog", { name: "体験のページを公開しますか？" });
+  await expect(confirmation).toContainText("予約の受付は、別に始めます。");
+});
+
+test("active switches wait for unsaved edits before stopping", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+  await page.getByLabel("体験名").fill("Changed title");
+  await page.getByRole("button", { name: "公開状態: 公開中・予約受付中" }).click();
+  await expect(page.getByRole("switch", { name: "ページを公開" })).toBeDisabled();
+  await expect(page.getByRole("switch", { name: "予約を受け付ける" })).toBeDisabled();
+  await expect(page.getByText("入力を保存すると操作できます").first()).toBeVisible();
 });
 
 test("「ページを公開する」 confirms manuscripts that were saved without a confirmation, with no edit needed", async ({ page }) => {
@@ -314,6 +356,58 @@ test("the info tip opens a bubble and closes with Escape", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(tip).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByText("1枚目が体験ページの表紙です。")).toBeHidden();
+});
+
+test("迎える人 keeps its public order across tabs and saves from the editor's one save bar", async ({ page }) => {
+  const memberWrites: Array<{ selected: Array<{ providerId: string; memberId: string }>; expected: Array<{ providerId: string; memberId: string }> }> = [];
+  const first = { providerId: "synthetic-provider", memberId: "member-one", name: "合成の一郎" };
+  const second = { providerId: "synthetic-provider", memberId: "member-two", name: "合成の二郎" };
+  await page.route(`${ORIGIN}/host/api/products/synthetic-product/members?providerId=synthetic-provider`, async (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON() as typeof memberWrites[number];
+      memberWrites.push(body);
+      await route.fulfill({ json: { options: [first, second], selected: body.selected.map((item) => item.memberId === first.memberId ? first : second) } });
+      return;
+    }
+    await route.fulfill({ json: { options: [first, second], selected: [first] } });
+  });
+  await mountHost(page, baseProduct(), [], [], "members");
+  const members = page.getByRole("group", { name: "この体験で迎える人" });
+  await members.getByRole("checkbox", { name: /合成の二郎/ }).check();
+  await members.getByRole("button", { name: "合成の二郎を前へ" }).click();
+  await expect(page.getByText("未保存の変更があります")).toBeVisible();
+  await expect(page.getByRole("button", { name: "メンバーの選択を保存する" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "料金・予約" }).click();
+  await page.getByRole("tab", { name: "体験ページ" }).click();
+  await expect(members.getByRole("checkbox", { name: /合成の二郎/ })).toBeChecked();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => memberWrites.length).toBe(1);
+  expect(memberWrites[0]!.selected.map((item) => item.memberId)).toEqual(["member-two", "member-one"]);
+  expect(memberWrites[0]!.expected.map((item) => item.memberId)).toEqual(["member-one"]);
+  await expect(page.getByText("未保存の変更があります")).toHaveCount(0);
+});
+
+test("迎える人 keeps the live selection after a 409 and allows retry without reloading", async ({ page }) => {
+  const first = { providerId: "synthetic-provider", memberId: "member-one", name: "合成の一郎" };
+  const second = { providerId: "synthetic-provider", memberId: "member-two", name: "合成の二郎" };
+  let reads = 0;
+  await page.route(`${ORIGIN}/host/api/products/synthetic-product/members?providerId=synthetic-provider`, async (route) => {
+    if (route.request().method() === "PUT") {
+      await route.fulfill({ status: 409, json: { error: "CONFLICT" } });
+      return;
+    }
+    reads += 1;
+    await route.fulfill({ json: { options: [first, second], selected: [first] } });
+  });
+  await mountHost(page, baseProduct(), [], [], "members");
+  const members = page.getByRole("group", { name: "この体験で迎える人" });
+  await members.getByRole("checkbox", { name: /合成の二郎/ }).check();
+  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(members.getByRole("checkbox", { name: /合成の一郎/ })).toBeChecked();
+  await expect(members.getByRole("checkbox", { name: /合成の二郎/ })).toBeChecked();
+  await expect(page.getByText("ほかの画面で迎える人が変わりました。今の選択は保持しています。内容を確かめて、もう一度保存してください。", { exact: true })).toBeVisible();
+  await expect(page.getByText("未保存の変更があります")).toBeVisible();
+  expect(reads).toBe(2);
 });
 
 async function mountHostList(page: Page, host: "list" | "create", posts: Array<{ status: number; body: Record<string, unknown> }>, sent: Array<Record<string, unknown>>) {

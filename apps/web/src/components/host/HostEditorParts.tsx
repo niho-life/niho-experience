@@ -6,7 +6,7 @@ import { HostInfoTip } from "./HostInfoTip";
 /* Small inputs of the host editor (体験の編集): fields that put their explanation behind an 「i」, rows, switches, and a plain dialog. */
 
 export const EDITOR_INPUT = "block w-full min-h-10 rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-[1rem] leading-[1.6] text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20 md:text-[0.875rem]";
-const ROW_INPUT = "block w-full min-h-10 rounded-[10px] border border-transparent bg-sand px-3 py-2 text-[1rem] leading-[1.6] text-ink outline-none focus-visible:border-moss focus-visible:bg-canvas focus-visible:ring-2 focus-visible:ring-moss/20 md:text-[0.875rem]";
+const ROW_INPUT = "block w-full min-h-10 border-0 bg-transparent px-3 py-2 text-[1rem] leading-[1.6] text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-moss/20 md:text-[0.875rem]";
 
 /** The other language's text under a field, read only (見比べる). */
 export function EditorReference({ language, text }: { language: string; text: string }) {
@@ -62,10 +62,11 @@ export function EditorRows({ label, values, onChange, disabled, small, info, ref
   return (
     <div role="group" aria-labelledby={headingId} ref={root}>
       <EditorSubheading id={headingId} label={label} small={small} info={info} />
-      <div className="grid gap-1.5">
-        {values.map((value, index) => (
-          <div key={index}>
-            <div className="grid grid-cols-[1fr_34px] items-start gap-1.5">
+      <div>
+        {values.length ? <div className="overflow-hidden rounded-xl border border-line-strong">
+          {values.map((value, index) => (
+          <div key={index} className="group border-t border-line first:border-t-0">
+            <div className="grid grid-cols-[1fr_40px] items-start bg-canvas focus-within:bg-sand/35">
               <input aria-label={`${label} ${index + 1}`} value={value} disabled={disabled} onChange={(event) => onChange(values.map((item, at) => at === index ? event.target.value : item))}
                 onKeyDown={(event) => {
                   // Enter moves on (a new row after the last one) instead of saving the form; a conversion being confirmed is left alone.
@@ -76,12 +77,13 @@ export function EditorRows({ label, values, onChange, disabled, small, info, ref
                   root.current?.querySelectorAll("input")[index + 1]?.focus();
                 }}
                 className={ROW_INPUT} />
-              <button type="button" disabled={disabled} aria-label={`${label} ${index + 1} を削除`} onClick={() => onChange(values.filter((_, at) => at !== index))} className="h-10 w-[34px] rounded-[9px] text-[1.0625rem] text-muted hover:bg-sand hover:text-ink">×</button>
+              <button type="button" disabled={disabled} aria-label={`${label} ${index + 1} を削除`} onClick={() => onChange(values.filter((_, at) => at !== index))} className="h-10 w-10 text-[1.0625rem] text-muted hover:bg-sand hover:text-ink md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:group-focus-within:opacity-100">×</button>
             </div>
             {references && language && references[index] !== undefined ? <EditorReference language={language} text={references[index]!} /> : null}
           </div>
         ))}
-        <button type="button" disabled={disabled} onClick={() => { focusLast.current = true; onChange([...values, ""]); }} className="justify-self-start px-0.5 py-1.5 text-[0.8125rem] font-extrabold text-moss">＋ 行を足す</button>
+        </div> : null}
+        <button type="button" disabled={disabled} onClick={() => { focusLast.current = true; onChange([...values, ""]); }} className="mt-1.5 px-0.5 py-1.5 text-[0.8125rem] font-extrabold text-moss">＋ 行を足す</button>
       </div>
     </div>
   );

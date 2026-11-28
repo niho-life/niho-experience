@@ -1,0 +1,791 @@
+<!doctype html>
+<!--
+  mock: NIHO Experience ホスト「体験の編集」（/host/experiences/[id]）のリファイン案 v2（2026-11-29、オーナー確認済み）。
+  Issue: #749（Epic #84、v1 は #640、公開と予約の受付の2段は #706）
+  対象: apps/web/src/components/host/HostPublicationWorkspace.tsx・HostPublicationStages.tsx（通常 host mode）。
+  v1（idea/mock/host-experience-editor-refine-v1.html）を実装した今の画面に対するオーナーの指摘（2026-11-29）:
+    - 「公開ページを見る ↗」が題名の行と「公開と予約の受付」の面の2か所にある
+    - 「予約の受付を止める」が面の右半分にあり、ボタンの並びが規則的でない
+    - 「日本語と見比べる」「日本語から翻訳」の位置が変。見比べるは要るのか
+    - 角丸の面（紹介など）の中に角丸の入力欄があり、枠が入れ子になっている
+  論点（モックの番号と同じ）:
+    1. 公開ページへの入口は、題名の下のアドレス1か所だけ
+    2. 状態は右上のピル1つ。押すと「ページを公開」「予約を受け付ける」のスイッチと、予約リンク・サイトに貼るが出る。止める操作もここだけ
+    3. 「公開と予約の受付」の面をやめる。次にすることがあるときだけ、題名の下に帯を1本出し、主ボタンはその右端に1つ
+    4. 「✓ 入力済み」「任意」のピルをやめ、足りないときだけタブの点と「公開に必要」を出す
+    5. 言語の切替のすぐ右に「〇〇から翻訳」を置き、一組にする。「見比べる」はやめ、切り替えても同じ欄の位置のままにする
+    6. 欄を角丸の面に入れない。線で区切り、PC は左に欄名・右に入力欄の2列。枠を持つのは入力欄だけ。右の目次もやめる
+    7. 行のリスト（見どころ・含まれるもの・注意など）は1つの枠に行を細線で並べる（行ごとの枠をやめる）
+    8. 掲載設定の「案内するメンバー」を、体験ページの「迎える人」にまとめる
+    9. 保存は変更があるときだけ下に出る帯1つ（今のまま）。公開中に保存したら、3 の帯で「公開ページに反映」を出す
+  作っていない: API・実保存・翻訳の実呼び出し・写真のアップロード・地図の操作・admin-draft mode・競合解消。
+  体験名・写真（本番の公開URLを参照）・分類の選択肢以外の文・料金・開催枠・メンバーはすべて合成。storage・実サービスへの送信なし。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>体験の編集 リファイン案 v2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --canvas:#fff;--sand:#f5f5f2;--ink:#1c1c1a;--soft:#4b4b47;--muted:#6c6c67;--line:#e8e8e4;--line-strong:#d4d4cf;
+  --moss:#355e1f;--leaf:#b2d67c;--leaf-hover:#a3c86b;--leaf-pale:#eef5e3;--danger:#a8321e;--danger-pale:#fcece8;
+  --warn:#7a4b00;--warn-pale:#fff3dc;--info:#1e4ea8;--info-pale:#eaf2ff;
+  --font:"Nunito","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",system-ui,sans-serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:#ecece8;color:var(--ink);font:14px/1.65 var(--font);-webkit-font-smoothing:antialiased}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer;background:none;border:0;padding:0}
+h1,h2,h3,p{margin:0}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--moss);outline-offset:2px;border-radius:6px}
+[hidden]{display:none!important}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+/* ── モックの操作（画面の外） ── */
+.review{max-width:1480px;margin:auto;padding:16px 24px 12px;display:flex;flex-wrap:wrap;align-items:center;gap:10px 20px;font-size:12px;color:#55554f}
+.review>b{font-size:14px;color:var(--ink);margin-right:6px}
+.grp{display:flex;align-items:center;gap:7px}
+.rseg{display:inline-flex;border:1px solid #d6d6d0;border-radius:999px;background:#fff;padding:2px}
+.rseg button{height:26px;padding:0 11px;border-radius:999px;font-size:12px;font-weight:700;color:#55554f}
+.rseg button[aria-pressed=true]{background:var(--ink);color:#fff}
+.stage{max-width:1480px;margin:0 auto 40px;padding:0 24px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media (max-width:1180px){.stage{grid-template-columns:1fr}}
+
+/* ── 変えたところ ── */
+.notes{position:sticky;top:16px;background:#fff;border-radius:16px;padding:18px 18px 8px;font-size:12.5px;line-height:1.6;color:var(--soft);max-height:calc(100vh - 32px);overflow:auto}
+.notes h2{font-size:14px;color:var(--ink);margin-bottom:4px}
+.notes>p{color:var(--muted);margin-bottom:10px}
+.notes ol{list-style:none;margin:0;padding:0}
+.notes li{display:grid;grid-template-columns:22px 1fr;gap:8px;padding:10px 0;border-top:1px solid var(--line)}
+.notes li b{display:block;color:var(--ink);font-size:13px;margin-bottom:2px}
+.notes li s{display:block;text-decoration:none;color:var(--muted);margin-top:3px}
+.notes li s::before{content:"今：";font-weight:800}
+.notes .q{margin-top:6px;padding:12px 0 10px;border-top:1px solid var(--line)}
+.notes .q b{color:var(--ink)}
+.mk{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--info);color:#fff;font-size:11px;font-weight:800;line-height:1;flex:none;vertical-align:middle;font-style:normal}
+.notes .mk{margin-top:1px}
+.page .mk{margin:0 6px;box-shadow:0 0 0 3px #fff}
+body.no-mk .page .mk{display:none}
+
+/* ── 端末の枠 ── */
+.device{background:var(--canvas);border:1px solid #d9d9d3;border-radius:14px;overflow:clip;box-shadow:0 10px 30px rgb(28 28 26/.08);margin:0 auto;width:100%}
+.device.sp{max-width:400px;border-radius:30px}
+.urlbar{display:flex;align-items:center;gap:8px;padding:9px 14px;background:#f4f4f1;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+.urlbar .dots{display:flex;gap:5px;margin-right:6px}.urlbar .dots i{width:10px;height:10px;border-radius:50%;background:#d9d9d3}
+.urlbar b{color:var(--ink);font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp .urlbar .dots{display:none}
+.ws{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:900px}
+.sp .ws{grid-template-columns:1fr;min-height:780px}
+
+/* サイドバー（今のまま） */
+.side{border-right:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:2px;position:sticky;top:0;height:100vh;max-height:900px}
+.sp .side{display:none}
+.brand{font-size:18px;font-weight:700;padding:2px 10px 14px}
+.provider{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:14px;padding:9px 11px;margin-bottom:12px}
+.provider b{display:block;font-size:13px;line-height:1.3}.provider small{display:block;font-size:11px;color:var(--muted)}
+.av{width:30px;height:30px;border-radius:50%;background:var(--leaf-pale);color:var(--moss);display:grid;place-items:center;font-weight:800;font-size:13px;flex:none}
+.nav{display:flex;align-items:center;gap:11px;padding:9px 12px;border-radius:12px;font-weight:700;color:var(--soft);font-size:14px}
+.nav[aria-current=page]{background:var(--sand);color:var(--ink)}
+.side hr{border:0;border-top:1px solid var(--line);margin:8px 4px}
+.side .grow{flex:1}
+
+/* ── 本文 ── */
+.col{min-width:0;display:flex;flex-direction:column}
+.sp-top{display:none;align-items:center;height:52px;padding:0 12px;border-bottom:1px solid var(--line);font-weight:700}
+.sp .sp-top{display:flex}
+.sp-top a{display:inline-flex;align-items:center;gap:2px;text-decoration:none;color:var(--soft);font-size:14px}
+.page{width:100%;max-width:1000px;margin:0 auto;padding:22px 44px 40px;flex:1}
+.sp .page{padding:18px 18px 32px}
+.back{display:inline-flex;align-items:center;gap:2px;font-size:13px;font-weight:700;color:var(--muted);text-decoration:none;margin-bottom:6px}
+.sp .back{display:none}
+
+.head{display:flex;align-items:flex-start;gap:16px}
+.head-l{flex:1;min-width:0}
+h1{font-size:26px;line-height:1.3;font-weight:800;letter-spacing:-.01em;overflow-wrap:anywhere}
+.sp h1{font-size:21px}
+#addrWrap{display:flex;align-items:center;margin-top:6px;min-width:0}
+.addr{display:inline-flex;align-items:center;gap:5px;font-size:13px;color:var(--muted);text-decoration:none;min-width:0}
+.addr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.addr em{font-style:normal;white-space:nowrap;flex:none;font-size:12px;font-weight:800;color:var(--soft);background:var(--sand);border-radius:999px;padding:0 8px;line-height:20px}
+a.addr:hover{color:var(--ink)}a.addr:hover span{text-decoration:underline;text-underline-offset:3px}
+.addr svg.i{width:14px;height:14px}
+.head-r{position:relative;flex:none;display:flex;align-items:center;gap:6px;padding-top:2px}
+.sp .head{flex-direction:column;gap:12px}
+.sp .head-r{width:100%}
+
+/* 状態のピル */
+.pill{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 12px 0 14px;border:1px solid var(--line-strong);border-radius:999px;font-weight:800;font-size:13px;background:#fff;white-space:nowrap}
+.pill:hover{background:var(--sand)}
+.pill[aria-expanded=true]{background:var(--sand);border-color:var(--ink)}
+.pill svg.i{width:15px;height:15px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted);flex:none}
+.dot.on{background:#4f8a2b;box-shadow:0 0 0 3px var(--leaf-pale)}
+.dot.half{background:#d08a10;box-shadow:0 0 0 3px var(--warn-pale)}
+.dot.off{background:var(--danger);box-shadow:0 0 0 3px var(--danger-pale)}
+.sp .pill{width:100%;justify-content:flex-start}.sp .pill svg.i{margin-left:auto}
+
+.pop{position:absolute;top:46px;right:0;z-index:30;width:340px;background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 14px 40px rgb(28 28 26/.14);padding:6px}
+.sp .pop{left:0;right:0;width:auto}
+.pop-row{display:flex;align-items:center;gap:14px;padding:12px 12px}
+.pop-row+.pop-row{border-top:1px solid var(--line)}
+.pop-row div{flex:1;min-width:0}
+.pop-row b{display:block;font-size:14px}
+.pop-row small{display:block;font-size:12px;color:var(--muted);line-height:1.5;margin-top:1px}
+.pop hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.pop-item{display:flex;width:100%;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;font-size:13.5px;font-weight:700;text-align:left;color:var(--soft)}
+.pop-item:hover{background:var(--sand);color:var(--ink)}
+.pop-item svg.i{color:var(--muted)}
+
+.sw{position:relative;width:44px;height:26px;border-radius:999px;background:var(--line-strong);flex:none;transition:background .15s}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.25);transition:transform .15s}
+.sw[aria-checked=true]{background:#4f8a2b}
+.sw[aria-checked=true]::after{transform:translateX(18px)}
+.sw:disabled{opacity:.4;cursor:not-allowed}
+
+/* 次にすること（帯） */
+.strip{display:flex;align-items:center;gap:16px;margin-top:20px;padding:14px 14px 14px 18px;border-radius:14px;background:var(--sand)}
+.strip .txt{flex:1;min-width:0}
+.strip b{display:flex;align-items:center;gap:8px;font-size:14px}
+.strip p{font-size:13px;color:var(--soft);margin-top:2px}
+.strip p a{color:var(--moss);font-weight:800;text-underline-offset:3px;cursor:pointer}
+.sp .strip{flex-direction:column;align-items:stretch;gap:12px}
+.sp .strip .btn{width:100%}
+
+/* ボタン */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:38px;padding:0 16px;border-radius:999px;border:1px solid var(--line-strong);background:#fff;font-weight:800;font-size:13.5px;white-space:nowrap}
+.btn:hover{background:var(--sand)}
+.btn.primary{background:var(--leaf);border-color:transparent}
+.btn.primary:hover{background:var(--leaf-hover)}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--soft)}
+.btn.ghost:hover{background:var(--sand);color:var(--ink)}
+.btn.sm{height:32px;padding:0 12px;font-size:12.5px}
+.btn.danger{background:var(--danger);border-color:transparent;color:#fff}
+.btn:disabled{opacity:.45;cursor:not-allowed;background:#fff}
+.btn.primary:disabled{background:var(--leaf)}
+.btn svg.i{width:16px;height:16px}
+
+/* タブ */
+.tabs{display:flex;gap:26px;margin-top:22px;border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
+.tab{position:relative;height:44px;font-weight:700;font-size:14px;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.tab[aria-selected=true]{color:var(--ink);border-color:var(--ink)}
+.tab .need{width:7px;height:7px;border-radius:50%;background:#d08a10}
+.sp .tabs{gap:20px;margin-left:-18px;margin-right:-18px;padding:0 18px}
+
+/* 言語の切替 + 翻訳 */
+.langbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:20px 0 4px}
+.seg{display:inline-flex;background:var(--sand);border-radius:11px;padding:3px}
+.seg button{height:32px;padding:0 16px;border-radius:9px;font-weight:800;font-size:13px;color:var(--muted)}
+.seg button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgb(0 0 0/.08)}
+.translate{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 10px;border-radius:9px;font-weight:700;font-size:13px;color:var(--soft)}
+.translate:hover{background:var(--sand);color:var(--ink)}
+.translate svg.i{width:16px;height:16px}
+
+/* 欄（枠を作らない。線で区切り、PC は2列） */
+.sec{display:grid;grid-template-columns:184px minmax(0,1fr);gap:16px 40px;padding:30px 0;border-top:1px solid var(--line);scroll-margin-top:16px}
+.panel>.sec:first-of-type,.langbar+.sec{border-top:0}
+.sec-h h2{font-size:15px;font-weight:800;line-height:1.4;display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.sec-h .opt{display:block;font-size:12px;color:var(--muted);font-weight:600;margin-top:2px}
+.req{display:inline-flex;align-items:center;margin-top:6px;height:22px;padding:0 9px;border-radius:999px;background:var(--warn-pale);color:var(--warn);font-size:11.5px;font-weight:800}
+.sec-b{min-width:0;display:flex;flex-direction:column;gap:20px}
+.sp .sec{grid-template-columns:1fr;gap:14px;padding:24px 0}
+
+/* 入力欄（枠はここだけ） */
+.f{display:flex;flex-direction:column;gap:7px;min-width:0}
+.f>label,.lbl{font-size:13px;font-weight:700;color:var(--soft);display:flex;align-items:center;gap:6px}
+.lbl small,.f>label small{font-weight:600;color:var(--muted);font-size:12px}
+.inp,textarea.inp{width:100%;border:1px solid var(--line-strong);border-radius:10px;background:#fff;padding:10px 13px;line-height:1.6;outline:none;transition:border-color .12s,box-shadow .12s}
+.inp:hover{border-color:#bdbdb7}
+.inp:focus,.ig:focus-within,.list:focus-within{border-color:var(--ink);box-shadow:0 0 0 3px rgb(28 28 26/.06)}
+textarea.inp{resize:none;overflow:hidden;min-height:72px;display:block}
+.hint{font-size:12px;color:var(--muted)}
+.ig{display:flex;align-items:center;border:1px solid var(--line-strong);border-radius:10px;background:#fff;overflow:hidden;transition:border-color .12s,box-shadow .12s}
+.ig span{padding:0 12px;color:var(--muted);font-size:13px;white-space:nowrap}
+.ig span:first-child{padding-right:0}
+.ig input{border:0;outline:none;padding:10px 8px;min-width:0;flex:1;background:transparent}
+.row3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.sp .row3{grid-template-columns:1fr}
+.num{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:13px}
+.num .inp{width:72px;text-align:right}
+.check{display:flex;align-items:center;gap:10px;font-weight:600;font-size:14px;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--ink);margin:0}
+
+/* 1つの枠に行を並べるリスト */
+.list{border:1px solid var(--line-strong);border-radius:12px;background:#fff;overflow:hidden;transition:border-color .12s,box-shadow .12s}
+.li{display:flex;align-items:stretch;border-top:1px solid var(--line);min-height:44px}
+.li:first-child{border-top:0}
+.li:focus-within{background:#fbfbf9}
+.li input,.li textarea{border:0;outline:none;background:transparent;padding:10px 14px;flex:1;min-width:0;line-height:1.6}
+.li .t{flex:0 0 78px;border-right:1px solid var(--line);font-variant-numeric:tabular-nums;color:var(--soft);font-weight:700;padding-right:8px}
+.li .x{flex:none;width:38px;display:grid;place-items:center;color:var(--muted);opacity:0;transition:opacity .1s}
+.li:hover .x,.li:focus-within .x{opacity:1}
+.sp .li .x{opacity:1}
+.li .x:hover{color:var(--danger)}
+.li .x svg.i{width:15px;height:15px}
+.li.qa{flex-direction:column;position:relative}
+.li.qa input{font-weight:800;padding-bottom:2px;padding-right:44px}
+.li.qa textarea{resize:none;overflow:hidden;color:var(--soft);padding-top:2px;min-height:0}
+.li.qa .x{position:absolute;top:4px;right:0;height:36px}
+.li.radio{align-items:center;gap:12px;padding:12px 14px;cursor:pointer}
+.li.radio input{flex:none;width:18px;height:18px;padding:0;accent-color:var(--ink)}
+.li.radio b{display:block;font-size:14px}.li.radio small{display:block;color:var(--muted);font-size:12px;line-height:1.5}
+.li.radio:has(input:checked){background:#fafaf7}
+.li.check-row{align-items:center;gap:12px;padding:12px 14px}
+.li.check-row code{margin-left:auto;font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+.add{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;margin:-10px 0 0 -10px;border-radius:8px;font-weight:700;font-size:13px;color:var(--soft)}
+.add:hover{background:var(--sand);color:var(--ink)}
+.add svg.i{width:15px;height:15px}
+.empty{color:var(--muted);font-size:13px}
+
+/* 写真 */
+.photos{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.sp .photos{grid-template-columns:repeat(3,minmax(0,1fr))}
+.ph{position:relative;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:var(--sand);outline:2px solid transparent;outline-offset:2px}
+.ph:first-child{grid-column:span 2;grid-row:span 2;aspect-ratio:auto}
+.ph img{width:100%;height:100%;object-fit:cover;display:block;transition:transform .2s}
+.ph:hover img{transform:scale(1.02)}
+.ph[aria-pressed=true]{outline-color:var(--ink)}
+.ph .cover{position:absolute;top:8px;left:8px;background:#fff;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:800}
+.ph .n{position:absolute;top:6px;right:8px;color:#fff;font-size:11px;font-weight:800;text-shadow:0 1px 2px rgb(0 0 0/.4)}
+.ph.addph{display:grid;place-items:center;border:1.5px dashed var(--line-strong);background:#fff;color:var(--soft);font-weight:700;font-size:13px}
+.ph.addph:hover{background:var(--sand)}
+.ph-edit{display:grid;grid-template-columns:84px minmax(0,1fr);gap:14px;align-items:start;padding-top:4px}
+.ph-edit img{width:84px;height:63px;border-radius:8px;object-fit:cover}
+.ph-edit .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.sp .ph-edit{grid-template-columns:1fr}.sp .ph-edit img{display:none}
+
+/* 集合場所 */
+.map{width:100%;height:190px;border-radius:12px;border:1px solid var(--line-strong);display:block;background:#eef0ea}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{height:32px;padding:0 13px;border-radius:999px;border:1px solid var(--line-strong);background:#fff;font-size:13px;font-weight:700;color:var(--soft)}
+.chip:hover{background:var(--sand)}
+.chip[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:#fff}
+.clsrow{display:grid;grid-template-columns:84px 1fr;gap:12px;align-items:start}
+.clsrow .lbl{height:32px}
+.sp .clsrow{grid-template-columns:1fr;gap:6px}.sp .clsrow .lbl{height:auto}
+
+/* 迎える人 */
+.mem{display:flex;align-items:center;gap:12px;padding:10px 6px 10px 12px}
+.mem .av{width:36px;height:36px}
+.mem div{flex:1;min-width:0}.mem b{display:block;font-size:14px}.mem small{display:block;color:var(--muted);font-size:12px}
+.mem .x{opacity:1}
+.ord{color:var(--muted);font-size:12px;font-weight:800;width:14px;text-align:center}
+.seller{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--soft)}
+.seller a{color:var(--moss);font-weight:800;text-underline-offset:3px;margin-left:auto}
+
+/* 日程 */
+.slot{display:flex;align-items:center;gap:14px;padding:14px}
+.slot b{font-size:15px}.slot small{display:block;color:var(--muted);font-size:12.5px}
+.dates{display:flex;flex-wrap:wrap;gap:8px}
+.date{border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:13px;font-weight:700}
+.date small{display:block;color:var(--muted);font-weight:600;font-size:11.5px}
+
+/* i の吹き出し */
+.tip{width:18px;height:18px;border-radius:50%;border:1px solid var(--line-strong);color:var(--muted);font-size:11px;font-weight:800;display:inline-grid;place-items:center;font-family:Georgia,serif;font-style:italic;line-height:1}
+.tip:hover{color:var(--ink);border-color:var(--ink)}
+.bubble{position:absolute;z-index:60;max-width:280px;background:var(--ink);color:#fff;font-size:12.5px;line-height:1.6;padding:10px 12px;border-radius:10px;box-shadow:0 8px 24px rgb(0 0 0/.18)}
+
+/* 保存の帯 */
+.savebar{position:sticky;bottom:0;z-index:20;background:rgb(255 255 255/.94);backdrop-filter:blur(8px);border-top:1px solid var(--line)}
+.savebar .in{max-width:1000px;margin:0 auto;padding:12px 44px;display:flex;align-items:center;gap:12px}
+.savebar p{flex:1;font-weight:800;display:flex;align-items:center;gap:8px}
+.sp .savebar .in{padding:10px 14px}
+.sp .savebar p{display:none}
+.sp .savebar .btn.primary{flex:1;height:46px}
+
+/* ダイアログ・トースト */
+dialog{border:0;border-radius:18px;padding:24px;width:min(440px,calc(100vw - 32px));box-shadow:0 24px 60px rgb(0 0 0/.22)}
+dialog::backdrop{background:rgb(28 28 26/.4)}
+dialog h3{font-size:17px;font-weight:800;line-height:1.45}
+dialog p{margin-top:8px;color:var(--soft)}
+dialog .acts{display:flex;justify-content:flex-end;gap:8px;margin-top:22px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--ink);color:#fff;padding:11px 18px;border-radius:999px;font-weight:700;font-size:13.5px;transition:.2s;z-index:80;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-cal" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-ticket" viewBox="0 0 24 24"><path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4Z"/></symbol>
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17H10l-4.5 3.5V17H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5Z"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20V11M12 20V5M19 20v-6"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10.5a.5.5 0 0 1-.5-.5V4a.5.5 0 0 1 .5-.5Z"/><path d="M9.5 12h5M9.5 15.5h5"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m9 8-4 4 4 4M15 8l4 4-4 4"/></symbol>
+  <symbol id="i-tr" viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.8 3 3 5.5 6 7M11 5c-.8 3.5-3.2 6.2-6.5 8M13 20l4-9 4 9M14.5 17h5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+</svg>
+
+<div class="review">
+  <b>体験の編集 リファイン案 v2</b>
+  <div class="grp">画面 <div class="rseg" data-ctl="view"><button aria-pressed="true" data-v="pc">PC</button><button aria-pressed="false" data-v="sp">スマホ</button></div></div>
+  <div class="grp">状態 <div class="rseg" data-ctl="state">
+    <button aria-pressed="false" data-v="draft">下書き</button>
+    <button aria-pressed="false" data-v="pageonly">公開・予約は準備中</button>
+    <button aria-pressed="true" data-v="live">予約受付中</button>
+    <button aria-pressed="false" data-v="pending">未反映の変更あり</button>
+    <button aria-pressed="false" data-v="stopped">停止中</button>
+  </div></div>
+  <div class="grp">番号 <div class="rseg" data-ctl="mk"><button aria-pressed="true" data-v="on">出す</button><button aria-pressed="false" data-v="off">隠す</button></div></div>
+</div>
+
+<div class="stage">
+  <div class="device" id="device">
+    <div class="urlbar"><span class="dots"><i></i><i></i><i></i></span><svg class="i" style="width:13px;height:13px"><use href="#i-lock"/></svg><span>travel.niho.life</span><b>/host/experiences/12554772…</b></div>
+    <div class="ws">
+      <aside class="side">
+        <div class="brand">NIHO Travel</div>
+        <div class="provider"><span class="av">N</span><div><b>NIHO kamakura</b><small>あなたはオーナー</small></div></div>
+        <a class="nav" aria-current="page"><svg class="i"><use href="#i-grid"/></svg>体験</a>
+        <a class="nav"><svg class="i"><use href="#i-cal"/></svg>カレンダー</a>
+        <a class="nav"><svg class="i"><use href="#i-ticket"/></svg>予約</a>
+        <a class="nav"><svg class="i"><use href="#i-chat"/></svg>メッセージ</a>
+        <a class="nav"><svg class="i"><use href="#i-chart"/></svg>売上</a>
+        <a class="nav"><svg class="i"><use href="#i-sliders"/></svg>設定</a>
+        <hr>
+        <a class="nav"><svg class="i"><use href="#i-doc"/></svg>記事</a>
+        <div class="grow"></div>
+        <a class="nav"><svg class="i"><use href="#i-ext"/></svg>体験サイトを見る</a>
+        <div class="provider" style="margin:6px 0 0"><span class="av" style="background:var(--sand);color:var(--ink)">T</span><div><b>オーナーの名前</b><small>あなたのアカウント</small></div></div>
+      </aside>
+
+      <div class="col">
+        <div class="sp-top"><a><svg class="i"><use href="#i-left"/></svg>体験</a></div>
+        <main class="page" id="page">
+          <a class="back"><svg class="i" style="width:15px;height:15px"><use href="#i-left"/></svg>体験</a>
+          <div class="head">
+            <div class="head-l">
+              <h1 id="title"></h1>
+              <div id="addrWrap"></div>
+            </div>
+            <div class="head-r" id="headR">
+              <i class="mk">2</i>
+              <button class="pill" id="pill" aria-haspopup="dialog" aria-expanded="false"></button>
+              <div class="pop" id="pop" hidden></div>
+            </div>
+          </div>
+
+          <div class="strip" id="strip" hidden></div>
+
+          <div class="tabs" role="tablist" id="tabs">
+            <button class="tab" role="tab" data-tab="page" aria-selected="true">体験ページ</button>
+            <button class="tab" role="tab" data-tab="pricing" aria-selected="false">料金・予約</button>
+            <button class="tab" role="tab" data-tab="schedule" aria-selected="false">日程</button>
+            <button class="tab" role="tab" data-tab="settings" aria-selected="false">掲載設定</button>
+            <i class="mk" style="align-self:center">4</i>
+          </div>
+
+          <div class="panel" id="panel-page"></div>
+          <div class="panel" id="panel-pricing" hidden></div>
+          <div class="panel" id="panel-schedule" hidden></div>
+          <div class="panel" id="panel-settings" hidden></div>
+        </main>
+        <div class="savebar" id="savebar" hidden>
+          <div class="in">
+            <p>未保存の変更があります <i class="mk">9</i></p>
+            <button class="btn ghost" data-act="undo">元に戻す</button>
+            <button class="btn primary" data-act="save">保存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <aside class="notes">
+    <h2>変えたところ</h2>
+    <p>画面の青い番号と同じです。上の「状態」で、下書き・停止中などの見え方を切り替えられます。</p>
+    <ol>
+      <li><i class="mk">1</i><div><b>公開ページへの入口は1つ</b>題名の下のアドレスを押すと開く。<s>題名の行と「公開と予約の受付」の面の2か所</s></div></li>
+      <li><i class="mk">2</i><div><b>状態と止める操作は右上の1か所</b>ピルを押すと「ページを公開」「予約を受け付ける」の2つのスイッチ。予約リンクのコピー・自分のサイトに貼るも同じ所。切るときは確認を出す。<s>面の右半分の「予約の受付を止める」と「⋯」の中の「ページを止める」</s></div></li>
+      <li><i class="mk">3</i><div><b>次にすることがあるときだけ帯を1本</b>下書き・予約の準備中・未反映・停止中のときだけ題名の下に出し、主ボタンは帯の右端に1つ。受付中で何もなければ出ない（いまの本番の状態）。<s>常に出ている「公開と予約の受付」の面</s></div></li>
+      <li><i class="mk">4</i><div><b>足りないときだけ知らせる</b>タブの点と欄の「公開に必要」だけ。<s>全部の欄の「✓ 入力済み」「任意」のピル</s>（任意は欄名の下に小さく）</div></li>
+      <li><i class="mk">5</i><div><b>言語の切替と翻訳を一組に</b>[英語｜日本語] のすぐ右に「日本語から翻訳」。「見比べる」はやめ、切り替えても同じ欄の位置にとどまるので、行き来して見比べられる。<s>右端に離れた「日本語と見比べる」「日本語から翻訳」と「i」</s></div></li>
+      <li><i class="mk">6</i><div><b>枠の入れ子をやめる</b>欄を角丸の面に入れず、線で区切る。PC は左に欄名・右に入力欄。枠を持つのは入力欄だけ。左の欄名が目次の代わりになるので、右の「このページ」もやめる。</div></li>
+      <li><i class="mk">7</i><div><b>行のリストは1つの枠</b>見どころ・含まれるもの・注意・当日の流れ・よくある質問は、1つの枠の中に行を細線で並べる。×は行に触れたときだけ出す。<s>行ごとの枠と×</s></div></li>
+      <li><i class="mk">8</i><div><b>「迎える人」にまとめる</b>掲載設定の「案内するメンバー」を、体験ページの「迎える人」へ。ページに出る順のまま選べる。</div></li>
+      <li><i class="mk">9</i><div><b>保存は下の帯1つ（今のまま）</b>入力すると出る。公開中に保存したら、3 の帯が「公開ページに反映」を出す。</div></li>
+    </ol>
+    <div class="q"><b>変えないもの</b>：タブ4つ（体験ページ／料金・予約／日程／掲載設定）、欄の順（公開ページの並び）、サイドバー、URL、「i」の吹き出し（数を減らした）。</div>
+  </aside>
+</div>
+
+<dialog id="dlg"><form method="dialog"><h3 id="dlgT"></h3><p id="dlgB"></p><div class="acts"><button class="btn ghost" value="cancel">やめる</button><button class="btn primary" id="dlgOk" value="ok"></button></div></form></dialog>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const ic = (id, extra = "") => `<svg class="i" ${extra}><use href="#i-${id}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const MEDIA = "https://travel.niho.life/api/public/experience-media/";
+let photos = ["c3c1fd51-f1bf-4477-8868-eb6fa90ed290", "ef4632ee-40e6-4cf5-9a1c-f9ffba371358", "ed552df1-80c2-4654-a9ce-3468c581fd6b", "02ec6083-3e2d-4154-ae07-da38f33ecf5d", "e26812d4-06f5-4c0b-9a35-0e7987bfb02f", "8d74e758-ef2b-4e99-b2af-f53bb3594c93"];
+
+let T = {
+  en: {
+    title: "Kamakura Community Dinner with Locals",
+    lead: "Cook a seasonal Japanese dinner with people who live in Kamakura, then share the table and the conversation — two minutes from the station.",
+    language: "English and Japanese",
+    description: "Spend an evening cooking and eating together in a shared kitchen in Kamakura. After a welcome drink and introductions, you prepare four or five seasonal home-style dishes with your hosts. No cooking experience is needed.\n\nThe menu follows the season, and the people around the table change from night to night. Expect a relaxed, unhurried evening rather than a cooking class.",
+    highlights: ["Cook four or five seasonal home-style dishes together", "Eat at one long table with people who live here", "No cooking experience needed"],
+    included: ["The dinner you cook together", "A welcome drink", "Apron and kitchen tools", "Recipe card in English"],
+    notIncluded: ["Transport to the venue", "Additional drinks"],
+    timeline: [["18:00", "Welcome drink and introductions"], ["18:15", "Cook together"], ["19:15", "Dinner and conversation"], ["20:00", "Finish"]],
+    meeting: "A shared kitchen two minutes' walk from Kamakura Station (East Exit). We send the exact address once your booking is confirmed.",
+    know: ["Tell us about allergies when you book", "Vegetarian dishes are available on request", "The menu changes with the season"],
+    notFor: ["Children under 6"],
+    faq: [["Can I join on my own?", "Yes. Most guests come alone or in pairs."], ["Do I need to speak Japanese?", "No. The evening is hosted in English and Japanese."]],
+    alt: ["Guests sharing dinner at one table", "A few of the dishes cooked together", "Cutting seasonal vegetables", "A dessert from an earlier evening", "Preparing dishes in the shared kitchen", "Conversation after dinner"],
+  },
+  ja: {
+    title: "鎌倉の住民と作って囲むコミュニティディナー",
+    lead: "鎌倉に暮らす人たちと季節の家庭料理を作り、同じ食卓で食べて話す夜。鎌倉駅から歩いて2分。",
+    language: "英語と日本語",
+    description: "鎌倉のシェアキッチンで、一緒に作って一緒に食べる夜です。乾杯と自己紹介のあと、ホストと季節の家庭料理を4〜5品作ります。料理の経験はいりません。\n\n献立は季節で変わり、食卓を囲む顔ぶれも日によって変わります。料理教室というより、ゆっくり過ごす夕食の時間です。",
+    highlights: ["季節の家庭料理を4〜5品、一緒に作る", "鎌倉に暮らす人と1つの長い食卓で食べる", "料理の経験はいらない"],
+    included: ["一緒に作る夕食", "乾杯の1杯", "エプロンと調理道具", "英語のレシピカード"],
+    notIncluded: ["会場までの交通費", "追加の飲み物"],
+    timeline: [["18:00", "乾杯と自己紹介"], ["18:15", "一緒に作る"], ["19:15", "夕食と会話"], ["20:00", "終わり"]],
+    meeting: "鎌倉駅東口から歩いて2分のシェアキッチン。くわしい住所は予約が確定してからお送りします。",
+    know: ["アレルギーは予約のときにお知らせください", "ベジタリアン向けの料理にもできます", "献立は季節で変わります"],
+    notFor: ["6歳未満のお子さま"],
+    faq: [["ひとりで参加できますか？", "できます。ひとりかふたりで来る人がほとんどです。"], ["日本語が話せなくても大丈夫？", "大丈夫です。英語と日本語で進めます。"]],
+    alt: ["1つの食卓で夕食を囲む参加者", "一緒に作った料理の一例", "季節の野菜を切る様子", "以前の夜に作ったデザート", "シェアキッチンで料理を準備する様子", "夕食のあとの会話"],
+  },
+};
+let saved = structuredClone(T);
+let savedPhotos = [...photos];
+
+const PRESETS = {
+  draft: { page: "draft", booking: false, pending: false, cancel: null },
+  pageonly: { page: "live", booking: false, pending: false, cancel: "24h" },
+  live: { page: "live", booking: true, pending: false, cancel: "24h" },
+  pending: { page: "live", booking: true, pending: true, cancel: "24h" },
+  stopped: { page: "stopped", booking: false, pending: false, cancel: "24h" },
+};
+let S = { ...PRESETS.live };
+let L = "en";
+let dirty = false;
+let activePhoto = null;
+const NAME = { en: "英語", ja: "日本語" };
+
+/* ── 状態（ピル・ポップオーバー・帯・アドレス・タブの点） ── */
+function blockers() { return S.cancel ? [] : [{ name: "取消条件", tab: "pricing", id: "sec-cancel" }]; }
+
+function renderState() {
+  const pill = $("#pill");
+  const [dot, label] = S.page === "draft" ? ["", "下書き"]
+    : S.page === "stopped" ? ["off", "停止中"]
+      : S.booking ? ["on", "公開中・予約受付中"] : ["half", "公開中・予約は準備中"];
+  pill.innerHTML = `<span class="dot ${dot}"></span>${label}${ic("down")}`;
+
+  const pageOn = S.page === "live";
+  $("#pop").innerHTML = `
+    <div class="pop-row"><div><b>ページを公開</b><small>${pageOn ? "旅行者がページを見られます" : S.page === "draft" ? "まだ公開していません" : "止めています。旅行者には見えません"}</small></div>
+      <button class="sw" role="switch" aria-label="ページを公開" aria-checked="${pageOn}" data-sw="page"></button></div>
+    <div class="pop-row"><div><b>予約を受け付ける</b><small>${!pageOn ? "ページを公開すると選べます" : S.booking ? "オフにしても、ページは公開のまま" : "開催枠の日に予約できるようにします"}</small></div>
+      <button class="sw" role="switch" aria-label="予約を受け付ける" aria-checked="${S.booking}" data-sw="booking" ${pageOn ? "" : "disabled"}></button></div>
+    <hr>
+    <button class="pop-item" data-act="copy" ${S.booking ? "" : "disabled style='opacity:.45;cursor:not-allowed'"}>${ic("link")}予約リンクをコピー</button>
+    <button class="pop-item" data-act="embed" ${pageOn ? "" : "disabled style='opacity:.45;cursor:not-allowed'"}>${ic("code")}自分のサイトに貼る</button>`;
+
+  const slug = L === "ja" ? "/ja/experiences/community-dinner-with-locals" : "/experiences/community-dinner-with-locals";
+  $("#addrWrap").innerHTML = pageOn
+    ? `<a class="addr" href="#" data-act="open-public"><span>travel.niho.life${slug}</span>${ic("ext")}</a><i class="mk">1</i>`
+    : `<span class="addr"><span>travel.niho.life${slug}</span><em>${S.page === "draft" ? "公開前" : "停止中"}</em></span><i class="mk">1</i>`;
+
+  const strip = $("#strip");
+  const b = blockers();
+  let html = null;
+  const row = (d, title, body, btn) => `<div class="txt"><b><span class="dot ${d}"></span>${title}<i class="mk">3</i></b><p>${body}</p></div>${btn}`;
+  if (S.page === "draft") {
+    html = b.length
+      ? row("", `公開まで、あと${b.length}つ`, `${b.map((x) => `<a data-go="${x.tab}:${x.id}">${x.name}</a>`).join("・")}を決めると公開できます。`, `<button class="btn primary" disabled>ページを公開する</button>`)
+      : row("", "公開の準備ができました", "公開すると、旅行者がページを見られます。予約の受付はそのあと始めます。", `<button class="btn primary" data-act="publish">ページを公開する</button>`);
+  } else if (S.page === "stopped") {
+    html = row("off", "ページを止めています", "旅行者には見えず、新しい予約も入りません。入っている予約はそのままです。", `<button class="btn primary" data-act="resume">公開を再開する</button>`);
+  } else if (S.pending) {
+    html = row("half", "保存した変更が、まだ公開ページに出ていません", "反映すると、旅行者が見るページが新しくなります。", `<button class="btn primary" data-act="reflect">公開ページに反映</button>`);
+  } else if (!S.booking) {
+    html = row("half", "ページは公開中。予約はまだ受け付けていません", "開催枠と受取口座は準備できています。", `<button class="btn primary" data-act="open-booking">予約の受付を始める</button>`);
+  }
+  strip.hidden = !html;
+  if (html) strip.innerHTML = html;
+
+  const need = S.page === "draft" && b.length;
+  $$(".tab").forEach((t) => { t.querySelector(".need")?.remove(); if (need && t.dataset.tab === "pricing") t.insertAdjacentHTML("beforeend", `<span class="need" role="img" aria-label="入力が必要"></span>`); });
+  const req = $("#req-cancel");
+  if (req) req.hidden = !need;
+  $$("input[name=cancel]").forEach((r) => { r.checked = r.value === S.cancel; });
+}
+
+/* ── 体験ページのタブ ── */
+const sec = (id, title, body, { opt, tip, req, mk } = {}) => `
+  <section class="sec" id="${id}">
+    <div class="sec-h"><h2>${title}${tip ? `<button class="tip" type="button" aria-label="${title}の説明" data-tip="${esc(tip)}">i</button>` : ""}${mk ? `<i class="mk">${mk}</i>` : ""}</h2>${opt ? `<span class="opt">任意</span>` : ""}${req ? `<span class="req" id="${req}" hidden>公開に必要</span>` : ""}</div>
+    <div class="sec-b">${body}</div>
+  </section>`;
+const field = (label, key, { area, hint } = {}) => `<div class="f"><label for="f-${key}">${label}</label>${area
+  ? `<textarea class="inp" id="f-${key}" data-k="${key}" rows="2">${esc(T[L][key])}</textarea>`
+  : `<input class="inp" id="f-${key}" data-k="${key}" value="${esc(T[L][key])}">`}${hint ? `<span class="hint">${hint}</span>` : ""}</div>`;
+const xBtn = (key, i) => `<button class="x" type="button" aria-label="この行を消す" data-del="${key}:${i}">${ic("x")}</button>`;
+const list = (label, key, { opt, mk, add = "行を足す" } = {}) => `<div class="f"><span class="lbl">${label}${opt ? "<small>任意</small>" : ""}${mk ? `<i class="mk">${mk}</i>` : ""}</span>
+  <div class="list">${T[L][key].map((v, i) => `<div class="li"><input data-k="${key}" data-i="${i}" value="${esc(v)}" aria-label="${label} ${i + 1}">${xBtn(key, i)}</div>`).join("")}</div></div>
+  <button class="add" type="button" data-add="${key}">${ic("plus")}${add}</button>`;
+
+function photoSection() {
+  const tiles = photos.map((p, i) => `<button class="ph" type="button" aria-pressed="${activePhoto === i}" data-ph="${i}" aria-label="写真 ${i + 1}${i === 0 ? "（表紙）" : ""}を編集"><img src="${MEDIA + p}" alt="" loading="lazy">${i === 0 ? `<span class="cover">表紙</span>` : `<span class="n">${i + 1}</span>`}</button>`).join("");
+  const a = activePhoto;
+  const edit = a === null ? "" : `<div class="ph-edit"><img src="${MEDIA + photos[a]}" alt=""><div>
+      <div class="f"><label for="f-alt">写真 ${a + 1} の説明<small>${NAME[L]}・画面を読み上げる人のため</small></label><input class="inp" id="f-alt" data-k="alt" data-i="${a}" value="${esc(T[L].alt[a] ?? "")}"></div>
+      <div class="acts"><button class="btn sm" type="button" data-phact="cover" ${a === 0 ? "disabled" : ""}>表紙にする</button><button class="btn sm" type="button" data-phact="prev" ${a === 0 ? "disabled" : ""}>${ic("left")}前へ</button><button class="btn sm" type="button" data-phact="next" ${a === photos.length - 1 ? "disabled" : ""}>後ろへ${ic("right")}</button><button class="btn sm ghost" type="button" data-phact="remove" style="color:var(--danger)">外す</button></div>
+    </div></div>`;
+  return `<div class="photos">${tiles}<button class="ph addph" type="button" data-act="add-photo">＋ 写真を追加</button></div>${edit}`;
+}
+
+const MAP = `<svg class="map" viewBox="0 0 640 190" preserveAspectRatio="xMidYMid slice" role="img" aria-label="集合場所の地図（モック）">
+  <rect width="640" height="190" fill="#eef0ea"/><path d="M0 160 C140 140 260 175 400 158 S600 150 640 162 V190 H0Z" fill="#d7e6ee"/>
+  <g stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round"><path d="M40 20 L300 96 L620 70"/><path d="M300 96 L330 190"/><path d="M180 0 L210 140"/></g>
+  <path d="M0 110 C120 100 240 112 300 96 S470 40 640 30" stroke="#b9bcb2" stroke-width="3" stroke-dasharray="8 6" fill="none"/>
+  <rect x="262" y="70" width="44" height="18" rx="4" fill="#fff" stroke="#cfd2c8"/><text x="284" y="83" font-size="10" text-anchor="middle" fill="#6c6c67" font-family="sans-serif">鎌倉駅</text>
+  <circle cx="338" cy="104" r="34" fill="rgb(79 138 43 / .12)" stroke="#4f8a2b" stroke-dasharray="4 4"/>
+  <path d="M338 80c-7 0-12 5-12 12 0 9 12 20 12 20s12-11 12-20c0-7-5-12-12-12Z" fill="#1c1c1a"/><circle cx="338" cy="92" r="4" fill="#fff"/>
+</svg>`;
+
+function renderPage() {
+  const d = T[L];
+  const other = L === "en" ? "ja" : "en";
+  const timeline = `<div class="f"><div class="list">${d.timeline.map(([t, v], i) => `<div class="li"><input class="t" data-k="timeline" data-i="${i}" data-f="0" value="${esc(t)}" aria-label="時刻 ${i + 1}"><input data-k="timeline" data-i="${i}" data-f="1" value="${esc(v)}" aria-label="内容 ${i + 1}">${xBtn("timeline", i)}</div>`).join("")}</div></div>
+    <button class="add" type="button" data-add="timeline">${ic("plus")}項目を足す</button>`;
+  const faq = `<div class="f"><span class="lbl">よくある質問<small>任意</small></span><div class="list">${d.faq.map(([q, a], i) => `<div class="li qa"><input data-k="faq" data-i="${i}" data-f="0" value="${esc(q)}" aria-label="質問 ${i + 1}"><textarea data-k="faq" data-i="${i}" data-f="1" rows="1" aria-label="答え ${i + 1}">${esc(a)}</textarea>${xBtn("faq", i)}</div>`).join("")}</div></div>
+    <button class="add" type="button" data-add="faq">${ic("plus")}質問を足す</button>`;
+  const meeting = `<div class="f"><span class="lbl">集合場所を見せる時期</span>
+      <div class="seg" role="radiogroup" style="align-self:flex-start"><button type="button" aria-pressed="true" data-mt>予約が確定してから</button><button type="button" aria-pressed="false" data-mt>予約前から</button></div></div>
+    ${field("集合の概要", "meeting", { area: true })}
+    <div class="f"><span class="lbl">地図に出す場所</span>${MAP}<span class="hint">予約前は円だけを出し、ピンは予約した人にだけ見せます。地図を押すとピンが動きます。</span></div>`;
+  const members = `<div class="f"><span class="lbl">ページに出すメンバー<small>最大3人・この順に出ます</small><i class="mk">8</i></span>
+      <div class="list">
+        <div class="li mem"><span class="ord">1</span><span class="av">A</span><div><b>Aki</b><small>料理を一緒に作ります</small></div>${xBtn("mem", 0)}</div>
+        <div class="li mem"><span class="ord">2</span><span class="av" style="background:#f1ece3;color:#7a4b00">M</span><div><b>Mina</b><small>英語で案内します</small></div>${xBtn("mem", 1)}</div>
+      </div></div>
+    <button class="add" type="button" data-act="add-member">${ic("plus")}メンバーを選ぶ</button>
+    <div class="seller">販売者の表示：NIHO kamakura<a href="#" data-act="noop">設定で変える</a></div>`;
+
+  $("#panel-page").innerHTML = `
+    <div class="langbar">
+      <div class="seg" role="group" aria-label="原稿の言語"><button type="button" data-lang="en" aria-pressed="${L === "en"}">英語</button><button type="button" data-lang="ja" aria-pressed="${L === "ja"}">日本語</button></div>
+      <button class="translate" type="button" data-act="translate">${ic("tr")}${NAME[other]}から翻訳</button><i class="mk">5</i>
+    </div>
+    ${sec("sec-photos", "写真", photoSection(), { tip: "1枚目が体験ページの表紙です。写真を押すと、説明と並び順を変えられます。並び順は英語と日本語で共通です。", mk: 6 })}
+    ${sec("sec-intro", "紹介", field("体験名", "title") + field("ひとこと紹介", "lead", { area: true }) + field("当日の言語", "language") + field("詳しい説明", "description", { area: true }))}
+    ${sec("sec-high", "見どころ・含まれるもの", list("見どころ", "highlights", { mk: 7 }) + list("含まれるもの", "included") + list("含まれないもの", "notIncluded"), { opt: true })}
+    ${sec("sec-flow", "当日の流れ", timeline, { opt: true })}
+    ${sec("sec-meet", "集合場所", meeting, { opt: true, tip: "「予約が確定してから」にすると、くわしい住所とピンは予約した人にだけ見えます。" })}
+    ${sec("sec-faq", "注意・よくある質問", list("参加前の注意", "know") + list("参加に向かない条件", "notFor", { opt: true }) + faq, { opt: true })}
+    ${sec("sec-host", "迎える人", members, { opt: true })}`;
+  $("#title").textContent = d.title || "体験を編集";
+  $$("#panel-page textarea").forEach(autosize);
+}
+
+/* ── ほかのタブ（言語によらない） ── */
+function renderOthers() {
+  $("#panel-pricing").innerHTML = `
+    ${sec("sec-price", "料金", `
+      <div class="f"><label for="f-adult">大人1人</label><div class="ig" style="max-width:240px"><span>¥</span><input id="f-adult" value="8,800" inputmode="numeric"><span>税込</span></div></div>
+      <label class="check"><input type="checkbox">子ども料金を設定する</label>
+      <label class="check"><input type="checkbox">開催枠ごとに料金を変える<button class="tip" type="button" aria-label="説明" data-tip="祝日や特別な回だけ料金を変えたいときに使います。">i</button></label>`)}
+    ${sec("sec-people", "人数", `<div class="row3">
+      <div class="f"><span class="lbl">1組の人数</span><div class="num"><input class="inp" value="1" aria-label="最少">〜<input class="inp" value="8" aria-label="最大">人</div></div>
+      <div class="f"><span class="lbl">最少課金人数<button class="tip" type="button" aria-label="説明" data-tip="1組がこの人数より少なくても、この人数分の料金をいただきます。">i</button></span><div class="num"><input class="inp" value="1" aria-label="最少課金人数">人</div></div>
+      <div class="f"><span class="lbl">最少催行人数<small>任意</small></span><div class="num"><input class="inp" value="" aria-label="最少催行人数">人</div></div></div>`)}
+    ${sec("sec-cancel", "取消条件", `<div class="list">
+      ${[["24h", "開始24時間前まで無料", "それより後の取消は返金しません"], ["48h", "開始48時間前まで無料", "それより後の取消は返金しません"], ["none", "返金なし", "予約のあとは取り消しても返金しません"], ["custom", "期限と返金割合を決める", "例：7日前まで全額、3日前まで半額"]]
+        .map(([v, b, s]) => `<label class="li radio"><input type="radio" name="cancel" value="${v}"><span><b>${b}</b><small>${s}</small></span></label>`).join("")}
+      </div>`, { req: "req-cancel" })}
+    ${sec("sec-q", "申込時の質問", `<p class="empty">まだありません。食べられないものなど、予約のときに聞いておきたいことを足せます。</p><button class="add" type="button" data-act="noop">${ic("plus")}質問を足す</button>`, { opt: true })}`;
+
+  $("#panel-schedule").innerHTML = `
+    ${sec("sec-slot", "開催枠", `<div class="list"><div class="slot"><div style="flex:1"><b>毎週 土・日　18:00〜20:00</b><small>120分・定員8人</small></div></div></div>
+      <button class="btn" type="button" data-act="calendar" style="align-self:flex-start">カレンダーで日程を編集${ic("right")}</button>`)}
+    ${sec("sec-next", "次の開催", `<div class="dates">${[["12月5日", "土"], ["12月6日", "日"], ["12月12日", "土"], ["12月13日", "日"]].map(([d, w]) => `<div class="date">${d}（${w}）<small>18:00〜</small></div>`).join("")}</div>`)}`;
+
+  const chips = (opts, on, multi) => `<div class="chips" ${multi ? "data-multi" : ""}>${opts.map((o) => `<button class="chip" type="button" aria-pressed="${on.includes(o)}">${o}</button>`).join("")}</div>`;
+  $("#panel-settings").innerHTML = `
+    ${sec("sec-langs", "掲載言語", `<div class="list">
+      <label class="li check-row check"><input type="checkbox" checked>英語<code>/experiences/community-dinner-with-locals</code></label>
+      <label class="li check-row check"><input type="checkbox" checked>日本語<code>/ja/experiences/community-dinner-with-locals</code></label></div>`, { tip: "1つ以上を選びます。掲載しない言語の原稿も、翻訳のもとの下書きとして残せます。" })}
+    ${sec("sec-slug", "ページのアドレス", `<div class="ig"><span>travel.niho.life/experiences/</span><input value="community-dinner-with-locals" aria-label="ページのアドレス"></div><span class="hint" style="margin-top:-12px">変えると、前のアドレスからは新しいアドレスへ移ります。</span>`)}
+    ${sec("sec-cls", "日本語の一覧での分類", `
+      <div class="clsrow"><span class="lbl">カテゴリー</span>${chips(["決めない", "歩く", "つくる・食べる", "手を動かす", "禅と寺", "朝と夜", "海", "人に会う", "団体・チームで"], ["つくる・食べる"])}</div>
+      <div class="clsrow"><span class="lbl">エリア</span>${chips(["決めない", "鎌倉駅まわり", "北鎌倉", "長谷・由比ヶ浜", "材木座", "二階堂・十二所", "腰越", "大船・山のほう", "逗子", "葉山"], ["鎌倉駅まわり"])}</div>
+      <div class="clsrow"><span class="lbl">だれと</span>${chips(["ひとりで", "ふたりで", "友人と", "子どもと"], ["ひとりで", "ふたりで", "友人と"], true)}</div>
+      <div class="clsrow"><span class="lbl">こんな日に</span>${chips(["雨の日に", "特別な日に"], ["雨の日に"], true)}</div>`, { opt: true, tip: "日本語の一覧で、カテゴリーやエリアから探せるようになります。決めなくても掲載できます。" })}`;
+}
+
+function autosize(el) { if (!el.offsetParent) return; el.style.height = "auto"; el.style.height = el.scrollHeight + 2 + "px"; }
+function fitAll() { requestAnimationFrame(() => $$("#device textarea").forEach(autosize)); }
+
+/* ── 共通 ── */
+function setDirty(v) { dirty = v; $("#savebar").hidden = !v; }
+let toastTimer;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2200); }
+function confirmDlg({ title, body, ok, danger, onOk }) {
+  const d = $("#dlg");
+  $("#dlgT").textContent = title; $("#dlgB").textContent = body;
+  const b = $("#dlgOk"); b.textContent = ok; b.className = danger ? "btn danger" : "btn primary";
+  d.returnValue = "";
+  d.onclose = () => { if (d.returnValue === "ok") onOk(); };
+  d.showModal();
+}
+function closePop() { $("#pop").hidden = true; $("#pill").setAttribute("aria-expanded", "false"); }
+function setPreset(name) {
+  Object.assign(S, PRESETS[name]);
+  $$("[data-ctl=state] button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === name)));
+  renderState();
+}
+function syncPresetButtons() {
+  const name = Object.entries(PRESETS).find(([, p]) => p.page === S.page && p.booking === S.booking && p.pending === S.pending)?.[0];
+  $$("[data-ctl=state] button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === name)));
+}
+function go(tab, id) {
+  $$(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === tab)));
+  $$(".panel").forEach((p) => { p.hidden = p.id !== "panel-" + tab; });
+  fitAll();
+  if (id) setTimeout(() => document.getElementById(id)?.scrollIntoView({ block: "start" }), 30);
+}
+
+/* 状態を変える操作（確認つき） */
+const ACTIONS = {
+  publish: () => confirmDlg({ title: "ページを公開しますか？", body: "掲載条件に同意して、英語と日本語のページを公開します。予約の受付はまだ始まりません。", ok: "同意して公開", onOk: () => { Object.assign(S, { page: "live", booking: false, pending: false }); after("ページを公開しました"); } }),
+  resume: () => confirmDlg({ title: "公開を再開しますか？", body: "ページを公開し、予約の受付も再開します。", ok: "再開する", onOk: () => { Object.assign(S, { page: "live", booking: true, pending: false }); after("公開を再開しました"); } }),
+  reflect: () => { S.pending = false; after("公開ページに反映しました"); },
+  "open-booking": () => confirmDlg({ title: "予約の受付を始めますか？", body: "開催枠の日に、旅行者が予約できるようになります。", ok: "受付を始める", onOk: () => { S.booking = true; after("予約の受付を始めました"); } }),
+  "stop-booking": () => confirmDlg({ title: "予約の受付を止めますか？", body: "ページは公開のままで、新しい予約だけが入らなくなります。入っている予約はそのままです。", ok: "受付を止める", danger: true, onOk: () => { S.booking = false; after("予約の受付を止めました"); } }),
+  "stop-page": () => confirmDlg({ title: "ページを止めますか？", body: "旅行者からページが見えなくなり、予約も止まります。入っている予約はそのままです。", ok: "ページを止める", danger: true, onOk: () => { Object.assign(S, { page: "stopped", booking: false, pending: false }); after("ページを止めました"); } }),
+};
+function after(msg) { closePop(); renderState(); syncPresetButtons(); toast(msg); }
+
+/* ── イベント ── */
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button, a, [data-go]");
+  // 吹き出しを閉じる
+  if (!e.target.closest(".tip")) $$(".bubble").forEach((b) => b.remove());
+  if (!e.target.closest("#headR")) closePop();
+  if (!t) return;
+
+  const ctl = t.closest("[data-ctl]");
+  if (ctl) {
+    const v = t.dataset.v;
+    if (ctl.dataset.ctl === "view") { $("#device").classList.toggle("sp", v === "sp"); $$("button", ctl).forEach((b) => b.setAttribute("aria-pressed", String(b === t))); fitAll(); }
+    if (ctl.dataset.ctl === "state") { setPreset(v); }
+    if (ctl.dataset.ctl === "mk") { document.body.classList.toggle("no-mk", v === "off"); $$("button", ctl).forEach((b) => b.setAttribute("aria-pressed", String(b === t))); }
+    return;
+  }
+  if (t.tagName === "A") e.preventDefault();
+
+  if (t.id === "pill") { const p = $("#pop"); p.hidden = !p.hidden; t.setAttribute("aria-expanded", String(!p.hidden)); return; }
+  if (t.dataset.sw) {
+    const on = t.getAttribute("aria-checked") === "true";
+    if (t.dataset.sw === "page") ACTIONS[on ? "stop-page" : S.page === "draft" ? (blockers().length ? "need" : "publish") : "resume"]();
+    else ACTIONS[on ? "stop-booking" : "open-booking"]();
+    return;
+  }
+  if (t.dataset.tab) { go(t.dataset.tab); return; }
+  if (t.dataset.go) { const [tab, id] = t.dataset.go.split(":"); go(tab, id); return; }
+  if (t.dataset.lang) { switchLang(t.dataset.lang); return; }
+  if (t.classList.contains("tip")) { showTip(t); return; }
+  if (t.dataset.ph !== undefined) { const i = +t.dataset.ph; activePhoto = activePhoto === i ? null : i; rerenderKeep(); return; }
+  if (t.dataset.phact) { photoAct(t.dataset.phact); return; }
+  if (t.dataset.add) { const k = t.dataset.add; T[L][k].push(k === "timeline" || k === "faq" ? ["", ""] : ""); rerenderKeep(); focusLast(k); setDirty(true); return; }
+  if (t.dataset.del) { const [k, i] = t.dataset.del.split(":"); if (T[L][k]) { T[L][k].splice(+i, 1); rerenderKeep(); } else t.closest(".li").remove(); setDirty(true); return; }
+  if (t.hasAttribute("data-mt")) { $$("[data-mt]").forEach((b) => b.setAttribute("aria-pressed", String(b === t))); setDirty(true); return; }
+  if (t.classList.contains("chip")) {
+    const g = t.parentElement;
+    if (g.hasAttribute("data-multi")) t.setAttribute("aria-pressed", String(t.getAttribute("aria-pressed") !== "true"));
+    else $$(".chip", g).forEach((c) => c.setAttribute("aria-pressed", String(c === t)));
+    setDirty(true); return;
+  }
+  const act = t.dataset.act;
+  if (!act) return;
+  if (ACTIONS[act]) { ACTIONS[act](); return; }
+  if (act === "translate") {
+    const other = L === "en" ? "ja" : "en";
+    confirmDlg({ title: `${NAME[L]}を${NAME[other]}から翻訳し直しますか？`, body: `今の${NAME[L]}の原稿を、${NAME[other]}から翻訳した文に置き換えます。手で直したところも置き換わります。翻訳のあとで確かめて保存してください。`, ok: "翻訳する", onOk: () => { setDirty(true); toast("翻訳しました。確かめてから保存してください"); } });
+  }
+  if (act === "save") { saved = structuredClone(T); savedPhotos = [...photos]; setDirty(false); if (S.page === "live") S.pending = true; renderState(); syncPresetButtons(); toast("保存しました"); }
+  if (act === "undo") { T = structuredClone(saved); photos = [...savedPhotos]; activePhoto = null; renderPage(); renderOthers(); renderState(); setDirty(false); toast("最後に保存した内容に戻しました"); }
+  if (act === "copy") { closePop(); toast("予約リンクをコピーしました"); }
+  if (act === "embed") { closePop(); toast("「自分のサイトに貼る」の画面へ（今のまま）"); }
+  if (act === "open-public") toast("公開ページを新しいタブで開きます");
+  if (act === "calendar") toast("カレンダーへ移ります（今のまま）");
+  if (act === "add-photo") toast("写真を追加するダイアログ（今のまま）");
+  if (act === "add-member") toast("公開中のプロフィールから選ぶ（今のまま）");
+});
+function needDlg() {
+  const b = blockers();
+  confirmDlg({ title: `公開するには、あと${b.length}つ必要です`, body: `${b.map((x) => x.name).join("・")}を決めてください。`, ok: "入力する", onOk: () => { closePop(); go(b[0].tab, b[0].id); } });
+}
+ACTIONS.need = needDlg;
+
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (!el.closest("#device")) return;
+  const { k, i, f } = el.dataset;
+  if (k && T[L][k] !== undefined) {
+    if (i === undefined) T[L][k] = el.value;
+    else if (f !== undefined) T[L][k][+i][+f] = el.value;
+    else T[L][k][+i] = el.value;
+    if (k === "title") $("#title").textContent = el.value || "体験を編集";
+  }
+  if (el.tagName === "TEXTAREA") autosize(el);
+  setDirty(true);
+});
+document.addEventListener("change", (e) => {
+  if (e.target.name === "cancel") { S.cancel = e.target.value; renderState(); setDirty(true); }
+  else if (e.target.closest("#device") && e.target.type === "checkbox") setDirty(true);
+});
+
+function rerenderKeep() { const y = window.scrollY; renderPage(); window.scrollTo(0, y); }
+function focusLast(k) { const els = $$(`[data-k="${k}"]`); els.filter((x) => x.dataset.f !== "1").at(-1)?.focus(); }
+function photoAct(a) {
+  const i = activePhoto;
+  if (a === "cover") { photos.unshift(...photos.splice(i, 1)); for (const l of ["en", "ja"]) T[l].alt.unshift(...T[l].alt.splice(i, 1)); activePhoto = 0; }
+  if (a === "prev" || a === "next") { const j = a === "prev" ? i - 1 : i + 1; [photos[i], photos[j]] = [photos[j], photos[i]]; for (const l of ["en", "ja"]) [T[l].alt[i], T[l].alt[j]] = [T[l].alt[j], T[l].alt[i]]; activePhoto = j; }
+  if (a === "remove") { photos.splice(i, 1); for (const l of ["en", "ja"]) T[l].alt.splice(i, 1); activePhoto = null; }
+  rerenderKeep(); setDirty(true);
+}
+/* 切り替えても同じ欄の位置にとどまる（「見比べる」の代わり） */
+function switchLang(next) {
+  if (next === L) return;
+  const anchor = $$("#panel-page .sec").find((s) => s.getBoundingClientRect().bottom > 80);
+  const before = anchor?.getBoundingClientRect().top ?? 0;
+  L = next; renderPage(); renderState();
+  if (anchor) { const now = document.getElementById(anchor.id).getBoundingClientRect().top; window.scrollBy(0, now - before); }
+}
+function showTip(btn) {
+  $$(".bubble").forEach((b) => b.remove());
+  const r = btn.getBoundingClientRect();
+  const b = document.createElement("div"); b.className = "bubble"; b.textContent = btn.dataset.tip;
+  document.body.append(b);
+  b.style.left = Math.min(window.scrollX + r.left - 8, window.scrollX + document.documentElement.clientWidth - b.offsetWidth - 12) + "px";
+  b.style.top = window.scrollY + r.bottom + 8 + "px";
+}
+
+renderPage(); renderOthers(); renderState();
+let rz;
+window.addEventListener("resize", () => { clearTimeout(rz); rz = setTimeout(fitAll, 80); });
+</script>
+</body>
+</html>

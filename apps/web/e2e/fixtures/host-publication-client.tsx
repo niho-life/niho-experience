@@ -10,6 +10,6 @@ const router = { back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() 
 window.mountHostPublication = (adminDraftCreate, host) => createRoot(document.getElementById("root")!).render(
   <AppRouterContext.Provider value={router}>
     <HostPublicationWorkspace apiBase="/synthetic/products"
-      {...(adminDraftCreate ? { create: true, mode: "admin-draft" } : host === "create" ? { create: true } : host === "list" ? {} : { productId: "synthetic-product" })} />
+      {...(adminDraftCreate ? { create: true, mode: "admin-draft" } : host === "create" ? { create: true } : host === "list" ? {} : host === "members" ? { productId: "synthetic-product", membersProviderId: "synthetic-provider" } : { productId: "synthetic-product" })} />
   </AppRouterContext.Provider>,
 );
