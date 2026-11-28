@@ -1,4 +1,5 @@
 import { StoreConflictError, StoreValidationError, type CancellationResult } from "@niho-experience/experience-store";
+import { config } from "@/lib/config";
 import { sendRefunds, stripeRefundSubmitter } from "@/lib/experience/booking-refunds";
 import { fromThisSite } from "@/lib/experience/public-http";
 import {
@@ -47,7 +48,9 @@ export async function POST(request: Request): Promise<Response> {
 
   let result: CancellationResult | null;
   try {
-    result = await cancellations.cancelAsGuest(sessionId, bookingId, { commandId, choice, shownDeadlineUtc });
+    result = await cancellations.cancelAsGuest(sessionId, bookingId, {
+      commandId, choice, shownDeadlineUtc, ...(config.nihoSupportSalesEnabled ? { independentRequestsToHost: true as const } : {}),
+    });
   } catch (error) {
     // The same command ID with other input, or input the store refuses: the page starts over.
     if (error instanceof StoreConflictError || error instanceof StoreValidationError) return bookingEmpty(409);

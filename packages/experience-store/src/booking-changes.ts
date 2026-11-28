@@ -8,9 +8,9 @@ import {
 } from "@niho-experience/experience-domain";
 import type { Pool, PoolClient } from "pg";
 import { BOOKING_ACCESS_LIMITS, sessionBookingRef } from "./booking-access.ts";
-import { GUEST_NOTICE_TOPICS } from "./booking-cancellations.ts";
+import { GUEST_NOTICE_TOPICS, type SupportActor } from "./booking-cancellations.ts";
 import { cancellationTermsOf, freeCancellationDeadlineUtc } from "./cancellation-terms.ts";
-import { StoreConflictError, StoreError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
+import { StoreAccessDeniedError, StoreConflictError, StoreError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import {
   activeRules,
   expandRules,
@@ -21,10 +21,12 @@ import {
   tokyoDate,
 } from "./guest-bookings.ts";
 import { enqueueBookingChangedNotification } from "./host-notification-outbox.ts";
+import { requireBookingsOwner } from "./host-guest-bookings.ts";
 import { evaluateStoredInventory, lockProviderInventory } from "./inventory.ts";
 import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
 import { materializeAndLockOccurrence, requireMembership } from "./repository.ts";
 import { isoValue, type DbRow } from "./rows.ts";
+import { salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
 import type { HostActor } from "./types.ts";
 import { assertCanonicalInstant, assertStoreIdentifier } from "./validation.ts";
@@ -53,7 +55,7 @@ export type BookingChangeOutcome =
   /** This booking cannot be moved (by its terms, its state or the date asked for); nothing changed. */
   | "NOT_CHANGEABLE";
 
-export interface GuestBookingChangeInput {
+export interface BookingChangeInput {
   readonly commandId: string;
   /** The new date, YYYY-MM-DD in Japan (as the public availability and checkout name it). */
   readonly toDate: string;
@@ -64,6 +66,9 @@ export interface GuestBookingChangeInput {
   /** The new free-cancellation deadline the page showed. */
   readonly shownNewDeadlineUtc: string;
 }
+
+/** Kept for the existing public guest API DTO. */
+export type GuestBookingChangeInput = BookingChangeInput;
 
 export interface BookingChangeResult {
   readonly outcome: BookingChangeOutcome;
@@ -167,6 +172,8 @@ interface ChangeBooking {
   readonly maxChanges: number | null;
   readonly approval: boolean;
   readonly managed20: boolean;
+  readonly independent10: boolean;
+  readonly nihoSupport15: boolean;
   readonly title: string;
   readonly saleSlug: string | null;
   readonly nowUtc: string;
@@ -199,6 +206,8 @@ function bookingFromRow(row: DbRow): ChangeBooking {
     maxChanges,
     approval: seller.acceptanceMode === "APPROVAL",
     managed20: seller.chargeMode === "PLATFORM" && seller.salesPlan === "MANAGED_20",
+    independent10: seller.chargeMode === "CONNECT_DIRECT" && seller.salesPlan === "INDEPENDENT_10" && seller.feeBasisPoints === 1000,
+    nihoSupport15: salesKindOf(seller as SalesKindInput) === "NIHO_SUPPORT_15",
     title: text(row.public_title, "public_title"),
     saleSlug: typeof row.sale_slug === "string" && row.sale_slug.length > 0 ? row.sale_slug : null,
     nowUtc: isoValue(row, "db_now"),
@@ -216,22 +225,25 @@ async function readBooking(client: PoolClient, providerId: string, rowId: string
  * its number of moves, no open request to cancel and no refund at all, no shared-resource occupancy, and its day-before
  * meeting email (when it has one) not sent yet. Returns the moves so far, or null when it may not be moved.
  */
-async function changesSoFarIfChangeable(client: PoolClient, booking: ChangeBooking): Promise<number | null> {
-  if (booking.status !== "CONFIRMED" || booking.approval || booking.managed20 || booking.maxChanges === null) return null;
+async function changesSoFarIfChangeable(client: PoolClient, booking: ChangeBooking, maxChanges: number | null, operator = false): Promise<number | null> {
+  if (booking.status !== "CONFIRMED" || booking.approval || booking.managed20 || maxChanges === null) return null;
   if (booking.seats !== booking.party || booking.deadlineUtc === null) return null;
   if (!(booking.deadlineUtc > booking.nowUtc) || !(booking.startUtc > booking.nowUtc)) return null;
   const facts = await client.query<DbRow>(
     `SELECT (SELECT count(*) FROM booking_changes WHERE provider_id = $1 AND booking_id = $2)::int AS changes,
             EXISTS (SELECT 1 FROM booking_cancellation_requests WHERE provider_id = $1 AND booking_id = $2 AND status = 'OPEN') AS open_request,
             EXISTS (SELECT 1 FROM booking_refunds WHERE provider_id = $1 AND booking_id = $2) AS refunded,
+            ($4::boolean AND EXISTS (SELECT 1 FROM managed_booking_disputes WHERE provider_id = $1 AND booking_id = $2
+                      AND status IN ('NEEDS_RESPONSE','UNDER_REVIEW','LOST'))) AS disputed,
             EXISTS (SELECT 1 FROM booking_resource_occupancies WHERE provider_id = $1 AND booking_id = $2) AS occupies,
             EXISTS (SELECT 1 FROM outbox_messages WHERE provider_id = $1 AND deduplication_key = $3
                      AND (processed_at IS NOT NULL OR attempts > 0 OR available_at <= clock_timestamp())) AS guide_sent`,
-    [booking.providerId, booking.rowId, `${MEETING_GUIDE_KEY}${booking.publicBookingId}`],
+    [booking.providerId, booking.rowId, `${MEETING_GUIDE_KEY}${booking.publicBookingId}`, operator],
   );
   const row = facts.rows[0]!;
   const changes = count(row.changes, "changes");
-  if (changes >= booking.maxChanges || row.open_request === true || row.refunded === true || row.occupies === true || row.guide_sent === true) return null;
+  if (changes >= maxChanges || row.open_request === true || row.refunded === true || row.disputed === true
+    || row.occupies === true || row.guide_sent === true) return null;
   return changes;
 }
 
@@ -240,6 +252,9 @@ async function changesSoFarIfChangeable(client: PoolClient, booking: ChangeBooki
 interface CommandKey {
   readonly commandId: string;
   readonly providerId: string;
+  readonly actorKind: "GUEST" | "HOST" | "SUPPORT";
+  readonly actorRef: string | null;
+  readonly action: "GUEST_CHANGE" | "HOST_CHANGE" | "SUPPORT_CHANGE";
   readonly fingerprint: string;
 }
 
@@ -258,8 +273,8 @@ async function previousResult(client: PoolClient, key: CommandKey): Promise<Stor
   );
   const row = found.rows[0];
   if (!row) return null;
-  if (row.provider_id !== key.providerId || row.actor_kind !== "GUEST" || row.actor_ref !== null
-    || row.action !== "GUEST_CHANGE" || row.request_fingerprint !== key.fingerprint) {
+  if (row.provider_id !== key.providerId || row.actor_kind !== key.actorKind || row.actor_ref !== key.actorRef
+    || row.action !== key.action || row.request_fingerprint !== key.fingerprint) {
     throw new StoreConflictError("The command ID was already used with different input.");
   }
   const result = record(row.result);
@@ -273,9 +288,83 @@ async function previousResult(client: PoolClient, key: CommandKey): Promise<Stor
 async function recordResult(client: PoolClient, key: CommandKey, result: StoredChangeResult & { readonly changeId?: string }): Promise<void> {
   await client.query(
     `INSERT INTO booking_change_commands (command_id, provider_id, actor_kind, actor_ref, action, request_fingerprint, result)
-     VALUES ($1::uuid, $2, 'GUEST', NULL, 'GUEST_CHANGE', $3, $4::jsonb)`,
-    [key.commandId, key.providerId, key.fingerprint, JSON.stringify(result)],
+     VALUES ($1::uuid, $2, $3, $4, $5, $6, $7::jsonb)`,
+    [key.commandId, key.providerId, key.actorKind, key.actorRef, key.action, key.fingerprint, JSON.stringify(result)],
   );
+}
+
+type ChangeAccess =
+  | { readonly kind: "GUEST"; readonly sessionId: string; readonly publicBookingId: string }
+  | { readonly kind: "HOST"; readonly actor: HostActor; readonly publicBookingId: string }
+  | { readonly kind: "SUPPORT"; readonly actor: SupportActor; readonly publicBookingId: string };
+
+interface LocatedBooking {
+  readonly providerId: string;
+  readonly bookingId: string;
+}
+
+function operatorRef(access: Exclude<ChangeAccess, { readonly kind: "GUEST" }>): string {
+  assertStoreIdentifier(access.actor.nihoUserId, "actor.nihoUserId");
+  return access.actor.nihoUserId;
+}
+
+async function locateAccess(pool: Pool, access: ChangeAccess): Promise<LocatedBooking | null> {
+  if (access.kind === "GUEST") {
+    return withTransaction(pool, (client) => sessionBookingRef(client, access.sessionId, access.publicBookingId));
+  }
+  operatorRef(access);
+  if (access.kind === "HOST") assertStoreIdentifier(access.actor.providerId, "actor.providerId");
+  const found = await pool.query<DbRow>(
+    `SELECT b.provider_id, b.id::text AS booking_id
+       FROM bookings b
+       JOIN booking_guests g ON g.provider_id = b.provider_id AND g.booking_id = b.id
+      WHERE b.public_booking_id = $1::uuid${access.kind === "HOST" ? " AND b.provider_id = $2" : ""}`,
+    access.kind === "HOST" ? [access.publicBookingId, access.actor.providerId] : [access.publicBookingId],
+  );
+  if (!found.rows[0]) return null;
+  return { providerId: text(found.rows[0].provider_id, "provider_id"), bookingId: text(found.rows[0].booking_id, "booking_id") };
+}
+
+async function readAuthorizedBooking(
+  client: PoolClient,
+  access: ChangeAccess,
+  located: LocatedBooking,
+  lock: boolean,
+): Promise<{ readonly booking: ChangeBooking; readonly maxChanges: number | null } | null> {
+  if (access.kind === "GUEST") {
+    const session = await sessionBookingRef(client, access.sessionId, access.publicBookingId);
+    if (!session || session.providerId !== located.providerId || session.bookingId !== located.bookingId) return null;
+  } else if (access.kind === "HOST") {
+    if (access.actor.providerId !== located.providerId) return null;
+    try {
+      await requireBookingsOwner(client, access.actor);
+    } catch (error) {
+      if (error instanceof StoreAccessDeniedError) return null;
+      throw error;
+    }
+  }
+  const booking = await readBooking(client, located.providerId, located.bookingId, lock);
+  if (!booking) return null;
+  if (access.kind === "HOST" && !booking.independent10) return null;
+  if (access.kind === "SUPPORT" && !booking.nihoSupport15) return null;
+  const maxChanges = access.kind === "GUEST"
+    ? (booking.nihoSupport15 ? null : booking.maxChanges)
+    : 100;
+  return { booking, maxChanges };
+}
+
+function commandKey(access: ChangeAccess, booking: ChangeBooking, input: BookingChangeInput): CommandKey {
+  const action = `${access.kind}_CHANGE` as CommandKey["action"];
+  return {
+    commandId: input.commandId,
+    providerId: booking.providerId,
+    actorKind: access.kind,
+    actorRef: access.kind === "GUEST" ? null : operatorRef(access),
+    action,
+    fingerprint: fingerprint([
+      action, access.publicBookingId.toLowerCase(), input.toDate, input.shownFromStartUtc, input.shownToStartUtc, input.shownNewDeadlineUtc,
+    ]),
+  };
 }
 
 /* ---------- the repository ---------- */
@@ -292,11 +381,12 @@ export class BookingChanges {
    * without reading the dates, so the page's render stays light. False when the session cannot open this booking.
    */
   async isChangeable(sessionId: string, publicBookingId: string): Promise<boolean> {
+    const access: ChangeAccess = { kind: "GUEST", sessionId, publicBookingId };
+    const located = await locateAccess(this.#pool, access);
+    if (!located) return false;
     return withTransaction(this.#pool, async (client) => {
-      const located = await sessionBookingRef(client, sessionId, publicBookingId);
-      if (!located) return false;
-      const booking = await readBooking(client, located.providerId, located.bookingId, false);
-      return booking !== null && await changesSoFarIfChangeable(client, booking) !== null;
+      const authorized = await readAuthorizedBooking(client, access, located, false);
+      return authorized !== null && await changesSoFarIfChangeable(client, authorized.booking, authorized.maxChanges) !== null;
     });
   }
 
@@ -307,17 +397,31 @@ export class BookingChanges {
    * as the public availability), other than its own, whose new free-cancellation deadline is still ahead. Nothing personal.
    */
   async listChangeOptions(sessionId: string, publicBookingId: string): Promise<BookingChangeOptions | null> {
+    return this.#listChangeOptions({ kind: "GUEST", sessionId, publicBookingId });
+  }
+
+  /** The provider OWNER's change choices for an exact immutable INDEPENDENT_10 Direct booking. */
+  async listChangeOptionsAsHost(actor: HostActor, publicBookingId: string): Promise<BookingChangeOptions | null> {
+    return this.#listChangeOptions({ kind: "HOST", actor, publicBookingId });
+  }
+
+  /** NIHO Admin's change choices for an exact immutable NIHO_SUPPORT_15 booking. */
+  async listChangeOptionsAsSupport(actor: SupportActor, publicBookingId: string): Promise<BookingChangeOptions | null> {
+    return this.#listChangeOptions({ kind: "SUPPORT", actor, publicBookingId });
+  }
+
+  async #listChangeOptions(access: ChangeAccess): Promise<BookingChangeOptions | null> {
+    const located = await locateAccess(this.#pool, access);
+    if (!located) return null;
     const read = await withTransaction(this.#pool, async (client) => {
-      const located = await sessionBookingRef(client, sessionId, publicBookingId);
-      if (!located) return null;
-      const booking = await readBooking(client, located.providerId, located.bookingId, false);
-      if (!booking) return null;
-      return { booking, changes: await changesSoFarIfChangeable(client, booking) };
+      const authorized = await readAuthorizedBooking(client, access, located, false);
+      if (!authorized) return null;
+      return { ...authorized, changes: await changesSoFarIfChangeable(client, authorized.booking, authorized.maxChanges, access.kind !== "GUEST") };
     });
     if (!read) return null;
-    const { booking, changes } = read;
+    const { booking, changes, maxChanges } = read;
     if (changes === null) return { changeable: false };
-    const answer = { changeable: true as const, fromStartUtc: booking.startUtc, changesUsed: changes, maxChanges: booking.maxChanges! };
+    const answer = { changeable: true as const, fromStartUtc: booking.startUtc, changesUsed: changes, maxChanges: maxChanges! };
     const availability = booking.saleSlug === null
       ? null
       : await new GuestBookingRepository(this.#pool).listPublicAvailability(booking.saleSlug, { offerId: booking.ruleId });
@@ -343,32 +447,43 @@ export class BookingChanges {
    * null when the session cannot act on this booking. The same command returns its first result (`repeated`).
    */
   async changeAsGuest(sessionId: string, publicBookingId: string, rawInput: GuestBookingChangeInput): Promise<BookingChangeResult | null> {
+    const result = await this.#change({ kind: "GUEST", sessionId, publicBookingId }, rawInput);
+    if (!result || result.outcome !== "OK") return result;
+    // The session now ends where the move put it (after the commit, so a repeat of the same command reads the same end).
+    const after = await withTransaction(this.#pool, (client) => sessionBookingRef(client, sessionId, publicBookingId));
+    return after ? { ...result, sessionExpiresAtUtc: after.absoluteExpiresAtUtc } : result;
+  }
+
+  /** The provider OWNER assists an exact immutable INDEPENDENT_10 Direct booking. */
+  async changeAsHost(actor: HostActor, publicBookingId: string, input: BookingChangeInput): Promise<BookingChangeResult | null> {
+    return this.#change({ kind: "HOST", actor, publicBookingId }, input);
+  }
+
+  /** A verified NIHO Admin assists an exact immutable NIHO_SUPPORT_15 booking. */
+  async changeAsSupport(actor: SupportActor, publicBookingId: string, input: BookingChangeInput): Promise<BookingChangeResult | null> {
+    return this.#change({ kind: "SUPPORT", actor, publicBookingId }, input);
+  }
+
+  async #change(access: ChangeAccess, rawInput: BookingChangeInput): Promise<BookingChangeResult | null> {
     const input = validInput(rawInput);
-    const located = await withTransaction(this.#pool, (client) => sessionBookingRef(client, sessionId, publicBookingId));
+    const located = await locateAccess(this.#pool, access);
     if (!located) return null;
-    const result = await withTransaction(this.#pool, async (client) => {
+    return withTransaction(this.#pool, async (client) => {
       await lockProviderInventory(client, located.providerId);
-      // The session is checked again under the lock: signed out or revoked meanwhile is null as before.
-      const session = await sessionBookingRef(client, sessionId, publicBookingId);
-      if (!session || session.bookingId !== located.bookingId) return null;
+      // Authorization and the immutable seller snapshot are checked again under the lock, before command replay.
+      const authorized = await readAuthorizedBooking(client, access, located, true);
+      if (!authorized) return null;
+      const { booking, maxChanges } = authorized;
       // The input alone: a retry after a move finds the booking on its new date, and must still be the same command.
-      const key: CommandKey = {
-        commandId: input.commandId,
-        providerId: located.providerId,
-        fingerprint: fingerprint([
-          "GUEST_CHANGE", publicBookingId.toLowerCase(), input.toDate, input.shownFromStartUtc, input.shownToStartUtc, input.shownNewDeadlineUtc,
-        ]),
-      };
+      const key = commandKey(access, booking, input);
       const previous = await previousResult(client, key);
       if (previous) return { ...previous, repeated: true };
-      const booking = await readBooking(client, located.providerId, located.bookingId, true);
-      if (!booking) return null;
       const done = async (outcome: BookingChangeOutcome, moved?: { changeNumber: number; changeId: string }): Promise<BookingChangeResult> => {
         await recordResult(client, key, { outcome, ...(moved ?? {}) });
         return { outcome, repeated: false, ...(moved ? { changeNumber: moved.changeNumber } : {}) };
       };
 
-      const changes = await changesSoFarIfChangeable(client, booking);
+      const changes = await changesSoFarIfChangeable(client, booking, maxChanges, access.kind !== "GUEST");
       if (changes === null) return done("NOT_CHANGEABLE");
       if (input.shownFromStartUtc !== booking.startUtc) return done("CHANGED");
 
@@ -423,9 +538,9 @@ export class BookingChanges {
       await client.query(
         `INSERT INTO booking_changes
            (id, provider_id, booking_id, change_number, command_id, from_occurrence_id, to_occurrence_id, from_snapshot, to_snapshot, changed_by)
-         VALUES ($1::uuid, $2, $3, $4, $5::uuid, $6, $7, $8::jsonb, $9::jsonb, 'GUEST')`,
+         VALUES ($1::uuid, $2, $3, $4, $5::uuid, $6, $7, $8::jsonb, $9::jsonb, $10)`,
         [changeId, booking.providerId, booking.rowId, changeNumber, input.commandId, booking.occurrenceId, occurrence.id,
-          JSON.stringify(booking.occurrenceSnapshot), JSON.stringify(toSnapshot)],
+          JSON.stringify(booking.occurrenceSnapshot), JSON.stringify(toSnapshot), access.kind],
       );
 
       // Seats leave the old occurrence and take the new one: the calendar and channels recalculate both.
@@ -460,12 +575,24 @@ export class BookingChanges {
             AND s.idle_expires_at > clock_timestamp() AND s.absolute_expires_at > clock_timestamp()`,
         [booking.providerId, booking.rowId, occurrence.endUtc, BOOKING_ACCESS_LIMITS.daysAfterExperience],
       );
+      if (access.kind === "SUPPORT") {
+        await client.query(
+          `WITH current_case AS (
+             INSERT INTO experience_support_cases (provider_id, booking_id, revision, updated_by)
+             VALUES ($1,$2::bigint,1,$3)
+             ON CONFLICT (provider_id, booking_id) DO UPDATE
+             SET revision=experience_support_cases.revision+1,updated_by=EXCLUDED.updated_by,updated_at=clock_timestamp()
+             RETURNING revision
+           )
+           INSERT INTO experience_support_case_events
+             (id,provider_id,booking_id,actor_admin_user_id,event_type,revision,command_id,action,outcome)
+           SELECT $5::uuid,$1,$2::bigint,$3,'SUPPORT_ACTION',revision,$4::uuid,'SUPPORT_CHANGE','OK'
+             FROM current_case`,
+          [booking.providerId, booking.rowId, access.actor.nihoUserId, input.commandId, randomUUID()],
+        );
+      }
       return done("OK", { changeNumber, changeId });
     });
-    if (!result || result.outcome !== "OK") return result;
-    // The session now ends where the move put it (after the commit, so a repeat of the same command reads the same end).
-    const after = await withTransaction(this.#pool, (client) => sessionBookingRef(client, sessionId, publicBookingId));
-    return after ? { ...result, sessionExpiresAtUtc: after.absoluteExpiresAtUtc } : result;
   }
 
   /**

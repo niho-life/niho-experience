@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "react";
 import { zoneName, zonedMoment } from "@/lib/booking-words";
 import { zoneNameJa, zonedMomentJa } from "@/lib/booking-words-ja";
-import { changeBookingDate, loadBookingChangeOptions, type BookingChangeOptionView } from "@/lib/guest-booking-page";
+import { changeBookingDate, loadBookingChangeOptions, type BookingChangeOptionView, type BookingChangeTransport } from "@/lib/guest-booking-page";
 import { Notice, buttonClass } from "./ui";
 
 type Step = "idle" | "loading" | "choose" | "confirm" | "busy";
 /** Why the page says something above the dates: they changed, the date filled up, or something failed. */
-type Note = null | "changed" | "full" | "failed" | "conflict" | "loadFailed";
+type Note = null | "success" | "changed" | "full" | "failed" | "conflict" | "loadFailed";
 
 /**
  * 予約の日時変更 (#720) on the guest's booking page: "Change date", then the dates of the same offer with room for the party
@@ -17,8 +17,19 @@ type Note = null | "changed" | "full" | "failed" | "conflict" | "loadFailed";
  * server changes nothing and the page shows the dates as they are now. The command's UUID stays the same for a retry after
  * a lost answer, so a second press never moves the booking twice.
  */
-export function BookingChange({ publicBookingId, timeZone, locale = "en" }: { publicBookingId: string; timeZone: string; locale?: "en" | "ja" }) {
+export function BookingChange({ publicBookingId, timeZone, locale = "en", transport, disabled = false, onChanged }: {
+  publicBookingId: string;
+  timeZone: string;
+  locale?: "en" | "ja";
+  /** Signed-in Host/Admin route. Omitted on the guest page, preserving its existing route and body. */
+  transport?: BookingChangeTransport;
+  /** Console-wide operation lock: the other panels remain visible, but a second operation cannot start. */
+  disabled?: boolean;
+  /** Refresh the selected console booking after a successful move. Guests reload the page instead. */
+  onChanged?: () => void | Promise<void>;
+}) {
   const ja = locale === "ja";
+  const operator = transport?.operator === true;
   const [step, setStep] = useState<Step>("idle");
   const [note, setNote] = useState<Note>(null);
   const [blocked, setBlocked] = useState(false);
@@ -36,7 +47,7 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en" }: { pu
 
   async function load(nextNote: Note = null) {
     setStep("loading");
-    const result = await loadBookingChangeOptions(publicBookingId);
+    const result = await loadBookingChangeOptions(publicBookingId, undefined, transport);
     if (result.kind === "closed") {
       window.location.reload();
       return;
@@ -65,9 +76,18 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en" }: { pu
     const result = await changeBookingDate({
       publicBookingId, commandId: commandId.current, toDate: choice.date,
       shownFromStartUtc: fromStartUtc, shownToStartUtc: choice.startAtUtc, shownNewDeadlineUtc: choice.newDeadlineUtc,
-    });
+    }, undefined, transport);
     if (result.kind === "closed" || (result.kind === "done" && result.outcome === "OK")) {
-      window.location.reload();
+      if (result.kind === "done" && onChanged) {
+        try { await onChanged(); }
+        catch { window.location.reload(); return; }
+        commandId.current = null;
+        setSelected(null);
+        setNote("success");
+        setStep("idle");
+      } else {
+        window.location.reload();
+      }
       return;
     }
     if (result.kind === "failed") {
@@ -94,13 +114,16 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en" }: { pu
     return (
       <div role="status" className="mt-4">
         <Notice tone="neutral" title={ja ? "このご予約はここでは日付を変更できません" : "This booking can't be changed here"}>
-          {ja ? "日付の変更をご希望の場合は、上の「ホストとのメッセージ」からご相談ください。" : "To ask about another date, write to your host in the messages above."}
+          {operator
+            ? (ja ? "最新の予約状態を確認してください。必要な場合は、NIHO事務局へご相談ください。" : "Check the latest booking status. Contact NIHO support if another change is needed.")
+            : (ja ? "日付の変更をご希望の場合は、上のメッセージからご相談ください。" : "To ask about another date, write in the messages above.")}
         </Notice>
       </div>
     );
   }
 
-  const notice = note === "changed" ? (ja ? "日程の空きが変わりました。今選べる日付から選び直してください。" : "The dates changed while this page was open. Please choose from the dates open now.")
+  const notice = note === "success" ? (ja ? "日付を変更しました。人数と料金は変わりません。" : "The date changed. The group and price are unchanged.")
+    : note === "changed" ? (ja ? "日程の空きが変わりました。今選べる日付から選び直してください。" : "The dates changed while this page was open. Please choose from the dates open now.")
     : note === "full" ? (ja ? "その日はいっぱいになりました。別の日付をお選びください。" : "That date just filled up. Please choose another.")
       : note === "conflict" ? (ja ? "状況が変わりました。もう一度お選びください。" : "Something changed. Please choose again.")
         : note === "loadFailed" ? (ja ? "日付を読み込めませんでした。もう一度お試しください。" : "We couldn't load the dates. Please try again.")
@@ -108,7 +131,7 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en" }: { pu
             : null;
   const alert = notice ? (
     <div role="alert" className="mb-4">
-      <Notice tone={note === "failed" || note === "loadFailed" ? "danger" : "warn"} title={notice} />
+      <Notice tone={note === "success" ? "neutral" : note === "failed" || note === "loadFailed" ? "danger" : "warn"} title={notice} />
     </div>
   ) : null;
 
@@ -116,8 +139,8 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en" }: { pu
     return (
       <div className="mt-4">
         {alert}
-        <button type="button" onClick={() => void load()} disabled={step === "loading"} aria-busy={step === "loading" || undefined} className={buttonClass("secondary")}>
-          {step === "loading" ? (ja ? "読み込み中…" : "Loading…") : (ja ? "日付を変更する" : "Change date")}
+        <button type="button" onClick={() => void load()} disabled={disabled || step === "loading"} aria-busy={step === "loading" || undefined} className={buttonClass("secondary")}>
+          {step === "loading" ? (ja ? "読み込み中…" : "Loading…") : (ja ? (operator ? "予約日を変更する" : "日付を変更する") : "Change date")}
         </button>
       </div>
     );
@@ -150,8 +173,8 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en" }: { pu
             </ul>
           )}
           <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" onClick={() => setStep("confirm")} disabled={!choice} className={buttonClass("primary")}>{ja ? "次へ" : "Continue"}</button>
-            <button type="button" onClick={() => { setNote(null); setStep("idle"); }} className={buttonClass("ghost")}>{ja ? "今の日付のままにする" : "Keep my date"}</button>
+            <button type="button" onClick={() => setStep("confirm")} disabled={disabled || !choice} className={buttonClass("primary")}>{ja ? "次へ" : "Continue"}</button>
+            <button type="button" onClick={() => { setNote(null); setStep("idle"); }} disabled={disabled} className={buttonClass("ghost")}>{ja ? "今の日付のままにする" : "Keep my date"}</button>
           </div>
         </fieldset>
       </div>
@@ -172,10 +195,10 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en" }: { pu
           </p>
         ) : null}
         <div className="mt-4 flex flex-wrap gap-3">
-          <button type="button" onClick={() => void submit()} disabled={step === "busy"} aria-busy={step === "busy" || undefined} className={buttonClass("primary")}>
+          <button type="button" onClick={() => void submit()} disabled={disabled || step === "busy"} aria-busy={step === "busy" || undefined} className={buttonClass("primary")}>
             {step === "busy" ? (ja ? "変更中…" : "Changing…") : (ja ? "日付を変更する" : "Change my date")}
           </button>
-          <button type="button" onClick={() => { setNote(null); setStep("choose"); }} disabled={step === "busy"} className={buttonClass("ghost")}>{ja ? "戻る" : "Back"}</button>
+          <button type="button" onClick={() => { setNote(null); setStep("choose"); }} disabled={disabled || step === "busy"} className={buttonClass("ghost")}>{ja ? "戻る" : "Back"}</button>
         </div>
       </div>
     </div>

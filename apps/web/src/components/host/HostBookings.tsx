@@ -88,6 +88,8 @@ export interface HostBookingsProps {
   /** 通訳を始める (#181): whether the translate BFF is open. */
   translateEnabled: boolean;
   translateRequiresOpenConsole?: boolean;
+  /** Config gate for the Host OWNER's exact INDEPENDENT_10 date changes. */
+  operatorBookingChangesAvailable?: boolean;
   /**
    * Bookings made on this site (#285 slice 8, experience DB, http mode): a session's heading opens their この回
    * (slice 8b), and the OWNER may cancel one with a full refund (slice 7). `nextCursor` reads the rest of the list
@@ -119,7 +121,7 @@ export interface HostBookingsProps {
  * (mock mode: 承認・お断り・取消 change them here only; the preview note says nothing is kept).
  * メッセージ leads to the booking's thread (#106). A session's heading opens its own screen (この回, #107).
  */
-export function HostBookings({ bookings: initialBookings, experiences: initialExperiences, today, now, providerId, providerDataId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, translateRequiresOpenConsole, live = null, ota = null, assignments: initialAssignments = null }: HostBookingsProps) {
+export function HostBookings({ bookings: initialBookings, experiences: initialExperiences, today, now, providerId, providerDataId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, translateRequiresOpenConsole, operatorBookingChangesAvailable = false, live = null, ota = null, assignments: initialAssignments = null }: HostBookingsProps) {
   const searchParams = useSearchParams();
   const [bookings, setBookings] = useState<readonly HostBooking[]>(initialBookings);
   /** Live: the experiences the loaded bookings name, and where the rest of the list starts (null once all are here). */
@@ -162,7 +164,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
   /** The booking's thread, or the way to start one while the guest can still be written to. */
   const conversationOf = (booking: HostBooking): BookingConversationLink | null => {
     // This site's bookings (#285 slice 6b): メッセージ opens the booking's thread, or its empty one.
-    if (booking.site) return live?.messages ? { href: messagesHref({ providerId, booking: booking.id }), last: null, lastUnknown: true } : null;
+    if (booking.site) return live?.messages && booking.site.salesKind !== "NIHO_SUPPORT_15" ? { href: messagesHref({ providerId, booking: booking.id }), last: null, lastUnknown: true } : null;
     return null;
   };
 
@@ -398,6 +400,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
                 feeSummaryEnabled={feeSummaryEnabled}
                 translateEnabled={translateEnabled}
                 translateRequiresOpenConsole={translateRequiresOpenConsole}
+                bookingChangeEndpoint={operatorBookingChangesAvailable && shown.site?.salesKind === "INDEPENDENT_10" ? `/host/api/bookings/change?providerId=${encodeURIComponent(providerDataId)}` : undefined}
                 assignment={(() => {
                   const found = assignmentFor(assignments, shown);
                   return found ? <HostAssignmentDetail providerId={providerDataId} found={found} onList={setAssignments} /> : null;
@@ -408,7 +411,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
                 onDecline={() => {
                   if (change(shown.id, declineBooking)) report(shown.id, "申込をお断りしました");
                 }}
-                onSiteCancel={live?.canCancel && shown.site ? (choice) => void cancelSite(shown.id, choice) : undefined}
+                onSiteCancel={live?.canCancel && shown.site && shown.site.salesKind !== "NIHO_SUPPORT_15" ? (choice) => void cancelSite(shown.id, choice) : undefined}
                 siteCancel={siteCancel?.bookingId === shown.id ? siteCancel : undefined}
                 onCancel={(cancellation: BookingCancellation) => {
                   const done = change(shown.id, (booking, at) => cancelBooking(booking, cancellation, at));

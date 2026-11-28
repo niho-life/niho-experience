@@ -28,6 +28,12 @@ export type BookingLinkRequestResult = { kind: "sent" } | { kind: "invalid" } | 
 type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 const browserFetch: Fetch = (input, init) => fetch(input, init);
 
+/** A signed-in console uses the same result DTO as the guest route, with the action in one fixed POST body. */
+export interface BookingChangeTransport {
+  readonly endpoint: string;
+  readonly operator: true;
+}
+
 /**
  * Same-origin POSTs only; `same-origin` so the request carries this site's Origin (the site's policy is no-referrer).
  * `withCookies` lets the answer set or clear the booking's cookie; the link request needs none.
@@ -139,8 +145,12 @@ function changeOption(value: unknown): BookingChangeOptionView | null {
 }
 
 /** 予約の日時変更 (#720): the dates the booking may move to now. */
-export async function loadBookingChangeOptions(publicBookingId: string, fetchImpl: Fetch = browserFetch): Promise<BookingChangeOptionsResult> {
-  const response = await post(fetchImpl, "/api/public/bookings/change/options", { publicBookingId }, true);
+export async function loadBookingChangeOptions(
+  publicBookingId: string,
+  fetchImpl: Fetch = browserFetch,
+  transport?: BookingChangeTransport,
+): Promise<BookingChangeOptionsResult> {
+  const response = await post(fetchImpl, transport?.endpoint ?? "/api/public/bookings/change/options", transport ? { action: "OPTIONS", publicBookingId } : { publicBookingId }, true);
   if (!response) return { kind: "failed" };
   if (response.status === 404) return { kind: "closed" };
   if (response.status !== 200) return { kind: "failed" };
@@ -175,8 +185,9 @@ const CHANGE_OUTCOMES: ReadonlySet<string> = new Set(["OK", "CHANGED", "FULL", "
 export async function changeBookingDate(
   input: { publicBookingId: string; commandId: string; toDate: string; shownFromStartUtc: string; shownToStartUtc: string; shownNewDeadlineUtc: string },
   fetchImpl: Fetch = browserFetch,
+  transport?: BookingChangeTransport,
 ): Promise<BookingChangeResult> {
-  const response = await post(fetchImpl, "/api/public/bookings/change", input, true);
+  const response = await post(fetchImpl, transport?.endpoint ?? "/api/public/bookings/change", transport ? { action: "CHANGE", ...input } : input, true);
   if (!response) return { kind: "failed" };
   if (response.status === 404) return { kind: "closed" };
   if (response.status === 409) return { kind: "conflict" };

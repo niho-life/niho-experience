@@ -18,6 +18,7 @@ import type { HostProvider } from "@/lib/host/providers";
 import { config } from "@/lib/config";
 import { siteTranslateRoomsEnabled } from "@/lib/host/translate-rooms-server";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
+import { operatorBookingChangesEnabled } from "@/lib/experience/operator-booking-change";
 
 export const metadata: Metadata = { title: "予約" };
 
@@ -114,6 +115,7 @@ function SiteBookings({ site, provider, linkProviderId, requested, ota, assignme
       feeSummaryEnabled={false}
       translateEnabled={provider.memberRole === "OWNER" && siteTranslateRoomsEnabled()}
       translateRequiresOpenConsole={config.hostAccountsEnabled}
+      operatorBookingChangesAvailable={provider.memberRole === "OWNER" && operatorBookingChangesEnabled()}
       live={{ nextCursor: site.nextCursor, messages: site.messages, preview: site.preview, readOnly: site.readOnly, canCancel: site.canCancel }}
       ota={ota}
       assignments={assignments.status === "live" ? assignments : null}
