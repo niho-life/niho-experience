@@ -413,6 +413,10 @@ export interface HostOtaBookingTerms {
 
 /** What a booking made on this site fixed when it was made (its pricing snapshot), for 申込内容. */
 export interface HostSiteBookingTerms {
+  /** Booking-time operator boundary. Optional so preview and older fixture shapes remain valid. */
+  salesKind?: "NIHO_SUPPORT_15" | "INDEPENDENT_10";
+  /** Occurrence snapshot zone used by the date-change choices. */
+  timeZone?: string;
   /** NIHO's fee; null for a booking that has none recorded. */
   fee?: { amountYen: number; percent: number; supportEnabled: boolean } | null;
   /** The total less NIHO's fee: what the host receives, before any refund. */

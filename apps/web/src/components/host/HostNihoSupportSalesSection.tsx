@@ -75,7 +75,7 @@ export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, on
         <li>料率は15%です（決済手数料こみ）。前月に終了した体験の報酬を、ホストごとにまとめて翌月15日に支払います。</li>
       </ul>
       {product.bookingOpen === true ? <p className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-950">販売プランを変える前に、この画面の「予約受付を止める」で受付を停止してください。切替後は新しい条件を確認して、明示的に受付を再開します。</p> : null}
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms" target="_blank" rel="noreferrer">規約</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms/sales/niho-support" target="_blank" rel="noreferrer">販売条件</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
       <button type="button" disabled={busy || dirty || (!resuming && (!accepted || product.bookingOpen === true))} className={consoleButtonClass("primary")} onClick={onChoose}>{resuming ? "旧決済の照合を再開" : retrying ? "同じ操作の結果を確認" : isNihoSupportPlan(product) ? "新しい条件に同意する" : "NIHOサポート 15% に切り替える"}</button>
     </section> : null}
   </>;

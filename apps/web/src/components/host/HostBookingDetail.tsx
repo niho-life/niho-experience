@@ -33,6 +33,7 @@ import { HostBookingSupportPanel } from "./HostBookingSupportPanel";
 import { HostTranslatePanel } from "./HostTranslatePanel";
 import { StatusPill } from "./ui";
 import { FeeSummaryPanel } from "@/components/FeeSummaryPanel";
+import { BookingChange } from "@/components/BookingChange";
 
 /** One part of the booking (申込内容, 状態, メッセージ, 時系列) under a hairline. */
 function DetailSection({ title, children }: { title: string; children: ReactNode }) {
@@ -191,6 +192,8 @@ export interface HostBookingDetailProps {
   /** 通訳を始める (#181): whether the translate BFF is open (the mock always is). */
   translateEnabled: boolean;
   translateRequiresOpenConsole?: boolean;
+  /** Dedicated Host OWNER change BFF for exact INDEPENDENT_10 bookings. */
+  bookingChangeEndpoint?: string;
   /** 担当 (#535): who is on this booking's occurrence and its history; absent when it has none (not a NIHO-managed request, or the flag is off). */
   assignment?: ReactNode;
   onApprove: () => void;
@@ -210,11 +213,13 @@ export interface HostBookingDetailProps {
  * cancelled, why and where its refund is, and its 料金・精算状況 comes from the experience DB
  * (SiteFeePanel). NIHO's support and fee panels, which know NIHO's bookings only, are left out.
  */
-export function HostBookingDetail({ booking, experienceTitle, today, headingId, notice, conversation, providerId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, translateRequiresOpenConsole, assignment, onApprove, onDecline, onCancel, onSiteCancel, siteCancel }: HostBookingDetailProps) {
+export function HostBookingDetail({ booking, experienceTitle, today, headingId, notice, conversation, providerId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, translateRequiresOpenConsole, bookingChangeEndpoint, assignment, onApprove, onDecline, onCancel, onSiteCancel, siteCancel }: HostBookingDetailProps) {
   const [asking, setAsking] = useState<"approve" | "decline" | "cancel" | "siteCancel" | null>(null);
   const actions = bookingActions(booking.status);
   const siteTerms = booking.site;
   const site = Boolean(siteTerms);
+  const nihoSupportBooking = siteTerms?.salesKind === "NIHO_SUPPORT_15";
+  const independentlySoldBooking = siteTerms?.salesKind === "INDEPENDENT_10";
   const siteFee = siteFeeBreakdown(booking);
   // 通訳を始める: a confirmed booking of an English-speaking guest whose day has not passed (#181).
   const translate = translateEnabled && translationOffered({ confirmed: booking.status === "confirmed", language: booking.language, date: booking.date }, today);
@@ -225,6 +230,11 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
     const note = "text-[0.8125rem] leading-normal text-ink-soft";
     next = (
       <>
+        {nihoSupportBooking ? (
+          <p className={`${note} rounded-xl bg-sand/60 p-3 font-bold`}>
+            この予約のメッセージ、日付変更、取消・返金はNIHO事務局が対応します。予約者への連絡や変更が必要な場合は、事務局へご相談ください。
+          </p>
+        ) : null}
         {booking.status === "payment_review" ? (
           <>
             <p className={WAIT_LINE}>{SITE_BOOKING_PAYMENT_REVIEW_TEXT}</p>
@@ -239,7 +249,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
         ) : null}
         {siteCancellationLines(booking).map((line) => <p key={line} className={note}>{line}</p>)}
         {cancellation?.note ? <p className={`${note} [overflow-wrap:anywhere]`}>メモ：{cancellation.note}</p> : null}
-        {booking.status === "confirmed" && onSiteCancel ? (
+        {!nihoSupportBooking && booking.status === "confirmed" && onSiteCancel ? (
           <>
             {siteCancel?.error ? <p role="alert" className="mb-2 text-[0.8125rem] leading-normal font-bold text-danger">{siteCancel.error}</p> : null}
             <button type="button" disabled={siteCancel?.busy} aria-busy={siteCancel?.busy || undefined} onClick={() => setAsking("siteCancel")} className={DANGER_BUTTON}>
@@ -322,6 +332,17 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
           </li>)}
         </ol>
       </DetailSection> : null}
+      {booking.status === "confirmed" && independentlySoldBooking && bookingChangeEndpoint ? (
+        <DetailSection title="日付の変更">
+          <p className="text-[0.8125rem] text-ink-soft">同じ体験の空きがある日へ、人数と料金を変えずに変更します。</p>
+          <BookingChange
+            publicBookingId={booking.id}
+            timeZone={siteTerms?.timeZone ?? "Asia/Tokyo"}
+            locale="ja"
+            transport={{ endpoint: bookingChangeEndpoint, operator: true }}
+          />
+        </DetailSection>
+      ) : null}
       {site ? (
         siteFee ? <SiteFeePanel fee={siteFee} /> : null
       ) : (
@@ -336,7 +357,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
         </div>
       ) : null}
       {translateEnabled && site ? <HostTranslatePanel key={booking.id} providerId={providerId} bookingId={booking.id} canStart={translate} requiresOpenConsole={translateRequiresOpenConsole} className={next ? "mt-3" : "mt-3.5 border-t border-line pt-3.5"} /> : null}
-      {conversation ? <ConversationSection conversation={conversation} /> : null}
+      {conversation && !nihoSupportBooking ? <ConversationSection conversation={conversation} /> : null}
       <DetailSection title="時系列">
         <ol>
           {booking.timeline.map((event, index) => (

@@ -91,9 +91,12 @@ describe("Experience site publication selection", () => {
     expect(projectSitePublicSaleTerms({ ...saleTerms, salesPlan: "SUPPORTED_15" })).toBeNull();
     expect(projectSitePublicSaleTerms(saleTerms)).toBeNull();
     for (const salesPlan of ["INDEPENDENT_10", "NIHO_SUPPORT_15"] as const) {
-      const projected = projectSitePublicSaleTerms({ ...saleTerms, salesPlan });
+      const bookingContact = salesPlan === "NIHO_SUPPORT_15" ? "NIHO_SUPPORT" as const : "PROVIDER" as const;
+      const projected = projectSitePublicSaleTerms({ ...saleTerms, salesPlan, bookingContact });
       expect(projected).not.toBeNull();
       expect(projected).not.toHaveProperty("salesPlan");
+      expect(projected).toHaveProperty("bookingContact", bookingContact);
+      expect(JSON.stringify(projected)).not.toMatch(/internal-provider|internal-product|nihoAccountRef|stripeConnectAccountRef|guestEmail/);
     }
     mocks.bookings.publicBookingTerms.mockResolvedValueOnce({ ...saleTerms, salesPlan: "MANAGED_20" });
     expect(await bookingRouteAllowedForSlug(publication.slug)).toBe(false);

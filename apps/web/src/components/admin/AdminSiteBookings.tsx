@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from "react";
 import { decodeExperienceAdminSupportAdminListResponse, type ExperienceAdminSupportAdminListResponse } from "@niho-experience/api-client/admin-support-case";
 import type { ExperienceSettlementSummary, ExperienceSupportCase, ExperienceSupportNotification, SupportEnabledBookingsPage, SupportQueue, SupportQueueBooking } from "@niho-experience/experience-store";
+import { BookingChange } from "@/components/BookingChange";
 import { DANGER_BUTTON } from "@/components/host/HostBookingDialogs";
 import { HostIcon } from "@/components/host/HostIcon";
 import { INPUT, TEXTAREA } from "@/components/host/fields";
@@ -121,6 +122,7 @@ function FoldSummary({ children }: { children: ReactNode }) {
 }
 
 const SUPPORT_ACTION_LABEL: Record<string, string> = {
+  SUPPORT_CHANGE: "予約日の変更",
   SUPPORT_CANCEL: "予約取消・返金",
   SUPPORT_APPROVE: "取消依頼を承認・返金",
   SUPPORT_DECLINE: "取消依頼を辞退",
@@ -129,6 +131,7 @@ const SUPPORT_ACTION_LABEL: Record<string, string> = {
   SUPPORT_CLOSE_REFUND: "返金対応を終了",
 };
 const SUPPORT_OUTCOME_LABEL: Record<string, string> = {
+  OK: "変更済み",
   CANCELLED: "取消済み", DECLINED: "辞退済み", REFUND_RETRIED: "再試行受付", REFUND_CLOSED: "対応終了", NOT_CANCELLABLE: "操作対象外",
 };
 
@@ -473,11 +476,13 @@ function ConfirmDialogFrame({ titleId, locked, onCancel, cancelDisabled, primary
   );
 }
 
-export function AdminSiteBookings({ initial, supportBookings, notifications = [], settlements = [], managedCompensationAvailable = false, agentPayoutsAvailable = false, agentPayoutsPaused = false, todoSlot, todoSlotCount = 0 }: {
+export function AdminSiteBookings({ initial, supportBookings, notifications = [], settlements = [], operatorBookingChangesAvailable = false, managedCompensationAvailable = false, agentPayoutsAvailable = false, agentPayoutsPaused = false, todoSlot, todoSlotCount = 0 }: {
   initial: SupportQueue;
   supportBookings?: SupportEnabledBookingsPage;
   notifications?: ExperienceSupportNotification[];
   settlements?: ExperienceSettlementSummary[];
+  /** Exact NIHO_SUPPORT_15 changes use the dedicated same-origin Admin BFF. */
+  operatorBookingChangesAvailable?: boolean;
   managedCompensationAvailable?: boolean;
   /** 代理受領の送金 (#725): EXPERIENCE_HOST_AGENT_PAYOUTS_ENABLED. */
   agentPayoutsAvailable?: boolean;
@@ -867,6 +872,20 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
           <div className="px-4 py-3"><BookingFacts booking={booking} extra={extra} /></div>
           {actions ? <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">{actions}</div> : null}
         </section>
+        {item.key === shownKey && operatorBookingChangesAvailable && booking.status === "CONFIRMED" && booking.salesKind === "NIHO_SUPPORT_15" ? (
+          <section className={`${HOST_SURFACE} p-4`} aria-label="予約日の変更">
+            <h3 className="font-sans text-[0.78125rem] font-bold text-ink-soft">予約日の変更</h3>
+            <p className="mt-2 text-[0.84375rem] text-ink-soft">同じ体験の空きがある日へ、人数と料金を変えずに変更します。</p>
+            <BookingChange
+              publicBookingId={booking.publicBookingId}
+              timeZone={booking.timeZone}
+              locale="ja"
+              transport={{ endpoint: `${API}/change`, operator: true }}
+              disabled={locked}
+              onChanged={() => refreshSupportBooking(booking.publicBookingId)}
+            />
+          </section>
+        ) : null}
         <SupportCasePanel booking={booking} operationLock={operationLock} onBeginContact={beginContact} onContactUnknown={contactUnknown} onReleaseContact={releaseContact} onSessionExpired={expireSession} />
         {/* 代理受領 (#725): the host's share is sent by NIHO after the experience (3b-2), not paid by the 20% manual compensation. */}
         {booking.salesKind === "AGENT_15"

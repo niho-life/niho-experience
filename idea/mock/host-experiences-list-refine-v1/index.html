@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>体験一覧のリファイン案 v1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --canvas: #ffffff; --sand: #f5f5f2; --ink: #1c1c1a; --ink-soft: #4b4b47; --muted: #6c6c67;
+    --line: #e8e8e4; --line-strong: #d4d4cf; --moss: #355e1f; --leaf: #b2d67c; --leaf-pale: #eef5e3;
+    --danger: #a8321e; --danger-pale: #fcece8; --warn: #7a4b00; --warn-pale: #fff3dc;
+    --cut: #c0392b; --add: #2f6f2a;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #eceae4; color: var(--ink); font-family: "Nunito", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; font-size: 14px; line-height: 1.55; }
+  a { color: inherit; text-decoration: none; }
+  .doc { max-width: 1240px; margin: 0 auto; padding: 32px 20px 80px; }
+  .doc > header h1 { font-size: 22px; margin: 0 0 6px; }
+  .doc > header p { margin: 0; color: var(--ink-soft); }
+  .changes { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; margin: 18px 0 8px; }
+  .change { background: var(--canvas); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+  .change b { display: block; font-size: 13px; margin-bottom: 2px; }
+  .change span { color: var(--ink-soft); font-size: 12.5px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 800; border-radius: 999px; padding: 1px 8px; margin-right: 6px; vertical-align: 1px; }
+  .tag.cut { background: var(--danger-pale); color: var(--cut); }
+  .tag.move { background: #eaf2ff; color: #1e4ea8; }
+  .tag.add { background: var(--leaf-pale); color: var(--add); }
+
+  section.block { margin-top: 44px; }
+  section.block > h2 { font-size: 17px; margin: 0 0 4px; }
+  section.block > p.lead { margin: 0 0 16px; color: var(--ink-soft); max-width: 820px; }
+  .pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; align-items: start; }
+  .pair.wide-right { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
+  @media (max-width: 1180px) { .pair.wide-right { grid-template-columns: 1fr; } }
+  @media (max-width: 980px) { .pair { grid-template-columns: 1fr; } }
+  .frame, .phone { container-type: inline-size; }
+  .label { font-size: 12px; font-weight: 800; letter-spacing: .04em; color: var(--muted); margin: 0 0 6px; }
+  .label.after { color: var(--add); }
+  .label.before { color: var(--cut); }
+
+  /* App frame */
+  .frame { background: var(--canvas); border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden; box-shadow: 0 1px 2px rgb(28 28 26 / .04), 0 10px 30px rgb(28 28 26 / .06); }
+  .frame.dim { opacity: .82; }
+  .app { display: grid; grid-template-columns: 188px minmax(0, 1fr); min-height: 360px; }
+  .side { border-right: 1px solid var(--line); padding: 14px 10px; font-size: 12.5px; }
+  .side .brand { font-weight: 700; margin: 0 6px 12px; }
+  .side .prov { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 6px 8px; margin-bottom: 10px; }
+  .side .prov i { width: 22px; height: 22px; border-radius: 50%; background: var(--leaf-pale); color: var(--moss); font-style: normal; font-weight: 800; display: grid; place-items: center; font-size: 11px; }
+  .side .prov small { display: block; color: var(--muted); font-size: 10.5px; line-height: 1.2; }
+  .side nav a { display: block; padding: 6px 8px; border-radius: 8px; color: var(--ink-soft); font-weight: 700; }
+  .side nav a.on { background: var(--sand); color: var(--ink); }
+  .main { padding: 20px 24px 28px; min-width: 0; }
+  @media (max-width: 720px) { .app { grid-template-columns: 1fr; } .side { display: none; } .main { padding: 16px; } }
+
+  .pagehead { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+  .pagehead h1 { font-size: 22px; margin: 0; font-weight: 700; }
+  .btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; padding: 0 14px; border-radius: 999px; font-weight: 800; font-size: 12.5px; border: 1px solid var(--line-strong); background: var(--canvas); color: var(--ink); white-space: nowrap; font-family: inherit; cursor: pointer; }
+  .btn.primary { background: var(--leaf); border-color: transparent; }
+  .btn.sm { height: 30px; padding: 0 11px; font-size: 12px; }
+  .btn[disabled] { opacity: .45; cursor: default; }
+  .surface { border: 1px solid var(--line); border-radius: 16px; background: var(--canvas); }
+
+  /* list rows */
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .row { position: relative; display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .row:hover { background: rgb(245 245 242 / .6); }
+  .thumb { width: 96px; height: 72px; border-radius: 10px; object-fit: cover; background: var(--sand); flex: none; display: grid; place-items: center; color: var(--muted); font-size: 11px; font-weight: 700; }
+  .row .body { min-width: 0; flex: 1; }
+  .row .title { font-weight: 800; font-size: 14px; line-height: 1.4; }
+  .row .meta { color: var(--muted); font-size: 12.5px; }
+  .chev { color: var(--line-strong); font-size: 18px; flex: none; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 11.5px; font-weight: 800; white-space: nowrap; flex: none; }
+  .pill::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .75; }
+  .pill.ok { background: var(--leaf-pale); color: var(--moss); }
+  .pill.draft { background: var(--sand); color: var(--ink-soft); }
+  .pill.warn { background: var(--warn-pale); color: var(--warn); }
+  .pill.stop { background: var(--sand); color: var(--muted); }
+  .pill.plain::before { display: none; }
+
+  /* before list */
+  .before-list { padding: 16px; }
+  .before-list .top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; color: var(--ink-soft); }
+  .struck { position: relative; outline: 2px dashed var(--cut); outline-offset: 3px; border-radius: 6px; }
+  .note-cut { display: inline-block; margin-left: 6px; font-size: 10.5px; font-weight: 800; color: var(--cut); }
+  select.fake { height: 30px; border: 1px solid var(--line-strong); border-radius: 10px; padding: 0 8px; font-family: inherit; font-size: 12px; background: var(--canvas); }
+  .linky { color: var(--moss); font-weight: 800; text-decoration: underline; text-underline-offset: 4px; font-size: 12.5px; }
+
+  /* phone */
+  .phone-wrap { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
+  .phone { width: 360px; max-width: 100%; border: 1px solid var(--line-strong); border-radius: 28px; background: var(--canvas); overflow: hidden; box-shadow: 0 10px 30px rgb(28 28 26 / .08); }
+  .phone .bar { height: 46px; display: flex; align-items: center; justify-content: space-between; padding: 0 16px; border-bottom: 1px solid var(--line); font-weight: 700; font-size: 13px; }
+  .phone .main { padding: 16px; }
+  .phone .row { padding: 12px 12px; gap: 12px; }
+  .phone .thumb { width: 64px; height: 48px; }
+  .phone .row .title { font-size: 13.5px; }
+  .phone .row { flex-wrap: nowrap; }
+  .phone .rowtext .pill { margin-top: 4px; }
+  .sidenote { flex: 1; min-width: 260px; background: var(--canvas); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .sidenote h3 { margin: 0 0 8px; font-size: 13.5px; }
+  .sidenote ul { margin: 0; padding-left: 18px; color: var(--ink-soft); font-size: 12.5px; }
+  .sidenote li + li { margin-top: 5px; }
+
+  /* detail header */
+  .back { color: var(--muted); font-weight: 700; font-size: 12.5px; }
+  .dhead { display: flex; gap: 12px; align-items: flex-start; margin: 4px 0 14px; }
+  .dhead h1 { flex: 1; min-width: 0; margin: 0; font-size: 21px; line-height: 1.35; font-weight: 600; }
+  .dhead .pill { vertical-align: middle; margin-left: 8px; }
+  .menuwrap { display: grid; grid-template-columns: auto auto; gap: 8px; justify-content: end; }
+  .dots { width: 36px; padding: 0; font-size: 16px; letter-spacing: 1px; }
+  .menu { grid-column: 1 / -1; justify-self: end; width: 290px; max-width: 100%; margin-bottom: 44px;background: var(--canvas); border: 1px solid var(--line); border-radius: 16px; padding: 6px; box-shadow: 0 10px 30px rgb(28 28 26 / .12); z-index: 2; }
+  .menu .item { display: flex; gap: 10px; align-items: center; width: 100%; padding: 9px 12px; border-radius: 9px; font-weight: 800; font-size: 13px; }
+  .menu .item:hover, .menu .item.hl { background: var(--sand); }
+  .menu .item small { display: block; font-weight: 600; color: var(--muted); font-size: 11.5px; }
+  .menu .item.danger { color: var(--danger); }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+  .menu .ico { width: 18px; text-align: center; flex: none; color: var(--ink-soft); }
+  .toast { position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; background: var(--ink); color: #fff; border-radius: 999px; padding: 8px 16px; font-weight: 800; font-size: 12.5px; white-space: nowrap; }
+  .tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+  .tabs span { padding: 10px 0; font-weight: 700; color: var(--muted); font-size: 13px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  .tabs span.on { color: var(--ink); border-color: var(--ink); }
+  .stagecard { border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+
+  /* editor sections */
+  .sec { border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; background: var(--canvas); }
+  .sec + .sec { margin-top: 12px; }
+  .sec h3 { margin: 0 0 6px; font-size: 14.5px; font-weight: 800; }
+  .sec h3 small { font-weight: 600; color: var(--muted); font-size: 11px; margin-left: 6px; }
+  .sec p { margin: 0; color: var(--ink-soft); font-size: 12.5px; }
+  .sec.stub { padding: 12px 18px; color: var(--muted); }
+  .sec.stub h3 { color: var(--muted); font-weight: 700; margin: 0; font-size: 13.5px; }
+  .sec.new { outline: 2px solid var(--add); outline-offset: 2px; }
+  .newbadge { float: right; font-size: 10.5px; font-weight: 800; color: var(--add); background: var(--leaf-pale); border-radius: 999px; padding: 2px 8px; }
+  .muted-note { margin-top: 10px; background: var(--sand); border-radius: 10px; padding: 9px 12px; font-size: 12px; color: var(--ink-soft); }
+  .radio { display: flex; gap: 8px; align-items: center; border: 1px solid var(--line-strong); border-radius: 12px; padding: 9px 12px; font-weight: 700; font-size: 13px; margin-top: 6px; }
+  .radio.on { border-color: var(--ink); background: var(--sand); }
+  .radio i { width: 14px; height: 14px; border-radius: 50%; border: 1.5px solid var(--ink-soft); flex: none; }
+  .radio.on i { border: 4px solid var(--ink); }
+  .field { margin-top: 10px; }
+  .field label { display: block; font-size: 12px; font-weight: 800; margin-bottom: 4px; }
+  .field .input { border: 1px solid var(--line-strong); border-radius: 10px; padding: 8px 10px; min-height: 36px; font-size: 13px; color: var(--ink); background: var(--canvas); }
+  .field .input.area { min-height: 58px; }
+  .map { margin-top: 10px; height: 96px; border-radius: 12px; background: repeating-linear-gradient(45deg, #eef0ea, #eef0ea 10px, #e6e9e1 10px, #e6e9e1 20px); display: grid; place-items: center; color: var(--muted); font-size: 12px; font-weight: 700; }
+  .guide { margin-top: 14px; border: 1px solid var(--line); background: var(--sand); border-radius: 14px; padding: 14px; }
+  .guide .gh { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+  .guide h4 { margin: 0; font-size: 13.5px; }
+  .guide .gh p { margin-top: 2px; }
+  .checks { list-style: none; padding: 0; margin: 10px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; font-size: 12.5px; }
+  .checks li { display: flex; gap: 6px; align-items: baseline; color: var(--ink-soft); }
+  .checks li b { font-weight: 700; color: var(--ink); }
+  .checks .y { color: var(--moss); font-weight: 800; }
+  .checks .n { color: var(--muted); }
+  @media (max-width: 520px) { .checks { grid-template-columns: 1fr; } }
+
+  /* dialog */
+  .dialog { border: 1px solid var(--line-strong); border-radius: 20px; background: var(--canvas); box-shadow: 0 20px 50px rgb(28 28 26 / .18); padding: 18px 20px; }
+  .dialog .dh { display: flex; justify-content: space-between; align-items: center; margin-bottom: 2px; }
+  .dialog h3 { margin: 0; font-size: 16px; }
+  .dialog .x { color: var(--muted); font-size: 18px; }
+  .dialog .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  @media (max-width: 520px) { .dialog .grid2 { grid-template-columns: 1fr; } }
+  .photos { display: flex; gap: 8px; margin-top: 4px; }
+  .photos img, .photos span { width: 72px; height: 54px; border-radius: 8px; object-fit: cover; background: var(--sand); display: grid; place-items: center; font-size: 11px; color: var(--muted); border: 2px solid transparent; }
+  .photos img.sel { border-color: var(--ink); }
+  .dfoot { display: flex; justify-content: space-between; align-items: center; margin-top: 16px; gap: 10px; }
+  .dfoot small { color: var(--muted); font-size: 11.5px; }
+
+  /* decision table */
+  table.opts { width: 100%; border-collapse: collapse; background: var(--canvas); border-radius: 14px; overflow: hidden; font-size: 12.5px; }
+  table.opts th, table.opts td { text-align: left; padding: 10px 12px; border-top: 1px solid var(--line); vertical-align: top; }
+  table.opts thead th { background: var(--sand); border-top: 0; font-size: 12px; }
+  table.opts td:first-child { font-weight: 800; white-space: nowrap; }
+  .rec { color: var(--add); font-weight: 800; }
+  ol.qs { background: var(--canvas); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px 14px 34px; margin: 0; font-size: 13px; }
+  ol.qs li + li { margin-top: 8px; }
+  ol.qs small { display: block; color: var(--ink-soft); }
+  @container (max-width: 640px) { .app { grid-template-columns: 1fr; } .side { display: none; } }
+  @container (max-width: 520px) {
+    .row { flex-wrap: wrap; row-gap: 4px; }
+    .row .body { flex: 1 1 calc(100% - 140px); }
+    .row > .pill { order: 3; margin-left: 110px; }
+    .row > .chev { display: none; }
+    .dhead { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<div class="doc">
+  <header>
+    <h1>ホストの「体験」一覧のリファイン案 v1</h1>
+    <p>一覧は「体験を探して開く」場所に絞ります。体験ごとの操作・設定は、その体験の詳細ページへ移します。</p>
+    <div class="changes">
+      <div class="change"><b><span class="tag cut">消す</span>「あなたが販売する体験」</b><span>見出しだけで情報がない。「体験を作成」はページ見出しの右へ。</span></div>
+      <div class="change"><b><span class="tag add">足す</span>表紙写真のサムネイル</b><span>体験ページの写真1（表紙）を一覧に出す。写真が無い下書きは空の枠。</span></div>
+      <div class="change"><b><span class="tag cut">消す</span>置く場所の選択</b><span>コピーは1回で済む。リンクの印は「提供者経由」だけにまとめる。</span></div>
+      <div class="change"><b><span class="tag move">移す</span>予約リンクをコピー → 詳細の ⋯</b><span>詳細ページ右上の「そのほかの操作」から1タップでコピー。</span></div>
+      <div class="change"><b><span class="tag move">移す</span>自分のサイトに貼る → 掲載設定の末尾</b><span>⋯ メニューからも外し、掲載設定タブの最後のセクションにする。</span></div>
+      <div class="change"><b><span class="tag move">移す</span>予約後の集合案内 → 体験ページの「集合場所」</b><span>体験ごとの設定なので、別ページで体験を選ばせない。</span></div>
+    </div>
+  </header>
+
+  <!-- 1. List -->
+  <section class="block">
+    <h2>1. 体験の一覧（PC）</h2>
+    <p class="lead">行全体が体験の詳細へのリンクです。1行に出すのは、表紙写真・体験名・料金と掲載言語・状態だけです。slug（URL）は掲載設定の「ページのアドレス」で見られるので、一覧からは外します。</p>
+    <div class="pair wide-right">
+      <div>
+        <p class="label before">現在</p>
+        <div class="frame dim">
+          <div class="main">
+            <div class="pagehead"><h1>体験</h1><span class="btn sm struck">予約後の集合案内</span></div>
+            <div class="surface before-list">
+              <div class="top"><span class="struck">あなたが販売する体験</span><span class="btn primary sm">体験を作成</span></div>
+              <div style="display:flex; justify-content:space-between; gap:10px; align-items:flex-start;">
+                <div>
+                  <div class="title" style="font-weight:800;">Kamakura Community Dinner with Locals</div>
+                  <div class="meta" style="color:var(--muted); font-size:12.5px;">community-dinner-with-locals</div>
+                  <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:6px;" class="struck">
+                    <span style="font-size:12px; font-weight:700; color:var(--ink-soft);">置く場所</span>
+                    <select class="fake"><option>自分のサイトやメール</option></select>
+                    <span class="btn sm">予約リンクをコピー</span>
+                  </div>
+                  <div style="margin-top:8px;"><span class="linky struck">自分のサイトに貼る</span></div>
+                </div>
+                <span class="pill draft plain">公開中</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <p class="label after">改善案</p>
+        <div class="frame">
+          <div class="app">
+            <aside class="side">
+              <div class="brand">NIHO Travel</div>
+              <div class="prov"><i>N</i><div>NIHO kamakura<small>あなたはオーナー</small></div></div>
+              <nav><a class="on">体験</a><a>カレンダー</a><a>予約</a><a>メッセージ</a><a>売上</a><a>設定</a><a>記事</a></nav>
+            </aside>
+            <div class="main">
+              <div class="pagehead"><h1>体験</h1><button class="btn primary">＋ 体験を作成</button></div>
+              <div class="surface">
+                <ul class="rows">
+                  <li class="row">
+                    <img class="thumb" src="https://travel.niho.life/api/public/experience-media/c3c1fd51-f1bf-4477-8868-eb6fa90ed290" alt="">
+                    <div class="body">
+                      <div class="title">Kamakura Community Dinner with Locals</div>
+                      <div class="meta">大人1人 ¥30,000 ・ 英語・日本語</div>
+                    </div>
+                    <span class="pill ok">公開中・予約受付中</span>
+                    <span class="chev">›</span>
+                  </li>
+                </ul>
+              </div>
+              <p class="label" style="margin-top:18px;">ほかの状態の行（見え方の例・架空の体験）</p>
+              <div class="surface">
+                <ul class="rows">
+                  <li class="row">
+                    <span class="thumb">写真なし</span>
+                    <div class="body"><div class="title">（例）朝の座禅と精進朝ごはん</div><div class="meta">大人1人 ¥8,000 ・ 日本語のみ</div></div>
+                    <span class="pill draft">下書き</span><span class="chev">›</span>
+                  </li>
+                  <li class="row">
+                    <span class="thumb" style="background:linear-gradient(135deg,#d9cfbf,#b9a98f);"></span>
+                    <div class="body"><div class="title">（例）鎌倉彫の小皿をつくる</div><div class="meta">大人1人 ¥12,000 ・ 英語</div></div>
+                    <span class="pill warn">未反映の変更あり</span><span class="chev">›</span>
+                  </li>
+                  <li class="row">
+                    <span class="thumb" style="background:linear-gradient(135deg,#c8d6c0,#93a98a);"></span>
+                    <div class="body"><div class="title">（例）裏山の切通しを歩く</div><div class="meta">大人1人 ¥6,000 ・ 英語・日本語</div></div>
+                    <span class="pill stop">公開中・予約停止中</span><span class="chev">›</span>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1b. Phone -->
+  <section class="block">
+    <h2>1-2. 体験の一覧（スマホ 360px）</h2>
+    <p class="lead">状態は体験名の下に回し、写真・体験名が横幅を取れるようにします。</p>
+    <div class="phone-wrap">
+      <div class="phone">
+        <div class="bar"><span>NIHO Travel</span><span style="color:var(--muted);">☰</span></div>
+        <div class="main">
+          <div class="pagehead"><h1 style="font-size:20px;">体験</h1><button class="btn primary sm">＋ 体験を作成</button></div>
+          <div class="surface">
+            <ul class="rows">
+              <li class="row">
+                <img class="thumb" src="https://travel.niho.life/api/public/experience-media/c3c1fd51-f1bf-4477-8868-eb6fa90ed290" alt="">
+                <div class="body rowtext">
+                  <div class="title">Kamakura Community Dinner with Locals</div>
+                  <div class="meta">¥30,000 ・ 英語・日本語</div>
+                  <span class="pill ok">公開中・予約受付中</span>
+                </div>
+              </li>
+              <li class="row">
+                <span class="thumb">写真なし</span>
+                <div class="body rowtext">
+                  <div class="title">（例）朝の座禅と精進朝ごはん</div>
+                  <div class="meta">¥8,000 ・ 日本語のみ</div>
+                  <span class="pill draft">下書き</span>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="sidenote">
+        <h3>一覧の行に出すもの・出さないもの</h3>
+        <ul>
+          <li>出す：表紙写真（写真1）、体験名、大人1人の料金、掲載言語、状態。</li>
+          <li>状態の言葉は、詳細ページの見出しの横と同じにする（今は一覧が「公開中」、詳細が「公開中・予約受付中」で食い違う）。</li>
+          <li>出さない：slug、予約リンク、埋め込み、集合案内。どれも体験を開いてから使う。</li>
+          <li>レビューが付いたら、旧一覧と同じく「★ 4.8 · 12 件」を料金の下に足せる（今回は対象外）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. Menu -->
+  <section class="block">
+    <h2>2. 体験の詳細：右上の ⋯（そのほかの操作）</h2>
+    <p class="lead">「予約リンクをコピー」は1項目にして、押したらすぐコピーします。置く場所は選ばせません。「自分のサイトに貼る」は掲載設定へ移すので、メニューはコピーと停止の2つだけになります。</p>
+    <div class="pair">
+      <div>
+        <p class="label before">現在（main の実装）</p>
+        <div class="frame dim"><div class="main" style="min-height:250px;">
+          <a class="back">‹ 体験</a>
+          <div class="dhead"><h1>Kamakura Community Dinner with Locals</h1>
+            <div class="menuwrap"><span class="btn">公開ページを見る ↗</span><span class="btn dots">⋯</span>
+              <div class="menu">
+                <div style="padding:8px 12px;" class="struck">
+                  <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+                    <span style="font-size:12px; font-weight:700; color:var(--ink-soft);">置く場所</span>
+                    <select class="fake"><option>自分のサイトやメール</option></select>
+                  </div>
+                  <span class="btn sm" style="margin-top:6px;">予約リンクをコピー</span>
+                </div>
+                <div class="item struck" style="margin-top:6px;">自分のサイトに貼る</div>
+                <div class="item danger">ページを止める（予約も止まります）</div>
+              </div>
+            </div>
+          </div>
+        </div></div>
+      </div>
+      <div>
+        <p class="label after">改善案</p>
+        <div class="frame"><div class="main" style="min-height:250px; position:relative;">
+          <a class="back">‹ 体験</a>
+          <div class="dhead"><h1>Kamakura Community Dinner with Locals<span class="pill ok">公開中・予約受付中</span></h1>
+            <div class="menuwrap"><span class="btn">公開ページを見る ↗</span><span class="btn dots" style="background:var(--sand);">⋯</span>
+              <div class="menu">
+                <div class="item hl"><span class="ico">⧉</span><div>予約リンクをコピー<small>自分のサイト・SNS・メールに貼れる、この体験のページのリンク</small></div></div>
+                <hr>
+                <div class="item danger"><span class="ico">⏻</span>ページを止める（予約も止まります）</div>
+              </div>
+            </div>
+          </div>
+          <div class="toast">予約リンクをコピーしました</div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Embed -->
+  <section class="block">
+    <h2>3. 体験の詳細：掲載設定タブの末尾に「自分のサイトに貼る」</h2>
+    <p class="lead">掲載先にかかわる設定（言語・アドレス・分類）の続きに置きます。コードは今と同じ専用ページで出します。公開前や日本語のみの体験では、理由を書いてボタンを押せなくします。</p>
+    <div class="pair">
+      <div>
+        <p class="label after">公開中の体験</p>
+        <div class="frame"><div class="main">
+          <div class="tabs"><span>体験ページ</span><span>料金・予約</span><span>日程</span><span class="on">掲載設定</span></div>
+          <div class="sec stub"><h3>掲載言語</h3></div>
+          <div class="sec stub"><h3>案内するメンバー</h3></div>
+          <div class="sec stub"><h3>ページのアドレス</h3></div>
+          <div class="sec stub"><h3>日本語の一覧での分類</h3></div>
+          <div class="sec new">
+            <span class="newbadge">ここへ移す</span>
+            <h3>自分のサイトに貼る<small>任意</small></h3>
+            <p>STUDIO・WordPress・Wix などで作ったサイトに、「Kamakura Community Dinner with Locals」の予約を表示できます。予約・決済・返金は、今までどおりこの画面で管理します。</p>
+            <div style="margin-top:12px;"><span class="btn">埋め込みコードを見る ›</span></div>
+          </div>
+        </div></div>
+      </div>
+      <div>
+        <p class="label">公開前・日本語のみの体験</p>
+        <div class="frame"><div class="main">
+          <div class="sec new">
+            <h3>自分のサイトに貼る<small>任意</small></h3>
+            <p>STUDIO・WordPress・Wix などで作ったサイトに、この体験の予約を表示できます。</p>
+            <div style="margin-top:12px;"><button class="btn" disabled>埋め込みコードを見る ›</button></div>
+            <div class="muted-note">この体験を公開すると使えます。</div>
+          </div>
+          <div class="sec new" style="margin-top:14px;">
+            <h3>自分のサイトに貼る<small>任意</small></h3>
+            <p>STUDIO・WordPress・Wix などで作ったサイトに、この体験の予約を表示できます。</p>
+            <div style="margin-top:12px;"><button class="btn" disabled>埋め込みコードを見る ›</button></div>
+            <div class="muted-note">日本語だけで公開している体験は、まだ埋め込みに対応していません。右上の ⋯ の「予約リンクをコピー」は使えます。</div>
+          </div>
+        </div></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Guide -->
+  <section class="block">
+    <h2>4. 体験の詳細：「集合場所」セクションに予約後の集合案内</h2>
+    <p class="lead">「予約が確定してから案内する」を選んだすぐ下で、何を送るかを書けるようにします。集合案内は予約の前日のメールと予約ページに出る非公開の情報で、保存も別（オーナーだけ）なので、ページの「保存」とは分けてダイアログで編集します。英語と日本語で共通です。</p>
+    <div class="pair">
+      <div>
+        <p class="label after">体験ページタブ › 集合場所</p>
+        <div class="frame"><div class="main">
+          <div class="sec">
+            <h3>集合場所<small>任意</small></h3>
+            <div style="font-size:12px; font-weight:800; margin-top:8px;">集合場所を見せる時期</div>
+            <div class="radio on"><i></i>予約が確定してから案内する</div>
+            <div class="radio"><i></i>予約前から公開する</div>
+            <div class="field"><label>集合の概要（公開ページに出ます）</label><div class="input">（例）2 minutes' walk from Kamakura Station</div></div>
+            <div class="map">公開する集合エリア（中心と半径だけ）</div>
+            <div class="guide sec new" style="border-radius:14px;">
+              <span class="newbadge">ここへ移す</span>
+              <div class="gh">
+                <div><h4>予約後に送る集合案内</h4><p>確定した予約者にだけ、前日のメールと予約ページで届きます。英語・日本語共通です。</p></div>
+              </div>
+              <ul class="checks">
+                <li><span class="y">✓</span><b>集合場所の目印</b></li>
+                <li><span class="y">✓</span><b>住所</b></li>
+                <li><span class="y">✓</span><b>道順</b></li>
+                <li><span class="y">✓</span><b>入口・外観</b></li>
+                <li><span class="n">－</span>集合場所の写真</li>
+                <li><span class="y">✓</span><b>持ち物</b></li>
+                <li><span class="n">－</span>雨天時の案内</li>
+                <li><span class="n">－</span>地図URL</li>
+              </ul>
+              <div style="display:flex; gap:8px; align-items:center; margin-top:12px; flex-wrap:wrap;">
+                <span class="btn">集合案内を編集</span>
+                <small style="color:var(--muted); font-size:11.5px;">最終保存（日時）・入力状況は例</small>
+              </div>
+            </div>
+          </div>
+          <p class="label" style="margin-top:14px;">まだ書いていないとき</p>
+          <div class="guide" style="background:var(--warn-pale); border-color:#f0dcb4;">
+            <h4>予約後に送る集合案内</h4>
+            <p style="margin:2px 0 0; color:var(--ink-soft); font-size:12.5px;">まだありません。予約者には集合の概要だけが届きます。住所と道順を書いておくと、当日の迷子や問い合わせが減ります。</p>
+            <div style="margin-top:10px;"><span class="btn primary">集合案内を書く</span></div>
+          </div>
+        </div></div>
+      </div>
+      <div>
+        <p class="label after">「集合案内を編集」で開くダイアログ</p>
+        <div class="dialog">
+          <div class="dh"><h3>予約後に送る集合案内</h3><span class="x">×</span></div>
+          <p style="margin:0 0 6px; color:var(--ink-soft); font-size:12.5px;">確定した予約者だけに表示・送信します。公開ページや販売条件には出ません。</p>
+          <div class="field"><label>集合場所の目印</label><div class="input">（例）入口の暖簾の前</div></div>
+          <div class="grid2">
+            <div class="field"><label>住所</label><div class="input">（住所）</div></div>
+            <div class="field"><label>地図URL</label><div class="input" style="color:var(--muted);">https://maps.google.com/…</div></div>
+          </div>
+          <div class="field"><label>道順</label><div class="input area">（例）鎌倉駅東口を出て…</div></div>
+          <div class="field"><label>入口・外観の説明</label><div class="input">（入口の説明）</div></div>
+          <div class="field"><label>集合場所の写真</label>
+            <div class="photos">
+              <img class="sel" src="https://travel.niho.life/api/public/experience-media/ef4632ee-40e6-4cf5-9a1c-f9ffba371358" alt="">
+              <img src="https://travel.niho.life/api/public/experience-media/ed552df1-80c2-4654-a9ce-3468c581fd6b" alt="">
+              <span>なし</span>
+            </div>
+          </div>
+          <div class="grid2">
+            <div class="field"><label>持ち物（1行に1つ）</label><div class="input area">（例）Comfortable clothes</div></div>
+            <div class="field"><label>雨天時の案内</label><div class="input area" style="color:var(--muted);">（未入力）</div></div>
+          </div>
+          <div class="dfoot"><small>保存すると、確定済みの予約にも新しい案内が使われます。</small><div style="display:flex; gap:8px;"><span class="btn">やめる</span><span class="btn primary">保存</span></div></div>
+        </div>
+        <div class="sidenote" style="margin-top:14px;">
+          <h3>今の「予約後の集合案内」ページは</h3>
+          <ul>
+            <li>体験を選ぶプルダウンが要らなくなる。フォームの中身（項目・保存・版の競合・オーナー以外は閲覧のみ）はそのままダイアログへ。</li>
+            <li><code>/host/booking-guides</code> は消し、古いリンクは体験の一覧へ転送する。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Options & questions -->
+  <section class="block">
+    <h2>5. 進め方の選択肢</h2>
+    <table class="opts">
+      <thead><tr><th>案</th><th>内容</th><th>手間・影響</th></tr></thead>
+      <tbody>
+        <tr><td><span class="rec">A（推奨）</span></td><td>このモックのとおり。一覧の整理＋サムネイル、⋯ に予約リンク、掲載設定の末尾に埋め込み、集合場所セクションに集合案内のダイアログ、<code>/host/booking-guides</code> は転送。</td><td>1 PR・中くらい。集合案内のフォームを部品に切り出して、体験の詳細から開く。API は変えない。</td></tr>
+        <tr><td>B（小さく）</td><td>一覧から消してサムネイルを足すだけ。集合案内は集合場所セクションに「集合案内を編集 ›」のリンクだけ置き、今のページへその体験を選んだ状態で飛ばす。</td><td>小さい。ただし集合案内のページで体験を選び直せる作りが残る。</td></tr>
+      </tbody>
+    </table>
+    <h2 style="margin-top:28px;">決めてほしいこと</h2>
+    <ol class="qs">
+      <li>置く場所をやめると、コピーしたリンク経由の予約は「自分のサイト・SNS・店頭QR」を区別せず1つに数えます。それで良いか（推奨：良い。置く場所ごとの数を見せる画面は今どこにも無い）。
+        <small>コピーしたリンクは <code>utm_source=provider&amp;utm_medium=referral</code> に固定します。埋め込み経由（<code>utm_medium=embed</code>）とは今までどおり分かれます。</small></li>
+      <li>一覧の状態の言葉を、詳細と同じ「公開中・予約受付中／公開中・予約停止中／下書き…」に揃えて良いか（推奨：揃える）。</li>
+      <li>一覧の料金と掲載言語の行は要るか（推奨：要る。写真と名前だけだと、同じような体験を見分けにくい）。</li>
+    </ol>
+  </section>
+</div>
+</body>
+</html>

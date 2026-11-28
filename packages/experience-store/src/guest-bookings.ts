@@ -249,6 +249,8 @@ export interface PublicBookingTerms {
   readonly currency: "JPY";
   readonly sellerDisplayName: string;
   readonly sellerDisclosureUrl?: string;
+  /** Public route for booking questions under the active immutable sales revision. */
+  readonly bookingContact?: "NIHO_SUPPORT" | "PROVIDER";
   /** 代理受領 (#725): the legal name of the party that takes the payment for the seller (the host). Absent for every other sale. */
   readonly paymentCollectedBy?: string;
   readonly offers: readonly PublicBookingOffer[];
@@ -789,7 +791,12 @@ export function saleSettingsFromRow(row: DbRow): ProviderSaleSettings {
 /* ---------- what is for sale ---------- */
 
 /** A product that is sold: it always has a seller (a sellerless draft is never sellable, #704). */
-type SoldProduct = ProductRecord & { readonly seller: ProductSeller };
+type SoldProduct = ProductRecord & {
+  readonly seller: ProductSeller;
+  /** Public-only identity copied into new booking snapshots. */
+  readonly providerDisplayName?: string;
+  readonly providerDisplayNameEn?: string;
+};
 
 interface Sellable {
   readonly product: SoldProduct;
@@ -837,6 +844,8 @@ export async function loadSellable(client: Queryable, slug: string, lock: boolea
             plan.stripe_account_ref AS plan_stripe_account_ref,plan.fee_basis_points AS plan_fee_basis_points,
             plan.agreement_version AS plan_agreement_version,plan.payment_due_days,plan.payment_due_policy,
             plan.acceptance_mode,plan.seller_party,plan.payout_delay_days,plan.receiving_agent_name,
+            provider_profile.public_display_name AS provider_public_name,
+            provider_profile.public_display_name_en AS provider_public_name_en,
             plan_state.phase AS sales_plan_phase
        FROM experience_products p
        LEFT JOIN experience_product_publication_states s ON s.provider_id=p.provider_id AND s.product_id=p.id
@@ -846,6 +855,7 @@ export async function loadSellable(client: Queryable, slug: string, lock: boolea
        LEFT JOIN experience_product_sales_plan_versions plan
          ON plan.provider_id=plan_state.provider_id AND plan.product_id=plan_state.product_id
         AND plan.revision=plan_state.current_revision
+       LEFT JOIN experience_provider_public_profiles provider_profile ON provider_profile.provider_id=p.provider_id
       WHERE p.status='PUBLISHED' AND p.seller_niho_account_ref IS NOT NULL
           AND pub.slug=$1 AND s.self_stopped_at IS NULL AND s.operations_suspended_at IS NULL
           AND s.owner_resume_required=false AND (plan_state.phase IS NULL OR plan_state.phase='ACTIVE')
@@ -857,7 +867,14 @@ export async function loadSellable(client: Queryable, slug: string, lock: boolea
   const current = productFromRow(row);
   // Fail closed: a product with no seller is never sold (#704). The query already excludes it.
   if (current.seller === null) return null;
-  const currentProduct: SoldProduct = { ...current, seller: current.seller };
+  const currentProduct: SoldProduct = {
+    ...current,
+    seller: current.seller,
+    ...(typeof row.provider_public_name === "string" && row.provider_public_name.trim() !== ""
+      ? { providerDisplayName: row.provider_public_name } : {}),
+    ...(typeof row.provider_public_name_en === "string" && row.provider_public_name_en.trim() !== ""
+      ? { providerDisplayNameEn: row.provider_public_name_en } : {}),
+  };
   const isPublication = row.active_publication_id !== null && row.active_publication_id !== undefined;
   let product: SoldProduct = isPublication ? {
     ...currentProduct,
@@ -1821,6 +1838,11 @@ export class GuestBookingRepository {
     const today = tokyoDate(await databaseNow(this.#pool));
     const rules = await activeRules(this.#pool, sellable.product.providerId, sellable.product.id, today);
     if (!await offerPricesMatchActiveRules(this.#pool, sellable.terms, sellable.product.providerId, sellable.product.id, today)) return null;
+    const salesKind = salesKindOf(sellable.product);
+    const bookingContact = salesKind === "NIHO_SUPPORT_15" ? "NIHO_SUPPORT" as const
+      : salesKind === "DIRECT" && sellable.product.salesPlan === "INDEPENDENT_10"
+        && sellable.product.sellerParty === "PROVIDER" && sellable.product.feeBasisPoints === 1000
+        ? "PROVIDER" as const : undefined;
     return {
       providerId: sellable.product.providerId,
       productId: sellable.product.id,
@@ -1831,6 +1853,7 @@ export class GuestBookingRepository {
       // 代理受領は販売者がホスト自身で、販売者情報はホストの /experiences/{slug}/seller（既定の経路）に出る (#725)。
       ...(sellable.product.chargeMode === "PLATFORM" && sellable.product.sellerParty !== "PROVIDER" && sellable.product.sellerDisclosureUrl
         ? { sellerDisclosureUrl: sellable.product.sellerDisclosureUrl } : {}),
+      ...(bookingContact ? { bookingContact } : {}),
       ...(sellable.product.chargeMode === "PLATFORM" && sellable.product.sellerParty === "PROVIDER" && sellable.product.receivingAgentName
         ? { paymentCollectedBy: sellable.product.receivingAgentName } : {}),
       offers: rules.map((stored) => offerFor(sellable, stored)),

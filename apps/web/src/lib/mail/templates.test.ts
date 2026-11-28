@@ -126,6 +126,28 @@ describe("bookingConfirmationEmail", () => {
     expect(mail.text).toContain("NIHO support will share the meeting details");
   });
 
+  it("uses the immutable support seller/provider and office contact without directing replies to the host", () => {
+    const mail = bookingConfirmationEmail({
+      ...confirmation,
+      hostDisplayName: "Synthetic NIHO Seller",
+      bookingIdentity: { sellerDisplayName: "Synthetic NIHO Seller", providerDisplayName: "Synthetic Actual Host", bookingContact: "NIHO_SUPPORT" },
+    }, { siteUrl: SITE, now: NOW, bookingPageGrant: TOKEN });
+    expect(mail.text).toContain("Seller: Synthetic NIHO Seller\nExperience host: Synthetic Actual Host\nBooking contact: NIHO support");
+    expect(mail.text).toContain("NIHO support will share the meeting details");
+    expect(mail.text).toContain("Open your booking to message NIHO support, or reply to this email.");
+    expect(mail.text).not.toContain("message Synthetic Actual Host there");
+  });
+
+  it("routes an independent booking to its public provider while replies still go to the office", () => {
+    const mail = bookingConfirmationEmail({
+      ...confirmation,
+      bookingIdentity: { sellerDisplayName: "Synthetic Owner Seller", providerDisplayName: "Synthetic Actual Host", bookingContact: "PROVIDER" },
+    }, { siteUrl: SITE, now: NOW, bookingPageGrant: TOKEN });
+    expect(mail.text).toContain("Seller: Synthetic Owner Seller\nExperience host: Synthetic Actual Host\nBooking contact: Synthetic Actual Host");
+    expect(mail.text).toContain("message Synthetic Actual Host there");
+    expect(mail.text).toContain("Replying to this email reaches NIHO support, not the host.");
+  });
+
   it("shows the host as the seller and who received the payment for agent sales (#725), not the 20% copy", () => {
     const agentSeller = { displayName: "Sample Host", receivingAgentName: "Synthetic NIHO Receiver KK" };
     const mail = bookingConfirmationEmail({ ...confirmation, agentSeller }, { siteUrl: SITE, now: NOW });

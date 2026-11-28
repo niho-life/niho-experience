@@ -37,6 +37,7 @@ export const SITE_CANCEL_NOTE_MAX = 1000;
 const CANCELLED_BY = { GUEST: "guest", HOST: "host", SUPPORT: "support" } as const;
 const CANCELLED_BY_LABEL = { guest: "予約者", host: "ホスト", support: "NIHO サポート" } as const;
 const SUPPORT_ACTION_LABELS: Readonly<Record<string, string>> = {
+  SUPPORT_CHANGE: "予約日の変更",
   SUPPORT_CANCEL: "予約の取消・返金",
   SUPPORT_APPROVE: "取消依頼の承認・返金",
   SUPPORT_DECLINE: "取消依頼への辞退",
@@ -45,6 +46,7 @@ const SUPPORT_ACTION_LABELS: Readonly<Record<string, string>> = {
   SUPPORT_CLOSE_REFUND: "返金対応の終了",
 };
 const SUPPORT_OUTCOME_LABELS: Readonly<Record<string, string>> = {
+  OK: "変更しました",
   CANCELLED: "予約を取り消しました",
   DECLINED: "取消依頼を辞退しました",
   REFUND_RETRIED: "返金を再試行しました",
@@ -142,6 +144,8 @@ export function siteBooking(stored: HostGuestBooking, ownerFinancial = true): Ho
     refundedYen: stored.refundedAmount,
     timeline,
     site: ownerFinancial ? {
+      ...(stored.salesKind ? { salesKind: stored.salesKind } : {}),
+      timeZone: stored.timeZone,
       fee: fee ? { amountYen: fee.amount, percent: fee.basisPoints / 100, supportEnabled: fee.supportEnabled } : null,
       payoutYen: stored.providerAmount,
       cancellationPolicy: stored.cancellationPolicy,
@@ -163,7 +167,7 @@ export function siteBooking(stored: HostGuestBooking, ownerFinancial = true): Ho
         })),
       } : {}),
       ...(stored.mailUndeliverable ? { guestEmailUndeliverable: true as const } : {}),
-    } : { cancellationPolicy: stored.cancellationPolicy },
+    } : { ...(stored.salesKind ? { salesKind: stored.salesKind } : {}), timeZone: stored.timeZone, cancellationPolicy: stored.cancellationPolicy },
   };
 }
 

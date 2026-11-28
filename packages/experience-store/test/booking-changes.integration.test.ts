@@ -18,6 +18,7 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 /** 予約の日時変更 (#720 stage 1) against a real schema, synthetic data only. */
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const ownerA = { providerId: "provider-a", nihoUserId: "owner-a" } as const;
+const support = { nihoUserId: "support-a" } as const;
 const CONSENT = "sample-terms-2026-10";
 const NO_QUESTIONS = createHash("sha256").update("[]", "utf8").digest("hex");
 const HOUR_MS = 3_600_000;
@@ -167,6 +168,76 @@ describe("PostgreSQL guest booking changes (#720 stage 1)", { skip: databaseUrl 
       const made = await paid(context);
       assert.equal(Object.hasOwn((await bookingRow(context.pool, made.publicBookingId)).pricing_snapshot, "guestChange"), false);
     }, "NONE");
+  });
+
+  it("keeps immutable plan access separate for the guest, provider OWNER and NIHO support, including replay", async () => {
+    await withSchema(async (context) => {
+      const { pool, changes } = context;
+      await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-b')");
+      await pool.query(
+        `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
+          ('provider-a','editor-a','EDITOR',true), ('provider-b','owner-b','OWNER',true)`,
+      );
+      const editor = { providerId: "provider-a", nihoUserId: "editor-a" } as const;
+      const otherOwner = { providerId: "provider-b", nihoUserId: "owner-b" } as const;
+
+      const direct = await paid(context, { guestEmail: "direct@example.com" });
+      await patchSnapshots(pool, direct.publicBookingId,
+        "seller_snapshot = seller_snapshot || '{\"chargeMode\":\"CONNECT_DIRECT\",\"salesPlan\":\"INDEPENDENT_10\",\"sellerParty\":\"PROVIDER\",\"feeBasisPoints\":1000}'::jsonb");
+      const directSession = await sessionFor(context, direct.publicBookingId);
+      assert.equal((await changes.listChangeOptions(directSession, direct.publicBookingId))?.changeable, true, "the allowed guest remains allowed");
+      const hostOptions = await changes.listChangeOptionsAsHost(ownerA, direct.publicBookingId);
+      assert.equal(hostOptions?.changeable, true);
+      assert.equal(hostOptions?.changeable ? hostOptions.maxChanges : null, 100);
+      assert.equal(await changes.listChangeOptionsAsSupport(support, direct.publicBookingId), null);
+      assert.equal(await changes.listChangeOptionsAsHost(editor, direct.publicBookingId), null);
+      assert.equal(await changes.listChangeOptionsAsHost(otherOwner, direct.publicBookingId), null);
+      assert.ok(hostOptions?.changeable);
+      const hostCommand = moveTo(hostOptions.fromStartUtc, hostOptions.options.find((option) => option.date === day(6))!);
+      assert.deepEqual(await changes.changeAsHost(ownerA, direct.publicBookingId, hostCommand), { outcome: "OK", repeated: false, changeNumber: 1 });
+      assert.deepEqual(await changes.changeAsHost(ownerA, direct.publicBookingId, hostCommand), { outcome: "OK", repeated: true, changeNumber: 1 });
+      assert.equal(await changes.changeAsSupport(support, direct.publicBookingId, hostCommand), null, "snapshot is checked before replay");
+      assert.equal(await changes.changeAsHost(otherOwner, direct.publicBookingId, { ...hostCommand, commandId: randomUUID() }), null);
+
+      await changes.setGuestChangeAllowed(ownerA, "walk", false);
+      const assisted = await paid(context, { guestEmail: "support@example.com", occurrenceDate: day(7) });
+      await patchSnapshots(pool, assisted.publicBookingId,
+        "seller_snapshot = seller_snapshot || '{\"chargeMode\":\"PLATFORM\",\"salesPlan\":\"NIHO_SUPPORT_15\",\"sellerParty\":\"NIHO\",\"feeBasisPoints\":1500}'::jsonb");
+      const assistedSession = await sessionFor(context, assisted.publicBookingId);
+      assert.deepEqual(await changes.listChangeOptions(assistedSession, assisted.publicBookingId), { changeable: false });
+      assert.equal(await changes.isChangeable(assistedSession, assisted.publicBookingId), false);
+      assert.equal((await changes.changeAsGuest(assistedSession, assisted.publicBookingId, moveToDate(tenAm(day(7)), day(8))))?.outcome, "NOT_CHANGEABLE");
+      assert.equal(await changes.listChangeOptionsAsHost(ownerA, assisted.publicBookingId), null);
+      const supportOptions = await changes.listChangeOptionsAsSupport(support, assisted.publicBookingId);
+      assert.equal(supportOptions?.changeable, true, "support may assist despite guest opt-out");
+      assert.equal(supportOptions?.changeable ? supportOptions.maxChanges : null, 100);
+      assert.ok(supportOptions?.changeable);
+      const supportCommand = moveTo(supportOptions.fromStartUtc, supportOptions.options.find((option) => option.date === day(8))!);
+      assert.deepEqual(await changes.changeAsSupport(support, assisted.publicBookingId, supportCommand), { outcome: "OK", repeated: false, changeNumber: 1 });
+      assert.deepEqual(await changes.changeAsSupport(support, assisted.publicBookingId, supportCommand), { outcome: "OK", repeated: true, changeNumber: 1 });
+
+      const assistedRow = await bookingRow(pool, assisted.publicBookingId);
+      await pool.query(
+        `INSERT INTO managed_booking_disputes
+           (provider_id,booking_id,stripe_dispute_ref,amount,currency,status,stripe_event_id,occurred_at)
+         VALUES ('provider-a',$1,'dp_sample_change',100,'JPY','UNDER_REVIEW','evt_sample_dispute',clock_timestamp())`,
+        [assistedRow.id],
+      );
+      assert.deepEqual(await changes.listChangeOptionsAsSupport(support, assisted.publicBookingId), { changeable: false });
+
+      const commands = (await pool.query(
+        "SELECT actor_kind,actor_ref,action FROM booking_change_commands WHERE actor_kind <> 'GUEST' ORDER BY actor_kind",
+      )).rows;
+      assert.deepEqual(commands, [
+        { actor_kind: "HOST", actor_ref: "owner-a", action: "HOST_CHANGE" },
+        { actor_kind: "SUPPORT", actor_ref: "support-a", action: "SUPPORT_CHANGE" },
+      ]);
+      assert.deepEqual((await pool.query("SELECT changed_by FROM booking_changes ORDER BY created_at")).rows,
+        [{ changed_by: "HOST" }, { changed_by: "SUPPORT" }]);
+      assert.deepEqual((await pool.query(
+        "SELECT actor_admin_user_id,command_id::text,action,outcome FROM experience_support_case_events",
+      )).rows, [{ actor_admin_user_id: "support-a", command_id: supportCommand.commandId, action: "SUPPORT_CHANGE", outcome: "OK" }]);
+    });
   });
 
   it("moves a paid booking to another date: seats, history, emails, push, day-before guide, sessions and the Google event follow; the money does not", async () => {

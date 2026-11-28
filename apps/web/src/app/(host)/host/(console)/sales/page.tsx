@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { SalesLines, SalesLoading, SalesMonthNav, SalesPayoutNoticeView, SalesPayoutsMessage, SalesPayoutsPanel, SalesScope, SalesSummaryPanel } from "@/components/host/HostSales";
 import { HostAgentPayouts } from "@/components/host/HostAgentPayouts";
+import { HostSupportPayoutMonths } from "@/components/host/HostSupportPayoutMonths";
 import { SettlementSummaryList } from "@/components/settlement/SettlementSummaryList";
 import { HOST_SURFACE } from "@/components/host/host-ui";
 import { HostPageBody, PageHead } from "@/components/host/ui";
@@ -16,7 +17,7 @@ import { loadSitePayouts } from "@/host/site-sales-payouts-server";
 import { loadSiteSales } from "@/host/site-sales-server";
 import { ownerActor } from "@/host/site-bookings-server";
 import { config } from "@/lib/config";
-import { agentPayoutRepository, experienceSupportRepository, managedExperienceSalesRepository } from "@/lib/experience/store-server";
+import { agentPayoutRepository, experienceSupportRepository, managedExperienceSalesRepository, supportPayoutStatements } from "@/lib/experience/store-server";
 import type { HostProvider } from "@/lib/host/providers";
 import { HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
 import type { HostSession } from "@/lib/host/session";
@@ -94,6 +95,9 @@ async function HostSalesMonth({ provider, reader, month, linkProviderId }: Month
         {config.hostAgentPayoutsEnabled ? <Suspense fallback={<p role="status" className="mt-4 text-sm text-muted">NIHO からの送金を読み込んでいます…</p>}>
           <HostAgentPayoutPanel provider={provider} month={site.page.month} settingsHref={`${withProvider(HOST_SETTINGS_PATH, linkProviderId)}#settings-payout`} />
         </Suspense> : null}
+        {config.nihoSupportSalesEnabled ? <Suspense fallback={<p role="status" className="mt-4 text-sm text-muted">月次報酬を読み込んでいます…</p>}>
+          <HostSupportPayoutPanel provider={provider} settingsHref={`${withProvider(HOST_SETTINGS_PATH, linkProviderId)}#settings-payout`} />
+        </Suspense> : null}
         <Suspense fallback={<p role="status" className="mt-4 text-sm text-muted">決済費用の実費を読み込んでいます…</p>}>
           <HostExperienceSettlementPanel provider={provider} />
         </Suspense>
@@ -135,6 +139,14 @@ async function HostSalesMonth({ provider, reader, month, linkProviderId }: Month
       <SalesLines page={page} />
     </SalesFrame>
   );
+}
+
+async function HostSupportPayoutPanel({ provider, settingsHref }: { provider: HostProvider; settingsHref: string }) {
+  const repository = supportPayoutStatements();
+  if (!repository) return <p role="alert" className="mt-4 rounded-xl bg-warn-pale p-3 text-sm text-warn">月次報酬を読み込めませんでした。</p>;
+  const months = await repository.listForHost(ownerActor(provider)).catch(() => null);
+  if (months === null) return <p role="alert" className="mt-4 rounded-xl bg-warn-pale p-3 text-sm text-warn">月次報酬を読み込めませんでした。</p>;
+  return <HostSupportPayoutMonths months={months} settingsHref={settingsHref} />;
 }
 
 async function HostManagedCompensationPanel({ provider }: { provider: HostProvider }) {

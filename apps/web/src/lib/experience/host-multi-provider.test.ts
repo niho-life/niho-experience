@@ -134,7 +134,7 @@ describe("an owner of two hosts", () => {
     expect(foreign.status).toBe(404);
 
     // Host introduction (ホスト紹介).
-    expect((await putBio(call(`/host/api/host-bio?providerId=${B}`, "PUT", { bioJa: "Bの紹介", bioEn: null, expectedVersion: null, consentVersion: "host-bio-consent-v1" }))).status).toBe(200);
+    expect((await putBio(call(`/host/api/host-bio?providerId=${B}`, "PUT", { bioJa: "Bの紹介", bioEn: null, expectedVersion: null, consentVersion: "host-bio-save-publishes-v2" }))).status).toBe(200);
     expect((await (await readBio(call(`/host/api/host-bio?providerId=${B}`))).json()).hostBio.bioJa).toBe("Bの紹介");
     expect((await (await readBio(call(`/host/api/host-bio?providerId=${A}`))).json()).hostBio.bioJa).toBeNull();
 
@@ -170,7 +170,7 @@ describe("an owner of two hosts", () => {
       readSeller(call("/host/api/seller")),
       putSeller(call("/host/api/seller", "PUT", { commandId: "123e4567-e89b-42d3-a456-426614174509", expectedVersion: null, disclosure })),
       readBio(call("/host/api/host-bio")),
-      putBio(call("/host/api/host-bio", "PUT", { bioJa: "x", bioEn: null, expectedVersion: null, consentVersion: "host-bio-consent-v1" })),
+      putBio(call("/host/api/host-bio", "PUT", { bioJa: "x", bioEn: null, expectedVersion: null, consentVersion: "host-bio-save-publishes-v2" })),
       readSalesPlan(call(`/host/api/products/product-${A}-1/sales-plan`), idOf(`product-${A}-1`)),
     ]);
     expect(answers.map((response) => response.status)).toEqual(answers.map(() => 409));

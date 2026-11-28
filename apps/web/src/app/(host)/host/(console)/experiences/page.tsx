@@ -37,10 +37,10 @@ export default async function HostExperiencesPage({ searchParams }: { searchPara
   const { provider, linkProviderId } = context;
   if (!provider) return <HostRegisterPrompt title="体験" />;
   if (config.experienceHostPublicationApiEnabled) {
-    return <HostPublicationWorkspace key={provider.id} providerId={screenProviderId(context)} bookingGuideHref={withProvider("/host/booking-guides", linkProviderId)} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} />;
+    return <HostPublicationWorkspace key={provider.id} providerId={screenProviderId(context)} owner={provider.memberRole === "OWNER"} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} />;
   }
   if (providerPagesEnabled()) {
-    return <HostLiveExperiences providerId={provider.id} linkProviderId={linkProviderId} ratings={await loadExperienceRatings(provider)} bookingGuideHref={config.experienceHostPublicationApiEnabled ? withProvider("/host/booking-guides", linkProviderId) : undefined} />;
+    return <HostLiveExperiences providerId={provider.id} linkProviderId={linkProviderId} ratings={await loadExperienceRatings(provider)} />;
   }
   const { experiences } = await loadHostConsoleData(provider);
   const reviews = loadHostReviews(provider).list;
@@ -48,7 +48,7 @@ export default async function HostExperiencesPage({ searchParams }: { searchPara
 
   return (
     <HostPageBody>
-      <PageHead title="体験">{config.experienceHostPublicationApiEnabled ? <Link href={withProvider("/host/booking-guides", linkProviderId)} className="rounded-lg border border-line px-3 py-2 text-sm font-bold">予約後の集合案内</Link> : null}</PageHead>
+      <PageHead title="体験" />
       <section aria-label="体験の一覧" className={HOST_SURFACE}>
         {experiences.length ? (
           <ul>

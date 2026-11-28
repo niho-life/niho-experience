@@ -3,6 +3,7 @@ import { StoreAccessDeniedError, StoreError, StoreNotFoundError, StoreValidation
 import { cancellationTermsOf } from "./cancellation-terms.ts";
 import { calendarMembershipRole } from "./product-calendar-authorization.ts";
 import { isoValue, type DbRow } from "./rows.ts";
+import { salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import type { GuestCancellationPolicy, HostActor, PlatformFeeSnapshot } from "./types.ts";
 import { assertCanonicalInstant, assertStoreIdentifier } from "./validation.ts";
 
@@ -81,6 +82,8 @@ export interface HostGuestBooking {
   readonly childUnitAmount: number | null;
   /** What the guest paid. */
   readonly totalAmount: number;
+  /** The operator boundary fixed in the seller snapshot. Absent in existing synthetic fixtures. */
+  readonly salesKind?: "NIHO_SUPPORT_15" | "INDEPENDENT_10";
   /** NIHO's fee fixed at booking; null only for a snapshot without one. */
   readonly platformFee: PlatformFeeSnapshot | null;
   /** The exact sale conditions in the accepted booking snapshot; null members mean a legacy snapshot lacked them. */
@@ -283,7 +286,7 @@ export const GUEST_MAIL_SUPPRESSION_CLASSIFICATION = `(
 
 const SELECT_HOST_BOOKINGS = `
   SELECT b.public_booking_id::text AS public_booking_id, b.product_id, p.public_title, b.status,
-         b.occurrence_snapshot, b.pricing_snapshot, b.created_at, b.cancelled_at,
+         b.occurrence_snapshot, b.pricing_snapshot, b.seller_snapshot, b.created_at, b.cancelled_at,
          COALESCE(b.confirmed_at, (
            SELECT min(e.occurred_at) FROM stripe_webhook_events e
             WHERE e.provider_id = b.provider_id AND e.booking_id = b.id AND e.outcome IN ('CONFIRMED', 'PAYMENT_REVIEW')
@@ -504,6 +507,7 @@ export function hostGuestSessionFromRow(row: DbRow): HostGuestSession {
 export function hostGuestBookingFromRow(row: DbRow): HostGuestBooking {
   const occurrence = record(row.occurrence_snapshot);
   const pricing = record(row.pricing_snapshot);
+  const seller = record(row.seller_snapshot);
   const breakdown = record(pricing.breakdown);
   const bookingTerms = record(pricing.bookingTerms);
   const totalAmount = amount(pricing.totalAmount, "pricing_snapshot.totalAmount");
@@ -523,6 +527,11 @@ export function hostGuestBookingFromRow(row: DbRow): HostGuestBooking {
       occurredAtUtc: new Date(occurred).toISOString(),
     };
   }) : [];
+  const salesKind = salesKindOf(seller as SalesKindInput) === "NIHO_SUPPORT_15"
+    ? "NIHO_SUPPORT_15" as const
+    : seller.chargeMode === "CONNECT_DIRECT" && seller.salesPlan === "INDEPENDENT_10" && seller.feeBasisPoints === 1000
+      ? "INDEPENDENT_10" as const
+      : null;
   return {
     publicBookingId: text(row.public_booking_id, "public_booking_id"),
     productId: text(row.product_id, "product_id"),
@@ -548,6 +557,7 @@ export function hostGuestBookingFromRow(row: DbRow): HostGuestBooking {
     adultUnitAmount: amount(pricing.unitAmount, "pricing_snapshot.unitAmount"),
     childUnitAmount: breakdown.childUnitAmount === null || breakdown.childUnitAmount === undefined ? null : amount(breakdown.childUnitAmount, "pricing_snapshot.breakdown.childUnitAmount"),
     totalAmount,
+    ...(salesKind === null ? {} : { salesKind }),
     platformFee,
     saleConditions: {
       minimumChargeableParticipants: Number.isSafeInteger(bookingTerms.minimumChargeableParticipants)

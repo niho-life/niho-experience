@@ -17,7 +17,7 @@ import {
   type HostBioState,
 } from "./host-bio-form-model";
 
-const CONSENT = "host-bio-consent-v1";
+const CONSENT = "host-bio-save-publishes-v2";
 const empty: HostBioState = { version: 0, bioJa: null, bioEn: null, englishConfirmed: false, consentVersion: null, updatedAtUtc: null };
 const saved: HostBioState = { version: 3, bioJa: "鎌倉で茶道を教えています。", bioEn: "I teach tea ceremony in Kamakura.", englishConfirmed: true, consentVersion: CONSENT, updatedAtUtc: "2026-11-06T00:00:00.000Z" };
 
@@ -33,39 +33,34 @@ describe("host bio form model", () => {
     expect(parseHostBioLoad({ hostBio: empty })).toBeNull();
   });
 
-  it("starts from the saved text and checks English only while it is published", () => {
-    expect(draftFromState(saved)).toEqual({ bioJa: saved.bioJa, bioEn: saved.bioEn, englishChecked: true });
-    expect(draftFromState({ ...saved, englishConfirmed: false }).englishChecked).toBe(false);
-    expect(draftFromState(empty)).toEqual({ bioJa: "", bioEn: "", englishChecked: false });
+  it("starts from the saved Japanese and English text", () => {
+    expect(draftFromState(saved)).toEqual({ bioJa: saved.bioJa, bioEn: saved.bioEn });
+    expect(draftFromState({ ...saved, englishConfirmed: false })).toEqual({ bioJa: saved.bioJa, bioEn: saved.bioEn });
+    expect(draftFromState(empty)).toEqual({ bioJa: "", bioEn: "" });
   });
 
-  it("takes the English confirmation away when the Japanese changes, and then sends no English", () => {
+  it("publishes the current English with the Japanese when Save is pressed", () => {
     const draft = draftFromState(saved);
     expect(withJapanese(draft, saved.bioJa!)).toBe(draft);
     const changed = withJapanese(draft, "鎌倉で茶道を20年教えています。");
-    expect(changed.englishChecked).toBe(false);
     expect(changed.bioEn).toBe(saved.bioEn);
-    expect(hostBioSaveBody(changed, saved, CONSENT)).toEqual({ bioJa: "鎌倉で茶道を20年教えています。", bioEn: null, expectedVersion: 3, consentVersion: CONSENT });
-    expect(hostBioSaveBody({ ...changed, englishChecked: true }, saved, CONSENT).bioEn).toBe(saved.bioEn);
-    expect(hostBioSaveBody({ bioJa: "紹介", bioEn: "", englishChecked: true }, empty, CONSENT)).toEqual({ bioJa: "紹介", bioEn: null, expectedVersion: null, consentVersion: CONSENT });
+    expect(hostBioSaveBody(changed, saved, CONSENT)).toEqual({ bioJa: "鎌倉で茶道を20年教えています。", bioEn: saved.bioEn, expectedVersion: 3, consentVersion: CONSENT });
+    expect(hostBioSaveBody({ bioJa: "紹介", bioEn: "" }, empty, CONSENT)).toEqual({ bioJa: "紹介", bioEn: null, expectedVersion: null, consentVersion: CONSENT });
   });
 
-  it("takes the English confirmation away when the English can no longer be confirmed, so Save is not blocked by a hidden check", () => {
+  it("allows Japanese-only saves and validates optional English before publishing", () => {
     const draft = draftFromState(saved);
     expect(withEnglish(draft, saved.bioEn!)).toBe(draft);
-    // The scenario of the review: a confirmed English is emptied. The check is gone, and a Japanese-only bio can be saved.
     const emptied = withEnglish(draft, "");
-    expect(emptied).toEqual({ bioJa: saved.bioJa, bioEn: "", englishChecked: false });
-    expect(canSaveHostBio(draft, true, false)).toBe(true);
-    expect(canSaveHostBio({ ...draft, bioEn: "" }, true, false)).toBe(false);
-    expect(canSaveHostBio(emptied, true, false)).toBe(true);
+    expect(emptied).toEqual({ bioJa: saved.bioJa, bioEn: "" });
+    expect(canSaveHostBio(draft, false)).toBe(true);
+    expect(canSaveHostBio({ ...draft, bioEn: "" }, false)).toBe(true);
+    expect(canSaveHostBio(emptied, false)).toBe(true);
     expect(hostBioSaveBody(emptied, saved, CONSENT).bioEn).toBeNull();
-    expect(withEnglish(draft, "  \r\n").englishChecked).toBe(false);
-    expect(withEnglish(draft, "a".repeat(1501)).englishChecked).toBe(false);
-    expect(withEnglish(draft, "bad\u0007text").englishChecked).toBe(false);
-    // An edit that stays usable keeps the host's check; an unchecked English stays unchecked.
-    expect(withEnglish(draft, "I teach tea ceremony in Kamakura and Tokyo.").englishChecked).toBe(true);
-    expect(withEnglish({ ...draft, englishChecked: false }, "Another intro.").englishChecked).toBe(false);
+    expect(canSaveHostBio(withEnglish(draft, "  \r\n"), false)).toBe(true);
+    expect(canSaveHostBio(withEnglish(draft, "a".repeat(1501)), false)).toBe(false);
+    expect(canSaveHostBio(withEnglish(draft, "bad\u0007text"), false)).toBe(false);
+    expect(withEnglish(draft, "I teach tea ceremony in Kamakura and Tokyo.").bioEn).toBe("I teach tea ceremony in Kamakura and Tokyo.");
   });
 
   it("counts saved characters and explains over-long or controlled text", () => {
@@ -77,14 +72,13 @@ describe("host bio form model", () => {
     expect(hostBioFieldError("a".repeat(1501), "en")).toMatch(/1500文字以内/);
   });
 
-  it("allows saving only with consent, a valid Japanese text and (when checked) a valid English one", () => {
-    const draft = { bioJa: "紹介", bioEn: "", englishChecked: false };
-    expect(canSaveHostBio(draft, true, false)).toBe(true);
-    expect(canSaveHostBio(draft, false, false)).toBe(false);
-    expect(canSaveHostBio(draft, true, true)).toBe(false);
-    expect(canSaveHostBio({ ...draft, bioJa: " " }, true, false)).toBe(false);
-    expect(canSaveHostBio({ ...draft, englishChecked: true, bioEn: "a".repeat(1501) }, true, false)).toBe(false);
-    expect(canSaveHostBio({ ...draft, englishChecked: true, bioEn: "Intro" }, true, false)).toBe(true);
+  it("allows saving without a separate consent action, while requiring valid Japanese and optional English", () => {
+    const draft = { bioJa: "紹介", bioEn: "" };
+    expect(canSaveHostBio(draft, false)).toBe(true);
+    expect(canSaveHostBio(draft, true)).toBe(false);
+    expect(canSaveHostBio({ ...draft, bioJa: " " }, false)).toBe(false);
+    expect(canSaveHostBio({ ...draft, bioEn: "a".repeat(1501) }, false)).toBe(false);
+    expect(canSaveHostBio({ ...draft, bioEn: "Intro" }, false)).toBe(true);
   });
 
   it("says when the saved English is not published", () => {
@@ -115,10 +109,10 @@ describe("host bio form model", () => {
   });
 
   it("tells after an unknown result whether the host's text was saved", () => {
-    expect(savedMatchesDraft(saved, { bioJa: ` ${saved.bioJa}\r\n`, bioEn: saved.bioEn!, englishChecked: true })).toBe(true);
-    expect(savedMatchesDraft(saved, { bioJa: saved.bioJa!, bioEn: saved.bioEn!, englishChecked: false })).toBe(false);
-    expect(savedMatchesDraft({ ...saved, bioEn: null, englishConfirmed: false }, { bioJa: saved.bioJa!, bioEn: "x", englishChecked: false })).toBe(true);
-    expect(savedMatchesDraft(empty, { bioJa: "紹介", bioEn: "", englishChecked: false })).toBe(false);
+    expect(savedMatchesDraft(saved, { bioJa: ` ${saved.bioJa}\r\n`, bioEn: saved.bioEn! })).toBe(true);
+    expect(savedMatchesDraft(saved, { bioJa: saved.bioJa!, bioEn: saved.bioEn! })).toBe(true);
+    expect(savedMatchesDraft({ ...saved, bioEn: null, englishConfirmed: false }, { bioJa: saved.bioJa!, bioEn: "x" })).toBe(false);
+    expect(savedMatchesDraft(empty, { bioJa: "紹介", bioEn: "" })).toBe(false);
   });
 
   it("judges an unknown withdrawal by the bio being gone, and an unknown save by the saved text", () => {

@@ -69,6 +69,17 @@ describe("日本語のゲストへのメール（#59）", () => {
     expect(bookingConfirmationEmail(confirmation, { siteUrl: SITE, now: NOW }).text).not.toContain("代金の受領");
   });
 
+  it("NIHOサポート予約の販売者・実際のホスト・事務局連絡先を分ける", () => {
+    const mail = bookingConfirmationEmail({
+      ...confirmation,
+      hostDisplayName: "合成NIHO販売者",
+      bookingIdentity: { sellerDisplayName: "合成NIHO販売者", providerDisplayName: "合成の主催者", bookingContact: "NIHO_SUPPORT" },
+    }, { siteUrl: SITE, now: NOW, bookingPageGrant: GRANT });
+    expect(mail.text).toContain("販売者: 合成NIHO販売者\n体験のホスト: 合成の主催者\n予約の連絡先: NIHO事務局");
+    expect(mail.text).toContain("予約ページからNIHO事務局へメッセージ");
+    expect(mail.text).not.toContain("合成の主催者へメッセージ");
+  });
+
   it("英語のゲストの確定メールは変わらない", () => {
     const mail = bookingConfirmationEmail({ ...confirmation, guestLanguage: "EN", experienceTitle: "Synthetic tea ceremony", hostDisplayName: "Sample Host", guestName: "Sample Guest" }, { siteUrl: SITE, now: NOW, bookingPageGrant: null });
     expect(mail.subject).toBe("Your booking is confirmed: Synthetic tea ceremony, Sat 14 Nov 2026 10:00");
@@ -98,6 +109,15 @@ describe("日本語のゲストへのメール（#59）", () => {
     expect(refunded.subject).toContain("返金が完了しました");
     expect(refunded.text).toContain("5〜10営業日");
     expect(links(refunded)).toContain(`${SITE}/bookings/open?lang=ja#g=${GRANT}`);
+    const bookingIdentity = { sellerDisplayName: "合成販売者", providerDisplayName: "合成ホスト", bookingContact: "PROVIDER" } as const;
+    for (const guestLanguage of ["JA", "EN"] as const) {
+      for (const notice of [cancelled, { ...facts, kind: "REFUNDED" as const, amount: 10_000, currency: "JPY" }]) {
+        const message = bookingNoticeEmail({ ...notice, guestLanguage, bookingIdentity }, { siteUrl: SITE, bookingPageGrant: GRANT });
+        expect(message.text).toContain(guestLanguage === "JA" ? "このメールに返信してください" : "Reply to this email");
+        expect(message.text).not.toContain("合成ホストへメッセージをお送りください");
+        expect(message.text).not.toContain("message 合成ホスト there");
+      }
+    }
 
     const declined = bookingNoticeEmail({ ...facts, kind: "REQUEST_DECLINED", message: "規定により取消はできません。" }, { siteUrl: SITE });
     expect(declined.text).toContain("規定により取消はできません。");

@@ -23,7 +23,7 @@ describe("the NIHOサポート 15% section of 料金・予約", () => {
     expect(text).toContain("料率は15%です（決済手数料こみ）");
     expect(text).toContain("翌月15日");
     expect(text).toContain("同意版 niho-support-v1");
-    expect(html(product())).toContain('href="/host/terms"');
+    expect(html(product())).toContain('href="/host/terms/sales/niho-support"');
     expect(html(product())).toContain("disabled");
     expect(html(product(), { accepted: true })).not.toContain("disabled");
     expect(html(product(), { accepted: true, retrying: true })).toContain("同じ操作の結果を確認");

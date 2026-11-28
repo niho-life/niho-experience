@@ -58,7 +58,7 @@ export function MapboxLocationMap({ point, area, editable = false, onChoose, lab
       const initial = current.current.point ?? current.current.area ?? FALLBACK;
       instance = new mapboxgl.Map({
         container: mapElement.current,
-        style: "mapbox://styles/mapbox/streets-v12",
+        style: "mapbox://styles/niho-app/cmugep3p5002a01r5ag2u4bk4",
         center: [initial.lng, initial.lat],
         zoom: current.current.point ? 14 : current.current.area ? 12 : 11,
         language: locale === "ja" ? "ja" : "en",

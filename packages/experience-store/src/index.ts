@@ -25,9 +25,9 @@ export type {
 export type { AgentSalesChoice, AgentSalesChoiceInput, AgentSalesConsent } from "./agent-sales.ts";
 export { SupportPayoutStatements } from "./support-payout-statements.ts";
 export type {
-  HostSupportPayoutMonth, SupportPayoutCommand, SupportPayoutLineRecord, SupportPayoutStatement, SupportPayoutStatementStatus, SupportPayoutStatus, SupportTransferRecord, SupportTransferStatus,
+  AdminSupportPayoutBooking, AdminSupportPayoutProvider, AdminSupportPayoutProviderPage, HostSupportPayoutMonth, SupportPayoutCommand, SupportPayoutLineRecord, SupportPayoutStatement, SupportPayoutStatementStatus, SupportPayoutStatus, SupportTransferRecord, SupportTransferStatus,
 } from "./support-payout-statements.ts";
-export { SUPPORT_PAYOUT_EXCEPTIONS, SUPPORT_SHARE_BASIS_POINTS, confirmedSale, monthClosed, payoutDueOn, payoutMonthOf, supportShare } from "./support-monthly.ts";
+export { SUPPORT_PAYOUT_EXCEPTIONS, SUPPORT_SHARE_BASIS_POINTS, confirmedSale, monthClosed, payoutDueOn, payoutMonthOf, previousClosedPayoutMonth, supportShare } from "./support-monthly.ts";
 export type { SupportPayoutException } from "./support-monthly.ts";
 export { OfficeThreads } from "./office-threads.ts";
 export type { OfficeThread, OfficeThreadMessage, OfficeThreadSummary } from "./office-threads.ts";
@@ -363,7 +363,7 @@ export {
   SUPPORT_OPERATION_ACTIONS,
 } from "./booking-cancellations.ts";
 export { BookingChanges } from "./booking-changes.ts";
-export type { BookingChangeOption, BookingChangeOptions, BookingChangeOutcome, BookingChangeResult, GuestBookingChangeInput } from "./booking-changes.ts";
+export type { BookingChangeInput, BookingChangeOption, BookingChangeOptions, BookingChangeOutcome, BookingChangeResult, GuestBookingChangeInput } from "./booking-changes.ts";
 export { GUEST_CHANGE_MAX_CHANGES } from "./guest-change-terms.ts";
 export { ExperienceSupportRepository } from "./support-settlement.ts";
 export type {

@@ -118,6 +118,8 @@ describe("store boundary validation", () => {
       sellerNihoAccountRef: "niho-seller-a",
       stripeConnectAccountRef: "acct_synthetic",
       sellerDisplayName: "Synthetic Seller",
+      providerDisplayName: "合成の主催者",
+      providerDisplayNameEn: "Synthetic Host",
     });
     assert.deepEqual(snapshots.pricingSnapshot, {
       currency: "JPY",
@@ -129,6 +131,12 @@ describe("store boundary validation", () => {
     });
     assert.equal(snapshots.occurrenceSnapshot.startUtc, occurrence.startUtc);
     assert.equal(snapshots.sellerSnapshot.experienceProviderId, "provider-a");
+    assert.deepEqual(
+      [snapshots.sellerSnapshot.displayName, snapshots.sellerSnapshot.providerDisplayName, snapshots.sellerSnapshot.providerDisplayNameEn],
+      ["Synthetic Seller", "合成の主催者", "Synthetic Host"],
+    );
+    assert.equal("guestEmail" in snapshots.sellerSnapshot, false);
+    assert.equal("nihoUserId" in snapshots.sellerSnapshot, false);
     assert.equal(normalizeCurrency("usd"), "USD");
   });
 
