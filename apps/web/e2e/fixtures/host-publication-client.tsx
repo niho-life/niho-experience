@@ -13,6 +13,6 @@ window.mountHostPublication = (adminDraftCreate, host, owner = true, embedEnable
       owner={!adminDraftCreate && owner}
       publicSiteOrigin="https://experience.example"
       embedEnabled={embedEnabled}
-      {...(adminDraftCreate ? { create: true, mode: "admin-draft" } : host === "create" ? { create: true } : host === "list" ? {} : { productId: "synthetic-product" })} />
+      {...(adminDraftCreate ? { create: true, mode: "admin-draft" } : host === "create" ? { create: true } : host === "list" ? {} : host === "members" ? { productId: "synthetic-product", membersProviderId: "synthetic-provider" } : { productId: "synthetic-product" })} />
   </AppRouterContext.Provider>,
 );
