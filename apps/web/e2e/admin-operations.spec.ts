@@ -50,7 +50,7 @@ async function signIn(page: Page) { await page.goto("/admin"); await page.getByR
 async function open(page: Page) { await page.getByRole("button", { name: /Provider Guest/ }).click(); await expect(page.getByRole("heading", { name: "予約対応" })).toBeVisible(); }
 
 test("both host kinds render contract snapshots and 320px keyboard/axe remain usable", async ({ page }, testInfo) => {
-  const backend = await install(page); await signIn(page); await open(page); await expect(page.getByRole("article")).toContainText("外部提供者");
+  const backend = await install(page); await signIn(page); await open(page); await expect(page.getByRole("article")).toContainText("外部ホスト");
   if (testInfo.project.name === "admin-case-mobile-360") { await page.setViewportSize({ width: 320, height: 640 }); await page.keyboard.press("Tab"); expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0); const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze(); expect(results.violations.filter((item) => item.impact === "serious" || item.impact === "critical")).toEqual([]); }
   if (testInfo.project.name === "admin-case-mobile-360") await page.getByRole("button", { name: /予約支援へ戻る/ }).click(); await page.getByRole("button", { name: /Spot Guest/ }).click(); await expect(page.getByRole("article")).toContainText("通常拠点");
   expect(backend.posts).toHaveLength(0);

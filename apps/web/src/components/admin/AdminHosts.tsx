@@ -51,8 +51,8 @@ export function AdminHosts({ initial }: { initial: readonly ExperienceAdminHost[
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-8 md:px-7">
       <div>
-        <h1 className="font-display text-2xl font-medium">ホスト</h1>
-        <p className="mt-1 text-ink-soft">ホストの登録の経路と、公開・受付の状態です。メールアドレスを含むので、この画面の内容は外に貼らないでください。</p>
+        <h1 className="font-display text-2xl font-medium">ホスト管理</h1>
+        <p className="mt-1 text-ink-soft">ホストの登録経路と、公開・受付の状態です。メールアドレスを含むので、この画面の内容は外に貼らないでください。</p>
       </div>
       {message ? <p role="status" className="rounded-xl border border-line-strong bg-sand px-4 py-3">{message}</p> : null}
       {hosts.length === 0 ? <p className="text-ink-soft">ホストはまだありません。</p> : null}
@@ -69,7 +69,7 @@ export function AdminHosts({ initial }: { initial: readonly ExperienceAdminHost[
                 {suspended ? <span role="status" className="rounded-full bg-sand px-3 py-1 text-sm font-extrabold">運営停止中（{hostSuspensionReasonLabel(host.operationsSuspensionCode)}・{date(host.operationsSuspendedAtUtc)}）</span> : null}
               </div>
               <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
-                <div><dt className="inline text-ink-soft">種別：</dt><dd className="inline">{host.providerKind === "BUSINESS" ? "事業者" : host.providerKind === "PERSON" ? "個人" : "未設定"}</dd></div>
+                <div><dt className="inline text-ink-soft">種別：</dt><dd className="inline">{host.providerKind === "BUSINESS" ? "団体・お店" : host.providerKind === "PERSON" ? "個人" : "未設定"}</dd></div>
                 <div><dt className="inline text-ink-soft">登録の経路：</dt><dd className="inline">{host.route === "SELF" ? "自分で登録" : "事務局"}</dd></div>
                 <div><dt className="inline text-ink-soft">公開名の同意：</dt><dd className="inline">{host.consentSource === "OWNER" ? "本人" : host.consentSource === "ADMIN" ? "事務局" : "なし"}</dd></div>
                 <div><dt className="inline text-ink-soft">登録日：</dt><dd className="inline">{date(host.registeredAtUtc)}</dd></div>

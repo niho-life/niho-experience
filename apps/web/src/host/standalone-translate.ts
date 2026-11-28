@@ -30,7 +30,7 @@ export function standaloneLanguageLabel(language: HostStandaloneTranslateLanguag
 export function standaloneTranslateErrorText(status: number, action: "load" | "create" | "invite" | "end"): string {
   if (status === 401 || status === 403) return "通訳を操作する権限を確認できません。NIHOでログインし直してください。";
   if (status === 404) {
-    if (action === "create") return "この提供者ではまだ通訳を利用できません。";
+    if (action === "create") return "このホストではまだ通訳を利用できません。";
     return action === "load" ? "通訳の部屋はありません。" : "この通訳はすでに終了しています。";
   }
   if (status === 409) return action === "create" ? "進行中の通訳を確認しています。" : "いまはこの操作を行えません。";

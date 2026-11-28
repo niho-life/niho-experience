@@ -117,7 +117,7 @@ test("個人と団体のホストのプロフィールは設定から開ける",
     await expect(page.getByRole("heading", { name: "プロフィール", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("heading", { name: "見え方", exact: true })).toBeVisible();
     await expect(page.getByRole("region", { name: "ホストのプロフィール" })).toContainText(kind);
-    const personCopy = page.getByText("個人のホストは、このプロフィールがあなたの紹介です。");
+    const personCopy = page.getByText("個人ホストでは、ホストと本人が同じなので、このプロフィールもあなた自身のものです。");
     await expect(personCopy).toHaveCount(kind === "個人" ? 1 : 0);
   }
 });

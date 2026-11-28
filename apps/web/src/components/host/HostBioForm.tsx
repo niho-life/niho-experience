@@ -72,10 +72,10 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
     void readHostBio(api, controller.signal).then((result) => {
       if (result.kind === "auth") { setLoaded(null); setDraft(EMPTY_DRAFT); setMessage(AUTH_MESSAGE); return; }
       if (result.kind === "provider-required") { setMessage(PROVIDER_REQUIRED_MESSAGE); return; }
-      if (result.kind === "failed") { setMessage("ホストの紹介文を読み込めませんでした。時間をおいて再度お試しください。"); return; }
+      if (result.kind === "failed") { setMessage("ホストのプロフィールを読み込めませんでした。時間をおいて再度お試しください。"); return; }
       setLoaded(result.load); setDraft(draftFromState(result.load.hostBio)); setMessage("");
     }).catch((caught: unknown) => {
-      if (!(caught instanceof DOMException && caught.name === "AbortError")) setMessage("ホストの紹介文を読み込めませんでした。再読込してください。");
+      if (!(caught instanceof DOMException && caught.name === "AbortError")) setMessage("ホストのプロフィールを読み込めませんでした。再読込してください。");
     });
     return () => controller.abort();
   }, [api]);
@@ -95,8 +95,8 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
         // The unknown request decides what the re-read means; a withdrawal is judged by the bio being gone, not by the draft.
         const resolution = resolveUnknownResult(unknownOperation ?? "PUT", state, draft);
         if (resolution === "SAVED") { setDraft(draftFromState(state)); setMessage("保存されていました。" + hostBioPublicationNote(state)); }
-        else if (resolution === "WITHDRAWN") { setDraft(draftFromState(state)); setMessage("ホストの紹介文は撤回されていました。体験ページからは表示されなくなります。"); }
-        else if (resolution === "NOT_WITHDRAWN") setMessage("撤回は反映されていませんでした。ホストの紹介文はまだ公開されています。撤回する場合は、もう一度「ホストの紹介文を撤回」を押してください。");
+        else if (resolution === "WITHDRAWN") { setDraft(draftFromState(state)); setMessage("ホストのプロフィールは撤回されていました。体験ページからは表示されなくなります。"); }
+        else if (resolution === "NOT_WITHDRAWN") setMessage("撤回は反映されていませんでした。ホストのプロフィールはまだ公開されています。撤回する場合は、もう一度「ホストのプロフィールを撤回」を押してください。");
         else setMessage("入力内容は保存されていませんでした。入力はそのまま残しています。内容を確認して、もう一度保存してください。");
       } else if (after === "conflict") {
         setMessage("別の画面で内容が変わっていました。保存されている内容を読み直しました（入力はそのまま残しています）。確認してから保存し直してください。");
@@ -121,7 +121,7 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
       if (outcome.kind === "CONFIRMED") {
         setLoaded({ ...loaded, hostBio: outcome.state });
         setDraft(draftFromState(outcome.state));
-        setMessage(method === "DELETE" ? "ホストの紹介文を撤回しました。体験ページからは表示されなくなります。" : `保存しました。${hostBioPublicationNote(outcome.state)}`);
+        setMessage(method === "DELETE" ? "ホストのプロフィールを撤回しました。体験ページからは表示されなくなります。" : `保存しました。${hostBioPublicationNote(outcome.state)}`);
         return;
       }
       if (outcome.kind === "CONFLICT") { setBusy(null); await reload("conflict"); return; }
@@ -217,8 +217,8 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
       {message ? <p role="status" className="mt-4 font-bold"><HostErrorMessage text={message} /></p> : null}
 
       {state.version > 0 ? <div className="mt-5 border-t border-line pt-4">
-        <p className="text-sm text-ink-soft">撤回すると、ホストの紹介文は体験ページから表示されなくなり、保存した文章も削除されます。</p>
-        <button type="button" className={consoleButtonClass("ghost", "md", "mt-2 text-danger")} disabled={locked} onClick={() => withdrawDialog.current?.showModal()}>ホストの紹介文を撤回</button>
+        <p className="text-sm text-ink-soft">撤回すると、ホストのプロフィールは体験ページから表示されなくなり、保存した文章も削除されます。</p>
+        <button type="button" className={consoleButtonClass("ghost", "md", "mt-2 text-danger")} disabled={locked} onClick={() => withdrawDialog.current?.showModal()}>ホストのプロフィールを撤回</button>
       </div> : null}
     </div>
 
@@ -231,7 +231,7 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
         const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
         if (submitter?.value === "withdraw") void mutate("DELETE");
       }}>
-        <h2 id={`${id}-withdraw-title`} className="font-sans font-extrabold tracking-normal">ホストの紹介文を撤回しますか？</h2>
+        <h2 id={`${id}-withdraw-title`} className="font-sans font-extrabold tracking-normal">ホストのプロフィールを撤回しますか？</h2>
         <p className="mt-2 text-sm text-ink-soft">日本語・英語とも体験ページから表示されなくなり、保存した文章は削除されます。</p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button type="submit" value="cancel" className={consoleButtonClass("secondary")} autoFocus>キャンセル</button>

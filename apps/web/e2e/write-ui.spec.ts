@@ -246,7 +246,7 @@ test("empty list, multi-provider choice and direct /new dialog keep their distin
   await expect(page.locator(".write-empty")).toContainText("下書きを作る");
   await page.goto("/write/write-e2e-fixture/list-multi");
   await page.locator(".write-page-head").getByRole("button", { name: /新しい記事/ }).click();
-  await expect(page.getByLabel("記事を書く提供者")).toBeVisible();
+  await expect(page.getByLabel("記事を書くホスト")).toBeVisible();
   await page.getByRole("button", { name: "新しい記事を閉じる" }).click();
   await page.goto("/write/write-e2e-fixture/new-direct");
   await expect(page.getByRole("dialog", { name: "新しい記事" })).toBeVisible();

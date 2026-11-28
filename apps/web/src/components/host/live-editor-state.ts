@@ -150,7 +150,7 @@ export function conflictValueText(value: unknown): string {
   if (typeof value === "string" || typeof value === "number") return String(value);
   if (Array.isArray(value)) return value.length ? value.map(conflictValueText).join("、") : "なし";
   if (typeof value === "object") {
-    if ("mode" in value) return value.mode === "INHERIT" ? "提供者の既定を使う" : `この体験だけ別の場所: ${"meetingPoint" in value ? meetingPlaceText(value.meetingPoint) : "未設定"}`;
+    if ("mode" in value) return value.mode === "INHERIT" ? "ホストの既定を使う" : `この体験だけ別の場所: ${"meetingPoint" in value ? meetingPlaceText(value.meetingPoint) : "未設定"}`;
     if ("time" in value && "title" in value) return [value.time, value.title, "text" in value ? value.text : ""].filter((part) => typeof part === "string" && part !== "").join(" ") || "未設定";
     if ("exteriorPhotoObjectKey" in value) return value.exteriorPhotoObjectKey ? "外観写真あり" : "外観写真なし";
     if ("language" in value) return conflictValueText(value.language);

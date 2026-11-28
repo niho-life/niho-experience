@@ -19,7 +19,7 @@ function Value({ children }: { children: React.ReactNode }) {
 export function AdminHttpBookingDetail({ response, supportCaseEnabled, operationsEnabled, feeSummaryEnabled, operationId, onSessionExpired }: { response: ExperienceAdminBookingDetailResponse; supportCaseEnabled: boolean; operationsEnabled: boolean; feeSummaryEnabled: boolean; operationId: string | null; onSessionExpired: () => void }) {
   const { booking, supportAgreement } = response;
   const support = adminHttpSupportLabel(booking.support);
-  const hostKind = booking.host.kind === "SPOT" ? "通常拠点" : "外部提供者";
+  const hostKind = booking.host.kind === "SPOT" ? "通常拠点" : "外部ホスト";
   return <article aria-labelledby="admin-http-booking-detail-title" className={`${HOST_SURFACE} min-w-0 p-4 md:px-5 md:py-[18px]`}>
     <div className="flex flex-wrap items-start justify-between gap-2.5">
       <div className="min-w-0"><p className="text-xs font-extrabold text-muted">予約ID {booking.id}</p><h2 id="admin-http-booking-detail-title" tabIndex={-1} className="font-sans text-[1.125rem] font-extrabold tracking-normal focus:outline-none">{booking.guestName || "予約者名は保持されていません"}</h2><p className="mt-0.5 text-[0.78125rem] text-muted">{adminDateTime(booking.startAt)}〜{adminDateTime(booking.endAt)}</p></div>

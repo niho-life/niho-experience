@@ -98,7 +98,7 @@ export function payoutPanelView(load: HostPayoutLoad, displayName: string): Payo
   if (load.status === "error") return { status: null, text: PAYOUT_UNREADABLE_TEXT, actions: [], dashboard: false };
   const { reason, sharedFrom, candidates, reuseConsent } = load.payout;
   const status = payoutStatus(reason);
-  if (reason === "READY") return { status, text: sharedFrom ? `${sharedFrom}の口座を共有中` : `${displayName.trim() || "提供者"}の口座`, actions: [], dashboard: true };
+  if (reason === "READY") return { status, text: sharedFrom ? `${sharedFrom}の口座を共有中` : `${displayName.trim() || "ホスト"}の口座`, actions: [], dashboard: true };
   // A shared account is set up on its spot: NIHO refuses to connect or sync it here.
   if (sharedFrom) return { status, text: `${READINESS_TEXT[reason]}共有している${sharedFrom}の口座の設定を確かめてください。`, actions: [], dashboard: false };
   if (reason === "NOT_CONNECTED") return { status, text: READINESS_TEXT[reason], actions: candidates.length > 0 && reuseConsent ? ["connect", "share"] : ["connect"], dashboard: false };
@@ -139,7 +139,7 @@ export type ReviewRow = { kind: "submit"; blocker: string | null } | { kind: "no
  */
 export function reviewRow(state: ReviewState): ReviewRow | null {
   if (state.reviewStatus === "REQUESTED") return { kind: "note", text: "NIHO が確認しています。" };
-  if (state.reviewStatus === "SUSPENDED") return { kind: "note", text: "提供者情報を直して保存すると、NIHO がもう一度審査します。" };
+  if (state.reviewStatus === "SUSPENDED") return { kind: "note", text: "ホスト情報を直して保存すると、NIHO がもう一度審査します。" };
   if (state.reviewStatus !== "DRAFT") return null;
   if (state.role !== "OWNER") return { kind: "note", text: "審査の申請はオーナーが行います。" };
   return { kind: "submit", blocker: reviewSubmitBlocker(state) };

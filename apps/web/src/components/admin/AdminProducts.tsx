@@ -28,7 +28,7 @@ const NO_SELLER: StatusLabel = { label: "販売者なし", tone: "draft" };
 const EMPTY_ROW = "px-3.5 py-4 text-muted md:px-4";
 
 /** The provider's name: the public one, else the seller's provider name. */
-export const providerLabel = (provider: Pick<Provider, "publicDisplayName" | "sellerProviderDisplayName">) => provider.publicDisplayName ?? provider.sellerProviderDisplayName ?? "公開名未登録の提供者";
+export const providerLabel = (provider: Pick<Provider, "publicDisplayName" | "sellerProviderDisplayName">) => provider.publicDisplayName ?? provider.sellerProviderDisplayName ?? "公開名未登録のホスト";
 
 function RegisterDialog({ consentVersion, onClose }: { consentVersion: string; onClose: () => void }) {
   const router = useRouter();
@@ -55,9 +55,9 @@ function RegisterDialog({ consentVersion, onClose }: { consentVersion: string; o
       });
       const body = await response.json().catch(() => null) as CollectionBody | null;
       const providerId = body?.profile?.providerId;
-      if (!response.ok || typeof providerId !== "string") throw new Error(response.status === 409 ? "同時に更新されました。再読み込みしてください。" : "提供者を登録できませんでした。");
+      if (!response.ok || typeof providerId !== "string") throw new Error(response.status === 409 ? "同時に更新されました。再読み込みしてください。" : "ホストを登録できませんでした。");
       router.push(`/admin/products/${encodeURIComponent(providerId)}`);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "提供者を登録できませんでした。"); }
+    } catch (reason) { setError(reason instanceof Error ? reason.message : "ホストを登録できませんでした。"); }
     finally { setBusy(false); }
   }
 
@@ -65,13 +65,13 @@ function RegisterDialog({ consentVersion, onClose }: { consentVersion: string; o
     <ModalDialog titleId={titleId} focusRef={input} locked={busy} onClose={onClose}>
       <form className="flex max-h-[calc(100dvh-2rem)] flex-col" onSubmit={createProvider}>
         <div className={DIALOG_BODY}>
-          <h2 id={titleId} className={DIALOG_TITLE}>提供者を登録</h2>
-          <input ref={input} value={publicDisplayName} maxLength={300} disabled={busy} onChange={(event) => setPublicDisplayName(event.target.value)} aria-label="旅行者へ公開する提供者名" placeholder="公開名" className={`${INPUT} mt-3`} />
-          <input value={publicDisplayNameEn} maxLength={300} disabled={busy} onChange={(event) => setPublicDisplayNameEn(event.target.value)} aria-label="英語のサイトで公開する提供者名（任意）" placeholder="英語の公開名（任意。例：Shiryu）" className={`${INPUT} mt-3`} />
+          <h2 id={titleId} className={DIALOG_TITLE}>ホストを登録</h2>
+          <input ref={input} value={publicDisplayName} maxLength={300} disabled={busy} onChange={(event) => setPublicDisplayName(event.target.value)} aria-label="旅行者へ公開するホスト名" placeholder="公開名" className={`${INPUT} mt-3`} />
+          <input value={publicDisplayNameEn} maxLength={300} disabled={busy} onChange={(event) => setPublicDisplayNameEn(event.target.value)} aria-label="英語のサイトで公開するホスト名（任意）" placeholder="英語の公開名（任意。例：Shiryu）" className={`${INPUT} mt-3`} />
           <p className={`${PROVIDER_FIELD_LABEL} mt-3 mb-1`}>種別</p>
           <ProviderKindToggle value={providerKind} disabled={busy} onChange={setProviderKind} />
           <div className="mt-3">
-            <ConsentCheck checked={consentConfirmed} disabled={busy || !consentVersion} onChange={setConsentConfirmed}>事務局が、提供者からこの公開名でExperienceサイトへ掲載する承諾を得ていることを確認しました。</ConsentCheck>
+            <ConsentCheck checked={consentConfirmed} disabled={busy || !consentVersion} onChange={setConsentConfirmed}>事務局が、ホストからこの公開名でExperienceサイトへ掲載する承諾を得ていることを確認しました。</ConsentCheck>
           </div>
           {error ? <p role="alert" className="mt-3 text-[0.78125rem] leading-normal font-extrabold text-danger">{error}</p> : null}
         </div>
@@ -96,18 +96,18 @@ export function AdminProducts() {
     fetch("/admin/api/product-workspaces", { cache: "no-store", credentials: "same-origin", signal: controller.signal })
       .then(async (response) => {
         const body = await response.json().catch(() => null) as CollectionBody | null;
-        if (!response.ok || !body || !Array.isArray(body.providers) || typeof body.consentVersion !== "string") throw new Error("提供者を読み込めませんでした。");
+        if (!response.ok || !body || !Array.isArray(body.providers) || typeof body.consentVersion !== "string") throw new Error("ホストを読み込めませんでした。");
         setProviders(body.providers);
         setConsentVersion(body.consentVersion);
       })
-      .catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "提供者を読み込めませんでした。"); })
+      .catch((reason: unknown) => { if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : "ホストを読み込めませんでした。"); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, []);
 
   return <HostPageBody>
     <div className="md:max-w-[720px]">
-      <PageHead title="提供者">
+      <PageHead title="体験・掲載管理">
         <Link href="/admin/products/classification" className={consoleButtonClass("secondary")}>商品の分類</Link>
         <button type="button" onClick={() => setRegistering(true)} className={consoleButtonClass("primary")}>
           <HostIcon name="plus" className="size-4" />
@@ -115,9 +115,9 @@ export function AdminProducts() {
         </button>
       </PageHead>
       {error ? <div className="mb-3.5"><HostNoticeLine notice={{ tone: "error", message: error }} /></div> : null}
-      <section aria-label="提供者の一覧" className={`${HOST_SURFACE} overflow-hidden`}>
+      <section aria-label="ホストの一覧" className={`${HOST_SURFACE} overflow-hidden`}>
         {!error && loading ? <p className={EMPTY_ROW}>読み込み中…</p> : null}
-        {!error && !loading && !providers.length ? <p className={EMPTY_ROW}>登録済みの提供者がありません。</p> : null}
+        {!error && !loading && !providers.length ? <p className={EMPTY_ROW}>登録済みのホストがありません。</p> : null}
         {providers.length ? <ul className="divide-y divide-line">{providers.map((provider) => {
           const pill = !provider.publicDisplayName ? NO_NAME : !provider.sellerDisplayName ? NO_SELLER : null;
           const label = providerLabel(provider);

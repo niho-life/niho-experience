@@ -14,8 +14,8 @@ describe("standalone translate browser rules", () => {
     expect(standaloneLanguageLabel("en")).toBe("English");
   });
 
-  it("describes create 404 as provider availability, not an ended room", () => {
-    expect(standaloneTranslateErrorText(404, "create")).toBe("この提供者ではまだ通訳を利用できません。");
+  it("describes create 404 as host availability, not an ended room", () => {
+    expect(standaloneTranslateErrorText(404, "create")).toBe("このホストではまだ通訳を利用できません。");
     expect(standaloneTranslateErrorText(404, "end")).toBe("この通訳はすでに終了しています。");
   });
 

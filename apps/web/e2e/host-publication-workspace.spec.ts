@@ -145,8 +145,8 @@ test("the host editor opens on the English tab with four in-page tabs and transl
 test("host-wide photos and logos are edited in the host profile, not the experience editor", async ({ page }) => {
   const { providerMediaReads } = await mountHost(page, baseProduct());
   const hostSection = page.locator("#publication-host");
-  await expect(hostSection.getByText("ホストの写真・ロゴはプロフィールで編集できます。", { exact: true })).toBeVisible();
-  await expect(hostSection.getByRole("link", { name: "ホストの写真・ロゴを編集" })).toHaveAttribute("href", "/host/profile");
+  await expect(hostSection.getByText("ホストのプロフィールは設定で編集できます。", { exact: true })).toBeVisible();
+  await expect(hostSection.getByRole("link", { name: "ホストのプロフィールを編集" })).toHaveAttribute("href", "/host/profile");
   await expect(page.locator("#publication-photos")).toBeVisible();
   await expect(page.getByText("提供者写真", { exact: true })).toHaveCount(0);
   await expect(page.getByText("事業者ロゴ", { exact: true })).toHaveCount(0);
@@ -406,7 +406,7 @@ test("the info tip opens a bubble and closes with Escape", async ({ page }) => {
   await expect(page.getByText("1枚目が体験ページの表紙です。")).toBeHidden();
 });
 
-test("迎える人 keeps its public order across tabs and saves from the editor's one save bar", async ({ page }) => {
+test("体験に出すメンバー keeps its public order across tabs and saves from the editor's one save bar", async ({ page }) => {
   const memberWrites: Array<{ selected: Array<{ providerId: string; memberId: string }>; expected: Array<{ providerId: string; memberId: string }> }> = [];
   const first = { providerId: "synthetic-provider", memberId: "member-one", name: "合成の一郎" };
   const second = { providerId: "synthetic-provider", memberId: "member-two", name: "合成の二郎" };
@@ -420,7 +420,7 @@ test("迎える人 keeps its public order across tabs and saves from the editor'
     await route.fulfill({ json: { options: [first, second], selected: [first] } });
   });
   await mountHost(page, baseProduct(), [], [], { host: "members" });
-  const members = page.getByRole("group", { name: "この体験で迎える人" });
+  const members = page.getByRole("group", { name: "この体験に出すメンバー" });
   await members.getByRole("checkbox", { name: /合成の二郎/ }).check();
   await members.getByRole("button", { name: "合成の二郎を前へ" }).click();
   await expect(page.getByText("未保存の変更があります")).toBeVisible();
@@ -435,7 +435,7 @@ test("迎える人 keeps its public order across tabs and saves from the editor'
   await expect(page.getByText("未保存の変更があります")).toHaveCount(0);
 });
 
-test("迎える人 controls stay disabled during the editor's other save requests", async ({ page }) => {
+test("体験に出すメンバー controls stay disabled during the editor's other save requests", async ({ page }) => {
   const first = { providerId: "synthetic-provider", memberId: "member-one", name: "合成の一郎" };
   const second = { providerId: "synthetic-provider", memberId: "member-two", name: "合成の二郎" };
   const memberWrites: Array<{ selected: Array<{ providerId: string; memberId: string }> }> = [];
@@ -449,7 +449,7 @@ test("迎える人 controls stay disabled during the editor's other save request
     await route.fulfill({ json: { options: [first, second], selected: [first] } });
   });
   await mountHost(page, baseProduct(), [], [], { host: "members" });
-  const members = page.getByRole("group", { name: "この体験で迎える人" });
+  const members = page.getByRole("group", { name: "この体験に出すメンバー" });
   await expect(members.getByRole("checkbox", { name: /合成の二郎/ })).toBeVisible();
   await members.getByRole("checkbox", { name: /合成の二郎/ }).check();
   await page.getByLabel("体験名").fill("更新中の商品名");
@@ -474,7 +474,7 @@ test("迎える人 controls stay disabled during the editor's other save request
   await expect(page.getByText("未保存の変更があります")).toHaveCount(0);
 });
 
-test("迎える人 keeps the live selection after a 409 and allows retry without reloading", async ({ page }) => {
+test("体験に出すメンバー keeps the live selection after a 409 and allows retry without reloading", async ({ page }) => {
   const first = { providerId: "synthetic-provider", memberId: "member-one", name: "合成の一郎" };
   const second = { providerId: "synthetic-provider", memberId: "member-two", name: "合成の二郎" };
   let reads = 0;
@@ -487,12 +487,12 @@ test("迎える人 keeps the live selection after a 409 and allows retry without
     await route.fulfill({ json: { options: [first, second], selected: [first] } });
   });
   await mountHost(page, baseProduct(), [], [], { host: "members" });
-  const members = page.getByRole("group", { name: "この体験で迎える人" });
+  const members = page.getByRole("group", { name: "この体験に出すメンバー" });
   await members.getByRole("checkbox", { name: /合成の二郎/ }).check();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(members.getByRole("checkbox", { name: /合成の一郎/ })).toBeChecked();
   await expect(members.getByRole("checkbox", { name: /合成の二郎/ })).toBeChecked();
-  await expect(page.getByText("ほかの画面で迎える人が変わりました。今の選択は保持しています。内容を確かめて、もう一度保存してください。", { exact: true })).toBeVisible();
+  await expect(page.getByText("ほかの画面で体験に出すメンバーが変わりました。今の選択は保持しています。内容を確かめて、もう一度保存してください。", { exact: true })).toBeVisible();
   await expect(page.getByText("未保存の変更があります")).toBeVisible();
   expect(reads).toBe(2);
 });

@@ -268,7 +268,7 @@ test("the body fields come in the mock editor's order, and one 保存 sends only
   });
   // 保存 goes away with the change, and nothing of 迎える人 or 参加の条件 is on the page.
   await expect(page.getByRole("button", { name: "保存", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "迎える人" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "ホストのプロフィール" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "参加の条件" })).toHaveCount(0);
   await noOverflow(page); await axeSerious(page);
 });

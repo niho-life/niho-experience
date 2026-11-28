@@ -41,8 +41,8 @@ describe("live listing state", () => {
   it("names the provider review only until it is approved", () => {
     expect(providerReviewLine("APPROVED")).toBeNull();
     expect(providerReviewLine(null)).toBeNull();
-    expect(providerReviewLine("DRAFT")).toEqual({ text: "提供者の審査をまだ申請していません。", link: "設定で審査を申請" });
-    expect(providerReviewLine("REQUESTED")).toEqual({ text: "提供者の審査を NIHO が確認しています。", link: null });
+    expect(providerReviewLine("DRAFT")).toEqual({ text: "ホストの確認をまだ申請していません。", link: "設定で確認を申請" });
+    expect(providerReviewLine("REQUESTED")).toEqual({ text: "ホストの確認を NIHO が進めています。", link: null });
     expect(providerReviewLine("SUSPENDED")?.link).not.toBeNull();
   });
 

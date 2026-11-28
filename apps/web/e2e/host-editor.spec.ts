@@ -75,7 +75,7 @@ test("the list opens the page: its title, eight photos and the live listing, and
   await expect(preview).toHaveAttribute("href", "/experiences/kamakura-community-dinner");
   await expect(preview).toHaveAttribute("target", "_blank");
   // 迎える人 is the provider, from 設定.
-  const host = panel(page, "迎える人");
+  const host = panel(page, "ホストのプロフィール");
   await expect(host).toContainText("サンプルの台所");
   await expect(host.getByRole("link", { name: "紹介を編集" })).toHaveAttribute("href", "/host/settings");
   // Nothing has changed yet, so there is no 保存.
@@ -471,7 +471,7 @@ test("another provider's experience keeps ?providerId= on its links", async ({ p
   await openEditor(page, "/host/experiences/calligraphy?providerId=sample-provider-studio");
   await expect(page.getByRole("textbox", { name: "題名" })).toHaveValue("鎌倉の書家と、自分の漢字を書く");
   await expect(page.getByRole("link", { name: "体験へ戻る" })).toHaveAttribute("href", "/host/experiences?providerId=sample-provider-studio");
-  const host = panel(page, "迎える人");
+  const host = panel(page, "ホストのプロフィール");
   await expect(host).toContainText("サンプル工房");
   await expect(host.getByRole("link", { name: "紹介を編集" })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-studio");
   // The sample kitchen's experiences are not this provider's.

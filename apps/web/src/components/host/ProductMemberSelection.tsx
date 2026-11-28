@@ -49,7 +49,7 @@ export function useProductMemberSelection(input: { providerId: string; productId
       if (!preserveSelected) setSelected(next.selected);
       return next;
     } catch {
-      setError("迎える人を読み込めませんでした。入力済みの選択は保持しています。");
+      setError("体験に出すメンバーを読み込めませんでした。入力済みの選択は保持しています。");
       return null;
     } finally { setBusy(false); }
   }, [url]);
@@ -62,7 +62,7 @@ export function useProductMemberSelection(input: { providerId: string; productId
       const next = await response.json() as Selection;
       if (!controller.signal.aborted) { setData(next); setSelected(next.selected); }
     }).catch(() => {
-      if (!controller.signal.aborted) setError("迎える人を読み込めませんでした。");
+      if (!controller.signal.aborted) setError("体験に出すメンバーを読み込めませんでした。");
     }).finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
   }, [url]);
@@ -82,7 +82,7 @@ export function useProductMemberSelection(input: { providerId: string; productId
         const next = await response.json() as Selection;
         setData(next);
         setSelected(next.selected);
-        setStatus("迎える人を保存しました。");
+        setStatus("体験に出すメンバーを保存しました。");
         return true;
       }
       if (response.status === 409) {
@@ -91,15 +91,15 @@ export function useProductMemberSelection(input: { providerId: string; productId
         if (latest && sameSelection(latest.selected, selected)) {
           setData(latest);
           setSelected(latest.selected);
-          setStatus("迎える人の選択はすでに保存されています。");
+          setStatus("体験に出すメンバーの選択はすでに保存されています。");
           return true;
         }
         setError(latest
-          ? "ほかの画面で迎える人が変わりました。今の選択は保持しています。内容を確かめて、もう一度保存してください。"
-          : "ほかの画面で迎える人が変わりました。今の選択は保持しています。最新状態を読み込んでから保存してください。");
+          ? "ほかの画面で体験に出すメンバーが変わりました。今の選択は保持しています。内容を確かめて、もう一度保存してください。"
+          : "ほかの画面で体験に出すメンバーが変わりました。今の選択は保持しています。最新状態を読み込んでから保存してください。");
         return false;
       }
-      setError("迎える人を保存できませんでした。今の選択は保持しています。時間をおいて、もう一度保存してください。");
+      setError("体験に出すメンバーを保存できませんでした。今の選択は保持しています。時間をおいて、もう一度保存してください。");
       return false;
     } catch {
       // The write may have reached the server. Re-read without replacing the live selection and reconcile exact success.
@@ -108,7 +108,7 @@ export function useProductMemberSelection(input: { providerId: string; productId
       if (latest && sameSelection(latest.selected, selected)) {
         setData(latest);
         setSelected(latest.selected);
-        setStatus("迎える人を保存しました。");
+        setStatus("体験に出すメンバーを保存しました。");
         return true;
       }
       setError(latest
@@ -142,7 +142,7 @@ export function ProductMemberSelection({ model, providerId, disabled = false }: 
   return <div className="space-y-3">
     <p className="text-sm text-ink-soft">公開中のプロフィールを最大3人選べます。選んだ順に体験ページへ表示します。</p>
     <fieldset disabled={busy || disabled || !data}>
-      <legend className="sr-only">この体験で迎える人</legend>
+      <legend className="sr-only">この体験に出すメンバー</legend>
       <div className="overflow-hidden rounded-xl border border-line-strong">
         {options.map((member) => {
           const key = memberKey(member);
@@ -162,7 +162,7 @@ export function ProductMemberSelection({ model, providerId, disabled = false }: 
         })}
       </div>
     </fieldset>
-    {data && options.length === 0 ? <p className="text-sm text-muted">公開中のメンバープロフィールはありません。<Link className="font-bold text-moss underline" href={`${withProvider("/host/account", providerId)}#account-member-profile`}>あなたの紹介を編集</Link></p> : null}
+    {data && options.length === 0 ? <p className="text-sm text-muted">公開中のメンバーのプロフィールはありません。<Link className="font-bold text-moss underline" href={`${withProvider("/host/account", providerId)}#account-member-profile`}>あなたのプロフィールを編集</Link></p> : null}
     {busy && !data ? <p role="status" className="text-sm text-muted">読み込み中です…</p> : null}
     {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
     {status ? <p role="status" className="text-sm text-moss">{status}</p> : null}

@@ -262,7 +262,7 @@ export function supportBookingMessageEmailJa(
     { kind: "quote", text: hostWords(message) },
     messageFacts(message, experience),
     ...(grant ? [{ kind: "link", lead: "ご予約のページで、NIHO事務局とのやりとりを続けられます。リンクは1回だけ使え、1つの端末でご予約を開きます。転送しないでください。", label: "ご予約を確認する", href: bookingPageLink(options.siteUrl, grant) } as const] : []),
-    { kind: "p", text: "このメールへの返信は、提供者ではなく NIHO事務局に届きます。" },
+    { kind: "p", text: "このメールへの返信は、ホストではなく NIHO事務局に届きます。" },
   ]);
 }
 

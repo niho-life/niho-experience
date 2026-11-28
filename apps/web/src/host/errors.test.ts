@@ -38,8 +38,8 @@ describe("NIHO's refusals in the host's words", () => {
     const cases: [ExperienceHostApiFailure, string][] = [
       [refusal(400, null, "VALIDATION_ERROR"), "入力を確かめてください。"],
       [refusal(401, null, "UNAUTHORIZED"), "ログインの有効期限が切れました。ページを読み込み直してください。"],
-      [refusal(403, null, "FORBIDDEN"), "この操作をする権限がありません。提供者のオーナーに依頼してください。"],
-      [refusal(404, "PROVIDER_NOT_FOUND", "NOT_FOUND"), "提供者が見つかりません。権限が無いか、URL が正しくありません。"],
+      [refusal(403, null, "FORBIDDEN"), "この操作をする権限がありません。ホストのオーナーに依頼してください。"],
+      [refusal(404, "PROVIDER_NOT_FOUND", "NOT_FOUND"), "ホストが見つかりません。権限が無いか、URL が正しくありません。"],
       [refusal(409, "SOMETHING_NEW"), "いまはこの操作ができません。ページを読み込み直してから、もう一度お試しください。"],
       [refusal(429, null, "RATE_LIMITED"), "操作が続いています。少し待ってから、もう一度お試しください。"],
       [refusal(503, null, "UNAVAILABLE"), "NIHO で問題が起きました。時間をおいて、もう一度お試しください。"],

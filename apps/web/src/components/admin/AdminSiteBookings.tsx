@@ -92,7 +92,7 @@ function BookingFacts({ booking, extra }: { booking: SupportQueueBooking; extra?
     ["金額", yen(booking.totalAmount)],
     ...(cancellation ? [["無料取消", cancellation] as const] : []),
     ["予約番号", booking.publicBookingId],
-    ["提供者", booking.providerId],
+    ["ホスト", booking.providerId],
     ...(extra ?? []),
   ];
   return (
@@ -413,7 +413,7 @@ function ManagedCompensationPanel({ publicBookingId, onSessionExpired }: { publi
     <FoldSummary>報酬の振込</FoldSummary>
     <div className="border-t border-line px-4 py-3 text-[0.84375rem]">
     <div className="flex flex-wrap gap-2"><button type="button" className={BUTTON} disabled={busy || !bookingId} onClick={() => void load()}>読み直す</button><button type="button" className={BUTTON} disabled={busy || !bookingId} onClick={() => void mutate({ action: "CALCULATE" })}>開催後の報酬を計算</button></div>
-    {compensation ? <div className="mt-3"><p className="font-extrabold">{status}</p><dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1"><dt>確定売上</dt><dd>{yen(compensation.capturedAmount)}</dd><dt>返金</dt><dd>{yen(compensation.refundedAmount)}</dd><dt>異議申立て</dt><dd>{yen(compensation.disputedAmount)}</dd><dt>NIHO 20%</dt><dd>{yen(compensation.nihoFeeAmount)}</dd><dt>提供者報酬</dt><dd className="font-bold">{yen(compensation.providerAmount)}</dd><dt>支払期日</dt><dd>{compensation.dueOn}</dd></dl>
+    {compensation ? <div className="mt-3"><p className="font-extrabold">{status}</p><dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1"><dt>確定売上</dt><dd>{yen(compensation.capturedAmount)}</dd><dt>返金</dt><dd>{yen(compensation.refundedAmount)}</dd><dt>異議申立て</dt><dd>{yen(compensation.disputedAmount)}</dd><dt>NIHO 20%</dt><dd>{yen(compensation.nihoFeeAmount)}</dd><dt>ホスト報酬</dt><dd className="font-bold">{yen(compensation.providerAmount)}</dd><dt>支払期日</dt><dd>{compensation.dueOn}</dd></dl>
       <div className="mt-3 flex flex-wrap gap-2">{compensation.status === "READY" && compensation.providerAmount > 0 ? <button type="button" className={BUTTON} disabled={busy} onClick={() => void mutate({ action: "PREPARE", expectedVersion: compensation.version, recipientVerified: true })}>受取先を照合して振込準備</button> : null}{compensation.status === "PREPARED" ? <button type="button" className={BUTTON} disabled={busy} onClick={() => void mutate({ action: "RESULT_UNKNOWN", expectedVersion: compensation.version })}>結果不明として明細照合へ</button> : null}</div>
       {compensation.preparedAmount !== null ? <p className="mt-2">準備時固定額: {yen(compensation.preparedAmount)}{compensation.paidAmount !== null ? ` · 実振込額: ${yen(compensation.paidAmount)}` : ""}{compensation.adjustmentAmount ? ` · 差額: ${yen(compensation.adjustmentAmount)}` : ""}</p> : null}
       {compensation.status === "PREPARED" || compensation.status === "RESULT_UNKNOWN" ? <div className="mt-3 space-y-2">
@@ -950,7 +950,7 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
             <p className="text-[0.78125rem] font-extrabold text-ink-soft">最新の状態と金額</p>
             <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[0.84375rem]">
               <dt className="text-muted">体験</dt><dd className="[overflow-wrap:anywhere]">{preview.experienceTitle} · {japanTime(preview.startUtc)}</dd>
-              <dt className="text-muted">予約</dt><dd className="[overflow-wrap:anywhere]">予約番号 {preview.publicBookingId} · 提供者 {preview.providerId}</dd>
+              <dt className="text-muted">予約</dt><dd className="[overflow-wrap:anywhere]">予約番号 {preview.publicBookingId} · ホスト {preview.providerId}</dd>
               <dt className="text-muted">結果</dt><dd>状態 {preview.bookingStatus} → {preview.bookingStatusAfter} · 今回の返金 {yen(preview.refundAmount)}</dd>
             </dl>
           </div> : null}

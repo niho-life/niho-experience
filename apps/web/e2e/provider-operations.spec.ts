@@ -36,8 +36,8 @@ const noOverflow = async (page: Page) => { expect(await page.evaluate(() => docu
 test("owner adds two exact-email cohosts and removes one from the current backend roster", async ({ page }) => {
   const members = [{ userId: "sample-user", displayName: "サンプル ホスト", role: "OWNER" }];
   const candidates = new Map([
-    ["cohost-one@example.test", { userId: "cohost-1", displayName: "合成 サブホスト一郎" }],
-    ["cohost-two@example.test", { userId: "cohost-2", displayName: "合成 サブホスト二郎" }],
+    ["cohost-one@example.test", { userId: "cohost-1", displayName: "合成 スタッフ一郎" }],
+    ["cohost-two@example.test", { userId: "cohost-2", displayName: "合成 スタッフ二郎" }],
   ]);
   let releaseFirstLookup!: () => void;
   const firstLookupGate = new Promise<void>((resolve) => { releaseFirstLookup = resolve; });
@@ -66,11 +66,11 @@ test("owner adds two exact-email cohosts and removes one from the current backen
   await page.getByRole("button", { name: "アカウントを確認" }).click();
   await page.getByLabel("登録済みNIHOアカウントのメールアドレス").fill("cohost-two@example.test");
   await page.getByRole("button", { name: "アカウントを確認" }).click();
-  await expect(page.getByText("合成 サブホスト二郎")).toBeVisible();
+  await expect(page.getByText("合成 スタッフ二郎")).toBeVisible();
   releaseFirstLookup();
   await firstLookupFinished;
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
-  await expect(page.getByText("合成 サブホスト一郎")).toHaveCount(0);
+  await expect(page.getByText("合成 スタッフ一郎")).toHaveCount(0);
   page.once("dialog", (dialog) => dialog.accept());
   await page.getByRole("button", { name: "範囲を確認してスタッフにする" }).click();
   await expect(page.getByRole("status").filter({ hasText: "追加しました" })).toBeVisible();
@@ -83,12 +83,12 @@ test("owner adds two exact-email cohosts and removes one from the current backen
     await page.getByRole("button", { name: "範囲を確認してスタッフにする" }).click();
     await expect(page.getByRole("status").filter({ hasText: "追加しました" })).toBeVisible();
   }
-  await expect(page.getByText("合成 サブホスト一郎")).toBeVisible();
-  await expect(page.getByText("合成 サブホスト二郎")).toBeVisible();
+  await expect(page.getByText("合成 スタッフ一郎")).toBeVisible();
+  await expect(page.getByText("合成 スタッフ二郎")).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
-  await page.getByRole("listitem").filter({ hasText: "合成 サブホスト一郎" }).getByRole("button", { name: "外す" }).click();
-  await expect(page.getByText("合成 サブホスト一郎")).toHaveCount(0);
-  await expect(page.getByText("合成 サブホスト二郎")).toBeVisible();
+  await page.getByRole("listitem").filter({ hasText: "合成 スタッフ一郎" }).getByRole("button", { name: "外す" }).click();
+  await expect(page.getByText("合成 スタッフ一郎")).toHaveCount(0);
+  await expect(page.getByText("合成 スタッフ二郎")).toBeVisible();
   await noOverflow(page);
 });
 
@@ -113,16 +113,16 @@ test("cohost preserves edits across a version conflict and persists content and 
   });
   await page.goto("/host/auth/mock-login?mock=cohost");
   await page.goto(`/host/experiences/${PAGE}?providerId=${PROVIDER}`);
-  await page.getByLabel("題名").fill("サブホストが編集中の合成題名");
+  await page.getByLabel("題名").fill("スタッフが編集中の合成題名");
   await page.getByLabel("定員").first().fill("8");
   await page.getByLabel("休みの日").first().fill("2026-11-10\n2026-11-17");
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("alert").filter({ hasText: "入力は保持しています" })).toBeVisible();
-  await expect(page.getByLabel("題名")).toHaveValue("サブホストが編集中の合成題名");
+  await expect(page.getByLabel("題名")).toHaveValue("スタッフが編集中の合成題名");
   await expect(page.getByLabel("定員").first()).toHaveValue("8");
   await page.getByRole("button", { name: "最新の保存内容を読む" }).click();
   await expect(page.getByText("同じ項目が変更されています")).toBeVisible();
-  await expect(page.getByLabel("題名")).toHaveValue("サブホストが編集中の合成題名");
+  await expect(page.getByLabel("題名")).toHaveValue("スタッフが編集中の合成題名");
   await page.getByRole("button", { name: "競合項目は自分の入力を残す" }).click();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();

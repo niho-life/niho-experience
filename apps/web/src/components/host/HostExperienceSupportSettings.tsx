@@ -138,7 +138,7 @@ export function HostExperienceSupportSettings({ providerId, displayName }: { pro
         {loading ? <p role="status">現在の設定を読み込んでいます…</p> : null}
         {!loading && !hasSaved ? <div role="alert" className="rounded-xl bg-warn-pale p-3 text-sm text-warn"><p>{notice?.text ?? "現在の設定を確認できませんでした。未設定とは扱わず、保存は行いません。"}</p><button type="button" className={`${consoleButtonClass("secondary")} mt-3`} onClick={refresh}>もう一度読み込む</button></div> : null}
         {hasSaved ? <>
-          {!currentConsent ? <p className="mb-3 rounded-xl bg-warn-pale p-3 text-sm font-bold text-warn">この提供者のExperience予約には現在の同意がありません。以前の設定や過去の予約には同意を補いません。ONまたはOFFを選び、現在の条件を確認してください。</p> : null}
+          {!currentConsent ? <p className="mb-3 rounded-xl bg-warn-pale p-3 text-sm font-bold text-warn">このホストのExperience予約には現在の同意がありません。以前の設定や過去の予約には同意を補いません。ONまたはOFFを選び、現在の条件を確認してください。</p> : null}
           <FieldRow label="利用設定" labelId="experience-support-choice">
             <div role="radiogroup" aria-labelledby="experience-support-choice" className="grid gap-2 sm:grid-cols-2">
               {[false, true].map((value) => <label key={String(value)} className={`relative flex min-h-12 items-center rounded-xl border px-3 py-2 font-extrabold ${choice === value ? "border-ink bg-sand" : "border-line-strong bg-canvas"}`}>

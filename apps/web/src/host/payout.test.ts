@@ -84,7 +84,7 @@ describe("審査を申請", () => {
     expect(reviewRow({ ...ready, role: "EDITOR" })).toEqual({ kind: "note", text: "審査の申請はオーナーが行います。" });
     expect(reviewRow({ ...ready, role: null })).toEqual({ kind: "note", text: "審査の申請はオーナーが行います。" });
     expect(reviewRow({ ...ready, reviewStatus: "REQUESTED" })).toEqual({ kind: "note", text: "NIHO が確認しています。" });
-    expect(reviewRow({ ...ready, reviewStatus: "SUSPENDED" })).toMatchObject({ kind: "note" });
+    expect(reviewRow({ ...ready, reviewStatus: "SUSPENDED" })).toEqual({ kind: "note", text: "ホスト情報を直して保存すると、NIHO がもう一度審査します。" });
     expect(reviewRow({ ...ready, reviewStatus: "APPROVED" })).toBeNull();
     expect(reviewRow({ ...ready, reviewStatus: null })).toBeNull();
   });

@@ -104,14 +104,14 @@ async function signIn(page: Page): Promise<Backend> {
   return backend;
 }
 
-const list = (page: Page) => page.getByRole("region", { name: "提供者の一覧" });
+const list = (page: Page) => page.getByRole("region", { name: "ホストの一覧" });
 const rowOf = (page: Page, text: string) => list(page).getByRole("link").filter({ hasText: text });
 
 test("the list: a row per provider, a pill only for an exception, each a link", async ({ page }) => {
   await signIn(page);
   await page.goto("/admin/products");
-  await expect(page.getByRole("heading", { level: 1, name: "提供者" })).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "管理メニュー" }).getByRole("link", { name: "提供者", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByRole("heading", { level: 1, name: "体験・掲載管理" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "管理メニュー" }).getByRole("link", { name: "体験・掲載管理", exact: true })).toHaveAttribute("aria-current", "page");
   const kitchen = rowOf(page, "サンプルの台所");
   await expect(kitchen).toHaveAttribute("href", `/admin/products/${KITCHEN}`);
   await expect(kitchen).toContainText("サンプル販売者");
@@ -131,16 +131,16 @@ test("registering: a dialog, the consent, then the provider's own page", async (
   await page.goto("/admin/products");
   await page.getByRole("button", { name: "登録" }).click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByRole("heading", { name: "提供者を登録" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "ホストを登録" })).toBeVisible();
   const submit = dialog.getByRole("button", { name: "登録", exact: true });
-  const name = dialog.getByRole("textbox", { name: "旅行者へ公開する提供者名" });
+  const name = dialog.getByRole("textbox", { name: "旅行者へ公開するホスト名" });
   await expect(name).toBeFocused();
   await expect(name).toHaveAttribute("placeholder", "公開名");
   await name.fill("サンプル新店");
   // Without the consent it cannot be pressed.
   await expect(submit).toBeDisabled();
-  await dialog.getByRole("radiogroup", { name: "提供者の種別" }).getByText("個人").click();
-  await dialog.getByRole("checkbox", { name: "事務局が、提供者からこの公開名でExperienceサイトへ掲載する承諾を得ていることを確認しました。" }).check();
+  await dialog.getByRole("radiogroup", { name: "ホストの種別" }).getByText("個人").click();
+  await dialog.getByRole("checkbox", { name: "事務局が、ホストからこの公開名でExperienceサイトへ掲載する承諾を得ていることを確認しました。" }).check();
   await expect(submit).toBeEnabled();
   await submit.click();
   await page.waitForURL(new RegExp(`/admin/products/${NEW_ID}$`));
@@ -153,18 +153,18 @@ test("the provider's page: saving the public information needs the consent again
   await page.goto(`/admin/products/${KITCHEN}`);
   await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "公開情報" })).toBeVisible();
-  const consent = page.getByRole("checkbox", { name: "事務局が、この公開名と種別で掲載する提供者の承諾を確認しました。" });
+  const consent = page.getByRole("checkbox", { name: "事務局が、この公開名と種別で掲載するホストの承諾を確認しました。" });
   const save = page.getByRole("button", { name: "保存", exact: true });
   await expect(save).toBeDisabled();
   await consent.check();
   await expect(save).toBeEnabled();
   // Changing the name takes the consent back.
-  await page.getByRole("textbox", { name: "旅行者へ公開する提供者名" }).fill("サンプルの台所 本店");
+  await page.getByRole("textbox", { name: "旅行者へ公開するホスト名" }).fill("サンプルの台所 本店");
   await expect(consent).not.toBeChecked();
   await expect(save).toBeDisabled();
   await consent.check();
   await save.click();
-  await expect(page.getByRole("status").filter({ hasText: "公開用の提供者情報と承諾確認を保存しました。" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "公開用のホスト情報と承諾確認を保存しました。" })).toBeVisible();
   expect(backend.puts).toEqual([{ expectedVersion: 2, profile: { publicDisplayName: "サンプルの台所 本店", providerKind: "BUSINESS", consentVersion: CONSENT, publicDisplayNameEn: null, consentConfirmed: true } }]);
   await expect(consent).not.toBeChecked();
   await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 本店" })).toBeVisible();
@@ -178,7 +178,7 @@ test("photos: a dialog to register, and 公開を撤回", async ({ page }) => {
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "写真を登録" })).toBeVisible();
   const submit = dialog.getByRole("button", { name: "登録", exact: true });
-  await dialog.getByRole("radiogroup", { name: "用途" }).getByText("事業者ロゴ").click();
+  await dialog.getByRole("radiogroup", { name: "用途" }).getByText("団体・お店のロゴ").click();
   await dialog.locator('input[type="file"]').setInputFiles({ name: "sample.png", mimeType: "image/png", buffer: PNG });
   await dialog.getByLabel("画像の説明（英語）").fill("Sample logo");
   await dialog.getByLabel("画像の説明（日本語）").fill("サンプルのロゴ");
@@ -186,7 +186,7 @@ test("photos: a dialog to register, and 公開を撤回", async ({ page }) => {
   await dialog.getByRole("checkbox", { name: "事務局が、権利者と写っている方から、この画像を選択した用途でExperienceサイトへ公開する明示的な許諾を得ていることを確認しました。" }).check();
   await expect(submit).toBeEnabled();
   await submit.click();
-  await expect(page.getByRole("status").filter({ hasText: "事業者ロゴを差し替えました。" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "団体・お店のロゴを差し替えました。" })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(backend.uploads).toHaveLength(1);
   const headers = backend.uploads[0]!.headers;
@@ -195,7 +195,7 @@ test("photos: a dialog to register, and 公開を撤回", async ({ page }) => {
   expect(headers["x-experience-provider-profile-consent-version"]).toBe(CONSENT);
   expect(headers["x-experience-provider-media-version"]).toBe("1");
   expect(headers["x-experience-media-placement"]).toBe("BUSINESS_LOGO");
-  await expect(page.getByText("事業者ロゴ", { exact: true })).toBeVisible();
+  await expect(page.getByText("団体・お店のロゴ", { exact: true })).toBeVisible();
   await expect(page.getByText("サンプルのロゴ")).toBeVisible();
 
   await page.getByRole("button", { name: "公開を撤回" }).click();
@@ -217,7 +217,7 @@ test("a provider without a seller shows 販売者なし instead of the experienc
   await expect(page.getByRole("button", { name: "写真", exact: true })).toBeDisabled();
 });
 
-test("on a phone the provider's page has a 提供者 band and no tabs; nothing scrolls sideways", async ({ page }, testInfo) => {
+test("on a phone the provider's page has a ホスト band and no tabs; nothing scrolls sideways", async ({ page }, testInfo) => {
   await signIn(page);
   await page.goto("/admin/products");
   const overflowList = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -229,12 +229,12 @@ test("on a phone the provider's page has a 提供者 band and no tabs; nothing s
   const menu = page.getByRole("navigation", { name: "管理メニュー" });
   if (testInfo.project.name.includes("mobile")) {
     await expect(menu).toHaveCount(0);
-    const back = page.getByRole("link", { name: "提供者へ戻る" });
+    const back = page.getByRole("link", { name: "体験・掲載管理へ戻る" });
     await expect(back).toHaveAttribute("href", "/admin/products");
     await back.click();
     await page.waitForURL(/\/admin\/products$/);
-    await expect(menu.getByRole("link", { name: "提供者", exact: true })).toBeVisible();
+    await expect(menu.getByRole("link", { name: "体験・掲載管理", exact: true })).toBeVisible();
   } else {
-    await expect(menu.getByRole("link", { name: "提供者", exact: true })).toHaveAttribute("aria-current", "page");
+    await expect(menu.getByRole("link", { name: "体験・掲載管理", exact: true })).toHaveAttribute("aria-current", "page");
   }
 });

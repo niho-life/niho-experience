@@ -158,7 +158,7 @@ const PLANNING = `個人・少人数 ${from("planningFeePersonalFrom")}／団体
 const SHARED_FEES: readonly GuideFee[] = [
   { label: "はじめのご相談", value: FREE },
   { label: "企画と調整", value: PLANNING },
-  { label: "担い手への謝礼・会場・食事", value: "内容に応じて、お見積りに入れます" },
+  { label: "ホストへの謝礼・会場・食事", value: "内容に応じて、お見積りに入れます" },
   { label: "当日の立ち会い", value: "必要なときに、お見積りに含めます" },
 ];
 
@@ -213,7 +213,7 @@ export const BUSINESS_GUIDE: GroupGuide = {
     { title: "相談を送る", body: "フォームから。決まっていないことは空欄のままで大丈夫です。" },
     { title: "お話をうかがう", body: `電話などで、${n("freeConsultMinutes")}ほど。ここまでは無料です。` },
     { title: "内容と料金をご案内", body: "企画や調整が必要なときは、内容とお見積りをお送りします。進めるかどうかは、それを見て決めてください。" },
-    { title: "当日まで", body: "担い手との調整とお支払いの窓口は、事務局がまとめて担当します。" },
+    { title: "当日まで", body: "ホストとの調整とお支払いの窓口は、事務局がまとめて担当します。" },
   ],
   feesTitle: "料金の考え方",
   fees: [

@@ -704,7 +704,7 @@ export function HostPublicationWorkspace({
   async function createProduct(event: React.FormEvent) {
     event.preventDefault(); if (busy || !slug.trim() || !title.trim() || asPublicationPrice(unitAmount) === null) return;
     if (adminDraft && createManagedSales && !managedDraftReady) {
-      setError("完全代行の受付方法と、提供者との書面での合意を確認してください。");
+      setError("完全代行の受付方法と、ホストとの書面での合意を確認してください。");
       return;
     }
     const faqProblem = publicationContentFaqProblem(content);
@@ -860,7 +860,7 @@ export function HostPublicationWorkspace({
       // 迎える人 has its own optimistic contract. It is saved after the product and classification; a failure keeps its live choices.
       const memberSelectionFailed = !classificationFailed && memberSelectionDirty ? !(await memberSelection.save()) : false;
       if (classificationFailed) setError("分類を保存できませんでした。ほかの変更は保存しています。時間をおいて、もう一度保存してください。");
-      else if (memberSelectionFailed) setError("迎える人以外の変更は保存しました。迎える人の選択は保持しています。内容を確かめて、もう一度保存してください。");
+      else if (memberSelectionFailed) setError("体験に出すメンバー以外の変更は保存しました。メンバーの選択は保持しています。内容を確かめて、もう一度保存してください。");
       else if (publicationUpdated) setNotice("保存しました。掲載内容も更新しました。");
       else if (termsDirty && !saleTerms) setNotice("原稿・写真を保存しました。料金・取消条件は入力途中のため、まだ保存されていません。");
       else if (saved.publicationNeedsUpdate) setNotice("下書きを保存しました。掲載中の内容は維持されています。公開条件を整えると変更を反映できます。");
@@ -1291,7 +1291,7 @@ export function HostPublicationWorkspace({
       <legend className="px-1 font-extrabold">販売方式</legend>
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" checked={createManagedSales} disabled={!managedSalesAvailable} onChange={(event) => setCreateManagedSales(event.target.checked)} className="mt-1" />
-        <span><strong>この体験をNIHO完全代行（20%）で販売する</strong><br />NIHO名義で決済し、提供者の口座登録は不要です。</span>
+        <span><strong>この体験をNIHO完全代行（20%）で販売する</strong><br />NIHO名義で決済し、ホストの受取口座登録は不要です。</span>
       </label>
       {createManagedSales ? <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-sm font-bold sm:col-span-2">
@@ -1313,7 +1313,7 @@ export function HostPublicationWorkspace({
         <label className="flex items-start gap-2 text-sm font-bold sm:col-span-2">
           <input type="checkbox" className="mt-1" checked={createManagedAgreementConfirmed}
             onChange={(event) => setCreateManagedAgreementConfirmed(event.target.checked)} />
-          提供者に書面・メッセージで条件を明示し、合意を確認しました。
+          ホストに書面・メッセージで条件を明示し、合意を確認しました。
         </label>
       </div> : null}
       {!managedSalesAvailable ? <p className="text-sm text-amber-900">完全代行の決済設定が揃うと選択できます。</p> : null}
@@ -1665,11 +1665,11 @@ export function HostPublicationWorkspace({
     </div>;
 
     const hostSection = <section id="publication-host" className={sectionClass} aria-labelledby="publication-host-title">
-      <h2 id="publication-host-title" className={headingClass}>迎える人{tag("optional")}<HostInfoTip label="迎える人">販売者表示と、この体験を迎えるメンバーの選択です。ホスト共通の写真・ロゴはプロフィールで設定します。</HostInfoTip></h2>
+      <h2 id="publication-host-title" className={headingClass}>体験に出すメンバー{tag("optional")}<HostInfoTip label="体験に出すメンバー">販売者表示と、体験に出すメンバーの選択です。ホスト共通の写真・ロゴはプロフィールで設定します。</HostInfoTip></h2>
       <p className="text-sm text-ink-soft">販売者表示: <span className="font-bold text-ink">{product.sellerDisplayName || "未設定"}</span></p>
       {membersProviderId ? <div className="mt-4"><ProductMemberSelection model={memberSelection} providerId={membersProviderId} disabled={busy || !!conflictProduct} /></div> : null}
-      <p className="mt-3 text-sm text-ink-soft">ホストの写真・ロゴはプロフィールで編集できます。</p>
-      <Link href={page("/host/profile")} className={`${consoleButtonClass("secondary", "sm")} mt-2 inline-flex`}>ホストの写真・ロゴを編集</Link>
+      <p className="mt-3 text-sm text-ink-soft">ホストのプロフィールは設定で編集できます。</p>
+      <Link href={page("/host/profile")} className={`${consoleButtonClass("secondary", "sm")} mt-2 inline-flex`}>ホストのプロフィールを編集</Link>
     </section>;
 
     const pageTab = <>

@@ -87,13 +87,13 @@ test("a host signs in from /host, switches provider, opens a section and signs o
 
 test("an account without providers sees registration and the normal Spot support entry", async ({ page }) => {
   await signIn(page, "?mock=empty");
-  await expect(page.getByRole("heading", { name: "体験を掲載する場合は提供者登録へ" })).toBeVisible();
-  await expect(page.getByText(/通常拠点のNIHOサポート設定だけを確認する場合、提供者登録は必要ありません。/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "体験を掲載する場合はホスト登録へ" })).toBeVisible();
+  await expect(page.getByText(/個人または団体・お店をホストとして登録する必要があります。通常拠点のNIHOサポート設定だけを確認する場合、ホストの登録は必要ありません。/)).toBeVisible();
   await expect(page.getByRole("link", { name: "NIHOサポート設定" })).toBeVisible();
   await expect(page.locator("summary", { hasText: "提供者" })).toHaveCount(0);
-  await page.getByRole("link", { name: "提供者として登録" }).click();
+  await page.getByRole("link", { name: "ホストとして登録" }).click();
   await page.waitForURL("**/host/register");
-  await expect(page.getByRole("heading", { level: 1, name: "提供者の登録" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "ホストの登録" })).toBeVisible();
 });
 
 test("/host?providerId= is carried through sign-in, and only a valid providerId", async ({ page }) => {
@@ -109,7 +109,7 @@ test("/host?providerId= is carried through sign-in, and only a valid providerId"
   await expectProvider(page, "サンプルの台所");
 
   await page.goto("/host/home?providerId=someone-else");
-  await expect(page.locator("main").getByRole("alert")).toContainText("指定された提供者を開けませんでした");
+  await expect(page.locator("main").getByRole("alert")).toContainText("指定されたホストを開けませんでした");
 });
 
 test("an unusable providerId is not passed to the login", async ({ page }) => {

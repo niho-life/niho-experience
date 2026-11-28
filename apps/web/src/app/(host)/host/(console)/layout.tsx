@@ -33,7 +33,7 @@ function ProvidersProblem({ status }: { status: Exclude<ProvidersLoad["status"],
   }
   return (
     <div role="alert" className="space-y-4">
-      <h1 className={`${HOST_HEADING} text-2xl`}>提供者の情報を読み込めませんでした</h1>
+      <h1 className={`${HOST_HEADING} text-2xl`}>ホストの情報を読み込めませんでした</h1>
       <p className="text-ink-soft">{config.hostAccountsEnabled ? "読み込めませんでした。" : "NIHO に接続できませんでした。"}時間をおいてもう一度お試しください。</p>
       <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>もう一度読み込む</a>
     </div>

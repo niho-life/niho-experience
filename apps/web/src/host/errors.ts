@@ -32,8 +32,8 @@ export function hostFailureMessage(failure: ExperienceHostApiFailure): string {
   if (isKnownReason(failure.reason)) return HOST_ERROR_REASON_TEXT[failure.reason];
   if (failure.status === 400) return HOST_INVALID_INPUT_TEXT;
   if (failure.status === 401) return HOST_SESSION_ENDED_TEXT;
-  if (failure.status === 403) return "この操作をする権限がありません。提供者のオーナーに依頼してください。";
-  if (failure.status === 404) return "提供者が見つかりません。権限が無いか、URL が正しくありません。";
+  if (failure.status === 403) return "この操作をする権限がありません。ホストのオーナーに依頼してください。";
+  if (failure.status === 404) return "ホストが見つかりません。権限が無いか、URL が正しくありません。";
   if (failure.status === 429) return "操作が続いています。少し待ってから、もう一度お試しください。";
   if (failure.status >= 500) return "NIHO で問題が起きました。時間をおいて、もう一度お試しください。";
   return "いまはこの操作ができません。ページを読み込み直してから、もう一度お試しください。";

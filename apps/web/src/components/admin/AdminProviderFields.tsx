@@ -8,7 +8,7 @@ export type ProviderKindValue = "PERSON" | "BUSINESS" | "";
 const OPTIONS: { value: ProviderKindValue; label: string }[] = [
   { value: "", label: "未指定" },
   { value: "PERSON", label: "個人" },
-  { value: "BUSINESS", label: "事業者・団体" },
+  { value: "BUSINESS", label: "団体・お店" },
 ];
 
 /** A segmented choice in the host's KindSegment look (a controlled radio group). */
@@ -40,7 +40,7 @@ export function SegmentToggle<T extends string>({ label, options, value, disable
 }
 
 export function ProviderKindToggle({ value, disabled, onChange }: { value: ProviderKindValue; disabled?: boolean; onChange: (value: ProviderKindValue) => void }) {
-  return <SegmentToggle label="提供者の種別" options={OPTIONS} value={value} disabled={disabled} onChange={onChange} />;
+  return <SegmentToggle label="ホストの種別" options={OPTIONS} value={value} disabled={disabled} onChange={onChange} />;
 }
 
 /** 承諾の checkbox: the sentence is the confirmation itself, so each caller passes it unchanged. */

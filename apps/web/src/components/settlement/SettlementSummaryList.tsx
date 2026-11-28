@@ -20,12 +20,12 @@ export function SettlementSummaryList({ items, heading = "決済費用の精算"
         const status = statusLabel(item);
         return <li key={`${item.providerId}:${item.publicBookingId}`} className="min-w-0 rounded-xl border border-line p-3">
           <div className="flex flex-wrap items-start justify-between gap-2">
-            <div className="min-w-0"><p className="break-all text-sm font-extrabold">予約 {item.publicBookingId}</p>{provider ? <p className="text-xs text-muted">提供者 {item.providerId}</p> : null}</div>
+            <div className="min-w-0"><p className="break-all text-sm font-extrabold">予約 {item.publicBookingId}</p>{provider ? <p className="text-xs text-muted">ホスト {item.providerId}</p> : null}</div>
             <span className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${status.style}`}>{status.label}</span>
           </div>
           <p className="mt-2 text-sm text-ink-soft">支払額 {yen(item.currency, item.grossAmount)} · 合計料率 {item.feeRateBasisPoints / 100}% · 手数料見込 {yen(item.currency, item.estimatedPlatformFee)}</p>
           <p className="mt-1 text-sm text-ink-soft">
-            {item.actualProcessingFee === null ? "決済費用 実費照合待ち" : `決済費用 実費 ${yen(item.currency, item.actualProcessingFee)}${item.processingFeePayer === "ACCOUNT" ? "（提供者口座負担・NIHO補填対象）" : item.processingFeePayer === "APPLICATION" ? "（NIHO負担）" : "（負担者確認中）"}`}
+            {item.actualProcessingFee === null ? "決済費用 実費照合待ち" : `決済費用 実費 ${yen(item.currency, item.actualProcessingFee)}${item.processingFeePayer === "ACCOUNT" ? "（ホストの受取口座負担・NIHO補填対象）" : item.processingFeePayer === "APPLICATION" ? "（NIHO負担）" : "（負担者確認中）"}`}
             {item.successfulRefundAmount === null ? " · 返金照合待ち" : ` · 成功返金 ${yen(item.currency, item.successfulRefundAmount)}`}
             {item.pendingRefundAmount ? ` · 返金処理中 ${yen(item.currency, item.pendingRefundAmount)}` : ""}
             {item.failedRefundCount ? ` · 未解決の失敗返金 ${item.failedRefundCount}件` : ""}

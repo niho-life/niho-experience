@@ -152,7 +152,7 @@ describe("live editor meeting point", () => {
     expect(mine.draft).toEqual(local);
     expect(mergeLiveMeeting(base, local, remote, "remote").draft).toEqual(remote);
     expect(conflictValueText(mine.conflict!.local)).toBe("この体験だけ別の場所: （合成）自分 / （合成）サンプル町 1 丁目");
-    expect(conflictValueText(mergeLiveMeeting(override(), inherit(), override({ address: "（合成）別" })).conflict!.local)).toBe("提供者の既定を使う");
+    expect(conflictValueText(mergeLiveMeeting(override(), inherit(), override({ address: "（合成）別" })).conflict!.local)).toBe("ホストの既定を使う");
   });
   describe("photo order", () => {
     const withPhotos = (keys: string[]): ExperienceProviderPageDetail => { const value = page(); value.photos = keys.map((key) => ({ objectKey: key, url: `https://images.example.test/${key}` })); value.photoAlts = keys.map((key) => `${key}の説明`); return value; };
