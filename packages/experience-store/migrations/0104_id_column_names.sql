@@ -23,28 +23,30 @@ BEGIN
   FOR pair_index IN 0..(TG_NARGS / 2) - 1 LOOP
     old_column := TG_ARGV[pair_index * 2];
     new_column := TG_ARGV[pair_index * 2 + 1];
-    old_value := current_row -> old_column;
-    new_value := current_row -> new_column;
+    -- to_jsonb(record) represents SQL NULL as JSONB `null`; normalize it back to SQL NULL
+    -- so old-only/new-only INSERTs and explicit NULL updates can synchronize correctly.
+    old_value := NULLIF(current_row -> old_column, 'null'::jsonb);
+    new_value := NULLIF(current_row -> new_column, 'null'::jsonb);
 
     IF TG_OP = 'INSERT' THEN
       IF old_value IS NOT NULL AND new_value IS NOT NULL AND old_value IS DISTINCT FROM new_value THEN
         RAISE EXCEPTION 'conflicting identity aliases: % and %', old_column, new_column USING ERRCODE = 'check_violation';
       ELSIF old_value IS NULL AND new_value IS NOT NULL THEN
-        current_row := jsonb_set(current_row, ARRAY[old_column], new_value, true);
+        current_row := jsonb_set(current_row, ARRAY[old_column], COALESCE(new_value, 'null'::jsonb), true);
       ELSIF new_value IS NULL AND old_value IS NOT NULL THEN
-        current_row := jsonb_set(current_row, ARRAY[new_column], old_value, true);
+        current_row := jsonb_set(current_row, ARRAY[new_column], COALESCE(old_value, 'null'::jsonb), true);
       END IF;
     ELSE
-      old_before := previous_row -> old_column;
-      new_before := previous_row -> new_column;
+      old_before := NULLIF(previous_row -> old_column, 'null'::jsonb);
+      new_before := NULLIF(previous_row -> new_column, 'null'::jsonb);
       IF old_value IS DISTINCT FROM old_before AND new_value IS DISTINCT FROM new_before THEN
         IF old_value IS DISTINCT FROM new_value THEN
           RAISE EXCEPTION 'conflicting identity aliases: % and %', old_column, new_column USING ERRCODE = 'check_violation';
         END IF;
       ELSIF old_value IS DISTINCT FROM old_before THEN
-        current_row := jsonb_set(current_row, ARRAY[new_column], old_value, true);
+        current_row := jsonb_set(current_row, ARRAY[new_column], COALESCE(old_value, 'null'::jsonb), true);
       ELSIF new_value IS DISTINCT FROM new_before THEN
-        current_row := jsonb_set(current_row, ARRAY[old_column], new_value, true);
+        current_row := jsonb_set(current_row, ARRAY[old_column], COALESCE(new_value, 'null'::jsonb), true);
       END IF;
     END IF;
   END LOOP;

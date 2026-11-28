@@ -26,4 +26,6 @@ test("#689 migration, documentation, and rolling-compatibility triggers cover th
   assert.deepEqual(pairs(docPairs), pairs(migrationPairs), "documentation must list every migrated old/new column pair");
   assert.deepEqual(pairs(triggerPairs), pairs(migrationPairs), "compatibility triggers must sync every migrated old/new column pair");
   assert.equal(migrationPairs.some(([table, oldColumn]) => table === "host_account_identities" && oldColumn === "niho_user_id"), false);
+  assert.match(migration, /NULLIF\(current_row -> old_column, 'null'::jsonb\)/, "SQL NULL values must be normalized before alias comparison");
+  assert.match(migration, /NULLIF\(previous_row -> old_column, 'null'::jsonb\)/, "SQL NULL values must be normalized before detecting changed aliases");
 });
