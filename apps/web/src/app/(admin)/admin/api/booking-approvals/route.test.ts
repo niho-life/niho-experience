@@ -81,6 +81,15 @@ describe("managed booking approval Admin BFF", () => {
     expect((await GET(new Request(URL))).status).toBe(401);
   });
 
+  it("closes the legacy approval and payment-link route in the staged two-plan mode", async () => {
+    state.config = { ...state.config, nihoSupportSalesEnabled: true } as typeof state.config;
+    expect((await GET(new Request(URL))).status).toBe(404);
+    expect((await POST(post({ action: "APPROVE", publicBookingId: BOOKING }))).status).toBe(404);
+    expect(state.load).not.toHaveBeenCalled();
+    expect(state.approvals.approve).not.toHaveBeenCalled();
+    expect(state.create).not.toHaveBeenCalled();
+  });
+
   it("lets an Admin reach later requests without exposing guest IDs in the URL", async () => {
     state.approvals.listPending.mockResolvedValueOnce({ requests: [], page: 2, hasNext: false });
     const response = await GET(new Request(`${URL}?page=2`));

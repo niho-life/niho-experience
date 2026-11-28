@@ -2,7 +2,7 @@ import type { Pool } from "pg";
 import { requireHostAccountOwner } from "./agent-sales.ts";
 import { StoreConflictError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { lockProviderInventory } from "./inventory.ts";
-import { readSalesPlanState, type SalesPlanState } from "./managed-sales.ts";
+import { assertLegacyDirectCutoverReady, readSalesPlanState, type SalesPlanState } from "./managed-sales.ts";
 import type { DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
 import type { HostActor } from "./types.ts";
@@ -41,6 +41,7 @@ export interface NihoSupportChoiceInput {
   readonly expectedStateVersion: number | null;
   readonly agreementVersion: string;
   readonly accepted: true;
+  readonly allowLegacyDirectCutover?: true;
   readonly seller: NihoSupportSeller;
 }
 
@@ -123,7 +124,8 @@ export class ProviderNihoSupportSales {
         );
         if ((selling.rowCount ?? 0) > 0) throw new StoreConflictError("Stop taking bookings before choosing the NIHO support plan again.");
       } else if (product.rows[0].seller_niho_account_ref !== null) {
-        throw new StoreConflictError("This product already has a seller.");
+        if (input.allowLegacyDirectCutover !== true) throw new StoreConflictError("This product already has a seller.");
+        await assertLegacyDirectCutoverReady(client, actor.providerId, productId);
       }
 
       const publicProfile = await client.query<DbRow>(

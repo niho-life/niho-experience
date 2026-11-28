@@ -722,7 +722,7 @@ describe("Experience owner product API", () => {
         expect(await read()).toEqual({ agreementVersion: "niho-support-v1", sellerName: "Synthetic NIHO Seller KK", choosable: true, onPlan: false });
         // A product on another plan is not offered the choice.
         mocks.managedSalesGet.mockResolvedValue({ current: { revision: 1, plan: "INDEPENDENT_10", chargeMode: "CONNECT_DIRECT", sellerParty: "PROVIDER", feeBasisPoints: 1000, agreementVersion: "v" }, phase: "ACTIVE", pending: null, transitionCommandId: null, version: 1 });
-        expect(await read()).toMatchObject({ choosable: false, onPlan: false });
+        expect(await read()).toMatchObject({ choosable: true, onPlan: false });
         mocks.config.nihoSupportSalesEnabled = false;
         expect(await read()).toBeNull();
       });

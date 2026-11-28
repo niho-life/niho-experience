@@ -9,7 +9,8 @@ import { readBoundedJson } from "@/lib/read-bounded-json";
 import { agentSalesPlanDto } from "./agent-sales-http";
 import { publicationHostBoundary, publicationHostMutationAllowed } from "./publication-host-boundary";
 import { requestedProviderId } from "./provider-context";
-import { providerNihoSupportSales } from "./store-server";
+import { completeSalesPlanSwitch } from "./sales-plan-switch";
+import { experienceStore, guestHoldReleases, managedExperienceSalesRepository, providerNihoSupportSales } from "./store-server";
 
 /*
  * NIHOサポート 15% を選ぶ (#507, docs/experience-sales-plans.md): the OWNER of any host chooses it for a product. 404 until
@@ -64,14 +65,46 @@ export async function nihoSupportSalesRequest(request: Request, context: Context
   const boundary = await publicationHostBoundary("OWNER", { providerId: requested.providerId, sales: "none" });
   if (!boundary.ok) return boundary.response;
   const { actor } = boundary.value;
-  if (body.agreementVersion !== config.nihoSupportAgreementVersion) return error("CONSENT_OUTDATED", 409);
-
+  const managed = managedExperienceSalesRepository();
   const nihoSupport = providerNihoSupportSales();
-  if (!nihoSupport) return error("UNAVAILABLE", 503);
+  const bookings = experienceStore();
+  const releases = guestHoldReleases();
+  if (!nihoSupport || !managed || !bookings || !releases) return error("UNAVAILABLE", 503);
   try {
+    const state = await managed.get(actor.providerId, productId);
+    const resuming = state?.transitionCommandId === body.commandId
+      && state.pending?.plan === "NIHO_SUPPORT_15" && state.pending.agreementVersion === body.agreementVersion;
+    if (!resuming && body.agreementVersion !== config.nihoSupportAgreementVersion) return error("CONSENT_OUTDATED", 409);
+    const currentSupportTerms = state !== null && state.current.plan === "NIHO_SUPPORT_15"
+      && state.current.agreementVersion === body.agreementVersion
+      && state.current.sellerDisplayName === config.nihoSupportSellerLegalName
+      && state.current.sellerDisclosureUrl === config.nihoSupportSellerPageUrl
+      && state.current.sellerNihoAccountRef === config.nihoSupportSellerRef
+      && state.current.stripeAccountRef === config.nihoSupportPlatformAccountId;
+    if (resuming || (state !== null && !currentSupportTerms)) {
+      if (body.expectedStateVersion === null) return error("VERSION_CONFLICT", 409);
+      const seller = resuming ? {
+        legalSellerName: state!.pending!.sellerDisplayName,
+        commercialTransactionsUrl: state!.pending!.sellerDisclosureUrl,
+        sellerNihoAccountRef: state!.pending!.sellerNihoAccountRef,
+        platformAccountId: state!.pending!.stripeAccountRef,
+      } : {
+        legalSellerName: config.nihoSupportSellerLegalName,
+        commercialTransactionsUrl: config.nihoSupportSellerPageUrl,
+        sellerNihoAccountRef: config.nihoSupportSellerRef,
+        platformAccountId: config.nihoSupportPlatformAccountId,
+      };
+      const transition = await managed.beginOwnerSwitch(actor, productId, {
+        commandId: body.commandId, expectedVersion: body.expectedStateVersion as number, plan: "NIHO_SUPPORT_15",
+        agreementVersion: body.agreementVersion, agreementConfirmedAtUtc: new Date().toISOString(),
+        nihoSupportSeller: seller, requireBookingsStopped: true, allowSamePlanRevision: true,
+      });
+      const completed = await completeSalesPlanSwitch({ repository: managed, bookings, releases }, actor, productId, body.commandId, transition);
+      return noStoreJson({ salesPlan: agentSalesPlanDto(completed.state), switched: completed.switched, replayed: false });
+    }
     const chosen = await nihoSupport.choose(actor, productId, {
       commandId: body.commandId, expectedStateVersion: body.expectedStateVersion as number | null,
-      agreementVersion: body.agreementVersion, accepted: true,
+      agreementVersion: body.agreementVersion, accepted: true, allowLegacyDirectCutover: true,
       seller: {
         legalName: config.nihoSupportSellerLegalName, disclosureUrl: config.nihoSupportSellerPageUrl,
         sellerRef: config.nihoSupportSellerRef, platformAccountId: config.nihoSupportPlatformAccountId,
@@ -81,7 +114,7 @@ export async function nihoSupportSalesRequest(request: Request, context: Context
   } catch (caught) {
     if (caught instanceof StoreAccessDeniedError) return error("FORBIDDEN", 403);
     if (caught instanceof StoreNotFoundError) return error("NOT_FOUND", 404);
-    if (caught instanceof StoreConflictError) return error("VERSION_CONFLICT", 409);
+    if (caught instanceof StoreConflictError) return error(["BOOKINGS_MUST_BE_STOPPED", "LEGACY_BOOKING_HOLD"].includes(caught.message) ? caught.message : "VERSION_CONFLICT", 409);
     if (caught instanceof StoreValidationError) return error("INVALID_INPUT", 422);
     console.error("Experience NIHO support choice failed", { error: caught instanceof Error ? caught.name : typeof caught });
     return error("UNAVAILABLE", 503);

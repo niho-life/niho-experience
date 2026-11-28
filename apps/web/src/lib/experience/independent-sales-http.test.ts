@@ -188,6 +188,32 @@ describe("POST /host/api/products/{productId}/independent-sales", () => {
     expect(mocks.sellers.chooseIndependent).not.toHaveBeenCalled();
   });
 
+  it("switches NIHO support to independent only in the two-plan mode, with booking-stop and NIHO-exit permissions", async () => {
+    Object.assign(mocks.config, { nihoSupportSalesEnabled: true });
+    const support = state(revision({ plan: "NIHO_SUPPORT_15", feeBasisPoints: 1500, chargeMode: "PLATFORM", sellerParty: "NIHO" }));
+    mocks.managed.get.mockResolvedValue(support);
+    mocks.managed.beginOwnerSwitch.mockResolvedValue({ state: { ...support, phase: "RECONCILING", version: 2, transitionCommandId: COMMAND }, openCheckouts: [] });
+    mocks.managed.finalizeSwitch.mockResolvedValue(state(revision({ revision: 2 }), { version: 3 }));
+    const response = await call(body({ expectedStateVersion: 1 }));
+    expect(response.status).toBe(200);
+    expect(mocks.managed.beginOwnerSwitch).toHaveBeenCalledWith(actor, "product-1", expect.objectContaining({
+      plan: "INDEPENDENT_10", requireBookingsStopped: true, requireOwnStripeSeller: true, allowNihoSupportToIndependent: true,
+    }));
+  });
+
+  it("records UNKNOWN and leaves the transition fenced when Stripe times out", async () => {
+    mocks.managed.get.mockResolvedValue(agentState());
+    const begun = agentState({ phase: "EXPIRING_OLD_CHECKOUTS", version: 2, transitionCommandId: COMMAND });
+    mocks.managed.beginOwnerSwitch.mockResolvedValue({ state: begun, openCheckouts: [{ publicBookingId: "bk-1", checkoutSessionRef: "cs_test_1" }] });
+    mocks.bookings.getBooking.mockResolvedValue({ sellerSnapshot: { chargeMode: "PLATFORM" } });
+    mocks.expirePlatform.mockRejectedValueOnce(new Error("synthetic Stripe timeout"));
+    mocks.managed.recordCheckoutOutcome.mockResolvedValue({ ...begun, phase: "RECONCILING", version: 3 });
+    const response = await call(body({ expectedStateVersion: 1 }));
+    expect(response.status).toBe(503);
+    expect(mocks.managed.recordCheckoutOutcome).toHaveBeenCalledWith(actor, "product-1", COMMAND, "cs_test_1", "UNKNOWN");
+    expect(mocks.managed.finalizeSwitch).not.toHaveBeenCalled();
+  });
+
   it("needs the state version it read for a product that has a plan, and maps the switch's refusals", async () => {
     mocks.managed.get.mockResolvedValue(agentState());
     const missing = await call(body({ expectedStateVersion: null }));

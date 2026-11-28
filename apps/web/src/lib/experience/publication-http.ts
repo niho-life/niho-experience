@@ -41,6 +41,7 @@ import { experiencePublicMediaStorage } from "./public-media-storage";
 import { GuideCoverImageError, processGuideCoverImage, readGuideCoverInput } from "@/lib/guide-cover-image";
 import { anthropicTranslator } from "@/lib/translation/anthropic";
 import { EXPERIENCE_MANUSCRIPT_TRANSLATION_MAX_LENGTH, experienceManuscriptToEnglish, experienceManuscriptToJapanese } from "@/lib/translation/prompts";
+import { platformAccountAcceptsCheckout } from "./platform-checkout-readiness";
 
 export type PublicationProductContext = { params: Promise<{ productId: string }> };
 type RecordValue = Record<string, unknown>;
@@ -334,10 +335,14 @@ function nihoSupportSalesOffer(salesPlan: Awaited<ReturnType<NonNullable<ReturnT
   return {
     agreementVersion: config.nihoSupportAgreementVersion,
     sellerName: config.nihoSupportSellerLegalName,
-    // Offered when the product has no plan yet, or is on this plan under another consent version or seller (it is chosen again, with bookings stopped).
-    choosable: salesPlan === null || onPlan,
+    // In #741's staging mode every existing plan can move to this one, after booking is explicitly stopped.
+    choosable: true,
     onPlan,
-    ...(onPlan ? { current: salesPlan.current.agreementVersion === config.nihoSupportAgreementVersion && salesPlan.current.sellerDisplayName === config.nihoSupportSellerLegalName } : {}),
+    ...(onPlan ? { current: salesPlan.current.agreementVersion === config.nihoSupportAgreementVersion
+      && salesPlan.current.sellerDisplayName === config.nihoSupportSellerLegalName
+      && salesPlan.current.sellerDisclosureUrl === config.nihoSupportSellerPageUrl
+      && salesPlan.current.sellerNihoAccountRef === config.nihoSupportSellerRef
+      && salesPlan.current.stripeAccountRef === config.nihoSupportPlatformAccountId } : {}),
   };
 }
 
@@ -349,7 +354,8 @@ async function independentSalesOffer(actor: PublicationHostContext["actor"]) {
   if (!config.hostStandardOnboardingEnabled || !config.hostAccountsEnabled) return null;
   const sellerName = await directSellers()?.ownStripeSellerName(actor.providerId).catch(() => null) ?? null;
   if (sellerName === null) return null;
-  return { agreementVersion: config.hostIndependentSalesAgreementVersion, sellerName };
+  return { agreementVersion: config.hostIndependentSalesAgreementVersion, sellerName,
+    ...(config.nihoSupportSalesEnabled ? { twoPlanMode: true as const } : {}) };
 }
 
 async function providerMediaDto(repository: NonNullable<ReturnType<typeof experiencePublicationRepository>>, actor: PublicationHostContext["actor"]) {
@@ -551,8 +557,10 @@ export async function publicationRequest(request: Request, context: PublicationP
         try {
           if (platformKey && platformAccount === config.nihoSupportPlatformAccountId) {
             const account = await retrievePlatformAccount({ expectedAccountId: platformAccount, platformStripeKey: platformKey });
-            // This path requires a sandbox key at startup. Stripe allows sandbox Checkout even when live charges are disabled.
-            if (account.detailsSubmitted && account.country === "JP" && account.defaultCurrency === "JPY") {
+            if (platformAccountAcceptsCheckout({
+              account, seller: salesPlan!.current, nihoSupportSalesEnabled: config.nihoSupportSalesEnabled,
+              nihoSupportPlatformAccountId: config.nihoSupportPlatformAccountId, platformStripeKey: platformKey,
+            })) {
               accountCheck = { stripeConnectAccountRef: platformAccount, checkedAtUtc: new Date().toISOString() };
             }
           }
@@ -570,7 +578,10 @@ export async function publicationRequest(request: Request, context: PublicationP
         try {
           if (platformKey) {
             const account = await retrievePlatformAccount({ expectedAccountId: platformAccount, platformStripeKey: platformKey });
-            if (account.chargesEnabled && account.detailsSubmitted && account.country === "JP" && account.defaultCurrency === "JPY") {
+            if (platformAccountAcceptsCheckout({
+              account, seller: salesPlan!.current, nihoSupportSalesEnabled: config.nihoSupportSalesEnabled,
+              nihoSupportPlatformAccountId: config.nihoSupportPlatformAccountId, platformStripeKey: platformKey,
+            })) {
               accountCheck = { stripeConnectAccountRef: platformAccount, checkedAtUtc: new Date().toISOString() };
             }
           }

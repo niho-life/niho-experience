@@ -12,8 +12,8 @@ import type { SiteLocale } from "@/lib/localized-content";
 import { englishAlternates, japaneseStaticMetadata } from "@/lib/locale-metadata";
 import { groupInquiryOpen } from "@/lib/group-inquiry-links";
 import { inquiryHref } from "@/lib/group-inquiry-entry";
-import { HOST_PAGE, HOST_PLANS } from "@/lib/ja-service-copy";
-import { HOST_PAGE_EN, HOST_PLANS_EN } from "@/lib/host-text";
+import { HOST_PAGE, HOST_PLANS, HOST_TWO_PLAN_PAGE, HOST_TWO_PLANS } from "@/lib/ja-service-copy";
+import { HOST_PAGE_EN, HOST_PLANS_EN, HOST_TWO_PLAN_PAGE_EN, HOST_TWO_PLANS_EN } from "@/lib/host-text";
 import type { HostPageContentCopy, HostPlanCopy } from "@/lib/ja-service-copy";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -46,7 +46,7 @@ export async function hostConsoleEntry(query: SearchParams): Promise<{ loginHref
 function HostPlans({ plans, copy }: { plans: readonly HostPlanCopy[]; copy: HostPageContentCopy }) {
   return <section aria-labelledby="host-plans-heading" className="py-6">
     <h2 id="host-plans-heading" className="text-[1.5rem]">{copy.plansTitle}</h2>
-    <div className="mt-5 grid gap-4 md:grid-cols-3">
+    <div className={`mt-5 grid gap-4 ${plans.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
       {plans.map((plan) => <article key={plan.id} className={`flex flex-col rounded-[18px] border bg-white p-5 ${plan.highlight ? "border-moss" : "border-line"}`}>
         <h3 className="text-[1.25rem] leading-snug">{plan.name}</h3>
         <p className="mt-1"><b className="text-[1.5rem]">{plan.rate}</b> <small className="text-ink-soft">{copy.rateLabel}</small></p>
@@ -87,8 +87,9 @@ function HostStepsAndQuestions({ copy }: { copy: HostPageContentCopy }) {
 
 /** One page structure for both languages; the Japanese plan and fee terms are also shown in English. */
 export async function HostPageContent({ searchParams, locale }: { searchParams: Promise<SearchParams>; locale: SiteLocale }) {
-  const copy = locale === "ja" ? HOST_PAGE : HOST_PAGE_EN;
-  const plans = locale === "ja" ? HOST_PLANS : HOST_PLANS_EN;
+  const [copy, plans] = config.nihoSupportSalesEnabled
+    ? locale === "ja" ? [HOST_TWO_PLAN_PAGE, HOST_TWO_PLANS] : [HOST_TWO_PLAN_PAGE_EN, HOST_TWO_PLANS_EN]
+    : locale === "ja" ? [HOST_PAGE, HOST_PLANS] : [HOST_PAGE_EN, HOST_PLANS_EN];
   const consoleEntry = await hostConsoleEntry(await searchParams);
   const nihoProviderUrl = safeNihoProviderUrl(config.nihoHostStartUrl, config.nihoWebOrigin);
   const managementUrl = consoleEntry ? null : nihoProviderUrl;

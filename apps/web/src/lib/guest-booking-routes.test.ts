@@ -276,6 +276,46 @@ describe("POST /api/public/experiences/[slug]/checkout", () => {
     expect(state.repository?.startGuestBooking).toHaveBeenLastCalledWith(expect.objectContaining({ agentSalesEnabled: false, managedSalesEnabled: true }));
   });
 
+  it("uses the staged NIHO support sandbox exception at Checkout, without opening it to live keys or legacy plans (#741)", async () => {
+    const supportStart = (plan: "NIHO_SUPPORT_15" | "MANAGED_20" = "NIHO_SUPPORT_15") => {
+      const base = started();
+      const support = plan === "NIHO_SUPPORT_15";
+      return {
+        ...base, stripeConnectAccountRef: "acct_PlatformSample1",
+        booking: {
+          ...base.booking,
+          pricingSnapshot: { ...base.booking.pricingSnapshot, platformFee: { supportEnabled: true, basisPoints: support ? 1500 : 2000, amount: support ? 1200 : 1600, salesPlan: plan } },
+          sellerSnapshot: {
+            ...base.booking.sellerSnapshot, stripeConnectAccountRef: "acct_PlatformSample1", chargeMode: "PLATFORM" as const, salesPlan: plan, salesPlanRevision: 1,
+            feeBasisPoints: support ? 1500 : 2000, sellerParty: "NIHO" as const,
+          },
+        },
+      };
+    };
+    state.config = {
+      ...state.config, nihoSupportSalesEnabled: true, nihoSupportPlatformAccountId: "acct_PlatformSample1",
+    } as typeof state.config;
+    vi.stubEnv("EXPERIENCE_STRIPE_PLATFORM_WEBHOOK_SECRET", "whsec_sample");
+    state.stripeAccountCurrent!.mockResolvedValue({
+      id: "acct_PlatformSample1", country: "JP", default_currency: "jpy", charges_enabled: false, details_submitted: true,
+    });
+    state.repository!.publicBookingTerms!.mockResolvedValue({ conditionsVersion: null, offers: [], salesPlan: "NIHO_SUPPORT_15" });
+    state.repository!.startGuestBooking!.mockResolvedValue(supportStart());
+
+    expect((await checkout(post({ ...CHECKOUT, salesPlanRevision: 1 }), slugParams())).status).toBe(201);
+    expect(state.stripeCreate).toHaveBeenCalledTimes(1);
+    expect(state.repository?.startGuestBooking).toHaveBeenLastCalledWith(expect.objectContaining({ nihoSupportSalesEnabled: true }));
+
+    vi.stubEnv("EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY", "sk_live_synthetic");
+    expect((await checkout(post({ ...CHECKOUT, salesPlanRevision: 1 }), slugParams())).status).toBe(409);
+    expect(state.stripeCreate).toHaveBeenCalledTimes(1);
+
+    vi.stubEnv("EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY", "sk_test_sample");
+    state.repository!.publicBookingTerms!.mockResolvedValue({ conditionsVersion: null, offers: [], salesPlan: "MANAGED_20" });
+    expect((await checkout(post({ ...CHECKOUT, salesPlanRevision: 1 }), slugParams())).status).toBe(404);
+    expect(state.stripeCreate).toHaveBeenCalledTimes(1);
+  });
+
   it("returns only the local request receipt for APPROVAL and makes no Stripe call", async () => {
     const base = started({}, 24 * 60);
     state.repository!.startGuestBooking!.mockResolvedValueOnce({

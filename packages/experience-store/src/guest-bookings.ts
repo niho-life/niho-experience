@@ -255,6 +255,8 @@ export interface PublicBookingTerms {
   readonly conditionsVersion: string | null;
   /** Required on checkout for products with explicit sales-plan versions; absent for legacy products. */
   readonly salesPlanRevision?: number;
+  /** Internal route gate; public projections deliberately omit it. */
+  readonly salesPlan?: ExperienceSalesPlan;
 }
 
 export type PublicOccurrenceReason = "CUTOFF" | "FULL" | "UNAVAILABLE";
@@ -1834,6 +1836,7 @@ export class GuestBookingRepository {
       offers: rules.map((stored) => offerFor(sellable, stored)),
       conditionsVersion: sellable.terms.conditionsVersion,
       ...(sellable.product.salesPlanRevision === undefined ? {} : { salesPlanRevision: sellable.product.salesPlanRevision }),
+      ...(sellable.product.salesPlan === undefined ? {} : { salesPlan: sellable.product.salesPlan }),
     };
   }
 
@@ -2288,7 +2291,7 @@ export class GuestBookingRepository {
    * Records the Stripe Checkout Session of a held guest booking, once. The same session again changes
    * nothing; another session, or a booking that is no longer an active hold, is a StoreConflictError.
    */
-  async attachCheckoutSession(publicBookingId: string, sessionRef: string): Promise<void> {
+  async attachCheckoutSession(publicBookingId: string, sessionRef: string, requireOpenPublication = false): Promise<void> {
     if (typeof publicBookingId !== "string" || !UUID.test(publicBookingId)) throw new StoreValidationError("publicBookingId must be a UUID.");
     if (typeof sessionRef !== "string" || !SESSION_REF.test(sessionRef)) throw new StoreValidationError("sessionRef is invalid.");
     const located = await this.#pool.query<DbRow>("SELECT provider_id FROM bookings WHERE public_booking_id=$1::uuid", [publicBookingId]);
@@ -2310,6 +2313,7 @@ export class GuestBookingRepository {
       const seller = row.seller_snapshot as Record<string, unknown>;
       const managedApproval = seller.chargeMode === "PLATFORM" && seller.salesPlan === "MANAGED_20"
         && seller.acceptanceMode === "APPROVAL";
+      if (requireOpenPublication) await assertManagedBookingPublicationOpen(client, providerId, String(row.product_id));
       if (row.checkout_session_ref === sessionRef) {
         if (managedApproval && row.status === "HOLD" && row.hold_active === true && row.approval_status === "APPROVED") {
           await enqueueManagedPaymentReady(client, { providerId, publicBookingId });

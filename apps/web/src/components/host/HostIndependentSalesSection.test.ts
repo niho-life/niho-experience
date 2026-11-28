@@ -60,6 +60,18 @@ describe("the 独立 10% section of 料金・予約", () => {
     expect(html(managed)).toBe("");
   });
 
+  it("offers only the two current choices in two-plan mode and requires booking to stop before switching", () => {
+    const twoPlan = { ...offer, twoPlanMode: true as const };
+    const managed = product({ independentSales: twoPlan, bookingOpen: true, salesPlan: plan({ plan: "MANAGED_20", chargeMode: "PLATFORM", sellerParty: "NIHO" }) });
+    expect(independentSalesAction(managed)).toBe("switch");
+    const markup = html(managed, { accepted: true });
+    expect(words(markup)).toContain("予約受付を止める");
+    expect(markup).toContain("disabled");
+    const outdated = product({ independentSales: twoPlan, salesPlan: plan({ plan: "INDEPENDENT_10", chargeMode: "CONNECT_DIRECT", agreementVersion: "independent-sales-v0" }) });
+    expect(independentSalesAction(outdated)).toBe("reconsent");
+    expect(words(html(outdated, { accepted: true }))).toContain("新しい条件に同意する");
+  });
+
   it("offers to resume a switch to 独立 10% that stopped half way, with no new consent, and not for another pending plan", () => {
     const stopped = product({ salesPlan: { ...plan({}, "RECONCILING"), pending: { plan: "INDEPENDENT_10", agreementVersion: "independent-sales-v1" }, transitionCommandId: "cmd-1" } });
     expect(independentSalesAction(stopped)).toBe("resume");
