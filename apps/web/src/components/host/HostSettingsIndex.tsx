@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { HostProviderRole } from "@/lib/host/providers";
 import { hostSettingsIndexGroups, hostSettingsSectionFromHash } from "@/lib/host/settings-navigation";
-import { HOST_SURFACE } from "./host-ui";
 import { HostIcon } from "./HostIcon";
 
 export function HostSettingsIndex({ providerId, role, articlesEnabled }: {
@@ -27,12 +26,12 @@ export function HostSettingsIndex({ providerId, role, articlesEnabled }: {
   return (
     <div className="grid gap-3.5">
       {groups.map((group) => (
-        <section key={group.label} aria-labelledby={`settings-index-${group.label}`} className={`${HOST_SURFACE} overflow-hidden`}>
-          <h2 id={`settings-index-${group.label}`} className="px-4 pt-4 pb-2 text-[0.78125rem] font-extrabold text-ink-soft md:px-5">{group.label}</h2>
-          <ul className="divide-y divide-line">
+        <section key={group.label} aria-labelledby={`settings-index-${group.label}`} className="md:grid md:grid-cols-[168px_minmax(0,1fr)] md:gap-4">
+          <h2 id={`settings-index-${group.label}`} className="pb-2 pt-3 text-sm font-extrabold text-ink-soft">{group.label}</h2>
+          <ul className="divide-y divide-line border-y border-line">
             {group.items.map((item) => (
               <li key={item.label}>
-                <Link href={item.href} className="flex min-h-[64px] items-center gap-3 px-4 py-3 hover:bg-sand md:px-5">
+                <Link href={item.href} className="flex min-h-[64px] items-center gap-3 px-2 py-3 hover:bg-sand">
                   <span className="min-w-0 flex-1">
                     <span className="block font-extrabold">{item.label}</span>
                     <span className="block text-[0.78125rem] leading-normal text-muted">{item.description}</span>

@@ -23,18 +23,21 @@ describe("host settings navigation", () => {
     const options = { providerId: "provider-one", articlesEnabled: true };
     const rows = (role: "OWNER" | "EDITOR" | "COHOST" | "VIEWER") => hostSettingsIndexGroups({ ...options, role }).map((group) => [group.label, group.items.map((item) => item.label)]);
     expect(rows("OWNER")).toEqual([
-      ["掲載", ["提供者情報", "ホスト紹介"]],
-      ["販売", ["販売者表示", "受取口座", "NIHOサポート"]],
-      ["運営", ["カレンダー連携", "集合案内", "通知の種類", "メンバー", "記事連携"]],
+      ["旅行者に見せる", ["プロフィール", "販売者表示"]],
+      ["お金", ["受取口座", "NIHOサポート"]],
+      ["運営", ["メンバー", "カレンダー連携", "集合案内", "通知の種類", "記事連携"]],
     ]);
     expect(rows("EDITOR")).toEqual([
-      ["掲載", ["提供者情報"]],
-      ["販売", ["NIHOサポート"]],
+      ["旅行者に見せる", ["プロフィール"]],
+      ["お金", ["NIHOサポート"]],
       ["運営", ["カレンダー連携", "集合案内", "通知の種類"]],
     ]);
-    for (const role of ["COHOST", "VIEWER"] as const) {
-      expect(rows(role), role).toEqual([["販売", ["NIHOサポート"]], ["運営", ["カレンダー連携", "通知の種類"]]]);
-    }
+    expect(rows("COHOST")).toEqual([
+      ["旅行者に見せる", ["プロフィール"]],
+      ["お金", ["NIHOサポート"]],
+      ["運営", ["カレンダー連携", "通知の種類"]],
+    ]);
+    expect(rows("VIEWER")).toEqual([["お金", ["NIHOサポート"]], ["運営", ["カレンダー連携", "通知の種類"]]]);
     expect(hostSettingsIndexGroups({ ...options, role: "OWNER", articlesEnabled: false }).flatMap((group) => group.items.map((item) => item.label))).not.toContain("記事連携");
     // The person's own settings and the team are not in the provider's list.
     const all = hostSettingsIndexGroups({ ...options, role: "OWNER" }).flatMap((group) => group.items.map((item) => item.label));

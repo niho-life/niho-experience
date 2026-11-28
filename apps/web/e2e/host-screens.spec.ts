@@ -12,7 +12,7 @@ const PREVIEW_NOTE = "プレビュー（合成データ）· 体験・予約・�
 /** The sidebar (PC) and the bottom tabs (phones) share one name; only the one for the width is exposed. */
 const menu = (page: Page) => page.getByRole("navigation", { name: "ホストのメニュー" });
 /** The provider chip: the sidebar's on PC, the header's on phones. */
-const PROVIDER_MENU = /提供者を切り替える|のメニュー/;
+const PROVIDER_MENU = /ホストを切り替える|のメニュー/;
 /** 設定 is in the sidebar on PC and in the provider chip's menu on phones. */
 async function openSettings(page: Page) {
   const link = menu(page).getByRole("link", { name: "設定", exact: true });
@@ -93,12 +93,12 @@ test("console links carry ?providerId=, and each provider has its own data", asy
   await openSettings(page);
   await page.waitForURL("**/host/settings?providerId=sample-provider-studio");
   await expect(page.getByRole("heading", { level: 1, name: "サンプル工房 の設定" })).toBeVisible();
-  await page.locator("main").getByRole("link", { name: /提供者情報/ }).click();
-  await page.waitForURL("**/host/settings?providerId=sample-provider-studio&section=provider");
-  const provider = page.getByRole("region", { name: "提供者情報" });
-  await expect(provider.getByRole("textbox", { name: "掲載名" })).toHaveValue("サンプル工房");
-  await expect(provider.getByRole("radio", { name: "店舗・事業者" })).toBeChecked();
-  await expect(provider).not.toContainText("審査");
+  await page.locator("main").getByRole("link", { name: /^プロフィール/ }).click();
+  await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
+  const profile = page.getByRole("region", { name: "ホストのプロフィール" });
+  await expect(profile).toContainText("サンプル工房");
+  await expect(profile).toContainText("団体・お店");
+  await expect(profile.getByRole("textbox")).toHaveCount(0);
   // The payout account is the owner's to read; the studio's host is an editor.
   await expect(page.getByRole("region", { name: "売上受取口座" })).toHaveCount(0);
 });
@@ -121,7 +121,7 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
     expect(navBox.x + navBox.width).toBeLessThanOrEqual(232);
     await expect(banner.getByRole("link", { name: "NIHO Travel" })).toHaveAttribute("href", "/host/home");
     await expect(nav.getByRole("link", { name: "ホーム" })).toHaveCount(0);
-    await expect(banner).toContainText("あなたはオーナー");
+    await expect(banner).not.toContainText("あなたはオーナー");
     await expect(nav.getByRole("link", { name: "メンバー" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "メッセージ" })).toHaveAttribute("href", "/host/messages");
     await expect(nav.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("href", "/host/settings");
@@ -165,7 +165,7 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
     await expect(page.getByRole("link", { name: "メンバー" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("href", "/host/settings");
     await expect(page.getByRole("link", { name: "体験サイトを見る" })).toHaveAttribute("href", "/experiences");
-    await expect(page.getByText("提供者を切り替える", { exact: true })).toBeVisible();
+    await expect(page.getByText("ホストを切り替える", { exact: true })).toBeVisible();
     await expect(page.locator("#main")).toHaveAttribute("inert", "");
     await page.keyboard.press("Escape");
     await expect(page.locator("#main")).not.toHaveAttribute("inert");
@@ -229,16 +229,16 @@ test("設定の後方互換表示 has six panels, and 保存 checks the fields a
   await openSettings(page);
   await page.waitForURL(/\/host\/settings$/);
   await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定" })).toBeVisible();
-  await expect(page.locator("main").getByRole("link", { name: "アカウント設定" })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
+  await expect(page.locator("main").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
   await page.goto("/host/settings?section=all");
-  await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText(["提供者情報", "売上受取口座", "カレンダー", "既定の集合案内", "通知", "NIHOサポート"]);
+  await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText(["掲載情報", "売上受取口座", "カレンダー", "既定の集合案内", "通知", "NIHOサポート"]);
 
-  const provider = page.getByRole("region", { name: "提供者情報" });
+  const provider = page.getByRole("region", { name: "掲載情報" });
   await expect(provider).not.toContainText("審査");
   await expect(provider.getByRole("textbox", { name: "掲載名" })).toHaveValue("サンプルの台所");
   await expect(provider.getByRole("radio", { name: "個人" })).toBeChecked();
   await expect(provider.getByRole("textbox", { name: "紹介", exact: true })).toHaveCount(0);
-  await expect(provider.getByRole("group", { name: "ホスト紹介" })).toContainText("ホスト紹介の公開設定は利用できません。");
+  await expect(provider.getByRole("group", { name: "ホスト紹介" })).toHaveCount(0);
   await expect(provider.getByRole("textbox", { name: "特商法表示 URL" })).toHaveCount(0);
   await expect(provider.getByRole("link", { name: "販売者情報を確認・編集" })).toHaveAttribute("href", "/host/seller?providerId=sample-provider-kitchen");
   const payout = page.getByRole("region", { name: "売上受取口座" });
@@ -266,7 +266,7 @@ test("設定の後方互換表示 has six panels, and 保存 checks the fields a
   const save = page.getByRole("button", { name: "保存", exact: true });
   const saved = page.getByRole("status").filter({ hasText: "保存しました" });
   // The kind comes from the registration: shown, not changed here.
-  await expect(provider.getByRole("radio", { name: "店舗・事業者" })).toBeDisabled();
+  await expect(provider.getByRole("radio", { name: "団体・お店" })).toBeDisabled();
   // The meeting fields sit outside the <form> (カレンダー's dialogs are forms of their own) and still join its checks.
   await mapUrl.fill("not-a-url");
   await save.click();
@@ -297,15 +297,18 @@ test("設定の後方互換表示 has six panels, and 保存 checks the fields a
 test("あなたのアカウント holds the login, the address, this device and the providers, the same under every provider", async ({ page }) => {
   await signIn(page);
   await page.goto("/host/account?providerId=sample-provider-studio");
-  await expect(page.getByRole("heading", { level: 1, name: "あなたのアカウント" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "アカウント" })).toBeVisible();
   await expect(page.locator("main")).toContainText("あなた個人の設定です。");
   const login = page.getByRole("region", { name: "ログイン" });
   await expect(login).toContainText("サンプル ホスト");
+  await expect(page.locator("main")).not.toContainText("メンバーの紹介");
+  await expect(page.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "メールの宛先" })).toBeVisible();
   await expect(login.getByRole("link", { name: "NIHO アプリ" })).toHaveAttribute("href", "https://niho.life");
   await expect(login.getByRole("button", { name: "ログアウト" })).toBeVisible();
-  const providers = page.getByRole("region", { name: "所属している提供者" });
+  const providers = page.getByRole("region", { name: "所属しているホスト" });
   await expect(providers.getByRole("listitem").filter({ hasText: "サンプル工房" })).toContainText("表示中");
-  await expect(providers.getByRole("listitem").filter({ hasText: "サンプルの台所" }).getByRole("link", { name: "開く" })).toHaveAttribute("href", "/host/home?providerId=sample-provider-kitchen");
+  await expect(providers.getByRole("listitem").filter({ hasText: "サンプルの台所" }).getByRole("link", { name: "切り替える" })).toHaveAttribute("href", "/host/home?providerId=sample-provider-kitchen");
+  await expect(providers.getByRole("listitem").filter({ hasText: "サンプルの台所" })).not.toContainText("オーナー");
   // The old addresses of these sections land here.
   await page.goto("/host/settings?providerId=sample-provider-kitchen&section=account");
   await expect(page).toHaveURL(/\/host\/account\?providerId=sample-provider-kitchen$/);
@@ -317,8 +320,8 @@ test("あなたのアカウント holds the login, the address, this device and 
   // No provider (a writer, an operator): still there.
   await signIn(page, "?mock=empty");
   await page.goto("/host/account");
-  await expect(page.getByRole("heading", { level: 1, name: "あなたのアカウント" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "所属している提供者" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1, name: "アカウント" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "所属しているホスト" })).toHaveCount(0);
 });
 
 test("an account without a provider is led to registration, and registering opens the console", async ({ page }) => {
@@ -333,7 +336,7 @@ test("an account without a provider is led to registration, and registering open
   await page.waitForURL(/\/host\/register$/);
   await expect(page.getByRole("heading", { level: 1, name: "提供者の登録" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "個人" })).toBeChecked();
-  await page.getByRole("radio", { name: "店舗・事業者" }).check();
+  await page.getByRole("radio", { name: "団体・お店" }).check();
   await page.getByRole("textbox", { name: "掲載名" }).fill("合成スタジオ");
   await expect(page.getByRole("textbox", { name: "紹介", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "登録する" }).click();

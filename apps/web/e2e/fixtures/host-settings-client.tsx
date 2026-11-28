@@ -1,6 +1,7 @@
 import React from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { HostMembershipGuard } from "../../src/components/host/HostMembershipGuard";
+import { HostProfileWorkspace } from "../../src/components/host/HostProfileWorkspace";
 import { HostOperatingTeamPanel } from "../../src/components/host/HostOperatingTeamPanel";
 
 Object.assign(globalThis, { React });
@@ -19,3 +20,9 @@ window.mountHostGuard = (fingerprint) => mount(
   </React.StrictMode>,
 );
 window.mountHostTeam = (providerId) => mount(<HostOperatingTeamPanel providerId={providerId} role="OWNER" mode="native" />);
+
+window.mountHostProfile = (editable, kind) => mount(
+  <HostProfileWorkspace key={kind} providerId="provider-a" name="合成のホスト" kind={kind} editable={editable} live
+    initialBio={{ bioJa: "公開中の合成紹介", bioEn: "Published synthetic bio" }}
+    summaries={[{ name: "公開済みのメンバー", visible: true }, { name: "公開前のメンバー", visible: false }]} />,
+);

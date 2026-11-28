@@ -20,7 +20,7 @@ async function noHorizontalScroll(page: Page) {
 }
 
 /** The provider switch: the sidebar's chip on PC, the header's chip on phones. Only one is visible. */
-const PROVIDER_MENU = /提供者を切り替える|のメニュー/;
+const PROVIDER_MENU = /ホストを切り替える|のメニュー/;
 const providerMenu = (page: Page) => page.locator("summary:visible", { hasText: PROVIDER_MENU });
 
 /** The provider being shown, as the visible switch names it. */
@@ -61,8 +61,10 @@ test("a host signs in from /host, switches provider, opens a section and signs o
 
   await expectProvider(page, "サンプルの台所");
   await providerMenu(page).click();
-  await expect(page.getByRole("link", { name: /サンプル工房/ })).toContainText("編集者");
-  await page.getByRole("link", { name: /サンプル工房/ }).click();
+  const studio = page.getByRole("link", { name: /サンプル工房/ });
+  await expect(studio).toContainText("サンプル工房");
+  await expect(studio).not.toContainText(/オーナー|スタッフ|編集者|閲覧者/);
+  await studio.click();
   await page.waitForURL(/providerId=sample-provider-studio/);
   await expectProvider(page, "サンプル工房");
 
