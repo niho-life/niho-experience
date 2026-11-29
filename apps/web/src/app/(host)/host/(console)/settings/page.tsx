@@ -27,6 +27,8 @@ import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSect
 import type { HostSession } from "@/lib/host/session";
 import { isHostMock } from "@/lib/host/server";
 import { nihoIdOrNull } from "@/lib/host/providers";
+import { translateRoomsEnabled } from "@/lib/host/translate-rooms-server";
+import { loadStandaloneTranslationSetting } from "@/host/standalone-translation-settings-server";
 
 export const metadata: Metadata = { title: "設定" };
 
@@ -73,7 +75,7 @@ async function loadAccountPayout(session: HostSession, provider: Parameters<type
 }
 
 /**
- * 設定 (mock v2): provider (and its review), payout account, calendar (#109), default meeting point,
+ * 設定 (mock v2): provider (and its review), payout account, calendar (#109),
  * notifications (#109). The person's own settings (login, address #194, this device) are /host/account and the team is
  * /host/members; their old `?section=` values forward there. `?connect=return` (back from Stripe's page) reads the account from Stripe
  * again first; `?connect=refresh` (its link expired) sends the host back to Stripe with a new one. With Experience host
@@ -101,6 +103,9 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const payoutOutcome = providerNotFound ? null : payoutConsentOutcomeOrNull(query.payout);
   const section = connect || payoutOutcome ? "payout" : hostSettingsSectionOrNull(query.section);
   if (!section) {
+    const standaloneTranslation = provider.memberRole === "OWNER" && translateRoomsEnabled()
+      ? await loadStandaloneTranslationSetting(provider)
+      : null;
     return (
       <HostPageBody>
         <PageHead title={`${provider.displayName} の設定`} />
@@ -108,16 +113,18 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
           このホストの設定です。あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="font-bold text-moss underline underline-offset-4">アカウント</Link>」にあります。
         </p>
         <HostSettingsIndex
+          key={provider.id}
           providerId={provider.id}
           role={provider.memberRole}
           articlesEnabled={config.hostArticleLinksEnabled || config.nihoWriterEnabled}
+          standaloneTranslation={standaloneTranslation}
         />
       </HostPageBody>
     );
   }
   const accountPayout = await loadAccountPayout(session, provider);
   const [{ settings, googleConnection }, payout, liveCalendar, addressLoad] = await Promise.all([
-    loadHostConsoleData(provider, { notifications: true, meetingPoint: true }),
+    loadHostConsoleData(provider, { notifications: true }),
     accountPayout ? accountPayout.payout : loadHostPayout(provider, { connect }),
     // カレンダー in http mode (#109): the OWNER's Google connection and bookings feed.
     isHostMock() ? null : loadHostCalendar(provider, { feed: true }),

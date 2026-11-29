@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   owner: vi.fn(),
   hostMock: false,
   providers: vi.fn(),
+  standaloneSetting: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -27,6 +28,7 @@ vi.mock("./server", () => ({
   loadHostProviders: mocks.providers,
 }));
 vi.mock("@/host/site-bookings-server", () => ({ asTranslateOwner: mocks.owner }));
+vi.mock("@/host/standalone-translation-settings-server", () => ({ loadStandaloneTranslationSetting: mocks.standaloneSetting }));
 vi.mock("@niho-experience/api-client/experience-translate-rooms", () => ({ createExperienceTranslateRoomsClient: mocks.create }));
 
 import { loadSiteTranslateRoomsClient, loadStandaloneTranslateRoomsClient, readEmptyTranslateBody, readStandaloneTranslateCreateBody, siteTranslateBookingEligible, translateRoomsEnabled, translateRoomsEntry, translateRoomsFailure, translateRoomsMutationAllowed } from "./translate-rooms-server";
@@ -57,6 +59,7 @@ describe("translate rooms server boundary", () => {
     mocks.serviceIdToken.mockResolvedValue("service-identity-token");
     mocks.hostMock = false;
     mocks.providers.mockResolvedValue({ status: "ok", providers: [{ id: "provider_1", legacyProviderId: "niho_provider_1", memberRole: "OWNER" }] });
+    mocks.standaloneSetting.mockResolvedValue({ status: "live", enabled: true });
   });
 
   it("is open in mock mode, and in http only behind its own flag with the host console", () => {
@@ -166,6 +169,22 @@ describe("translate rooms server boundary", () => {
     expect(loaded).toEqual({ ok: true, serviceAuth: false, providerApiId: "niho_provider_1", client: { marker: "translate-client" } });
     expect(mocks.usable).not.toHaveBeenCalled();
     expect(mocks.create).toHaveBeenCalledWith({ nihoWebOrigin: "https://niho.example", auth: { kind: "niho", accessToken: "mock-host-token" }, fetch: mocks.upstreamFetch });
+  });
+
+  it("provider settingがOFFならstandalone APIを閉じ、DB読込失敗もfail closedにする", async () => {
+    mocks.config.experienceTranslateApiEnabled = true;
+    mocks.readHost.mockResolvedValue({ kind: "niho", accessToken: "sealed-host-token" });
+    mocks.standaloneSetting.mockResolvedValueOnce({ status: "live", enabled: false });
+    const disabled = await loadStandaloneTranslateRoomsClient("provider_1");
+    expect(disabled.ok).toBe(false);
+    expect((disabled as { response: Response }).response.status).toBe(404);
+    expect(mocks.create).not.toHaveBeenCalled();
+
+    mocks.standaloneSetting.mockResolvedValueOnce({ status: "error" });
+    const unavailable = await loadStandaloneTranslateRoomsClient("provider_1");
+    expect(unavailable.ok).toBe(false);
+    expect((unavailable as { response: Response }).response.status).toBe(502);
+    expect(mocks.create).not.toHaveBeenCalled();
   });
 
   it("standaloneは他role・他provider・欠けたmapping・失効identityを閉じる", async () => {

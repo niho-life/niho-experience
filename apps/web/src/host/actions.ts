@@ -15,7 +15,6 @@ import { MESSAGE_TEXT_LIMIT, REPLY_DRAFT_UNAVAILABLE_TEXT } from "./messages";
 import { mockPageEnglishDraft } from "./mock/experiences";
 import { mockReviewEnglishDraft } from "./mock/reviews";
 import { mockEnglishDraft } from "./mock/threads";
-import { normalizeMeetingPoint } from "./meeting-point";
 import { changeNotificationAddress, confirmNotificationAddressToken } from "./notification-address-server";
 import type { HostNotificationAddressView } from "./notification-address";
 import { changeNotificationSettings } from "./notification-settings-server";
@@ -30,7 +29,7 @@ import type { HostSessionView } from "./console-data";
 import { sessionQueryOf } from "./session";
 import type { HostActionResult, HostPayoutLoad, ProviderProfile, ProviderProfileChange } from "./payout";
 import { REVIEW_REPLY_TEXT_LIMIT } from "./reviews";
-import type { HostAttendance, HostBooking, HostMeetingDefaults, HostNotificationItem, HostPageText, HostThread } from "./types";
+import type { HostAttendance, HostBooking, HostNotificationItem, HostPageText, HostThread } from "./types";
 
 /* Legacy provider operations below are synthetic-preview-only until their API contract is deployed. */
 const invalid = { ok: false, message: HOST_INVALID_INPUT_TEXT } as const;
@@ -85,23 +84,6 @@ export async function saveProviderProfile(input: ProviderProfileChange): Promise
     refreshConsole();
     const { displayName, bio, reviewStatus } = result.data.provider;
     return { ok: true, message: "保存しました", profile: { displayName, bio }, reviewStatus };
-  });
-}
-
-/**
- * 設定 › 既定の集合案内 › 保存 (OWNER / EDITOR): all five fields, trimmed, the map URL empty or https.
- * NIHO stops every experience of the provider that is on the experience site until it checks them again.
- */
-type MeetingPointSaved = { meetingPoint: HostMeetingDefaults };
-export async function saveProviderMeetingPoint(input: { providerId: string; meetingPoint: HostMeetingDefaults }): Promise<HostActionResult<MeetingPointSaved>> {
-  const providerId = nihoIdOrNull(input?.providerId);
-  const meetingPoint = normalizeMeetingPoint(input?.meetingPoint);
-  if (!providerId || !meetingPoint) return invalid;
-  return withLegacyHostMock<MeetingPointSaved>(async (client) => {
-    const result = await client.updateExperienceProviderMeetingPoint(providerId, meetingPoint);
-    if (!result.ok) return refused(result);
-    refreshConsole();
-    return { ok: true, message: "保存しました", meetingPoint: result.data.meetingPoint };
   });
 }
 
