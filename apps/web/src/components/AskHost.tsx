@@ -20,6 +20,15 @@ const FIELD_PROBLEMS: Record<Field, string> = {
   guestName: "Please enter your name.",
   guestEmail: "Please check your email address.",
 };
+const FIELD_PROBLEMS_JA: Record<Field, string> = {
+  topic: "ご相談の種類を選んでください。",
+  message: `ご相談の内容を${ASK_HOST_INPUT_LIMITS.messageMinLength}文字以上で書いてください。`,
+  guestName: "お名前を入力してください。",
+  guestEmail: "メールアドレスを確認してください。",
+};
+const TOPIC_LABELS_JA: Record<AskHostTopic, string> = {
+  CHILDREN: "お子さまの参加", FOOD: "食事・アレルギー", ACCESS: "行き方・会場", LANGUAGE: "対応言語", OTHER: "その他",
+};
 const FIELD_IDS: Record<Field, string> = { topic: "ask-topic", message: "ask-message", guestName: "ask-name", guestEmail: "ask-email" };
 
 function isField(value: string | null): value is Field {
@@ -27,18 +36,25 @@ function isField(value: string | null): value is Field {
 }
 
 /** The reason a question could not be sent, in words a traveler can act on. Never an error code. */
-function problemFor(result: Exclude<AskHostResult, { ok: true }>, target: string): Problem {
+function problemFor(result: Exclude<AskHostResult, { ok: true }>, target: string, ja: boolean): Problem {
+  const fields = ja ? FIELD_PROBLEMS_JA : FIELD_PROBLEMS;
   if (result.kind === "rejected") {
     const { code, field } = result.error;
-    if (code === "INPUT_INVALID" && isField(field)) return { tone: "danger", title: FIELD_PROBLEMS[field], field };
+    if (code === "INPUT_INVALID" && isField(field)) return { tone: "danger", title: fields[field], field };
     if (code === "RATE_LIMITED") {
       const seconds = result.retryAfterSeconds;
+      if (ja) return { tone: "warn", title: "続けて送信できる件数を超えました", body: seconds ? `${seconds}秒後にもう一度お試しください。` : "少し時間をおいて、もう一度お試しください。" };
       return { tone: "warn", title: "You've sent a few questions already", body: seconds ? `Please wait ${seconds} ${seconds === 1 ? "second" : "seconds"} before sending another.` : "Please wait a little before sending another." };
     }
-    if (code === "UNAVAILABLE") return { tone: "warn", title: `${target === "the host" ? "The host" : target} isn't taking questions about this experience right now`, body: "Please try again later, or see Booking help." };
+    if (code === "UNAVAILABLE") return ja
+      ? { tone: "warn", title: `${target}へのご相談は現在受け付けていません`, body: "時間をおいてもう一度お試しいただくか、予約のヘルプをご覧ください。" }
+      : { tone: "warn", title: `${target === "the host" ? "The host" : target} isn't taking questions about this experience right now`, body: "Please try again later, or see Booking help." };
   }
-  if (result.kind === "not_found") return { tone: "warn", title: "This experience is no longer listed", body: "Your question was not sent." };
-  return { tone: "danger", title: "We couldn't send your question", body: "Your message is still here. Please try again." };
+  if (result.kind === "not_found") return ja
+    ? { tone: "warn", title: "体験の掲載が終了しました", body: "ご相談は送信されていません。" }
+    : { tone: "warn", title: "This experience is no longer listed", body: "Your question was not sent." };
+  return ja ? { tone: "danger", title: "ご相談を送信できませんでした", body: "入力は残っています。もう一度お試しください。" }
+    : { tone: "danger", title: "We couldn't send your question", body: "Your message is still here. Please try again." };
 }
 
 /**
@@ -46,15 +62,17 @@ function problemFor(result: Exclude<AskHostResult, { ok: true }>, target: string
  * deployment posts to this site's own route, which keeps the question in the experience DB (#105, docs/guest-questions.md).
  * Nothing the traveler types is put in a URL, logged or sent to analytics, and the form is cleared once the question is accepted.
  */
-export function AskHost({ slug, target, face, preview, nihoWebOrigin, translationNotice = false }: {
+export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "en", translationNotice = false }: {
   slug: string;
   target: string;
-  face: Face;
+  face?: Face;
   preview: boolean;
   nihoWebOrigin: string;
+  locale?: "en" | "ja";
   /** The server says whether the question is translated into Japanese for the host (lib/translation-notice.ts); then one sentence says so. */
   translationNotice?: boolean;
 }) {
+  const ja = locale === "ja";
   const dialog = useRef<HTMLDialogElement>(null);
   const messageField = useRef<HTMLTextAreaElement>(null);
   const alertBox = useRef<HTMLDivElement>(null);
@@ -117,13 +135,13 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, translatio
     const draft = { topic, message: message.trim(), guestName: guestName.trim(), guestEmail: guestEmail.trim() };
     const invalid = askHostInputProblem(draft);
     if (invalid) {
-      setProblem({ tone: "danger", title: FIELD_PROBLEMS[invalid], field: invalid });
+      setProblem({ tone: "danger", title: (ja ? FIELD_PROBLEMS_JA : FIELD_PROBLEMS)[invalid], field: invalid });
       return;
     }
     // The same content is resent with the same key (one question on the server); any change gets a new key.
     const signature = JSON.stringify(draft);
     if (attempt.current?.signature !== signature) attempt.current = { signature, key: createClientRequestKey() };
-    const request: AskHostRequest = { ...draft, clientRequestKey: attempt.current.key };
+    const request: AskHostRequest = { ...draft, ...(ja ? { language: "JA" } : {}), clientRequestKey: attempt.current.key };
     setSending(true);
     let result: AskHostResult;
     try {
@@ -146,15 +164,19 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, translatio
       setNow(current);
       setRetryUntil(current + result.retryAfterSeconds * 1000);
     }
-    setProblem(problemFor(result, target));
+    setProblem(problemFor(result, target, ja));
   }
 
-  const subject = target === "the host" ? "the host" : target;
+  const replyInstructions = ja
+    ? `${target}からの返信はメールで届きます。`
+    : translationNotice
+      ? `Write in English. NIHO translates your question for ${target}, and the reply comes to your email.`
+      : "The reply will come to your email.";
   return (
     <>
       <button type="button" onClick={open} className={buttonClass("secondary", "w-full sm:w-auto")}>
         <HandIcon name="chat" className="size-6" />
-        Ask {subject} a question
+        {ja ? `${target}に相談する` : `Ask ${target} a question`}
       </button>
       <dialog
         ref={dialog}
@@ -166,18 +188,17 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, translatio
         <div className="px-5 pt-2.5 pb-6 sm:px-7 sm:pt-6">
           <div aria-hidden className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong sm:hidden" />
           <div className="flex items-center gap-3">
-            <FaceBadge face={face} className="size-11 shrink-0 rounded-full text-base" sizes="44px" />
-            <h2 id={headingId} className="min-w-0 text-[1.5rem] leading-tight">{sentTo ? "Question sent" : `Ask ${subject}`}</h2>
-            <button type="button" onClick={close} aria-label="Close" className="-mr-2 ml-auto grid size-11 shrink-0 place-items-center rounded-full hover:bg-sand">
+            {face ? <FaceBadge face={face} className="size-11 shrink-0 rounded-full text-base" sizes="44px" /> : null}
+            <h2 id={headingId} className="min-w-0 text-[1.5rem] leading-tight">{sentTo ? (ja ? "ご相談を送信しました" : "Question sent") : (ja ? `${target}へのご相談` : `Ask ${target}`)}</h2>
+            <button type="button" onClick={close} aria-label={ja ? "閉じる" : "Close"} className="-mr-2 ml-auto grid size-11 shrink-0 place-items-center rounded-full hover:bg-sand">
               <HandIcon name="cross" className="size-6" />
             </button>
           </div>
           {sentTo ? (
             <div role="status" className="mt-5">
-              <p className="hand text-[1.5rem]">on its way</p>
-              <p className="mt-2">The reply will come to <b className="break-all font-extrabold">{sentTo}</b>.</p>
-              <p className="mt-2 text-sm text-ink-soft">If you don&apos;t see it, look in your spam folder.</p>
-              <button ref={doneButton} type="button" onClick={close} className={buttonClass("primary", "mt-6 w-full")}>Done</button>
+              <p className="mt-2">{ja ? <>返信は <b className="break-all font-extrabold">{sentTo}</b> に届きます。</> : <>The reply will come to <b className="break-all font-extrabold">{sentTo}</b>.</>}</p>
+              <p className="mt-2 text-sm text-ink-soft">{ja ? "届かない場合は、迷惑メールもご確認ください。" : "If you don’t see it, look in your spam folder."}</p>
+              <button ref={doneButton} type="button" onClick={close} className={buttonClass("primary", "mt-6 w-full")}>{ja ? "閉じる" : "Done"}</button>
             </div>
           ) : (
             <form onSubmit={submit} noValidate className="mt-1">
@@ -187,37 +208,37 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, translatio
                 </div>
               ) : null}
               <fieldset className="mt-4 min-w-0">
-                <legend className="text-[0.90625rem] font-extrabold">What is it about?</legend>
+                <legend className="text-[0.90625rem] font-extrabold">{ja ? "ご相談の種類" : "What is it about?"}</legend>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {ASK_HOST_TOPICS.map((value) => (
                     <label key={value} className="relative">
                       <input type="radio" name="ask-topic" id={value === topic ? FIELD_IDS.topic : undefined} value={value} checked={topic === value} onChange={() => setTopic(value)} className="peer absolute inset-0 z-[1] size-full cursor-pointer appearance-none rounded-full opacity-0" />
                       <span className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line-strong bg-white px-4 text-[0.9375rem] font-bold peer-checked:border-moss peer-checked:bg-leaf-pale peer-checked:text-moss peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss">
-                        {ASK_HOST_TOPIC_LABELS[value]}
+                        {(ja ? TOPIC_LABELS_JA : ASK_HOST_TOPIC_LABELS)[value]}
                       </span>
                     </label>
                   ))}
                 </div>
               </fieldset>
               <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
-                Your question
+                {ja ? "ご相談の内容" : "Your question"}
                 <textarea ref={messageField} id={FIELD_IDS.message} name="message" required rows={4} maxLength={ASK_HOST_INPUT_LIMITS.messageMaxLength} value={message} onChange={(event) => setMessage(event.target.value)} aria-invalid={problem?.field === "message" || undefined} className={`${BOOKING_FIELD_INPUT_CLASS_V1} min-h-[110px] resize-y`} />
               </label>
               <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
-                Your name
+                {ja ? "お名前" : "Your name"}
                 <input id={FIELD_IDS.guestName} name="guestName" required autoComplete="name" maxLength={ASK_HOST_INPUT_LIMITS.guestNameMaxLength} value={guestName} onChange={(event) => setGuestName(event.target.value)} aria-invalid={problem?.field === "guestName" || undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
               </label>
               <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
-                Email <small className="font-bold text-muted">(for the reply)</small>
+                {ja ? "メールアドレス" : "Email"} <small className="font-bold text-muted">{ja ? "（返信先）" : "(for the reply)"}</small>
                 <input id={FIELD_IDS.guestEmail} name="guestEmail" required type="email" inputMode="email" autoComplete="email" maxLength={ASK_HOST_INPUT_LIMITS.guestEmailMaxLength} value={guestEmail} onChange={(event) => setGuestEmail(event.target.value)} aria-invalid={problem?.field === "guestEmail" || undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
               </label>
               <p className="mt-3.5 flex items-start gap-2.5 text-[0.875rem] text-ink-soft">
                 <HandIcon name="mail" className="size-6 shrink-0 text-moss" />
-                <span>Write in English. NIHO translates your question for {subject}, and the reply comes to your email.</span>
+                <span>{replyInstructions}</span>
               </p>
-              {translationNotice ? <TranslationNotice className="mt-2" /> : null}
+              {!ja && translationNotice ? <TranslationNotice className="mt-2" /> : null}
               <button type="submit" disabled={sending || waitSeconds > 0} aria-busy={sending || undefined} className={buttonClass("primary", "mt-5 w-full")}>
-                {sending ? "Sending…" : waitSeconds > 0 ? `Please wait ${waitSeconds}s` : "Send question"}
+                {sending ? (ja ? "送信中…" : "Sending…") : waitSeconds > 0 ? (ja ? `${waitSeconds}秒お待ちください` : `Please wait ${waitSeconds}s`) : (ja ? "相談を送る" : "Send question")}
               </button>
             </form>
           )}

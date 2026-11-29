@@ -3,6 +3,8 @@ BEGIN;
 -- #689: introduce canonical Experience identity columns while retaining the prior names for
 -- in-flight Cloud Run revisions and traffic rollback. Values are copied unchanged. A later
 -- cleanup migration may drop the aliases after old revisions are no longer rollback targets.
+-- History and sealed records keep their original values. Pause only the named protection
+-- trigger for each alias copy under the transaction's table lock, then restore it immediately.
 CREATE FUNCTION sync_identity_column_compatibility() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -55,9 +57,6 @@ BEGIN
 END;
 $$;
 
--- ADD COLUMN holds an ACCESS EXCLUSIVE lock through the migration and its ledger insert.
--- Pause named history guards only around an alias copy. Old values and constraints remain
--- authoritative, and the guards are enabled again before the new schema becomes visible.
 DO $$
 BEGIN
   ALTER TABLE provider_memberships ADD COLUMN member_identity_id text;
@@ -125,7 +124,9 @@ BEGIN
     ALTER TABLE provider_publication_readiness ALTER COLUMN owner_member_identity_id SET NOT NULL;
   END IF;
   ALTER TABLE occurrence_assignments ADD COLUMN assignee_identity_id text;
+  ALTER TABLE occurrence_assignments DISABLE TRIGGER occurrence_assignments_protect;
   UPDATE occurrence_assignments SET assignee_identity_id = assignee_niho_user_id;
+  ALTER TABLE occurrence_assignments ENABLE TRIGGER occurrence_assignments_protect;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'occurrence_assignments'::regclass AND attname = 'assignee_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -185,6 +186,8 @@ BEGIN
     ALTER TABLE guide_articles ALTER COLUMN creator_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE guide_publications ADD COLUMN published_by_actor_id text;
+  -- The migration transaction holds the table lock, so no application write can run while
+  -- the immutable snapshot guard is temporarily disabled for this compatibility backfill.
   ALTER TABLE guide_publications DISABLE TRIGGER guide_publications_protect_snapshot;
   UPDATE guide_publications SET published_by_actor_id = published_by_niho_user_id;
   ALTER TABLE guide_publications ENABLE TRIGGER guide_publications_protect_snapshot;
@@ -229,7 +232,9 @@ BEGIN
     ALTER TABLE guide_product_link_invitations ALTER COLUMN invited_by_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE guide_media_assets ADD COLUMN creator_actor_id text;
+  ALTER TABLE guide_media_assets DISABLE TRIGGER guide_media_assets_protect;
   UPDATE guide_media_assets SET creator_actor_id = creator_niho_user_id;
+  ALTER TABLE guide_media_assets ENABLE TRIGGER guide_media_assets_protect;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'guide_media_assets'::regclass AND attname = 'creator_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -237,7 +242,9 @@ BEGIN
     ALTER TABLE guide_media_assets ALTER COLUMN creator_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE guide_media_assets ADD COLUMN web_confirmed_by_actor_id text;
+  ALTER TABLE guide_media_assets DISABLE TRIGGER guide_media_assets_protect;
   UPDATE guide_media_assets SET web_confirmed_by_actor_id = web_confirmed_by_niho_user_id;
+  ALTER TABLE guide_media_assets ENABLE TRIGGER guide_media_assets_protect;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'guide_media_assets'::regclass AND attname = 'web_confirmed_by_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -355,30 +362,14 @@ BEGIN
     ALTER TABLE provider_calendar_feeds ALTER COLUMN issued_by_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE experience_product_publications ADD COLUMN published_by_actor_id text;
-  ALTER TABLE experience_product_publications ADD COLUMN published_by_admin_actor_id text;
-  -- Historical sale snapshots can predate the sale-terms requirement (#705). PostgreSQL
-  -- would recheck this NOT VALID constraint on UPDATE even though the sale terms are untouched.
-  ALTER TABLE experience_product_publications DROP CONSTRAINT experience_product_publications_sale_has_terms;
   ALTER TABLE experience_product_publications DISABLE TRIGGER experience_product_publications_no_update;
   UPDATE experience_product_publications SET published_by_actor_id = published_by_niho_user_id;
-  UPDATE experience_product_publications SET published_by_admin_actor_id = published_by_admin_niho_user_id;
   ALTER TABLE experience_product_publications ENABLE TRIGGER experience_product_publications_no_update;
-  ALTER TABLE experience_product_publications
-    ADD CONSTRAINT experience_product_publications_sale_has_terms CHECK (
-      seller_niho_account_ref IS NULL
-      OR (sale_terms_version > 0 AND sale_terms_snapshot <> '{}'::jsonb)
-    ) NOT VALID;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'experience_product_publications'::regclass AND attname = 'published_by_niho_user_id' AND attnotnull AND NOT attisdropped
   ) THEN
     ALTER TABLE experience_product_publications ALTER COLUMN published_by_actor_id SET NOT NULL;
-  END IF;
-  IF EXISTS (
-    SELECT 1 FROM pg_attribute
-     WHERE attrelid = 'experience_product_publications'::regclass AND attname = 'published_by_admin_niho_user_id' AND attnotnull AND NOT attisdropped
-  ) THEN
-    ALTER TABLE experience_product_publications ALTER COLUMN published_by_admin_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE experience_product_publication_states ADD COLUMN operations_suspended_by_actor_id text;
   UPDATE experience_product_publication_states SET operations_suspended_by_actor_id = operations_suspended_by_niho_user_id;
@@ -443,6 +434,16 @@ BEGIN
      WHERE attrelid = 'admin_proxy_publication_audit_events'::regclass AND attname = 'actor_niho_user_id' AND attnotnull AND NOT attisdropped
   ) THEN
     ALTER TABLE admin_proxy_publication_audit_events ALTER COLUMN actor_id SET NOT NULL;
+  END IF;
+  ALTER TABLE experience_product_publications ADD COLUMN published_by_admin_actor_id text;
+  ALTER TABLE experience_product_publications DISABLE TRIGGER experience_product_publications_no_update;
+  UPDATE experience_product_publications SET published_by_admin_actor_id = published_by_admin_niho_user_id;
+  ALTER TABLE experience_product_publications ENABLE TRIGGER experience_product_publications_no_update;
+  IF EXISTS (
+    SELECT 1 FROM pg_attribute
+     WHERE attrelid = 'experience_product_publications'::regclass AND attname = 'published_by_admin_niho_user_id' AND attnotnull AND NOT attisdropped
+  ) THEN
+    ALTER TABLE experience_product_publications ALTER COLUMN published_by_admin_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE provider_host_bios ADD COLUMN consented_by_actor_id text;
   UPDATE provider_host_bios SET consented_by_actor_id = consented_by_niho_user_id;

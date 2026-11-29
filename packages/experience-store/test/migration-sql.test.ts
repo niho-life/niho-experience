@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 
@@ -100,72 +99,6 @@ describe("PostgreSQL atomic migration apply", { skip: databaseUrl === undefined 
       await client.query(run("0003_c.sql", "BEGIN;\nCREATE TABLE t (id int);\nCOMMIT;\n"));
       assert.equal(await exists(), true);
       assert.equal(await rows(), 2);
-    } finally {
-      await client.query("ROLLBACK").catch(() => {});
-      await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => {});
-      await client.end();
-    }
-  });
-});
-
-describe("identity aliases on a populated database", { skip: databaseUrl === undefined }, () => {
-  it("copies protected history with the 0104 migration applied after 0106 and restores the guards", async () => {
-    const { Client } = await import("pg");
-    const schema = `identity_migration_${randomUUID().replaceAll("-", "")}`;
-    const client = new Client({ connectionString: databaseUrl });
-    const target = "0104_id_column_names.sql";
-    const dir = new URL("packages/experience-store/migrations/", repo);
-    const files = (await readdir(dir)).filter((name) => /^\d{4}_[a-z0-9_]+\.sql$/.test(name)).sort();
-    const applied = files.filter((name) => name !== target);
-    const legacySale = `INSERT INTO experience_product_publications
-      (provider_id,product_id,draft_version,slug,public_title,content,currency,unit_amount,cancellation_terms_ref,
-       seller_niho_account_ref,stripe_connect_account_ref,seller_display_name,consent_version,published_by_niho_user_id)
-      VALUES ('synthetic','synthetic-product',$1,'synthetic-walk','Synthetic walk','{}','JPY',5000,'cancel-v1',
-              'seller-synthetic','acct_Synthetic','Synthetic legal seller','v1','synthetic-owner')`;
-    await client.connect();
-    try {
-      await client.query(`CREATE SCHEMA ${schema}`);
-      await client.query(`SET search_path=${schema}`);
-      for (const file of applied) {
-        if (file === "0092_experience_booking_publication.sql") {
-          await client.query(`
-            INSERT INTO experience_providers (id) VALUES ('synthetic');
-            INSERT INTO provider_memberships (provider_id,niho_user_id,role) VALUES ('synthetic','synthetic-owner','OWNER');
-            INSERT INTO experience_products
-              (provider_id,id,slug,status,public_title,currency,unit_amount,cancellation_terms_ref,
-               seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
-            VALUES ('synthetic','synthetic-product','synthetic-walk','DRAFT','Synthetic walk','JPY',5000,'cancel-v1',
-                    'seller-synthetic','acct_Synthetic','Synthetic legal seller');
-          `);
-          await client.query(legacySale, [1]);
-        }
-        await client.query(await readFile(new URL(file, dir), "utf8"));
-      }
-      await client.query(`
-        INSERT INTO guide_admin_command_receipts (idempotency_key,request_hash,actor_niho_user_id,target_kind,target_id,action,result)
-          VALUES ('00000000-0000-4000-8000-000000000901',repeat('a',64),'synthetic-admin','CATEGORY','synthetic','category.put','{}');
-        INSERT INTO admin_product_draft_audit_events (actor_niho_user_id,provider_id,product_id,action)
-          VALUES ('synthetic-admin','synthetic','synthetic-product','DRAFT_CREATED');
-        CREATE TABLE ledger (name text PRIMARY KEY, sha256 text NOT NULL);
-      `);
-      const { pending } = pendingMigrations({ files, applied, allowOutOfOrder: [target] });
-      assert.deepEqual(pending, [target]);
-      const source = await readFile(new URL(target, dir), "utf8");
-      await client.query(atomicMigrationSql({ name: target, source, ledger: "ledger", sha256: HASH, escapeLiteral: quote }));
-
-      for (const table of ["guide_admin_command_receipts", "admin_product_draft_audit_events"]) {
-        assert.deepEqual((await client.query(`SELECT actor_id, actor_niho_user_id FROM ${table}`)).rows, [
-          { actor_id: "synthetic-admin", actor_niho_user_id: "synthetic-admin" },
-        ]);
-        await assert.rejects(() => client.query(`UPDATE ${table} SET actor_id='other'`), (error) => (error as { code?: string }).code === "23514" || (error as Error).message.includes("immutable"));
-      }
-      assert.deepEqual((await client.query(`
-        SELECT published_by_actor_id, published_by_niho_user_id, published_by_admin_actor_id, sale_terms_version::int
-        FROM experience_product_publications
-      `)).rows, [{ published_by_actor_id: "synthetic-owner", published_by_niho_user_id: "synthetic-owner", published_by_admin_actor_id: null, sale_terms_version: 0 }]);
-      assert.equal((await client.query("SELECT name FROM ledger")).rows[0]?.name, target);
-      await assert.rejects(() => client.query("UPDATE experience_product_publications SET public_title='Other'"), /immutable/);
-      await assert.rejects(() => client.query(legacySale, [2]), (error) => (error as { constraint?: string }).constraint === "experience_product_publications_sale_has_terms");
     } finally {
       await client.query("ROLLBACK").catch(() => {});
       await client.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => {});

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Occurrence } from "@niho-experience/api-client";
 import type { SitePublicExperience, SitePublicOffer } from "@/lib/experience/site-publications";
 import { getSiteBookingApi } from "@/lib/browser-api";
@@ -22,6 +22,7 @@ type Props = {
   readonly bookingHref: string;
   readonly nextDates: readonly Occurrence[];
   readonly inquiryHref: string | null;
+  readonly bookingQuestion?: ReactNode;
   readonly enabled: boolean;
   readonly priceFrom: number;
   readonly ratingLabel: string | null;
@@ -30,7 +31,7 @@ type Props = {
 const NO_OFFERS: readonly SitePublicOffer[] = [];
 
 /** Date, occurrence and party selection stays on the detail page; only public selector values go to /book. */
-export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHref, nextDates, inquiryHref, enabled, priceFrom, ratingLabel }: Props) {
+export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHref, nextDates, inquiryHref, bookingQuestion, enabled, priceFrom, ratingLabel }: Props) {
   const card = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -209,6 +210,7 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
       {button()}
       {closeLine ? <p className="mt-3 text-[0.8125rem] text-ink-soft">{closeLine}</p> : null}
     </section>
+    {bookingQuestion && <div className="mt-3">{bookingQuestion}</div>}
     {inquiryHref ? <a href={inquiryHref} className="mt-3 inline-flex min-h-11 items-center font-bold text-moss underline underline-offset-4">{ja ? "ほかの日・グループの相談" : "Ask about other dates or a group"}</a> : null}
     <dialog
       ref={dialog}

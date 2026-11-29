@@ -23,18 +23,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const body = await readGuestQuestionBody(request);
   if (!body.ok) return body.response;
 
-  const { topic, message, guestName, guestEmail } = body.value;
+  const { topic, message, guestName, guestEmail, language } = body.value;
   const key = clientRequestKey(body.value.clientRequestKey);
   if (!key) return guestQuestionError("INPUT_INVALID", { field: "clientRequestKey" });
   if (typeof topic !== "string" || !ASK_HOST_TOPICS.includes(topic as AskHostTopic)) return guestQuestionError("INPUT_INVALID", { field: "topic" });
   if (typeof message !== "string") return guestQuestionError("INPUT_INVALID", { field: "message" });
   if (typeof guestName !== "string") return guestQuestionError("INPUT_INVALID", { field: "guestName" });
   if (typeof guestEmail !== "string") return guestQuestionError("INPUT_INVALID", { field: "guestEmail" });
+  if (language !== undefined && language !== "EN" && language !== "JA") return guestQuestionError("INPUT_INVALID", { field: "language" });
   const problem = askHostInputProblem({ topic: topic as AskHostTopic, message, guestName, guestEmail });
   if (problem) return guestQuestionError("INPUT_INVALID", { field: problem });
 
   try {
-    await questions.submitQuestion({ productSlug: slug, topic: topic as AskHostTopic, message, guestName, guestEmail, clientRequestKey: key });
+    await questions.submitQuestion({
+      productSlug: slug, topic: topic as AskHostTopic, message, guestName, guestEmail, clientRequestKey: key,
+      ...(language === undefined ? {} : { language }),
+    });
     return guestQuestionJson(201, { accepted: true });
   } catch (error) {
     if (error instanceof StoreNotFoundError) return guestQuestionEmpty(404);
