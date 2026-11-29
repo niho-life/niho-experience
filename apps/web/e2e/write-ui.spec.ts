@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans } from "./support/japanese-type";
+import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans, japaneseTextOutsideWeightScale } from "./support/japanese-type";
 
 const ID = "00000000-0000-4000-8000-000000000478";
 const COVER_ID = "00000000-0000-4000-8000-000000000479";
@@ -157,10 +157,13 @@ test("画面の日本語は NIHO Sans、英語の記事の題と本文は英語�
   await expect(page.getByRole("heading", { name: "記事の設定" })).toBeVisible();
   expect(await japaneseTextOutsideNihoSans(page)).toEqual([]);
   expect(await japaneseHeadingsOutsideW6(page)).toEqual([]);
+  expect(await japaneseTextOutsideWeightScale(page)).toEqual([]);
   const family = (selector: string) => page.locator(selector).first().evaluate((element) => getComputedStyle(element).fontFamily);
   expect(await family("#write-settings-title")).toMatch(/^"Nunito Variable", "NIHO Sans"/);
   // 英語の記事（fixture は language: "en"）は、公開される英語のページと同じ見た目で書く
   await expect(page.locator("#write-title")).toHaveAttribute("lang", "en");
+  await expect(page.locator("#write-title")).toHaveCSS("font-weight", "400");
+  await expect(page.locator(".write-prosemirror h2")).toHaveCSS("font-weight", "400");
   expect(await family("#write-title")).toMatch(/^"Fraunces Variable"/);
   expect(await family(".write-prosemirror")).toMatch(/^"Nunito Variable", "Hiragino Sans"/);
 });

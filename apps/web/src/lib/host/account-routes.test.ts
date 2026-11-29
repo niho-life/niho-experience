@@ -125,7 +125,9 @@ describe("POST /host/auth/email", () => {
     for (const address of [ADDRESS, "nobody-here@example.test"]) {
       const response = await requestLink(post("/host/auth/email", `email=${encodeURIComponent(address)}`));
       const cookie = setCookies(response).get(LINK_BINDING_COOKIE)!;
-      answers.push({ status: response.status, location: response.headers.get("location"), cacheControl: response.headers.get("cache-control"), attributes: cookie.attributes });
+      // Expires is computed per request and can differ by one second across this loop.
+      const stableAttributes = cookie.attributes.replace(/Expires=[^;]+;\s*/, "");
+      answers.push({ status: response.status, location: response.headers.get("location"), cacheControl: response.headers.get("cache-control"), attributes: stableAttributes });
       // The store gets the SHA-256 of the cookie's random value, never the value itself.
       const call = store.requestLogin.mock.calls.at(-1)![0];
       expect(call.email).toBe(address);

@@ -220,7 +220,7 @@ export function HostMessages(props: HostMessagesProps) {
                   <RowArtwork thread={thread} experience={experience} />
                   <span className="min-w-0 flex-1">
                     <span className="flex items-baseline gap-2">
-                      <b className={`min-w-0 flex-1 truncate text-[0.9375rem] leading-[1.4] ${waiting ? "font-extrabold" : "font-bold"}`}>{thread.guest}</b>
+                      <b className={`min-w-0 flex-1 truncate text-[0.9375rem] leading-[1.4] ${waiting ? "font-black" : "font-bold"}`}>{thread.guest}</b>
                       {last ? <time dateTime={`${last.at}+09:00`} className="shrink-0 text-xs text-muted tabular-nums">{listTimeLabel(last.at, today)}</time> : null}
                     </span>
                     <span className="flex items-center gap-2">

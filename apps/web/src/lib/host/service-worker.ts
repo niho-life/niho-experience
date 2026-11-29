@@ -26,9 +26,9 @@ const OFFLINE_HTML = `<!doctype html>
 ${NIHO_SANS_FONT_FACES}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fff;color:#1c1c1a;font-family:${NIHO_SANS_FAMILY};font-synthesis-weight:none;line-height:1.6}
 main{width:100%;max-width:36rem;padding:4rem 1rem;box-sizing:border-box}
-h1{margin:0;font-size:1.5rem;line-height:1.3}
+h1{font-weight:700;margin:0;font-size:1.5rem;line-height:1.3}
 p{margin:.75rem 0 2rem;color:#4b4b47}
-button{min-height:3rem;padding:0 1.5rem;border:0;border-radius:999px;background:#b2d67c;color:#1c1c1a;font:inherit;font-weight:700;cursor:pointer}
+button{min-height:3rem;padding:0 1.5rem;border:0;border-radius:999px;background:#b2d67c;color:#1c1c1a;font:inherit;font-weight:600;cursor:pointer}
 button:hover{background:#a3c86b}
 button:focus-visible{outline:3px solid #355e1f;outline-offset:2px}
 </style>

@@ -424,7 +424,7 @@ export function HostTabBar({ providers }: { providers: readonly HostConsoleChoic
                 <Link
                   href={withProvider(item.href, providerId)}
                   aria-current={active ? "page" : undefined}
-                  className={`flex h-[46px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-xs leading-tight font-bold ${active ? "text-ink" : "text-muted hover:text-ink"}`}
+                  className={`flex h-[46px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-xs leading-tight ${active ? "font-black text-ink" : "font-medium text-muted hover:text-ink"}`}
                 >
                   <HostIcon name={NAV_ICONS[item.href]} className="size-[22px]" />
                   <span>{item.label}</span>

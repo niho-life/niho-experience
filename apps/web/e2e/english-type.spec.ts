@@ -97,7 +97,7 @@ test("the Japanese experience title is softened and keeps コミュニティデ�
     document.body.innerHTML = `<main class="pt-5"><div class="container-page"><h1 class="experience-title-ja max-[399px]:-mx-2 max-[399px]:w-[calc(100%+1rem)] text-[1.8125rem] sm:text-[2.75rem]">${text}</h1></div></main>`;
   }, titleText);
   const title = page.getByRole("heading", { level: 1, name: titleText });
-  await expect(title).toHaveCSS("font-weight", "500");
+  await expect(title).toHaveCSS("font-weight", "650");
   await expect(title).toHaveCSS("font-size", "29px");
   await expect(title).toHaveCSS("letter-spacing", "0.58px");
   await expect(title).toHaveCSS("font-feature-settings", /palt/);
@@ -118,4 +118,36 @@ test("the Japanese experience title is softened and keeps コミュニティデ�
   expect(Number.parseFloat(lines.lineHeight)).toBeCloseTo(40.6, 0);
   expect(lines.count).toBe(2);
   expect(lines.phraseLines).toBe(1);
+});
+
+test("Japanese weights apply to the public components and English preview keeps its weights", async ({ page }) => {
+  await page.goto("/experiences");
+  await page.evaluate(() => {
+    document.documentElement.lang = "ja";
+    document.body.innerHTML = `
+      <section class="nexp-v1" id="ja-weights">
+        <h1>体験の編集</h1><h3 class="font-semibold">体験名</h3>
+        <button class="font-bold">編集</button><button class="font-extrabold">保存</button>
+        <p class="font-black">返信待ち</p><p class="font-semibold"><strong>確認する</strong></p>
+        <a class="link-leaf" href="#ja">体験を見る</a>
+      </section>
+      <div lang="en"><section class="nexp-v1" id="en-weights">
+        <h1>Experience</h1><h3 class="font-extrabold">Included</h3>
+        <button class="font-bold">Edit</button><button class="font-extrabold">Save</button>
+        <p class="font-black">Awaiting reply <span lang="ja" class="font-bold">ホスト</span></p>
+        <a class="link-leaf" href="#en">View experience</a>
+      </section></div>`;
+  });
+  for (const [id, weights] of [
+    ["ja-weights", ["700", "600", "600", "600", "700", "600"]],
+    ["en-weights", ["400", "800", "700", "800", "900", "800"]],
+  ] as const) {
+    const section = page.locator(`#${id}`);
+    for (const [index, selector] of ["h1", "h3", "button.font-bold", "button.font-extrabold", "p.font-black", "a"].entries()) {
+      await expect(section.locator(selector)).toHaveCSS("font-weight", weights[index]!);
+    }
+  }
+  await expect(page.locator("#ja-weights strong")).toHaveCSS("font-weight", "600");
+  await expect(page.locator('#en-weights [lang="ja"]')).toHaveCSS("font-weight", "600");
+  await expect(page.locator('#en-weights [lang="ja"]')).toHaveCSS("font-family", /NIHO Sans/);
 });

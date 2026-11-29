@@ -133,7 +133,7 @@
 
   /* Underlined text link with a thick leaf line. */
   .link-leaf {
-    font-weight: 800;
+    font-weight: var(--font-weight-extrabold, 800);
     text-decoration: underline;
     text-decoration-color: var(--color-leaf);
     text-decoration-thickness: 3px;
