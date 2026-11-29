@@ -882,19 +882,21 @@ describe("the deploy workflows", () => {
     const promote = job(text, "promote");
     expect(deploy).toContain("Resolve candidate migration manifest before authentication");
     expect(deploy).toContain("EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL=${DEPLOY_SERVICE_ACCOUNT}");
-    expect(deploy).toContain("token_format: id_token");
-    expect(deploy).toContain("id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}");
-    expect(deploy).toContain("id_token_include_email: true");
-    expect(deploy).toContain("MIGRATION_ID_TOKEN: ${{ steps.deploy_auth.outputs.id_token }}");
-    expect(deploy).toContain('migration_token="$MIGRATION_ID_TOKEN"');
-    expect(deploy).not.toContain("gcloud auth print-identity-token");
-    expect(promote).toContain("token_format: id_token");
-    expect(promote).toContain("MIGRATION_ID_TOKEN: ${{ steps.deploy_auth.outputs.id_token }}");
-    expect(promote).toContain('migration_token="$MIGRATION_ID_TOKEN"');
-    expect(promote).not.toContain("gcloud auth print-identity-token");
+    for (const body of [deploy, promote]) {
+      expect(body).toContain("token_format: id_token");
+      expect(body).toContain("id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}");
+      expect(body).toContain("id_token_include_email: true");
+      expect(body).toContain("MIGRATION_CHECK_TOKEN: ${{ steps.migration_auth.outputs.id_token }}");
+      expect(body).toContain('migration_token="$MIGRATION_CHECK_TOKEN"');
+    }
+    expect(text).not.toContain("print-identity-token");
     expect(deploy.indexOf("Check isolated candidate")).toBeGreaterThan(deploy.indexOf("--no-traffic --tag"));
+    expect(deploy.indexOf("Generate candidate migration check token")).toBeGreaterThan(deploy.indexOf("Deploy candidate behind the protected edge"));
+    expect(deploy.indexOf("Generate candidate migration check token")).toBeLessThan(deploy.indexOf("Check isolated candidate"));
     expect(deploy.indexOf("migration ledger does not exactly match")).toBeGreaterThan(deploy.indexOf("Check isolated candidate"));
     expect(promote).toContain("experience-migration-manifest.mjs --ref \"$CANDIDATE_SHA\"");
+    expect(promote.indexOf("Generate candidate migration check token")).toBeGreaterThan(promote.indexOf("Verify and recheck the existing candidate"));
+    expect(promote.indexOf("Generate candidate migration check token")).toBeLessThan(promote.indexOf("Check candidate URL before promotion"));
     expect(promote.indexOf("migration ledger does not exactly match")).toBeLessThan(promote.indexOf("Promote the reviewed existing revision"));
   });
 
@@ -906,9 +908,12 @@ describe("the deploy workflows", () => {
     expect(deploy).toContain("token_format: id_token");
     expect(deploy).toContain("id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}");
     expect(deploy).toContain("id_token_include_email: true");
-    expect(deploy).toContain("MIGRATION_ID_TOKEN: ${{ steps.deploy_auth.outputs.id_token }}");
-    expect(deploy).toContain('migration_token="$MIGRATION_ID_TOKEN"');
-    expect(deploy).not.toContain("gcloud auth print-identity-token");
+    expect(deploy).toContain("MIGRATION_CHECK_TOKEN: ${{ steps.migration_auth.outputs.id_token }}");
+    expect(deploy).toContain('migration_token="$MIGRATION_CHECK_TOKEN"');
+    expect(deploy.indexOf("Create or verify isolated candidate")).toBeLessThan(deploy.indexOf("Generate staging migration check token"));
+    expect(deploy.indexOf("Generate staging migration check token")).toBeLessThan(deploy.indexOf("Smoke candidate without logging login responses"));
+    expect(text).not.toContain("print-identity-token");
+    expect(text).not.toContain("gcloud auth print-identity-token --audiences");
     expect(deploy.indexOf("Staging migration ledger matches")).toBeGreaterThan(deploy.indexOf("Smoke candidate without logging login responses"));
     expect(deploy).toContain("synthetic_missing=\"0000_codex_unapplied_migration_test.sql\"");
     expect(deploy).toContain("negative_status\" != 409");

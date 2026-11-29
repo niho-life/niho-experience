@@ -206,9 +206,6 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.STG_HOST_WIF_PROVIDER }}
           service_account: ${{ vars.STG_HOST_DEPLOY_SERVICE_ACCOUNT }}
-          token_format: id_token
-          id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}
-          id_token_include_email: true
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Create or verify isolated candidate
         id: candidate
@@ -372,15 +369,25 @@ jobs:
             echo "Feature flags: ${FLAG_SUMMARY}"
           } >> "$GITHUB_STEP_SUMMARY"
       # The mTLS edge and restricted origin protect this public read-only candidate route.
+      - name: Generate staging migration check token
+        id: migration_auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.STG_HOST_WIF_PROVIDER }}
+          service_account: ${{ vars.STG_HOST_DEPLOY_SERVICE_ACCOUNT }}
+          create_credentials_file: false
+          token_format: id_token
+          id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}
+          id_token_include_email: true
       - name: Smoke candidate without logging login responses
         env:
           URL: ${{ steps.candidate.outputs.url }}
           FLAG_EXPECTED_ENV: ${{ steps.flags.outputs.expected_env }}
           MIGRATION_MANIFEST: ${{ steps.migrations.outputs.manifest }}
-          MIGRATION_ID_TOKEN: ${{ steps.deploy_auth.outputs.id_token }}
+          MIGRATION_CHECK_TOKEN: ${{ steps.migration_auth.outputs.id_token }}
         run: |
-          test -n "$MIGRATION_ID_TOKEN"
-          migration_token="$MIGRATION_ID_TOKEN"
+          test -n "$MIGRATION_CHECK_TOKEN"
+          migration_token="$MIGRATION_CHECK_TOKEN"
           migration_names="$(jq -r '.migrations | join("|")' <<< "$MIGRATION_MANIFEST")"
           migration_response="$(curl -sS --show-error --max-time 30 -w $'\n%{http_code}' \
             -G -H "Authorization: Bearer $migration_token" --data-urlencode "migrations=$migration_names" \
