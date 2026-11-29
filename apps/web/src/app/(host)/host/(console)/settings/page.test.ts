@@ -83,7 +83,9 @@ describe("host settings server assembly", () => {
 
   it("renders the overview from provider context without loading every setting", async () => {
     const tree = elements(await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one" }) }));
-    expect(tree.find((element) => element.type === HostSettingsIndex)?.props).toMatchObject({
+    const settingsIndex = tree.find((element) => element.type === HostSettingsIndex);
+    expect(settingsIndex?.key).toBe("provider-one");
+    expect(settingsIndex?.props).toMatchObject({
       providerId: "provider-one",
       role: "OWNER",
       articlesEnabled: true,

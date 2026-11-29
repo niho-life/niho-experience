@@ -113,6 +113,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
           このホストの設定です。あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="font-bold text-moss underline underline-offset-4">アカウント</Link>」にあります。
         </p>
         <HostSettingsIndex
+          key={provider.id}
           providerId={provider.id}
           role={provider.memberRole}
           articlesEnabled={config.hostArticleLinksEnabled || config.nihoWriterEnabled}
