@@ -3,6 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { BookingMessagesClosedError, StoreAccessDeniedError, StoreConflictError, StoreError, StoreNotFoundError, StoreRateLimitedError, StoreValidationError } from "./errors.ts";
 import { enqueueBookingMessageNotification, enqueueGuestQuestionNotification } from "./host-notification-outbox.ts";
 import { LISTED_PUBLIC_MEMBER_JOIN } from "./people-listings.ts";
+import { VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
 import { calendarMembershipRole } from "./product-calendar-authorization.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { nihoSupportPlanSql, nihoSupportSnapshotSql, salesKindOf, type SalesKindInput } from "./sales-kind.ts";
@@ -83,6 +84,8 @@ export interface SubmitPersonMessageInput {
 export interface GuestQuestionMessage {
   readonly id: string;
   readonly author: "GUEST" | "HOST" | "SUPPORT";
+  /** Store-only identity. The host console resolves it to a presentation before serializing. */
+  readonly authorActorId?: string;
   readonly source: GuestQuestionMessageSource;
   /** The guest's own words, or the English the guest gets. */
   readonly body: string;
@@ -118,6 +121,8 @@ export interface GuestQuestionThreadSummary {
   readonly productTitle: string | null;
   /** The person a message from their page was addressed to (#589), as named when it was sent; null for any other thread. */
   readonly personName: string | null;
+  readonly personMemberId?: string;
+  readonly personSlug?: string;
   /** The guest's name: the question's, or the booking's (from its guest record). */
   readonly guestName: string;
   /** What a question is about; null for a booking's thread. */
@@ -405,10 +410,12 @@ export async function createBookingThread(
 }
 
 /** A current OWNER or native COHOST may handle guest questions and booking messages. */
-export async function requireGuestResponder(client: PoolClient, actor: HostActor): Promise<void> {
+export async function requireGuestResponder(client: PoolClient, actor: HostActor): Promise<"OWNER" | "COHOST"> {
   assertStoreIdentifier(actor.providerId, "actor.providerId");
   assertStoreIdentifier(actor.actorId, "actor.actorId");
-  if (!await calendarMembershipRole(client, actor, ["OWNER", "COHOST"])) throw new StoreAccessDeniedError();
+  const role = await calendarMembershipRole(client, actor, ["OWNER", "COHOST"]);
+  if (role !== "OWNER" && role !== "COHOST") throw new StoreAccessDeniedError();
+  return role;
 }
 
 /** Review and rating workflows remain OWNER-only; do not reuse the responder boundary for them. */
@@ -461,26 +468,30 @@ export async function enqueueBookingGuestMessage(
   await enqueueBookingMessageNotification(client, facts);
 }
 
-const MESSAGE_COLUMNS = "id, author, source, body, body_ja, created_at, delivery_status";
+const MESSAGE_COLUMNS = "id, author, source, body, body_ja, created_at, delivery_status, author_actor_id";
 /** A thread with its experience and, for a booking's thread, the booking and its guest record (never the address). */
 const THREAD_FROM = `guest_question_threads t
   LEFT JOIN experience_products p ON p.provider_id = t.provider_id AND p.id = t.product_id
   LEFT JOIN bookings b ON b.provider_id = t.provider_id AND b.id = t.booking_id
   LEFT JOIN booking_guests g ON g.provider_id = t.provider_id AND g.booking_id = t.booking_id`;
+const THREAD_RECIPIENT_JOIN = "LEFT JOIN experience_people_listings person ON person.provider_id=t.provider_id AND person.id=t.person_listing_id";
 const BOOKING_COLUMNS = `b.public_booking_id::text AS booking_public_id, b.status AS booking_status,
   b.occurrence_snapshot->>'localDate' AS booking_local_date, b.occurrence_snapshot->>'localStartTime' AS booking_local_start,
   b.occurrence_snapshot->>'startUtc' AS booking_start_utc, g.adult_count AS booking_adults, g.child_count AS booking_children,
   ${bookingMessagesOpenSql("b")} AS booking_open`;
-const THREAD_COLUMNS = `t.id, t.product_id, p.public_title, t.person_name, COALESCE(t.guest_name, g.guest_name) AS guest_name, t.topic, t.guest_language,
+const THREAD_COLUMNS = `t.id, t.product_id, p.public_title, t.person_name, person.member_id AS person_member_id, person.slug AS person_slug,
+  COALESCE(t.guest_name, g.guest_name) AS guest_name, t.topic, t.guest_language,
   t.needs_reply, t.host_read_at, t.last_message_at, t.created_at,
   to_char(t.last_message_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at, ${BOOKING_COLUMNS}`;
 
 function messageFromRow(row: DbRow, prefix = ""): GuestQuestionMessage {
   const status = row[`${prefix}delivery_status`];
   const bodyJa = row[`${prefix}body_ja`];
+  const authorActorId = row[`${prefix}author_actor_id`];
   return {
     id: String(row[`${prefix}id`]),
     author: String(row[`${prefix}author`]) as GuestQuestionMessage["author"],
+    ...(typeof authorActorId === "string" ? { authorActorId } : {}),
     source: String(row[`${prefix}source`]) as GuestQuestionMessage["source"],
     body: String(row[`${prefix}body`]),
     bodyJa: bodyJa === null || bodyJa === undefined ? null : String(bodyJa),
@@ -511,6 +522,8 @@ function threadFields(row: DbRow): Omit<GuestQuestionThreadSummary, "lastMessage
     productId: row.product_id === null || row.product_id === undefined ? null : String(row.product_id),
     productTitle: row.public_title === null || row.public_title === undefined ? null : String(row.public_title),
     personName: row.person_name === null || row.person_name === undefined ? null : String(row.person_name),
+    ...(typeof row.person_member_id === "string" ? { personMemberId: row.person_member_id } : {}),
+    ...(typeof row.person_slug === "string" ? { personSlug: row.person_slug } : {}),
     guestName: String(row.guest_name ?? ""),
     topic: row.topic === null || row.topic === undefined ? null : String(row.topic) as GuestQuestionTopic,
     language: String(row.guest_language) as GuestQuestionLanguage,
@@ -598,7 +611,7 @@ async function insertHostReply(client: PoolClient, actor: HostActor, threadId: s
     reply = { english: validated.japanese, japanese: validated.japanese, commandId: validated.commandId };
   }
   const previous = await client.query<DbRow>(
-    `SELECT ${MESSAGE_COLUMNS}, thread_id, author_actor_id FROM guest_question_messages WHERE provider_id = $1 AND command_id = $2::uuid`,
+    `SELECT ${MESSAGE_COLUMNS}, thread_id FROM guest_question_messages WHERE provider_id = $1 AND command_id = $2::uuid`,
     [actor.providerId, reply.commandId],
   );
   const before = previous.rows[0];
@@ -803,8 +816,9 @@ export class GuestQuestionRepository {
       const result = await client.query<DbRow>(
         `SELECT ${THREAD_COLUMNS},
                 m.id AS m_id, m.author AS m_author, m.source AS m_source, m.body AS m_body, m.body_ja AS m_body_ja,
-                m.created_at AS m_created_at, m.delivery_status AS m_delivery_status
+                m.created_at AS m_created_at, m.delivery_status AS m_delivery_status, m.author_actor_id AS m_author_actor_id
            FROM ${THREAD_FROM}
+           ${THREAD_RECIPIENT_JOIN}
            JOIN LATERAL (
              SELECT ${MESSAGE_COLUMNS} FROM guest_question_messages
               WHERE provider_id = t.provider_id AND thread_id = t.id
@@ -823,6 +837,39 @@ export class GuestQuestionRepository {
         threads: rows.map((row) => ({ ...threadFields(row), lastMessage: messageFromRow(row, "m_") })),
         nextCursor: result.rows.length > limit ? encodeCursor(rows.at(-1)!) : null,
       };
+    });
+  }
+
+  /** One batch for the thread list and any directly opened booking. Draft covers use the owner-only relay. */
+  async listExperiencePreviews(actor: HostActor, productIds: readonly string[]): Promise<ReadonlyMap<string, { slug: string | null; draftCoverId: string | null; publicCoverId: string | null }>> {
+    if (!productIds.length) return new Map();
+    return withTransaction(this.#pool, async (client) => {
+      const role = await requireGuestResponder(client, actor);
+      const result = await client.query<DbRow>(
+        `WITH ${VISIBLE_PUBLICATIONS_CTE}
+         SELECT product.id, visible.slug, cover.asset_id::text AS cover_id, draft.asset_id::text AS draft_id
+         FROM experience_products product
+         LEFT JOIN visible_publications visible ON visible.provider_id=product.provider_id AND visible.product_id=product.id
+           AND NOT EXISTS (SELECT 1 FROM visible_publications duplicate WHERE duplicate.slug=visible.slug AND duplicate.publication_id<>visible.publication_id)
+         LEFT JOIN LATERAL (
+           SELECT media.asset_id FROM experience_product_publication_media media
+           WHERE media.publication_id=visible.publication_id AND media.placement='GALLERY' ORDER BY media.position LIMIT 1
+         ) cover ON true
+         LEFT JOIN LATERAL (
+           SELECT media.asset_id FROM experience_product_media_selection media
+           JOIN experience_product_media_assets asset ON asset.id=media.asset_id
+             AND asset.provider_id=media.provider_id AND asset.product_id=media.product_id AND asset.state='READY'
+           WHERE $3::boolean AND media.provider_id=product.provider_id AND media.product_id=product.id
+             AND media.placement='GALLERY' ORDER BY media.position LIMIT 1
+         ) draft ON true
+         WHERE product.provider_id=$1 AND product.id=ANY($2::text[])`,
+        [actor.providerId, productIds, role === "OWNER"],
+      );
+      return new Map(result.rows.map((row) => [String(row.id), {
+        slug: typeof row.slug === "string" ? row.slug : null,
+        draftCoverId: typeof row.draft_id === "string" ? row.draft_id : null,
+        publicCoverId: typeof row.cover_id === "string" ? row.cover_id : null,
+      }]));
     });
   }
 
@@ -847,6 +894,7 @@ export class GuestQuestionRepository {
       await requireGuestResponder(client, actor);
       const thread = await client.query<DbRow>(
         `SELECT ${THREAD_COLUMNS} FROM ${THREAD_FROM}
+          ${THREAD_RECIPIENT_JOIN}
           WHERE t.provider_id = $1 AND t.id = $2::uuid AND t.handler = 'HOST'`,
         [actor.providerId, id],
       );

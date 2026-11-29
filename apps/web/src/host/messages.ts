@@ -210,11 +210,12 @@ export function replyDraftState(draft: ReplyDraft): ReplyDraftState {
   return { stale, canSend: !stale && draft.english.trim() !== "" };
 }
 
-/** The host's reply joins the thread as sent (mock mode: on this screen only). Nothing happens without English. */
+/** The mock keeps the reply on this screen, using the same language rule as the store. */
 export function addReply(thread: HostThread, reply: { japanese: string; english: string }, at: string): HostThread {
-  const english = reply.english.trim();
+  const japanese = reply.japanese.trim();
+  const english = reply.english.trim() || (thread.guestLanguage === "ja" ? japanese : "");
   if (!english) return thread;
-  return { ...thread, messages: [...thread.messages, { id: `${thread.id}-reply-${thread.messages.length + 1}`, from: "host", at, japanese: reply.japanese.trim(), english, status: "sent" }] };
+  return { ...thread, messages: [...thread.messages, { id: `${thread.id}-reply-${thread.messages.length + 1}`, from: "host", at, japanese, english, status: "sent" }] };
 }
 
 /** A booking without a thread yet (メッセージを送る): an empty one, which the first reply starts. */

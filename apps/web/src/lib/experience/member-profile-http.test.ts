@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreAccessDeniedError } from "@niho-experience/experience-store";
 
 const context = vi.hoisted(() => ({
-  host: vi.fn(), admin: vi.fn(), mutation: true,
-  repository: { get: vi.fn(), save: vi.fn(), recordConsent: vi.fn(), publish: vi.fn(), saveProductSelection: vi.fn() },
+  host: vi.fn(), admin: vi.fn(), mutation: true, storageRead: vi.fn(),
+  repository: { get: vi.fn(), getConversationPhoto: vi.fn(), save: vi.fn(), recordConsent: vi.fn(), publish: vi.fn(), saveProductSelection: vi.fn() },
 }));
 
 vi.mock("server-only", () => ({}));
@@ -14,9 +14,10 @@ vi.mock("@/lib/host/server", () => ({
 }));
 vi.mock("@/lib/admin/server", () => ({ isAdminHttp: () => true, loadAdminHttpSession: context.admin, adminMutationAllowed: () => context.mutation }));
 vi.mock("./publication-host-boundary", () => ({ publicationHostMutationAllowed: () => context.mutation }));
+vi.mock("./public-media-storage", () => ({ experiencePublicMediaStorage: () => ({ read: context.storageRead }) }));
 vi.mock("./store-server", () => ({ memberProfileRepository: () => context.repository }));
 
-import { adminMemberProfileRequest, hostMemberProfileRequest, productMemberSelectionRequest } from "./member-profile-http";
+import { adminMemberProfileRequest, hostConversationPhotoRequest, hostMemberProfileRequest, productMemberSelectionRequest } from "./member-profile-http";
 
 const ref = { providerId: "provider-one", memberId: "actual-member" };
 const profile = { name: "合成メンバー", ja: { intro: "合成プロフィール" }, en: null, photo: null, expectedVersion: null };
@@ -40,6 +41,19 @@ describe("member profile BFF", () => {
     expect(context.repository.save).toHaveBeenCalledWith(ref, profile, undefined);
     expect((await hostMemberProfileRequest(request("/host/api/member-profiles/another-provider", "PUT", profile), "another-provider")).status).toBe(403);
     expect(context.repository.save).toHaveBeenCalledTimes(1);
+  });
+
+  it("serves only a published photo scoped to the authenticated provider, with no cache", async () => {
+    const asset = "1a234567-1234-4123-8123-123456789012";
+    const request = new Request(`https://example.test/host/api/member-profiles/provider-one/conversation-photo?assetId=${asset}`);
+    context.repository.getConversationPhoto.mockResolvedValueOnce({ objectKey: "private-key", byteSize: 2 });
+    context.storageRead.mockResolvedValueOnce(Uint8Array.of(1, 2));
+    const result = await hostConversationPhotoRequest(request, ref.providerId);
+    expect(result.status).toBe(200);
+    expect(result.headers.get("cache-control")).toBe("private, no-store");
+    expect(context.repository.getConversationPhoto).toHaveBeenCalledExactlyOnceWith({ providerId: ref.providerId, actorId: ref.memberId }, asset);
+    expect((await hostConversationPhotoRequest(request, "unrelated-provider")).status).toBe(403);
+    expect(context.storageRead).toHaveBeenCalledTimes(1);
   });
 
   it("checks same-origin writes and authorizes only an OWNER for product selections", async () => {

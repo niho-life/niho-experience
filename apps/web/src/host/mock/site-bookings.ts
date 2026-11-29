@@ -79,5 +79,5 @@ export const MOCK_SITE_BOOKINGS: readonly HostGuestBooking[] = [
     ...DINNER, publicBookingId: "00000000-0000-4000-8000-00000000b106", name: "Oscar Lind", localDate: "2026-10-29", localStartTime: "18:00", adultCount: 1, bookedAtUtc: "2026-10-14T11:00:00.000Z",
     status: "CANCELLED", cancelledAtUtc: "2026-10-21T05:00:00.000Z", cancelledBy: "GUEST", cancellationReason: "GUEST_REQUEST", refundPendingAmount: 30000,
   }),
-  booking({ ...DINNER, publicBookingId: "00000000-0000-4000-8000-00000000b107", name: "Priya Nair", localDate: "2026-10-17", localStartTime: "18:00", adultCount: 2, bookedAtUtc: "2026-10-02T06:45:00.000Z" }),
+  booking({ ...DINNER, publicBookingId: "00000000-0000-4000-8000-00000000b107", name: "Priya Nair", language: "JA", localDate: "2026-10-17", localStartTime: "18:00", adultCount: 2, bookedAtUtc: "2026-10-02T06:45:00.000Z" }),
 ];

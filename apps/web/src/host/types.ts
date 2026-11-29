@@ -465,6 +465,19 @@ export interface HostSiteCancellation {
  */
 export type HostMessageStatus = "sent" | "failed" | "pending";
 
+export interface HostConversationPerson {
+  name: string;
+  photoUrl?: string | null;
+  href?: string | null;
+}
+
+export interface HostConversationExperience {
+  id: string;
+  title: string;
+  coverUrl?: string | null;
+  href?: string | null;
+}
+
 /** What a guest wrote, and NIHO's Japanese translation of it. */
 export interface HostGuestMessage {
   id: string;
@@ -492,6 +505,9 @@ export interface HostReplyMessage {
   /** What reached the guest. */
   english: string;
   status: HostMessageStatus;
+  author?: HostConversationPerson & { isSelf: boolean };
+  /** Grouping is computed inside the server without exposing author IDs. */
+  sameSenderAsPrevious?: boolean;
 }
 
 /** A message NIHO support sent to the guest; explicitly separate from both guest and provider messages. */
@@ -524,6 +540,8 @@ export interface HostThreadBooking {
 export interface HostThread {
   id: string;
   experienceId: string;
+  /** The intended recipient for a conversation started on a person's public page. */
+  person?: HostConversationPerson;
   /** The guest's name as they gave it (never their email). */
   guest: string;
   /** What the question is about ("子ども"); null when NIHO names none. */
