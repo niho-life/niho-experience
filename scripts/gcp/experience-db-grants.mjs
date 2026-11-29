@@ -264,8 +264,9 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   traveler_sessions: { write: IUD },
 });
 
-/** Owned by the migration role; the runtime gets no privilege on it. */
+/** Owned by the migration role; the runtime may read only migration names for deployment preflight. */
 export const MIGRATION_LEDGER_TABLE = "experience_schema_migrations";
+export const MIGRATION_LEDGER_READ_COLUMNS = Object.freeze(["name"]);
 
 // Store sources that only the operator's scripts run, with the migration identity (never the runtime).
 // `runtime-grants.test.ts` leaves them out of the runtime scan and checks that web and the public store

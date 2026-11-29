@@ -41,6 +41,13 @@
 3. `.github/workflows/deploy-production.yml` を `main` から `action=candidate` で手動起動し、入力 `commit_sha` を起動時の `main` SHA と完全一致させる。ホストカレンダーの受入前は `enable_host_calendar=false` を選ぶ。workflow は資格情報なしで build/smoke → 保護環境で image push → digest固定の `--no-traffic --tag candidate-<sha12>` → NIHO本番公開APIの一覧・revision専用URL・runtime env・robots・preview 404 を確認する。APIが未配備で404なら候補を受け入れない。実行結果に出るSHA・revision・**Cloud Run実行用image digest**・候補URLを確認する。DockerがOCI indexをpushした場合、Cloud Runの実行用digestはその `linux/amd64` 子manifestとなる。workflowは親子関係を検証し、両方のdigestを記録する。
 4. 候補URLを確認して受け入れた後、別の手動実行で `action=promote` を選び、候補実行の同じ `commit_sha`、`candidate_revision`、**実行用digest** を `candidate_image_digest` に、同じ `enable_host_calendar` を入力する。保護環境で既存revisionのcommit label・不変image digest・停止設定・候補URLを再検証し、そのrevision自体を昇格する。promotionではbuild・image push・再配備を行わない。候補SHA・revision・digest・配備run・環境変数・HTTP結果を #15 に記録する。予約停止は維持する。検索はオーナー決定（2026-11-07）で公開し、候補と昇格の前に robots.txt・sitemap・トップの `robots` を確かめる。
 
+### Experience DB migration の本番手順
+
+- `enable_host_calendar=true` のcandidateとpromotionは、対象SHAの `packages/experience-store/migrations/*.sql` 一覧をCloud Run candidateの内部照合routeへ送り、`experience_schema_migrations.name` の全件と照合する。照合できない、DBへ接続できない、未適用・想定外migrationがある場合はworkflowが失敗し、promotionへ進まない。候補は0% trafficのままなので、照合失敗時は候補を昇格せず、先にmigrationを適用してから同じSHAで候補を作り直す。
+- 適用はレビュー済みのmain SHAにある `scripts/gcp/apply-experience-db-migrations.mjs` だけを使う。対象DBが `experience_prd` であること、current ledgerと対象SHAの差分、各migrationの個別手順を先に確認する。runtime接続が0件でない場合、このscriptは適用前に停止する。停止した場合は強制切断やguardの緩和をせず、接続が0になる運用時間帯へ移す。
+- 本番のホスト画面が開いていると `/host/api/team/access` などのpollingが接続を再作成する。作業時間帯はホストの操作・background pollerを止め、既存requestの完了とPoolのidle接続解放（`idleTimeoutMillis=30s`）を待つ。管理用のread-only確認でもruntime接続を作らないよう、migration用の管理経路から実行する。`pg_terminate_backend` は使わない。
+- Experienceリポジトリのrootから、対象環境を固定する `CONFIRM_EXPERIENCE_DB_MIGRATE=niho-app-prd niho-db.sh prd --via-bastion -- node scripts/gcp/apply-experience-db-migrations.mjs` 経路で適用し、scriptの終了結果で適用件数・ledger・runtime grantsの照合が成功したことを確認する。その後、新しいproduction candidateのmigration照合とsmokeを完了し、同一SHA・revision・digestでpromotionする。scriptがruntime接続を検出して停止した場合はDBを変更していないので、接続0を確認してから再開する。
+
 `--set-env-vars` に渡す初期8項目、`HOST_CONSOLE_ENABLED`、下の「[機能のフラグ](#機能のフラグ84)」が本サービスの runtime 設定全量である。`enable_host_calendar=false` はカレンダー用 Secret と Cloud SQL 接続を除去し、`/host/calendar` の404を確認する。`true` は次の受入条件を満たした場合だけ選ぶ。固定の管理入口は候補作成・昇格前とプレビューでrevision設定とHTMLから確認する。管理リンクの認証・登録・口座状態はNIHOが判定し、セルフ登録の公開設定とは区別する。運用で値を足す際は workflow（機能のフラグなら `scripts/deploy/runtime-flags.mjs` の表）を同時に更新し、Cloud Run画面での一時変更を正本としない。`UMAMI_WEBSITE_ID` はポリシーの追記後、別PRで本番だけに追加する。
 
 ### ホストカレンダーの本番候補を有効にする条件（#92）

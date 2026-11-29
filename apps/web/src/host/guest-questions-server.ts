@@ -19,6 +19,7 @@ import {
 import { config } from "@/lib/config";
 import { hostApiPath } from "@/lib/host/api-path";
 import { memberProfileRepository, siteThreadRepository } from "@/lib/experience/store-server";
+import { logExperienceReadFailure } from "@/lib/experience/store-error-logging";
 import type { HostProvider } from "@/lib/host/providers";
 import { isHostMock, loadHostProviders, readHostSession } from "@/lib/host/server";
 import { accessTokenUsable, type HostSession } from "@/lib/host/session";
@@ -356,7 +357,9 @@ export async function loadGuestQuestions(provider: HostProvider, requestedThread
       loaded, requestedMissing, newThread, viewer: presentation.viewer, experiences, nextCursor: page.nextCursor, today, now: actionTime(today, now),
     };
   } catch (error) {
-    return error instanceof StoreAccessDeniedError ? { status: "closed" } : { status: "error" };
+    if (error instanceof StoreAccessDeniedError) return { status: "closed" };
+    logExperienceReadFailure("guest_questions_load", error);
+    return { status: "error" };
   }
 }
 

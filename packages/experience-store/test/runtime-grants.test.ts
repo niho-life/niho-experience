@@ -13,7 +13,8 @@ function updateAllowed(grant: RuntimeGrant, clause: string): boolean {
 }
 
 const repo = new URL("../../../", import.meta.url);
-const { OPERATOR_ONLY_SOURCES, RUNTIME_TABLE_GRANTS } = await import(new URL("scripts/gcp/experience-db-grants.mjs", repo).href) as {
+const { MIGRATION_LEDGER_READ_COLUMNS, OPERATOR_ONLY_SOURCES, RUNTIME_TABLE_GRANTS } = await import(new URL("scripts/gcp/experience-db-grants.mjs", repo).href) as {
+  MIGRATION_LEDGER_READ_COLUMNS: readonly string[];
   OPERATOR_ONLY_SOURCES: readonly string[];
   RUNTIME_TABLE_GRANTS: Readonly<Record<string, RuntimeGrant>>;
 };
@@ -47,6 +48,13 @@ async function sqlLiterals(): Promise<string[]> {
 }
 
 describe("Experience runtime grants", () => {
+  it("gives the runtime only column-level SELECT on migration names", async () => {
+    assert.deepEqual(MIGRATION_LEDGER_READ_COLUMNS, ["name"]);
+    const migrations = await readFile(new URL("scripts/gcp/apply-experience-db-migrations.mjs", repo), "utf8");
+    assert.match(migrations, /GRANT SELECT \(\$\{MIGRATION_LEDGER_READ_COLUMNS\.map\(ident\)\.join\(", "\)\}\) ON \$\{ledger\} TO \$\{runtime\}/);
+    assert.match(migrations, /has_column_privilege\(\$1, attrelid, attname, 'SELECT'\)/);
+  });
+
   it("keeps the operator-only sources out of the runtime's reach", async () => {
     assert.ok(OPERATOR_ONLY_SOURCES.length > 0);
     const index = await readFile(new URL("packages/experience-store/src/index.ts", repo), "utf8");

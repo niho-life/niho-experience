@@ -232,8 +232,15 @@ describe("loadGuestQuestions", () => {
   });
 
   it("says the questions could not be read when the DB fails", async () => {
-    state.store!.listThreads!.mockRejectedValueOnce(new Error("synthetic outage"));
+    const output = vi.spyOn(console, "error").mockImplementation(() => {});
+    state.store!.listThreads!.mockRejectedValueOnce(Object.assign(new Error("guest@example.com private message"), { code: "42703" }));
     expect(await loadGuestQuestions(OWNER, null)).toEqual({ status: "error" });
+    expect(output).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(output.mock.calls[0]![0] as string)).toMatchObject({
+      event: "experience_read_failed", operation: "guest_questions_load", name: "Error", code: "42703",
+    });
+    expect(output.mock.calls[0]![0]).not.toContain("guest@example.com");
+    output.mockRestore();
   });
 
   it("hands the screen the cursor of the older threads, so none drops off the list", async () => {
