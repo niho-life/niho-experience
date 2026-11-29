@@ -1,0 +1,80 @@
+<!doctype html>
+<!--
+  #758: ホームを「次にすること・これからの開催・今月の売上」に絞り、予約なしの通訳は応用設定から選ぶ案。
+  合成の表示だけを扱う静的モック。通信、実保存、予約・販売の実績はない。
+-->
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>NIHO Travel — ホスト画面の整理案</title>
+  <style>
+    :root{color-scheme:light;--canvas:#fff;--ink:#1c1c1a;--soft:#565650;--muted:#74746c;--line:#e7e7e2;--sand:#f5f5ef;--leaf:#b2d67c;--leaf-pale:#edf4e4;--moss:#3e6027;--font:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif}
+    *{box-sizing:border-box}body{margin:0;background:#f1f1ed;color:var(--ink);font:14px/1.65 var(--font)}button,input,summary{font:inherit;color:inherit}button,a,summary{-webkit-tap-highlight-color:transparent}a{color:inherit;text-decoration:none}button{cursor:pointer}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #688e43;outline-offset:3px}h1,h2,p{margin:0}h1{font-size:25px;line-height:1.35;letter-spacing:.01em}h2{font-size:15px;line-height:1.5}small{font-size:12px}.review{max-width:1240px;margin:auto;padding:17px 20px;display:flex;align-items:center;justify-content:space-between;gap:12px}.review strong{font-size:13px}.switcher{display:flex;gap:4px;padding:3px;border:1px solid var(--line);border-radius:10px;background:#fff}.switcher button{min-height:34px;padding:4px 13px;border:0;border-radius:7px;background:transparent;font-size:12px;font-weight:800}.switcher button[aria-pressed=true]{background:var(--sand)}.device{max-width:1240px;min-height:790px;margin:0 auto 32px;overflow:hidden;border:1px solid #dcdcd5;border-radius:14px;background:var(--canvas);box-shadow:0 8px 30px #25251c0a}.urlbar{display:flex;align-items:center;gap:9px;padding:9px 18px;border-bottom:1px solid var(--line);background:#fafaf8;color:var(--muted);font-size:12px}.dots{display:flex;gap:5px}.dots i{width:7px;height:7px;border-radius:50%;background:#d9d9d0}.url{overflow-wrap:anywhere}.sample{margin-left:auto;white-space:nowrap;font-size:10px}.workspace{display:grid;grid-template-columns:210px minmax(0,1fr);min-height:740px}.sidebar{display:flex;flex-direction:column;padding:23px 13px 17px;border-right:1px solid var(--line)}.brand{padding:0 9px;font:500 21px/1.3 Georgia,"Yu Mincho",serif;letter-spacing:-.5px}.provider{display:flex;align-items:center;gap:9px;margin:22px 0 18px;padding:10px;border:1px solid var(--line);border-radius:12px;font-size:12px;font-weight:800}.avatar{display:grid;place-items:center;width:30px;height:30px;flex:none;border-radius:50%;background:#e8ecdf;color:#536343;font-weight:800}.nav{display:grid;gap:4px}.nav a{display:flex;align-items:center;gap:10px;min-height:42px;padding:8px 11px;border-radius:10px;color:var(--soft);font-size:13px;font-weight:700}.nav a[aria-current=page]{background:var(--sand);color:var(--ink)}.nav b{width:18px;text-align:center;font-size:15px}.account{margin-top:auto;padding:16px 8px 0;border-top:1px solid var(--line);font-size:12px;font-weight:700}.account small{display:block;color:var(--muted);font-weight:500}.content{width:100%;max-width:1040px;margin:0 auto;padding:26px 35px 38px}.pagehead{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:17px}.primary{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:8px 15px;border:1px solid var(--moss);border-radius:10px;background:var(--moss);color:white;font-weight:800;font-size:13px;white-space:nowrap}.primary[hidden]{display:none}.surface{border:1px solid var(--line);border-radius:16px;background:var(--canvas)}.surface-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 18px 9px}.surface-head a{color:var(--moss);font-size:12px;font-weight:800;white-space:nowrap}.empty{display:flex;align-items:center;gap:8px;padding:7px 18px 16px;color:var(--muted)}.check{color:var(--moss);font-weight:900}.dashboard{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:14px;margin-top:14px;align-items:start}.upcoming-empty{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 18px 17px;color:var(--muted)}.text-link{color:var(--moss);font-weight:800;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}.sales-head{padding-bottom:10px}.sales-head>div{display:flex;align-items:center;gap:8px}.info{position:relative}.info summary{display:grid;place-items:center;width:23px;height:23px;border:1px solid var(--line);border-radius:50%;color:var(--muted);font-size:11px;font-weight:900;cursor:pointer;list-style:none}.info summary::-webkit-details-marker{display:none}.info p{position:absolute;z-index:2;top:29px;right:0;width:225px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 5px 18px #2222;color:var(--soft);font-size:12px}.sales-empty{padding:6px 18px 17px;color:var(--muted)}.groups{display:grid;gap:14px}.group{display:grid;grid-template-columns:145px minmax(0,1fr);gap:14px;align-items:start}.group h2{padding:15px 0 0;color:var(--soft);font-size:13px}.rows{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.row{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:62px;padding:10px 12px;border-top:1px solid var(--line)}.row:first-child{border-top:0}.row strong{display:block;font-size:13px}.row small{display:block;color:var(--muted);line-height:1.45}.setting{min-height:82px}.setting-copy{min-width:0}.setting-copy p{margin-top:3px;color:var(--soft);font-size:12px;line-height:1.55}.toggle{position:relative;width:46px;height:27px;flex:none;appearance:none;border:0;border-radius:999px;background:#d5d5cf;cursor:pointer;transition:background .15s}.toggle:after{position:absolute;top:3px;left:3px;width:21px;height:21px;border-radius:50%;background:white;box-shadow:0 1px 3px #0003;content:"";transition:transform .15s}.toggle:checked{background:var(--moss)}.toggle:checked:after{transform:translateX(19px)}.saved{min-height:20px;padding:1px 12px 8px;color:var(--moss);font-size:11px}.footnote{margin-top:17px;color:var(--muted);font-size:11px}
+    @media(max-width:720px){.review{padding:12px 14px}.review strong{font-size:12px}.device{width:100%;min-height:100vh;margin:0;border:0;border-radius:0}.urlbar{padding:8px 12px}.workspace{display:block;min-height:calc(100vh - 37px)}.sidebar{display:none}.content{padding:19px 16px 28px}.pagehead{margin-bottom:14px}.dashboard{grid-template-columns:1fr;gap:12px}.group{grid-template-columns:1fr;gap:2px}.group h2{padding:4px 2px 5px}.surface-head{padding-right:14px;padding-left:14px}.empty,.upcoming-empty,.sales-empty{padding-right:14px;padding-left:14px}}
+    @media(max-width:390px){.review{align-items:flex-start;flex-direction:column;gap:8px}.switcher{align-self:flex-end}.content{padding-right:14px;padding-left:14px}.pagehead h1{font-size:23px}.primary{min-height:38px;padding:7px 11px;font-size:12px}.surface-head{gap:8px}.surface-head a{font-size:11px}.row{gap:8px;padding-right:8px;padding-left:8px}}
+  </style>
+</head>
+<body>
+  <header class="review"><strong>ホスト画面の整理案 · #758</strong><nav class="switcher" aria-label="画面を切り替える"><button type="button" data-screen="home" aria-pressed="true">ホーム</button><button type="button" data-screen="settings" aria-pressed="false">設定</button></nav></header>
+  <div class="device">
+    <div class="urlbar"><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span class="url" id="url">travel.niho.life/host/home</span><span class="sample">合成画面</span></div>
+    <div class="workspace">
+      <aside class="sidebar" aria-label="ホストメニュー">
+        <div class="brand">NIHO Travel</div>
+        <div class="provider"><span class="avatar">葉</span><span>葉山の小さな台所</span></div>
+        <nav class="nav"><a href="#home" data-screen="home" aria-current="page"><b>⌂</b>ホーム</a><a href="#experiences"><b>◇</b>体験</a><a href="#calendar"><b>▦</b>開催枠</a><a href="#bookings"><b>▤</b>予約</a><a href="#messages"><b>✉</b>メッセージ</a><a href="#sales"><b>￥</b>売上</a><a href="#settings" data-screen="settings"><b>⚙</b>設定</a></nav>
+        <div class="account">山田 花子<small>オーナー · アカウント</small></div>
+      </aside>
+      <main class="content">
+        <section id="home-screen">
+          <header class="pagehead"><h1>ホーム</h1><a class="primary" id="translate-link" href="#translate" hidden>通訳を開く</a></header>
+          <section class="surface" aria-labelledby="todo-title"><div class="surface-head"><h2 id="todo-title">次にすること</h2><a href="#messages">メッセージを見る ›</a></div><p class="empty"><span class="check" aria-hidden="true">✓</span>いま対応が必要なことはありません。</p></section>
+          <div class="dashboard">
+            <section class="surface" aria-labelledby="upcoming-title"><div class="surface-head"><h2 id="upcoming-title">これからの開催</h2><a href="#bookings">予約を見る ›</a></div><p class="upcoming-empty"><span>これからの開催はまだありません。</span><a class="text-link" href="#calendar">＋ 開催枠を追加</a></p></section>
+            <section class="surface" aria-labelledby="sales-title"><div class="surface-head sales-head"><h2 id="sales-title">11月の売上</h2><div><details class="info"><summary aria-label="売上の説明">i</summary><p>このサイトで受けた予約の分。無料予約は件数のみ表示します。</p></details><a href="#sales">売上を見る ›</a></div></div><p class="sales-empty">今月、このサイトで受けた予約はまだありません。</p></section>
+          </div>
+          <p class="footnote">ホームは次にすること・これからの開催・今月の売上に絞っています。</p>
+        </section>
+        <section id="settings-screen" hidden>
+          <header class="pagehead"><h1>葉山の小さな台所 の設定</h1></header>
+          <p class="footnote" style="margin:0 0 14px">このホストの設定です。あなた個人の設定は「アカウント」にあります。</p>
+          <div class="groups">
+            <section class="group"><h2>旅行者に見せる</h2><div class="rows"><div class="row"><span><strong>プロフィール</strong><small>体験ページの「ホスト」の欄に出る紹介</small></span><span aria-hidden="true">›</span></div><div class="row"><span><strong>販売者表示</strong><small>特定商取引法の表示</small></span><span aria-hidden="true">›</span></div></div></section>
+            <section class="group"><h2>お金</h2><div class="rows"><div class="row"><span><strong>受取口座</strong><small>売上を受け取る口座</small></span><span aria-hidden="true">›</span></div><div class="row"><span><strong>NIHOサポート</strong><small>サポートの利用条件・手数料</small></span><span aria-hidden="true">›</span></div></div></section>
+            <section class="group"><h2>運営</h2><div class="rows"><div class="row"><span><strong>カレンダー連携</strong><small>Google の予定と空き状況</small></span><span aria-hidden="true">›</span></div><div class="row"><span><strong>通知の種類</strong><small>このホストで受け取る通知</small></span><span aria-hidden="true">›</span></div></div></section>
+            <section class="group"><h2>応用設定</h2><div class="rows"><div class="row setting"><div class="setting-copy"><strong>予約なしで同時通訳を使う</strong><p>2人のNIHOアプリをつないで、日英の対面通訳を始められます。オンにすると、ホームに「通訳を開く」が出ます。</p></div><input class="toggle" id="translate-toggle" type="checkbox" role="switch" aria-label="予約なしで同時通訳を使う"></div><p class="saved" id="saved" role="status" aria-live="polite"></p></div></section>
+          </div>
+          <p class="footnote">「集合案内」は体験ごとの予約後の案内で設定します。古いリンクは体験一覧へ移ります。</p>
+        </section>
+      </main>
+    </div>
+  </div>
+  <script>
+    const screens = { home: document.querySelector("#home-screen"), settings: document.querySelector("#settings-screen") };
+    const url = document.querySelector("#url");
+    const buttons = [...document.querySelectorAll("[data-screen]")];
+    const toggle = document.querySelector("#translate-toggle");
+    const link = document.querySelector("#translate-link");
+    const saved = document.querySelector("#saved");
+    function show(name) {
+      for (const [key, section] of Object.entries(screens)) section.hidden = key !== name;
+      for (const button of buttons) {
+        if (button.tagName === "BUTTON") button.setAttribute("aria-pressed", String(button.dataset.screen === name));
+        else if (button.closest(".nav")) button.toggleAttribute("aria-current", button.dataset.screen === name);
+      }
+      url.textContent = `travel.niho.life/host/${name}`;
+    }
+    buttons.forEach((button) => button.addEventListener("click", (event) => {
+      if (!button.dataset.screen) return;
+      event.preventDefault();
+      show(button.dataset.screen);
+    }));
+    toggle.addEventListener("change", () => {
+      link.hidden = !toggle.checked;
+      saved.textContent = toggle.checked ? "オンにしました。ホームに「通訳を開く」が出ます。" : "オフにしました。ホームの「通訳を開く」は消えます。";
+    });
+  </script>
+</body>
+</html>

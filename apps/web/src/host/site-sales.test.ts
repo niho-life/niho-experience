@@ -155,7 +155,25 @@ describe("ホーム's month", () => {
       label: "10月",
       figures: [{ label: "売上", value: "¥105,000" }, { label: "返金", value: "−¥35,000" }, { label: "受取額", value: "¥63,000" }, { label: "支払い", value: "5件" }],
       note: SITE_SALES_HOME_SCOPE_TEXT,
+      hasBookings: true,
     });
-    expect(siteHomeMonth([], { year: 2026, month: 11 }).figures.map((figure) => figure.value)).toEqual(["¥0", "¥0", "¥0", "0件"]);
+    expect(siteHomeMonth([], { year: 2026, month: 11 })).toEqual({
+      label: "11月", figures: [], note: SITE_SALES_HOME_SCOPE_TEXT, hasBookings: false,
+    });
+  });
+
+  it("shows free bookings by count and a refund only in the month where it happened", () => {
+    const free = entry({ kind: "FREE_BOOKING", amount: 0, currency: "JPY", platformFeeAmount: 0, providerAmount: 0 });
+    expect(siteHomeMonth([free], { year: 2026, month: 11 })).toMatchObject({
+      hasBookings: true,
+      figures: [{ label: "無料予約", value: "1件" }],
+    });
+    const refund = entry({ kind: "REFUND", amount: -2500, occurredAtUtc: "2026-11-02T01:00:00.000Z", platformFeeAmount: -250, providerAmount: -2250 });
+    expect(siteHomeMonth([refund], { year: 2026, month: 11 })).toMatchObject({
+      hasBookings: false,
+      figures: [{ label: "返金", value: "−¥2,500" }],
+    });
+    // The ledger query passes only the selected month's entries to siteHomeMonth.
+    expect(siteHomeMonth([], { year: 2026, month: 10 }).figures).toEqual([]);
   });
 });

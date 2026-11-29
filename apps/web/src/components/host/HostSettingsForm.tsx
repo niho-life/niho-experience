@@ -2,20 +2,18 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
-import { saveNotificationSettings, saveProviderMeetingPoint, saveProviderProfile, submitProviderReview } from "@/host/actions";
+import { saveNotificationSettings, saveProviderProfile, submitProviderReview } from "@/host/actions";
 import { CALENDAR_LOAD_FAILED_TEXT, type HostCalendarLoad } from "@/host/calendar";
-import { normalizeMeetingPoint, sameMeetingPoint } from "@/host/meeting-point";
 import type { HostNotificationAddressView } from "@/host/notification-address";
 import { notificationChanges, notificationPanelView, notificationRows, toggleNotification } from "@/host/notifications";
 import { reviewRow, saveNeedsReviewConfirm, type HostNotice, type HostPayoutLoad, type ProviderProfile } from "@/host/payout";
 import { PROVIDER_REVIEW_STATUS } from "@/host/status";
-import type { HostGoogleConnection, HostMeetingDefaults, HostNotificationKey, HostSettings } from "@/host/types";
+import type { HostGoogleConnection, HostNotificationKey, HostSettings } from "@/host/types";
 import type { HostProviderRole } from "@/lib/host/providers";
-import { HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_CALENDAR_PATH, HOST_SELLER_PATH, withProvider } from "@/lib/host/routes";
 import type { HostSettingsSection } from "@/lib/host/settings-navigation";
 import { DISABLED } from "./editor-parts";
 import { FieldRow, FieldSection, INPUT, KindSegment, NARROW } from "./fields";
-import { MeetingPointFields } from "./MeetingPointFields";
 import { HostCalendarPanel, HostLiveCalendarPanel } from "./HostCalendarPanel";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { consoleButtonClass } from "./host-ui";
@@ -63,18 +61,13 @@ export interface HostSettingsFormProps {
  * 設定 (mock v2): one panel per group and one 保存. 掲載情報 is NIHO's (#88/#91): 保存 sends
  * the fields that changed to the provider API and shows what NIHO kept. The HTTP legacy screen asks
  * before a save that sends a reviewed provider back to review; the preview's self-publication flow does not.
- * 既定の集合案内 (#89, OWNER and EDITOR) is NIHO's
- * too and saved after 掲載情報 by the same 保存; changing it stops every listed experience of the
- * provider, so the host is asked first (one dialog with the review's sentence when both apply). The
- * preview keeps it on screen only. 審査を申請, the payout account and カレンダー (#109) work on their
+ * 集合案内 is set on each experience. 審査を申請, the payout account and カレンダー (#109) work on their
  * own: カレンダー is the preview's synthetic panel, the OWNER's live one in http mode (`liveCalendar`), or else the link
  * to the calendar. 通知 (#109: the three notifications the owner may stop) is kept by 保存 in the experience DB
  * once it is open there (`settings.notificationSource`), on screen only in the preview, and 準備中
  * until then.
  *
- * Only 掲載情報 and the payout account sit inside the <form>: カレンダー's dialogs are forms of
- * their own, and a form cannot hold another. The meeting fields join it with `form`, so 保存 still
- * checks them.
+ * Only 掲載情報 sits inside the <form>: the other panels own their commands and dialogs.
  */
 export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, notificationAddress, payoutPanel, section = "all" }: HostSettingsFormProps) {
   const ids = useId();
@@ -88,10 +81,6 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
   const [notice, setNotice] = useState<HostNotice | null>(null);
   const [reviewNotice, setReviewNotice] = useState<HostNotice | null>(null);
   const [confirming, setConfirming] = useState(false);
-  // 既定の集合案内: NIHO answers it to the OWNER and EDITOR only; null could not be read.
-  const meetingEditable = settings.meetingPoint !== null && (role === "OWNER" || role === "EDITOR");
-  const [savedMeeting, setSavedMeeting] = useState<HostMeetingDefaults | null>(settings.meetingPoint);
-  const [meeting, setMeeting] = useState<HostMeetingDefaults | null>(settings.meetingPoint);
   const notificationView = notificationPanelView(settings.notifications, role, settings.notificationSource);
   const [savedNotifications, setSavedNotifications] = useState(notificationView.kind === "owner" ? notificationView.rows : []);
   const [notifications, setNotifications] = useState(savedNotifications);
@@ -101,9 +90,6 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
 
   const changes = changedFields(saved, profile);
   const unsaved = Object.keys(changes).length > 0;
-  const meetingChanged = meetingEditable && meeting !== null && savedMeeting !== null && !sameMeetingPoint(meeting, savedMeeting);
-  // The preview keeps the meeting point on screen: nothing of NIHO's stops there.
-  const meetingConfirm = meetingChanged && !preview;
   const reviewConfirm = !preview && unsaved && saveNeedsReviewConfirm(reviewStatus);
   const review = preview ? null : reviewRow({
     reviewStatus,
@@ -158,21 +144,10 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
     return null;
   };
 
-  /** The meeting point as NIHO keeps it now: the preview's on-screen one, trimmed. */
-  const keepMeeting = (value: HostMeetingDefaults) => {
-    setSavedMeeting(value);
-    setMeeting(value);
-  };
-
   const commit = () => {
     setNotice(null);
-    const meetingNow = meetingChanged && meeting ? normalizeMeetingPoint(meeting) : null;
-    if (meetingChanged && !meetingNow) {
-      setNotice({ tone: "error", message: "既定の集合案内の地図 URL は https:// で始まる URL にしてください。" });
-      return;
-    }
     startSaving(async () => {
-      // 掲載情報, then the meeting point, then 通知: a refused later part leaves the earlier ones saved.
+      // 掲載情報, then 通知: a refused later part leaves the earlier part saved.
       let message = "保存しました";
       const savedParts: string[] = [];
       if (unsaved) {
@@ -187,17 +162,6 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
         message = result.message;
         savedParts.push("掲載情報");
       }
-      if (meetingNow && preview) keepMeeting(meetingNow);
-      else if (meetingNow) {
-        const result = await saveProviderMeetingPoint({ providerId, meetingPoint: meetingNow });
-        if (!result.ok) {
-          setNotice({ tone: "error", message: unsaved ? "掲載情報は保存しました。既定の集合案内は保存できませんでした。" : result.message });
-          return;
-        }
-        keepMeeting(result.meetingPoint);
-        message = result.message;
-        savedParts.push("既定の集合案内");
-      }
       const failed = await saveNotifications();
       if (failed) {
         setNotice({ tone: "error", message: savedParts.length ? `${savedParts.join("と")}は保存しました。${failed.message}` : failed.message });
@@ -211,7 +175,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (saving) return;
-    if (reviewConfirm || meetingConfirm) setConfirming(true);
+    if (reviewConfirm) setConfirming(true);
     else commit();
   };
 
@@ -231,8 +195,8 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
   const kindHelp = `${ids}-kind-help`;
   const reviewWhy = `${ids}-review-why`;
   const show = (part: HostSettingsSection) => section === "all" || section === part;
-  const editableSection = show("provider") || show("meeting") || show("notifications");
-  const parentDirty = unsaved || meetingChanged || Object.keys(notificationChanges(savedNotifications, notifications)).length > 0;
+  const editableSection = show("provider") || show("notifications");
+  const parentDirty = unsaved || Object.keys(notificationChanges(savedNotifications, notifications)).length > 0;
   // Other panels own their commands. Do not install an inactive guard over a child's history guard.
   const leaveMode = section !== "all" && editableSection
     ? saving || submitting ? "saving" as const : parentDirty ? "dirty" as const : null
@@ -321,20 +285,6 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
             </FieldRow>
           </FieldSection>) : null}
 
-        {show("meeting") ? <FieldSection id="settings-meeting" title="既定の集合案内" status={null}>
-          {meetingEditable && meeting ? (
-            <MeetingPointFields idPrefix="settings-meeting" value={meeting} form={formId} onChange={(value) => { setMeeting(value); setNotice(null); }} />
-          ) : (
-            role === "OWNER" || role === "EDITOR" ? (
-              // http mode reads no provider-wide default from NIHO: the meeting guide is kept per experience in Experience.
-              <p className="text-ink-soft">
-                集合場所と当日の案内は、体験ごとの「集合場所」で設定します。
-                {" "}<Link href={withProvider(HOST_EXPERIENCES_PATH, providerId)} className="font-bold text-moss underline underline-offset-4">体験の一覧を開く</Link>
-              </p>
-            ) : <p className="text-ink-soft">既定の集合案内はオーナーと編集者が変えられます。</p>
-          )}
-        </FieldSection> : null}
-
         {show("notifications") ? <HostNotificationPanel view={notificationView} rows={notifications} onToggle={toggle} providerId={providerId} address={notificationAddress} /> : null}
       </div>
 
@@ -367,16 +317,13 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
 
       {confirming ? (
         <HostConfirmDialog
-          title={reviewConfirm && meetingConfirm ? "掲載情報と既定の集合案内を保存しますか？" : reviewConfirm ? "掲載情報を保存しますか？" : "既定の集合案内を保存しますか？"}
-          description={[
-            reviewConfirm ? (reviewStatus === "APPROVED" ? "保存すると NIHO の再審査（審査待ち）になり、審査が済むまで掲載中の体験は止まります。" : "保存すると NIHO の再審査（審査待ち）になります。") : null,
-            meetingConfirm ? "このホストの掲載中の体験はすべて止まり、NIHO がもう一度確認するまで体験サイトに出ません。" : null,
-          ].filter(Boolean).join("")}
+          title="掲載情報を保存しますか？"
+          description={reviewStatus === "APPROVED" ? "保存すると NIHO の再審査（審査待ち）になり、審査が済むまで掲載中の体験は止まります。" : "保存すると NIHO の再審査（審査待ち）になります。"}
           focusRef={stay}
           stayRef={stay}
           confirm={
             <button type="submit" className={consoleButtonClass("primary")}>
-              {reviewConfirm ? "保存して再審査を受ける" : "保存する"}
+              保存して再審査を受ける
             </button>
           }
           onConfirm={commit}

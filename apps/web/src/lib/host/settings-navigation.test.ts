@@ -25,12 +25,12 @@ describe("host settings navigation", () => {
     expect(rows("OWNER")).toEqual([
       ["旅行者に見せる", ["プロフィール", "販売者表示"]],
       ["お金", ["受取口座", "NIHOサポート"]],
-      ["運営", ["メンバー", "カレンダー連携", "集合案内", "通知の種類", "記事連携"]],
+      ["運営", ["メンバー", "カレンダー連携", "通知の種類", "記事連携"]],
     ]);
     expect(rows("EDITOR")).toEqual([
       ["旅行者に見せる", ["プロフィール"]],
       ["お金", ["NIHOサポート"]],
-      ["運営", ["カレンダー連携", "集合案内", "通知の種類"]],
+      ["運営", ["カレンダー連携", "通知の種類"]],
     ]);
     expect(rows("COHOST")).toEqual([
       ["旅行者に見せる", ["プロフィール"]],
@@ -46,7 +46,7 @@ describe("host settings navigation", () => {
     expect(members).toMatchObject({ href: "/host/members?providerId=provider-one" });
   });
 
-  it("forwards the old account, device and team sections to their new screens", () => {
+  it("forwards old account, device, team and meeting sections to their current screens", () => {
     expect(hostSettingsForwardPath({ section: "account", providerId: "provider-one", niho: "linked" })).toBe("/host/account?providerId=provider-one&niho=linked");
     expect(hostSettingsForwardPath({ section: "account", providerId: ["provider-one", "x"], niho: ["unlinked"], other: "1" })).toBe("/host/account?providerId=provider-one&niho=unlinked");
     expect(hostSettingsForwardPath({ section: "account" })).toBe("/host/account");
@@ -55,6 +55,8 @@ describe("host settings navigation", () => {
     expect(hostSettingsForwardPath({ section: "device", providerId: "provider-one", niho: "linked" })).toBe("/host/account?providerId=provider-one#account-device");
     expect(hostSettingsForwardPath({ section: "device" })).toBe("/host/account#account-device");
     expect(hostSettingsForwardPath({ section: "team", providerId: "provider-one", niho: "linked" })).toBe("/host/members?providerId=provider-one");
+    expect(hostSettingsForwardPath({ section: "meeting", providerId: "provider-one" })).toBe("/host/experiences?providerId=provider-one");
+    expect(hostSettingsForwardPath({ section: "meeting" })).toBe("/host/experiences");
     for (const section of [undefined, "provider", "notifications", "all", "unknown", ["account"]]) expect(hostSettingsForwardPath({ section, providerId: "provider-one" }), String(section)).toBeNull();
   });
 });

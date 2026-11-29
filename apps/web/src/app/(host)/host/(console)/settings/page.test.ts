@@ -9,6 +9,9 @@ const state = vi.hoisted(() => ({
   loadCalendar: vi.fn(),
   loadAddress: vi.fn(),
   loadExperiencePayout: vi.fn(),
+  providerRole: "OWNER",
+  translateEnabled: true,
+  loadStandaloneTranslationSetting: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -16,7 +19,7 @@ vi.mock("@/host/data", () => ({
   hostPageContext: async () => ({
     session: { kind: state.sessionKind, displayName: "Synthetic host", iconUrl: null },
     providers: [],
-    provider: { id: "provider-one", displayName: "Synthetic provider", memberRole: "OWNER" },
+    provider: { id: "provider-one", displayName: "Synthetic provider", memberRole: state.providerRole },
     providerNotFound: false,
     linkProviderId: "provider-one",
   }),
@@ -26,6 +29,8 @@ vi.mock("@/host/data", () => ({
 vi.mock("@/host/calendar-server", () => ({ loadHostCalendar: state.loadCalendar }));
 vi.mock("@/host/notification-address-server", () => ({ loadNotificationAddress: state.loadAddress }));
 vi.mock("@/host/payout-account-server", () => ({ loadExperiencePayout: state.loadExperiencePayout }));
+vi.mock("@/host/standalone-translation-settings-server", () => ({ loadStandaloneTranslationSetting: (...args: unknown[]) => state.loadStandaloneTranslationSetting(...args) }));
+vi.mock("@/lib/host/translate-rooms-server", () => ({ translateRoomsEnabled: () => state.translateEnabled }));
 vi.mock("@/lib/experience/calendar-actor", () => ({ resolveCalendarContext: vi.fn() }));
 vi.mock("@/lib/host/server", () => ({ isHostMock: () => true }));
 vi.mock("@/lib/host/provider-operations-server", () => ({ providerOperationsEnabled: () => false }));
@@ -57,6 +62,10 @@ beforeEach(() => {
   state.loadCalendar.mockReset();
   state.loadAddress.mockReset();
   state.loadExperiencePayout.mockReset();
+  state.providerRole = "OWNER";
+  state.translateEnabled = true;
+  state.loadStandaloneTranslationSetting.mockReset();
+  state.loadStandaloneTranslationSetting.mockResolvedValue({ status: "live", enabled: false });
 });
 
 describe("host settings server assembly", () => {
@@ -68,20 +77,38 @@ describe("host settings server assembly", () => {
     expect(await redirected({ providerId: "provider-one", section: "team" })).toContain("/host/members?providerId=provider-one");
     expect(await redirected({ providerId: "provider-one", section: "account", niho: ["linked"] })).toContain("/host/account?providerId=provider-one&niho=linked");
     expect(await redirected({ providerId: "provider-one", section: "device" })).toContain("/host/account?providerId=provider-one#account-device");
+    expect(await redirected({ providerId: "provider-one", section: "meeting" })).toContain("/host/experiences?providerId=provider-one");
     expect(state.loadConsole).not.toHaveBeenCalled();
   });
 
   it("renders the overview from provider context without loading every setting", async () => {
     const tree = elements(await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one" }) }));
-    expect(tree.find((element) => element.type === HostSettingsIndex)?.props).toMatchObject({
+    const settingsIndex = tree.find((element) => element.type === HostSettingsIndex);
+    expect(settingsIndex?.key).toBe("provider-one");
+    expect(settingsIndex?.props).toMatchObject({
       providerId: "provider-one",
       role: "OWNER",
       articlesEnabled: true,
+      standaloneTranslation: { status: "live", enabled: false },
     });
+    expect(state.loadStandaloneTranslationSetting).toHaveBeenCalledWith(expect.objectContaining({ id: "provider-one" }));
     expect(state.loadConsole).not.toHaveBeenCalled();
     expect(state.loadPayout).not.toHaveBeenCalled();
     expect(state.loadCalendar).not.toHaveBeenCalled();
     expect(state.loadAddress).not.toHaveBeenCalled();
     expect(state.loadExperiencePayout).not.toHaveBeenCalled();
+  });
+
+  it("omits advanced settings for non-owners and when the environment flag is off", async () => {
+    state.providerRole = "EDITOR";
+    let tree = elements(await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one" }) }));
+    expect(tree.find((element) => element.type === HostSettingsIndex)?.props.standaloneTranslation).toBeNull();
+    expect(state.loadStandaloneTranslationSetting).not.toHaveBeenCalled();
+
+    state.providerRole = "OWNER";
+    state.translateEnabled = false;
+    tree = elements(await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one" }) }));
+    expect(tree.find((element) => element.type === HostSettingsIndex)?.props.standaloneTranslation).toBeNull();
+    expect(state.loadStandaloneTranslationSetting).not.toHaveBeenCalled();
   });
 });

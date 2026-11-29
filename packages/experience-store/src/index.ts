@@ -204,6 +204,8 @@ export { HostNotificationAddresses } from "./host-notification-addresses.ts";
 export type { HostLoginEmailOutcome, HostNotificationAddress, HostNotificationAddressChange } from "./host-notification-addresses.ts";
 export { HOST_NOTIFICATION_KEYS, ProviderNotificationSettings, STOPPABLE_HOST_NOTIFICATION_KEYS } from "./notification-settings.ts";
 export type { HostNotificationChanges, HostNotificationItem, HostNotificationKey, StoppableHostNotificationKey } from "./notification-settings.ts";
+export { ProviderStandaloneTranslationSettings } from "./standalone-translation-settings.ts";
+export type { StandaloneTranslationSetting } from "./standalone-translation-settings.ts";
 export { HostCalendarSettings } from "./host-calendar-settings.ts";
 export { GuestReviewRatings } from "./guest-review-ratings.ts";
 export type { HostProductRating } from "./guest-review-ratings.ts";
