@@ -41,7 +41,9 @@ describe("sign-in page", () => {
     const html = await render({});
     const [header, main] = html.split('<main id="main"');
     expect(header).toContain('href="/ja"');
-    expect(header).toContain("NIHO Travel");
+    expect(header).toContain('data-brand-wordmark="true"');
+    expect(header).toContain(">NIHO</span>");
+    expect(header).toContain(">Travel</span>");
     expect(main).toContain('src="/host-app/icon-192.png" alt=""');
     expect(main).toMatch(/<span aria-hidden="true"[^>]*><img src="\/niho-mark.svg" alt=""/);
     // The email fallback keeps the same wordmark above it.

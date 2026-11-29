@@ -66,7 +66,9 @@ describe("日本語サイトの共通ヘッダーとフッター（#672）", () 
     const html = footer(render());
     expect(headings(html)).toEqual(["体験をさがす", "ご利用ガイド", "団体・ご相談", "ホストの方"]);
     expect(html).toContain("grid grid-cols-2");
-    expect(html).toContain("NIHO Travel");
+    expect(html).toContain('data-brand-wordmark="true"');
+    expect(html).toContain(">NIHO</span>");
+    expect(html).toContain(">Travel</span>");
     expect(html).toContain("運営：NIHO kamakura");
     expect(html).toContain("© NIHO kamakura");
     expect(html).toContain('href="/privacy"');

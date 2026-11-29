@@ -161,7 +161,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
         <div className="grid gap-x-8 gap-y-8 pt-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-[72px] lg:pt-7">
           <header className="min-w-0 lg:col-start-1 lg:row-start-1">
             {category ? <span className="hand inline-flex items-center gap-1.5 text-[1.375rem]"><CategoryIcon id={category} className="size-5" />{categoryHand(category)}</span> : null}
-            <h1 className={ja ? "experience-title-ja text-[1.8125rem] sm:text-[2.75rem]" : "text-[2.125rem] leading-[1.1] lg:max-w-[20ch] lg:text-[3.25rem]"}>{title}</h1>
+            <h1 className={ja ? "experience-title-ja max-[399px]:-mx-2 max-[399px]:w-[calc(100%+1rem)] text-[1.8125rem] sm:text-[2.75rem]" : "text-[2.125rem] leading-[1.1] lg:max-w-[20ch] lg:text-[3.25rem]"}>{title}</h1>
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-bold text-ink-soft">
               {headline ? <Link href="#reviews" aria-label={headline.accessibleLabel} className="text-moss hover:underline">{headline.label}</Link> : null}
               <Link href="#place" className="hover:text-ink">{placeHeadline}</Link>

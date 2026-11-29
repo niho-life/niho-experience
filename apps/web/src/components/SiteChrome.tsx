@@ -68,7 +68,7 @@ export function SiteHeader({
           </li>
         </ul>
       </nav>
-      <div className="max-[359px]:hidden">
+      <div className="max-[374px]:hidden">
         {languageSwitch ?? <p className="shrink-0 rounded-full border border-line-strong px-2.5 py-1 text-[0.8125rem] font-extrabold whitespace-nowrap"><span aria-hidden>{copy.text("chrome.localeCurrency")}</span><span className="sr-only">{copy.text("chrome.localeCurrencyLabel")}</span></p>}
       </div>
       <SiteMenu navigation={navigation.mobile} language={menuLanguage} />
