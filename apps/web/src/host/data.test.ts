@@ -44,7 +44,7 @@ vi.mock("@/lib/experience/store-server", async (importActual) => {
   return { ...actual, experiencePublicationRepository: () => state.publicationRepository };
 });
 
-import { hostPageContext, loadHostConsoleData, loadHostExperienceEditor, loadHostPayout, loadHostReviews, loadHostSales, loadRegistrationConsent } from "./data";
+import { hostPageContext, loadHostConsoleData, loadHostExperienceEditor, loadHostPayout, loadHostReviews, loadHostSales } from "./data";
 import { GOOGLE_NOT_CONNECTED } from "./calendar";
 import { MOCK_GOOGLE_CONNECTION } from "./mock/provider";
 import { MOCK_SALES_PERIOD } from "./mock/sales";
@@ -311,17 +311,6 @@ describe("loadHostPayout", () => {
       notice: null, redirectTo: null,
     });
     expect(getLegacyConnectAccount).toHaveBeenCalledWith(KITCHEN.legacyProviderId);
-    expect(calls).toEqual([]);
-  });
-});
-
-describe("loadRegistrationConsent", () => {
-  it("reads synthetic terms only in mock mode", async () => {
-    state.scenario = "empty";
-    expect(await loadRegistrationConsent()).toEqual({ version: "sample-provider-consent-1", text: "（サンプル）提供者として登録し、NIHO の提供者規約に同意します。この文言は合成データです。" });
-    state.config.apiMode = "http";
-    const calls = stubNiho(() => { throw new Error("legacy provider API must not be called"); });
-    expect(await loadRegistrationConsent()).toBeNull();
     expect(calls).toEqual([]);
   });
 });

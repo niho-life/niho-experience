@@ -17,6 +17,11 @@ export const HELP_QUESTIONS_JA: readonly HelpQuestion[] = [
   { question: "東京から鎌倉まではどのくらいですか？", answer: "電車でおよそ1時間です。" },
 ];
 
+export const BOOKINGS_CONTACT_QUESTION = {
+  en: { question: "Who do I contact about my booking?", answer: "Use the booking page in your confirmation email. For Independent Sales, the seller handles booking questions, changes, cancellations and refunds. For NIHO Support, the NIHO Travel support team handles them." },
+  ja: { question: "予約についての連絡先は？", answer: "確認メールから予約ページを開いてご連絡ください。独立販売では販売者が、NIHOサポートではNIHO Travel事務局が、ご予約、日程変更、取消・返金に対応します。" },
+} satisfies Record<"en" | "ja", HelpQuestion>;
+
 /**
  * Common questions under the help text (#645). `<details>`, so it works without JS and by keyboard. Same width as `HelpViewV1`.
  * The Japanese help page passes its own questions and title (#658); without props this is the English list.

@@ -15,7 +15,7 @@
 | niho-experience（公開） | トップ、検索、詳細、予約入力、公開本文のSSR、SEO、翻訳UI、APIクライアント、合成fixture、ホストの画面（`/host`：登録・体験ページ・予約対応・売上の画面、セッション、NIHOのAPIの中継）、Admin予約支援UI（`/admin`：独立セッションと選別されたAdmin APIの中継。仮契約は[Admin予約支援](admin-support.md)） |
 | NIHO共通基盤 | ログイン、現在の本人ID、明示指定されたConnect口座のreadinessと再利用同意。ExperienceのOWNER権限は含まない |
 | Experience | seller mappingとOWNER membership、商品・公開・予約・取引の権限と正本 |
-| Stripe | 既存Connect Directによる決済、必要な販売者の本人確認・口座情報の収集 |
+| Stripe | 独立販売のConnect Direct決済、NIHOサポートのプラットフォーム決済・受取専用口座への送金、各口座の本人確認と情報の収集 |
 
 バックエンドのソースを公開できないから分けるのではなく、共通業務の正本を一か所に保つために分ける。個人情報の保護は、API認可、公開データの選別、実行環境、配備権限によって担保する。
 
@@ -42,7 +42,7 @@ flowchart LR
 
 NIHO IDに結び付いたExperience host/writer/traveler sessionは、利用時に15分以上経っていれば別のサービス認証status APIで状態を確認する（#627）。停止・退会・`unknown`は対応する全セッションを失効するが、結び付けとデータを残す。統合では`host_account_identities` / `traveler_accounts`だけを統合先IDへ移し、`hst_` / `trv_`と過去の作成者・監査履歴を保持する。NIHO障害・時間切れでは締め出さず、次の利用時に再試行する。
 
-Experienceの商品APIは各要求でNIHOの現在本人IDを取得し、運営登録済みのseller profileにあるNIHO account referenceと完全一致するExperienceの有効OWNER membershipだけを許可する。初回ログインは一致するprofileが一つあり競合membershipがない場合だけExperience OWNER membershipを結ぶ。NIHOが返さないroleを推測せず、`ownerUserId`や旧provider IDで本人を代用しない。Connectはprofileで固定したlegacy lookup keyで読み、返却Stripe account IDの完全一致・readiness・NIHO payment reuse consentを公開前に確認する。商品原稿・写真・販売条件・公開・Experience予約と返金はExperienceが所有し、旧NIHO予約の照会・履行・取消／返金はNIHOが保持する。
+Experience は、NIHO で確認した現在本人と結び付いた `hst_` を使い、商品 API の要求ごとに対象ホストの権限を確認する。新規ホストの登録は [ADR 0005](adr/0005-host-self-registration.md) に従い、本人の掲載名と種別、規約同意、OWNER、連絡用アドレスを Experience が保存する。事務局の代理登録と既存の招待はそのまま使える。NIHO の role やメール一致から Experience の OWNER を推測しない。商品原稿・写真・販売条件と Experience の予約・返金は Experience が所有し、旧 NIHO の予約照会・履行・取消・返金は NIHO が保持する。
 
 NIHO名義の一商品だけを担当する講師は、NIHO provider memberへ昇格させず、Experience内の[商品限定運営者](product-operators.md) grantでカレンダーだけを扱う。NIHOのfresh identityとhost API接続確認は省略せず、予約・売上・Google管理などprovider-wide情報は公開しない。
 

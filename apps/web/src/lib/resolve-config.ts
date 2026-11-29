@@ -1234,8 +1234,6 @@ export function resolveConfig(env: Env) {
     indexingAllowed: env.SITE_INDEXING === "allow" && apiMode === "http",
     // Incident switch (#15): "false" stops new bookings on the site. NIHO's API remains the authority.
     bookingsEnabled: env.BOOKINGS_ENABLED !== "false",
-    hostSignupMode: env.HOST_SIGNUP_MODE === "open" ? "open" : "pilot",
-    nihoHostStartUrl: env.NIHO_HOST_START_URL ?? "",
     hostPilotContactUrl: env.HOST_PILOT_CONTACT_URL ?? "",
     nihoBookingHelpUrl: env.NIHO_BOOKING_HELP_URL ?? "",
     // NIHO's privacy policy, linked from /privacy (empty hides the link).

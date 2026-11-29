@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { GuideBody } from "@/components/GuideBody";
 import { HostEntranceHeader } from "@/components/host/HostEntrance";
 import { HOST_HEADING } from "@/components/host/host-ui";
 import { config } from "@/lib/config";
+import { INDEPENDENT_SALES_TERMS_VERSION, NIHO_SUPPORT_TERMS_VERSION } from "@/lib/sales-terms";
+import { approvedSalesTerms } from "@/lib/sales-terms-server";
 
 export const metadata: Metadata = { title: "販売プランの条件", robots: { index: false, follow: false } };
 
@@ -13,6 +16,8 @@ export default async function SalesTermsPage({ params }: { params: Promise<{ pla
   const support = plan === "niho-support";
   const title = support ? "NIHOサポート 15%の条件" : "独立販売 10%の条件";
   const version = support ? config.nihoSupportAgreementVersion : config.hostIndependentSalesAgreementVersion;
+  const approved = version === (support ? NIHO_SUPPORT_TERMS_VERSION : INDEPENDENT_SALES_TERMS_VERSION);
+  const officialBlocks = approved ? await approvedSalesTerms(support ? "NIHOサポート15%のホスト委託条件" : "独立販売10%のホスト同意") : null;
   const sections = support ? [
     { title: "販売と顧客対応", body: `${config.nihoSupportSellerLegalName}が旅行者に販売し、NIHOのStripeで代金を受け取ります。問い合わせ、日付変更、取消、返金と異議申立てはNIHO事務局が対応します。` },
     { title: "体験を開催する", body: "ホストは体験の掲載内容と開催日程を管理し、合意した体験を提供します。開催を変更する場合や、事故・安全上の懸念がある場合は事務局へ連絡してください。事務局が共有する予約情報は、体験の実施と安全対応に使用してください。" },
@@ -29,6 +34,7 @@ export default async function SalesTermsPage({ params }: { params: Promise<{ pla
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-10 sm:py-14">
         <h1 className={`${HOST_HEADING} text-2xl`}>{title}</h1>
         <p className="mt-2 text-sm text-muted">同意版 {version}</p>
+        {officialBlocks ? <div className="mt-8"><GuideBody blocks={officialBlocks} /></div> : <>
         <p role="note" className="mt-4 rounded-xl bg-warn-pale p-3 text-sm">ステージングで予約受付を確認するための条件です。</p>
         <div className="mt-8 grid gap-6">
           {sections.map(({ title: heading, body }) => (
@@ -38,6 +44,7 @@ export default async function SalesTermsPage({ params }: { params: Promise<{ pla
             </section>
           ))}
         </div>
+        </>}
       </main>
     </>
   );

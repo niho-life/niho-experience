@@ -13,7 +13,7 @@
 | イメージ | 本リポのレビュー済み `main` の40文字SHA。資格情報なしで build と smoke を行い、SHA256確認済みのイメージだけを配備jobへ渡す |
 | 配備権限 | `experience-deployer` に `niho-experience` サービス単位の `roles/run.admin`、専用Artifact Registryのwriter、runtime SAだけのService Account Userを付与。専用 Workload Identity Pool は GitHub repository ID `1425500695`、`refs/heads/main`、`production` environment、手動起動、`deploy-production.yml` の同時一致を要求 |
 | GitHub | `production` environment は `main` のみ。owner決定（2026-11-03）によりrequired reviewerは不要。起動者IDと再実行者をworkflowで検査し、WIFも本人IDへ限定。`PRODUCTION_DEPLOY_ENABLED=true` は設定が揃うまで付けない |
-| 初期revision | `EXPERIENCE_API_MODE=http`、`EXPERIENCE_PUBLIC_API_VERSION=1.0`、`EXPERIENCE_GUIDE_PUBLIC_SOURCE=static`、`SITE_URL=https://travel.niho.life`、`NEXT_PUBLIC_NIHO_WEB_ORIGIN=https://niho.life`、`SITE_INDEXING=allow`（オーナー決定 2026-11-07。それまでは `block`）、`BOOKINGS_ENABLED=false`、`HOST_SIGNUP_MODE=pilot`、`NIHO_HOST_START_URL=https://niho.life/experiences/provider`、`HOST_CONSOLE_ENABLED=false`。`MOCK_CATALOG` と `UMAMI_WEBSITE_ID` は渡さない |
+| 初期revision | `EXPERIENCE_API_MODE=http`、`EXPERIENCE_PUBLIC_API_VERSION=1.0`、`EXPERIENCE_GUIDE_PUBLIC_SOURCE=static`、`SITE_URL=https://travel.niho.life`、`NEXT_PUBLIC_NIHO_WEB_ORIGIN=https://niho.life`、`SITE_INDEXING=allow`（オーナー決定 2026-11-07。それまでは `block`）、`BOOKINGS_ENABLED=false`、`HOST_CONSOLE_ENABLED=false`。`MOCK_CATALOG` と `UMAMI_WEBSITE_ID` は渡さない |
 
 ### Mapboxの公開トークン
 
@@ -225,7 +225,7 @@ Admin代理公開は、現在のAdmin session検証とExperience migration `0058
 | 予約・販売 | 合成提供者と Stripe test の掲載→予約→決済→確定→予約一覧→売上→返金、販売者/口座/条件、停止・期限切れ・再送を確認。P-01/02の実条件、サポート窓口、販売開始判断者が確定してから `BOOKINGS_ENABLED=true` と NIHO側受付を開く |
 | 検索 | canonical・sitemap・robots、公開原稿と写真、計測の公表が揃ってから `SITE_INDEXING=allow`。販売開始とは別に判断。**オーナー決定（2026-11-07）で開いた**。本番は Umami・GA4 とも未設定で、公表が要る計測は無い（入れる時は下の「計測」の順で公表を先に行う）。体験詳細の canonical は NIHO 側の `EXPERIENCE_SITE_PUBLIC_ORIGIN` の切替までは NIHO の企画ページを指す |
 | Guide CMS公開元 | [database flagゲート](guide-cms.md#database-flagを開く前のゲート)をstagingで満たし、migration/private bucket/現行ホストログインのactive OWNER/移行件数を照合してから、専用の配備変更でだけ `DATABASE_GUIDE_PUBLICATIONS_ENABLED=true` を設定する。DB公開元は `EXPERIENCE_GUIDE_PUBLIC_SOURCE=database` と専用 `GUIDE_MEDIA_BUCKET` を使う。DB/storage障害時にstaticへfallbackせず、CloudflareがHTML・sitemap・mediaをcacheしないことを確認する。書込み開始後の切戻しは、同じDB schemaとpublicationを読める既知revisionへのtraffic rollbackとする。旧Editor公開・preview経路と設定は#480で撤去済み。記事はExperienceの`/write`から作成する |
-| 外部提供者 | 連携B #19123 の登録・権限・口座・売上の受入後にだけ `HOST_SIGNUP_MODE=open` |
+| 外部提供者 | [ホスト本人による登録の受入](release-acceptance.md#ホスト本人による登録712) 後に `PROD_HOST_SELF_REGISTRATION_ENABLED` と口座接続を開放 |
 | ホストの画面 | NIHO 側の接続（niho-app #19282、#19283）の本番配備と [#92](https://github.com/niho-life/niho-experience/issues/92) の受入の後にだけ `enable_host_calendar=true` の候補を昇格する |
 | 計測 | NIHOのプライバシーポリシーに Umami Cloud の送信内容・目的・保存期間を追記し、同意方針の確認後だけ `UMAMI_WEBSITE_ID` を設定。previewには設定しない |
 

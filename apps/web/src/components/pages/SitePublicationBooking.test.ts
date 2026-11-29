@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/browser-api", () => ({ getSiteBookingApi: () => ({ getAvailability: vi.fn(), startCheckout: vi.fn() }) }));
 
+import { BOOKING_TERMS_VERSION, bookingTermsPath } from "@/lib/sales-terms";
 import { EmbedBookingUnavailable, SitePublicationBooking } from "./SitePublicationBooking";
 
 const offer = {
@@ -27,8 +28,9 @@ describe("site publication booking seller terms", () => {
         saleTerms: { sellerDisplayName: "パナソニックホールディングス株式会社", sellerDisclosureUrl: "https://seller.example.test/legal", offers: [offer] },
         sellerDisclosure: null,
       } as never,
-      siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, locale,
+      siteOrigin: "https://experience.example.test", consentVersion: BOOKING_TERMS_VERSION, bookingsEnabled: true, locale,
     }));
+    expect(html).toContain(`href="${bookingTermsPath(locale)}"`);
     expect(html).toContain(link);
     expect(html.split(seller)).toHaveLength(3);
     expect(html.indexOf(link)).toBeGreaterThan(html.indexOf('type="checkbox"'));

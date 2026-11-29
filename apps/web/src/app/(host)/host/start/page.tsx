@@ -53,7 +53,7 @@ export default async function HostStartPage() {
             <span aria-hidden="true" className="text-line-strong">―</span>
             <Step state="next" number={3}>体験のページ</Step>
           </p>
-          <p className="mt-2.5 text-center text-[0.8125rem] text-ink-soft">登録も、体験のページの公開も無料です。受取口座は、予約の受付を始めるときにつなぎます。</p>
+          <p className="mt-2.5 text-center text-[0.8125rem] text-ink-soft">登録と体験ページの公開は無料です。受取口座はあとで設定できます。</p>
           <div className="mt-5 rounded-[26px] border border-line bg-canvas p-5 shadow-[0_14px_34px_rgba(60,70,40,0.12)]">
             <HostSelfRegistrationForm
               mode={source.kind === "niho" ? "niho" : "account"}

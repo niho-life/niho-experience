@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  config: { groupInquiryEnabled: true, groupInquiryPreviewEnabled: false, hostPilotContactUrl: "", hostConsoleEnabled: false, hostSignupMode: "pilot", hostAccountsEnabled: false, nihoHostStartUrl: "", nihoWebOrigin: "" } as Record<string, unknown>,
+  config: { groupInquiryEnabled: true, groupInquiryPreviewEnabled: false, hostPilotContactUrl: "", hostConsoleEnabled: false, hostAccountsEnabled: false } as Record<string, unknown>,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ get config() { return state.config; } }));
@@ -18,7 +18,7 @@ import { UsagePage } from "./UsagePage";
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/\s+/g, " ");
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]!.replaceAll("&amp;", "&"));
 
-beforeEach(() => { state.config = { groupInquiryEnabled: true, groupInquiryPreviewEnabled: false, hostPilotContactUrl: "", hostConsoleEnabled: false, hostSignupMode: "pilot", hostAccountsEnabled: false, nihoHostStartUrl: "", nihoWebOrigin: "" }; });
+beforeEach(() => { state.config = { groupInquiryEnabled: true, groupInquiryPreviewEnabled: false, hostPilotContactUrl: "", hostConsoleEnabled: false, hostAccountsEnabled: false }; });
 
 describe("ご利用の案内", () => {
   it("has a column for guests and one for hosts, with the four points each", () => {
@@ -121,5 +121,20 @@ describe("相談のページ (/ja/inquiry)", () => {
       expect(words, JSON.stringify(search)).toContain("たとえば、こんな相談");
       expect(words, JSON.stringify(search)).not.toContain("合成 花子");
     }
+  });
+});
+
+describe("self-service host registration (#712)", () => {
+  it.each([
+    { locale: "ja", button: "NIHOアカウントで始める", hint: "登録と体験ページの公開は無料", independent: "独立販売 10%", support: "NIHOサポート 15%", inquiry: "まず話してみる" },
+    { locale: "en", button: "Start with your NIHO account", hint: "The host dashboard is available in Japanese only.", independent: "Independent 10%", support: "NIHO Support 15%", inquiry: "Talk with us" },
+  ] as const)("uses the same registration entry and sales plans in $locale", async ({ locale, button, hint, independent, support, inquiry }) => {
+    state.config = { ...state.config, hostConsoleEnabled: true, hostNihoLoginEnabled: true, hostSelfRegistrationEnabled: true, nihoSupportSalesEnabled: true };
+    const html = renderToStaticMarkup(await HostPageContent({ searchParams: Promise.resolve({}), locale }));
+    expect(hrefs(html).filter((href) => href === "/host/start")).toHaveLength(2);
+    expect(hrefs(html)).toContain("/host/auth/sign-in");
+    for (const word of [button, hint, independent, support]) expect(text(html)).toContain(word);
+    expect(text(html)).not.toContain(inquiry);
+    expect(hrefs(html).some((href) => href.includes("inquiry"))).toBe(false);
   });
 });

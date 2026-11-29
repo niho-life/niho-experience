@@ -36,7 +36,7 @@ vi.mock("@/lib/host/server", async (importActual) => {
   };
 });
 
-import { draftPageEnglish, draftReplyEnglish, draftReviewReplyEnglish, loadMoreGuestQuestionThreads, openGuestQuestionThread, openPayoutConnect, recordSiteAttendance, registerProvider, saveProviderMeetingPoint, saveProviderProfile, sendGuestQuestionReply, sharePayoutAccount, submitProviderReview, syncPayoutAccount } from "./actions";
+import { draftPageEnglish, draftReplyEnglish, draftReviewReplyEnglish, loadMoreGuestQuestionThreads, openGuestQuestionThread, openPayoutConnect, recordSiteAttendance, saveProviderMeetingPoint, saveProviderProfile, sendGuestQuestionReply, sharePayoutAccount, submitProviderReview, syncPayoutAccount } from "./actions";
 import { HOST_INVALID_INPUT_TEXT, HOST_SESSION_ENDED_TEXT } from "./errors";
 import { SITE_BOOKING_LOAD_FAILED_TEXT } from "./site-bookings";
 import { GUEST_QUESTION_LOAD_FAILED_TEXT, GUEST_QUESTION_REPLY_FAILED_TEXT } from "./guest-questions-server";
@@ -68,20 +68,6 @@ beforeEach(() => {
   state.revalidated = [];
 });
 afterEach(() => vi.unstubAllGlobals());
-
-const registration = { kind: "BUSINESS", displayName: "合成スタジオ", bio: "合成の紹介文", consentVersion: "synthetic-consent" };
-
-describe("registerProvider", () => {
-  it("validates form shape and never calls the removed NIHO provider-registration API", async () => {
-    state.config.apiMode = "http";
-    const calls = stubNiho(() => new Response(null, { status: 500 }));
-    expect(await registerProvider(registration)).toEqual({ ok: false, message: "この操作は現在のNIHO契約では利用できません。体験の商品・販売条件の変更は新しい体験販売画面から行ってください。" });
-    for (const input of [{ ...registration, kind: "COMPANY" }, { ...registration, displayName: 1 }, { ...registration, bio: "x".repeat(5000) }, null]) {
-      expect(await registerProvider(input as never)).toEqual({ ok: false, message: HOST_INVALID_INPUT_TEXT });
-    }
-    expect(calls).toEqual([]);
-  });
-});
 
 describe("saveProviderProfile", () => {
   it("keeps validation but never calls the removed NIHO provider-profile API", async () => {
