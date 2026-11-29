@@ -142,6 +142,39 @@ test("返信する opens the thread; the English is made, checked and only then 
   await expect(row(page, "Jiwoo Han")).toContainText("返信待ち");
 });
 
+test("詳細から返信待ちを対応済みにし、一覧と絞り込みだけを更新する", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/host/messages");
+  const waiting = page.getByRole("button", { name: /返信待ち/ });
+  await waiting.click();
+  await expect(waiting).toContainText("3");
+  await row(page, "Emma Wilson").click();
+  await expect(page).toHaveURL(/\/host\/messages\?thread=th-3012$/);
+
+  const emma = thread(page, "Emma Wilson さんの質問");
+  await emma.getByRole("button", { name: "詳細", exact: true }).click();
+  const sent = recordSent(page);
+  await page.getByRole("button", { name: "対応済みにする" }).click();
+  const resolved = page.getByRole("status", { name: "" }).filter({ hasText: "対応済みにしました" });
+  await expect(resolved).toBeVisible();
+  await expect(resolved).toBeFocused();
+  await expect(page.getByRole("button", { name: "対応済みにする" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/host\/messages\?thread=th-3012$/);
+  expect(sent).toEqual([]);
+
+  await page.getByRole("button", { name: "詳細を閉じる" }).click();
+  await expect(emma.getByRole("textbox", { name: "日本語で書く" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/host\/messages$/);
+  await expect(waiting).toHaveAttribute("aria-pressed", "true");
+  await expect(waiting).toContainText("2");
+  await expect(row(page, "Emma Wilson")).toHaveCount(0);
+
+  await page.getByRole("button", { name: "すべて" }).click();
+  await expect(row(page, "Emma Wilson")).toBeVisible();
+  await expect(row(page, "Emma Wilson")).not.toContainText("返信待ち");
+});
+
 test("an email answer and an untranslated question read as they are, and 予約 opens the same thread", async ({ page }) => {
   await signIn(page);
   await page.goto("/host/bookings?booking=00000000-0000-4000-8000-00000000b101");

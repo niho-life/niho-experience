@@ -132,6 +132,7 @@ describe("pre-booking questions on NIHO support", { skip }, () => {
       assert.equal(await questions.countThreads(actor), 0);
       await assert.rejects(questions.getThread(actor, thread.id), StoreNotFoundError);
       await assert.rejects(questions.markThreadRead(actor, thread.id), StoreNotFoundError);
+      await assert.rejects(questions.resolveThread(actor, thread.id, randomUUID(), null), StoreNotFoundError);
       await assert.rejects(questions.reply(actor, thread.id, { english: "Yes", japanese: null, commandId: randomUUID() }), StoreNotFoundError);
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM guest_question_messages WHERE author='HOST'")).rows[0]?.n, 0);
       // The office: reads it, answers it (once per command), and it leaves the inbox.

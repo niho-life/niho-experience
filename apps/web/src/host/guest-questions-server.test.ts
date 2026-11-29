@@ -34,6 +34,7 @@ import { APIConnectionTimeoutError, InternalServerError } from "@anthropic-ai/sd
 import { createTranslator, type Translator } from "@/lib/translation/anthropic";
 import { HOST_TO_ENGLISH_SYSTEM, TRANSLATION_MODEL } from "@/lib/translation/prompts";
 import { HOST_INVALID_INPUT_TEXT, HOST_SESSION_ENDED_TEXT } from "./errors";
+import { threadTodos } from "./home";
 import {
   draftGuestQuestionEnglish,
   GUEST_QUESTION_LOAD_FAILED_TEXT,
@@ -45,6 +46,7 @@ import {
   loadMoreGuestQuestions,
   openGuestQuestion,
   replyToGuestQuestion,
+  resolveGuestQuestion,
   REPLY_DRAFT_TIMEOUT_MS,
 } from "./guest-questions-server";
 import { BOOKING_THREAD_CLOSED_TEXT, REPLY_DRAFT_FAILED_TEXT, REPLY_DRAFT_UNAVAILABLE_TEXT, threadContext, threadHeading, threadKind, threadWhen } from "./messages";
@@ -61,7 +63,7 @@ const STORED: Omit<GuestQuestionThreadSummary, "lastMessage"> = {
   id: THREAD_ID, productId: "tea", productTitle: "Synthetic tea", personName: null, guestName: "Sample Guest", topic: "FOOD", language: "EN",
   needsReply: true, read: false, lastMessageAtUtc: ANSWER.createdAtUtc, createdAtUtc: QUESTION.createdAtUtc, booking: null,
 };
-const SUMMARY: GuestQuestionThreadSummary = { ...STORED, lastMessage: ANSWER };
+const SUMMARY: GuestQuestionThreadSummary = { ...STORED, lastMessage: ANSWER, waiting: { sinceUtc: ANSWER.createdAtUtc, latestGuest: ANSWER } };
 const THREAD: GuestQuestionThread = { ...STORED, messages: [QUESTION, REPLY, ANSWER] };
 
 beforeEach(() => {
@@ -71,6 +73,7 @@ beforeEach(() => {
     listExperiencePreviews: vi.fn(async () => new Map()),
     listThreads: vi.fn(async () => ({ threads: [SUMMARY], nextCursor: null })),
     markThreadRead: vi.fn(async () => undefined),
+    resolveThread: vi.fn(async (): Promise<"resolved" | "changed"> => "resolved"),
     getThread: vi.fn(async () => THREAD),
     reply: vi.fn(async () => REPLY),
   };
@@ -83,6 +86,7 @@ describe("hostThread", () => {
   it("shows the guest's words untranslated, the host's English and Japanese, and each reply's email, dated in Japan", () => {
     expect(hostThread(STORED, THREAD.messages)).toEqual({
       id: THREAD_ID,
+      needsReply: true,
       experienceId: "tea",
       guest: "Sample Guest",
       topic: "食べもの",
@@ -241,7 +245,7 @@ describe("loadGuestQuestions", () => {
 
 describe("loadMoreGuestQuestions", () => {
   it("reads the next page from the cursor as the OWNER, each thread with its last message", async () => {
-    const older = { ...SUMMARY, id: "00000000-0000-4000-8000-000000000107", productId: "walk", productTitle: "Synthetic walk", lastMessage: QUESTION };
+    const older = { ...SUMMARY, id: "00000000-0000-4000-8000-000000000107", productId: "walk", productTitle: "Synthetic walk", lastMessage: QUESTION, waiting: { sinceUtc: QUESTION.createdAtUtc, latestGuest: QUESTION } };
     state.store!.listThreads!.mockResolvedValueOnce({ threads: [older], nextCursor: "sample-cursor-2" });
     const page = await loadMoreGuestQuestions("sample-provider", "sample-cursor");
     expect(state.store?.listThreads).toHaveBeenCalledWith(ACTOR, { limit: 50, cursor: "sample-cursor", kind: null });
@@ -256,6 +260,44 @@ describe("loadMoreGuestQuestions", () => {
     expect(await loadMoreGuestQuestions("sample-provider", "broken")).toEqual({ ok: false, message: HOST_INVALID_INPUT_TEXT });
     state.store!.listThreads!.mockRejectedValueOnce(new Error("synthetic outage"));
     expect(await loadMoreGuestQuestions("sample-provider", "sample-cursor")).toEqual({ ok: false, message: GUEST_QUESTION_LOAD_FAILED_TEXT });
+  });
+});
+
+describe("resolveGuestQuestion", () => {
+  it("acknowledges the expected guest message and returns the fresh conversation", async () => {
+    state.store!.getThread!.mockResolvedValueOnce({ ...THREAD, needsReply: false });
+    await expect(resolveGuestQuestion("sample-provider", THREAD_ID, ANSWER.id)).resolves.toMatchObject({
+      ok: true, changed: false, thread: { id: THREAD_ID, needsReply: false }, message: "対応済みにしました",
+    });
+    expect(state.store!.resolveThread).toHaveBeenCalledWith(ACTOR, THREAD_ID, ANSWER.id, null);
+    expect(state.store!.reply).not.toHaveBeenCalled();
+  });
+
+  it("offers only the still-waiting conversation on ホーム even if its last reply failed", async () => {
+    const failedId = "00000000-0000-4000-8000-000000000108";
+    state.store!.listThreads!.mockResolvedValueOnce({
+      threads: [
+        { ...SUMMARY, needsReply: false, waiting: undefined },
+        {
+          ...SUMMARY, id: failedId, needsReply: false,
+          lastMessage: { ...REPLY, deliveryStatus: "FAILED", createdAtUtc: "2026-10-31T15:40:00.000Z" },
+        },
+      ],
+      nextCursor: null,
+    });
+    const result = await loadGuestQuestions(OWNER, null);
+    expect(result.status === "live" && threadTodos(result.threads, result.now).map((todo) => todo.key)).toEqual([`thread-${failedId}`]);
+  });
+
+  it("returns the latest message on a conflict and refuses staff without provider-wide access", async () => {
+    state.store!.resolveThread!.mockResolvedValueOnce("changed");
+    await expect(resolveGuestQuestion("sample-provider", THREAD_ID, QUESTION.id)).resolves.toMatchObject({
+      ok: true, changed: true, thread: { needsReply: true, messages: expect.arrayContaining([expect.objectContaining({ id: ANSWER.id })]) },
+    });
+    await expect(resolveGuestQuestion("sample-other", THREAD_ID, ANSWER.id)).resolves.toEqual({
+      ok: false, message: GUEST_QUESTION_OWNER_ONLY_TEXT,
+    });
+    expect(state.store!.resolveThread).toHaveBeenCalledTimes(1);
   });
 });
 
