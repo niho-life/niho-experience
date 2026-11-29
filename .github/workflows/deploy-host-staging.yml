@@ -206,6 +206,9 @@ jobs:
         with:
           workload_identity_provider: ${{ vars.STG_HOST_WIF_PROVIDER }}
           service_account: ${{ vars.STG_HOST_DEPLOY_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}
+          id_token_include_email: true
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Create or verify isolated candidate
         id: candidate
@@ -374,8 +377,10 @@ jobs:
           URL: ${{ steps.candidate.outputs.url }}
           FLAG_EXPECTED_ENV: ${{ steps.flags.outputs.expected_env }}
           MIGRATION_MANIFEST: ${{ steps.migrations.outputs.manifest }}
+          MIGRATION_ID_TOKEN: ${{ steps.deploy_auth.outputs.id_token }}
         run: |
-          migration_token="$(gcloud auth print-identity-token --audiences "$MIGRATION_CHECK_AUDIENCE" --include-email)"
+          test -n "$MIGRATION_ID_TOKEN"
+          migration_token="$MIGRATION_ID_TOKEN"
           migration_names="$(jq -r '.migrations | join("|")' <<< "$MIGRATION_MANIFEST")"
           migration_response="$(curl -sS --show-error --max-time 30 -w $'\n%{http_code}' \
             -G -H "Authorization: Bearer $migration_token" --data-urlencode "migrations=$migration_names" \

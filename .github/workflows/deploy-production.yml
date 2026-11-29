@@ -190,9 +190,13 @@ jobs:
           printf '%s  image.tar\n' "$EXPECTED_IMAGE_SHA256" | sha256sum --check --status
           docker load --input image.tar
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        id: deploy_auth
         with:
           workload_identity_provider: ${{ vars.PROD_GCP_WIF_PROVIDER }}
           service_account: ${{ vars.PROD_GCP_DEPLOY_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}
+          id_token_include_email: true
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Push image and resolve immutable digest
         id: pushed_image
@@ -290,6 +294,7 @@ jobs:
           MIGRATION_MANIFEST: ${{ steps.migrations.outputs.manifest }}
           MIGRATION_CHECK_AUDIENCE: ${{ env.MIGRATION_CHECK_AUDIENCE }}
           DEPLOY_SERVICE_ACCOUNT: ${{ env.DEPLOY_SERVICE_ACCOUNT }}
+          MIGRATION_ID_TOKEN: ${{ steps.deploy_auth.outputs.id_token }}
         run: |
           curl -fsS --retry 5 --retry-all-errors 'https://niho.life/api/public/experiences' \
             | jq -e '.experiences | type == "array"' >/dev/null
@@ -297,7 +302,8 @@ jobs:
           if [ "$HOST_CALENDAR_ENABLED" = true ]; then
             test "$(jq -r '.spec.containers[0].env[] | select(.name == "EXPERIENCE_MIGRATION_CHECK_AUDIENCE") | .value' <<< "$revision_json")" = "$MIGRATION_CHECK_AUDIENCE"
             test "$(jq -r '.spec.containers[0].env[] | select(.name == "EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL") | .value' <<< "$revision_json")" = "$DEPLOY_SERVICE_ACCOUNT"
-            migration_token="$(gcloud auth print-identity-token --audiences "$MIGRATION_CHECK_AUDIENCE" --include-email)"
+            test -n "$MIGRATION_ID_TOKEN"
+            migration_token="$MIGRATION_ID_TOKEN"
             migration_names="$(jq -r '.migrations | join("|")' <<< "$MIGRATION_MANIFEST")"
             migration_response="$(curl -sS --show-error --max-time 30 -w $'\n%{http_code}' \
               -G -H "Authorization: Bearer $migration_token" --data-urlencode "migrations=$migration_names" \
@@ -470,9 +476,13 @@ jobs:
           fi
           node scripts/deploy/runtime-flags.mjs --target prod --host-console "$HOST_CALENDAR_ENABLED" --site-url https://travel.niho.life
       - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        id: deploy_auth
         with:
           workload_identity_provider: ${{ vars.PROD_GCP_WIF_PROVIDER }}
           service_account: ${{ vars.PROD_GCP_DEPLOY_SERVICE_ACCOUNT }}
+          token_format: id_token
+          id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}
+          id_token_include_email: true
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: Verify and recheck the existing candidate
         id: candidate
@@ -545,9 +555,11 @@ jobs:
           URL: ${{ steps.candidate.outputs.url }}
           MIGRATION_MANIFEST: ${{ steps.migrations.outputs.manifest }}
           MIGRATION_CHECK_AUDIENCE: ${{ env.MIGRATION_CHECK_AUDIENCE }}
+          MIGRATION_ID_TOKEN: ${{ steps.deploy_auth.outputs.id_token }}
         run: |
           if [ "$HOST_CALENDAR_ENABLED" = true ]; then
-            migration_token="$(gcloud auth print-identity-token --audiences "$MIGRATION_CHECK_AUDIENCE" --include-email)"
+            test -n "$MIGRATION_ID_TOKEN"
+            migration_token="$MIGRATION_ID_TOKEN"
             migration_names="$(jq -r '.migrations | join("|")' <<< "$MIGRATION_MANIFEST")"
             migration_response="$(curl -sS --show-error --max-time 30 -w $'\n%{http_code}' \
               -G -H "Authorization: Bearer $migration_token" --data-urlencode "migrations=$migration_names" \
