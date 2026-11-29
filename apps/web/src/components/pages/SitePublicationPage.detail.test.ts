@@ -73,6 +73,23 @@ describe.each([["en"], ["ja"]] as const)("the detail page in %s: the same sectio
     expect(html).toContain(locale === "ja" ? "開催日時" : "When");
   });
 
+  it("uses the softened title only for Japanese experience details", async () => {
+    const title = "鎌倉の住民と作って囲むコミュニティディナー";
+    const jaHtml = await render("ja", item({ ja: { title } }));
+    expect(jaHtml).toContain(`<h1 class="experience-title-ja text-[1.8125rem] sm:text-[2.75rem]">${title}</h1>`);
+    const enHtml = await render("en");
+    expect(enHtml).toContain('<h1 class="text-[2.125rem] leading-[1.1] lg:max-w-[20ch] lg:text-[3.25rem]">Detail sample</h1>');
+  });
+
+  it("keeps From handwritten in English and makes the Japanese price label a normal label", async () => {
+    const jaHtml = await render("ja");
+    expect(jaHtml).toContain('<p class="text-xs font-bold text-ink-soft">料金</p>');
+    expect(jaHtml).not.toContain('<p class="eyebrow">料金</p>');
+    const enHtml = await render("en");
+    expect(enHtml).toContain('<p class="eyebrow">From</p>');
+    expect(enHtml).toContain('<h2 id="experience-date-picker-title" class="font-sans text-xl font-extrabold">Choose a date and party size</h2>');
+  });
+
   it("leaves out the category and the area when the product has none", async () => {
     state.classification = null;
     const html = await render(locale);

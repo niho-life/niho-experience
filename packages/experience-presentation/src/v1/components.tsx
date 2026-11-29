@@ -71,7 +71,7 @@ export type BookingSummaryModelV1 = Readonly<{ title: string; image: DisplayImag
 /** `aside`: inside a booking view's @container, from @4xl (56rem) the card turns into the right column's vertical summary (photo on top). */
 export function BookingSummaryV1({ model, titleAs = "h1", primitives, aside = false, className = "" }: { model: BookingSummaryModelV1; titleAs?: "h1" | "p"; primitives?: Partial<PresentationPrimitivesV1>; aside?: boolean; className?: string }) {
   const Title = titleAs;
-  return <div className={`mt-3.5 flex items-center gap-3.5 rounded-[20px] border border-line p-3 ${aside ? "@4xl:mt-[30px] @4xl:block @4xl:self-start @4xl:rounded-[26px] @4xl:p-4" : ""} ${className}`}><PhotoV1 image={model.image} alt="" sizes={aside ? "(min-width: 64rem) 348px, 72px" : "72px"} primitives={primitives} aspect="" rounded={aside ? "rounded-[14px] @4xl:rounded-2xl" : "rounded-[14px]"} className={aside ? "size-[72px] shrink-0 @4xl:aspect-[16/10] @4xl:h-auto @4xl:w-full" : "size-[72px] shrink-0"} /><div className={aside ? "min-w-0 @4xl:mt-3.5" : "min-w-0"}><Title className={`font-display text-lg leading-[1.2] font-[450] tracking-[-0.01em] text-ink ${aside ? "@4xl:text-[1.3125rem]" : ""}`}>{model.title}</Title>{model.summary ? <p className="mt-1 text-[0.84375rem] font-bold text-muted">{model.summary}</p> : null}</div></div>;
+  return <div className={`mt-3.5 flex items-center gap-3.5 rounded-[20px] border border-line p-3 ${aside ? "@4xl:mt-[30px] @4xl:block @4xl:self-start @4xl:rounded-[26px] @4xl:p-4" : ""} ${className}`}><PhotoV1 image={model.image} alt="" sizes={aside ? "(min-width: 64rem) 348px, 72px" : "72px"} primitives={primitives} aspect="" rounded={aside ? "rounded-[14px] @4xl:rounded-2xl" : "rounded-[14px]"} className={aside ? "size-[72px] shrink-0 @4xl:aspect-[16/10] @4xl:h-auto @4xl:w-full" : "size-[72px] shrink-0"} /><div className={aside ? "min-w-0 @4xl:mt-3.5" : "min-w-0"}><Title className={`font-display text-lg leading-[1.2] font-normal tracking-[-0.01em] text-ink ${aside ? "@4xl:text-[1.3125rem]" : ""}`}>{model.title}</Title>{model.summary ? <p className="mt-1 text-[0.84375rem] font-bold text-muted">{model.summary}</p> : null}</div></div>;
 }
 
 export function BookingStepHeadingV1({ id, step, label, children }: { id?: string; step: number; label: string; children: ReactNode }) {
@@ -120,6 +120,29 @@ export function InviteCardV1({ primitives, copy = EN_STATIC_COPY_V1 }: { primiti
 
 export function FigureV1({ value, unit, note }: { value: string; unit: string; note: string }) {
   return <li><p><b className="block font-display text-[3.875rem] leading-none font-light tracking-[-0.03em] lg:text-[5.5rem]">{value}</b><span className="hand mt-0.5 block text-[1.875rem]">{unit}</span></p><p className="mx-auto mt-2 max-w-[15rem] text-sm leading-[1.6] text-muted">{note}</p></li>;
+}
+
+export type BrandWordmarkSize = "header" | "footer" | "compact";
+export type BrandWordmarkBadge = "host" | "admin";
+
+/** One language-independent brand lockup for public, host, and admin surfaces. */
+export function BrandWordmark({ size, badge }: { size: BrandWordmarkSize; badge?: BrandWordmarkBadge }) {
+  const sizeClass = size === "header"
+    ? "gap-[9px] text-[1.1875rem] tracking-normal max-[480px]:gap-[7px] max-[480px]:text-[1.03125rem] max-[480px]:tracking-[0.08em]"
+    : size === "footer"
+      ? "gap-[9px] text-[1.1875rem] tracking-normal"
+      : "gap-[7px] text-base tracking-normal";
+  const iconClass = size === "header" ? "size-7 max-[480px]:size-6" : size === "footer" ? "size-7" : "size-6";
+  const travelClass = size === "header" ? "max-[360px]:sr-only" : "";
+  return (
+    <span lang="en" data-brand-wordmark data-brand-size={size} className={`inline-flex min-w-0 items-center whitespace-nowrap font-sans leading-[1.2] ${sizeClass}`}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- fixed, tiny local brand mark */}
+      <img src="/icon.svg" alt="" aria-hidden="true" width={28} height={28} className={`shrink-0 object-contain ${iconClass}`} />
+      <span className={`font-extrabold tracking-[0.1em] text-ink ${size === "header" ? "max-[480px]:tracking-[0.08em]" : ""}`}>NIHO</span>
+      <span className={`font-semibold tracking-normal text-ink-soft ${travelClass}`}>Travel</span>
+      {badge ? <span lang="ja" className="rounded-full bg-sand px-1.5 py-0.5 text-xs font-bold leading-none tracking-normal text-ink-soft">{badge === "host" ? "ホスト" : "管理"}</span> : null}
+    </span>
+  );
 }
 
 export { HandIcon, RubberStamp };

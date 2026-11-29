@@ -103,7 +103,7 @@
   html[lang="ja"] [lang="en"] {
     font-family: var(--font-sans);
   }
-  /* 日本語の見出しに、英字用の詰めた字間と行間（1.12）は合わない。画面ごとの leading-* / tracking-* は今までどおり勝つ。 */
+  /* 日本語の見出しに、英字用の詰めた字間と行間（1.12）は合わない。体験詳細 h1 だけは下の専用指定を使う。 */
   html[lang="ja"] :is(h1, h2, h3):not(:lang(en)) {
     letter-spacing: 0;
     line-height: 1.35;
@@ -132,12 +132,18 @@
   h1,
   h2,
   h3 {
-    font-family: var(--font-display);
     font-optical-sizing: auto;
     font-weight: 400;
     line-height: 1.12;
     letter-spacing: -0.015em;
     text-wrap: balance;
+  }
+  h1,
+  h2 {
+    font-family: var(--font-display);
+  }
+  h3 {
+    font-family: var(--font-sans);
   }
   :focus-visible {
     outline: 3px solid var(--color-moss);
@@ -161,6 +167,12 @@ html[lang="ja"] :is(h1, h2, h3):not(:lang(en)) {
 }
 html[lang="ja"] :is(h1, h2, h3).font-bold:not(:lang(en)) {
   font-weight: 700;
+}
+html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  font-feature-settings: "palt";
 }
 
 @layer components {

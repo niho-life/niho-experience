@@ -131,5 +131,12 @@ export declare function FigureV1({ value, unit, note }: {
     unit: string;
     note: string;
 }): import("react").JSX.Element;
+export type BrandWordmarkSize = "header" | "footer" | "compact";
+export type BrandWordmarkBadge = "host" | "admin";
+/** One language-independent brand lockup for public, host, and admin surfaces. */
+export declare function BrandWordmark({ size, badge }: {
+    size: BrandWordmarkSize;
+    badge?: BrandWordmarkBadge;
+}): import("react").JSX.Element;
 export { HandIcon, RubberStamp };
 export type { HandIconName };

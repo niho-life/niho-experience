@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { EN_STATIC_COPY_V1, type RichTextSegmentV1, type StaticCopyAccessorV1 } from "./static-copy.js";
-import { ButtonLinkV1, DecorativeVideoV1, ExperienceCardV1, FigureV1, InviteCardV1, PhotoV1, PresentationRootV1, RichMessageV1, RubberStamp, SectionHeadingV1, buttonClassV1, FaceBadgeV1, HandIcon, type ExperienceCardModelV1, type HandIconName } from "./components.js";
+import { BrandWordmark, ButtonLinkV1, DecorativeVideoV1, ExperienceCardV1, FigureV1, InviteCardV1, PhotoV1, PresentationRootV1, RichMessageV1, RubberStamp, SectionHeadingV1, buttonClassV1, FaceBadgeV1, HandIcon, type ExperienceCardModelV1, type HandIconName } from "./components.js";
 import { BookingCheckoutViewV1, BookingSelectionViewV1, type BookingCheckoutViewModelV1, type BookingSelectionViewModelV1 } from "./booking-views.js";
 import { DetailBookingCardV1, type DetailBookingCardModelV1 } from "./detail-booking.js";
 import { primitivesV1, type DetailGalleryModelV1, type DisplayImageV1, type DisplayVideoV1, type FaceV1, type PresentationPrimitivesV1 } from "./types.js";
@@ -182,13 +182,12 @@ function HostFeatureV1({ model, primitives }: { model: NonNullable<HomeViewModel
 </section>;
 }
 
-export function SiteHeaderV1({ primitives, copy = EN_STATIC_COPY_V1, currentPath, labels = {}, experiencesLink }: { primitives?: Partial<PresentationPrimitivesV1>; copy?: StaticCopyAccessorV1; currentPath?: string; labels?: { brand?: string; experiences?: string; host?: string; help?: string }; experiencesLink?: ReactNode }) {
-  const { Link, Image } = primitivesV1(primitives);
+export function SiteHeaderV1({ primitives, copy = EN_STATIC_COPY_V1, currentPath, labels = {}, experiencesLink }: { primitives?: Partial<PresentationPrimitivesV1>; copy?: StaticCopyAccessorV1; currentPath?: string; labels?: { experiences?: string; host?: string; help?: string }; experiencesLink?: ReactNode }) {
+  const { Link } = primitivesV1(primitives);
   return <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur-md backdrop-saturate-[1.2]">
 <div className="container-page flex h-16 items-center gap-1.5">
-<Link href="/" className="flex shrink-0 items-center gap-2 font-display text-xl font-semibold tracking-[-0.01em]">
-<span aria-hidden className="relative size-7 shrink-0 sm:size-8"><Image src="/icon.svg" alt="" sizes="32px" priority className="object-contain" /></span>
-<span className="flex items-baseline gap-1.5">{labels.brand ? <span>{labels.brand}</span> : <RichMessageV1 segments={copy.rich("chrome.brandRich")} emphasisClassName="font-normal text-ink-soft max-[479px]:sr-only" />}</span>
+<Link href="/" className="flex shrink-0 items-center">
+<BrandWordmark size="header" />
 </Link>
 <nav aria-label={copy.text("chrome.main")} className="ml-auto">
 <ul className="flex items-center gap-0.5 text-[0.9375rem] font-bold sm:gap-1">
@@ -211,8 +210,8 @@ export function SiteHeaderV1({ primitives, copy = EN_STATIC_COPY_V1, currentPath
 
 /** Extra footer links after the fixed ones (e.g. the guides, only while some exist). The consumer supplies the label. */
 export type FooterLinkV1 = Readonly<{ href: string; label: string }>;
-export function SiteFooterV1({ primitives, copy = EN_STATIC_COPY_V1, previewNote, description, copyright, brandLabel, categoryLinks = [], categoryNavigationLabel = "Categories", footerNavigationLabel, fixedLinks, links = [], footerExtras = [] }: {
-  primitives?: Partial<PresentationPrimitivesV1>; copy?: StaticCopyAccessorV1; previewNote?: ReactNode; description?: string; copyright?: string; brandLabel?: string;
+export function SiteFooterV1({ primitives, copy = EN_STATIC_COPY_V1, previewNote, description, copyright, categoryLinks = [], categoryNavigationLabel = "Categories", footerNavigationLabel, fixedLinks, links = [], footerExtras = [] }: {
+  primitives?: Partial<PresentationPrimitivesV1>; copy?: StaticCopyAccessorV1; previewNote?: ReactNode; description?: string; copyright?: string;
   categoryLinks?: readonly FooterLinkV1[]; categoryNavigationLabel?: string; footerNavigationLabel?: string; fixedLinks?: readonly FooterLinkV1[]; links?: readonly FooterLinkV1[]; footerExtras?: readonly ReactNode[];
 }) {
   const { Link } = primitivesV1(primitives);
@@ -225,7 +224,7 @@ export function SiteFooterV1({ primitives, copy = EN_STATIC_COPY_V1, previewNote
   return <footer className="mt-24 border-t border-line bg-white">
 <div className={`container-page grid gap-7 pt-11 ${grid} sm:items-start ${previewNote ? "pb-10" : "pb-14"}`}>
 <div className="max-w-md">
-<p className="font-display text-xl font-semibold text-muted">{brandLabel ?? copy.text("chrome.brand")}</p>
+<p><BrandWordmark size="footer" /></p>
 <p className="mt-2 text-sm text-muted">{description ?? copy.text("chrome.footerDescription")}</p>{copyright ? <p className="mt-2 text-sm text-muted">{copyright}</p> : null}</div>
 {categoryLinks.length ? <nav aria-label={categoryNavigationLabel}>
 <ul className="grid grid-cols-2 gap-x-5 gap-y-2 text-sm font-bold">

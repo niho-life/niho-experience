@@ -1,7 +1,6 @@
 import { EXPERIENCE_API_CONTRACT } from "@niho-experience/api-client";
 import type { ReactNode } from "react";
-import { EN_STATIC_COPY_V1, PresentationRootV1, RichMessageV1, type StaticCopyAccessorV1 } from "@niho/experience-presentation/v1";
-import { PRESENTATION_PRIMITIVES_V1 } from "./PresentationV1";
+import { BrandWordmark, EN_STATIC_COPY_V1, PresentationRootV1, type StaticCopyAccessorV1 } from "@niho/experience-presentation/v1";
 import { LocalizedLink } from "./LocalizedLink";
 import { NavLink } from "./NavLink";
 import { SiteMenu } from "./SiteMenu";
@@ -43,19 +42,17 @@ export function PreviewNote({ catalog, locale = "en" }: { catalog: PreviewCatalo
 
 /** Code-owned header shared by the English and Japanese public layouts. */
 export function SiteHeader({
-  brandLabel, exploreLabel, hostLabel, copy = EN_STATIC_COPY_V1, languageSwitch, menuLanguage,
+  exploreLabel, hostLabel, copy = EN_STATIC_COPY_V1, languageSwitch, menuLanguage,
   navigation = siteNavigation("en"), signedIn = false,
 }: {
   brandLabel?: string; exploreLabel?: string; hostLabel?: string; copy?: StaticCopyAccessorV1;
   languageSwitch?: ReactNode; menuLanguage?: ReactNode; navigation?: SiteNavigation; signedIn?: boolean;
 } = {}) {
-  const { Image } = PRESENTATION_PRIMITIVES_V1;
   const item = "block rounded-full px-2.5 py-2 whitespace-nowrap hover:bg-sand md:px-3";
   return <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur-md backdrop-saturate-[1.2]">
     <div className="container-page flex h-16 items-center gap-1.5">
-      <LocalizedLink href="/" lang="en" className="flex shrink-0 items-center gap-2 font-display text-xl font-semibold tracking-[-0.01em]">
-        <span aria-hidden className="relative size-7 shrink-0 sm:size-8"><Image src="/icon.svg" alt="" sizes="32px" priority className="object-contain" /></span>
-        <span className="flex items-baseline gap-1.5">{brandLabel || <RichMessageV1 segments={copy.rich("chrome.brandRich")} emphasisClassName="font-normal text-ink-soft max-[479px]:sr-only" />}</span>
+      <LocalizedLink href="/" lang="en" className="flex shrink-0 items-center">
+        <BrandWordmark size="header" />
       </LocalizedLink>
       <nav aria-label={copy.text("chrome.main")} className="ml-auto">
         <ul className="flex items-center gap-0.5 text-[0.9375rem] font-bold md:gap-1">
@@ -90,16 +87,14 @@ export function SiteFooter({
   description?: string; copyright?: string; preview?: PreviewCatalog | null; copy?: StaticCopyAccessorV1;
   locale?: SiteLocale; groups?: SiteNavigation["footer"]; language?: ReactNode;
 } = {}) {
-  const { Image } = PRESENTATION_PRIMITIVES_V1;
   const text = FOOTER_TEXT[locale];
   const privacy = privacyFooterLink(locale);
   return <footer className="mt-24 border-t border-line bg-white">
     <div className="container-page">
       <div className="grid gap-8 py-10 lg:grid-cols-[minmax(12rem,1fr)_3fr]">
         <div>
-          <LocalizedLink href="/" lang="en" className="inline-flex items-center gap-2 font-display text-xl font-semibold">
-            <span aria-hidden className="relative size-7"><Image src="/icon.svg" alt="" sizes="28px" className="object-contain" /></span>
-            {copy.text("chrome.brand")}
+          <LocalizedLink href="/" lang="en" className="inline-flex items-center">
+            <BrandWordmark size="footer" />
           </LocalizedLink>
           <p className="mt-2 text-sm text-ink-soft">{description ?? text.description}</p>
           <p className="mt-2 text-sm text-muted">{text.operator}</p>

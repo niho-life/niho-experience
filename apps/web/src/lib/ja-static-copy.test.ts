@@ -5,14 +5,14 @@ import { JA_STATIC_COPY_V1, LOCAL_JAPANESE_RELEASE_ID, localJapaneseCopy } from 
 const JAPANESE_CHARACTER = /[぀-ヿ㐀-鿿]/;
 /** Values that are meant to stay as they are: the brand, a time-zone label, the host-side "NIHO" and number formats. */
 const KEPT_AS_IS: readonly StaticCopyKeyV1[] = [
-  "chrome.brand", "chrome.brandRich", "meta.titleTemplate", "common.jst", "host.niho", "booking.adultRow", "booking.childRow",
+  "chrome.brand", "meta.titleTemplate", "common.jst", "host.niho", "booking.adultRow", "booking.childRow",
 ];
 
 describe("the site's own Japanese interface copy (#59)", () => {
   it("is a complete, valid value for every key of the v1 registry (placeholders and markers included)", () => {
     expect(() => assertStaticCopyValuesV1(JA_STATIC_COPY_V1)).not.toThrow();
     expect(Object.keys(JA_STATIC_COPY_V1).sort()).toEqual(Object.keys(STATIC_COPY_REGISTRY_V1).sort());
-    expect(Object.keys(JA_STATIC_COPY_V1)).toHaveLength(342);
+    expect(Object.keys(JA_STATIC_COPY_V1)).toHaveLength(341);
   });
 
   it("is actually Japanese: no English default is left in, except the brand and a few formats", () => {

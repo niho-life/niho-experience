@@ -1290,13 +1290,6 @@
         "noun"
       ]
     },
-    "chrome.brandRich": {
-      "default": "NIHO {em}Travel{/em}",
-      "placeholders": [],
-      "markers": [
-        "em"
-      ]
-    },
     "chrome.experiences": {
       "default": "Experiences",
       "placeholders": []

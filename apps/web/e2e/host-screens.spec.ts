@@ -114,12 +114,20 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
   const navBox = (await nav.boundingBox())!;
   const banner = page.getByRole("banner");
   const bannerBox = (await banner.boundingBox())!;
+  const wordmark = banner.locator("[data-brand-wordmark]:visible").first();
+  await expect(wordmark).toHaveAttribute("lang", "en");
+  await expect(wordmark.locator('[lang="ja"]')).toHaveText("ホスト");
+  await expect(wordmark).toContainText("NIHO");
+  await expect(wordmark).toContainText("Travel");
+  await expect(wordmark).toContainText("ホスト");
+  await expect(wordmark).toHaveCSS("font-size", "16px");
+  await expect(wordmark.locator(":scope > span").nth(2)).toHaveCSS("font-size", "12px");
 
   if (isDesktop(testInfo.project.name)) {
     // A 232px column the height of the window: the provider and its sections, then the traveler site and the account at its foot.
     expect(bannerBox).toEqual({ x: 0, y: 0, width: 232, height: viewport.height });
     expect(navBox.x + navBox.width).toBeLessThanOrEqual(232);
-    await expect(banner.getByRole("link", { name: "NIHO Travel" })).toHaveAttribute("href", "/host/home");
+    await expect(banner.getByRole("link", { name: /NIHO Travel ホスト/ })).toHaveAttribute("href", "/host/home");
     await expect(nav.getByRole("link", { name: "ホーム" })).toHaveCount(0);
     await expect(banner).not.toContainText("あなたはオーナー");
     await expect(nav.getByRole("link", { name: "メンバー" })).toHaveCount(0);
