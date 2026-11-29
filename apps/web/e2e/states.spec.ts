@@ -16,14 +16,14 @@ test("empty, unavailable, and unknown catalog states have a way forward", async 
   expect(res?.status()).toBe(404);
 });
 
-test("host page offers the listing inquiry while self-registration is closed", async ({ page }) => {
+test("host page offers the listing contact while self-registration is closed", async ({ page }) => {
   await page.goto("/host");
 
   await expect(page.getByRole("heading", { name: "Share what you love about Kamakura" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Choose how to list each experience" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "From first conversation to your page" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Start with your NIHO account" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Talk with us" }).first()).toHaveAttribute("href", "/inquiry?type=listing&from=listing");
+  await expect(page.getByRole("link", { name: "Talk with us" }).first()).toHaveAttribute("href", "https://example.test/host-contact");
 });
 
 test("the host listing entry fits a 320px phone", async ({ page }) => {
