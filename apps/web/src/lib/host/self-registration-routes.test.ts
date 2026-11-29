@@ -440,13 +440,14 @@ describe("/host/start", () => {
 });
 
 describe("/host/terms", () => {
-  it("is a 404 without the flag, and says the wording waits for legal review with it", () => {
+  it("is a 404 without the flag and shows the approved registration version with it", () => {
     state.config.hostSelfRegistrationEnabled = false;
     expect(() => HostTermsPage()).toThrow("NOT_FOUND");
     state.config.hostSelfRegistrationEnabled = true;
     const html = renderToStaticMarkup(HostTermsPage());
     expect(html).toContain("ホスト規約");
-    expect(html).toContain("法務の確認待ち");
+    expect(html).toContain("独立販売10%またはNIHOサポート15%");
+    expect(html).not.toContain("法務の確認待ち");
     expect(html).toContain(HOST_TERMS_VERSION);
     expect(html).toContain("公開の前に NIHO の審査はありません");
   });

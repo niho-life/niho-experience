@@ -23,7 +23,7 @@ function List({ children }: { children: ReactNode }) {
  * It says what the code does and nothing more (docs/guest-booking.md, docs/guest-questions.md): the wording is for the owner to
  * review before production. `policyUrl` is NIHO's privacy policy (EXPERIENCE_PRIVACY_POLICY_URL); empty leaves the link out.
  */
-export function PrivacyNotice({ policyUrl, analytics = false, inquiry = false }: { policyUrl: string; analytics?: boolean; inquiry?: boolean }) {
+export function PrivacyNotice({ policyUrl, analytics = false, inquiry = false, twoSalesPlans = false }: { policyUrl: string; analytics?: boolean; inquiry?: boolean; twoSalesPlans?: boolean }) {
   return (
     <div className="container-page max-w-2xl py-10 sm:py-16">
       <p className="eyebrow">How we handle your details</p>
@@ -61,14 +61,21 @@ export function PrivacyNotice({ policyUrl, analytics = false, inquiry = false }:
           </Section>
         ) : null}
         <Section id="privacy-why" title="Why we use it">
-          <p>To run your booking, to send you booking emails, and to let the host prepare for your visit and reply to you.</p>
+          <p>{twoSalesPlans
+            ? "To run your booking, send booking emails, help the host prepare for your visit, and let your booking contact reply to you."
+            : "To run your booking, to send you booking emails, and to let the host prepare for your visit and reply to you."}</p>
         </Section>
         <Section id="privacy-who" title="Who sees or handles it">
           <List>
-            <li>
+            {twoSalesPlans ? <li>
+              <b className="text-ink">Your host</b> receives booking details needed to run the experience. For NIHO Support bookings, the NIHO Travel
+              support team handles booking messages, changes and refunds. The host receives the date and time, party size, names and languages, answers
+              needed for the meeting or participation, and contact information needed for emergencies. For Independent Sales, the host is the seller
+              and handles booking messages, changes and refunds.
+            </li> : <li>
               <b className="text-ink">The host</b> sees your name, party size, language, note, answers and messages. Your phone number, if you gave one,
               appears only on the host&apos;s page for your date. The host never sees your email address.
-            </li>
+            </li>}
             <li>
               <b className="text-ink">Stripe</b> takes your payment. You enter your card details on Stripe&apos;s page, so we never see them. We pass your email
               address to Stripe to fill in its form.

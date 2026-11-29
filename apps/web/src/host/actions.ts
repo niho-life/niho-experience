@@ -3,7 +3,6 @@
 import { revalidatePath } from "next/cache";
 import type { ExperienceHostApiClient, ExperienceHostApiFailure, ExperienceProviderUpdateRequest } from "@niho-experience/api-client/legacy-host";
 import { nihoIdOrNull, type HostProviderReviewStatus } from "@/lib/host/providers";
-import { HOST_MOCK_LOGIN_PATH } from "@/lib/host/routes";
 import { hostApiClient, isHostMock, readHostSession } from "@/lib/host/server";
 import { accessTokenUsable, nihoSessionOrNull } from "@/lib/host/session";
 import { openStripe, stepNotice, syncStripe } from "./connect";
@@ -29,7 +28,7 @@ import { cancelSiteBookingAsOwner, loadMoreSiteBookings, type HostSiteBookingPag
 import { cancelSiteSessionAsOwner, recordSiteAttendanceAsOwner } from "./site-sessions-server";
 import type { HostSessionView } from "./console-data";
 import { sessionQueryOf } from "./session";
-import type { HostActionResult, HostPayoutLoad, ProviderProfile, ProviderProfileChange, RegisterProviderInput } from "./payout";
+import type { HostActionResult, HostPayoutLoad, ProviderProfile, ProviderProfileChange } from "./payout";
 import { REVIEW_REPLY_TEXT_LIMIT } from "./reviews";
 import type { HostAttendance, HostBooking, HostMeetingDefaults, HostNotificationItem, HostPageText, HostThread } from "./types";
 
@@ -54,7 +53,6 @@ async function withLegacyHostMock<T extends object>(run: LegacyRun<T>): Promise<
 
 const refused = (failure: ExperienceHostApiFailure): { ok: false; message: string } => ({ ok: false, message: hostFailureMessage(failure) });
 function refreshConsole() { revalidatePath("/host", "layout"); }
-const PREVIEW_AFTER_REGISTRATION = `${HOST_MOCK_LOGIN_PATH}?mock=payments-pending`;
 
 /** A string from the browser, at most `max` characters long (NIHO checks the rest). */
 function text(value: unknown, max: number): string | null {
@@ -63,21 +61,6 @@ function text(value: unknown, max: number): string | null {
 
 /** NIHO's limits (the contract), with room for the spaces NIHO trims. */
 const LIMITS = { displayName: 200, bio: 4200, version: 100, spotId: 200, threadId: 200, reviewId: 200, experienceId: 200, cursor: 200 } as const;
-
-/** 提供者の登録 (#88): NIHO makes the host the provider's OWNER. `next` is the new provider's home. */
-type Registered = { next: string };
-export async function registerProvider(input: RegisterProviderInput): Promise<HostActionResult<Registered>> {
-  const kind = input?.kind === "INDIVIDUAL" || input?.kind === "BUSINESS" ? input.kind : null;
-  const displayName = text(input?.displayName, LIMITS.displayName);
-  const bio = text(input?.bio, LIMITS.bio);
-  const consentVersion = text(input?.consentVersion, LIMITS.version);
-  if (!kind || displayName === null || bio === null || consentVersion === null) return invalid;
-  return withLegacyHostMock<Registered>(async (client) => {
-    const result = await client.registerExperienceProvider({ kind, displayName, bio, sellerDisclosureUrl: null, consentVersion });
-    if (!result.ok) return refused(result);
-    return { ok: true, message: "登録しました。", next: PREVIEW_AFTER_REGISTRATION };
-  });
-}
 
 /**
  * 設定 › 提供者情報 › 保存: only the fields that changed (the seller page is the owner's to

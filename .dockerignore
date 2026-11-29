@@ -8,6 +8,7 @@
 **/.env
 **/.env.*
 !**/.env.example
-docs
+docs/**
 *.md
+!docs/experience-sales-terms.md
 !packages/api-client/README.md

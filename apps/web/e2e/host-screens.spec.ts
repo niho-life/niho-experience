@@ -324,35 +324,13 @@ test("あなたのアカウント holds the login, the address, this device and 
   await expect(page.getByRole("region", { name: "所属しているホスト" })).toHaveCount(0);
 });
 
-test("an account without a provider is led to registration, and registering opens the console", async ({ page }) => {
+test("an account without a provider finds the available listing guidance in settings", async ({ page }) => {
   await signIn(page, "?mock=empty");
   await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "体験を掲載する場合はホスト登録へ" })).toBeVisible();
   await expect(menu(page)).toHaveCount(0);
   await page.goto("/host/settings?section=all");
-  await expect(page.getByRole("heading", { name: "体験を掲載する場合はホスト登録へ" })).toBeVisible();
-
-  await page.getByRole("link", { name: "ホストとして登録" }).click();
-  await page.waitForURL(/\/host\/register$/);
-  await expect(page.getByRole("heading", { level: 1, name: "ホストの登録" })).toBeVisible();
-  await expect(page.getByRole("radio", { name: "個人" })).toBeChecked();
-  await page.getByRole("radio", { name: "団体・お店" }).check();
-  await page.getByRole("textbox", { name: "掲載名" }).fill("合成スタジオ");
-  await expect(page.getByRole("textbox", { name: "紹介", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "登録する" }).click();
-  // The consent is required before anything happens.
-  await expect(page).toHaveURL(/\/host\/register$/);
-
-  const sent: string[] = [];
-  page.on("request", (request) => sent.push(decodeURIComponent(request.url())));
-  await page.getByRole("checkbox", { name: /提供者規約に同意します/ }).check();
-  await page.getByRole("button", { name: "登録する" }).click();
-  // Registered through NIHO's provider API (the contract mock); the preview then opens a provider in the state a new one starts in.
-  await page.waitForURL(/\/host\/home$/);
-  await expect(page.getByRole("heading", { name: "次にすること" })).toBeVisible();
-  await expect(menu(page)).toHaveCount(1);
-  // What was typed goes to NIHO in a request body, never in a URL.
-  expect(sent.filter((url) => url.includes("合成スタジオ") || url.includes("合成の紹介文"))).toEqual([]);
+  await expect(page.getByRole("heading", { name: "まだどのホストにも属していません" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "体験の掲載を相談する" })).toBeVisible();
 });
 
 test("console screens have no WCAG 2.2 AA violations", async ({ page }) => {
@@ -449,6 +427,6 @@ test.describe("320px narrow phone", () => {
     await page.goto("/host/account");
     await inside(page.getByRole("region", { name: "ログイン" }).getByRole("button", { name: "ログアウト" }), "account: ログアウト");
     await page.goto("/host/register");
-    await inside(page.getByRole("button", { name: "登録する" }), "register: 登録する");
+    await inside(page.getByRole("link", { name: "体験の掲載を相談する" }), "register: 体験の掲載を相談する");
   });
 });

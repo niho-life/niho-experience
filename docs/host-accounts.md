@@ -147,6 +147,10 @@ OWNER が設定 › 受取口座で、登録された口座で提供者の Exper
 - 売上：受取口座の注意書きは Stripe の状態から出す（NIHO を読まない）。
 - 体験の編集：支払いの同意が足りないときのボタンは「受取口座の同意へ」（設定 › 受取口座）。
 
+## ホスト本人による登録
+
+[ADR 0005](adr/0005-host-self-registration.md) と [登録画面とAPI](host-self-registration.md) に従う。日英の公開入口から NIHO の本人確認を経て、ホスト名・OWNER・規約同意・連絡用アドレスを Experience が保存する。メール確認後に原稿の公開へ進める。独立販売では予約受付までに自分の Stripe 口座をつなぐ。NIHOサポートの登録と受付はホストの販売用 Stripe 口座なしで進められ、報酬の受取先は別に設定する。
+
 ## まだ閉じているもの
 
 Experience 自前のチーム管理は `EXPERIENCE_HOST_TEAM_ENABLED`（既定 OFF）で独立して有効化する。現在の OWNER が、ops 登録済みのホストを COHOST として追加・解除できる。COHOST は開催枠・予約参照・返信を担当し、本文・料金・公開・金融・チーム管理は OWNER に残す。詳細は [ホストチーム](host-team.md)。旧 NIHO provider operations の flag を有効にする機能ではない。
@@ -154,7 +158,7 @@ Experience 自前のチーム管理は `EXPERIENCE_HOST_TEAM_ENABLED`（既定 O
 - **NIHO のユーザーbearerをNIHOへ送る既存機能**は、フラグと同時に ON にできない（起動時に止まる。配備前の検査でも止まる）：`EXPERIENCE_PROVIDER_OPERATIONS_API_ENABLED`、`EXPERIENCE_PROVIDER_PAGES_API_ENABLED`、`HOST_SUPPORT_SETTINGS_API_ENABLED`、`HOST_SUPPORT_HISTORY_API_ENABLED`、`EXPERIENCE_FEE_SUMMARY_API_ENABLED`（Admin と共用）、`EXPERIENCE_HOST_ARTICLE_LINKS_ENABLED`。予約付き対面通訳の`EXPERIENCE_TRANSLATE_API_ENABLED`はHost Accountと併用できる。現在のExperience OWNERと予約所属を照合し、固定audienceのサービスIDトークンでNIHOへ接続する。予約なし対面通訳は別の`EXPERIENCE_TRANSLATE_STANDALONE_API_ENABLED`を使い、Experience Host Accountの現OWNERを要求単位で確認した後、Experience service ID tokenだけでNIHOへ接続する。NIHOにHost Account IDやNIHO user bearerを渡さず、seller profile・Stripe・販売flagも要らない。NIHO側の選別契約・provider mapping・allowlistを先に配備し、stgで権限拒否と2台実機音声の受入が終わるまでこのflagはOFFにする。
 - **NIHO ライターとホストの記事連携**（#481）は `EXPERIENCE_NIHO_WRITER_ENABLED` を使う。ホストの現在の `hst_` セッションからサーバーで NIHO identity を解決し、現在の OWNER を照合する。NIHO の host S2S API へはサービス ID トークンで接続する。先に NIHO 側の host S2S API・allowlist と Experience の migration `0086` を配備する。
 - **運営者の招待**：招待された人にもホストアカウントが要る（無いアドレスにはリンクが届かない）。今は ops が先に登録する。
-- **新しい販売者の口座の接続**（Express アカウントの作成と Account Links）はまだ無い。今は Stripe で接続済みの既存の口座を ops が登録する。
+- 受取専用口座と独立販売用口座の接続は [受取口座と販売プラン](host-payouts.md) のフラグを使う。#712 の本番受入までは、事務局が既存口座を登録する経路を利用する。
 - Admin の Google Workspace ログイン、NIHO の app-connect・Host v1・旧ホスト API の撤去は後の段。
 
 ## 登録（ops）

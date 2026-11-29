@@ -50,14 +50,6 @@ export interface HostNotice {
 /** What a server action answers (src/host/actions.ts): the outcome in one sentence, and on success what changed. */
 export type HostActionResult<T extends object = object> = ({ ok: true; message: string } & T) | { ok: false; message: string };
 
-/** 提供者の登録 as the form sends it; `consentVersion` is the version of the terms the host agreed to. */
-export interface RegisterProviderInput {
-  kind: string;
-  displayName: string;
-  bio: string;
-  consentVersion: string;
-}
-
 /** 提供者情報 as NIHO keeps it. */
 export interface ProviderProfile {
   displayName: string;

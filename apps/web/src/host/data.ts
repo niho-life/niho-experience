@@ -1,6 +1,6 @@
 import "server-only";
 import type { ExperienceHostApiClient as SelectedExperienceHostApiClient } from "@niho-experience/api-client/host";
-import type { ExperienceHostApiClient as LegacyExperienceHostApiClient, ExperienceProviderConsent } from "@niho-experience/api-client/legacy-host";
+import type { ExperienceHostApiClient as LegacyExperienceHostApiClient } from "@niho-experience/api-client/legacy-host";
 import { nihoIdOrNull, selectProvider, type HostProvider } from "@/lib/host/providers";
 import { hostApiClient, isHostMock, loadHostProviders, readHostSession, selectedHostApiClient } from "@/lib/host/server";
 import { accessTokenUsable, nihoSessionOrNull, type HostSession, type NihoHostSession } from "@/lib/host/session";
@@ -298,18 +298,5 @@ export async function loadHostPayout(provider: HostProvider, options: { candidat
     return { load: await readHostPayout(client, provider), notice: null, redirectTo: null };
   } catch {
     return { load: { status: "error" }, notice: null, redirectTo: null };
-  }
-}
-
-/** Contract v1 intentionally has no NIHO provider-terms endpoint; synthetic terms are preview-only. */
-export async function loadRegistrationConsent(): Promise<ExperienceProviderConsent | null> {
-  if (!isHostMock()) return null;
-  const session = await usableNihoSession();
-  if (!session) return null;
-  try {
-    const result = await hostApiClient(session).listExperienceProviders();
-    return result.ok ? result.data.consent : null;
-  } catch {
-    return null;
   }
 }

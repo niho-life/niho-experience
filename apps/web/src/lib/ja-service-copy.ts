@@ -98,7 +98,7 @@ export const HOST_PAGE = {
 export const HOST_TWO_PLANS: readonly HostPlanCopy[] = [
   {
     id: "independent", name: "独立販売", rate: percent(SALES_PLAN_BASIS_POINTS.independent), seller: "あなたが販売", highlight: false,
-    lead: "ご自身のStripeアカウントで旅行者の支払いを受け取ります。",
+    lead: "予約受付を始める前に、ご自身のStripeアカウントをつなぎます。旅行者の支払いはその口座で受け取ります。",
     you: ["掲載・開催日程・当日の実施", "Stripeでの決済と入金の管理", "問い合わせ・日程変更・取消・返金"],
     niho: ["掲載・予約・決済の仕組み"],
   },

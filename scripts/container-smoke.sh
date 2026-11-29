@@ -33,7 +33,7 @@ check() {
   echo "ok   $path contains \"$expected\""
 }
 
-start -e SITE_INDEXING=block -e NIHO_HOST_START_URL=https://niho.life/experiences/provider
+start -e SITE_INDEXING=block -e HOST_CONSOLE_ENABLED=true
 check / "Meet the people who make Kamakura"
 # Runtime API settings cannot repair CSP compiled into the image.
 csp="$(curl -fsS -D - -o /dev/null "http://127.0.0.1:$port/" | tr -d '\r' | awk 'tolower($0) ~ /^content-security-policy:/ {sub(/^[^:]*: */, ""); print}')"
@@ -43,15 +43,18 @@ echo "ok   CSP permits the approved API origin"
 check /experiences/home-cooked-dinner-with-locals "Home-cooked dinner with locals in a shared living room"
 check /robots.txt "Disallow: /"
 check /host "Share what you love about Kamakura"
-check /host 'href="https://niho.life/experiences/provider"'
+check /host 'href="/host/auth/login"'
 test "$(docker exec "$name" id -u)" != "0" && echo "ok   runs as a non-root user"
 
 # Settings switch at run time. Indexing stays blocked because this image serves sample data.
-start -e SITE_INDEXING=allow -e HOST_SIGNUP_MODE=open \
+start -e SITE_INDEXING=allow -e HOST_CONSOLE_ENABLED=true -e EXPERIENCE_HOST_NIHO_LOGIN_ENABLED=true \
   -e NEXT_PUBLIC_NIHO_WEB_ORIGIN=https://niho.example.com \
-  -e NIHO_HOST_START_URL=https://niho.example.com/experiences/provider \
+  -e EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED=true \
   -e BOOKINGS_ENABLED=false
 check /host "Start with your NIHO account"
+check /host 'href="/host/start"'
+check /booking/terms "travel-booking-2026-11-30-v1"
+check /seller/niho-support "Panasonic Holdings Corporation"
 check /robots.txt "Disallow: /"
 check /experiences/home-cooked-dinner-with-locals/book "Online booking is paused for now"
 echo "container smoke test passed"

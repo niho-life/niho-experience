@@ -196,7 +196,7 @@ jobs:
           case "$MOCK_CATALOG" in pilot|synthetic) ;; *) MOCK_CATALOG=synthetic ;; esac
           # HOST_CONSOLE_ENABLED: the host console (#84) opens with the synthetic sign-in; mock mode only.
           # HOST_PWA_ENABLED: the console can be added as an app (#177, docs/host-pwa.md).
-          env_vars="EXPERIENCE_API_MODE=mock,MOCK_CATALOG=${MOCK_CATALOG},SITE_INDEXING=block,BOOKINGS_ENABLED=true,HOST_SIGNUP_MODE=pilot,NIHO_HOST_START_URL=https://niho.life/experiences/provider,HOST_CONSOLE_ENABLED=true,HOST_PWA_ENABLED=true"
+          env_vars="EXPERIENCE_API_MODE=mock,MOCK_CATALOG=${MOCK_CATALOG},SITE_INDEXING=block,BOOKINGS_ENABLED=true,HOST_CONSOLE_ENABLED=true,HOST_PWA_ENABLED=true"
           if [ -n "$url" ]; then env_vars="${env_vars},SITE_URL=${url}"; fi
           gcloud run deploy "$SERVICE" \
             --project "$PROJECT_ID" \
@@ -249,7 +249,7 @@ jobs:
             --max-instances 2 \
             --no-traffic \
             --tag "$tag" \
-            --set-env-vars "EXPERIENCE_API_MODE=http,EXPERIENCE_PUBLIC_API_VERSION=1.0,NEXT_PUBLIC_NIHO_WEB_ORIGIN=https://app-stg.niho.life,SITE_INDEXING=block,BOOKINGS_ENABLED=${bookings},HOST_SIGNUP_MODE=pilot,NIHO_HOST_START_URL=https://app-stg.niho.life/experiences/provider,SITE_URL=${candidate_site_url}" \
+            --set-env-vars "EXPERIENCE_API_MODE=http,EXPERIENCE_PUBLIC_API_VERSION=1.0,NEXT_PUBLIC_NIHO_WEB_ORIGIN=https://app-stg.niho.life,SITE_INDEXING=block,BOOKINGS_ENABLED=${bookings},SITE_URL=${candidate_site_url}" \
             --labels "app=niho-experience,env=preview,commit=${GITHUB_SHA:0:12}" \
             --quiet
 
@@ -285,9 +285,7 @@ jobs:
             {name:"BOOKINGS_ENABLED",value:$bookings},
             {name:"EXPERIENCE_API_MODE",value:"http"},
             {name:"EXPERIENCE_PUBLIC_API_VERSION",value:"1.0"},
-            {name:"HOST_SIGNUP_MODE",value:"pilot"},
             {name:"NEXT_PUBLIC_NIHO_WEB_ORIGIN",value:"https://app-stg.niho.life"},
-            {name:"NIHO_HOST_START_URL",value:"https://app-stg.niho.life/experiences/provider"},
             {name:"SITE_INDEXING",value:"block"},
             {name:"SITE_URL",value:$site_url}
           ] | sort_by(.name)')"
@@ -327,10 +325,9 @@ jobs:
           test -n "$REVISION"
           revision_json="$(gcloud run revisions describe "$REVISION" --project "$PROJECT_ID" --region "$REGION" --format=json)"
           test "$(jq -r '.metadata.labels.commit' <<< "$revision_json")" = "${GITHUB_SHA:0:12}"
-          test "$(jq -r '.spec.containers[0].env[] | select(.name == "NIHO_HOST_START_URL") | .value' <<< "$revision_json")" = https://niho.life/experiences/provider
           test "$(jq -r '.spec.containers[0].env[] | select(.name == "HOST_CONSOLE_ENABLED") | .value' <<< "$revision_json")" = true
           test "$(jq -r '.spec.containers[0].env[] | select(.name == "HOST_PWA_ENABLED") | .value' <<< "$revision_json")" = true
-          # With the console on, /host offers the (synthetic) sign-in instead of the link to NIHO's provider page.
+          # With the console on, /host offers the synthetic host sign-in.
           host_page="$(curl -fsS --retry 5 --retry-all-errors "${URL}/host")"
           grep -qF 'href="/host/auth/login"' <<< "$host_page"
           for path in / /experiences /host; do

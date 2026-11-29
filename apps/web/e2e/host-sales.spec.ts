@@ -1,8 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// 売上 (#91) on synthetic data, and the payout account and provider
-// registration through NIHO's host API (#88/#91). Runs against the second server
+// 売上 (#91) and the payout account on synthetic data. Runs against the second server
 // (HOST_CONSOLE_ENABLED=true, mock mode; see playwright.config.ts): the server actions call the
 // host contract's mock. That mock keeps a change only within the request that made it
 // (docs/api-contract.md §9.1), so no test sees another's changes and they can run in parallel;
@@ -140,18 +139,8 @@ test("an editor cannot open sales or the payout account", async ({ page }, testI
   await expect(payoutPanel(page)).toHaveCount(0);
 });
 
-test("a new provider: registered through NIHO, led from 売上 to its payout account and shares a spot's account", async ({ page }, testInfo) => {
-  await signIn(page, "?mock=empty");
-  await page.getByRole("link", { name: "ホストとして登録" }).click();
-  await page.waitForURL(/\/host\/register$/);
-  await page.getByRole("radio", { name: "団体・お店" }).check();
-  await page.getByRole("textbox", { name: "掲載名" }).fill("合成スタジオ");
-  await page.getByRole("checkbox", { name: /提供者規約に同意します/ }).check();
-  await expect(page.getByRole("textbox", { name: "特商法表示 URL" })).toHaveCount(0);
-  await page.getByRole("button", { name: "登録する" }).click();
-  // The preview forgets the new provider after the request: the synthetic host comes back with
-  // a provider in the state a new one starts in (未申請, no payout account).
-  await page.waitForURL(/\/host\/home$/);
+test("a new provider opens its payout settings from sales and shares a spot's account", async ({ page }, testInfo) => {
+  await signIn(page, "?mock=payments-pending");
   await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
   await expect(menu(page)).toHaveCount(1);
 
@@ -273,7 +262,7 @@ test("sales, payout and registration screens have no WCAG 2.2 AA violations", as
 
   await signIn(page, "?mock=empty");
   await page.goto("/host/register");
-  await expect(page.getByRole("textbox", { name: "掲載名" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "体験の掲載を相談する" })).toBeVisible();
   await audit(page, "/host/register");
 });
 

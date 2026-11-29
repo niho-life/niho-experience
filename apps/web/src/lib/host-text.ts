@@ -57,7 +57,7 @@ export const HOST_PLANS_EN: readonly HostPlanCopy[] = [
 export const HOST_TWO_PLANS_EN: readonly HostPlanCopy[] = [
   {
     id: "independent", name: "Independent", rate: HOST_TWO_PLANS[0]!.rate, seller: "You sell", highlight: false,
-    lead: "Accept payment from travelers in your own Stripe account.",
+    lead: "Connect your own Stripe account before taking bookings. Traveler payments go to that account.",
     you: ["Manage your listing and dates, and host the experience", "Manage payments and payouts in Stripe", "Answer questions and handle changes, cancellations and refunds"],
     niho: ["Provide the tools to list, book and accept payment"],
   },
