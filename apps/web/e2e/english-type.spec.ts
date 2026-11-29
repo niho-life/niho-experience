@@ -52,6 +52,42 @@ test("the shared brand lockup hides Travel below 360px only in the public header
   expect(await travel.evaluate((element) => getComputedStyle(element).position)).toBe("static");
 });
 
+test("the English header fits at 360px with the full NIHO Travel wordmark", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/");
+  const header = page.getByRole("banner");
+  const wordmark = header.locator("[data-brand-wordmark]");
+  await expect(wordmark).toContainText("NIHO");
+  await expect(wordmark).toContainText("Travel");
+  await expect(header.getByRole("link", { name: "Experiences" })).toBeVisible();
+  // The mock E2E server has no Japanese release, so show the same optional switch to cover its widest header state.
+  const languageSlot = header.locator(":scope > div > div");
+  await languageSlot.evaluate((element) => {
+    element.classList.remove("max-[374px]:hidden");
+    const link = document.createElement("a");
+    link.href = "/ja";
+    link.lang = "ja";
+    link.setAttribute("aria-label", "日本語");
+    link.className = "inline-flex min-h-9 shrink-0 items-center rounded-full border border-line-strong px-2.5 py-1 text-[0.8125rem] font-extrabold whitespace-nowrap hover:bg-sand";
+    link.textContent = "日本語";
+    element.replaceChildren(link);
+  });
+  await expect(header.getByRole("link", { name: "日本語" })).toBeVisible();
+  const menu = header.getByRole("button", { name: "Menu" });
+  await expect(menu).toBeVisible();
+  const menuBox = await menu.boundingBox();
+  const layout = await header.evaluate((element) => ({
+    viewport: document.documentElement.clientWidth,
+    documentWidth: document.documentElement.scrollWidth,
+    controls: [...element.querySelector(":scope > div")!.children].map((child) => {
+      const rect = child.getBoundingClientRect();
+      return { text: child.textContent?.trim(), className: (child as HTMLElement).className, left: rect.left, right: rect.right, width: rect.width };
+    }),
+  }));
+  expect(menuBox && menuBox.x >= 0 && menuBox.x + menuBox.width <= 360, JSON.stringify({ menuBox, layout })).toBe(true);
+  expect(layout.documentWidth - layout.viewport, JSON.stringify(layout)).toBeLessThanOrEqual(0);
+});
+
 test("the Japanese experience title is softened and keeps コミュニティディナー together at 390px", async ({ page }) => {
   await page.goto("/experiences");
   await page.setViewportSize({ width: 390, height: 844 });

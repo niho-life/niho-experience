@@ -310,3 +310,13 @@ html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {
   .hero-fade-2,
   .hero-fade-3 { animation: none; }
 }
+
+@media (max-width: 374px) {
+  .nexp-v1 .site-header-inner {
+    gap: 4px;
+    padding-inline: 10px;
+  }
+  .nexp-v1 .site-header-item {
+    padding-inline: 4px;
+  }
+}

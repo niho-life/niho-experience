@@ -48,9 +48,9 @@ export function SiteHeader({
   brandLabel?: string; exploreLabel?: string; hostLabel?: string; copy?: StaticCopyAccessorV1;
   languageSwitch?: ReactNode; menuLanguage?: ReactNode; navigation?: SiteNavigation; signedIn?: boolean;
 } = {}) {
-  const item = "block rounded-full px-2.5 py-2 whitespace-nowrap hover:bg-sand md:px-3";
+  const item = "site-header-item block rounded-full px-2.5 py-2 whitespace-nowrap hover:bg-sand md:px-3";
   return <header className="sticky top-0 z-30 border-b border-line bg-white/95 backdrop-blur-md backdrop-saturate-[1.2]">
-    <div className="container-page flex h-16 items-center gap-1.5">
+    <div className="container-page site-header-inner flex h-16 items-center gap-1.5">
       <LocalizedLink href="/" lang="en" className="flex shrink-0 items-center">
         <BrandWordmark size="header" />
       </LocalizedLink>
