@@ -62,9 +62,9 @@ NIHO の表示名は、app-connect の exchange が返すもの。新しい本�
 
 ## ホスト規約
 
-`apps/web/src/lib/host/host-terms.ts` の `HOST_TERMS_VERSION`（いまは `2026-11-28`）と、`/host/terms`（flag OFF なら 404）。内容は、公開前の審査が無いこと・事後に止められること、掲載内容の正確さと権利はホストの責任、手数料は予約の受付を始めるときに選ぶプラン、個人情報の扱い、禁止事項。
+`apps/web/src/lib/host/host-terms.ts` の `HOST_TERMS_VERSION`（いまは `host-registration-2026-11-30-v1`）と、`/host/terms`（flag OFF なら 404）。内容は、公開前の審査が無いこと・事後に止められること、掲載内容の正確さと権利はホストの責任、手数料は予約の受付を始めるときに選ぶプラン、個人情報の扱い、禁止事項。
 
-**文言は法務の確認待ちの下書き。自分での登録を開く（段階 5）前に確定し、版を上げる。** ページにも同じ注記を出している。
+登録の規約は [#700 の了承記録](https://github.com/niho-life/niho-experience/issues/700#issuecomment-7239940957) に基づく。販売開始の同意は [正式版の販売条件](experience-sales-terms.md) に従って別に記録する。
 
 販売受付は [独立販売10%とNIHOサポート15%](experience-sales-plans.md) の条件に従う。独立は本人のStripe口座を決済に使い、サポートはホストがStripeの販売用アカウントを作らずに始められる。サポートではNIHOが旅行者と契約し、ホストには開催契約・報酬・月次支払の条件を別に提示して同意を記録する。規約の確定と段階5の開放は [#507](https://github.com/niho-life/niho-experience/issues/507) の受入に従う。
 
@@ -74,7 +74,7 @@ NIHO の表示名は、app-connect の exchange が返すもの。新しい本�
 
 ## 入口の案内
 
-flag ON のとき、`/host/auth/error` の「このアカウントは、ホストに登録されていません」と、ホストに属していないアカウントの案内（`HostNoHostGuide`）に「ホストとして登録」が出る。
+flag ON のときは日英の公開入口と、未登録アカウントの案内（`HostRegisterPrompt` と `/host/auth/error`）から `/host/start` に進める。旧 `/host/register` も同じ入口に転送する。flag OFF のときは掲載の相談を案内する。
 
 ## ローカルで画面を見る（プレビュー）
 

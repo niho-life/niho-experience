@@ -7,6 +7,8 @@ type Load = Mock<(...args: unknown[]) => Promise<unknown>>;
 
 /** ホーム's sessions and todos with this site's bookings (#285 slice 8b), against stubbed data. */
 const state = vi.hoisted(() => ({
+  role: "OWNER",
+  profile: vi.fn(),
   site: { status: "closed" } as Record<string, unknown>,
   loadSiteHome: null as null | Load,
   month: { status: "closed" } as Record<string, unknown>,
@@ -23,12 +25,15 @@ vi.mock("@/host/data", () => ({
   hostPageContext: async () => ({
     session: { mockScenario: undefined },
     providers: [],
-    provider: { id: "sample-provider", displayName: "Synthetic provider", memberRole: "OWNER" },
+    provider: { id: "sample-provider", displayName: "Synthetic provider", memberRole: state.role, actorId: "owner-id" },
     providerNotFound: false,
     linkProviderId: "sample-provider",
   }),
   loadHostConsoleData: async () => ({ home: CONSOLE_HOME, settings: { calendar: { google: { status: "disconnected" }, icsUrl: null } } }),
 }));
+vi.mock("@/lib/config", () => ({ config: { apiMode: "http", experienceHostPublicationApiEnabled: true } }));
+vi.mock("@/host/ota-bookings-server", () => ({ loadOtaHomeTodos: async () => ({ todos: [], failed: false }) }));
+vi.mock("@/lib/experience/store-server", () => ({ providerHostBioRepository: () => ({ getConsoleOverview: state.profile }) }));
 vi.mock("@/lib/experience/calendar-actor", () => ({ resolveCalendarContext: async () => null }));
 vi.mock("@/host/site-sessions-server", () => ({ loadSiteHome: (...args: unknown[]) => state.loadSiteHome!(...args) }));
 vi.mock("@/host/site-sales-server", () => ({ loadSiteHomeMonth: (...args: unknown[]) => state.loadSiteHomeMonth!(...args) }));
@@ -55,6 +60,8 @@ const TODO = { key: "site-payment-review/x", status: { label: "確認待ち", to
 
 beforeEach(() => {
   CONSOLE_HOME.month = null;
+  state.role = "OWNER";
+  state.profile.mockReset().mockResolvedValue(null);
   state.site = { status: "closed" };
   state.loadSiteHome = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => state.site);
   state.month = { status: "closed" };
@@ -216,4 +223,19 @@ describe("ホーム's 次にすること and calendar card in http mode", () => 
     expect(view.all.some((item) => item.type === "span" && item.props.children === "これからの開催はまだありません。")).toBe(true);
     expect(view.links).toContain("/host/calendar?providerId=sample-provider");
   });
+});
+
+it("suggests writing an introduction only to the selected host's owner when it is missing", async () => {
+  const introLink = (view: Awaited<ReturnType<typeof page>>) => view.all.find((element) => element.props.children === "紹介文を書く");
+  state.profile.mockResolvedValue({ state: { bioJa: null } });
+  expect(introLink(await page())?.props.href).toBe("/host/profile?providerId=sample-provider#host-bio");
+  expect(state.profile).toHaveBeenCalledWith({ providerId: "sample-provider", actorId: "owner-id" });
+  state.profile.mockResolvedValue({ state: { bioJa: "日本語の紹介" } });
+  expect(introLink(await page())).toBeUndefined();
+  state.profile.mockRejectedValue(new Error("temporary failure"));
+  expect(introLink(await page())).toBeUndefined();
+  state.profile.mockClear();
+  state.role = "COHOST";
+  expect(introLink(await page())).toBeUndefined();
+  expect(state.profile).not.toHaveBeenCalled();
 });

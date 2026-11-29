@@ -85,15 +85,13 @@ test("a host signs in from /host, switches provider, opens a section and signs o
   await expect(page).toHaveURL(/\/host\/launch$/);
 });
 
-test("an account without providers sees registration and the normal Spot support entry", async ({ page }) => {
+test("an account without providers can ask about listing while registration is closed", async ({ page }) => {
   await signIn(page, "?mock=empty");
-  await expect(page.getByRole("heading", { name: "体験を掲載する場合はホスト登録へ" })).toBeVisible();
-  await expect(page.getByText(/個人または団体・お店をホストとして登録する必要があります。通常拠点のNIHOサポート設定だけを確認する場合、ホストの登録は必要ありません。/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "まだどのホストにも属していません" })).toBeVisible();
   await expect(page.getByRole("link", { name: "NIHOサポート設定" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "体験の掲載を相談する" })).toBeVisible();
   await expect(page.locator("summary", { hasText: "提供者" })).toHaveCount(0);
-  await page.getByRole("link", { name: "ホストとして登録" }).click();
-  await page.waitForURL("**/host/register");
-  await expect(page.getByRole("heading", { level: 1, name: "ホストの登録" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "ホストとして登録" })).toHaveCount(0);
 });
 
 test("/host?providerId= is carried through sign-in, and only a valid providerId", async ({ page }) => {

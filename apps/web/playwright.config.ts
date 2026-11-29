@@ -26,7 +26,7 @@ const TRAVELER_SPEC = /traveler-account\.spec\.ts/;
 const GUIDE_DRAFTS_DIR = fileURLToPath(new URL("./e2e/fixtures/guide-drafts", import.meta.url));
 // Cloud sandboxes ship a pre-installed Chromium; CI installs the matching one.
 const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined;
-const serverEnv = { HOSTNAME: "127.0.0.1", EXPERIENCE_API_MODE: "mock", EXPERIENCE_PUBLIC_API_VERSION: "1.2", SITE_INDEXING: "block", NEXT_TELEMETRY_DISABLED: "1", HOST_SIGNUP_MODE: "pilot", NIHO_HOST_START_URL: "https://niho.life/experiences/provider" };
+const serverEnv = { HOSTNAME: "127.0.0.1", EXPERIENCE_API_MODE: "mock", EXPERIENCE_PUBLIC_API_VERSION: "1.2", SITE_INDEXING: "block", NEXT_TELEMETRY_DISABLED: "1" };
 const mobile = { ...devices["Pixel 5"], viewport: { width: 360, height: 780 }, launchOptions: { executablePath } };
 const mobile320 = { ...devices["Pixel 5"], viewport: { width: 320, height: 720 }, launchOptions: { executablePath } };
 const desktop = { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 900 }, launchOptions: { executablePath } };
@@ -78,7 +78,7 @@ export default defineConfig({
       url: `http://127.0.0.1:${PORT}/experiences`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
-      env: { ...serverEnv, PORT: String(PORT), GUIDE_DRAFTS_DIR, EXPERIENCE_GROUP_INQUIRY_PREVIEW_ENABLED: "true" },
+      env: { ...serverEnv, PORT: String(PORT), GUIDE_DRAFTS_DIR, EXPERIENCE_GROUP_INQUIRY_PREVIEW_ENABLED: "true", HOST_PILOT_CONTACT_URL: "https://example.test/host-contact" },
     },
     {
       command: "sh scripts/start-standalone.sh",

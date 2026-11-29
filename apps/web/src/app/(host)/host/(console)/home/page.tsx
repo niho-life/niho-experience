@@ -21,11 +21,12 @@ import { loadSiteHomeMonth } from "@/host/site-sales-server";
 import { SITE_HOME_LOAD_FAILED_TEXT, withSiteHome } from "@/host/site-sessions";
 import { loadSiteHome } from "@/host/site-sessions-server";
 import { config } from "@/lib/config";
-import { HOST_BOOKINGS_PATH, HOST_CALENDAR_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_BOOKINGS_PATH, HOST_CALENDAR_PATH, HOST_PROFILE_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
 import { isHostMock } from "@/lib/host/server";
 import { translateRoomsEnabled } from "@/lib/host/translate-rooms-server";
 import { loadStandaloneTranslationSetting } from "@/host/standalone-translation-settings-server";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
+import { providerHostBioRepository } from "@/lib/experience/store-server";
 
 export const metadata: Metadata = { title: "ホーム" };
 
@@ -138,7 +139,8 @@ export default async function HostHomePage({ searchParams }: { searchParams: Pro
   if (!provider) {
     return <HostRegisterPrompt title="ホーム" />;
   }
-  const [{ home: consoleHome, settings, experiences }, site, siteMonth, live, liveCalendar, ota, standaloneTranslation] = await Promise.all([
+  const canEditProfile = provider.memberRole === "OWNER" && !providerNotFound && config.experienceHostPublicationApiEnabled && config.apiMode === "http";
+  const [{ home: consoleHome, settings, experiences }, site, siteMonth, live, liveCalendar, ota, profile, standaloneTranslation] = await Promise.all([
     loadHostConsoleData(provider),
     loadSiteHome(provider),
     loadSiteHomeMonth(provider, context.session),
@@ -146,6 +148,7 @@ export default async function HostHomePage({ searchParams }: { searchParams: Pro
     loadHostCalendar(provider, { feed: false }),
     // New bookings made on reservation sites (#194 PR B).
     loadOtaHomeTodos(provider.id, provider, context.session.mockScenario),
+    canEditProfile ? providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, actorId: provider.actorId }).catch(() => null) : null,
     provider.memberRole === "OWNER" && translateRoomsEnabled() ? loadStandaloneTranslationSetting(provider) : Promise.resolve(null),
   ]);
   const withSite = site.status === "live" ? withSiteHome(consoleHome, site) : consoleHome;
@@ -202,6 +205,15 @@ export default async function HostHomePage({ searchParams }: { searchParams: Pro
           providerId={provider.id}
           initialProducts={isHostMock() ? previewProgressProducts(experiences) : undefined}
         />
+      ) : null}
+      {profile?.state.bioJa === null ? (
+        <section aria-labelledby="home-profile" className="mt-3.5 flex flex-wrap items-center gap-3 rounded-2xl bg-sand px-4 py-3.5 md:px-5">
+          <div className="min-w-0 flex-[1_1_170px]">
+            <h2 id="home-profile" className="text-sm font-extrabold">ホストの紹介文を書きませんか</h2>
+            <p className="text-sm text-ink-soft">体験ページで、どんな人が迎えてくれるか伝えられます。</p>
+          </div>
+          <Link href={link(`${HOST_PROFILE_PATH}#host-bio`)} className={consoleButtonClass("secondary", "sm", "max-md:ml-auto")}>紹介文を書く</Link>
+        </section>
       ) : null}
       {/* Keyed by provider: another provider's rows start from their own list. */}
       <HostHomeTodos key={provider.id} todos={home.todos} providerId={linkProviderId} />

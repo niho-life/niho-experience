@@ -3,22 +3,19 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  mock: false,
   supportEnabled: false,
   config: { groupInquiryEnabled: true, nihoWriterEnabled: false } as Record<string, unknown>,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ get config() { return state.config; } }));
-vi.mock("@/lib/host/server", () => ({ isHostMock: () => state.mock }));
-vi.mock("@/lib/host/support-settings-server", () => ({ isHostSupportSettingsEnabled: () => state.supportEnabled }));
+vi.mock("@/lib/host/support-settings-server", () => ({ isHostSupportSettingsPreview: () => false, isHostSupportSettingsEnabled: () => state.supportEnabled }));
 vi.mock("next/navigation", () => ({ usePathname: () => "/host/home", useRouter: () => ({ push: vi.fn() }) }));
 
-import { HostNoHostGuide, HostRegisterPrompt } from "./HostRegisterPrompt";
+import { HostRegisterPrompt } from "./HostRegisterPrompt";
 
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]!.replaceAll("&amp;", "&"));
 
 beforeEach(() => {
-  state.mock = false;
   state.supportEnabled = false;
   state.config = { groupInquiryEnabled: true, nihoWriterEnabled: false };
 });
@@ -39,7 +36,7 @@ describe("HostRegisterPrompt (#695)", () => {
   it("shows the writer and support links only where those features are on, and falls back to mail when the inquiry form is closed", () => {
     state.config = { groupInquiryEnabled: false, nihoWriterEnabled: true };
     state.supportEnabled = true;
-    const html = renderToStaticMarkup(createElement(HostNoHostGuide, { title: "設定" }));
+    const html = renderToStaticMarkup(createElement(HostRegisterPrompt, { title: "設定" }));
     expect(hrefs(html)).toContain("/write");
     expect(hrefs(html)).toContain("/host/support");
     expect(hrefs(html).some((href) => href.startsWith("mailto:info@niho.life"))).toBe(true);
@@ -47,19 +44,11 @@ describe("HostRegisterPrompt (#695)", () => {
   });
 
   it("offers 「ホストとして登録」 first, to /host/start, only with self-registration on (#708)", () => {
-    expect(hrefs(renderToStaticMarkup(createElement(HostNoHostGuide, { title: "ホーム" })))).not.toContain("/host/start");
+    expect(hrefs(renderToStaticMarkup(createElement(HostRegisterPrompt, { title: "ホーム" })))).not.toContain("/host/start");
     state.config = { groupInquiryEnabled: true, nihoWriterEnabled: false, hostSelfRegistrationEnabled: true };
-    const html = renderToStaticMarkup(createElement(HostNoHostGuide, { title: "ホーム" }));
-    expect(html).toContain("ホストとして登録");
-    expect(hrefs(html)[0]).toBe("/host/start");
-    expect(hrefs(html)).toContain("/ja/inquiry?type=listing&from=listing");
-  });
-
-  it("keeps the registration prompt in the preview", () => {
-    state.mock = true;
     const html = renderToStaticMarkup(createElement(HostRegisterPrompt, { title: "ホーム" }));
     expect(html).toContain("ホストとして登録");
-    expect(hrefs(html)).toContain("/host/register");
-    expect(hrefs(html)).toContain("/host/support");
+    expect(hrefs(html)[0]).toBe("/host/start");
+    expect(hrefs(html)).not.toContain("/ja/inquiry?type=listing&from=listing");
   });
 });

@@ -194,7 +194,7 @@
 
 - 見た目はモック v2（pHost）：ヒーローの下にアーチ形の動画（`HOST_BAND_VIDEO`）、案内は leaf-pale の面＋家のアイコン、流れ4段は Caveat の数字と点線の区切りの行、"who does what" / "You host. We help." の YOU（sand）と NIHO（leaf-pale）の2つの面（✓）、料金と支払い（同じトーンの sand の面。数字は合意まで載せない）、最後に "See the experiences"（登録が開いているときは登録ボタンを主操作に残すため二次ボタン）。文言と登録の分岐は従来どおり。
 - PC：ヒーローは文と動画の2列、案内の面はページの幅いっぱい、流れ4段は4列（Caveat の数字が上、列の間に点線）、YOU / NIHO は2列、最後のボタンは文字の幅。
-- `HOST_SIGNUP_MODE=pilot`（既定）：少数の提供者から始めていると説明し、セルフ登録ボタンは出さない。`NIHO_HOST_START_URL` に正規の管理入口が設定されていれば、既存提供者向けの管理リンクを出す。認証・登録状況・口座の判定はNIHO側が行う。
+- `EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED=true` のとき、日英の公開入口の主ボタンから `/host/start` に進める。既定では掲載の相談を案内する。登録済みのホストにはホスト画面のログインを案内する。
 - `open`：固定 URL で NIHO のログインへ。戻り先や商品を利用者が書き換えられるパラメータを付けない。Stripe の本人確認が必要な場合があると明記。
 - `HOST_CONSOLE_ENABLED=true`：未ログインなら主操作を「NIHO でログイン」にする（`/host/auth/login`）。ログイン済みならホストの画面へ移る。引き継ぐ query は `providerId` だけ。
 

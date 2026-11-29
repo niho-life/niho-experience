@@ -40,7 +40,32 @@ describe("migration 0104 identity column compatibility (#689)", { skip }, () => 
         [originalEventActor],
       );
 
+      const receiptKey = randomUUID();
+      await pool.query(
+        `INSERT INTO guide_admin_command_receipts
+           (idempotency_key, request_hash, actor_niho_user_id, target_kind, target_id, action, result)
+         VALUES ($1, $2, $3, 'CATEGORY', 'identity-upgrade-category', 'category.put', '{}'::jsonb)`,
+        [receiptKey, "a".repeat(64), originalEventActor],
+      );
+      await assert.rejects(
+        pool.query("UPDATE guide_admin_command_receipts SET actor_niho_user_id='different-actor' WHERE idempotency_key=$1", [receiptKey]),
+        { code: "23514" },
+      );
+
       await pool.query(await readFile(new URL(TARGET, MIGRATIONS), "utf8"));
+
+      const receipt = await pool.query(
+        "SELECT actor_niho_user_id,actor_id FROM guide_admin_command_receipts WHERE idempotency_key=$1", [receiptKey],
+      );
+      assert.deepEqual(receipt.rows, [{ actor_niho_user_id: originalEventActor, actor_id: originalEventActor }]);
+      await assert.rejects(
+        pool.query("UPDATE guide_admin_command_receipts SET actor_id='different-actor' WHERE idempotency_key=$1", [receiptKey]),
+        { code: "23514" },
+      );
+      await assert.rejects(
+        pool.query("DELETE FROM guide_admin_command_receipts WHERE idempotency_key=$1", [receiptKey]),
+        { code: "23514" },
+      );
 
       assert.deepEqual(
         (await pool.query("SELECT niho_user_id,member_identity_id FROM provider_memberships")).rows,

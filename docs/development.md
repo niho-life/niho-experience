@@ -48,7 +48,7 @@ docker run --rm -p 8080:8080 niho-experience        # http://localhost:8080
 sh scripts/container-smoke.sh niho-experience       # 表示と、設定による切替の確認
 ```
 
-環境ごとの値はビルドに入れず、`docker run -e HOST_SIGNUP_MODE=open` のように実行時に渡す。同じイメージをプレビューと本番で使う。
+環境ごとの値はビルドに入れず、`docker run -e SITE_INDEXING=block` のように実行時に渡す。同じイメージをプレビューと本番で使う。
 
 ## 構成
 
@@ -80,8 +80,8 @@ packages/api-client/      NIHO選別公開APIのOpenAPI・型・クライアン�
 | `SITE_INDEXING` | 未設定＝検索除外 | `allow` かつ `EXPERIENCE_API_MODE=http` の時だけindex許可（合成データは設定を誤っても検索に出ない）。本番はオーナー決定（2026-11-07）で `allow`（`deploy-production.yml`） |
 | `SITE_URL` | `http://localhost:3000` | canonical・sitemapの起点。正式ドメインは未定 |
 | `BOOKINGS_ENABLED` | `true` | `false` で新規予約を止める（障害時。#15の手順） |
-| `HOST_SIGNUP_MODE` | `pilot` | `open` はNIHO側のセルフ登録（連携B）が使えるようになってから |
-| `NIHO_HOST_START_URL` / `HOST_PILOT_CONTACT_URL` / `NIHO_BOOKING_HELP_URL` | なし | NIHO側の遷移先。固定URLのみ。利用者入力で戻り先を変えない |
+| `EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED` | `false` | `true` のとき、日英の公開入口から Experience のホスト登録に進める |
+| `HOST_PILOT_CONTACT_URL` / `NIHO_BOOKING_HELP_URL` | なし | NIHO側の遷移先。固定URLのみ。利用者入力で戻り先を変えない |
 | `EXPERIENCE_EMBED_ENABLED` | `false` | `true` で予約ウィジェットの `/embed/experiences/{slug}/book` と、ホストの「自分のサイトに貼る」（`/host/experiences/{id}/embed`）を開く（#638、#751、[embed.md](embed.md)）。Experience API 版の詳細では「掲載設定」の最後が入口。mock でも http でも同じ。off の間はどちらも 404 で入口も出ない |
 | `HOST_CONSOLE_ENABLED` | `false` | `true` でホストの画面（`/host/*`）とログインを開く（#84）。off の間は今の紹介ページのまま。mock のプレビュー（`deploy-preview.yml`）は `true` で、合成のログインで見られる |
 | `HOST_PWA_ENABLED` | `false` | `true` でホストの画面をホーム画面・Dock に追加できるようにする（manifest・Service Worker・設定「この端末」。#177）。`HOST_CONSOLE_ENABLED=true` のときだけ効く。`false` に戻すと自分を解除する Service Worker を返す（[host-pwa.md](host-pwa.md)）。mock のプレビューと stg は `true` |

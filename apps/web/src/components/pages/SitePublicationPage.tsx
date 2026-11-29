@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { TrackView } from "@/components/Analytics";
+import { AskHost } from "@/components/AskHost";
 import { DesktopGallery, MobileGallery } from "@/components/DetailGallery";
 import { ExperienceCardGrid, GuideTeasers } from "@/components/GuideBlocks";
 import { CategoryIcon } from "@/components/CategoryIcon";
@@ -29,8 +30,10 @@ import type { SitePublicExperience } from "@/lib/experience/site-publications";
 import { relatedSiteExperienceCards } from "@/lib/experience/site-related";
 import { siteSellerInformationHref } from "@/lib/experience/site-seller-information";
 import { getLiveReviews } from "@/lib/journey";
+import { askHostTarget } from "@/lib/journey-ui";
 import { reviewDisplay, reviewHeadline } from "@/lib/reviews-ui";
 import { reviewsForJsonLd, sitePublicationJsonLd } from "@/lib/structured-data";
+import { translationNoticeShown } from "@/lib/translation-notice";
 
 export function sitePublicationMetadata(item: SitePublicExperience, locale: "en" | "ja" = "en"): Metadata {
   const { publication } = item;
@@ -99,9 +102,8 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
     loadClassificationOf(publication.slug),
   ]);
   const people = item.memberProfiles ?? [];
-  // The host section shows whenever there is a name, a bio or people; logo, photo and bio are optional (#691).
-  const showHostSection = Boolean(providerName || hostBioText || people.length);
   const hostSectionHeading = ja ? "ホストについて" : "About your host";
+  const hostNameLabel = providerName ?? (ja ? "ホスト名は未掲載です" : "Host name is unpublished");
   const sellerLink = sellerInformationHref
     ? <p id="seller" className="mt-5 text-sm"><a href={sellerInformationHref} rel="noopener noreferrer" className="font-bold text-ink underline underline-offset-4">{ja ? "特定商取引法に基づく表記" : "Seller information"}</a></p>
     : null;
@@ -117,6 +119,14 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   const notOpenYet = !publication.bookingAvailable;
   const shownFrom = lowest ?? (notOpenYet ? publication.unitAmount : null);
   const askHref = inquiryHref(locale, { from: "EXPERIENCE", experienceSlug: publication.slug, experienceTitle: title, hostName: providerName });
+  const bookingContact = saleTerms?.bookingContact;
+  const questionTarget = bookingContact === "NIHO_SUPPORT"
+    ? (ja ? "NIHO事務局" : "NIHO Travel support")
+    : (ja ? providerName || "ホスト" : askHostTarget(providerName ?? ""));
+  const bookingQuestion = config.guestQuestionsEnabled && bookingContact
+    ? <AskHost slug={publication.slug} target={questionTarget} locale={locale} preview={false} nihoWebOrigin={config.nihoWebOrigin}
+      translationNotice={bookingContact === "PROVIDER" && translationNoticeShown(config)} />
+    : null;
   const cancellation = cancellationLines(offers, locale);
   const hostStoryGuide = relatedGuides.guides.find((guide) => "pillar" in guide && guide.pillar === "hosts" && !relatedGuides.draftSlugs.includes(guide.slug));
   const stationAccess = publicStationAccess(publication.meetingOverview, locale);
@@ -154,7 +164,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
             <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-bold text-ink-soft">
               {headline ? <Link href="#reviews" aria-label={headline.accessibleLabel} className="text-moss hover:underline">{headline.label}</Link> : null}
               <Link href="#place" className="hover:text-ink">{placeHeadline}</Link>
-              {showHostSection ? <Link href="#host" className="inline-flex items-center gap-2 hover:text-ink">
+              <Link href="#host" className="inline-flex items-center gap-2 hover:text-ink">
                 {isBusiness && people.length > 0 ? <span aria-hidden className="flex -space-x-2">{people.slice(0, 3).map((person, index) => <Photo key={person.name + "/" + index} image={{ url: person.photo.src, alt: person.photo.alt }} alt="" aspect="" rounded="rounded-full" className="size-7 border-2 border-white" sizes="28px" />)}</span>
                   : providerIdentityPhoto ? <Photo image={providerIdentityPhoto} alt="" aspect="" rounded={isPerson ? "rounded-full" : "rounded-lg"} className="size-7 shrink-0" sizes="28px" />
                   : providerName ? <HostMonogram name={providerName} className={`size-7 text-sm ${isPerson ? "rounded-full" : "rounded-lg"}`} /> : null}
@@ -163,7 +173,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                     : isPerson ? ja ? `${providerName}さんと` : `with ${providerName}`
                       : ja ? `ホスト：${providerName}` : `Hosted by ${providerName}`
                   : ja ? "ホスト" : "Your host"}</span>
-              </Link> : null}
+              </Link>
             </div>
             <ul className="mt-[18px] grid grid-cols-2 gap-x-3 gap-y-4 border-y border-line py-[18px] lg:gap-x-6">
               {facts.map((fact) => <li key={fact.label} className="flex min-w-0 items-center gap-2.5">
@@ -174,7 +184,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
           </header>
           <aside className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
             {bookable && lowest !== null
-              ? <SitePublicationDatePicker item={item} locale={locale} siteOrigin={new URL(config.siteUrl).origin} bookingHref={bookingHref} nextDates={nextDates} inquiryHref={config.groupInquiryEnabled ? askHref : null} enabled={bookable} priceFrom={lowest} ratingLabel={headline?.label ?? null} />
+              ? <SitePublicationDatePicker item={item} locale={locale} siteOrigin={new URL(config.siteUrl).origin} bookingHref={bookingHref} nextDates={nextDates} inquiryHref={!bookingQuestion && config.groupInquiryEnabled ? askHref : null} bookingQuestion={bookingQuestion} enabled={bookable} priceFrom={lowest} ratingLabel={headline?.label ?? null} />
               : <section id="book" className="rounded-[var(--radius-card)] border border-line bg-white p-5">
                 <p className="eyebrow">{ja ? "料金" : "From"}</p>
                 <p className="mt-1 text-3xl font-extrabold">{shownFrom === null ? (ja ? "料金未設定" : "Price unavailable") : <>{yen(shownFrom)}<small className="ml-1 text-sm font-semibold text-ink-soft">{ja ? "/ 人" : "per person"}</small></>}</p>
@@ -184,7 +194,8 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                     <p className="mt-1">{ja ? "日にちが決まりしだい、このページから予約できます。日にちや人数の相談は、いまでもホストに送れます。" : "You will be able to book here as soon as the dates are set. In the meantime, you can still message the host about dates or group size."}</p>
                   </div>
                   : <p className="mt-4 rounded-xl bg-sand p-3 text-sm text-ink-soft">{ja ? "現在、オンライン予約はご利用いただけません。" : "Online booking is temporarily unavailable."}</p>}
-                {config.groupInquiryEnabled
+                {bookingQuestion ? <div className="mt-3">{bookingQuestion}</div>
+                  : config.groupInquiryEnabled
                   ? notOpenYet
                     ? <a href={askHref} className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-moss px-5 text-base font-extrabold text-white">{ja ? "ホストに相談する" : "Ask the host"}</a>
                     : <a href={askHref} className="mt-3 inline-flex min-h-11 items-center font-bold text-moss underline underline-offset-4">{ja ? "ほかの日・グループの相談" : "Ask about other dates or a group"}</a>
@@ -222,13 +233,13 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                 {notIncluded.length ? <div><h3 className="font-extrabold">{ja ? "含まれないもの" : "Not included"}</h3><ul className="mt-3 space-y-2 text-ink-soft">{notIncluded.map((value) => <li key={value} className="flex gap-2"><HandIcon name="cross" className="mt-0.5 size-5 shrink-0" />{value}</li>)}</ul></div> : null}
               </div>
             </section> : null}
-            {showHostSection ? <section id="host" aria-labelledby="host-heading" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
+            <section id="host" aria-labelledby="host-heading" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
               <h2 id="host-heading" className="text-2xl">{hostSectionHeading}</h2>
               {!isPerson ? <>
                 <div className="mt-4 flex items-start gap-4">
                   {providerIdentityPhoto ? <Photo image={providerIdentityPhoto} alt={providerIdentityPhoto.alt} aspect="" rounded="rounded-2xl" className="size-20 shrink-0" sizes="80px" />
                     : providerName ? <HostMonogram name={providerName} className="size-20 rounded-2xl text-3xl" /> : null}
-                  <div className="min-w-0"><p className="font-extrabold">{providerName ?? (ja ? "開催する事業者" : "Experience provider")}</p>{area ? <p className="mt-1 text-sm text-ink-soft">{areaLabel(area, locale)}</p> : null}</div>
+                  <div className="min-w-0"><p className="font-extrabold">{hostNameLabel}</p>{area ? <p className="mt-1 text-sm text-ink-soft">{areaLabel(area, locale)}</p> : null}</div>
                 </div>
                 {hostBioText ? <HostBioText text={hostBioText} locale={locale} /> : null}
               </> : <div className="mt-4 flex items-start gap-4">
@@ -236,7 +247,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                   ? <Photo image={providerIdentityPhoto} alt={providerIdentityPhoto.alt} aspect="" rounded="rounded-full" className="size-20 shrink-0" sizes="80px" />
                   : providerName ? <HostMonogram name={providerName} className="size-20 rounded-full text-3xl" /> : null}
                 <div className="min-w-0">
-                  <p className="font-extrabold">{providerName ?? (ja ? "ホスト" : "Your host")}</p>
+                  <p className="font-extrabold">{hostNameLabel}</p>
                   {hostBioText ? <HostBioText text={hostBioText} locale={locale} /> : null}
                 </div>
               </div>}
@@ -262,7 +273,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                 {isBusiness ? <p className="mt-4 text-sm text-ink-soft">{ja ? "当日の担当は、日によって変わることがあります。" : "The person leading your experience may vary by date."}</p> : null}
               </div> : null}
               {sellerLink}
-            </section> : null}
+            </section>
             {publication.meetingOverview || publication.meetingPointDisclosure === "PUBLIC" || publication.meetingPointDisclosure === "AFTER_BOOKING" ? <section id="place" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
               <h2 className="text-2xl">{ja ? "場所" : "Getting there"}</h2>
               {publication.meetingOverview && !ja ? <p className="mt-4 whitespace-pre-line text-ink-soft">{publication.meetingOverview}</p> : null}
@@ -312,7 +323,6 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               {hostStoryGuide ? <p className="mb-5"><Link href={`/guides/${hostStoryGuide.slug}`} className="link-leaf">Read the host story</Link></p> : null}
               <GuideTeasers guides={relatedGuides.guides} draftSlugs={relatedGuides.draftSlugs} columns="three" variant="detail" locale={locale} />
             </section> : null}
-            {!showHostSection && sellerLink ? <section className="border-b border-line py-6">{sellerLink}</section> : null}
           </main>
         </div>
         {relatedCards.length ? <section aria-labelledby="related-experiences-heading" className="pt-14">

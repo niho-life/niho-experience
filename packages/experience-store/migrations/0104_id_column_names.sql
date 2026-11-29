@@ -3,6 +3,8 @@ BEGIN;
 -- #689: introduce canonical Experience identity columns while retaining the prior names for
 -- in-flight Cloud Run revisions and traffic rollback. Values are copied unchanged. A later
 -- cleanup migration may drop the aliases after old revisions are no longer rollback targets.
+-- History and sealed records keep their original values. Pause only the named protection
+-- trigger for each alias copy under the transaction's table lock, then restore it immediately.
 CREATE FUNCTION sync_identity_column_compatibility() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog, public, pg_temp AS $$
 DECLARE
@@ -122,7 +124,9 @@ BEGIN
     ALTER TABLE provider_publication_readiness ALTER COLUMN owner_member_identity_id SET NOT NULL;
   END IF;
   ALTER TABLE occurrence_assignments ADD COLUMN assignee_identity_id text;
+  ALTER TABLE occurrence_assignments DISABLE TRIGGER occurrence_assignments_protect;
   UPDATE occurrence_assignments SET assignee_identity_id = assignee_niho_user_id;
+  ALTER TABLE occurrence_assignments ENABLE TRIGGER occurrence_assignments_protect;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'occurrence_assignments'::regclass AND attname = 'assignee_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -130,7 +134,9 @@ BEGIN
     ALTER TABLE occurrence_assignments ALTER COLUMN assignee_identity_id SET NOT NULL;
   END IF;
   ALTER TABLE occurrence_assignment_events ADD COLUMN subject_identity_id text;
+  ALTER TABLE occurrence_assignment_events DISABLE TRIGGER occurrence_assignment_events_append_only;
   UPDATE occurrence_assignment_events SET subject_identity_id = subject_niho_user_id;
+  ALTER TABLE occurrence_assignment_events ENABLE TRIGGER occurrence_assignment_events_append_only;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'occurrence_assignment_events'::regclass AND attname = 'subject_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -138,7 +144,9 @@ BEGIN
     ALTER TABLE occurrence_assignment_events ALTER COLUMN subject_identity_id SET NOT NULL;
   END IF;
   ALTER TABLE occurrence_assignment_commands ADD COLUMN subject_identity_id text;
+  ALTER TABLE occurrence_assignment_commands DISABLE TRIGGER occurrence_assignment_commands_append_only;
   UPDATE occurrence_assignment_commands SET subject_identity_id = subject_niho_user_id;
+  ALTER TABLE occurrence_assignment_commands ENABLE TRIGGER occurrence_assignment_commands_append_only;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'occurrence_assignment_commands'::regclass AND attname = 'subject_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -190,7 +198,9 @@ BEGIN
     ALTER TABLE guide_publications ALTER COLUMN published_by_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE guide_publication_product_links ADD COLUMN link_created_by_actor_id text;
+  ALTER TABLE guide_publication_product_links DISABLE TRIGGER guide_publication_product_links_protect;
   UPDATE guide_publication_product_links SET link_created_by_actor_id = link_created_by_niho_user_id;
+  ALTER TABLE guide_publication_product_links ENABLE TRIGGER guide_publication_product_links_protect;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'guide_publication_product_links'::regclass AND attname = 'link_created_by_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -222,7 +232,9 @@ BEGIN
     ALTER TABLE guide_product_link_invitations ALTER COLUMN invited_by_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE guide_media_assets ADD COLUMN creator_actor_id text;
+  ALTER TABLE guide_media_assets DISABLE TRIGGER guide_media_assets_protect;
   UPDATE guide_media_assets SET creator_actor_id = creator_niho_user_id;
+  ALTER TABLE guide_media_assets ENABLE TRIGGER guide_media_assets_protect;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'guide_media_assets'::regclass AND attname = 'creator_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -230,7 +242,9 @@ BEGIN
     ALTER TABLE guide_media_assets ALTER COLUMN creator_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE guide_media_assets ADD COLUMN web_confirmed_by_actor_id text;
+  ALTER TABLE guide_media_assets DISABLE TRIGGER guide_media_assets_protect;
   UPDATE guide_media_assets SET web_confirmed_by_actor_id = web_confirmed_by_niho_user_id;
+  ALTER TABLE guide_media_assets ENABLE TRIGGER guide_media_assets_protect;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'guide_media_assets'::regclass AND attname = 'web_confirmed_by_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -238,7 +252,9 @@ BEGIN
     ALTER TABLE guide_media_assets ALTER COLUMN web_confirmed_by_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE guide_admin_command_receipts ADD COLUMN actor_id text;
+  ALTER TABLE guide_admin_command_receipts DISABLE TRIGGER guide_admin_command_receipts_immutable;
   UPDATE guide_admin_command_receipts SET actor_id = actor_niho_user_id;
+  ALTER TABLE guide_admin_command_receipts ENABLE TRIGGER guide_admin_command_receipts_immutable;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'guide_admin_command_receipts'::regclass AND attname = 'actor_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -346,7 +362,9 @@ BEGIN
     ALTER TABLE provider_calendar_feeds ALTER COLUMN issued_by_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE experience_product_publications ADD COLUMN published_by_actor_id text;
+  ALTER TABLE experience_product_publications DISABLE TRIGGER experience_product_publications_no_update;
   UPDATE experience_product_publications SET published_by_actor_id = published_by_niho_user_id;
+  ALTER TABLE experience_product_publications ENABLE TRIGGER experience_product_publications_no_update;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'experience_product_publications'::regclass AND attname = 'published_by_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -362,7 +380,9 @@ BEGIN
     ALTER TABLE experience_product_publication_states ALTER COLUMN operations_suspended_by_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE admin_product_draft_audit_events ADD COLUMN actor_id text;
+  ALTER TABLE admin_product_draft_audit_events DISABLE TRIGGER admin_product_draft_audit_immutable;
   UPDATE admin_product_draft_audit_events SET actor_id = actor_niho_user_id;
+  ALTER TABLE admin_product_draft_audit_events ENABLE TRIGGER admin_product_draft_audit_immutable;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'admin_product_draft_audit_events'::regclass AND attname = 'actor_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -386,7 +406,9 @@ BEGIN
     ALTER TABLE provider_seller_disclosures ALTER COLUMN withdrawn_by_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE provider_seller_disclosure_commands ADD COLUMN actor_id text;
+  ALTER TABLE provider_seller_disclosure_commands DISABLE TRIGGER provider_seller_disclosure_commands_no_update;
   UPDATE provider_seller_disclosure_commands SET actor_id = actor_niho_user_id;
+  ALTER TABLE provider_seller_disclosure_commands ENABLE TRIGGER provider_seller_disclosure_commands_no_update;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'provider_seller_disclosure_commands'::regclass AND attname = 'actor_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -394,7 +416,9 @@ BEGIN
     ALTER TABLE provider_seller_disclosure_commands ALTER COLUMN actor_id SET NOT NULL;
   END IF;
   ALTER TABLE admin_product_english_reviews ADD COLUMN actor_id text;
+  ALTER TABLE admin_product_english_reviews DISABLE TRIGGER admin_product_english_reviews_immutable;
   UPDATE admin_product_english_reviews SET actor_id = actor_niho_user_id;
+  ALTER TABLE admin_product_english_reviews ENABLE TRIGGER admin_product_english_reviews_immutable;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'admin_product_english_reviews'::regclass AND attname = 'actor_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -402,7 +426,9 @@ BEGIN
     ALTER TABLE admin_product_english_reviews ALTER COLUMN actor_id SET NOT NULL;
   END IF;
   ALTER TABLE admin_proxy_publication_audit_events ADD COLUMN actor_id text;
+  ALTER TABLE admin_proxy_publication_audit_events DISABLE TRIGGER admin_proxy_publication_audit_immutable;
   UPDATE admin_proxy_publication_audit_events SET actor_id = actor_niho_user_id;
+  ALTER TABLE admin_proxy_publication_audit_events ENABLE TRIGGER admin_proxy_publication_audit_immutable;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'admin_proxy_publication_audit_events'::regclass AND attname = 'actor_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -410,7 +436,9 @@ BEGIN
     ALTER TABLE admin_proxy_publication_audit_events ALTER COLUMN actor_id SET NOT NULL;
   END IF;
   ALTER TABLE experience_product_publications ADD COLUMN published_by_admin_actor_id text;
+  ALTER TABLE experience_product_publications DISABLE TRIGGER experience_product_publications_no_update;
   UPDATE experience_product_publications SET published_by_admin_actor_id = published_by_admin_niho_user_id;
+  ALTER TABLE experience_product_publications ENABLE TRIGGER experience_product_publications_no_update;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'experience_product_publications'::regclass AND attname = 'published_by_admin_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -458,7 +486,9 @@ BEGIN
     ALTER TABLE experience_provider_media_assets ALTER COLUMN rights_confirmed_by_admin_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE experience_product_sales_plan_versions ADD COLUMN activated_by_admin_actor_id text;
+  ALTER TABLE experience_product_sales_plan_versions DISABLE TRIGGER experience_product_sales_plan_versions_immutable;
   UPDATE experience_product_sales_plan_versions SET activated_by_admin_actor_id = activated_by_admin_niho_user_id;
+  ALTER TABLE experience_product_sales_plan_versions ENABLE TRIGGER experience_product_sales_plan_versions_immutable;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'experience_product_sales_plan_versions'::regclass AND attname = 'activated_by_admin_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -482,7 +512,9 @@ BEGIN
     ALTER TABLE managed_provider_compensations ALTER COLUMN paid_by_admin_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE managed_provider_compensation_events ADD COLUMN admin_actor_id text;
+  ALTER TABLE managed_provider_compensation_events DISABLE TRIGGER managed_provider_compensation_events_immutable;
   UPDATE managed_provider_compensation_events SET admin_actor_id = actor_admin_niho_user_id;
+  ALTER TABLE managed_provider_compensation_events ENABLE TRIGGER managed_provider_compensation_events_immutable;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'managed_provider_compensation_events'::regclass AND attname = 'actor_admin_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -498,7 +530,9 @@ BEGIN
     ALTER TABLE booking_guests ALTER COLUMN approval_decided_by_admin_actor_id SET NOT NULL;
   END IF;
   ALTER TABLE occurrence_assignment_events ADD COLUMN actor_id text;
+  ALTER TABLE occurrence_assignment_events DISABLE TRIGGER occurrence_assignment_events_append_only;
   UPDATE occurrence_assignment_events SET actor_id = actor_niho_user_id;
+  ALTER TABLE occurrence_assignment_events ENABLE TRIGGER occurrence_assignment_events_append_only;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'occurrence_assignment_events'::regclass AND attname = 'actor_niho_user_id' AND attnotnull AND NOT attisdropped
@@ -506,7 +540,9 @@ BEGIN
     ALTER TABLE occurrence_assignment_events ALTER COLUMN actor_id SET NOT NULL;
   END IF;
   ALTER TABLE occurrence_assignment_commands ADD COLUMN actor_id text;
+  ALTER TABLE occurrence_assignment_commands DISABLE TRIGGER occurrence_assignment_commands_append_only;
   UPDATE occurrence_assignment_commands SET actor_id = actor_niho_user_id;
+  ALTER TABLE occurrence_assignment_commands ENABLE TRIGGER occurrence_assignment_commands_append_only;
   IF EXISTS (
     SELECT 1 FROM pg_attribute
      WHERE attrelid = 'occurrence_assignment_commands'::regclass AND attname = 'actor_niho_user_id' AND attnotnull AND NOT attisdropped

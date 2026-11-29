@@ -6,8 +6,7 @@ const state = vi.hoisted(() => ({ resolveContext: vi.fn() }));
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/experience/calendar-actor", () => ({ resolveCalendarContext: state.resolveContext }));
-vi.mock("@/lib/config", () => ({ config: { nihoHostStartUrl: "https://niho.example/host", nihoWebOrigin: "https://niho.example" } }));
-vi.mock("@/lib/safe-url", () => ({ safeNihoProviderUrl: () => null }));
+vi.mock("@/lib/config", () => ({ config: {} }));
 vi.mock("@/components/host/HostRegisterPrompt", () => ({ HostRegisterPrompt: () => createElement("div") }));
 vi.mock("@/components/host/ui", () => ({ HostPageBody: ({ children }: { children: ReactNode }) => createElement("main", null, children) }));
 vi.mock("@/components/host/HostCalendarWorkspace", () => ({

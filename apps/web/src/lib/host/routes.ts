@@ -1,7 +1,6 @@
 /** Host console URLs (#86). Shared by server routes and client components. */
 export const HOST_INTRO_PATH = "/host";
 export const HOST_HOME_PATH = "/host/home";
-export const HOST_REGISTER_PATH = "/host/register";
 /**
  * 自分でホスト登録する (Epic #700, #708, EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED): the registration screen, the host terms it asks
  * the person to agree to, where the form posts, and the NIHO sign-in that leads to it (`intent=register`).

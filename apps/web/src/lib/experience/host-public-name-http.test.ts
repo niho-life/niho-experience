@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError } from "@niho-experience/experience-store";
+import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "@niho-experience/experience-store";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -23,7 +23,7 @@ const hostAccountId = `hst_${"ab".repeat(16)}`;
 const actor = { providerId: "provider-public-name", actorId: hostAccountId };
 const session = { kind: "experience", hostAccountId };
 const consentVersion = "provider-public-profile-v1";
-const current = { publicDisplayName: "鎌倉の茶房", publicDisplayNameEn: "Kamakura Tea House", version: 2 };
+const current = { publicDisplayName: "鎌倉の茶房", publicDisplayNameEn: "Kamakura Tea House", providerKind: "PERSON", version: 2 };
 
 function request(method: string, body?: unknown, url = "https://experience.example.test/host/api/public-name?providerId=provider-public-name") {
   return new Request(url, {
@@ -72,6 +72,20 @@ describe("host public name HTTP boundary", () => {
     expect(mocks.repository.save).toHaveBeenCalledTimes(1);
   });
 
+  it("lets an owner set their first name and kind when no profile has been registered", async () => {
+    mocks.repository.get.mockResolvedValueOnce({ publicDisplayName: null, publicDisplayNameEn: null, providerKind: null, version: 0 });
+    expect(await (await getHostPublicName(request("GET"))).json()).toEqual({
+      publicName: { publicDisplayName: null, publicDisplayNameEn: null, providerKind: null, version: 0 }, consentVersion,
+    });
+    const command = { publicDisplayName: "合成の工房", publicDisplayNameEn: null, providerKind: "BUSINESS", expectedVersion: 0, consentVersion };
+    const response = await putHostPublicName(request("PUT", { ...command, consentConfirmed: true }));
+    expect(response.status).toBe(200);
+    expect(mocks.repository.save).toHaveBeenCalledWith({ providerId: actor.providerId, hostAccountId }, command);
+    expect((await putHostPublicName(request("PUT", { ...command, providerKind: "COMPANY", consentConfirmed: true }))).status).toBe(400);
+    expect((await putHostPublicName(request("PUT", { ...command, providerKind: null, consentConfirmed: true }))).status).toBe(400);
+    expect(mocks.repository.save).toHaveBeenCalledTimes(1);
+  });
+
   it("does not allow the old NIHO session to write the Experience public profile", async () => {
     mocks.session.mockResolvedValueOnce({ kind: "niho", nihoUserId: "niho-user" });
     const response = await putHostPublicName(request("PUT", { publicDisplayName: "New", publicDisplayNameEn: null, expectedVersion: 2, consentVersion, consentConfirmed: true }));
@@ -80,10 +94,9 @@ describe("host public name HTTP boundary", () => {
     expect(mocks.repository.save).not.toHaveBeenCalled();
   });
 
-  it("maps membership, missing profile, conflict and validation errors", async () => {
+  it("maps membership, conflict and validation errors", async () => {
     for (const [caught, status, code] of [
       [new StoreAccessDeniedError(), 403, "FORBIDDEN"],
-      [new StoreNotFoundError("profile"), 404, "NOT_FOUND"],
       [new StoreConflictError("changed"), 409, "VERSION_CONFLICT"],
       [new StoreValidationError("bad"), 422, "INVALID_INPUT"],
     ] as const) {

@@ -15,6 +15,7 @@ import { BookingCalendar } from "@/components/BookingCalendar";
 import { expectedSiteBookingTotalYen } from "@/lib/experience/site-booking-rules";
 import { answersForCheckout } from "@/lib/experience/site-booking-answers";
 import type { SitePublicExperience, SitePublicOffer } from "@/lib/experience/site-publications";
+import { BOOKING_TERMS_VERSION, bookingTermsPath } from "@/lib/sales-terms";
 import { siteProviderDisplayName, siteSellerDisplayName, siteSellerInformationHref } from "@/lib/experience/site-seller-information";
 import { buttonClass } from "@/components/ui";
 
@@ -327,7 +328,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion, booki
       {item.saleTerms?.paymentCollectedBy && !free ? <p className="wrap-anywhere text-sm text-ink-soft">{ja ? `代金は${item.saleTerms.paymentCollectedBy}が販売者（${sellerInformationName}）に代わって受け取ります。` : `${item.saleTerms.paymentCollectedBy} receives your payment on behalf of the seller, ${sellerInformationName}.`}</p> : null}
       <label className="flex items-start gap-3 text-sm text-ink-soft">
         <input type="checkbox" required checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1 size-4 shrink-0" />
-        <span className="min-w-0 wrap-anywhere">{ja ? "上記の予約・キャンセル条件と" : "I agree to the booking and cancellation conditions shown above and the "}<a className="font-extrabold underline" href="/privacy" target="_blank" rel="noreferrer">{ja ? "プライバシーポリシー" : "Privacy Policy"}</a>{sellerInformationUrl ? <>{ja ? "、および" : ", and "}<a className="underline underline-offset-2" href={sellerInformationUrl} target="_blank" rel="noreferrer">{ja ? `${sellerInformationName}の販売者情報` : `seller information for ${sellerInformationName}`}</a></> : null}{ja ? "に同意します。" : "."}</span>
+        <span className="min-w-0 wrap-anywhere">{ja ? "上記の予約・キャンセル条件と" : "I agree to the booking and cancellation conditions shown above and the "}{consentVersion === BOOKING_TERMS_VERSION ? <><a className="font-extrabold underline" href={bookingTermsPath(locale)} target="_blank" rel="noreferrer">{ja ? "体験の予約条件" : "Experience booking terms"}</a>{ja ? "、" : ", "}</> : null}<a className="font-extrabold underline" href="/privacy" target="_blank" rel="noreferrer">{ja ? "プライバシーポリシー" : "Privacy Policy"}</a>{sellerInformationUrl ? <>{ja ? "、および" : ", and "}<a className="underline underline-offset-2" href={sellerInformationUrl} target="_blank" rel="noreferrer">{ja ? `${sellerInformationName}の販売者情報` : `seller information for ${sellerInformationName}`}</a></> : null}{ja ? "に同意します。" : "."}</span>
       </label>
   </>;
   const problemAlert = problem ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{problem}</p> : null;

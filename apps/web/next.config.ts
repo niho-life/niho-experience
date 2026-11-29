@@ -96,6 +96,12 @@ const nextConfig: NextConfig = {
   output: "standalone",
   htmlLimitedBots: HTML_LIMITED_BOTS,
   outputFileTracingRoot: path.join(process.cwd(), "../.."),
+  outputFileTracingIncludes: {
+    "/booking/terms": ["../../docs/experience-sales-terms.md"],
+    "/ja/booking/terms": ["../../docs/experience-sales-terms.md"],
+    "/seller/niho-support": ["../../docs/experience-sales-terms.md"],
+    "/host/terms/sales/*": ["../../docs/experience-sales-terms.md"],
+  },
   poweredByHeader: false,
   reactStrictMode: true,
   transpilePackages: ["@niho-experience/api-client", "@niho-experience/experience-domain", "@niho-experience/experience-store", "@niho-experience/experience-payments", "@niho-experience/google-calendar", "@niho-experience/web-push"],

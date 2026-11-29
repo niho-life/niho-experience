@@ -220,7 +220,7 @@ describe("Experience owner product API", () => {
     const withoutSales = { actor, role: "OWNER", provider: null, readiness: null };
     const membershipOnly = { providerId: null, sales: "none" } as const;
     const cases: Array<[string, () => Promise<Response>, unknown[]]> = [
-      ["provider media read", () => readProviderMedia(request("/host/api/provider-media")), ["OWNER", membershipOnly]],
+      ["provider media read", () => readProviderMedia(request("/host/api/provider-media")), ["PROFILE_MEDIA_READ", membershipOnly]],
       ["provider media save", () => saveProviderMedia(request("/host/api/provider-media", "PUT", { version: 5, media: [] })), ["OWNER", membershipOnly]],
       ["booking guide", () => readBookingGuide(request(`/host/api/products/${product.id}/booking-guide`), context), ["OWNER", membershipOnly]],
       // Product screens return the publication blockers the store reads from the snapshot, so they keep the sale side.

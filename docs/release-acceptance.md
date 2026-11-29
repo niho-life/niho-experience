@@ -68,7 +68,14 @@
 5. トラフィックを新revisionへ移す。Cloudflareでは静的ファイル以外のcacheを使っていないので、通常はpurge不要。
 6. 15分ほどエラー率とログを見る。
 
-最初の本番候補は `EXPERIENCE_API_MODE=http`、`SITE_INDEXING=block`、`BOOKINGS_ENABLED=false`、`HOST_SIGNUP_MODE=pilot`。検索公開・予約開始・外部登録は個別の受入後に切り替える。API接続の資格情報が必要になった場合はSecret Managerから渡し、イメージやリポには入れない。
+最初の本番候補は `EXPERIENCE_API_MODE=http`、`SITE_INDEXING=block`、`BOOKINGS_ENABLED=false`。検索公開・予約開始・外部登録は個別の受入後に切り替える。API接続の資格情報が必要になった場合はSecret Managerから渡し、イメージやリポには入れない。
+
+## ホスト本人による登録（#712）
+
+- [#507 の staging 受入](https://github.com/niho-life/niho-experience/issues/507#issuecomment-7258767754) と [正式な文言と同意版](experience-sales-terms.md) を参照する。
+- staging の日英の入口から、NIHO の本人確認、ホスト登録、メール確認、体験ページの公開を確認する。独立販売では本人の Stripe 口座を必要とし、NIHOサポートでは販売用口座なしで受付に進めることを確認する。
+- 本番候補で日英の予約条件、NIHOサポートの体験予約用特商法表示、ホストの同意画面を照合する。Stripe の Checkout・領収書・明細、受取専用口座と月次送金、既存商品の受付への影響を確認してから、正式な同意版で本番を開放する。
+- 開放単位はセルフ登録、受取口座の接続、二つの販売プランとする。旧おまかせ20%・旧代理受領15%の新規受付を開放に含めない。成立済みの予約は予約時の契約と販売者情報を使う。
 
 ## 戻す
 

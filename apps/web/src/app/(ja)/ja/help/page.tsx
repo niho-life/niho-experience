@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { HelpViewV1 } from "@niho/experience-presentation/v1";
-import { HELP_QUESTIONS_JA, HelpFaq } from "@/components/HelpFaq";
+import { BOOKINGS_CONTACT_QUESTION, HELP_QUESTIONS_JA, HelpFaq } from "@/components/HelpFaq";
 import { JapaneseUnavailable } from "@/components/JapaneseUnavailable";
 import { config } from "@/lib/config";
 import { safeNihoHelpUrl } from "@/lib/safe-url";
@@ -23,6 +23,6 @@ export default async function JapaneseHelpPage() {
   const helpUrl = safeNihoHelpUrl(config.nihoBookingHelpUrl, config.nihoWebOrigin);
   return <>
     <HelpViewV1 copy={data.copy.copy} model={{ primaryHref: helpUrl ?? emailHref, primaryLabelKey: helpUrl ? "help.niho" : "help.email", emailHref, emailLabel: supportEmail }} />
-    <HelpFaq questions={HELP_QUESTIONS_JA} title="よくある質問" />
+    <HelpFaq questions={config.nihoSupportSalesEnabled ? [BOOKINGS_CONTACT_QUESTION.ja, ...HELP_QUESTIONS_JA] : HELP_QUESTIONS_JA} title="よくある質問" />
   </>;
 }

@@ -3,14 +3,9 @@
  * The version goes to the store with the registration (`hostTermsVersion`, kept with the time of the agreement), so a later
  * change of the wording is a new version that people agree to again. Plain text here, so the page and the tests read one source.
  *
- * THE WORDING IS A DRAFT, WAITING FOR LEGAL REVIEW. It is written from what the repository already tells hosts (the photo-rights
- * confirmation, the support and payout-account consents) and from Epic #700's policy. It must be fixed (and the version raised)
- * before registering by oneself is opened to everyone (stage 5, #712).
+ * Registration terms were approved in #700. The two sales plans and their separate agreements are defined in #739.
  */
-export const HOST_TERMS_VERSION = "2026-11-28";
-
-/** Said at the top of the page and in docs/host-self-registration.md. */
-export const HOST_TERMS_DRAFT_NOTICE = "この規約の文言は下書きで、法務の確認待ちです。自分での登録を開く前に確定します。";
+export const HOST_TERMS_VERSION = "host-registration-2026-11-30-v1";
 
 export interface HostTermsSection {
   readonly id: string;
@@ -55,10 +50,10 @@ export const HOST_TERMS_SECTIONS: readonly HostTermsSection[] = [
   },
   {
     id: "fees",
-    title: "手数料と売上の受け取り",
+    title: "予約の受付と受取口座",
     points: [
       "登録と、体験のページの公開は無料です。",
-      "予約の受付を始めるときに、手数料のプラン（自分で販売・サポート・おまかせ）を選び、その条件に同意していただきます。受取口座は、Stripe の画面で本人が登録します。",
+      "予約の受付を始めるときは、独立販売10%またはNIHOサポート15%を選び、販売プランの条件に別途同意していただきます。独立販売ではホスト自身のStripe口座が必要です。NIHOサポートではパナソニックホールディングス株式会社が販売し、報酬の受取手続きは事務局が案内します。",
     ],
   },
   {

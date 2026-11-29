@@ -23,7 +23,7 @@ export default defineConfig({
     env: {
       HOSTNAME: "127.0.0.1", PORT: String(port), SITE_URL: baseURL,
       NEXT_TELEMETRY_DISABLED: "1", EXPERIENCE_API_MODE: "mock", HOST_CONSOLE_ENABLED: "true",
-      SITE_INDEXING: "block", NIHO_HOST_START_URL: "https://niho.life/experiences/provider",
+      SITE_INDEXING: "block",
     },
   },
 });

@@ -1,5 +1,5 @@
 import "server-only";
-import { PROVIDER_PUBLIC_NAME_CONSENT_VERSION, StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError } from "@niho-experience/experience-store";
+import { PROVIDER_PUBLIC_NAME_CONSENT_VERSION, StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "@niho-experience/experience-store";
 import { noStoreJson, readHostSession } from "@/lib/host/server";
 import { accessTokenUsable } from "@/lib/host/session";
 import { ResponseBodyTooLarge, readBoundedJson } from "@/lib/read-bounded-json";
@@ -12,7 +12,7 @@ type JsonObject = Record<string, unknown>;
 const error = (code: string, status: number) => noStoreJson({ error: { code } }, status);
 const isObject = (value: unknown): value is JsonObject => value !== null && typeof value === "object" && !Array.isArray(value);
 const exactKeys = (value: JsonObject, keys: readonly string[]) => Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
-const positiveVersion = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 1;
+const version = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 
 async function bodyOf(request: Request): Promise<JsonObject | Response> {
   if (request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase() !== "application/json") return error("INVALID_INPUT", 400);
@@ -26,7 +26,6 @@ async function bodyOf(request: Request): Promise<JsonObject | Response> {
 
 function storeError(caught: unknown): Response {
   if (caught instanceof StoreAccessDeniedError) return error("FORBIDDEN", 403);
-  if (caught instanceof StoreNotFoundError) return error("NOT_FOUND", 404);
   if (caught instanceof StoreConflictError) return error("VERSION_CONFLICT", 409);
   if (caught instanceof StoreValidationError) return error("INVALID_INPUT", 422);
   return error("UNAVAILABLE", 503);
@@ -58,15 +57,20 @@ export async function putHostPublicName(request: Request): Promise<Response> {
   if (!publicationHostMutationAllowed(request)) return error("FORBIDDEN", 403);
   const body = await bodyOf(request);
   if (body instanceof Response) return body;
-  if (!exactKeys(body, ["publicDisplayName", "publicDisplayNameEn", "expectedVersion", "consentVersion", "consentConfirmed"])) return error("INVALID_INPUT", 400);
+  const keys = ["publicDisplayName", "publicDisplayNameEn", "expectedVersion", "consentVersion", "consentConfirmed"];
+  if (Object.hasOwn(body, "providerKind")) keys.push("providerKind");
+  if (!exactKeys(body, keys)) return error("INVALID_INPUT", 400);
+  const { providerKind } = body;
+  if (providerKind !== undefined && providerKind !== "PERSON" && providerKind !== "BUSINESS") return error("INVALID_INPUT", 400);
   if (typeof body.publicDisplayName !== "string" || (body.publicDisplayNameEn !== null && typeof body.publicDisplayNameEn !== "string")
-    || !positiveVersion(body.expectedVersion) || body.consentVersion !== PROVIDER_PUBLIC_NAME_CONSENT_VERSION || body.consentConfirmed !== true) return error("INVALID_INPUT", 400);
+    || !version(body.expectedVersion) || (body.expectedVersion === 0 && providerKind === undefined) || body.consentVersion !== PROVIDER_PUBLIC_NAME_CONSENT_VERSION || body.consentConfirmed !== true) return error("INVALID_INPUT", 400);
   const context = await prepared(request);
   if (!context.ok) return context.response;
   try {
     const publicName = await context.repository.save(context.actor, {
       publicDisplayName: body.publicDisplayName,
       publicDisplayNameEn: body.publicDisplayNameEn,
+      ...(providerKind === undefined ? {} : { providerKind }),
       expectedVersion: body.expectedVersion,
       consentVersion: PROVIDER_PUBLIC_NAME_CONSENT_VERSION,
     });

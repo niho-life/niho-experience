@@ -3,10 +3,10 @@ import { redirect } from "next/navigation";
 import { TrackView, TrackedLink } from "@/components/Analytics";
 import { buttonClass } from "@/components/ui";
 import { config } from "@/lib/config";
-import { safeHttpsUrl, safeNihoProviderUrl } from "@/lib/safe-url";
+import { safeHttpsUrl } from "@/lib/safe-url";
 import { publicMetadata } from "@/lib/public-metadata";
 import { nihoIdOrNull } from "@/lib/host/providers";
-import { HOST_EMAIL_SIGN_IN_PATH, HOST_LOGIN_PATH, hostLandingPath } from "@/lib/host/routes";
+import { HOST_EMAIL_SIGN_IN_PATH, HOST_LOGIN_PATH, HOST_START_PATH, hostLandingPath } from "@/lib/host/routes";
 import { isHostMock, readHostSession } from "@/lib/host/server";
 import type { SiteLocale } from "@/lib/localized-content";
 import { englishAlternates, japaneseStaticMetadata } from "@/lib/locale-metadata";
@@ -85,46 +85,77 @@ function HostStepsAndQuestions({ copy }: { copy: HostPageContentCopy }) {
   </section>;
 }
 
+const SELF_REGISTRATION_COPY = {
+  ja: {
+    label: "NIHOアカウントで始める",
+    hint: "アカウントがなくても、その場で作れます。登録と体験ページの公開は無料です。受取口座はあとで設定できます。",
+    stepsTitle: "体験を載せるまで",
+    steps: [
+      { title: "ホストとして登録", body: "NIHOアカウントでログインし、掲載名と連絡用のメールアドレスを登録します。" },
+      { title: "体験ページをつくって公開", body: "写真と説明を用意して、日本語と英語で掲載できます。" },
+      { title: "予約の受付を始める", body: "体験ごとに販売プランを選び、必要な設定を済ませます。" },
+    ],
+    closing: { title: "体験を載せてみませんか", body: "日程や受取口座は、体験ページをつくり始めてから設定できます。" },
+  },
+  en: {
+    label: "Start with your NIHO account",
+    hint: "You can create a NIHO account when you start. Registration and publishing an experience page are free. You can set up payouts later.",
+    language: "The host dashboard is available in Japanese only.",
+    stepsTitle: "How to list your experience",
+    steps: [
+      { title: "Register as a host", body: "Sign in with your NIHO account and enter your public name and contact email address." },
+      { title: "Create and publish your page", body: "Add photos and a description. You can publish your page in Japanese and English." },
+      { title: "Start taking bookings", body: "Choose a sales plan for each experience and complete the required setup." },
+    ],
+    closing: { title: "Ready to list an experience?", body: "You can set dates and arrange payouts after you start creating your page." },
+  },
+} as const;
+
 /** One page structure for both languages; the Japanese plan and fee terms are also shown in English. */
 export async function HostPageContent({ searchParams, locale }: { searchParams: Promise<SearchParams>; locale: SiteLocale }) {
-  const [copy, plans] = config.nihoSupportSalesEnabled
+  const selfRegistration = config.hostSelfRegistrationEnabled === true;
+  const twoPlans = config.nihoSupportSalesEnabled || (config.apiMode === "mock" && selfRegistration);
+  const [pageCopy, plans] = twoPlans
     ? locale === "ja" ? [HOST_TWO_PLAN_PAGE, HOST_TWO_PLANS] : [HOST_TWO_PLAN_PAGE_EN, HOST_TWO_PLANS_EN]
     : locale === "ja" ? [HOST_PAGE, HOST_PLANS] : [HOST_PAGE_EN, HOST_PLANS_EN];
   const consoleEntry = await hostConsoleEntry(await searchParams);
-  const nihoProviderUrl = safeNihoProviderUrl(config.nihoHostStartUrl, config.nihoWebOrigin);
-  const managementUrl = consoleEntry ? null : nihoProviderUrl;
-  const startUrl = config.hostSignupMode === "open" ? managementUrl : null;
+  const signup = SELF_REGISTRATION_COPY[locale];
+  const copy = selfRegistration ? { ...pageCopy, stepsTitle: signup.stepsTitle, steps: signup.steps, closing: signup.closing } : pageCopy;
   const contactUrl = safeHttpsUrl(config.hostPilotContactUrl);
-  const talkHref = groupInquiryOpen() ? inquiryHref(locale, { type: "LISTING", from: "LISTING" }) : contactUrl;
-  const loginHref = consoleEntry?.loginHref ?? managementUrl;
+  const entryHref = selfRegistration ? HOST_START_PATH : groupInquiryOpen() ? inquiryHref(locale, { type: "LISTING", from: "LISTING" }) : contactUrl;
+  const entryLabel = selfRegistration ? signup.label : copy.talk;
+  const signupMode = selfRegistration ? "open" : "pilot";
+  const loginHref = consoleEntry?.loginHref;
   const loginTitle = locale === "ja" ? "登録済みのホストの方" : "Already registered as a host?";
   const loginBody = locale === "ja" ? "ログインして体験、予約、売上を確認できます。" : "Sign in to see your experiences, bookings and sales.";
-  const loginLabel = consoleEntry ? copy.loginLabel : locale === "ja" ? "NIHOで体験を管理" : "Manage your experiences on NIHO";
   return <>
-    {locale === "en" ? <TrackView event="host_view" props={{ signup_mode: config.hostSignupMode === "open" ? "open" : "pilot" }} /> : null}
+    {locale === "en" ? <TrackView event="host_view" props={{ signup_mode: signupMode }} /> : null}
     <div className="mx-auto w-full max-w-[64rem] px-4 pb-16">
       <header className={`grid items-center gap-6 py-10 sm:py-14 ${loginHref ? "md:grid-cols-[minmax(0,1fr)_minmax(15rem,19rem)] md:gap-10" : ""}`}>
         <div>
           <p className="hand text-[1.25rem] text-moss">{copy.eyebrow}</p>
           <h1 className="mt-1 max-w-[24ch] text-[2rem] leading-tight sm:text-[2.75rem]">{copy.title}</h1>
           <p className="mt-4 max-w-[40rem] text-[1.0625rem] text-ink-soft">{copy.lead}</p>
-          {startUrl ? <TrackedLink href={startUrl} event="host_start" props={{ signup_mode: "open" }} className={buttonClass("primary", "mt-6 max-sm:w-full")}>{locale === "ja" ? "NIHOアカウントで始める" : "Start with your NIHO account"}</TrackedLink>
-            : talkHref ? <TrackedLink href={talkHref} event="host_start" props={{ signup_mode: locale === "ja" ? "ja" : "pilot" }} className={buttonClass("primary", "mt-6 max-sm:w-full")}>{copy.talk}</TrackedLink> : null}
+          {entryHref ? <TrackedLink href={entryHref} event="host_start" props={{ signup_mode: selfRegistration ? "open" : locale === "ja" ? "ja" : "pilot" }} className={buttonClass("primary", "mt-6 max-sm:w-full")}>{entryLabel}</TrackedLink> : null}
+          {selfRegistration ? <div className="mt-3 max-w-[38rem] space-y-1 text-sm text-ink-soft">
+            <p>{signup.hint}</p>
+            {locale === "en" ? <p>{SELF_REGISTRATION_COPY.en.language}</p> : null}
+          </div> : null}
         </div>
         {loginHref ? <section aria-labelledby="registered-host-title" className="rounded-[18px] border border-line bg-sand p-5">
           <h2 id="registered-host-title" className="font-sans text-lg font-bold">{loginTitle}</h2>
           <p className="mt-2 text-sm text-ink-soft">{loginBody}</p>
-          <a href={loginHref} className={buttonClass("secondary", "mt-4 w-full text-sm")}>{loginLabel}</a>
+          <a href={loginHref} className={buttonClass("secondary", "mt-4 w-full text-sm")}>{copy.loginLabel}</a>
         </section> : null}
       </header>
 
       <p className="mb-10 rounded-[16px] bg-leaf-pale px-5 py-4"><b className="block">{copy.note.title}</b><span className="text-ink-soft">{copy.note.body}</span></p>
       <HostPlans plans={plans} copy={copy} />
       <HostStepsAndQuestions copy={copy} />
-      {talkHref ? <section className="mt-6 rounded-[22px] bg-leaf-pale px-6 py-8 sm:px-10">
+      {entryHref ? <section className="mt-6 rounded-[22px] bg-leaf-pale px-6 py-8 sm:px-10">
         <h2 className="text-[1.5rem]">{copy.closing.title}</h2>
         <p className="mt-2 text-ink-soft">{copy.closing.body}</p>
-        <TrackedLink href={talkHref} event="host_start" props={{ signup_mode: locale === "ja" ? "ja" : "pilot" }} className={buttonClass("primary", "mt-5 max-sm:w-full")}>{copy.talk}</TrackedLink>
+        <TrackedLink href={entryHref} event="host_start" props={{ signup_mode: selfRegistration ? "open" : locale === "ja" ? "ja" : "pilot" }} className={buttonClass("primary", "mt-5 max-sm:w-full")}>{entryLabel}</TrackedLink>
       </section> : null}
     </div>
   </>;

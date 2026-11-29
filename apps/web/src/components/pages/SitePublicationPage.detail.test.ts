@@ -130,6 +130,19 @@ describe.each([["en"], ["ja"]] as const)("the detail page in %s: the same sectio
     expect((await render(locale)).match(new RegExp(`href="${prefix}/inquiry\\?`, "g")) ?? []).toHaveLength(0);
   });
 
+  it.each([
+    ["PROVIDER", "Ask Sample Host a question", "Sample Hostに相談する"],
+    ["NIHO_SUPPORT", "Ask NIHO Travel support a question", "NIHO事務局に相談する"],
+  ] as const)("uses the %s booking contact instead of the general inquiry", async (bookingContact, english, japanese) => {
+    state.config.guestQuestionsEnabled = true;
+    const value = item();
+    const html = await render(locale, { ...value, saleTerms: { ...value.saleTerms!, bookingContact } });
+    const bookingArea = html.slice(html.indexOf('id="book"'), html.indexOf("</aside>", html.indexOf('id="book"')));
+    expect(bookingArea).toContain(locale === "ja" ? japanese : english);
+    expect(bookingArea).not.toContain(`href="${prefix}/inquiry?`);
+    expect(bookingArea).toContain(locale === "ja" ? "ご相談の内容" : "Your question");
+  });
+
   it("shows the public pin link and never exposes a precise point for an after-booking area", async () => {
     const point = { lat: 35.123456, lng: 139.654321 };
     const publicHtml = await render(locale, item({ publication: {
@@ -174,13 +187,12 @@ describe.each([["en"], ["ja"]] as const)("the detail page in %s: the same sectio
     expect(html).not.toContain("Ask us before booking");
   });
 
-  it("puts the link alone at the end of the main column when there is no host section, and nothing without a disclosure", async () => {
+  it("keeps the seller link inside the host section even when a profile is missing", async () => {
     const noHost = item({ seller: true, publication: { providerPublicName: null, providerKind: null } });
     const html = await render(locale, noHost);
-    if (!html.includes('id="host"')) {
-      expect(html.match(/id="seller"/g)).toHaveLength(1);
-      expect(html).toContain(`href="${prefix}/experiences/detail-sample/seller"`);
-    }
+    const host = html.slice(html.indexOf('id="host"'), html.indexOf("</section>", html.indexOf('id="host"')));
+    expect(host).toContain(`href="${prefix}/experiences/detail-sample/seller"`);
+    expect(html.match(/id="seller"/g)).toHaveLength(1);
     expect(await render(locale)).not.toContain('id="seller"');
   });
 
