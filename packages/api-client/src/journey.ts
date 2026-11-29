@@ -137,6 +137,7 @@ export type AskHostRequest = {
   message: string;
   guestName: string;
   guestEmail: string;
+  language?: "EN" | "JA";
   clientRequestKey: string;
 };
 
