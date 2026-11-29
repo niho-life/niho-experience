@@ -10,7 +10,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import pg from "pg";
-import { MIGRATION_LEDGER_TABLE, RUNTIME_TABLE_GRANTS } from "./experience-db-grants.mjs";
+import { MIGRATION_LEDGER_READ_COLUMNS, MIGRATION_LEDGER_TABLE, RUNTIME_TABLE_GRANTS } from "./experience-db-grants.mjs";
 import { migrationConnection } from "./experience-migration-connection.mjs";
 import { atomicMigrationSql, pendingMigrations } from "./migration-sql.mjs";
 
@@ -216,6 +216,7 @@ try {
   try {
     await target.query(`GRANT USAGE ON SCHEMA public TO ${runtime}`);
     await target.query(`REVOKE ALL ON ${ledger} FROM ${runtime}`);
+    await target.query(`GRANT SELECT (${MIGRATION_LEDGER_READ_COLUMNS.map(ident).join(", ")}) ON ${ledger} TO ${runtime}`);
     for (const name of declared) {
       const grant = RUNTIME_TABLE_GRANTS[name];
       const table = ident(name);
@@ -254,6 +255,13 @@ try {
         assert(column.ok === grant.updateColumns.includes(column.attname), `Runtime UPDATE on ${name}.${column.attname} does not match the declaration`);
       }
     }
+  }
+  const ledgerColumns = (await target.query(
+    `SELECT attname, has_column_privilege($1, attrelid, attname, 'SELECT') AS ok FROM pg_attribute
+      WHERE attrelid=$2::regclass AND attnum>0 AND NOT attisdropped`, [runtime, `public.${ledger}`])).rows;
+  assert(ledgerColumns.some((column) => column.attname === "name" && column.ok), "Runtime cannot read migration names");
+  for (const column of ledgerColumns) {
+    assert(column.ok === MIGRATION_LEDGER_READ_COLUMNS.includes(column.attname), `Runtime SELECT on ${ledger}.${column.attname} does not match the declaration`);
   }
   // The administrator database must expose nothing to the runtime login.
   const other = await admin.query(`

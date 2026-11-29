@@ -113,6 +113,8 @@ jobs:
       REGION: ${{ vars.PROD_GCP_REGION }}
       REPOSITORY: ${{ vars.PROD_GCP_ARTIFACT_REPOSITORY }}
       RUNTIME_SERVICE_ACCOUNT: ${{ vars.PROD_GCP_RUNTIME_SERVICE_ACCOUNT }}
+      DEPLOY_SERVICE_ACCOUNT: ${{ vars.PROD_GCP_DEPLOY_SERVICE_ACCOUNT }}
+      MIGRATION_CHECK_AUDIENCE: https://travel-candidate.niho.life/internal/experience-migrations/v1/check
       PREVIEW_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       SERVICE: niho-experience
       ARTIFACT_NAME: production-image-${{ github.run_id }}-${{ github.run_attempt }}
@@ -136,6 +138,7 @@ jobs:
           test -n "$REGION"
           test -n "$REPOSITORY"
           test -n "$RUNTIME_SERVICE_ACCOUNT"
+          test -n "$DEPLOY_SERVICE_ACCOUNT"
           test "$PROJECT_ID" = "niho-app-prd"
           test "$PROJECT_ID" != "$PREVIEW_PROJECT_ID"
       # Feature flags (docs/production-deploy.md「機能のフラグ」): repository variables PROD_*, resolved and checked
@@ -143,7 +146,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: scripts
+          sparse-checkout: |
+            scripts
+            packages/experience-store/migrations
       - name: Require owner initiation and rerun in this job
         run: bash scripts/check-production-owner.sh
       - name: Resolve feature flags before authentication
@@ -167,6 +172,12 @@ jobs:
             test "$(jq -r '.PROD_GUEST_MAIL_ENABLED // "false"' <<< "$DEPLOY_VARS")" = true
           fi
           node scripts/deploy/runtime-flags.mjs --target prod --host-console "$HOST_CALENDAR_ENABLED" --site-url https://travel.niho.life
+      - name: Resolve candidate migration manifest before authentication
+        id: migrations
+        run: |
+          manifest="$(node scripts/deploy/experience-migration-manifest.mjs)"
+          jq -e '.migrations | length > 0' <<< "$manifest" >/dev/null
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
       # No checkout or repository scripts run after OIDC credentials are issued.
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
@@ -202,6 +213,7 @@ jobs:
         env:
           FLAG_ENV: ${{ steps.flags.outputs.env }}
           FLAG_SECRETS: ${{ steps.flags.outputs.secrets }}
+          MIGRATION_MANIFEST: ${{ steps.migrations.outputs.manifest }}
         run: |
           # The resolve step's strings: names and checked values only, never a comma inside a value.
           [[ -z "$FLAG_ENV" || "$FLAG_ENV" =~ ^[A-Z][A-Z0-9_]*=[^,]+(,[A-Z][A-Z0-9_]*=[^,]+)*$ ]]
@@ -221,7 +233,8 @@ jobs:
             done
             [[ "$CLOUDSQL_INSTANCE" =~ ^[a-z0-9-]+:[a-z0-9-]+:[a-z0-9-]+$ ]]
             test "${CLOUDSQL_INSTANCE%%:*}" = "$PROJECT_ID"
-            env_vars+=",HOST_CONSOLE_ENABLED=true${FLAG_ENV:+,$FLAG_ENV}"
+            jq -e '.migrations | length > 0' <<< "$MIGRATION_MANIFEST" >/dev/null
+            env_vars+=",HOST_CONSOLE_ENABLED=true,EXPERIENCE_MIGRATION_CHECK_AUDIENCE=${MIGRATION_CHECK_AUDIENCE},EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL=${DEPLOY_SERVICE_ACCOUNT}${FLAG_ENV:+,$FLAG_ENV}"
             runtime_options+=(--network default --subnet default --vpc-egress private-ranges-only)
             runtime_options+=(--add-cloudsql-instances "$CLOUDSQL_INSTANCE")
             runtime_options+=(--set-secrets "HOST_SESSION_SECRET=${HOST_SESSION_SECRET_REF},NIHO_FIREBASE_WEB_API_KEY=${FIREBASE_WEB_API_KEY_REF},EXPERIENCE_DATABASE_URL=${DATABASE_URL_SECRET_REF},EXPERIENCE_GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID_SECRET_REF},EXPERIENCE_GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET_REF},EXPERIENCE_GOOGLE_TOKEN_KEY=${GOOGLE_TOKEN_KEY_SECRET_REF}${FLAG_SECRETS:+,$FLAG_SECRETS}")
@@ -274,10 +287,30 @@ jobs:
           FLAG_EXPECTED_ENV: ${{ steps.flags.outputs.expected_env }}
           FLAG_EXPECTED_SECRETS: ${{ steps.flags.outputs.expected_secrets }}
           FLAG_SUMMARY: ${{ steps.flags.outputs.summary }}
+          MIGRATION_MANIFEST: ${{ steps.migrations.outputs.manifest }}
+          MIGRATION_CHECK_AUDIENCE: ${{ env.MIGRATION_CHECK_AUDIENCE }}
+          DEPLOY_SERVICE_ACCOUNT: ${{ env.DEPLOY_SERVICE_ACCOUNT }}
         run: |
           curl -fsS --retry 5 --retry-all-errors 'https://niho.life/api/public/experiences' \
             | jq -e '.experiences | type == "array"' >/dev/null
           revision_json="$(gcloud run revisions describe "$REVISION" --project "$PROJECT_ID" --region "$REGION" --format=json)"
+          if [ "$HOST_CALENDAR_ENABLED" = true ]; then
+            test "$(jq -r '.spec.containers[0].env[] | select(.name == "EXPERIENCE_MIGRATION_CHECK_AUDIENCE") | .value' <<< "$revision_json")" = "$MIGRATION_CHECK_AUDIENCE"
+            test "$(jq -r '.spec.containers[0].env[] | select(.name == "EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL") | .value' <<< "$revision_json")" = "$DEPLOY_SERVICE_ACCOUNT"
+            migration_token="$(gcloud auth print-identity-token --audiences "$MIGRATION_CHECK_AUDIENCE" --include-email)"
+            migration_names="$(jq -r '.migrations | join("|")' <<< "$MIGRATION_MANIFEST")"
+            migration_response="$(curl -sS --show-error --max-time 30 -w $'\n%{http_code}' \
+              -G -H "Authorization: Bearer $migration_token" --data-urlencode "migrations=$migration_names" \
+              "${URL}/internal/experience-migrations/v1/check")"
+            migration_status="${migration_response##*$'\n'}"
+            migration_body="${migration_response%$'\n'*}"
+            if [[ "$migration_status" != 200 ]] || ! jq -e '.ok == true' <<< "$migration_body" >/dev/null; then
+              echo "::error::Candidate migration ledger does not exactly match the reviewed SHA."
+              jq -c '{error, missing, unexpected}' <<< "$migration_body" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+              exit 1
+            fi
+            echo "Production migration ledger matches $(jq -r '.migrationCount' <<< "$migration_body") migration files." >> "$GITHUB_STEP_SUMMARY"
+          fi
           image_repo="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPOSITORY}/web"
           pushed_digest="${{ steps.pushed_image.outputs.digest }}"
           runtime_image="$(jq -r '.spec.containers[0].image' <<< "$revision_json")"
@@ -376,6 +409,8 @@ jobs:
       REPOSITORY: ${{ vars.PROD_GCP_ARTIFACT_REPOSITORY }}
       PREVIEW_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
       SERVICE: niho-experience
+      DEPLOY_SERVICE_ACCOUNT: ${{ vars.PROD_GCP_DEPLOY_SERVICE_ACCOUNT }}
+      MIGRATION_CHECK_AUDIENCE: https://travel-candidate.niho.life/internal/experience-migrations/v1/check
       CANDIDATE_SHA: ${{ inputs.commit_sha }}
       CANDIDATE_REVISION: ${{ inputs.candidate_revision }}
       CANDIDATE_IMAGE_DIGEST: ${{ inputs.candidate_image_digest }}
@@ -394,6 +429,7 @@ jobs:
           test -n "$PROJECT_ID"
           test -n "$REGION"
           test -n "$REPOSITORY"
+          test -n "$DEPLOY_SERVICE_ACCOUNT"
           test "$PROJECT_ID" = "niho-app-prd"
           test "$PROJECT_ID" != "$PREVIEW_PROJECT_ID"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -405,6 +441,12 @@ jobs:
         run: bash scripts/check-production-owner.sh
       - name: Require the candidate commit to remain on main
         run: git merge-base --is-ancestor "$CANDIDATE_SHA" origin/main
+      - name: Resolve candidate migration manifest before authentication
+        id: migrations
+        run: |
+          manifest="$(node scripts/deploy/experience-migration-manifest.mjs --ref "$CANDIDATE_SHA")"
+          jq -e '.migrations | length > 0' <<< "$manifest" >/dev/null
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
       # The same PROD_* variables as the candidate: changing one after it was made stops the promotion below.
       - name: Resolve feature flags before authentication
         id: flags
@@ -462,6 +504,8 @@ jobs:
           ' <<< "$revision_json" >/dev/null
           if [ "$HOST_CALENDAR_ENABLED" = true ]; then
             test "$HOST_CALENDAR_READY" = true
+            test "$(jq -r '[.spec.containers[0].env[]? | select(.name == "EXPERIENCE_MIGRATION_CHECK_AUDIENCE") | .value][0] // ""' <<< "$revision_json")" = "$MIGRATION_CHECK_AUDIENCE"
+            test "$(jq -r '[.spec.containers[0].env[]? | select(.name == "EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL") | .value][0] // ""' <<< "$revision_json")" = "$DEPLOY_SERVICE_ACCOUNT"
             jq -e '[.spec.containers[0].env[] | select(.name == "HOST_SESSION_SECRET" or .name == "NIHO_FIREBASE_WEB_API_KEY" or .name == "EXPERIENCE_DATABASE_URL" or .name == "EXPERIENCE_GOOGLE_CLIENT_ID" or .name == "EXPERIENCE_GOOGLE_CLIENT_SECRET" or .name == "EXPERIENCE_GOOGLE_TOKEN_KEY") | select(.valueFrom.secretKeyRef != null)] | length == 6' <<< "$revision_json" >/dev/null
             jq -e --arg sql "$CLOUDSQL_INSTANCE" '
               .metadata.annotations["run.googleapis.com/cloudsql-instances"] == $sql and
@@ -499,7 +543,24 @@ jobs:
       - name: Check candidate URL before promotion
         env:
           URL: ${{ steps.candidate.outputs.url }}
+          MIGRATION_MANIFEST: ${{ steps.migrations.outputs.manifest }}
+          MIGRATION_CHECK_AUDIENCE: ${{ env.MIGRATION_CHECK_AUDIENCE }}
         run: |
+          if [ "$HOST_CALENDAR_ENABLED" = true ]; then
+            migration_token="$(gcloud auth print-identity-token --audiences "$MIGRATION_CHECK_AUDIENCE" --include-email)"
+            migration_names="$(jq -r '.migrations | join("|")' <<< "$MIGRATION_MANIFEST")"
+            migration_response="$(curl -sS --show-error --max-time 30 -w $'\n%{http_code}' \
+              -G -H "Authorization: Bearer $migration_token" --data-urlencode "migrations=$migration_names" \
+              "${URL}/internal/experience-migrations/v1/check")"
+            migration_status="${migration_response##*$'\n'}"
+            migration_body="${migration_response%$'\n'*}"
+            if [[ "$migration_status" != 200 ]] || ! jq -e '.ok == true' <<< "$migration_body" >/dev/null; then
+              echo "::error::Candidate migration ledger does not exactly match the reviewed SHA."
+              jq -c '{error, missing, unexpected}' <<< "$migration_body" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+              exit 1
+            fi
+            echo "Production migration ledger matches $(jq -r '.migrationCount' <<< "$migration_body") migration files." >> "$GITHUB_STEP_SUMMARY"
+          fi
           curl -fsS --retry 5 --retry-all-errors 'https://niho.life/api/public/experiences' \
             | jq -e '.experiences | type == "array"' >/dev/null
           for path in / /experiences /host; do

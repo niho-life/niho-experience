@@ -1,5 +1,6 @@
 import "server-only";
 import { config } from "@/lib/config";
+import { logExperienceReadFailure } from "./store-error-logging";
 import { parseChannelAdapters } from "./channel-adapters";
 import { Pool } from "pg";
 import { AdminSessions, AgentPayoutRepository, ExperienceConnectAccounts, OperatorCliRequests, ArticleAuthorityRepository, BookingAttendance, BookingCancellations, BookingChanges, ChannelRuntime, ExperiencePublicationRepository, ExperienceStore, ExperienceSupportRepository, GuestBookingAccess, GuestBookingMessages, GuestBookingRepository, GuestMeetingGuideRepository, GuestQuestionRepository, GuestReviewRatings, GuestReviewRepository, GuideAdminRepository, GroupInquiryRepository, PeopleListingRepository, MemberProfileRepository, GuideRepository, HostAccountIdentities, HostAccounts, HostInvitations, HostTeamInvitations, NihoAccountStatusStore, TravelerAccounts, HostCalendarSettings, HostNotificationAddresses, HostOtaBookings, HostTeamRepository, ManagedBookingApprovalRepository, ManagedExperienceSalesRepository, ProviderAgentSales, ProviderNihoSupportSales, SupportPayoutStatements, OfficeThreads, OccurrenceAssignmentRepository, ProductClassificationRepository, ProductOperatorRepository, ProviderHostBioRepository, ProviderPublicNameRepository, ProviderNotificationSettings, ProviderDirectSellers, ProviderPayoutAccountConsents, ProviderSellerDisclosureRepository, isHostAccountId, type ChannelCapabilities, type GuestThreadKind } from "@niho-experience/experience-store";
@@ -11,7 +12,9 @@ export function experiencePool(): Pool | null {
   const connectionString = process.env.EXPERIENCE_DATABASE_URL;
   if (!connectionString) return null;
   if (!globalPool.__nihoExperiencePool) {
-    globalPool.__nihoExperiencePool = new Pool({ connectionString, max: 5, connectionTimeoutMillis: 5_000, idleTimeoutMillis: 30_000 });
+    const pool = new Pool({ connectionString, max: 5, connectionTimeoutMillis: 5_000, idleTimeoutMillis: 30_000 });
+    pool.on("error", (error) => logExperienceReadFailure("pool_idle_client", error));
+    globalPool.__nihoExperiencePool = pool;
   }
   return globalPool.__nihoExperiencePool;
 }

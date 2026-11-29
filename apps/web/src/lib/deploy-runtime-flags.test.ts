@@ -875,4 +875,29 @@ describe("the deploy workflows", () => {
     expect(stable).toContain("if grep -qxF 'Disallow: /' <<< \"$robots\"; then exit 1; fi");
     expect(stable).toContain('grep -qxF "Sitemap: ${url}/sitemap.xml" <<< "$robots"');
   });
+
+  it("checks the candidate SHA's full migration manifest before candidate acceptance and promotion", () => {
+    const text = workflow("deploy-production.yml");
+    const deploy = job(text, "deploy");
+    const promote = job(text, "promote");
+    expect(deploy).toContain("Resolve candidate migration manifest before authentication");
+    expect(deploy).toContain("EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL=${DEPLOY_SERVICE_ACCOUNT}");
+    expect(deploy).toContain("gcloud auth print-identity-token --audiences \"$MIGRATION_CHECK_AUDIENCE\" --include-email");
+    expect(deploy.indexOf("Check isolated candidate")).toBeGreaterThan(deploy.indexOf("--no-traffic --tag"));
+    expect(deploy.indexOf("migration ledger does not exactly match")).toBeGreaterThan(deploy.indexOf("Check isolated candidate"));
+    expect(promote).toContain("experience-migration-manifest.mjs --ref \"$CANDIDATE_SHA\"");
+    expect(promote.indexOf("migration ledger does not exactly match")).toBeLessThan(promote.indexOf("Promote the reviewed existing revision"));
+  });
+
+  it("checks staging against the applied ledger and proves an unapplied migration fails without changing the schema", () => {
+    const text = workflow("deploy-host-staging.yml");
+    const deploy = job(text, "deploy");
+    expect(deploy).toContain("Resolve staging migration manifest before authentication");
+    expect(deploy).toContain("EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL=${DEPLOYER}");
+    expect(deploy).toContain("gcloud auth print-identity-token --audiences \"$MIGRATION_CHECK_AUDIENCE\" --include-email");
+    expect(deploy.indexOf("Staging migration ledger matches")).toBeGreaterThan(deploy.indexOf("Smoke candidate without logging login responses"));
+    expect(deploy).toContain("synthetic_missing=\"0000_codex_unapplied_migration_test.sql\"");
+    expect(deploy).toContain("negative_status\" != 409");
+    expect(deploy).toContain("Synthetic unapplied migration was rejected (HTTP 409); no schema change was made.");
+  });
 });
