@@ -30,7 +30,6 @@ export const JA_STATIC_COPY_V1: StaticCopyValuesV1 = {
   "chrome.footerExperiences": "すべての体験",
   "chrome.footerHost": "体験を提供する",
   "chrome.footerBookingHelp": "予約のヘルプ",
-  "chrome.brandRich": "NIHO {em}Travel{/em}",
   "chrome.experiences": "体験",
   "chrome.footerNavigation": "フッター",
 

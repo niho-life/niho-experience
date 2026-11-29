@@ -9,7 +9,7 @@ export declare const PRESENTATION_MANIFEST_V1: Readonly<{
     readonly staticCopy: {
         readonly schemaVersion: 2;
         readonly keyCount: number;
-        readonly sha256: "5a969928642f9236583cd66dbe54801d9d5b18e299fb7a377648ffa923a6e98a";
+        readonly sha256: "588bb731b435c3358591386d018532d12fd8c9496f47060c2a261ef31583ca77";
     };
     readonly assets: {
         readonly schemaVersion: 1;
@@ -17,7 +17,7 @@ export declare const PRESENTATION_MANIFEST_V1: Readonly<{
     };
     readonly style: {
         readonly id: "niho-experience-presentation/v1/scoped-css";
-        readonly sha256: "9e2c47054c68c6d4be3e49918ff88b54b184a5883330f0218fa8ee320b719346";
+        readonly sha256: "088c23254045dd367a3f69e28ec723fefa64e8e38d78903496dae9ca62b62957";
         readonly fonts: {
             readonly "nunito-latin-wght-normal.woff2": "ba344451eab25b217a165363b1982048a5e5830a0daf36577973955a04cac793";
             readonly "nunito-latin-ext-wght-normal.woff2": "2c8d792869818ecb253a46bc3c63c7013df7aac2f69291c3c85e5cdc94160960";

@@ -50,7 +50,7 @@ export function NoticeV1({ tone = "info", title, children, action, role, copy = 
 /** `aside`: inside a booking view's @container, from @4xl (56rem) the card turns into the right column's vertical summary (photo on top). */
 export function BookingSummaryV1({ model, titleAs = "h1", primitives, aside = false, className = "" }) {
     const Title = titleAs;
-    return _jsxs("div", { className: `mt-3.5 flex items-center gap-3.5 rounded-[20px] border border-line p-3 ${aside ? "@4xl:mt-[30px] @4xl:block @4xl:self-start @4xl:rounded-[26px] @4xl:p-4" : ""} ${className}`, children: [_jsx(PhotoV1, { image: model.image, alt: "", sizes: aside ? "(min-width: 64rem) 348px, 72px" : "72px", primitives: primitives, aspect: "", rounded: aside ? "rounded-[14px] @4xl:rounded-2xl" : "rounded-[14px]", className: aside ? "size-[72px] shrink-0 @4xl:aspect-[16/10] @4xl:h-auto @4xl:w-full" : "size-[72px] shrink-0" }), _jsxs("div", { className: aside ? "min-w-0 @4xl:mt-3.5" : "min-w-0", children: [_jsx(Title, { className: `font-display text-lg leading-[1.2] font-[450] tracking-[-0.01em] text-ink ${aside ? "@4xl:text-[1.3125rem]" : ""}`, children: model.title }), model.summary ? _jsx("p", { className: "mt-1 text-[0.84375rem] font-bold text-muted", children: model.summary }) : null] })] });
+    return _jsxs("div", { className: `mt-3.5 flex items-center gap-3.5 rounded-[20px] border border-line p-3 ${aside ? "@4xl:mt-[30px] @4xl:block @4xl:self-start @4xl:rounded-[26px] @4xl:p-4" : ""} ${className}`, children: [_jsx(PhotoV1, { image: model.image, alt: "", sizes: aside ? "(min-width: 64rem) 348px, 72px" : "72px", primitives: primitives, aspect: "", rounded: aside ? "rounded-[14px] @4xl:rounded-2xl" : "rounded-[14px]", className: aside ? "size-[72px] shrink-0 @4xl:aspect-[16/10] @4xl:h-auto @4xl:w-full" : "size-[72px] shrink-0" }), _jsxs("div", { className: aside ? "min-w-0 @4xl:mt-3.5" : "min-w-0", children: [_jsx(Title, { className: `font-display text-lg leading-[1.2] font-normal tracking-[-0.01em] text-ink ${aside ? "@4xl:text-[1.3125rem]" : ""}`, children: model.title }), model.summary ? _jsx("p", { className: "mt-1 text-[0.84375rem] font-bold text-muted", children: model.summary }) : null] })] });
 }
 export function BookingStepHeadingV1({ id, step, label, children }) {
     return _jsxs("h2", { id: id, className: "mt-[30px] mb-3 text-[1.625rem] tracking-[-0.01em]", children: [_jsxs("span", { className: "hand mb-1 block text-[1.375rem]", children: [label, " ", step] }), children] });
@@ -78,5 +78,16 @@ export function InviteCardV1({ primitives, copy = EN_STATIC_COPY_V1 }) {
 }
 export function FigureV1({ value, unit, note }) {
     return _jsxs("li", { children: [_jsxs("p", { children: [_jsx("b", { className: "block font-display text-[3.875rem] leading-none font-light tracking-[-0.03em] lg:text-[5.5rem]", children: value }), _jsx("span", { className: "hand mt-0.5 block text-[1.875rem]", children: unit })] }), _jsx("p", { className: "mx-auto mt-2 max-w-[15rem] text-sm leading-[1.6] text-muted", children: note })] });
+}
+/** One language-independent brand lockup for public, host, and admin surfaces. */
+export function BrandWordmark({ size, badge }) {
+    const sizeClass = size === "header"
+        ? "gap-[9px] text-[1.1875rem] tracking-normal max-[480px]:gap-[7px] max-[480px]:text-[1.03125rem] max-[480px]:tracking-[0.08em]"
+        : size === "footer"
+            ? "gap-[9px] text-[1.1875rem] tracking-normal"
+            : "gap-[7px] text-base tracking-normal";
+    const iconClass = size === "header" ? "size-7 max-[480px]:size-6" : size === "footer" ? "size-7" : "size-6";
+    const travelClass = size === "header" ? "max-[360px]:sr-only" : "";
+    return (_jsxs("span", { lang: "en", "data-brand-wordmark": true, "data-brand-size": size, className: `inline-flex min-w-0 items-center whitespace-nowrap font-sans leading-[1.2] ${sizeClass}`, children: [_jsx("img", { src: "/icon.svg", alt: "", "aria-hidden": "true", width: 28, height: 28, className: `shrink-0 object-contain ${iconClass}` }), _jsx("span", { className: `font-extrabold tracking-[0.1em] text-ink ${size === "header" ? "max-[480px]:tracking-[0.08em]" : ""}`, children: "NIHO" }), _jsx("span", { className: `font-semibold tracking-normal text-ink-soft ${travelClass}`, children: "Travel" }), badge ? _jsx("span", { lang: "ja", className: "rounded-full bg-sand px-1.5 py-0.5 text-xs font-bold leading-none tracking-normal text-ink-soft", children: badge === "host" ? "ホスト" : "管理" }) : null] }));
 }
 export { HandIcon, RubberStamp };

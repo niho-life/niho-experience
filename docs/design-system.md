@@ -47,11 +47,15 @@
 
 | 役割 | 書体 | 使いどころ |
 | --- | --- | --- |
-| 見出し | Fraunces（`--font-display`、400。数字は 300） | h1〜h3、数字の節の大きな数字 |
+| 題名・節の見出し | Fraunces（`--font-display`、400） | h1・h2 |
+| 太字の小見出し | Nunito（`--font-sans`、700–800） | h3、予約日選択などの操作見出し |
+| 数字 | Fraunces（`--font-display`、300） | 数字の節の大きな数字 |
 | 本文・操作 | Nunito（`--font-sans`） | 本文、ボタン、フォーム、価格 |
 | 手書き | Caveat（`--font-hand`、`.hand` / `.eyebrow`、moss） | 見出し上の一言（例 "five to choose from"）、行程の時刻（"6:00 PM"）、ホスト名、数字の単位、絵はがきの地名、ヒーローの "home" |
 
 手書きは短いアクセントだけ。本文・操作・価格・法的な文言には使わない。旧来の柿色の eyebrow（大文字の小見出し）は手書きの一言に置き換えた。
+
+**ロゴ**はアイコン（`/icon.svg`）＋「NIHO」（Nunito 800、字間 0.1em）＋「Travel」（Nunito 600、`ink-soft`）の組を共通部品 `BrandWordmark` で表示する。英語・日本語で書体を変えない。公開ヘッダー・フッターは PC 19px、ホストのサイドバーは 16px、幅 480px 未満のヘッダーは 16.5px・字間 0.08em。公開・入口のヘッダーだけ、幅 360px 未満で「Travel」を隠す。ホスト・管理画面にはそれぞれ「ホスト」「管理」の札を付ける。
 
 **日本語の画面の書体（NIHO Sans、#670）**。2026-11-26 のオーナー決定で、#615 の NIHO アプリに合わせた構成から、体験サイトの日本語をヒラギノ角ゴに統一した。英数字は Nunito を使う。実装は `apps/web/src/app/globals.css` の `@font-face "NIHO Sans"` と `html[lang="ja"]` のトークン、照合は `apps/web/src/lib/niho-sans.test.ts` と e2e（`host-screens`・`write-ui`・`english-type`）。
 
@@ -64,7 +68,8 @@
 | 900 | 同上の `font-black` | ヒラギノ角ゴシック W8 |
 | 手書きの中の日本語 | `--font-hand` の Caveat のあと `NIHO Hand JA`（角ゴ W3 を Caveat の大きさに縮める、`size-adjust`） | ヒラギノ角ゴシック W3 |
 
-- 見出しの格は大きさで示す。日本語の見出しの字間は 0、行間は 1.35（画面ごとの `leading-*` は勝つ）。
+- 見出しの格は大きさで示す。日本語の見出しの字間は 0、行間は 1.35（体験詳細の h1 は専用値）。
+- 体験詳細の日本語 h1 だけは読みやすさを優先し、W5（500）、スマホ 29px／PC 44px、行間 1.4、字間 0.02em、`font-feature-settings: "palt"` にする。体験詳細の h2 とほかの日本語見出しは従来どおり。
 - 日本語は端末の書体を `local()` で指す。日本語の Web フォント（#612 の Zen Maru Gothic など）は配信しない。Windows / Android は游ゴシック・メイリオ・Noto に落ちる。合成太字は使わない。
 - 手書きは英字の一言に使う。行程の時刻のように読み違えると困る情報は、日本語の画面では手書きにせず `font-bold` の moss にする。
 - 日本語の画面の中で英語のサイトの見た目を見せる所（ホストの体験のプレビュー、英語の記事を書く欄の題と本文）は `lang="en"` を付け、英語の書体（@theme の値）に戻す。

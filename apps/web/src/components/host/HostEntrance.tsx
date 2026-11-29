@@ -1,7 +1,8 @@
+import { BrandWordmark } from "@niho/experience-presentation/v1";
 /**
  * The frame of the host's sign-in page (/host/auth/sign-in): the site's wordmark above the page, as on the traveler site, so
  * the page says whose it is and leads back to the site. It sits outside `<main>`: the entrance's one link stays the one in it.
- * The wordmark is lang="en", in the brand face (globals.css maps the faces back under [lang="en"]), like SiteChrome's.
+ * The wordmark is lang="en" so it uses the same Nunito letters as the guest site.
  */
 const JA_SITE_PATH = "/ja";
 
@@ -9,10 +10,8 @@ export function HostEntranceHeader() {
   return (
     <header className="flex h-[60px] shrink-0 items-center px-4 sm:h-[72px] sm:px-7">
       {/* A plain link (as HostNav's 体験サイトを見る): the traveler site has its own root layout. */}
-      <a href={JA_SITE_PATH} lang="en" className="flex min-h-11 items-center gap-2 font-display text-xl font-semibold tracking-[-0.01em]">
-        {/* eslint-disable-next-line @next/next/no-img-element -- the site's fixed mark from public/ */}
-        <img src="/icon.svg" alt="" width={32} height={32} className="size-7 sm:size-8" />
-        NIHO Travel
+      <a href={JA_SITE_PATH} lang="en" className="flex min-h-11 items-center">
+        <BrandWordmark size="header" badge="host" />
       </a>
     </header>
   );

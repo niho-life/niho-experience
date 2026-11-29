@@ -900,6 +900,12 @@
   .gap-11 {
     gap: calc(var(--spacing) * 11);
   }
+  .gap-\[7px\] {
+    gap: 7px;
+  }
+  .gap-\[9px\] {
+    gap: 9px;
+  }
   .gap-\[18px\] {
     gap: 18px;
   }
@@ -1247,6 +1253,9 @@
   .px-1 {
     padding-inline: var(--spacing);
   }
+  .px-1\.5 {
+    padding-inline: calc(var(--spacing) * 1.5);
+  }
   .px-2\.5 {
     padding-inline: calc(var(--spacing) * 2.5);
   }
@@ -1563,10 +1572,6 @@
     --tw-leading: var(--leading-tight);
     line-height: var(--leading-tight);
   }
-  .font-\[450\] {
-    --tw-font-weight: 450;
-    font-weight: 450;
-  }
   .font-black {
     --tw-font-weight: var(--font-weight-black);
     font-weight: var(--font-weight-black);
@@ -1598,6 +1603,10 @@
   .tracking-\[-0\.03em\] {
     --tw-tracking: -0.03em;
     letter-spacing: -0.03em;
+  }
+  .tracking-\[0\.1em\] {
+    --tw-tracking: 0.1em;
+    letter-spacing: 0.1em;
   }
   .tracking-\[0\.02em\] {
     --tw-tracking: 0.02em;
@@ -1918,8 +1927,24 @@
   .aria-\[invalid\=true\]\:border-danger[aria-invalid="true"] {
     border-color: var(--color-danger);
   }
-  @media (width < 479px) {
-    .max-\[479px\]\:sr-only {
+  @media (width < 480px) {
+    .max-\[480px\]\:size-6 {
+      width: calc(var(--spacing) * 6);
+      height: calc(var(--spacing) * 6);
+    }
+    .max-\[480px\]\:gap-\[7px\] {
+      gap: 7px;
+    }
+    .max-\[480px\]\:text-\[1\.03125rem\] {
+      font-size: 1.03125rem;
+    }
+    .max-\[480px\]\:tracking-\[0\.08em\] {
+      --tw-tracking: 0.08em;
+      letter-spacing: 0.08em;
+    }
+  }
+  @media (width < 360px) {
+    .max-\[360px\]\:sr-only {
       position: absolute;
       width: 1px;
       height: 1px;
@@ -1972,10 +1997,6 @@
     }
     .sm\:aspect-\[16\/10\] {
       aspect-ratio: 16/10;
-    }
-    .sm\:size-8 {
-      width: calc(var(--spacing) * 8);
-      height: calc(var(--spacing) * 8);
     }
     .sm\:w-\[200px\] {
       width: 200px;
@@ -2577,12 +2598,18 @@
   h1,
   h2,
   h3 {
-    font-family: var(--font-display);
     font-optical-sizing: auto;
     font-weight: 400;
     line-height: 1.12;
     letter-spacing: -0.015em;
     text-wrap: balance;
+  }
+  h1,
+  h2 {
+    font-family: var(--font-display);
+  }
+  h3 {
+    font-family: var(--font-sans);
   }
   :focus-visible {
     outline: 3px solid var(--color-moss);

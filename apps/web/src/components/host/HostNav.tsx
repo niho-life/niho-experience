@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
+import { BrandWordmark } from "@niho/experience-presentation/v1";
 import { useCallback, useEffect, useRef, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { hostBackLink, isHostNavActive, providerSwitchPath } from "@/host/nav";
 import { hasOwnerMembership, nihoIdOrNull, selectProvider, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
@@ -245,8 +246,8 @@ export function HostSidebar({ account, providers, nihoAppUrl, writePath, writerN
   return (
     <header onClickCapture={captureNavigation} className="sticky top-0 hidden h-dvh flex-col overflow-y-auto border-r border-line bg-canvas px-3 pt-[18px] pb-3.5 md:flex">
       <p className="px-2.5 pt-1 pb-4">
-        <Link href={writerNavigation && providers.length === 0 ? writePath! : withProvider(current?.kind === "OPERATOR" ? "/host/calendar" : HOST_HOME_PATH, providerId)} className="font-display text-[1.1875rem] leading-[1.1] font-medium tracking-[-0.01em] whitespace-nowrap">
-          NIHO Travel
+        <Link href={writerNavigation && providers.length === 0 ? writePath! : withProvider(current?.kind === "OPERATOR" ? "/host/calendar" : HOST_HOME_PATH, providerId)} className="flex min-w-0 items-center">
+          <BrandWordmark size="compact" badge="host" />
         </Link>
       </p>
       {providers.length > 0 ? (
@@ -346,8 +347,10 @@ function MobileProviderMenu({ providers, providerId, basePath }: { providers: re
   return (
     <details ref={menu} data-host-modal-menu="" className="group relative min-w-0">
       <summary className="flex min-h-11 max-w-full cursor-pointer list-none items-center gap-2 rounded-xl pr-1.5 hover:bg-sand [&::-webkit-details-marker]:hidden">
-        <InitialAvatar name={current.displayName} />
-        <span className="min-w-0 flex-1 truncate text-[0.9375rem] leading-tight font-extrabold">{current.displayName}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block"><BrandWordmark size="compact" badge="host" /></span>
+          <span className="block truncate text-xs leading-tight font-bold text-ink-soft">{current.displayName}</span>
+        </span>
         <HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" />
         <span className="sr-only">{`${current.displayName}のメニュー`}</span>
       </summary>
@@ -390,8 +393,8 @@ export function HostMobileHeader(props: HostChromeProps) {
           <div className="flex min-w-0 flex-1"><MobileProviderMenu providers={providers} providerId={providerId} /></div>
         ) : (
           <p className="min-w-0 flex-1 truncate">
-            <Link href={withProvider(HOST_HOME_PATH, providerId)} className="font-display text-[1.0625rem] leading-none font-medium tracking-[-0.01em]">
-              NIHO Travel
+            <Link href={withProvider(HOST_HOME_PATH, providerId)} className="flex min-w-0 items-center">
+              <BrandWordmark size="compact" badge="host" />
             </Link>
           </p>
         )}

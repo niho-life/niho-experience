@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { BrandWordmark } from "@niho/experience-presentation/v1";
 import { useCallback, useEffect, useRef } from "react";
 import { HostIcon, type HostIconName } from "@/components/host/HostIcon";
 import { InitialAvatar } from "@/components/host/ui";
@@ -127,11 +128,10 @@ export function AdminSidebar({ sections, actorName, accountKind, unreadCount }: 
   const pathname = usePathname();
   return (
     <header className="sticky top-0 hidden h-dvh flex-col overflow-y-auto border-r border-line bg-canvas px-3 pt-[18px] pb-3.5 md:flex">
-      <p className="-mr-2 flex items-center gap-1.5 pt-1 pr-0 pb-4 pl-2.5">
-        <Link href={homeOf(sections)} className="font-display text-[1.1875rem] leading-[1.1] font-medium tracking-[-0.01em] whitespace-nowrap">
-          NIHO Travel
+      <p className="pt-1 pb-4 pl-2.5">
+        <Link href={homeOf(sections)} className="flex min-w-0 items-center">
+          <BrandWordmark size="compact" badge="admin" />
         </Link>
-        <span className={SCOPE_PILL}>管理</span>
       </p>
       {sections.length > 0 ? (
         <nav aria-label={NAV_LABEL}>
@@ -169,11 +169,10 @@ export function AdminMobileHeader({ sections, actorName, accountKind }: Omit<Adm
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-canvas md:hidden">
       <div className="flex h-[52px] items-center gap-2.5 pr-2 pl-4">
-        <p className="flex min-w-0 flex-1 items-center gap-1.5">
-          <Link href={homeOf(sections)} className="truncate font-display text-[1.0625rem] leading-none font-medium tracking-[-0.01em]">
-            NIHO Travel
+        <p className="flex min-w-0 flex-1 items-center">
+          <Link href={homeOf(sections)} className="flex min-w-0 items-center">
+            <BrandWordmark size="compact" badge="admin" />
           </Link>
-          <span className={SCOPE_PILL}>管理</span>
         </p>
         <AccountMenu sections={sections} actorName={actorName} accountKind={accountKind} variant="mobile" />
       </div>
