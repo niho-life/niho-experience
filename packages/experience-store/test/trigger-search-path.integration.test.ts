@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { describe, it } from "node:test";
 import type { Pool } from "pg";
-import { HostAccounts } from "../src/host-accounts.ts";
+import { HOST_PROVIDER_OWNER_LIMIT, HostAccounts } from "../src/host-accounts.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 /*
@@ -50,17 +50,18 @@ describe("trigger functions pin their search_path (0100)", { skip }, () => {
   it("the owner limit counts the real table, not a temporary one of the same name (0093)", async () => {
     await withDb(async (pool) => {
       const hostAccountId = await hostOwning(pool, "provider-limit-1", "limit-owner@example.test");
-      for (const n of [2, 3]) {
+      for (let n = 2; n <= HOST_PROVIDER_OWNER_LIMIT; n++) {
         await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [`provider-limit-${n}`]);
         await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'OWNER',true)", [`provider-limit-${n}`, hostAccountId]);
       }
-      await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-limit-4')");
+      const nextProvider = `provider-limit-${HOST_PROVIDER_OWNER_LIMIT + 1}`;
+      await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [nextProvider]);
       const client = await pool.connect();
       try {
         await client.query("CREATE TEMP TABLE provider_memberships (member_identity_id text, role text, active boolean, provider_id text)");
         await assert.rejects(
-          () => client.query("INSERT INTO public.provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-limit-4',$1,'OWNER',true)", [hostAccountId]),
-          /at most 3 providers/);
+          () => client.query("INSERT INTO public.provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'OWNER',true)", [nextProvider, hostAccountId]),
+          /at most 30 providers/);
       } finally {
         await client.query("DROP TABLE IF EXISTS pg_temp.provider_memberships").catch(() => undefined);
         client.release();

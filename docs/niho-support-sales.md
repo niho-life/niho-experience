@@ -23,6 +23,7 @@
 - stg は正規origin `https://travel-stg.niho.life` とStripeのtest key、本番は正規origin `https://travel.niho.life` とlive keyの組み合わせだけを許す。別origin、modeの取り違え、設定欠落は起動時に拒み、鍵値はエラーへ出さない。
 - 本番はさらに、同意版 `host-niho-support-2026-11-30-v1`、販売法人名 `パナソニックホールディングス株式会社`、販売者ページ `https://travel.niho.life/seller/niho-support` の完全一致を要求する。版の正本は `apps/web/src/lib/sales-terms.ts`、文面の正本は `docs/experience-sales-terms.md`。
 - ON の間、置き換える旧プランは**新しい予約・選択が止まる**：20% の新しい商品の作成、代理受領を選ぶ route、旧 sales-plan route、旧承認支払いリンク、旧プランの公開日時選択・新規予約・HOLD の再送。既にある予約の決済・返金・精算・DB の履歴は触らない。独立 10% はそのまま。OFF なら何も変わらない。
+- Community Dinner（#712）は旧 Direct 10% の販売者・Stripe口座・予約同意版 `2026-10-01` を引き続き使う。本番では `PROD_LEGACY_DIRECT_PRODUCT_HASH` に既存掲載の `JSON.stringify([providerId, productId])` のUTF-8文字列をSHA-256にした小文字の16進ダイジェストを指定してから新プランを開く。予約受付中で、販売プランの版が付いていない Direct 10% の指定商品に限る。実値はGitに書かない。
 - 正式名義・同意版は設定から読み、本番起動時にも正本と照合する。ホストの画面は担当範囲（仕様の表）と設定の販売者名・同意の版だけを出す。
 
 ## 選ぶ・公開・受付

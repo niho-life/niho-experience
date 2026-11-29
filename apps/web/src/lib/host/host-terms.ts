@@ -5,7 +5,9 @@
  *
  * Registration terms were approved in #700. The two sales plans and their separate agreements are defined in #739.
  */
-export const HOST_TERMS_VERSION = "host-registration-2026-11-30-v1";
+import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
+
+export const HOST_TERMS_VERSION = "host-registration-2026-11-30-v2";
 
 export interface HostTermsSection {
   readonly id: string;
@@ -19,7 +21,7 @@ export const HOST_TERMS_SECTIONS: readonly HostTermsSection[] = [
     title: "この規約について",
     points: [
       "NIHO Travel に、ホストとして体験のページを載せる人（個人・会社・お店・団体）に向けた規約です。登録にあたって、内容に同意していただきます。",
-      "ホストは、NIHO アカウントでログインして登録します。登録できるホストは、1 つの NIHO アカウントにつき 3 つまでです。",
+      `ホストは、NIHO アカウントでログインして登録します。登録できるホストは、1 つの NIHO アカウントにつき ${HOST_PROVIDER_OWNER_LIMIT} つまでです。`,
     ],
   },
   {

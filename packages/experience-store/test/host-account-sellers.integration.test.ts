@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import type { Pool } from "pg";
 import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "../src/errors.ts";
 import { ExperiencePublicationRepository } from "../src/experience-publication.ts";
-import { HostAccounts } from "../src/host-accounts.ts";
+import { HOST_PROVIDER_OWNER_LIMIT, HostAccounts } from "../src/host-accounts.ts";
 import { isHostSellerRef } from "../src/host-sellers.ts";
 import { HOST_BIO_CONSENT_VERSION } from "../src/host-bio-rules.ts";
 import { ProviderPayoutAccountConsents } from "../src/payout-account-consents.ts";
@@ -227,7 +227,7 @@ describe("moving a seller mapped to NIHO onto host accounts", { skip }, () => {
         assert.equal((await pool.query("SELECT legacy_provider_id FROM experience_host_seller_profiles WHERE provider_id='provider-blocked'")).rows[0]!.legacy_provider_id, "legacy-provider-blocked");
         assert.equal((await pool.query("SELECT seller_niho_account_ref FROM experience_products WHERE id='synthetic-blocked-draft'")).rows[0]!.seller_niho_account_ref, "niho-user-blocked");
       };
-      // A suspended account, an EDITOR of the provider, an account already the OWNER of 3 providers: refused, the seller stays as it was.
+      // A suspended account, an EDITOR of the provider, an account already at the OWNER limit: refused, the seller stays as it was.
       const suspended = await provision(pool, "suspended-owner@example.test");
       await new HostAccounts(pool).suspendHostAccount({ actorId: "test-actor", hostAccountId: suspended, nowUtc: at(1) });
       await assert.rejects(() => move(suspended), StoreConflictError);
@@ -237,10 +237,12 @@ describe("moving a seller mapped to NIHO onto host accounts", { skip }, () => {
       await unchanged();
       await nihoSeller(pool, "provider-other", "niho-user-other", OTHER_ACCOUNT);
       const elsewhere = await hostMember(pool, "provider-other", "owner-elsewhere@example.test", "OWNER");
-      for (const extra of ["provider-other-2", "provider-other-3"]) {
-        await pool.query("INSERT INTO experience_providers (id) VALUES ($1)", [extra]);
-        await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) VALUES ($1, $2, 'OWNER', true)", [extra, elsewhere.actorId]);
-      }
+      const extraProviders = Array.from({ length: HOST_PROVIDER_OWNER_LIMIT - 1 }, (_, index) => `provider-other-${index + 2}`);
+      await pool.query("INSERT INTO experience_providers (id) SELECT unnest($1::text[])", [extraProviders]);
+      await pool.query(
+        "INSERT INTO provider_memberships (provider_id, member_identity_id, role, active) SELECT unnest($1::text[]), $2, 'OWNER', true",
+        [extraProviders, elsewhere.actorId],
+      );
       await assert.rejects(() => move(elsewhere.actorId), StoreConflictError);
       await unchanged();
 

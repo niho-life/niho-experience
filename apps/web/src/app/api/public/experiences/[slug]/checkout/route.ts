@@ -69,12 +69,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       checkoutIpDigest: clientIpDigest,
       guestLanguage,
       currentConsentVersion: config.guestBookingConsentVersion,
+      ...(config.legacyDirectProductHash ? { legacyDirectProductHash: config.legacyDirectProductHash } : {}),
       managedSalesEnabled: process.env.EXPERIENCE_MANAGED_SALES_ENABLED === "true"
         && Boolean(process.env.EXPERIENCE_STRIPE_PLATFORM_WEBHOOK_SECRET?.trim() && stripeKey?.trim()),
       // 代理受領 (#725): its own flag, independent of the 20% sale's. The same platform webhook and key carry it.
       agentSalesEnabled: config.hostAgentSalesEnabled
         && Boolean(process.env.EXPERIENCE_STRIPE_PLATFORM_WEBHOOK_SECRET?.trim() && stripeKey?.trim()),
-      // NIHOサポート 15% (#507): its own staging-only gate. While it is on, the plans it replaces take no new booking (the store decides).
+      // NIHOサポート 15% (#507): its own gate. While it is on, the plans it replaces take no new booking (the store decides).
       nihoSupportSalesEnabled: config.nihoSupportSalesEnabled
         && Boolean(process.env.EXPERIENCE_STRIPE_PLATFORM_WEBHOOK_SECRET?.trim() && stripeKey?.trim()),
     });

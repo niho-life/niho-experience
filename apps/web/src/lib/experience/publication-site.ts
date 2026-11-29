@@ -97,7 +97,7 @@ function detailOf(publication: PublicExperiencePublication, terms: SitePublicSal
   return {
     booking: {
       checkoutAvailable: Boolean(publication.bookingAvailable && terms?.offers.length && config.guestBookingEnabled),
-      consentVersion: config.guestBookingConsentVersion,
+      consentVersion: terms?.consentVersion ?? config.guestBookingConsentVersion,
       ...(terms?.salesPlanRevision === undefined ? {} : { salesPlanRevision: terms.salesPlanRevision }),
       currency: "JPY",
       legalDocuments: sellerLegalUrl ? [{ kind: "COMMERCIAL_TRANSACTIONS", url: sellerLegalUrl }] : [],
