@@ -69,7 +69,7 @@ describe("売上 from the experience DB", () => {
   it("is ホーム's card for this month", async () => {
     expect(await loadSiteHomeMonth(OWNER, SESSION)).toEqual({
       status: "live",
-      month: { label: "11月", figures: [{ label: "売上", value: "¥7,500" }, { label: "返金", value: "¥0" }, { label: "受取額", value: "¥6,750" }, { label: "支払い", value: "1件" }], note: SITE_SALES_HOME_SCOPE_TEXT },
+      month: { label: "11月", figures: [{ label: "売上", value: "¥7,500" }, { label: "受取額", value: "¥6,750" }, { label: "支払い", value: "1件" }], note: SITE_SALES_HOME_SCOPE_TEXT, hasBookings: true },
     });
     expect(state.store!.listGuestSalesForHost).toHaveBeenCalledWith(ACTOR, NOVEMBER);
     state.store!.listGuestSalesForHost.mockRejectedValueOnce(new Error("down"));
