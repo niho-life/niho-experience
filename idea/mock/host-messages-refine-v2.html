@@ -406,8 +406,9 @@ class App{
       box.dataset.k=boxKey;box.dataset.edit=d.edit?"1":"";
       box.innerHTML=`<p class="en-l">${stale?"日本語が変わりました":`${n}に届く英語`}</p>${d.edit?`<label class="sr" for="${this.v}-en">${n}に届く英語</label><textarea id="${this.v}-en" lang="en" data-entext>${esc(d.en)}</textarea>`:`<p class="en-t" lang="en">${esc(d.en)}</p>`}${stale?"":`<div class="en-a">${d.edit?"":`<button type="button" class="txt" data-a="edit">直す</button>`}<button type="button" class="txt" data-a="remake">作り直す</button></div>`}`;
       const e=box.querySelector("[data-entext]");
-      if(e){e.style.height=Math.min(132,e.scrollHeight)+"px";e.addEventListener("input",()=>{d.en=e.value;e.style.height="auto";e.style.height=Math.min(132,e.scrollHeight)+"px";this.syncComposer();});if(focusEn){e.focus();e.setSelectionRange(e.value.length,e.value.length);}}
+      if(e){e.style.height=Math.min(132,e.scrollHeight)+"px";e.addEventListener("input",()=>{if(e.value.trim()!==d.en.trim())d.from=null;d.en=e.value;e.style.height="auto";e.style.height=Math.min(132,e.scrollHeight)+"px";this.syncComposer();});if(focusEn){e.focus();e.setSelectionRange(e.value.length,e.value.length);}}
     }
+    if(showEn)box.querySelector(".en-l").textContent=stale?"日本語が変わりました":n+"に届く英語";
     if(!showEn){box.dataset.k="";box.dataset.edit="";}
     const ready=en?d.en.trim()!==""&&!stale:has;
     const btn=f.querySelector("[data-btn]");
@@ -415,9 +416,11 @@ class App{
     if(btn.dataset.m!==mode){btn.dataset.m=mode;btn.innerHTML=mode==="busy"?`<button type="button" class="to-en" disabled><span class="spin"></span>英語にしています</button>`:mode==="make"?`<button type="button" class="to-en" data-a="make">英語にする</button>`:`<button type="submit" class="send" aria-label="送る" ${mode==="off"?"disabled":""}>${ic.up}</button>`;}
     const log=this.el.querySelector(".log");if(log&&open)log.scrollTop=log.scrollHeight;
   }
-  make(){const d=this.draft(),id=this.id;d.busy=true;d.edit=false;this.syncComposer();setTimeout(()=>{d.busy=false;d.en=EN[id]||"Thank you for your message. We look forward to seeing you in Kamakura.";d.from=d.ja;if(this.id===id)this.syncComposer();},850);}
+  make(){const d=this.draft(),id=this.id,source=d.ja;d.busy=true;d.edit=false;this.syncComposer();setTimeout(()=>{d.busy=false;d.en=EN[id]||"Thank you for your message. We look forward to seeing you in Kamakura.";d.from=source;if(this.id===id)this.syncComposer();},850);}
   submit(){
     const t=this.t,d=this.draft();
+    const translated=t.gl==="en"&&!d.direct;
+    if(d.busy || (translated ? !d.en.trim() || (d.from!==null && d.ja.trim()!==d.from.trim()) : !d.ja.trim()))return;
     const m=h("2026-11-30T17:08",d.direct?"":d.ja.trim(),t.gl==="ja"?"":d.direct?d.ja.trim():d.en.trim(),"pending");
     m.fresh=1;t.msgs.push(m);
     if(t.isNew){t.isNew=0;this.threads.push(t);}
@@ -456,7 +459,7 @@ class App{
   act(b){
     const {a,k,id}=b.dataset,d=this.draft(),keep=()=>{const l=this.el.querySelector(".log"),y=l?.scrollTop,end=l&&l.scrollHeight-l.clientHeight-y<4;this.render();const n=this.el.querySelector(".log");if(n&&y!=null&&!end)n.scrollTop=y;};
     const tog=s=>{s.has(k)?s.delete(k):s.add(k);keep();};
-    ({back:()=>this.go("list"),open:()=>this.go("thread",id),filter:()=>{this.filter=k;keep();},sheet:()=>{this.sheet=!this.sheet;keep();if(!this.pc)this.el.querySelector(".sheet .icon-btn")?.focus({preventScroll:true});},close:()=>{this.sheet=false;keep();},orig:()=>tog(this.orig),en:()=>tog(this.enOpen),allorig:()=>{const t=this.id;this.allOrig.has(t)?this.allOrig.delete(t):this.allOrig.add(t);this.orig.clear();keep();},make:()=>this.make(),remake:()=>this.make(),edit:()=>{d.edit=true;d.from=null;this.syncComposer(true);},direct:()=>{d.direct=!d.direct;d.en="";d.from=null;d.edit=false;this.syncComposer();this.el.querySelector("[data-ja]")?.focus();}})[a]?.();
+    ({back:()=>this.go("list"),open:()=>this.go("thread",id),filter:()=>{this.filter=k;keep();},sheet:()=>{this.sheet=!this.sheet;keep();if(!this.pc)this.el.querySelector(".sheet .icon-btn")?.focus({preventScroll:true});},close:()=>{this.sheet=false;keep();},orig:()=>tog(this.orig),en:()=>tog(this.enOpen),allorig:()=>{const t=this.id;this.allOrig.has(t)?this.allOrig.delete(t):this.allOrig.add(t);this.orig.clear();keep();},make:()=>this.make(),remake:()=>this.make(),edit:()=>{d.edit=true;this.syncComposer(true);},direct:()=>{d.direct=!d.direct;d.en="";d.from=null;d.edit=false;this.syncComposer();this.el.querySelector("[data-ja]")?.focus();}})[a]?.();
   }
 }
 
