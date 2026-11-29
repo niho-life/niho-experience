@@ -5,10 +5,9 @@
  */
 export const NIHO_SANS_FONT_FACES =
   '@font-face{font-family:"NIHO Sans";font-weight:100 400;src:local("Hiragino Sans W3"),local("HiraginoSans-W3"),local("Hiragino Kaku Gothic ProN W3"),local("HiraKakuProN-W3")}'
-  + '@font-face{font-family:"NIHO Sans";font-weight:500;src:local("Hiragino Sans W5"),local("HiraginoSans-W5")}'
-  + '@font-face{font-family:"NIHO Sans";font-weight:600 700;src:local("Hiragino Sans W6"),local("HiraginoSans-W6"),local("Hiragino Kaku Gothic ProN W6"),local("HiraKakuProN-W6")}'
-  + '@font-face{font-family:"NIHO Sans";font-weight:800;src:local("Hiragino Sans W7"),local("HiraginoSans-W7")}'
-  + '@font-face{font-family:"NIHO Sans";font-weight:900;src:local("Hiragino Sans W8"),local("HiraginoSans-W8")}';
+  + '@font-face{font-family:"NIHO Sans";font-weight:500 600;src:local("Hiragino Sans W4"),local("HiraginoSans-W4"),local("Yu Gothic Medium"),local("YuGothic-Medium"),local("Noto Sans CJK JP Medium"),local("NotoSansCJKjp-Medium")}'
+  + '@font-face{font-family:"NIHO Sans";font-weight:601 699;src:local("Hiragino Sans W5"),local("HiraginoSans-W5")}'
+  + '@font-face{font-family:"NIHO Sans";font-weight:700 900;src:local("Hiragino Sans W6"),local("HiraginoSans-W6"),local("Hiragino Kaku Gothic ProN W6"),local("HiraKakuProN-W6")}';
 
 /** 英字の Nunito は単独のページでは読み込まないので、先頭から外す。 */
 export const NIHO_SANS_FAMILY =

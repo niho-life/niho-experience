@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans } from "./support/japanese-type";
+import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans, japaneseTextOutsideWeightScale } from "./support/japanese-type";
 
 // The console screens (#84 / #88) on synthetic data. Runs against the second server
 // (HOST_CONSOLE_ENABLED=true, mock mode; see playwright.config.ts): the mock sign-in
@@ -352,7 +352,7 @@ test("console screens have no WCAG 2.2 AA violations", async ({ page }) => {
   await audit("/host/home (no provider)");
 });
 
-test("日本語の字は、見出しも本文も ヒラギノ角ゴの NIHO Sans で描く（#670）", async ({ page }) => {
+test("日本語の画面は NIHO Sans の見出し W6・操作 W4 を使う（#797）", async ({ page }, testInfo) => {
   await signIn(page);
   for (const path of CONSOLE_PAGES) {
     await page.goto(path);
@@ -362,6 +362,13 @@ test("日本語の字は、見出しも本文も ヒラギノ角ゴの NIHO Sans
     expect(await heading.evaluate((element) => getComputedStyle(element).fontFamily), path).toMatch(/^"Nunito Variable", "NIHO Sans"/);
     expect(await japaneseTextOutsideNihoSans(page), path).toEqual([]);
     expect(await japaneseHeadingsOutsideW6(page), path).toEqual([]);
+    expect(await japaneseTextOutsideWeightScale(page), path).toEqual([]);
+  }
+  if (!isDesktop(testInfo.project.name)) {
+    await page.goto("/host/home");
+    const tabs = menu(page);
+    await expect(tabs.locator('[aria-current="page"]')).toHaveCSS("font-weight", "700");
+    await expect(tabs.getByRole("link", { name: "カレンダー" })).toHaveCSS("font-weight", "500");
   }
 });
 
