@@ -1,6 +1,6 @@
 import "server-only";
 import type { Occurrence, SelectedExperienceDetailResponse } from "@niho-experience/api-client";
-import type { PublicBookingTerms } from "@niho-experience/experience-store";
+import { legacyDirectConsentVersion, type PublicBookingTerms } from "@niho-experience/experience-store";
 import { nihoBookingSources, type BookingSource, type BookingSources } from "@/lib/booking-source";
 import { config } from "@/lib/config";
 import { detailNextDates } from "@/lib/detail-page";
@@ -45,7 +45,7 @@ export async function guestBookingSale(slug: string): Promise<GuestBookingSale> 
       if (!publication) return UNKNOWN;
       const terms = await bookings.publicBookingTerms(slug);
       if (!terms || projectSitePublicSaleTerms(terms) === null) return UNKNOWN;
-      siteSaleTerms(terms, config.guestBookingConsentVersion);
+      saleTermsOf(terms);
       return { kind: "site", terms };
     } catch (error) {
       logFailure("publication-terms", error);
@@ -60,7 +60,7 @@ export async function guestBookingSale(slug: string): Promise<GuestBookingSale> 
     if (terms === null) return NIHO;
     // Keep this legacy page closed until its client contract can display and
     // price every term that the Experience publication accepts.
-    siteSaleTerms(terms, config.guestBookingConsentVersion);
+    saleTermsOf(terms);
     return { kind: "site", terms };
   } catch (error) {
     logFailure("terms", error);
@@ -123,7 +123,7 @@ export function bookingSourceOf(sale: GuestBookingSale): BookingSource {
 
 /** The sale terms of a product sold here, with the consent version the checkout route compares. */
 export function saleTermsOf(terms: PublicBookingTerms): SiteSaleTerms {
-  return siteSaleTerms(terms, config.guestBookingConsentVersion);
+  return siteSaleTerms(terms, legacyDirectConsentVersion(terms, config.legacyDirectProduct) ?? config.guestBookingConsentVersion);
 }
 
 /**

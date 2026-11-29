@@ -102,6 +102,24 @@ describe("Experience site publication selection", () => {
     expect(await bookingRouteAllowedForSlug(publication.slug)).toBe(false);
   });
 
+  it("keeps only the configured old 10% sale and its consent version in two-plan mode", async () => {
+    Object.assign(mocks.config, { nihoSupportSalesEnabled: true, legacyDirectProduct: "internal-provider/internal-product" });
+    try {
+      const sale = { ...terms, currency: "JPY" as const, offers: [], legacyDirect10: true as const };
+      expect(projectSitePublicSaleTerms(sale)).toMatchObject({ consentVersion: "2026-10-01" });
+      expect(projectSitePublicSaleTerms(sale)).not.toHaveProperty("legacyDirect10");
+      expect(projectSitePublicSaleTerms({ ...sale, providerId: "another-provider" })).toBeNull();
+      expect(projectSitePublicSaleTerms({ ...sale, productId: "another-product" })).toBeNull();
+      expect(projectSitePublicSaleTerms({ ...terms, currency: "JPY", offers: [] })).toBeNull();
+      mocks.bookings.publicBookingTerms.mockResolvedValue(sale);
+      expect(await bookingRouteAllowedForSlug(publication.slug)).toBe(true);
+      mocks.publications.getPublicBySlug.mockResolvedValue({ ...publication, bookingAvailable: false });
+      expect(await bookingRouteAllowedForSlug(publication.slug)).toBe(false);
+    } finally {
+      Object.assign(mocks.config, { legacyDirectProduct: undefined });
+    }
+  });
+
   it("reads the selected member profiles in the requested language", async () => {
     const profiles = [{ slug: null, name: "合成の案内役", text: { intro: "Synthetic introduction." } }];
     mocks.members.listPublicForExperiences.mockResolvedValue(new Map([[publication.slug, profiles]]));

@@ -406,7 +406,7 @@ export type {
   SupportQueueReview,
   SupportRefundChoice,
 } from "./booking-cancellations.ts";
-export { EXPERIENCE_SUPPORT_CONSENT_VERSION, GUEST_BOOKING_LIMITS, GuestBookingRepository, PLATFORM_FEE_BASIS_POINTS, validSaleTerms } from "./guest-bookings.ts";
+export { EXPERIENCE_SUPPORT_CONSENT_VERSION, GUEST_BOOKING_LIMITS, GuestBookingRepository, PLATFORM_FEE_BASIS_POINTS, legacyDirectConsentVersion, validSaleTerms } from "./guest-bookings.ts";
 export { HOST_GUEST_BOOKING_LIMITS, HOST_GUEST_BOOKING_STATUSES } from "./host-guest-bookings.ts";
 export type {
   HostGuestBooking,

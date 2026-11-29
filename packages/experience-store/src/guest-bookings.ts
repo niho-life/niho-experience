@@ -259,6 +259,19 @@ export interface PublicBookingTerms {
   readonly salesPlanRevision?: number;
   /** Internal route gate; public projections deliberately omit it. */
   readonly salesPlan?: ExperienceSalesPlan;
+  /** Internal flag for a Direct sale without a sales-plan revision at the original 10% fee. */
+  readonly legacyDirect10?: true;
+}
+
+/**
+ * #712: Keep the booking consent of the existing Community Dinner while its original, pre-versioned
+ * Direct sale is still in use. The configured key identifies the provider and product together.
+ */
+export function legacyDirectConsentVersion(
+  terms: Pick<PublicBookingTerms, "providerId" | "productId" | "legacyDirect10">,
+  legacyDirectProduct: string | undefined,
+): string | undefined {
+  return terms.legacyDirect10 === true && `${terms.providerId}/${terms.productId}` === legacyDirectProduct ? "2026-10-01" : undefined;
 }
 
 export type PublicOccurrenceReason = "CUTOFF" | "FULL" | "UNAVAILABLE";
@@ -324,6 +337,8 @@ export interface StartGuestBookingInput {
   readonly termsConsentVersion: string;
   /** The terms version the site shows now (web configuration). */
   readonly currentConsentVersion: string;
+  /** Server-configured provider/product key of the existing Dinner; never taken from a checkout body or slug. */
+  readonly legacyDirectProduct?: string;
   /** conditionsConsent.version of the request. */
   readonly conditionsConsentVersion?: string | null;
   readonly guestName: string;
@@ -808,6 +823,10 @@ interface Sellable {
     readonly supportAgreementRevision: number;
     readonly salesPlan?: ExperienceSalesPlan;
   };
+}
+
+function isLegacyDirect10({ product, settings }: Sellable): boolean {
+  return product.salesPlanRevision === undefined && settings.platformFeeBasisPoints === 1000;
 }
 
 // loadSellable joins publication/readiness tables that share several product column names.
@@ -1860,6 +1879,7 @@ export class GuestBookingRepository {
       conditionsVersion: sellable.terms.conditionsVersion,
       ...(sellable.product.salesPlanRevision === undefined ? {} : { salesPlanRevision: sellable.product.salesPlanRevision }),
       ...(sellable.product.salesPlan === undefined ? {} : { salesPlan: sellable.product.salesPlan }),
+      ...(isLegacyDirect10(sellable) ? { legacyDirect10: true as const } : {}),
     };
   }
 
@@ -2090,7 +2110,11 @@ export class GuestBookingRepository {
       if (rule === undefined) throw invalid("offerId");
       const adultPriceYen = adultPriceFor(terms, product, rule.rule.id);
       if (adultPriceYen === null) throw new StoreNotFoundError("experience for sale");
-      if (request.termsConsentVersion !== request.currentConsentVersion) {
+      const consentVersion = legacyDirectConsentVersion({
+        providerId, productId,
+        ...(isLegacyDirect10(sellable) ? { legacyDirect10: true as const } : {}),
+      }, input.legacyDirectProduct) ?? request.currentConsentVersion;
+      if (request.termsConsentVersion !== consentVersion) {
         throw new GuestCheckoutError("CONSENT_OUTDATED", { field: "consent.agreedVersion" });
       }
       if (product.salesPlanRevision !== undefined && request.salesPlanRevision !== product.salesPlanRevision) {

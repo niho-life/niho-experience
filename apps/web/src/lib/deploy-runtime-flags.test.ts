@@ -64,6 +64,7 @@ const PREFIX: Record<Target, string> = { stg: "STG", prod: "PROD" };
 const NIHO_API_AUDIENCE: Record<Target, string> = { stg: "https://api-stg.niho.life", prod: "https://api.niho.life" };
 const SETTING: Record<string, string> = {
   consentVersion: "sample-terms-2026-11",
+  legacyDirectProduct: "provider_sample/product_sample",
   sellerReference: "seller_sample",
   sellerName: "試験用販売事業者",
   stripeAccount: "acct_SampleManaged1",
@@ -749,6 +750,17 @@ describe("the deploy workflows' feature flags", () => {
       const { problems } = resolve("prod", closure("prod", id), false);
       expect(problems.some((problem) => problem.includes("enable_host_calendar=true")), id).toBe(true);
     }
+  });
+
+  it("passes only one eligible product key to the legacy booking configuration", () => {
+    const booking = closure("stg", "EXPERIENCE_GUEST_BOOKING_ENABLED");
+    expect(resolveConfig(revision("stg", resolve("stg", booking)))).toMatchObject({
+      legacyDirectProduct: "provider_sample/product_sample",
+    });
+    const incomplete = { ...booking, STG_LEGACY_DIRECT_PRODUCT: "product_sample" };
+    expect(resolve("stg", incomplete).problems.join("\n")).toContain("STG_LEGACY_DIRECT_PRODUCT");
+    const env = revision("stg", resolve("stg", booking));
+    expect(() => resolveConfig({ ...env, EXPERIENCE_LEGACY_DIRECT_PRODUCT: "product_sample" })).toThrow("EXPERIENCE_LEGACY_DIRECT_PRODUCT");
   });
 
   it("names a missing or malformed setting or Secret reference by its variable, never its value", () => {
