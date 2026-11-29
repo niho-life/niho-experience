@@ -91,7 +91,7 @@ export function hostThreadMessage(message: GuestQuestionMessage, language: Guest
   return { id: message.id, from: "host", at, japanese: message.bodyJa ?? "", english: message.body, status };
 }
 
-type StoredThread = Omit<GuestQuestionThreadSummary, "lastMessage">;
+type StoredThread = Omit<GuestQuestionThreadSummary, "lastMessage" | "waiting">;
 
 /** This site's booking as a thread shows it: its date, start and party, and whether it still takes messages. */
 export function hostThreadBooking(booking: GuestQuestionThreadBooking): HostThreadBooking {
@@ -114,6 +114,8 @@ export function hostThread(thread: ConversationSource, messages: readonly GuestQ
   } : null;
   return {
     id: thread.id,
+    ...(thread.needsReply === undefined ? {} : { needsReply: thread.needsReply }),
+    ...(thread.waitingSince === undefined ? {} : { waitingSince: thread.waitingSince }),
     experienceId: thread.productId ?? personExperienceId(thread.personName),
     ...(person ? { person } : {}),
     guest: thread.guestName,
@@ -148,8 +150,9 @@ export interface HostGuestQuestionPage {
 }
 
 type ConversationSource = Pick<StoredThread, "id" | "productId" | "guestName" | "topic" | "language" | "booking">
-  & Partial<Pick<StoredThread, "personName" | "personMemberId" | "personSlug">>;
-type Conversation = { thread: StoredThread; messages: readonly GuestQuestionMessage[] };
+  & Partial<Pick<StoredThread, "personName" | "personMemberId" | "personSlug" | "needsReply">>
+  & Pick<HostThread, "waitingSince">;
+type Conversation = { thread: StoredThread & Pick<HostThread, "waitingSince">; messages: readonly GuestQuestionMessage[] };
 type ViewerSession = Pick<HostSession, "displayName" | "iconUrl">;
 type Presentation = {
   actorId: string;
@@ -162,7 +165,12 @@ function asConversation(stored: GuestQuestionThread): Conversation {
 }
 
 function summaries(page: GuestQuestionThreadPage): Conversation[] {
-  return page.threads.map((thread) => ({ thread, messages: [thread.lastMessage] }));
+  return page.threads.map((thread) => ({
+    thread: { ...thread, waitingSince: thread.waiting ? japanMinute(thread.waiting.sinceUtc) : null },
+    messages: thread.waiting && thread.waiting.latestGuest.id !== thread.lastMessage.id
+      ? [thread.waiting.latestGuest, thread.lastMessage]
+      : [thread.lastMessage],
+  }));
 }
 
 async function conversationPresentation(
@@ -384,6 +392,23 @@ export async function openGuestQuestion(providerId: string, threadId: string): P
     return { ok: true, message: "", thread: hostThread(thread, messages, presentation) };
   } catch (error) {
     return failure(error, GUEST_QUESTION_LOAD_FAILED_TEXT);
+  }
+}
+
+/** Acknowledge the latest guest message without sending a reply. */
+export async function resolveGuestQuestion(providerId: string, threadId: string, lastGuestMessageId: string): Promise<HostActionResult<{ thread: HostThread; changed: boolean }>> {
+  const failed = "対応済みにできませんでした。時間をおいて、もう一度お試しください。";
+  const owner = await asOwner(providerId, failed);
+  if (!owner.ok) return owner;
+  try {
+    const outcome = await owner.questions.resolveThread(owner.actor, threadId, lastGuestMessageId, owner.kind);
+    const stored = await owner.questions.getThread(owner.actor, threadId);
+    const presentation = await conversationPresentation(owner.actor, [asConversation(stored)], owner.session);
+    const changed = outcome === "changed" || stored.messages.at(-1)?.id !== lastGuestMessageId.toLowerCase();
+    const message = changed ? "会話に新しいメッセージがあります。内容を確認してください。" : "対応済みにしました";
+    return { ok: true, message, changed, thread: hostThread(stored, stored.messages, presentation) };
+  } catch (error) {
+    return failure(error, failed);
   }
 }
 

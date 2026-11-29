@@ -550,6 +550,10 @@ export interface HostThread {
   booking: HostThreadBooking | null;
   /** The language the guest reads replies in: a booking made in Japanese (#59) gets the host's Japanese as written. Absent means English. */
   guestLanguage?: "ja" | "en";
+  /** False after the latest guest message has been acknowledged. */
+  needsReply?: boolean;
+  /** Waiting start for list rows that hold a partial message history. */
+  waitingSince?: string | null;
   /** In time order. */
   messages: readonly HostThreadMessage[];
 }

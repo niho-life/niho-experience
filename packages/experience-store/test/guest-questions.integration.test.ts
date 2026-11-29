@@ -249,6 +249,47 @@ describe("PostgreSQL guest questions (#105 #106)", { skip: databaseUrl === undef
     });
   });
 
+  it("lets a provider-wide responder acknowledge just the latest guest message without sending email", async () => {
+    await withSchema(async (pool, questions) => {
+      await questions.submitQuestion(question());
+      const threadId = await threadIdFor(pool, "tea", "guest@example.com");
+      const first = (await questions.getThread(ownerA, threadId)).messages[0]!;
+      const before = await pool.query("SELECT topic FROM outbox_messages ORDER BY id");
+      await assert.rejects(() => questions.resolveThread(ownerB, threadId, first.id, null), StoreNotFoundError);
+      await assert.rejects(() => questions.resolveThread({ ...ownerA, actorId: "editor-a" }, threadId, first.id, null), StoreAccessDeniedError);
+      await assert.rejects(() => questions.resolveThread(ownerA, threadId, first.id, "BOOKING"), StoreNotFoundError);
+
+      assert.equal(await questions.resolveThread(cohostA, threadId, first.id, "QUESTION"), "resolved");
+      assert.equal(await questions.resolveThread(ownerA, threadId, first.id, null), "resolved");
+      const resolved = (await questions.listThreads(ownerA)).threads[0]!;
+      assert.equal(resolved.needsReply, false);
+      assert.equal(resolved.waiting, undefined);
+      assert.deepEqual((await pool.query("SELECT topic FROM outbox_messages ORDER BY id")).rows, before.rows);
+      assert.deepEqual((await questions.getThread(cohostA, threadId)).messages, [first]);
+
+      const sent = await questions.reply(ownerA, threadId, { english: "Yes.", japanese: null, commandId: randomUUID() });
+      const [delivery] = await claimQuestions(questions, { limit: 10, leaseSeconds: 60, linkTtlDays: 14 });
+      assert.ok(delivery);
+      await questions.recordReplyDelivery(sent.id, "SENT");
+      await questions.submitGuestReply(delivery.replyToken, { message: "Thank you!", clientRequestKey: randomUUID() });
+      const reopened = (await questions.listThreads(cohostA)).threads[0]!;
+      assert.equal(reopened.needsReply, true);
+      assert.equal(reopened.waiting?.latestGuest.body, "Thank you!");
+      assert.equal(await questions.resolveThread(ownerA, threadId, first.id, null), "changed");
+      assert.equal((await questions.getThread(ownerA, threadId)).needsReply, true);
+
+      const failed = await questions.reply(cohostA, threadId, { english: "You are welcome.", japanese: null, commandId: randomUUID() });
+      await claimQuestions(questions, { limit: 10, leaseSeconds: 60, linkTtlDays: 14 });
+      await questions.recordReplyDelivery(failed.id, "FAILED");
+      const waiting = (await questions.listThreads(ownerA)).threads[0]!;
+      assert.equal(waiting.needsReply, false);
+      assert.equal(waiting.lastMessage.id, failed.id);
+      assert.equal(waiting.waiting?.latestGuest.id, reopened.lastMessage.id);
+      assert.equal(waiting.waiting?.sinceUtc, reopened.lastMessage.createdAtUtc);
+      assert.equal(await questions.resolveThread(ownerA, threadId, reopened.lastMessage.id, null), "changed");
+    });
+  });
+
   it("claims host replies for the mail worker with one-time links kept only as hashes", async () => {
     await withSchema(async (pool, questions) => {
       await questions.submitQuestion(question());
