@@ -87,7 +87,7 @@ vi.mock("@/lib/experience/store-server", () => {
 
 import { GET as listProducts, POST as createProduct } from "@/app/(host)/host/api/products/route";
 import { GET as readProduct } from "@/app/(host)/host/api/products/[productId]/route";
-import { GET as readProviderMedia } from "@/app/(host)/host/api/provider-media/route";
+import { GET as readProviderMedia, PUT as putProviderMedia } from "@/app/(host)/host/api/provider-media/route";
 import { GET as readSeller, PUT as putSeller } from "@/app/(host)/host/api/seller/route";
 import { GET as readBio, PUT as putBio } from "@/app/(host)/host/api/host-bio/route";
 import { GET as readSalesPlan } from "@/app/(host)/host/api/products/[productId]/sales-plan/route";
@@ -180,17 +180,21 @@ describe("an owner of two hosts", () => {
     expect(mocks.sellerLookups).toEqual([]);
   });
 
-  it("refuses a host the account does not have (403) and an id that is not an id (422), host introduction included", async () => {
-    mocks.memberships = [{ providerId: A, role: "OWNER", accountActive: true }, { providerId: B, role: "OWNER", accountActive: true }, { providerId: "provider-c", role: "COHOST", accountActive: true }];
+  it("limits staff to reading profile media for their host and validates the selected host on every request", async () => {
+    mocks.memberships = [{ providerId: A, role: "OWNER", accountActive: true }, { providerId: B, role: "COHOST", accountActive: true }];
     const request = (kind: string, query: string) => ({
       products: () => listProducts(call(`/host/api/products${query}`)),
       media: () => readProviderMedia(call(`/host/api/provider-media${query}`)),
+      "media-write": () => putProviderMedia(call(`/host/api/provider-media${query}`, "PUT", { version: 1, media: [] })),
       seller: () => readSeller(call(`/host/api/seller${query}`)),
       bio: () => readBio(call(`/host/api/host-bio${query}`)),
     } as Record<string, () => Promise<Response>>)[kind]!();
-    for (const kind of ["products", "media", "seller", "bio"]) {
+    const media = await request("media", `?providerId=${B}`);
+    expect(media.status).toBe(200);
+    expect((await media.json()).providerMedia.assets.map((asset: { id: string }) => asset.id)).toEqual([PHOTO_B]);
+    for (const kind of ["products", "media", "media-write", "seller", "bio"]) {
       expect((await request(kind, "?providerId=provider-unknown")).status, `${kind} unknown`).toBe(403);
-      expect((await request(kind, "?providerId=provider-c")).status, `${kind} cohost`).toBe(403);
+      if (kind !== "media") expect((await request(kind, `?providerId=${B}`)).status, `${kind} cohost`).toBe(403);
       for (const bad of ["?providerId=", "?providerId=a%20b", "?providerId=-x"]) {
         const response = await request(kind, bad);
         expect([response.status, await code(response)], `${kind} ${bad}`).toEqual([422, "INVALID_INPUT"]);
