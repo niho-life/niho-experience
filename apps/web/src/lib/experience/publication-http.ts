@@ -1,4 +1,5 @@
 import "server-only";
+import { hostProductMediaPath } from "@/lib/host/routes";
 import {
   ExperiencePublicationBlockedError,
   isSelling,
@@ -212,8 +213,6 @@ function publicationStatus(state: ExperiencePublicationState | null): ProductSta
  * The image URLs the host screen puts in `<img src>`. They name the provider (`?providerId=`): an owner of two or more
  * hosts would otherwise get 409 PROVIDER_REQUIRED for every image (#709). The id is the actor's, already checked.
  */
-const productMediaUrl = (providerId: string, productId: string, assetId: string) =>
-  `/host/api/products/${encodeURIComponent(productId)}/media/${encodeURIComponent(assetId)}?providerId=${encodeURIComponent(providerId)}`;
 const providerMediaUrl = (providerId: string, assetId: string) =>
   `/host/api/provider-media/${encodeURIComponent(assetId)}?providerId=${encodeURIComponent(providerId)}`;
 
@@ -292,7 +291,7 @@ async function productDto(repository: NonNullable<ReturnType<typeof experiencePu
     offers,
     media: media.map((asset) => ({
       ...asset,
-      previewUrl: productMediaUrl(actor.providerId, product.id, asset.id),
+      previewUrl: hostProductMediaPath(actor.providerId, product.id, asset.id),
     })),
   };
 }
@@ -686,7 +685,7 @@ export async function publicationMediaRequest(request: Request, context: Publica
     if (asset.id !== id) await storage.remove(objectKey).catch(() => undefined);
     const product = await productDto(prepared.repository, prepared.context.actor, productId);
     return noStoreJson({
-      asset: { ...asset, previewUrl: productMediaUrl(prepared.context.actor.providerId, productId, asset.id) },
+      asset: { ...asset, previewUrl: hostProductMediaPath(prepared.context.actor.providerId, productId, asset.id) },
       product,
     }, 201);
   } catch (error) {

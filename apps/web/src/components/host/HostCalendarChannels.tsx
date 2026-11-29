@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { StatusPill } from "./ui";
-import { HostIcon } from "./HostIcon";
 
 type ChannelLabel = "SYNCED" | "PENDING" | "CHECKING" | "ERROR" | "UNVERIFIED" | "HELD";
 
@@ -117,12 +116,9 @@ export function HostCalendarChannelDetails({ state, occurrenceId }: { state: Hos
   const summary = channelSummary(state, occurrenceId);
   if (!summary) return null;
   const channels = state.kind === "ready" ? state.channels.filter((item) => item.occurrenceId === occurrenceId) : [];
-  return <details className="group border-y border-line">
-    <summary className="flex min-h-14 cursor-pointer items-center justify-between gap-3 py-2 font-extrabold"><span>掲載先</span><span className="flex items-center gap-2"><StatusPill status={summary} /><HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" /></span></summary>
-    <div className="pb-3">
-      {state.kind === "error" ? <p role="alert" className="text-sm font-bold text-warn">掲載先を確認できません</p> : null}
-      {state.kind === "loading" ? <p role="status" className="text-sm text-ink-soft">確認中…</p> : null}
-      {channels.length ? <ul className="divide-y divide-line">{channels.map((channel, index) => <li key={`${channel.site}:${index}`} className="flex min-h-12 items-center justify-between gap-3 py-2"><strong className="min-w-0 truncate text-sm">{channel.site}</strong><StatusPill status={statusView(channel.label)} /></li>)}</ul> : null}
-    </div>
-  </details>;
+  return <div className="space-y-3">
+    <StatusPill status={summary} />
+    {state.kind === "loading" ? <p role="status" className="text-sm text-ink-soft">確認中…</p> : null}
+    {channels.length ? <ul className="divide-y divide-line">{channels.map((channel, index) => <li key={`${channel.site}:${index}`} className="flex min-h-12 items-center justify-between gap-3 py-2"><strong className="min-w-0 truncate text-sm">{channel.site}</strong><StatusPill status={statusView(channel.label)} /></li>)}</ul> : null}
+  </div>;
 }

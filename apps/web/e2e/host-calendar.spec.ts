@@ -37,7 +37,7 @@ async function stubChannels(page: Page, handler: (route: Route) => Promise<void>
   await page.route("**/host/calendar/channels**", handler);
 }
 
-test("week, day agenda and add dialog work without overflow", async ({ page }, testInfo) => {
+test("week, day and add dialog work without overflow", async ({ page }, testInfo) => {
   await signIn(page);
   const selectedDay = addDays(today(), new Date(`${today()}T00:00:00.000Z`).getUTCDay() === 0 ? -1 : 1);
   const posts: Record<string, unknown>[] = [];
@@ -48,37 +48,41 @@ test("week, day agenda and add dialog work without overflow", async ({ page }, t
   await page.goto("/host/calendar");
   await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  await expect(page.getByRole("region", { name: "週カレンダー" })).toBeVisible();
   await expect(page.locator("[data-calendar-day]:visible")).toHaveCount(7);
   if (testInfo.project.name === "calendar-desktop") {
     await expect(page.getByRole("region", { name: "週カレンダー" })).toBeVisible();
     const weeklyAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
-    expect(weeklyAxe.violations.map((violation) => violation.id)).toEqual([]);
+    expect(weeklyAxe.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`)).toEqual([]);
   }
   await testInfo.attach("calendar", { body: await page.screenshot({ path: testInfo.outputPath("calendar.png") }), contentType: "image/png" });
 
   await page.locator(`[data-calendar-day="${selectedDay}"]:visible`).click();
   await expect(page.getByRole("group", { name: "日を選ぶ", exact: true })).toBeVisible();
   await expect(page.locator("[data-calendar-day]:visible")).toHaveCount(7);
-  await expect(page.getByRole("heading", { name: new RegExp(`${Number(selectedDay.slice(5, 7))}月${Number(selectedDay.slice(8))}日`) })).toBeVisible();
-  const addButton = page.getByRole("button", { name: "枠を追加" });
+  await expect(page.getByRole("region", { name: new RegExp(`${Number(selectedDay.slice(5, 7))}月${Number(selectedDay.slice(8))}日`) })).toBeVisible();
+  const addButton = page.getByRole("button", { name: "開催日を追加", exact: true });
   await addButton.click();
-  let dialog = page.getByRole("dialog", { name: "枠を追加" });
+  let dialog = page.getByRole("dialog", { name: "開催日を追加" });
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(addButton).toBeFocused();
   await addButton.click();
-  dialog = page.getByRole("dialog", { name: "枠を追加" });
-  const dialogAction = await dialog.getByRole("button", { name: "追加する" }).boundingBox();
-  expect(dialogAction && dialogAction.height >= 44 && dialogAction.y + dialogAction.height <= page.viewportSize()!.height).toBe(true);
+  dialog = page.getByRole("dialog", { name: "開催日を追加" });
+  await expect.poll(async () => {
+    const dialogAction = await dialog.getByRole("button", { name: /に追加$/ }).boundingBox();
+    return Boolean(dialogAction && dialogAction.height >= 44 && dialogAction.y + dialogAction.height <= page.viewportSize()!.height);
+  }).toBe(true);
   await testInfo.attach("add-dialog", { body: await page.screenshot({ path: testInfo.outputPath("add-dialog.png") }), contentType: "image/png" });
-  await expect(dialog.getByRole("checkbox", { name: "繰り返す" })).not.toBeChecked();
+  await expect(dialog.getByRole("radio", { name: "1回だけ" })).toBeChecked();
   await expect(dialog.getByLabel("終了日")).toHaveCount(0);
-  await expect(dialog.getByLabel("日付")).toHaveValue(selectedDay);
-  await dialog.getByLabel("定員（人）").fill("7");
-  const cutoff = dialog.getByLabel("予約受付の締切（開始の何時間前）");
+  await expect(dialog.getByRole("button", { name: /^日付/ })).toContainText(`${Number(selectedDay.slice(5, 7))}月${Number(selectedDay.slice(8))}日`);
+  await dialog.locator("summary").filter({ hasText: "定員" }).click();
+  await dialog.getByLabel("定員（人）", { exact: true }).fill("7");
+  const cutoff = dialog.getByLabel("予約受付の締切（開始の何時間前）", { exact: true });
   await expect(cutoff).toHaveValue("2");
   await cutoff.fill("48");
-  await dialog.getByRole("button", { name: "追加する" }).click();
+  await dialog.getByRole("button", { name: /に追加$/ }).click();
   await expect(dialog).toHaveCount(0);
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({ action: "createRule", experienceId: "sample-experience",
@@ -100,19 +104,18 @@ test("selected weekdays can be checked, unchecked and saved", async ({ page }) =
     } else await route.fulfill({ status: 200, json: calendarData() });
   });
   await page.goto("/host/calendar");
-  await page.getByRole("button", { name: "枠を追加" }).click();
-  const dialog = page.getByRole("dialog", { name: "枠を追加" });
-  await dialog.getByRole("checkbox", { name: "繰り返す" }).check();
-  await dialog.getByRole("combobox", { name: "繰り返し", exact: true }).selectOption("SELECTED_WEEKDAYS");
+  await page.getByRole("button", { name: "開催日を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "開催日を追加" });
+  await dialog.getByRole("radio", { name: "曜日", exact: true }).press("Space");
   const monday = dialog.getByRole("checkbox", { name: "月", exact: true });
   const saturday = dialog.getByRole("checkbox", { name: "土", exact: true });
-  await monday.check();
-  await saturday.check();
-  await monday.uncheck();
+  await monday.press("Space");
+  await saturday.press("Space");
+  await monday.press("Space");
   await expect(monday).not.toBeChecked();
   await expect(saturday).toBeChecked();
   await dialog.getByLabel("終了日").fill(addDays(today(), 14));
-  await dialog.getByRole("button", { name: "追加する" }).click();
+  await dialog.getByRole("button", { name: /に追加$/ }).click();
   await expect(dialog).toHaveCount(0);
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({ rule: { recurrence: { kind: "SELECTED_WEEKDAYS", weekdays: ["SATURDAY"] } } });
@@ -125,13 +128,12 @@ test("weekend slots can be created without an end date", async ({ page }) => {
     else await route.fulfill({ status: 200, json: calendarData() });
   });
   await page.goto("/host/calendar");
-  await page.getByRole("button", { name: "枠を追加" }).click();
-  const dialog = page.getByRole("dialog", { name: "枠を追加" });
-  await dialog.getByRole("checkbox", { name: "繰り返す" }).check();
-  await dialog.getByRole("combobox", { name: "繰り返し", exact: true }).selectOption("WEEKENDS");
+  await page.getByRole("button", { name: "開催日を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "開催日を追加" });
+  await dialog.getByRole("radio", { name: "土日", exact: true }).press("Space");
   await expect(dialog.getByLabel("終了日（任意）")).toHaveValue("");
   const request = page.waitForRequest((candidate) => candidate.url().includes("/host/calendar/data") && candidate.method() === "POST");
-  await dialog.getByRole("button", { name: "追加する" }).click();
+  await dialog.getByRole("button", { name: /に追加$/ }).click();
   const { rule } = (await request).postDataJSON();
   expect(rule.recurrence).toEqual({ kind: "WEEKENDS" });
   expect(rule).not.toHaveProperty("endsOn");
@@ -151,15 +153,16 @@ test("409 keeps input; successful save followed by GET failure is not resubmitte
     else await route.fulfill({ status: 200, json: calendarData() });
   });
   await page.goto("/host/calendar");
-  await page.getByRole("button", { name: "枠を追加" }).click();
-  const dialog = page.getByRole("dialog", { name: "枠を追加" });
-  await dialog.getByLabel("定員（人）").fill("9");
-  await dialog.getByRole("button", { name: "追加する" }).click();
+  await page.getByRole("button", { name: "開催日を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "開催日を追加" });
+  await dialog.locator("summary").filter({ hasText: "定員" }).click();
+  await dialog.getByLabel("定員（人）", { exact: true }).fill("9");
+  await dialog.getByRole("button", { name: /に追加$/ }).click();
   await expect(dialog.getByRole("alert")).toContainText("入力は残っています");
-  await expect(dialog.getByLabel("定員（人）")).toHaveValue("9");
+  await expect(dialog.getByLabel("定員（人）", { exact: true })).toHaveValue("9");
   await dialog.getByRole("button", { name: "再読込" }).click();
-  await expect(dialog.getByRole("button", { name: "追加する" })).toBeEnabled();
-  await dialog.getByRole("button", { name: "追加する" }).click();
+  await expect(dialog.getByRole("button", { name: /に追加$/ })).toBeEnabled();
+  await dialog.getByRole("button", { name: /に追加$/ }).click();
   await expect(page.getByRole("status")).toContainText("保存済み・表示を更新できません");
   expect(posts).toHaveLength(2);
   expect(posts[1]?.commandId).not.toBe(posts[0]?.commandId);
@@ -177,16 +180,17 @@ test("an unknown create result retries the exact immutable command", async ({ pa
     else await route.fulfill({ status: 201, json: { id: "new", version: 1 } });
   });
   await page.goto("/host/calendar");
-  await page.getByRole("button", { name: "枠を追加" }).click();
-  const dialog = page.getByRole("dialog", { name: "枠を追加" });
-  await dialog.getByLabel("定員（人）").fill("8");
-  await dialog.getByRole("button", { name: "追加する" }).click();
+  await page.getByRole("button", { name: "開催日を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "開催日を追加" });
+  await dialog.locator("summary").filter({ hasText: "定員" }).click();
+  await dialog.getByLabel("定員（人）", { exact: true }).fill("8");
+  await dialog.getByRole("button", { name: /に追加$/ }).click();
   await expect(dialog.getByRole("alert")).toContainText("保存結果を確認できません");
-  await expect(dialog.getByRole("button", { name: "追加する" })).toBeDisabled();
-  await expect(dialog.getByLabel("定員（人）")).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: /に追加$/ })).toBeDisabled();
+  await expect(dialog.getByLabel("定員（人）", { exact: true })).toBeDisabled();
   await dialog.getByRole("button", { name: "同じ内容で再送" }).click();
   await expect(dialog.getByRole("link", { name: "ログイン", exact: true })).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "追加する" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: /に追加$/ })).toBeDisabled();
   await dialog.getByRole("button", { name: "同じ内容で再送" }).click();
   await expect(dialog).toHaveCount(0);
   expect(requests).toHaveLength(3);
@@ -194,7 +198,7 @@ test("an unknown create result retries the exact immutable command", async ({ pa
   expect(requests[2]).toEqual(requests[0]);
 });
 
-test("OWNER resource Google settings stay compact and retry the exact unknown command", async ({ page }, testInfo) => {
+test("OWNER resource Google settings stay compact and retry the exact unknown command", async ({ page }) => {
   await signIn(page);
   await stubCalendar(page, (route) => route.fulfill({ status: 200, json: {
     ...calendarData(), google: { connected: true, canManage: true, blockingEnabled: true, syncStatus: "FRESH", resourceSettingsEnabled: true, resourceBlockingEnabled: true },
@@ -213,7 +217,8 @@ test("OWNER resource Google settings stay compact and retry the exact unknown co
     else await route.fulfill({ status: 201, json: { resourceId: "room-a", version: 1 } });
   });
   await page.goto("/host/calendar");
-  await page.getByText("Google カレンダー", { exact: true }).click();
+  await page.route("**/host/calendar/google/busy-calendar**", (route) => route.fulfill({ status: 200, json: { selectedCalendarId: "own", calendars: [{ id: "own", name: "自分", primary: true }] } }));
+  await page.getByRole("button", { name: /^Google カレンダー、/ }).click();
   await expect(page.getByText("会場・茶室", { exact: true })).toBeVisible();
   const resourceAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
   expect(resourceAxe.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`)).toEqual([]);
@@ -232,7 +237,6 @@ test("OWNER resource Google settings stay compact and retry the exact unknown co
   expect(writes[1]).toEqual(writes[0]);
   expect(writes[2]).toEqual(writes[0]);
   expect(Object.keys(writes[0]!).sort()).toEqual(["calendarId", "commandId", "enabled", "expectedVersion", "providerId", "resourceId"]);
-  expect(["calendar-mobile-320", "calendar-mobile-360", "calendar-desktop"]).toContain(testInfo.project.name);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
 });
 
@@ -258,7 +262,8 @@ test("resource Google load retry and 409 reread keep fields fixed until current 
     await route.fulfill({ status: 409, json: { error: "conflict" } });
   });
   await page.goto("/host/calendar");
-  await page.getByText("Google カレンダー", { exact: true }).click();
+  await page.route("**/host/calendar/google/busy-calendar**", (route) => route.fulfill({ status: 200, json: { selectedCalendarId: "own", calendars: [{ id: "own", name: "自分", primary: true }] } }));
+  await page.getByRole("button", { name: /^Google カレンダー、/ }).click();
   await expect(page.getByRole("status")).toContainText("設定を読み込めませんでした");
   await page.getByRole("button", { name: "再読込" }).click();
   await expect(page.getByText("会場・茶室", { exact: true })).toBeVisible();
@@ -297,15 +302,15 @@ test("an OWNER can disable cached resource blocking after disconnect", async ({ 
     await route.fulfill({ status: 200, json: { resourceId: "room-a", version: 2 } });
   });
   await page.goto("/host/calendar");
-  await page.getByText("Google カレンダー", { exact: true }).click();
+  await page.route("**/host/calendar/google/busy-calendar**", (route) => route.fulfill({ status: 200, json: { selectedCalendarId: "own", calendars: [{ id: "own", name: "自分", primary: true }] } }));
+  await page.getByRole("button", { name: /^Google カレンダー、/ }).click();
   await page.getByRole("button", { name: "接続を切る" }).click();
   const dialog = page.getByRole("dialog", { name: "接続を切りますか？" });
   await expect(dialog).toContainText("再接続または「使わない」");
   await dialog.getByRole("button", { name: "接続を切る" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: /^保存しました$/ })).toBeVisible();
-  await page.locator("summary").filter({ hasText: "Google カレンダー" }).click();
-  await expect(page.getByRole("link", { name: "Google カレンダーをつなぐ" })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Google カレンダー", exact: true }).getByRole("status").filter({ hasText: /^保存しました$/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Google でつなぐ" })).toBeVisible();
   await page.getByRole("checkbox", { name: "使う" }).uncheck();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   // The disconnect's 保存しました may still be on screen: wait for this save's own status.
@@ -327,16 +332,16 @@ test("channel labels never turn old observations into a successful reflection", 
   await stubChannels(page, (route) => route.fulfill({ status: 200, json: { channels: [{ occurrenceId: occurrence().id, site: "Synthetic OTA", desired: "CLOSED", observed: "CLOSED", label: "PENDING", lastVerifiedAtUtc: "2099-01-01T00:00:00.000Z" }] } }));
   await page.goto("/host/calendar");
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  let dialog = page.getByRole("dialog", { name: "合成の料理体験" });
-  await expect(dialog.locator("summary").filter({ hasText: "掲載先" }).getByText("反映待ち", { exact: true })).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("反映待ち", { exact: true })).toBeVisible();
   await expect(dialog.getByText("反映済み", { exact: true })).toHaveCount(0);
   await dialog.getByText("掲載先", { exact: true }).click();
   await expect(dialog.getByText("Synthetic OTA", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "受付を休止" }).click();
-  await expect(page.getByRole("status")).toContainText("保存しました");
-  await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  dialog = page.getByRole("dialog", { name: "合成の料理体験" });
-  await expect(dialog.locator("summary").filter({ hasText: "掲載先" }).getByText("反映待ち", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "詳細へ戻る" }).click();
+  await dialog.getByRole("switch", { name: "予約受付" }).click();
+  await expect(dialog.getByRole("status")).toContainText("受付を休止しました");
+  await expect(dialog.getByRole("switch", { name: "予約受付" })).not.toBeChecked();
+  await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("反映待ち", { exact: true })).toBeVisible();
 });
 
 test("Airbnb propagation shows checking until the exact occurrence is synced", async ({ page }) => {
@@ -348,16 +353,15 @@ test("Airbnb propagation shows checking until the exact occurrence is synced", a
   ] } }));
   await page.goto("/host/calendar");
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  let dialog = page.getByRole("dialog", { name: "合成の料理体験" });
-  await expect(dialog.locator("summary").filter({ hasText: "掲載先" }).getByText("確認中", { exact: true })).toBeVisible();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("確認中", { exact: true })).toBeVisible();
   await expect(dialog.getByText("反映済み", { exact: true })).toHaveCount(0);
   await dialog.getByText("掲載先", { exact: true }).click();
   await expect(dialog.getByText("Airbnb", { exact: true })).toBeVisible();
   label = "SYNCED";
   await page.reload();
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  dialog = page.getByRole("dialog", { name: "合成の料理体験" });
-  await expect(dialog.locator("summary").filter({ hasText: "掲載先" }).getByText("反映済み", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("反映済み", { exact: true })).toBeVisible();
 });
 
 test("saving invalidates a previously synced channel until the new read finishes", async ({ page }) => {
@@ -378,17 +382,16 @@ test("saving invalidates a previously synced channel until the new read finishes
   });
   await page.goto("/host/calendar");
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  let dialog = page.getByRole("dialog", { name: "合成の料理体験" });
-  await expect(dialog.locator("summary").getByText("反映済み", { exact: true })).toBeVisible();
-  await dialog.getByRole("button", { name: "受付を休止" }).click();
-  await expect(page.getByRole("status")).toContainText("保存しました");
-  await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  dialog = page.getByRole("dialog", { name: "合成の料理体験" });
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("反映済み", { exact: true })).toBeVisible();
+  await dialog.getByRole("switch", { name: "予約受付" }).click();
+  await expect(dialog.getByRole("status")).toContainText("受付を休止しました");
+  await expect(dialog.getByRole("switch", { name: "予約受付" })).not.toBeChecked();
   await expect.poll(() => readsAfterSave).toBeGreaterThan(0);
   await expect(dialog.getByText("反映済み", { exact: true })).toHaveCount(0);
-  await expect(dialog.locator("summary").getByText("確認中", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("確認中", { exact: true })).toBeVisible();
   release();
-  await expect(dialog.locator("summary").getByText("反映待ち", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("反映待ち", { exact: true })).toBeVisible();
 });
 
 test("channel read failures are a check-needed state, not an empty success", async ({ page }) => {
@@ -396,6 +399,7 @@ test("channel read failures are a check-needed state, not an empty success", asy
   await stubCalendar(page, (route) => route.fulfill({ status: 200, json: calendarData() }));
   await stubChannels(page, (route) => route.fulfill({ status: 503, json: { error: "runtime_unavailable" } }));
   await page.goto("/host/calendar");
+  await expect(page.getByRole("alert").filter({ hasText: "掲載先を確認できません" })).toHaveCount(1);
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
   const dialog = page.getByRole("dialog", { name: "合成の料理体験" });
   await expect(dialog.getByText("要確認", { exact: true })).toBeVisible();
@@ -410,7 +414,7 @@ test("preview and VIEWER cannot mutate", async ({ page }) => {
     else await route.fulfill({ status: 200, json: calendarData(occurrence(), false, true) });
   });
   await page.goto("/host/calendar");
-  await expect(page.getByRole("button", { name: "枠を追加" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "開催日を追加", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
   const dialog = page.getByRole("dialog", { name: "合成の料理体験" });
   await expect(dialog).toContainText("このカレンダーは変更できません");
@@ -428,10 +432,10 @@ test("a failed week read never exposes the previous range for editing", async ({
   await page.goto("/host/calendar");
   await expect(page.getByRole("button", { name: /合成の料理体験/ })).toBeVisible();
   failRead = true;
-  await page.getByRole("button", { name: "次の週" }).click();
+  await page.getByRole("button", { name: "次の週" }).press("Enter");
   await expect(page.getByRole("main").getByRole("alert")).toContainText("準備しています");
   await expect(page.getByText("合成の料理体験", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "枠を追加" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "開催日を追加", exact: true })).toBeDisabled();
   failRead = false;
   await page.getByRole("button", { name: "再読込" }).click();
   if (page.viewportSize()!.width >= 1024) await expect(page.getByRole("region", { name: "週カレンダー" })).toBeVisible();
@@ -461,10 +465,9 @@ test("an aborted old week response cannot replace the current week", async ({ pa
   });
   await page.goto("/host/calendar");
   await expect(page.getByRole("button", { name: /現在の週の体験/ })).toBeVisible();
-  await page.getByRole("button", { name: "次の週" }).click();
+  await page.getByRole("button", { name: "次の週" }).press("Enter");
   await expect.poll(() => nextRequested).toBe(true);
-  await page.getByRole("button", { name: "前の週" }).click();
-  await page.getByRole("button", { name: "今日", exact: true }).click();
+  await page.getByRole("button", { name: "前の週" }).press("Enter");
   await expect(page.getByRole("button", { name: /現在の週の体験/ })).toBeVisible();
   release();
   await expect.poll(() => delayedFinished).toBe(true);
@@ -496,19 +499,19 @@ test("a moved occurrence keeps its time through pause and reopen", async ({ page
   });
   await page.goto("/host/calendar");
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  let dialog = page.getByRole("dialog", { name: "合成の料理体験" });
-  await dialog.locator("summary").filter({ hasText: "日時を変更" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "日時を変更" }).click();
   await dialog.getByLabel("日付").fill(movedDay);
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  dialog = page.getByRole("dialog", { name: "合成の料理体験" });
   await expect(dialog).toContainText("10:00–11:00");
-  await dialog.getByRole("button", { name: "受付を休止" }).click();
-  await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  dialog = page.getByRole("dialog", { name: "合成の料理体験" });
+  await dialog.getByRole("switch", { name: "予約受付" }).click();
+  await expect(dialog.getByRole("switch", { name: "予約受付" })).not.toBeChecked();
   await expect(dialog).toContainText("10:00–11:00");
-  await dialog.getByRole("button", { name: "受付を再開" }).click();
-  await expect(page.getByRole("button", { name: /合成の料理体験/ })).toContainText("受付中");
+  await dialog.getByRole("switch", { name: "予約受付" }).click();
+  await expect(dialog.getByRole("switch", { name: "予約受付" })).toBeChecked();
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await expect(page.getByRole("button", { name: /合成の料理体験.*受付中/ })).toBeVisible();
   expect(actions).toEqual(["rescheduleOccurrence", "setSalesState", "setSalesState"]);
 });
 
@@ -553,9 +556,11 @@ test("operator calendar omits private counts and Google controls while keeping a
   const dialog = page.getByRole("dialog", { name: "合成の料理体験" });
   await expect(dialog.getByRole("button", { name: "日時を変更" })).toHaveCount(0);
   await expect(dialog.getByText(/定員|名|人/)).toHaveCount(0);
-  await dialog.getByRole("button", { name: "受付を休止" }).click();
-  await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  await page.getByRole("button", { name: "受付を再開" }).click();
+  const toggle = dialog.getByRole("switch", { name: "予約受付" });
+  await toggle.click();
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
   expect(actions.map((item) => item.desiredState)).toEqual(["CLOSED", "OPEN"]);
 });
 
@@ -596,4 +601,136 @@ test("short adjacent slots keep separate clickable lanes", async ({ page }, test
   expect(boxA.x + boxA.width <= boxB.x || boxB.x + boxB.width <= boxA.x || boxA.y + boxA.height <= boxB.y || boxB.y + boxB.height <= boxA.y).toBe(true);
   await a.click();
   await expect(page.getByRole("dialog", { name: "短い枠A" })).toBeVisible();
+});
+
+test("the current week fits on a phone, groups overlaps, and opens add from a free time", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "calendar-mobile-360", "Runs at 390×844 on the touch project");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  const own = occurrence();
+  const second = { ...own, id: "second-occurrence", experienceId: "second", experienceTitle: "合成のお茶体験" };
+  const experiences = [...calendarData().experiences, { id: "second", title: second.experienceTitle }, { id: "third", title: "合成の工芸体験" }];
+  const futureDay = addDays(today(), 7);
+  await stubCalendar(page, async (route) => {
+    const request = route.request();
+    if (request.method() === "POST") { await route.fulfill({ status: 201, json: { id: "new", version: 1 } }); return; }
+    const from = new URL(request.url()).searchParams.get("fromDate");
+    await route.fulfill({ status: 200, json: { ...calendarData(), experiences, occurrences: from === startOfWeek(today()) ? [own, second] : [] } });
+  });
+  await page.goto("/host/calendar");
+  await expect(page.getByRole("button", { name: /2件の日表示/ })).toBeVisible();
+  const scroll = page.locator("[data-calendar-scroll]");
+  await expect.poll(() => scroll.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
+  await page.getByRole("button", { name: /2件の日表示/ }).click();
+  await expect(page.getByRole("button", { name: /合成の料理体験/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /合成のお茶体験/ })).toBeVisible();
+  await page.getByRole("button", { name: "週", exact: true }).click();
+  await page.getByRole("button", { name: "次の週", exact: true }).press("Enter");
+  const cell = page.locator(`[data-calendar-cell="${futureDay}T18:00"]`);
+  await cell.tap();
+  await expect(cell).toContainText("18:00");
+  await cell.tap();
+  const dialog = page.getByRole("dialog", { name: "開催日を追加" });
+  await expect(dialog.getByLabel("開始", { exact: true })).toHaveValue("18:00");
+  const post = page.waitForRequest((request) => request.method() === "POST" && request.url().includes("/host/calendar/data"));
+  await dialog.getByRole("button", { name: /に追加$/ }).click();
+  expect((await post).postDataJSON().rule).toMatchObject({ startsOn: futureDay, localStartTime: "18:00" });
+  await expect(page.getByText("追加しました", { exact: true })).toBeVisible();
+});
+
+test("month dates are read separately and narrow or wide toolbars fit three experiences", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "calendar-desktop", "Exercises all requested CSS widths in one project");
+  await signIn(page);
+  const dates: number[] = [];
+  const experiences = [...calendarData().experiences, { id: "second", title: "合成の茶会体験" }, { id: "third", title: "合成の工芸体験" }];
+  await stubCalendar(page, async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    dates.push(Math.round((Date.parse(params.get("toDate")!) - Date.parse(params.get("fromDate")!)) / 86_400_000));
+    await route.fulfill({ status: 200, json: { ...calendarData(), experiences } });
+  });
+  await page.goto("/host/calendar?providerId=sample-provider-kitchen&experience=sample-experience");
+  const filter = page.getByRole("button", { name: "絞り込み中" });
+  await expect(filter).toBeVisible();
+  for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    const add = await page.getByRole("button", { name: "開催日を追加", exact: true }).boundingBox();
+    const link = await page.getByRole("button", { name: /^Google カレンダー、/ }).boundingBox();
+    expect(add!.x + add!.width).toBeLessThanOrEqual(width);
+    expect(add!.y).toBe(link!.y);
+  }
+  expect(dates).toContain(6);
+  expect(dates.every((span) => span === 6)).toBe(true);
+  const weeklyReads = dates.length;
+  const month = page.getByRole("button", { name: /^\d{1,2}月$/ });
+  await month.click();
+  const picker = page.getByRole("dialog", { name: "月のカレンダー" });
+  await expect(picker.locator("[data-month-day]")).toHaveCount(42);
+  await expect(picker.locator(`[data-month-day="${today()}"]`)).toHaveAccessibleName(/開催あり/);
+  expect(dates.slice(weeklyReads)).toContain(41);
+  expect(dates.slice(weeklyReads).every((span) => span === 41)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(month).toBeFocused();
+});
+
+test("sales changes keep the current switch until accepted and undo uses the reread version", async ({ page }) => {
+  await signIn(page);
+  let paused = false;
+  let allow!: () => void;
+  const firstWrite = new Promise<void>((resolve) => { allow = resolve; });
+  const writes: Record<string, unknown>[] = [];
+  await stubCalendar(page, async (route) => {
+    if (route.request().method() === "GET") {
+      const item = occurrence(today(), paused ? "CLOSED" : "OPEN");
+      await route.fulfill({ status: 200, json: calendarData({ ...item, ...(paused ? { salesStateVersion: 1 as const } : {}) }) });
+      return;
+    }
+    const body = route.request().postDataJSON();
+    writes.push(body);
+    if (writes.length === 1) {
+      await firstWrite;
+      await route.fulfill({ status: 400, json: { error: "invalid_input" } });
+      return;
+    }
+    paused = body.desiredState === "CLOSED";
+    await route.fulfill({ status: 200, json: { occurrenceId: occurrence().id, version: 77 } });
+  });
+  await page.goto("/host/calendar");
+  const slot = page.getByRole("button", { name: /合成の料理体験/ });
+  await slot.press("Enter");
+  const dialog = page.getByRole("dialog");
+  const toggle = dialog.getByRole("switch", { name: "予約受付" });
+  await toggle.press("Space");
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeDisabled();
+  allow();
+  await expect(dialog.getByRole("alert")).toContainText("入力を確認してください");
+  await expect(toggle).toBeChecked();
+  await toggle.press("Space");
+  await expect(toggle).not.toBeChecked();
+  const undo = dialog.getByRole("button", { name: "元に戻す" });
+  await expect(undo).toBeEnabled();
+  await undo.press("Enter");
+  await expect(toggle).toBeChecked();
+  expect(writes.map(({ desiredState, expectedVersion }) => ({ desiredState, expectedVersion }))).toEqual([
+    { desiredState: "CLOSED", expectedVersion: null },
+    { desiredState: "CLOSED", expectedVersion: null },
+    { desiredState: "OPEN", expectedVersion: 1 },
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(slot).toBeFocused();
+});
+
+test("a period beyond Google coverage is marked unconfirmed and stays connected", async ({ page }) => {
+  await signIn(page);
+  await stubCalendar(page, (route) => route.fulfill({ status: 200, json: {
+    ...calendarData(), google: { connected: true, canManage: false, blockingEnabled: true, syncStatus: "STALE" },
+  } }));
+  await page.goto("/host/calendar");
+  await expect(page.getByText("この期間の予定はまだ確認できていません", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Google カレンダー、要確認" }).click();
+  const sheet = page.getByRole("dialog", { name: "Google カレンダー" });
+  await expect(sheet.getByText("要確認")).toBeVisible();
+  await expect(sheet.getByText(/切断|未接続/)).toHaveCount(0);
+  await expect(sheet.getByRole("button", { name: "いま確認する" })).toHaveCount(0);
 });

@@ -94,10 +94,12 @@ function errorFor(status: number): UiError {
 }
 
 export function HostAirbnbGoogleSetup({
-  providerId, productId, occurrenceId, canManage, onBusyChange,
+  providerId, productId, occurrenceId, canManage, onBusyChange, panelOpen, onPanelOpen,
 }: {
   providerId: string; productId: string; occurrenceId: string; canManage: boolean;
   onBusyChange?: (busy: boolean) => void;
+  panelOpen: boolean;
+  onPanelOpen: () => void;
 }) {
   const [options, setOptions] = useState<Options | null>(null);
   const [optionsKey, setOptionsKey] = useState("");
@@ -315,8 +317,13 @@ export function HostAirbnbGoogleSetup({
   };
   const airbnbUrl = candidate ? `https://www.airbnb.jp/multicalendar/experiences-and-services/${candidate.localDate}/week` : "";
 
-  return <details className="group border-t border-line pt-1">
-    <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 text-sm font-bold"><span>Airbnb連携</span><span className="flex items-center gap-2"><StatusPill status={{ label, tone }} /><HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" /></span></summary>
+  if (!panelOpen) return <button type="button" onClick={onPanelOpen} aria-label="Airbnb連携" data-calendar-pane="airbnb"
+    className="flex min-h-12 w-full items-center justify-between gap-2 border-t border-line text-left text-sm font-bold">
+    <span>Airbnb連携</span><span className="flex items-center gap-2"><StatusPill status={{ label, tone }} /><HostIcon name="chevronRight" className="size-4 text-muted" /></span>
+  </button>;
+
+  return <div>
+    <StatusPill status={{ label, tone }} />
     <div className="grid min-w-0 gap-3 pb-2 pt-2 text-sm">
       {currentOptions && currentOptions.candidates.length > 1 ? <label className="grid gap-1 font-bold">アカウント<select aria-label="アカウント" disabled={busy || reading} value={selectedId} onChange={(event) => selectCandidate(event.currentTarget.value)} className="min-h-11 min-w-0 rounded-[10px] border border-line-strong bg-canvas px-3">{currentOptions.candidates.map((item) => <option key={item.listingId} value={item.listingId}>{item.accountDisplayName}</option>)}</select></label> : candidate ? <strong>{candidate.accountDisplayName}</strong> : null}
       {setup?.calendarName && setup.state === "READY_FOR_CONNECTION" ? <span className="font-bold [overflow-wrap:anywhere]">{setup.calendarName}</span> : null}
@@ -339,5 +346,5 @@ export function HostAirbnbGoogleSetup({
         <button type="button" disabled={busy || !confirmed} onClick={activate} className={consoleButtonClass("primary", "lg", "w-full disabled:opacity-50")}>連携を開始</button>
       </div> : null}
     </div>
-  </details>;
+  </div>;
 }

@@ -873,7 +873,7 @@ export class ExperienceStore {
       `SELECT ${RULE_COLUMNS}
          FROM schedule_rules r
         WHERE r.provider_id=$1 AND r.product_id=$2
-        ORDER BY r.id`,
+        ORDER BY r.created_at DESC, r.id`,
       [providerId, productId],
     );
     const views: ScheduleView[] = [];

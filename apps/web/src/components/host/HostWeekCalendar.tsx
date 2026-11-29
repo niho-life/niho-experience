@@ -1,90 +1,246 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type TouchEvent } from "react";
 import type { HostCalendarData } from "@/experience/calendar-contract";
-import { availabilityLabel, calendarTimeRange, dateLabel, intervalForDay, minutesLabel, overlapLayout, timeLabel } from "./calendar-ui";
+import { availabilityLabel, calendarTimeRange, dateLabel, intervalForDay, minutesLabel, overlapLayout, timeLabel, WEEKDAY_LABELS, type DayInterval } from "./calendar-ui";
+import { HostIcon } from "./HostIcon";
 
-type OccurrenceItem = HostCalendarData["occurrences"][number];
-type BusyItem = HostCalendarData["busyIntervals"][number];
+type Occurrence = HostCalendarData["occurrences"][number];
+type BusyInterval = HostCalendarData["busyIntervals"][number];
+const HIT_HEIGHT = 44;
+const HATCH = "[background-image:repeating-linear-gradient(135deg,transparent,transparent_5px,var(--color-line)_5px,var(--color-line)_6px)]";
 
 const PRODUCT_TONES = [
-  "border-moss bg-leaf-pale text-moss",
-  "border-info bg-info-pale text-info",
-  "border-warn bg-warn-pale text-warn",
-  "border-ink-soft bg-sand text-ink-soft",
-  "border-danger bg-danger-pale text-danger",
+  { outline: "border-moss text-moss", pale: "bg-leaf-pale", solid: "bg-moss" },
+  { outline: "border-info text-info", pale: "bg-info-pale", solid: "bg-info" },
+  { outline: "border-warn text-warn", pale: "bg-warn-pale", solid: "bg-warn" },
+  { outline: "border-ink-soft text-ink-soft", pale: "bg-sand", solid: "bg-ink-soft" },
+  { outline: "border-danger text-danger", pale: "bg-danger-pale", solid: "bg-danger" },
 ] as const;
 
-export function productTone(index: number): string {
+export function productTone(index: number) {
   return PRODUCT_TONES[index % PRODUCT_TONES.length]!;
 }
 
-interface TimedItem {
+interface CalendarSlot extends DayInterval {
   readonly id: string;
-  readonly interval: { readonly startMinutes: number; readonly endMinutes: number };
-  readonly occurrence?: OccurrenceItem;
-  readonly busy?: BusyItem;
+  readonly item: Occurrence;
 }
 
-function itemsForDay(day: string, occurrences: readonly OccurrenceItem[], busyIntervals: readonly BusyItem[]): TimedItem[] {
-  const items: TimedItem[] = [];
-  for (const occurrence of occurrences) {
-    const interval = intervalForDay(occurrence.startUtc, occurrence.endUtc, day);
-    if (interval) items.push({ id: `occurrence:${occurrence.id}`, interval, occurrence });
-  }
-  busyIntervals.forEach((busy, index) => {
-    const interval = intervalForDay(busy.startUtc, busy.endUtc, day);
-    if (interval) items.push({ id: `busy:${index}:${busy.startUtc}:${busy.endUtc}`, interval, busy });
+function slotsForDay(day: string, occurrences: readonly Occurrence[]): CalendarSlot[] {
+  return occurrences.flatMap((item) => {
+    const interval = intervalForDay(item.startUtc, item.endUtc, day);
+    return interval ? [{ ...interval, id: item.id, item }] : [];
   });
-  return items;
 }
 
-export function HostWeekCalendar({ days, today, occurrences, busyIntervals, productIndexes, onOpen, onSelectDay }: {
+function slotGroups(slots: readonly CalendarSlot[], minMinutes: number): CalendarSlot[][] {
+  const groups: CalendarSlot[][] = [];
+  let groupEnd = -1;
+  for (const slot of [...slots].sort((a, b) => a.startMinutes - b.startMinutes || a.endMinutes - b.endMinutes)) {
+    if (slot.startMinutes >= groupEnd) groups.push([]);
+    groups.at(-1)!.push(slot);
+    groupEnd = Math.max(groupEnd, slot.endMinutes, slot.startMinutes + minMinutes);
+  }
+  return groups;
+}
+
+function slotStyle(item: Occurrence, index: number) {
+  const tone = productTone(index);
+  switch (item.availabilityReason) {
+    case "AVAILABLE": return `${tone.outline} ${(item.confirmedSeats ?? 0) > 0 || (item.heldSeats ?? 0) > 0 ? tone.pale : "bg-canvas"}`;
+    case "INSUFFICIENT_CAPACITY":
+    case "GROUP_RESERVED": return `${tone.outline} ${tone.solid} !text-white`;
+    case "MANUALLY_CLOSED":
+    case "RESOURCE_INACTIVE": return "border-dashed border-line-strong bg-sand text-ink-soft";
+    case "BOOKING_CUTOFF_REACHED": return "border-line-strong bg-canvas text-muted";
+    case "GOOGLE_BUSY":
+    case "RESOURCE_BUSY":
+    case "RESOURCE_GOOGLE_BUSY": return `${tone.outline} bg-sand ${HATCH}`;
+    default: return "border-warn bg-warn-pale text-warn";
+  }
+}
+
+const SLOT_CLASS = "absolute z-[2] flex min-w-0 flex-col justify-center overflow-hidden rounded-md border-[1.5px] px-px text-left text-[0.6875rem] leading-tight font-extrabold tabular-nums hover:brightness-[0.96] focus-visible:z-10 md:rounded-lg md:px-2 md:text-xs";
+
+export function HostWeekCalendar({ days, selectedDay, view, today, occurrences, busyIntervals, productIndexes, warnedIds, showAdd, canAdd, onAdd, onOpen, onMove, onSelectDay }: {
   days: readonly string[];
+  selectedDay: string;
+  view: "week" | "day";
   today: string;
-  occurrences: readonly OccurrenceItem[];
-  busyIntervals: readonly BusyItem[];
+  occurrences: readonly Occurrence[];
+  busyIntervals: readonly BusyInterval[];
   productIndexes: ReadonlyMap<string, number>;
-  onOpen: (item: OccurrenceItem) => void;
+  warnedIds: ReadonlySet<string>;
+  showAdd: boolean;
+  canAdd: boolean;
+  onAdd: (day: string, time: string, anchor: HTMLElement) => void;
+  onOpen: (item: Occurrence, anchor: HTMLElement) => void;
+  onMove: (direction: -1 | 1) => void;
   onSelectDay: (day: string) => void;
 }) {
-  const dayItems = useMemo(() => new Map(days.map((day) => [day, itemsForDay(day, occurrences, busyIntervals)])), [busyIntervals, days, occurrences]);
-  const range = useMemo(() => calendarTimeRange([...dayItems.values()].flatMap((items) => items.map((item) => item.interval))), [dayItems]);
-  const hourHeight = 54;
-  const totalHeight = ((range.endMinutes - range.startMinutes) / 60) * hourHeight;
+  const scroll = useRef<HTMLDivElement>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const lastSwipe = useRef(0);
+  const [hourHeight, setHourHeight] = useState(48);
+  const [now, setNow] = useState<Date | null>(null);
+  const [activeCell, setActiveCell] = useState<{ day: string; minutes: number; mode: "hover" | "press" } | null>(null);
+  const isWeek = view === "week";
+  const viewDays = useMemo(() => isWeek ? days : [selectedDay], [days, isWeek, selectedDay]);
+  const calendar = useMemo(() => viewDays.map((day) => ({
+    day,
+    slots: slotsForDay(day, occurrences),
+    busy: busyIntervals.flatMap((item) => {
+      const interval = intervalForDay(item.startUtc, item.endUtc, day);
+      return interval ? [interval] : [];
+    }),
+  })), [busyIntervals, occurrences, viewDays]);
+  const range = calendarTimeRange(calendar.flatMap(({ slots, busy }) => [...slots, ...busy]));
+  const top = (minutes: number) => ((minutes - range.startMinutes) / 60) * hourHeight;
+  const height = (slot: DayInterval) => Math.max(HIT_HEIGHT, top(slot.endMinutes) - top(slot.startMinutes) - 2);
+  const lastSlotEdge = Math.max(0, ...calendar.flatMap(({ slots }) => slots.map((slot) => top(slot.startMinutes) + height(slot))));
+  const gridHeight = Math.max(top(range.endMinutes) + 10, lastSlotEdge);
   const hours = Array.from({ length: (range.endMinutes - range.startMinutes) / 60 + 1 }, (_, index) => range.startMinutes + index * 60);
+  const halfHours = Array.from({ length: (range.endMinutes - range.startMinutes) / 30 }, (_, index) => range.startMinutes + index * 30);
+  const nowLabel = now ? timeLabel(now.toISOString()) : null;
+  const nowMinutes = nowLabel ? Number(nowLabel.slice(0, 2)) * 60 + Number(nowLabel.slice(3)) : null;
 
-  return <section aria-label="週カレンダー" className="hidden min-w-0 lg:block">
-    <div className="overflow-hidden rounded-2xl border border-line bg-canvas">
-      <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))] border-b border-line">
-        <span aria-hidden="true" />
-        {days.map((day) => <button key={day} type="button" data-calendar-day={day} onClick={() => onSelectDay(day)} aria-label={`${"月火水木金土日"[days.indexOf(day)]} ${Number(day.slice(8))}、${dateLabel(day)}の日表示`} aria-current={day === today ? "date" : undefined} className={`min-h-14 border-l border-line px-1 text-center hover:bg-sand ${day === today ? "bg-leaf-pale" : ""}`}><span aria-hidden="true" className="block text-xs text-muted">{"月火水木金土日"[days.indexOf(day)]}</span><strong className={`mx-auto mt-0.5 grid size-7 place-items-center rounded-full font-sans text-sm ${day === today ? "bg-ink text-canvas" : ""}`}>{Number(day.slice(8))}</strong></button>)}
-      </div>
-      <div className="grid grid-cols-[52px_repeat(7,minmax(0,1fr))]">
-        <div aria-hidden="true" className="relative border-r border-line bg-canvas" style={{ height: totalHeight + 44 }}>
-          {hours.map((minutes) => <span key={minutes} className="absolute right-2 -translate-y-1/2 text-[0.6875rem] leading-none text-muted tabular-nums" style={{ top: ((minutes - range.startMinutes) / 60) * hourHeight }}>{minutesLabel(minutes)}</span>)}
+  useEffect(() => {
+    const element = scroll.current;
+    if (!element) return;
+    const resize = () => setHourHeight(Math.max(42, Math.floor((element.clientHeight - 20) / 12)));
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
+    const interval = window.setInterval(() => setNow(new Date()), 30_000);
+    const initial = window.setTimeout(() => setNow(new Date()), 0);
+    return () => { window.clearInterval(interval); window.clearTimeout(initial); };
+  }, []);
+
+  const stopSwipe = (event: TouchEvent) => {
+    const origin = touchStart.current;
+    const finger = event.changedTouches[0];
+    touchStart.current = null;
+    if (!origin || !finger) return;
+    const dx = finger.clientX - origin.x;
+    const dy = finger.clientY - origin.y;
+    if (Math.abs(dx) >= 48 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      lastSwipe.current = Date.now();
+      setActiveCell(null);
+      onMove(dx < 0 ? 1 : -1);
+    }
+  };
+
+  const occurrenceButton = (slot: CalendarSlot, day: string, placement: CSSProperties, className: string) => {
+    const { item } = slot;
+    const state = availabilityLabel(item.availabilityReason);
+    const warned = warnedIds.has(item.id);
+    const fullTime = `${timeLabel(item.startUtc)}–${timeLabel(item.endUtc)}`;
+    const compactState = item.availabilityReason === "AVAILABLE" && item.confirmedSeats !== undefined ? `${item.confirmedSeats}/${item.capacity}` : state;
+    return <button type="button" key={slot.id} onClick={(event) => onOpen(item, event.currentTarget)}
+      className={`${SLOT_CLASS} ${slotStyle(item, productIndexes.get(item.experienceId) ?? 0)} ${className}`} style={placement}>
+      <span className="sr-only">{dateLabel(day)}</span>
+      <span className="max-w-full whitespace-nowrap">{isWeek ? <><span className="md:hidden">{minutesLabel(slot.startMinutes)}</span><span className="hidden md:inline">{fullTime}</span></> : fullTime}</span>
+      {isWeek ? <span className="max-w-full font-bold [overflow-wrap:anywhere] md:hidden">{compactState}</span> : null}
+      <span className={`max-w-full truncate ${isWeek ? "sr-only md:not-sr-only" : "block"}`}>{item.experienceTitle}</span>
+      <span className={`max-w-full truncate ${isWeek ? "sr-only md:not-sr-only" : "block"}`}>
+        {state}{compactState !== state ? ` ・ ${compactState}` : ""}
+      </span>
+      {isWeek ? <span className="sr-only md:hidden">{fullTime}</span> : null}
+      {warned ? <>
+        <span aria-hidden="true" className="absolute top-0 right-0 grid size-3 place-items-center rounded-bl bg-warn-pale text-[0.625rem] text-warn md:size-4">!</span>
+        <span className="sr-only">掲載先の要確認</span>
+      </> : null}
+    </button>;
+  };
+
+  return <section aria-label={isWeek ? "週カレンダー" : `${dateLabel(selectedDay)}の日カレンダー`} className="flex min-h-0 min-w-0 flex-1 flex-col"
+    onTouchStart={(event) => {
+      const finger = event.touches[0];
+      touchStart.current = finger && finger.clientX >= 24 && event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null;
+    }} onTouchEnd={stopSwipe} onTouchCancel={() => { touchStart.current = null; }}
+    onClickCapture={(event) => { if (event.detail > 0 && Date.now() - lastSwipe.current < 350) { event.stopPropagation(); event.preventDefault(); } }}>
+    <div role="group" aria-label="日を選ぶ" className={`grid shrink-0 border-b border-line ${isWeek ? "grid-cols-[36px_repeat(7,minmax(0,1fr))] md:grid-cols-[62px_repeat(7,minmax(0,1fr))]" : "grid-cols-7 px-2 md:px-14"}`}>
+      {isWeek ? <span aria-hidden="true" /> : null}
+      {days.map((day, index) => <button key={day} type="button" data-calendar-day={day} onClick={() => { setActiveCell(null); onSelectDay(day); }}
+        aria-label={`${WEEKDAY_LABELS[index]} ${Number(day.slice(8))}、${dateLabel(day)}の日表示`} aria-pressed={isWeek ? undefined : day === selectedDay} aria-current={day === today ? "date" : undefined}
+        className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 hover:bg-sand md:min-h-11 md:flex-row md:gap-2 ${isWeek ? "border-l border-line" : ""}`}>
+        <span aria-hidden="true" className="text-xs text-muted">{WEEKDAY_LABELS[index]}</span>
+        <strong className={`grid size-7 place-items-center rounded-full text-base tabular-nums ${!isWeek && day === selectedDay ? "bg-ink text-canvas" : day === today ? "bg-leaf-pale text-moss" : ""}`}>{Number(day.slice(8))}</strong>
+      </button>)}
+    </div>
+    <div ref={scroll} data-calendar-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+      <div className={`grid pt-2.5 ${isWeek ? "grid-cols-[36px_repeat(7,minmax(0,1fr))] md:grid-cols-[62px_repeat(7,minmax(0,1fr))]" : "grid-cols-[50px_minmax(0,1fr)] pr-3 md:grid-cols-[62px_minmax(0,1fr)] md:pr-6"}`}>
+        <div aria-hidden="true" className="relative" style={{ height: gridHeight }}>
+          {hours.map((minutes) => <span key={minutes} className="absolute right-1 -translate-y-1/2 text-[0.6875rem] leading-none text-muted tabular-nums md:right-2 md:text-xs" style={{ top: top(minutes) }}>{minutesLabel(minutes)}</span>)}
         </div>
-        {days.map((day) => {
-          const items = dayItems.get(day) ?? [];
-          // Reserve each button's full hit area when assigning lanes, including short adjacent slots.
-          const layout = overlapLayout(items.map((item) => ({ id: item.id, ...item.interval, endMinutes: Math.max(item.interval.endMinutes, item.interval.startMinutes + (44 / hourHeight) * 60) })));
-          return <div key={day} className="relative border-r border-line last:border-r-0" style={{ height: totalHeight + 44, backgroundImage: "linear-gradient(to bottom, transparent calc(100% - 1px), var(--color-line) 1px)", backgroundSize: `100% ${hourHeight}px` }}>
-            {items.map((item) => {
-              const placement = layout.get(item.id) ?? { column: 0, columns: 1 };
-              const top = ((item.interval.startMinutes - range.startMinutes) / 60) * hourHeight;
-              const height = Math.max(44, ((item.interval.endMinutes - item.interval.startMinutes) / 60) * hourHeight - 3);
-              const left = `calc(${(placement.column / placement.columns) * 100}% + 3px)`;
-              const width = `calc(${100 / placement.columns}% - 6px)`;
-              if (item.busy) return <div key={item.id} role="note" aria-label={`${dateLabel(day)} ${minutesLabel(item.interval.startMinutes)}–${minutesLabel(item.interval.endMinutes)} 予定あり`} className="absolute z-[1] flex min-w-0 items-center justify-center overflow-hidden rounded-md border border-line-strong bg-sand px-1 text-center text-[0.6875rem] font-bold text-ink-soft [background-image:repeating-linear-gradient(135deg,transparent,transparent_4px,var(--color-line)_4px,var(--color-line)_5px)]" style={{ top, height, left, width }}><span>予定あり</span></div>;
-              const occurrence = item.occurrence!;
-              const productClass = productTone(productIndexes.get(occurrence.experienceId) ?? 0);
-              const booked = (occurrence.confirmedSeats ?? 0) > 0 || (occurrence.heldSeats ?? 0) > 0;
-              const state = booked ? "予約あり" : availabilityLabel(occurrence.availabilityReason);
-              const visibleTime = `${timeLabel(occurrence.startUtc)}${height >= 64 ? `–${timeLabel(occurrence.endUtc)}` : ""}`;
-              return <button key={item.id} type="button" onClick={() => onOpen(occurrence)} aria-label={`${visibleTime} ${state} ${occurrence.experienceTitle}、${dateLabel(day)} ${timeLabel(occurrence.startUtc)}–${timeLabel(occurrence.endUtc)}`} className={`absolute z-[2] min-w-0 overflow-hidden rounded-md border-l-[3px] p-1.5 text-left hover:brightness-[0.97] focus-visible:z-10 ${productClass} ${occurrence.status === "CLOSED" ? "border-dashed bg-sand text-ink-soft" : ""}`} style={{ top, height, left, width }}><span className="flex min-w-0 items-center justify-between gap-1 text-[0.6875rem] leading-4 font-bold"><span className="truncate tabular-nums">{visibleTime}</span><span className="shrink-0">{state}</span></span><strong className="block truncate text-xs leading-4 text-ink">{occurrence.experienceTitle}</strong></button>;
+        {calendar.map(({ day, slots, busy }) => {
+          const minMinutes = (HIT_HEIGHT / hourHeight) * 60;
+          const layout = overlapLayout(slots.map((slot) => ({ ...slot, endMinutes: Math.max(slot.endMinutes, slot.startMinutes + minMinutes) })));
+          const addSlots = showAdd ? halfHours.filter((minutes) => {
+            const time = minutesLabel(minutes);
+            const inFuture = Date.parse(`${day}T${time}:00+09:00`) > (now?.valueOf() ?? Date.now());
+            return inFuture && ![...slots, ...busy].some((slot) => slot.startMinutes < minutes + 30 && slot.endMinutes > minutes);
+          }) : [];
+          return <div key={day} className={`relative touch-pan-y border-l border-line ${day === today ? "bg-leaf-pale/50" : ""}`} style={{
+            height: gridHeight, backgroundImage: "linear-gradient(to bottom, var(--color-line) 1px, transparent 1px)", backgroundSize: `100% ${hourHeight}px`,
+          }}>
+            {addSlots.map((minutes, index) => {
+              const active = activeCell?.day === day && activeCell.minutes === minutes;
+              const time = minutesLabel(minutes);
+              const open = (event: MouseEvent<HTMLButtonElement>) => {
+                if (!canAdd) return;
+                if (active || event.detail === 0) onAdd(day, time, event.currentTarget);
+                else {
+                  setActiveCell({ day, minutes, mode: "press" });
+                  if (event.currentTarget !== document.activeElement) event.currentTarget.focus({ preventScroll: true });
+                }
+              };
+              return <button type="button" key={minutes} data-calendar-cell={`${day}T${time}`} tabIndex={index === 0 || active ? 0 : -1}
+                aria-label={`${dateLabel(day)} ${time}に開催日を追加`} aria-disabled={!canAdd} onClick={open}
+                onPointerEnter={(event) => { if (canAdd && event.pointerType === "mouse") setActiveCell({ day, minutes, mode: "hover" }); }}
+                onPointerLeave={() => { if (active && activeCell?.mode === "hover") setActiveCell(null); }}
+                onKeyDown={(event) => {
+                  if (!canAdd) return;
+                  const direction = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+                  if (!direction) return;
+                  const next = addSlots[index + direction];
+                  if (next === undefined) return;
+                  event.preventDefault();
+                  setActiveCell({ day, minutes: next, mode: "press" });
+                  event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-calendar-cell="${day}T${minutesLabel(next)}"]`)?.focus();
+                }}
+                className={`absolute inset-x-0 grid place-content-center justify-items-center rounded-md text-center text-[0.6875rem] leading-none font-extrabold tabular-nums focus-visible:z-[3] focus-visible:bg-leaf-pale ${active ? "z-[3] bg-leaf text-ink md:bg-leaf-pale md:text-moss" : ""}`}
+                style={{ top: top(minutes), height: active ? HIT_HEIGHT : hourHeight / 2 }}>
+                {active ? <><HostIcon name="plus" className="size-4" />{time}</> : null}
+              </button>;
             })}
+            {busy.map((interval, index) => <div key={index} role="note" aria-label={`${dateLabel(day)} ${minutesLabel(interval.startMinutes)}–${minutesLabel(interval.endMinutes)} 予定あり`}
+              className={`pointer-events-none absolute inset-x-0 z-[1] overflow-hidden bg-sand px-px pt-1 text-center text-[0.6875rem] leading-tight font-bold text-ink-soft md:px-2 md:text-left md:text-xs ${HATCH}`}
+              style={{ top: top(interval.startMinutes), height: top(interval.endMinutes) - top(interval.startMinutes) }}>予定あり</div>)}
+            {slots.map((slot) => {
+              const placement = layout.get(slot.id)!;
+              return occurrenceButton(slot, day, {
+                top: top(slot.startMinutes), height: height(slot),
+                left: `calc(${placement.column / placement.columns * 100}% + 2px)`,
+                width: `calc(${100 / placement.columns}% - 4px)`,
+              }, isWeek ? "hidden md:flex" : "");
+            })}
+            {isWeek ? slotGroups(slots, minMinutes).map((group) => {
+              const first = group[0]!;
+              const size = { top: top(first.startMinutes), height: Math.max(...group.map((slot) => top(slot.startMinutes) + height(slot))) - top(first.startMinutes), left: 1, right: 1 };
+              return group.length === 1 ? occurrenceButton(first, day, size, "md:hidden") :
+                <button type="button" key={first.id} aria-label={`${dateLabel(day)} ${minutesLabel(first.startMinutes)} ${group.length}件の日表示`}
+                  onClick={() => onSelectDay(day)} className={`${SLOT_CLASS} items-center border-moss bg-leaf-pale text-moss md:hidden`} style={size}>
+                  <span>{minutesLabel(first.startMinutes)}</span><span>{group.length}件</span>
+                </button>;
+            }) : null}
+            {day === today && nowMinutes !== null && nowMinutes >= range.startMinutes && nowMinutes <= range.endMinutes ?
+              <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 z-[4] border-t-2 border-ink before:absolute before:-top-1 before:-left-0.5 before:size-1.5 before:rounded-full before:bg-ink" style={{ top: top(nowMinutes) }} /> : null}
           </div>;
         })}
       </div>
     </div>
-    <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs font-bold text-muted"><span>● 受付中</span><span>● 予約あり</span><span>◇ 休止</span><span>▨ 予定あり</span></div>
   </section>;
 }
