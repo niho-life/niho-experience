@@ -6,6 +6,7 @@ import { StoreAccessDeniedError, StoreNotFoundError, StoreValidationError, type 
 import { todayInJapan } from "@/host/format";
 import { guestNeedsInterpretation } from "@/host/translate";
 import { asTranslateOwner } from "@/host/site-bookings-server";
+import { loadStandaloneTranslationSetting } from "@/host/standalone-translation-settings-server";
 import { HOST_SESSION_ENDED_TEXT } from "@/host/errors";
 import { MOCK_TODAY } from "@/host/mock/bookings";
 import { mockExperienceBookings } from "@/host/mock/experience-reservations";
@@ -140,6 +141,13 @@ export async function loadStandaloneTranslateRoomsClient(localProviderId: string
   const provider = identity.providers.find((item) => item.id === localProviderId);
   if (provider?.memberRole !== "OWNER") {
     return { ok: false as const, response: translateRoomsJson({ error: "not_found" }, 404) };
+  }
+  const setting = await loadStandaloneTranslationSetting(provider);
+  if (setting.status === "forbidden" || (setting.status === "live" && !setting.enabled)) {
+    return { ok: false as const, response: translateRoomsJson({ error: "not_found" }, 404) };
+  }
+  if (setting.status !== "live") {
+    return { ok: false as const, response: translateRoomsJson({ error: "unavailable" }, 502) };
   }
   try {
     if (current.kind === "experience") {

@@ -185,14 +185,24 @@ describe("host home", () => {
   });
 
   it("sums the month as 売上 does: sales, refunds and what is still to be paid out, without counting payouts as sales", () => {
-    const month = (label: string, sales: string, refunds: string, expected: string, confirmed: string) => ({
-      label,
-      figures: [{ label: "売上", value: sales }, { label: "返金", value: refunds }, { label: "入金予定", value: expected }, { label: "確定した予約", value: confirmed }],
+    expect(homeMonth(MOCK_KITCHEN_SALES, MOCK_SALES_PERIOD.current)).toEqual({
+      label: "10月",
+      figures: [{ label: "売上", value: "¥390,000" }, { label: "返金", value: "−¥60,000" }, { label: "入金予定", value: "¥139,500" }, { label: "確定した予約", value: "8件" }],
       note: null,
+      hasBookings: true,
     });
-    expect(homeMonth(MOCK_KITCHEN_SALES, MOCK_SALES_PERIOD.current)).toEqual(month("10月", "¥390,000", "−¥60,000", "¥139,500", "8件"));
-    expect(homeMonth(MOCK_KITCHEN_SALES, { year: 2026, month: 9 })).toEqual(month("9月", "¥225,000", "¥0", "¥0", "4件"));
-    expect(homeMonth(MOCK_KITCHEN_SALES, { year: 2026, month: 11 })).toEqual(month("11月", "¥0", "¥0", "¥0", "0件"));
+    expect(homeMonth(MOCK_KITCHEN_SALES, { year: 2026, month: 9 })).toEqual({
+      label: "9月",
+      figures: [{ label: "売上", value: "¥225,000" }, { label: "確定した予約", value: "4件" }],
+      note: null,
+      hasBookings: true,
+    });
+    expect(homeMonth(MOCK_KITCHEN_SALES, { year: 2026, month: 11 })).toEqual({
+      label: "11月", figures: [], note: null, hasBookings: false,
+    });
+    expect(homeMonth(MOCK_KITCHEN_SALES.filter((line) => line.kind === "refund"), { year: 2026, month: 10 })).toEqual({
+      label: "10月", figures: [{ label: "返金", value: "−¥60,000" }], note: null, hasBookings: false,
+    });
   });
 });
 

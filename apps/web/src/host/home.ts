@@ -58,6 +58,8 @@ export interface HomeMonth {
   figures: SalesFigure[];
   /** "このサイトで受けた予約の分" for this site's ledger (#91); null for the preview's. */
   note: string | null;
+  /** Whether this month has any bookings; the home can show a single empty line instead of zero totals. */
+  hasBookings?: boolean;
 }
 
 export function experiencePath(id: string): string {
@@ -314,14 +316,16 @@ export function homeSessions(experiences: readonly BookingExperience[], bookings
 /** The month card: 売上, 返金 and 入金予定 as 売上 (#91) sums them (payouts are not sales), and how many bookings were charged. */
 export function homeMonth(sales: readonly HostSale[], month: SalesMonth): HomeMonth {
   const summary = salesSummary(sales, month);
+  const hasBookings = summary.bookings > 0;
   return {
     label: `${month.month}月`,
     figures: [
-      { label: "売上", value: yen(summary.salesYen) },
-      { label: "返金", value: yen(-summary.refundsYen) },
-      { label: "入金予定", value: yen(summary.expectedYen) },
-      { label: "確定した予約", value: `${summary.bookings}件` },
+      ...(hasBookings ? [{ label: "売上", value: yen(summary.salesYen) }] : []),
+      ...(summary.refundsYen ? [{ label: "返金", value: yen(-summary.refundsYen) }] : []),
+      ...(hasBookings && summary.expectedYen ? [{ label: "入金予定", value: yen(summary.expectedYen) }] : []),
+      ...(hasBookings ? [{ label: "確定した予約", value: `${summary.bookings}件` }] : []),
     ],
     note: null,
+    hasBookings,
   };
 }

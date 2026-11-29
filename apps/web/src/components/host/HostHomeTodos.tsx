@@ -87,7 +87,10 @@ export function HostHomeTodos({ todos: initialTodos, providerId }: { todos: read
           ))}
         </ul>
       ) : (
-        <p className="px-4 pb-4 text-muted md:px-5">いま対応が必要なことはありません。</p>
+        <p className="flex items-start gap-2 px-4 pb-4 text-muted md:px-5">
+          <span aria-hidden="true" className="font-extrabold text-moss">✓</span>
+          <span>いま対応が必要なことはありません。</span>
+        </p>
       )}
       {asking ? <BookingDecisionDialog kind="approve" booking={asking.booking} onConfirm={() => approve(asking)} onClose={() => setAsking(null)} /> : null}
     </section>

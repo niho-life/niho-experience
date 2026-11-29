@@ -6,6 +6,20 @@ const expiresAt = "2099-11-04T02:30:00.000Z";
 const inviteExpiresAt = "2099-11-04T01:15:00.000Z";
 const invite = (role: "host" | "guest", generation = 1) => ({ inviteUrl: `https://app-stg.niho.life/t#${role === "host" ? "h" : "g"}${String(generation).padStart(2, "0")}${"x".repeat(40)}`, expiresAt: inviteExpiresAt });
 
+test.beforeEach(async ({ page }) => {
+  // This screen is opt-in now. Enable the owner's setting explicitly before testing the room flow.
+  await page.goto("/host/auth/mock-login");
+  await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
+  await page.goto(`/host/settings?providerId=${PROVIDER}`);
+  const toggle = page.getByRole("switch", { name: "予約なしで同時通訳を使う" });
+  await expect(toggle).toBeVisible();
+  if (!(await toggle.isChecked())) {
+    await toggle.click();
+    await expect(page.getByRole("status").filter({ hasText: "ホームに「通訳を開く」が出ます" })).toBeVisible();
+  }
+  await expect(toggle).toBeChecked();
+});
+
 function syntheticStandaloneRoute(page: Page, inviteExpiry: Partial<Record<"host" | "guest", string>> = {}) {
   let current: Record<string, unknown> | null = null;
   let hostGeneration = 1;
@@ -59,7 +73,7 @@ test("予約なしcreate→QR→native link→reload/current→明示再発行�
   await syntheticStandaloneRoute(page);
   await page.goto("/host/auth/mock-login");
   await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
-  await page.getByRole("link", { name: "通訳を開く" }).click();
+  await page.getByRole("link", { name: /通訳/ }).click();
   await expect(page).toHaveURL(/\/host\/translate(?:\?|$)/);
   await expect(page.getByRole("heading", { level: 1, name: "対面通訳" })).toBeVisible();
   await expect(page.getByRole("radio", { name: "日本語" })).toBeChecked();
