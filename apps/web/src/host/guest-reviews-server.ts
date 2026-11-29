@@ -12,6 +12,7 @@ import {
   type HostGuestReviewProductSummary,
 } from "@niho-experience/experience-store";
 import { guestReviewRepository } from "@/lib/experience/store-server";
+import { logExperienceReadFailure } from "@/lib/experience/store-error-logging";
 import type { HostProvider } from "@/lib/host/providers";
 import { loadHostProviders, loadHostProvidersFresh, readHostSession } from "@/lib/host/server";
 import { accessTokenUsable } from "@/lib/host/session";
@@ -142,7 +143,9 @@ export async function loadGuestReviews(provider: Pick<HostProvider, "id" | "acto
       now: actionTime(todayInJapan(now), now),
     };
   } catch (error) {
-    return error instanceof StoreAccessDeniedError ? { status: "owner-only" } : { status: "error" };
+    if (error instanceof StoreAccessDeniedError) return { status: "owner-only" };
+    logExperienceReadFailure("guest_reviews_load", error);
+    return { status: "error" };
   }
 }
 

@@ -1,12 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import type { PublicExperiencePublication, PublicHostBio, PublicMemberProfile, PublicSellerDisclosure } from "@niho-experience/experience-store";
-import type { PublicBookingTerms } from "@niho-experience/experience-store";
+import { legacyDirectConsentVersion, type PublicBookingTerms } from "@niho-experience/experience-store";
 import { config } from "@/lib/config";
 import { experiencePublicationRepository, guestBookingRepository, memberProfileRepository, providerHostBioRepository, providerSellerDisclosureRepository } from "@/lib/experience/store-server";
 
 /** Public checkout terms without the internal Experience provider/product keys. */
-export type SitePublicSaleTerms = Omit<PublicBookingTerms, "providerId" | "productId" | "salesPlan">;
+export type SitePublicSaleTerms = Omit<PublicBookingTerms, "providerId" | "productId" | "salesPlan" | "legacyDirect10"> & { readonly consentVersion?: string };
 export type SitePublicOffer = SitePublicSaleTerms["offers"][number];
 export type SitePublicExperience = {
   readonly publication: PublicExperiencePublication;
@@ -30,10 +30,11 @@ export function projectSitePublicSaleTerms(terms: PublicBookingTerms | null): Si
   // The current publication checkout has no participation-conditions manuscript to show.
   // A versioned condition cannot be agreed to until its text is part of this read model.
   if (!terms || terms.conditionsVersion !== null) return null;
-  // #741 staging gate: the page, date picker and every booking route close legacy plans together. The plan remains internal and is never
-  // serialized; historical bookings continue from their snapshots through their existing authenticated management/refund paths.
-  if (config.nihoSupportSalesEnabled && terms.salesPlan !== "INDEPENDENT_10" && terms.salesPlan !== "NIHO_SUPPORT_15") return null;
+  // #712: the already published Dinner stays on its existing Direct sale and consent when the new plans open.
+  const consentVersion = legacyDirectConsentVersion(terms, config.legacyDirectProductHash);
+  if (config.nihoSupportSalesEnabled && !consentVersion && terms.salesPlan !== "INDEPENDENT_10" && terms.salesPlan !== "NIHO_SUPPORT_15") return null;
   return {
+    ...(consentVersion ? { consentVersion } : {}),
     title: terms.title,
     currency: terms.currency,
     sellerDisplayName: terms.sellerDisplayName,

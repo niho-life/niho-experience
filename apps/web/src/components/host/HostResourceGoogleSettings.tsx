@@ -15,7 +15,7 @@ interface Feedback { message: string; action?: "retry" | "reload"; login?: boole
 const PATH = "/host/calendar/resource-google";
 const kindLabel = { VENUE: "会場", INSTRUCTOR: "講師", EQUIPMENT: "備品" } as const;
 
-export function HostResourceGoogleSettings({ providerId, connected }: { providerId: string; connected: boolean }) {
+export function HostResourceGoogleSettings({ providerId, connected, onPendingChange }: { providerId: string; connected: boolean; onPendingChange?: (pending: boolean) => void }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [pending, setPending] = useState<Pending | null>(null);
@@ -27,6 +27,7 @@ export function HostResourceGoogleSettings({ providerId, connected }: { provider
   const requestGeneration = useRef(0);
   const sendingRef = useRef(false);
   const pendingRef = useRef<Pending | null>(null);
+  useEffect(() => { onPendingChange?.(sending || pending !== null); }, [onPendingChange, pending, sending]);
 
   const load = useCallback(async (clearFeedback = true): Promise<boolean> => {
     void connected;

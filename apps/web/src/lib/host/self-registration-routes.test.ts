@@ -319,7 +319,7 @@ describe("POST /host/api/registration", () => {
     state.identities.registerHostSelf.mockResolvedValueOnce({ kind: "owner-limit-reached" });
     const limit = await post(FORM, { cookie });
     expect(limit.status).toBe(409);
-    expect(await errorOf(limit)).toEqual({ code: "OWNER_LIMIT_REACHED", limit: 3 });
+    expect(await errorOf(limit)).toEqual({ code: "OWNER_LIMIT_REACHED", limit: 30 });
 
     state.identities.registerHostSelf.mockResolvedValueOnce({ kind: "account-suspended" });
     const suspended = await post(FORM, { cookie });
@@ -388,17 +388,17 @@ describe("POST /host/api/registration", () => {
     expect((await errorOf(await post(FORM, { cookie: `${ACCOUNT_SESSION_COOKIE}=${SESSION_TOKEN}` }))).code).toBe("ACCOUNT_SUSPENDED");
   });
 
-  it("adds a second and a third host for someone who already owns hosts, and leaves the limit to the store (#709)", async () => {
+  it("adds a host for someone who already owns hosts, and leaves the limit to the store (#709)", async () => {
     state.accounts.readSession.mockResolvedValue(sessionRow());
     state.accounts.listProviderMemberships.mockResolvedValue([{ providerId: "prv_mine", displayName: "自分のホスト", memberRole: "OWNER", legacyProviderId: null }]);
     const response = await post(FORM, { cookie: `${ACCOUNT_SESSION_COOKIE}=${SESSION_TOKEN}` });
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, redirect: `/host/home?providerId=${PROVIDER}` });
     expect(state.identities.registerHostSelfForAccount).toHaveBeenCalledWith(expect.objectContaining({ hostAccountId: HOST }));
-    // The web does not count: the store's answer is the one that stops a fourth.
+    // The web does not count: the store's answer is the one that stops another registration.
     state.identities.registerHostSelfForAccount.mockResolvedValueOnce({ kind: "owner-limit-reached" });
-    const fourth = await post(FORM, { cookie: `${ACCOUNT_SESSION_COOKIE}=${SESSION_TOKEN}` });
-    expect([fourth.status, await errorOf(fourth)]).toEqual([409, { code: "OWNER_LIMIT_REACHED", limit: 3 }]);
+    const rejected = await post(FORM, { cookie: `${ACCOUNT_SESSION_COOKIE}=${SESSION_TOKEN}` });
+    expect([rejected.status, await errorOf(rejected)]).toEqual([409, { code: "OWNER_LIMIT_REACHED", limit: 30 }]);
   });
 });
 

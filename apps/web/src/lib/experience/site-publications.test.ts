@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -100,6 +101,24 @@ describe("Experience site publication selection", () => {
     }
     mocks.bookings.publicBookingTerms.mockResolvedValueOnce({ ...saleTerms, salesPlan: "MANAGED_20" });
     expect(await bookingRouteAllowedForSlug(publication.slug)).toBe(false);
+  });
+
+  it("keeps only the configured old 10% sale and its consent version in two-plan mode", async () => {
+    Object.assign(mocks.config, { nihoSupportSalesEnabled: true, legacyDirectProductHash: createHash("sha256").update(JSON.stringify([terms.providerId, terms.productId])).digest("hex") });
+    try {
+      const sale = { ...terms, currency: "JPY" as const, offers: [], legacyDirect10: true as const };
+      expect(projectSitePublicSaleTerms(sale)).toMatchObject({ consentVersion: "2026-10-01" });
+      expect(projectSitePublicSaleTerms(sale)).not.toHaveProperty("legacyDirect10");
+      expect(projectSitePublicSaleTerms({ ...sale, providerId: "another-provider" })).toBeNull();
+      expect(projectSitePublicSaleTerms({ ...sale, productId: "another-product" })).toBeNull();
+      expect(projectSitePublicSaleTerms({ ...terms, currency: "JPY", offers: [] })).toBeNull();
+      mocks.bookings.publicBookingTerms.mockResolvedValue(sale);
+      expect(await bookingRouteAllowedForSlug(publication.slug)).toBe(true);
+      mocks.publications.getPublicBySlug.mockResolvedValue({ ...publication, bookingAvailable: false });
+      expect(await bookingRouteAllowedForSlug(publication.slug)).toBe(false);
+    } finally {
+      Object.assign(mocks.config, { legacyDirectProductHash: undefined });
+    }
   });
 
   it("reads the selected member profiles in the requested language", async () => {

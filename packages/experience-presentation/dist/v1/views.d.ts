@@ -100,7 +100,6 @@ export declare function SiteHeaderV1({ primitives, copy, currentPath, labels, ex
     copy?: StaticCopyAccessorV1;
     currentPath?: string;
     labels?: {
-        brand?: string;
         experiences?: string;
         host?: string;
         help?: string;
@@ -112,13 +111,12 @@ export type FooterLinkV1 = Readonly<{
     href: string;
     label: string;
 }>;
-export declare function SiteFooterV1({ primitives, copy, previewNote, description, copyright, brandLabel, categoryLinks, categoryNavigationLabel, footerNavigationLabel, fixedLinks, links, footerExtras }: {
+export declare function SiteFooterV1({ primitives, copy, previewNote, description, copyright, categoryLinks, categoryNavigationLabel, footerNavigationLabel, fixedLinks, links, footerExtras }: {
     primitives?: Partial<PresentationPrimitivesV1>;
     copy?: StaticCopyAccessorV1;
     previewNote?: ReactNode;
     description?: string;
     copyright?: string;
-    brandLabel?: string;
     categoryLinks?: readonly FooterLinkV1[];
     categoryNavigationLabel?: string;
     footerNavigationLabel?: string;

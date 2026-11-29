@@ -179,8 +179,15 @@ describe("loadGuestReviews", () => {
   });
 
   it("says the reviews could not be read when the DB fails", async () => {
-    state.store!.listReviews!.mockRejectedValueOnce(new Error("synthetic outage"));
+    const output = vi.spyOn(console, "error").mockImplementation(() => {});
+    state.store!.listReviews!.mockRejectedValueOnce(Object.assign(new Error("guest@example.com private review"), { code: "42703" }));
     expect(await loadGuestReviews(OWNER)).toEqual({ status: "error" });
+    expect(output).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(output.mock.calls[0]![0] as string)).toMatchObject({
+      event: "experience_read_failed", operation: "guest_reviews_load", name: "Error", code: "42703",
+    });
+    expect(output.mock.calls[0]![0]).not.toContain("guest@example.com");
+    output.mockRestore();
   });
 });
 

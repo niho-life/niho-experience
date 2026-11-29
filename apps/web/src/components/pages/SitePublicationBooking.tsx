@@ -43,7 +43,8 @@ const NO_OFFERS: readonly SitePublicOffer[] = [];
  * `layout="embed"` is the widget another site frames (/embed, docs/embed.md): the same fields in three steps; payment opens
  * in the top window only from a button the traveler presses, and a booking that needs no payment ends inside the frame.
  */
-export function SitePublicationBooking({ item, siteOrigin, consentVersion, bookingsEnabled, locale = "en", attributionEnabled = false, layout = "page", preview = false, defaultAttribution, initialSelection = null }: { item: SitePublicExperience; siteOrigin: string; consentVersion: string; bookingsEnabled: boolean; locale?: "en" | "ja"; attributionEnabled?: boolean; layout?: "page" | "embed"; preview?: boolean; defaultAttribution?: BookingAttribution; initialSelection?: SiteBookingSelection | null }) {
+export function SitePublicationBooking({ item, siteOrigin, consentVersion: defaultConsentVersion, bookingsEnabled, locale = "en", attributionEnabled = false, layout = "page", preview = false, defaultAttribution, initialSelection = null }: { item: SitePublicExperience; siteOrigin: string; consentVersion: string; bookingsEnabled: boolean; locale?: "en" | "ja"; attributionEnabled?: boolean; layout?: "page" | "embed"; preview?: boolean; defaultAttribution?: BookingAttribution; initialSelection?: SiteBookingSelection | null }) {
+  const consentVersion = item.saleTerms?.consentVersion ?? defaultConsentVersion;
   const embed = layout === "embed";
   const { publication, saleTerms } = item;
   const ja = locale === "ja";

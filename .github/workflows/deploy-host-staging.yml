@@ -111,6 +111,8 @@ jobs:
       LEGACY_CANDIDATE_TAG_PREFIX: candidate-
       REPOSITORY: experience-host-stg
       RUNTIME: experience-host-stg-runtime@niho-app-stg.iam.gserviceaccount.com
+      DEPLOYER: ${{ vars.STG_HOST_DEPLOY_SERVICE_ACCOUNT }}
+      MIGRATION_CHECK_AUDIENCE: https://experience-stg-candidate.niho.life/internal/experience-migrations/v1/check
       ACTION: ${{ inputs.action }}
       SHA: ${{ inputs.commit_sha }}
       REVISION: ${{ inputs.candidate_revision }}
@@ -158,6 +160,12 @@ jobs:
         run: bash scripts/check-production-owner.sh
       - name: Require reviewed commit on main
         run: git merge-base --is-ancestor "$SHA" origin/main
+      - name: Resolve staging migration manifest before authentication
+        id: migrations
+        run: |
+          manifest="$(node scripts/deploy/experience-migration-manifest.mjs --ref "$SHA")"
+          jq -e '.migrations | length > 0' <<< "$manifest" >/dev/null
+          echo "manifest=$manifest" >> "$GITHUB_OUTPUT"
       - name: Resolve staging database before authentication
         id: database
         run: bash scripts/deploy/resolve-host-staging-db.sh
@@ -239,7 +247,7 @@ jobs:
               --no-traffic --tag "$CANDIDATE_TAG" --no-invoker-iam-check --ingress internal-and-cloud-load-balancing \
               --network default --subnet default --vpc-egress private-ranges-only \
               "${sql_flags[@]}" \
-              --set-env-vars "EXPERIENCE_API_MODE=http,EXPERIENCE_PUBLIC_API_VERSION=1.0,NEXT_PUBLIC_NIHO_WEB_ORIGIN=https://app-stg.niho.life,SITE_URL=${SITE_URL},SITE_INDEXING=block,BOOKINGS_ENABLED=${bookings},HOST_CONSOLE_ENABLED=true,DEPLOY_COMMIT_SHA=${SHA}${FLAG_ENV:+,$FLAG_ENV}" \
+              --set-env-vars "EXPERIENCE_API_MODE=http,EXPERIENCE_PUBLIC_API_VERSION=1.0,NEXT_PUBLIC_NIHO_WEB_ORIGIN=https://app-stg.niho.life,SITE_URL=${SITE_URL},SITE_INDEXING=block,BOOKINGS_ENABLED=${bookings},HOST_CONSOLE_ENABLED=true,DEPLOY_COMMIT_SHA=${SHA},EXPERIENCE_MIGRATION_CHECK_AUDIENCE=${MIGRATION_CHECK_AUDIENCE},EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL=${DEPLOYER}${FLAG_ENV:+,$FLAG_ENV}" \
               --set-secrets "HOST_SESSION_SECRET=${SESSION_REF},NIHO_FIREBASE_WEB_API_KEY=${FIREBASE_REF},EXPERIENCE_DATABASE_URL=${DATABASE_REF},EXPERIENCE_GOOGLE_CLIENT_ID=${GOOGLE_ID_REF},EXPERIENCE_GOOGLE_CLIENT_SECRET=${GOOGLE_SECRET_REF},EXPERIENCE_GOOGLE_TOKEN_KEY=${GOOGLE_KEY_REF}${FLAG_SECRETS:+,$FLAG_SECRETS}" \
               --labels "app=niho-experience,env=host-staging,commit=${SHA:0:12}" --quiet
             REVISION=""
@@ -313,7 +321,7 @@ jobs:
             exit 1
           fi
           # The fixed settings, and exactly what the resolve step expects of the feature flags.
-          expected_env="$(jq -cn --arg origin "$SITE_URL" --arg sha "$SHA" --arg bookings "$bookings" --argjson flags "$FLAG_EXPECTED_ENV" '{EXPERIENCE_API_MODE:"http",EXPERIENCE_PUBLIC_API_VERSION:"1.0",NEXT_PUBLIC_NIHO_WEB_ORIGIN:"https://app-stg.niho.life",SITE_URL:$origin,SITE_INDEXING:"block",BOOKINGS_ENABLED:$bookings,HOST_CONSOLE_ENABLED:"true",DEPLOY_COMMIT_SHA:$sha} + $flags')"
+          expected_env="$(jq -cn --arg origin "$SITE_URL" --arg sha "$SHA" --arg bookings "$bookings" --arg audience "$MIGRATION_CHECK_AUDIENCE" --arg deployer "$DEPLOYER" --argjson flags "$FLAG_EXPECTED_ENV" '{EXPERIENCE_API_MODE:"http",EXPERIENCE_PUBLIC_API_VERSION:"1.0",NEXT_PUBLIC_NIHO_WEB_ORIGIN:"https://app-stg.niho.life",SITE_URL:$origin,SITE_INDEXING:"block",BOOKINGS_ENABLED:$bookings,HOST_CONSOLE_ENABLED:"true",DEPLOY_COMMIT_SHA:$sha,EXPERIENCE_MIGRATION_CHECK_AUDIENCE:$audience,EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL:$deployer} + $flags')"
           expected_secrets="$(jq -cn --arg a "$SESSION_REF" --arg b "$FIREBASE_REF" --arg c "$DATABASE_REF" --arg d "$GOOGLE_ID_REF" --arg e "$GOOGLE_SECRET_REF" --arg f "$GOOGLE_KEY_REF" --argjson flags "$FLAG_EXPECTED_SECRETS" '{HOST_SESSION_SECRET:$a,NIHO_FIREBASE_WEB_API_KEY:$b,EXPERIENCE_DATABASE_URL:$c,EXPERIENCE_GOOGLE_CLIENT_ID:$d,EXPERIENCE_GOOGLE_CLIENT_SECRET:$e,EXPERIENCE_GOOGLE_TOKEN_KEY:$f} + $flags')"
           if ! jq -e --argjson expected "$expected_env" --argjson secrets "$expected_secrets" '
             (.spec.containers[0].env | map(select(has("value")) | {key:.name,value:.value}) | from_entries) == $expected and
@@ -361,11 +369,51 @@ jobs:
             echo "Feature flags: ${FLAG_SUMMARY}"
           } >> "$GITHUB_STEP_SUMMARY"
       # The mTLS edge and restricted origin protect this public read-only candidate route.
+      - name: Generate staging migration check token
+        id: migration_auth
+        uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+        with:
+          workload_identity_provider: ${{ vars.STG_HOST_WIF_PROVIDER }}
+          service_account: ${{ vars.STG_HOST_DEPLOY_SERVICE_ACCOUNT }}
+          create_credentials_file: false
+          token_format: id_token
+          id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}
+          id_token_include_email: true
       - name: Smoke candidate without logging login responses
         env:
           URL: ${{ steps.candidate.outputs.url }}
           FLAG_EXPECTED_ENV: ${{ steps.flags.outputs.expected_env }}
+          MIGRATION_MANIFEST: ${{ steps.migrations.outputs.manifest }}
+          MIGRATION_CHECK_TOKEN: ${{ steps.migration_auth.outputs.id_token }}
         run: |
+          test -n "$MIGRATION_CHECK_TOKEN"
+          migration_token="$MIGRATION_CHECK_TOKEN"
+          migration_names="$(jq -r '.migrations | join("|")' <<< "$MIGRATION_MANIFEST")"
+          migration_response="$(curl -sS --show-error --max-time 30 -w $'\n%{http_code}' \
+            -G -H "Authorization: Bearer $migration_token" --data-urlencode "migrations=$migration_names" \
+            "${URL}/internal/experience-migrations/v1/check")"
+          migration_status="${migration_response##*$'\n'}"
+          migration_body="${migration_response%$'\n'*}"
+          if [[ "$migration_status" != 200 ]] || ! jq -e '.ok == true' <<< "$migration_body" >/dev/null; then
+            echo "::error::Staging candidate migration ledger does not exactly match the reviewed SHA."
+            jq -c '{error, missing, unexpected}' <<< "$migration_body" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+            exit 1
+          fi
+          echo "Staging migration ledger matches $(jq -r '.migrationCount' <<< "$migration_body") migration files." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$ACTION" = candidate ]; then
+            synthetic_missing="0000_codex_unapplied_migration_test.sql"
+            negative_names="${synthetic_missing}|${migration_names}"
+            negative_response="$(curl -sS --show-error --max-time 30 -w $'\n%{http_code}' \
+              -G -H "Authorization: Bearer $migration_token" --data-urlencode "migrations=$negative_names" \
+              "${URL}/internal/experience-migrations/v1/check")"
+            negative_status="${negative_response##*$'\n'}"
+            negative_body="${negative_response%$'\n'*}"
+            if [[ "$negative_status" != 409 ]] || ! jq -e --arg name "$synthetic_missing" '.ok == false and .error == "migration_mismatch" and (.missing | index($name) != null)' <<< "$negative_body" >/dev/null; then
+              echo "::error::Staging candidate did not fail closed for a synthetic unapplied migration."
+              exit 1
+            fi
+            echo "Synthetic unapplied migration was rejected (HTTP 409); no schema change was made." >> "$GITHUB_STEP_SUMMARY"
+          fi
           for path in / /host; do
             curl -fsS --retry 4 --retry-all-errors --max-time 30 -o /dev/null "${URL}${path}"
           done

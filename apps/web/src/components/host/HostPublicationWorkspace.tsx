@@ -1881,7 +1881,7 @@ export function HostPublicationWorkspace({
             const price = terms.offerPrices.find((item) => item.offerId === offer.id)?.adultPriceYen ?? "";
             return <EditorUnitField key={offer.id} label={offerLabel(offer)} prefix="¥" placeholder={unitAmount} value={price}
               onChange={(next) => setTerms((current) => ({ ...current, offerPrices: current.offerPrices.map((item) => item.offerId === offer.id ? { ...item, adultPriceYen: next } : item) }))} />;
-          }) : <p className="text-sm font-bold text-warn">先にカレンダーで開催枠を追加すると、枠別料金を入力できます。</p>}
+          }) : <p className="text-sm font-bold text-warn">先にカレンダーで開催日を追加すると、枠別料金を入力できます。</p>}
         </div> : null}
     </>;
 
@@ -2317,7 +2317,7 @@ export function HostPublicationWorkspace({
               ...current,
               offerPrices: current.offerPrices.map((item) => item.offerId === offer.id ? { ...item, adultPriceYen: next } : item),
             }))} placeholder={`基本料金 ¥${unitAmount || "未入力"}`} />;
-          })}</div> : <p className="mt-3 text-sm font-bold text-amber-950">先にカレンダーで開催枠を追加すると、枠別料金を入力できます。</p>}
+          })}</div> : <p className="mt-3 text-sm font-bold text-amber-950">先にカレンダーで開催日を追加すると、枠別料金を入力できます。</p>}
         </div>
         <label className="flex min-h-11 items-center gap-2 font-bold"><input type="checkbox" checked={terms.childPricingEnabled} onChange={(event) => setTerms((current) => ({ ...current, childPricingEnabled: event.target.checked }))} />子ども料金を設定する</label>
         {terms.childPricingEnabled ? <div className="grid gap-4 rounded-xl border border-line p-3 md:grid-cols-2">
@@ -2374,7 +2374,7 @@ export function HostPublicationWorkspace({
       {faqSection("ja")}
     </section>
     </fieldset>
-    <section className={`${HOST_SURFACE} mt-4 p-4 md:p-6`}><h2 className="font-extrabold">開催日程</h2><p className="mt-1 text-sm text-ink-soft">日程と定員はカレンダーで登録します。商品を保存してから開催枠を追加してください。</p><Link className={`${consoleButtonClass("secondary")} mt-3 inline-flex`} href={calendarHref}>カレンダーを開く</Link></section>
+    <section className={`${HOST_SURFACE} mt-4 p-4 md:p-6`}><h2 className="font-extrabold">開催日程</h2><p className="mt-1 text-sm text-ink-soft">日程と定員はカレンダーで登録します。商品を保存してから開催日を追加してください。</p><Link className={`${consoleButtonClass("secondary")} mt-3 inline-flex`} href={calendarHref}>カレンダーを開く</Link></section>
     {stateConfirm ? (
       <HostConfirmDialog
         title={stateConfirm === "stop" ? "新しい予約を停止しますか？" : adminDraft ? "事務局の代理公開として公開しますか？" : "この商品を公開しますか？"}

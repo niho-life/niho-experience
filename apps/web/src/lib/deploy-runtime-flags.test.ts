@@ -64,6 +64,7 @@ const PREFIX: Record<Target, string> = { stg: "STG", prod: "PROD" };
 const NIHO_API_AUDIENCE: Record<Target, string> = { stg: "https://api-stg.niho.life", prod: "https://api.niho.life" };
 const SETTING: Record<string, string> = {
   consentVersion: "sample-terms-2026-11",
+  legacyDirectProductHash: "ab".repeat(32),
   sellerReference: "seller_sample",
   sellerName: "試験用販売事業者",
   stripeAccount: "acct_SampleManaged1",
@@ -751,6 +752,17 @@ describe("the deploy workflows' feature flags", () => {
     }
   });
 
+  it("passes only the configured product digest to the legacy booking configuration", () => {
+    const booking = closure("stg", "EXPERIENCE_GUEST_BOOKING_ENABLED");
+    expect(resolveConfig(revision("stg", resolve("stg", booking)))).toMatchObject({
+      legacyDirectProductHash: "ab".repeat(32),
+    });
+    const incomplete = { ...booking, STG_LEGACY_DIRECT_PRODUCT_HASH: "product_sample" };
+    expect(resolve("stg", incomplete).problems.join("\n")).toContain("STG_LEGACY_DIRECT_PRODUCT_HASH");
+    const env = revision("stg", resolve("stg", booking));
+    expect(() => resolveConfig({ ...env, EXPERIENCE_LEGACY_DIRECT_PRODUCT_HASH: "product_sample" })).toThrow("EXPERIENCE_LEGACY_DIRECT_PRODUCT_HASH");
+  });
+
   it("names a missing or malformed setting or Secret reference by its variable, never its value", () => {
     const booking = closure("stg", "EXPERIENCE_GUEST_BOOKING_ENABLED");
     const bad = {
@@ -874,5 +886,49 @@ describe("the deploy workflows", () => {
     const stable = job(text, "promote").split("      - name: Promote the reviewed existing revision")[1];
     expect(stable).toContain("if grep -qxF 'Disallow: /' <<< \"$robots\"; then exit 1; fi");
     expect(stable).toContain('grep -qxF "Sitemap: ${url}/sitemap.xml" <<< "$robots"');
+  });
+
+  it("checks the candidate SHA's full migration manifest before candidate acceptance and promotion", () => {
+    const text = workflow("deploy-production.yml");
+    const deploy = job(text, "deploy");
+    const promote = job(text, "promote");
+    expect(deploy).toContain("Resolve candidate migration manifest before authentication");
+    expect(deploy).toContain("EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL=${DEPLOY_SERVICE_ACCOUNT}");
+    for (const body of [deploy, promote]) {
+      expect(body).toContain("token_format: id_token");
+      expect(body).toContain("id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}");
+      expect(body).toContain("id_token_include_email: true");
+      expect(body).toContain("MIGRATION_CHECK_TOKEN: ${{ steps.migration_auth.outputs.id_token }}");
+      expect(body).toContain('migration_token="$MIGRATION_CHECK_TOKEN"');
+    }
+    expect(text).not.toContain("print-identity-token");
+    expect(deploy.indexOf("Check isolated candidate")).toBeGreaterThan(deploy.indexOf("--no-traffic --tag"));
+    expect(deploy.indexOf("Generate candidate migration check token")).toBeGreaterThan(deploy.indexOf("Deploy candidate behind the protected edge"));
+    expect(deploy.indexOf("Generate candidate migration check token")).toBeLessThan(deploy.indexOf("Check isolated candidate"));
+    expect(deploy.indexOf("migration ledger does not exactly match")).toBeGreaterThan(deploy.indexOf("Check isolated candidate"));
+    expect(promote).toContain("experience-migration-manifest.mjs --ref \"$CANDIDATE_SHA\"");
+    expect(promote.indexOf("Generate candidate migration check token")).toBeGreaterThan(promote.indexOf("Verify and recheck the existing candidate"));
+    expect(promote.indexOf("Generate candidate migration check token")).toBeLessThan(promote.indexOf("Check candidate URL before promotion"));
+    expect(promote.indexOf("migration ledger does not exactly match")).toBeLessThan(promote.indexOf("Promote the reviewed existing revision"));
+  });
+
+  it("checks staging against the applied ledger and proves an unapplied migration fails without changing the schema", () => {
+    const text = workflow("deploy-host-staging.yml");
+    const deploy = job(text, "deploy");
+    expect(deploy).toContain("Resolve staging migration manifest before authentication");
+    expect(deploy).toContain("EXPERIENCE_MIGRATION_CHECK_SERVICE_ACCOUNT_EMAIL=${DEPLOYER}");
+    expect(deploy).toContain("token_format: id_token");
+    expect(deploy).toContain("id_token_audience: ${{ env.MIGRATION_CHECK_AUDIENCE }}");
+    expect(deploy).toContain("id_token_include_email: true");
+    expect(deploy).toContain("MIGRATION_CHECK_TOKEN: ${{ steps.migration_auth.outputs.id_token }}");
+    expect(deploy).toContain('migration_token="$MIGRATION_CHECK_TOKEN"');
+    expect(deploy.indexOf("Create or verify isolated candidate")).toBeLessThan(deploy.indexOf("Generate staging migration check token"));
+    expect(deploy.indexOf("Generate staging migration check token")).toBeLessThan(deploy.indexOf("Smoke candidate without logging login responses"));
+    expect(text).not.toContain("print-identity-token");
+    expect(text).not.toContain("gcloud auth print-identity-token --audiences");
+    expect(deploy.indexOf("Staging migration ledger matches")).toBeGreaterThan(deploy.indexOf("Smoke candidate without logging login responses"));
+    expect(deploy).toContain("synthetic_missing=\"0000_codex_unapplied_migration_test.sql\"");
+    expect(deploy).toContain("negative_status\" != 409");
+    expect(deploy).toContain("Synthetic unapplied migration was rejected (HTTP 409); no schema change was made.");
   });
 });

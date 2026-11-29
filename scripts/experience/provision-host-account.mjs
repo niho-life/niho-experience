@@ -146,7 +146,7 @@ async function currentState(pool, input) {
   const account = await pool.query("SELECT id, status FROM host_accounts WHERE email_key = $1", [input.emailKey]);
   const row = account.rows[0];
   const membership = row
-    ? (await pool.query("SELECT role, active FROM provider_memberships WHERE provider_id = $1 AND niho_user_id = $2", [input.providerId, row.id])).rows[0]
+    ? (await pool.query("SELECT role, active FROM provider_memberships WHERE provider_id = $1 AND member_identity_id = $2", [input.providerId, row.id])).rows[0]
     : undefined;
   return {
     providerExists: (provider.rowCount ?? 0) > 0,

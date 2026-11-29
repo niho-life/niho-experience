@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type MouseEventHandler, type ReactNode } from "react";
 import { bookingsHref } from "@/host/bookings";
-import { BOOKING_THREAD_CLOSED_TEXT, guestMessageView, languageNameJa, REPLY_STATUS, threadContext, threadHeading } from "@/host/messages";
+import { BOOKING_THREAD_CLOSED_TEXT, guestMessageView, languageNameJa, REPLY_STATUS, threadContext, threadHeading, waitingSince } from "@/host/messages";
 import type { HostConversationExperience, HostConversationPerson, HostGuestMessage, HostReplyMessage, HostSupportMessage, HostThread, HostThreadMessage } from "@/host/types";
 import { HostIcon } from "./HostIcon";
 import { HostMessageComposer, type SendReply } from "./HostMessageComposer";
@@ -155,7 +155,23 @@ function DetailCard({ href, image, title, description, action }: { href?: string
   return href ? <a href={href} className={style}>{body}</a> : <div className={style}>{body}</div>;
 }
 
-function ThreadDetails({ thread, experience, viewer, supportHref, linkProviderId, showOriginal, onOriginal }: { thread: HostThread; experience: HostConversationExperience; viewer: HostConversationPerson | null; supportHref?: string; linkProviderId: string | null; showOriginal: boolean; onOriginal: () => void }) {
+type ResolutionResult = { ok: true; message: string; changed: boolean } | { ok: false; message: string };
+
+function ThreadDetails({ thread, experience, viewer, supportHref, linkProviderId, showOriginal, onOriginal, onResolve, resolutionBlocked }: { thread: HostThread; experience: HostConversationExperience; viewer: HostConversationPerson | null; supportHref?: string; linkProviderId: string | null; showOriginal: boolean; onOriginal: () => void; onResolve: (lastGuestMessageId: string) => Promise<ResolutionResult>; resolutionBlocked: boolean }) {
+  const resolutionStatus = useRef<HTMLParagraphElement>(null);
+  const resolving = useRef(false);
+  const [resolution, setResolution] = useState<{ busy: boolean; message: string | null; alert: boolean }>({ busy: false, message: null, alert: false });
+  const last = thread.messages.at(-1);
+  const canResolve = !resolutionBlocked && Boolean(waitingSince(thread)) && last?.from === "guest";
+  const resolve = async () => {
+    if (!canResolve || last?.from !== "guest" || resolving.current) return;
+    resolving.current = true;
+    setResolution({ busy: true, message: null, alert: false });
+    const result = await onResolve(last.id);
+    resolving.current = false;
+    setResolution({ busy: false, message: result.message, alert: !result.ok || result.changed });
+    requestAnimationFrame(() => resolutionStatus.current?.focus());
+  };
   return (
     <div className="pb-4">
       <h3 className="text-lg font-bold">この会話について</h3>
@@ -170,6 +186,20 @@ function ThreadDetails({ thread, experience, viewer, supportHref, linkProviderId
       </div>
       <h3 className="mt-6 text-lg font-bold">この会話の操作</h3>
       <button type="button" role="switch" aria-checked={showOriginal} onClick={onOriginal} className="flex min-h-[52px] w-full items-center gap-3 text-left"><span className="flex-1">もとの言語で表示</span><span aria-hidden="true" className={`w-11 rounded-full p-[3px] transition-colors motion-reduce:transition-none ${showOriginal ? "bg-moss" : "bg-line-strong"}`}><span className={`block size-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${showOriginal ? "translate-x-[18px]" : ""}`} /></span></button>
+      {canResolve || resolution.message ? (
+        <div className="mt-3 border-t border-line pt-3">
+          {resolution.message ? (
+            <p ref={resolutionStatus} role={resolution.alert ? "alert" : "status"} tabIndex={-1} className={`mb-2 rounded-xl px-3 py-2 text-[0.8125rem] leading-normal font-extrabold focus:outline-none focus-visible:ring-2 focus-visible:ring-moss ${resolution.alert ? "bg-danger-pale text-danger" : "bg-leaf-pale text-moss"}`}>
+              {resolution.message}
+            </p>
+          ) : null}
+          {canResolve ? (
+            <button type="button" disabled={resolution.busy} onClick={() => void resolve()} className="inline-flex min-h-11 items-center rounded-full border border-line-strong px-4 text-[0.8125rem] font-extrabold hover:bg-sand disabled:cursor-wait disabled:opacity-60">
+              {resolution.busy ? "対応済みにしています…" : "対応済みにする"}
+            </button>
+          ) : null}
+        </div>
+      ) : null}
       {thread.booking?.closed ? <div className="mt-5 rounded-xl bg-sand p-3 text-[0.8125rem] leading-normal"><b className="block text-ink">この会話は終了しました</b><span className="text-muted">{BOOKING_THREAD_CLOSED_TEXT}</span></div> : null}
       {supportHref ? <a href={supportHref} className="mt-5 inline-flex min-h-10 items-center gap-1 font-extrabold text-ink-soft underline decoration-line-strong underline-offset-4">NIHO に相談する<HostIcon name="external" className="size-4" /></a> : null}
     </div>
@@ -189,10 +219,11 @@ export interface HostMessageThreadProps {
   supportHref?: string;
   mock?: boolean;
   onSend: SendReply;
+  onResolve: (lastGuestMessageId: string) => Promise<ResolutionResult>;
   loading?: { failed: string | null } | null;
 }
 
-export function HostMessageThread({ thread, experience, today, headingId, backHref, onBack, linkProviderId, providerId, viewer, supportHref, mock = false, onSend, loading = null }: HostMessageThreadProps) {
+export function HostMessageThread({ thread, experience, today, headingId, backHref, onBack, linkProviderId, providerId, viewer, supportHref, mock = false, onSend, onResolve, loading = null }: HostMessageThreadProps) {
   const root = useRef<HTMLElement>(null);
   const feed = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -255,7 +286,7 @@ export function HostMessageThread({ thread, experience, today, headingId, backHr
     };
   }, [detailsOpen]);
 
-  const details = <ThreadDetails thread={thread} experience={experience} viewer={self} supportHref={supportHref} linkProviderId={linkProviderId} showOriginal={showAllOriginal} onOriginal={() => { setShowAllOriginal((show) => !show); setOriginals(new Set()); }} />;
+  const details = <ThreadDetails thread={thread} experience={experience} viewer={self} supportHref={supportHref} linkProviderId={linkProviderId} showOriginal={showAllOriginal} onOriginal={() => { setShowAllOriginal((show) => !show); setOriginals(new Set()); }} onResolve={onResolve} resolutionBlocked={loading !== null} />;
   return (
     <div className={`h-full min-h-0 overflow-hidden bg-canvas xl:grid ${detailsOpen ? "xl:grid-cols-[minmax(0,1fr)_316px]" : "xl:grid-cols-1"}`}>
       <section ref={root} aria-label={threadHeading(thread)} className="flex h-[var(--message-viewport-height,100dvh)] min-h-0 flex-col overflow-hidden bg-canvas lg:h-dvh lg:border-l lg:border-line">

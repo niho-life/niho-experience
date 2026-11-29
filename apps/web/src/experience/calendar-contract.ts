@@ -4,7 +4,7 @@ export interface HostCalendarData {
   scope: "MEMBER" | "OPERATOR";
   preview: boolean;
   canEdit: boolean;
-  experiences: readonly { id: string; title: string }[];
+  experiences: readonly { id: string; title: string; cover?: string | null }[];
   rules: readonly (ScheduleRule & { experienceId: string; version?: number })[];
   occurrences: readonly (Occurrence & {
     experienceId: string;

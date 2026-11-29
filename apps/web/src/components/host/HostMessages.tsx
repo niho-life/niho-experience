@@ -3,6 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { loadMoreGuestQuestionThreads, openGuestQuestionThread, sendGuestQuestionReply } from "@/host/actions";
+import { resolveGuestQuestionThread } from "@/host/guest-question-resolution-action";
 import { addReply, lastMessage, listTimeLabel, messagePreview, messagesHref, sortThreads, threadWhen, waitingSince } from "@/host/messages";
 import type { HostConversationExperience, HostConversationPerson, HostThread, HostThreadMessage } from "@/host/types";
 import { HostMessageThread, type ReplyInput } from "./HostMessageThread";
@@ -66,6 +67,7 @@ export function HostMessages(props: HostMessagesProps) {
   const [more, setMore] = useState<{ busy: boolean; failed: string | null }>({ busy: false, failed: null });
   const [experiences, setExperiences] = useState<readonly HostConversationExperience[]>(initialExperiences);
   const [filter, setFilter] = useState<MessageFilter>("all");
+  const [defaultThreadId] = useState<string | null>(() => sortThreads(initialThreads)[0]?.id ?? null);
   const requested = useRef<Set<string>>(new Set());
   const focusDetail = useRef(false);
   const lastOpened = useRef<string | null>(null);
@@ -78,7 +80,7 @@ export function HostMessages(props: HostMessagesProps) {
   const sorted = sortThreads(threads);
   const selected = threadId ? (threads.find((thread) => thread.id === threadId) ?? null) : bookingId ? (threads.find((thread) => thread.booking?.id === bookingId) ?? (newThread?.booking?.id === bookingId ? newThread : null)) : null;
   const selectedId = selected?.id ?? null;
-  const shown = sub ? selected : (sorted[0] ?? null);
+  const shown = sub ? selected : (threads.find((thread) => thread.id === defaultThreadId) ?? sorted[0] ?? null);
   const experienceOf = (id: string): HostConversationExperience => experiences.find((experience) => experience.id === id) ?? { id, title: "" };
 
   useEffect(() => {
@@ -162,6 +164,28 @@ export function HostMessages(props: HostMessagesProps) {
     return null;
   };
 
+  const resolve = async (thread: HostThread, lastGuestMessageId: string) => {
+    if (!live) {
+      const updated = { ...thread, needsReply: false, resolvedGuestMessageId: lastGuestMessageId };
+      setThreads((current) => current.map((item) => item.id === thread.id ? updated : item));
+      return { ok: true as const, message: "対応済みにしました", changed: false };
+    }
+    try {
+      const result = await resolveGuestQuestionThread({ providerId, threadId: thread.id, lastGuestMessageId });
+      if (!result.ok) return result;
+      setThreads((current) => current.map((item) => {
+        if (item.id !== thread.id) return item;
+        const currentLast = lastMessage(item)?.id;
+        // A reply sent while this request was pending may already be on the screen.
+        return currentLast === lastGuestMessageId || currentLast === lastMessage(result.thread)?.id ? result.thread : item;
+      }));
+      setLoaded((current) => new Set(current).add(result.thread.id));
+      return result;
+    } catch {
+      return { ok: false as const, message: "対応済みにできませんでした。時間をおいて、もう一度お試しください。" };
+    }
+  };
+
   const waitingCount = sorted.filter((thread) => waitingSince(thread)).length;
   const visible = sorted.filter((thread) => filter === "all" || (filter === "waiting" ? Boolean(waitingSince(thread)) : Boolean(thread.booking?.closed)));
   const emptyCopy = filter === "waiting" ? "返信を待っている人はいません" : filter === "closed" ? "終了した会話はありません" : "質問や連絡はまだありません";
@@ -219,7 +243,7 @@ export function HostMessages(props: HostMessagesProps) {
 
       <div className={`min-w-0 min-h-0 ${sub ? "" : "max-lg:hidden"}`}>
         {sub ? <h1 className="sr-only">メッセージ</h1> : null}
-        {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} linkProviderId={linkProviderId} providerId={providerId} viewer={viewer} supportHref={supportHref} mock={!live} onSend={(reply) => send(shown, reply)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null } : null} /> : sub ? <section className="m-4 rounded-2xl border border-line p-5"><a href={listHref} onClick={(event) => move(event, listHref)} className="mb-3 inline-block underline lg:hidden">メッセージへ戻る</a><h2 className="font-bold">このやりとりは見つかりませんでした</h2><p className="mt-1 text-ink-soft">一覧から選び直してください。</p></section> : null}
+        {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} linkProviderId={linkProviderId} providerId={providerId} viewer={viewer} supportHref={supportHref} mock={!live} onSend={(reply) => send(shown, reply)} onResolve={(lastGuestMessageId) => resolve(shown, lastGuestMessageId)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null } : null} /> : sub ? <section className="m-4 rounded-2xl border border-line p-5"><a href={listHref} onClick={(event) => move(event, listHref)} className="mb-3 inline-block underline lg:hidden">メッセージへ戻る</a><h2 className="font-bold">このやりとりは見つかりませんでした</h2><p className="mt-1 text-ink-soft">一覧から選び直してください。</p></section> : null}
       </div>
     </div>
   );

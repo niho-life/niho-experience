@@ -184,7 +184,7 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
 
   return <>
     <section ref={card} id="book" aria-label={ja ? "予約" : "Booking"} className="rounded-[var(--radius-card)] border border-line bg-white p-5">
-      <p className="eyebrow">{ja ? "料金" : "From"}</p>
+      <p className={ja ? "text-xs font-bold text-ink-soft" : "eyebrow"}>{ja ? "料金" : "From"}</p>
       <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-3xl font-extrabold">{money(priceFrom)} <span className="text-sm font-normal">{ja ? "大人1名から" : "per adult"}</span>{ratingLabel ? <span className="text-sm font-bold text-moss">{ratingLabel}</span> : null}</p>
       <div className="mt-4 grid grid-cols-2 gap-2">
         <button type="button" onClick={(event) => openPicker(event.currentTarget, undefined)} className="min-h-[60px] min-w-0 rounded-xl border border-line-strong px-3 py-2 text-left hover:bg-sand">
@@ -225,7 +225,7 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
       className="fixed m-0 max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-[22px] rounded-b-none border border-line bg-white p-0 text-ink shadow-2xl backdrop:bg-ink/45 lg:max-h-[min(90dvh,760px)] lg:rounded-[var(--radius-card)]"
     >
       <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-line bg-white px-5 py-4 sm:px-7">
-        <div><h2 id="experience-date-picker-title" className="text-xl font-extrabold">{ja ? "日にちと人数を選ぶ" : "Choose a date and party size"}</h2><p className="mt-1 text-sm text-ink-soft">{ja ? `大人1名 ${money(priceFrom)}〜` : `From ${money(priceFrom)} per adult`}</p></div>
+        <div><h2 id="experience-date-picker-title" className="font-sans text-xl font-extrabold">{ja ? "日にちと人数を選ぶ" : "Choose a date and party size"}</h2><p className="mt-1 text-sm text-ink-soft">{ja ? `大人1名 ${money(priceFrom)}〜` : `From ${money(priceFrom)} per adult`}</p></div>
         <button type="button" autoFocus onClick={closePicker} className="grid size-11 shrink-0 place-items-center rounded-full border border-line-strong text-2xl" aria-label={ja ? "閉じる" : "Close"}>×</button>
       </div>
       <div className="grid gap-5 p-5 sm:p-7">

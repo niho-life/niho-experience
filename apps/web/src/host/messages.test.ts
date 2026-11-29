@@ -49,6 +49,18 @@ describe("the threads", () => {
     expect(waitingSince({ messages: [] })).toBeNull();
   });
 
+  it("clears an acknowledged guest message and keeps an undelivered reply waiting", () => {
+    const thread = byId("th-3004");
+    expect(waitingSince({ ...thread, needsReply: false })).toBeNull();
+    expect(waitingSince({ ...thread, needsReply: true })).toBe("2026-10-21T11:05");
+    const guest = thread.messages.at(-1)!;
+    const next = { ...guest, id: "next", at: AT };
+    expect(waitingSince({ ...thread, needsReply: true, resolvedGuestMessageId: guest.id, messages: [...thread.messages, next] })).toBe(AT);
+    const failed = { id: "failed", from: "host", at: AT, japanese: "はい", english: "Yes.", status: "failed" } as const;
+    expect(waitingSince({ ...thread, needsReply: false, messages: [...thread.messages, failed] })).toBe("2026-10-21T11:05");
+    expect(waitingSince({ ...thread, messages: [failed], needsReply: false, waitingSince: "2026-10-21T11:05" })).toBe("2026-10-21T11:05");
+  });
+
   it("names a question before booking and the messages of a booking", () => {
     expect([threadHeading(byId("th-3012")), threadKind(byId("th-3012")), threadWhen(byId("th-3012")), threadContext(byId("th-3012"))]).toEqual(["Emma Wilson さんの質問", "予約前の質問", "予約前", "予約前 · 子ども"]);
     expect([threadHeading(byId("th-3004")), threadKind(byId("th-3004")), threadWhen(byId("th-3004")), threadContext(byId("th-3004"))]).toEqual(["Sofia Rossi さんとの連絡", "予約者からの連絡", "10/27（火）予約", "10/27（火）18:00 · 3名"]);

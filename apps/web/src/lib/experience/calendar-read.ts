@@ -3,6 +3,23 @@ import type { Pool } from "pg";
 import { addLocalDays, expandOccurrences, tokyoLocalToUtc, type BusyInterval } from "@niho-experience/experience-domain";
 import { evaluateStoredInventories, ExperienceStore, StoreAccessDeniedError, type HostActor } from "@niho-experience/experience-store";
 import type { HostCalendarData } from "@/experience/calendar-contract";
+import { config } from "@/lib/config";
+import { hostProductMediaPath } from "@/lib/host/routes";
+
+async function readCovers(pool: Pool, actor: HostActor, productIds: readonly string[]) {
+  // The editor's first READY image, with the same owner authority as its private media route.
+  const result = await pool.query<{ product_id: string; asset_id: string }>(
+    `SELECT DISTINCT ON (selection.product_id) selection.product_id, selection.asset_id
+       FROM experience_product_media_selection selection
+       JOIN experience_product_media_assets asset
+         ON asset.id=selection.asset_id AND asset.provider_id=selection.provider_id AND asset.product_id=selection.product_id
+      WHERE selection.provider_id=$1 AND selection.product_id=ANY($2::text[]) AND asset.state='READY'
+        AND EXISTS (SELECT 1 FROM provider_memberships m WHERE m.provider_id=$1 AND m.member_identity_id=$3 AND m.active=true AND m.role='OWNER')
+      ORDER BY selection.product_id, CASE selection.placement WHEN 'GALLERY' THEN 0 WHEN 'PROVIDER_PHOTO' THEN 1 ELSE 2 END, selection.position`,
+    [actor.providerId, productIds, actor.actorId],
+  );
+  return new Map(result.rows.map((row) => [row.product_id, hostProductMediaPath(actor.providerId, row.product_id, row.asset_id)]));
+}
 
 /** A private host read model. Mutations and booking decisions remain in ExperienceStore. */
 export async function readHostCalendar(pool: Pool, store: ExperienceStore, actor: HostActor, fromDate: string, toDate: string): Promise<HostCalendarData> {
@@ -11,7 +28,12 @@ export async function readHostCalendar(pool: Pool, store: ExperienceStore, actor
   if (scope === "OPERATOR" && products.length === 0) throw new StoreAccessDeniedError();
   const membership = scope === "MEMBER" ? await store.verifyActiveMembership(actor) : null;
   if (scope === "MEMBER" && !membership) throw new StoreAccessDeniedError();
-  const schedule = await Promise.all(products.map(async (product) => ({ product, views: await store.listSchedule(actor, product.id) })));
+  const [schedule, covers] = await Promise.all([
+    Promise.all(products.map(async (product) => ({ product, views: await store.listSchedule(actor, product.id) }))),
+    config.experienceHostPublicationApiEnabled && membership?.role === "OWNER" && actor.calendarRoleCeiling !== "EDITOR" && products.length > 0
+      ? readCovers(pool, actor, products.map(({ id }) => id)).catch(() => null)
+      : null,
+  ]);
   const rules = schedule.flatMap(({ product, views }) => views.map(({ rule }) => ({
     ...rule.rule,
     experienceId: product.id,
@@ -76,7 +98,9 @@ export async function readHostCalendar(pool: Pool, store: ExperienceStore, actor
     scope,
     preview: false,
     canEdit: scope === "OPERATOR" || membership?.role === "OWNER" || membership?.role === "COHOST" || membership?.role === "EDITOR",
-    experiences: products.map((product) => ({ id: product.id, title: product.publicTitle })),
+    experiences: products.map((product) => ({
+      id: product.id, title: product.publicTitle, ...(scope === "MEMBER" ? { cover: covers?.get(product.id) ?? null } : {}),
+    })),
     rules, occurrences, busyIntervals,
     google: scope === "OPERATOR"
       ? { connected: false, canManage: false, blockingEnabled: false, syncStatus: "STALE" }

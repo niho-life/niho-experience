@@ -1,10 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
+import { experiencePool } from "./store-server";
 
 const state = vi.hoisted(() => ({
   apiMode: "mock",
   guestReviewsEnabled: false,
   experiencePublicationsEnabled: false,
   guestReviewOptions: [] as unknown[],
+  poolErrorListeners: [] as Array<(error: unknown) => void>,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ config: {
@@ -12,7 +14,12 @@ vi.mock("@/lib/config", () => ({ config: {
   get guestReviewsEnabled() { return state.guestReviewsEnabled; },
   get experiencePublicationsEnabled() { return state.experiencePublicationsEnabled; },
 } }));
-vi.mock("pg", () => ({ Pool: class {} }));
+vi.mock("pg", () => ({ Pool: class {
+  on = vi.fn((event: string, listener: (error: unknown) => void) => {
+    if (event === "error") state.poolErrorListeners.push(listener);
+    return this;
+  });
+} }));
 vi.mock("@niho-experience/experience-store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@niho-experience/experience-store")>();
   return { ...original, GuestReviewRepository: class {
@@ -21,11 +28,28 @@ vi.mock("@niho-experience/experience-store", async (importOriginal) => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
+  delete (globalThis as typeof globalThis & { __nihoExperiencePool?: unknown }).__nihoExperiencePool;
   vi.unstubAllEnvs();
   state.apiMode = "mock";
   state.guestReviewsEnabled = false;
   state.experiencePublicationsEnabled = false;
   state.guestReviewOptions.length = 0;
+  state.poolErrorListeners.length = 0;
+});
+
+it("handles idle Pool errors so PostgreSQL disconnects are logged without an unhandled error", async () => {
+  state.apiMode = "http";
+  vi.stubEnv("EXPERIENCE_DATABASE_URL", "postgresql://synthetic:unused@127.0.0.1/unused");
+  expect(experiencePool()).not.toBeNull();
+  expect(state.poolErrorListeners).toHaveLength(1);
+
+  const output = vi.spyOn(console, "error").mockImplementation(() => {});
+  state.poolErrorListeners[0]!(Object.assign(new Error("private connection detail"), { code: "08006" }));
+  expect(JSON.parse(output.mock.calls[0]![0] as string)).toMatchObject({
+    event: "experience_read_failed", operation: "pool_idle_client", name: "Error", code: "08006",
+  });
+  expect(output.mock.calls[0]![0]).not.toContain("private connection detail");
 });
 
 it("never gives a mock NIHO identity access to the operator database", async () => {

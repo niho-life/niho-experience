@@ -319,7 +319,7 @@ test("browser back and forward stay actions re-arm the single history guard", as
   await page.getByRole("link", { name: /合成の通常拠点/ }).click();
   await expect(page.getByRole("region", { name: /合成の通常拠点/ })).toBeVisible();
   if (testInfo.project.name === "host-desktop") {
-    await page.getByRole("banner").getByRole("link", { name: "NIHO Travel" }).click();
+    await page.getByRole("banner").getByRole("link", { name: /NIHO Travel ホスト/ }).click();
   } else {
     await page.getByRole("link", { name: /^(ホーム|ホームへ戻る)$/ }).filter({ visible: true }).first().click();
   }

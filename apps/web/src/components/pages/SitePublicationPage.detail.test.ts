@@ -73,6 +73,33 @@ describe.each([["en"], ["ja"]] as const)("the detail page in %s: the same sectio
     expect(html).toContain(locale === "ja" ? "開催日時" : "When");
   });
 
+  it("uses the softened title only for Japanese experience details", async () => {
+    const title = "鎌倉の住民と作って囲むコミュニティディナー";
+    const jaHtml = await render("ja", item({ ja: { title } }));
+    const jaTitle = jaHtml.match(/<h1 class="([^"]+)">([^<]+)<\/h1>/);
+    const titleClasses = jaTitle?.[1] ?? "";
+    const renderedTitle = jaTitle?.[2] ?? "";
+    expect(titleClasses.split(/\s+/)).toEqual(expect.arrayContaining([
+      "experience-title-ja",
+      "max-[399px]:-mx-2",
+      "max-[399px]:w-[calc(100%+1rem)]",
+      "text-[1.8125rem]",
+      "sm:text-[2.75rem]",
+    ]));
+    expect(renderedTitle).toBe(title);
+    const enHtml = await render("en");
+    expect(enHtml).toContain('<h1 class="text-[2.125rem] leading-[1.1] lg:max-w-[20ch] lg:text-[3.25rem]">Detail sample</h1>');
+  });
+
+  it("keeps From handwritten in English and makes the Japanese price label a normal label", async () => {
+    const jaHtml = await render("ja");
+    expect(jaHtml).toContain('<p class="text-xs font-bold text-ink-soft">料金</p>');
+    expect(jaHtml).not.toContain('<p class="eyebrow">料金</p>');
+    const enHtml = await render("en");
+    expect(enHtml).toContain('<p class="eyebrow">From</p>');
+    expect(enHtml).toContain('<h2 id="experience-date-picker-title" class="font-sans text-xl font-extrabold">Choose a date and party size</h2>');
+  });
+
   it("leaves out the category and the area when the product has none", async () => {
     state.classification = null;
     const html = await render(locale);

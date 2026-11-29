@@ -46,7 +46,9 @@ export function registrationErrorMessage(code: RegistrationErrorCode, details: R
     case "PUBLIC_NAME_RESERVED": return "この名前は使えません。NIHO や事務局を名乗る名前は載せられません。";
     case "EMAIL_INVALID": return "メールアドレスの形を確かめて、もう一度入力してください。";
     case "TERMS_REQUIRED": return "ホスト規約への同意が必要です。";
-    case "OWNER_LIMIT_REACHED": return `登録できるホストは、1 つの NIHO アカウントにつき ${details.limit ?? 3} つまでです。`;
+    case "OWNER_LIMIT_REACHED": return details.limit === undefined
+      ? "このアカウントで登録できるホスト数の上限に達しています。"
+      : `登録できるホストは、1 つの NIHO アカウントにつき ${details.limit} つまでです。`;
     case "ACCOUNT_SUSPENDED": return "このアカウントは停止されています。運営にお問い合わせください。";
     case "ALREADY_REGISTERED": return "この NIHO アカウントは、すでにホストに登録されています。ログインして続けてください。";
     case "REGISTRATION_EXPIRED": return "登録の手続きが時間切れになりました（30 分）。もう一度、NIHO アカウントでログインしてください。";

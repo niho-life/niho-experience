@@ -1218,11 +1218,6 @@ export declare const STATIC_COPY_REGISTRY_V1: {
         readonly default: "Too many attempts. Try again in {seconds} {noun}.";
         readonly placeholders: readonly ["seconds", "noun"];
     };
-    readonly "chrome.brandRich": {
-        readonly default: "NIHO {em}Travel{/em}";
-        readonly placeholders: readonly [];
-        readonly markers: readonly ["em"];
-    };
     readonly "chrome.experiences": {
         readonly default: "Experiences";
         readonly placeholders: readonly [];

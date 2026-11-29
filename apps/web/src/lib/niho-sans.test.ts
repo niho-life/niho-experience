@@ -51,6 +51,17 @@ describe("日本語の画面の書体（NIHO Sans）", () => {
     expect(rules).toMatch(/size-adjust:\s*\d+%/);
   });
 
+  it("日本語の体験詳細の題名だけは W5・29/44px・1.4 行・0.02em・palt にする", () => {
+    const title = block('html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {');
+    expect(declaration(title, "font-weight")).toBe("500");
+    expect(declaration(title, "line-height")).toBe("1.4");
+    expect(declaration(title, "letter-spacing")).toBe("0.02em");
+    expect(declaration(title, "font-feature-settings")).toBe('"palt"');
+    expect(read("../components/pages/SitePublicationPage.tsx")).toMatch(
+      /"experience-title-ja[^"]*text-\[1\.8125rem\][^"]*sm:text-\[2\.75rem\]"/,
+    );
+  });
+
   it("lang=\"en\" の所（ホストのプレビュー、英語の記事を書く欄）は、英語のサイトと同じ書体（@theme の値）に戻す", () => {
     const theme = block("@theme {");
     const en = block('html[lang="ja"] [lang="en"] .nexp-v1 {');

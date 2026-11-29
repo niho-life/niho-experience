@@ -517,6 +517,23 @@ describe("PostgreSQL guest bookings (#285)", { skip: databaseUrl === undefined }
     });
   });
 
+  it("keeps the existing booking consent only for the configured pre-versioned Direct 10% sale", async () => {
+    await withSchema(async ({ pool, guests, addRule }) => {
+      await addRule("walk", rule("sample-walk-am"));
+      const base = walkRequest({ nihoSupportSalesEnabled: true, legacyDirectProductHash: createHash("sha256").update(JSON.stringify(["provider-a", "walk"])).digest("hex") });
+      assert.equal((await guests.publicBookingTerms("sample-walk"))?.legacyDirect10, true);
+      await refused(guests.startGuestBooking(base), "CONSENT_OUTDATED", { field: "consent.agreedVersion" });
+      const legacyRequest = { ...base, termsConsentVersion: "2026-10-01" };
+      await refused(guests.startGuestBooking({ ...legacyRequest, legacyDirectProductHash: createHash("sha256").update(JSON.stringify(["provider-b", "walk"])).digest("hex") }),
+        "CONSENT_OUTDATED", { field: "consent.agreedVersion" });
+
+      const started = await guests.startGuestBooking(legacyRequest);
+      assert.equal(started.booking.pricingSnapshot.platformFee?.basisPoints, 1000);
+      assert.equal((await guests.startGuestBooking(legacyRequest)).publicBookingId, started.publicBookingId);
+      assert.equal((await pool.query("SELECT terms_consent_version FROM booking_guests")).rows[0]?.terms_consent_version, "2026-10-01");
+    });
+  });
+
   it("sells a provider's products only with its sale settings, and fixes NIHO's fee on each booking", async () => {
     await withSchema(async ({ pool, store, guests, addRule }) => {
       await addRule("walk", rule("sample-walk-am"));

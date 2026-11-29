@@ -28,7 +28,7 @@ function preview(providerId: string, fromDate: string, toDate: string): HostCale
     capacity: 4, bookingCutoffMinutes: 120, busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0, recurrence: { kind: "WEEKLY" },
   };
   const occurrences = expandOccurrences({ rule, fromDate, toDate }).map((item) => ({ ...item, experienceId: "synthetic-experience", experienceTitle: "合成データの体験", availableSeats: 4, availabilityReason: "AVAILABLE" as const }));
-  return { scope: "MEMBER", preview: true, canEdit: false, experiences: [{ id: "synthetic-experience", title: "合成データの体験" }], rules: [{ ...rule, experienceId: "synthetic-experience" }], occurrences: occurrences.map((item) => ({ ...item, confirmedSeats: 0, heldSeats: 0, canReschedule: true })), busyIntervals: [], google: { connected: false, canManage: false, blockingEnabled: false, syncStatus: "STALE" } };
+  return { scope: "MEMBER", preview: true, canEdit: false, experiences: [{ id: "synthetic-experience", title: "合成データの体験", cover: null }], rules: [{ ...rule, experienceId: "synthetic-experience" }], occurrences: occurrences.map((item) => ({ ...item, confirmedSeats: 0, heldSeats: 0, canReschedule: true })), busyIntervals: [], google: { connected: false, canManage: false, blockingEnabled: false, syncStatus: "STALE" } };
 }
 
 export async function GET(request: NextRequest) {

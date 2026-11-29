@@ -119,14 +119,14 @@ export function lastGuestMessage(thread: Pick<HostThread, "messages">): HostGues
  * sent (or queued) reply, or null when the thread does not wait (the host had the last word). A
  * reply that could not be sent answers nothing.
  */
-export function waitingSince(thread: Pick<HostThread, "messages">): string | null {
+export function waitingSince(thread: Pick<HostThread, "messages" | "needsReply" | "waitingSince" | "resolvedGuestMessageId">): string | null {
+  if (thread.needsReply === false && lastMessage(thread)?.from === "guest") return null;
+  if (thread.waitingSince !== undefined) return thread.waitingSince;
   let since: string | null = null;
   for (const message of thread.messages) {
-    if (message.from === "host") {
-      if (message.status !== "failed") since = null;
-    } else if (message.from === "support") {
-      if (message.status !== "failed") since = null;
-    } else {
+    if (message.id === thread.resolvedGuestMessageId || (message.from !== "guest" && message.status !== "failed")) {
+      since = null;
+    } else if (message.from === "guest") {
       since ??= message.at;
     }
   }
