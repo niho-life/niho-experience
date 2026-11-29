@@ -1,4 +1,5 @@
 import React from "react";
+import "../../src/app/globals.css";
 import { createRoot } from "react-dom/client";
 import { AppRouterContext } from "next/dist/shared/lib/app-router-context.shared-runtime";
 import { HostPublicationWorkspace } from "../../src/components/host/HostPublicationWorkspace";

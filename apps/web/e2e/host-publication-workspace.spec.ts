@@ -5,6 +5,7 @@ import { build } from "vite";
 // Exercise the real host component with synthetic responses; no host account or live API.
 const ORIGIN = "https://publication.example.test";
 let bundle: string;
+let style: string;
 test.beforeAll(async () => {
   const result = await build({
     configFile: false, envDir: false, logLevel: "error",
@@ -20,6 +21,9 @@ test.beforeAll(async () => {
   const chunk = outputs.flatMap((output) => output.output).find((output) => output.type === "chunk");
   if (!chunk) throw new Error("Synthetic publication client was not built");
   bundle = chunk.code;
+  const css = outputs.flatMap((output) => output.output).find((output) => output.type === "asset" && output.fileName.endsWith(".css"));
+  if (!css || css.type !== "asset" || typeof css.source !== "string") throw new Error("Synthetic publication styles were not built");
+  style = css.source;
 });
 
 test("an admin can choose instant payment when preparing a managed experience", async ({ page }) => {
@@ -76,10 +80,10 @@ async function mountHost(
   product: ReturnType<typeof baseProduct>,
   patches: Array<Record<string, unknown>> = [],
   translations: Array<Record<string, unknown>> = [],
-  options: { owner?: boolean; embedEnabled?: boolean; host?: "members"; guideResponse?: Record<string, unknown>; guidePutResponse?: Record<string, unknown>; guideSaves?: Array<Record<string, unknown>>; guideSaveStatus?: number } = {},
+  options: { owner?: boolean; embedEnabled?: boolean; host?: "members"; guideResponse?: Record<string, unknown>; guidePutResponse?: Record<string, unknown>; guideSaves?: Array<Record<string, unknown>>; guideSaveStatus?: number; localDraft?: Record<string, unknown>; url?: string } = {},
 ) {
   let providerMediaReads = 0;
-  await page.route(`${ORIGIN}/`, (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><div id="root"></div>' }));
+  await page.route(`${ORIGIN}/`, (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>' }));
   await page.route(`${ORIGIN}/synthetic/products/synthetic-product`, async (route) => {
     if (route.request().method() === "PATCH") {
       const posted = route.request().postDataJSON() as { draft: Record<string, unknown> };
@@ -104,101 +108,244 @@ async function mountHost(
   });
   await page.route(`${ORIGIN}/host/api/products/synthetic-product/classification`, (route) => route.fulfill({ status: 404, json: {} }));
   await page.goto(`${ORIGIN}/`);
-  await page.evaluate(() => Object.defineProperty(globalThis, "process", { value: { env: { NODE_ENV: "development" } } }));
+  await page.evaluate((value) => {
+    Object.defineProperty(globalThis, "process", { value: { env: { NODE_ENV: "development" } } });
+    if (value.localDraft) sessionStorage.setItem("experience-product-draft:synthetic-product", JSON.stringify(value.localDraft));
+    if (value.url) window.history.replaceState(null, "", value.url);
+  }, options);
+  await page.addStyleTag({ content: style });
   await page.addScriptTag({ content: bundle });
   await page.evaluate((value) => window.mountHostPublication(false, value.host, value.owner ?? true, value.embedEnabled ?? true), options);
   return { providerMediaReads: () => providerMediaReads };
 }
 
-test("the host editor opens on the English tab with four in-page tabs and translates only into English", async ({ page }) => {
+async function openEditor(page: Page, label: string) {
+  await page.locator(`[data-editor-card][aria-label="${label}"]`).click();
+  const sheet = page.getByRole("dialog", { name: label, exact: true });
+  await expect(sheet).toBeVisible();
+  return sheet;
+}
+
+test("the list shows the saved manuscript in the selected language and opens one item", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await mountHost(page, baseProduct());
-  await expect(page.getByRole("tab")).toHaveText(["体験ページ", "料金・予約", "日程", "掲載設定"]);
-  // 英語 first; a draft that never remembered a Japanese version also shows the small mark in its name.
+  const nav = page.getByRole("navigation", { name: "このページの項目" });
+  await expect(nav.getByRole("button")).toHaveText(["体験ページ", "料金と予約", "開催日", "掲載"]);
   await expect(page.getByRole("group", { name: "原稿の言語" }).getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Synthetic product");
-  await expect(page.getByText("/experiences/synthetic-product", { exact: false })).toBeVisible();
-  await expect(page.getByText("（公開前）", { exact: true })).toBeVisible();
-  await expect(page.getByText("公開ページを見る", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "そのほかの操作" })).toHaveCount(0);
-  await expect(page.getByText(/入力済み/)).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "このページの項目" })).toHaveCount(0);
-  const status = page.getByRole("button", { name: "公開状態: 下書き" });
-  await status.click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("体験の編集");
+  await expect(page.getByText("Synthetic product", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "公開ページを見る" })).toHaveCount(0);
+  await page.getByRole("button", { name: "公開状態: 下書き" }).click();
   await expect(page.getByRole("switch", { name: "ページを公開" })).not.toBeChecked();
-  await expect(page.getByRole("switch", { name: "予約を受け付ける" })).not.toBeChecked();
   await expect(page.getByRole("switch", { name: "予約を受け付ける" })).toBeDisabled();
-  await expect(page.getByText("ページを公開すると選べます")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "日本語から翻訳", exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "英語から翻訳", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "日本語", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("合成の商品");
-  await expect(page.getByRole("button", { name: "日本語から翻訳", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "英語から翻訳", exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "集合の概要" })).toHaveCount(0);
-  for (const name of ["料金・予約", "日程", "掲載設定", "体験ページ"]) await page.getByRole("tab", { name }).click();
+  await expect(page.getByText("合成の商品", { exact: true })).toBeVisible();
+  const editor = await openEditor(page, "体験名");
+  await expect(page).toHaveURL(/edit=title/);
+  await expect(editor.getByRole("textbox", { name: "体験名" })).toHaveValue("合成の商品");
+  await expect(editor.getByRole("textbox", { name: "ひとこと紹介" })).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "英語から翻訳" })).toBeEnabled();
+  await expect(editor.getByRole("button", { name: "保存" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(editor).toHaveCount(0);
+  await expect(page.locator('[data-editor-card="title"]')).toBeFocused();
   expect(errors).toEqual([]);
 });
 
-test("host-wide photos and logos are edited in the host profile, not the experience editor", async ({ page }) => {
+test("mobile Back keeps edits when dismissed and discards them only after confirmation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 780 });
+  await mountHost(page, baseProduct(), [], [], { url: "/?providerId=synthetic&edit=title" });
+  const editor = page.getByRole("dialog", { name: "体験名", exact: true });
+  await expect(editor).toBeVisible();
+  await expect(editor).toHaveJSProperty("open", true);
+  await editor.getByRole("textbox", { name: "体験名" }).fill("Unsaved title");
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await page.evaluate(() => window.history.back());
+  await expect(page).toHaveURL(/providerId=synthetic&edit=title/);
+  await expect(editor.getByRole("textbox", { name: "体験名" })).toHaveValue("Unsaved title");
+  page.once("dialog", (dialog) => void dialog.accept());
+  await page.evaluate(() => window.history.back());
+  await expect(page).toHaveURL(/providerId=synthetic$/);
+  await expect(editor).toHaveCount(0);
+  const reopened = await openEditor(page, "体験名");
+  await expect(reopened.getByRole("textbox", { name: "体験名" })).toHaveValue("Synthetic product");
+});
+
+test("a restored draft saves only the opened item and keeps the remaining input", async ({ page }) => {
+  const product = baseProduct();
+  const patches: Array<Record<string, unknown>> = [];
+  await mountHost(page, product, patches, [], { localDraft: {
+    slug: product.draft.slug, title: "Restored title", unitAmount: "5000",
+    content: { ...product.draft.content, lead: "Restored lead" }, terms: {}, media: [],
+  } });
+  await page.getByRole("button", { name: "続きから" }).click();
+  const title = page.getByRole("dialog", { name: "体験名", exact: true });
+  await expect(title.getByRole("textbox", { name: "体験名" })).toHaveValue("Restored title");
+  await title.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(title).toHaveCount(0);
+  expect(patches[0]).toMatchObject({ publicTitle: "Restored title", content: { lead: "Synthetic lead" } });
+  await page.getByRole("button", { name: "続きから" }).click();
+  const lead = page.getByRole("dialog", { name: "ひとこと紹介", exact: true });
+  await expect(lead.getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("Restored lead");
+  await lead.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(lead).toHaveCount(0);
+  expect(patches[1]).toMatchObject({ publicTitle: "Restored title", content: { lead: "Restored lead" } });
+});
+
+test("a draft conflict reuses the winning version and retains only the user's item", async ({ page }) => {
+  const original = baseProduct();
+  const latest = baseProduct({ version: "2" }, { lead: "Other person's lead" });
+  let submitted: { version: string; draft: Record<string, unknown> } | null = null;
+  await mountHost(page, original);
+  const title = await openEditor(page, "体験名");
+  await title.getByRole("textbox", { name: "体験名" }).fill("My title");
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product`, async (route) => {
+    if (route.request().method() === "GET") return route.fulfill({ json: { product: latest } });
+    const input = route.request().postDataJSON() as { version: string; draft: Record<string, unknown> };
+    submitted = input;
+    if (input.version === "1") return route.fulfill({ status: 409, json: { error: { code: "VERSION_CONFLICT" } } });
+    return route.fulfill({ json: { product: { ...latest, version: "3", draft: { ...latest.draft, ...input.draft } } } });
+  });
+  await title.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(title.getByRole("textbox", { name: "体験名" })).toHaveValue("My title");
+  await expect(title.getByRole("button", { name: "入力を破棄して最新を読み込む" })).toBeVisible();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await title.getByRole("button", { name: "自分の入力を残して続ける" }).click();
+  await title.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(title).toHaveCount(0);
+  expect(submitted).toMatchObject({ version: "2", draft: { publicTitle: "My title", content: { lead: "Other person's lead" } } });
+});
+
+test("published photo edits update media first, then publish the same saved manuscript", async ({ page }) => {
+  const media = [{ id: "cover-one", previewUrl: `${ORIGIN}/cover-one.jpg`, width: 960, height: 720, byteSize: 100, altText: "Cover", altTextJa: "表紙", publicCredit: null, position: 0, sourcePosition: 0, placement: "GALLERY" }];
+  const original = baseProduct({ status: "PUBLISHED", bookingOpen: true, media });
+  await mountHost(page, original);
+  const writes: Array<{ method: string; body: Record<string, unknown> }> = [];
+  const nextMedia = [{ ...media[0], altText: "New photo description" }];
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/media`, (route) => {
+    writes.push({ method: route.request().method(), body: route.request().postDataJSON() });
+    return route.fulfill({ json: { product: { ...original, media: nextMedia, version: "2", publicationNeedsUpdate: true } } });
+  });
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product`, async (route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    writes.push({ method: route.request().method(), body: route.request().postDataJSON() });
+    return route.fulfill({ json: { product: { ...original, media: nextMedia, version: "3", draft: { ...original.draft, ...writes.at(-1)!.body.draft as object } }, publicationUpdated: true } });
+  });
+  const editor = await openEditor(page, "写真");
+  await editor.getByRole("button", { name: "写真 1（表紙）を編集" }).click();
+  await editor.getByRole("textbox", { name: "写真の説明" }).fill("New photo description");
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(page.getByText("保存しました。公開ページも更新しました", { exact: true })).toBeVisible();
+  expect(writes.map((write) => [write.method, write.body.version])).toEqual([["PUT", "1"], ["PATCH", "2"]]);
+  expect(writes[1]!.body.draft).toMatchObject({ publicTitle: original.draft.publicTitle, content: { lead: "Synthetic lead" } });
+});
+
+test("first sale terms keep the party entry until its cancellation policy is selected", async ({ page }) => {
+  const product = baseProduct({ publicationBlockers: ["CANCELLATION_TERMS_REQUIRED"] });
+  await mountHost(page, product);
+  const writes: Array<{ version: string; saleTerms: Record<string, unknown> }> = [];
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/sale-terms`, (route) => {
+    const input = route.request().postDataJSON() as typeof writes[number];
+    writes.push(input);
+    return route.fulfill({ json: {
+      product: { ...product, version: "2", publicationBlockers: [], saleTerms: {
+        ...input.saleTerms, cancellationWindowMinutesBeforeStart: null, cancellationRefundBasisPoints: 0, minimumAttendance: null,
+      } },
+      publicationUpdated: false,
+    } });
+  });
+  const party = await openEditor(page, "人数");
+  await party.getByRole("textbox", { name: "1組の人数（下限）" }).fill("2");
+  await party.getByRole("textbox", { name: "1組の人数（上限）" }).fill("8");
+  await party.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(party).toHaveCount(0);
+  expect(writes).toEqual([]);
+  await page.getByRole("button", { name: "次：取消条件" }).click();
+  const cancellation = page.getByRole("dialog", { name: "取消条件", exact: true });
+  await cancellation.getByRole("radio", { name: "返金なし" }).check();
+  await cancellation.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(cancellation).toHaveCount(0);
+  expect(writes).toMatchObject([{ version: "1", saleTerms: { minimumParticipants: 2, maxPartySize: 8, cancellationPolicy: "NONE" } }]);
+});
+
+test("the editor fits narrow phones, tablets, and desktop with long text", async ({ page }) => {
+  const title = "合成体験の長い商品名".repeat(20);
+  const product = baseProduct({
+    draft: { ...baseProduct().draft, publicTitle: title, content: { ...baseProduct().draft.content, description: title, knowBeforeYouGo: Array.from({ length: 8 }, () => title) } },
+  });
+  await mountHost(page, product);
+  for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 780 });
+    const editor = await openEditor(page, "体験名");
+    await expect(editor.getByRole("textbox", { name: "体験名" })).toHaveValue(title);
+    const bounds = await editor.boundingBox();
+    expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await editor.getByRole("button", { name: "キャンセル", exact: true }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(page).not.toHaveURL(/edit=title/);
+  }
+});
+
+test("host-wide photos and logos stay in the host profile", async ({ page }) => {
   const { providerMediaReads } = await mountHost(page, baseProduct());
-  const hostSection = page.locator("#publication-host");
-  await expect(hostSection.getByText("ホストのプロフィールは設定で編集できます。", { exact: true })).toBeVisible();
-  await expect(hostSection.getByRole("link", { name: "ホストのプロフィールを編集" })).toHaveAttribute("href", "/host/profile");
-  await expect(page.locator("#publication-photos")).toBeVisible();
+  const editor = await openEditor(page, "体験に出すメンバー");
+  await expect(editor.getByRole("link", { name: "ホストのプロフィールを編集" })).toHaveAttribute("href", "/host/profile");
+  await expect(page.locator('[data-editor-card="photos"]')).toBeAttached();
   await expect(page.getByText("提供者写真", { exact: true })).toHaveCount(0);
   await expect(page.getByText("事業者ロゴ", { exact: true })).toHaveCount(0);
   expect(providerMediaReads()).toBe(0);
 });
 
 test("editing the address keeps the public link on the saved publication", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
-
-  await expect(page.getByRole("link", { name: "https://experience.example/experiences/synthetic-product", exact: true })).toHaveAttribute("href", "/experiences/synthetic-product");
-  await page.getByRole("tab", { name: "掲載設定" }).click();
-  await page.getByRole("button", { name: "変更", exact: true }).click();
-  await page.getByRole("textbox", { name: "ページのアドレス", exact: true }).fill("new-unsaved-slug");
-  await expect(page.getByRole("textbox", { name: "ページのアドレス", exact: true })).toHaveValue("new-unsaved-slug");
-  await expect(page.getByRole("link", { name: "https://experience.example/experiences/synthetic-product", exact: true })).toHaveAttribute("href", "/experiences/synthetic-product");
-  await expect(page.getByRole("link", { name: "https://experience.example/experiences/new-unsaved-slug", exact: true })).toHaveCount(0);
+  const published = page.getByRole("link", { name: "公開ページを見る", exact: true });
+  await expect(published).toHaveAttribute("href", "/experiences/synthetic-product");
+  const editor = await openEditor(page, "ページのアドレス");
+  await editor.getByRole("button", { name: "変更", exact: true }).click();
+  await editor.getByRole("textbox", { name: "ページのアドレス" }).fill("new-unsaved-slug");
+  await expect(published).toHaveAttribute("href", "/experiences/synthetic-product");
 });
 
 test("an unavailable current public address is shown without a link", async ({ page }) => {
-  const draftAddress = "https://experience.example/experiences/synthetic-product";
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true, publicationNeedsUpdate: true }));
-
-  await expect(page.getByText(draftAddress, { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: draftAddress, exact: true })).toHaveCount(0);
+  await expect(page.getByText("/experiences/synthetic-product", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "公開ページを見る", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "公開ページに反映" })).toBeVisible();
 });
 
-test("rows are typed one per line, empty rows are dropped on save, and saving confirms the English", async ({ page }) => {
+test("rows drop empty input on save, preserve the other language, and confirm the English", async ({ page }) => {
   const patches: Array<Record<string, unknown>> = [];
   await mountHost(page, baseProduct(), patches);
-  // Both languages are written and nothing remembers the Japanese yet: the notice is there, and saving does not hide it.
-  await expect(page.getByText("日本語を変えたあと、英語は変わっていません")).toBeVisible();
+  await expect(page.getByText("英語はまだ前のままです")).toBeVisible();
   await page.getByRole("button", { name: "このままでよい" }).click();
-  const group = page.getByRole("group", { name: "見どころ" });
+  await expect(page.getByText("英語はまだ前のままです")).toHaveCount(0);
+  const editor = await openEditor(page, "見どころ");
+  const group = editor.getByRole("group", { name: "見どころ" });
   await group.getByRole("textbox", { name: "見どころ 1" }).fill("Second");
   await group.getByRole("button", { name: "＋ 行を足す" }).click();
   await expect(group.getByRole("textbox", { name: "見どころ 2" })).toBeFocused();
-  await expect(page.getByText("未保存の変更があります")).toBeVisible();
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByText("未保存の変更があります")).toHaveCount(0);
-  expect(patches).toHaveLength(1);
-  const content = patches[0]!.content as { highlights: string[]; translation: Record<string, string>; languageSync: { englishSourceFingerprint: string } };
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  expect(patches).toHaveLength(2);
+  const content = patches[1]!.content as { highlights: string[]; ja: { highlights: string[] }; translation: Record<string, string>; languageSync: { englishSourceFingerprint: string } };
   expect(content.highlights).toEqual(["Second"]);
+  expect(content.ja.highlights).toEqual(["一つ目"]);
   expect(content.translation.confirmedSourceFingerprint).toMatch(/^[0-9a-f]{64}$/);
   expect(content.languageSync.englishSourceFingerprint).toBe(content.translation.sourceFingerprint);
-  await expect(group.getByRole("textbox")).toHaveCount(1);
-  await expect(page.getByText("日本語を変えたあと、英語は変わっていません")).toHaveCount(0);
+  const reopened = await openEditor(page, "見どころ");
+  await expect(reopened.getByRole("textbox")).toHaveCount(1);
 });
 
 test("Enter in a row moves on and never saves", async ({ page }) => {
   const patches: Array<Record<string, unknown>> = [];
   await mountHost(page, baseProduct(), patches);
-  const group = page.getByRole("group", { name: "見どころ" });
+  const editor = await openEditor(page, "見どころ");
+  const group = editor.getByRole("group", { name: "見どころ" });
   await group.getByRole("textbox", { name: "見どころ 1" }).press("Enter");
   await expect(group.getByRole("textbox", { name: "見どころ 2" })).toBeFocused();
   await group.getByRole("textbox", { name: "見どころ 2" }).fill("Second");
@@ -208,45 +355,44 @@ test("Enter in a row moves on and never saves", async ({ page }) => {
   expect(patches).toHaveLength(0);
 });
 
-test("a Japanese change after the English was made level is told on the English tab only, and 「このままでよい」 clears it", async ({ page }) => {
+test("the delayed language alone shows the stale notice and 「このままでよい」 clears it", async ({ page }) => {
   await mountHost(page, baseProduct({}, { languageSync: { englishSourceFingerprint: "older-japanese" } }));
-  await expect(page.getByText("日本語を変えたあと、英語は変わっていません")).toBeVisible();
-  // The page has no stylesheet here: the dot is in the page but has no size.
+  await expect(page.getByText("英語はまだ前のままです")).toBeVisible();
   await expect(page.getByRole("img", { name: "日本語のほうが新しい" })).toHaveCount(1);
   await page.getByRole("button", { name: "日本語", exact: true }).click();
-  await expect(page.getByText("日本語を変えたあと、英語は変わっていません")).toHaveCount(0);
+  await expect(page.getByText("英語はまだ前のままです")).toHaveCount(0);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").first().click();
   await page.getByRole("button", { name: "このままでよい" }).click();
-  await expect(page.getByText("日本語を変えたあと、英語は変わっていません")).toHaveCount(0);
-  await expect(page.getByText("未保存の変更があります")).toBeVisible();
+  await expect(page.getByText("英語はまだ前のままです")).toHaveCount(0);
 });
 
-test("a Japanese-only page opens on Japanese, still has the English tab marked 掲載しない, and asks one description", async ({ page }) => {
+test("a Japanese-only page opens on Japanese, keeps the English draft, and asks one photo description", async ({ page }) => {
   await mountHost(page, baseProduct({}, { japaneseOnly: true, enTitleDraft: "Draft title" }));
   const tabs = page.getByRole("group", { name: "原稿の言語" }).getByRole("button");
   await expect(tabs).toHaveCount(2);
   await expect(tabs.nth(0)).toContainText("掲載しない");
   await expect(tabs.nth(1)).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("合成の商品");
+  await expect(page.getByText("合成の商品", { exact: true })).toBeVisible();
   await tabs.nth(0).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Draft title");
-  await page.getByRole("button", { name: "＋ 写真を追加" }).click();
+  await expect(page.getByText("Draft title", { exact: true })).toBeVisible();
+  const editor = await openEditor(page, "写真");
+  await editor.getByRole("button", { name: "＋ 写真を追加" }).click();
   const dialog = page.getByRole("dialog", { name: "写真を追加" });
   await expect(dialog.getByRole("textbox", { name: "写真の説明（日本語）", exact: true })).toBeVisible();
   await expect(dialog.getByRole("textbox", { name: "写真の説明（英語）", exact: true })).toHaveCount(0);
   await expect(dialog.getByLabel("写真の用途")).toHaveCount(0);
 });
 
-test("English-only: saving sends an empty ja, keeps the Japanese in jaDraft and confirms the English; the last language cannot be unchecked", async ({ page }) => {
+test("English-only keeps the Japanese draft and prevents removing the last listing language", async ({ page }) => {
   const patches: Array<Record<string, unknown>> = [];
   await mountHost(page, baseProduct({}, { languageSync: { englishSourceFingerprint: "x" } }), patches);
-  await page.getByRole("tab", { name: "掲載設定" }).click();
-  await page.getByRole("checkbox", { name: /^日本語/ }).uncheck();
-  await page.getByRole("checkbox", { name: /^英語/ }).click();
-  await expect(page.getByRole("status").filter({ hasText: "掲載言語は1つ以上必要です" })).toBeVisible();
-  await expect(page.getByRole("checkbox", { name: /^英語/ })).toBeChecked();
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByText("未保存の変更があります")).toHaveCount(0);
+  const editor = await openEditor(page, "掲載する言語");
+  await editor.getByRole("checkbox", { name: /^日本語/ }).uncheck();
+  await editor.getByRole("checkbox", { name: /^英語/ }).click();
+  await expect(editor.getByRole("status").filter({ hasText: "掲載言語は1つ以上必要です" })).toBeVisible();
+  await expect(editor.getByRole("checkbox", { name: /^英語/ })).toBeChecked();
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editor).toHaveCount(0);
   expect(patches).toHaveLength(1);
   const content = patches[0]!.content as { englishOnly?: boolean; japaneseOnly?: boolean; ja: { title: string }; jaDraft: { title: string }; translation: Record<string, string>; languageSync?: unknown };
   expect(content.englishOnly).toBe(true);
@@ -255,77 +401,77 @@ test("English-only: saving sends an empty ja, keeps the Japanese in jaDraft and 
   expect(content.jaDraft.title).toBe("合成の商品");
   expect(content.translation.confirmedSourceFingerprint).toMatch(/^[0-9a-f]{64}$/);
   expect(content.languageSync).toEqual({ englishSourceFingerprint: "x" });
-  // The Japanese tab is still there as a draft, marked 掲載しない.
-  await page.getByRole("tab", { name: "体験ページ" }).click();
   const tabs = page.getByRole("group", { name: "原稿の言語" }).getByRole("button");
   await expect(tabs.nth(1)).toContainText("掲載しない");
   await tabs.nth(1).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("合成の商品");
+  await expect(page.getByText("合成の商品", { exact: true })).toBeVisible();
 });
 
-test("「英語から翻訳」 is on the Japanese tab, asks before replacing, and sends only the English", async ({ page }) => {
+test("translation sends the full source and applies only the selected item's result", async ({ page }) => {
+  const patches: Array<Record<string, unknown>> = [];
   const translations: Array<Record<string, unknown>> = [];
-  await mountHost(page, baseProduct({}, { languageSync: { englishSourceFingerprint: "x" } }), [], translations);
-  await expect(page.getByRole("button", { name: "英語から翻訳", exact: true })).toHaveCount(0);
+  await mountHost(page, baseProduct(), patches, translations);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").nth(1).click();
-  await expect(page.getByRole("button", { name: "日本語から翻訳", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "英語から翻訳", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "今の日本語を置き換えますか？" });
-  await dialog.getByRole("button", { name: "置き換える" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("翻訳された商品");
-  await expect(page.getByText("英語から翻訳しました。内容を確かめてから保存してください。")).toBeVisible();
+  const editor = await openEditor(page, "体験名");
+  await editor.getByRole("button", { name: "英語から翻訳", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "今の日本語のこの項目を置き換えますか？" });
+  await confirm.getByRole("button", { name: "置き換える" }).click();
+  await expect(editor.getByRole("textbox", { name: "体験名" })).toHaveValue("翻訳された商品");
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editor).toHaveCount(0);
   expect(translations).toHaveLength(1);
   expect(Object.keys(translations[0]!)).toEqual(["english"]);
+  expect(patches[0]).toMatchObject({ publicTitle: "Synthetic product", content: { ja: { title: "翻訳された商品", lead: "合成の紹介" } } });
 });
 
 test("saving a Japanese-only page keeps its English title draft for translation", async ({ page }) => {
   const patches: Array<Record<string, unknown>> = [];
   const translations: Array<Record<string, unknown>> = [];
   await mountHost(page, baseProduct({}, { japaneseOnly: true, enTitleDraft: "Synthetic English title" }), patches, translations);
-  await page.getByRole("button", { name: "日本語", exact: true }).click();
-  await page.getByRole("textbox", { name: "ひとこと紹介", exact: true }).fill("更新した紹介文");
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByText("未保存の変更があります")).toHaveCount(0);
+  const editor = await openEditor(page, "ひとこと紹介");
+  await editor.getByRole("textbox", { name: "ひとこと紹介" }).fill("更新した紹介文");
+  await editor.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(editor).toHaveCount(0);
   expect(patches).toHaveLength(1);
-
-  await page.getByRole("button", { name: "英語から翻訳", exact: true }).click();
-  await page.getByRole("dialog", { name: "今の日本語を置き換えますか？" }).getByRole("button", { name: "置き換える" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("翻訳された商品");
-  await expect(page.getByText("英語から翻訳しました。内容を確かめてから保存してください。")).toBeVisible();
+  const title = await openEditor(page, "体験名");
+  await title.getByRole("button", { name: "英語から翻訳", exact: true }).click();
+  await page.getByRole("dialog", { name: "今の日本語のこの項目を置き換えますか？" }).getByRole("button", { name: "置き換える" }).click();
+  await expect(title.getByRole("textbox", { name: "体験名" })).toHaveValue("翻訳された商品");
   expect(translations).toHaveLength(1);
+  expect(translations[0]).toMatchObject({ english: { title: "Synthetic English title" } });
 });
 
-test("when the English is the source, a change to it is told on the Japanese tab only", async ({ page }) => {
+test("when the English is the source, the stale notice appears on Japanese only", async ({ page }) => {
   await mountHost(page, baseProduct({}, { languageSync: { japaneseSourceFingerprint: "older-english" } }));
-  await expect(page.getByText("日本語を変えたあと、英語は変わっていません")).toHaveCount(0);
+  await expect(page.getByText("日本語はまだ前のままです")).toHaveCount(0);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").nth(1).click();
-  await expect(page.getByText("英語を変えたあと、日本語は変わっていません")).toBeVisible();
+  await expect(page.getByText("日本語はまだ前のままです")).toBeVisible();
   await expect(page.getByRole("button", { name: "英語から翻訳し直す" })).toBeVisible();
   await page.getByRole("button", { name: "このままでよい" }).click();
-  await expect(page.getByText("英語を変えたあと、日本語は変わっていません")).toHaveCount(0);
+  await expect(page.getByText("日本語はまだ前のままです")).toHaveCount(0);
 });
 
 test("the photo dialog asks both descriptions on a page in both languages", async ({ page }) => {
   await mountHost(page, baseProduct());
-  await page.getByRole("button", { name: "＋ 写真を追加" }).click();
+  const editor = await openEditor(page, "写真");
+  await editor.getByRole("button", { name: "＋ 写真を追加" }).click();
   const dialog = page.getByRole("dialog", { name: "写真を追加" });
   await expect(dialog.getByRole("textbox", { name: "写真の説明（英語）", exact: true })).toBeVisible();
   await expect(dialog.getByRole("textbox", { name: "写真の説明（日本語）", exact: true })).toBeVisible();
   await expect(dialog.getByLabel("写真の用途")).toHaveCount(0);
 });
 
-test("the one band names the page blockers and marks only fields with missing publication requirements (#749)", async ({ page }) => {
+test("the list shows page blockers and opens the relevant item", async ({ page }) => {
   await mountHost(page, baseProduct({ publicationBlockers: ["SCHEDULE_REQUIRED", "PRICE_REQUIRED", "CONNECT_NOT_READY"] }));
-  await expect(page.getByRole("button", { name: "ページを公開する", exact: true })).toBeDisabled();
-  await expect(page.getByText("ページの公開には、料金が必要です。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "ページを公開する", exact: true })).toHaveCount(0);
+  const blockers = page.getByRole("region", { name: "公開までに必要なこと" });
+  await expect(blockers).toContainText("公開まで、あと1つ");
   await expect(page.getByRole("button", { name: "予約の受付を始める", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "足りない条件を確認" }).click();
-  const dialog = page.getByRole("dialog", { name: "ページを公開するには、あと1つ必要です" });
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByRole("button", { name: "入力する" })).toHaveCount(1);
-  await dialog.getByRole("button", { name: "閉じる" }).click();
-  await expect(page.getByRole("tab", { name: /料金・予約/ }).getByRole("img", { name: "確認が必要" })).toHaveCount(1);
-  await expect(page.getByRole("tab", { name: /日程/ }).getByRole("img", { name: "確認が必要" })).toHaveCount(1);
+  const nav = page.getByRole("navigation", { name: "このページの項目" });
+  await expect(nav.getByRole("button", { name: /料金と予約/ }).getByRole("img", { name: "確認が必要" })).toHaveCount(1);
+  await expect(nav.getByRole("button", { name: /開催日/ }).getByRole("img", { name: "確認が必要" })).toHaveCount(1);
+  await blockers.getByRole("button", { name: "料金" }).click();
+  await expect(page.getByRole("dialog", { name: "料金", exact: true })).toBeVisible();
 });
 
 test("only the booking reasons left: the page can be published, and starting bookings stays off with its reasons", async ({ page }) => {
@@ -345,8 +491,7 @@ test("with nothing missing the band offers only the current next step", async ({
 
 test("the status pill keeps both off transitions behind publicationConfirmCopy dialogs", async ({ page }) => {
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
-  await expect(page.getByText("公開ページを見る", { exact: true })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "/experiences/synthetic-product" })).toHaveAttribute("href", "/experiences/synthetic-product");
+  await expect(page.getByRole("link", { name: "公開ページを見る" })).toHaveAttribute("href", "/experiences/synthetic-product");
   await page.getByRole("button", { name: "公開状態: 公開中・予約受付中" }).click();
   await page.getByRole("switch", { name: "予約を受け付ける" }).click();
   await expect(page.getByRole("dialog", { name: "予約の受付を止めますか？" })).toContainText("ページは公開のまま");
@@ -368,7 +513,9 @@ test("a stopped experience resumes the page before the booking switch can be ena
 
 test("active switches wait for unsaved edits before stopping", async ({ page }) => {
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
-  await page.getByLabel("体験名").fill("Changed title");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const title = await openEditor(page, "体験名");
+  await title.getByLabel("体験名").fill("Changed title");
   await page.getByRole("button", { name: "公開状態: 公開中・予約受付中" }).click();
   await expect(page.getByRole("switch", { name: "ページを公開" })).toBeDisabled();
   await expect(page.getByRole("switch", { name: "予約を受け付ける" })).toBeDisabled();
@@ -395,18 +542,16 @@ test("「ページを公開する」 confirms manuscripts that were saved withou
   expect(typeof translation.confirmedEnglishFingerprint).toBe("string");
 });
 
-test("the info tip opens a bubble and closes with Escape", async ({ page }) => {
+test("item instructions appear only inside the editor", async ({ page }) => {
   await mountHost(page, baseProduct());
-  const tip = page.getByRole("button", { name: "写真の説明" });
-  await tip.click();
-  await expect(tip).toHaveAttribute("aria-expanded", "true");
-  await expect(page.getByText("1枚目が体験ページの表紙です。")).toBeVisible();
+  await expect(page.getByText(/1枚目が表紙です/)).toHaveCount(0);
+  const editor = await openEditor(page, "写真");
+  await expect(editor.getByText(/1枚目が表紙です/)).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(tip).toHaveAttribute("aria-expanded", "false");
-  await expect(page.getByText("1枚目が体験ページの表紙です。")).toBeHidden();
+  await expect(page.getByText(/1枚目が表紙です/)).toHaveCount(0);
 });
 
-test("体験に出すメンバー keeps its public order across tabs and saves from the editor's one save bar", async ({ page }) => {
+test("体験に出すメンバー saves its public order independently", async ({ page }) => {
   const memberWrites: Array<{ selected: Array<{ providerId: string; memberId: string }>; expected: Array<{ providerId: string; memberId: string }> }> = [];
   const first = { providerId: "synthetic-provider", memberId: "member-one", name: "合成の一郎" };
   const second = { providerId: "synthetic-provider", memberId: "member-two", name: "合成の二郎" };
@@ -420,39 +565,25 @@ test("体験に出すメンバー keeps its public order across tabs and saves f
     await route.fulfill({ json: { options: [first, second], selected: [first] } });
   });
   await mountHost(page, baseProduct(), [], [], { host: "members" });
-  const members = page.getByRole("group", { name: "この体験に出すメンバー" });
+  const sheet = await openEditor(page, "体験に出すメンバー");
+  const members = sheet.getByRole("group", { name: "この体験に出すメンバー" });
   await members.getByRole("checkbox", { name: /合成の二郎/ }).check();
   await members.getByRole("button", { name: "合成の二郎を前へ" }).click();
-  await expect(page.getByText("未保存の変更があります")).toBeVisible();
-  await expect(page.getByRole("button", { name: "メンバーの選択を保存する" })).toHaveCount(0);
-  await page.getByRole("tab", { name: "料金・予約" }).click();
-  await page.getByRole("tab", { name: "体験ページ" }).click();
+  await expect(sheet.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
+  await expect(sheet.getByRole("button", { name: "メンバーの選択を保存する" })).toHaveCount(0);
   await expect(members.getByRole("checkbox", { name: /合成の二郎/ })).toBeChecked();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect.poll(() => memberWrites.length).toBe(1);
   expect(memberWrites[0]!.selected.map((item) => item.memberId)).toEqual(["member-two", "member-one"]);
   expect(memberWrites[0]!.expected.map((item) => item.memberId)).toEqual(["member-one"]);
-  await expect(page.getByText("未保存の変更があります")).toHaveCount(0);
+  await expect(sheet).toHaveCount(0);
 });
 
-test("体験に出すメンバー controls stay disabled during the editor's other save requests", async ({ page }) => {
-  const first = { providerId: "synthetic-provider", memberId: "member-one", name: "合成の一郎" };
-  const second = { providerId: "synthetic-provider", memberId: "member-two", name: "合成の二郎" };
-  const memberWrites: Array<{ selected: Array<{ providerId: string; memberId: string }> }> = [];
-  await page.route(`${ORIGIN}/host/api/products/synthetic-product/members?providerId=synthetic-provider`, async (route) => {
-    if (route.request().method() === "PUT") {
-      const body = route.request().postDataJSON() as typeof memberWrites[number];
-      memberWrites.push(body);
-      await route.fulfill({ json: { options: [first, second], selected: body.selected.map((item) => item.memberId === first.memberId ? first : second) } });
-      return;
-    }
-    await route.fulfill({ json: { options: [first, second], selected: [first] } });
-  });
+test("an active item save blocks other edits until the response arrives", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
   await mountHost(page, baseProduct(), [], [], { host: "members" });
-  const members = page.getByRole("group", { name: "この体験に出すメンバー" });
-  await expect(members.getByRole("checkbox", { name: /合成の二郎/ })).toBeVisible();
-  await members.getByRole("checkbox", { name: /合成の二郎/ }).check();
-  await page.getByLabel("体験名").fill("更新中の商品名");
+  const title = await openEditor(page, "体験名");
+  await title.getByLabel("体験名").fill("更新中の商品名");
 
   let releasePatch!: () => void;
   let markPatchStarted!: () => void;
@@ -465,13 +596,14 @@ test("体験に出すメンバー controls stay disabled during the editor's oth
     await route.fallback();
   });
 
-  await page.getByRole("button", { name: "保存", exact: true }).click();
+  await title.getByRole("button", { name: "保存", exact: true }).click();
   await patchStarted;
-  await expect(members.getByRole("checkbox", { name: /合成の一郎/ })).toBeDisabled();
-  releasePatch();
-  await expect.poll(() => memberWrites.length).toBe(1);
-  expect(memberWrites[0]!.selected.map((item) => item.memberId)).toEqual(["member-one", "member-two"]);
-  await expect(page.getByText("未保存の変更があります")).toHaveCount(0);
+  try {
+    await expect(title.getByLabel("体験名")).toBeDisabled();
+    await page.locator('[data-editor-card="members"]').click();
+    await expect(page.getByRole("dialog", { name: "体験に出すメンバー", exact: true })).toHaveCount(0);
+  } finally { releasePatch(); }
+  await expect(title).toHaveCount(0);
 });
 
 test("体験に出すメンバー keeps the live selection after a 409 and allows retry without reloading", async ({ page }) => {
@@ -487,13 +619,14 @@ test("体験に出すメンバー keeps the live selection after a 409 and allow
     await route.fulfill({ json: { options: [first, second], selected: [first] } });
   });
   await mountHost(page, baseProduct(), [], [], { host: "members" });
-  const members = page.getByRole("group", { name: "この体験に出すメンバー" });
+  const sheet = await openEditor(page, "体験に出すメンバー");
+  const members = sheet.getByRole("group", { name: "この体験に出すメンバー" });
   await members.getByRole("checkbox", { name: /合成の二郎/ }).check();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(members.getByRole("checkbox", { name: /合成の一郎/ })).toBeChecked();
   await expect(members.getByRole("checkbox", { name: /合成の二郎/ })).toBeChecked();
   await expect(page.getByText("ほかの画面で体験に出すメンバーが変わりました。今の選択は保持しています。内容を確かめて、もう一度保存してください。", { exact: true })).toBeVisible();
-  await expect(page.getByText("未保存の変更があります")).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
   expect(reads).toBe(2);
 });
 
@@ -544,7 +677,7 @@ test("the status pill groups publication switches, referral link and embed entry
   });
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
   await page.getByRole("button", { name: "公開状態: 公開中・予約受付中" }).click();
-  const status = page.getByRole("dialog", { name: "公開状態を変更" });
+  const status = page.getByRole("dialog", { name: "公開と予約" });
   await expect(status.getByRole("switch", { name: "ページを公開" })).toBeChecked();
   await expect(status.getByRole("switch", { name: "予約を受け付ける" })).toBeChecked();
   await expect(status.getByRole("menuitem")).toHaveText(["予約リンクをコピー"]);
@@ -559,29 +692,25 @@ test("the status pill groups publication switches, referral link and embed entry
 
 test("the embed entry sits last in listing settings and gives the reason when unavailable", async ({ page }) => {
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
-  await page.getByRole("tab", { name: "掲載設定" }).click();
-  const embed = page.locator("#publication-embed");
+  const embed = await openEditor(page, "自分のサイトに貼る");
   await expect(embed).toContainText("自分のサイトに貼る");
   await expect(embed.getByRole("link", { name: "埋め込みコードを見る ›" })).toHaveAttribute("href", "/host/experiences/synthetic-product/embed");
   await expect(embed).toContainText("STUDIO・WordPress・Wix などで作ったサイトに、「Synthetic product」の予約を表示できます。");
 
   await mountHost(page, baseProduct({ status: "DRAFT" }));
-  await page.getByRole("tab", { name: "掲載設定" }).click();
-  const notPublished = page.locator("#publication-embed");
+  const notPublished = await openEditor(page, "自分のサイトに貼る");
   await expect(notPublished.getByRole("button", { name: "埋め込みコードを見る ›" })).toBeDisabled();
   await expect(notPublished).toContainText("この体験を公開すると使えます。");
 });
 
 test("Japanese-only embeds are disabled with the right-top menu guidance, and the section is hidden when off", async ({ page }) => {
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }, { japaneseOnly: true }));
-  await page.getByRole("tab", { name: "掲載設定" }).click();
-  const japaneseOnly = page.locator("#publication-embed");
+  const japaneseOnly = await openEditor(page, "自分のサイトに貼る");
   await expect(japaneseOnly.getByRole("button", { name: "埋め込みコードを見る ›" })).toBeDisabled();
   await expect(japaneseOnly).toContainText("右上の ⋯ の「予約リンクをコピー」は使えます。");
 
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }), [], [], { embedEnabled: false });
-  await page.getByRole("tab", { name: "掲載設定" }).click();
-  await expect(page.locator("#publication-embed")).toHaveCount(0);
+  await expect(page.locator('[data-editor-card="embed"]')).toHaveCount(0);
 });
 
 test("a booking guide saves independently with expectedVersion and stays available from both manuscript tabs", async ({ page }) => {
@@ -591,11 +720,7 @@ test("a booking guide saves independently with expectedVersion and stays availab
   const patches: Array<Record<string, unknown>> = [];
   await mountHost(page, product, patches, [], { guideSaves: saves });
 
-  await page.getByRole("textbox", { name: "体験名", exact: true }).fill("Unsaved page title");
-  await expect(page.getByText("未保存の変更があります")).toBeVisible();
-  await expect(page.getByText("まだありません。予約者には集合の概要だけが届きます。")).toBeVisible();
-  await page.getByRole("button", { name: "集合案内を書く" }).click();
-  const dialog = page.getByRole("dialog", { name: "予約後に送る集合案内" });
+  const dialog = await openEditor(page, "予約後に送る集合案内");
   await dialog.getByRole("textbox", { name: "集合場所の目印" }).fill("赤い郵便ポストの前");
   await dialog.getByRole("textbox", { name: "住所" }).fill("神奈川県鎌倉市1-2-3");
   await dialog.getByRole("textbox", { name: "道順" }).fill("駅から海側へ歩きます。");
@@ -614,8 +739,7 @@ test("a booking guide saves independently with expectedVersion and stays availab
     },
   });
   expect(patches).toEqual([]);
-  await expect(page.getByText("未保存の変更があります")).toBeVisible();
-  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await expect(dialog).toHaveCount(0);
   await page.getByRole("button", { name: "日本語", exact: true }).click();
   await expect(page.getByRole("heading", { name: "予約後に送る集合案内" })).toBeVisible();
 });
@@ -623,8 +747,7 @@ test("a booking guide saves independently with expectedVersion and stays availab
 test("non-owners can read a booking guide but cannot edit or save it", async ({ page }) => {
   const media = [{ id: "cover-one", previewUrl: `${ORIGIN}/cover-one.jpg`, width: 960, height: 720, byteSize: 100, altText: "Cover", altTextJa: "表紙", publicCredit: null, position: 0, sourcePosition: 0, placement: "GALLERY" }];
   await mountHost(page, baseProduct({ media }), [], [], { owner: false, guideResponse: { bookingGuide: { version: 3, guide: { collectionOverview: "郵便ポスト前", address: "鎌倉", accessInstructions: "駅から歩く", entranceInstructions: "青いのれん", mapUrl: null, photoAssetId: "cover-one", itemsToBring: [], weatherPlan: "" }, updatedAtUtc: null } } });
-  await page.getByRole("button", { name: "集合案内を編集" }).click();
-  const dialog = page.getByRole("dialog", { name: "予約後に送る集合案内" });
+  const dialog = await openEditor(page, "予約後に送る集合案内");
   await expect(dialog.getByRole("textbox", { name: "集合場所の目印" })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "保存", exact: true })).toHaveCount(0);
   await expect(dialog).toContainText("閲覧のみです。保存はオーナーが行えます。");

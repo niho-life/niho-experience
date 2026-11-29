@@ -1,3 +1,5 @@
+import type { EditorItem } from "./publication-editor-items";
+
 export type PublicationNextAction = "SAVE" | "SCHEDULE" | "PRICING" | "MANUSCRIPT" | "PHOTOS" | "SUPPORT" | "PAYMENT_CONSENT" | "EXTERNAL" | "PUBLISH" | "LIVE";
 
 export function publicationNextAction(input: {
@@ -25,24 +27,28 @@ export function publicationCanPublish(input: {
   return !input.dirty && !input.suspended && input.blockers.length === 0;
 }
 
-/** Where a saved publication blocker is fixed: a tab of the editor, the calendar, or a page elsewhere. `null`: nothing to do here. */
+/** Where a saved publication blocker is fixed: an editor item, the calendar, or a page elsewhere. */
 export type PublicationBlockerDestination =
   | { readonly kind: "calendar" }
-  | { readonly kind: "tab"; readonly tab: "page" | "pricing" | "settings" }
+  | { readonly kind: "item"; readonly item: EditorItem }
   | { readonly kind: "href"; readonly href: string }
   | { readonly kind: "payment-consent" };
 
-export function publicationBlockerDestination(blocker: string): PublicationBlockerDestination | null {
+export function publicationBlockerDestination(blocker: string, hints?: {
+  manuscript?: "title" | "lead" | "description" | "language";
+  firstCancellationNeedsParty?: boolean;
+}): PublicationBlockerDestination | null {
   switch (blocker) {
     case "SCHEDULE_REQUIRED": return { kind: "calendar" };
     case "SALES_PLAN_REQUIRED":
-    case "NIHO_SUPPORT_CONSENT_REQUIRED": return { kind: "tab", tab: "pricing" };
-    case "PRICE_REQUIRED":
-    case "CANCELLATION_TERMS_REQUIRED": return { kind: "tab", tab: "pricing" };
-    case "MANUSCRIPT_REQUIRED":
-    case "PUBLIC_CONTENT_INVALID":
-    case "PHOTOS_REQUIRED": return { kind: "tab", tab: "page" };
-    case "SLUG_IN_USE": return { kind: "tab", tab: "settings" };
+    case "AGENT_CONSENT_REQUIRED":
+    case "NIHO_SUPPORT_CONSENT_REQUIRED": return { kind: "item", item: "sales" };
+    case "PRICE_REQUIRED": return { kind: "item", item: "price" };
+    case "CANCELLATION_TERMS_REQUIRED": return { kind: "item", item: hints?.firstCancellationNeedsParty ? "party" : "cancellation" };
+    case "MANUSCRIPT_REQUIRED": return { kind: "item", item: hints?.manuscript ?? "description" };
+    case "PUBLIC_CONTENT_INVALID": return { kind: "item", item: "description" };
+    case "PHOTOS_REQUIRED": return { kind: "item", item: "photos" };
+    case "SLUG_IN_USE": return { kind: "item", item: "address" };
     case "SUPPORT_CONSENT_REQUIRED": return { kind: "href", href: "/host/settings#settings-support" };
     case "SELLER_DISCLOSURE_REQUIRED": return { kind: "href", href: "/host/seller" };
     case "NOTIFICATION_ADDRESS_REQUIRED": return { kind: "href", href: "/host/settings#settings-notification" };

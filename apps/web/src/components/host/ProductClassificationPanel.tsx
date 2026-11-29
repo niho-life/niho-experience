@@ -29,6 +29,7 @@ export type ProductClassificationState = {
   readonly save: () => Promise<boolean>;
   /** Reads the saved classification again, dropping what was typed. */
   readonly reload: () => Promise<void>;
+  readonly reset: () => void;
 };
 
 /** Reads, holds and saves a product's classification. With no target nothing is read. */
@@ -79,7 +80,7 @@ export function useProductClassification(target: ClassificationTarget | null): P
     } finally { setBusy(false); }
   }, [busy, kind, productId, providerId, url, value]);
 
-  return { value, setValue, dirty, busy, hidden, state, save, reload: load };
+  return { value, setValue, dirty, busy, hidden, state, save, reload: load, reset: () => { if (saved) setValue(JSON.parse(saved) as ExperienceClassification); setState(null); } };
 }
 
 /** The inputs of a classification: the category and area, and the chips of だれと and こんな日に. */

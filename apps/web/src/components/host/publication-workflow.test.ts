@@ -34,10 +34,13 @@ describe("host publication next action", () => {
 describe("publication blocker destination", () => {
   it("sends each blocker to the place that fixes it", () => {
     expect(publicationBlockerDestination("SCHEDULE_REQUIRED")).toEqual({ kind: "calendar" });
-    expect(publicationBlockerDestination("PRICE_REQUIRED")).toEqual({ kind: "tab", tab: "pricing" });
-    expect(publicationBlockerDestination("CANCELLATION_TERMS_REQUIRED")).toEqual({ kind: "tab", tab: "pricing" });
-    for (const blocker of ["MANUSCRIPT_REQUIRED", "PUBLIC_CONTENT_INVALID", "PHOTOS_REQUIRED"]) expect(publicationBlockerDestination(blocker)).toEqual({ kind: "tab", tab: "page" });
-    expect(publicationBlockerDestination("SLUG_IN_USE")).toEqual({ kind: "tab", tab: "settings" });
+    expect(publicationBlockerDestination("PRICE_REQUIRED")).toEqual({ kind: "item", item: "price" });
+    expect(publicationBlockerDestination("CANCELLATION_TERMS_REQUIRED")).toEqual({ kind: "item", item: "cancellation" });
+    for (const blocker of ["MANUSCRIPT_REQUIRED", "PUBLIC_CONTENT_INVALID"]) expect(publicationBlockerDestination(blocker)).toEqual({ kind: "item", item: "description" });
+    expect(publicationBlockerDestination("PHOTOS_REQUIRED")).toEqual({ kind: "item", item: "photos" });
+    expect(publicationBlockerDestination("MANUSCRIPT_REQUIRED", { manuscript: "lead" })).toEqual({ kind: "item", item: "lead" });
+    expect(publicationBlockerDestination("CANCELLATION_TERMS_REQUIRED", { firstCancellationNeedsParty: true })).toEqual({ kind: "item", item: "party" });
+    expect(publicationBlockerDestination("SLUG_IN_USE")).toEqual({ kind: "item", item: "address" });
     expect(publicationBlockerDestination("NOTIFICATION_ADDRESS_REQUIRED")).toEqual({ kind: "href", href: "/host/settings#settings-notification" });
     expect(publicationBlockerDestination("SUPPORT_CONSENT_REQUIRED")).toEqual({ kind: "href", href: "/host/settings#settings-support" });
     expect(publicationBlockerDestination("PAYMENT_REUSE_CONSENT_REQUIRED")).toEqual({ kind: "payment-consent" });
