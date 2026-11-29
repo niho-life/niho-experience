@@ -8,6 +8,7 @@ import {
   type GuestBookingThreadStart,
   type GuestQuestionMessage,
   type GuestQuestionRepository,
+  type GuestQuestionThread,
   type GuestQuestionThreadBooking,
   type GuestQuestionThreadPage,
   type GuestQuestionThreadSummary,
@@ -15,10 +16,12 @@ import {
   type GuestThreadKind,
   type HostActor,
 } from "@niho-experience/experience-store";
-import { siteThreadRepository } from "@/lib/experience/store-server";
+import { config } from "@/lib/config";
+import { hostApiPath } from "@/lib/host/api-path";
+import { memberProfileRepository, siteThreadRepository } from "@/lib/experience/store-server";
 import type { HostProvider } from "@/lib/host/providers";
 import { isHostMock, loadHostProviders, readHostSession } from "@/lib/host/server";
-import { accessTokenUsable } from "@/lib/host/session";
+import { accessTokenUsable, type HostSession } from "@/lib/host/session";
 import { anthropicTranslator, type Translator } from "@/lib/translation/anthropic";
 import { hostReplyToEnglish } from "@/lib/translation/prompts";
 import { actionTime } from "./bookings";
@@ -27,9 +30,10 @@ import { todayInJapan } from "./format";
 import { BOOKING_THREAD_CLOSED_TEXT, bookingOfNewThread, emptyThreadFor, newBookingThreadId, personExperienceId, REPLY_DRAFT_FAILED_TEXT, REPLY_DRAFT_UNAVAILABLE_TEXT } from "./messages";
 import { mockExperienceBookings, mockExperienceThreads } from "./mock/experience-reservations";
 import { MOCK_NOW, MOCK_TODAY } from "./mock/bookings";
+import { MOCK_KITCHEN_EXPERIENCES } from "./mock/experiences";
 import { siteBooking, siteBookingExperiences } from "./site-bookings";
 import type { HostActionResult } from "./payout";
-import type { HostThread, HostThreadBooking, HostThreadMessage } from "./types";
+import type { HostConversationExperience, HostConversationPerson, HostThread, HostThreadBooking, HostThreadMessage } from "./types";
 
 /*
  * メッセージ's 予約前の質問 (#106) kept in the experience DB (migration 0022, docs/guest-questions.md).
@@ -101,15 +105,33 @@ export function hostThreadBooking(booking: GuestQuestionThreadBooking): HostThre
   };
 }
 
-export function hostThread(thread: Pick<StoredThread, "id" | "productId" | "guestName" | "topic" | "language" | "booking"> & { readonly personName?: string | null }, messages: readonly GuestQuestionMessage[]): HostThread {
+export function hostThread(thread: ConversationSource, messages: readonly GuestQuestionMessage[], presentation?: Presentation): HostThread {
+  const profile = thread.personMemberId ? presentation?.members.get(thread.personMemberId) : undefined;
+  const person = thread.personName ? {
+    name: thread.personName,
+    photoUrl: profile?.photoUrl ?? null,
+    href: profile && thread.personSlug && config.peoplePagesEnabled ? `/ja/people/${encodeURIComponent(thread.personSlug)}` : null,
+  } : null;
   return {
     id: thread.id,
     experienceId: thread.productId ?? personExperienceId(thread.personName),
+    ...(person ? { person } : {}),
     guest: thread.guestName,
     topic: thread.topic ? (TOPIC_JA[thread.topic] ?? null) : null,
     booking: thread.booking ? hostThreadBooking(thread.booking) : null,
     ...(thread.language === "JA" ? { guestLanguage: "ja" as const } : {}),
-    messages: messages.map((message) => hostThreadMessage(message, thread.language)),
+    messages: messages.map((message, index) => {
+      const view = hostThreadMessage(message, thread.language);
+      if (view.from !== "host" || !presentation) return view;
+      const isSelf = message.authorActorId === presentation.actorId;
+      const member = message.authorActorId ? presentation.members.get(message.authorActorId) : undefined;
+      const previous = messages[index - 1];
+      return {
+        ...view,
+        author: { ...(isSelf ? presentation.viewer : member ?? { name: "ホスト" }), isSelf },
+        sameSenderAsPrevious: Boolean(previous?.author === "HOST" && message.authorActorId && previous.authorActorId === message.authorActorId),
+      };
+    }),
   };
 }
 
@@ -121,16 +143,90 @@ export function emptyBookingThread(start: GuestBookingThreadStart): HostThread {
 /** One page of the list as メッセージ shows it: each thread holds its last message only. */
 export interface HostGuestQuestionPage {
   threads: HostThread[];
-  experiences: { id: string; title: string }[];
+  experiences: HostConversationExperience[];
   nextCursor: string | null;
 }
 
-function listPage(page: GuestQuestionThreadPage): HostGuestQuestionPage {
-  return {
-    threads: page.threads.map((summary) => hostThread(summary, [summary.lastMessage])),
-    experiences: [...new Map(page.threads.map((summary) => experienceOf(summary)).map((experience) => [experience.id, experience.title]))].map(([id, title]) => ({ id, title })),
-    nextCursor: page.nextCursor,
+type ConversationSource = Pick<StoredThread, "id" | "productId" | "guestName" | "topic" | "language" | "booking">
+  & Partial<Pick<StoredThread, "personName" | "personMemberId" | "personSlug">>;
+type Conversation = { thread: StoredThread; messages: readonly GuestQuestionMessage[] };
+type ViewerSession = Pick<HostSession, "displayName" | "iconUrl">;
+type Presentation = {
+  actorId: string;
+  viewer: HostConversationPerson;
+  members: ReadonlyMap<string, HostConversationPerson>;
+};
+
+function asConversation(stored: GuestQuestionThread): Conversation {
+  return { thread: stored, messages: stored.messages };
+}
+
+function summaries(page: GuestQuestionThreadPage): Conversation[] {
+  return page.threads.map((thread) => ({ thread, messages: [thread.lastMessage] }));
+}
+
+async function conversationPresentation(
+  actor: HostActor,
+  sources: readonly Conversation[],
+  session?: ViewerSession | null,
+): Promise<Presentation> {
+  const profiles = memberProfileRepository();
+  const memberIds = new Set<string>();
+  for (const { thread, messages } of sources) {
+    if (thread.personMemberId) memberIds.add(thread.personMemberId);
+    for (const message of messages) {
+      if (message.author === "HOST" && message.authorActorId && message.authorActorId !== actor.actorId) memberIds.add(message.authorActorId);
+    }
+  }
+  const [published, own] = await Promise.all([
+    memberIds.size ? profiles?.listConversationMembers(actor, [...memberIds]) : undefined,
+    config.experienceHostPublicationApiEnabled
+      ? profiles?.get({ providerId: actor.providerId, memberId: actor.actorId }).catch((error: unknown) => {
+        if (error instanceof StoreAccessDeniedError || error instanceof StoreNotFoundError) return null;
+        throw error;
+      }) : undefined,
+  ]);
+  const api = `/host/api/member-profiles/${encodeURIComponent(actor.providerId)}`;
+  const viewer = {
+    // Some account sessions use the sign-in email as their display string.
+    name: own?.draft?.name || (session?.displayName && !session.displayName.includes("@") ? session.displayName : "あなた"),
+    photoUrl: own?.draft?.photoReady && own.draft.photo
+      ? `${api}/photo?assetId=${encodeURIComponent(own.draft.photo.assetId)}`
+      : session?.iconUrl ?? null,
   };
+  const members = new Map([...(published ?? [])].map(([id, profile]) => [id, {
+    name: profile.name,
+    photoUrl: config.experienceHostPublicationApiEnabled
+      ? `${api}/conversation-photo?assetId=${encodeURIComponent(profile.photoAssetId)}` : null,
+  }]));
+  return { actorId: actor.actorId, viewer, members };
+}
+
+async function experiencePreviews(
+  questions: GuestQuestionRepository,
+  actor: HostActor,
+  sources: readonly Conversation[],
+  extra: readonly HostConversationExperience[] = [],
+): Promise<HostConversationExperience[]> {
+  const experiences = new Map(sources.map(({ thread }) => experienceOf(thread)).map((experience) => [experience.id, experience]));
+  extra.forEach((experience) => experiences.set(experience.id, experience));
+  const ids = [...new Set([
+    ...sources.flatMap(({ thread }) => thread.productId === null ? [] : [thread.productId]),
+    ...extra.map((experience) => experience.id),
+  ])];
+  const previews = ids.length ? await questions.listExperiencePreviews(actor, ids) : new Map();
+  return [...experiences.values()].map((experience) => {
+    const media = previews.get(experience.id);
+    if (!media) return experience;
+    const { slug, publicCoverId, draftCoverId } = media;
+    return {
+      ...experience,
+      href: slug ? `/ja/experiences/${encodeURIComponent(slug)}` : null,
+      coverUrl: draftCoverId && config.experienceHostPublicationApiEnabled
+        ? hostApiPath(`/host/api/products/${encodeURIComponent(experience.id)}/media/${encodeURIComponent(draftCoverId)}`, actor.providerId)
+        : publicCoverId ? `/api/public/experience-media/${encodeURIComponent(publicCoverId)}` : null,
+    };
+  });
 }
 
 /** Whether a stored thread is of the kind open here (null: both). */
@@ -139,11 +235,11 @@ function ofKind(thread: { booking: unknown }, kind: GuestThreadKind | null): boo
 }
 
 /** Opening a thread: every message, then it counts as read. A thread of a kind closed here is not found. */
-async function openThread(questions: GuestQuestionRepository, actor: HostActor, threadId: string, kind: GuestThreadKind | null): Promise<{ thread: HostThread; experience: { id: string; title: string } }> {
+async function openThread(questions: GuestQuestionRepository, actor: HostActor, threadId: string, kind: GuestThreadKind | null): Promise<Conversation> {
   const stored = await questions.getThread(actor, threadId);
   if (!ofKind(stored, kind)) throw new StoreNotFoundError("guest question");
   await questions.markThreadRead(actor, threadId);
-  return { thread: hostThread(stored, stored.messages), experience: experienceOf(stored) };
+  return asConversation(stored);
 }
 
 export type HostGuestQuestionsLoad =
@@ -156,7 +252,8 @@ export type HostGuestQuestionsLoad =
       requestedMissing: boolean;
       /** `?booking=` names this site's booking nobody wrote in yet: its empty thread, which the first reply starts. */
       newThread: HostThread | null;
-      experiences: { id: string; title: string }[];
+      experiences: HostConversationExperience[];
+      viewer?: HostConversationPerson;
       /** さらに表示 reads the older threads from here; null when every thread is on the list. */
       nextCursor: string | null;
       today: string;
@@ -172,19 +269,37 @@ export type HostGuestQuestionsLoad =
  * `?thread=` names, opened; or this site's booking `?booking=` names (#285 slice 6b), its thread opened or, before
  * anyone wrote, its empty one.
  */
-export async function loadGuestQuestions(provider: HostProvider, requestedThread: string | null, requestedBooking: string | null = null): Promise<HostGuestQuestionsLoad> {
+export async function loadGuestQuestions(provider: HostProvider, requestedThread: string | null, requestedBooking: string | null = null, session?: ViewerSession): Promise<HostGuestQuestionsLoad> {
   if (isHostMock()) {
     if (provider.memberRole !== "OWNER" && provider.memberRole !== "COHOST") return { status: "closed" };
     const stored = mockExperienceBookings(provider.id);
-    const threads = mockExperienceThreads(provider.id);
+    const viewer = { name: "サンプルのホスト", photoUrl: "/sample/photos/host-takuya.jpg" };
+    const threads = mockExperienceThreads(provider.id).map((thread): HostThread => ({
+      ...thread,
+      messages: thread.messages.map((message) => message.from !== "host" ? message : {
+        ...message,
+        author: message.id === "th-3007-2"
+          ? { name: "サンプルのスタッフ", photoUrl: "/sample/photos/host-yukino.jpg", isSelf: false }
+          : { ...viewer, isSelf: true },
+      }),
+    }));
     const booking = stored.find((row) => row.publicBookingId === requestedBooking);
     const bookedThread = threads.find((row) => row.booking?.id === requestedBooking);
     const newThread = !requestedThread && booking && !bookedThread ? emptyThreadFor(siteBooking(booking)) : null;
-    if (newThread?.booking) newThread.booking.site = true;
+    if (newThread?.booking && booking) {
+      newThread.booking.site = true;
+      if (booking.status === "CANCELLED") newThread.booking.closed = true;
+      if (booking.language === "JA") newThread.guestLanguage = "ja";
+    }
     return {
       status: "live", threads, newThread, loaded: threads.map((thread) => thread.id),
       requestedMissing: requestedThread ? !threads.some((thread) => thread.id === requestedThread) : requestedBooking !== null && !booking,
-      experiences: siteBookingExperiences(stored), nextCursor: null, today: MOCK_TODAY, now: MOCK_NOW, preview: true,
+      viewer,
+      experiences: siteBookingExperiences(stored).map((item) => {
+        const experience = MOCK_KITCHEN_EXPERIENCES.find(({ id }) => id === item.id);
+        return { ...item, coverUrl: experience?.cover ?? null, href: experience?.status === "live" ? `/ja/experiences/${experience.slug}` : null };
+      }),
+      nextCursor: null, today: MOCK_TODAY, now: MOCK_NOW, preview: true,
     };
   }
   const site = siteThreadRepository();
@@ -193,16 +308,15 @@ export async function loadGuestQuestions(provider: HostProvider, requestedThread
   const actor = ownerActor(provider);
   try {
     const page = await questions.listThreads(actor, { limit: LIST_LIMIT, kind });
-    const { threads } = listPage(page);
-    const experiences = new Map(page.threads.map((summary) => experienceOf(summary)).map((experience) => [experience.id, experience.title]));
+    const sources = summaries(page);
+    const extra: HostConversationExperience[] = [];
     const loaded: string[] = [];
     let requestedMissing = false;
     let newThread: HostThread | null = null;
-    const show = (opened: { thread: HostThread; experience: { id: string; title: string } }) => {
-      const index = threads.findIndex((thread) => thread.id === opened.thread.id);
-      if (index >= 0) threads[index] = opened.thread;
-      else threads.push(opened.thread);
-      experiences.set(opened.experience.id, opened.experience.title);
+    const show = (opened: Conversation) => {
+      const index = sources.findIndex(({ thread }) => thread.id === opened.thread.id);
+      if (index >= 0) sources[index] = opened;
+      else sources.push(opened);
       loaded.push(opened.thread.id);
     };
     try {
@@ -214,7 +328,7 @@ export async function loadGuestQuestions(provider: HostProvider, requestedThread
           show(await openThread(questions, actor, start.threadId, kind));
         } else {
           newThread = emptyBookingThread(start);
-          experiences.set(start.productId, start.productTitle);
+          extra.push({ id: start.productId, title: start.productTitle });
           loaded.push(newThread.id);
         }
       }
@@ -224,13 +338,20 @@ export async function loadGuestQuestions(provider: HostProvider, requestedThread
     }
     const now = Date.now();
     const today = todayInJapan(now);
-    return { status: "live", threads, loaded, requestedMissing, newThread, experiences: [...experiences].map(([id, title]) => ({ id, title })), nextCursor: page.nextCursor, today, now: actionTime(today, now) };
+    const [presentation, experiences] = await Promise.all([
+      conversationPresentation(actor, sources, session),
+      experiencePreviews(questions, actor, sources, extra),
+    ]);
+    return {
+      status: "live", threads: sources.map(({ thread, messages }) => hostThread(thread, messages, presentation)),
+      loaded, requestedMissing, newThread, viewer: presentation.viewer, experiences, nextCursor: page.nextCursor, today, now: actionTime(today, now),
+    };
   } catch (error) {
     return error instanceof StoreAccessDeniedError ? { status: "closed" } : { status: "error" };
   }
 }
 
-type OwnerCheck = { ok: true; questions: GuestQuestionRepository; kind: GuestThreadKind | null; actor: HostActor } | { ok: false; message: string };
+type OwnerCheck = { ok: true; questions: GuestQuestionRepository; kind: GuestThreadKind | null; actor: HostActor; session: ViewerSession } | { ok: false; message: string };
 
 /** A usable session, the store, and NIHO saying this account owns the provider. */
 async function asOwner(providerId: string, failed: string): Promise<OwnerCheck> {
@@ -242,7 +363,7 @@ async function asOwner(providerId: string, failed: string): Promise<OwnerCheck> 
   if (providers.status !== "ok") return { ok: false, message: providers.status === "error" ? failed : HOST_SESSION_ENDED_TEXT };
   const provider = providers.providers.find((entry) => entry.id === providerId);
   if (!provider || (provider.memberRole !== "OWNER" && provider.memberRole !== "COHOST")) return { ok: false, message: GUEST_QUESTION_OWNER_ONLY_TEXT };
-  return { ok: true, questions: site.repository, kind: site.kind, actor: ownerActor(provider) };
+  return { ok: true, questions: site.repository, kind: site.kind, actor: ownerActor(provider), session };
 }
 
 function failure(error: unknown, failed: string): { ok: false; message: string } {
@@ -258,7 +379,9 @@ export async function openGuestQuestion(providerId: string, threadId: string): P
   const owner = await asOwner(providerId, GUEST_QUESTION_LOAD_FAILED_TEXT);
   if (!owner.ok) return owner;
   try {
-    return { ok: true, message: "", thread: (await openThread(owner.questions, owner.actor, threadId, owner.kind)).thread };
+    const { thread, messages } = await openThread(owner.questions, owner.actor, threadId, owner.kind);
+    const presentation = await conversationPresentation(owner.actor, [{ thread, messages }], owner.session);
+    return { ok: true, message: "", thread: hostThread(thread, messages, presentation) };
   } catch (error) {
     return failure(error, GUEST_QUESTION_LOAD_FAILED_TEXT);
   }
@@ -269,7 +392,13 @@ export async function loadMoreGuestQuestions(providerId: string, cursor: string)
   const owner = await asOwner(providerId, GUEST_QUESTION_LOAD_FAILED_TEXT);
   if (!owner.ok) return owner;
   try {
-    return { ok: true, message: "", ...listPage(await owner.questions.listThreads(owner.actor, { limit: LIST_LIMIT, cursor, kind: owner.kind })) };
+    const page = await owner.questions.listThreads(owner.actor, { limit: LIST_LIMIT, cursor, kind: owner.kind });
+    const sources = summaries(page);
+    const [presentation, experiences] = await Promise.all([
+      conversationPresentation(owner.actor, sources, owner.session),
+      experiencePreviews(owner.questions, owner.actor, sources),
+    ]);
+    return { ok: true, message: "", threads: sources.map(({ thread, messages }) => hostThread(thread, messages, presentation)), experiences, nextCursor: page.nextCursor };
   } catch (error) {
     return failure(error, GUEST_QUESTION_LOAD_FAILED_TEXT);
   }
@@ -297,7 +426,8 @@ export async function replyToGuestQuestion(providerId: string, threadId: string,
       await owner.questions.reply(owner.actor, threadId, input);
     }
     const stored = await owner.questions.getThread(owner.actor, storedId);
-    return { ok: true, message: "送りました", thread: hostThread(stored, stored.messages) };
+    const presentation = await conversationPresentation(owner.actor, [asConversation(stored)], owner.session);
+    return { ok: true, message: "送りました", thread: hostThread(stored, stored.messages, presentation) };
   } catch (error) {
     return failure(error, GUEST_QUESTION_REPLY_FAILED_TEXT);
   }

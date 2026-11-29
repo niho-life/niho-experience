@@ -20,11 +20,13 @@ const state = vi.hoisted(() => ({
   mock: false,
   store: null as null | Record<string, ReturnType<typeof vi.fn>>,
   kind: null as GuestThreadKind | null,
+  profiles: null as null | { get: ReturnType<typeof vi.fn>; listConversationMembers: ReturnType<typeof vi.fn> },
   session: null as null | { nihoUserId: string; accessTokenExpiresAt: number },
   providers: { status: "ok", providers: [] } as { status: string; providers?: Pick<HostProvider, "id" | "memberRole">[] },
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/experience/store-server", () => ({ siteThreadRepository: () => (state.store ? { repository: state.store, kind: state.kind } : null) }));
+vi.mock("@/lib/config", async (original) => ({ config: { ...(await original<typeof import("@/lib/config")>()).config, experienceHostPublicationApiEnabled: true, peoplePagesEnabled: true } }));
+vi.mock("@/lib/experience/store-server", () => ({ memberProfileRepository: () => state.profiles, siteThreadRepository: () => (state.store ? { repository: state.store, kind: state.kind } : null) }));
 vi.mock("@/lib/host/server", () => ({ isHostMock: () => state.mock, readHostSession: async () => state.session, loadHostProviders: async () => state.providers }));
 vi.mock("@/lib/host/session", () => ({ accessTokenUsable: (session: { accessTokenExpiresAt: number }, now: number) => session.accessTokenExpiresAt > now }));
 
@@ -64,7 +66,9 @@ const THREAD: GuestQuestionThread = { ...STORED, messages: [QUESTION, REPLY, ANS
 
 beforeEach(() => {
   state.mock = false;
+  state.profiles = null;
   state.store = {
+    listExperiencePreviews: vi.fn(async () => new Map()),
     listThreads: vi.fn(async () => ({ threads: [SUMMARY], nextCursor: null })),
     markThreadRead: vi.fn(async () => undefined),
     getThread: vi.fn(async () => THREAD),
@@ -96,6 +100,37 @@ describe("hostThread", () => {
     const statuses = (["PENDING", "SENDING", "SENT", "FAILED"] as const).map((deliveryStatus) => hostThread(STORED, [{ ...REPLY, bodyJa: null, deliveryStatus }]).messages[0]);
     expect(statuses).toEqual(["pending", "pending", "sent", "failed"].map((status) => expect.objectContaining({ from: "host", japanese: "", status })));
     expect(hostThread({ ...STORED, language: "JA" }, [QUESTION]).messages[0]).toMatchObject({ language: "ja" });
+  });
+});
+
+describe("conversation presentation", () => {
+  it("batches photos, exposes only the caller’s draft, and keeps exact author IDs off the wire", async () => {
+    const self = { ...REPLY, authorActorId: OWNER.actorId };
+    const other = { ...REPLY, id: "m-4", authorActorId: "private-member-two" };
+    const retired = { ...REPLY, id: "m-7", authorActorId: "private-inactive-member" };
+    state.profiles = {
+      get: vi.fn(async () => ({ draft: { name: "本人", photo: { assetId: "own-draft-asset" }, photoReady: true } })),
+      listConversationMembers: vi.fn(async () => new Map([["private-member-two", { name: "公開された名前", photoAssetId: "live-public-photo" }]])),
+    };
+    state.store!.getThread!.mockResolvedValueOnce({ ...THREAD, messages: [QUESTION, self, other, { ...other, id: "m-5" }, retired] });
+    state.store!.listExperiencePreviews!.mockResolvedValueOnce(new Map([["tea", { slug: "sample-tea", publicCoverId: "public-cover", draftCoverId: null }]]));
+    const result = await loadGuestQuestions(OWNER, THREAD_ID, null, { displayName: "private-viewer@example.com", iconUrl: null });
+    expect(result).toMatchObject({
+      status: "live",
+      viewer: { name: "本人", photoUrl: "/host/api/member-profiles/sample-provider/photo?assetId=own-draft-asset" },
+      experiences: [{ id: "tea", title: "Synthetic tea", href: "/ja/experiences/sample-tea", coverUrl: "/api/public/experience-media/public-cover" }],
+    });
+    expect(result.status).toBe("live");
+    if (result.status !== "live") return;
+    expect(result.threads[0]?.messages.slice(1)).toMatchObject([
+      { author: { name: "本人", isSelf: true }, sameSenderAsPrevious: false },
+      { author: { name: "公開された名前", photoUrl: "/host/api/member-profiles/sample-provider/conversation-photo?assetId=live-public-photo", isSelf: false }, sameSenderAsPrevious: false },
+      { author: { name: "公開された名前" }, sameSenderAsPrevious: true },
+      { author: { name: "ホスト", isSelf: false }, sameSenderAsPrevious: false },
+    ]);
+    expect(JSON.stringify(result)).not.toMatch(/authorActorId|private-member-two|private-inactive-member|sample-niho-user|private-viewer@example/);
+    expect(state.profiles.listConversationMembers).toHaveBeenCalledExactlyOnceWith(ACTOR, ["private-member-two", "private-inactive-member"]);
+    expect(state.store!.listExperiencePreviews).toHaveBeenCalledExactlyOnceWith(ACTOR, ["tea"]);
   });
 });
 

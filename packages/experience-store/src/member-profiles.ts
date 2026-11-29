@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
+import { calendarMembershipRole } from "./product-calendar-authorization.ts";
 import { VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
 import { withTransaction } from "./transaction.ts";
+import type { HostActor } from "./types.ts";
 import { assertStoreIdentifier } from "./validation.ts";
 
 type DbRow = Record<string, unknown>;
@@ -290,6 +292,39 @@ export class MemberProfileRepository {
         parameters,
       );
       return found.rows.map((row) => ({ name: nullableText(row.name), visible: row.visible === true }));
+    });
+  }
+
+  /** One lookup per page or conversation. Other members' drafts are outside this projection. */
+  async listConversationMembers(actor: HostActor, memberIds: readonly string[]): Promise<ReadonlyMap<string, { name: string; photoAssetId: string }>> {
+    if (!memberIds.length) return new Map();
+    return withTransaction(this.#pool, async (client) => {
+      if (!await calendarMembershipRole(client, actor, ["OWNER", "COHOST"])) throw new StoreAccessDeniedError();
+      const result = await client.query<DbRow>(
+        `SELECT published.member_id, published.name_ja, published.photo_asset_id
+           FROM experience_provider_member_profile_publications published
+          WHERE published.provider_id=$1 AND published.member_id=ANY($2::text[]) AND ${VISIBLE_MEMBER_PROFILE}`,
+        [actor.providerId, memberIds],
+      );
+      return new Map(result.rows.map((row) => [String(row.member_id), { name: String(row.name_ja), photoAssetId: String(row.photo_asset_id) }]));
+    });
+  }
+
+  /** The authenticated console can use a published profile before the photo appears on a public listing. */
+  async getConversationPhoto(actor: HostActor, assetId: string): Promise<{ objectKey: string; byteSize: number }> {
+    if (!MEMBER_PROFILE_UUID.test(assetId)) throw new StoreNotFoundError("profile photo");
+    return withTransaction(this.#pool, async (client) => {
+      if (!await calendarMembershipRole(client, actor, ["OWNER", "COHOST"])) throw new StoreAccessDeniedError();
+      const result = await client.query<DbRow>(
+        `SELECT asset.object_key, asset.byte_size
+           FROM experience_provider_member_profile_publications published
+           JOIN experience_provider_media_assets asset ON asset.id=published.photo_asset_id AND asset.provider_id=published.photo_provider_id
+          WHERE published.provider_id=$1 AND asset.id=$2::uuid AND ${VISIBLE_MEMBER_PROFILE} LIMIT 1`,
+        [actor.providerId, assetId],
+      );
+      const row = result.rows[0];
+      if (!row) throw new StoreNotFoundError("profile photo");
+      return { objectKey: String(row.object_key), byteSize: Number(row.byte_size) };
     });
   }
 

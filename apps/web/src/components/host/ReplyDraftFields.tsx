@@ -42,7 +42,15 @@ export interface ReplyDraftControl extends ReplyDraft {
  * The reply's state. `initial` starts from a reply already there (返信を直す); `onChange` hears
  * every change the host makes (the screen takes its "sent" line away).
  */
-export function useReplyDraft(make: MakeEnglish, { initial, onChange }: { initial?: ReplyDraft; onChange?: () => void } = {}): ReplyDraftControl {
+export function useReplyDraft(
+  make: MakeEnglish,
+  { initial, onChange, preserveSourceUntilEdited = false }: {
+    initial?: ReplyDraft;
+    onChange?: () => void;
+    /** Opening a message draft does not count as correcting it. */
+    preserveSourceUntilEdited?: boolean;
+  } = {},
+): ReplyDraftControl {
   const baseId = useId();
   const ids = { japanese: `${baseId}-ja`, english: `${baseId}-en` };
   const [japanese, setJapaneseValue] = useState(initial?.japanese ?? "");
@@ -92,13 +100,14 @@ export function useReplyDraft(make: MakeEnglish, { initial, onChange }: { initia
       onChange?.();
     },
     setEnglish: (value) => {
+      if (preserveSourceUntilEdited && value.trim() !== english.trim()) setMadeFrom(null);
       setEnglishValue(value);
       onChange?.();
     },
     makeEnglish,
     writeEnglish: () => {
       setEditing(true);
-      setMadeFrom(null);
+      if (!preserveSourceUntilEdited) setMadeFrom(null);
       onChange?.();
       focusLater(ids.english);
     },

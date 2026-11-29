@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import type { Pool } from "pg";
-import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "../src/errors.ts";
+import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError } from "../src/errors.ts";
 import { ExperiencePublicationRepository } from "../src/experience-publication.ts";
 import { MemberProfileRepository, type MemberProfileRef } from "../src/member-profiles.ts";
 import { PeopleListingRepository } from "../src/people-listings.ts";
@@ -62,6 +62,10 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
       assert.deepEqual(await profiles.listOtherMemberSummaries(cohost), [{ name: null, visible: false }]);
       const withPhoto = await photo(cohost, initial.draft!.version);
       const photoId = withPhoto.draft!.photo!.assetId;
+      const responder = { providerId: owner.providerId, actorId: owner.memberId };
+      assert.deepEqual(await profiles.listConversationMembers(responder, [cohost.memberId]), new Map());
+      await assert.rejects(profiles.getConversationPhoto(responder, photoId), StoreNotFoundError);
+      await assert.rejects(profiles.listConversationMembers({ ...responder, actorId: editor.memberId }, [cohost.memberId]), StoreAccessDeniedError);
       const listed = await list(cohost, "member-person");
       await assert.rejects(list(cohost, "duplicate"), StoreConflictError);
       assert.equal(await people.getPublicBySlug("member-person"), null);
@@ -72,6 +76,8 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
       const publishedJa = await profiles.publish(cohost, withPhoto.draft!.version, true);
       assert.deepEqual(await profiles.listOtherMemberSummaries(owner), [{ name: "名前", visible: true }]);
       assert.equal((await people.getPublicBySlug("member-person"))?.name, "名前");
+      assert.deepEqual(await profiles.listConversationMembers(responder, [cohost.memberId, "someone-else"]), new Map([[cohost.memberId, { name: "名前", photoAssetId: photoId }]]));
+      assert.equal((await profiles.getConversationPhoto(responder, photoId)).byteSize, 4096);
       assert.ok(await publications.getPublicProviderMediaAsset(photoId));
       assert.equal(await publications.getPublicProviderMediaAsset(photoId, false), null);
       await assert.rejects(profiles.saveProductSelection(cohost, "public-product", [cohost], []), StoreAccessDeniedError);
@@ -85,6 +91,7 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
       const updated = await profiles.save(cohost, { name: "更新した名前", ja: JA, en: EN, photo: withPhoto.draft!.photo, expectedVersion: withPhoto.draft!.version });
       assert.equal(updated.publication?.id, publishedJa.publication?.id);
       assert.deepEqual(await profiles.listOtherMemberSummaries(owner), [{ name: "名前", visible: true }]);
+      assert.equal((await profiles.listConversationMembers(responder, [cohost.memberId])).get(cohost.memberId)?.name, "名前");
       assert.equal((await people.getPublicBySlug("member-person"))?.name, "名前");
       assert.deepEqual(await profiles.listPublicForExperience("public-product", "en"), []);
       const publishedEn = await profiles.publish(cohost, updated.draft!.version, true);
@@ -102,6 +109,8 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
       await db.pool.query("UPDATE provider_memberships SET active=true WHERE provider_id=$1 AND member_identity_id=$2", [cohost.providerId, cohost.memberId]);
       await profiles.withdraw(cohost, publishedEn.publication!.id, true);
       assert.deepEqual(await profiles.listOtherMemberSummaries(owner), [{ name: "更新した名前", visible: false }]);
+      assert.deepEqual(await profiles.listConversationMembers(responder, [cohost.memberId]), new Map());
+      await assert.rejects(profiles.getConversationPhoto(responder, photoId), StoreNotFoundError);
       assert.deepEqual(await people.listPublic(), []);
       assert.deepEqual(await profiles.listPublicForExperience("public-product", "ja"), []);
       assert.deepEqual(await profiles.listPublicForExperience("public-product", "en"), []);

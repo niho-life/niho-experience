@@ -66,14 +66,14 @@ describe("Experience messages", () => {
     const view = await page({ booking: BOOKING });
     expect(view.type).toBe(HostMessages);
     expect(view.props).toMatchObject({ newThread: NEW_THREAD, providerId: "sample-provider", linkProviderId: "sample-provider", live: { loaded: [NEW_THREAD.id], nextCursor: null } });
-    expect(state.loadGuestQuestions).toHaveBeenCalledWith(expect.objectContaining({ id: "sample-provider" }), null, BOOKING);
+    expect(state.loadGuestQuestions).toHaveBeenCalledWith(expect.objectContaining({ id: "sample-provider" }), null, BOOKING, { nihoUserId: "sample-niho-user" });
   });
 
   it("opens a thread directly without legacy source selection", async () => {
     state.questions = { ...LIVE, newThread: null, loaded: [] };
     const view = await page({ thread: "th-3012" });
     expect(view.type).toBe(HostMessages);
-    expect(state.loadGuestQuestions).toHaveBeenCalledWith(expect.objectContaining({ id: "sample-provider" }), "th-3012", null);
+    expect(state.loadGuestQuestions).toHaveBeenCalledWith(expect.objectContaining({ id: "sample-provider" }), "th-3012", null, { nihoUserId: "sample-niho-user" });
   });
 
   it("reports missing, unavailable and closed Experience threads without an old-system fallback", async () => {

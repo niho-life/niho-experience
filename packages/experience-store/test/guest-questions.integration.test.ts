@@ -151,6 +151,11 @@ describe("PostgreSQL guest questions (#105 #106)", { skip: databaseUrl === undef
       const threadA = await threadIdFor(pool, "tea", "guest@example.com");
       const threadB = await threadIdFor(pool, "walk", "walker@example.com");
 
+      const previews = await questions.listExperiencePreviews(cohostA, ["tea", "draft", "walk"]);
+      assert.deepEqual([...previews.keys()].sort(), ["draft", "tea"]);
+      assert.equal(previews.get("tea")?.draftCoverId, null);
+      await assert.rejects(() => questions.listExperiencePreviews({ ...ownerA, calendarScope: "OPERATOR" }, ["tea"]), StoreAccessDeniedError);
+
       const page = await questions.listThreads(ownerA);
       assert.equal(page.nextCursor, null);
       assert.equal(page.threads.length, 1);
@@ -196,6 +201,7 @@ describe("PostgreSQL guest questions (#105 #106)", { skip: databaseUrl === undef
       const reply = { english: "Yes, we can make it vegetarian.", japanese: "はい、ベジタリアンにできます。", commandId };
       const sent = await questions.reply(cohostA, threadA, reply);
       assert.equal(sent.author, "HOST");
+      assert.equal(sent.authorActorId, cohostA.actorId);
       assert.equal(sent.deliveryStatus, "PENDING");
       assert.equal((await questions.reply(cohostA, threadA, reply)).id, sent.id);
       await assert.rejects(() => questions.reply(cohostA, threadA, { ...reply, english: "No." }), StoreConflictError);
@@ -212,6 +218,8 @@ describe("PostgreSQL guest questions (#105 #106)", { skip: databaseUrl === undef
 
       const thread = await questions.getThread(ownerA, threadA);
       assert.equal(thread.needsReply, false);
+      assert.deepEqual(thread.messages.map((message) => message.authorActorId), [undefined, cohostA.actorId, ownerA.actorId]);
+      assert.equal((await questions.listThreads(ownerA)).threads.find((summary) => summary.id === threadA)?.lastMessage.authorActorId, ownerA.actorId);
       assert.deepEqual(thread.messages.map((message) => [message.author, message.body, message.bodyJa, message.deliveryStatus]), [
         ["GUEST", "Is there a vegetarian option?", null, null],
         ["HOST", "Yes, we can make it vegetarian.", "はい、ベジタリアンにできます。", "PENDING"],

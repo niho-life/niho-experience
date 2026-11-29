@@ -102,6 +102,20 @@ async function profileRequest(request: Request, repository: Repository, ref: Mem
   } catch (error) { return storeFailure(error); }
 }
 
+async function profilePhotoResponse(
+  storage: NonNullable<ReturnType<typeof experiencePublicMediaStorage>>,
+  asset: { objectKey: string; byteSize: number },
+): Promise<Response> {
+  const bytes = await storage.read(asset.objectKey);
+  if (bytes.byteLength !== asset.byteSize) return failure("UNAVAILABLE", 503);
+  return new Response(Uint8Array.from(bytes).buffer, {
+    headers: {
+      "cache-control": "private, no-store", "content-type": "image/jpeg", "content-length": String(bytes.byteLength),
+      "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-robots-tag": "noindex",
+    },
+  });
+}
+
 async function photoRequest(request: Request, repository: Repository, ref: MemberProfileRef, adminId?: string): Promise<Response> {
   const query = new URL(request.url).searchParams;
   const storage = experiencePublicMediaStorage();
@@ -110,14 +124,7 @@ async function photoRequest(request: Request, repository: Repository, ref: Membe
     if (request.method === "GET") {
       if (query.size !== 1 || !query.has("assetId")) return failure("INVALID_INPUT", 400);
       const asset = await repository.getPhoto(ref, query.get("assetId")!, adminId);
-      const bytes = await storage.read(asset.objectKey);
-      if (bytes.byteLength !== asset.byteSize) return failure("UNAVAILABLE", 503);
-      return new Response(Uint8Array.from(bytes).buffer, {
-        headers: {
-          "cache-control": "private, no-store", "content-type": "image/jpeg", "content-length": String(bytes.byteLength),
-          "referrer-policy": "no-referrer", "x-content-type-options": "nosniff", "x-robots-tag": "noindex",
-        },
-      });
+      return await profilePhotoResponse(storage, asset);
     }
     if (query.size) return failure("INVALID_INPUT", 400);
     if (request.headers.get("x-experience-photo-rights-confirmed") !== "true") return failure("PHOTO_RIGHTS_REQUIRED", 422);
@@ -154,6 +161,23 @@ export async function hostMemberProfileRequest(request: Request, providerId: str
   const repository = memberProfileRepository();
   if (!repository) return failure("UNAVAILABLE", 503);
   return photo ? photoRequest(request, repository, ref) : profileRequest(request, repository, ref);
+}
+
+export async function hostConversationPhotoRequest(request: Request, providerId: string): Promise<Response> {
+  if (!publicationHostMutationAllowed(request)) return failure("FORBIDDEN", 403);
+  const assetId = new URL(request.url).searchParams;
+  if (assetId.size !== 1 || !assetId.has("assetId")) return failure("INVALID_INPUT", 400);
+  const ref = await hostMemberActor(providerId);
+  if (ref instanceof Response) return ref;
+  const repository = memberProfileRepository();
+  const storage = experiencePublicMediaStorage();
+  if (!repository || !storage) return failure("UNAVAILABLE", 503);
+  try {
+    const asset = await repository.getConversationPhoto({ providerId: ref.providerId, actorId: ref.memberId }, assetId.get("assetId")!);
+    return await profilePhotoResponse(storage, asset);
+  } catch (error) {
+    return storeFailure(error);
+  }
 }
 
 export async function adminMemberProfileRequest(request: Request, ref: MemberProfileRef, photo = false): Promise<Response> {

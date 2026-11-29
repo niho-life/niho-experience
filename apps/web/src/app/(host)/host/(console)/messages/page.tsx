@@ -8,7 +8,7 @@ import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext } from "@/host/data";
 import { GUEST_QUESTION_LOAD_FAILED_TEXT, loadGuestQuestions, type HostGuestQuestionsLoad } from "@/host/guest-questions-server";
 import type { HostProvider } from "@/lib/host/providers";
-import { HOST_MESSAGES_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_MESSAGES_PATH, hostSupportPath, withProvider } from "@/lib/host/routes";
 
 export const metadata: Metadata = { title: "メッセージ" };
 
@@ -48,7 +48,8 @@ function SiteThreads({ questions, provider, linkProviderId }: { questions: Extra
       now={questions.now}
       linkProviderId={linkProviderId}
       providerId={provider.id}
-      providerName={provider.displayName}
+      viewer={questions.viewer}
+      supportHref={hostSupportPath("EXPERIENCE_PROVIDER", provider.id)}
       live={questions.preview ? undefined : { loaded: questions.loaded, nextCursor: questions.nextCursor }}
     />
   );
@@ -76,7 +77,7 @@ export default async function HostMessagesPage({ searchParams }: { searchParams:
   const booking = [query.booking].flat()[0] || null;
   const messagesHref = withProvider(HOST_MESSAGES_PATH, linkProviderId);
   const isThread = Boolean(thread || booking);
-  const questions = await loadGuestQuestions(provider, thread, booking);
+  const questions = await loadGuestQuestions(provider, thread, booking, context.session);
   if (questions.status === "error") return <MessagesUnavailable isThread={isThread} messagesHref={messagesHref} title="メッセージを読み込めませんでした" body={GUEST_QUESTION_LOAD_FAILED_TEXT} />;
   if (questions.status === "closed") return <MessagesUnavailable isThread={isThread} messagesHref={messagesHref} />;
   return <SiteThreads questions={questions} provider={provider} linkProviderId={linkProviderId} />;
