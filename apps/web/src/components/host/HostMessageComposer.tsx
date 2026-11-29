@@ -96,7 +96,6 @@ function EnglishComposer({ thread, providerId, onSend }: { thread: HostThread; p
 
   const startDirect = () => {
     setDirect(true);
-    draft.writeEnglish();
     requestAnimationFrame(() => englishField.current?.focus());
   };
   const backToJapanese = () => {

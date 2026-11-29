@@ -193,6 +193,11 @@ test("英語にする keeps the Japanese when it fails, and the English can be w
   await page.unroute("**/host/messages**");
 
   await emma.getByRole("button", { name: "英語で書く" }).click();
+  await emma.getByRole("button", { name: "日本語で書く" }).click();
+  await expect(japanese).toHaveValue(EMMA_JA);
+  await expect(emma.getByRole("button", { name: "英語にする" })).toBeEnabled();
+
+  await emma.getByRole("button", { name: "英語で書く" }).click();
   const english = emma.getByRole("textbox", { name: "Emma Wilson さんに届く英語" });
   await expect(english).toBeFocused();
   await english.fill(EMMA_EN);
@@ -388,4 +393,27 @@ test("会話と詳細がスマホからPCまでの表示幅に収まる", async 
     await page.keyboard.press("Escape");
     await expect(details).toBeFocused();
   }
+});
+
+test("縮んだ表示領域でも見出しと入力欄が画面内にある", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "host-mobile-360");
+  await signIn(page);
+  await page.goto("/host/messages?thread=th-3012");
+  const emma = thread(page, "Emma Wilson さんの質問");
+  const input = emma.getByRole("textbox", { name: "日本語で書く" });
+  await input.fill("入力欄を確認します。");
+  await expect.poll(() => emma.evaluate((element) => (element as HTMLElement).style.getPropertyValue("--message-viewport-height"))).not.toBe("");
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperty(viewport, "height", { configurable: true, value: 410 });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expect.poll(async () => {
+    const bounds = await input.boundingBox();
+    return bounds ? bounds.y + bounds.height : Number.POSITIVE_INFINITY;
+  }).toBeLessThan(410);
+  const heading = await emma.getByRole("heading", { level: 2 }).boundingBox();
+  expect(heading?.y).toBeGreaterThanOrEqual(0);
+  expect(heading?.y).toBeLessThan(100);
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
 });
