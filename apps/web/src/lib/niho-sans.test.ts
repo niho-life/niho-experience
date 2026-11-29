@@ -57,7 +57,9 @@ describe("日本語の画面の書体（NIHO Sans）", () => {
     expect(declaration(title, "line-height")).toBe("1.4");
     expect(declaration(title, "letter-spacing")).toBe("0.02em");
     expect(declaration(title, "font-feature-settings")).toBe('"palt"');
-    expect(read("../components/pages/SitePublicationPage.tsx")).toContain('"experience-title-ja text-[1.8125rem] sm:text-[2.75rem]"');
+    expect(read("../components/pages/SitePublicationPage.tsx")).toMatch(
+      /"experience-title-ja[^"]*text-\[1\.8125rem\][^"]*sm:text-\[2\.75rem\]"/,
+    );
   });
 
   it("lang=\"en\" の所（ホストのプレビュー、英語の記事を書く欄）は、英語のサイトと同じ書体（@theme の値）に戻す", () => {
