@@ -9,6 +9,7 @@ import { ProviderPayoutAccountConsents } from "../src/payout-account-consents.ts
 import { EXPERIENCE_SUPPORT_CONSENT_VERSION, GuestBookingRepository } from "../src/guest-bookings.ts";
 import { HostAccounts } from "../src/host-accounts.ts";
 import { ProviderHostBioRepository } from "../src/provider-host-bios.ts";
+import { ProviderPublicNameRepository, PROVIDER_PUBLIC_NAME_CONSENT_VERSION } from "../src/provider-public-names.ts";
 import { ExperienceStore } from "../src/repository.ts";
 import { SiteSaleRegistration } from "../src/site-sale-registration.ts";
 import type { HostActor } from "../src/types.ts";
@@ -140,6 +141,29 @@ describe("page and bookings are separate states (#705)", { skip }, () => {
       assert.ok((await publications.listClaimedSlugs()).includes(draft.slug));
       const photo = (await pool.query("SELECT asset_id::text FROM experience_product_publication_media WHERE publication_id=$1", [state.currentPublicationId])).rows[0];
       assert.ok(await publications.getPublicMediaAsset(String(photo.asset_id)), "the image relay serves a page's photo");
+
+      assert.equal(page.providerPublicName, null, "a page can go public before setting a host name, image or bio");
+      const names = new ProviderPublicNameRepository(pool);
+      const actor = { providerId: owner.providerId, hostAccountId: owner.actorId };
+      assert.deepEqual(await names.get(actor), { publicDisplayName: null, publicDisplayNameEn: null, providerKind: null, version: 0 });
+      const command = {
+        publicDisplayName: "合成の工房", publicDisplayNameEn: null, providerKind: "BUSINESS" as const,
+        expectedVersion: 0, consentVersion: PROVIDER_PUBLIC_NAME_CONSENT_VERSION,
+      };
+      const raced = await Promise.allSettled([names.save(actor, command), names.save(actor, command)]);
+      const created = raced.filter((result) => result.status === "fulfilled");
+      const conflicts = raced.filter((result) => result.status === "rejected" && result.reason instanceof StoreConflictError);
+      assert.equal(created.length, 1);
+      assert.equal(conflicts.length, 1);
+      const withName = await publications.getPublicBySlug(draft.slug);
+      assert.equal(withName?.providerPublicName, command.publicDisplayName);
+      assert.equal(withName?.providerPublicNameEn, null);
+      assert.equal(withName?.providerKind, "BUSINESS");
+      await names.save(actor, { ...command, publicDisplayNameEn: "Synthetic Studio", providerKind: "PERSON", expectedVersion: 1 });
+      const [renamed] = await publications.listPublic();
+      assert.equal(renamed?.providerPublicNameEn, "Synthetic Studio");
+      assert.equal(renamed?.providerKind, "PERSON");
+      assert.deepEqual(await stateOf(pool, draft.id), { page: Number(state.currentPublicationId), booking: null, version: state.version });
 
       // The host's bio shows on a page that has no seller (it used to need the seller profile).
       const bios = new ProviderHostBioRepository(pool);

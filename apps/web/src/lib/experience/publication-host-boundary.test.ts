@@ -328,6 +328,18 @@ describe("Experience publication NIHO contract v1 boundary", () => {
         expect(mocks.retrieve).not.toHaveBeenCalled();
       });
 
+      it("allows staff and editors to read profile media for their own host", async () => {
+        for (const role of ["COHOST", "EDITOR"]) {
+          members([other, role]);
+          const read = await publicationHostBoundary("PROFILE_MEDIA_READ", { providerId: other, sales: "none" });
+          expect(read.ok && read.value).toMatchObject({ actor: { providerId: other, actorId: hostAccountId }, role, provider: null, readiness: null });
+        }
+        members([other, "VIEWER"]);
+        expect((await failure(await publicationHostBoundary("PROFILE_MEDIA_READ", { providerId: other, sales: "none" }))).status).toBe(403);
+        members([profile.providerId, "COHOST"]);
+        expect((await failure(await publicationHostBoundary("PROFILE_MEDIA_READ", { providerId: other, sales: "none" }))).status).toBe(403);
+      });
+
       it("takes the only OWNER provider when none is named, and asks which when there are two", async () => {
         members([profile.providerId, "OWNER"], [other, "EDITOR"]);
         const one = await publicationHostBoundary("OWNER", { sales: "none" });

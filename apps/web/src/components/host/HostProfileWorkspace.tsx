@@ -13,9 +13,10 @@ import { InitialAvatar, StatusPill } from "./ui";
 
 type MemberSummary = { name: string | null; visible: boolean };
 
-export function HostProfileWorkspace({ providerId, name, kind, reviewStatus, initialBio, editable, live, summaries }: {
+export function HostProfileWorkspace({ providerId, name, nameEn, kind, reviewStatus, initialBio, editable, live, summaries }: {
   providerId: string;
   name: string;
+  nameEn: string | null;
   kind: "PERSON" | "BUSINESS" | null;
   reviewStatus?: HostProviderReviewStatus;
   initialBio: HostBioDraft;
@@ -28,6 +29,7 @@ export function HostProfileWorkspace({ providerId, name, kind, reviewStatus, ini
   const hasMemberProfiles = live && kind !== "PERSON";
   const memberProfileApi = `/host/api/member-profiles/${encodeURIComponent(providerId)}`;
   const [locale, setLocale] = useState<"ja" | "en">("ja");
+  const previewName = locale === "en" ? nameEn ?? name : name;
   const previewBio = locale === "en" ? draft.bioEn : draft.bioJa;
   const visibleMembers = summaries?.filter((member) => member.visible && member.name).slice(0, ownProfile ? 2 : 3) ?? [];
 
@@ -45,9 +47,9 @@ export function HostProfileWorkspace({ providerId, name, kind, reviewStatus, ini
       <div className="border-y border-line bg-sand px-4 py-4 md:px-5" aria-label="体験ページでの見え方">
         <p className="mb-3 text-sm font-extrabold" lang={locale}>{locale === "en" ? "Host" : "ホスト"}</p>
         <div className="flex items-start gap-3">
-          <InitialAvatar name={name} />
+          <InitialAvatar name={previewName} />
           <div className="min-w-0 space-y-1 break-words">
-            <p className="font-extrabold">{name}</p>
+            <p className="font-extrabold">{previewName}</p>
             {previewBio ? <p className="whitespace-pre-wrap text-sm" lang={locale}>{previewBio}</p> : null}
           </div>
         </div>
@@ -66,8 +68,11 @@ export function HostProfileWorkspace({ providerId, name, kind, reviewStatus, ini
 
     <FieldSection title="ホストのプロフィール" status={reviewStatus ? PROVIDER_REVIEW_STATUS[reviewStatus] : null} plain>
       <p className="mb-3 text-sm text-ink-soft">{kind === "PERSON" ? "個人ホストでは、ホストと本人が同じなので、このプロフィールもあなた自身のものです。" : "ホストのプロフィールはオーナーが編集します。"}</p>
-      {live && editable ? <HostPublicNameForm providerId={providerId} /> : <FieldRow label="掲載名" labelId="profile-display-name"><p className="break-words">{name}</p></FieldRow>}
-      <FieldRow label="種別" labelId="profile-kind"><p>{kind === "BUSINESS" ? "団体・お店" : kind === "PERSON" ? "個人" : "未設定"}</p></FieldRow>
+      {live && editable ? <HostPublicNameForm providerId={providerId} /> : <>
+        <FieldRow label="掲載名" labelId="profile-display-name"><p className="break-words">{name}</p></FieldRow>
+        {nameEn ? <FieldRow label="掲載名（英語）" labelId="profile-display-name-en"><p lang="en" className="break-words">{nameEn}</p></FieldRow> : null}
+        <FieldRow label="種別" labelId="profile-kind"><p>{kind === "BUSINESS" ? "会社・お店・団体" : kind === "PERSON" ? "個人" : "未設定"}</p></FieldRow>
+      </>}
       {live && editable ? <HostBioForm providerId={providerId} onPreview={setDraft} /> : <>
         <FieldRow label="紹介文" labelId="profile-bio-ja"><p className="whitespace-pre-wrap break-words">{initialBio.bioJa || "未公開"}</p></FieldRow>
         <FieldRow label="紹介文（英語）" labelId="profile-bio-en"><p lang={initialBio.bioEn ? "en" : "ja"} className="whitespace-pre-wrap break-words">{initialBio.bioEn || "未公開"}</p></FieldRow>

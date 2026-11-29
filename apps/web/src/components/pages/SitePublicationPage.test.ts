@@ -253,6 +253,18 @@ describe("native publication host bio (#146)", () => {
     }
   });
 
+  it("keeps the host section and its link in both languages before any profile is filled in", async () => {
+    const blank = withBio(null);
+    const page = {
+      ...blank, memberProfiles: [],
+      publication: { ...blank.publication, providerPublicName: null, providerPublicNameEn: null, providerRegisteredName: null, providerKind: null },
+    };
+    for (const html of [await render(null, page), await renderJa(page)]) {
+      expect(html).toContain('href="#host"');
+      expect(html).toContain('<section id="host"');
+    }
+  });
+
   it("shows the Japanese bio and keeps the consented host identity when no bio is present", async () => {
     const html = await renderJa(withBio({ ja: "鎌倉で茶道を教えています。\n合成データです。", en: null }));
     expect(html).toMatch(/<h2 id="host-heading"[^>]*>ホストについて<\/h2>/);

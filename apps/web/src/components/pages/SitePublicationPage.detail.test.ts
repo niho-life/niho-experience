@@ -187,13 +187,12 @@ describe.each([["en"], ["ja"]] as const)("the detail page in %s: the same sectio
     expect(html).not.toContain("Ask us before booking");
   });
 
-  it("puts the link alone at the end of the main column when there is no host section, and nothing without a disclosure", async () => {
+  it("keeps the seller link inside the host section even when a profile is missing", async () => {
     const noHost = item({ seller: true, publication: { providerPublicName: null, providerKind: null } });
     const html = await render(locale, noHost);
-    if (!html.includes('id="host"')) {
-      expect(html.match(/id="seller"/g)).toHaveLength(1);
-      expect(html).toContain(`href="${prefix}/experiences/detail-sample/seller"`);
-    }
+    const host = html.slice(html.indexOf('id="host"'), html.indexOf("</section>", html.indexOf('id="host"')));
+    expect(host).toContain(`href="${prefix}/experiences/detail-sample/seller"`);
+    expect(html.match(/id="seller"/g)).toHaveLength(1);
     expect(await render(locale)).not.toContain('id="seller"');
   });
 
