@@ -4,12 +4,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   enabled: true,
+  setting: { status: "live", enabled: true } as Record<string, unknown>,
   context: { provider: { id: "local_provider_1", displayName: "合成の提供者", memberRole: "OWNER" }, providerNotFound: false } as Record<string, unknown> | null,
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); } }));
+vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); }, redirect: (url: string) => { throw new Error(`NEXT_REDIRECT:${url}`); } }));
 vi.mock("@/host/data", () => ({ hostPageContext: async () => state.context }));
 vi.mock("@/lib/host/translate-rooms-server", () => ({ translateRoomsEnabled: () => state.enabled }));
+vi.mock("@/host/standalone-translation-settings-server", () => ({ loadStandaloneTranslationSetting: async () => state.setting }));
 vi.mock("@/components/host/HostStandaloneTranslate", () => ({ HostStandaloneTranslate: ({ providerId, providerName }: { providerId: string; providerName: string }) => createElement("div", { "data-provider-id": providerId }, providerName) }));
 
 import HostStandaloneTranslatePage from "./page";
@@ -17,6 +19,7 @@ import HostStandaloneTranslatePage from "./page";
 describe("standalone translate page authorization", () => {
   beforeEach(() => {
     state.enabled = true;
+    state.setting = { status: "live", enabled: true };
     state.context = { provider: { id: "local_provider_1", displayName: "合成の提供者", memberRole: "OWNER" }, providerNotFound: false };
   });
 
@@ -38,5 +41,11 @@ describe("standalone translate page authorization", () => {
     state.context = { provider: { id: "local_provider_1", displayName: "合成の提供者", memberRole: "OWNER" }, providerNotFound: false };
     state.enabled = false;
     await expect(HostStandaloneTranslatePage({ searchParams: Promise.resolve({}) })).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+
+  it("guides an OWNER with the provider switch off to the advanced settings", async () => {
+    state.setting = { status: "live", enabled: false };
+    await expect(HostStandaloneTranslatePage({ searchParams: Promise.resolve({ providerId: "local_provider_1" }) }))
+      .rejects.toThrow("NEXT_REDIRECT:/host/settings?providerId=local_provider_1#settings-advanced");
   });
 });

@@ -21,9 +21,10 @@ import { loadSiteHomeMonth } from "@/host/site-sales-server";
 import { SITE_HOME_LOAD_FAILED_TEXT, withSiteHome } from "@/host/site-sessions";
 import { loadSiteHome } from "@/host/site-sessions-server";
 import { config } from "@/lib/config";
-import { HOST_BOOKINGS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_BOOKINGS_PATH, HOST_CALENDAR_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
 import { isHostMock } from "@/lib/host/server";
 import { translateRoomsEnabled } from "@/lib/host/translate-rooms-server";
+import { loadStandaloneTranslationSetting } from "@/host/standalone-translation-settings-server";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 
 export const metadata: Metadata = { title: "ホーム" };
@@ -137,7 +138,7 @@ export default async function HostHomePage({ searchParams }: { searchParams: Pro
   if (!provider) {
     return <HostRegisterPrompt title="ホーム" />;
   }
-  const [{ home: consoleHome, settings, experiences }, site, siteMonth, live, liveCalendar, ota] = await Promise.all([
+  const [{ home: consoleHome, settings, experiences }, site, siteMonth, live, liveCalendar, ota, standaloneTranslation] = await Promise.all([
     loadHostConsoleData(provider),
     loadSiteHome(provider),
     loadSiteHomeMonth(provider, context.session),
@@ -145,6 +146,7 @@ export default async function HostHomePage({ searchParams }: { searchParams: Pro
     loadHostCalendar(provider, { feed: false }),
     // New bookings made on reservation sites (#194 PR B).
     loadOtaHomeTodos(provider.id, provider, context.session.mockScenario),
+    provider.memberRole === "OWNER" && translateRoomsEnabled() ? loadStandaloneTranslationSetting(provider) : Promise.resolve(null),
   ]);
   const withSite = site.status === "live" ? withSiteHome(consoleHome, site) : consoleHome;
   // This site's payments under review first, then the new OTA bookings, then what the OWNER reads in http mode (the
@@ -162,7 +164,14 @@ export default async function HostHomePage({ searchParams }: { searchParams: Pro
 
   return (
     <HostPageBody>
-      <PageHead title="ホーム" />
+      <PageHead title="ホーム">
+        {standaloneTranslation?.status === "live" && standaloneTranslation.enabled ? (
+          <Link href={link(HOST_TRANSLATE_PATH)} className={consoleButtonClass("primary", "sm")}>
+            <span className="md:hidden">通訳</span>
+            <span className="max-md:hidden">通訳を開く</span>
+          </Link>
+        ) : null}
+      </PageHead>
       {providerNotFound ? (
         <p role="alert" className="mb-3.5 rounded-2xl border border-warn/20 bg-warn-pale px-4 py-3 text-warn">
           指定されたホストを開けませんでした。権限が無いか、URL が正しくありません。{provider.displayName}を表示しています。
@@ -197,15 +206,6 @@ export default async function HostHomePage({ searchParams }: { searchParams: Pro
       {/* Keyed by provider: another provider's rows start from their own list. */}
       <HostHomeTodos key={provider.id} todos={home.todos} providerId={linkProviderId} />
       <HostAppBadge enabled={config.hostPwaEnabled} count={homeBadgeCount(home.todos)} />
-      {provider.memberRole === "OWNER" && translateRoomsEnabled() ? (
-        <section aria-labelledby="home-translate" className="mt-3.5 flex flex-wrap items-center gap-3 rounded-2xl border border-line bg-canvas px-4 py-3.5 md:px-5">
-          <div className="min-w-0 flex-[1_1_180px]">
-            <h2 id="home-translate" className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">予約なしで通訳する</h2>
-            <p className="mt-0.5 text-[0.8125rem] leading-normal text-ink-soft">2人のNIHOアプリをつないで、日英の対面通訳を始めます。</p>
-          </div>
-          <Link href={link(HOST_TRANSLATE_PATH)} className={consoleButtonClass("primary")}>通訳を開く</Link>
-        </section>
-      ) : null}
       <DaySessions id="home-today" title="今日の開催" sessions={home.sessions.today} link={link} />
       <DaySessions id="home-tomorrow" title="明日の開催" sessions={home.sessions.tomorrow} link={link} />
       {/* Under the day's sessions: what needs doing and who comes first, the calendar after them. */}
@@ -237,26 +237,35 @@ export default async function HostHomePage({ searchParams }: { searchParams: Pro
               ))}
             </ul>
           ) : (
-            <p className="px-4 pb-4 text-muted md:px-5">{soon ? "明後日からの開催はまだありません。" : "これからの開催はまだありません。"}</p>
+            <p className="flex flex-wrap items-center gap-3 px-4 pb-4 text-muted md:px-5">
+              <span>{soon ? "明後日からの開催はまだありません。" : "これからの開催はまだありません。"}</span>
+              <Link href={link(HOST_CALENDAR_PATH)} className="shrink-0 font-extrabold text-moss underline underline-offset-4">＋ 開催枠を追加</Link>
+            </p>
           )}
         </section>
 
         {provider.memberRole === "OWNER" ? <section aria-labelledby="home-month" className={HOST_SURFACE}>
           <div className="flex items-center justify-between gap-2.5 px-4 pt-4 pb-2 md:px-5">
-            <SectionTitle id="home-month">{month?.label ?? "今月"}</SectionTitle>
-            <MoreLink href={link(HOST_SALES_PATH)}>売上を見る</MoreLink>
+            <SectionTitle id="home-month">{month ? `${month.label}の売上` : "今月の売上"}</SectionTitle>
+            <div className="flex shrink-0 items-center gap-3">
+              {month?.note ? <details className="group relative">
+                <summary aria-label="売上の説明" className="grid size-6 cursor-pointer list-none place-items-center rounded-full border border-line text-xs font-extrabold text-muted marker:hidden">i</summary>
+                <p className="absolute right-0 top-8 z-10 w-64 rounded-xl border border-line bg-canvas p-3 text-xs leading-normal text-ink-soft shadow-lg">{month.note}</p>
+              </details> : null}
+              <MoreLink href={link(HOST_SALES_PATH)}>売上を見る</MoreLink>
+            </div>
           </div>
           {month ? (
             <>
-              {month.note ? <p className="-mt-1 px-4 pb-2 text-xs leading-normal text-muted md:px-5">{month.note}</p> : null}
-              <dl className="flex flex-wrap items-center gap-[18px] px-4 pb-[18px] md:gap-[22px] md:px-5">
+              {month.hasBookings === false ? <p className="px-4 pb-4 text-muted md:px-5">今月、このサイトで受けた予約はまだありません。</p> : null}
+              {month.figures.length ? <dl className="flex flex-wrap items-center gap-[18px] px-4 pb-[18px] md:gap-[22px] md:px-5">
                 {month.figures.map(({ label, value }) => (
                   <div key={label}>
                     <dt className="text-xs font-bold text-muted">{label}</dt>
                     <dd className="text-lg leading-[1.3] font-extrabold tabular-nums md:text-xl">{value}</dd>
                   </div>
                 ))}
-              </dl>
+              </dl> : null}
             </>
           ) : siteMonth.status === "error" ? (
             <p role="alert" className="px-4 pb-4 text-warn md:px-5">{SITE_SALES_HOME_LOAD_FAILED_TEXT}</p>

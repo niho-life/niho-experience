@@ -95,6 +95,8 @@ CONFIRM_EXPERIENCE_STG_DB_BOOTSTRAP=niho-app-stg \
 
 ### 以降のmigrationとruntime権限
 
+予約なし通訳の提供者別設定は migration `0107_provider_standalone_translation_settings.sql` とruntime grantをこの手順でアプリコードより先に適用する。既存提供者は行がなくてもオフとして扱い、stagingの `TRANSLATE_STANDALONE_API_ENABLED` を開くまではホームの通訳入口を表示しない。
+
 初回bootstrap後のmigrationは `scripts/gcp/apply-experience-db-migrations.mjs` で適用する。適用済みのファイル名とSHA-256を `experience_schema_migrations`（migration role所有、runtimeは権限なし）に記録し、未適用のファイルだけを辞書順にNOLOGINのmigration roleで流す。各ファイルとその台帳の行は1つのトランザクションで確定する（ファイル自身の外側の `BEGIN;`…`COMMIT;` を、台帳の INSERT まで含む1つに置き換える。途中で接続が切れても「スキーマだけ変わって記録がない」状態は残らない。外側の `BEGIN;`/`COMMIT;` の形でないファイルや、中に別のトランザクション制御があるファイルは、流す前に止まる）。適用済みファイルの改変や、適用済みより前に並ぶ未適用ファイルがあれば止まる。runtime roleのsessionが残っている間も止まる。その後、runtimeの権限を `scripts/gcp/experience-db-grants.mjs` の宣言に一致させ（全テーブルを一度REVOKEしてから付け直す）、`has_table_privilege` / `has_column_privilege` で宣言との完全一致と、NIHO側テーブルを読めないことを確認する。新しいテーブル・書込み・upsert・行ロックを足したら同じPRで宣言を更新する。store の `runtime-grants.test.ts` がコード中のSQLとのずれを検出する。
 
 適用済みの最後より前に並ぶ未適用のファイルがあると、scriptは止まる（あとから main に入ったファイルが、すでに適用した番号より前の名前を持つとき）。そのファイルが、適用済みのより後ろのファイルが前提にしている表や制約を変えないことを確かめたうえで、運用担当はファイル名を `EXPERIENCE_DB_ALLOW_OUT_OF_ORDER`（カンマ区切り）で明示して実行する。未適用のファイルは辞書順のまま流れ、指定したファイル以外に順序違いがあれば止まる。指定が未適用でない・順序違いでないときも止まる。新しい migration は、main の最後の番号より後ろに置いて、この状態を作らない。

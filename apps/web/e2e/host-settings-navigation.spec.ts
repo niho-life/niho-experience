@@ -15,7 +15,7 @@ test("設定の独立した画面から同じ提供者の一覧へ戻れる", as
     await expect(back).toHaveAttribute("href", `/host/settings?providerId=${providerId}`);
     await back.click();
     await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営"]);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営", "応用設定"]);
   }
 });
 
@@ -34,7 +34,7 @@ test("旧設定のブックマークは提供者・追加query・hashを保っ�
   await expect(page.getByRole("region", { name: "カレンダー", exact: true })).toHaveCount(0);
 });
 
-test("旧設定の「ログイン情報」「この端末」「チーム」の入口は新しい画面へ着く", async ({ page }, testInfo) => {
+test("旧設定の「ログイン情報」「この端末」「チーム」「集合案内」の入口は新しい画面へ着く", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/home/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen#settings-account");
@@ -45,11 +45,9 @@ test("旧設定の「ログイン情報」「この端末」「チーム」の�
   await page.goto("/host/settings?providerId=sample-provider-kitchen#settings-team");
   await expect(page).toHaveURL(/\/host\/members\?providerId=sample-provider-kitchen$/);
   await expect(page.getByRole("heading", { level: 1, name: "メンバー" })).toBeVisible();
-  if (testInfo.project.name === "host-desktop") {
-    await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "設定", exact: true })).toHaveAttribute("aria-current", "page");
-  } else {
-    await expect(page.getByRole("link", { name: "設定へ戻る", exact: true })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-kitchen");
-  }
+  await page.goto("/host/settings?providerId=sample-provider-kitchen#settings-meeting");
+  await expect(page).toHaveURL(/\/host\/experiences\?providerId=sample-provider-kitchen$/);
+  await expect(page.getByRole("heading", { level: 1, name: "体験", exact: true })).toBeVisible();
 });
 
 test("OWNERは設定の運営からメンバーを開き、設定へ戻れる", async ({ page }, testInfo) => {

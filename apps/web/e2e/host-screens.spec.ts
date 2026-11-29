@@ -224,14 +224,14 @@ test("体験: the list, one experience, and back", async ({ page }, testInfo) =>
   await expect(page.getByRole("heading", { name: "ページが見つかりません" })).toBeVisible();
 });
 
-test("設定の後方互換表示 has six panels, and 保存 checks the fields and keeps what NIHO has no API for on screen", async ({ page }, testInfo) => {
+test("設定の後方互換表示は五つのパネルで、集合案内は体験ごとに設定する", async ({ page }, testInfo) => {
   await signIn(page);
   await openSettings(page);
   await page.waitForURL(/\/host\/settings$/);
   await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定" })).toBeVisible();
   await expect(page.locator("main").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
   await page.goto("/host/settings?section=all");
-  await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText(["掲載情報", "売上受取口座", "カレンダー", "既定の集合案内", "通知", "NIHOサポート"]);
+  await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText(["掲載情報", "売上受取口座", "カレンダー", "通知", "NIHOサポート"]);
 
   const provider = page.getByRole("region", { name: "掲載情報" });
   await expect(provider).not.toContainText("審査");
@@ -250,13 +250,7 @@ test("設定の後方互換表示 has six panels, and 保存 checks the fields a
   // The address is the person's own: the provider's 通知 points to あなたのアカウント instead of showing it.
   await expect(page.getByRole("region", { name: "通知" })).toContainText("宛先は、あなたのアカウントで変えられます。");
   await expect(page.getByRole("region", { name: "通知" })).not.toContainText("kitchen@example.com");
-  const meeting = page.getByRole("region", { name: "既定の集合案内" });
-  await expect(meeting.getByRole("textbox", { name: "公開する大まかな場所" })).toHaveValue("Near Kamakura Station, 5-minute walk");
-  const mapUrl = meeting.getByRole("textbox", { name: "地図 URL" });
-  await expect(mapUrl).toHaveValue("https://maps.example.com/sample-kitchen");
-  await expect(meeting.getByRole("textbox", { name: "住所" })).not.toHaveValue("");
-  await expect(meeting.getByRole("textbox", { name: "入口・当日の案内" })).not.toHaveValue("");
-  await expect(meeting).toContainText("予約が確定した方にだけ届きます");
+  await expect(page.getByRole("region", { name: "既定の集合案内" })).toHaveCount(0);
   // The person's own settings are not on this page.
   await expect(page.getByRole("region", { name: "ログイン" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "この端末" })).toHaveCount(0);
@@ -267,16 +261,11 @@ test("設定の後方互換表示 has six panels, and 保存 checks the fields a
   const saved = page.getByRole("status").filter({ hasText: "保存しました" });
   // The kind comes from the registration: shown, not changed here.
   await expect(provider.getByRole("radio", { name: "団体・お店" })).toBeDisabled();
-  // The meeting fields sit outside the <form> (カレンダー's dialogs are forms of their own) and still join its checks.
-  await mapUrl.fill("not-a-url");
-  await save.click();
-  await expect(saved).toHaveCount(0);
-  await mapUrl.fill("https://maps.example.com/kitchen-desk");
   await save.click();
   await expect(saved).toBeVisible();
   await expect(page).toHaveURL(/\/host\/settings\?section=all$/);
-  // The preview keeps 集合案内 on screen: nothing is sent (提供者情報 is, see host-sales.spec.ts).
-  expect(sent.filter((line) => line.includes("kitchen-desk") || !line.startsWith("GET "))).toEqual([]);
+  // The old provider-wide meeting setting is gone; nothing is sent by this compatibility view.
+  expect(sent.filter((line) => !line.startsWith("GET "))).toEqual([]);
 
   // PC: a leaf pill floating at the bottom right. Phones: a full-width 48px band above the tabs.
   const viewport = page.viewportSize()!;

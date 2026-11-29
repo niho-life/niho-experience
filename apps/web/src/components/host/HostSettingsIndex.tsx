@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import type { HostProviderRole } from "@/lib/host/providers";
 import { hostSettingsIndexGroups, hostSettingsSectionFromHash } from "@/lib/host/settings-navigation";
+import { HostStandaloneTranslateSetting } from "./HostStandaloneTranslateSetting";
 import { HostIcon } from "./HostIcon";
 
-export function HostSettingsIndex({ providerId, role, articlesEnabled }: {
+export function HostSettingsIndex({ providerId, role, articlesEnabled, standaloneTranslation }: {
   providerId: string;
   role: HostProviderRole | null;
   articlesEnabled: boolean;
+  standaloneTranslation: { status: "live"; enabled: boolean } | { status: "unavailable" | "error" | "forbidden" } | null;
 }) {
   const router = useRouter();
   const groups = hostSettingsIndexGroups({ providerId, role, articlesEnabled });
@@ -43,6 +45,18 @@ export function HostSettingsIndex({ providerId, role, articlesEnabled }: {
           </ul>
         </section>
       ))}
+      {role === "OWNER" && standaloneTranslation ? (
+        <section aria-labelledby="settings-index-advanced" className="md:grid md:grid-cols-[168px_minmax(0,1fr)] md:gap-4">
+          <h2 id="settings-advanced" className="pb-2 pt-3 text-sm font-extrabold text-ink-soft">応用設定</h2>
+          <div className="border-y border-line">
+            {standaloneTranslation.status === "live" ? (
+              <HostStandaloneTranslateSetting providerId={providerId} initialEnabled={standaloneTranslation.enabled} />
+            ) : (
+              <p role="alert" className="px-2 py-4 text-sm text-danger">応用設定を読み込めませんでした。時間をおいて、もう一度お試しください。</p>
+            )}
+          </div>
+        </section>
+      ) : null}
     </div>
   );
 }

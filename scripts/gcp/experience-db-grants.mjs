@@ -219,6 +219,8 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   // The publication BFF binds only the verified NIHO identity to its explicitly mapped Experience seller.
   provider_memberships: { write: IU },
   provider_notification_preferences: { write: IU },
+  // Reservation-free interpreting is enabled per provider by its current OWNER (#758, migration 0107).
+  provider_standalone_translation_settings: { write: IU },
   // Experience-native team CAS. Receipts are append-only; revisions and fixed-hour lookup buckets are upserted.
   provider_team_commands: { write: I },
   provider_team_resolve_buckets: { write: IU },

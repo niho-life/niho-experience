@@ -15,6 +15,8 @@ const state = vi.hoisted(() => ({
   loadHomeTodos: null as null | Load,
   calendar: { status: "closed" } as Record<string, unknown>,
   loadHostCalendar: null as null | Load,
+  standaloneTranslation: { status: "live", enabled: false } as Record<string, unknown> | null,
+  loadStandaloneTranslationSetting: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/host/data", () => ({
@@ -34,6 +36,7 @@ vi.mock("@/host/home-server", () => ({ loadHomeTodos: (...args: unknown[]) => st
 vi.mock("@/host/calendar-server", () => ({ loadHostCalendar: (...args: unknown[]) => state.loadHostCalendar!(...args) }));
 vi.mock("@/lib/host/server", () => ({ isHostMock: () => false }));
 vi.mock("@/lib/host/translate-rooms-server", () => ({ translateRoomsEnabled: () => true }));
+vi.mock("@/host/standalone-translation-settings-server", () => ({ loadStandaloneTranslationSetting: (...args: unknown[]) => state.loadStandaloneTranslationSetting(...args) }));
 
 import HostHomePage from "./page";
 import { HostHomeTodos } from "@/components/host/HostHomeTodos";
@@ -51,6 +54,7 @@ function row(key: string): HomeUpcoming {
 const TODO = { key: "site-payment-review/x", status: { label: "確認待ち", tone: "wait" }, aside: null, title: "確認待ちの支払いがあります", detail: "", approval: null, action: { label: "この回を見る", href: "/host/bookings/session?x", primary: false } };
 
 beforeEach(() => {
+  CONSOLE_HOME.month = null;
   state.site = { status: "closed" };
   state.loadSiteHome = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => state.site);
   state.month = { status: "closed" };
@@ -59,6 +63,8 @@ beforeEach(() => {
   state.loadHomeTodos = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => state.live);
   state.calendar = { status: "closed" };
   state.loadHostCalendar = vi.fn<(...args: unknown[]) => Promise<unknown>>(async () => state.calendar);
+  state.standaloneTranslation = { status: "live", enabled: false };
+  state.loadStandaloneTranslationSetting = vi.fn(async () => state.standaloneTranslation);
 });
 
 /** Every element of the page's tree, with its local views (DaySessions and the like) left as elements. */
@@ -83,6 +89,7 @@ async function page() {
     /** The month card's numbers ("売上 ¥7,500"), its note, or what it says instead. */
     month: all.filter((item) => item.type === "dt" || item.type === "dd").map((item) => item.props.children),
     monthText: all.filter((item) => item.type === "p").map((item) => item.props.children).filter((text) => typeof text === "string"),
+    links: all.filter((item) => item.props.href).map((item) => item.props.href),
   };
 }
 
@@ -120,11 +127,27 @@ describe("ホーム with Experience bookings", () => {
 
 describe("ホーム's month card (#91)", () => {
   it("is this site's sales this month when the ledger is open to the OWNER, and says whose they are", async () => {
-    state.month = { status: "live", month: { label: "11月", figures: [{ label: "売上", value: "¥7,500" }, { label: "受取額", value: "¥6,750" }], note: SITE_SALES_HOME_SCOPE_TEXT } };
+    state.month = { status: "live", month: { label: "11月", figures: [{ label: "売上", value: "¥7,500" }, { label: "受取額", value: "¥6,750" }], note: SITE_SALES_HOME_SCOPE_TEXT, hasBookings: true } };
     const view = await page();
     expect(state.loadSiteHomeMonth).toHaveBeenCalledWith(expect.objectContaining({ id: "sample-provider" }), { mockScenario: undefined });
     expect(view.month).toEqual(["売上", "¥7,500", "受取額", "¥6,750"]);
     expect(view.monthText).toContain(SITE_SALES_HOME_SCOPE_TEXT);
+    expect(view.all.some((item) => typeof item.type === "function" && item.type.name === "SectionTitle" && item.props.children === "11月の売上")).toBe(true);
+  });
+
+  it("keeps the empty sales state to one line and does not render zero totals", async () => {
+    state.month = { status: "live", month: { label: "11月", figures: [], note: SITE_SALES_HOME_SCOPE_TEXT, hasBookings: false } };
+    const view = await page();
+    expect(view.month).toEqual([]);
+    expect(view.monthText).toContain("今月、このサイトで受けた予約はまだありません。");
+    expect(view.all.some((item) => item.type === "summary" && item.props["aria-label"] === "売上の説明")).toBe(true);
+  });
+
+  it("keeps the fallback preview's empty month to one line and no zero totals", async () => {
+    CONSOLE_HOME.month = { label: "11月", figures: [], note: null, hasBookings: false };
+    const view = await page();
+    expect(view.month).toEqual([]);
+    expect(view.monthText).toContain("今月、このサイトで受けた予約はまだありません。");
   });
 
   it("keeps 準備中 while it is closed, and says when it could not be read", async () => {
@@ -178,5 +201,19 @@ describe("ホーム's 次にすること and calendar card in http mode", () => 
     expect((await page()).calendarPrompt).toBeUndefined();
     state.calendar = { status: "error" };
     expect((await page()).calendarPrompt).toBeUndefined();
+  });
+
+  it("shows the reservation-free interpreting entry only when this provider's OWNER has enabled it", async () => {
+    expect((await page()).links).not.toContain("/host/translate?providerId=sample-provider");
+    state.standaloneTranslation = { status: "live", enabled: true };
+    expect((await page()).links).toContain("/host/translate?providerId=sample-provider");
+    state.standaloneTranslation = { status: "error" };
+    expect((await page()).links).not.toContain("/host/translate?providerId=sample-provider");
+  });
+
+  it("adds a calendar action to the empty upcoming row", async () => {
+    const view = await page();
+    expect(view.all.some((item) => item.type === "span" && item.props.children === "これからの開催はまだありません。")).toBe(true);
+    expect(view.links).toContain("/host/calendar?providerId=sample-provider");
   });
 });

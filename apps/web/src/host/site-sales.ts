@@ -220,15 +220,17 @@ export function siteSalesPage(entries: readonly HostSaleEntry[], period: SalesPe
 /** ホーム's card: this month's 売上, 返金, 受取額 and payments, said to be this site's. */
 export function siteHomeMonth(entries: readonly HostSaleEntry[], month: SalesMonth): HomeMonth {
   const summary = siteSalesSummary(entries);
+  const hasBookings = summary.payments > 0 || summary.freeBookings > 0;
   return {
     label: `${month.month}月`,
     figures: [
-      { label: "売上", value: yen(summary.salesYen) },
-      { label: "返金", value: yen(-summary.refundsYen) },
-      { label: "受取額", value: summary.receivedYen === null ? UNKNOWN : yen(summary.receivedYen) },
-      { label: "支払い", value: `${summary.payments}件` },
+      ...(summary.payments ? [{ label: "売上", value: yen(summary.salesYen) }] : []),
+      ...(summary.refundsYen ? [{ label: "返金", value: yen(-summary.refundsYen) }] : []),
+      ...(summary.payments ? [{ label: "受取額", value: summary.receivedYen === null ? UNKNOWN : yen(summary.receivedYen) }] : []),
+      ...(summary.payments ? [{ label: "支払い", value: `${summary.payments}件` }] : []),
       ...(summary.freeBookings ? [{ label: "無料予約", value: `${summary.freeBookings}件` }] : []),
     ],
     note: SITE_SALES_HOME_SCOPE_TEXT,
+    hasBookings,
   };
 }

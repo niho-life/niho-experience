@@ -39,17 +39,18 @@ test("設定の通常入口は役割に合う一覧で、providerId を保って
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
   const main = page.locator("main");
   await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定" })).toBeVisible();
-  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営"]);
-  // Eight host settings rows and the link to the account.
-  await expect(main.getByRole("link")).toHaveCount(9);
+  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営", "応用設定"]);
+  // Seven host settings rows, the account link and one OWNER-only switch.
+  await expect(main.getByRole("link")).toHaveCount(8);
   await expect(main.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
-  for (const label of ["プロフィール", "販売者表示", "受取口座", "通知の種類", "カレンダー連携", "NIHOサポート", "集合案内", "メンバー"]) {
+  for (const label of ["プロフィール", "販売者表示", "受取口座", "通知の種類", "カレンダー連携", "NIHOサポート", "メンバー"]) {
     await expect(main.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
   }
   await expect(main.getByRole("link", { name: /^プロフィール/ })).toHaveAttribute("href", "/host/profile?providerId=sample-provider-kitchen");
   await expect(main.getByRole("link", { name: /販売者表示/ })).toHaveAttribute("href", "/host/seller?providerId=sample-provider-kitchen");
   await expect(main.getByRole("link", { name: /NIHOサポート/ })).toHaveAttribute("href", "/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=sample-provider-kitchen");
   await expect(main.getByRole("link", { name: /^メンバー/ })).toHaveAttribute("href", "/host/members?providerId=sample-provider-kitchen");
+  await expect(main.getByRole("switch", { name: "予約なしで同時通訳を使う" })).toBeVisible();
   await audit(page, "settings index");
 
   await main.getByRole("link", { name: /^通知の種類/ }).click();
@@ -58,8 +59,8 @@ test("設定の通常入口は役割に合う一覧で、providerId を保って
   await expect(page.getByRole("link", { name: "設定へ戻る" })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-kitchen");
 
   await page.goto("/host/settings?providerId=sample-provider-studio");
-  await expect(main.getByRole("link")).toHaveCount(6);
-  for (const label of ["プロフィール", "通知の種類", "カレンダー連携", "NIHOサポート", "集合案内"]) {
+  await expect(main.getByRole("link")).toHaveCount(5);
+  for (const label of ["プロフィール", "通知の種類", "カレンダー連携", "NIHOサポート"]) {
     await expect(main.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
   }
   for (const ownerOnly of ["提供者情報", "ホスト紹介", "販売者表示", "受取口座", "メンバー", "ログイン情報", "この端末"]) {
@@ -71,6 +72,36 @@ test("設定の通常入口は役割に合う一覧で、providerId を保って
   await expect(page.getByRole("button", { name: "宛先を変える", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "通知", exact: true }).getByRole("link", { name: "アカウント" })).toHaveAttribute("href", "/host/account?providerId=sample-provider-studio");
   await expect(page.getByRole("switch", { name: "新しいレビュー", exact: true })).toHaveCount(0);
+  await expect(main.getByRole("switch", { name: "予約なしで同時通訳を使う" })).toHaveCount(0);
+});
+
+test("予約なしの同時通訳はOWNERが設定でオンにしたときだけホームに出て、オフなら設定へ案内する", async ({ page }, testInfo) => {
+  // The setting belongs to the OWNER; the studio fixture is not an OWNER. Verify the write flow on mobile
+  // and the switch's desktop visibility in the settings-index test above.
+  test.skip(testInfo.project.name === "host-desktop", "書き込みフローはmobileで確認し、desktopでは索引の表示を確認する");
+  const providerId = "sample-provider-kitchen";
+  await signIn(page);
+  await page.goto(`/host/settings?providerId=${providerId}`);
+  const toggle = page.getByRole("switch", { name: "予約なしで同時通訳を使う" });
+  await expect(toggle).not.toBeChecked();
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await expect(page.getByRole("status").filter({ hasText: "ホームに「通訳を開く」が出ます" })).toBeVisible();
+
+  await page.goto(`/host/home?providerId=${providerId}`);
+  const translate = page.getByRole("link", { name: /通訳/ });
+  await expect(translate).toBeVisible();
+  await translate.click();
+  await expect(page.getByRole("heading", { level: 1, name: "対面通訳" })).toBeVisible();
+
+  await page.goto(`/host/settings?providerId=${providerId}`);
+  const enabled = page.getByRole("switch", { name: "予約なしで同時通訳を使う" });
+  await expect(enabled).toBeChecked();
+  await enabled.click();
+  await expect(enabled).not.toBeChecked();
+  await expect(page.getByRole("status").filter({ hasText: "ホームの「通訳を開く」は消えます" })).toBeVisible();
+  await page.goto(`/host/translate?providerId=${providerId}`);
+  await expect(page).toHaveURL(new RegExp(`/host/settings\\?providerId=${providerId}#settings-advanced$`));
 });
 
 test("preview の提供者設定は審査を出さず、公開条件の案内を残して通常保存する", async ({ page }) => {

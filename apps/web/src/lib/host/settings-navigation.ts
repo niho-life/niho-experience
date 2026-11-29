@@ -2,7 +2,7 @@ import { nihoIdentityOutcomeOrNull } from "./niho-identity";
 import { nihoIdOrNull, type HostProviderRole } from "./providers";
 import { HOST_ACCOUNT_PATH, HOST_MEMBERS_PATH, HOST_PROFILE_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostSupportPath, withProvider, withQuery } from "./routes";
 
-/** `team`, `device` and `account` only forward to their new screens (hostSettingsForwardPath). */
+/** `meeting`, `team`, `device` and `account` are legacy URLs that forward to their current destination. */
 export const HOST_SETTINGS_SECTIONS = [
   "provider",
   "payout",
@@ -73,7 +73,7 @@ export interface HostSettingsIndexGroup {
 }
 
 /** Sections that moved out of 設定: the old `?section=` values only forward to the new screen. */
-const FORWARDED_SECTIONS: readonly HostSettingsSection[] = ["account", "device", "team"];
+const FORWARDED_SECTIONS: readonly HostSettingsSection[] = ["account", "device", "team", "meeting"];
 
 const firstValue = (value: unknown): unknown => Array.isArray(value) ? value[0] : value;
 
@@ -87,6 +87,7 @@ export function hostSettingsForwardPath(query: Readonly<Record<string, unknown>>
   if (!section || !FORWARDED_SECTIONS.includes(section)) return null;
   const providerId = nihoIdOrNull(firstValue(query.providerId));
   if (section === "team") return withProvider(HOST_MEMBERS_PATH, providerId);
+  if (section === "meeting") return withProvider("/host/experiences", providerId);
   if (section === "device") return `${withProvider(HOST_ACCOUNT_PATH, providerId)}#account-device`;
   return withQuery(HOST_ACCOUNT_PATH, { providerId, niho: nihoIdentityOutcomeOrNull(firstValue(query.niho)) });
 }
@@ -118,9 +119,6 @@ export function hostSettingsIndexGroups(input: {
   // Preserve the former account entry for every provider role; the API checks ownership.
   selling.push({ label: "NIHOサポート", description: "サポートの利用条件・手数料", href: hostSupportPath("EXPERIENCE_PROVIDER", providerId) });
   operations.push({ label: "カレンダー連携", description: "Google の予定と空き状況", href: section("calendar") });
-  if (role === "OWNER" || role === "EDITOR") {
-    operations.push({ label: "集合案内", description: "予約後に伝える場所と当日の案内", href: section("meeting") });
-  }
   // Every signed-in provider role gets the notification switches; the panel keeps provider-wide ones permissioned.
   operations.push({ label: "通知の種類", description: "このホストで受け取る通知", href: section("notifications") });
   if (role === "OWNER" && input.articlesEnabled) operations.push({ label: "記事連携", description: "記事ライターとのつながり", href: section("articles") });
