@@ -123,7 +123,7 @@ export function bookingSourceOf(sale: GuestBookingSale): BookingSource {
 
 /** The sale terms of a product sold here, with the consent version the checkout route compares. */
 export function saleTermsOf(terms: PublicBookingTerms): SiteSaleTerms {
-  return siteSaleTerms(terms, legacyDirectConsentVersion(terms, config.legacyDirectProduct) ?? config.guestBookingConsentVersion);
+  return siteSaleTerms(terms, legacyDirectConsentVersion(terms, config.legacyDirectProductHash) ?? config.guestBookingConsentVersion);
 }
 
 /**

@@ -779,7 +779,7 @@ const BOOKING_CONSENT_VERSION = /^[\x21-\x7E]{1,100}$/;
  * the host sees these bookings only in its 予約 (#285 slice 8), and a sale the host cannot see is not taken.
  * Error messages never echo values.
  */
-function guestBookingSettings(apiMode: "mock" | "http", env: Env, hostConsoleEnabled: boolean): { enabled: boolean; consentVersion: string; legacyDirectProduct?: string } {
+function guestBookingSettings(apiMode: "mock" | "http", env: Env, hostConsoleEnabled: boolean): { enabled: boolean; consentVersion: string; legacyDirectProductHash?: string } {
   if (apiMode !== "http" || env.EXPERIENCE_GUEST_BOOKING_ENABLED !== "true") return { enabled: false, consentVersion: "" };
   if (!hostConsoleEnabled) throw new Error("EXPERIENCE_GUEST_BOOKING_ENABLED=true needs HOST_CONSOLE_ENABLED=true in http mode");
   for (const name of ["EXPERIENCE_DATABASE_URL", "EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY", "EXPERIENCE_STRIPE_WEBHOOK_SECRET", "EXPERIENCE_CHECKOUT_IP_HMAC_KEY"]) {
@@ -792,9 +792,9 @@ function guestBookingSettings(apiMode: "mock" | "http", env: Env, hostConsoleEna
   if (!BOOKING_CONSENT_VERSION.test(consentVersion)) {
     throw new Error("EXPERIENCE_GUEST_BOOKING_ENABLED=true needs EXPERIENCE_BOOKING_CONSENT_VERSION (1-100 printable characters, no spaces) in http mode");
   }
-  const legacyDirectProduct = env.EXPERIENCE_LEGACY_DIRECT_PRODUCT?.trim();
-  if (legacyDirectProduct && !/^[A-Za-z0-9._:-]{1,256}\/[A-Za-z0-9._:-]{1,120}$/.test(legacyDirectProduct)) {
-    throw new Error("EXPERIENCE_LEGACY_DIRECT_PRODUCT must be a provider-id/product-id pair");
+  const legacyDirectProductHash = env.EXPERIENCE_LEGACY_DIRECT_PRODUCT_HASH?.trim();
+  if (legacyDirectProductHash && !/^[0-9a-f]{64}$/.test(legacyDirectProductHash)) {
+    throw new Error("EXPERIENCE_LEGACY_DIRECT_PRODUCT_HASH must be a lowercase SHA-256 digest");
   }
   // Stripe returns the guest to this origin, which must be https (loopback http in development).
   let siteOrigin: string;
@@ -804,7 +804,7 @@ function guestBookingSettings(apiMode: "mock" | "http", env: Env, hostConsoleEna
     throw new Error("SITE_URL must be an absolute URL");
   }
   deploymentOrigin(siteOrigin, "SITE_URL (for EXPERIENCE_GUEST_BOOKING_ENABLED)");
-  return { enabled: true, consentVersion, ...(legacyDirectProduct ? { legacyDirectProduct } : {}) };
+  return { enabled: true, consentVersion, ...(legacyDirectProductHash ? { legacyDirectProductHash } : {}) };
 }
 
 /**
@@ -1324,7 +1324,7 @@ export function resolveConfig(env: Env) {
     managedSalesWebhooksEnabled: apiMode === "http" && env.EXPERIENCE_MANAGED_SALES_WEBHOOKS_ENABLED === "true",
     // The terms version travelers agree to at checkout (consent.agreedVersion); empty while guest booking is off.
     guestBookingConsentVersion: guestBooking.consentVersion,
-    legacyDirectProduct: guestBooking.legacyDirectProduct,
+    legacyDirectProductHash: guestBooking.legacyDirectProductHash,
     // 予約の日時変更 (#720, docs/guest-booking.md): the guest's "Change date" on their booking page. Off by default; it opens
     // only in http mode with the booking page itself (booking on this site and the mail job), whose session it uses.
     guestBookingChangeEnabled: apiMode === "http" && env.EXPERIENCE_GUEST_BOOKING_CHANGE_ENABLED === "true" && guestBooking.enabled && guestMail.enabled,

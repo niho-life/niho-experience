@@ -48,7 +48,7 @@ const CHANNEL_ADAPTER = `[A-Za-z0-9._-]+/[A-Za-z0-9._-]+@[0-9]+=${CHANNEL_CAPABI
 
 /** Plain settings' shapes: what resolve-config accepts, narrowed to what --set-env-vars carries (never a comma). */
 export const SHAPES = Object.freeze({
-  legacyDirectProduct: { pattern: /^[A-Za-z0-9._:-]{1,256}\/[A-Za-z0-9._:-]{1,120}$/, words: "one provider-id/product-id pair" },
+  legacyDirectProductHash: { pattern: /^[0-9a-f]{64}$/, words: "one lowercase SHA-256 digest" },
   consentVersion: { pattern: /^[A-Za-z0-9._:+-]{1,100}$/, words: "letters, digits and ._:+- (1-100)" },
   sellerReference: { pattern: /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,255}$/, words: "a seller reference (1-256 characters)" },
   sellerName: { pattern: /^(?=.*\S)[^,\p{Cc}]{1,300}$/u, words: "a seller name without commas or control characters (1-300 characters)" },
@@ -155,7 +155,7 @@ export const FLAGS = Object.freeze([
     ],
     settings: [
       { env: "EXPERIENCE_BOOKING_CONSENT_VERSION", variable: "BOOKING_CONSENT_VERSION", shape: "consentVersion" },
-      { env: "EXPERIENCE_LEGACY_DIRECT_PRODUCT", variable: "LEGACY_DIRECT_PRODUCT", shape: "legacyDirectProduct", optional: true },
+      { env: "EXPERIENCE_LEGACY_DIRECT_PRODUCT_HASH", variable: "LEGACY_DIRECT_PRODUCT_HASH", shape: "legacyDirectProductHash", optional: true },
       { env: "EXPERIENCE_PRIVACY_POLICY_URL", variable: "PRIVACY_POLICY_URL", shape: "httpsUrl", optional: true },
     ],
   },

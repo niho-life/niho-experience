@@ -265,13 +265,15 @@ export interface PublicBookingTerms {
 
 /**
  * #712: Keep the booking consent of the existing Community Dinner while its original, pre-versioned
- * Direct sale is still in use. The configured key identifies the provider and product together.
+ * Direct sale is still in use. The deployment hash identifies the provider and product together without exposing their IDs.
  */
 export function legacyDirectConsentVersion(
   terms: Pick<PublicBookingTerms, "providerId" | "productId" | "legacyDirect10">,
-  legacyDirectProduct: string | undefined,
+  legacyDirectProductHash: string | undefined,
 ): string | undefined {
-  return terms.legacyDirect10 === true && `${terms.providerId}/${terms.productId}` === legacyDirectProduct ? "2026-10-01" : undefined;
+  if (!legacyDirectProductHash || terms.legacyDirect10 !== true) return undefined;
+  const hash = createHash("sha256").update(JSON.stringify([terms.providerId, terms.productId])).digest("hex");
+  return hash === legacyDirectProductHash ? "2026-10-01" : undefined;
 }
 
 export type PublicOccurrenceReason = "CUTOFF" | "FULL" | "UNAVAILABLE";
@@ -337,8 +339,8 @@ export interface StartGuestBookingInput {
   readonly termsConsentVersion: string;
   /** The terms version the site shows now (web configuration). */
   readonly currentConsentVersion: string;
-  /** Server-configured provider/product key of the existing Dinner; never taken from a checkout body or slug. */
-  readonly legacyDirectProduct?: string;
+  /** Server-configured provider/product hash of the existing Dinner; never taken from a checkout body or slug. */
+  readonly legacyDirectProductHash?: string;
   /** conditionsConsent.version of the request. */
   readonly conditionsConsentVersion?: string | null;
   readonly guestName: string;
@@ -2113,7 +2115,7 @@ export class GuestBookingRepository {
       const consentVersion = legacyDirectConsentVersion({
         providerId, productId,
         ...(isLegacyDirect10(sellable) ? { legacyDirect10: true as const } : {}),
-      }, input.legacyDirectProduct) ?? request.currentConsentVersion;
+      }, input.legacyDirectProductHash) ?? request.currentConsentVersion;
       if (request.termsConsentVersion !== consentVersion) {
         throw new GuestCheckoutError("CONSENT_OUTDATED", { field: "consent.agreedVersion" });
       }

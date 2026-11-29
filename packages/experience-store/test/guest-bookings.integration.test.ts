@@ -520,11 +520,11 @@ describe("PostgreSQL guest bookings (#285)", { skip: databaseUrl === undefined }
   it("keeps the existing booking consent only for the configured pre-versioned Direct 10% sale", async () => {
     await withSchema(async ({ pool, guests, addRule }) => {
       await addRule("walk", rule("sample-walk-am"));
-      const base = walkRequest({ nihoSupportSalesEnabled: true, legacyDirectProduct: "provider-a/walk" });
+      const base = walkRequest({ nihoSupportSalesEnabled: true, legacyDirectProductHash: createHash("sha256").update(JSON.stringify(["provider-a", "walk"])).digest("hex") });
       assert.equal((await guests.publicBookingTerms("sample-walk"))?.legacyDirect10, true);
       await refused(guests.startGuestBooking(base), "CONSENT_OUTDATED", { field: "consent.agreedVersion" });
       const legacyRequest = { ...base, termsConsentVersion: "2026-10-01" };
-      await refused(guests.startGuestBooking({ ...legacyRequest, legacyDirectProduct: "provider-b/walk" }),
+      await refused(guests.startGuestBooking({ ...legacyRequest, legacyDirectProductHash: createHash("sha256").update(JSON.stringify(["provider-b", "walk"])).digest("hex") }),
         "CONSENT_OUTDATED", { field: "consent.agreedVersion" });
 
       const started = await guests.startGuestBooking(legacyRequest);
