@@ -35,6 +35,7 @@ import {
   publicationHostBoundary,
   publicationHostMutationAllowed,
   type PublicationHostContext,
+  type PublicationHostOperation,
 } from "./publication-host-boundary";
 import { requestedProviderId } from "./provider-context";
 import { experiencePublicMediaStorage } from "./public-media-storage";
@@ -181,7 +182,7 @@ function mapStoreError(error: unknown): Response {
  * "readiness"). "none": membership only, no Stripe call and no snapshot write. (The NIHO path resolves the whole sale
  * side regardless, and so still refreshes.)
  */
-async function prepareHost(operation: "READ" | "EDIT" | "OWNER", providerId: string | null, sales: "readiness" | "optional" | "none"): Promise<
+async function prepareHost(operation: PublicationHostOperation, providerId: string | null, sales: "readiness" | "optional" | "none"): Promise<
   { readonly ok: true; readonly context: PublicationHostContext<"none">; readonly repository: NonNullable<ReturnType<typeof experiencePublicationRepository>> }
   | { readonly ok: false; readonly response: Response }
 > {
@@ -726,7 +727,7 @@ export async function publicationMediaSelectionRequest(request: Request, context
 export async function providerMediaCollectionRequest(request: Request): Promise<Response> {
   if (!config.experienceHostPublicationApiEnabled) return responseError("NOT_FOUND", 404);
   const requested = requestedProviderId(request, NOT_FOUND); if (!requested.ok) return requested.response;
-  const prepared = await prepareHost("OWNER", requested.providerId, "none");
+  const prepared = await prepareHost(request.method === "GET" ? "PROFILE_MEDIA_READ" : "OWNER", requested.providerId, "none");
   if (!prepared.ok) return prepared.response;
   if (request.method === "GET") {
     try { return noStoreJson({ providerMedia: await providerMediaDto(prepared.repository, prepared.context.actor) }); }
@@ -826,7 +827,7 @@ export async function providerMediaAssetRequest(request: Request, context: { par
   const { assetId } = await context.params;
   if (!UUID_V4.test(assetId)) return responseError("NOT_FOUND", 404);
   const requested = requestedProviderId(request, NOT_FOUND); if (!requested.ok) return requested.response;
-  const prepared = await prepareHost("OWNER", requested.providerId, "none");
+  const prepared = await prepareHost(request.method === "GET" ? "PROFILE_MEDIA_READ" : "OWNER", requested.providerId, "none");
   if (!prepared.ok) return prepared.response;
   const storage = experiencePublicMediaStorage();
   if (!storage) return responseError("UNAVAILABLE", 503);

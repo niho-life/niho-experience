@@ -152,7 +152,7 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
   };
 
   if (!loaded) {
-    return <div className="border-t border-line py-4">
+    return <div id="host-bio" className="scroll-mt-24 border-t border-line py-4">
       <p role="status"><HostErrorMessage text={message} /></p>
       <button type="button" className={`${consoleButtonClass()} mt-4`} onClick={() => window.location.reload()}>再読込</button>
     </div>;
@@ -166,7 +166,7 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
   const draftHasChanges = hostBioDraftHasChanges(draft, state);
   const saveAllowed = canSaveHostBio(draft, locked);
 
-  return <div className="space-y-4">
+  return <div id="host-bio" className="scroll-mt-24 space-y-4">
     <FieldRow label="公開の状態" labelId={`${id}-status`}>
       <p className="mt-2 text-sm">{hostBioPublicationNote(state)}</p>
       {state.version > 0 ? <details className="mt-3 text-sm">

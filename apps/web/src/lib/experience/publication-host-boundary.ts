@@ -7,19 +7,20 @@ import { payoutConsentCurrent, readHostPayoutAccount } from "@/lib/experience/ho
 import { experiencePublicationRepository } from "@/lib/experience/store-server";
 import { resolveProviderContext, type ProviderRole } from "@/lib/experience/provider-context";
 
-type Operation = "READ" | "EDIT" | "OWNER";
+export type PublicationHostOperation = "READ" | "EDIT" | "OWNER" | "PROFILE_MEDIA_READ";
 const error = (code: string, status: number) => noStoreJson({ error: { code } }, status);
 /** How long a readiness snapshot stands (the store allows ten minutes at most). */
 const READINESS_VALIDITY_MS = 5 * 60 * 1000;
 
 /**
- * Which roles each operation needs. Today every host experience API needs the OWNER (#703 changes no permission); the
- * store checks the role again. The table is the one place a later stage widens an operation to EDITOR or COHOST.
+ * Product and profile mutations require the OWNER. Profile media reads also allow staff and editors.
+ * The store checks the role again.
  */
-const OPERATION_ROLES: Readonly<Record<Operation, readonly ProviderRole[]>> = {
+const OPERATION_ROLES: Readonly<Record<PublicationHostOperation, readonly ProviderRole[]>> = {
   READ: ["OWNER"],
   EDIT: ["OWNER"],
   OWNER: ["OWNER"],
+  PROFILE_MEDIA_READ: ["OWNER", "COHOST", "EDITOR"],
 };
 
 /**
@@ -83,7 +84,7 @@ type Repository = NonNullable<ReturnType<typeof experiencePublicationRepository>
 async function experienceAccountBoundary(
   session: ExperienceHostSession,
   repository: Pick<Repository, "refreshReadiness" | "currentHostAccountSellerProfile" | "providerHasSellerProfile">,
-  operation: Operation,
+  operation: PublicationHostOperation,
   sales: SalesNeed,
   requestedProviderId: string | null,
 ): Promise<PublicationHostBoundaryResult<"none">> {
@@ -151,11 +152,11 @@ async function experienceAccountBoundary(
  * inferred from a legacy NIHO provider directory or its nihoUserId field. With Experience
  * host accounts the person comes from their session instead (experienceAccountBoundary).
  */
-export function publicationHostBoundary(operation: Operation, options?: PublicationHostBoundaryOptions & { readonly sales?: "readiness" }): Promise<PublicationHostBoundaryResult<"readiness">>;
-export function publicationHostBoundary(operation: Operation, options: PublicationHostBoundaryOptions & { readonly sales: "seller" }): Promise<PublicationHostBoundaryResult<"seller">>;
-export function publicationHostBoundary(operation: Operation, options: PublicationHostBoundaryOptions & { readonly sales: "none" | "optional" }): Promise<PublicationHostBoundaryResult<"none">>;
+export function publicationHostBoundary(operation: PublicationHostOperation, options?: PublicationHostBoundaryOptions & { readonly sales?: "readiness" }): Promise<PublicationHostBoundaryResult<"readiness">>;
+export function publicationHostBoundary(operation: PublicationHostOperation, options: PublicationHostBoundaryOptions & { readonly sales: "seller" }): Promise<PublicationHostBoundaryResult<"seller">>;
+export function publicationHostBoundary(operation: PublicationHostOperation, options: PublicationHostBoundaryOptions & { readonly sales: "none" | "optional" }): Promise<PublicationHostBoundaryResult<"none">>;
 export async function publicationHostBoundary(
-  operation: Operation,
+  operation: PublicationHostOperation,
   options: PublicationHostBoundaryOptions & { readonly sales?: SalesNeed } = {},
 ): Promise<PublicationHostBoundaryResult<"none">> {
   const sales: SalesNeed = options.sales ?? "readiness";

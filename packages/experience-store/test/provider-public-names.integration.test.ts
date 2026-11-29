@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "../src/errors.ts";
+import { ExperiencePublicationRepository } from "../src/experience-publication.ts";
+import { ProviderHostBioRepository } from "../src/provider-host-bios.ts";
 import { ProviderPublicNameRepository, PROVIDER_PUBLIC_NAME_CONSENT_VERSION } from "../src/provider-public-names.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
@@ -29,7 +32,7 @@ describe("Experience host public name", { skip: databaseUrl === undefined ? "TES
         `INSERT INTO experience_provider_public_profiles
            (provider_id,public_display_name,public_display_name_en,provider_kind,consent_version,consented_at,
             consented_by_admin_actor_id,consent_source,consented_by_host_account_id)
-         VALUES ($1,'旧掲載名','Old Name','PERSON',$2,clock_timestamp(),'admin-public-name-synthetic','ADMIN',NULL)`,
+         VALUES ($1,'NIHO 合成名','Old Name','PERSON',$2,clock_timestamp(),'admin-public-name-synthetic','ADMIN',NULL)`,
         [providerId, PROVIDER_PUBLIC_NAME_CONSENT_VERSION],
       );
       await pool.query(
@@ -43,17 +46,22 @@ describe("Experience host public name", { skip: databaseUrl === undefined ? "TES
       const owner = { providerId, hostAccountId } as const;
       const editor = { providerId, hostAccountId: editorId } as const;
       const before = await repository.get(owner);
-      assert.deepEqual(before, { publicDisplayName: "旧掲載名", publicDisplayNameEn: "Old Name", version: 1 });
+      assert.deepEqual(before, { publicDisplayName: "NIHO 合成名", publicDisplayNameEn: "Old Name", providerKind: "PERSON", version: 1 });
       await assert.rejects(() => repository.get(editor), StoreAccessDeniedError);
       await assert.rejects(() => repository.save(editor, {
         publicDisplayName: "不許可", publicDisplayNameEn: null, expectedVersion: 1, consentVersion: PROVIDER_PUBLIC_NAME_CONSENT_VERSION,
       }), StoreAccessDeniedError);
 
       const saved = await repository.save(owner, {
-        publicDisplayName: "鎌倉の茶房", publicDisplayNameEn: "Kamakura Tea House", expectedVersion: 1,
+        publicDisplayName: "NIHO 合成名", publicDisplayNameEn: "Kamakura Tea House", providerKind: "BUSINESS", expectedVersion: 1,
         consentVersion: PROVIDER_PUBLIC_NAME_CONSENT_VERSION,
       });
-      assert.deepEqual(saved, { publicDisplayName: "鎌倉の茶房", publicDisplayNameEn: "Kamakura Tea House", version: 2 });
+      assert.deepEqual(saved, { publicDisplayName: "NIHO 合成名", publicDisplayNameEn: "Kamakura Tea House", providerKind: "BUSINESS", version: 2 });
+      const overview = await new ProviderHostBioRepository(pool).getConsoleOverview({ providerId, actorId: editorId });
+      assert.equal(overview.displayName, saved.publicDisplayName);
+      assert.equal(overview.displayNameEn, saved.publicDisplayNameEn);
+      assert.equal(overview.kind, saved.providerKind);
+      await assert.rejects(() => new ProviderHostBioRepository(pool).getConsoleOverview({ providerId, actorId: "other-host" }), StoreAccessDeniedError);
       await assert.rejects(() => repository.save(owner, {
         publicDisplayName: "古い版", publicDisplayNameEn: null, expectedVersion: 1, consentVersion: PROVIDER_PUBLIC_NAME_CONSENT_VERSION,
       }), StoreConflictError);
@@ -61,8 +69,23 @@ describe("Experience host public name", { skip: databaseUrl === undefined ? "TES
         publicDisplayName: "NIHO 公式", publicDisplayNameEn: null, expectedVersion: 2, consentVersion: PROVIDER_PUBLIC_NAME_CONSENT_VERSION,
       }), StoreValidationError);
 
+      const publications = new ExperiencePublicationRepository(pool);
+      const staff = { providerId, actorId: editorId };
+      assert.deepEqual(await publications.getProviderMedia(staff), { version: 1, assets: [] });
+      assert.equal((await pool.query("SELECT 1 FROM experience_provider_media_state WHERE provider_id=$1", [providerId])).rowCount, 0);
+      const id = randomUUID();
+      const logo = {
+        id, objectKey: `experience-provider-media/${id}.jpg`, sourceRefHash: "a".repeat(64), width: 640, height: 480,
+        byteSize: 2048, altText: "Synthetic logo", altTextJa: "合成ロゴ", placement: "BUSINESS_LOGO" as const, publicCredit: null,
+      };
+      const ownerActor = { providerId, actorId: hostAccountId };
+      const media = await publications.getProviderMedia(ownerActor);
+      const withLogo = await publications.addProviderMedia(ownerActor, media.version, logo);
+      assert.deepEqual(await publications.getProviderMedia(staff), withLogo);
+      await assert.rejects(() => publications.revokeProviderMedia(staff, id, withLogo.version), StoreAccessDeniedError);
+
       const stored = await pool.query(
-        `SELECT profile.public_display_name,profile.public_display_name_en,profile.version,profile.consent_source,
+        `SELECT profile.public_display_name,profile.public_display_name_en,profile.provider_kind,profile.version,profile.consent_source,
                 profile.consented_by_host_account_id,profile.consented_by_admin_actor_id,
                 seller.seller_display_name,provider.operations_suspended_at
            FROM experience_provider_public_profiles profile
@@ -72,7 +95,7 @@ describe("Experience host public name", { skip: databaseUrl === undefined ? "TES
         [providerId],
       );
       assert.deepEqual(stored.rows[0], {
-        public_display_name: "鎌倉の茶房", public_display_name_en: "Kamakura Tea House", version: "2", consent_source: "OWNER",
+        public_display_name: "NIHO 合成名", public_display_name_en: "Kamakura Tea House", provider_kind: "BUSINESS", version: "2", consent_source: "OWNER",
         consented_by_host_account_id: hostAccountId, consented_by_admin_actor_id: null,
         seller_display_name: "Legal seller", operations_suspended_at: null,
       });

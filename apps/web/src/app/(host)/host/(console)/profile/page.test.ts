@@ -62,29 +62,30 @@ describe("host profile page", () => {
 
   it("lets staff read the confirmed host bio and loads summaries for the current host", async () => {
     state.role = "COHOST";
-    state.overview.mockResolvedValue({ kind: "BUSINESS", state: { bioJa: "現在の紹介文", bioEn: "Unconfirmed", englishConfirmed: false } });
+    state.overview.mockResolvedValue({ kind: "BUSINESS", displayName: "公開名", displayNameEn: "Public Name", state: { bioJa: "現在の紹介文", bioEn: "Unconfirmed", englishConfirmed: false } });
     state.summaries.mockResolvedValue([{ name: "合成メンバー", visible: true }]);
     const tree = await profileElements();
     const workspace = tree.find((element) => element.type === HostProfileWorkspace);
     expect(workspace?.props).toMatchObject({
-      kind: "BUSINESS", editable: false, live: true, summaries: [{ name: "合成メンバー", visible: true }],
+      kind: "BUSINESS", name: "公開名", nameEn: "Public Name", editable: false, live: true, summaries: [{ name: "合成メンバー", visible: true }],
       initialBio: { bioJa: "現在の紹介文", bioEn: "" },
     });
     expect(state.summaries).toHaveBeenCalledWith({ providerId: "provider-a", memberId: "member-a" });
   });
 
-  it("shows host media editing to the owner on the profile page", async () => {
-    state.overview.mockResolvedValue({ kind: "BUSINESS", displayName: "合成ホスト", state: { bioJa: "", bioEn: null } });
+  it("uses the public profile kind for owner media editing", async () => {
+    state.overview.mockResolvedValue({ kind: "PERSON", displayName: "合成ホスト", state: { bioJa: "", bioEn: null } });
     state.summaries.mockResolvedValue([]);
     const media = (await profileElements()).find((element) => element.type === HostProviderMediaForm);
-    expect(media?.props).toMatchObject({ providerId: "provider-a", providerKind: "BUSINESS" });
+    expect(media?.props).toMatchObject({ providerId: "provider-a", providerKind: "PERSON", editable: true });
   });
 
   it("does not show host media editing to a non-owner", async () => {
     state.role = "EDITOR";
+    state.overview.mockResolvedValue({ kind: "BUSINESS", displayName: "公開名", state: { bioJa: null } });
     const tree = await profileElements();
-    expect(tree.some((element) => element.type === HostProviderMediaForm)).toBe(false);
-    expect(state.overview).not.toHaveBeenCalled();
+    expect(tree.find((element) => element.type === HostProviderMediaForm)?.props).toMatchObject({ editable: false });
+    expect(tree.find((element) => element.type === HostProfileWorkspace)?.props).toMatchObject({ name: "公開名", editable: false });
   });
 
   it("does not load another host's profile through the selected host fallback", async () => {

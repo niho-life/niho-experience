@@ -511,7 +511,7 @@ async function readProviderMedia(client: PoolClient, providerId: string): Promis
       ORDER BY selection.placement`, [providerId],
   );
   return {
-    version: safeInteger(state.rows[0]?.version, "provider media version"),
+    version: safeInteger(state.rows[0]?.version ?? 1, "provider media version"),
     assets: result.rows.map((row) => ({
       id: String(row.id), placement: String(row.placement) as ExperienceHostProviderMediaAsset["placement"],
       width: safeInteger(row.width, "provider media width"), height: safeInteger(row.height, "provider media height"),
@@ -2541,8 +2541,10 @@ export class ExperiencePublicationRepository {
   async getProviderMedia(actor: HostActor): Promise<ExperienceHostProviderMedia> {
     assertStoreIdentifier(actor.providerId, "providerId");
     return withTransaction(this.#pool, async (client) => {
-      await requireMembership(client, actor, ["OWNER"]);
-      await client.query("INSERT INTO experience_provider_media_state (provider_id) VALUES ($1) ON CONFLICT DO NOTHING", [actor.providerId]);
+      const membership = await requireMembership(client, actor, ["OWNER", "COHOST", "EDITOR"]);
+      if (membership.role === "OWNER") {
+        await client.query("INSERT INTO experience_provider_media_state (provider_id) VALUES ($1) ON CONFLICT DO NOTHING", [actor.providerId]);
+      }
       return readProviderMedia(client, actor.providerId);
     });
   }
