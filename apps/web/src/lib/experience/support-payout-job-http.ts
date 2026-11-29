@@ -15,13 +15,16 @@ function internalJson(body: unknown, status = 200): Response {
 
 export async function supportPayoutJobResponse(request: Pick<Request, "headers">): Promise<Response> {
   const key = process.env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY;
+  const stripeMode = config.nihoSupportStripeMode;
   const settings = supportPayoutJobIdentity({
     enabled: config.nihoSupportPayoutJobEnabled,
     siteUrl: new URL(config.siteUrl).origin,
     platformStripeKey: key,
-    serviceAccountEmail: process.env.EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_SERVICE_ACCOUNT_EMAIL,
+    stripeMode,
+    audience: config.nihoSupportPayoutJobAudience,
+    serviceAccountEmail: config.nihoSupportPayoutJobServiceAccountEmail,
   });
-  if (!settings || !key) return internalJson({ error: "not_found" }, 404);
+  if (!settings || !key || !stripeMode) return internalJson({ error: "not_found" }, 404);
   const identity = await verifyGoogleServiceIdentity(request, settings);
   if (!identity.ok) return identity.kind === "outage"
     ? internalJson({ error: "identity_verification_unavailable" }, 503)
@@ -31,6 +34,7 @@ export async function supportPayoutJobResponse(request: Pick<Request, "headers">
   if (!statements || !accounts) return internalJson({ error: "unavailable" }, 503);
   const deps: SupportPayoutDeps = {
     statements, connectAccounts: accounts, nihoSupportSalesEnabled: true, siteOrigin: config.siteUrl, platformStripeKey: key,
+    stripeMode,
   };
   try {
     const result = await runSupportPayoutMonth({
@@ -39,7 +43,9 @@ export async function supportPayoutJobResponse(request: Pick<Request, "headers">
         const current = await accounts.currentPayout(providerId);
         const accountId = current?.account.stripeAccountRef;
         if (!accountId) return false;
-        const eligibility = await retrieveSupportPayoutAccountStatus({ accountId, providerId, platformStripeKey: key, requireManualBankPayout: true });
+        const eligibility = await retrieveSupportPayoutAccountStatus({
+          accountId, providerId, platformStripeKey: key, stripeMode, requireManualBankPayout: true,
+        });
         return eligibility.kind === "read" && eligibility.payoutReady;
       },
       transfer: (commandId) => runSupportPayoutTransfer(commandId, deps),

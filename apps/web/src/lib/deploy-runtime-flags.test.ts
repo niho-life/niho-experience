@@ -5,6 +5,12 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { NIHO_ADMIN_TOKEN_FLAGS, resolveConfig } from "./resolve-config";
+import {
+  NIHO_SUPPORT_PRODUCTION_AGREEMENT_VERSION,
+  NIHO_SUPPORT_PRODUCTION_SELLER_NAME,
+  NIHO_SUPPORT_PRODUCTION_SELLER_PAGE_URL,
+  SUPPORT_PAYOUT_JOB_PATH,
+} from "./niho-support-runtime";
 
 /*
  * The feature flags the staging and production deploy workflows put on a revision (scripts/deploy/runtime-flags.mjs,
@@ -154,11 +160,17 @@ const definedNeed = (need: string) => need.split("|").some((one) => CAPABILITIES
 /** The flag's own variables: on, with every setting and Secret reference it takes. */
 function varsOf(target: Target, flag: Flag): Vars {
   const name = (variable: string) => `${PREFIX[target]}_${variable}`;
-  return {
+  const vars = {
     [name(flag.variable)]: "true",
     ...Object.fromEntries((flag.secrets ?? []).map((item) => [name(item.variable), secretRef(target, item)])),
     ...Object.fromEntries((flag.settings ?? []).map((item) => [name(item.variable), SETTING[item.shape!]!])),
   };
+  if (target === "prod" && flag.env === "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED") {
+    vars.PROD_NIHO_SUPPORT_AGREEMENT_VERSION = NIHO_SUPPORT_PRODUCTION_AGREEMENT_VERSION;
+    vars.PROD_NIHO_SUPPORT_SELLER_NAME = NIHO_SUPPORT_PRODUCTION_SELLER_NAME;
+    vars.PROD_NIHO_SUPPORT_SELLER_PAGE_URL = NIHO_SUPPORT_PRODUCTION_SELLER_PAGE_URL;
+  }
+  return vars;
 }
 
 /** The flag and every flag it needs (the first of an "A|B"), each with its variables. */
@@ -192,7 +204,17 @@ const SECRET_VALUE: Record<string, string> = { EXPERIENCE_STRIPE_PLATFORM_SECRET
 
 /** The revision's environment: the base, the table's values, and a synthetic value for each Secret reference. */
 function revision(target: Target, resolved: Resolved): Record<string, string> {
-  return { ...BASE, SITE_URL: SITE[target], ...resolved.env, ...Object.fromEntries(Object.keys(resolved.secrets).map((name) => [name, SECRET_VALUE[name] ?? `synthetic-${name.toLowerCase()}`])) };
+  return {
+    ...BASE,
+    SITE_URL: SITE[target],
+    ...resolved.env,
+    ...Object.fromEntries(Object.keys(resolved.secrets).map((name) => [
+      name,
+      name === "EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY" && target === "prod"
+        ? "sk_live_synthetic"
+        : SECRET_VALUE[name] ?? `synthetic-${name.toLowerCase()}`,
+    ])),
+  };
 }
 
 const resolve = (target: Target, vars: Vars, hostConsole = true) => resolveDeployFlags({
@@ -568,15 +590,13 @@ describe("the deploy workflows' feature flags", () => {
       expect(resolve(target, missing).problems.join(" ")).toContain(`${PREFIX[target]}_HOST_INDEPENDENT_SALES_AGREEMENT_VERSION`);
       expect(resolveConfig(revision(target, resolve(target, {}))).hostStandardOnboardingEnabled).toBe(false);
     }
-    expect(FLAGS.filter((other) => other.stagingOnly).map(flagId)).toEqual([
-      "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED", "EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED",
-    ]);
+    expect(FLAGS.filter((other) => other.stagingOnly).map(flagId)).toEqual([]);
   });
 
-  it("opens NIHO support sales in staging only, with the seller and the consent version as required settings and no fallback to the 20% sale's", () => {
+  it("opens NIHO support sales only for canonical staging/test and production/live pairs", () => {
     const id = "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED";
     const flag = byId.get(id)!;
-    expect(flag.stagingOnly).toBe(true);
+    expect(flag.stagingOnly).toBeUndefined();
     expect((flag.settings ?? []).map((setting) => setting.env)).toEqual([
       "EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION", "EXPERIENCE_NIHO_SUPPORT_SELLER_NAME", "EXPERIENCE_NIHO_SUPPORT_SELLER_PAGE_URL",
       "EXPERIENCE_NIHO_SUPPORT_SELLER_REF", "EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID",
@@ -584,32 +604,68 @@ describe("the deploy workflows' feature flags", () => {
     expect((flag.settings ?? []).some((setting) => setting.optional)).toBe(false);
     const stg = resolve("stg", closure("stg", id));
     expect(stg.problems).toEqual([]);
-    expect(resolveConfig(revision("stg", stg))).toMatchObject({ nihoSupportSalesEnabled: true, nihoSupportSellerLegalName: SETTING.sellerName });
-    // Production: the deploy table refuses it, and the server refuses to start on a production site.
-    expect(resolve("prod", closure("prod", id)).problems).toContain(`${id} (PROD_NIHO_SUPPORT_SALES_ENABLED) is not allowed in production yet`);
-    expect(() => resolveConfig({ ...revision("stg", stg), SITE_URL: SITE.prod })).toThrow("only allowed on the staging site");
+    expect(resolveConfig(revision("stg", stg))).toMatchObject({
+      nihoSupportSalesEnabled: true, nihoSupportSellerLegalName: SETTING.sellerName, nihoSupportStripeMode: "test",
+    });
+    const prod = resolve("prod", closure("prod", id));
+    expect(prod.problems).toEqual([]);
+    expect(resolveConfig(revision("prod", prod))).toMatchObject({
+      nihoSupportSalesEnabled: true,
+      nihoSupportStripeMode: "live",
+      nihoSupportAgreementVersion: NIHO_SUPPORT_PRODUCTION_AGREEMENT_VERSION,
+      nihoSupportSellerLegalName: NIHO_SUPPORT_PRODUCTION_SELLER_NAME,
+      nihoSupportSellerPageUrl: NIHO_SUPPORT_PRODUCTION_SELLER_PAGE_URL,
+    });
+    expect(() => resolveConfig({ ...revision("stg", stg), SITE_URL: SITE.prod })).toThrow("live Stripe mode");
+    expect(() => resolveConfig({ ...revision("prod", prod), SITE_URL: SITE.stg })).toThrow("test Stripe mode");
+    expect(() => resolveConfig({ ...revision("stg", stg), SITE_URL: "https://preview.example" })).toThrow("canonical NIHO Travel origin");
     // Each seller setting is required: the 20% sale's own settings (still set in staging) are never borrowed.
     for (const setting of flag.settings ?? []) {
       const missing = Object.fromEntries(Object.entries(closure("stg", id)).filter(([name]) => name !== `STG_${setting.variable}`));
       expect(resolve("stg", missing).problems.join(" "), setting.env).toContain(`STG_${setting.variable}`);
       expect(() => resolveConfig({ ...revision("stg", stg), [setting.env]: "" }), setting.env).toThrow();
     }
-    expect(() => resolveConfig({ ...revision("stg", stg), EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY: "sk_live_synthetic" })).toThrow("needs a Stripe test-mode");
+    expect(() => resolveConfig({ ...revision("stg", stg), EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY: "sk_live_synthetic" })).toThrow("test Stripe mode");
+    expect(() => resolveConfig({ ...revision("prod", prod), EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY: "sk_test_synthetic" })).toThrow("live Stripe mode");
+    try {
+      resolveConfig({ ...revision("prod", prod), EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY: "sk_test_never_print_this" });
+      throw new Error("expected the production key mismatch to fail");
+    } catch (error) {
+      expect(String(error)).not.toContain("sk_test_never_print_this");
+    }
+    for (const [variable, value] of [
+      ["NIHO_SUPPORT_AGREEMENT_VERSION", "old-support-terms"],
+      ["NIHO_SUPPORT_SELLER_NAME", "別の販売者"],
+      ["NIHO_SUPPORT_SELLER_PAGE_URL", "https://travel.niho.life/seller/other"],
+    ] as const) {
+      const badVars = { ...closure("prod", id), [`PROD_${variable}`]: value };
+      expect(resolve("prod", badVars).problems.join(" ")).toContain(`PROD_${variable}`);
+      const envName = `EXPERIENCE_${variable}`;
+      expect(() => resolveConfig({ ...revision("prod", prod), [envName]: value })).toThrow();
+    }
     // The platform account must be the one the platform webhook uses.
     expect(() => resolveConfig({ ...revision("stg", stg), EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID: "acct_SomeOtherAccount1" })).toThrow("to be EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID");
     expect(resolveConfig(revision("stg", resolve("stg", {}))).nihoSupportSalesEnabled).toBe(false);
   });
 
-  it("only enables the separate NIHO support payout job on the test site", () => {
+  it("enables the separate NIHO support payout job with its canonical actor and audience in each environment", () => {
     const id = "EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED";
     const stg = resolve("stg", closure("stg", id));
     const env = revision("stg", stg);
     expect(stg.problems).toEqual([]);
     expect(resolveConfig(env).nihoSupportPayoutJobEnabled).toBe(true);
+    expect(resolveConfig(env).nihoSupportPayoutJobAudience).toBe(`${SITE.stg}${SUPPORT_PAYOUT_JOB_PATH}`);
     expect(resolveConfig({ ...env, [id]: "false" }).nihoSupportPayoutJobEnabled).toBe(false);
     expect(() => resolveConfig({ ...env, EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_SERVICE_ACCOUNT_EMAIL: "" })).toThrow("needs a Google service account");
-    expect(() => resolveConfig({ ...env, SITE_URL: SITE.prod })).toThrow("only allowed on the staging site");
-    expect(resolve("prod", closure("prod", id)).problems.join(" ")).toContain("PROD_NIHO_SUPPORT_PAYOUT_JOB_ENABLED");
+    expect(() => resolveConfig({ ...env, EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_AUDIENCE: `${SITE.stg}/wrong` })).toThrow("canonical OIDC audience");
+    const prod = resolve("prod", closure("prod", id));
+    expect(prod.problems).toEqual([]);
+    const prodConfig = resolveConfig(revision("prod", prod));
+    expect(prodConfig).toMatchObject({
+      nihoSupportPayoutJobEnabled: true,
+      nihoSupportPayoutJobAudience: `${SITE.prod}${SUPPORT_PAYOUT_JOB_PATH}`,
+      nihoSupportPayoutJobServiceAccountEmail: "experience-jobs@niho-app-prd.iam.gserviceaccount.com",
+    });
   });
 
   it("every need and prodNeed is a capability or a flag of the table (a misspelling fails)", () => {

@@ -1,11 +1,10 @@
 import { HOST_SURFACE, consoleButtonClass } from "./host-ui";
 
 /*
- * 「NIHOサポート 15%」(#507, docs/experience-sales-plans.md) の欄。料金・予約のタブに出す。ステージングだけ（flag が ON のとき商品の `nihoSupportSales` が
- * null でない）。ホストの Stripe アカウントも販売者プロフィールも要らない。
+ * 「NIHOサポート 15%」(#507, docs/experience-sales-plans.md) の欄。料金・予約のタブに出す。feature flag が ON のとき商品の `nihoSupportSales` が
+ * null にならない。ホストの Stripe アカウントも販売者プロフィールも要らない。
  *
- * 載せるのは、オーナー決定の担当範囲（docs/experience-sales-plans.md の表）だけ。法務確認が済むまで、同意の本文・販売者の正式名称は
- * コードに置かず、名称と同意の版は設定から来る（`offer.sellerName`・`offer.agreementVersion`）。
+ * 担当範囲を要約し、選択前に販売条件を読めるようにする。販売者名と同意版は商品の設定から受け取る。
  */
 
 export interface NihoSupportSalesOffer {

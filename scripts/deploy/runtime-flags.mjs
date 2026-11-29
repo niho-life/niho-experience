@@ -25,6 +25,13 @@ export const TARGETS = Object.freeze({
   prod: { prefix: "PROD", project: "niho-app-prd", siteUrl: "https://travel.niho.life" },
 });
 
+const NIHO_SUPPORT_PRODUCTION = Object.freeze({
+  agreementVersion: "host-niho-support-2026-11-30-v1",
+  sellerName: "パナソニックホールディングス株式会社",
+  sellerPageUrl: "https://travel.niho.life/seller/niho-support",
+});
+const SUPPORT_PAYOUT_JOB_PATH = "/internal/experience-support-payouts/v1/run";
+
 /** What a flag may need besides other flags: the host console, and the experience DB (both workflows wire them together). */
 export const CAPABILITIES = Object.freeze(["HOST_CONSOLE", "DATABASE"]);
 
@@ -447,14 +454,13 @@ export const FLAGS = Object.freeze([
       { env: "EXPERIENCE_HOST_INDEPENDENT_SALES_AGREEMENT_VERSION", variable: "HOST_INDEPENDENT_SALES_AGREEMENT_VERSION", shape: "consentVersion" },
     ],
   },
-  // NIHOサポート 15% (#507, docs/experience-sales-plans.md): NIHO Travel の運営法人が販売者で、旅行者はプラットフォームの Stripe で払う。**ステージングだけ**
-  // （`stagingOnly`。resolve-config.ts も本番のサイトでは起動を拒む）。法務が未確定なので、販売者の名義・その特商法のページ・販売者参照・同意の版・プラットフォームの
-  // 口座はすべて設定で渡し、20% の設定や代理受領の設定からは補わない（口座は EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID と同じでなければ起動しない）。ON の間は、
+  // NIHOサポート 15% (#507/#712, docs/experience-sales-plans.md): NIHO Travel の運営法人が販売者で、旅行者はプラットフォームの Stripe で払う。
+  // 販売者の名義・その特商法のページ・販売者参照・同意の版・プラットフォームの口座はすべて設定で渡し、20% の設定や代理受領の設定からは補わない。
+  // 本番は正式な同意版・販売法人名・正規の販売者ページだけを許す。口座は EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID と同じでなければ起動しない。ON の間は、
   // 置き換える旧プラン（おまかせ 20%・代理受領・Direct 15%）の新しい予約・選択が止まる。Migration 0101 をコードより先に適用する。
   {
     env: "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED",
     variable: "NIHO_SUPPORT_SALES_ENABLED",
-    stagingOnly: true,
     needs: ["HOST_CONSOLE", "DATABASE", "EXPERIENCE_MANAGED_SALES_WEBHOOKS_ENABLED", "EXPERIENCE_HOST_ACCOUNTS_ENABLED", "EXPERIENCE_HOST_PUBLICATION_API_ENABLED"],
     settings: [
       { env: "EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION", variable: "NIHO_SUPPORT_AGREEMENT_VERSION", shape: "consentVersion" },
@@ -464,13 +470,15 @@ export const FLAGS = Object.freeze([
       { env: "EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID", variable: "NIHO_SUPPORT_PLATFORM_ACCOUNT_ID", shape: "stripeAccount" },
     ],
   },
-  // 月次の送金は独立したスイッチで停止できる。合成データとStripeのテストキーを使うstgだけで有効。
+  // 月次の送金は独立したスイッチで停止できる。正規originの固定pathをOIDC audienceにし、販売環境と同じStripe modeを使う。
   {
     env: "EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED",
     variable: "NIHO_SUPPORT_PAYOUT_JOB_ENABLED",
-    stagingOnly: true,
     needs: ["DATABASE", "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED", "EXPERIENCE_HOST_CONNECT_ONBOARDING_ENABLED"],
-    fixed: { EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_SERVICE_ACCOUNT_EMAIL: serviceAccount("experience-jobs") },
+    fixed: {
+      EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_AUDIENCE: ({ siteUrl: url }) => `${url}${SUPPORT_PAYOUT_JOB_PATH}`,
+      EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_SERVICE_ACCOUNT_EMAIL: serviceAccount("experience-jobs"),
+    },
   },
   // 開催回の担当 (#535 v0, docs/occurrence-assignments.md): 承認後決済の開催回に1人の内部担当。報酬の計算・送金はしない。
   {
@@ -616,6 +624,17 @@ export function resolveDeployFlags({ target, vars, hostConsole, siteUrl: url }) 
       else env[setting.env] = text;
     }
     for (const [key, derive] of Object.entries(flag.fixed ?? {})) env[key] = derive(context);
+  }
+  if (target === "prod" && on.has("EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED")) {
+    if (env.EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION !== NIHO_SUPPORT_PRODUCTION.agreementVersion) {
+      problems.push(`${name("NIHO_SUPPORT_AGREEMENT_VERSION")} must be the approved production agreement version`);
+    }
+    if (env.EXPERIENCE_NIHO_SUPPORT_SELLER_NAME !== NIHO_SUPPORT_PRODUCTION.sellerName) {
+      problems.push(`${name("NIHO_SUPPORT_SELLER_NAME")} must be the approved production seller`);
+    }
+    if (env.EXPERIENCE_NIHO_SUPPORT_SELLER_PAGE_URL !== NIHO_SUPPORT_PRODUCTION.sellerPageUrl) {
+      problems.push(`${name("NIHO_SUPPORT_SELLER_PAGE_URL")} must be the canonical production seller page`);
+    }
   }
   if (secrets.EXPERIENCE_STRIPE_PLATFORM_WEBHOOK_SECRET
     && secrets.EXPERIENCE_STRIPE_PLATFORM_WEBHOOK_SECRET === secrets.EXPERIENCE_STRIPE_WEBHOOK_SECRET) {

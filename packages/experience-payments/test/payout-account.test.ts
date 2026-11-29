@@ -51,6 +51,16 @@ describe("payout account creation", () => {
     assert.deepEqual(calls, [{ params: creationParams, options: { idempotencyKey: `experience-payout-account:${CREATION}` } }]);
   });
 
+  it("keeps manual support account creation test-only unless live mode is explicit", async () => {
+    const creationParams = payoutAccountCreationParams({ providerId: PROVIDER, creationId: CREATION, supportMonthly: true });
+    await assert.rejects(() => createPayoutAccount({
+      creationId: CREATION, creationParams, platformStripeKey: "sk_live_synthetic",
+    }), /test-mode/);
+    await assert.rejects(() => createPayoutAccount({
+      creationId: CREATION, creationParams, platformStripeKey: "sk_test_synthetic", supportStripeMode: "live",
+    }), /live-mode/);
+  });
+
   it("refuses parameters that are not a payout account's, and an answer for another creation", async () => {
     const stripe = { accounts: { create: async () => account() }, accountLinks: {} } as unknown as PayoutAccountStripeClient;
     const good = payoutAccountCreationParams({ providerId: PROVIDER, creationId: CREATION });

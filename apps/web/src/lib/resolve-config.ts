@@ -1,4 +1,13 @@
 import { parseChannelAdapters } from "./experience/channel-adapters";
+import {
+  NIHO_SUPPORT_PRODUCTION_AGREEMENT_VERSION,
+  NIHO_SUPPORT_PRODUCTION_SELLER_NAME,
+  NIHO_SUPPORT_PRODUCTION_SELLER_PAGE_URL,
+  nihoSupportModeForOrigin,
+  nihoSupportStripeKeyMatches,
+  supportPayoutJobAudience,
+  type NihoSupportStripeMode,
+} from "./niho-support-runtime";
 
 type Env = Record<string, string | undefined>;
 
@@ -476,28 +485,27 @@ function hostAgentSalesSetting(apiMode: "mock" | "http", env: Env, needs: { read
 
 /**
  * NIHOサポート 15% (#507, docs/experience-sales-plans.md): NIHO Travel's operating company is the seller and the guest pays the platform account.
- * The legal side (the seller's formal name, its 特定商取引法 page, the consent wording) is undecided, so nothing here has a default: the seller's name,
- * its page, its seller reference, the platform account and the consent version are all settings, each required while the gate is on, and none is
- * read from the 20% sale's or agent sales' settings. The gate is its own flag, off by default, and only the staging site may turn it on (the origin is
- * checked here and the deploy table refuses it in production). With it on, new bookings on the plans it replaces (20%, 代理受領, a Direct 15%) are closed.
+ * The seller's name, disclosure page, seller reference, platform account and consent version are all explicit settings and are never read from the
+ * old managed or agent plans. Staging is bound to the canonical staging origin and a test key. Production is bound to the canonical production
+ * origin and a live key, and additionally pins the approved agreement version, legal seller name and disclosure page.
  */
-const NIHO_SUPPORT_STAGING_ORIGIN = "https://travel-stg.niho.life";
 function nihoSupportSalesSetting(apiMode: "mock" | "http", env: Env, needs: { readonly hostConsoleEnabled: boolean; readonly hostAccountsEnabled: boolean }): {
   readonly enabled: boolean; readonly agreementVersion: string; readonly sellerLegalName: string; readonly sellerPageUrl: string;
-  readonly sellerRef: string; readonly platformAccountId: string;
+  readonly sellerRef: string; readonly platformAccountId: string; readonly stripeMode: NihoSupportStripeMode | null;
 } {
-  const off = { enabled: false, agreementVersion: "", sellerLegalName: "", sellerPageUrl: "", sellerRef: "", platformAccountId: "" } as const;
+  const off = { enabled: false, agreementVersion: "", sellerLegalName: "", sellerPageUrl: "", sellerRef: "", platformAccountId: "", stripeMode: null } as const;
   const name = "EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED";
   if (apiMode !== "http" || env[name] !== "true") return off;
   const siteOrigin = (() => { try { return new URL(env.SITE_URL ?? "").origin; } catch { return ""; } })();
-  if (siteOrigin !== NIHO_SUPPORT_STAGING_ORIGIN) throw new Error(`${name}=true is only allowed on the staging site`);
+  const stripeMode = nihoSupportModeForOrigin(siteOrigin);
+  if (!stripeMode) throw new Error(`${name}=true needs a canonical NIHO Travel origin`);
   if (!needs.hostConsoleEnabled) throw new Error(`${name}=true needs HOST_CONSOLE_ENABLED=true in http mode`);
   if (!needs.hostAccountsEnabled) throw new Error(`${name}=true needs EXPERIENCE_HOST_ACCOUNTS_ENABLED=true in http mode`);
   if (env.EXPERIENCE_MANAGED_SALES_WEBHOOKS_ENABLED !== "true") throw new Error(`${name}=true needs EXPERIENCE_MANAGED_SALES_WEBHOOKS_ENABLED=true in http mode`);
   if (env.EXPERIENCE_HOST_PUBLICATION_API_ENABLED !== "true") throw new Error(`${name}=true needs EXPERIENCE_HOST_PUBLICATION_API_ENABLED=true in http mode`);
   if (!env.EXPERIENCE_DATABASE_URL?.trim()) throw new Error(`${name}=true needs EXPERIENCE_DATABASE_URL in http mode`);
-  if (!/^(?:sk|rk)_test_[a-zA-Z0-9_]+$/.test(env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY ?? "")) {
-    throw new Error(`${name}=true needs a Stripe test-mode EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY`);
+  if (!nihoSupportStripeKeyMatches(stripeMode, env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY)) {
+    throw new Error(`${name}=true needs the ${stripeMode} Stripe mode for the canonical site`);
   }
   const agreementVersion = env.EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION?.trim() ?? "";
   if (!/^[\x21-\x7e]{1,160}$/.test(agreementVersion)) throw new Error(`${name}=true needs EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION in http mode`);
@@ -509,18 +517,32 @@ function nihoSupportSalesSetting(apiMode: "mock" | "http", env: Env, needs: { re
   if (!/^[A-Za-z0-9][A-Za-z0-9._:@-]{0,255}$/.test(sellerRef) || sellerRef.startsWith("agt_")) throw new Error(`${name}=true needs EXPERIENCE_NIHO_SUPPORT_SELLER_REF in http mode`);
   const platformAccountId = env.EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID?.trim() ?? "";
   if (!/^acct_[A-Za-z0-9]{8,}$/.test(platformAccountId)) throw new Error(`${name}=true needs EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID in http mode`);
+  if (stripeMode === "live") {
+    if (agreementVersion !== NIHO_SUPPORT_PRODUCTION_AGREEMENT_VERSION) throw new Error(`${name}=true needs the approved NIHO support agreement version in production`);
+    if (sellerLegalName !== NIHO_SUPPORT_PRODUCTION_SELLER_NAME) throw new Error(`${name}=true needs the approved NIHO support seller name in production`);
+    if (sellerPageUrl !== NIHO_SUPPORT_PRODUCTION_SELLER_PAGE_URL) throw new Error(`${name}=true needs the canonical NIHO support seller page in production`);
+  }
   // The platform webhook and refunds work against EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID: this plan's account must be that same account (checked, never defaulted).
   if (platformAccountId !== (env.EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID?.trim() ?? "")) throw new Error(`${name}=true needs EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID to be EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID`);
-  return { enabled: true, agreementVersion, sellerLegalName, sellerPageUrl, sellerRef, platformAccountId };
+  return { enabled: true, agreementVersion, sellerLegalName, sellerPageUrl, sellerRef, platformAccountId, stripeMode };
 }
 
-function nihoSupportPayoutJobSetting(apiMode: "mock" | "http", env: Env, salesEnabled: boolean, onboardingEnabled: boolean): boolean {
-  if (apiMode !== "http" || env.EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED !== "true") return false;
-  if (!salesEnabled || !onboardingEnabled) throw new Error("The support payout job needs NIHO support sales and payout onboarding.");
-  if (!/^[a-z0-9][a-z0-9-]+@[a-z0-9][a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(env.EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_SERVICE_ACCOUNT_EMAIL ?? "")) {
+function nihoSupportPayoutJobSetting(apiMode: "mock" | "http", env: Env, sales: { readonly enabled: boolean; readonly stripeMode: NihoSupportStripeMode | null }, onboardingEnabled: boolean): {
+  readonly enabled: boolean; readonly audience: string; readonly serviceAccountEmail: string;
+} {
+  const off = { enabled: false, audience: "", serviceAccountEmail: "" } as const;
+  if (apiMode !== "http" || env.EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED !== "true") return off;
+  if (!sales.enabled || !sales.stripeMode || !onboardingEnabled) throw new Error("The support payout job needs NIHO support sales and payout onboarding.");
+  const serviceAccountEmail = env.EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_SERVICE_ACCOUNT_EMAIL?.trim() ?? "";
+  if (!/^[a-z0-9][a-z0-9-]+@[a-z0-9][a-z0-9-]+\.iam\.gserviceaccount\.com$/.test(serviceAccountEmail)) {
     throw new Error("The support payout job needs a Google service account.");
   }
-  return true;
+  const siteOrigin = (() => { try { return new URL(env.SITE_URL ?? "").origin; } catch { return ""; } })();
+  const expectedAudience = supportPayoutJobAudience(siteOrigin);
+  if (env.EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_AUDIENCE?.trim() !== expectedAudience) {
+    throw new Error("The support payout job needs its canonical OIDC audience.");
+  }
+  return { enabled: true, audience: expectedAudience, serviceAccountEmail };
 }
 
 /**
@@ -1133,7 +1155,7 @@ export function resolveConfig(env: Env) {
   const hostAgentPayoutsEnabled = hostAgentPayoutsSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled, hostMailEnabled });
   const hostAgentSales = hostAgentSalesSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled, hostMailEnabled });
   const nihoSupportSales = nihoSupportSalesSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled });
-  const nihoSupportPayoutJobEnabled = nihoSupportPayoutJobSetting(apiMode, env, nihoSupportSales.enabled, hostConnectOnboardingEnabled);
+  const nihoSupportPayoutJob = nihoSupportPayoutJobSetting(apiMode, env, nihoSupportSales, hostConnectOnboardingEnabled);
   const travelerAccountsEnabled = travelerAccountsSetting(apiMode, env, hostConsoleEnabled, hostAccountsEnabled);
   const nihoLoginPromptEnabled = nihoLoginPromptSetting(env, hostNihoLoginEnabled);
   const nihoAccountStatusCheckEnabled = nihoAccountStatusCheckSetting(apiMode, env, hostConsoleEnabled, hostAccountsEnabled);
@@ -1355,9 +1377,12 @@ export function resolveConfig(env: Env) {
     hostAgentSalesAgreementVersion: hostAgentSales.agreementVersion,
     hostAgentReceiverName: hostAgentSales.receiverName,
     hostAgentPayoutDelayDays: hostAgentSales.payoutDelayDays,
-    // NIHOサポート 15% (#507): staging only, its own gate; every value that names the seller is a setting (see nihoSupportSalesSetting).
+    // NIHOサポート 15% (#507/#712): explicit per-environment gate; canonical origin and Stripe mode must agree.
     nihoSupportSalesEnabled: nihoSupportSales.enabled,
-    nihoSupportPayoutJobEnabled,
+    nihoSupportStripeMode: nihoSupportSales.stripeMode,
+    nihoSupportPayoutJobEnabled: nihoSupportPayoutJob.enabled,
+    nihoSupportPayoutJobAudience: nihoSupportPayoutJob.audience,
+    nihoSupportPayoutJobServiceAccountEmail: nihoSupportPayoutJob.serviceAccountEmail,
     nihoSupportAgreementVersion: nihoSupportSales.agreementVersion,
     nihoSupportSellerLegalName: nihoSupportSales.sellerLegalName,
     nihoSupportSellerPageUrl: nihoSupportSales.sellerPageUrl,

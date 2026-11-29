@@ -24,7 +24,7 @@ const metadata = {
 };
 const transfer = (over: Record<string, unknown> = {}) => ({
   id: "tr_SupportPayout0001", amount: 8_500, currency: "jpy", destination: ACCOUNT, transfer_group: GROUP,
-  metadata, reversed: false, amount_reversed: 0, created: CREATED, ...over,
+  metadata, reversed: false, amount_reversed: 0, created: CREATED, livemode: false, ...over,
 });
 const bankTransfer = (over: Record<string, unknown> = {}) => ({
   ...transfer(), livemode: false, source_transaction: null, destination_payment: "py_SupportPayout0001", source_type: "card", ...over,
@@ -126,6 +126,17 @@ describe("support payout Transfer wrapper", () => {
   it("refuses live or malformed keys before constructing a network client", async () => {
     await assert.rejects(submitSupportPayoutTransfer({ command: command(), platformStripeKey: "sk_live_never", create: false }), /test-mode/);
     await assert.rejects(retrieveSupportPayoutAccountStatus({ accountId: ACCOUNT, providerId: PROVIDER, platformStripeKey: "rk_live_never" }), /test-mode/);
+    await assert.rejects(submitSupportPayoutTransfer({ command: command(), platformStripeKey: "sk_test_never", stripeMode: "live", create: false }), /live-mode/);
+  });
+
+  it("accepts live evidence only with an explicit live mode", async () => {
+    const stripe = client({ data: [transfer({ livemode: true })] });
+    assert.deepEqual(await submitSupportPayoutTransfer({ command: command(), stripe, stripeMode: "live", create: false }), {
+      kind: "already_transferred", stripeTransferRef: "tr_SupportPayout0001", transferredAtUtc: new Date(CREATED * 1_000).toISOString(),
+    });
+    assert.deepEqual(await submitSupportPayoutTransfer({ command: command(), stripe, create: false }), {
+      kind: "review_required", issueCode: "support_payout_transfer_mismatch",
+    });
   });
 });
 
@@ -146,13 +157,26 @@ function bankClient(over: {
     }] })) },
     payouts: {
       list: async () => ({ has_more: false, data: over.payouts ?? [] }),
-      retrieve: async (id: string) => payout({ id }),
+      retrieve: async (id: string) => {
+        const found = over.payouts?.find((item) => typeof item === "object" && item !== null && (item as { id?: unknown }).id === id);
+        return found ?? payout({ id });
+      },
       create: over.create ?? (async () => payout()),
     },
   } as unknown as SupportPayoutStripeClient;
 }
 
 describe("support bank Payout wrapper", () => {
+  it("matches live Transfer and Payout evidence only after explicit live opt-in", async () => {
+    const stripe = bankClient({ transfer: { livemode: true }, payouts: [payout({ livemode: true })] });
+    assert.deepEqual(await submitSupportBankPayout({
+      command: command(), stripeTransferRef: "tr_SupportPayout0001", stripe, stripeMode: "live", create: false, now: new Date("2026-12-10T00:10:00.000Z"),
+    }), { kind: "observed", observation: {
+      payoutRef: "po_SupportPayout0001", status: "PENDING", expectedArrivalAtUtc: new Date((CREATED + 86_400) * 1_000).toISOString(),
+      failureCode: null, observedAtUtc: "2026-12-10T00:10:00.000Z",
+    }, adopted: true });
+  });
+
   it("uses the requested capabilities of a Stripe-hosted transfers-only account", async () => {
     const account = { charges_enabled: true };
     const stripe = bankClient({ account });

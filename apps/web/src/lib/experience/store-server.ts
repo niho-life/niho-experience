@@ -44,7 +44,7 @@ export function providerNihoSupportSales(): ProviderNihoSupportSales | null {
   return pool ? new ProviderNihoSupportSales(pool) : null;
 }
 
-/** #744 monthly NIHO_SUPPORT_15 statements. The caller keeps the staging-only mode boundary and Host/Admin authorization. */
+/** #744 monthly NIHO_SUPPORT_15 statements. The caller keeps the canonical environment/mode boundary and Host/Admin authorization. */
 export function supportPayoutStatements(): SupportPayoutStatements | null {
   const pool = experiencePool();
   return pool ? new SupportPayoutStatements(pool) : null;

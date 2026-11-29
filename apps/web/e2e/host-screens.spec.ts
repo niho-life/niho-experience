@@ -6,7 +6,7 @@ import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans } from "./suppor
 // (HOST_CONSOLE_ENABLED=true, mock mode; see playwright.config.ts): the mock sign-in
 // makes a session for the synthetic NIHO, and nothing here talks to NIHO.
 
-const CONSOLE_PAGES = ["/host/home", "/host/experiences", "/host/experiences/community-dinner", "/host/calendar", "/host/bookings", "/host/messages", "/host/reviews", "/host/sales", "/host/members", "/host/settings", "/host/account", "/host/register"];
+const CONSOLE_PAGES = ["/host/home", "/host/experiences", "/host/experiences/community-dinner", "/host/calendar", "/host/bookings", "/host/messages", "/host/reviews", "/host/sales", "/host/members", "/host/settings", "/host/account"];
 const PREVIEW_NOTE = "プレビュー（合成データ）· 体験・予約・売上・口座は架空で、保存されません";
 
 /** The sidebar (PC) and the bottom tabs (phones) share one name; only the one for the width is exposed. */
@@ -426,7 +426,9 @@ test.describe("320px narrow phone", () => {
     await inside(save, "settings: 保存");
     await page.goto("/host/account");
     await inside(page.getByRole("region", { name: "ログイン" }).getByRole("button", { name: "ログアウト" }), "account: ログアウト");
+    await signIn(page, "?mock=empty");
     await page.goto("/host/register");
-    await inside(page.getByRole("link", { name: "体験の掲載を相談する" }), "register: 体験の掲載を相談する");
+    await expect(page).toHaveURL(/\/host\/home$/);
+    await inside(page.getByRole("link", { name: "体験の掲載を相談する" }), "home: 体験の掲載を相談する");
   });
 });

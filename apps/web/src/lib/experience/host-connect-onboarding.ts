@@ -7,6 +7,7 @@ import {
   retrievePayoutAccountStatus,
   type PayoutAccountCreationParams,
   type PayoutAccountStripeClient,
+  type SupportStripeMode,
 } from "@niho-experience/experience-payments";
 import {
   StoreAccessDeniedError,
@@ -37,6 +38,8 @@ export interface PayoutOnboardingDeps {
   readonly now: () => Date;
   readonly newId?: () => string;
   readonly supportMonthly?: (providerId: string) => Promise<boolean>;
+  /** Set by the canonical NIHO support runtime; live support account creation is impossible without it. */
+  readonly supportStripeMode?: SupportStripeMode;
 }
 
 /** What went wrong, in the words 設定 › 受取口座 says near the button (`?payout=`). */
@@ -46,7 +49,10 @@ export type PayoutOnboardingResult =
   | { readonly kind: "link"; readonly url: string }
   | { readonly kind: "failed"; readonly outcome: PayoutOnboardingFailure };
 
-const stripeOptions = (deps: PayoutOnboardingDeps) => (deps.stripe ? { stripe: deps.stripe } : { platformStripeKey: deps.platformStripeKey });
+const stripeOptions = (deps: PayoutOnboardingDeps) => ({
+  ...(deps.stripe ? { stripe: deps.stripe } : { platformStripeKey: deps.platformStripeKey }),
+  ...(deps.supportStripeMode ? { supportStripeMode: deps.supportStripeMode } : {}),
+});
 
 /** Where Stripe sends the host: back to 受取口座 (which reads the account again), and to the route that makes a new link. */
 function returnUrls(deps: PayoutOnboardingDeps, providerId: string): { returnUrl: string; refreshUrl: string } {
@@ -82,7 +88,11 @@ export async function startPayoutOnboarding(actor: HostActor, deps: PayoutOnboar
     if (row.stripeAccountRef === null) {
       let accountId: string | null;
       if (deps.now().getTime() - Date.parse(row.createdAtUtc) <= PAYOUT_ACCOUNT_IDEMPOTENCY_WINDOW_MS) {
-        accountId = (await createPayoutAccount({ creationId: row.id, creationParams: row.creationParams as unknown as PayoutAccountCreationParams, ...stripeOptions(deps) })).accountId;
+        accountId = (await createPayoutAccount({
+          creationId: row.id,
+          creationParams: row.creationParams as unknown as PayoutAccountCreationParams,
+          ...stripeOptions(deps),
+        })).accountId;
       } else {
         accountId = await findPayoutAccountByCreationId({ creationId: row.id, providerId: row.providerId, rowCreatedAtUtc: row.createdAtUtc, ...stripeOptions(deps) });
         // Nothing found: the office looks at it. Another account is never made for this row.

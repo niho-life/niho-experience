@@ -1827,6 +1827,8 @@ export interface CreatePayoutAccountInput {
   readonly creationParams: PayoutAccountCreationParams;
   readonly platformStripeKey?: string;
   readonly stripe?: PayoutAccountStripeClient;
+  /** Required to opt a support/manual account into live mode. Omitted keeps the historical test-only boundary. */
+  readonly supportStripeMode?: SupportStripeMode;
 }
 
 /**
@@ -1836,9 +1838,8 @@ export interface CreatePayoutAccountInput {
 export async function createPayoutAccount(input: CreatePayoutAccountInput): Promise<{ readonly accountId: string }> {
   if (typeof input.creationId !== "string" || !UUID.test(input.creationId)) throw new ExperiencePaymentsValidationError("creationId must be a UUID.");
   assertPayoutCreationParams(input.creationParams, input.creationId);
-  if (!input.stripe && input.creationParams.settings.payouts.schedule.interval === "manual"
-    && !/^(?:sk|rk)_test_[A-Za-z0-9_]+$/.test(input.platformStripeKey ?? "")) {
-    throw new ExperiencePaymentsValidationError("The support payout onboarding requires a Stripe test-mode key.");
+  if (!input.stripe && input.creationParams.settings.payouts.schedule.interval === "manual") {
+    assertSupportStripeKeyMode(input.platformStripeKey, input.supportStripeMode, "support payout onboarding");
   }
   const stripe = payoutClient(input.platformStripeKey, input.stripe);
   const account = await stripe.accounts.create(
@@ -1858,6 +1859,8 @@ export interface CreateAccountOnboardingLinkInput {
   readonly refreshUrl: string;
   readonly platformStripeKey?: string;
   readonly stripe?: PayoutAccountStripeClient;
+  /** The application's canonical mode when this link belongs to a support payout account. */
+  readonly supportStripeMode?: SupportStripeMode;
 }
 
 function httpsOrLocalUrl(value: string, name: string): string {
@@ -1875,6 +1878,7 @@ function httpsOrLocalUrl(value: string, name: string): string {
  */
 export async function createAccountOnboardingLink(input: CreateAccountOnboardingLinkInput): Promise<string> {
   if (typeof input.accountId !== "string" || !CONNECTED_ACCOUNT_ID.test(input.accountId)) throw new ExperiencePaymentsValidationError("accountId must be a Stripe connected account ID.");
+  if (!input.stripe && input.supportStripeMode) assertSupportStripeKeyMode(input.platformStripeKey, input.supportStripeMode, "support payout onboarding");
   const stripe = payoutClient(input.platformStripeKey, input.stripe);
   const link = await stripe.accountLinks.create({
     account: input.accountId,
@@ -1916,6 +1920,8 @@ export interface RetrievePayoutAccountStatusInput {
   readonly providerId: string;
   readonly platformStripeKey?: string;
   readonly stripe?: Pick<Stripe, "accounts">;
+  /** The application's canonical mode when reading a support payout account. */
+  readonly supportStripeMode?: SupportStripeMode;
 }
 
 const codes = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === "string").sort() : []);
@@ -1961,6 +1967,7 @@ export function payoutAccountFactsOf(account: Stripe.Account, providerId: string
 export async function retrievePayoutAccountStatus(input: RetrievePayoutAccountStatusInput): Promise<PayoutAccountStatus> {
   if (typeof input.accountId !== "string" || !CONNECTED_ACCOUNT_ID.test(input.accountId)) throw new ExperiencePaymentsValidationError("accountId must be a Stripe connected account ID.");
   if (typeof input.providerId !== "string" || input.providerId.length < 1) throw new ExperiencePaymentsValidationError("providerId is required.");
+  if (!input.stripe && input.supportStripeMode) assertSupportStripeKeyMode(input.platformStripeKey, input.supportStripeMode, "support payout account read");
   const stripe = accountsClient(input.platformStripeKey, input.stripe as ConnectedAccountStripeClient | undefined);
   let account: Stripe.Account;
   try {
@@ -1973,12 +1980,24 @@ export async function retrievePayoutAccountStatus(input: RetrievePayoutAccountSt
   return { kind: "read", ...payoutAccountFactsOf(account, input.providerId) };
 }
 
-/* ---------- NIHO support monthly payout Transfer (#745 part 1; staging test mode only) ---------- */
+/* ---------- NIHO support monthly payout Transfer (#745 part 1) ---------- */
 
 export type SupportPayoutStripeClient = Pick<Stripe, "accounts" | "balance" | "balanceTransactions" | "payouts" | "transfers">;
 
 const SUPPORT_PAYOUT_GROUP_PREFIX = "niho-experience-support-payout:";
-const STRIPE_TEST_SECRET_KEY = /^(?:sk|rk)_test_[A-Za-z0-9_]+$/;
+export type SupportStripeMode = "test" | "live";
+const SUPPORT_STRIPE_SECRET_KEY: Record<SupportStripeMode, RegExp> = {
+  test: /^(?:sk|rk)_test_[A-Za-z0-9_]+$/,
+  live: /^(?:sk|rk)_live_[A-Za-z0-9_]+$/,
+};
+
+function assertSupportStripeKeyMode(key: string | undefined, requestedMode: SupportStripeMode | undefined, use: string): SupportStripeMode {
+  const mode = requestedMode ?? "test";
+  if (typeof key !== "string" || !SUPPORT_STRIPE_SECRET_KEY[mode].test(key)) {
+    throw new ExperiencePaymentsValidationError(`The ${use} requires a Stripe ${mode}-mode platform key.`);
+  }
+  return mode;
+}
 
 /** A read failed before this invocation made any Transfer create request. */
 export class SupportPayoutPreflightError extends Error {
@@ -2004,13 +2023,15 @@ export class SupportBankPayoutCreationUnknownError extends Error {
   }
 }
 
-function resolveSupportPayoutClient(key: string | undefined, injected: SupportPayoutStripeClient | undefined): SupportPayoutStripeClient {
+function resolveSupportPayoutClient(
+  key: string | undefined,
+  injected: SupportPayoutStripeClient | undefined,
+  requestedMode: SupportStripeMode | undefined,
+): { readonly stripe: SupportPayoutStripeClient; readonly mode: SupportStripeMode } {
   if (injected !== undefined && key !== undefined) throw new ExperiencePaymentsValidationError("Provide either platformStripeKey or stripe, not both.");
-  if (injected !== undefined) return injected;
-  if (typeof key !== "string" || !STRIPE_TEST_SECRET_KEY.test(key)) {
-    throw new ExperiencePaymentsValidationError("Support payouts require a Stripe test-mode platform key.");
-  }
-  return new Stripe(key, { timeout: AGENT_PAYOUT_STRIPE_TIMEOUT_MS, maxNetworkRetries: AGENT_PAYOUT_STRIPE_RETRIES });
+  if (injected !== undefined) return { stripe: injected, mode: requestedMode ?? "test" };
+  const mode = assertSupportStripeKeyMode(key, requestedMode, "support payout");
+  return { stripe: new Stripe(key!, { timeout: AGENT_PAYOUT_STRIPE_TIMEOUT_MS, maxNetworkRetries: AGENT_PAYOUT_STRIPE_RETRIES }), mode };
 }
 
 /** The account read used immediately before a support Transfer, using the same bounded SDK client as the Transfer calls. */
@@ -2019,9 +2040,11 @@ export async function retrieveSupportPayoutAccountStatus(input: {
   readonly providerId: string;
   readonly platformStripeKey?: string;
   readonly stripe?: SupportPayoutStripeClient;
+  /** Required to opt the real SDK into live mode. Omitted keeps the historical test-only boundary. */
+  readonly stripeMode?: SupportStripeMode;
   readonly requireManualBankPayout?: boolean;
 }): Promise<PayoutAccountStatus> {
-  const stripe = resolveSupportPayoutClient(input.platformStripeKey, input.stripe);
+  const { stripe } = resolveSupportPayoutClient(input.platformStripeKey, input.stripe, input.stripeMode);
   if (!input.requireManualBankPayout) return retrievePayoutAccountStatus({ accountId: input.accountId, providerId: input.providerId, stripe });
   if (!CONNECTED_ACCOUNT_ID.test(input.accountId) || !input.providerId) throw new ExperiencePaymentsValidationError("The payout account identity is invalid.");
   let account: Stripe.Account;
@@ -2047,6 +2070,8 @@ export interface SubmitSupportPayoutTransferInput {
   readonly command: SupportPayoutCommand;
   readonly platformStripeKey?: string;
   readonly stripe?: SupportPayoutStripeClient;
+  /** Required to opt the real SDK into live mode. Omitted keeps the historical test-only boundary. */
+  readonly stripeMode?: SupportStripeMode;
   /** false reconciles by exact transfer_group only and cannot read balance or create. */
   readonly create: boolean;
 }
@@ -2069,7 +2094,7 @@ function assertSupportPayoutCommand(command: SupportPayoutCommand): void {
   }
 }
 
-function supportTransferEvidence(transfer: Stripe.Transfer, command: SupportPayoutCommand): { readonly ref: string; readonly at: string } | null {
+function supportTransferEvidence(transfer: Stripe.Transfer, command: SupportPayoutCommand, mode: SupportStripeMode): { readonly ref: string; readonly at: string } | null {
   const metadata = transfer.metadata ?? {};
   const expectedMetadata = {
     source: "niho-experience", purpose: "support_payout", provider_id: command.providerId,
@@ -2077,7 +2102,7 @@ function supportTransferEvidence(transfer: Stripe.Transfer, command: SupportPayo
   };
   const destination = typeof transfer.destination === "string" ? transfer.destination : transfer.destination?.id;
   const createdAtMs = Number.isSafeInteger(transfer.created) ? transfer.created * 1_000 : Number.NaN;
-  if (!TRANSFER_ID.test(transfer.id) || transfer.amount !== command.amountYen || String(transfer.currency).toLowerCase() !== "jpy"
+  if (!TRANSFER_ID.test(transfer.id) || transfer.livemode !== (mode === "live") || transfer.amount !== command.amountYen || String(transfer.currency).toLowerCase() !== "jpy"
     || destination !== command.destinationAccountRef || transfer.transfer_group !== command.transferGroup
     || transfer.reversed !== false || transfer.amount_reversed !== 0
     || JSON.stringify(Object.keys(metadata).sort()) !== JSON.stringify(Object.keys(expectedMetadata).sort())
@@ -2088,11 +2113,11 @@ function supportTransferEvidence(transfer: Stripe.Transfer, command: SupportPayo
 
 /**
  * Reconciles the exact immutable transfer group before any create. A complete empty list plus sufficient platform JPY available balance is the
- * only initial-create path. The Transfer is not charge-backed (`source_transaction` is intentionally absent). Test-mode keys are mandatory.
+ * only initial-create path. The Transfer is not charge-backed (`source_transaction` is intentionally absent). Live mode requires an explicit opt-in.
  */
 export async function submitSupportPayoutTransfer(input: SubmitSupportPayoutTransferInput): Promise<SupportPayoutTransferAnswer> {
   assertSupportPayoutCommand(input.command);
-  const stripe = resolveSupportPayoutClient(input.platformStripeKey, input.stripe);
+  const { stripe, mode } = resolveSupportPayoutClient(input.platformStripeKey, input.stripe, input.stripeMode);
   let listed: Stripe.ApiList<Stripe.Transfer>;
   try {
     listed = await stripe.transfers.list({ transfer_group: input.command.transferGroup, limit: 100 });
@@ -2107,7 +2132,7 @@ export async function submitSupportPayoutTransfer(input: SubmitSupportPayoutTran
   if (listed.data.length > 1) return { kind: "review_required", issueCode: "support_payout_duplicate_transfers" };
   const previous = listed.data[0];
   if (previous) {
-    const evidence = supportTransferEvidence(previous, input.command);
+    const evidence = supportTransferEvidence(previous, input.command, mode);
     if (!evidence) return { kind: "review_required", issueCode: "support_payout_transfer_mismatch" };
     return { kind: "already_transferred", stripeTransferRef: evidence.ref, transferredAtUtc: evidence.at };
   }
@@ -2142,12 +2167,12 @@ export async function submitSupportPayoutTransfer(input: SubmitSupportPayoutTran
     if (refusal !== null) return { kind: "refused", issueCode: `support_payout_transfer_${refusal}` };
     throw new SupportPayoutCreationUnknownError(error);
   }
-  const evidence = supportTransferEvidence(transfer, input.command);
+  const evidence = supportTransferEvidence(transfer, input.command, mode);
   if (!evidence) return { kind: "review_required", issueCode: "support_payout_transfer_mismatch" };
   return { kind: "transferred", stripeTransferRef: evidence.ref, transferredAtUtc: evidence.at };
 }
 
-/* ---------- NIHO support monthly bank Payout (#745 part 2; staging test mode only) ---------- */
+/* ---------- NIHO support monthly bank Payout (#745 part 2) ---------- */
 
 const SUPPORT_BANK_PAYOUT_ID = /^po_[A-Za-z0-9_]{8,250}$/;
 const SUPPORT_BANK_PAYOUT_STATUSES = new Set(["pending", "in_transit", "paid", "failed", "canceled"]);
@@ -2158,6 +2183,8 @@ export interface SubmitSupportBankPayoutInput {
   readonly expectedPayoutRef?: string | null;
   readonly platformStripeKey?: string;
   readonly stripe?: SupportPayoutStripeClient;
+  /** Required to opt the real SDK into live mode. Omitted keeps the historical test-only boundary. */
+  readonly stripeMode?: SupportStripeMode;
   /** False is read-only preflight/reconciliation. True is permitted only after the caller durably claims the command. */
   readonly create: boolean;
   readonly now?: Date;
@@ -2194,13 +2221,14 @@ function supportBankObservation(
   transferRef: string,
   sourceType: "bank_account" | "card" | "fpx",
   observedAtUtc: string,
+  mode: SupportStripeMode,
 ): SupportBankPayoutObservation | null {
   const expectedMetadata = payoutMetadata(command, transferRef);
   const metadata = payout.metadata ?? {};
   const arrivalMs = Number.isSafeInteger(payout.arrival_date) ? payout.arrival_date * 1_000 : Number.NaN;
   const status = String(payout.status).toLowerCase();
   if (!SUPPORT_BANK_PAYOUT_ID.test(payout.id) || payout.amount !== command.amountYen || String(payout.currency).toLowerCase() !== "jpy"
-    || payout.livemode !== false || payout.automatic !== false || payout.method !== "standard" || payout.type !== "bank_account"
+    || payout.livemode !== (mode === "live") || payout.automatic !== false || payout.method !== "standard" || payout.type !== "bank_account"
     || payout.source_type !== sourceType || stripeObjectId(payout.original_payout) !== null || stripeObjectId(payout.reversed_by) !== null
     || !SUPPORT_BANK_PAYOUT_STATUSES.has(status) || !Number.isFinite(arrivalMs)
     || JSON.stringify(Object.keys(metadata).sort()) !== JSON.stringify(Object.keys(expectedMetadata).sort())
@@ -2274,7 +2302,7 @@ export async function submitSupportBankPayout(input: SubmitSupportBankPayoutInpu
   }
   const observedAtUtc = (input.now ?? new Date()).toISOString();
   if (Number.isNaN(Date.parse(observedAtUtc))) throw new ExperiencePaymentsValidationError("The support bank payout read time is invalid.");
-  const stripe = resolveSupportPayoutClient(input.platformStripeKey, input.stripe);
+  const { stripe, mode } = resolveSupportPayoutClient(input.platformStripeKey, input.stripe, input.stripeMode);
   let account: Stripe.Account;
   let transfer: Stripe.Transfer;
   try {
@@ -2289,10 +2317,10 @@ export async function submitSupportBankPayout(input: SubmitSupportBankPayoutInpu
   if (account.id !== input.command.destinationAccountRef || accountFacts.mismatch) {
     return { kind: "review_required", issueCode: "support_bank_payout_account_incompatible" };
   }
-  const transferEvidence = supportTransferEvidence(transfer, input.command);
+  const transferEvidence = supportTransferEvidence(transfer, input.command, mode);
   const destinationPayment = stripeObjectId(transfer.destination_payment);
   const sourceType = transfer.source_type;
-  if (!transferEvidence || transferEvidence.ref !== input.stripeTransferRef || transfer.livemode !== false || transfer.source_transaction !== null || destinationPayment === null
+  if (!transferEvidence || transferEvidence.ref !== input.stripeTransferRef || transfer.source_transaction !== null || destinationPayment === null
     || (sourceType !== "bank_account" && sourceType !== "card" && sourceType !== "fpx")) {
     return { kind: "review_required", issueCode: "support_bank_payout_transfer_mismatch" };
   }
@@ -2316,7 +2344,7 @@ export async function submitSupportBankPayout(input: SubmitSupportBankPayoutInpu
     let retrieved: Stripe.Payout;
     try { retrieved = await stripe.payouts.retrieve(candidateRef, {}, options); }
     catch (error) { throw new SupportPayoutPreflightError(error); }
-    const observation = supportBankObservation(retrieved, input.command, input.stripeTransferRef, sourceType, observedAtUtc);
+    const observation = supportBankObservation(retrieved, input.command, input.stripeTransferRef, sourceType, observedAtUtc, mode);
     if (!observation || observation.payoutRef !== candidateRef) {
       return { kind: "review_required", issueCode: "support_bank_payout_mismatch" };
     }
@@ -2341,7 +2369,7 @@ export async function submitSupportBankPayout(input: SubmitSupportBankPayoutInpu
     if (refusal !== null) return { kind: "not_created", issueCode: `support_bank_payout_${refusal}` };
     throw new SupportBankPayoutCreationUnknownError(error);
   }
-  const observation = supportBankObservation(payout, input.command, input.stripeTransferRef, sourceType, observedAtUtc);
+  const observation = supportBankObservation(payout, input.command, input.stripeTransferRef, sourceType, observedAtUtc, mode);
   if (!observation) return { kind: "review_required", issueCode: "support_bank_payout_mismatch" };
   return { kind: "observed", observation, adopted: false };
 }
@@ -2355,6 +2383,8 @@ export interface FindPayoutAccountInput {
   readonly purpose?: "payout" | "direct";
   readonly platformStripeKey?: string;
   readonly stripe?: Pick<Stripe, "accounts">;
+  /** The application's canonical mode when recovering a support payout account creation. */
+  readonly supportStripeMode?: SupportStripeMode;
 }
 
 /**
@@ -2365,6 +2395,7 @@ export async function findPayoutAccountByCreationId(input: FindPayoutAccountInpu
   if (typeof input.creationId !== "string" || !UUID.test(input.creationId)) throw new ExperiencePaymentsValidationError("creationId must be a UUID.");
   const at = Date.parse(input.rowCreatedAtUtc);
   if (!Number.isFinite(at)) throw new ExperiencePaymentsValidationError("rowCreatedAtUtc must be an instant.");
+  if (!input.stripe && input.supportStripeMode) assertSupportStripeKeyMode(input.platformStripeKey, input.supportStripeMode, "support payout onboarding recovery");
   const stripe = accountsClient(input.platformStripeKey, input.stripe as ConnectedAccountStripeClient | undefined);
   const range = { gte: Math.floor(at / 1000) - 300, lte: Math.floor(at / 1000) + 26 * 3600 };
   const found: string[] = [];
