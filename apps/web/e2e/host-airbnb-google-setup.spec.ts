@@ -51,7 +51,7 @@ async function baseRoutes(page: Page, canManage = true) {
 async function openOccurrence(page: Page) {
   await page.goto("/host/calendar");
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  const dialog = page.getByRole("dialog", { name: "合成の料理体験" });
+  const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -92,7 +92,7 @@ test("OWNER prepares, confirms, activates, and sees configuration status only af
   });
 
   const dialog = await openOccurrence(page);
-  const summary = dialog.locator("summary").filter({ hasText: "Airbnb連携" });
+  const summary = dialog.getByRole("button", { name: "Airbnb連携", exact: true });
   await summary.focus(); await page.keyboard.press("Enter");
   await dialog.getByRole("button", { name: "カレンダーを準備" }).click();
   await expect(dialog.getByText("NIHO Airbnb | 合成の料理体験", { exact: true })).toBeVisible();
@@ -175,13 +175,13 @@ test("recovery uses original versions and a 409 clears confirmation before rerea
   expect(writes[0]).toMatchObject({ commandId: setupCommand, expectedMappingVersion: 3, operation: "cancel_preparing" });
 
   mode = "anchor"; await page.reload();
-  await page.getByRole("button", { name: /合成の料理体験/ }).click(); dialog = page.getByRole("dialog", { name: "合成の料理体験" });
+  await page.getByRole("button", { name: /合成の料理体験/ }).click(); dialog = page.getByRole("dialog");
   await dialog.getByText("Airbnb連携", { exact: true }).click();
   await dialog.getByRole("button", { name: "状態を確認" }).click();
   expect(writes[1]).toMatchObject({ commandId: anchorCommand, expectedMappingVersion: 2, expectedDesiredVersion: 5, operation: "inspect" });
 
   mode = "activate"; await page.reload();
-  await page.getByRole("button", { name: /合成の料理体験/ }).click(); dialog = page.getByRole("dialog", { name: "合成の料理体験" });
+  await page.getByRole("button", { name: /合成の料理体験/ }).click(); dialog = page.getByRole("dialog");
   await dialog.getByText("Airbnb連携", { exact: true }).click();
   const checkbox = dialog.getByRole("checkbox", { name: /Airbnbで/ });
   await checkbox.check(); await dialog.getByRole("button", { name: "連携を開始" }).click();
@@ -224,7 +224,7 @@ test("first Google connection remains available without preparation requests", a
     connected: false, candidates: [candidate()],
   } }));
   const dialog = await openOccurrence(page);
-  await dialog.locator("summary").filter({ hasText: "Airbnb連携" }).click();
+  await dialog.getByRole("button", { name: "Airbnb連携", exact: true }).click();
   await expect(dialog.getByRole("link", { name: "Google カレンダーをつなぐ" })).toHaveAttribute("href", /\/host\/calendar\/google\/connect\?providerId=/);
   await expect(dialog.getByRole("button", { name: "カレンダーを準備" })).toHaveCount(0);
   expect(preparationReads).toBe(0);
@@ -241,7 +241,7 @@ test("options timeout offers a bounded read-only recovery", async ({ page }) => 
   const dialog = await openOccurrence(page);
   await expect.poll(() => reads).toBeGreaterThanOrEqual(1);
   await page.clock.fastForward(16_000);
-  await dialog.locator("summary").filter({ hasText: "Airbnb連携" }).click();
+  await dialog.getByRole("button", { name: "Airbnb連携", exact: true }).click();
   await expect(dialog.getByRole("button", { name: "再読込" })).toBeEnabled();
   ready = true;
   await dialog.getByRole("button", { name: "再読込" }).click();
@@ -259,13 +259,13 @@ test("a lost acknowledgement releases the dialog and recovers with GET only", as
   await page.route("**/host/calendar/google-output/anchors**", (route) => route.fulfill({ status: 404, json: { error: "not_found" } }));
   await page.route("**/host/calendar/google-output/activation**", (route) => route.fulfill({ status: 409, json: { error: "conflict" } }));
   const dialog = await openOccurrence(page);
-  await dialog.locator("summary").filter({ hasText: "Airbnb連携" }).click();
+  await dialog.getByRole("button", { name: "Airbnb連携", exact: true }).click();
   await dialog.getByRole("button", { name: "カレンダーを準備" }).click();
   await expect.poll(() => posts).toBe(1);
-  await expect(dialog.getByRole("button", { name: "受付を休止" })).toBeDisabled();
+  await expect(dialog.getByRole("switch", { name: "予約受付" })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "閉じる" })).toBeDisabled();
-  await dialog.locator("summary").filter({ hasText: "日時を変更" }).click();
-  await expect(dialog.getByLabel("日付", { exact: true })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "詳細へ戻る" })).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "日時を変更" })).toHaveCount(0);
   await page.clock.fastForward(46_000);
   await expect(dialog.getByRole("button", { name: "状態を確認" })).toBeEnabled();
   await expect(dialog.getByRole("button", { name: "閉じる" })).toBeEnabled();
@@ -291,7 +291,7 @@ test("reread refreshes versions and retains the selected listing", async ({ page
   });
   await page.route("**/host/calendar/google-output/activation**", (route) => route.fulfill({ status: 409, json: { error: "conflict" } }));
   const dialog = await openOccurrence(page);
-  await dialog.locator("summary").filter({ hasText: "Airbnb連携" }).click();
+  await dialog.getByRole("button", { name: "Airbnb連携", exact: true }).click();
   await dialog.getByLabel("アカウント", { exact: true }).selectOption("listing-b");
   await expect(dialog.getByRole("button", { name: "再読込" })).toBeEnabled();
   current = true;

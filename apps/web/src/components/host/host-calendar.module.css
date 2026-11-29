@@ -1,0 +1,93 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(440px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(var(--calendar-dialog-height, 100dvh) - 24px);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 24px;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  box-shadow: 0 14px 60px rgb(28 28 26 / 22%);
+}
+
+.dialog::backdrop {
+  background: rgb(28 28 26 / 34%);
+}
+
+.dialog[data-layout="popover"] {
+  inset: var(--calendar-dialog-top, 64px) auto auto var(--calendar-dialog-left, 12px);
+  margin: 0;
+  width: min(344px, calc(100% - 24px));
+  border-radius: 18px;
+}
+
+.dialog[data-layout="popover"]::backdrop {
+  background: transparent;
+}
+
+@media (min-width: 768px) {
+  .dialog[data-layout="sheet"][data-anchored="true"] {
+    inset: var(--calendar-dialog-top, 12px) auto auto var(--calendar-dialog-left, 12px);
+    margin: 0;
+    width: 400px;
+  }
+}
+
+@media (max-width: 767px) {
+  .dialog[data-layout="sheet"] {
+    inset: auto 0 var(--calendar-dialog-bottom, 0px);
+    margin: 0;
+    width: 100%;
+    border-radius: 26px 26px 0 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .dialog[data-layout="sheet"][open] {
+      animation: calendar-slide-up 180ms ease-out;
+    }
+  }
+}
+
+@keyframes calendar-slide-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+.pager {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.pager:focus-within {
+  position: absolute;
+  inset: 100% auto auto 8px;
+  z-index: 10;
+  display: flex;
+  width: auto;
+  height: auto;
+  overflow: visible;
+  clip-path: none;
+  border-radius: 999px;
+  background: var(--color-canvas);
+  box-shadow: 0 2px 12px rgb(28 28 26 / 18%);
+}
+
+@media (min-width: 768px) {
+  .pager,
+  .pager:focus-within {
+    position: static;
+    display: flex;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
+    box-shadow: none;
+  }
+}

@@ -9,16 +9,18 @@ const mocks = vi.hoisted(() => ({
   salesState: vi.fn(),
   resolveProduct: vi.fn(),
   poolQuery: vi.fn(),
+  getGoogleCalendar: vi.fn().mockResolvedValue(null),
+  readCalendar: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ config: { hostConsoleEnabled: true } }));
 vi.mock("@/lib/experience/calendar-actor", () => ({ calendarActor: async () => ({ actor: { providerId: "provider-1", nihoUserId: "user-1" }, access: { kind: "MEMBER", nihoRole: mocks.role } }) }));
 vi.mock("@/lib/experience/store-server", () => ({
   experiencePool: () => ({ query: mocks.poolQuery }),
-  experienceStore: () => ({ saveScheduleRule: mocks.saveRule, listSchedule: mocks.listSchedule, saveOccurrenceOverride: mocks.reschedule, setOccurrenceSalesState: mocks.salesState, resolveScheduleRuleProduct: mocks.resolveProduct }),
+  experienceStore: () => ({ getGoogleCalendar: mocks.getGoogleCalendar, saveScheduleRule: mocks.saveRule, listSchedule: mocks.listSchedule, saveOccurrenceOverride: mocks.reschedule, setOccurrenceSalesState: mocks.salesState, resolveScheduleRuleProduct: mocks.resolveProduct }),
 }));
 vi.mock("@/lib/experience/google-connection", () => ({ syncGoogleBusy: vi.fn() }));
-vi.mock("@/lib/experience/calendar-read", () => ({ readHostCalendar: vi.fn() }));
+vi.mock("@/lib/experience/calendar-read", () => ({ readHostCalendar: mocks.readCalendar }));
 vi.mock("@/lib/host/relay", () => ({ mutationFromSameOrigin: () => true }));
 vi.mock("@/lib/host/server", () => ({
   hostNotFound: () => new Response(null, { status: 404 }),
@@ -27,7 +29,7 @@ vi.mock("@/lib/host/server", () => ({
   siteOrigin: () => "https://experience.example",
 }));
 
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 const COMMAND = "00000000-0000-4000-8000-000000000111";
 const recurringRule = {
@@ -39,6 +41,17 @@ const request = (body: unknown) => new NextRequest("https://experience.example/h
   method: "POST",
   headers: { origin: "https://experience.example", "sec-fetch-site": "same-origin", "content-type": "application/json" },
   body: JSON.stringify({ providerId: "provider-1", ...body as object }),
+});
+
+describe("host calendar read range", () => {
+  it("accepts a 42-day month picker window and caps the range at 89 days apart", async () => {
+    mocks.readCalendar.mockResolvedValue({ canEdit: true, google: {} });
+    const read = (toDate: string) => GET(new NextRequest(`https://experience.example/host/calendar/data?providerId=provider-1&fromDate=2099-01-01&toDate=${toDate}`));
+    expect((await read("2099-02-11")).status).toBe(200);
+    expect(mocks.readCalendar).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), expect.anything(), "2099-01-01", "2099-02-11");
+    expect((await read("2099-03-31")).status).toBe(200);
+    expect((await read("2099-04-01")).status).toBe(400);
+  });
 });
 
 describe("host calendar mutation route", () => {

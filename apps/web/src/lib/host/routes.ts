@@ -52,6 +52,10 @@ export const HOST_SW_PATH = "/host/sw.js";
  */
 export const HOST_SHARE_TARGET_PATH = "/host/share-target";
 export const HOST_SHARED_QUERY = "shared";
+/** Host editor media is always scoped to the resolved provider (#709). */
+export function hostProductMediaPath(providerId: string, productId: string, assetId: string): string {
+  return withProvider(`/host/api/products/${encodeURIComponent(productId)}/media/${encodeURIComponent(assetId)}`, providerId);
+}
 /** Console sections (#84). HOST_NAV below lists the desktop sidebar destinations. */
 export const HOST_EXPERIENCES_PATH = "/host/experiences";
 export const HOST_CALENDAR_PATH = "/host/calendar";

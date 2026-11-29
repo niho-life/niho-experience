@@ -26,7 +26,7 @@ describe("host calendar date model", () => {
   });
 
   it("extends the visible hours for real early and late data", () => {
-    expect(calendarTimeRange([])).toEqual({ startMinutes: 540, endMinutes: 1200 });
+    expect(calendarTimeRange([])).toEqual({ startMinutes: 540, endMinutes: 1260 });
     expect(calendarTimeRange([{ startMinutes: 435, endMinutes: 510 }, { startMinutes: 1190, endMinutes: 1275 }])).toEqual({ startMinutes: 420, endMinutes: 1320 });
   });
 

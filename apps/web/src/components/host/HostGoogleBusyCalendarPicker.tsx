@@ -30,7 +30,7 @@ async function requestSnapshot(providerId: string): Promise<BusyCalendarSnapshot
   return value;
 }
 
-export function HostGoogleBusyCalendarPicker({ providerId, onSyncResult }: { providerId: string; onSyncResult?: (sync: HostGoogleSync) => void }) {
+export function HostGoogleBusyCalendarPicker({ providerId, onSyncResult, onPendingChange }: { providerId: string; onSyncResult?: (sync: HostGoogleSync) => void; onPendingChange?: (pending: boolean) => void }) {
   const [snapshot, setSnapshot] = useState<BusyCalendarSnapshot | null>(null);
   const [selectedId, setSelectedId] = useState("");
   const [notice, setNotice] = useState<{ tone: "success" | "error"; text: string } | null>(null);
@@ -38,6 +38,7 @@ export function HostGoogleBusyCalendarPicker({ providerId, onSyncResult }: { pro
   const [pending, setPending] = useState(false);
   const [hasRetry, setHasRetry] = useState(false);
   const retryCommand = useRef<SaveCommand | null>(null);
+  useEffect(() => { onPendingChange?.(pending || hasRetry); }, [hasRetry, onPendingChange, pending]);
 
   const reload = useCallback(async () => {
     setLoading(true);

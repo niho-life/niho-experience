@@ -99,7 +99,7 @@ export function minutesLabel(minutes: number): string {
 
 export function calendarTimeRange(intervals: readonly DayInterval[]): { readonly startMinutes: number; readonly endMinutes: number } {
   let startMinutes = 9 * 60;
-  let endMinutes = 20 * 60;
+  let endMinutes = 21 * 60;
   for (const interval of intervals) {
     startMinutes = Math.min(startMinutes, Math.floor(interval.startMinutes / 60) * 60);
     endMinutes = Math.max(endMinutes, Math.ceil(interval.endMinutes / 60) * 60);

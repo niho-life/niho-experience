@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
+const state = vi.hoisted(() => ({ publication: false }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/config", () => ({ config: { get experienceHostPublicationApiEnabled() { return state.publication; } } }));
 vi.mock("@niho-experience/experience-store", async () => {
   const actual = await vi.importActual<typeof import("@niho-experience/experience-store")>("@niho-experience/experience-store");
   return { ...actual, evaluateStoredInventories: vi.fn(async (_pool, _providerId, requests: readonly { occurrence: { id: string } }[]) => new Map(requests.map((request) => [request.occurrence.id, { availability: { bookable: false, reason: "INSUFFICIENT_CAPACITY", availableSeats: 0, confirmedSeats: 2, heldSeats: 0 } }]))) };
@@ -32,6 +34,38 @@ describe("operator calendar read model", () => {
     const data = await readHostCalendar(pool as never, store as never, { providerId: "provider-a", actorId: "owner-a" }, "2099-01-01", "2099-01-01");
     expect(data.occurrences[0]).toMatchObject({ confirmedSeats: 2, heldSeats: 0, canReschedule: false });
     expect(pool.query).not.toHaveBeenCalled();
+  });
+
+  it("reads the owner's cover photos in one query scoped to the current products", async () => {
+    state.publication = true;
+    const store = {
+      listCalendarProducts: vi.fn().mockResolvedValue([
+        { id: "tea", publicTitle: "Synthetic tea", access: { basis: "MEMBER" } },
+        { id: "pottery", publicTitle: "Synthetic pottery", access: { basis: "MEMBER" } },
+      ]),
+      listSchedule: vi.fn().mockResolvedValue([]),
+      verifyActiveMembership: vi.fn().mockResolvedValue({ role: "OWNER" }),
+      getGoogleCalendar: vi.fn().mockResolvedValue(null),
+    };
+    const pool = { query: vi.fn().mockResolvedValue({ rows: [{ product_id: "tea", asset_id: "synthetic-cover" }] }) };
+    try {
+      const data = await readHostCalendar(pool as never, store as never,
+        { providerId: "provider-a", actorId: "owner-a" }, "2099-01-01", "2099-02-11");
+      expect(data.experiences).toEqual([
+        { id: "tea", title: "Synthetic tea", cover: "/host/api/products/tea/media/synthetic-cover?providerId=provider-a" },
+        { id: "pottery", title: "Synthetic pottery", cover: null },
+      ]);
+      expect(pool.query).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("experience_product_media_selection"),
+        ["provider-a", ["tea", "pottery"], "owner-a"]);
+
+      pool.query.mockClear();
+      const restricted = await readHostCalendar(pool as never, store as never,
+        { providerId: "provider-a", actorId: "owner-a", calendarRoleCeiling: "EDITOR" }, "2099-01-01", "2099-02-11");
+      expect(restricted.experiences.every(({ cover }) => cover === null)).toBe(true);
+      expect(pool.query).not.toHaveBeenCalled();
+    } finally {
+      state.publication = false;
+    }
   });
 
   it("uses reservation data only for canReschedule and omits counts, free seats, busy intervals, and Google identity", async () => {
