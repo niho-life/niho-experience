@@ -191,6 +191,9 @@ export function copyEditorItem<M extends EditorMedia>(item: EditorItem, base: Ed
     }
   }
   if (touchedJa) content[key] = ja;
+  if (previous && changed(previous.content.languageSync, source.content.languageSync)) {
+    setKey(content, "languageSync", source.content.languageSync);
+  }
   return { ...base, title, content };
 }
 

@@ -50,6 +50,18 @@ describe("experience editor item boundaries", () => {
     });
   });
 
+  it("keeps language sync metadata when applying an item-level translation in either direction", () => {
+    const japaneseSource = form({ content: { ...form().content, languageSync: { japaneseSourceFingerprint: "old" } } });
+    const englishTranslation = form({ content: { ...japaneseSource.content, lead: "Translated lead", languageSync: { englishSourceFingerprint: "japanese-source" } } });
+    expect(copyEditorItem("lead", japaneseSource, englishTranslation, japaneseSource).content.languageSync)
+      .toEqual({ englishSourceFingerprint: "japanese-source" });
+
+    const englishSource = form({ content: { ...form().content, languageSync: { englishSourceFingerprint: "old" } } });
+    const japaneseTranslation = form({ content: { ...englishSource.content, ja: { title: "体験", lead: "翻訳した紹介" }, languageSync: { japaneseSourceFingerprint: "english-source" } } });
+    expect(copyEditorItem("lead", englishSource, japaneseTranslation, englishSource).content.languageSync)
+      .toEqual({ japaneseSourceFingerprint: "english-source" });
+  });
+
   it("clears only references to a removed photo and retains later uploads on a rebase", () => {
     const photo = (id: string, sourcePosition: number): EditorMedia => ({ id, sourcePosition, altText: id, altTextJa: id, publicCredit: null });
     const removed = photo("removed", 0);

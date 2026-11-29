@@ -1224,7 +1224,7 @@ export function HostPublicationWorkspace({
       const item = translationItem;
       if (isManuscriptItem(item)) {
         const translated = { ...editorDraft, title: japaneseOnlyPage ? title : english.title, content: apply(content) };
-        applyEditorForm(copyEditorItem(item, editorDraft, translated));
+        applyEditorForm(copyEditorItem(item, editorDraft, translated, editorDraft));
       } else {
         englishDraftRef.current = { title: english.title, content: apply(englishDraftRef.current.content) };
         if (!japaneseOnlyPage) setTitle(english.title);
@@ -1263,7 +1263,7 @@ export function HostPublicationWorkspace({
         content: withLanguageSync({ ...content, [content.englishOnly === true ? "jaDraft" : "ja"]: next, translation: { sourceFingerprint: null, confirmedSourceFingerprint: null } }, "en", sourceFingerprint),
       };
       const item = translationItem;
-      if (isManuscriptItem(item)) applyEditorForm(copyEditorItem(item, editorDraft, translated));
+      if (isManuscriptItem(item)) applyEditorForm(copyEditorItem(item, editorDraft, translated, editorDraft));
       else { applyEditorForm(translated); setRestoredInput(true); }
       setNotice("英語から翻訳しました。内容を確かめてから保存してください。");
     } catch (reason) { setError(reason instanceof Error ? reason.message : "翻訳できませんでした。英語原稿は保持しています。"); }
