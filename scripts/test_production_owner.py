@@ -44,7 +44,7 @@ class ProductionOwnerTests(unittest.TestCase):
             guard = job.index("run: bash scripts/check-production-owner.sh")
             self.assertLess(job.index("uses: actions/checkout@"), guard)
             self.assertLess(guard, job.index("uses: google-github-actions/auth@"))
-        self.assertIn("sparse-checkout: scripts\n", text)
+        self.assertIn("sparse-checkout: |\n            scripts\n            packages/experience-store/migrations\n", text)
         setup = (ROOT / "scripts/gcp/setup-production.sh").read_text()
         self.assertIn("'actor_id' in assertion", setup)
         self.assertIn("assertion.actor_id in ['252574334', '345803507', '119937906']", setup)
