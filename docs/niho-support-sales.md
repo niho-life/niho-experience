@@ -1,6 +1,6 @@
-# NIHOサポート 15% の実装メモと stg の手順（#507）
+# NIHOサポート 15% の実装メモと環境別の起動条件（#507・#712）
 
-仕様の正本は [体験ごとの販売プランと精算](experience-sales-plans.md)。ここは実装の置き場所、stg で確かめる手順、まだ作っていない境界を書く。正式な文言と同意版は[予約・販売・委託条件](experience-sales-terms.md)。stg の受入は #746、正式な表示・同意版と本番設定の照合は #712 を参照する。この flag は stg 専用。以前の完全代行 20%・代理受領 15%・Direct 15% の本番の動作と DB の履歴は変えない。
+仕様の正本は [体験ごとの販売プランと精算](experience-sales-plans.md)。ここは実装の置き場所、環境ごとの起動条件、stg で確かめる手順を書く。正式な文言と同意版は[予約・販売・委託条件](experience-sales-terms.md)。stg の受入は #746、正式な表示・同意版と本番設定の照合は #712 を参照する。以前の完全代行 20%・代理受領 15%・Direct 15% の動作と DB の履歴は変えない。本番で起動できるコード境界を用意したことは、本番の設定を有効にしたことを意味しない。
 
 ## 判定：旧プランと取り違えない
 
@@ -10,19 +10,20 @@
 
 ## 設定と flag
 
-`EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED`（既定 OFF、**stagingOnly**）。ON にする stg は次を**すべて**渡す。値は 20% の `EXPERIENCE_MANAGED_*` からも代理受領の設定からも補わない。
+`EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED`（既定 OFF）。ON にする環境は次を**すべて**渡す。値は 20% の `EXPERIENCE_MANAGED_*` からも代理受領の設定からも補わない。
 
 | 設定 | 意味 |
 | --- | --- |
-| `EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION` | テスト用の同意の版（ホストの OWNER が同意する版。版に固定される） |
-| `EXPERIENCE_NIHO_SUPPORT_SELLER_NAME` | 合成事業者の名義（販売者名。Checkout・確認メール・申込の確認に出る） |
+| `EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION` | ホストの OWNER が同意する版（販売プランの版に固定される） |
+| `EXPERIENCE_NIHO_SUPPORT_SELLER_NAME` | 販売事業者の正式名（Checkout・確認メール・申込の確認に出る） |
 | `EXPERIENCE_NIHO_SUPPORT_SELLER_PAGE_URL` | その特商法のページ（https） |
 | `EXPERIENCE_NIHO_SUPPORT_SELLER_REF` | 販売者の参照（`agt_` で始まらない） |
 | `EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID` | プラットフォームの口座。`EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID`（プラットフォームの Webhook が見る口座）と同じでなければ起動しない |
 
-- 本番では deploy の表（`stagingOnly`）が拒み、`resolve-config.ts` も `SITE_URL` が `https://travel-stg.niho.life` で、Stripe のテストキーを使う場合に限り起動する。
+- stg は正規origin `https://travel-stg.niho.life` とStripeのtest key、本番は正規origin `https://travel.niho.life` とlive keyの組み合わせだけを許す。別origin、modeの取り違え、設定欠落は起動時に拒み、鍵値はエラーへ出さない。
+- 本番はさらに、同意版 `host-niho-support-2026-11-30-v1`、販売法人名 `パナソニックホールディングス株式会社`、販売者ページ `https://travel.niho.life/seller/niho-support` の完全一致を要求する。版の正本は `apps/web/src/lib/sales-terms.ts`、文面の正本は `docs/experience-sales-terms.md`。
 - ON の間、置き換える旧プランは**新しい予約・選択が止まる**：20% の新しい商品の作成、代理受領を選ぶ route、旧 sales-plan route、旧承認支払いリンク、旧プランの公開日時選択・新規予約・HOLD の再送。既にある予約の決済・返金・精算・DB の履歴は触らない。独立 10% はそのまま。OFF なら何も変わらない。
-- 正式名義・同意版は設定から読み、公開用の規約と案内を本番開放時に照合する。ホストの画面は担当範囲（仕様の表）と設定の販売者名・同意の版だけを出す。
+- 正式名義・同意版は設定から読み、本番起動時にも正本と照合する。ホストの画面は担当範囲（仕様の表）と設定の販売者名・同意の版だけを出す。
 
 ## 選ぶ・公開・受付
 
@@ -53,12 +54,13 @@
 - 翌月15日を支払期日とする。土日・祝日・銀行の年末年始休業に当たる場合は直前の銀行営業日を着金目標とする。目標の4銀行営業日前から銀行Payoutを開始し、さらに1営業日前からTransferを準備する。祝日データが未公表の年と、受取先不備・残高不足・送金結果不明は事務局で確認する。 [内閣府の祝日一覧](https://www8.cao.go.jp/chosei/shukujitsu/gaiyou.html) · [銀行法施行令](https://laws.e-gov.go.jp/law/357CO0000000040) · [Stripeの入金処理時間](https://docs.stripe.com/payouts)
 - 事務局は「月次報酬」でTransfer・銀行Payoutと期日を確認し、銀行側で確認した着金日と照合記録の参照番号を保存する。Stripeのテスト環境で着金操作を検証するときは、合成の照合記録を使う。
 
-### stg の月次実行
+### 環境別の月次実行
 
-- migration 0104〜0106 を先に適用する。月次送金の起動スイッチは `STG_NIHO_SUPPORT_PAYOUT_JOB_ENABLED=true`。NIHOサポートの受付・受取口座の登録、Stripeのテストキーが有効なstgで使う。
-- Cloud Schedulerから `POST /internal/experience-support-payouts/v1/run` を呼ぶ。Experienceジョブ用サービスアカウントで、同エンドポイントの完全なURLをOIDC audienceに指定する。日次実行で前月開催分を処理し、前月より前に始めた送金も照会し、Transferが済んで銀行Payoutが未開始ならその処理を続ける。
+- migration 0104〜0106 を先に適用する。月次送金は販売と別のスイッチ（stg は `STG_NIHO_SUPPORT_PAYOUT_JOB_ENABLED=true`、本番は `PROD_NIHO_SUPPORT_PAYOUT_JOB_ENABLED=true`）で、NIHOサポート販売と受取口座登録が有効な同じ環境でだけ起動できる。
+- Cloud Schedulerから `POST /internal/experience-support-payouts/v1/run` を呼ぶ。Experienceジョブ用サービスアカウントをactorとし、正規originとこの固定pathを連結した完全なURLをOIDC audienceに指定する。actorまたはaudienceの欠落・不一致は拒む。日次実行で前月開催分を処理し、前月より前に始めた送金も照会し、Transferが済んで銀行Payoutが未開始ならその処理を続ける。
+- サポート用の受取口座作成、Transferの作成・照合、銀行Payoutは、アプリが正規originから確定した `test` / `live` modeを明示してpayments層へ渡す。mode未指定の一般呼び出しは従来どおりtest限定で、鍵prefixだけではlive SDKを起動しない。
 - 受入では合成ホストの受取専用Express、テスト決済とテスト残高を用意する。月次Transferの資金だけを確認できる日本円残高から銀行Payoutを作成する。残高不足や別の入金が混ざる場合は事務局が照合する。
-- 停止は当該Cloud Schedulerジョブの停止またはスイッチのOFFで行う。再開時は、前回のDBとStripeの照会結果を読み、結果不明と支払確定後の差異を確認する。再実行では同じ月次コマンドとStripeの既存記録を使う。本番開放は #712。
+- 停止は当該Cloud Schedulerジョブの停止またはスイッチのOFFで行う。再開時は、前回のDBとStripeの照会結果を読み、結果不明と支払確定後の差異を確認する。再実行では同じ月次コマンドとStripeの既存記録を使う。本番で実際に有効化する判断と配備は、このコード差分とは別に行う。
 
 ## stg の手順
 

@@ -11,6 +11,9 @@ export function payoutOnboardingDeps(): PayoutOnboardingDeps | null {
   return {
     accounts, platformStripeKey, siteOrigin: new URL(config.siteUrl).origin, now: () => new Date(),
     ...(config.nihoSupportSalesEnabled
-      ? { supportMonthly: (providerId: string) => accounts.supportMonthlyPayoutEligible(providerId) } : {}),
+      ? {
+          supportMonthly: (providerId: string) => accounts.supportMonthlyPayoutEligible(providerId),
+          ...(config.nihoSupportStripeMode ? { supportStripeMode: config.nihoSupportStripeMode } : {}),
+        } : {}),
   };
 }

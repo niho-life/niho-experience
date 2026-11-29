@@ -13,7 +13,7 @@ const MONTH = "2026-11-01";
 const ACCOUNT = "acct_HostPayout0001";
 const NOW = new Date("2026-12-10T00:10:00.000Z");
 
-function setup(over: { status?: string; updatedAtUtc?: string; submit?: () => Promise<unknown>; enabled?: boolean; origin?: string; key?: string } = {}) {
+function setup(over: { status?: string; updatedAtUtc?: string; submit?: () => Promise<unknown>; enabled?: boolean; origin?: string; key?: string; mode?: "test" | "live" } = {}) {
   let status = over.status ?? "PENDING";
   let version = 1;
   const command = {
@@ -72,6 +72,7 @@ function setup(over: { status?: string; updatedAtUtc?: string; submit?: () => Pr
   const deps = {
     statements, connectAccounts, payments, nihoSupportSalesEnabled: over.enabled ?? true,
     siteOrigin: over.origin ?? "https://travel-stg.niho.life", platformStripeKey: over.key ?? "sk_test_synthetic",
+    stripeMode: over.mode ?? "test",
     now: () => NOW,
   } as unknown as SupportPayoutDeps;
   return { deps, statements, connectAccounts, payments, state: () => ({ status, version }) };
@@ -85,7 +86,9 @@ describe("runSupportPayoutTransfer", () => {
     });
     expect(s.statements.readSend).toHaveBeenCalledTimes(2);
     expect(s.connectAccounts.currentPayout).toHaveBeenCalledTimes(2);
-    expect(s.payments.retrieveAccountStatus).toHaveBeenCalledWith({ accountId: ACCOUNT, providerId: PROVIDER, platformStripeKey: "sk_test_synthetic", requireManualBankPayout: true });
+    expect(s.payments.retrieveAccountStatus).toHaveBeenCalledWith({
+      accountId: ACCOUNT, providerId: PROVIDER, platformStripeKey: "sk_test_synthetic", stripeMode: "test", requireManualBankPayout: true,
+    });
     expect(s.statements.beginSend).toHaveBeenCalledOnce();
     expect(s.statements.recordTransfer).toHaveBeenCalledWith(COMMAND, {
       kind: "TRANSFERRED", stripeTransferRef: "tr_SupportPayout0001", transferredAtUtc: "2026-12-10T00:00:00.000Z",
@@ -166,12 +169,20 @@ describe("runSupportPayoutTransfer", () => {
     expect(s.statements.beginSend).toHaveBeenCalledTimes(1);
   });
 
-  it("does not touch storage when the staging flag is off, and rejects production origin or live key at entry", async () => {
+  it("does not touch storage when disabled and rejects origin/mode/key mismatches before storage", async () => {
     const off = setup({ enabled: false });
     await expect(runSupportPayoutTransfer(COMMAND, off.deps)).resolves.toEqual({ kind: "disabled" });
     expect(off.statements.readSend).not.toHaveBeenCalled();
-    await expect(runSupportPayoutTransfer(COMMAND, setup({ origin: "https://travel.niho.life" }).deps)).rejects.toThrow("staging");
-    await expect(runSupportPayoutTransfer(COMMAND, setup({ key: "sk_live_never" }).deps)).rejects.toThrow("test-mode");
+    await expect(runSupportPayoutTransfer(COMMAND, setup({ origin: "https://preview.example" }).deps)).rejects.toThrow("canonical");
+    await expect(runSupportPayoutTransfer(COMMAND, setup({ origin: "https://travel.niho.life" }).deps)).rejects.toThrow("mode");
+    await expect(runSupportPayoutTransfer(COMMAND, setup({ key: "sk_live_never" }).deps)).rejects.toThrow("configured Stripe mode");
+  });
+
+  it("passes explicit live mode through every production adapter call", async () => {
+    const live = setup({ origin: "https://travel.niho.life", key: "sk_live_synthetic", mode: "live" });
+    await expect(runSupportPayoutTransfer(COMMAND, live.deps)).resolves.toMatchObject({ kind: "transferred" });
+    expect(live.payments.retrieveAccountStatus).toHaveBeenCalledWith(expect.objectContaining({ stripeMode: "live" }));
+    expect(live.payments.submitTransfer).toHaveBeenCalledWith(expect.objectContaining({ stripeMode: "live", create: true }));
   });
 });
 
@@ -223,7 +234,7 @@ function bankSetup(over: { payoutStatus?: string | null; payoutRef?: string | nu
   const deps = {
     statements, connectAccounts: { currentPayout: vi.fn(async () => ({ account, snapshot: null })), saveSnapshot: vi.fn() },
     payments: { submitBankPayout, submitTransfer: vi.fn(), retrieveAccountStatus: vi.fn() }, nihoSupportSalesEnabled: true,
-    siteOrigin: "https://travel-stg.niho.life", platformStripeKey: "sk_test_synthetic", now: () => NOW,
+    siteOrigin: "https://travel-stg.niho.life", platformStripeKey: "sk_test_synthetic", stripeMode: "test", now: () => NOW,
   } as unknown as SupportPayoutDeps;
   return { deps, statements, submitBankPayout, state: () => ({ payoutStatus, payoutRef, version }) };
 }

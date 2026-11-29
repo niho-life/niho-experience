@@ -25,7 +25,7 @@ type PlatformCheckoutReadinessInput = {
  * The single readiness rule used before opening NIHO-platform bookings and before issuing Checkout.
  *
  * Stripe sandbox can complete a payment for the configured platform even when `charges_enabled` reflects
- * live-mode readiness. That exception belongs only to the staging-only NIHO_SUPPORT_15 gate. Legacy platform
+ * live-mode readiness. That exception belongs only to NIHO_SUPPORT_15 with a Stripe test key. Legacy platform
  * plans, Direct charges, a different account, a live key, or incomplete JP/JPY details keep the ordinary
  * `charges_enabled` requirement.
  */

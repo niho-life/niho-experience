@@ -4,9 +4,8 @@ import {
   SupportPayoutPreflightError, type SupportBankPayoutAnswer, type SupportPayoutTransferAnswer,
 } from "@niho-experience/experience-payments";
 import type { ExperienceConnectAccounts, SupportPayoutSendState, SupportPayoutStatements, SupportPayoutStatus } from "@niho-experience/experience-store";
+import { nihoSupportModeForOrigin, nihoSupportStripeKeyMatches, type NihoSupportStripeMode } from "@/lib/niho-support-runtime";
 
-const STAGING_ORIGIN = "https://travel-stg.niho.life";
-const TEST_KEY = /^(?:sk|rk)_test_[A-Za-z0-9_]+$/;
 export const SUPPORT_PAYOUT_RECONCILIATION_AGE_MS = 5 * 60 * 1000;
 
 export interface SupportPayoutPayments {
@@ -19,10 +18,12 @@ export interface SupportPayoutDeps {
   readonly statements: Pick<SupportPayoutStatements,
     "readSend" | "beginSend" | "recordTransfer" | "authorizeRetry" | "beginPayout" | "releasePayoutClaim" | "recordPayoutUnknown" | "recordPayoutObservation">;
   readonly connectAccounts: Pick<ExperienceConnectAccounts, "currentPayout" | "saveSnapshot">;
-  /** The existing staging-only NIHO support sales gate. There is no scheduler/API entry in this slice. */
+  /** The independent NIHO support sales gate. */
   readonly nihoSupportSalesEnabled: boolean;
   readonly siteOrigin: string;
   readonly platformStripeKey: string;
+  /** Derived from the canonical site origin by resolve-config; never inferred from the key prefix here. */
+  readonly stripeMode: NihoSupportStripeMode;
   readonly payments?: Partial<SupportPayoutPayments>;
   readonly now?: () => Date;
   readonly reconciliationAgeMs?: number;
@@ -45,12 +46,14 @@ export type SupportBankPayoutRunResult =
   | { readonly kind: "waiting" | "review_required"; readonly issueCode: string }
   | { readonly kind: "recorded"; readonly status: Exclude<SupportPayoutStatus, "SUBMITTING" | "RESULT_UNKNOWN"> };
 
-function testOnlyEntryEnabled(deps: SupportPayoutDeps): boolean {
+function payoutEntryEnabled(deps: SupportPayoutDeps): boolean {
   if (!deps.nihoSupportSalesEnabled) return false;
   let origin = "";
   try { origin = new URL(deps.siteOrigin).origin; } catch { /* rejected below */ }
-  if (origin !== STAGING_ORIGIN) throw new Error("Support payouts are allowed only on the staging site.");
-  if (!TEST_KEY.test(deps.platformStripeKey)) throw new Error("Support payouts require a Stripe test-mode platform key.");
+  const expectedMode = nihoSupportModeForOrigin(origin);
+  if (!expectedMode) throw new Error("Support payouts require a canonical NIHO Travel origin.");
+  if (deps.stripeMode !== expectedMode) throw new Error("Support payouts require the Stripe mode of the canonical site.");
+  if (!nihoSupportStripeKeyMatches(expectedMode, deps.platformStripeKey)) throw new Error("Support payouts require the configured Stripe mode.");
   return true;
 }
 
@@ -67,15 +70,14 @@ const oldEnough = (state: SupportPayoutSendState, now: Date, ageMs: number) => {
 };
 
 /**
- * One explicit command execution for #745 part 1. It is intentionally not wired to a route, scheduler or the general job drain. The staging gate
- * and test key are checked before storage or Stripe is touched.
+ * One explicit command execution for #745 part 1. The environment, explicit Stripe mode and key are checked before storage or Stripe is touched.
  */
 export async function runSupportPayoutTransfer(
   commandId: string,
   deps: SupportPayoutDeps,
   retry?: SupportPayoutRetryAuthorization,
 ): Promise<SupportPayoutRunResult> {
-  if (!testOnlyEntryEnabled(deps)) return { kind: "disabled" };
+  if (!payoutEntryEnabled(deps)) return { kind: "disabled" };
   const payments: SupportPayoutPayments = {
     retrieveAccountStatus: retrieveSupportPayoutAccountStatus,
     submitTransfer: submitSupportPayoutTransfer,
@@ -92,7 +94,7 @@ export async function runSupportPayoutTransfer(
 
   if (state.transfer.status === "SUBMITTING" || state.transfer.status === "RESULT_UNKNOWN") {
     if (!oldEnough(state, now(), reconciliationAgeMs)) return { kind: "busy" };
-    const reconciled = await payments.submitTransfer({ command: state.command, platformStripeKey: deps.platformStripeKey, create: false });
+    const reconciled = await payments.submitTransfer({ command: state.command, platformStripeKey: deps.platformStripeKey, stripeMode: deps.stripeMode, create: false });
     if (reconciled.kind === "transferred" || reconciled.kind === "already_transferred") {
       await deps.statements.recordTransfer(commandId, {
         kind: "TRANSFERRED", stripeTransferRef: reconciled.stripeTransferRef, transferredAtUtc: reconciled.transferredAtUtc,
@@ -123,6 +125,7 @@ export async function runSupportPayoutTransfer(
   try {
     accountStatus = await payments.retrieveAccountStatus({
       accountId: state.command.destinationAccountRef, providerId: state.command.providerId, platformStripeKey: deps.platformStripeKey, requireManualBankPayout: true,
+      stripeMode: deps.stripeMode,
     });
   } catch {
     return { kind: "waiting", issueCode: "support_payout_account_read_failed" };
@@ -148,7 +151,7 @@ export async function runSupportPayoutTransfer(
   if (!taken) return { kind: "busy" };
   let answer: SupportPayoutTransferAnswer;
   try {
-    answer = await payments.submitTransfer({ command: taken.command, platformStripeKey: deps.platformStripeKey, create: true });
+    answer = await payments.submitTransfer({ command: taken.command, platformStripeKey: deps.platformStripeKey, stripeMode: deps.stripeMode, create: true });
   } catch (error) {
     if (error instanceof SupportPayoutPreflightError) {
       await deps.statements.recordTransfer(commandId, { kind: "NOT_SENT", expectedVersion: taken.transfer.version });
@@ -181,7 +184,7 @@ export async function runSupportPayoutTransfer(
 export async function runSupportBankPayout(
   commandId: string, deps: SupportPayoutDeps, options: { readonly create: boolean } = { create: true },
 ): Promise<SupportBankPayoutRunResult> {
-  if (!testOnlyEntryEnabled(deps)) return { kind: "disabled" };
+  if (!payoutEntryEnabled(deps)) return { kind: "disabled" };
   const payments: SupportPayoutPayments = {
     retrieveAccountStatus: retrieveSupportPayoutAccountStatus,
     submitTransfer: submitSupportPayoutTransfer,
@@ -206,6 +209,7 @@ export async function runSupportBankPayout(
     stripeTransferRef: current.transfer.stripeTransferRef!,
     expectedPayoutRef: current.transfer.payoutRef,
     platformStripeKey: deps.platformStripeKey,
+    stripeMode: deps.stripeMode,
     create,
     now: now(),
   });

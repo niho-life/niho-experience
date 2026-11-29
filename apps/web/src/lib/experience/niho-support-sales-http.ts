@@ -14,7 +14,7 @@ import { experienceStore, guestHoldReleases, managedExperienceSalesRepository, p
 
 /*
  * NIHOサポート 15% を選ぶ (#507, docs/experience-sales-plans.md): the OWNER of any host chooses it for a product. 404 until
- * EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED (staging only). Same-origin only, the OWNER only, from a sign-in within the last 30 minutes (an older one
+ * EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED. Same-origin only, the OWNER only, from a sign-in within the last 30 minutes (an older one
  * answers 401 REAUTH_REQUIRED with the page to sign in again), and only with the consent version that is configured. The host needs no Stripe account
  * and no seller profile. Everything that names the seller (NIHO's legal name, its page, its reference, the platform account) is configuration and
  * never the request.
