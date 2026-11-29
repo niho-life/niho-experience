@@ -6,7 +6,7 @@ import { loadMoreGuestQuestionThreads, openGuestQuestionThread, sendGuestQuestio
 import { addReply, lastMessage, listTimeLabel, messagePreview, messagesHref, sortThreads, threadWhen, waitingSince } from "@/host/messages";
 import type { HostConversationExperience, HostConversationPerson, HostThread, HostThreadMessage } from "@/host/types";
 import { HostMessageThread, type ReplyInput } from "./HostMessageThread";
-import { MessageAvatar } from "./HostMessageUI";
+import { honorificName, MessageAvatar } from "./HostMessageUI";
 import { consoleButtonClass } from "./host-ui";
 
 const TWO_COLUMNS = "(min-width: 64rem)";
@@ -35,8 +35,8 @@ function RowArtwork({ thread, experience }: { thread: HostThread; experience: Ho
       {small ? (
         // Public covers/profile photos are selected by the host response and may use more than one origin.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={small} alt="" referrerPolicy="no-referrer" className={`absolute right-[-2px] bottom-[-2px] size-[25px] object-cover ring-[2.5px] ring-canvas ${thread.person ? "rounded-full" : "rounded-[7px]"}`} />
-      ) : <MessageAvatar person={thread.person} name={thread.person?.name || experience.title} className="absolute right-[-2px] bottom-[-2px] size-[25px] text-[0.6875rem] ring-[2.5px] ring-canvas" />}
+        <img src={small} alt="" referrerPolicy="no-referrer" className="absolute right-[-2px] bottom-[-2px] size-[25px] rounded-full object-cover ring-[2.5px] ring-canvas" />
+      ) : thread.person ? <MessageAvatar person={thread.person} className="absolute right-[-2px] bottom-[-2px] size-[25px] text-[0.6875rem] ring-[2.5px] ring-canvas" /> : <span className="absolute right-[-2px] bottom-[-2px] size-[25px] rounded-full bg-sand ring-[2.5px] ring-canvas" />}
     </span>
   );
 }
@@ -181,6 +181,9 @@ export function HostMessages(props: HostMessagesProps) {
             const waiting = Boolean(waitingSince(thread));
             const chosen = thread.id === selectedId;
             const experience = experienceOf(thread.experienceId);
+            const context = isPersonThread(thread)
+              ? (thread.person ? `${honorificName(thread.person.name)}あて` : "人物ページから")
+              : experience.title;
             return (
               <li key={thread.id}>
                 <a
@@ -203,7 +206,7 @@ export function HostMessages(props: HostMessagesProps) {
                       {waiting ? <span className="size-2.5 shrink-0 rounded-full bg-leaf-hover"><span className="sr-only">返信待ち</span></span> : null}
                     </span>
                     <span className="block truncate text-xs leading-[1.45] text-muted">
-                      {[threadWhen(thread), isPersonThread(thread) ? "人物ページから" : experience.title].filter(Boolean).join(" · ")}
+                      {[threadWhen(thread), context].filter(Boolean).join(" · ")}
                     </span>
                   </span>
                 </a>
