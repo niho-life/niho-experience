@@ -58,7 +58,7 @@ test("the Japanese experience title is softened and keeps コミュニティデ�
   const titleText = "鎌倉の住民と作って囲むコミュニティディナー";
   await page.evaluate((text) => {
     document.documentElement.lang = "ja";
-    document.body.innerHTML = `<main class="pt-5"><div class="container-page"><h1 class="experience-title-ja text-[1.8125rem] sm:text-[2.75rem]">${text}</h1></div></main>`;
+    document.body.innerHTML = `<main class="pt-5"><div class="container-page"><h1 class="experience-title-ja max-[399px]:-mx-2 max-[399px]:w-[calc(100%+1rem)] text-[1.8125rem] sm:text-[2.75rem]">${text}</h1></div></main>`;
   }, titleText);
   const title = page.getByRole("heading", { level: 1, name: titleText });
   await expect(title).toHaveCSS("font-weight", "500");
