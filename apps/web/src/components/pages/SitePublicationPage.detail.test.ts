@@ -77,14 +77,16 @@ describe.each([["en"], ["ja"]] as const)("the detail page in %s: the same sectio
     const title = "鎌倉の住民と作って囲むコミュニティディナー";
     const jaHtml = await render("ja", item({ ja: { title } }));
     const jaTitle = jaHtml.match(/<h1 class="([^"]+)">([^<]+)<\/h1>/);
-    expect(jaTitle?.[1].split(/\s+/)).toEqual(expect.arrayContaining([
+    const titleClasses = jaTitle?.[1] ?? "";
+    const renderedTitle = jaTitle?.[2] ?? "";
+    expect(titleClasses.split(/\s+/)).toEqual(expect.arrayContaining([
       "experience-title-ja",
       "max-[399px]:-mx-2",
       "max-[399px]:w-[calc(100%+1rem)]",
       "text-[1.8125rem]",
       "sm:text-[2.75rem]",
     ]));
-    expect(jaTitle?.[2]).toBe(title);
+    expect(renderedTitle).toBe(title);
     const enHtml = await render("en");
     expect(enHtml).toContain('<h1 class="text-[2.125rem] leading-[1.1] lg:max-w-[20ch] lg:text-[3.25rem]">Detail sample</h1>');
   });
