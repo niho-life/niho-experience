@@ -97,7 +97,7 @@ test("console links carry ?providerId=, and each provider has its own data", asy
   await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
   const profile = page.getByRole("region", { name: "ホストのプロフィール" });
   await expect(profile).toContainText("サンプル工房");
-  await expect(profile).toContainText("団体・お店");
+  await expect(profile).toContainText("会社・お店・団体");
   await expect(profile.getByRole("textbox")).toHaveCount(0);
   // The payout account is the owner's to read; the studio's host is an editor.
   await expect(page.getByRole("region", { name: "売上受取口座" })).toHaveCount(0);
