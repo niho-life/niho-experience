@@ -115,6 +115,7 @@ export function hostThread(thread: ConversationSource, messages: readonly GuestQ
   return {
     id: thread.id,
     ...(thread.needsReply === undefined ? {} : { needsReply: thread.needsReply }),
+    ...(thread.resolvedGuestMessageId ? { resolvedGuestMessageId: thread.resolvedGuestMessageId } : {}),
     ...(thread.waitingSince === undefined ? {} : { waitingSince: thread.waitingSince }),
     experienceId: thread.productId ?? personExperienceId(thread.personName),
     ...(person ? { person } : {}),
@@ -150,7 +151,7 @@ export interface HostGuestQuestionPage {
 }
 
 type ConversationSource = Pick<StoredThread, "id" | "productId" | "guestName" | "topic" | "language" | "booking">
-  & Partial<Pick<StoredThread, "personName" | "personMemberId" | "personSlug" | "needsReply">>
+  & Partial<Pick<StoredThread, "personName" | "personMemberId" | "personSlug" | "needsReply" | "resolvedGuestMessageId">>
   & Pick<HostThread, "waitingSince">;
 type Conversation = { thread: StoredThread & Pick<HostThread, "waitingSince">; messages: readonly GuestQuestionMessage[] };
 type ViewerSession = Pick<HostSession, "displayName" | "iconUrl">;

@@ -166,7 +166,7 @@ export function HostMessages(props: HostMessagesProps) {
 
   const resolve = async (thread: HostThread, lastGuestMessageId: string) => {
     if (!live) {
-      const updated = { ...thread, needsReply: false };
+      const updated = { ...thread, needsReply: false, resolvedGuestMessageId: lastGuestMessageId };
       setThreads((current) => current.map((item) => item.id === thread.id ? updated : item));
       return { ok: true as const, message: "対応済みにしました", changed: false };
     }

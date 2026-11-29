@@ -73,6 +73,8 @@ Cloud Run側はSecretの数値versionを固定する。鍵を更新するとき�
 
 予約なし通訳の提供者ごとの設定には migration `0107_provider_standalone_translation_settings.sql` と runtime grant が要る。公式のmigration runnerでアプリコードより先に適用し、既存提供者は行がない状態をオフとして扱う。`TRANSLATE_STANDALONE_API_ENABLED` は別の環境flagであり、これを開く前に通常のstg・本番受入を行う。
 
+メッセージの「対応済みにする」（#786）を含むコードの配備前に、公式の migration runner で `0108_guest_question_resolution_boundary.sql` を適用する。ホストの一覧と会話の取得がこの列を読む。
+
 mock で出している機能を http mode で開くフラグを、repository variable `PROD_*` で候補 revision に渡す。どれも**未設定か `false` なら OFF**（そのフラグの環境変数・設定・Secret の参照を revision に載せない）で、今の候補は変わらない。
 
 - **表は 1 つ**：`scripts/deploy/runtime-flags.mjs` の `FLAGS`。stg（`STG_*`）と本番（`PROD_*`）の workflow が同じ表を使う。

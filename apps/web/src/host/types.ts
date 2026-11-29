@@ -552,6 +552,8 @@ export interface HostThread {
   guestLanguage?: "ja" | "en";
   /** False after the latest guest message has been acknowledged. */
   needsReply?: boolean;
+  /** The last acknowledged guest message. A new wait counts only after it. */
+  resolvedGuestMessageId?: string;
   /** Waiting start for list rows that hold a partial message history. */
   waitingSince?: string | null;
   /** In time order. */

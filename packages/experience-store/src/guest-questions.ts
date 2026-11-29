@@ -132,6 +132,7 @@ export interface GuestQuestionThreadSummary {
   readonly booking: GuestQuestionThreadBooking | null;
   /** The latest guest message is awaiting a reply or manual acknowledgement. */
   readonly needsReply: boolean;
+  readonly resolvedGuestMessageId?: string;
   /** The OWNER opened it since the guest last wrote. */
   readonly read: boolean;
   readonly lastMessageAtUtc: string;
@@ -483,7 +484,7 @@ const BOOKING_COLUMNS = `b.public_booking_id::text AS booking_public_id, b.statu
   ${bookingMessagesOpenSql("b")} AS booking_open`;
 const THREAD_COLUMNS = `t.id, t.product_id, p.public_title, t.person_name, person.member_id AS person_member_id, person.slug AS person_slug,
   COALESCE(t.guest_name, g.guest_name) AS guest_name, t.topic, t.guest_language,
-  t.needs_reply, t.host_read_at, t.last_message_at, t.created_at,
+  t.needs_reply, t.resolved_guest_message_id, t.host_read_at, t.last_message_at, t.created_at,
   to_char(t.last_message_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_at, ${BOOKING_COLUMNS}`;
 
 function messageFromRow(row: DbRow, prefix = ""): GuestQuestionMessage {
@@ -531,6 +532,7 @@ function threadFields(row: DbRow): Omit<GuestQuestionThreadSummary, "lastMessage
     language: String(row.guest_language) as GuestQuestionLanguage,
     booking: threadBooking(row),
     needsReply: row.needs_reply === true,
+    ...(typeof row.resolved_guest_message_id === "string" ? { resolvedGuestMessageId: row.resolved_guest_message_id } : {}),
     read: row.host_read_at !== null && row.host_read_at !== undefined,
     lastMessageAtUtc: isoValue(row, "last_message_at"),
     createdAtUtc: isoValue(row, "created_at"),
@@ -836,11 +838,14 @@ export class GuestQuestionRepository {
          )
          SELECT page.*, row_to_json(waiting) AS waiting
            FROM page
+           LEFT JOIN guest_question_messages resolved
+             ON resolved.provider_id = $1 AND resolved.thread_id = page.id AND resolved.id = page.resolved_guest_message_id
            LEFT JOIN LATERAL (
              SELECT ${MESSAGE_COLUMNS}, min(created_at) OVER () AS since
                FROM guest_question_messages guest
               WHERE (page.m_author = 'GUEST' AND page.needs_reply OR page.m_delivery_status = 'FAILED')
-                AND provider_id = $1 AND thread_id = page.id AND author = 'GUEST'
+                AND guest.provider_id = $1 AND guest.thread_id = page.id AND guest.author = 'GUEST'
+                AND (resolved.id IS NULL OR (guest.created_at, guest.id) > (resolved.created_at, resolved.id))
                 AND NOT EXISTS (
                   SELECT 1 FROM guest_question_messages answer
                    WHERE answer.provider_id = guest.provider_id AND answer.thread_id = guest.thread_id
@@ -978,7 +983,7 @@ export class GuestQuestionRepository {
     return withTransaction(this.#pool, async (client) => {
       await requireGuestResponder(client, actor);
       const thread = await client.query<DbRow>(
-        `SELECT needs_reply FROM guest_question_threads
+        `SELECT id FROM guest_question_threads
           WHERE provider_id = $1 AND id = $2::uuid AND handler = 'HOST'
             AND ($3::text IS NULL OR ($3::text = 'BOOKING') = (booking_id IS NOT NULL))
           FOR NO KEY UPDATE`,
@@ -992,9 +997,11 @@ export class GuestQuestionRepository {
         [actor.providerId, id],
       );
       if (latest.rows[0]?.id !== expected || latest.rows[0]?.author !== "GUEST") return "changed";
-      if (thread.rows[0].needs_reply === true) {
-        await client.query("UPDATE guest_question_threads SET needs_reply = false WHERE provider_id = $1 AND id = $2::uuid", [actor.providerId, id]);
-      }
+      await client.query(
+        `UPDATE guest_question_threads SET needs_reply = false, resolved_guest_message_id = $3::uuid
+          WHERE provider_id = $1 AND id = $2::uuid AND (needs_reply OR resolved_guest_message_id IS DISTINCT FROM $3::uuid)`,
+        [actor.providerId, id, expected],
+      );
       return "resolved";
     });
   }

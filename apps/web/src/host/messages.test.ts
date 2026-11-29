@@ -53,6 +53,9 @@ describe("the threads", () => {
     const thread = byId("th-3004");
     expect(waitingSince({ ...thread, needsReply: false })).toBeNull();
     expect(waitingSince({ ...thread, needsReply: true })).toBe("2026-10-21T11:05");
+    const guest = thread.messages.at(-1)!;
+    const next = { ...guest, id: "next", at: AT };
+    expect(waitingSince({ ...thread, needsReply: true, resolvedGuestMessageId: guest.id, messages: [...thread.messages, next] })).toBe(AT);
     const failed = { id: "failed", from: "host", at: AT, japanese: "はい", english: "Yes.", status: "failed" } as const;
     expect(waitingSince({ ...thread, needsReply: false, messages: [...thread.messages, failed] })).toBe("2026-10-21T11:05");
     expect(waitingSince({ ...thread, messages: [failed], needsReply: false, waitingSince: "2026-10-21T11:05" })).toBe("2026-10-21T11:05");

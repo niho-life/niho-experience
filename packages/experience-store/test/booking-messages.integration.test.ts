@@ -190,6 +190,24 @@ describe("PostgreSQL booking messages (#285 slice 6b)", { skip: databaseUrl === 
     });
   });
 
+  it("starts a new wait at the next booking message after an acknowledgement", async () => {
+    await withSchema(async (context) => {
+      const { messages, pool, questions } = context;
+      const booking = await confirmed(context);
+      const sessionId = await session(context, booking.publicBookingId);
+      await messages.sendMessage(sessionId, booking.publicBookingId, { message: "Thank you.", clientRequestKey: randomUUID() });
+      const first = (await questions.listThreads(ownerA)).threads[0]!;
+      await pool.query("UPDATE guest_question_messages SET created_at = created_at - interval '2 days' WHERE id = $1", [first.lastMessage.id]);
+      assert.equal(await questions.resolveThread(ownerA, first.id, first.lastMessage.id, "BOOKING"), "resolved");
+      await messages.sendMessage(sessionId, booking.publicBookingId, { message: "One more question.", clientRequestKey: randomUUID() });
+      const waiting = (await questions.listThreads(ownerA)).threads[0]!;
+      assert.equal(waiting.needsReply, true);
+      assert.equal(waiting.resolvedGuestMessageId, first.lastMessage.id);
+      assert.equal(waiting.waiting?.sinceUtc, waiting.lastMessage.createdAtUtc);
+      assert.equal((await questions.getThread(ownerA, first.id)).resolvedGuestMessageId, first.lastMessage.id);
+    });
+  });
+
   it("takes 10 messages an hour per booking, then asks to wait", async () => {
     await withSchema(async (context) => {
       const booking = await confirmed(context);
