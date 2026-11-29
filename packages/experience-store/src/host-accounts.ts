@@ -128,7 +128,7 @@ export type GrantProviderOwnerResult =
 
 /**
  * How many providers one host account may be the active OWNER of (Epic #700). Counted under the account's owner lock by
- * grantProviderOwnerIn. The trigger updated in 0107_host_provider_owner_limit.sql enforces the same limit for direct writes.
+ * grantProviderOwnerIn. The trigger updated in 0108_host_provider_owner_limit.sql enforces the same limit for direct writes.
  */
 export const HOST_PROVIDER_OWNER_LIMIT = 30;
 
