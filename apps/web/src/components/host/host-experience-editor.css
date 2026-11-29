@@ -1,0 +1,8 @@
+@keyframes host-editor-sheet {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+
+html:has(dialog[data-host-experience-item-editor]:modal) {
+  overflow: hidden;
+}

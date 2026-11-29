@@ -72,16 +72,19 @@ describe("the agent-sales section of 料金・予約", () => {
 });
 
 describe("where the workspace mounts it", () => {
-  it("is inside the host's own render (料金・予約), before the admin-only render that follows it", async () => {
+  it("is inside the host-only editor branch before the admin fallback", async () => {
     const { readFileSync } = await import("node:fs");
     const source = readFileSync(new URL("./HostPublicationWorkspace.tsx", import.meta.url), "utf8");
-    const mount = source.indexOf("<HostAgentSalesSection ");
-    const pricing = source.indexOf("const pricingTab = ");
-    const hostReturn = source.indexOf("const tabs = [[\"page\"");
-    const adminRender = source.indexOf("return <HostPageBody>", hostReturn + 1);
-    expect(mount).toBeGreaterThan(pricing);
+    const productGuard = source.indexOf("if (!product) return");
+    const hostBranch = source.indexOf("if (!adminDraft) {", productGuard);
+    const salesEditor = source.indexOf("const saleEditor = <>", hostBranch);
+    const mount = source.indexOf("<HostAgentSalesSection ", salesEditor);
+    const hostReturn = source.indexOf("return <>", hostBranch);
+    const adminRender = source.indexOf("return <HostPageBody>", hostReturn);
+    expect(hostBranch).toBeGreaterThan(productGuard);
+    expect(mount).toBeGreaterThan(salesEditor);
     expect(mount).toBeLessThan(hostReturn);
-    expect(adminRender).toBeGreaterThan(mount);
+    expect(adminRender).toBeGreaterThan(hostReturn);
     expect(source.match(/<HostAgentSalesSection /g)).toHaveLength(1);
   });
 });
