@@ -8,6 +8,6 @@ const router = { back() {}, forward() {}, refresh() {}, hmrRefresh() {}, push() 
 
 window.mountHostProviderMedia = (providerId, providerKind = "BUSINESS") => createRoot(document.getElementById("root")!).render(
   <AppRouterContext.Provider value={router}>
-    <HostProviderMediaForm providerId={providerId} providerKind={providerKind} />
+    <HostProviderMediaForm providerId={providerId} providerKind={providerKind} editable />
   </AppRouterContext.Provider>,
 );
