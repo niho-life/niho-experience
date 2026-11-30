@@ -157,7 +157,6 @@ Experience 自前のチーム管理は `EXPERIENCE_HOST_TEAM_ENABLED`（既定 O
 
 - **NIHO のユーザーbearerをNIHOへ送る既存機能**は、フラグと同時に ON にできない（起動時に止まる。配備前の検査でも止まる）：`EXPERIENCE_PROVIDER_OPERATIONS_API_ENABLED`、`EXPERIENCE_PROVIDER_PAGES_API_ENABLED`、`HOST_SUPPORT_SETTINGS_API_ENABLED`、`HOST_SUPPORT_HISTORY_API_ENABLED`、`EXPERIENCE_FEE_SUMMARY_API_ENABLED`（Admin と共用）、`EXPERIENCE_HOST_ARTICLE_LINKS_ENABLED`。予約付き対面通訳の`EXPERIENCE_TRANSLATE_API_ENABLED`はHost Accountと併用できる。現在のExperience OWNERと予約所属を照合し、固定audienceのサービスIDトークンでNIHOへ接続する。予約なし対面通訳は別の`EXPERIENCE_TRANSLATE_STANDALONE_API_ENABLED`を使い、Experience Host Accountの現OWNERを要求単位で確認した後、Experience service ID tokenだけでNIHOへ接続する。NIHOにHost Account IDやNIHO user bearerを渡さず、seller profile・Stripe・販売flagも要らない。NIHO側の選別契約・provider mapping・allowlistを先に配備し、stgで権限拒否と2台実機音声の受入が終わるまでこのflagはOFFにする。
 - **NIHO ライターとホストの記事連携**（#481）は `EXPERIENCE_NIHO_WRITER_ENABLED` を使う。ホストの現在の `hst_` セッションからサーバーで NIHO identity を解決し、現在の OWNER を照合する。NIHO の host S2S API へはサービス ID トークンで接続する。先に NIHO 側の host S2S API・allowlist と Experience の migration `0086` を配備する。
-- **運営者の招待**：招待された人にもホストアカウントが要る（無いアドレスにはリンクが届かない）。今は ops が先に登録する。
 - 受取専用口座と独立販売用口座の接続は [受取口座と販売プラン](host-payouts.md) のフラグを使う。#712 の本番受入までは、事務局が既存口座を登録する経路を利用する。
 - Admin の Google Workspace ログイン、NIHO の app-connect・Host v1・旧ホスト API の撤去は後の段。
 
