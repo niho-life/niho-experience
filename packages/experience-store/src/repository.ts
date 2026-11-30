@@ -12,6 +12,7 @@ import {
   type ScheduleRule,
 } from "@niho-experience/experience-domain";
 import type { Pool, PoolClient } from "pg";
+import { isNihoPlatformApprovalSale, salesKindOf } from "./sales-kind.ts";
 import {
   BookingUnavailableError,
   StoreAccessDeniedError,
@@ -1411,8 +1412,8 @@ export class ExperienceStore {
             startsAt: updatedBooking.occurrenceSnapshot.startUtc,
             seats: Number(guestRow.party),
           });
-          if (updatedBooking.sellerSnapshot.chargeMode === "PLATFORM"
-            && updatedBooking.sellerSnapshot.salesPlan === "MANAGED_20") {
+          if (salesKindOf(updatedBooking.sellerSnapshot) === "MANAGED_20"
+            || isNihoPlatformApprovalSale(updatedBooking.sellerSnapshot)) {
             await enqueueManagedBookingConfirmed(client, {
               providerId: scope.providerId,
               publicBookingId: updatedBooking.publicBookingId,

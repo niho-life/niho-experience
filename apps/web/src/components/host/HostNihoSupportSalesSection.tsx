@@ -22,9 +22,9 @@ export interface NihoSupportSalesProduct {
   readonly bookingOpen?: boolean;
   readonly nihoSupportSales?: NihoSupportSalesOffer | null;
   readonly salesPlan: null | {
-    readonly current: { readonly revision: number; readonly plan?: string; readonly agreementVersion: string; readonly chargeMode?: string; readonly sellerParty?: string };
+    readonly current: { readonly revision: number; readonly plan?: string; readonly agreementVersion: string; readonly chargeMode?: string; readonly sellerParty?: string; readonly acceptanceMode: "INSTANT" | "APPROVAL" };
     readonly phase?: string;
-    readonly pending?: { readonly plan?: string; readonly agreementVersion?: string } | null;
+    readonly pending?: { readonly plan?: string; readonly agreementVersion?: string; readonly acceptanceMode: "INSTANT" | "APPROVAL" } | null;
     readonly transitionCommandId?: string | null;
   };
 }
@@ -33,35 +33,47 @@ export const isNihoSupportPlan = (product: Pick<NihoSupportSalesProduct, "salesP
   product.salesPlan?.current.plan === "NIHO_SUPPORT_15" && product.salesPlan.current.chargeMode === "PLATFORM" && product.salesPlan.current.sellerParty === "NIHO";
 
 /** 選べる（選び直せる）か。受付中は出さない。プランが無ければ選べる。このプランの版が今の同意の版・販売者と違うときは選び直せる。 */
-export function nihoSupportChoosable(product: NihoSupportSalesProduct): boolean {
+export function nihoSupportChoosable(product: NihoSupportSalesProduct, acceptanceMode?: "INSTANT" | "APPROVAL"): boolean {
   const offer = product.nihoSupportSales;
   if (!offer || !offer.choosable) return false;
   if (product.salesPlan === null) return true;
   if (product.salesPlan.phase !== undefined && product.salesPlan.phase !== "ACTIVE") {
     return product.salesPlan.pending?.plan === "NIHO_SUPPORT_15" && !!product.salesPlan.transitionCommandId;
   }
-  return !isNihoSupportPlan(product) || offer.current === false;
+  return !isNihoSupportPlan(product) || offer.current === false
+    || (acceptanceMode !== undefined && acceptanceMode !== product.salesPlan.current.acceptanceMode);
 }
 
-export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, onAccept, retrying, onChoose }: {
+export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, onAccept, acceptanceMode, onAcceptanceMode, retrying, onChoose }: {
   product: NihoSupportSalesProduct;
   busy: boolean;
   dirty: boolean;
   accepted: boolean;
   onAccept: (value: boolean) => void;
+  acceptanceMode: "INSTANT" | "APPROVAL";
+  onAcceptanceMode: (value: "INSTANT" | "APPROVAL") => void;
   /** 同じ command の結果の再確認（直前の通信の結果が分からない）。 */
   retrying: boolean;
   onChoose: () => void;
 }) {
   const offer = product.nihoSupportSales;
   if (!offer) return null;
-  const choosable = nihoSupportChoosable(product);
+  const choosable = nihoSupportChoosable(product, acceptanceMode);
   const resuming = product.salesPlan?.phase !== undefined && product.salesPlan.phase !== "ACTIVE"
     && product.salesPlan.pending?.plan === "NIHO_SUPPORT_15" && !!product.salesPlan.transitionCommandId;
+  const modeSelect = <label className="block text-sm font-bold">予約の受付方法
+    <select aria-label="予約の受付方法" value={acceptanceMode} disabled={busy || retrying || resuming || product.bookingOpen === true}
+      onChange={(event) => onAcceptanceMode(event.currentTarget.value as "INSTANT" | "APPROVAL")}
+      className="mt-1 block min-h-11 w-full rounded-xl border border-line-strong bg-canvas px-3 text-base font-normal md:text-sm">
+      <option value="APPROVAL">承認制</option>
+      <option value="INSTANT">即時確定</option>
+    </select>
+  </label>;
   return <>
     {isNihoSupportPlan(product) ? <section className={`${HOST_SURFACE} space-y-2 p-4 md:p-5`} aria-labelledby="niho-support-current-title">
       <h2 id="niho-support-current-title" className="font-extrabold">NIHOサポート 15%</h2>
       <p className="text-sm text-ink-soft">販売者は{offer.sellerName}です。旅行者の代金は NIHO の Stripe で受け、相談・変更・取消・返金は事務局が対応します（版 {product.salesPlan!.current.revision}）。</p>
+      {modeSelect}
     </section> : null}
     {choosable ? <section className={`${HOST_SURFACE} space-y-3 p-4 md:p-5`} aria-labelledby="niho-support-title">
       <h2 id="niho-support-title" className="font-extrabold">NIHOサポート 15%</h2>
@@ -73,6 +85,7 @@ export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, on
         <li>体験の作成、日程・在庫、当日の実施はあなたが行います。開催の変更や中止は事務局にも連絡します。</li>
         <li>料率は15%です（決済手数料こみ）。前月に終了した体験の報酬を、ホストごとにまとめて翌月15日に支払います。</li>
       </ul>
+      {!isNihoSupportPlan(product) ? modeSelect : null}
       {product.bookingOpen === true ? <p className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-950">販売プランを変える前に、この画面の「予約受付を止める」で受付を停止してください。切替後は新しい条件を確認して、明示的に受付を再開します。</p> : null}
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms/sales/niho-support" target="_blank" rel="noreferrer">販売条件</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
       <button type="button" disabled={busy || dirty || (!resuming && (!accepted || product.bookingOpen === true))} className={consoleButtonClass("primary")} onClick={onChoose}>{resuming ? "旧決済の照合を再開" : retrying ? "同じ操作の結果を確認" : isNihoSupportPlan(product) ? "新しい条件に同意する" : "NIHOサポート 15% に切り替える"}</button>

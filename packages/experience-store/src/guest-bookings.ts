@@ -73,7 +73,7 @@ import {
 } from "./repository.ts";
 import { bookingFromRow, isoValue, overrideFromRow, productFromRow, salesStateFromRow, scheduleRuleFromRow, type DbRow } from "./rows.ts";
 import { countingAgentConsent, nativeDisclosureName } from "./agent-consent.ts";
-import { agentPlanSql, countedAgentConsentSql, nihoSupportPlanSql, salesKindOf } from "./sales-kind.ts";
+import { agentPlanSql, countedAgentConsentSql, isNihoPlatformApprovalSale, nihoSupportPlanSql, salesKindOf } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
 import type { BookingRecord, BookingStatus, ExperienceSalesPlan, GuestCancellationPolicy, HostActor, ProductRecord, ProductSeller, StoredScheduleRule } from "./types.ts";
 import { assertCanonicalInstant, assertMoney, assertNonEmptyText, assertStoreIdentifier, chargeablePlatformFee } from "./validation.ts";
@@ -90,7 +90,7 @@ export const GUEST_BOOKING_LIMITS = {
    * before the hold, so the rest (4 minutes) is the time between the hold and the Session's creation.
    */
   defaultHoldSeconds: 2_100,
-  /** MANAGED_20 request-to-book gives the office one day; this value is never accepted from the browser. */
+  /** An office-approved NIHO platform request gives the office one day; never accepted from the browser. */
   approvalHoldSeconds: 24 * 60 * 60,
   /** Availability and checkout cover the Tokyo date of today through 89 days later. */
   windowDays: 90,
@@ -2135,9 +2135,12 @@ export class GuestBookingRepository {
         adultPriceYen, terms.childPricing, request.adultCount, request.childCount, terms.minimumChargeableParticipants,
       );
       if (request.expectedTotalYen !== totalYen) throw new GuestCheckoutError("PRICE_CHANGED", { currentTotalYen: totalYen });
-      // Approval is a paid MANAGED_20 pilot only. A malformed or stale plan is not allowed to fall through
+      // Approval is paid and sold by NIHO on one of the two supported platform plans. A malformed or stale plan cannot fall through
       // to either the free-confirmation path or public Stripe creation.
-      if (approvalRequest && (totalYen === 0 || product.salesPlan !== "MANAGED_20" || product.chargeMode !== "PLATFORM")) {
+      if (approvalRequest && (totalYen === 0 || !isNihoPlatformApprovalSale({
+        chargeMode: product.chargeMode, salesPlan: product.salesPlan, sellerParty: product.sellerParty,
+        feeBasisPoints: product.feeBasisPoints, acceptanceMode: product.acceptanceMode,
+      }))) {
         throw new StoreNotFoundError("experience for sale");
       }
       // A free product skips Stripe; paid bookings still need an application fee Stripe accepts.
@@ -2258,8 +2261,8 @@ export class GuestBookingRepository {
           request.clientRequestKey, request.fingerprint, JSON.stringify(request.utm), approvalRequest ? "PENDING" : null,
         ],
       );
-      const managedBooking = placed.booking.sellerSnapshot.chargeMode === "PLATFORM"
-        && placed.booking.sellerSnapshot.salesPlan === "MANAGED_20";
+      const managed20 = salesKindOf(placed.booking.sellerSnapshot) === "MANAGED_20";
+      const managedBooking = managed20 || isNihoPlatformApprovalSale(placed.booking.sellerSnapshot);
       if (managedBooking) {
         await enqueueManagedBookingStarted(client, {
           providerId,
@@ -2267,7 +2270,7 @@ export class GuestBookingRepository {
           approval: approvalRequest,
           holdExpiresAtUtc: placed.booking.holdExpiresAtUtc,
         });
-        if (approvalRequest && this.#assignmentNotifications) {
+        if (managed20 && approvalRequest && this.#assignmentNotifications) {
           await enqueueAssignmentRequestNotification(client, { providerId, publicBookingId: placed.booking.publicBookingId });
         }
       }
@@ -2360,8 +2363,7 @@ export class GuestBookingRepository {
       const row = found.rows[0];
       if (row === undefined) throw new StoreNotFoundError("guest booking");
       const seller = row.seller_snapshot as Record<string, unknown>;
-      const managedApproval = seller.chargeMode === "PLATFORM" && seller.salesPlan === "MANAGED_20"
-        && seller.acceptanceMode === "APPROVAL";
+      const managedApproval = isNihoPlatformApprovalSale(seller);
       if (requireOpenPublication) await assertManagedBookingPublicationOpen(client, providerId, String(row.product_id));
       if (row.checkout_session_ref === sessionRef) {
         if (managedApproval && row.status === "HOLD" && row.hold_active === true && row.approval_status === "APPROVED") {
@@ -2473,8 +2475,7 @@ export class GuestBookingRepository {
       );
       // Under the event lock, an ID that is taken but not for this booking belongs to another one.
       if (inserted.rows[0] === undefined) throw new StoreConflictError("Stripe event ID is already used outside this booking scope.");
-      const managedApproval = booking.sellerSnapshot.chargeMode === "PLATFORM"
-        && booking.sellerSnapshot.salesPlan === "MANAGED_20" && booking.sellerSnapshot.acceptanceMode === "APPROVAL";
+      const managedApproval = isNihoPlatformApprovalSale(booking.sellerSnapshot);
       const mailRef = { providerId, publicBookingId: booking.publicBookingId };
       // An asynchronous payment can fail after the hold already lapsed. Its signed event still
       // belongs to this attached Session, and is the first definitive failure for the guest.

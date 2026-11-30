@@ -1150,7 +1150,8 @@ async function blockers(
   );
   const managedPlan = await client.query<DbRow>(
     `SELECT plan.plan,plan.charge_mode,plan.seller_display_name,plan.seller_niho_account_ref,
-            plan.stripe_account_ref,plan.pilot_approved,plan.seller_party,plan.fee_basis_points,plan.agreement_version,state.phase
+            plan.stripe_account_ref,plan.pilot_approved,plan.seller_party,plan.fee_basis_points,plan.agreement_version,
+            plan.acceptance_mode,state.phase
        FROM experience_product_sales_plan_states state
        JOIN experience_product_sales_plan_versions plan
          ON plan.provider_id=state.provider_id AND plan.product_id=state.product_id AND plan.revision=state.current_revision
@@ -1168,6 +1169,9 @@ async function blockers(
     chargeMode: managedPlan.rows[0].charge_mode as "PLATFORM" | "CONNECT_DIRECT", salesPlan: managedPlan.rows[0].plan as "NIHO_SUPPORT_15",
     sellerParty: managedPlan.rows[0].seller_party as "NIHO", feeBasisPoints: Number(managedPlan.rows[0].fee_basis_points),
   }) === "NIHO_SUPPORT_15";
+  // Approval creates a payment link only after the office accepts the request. A free request can never reach that link,
+  // so do not advertise it as bookable (the public checkout enforces the same paid-only invariant).
+  if (!page && nihoSupport && managedPlan.rows[0]?.acceptance_mode === "APPROVAL" && product.unitAmount === 0) result.push("PRICE_REQUIRED");
   // A product with no seller gets SELLER_REQUIRED in place of the fee setting, readiness and payout reasons. Its content
   // reasons (manuscript, photos, terms, schedule, price, slug) stay, since the host still has to finish them (#704).
   const seller = product.seller;

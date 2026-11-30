@@ -9,7 +9,7 @@ import { lockProviderInventory } from "./inventory.ts";
 import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
 import { enqueueManagedBookingCancelled } from "./managed-booking-mail.ts";
 import { isoValue, type DbRow } from "./rows.ts";
-import { salesKindOf, type SalesKind, type SalesKindInput } from "./sales-kind.ts";
+import { isNihoPlatformApprovalSale, salesKindOf, type SalesKind, type SalesKindInput } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
 import type { ExperienceSalesPlan, GuestCancellationPolicy, HostActor } from "./types.ts";
 import { assertCanonicalInstant, assertStoreIdentifier } from "./validation.ts";
@@ -393,6 +393,7 @@ interface LockedBooking {
   readonly managed20: boolean;
   /** NIHOサポート 15% (#507): cancelling and refunding it is the office's, never the host's. From the booking's own snapshot. */
   readonly nihoSupport: boolean;
+  readonly nihoSupportApproval: boolean;
   readonly independent10: boolean;
   readonly stripePaymentRef: string | null;
   readonly party: number;
@@ -439,6 +440,7 @@ function lockedFromRow(row: DbRow): LockedBooking {
     chargeMode: seller.chargeMode === "PLATFORM" ? "PLATFORM" : "CONNECT_DIRECT",
     managed20: seller.chargeMode === "PLATFORM" && seller.salesPlan === "MANAGED_20",
     nihoSupport: salesKindOf(seller as SalesKindInput) === "NIHO_SUPPORT_15",
+    nihoSupportApproval: isNihoPlatformApprovalSale(seller as SalesKindInput & { readonly acceptanceMode?: "INSTANT" | "APPROVAL" }),
     independent10: seller.chargeMode === "CONNECT_DIRECT" && seller.salesPlan === "INDEPENDENT_10" && seller.feeBasisPoints === 1000,
     stripePaymentRef: typeof row.stripe_payment_ref === "string" ? row.stripe_payment_ref : null,
     party: amount(row.party, "party"),
@@ -775,7 +777,7 @@ async function cancelLocked(client: PoolClient, booking: LockedBooking, spec: Ca
       providerId: booking.providerId, bookingId: booking.publicBookingId, experienceTitle: booking.title, startsAt: booking.startUtc, seats: Math.max(1, booking.party),
     });
   }
-  if (wasConfirmed && booking.managed20) {
+  if (wasConfirmed && (booking.managed20 || booking.nihoSupportApproval)) {
     await enqueueManagedBookingCancelled(client, {
       providerId: booking.providerId,
       publicBookingId: booking.publicBookingId,

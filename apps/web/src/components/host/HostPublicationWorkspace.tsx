@@ -83,9 +83,9 @@ type Product = {
   sellerDisplayName: string | null;
   saleTerms: SaleTerms | null;
   salesPlan: {
-    current: { revision: number; plan: "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15"; feeBasisPoints: 1000 | 1500 | 2000; agreementVersion: string; chargeMode?: "PLATFORM" | "CONNECT_DIRECT"; sellerParty?: "NIHO" | "PROVIDER" };
+    current: { revision: number; plan: "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15"; feeBasisPoints: 1000 | 1500 | 2000; agreementVersion: string; chargeMode?: "PLATFORM" | "CONNECT_DIRECT"; sellerParty?: "NIHO" | "PROVIDER"; acceptanceMode: "INSTANT" | "APPROVAL" };
     phase: "ACTIVE" | "EXPIRING_OLD_CHECKOUTS" | "RECONCILING";
-    pending: { revision: number; plan: "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15"; feeBasisPoints: 1000 | 1500; agreementVersion: string } | null;
+    pending: { revision: number; plan: "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15"; feeBasisPoints: 1000 | 1500; agreementVersion: string; acceptanceMode: "INSTANT" | "APPROVAL" } | null;
     transitionCommandId: string | null;
     version: number;
   } | null;
@@ -151,6 +151,7 @@ const readError: Record<string, string> = {
   DIRECT_SELLER_REQUIRED: "独立 10% に切り替えるには、自分の Standard Stripe アカウントを販売用として登録してください。",
   LEGACY_BOOKING_HOLD: "旧条件の決済を確認中です。確認が終わってからプランを変更してください。",
   BOOKINGS_MUST_BE_STOPPED: "販売プランを変える前に、予約受付を停止してください。",
+  APPROVAL_REQUESTS_PENDING: "決済リンクをまだ送っていない申込があります。事務局が申込への対応を終えてから変更してください。",
   PLAN_NOT_AVAILABLE: "この販売プランは現在選べません。ページを読み込み直し、「独立 10%」か「NIHOサポート 15%」を選んでください。",
   SELLER_MISMATCH: "この体験の販売者が、登録した販売者と一致しません。",
   SELLER_DISCLOSURE_REQUIRED: "先に「販売者表示」で、特定商取引法に基づく表記を保存してください。",
@@ -488,6 +489,7 @@ export function HostPublicationWorkspace({
   const [independentCommandId, setIndependentCommandId] = useState<string | null>(null);
   const [nihoSupportConsentAccepted, setNihoSupportConsentAccepted] = useState(false);
   const [nihoSupportCommandId, setNihoSupportCommandId] = useState<string | null>(null);
+  const [nihoSupportAcceptanceMode, setNihoSupportAcceptanceMode] = useState<"INSTANT" | "APPROVAL">("INSTANT");
   const [createDraftRestored, setCreateDraftRestored] = useState(false);
   /** 公開・停止 waiting for its confirmation in the page's dialog. */
   const [stateConfirm, setStateConfirm] = useState<"publish" | PublicationAction | null>(null);
@@ -652,6 +654,9 @@ export function HostPublicationWorkspace({
       return current;
     }
     setProduct(current); setConsentVersion(result.publicationConsentVersion ?? "");
+    setNihoSupportAcceptanceMode(current.salesPlan?.pending?.plan === "NIHO_SUPPORT_15"
+      ? current.salesPlan.pending.acceptanceMode
+      : current.salesPlan?.current.acceptanceMode ?? "INSTANT");
     if (!adminDraft) {
       const href = hrefForPublishedDraft(current);
       if (href || current.status !== "PUBLISHED") setKnownPublicHref(href);
@@ -1418,7 +1423,8 @@ export function HostPublicationWorkspace({
     try {
       const response = await fetch(api(`${apiBase}/${encodeURIComponent(product.id)}/niho-support-sales`), {
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ commandId, expectedStateVersion: product.salesPlan?.version ?? null, agreementVersion, accepted: true }),
+        body: JSON.stringify({ commandId, expectedStateVersion: product.salesPlan?.version ?? null, agreementVersion, accepted: true,
+          acceptanceMode: stopped ? product.salesPlan!.pending!.acceptanceMode : nihoSupportAcceptanceMode }),
       });
       const body: unknown = await response.json().catch(() => null);
       if (response.status === 401 && typeof body === "object" && body !== null && (body as { error?: { code?: unknown; href?: unknown } }).error?.code === "REAUTH_REQUIRED") {
@@ -1925,7 +1931,9 @@ export function HostPublicationWorkspace({
     const saleEditor = <>
       <HostAgentSalesSection product={product} busy={busy} dirty={dirty} accepted={agentConsentAccepted} onAccept={setAgentConsentAccepted} retrying={agentCommandId !== null} onChoose={() => void chooseAgentSales()} sellerHref={api("/host/seller")} />
       <HostIndependentSalesSection product={product} busy={busy} dirty={dirty} accepted={independentConsentAccepted} onAccept={setIndependentConsentAccepted} retrying={independentCommandId !== null} onChoose={() => void chooseIndependentSales()} />
-      <HostNihoSupportSalesSection product={product} busy={busy} dirty={dirty} accepted={nihoSupportConsentAccepted} onAccept={setNihoSupportConsentAccepted} retrying={nihoSupportCommandId !== null} onChoose={() => void chooseNihoSupportSales()} />
+      <HostNihoSupportSalesSection product={product} busy={busy} dirty={dirty} accepted={nihoSupportConsentAccepted} onAccept={setNihoSupportConsentAccepted}
+        acceptanceMode={nihoSupportAcceptanceMode} onAcceptanceMode={setNihoSupportAcceptanceMode}
+        retrying={nihoSupportCommandId !== null} onChoose={() => void chooseNihoSupportSales()} />
     </>;
 
     const status = <div ref={menuRef} className="relative z-20 shrink-0">

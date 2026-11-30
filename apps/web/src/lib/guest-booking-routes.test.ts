@@ -316,8 +316,10 @@ describe("POST /api/public/experiences/[slug]/checkout", () => {
     expect(state.stripeCreate).toHaveBeenCalledTimes(1);
   });
 
-  it("returns only the local request receipt for APPROVAL and makes no Stripe call", async () => {
+  it("returns only the local request receipt for NIHO support APPROVAL and makes no Stripe call", async () => {
     const base = started({}, 24 * 60);
+    state.config = { ...state.config, nihoSupportSalesEnabled: true, nihoSupportPlatformAccountId: "acct_PlatformSample1" } as typeof state.config;
+    state.repository!.publicBookingTerms!.mockResolvedValue({ conditionsVersion: null, offers: [], salesPlan: "NIHO_SUPPORT_15" });
     state.repository!.startGuestBooking!.mockResolvedValueOnce({
       ...base,
       booking: {
@@ -325,8 +327,11 @@ describe("POST /api/public/experiences/[slug]/checkout", () => {
         sellerSnapshot: {
           ...base.booking.sellerSnapshot,
           chargeMode: "PLATFORM",
-          salesPlan: "MANAGED_20",
+          salesPlan: "NIHO_SUPPORT_15",
           salesPlanRevision: 1,
+          sellerParty: "NIHO",
+          feeBasisPoints: 1500,
+          stripeConnectAccountRef: "acct_PlatformSample1",
           acceptanceMode: "APPROVAL",
         },
       },

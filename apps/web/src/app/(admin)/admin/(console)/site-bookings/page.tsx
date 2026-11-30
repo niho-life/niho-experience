@@ -50,9 +50,9 @@ export default async function AdminSiteBookingsPage() {
   } catch {
     return failed;
   }
-  const approvalsEnabled = config.managedSalesEnabled && config.managedSalesWebhooksEnabled;
+  const approvalsEnabled = config.managedSalesWebhooksEnabled && (config.nihoSupportSalesEnabled || config.managedSalesEnabled);
   if (approvalsEnabled) {
-    try { approvalRequests = await managedBookingApprovalRepository()?.listPending({ actorId: loaded.actor.id }) ?? null; }
+    try { approvalRequests = await managedBookingApprovalRepository(config.nihoSupportSalesEnabled ? "NIHO_SUPPORT_15" : "MANAGED_20")?.listPending({ actorId: loaded.actor.id }) ?? null; }
     catch { /* The refund and cancellation queue remains available independently. */ }
   }
   // 開催回の担当 (#535 v0): independent of the approval list; a read failure leaves the rest of the page as it is.

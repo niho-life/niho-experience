@@ -22,6 +22,10 @@ export interface SalesKindInput {
   readonly feeBasisPoints?: number | null | undefined;
 }
 
+export interface NihoPlatformApprovalInput extends SalesKindInput {
+  readonly acceptanceMode?: "INSTANT" | "APPROVAL" | null | undefined;
+}
+
 export function salesKindOf(seller: SalesKindInput | null | undefined): SalesKind | null {
   if (seller === null || seller === undefined) return null;
   const { chargeMode, salesPlan, sellerParty, feeBasisPoints } = seller;
@@ -34,6 +38,13 @@ export function salesKindOf(seller: SalesKindInput | null | undefined): SalesKin
   // The new NIHO support plan names its seller and rate explicitly; a snapshot that lacks either is never read as this kind.
   if (salesPlan === "NIHO_SUPPORT_15" && party === "NIHO" && feeBasisPoints === 1500) return "NIHO_SUPPORT_15";
   return null;
+}
+
+/** An office-approved request sold by NIHO, never a host/agent or Direct sale. */
+export function isNihoPlatformApprovalSale(seller: NihoPlatformApprovalInput | null | undefined): boolean {
+  if (seller?.acceptanceMode !== "APPROVAL") return false;
+  const kind = salesKindOf(seller);
+  return kind === "MANAGED_20" || kind === "NIHO_SUPPORT_15";
 }
 
 /** SQL: the alias names a sales-plan revision row that is the new NIHO support plan (the revision-side twin of `salesKindOf` = NIHO_SUPPORT_15). */

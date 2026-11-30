@@ -170,7 +170,7 @@ describe("migration 0096: agent sales data", { skip }, () => {
       await assert.rejects(insert({ revision: 4, plan: "MANAGED_20", charge_mode: "PLATFORM", fee_basis_points: 2000, payment_due_days: 10, pilot_approved: true, activated_by_admin_actor_id: "admin", receiving_agent_name: "x" }), { code: "23514" });
       await insert({ revision: 4, ...agent });
       assert.equal((await pool.query("SELECT seller_party FROM experience_product_sales_plan_versions WHERE revision=4")).rows[0]?.seller_party, "PROVIDER");
-      // The revision stays immutable, and an approval request is still only for MANAGED_20 (0072).
+      // The revision stays immutable, and agent sales never gains the NIHO-seller approval policy.
       await assert.rejects(pool.query("UPDATE experience_product_sales_plan_versions SET receiving_agent_name='Other' WHERE revision=4"), /immutable/);
       await assert.rejects(insert({ revision: 5, ...agent, acceptance_mode: "APPROVAL" }), { code: "23514" });
     });

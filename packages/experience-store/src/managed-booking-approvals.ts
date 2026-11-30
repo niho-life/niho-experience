@@ -4,11 +4,21 @@ import { lockProviderInventory } from "./inventory.ts";
 import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
 import { enqueueManagedRequestDeclined } from "./managed-booking-mail.ts";
 import { bookingFromRow, isoValue, type DbRow } from "./rows.ts";
+import { isNihoPlatformApprovalSale } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
 import type { BookingRecord, PublicationAdminDraftActor } from "./types.ts";
 import { assertStoreIdentifier } from "./validation.ts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export type ManagedBookingApprovalPlan = "MANAGED_20" | "NIHO_SUPPORT_15";
+
+// The plan scope is server-selected. Keep it in every list and locked mutation so a public booking UUID never selects the other plan.
+const approvalScopeSql = (planParam: string) => `(b.seller_snapshot->>'acceptanceMode'='APPROVAL'
+  AND b.seller_snapshot->>'chargeMode'='PLATFORM' AND b.seller_snapshot->>'salesPlan'=${planParam}
+  AND ((${planParam}='MANAGED_20' AND COALESCE(b.seller_snapshot->>'sellerParty','NIHO')='NIHO'
+        AND COALESCE(b.seller_snapshot->>'feeBasisPoints','2000')='2000')
+    OR (${planParam}='NIHO_SUPPORT_15' AND b.seller_snapshot->>'sellerParty'='NIHO'
+        AND b.seller_snapshot->>'feeBasisPoints'='1500')))`;
 
 export interface ManagedBookingApprovalRequest {
   readonly publicBookingId: string;
@@ -57,13 +67,13 @@ function requestId(value: string): void {
   if (typeof value !== "string" || !UUID.test(value)) throw new StoreValidationError("publicBookingId must be a UUID.");
 }
 
-function approvalSnapshot(row: DbRow): Record<string, unknown> {
+function approvalSnapshot(row: DbRow, plan: ManagedBookingApprovalPlan): Record<string, unknown> {
   const raw = row.seller_snapshot;
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new StoreConflictError("The booking is not a managed approval request.");
   }
   const seller = raw as Record<string, unknown>;
-  if (seller.acceptanceMode !== "APPROVAL" || seller.salesPlan !== "MANAGED_20" || seller.chargeMode !== "PLATFORM") {
+  if (seller.salesPlan !== plan || !isNihoPlatformApprovalSale(seller)) {
     throw new StoreConflictError("The booking is not a managed approval request.");
   }
   return seller as Record<string, unknown>;
@@ -72,7 +82,8 @@ function approvalSnapshot(row: DbRow): Record<string, unknown> {
 /** Admin-only request-to-book decisions. Stripe creation stays in the authenticated HTTP boundary. */
 export class ManagedBookingApprovalRepository {
   readonly #pool: Pool;
-  constructor(pool: Pool) { this.#pool = pool; }
+  readonly #plan: ManagedBookingApprovalPlan;
+  constructor(pool: Pool, plan: ManagedBookingApprovalPlan = "MANAGED_20") { this.#pool = pool; this.#plan = plan; }
 
   async listPending(actor: PublicationAdminDraftActor, page = 1, limit = 100): Promise<ManagedBookingApprovalPage> {
     assertStoreIdentifier(actor?.actorId, "actor.actorId");
@@ -87,10 +98,9 @@ export class ManagedBookingApprovalRepository {
          JOIN experience_products p ON p.provider_id=b.provider_id AND p.id=b.product_id
         WHERE g.approval_status IN ('PENDING','APPROVED') AND b.status='HOLD'
           AND b.hold_expires_at > clock_timestamp()
-          AND b.seller_snapshot->>'acceptanceMode'='APPROVAL'
-          AND b.seller_snapshot->>'salesPlan'='MANAGED_20'
+          AND ${approvalScopeSql("$3")}
         ORDER BY b.created_at,b.public_booking_id LIMIT $1 OFFSET $2`,
-      [limit + 1, (page - 1) * limit],
+      [limit + 1, (page - 1) * limit, this.#plan],
     );
     const requests = rows.rows.slice(0, limit).map((row): ManagedBookingApprovalRequest => {
       const occurrence = row.occurrence_snapshot as Record<string, unknown>;
@@ -113,7 +123,10 @@ export class ManagedBookingApprovalRepository {
 
   async approve(actor: PublicationAdminDraftActor, publicBookingId: string): Promise<ApprovedManagedBookingRequest> {
     assertStoreIdentifier(actor?.actorId, "actor.actorId"); requestId(publicBookingId);
-    const located = await this.#pool.query<DbRow>("SELECT provider_id FROM bookings WHERE public_booking_id=$1::uuid", [publicBookingId]);
+    const located = await this.#pool.query<DbRow>(
+      `SELECT b.provider_id FROM bookings b WHERE b.public_booking_id=$1::uuid AND ${approvalScopeSql("$2")}`,
+      [publicBookingId, this.#plan],
+    );
     if (!located.rows[0]) throw new StoreNotFoundError("approval request");
     const providerId = String(located.rows[0].provider_id);
     return withTransaction(this.#pool, async (client) => {
@@ -126,11 +139,11 @@ export class ManagedBookingApprovalRepository {
                 g.guest_email,g.checkout_session_ref,b.hold_expires_at > clock_timestamp() AS hold_active,
                 b.hold_expires_at > clock_timestamp() + interval '32 minutes' AS checkout_window_open
            FROM bookings b JOIN booking_guests g ON g.provider_id=b.provider_id AND g.booking_id=b.id
-          WHERE b.provider_id=$1 AND b.public_booking_id=$2::uuid FOR UPDATE OF b,g`,
-        [providerId, publicBookingId],
+          WHERE b.provider_id=$1 AND b.public_booking_id=$2::uuid AND ${approvalScopeSql("$3")} FOR UPDATE OF b,g`,
+        [providerId, publicBookingId, this.#plan],
       );
       const row = found.rows[0]; if (!row) throw new StoreNotFoundError("approval request");
-      const seller = approvalSnapshot(row);
+      const seller = approvalSnapshot(row, this.#plan);
       if (row.approval_status === "DECLINED") throw new StoreConflictError("The request was already declined.");
       if (row.approval_status !== "PENDING" && row.approval_status !== "APPROVED") throw new StoreConflictError("The request has no approval state.");
       if (row.status !== "HOLD" || row.hold_active !== true) throw new StoreConflictError("The request hold has expired.");
@@ -164,7 +177,10 @@ export class ManagedBookingApprovalRepository {
 
   async decline(actor: PublicationAdminDraftActor, publicBookingId: string): Promise<void> {
     assertStoreIdentifier(actor?.actorId, "actor.actorId"); requestId(publicBookingId);
-    const located = await this.#pool.query<DbRow>("SELECT provider_id FROM bookings WHERE public_booking_id=$1::uuid", [publicBookingId]);
+    const located = await this.#pool.query<DbRow>(
+      `SELECT b.provider_id FROM bookings b WHERE b.public_booking_id=$1::uuid AND ${approvalScopeSql("$2")}`,
+      [publicBookingId, this.#plan],
+    );
     if (!located.rows[0]) throw new StoreNotFoundError("approval request");
     const providerId = String(located.rows[0].provider_id);
     await withTransaction(this.#pool, async (client) => {
@@ -172,11 +188,11 @@ export class ManagedBookingApprovalRepository {
       const found = await client.query<DbRow>(
         `SELECT b.id,b.status,b.occurrence_id,b.seller_snapshot,g.approval_status,g.checkout_session_ref
            FROM bookings b JOIN booking_guests g ON g.provider_id=b.provider_id AND g.booking_id=b.id
-          WHERE b.provider_id=$1 AND b.public_booking_id=$2::uuid FOR UPDATE OF b,g`,
-        [providerId, publicBookingId],
+          WHERE b.provider_id=$1 AND b.public_booking_id=$2::uuid AND ${approvalScopeSql("$3")} FOR UPDATE OF b,g`,
+        [providerId, publicBookingId, this.#plan],
       );
       const row = found.rows[0]; if (!row) throw new StoreNotFoundError("approval request");
-      approvalSnapshot(row);
+      approvalSnapshot(row, this.#plan);
       if (row.approval_status !== "PENDING" || row.checkout_session_ref !== null) {
         throw new StoreConflictError("Only a pending request can be declined.");
       }

@@ -7,6 +7,7 @@ import {
 import { StoreConflictError, StoreNotFoundError, StoreValidationError } from "@niho-experience/experience-store";
 import { adminJson, adminMutationAllowed, isAdminHttp, loadAdminHttpSession } from "@/lib/admin/server";
 import { config } from "@/lib/config";
+import { platformAccountAcceptsCheckout } from "@/lib/experience/platform-checkout-readiness";
 import { guestBookingRepository, managedBookingApprovalRepository } from "@/lib/experience/store-server";
 import { readBoundedJson } from "@/lib/read-bounded-json";
 
@@ -17,8 +18,8 @@ const BODY_LIMIT = 4 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function enabled(): boolean {
-  return isAdminHttp() && config.guestBookingEnabled && config.managedSalesEnabled && config.managedSalesWebhooksEnabled
-    && !config.nihoSupportSalesEnabled;
+  return isAdminHttp() && config.guestBookingEnabled && config.managedSalesWebhooksEnabled
+    && (config.nihoSupportSalesEnabled || config.managedSalesEnabled);
 }
 
 function failure(error: unknown): Response {
@@ -34,7 +35,7 @@ async function boundary(request: Request, mutation: boolean) {
   const loaded = await loadAdminHttpSession();
   if (loaded.status !== "ok") return { ok: false as const, response: adminJson({ error: loaded.status === "error" ? "unavailable" : "unauthenticated" }, loaded.status === "error" ? 503 : 401) };
   if (mutation && !adminMutationAllowed(request)) return { ok: false as const, response: adminJson({ error: "forbidden" }, 403) };
-  const approvals = managedBookingApprovalRepository();
+  const approvals = managedBookingApprovalRepository(config.nihoSupportSalesEnabled ? "NIHO_SUPPORT_15" : "MANAGED_20");
   const bookings = guestBookingRepository();
   if (!approvals || !bookings) return { ok: false as const, response: adminJson({ error: "unavailable" }, 503) };
   return { ok: true as const, actor: { actorId: loaded.actor.id }, approvals, bookings };
@@ -75,12 +76,17 @@ export async function POST(request: Request): Promise<Response> {
     // same Admin action; Stripe's booking idempotency key returns the same Session.
     const approved = await current.approvals.approve(current.actor, body.publicBookingId);
     const key = process.env.EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY?.trim();
-    const accountId = process.env.EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID?.trim();
+    const accountId = config.nihoSupportSalesEnabled
+      ? config.nihoSupportPlatformAccountId
+      : process.env.EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID?.trim();
     if (!key || !accountId || approved.booking.sellerSnapshot.stripeConnectAccountRef !== accountId) {
       return adminJson({ error: "unavailable" }, 503);
     }
     const account = await retrievePlatformAccount({ expectedAccountId: accountId, platformStripeKey: key });
-    if (!account.chargesEnabled || !account.detailsSubmitted || account.country !== "JP" || account.defaultCurrency !== "JPY") {
+    if (!platformAccountAcceptsCheckout({
+      account, seller: approved.booking.sellerSnapshot, nihoSupportSalesEnabled: config.nihoSupportSalesEnabled,
+      nihoSupportPlatformAccountId: config.nihoSupportPlatformAccountId, platformStripeKey: key,
+    })) {
       return adminJson({ error: "unavailable" }, 503);
     }
     if (approved.checkoutSessionRef !== null) {

@@ -26,7 +26,7 @@ const BODY_LIMIT = 4 * 1024;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const PRODUCT_ID = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,255}$/;
 const INVALID_INPUT = { code: "INVALID_INPUT", status: 400 } as const;
-const PASS_THROUGH = new Set(["DIRECT_SELLER_REQUIRED", "PAYOUT_CONSENT_REQUIRED", "SELLER_DISCLOSURE_REQUIRED", "SELLER_MISMATCH", "PUBLIC_PROFILE_MISSING", "BOOKINGS_MUST_BE_STOPPED", "LEGACY_BOOKING_HOLD"]);
+const PASS_THROUGH = new Set(["DIRECT_SELLER_REQUIRED", "PAYOUT_CONSENT_REQUIRED", "SELLER_DISCLOSURE_REQUIRED", "SELLER_MISMATCH", "PUBLIC_PROFILE_MISSING", "BOOKINGS_MUST_BE_STOPPED", "LEGACY_BOOKING_HOLD", "APPROVAL_REQUESTS_PENDING"]);
 const error = (code: string, status: number) => noStoreJson({ error: { code } }, status);
 
 type Context = { params: Promise<{ productId: string }> };
