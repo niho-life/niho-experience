@@ -277,6 +277,16 @@ export function HostSidebar({ account, providers, nihoAppUrl, writePath, writerN
                   </li>
                 );
               })}
+              <li>
+                <Link
+                  href={withProvider(HOST_MENU_PATH, providerId)}
+                  aria-current={isHostNavActive(pathname, HOST_MENU_PATH) ? "page" : undefined}
+                  className={`flex h-10 items-center gap-2.5 rounded-[10px] px-2.5 font-bold ${isHostNavActive(pathname, HOST_MENU_PATH) ? "bg-sand text-ink" : "text-ink-soft hover:bg-sand/60 hover:text-ink"}`}
+                >
+                  <HostIcon name={NAV_ICONS[HOST_MENU_PATH]} className="size-[18px]" />
+                  <span>メニュー</span>
+                </Link>
+              </li>
               {writerItem}
             </ul>
           </nav>

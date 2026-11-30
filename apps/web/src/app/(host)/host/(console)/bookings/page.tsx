@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import type { ReactElement } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HostBookings, type HostBookingsProps } from "@/components/host/HostBookings";
 import { ASSIGNMENT_LOAD_FAILED_TEXT } from "@/host/assignments";
@@ -36,10 +37,12 @@ const UNAVAILABLE = {
 };
 
 /** Rollout gate while Experience booking reads are unavailable. */
-function BookingsUnavailable({ title = UNAVAILABLE.title, body = UNAVAILABLE.body }: { title?: string; body?: string }) {
+function BookingsUnavailable({ title = UNAVAILABLE.title, body = UNAVAILABLE.body, standaloneTranslateHref }: { title?: string; body?: string; standaloneTranslateHref?: string }) {
   return (
     <HostPageBody>
-      <PageHead title="予約" dock />
+      <PageHead title="予約" dock>
+        {standaloneTranslateHref ? <Link href={standaloneTranslateHref} aria-label="通訳" className="grid size-11 place-items-center rounded-full bg-[#f2f2ef] text-xs font-bold hover:bg-line">通訳</Link> : null}
+      </PageHead>
       <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
         <p className="font-extrabold">{title}</p>
         <p className="mt-1 text-ink-soft">{body}</p>
@@ -84,7 +87,7 @@ function AssignmentsFailed() {
 /**
  * 予約 with only bookings made on reservation sites (#194 PR B), for a product operator or while Experience bookings are unavailable. Read only.
  */
-function OtaOnlyBookings({ ota, providerDataId, linkProviderId, today, pageNotice, upcomingTodos }: { ota: NonNullable<OtaRows>; providerDataId: string; linkProviderId: string | null; today: string; pageNotice?: string; upcomingTodos?: readonly HomeTodo[] }) {
+function OtaOnlyBookings({ ota, providerDataId, linkProviderId, today, standaloneTranslateHref, pageNotice, upcomingTodos }: { ota: NonNullable<OtaRows>; providerDataId: string; linkProviderId: string | null; today: string; standaloneTranslateHref?: string; pageNotice?: string; upcomingTodos?: readonly HomeTodo[] }) {
   return (
     <HostBookings
       key={providerDataId}
@@ -98,6 +101,7 @@ function OtaOnlyBookings({ ota, providerDataId, linkProviderId, today, pageNotic
       supportHistoryEnabled={false}
       feeSummaryEnabled={false}
       translateEnabled={false}
+      standaloneTranslateHref={standaloneTranslateHref}
       ota={ota}
       upcomingTodos={upcomingTodos}
       pageNotice={pageNotice}
@@ -106,7 +110,7 @@ function OtaOnlyBookings({ ota, providerDataId, linkProviderId, today, pageNotic
 }
 
 function SiteBookings({ site, provider, linkProviderId, requested, ota, assignments, standaloneTranslateHref, ownerPublishedExperience, upcomingTodos, pageNotice }: { site: Exclude<HostSiteBookingsLoad, { status: "closed" }>; provider: HostProvider; linkProviderId: string | null; requested: string | null; ota: OtaRows; assignments: HostAssignmentsLoad; standaloneTranslateHref?: string; ownerPublishedExperience?: boolean | null; upcomingTodos?: HostBookingsProps["upcomingTodos"]; pageNotice?: string }) {
-  if (site.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={SITE_BOOKING_LOAD_FAILED_TEXT} />;
+  if (site.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={SITE_BOOKING_LOAD_FAILED_TEXT} standaloneTranslateHref={standaloneTranslateHref} />;
   if (site.requestedMissing && !ota?.bookings.some((booking) => booking.id === requested?.toLowerCase())) notFound();
   return (
     // Keyed by provider: another provider's bookings start from their own list.
@@ -188,7 +192,7 @@ export default async function HostBookingsPage({ searchParams }: { searchParams:
   const pageNotice = providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined;
   const upcomingTodos = [...(siteHome.status === "live" ? siteHome.todos : []), ...otaHome.todos];
   if (site.status === "live") return withNotice(notice, <SiteBookings site={site} provider={provider} linkProviderId={linkProviderId} requested={requested} ota={ota} assignments={assignments} standaloneTranslateHref={standaloneTranslateHref} ownerPublishedExperience={ownerPublishedExperience} upcomingTodos={upcomingTodos} pageNotice={pageNotice} />);
-  if (site.status === "closed" && ota && otaLoad.status === "live") return withNotice(notice, <OtaOnlyBookings ota={ota} providerDataId={provider.id} linkProviderId={linkProviderId} today={otaLoad.today} pageNotice={pageNotice} upcomingTodos={upcomingTodos} />);
-  if (site.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={SITE_BOOKING_LOAD_FAILED_TEXT} />;
-  return withNotice(otaFailed, <BookingsUnavailable />);
+  if (site.status === "closed" && ota && otaLoad.status === "live") return withNotice(notice, <OtaOnlyBookings ota={ota} providerDataId={provider.id} linkProviderId={linkProviderId} today={otaLoad.today} standaloneTranslateHref={standaloneTranslateHref} pageNotice={pageNotice} upcomingTodos={upcomingTodos} />);
+  if (site.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={SITE_BOOKING_LOAD_FAILED_TEXT} standaloneTranslateHref={standaloneTranslateHref} />;
+  return withNotice(otaFailed, <BookingsUnavailable standaloneTranslateHref={standaloneTranslateHref} />);
 }

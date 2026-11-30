@@ -20,6 +20,7 @@ export function isHostNavActive(location: string, href: string): boolean {
   const path = pathOf(location);
   const target = pathOf(href);
   if (isUnder(path, target)) return true;
+  if (target === HOST_MENU_PATH && MENU_SUB_SCREENS.some((screen) => isUnder(path, screen))) return true;
   if (target === HOST_SETTINGS_PATH) return SETTINGS_SUB_SCREENS.some((screen) => isUnder(path, screen));
   return false;
 }

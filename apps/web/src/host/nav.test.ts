@@ -89,8 +89,10 @@ describe("host navigation", () => {
     expect(selected("/host/bookings/session?providerId=sample-provider-kitchen&date=2026-10-22&start=18%3A00")).toEqual(["予約"]);
     expect(selected("/host/messages")).toEqual(["メッセージ"]);
     expect(selected("/host/messages/?providerId=sample-provider-kitchen&thread=th-3012")).toEqual(["メッセージ"]);
-    // Reviews and interpretation are detail screens without a desktop item.
+    // Reviews keep メニュー selected on desktop; interpretation stays under 予約 without a desktop item.
     expect(selected("/host/reviews?providerId=sample-provider-kitchen&experience=community-dinner#review-rv-5020")).toEqual([]);
+    expect(isHostNavActive("/host/reviews?providerId=sample-provider-kitchen", "/host/menu")).toBe(true);
+    expect(isHostNavActive("/host/menu?providerId=sample-provider-kitchen", "/host/menu")).toBe(true);
     expect(selected("/host/translate?providerId=sample-provider-kitchen")).toEqual([]);
     expect(selected("/host/messages-archive")).toEqual([]);
     expect(selected("/host/reviewsx")).toEqual([]);

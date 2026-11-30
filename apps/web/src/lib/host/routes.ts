@@ -80,7 +80,7 @@ export const HOST_SELLER_PATH = "/host/seller";
 export const HOST_PROFILE_PATH = "/host/profile";
 /** メッセージ (#106): owner/cohost console section. */
 export const HOST_MESSAGES_PATH = "/host/messages";
-/** レビュー (#108): a screen reached from the phone menu, not a desktop sidebar item. */
+/** レビュー (#108): an OWNER screen reached from メニュー. */
 export const HOST_REVIEWS_PATH = "/host/reviews";
 /** 予約に紐づかないOWNER専用の対面通訳。予約の下位画面で、下端タブは増やさない。 */
 export const HOST_TRANSLATE_PATH = "/host/translate";

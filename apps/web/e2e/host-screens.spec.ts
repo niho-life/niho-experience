@@ -68,7 +68,7 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
   const nav = menu(page);
   await expect(nav).toHaveCount(1);
   const phoneTabs = ["予約", "カレンダー", "体験", "メッセージ", "メニュー"];
-  const desktopLinks = ["体験", "カレンダー", "予約", "メッセージ", "売上", "設定", "記事"];
+  const desktopLinks = ["体験", "カレンダー", "予約", "メッセージ", "売上", "設定", "メニュー", "記事"];
   await expect(nav.getByRole("link")).toHaveText(isDesktop(testInfo.project.name) ? desktopLinks : phoneTabs);
   const viewport = page.viewportSize()!;
   const navBox = (await nav.boundingBox())!;
@@ -87,6 +87,7 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
     await expect(nav.getByRole("link", { name: "メンバー" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "メッセージ" })).toHaveAttribute("href", "/host/messages");
     await expect(nav.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("href", "/host/settings");
+    await expect(nav.getByRole("link", { name: "メニュー", exact: true })).toHaveAttribute("href", "/host/menu");
     await expect(banner.getByRole("link", { name: "体験サイトを見る" })).toHaveAttribute("href", "/experiences");
     await banner.locator("summary:visible", { hasText: "のアカウント" }).click();
     await expect(banner).toContainText("あなたのアカウント");
