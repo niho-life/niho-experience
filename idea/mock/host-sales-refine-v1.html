@@ -1,0 +1,819 @@
+<!doctype html>
+<!--
+  ホスト画面：売上のリファイン v1（#818 の基準モック。オーナー確認 2026-11-30）
+  - 名前・金額・日付はすべて合成。画面の文言と配置の参照に使い、コードは写さない。
+  - サイドバーとスマホのタブは #814 の案A（idea/mock/host-nav-settings-ia-v1.html）に合わせた。
+  - 作っていないもの：読込中・読込失敗、円以外の通貨、口座が複数ある場合、6か月より前の月への移動。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ホスト画面：売上のリファイン v1（モック）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --canvas:#fff; --sand:#f5f5f2; --ink:#1c1c1a; --ink-soft:#4b4b47; --muted:#6c6c67;
+  --line:#e8e8e4; --line-strong:#d4d4cf; --moss:#355e1f; --leaf:#b2d67c; --leaf-pale:#eef5e3;
+  --danger:#a8321e; --danger-pale:#fcece8; --warn:#7a4b00; --warn-pale:#fff3dc;
+  --shadow-card:0 1px 2px rgb(28 28 26 / .04),0 10px 30px rgb(28 28 26 / .08);
+  --sans:"Nunito","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--sans);color:var(--ink);background:#e7e7e3;font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.num{font-variant-numeric:tabular-nums}
+
+/* ---------- mock chrome (not part of the product) ---------- */
+.mockbar{position:sticky;top:0;z-index:200;display:flex;align-items:center;gap:8px;padding:10px 16px;background:#1c1c1a;color:#fff;overflow-x:auto}
+.mockbar strong{font-size:13px;font-weight:700;margin-right:8px;white-space:nowrap}
+.mockbar button{padding:6px 12px;border:1px solid #4a4a46;border-radius:999px;font-size:13px;color:#d6d6d1;white-space:nowrap}
+.mockbar button[aria-pressed="true"]{background:#fff;color:#1c1c1a;border-color:#fff}
+.stage{padding:20px 20px 48px;overflow:hidden}
+.screen[hidden]{display:none}
+.caption{max-width:1240px;margin:0 auto 14px;font-size:13.5px;color:var(--ink-soft)}
+.caption b{color:var(--ink)}
+.caption .tgl{margin-left:6px;padding:3px 10px;border:1px solid var(--line-strong);border-radius:999px;background:#fff;font-size:12.5px;font-weight:700}
+.caption .tgl[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+
+/* ---------- desktop window ---------- */
+.win{width:1240px;height:800px;background:#fff;border-radius:14px;box-shadow:0 24px 70px rgb(0 0 0 / .16);overflow:hidden;display:flex;flex-direction:column}
+.urlbar{flex:none;height:38px;display:flex;align-items:center;gap:7px;padding:0 14px;background:#f1f1ee;border-bottom:1px solid var(--line)}
+.urlbar i{width:11px;height:11px;border-radius:50%;background:#d8d8d3}
+.urlbar span{margin-left:14px;padding:3px 14px;border-radius:8px;background:#fff;font-size:12px;color:var(--muted)}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:232px minmax(0,1fr)}
+
+/* sidebar (#814 案A) */
+.sb{display:flex;flex-direction:column;min-height:0;padding:18px 12px 14px;border-right:1px solid var(--line)}
+.brand{display:flex;align-items:baseline;gap:6px;padding:4px 10px 16px;font-weight:800;font-size:17px;letter-spacing:-.01em}
+.brand small{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--sand);color:var(--ink-soft)}
+.av{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--leaf-pale);color:var(--moss);font-weight:800;font-size:13px}
+.av.me{background:#e9e4da;color:#5a4a2e}
+.hostsw{margin-bottom:14px;display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:12px}
+.hostsw .nm{flex:1;min-width:0;font-weight:700;font-size:13.5px;line-height:1.25}
+.nav{display:flex;flex-direction:column;gap:2px}
+.si{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:10px;font-weight:700;font-size:14.5px;color:var(--ink-soft);width:100%}
+.si:hover{background:rgb(245 245 242 / .7);color:var(--ink)}
+.si.on{background:var(--sand);color:var(--ink)}
+.si .cnt{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--ink);color:#fff;font-size:11.5px;font-weight:800;display:grid;place-items:center}
+.sep{height:1px;background:var(--line);margin:8px 10px}
+.sbfoot{margin-top:auto;padding-top:10px}
+.mebtn{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;margin-top:6px;padding:10px 10px 0;border-top:1px solid var(--line)}
+.mebtn .nm{flex:1;min-width:0;font-size:13px;font-weight:700;line-height:1.3}
+.mebtn .nm small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+
+/* main */
+.mainwrap{position:relative;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.main{flex:1;min-height:0;overflow:auto;padding:40px 56px 64px}
+.inner{max-width:980px;margin:0 auto}
+
+/* ================= 売上 (the proposal) ================= */
+.phead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.h1{font-size:30px;font-weight:800;letter-spacing:-.01em;line-height:1.25}
+.lnk{display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 12px;border-radius:999px;font-size:14px;font-weight:700;color:var(--ink-soft)}
+.lnk:hover{background:var(--sand);color:var(--ink)}
+.lnk svg.i{width:15px;height:15px}
+
+.banner{display:flex;align-items:center;gap:14px;margin-top:20px;padding:14px 16px 14px 18px;border-radius:16px;background:var(--warn-pale)}
+.banner .tx2{flex:1;font-size:14px;color:var(--ink-soft)}
+.banner .tx2 b{display:block;color:var(--warn);font-size:14.5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 16px;border-radius:10px;font-weight:700;font-size:14px;border:1px solid var(--line-strong);background:#fff;white-space:nowrap}
+.btn:hover{background:var(--sand)}
+.btn.pri{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.pri:hover{background:#000}
+.btn.wide{width:100%;height:46px;font-size:15px}
+
+.top{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:36px;margin-top:26px;align-items:start}
+.hl{font-size:15px;font-weight:700;color:var(--ink-soft)}
+.big{margin-top:2px;font-size:54px;line-height:1.08;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.eq{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-top:12px;font-size:14px;color:var(--muted)}
+.eq b{color:var(--ink-soft);font-weight:700;font-variant-numeric:tabular-nums}
+.eq i{font-style:normal;color:#b3b3ad}
+.cnt2{margin-top:2px;font-size:14px;color:var(--muted)}
+
+.chart{position:relative;display:flex;align-items:flex-end;gap:16px;height:168px;margin-top:22px;padding:0 2px 28px;border-bottom:1px solid var(--line)}
+.bar{position:relative;flex:1;max-width:72px;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;border-radius:10px}
+.bar:focus-visible{outline:2px solid var(--ink);outline-offset:4px}
+.bar .col{width:100%;border-radius:9px 9px 3px 3px;background:#e4e4df;transition:background .15s}
+.bar:hover .col{background:#cbcbc5}
+.bar[aria-pressed="true"] .col{background:var(--ink)}
+.bar .val{margin-bottom:6px;font-size:12.5px;font-weight:800;white-space:nowrap;font-variant-numeric:tabular-nums;visibility:hidden}
+.bar[aria-pressed="true"] .val{visibility:visible}
+.bar .mo{position:absolute;bottom:-25px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.bar[aria-pressed="true"] .mo{color:var(--ink);font-weight:800}
+
+.pay{padding:20px 20px 14px;border:1px solid var(--line);border-radius:20px;box-shadow:0 1px 2px rgb(28 28 26 / .05),0 6px 20px rgb(28 28 26 / .04)}
+.ct{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:800}
+.ct svg.i{width:20px;height:20px;color:var(--ink-soft)}
+.nx{margin-top:14px}
+.nx small{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+.nx b{display:block;font-size:30px;font-weight:800;line-height:1.2;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.nx span{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:13.5px;color:var(--ink-soft)}
+.kv{margin-top:14px;border-top:1px solid var(--line)}
+.kv div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+.kv dt{color:var(--ink-soft)}
+.kv dd{font-weight:800;font-variant-numeric:tabular-nums}
+.more{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 0 8px;font-weight:700;font-size:14px}
+.more:hover{text-decoration:underline;text-underline-offset:4px}
+.fine{display:flex;align-items:flex-start;gap:6px;margin-top:4px;font-size:12.5px;line-height:1.5;color:var(--muted)}
+.fine svg.i{width:15px;height:15px;margin-top:1px}
+.fine.hi{margin-top:8px;padding:10px 12px;border-radius:12px;background:var(--sand);font-size:13px;font-weight:700;color:var(--ink-soft)}
+
+.chip{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 9px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;flex:none}
+.chip.warn{background:var(--warn-pale);color:var(--warn)}
+.chip.off{background:var(--sand);color:var(--muted)}
+.chip.sup{background:#e8eefb;color:#2b4f9e}
+.chip.go{background:var(--leaf-pale);color:var(--moss)}
+
+.ledger{margin-top:44px}
+.lt{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:1px solid var(--line)}
+.tabs2{display:flex;gap:24px}
+.tabs2 button{position:relative;padding:8px 0 12px;font-weight:700;font-size:15.5px;color:var(--muted)}
+.tabs2 button:hover{color:var(--ink)}
+.tabs2 button[aria-selected="true"]{color:var(--ink)}
+.tabs2 button[aria-selected="true"]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;border-radius:2px;background:var(--ink)}
+.lt .rh{padding-bottom:12px;padding-right:30px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.dg{margin:22px 0 4px;font-size:13px;font-weight:700;color:var(--muted)}
+.tx{display:grid;grid-template-columns:46px minmax(0,1fr) auto 16px;align-items:center;gap:14px;width:calc(100% + 20px);min-height:70px;margin:0 -10px;padding:10px;border-radius:14px}
+button.tx:hover{background:var(--sand)}
+.tx.sel{background:var(--sand)}
+.th{display:grid;place-items:center;width:46px;height:46px;border-radius:13px}
+.th svg.i{width:23px;height:23px;stroke-width:1.6}
+.th.tea{background:#e5efd8;color:#3f6b22}
+.th.dinner{background:#f8e4d2;color:#8a4a1c}
+.th.walk{background:#dfeaf5;color:#2c5a85}
+.th.ref,.th.bank{background:var(--sand);color:var(--ink-soft)}
+.tt{min-width:0}
+.tt b{display:flex;align-items:center;gap:8px;min-width:0;font-size:15px;font-weight:800;line-height:1.35}
+.tt b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tt small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--muted)}
+.am{font-size:15.5px;font-weight:800;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.am.neg{color:var(--danger)}
+.am.zero{color:var(--muted)}
+.chev{color:#b3b3ad}
+.lfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.lfoot a{display:inline-flex;align-items:center;gap:5px;font-weight:700;color:var(--ink-soft)}
+.lfoot a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.lfoot svg.i{width:15px;height:15px}
+
+.empty{margin-top:22px;padding:42px 24px;border-radius:20px;background:var(--sand);text-align:center}
+.empty .ill{display:grid;place-items:center;width:64px;height:64px;margin:0 auto 14px;border-radius:50%;background:#fff;color:var(--moss)}
+.empty .ill svg.i{width:30px;height:30px}
+.empty b{display:block;font-size:17px}
+.empty p{margin-top:4px;font-size:14px;color:var(--ink-soft)}
+.empty .acts{display:flex;justify-content:center;flex-wrap:wrap;gap:10px;margin-top:18px}
+.zero-hero{margin-top:22px;padding:18px 0 0;border-top:1px solid var(--line);font-size:14px;color:var(--muted)}
+
+/* detail: PC drawer, phone sheet */
+.ddim{position:absolute;inset:0;z-index:20;background:rgb(28 28 26 / .18)}
+.drawer{position:absolute;top:0;right:0;bottom:0;z-index:21;width:430px;padding:20px 30px 30px;overflow:auto;background:#fff;box-shadow:-18px 0 50px rgb(0 0 0 / .14)}
+.ddim[hidden],.drawer[hidden]{display:none}
+.dx{display:grid;place-items:center;width:38px;height:38px;margin:0 0 8px -10px;border-radius:50%}
+.dx:hover{background:var(--sand)}
+.dhead .th{width:60px;height:60px;border-radius:16px}
+.dhead .th svg.i{width:30px;height:30px}
+.dhead h3{margin-top:14px;font-size:21px;font-weight:800;line-height:1.3}
+.dhead p{font-size:14.5px;color:var(--ink-soft)}
+.dhead .chip{margin-top:10px}
+.money{margin-top:22px;padding:4px 18px;border:1px solid var(--line);border-radius:16px}
+.money div{display:flex;justify-content:space-between;gap:12px;padding:11px 0;font-size:15px}
+.money div+div{border-top:1px solid var(--line)}
+.money dt{color:var(--ink-soft)}
+.money dd{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.money .tot dt{color:var(--ink);font-weight:800}
+.money .tot dd{font-size:18px;font-weight:800}
+.money .tot dd.neg{color:var(--danger)}
+.dl2{margin-top:18px}
+.dl2 div{display:grid;grid-template-columns:96px minmax(0,1fr);gap:12px;padding:8px 0;font-size:14px}
+.dl2 dt{color:var(--muted);font-weight:600}
+.dnote{display:flex;gap:10px;margin-top:18px;padding:13px 15px;border-radius:14px;background:var(--sand);font-size:13.5px;line-height:1.55;color:var(--ink-soft)}
+.dnote svg.i{margin-top:1px}
+.dnote.warn{background:var(--warn-pale);color:var(--warn)}
+.dacts{margin-top:22px}
+
+/* ---------- phones ---------- */
+.phones{display:flex;flex-wrap:nowrap;gap:36px;width:1302px}
+.phonecol{display:flex;flex-direction:column;align-items:center;gap:10px}
+.phonecol>p{font-size:13px;font-weight:700;color:var(--ink-soft)}
+.phone{position:relative;width:390px;height:812px;border:10px solid #1c1c1a;border-radius:48px;background:#fff;overflow:hidden;box-shadow:0 24px 60px rgb(0 0 0 / .18)}
+.pscroll{position:absolute;inset:0 0 84px;overflow:auto;padding:54px 20px 28px}
+.ptab{position:absolute;left:0;right:0;bottom:0;height:84px;display:grid;grid-template-columns:repeat(5,1fr);padding:8px 4px 22px;border-top:1px solid var(--line);background:#fff}
+.ptab a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--muted)}
+.ptab a svg.i{width:23px;height:23px}
+.ptab a.on{color:var(--ink);font-weight:800}
+.ptab a .d{position:absolute;top:2px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--danger);border:2px solid #fff}
+.pback{display:flex;align-items:center;gap:4px;margin:-8px 0 10px -6px;font-size:15px;font-weight:700;color:var(--ink-soft)}
+.pdim{position:absolute;inset:0;z-index:20;background:rgb(28 28 26 / .38)}
+.psheet{position:absolute;left:0;right:0;bottom:0;z-index:21;max-height:86%;overflow:auto;padding:10px 22px 34px;border-radius:26px 26px 0 0;background:#fff}
+.psheet .handle{width:40px;height:5px;margin:0 auto 6px;border-radius:9px;background:var(--line-strong)}
+.pdim[hidden],.psheet[hidden]{display:none}
+
+.narrow .h1{font-size:26px}
+.narrow .top{grid-template-columns:minmax(0,1fr);gap:24px;margin-top:12px}
+.narrow .big{font-size:44px}
+.narrow .eq{font-size:13px}
+.narrow .chart{gap:10px;height:150px;margin-top:18px}
+.narrow .pay{padding:18px 18px 12px}
+.narrow .nx b{font-size:26px}
+.narrow .ledger{margin-top:32px}
+.narrow .lt .rh{display:none}
+.narrow .tx{grid-template-columns:42px minmax(0,1fr) auto;gap:12px;min-height:66px}
+.narrow .tx>.chev{display:none}
+.narrow .th{width:42px;height:42px;border-radius:12px}
+.narrow .th svg.i{width:21px;height:21px}
+.narrow .tt b{font-size:14.5px}
+.narrow .tt small{font-size:12.5px}
+.narrow .am{font-size:15px}
+.narrow .empty{padding:32px 18px}
+.narrow .lfoot{flex-direction:column;align-items:flex-start}
+.narrow .dhead h3{font-size:19px}
+
+/* ---------- overview doc ---------- */
+.doc{max-width:1160px;margin:0 auto;padding:40px 44px 48px;background:#fff;border-radius:18px;box-shadow:0 18px 50px rgb(0 0 0 / .08)}
+.doc h1{font-size:28px;font-weight:800;line-height:1.3}
+.doc .sub{margin-top:8px;color:var(--ink-soft);max-width:860px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:24px}
+.stat{padding:18px 20px;border-radius:16px;background:var(--sand)}
+.stat small{display:block;font-size:13px;font-weight:700;color:var(--muted)}
+.stat b{display:block;margin-top:2px;font-size:26px;font-weight:800}
+.stat b s{color:var(--muted);font-weight:700;text-decoration-thickness:2px}
+.rules{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:14px}
+.rule{padding:18px;border:1px solid var(--line);border-radius:16px}
+.rule em{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--ink);color:#fff;font-style:normal;font-weight:800;font-size:13px}
+.rule b{display:block;margin-top:10px;font-size:15.5px;line-height:1.4}
+.rule p{margin-top:6px;font-size:13.5px;line-height:1.6;color:var(--ink-soft)}
+.doc h2{margin:38px 0 12px;font-size:19px;font-weight:800}
+.cmp{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+.mini{padding:16px;border:1px solid var(--line);border-radius:16px}
+.mini h3{margin-bottom:10px;font-size:14px;font-weight:800}
+.wb{margin-top:6px;padding:8px 10px;border-radius:9px;background:var(--sand);font-size:12px;line-height:1.5;color:var(--ink-soft)}
+.wb b{color:var(--ink)}
+.wb.txt{background:var(--danger-pale);color:var(--danger)}
+.wb.flag{border:1px dashed var(--line-strong);background:#fff;color:var(--muted)}
+.wb .nums{display:flex;gap:6px;margin-top:4px}
+.wb .nums span{flex:1;padding:4px 6px;border-radius:6px;background:#fff;font-weight:700;color:var(--ink)}
+.wa{display:grid;grid-template-columns:minmax(0,1fr) 130px;gap:8px}
+.wa .wb{background:var(--leaf-pale);color:var(--moss)}
+.wa .bigline{font-size:22px;font-weight:800;color:var(--ink);line-height:1.2}
+.wa .bars{display:flex;align-items:flex-end;gap:5px;height:44px;margin-top:6px}
+.wa .bars i{flex:1;border-radius:4px 4px 1px 1px;background:#cfdcbc}
+.wa .bars i.on{background:var(--moss)}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{padding:8px 10px;border-bottom:1px solid var(--line-strong);font-size:12px;font-weight:700;color:var(--muted);text-align:left}
+table.t td{padding:10px;border-bottom:1px solid var(--line);line-height:1.55;vertical-align:top}
+table.t td:first-child{font-weight:800}
+table.t td:nth-child(2){color:var(--muted)}
+.ask{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.ask div{padding:16px;border-radius:14px;background:var(--warn-pale);font-size:13.5px;color:var(--ink-soft)}
+.ask b{display:block;margin-bottom:4px;font-size:14.5px;color:var(--warn)}
+.memo{margin-top:10px;font-size:13.5px;color:var(--ink-soft)}
+.memo li{margin:4px 0 0 1.2em}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="bookings" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2.5v3M16 2.5v3M8 13.5h5M8 17h8"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2.5v3M16 2.5v3"/><circle cx="8" cy="13.5" r=".6"/><circle cx="12" cy="13.5" r=".6"/><circle cx="16" cy="13.5" r=".6"/><circle cx="8" cy="17" r=".6"/><circle cx="12" cy="17" r=".6"/></symbol>
+  <symbol id="experiences" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></symbol>
+  <symbol id="messages" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z"/></symbol>
+  <symbol id="sales" viewBox="0 0 24 24"><path d="M5 20V13M10 20V9M15 20v-5M20 20V5"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z"/></symbol>
+  <symbol id="article" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14.5 3v4.5H19M9 12h7M9 16h7"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="updown" viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="bank" viewBox="0 0 24 24"><path d="M3 9.5 12 4l9 5.5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18"/></symbol>
+  <symbol id="cup" viewBox="0 0 24 24"><path d="M5 9.5h11V14a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M9 3.5c-.8 1 .8 2 0 3M12.5 3.5c-.8 1 .8 2 0 3"/></symbol>
+  <symbol id="bowl" viewBox="0 0 24 24"><path d="M3.5 12h17a8.5 8.5 0 0 1-17 0Z"/><path d="M8.5 20.5h7M13 3.5l-2 8M18.5 4.5l-5 7"/></symbol>
+  <symbol id="walk" viewBox="0 0 24 24"><circle cx="13.5" cy="4.5" r="1.8"/><path d="m9.5 21 2.2-6.2 3 2.7V21"/><path d="m7.5 12.5 3.3-4.6 3.7 1.1 2.5 3.5"/><path d="m10.8 7.9-1.4 6.6"/></symbol>
+  <symbol id="refund" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.9" r=".7"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="seed" viewBox="0 0 24 24"><path d="M12 20.5V11"/><path d="M12 11C12 7 9 4.5 4.5 4.5 4.5 9 7.5 11 12 11Z"/><path d="M12 13.5c0-3.5 2.6-5.8 7.5-5.8 0 4-2.8 5.8-7.5 5.8Z"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.4 2.4 3.5 5.3 3.5 8.5s-1.1 6.1-3.5 8.5c-2.4-2.4-3.5-5.3-3.5-8.5s1.1-6.1 3.5-8.5Z"/></symbol>
+</svg>
+
+<template id="sidebar-tpl">
+  <aside class="sb">
+    <div class="brand">NIHO Travel <small>ホスト</small></div>
+    <div class="hostsw"><span class="av">台</span><span class="nm">鎌倉の台所</span><svg class="i" style="color:var(--muted)"><use href="#updown"/></svg></div>
+    <nav class="nav">
+      <a class="si" href="#"><svg class="i"><use href="#bookings"/></svg>予約<span class="cnt">2</span></a>
+      <a class="si" href="#"><svg class="i"><use href="#calendar"/></svg>カレンダー</a>
+      <a class="si" href="#"><svg class="i"><use href="#experiences"/></svg>体験</a>
+      <a class="si" href="#"><svg class="i"><use href="#messages"/></svg>メッセージ<span class="cnt">1</span></a>
+      <div class="sep"></div>
+      <a class="si on" href="#"><svg class="i"><use href="#sales"/></svg>売上</a>
+      <a class="si" href="#"><svg class="i"><use href="#star"/></svg>レビュー</a>
+      <a class="si" href="#"><svg class="i"><use href="#article"/></svg>記事</a>
+      <div class="sep"></div>
+      <a class="si" href="#"><svg class="i"><use href="#settings"/></svg>設定</a>
+    </nav>
+    <div class="sbfoot">
+      <a class="si" href="#"><svg class="i"><use href="#external"/></svg>体験サイトを見る</a>
+      <div class="mebtn"><span class="av me">山</span><span class="nm">山田 花子<small>アカウント</small></span><svg class="i" style="color:var(--muted)"><use href="#updown"/></svg></div>
+    </div>
+  </aside>
+</template>
+
+<template id="ptab-tpl">
+  <nav class="ptab">
+    <a href="#"><svg class="i"><use href="#bookings"/></svg>予約<i class="d"></i></a>
+    <a href="#"><svg class="i"><use href="#calendar"/></svg>カレンダー</a>
+    <a href="#"><svg class="i"><use href="#experiences"/></svg>体験</a>
+    <a href="#"><svg class="i"><use href="#messages"/></svg>メッセージ<i class="d"></i></a>
+    <a href="#" class="on"><svg class="i"><use href="#menu"/></svg>メニュー</a>
+  </nav>
+</template>
+
+<nav class="mockbar" aria-label="モックの画面">
+  <strong>売上 v1</strong>
+  <button data-screen="pc-sales" aria-pressed="true">PC：売上</button>
+  <button data-screen="pc-detail">PC：明細を開く</button>
+  <button data-screen="pc-empty">PC：予約のない月</button>
+  <button data-screen="phone">スマホ</button>
+  <button data-screen="doc">何を変えたか</button>
+</nav>
+
+<main class="stage">
+
+<section class="screen" id="pc-sales">
+  <p class="caption"><b>受取額を 1 つ大きく</b>出し、月は棒グラフで切り替える。右に口座への入金、下に予約ごとの明細。本文の説明文はなくした。棒・行・タブ・「入金の履歴」は押せます。
+    <button class="tgl" data-warn aria-pressed="false">受取口座が使えないとき</button></p>
+  <div class="win">
+    <div class="urlbar"><i></i><i></i><i></i><span>travel.niho.life/host/sales</span></div>
+    <div class="app" data-sidebar>
+      <div class="mainwrap" data-mount="pc" data-scenario="main"></div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="pc-detail" hidden>
+  <p class="caption">明細の行を押すと右から開く。<b>1 件の内訳（支払い − 手数料 ＝ 受取額）と受け取り方</b>だけを出し、注意は必要な行にだけ出す。</p>
+  <div class="win">
+    <div class="urlbar"><i></i><i></i><i></i><span>travel.niho.life/host/sales</span></div>
+    <div class="app" data-sidebar>
+      <div class="mainwrap" data-mount="pc" data-scenario="main" data-open="n-liam"></div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="pc-empty" hidden>
+  <p class="caption">今の本番と同じ状況（このサイトの売上は 0、口座には NIHO で売った分がある）。<b>「¥0 なのに入金予定は大きい」</b>が、入金カードの 1 行で説明される。</p>
+  <div class="win">
+    <div class="urlbar"><i></i><i></i><i></i><span>travel.niho.life/host/sales</span></div>
+    <div class="app" data-sidebar>
+      <div class="mainwrap" data-mount="pc" data-scenario="fresh"></div>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="phone" hidden>
+  <div class="phones">
+    <div class="phonecol">
+      <div class="phone" data-mount="phone" data-scenario="main"></div>
+      <p>売上（メニュー › 売上）</p>
+    </div>
+    <div class="phonecol">
+      <div class="phone" data-mount="phone" data-scenario="main" data-open="r-oliver" data-scroll="560"></div>
+      <p>明細を開く（下から出るシート）</p>
+    </div>
+    <div class="phonecol">
+      <div class="phone" data-mount="phone" data-scenario="fresh"></div>
+      <p>予約のない月</p>
+    </div>
+  </div>
+</section>
+
+<section class="screen" id="doc" hidden>
+  <div class="doc">
+    <h1>売上：何を変えたか</h1>
+    <p class="sub">ホストが売上の画面で知りたいのは「今月いくら手元に残るか」「いつ口座に入るか」「どの予約の分か」の 3 つ。今の画面は、その答えより先に「このサイトの分だけです」「Stripe の口座とは一致しません」などの断り書きが並び、同じ大きさの数字が 6 つ、箱が 5〜8 個ある。Airbnb の収益画面のように、大きな数字 1 つ・棒グラフ・明細の 3 段にまとめた。</p>
+
+    <div class="stats">
+      <div class="stat"><small>本文の説明文</small><b><s>6 段落</s> → 1 行</b></div>
+      <div class="stat"><small>同じ大きさの数字</small><b><s>6 つ</s> → 大 1 つ＋入金 1 つ</b></div>
+      <div class="stat"><small>箱（パネル）</small><b><s>5〜8 個</s> → 2 個＋明細</b></div>
+    </div>
+
+    <div class="rules">
+      <div class="rule"><em>1</em><b>数字は受取額を 1 つ</b><p>手元に残る額を大きく出し、売上・手数料・返金はその下の 1 行の式にする。式が説明の代わりになる。</p></div>
+      <div class="rule"><em>2</em><b>「稼いだ額」と「口座への入金」を左右に分ける</b><p>Stripe の入金は右のカードへ。NIHO で売った分も入ることは、そのカードの中に 1 行だけ書く。</p></div>
+      <div class="rule"><em>3</em><b>明細は予約ごと、金額は受取額</b><p>行の金額を足すと上の受取額になる。状態のラベルは、確認待ち・返金中など普通でない行にだけ付ける。</p></div>
+      <div class="rule"><em>4</em><b>販売方法ごとに箱を足さない</b><p>NIHO サポートや完全代行で受けた予約も、同じ明細の 1 行＋小さなラベル。受け取り方の違いは行の詳細に書く。</p></div>
+    </div>
+
+    <h2>今と提案</h2>
+    <div class="cmp">
+      <div class="mini">
+        <h3>今（上から順に）</h3>
+        <div class="wb txt">「このサイトで受けた予約の売上です。無料予約は…NIHO で販売している体験の売上は含みません。」</div>
+        <div class="wb"><div class="nums"><span>売上 ¥0</span><span>手数料 ¥0</span><span>返金 ¥0</span><span>受取額 ¥0</span></div><div class="wb txt" style="margin-top:6px">「受取額は、売上から…Stripe で確認できます。」</div></div>
+        <div class="wb">明細（日付・内容・補足・金額・状態のラベル）</div>
+        <div class="wb"><b>Experience予約の決済費用精算</b><div class="wb txt" style="margin-top:6px">「合計手数料の見込と、Stripeの実取引費用・返金状況を照合した結果です…」</div></div>
+        <div class="wb"><b>この口座への入金</b><div class="wb txt" style="margin-top:6px">「Stripe の口座に入る入金です。…一致しません。」</div><div class="nums"><span>入金予定 ¥…</span><span>入金済み ¥0</span></div><div class="wb txt" style="margin-top:6px">「入金予定は、Stripe の残高と…」</div></div>
+        <div class="wb flag">設定しだいで、さらに「NIHO からの送金」「NIHOサポートの月次報酬」「事務局からの報酬振込」の箱が並ぶ</div>
+      </div>
+      <div class="mini">
+        <h3>提案</h3>
+        <div class="wa">
+          <div class="wb"><small>11月の受取額</small><div class="bigline">¥122,700</div><small>売上 − 手数料 − 返金</small><div class="bars"><i style="height:20%"></i><i style="height:50%"></i><i style="height:38%"></i><i style="height:65%"></i><i class="on" style="height:100%"></i></div></div>
+          <div class="wb"><small>口座への入金</small><div style="font-weight:800;color:var(--ink)">次 ¥46,800</div><small>12/2 着金予定</small><br><small>NIHO で売った分も入る（1 行）</small></div>
+        </div>
+        <div class="wb" style="margin-top:8px"><b>予約ごと ｜ 入金</b>（タブ）<br>日付でまとめた行。金額は受取額。押すと詳細。</div>
+        <div class="wb" style="background:#fff;border:1px dashed var(--line-strong);color:var(--muted)">決済費用の照合は Admin に残し、ホストには出さない（要判断）</div>
+      </div>
+    </div>
+
+    <h2>今の要素の行き先</h2>
+    <table class="t">
+      <thead><tr><th style="width:250px">今の要素</th><th style="width:300px">今の出し方</th><th>提案</th></tr></thead>
+      <tbody>
+        <tr><td>冒頭の範囲の説明</td><td>本文の最初の段落</td><td>なくす。NIHO 販売分との違いは、入金カードの 1 行（ⓘ）だけで伝える</td></tr>
+        <tr><td>月の切り替え ‹ 2026年11月 ›</td><td>見出しの右</td><td>棒グラフの棒を押す（月ごとの受取額が並ぶので、比べながら選べる）。6 か月より前は棒グラフを横に送る</td></tr>
+        <tr><td>売上・手数料・返金・受取額</td><td>同じ大きさの数字 4 つ＋注記</td><td>受取額だけ大きく。残りは「売上 ¥… − 手数料 ¥… − 返金 ¥…」の 1 行。返金 0 の月は返金を出さない</td></tr>
+        <tr><td>明細</td><td>日付・内容・補足・支払額・状態のラベル（全行）</td><td>日付の見出しでまとめ、行は「体験名／ゲスト・人数・開催日／受取額」。ラベルは確認待ち・返金中・取り消し・無料・NIHOサポートだけ。押すと内訳</td></tr>
+        <tr><td>Stripe で入金の明細を見る</td><td>数字の右の小さなリンク</td><td>「入金」タブの下と、明細の詳細に置く</td></tr>
+        <tr><td>この口座への入金</td><td>見出し＋説明＋数字 2 つ＋注記＋明細</td><td>右の入金カード（次の入金・このあと入金・入金済み）＋「入金」タブ</td></tr>
+        <tr><td>Experience予約の決済費用精算</td><td>見出し＋説明（0 件でも出る）</td><td>ホストの画面からは外す（要判断）。受取額が後から変わる行にだけ、詳細で「精算中」と出す</td></tr>
+        <tr><td>NIHO からの送金／月次報酬／事務局振込</td><td>設定しだいで箱が増える</td><td>同じ明細の 1 行＋ラベル。「体験のあと NIHO から送金・12月15日予定」は詳細に</td></tr>
+        <tr><td>口座の準備ができていない</td><td>数字の上の黄色い帯</td><td>そのまま（帯 1 本＋「口座を設定」）。文言を短くする</td></tr>
+      </tbody>
+    </table>
+
+    <h2>決めてほしいこと</h2>
+    <div class="ask">
+      <div><b>① 行の金額は受取額でよいか</b>今は支払額（ゲストが払った額）。受取額にすると、行を足した額が上の大きな数字と一致する。支払額は詳細で見られる。</div>
+      <div><b>② 決済費用の精算をホストから外すか</b>実費の照合・補填は NIHO の作業で、ホストの受取額は変わらない前提。変わる場合だけ行の詳細に出す。</div>
+      <div><b>③ サポート・完全代行も 1 つの明細に混ぜるか</b>読み取り元が別なので、実装では 1 つの一覧にまとめる読み取りが要る。分けたままなら、明細のタブを 1 つ増やす。</div>
+    </div>
+
+    <h2>実装メモ</h2>
+    <ul class="memo">
+      <li>棒グラフには直近 6 か月の月ごとの受取額が要る。今は 1 か月ずつ読んでいるので、月ごとの合計を 1 回で読む口を足す。</li>
+      <li>行の受取額は台帳の <code>providerAmount</code> をそのまま使える。手数料を確認できない行は「—」とし、上の大きな数字も「—」＋詳細で理由を出す（今と同じ扱い）。</li>
+      <li>入金カードは今の Stripe の読み取り（残高・送金中・入金済み）で足りる。「次の入金」は送金中のうち着金がいちばん近いもの。</li>
+      <li>日英：ホスト画面は日本語のみ。公開ページは変えない。</li>
+    </ul>
+  </div>
+</section>
+
+</main>
+
+<script>
+/* ---------------- synthetic data (nothing here is real) ---------------- */
+const TODAY = '2026-11-30';
+const P = {
+  tea:    { name: 'Kamakura tea time',         cls: 'tea',    icon: 'cup'  },
+  dinner: { name: 'Kamakura Community Dinner', cls: 'dinner', icon: 'bowl' },
+  walk:   { name: 'Kamakura morning walk',     cls: 'walk',   icon: 'walk' },
+};
+// pay: gross, fee (NIHO), net = gross - fee. refund: gross < 0, feeBack, net = gross + feeBack.
+const pay = (id, date, p, guest, n, session, gross, extra = {}) => {
+  const rate = extra.support ? 0.15 : 0.10;
+  const fee = Math.round(gross * rate);
+  return { id, kind: 'pay', date, p, guest, n, session, gross, fee, rate, net: gross - fee, ...extra };
+};
+const refund = (id, date, p, guest, gross, feeBack, extra = {}) => ({ id, kind: 'refund', date, p, guest, gross, feeBack, net: gross + feeBack, ...extra });
+const free = (id, date, p, guest, n, session) => ({ id, kind: 'free', date, p, guest, n, session, gross: 0, fee: 0, net: 0 });
+
+const SC = {
+  main: {
+    first: '2026-07', current: '2026-11',
+    months: {
+      '2026-07': { rows: [
+        pay('j1', '2026-07-24', 'tea', 'Isabella Moore', 2, '2026-08-01 14:00', 12000),
+        pay('j2', '2026-07-12', 'tea', 'James Taylor', 1, '2026-07-19 10:00', 6000),
+      ], payouts: { paid: [['2026-07-28', 24000]] } },
+      '2026-08': { rows: [
+        pay('a1', '2026-08-22', 'dinner', 'Lena Fischer', 2, '2026-08-29 18:00', 30000),
+        pay('a2', '2026-08-15', 'tea', 'Daniel Kim', 2, '2026-08-22 14:00', 12000),
+        pay('a3', '2026-08-03', 'tea', 'Sara Nilsson', 1, '2026-08-09 10:00', 6000),
+      ], payouts: { paid: [['2026-08-26', 45600], ['2026-08-12', 31000]] } },
+      '2026-09': { rows: [
+        pay('s1', '2026-09-30', 'tea', 'Ava Johnson', 1, '2026-10-03 10:00', 6000),
+        pay('s2', '2026-09-20', 'dinner', 'Noah Schmidt', 2, '2026-09-26 18:00', 30000),
+      ], payouts: { paid: [['2026-09-25', 27000], ['2026-09-11', 31400]] } },
+      '2026-10': { rows: [
+        pay('o1', '2026-10-18', 'tea', 'Mateo García', 2, '2026-10-25 14:00', 12000),
+        pay('o2', '2026-10-16', 'dinner', 'Sofia Rossi', 3, '2026-10-31 18:00', 45000),
+        refund('o3', '2026-10-14', 'dinner', 'Hannah Kim', -30000, 3000, { full: true, state: 'refunded' }),
+        pay('o4', '2026-10-12', 'dinner', 'Hannah Kim', 2, '2026-10-24 18:00', 30000, { state: 'cancelled', refundedOn: '2026-10-14' }),
+        refund('o5', '2026-10-10', 'tea', 'Lucas Martin', -5000, 500, { full: false, state: 'refunding', estimate: true }),
+        pay('o6', '2026-10-08', 'tea', 'Lucas Martin', 2, '2026-10-19 14:00', 12000),
+        pay('o7', '2026-10-05', 'tea', 'Emma Wilson', 1, '2026-10-11 10:00', 6000, { state: 'review' }),
+      ], payouts: { paid: [['2026-10-23', 38000], ['2026-10-09', 52300]] } },
+      '2026-11': { rows: [
+        pay('n-chloe', '2026-11-28', 'tea', 'Chloé Dubois', 2, '2026-12-06 14:00', 12000),
+        pay('n-liam', '2026-11-26', 'dinner', "Liam O'Connor", 4, '2026-12-05 18:00', 60000),
+        free('n-marta', '2026-11-22', 'walk', 'Marta Silva', 2, '2026-11-29 08:00'),
+        pay('n-mia', '2026-11-20', 'tea', 'Mia Becker', 1, '2026-11-23 10:00', 6000),
+        pay('n-grace', '2026-11-18', 'dinner', 'Grace Lee', 2, '2026-11-28 18:00', 30000, { support: { due: '2026-12-15' } }),
+        refund('r-oliver', '2026-11-15', 'dinner', 'Oliver Brown', -30000, 3000, { full: true, state: 'refunded' }),
+        pay('n-oliver', '2026-11-09', 'dinner', 'Oliver Brown', 2, '2026-11-21 18:00', 30000, { state: 'cancelled', refundedOn: '2026-11-15' }),
+        pay('n-ethan', '2026-11-05', 'dinner', 'Ethan Clarke', 2, '2026-11-14 18:00', 30000),
+      ], payouts: { transit: [['2026-12-02', 46800]], balance: 42500, paid: [['2026-11-25', 61200], ['2026-11-11', 18100]] } },
+    },
+  },
+  fresh: {
+    first: '2026-11', current: '2026-11',
+    months: {
+      '2026-11': { rows: [], payouts: { transit: [], balance: 540000, paid: [] } },
+    },
+  },
+};
+
+/* ---------------- formatting ---------------- */
+const DOW = '日月火水木金土';
+const yen = (n) => (n < 0 ? '−' : '') + '¥' + Math.abs(n).toLocaleString('ja-JP');
+const ymd = (s) => { const [y, m, d] = s.slice(0, 10).split('-').map(Number); return { y, m, d, w: DOW[new Date(y, m - 1, d).getDay()] }; };
+const dayLabel = (s) => { const { m, d, w } = ymd(s); return `${m}月${d}日（${w}）`; };
+const shortDay = (s) => { const { m, d } = ymd(s); return `${m}/${d}`; };
+const monthOf = (key) => Number(key.slice(5, 7));
+const icon = (id, style = '') => `<svg class="i"${style ? ` style="${style}"` : ''}><use href="#${id}"/></svg>`;
+const monthKeys = (sc) => Object.keys(sc.months).sort();
+
+function sums(rows) {
+  const s = { sales: 0, fee: 0, refunds: 0, net: 0, payments: 0, free: 0 };
+  for (const r of rows) {
+    if (r.kind === 'pay') { s.sales += r.gross; s.fee += r.fee; s.payments += 1; }
+    else if (r.kind === 'refund') { s.refunds += -r.gross; s.fee -= r.feeBack; }
+    else if (r.kind === 'free') s.free += 1;
+    s.net += r.net;
+  }
+  return s;
+}
+
+function chipOf(r) {
+  if (r.kind === 'free') return '<span class="chip off">無料</span>';
+  if (r.state === 'review') return '<span class="chip warn">確認待ち</span>';
+  if (r.state === 'refunding') return '<span class="chip warn">返金中</span>';
+  if (r.state === 'refunded') return '<span class="chip off">返金済み</span>';
+  if (r.state === 'cancelled') return '<span class="chip off">取り消し</span>';
+  if (r.support) return '<span class="chip sup">NIHOサポート</span>';
+  return '';
+}
+function thumb(r) {
+  if (r.kind === 'refund') return `<span class="th ref">${icon('refund')}</span>`;
+  const p = P[r.p];
+  return `<span class="th ${p.cls}">${icon(p.icon)}</span>`;
+}
+function titleOf(r) { return r.kind === 'refund' ? '返金' : P[r.p].name; }
+function subOf(r) {
+  if (r.kind === 'refund') return `${r.guest} · ${P[r.p].name} · ${r.full ? '全額' : '一部'}`;
+  const [d, t] = r.session.split(' ');
+  return `${r.guest} · ${r.n}名 · ${shortDay(d)} ${t}の回`;
+}
+const amClass = (n) => (n < 0 ? 'am neg' : n === 0 ? 'am zero' : 'am');
+
+/* ---------------- views ---------------- */
+function heroHTML(st) {
+  const sc = SC[st.sc]; const m = sc.months[st.month]; const s = sums(m.rows);
+  const label = `${monthOf(st.month)}月の受取額`;
+  const parts = [];
+  if (s.payments) {
+    parts.push(`<span>売上 <b>${yen(s.sales)}</b></span>`);
+    parts.push(`<i>−</i><span>手数料 <b>${yen(s.fee)}</b></span>`);
+    if (s.refunds) parts.push(`<i>−</i><span>返金 <b>${yen(s.refunds)}</b></span>`);
+  }
+  const counts = [s.payments ? `支払い ${s.payments}件` : '', s.free ? `無料予約 ${s.free}件` : ''].filter(Boolean).join(' · ');
+  const keys = monthKeys(sc);
+  const nets = keys.map((k) => sums(sc.months[k].rows).net);
+  const max = Math.max(...nets, 1);
+  const chart = keys.length > 1 || nets[0] > 0 ? `
+    <div class="chart" role="group" aria-label="月ごとの受取額">
+      ${keys.map((k, i) => `<button class="bar" data-month="${k}" aria-pressed="${k === st.month}" aria-label="${monthOf(k)}月 ${yen(nets[i])}">
+        <span class="val">${yen(nets[i])}</span>
+        <span class="col" style="height:${Math.max(4, Math.round((nets[i] / max) * (st.narrow ? 92 : 110)))}px"></span>
+        <span class="mo">${monthOf(k)}月</span>
+      </button>`).join('')}
+    </div>` : '';
+  return `<section class="hero" aria-label="${label}">
+    <p class="hl">${label}</p>
+    <p class="big">${yen(s.net)}</p>
+    ${parts.length ? `<p class="eq">${parts.join('')}</p>` : ''}
+    ${counts ? `<p class="cnt2">${counts}</p>` : `<p class="cnt2">${monthOf(st.month)}月はまだ予約がありません</p>`}
+    ${chart}
+  </section>`;
+}
+
+function payCardHTML(st) {
+  const sc = SC[st.sc]; const m = sc.months[st.month]; const po = m.payouts;
+  const isCurrent = st.month === sc.current;
+  const paid = (po.paid || []).reduce((a, [, v]) => a + v, 0);
+  const transit = isCurrent ? (po.transit || []) : [];
+  const balance = isCurrent ? (po.balance || 0) : 0;
+  let nx = '';
+  const kv = [];
+  if (transit.length) {
+    const [d, v] = [...transit].sort((a, b) => a[0].localeCompare(b[0]))[0];
+    nx = `<div class="nx"><small>次の入金</small><b>${yen(v)}</b><span>${icon('clock', 'width:15px;height:15px')}${dayLabel(d)}に着金予定</span></div>`;
+    if (balance) kv.push(['このあと入金（Stripe 残高）', yen(balance)]);
+    kv.push([`${monthOf(st.month)}月に入金済み`, yen(paid)]);
+  } else if (balance) {
+    nx = `<div class="nx"><small>このあと入金</small><b>${yen(balance)}</b><span>Stripe の残高。入金日は Stripe が決めます</span></div>`;
+    kv.push([`${monthOf(st.month)}月に入金済み`, yen(paid)]);
+  } else {
+    nx = `<div class="nx"><small>${monthOf(st.month)}月に入金済み</small><b>${yen(paid)}</b><span>${(po.paid || []).length}回</span></div>`;
+  }
+  return `<section class="pay" aria-label="口座への入金">
+    <h2 class="ct">${icon('bank')}口座への入金</h2>
+    ${nx}
+    ${kv.length ? `<dl class="kv">${kv.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
+    <button class="more" data-tab="payouts">入金の履歴${icon('right', 'width:16px;height:16px')}</button>
+    <p class="fine${sums(m.rows).net === 0 && (balance || transit.length) ? ' hi' : ''}">${icon('info')}NIHO で販売した体験の分も、この口座に入ります</p>
+  </section>`;
+}
+
+function rowsHTML(st) {
+  const m = SC[st.sc].months[st.month];
+  if (!m.rows.length) {
+    return `<div class="empty"><span class="ill">${icon('seed')}</span><b>予約が入ると、ここに 1 件ずつ並びます</b>
+      <p>開催日を増やすと、予約を受けやすくなります。</p>
+      <div class="acts"><a class="btn pri" href="#">${icon('calendar', 'width:16px;height:16px')}開催日を追加</a><a class="btn" href="#">${icon('globe', 'width:16px;height:16px')}体験ページを見る</a></div></div>`;
+  }
+  const byDay = {};
+  for (const r of m.rows) (byDay[r.date] ||= []).push(r);
+  return Object.keys(byDay).sort().reverse().map((d) => `
+    <h3 class="dg">${dayLabel(d)}</h3>
+    ${byDay[d].map((r) => `<button class="tx${st.open === r.id ? ' sel' : ''}" data-row="${r.id}">
+      ${thumb(r)}
+      <span class="tt"><b><span>${titleOf(r)}</span>${chipOf(r)}</b><small>${subOf(r)}</small></span>
+      <span class="${amClass(r.net)}">${yen(r.net)}</span>
+      ${icon('right', 'width:16px;height:16px').replace('class="i"', 'class="i chev"')}
+    </button>`).join('')}`).join('');
+}
+
+function payoutsHTML(st) {
+  const sc = SC[st.sc]; const m = sc.months[st.month]; const po = m.payouts;
+  const isCurrent = st.month === sc.current;
+  const items = [
+    ...(isCurrent ? (po.transit || []).map(([d, v]) => ({ d, v, chip: '<span class="chip warn">送金中</span>' })) : []),
+    ...(po.paid || []).map(([d, v]) => ({ d, v, chip: '' })),
+  ].sort((a, b) => b.d.localeCompare(a.d));
+  const list = items.length
+    ? items.map((it) => `<h3 class="dg">${dayLabel(it.d)}</h3>
+      <div class="tx"><span class="th bank">${icon('bank')}</span><span class="tt"><b><span>口座入金</span>${it.chip}</b><small>Stripe から受取口座へ</small></span><span class="am">${yen(it.v)}</span><span></span></div>`).join('')
+    : `<div class="empty"><span class="ill">${icon('bank')}</span><b>${monthOf(st.month)}月の口座への入金はありません</b><p>Stripe の残高は、入金のスケジュールどおりに送られます。</p></div>`;
+  return `${list}
+    <div class="lfoot"><span>NIHO で販売した体験の分も含みます</span><a href="#">Stripe で入金の詳細を見る${icon('external')}</a></div>`;
+}
+
+function salesHTML(st) {
+  const sc = SC[st.sc];
+  const m = sc.months[st.month];
+  const banner = st.warn ? `<div class="banner"><div class="tx2"><b>受取口座がまだ使えません</b>口座を設定すると、売上が入金されるようになります。</div><a class="btn" href="#">口座を設定</a></div>` : '';
+  const showTabs = m.rows.length || (m.payouts.paid || []).length || (m.payouts.transit || []).length;
+  return `
+    ${st.narrow ? `<a class="pback" href="#">${icon('left', 'width:22px;height:22px')}メニュー</a>` : ''}
+    <div class="phead"><h1 class="h1">売上</h1>${st.narrow ? '' : `<a class="lnk" href="#">${icon('info')}売上と入金のしくみ</a>`}</div>
+    ${banner}
+    <div class="top">${heroHTML(st)}${payCardHTML(st)}</div>
+    <section class="ledger" aria-label="明細">
+      ${showTabs ? `<div class="lt"><div class="tabs2" role="tablist">
+        <button role="tab" data-tab="rows" aria-selected="${st.tab === 'rows'}">予約ごと</button>
+        <button role="tab" data-tab="payouts" aria-selected="${st.tab === 'payouts'}">入金</button>
+      </div>${st.tab === 'rows' ? '<span class="rh">受取額</span>' : ''}</div>` : ''}
+      ${st.tab === 'rows' ? rowsHTML(st) : payoutsHTML(st)}
+    </section>`;
+}
+
+function findRow(st, id) {
+  for (const m of Object.values(SC[st.sc].months)) { const r = m.rows.find((x) => x.id === id); if (r) return r; }
+  return null;
+}
+
+function detailHTML(r) {
+  const p = P[r.p];
+  let money = []; let note = ''; let how = '';
+  if (r.kind === 'pay') {
+    money = [['お支払い', yen(r.gross)], [`NIHO の手数料（${Math.round(r.rate * 100)}%）`, yen(-r.fee)]];
+    how = r.support ? `体験のあと NIHO から受取口座へ送金（${dayLabel(r.support.due)}予定）` : 'Stripe の入金スケジュールで、受取口座へ';
+    if (r.state === 'review') note = `<div class="dnote warn">${icon('info')}<span>お支払いが予約の期限を過ぎてから届いたため、NIHO が確認しています。席はまだ確保していません。</span></div>`;
+    if (r.state === 'cancelled') note = `<div class="dnote">${icon('info')}<span>この予約は取り消され、${dayLabel(r.refundedOn)}に全額返金しました。返金の行で差し引いています。</span></div>`;
+  } else if (r.kind === 'refund') {
+    money = [['返金した額', yen(r.gross)], ['戻った NIHO の手数料', '+' + yen(r.feeBack)]];
+    how = '受取額から差し引き';
+    if (r.estimate) note = `<div class="dnote">${icon('info')}<span>一部返金の手数料の戻りは見込みです。Stripe の計算と 1 円ずれることがあります。</span></div>`;
+    if (r.state === 'refunding') note += `<div class="dnote warn">${icon('clock')}<span>Stripe が返金を処理しています。ゲストへの返金が終わると「返金済み」になります。</span></div>`;
+  } else {
+    money = [['お支払い', 'なし'], ['NIHO の手数料', 'なし']];
+    how = '無料予約のため、お金の動きはありません';
+  }
+  const [d, t] = (r.session || ' ').split(' ');
+  const facts = [
+    ['ゲスト', r.kind === 'refund' ? r.guest : `${r.guest} · ${r.n}名`],
+    ...(r.session ? [['開催', `${dayLabel(d)} ${t}`]] : [['体験', p.name]]),
+    [r.kind === 'refund' ? '返金日' : '受付日', dayLabel(r.date)],
+    ['受け取り', how],
+  ];
+  return `
+    <div class="dhead">${thumb(r).replace('class="th', 'class="th')}
+      <h3>${r.kind === 'refund' ? `返金 · ${r.full ? '全額' : '一部'}` : p.name}</h3>
+      <p>${r.kind === 'refund' ? p.name : `${r.guest} · ${r.n}名`}</p>
+      ${chipOf(r)}
+    </div>
+    <dl class="money">
+      ${money.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}
+      <div class="tot"><dt>${r.kind === 'refund' ? '受取額への影響' : '受取額'}</dt><dd class="${r.net < 0 ? 'neg' : ''}">${yen(r.net)}</dd></div>
+    </dl>
+    ${note}
+    <dl class="dl2">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>
+    <div class="dacts"><a class="btn wide" href="#">予約を開く</a></div>`;
+}
+
+/* ---------------- mounting ---------------- */
+function mount(host) {
+  const kind = host.dataset.mount;
+  const narrow = kind === 'phone';
+  const st = { sc: host.dataset.scenario, month: SC[host.dataset.scenario].current, tab: 'rows', open: host.dataset.open || null, narrow, warn: false };
+  host._st = st;
+
+  if (kind === 'pc') {
+    host.innerHTML = `<div class="main"><div class="inner" data-body></div></div><div class="ddim" hidden></div><aside class="drawer" hidden aria-label="明細の詳細"></aside>`;
+  } else {
+    host.innerHTML = `<div class="pscroll narrow" data-body></div><div class="pdim" hidden></div><div class="psheet narrow" hidden></div>`;
+    host.appendChild(document.getElementById('ptab-tpl').content.firstElementChild.cloneNode(true));
+  }
+  const body = host.querySelector('[data-body]');
+  const dim = host.querySelector(kind === 'pc' ? '.ddim' : '.pdim');
+  const panel = host.querySelector(kind === 'pc' ? '.drawer' : '.psheet');
+
+  host._render = () => {
+    body.innerHTML = salesHTML(st);
+    const r = st.open ? findRow(st, st.open) : null;
+    dim.hidden = panel.hidden = !r;
+    if (r) panel.innerHTML = (kind === 'pc'
+      ? `<button class="dx" data-close aria-label="閉じる">${icon('x', 'width:20px;height:20px')}</button>`
+      : `<div class="handle"></div><div style="display:flex;justify-content:flex-end"><button class="dx" data-close aria-label="閉じる" style="margin:0 -10px 0 0">${icon('x', 'width:20px;height:20px')}</button></div>`) + detailHTML(r);
+  };
+  host._render();
+  if (host.dataset.scroll) body.scrollTop = Number(host.dataset.scroll);
+
+  host.addEventListener('click', (e) => {
+    const bar = e.target.closest('[data-month]');
+    if (bar) { st.month = bar.dataset.month; st.open = null; host._render(); return; }
+    const tab = e.target.closest('[data-tab]');
+    if (tab) {
+      st.tab = tab.dataset.tab; host._render();
+      if (tab.classList.contains('more')) host.querySelector('.ledger').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    const row = e.target.closest('[data-row]');
+    if (row) { st.open = row.dataset.row; host._render(); return; }
+    if (e.target.closest('[data-close]') || e.target === dim) { st.open = null; host._render(); return; }
+    if (e.target.closest('a[href="#"]')) e.preventDefault();
+  });
+}
+
+document.querySelectorAll('.app[data-sidebar]').forEach((app) => app.prepend(document.getElementById('sidebar-tpl').content.firstElementChild.cloneNode(true)));
+document.querySelectorAll('[data-mount]').forEach(mount);
+
+document.querySelector('[data-warn]').addEventListener('click', (e) => {
+  const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+  e.currentTarget.setAttribute('aria-pressed', String(on));
+  const host = document.querySelector('#pc-sales [data-mount]');
+  host._st.warn = on; host._render();
+});
+
+/* ---------------- screens ---------------- */
+function show(id) {
+  document.querySelectorAll('.screen').forEach((s) => (s.hidden = s.id !== id));
+  document.querySelectorAll('.mockbar [data-screen]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.screen === id)));
+  window.scrollTo({ top: 0 });
+  history.replaceState(null, '', '#' + id);
+  fit();
+  document.querySelectorAll(`#${id} [data-scroll]`).forEach((h) => (h.querySelector('[data-body]').scrollTop = Number(h.dataset.scroll)));
+}
+document.querySelectorAll('.mockbar [data-screen]').forEach((b) => b.addEventListener('click', () => show(b.dataset.screen)));
+
+function fit() {
+  const avail = document.querySelector('.stage').clientWidth - 40;
+  document.querySelectorAll('[data-fit]').forEach((el) => {
+    const [w, h] = el.dataset.fit.split('x').map(Number);
+    const s = Math.min(1, avail / w);
+    el.style.transformOrigin = 'top left';
+    el.style.transform = `scale(${s})`;
+    el.style.marginLeft = Math.max(0, (avail - w * s) / 2) + 'px';
+    el.style.marginBottom = -h * (1 - s) + 'px';
+  });
+}
+document.querySelectorAll('.win').forEach((w) => (w.dataset.fit = '1240x800'));
+document.querySelectorAll('.phones').forEach((p) => (p.dataset.fit = '1302x843'));
+window.addEventListener('resize', fit);
+fit();
+
+const fromHash = () => { const id = location.hash.slice(1); if (id && document.getElementById(id)?.classList.contains('screen')) show(id); };
+window.addEventListener('hashchange', fromHash);
+fromHash();
+</script>
+</body>
+</html>
