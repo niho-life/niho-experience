@@ -186,7 +186,7 @@ test("/host/launch has no WCAG 2.2 AA violations, in a browser and inside the ap
 
 // Push (#177 P2) in the preview: HOST_PUSH_ENABLED=true on this server; mock mode checks and answers, never stores or sends.
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
-const pushRow = (page: Page) => page.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "この端末への通知" });
+const pushRow = (page: Page) => page.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "この端末の通知" });
 
 /** A stand-in for the browser's Notification and PushManager; the subscription survives reloads in sessionStorage. */
 async function stubPush(page: Page) {

@@ -372,7 +372,9 @@ test.describe("320px narrow phone", () => {
     await expect(save).toBeInViewport();
     await inside(save, "settings: 保存");
     await page.goto("/host/account");
-    await inside(page.getByRole("region", { name: "ログイン" }).getByRole("button", { name: "ログアウト" }), "account: ログアウト");
+    await inside(page.getByRole("link", { name: "NIHO アカウントを管理" }), "account: NIHO アカウントを管理");
+    await page.goto("/host/menu");
+    await inside(page.getByRole("button", { name: "ログアウト" }), "menu: ログアウト");
     await signIn(page, "?mock=empty");
     await expect(page).toHaveURL(/\/host\/menu$/);
     await expect(menu(page)).toHaveCount(0);
