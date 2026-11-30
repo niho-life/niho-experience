@@ -182,11 +182,11 @@ function ResolveDialog({ item, busy, onClose, onConfirm }: {
   return <dialog ref={dialog} aria-labelledby="conflict-resolve-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} onClose={onClose} className={HOST_DIALOG}>
     <form className="flex flex-col" onSubmit={(event) => { event.preventDefault(); if (!busy && choice) onConfirm(choice); }}>
       <div className="space-y-3 px-4 pt-4 pb-4 md:px-5 md:pt-5">
-        <h2 id="conflict-resolve-title" className="text-[0.9375rem] font-extrabold">対応済みにする</h2>
-        <p className="text-sm font-bold [overflow-wrap:anywhere]">{item.productTitle} · {time(item.occurrenceStartAtUtc)}</p>
+        <h2 id="conflict-resolve-title" className="text-section ">対応済みにする</h2>
+        <p className="text-body  [overflow-wrap:anywhere]">{item.productTitle} · {time(item.occurrenceStartAtUtc)}</p>
         <fieldset className="space-y-1">
-          <legend className="text-sm text-ink-soft">記録のみ。予約と在庫は変わりません。</legend>
-          {(Object.keys(RESOLUTION_LABEL) as ManualResolution[]).map((value) => <label key={value} className="flex min-h-11 items-center gap-2 font-bold">
+          <legend className="text-label text-ink">記録のみ。予約と在庫は変わりません。</legend>
+          {(Object.keys(RESOLUTION_LABEL) as ManualResolution[]).map((value) => <label key={value} className="text-label flex min-h-11 items-center gap-2 ">
             <input type="radio" name="conflict-resolution" value={value} checked={choice === value} disabled={busy} onChange={() => setChoice(value)} />
             {RESOLUTION_LABEL[value]}
           </label>)}
@@ -213,15 +213,15 @@ export function ConflictCaseList({ cases, locked, onAcknowledge, onResolve }: {
   onResolve: (item: ConflictCaseDto) => void;
 }) {
   const open = cases.filter((item) => item.status === "OPEN");
-  if (open.length === 0) return <p className="border-t border-line px-4 py-3 text-sm text-ink-soft">要対応はありません</p>;
+  if (open.length === 0) return <p className="border-t border-line px-4 py-3 text-body text-muted">要対応はありません</p>;
   return <ul className="divide-y divide-line border-t border-line">{open.map((item) => {
     const owner = item.assignedToMe ? "担当: 自分" : item.acknowledged ? "担当: 他のスタッフ" : "担当なし";
     return <li key={item.id} className="space-y-2 px-4 py-3">
       <div className="min-w-0">
-        <p className="font-extrabold [overflow-wrap:anywhere]">{item.productTitle} · {time(item.occurrenceStartAtUtc)}</p>
-        <p className="text-xs text-ink-soft">{time(item.openedAtUtc)}に検知 · {owner}</p>
+        <p className="text-body  [overflow-wrap:anywhere]">{item.productTitle} · {time(item.occurrenceStartAtUtc)}</p>
+        <p className="text-meta text-muted">{time(item.openedAtUtc)}に検知 · {owner}</p>
       </div>
-      <ul aria-label="重なった予約" className="space-y-0.5 text-sm">{item.members.map((member, index) => <li key={`${member.kind}-${member.externalReservationId ?? member.bookingId ?? index}`} className="[overflow-wrap:anywhere]">{memberLabel(member)}</li>)}</ul>
+      <ul aria-label="重なった予約" className="space-y-0.5 text-body">{item.members.map((member, index) => <li key={`${member.kind}-${member.externalReservationId ?? member.bookingId ?? index}`} className="[overflow-wrap:anywhere]">{memberLabel(member)}</li>)}</ul>
       <div className="flex flex-wrap gap-2">
         {item.assignedToMe ? null : <button type="button" disabled={locked} onClick={() => onAcknowledge(item)} className={consoleButtonClass("secondary", "md", "min-h-11")}>担当する</button>}
         <button type="button" disabled={locked} onClick={() => onResolve(item)} className={consoleButtonClass("secondary", "md", "min-h-11")}>対応済みにする</button>
@@ -234,15 +234,15 @@ export function ConflictCaseList({ cases, locked, onAcknowledge, onResolve }: {
 export function PropagationSummary({ metrics }: { metrics: PropagationMetricsDto }) {
   const close = metrics.closeVerified;
   const unfinished = metrics.counts.TIMED_OUT;
-  return <div className="space-y-1 border-t border-line px-4 py-3 text-sm">
+  return <div className="space-y-1 border-t border-line px-4 py-3 text-body">
     {close.count > 0
       ? <p>他の販路で閉鎖を確認するまで 中央値 {formatDuration(close.p50Seconds)} · 95% {formatDuration(close.p95Seconds)} · 最大 {formatDuration(close.maxSeconds)}（{close.count}件{close.over60Minutes ? `、60分超 ${close.over60Minutes}件` : ""}）</p>
-      : <p className="text-ink-soft">閉鎖を確認した例はまだありません</p>}
+      : <p className="text-muted">閉鎖を確認した例はまだありません</p>}
     {metrics.detectionLag.count > 0 || metrics.queueWait.count > 0
-      ? <p className="text-ink-soft">検知の遅れ 中央値 {formatDuration(metrics.detectionLag.p50Seconds)} · 実行待ち 中央値 {formatDuration(metrics.queueWait.p50Seconds)}</p>
+      ? <p className="text-muted">検知の遅れ 中央値 {formatDuration(metrics.detectionLag.p50Seconds)} · 実行待ち 中央値 {formatDuration(metrics.queueWait.p50Seconds)}</p>
       : null}
     {metrics.open.count > 0 || unfinished > 0
-      ? <p className={unfinished > 0 ? "font-bold text-warn" : "text-ink-soft"}>
+      ? <p className={["text-body", (unfinished > 0 ? " text-warn" : "text-muted")].filter(Boolean).join(" ")}>
         {metrics.open.count > 0 ? `確認待ち ${metrics.open.count}件（最長 ${formatDuration(metrics.open.oldestAgeSeconds)}）` : ""}
         {metrics.open.count > 0 && unfinished > 0 ? " · " : ""}
         {unfinished > 0 ? `24時間以内に確認できず ${unfinished}件` : ""}
@@ -290,10 +290,10 @@ export function AdminReservationAttentionPanel({ providerId }: { providerId: str
   if (state.kind === "disabled" || !providerId) return null;
   return <>
     <section className={`${HOST_SURFACE} overflow-hidden`} aria-labelledby="reservation-conflicts-title">
-      <div className="p-4"><h2 id="reservation-conflicts-title" className="font-extrabold">外部予約の要対応</h2></div>
-      {message ? <div role="status" className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-sand px-3 py-2 text-sm font-bold"><span className="min-w-0 flex-1">{message}</span>{pending && !busy ? <button type="button" onClick={() => void mutate(pending)} className={consoleButtonClass("secondary", "md", "min-h-11")}>結果を確認</button> : null}</div> : null}
-      {state.kind === "loading" ? <p role="status" className="px-4 pb-4 text-sm text-ink-soft">確認中…</p> : null}
-      {state.kind === "error" ? <p role="alert" className="px-4 pb-4 text-sm font-bold text-warn">要対応を確認できません。</p> : null}
+      <div className="p-4"><h2 id="reservation-conflicts-title" className="text-section ">外部予約の要対応</h2></div>
+      {message ? <div role="status" className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-sand px-3 py-2 text-body "><span className="min-w-0 flex-1">{message}</span>{pending && !busy ? <button type="button" onClick={() => void mutate(pending)} className={consoleButtonClass("secondary", "md", "min-h-11")}>結果を確認</button> : null}</div> : null}
+      {state.kind === "loading" ? <p role="status" className="px-4 pb-4 text-body text-muted">確認中…</p> : null}
+      {state.kind === "error" ? <p role="alert" className="px-4 pb-4 text-body  text-warn">要対応を確認できません。</p> : null}
       {state.kind === "ready" ? <ConflictCaseList cases={state.cases} locked={locked}
         onAcknowledge={(item) => send({ action: "acknowledgeConflictCase", caseId: item.id }, "担当にしました。")}
         onResolve={(item) => setResolving(item)} /> : null}
@@ -305,7 +305,7 @@ export function AdminReservationAttentionPanel({ providerId }: { providerId: str
       }} /> : null}
     </section>
     {state.kind === "ready" ? <section className={`${HOST_SURFACE} overflow-hidden`} aria-labelledby="propagation-title">
-      <div className="p-4"><h2 id="propagation-title" className="font-extrabold">反映時間（30日）</h2></div>
+      <div className="p-4"><h2 id="propagation-title" className="text-section ">反映時間（30日）</h2></div>
       <PropagationSummary metrics={state.metrics} />
     </section> : null}
   </>;

@@ -43,10 +43,10 @@ export function progressProductsFrom(body: unknown): ProgressProduct[] {
 function Row({ row }: { row: ChecklistRow }) {
   return (
     <li className="flex min-h-11 items-center gap-3 border-t border-line px-4 py-2.5 first:border-t-0 md:px-5">
-      <span aria-hidden="true" className={`grid size-[22px] shrink-0 place-items-center rounded-full text-xs font-extrabold ${row.done ? "bg-leaf-pale text-moss" : "border border-line-strong text-transparent"}`}>{row.done ? "✓" : "·"}</span>
+      <span aria-hidden="true" className={["text-caption", (`grid size-[22px] shrink-0 place-items-center rounded-full   ${row.done ? "bg-leaf-pale text-moss" : "border border-line-strong text-transparent"}`)].filter(Boolean).join(" ")}>{row.done ? "✓" : "·"}</span>
       <span className="sr-only">{row.done ? "済み: " : "まだ: "}</span>
       <div className="min-w-0 flex-1">
-        <p className={`${LIST_ROW_TITLE} ${row.done ? "text-ink-soft" : ""}`}>{row.title}</p>
+        <p className={`${LIST_ROW_TITLE} ${row.done ? "text-muted" : ""}`}>{row.title}</p>
         <p className={`${LIST_ROW_DETAIL} ${row.done ? "max-md:hidden" : ""}`}>{row.detail}</p>
       </div>
       <Link href={row.href} className={consoleButtonClass(row.next ? "primary" : "secondary", "sm", "shrink-0")}>{row.action}</Link>
@@ -58,10 +58,10 @@ function Stage({ number, stage }: { number: 1 | 2; stage: ChecklistStage }) {
   return (
     <div className="border-t border-line pt-3 first:border-t-0 first:pt-0">
       <div className="flex items-start gap-2.5 px-4 pb-1.5 md:px-5">
-        <span aria-hidden="true" className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-[0.8125rem] font-extrabold ${stage.done ? "bg-moss text-white" : "bg-sand text-ink"}`}>{stage.done ? "✓" : number}</span>
+        <span aria-hidden="true" className={["text-caption", (`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full   ${stage.done ? "bg-moss text-white" : "bg-sand text-ink"}`)].filter(Boolean).join(" ")}>{stage.done ? "✓" : number}</span>
         <div className="min-w-0">
-          <h3 className="font-sans text-[0.9375rem] leading-[1.4] font-extrabold tracking-normal">{stage.title}{stage.done ? <span className="sr-only">（済み）</span> : null}</h3>
-          {stage.done ? null : <p className="text-[0.78125rem] leading-normal text-ink-soft">{stage.lead}</p>}
+          <h3 className="font-sans text-heading   ">{stage.title}{stage.done ? <span className="sr-only">（済み）</span> : null}</h3>
+          {stage.done ? null : <p className="text-meta  text-muted">{stage.lead}</p>}
         </div>
       </div>
       <ul>{stage.rows.map((row) => <Row key={row.key} row={row} />)}</ul>
@@ -89,7 +89,7 @@ export function HostPublishProgress({ hostName, linkProviderId, providerId, init
     <section aria-labelledby={HEADING} className={`${HOST_SURFACE} mb-3.5 py-4`}>
       <div className="px-4 pb-2.5 md:px-5">
         <SectionTitle id={HEADING}>公開までの道のり</SectionTitle>
-        {checklist.experienceTitle ? <p className="mt-0.5 text-[0.78125rem] leading-normal text-muted [overflow-wrap:anywhere]">{checklist.experienceTitle}</p> : null}
+        {checklist.experienceTitle ? <p className="mt-0.5 text-meta  text-muted [overflow-wrap:anywhere]">{checklist.experienceTitle}</p> : null}
       </div>
       <Stage number={1} stage={checklist.stage1} />
       <Stage number={2} stage={checklist.stage2} />

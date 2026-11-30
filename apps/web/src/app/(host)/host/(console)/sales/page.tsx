@@ -63,7 +63,7 @@ async function HostSalesMonth({ provider, reader, month, linkProviderId }: Month
   const site = await loadSiteSales(provider, reader, month);
   if (site.status === "closed") {
     const list = loadHostSales(provider);
-    if (list.status === "unavailable") return <section className={`${HOST_SURFACE} p-5 md:p-6`}><p className="font-extrabold">売上の明細は準備中です</p></section>;
+    if (list.status === "unavailable") return <section className={`${HOST_SURFACE} p-5 md:p-6`}><p className="text-body ">売上の明細は準備中です</p></section>;
     const { page, payouts } = previewSalesOverview(list.sales, list.period, month);
     return (
       <>
@@ -77,7 +77,7 @@ async function HostSalesMonth({ provider, reader, month, linkProviderId }: Month
   const selected = site.status === "live" ? site.page.month : site.month;
   const payouts = loadSitePayouts(provider, reader, selected);
   const summary = site.status === "live" ? <SalesSummaryPanel page={site.page} providerId={linkProviderId} />
-    : <p role="alert" className="rounded-2xl bg-warn-pale p-4 text-sm text-warn">{SITE_SALES_LOAD_FAILED_TEXT}</p>;
+    : <p role="alert" className="rounded-2xl bg-warn-pale p-4 text-body text-warn">{SITE_SALES_LOAD_FAILED_TEXT}</p>;
   return (
     <>
       <SalesTop summary={summary} card={
@@ -86,7 +86,7 @@ async function HostSalesMonth({ provider, reader, month, linkProviderId }: Month
         </Suspense>
       } />
       <HostSalesLedger label={monthLabelJa(selected)} rows={site.status === "live" ? site.page.rows : []} salesFailed={site.status === "error"} payouts={
-        <Suspense fallback={<p role="status" className="py-3 text-sm text-muted">{SITE_PAYOUTS_LOADING_TEXT}</p>}>
+        <Suspense fallback={<p role="status" className="py-3 text-body text-muted">{SITE_PAYOUTS_LOADING_TEXT}</p>}>
           <HostSalesPayoutLines read={payouts} providerId={stripeLoginProviderId} />
         </Suspense>
       } />

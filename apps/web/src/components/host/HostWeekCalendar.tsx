@@ -12,7 +12,7 @@ const PRODUCT_TONES = [
   { outline: "border-moss text-moss", pale: "bg-leaf-pale", solid: "bg-moss" },
   { outline: "border-info text-info", pale: "bg-info-pale", solid: "bg-info" },
   { outline: "border-warn text-warn", pale: "bg-warn-pale", solid: "bg-warn" },
-  { outline: "border-ink-soft text-ink-soft", pale: "bg-sand", solid: "bg-ink-soft" },
+  { outline: "border-ink-soft text-ink", pale: "bg-sand", solid: "bg-ink-soft" },
   { outline: "border-danger text-danger", pale: "bg-danger-pale", solid: "bg-danger" },
 ] as const;
 
@@ -50,7 +50,7 @@ function slotStyle(item: Occurrence, index: number) {
     case "INSUFFICIENT_CAPACITY":
     case "GROUP_RESERVED": return `${tone.outline} ${tone.solid} !text-white`;
     case "MANUALLY_CLOSED":
-    case "RESOURCE_INACTIVE": return "border-dashed border-line-strong bg-sand text-ink-soft";
+    case "RESOURCE_INACTIVE": return "border-dashed border-line-strong bg-sand text-ink";
     case "BOOKING_CUTOFF_REACHED": return "border-line-strong bg-canvas text-muted";
     case "GOOGLE_BUSY":
     case "RESOURCE_BUSY":
@@ -59,7 +59,7 @@ function slotStyle(item: Occurrence, index: number) {
   }
 }
 
-const SLOT_CLASS = "absolute z-[2] flex min-w-0 flex-col justify-center overflow-hidden rounded-md border-[1.5px] px-px text-left text-[0.6875rem] leading-tight font-extrabold tabular-nums hover:brightness-[0.96] focus-visible:z-10 md:rounded-lg md:px-2 md:text-xs";
+const SLOT_CLASS = "absolute z-[2] flex min-w-0 flex-col justify-center overflow-hidden rounded-md border-[1.5px] px-px text-left text-meta   tabular-nums hover:brightness-[0.96] focus-visible:z-10 md:rounded-lg md:px-2 ";
 
 export function HostWeekCalendar({ days, selectedDay, view, today, occurrences, busyIntervals, productIndexes, warnedIds, showAdd, canAdd, onAdd, onOpen, onMove, onSelectDay }: {
   days: readonly string[];
@@ -142,14 +142,14 @@ export function HostWeekCalendar({ days, selectedDay, view, today, occurrences, 
       className={`${SLOT_CLASS} ${slotStyle(item, productIndexes.get(item.experienceId) ?? 0)} ${className}`} style={placement}>
       <span className="sr-only">{dateLabel(day)}</span>
       <span className="max-w-full whitespace-nowrap">{isWeek ? <><span className="md:hidden">{minutesLabel(slot.startMinutes)}</span><span className="hidden md:inline">{fullTime}</span></> : fullTime}</span>
-      {isWeek ? <span className="max-w-full font-bold [overflow-wrap:anywhere] md:hidden">{compactState}</span> : null}
+      {isWeek ? <span className="text-action max-w-full  [overflow-wrap:anywhere] md:hidden">{compactState}</span> : null}
       <span className={`max-w-full truncate ${isWeek ? "sr-only md:not-sr-only" : "block"}`}>{item.experienceTitle}</span>
       <span className={`max-w-full truncate ${isWeek ? "sr-only md:not-sr-only" : "block"}`}>
         {state}{compactState !== state ? ` ・ ${compactState}` : ""}
       </span>
       {isWeek ? <span className="sr-only md:hidden">{fullTime}</span> : null}
       {warned ? <>
-        <span aria-hidden="true" className="absolute top-0 right-0 grid size-3 place-items-center rounded-bl bg-warn-pale text-[0.625rem] text-warn md:size-4">!</span>
+        <span aria-hidden="true" className="absolute top-0 right-0 grid size-3 place-items-center rounded-bl bg-warn-pale text-action-sm text-warn md:size-4">!</span>
         <span className="sr-only">掲載先の要確認</span>
       </> : null}
     </button>;
@@ -166,14 +166,14 @@ export function HostWeekCalendar({ days, selectedDay, view, today, occurrences, 
       {days.map((day, index) => <button key={day} type="button" data-calendar-day={day} onClick={() => { setActiveCell(null); onSelectDay(day); }}
         aria-label={`${WEEKDAY_LABELS[index]} ${Number(day.slice(8))}、${dateLabel(day)}の日表示`} aria-pressed={isWeek ? undefined : day === selectedDay} aria-current={day === today ? "date" : undefined}
         className={`flex min-h-[52px] flex-col items-center justify-center gap-0.5 hover:bg-sand md:min-h-11 md:flex-row md:gap-2 ${isWeek ? "border-l border-line" : ""}`}>
-        <span aria-hidden="true" className="text-xs text-muted">{WEEKDAY_LABELS[index]}</span>
-        <strong className={`grid size-7 place-items-center rounded-full text-base tabular-nums ${!isWeek && day === selectedDay ? "bg-ink text-canvas" : day === today ? "bg-leaf-pale text-moss" : ""}`}>{Number(day.slice(8))}</strong>
+        <span aria-hidden="true" className="text-action-sm text-muted">{WEEKDAY_LABELS[index]}</span>
+        <strong className={["text-action", (`grid size-7 place-items-center rounded-full  tabular-nums ${!isWeek && day === selectedDay ? "bg-ink text-canvas" : day === today ? "bg-leaf-pale text-moss" : ""}`)].filter(Boolean).join(" ")}>{Number(day.slice(8))}</strong>
       </button>)}
     </div>
     <div ref={scroll} data-calendar-scroll role="region" aria-label="時間帯をスクロール" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain focus-visible:outline-offset-[-3px]">
       <div className={`grid pt-2.5 ${isWeek ? "grid-cols-[36px_repeat(7,minmax(0,1fr))] md:grid-cols-[62px_repeat(7,minmax(0,1fr))]" : "grid-cols-[50px_minmax(0,1fr)] pr-3 md:grid-cols-[62px_minmax(0,1fr)] md:pr-6"}`}>
         <div aria-hidden="true" className="relative" style={{ height: gridHeight }}>
-          {hours.map((minutes) => <span key={minutes} className="absolute right-1 -translate-y-1/2 text-[0.6875rem] leading-none text-muted tabular-nums md:right-2 md:text-xs" style={{ top: top(minutes) }}>{minutesLabel(minutes)}</span>)}
+          {hours.map((minutes) => <span key={minutes} className="absolute right-1 -translate-y-1/2 text-meta  text-muted tabular-nums md:right-2 " style={{ top: top(minutes) }}>{minutesLabel(minutes)}</span>)}
         </div>
         {calendar.map(({ day, slots, busy }) => {
           const minMinutes = (HIT_HEIGHT / hourHeight) * 60;
@@ -211,13 +211,13 @@ export function HostWeekCalendar({ days, selectedDay, view, today, occurrences, 
                   setActiveCell({ day, minutes: next, mode: "press" });
                   event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-calendar-cell="${day}T${minutesLabel(next)}"]`)?.focus();
                 }}
-                className={`absolute inset-x-0 grid place-content-center justify-items-center rounded-md text-center text-[0.6875rem] leading-none font-extrabold tabular-nums focus-visible:z-[3] focus-visible:bg-leaf-pale ${active ? "z-[3] bg-leaf text-ink md:bg-leaf-pale md:text-moss" : ""}`}
+                className={["text-action-sm", (`absolute inset-x-0 grid place-content-center justify-items-center rounded-md text-center    tabular-nums focus-visible:z-[3] focus-visible:bg-leaf-pale ${active ? "z-[3] bg-leaf text-ink md:bg-leaf-pale md:text-moss" : ""}`)].filter(Boolean).join(" ")}
                 style={{ top: top(minutes), height: active ? HIT_HEIGHT : hourHeight / 2 }}>
                 {active ? <><HostIcon name="plus" className="size-4" />{time}</> : null}
               </button>;
             })}
             {busy.map((interval, index) => <div key={index} role="note" aria-label={`${dateLabel(day)} ${minutesLabel(interval.startMinutes)}–${minutesLabel(interval.endMinutes)} 予定あり`}
-              className={`pointer-events-none absolute inset-x-0 z-[1] overflow-hidden bg-sand px-px pt-1 text-center text-[0.6875rem] leading-tight font-bold text-ink-soft md:px-2 md:text-left md:text-xs ${HATCH}`}
+              className={["text-meta", (`pointer-events-none absolute inset-x-0 z-[1] overflow-hidden bg-sand px-px pt-1 text-center    text-muted md:px-2 md:text-left  ${HATCH}`)].filter(Boolean).join(" ")}
               style={{ top: top(interval.startMinutes), height: top(interval.endMinutes) - top(interval.startMinutes) }}>予定あり</div>)}
             {slots.map((slot) => {
               const placement = layout.get(slot.id)!;

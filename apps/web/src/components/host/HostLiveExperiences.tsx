@@ -31,15 +31,15 @@ export function HostLiveExperienceRow({ page, rating, linkProviderId }: { page: 
       <div className="min-w-0 flex-1">
         <Link
           href={withProvider(`/host/experiences/${encodeURIComponent(page.id)}`, linkProviderId)}
-          className="mt-3 block min-h-6 text-base leading-[1.4] font-medium [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[26px] focus-visible:after:outline-3 focus-visible:after:outline-moss"
+          className="mt-3 block min-h-6 text-action   [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[26px] focus-visible:after:outline-3 focus-visible:after:outline-moss"
         >
           {page.title || "題名なし"}
         </Link>
-        <p className="text-sm leading-normal text-muted">{page.language === "JA" ? "日本語" : "英語"}</p>
+        <p className="text-body  text-muted">{page.language === "JA" ? "日本語" : "英語"}</p>
         {rating ? (
           <Link
             href={withProvider(reviewsHref({ experience: rating.productId }), linkProviderId)}
-            className="relative z-[1] inline-block min-h-6 text-[0.78125rem] leading-6 font-extrabold whitespace-nowrap text-ink-soft tabular-nums underline-offset-2 hover:text-ink hover:underline"
+            className="relative z-[1] inline-block min-h-6 text-action-sm   whitespace-nowrap text-ink tabular-nums underline-offset-2 hover:text-ink hover:underline"
           >
             <span className="sr-only">レビュー </span>
             <span aria-hidden="true">★ </span>
@@ -87,9 +87,9 @@ export function HostLiveExperiences({ providerId, linkProviderId, ratings = {}, 
   return <HostPageBody>
     <PageHead title="体験" dock><button type="button" aria-label="体験を作成" onClick={() => setCreating((value) => !value)} className="flex size-11 items-center justify-center rounded-full bg-[#f2f2ef] hover:bg-line md:w-auto md:px-4"><HostIcon name="plus" outline className="size-[22px]" /><span className="max-md:sr-only md:ml-1">体験を作成</span></button></PageHead>
     {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できる体験を表示しています。</p> : null}
-    {creating ? <form onSubmit={create} className={`${HOST_SURFACE} mb-3.5 grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_8rem_auto]`}><label className="font-extrabold">題名<input required maxLength={95} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3" /></label><label className="font-extrabold">言語<select value={language} onChange={(event) => setLanguage(event.target.value as "JA" | "EN")} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3"><option value="JA">日本語</option><option value="EN">英語</option></select></label><button disabled={busy} className={`${consoleButtonClass("primary")} self-end disabled:opacity-50`}>{busy ? "作成中…" : "下書きを作成"}</button></form> : null}
-    {error ? <p role="alert" className="mb-3.5 rounded-xl bg-danger-pale p-4 text-danger">{error} <button type="button" className="font-extrabold underline" onClick={() => void load()}>再試行</button></p> : null}
-    <section aria-label="体験の一覧">{data === null && !error ? <p className="p-5 text-ink-soft">読み込み中…</p> : data?.pages.length ? <ul className="grid gap-7 md:grid-cols-2 lg:grid-cols-3">{data.pages.map((page) => <HostLiveExperienceRow key={page.id} page={page} rating={ratings[page.slug]} linkProviderId={linkProviderId} />)}</ul> : data ? <p className="p-5 text-ink-soft">まだ体験がありません。</p> : null}</section>
-    {data?.checkoutEnabled === false ? <p className="mt-3 text-xs text-ink-soft">予約受付は現在停止中です。ページ編集は保存できます。</p> : null}
+    {creating ? <form onSubmit={create} className={`${HOST_SURFACE} mb-3.5 grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_8rem_auto]`}><label className="text-label ">題名<input required maxLength={95} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3" /></label><label className="text-label ">言語<select value={language} onChange={(event) => setLanguage(event.target.value as "JA" | "EN")} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3"><option value="JA">日本語</option><option value="EN">英語</option></select></label><button disabled={busy} className={`${consoleButtonClass("primary")} self-end disabled:opacity-50`}>{busy ? "作成中…" : "下書きを作成"}</button></form> : null}
+    {error ? <p role="alert" className="mb-3.5 rounded-xl bg-danger-pale p-4 text-danger">{error} <button type="button" className="text-action  underline" onClick={() => void load()}>再試行</button></p> : null}
+    <section aria-label="体験の一覧">{data === null && !error ? <p className="p-5 text-muted">読み込み中…</p> : data?.pages.length ? <ul className="grid gap-7 md:grid-cols-2 lg:grid-cols-3">{data.pages.map((page) => <HostLiveExperienceRow key={page.id} page={page} rating={ratings[page.slug]} linkProviderId={linkProviderId} />)}</ul> : data ? <p className="p-5 text-muted">まだ体験がありません。</p> : null}</section>
+    {data?.checkoutEnabled === false ? <p className="mt-3 text-meta text-muted">予約受付は現在停止中です。ページ編集は保存できます。</p> : null}
   </HostPageBody>;
 }

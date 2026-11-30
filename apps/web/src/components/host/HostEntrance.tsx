@@ -22,7 +22,7 @@ export function HostEntranceHeader() {
  * sign-in-with button). Mark and text are centred together, so the text stays on one line down to 320px.
  */
 export const NIHO_LOGIN_BUTTON =
-  "flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-leaf px-3 text-[1rem] font-bold leading-tight text-ink transition-colors hover:bg-leaf-hover";
+  "flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-leaf px-3 text-caption   text-ink transition-colors hover:bg-leaf-hover";
 
 /** NIHO's pebble mark in a white circle, before the text of NIHO_LOGIN_BUTTON. The button's text is its name. */
 export function NihoMark() {

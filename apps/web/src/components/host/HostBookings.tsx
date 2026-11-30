@@ -292,17 +292,17 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
         <div data-sub={sub ? "detail" : undefined} className="lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-5">
           <div className={`min-w-0 ${sub ? "max-lg:hidden" : ""}`}>
             <PageHead title="予約" dock={!sub}>
-              {standaloneTranslateHref ? <Link href={standaloneTranslateHref} aria-label="通訳" className="grid size-11 place-items-center rounded-full bg-[#f2f2ef] text-xs font-bold hover:bg-line">通訳</Link> : null}
+              {standaloneTranslateHref ? <Link href={standaloneTranslateHref} aria-label="通訳" className="grid size-11 place-items-center rounded-full bg-[#f2f2ef] text-action-sm  hover:bg-line">通訳</Link> : null}
               {choices.length > 1 ? <button type="button" aria-label="絞り込み" aria-haspopup="dialog" aria-expanded={Boolean(filterAnchor)} onClick={(event) => setFilterAnchor(event.currentTarget)} className="grid size-11 place-items-center rounded-full bg-[#f2f2ef] hover:bg-line"><HostIcon name="settings" outline className="size-[22px]" /></button> : null}
             </PageHead>
             {filterAnchor ? <HostCalendarDialog title="絞り込み" anchor={filterAnchor} onClose={() => setFilterAnchor(undefined)}>
-              <label className="grid gap-2 font-bold">体験
+              <label className="text-label grid gap-2 ">体験
                 <select aria-label="体験" value={experienceId ?? ""}
                   onChange={(event) => {
                     window.history.pushState(null, "", bookingsHref({ providerId, filter, experience: event.currentTarget.value || null }));
                     setFilterAnchor(undefined);
                   }}
-                  className="block min-h-11 w-full min-w-0 rounded-[10px] border border-line-strong bg-canvas px-3 text-base text-ink">
+                  className="block min-h-11 w-full min-w-0 rounded-[10px] border border-line-strong bg-canvas px-3 text-body text-ink">
                   <option value="">すべての体験</option>
                   {choices.map((experience) => <option key={experience.id} value={experience.id}>{experience.title}</option>)}
                 </select>
@@ -310,11 +310,11 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
             </HostCalendarDialog> : null}
             {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
             {live ? (
-              <p className="mb-2.5 text-[0.8125rem] leading-normal text-ink-soft">
+              <p className="mb-2.5 text-body  text-muted">
                 {live.readOnly && !live.preview ? "予約は閲覧のみです。通訳の開始・参加状況・終了だけ行えます" : "このサイトで受けた予約です"}
               </p>
             ) : null}
-            {ota ? <p className="mb-2.5 text-[0.8125rem] leading-normal text-ink-soft">{OTA_BOOKINGS_LIST_TEXT}</p> : null}
+            {ota ? <p className="mb-2.5 text-body  text-muted">{OTA_BOOKINGS_LIST_TEXT}</p> : null}
             {assignments ? <HostAssignments providerId={providerDataId} list={assignments} onList={setAssignments} /> : null}
 
             <ul aria-label="予約の絞り込み" className="-mx-1.5 mb-1.5 flex gap-2 overflow-x-auto p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -327,7 +327,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
                       href={href}
                       aria-current={current ? "page" : undefined}
                       onClick={(event) => move(event, href)}
-                      className={`inline-flex h-9 items-center rounded-full border px-3.5 text-[0.8125rem] font-bold whitespace-nowrap ${current ? "border-ink bg-ink text-white" : "border-line-strong bg-canvas text-ink-soft hover:bg-sand"}`}
+                      className={["text-action-sm", (`inline-flex h-9 items-center rounded-full border px-3.5   whitespace-nowrap ${current ? "border-ink bg-ink text-white" : "border-line-strong bg-canvas text-muted hover:bg-sand"}`)].filter(Boolean).join(" ")}
                     >
                       {item.label}{item.value === "pending" && pendingCount ? ` ${pendingCount}` : ""}
                     </a>
@@ -344,9 +344,9 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
               {groups.length ? (
                 groups.map((group, index) => (
                   <div key={group.key} className="border-t border-line first:border-t-0">
-                    {filter === "upcoming" && (index === 0 || daySection(groups[index - 1]!.date) !== daySection(group.date)) ? <h2 className="px-3.5 pt-4 pb-2 text-lg font-bold md:px-4">{daySection(group.date)}</h2> : null}
+                    {filter === "upcoming" && (index === 0 || daySection(groups[index - 1]!.date) !== daySection(group.date)) ? <h2 className="px-3.5 pt-4 pb-2 text-section  md:px-4">{daySection(group.date)}</h2> : null}
                     {/* One session: its day and time, the experience and the seats its requests and bookings keep. It opens the session (この回), apart from the rows' bookings. */}
-                    <h3 className="font-sans text-xs leading-normal font-extrabold tracking-normal text-ink-soft">
+                    <h3 className="font-sans text-heading    text-ink">
                       {group.bookings.every((row) => row.ota && !row.offerId) ? (
                         // An OTA booking waiting for staff has no session: the heading names it only.
                         <span className="flex min-h-9 items-center gap-2 bg-sand/60 px-3.5 py-2 md:px-4">
@@ -374,10 +374,10 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
                             >
                               <span className="min-w-0 flex-1">
                                 <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                  <span className="text-[0.875rem] leading-[1.4] font-extrabold [overflow-wrap:anywhere]">{booking.guest}</span>
+                                  <span className="text-action-sm   [overflow-wrap:anywhere]">{booking.guest}</span>
                                   {booking.ota ? <OtaSourceBadge site={booking.ota.siteLabel} /> : null}
                                 </span>
-                                <span className="block text-[0.78125rem] leading-normal text-muted">{bookingRowDetail(booking)}</span>
+                                <span className="block text-action-sm  text-muted">{bookingRowDetail(booking)}</span>
                               </span>
                               <StatusPill status={booking.ota ? otaStatusLabel(booking, today) : bookingStatusLabel(booking, today)} />
                               <HostIcon name="chevronRight" className="size-4 text-line-strong max-md:hidden" />
@@ -390,13 +390,13 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
                 ))
               ) : (
                 <div className="px-4 py-10 text-center md:px-5">
-                  <p className="text-lg font-bold">{filter === "upcoming" ? "これからの予約はまだありません" : rows.length ? "該当する予約はありません" : "まだ予約はありません"}</p>
+                  <p className="text-body ">{filter === "upcoming" ? "これからの予約はまだありません" : rows.length ? "該当する予約はありません" : "まだ予約はありません"}</p>
                   {filter === "upcoming" && ownerPublishedExperience !== null ? <Link href={withProvider(ownerPublishedExperience ? HOST_CALENDAR_PATH : HOST_EXPERIENCES_PATH, providerId)} className={`${consoleButtonClass("primary", "sm")} mt-5`}>{ownerPublishedExperience ? "開催日を追加" : "体験を仕上げる"}</Link> : null}
                 </div>
               )}
               {live && cursor ? (
                 <div className="border-t border-line p-3">
-                  {more.failed ? <p role="alert" className="mb-2 text-[0.8125rem] text-ink-soft">{more.failed}</p> : null}
+                  {more.failed ? <p role="alert" className="mb-2 text-body text-muted">{more.failed}</p> : null}
                   <button type="button" disabled={more.busy} onClick={() => void loadMore()} className={consoleButtonClass("secondary", "sm")}>
                     {more.busy ? "読み込み中…" : "続きを見る"}
                   </button>
@@ -410,7 +410,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
               <>
                 {/* The list, with the page's title, is hidden below lg while one booking is open. */}
                 <h1 className="sr-only lg:hidden">予約</h1>
-                <a href={listHref} onClick={(event) => move(event, listHref)} className="mb-3 hidden h-9 items-center pr-1.5 text-[0.9375rem] font-extrabold md:inline-flex lg:hidden">
+                <a href={listHref} onClick={(event) => move(event, listHref)} className="mb-3 hidden h-9 items-center pr-1.5 text-action-sm  md:inline-flex lg:hidden">
                   <HostIcon name="chevronLeft" className="size-5" />
                   予約<span className="sr-only">へ戻る</span>
                 </a>
@@ -456,8 +456,8 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
               />
             ) : sub ? (
               <section className={`${HOST_SURFACE} px-5 py-8`}>
-                <h2 className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">この予約は見つかりませんでした</h2>
-                <p className="mt-1 text-ink-soft">一覧から選び直してください。</p>
+                <h2 className="font-sans text-section   ">この予約は見つかりませんでした</h2>
+                <p className="mt-1 text-muted">一覧から選び直してください。</p>
               </section>
             ) : null}
           </div>
@@ -472,10 +472,10 @@ function BookingSessionCard({ group, cover }: { group: BookingGroup; cover?: str
   const capacity = group.capacity && group.capacity <= 12 ? group.capacity : null;
   return <span className="flex items-center gap-3.5 px-3.5 py-3.5 md:px-4">
     <span className="min-w-0 flex-1">
-      <span className="block text-sm font-normal">{dateWithWeekdayJa(group.date)}</span>
-      <span className="block text-xl font-bold text-ink tabular-nums">{group.start}{group.bookings[0]?.end ? `–${group.bookings[0].end}` : ""}</span>
-      <span className="block text-sm font-medium">{group.title}</span>
-      <span className="inline-flex flex-wrap items-center gap-2 text-sm font-normal">
+      <span className="block text-meta ">{dateWithWeekdayJa(group.date)}</span>
+      <span className="block text-heading  text-ink tabular-nums">{group.start}{group.bookings[0]?.end ? `–${group.bookings[0].end}` : ""}</span>
+      <span className="block text-meta ">{group.title}</span>
+      <span className="inline-flex flex-wrap items-center gap-2 text-meta ">
         {capacity ? <span aria-hidden="true" className="flex flex-wrap gap-1">{Array.from({ length: capacity }, (_, index) => <span key={index} className={`size-2 rounded-full border border-moss ${index < group.guests ? "bg-moss" : ""}`} />)}</span> : null}
         {capacity ? group.seats : `${group.guests}名`}
       </span>

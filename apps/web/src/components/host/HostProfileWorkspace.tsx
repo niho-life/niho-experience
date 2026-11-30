@@ -36,38 +36,38 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind, reviewSta
   return <div className="space-y-5 md:space-y-6">
     <FieldSection title="見え方" plain>
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
-        <p className="text-xs font-bold text-muted">体験ページの「ホスト」の欄</p>
+        <p className="text-meta  text-muted">体験ページの「ホスト」の欄</p>
         <div role="group" aria-label="見え方の言語" className="flex gap-1 rounded-full bg-sand p-0.5">
           {(["ja", "en"] as const).map((language) => <button key={language} type="button" onClick={() => setLocale(language)}
-            aria-pressed={locale === language} className="rounded-full px-3 py-1.5 text-xs font-bold aria-pressed:bg-canvas aria-pressed:shadow-sm">
+            aria-pressed={locale === language} className="rounded-full px-3 py-1.5 text-action-sm  aria-pressed:bg-canvas aria-pressed:shadow-sm">
             {language === "ja" ? "日本語" : "英語"}
           </button>)}
         </div>
       </div>
       <div className="border-y border-line bg-sand px-4 py-4 md:px-5" aria-label="体験ページでの見え方">
-        <p className="mb-3 text-sm font-extrabold" lang={locale}>{locale === "en" ? "Host" : "ホスト"}</p>
+        <p className="mb-3 text-body " lang={locale}>{locale === "en" ? "Host" : "ホスト"}</p>
         <div className="flex items-start gap-3">
           <InitialAvatar name={previewName} />
           <div className="min-w-0 space-y-1 break-words">
-            <p className="font-extrabold">{previewName}</p>
-            {previewBio ? <p className="whitespace-pre-wrap text-sm" lang={locale}>{previewBio}</p> : null}
+            <p className="text-body ">{previewName}</p>
+            {previewBio ? <p className="whitespace-pre-wrap text-body" lang={locale}>{previewBio}</p> : null}
           </div>
         </div>
         {hasMemberProfiles && locale === "ja" && (ownProfile || visibleMembers.length) ? <ul className="mt-4 flex flex-wrap gap-4 border-t border-line pt-4">
           {ownProfile ? <li className="flex min-w-0 items-center gap-2">
             {ownProfile.photoUrl ? <Image src={ownProfile.photoUrl} alt={ownProfile.photoAlt} width={36} height={36} unoptimized className="size-9 rounded-full object-cover" /> : <InitialAvatar name={ownProfile.name} />}
-            <span className="min-w-0 break-words text-sm"><strong>{ownProfile.name}</strong>{ownProfile.role ? <small className="block text-muted">{ownProfile.role}</small> : null}</span>
+            <span className="min-w-0 break-words text-meta"><strong>{ownProfile.name}</strong>{ownProfile.role ? <small className="block text-muted">{ownProfile.role}</small> : null}</span>
           </li> : null}
           {visibleMembers.map((member, index) => <li key={index} className="flex min-w-0 items-center gap-2">
-            <InitialAvatar name={member.name ?? ""} /><strong className="break-words text-sm">{member.name}</strong>
+            <InitialAvatar name={member.name ?? ""} /><strong className="break-words text-meta">{member.name}</strong>
           </li>)}
         </ul> : null}
       </div>
-      {hasMemberProfiles ? <p className="mt-2 text-xs text-muted">公開前の入力も表示します。実際に載せるメンバーは体験の編集で3人まで選べます。</p> : null}
+      {hasMemberProfiles ? <p className="mt-2 text-meta text-muted">公開前の入力も表示します。実際に載せるメンバーは体験の編集で3人まで選べます。</p> : null}
     </FieldSection>
 
     <FieldSection title="ホストのプロフィール" status={reviewStatus ? PROVIDER_REVIEW_STATUS[reviewStatus] : null} plain>
-      <p className="mb-3 text-sm text-ink-soft">{kind === "PERSON" ? "個人ホストでは、ホストと本人が同じなので、このプロフィールもあなた自身のものです。" : "ホストのプロフィールはオーナーが編集します。"}</p>
+      <p className="mb-3 text-body text-muted">{kind === "PERSON" ? "個人ホストでは、ホストと本人が同じなので、このプロフィールもあなた自身のものです。" : "ホストのプロフィールはオーナーが編集します。"}</p>
       {live && editable ? <HostPublicNameForm providerId={providerId} /> : <>
         <FieldRow label="掲載名" labelId="profile-display-name"><p className="break-words">{name}</p></FieldRow>
         {nameEn ? <FieldRow label="掲載名（英語）" labelId="profile-display-name-en"><p lang="en" className="break-words">{nameEn}</p></FieldRow> : null}
@@ -81,17 +81,17 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind, reviewSta
 
     {hasMemberProfiles ? <>
       <FieldSection title="あなたのプロフィール" plain>
-        <p className="mb-3 text-sm text-ink-soft">{name} のメンバーとして表示する、あなたのプロフィールです。あなただけが編集できます。</p>
+        <p className="mb-3 text-body text-muted">{name} のメンバーとして表示する、あなたのプロフィールです。あなただけが編集できます。</p>
         <MemberProfileEditor api={memberProfileApi} onPreview={setOwnProfile} />
       </FieldSection>
       <FieldSection title="ほかのメンバー" plain>
-        {summaries === null ? <p role="status" className="text-sm text-ink-soft">メンバーの公開状態を読み込めませんでした。</p>
+        {summaries === null ? <p role="status" className="text-body text-muted">メンバーの公開状態を読み込めませんでした。</p>
           : summaries.length ? <ul className="divide-y divide-line border-y border-line">
             {summaries.map((member, index) => <li key={index} className="flex items-center justify-between gap-3 py-3">
               <strong className="min-w-0 break-words">{member.name ?? "名前未設定"}</strong>
               <StatusPill status={member.visible ? { label: "公開中", tone: "ok" } : { label: "未公開", tone: "draft" }} />
             </li>)}
-          </ul> : <p className="text-sm text-muted">ほかのメンバーはいません。</p>}
+          </ul> : <p className="text-body text-muted">ほかのメンバーはいません。</p>}
       </FieldSection>
     </> : live && kind === "PERSON" ? <MemberProfileEditor api={memberProfileApi} legacyActionsOnly /> : null}
   </div>;

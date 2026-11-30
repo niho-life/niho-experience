@@ -17,7 +17,7 @@ function Step({ state, number, children }: { state: "done" | "now" | "next"; num
   const mark = state === "done" ? "bg-moss text-white" : state === "now" ? "bg-leaf text-ink" : "bg-sand text-muted";
   return (
     <span aria-current={state === "now" ? "step" : undefined} className={`inline-flex items-center gap-1.5 ${state === "now" ? "text-ink" : ""}`}>
-      <i aria-hidden="true" className={`grid size-5 place-items-center rounded-full text-[0.6875rem] not-italic ${mark}`}>{state === "done" ? "✓" : number}</i>
+      <i aria-hidden="true" className={["text-meta", (`grid size-5 place-items-center rounded-full  not-italic ${mark}`)].filter(Boolean).join(" ")}>{state === "done" ? "✓" : number}</i>
       {children}
     </span>
   );
@@ -50,15 +50,15 @@ export default async function HostStartPage() {
         <div className="w-full max-w-[448px]">
           {/* eslint-disable-next-line @next/next/no-img-element -- the host app's fixed 192px icon from public/ */}
           <img src="/host-app/icon-192.png" alt="" width={72} height={72} className="mx-auto size-[72px] rounded-2xl bg-canvas shadow-[0_4px_16px_rgba(60,70,40,0.14)]" />
-          <h1 className={`${HOST_HEADING} mt-3.5 text-center text-[1.4375rem] leading-snug`}>ホストとして登録</h1>
-          <p aria-label="進み具合" className="mt-3 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-[0.78125rem] font-extrabold text-muted">
+          <h1 className={["text-title", (`${HOST_HEADING} mt-3.5 text-center  `)].filter(Boolean).join(" ")}>ホストとして登録</h1>
+          <p aria-label="進み具合" className="mt-3 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1 text-meta  text-muted">
             <Step state="done" number={1}>ログイン</Step>
             <span aria-hidden="true" className="text-line-strong">―</span>
             <Step state="now" number={2}>ホストの登録</Step>
             <span aria-hidden="true" className="text-line-strong">―</span>
             <Step state="next" number={3}>体験のページ</Step>
           </p>
-          <p className="mt-2.5 text-center text-[0.8125rem] text-ink-soft">登録と体験ページの公開は無料です。受取口座はあとで設定できます。</p>
+          <p className="mt-2.5 text-center text-body text-muted">登録と体験ページの公開は無料です。受取口座はあとで設定できます。</p>
           <div className="mt-5 rounded-[26px] border border-line bg-canvas p-5 shadow-[0_14px_34px_rgba(60,70,40,0.12)]">
             <HostSelfRegistrationForm
               mode={source.kind === "niho" ? "niho" : "account"}
@@ -68,8 +68,8 @@ export default async function HostStartPage() {
             />
           </div>
           {hasCurrentAccount ? (
-            <p className="mt-4 text-center text-[0.8125rem] text-ink-soft">
-              <a href={HOST_HOME_PATH} className="font-bold text-moss underline underline-offset-4">登録を中断して現在のアカウントに戻る</a>
+            <p className="mt-4 text-center text-body text-muted">
+              <a href={HOST_HOME_PATH} className="text-action  text-moss underline underline-offset-4">登録を中断して現在のアカウントに戻る</a>
             </p>
           ) : null}
         </div>

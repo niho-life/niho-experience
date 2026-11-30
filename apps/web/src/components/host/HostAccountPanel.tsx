@@ -16,8 +16,8 @@ export function AccountPanel({ session, plain = false }: { session: Pick<HostSes
     <div className={plain ? "grid gap-3.5" : "grid gap-3.5 border-t border-line py-4 md:py-5"}>
       <div className="flex min-h-14 flex-col items-start gap-3 md:flex-row md:items-center">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <AccountAvatar account={account} className="size-12 shrink-0 text-[1rem]" />
-          <span className="min-w-0 font-bold [overflow-wrap:anywhere]">{account.displayName || "アカウント"}</span>
+          <AccountAvatar account={account} className="size-12 shrink-0 text-body" />
+          <span className="text-label min-w-0  [overflow-wrap:anywhere]">{account.displayName || "アカウント"}</span>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           {accountSwitchEnabled ? (

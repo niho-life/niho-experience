@@ -30,15 +30,15 @@ function History({ providerId, occurrenceId }: { providerId: string; occurrenceI
   }
   return (
     <div className="mt-2">
-      <button type="button" onClick={() => void toggle()} disabled={state.status === "busy"} aria-expanded={state.status === "open"} className="text-[0.78125rem] font-extrabold text-ink-soft underline underline-offset-2 hover:text-ink">
+      <button type="button" onClick={() => void toggle()} disabled={state.status === "busy"} aria-expanded={state.status === "open"} className="text-action-sm  text-muted underline underline-offset-2 hover:text-ink">
         {state.status === "open" ? "履歴を閉じる" : "履歴を見る"}
       </button>
-      {state.status === "failed" ? <p role="alert" className="mt-1 text-[0.78125rem] text-danger">{state.message}</p> : null}
+      {state.status === "failed" ? <p role="alert" className="mt-1 text-meta text-danger">{state.message}</p> : null}
       {state.status === "open" ? (
-        state.items.length === 0 ? <p className="mt-1 text-[0.78125rem] text-muted">まだありません。</p> : (
+        state.items.length === 0 ? <p className="mt-1 text-meta text-muted">まだありません。</p> : (
           <ol aria-label="担当の履歴" className="mt-1">
             {state.items.map((item) => (
-              <li key={item.id} className="flex gap-2.5 py-0.5 text-[0.78125rem] leading-normal">
+              <li key={item.id} className="flex gap-2.5 py-0.5 text-meta ">
                 <time dateTime={item.atUtc} className="w-[84px] shrink-0 text-muted tabular-nums">{jst(item.atUtc)}</time>
                 <span className="min-w-0 [overflow-wrap:anywhere]">{historyText(item)}</span>
               </li>
@@ -80,7 +80,7 @@ function Controls({ providerId, item, onList }: { providerId: string; item: Assi
             <button type="button" disabled={busy} onClick={() => void send(() => claimAssignment({ providerId, occurrenceId: item.occurrenceId, commandId: commandId() }))} className={consoleButtonClass("primary", "md")}>
               {busy ? "送っています…" : "対応する"}
             </button>
-            {item.declinedByMe ? <span className="text-[0.78125rem] text-muted">行けないと伝えています</span> : (
+            {item.declinedByMe ? <span className="text-meta text-muted">行けないと伝えています</span> : (
               <button type="button" disabled={busy} onClick={() => setDeclining((value) => !value)} aria-expanded={declining} className={consoleButtonClass("ghost", "md")}>行けません</button>
             )}
           </>
@@ -92,19 +92,19 @@ function Controls({ providerId, item, onList }: { providerId: string; item: Assi
       </div>
       {declining ? (
         <div className="mt-2 flex flex-wrap items-end gap-2">
-          <label className="min-w-0 flex-1 text-[0.78125rem] font-extrabold text-ink-soft">理由（任意・事務局だけが見ます）
-            <input value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} className="mt-1 block min-h-10 w-full rounded-[10px] border border-line-strong bg-canvas px-3 text-[1rem] font-normal text-ink md:text-[0.875rem]" />
+          <label className="min-w-0 flex-1 text-label  text-ink">理由（任意・事務局だけが見ます）
+            <input value={reason} maxLength={300} onChange={(event) => setReason(event.target.value)} className="mt-1 block min-h-10 w-full rounded-[10px] border border-line-strong bg-canvas px-3 text-body  text-ink " />
           </label>
           <button type="button" disabled={busy} onClick={() => void send(() => declineAssignment({ providerId, occurrenceId: item.occurrenceId, commandId: commandId(), reason }))} className={consoleButtonClass("secondary", "md")}>行けないと伝える</button>
         </div>
       ) : null}
-      {message ? <p role={message.tone === "alert" ? "alert" : "status"} className={`mt-1.5 text-[0.8125rem] leading-normal font-bold ${message.tone === "alert" ? "text-danger" : "text-moss"}`}>{message.text}</p> : null}
+      {message ? <p role={message.tone === "alert" ? "alert" : "status"} className={["text-body", (`mt-1.5    ${message.tone === "alert" ? "text-danger" : "text-moss"}`)].filter(Boolean).join(" ")}>{message.text}</p> : null}
     </div>
   );
 }
 
 function Fee({ item }: { item: AssignmentOccurrence }) {
-  return <p className="mt-1 text-[0.8125rem] leading-normal text-ink-soft">あなたの報酬（合意した額）：{item.agreedFeeYen === null ? "未設定" : yen(item.agreedFeeYen)}</p>;
+  return <p className="mt-1 text-body  text-muted">あなたの報酬（合意した額）：{item.agreedFeeYen === null ? "未設定" : yen(item.agreedFeeYen)}</p>;
 }
 
 /**
@@ -117,17 +117,17 @@ export function HostAssignments({ providerId, list, onList }: { providerId: stri
   return (
     <section aria-labelledby="host-assignments-heading" className={`${HOST_SURFACE} mb-3.5 overflow-hidden`}>
       <div className="px-3.5 pt-3 md:px-4">
-        <h2 id="host-assignments-heading" className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">担当</h2>
-        <p className="mt-0.5 text-[0.78125rem] leading-normal text-ink-soft">{ASSIGNMENT_NOTE}</p>
+        <h2 id="host-assignments-heading" className="font-sans text-section   ">担当</h2>
+        <p className="mt-0.5 text-meta  text-muted">{ASSIGNMENT_NOTE}</p>
       </div>
       {list.open.length ? (
         <div className="mt-2 border-t border-line">
-          <h3 className="bg-sand/60 px-3.5 py-2 font-sans text-xs leading-normal font-extrabold text-ink-soft md:px-4">募集中（{list.open.length}）</h3>
+          <h3 className="bg-sand/60 px-3.5 py-2 font-sans text-heading   text-ink md:px-4">募集中（{list.open.length}）</h3>
           <ul>
             {list.open.map((item) => (
               <li key={`${item.providerId}-${item.occurrenceId}`} className="border-t border-line px-3.5 py-3 first:border-t-0 md:px-4">
-                <p className="text-[0.875rem] leading-[1.4] font-extrabold [overflow-wrap:anywhere]">{when(item)} · {item.experienceTitle}</p>
-                <p className="text-[0.8125rem] leading-normal text-ink-soft">申込・予約 {item.bookingCount}件 · {item.participants}名 · 最初の申込 {jst(item.firstRequestedAtUtc)}</p>
+                <p className="text-body   [overflow-wrap:anywhere]">{when(item)} · {item.experienceTitle}</p>
+                <p className="text-body  text-muted">申込・予約 {item.bookingCount}件 · {item.participants}名 · 最初の申込 {jst(item.firstRequestedAtUtc)}</p>
                 <Controls providerId={providerId} item={item} onList={onList} />
               </li>
             ))}
@@ -136,12 +136,12 @@ export function HostAssignments({ providerId, list, onList }: { providerId: stri
       ) : null}
       {list.mine.length ? (
         <div className="mt-2 border-t border-line">
-          <h3 className="bg-sand/60 px-3.5 py-2 font-sans text-xs leading-normal font-extrabold text-ink-soft md:px-4">あなたが担当（{list.mine.length}）</h3>
+          <h3 className="bg-sand/60 px-3.5 py-2 font-sans text-heading   text-ink md:px-4">あなたが担当（{list.mine.length}）</h3>
           <ul>
             {list.mine.map((item) => (
               <li key={`${item.providerId}-${item.occurrenceId}`} className="border-t border-line px-3.5 py-3 first:border-t-0 md:px-4">
-                <p className="text-[0.875rem] leading-[1.4] font-extrabold [overflow-wrap:anywhere]">{when(item)} · {item.experienceTitle}</p>
-                <p className="text-[0.8125rem] leading-normal text-ink-soft">申込・予約 {item.bookingCount}件 · {item.participants}名</p>
+                <p className="text-body   [overflow-wrap:anywhere]">{when(item)} · {item.experienceTitle}</p>
+                <p className="text-body  text-muted">申込・予約 {item.bookingCount}件 · {item.participants}名</p>
                 <Fee item={item} />
                 <Controls providerId={providerId} item={item} onList={onList} />
                 <History providerId={providerId} occurrenceId={item.occurrenceId} />
@@ -159,8 +159,8 @@ export function HostAssignmentDetail({ providerId, found, onList }: { providerId
   const { kind, occurrence } = found;
   return (
     <div>
-      <p className="text-[0.8125rem] leading-normal">
-        {kind === "MINE" ? <span className="font-extrabold text-moss">あなたが担当です</span> : kind === "TAKEN" ? <span className="font-extrabold">担当が決まっています（別のメンバー）</span> : <span className="font-extrabold text-warn">担当を募集中です</span>}
+      <p className="text-body ">
+        {kind === "MINE" ? <span className="text-label  text-moss">あなたが担当です</span> : kind === "TAKEN" ? <span className="text-label ">担当が決まっています（別のメンバー）</span> : <span className="text-label  text-warn">担当を募集中です</span>}
       </p>
       {kind === "MINE" ? <Fee item={occurrence} /> : null}
       {kind !== "TAKEN" ? <Controls providerId={providerId} item={occurrence} onList={onList} /> : null}

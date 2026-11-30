@@ -185,7 +185,7 @@ export function HostExperienceEditor({ experience, providerId, host, today, publ
             maxLength={EDITOR_LIMITS.title}
             placeholder="題名"
             onChange={(event) => updateTitle(event.currentTarget.value)}
-            className="-ml-2 min-w-0 flex-1 rounded-[10px] border border-transparent bg-transparent px-2 py-1 text-[1.0625rem] leading-[1.3] font-extrabold text-ink placeholder:text-muted hover:bg-sand focus:border-line-strong focus:bg-canvas md:ml-0 md:px-2.5 md:py-1.5 md:text-[1.375rem]"
+            className="-ml-2 min-w-0 flex-1 rounded-[10px] border border-transparent bg-transparent px-2 py-1 text-body   text-ink placeholder:text-muted hover:bg-sand focus:border-line-strong focus:bg-canvas md:ml-0 md:px-2.5 md:py-1.5 "
           />
           <div className="shrink-0 max-md:hidden">
             <PreviewButton href={previewHref} size="md" />

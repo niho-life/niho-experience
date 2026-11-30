@@ -12,7 +12,7 @@ const WEEKDAYS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATUR
 const REPEAT_CHOICES = { ONCE: "1回だけ", WEEKLY: "毎週", DAILY: "毎日", WEEKENDS: "土日", SELECTED_WEEKDAYS: "曜日" } as const;
 const TIME_CHOICES = Array.from({ length: 48 }, (_, index) => minutesLabel(index * 30));
 const REPEAT_OPTIONS = Object.entries(REPEAT_CHOICES) as [RepeatChoice, string][];
-const CHIP = "inline-flex min-h-10 cursor-pointer items-center rounded-full border border-line-strong px-2.5 text-xs font-extrabold has-checked:border-moss has-checked:bg-leaf-pale has-checked:text-moss has-focus-visible:outline-2 has-focus-visible:outline-moss";
+const CHIP = "inline-flex min-h-10 cursor-pointer items-center rounded-full border border-line-strong px-2.5 text-caption  has-checked:border-moss has-checked:bg-leaf-pale has-checked:text-moss has-focus-visible:outline-2 has-focus-visible:outline-moss";
 
 function NumberField({ name, label, value, min, max, step = 1, onChange }: {
   name: string;
@@ -28,7 +28,7 @@ function NumberField({ name, label, value, min, max, step = 1, onChange }: {
     onChange(String(next));
   };
   return <div className="grid min-w-0 gap-1">
-    <label htmlFor={`calendar-add-${name}`} className="text-xs font-bold">{label}</label>
+    <label htmlFor={`calendar-add-${name}`} className="text-label ">{label}</label>
     <div className="flex items-center gap-0.5">
       <button type="button" aria-label={`${label}を減らす`} onClick={() => nudge(-1)} className={`${CALENDAR_ICON_BUTTON} size-9 border border-line-strong bg-canvas`}>−</button>
       <input id={`calendar-add-${name}`} type="number" name={name} min={min} max={max} step={name === "bookingCutoffHours" ? "any" : 1}
@@ -136,9 +136,9 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
     {localError ? <p role="alert" className="mb-3 bg-warn-pale p-2 text-warn">{localError}</p> : null}
     <form onSubmit={submit} onInvalid={(event) => { if (settingsDetails.current?.contains(event.target as Node)) settingsDetails.current.open = true; }} className="space-y-2">
       <fieldset disabled={blocked} className="grid min-w-0 gap-3">
-        {data.experiences.length > 1 ? <fieldset className="min-w-0"><legend className="mb-1 text-xs font-bold text-muted">体験</legend>
+        {data.experiences.length > 1 ? <fieldset className="min-w-0"><legend className="mb-1 text-label  text-muted">体験</legend>
           <div className="flex flex-wrap gap-1.5">
-            {data.experiences.map((product, index) => <label key={product.id} className={`relative inline-flex min-h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-3 text-sm font-extrabold has-focus-visible:outline-2 has-focus-visible:outline-moss ${product.id === experienceId ? "border-moss bg-leaf-pale text-moss" : "border-line-strong"}`}>
+            {data.experiences.map((product, index) => <label key={product.id} className={["text-label", (`relative inline-flex min-h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-3   has-focus-visible:outline-2 has-focus-visible:outline-moss ${product.id === experienceId ? "border-moss bg-leaf-pale text-moss" : "border-line-strong"}`)].filter(Boolean).join(" ")}>
               <input className="sr-only" type="radio" name="experienceId" value={product.id} checked={product.id === experienceId} onChange={() => {
                 setExperienceId(product.id);
                 setSettings(ruleDefaults(data.rules.find((rule) => rule.experienceId === product.id), startTime));
@@ -147,7 +147,7 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
               <span className="min-w-0 [overflow-wrap:anywhere]">{product.title}</span>
             </label>)}
           </div>
-        </fieldset> : product ? <div className="flex min-w-0 items-center gap-2 text-sm font-extrabold">
+        </fieldset> : product ? <div className="flex min-w-0 items-center gap-2 text-body ">
           {product.cover ? <Image src={product.cover} alt="" width={48} height={36} unoptimized className="h-9 w-12 rounded-lg object-cover" /> :
             <span aria-hidden="true" className="grid h-9 w-12 shrink-0 place-items-center rounded-lg bg-leaf-pale text-moss">{Array.from(product.title)[0]}</span>}
           <span className="min-w-0 [overflow-wrap:anywhere]">{product.title}</span>
@@ -156,14 +156,14 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
           <button type="button" aria-expanded={picker === "date"} ref={dateButton}
             onClick={() => setPicker(picker === "date" ? null : "date")}
             className="min-h-12 rounded-xl border border-line-strong px-3 py-1 text-left">
-            <span className="block text-xs font-bold text-muted">日付</span><strong className="text-sm">{dateLabel(day)}</strong>
+            <span className="block text-action-sm  text-muted">日付</span><strong className="text-action-sm">{dateLabel(day)}</strong>
           </button>
           <div className="flex min-w-0 items-center rounded-xl border border-line-strong pl-2">
-            <label className="min-w-0 flex-1 text-xs font-bold text-muted">
+            <label className="min-w-0 flex-1 text-label  text-muted">
               <span className="block">開始</span>
               <input name="localStartTime" type="time" required value={settings.localStartTime}
                 onChange={(event) => setField("localStartTime", event.currentTarget.value)}
-                className="min-h-7 w-full min-w-0 p-0 text-base font-extrabold text-ink md:text-sm [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-date-and-time-value]:text-left" />
+                className="min-h-7 w-full min-w-0 p-0 text-body  text-ink  [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-date-and-time-value]:text-left" />
             </label>
             <button type="button" aria-label="開始時刻の候補（30分刻み）" aria-expanded={picker === "time"} ref={timeButton}
               onClick={() => setPicker(picker === "time" ? null : "time")} className={`${CALENDAR_ICON_BUTTON} size-9`}><HostIcon name="chevronDown" className="size-4" /></button>
@@ -176,19 +176,19 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
         {picker === "time" ? <div role="group" aria-label="開始時刻を選ぶ" className="grid max-h-44 grid-cols-4 gap-1 overflow-y-auto rounded-xl border border-line p-1">
           {TIME_CHOICES.map((time) => <button key={time} type="button" aria-pressed={time === settings.localStartTime}
             onClick={() => { setField("localStartTime", time); setPicker(null); timeButton.current?.focus(); }}
-            className={`min-h-10 rounded-lg text-sm font-extrabold tabular-nums ${time === settings.localStartTime ? "bg-leaf-pale text-moss" : "hover:bg-sand"}`}>{time}</button>)}
+            className={["text-action-sm", (`min-h-10 rounded-lg   tabular-nums ${time === settings.localStartTime ? "bg-leaf-pale text-moss" : "hover:bg-sand"}`)].filter(Boolean).join(" ")}>{time}</button>)}
         </div> : null}
         <fieldset>
-          <legend className="mb-1 text-xs font-bold text-muted">繰り返し</legend>
+          <legend className="mb-1 text-label  text-muted">繰り返し</legend>
           <div className="flex flex-wrap gap-1">
             {REPEAT_OPTIONS.map(([value, label]) => <label key={value} className={CHIP}>
               <input type="radio" name="recurrence" value={value} checked={recurrence === value} onChange={() => setRecurrence(value)} className="sr-only" />{label}
             </label>)}
           </div>
         </fieldset>
-        {recurrence === "SELECTED_WEEKDAYS" ? <fieldset className="min-w-0"><legend className="mb-1 text-xs font-bold text-muted">曜日</legend>
+        {recurrence === "SELECTED_WEEKDAYS" ? <fieldset className="min-w-0"><legend className="mb-1 text-label  text-muted">曜日</legend>
           <div className="grid grid-cols-7 gap-1">
-            {WEEKDAYS.map((id, index) => <label key={id} className="grid min-h-11 min-w-0 cursor-pointer place-items-center rounded-full border border-line-strong text-sm font-bold has-checked:border-moss has-checked:bg-leaf-pale has-checked:text-moss has-focus-visible:outline-2 has-focus-visible:outline-moss">
+            {WEEKDAYS.map((id, index) => <label key={id} className="grid min-h-11 min-w-0 cursor-pointer place-items-center rounded-full border border-line-strong text-label  has-checked:border-moss has-checked:bg-leaf-pale has-checked:text-moss has-focus-visible:outline-2 has-focus-visible:outline-moss">
               <input type="checkbox" checked={weekdays.includes(id)} onChange={(event) => {
                 const checked = event.currentTarget.checked;
                 setWeekdays((current) => checked ? [...current, id] : current.filter((value) => value !== id));
@@ -196,9 +196,9 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
             </label>)}
           </div>
         </fieldset> : null}
-        {repeats ? <label className="grid gap-1 text-sm font-bold">終了日（任意）<input name="endsOn" type="date" min={day} className={CALENDAR_FIELD} /></label> : null}
+        {repeats ? <label className="grid gap-1 text-label ">終了日（任意）<input name="endsOn" type="date" min={day} className={CALENDAR_FIELD} /></label> : null}
         <details ref={settingsDetails} className="group rounded-xl bg-sand px-3">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-1 text-xs font-extrabold [&::-webkit-details-marker]:hidden">
+          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-1 text-action-sm  [&::-webkit-details-marker]:hidden">
             <span>{durationLabel(settings.durationMinutes)} ・ 定員{settings.capacity}人 ・ {cutoffLabel}まで受付</span>
             <HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" />
           </summary>

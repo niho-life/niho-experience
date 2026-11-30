@@ -30,18 +30,18 @@ export default async function AdminSupportPayoutsPage({ searchParams }: { search
   const monthQuery = month.slice(0, 7);
   return <main className="mx-auto w-full max-w-5xl px-4 py-8">
     <div className="flex flex-wrap items-end justify-between gap-3">
-      <div><h1 className="font-display text-3xl font-medium">NIHOサポートの月次報酬</h1></div>
-      <Link href="/admin/site-bookings" className="text-sm font-extrabold underline underline-offset-2">予約へ戻る</Link>
+      <div><h1 className="font-display text-title ">NIHOサポートの月次報酬</h1></div>
+      <Link href="/admin/site-bookings" className="text-action-sm  underline underline-offset-2">予約へ戻る</Link>
     </div>
     <form className={`${HOST_SURFACE} mt-5 flex flex-wrap items-end gap-3 p-4`} method="get">
-      <label className="text-sm font-bold">開催月<input name="month" type="month" defaultValue={monthQuery} className="ml-2 rounded-lg border border-line-strong bg-canvas px-2 py-1.5" /></label>
-      <label className="flex items-center gap-2 text-sm font-bold"><input name="attention" value="1" type="checkbox" defaultChecked={attention} />要確認のみ</label>
-      <button className="rounded-full border border-line-strong px-4 py-1.5 text-sm font-extrabold">表示</button>
+      <label className="text-label ">開催月<input name="month" type="month" defaultValue={monthQuery} className="ml-2 rounded-lg border border-line-strong bg-canvas px-2 py-1.5" /></label>
+      <label className="flex items-center gap-2 text-label "><input name="attention" value="1" type="checkbox" defaultChecked={attention} />要確認のみ</label>
+      <button className="rounded-full border border-line-strong px-4 py-1.5 text-action-sm ">表示</button>
     </form>
-    <section className={`${HOST_SURFACE} mt-4 p-4 text-sm md:p-5`} aria-labelledby="reserve-guidance">
-      <h2 id="reserve-guidance" className="font-extrabold">支払前の確認</h2>
-      <p className="mt-1 text-ink-soft">支払前に、ホスト報酬の合計をカバーする日本円の利用可能残高と、処理中の返金・異議申立てに必要な予備資金を確認してください。</p>
-      <p className="mt-1 text-ink-soft">受取口座の不備や支払確定後の返金・異議申立ては、明細を確認して個別に対応してください。</p>
+    <section className={["text-body", (`${HOST_SURFACE} mt-4 p-4  md:p-5`)].filter(Boolean).join(" ")} aria-labelledby="reserve-guidance">
+      <h2 id="reserve-guidance" className="text-section ">支払前の確認</h2>
+      <p className="mt-1 text-muted">支払前に、ホスト報酬の合計をカバーする日本円の利用可能残高と、処理中の返金・異議申立てに必要な予備資金を確認してください。</p>
+      <p className="mt-1 text-muted">受取口座の不備や支払確定後の返金・異議申立ては、明細を確認して個別に対応してください。</p>
     </section>
     {!page ? <p role="alert" className="mt-4 rounded-xl bg-warn-pale p-4 text-warn">月次報酬を読み込めませんでした。対象月が終了済みか確認してください。</p>
       : page.items.length === 0 ? <p className={`${HOST_SURFACE} mt-4 p-5 text-muted`}>{page.nextCursor ? "このページに要確認の明細はありません。" : "表示する明細はありません。"}</p>
@@ -49,27 +49,27 @@ export default async function AdminSupportPayoutsPage({ searchParams }: { search
         const statement = item.statement;
         const view = statement ? supportPayoutPresentation({ ...statement, transfer: item.transfer }) : null;
         return <article key={item.providerId} className={`${HOST_SURFACE} p-4 md:p-5`}>
-          <div className="flex flex-wrap justify-between gap-2"><div><h2 className="font-extrabold">{item.providerName}</h2><p className="text-xs text-muted">{item.providerId}</p></div><p className="text-sm font-bold">{view?.statusLabel ?? "未計算"}</p></div>
+          <div className="flex flex-wrap justify-between gap-2"><div><h2 className="text-section ">{item.providerName}</h2><p className="text-meta text-muted">{item.providerId}</p></div><p className="text-body ">{view?.statusLabel ?? "未計算"}</p></div>
           {statement && view ? <>
-            <p className="mt-2 text-sm text-muted">{view.monthLabel} · {view.dueLabel}</p>
-            {item.pastDue ? <p className="mt-1 text-sm font-bold text-warn">支払期日を過ぎています。銀行への着金を確認してください。</p> : null}
-            <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-              <div><dt className="text-xs text-muted">支払済み売上</dt><dd className="font-bold">{supportYen(statement.capturedYen)}</dd></div>
-              <div><dt className="text-xs text-muted">返金 / 異議申立て</dt><dd className="font-bold">{supportYen(statement.refundedYen)} / {supportYen(statement.lostDisputeYen)}</dd></div>
-              <div><dt className="text-xs text-muted">NIHO 15%</dt><dd className="font-bold">{supportYen(statement.nihoYen)}</dd></div>
-              <div><dt className="text-xs text-muted">ホスト報酬</dt><dd className="font-bold">{supportYen(statement.hostYen)}</dd></div>
-              <div><dt className="text-xs text-muted">Stripe Transfer</dt><dd className="font-bold">{view.transferLabel}</dd></div>
-              <div><dt className="text-xs text-muted">銀行入金</dt><dd className="font-bold">{view.bankLabel}</dd></div>
+            <p className="mt-2 text-body text-muted">{view.monthLabel} · {view.dueLabel}</p>
+            {item.pastDue ? <p className="mt-1 text-body  text-warn">支払期日を過ぎています。銀行への着金を確認してください。</p> : null}
+            <dl className="mt-3 grid grid-cols-2 gap-3 text-meta sm:grid-cols-4">
+              <div><dt className="text-label text-muted">支払済み売上</dt><dd className="text-meta ">{supportYen(statement.capturedYen)}</dd></div>
+              <div><dt className="text-label text-muted">返金 / 異議申立て</dt><dd className="text-meta ">{supportYen(statement.refundedYen)} / {supportYen(statement.lostDisputeYen)}</dd></div>
+              <div><dt className="text-label text-muted">NIHO 15%</dt><dd className="text-meta ">{supportYen(statement.nihoYen)}</dd></div>
+              <div><dt className="text-label text-muted">ホスト報酬</dt><dd className="text-meta ">{supportYen(statement.hostYen)}</dd></div>
+              <div><dt className="text-label text-muted">Stripe Transfer</dt><dd className="text-meta ">{view.transferLabel}</dd></div>
+              <div><dt className="text-label text-muted">銀行入金</dt><dd className="text-meta ">{view.bankLabel}</dd></div>
             </dl>
-            {view.attention.length ? <ul className="mt-3 text-sm text-warn">{view.attention.map((text) => <li key={text}>{text}</li>)}</ul> : null}
-          </> : <p className="mt-2 text-sm text-muted">再計算するとこの月の明細を確認できます。</p>}
-          {item.bookings.length ? <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[860px] text-left text-xs"><thead className="text-muted"><tr><th className="py-2">開催日 / 予約</th><th>予約</th><th>月次状態</th><th>支払済み</th><th>返金</th><th>異議申立て</th><th>NIHO 15%</th><th>ホスト報酬</th></tr></thead><tbody className="divide-y divide-line">{item.bookings.map((booking) => <tr key={booking.publicBookingId}><td className="py-2 pr-2">{booking.localDate}<br/><span className="break-all text-muted">{booking.publicBookingId}</span></td><td>{booking.bookingStatus === "CONFIRMED" ? "確定" : booking.bookingStatus === "CANCELLED" ? "取消" : "決済確認中"}</td><td className={booking.payoutStatus === "NEEDS_ATTENTION" ? "font-bold text-warn" : "font-bold"}>{booking.payoutStatus === "INCLUDED" ? "計上対象" : booking.payoutStatus === "NOTHING_TO_PAY" ? "支払なし" : "要確認"}{booking.exceptions.length ? `（${booking.exceptions.map(supportPayoutExceptionLabel).join("、")}）` : ""}</td><td>{booking.capturedYen === null ? "—" : supportYen(booking.capturedYen)}</td><td>{supportYen(booking.refundedYen)}</td><td>{supportYen(booking.lostDisputeYen)}</td><td>{booking.nihoYen === null ? "—" : supportYen(booking.nihoYen)}</td><td className="font-bold">{booking.hostYen === null ? "—" : supportYen(booking.hostYen)}</td></tr>)}</tbody></table></div> : null}
+            {view.attention.length ? <ul className="mt-3 text-body text-warn">{view.attention.map((text) => <li key={text}>{text}</li>)}</ul> : null}
+          </> : <p className="mt-2 text-body text-muted">再計算するとこの月の明細を確認できます。</p>}
+          {item.bookings.length ? <div className="mt-3 overflow-x-auto"><table className="w-full min-w-[860px] text-left text-meta"><thead className="text-muted"><tr><th className="py-2">開催日 / 予約</th><th>予約</th><th>月次状態</th><th>支払済み</th><th>返金</th><th>異議申立て</th><th>NIHO 15%</th><th>ホスト報酬</th></tr></thead><tbody className="divide-y divide-line">{item.bookings.map((booking) => <tr key={booking.publicBookingId}><td className="py-2 pr-2">{booking.localDate}<br/><span className="break-all text-muted">{booking.publicBookingId}</span></td><td>{booking.bookingStatus === "CONFIRMED" ? "確定" : booking.bookingStatus === "CANCELLED" ? "取消" : "決済確認中"}</td><td className={["text-meta", (booking.payoutStatus === "NEEDS_ATTENTION" ? " text-warn" : "")].filter(Boolean).join(" ")}>{booking.payoutStatus === "INCLUDED" ? "計上対象" : booking.payoutStatus === "NOTHING_TO_PAY" ? "支払なし" : "要確認"}{booking.exceptions.length ? `（${booking.exceptions.map(supportPayoutExceptionLabel).join("、")}）` : ""}</td><td>{booking.capturedYen === null ? "—" : supportYen(booking.capturedYen)}</td><td>{supportYen(booking.refundedYen)}</td><td>{supportYen(booking.lostDisputeYen)}</td><td>{booking.nihoYen === null ? "—" : supportYen(booking.nihoYen)}</td><td className="text-meta ">{booking.hostYen === null ? "—" : supportYen(booking.hostYen)}</td></tr>)}</tbody></table></div> : null}
           <AdminSupportPayoutCalculate providerId={item.providerId} payoutMonth={month} />
           {item.transfer?.payoutStatus === "PAID" && item.transfer.payoutRef && !item.transfer.payoutArrivedAtUtc
             ? <AdminSupportPayoutArrival commandId={item.transfer.commandId} payoutRef={item.transfer.payoutRef} version={item.transfer.version} />
             : null}
         </article>;
       })}</div>}
-    {page?.nextCursor ? <Link className="mt-5 inline-block rounded-full border border-line-strong px-4 py-2 text-sm font-extrabold" href={`/admin/support-payouts?month=${monthQuery}${attention ? "&attention=1" : ""}&cursor=${encodeURIComponent(page.nextCursor)}`}>次の50件</Link> : null}
+    {page?.nextCursor ? <Link className="mt-5 inline-block rounded-full border border-line-strong px-4 py-2 text-action-sm " href={`/admin/support-payouts?month=${monthQuery}${attention ? "&attention=1" : ""}&cursor=${encodeURIComponent(page.nextCursor)}`}>次の50件</Link> : null}
   </main>;
 }

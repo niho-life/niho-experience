@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "掲載先 | NIHO 管理" };
 export default async function AdminChannelsPage() {
   if (channelWorkspacePreviewEnabled()) {
     if (!await readAdminSession()) notFound();
-    return <AdminLeaveGuardProvider><p role="note" className="px-4 pt-4 text-xs text-muted">プレビュー（合成データ）</p><AdminChannelWorkspace initialProviders={[{ id: "synthetic-a", displayName: "サンプルの台所" }, { id: "synthetic-b", displayName: "サンプル工房" }]} /></AdminLeaveGuardProvider>;
+    return <AdminLeaveGuardProvider><p role="note" className="px-4 pt-4 text-meta text-muted">プレビュー（合成データ）</p><AdminChannelWorkspace initialProviders={[{ id: "synthetic-a", displayName: "サンプルの台所" }, { id: "synthetic-b", displayName: "サンプル工房" }]} /></AdminLeaveGuardProvider>;
   }
   if (!channelManagerEnabled()) notFound();
   const loaded = await loadAdminHttpSession();

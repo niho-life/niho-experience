@@ -41,13 +41,13 @@ export function HostAppInstall({ labelId }: { labelId: string }) {
   return (
     <div role="group" aria-labelledby={labelId} className="flex min-h-10 flex-wrap items-center gap-2.5">
       {!guide ? null : install?.installed && guide.kind !== "installed" ? (
-        <p role="status" className="text-ink-soft">この端末に追加しました。次からはアプリとして開けます。</p>
+        <p role="status" className="text-muted">この端末に追加しました。次からはアプリとして開けます。</p>
       ) : guide.kind === "prompt" ? (
         <button type="button" className={consoleButtonClass("secondary", "sm")} onClick={() => void offer()}>
           {guide.label}
         </button>
       ) : (
-        <p className="text-ink-soft">{GUIDE_TEXT[guide.kind]}</p>
+        <p className="text-muted">{GUIDE_TEXT[guide.kind]}</p>
       )}
     </div>
   );

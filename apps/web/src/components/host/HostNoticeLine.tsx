@@ -9,7 +9,7 @@ import { HostIcon } from "./HostIcon";
 export function HostNoticeLine({ notice, className = "" }: { notice: HostNotice | null; className?: string }) {
   return (
     <>
-      <p role="status" className="text-[0.78125rem] leading-normal font-extrabold text-moss">
+      <p role="status" className="text-meta   text-moss">
         {notice?.tone === "success" ? (
           <span className={`flex items-start gap-1 ${className}`.trim()}>
             <HostIcon name="check" className="mt-0.5 size-3.5" />
@@ -18,7 +18,7 @@ export function HostNoticeLine({ notice, className = "" }: { notice: HostNotice 
         ) : null}
       </p>
       {notice?.tone === "error" ? (
-        <p role="alert" className={`text-[0.78125rem] leading-normal font-extrabold text-danger ${className}`.trim()}>
+        <p role="alert" className={["text-meta", (`   text-danger ${className}`.trim())].filter(Boolean).join(" ")}>
           {notice.message}
         </p>
       ) : null}

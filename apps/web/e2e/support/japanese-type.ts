@@ -48,7 +48,7 @@ export async function japaneseTextOutsideWeightScale(page: Page): Promise<string
       const style = getComputedStyle(element);
       if (style.visibility !== "visible") continue;
       const weight = Number(style.fontWeight);
-      if (weight > 700 || (weight === 700 && !element.closest("h1, h2, h3, .font-black"))) {
+      if (weight > 700 || (weight === 700 && !element.closest("h1, h2, h3, .font-black, .font-strong, .text-display, .text-title, .text-section, .text-heading"))) {
         found.add(`${element.tagName.toLowerCase()} 「${text.slice(0, 16)}」 ${weight}`);
       }
     }

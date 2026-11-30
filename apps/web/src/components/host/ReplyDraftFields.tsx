@@ -177,8 +177,8 @@ export function ReplyDraftFields({ draft, japaneseRef, maxLength, englishLabel, 
             />
           </div>
         ) : (
-          <div className="mt-2.5 rounded-xl bg-info-pale px-3 py-2.5 text-[0.84375rem] leading-normal">
-            <p className="text-xs font-extrabold text-info">{englishLabel}</p>
+          <div className="mt-2.5 rounded-xl bg-info-pale px-3 py-2.5 text-body ">
+            <p className="text-meta  text-info">{englishLabel}</p>
             <p lang="en" className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">
               {draft.english}
             </p>
@@ -186,11 +186,11 @@ export function ReplyDraftFields({ draft, japaneseRef, maxLength, englishLabel, 
         )
       ) : null}
 
-      <p role="status" className={draft.stale ? "mt-2 text-[0.78125rem] leading-normal font-extrabold text-warn" : "sr-only"}>
+      <p role="status" className={["text-meta", (draft.stale ? "mt-2    text-warn" : "sr-only")].filter(Boolean).join(" ")}>
         {draft.stale ? "日本語を変えました。英語を作り直してください" : ""}
       </p>
       {draft.error ? (
-        <p role="alert" className="mt-2 text-[0.78125rem] leading-normal font-extrabold text-danger">
+        <p role="alert" className="mt-2 text-meta   text-danger">
           {draft.error}
         </p>
       ) : null}

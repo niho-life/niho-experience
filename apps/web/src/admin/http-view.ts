@@ -57,7 +57,7 @@ export function adminHttpSupportLabel(support: ExperienceAdminSupportSnapshotRea
     : { label: "支援条件を確認できません", className: "bg-danger-pale text-danger" };
   return support.snapshot.enabled
     ? { label: "支援ON", className: "bg-leaf-pale text-moss" }
-    : { label: "支援OFF", className: "bg-sand text-ink-soft" };
+    : { label: "支援OFF", className: "bg-sand text-ink" };
 }
 
 export function mergeUniqueBookings<T extends { id: string }>(current: readonly T[], incoming: readonly T[]): T[] {

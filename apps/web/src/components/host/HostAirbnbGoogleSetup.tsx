@@ -318,18 +318,18 @@ export function HostAirbnbGoogleSetup({
   const airbnbUrl = candidate ? `https://www.airbnb.jp/multicalendar/experiences-and-services/${candidate.localDate}/week` : "";
 
   if (!panelOpen) return <button type="button" onClick={onPanelOpen} aria-label="Airbnb連携" data-calendar-pane="airbnb"
-    className="flex min-h-12 w-full items-center justify-between gap-2 border-t border-line text-left text-sm font-bold">
+    className="flex min-h-12 w-full items-center justify-between gap-2 border-t border-line text-left text-action-sm ">
     <span>Airbnb連携</span><span className="flex items-center gap-2"><StatusPill status={{ label, tone }} /><HostIcon name="chevronRight" className="size-4 text-muted" /></span>
   </button>;
 
   return <div>
     <StatusPill status={{ label, tone }} />
-    <div className="grid min-w-0 gap-3 pb-2 pt-2 text-sm">
-      {currentOptions && currentOptions.candidates.length > 1 ? <label className="grid gap-1 font-bold">アカウント<select aria-label="アカウント" disabled={busy || reading} value={selectedId} onChange={(event) => selectCandidate(event.currentTarget.value)} className="min-h-11 min-w-0 rounded-[10px] border border-line-strong bg-canvas px-3">{currentOptions.candidates.map((item) => <option key={item.listingId} value={item.listingId}>{item.accountDisplayName}</option>)}</select></label> : candidate ? <strong>{candidate.accountDisplayName}</strong> : null}
-      {setup?.calendarName && setup.state === "READY_FOR_CONNECTION" ? <span className="font-bold [overflow-wrap:anywhere]">{setup.calendarName}</span> : null}
-      {error === "reauth" ? <p role="alert" className="font-bold text-danger">再ログインしてください。 <a href="/host" target="_blank" rel="noreferrer" className="underline underline-offset-4">ログイン</a></p> : null}
-      {error === "forbidden" ? <p role="alert" className="font-bold text-danger">操作権限を確認してください。</p> : null}
-      {(error === "unavailable" || error === "conflict") ? <p role="alert" className="font-bold text-danger">状態を確認してください。</p> : null}
+    <div className="grid min-w-0 gap-3 pb-2 pt-2 text-body">
+      {currentOptions && currentOptions.candidates.length > 1 ? <label className="text-label grid gap-1 ">アカウント<select aria-label="アカウント" disabled={busy || reading} value={selectedId} onChange={(event) => selectCandidate(event.currentTarget.value)} className="min-h-11 min-w-0 rounded-[10px] border border-line-strong bg-canvas px-3">{currentOptions.candidates.map((item) => <option key={item.listingId} value={item.listingId}>{item.accountDisplayName}</option>)}</select></label> : candidate ? <strong>{candidate.accountDisplayName}</strong> : null}
+      {setup?.calendarName && setup.state === "READY_FOR_CONNECTION" ? <span className="text-label  [overflow-wrap:anywhere]">{setup.calendarName}</span> : null}
+      {error === "reauth" ? <p role="alert" className="text-body  text-danger">再ログインしてください。 <a href="/host" target="_blank" rel="noreferrer" className="underline underline-offset-4">ログイン</a></p> : null}
+      {error === "forbidden" ? <p role="alert" className="text-body  text-danger">操作権限を確認してください。</p> : null}
+      {(error === "unavailable" || error === "conflict") ? <p role="alert" className="text-body  text-danger">状態を確認してください。</p> : null}
       <div className="flex min-w-0 flex-wrap gap-2">
         {currentOptions && !currentOptions.connected && !error ? <a href={withProvider("/host/calendar/google/connect", providerId)} className={consoleButtonClass("secondary", "lg")}>Google カレンダーをつなぐ</a> : null}
         {currentOptions?.connected && !active && !reading && !setup && !unknown && !error ? <button type="button" disabled={busy} onClick={prepareCalendar} className={consoleButtonClass("secondary", "lg", "disabled:opacity-50")}>カレンダーを準備</button> : null}
@@ -342,7 +342,7 @@ export function HostAirbnbGoogleSetup({
       </div>
       {ready && setup ? <div className="grid gap-3">
         <a href={airbnbUrl} target="_blank" rel="noreferrer" className={consoleButtonClass("secondary", "lg", "w-fit")}>Airbnbを開く</a>
-        <label className="flex min-h-11 items-start gap-2 font-bold"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} className="mt-1 size-5" /><span>Airbnbで「{setup.calendarName}」を接続しました</span></label>
+        <label className="text-label flex min-h-11 items-start gap-2 "><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} className="mt-1 size-5" /><span>Airbnbで「{setup.calendarName}」を接続しました</span></label>
         <button type="button" disabled={busy || !confirmed} onClick={activate} className={consoleButtonClass("primary", "lg", "w-full disabled:opacity-50")}>連携を開始</button>
       </div> : null}
     </div>

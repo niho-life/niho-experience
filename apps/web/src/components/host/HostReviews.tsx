@@ -53,7 +53,7 @@ import { refreshHostBadges } from "./HostBadges";
 const headingId = (id: string) => reviewAnchor(id);
 const replyHeadingId = (id: string) => `${reviewAnchor(id)}-reply`;
 const replyButtonId = (id: string) => `${reviewAnchor(id)}-reply-button`;
-const SMALL_HEADING = "font-sans text-xs leading-normal font-extrabold tracking-normal";
+const SMALL_HEADING = "font-sans text-meta   ";
 
 /** What a guest wrote: NIHO's translation with their own words under it, or their words alone (and why). */
 function ReviewText({ text, onTranslate, translating = false }: { text: HostReviewText; onTranslate?: () => void; translating?: boolean }) {
@@ -64,7 +64,7 @@ function ReviewText({ text, onTranslate, translating = false }: { text: HostRevi
         {view.text}
       </p>
       {view.original ? (
-        <p lang={text.language} className="mt-1.5 text-[0.8125rem] leading-[1.55] whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
+        <p lang={text.language} className="mt-1.5 text-body  whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
           <span lang="ja" className="sr-only">
             原文：
           </span>
@@ -72,8 +72,8 @@ function ReviewText({ text, onTranslate, translating = false }: { text: HostRevi
         </p>
       ) : null}
       {view.note ? (
-        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs leading-normal">
-          {!view.untranslated || !onTranslate ? <span className={`inline-flex items-center rounded-full px-2 font-extrabold ${view.untranslated ? "bg-warn-pale text-warn" : "bg-info-pale text-info"}`}>{view.note}</span> : null}
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-meta ">
+          {!view.untranslated || !onTranslate ? <span className={["text-caption", (`inline-flex items-center rounded-full px-2  ${view.untranslated ? "bg-warn-pale text-warn" : "bg-info-pale text-info"}`)].filter(Boolean).join(" ")}>{view.note}</span> : null}
           {view.untranslated && onTranslate ? (
             <button type="button" onClick={onTranslate} disabled={translating} className={consoleButtonClass("secondary", "sm", DISABLED)}>
               {translating ? "日本語にしています…" : "日本語で読む"}
@@ -91,19 +91,19 @@ function PublishedReply({ review }: { review: HostReview }) {
   if (!reply) return null;
   const dates = replyDates(reply);
   return (
-    <div className="mt-3 border-l-[3px] border-leaf pl-3 text-[0.84375rem] leading-[1.55]">
-      <h3 id={replyHeadingId(review.id)} tabIndex={-1} className={`${SMALL_HEADING} text-ink-soft focus:outline-none`}>
+    <div className="mt-3 border-l-[3px] border-leaf pl-3 text-body ">
+      <h3 id={replyHeadingId(review.id)} tabIndex={-1} className={`${SMALL_HEADING} text-ink focus:outline-none`}>
         あなたの返信
       </h3>
       {reply.japanese ? (
         <>
           <p className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{reply.japanese}</p>
           <details className="group mt-1.5">
-            <summary className="inline-flex cursor-pointer list-none items-center gap-0.5 text-xs font-extrabold text-moss [&::-webkit-details-marker]:hidden">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-0.5 text-action-sm  text-moss [&::-webkit-details-marker]:hidden">
               公開した英語
               <HostIcon name="chevronDown" className="size-3.5 group-open:rotate-180" />
             </summary>
-            <p lang="en" className="mt-1 whitespace-pre-wrap text-ink-soft [overflow-wrap:anywhere]">
+            <p lang="en" className="mt-1 whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">
               {reply.english}
             </p>
           </details>
@@ -113,7 +113,7 @@ function PublishedReply({ review }: { review: HostReview }) {
           {reply.english}
         </p>
       )}
-      <p className="mt-1 text-xs leading-normal text-muted">{[dates.published, dates.edited].filter(Boolean).join(" · ")}</p>
+      <p className="mt-1 text-meta  text-muted">{[dates.published, dates.edited].filter(Boolean).join(" · ")}</p>
     </div>
   );
 }
@@ -162,7 +162,7 @@ function ReviewReplyComposer({ review, providerId, hidden, busy, onPublish, onCa
           </button>
         }
       />
-      <p className="mt-2 text-xs leading-normal text-muted">{unchanged ? "日本語か英語を直すと公開できます" : "返信は体験のページに英語で公開されます"}</p>
+      <p className="mt-2 text-meta  text-muted">{unchanged ? "日本語か英語を直すと公開できます" : "返信は体験のページに英語で公開されます"}</p>
     </form>
   );
 }
@@ -185,7 +185,7 @@ function ReviewReportDialog({ review, onConfirm, onClose }: { review: HostReview
       focusRef={first}
       hint={
         reason ? null : (
-          <p id={hintId} className="basis-full text-xs text-muted">
+          <p id={hintId} className="basis-full text-meta text-muted">
             理由を選ぶと報告できます
           </p>
         )
@@ -204,7 +204,7 @@ function ReviewReportDialog({ review, onConfirm, onClose }: { review: HostReview
         <legend className={GROUP_LABEL}>報告の理由</legend>
         <div className="flex flex-wrap gap-2">
           {REVIEW_REPORT_REASONS.map((item, index) => (
-            <label key={item.value} className={`${CHOICE} inline-flex min-h-9 items-center rounded-full px-3.5 py-1 text-[0.8125rem] font-extrabold`}>
+            <label key={item.value} className={["text-label", (`${CHOICE} inline-flex min-h-9 items-center rounded-full px-3.5 py-1  `)].filter(Boolean).join(" ")}>
               <input
                 ref={index === 0 ? first : undefined}
                 type="radio"
@@ -259,13 +259,13 @@ function ReviewRow({ review, hidden, experienceTitle, providerId, kept, composin
   return (
     <li hidden={hidden} className="border-t border-line px-4 py-4 first:border-t-0 md:px-5">
       <div className="flex items-start gap-3">
-        <InitialAvatar name={review.reviewer.name} className="mt-0.5 size-9 text-[0.875rem]" />
-        <div className="min-w-0 flex-1 text-[0.875rem] leading-[1.6]">
+        <InitialAvatar name={review.reviewer.name} className="mt-0.5 size-9 text-meta" />
+        <div className="min-w-0 flex-1 text-body ">
           <div className="min-w-0">
-            <h2 id={headingId(review.id)} tabIndex={-1} className="scroll-mt-20 font-sans text-[0.9375rem] leading-[1.4] font-extrabold tracking-normal [overflow-wrap:anywhere] focus:outline-none">
+            <h2 id={headingId(review.id)} tabIndex={-1} className="scroll-mt-20 font-sans text-section    [overflow-wrap:anywhere] focus:outline-none">
               {reviewerLabel(review)}
             </h2>
-            <p className="text-[0.78125rem] leading-normal text-muted [overflow-wrap:anywhere]">
+            <p className="text-meta  text-muted [overflow-wrap:anywhere]">
               {reviewSessionLabel(review, experienceTitle)} · <RatingStars rating={review.rating} label={ratingLabel(review.rating)} />
             </p>
           </div>
@@ -273,7 +273,7 @@ function ReviewRow({ review, hidden, experienceTitle, providerId, kept, composin
           {tags.length ? (
             <ul aria-label="よかった点" className="mt-2 flex flex-wrap gap-1.5">
               {tags.map((tag) => (
-                <li key={tag} className="inline-flex h-6 items-center rounded-full bg-sand px-2.5 text-xs font-extrabold text-ink-soft">
+                <li key={tag} className="inline-flex h-6 items-center rounded-full bg-sand px-2.5 text-caption  text-muted">
                   {tag}
                 </li>
               ))}
@@ -285,7 +285,7 @@ function ReviewRow({ review, hidden, experienceTitle, providerId, kept, composin
           </div>
 
           {review.privateNote ? (
-            <div className="mt-3 rounded-xl bg-leaf-pale px-3 py-2.5 text-[0.8125rem] leading-[1.55]">
+            <div className="mt-3 rounded-xl bg-leaf-pale px-3 py-2.5 text-body ">
               <h3 className={`${SMALL_HEADING} mb-0.5 text-moss`}>あなただけへのメモ</h3>
               <ReviewText text={review.privateNote} />
             </div>
@@ -301,7 +301,7 @@ function ReviewRow({ review, hidden, experienceTitle, providerId, kept, composin
               </button>
             )}
             {review.report ? (
-              <span className="ml-auto inline-flex min-h-[30px] items-center gap-1 text-xs font-extrabold text-muted">
+              <span className="ml-auto inline-flex min-h-[30px] items-center gap-1 text-meta  text-muted">
                 <HostIcon name="check" className="size-3.5" />
                 報告済み
               </span>
@@ -552,7 +552,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
       <HostPageBody>
         <PageHead title="レビュー">
           {summary.average ? (
-            <p className="text-[0.9375rem] leading-normal font-extrabold whitespace-nowrap tabular-nums">
+            <p className="text-body   whitespace-nowrap tabular-nums">
               <span aria-hidden="true">★ </span>
               <span className="sr-only">平均 </span>
               {summary.average}
@@ -569,7 +569,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
                 aria-label="体験"
                 value={experienceId ?? ""}
                 onChange={(event) => window.history.pushState(null, "", reviewsHref({ providerId: linkProviderId, experience: event.currentTarget.value || null }))}
-                className="block min-h-10 w-auto max-w-full min-w-0 rounded-[10px] border border-line-strong bg-canvas py-2 pr-2 pl-3 text-[1rem] leading-normal text-ink md:max-w-[300px] md:text-[0.875rem]"
+                className="block min-h-10 w-auto max-w-full min-w-0 rounded-[10px] border border-line-strong bg-canvas py-2 pr-2 pl-3 text-body  text-ink md:max-w-[300px] "
               >
                 <option value="">すべての体験</option>
                 {experiences.map((experience) => (
@@ -580,7 +580,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
               </select>
             ) : null}
             {notes.length ? (
-              <ul aria-label="レビューの要約" className="flex flex-wrap gap-x-3 gap-y-1 text-[0.78125rem] leading-normal text-muted">
+              <ul aria-label="レビューの要約" className="flex flex-wrap gap-x-3 gap-y-1 text-meta  text-muted">
                 {notes.map((note) => (
                   <li key={note}>{note}</li>
                 ))}
@@ -617,7 +617,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
           ) : null}
           {live && cursor ? (
             <div className="border-t border-line p-3 first:border-t-0">
-              {more.failed ? <p role="alert" className="mb-2 text-[0.8125rem] text-ink-soft">{more.failed}</p> : null}
+              {more.failed ? <p role="alert" className="mb-2 text-body text-muted">{more.failed}</p> : null}
               <button type="button" disabled={more.busy} onClick={() => void loadMore()} className={consoleButtonClass("secondary", "sm")}>
                 {more.busy ? "読み込み中…" : "続きを見る"}
               </button>

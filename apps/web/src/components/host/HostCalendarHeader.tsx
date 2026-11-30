@@ -45,7 +45,7 @@ function ExperienceFilter({ experiences, anchor, selectedProducts, onApply, onCl
   const [selection, setSelection] = useState(() => selectedProducts ?? experiences.map(({ id }) => id));
   return <HostCalendarDialog title="体験で絞り込む" anchor={anchor} positionBesideAnchor={false} onClose={onClose}>
     <div className="divide-y divide-line border-y border-line">
-      {experiences.map((experience, index) => <label key={experience.id} className="flex min-h-12 items-center gap-2 px-1 text-sm">
+      {experiences.map((experience, index) => <label key={experience.id} className="flex min-h-12 items-center gap-2 px-1 text-label">
         <span aria-hidden="true" className={`size-2.5 shrink-0 rounded-full ${productTone(index).solid}`} />
         <strong className="min-w-0 flex-1 [overflow-wrap:anywhere]">{experience.title}</strong>
         <input type="checkbox" checked={selection.includes(experience.id)} onChange={(event) => {
@@ -82,10 +82,10 @@ export function HostCalendarHeader({ title, apiPath, providerId, data, view, day
   const month = monthStart(view === "week" ? addDays(days[0]!, 3) : day);
   const atToday = view === "week" ? days.includes(today) : day === today;
   return <div className="relative flex shrink-0 items-center justify-between gap-1 border-b border-line px-2 py-1 md:px-5 md:py-3">
-    <h1 className={title === "カレンダー" ? "sr-only" : "min-w-0 text-xs font-extrabold md:text-base"}>{title}</h1>
+    <h1 className={["text-title", (title === "カレンダー" ? "sr-only" : "min-w-0   ")].filter(Boolean).join(" ")}>{title}</h1>
     <div className="flex items-center gap-1 md:gap-2">
       <button type="button" aria-haspopup="dialog" aria-expanded={popover?.kind === "month"} onClick={(event) => setPopover({ kind: "month", anchor: event.currentTarget })}
-        className="flex min-h-11 shrink-0 items-center gap-0.5 whitespace-nowrap text-[1.55rem] leading-none max-[360px]:text-[1.375rem] font-extrabold md:text-[2rem]">
+        className="flex min-h-11 shrink-0 items-center gap-0.5 whitespace-nowrap text-action    ">
         {Number(month.slice(5, 7))}月<HostIcon name="chevronDown" className="size-4 max-[360px]:size-3.5 md:size-5" />
       </button>
       <span className="sr-only" aria-live="polite">{view === "week" ? weekLabel(day) : dateLabel(day)}</span>
@@ -93,12 +93,12 @@ export function HostCalendarHeader({ title, apiPath, providerId, data, view, day
         <button type="button" onClick={() => onMove(-1)} aria-label={view === "week" ? "前の週" : "前の日"} className={CALENDAR_ICON_BUTTON}><HostIcon name="chevronLeft" className="size-4" /></button>
         <button type="button" onClick={() => onMove(1)} aria-label={view === "week" ? "次の週" : "次の日"} className={CALENDAR_ICON_BUTTON}><HostIcon name="chevronRight" className="size-4" /></button>
       </div>
-      {!atToday ? <button type="button" onClick={() => onDate(today)} className="hidden min-h-11 shrink-0 rounded-full border border-line-strong px-3 text-sm font-extrabold md:block">今日</button> : null}
+      {!atToday ? <button type="button" onClick={() => onDate(today)} className="hidden min-h-11 shrink-0 rounded-full border border-line-strong px-3 text-action-sm  md:block">今日</button> : null}
     </div>
     <div className="flex shrink-0 items-center gap-1 max-[360px]:gap-0 md:gap-2">
       <div role="group" aria-label="カレンダーの表示" className="flex rounded-full bg-sand p-0.5">
         {(["week", "day"] as const).map((option) => <button key={option} type="button" aria-pressed={view === option} onClick={() => onView(option)}
-          className={`min-h-9 min-w-8 rounded-full text-sm max-[360px]:min-w-7 font-extrabold md:min-w-10 ${view === option ? "bg-canvas shadow-sm" : "text-muted"}`}>{option === "week" ? "週" : "日"}</button>)}
+          className={["text-action-sm", (`min-h-9 min-w-8 rounded-full  max-[360px]:min-w-7  md:min-w-10 ${view === option ? "bg-canvas shadow-sm" : "text-muted"}`)].filter(Boolean).join(" ")}>{option === "week" ? "週" : "日"}</button>)}
       </div>
       {data && data.experiences.length > 1 ? <button type="button" aria-haspopup="dialog" aria-label={selectedProducts === null ? "絞り込み" : "絞り込み中"}
         aria-expanded={popover?.kind === "filter"} onClick={(event) => setPopover({ kind: "filter", anchor: event.currentTarget })} className={CALENDAR_ICON_BUTTON}>
@@ -115,7 +115,7 @@ export function HostCalendarHeader({ title, apiPath, providerId, data, view, day
         className="grid size-11 shrink-0 place-items-center rounded-full bg-leaf text-ink hover:bg-leaf/80 disabled:opacity-40"><HostIcon name="plus" className="size-6" /></button>
       {title === "カレンダー" ? <div className="md:hidden [&:empty]:hidden"><CompactProviderMenu /></div> : null}
     </div>
-    {!atToday ? <button type="button" onClick={() => onDate(today)} className="fixed bottom-[calc(var(--host-tabbar)+0.75rem)] left-1/2 z-20 min-h-11 -translate-x-1/2 rounded-full border border-line bg-canvas px-5 text-sm font-extrabold shadow-[var(--shadow-card)] md:hidden">今日</button> : null}
+    {!atToday ? <button type="button" onClick={() => onDate(today)} className="fixed bottom-[calc(var(--host-tabbar)+0.75rem)] left-1/2 z-20 min-h-11 -translate-x-1/2 rounded-full border border-line bg-canvas px-5 text-action-sm  shadow-[var(--shadow-card)] md:hidden">今日</button> : null}
     {popover?.kind === "month" ? <MonthPicker apiPath={apiPath} providerId={providerId} anchor={popover.anchor} initialMonth={month}
       today={today} selectedDate={view === "day" ? day : undefined} days={days} selectedProducts={selectedProducts}
       onSelect={(date) => { onDate(date); setPopover(null); }} onClose={() => setPopover(null)} /> : null}

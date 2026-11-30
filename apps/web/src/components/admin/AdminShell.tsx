@@ -9,7 +9,7 @@ import { AdminMobileHeader, AdminSidebar, AdminTabBar, type AdminAccountKind } f
  */
 export function AdminShell({ sections, actorName, accountKind, unreadCount = null, children }: { sections: readonly AdminSection[]; actorName: string | null; accountKind: AdminAccountKind; unreadCount?: number | null; children: ReactNode }) {
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas text-[0.875rem] leading-[1.6] [--host-tabbar:calc(3.3125rem_+_max(0.875rem,env(safe-area-inset-bottom)))] md:grid md:grid-cols-[232px_minmax(0,1fr)]">
+    <div className="flex min-h-dvh flex-col bg-canvas text-body  [--host-tabbar:calc(3.3125rem_+_max(0.875rem,env(safe-area-inset-bottom)))] md:grid md:grid-cols-[232px_minmax(0,1fr)]">
       <AdminSidebar sections={sections} actorName={actorName} accountKind={accountKind} unreadCount={unreadCount} />
       <div className="flex min-w-0 flex-1 flex-col">
         <AdminMobileHeader sections={sections} actorName={actorName} accountKind={accountKind} />

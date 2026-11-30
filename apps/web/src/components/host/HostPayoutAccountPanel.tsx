@@ -31,9 +31,9 @@ export function HostPayoutAccountPanel({ providerId, load, notice }: { providerI
   const status = experiencePayoutStatus(load);
   return (
     <FieldSection id={HOST_SETTINGS_PAYOUT_ANCHOR} title="受取口座" status={status}>
-      {load.status === "not-owner" ? <p className="flex min-h-10 items-center text-ink-soft">{PAYOUT_ACCOUNT_TEXT.ownerOnly}</p>
+      {load.status === "not-owner" ? <p className="flex min-h-10 items-center text-muted">{PAYOUT_ACCOUNT_TEXT.ownerOnly}</p>
         : load.status === "error" ? <p role="alert" className="flex min-h-10 items-center text-danger">{PAYOUT_ACCOUNT_TEXT.unreadable}</p>
-        : load.status === "setup-required" ? <p className="flex min-h-10 items-center text-ink-soft">{PAYOUT_ACCOUNT_TEXT.setupRequired}</p>
+        : load.status === "setup-required" ? <p className="flex min-h-10 items-center text-muted">{PAYOUT_ACCOUNT_TEXT.setupRequired}</p>
         : load.status === "connect" ? (
           <>
             {load.payout !== null ? <ConnectPayout providerId={providerId} state={load.payout} label="サポート 15% の受取口座" /> : null}
@@ -56,7 +56,7 @@ function ConnectPayout({ providerId, state, label = "受取口座" }: { provider
   return (
     <FieldRow label={label} labelId={label === "受取口座" ? "settings-payout-connect" : "settings-payout-express"}>
       <div className="grid gap-2 py-2">
-        <p className={state === "READY" ? "text-ink-soft" : state === "REJECTED" ? "text-danger" : "text-warn"}>{text.line}</p>
+        <p className={state === "READY" ? "text-muted" : state === "REJECTED" ? "text-danger" : "text-warn"}>{text.line}</p>
         {text.action?.kind === "onboard" ? (
           <form method="post" action={hostApiPath(HOST_PAYOUT_ONBOARDING_PATH, providerId)} data-niho-navigation-form>
             <button type="submit" className={consoleButtonClass("primary", "sm")}>{text.action.label}</button>
@@ -65,7 +65,7 @@ function ConnectPayout({ providerId, state, label = "受取口座" }: { provider
         {text.action?.kind === "dashboard" ? (
           <HostStripeLogin providerId={providerId} kind="payout" label={text.action.label} className={consoleButtonClass("secondary", "sm")} />
         ) : null}
-        {text.action?.kind === "onboard" ? <p className="text-[0.78125rem] text-muted">{PAYOUT_ACCOUNT_TEXT.recentSignInConnect}</p> : null}
+        {text.action?.kind === "onboard" ? <p className="text-meta text-muted">{PAYOUT_ACCOUNT_TEXT.recentSignInConnect}</p> : null}
       </div>
     </FieldRow>
   );
@@ -83,7 +83,7 @@ function DirectPayout({ providerId, section }: { providerId: string; section: Di
   return (
     <FieldRow label="独立 10%：自分の Stripe アカウント" labelId="settings-payout-direct">
       <div className="grid gap-2 py-2">
-        <p className={ready ? "text-ink-soft" : section.state === "REJECTED" ? "text-danger" : "text-warn"}>{text.line}</p>
+        <p className={ready ? "text-muted" : section.state === "REJECTED" ? "text-danger" : "text-warn"}>{text.line}</p>
         {text.action ? (
           <form method="post" action={hostApiPath(HOST_DIRECT_ONBOARDING_PATH, providerId)} data-niho-navigation-form>
             <button type="submit" className={consoleButtonClass("primary", "sm")}>{text.action.label}</button>
@@ -99,16 +99,16 @@ function DirectPayout({ providerId, section }: { providerId: string; section: Di
           <form method="post" action={hostApiPath(HOST_DIRECT_SELLER_PATH, providerId)} className="grid gap-3" data-niho-navigation-form>
             <input type="hidden" name="accountLast4" value={section.accountLast4} />
             <input type="hidden" name="consentVersion" value={section.consentVersion} />
-            <p className="rounded-xl border border-line bg-canvas p-3 text-sm leading-relaxed">{consentText}</p>
-            <label className="flex items-start gap-2 font-bold">
+            <p className="rounded-xl border border-line bg-canvas p-3 text-body ">{consentText}</p>
+            <label className="text-label flex items-start gap-2 ">
               <input type="checkbox" name="accepted" value="yes" required className="mt-1 size-4" />
               上の内容を確認し、この口座で売上を受け取ることに同意します
             </label>
             <div><button type="submit" className={consoleButtonClass("primary", "sm")}>同意する</button></div>
           </form>
         ) : null}
-        {ready && section.disclosure === "ready" && section.consentVersion === "" ? <p className="text-ink-soft">{PAYOUT_ACCOUNT_TEXT.consentUnavailable}</p> : null}
-        {text.action || ready ? <p className="text-[0.78125rem] text-muted">{PAYOUT_ACCOUNT_TEXT.recentSignInConnect}</p> : null}
+        {ready && section.disclosure === "ready" && section.consentVersion === "" ? <p className="text-muted">{PAYOUT_ACCOUNT_TEXT.consentUnavailable}</p> : null}
+        {text.action || ready ? <p className="text-meta text-muted">{PAYOUT_ACCOUNT_TEXT.recentSignInConnect}</p> : null}
       </div>
     </FieldRow>
   );
@@ -136,38 +136,38 @@ function OwnerPayout({ providerId, load }: { providerId: string; load: Extract<E
         </FieldRow>
       ) : null}
       <FieldRow label="Stripe の状態" labelId="settings-payout-stripe">
-        <ul aria-labelledby="settings-payout-stripe" className={`grid gap-1 py-2 ${load.stripe === "ready" ? "text-ink-soft" : "text-warn"}`}>
+        <ul aria-labelledby="settings-payout-stripe" className={`grid gap-1 py-2 ${load.stripe === "ready" ? "text-ink" : "text-warn"}`}>
           {lines.map((line) => <li key={line}>{line}</li>)}
         </ul>
       </FieldRow>
       <FieldRow label="売上の受け取り" labelId="settings-payout-consent">
-        {load.consent.state === "unknown" ? <p className="py-2 text-ink-soft">{PAYOUT_ACCOUNT_TEXT.unknown}</p>
+        {load.consent.state === "unknown" ? <p className="py-2 text-muted">{PAYOUT_ACCOUNT_TEXT.unknown}</p>
           : load.consent.state === "current" ? (
             <div className="grid gap-2 py-2">
               <p>{PAYOUT_ACCOUNT_TEXT.consentCurrent}（{japanDate(load.consent.consentedAtUtc)}）</p>
               <form method="post" action={HOST_PAYOUT_CONSENT_PATH} className="grid gap-2" data-niho-navigation-form>
                 {formFields("withdraw")}
-                <p className="text-sm text-ink-soft">{PAYOUT_ACCOUNT_TEXT.withdrawWarning}</p>
+                <p className="text-body text-muted">{PAYOUT_ACCOUNT_TEXT.withdrawWarning}</p>
                 <div><button type="submit" className={consoleButtonClass("secondary", "sm")}>同意を取り消す</button></div>
               </form>
             </div>
           )
-          : load.consentVersion === "" ? <p className="py-2 text-ink-soft">{PAYOUT_ACCOUNT_TEXT.consentUnavailable}</p>
+          : load.consentVersion === "" ? <p className="py-2 text-muted">{PAYOUT_ACCOUNT_TEXT.consentUnavailable}</p>
           : (
             <form method="post" action={HOST_PAYOUT_CONSENT_PATH} className="grid gap-3 py-2" data-niho-navigation-form>
               {formFields("consent")}
-              <p className={load.consent.state === "outdated" ? "text-warn" : "text-ink-soft"}>
+              <p className={load.consent.state === "outdated" ? "text-warn" : "text-muted"}>
                 {load.consent.state === "outdated" ? PAYOUT_ACCOUNT_TEXT.consentOutdated : PAYOUT_ACCOUNT_TEXT.consentNone}
               </p>
-              <p className="rounded-xl border border-line bg-canvas p-3 text-sm leading-relaxed">{consentText}</p>
-              <label className="flex items-start gap-2 font-bold">
+              <p className="rounded-xl border border-line bg-canvas p-3 text-body ">{consentText}</p>
+              <label className="text-label flex items-start gap-2 ">
                 <input type="checkbox" name="accepted" value="yes" required className="mt-1 size-4" />
                 上の内容を確認し、この口座で売上を受け取ることに同意します
               </label>
               <div><button type="submit" className={consoleButtonClass("primary", "sm")}>同意する</button></div>
             </form>
           )}
-        <p className="text-[0.78125rem] text-muted">{PAYOUT_ACCOUNT_TEXT.recentSignIn}</p>
+        <p className="text-meta text-muted">{PAYOUT_ACCOUNT_TEXT.recentSignIn}</p>
       </FieldRow>
       {load.payout ? <ConnectPayout providerId={providerId} state={load.payout} label="サポート 15% の受取口座" /> : null}
     </>

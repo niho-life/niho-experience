@@ -19,22 +19,22 @@ export default function HostTermsPage() {
     <>
       <HostEntranceHeader />
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-10 sm:py-14">
-        <h1 className={`${HOST_HEADING} text-2xl`}>ホスト規約</h1>
-        <p className="mt-2 text-[0.8125rem] text-muted">版：{HOST_TERMS_VERSION}</p>
+        <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>ホスト規約</h1>
+        <p className="mt-2 text-body text-muted">版：{HOST_TERMS_VERSION}</p>
         <div className="mt-8 grid gap-8">
           {HOST_TERMS_SECTIONS.map((section, index) => (
             <section key={section.id} aria-labelledby={`terms-${section.id}`}>
-              <h2 id={`terms-${section.id}`} className={`${HOST_HEADING} text-[1.0625rem]`}>{index + 1}. {section.title}</h2>
-              <ul className="mt-2 grid list-disc gap-2 pl-5 text-ink-soft">
+              <h2 id={`terms-${section.id}`} className={["text-section", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>{index + 1}. {section.title}</h2>
+              <ul className="mt-2 grid list-disc gap-2 pl-5 text-ink">
                 {section.points.map((point) => <li key={point}>{point}</li>)}
               </ul>
             </section>
           ))}
         </div>
-        <p className="mt-10 text-sm text-muted">
+        <p className="mt-10 text-body text-muted">
           {/* A plain link: the traveler site has its own root layout. */}
           {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/privacy" className="font-bold underline underline-offset-4">プライバシーポリシー</a>
+          <a href="/privacy" className="text-action  underline underline-offset-4">プライバシーポリシー</a>
         </p>
       </main>
     </>

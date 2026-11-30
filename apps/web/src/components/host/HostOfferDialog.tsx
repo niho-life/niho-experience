@@ -23,7 +23,7 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor: string; c
 const GROUP_LABEL = `${FIELD_LABEL} mb-1.5 block`;
 
 /** A text-only button in the danger color (the ghost button's shape). */
-const DANGER_BUTTON = "-ml-2 mr-auto inline-flex h-[38px] shrink-0 items-center rounded-full px-4 text-[0.84375rem] leading-none font-extrabold whitespace-nowrap text-danger hover:bg-danger-pale";
+const DANGER_BUTTON = "-ml-2 mr-auto inline-flex h-[38px] shrink-0 items-center rounded-full px-4 text-caption   whitespace-nowrap text-danger hover:bg-danger-pale";
 
 /** "12月31日（木）", with the year when it is not this year's ("2027年1月1日（金）"). */
 function dayOffLabel(date: string, today: string): string {
@@ -73,7 +73,7 @@ export function HostOfferDialog({ offer, isNew, today, lang = "en", onSave, onDe
       ref={dialog}
       aria-labelledby={id("title")}
       onClose={onClose}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[480px] overflow-hidden rounded-2xl border-0 bg-canvas p-0 text-[0.875rem] leading-[1.6] text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[480px] overflow-hidden rounded-2xl border-0 bg-canvas p-0 text-body  text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40"
     >
       <form
         className="flex max-h-[calc(100dvh-2rem)] flex-col"
@@ -86,10 +86,10 @@ export function HostOfferDialog({ offer, isNew, today, lang = "en", onSave, onDe
         }}
       >
         <div className="flex items-center gap-2 border-b border-line py-1.5 pr-1.5 pl-4 md:pl-5">
-          <h2 id={id("title")} className="min-w-0 flex-1 font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">
+          <h2 id={id("title")} className="min-w-0 flex-1 font-sans text-section   ">
             {isNew ? "商品の追加" : "商品の編集"}
           </h2>
-          <button type="button" aria-label="閉じる" onClick={close} className="grid size-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-sand hover:text-ink">
+          <button type="button" aria-label="閉じる" onClick={close} className="grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-sand hover:text-ink">
             <HostIcon name="close" className="size-5" />
           </button>
         </div>
@@ -138,7 +138,7 @@ export function HostOfferDialog({ offer, isNew, today, lang = "en", onSave, onDe
               {WEEKDAYS_FROM_MONDAY.map((day) => (
                 <label
                   key={day}
-                  className="relative grid h-9 place-items-center rounded-full border border-line-strong bg-canvas text-[0.8125rem] font-extrabold text-ink-soft has-[:checked]:border-moss has-[:checked]:bg-leaf-pale has-[:checked]:text-moss has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss"
+                  className="relative grid h-9 place-items-center rounded-full border border-line-strong bg-canvas text-label  text-ink has-[:checked]:border-moss has-[:checked]:bg-leaf-pale has-[:checked]:text-moss has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss"
                 >
                   {/* The invisible checkbox covers its whole chip, like the booking date cards. */}
                   <input type="checkbox" checked={draft.weekdays.includes(day)} onChange={() => toggleDay(day)} className="absolute inset-0 size-full cursor-pointer appearance-none rounded-full opacity-0 focus-visible:outline-none" />
@@ -155,7 +155,7 @@ export function HostOfferDialog({ offer, isNew, today, lang = "en", onSave, onDe
             {draft.closedDates.length ? (
               <ul className="mb-2 flex flex-wrap gap-1.5">
                 {draft.closedDates.map((date) => (
-                  <li key={date} className="inline-flex h-8 items-center gap-0.5 rounded-full bg-sand pr-1 pl-3 text-[0.8125rem] font-bold">
+                  <li key={date} className="inline-flex h-8 items-center gap-0.5 rounded-full bg-sand pr-1 pl-3 text-caption ">
                     {dayOffLabel(date, today)}
                     <button type="button" aria-label={`${dayOffLabel(date, today)}を外す`} onClick={() => set({ closedDates: draft.closedDates.filter((other) => other !== date) })} className="grid size-6 place-items-center rounded-full text-muted hover:bg-canvas hover:text-ink">
                       <HostIcon name="close" className="size-3.5" />
@@ -220,7 +220,7 @@ export function HostOfferDialog({ offer, isNew, today, lang = "en", onSave, onDe
                   }}
                 />
               ) : (
-                <p className="text-xs text-muted">質問は{questions.items}つまでです</p>
+                <p className="text-meta text-muted">質問は{questions.items}つまでです</p>
               )}
             </div>
           </div>

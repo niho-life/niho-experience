@@ -12,7 +12,7 @@ export function HostAddHost({ state, limit }: { state: AddHostState; limit: numb
   return (
     <div className="border-t border-line px-4 py-3 md:px-5">
       {state === "limit"
-        ? <p className="text-[0.875rem] text-ink-soft">ホストは {limit} つまでです。</p>
+        ? <p className="text-body text-muted">ホストは {limit} つまでです。</p>
         : <Link href={HOST_START_PATH} className={hostButtonClass("secondary")}>ホストを追加</Link>}
     </div>
   );

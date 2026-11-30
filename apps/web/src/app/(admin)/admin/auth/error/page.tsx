@@ -9,11 +9,11 @@ export default function AdminAuthErrorPage() {
   return (
     <main id="main" className="grid min-h-dvh place-items-center bg-sand/45 px-4 py-10">
       <section role="alert" className={`${HOST_SURFACE} w-full max-w-lg p-6 md:p-8`}>
-        <h1 className="font-display text-2xl font-medium">{google ? "Google でのログインを完了できませんでした" : "NIHOとの接続を完了できませんでした"}</h1>
-        <p className="mt-3 text-ink-soft">{google
+        <h1 className="font-display text-title ">{google ? "Google でのログインを完了できませんでした" : "NIHOとの接続を完了できませんでした"}</h1>
+        <p className="mt-3 text-muted">{google
           ? "niho.life の Google アカウントで、管理者として登録されたアカウントだけがログインできます。アカウントを確かめて、もう一度お試しください。"
           : "接続の有効期限または管理者権限を確認して、もう一度お試しください。"}</p>
-        <Link href={ADMIN_ENTRY_PATH} className="mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-leaf px-6 font-extrabold hover:bg-leaf-hover">
+        <Link href={ADMIN_ENTRY_PATH} className="text-action mt-6 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-leaf px-6  hover:bg-leaf-hover">
           管理画面の入口へ戻る
         </Link>
       </section>

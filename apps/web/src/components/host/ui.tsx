@@ -26,7 +26,7 @@ export function HostPageBody({ children, className = "" }: { children: ReactNode
 export function PageHead({ title, children, dock = false }: { title: string; children?: ReactNode; dock?: boolean }) {
   return (
     <div className="relative mb-5 flex items-center justify-between gap-4 md:mb-[18px] md:items-end">
-      <h1 data-host-page-title={dock ? "" : undefined} className={dock ? "min-w-0 text-[2rem] leading-[1.2] font-bold tracking-[-0.02em] md:font-display md:text-[1.625rem] md:font-medium md:tracking-[-0.01em]" : "min-w-0 font-display text-[1.375rem] leading-[1.2] font-medium tracking-[-0.01em] md:text-[1.625rem]"}>{title}</h1>
+      <h1 data-host-page-title={dock ? "" : undefined} className={["text-title", (dock ? "min-w-0     md:font-display   " : "min-w-0 font-display     ")].filter(Boolean).join(" ")}>{title}</h1>
       {children ? dock ? <HostHeadingActions>{children}</HostHeadingActions> : <div className="flex min-w-0 items-center gap-2">{children}</div> : null}
     </div>
   );
@@ -42,7 +42,7 @@ export function SubPageHead({ backHref, backLabel, title }: { backHref: string; 
       <Link href={backHref} aria-label={`${backLabel}へ戻る`} className="grid size-10 shrink-0 place-items-center rounded-full bg-sand hover:bg-line max-md:hidden">
         <HostIcon name="chevronLeft" className="size-[18px]" />
       </Link>
-      <h1 className="min-w-0 font-display text-[1.375rem] leading-[1.25] font-medium tracking-[-0.01em] [overflow-wrap:anywhere] md:text-[1.625rem]">{title}</h1>
+      <h1 className="min-w-0 font-display text-title    [overflow-wrap:anywhere] ">{title}</h1>
     </div>
   );
 }
@@ -50,7 +50,7 @@ export function SubPageHead({ backHref, backLabel, title }: { backHref: string; 
 /** The small label at the top of a panel (次にすること, 提供者情報). `focusable` lets the page move focus to it after an action. */
 export function SectionTitle({ id, focusable = false, children }: { id?: string; focusable?: boolean; children: ReactNode }) {
   return (
-    <h2 id={id} tabIndex={focusable ? -1 : undefined} className={`${HOST_HEADING} text-[0.78125rem] leading-normal text-ink-soft ${focusable ? "focus:outline-none" : ""}`.trim()}>
+    <h2 id={id} tabIndex={focusable ? -1 : undefined} className={["text-section", (`${HOST_HEADING}   text-ink ${focusable ? "focus:outline-none" : ""}`.trim())].filter(Boolean).join(" ")}>
       {children}
     </h2>
   );
@@ -59,7 +59,7 @@ export function SectionTitle({ id, focusable = false, children }: { id?: string;
 /** "予約を見る ›" on the right of a panel's title. */
 export function MoreLink({ href, children }: { href: string; children: string }) {
   return (
-    <Link href={href} className="inline-flex min-h-6 shrink-0 items-center gap-0.5 text-[0.78125rem] font-extrabold text-ink-soft hover:text-ink">
+    <Link href={href} className="inline-flex min-h-6 shrink-0 items-center gap-0.5 text-action-sm  text-muted hover:text-ink">
       {children}
       <HostIcon name="chevronRight" className="size-3.5" />
     </Link>
@@ -69,14 +69,14 @@ export function MoreLink({ href, children }: { href: string; children: string })
 const PILL_TONES: Record<StatusLabel["tone"], string> = {
   ok: "bg-leaf-pale text-moss",
   wait: "bg-warn-pale text-warn",
-  draft: "bg-sand text-ink-soft",
+  draft: "bg-sand text-muted",
   stop: "bg-danger-pale text-danger",
 };
 
 /** A state in words, with a small dot in the same color. */
 export function StatusPill({ status }: { status: StatusLabel }) {
   return (
-    <span className={`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-extrabold whitespace-nowrap ${PILL_TONES[status.tone]}`}>
+    <span className={["text-meta", (`inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full px-2.5   whitespace-nowrap ${PILL_TONES[status.tone]}`)].filter(Boolean).join(" ")}>
       <span aria-hidden="true" className="size-1.5 rounded-full bg-current opacity-75" />
       {status.label}
     </span>
@@ -90,7 +90,7 @@ export function StatusPill({ status }: { status: StatusLabel }) {
 export function RatingStars({ rating, label, className = "" }: { rating: number; label: string; className?: string }) {
   const { filled, empty } = ratingStars(rating);
   return (
-    <span role="img" aria-label={label} className={`inline-block tracking-[0.06em] whitespace-nowrap ${className}`.trim()}>
+    <span role="img" aria-label={label} className={["text-label", (`inline-block  whitespace-nowrap ${className}`.trim())].filter(Boolean).join(" ")}>
       <span className="text-ink">{filled}</span>
       <span className="text-muted">{empty}</span>
     </span>
@@ -102,16 +102,16 @@ function initialOf(name: string): string {
 }
 
 /** A name's first letter in a pale circle. The name is always written next to it (or in the control's label). */
-export function InitialAvatar({ name, className = "size-7 text-[0.8125rem]" }: { name: string; className?: string }) {
+export function InitialAvatar({ name, className = "size-7 text-meta" }: { name: string; className?: string }) {
   return (
-    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full bg-leaf-pale font-extrabold text-moss ${className}`}>
+    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full bg-leaf-pale text-moss ${className}`}>
       {initialOf(name)}
     </span>
   );
 }
 
 /** The NIHO account's photo when NIHO has one, else its initial. */
-export function AccountAvatar({ account, className = "size-7 text-[0.8125rem]" }: { account: HostAccount; className?: string }) {
+export function AccountAvatar({ account, className = "size-7 text-meta" }: { account: HostAccount; className?: string }) {
   if (account.iconUrl) {
     // A remote NIHO profile photo; next/image would need every NIHO image host configured at build time.
     // eslint-disable-next-line @next/next/no-img-element

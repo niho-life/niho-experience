@@ -44,9 +44,9 @@ function SettingsDetailHeading({ providerId, title }: { providerId: string; titl
   return (
     <>
       <nav aria-label="パンくずリスト" className="mb-1">
-        <ol className="flex items-center gap-2 text-sm">
-          <li><Link href={withProvider(HOST_SETTINGS_PATH, providerId)} className="inline-flex min-h-8 items-center font-bold text-moss underline underline-offset-4">設定</Link></li>
-          <li aria-current="page" className="flex items-center gap-2 text-ink-soft"><HostIcon name="chevronRight" className="size-3" />{title}</li>
+        <ol className="flex items-center gap-2 text-nav">
+          <li><Link href={withProvider(HOST_SETTINGS_PATH, providerId)} className="text-nav inline-flex min-h-8 items-center  text-moss underline underline-offset-4">設定</Link></li>
+          <li aria-current="page" className="flex items-center gap-2 text-muted"><HostIcon name="chevronRight" className="size-3" />{title}</li>
         </ol>
       </nav>
       <PageHead title={title} />
@@ -72,7 +72,7 @@ async function OperatorSettings({ providerId, session }: { providerId: string; s
           )}
         </FieldRow>
         <FieldRow label={NOTIFICATION_TYPES_LABEL} labelId="settings-notification-items">
-          <p className="flex min-h-10 items-center text-ink-soft">担当の体験の、予約サイトでの新しい予約・取消・日時変更が届きます。</p>
+          <p className="flex min-h-10 items-center text-muted">担当の体験の、予約サイトでの新しい予約・取消・日時変更が届きます。</p>
         </FieldRow>
       </FieldSection>
       <div className="mt-3.5">
@@ -125,7 +125,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
     return (
       <HostPageBody>
         <PageHead title="設定" />
-        <p className="-mt-1.5 mb-3.5 text-ink-soft md:mb-[18px]">
+        <p className="-mt-1.5 mb-3.5 text-muted md:mb-[18px]">
           <strong>{provider.displayName}</strong>・このホストのメンバー全員に共通です
         </p>
         {missingNotice}
@@ -136,8 +136,8 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
           articlesEnabled={config.hostArticleLinksEnabled || config.nihoWriterEnabled}
           standaloneTranslation={standaloneTranslation}
         />
-        <p className="mt-6 border-t border-line pt-4 text-sm text-ink-soft">
-          通知の届け先やこの端末など、あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="inline-flex min-h-6 items-center font-bold text-moss underline underline-offset-4">アカウント</Link>」にあります。
+        <p className="mt-6 border-t border-line pt-4 text-body text-muted">
+          通知の届け先やこの端末など、あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="text-action inline-flex min-h-6 items-center  text-moss underline underline-offset-4">アカウント</Link>」にあります。
         </p>
       </HostPageBody>
     );
@@ -152,7 +152,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
           {standaloneTranslation.status === "live" ? (
             <HostStandaloneTranslateSetting key={provider.id} providerId={provider.id} initialEnabled={standaloneTranslation.enabled} />
           ) : (
-            <p role="alert" className="text-sm text-danger">同時通訳の設定を読み込めませんでした。時間をおいて、もう一度お試しください。</p>
+            <p role="alert" className="text-body text-danger">同時通訳の設定を読み込めませんでした。時間をおいて、もう一度お試しください。</p>
           )}
         </div>
       </HostPageBody>

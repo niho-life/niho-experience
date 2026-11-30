@@ -7,7 +7,7 @@ import { HOST_EXPERIENCES_PATH, HOST_PROFILE_PATH, HOST_SHARED_QUERY, withProvid
 import { clearSharedPhoto, holdSharedPhoto, markSharedPhotoMissed, sharedPhotoState, subscribeSharedPhoto, takeSharedPhotoFromWorker } from "@/lib/host/shared-photo";
 import { consoleButtonClass } from "./host-ui";
 
-const BOX = "mb-4 rounded-2xl border border-line bg-sand/60 p-4 text-sm leading-relaxed";
+const BOX = "mb-4 rounded-2xl border border-line bg-sand/60 p-4 text-meta ";
 
 function useSharedPhoto() {
   return useSyncExternalStore(subscribeSharedPhoto, sharedPhotoState, sharedPhotoState);
@@ -68,7 +68,7 @@ export function HostSharedPhotoOffer({ disabled, onUse }: { disabled: boolean; o
   const { photo } = useSharedPhoto();
   if (!photo) return null;
   return (
-    <div className="rounded-xl border border-line bg-sand/60 p-3 text-sm">
+    <div className="rounded-xl border border-line bg-sand/60 p-3 text-body">
       <p>共有された写真「<span className="[overflow-wrap:anywhere]">{photo.name}</span>」があります。</p>
       <div className="mt-2 flex flex-wrap gap-2">
         <button type="button" disabled={disabled} className={consoleButtonClass("secondary", "sm")} onClick={() => { onUse(photo); clearSharedPhoto(); }}>この写真を使う</button>

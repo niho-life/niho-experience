@@ -12,7 +12,7 @@ import { consoleButtonClass, HOST_SURFACE } from "@/components/host/host-ui";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 
 const API = "/admin/api/product-classifications";
-const SELECT = "block min-h-9 w-full rounded-lg border border-line-strong bg-canvas px-2 text-sm";
+const SELECT = "block min-h-9 w-full rounded-lg border border-line-strong bg-canvas px-2 text-meta";
 const STATUS = { PUBLISHED: "公開中", DRAFT: "下書き", ARCHIVED: "保管" } as const;
 const key = (row: Pick<AdminProductClassificationRow, "providerId" | "productId">) => `${row.providerId}\u0000${row.productId}`;
 const toggle = <T extends string>(list: readonly T[], id: T): T[] => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id]);
@@ -86,16 +86,16 @@ export function AdminProductClassifications() {
     <PageHead title="商品の分類">
       <Link href="/admin/products" className={consoleButtonClass("secondary")}>掲載管理へ</Link>
     </PageHead>
-    <p className="mb-3 text-sm text-ink-soft">日本語サイトの一覧で探すための、カテゴリー（1つ）・エリア（1つ）・だれと・こんな日に。公開中の商品が先に並びます。決めなくても掲載できます。</p>
+    <p className="mb-3 text-body text-muted">日本語サイトの一覧で探すための、カテゴリー（1つ）・エリア（1つ）・だれと・こんな日に。公開中の商品が先に並びます。決めなくても掲載できます。</p>
     {error ? <div className="mb-3"><HostNoticeLine notice={{ tone: "error", message: error }} /></div> : null}
-    {notice ? <p role="status" className="mb-3 rounded-xl bg-leaf-pale p-3 text-sm font-bold text-moss">{notice}</p> : null}
+    {notice ? <p role="status" className="mb-3 rounded-xl bg-leaf-pale p-3 text-body  text-moss">{notice}</p> : null}
     {/* While a save is in flight nothing can be edited: the list is read again after it, which would drop a later edit. */}
     <fieldset disabled={busy} className="min-w-0 border-0 p-0">
     <section className={`${HOST_SURFACE} mb-3 flex flex-wrap items-end gap-3 p-3`} aria-label="選んだ商品にまとめて入れる">
-      <label className="text-xs font-bold">カテゴリー
+      <label className="text-label ">カテゴリー
         <select className={`${SELECT} mt-1 min-w-40`} value={bulk.category} onChange={(event) => setBulk({ ...bulk, category: event.target.value })}><option value="">変えない</option>{EXPERIENCE_CATEGORIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
       </label>
-      <label className="text-xs font-bold">エリア
+      <label className="text-label ">エリア
         <select className={`${SELECT} mt-1 min-w-40`} value={bulk.area} onChange={(event) => setBulk({ ...bulk, area: event.target.value })}><option value="">変えない</option>{EXPERIENCE_AREAS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
       </label>
       <button type="button" className={consoleButtonClass("secondary")} disabled={!ticked.size || (!bulk.category && !bulk.area)} onClick={applyBulk}>選んだ{ticked.size}件に入れる</button>
@@ -112,13 +112,13 @@ export function AdminProductClassifications() {
           <div className="flex items-start gap-3">
             <input type="checkbox" className="mt-1.5 size-5" aria-label={`${row.title}を選ぶ`} checked={ticked.has(key(row))} onChange={() => setTicked((current) => { const next = new Set(current); if (!next.delete(key(row))) next.add(key(row)); return next; })} />
             <div className="min-w-0 flex-1">
-              <p className="font-extrabold [overflow-wrap:anywhere]">{row.title} <span className="ml-1 rounded-full bg-sand px-2 py-0.5 text-xs font-bold">{STATUS[row.status]}</span></p>
-              <p className="text-xs text-muted">{row.slug}</p>
+              <p className="text-body  [overflow-wrap:anywhere]">{row.title} <span className="ml-1 rounded-full bg-sand px-2 py-0.5 text-caption ">{STATUS[row.status]}</span></p>
+              <p className="text-meta text-muted">{row.slug}</p>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 <select className={SELECT} aria-label={`${row.title}のカテゴリー`} value={value.category ?? ""} onChange={(event) => set(row, { ...value, category: (event.target.value || null) as ExperienceClassification["category"] })}><option value="">カテゴリー未設定</option>{EXPERIENCE_CATEGORIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
                 <select className={SELECT} aria-label={`${row.title}のエリア`} value={value.area ?? ""} onChange={(event) => set(row, { ...value, area: (event.target.value || null) as ExperienceClassification["area"] })}><option value="">エリア未設定</option>{EXPERIENCE_AREAS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}</select>
               </div>
-              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-body">
                 {EXPERIENCE_COMPANIONS.map((item) => <label key={item.id} className="inline-flex min-h-8 items-center gap-1.5"><input type="checkbox" checked={value.companions.includes(item.id)} onChange={() => set(row, { ...value, companions: toggle<ExperienceCompanionId>(value.companions, item.id) })} />{item.label}</label>)}
                 {EXPERIENCE_OCCASIONS.map((item) => <label key={item.id} className="inline-flex min-h-8 items-center gap-1.5"><input type="checkbox" checked={value.occasions.includes(item.id)} onChange={() => set(row, { ...value, occasions: toggle<ExperienceOccasionId>(value.occasions, item.id) })} />{item.label}</label>)}
               </div>

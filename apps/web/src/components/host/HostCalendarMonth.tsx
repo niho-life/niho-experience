@@ -15,13 +15,13 @@ export function HostCalendarMonth({ month, onMonth, today, selectedDate, highlig
   onSelect: (day: string) => void;
 }) {
   return <div>
-    <div className="flex items-center justify-between font-extrabold">
+    <div className="text-body flex items-center justify-between ">
       <button type="button" onClick={() => onMonth(addMonths(month, -1))} aria-label="前の月" className={CALENDAR_ICON_BUTTON}><HostIcon name="chevronLeft" /></button>
       <span aria-live="polite">{monthLabel(month)}</span>
       <button type="button" onClick={() => onMonth(addMonths(month, 1))} aria-label="次の月" className={CALENDAR_ICON_BUTTON}><HostIcon name="chevronRight" /></button>
     </div>
     <div className="grid grid-cols-7 text-center" role="group" aria-label="日付を選ぶ">
-      {WEEKDAY_LABELS.map((weekday) => <span key={weekday} aria-hidden="true" className="py-1 text-xs text-muted">{weekday}</span>)}
+      {WEEKDAY_LABELS.map((weekday) => <span key={weekday} aria-hidden="true" className="py-1 text-meta text-muted">{weekday}</span>)}
       {monthGrid(month).map((day) => {
         const active = day === selectedDate;
         const inWeek = highlightedWeek?.includes(day);
@@ -38,7 +38,7 @@ export function HostCalendarMonth({ month, onMonth, today, selectedDate, highlig
             const target = event.currentTarget.parentElement?.querySelector<HTMLButtonElement>(`[data-month-day="${next}"]:not(:disabled)`);
             if (target) { event.preventDefault(); target.focus(); }
           }}
-          className={`relative min-h-11 min-w-0 rounded-lg text-sm font-extrabold tabular-nums hover:bg-sand disabled:text-muted ${active ? "bg-ink text-canvas hover:bg-ink" : inWeek ? "bg-leaf-pale" : day.slice(0, 7) !== month.slice(0, 7) ? "text-muted" : ""}`}>
+          className={["text-action-sm", (`relative min-h-11 min-w-0 rounded-lg   tabular-nums hover:bg-sand disabled:text-muted ${active ? "bg-ink text-canvas hover:bg-ink" : inWeek ? "bg-leaf-pale" : day.slice(0, 7) !== month.slice(0, 7) ? "text-muted" : ""}`)].filter(Boolean).join(" ")}>
           {Number(day.slice(8))}
           {hasOccurrence ? <span aria-hidden="true" className={`absolute bottom-1 left-1/2 size-1.5 -translate-x-1/2 rounded-full ${active ? "bg-leaf" : "bg-moss"}`} /> : null}
         </button>;

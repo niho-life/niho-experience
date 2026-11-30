@@ -50,15 +50,15 @@ export function AdminRefreshGate() {
   if (outcome === "failed") {
     return (
       <div role="alert" className="space-y-4">
-        <p className="font-bold">NIHO に接続できませんでした。</p>
-        <p className="text-ink-soft">通信の状態を確かめて、もう一度お試しください。</p>
-        <button type="button" className="min-h-11 rounded-full border border-line-strong px-5 font-extrabold hover:bg-sand" onClick={() => { setOutcome("pending"); setAttempt((value) => value + 1); }}>
+        <p className="text-body ">NIHO に接続できませんでした。</p>
+        <p className="text-muted">通信の状態を確かめて、もう一度お試しください。</p>
+        <button type="button" className="text-action min-h-11 rounded-full border border-line-strong px-5  hover:bg-sand" onClick={() => { setOutcome("pending"); setAttempt((value) => value + 1); }}>
           もう一度試す
         </button>
       </div>
     );
   }
-  return <p role="status" className="text-ink-soft">管理者ログインの状態を更新しています…</p>;
+  return <p role="status" className="text-muted">管理者ログインの状態を更新しています…</p>;
 }
 
 /** A role or dedicated-client rejection removes the sealed local PII before returning to the entrance. */
@@ -81,5 +81,5 @@ export function AdminSessionEndGate() {
       stopped = true;
     };
   }, []);
-  return <p role="status" className="text-ink-soft">接続が終了しました。管理画面の入口へ戻ります…</p>;
+  return <p role="status" className="text-muted">接続が終了しました。管理画面の入口へ戻ります…</p>;
 }

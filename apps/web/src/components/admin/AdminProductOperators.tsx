@@ -55,7 +55,7 @@ function InviteFormDialog({ productName, busy, onSubmit, onClose }: { productNam
       <form className="flex max-h-[calc(100dvh-2rem)] flex-col" onSubmit={submit}>
         <div className={DIALOG_BODY}>
           <h2 id={titleId} className={DIALOG_TITLE}>運営者を招待</h2>
-          <p className="mt-1 text-ink-soft [overflow-wrap:anywhere]">{productName}</p>
+          <p className="mt-1 text-muted [overflow-wrap:anywhere]">{productName}</p>
           <input ref={input} value={name} onChange={(event) => setName(event.target.value)} aria-label="担当者名" placeholder="担当者名" maxLength={100} required disabled={busy} className={`${INPUT} mt-3`} />
         </div>
         <div className={DIALOG_FOOT}>
@@ -89,7 +89,7 @@ function InviteLinkDialog({ view, onClose }: { view: LinkView; onClose: () => vo
         <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
           <div className={DIALOG_BODY}>
             <h2 id={titleId} className={DIALOG_TITLE}>招待リンク</h2>
-            <p role="status" className="mt-1 text-ink-soft">保存済みです。リンクは再表示できません。必要なら招待を取り消して作り直してください。</p>
+            <p role="status" className="mt-1 text-muted">保存済みです。リンクは再表示できません。必要なら招待を取り消して作り直してください。</p>
           </div>
           <div className={DIALOG_FOOT}>
             <button ref={closeButton} type="button" onClick={onClose} className={consoleButtonClass("secondary")}>閉じる</button>
@@ -103,10 +103,10 @@ function InviteLinkDialog({ view, onClose }: { view: LinkView; onClose: () => vo
       <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
         <div className={DIALOG_BODY}>
           <h2 id={titleId} className={DIALOG_TITLE}>招待リンク</h2>
-          <p className="mt-1 text-ink-soft [overflow-wrap:anywhere]">{view.assignmentLabel} · {view.productName}</p>
+          <p className="mt-1 text-muted [overflow-wrap:anywhere]">{view.assignmentLabel} · {view.productName}</p>
           <input ref={field} readOnly value={view.link} aria-label="招待リンク" onFocus={(event) => event.currentTarget.select()} className={`${INPUT} mt-3`} />
-          <p className="mt-2 text-[0.78125rem] leading-normal text-muted">7日間有効 · 閉じると再表示できません</p>
-          <p role="status" className="text-[0.78125rem] leading-normal font-extrabold text-moss">{copy === "select" ? "リンクを選択してコピーしてください" : ""}</p>
+          <p className="mt-2 text-meta  text-muted">7日間有効 · 閉じると再表示できません</p>
+          <p role="status" className="text-meta   text-moss">{copy === "select" ? "リンクを選択してコピーしてください" : ""}</p>
         </div>
         <div className={DIALOG_FOOT}>
           <button type="button" onClick={onClose} className={consoleButtonClass("secondary")}>閉じる</button>

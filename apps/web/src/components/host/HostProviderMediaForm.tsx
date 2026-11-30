@@ -22,7 +22,7 @@ type ProviderMediaAsset = {
 type ProviderMediaCollection = { version: number; assets: ProviderMediaAsset[] };
 
 const MEDIA_API = "/host/api/provider-media";
-const FIELD = "mt-1 block w-full rounded-xl border border-line-strong bg-canvas px-3 py-2 text-[1rem] leading-relaxed md:text-[0.875rem] disabled:bg-sand";
+const FIELD = "mt-1 block w-full rounded-xl border border-line-strong bg-canvas px-3 py-2 text-body   disabled:bg-sand";
 const PLACEMENT_LABEL: Record<Placement, string> = { PROVIDER_PHOTO: "ホストの写真", BUSINESS_LOGO: "ホストのロゴ" };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -200,38 +200,38 @@ export function HostProviderMediaForm({ providerId, providerKind, editable }: { 
   };
 
   return <section aria-labelledby={`${id}-title`} className="mt-6 border-t border-line pt-5">
-    <h2 id={`${id}-title`} className="text-base font-extrabold">ホストの写真・ロゴ</h2>
-    {editable ? <p className="mt-2 text-sm leading-relaxed text-ink-soft">ここで設定した写真やロゴは、このホストの公開中のすべての体験に共通で反映されます。体験ごとの写真は、各体験の編集で設定します。</p> : null}
-    {loading ? <p role="status" className="mt-3 text-sm text-muted">プロフィール画像を読み込んでいます…</p> : null}
-    {collection && !collection.assets.length ? <p className="mt-3 text-sm text-muted">ホストの写真・ロゴはまだ設定されていません。</p> : null}
+    <h2 id={`${id}-title`} className="text-section ">ホストの写真・ロゴ</h2>
+    {editable ? <p className="mt-2 text-body  text-muted">ここで設定した写真やロゴは、このホストの公開中のすべての体験に共通で反映されます。体験ごとの写真は、各体験の編集で設定します。</p> : null}
+    {loading ? <p role="status" className="mt-3 text-body text-muted">プロフィール画像を読み込んでいます…</p> : null}
+    {collection && !collection.assets.length ? <p className="mt-3 text-body text-muted">ホストの写真・ロゴはまだ設定されていません。</p> : null}
     {draftAssets.map((asset) => <div key={asset.id} className="mt-3 grid gap-3 border-t border-line pt-3 sm:grid-cols-[5rem_1fr]">
       <Image src={asset.previewUrl} alt={asset.altTextJa} width={80} height={80} unoptimized className="size-20 rounded-lg object-cover" />
       <div className="grid gap-3">
-        <p className="font-bold">{PLACEMENT_LABEL[asset.placement]}</p>
+        <p className="text-body ">{PLACEMENT_LABEL[asset.placement]}</p>
         {editable ? <>
-          <label className="block text-sm font-bold text-ink-soft">英語の説明<input value={asset.altText} maxLength={500} disabled={busyNow} onChange={(event) => updateDescription(asset.id, "altText", event.target.value)} className={FIELD} /></label>
-          <label className="block text-sm font-bold text-ink-soft">日本語の説明<input value={asset.altTextJa} maxLength={500} disabled={busyNow} onChange={(event) => updateDescription(asset.id, "altTextJa", event.target.value)} className={FIELD} /></label>
-          <label className="block text-sm font-bold text-ink-soft">クレジット <span className="font-normal text-muted">任意</span><input value={asset.publicCredit ?? ""} maxLength={300} disabled={busyNow} onChange={(event) => updateDescription(asset.id, "publicCredit", event.target.value)} className={FIELD} /></label>
+          <label className="block text-label  text-ink">英語の説明<input value={asset.altText} maxLength={500} disabled={busyNow} onChange={(event) => updateDescription(asset.id, "altText", event.target.value)} className={FIELD} /></label>
+          <label className="block text-label  text-ink">日本語の説明<input value={asset.altTextJa} maxLength={500} disabled={busyNow} onChange={(event) => updateDescription(asset.id, "altTextJa", event.target.value)} className={FIELD} /></label>
+          <label className="block text-label  text-ink">クレジット <span className="text-meta  text-muted">任意</span><input value={asset.publicCredit ?? ""} maxLength={300} disabled={busyNow} onChange={(event) => updateDescription(asset.id, "publicCredit", event.target.value)} className={FIELD} /></label>
           <button type="button" disabled={busyNow || dirty} onClick={() => void remove(asset)} className={`${consoleButtonClass("ghost", "sm")} justify-self-start text-danger disabled:opacity-50`}>{busy === "delete" ? "削除中…" : "すべての体験から削除"}</button>
-        </> : <p className="text-sm text-ink-soft">{asset.altTextJa}</p>}
+        </> : <p className="text-body text-muted">{asset.altTextJa}</p>}
       </div>
     </div>)}
     {editable && collection && draftAssets.length ? <button type="button" disabled={!dirty || busyNow} onClick={() => void saveDescriptions()} className={`${consoleButtonClass("secondary")} mt-3 disabled:opacity-50`}>{busy === "save" ? "保存中…" : "説明を保存"}</button> : null}
     {editable && collection ? <div className="mt-5 border-t border-line pt-4">
-      <h3 className="font-bold">写真・ロゴを追加</h3>
-      <p className="mt-1 text-sm text-ink-soft">同じ用途の画像がある場合は、新しい画像に差し替わります。</p>
-      <label className="mt-3 block text-sm font-bold text-ink-soft">写真の用途<select value={placement} disabled={busyNow} onChange={(event) => { setPlacement(event.target.value as Placement); setRights(null); }} className={FIELD}><option value="PROVIDER_PHOTO">ホストの写真</option><option value="BUSINESS_LOGO">ホストのロゴ</option></select></label>
+      <h3 className="text-heading ">写真・ロゴを追加</h3>
+      <p className="mt-1 text-body text-muted">同じ用途の画像がある場合は、新しい画像に差し替わります。</p>
+      <label className="mt-3 block text-label  text-ink">写真の用途<select value={placement} disabled={busyNow} onChange={(event) => { setPlacement(event.target.value as Placement); setRights(null); }} className={FIELD}><option value="PROVIDER_PHOTO">ホストの写真</option><option value="BUSINESS_LOGO">ホストのロゴ</option></select></label>
       <div className="mt-3"><HostSharedPhotoOffer disabled={busyNow} onUse={(file) => { setSelectedFile(file); setRights(null); }} /></div>
-      <label className="mt-3 block text-sm font-bold text-ink-soft">端末から選ぶ<input type="file" accept="image/jpeg,image/png" disabled={busyNow} onChange={(event) => { setSelectedFile(event.target.files?.[0] ?? null); setRights(null); }} className="mt-1 block max-w-full font-normal" /></label>
-      {selectedFile ? <p className="mt-2 break-all text-sm text-ink-soft">選択中: {selectedFile.name}</p> : null}
-      <label className="mt-3 block text-sm font-bold text-ink-soft">英語の説明<input value={altText} maxLength={500} disabled={busyNow} onChange={(event) => setAltText(event.target.value)} className={FIELD} /></label>
-      <label className="mt-3 block text-sm font-bold text-ink-soft">日本語の説明<input value={altTextJa} maxLength={500} disabled={busyNow} onChange={(event) => setAltTextJa(event.target.value)} className={FIELD} /></label>
-      <label className="mt-3 block text-sm font-bold text-ink-soft">クレジット <span className="font-normal text-muted">任意</span><input value={publicCredit} maxLength={300} disabled={busyNow} onChange={(event) => setPublicCredit(event.target.value)} className={FIELD} /></label>
-      <label className="mt-3 flex items-start gap-2 text-sm leading-relaxed"><input type="checkbox" checked={rightsConfirmed} disabled={busyNow || !selectedFile} onChange={(event) => setRights(event.target.checked && selectedFile ? { file: selectedFile, providerId, placement } : null)} className="mt-1" /><span>この画像を「{PLACEMENT_LABEL[placement]}」としてホストの公開中の体験に掲載する権利があり、権利者と写っている方から明示的な許諾を得ています。</span></label>
-      {dirty ? <p className="mt-2 text-sm text-warn">先に現在の写真の説明を保存してください。</p> : null}
+      <label className="mt-3 block text-label  text-ink">端末から選ぶ<input type="file" accept="image/jpeg,image/png" disabled={busyNow} onChange={(event) => { setSelectedFile(event.target.files?.[0] ?? null); setRights(null); }} className="text-body mt-1 block max-w-full " /></label>
+      {selectedFile ? <p className="mt-2 break-all text-body text-muted">選択中: {selectedFile.name}</p> : null}
+      <label className="mt-3 block text-label  text-ink">英語の説明<input value={altText} maxLength={500} disabled={busyNow} onChange={(event) => setAltText(event.target.value)} className={FIELD} /></label>
+      <label className="mt-3 block text-label  text-ink">日本語の説明<input value={altTextJa} maxLength={500} disabled={busyNow} onChange={(event) => setAltTextJa(event.target.value)} className={FIELD} /></label>
+      <label className="mt-3 block text-label  text-ink">クレジット <span className="text-meta  text-muted">任意</span><input value={publicCredit} maxLength={300} disabled={busyNow} onChange={(event) => setPublicCredit(event.target.value)} className={FIELD} /></label>
+      <label className="mt-3 flex items-start gap-2 text-label "><input type="checkbox" checked={rightsConfirmed} disabled={busyNow || !selectedFile} onChange={(event) => setRights(event.target.checked && selectedFile ? { file: selectedFile, providerId, placement } : null)} className="mt-1" /><span>この画像を「{PLACEMENT_LABEL[placement]}」としてホストの公開中の体験に掲載する権利があり、権利者と写っている方から明示的な許諾を得ています。</span></label>
+      {dirty ? <p className="mt-2 text-body text-warn">先に現在の写真の説明を保存してください。</p> : null}
       <button type="button" disabled={busyNow || dirty || !selectedFile || !rightsConfirmed || !altText.trim() || !altTextJa.trim()} onClick={() => void upload()} className={`${consoleButtonClass("primary")} mt-4 disabled:opacity-50`}>{busy === "upload" ? "保存中…" : `${PLACEMENT_LABEL[placement]}を追加・差し替え`}</button>
     </div> : null}
-    {error ? <div className="mt-3 rounded-xl bg-danger-pale p-3 text-sm text-danger"><p role="alert"><HostErrorMessage text={error} /></p>{needsReload ? <button type="button" disabled={busyNow} onClick={() => void reload()} className={`${consoleButtonClass("secondary", "sm")} mt-2`}>再読込して最新状態を確認</button> : null}</div> : null}
-    {notice ? <p role="status" className="mt-3 text-sm font-bold text-moss">{notice}</p> : null}
+    {error ? <div className="mt-3 rounded-xl bg-danger-pale p-3 text-body text-danger"><p role="alert"><HostErrorMessage text={error} /></p>{needsReload ? <button type="button" disabled={busyNow} onClick={() => void reload()} className={`${consoleButtonClass("secondary", "sm")} mt-2`}>再読込して最新状態を確認</button> : null}</div> : null}
+    {notice ? <p role="status" className="mt-3 text-body  text-moss">{notice}</p> : null}
   </section>;
 }

@@ -69,5 +69,5 @@ export function useHostBadges() {
 
 export function HostMenuReviewBadge() {
   const count = useHostBadges()?.menu.count;
-  return count ? <span aria-label={`未返信 ${count}件`} className="ml-auto rounded-full bg-warn-pale px-2 py-0.5 text-xs font-bold text-warn">{count}</span> : null;
+  return count ? <span aria-label={`未返信 ${count}件`} className="ml-auto rounded-full bg-warn-pale px-2 py-0.5 text-caption  text-warn">{count}</span> : null;
 }

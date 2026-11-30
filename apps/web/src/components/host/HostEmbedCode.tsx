@@ -15,7 +15,7 @@ type Kind = "widget" | "button";
 type Format = "code" | "url";
 
 const PRESSABLE = "grid min-w-0 content-start gap-1 rounded-[14px] border border-line-strong bg-white p-3.5 text-left aria-pressed:border-ink aria-pressed:bg-leaf-pale aria-pressed:ring-1 aria-pressed:ring-ink";
-const SEGMENT = "h-8 rounded-full px-3 text-xs font-extrabold text-ink-soft aria-pressed:bg-white aria-pressed:text-ink";
+const SEGMENT = "h-8 rounded-full px-3 text-caption  text-muted aria-pressed:bg-white aria-pressed:text-ink";
 
 const HOW_TO: readonly { readonly service: string; readonly steps: readonly string[] }[] = [
   { service: "STUDIO", steps: ["追加パネルから「Embed」を置きます。", "コードを貼り付けます。", "高さを「auto」にして、サイトを更新します。"] },
@@ -72,12 +72,12 @@ export function HostEmbedCode({ siteOrigin, slug, title }: { siteOrigin: string;
       <EditorPanel id="embed-kind" title="種類">
         <div className="grid gap-2.5 md:grid-cols-2">
           <button type="button" aria-pressed={kind === "widget"} onClick={() => choose("widget")} className={PRESSABLE}>
-            <b className="text-[0.9375rem] font-extrabold">予約ウィジェット<span className="ml-1.5 inline-block rounded-full bg-moss px-2 align-[1px] text-[0.6875rem] font-extrabold text-white">おすすめ</span></b>
-            <small className="text-[0.8125rem] leading-normal text-ink-soft">カレンダーから日程を選び、そのまま決済へ進めます。</small>
+            <b className="text-action-sm ">予約ウィジェット<span className="ml-1.5 inline-block rounded-full bg-moss px-2 align-[1px] text-action-sm  text-white">おすすめ</span></b>
+            <small className="text-caption  text-muted">カレンダーから日程を選び、そのまま決済へ進めます。</small>
           </button>
           <button type="button" aria-pressed={kind === "button"} onClick={() => choose("button")} className={PRESSABLE}>
-            <b className="text-[0.9375rem] font-extrabold">予約ボタン</b>
-            <small className="text-[0.8125rem] leading-normal text-ink-soft">ボタンを押すと、体験サイトの予約ページが開きます。</small>
+            <b className="text-action-sm ">予約ボタン</b>
+            <small className="text-caption  text-muted">ボタンを押すと、体験サイトの予約ページが開きます。</small>
           </button>
         </div>
       </EditorPanel>
@@ -86,9 +86,9 @@ export function HostEmbedCode({ siteOrigin, slug, title }: { siteOrigin: string;
         <div className="min-w-0 rounded-xl bg-sand p-4">
           {kind === "widget"
             ? <iframe ref={preview} src={`/embed/experiences/${encodeURIComponent(slug)}/book?preview=1`} title="予約ウィジェットのプレビュー" style={{ height: previewHeight }} className="mx-auto block w-full max-w-[520px] border-0" />
-            : <div className="py-5 text-center"><span className="inline-flex min-h-12 items-center justify-center rounded-full bg-ink px-7 font-extrabold text-white">Book now</span></div>}
+            : <div className="py-5 text-center"><span className="text-caption inline-flex min-h-12 items-center justify-center rounded-full bg-ink px-7  text-white">Book now</span></div>}
         </div>
-        <p className="mt-2 text-xs leading-normal text-muted">実際の表示です。プレビューでは予約できません。</p>
+        <p className="mt-2 text-meta  text-muted">実際の表示です。プレビューでは予約できません。</p>
       </EditorPanel>
 
       <EditorPanel id="embed-code" title="コード" actions={<button type="button" disabled={!snippet} onClick={() => void copy()} className={consoleButtonClass("primary", "sm")}>コードをコピー</button>}>
@@ -96,23 +96,23 @@ export function HostEmbedCode({ siteOrigin, slug, title }: { siteOrigin: string;
           <button type="button" aria-pressed={format === "code"} onClick={() => { setFormat("code"); setCopyState(null); }} className={SEGMENT}>コード</button>
           <button type="button" aria-pressed={format === "url"} onClick={() => { setFormat("url"); setCopyState(null); }} className={SEGMENT}>URL だけ</button>
         </div> : null}
-        <pre aria-label="貼り付けるコード" className="max-h-72 min-w-0 overflow-auto rounded-xl bg-ink p-3.5 font-mono text-[0.78125rem] leading-normal break-all whitespace-pre-wrap text-white">{snippet ?? ""}</pre>
-        <p className="mt-2 text-xs leading-normal text-muted">{note}</p>
-        {copyState ? <p role={copyState.tone === "alert" ? "alert" : "status"} className={`mt-1 text-[0.78125rem] leading-normal font-bold ${copyState.tone === "alert" ? "text-danger" : "text-moss"}`}>{copyState.text}</p> : null}
+        <pre aria-label="貼り付けるコード" className="max-h-72 min-w-0 overflow-auto rounded-xl bg-ink p-3.5 font-mono text-meta  break-all whitespace-pre-wrap text-white">{snippet ?? ""}</pre>
+        <p className="mt-2 text-meta  text-muted">{note}</p>
+        {copyState ? <p role={copyState.tone === "alert" ? "alert" : "status"} className={["text-meta", (`mt-1    ${copyState.tone === "alert" ? "text-danger" : "text-moss"}`)].filter(Boolean).join(" ")}>{copyState.text}</p> : null}
       </EditorPanel>
 
       <EditorPanel id="embed-how" title="貼り方">
         {HOW_TO.map((item) => (
           <details key={item.service} className="border-t border-line first-of-type:border-t-0">
-            <summary className="min-h-10 cursor-pointer py-2.5 text-sm font-extrabold">{item.service}</summary>
-            <ol className="mb-3 grid list-decimal gap-1 pl-5 text-sm text-ink-soft">
+            <summary className="min-h-10 cursor-pointer py-2.5 text-action-sm ">{item.service}</summary>
+            <ol className="mb-3 grid list-decimal gap-1 pl-5 text-body text-muted">
               {item.steps.map((step) => <li key={step}>{step}</li>)}
             </ol>
           </details>
         ))}
       </EditorPanel>
 
-      <p className="text-xs leading-normal text-muted">公開ページと同じく、コードと URL は誰でも見られるものです。</p>
+      <p className="text-meta  text-muted">公開ページと同じく、コードと URL は誰でも見られるものです。</p>
     </div>
   );
 }

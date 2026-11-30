@@ -224,20 +224,20 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
             </FieldRow>
             <FieldRow label="種別" labelId="settings-kind-label">
               <KindSegment name="settings-kind" labelId="settings-kind-label" defaultValue={settings.kind} disabled describedBy={kindHelp} />
-              <p id={kindHelp} className="mt-1 text-xs text-muted">
+              <p id={kindHelp} className="mt-1 text-meta text-muted">
                 種別を変えるときは NIHO にお問い合わせください。
               </p>
             </FieldRow>
             <FieldRow label="販売者表示" labelId="settings-seller-label">
               <div role="group" aria-labelledby="settings-seller-label" className="space-y-2">
-                <p className="text-sm text-ink-soft">販売者情報は専用画面で公開用の内容と同意を確認して保存します。法的販売者名や受取口座の対応付けはここでは変更できません。</p>
-                {owner ? <Link href={withProvider(HOST_SELLER_PATH, providerId)} className={consoleButtonClass("secondary", "sm")}>販売者情報を確認・編集</Link> : <p className="text-xs text-muted">販売者情報はオーナーが管理します。</p>}
+                <p className="text-body text-muted">販売者情報は専用画面で公開用の内容と同意を確認して保存します。法的販売者名や受取口座の対応付けはここでは変更できません。</p>
+                {owner ? <Link href={withProvider(HOST_SELLER_PATH, providerId)} className={consoleButtonClass("secondary", "sm")}>販売者情報を確認・編集</Link> : <p className="text-meta text-muted">販売者情報はオーナーが管理します。</p>}
               </div>
             </FieldRow>
             {preview ? <FieldRow label="掲載に関する規約" labelId="settings-consent-label">
               <div role="group" aria-labelledby="settings-consent-label" className="flex min-h-10 flex-wrap items-center gap-x-2.5 gap-y-1">
                 <StatusPill status={consentStatus} />
-                <span className="text-[0.78125rem] text-muted">
+                <span className="text-meta text-muted">
                   {settings.consentCurrent === true ? "現在の規約に同意しています。" : settings.consentCurrent === false ? "公開する前に現在の規約への同意が必要です。" : "状態を確認できないため、公開できません。"}
                 </span>
               </div>
@@ -257,13 +257,13 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
                         {submitting ? "申請しています…" : "審査を申請"}
                       </button>
                       {review.blocker ? (
-                        <span id={reviewWhy} className="text-[0.78125rem] text-muted">
+                        <span id={reviewWhy} className="text-meta text-muted">
                           {review.blocker}
                         </span>
                       ) : null}
                     </>
                   ) : (
-                    <span className="text-ink-soft">{review.text}</span>
+                    <span className="text-ink">{review.text}</span>
                   )}
                 </div>
                 <HostNoticeLine notice={reviewNotice} className="pt-1" />
@@ -280,9 +280,9 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
         {show("calendar") ? (preview ? <HostCalendarPanel calendar={settings.calendar} connection={googleConnection} preview /> :
           liveCalendar?.status === "live" ? <HostLiveCalendarPanel providerId={providerId} load={liveCalendar} /> :
           <FieldSection id="settings-calendar" title="カレンダー" status={null}>
-            {liveCalendar?.status === "error" ? <p role="alert" className="pb-1 text-[0.78125rem] leading-normal font-extrabold text-danger">{CALENDAR_LOAD_FAILED_TEXT}</p> : null}
+            {liveCalendar?.status === "error" ? <p role="alert" className="pb-1 text-meta   text-danger">{CALENDAR_LOAD_FAILED_TEXT}</p> : null}
             <FieldRow label="開催枠と Google の予定" labelId="settings-calendar-link">
-              <a href={withProvider(HOST_CALENDAR_PATH, providerId)} className="font-bold text-moss underline underline-offset-4">カレンダーを開く</a>
+              <a href={withProvider(HOST_CALENDAR_PATH, providerId)} className="text-action  text-moss underline underline-offset-4">カレンダーを開く</a>
             </FieldRow>
           </FieldSection>) : null}
 
@@ -293,7 +293,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
 
       {/* PC: a leaf pill floating at the bottom right. Phones: a full-width band just above the bottom tabs. */}
       {editableSection ? <div className="sticky bottom-[var(--host-tabbar)] z-10 -mx-4 mt-4 -mb-6 border-t border-line bg-canvas px-4 pt-2.5 pb-3.5 md:pointer-events-none md:bottom-4 md:mx-0 md:mb-0 md:flex md:items-center md:justify-end md:gap-3 md:border-0 md:bg-transparent md:p-0">
-        <p role="status" className="text-center text-[0.78125rem] font-extrabold text-moss md:text-right">
+        <p role="status" className="text-center text-meta  text-moss md:text-right">
           {notice?.tone === "success" ? (
             <span className="inline-flex items-center gap-1 pb-2 md:rounded-full md:bg-canvas md:px-3 md:py-1.5">
               <HostIcon name="check" className="size-3.5" />
@@ -302,7 +302,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
           ) : null}
         </p>
         {notice?.tone === "error" ? (
-          <p role="alert" className="pb-2 text-center text-[0.78125rem] font-extrabold text-danger md:pointer-events-auto md:rounded-2xl md:bg-canvas md:px-3 md:py-1.5 md:text-right">
+          <p role="alert" className="pb-2 text-center text-meta  text-danger md:pointer-events-auto md:rounded-2xl md:bg-canvas md:px-3 md:py-1.5 md:text-right">
             {notice.message}
           </p>
         ) : null}
@@ -310,7 +310,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
           type="submit"
           form={formId}
           disabled={saving}
-          className="block h-12 w-full rounded-xl bg-leaf text-[0.9375rem] font-extrabold text-ink hover:bg-leaf-hover disabled:opacity-60 md:pointer-events-auto md:h-11 md:w-auto md:rounded-full md:px-6 md:shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
+          className="block h-12 w-full rounded-xl bg-leaf text-action-sm  text-ink hover:bg-leaf-hover disabled:opacity-60 md:pointer-events-auto md:h-11 md:w-auto md:rounded-full md:px-6 md:shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
         >
           {saving ? "保存しています…" : "保存"}
         </button>

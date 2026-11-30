@@ -11,8 +11,8 @@ import { ConversationFaces, honorificName, MessageAvatar, useLatestMessage, useM
 
 export type { ReplyInput } from "./HostMessageComposer";
 
-const BUBBLE = "max-w-full rounded-[20px] px-[15px] py-2.5 text-[0.9375rem] leading-[1.62] whitespace-pre-wrap [overflow-wrap:anywhere]";
-const TEXT_BUTTON = "inline-flex min-h-7 items-center text-xs font-extrabold text-ink-soft underline decoration-line-strong underline-offset-[3px] hover:decoration-current";
+const BUBBLE = "max-w-full rounded-[20px] px-[15px] py-2.5 text-meta  whitespace-pre-wrap [overflow-wrap:anywhere]";
+const TEXT_BUTTON = "inline-flex min-h-7 items-center text-body  text-muted underline decoration-line-strong underline-offset-[3px] hover:decoration-current";
 
 const isPersonThread = (thread: HostThread) => Boolean(thread.person) || (thread.booking === null && (thread.experienceId === "person-page" || thread.experienceId.startsWith("person-page:")));
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
@@ -83,14 +83,14 @@ function GuestMessage({ message, guest, groupStart, groupEnd, original, onToggle
   const canToggle = view.original !== null;
   return (
     <li data-message className={`flex items-end gap-2 ${groupStart ? "mt-3" : "mt-1"}`}>
-      <span className="grid w-7 shrink-0 place-items-center">{groupEnd ? <MessageAvatar name={guest} className="size-7 text-xs" /> : null}</span>
+      <span className="grid w-7 shrink-0 place-items-center">{groupEnd ? <MessageAvatar name={guest} className="size-7 text-meta" /> : null}</span>
       <div className="min-w-0 max-w-[min(76%,540px)]">
-        {groupStart ? <p className="px-1 pb-1 text-xs leading-[1.4] text-muted">{firstName(guest)} · <time dateTime={`${message.at}+09:00`}>{messageTime(message.at)}</time>{message.viaEmail ? <span> · メールで返信</span> : null}</p> : message.viaEmail ? <p className="px-1 pb-1 text-xs leading-[1.4] text-muted"><time dateTime={`${message.at}+09:00`}>{messageTime(message.at)}</time> · メールで返信</p> : null}
+        {groupStart ? <p className="px-1 pb-1 text-meta  text-muted">{firstName(guest)} · <time dateTime={`${message.at}+09:00`}>{messageTime(message.at)}</time>{message.viaEmail ? <span> · メールで返信</span> : null}</p> : message.viaEmail ? <p className="px-1 pb-1 text-meta  text-muted"><time dateTime={`${message.at}+09:00`}>{messageTime(message.at)}</time> · メールで返信</p> : null}
         <p lang={original && view.original ? message.language : view.lang} className={`${BUBBLE} bg-sand`}>{original && view.original ? view.original : view.text}</p>
         {canToggle || view.untranslated ? (
-          <p className="flex min-h-7 flex-wrap items-center gap-x-2 px-1 text-xs leading-normal text-muted">
+          <p className="flex min-h-7 flex-wrap items-center gap-x-2 px-1 text-meta  text-muted">
             {canToggle ? <><span>{original ? "原文" : view.note}</span><button type="button" onClick={onToggle} className={TEXT_BUTTON}>{original ? "訳を見る" : "原文を見る"}</button></> : null}
-            {view.untranslated ? <span className="font-extrabold text-warn">翻訳できませんでした</span> : null}
+            {view.untranslated ? <span className="text-label  text-warn">翻訳できませんでした</span> : null}
           </p>
         ) : null}
       </div>
@@ -105,14 +105,14 @@ function ReplyMessage({ message, viewer, mock, groupStart, groupEnd, english, on
   const name = author?.name ?? "ホスト";
   return (
     <li data-message className={`flex flex-row-reverse items-end gap-2 ${groupStart ? "mt-3" : "mt-1"}`}>
-      <span className="grid w-7 shrink-0 place-items-center">{groupEnd ? <MessageAvatar person={author} name={name} className="size-7 text-xs" /> : null}</span>
+      <span className="grid w-7 shrink-0 place-items-center">{groupEnd ? <MessageAvatar person={author} name={name} className="size-7 text-meta" /> : null}</span>
       <div className="min-w-0 max-w-[min(76%,540px)] text-right">
-        {groupStart ? <p className="px-1 pb-1 text-xs leading-[1.4] text-muted">{isSelf ? "あなた" : name} · <time dateTime={`${message.at}+09:00`}>{messageTime(message.at)}</time></p> : null}
+        {groupStart ? <p className="px-1 pb-1 text-meta  text-muted">{isSelf ? "あなた" : name} · <time dateTime={`${message.at}+09:00`}>{messageTime(message.at)}</time></p> : null}
         <p lang={english || !message.japanese ? "en" : "ja"} className={`${BUBBLE} text-left ${isSelf ? "bg-ink text-white" : "bg-sand text-ink"}`}>{english ? message.english : message.japanese || message.english}</p>
         {(message.japanese && message.english) || showStatus ? (
-          <p className="flex min-h-7 flex-wrap items-center justify-end gap-x-2 px-1 text-xs leading-normal text-muted">
+          <p className="flex min-h-7 flex-wrap items-center justify-end gap-x-2 px-1 text-meta  text-muted">
             {message.japanese && message.english ? <button type="button" onClick={onToggle} className={TEXT_BUTTON}>{english ? "日本語を見る" : "送った英語を見る"}</button> : null}
-            {showStatus ? <span className={message.status === "failed" ? "font-extrabold text-danger" : ""}>{message.status === "sent" ? "✓ メールで送信済み" : REPLY_STATUS[message.status]}</span> : null}
+            {showStatus ? <span className={["text-label", (message.status === "failed" ? " text-danger" : "")].filter(Boolean).join(" ")}>{message.status === "sent" ? "✓ メールで送信済み" : REPLY_STATUS[message.status]}</span> : null}
           </p>
         ) : null}
       </div>
@@ -124,11 +124,11 @@ function SupportMessage({ message, groupStart, groupEnd }: { message: HostSuppor
   const showStatus = message.status !== "sent" || groupEnd;
   return (
     <li data-message className={`flex flex-row-reverse items-end gap-2 ${groupStart ? "mt-3" : "mt-1"}`}>
-      <span className="grid w-7 shrink-0 place-items-center">{groupEnd ? <MessageAvatar name="NIHOサポート" className="size-7 !bg-info-pale text-xs !text-info" /> : null}</span>
+      <span className="grid w-7 shrink-0 place-items-center">{groupEnd ? <MessageAvatar name="NIHOサポート" className="size-7 !bg-info-pale text-meta !text-info" /> : null}</span>
       <div className="min-w-0 max-w-[min(76%,540px)] text-right">
-        {groupStart ? <p className="px-1 pb-1 text-xs leading-[1.4] text-muted">NIHOサポート · <time dateTime={`${message.at}+09:00`}>{messageTime(message.at)}</time></p> : null}
+        {groupStart ? <p className="px-1 pb-1 text-meta  text-muted">NIHOサポート · <time dateTime={`${message.at}+09:00`}>{messageTime(message.at)}</time></p> : null}
         <p lang="en" className={`${BUBBLE} bg-sand text-left text-ink`}>{message.english}</p>
-        {showStatus ? <p className={`min-h-7 px-1 text-xs leading-7 ${message.status === "failed" ? "font-extrabold text-danger" : "text-muted"}`}>{REPLY_STATUS[message.status]}</p> : null}
+        {showStatus ? <p className={["text-meta", (`min-h-7 px-1   ${message.status === "failed" ? " text-danger" : "text-muted"}`)].filter(Boolean).join(" ")}>{REPLY_STATUS[message.status]}</p> : null}
       </div>
     </li>
   );
@@ -145,18 +145,18 @@ function ContextImage({ experience, className = "size-[72px] rounded-[20px]" }: 
 }
 
 function ThreadIntro({ thread, experience, today }: { thread: HostThread; experience: HostConversationExperience; today: string }) {
-  if (isPersonThread(thread)) return <div className="flex flex-col items-center px-3 pt-6 pb-1 text-center text-[0.8125rem] leading-[1.5] text-muted"><span className={thread.person ? "mt-2" : ""}>{thread.person ? `${honorificName(thread.person.name)}のページから届きました` : "人物ページから届きました"}</span></div>;
-  return <div className="flex flex-col items-center px-3 pt-6 pb-1 text-center text-[0.8125rem] leading-[1.5] text-muted"><ContextImage experience={experience} /><b className="mt-2 block text-[0.875rem] font-bold text-ink">{experience.title}</b><span>{thread.booking ? bookingDistance(thread.booking.date, today) : "についての質問です"}</span></div>;
+  if (isPersonThread(thread)) return <div className="flex flex-col items-center px-3 pt-6 pb-1 text-center text-body  text-muted"><span className={thread.person ? "mt-2" : ""}>{thread.person ? `${honorificName(thread.person.name)}のページから届きました` : "人物ページから届きました"}</span></div>;
+  return <div className="flex flex-col items-center px-3 pt-6 pb-1 text-center text-body  text-muted"><ContextImage experience={experience} /><b className="mt-2 block text-meta  text-ink">{experience.title}</b><span>{thread.booking ? bookingDistance(thread.booking.date, today) : "についての質問です"}</span></div>;
 }
 
 function ConversationContext({ thread, experience, linkProviderId }: { thread: HostThread; experience: HostConversationExperience; linkProviderId: string | null }) {
-  const pageLink = "mt-2 inline-flex items-center gap-1 text-sm font-bold underline underline-offset-4";
+  const pageLink = "mt-2 inline-flex items-center gap-1 text-meta  underline underline-offset-4";
   if (thread.booking) return <div>
     <Link href={bookingsHref({ providerId: linkProviderId, booking: thread.booking.id })} aria-label="予約を見る" className="block overflow-hidden rounded-[20px] bg-canvas shadow-card hover:bg-sand">
       <ContextImage experience={experience} className="block h-32 w-full" />
       <span className="block p-4">
-        <b className="block text-base leading-snug [overflow-wrap:anywhere]">{experience.title || "予約"}</b>
-        <span className="block text-sm text-muted">{threadContext(thread)}</span>
+        <b className="block text-action  [overflow-wrap:anywhere]">{experience.title || "予約"}</b>
+        <span className="block text-action-sm text-muted">{threadContext(thread)}</span>
         <span className={pageLink}>予約を見る<HostIcon name="chevronRight" className="size-4" /></span>
       </span>
     </Link>
@@ -164,9 +164,9 @@ function ConversationContext({ thread, experience, linkProviderId }: { thread: H
   </div>;
 
   if (isPersonThread(thread)) return <section>
-    <h4 className="mb-2 text-base font-bold">人物ページから届いたメッセージ</h4>
+    <h4 className="mb-2 text-heading ">人物ページから届いたメッセージ</h4>
     {thread.person ? <div className="flex items-center gap-3">
-      <MessageAvatar person={thread.person} className="size-11 text-base" />
+      <MessageAvatar person={thread.person} className="size-11 text-body" />
       <div className="min-w-0 [overflow-wrap:anywhere]">
         <b className="block">{thread.person.name}</b>
         {thread.person.href ? <a href={thread.person.href} className={pageLink}>ページを見る<HostIcon name="chevronRight" className="size-4" /></a> : null}
@@ -175,8 +175,8 @@ function ConversationContext({ thread, experience, linkProviderId }: { thread: H
   </section>;
 
   return <section>
-    <h4 className="mb-1 text-base font-bold">予約前の質問{thread.topic ? ` · ${thread.topic}` : ""}</h4>
-    {experience.title ? <p className="text-sm text-muted [overflow-wrap:anywhere]">{experience.title}</p> : null}
+    <h4 className="mb-1 text-heading ">予約前の質問{thread.topic ? ` · ${thread.topic}` : ""}</h4>
+    {experience.title ? <p className="text-body text-muted [overflow-wrap:anywhere]">{experience.title}</p> : null}
     {experience.href ? <a href={experience.href} className={pageLink}>体験ページを見る<HostIcon name="chevronRight" className="size-4" /></a> : null}
   </section>;
 }
@@ -201,29 +201,29 @@ function ThreadDetails({ thread, experience, viewer, supportHref, linkProviderId
   return (
     <div className="pb-4">
       <ConversationContext thread={thread} experience={experience} linkProviderId={linkProviderId} />
-      <h4 className="mt-7 text-base font-bold">この会話の人</h4>
+      <h4 className="mt-7 text-heading ">この会話の人</h4>
       <div className="mt-2 space-y-2">
-        <div className="flex items-center gap-3"><MessageAvatar name={thread.guest} className="size-10 text-sm" /><span className="min-w-0 [overflow-wrap:anywhere]"><b className="block">{honorificName(thread.guest)}</b><small className="text-muted">{thread.booking ? "予約者" : isPersonThread(thread) ? "メッセージをくれた人" : "質問した人"} · {languageNameJa(thread.guestLanguage ?? "en")}</small></span></div>
-        {thread.person ? <div className="flex items-center gap-3"><MessageAvatar person={thread.person} className="size-10 text-sm" /><span className="min-w-0 [overflow-wrap:anywhere]"><b className="block">{thread.person.name}</b><small className="text-muted">宛先のホスト</small></span></div> : viewer ? <div className="flex items-center gap-3"><MessageAvatar person={viewer} className="size-10 text-sm" /><span className="min-w-0 [overflow-wrap:anywhere]"><b className="block">{viewer.name}</b><small className="text-muted">あなた · ホスト</small></span></div> : null}
+        <div className="flex items-center gap-3"><MessageAvatar name={thread.guest} className="size-10 text-meta" /><span className="min-w-0 [overflow-wrap:anywhere]"><b className="block">{honorificName(thread.guest)}</b><small className="text-muted">{thread.booking ? "予約者" : isPersonThread(thread) ? "メッセージをくれた人" : "質問した人"} · {languageNameJa(thread.guestLanguage ?? "en")}</small></span></div>
+        {thread.person ? <div className="flex items-center gap-3"><MessageAvatar person={thread.person} className="size-10 text-meta" /><span className="min-w-0 [overflow-wrap:anywhere]"><b className="block">{thread.person.name}</b><small className="text-muted">宛先のホスト</small></span></div> : viewer ? <div className="flex items-center gap-3"><MessageAvatar person={viewer} className="size-10 text-meta" /><span className="min-w-0 [overflow-wrap:anywhere]"><b className="block">{viewer.name}</b><small className="text-muted">あなた · ホスト</small></span></div> : null}
       </div>
-      <h4 className="mt-7 text-base font-bold">表示</h4>
+      <h4 className="mt-7 text-heading ">表示</h4>
       <button type="button" role="switch" aria-checked={showOriginal} onClick={onOriginal} aria-label="もとの言語で表示" className="flex min-h-[52px] w-full items-center gap-3 text-left"><span className="min-w-0 flex-1"><b className="block">もとの言語で表示</b><small className="text-muted">翻訳の前の文を出します</small></span><span aria-hidden="true" className={`w-11 rounded-full p-[3px] transition-colors motion-reduce:transition-none ${showOriginal ? "bg-ink" : "bg-line-strong"}`}><span className={`block size-5 rounded-full bg-white transition-transform motion-reduce:transition-none ${showOriginal ? "translate-x-[18px]" : ""}`} /></span></button>
       {canResolve || resolution.message ? (
         <div className="mt-4">
           {resolution.message ? (
-            <p ref={resolutionStatus} role={resolution.alert ? "alert" : "status"} tabIndex={-1} className={`mb-2 rounded-xl px-3 py-2 text-[0.8125rem] leading-normal font-extrabold focus:outline-none focus-visible:ring-2 focus-visible:ring-moss ${resolution.alert ? "bg-danger-pale text-danger" : "bg-sand text-ink"}`}>
+            <p ref={resolutionStatus} role={resolution.alert ? "alert" : "status"} tabIndex={-1} className={["text-body", (`mb-2 rounded-xl px-3 py-2    focus:outline-none focus-visible:ring-2 focus-visible:ring-moss ${resolution.alert ? "bg-danger-pale text-danger" : "bg-sand text-ink"}`)].filter(Boolean).join(" ")}>
               {resolution.message}
             </p>
           ) : null}
           {canResolve ? (
-            <button type="button" disabled={resolution.busy} onClick={() => void resolve()} className="inline-flex min-h-11 items-center rounded-full border border-line-strong px-4 text-[0.8125rem] font-extrabold hover:bg-sand disabled:cursor-wait disabled:opacity-60">
+            <button type="button" disabled={resolution.busy} onClick={() => void resolve()} className="inline-flex min-h-11 items-center rounded-full border border-line-strong px-4 text-action-sm  hover:bg-sand disabled:cursor-wait disabled:opacity-60">
               {resolution.busy ? "対応済みにしています…" : "対応済みにする"}
             </button>
           ) : null}
         </div>
       ) : null}
-      {thread.booking?.closed ? <div className="mt-5 rounded-xl bg-sand p-3 text-[0.8125rem] leading-normal"><b className="block text-ink">この会話は終了しました</b><span className="text-muted">{BOOKING_THREAD_CLOSED_TEXT}</span></div> : null}
-      {supportHref ? <a href={supportHref} className="mt-5 inline-flex min-h-10 items-center gap-1 font-extrabold text-ink-soft underline decoration-line-strong underline-offset-4">NIHO に問い合わせ<HostIcon name="external" className="size-4" /></a> : null}
+      {thread.booking?.closed ? <div className="mt-5 rounded-xl bg-sand p-3 text-body "><b className="block text-ink">この会話は終了しました</b><span className="text-muted">{BOOKING_THREAD_CLOSED_TEXT}</span></div> : null}
+      {supportHref ? <a href={supportHref} className="text-action mt-5 inline-flex min-h-10 items-center gap-1  text-muted underline decoration-line-strong underline-offset-4">NIHO に問い合わせ<HostIcon name="external" className="size-4" /></a> : null}
     </div>
   );
 }
@@ -315,18 +315,18 @@ export function HostMessageThread({ thread, experience, today, headingId, backHr
       <section ref={root} aria-label={threadHeading(thread)} className="flex h-[var(--message-viewport-height,100dvh)] min-h-0 flex-col overflow-hidden bg-canvas lg:h-dvh">
         <header data-scrolled={feedScrolled || undefined} className="relative z-10 grid shrink-0 grid-cols-[52px_minmax(0,1fr)_64px] items-start bg-canvas px-2 pt-1.5 pb-2.5 transition-shadow motion-reduce:transition-none data-[scrolled]:shadow-[0_6px_12px_-8px_rgb(28_28_26/0.24)] lg:grid-cols-[minmax(0,1fr)_auto] lg:items-center lg:gap-3 lg:px-7 lg:py-4">
           <a href={backHref} onClick={onBack} aria-label="メッセージへ戻る" className="grid size-11 place-items-center rounded-full hover:bg-sand lg:hidden"><HostIcon name="chevronLeft" className="size-[22px]" /></a>
-          <div className="flex min-w-0 flex-col items-center text-center lg:flex-row lg:gap-3.5 lg:text-left"><ConversationFaces guest={guest} host={headerHost} /><span className="mt-1.5 block min-w-0 max-w-full lg:mt-0"><h2 id={headingId} aria-label={threadHeading(thread)} tabIndex={-1} className="truncate text-[0.9375rem] leading-[1.35] font-extrabold focus:outline-none lg:text-lg">{honorificName(thread.guest)}</h2><span className="block truncate text-[0.78125rem] leading-[1.4] text-muted">{isPersonThread(thread) ? (thread.person ? `${honorificName(thread.person.name)}あて` : "人物ページから") : thread.booking ? threadContext(thread) : `予約前の質問${thread.topic ? ` · ${thread.topic}` : ""}`}</span></span></div>
-          <button type="button" aria-expanded={detailsOpen} onClick={toggleDetails} className="mt-1 min-h-11 justify-self-end rounded-full bg-sand px-3.5 text-[0.8125rem] font-extrabold whitespace-nowrap hover:bg-line aria-expanded:bg-ink aria-expanded:text-white lg:mt-0">詳細</button>
+          <div className="flex min-w-0 flex-col items-center text-center lg:flex-row lg:gap-3.5 lg:text-left"><ConversationFaces guest={guest} host={headerHost} /><span className="mt-1.5 block min-w-0 max-w-full lg:mt-0"><h2 id={headingId} aria-label={threadHeading(thread)} tabIndex={-1} className="truncate text-section   focus:outline-none ">{honorificName(thread.guest)}</h2><span className="block truncate text-meta  text-muted">{isPersonThread(thread) ? (thread.person ? `${honorificName(thread.person.name)}あて` : "人物ページから") : thread.booking ? threadContext(thread) : `予約前の質問${thread.topic ? ` · ${thread.topic}` : ""}`}</span></span></div>
+          <button type="button" aria-expanded={detailsOpen} onClick={toggleDetails} className="mt-1 min-h-11 justify-self-end rounded-full bg-sand px-3.5 text-action-sm  whitespace-nowrap hover:bg-line aria-expanded:bg-ink aria-expanded:text-white lg:mt-0">詳細</button>
         </header>
-        {loading ? <p role={loading.failed ? "alert" : "status"} className={`shrink-0 px-5 py-2 text-[0.8125rem] ${loading.failed ? "font-extrabold text-danger" : "text-muted"}`}>{loading.failed ?? "前のやりとりを読み込んでいます…"}</p> : null}
+        {loading ? <p role={loading.failed ? "alert" : "status"} className={["text-body", (`shrink-0 px-5 py-2  ${loading.failed ? " text-danger" : "text-muted"}`)].filter(Boolean).join(" ")}>{loading.failed ?? "前のやりとりを読み込んでいます…"}</p> : null}
         <div ref={feed} onScroll={(event) => setFeedScrolled(event.currentTarget.scrollTop > 4)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="flex min-h-full flex-col px-3.5 pb-3 md:px-7">
             <div className="mt-auto"><ThreadIntro thread={thread} experience={experience} today={today} /></div>
-            {!thread.messages.length ? <p className="self-center px-4 pt-4 pb-2 text-center text-[0.875rem] text-muted">{honorificName(thread.guest)}に、はじめのひとことを送りましょう</p> : null}
+            {!thread.messages.length ? <p className="self-center px-4 pt-4 pb-2 text-center text-body text-muted">{honorificName(thread.guest)}に、はじめのひとことを送りましょう</p> : null}
             <ol role="list" aria-label="やりとり">
               {items.map((item) => {
                 if (item.kind === "date") return (
-                  <li key={`date-${item.date}`} className="my-3 text-center text-xs font-bold text-muted">{dateLabel(item.date, today)}</li>
+                  <li key={`date-${item.date}`} className="my-3 text-center text-meta  text-muted">{dateLabel(item.date, today)}</li>
                 );
                 const { message, groupStart, groupEnd } = item;
                 if (message.from === "guest") return (
@@ -348,14 +348,14 @@ export function HostMessageThread({ thread, experience, today, headingId, backHr
             </ol>
           </div>
         </div>
-        {thread.booking?.closed ? <div className="shrink-0 px-5 py-4 text-center text-[0.8125rem] text-muted"><p>この予約の会話は終了しました。</p><button type="button" onClick={toggleDetails} className={TEXT_BUTTON}>詳細を見る</button></div> : <HostMessageComposer thread={thread} providerId={providerId} onSend={onSend} />}
+        {thread.booking?.closed ? <div className="shrink-0 px-5 py-4 text-center text-body text-muted"><p>この予約の会話は終了しました。</p><button type="button" onClick={toggleDetails} className={TEXT_BUTTON}>詳細を見る</button></div> : <HostMessageComposer thread={thread} providerId={providerId} onSend={onSend} />}
       </section>
       {detailsOpen ? <aside aria-label="詳細" className="hidden min-h-0 overflow-y-auto bg-canvas px-5 py-4 xl:block">
-        <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-xl font-extrabold">詳細</h3><button ref={closePanelButton} type="button" onClick={closeDetails} aria-label="詳細を閉じる" className="grid size-11 place-items-center rounded-full hover:bg-sand"><HostIcon name="close" className="size-5" /></button></div>
+        <div className="mb-3 flex items-center justify-between gap-2"><h3 className="text-heading ">詳細</h3><button ref={closePanelButton} type="button" onClick={closeDetails} aria-label="詳細を閉じる" className="grid size-11 place-items-center rounded-full hover:bg-sand"><HostIcon name="close" className="size-5" /></button></div>
         {details}
       </aside> : null}
       <dialog ref={dialog} aria-label="詳細" className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[92dvh] w-full max-w-none rounded-t-[24px] bg-canvas px-5 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-ink/40 lg:inset-y-0 lg:right-0 lg:left-auto lg:h-dvh lg:max-h-none lg:w-[320px] lg:rounded-none lg:shadow-[-12px_0_30px_rgb(0_0_0/0.08)] xl:hidden">
-        <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-2 bg-canvas"><h3 className="text-xl font-extrabold">詳細</h3><button type="button" onClick={closeDetails} aria-label="詳細を閉じる" className="grid size-11 place-items-center rounded-full hover:bg-sand"><HostIcon name="close" className="size-5" /></button></div>
+        <div className="sticky top-0 z-10 mb-3 flex items-center justify-between gap-2 bg-canvas"><h3 className="text-heading ">詳細</h3><button type="button" onClick={closeDetails} aria-label="詳細を閉じる" className="grid size-11 place-items-center rounded-full hover:bg-sand"><HostIcon name="close" className="size-5" /></button></div>
         {details}
       </dialog>
     </div>

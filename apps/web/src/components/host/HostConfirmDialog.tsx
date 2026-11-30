@@ -10,7 +10,7 @@ import { consoleButtonClass } from "./host-ui";
  */
 
 export const HOST_DIALOG =
-  "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[460px] overflow-hidden rounded-2xl border-0 bg-canvas p-0 text-[0.875rem] leading-[1.6] text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40";
+  "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[460px] overflow-hidden rounded-2xl border-0 bg-canvas p-0 text-meta  text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40";
 
 export interface HostConfirmDialogProps {
   title: string;
@@ -60,10 +60,10 @@ export function HostConfirmDialog({ title, description, focusRef, stayRef, confi
         }}
       >
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-4 md:px-5 md:pt-5">
-          <h2 id={`${baseId}-title`} className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">
+          <h2 id={`${baseId}-title`} className="font-sans text-section   ">
             {title}
           </h2>
-          <p id={`${baseId}-body`} className="mt-1 text-ink-soft">
+          <p id={`${baseId}-body`} className="mt-1 text-muted">
             {description}
           </p>
           {children}

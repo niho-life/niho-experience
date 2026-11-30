@@ -77,8 +77,8 @@ function LiveTimelinePanel({ steps, photos, lang, onChange }: { steps: readonly 
       ) : (
         <AddRowButton id={`${baseId}-add`} label="段を足す" onClick={add} />
       )}
-      {full ? <p className="mt-2 text-xs text-muted">段は{items}つまでです</p> : null}
-      {steps.length && photos.length === 0 ? <p className="mt-2 text-xs text-muted">写真を追加すると、段ごとに写真を選べます。</p> : null}
+      {full ? <p className="mt-2 text-meta text-muted">段は{items}つまでです</p> : null}
+      {steps.length && photos.length === 0 ? <p className="mt-2 text-meta text-muted">写真を追加すると、段ごとに写真を選べます。</p> : null}
     </EditorPanel>
   );
 }
@@ -106,7 +106,7 @@ export function LiveExteriorPhoto({ photos, value, onChange }: { photos: Photos;
       ) : (
         <>
           <span className={FIELD_LABEL}>外観写真</span>
-          <p className="text-[0.8125rem] text-muted">写真を追加すると、その中から外観写真を選べます。</p>
+          <p className="text-body text-muted">写真を追加すると、その中から外観写真を選べます。</p>
         </>
       )}
     </div>

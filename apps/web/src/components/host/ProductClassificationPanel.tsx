@@ -12,7 +12,7 @@ import { PROVIDER_REQUIRED_MESSAGE, hostApiPath, isProviderRequired } from "@/li
 /** Where the panel reads and saves: the product's OWNER (`host`), or NIHO's office for a proxy-registered product (`admin`). */
 export type ClassificationTarget = { readonly kind: "host"; readonly productId: string; /** The host the screen is for, sent as `?providerId=` (#709). */ readonly providerId?: string | null } | { readonly kind: "admin"; readonly providerId: string; readonly productId: string };
 
-const FIELD = "mt-1 block min-h-10 w-full rounded-[10px] border border-line-strong bg-canvas px-3 text-[1rem] text-ink md:text-[0.875rem]";
+const FIELD = "mt-1 block min-h-10 w-full rounded-[10px] border border-line-strong bg-canvas px-3 text-body text-ink ";
 
 function toggle<T extends string>(list: readonly T[], id: T): T[] { return list.includes(id) ? list.filter((item) => item !== id) : [...list, id]; }
 
@@ -85,30 +85,30 @@ export function useProductClassification(target: ClassificationTarget | null): P
 
 /** The inputs of a classification: the category and area, and the chips of だれと and こんな日に. */
 export function ProductClassificationFields({ value, onChange, disabled = false }: { value: ExperienceClassification; onChange: (next: ExperienceClassification) => void; disabled?: boolean }) {
-  const chip = (on: boolean) => `inline-flex h-[34px] items-center rounded-full border px-3.5 text-[0.8125rem] font-bold ${on ? "border-moss bg-leaf-pale text-moss" : "border-line-strong bg-canvas text-ink-soft hover:bg-sand"}`;
+  const chip = (on: boolean) => `inline-flex h-[34px] items-center rounded-full border px-3.5 text-caption  ${on ? "border-moss bg-leaf-pale text-moss" : "border-line-strong bg-canvas text-muted hover:bg-sand"}`;
   return (
     <div className="space-y-4">
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm font-bold text-ink-soft">カテゴリー
+        <label className="text-label  text-ink">カテゴリー
           <select disabled={disabled} className={FIELD} value={value.category ?? ""} onChange={(event) => onChange({ ...value, category: (event.target.value || null) as ExperienceClassification["category"] })}>
             <option value="">決めない</option>
             {EXPERIENCE_CATEGORIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
-        <label className="text-sm font-bold text-ink-soft">エリア
+        <label className="text-label  text-ink">エリア
           <select disabled={disabled} className={FIELD} value={value.area ?? ""} onChange={(event) => onChange({ ...value, area: (event.target.value || null) as ExperienceClassification["area"] })}>
             <option value="">決めない</option>
             {EXPERIENCE_AREAS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
       </div>
-      <fieldset className="text-sm"><legend className="font-bold text-ink-soft">だれと</legend>
+      <fieldset className="text-meta"><legend className="text-label  text-ink">だれと</legend>
         <div className="mt-1.5 flex flex-wrap gap-2">{EXPERIENCE_COMPANIONS.map((item) => {
           const on = value.companions.includes(item.id);
           return <button key={item.id} type="button" disabled={disabled} aria-pressed={on} className={chip(on)} onClick={() => onChange({ ...value, companions: toggle<ExperienceCompanionId>(value.companions, item.id) })}>{on ? "✓ " : ""}{item.label}</button>;
         })}</div>
       </fieldset>
-      <fieldset className="text-sm"><legend className="font-bold text-ink-soft">こんな日に</legend>
+      <fieldset className="text-meta"><legend className="text-label  text-ink">こんな日に</legend>
         <div className="mt-1.5 flex flex-wrap gap-2">{EXPERIENCE_OCCASIONS.map((item) => {
           const on = value.occasions.includes(item.id);
           return <button key={item.id} type="button" disabled={disabled} aria-pressed={on} className={chip(on)} onClick={() => onChange({ ...value, occasions: toggle<ExperienceOccasionId>(value.occasions, item.id) })}>{on ? "✓ " : ""}{item.label}</button>;
@@ -125,40 +125,40 @@ export function ProductClassificationFields({ value, onChange, disabled = false 
 export function ProductClassificationPanel({ target }: { target: ClassificationTarget }) {
   const { value, setValue, dirty, busy, hidden, state, save } = useProductClassification(target);
   if (hidden) return null;
-  if (!value) return state ? <p role="alert" className="mb-3 text-sm font-bold text-danger"><HostErrorMessage text={state.text} /></p> : null;
+  if (!value) return state ? <p role="alert" className="mb-3 text-body  text-danger"><HostErrorMessage text={state.text} /></p> : null;
   return (
     <section className={`${HOST_SURFACE} mb-4 space-y-3 p-4`} aria-labelledby="classification-title">
       <div>
-        <h2 id="classification-title" className="font-extrabold">日本語サイトでの分類</h2>
-        <p className="text-sm text-ink-soft">日本語サイト（/ja）の一覧で、カテゴリーやエリアなどから探せるようになります。決めなくても掲載できます。</p>
+        <h2 id="classification-title" className="text-section ">日本語サイトでの分類</h2>
+        <p className="text-body text-muted">日本語サイト（/ja）の一覧で、カテゴリーやエリアなどから探せるようになります。決めなくても掲載できます。</p>
       </div>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm font-bold">カテゴリー（1つ）
+        <label className="text-label ">カテゴリー（1つ）
           <select className={FIELD} value={value.category ?? ""} onChange={(event) => setValue({ ...value, category: (event.target.value || null) as ExperienceClassification["category"] })}>
             <option value="">決めない</option>
             {EXPERIENCE_CATEGORIES.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
-        <label className="text-sm font-bold">エリア（1つ）
+        <label className="text-label ">エリア（1つ）
           <select className={FIELD} value={value.area ?? ""} onChange={(event) => setValue({ ...value, area: (event.target.value || null) as ExperienceClassification["area"] })}>
             <option value="">決めない</option>
             {EXPERIENCE_AREAS.map((item) => <option key={item.id} value={item.id}>{item.label}</option>)}
           </select>
         </label>
       </div>
-      <fieldset className="text-sm"><legend className="font-bold">だれと（当てはまるものすべて）</legend>
+      <fieldset className="text-meta"><legend className="text-label ">だれと（当てはまるものすべて）</legend>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{EXPERIENCE_COMPANIONS.map((item) => (
           <label key={item.id} className="inline-flex min-h-9 items-center gap-2"><input type="checkbox" checked={value.companions.includes(item.id)} onChange={() => setValue({ ...value, companions: toggle<ExperienceCompanionId>(value.companions, item.id) })} />{item.label}</label>
         ))}</div>
       </fieldset>
-      <fieldset className="text-sm"><legend className="font-bold">こんな日に（当てはまるものすべて）</legend>
+      <fieldset className="text-meta"><legend className="text-label ">こんな日に（当てはまるものすべて）</legend>
         <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1">{EXPERIENCE_OCCASIONS.map((item) => (
           <label key={item.id} className="inline-flex min-h-9 items-center gap-2"><input type="checkbox" checked={value.occasions.includes(item.id)} onChange={() => setValue({ ...value, occasions: toggle<ExperienceOccasionId>(value.occasions, item.id) })} />{item.label}</label>
         ))}</div>
       </fieldset>
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" disabled={busy || !dirty} onClick={() => void save()} className={consoleButtonClass("secondary")}>{busy ? "保存しています…" : "分類を保存"}</button>
-        {state ? <p role={state.tone === "alert" ? "alert" : "status"} className={`text-sm font-bold ${state.tone === "alert" ? "text-danger" : "text-moss"}`}><HostErrorMessage text={state.text} /></p> : null}
+        {state ? <p role={state.tone === "alert" ? "alert" : "status"} className={["text-body", (`  ${state.tone === "alert" ? "text-danger" : "text-moss"}`)].filter(Boolean).join(" ")}><HostErrorMessage text={state.text} /></p> : null}
       </div>
     </section>
   );

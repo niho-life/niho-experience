@@ -77,7 +77,7 @@ export default async function AdminSiteBookingsPage() {
     : payoutItems ? <AdminAgentPayoutAttention items={payoutItems} /> : null;
   const threads = config.nihoSupportSalesEnabled ? await officeThreads()?.inbox().catch(() => null) : null;
   const office = threads ? <AdminOfficeMessages initial={threads} /> : config.nihoSupportSalesEnabled ? <p role="alert">事務局の問い合わせを読み込めませんでした。ページを再読み込みしてください。</p> : null;
-  const supportPayouts = config.nihoSupportSalesEnabled ? <section className="rounded-xl border border-line p-4"><h2 className="font-extrabold">NIHOサポートの月次報酬</h2><p className="mt-1 text-sm text-muted">終了した開催月の報酬statementと要確認を確認します。</p><Link href="/admin/support-payouts" className="mt-2 inline-block text-sm font-extrabold underline underline-offset-2">月次報酬を開く</Link></section> : null;
+  const supportPayouts = config.nihoSupportSalesEnabled ? <section className="rounded-xl border border-line p-4"><h2 className="text-section ">NIHOサポートの月次報酬</h2><p className="mt-1 text-body text-muted">終了した開催月の報酬statementと要確認を確認します。</p><Link href="/admin/support-payouts" className="mt-2 inline-block text-action-sm  underline underline-offset-2">月次報酬を開く</Link></section> : null;
   const todoSlot = approvals || assignments || payoutAttention || office || supportPayouts ? <div className="grid gap-3 [&>section]:mt-0">{approvals}{assignments}{payoutAttention}{office}{supportPayouts}</div> : null;
   const todoSlotCount = (approvalRequests?.requests.length ?? 0) + (assignmentRows?.filter((row) => row.status === "OPEN").length ?? 0);
   return <AdminSiteBookings initial={queue} supportBookings={supportBookings} notifications={notifications} settlements={settlements}

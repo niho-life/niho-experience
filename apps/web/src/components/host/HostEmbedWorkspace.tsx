@@ -33,7 +33,7 @@ export function HostEmbedPage({ backHref, children, pageNotice }: { backHref: st
 export function HostEmbedNotice({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
     <section className={`${HOST_SURFACE} px-5 py-6 md:px-6`}>
-      <p className="text-ink-soft">{children}</p>
+      <p className="text-muted">{children}</p>
       {action ? <div className="mt-3">{action}</div> : null}
     </section>
   );
@@ -99,7 +99,7 @@ function EmbedFor({ product, siteOrigin }: { product: EmbedProduct; siteOrigin: 
   if (product.draft.content.japaneseOnly === true) return <HostEmbedNotice>{EMBED_JAPANESE_ONLY}</HostEmbedNotice>;
   return (
     <>
-      <p className="text-ink-soft">{embedIntro(product.draft.publicTitle)}</p>
+      <p className="text-muted">{embedIntro(product.draft.publicTitle)}</p>
       <HostEmbedCode siteOrigin={siteOrigin} slug={product.draft.slug} title={product.draft.publicTitle} />
     </>
   );

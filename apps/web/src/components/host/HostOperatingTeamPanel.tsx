@@ -36,10 +36,10 @@ export function HostOperatingTeamPanel({ providerId, providerName, role, mode, s
   invitationsEnabled?: boolean;
 }) {
   if (role !== "OWNER") return <HostTeamMembers providerName={providerName}>
-    {role === "COHOST" ? <p className="text-sm text-ink-soft">スタッフとして、すべての体験の日程・予約の確認・予約者への返信を担当できます。</p> : null}
+    {role === "COHOST" ? <p className="text-body text-muted">スタッフとして、すべての体験の日程・予約の確認・予約者への返信を担当できます。</p> : null}
   </HostTeamMembers>;
   if (mode === "off") return <HostTeamMembers providerName={providerName} members={self && singleMember ? [{ ...self, role }] : []} selfId={self?.id}>
-    <p className="text-sm text-muted">メンバーの管理は現在利用できません。</p>
+    <p className="text-body text-muted">メンバーの管理は現在利用できません。</p>
   </HostTeamMembers>;
   if (mode === "native") return <NativeTeamPanel key={`${providerId}:${invitationsEnabled ? "invite" : "resolve"}`} providerId={providerId} providerName={providerName} invitationsEnabled={invitationsEnabled} selfId={self?.id} />;
   return <LegacyTeamPanel providerId={providerId} providerName={providerName} selfId={self?.id} />;
@@ -228,7 +228,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
 
   if (ended) return <HostTeamMembers providerName={providerName}><TeamError error={error || "メンバーを管理する権限が終了しています。"} /></HostTeamMembers>;
   const blocked = Boolean(busy) || pending !== null;
-  const retry = pending && !busy ? <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-warn-pale p-3 text-sm">
+  const retry = pending && !busy ? <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-warn-pale p-3 text-body">
     <p>結果が不明です。他の操作は行わず、同じ操作だけを再送してください。</p>
     <button type="button" disabled={Boolean(busy)} onClick={() => void sendCommand(pending)} className={consoleButtonClass("secondary")}>同じ操作を再送</button>
   </div> : null;
@@ -244,12 +244,12 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
       onClose={() => { changeEmail(""); setAddOpen(false); }} /> : <><TeamError error={error} />{retry}</>}
     <TeamNotice notice={notice} />
     {invitationsEnabled && invitations.length > 0 ? <section aria-label="招待中">
-      <h2 className="font-extrabold">招待中</h2>
+      <h2 className="text-section ">招待中</h2>
       <ul className="mt-2 space-y-2">
         {invitations.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sand p-3">
           <div className="min-w-0 [overflow-wrap:anywhere]">
             <strong className="block">{item.email}</strong>
-            <span className="text-xs text-muted">{INVITATION_STATE_LABEL[item.state]} · {dayJa(item.expiresAt)} まで</span>
+            <span className="text-meta text-muted">{INVITATION_STATE_LABEL[item.state]} · {dayJa(item.expiresAt)} まで</span>
           </div>
           <button type="button" disabled={blocked} onClick={() => setRevoking(item)} className={consoleButtonClass("secondary", "md")}>取り消す</button>
         </li>)}

@@ -73,7 +73,7 @@ function RegisterDialog({ consentVersion, onClose }: { consentVersion: string; o
           <div className="mt-3">
             <ConsentCheck checked={consentConfirmed} disabled={busy || !consentVersion} onChange={setConsentConfirmed}>事務局が、ホストからこの公開名でExperienceサイトへ掲載する承諾を得ていることを確認しました。</ConsentCheck>
           </div>
-          {error ? <p role="alert" className="mt-3 text-[0.78125rem] leading-normal font-extrabold text-danger">{error}</p> : null}
+          {error ? <p role="alert" className="mt-3 text-meta   text-danger">{error}</p> : null}
         </div>
         <div className={DIALOG_FOOT}>
           <button type="button" onClick={onClose} disabled={busy} className={consoleButtonClass("secondary")}>やめる</button>

@@ -19,7 +19,7 @@ export default async function HostProfilePage({ searchParams }: { searchParams: 
   async function profile() {
     if (!provider || providerNotFound) return <HostProviderRequiredNotice />;
     const isMember = provider.memberRole === "OWNER" || provider.memberRole === "COHOST";
-    if (!isMember && provider.memberRole !== "EDITOR") return <p className="text-ink-soft">プロフィールを表示できません。</p>;
+    if (!isMember && provider.memberRole !== "EDITOR") return <p className="text-muted">プロフィールを表示できません。</p>;
     const overview = live
       ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, actorId: provider.actorId }).catch(() => null)
       : null;
@@ -42,7 +42,7 @@ export default async function HostProfilePage({ searchParams }: { searchParams: 
   return <HostPageBody>
     <HostSettingsBackLink providerId={providerNotFound ? undefined : provider?.id} />
     <PageHead title="プロフィール" />
-    <p className="-mt-1.5 mb-5 text-ink-soft">旅行者に見せる紹介です。体験ページの「ホスト」の欄に出ます。</p>
+    <p className="-mt-1.5 mb-5 text-muted">旅行者に見せる紹介です。体験ページの「ホスト」の欄に出ます。</p>
     {await profile()}
   </HostPageBody>;
 }

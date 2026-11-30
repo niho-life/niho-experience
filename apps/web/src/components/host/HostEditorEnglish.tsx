@@ -63,7 +63,7 @@ export function EditorLanguageTabs({ tab, onTab, englishPill, englishLabel }: { 
             tabIndex={selected ? 0 : -1}
             onClick={() => onTab(item.value)}
             onKeyDown={(event) => move(event, index)}
-            className={`-mb-px inline-flex h-[42px] shrink-0 items-center gap-1.5 border-b-2 px-1 text-[0.875rem] font-extrabold whitespace-nowrap ${selected ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"}`}
+            className={["text-action-sm", (`-mb-px inline-flex h-[42px] shrink-0 items-center gap-1.5 border-b-2 px-1   whitespace-nowrap ${selected ? "border-ink text-ink" : "border-transparent text-muted hover:text-ink"}`)].filter(Boolean).join(" ")}
           >
             {item.value === "en" && englishLabel ? englishLabel : item.label}
             {item.value === "en" && englishPill ? <StatusPill status={englishPill} /> : null}
@@ -141,15 +141,15 @@ export function EnglishStatePanel({ english, drafting, error, canDraft, replaceC
   return (
     <section aria-labelledby={HEADING_ID} className={`${HOST_SURFACE} mb-3.5 p-4 md:mb-[18px] md:px-5 md:py-[18px]`}>
       <div className="mb-2 flex min-h-[30px] flex-wrap items-center justify-between gap-2.5">
-        <h2 id={HEADING_ID} tabIndex={-1} className="font-sans text-[0.78125rem] leading-normal font-bold tracking-normal text-ink-soft focus:outline-none">
+        <h2 id={HEADING_ID} tabIndex={-1} className="font-sans text-section    text-ink focus:outline-none">
           英語の状態
         </h2>
         <StatusPill status={PAGE_ENGLISH_STATUS[status]} />
       </div>
-      <p className={status === "stale" ? "text-[0.8125rem] leading-normal font-extrabold text-warn" : "text-[0.8125rem] leading-normal text-ink-soft"}>{SAYS[status]}</p>
-      {!canDraft && status === "none" ? <p className="mt-1 text-xs text-muted">日本語の原稿を書くと作れます</p> : null}
+      <p className={["text-body", (status === "stale" ? "   text-warn" : "  text-muted")].filter(Boolean).join(" ")}>{SAYS[status]}</p>
+      {!canDraft && status === "none" ? <p className="mt-1 text-meta text-muted">日本語の原稿を書くと作れます</p> : null}
       {error ? (
-        <p role="alert" className="mt-2 text-[0.78125rem] leading-normal font-extrabold text-danger">
+        <p role="alert" className="mt-2 text-meta   text-danger">
           {error}
         </p>
       ) : null}

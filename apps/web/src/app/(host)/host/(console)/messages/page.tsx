@@ -29,8 +29,8 @@ function MessagesUnavailable({ isThread, messagesHref, title = UNAVAILABLE.title
       <HostPageBody>
         <PageHead title="メッセージ" dock={!isThread} />
         <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
-          <p className="font-extrabold">{title}</p>
-          <p className="mt-1 text-ink-soft">{body}</p>
+          <p className="text-body ">{title}</p>
+          <p className="mt-1 text-muted">{body}</p>
         </section>
       </HostPageBody>
     </>

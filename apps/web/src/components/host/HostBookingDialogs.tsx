@@ -31,7 +31,7 @@ import { consoleButtonClass } from "./host-ui";
 
 /** The irreversible actions: danger text on white with the field line (mock v2 `.btn-danger`). */
 export const DANGER_BUTTON =
-  "inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line-strong bg-canvas px-4 text-[0.84375rem] leading-none font-extrabold text-danger hover:bg-danger-pale";
+  "inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line-strong bg-canvas px-4 text-caption   text-danger hover:bg-danger-pale";
 
 /** A radio group's legend in a dialog. */
 export const GROUP_LABEL = `${FIELD_LABEL} mb-1.5 block`;
@@ -46,8 +46,8 @@ function BookingSummary({ booking }: { booking: BookingDialogSubject }) {
   return (
     <dl className="mt-3 rounded-xl bg-sand px-3 py-2">
       {rows.map(([label, value]) => (
-        <div key={label} className="grid grid-cols-[56px_minmax(0,1fr)] gap-2 py-0.5 text-[0.8125rem]">
-          <dt className="font-bold text-muted">{label}</dt>
+        <div key={label} className="grid grid-cols-[56px_minmax(0,1fr)] gap-2 py-0.5 text-body">
+          <dt className="text-label  text-muted">{label}</dt>
           <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
@@ -80,7 +80,7 @@ export function BookingDecisionDialog({ kind, booking, onConfirm, onClose }: { k
 
 /** A choice of a radio group; the corners come with each use. */
 export const CHOICE =
-  "relative border border-line-strong bg-canvas text-ink-soft has-[:checked]:border-moss has-[:checked]:bg-leaf-pale has-[:checked]:text-moss has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss";
+  "relative border border-line-strong bg-canvas text-ink has-[:checked]:border-moss has-[:checked]:bg-leaf-pale has-[:checked]:text-moss has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss";
 /** The invisible radio covers its whole choice, like the booking date cards. */
 export const CHOICE_INPUT = "absolute inset-0 z-[1] size-full cursor-pointer appearance-none opacity-0 focus-visible:outline-none";
 
@@ -107,7 +107,7 @@ export function BookingCancelDialog({ booking, onConfirm, onClose }: { booking: 
       focusRef={first}
       hint={
         waiting ? (
-          <p id={hintId} className="basis-full text-xs text-muted">
+          <p id={hintId} className="basis-full text-meta text-muted">
             {waiting}
           </p>
         ) : null
@@ -131,8 +131,8 @@ export function BookingCancelDialog({ booking, onConfirm, onClose }: { booking: 
             {REFUND_CHOICES.map((choice) => (
               <label key={choice.value} className={`${CHOICE} rounded-xl px-2 py-2 text-center`}>
                 <input ref={choice.value === refund ? first : undefined} type="radio" name={`${baseId}-refund`} value={choice.value} checked={refund === choice.value} onChange={() => setRefund(choice.value)} className={`${CHOICE_INPUT} rounded-xl`} />
-                <span className="block text-[0.8125rem] leading-snug font-extrabold">{choice.label}</span>
-                <span className="block text-xs leading-snug tabular-nums">{yen(refundNowYen(booking, choice.value))}</span>
+                <span className="block text-meta  ">{choice.label}</span>
+                <span className="block text-meta  tabular-nums">{yen(refundNowYen(booking, choice.value))}</span>
               </label>
             ))}
           </div>
@@ -140,13 +140,13 @@ export function BookingCancelDialog({ booking, onConfirm, onClose }: { booking: 
       ) : (
         <div className="mt-4">
           <p className={GROUP_LABEL}>返金</p>
-          <p className="text-[0.8125rem]">
-            <span className="font-extrabold">全額 {yen(refundNow)}</span>
-            <span className="text-ink-soft"> · 旅行者からの取消依頼は全額を返金します</span>
+          <p className="text-body">
+            <span className="text-label ">全額 {yen(refundNow)}</span>
+            <span className="text-ink"> · 旅行者からの取消依頼は全額を返金します</span>
           </p>
         </div>
       )}
-      <p className="mt-2 text-xs text-muted tabular-nums">
+      <p className="mt-2 text-meta text-muted tabular-nums">
         今回の返金 {yen(refundNow)} · 返金後の合計 {yen(booking.refundedYen + refundNow)}
       </p>
 
@@ -154,7 +154,7 @@ export function BookingCancelDialog({ booking, onConfirm, onClose }: { booking: 
         <legend className={GROUP_LABEL}>取消理由</legend>
         <div className="flex flex-wrap gap-2">
           {CANCEL_REASONS.map((item) => (
-            <label key={item.value} className={`${CHOICE} inline-flex h-9 items-center rounded-full px-3.5 text-[0.8125rem] font-extrabold`}>
+            <label key={item.value} className={["text-label", (`${CHOICE} inline-flex h-9 items-center rounded-full px-3.5  `)].filter(Boolean).join(" ")}>
               <input
                 ref={choices.length > 1 || item.value !== reason ? undefined : first}
                 type="radio"
@@ -175,7 +175,7 @@ export function BookingCancelDialog({ booking, onConfirm, onClose }: { booking: 
           旅行者へのメッセージ
         </label>
         <textarea id={`${baseId}-message`} required maxLength={BOOKING_TEXT_LIMITS.cancelMessage} rows={4} value={message} onChange={(event) => setMessage(event.currentTarget.value)} className={TEXTAREA} />
-        <p className="text-xs text-muted">取消のお知らせと一緒に、NIHO からメールで届きます。</p>
+        <p className="text-meta text-muted">取消のお知らせと一緒に、NIHO からメールで届きます。</p>
       </div>
     </HostConfirmDialog>
   );

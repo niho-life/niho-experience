@@ -29,7 +29,7 @@ const NAV_ICONS: Record<(typeof HOST_NAV)[number]["href"] | typeof HOST_HOME_PAT
   [HOST_MENU_PATH]: "menu",
 };
 
-const MENU_LINK = "flex min-h-11 items-center gap-2 rounded-[10px] px-2.5 text-[0.8125rem] font-bold text-ink-soft hover:bg-sand hover:text-ink";
+const MENU_LINK = "flex min-h-11 items-center gap-2 rounded-[10px] px-2.5 text-nav  text-muted hover:bg-sand hover:text-ink";
 type HostAddHostOption = { state: AddHostState; limit: number };
 type HostNavItem = (typeof HOST_NAV)[number];
 
@@ -155,8 +155,8 @@ function ProviderLinks({ providers, currentId, onPick, basePath }: { providers: 
               className={`flex min-h-11 items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 ${selected ? "bg-sand" : "hover:bg-sand"}`}
             >
               <InitialAvatar name={provider.displayName} />
-              <span className="min-w-0 flex-1 leading-tight">
-                <span className="block truncate text-[0.8125rem] font-extrabold">{provider.displayName}</span>
+              <span className="text-label min-w-0 flex-1 ">
+                <span className="block truncate text-label ">{provider.displayName}</span>
               </span>
               {selected ? <HostIcon name="check" className="size-4 text-ink" /> : null}
             </Link>
@@ -177,8 +177,8 @@ function SidebarProviderSwitcher({ providers, providerIdOverride, basePath, addH
   const face = (
     <>
       <InitialAvatar name={current.displayName} />
-      <span className="min-w-0 flex-1 leading-tight">
-        <span className="block truncate text-[0.8125rem] font-extrabold">{current.displayName}</span>
+      <span className="text-label min-w-0 flex-1 ">
+        <span className="block truncate text-label ">{current.displayName}</span>
       </span>
     </>
   );
@@ -220,7 +220,7 @@ export function HostSidebar({ account, providers, nihoAppUrl, writePath, writerN
         <Link
           href={withProvider(item.href, providerId)}
           aria-current={active ? "page" : undefined}
-          className={`flex h-10 items-center gap-2.5 rounded-[10px] px-2.5 font-bold ${active ? "bg-sand text-ink" : "text-ink-soft hover:bg-sand/60 hover:text-ink"}`}
+          className={["text-action", (`flex h-10 items-center gap-2.5 rounded-[10px] px-2.5  ${active ? "bg-sand text-ink" : "text-muted hover:bg-sand/60 hover:text-ink"}`)].filter(Boolean).join(" ")}
         >
           <HostIcon name={NAV_ICONS[item.href]} className="size-[18px]" />
           <span>{item.label}</span>
@@ -245,8 +245,8 @@ export function HostSidebar({ account, providers, nihoAppUrl, writePath, writerN
   };
   const writerItem = writerAllowed ? (
     <li>
-      <div className={`flex h-10 items-center rounded-[10px] ${writerActive ? "bg-sand text-ink" : "text-ink-soft hover:bg-sand/60 hover:text-ink"}`}>
-        <Link href={writePath!} aria-current={writerActive && !writerNavigation?.activeArticleId ? "page" : undefined} className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 font-bold">
+      <div className={`flex h-10 items-center rounded-[10px] ${writerActive ? "bg-sand text-ink" : "text-muted hover:bg-sand/60 hover:text-ink"}`}>
+        <Link href={writePath!} aria-current={writerActive && !writerNavigation?.activeArticleId ? "page" : undefined} className="text-action flex min-w-0 flex-1 items-center gap-2.5 px-2.5 ">
           <HostIcon name="article" className="size-[18px]" />
           <span>記事</span>
         </Link>
@@ -257,9 +257,9 @@ export function HostSidebar({ account, providers, nihoAppUrl, writePath, writerN
           {writerNavigation.articles.map((article) => {
             const active = article.id === writerNavigation.activeArticleId;
             const tone = article.status === "PUBLISHED" ? "bg-moss" : article.status === "DRAFT" ? "bg-muted" : "bg-danger";
-            return <li key={article.id}><Link href={`/write/${encodeURIComponent(article.id)}`} aria-current={active ? "page" : undefined} className={`flex min-h-9 items-start gap-2 rounded-[9px] px-2 py-2 text-xs leading-[1.35] ${active ? "bg-leaf-pale font-extrabold text-ink" : "font-bold text-ink-soft hover:bg-sand"}`}><span aria-hidden="true" className={`mt-1 size-1.5 shrink-0 rounded-full ${tone}`} /><span className="min-w-0"><span className="block truncate">{article.title || "無題の記事"}</span><span className="block font-normal text-muted">{article.statusLabel}</span></span></Link></li>;
+            return <li key={article.id}><Link href={`/write/${encodeURIComponent(article.id)}`} aria-current={active ? "page" : undefined} className={["text-action-sm", (`flex min-h-9 items-start gap-2 rounded-[9px] px-2 py-2   ${active ? "bg-leaf-pale  text-ink" : " text-muted hover:bg-sand"}`)].filter(Boolean).join(" ")}><span aria-hidden="true" className={`mt-1 size-1.5 shrink-0 rounded-full ${tone}`} /><span className="min-w-0"><span className="block truncate">{article.title || "無題の記事"}</span><span className="text-action block  text-muted">{article.statusLabel}</span></span></Link></li>;
           })}
-        </ul>{writerNavigation.articlesAvailable === false ? <p role="status" className="py-2 pl-9 text-xs text-danger">記事一覧を読み込めませんでした</p> : null}</> : writerNavigation.articlesAvailable === false ? <p role="status" className="py-2 pl-9 text-xs text-danger">記事一覧を読み込めませんでした</p> : <p className="py-2 pl-9 text-xs text-muted">まだ記事はありません</p>
+        </ul>{writerNavigation.articlesAvailable === false ? <p role="status" className="py-2 pl-9 text-meta text-danger">記事一覧を読み込めませんでした</p> : null}</> : writerNavigation.articlesAvailable === false ? <p role="status" className="py-2 pl-9 text-meta text-danger">記事一覧を読み込めませんでした</p> : <p className="py-2 pl-9 text-meta text-muted">まだ記事はありません</p>
       ) : null}
     </li>
   ) : null;
@@ -283,7 +283,7 @@ export function HostSidebar({ account, providers, nihoAppUrl, writePath, writerN
       {providers.length === 0 && writerItem ? <nav aria-label={NAV_LABEL}><ul>{writerItem}</ul></nav> : null}
       {/* The account menu opens above this whole foot (anchored here), so it never half-covers 体験サイトを見る. */}
       <div className="relative mt-auto pt-3">
-        {current?.kind !== "OPERATOR" ? <a href={HOST_TRAVELER_SITE_PATH} className="mb-2 flex h-10 items-center gap-2.5 rounded-[10px] px-2.5 font-bold text-ink-soft hover:bg-sand/60 hover:text-ink">
+        {current?.kind !== "OPERATOR" ? <a href={HOST_TRAVELER_SITE_PATH} className="text-action mb-2 flex h-10 items-center gap-2.5 rounded-[10px] px-2.5  text-muted hover:bg-sand/60 hover:text-ink">
           <HostIcon name="external" className="size-[18px]" />
           <span>体験サイトを見る</span>
         </a> : null}
@@ -301,17 +301,17 @@ function AccountMenu({ account, nihoAppUrl, providerId }: { account: HostAccount
   return (
     <details ref={menu} className="group">
       <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 border-t border-line px-2.5 pt-3 [&::-webkit-details-marker]:hidden">
-        <AccountAvatar account={account} className="size-[30px] text-[0.8125rem]" />
-        <span className="min-w-0 flex-1 truncate text-left text-[0.78125rem] leading-[1.3] font-extrabold">{name}</span>
+        <AccountAvatar account={account} className="size-[30px] text-meta" />
+        <span className="min-w-0 flex-1 truncate text-left text-label  ">{name}</span>
         <HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" />
         <span className="sr-only">のアカウントメニュー</span>
       </summary>
       <div className="absolute bottom-[calc(100%+0.5rem)] left-0 z-30 w-[204px] rounded-2xl border border-line bg-canvas p-1.5 shadow-[var(--shadow-card)]">
         <div className="flex items-center gap-2.5 border-b border-line px-2.5 py-2.5">
-          <AccountAvatar account={account} className="size-10 text-base" />
+          <AccountAvatar account={account} className="size-10 text-body" />
           <div className="min-w-0 flex-1">
-            <p className="truncate font-extrabold">{name}</p>
-            <p className="text-xs text-muted">NIHO アカウント</p>
+            <p className="text-body truncate ">{name}</p>
+            <p className="text-meta text-muted">NIHO アカウント</p>
           </div>
         </div>
         <Link href={withProvider(HOST_ACCOUNT_PATH, providerId)} onClick={close} aria-current={pathname === HOST_ACCOUNT_PATH ? "page" : undefined} className={MENU_LINK}>
@@ -363,7 +363,7 @@ export function CompactProviderMenu() {
   return <>
     <button type="button" aria-label={`${provider.displayName}（ホストを切り替える）`} aria-haspopup="dialog"
       aria-expanded={Boolean(anchor)} onClick={(event) => setAnchor(event.currentTarget)} className="grid size-11 shrink-0 place-items-center rounded-full">
-      <InitialAvatar name={provider.displayName} className="size-[34px] text-sm" />
+      <InitialAvatar name={provider.displayName} className="size-[34px] text-action-sm" />
     </button>
     {anchor ? <ProviderSwitchSheet provider={provider} providers={providers} anchor={anchor} onClose={() => setAnchor(undefined)} /> : null}
   </>;
@@ -375,8 +375,8 @@ export function HostMenuProviderHeading({ providerId, addHost }: { providerId: s
   const { provider } = selectProvider(providers, providerId);
   const [anchor, setAnchor] = useState<HTMLElement>();
   if (!provider) return null;
-  const avatar = <InitialAvatar name={provider.displayName} className="size-[46px] shrink-0 text-lg" />;
-  const name = <span className="min-w-0 truncate text-[2rem] leading-tight font-bold">{provider.displayName}</span>;
+  const avatar = <InitialAvatar name={provider.displayName} className="size-[46px] shrink-0 text-label" />;
+  const name = <span className="min-w-0 truncate text-title  ">{provider.displayName}</span>;
   if (providers.length < 2 && addHost?.state !== "available") return <div className="flex min-w-0 items-center gap-3">{avatar}{name}</div>;
   return <>
     <div className="hidden min-w-0 items-center gap-3 md:flex">{avatar}{name}</div>
@@ -407,7 +407,7 @@ function useCompactHeading(selector: string | null, page: string) {
 }
 
 const HEADING_ROW = "sticky top-0 z-30 h-14 shrink-0 border-b bg-canvas";
-const COMPACT_TITLE = "mr-auto truncate text-[21px] leading-tight font-bold motion-safe:transition-opacity";
+const COMPACT_TITLE = "mr-auto truncate text-heading   motion-safe:transition-opacity";
 
 export function HostTopHeading() {
   const pathname = usePathname();
@@ -433,7 +433,7 @@ export function HostAutomaticBackHeader() {
   if (![HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_ACCOUNT_PATH, HOST_TRANSLATE_PATH].includes(pathname)) return null;
   const back = hostBackLink(pathname, searchParams);
   if (!back) return null;
-  return <header className="sticky top-0 z-30 h-14 border-b border-line bg-canvas md:hidden"><div className="flex h-14 items-center px-4"><Link href={withProvider(back.href, providerId)} aria-label={`${back.label}へ戻る`} className="grid size-11 place-items-center rounded-full hover:bg-sand"><HostIcon name="chevronLeft" outline className="size-[22px]" /></Link><span className="ml-1 text-[19px] font-bold">{pathname === HOST_TRANSLATE_PATH ? "対面通訳" : pathname === HOST_SALES_PATH ? "売上" : pathname === HOST_SETTINGS_PATH ? "設定" : "アカウント"}</span></div></header>;
+  return <header className="sticky top-0 z-30 h-14 border-b border-line bg-canvas md:hidden"><div className="flex h-14 items-center px-4"><Link href={withProvider(back.href, providerId)} aria-label={`${back.label}へ戻る`} className="grid size-11 place-items-center rounded-full hover:bg-sand"><HostIcon name="chevronLeft" outline className="size-[22px]" /></Link><span className="ml-1 text-heading ">{pathname === HOST_TRANSLATE_PATH ? "対面通訳" : pathname === HOST_SALES_PATH ? "売上" : pathname === HOST_SETTINGS_PATH ? "設定" : "アカウント"}</span></div></header>;
 }
 
 /** Phones: the role-appropriate sections and menu. */
@@ -461,7 +461,7 @@ export function HostTabBar({ providers }: { providers: readonly HostConsoleChoic
                   href={withProvider(item.href, providerId)}
                   aria-current={active ? "page" : undefined}
                   aria-label={hasAttention ? `${item.label}、未対応あり` : item.label}
-                  className={`flex h-14 flex-col items-center justify-center gap-[3px] rounded-[10px] text-[10px] leading-3 whitespace-nowrap ${active ? "font-bold text-moss" : "font-medium text-muted hover:text-ink"}`}
+                  className={["text-nav", (`flex h-14 flex-col items-center justify-center gap-[3px] rounded-[10px]   whitespace-nowrap ${active ? " text-moss" : " text-muted hover:text-ink"}`)].filter(Boolean).join(" ")}
                 >
                   <span className="relative"><HostIcon name={NAV_ICONS[item.href]} outline className={`size-[22px] ${active ? "[stroke-width:2]" : "[stroke-width:1.5]"}`} />{hasAttention ? <span aria-hidden="true" className="absolute -top-1 -right-1 size-[9px] rounded-full bg-moss ring-2 ring-canvas" /> : null}</span>
                   <span>{item.label}</span>

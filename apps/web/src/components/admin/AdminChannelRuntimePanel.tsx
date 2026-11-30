@@ -120,8 +120,8 @@ function useRuntimeOverview(providerId: string, refreshVersion: number): Runtime
 }
 
 function Pill({ tone, children }: { tone: "ok" | "warn" | "danger" | "muted"; children: ReactNode }) {
-  const tones = { ok: "bg-leaf-pale text-moss", warn: "bg-warn-pale text-warn", danger: "bg-danger-pale text-danger", muted: "bg-sand text-ink-soft" };
-  return <span className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-extrabold ${tones[tone]}`}><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />{children}</span>;
+  const tones = { ok: "bg-leaf-pale text-moss", warn: "bg-warn-pale text-warn", danger: "bg-danger-pale text-danger", muted: "bg-sand text-ink" };
+  return <span className={["text-meta", (`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5   ${tones[tone]}`)].filter(Boolean).join(" ")}><span aria-hidden className="h-1.5 w-1.5 rounded-full bg-current" />{children}</span>;
 }
 
 function ConfirmDialog({ kind, account, busy, onClose, onConfirm }: {
@@ -146,11 +146,11 @@ function ConfirmDialog({ kind, account, busy, onClose, onConfirm }: {
   return <dialog ref={dialog} aria-labelledby="channel-runtime-dialog-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} onClose={onClose} className={HOST_DIALOG}>
     <form className="flex flex-col" onSubmit={(event) => { event.preventDefault(); if (!busy && ready) onConfirm(); }}>
       <div className="space-y-3 px-4 pt-4 pb-4 md:px-5 md:pt-5">
-        <h2 id="channel-runtime-dialog-title" className="text-[0.9375rem] font-extrabold">{title}</h2>
-        <p className="text-sm font-bold [overflow-wrap:anywhere]">{account.site} · {account.displayName}</p>
-        {kind === "pause" ? <p className="text-sm text-ink-soft">自動反映を止めます。外部で受付中の回は各サイトで閉じてください。</p> : null}
-        {kind !== "pause" ? <label className="flex min-h-11 items-center gap-2 font-bold"><input type="checkbox" checked={stopped} disabled={busy} onChange={(event) => setStopped(event.currentTarget.checked)} />Studioの操作が止まっている</label> : null}
-        {kind === "reauth" ? <label className="flex min-h-11 items-center gap-2 font-bold"><input type="checkbox" checked={relogged} disabled={busy} onChange={(event) => setRelogged(event.currentTarget.checked)} />掲載先に再ログインした</label> : null}
+        <h2 id="channel-runtime-dialog-title" className="text-section ">{title}</h2>
+        <p className="text-body  [overflow-wrap:anywhere]">{account.site} · {account.displayName}</p>
+        {kind === "pause" ? <p className="text-body text-muted">自動反映を止めます。外部で受付中の回は各サイトで閉じてください。</p> : null}
+        {kind !== "pause" ? <label className="text-label flex min-h-11 items-center gap-2 "><input type="checkbox" checked={stopped} disabled={busy} onChange={(event) => setStopped(event.currentTarget.checked)} />Studioの操作が止まっている</label> : null}
+        {kind === "reauth" ? <label className="text-label flex min-h-11 items-center gap-2 "><input type="checkbox" checked={relogged} disabled={busy} onChange={(event) => setRelogged(event.currentTarget.checked)} />掲載先に再ログインした</label> : null}
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3 md:px-5">
         <button ref={cancel} type="button" disabled={busy} onClick={onClose} className={consoleButtonClass("secondary", "md", "min-h-11")}>やめる</button>
@@ -164,8 +164,8 @@ function IncidentRow({ incident, label, locked, onAcknowledge }: { incident: Cha
   const owner = incident.assignedToMe ? "担当: 自分" : incident.acknowledged ? "担当: 他のスタッフ" : "担当なし";
   return <li className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3">
     <div className="min-w-0 flex-1">
-      <p className="flex flex-wrap items-center gap-2 font-extrabold">{KIND_LABEL[incident.kind] ?? incident.kind}{incident.escalated ? <Pill tone="danger">要対応</Pill> : null}</p>
-      <p className="text-xs text-ink-soft [overflow-wrap:anywhere]">{label} · {time(incident.openedAtUtc)}から · {owner}</p>
+      <p className="text-body flex flex-wrap items-center gap-2 ">{KIND_LABEL[incident.kind] ?? incident.kind}{incident.escalated ? <Pill tone="danger">要対応</Pill> : null}</p>
+      <p className="text-meta text-muted [overflow-wrap:anywhere]">{label} · {time(incident.openedAtUtc)}から · {owner}</p>
     </div>
     {incident.assignedToMe ? null : <button type="button" disabled={locked} onClick={onAcknowledge} className={consoleButtonClass("secondary", "md", "min-h-11")}>担当する</button>}
   </li>;
@@ -211,12 +211,12 @@ export function AdminChannelRuntimePanel({ providerId, onChanged }: { providerId
   if (state.kind === "disabled" || !providerId) return null;
   return <section className={`${HOST_SURFACE} overflow-hidden`} aria-labelledby="channel-runtime-title">
     <div className="flex flex-wrap items-center justify-between gap-3 p-4">
-      <h2 id="channel-runtime-title" className="font-extrabold">稼働状況</h2>
-      {state.kind === "ready" ? <span className="text-xs text-ink-soft">{time(state.overview.generatedAtUtc)} 時点</span> : null}
+      <h2 id="channel-runtime-title" className="text-section ">稼働状況</h2>
+      {state.kind === "ready" ? <span className="text-meta text-muted">{time(state.overview.generatedAtUtc)} 時点</span> : null}
     </div>
-    {message ? <div role="status" className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-sand px-3 py-2 text-sm font-bold"><span className="min-w-0 flex-1">{message}</span>{pending && !busy ? <button type="button" onClick={() => void mutate(pending)} className={consoleButtonClass("secondary", "md", "min-h-11")}>結果を確認</button> : null}</div> : null}
-    {state.kind === "loading" ? <p role="status" className="px-4 pb-4 text-sm text-ink-soft">確認中…</p> : null}
-    {state.kind === "error" ? <p role="alert" className="px-4 pb-4 text-sm font-bold text-warn">稼働状況を確認できません。</p> : null}
+    {message ? <div role="status" className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-sand px-3 py-2 text-body "><span className="min-w-0 flex-1">{message}</span>{pending && !busy ? <button type="button" onClick={() => void mutate(pending)} className={consoleButtonClass("secondary", "md", "min-h-11")}>結果を確認</button> : null}</div> : null}
+    {state.kind === "loading" ? <p role="status" className="px-4 pb-4 text-body text-muted">確認中…</p> : null}
+    {state.kind === "error" ? <p role="alert" className="px-4 pb-4 text-body  text-warn">稼働状況を確認できません。</p> : null}
     {state.kind === "ready" ? <RuntimeOverviewBody overview={state.overview} locked={locked} onConfirm={(kind, account) => setConfirm({ kind, account })} send={send} /> : null}
     {confirm ? <ConfirmDialog kind={confirm.kind} account={confirm.account} busy={locked} onClose={() => { if (!locked) setConfirm(null); }} onConfirm={() => {
       // The result (and a same-command retry) is shown in the section, so the modal never traps a pending command.
@@ -242,20 +242,20 @@ export function RuntimeOverviewBody({ overview, locked, onConfirm, send }: {
     : incident.subjectType === "conflict_case" ? "外部予約の要対応"
     : (() => { const account = overview.accounts.find((item) => item.id === incident.subjectId); return account ? `${account.site} · ${account.displayName}` : "外部アカウント"; })();
   return <div className="space-y-0">
-    {stopped ? <div role="alert" className="mx-4 mb-3 rounded-xl bg-danger-pale px-3 py-2 text-sm">
-      <p className="font-extrabold">Studio 停止中。外部で受付中の回は自動では閉じません</p>
+    {stopped ? <div role="alert" className="mx-4 mb-3 rounded-xl bg-danger-pale px-3 py-2 text-body">
+      <p className="text-body ">Studio 停止中。外部で受付中の回は自動では閉じません</p>
       <p>閉じられていない回: {overview.unclosedOccurrences}件</p>
     </div> : null}
-    {!stopped && overview.openHold ? <p role="status" className="mx-4 mb-3 rounded-xl bg-warn-pale px-3 py-2 text-sm font-bold">予約を読み直すまで、新しく開く操作は保留中です</p> : null}
-    {overview.watchdogStale ? <p role="status" className="mx-4 mb-3 rounded-xl bg-warn-pale px-3 py-2 text-sm font-bold">監視が止まっています{overview.watchdogLastRunAtUtc ? `（最終 ${time(overview.watchdogLastRunAtUtc)}）` : ""}</p> : null}
+    {!stopped && overview.openHold ? <p role="status" className="mx-4 mb-3 rounded-xl bg-warn-pale px-3 py-2 text-body ">予約を読み直すまで、新しく開く操作は保留中です</p> : null}
+    {overview.watchdogStale ? <p role="status" className="mx-4 mb-3 rounded-xl bg-warn-pale px-3 py-2 text-body ">監視が止まっています{overview.watchdogLastRunAtUtc ? `（最終 ${time(overview.watchdogLastRunAtUtc)}）` : ""}</p> : null}
 
     <ul aria-label="Studio" className="divide-y divide-line border-t border-line">{overview.workers.map((worker) => <li key={worker.id} className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3">
-      <div className="min-w-0 flex-1"><p className="font-extrabold [overflow-wrap:anywhere]">{worker.displayName}</p><p className="text-xs text-ink-soft">最終応答 {time(worker.lastHeartbeatAtUtc)} · {worker.assignedAccounts}アカウント{worker.openHold ? ` · 開く操作を保留（${time(worker.openHoldSinceUtc)}から）` : ""}</p></div>
+      <div className="min-w-0 flex-1"><p className="text-body  [overflow-wrap:anywhere]">{worker.displayName}</p><p className="text-meta text-muted">最終応答 {time(worker.lastHeartbeatAtUtc)} · {worker.assignedAccounts}アカウント{worker.openHold ? ` · 開く操作を保留（${time(worker.openHoldSinceUtc)}から）` : ""}</p></div>
       <Pill tone={worker.health === "FRESH" ? "ok" : worker.health === "STALE" ? "warn" : "danger"}>{HEALTH_LABEL[worker.health] ?? worker.health}</Pill>
-    </li>)}{overview.workers.length === 0 ? <li className="px-4 py-3 text-sm text-ink-soft">割り当てられたStudioはありません</li> : null}</ul>
+    </li>)}{overview.workers.length === 0 ? <li className="px-4 py-3 text-meta text-muted">割り当てられたStudioはありません</li> : null}</ul>
 
     {overview.incidents.length ? <div className="border-t border-line">
-      <h3 className="px-4 pt-3 text-sm font-extrabold">未解決</h3>
+      <h3 className="px-4 pt-3 text-heading ">未解決</h3>
       <ul className="divide-y divide-line">{overview.incidents.map((incident) => <IncidentRow key={incident.id} incident={incident} label={subject(incident)} locked={locked}
         onAcknowledge={() => send({ action: "acknowledgeIncident", incidentId: incident.id }, "担当にしました。")} />)}</ul>
     </div> : null}
@@ -265,9 +265,9 @@ export function RuntimeOverviewBody({ overview, locked, onConfirm, send }: {
       return <li key={account.id} className="space-y-2 px-4 py-3">
         <div className="flex min-w-0 flex-wrap items-center gap-3">
           <div className="min-w-0 flex-1">
-            <p className="font-extrabold [overflow-wrap:anywhere]">{account.site} · {account.displayName}</p>
-            <p className="text-xs text-ink-soft">未反映 閉じる{account.sync.closePending}件 · 開く{account.sync.openPending}件{account.sync.overdue ? ` · 60分超 ${account.sync.overdue}件` : ""}{account.sync.heldOpen ? ` · 保留中の開く ${account.sync.heldOpen}件` : ""}</p>
-            {account.reservationReads.listings ? <p className="text-xs text-ink-soft">予約照合 {account.reservationReads.listings}件 · 最終成功 {time(account.reservationReads.lastSuccessAtUtc)} · 次回 {time(account.reservationReads.nextDueAtUtc)}{account.reservationReads.halted ? ` · 停止 ${account.reservationReads.halted}件` : ""}</p> : null}
+            <p className="text-body  [overflow-wrap:anywhere]">{account.site} · {account.displayName}</p>
+            <p className="text-meta text-muted">未反映 閉じる{account.sync.closePending}件 · 開く{account.sync.openPending}件{account.sync.overdue ? ` · 60分超 ${account.sync.overdue}件` : ""}{account.sync.heldOpen ? ` · 保留中の開く ${account.sync.heldOpen}件` : ""}</p>
+            {account.reservationReads.listings ? <p className="text-meta text-muted">予約照合 {account.reservationReads.listings}件 · 最終成功 {time(account.reservationReads.lastSuccessAtUtc)} · 次回 {time(account.reservationReads.nextDueAtUtc)}{account.reservationReads.halted ? ` · 停止 ${account.reservationReads.halted}件` : ""}</p> : null}
           </div>
           {quarantined ? <Pill tone="warn">停止中 {account.quarantineReason}</Pill> : account.active ? <Pill tone="ok">自動</Pill> : <Pill tone="muted">無効</Pill>}
         </div>
@@ -277,11 +277,11 @@ export function RuntimeOverviewBody({ overview, locked, onConfirm, send }: {
           {isReauthReason(account.quarantineReason) ? <button type="button" disabled={locked} onClick={() => onConfirm("reauth", account)} className={consoleButtonClass("secondary", "md", "min-h-11")}>再認証を確認して照合</button> : null}
         </div>
         {account.listings.length ? <ul className="divide-y divide-line rounded-xl border border-line">{account.listings.map((listing) => <li key={listing.listingId} className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2">
-          <div className="min-w-0 flex-1"><p className="text-sm font-bold [overflow-wrap:anywhere]">{listing.productTitle}</p><p className="text-xs text-ink-soft">未反映 {listing.closePending + listing.openPending}件{listing.readHalted ? ` · 予約照合停止${listing.readLastError ? `（${listing.readLastError}）` : ""}` : ""}</p></div>
+          <div className="min-w-0 flex-1"><p className="text-body  [overflow-wrap:anywhere]">{listing.productTitle}</p><p className="text-meta text-muted">未反映 {listing.closePending + listing.openPending}件{listing.readHalted ? ` · 予約照合停止${listing.readLastError ? `（${listing.readLastError}）` : ""}` : ""}</p></div>
           {listing.readHalted ? <button type="button" disabled={locked} onClick={() => send({ action: "retryReservationReads", listingId: listing.listingId }, "予約照合を再開しました。")} className={consoleButtonClass("secondary", "sm", "min-h-11")}>予約照合を再開</button> : null}
           <button type="button" disabled={locked} onClick={() => send({ action: "reconcile", listingId: listing.listingId }, "再照合を受け付けました。")} className={consoleButtonClass("secondary", "sm", "min-h-11")}>再照合</button>
         </li>)}</ul> : null}
       </li>;
-    })}{overview.accounts.length === 0 ? <li className="px-4 py-3 text-sm text-ink-soft">外部アカウントはありません</li> : null}</ul>
+    })}{overview.accounts.length === 0 ? <li className="px-4 py-3 text-meta text-muted">外部アカウントはありません</li> : null}</ul>
   </div>;
 }

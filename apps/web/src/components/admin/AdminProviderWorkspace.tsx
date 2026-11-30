@@ -190,12 +190,12 @@ export function AdminProviderWorkspace({ providerId }: { providerId: string }) {
           <div className={`${DIALOG_BODY} grid gap-3`}>
             <h2 id={photoTitleId} className={DIALOG_TITLE}>写真を登録</h2>
             <div><p className={`${PROVIDER_FIELD_LABEL} mb-1`}>用途</p><SegmentToggle label="用途" options={PLACEMENTS} value={placement} disabled={busy} onChange={(value) => { setPlacement(value); setPhotoConsent(false); }} /></div>
-            <label className={PROVIDER_FIELD_LABEL}>JPEG / PNG<input ref={fileRef} type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPhotoConsent(false); }} className="mt-1 block w-full text-[0.875rem] font-normal" /></label>
-            <label className={PROVIDER_FIELD_LABEL}>画像の説明（英語）<input value={altText} maxLength={500} disabled={busy} onChange={(event) => { setAltText(event.target.value); setPhotoConsent(false); }} className={`${INPUT} mt-1 font-normal`} /></label>
-            <label className={PROVIDER_FIELD_LABEL}>画像の説明（日本語）<input value={altTextJa} maxLength={500} disabled={busy} onChange={(event) => { setAltTextJa(event.target.value); setPhotoConsent(false); }} className={`${INPUT} mt-1 font-normal`} /></label>
-            <label className={PROVIDER_FIELD_LABEL}>公開クレジット（任意）<input value={publicCredit} maxLength={300} disabled={busy} onChange={(event) => { setPublicCredit(event.target.value); setPhotoConsent(false); }} className={`${INPUT} mt-1 font-normal`} /></label>
+            <label className={PROVIDER_FIELD_LABEL}>JPEG / PNG<input ref={fileRef} type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(event) => { setFile(event.target.files?.[0] ?? null); setPhotoConsent(false); }} className="mt-1 block w-full text-body " /></label>
+            <label className={PROVIDER_FIELD_LABEL}>画像の説明（英語）<input value={altText} maxLength={500} disabled={busy} onChange={(event) => { setAltText(event.target.value); setPhotoConsent(false); }} className={["text-body", (`${INPUT} mt-1 `)].filter(Boolean).join(" ")} /></label>
+            <label className={PROVIDER_FIELD_LABEL}>画像の説明（日本語）<input value={altTextJa} maxLength={500} disabled={busy} onChange={(event) => { setAltTextJa(event.target.value); setPhotoConsent(false); }} className={["text-body", (`${INPUT} mt-1 `)].filter(Boolean).join(" ")} /></label>
+            <label className={PROVIDER_FIELD_LABEL}>公開クレジット（任意）<input value={publicCredit} maxLength={300} disabled={busy} onChange={(event) => { setPublicCredit(event.target.value); setPhotoConsent(false); }} className={["text-body", (`${INPUT} mt-1 `)].filter(Boolean).join(" ")} /></label>
             <ConsentCheck checked={photoConsent} disabled={busy || !file || !body.profile} onChange={setPhotoConsent}>事務局が、権利者と写っている方から、この画像を選択した用途でExperienceサイトへ公開する明示的な許諾を得ていることを確認しました。</ConsentCheck>
-            {error ? <p role="alert" className="text-[0.78125rem] leading-normal font-extrabold text-danger">{error}</p> : null}
+            {error ? <p role="alert" className="text-meta   text-danger">{error}</p> : null}
           </div>
           <div className={DIALOG_FOOT}>
             <button type="button" onClick={() => setPhotoOpen(false)} disabled={busy} className={consoleButtonClass("secondary")}>やめる</button>

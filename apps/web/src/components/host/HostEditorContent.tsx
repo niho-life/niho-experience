@@ -83,14 +83,14 @@ function PhotosPanel({ photos, onChange, toPhoto }: { photos: readonly HostExper
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={photo.url} alt={photo.alt} className="size-full object-cover" />
               {index === 0 ? (
-                <span className="absolute top-1 left-1 rounded-full bg-canvas/95 px-2 py-0.5 text-xs leading-normal font-extrabold md:top-2 md:left-2">表紙</span>
+                <span className="absolute top-1 left-1 rounded-full bg-canvas/95 px-2 py-0.5 text-caption   md:top-2 md:left-2">表紙</span>
               ) : (
                 // With a mouse it shows on hover or focus, so eight photos do not carry seven buttons; touch screens always show it.
                 <button
                   type="button"
                   aria-label={`表紙にする（写真 ${index + 1}）`}
                   onClick={() => cover(index)}
-                  className="absolute bottom-1 left-1 inline-flex h-6 items-center rounded-full bg-canvas/95 px-2 text-xs font-extrabold hover:bg-canvas md:bottom-2 md:left-2 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100"
+                  className="absolute bottom-1 left-1 inline-flex h-6 items-center rounded-full bg-canvas/95 px-2 text-action-sm  hover:bg-canvas md:bottom-2 md:left-2 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100"
                 >
                   表紙にする
                 </button>
@@ -108,12 +108,12 @@ function PhotosPanel({ photos, onChange, toPhoto }: { photos: readonly HostExper
           ))}
         </ul>
       ) : (
-        <button id={`${baseId}-add`} type="button" onClick={pick} className="flex h-[120px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-strong bg-sand font-extrabold text-ink-soft hover:text-ink">
+        <button id={`${baseId}-add`} type="button" onClick={pick} className="text-action flex h-[120px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-line-strong bg-sand  text-muted hover:text-ink">
           <HostIcon name="plus" className="size-4" />
           写真を追加
         </button>
       )}
-      {room <= 0 ? <p className="mt-2 text-xs text-muted">写真は{EDITOR_LIMITS.photos}枚までです</p> : null}
+      {room <= 0 ? <p className="mt-2 text-meta text-muted">写真は{EDITOR_LIMITS.photos}枚までです</p> : null}
       <input ref={input} type="file" accept="image/*" multiple hidden onChange={add} />
     </EditorPanel>
   );
@@ -195,7 +195,7 @@ function TimelinePanel({ steps, lang, marker, onChange }: { steps: readonly Host
       ) : (
         <AddRowButton id={`${baseId}-add`} label="段を足す" onClick={add} />
       )}
-      {full ? <p className="mt-2 text-xs text-muted">段は{items}つまでです</p> : null}
+      {full ? <p className="mt-2 text-meta text-muted">段は{items}つまでです</p> : null}
     </EditorPanel>
   );
 }
@@ -353,12 +353,12 @@ export function HostEditorContent({ content, update, host, settingsHref, lang, e
       {/* The host's name and introduction live in 設定 › 提供者情報, shared by every experience. */}
       <EditorPanel id="editor-host" title="ホストのプロフィール">
         <div className="flex flex-wrap items-start gap-3">
-          <InitialAvatar name={host.name} className="size-11 text-base" />
+          <InitialAvatar name={host.name} className="size-11 text-body" />
           <div className="min-w-0 flex-1 basis-40">
-            <p className="font-extrabold [overflow-wrap:anywhere]">{host.name}</p>
-            <p className="mt-0.5 text-[0.8125rem] text-ink-soft [overflow-wrap:anywhere]">{host.bio || "紹介はまだありません。"}</p>
+            <p className="text-body  [overflow-wrap:anywhere]">{host.name}</p>
+            <p className="mt-0.5 text-body text-muted [overflow-wrap:anywhere]">{host.bio || "紹介はまだありません。"}</p>
           </div>
-          <Link href={settingsHref} className="inline-flex min-h-6 items-center gap-0.5 text-[0.78125rem] font-extrabold text-ink-soft hover:text-ink">
+          <Link href={settingsHref} className="inline-flex min-h-6 items-center gap-0.5 text-action-sm  text-muted hover:text-ink">
             紹介を編集
             <HostIcon name="chevronRight" className="size-3.5" />
           </Link>

@@ -12,7 +12,7 @@ import { useTodoSlotCount } from "./admin-todo-slot";
 const API = "/admin/api/booking-approvals";
 const BUTTON = `${consoleButtonClass("secondary", "sm")} disabled:opacity-50`;
 const PRIMARY = `${consoleButtonClass("primary", "sm")} disabled:opacity-50`;
-const DANGER = "inline-flex h-[30px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line-strong bg-canvas px-3 text-[0.78125rem] leading-none font-extrabold text-danger hover:bg-danger-pale disabled:opacity-50";
+const DANGER = "inline-flex h-[30px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line-strong bg-canvas px-3 text-caption   text-danger hover:bg-danger-pale disabled:opacity-50";
 const yen = (amount: number) => `¥${amount.toLocaleString("ja-JP")}`;
 const jst = (utc: string) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" }).format(new Date(utc));
 
@@ -79,9 +79,9 @@ export function AdminBookingApprovals({ initial }: { initial: ManagedBookingAppr
 
   if (requests.length === 0 && !error && !notice && page === 1 && !hasNext) return null;
   return <section className={HOST_SURFACE} aria-label="承認後に決済する申込">
-    {error ? <p role="alert" className="border-b border-line bg-danger-pale px-4 py-3 text-sm text-danger">{error}</p> : null}
-    {notice ? <p role="status" className="border-b border-line bg-leaf-pale px-4 py-3 text-sm text-moss">{notice}</p> : null}
-    {requests.length === 0 ? <p className="px-4 py-3 text-sm text-muted">対応中の申込はありません。</p> : <ul className="divide-y divide-line">
+    {error ? <p role="alert" className="border-b border-line bg-danger-pale px-4 py-3 text-body text-danger">{error}</p> : null}
+    {notice ? <p role="status" className="border-b border-line bg-leaf-pale px-4 py-3 text-body text-moss">{notice}</p> : null}
+    {requests.length === 0 ? <p className="px-4 py-3 text-body text-muted">対応中の申込はありません。</p> : <ul className="divide-y divide-line">
       {requests.map((request) => {
         const url = paymentUrls[request.publicBookingId];
         return <li key={request.publicBookingId} className={`${LIST_ROW} flex-wrap items-start`}>
@@ -91,8 +91,8 @@ export function AdminBookingApprovals({ initial }: { initial: ManagedBookingAppr
             <p className={LIST_ROW_DETAIL}>{request.localDate} {request.localStartTime} · 大人{request.adultCount}人{request.childCount ? `・子ども${request.childCount}人` : ""} · {yen(request.totalAmount)}</p>
             <p className={LIST_ROW_DETAIL}>{request.guestName ?? "（連絡先消去済み）"} · <span className="break-all">{request.guestEmail ?? "メールなし"}</span>{request.guestPhone ? ` · ${request.guestPhone}` : ""}</p>
             <p className={LIST_ROW_DETAIL}>申込 {jst(request.createdAtUtc)} · 支払期限上限 {jst(request.holdExpiresAtUtc)} · 予約番号 {request.publicBookingId}</p>
-            {!request.holdActive ? <p className="text-[0.78125rem] font-bold text-danger">在庫確保の期限が切れています。承認できません。</p> : null}
-            {url ? <div className="mt-2"><label className="text-xs font-extrabold text-ink-soft">問い合わせ対応用のStripe支払URL（予約者へは自動メール）<input readOnly value={url} onFocus={(event) => event.currentTarget.select()} className={`${INPUT} mt-1 font-mono`} /></label><button type="button" className={`${BUTTON} mt-2`} onClick={() => void copy(url)}>予備URLをコピー</button></div> : null}
+            {!request.holdActive ? <p className="text-meta  text-danger">在庫確保の期限が切れています。承認できません。</p> : null}
+            {url ? <div className="mt-2"><label className="text-label  text-ink">問い合わせ対応用のStripe支払URL（予約者へは自動メール）<input readOnly value={url} onFocus={(event) => event.currentTarget.select()} className={`${INPUT} mt-1 font-mono`} /></label><button type="button" className={`${BUTTON} mt-2`} onClick={() => void copy(url)}>予備URLをコピー</button></div> : null}
           </div>
           <div className="ml-auto flex shrink-0 flex-wrap justify-end gap-2">
             {request.status === "PENDING" ? <button type="button" className={DANGER} disabled={busy !== null || loading} onClick={() => setDeclining(request)}>辞退</button> : null}
@@ -101,7 +101,7 @@ export function AdminBookingApprovals({ initial }: { initial: ManagedBookingAppr
         </li>;
       })}
     </ul>}
-    {page > 1 || hasNext ? <nav aria-label="予約リクエスト一覧のページ" className="flex items-center gap-3 border-t border-line px-4 py-3 text-sm">
+    {page > 1 || hasNext ? <nav aria-label="予約リクエスト一覧のページ" className="flex items-center gap-3 border-t border-line px-4 py-3 text-nav">
       <button type="button" className={BUTTON} disabled={page === 1 || loading || busy !== null} onClick={() => void navigate(page - 1)}>前へ</button>
       <span>{page}ページ</span>
       <button type="button" className={BUTTON} disabled={!hasNext || loading || busy !== null} onClick={() => void navigate(page + 1)}>次へ</button>
@@ -115,7 +115,7 @@ export function AdminBookingApprovals({ initial }: { initial: ManagedBookingAppr
       onConfirm={() => void decide(declining.publicBookingId, "DECLINE")}
       onClose={() => setDeclining(null)}
     >
-      <p className="mt-2 text-ink-soft">確保中の在庫をすぐ戻します。</p>
+      <p className="mt-2 text-muted">確保中の在庫をすぐ戻します。</p>
     </HostConfirmDialog> : null}
   </section>;
 }
