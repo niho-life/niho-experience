@@ -47,10 +47,11 @@
     --default-font-family: var(--font-sans);
     --default-mono-font-family: var(--font-mono);
     --color-canvas: #ffffff;
+    --color-surface: #ffffff;
     --color-sand: #f5f5f2;
-    --color-ink: #1c1c1a;
-    --color-ink-soft: #4b4b47;
-    --color-muted: #6c6c67;
+    --color-ink: #222222;
+    --color-muted: #6a6a6a;
+    --color-ink-soft: var(--color-muted);
     --color-line: #e8e8e4;
     --color-line-strong: #d4d4cf;
     --color-moss: #355e1f;
@@ -65,7 +66,53 @@
     --color-info-pale: #eaf2ff;
     --font-display: "Fraunces Variable", Georgia, "Hiragino Mincho ProN", serif;
     --font-hand: "Caveat Variable", "Bradley Hand", cursive;
+    --text-display: clamp(2.125rem, 7vw, 4.875rem);
+    --text-display--line-height: 1.1;
+    --text-display--font-weight: var(--weight-display);
+    --text-display--letter-spacing: 0em;
+    --text-title: 1.75rem;
+    --text-title--line-height: 1.25;
+    --text-title--font-weight: var(--weight-title);
+    --text-title--letter-spacing: 0em;
+    --text-section: 1.375rem;
+    --text-section--line-height: 1.3;
+    --text-section--font-weight: var(--weight-section);
+    --text-section--letter-spacing: 0em;
+    --text-heading: 1.125rem;
+    --text-heading--line-height: 1.3;
+    --text-heading--font-weight: var(--weight-heading);
+    --text-heading--letter-spacing: 0em;
+    --text-body: 1rem;
+    --text-body--line-height: 1.5;
+    --text-body--font-weight: var(--weight-body);
+    --text-body--letter-spacing: 0em;
+    --text-label: 1rem;
+    --text-label--line-height: 1.25;
+    --text-label--font-weight: var(--weight-label);
+    --text-label--letter-spacing: 0em;
+    --text-action: 1rem;
+    --text-action--line-height: 1.25;
+    --text-action--font-weight: var(--weight-action);
+    --text-action--letter-spacing: 0em;
+    --text-action-sm: 0.875rem;
+    --text-action-sm--line-height: 1.3;
+    --text-action-sm--font-weight: var(--weight-action-sm);
+    --text-action-sm--letter-spacing: 0em;
+    --text-meta: 0.875rem;
+    --text-meta--line-height: 1.43;
+    --text-meta--font-weight: var(--weight-meta);
+    --text-meta--letter-spacing: 0em;
+    --text-nav: 0.875rem;
+    --text-nav--line-height: 1.3;
+    --text-nav--font-weight: var(--weight-nav);
+    --text-nav--letter-spacing: 0em;
+    --text-caption: 0.75rem;
+    --text-caption--line-height: 1.33;
+    --text-caption--font-weight: var(--weight-caption);
+    --text-caption--letter-spacing: 0em;
+    --font-weight-strong: var(--weight-strong);
     --radius-card: 1.375rem;
+    --shadow-card: 0 1px 2px rgb(28 28 26 / 0.04), 0 10px 30px rgb(28 28 26 / 0.08);
   }
   }
 }
@@ -1158,7 +1205,7 @@
     background-color: var(--color-info-pale);
   }
   .bg-ink\/85 {
-    background-color: color-mix(in srgb, #1c1c1a 85%, transparent);
+    background-color: color-mix(in srgb, #222222 85%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
       background-color: color-mix(in oklab, var(--color-ink) 85%, transparent);
     }
@@ -2583,6 +2630,22 @@
 }
 @layer base {
   @scope (.nexp-v1){
+  :root {
+    --weight-display: 400;
+    --weight-title: 400;
+    --weight-section: 400;
+    --weight-heading: 400;
+    --weight-body: 400;
+    --weight-label: 700;
+    --weight-action: 800;
+    --weight-action-sm: 800;
+    --weight-meta: 400;
+    --weight-nav: 700;
+    --weight-caption: 400;
+    --weight-strong: 800;
+    --weight-hand: 600;
+    --hand-accent-size: 1.625rem;
+  }
   :scope {
     -webkit-text-size-adjust: 100%;
     scroll-padding-top: 5rem;
@@ -2591,17 +2654,19 @@
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 1.03125rem;
-    line-height: 1.6;
+    font-size: var(--text-body);
+    font-weight: var(--weight-body);
+    line-height: var(--text-body--line-height);
+    letter-spacing: var(--text-body--letter-spacing);
     -webkit-font-smoothing: antialiased;
   }
   h1,
   h2,
   h3 {
     font-optical-sizing: auto;
-    font-weight: 400;
-    line-height: 1.12;
-    letter-spacing: -0.015em;
+    font-weight: var(--weight-title);
+    line-height: var(--text-title--line-height);
+    letter-spacing: var(--text-title--letter-spacing);
     text-wrap: balance;
   }
   h1,
@@ -2647,7 +2712,7 @@
   }
   .hand {
     font-family: var(--font-hand);
-    font-weight: 600;
+    font-weight: var(--weight-hand);
     color: var(--color-moss);
     letter-spacing: 0;
     line-height: 1;
@@ -2655,8 +2720,8 @@
   .eyebrow {
     display: block;
     font-family: var(--font-hand);
-    font-size: 1.625rem;
-    font-weight: 600;
+    font-size: var(--hand-accent-size);
+    font-weight: var(--weight-hand);
     line-height: 1.05;
     color: var(--color-moss);
   }
@@ -2666,7 +2731,7 @@
     padding-bottom: 0.1em;
   }
   .link-leaf {
-    font-weight: var(--font-weight-extrabold, 800);
+    font-weight: var(--weight-action);
     text-decoration: underline;
     text-decoration-color: var(--color-leaf);
     text-decoration-thickness: 3px;

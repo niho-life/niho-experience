@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { config } from "@/lib/config";
-import { NIHO_SANS_FAMILY, NIHO_SANS_FONT_FACES } from "@/lib/niho-sans";
+import { NIHO_SANS_FAMILY, NIHO_SANS_FONT_FACES, NIHO_SANS_ROLE_VARIABLES } from "@/lib/niho-sans";
 import { hostTeamInvitations } from "@/lib/experience/store-server";
 import { isOpaqueSecret, linkBindingHash, newLinkBinding, nowUtc, readSingleFieldForm, setTeamInviteBindingCookie } from "@/lib/host/accounts";
 import { mutationFromSameOrigin } from "@/lib/host/relay";
@@ -59,11 +59,13 @@ function invitePage(): string {
 <title>メンバーへの招待 | NIHO Travel ホスト</title>
 <style>
 ${NIHO_SANS_FONT_FACES}
-body{margin:0;font-family:${NIHO_SANS_FAMILY};font-synthesis-weight:none;background:#ffffff;color:#1c1c1a;line-height:1.6}
+${NIHO_SANS_ROLE_VARIABLES}
+html{line-break:strict}
+body{margin:0;font-family:${NIHO_SANS_FAMILY};font-synthesis-weight:none;background:#ffffff;color:var(--color-ink);font-size:var(--text-body);font-weight:var(--text-body--font-weight);line-height:var(--text-body--line-height);letter-spacing:var(--text-body--letter-spacing)}
 main{max-width:36rem;margin:0 auto;padding:4rem 1rem}
-h1{font-weight:700;font-size:1.5rem;margin:0 0 .75rem}
-p{margin:0 0 1rem;color:#4b4b47}
-button{min-height:3rem;padding:0 1.5rem;border:0;border-radius:999px;background:#b2d67c;color:#1c1c1a;font:inherit;font-weight:600;cursor:pointer}
+h1{font-size:var(--text-title);font-weight:var(--text-title--font-weight);line-height:var(--text-title--line-height);letter-spacing:var(--text-title--letter-spacing);margin:0 0 .75rem;word-break:auto-phrase;overflow-wrap:break-word}
+p{margin:0 0 1rem;color:var(--color-muted);font-size:var(--text-body);font-weight:var(--text-body--font-weight);line-height:var(--text-body--line-height);letter-spacing:var(--text-body--letter-spacing);text-wrap:pretty}
+button{min-height:3rem;padding:0 1.5rem;border:0;border-radius:999px;background:#b2d67c;color:var(--color-ink);font:inherit;font-size:var(--text-action);font-weight:var(--text-action--font-weight);line-height:var(--text-action--line-height);letter-spacing:var(--text-action--letter-spacing);cursor:pointer;word-break:auto-phrase;overflow-wrap:break-word}
 </style>
 </head>
 <body>

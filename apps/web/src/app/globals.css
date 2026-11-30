@@ -6,13 +6,14 @@
  * main button (with ink text); deep moss is for links, focus and the
  * hand-written accents. Text colours keep >= 4.5:1 on canvas and sand.
  */
-@theme {
+@theme static {
   --color-canvas: #ffffff;
   --color-surface: #ffffff;
   --color-sand: #f5f5f2;
-  --color-ink: #1c1c1a;
-  --color-ink-soft: #4b4b47;
-  --color-muted: #6c6c67;
+  --color-ink: #222222;
+  --color-muted: #6a6a6a;
+  /* #827 画面移行中だけの互換名。新しい画面では text-muted を使う。 */
+  --color-ink-soft: var(--color-muted);
   --color-line: #e8e8e4;
   --color-line-strong: #d4d4cf;
   --color-moss: #355e1f;
@@ -30,6 +31,53 @@
   --font-display: "Fraunces Variable", Georgia, "Hiragino Mincho ProN", serif;
   /* Short accents only (a line above a heading, times, host names, units). Never body text or controls. */
   --font-hand: "Caveat Variable", "Bradley Hand", cursive;
+
+  /* #827 役割別文字スタイル。サイズ・行間・太さ・字間を text-* 1つにまとめる。 */
+  --text-display: clamp(2.125rem, 7vw, 4.875rem);
+  --text-display--line-height: 1.1;
+  --text-display--font-weight: var(--weight-display);
+  --text-display--letter-spacing: 0em;
+  --text-title: 1.75rem;
+  --text-title--line-height: 1.25;
+  --text-title--font-weight: var(--weight-title);
+  --text-title--letter-spacing: 0em;
+  --text-section: 1.375rem;
+  --text-section--line-height: 1.3;
+  --text-section--font-weight: var(--weight-section);
+  --text-section--letter-spacing: 0em;
+  --text-heading: 1.125rem;
+  --text-heading--line-height: 1.3;
+  --text-heading--font-weight: var(--weight-heading);
+  --text-heading--letter-spacing: 0em;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-body--font-weight: var(--weight-body);
+  --text-body--letter-spacing: 0em;
+  --text-label: 1rem;
+  --text-label--line-height: 1.25;
+  --text-label--font-weight: var(--weight-label);
+  --text-label--letter-spacing: 0em;
+  --text-action: 1rem;
+  --text-action--line-height: 1.25;
+  --text-action--font-weight: var(--weight-action);
+  --text-action--letter-spacing: 0em;
+  --text-action-sm: 0.875rem;
+  --text-action-sm--line-height: 1.3;
+  --text-action-sm--font-weight: var(--weight-action-sm);
+  --text-action-sm--letter-spacing: 0em;
+  --text-meta: 0.875rem;
+  --text-meta--line-height: 1.43;
+  --text-meta--font-weight: var(--weight-meta);
+  --text-meta--letter-spacing: 0em;
+  --text-nav: 0.875rem;
+  --text-nav--line-height: 1.3;
+  --text-nav--font-weight: var(--weight-nav);
+  --text-nav--letter-spacing: 0em;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.33;
+  --text-caption--font-weight: var(--weight-caption);
+  --text-caption--letter-spacing: 0em;
+  --font-weight-strong: var(--weight-strong);
 
   --radius-card: 1.375rem;
   --shadow-card: 0 1px 2px rgb(28 28 26 / 0.04), 0 10px 30px rgb(28 28 26 / 0.08);
@@ -75,6 +123,38 @@
 }
 
 @layer base {
+  :root {
+    --weight-display: 400;
+    --weight-title: 400;
+    --weight-section: 400;
+    --weight-heading: 400;
+    --weight-body: 400;
+    --weight-label: 700;
+    --weight-action: 800;
+    --weight-action-sm: 800;
+    --weight-meta: 400;
+    --weight-nav: 700;
+    --weight-caption: 400;
+    --weight-strong: 800;
+    --weight-hand: 600;
+    --weight-experience-title: 650;
+    --hand-accent-size: 1.625rem;
+  }
+  html[lang="ja"] {
+    --weight-display: 700;
+    --weight-title: 700;
+    --weight-section: 700;
+    --weight-heading: 700;
+    --weight-body: 300;
+    --weight-label: 600;
+    --weight-action: 600;
+    --weight-action-sm: 600;
+    --weight-meta: 300;
+    --weight-nav: 600;
+    --weight-caption: 300;
+    --weight-strong: 700;
+    line-break: strict;
+  }
   /* 本文も見出しも NIHO Sans。公開サイトの部品が独自のトークンを持つ .nexp-v1 にも設定する。 */
   html[lang="ja"],
   html[lang="ja"] [lang="ja"],
@@ -86,6 +166,18 @@
     --font-weight-bold: 600;
     --font-weight-extrabold: 600;
     --font-weight-black: 700;
+    --weight-display: 700;
+    --weight-title: 700;
+    --weight-section: 700;
+    --weight-heading: 700;
+    --weight-body: 300;
+    --weight-label: 600;
+    --weight-action: 600;
+    --weight-action-sm: 600;
+    --weight-meta: 300;
+    --weight-nav: 600;
+    --weight-caption: 300;
+    --weight-strong: 700;
     font-synthesis-weight: none;
   }
   /*
@@ -100,6 +192,19 @@
     --font-weight-bold: 700;
     --font-weight-extrabold: 800;
     --font-weight-black: 900;
+    --weight-display: 400;
+    --weight-title: 400;
+    --weight-section: 400;
+    --weight-heading: 400;
+    --weight-body: 400;
+    --weight-label: 700;
+    --weight-action: 800;
+    --weight-action-sm: 800;
+    --weight-meta: 400;
+    --weight-nav: 700;
+    --weight-caption: 400;
+    --weight-strong: 800;
+    line-break: auto;
     font-synthesis-weight: initial;
   }
   /* 親の書体から、ここで指定した言語の書体に切り替える。ロゴ内の日本語の札も含む。 */
@@ -132,17 +237,19 @@
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 1.03125rem;
-    line-height: 1.6;
+    font-size: var(--text-body);
+    font-weight: var(--weight-body);
+    line-height: var(--text-body--line-height);
+    letter-spacing: var(--text-body--letter-spacing);
     -webkit-font-smoothing: antialiased;
   }
   h1,
   h2,
   h3 {
     font-optical-sizing: auto;
-    font-weight: 400;
-    line-height: 1.12;
-    letter-spacing: -0.015em;
+    font-weight: var(--weight-title);
+    line-height: var(--text-title--line-height);
+    letter-spacing: var(--text-title--letter-spacing);
     text-wrap: balance;
   }
   h1,
@@ -168,15 +275,15 @@
   }
 }
 
-/* 日本語の h1〜h3 は W6。カードや行の小見出し（font-semibold）は W4。 */
+/* 意味上の見出しはW6にし、小見出しだけ font-semibold でW4にする。 */
 html[lang="ja"] :is(h1, h2, h3):not(:lang(en)) {
-  font-weight: 700;
+  font-weight: var(--weight-title);
 }
 html[lang="ja"] :is(h1, h2, h3).font-semibold:not(:lang(en)) {
-  font-weight: 600;
+  font-weight: var(--weight-label);
 }
 html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {
-  font-weight: 650;
+  font-weight: var(--weight-experience-title);
   line-height: 1.4;
   letter-spacing: 0.02em;
   font-feature-settings: "palt";
@@ -203,7 +310,7 @@ html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {
   /* Hand-written accent (Caveat). */
   .hand {
     font-family: var(--font-hand);
-    font-weight: 600;
+    font-weight: var(--weight-hand);
     color: var(--color-moss);
     letter-spacing: 0;
     line-height: 1;
@@ -212,8 +319,8 @@ html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {
   .eyebrow {
     display: block;
     font-family: var(--font-hand);
-    font-size: 1.625rem;
-    font-weight: 600;
+    font-size: var(--hand-accent-size);
+    font-weight: var(--weight-hand);
     line-height: 1.05;
     color: var(--color-moss);
   }
@@ -227,7 +334,7 @@ html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {
 
   /* Underlined text link with a thick leaf line. */
   .link-leaf {
-    font-weight: var(--font-weight-extrabold, 800);
+    font-weight: var(--weight-action);
     text-decoration: underline;
     text-decoration-color: var(--color-leaf);
     text-decoration-thickness: 3px;
@@ -280,6 +387,17 @@ html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {
   .arch {
     overflow: hidden;
     border-radius: 999px 999px 1.625rem 1.625rem;
+  }
+}
+
+@layer utilities {
+  /* 日本語の題・ラベル・操作は文節で折り、本文と補足は1字だけの行を避ける。 */
+  html[lang="ja"] :is(.text-display, .text-title, .text-section, .text-heading, .text-label, .text-action, .text-action-sm, .text-nav):not(:lang(en)) {
+    word-break: auto-phrase;
+    overflow-wrap: break-word;
+  }
+  html[lang="ja"] :is(.text-body, .text-meta):not(:lang(en)) {
+    text-wrap: pretty;
   }
 }
 

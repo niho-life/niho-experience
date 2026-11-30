@@ -12,3 +12,24 @@ export const NIHO_SANS_FONT_FACES =
 /** 英字の Nunito は単独のページでは読み込まないので、先頭から外す。 */
 export const NIHO_SANS_FAMILY =
   '"NIHO Sans","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,"Noto Sans JP",ui-sans-serif,system-ui,sans-serif';
+
+const NIHO_JAPANESE_TEXT_ROLES = {
+  display: ["clamp(2.125rem, 7vw, 4.875rem)", "1.1", "700"],
+  title: ["1.75rem", "1.25", "700"],
+  section: ["1.375rem", "1.3", "700"],
+  heading: ["1.125rem", "1.3", "700"],
+  body: ["1rem", "1.5", "300"],
+  label: ["1rem", "1.25", "600"],
+  action: ["1rem", "1.25", "600"],
+  "action-sm": ["0.875rem", "1.3", "600"],
+  meta: ["0.875rem", "1.43", "300"],
+  nav: ["0.875rem", "1.3", "600"],
+  caption: ["0.75rem", "1.33", "300"],
+} as const;
+
+/** globals.css を読み込まない招待・ログイン・オフライン画面用の共通 role tokens. */
+export const NIHO_SANS_ROLE_VARIABLES = `:root{--color-ink:#222222;--color-muted:#6a6a6a;`
+  + Object.entries(NIHO_JAPANESE_TEXT_ROLES)
+    .map(([name, [size, lineHeight, weight]]) => `--text-${name}:${size};--text-${name}--line-height:${lineHeight};--text-${name}--font-weight:${weight};--text-${name}--letter-spacing:0em;`)
+    .join("")
+  + "--font-weight-strong:700;}";
