@@ -111,8 +111,10 @@ export function verifyNihoIdentityToken(params: {
       || authTime > iat || iat > now + maxClockSkewSeconds || exp <= now || exp <= iat
       || exp - iat > contract.idTokenTtlSeconds
       || (params.maxAgeSeconds !== undefined && now - authTime > params.maxAgeSeconds)) return null;
-    const rawName = typeof claims.name === "string" ? cleanDisplayName(claims.name) : "";
-    const displayName = Array.from(rawName).length <= contract.profileNameMaxLength ? rawName || null : null;
+    const candidateName = typeof claims.name === "string" ? claims.name : "";
+    const displayName = Array.from(candidateName).length <= contract.profileNameMaxLength
+      ? cleanDisplayName(candidateName) || null
+      : null;
     const candidateEmail = typeof claims.email === "string" ? claims.email.trim() : "";
     const validEmail = candidateEmail.length <= contract.profileEmailMaxLength
       && !/[\s\u0000-\u001f\u007f]/.test(candidateEmail)
