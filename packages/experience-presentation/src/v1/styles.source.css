@@ -18,9 +18,9 @@
   --color-canvas: #ffffff;
   --color-surface: #ffffff;
   --color-sand: #f5f5f2;
-  --color-ink: #1c1c1a;
-  --color-ink-soft: #4b4b47;
-  --color-muted: #6c6c67;
+  --color-ink: #222222;
+  --color-muted: #6a6a6a;
+  --color-ink-soft: var(--color-muted);
   --color-line: #e8e8e4;
   --color-line-strong: #d4d4cf;
   --color-moss: #355e1f;
@@ -52,17 +52,19 @@
     background: var(--color-canvas);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 1.03125rem;
-    line-height: 1.6;
+    font-size: var(--text-body);
+    font-weight: var(--weight-body);
+    line-height: var(--text-body--line-height);
+    letter-spacing: var(--text-body--letter-spacing);
     -webkit-font-smoothing: antialiased;
   }
   h1,
   h2,
   h3 {
     font-optical-sizing: auto;
-    font-weight: 400;
-    line-height: 1.12;
-    letter-spacing: -0.015em;
+    font-weight: var(--weight-title);
+    line-height: var(--text-title--line-height);
+    letter-spacing: var(--text-title--letter-spacing);
     text-wrap: balance;
   }
   h1,
@@ -109,7 +111,7 @@
   /* Hand-written accent (Caveat). */
   .hand {
     font-family: var(--font-hand);
-    font-weight: 600;
+    font-weight: var(--weight-hand);
     color: var(--color-moss);
     letter-spacing: 0;
     line-height: 1;
@@ -118,8 +120,8 @@
   .eyebrow {
     display: block;
     font-family: var(--font-hand);
-    font-size: 1.625rem;
-    font-weight: 600;
+    font-size: var(--hand-accent-size);
+    font-weight: var(--weight-hand);
     line-height: 1.05;
     color: var(--color-moss);
   }
@@ -133,7 +135,7 @@
 
   /* Underlined text link with a thick leaf line. */
   .link-leaf {
-    font-weight: var(--font-weight-extrabold, 800);
+    font-weight: var(--weight-action);
     text-decoration: underline;
     text-decoration-color: var(--color-leaf);
     text-decoration-thickness: 3px;

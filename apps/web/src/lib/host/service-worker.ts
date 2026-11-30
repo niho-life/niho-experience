@@ -1,6 +1,6 @@
 import { HOST_PUSH_MESSAGE, HOST_SHARE_FIELD, HOST_SHARE_PHOTO_MAX_BYTES, HOST_SHARE_PHOTO_TYPES, HOST_SHARE_TAKE_MESSAGE, HOST_SHARE_WORKER_HOLD_MS } from "./display";
 import { HOST_APP_ICONS } from "./pwa";
-import { NIHO_SANS_FAMILY, NIHO_SANS_FONT_FACES } from "../niho-sans";
+import { NIHO_SANS_FAMILY, NIHO_SANS_FONT_FACES, NIHO_SANS_ROLE_VARIABLES } from "../niho-sans";
 import { HOST_API_PREFIX, HOST_APP_SCOPE, HOST_EXPERIENCES_PATH, HOST_HOME_PATH, HOST_SHARE_TARGET_PATH, HOST_SHARED_QUERY } from "./routes";
 
 /**
@@ -24,11 +24,13 @@ const OFFLINE_HTML = `<!doctype html>
 <title>接続できません | NIHO Travel ホスト</title>
 <style>
 ${NIHO_SANS_FONT_FACES}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fff;color:#1c1c1a;font-family:${NIHO_SANS_FAMILY};font-synthesis-weight:none;line-height:1.6}
+${NIHO_SANS_ROLE_VARIABLES}
+html{line-break:strict}
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#fff;color:var(--color-ink);font-family:${NIHO_SANS_FAMILY};font-synthesis-weight:none;font-size:var(--text-body);font-weight:var(--text-body--font-weight);line-height:var(--text-body--line-height);letter-spacing:var(--text-body--letter-spacing)}
 main{width:100%;max-width:36rem;padding:4rem 1rem;box-sizing:border-box}
-h1{font-weight:700;margin:0;font-size:1.5rem;line-height:1.3}
-p{margin:.75rem 0 2rem;color:#4b4b47}
-button{min-height:3rem;padding:0 1.5rem;border:0;border-radius:999px;background:#b2d67c;color:#1c1c1a;font:inherit;font-weight:600;cursor:pointer}
+h1{font-size:var(--text-title);font-weight:var(--text-title--font-weight);line-height:var(--text-title--line-height);letter-spacing:var(--text-title--letter-spacing);margin:0;word-break:auto-phrase;overflow-wrap:break-word}
+p{margin:.75rem 0 2rem;color:var(--color-muted);font-size:var(--text-body);font-weight:var(--text-body--font-weight);line-height:var(--text-body--line-height);letter-spacing:var(--text-body--letter-spacing);text-wrap:pretty}
+button{min-height:3rem;padding:0 1.5rem;border:0;border-radius:999px;background:#b2d67c;color:var(--color-ink);font:inherit;font-size:var(--text-action);font-weight:var(--text-action--font-weight);line-height:var(--text-action--line-height);letter-spacing:var(--text-action--letter-spacing);cursor:pointer;word-break:auto-phrase;overflow-wrap:break-word}
 button:hover{background:#a3c86b}
 button:focus-visible{outline:3px solid #355e1f;outline-offset:2px}
 </style>
