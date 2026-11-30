@@ -18,9 +18,9 @@ const ERRORS = {
 } as const;
 
 function SignInHelpLinks() {
-  return <ul className="mt-6 grid gap-3 text-sm text-ink-soft">
-    <li>はじめての方は <Link href="/ja/host" className="font-bold underline underline-offset-4">ホストになるには</Link></li>
-    <li>旅行者の方は <a href={bookingLookupHref("ja")} className="font-bold underline underline-offset-4">ご予約の確認はログイン不要です</a></li>
+  return <ul className="mt-6 grid gap-3 text-body text-muted">
+    <li>はじめての方は <Link href="/ja/host" className="text-action  underline underline-offset-4">ホストになるには</Link></li>
+    <li>旅行者の方は <a href={bookingLookupHref("ja")} className="text-action  underline underline-offset-4">ご予約の確認はログイン不要です</a></li>
   </ul>;
 }
 
@@ -57,7 +57,7 @@ export default async function HostEmailSignInPage({ searchParams }: { searchPara
           <div className="flex w-full max-w-[360px] flex-col items-center">
             {/* eslint-disable-next-line @next/next/no-img-element -- the host app's fixed 192px icon from public/ */}
             <img src="/host-app/icon-192.png" alt="" width={72} height={72} className="size-[72px] rounded-[20px]" />
-            <h1 className="mt-7 font-sans text-[1.75rem] font-medium tracking-normal sm:text-[1.875rem]">ホストのログイン</h1>
+            <h1 className="mt-7 font-sans text-title   ">ホストのログイン</h1>
             {/* A plain link: login is a route handler, and /host belongs to the traveler site's root. */}
             <HostLoginLink href={withQuery(HOST_LOGIN_PATH, { returnTo: next })} className={`${NIHO_LOGIN_BUTTON} mt-10`}>
               <NihoMark />
@@ -83,11 +83,11 @@ export default async function HostEmailSignInPage({ searchParams }: { searchPara
       <>
         <HostEntranceHeader />
         <main id="main" className="mx-auto w-full max-w-xl px-4 py-12 sm:py-16">
-          <h1 className={`${HOST_HEADING} text-2xl`}>メールを確認してください</h1>
-          <p role="status" className="mt-3 text-ink-soft">
+          <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>メールを確認してください</h1>
+          <p role="status" className="mt-3 text-muted">
             登録されているアドレスであれば、ログインのリンクをお送りしました。1 分ほどで届きます。
           </p>
-          <ul className="mt-4 list-disc space-y-1.5 pl-5 text-ink-soft">
+          <ul className="mt-4 list-disc space-y-1.5 pl-5 text-ink">
             <li>リンクは {minutes} 分間、1 回だけ使えます。</li>
             <li>リンクは、このブラウザで開いてください。ほかのブラウザやメールのアプリの中で開くと、ログインできません。</li>
             <li>届かないときは、迷惑メールのフォルダも確かめてください。続けて送る場合は 30 秒ほど空けてください。</li>
@@ -105,8 +105,8 @@ export default async function HostEmailSignInPage({ searchParams }: { searchPara
     <>
       <HostEntranceHeader />
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-12 sm:py-16">
-        <h1 className={`${HOST_HEADING} text-2xl`}>ホストのログイン</h1>
-        <p className="mt-3 text-ink-soft">登録しているメールアドレスに、ログインのリンクをお送りします。パスワードはありません。</p>
+        <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>ホストのログイン</h1>
+        <p className="mt-3 text-muted">登録しているメールアドレスに、ログインのリンクをお送りします。パスワードはありません。</p>
         {reauth ? (
           <p role="status" className="mt-4 rounded-xl bg-info-pale p-3 text-ink">
             {next?.includes("section=account")
@@ -119,7 +119,7 @@ export default async function HostEmailSignInPage({ searchParams }: { searchPara
         <form method="post" action={HOST_EMAIL_LOGIN_PATH} className="mt-6 grid gap-4" data-niho-navigation-form>
           {next ? <input type="hidden" name="next" value={next} /> : null}
           {reauth ? <input type="hidden" name="reauth" value="1" /> : null}
-          <label className="grid gap-1.5 font-bold">
+          <label className="text-label grid gap-1.5 ">
             メールアドレス
             <input
               type="email"
@@ -129,12 +129,12 @@ export default async function HostEmailSignInPage({ searchParams }: { searchPara
               autoComplete="email"
               inputMode="email"
               spellCheck={false}
-              className="min-h-12 w-full rounded-xl border border-line-strong bg-canvas px-3 font-normal"
+              className="text-body min-h-12 w-full rounded-xl border border-line-strong bg-canvas px-3 "
             />
           </label>
           <button type="submit" className={hostButtonClass("primary", "w-full justify-center sm:w-auto")}>ログインのリンクを送る</button>
         </form>
-        <p className="mt-4 text-sm text-muted">リンクは {minutes} 分間、このブラウザでだけ使えます。</p>
+        <p className="mt-4 text-body text-muted">リンクは {minutes} 分間、このブラウザでだけ使えます。</p>
         <SignInHelpLinks />
       </main>
     </>

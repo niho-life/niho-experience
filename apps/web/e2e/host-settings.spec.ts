@@ -390,12 +390,12 @@ test("PC and phones: the panels' fields stay readable and nothing scrolls sidewa
   const url = calendar.getByRole("textbox", { name: "予約の一覧の URL" });
   const select = calendar.getByRole("combobox", { name: "書き込み先" });
   if (isDesktop(testInfo.project.name)) {
-    // PC: "label 168px + field" rows; the address at most 520px wide, the fields 14px.
+    // PC: "label 168px + field" rows; the address is at most 520px wide and uses the 16px body role.
     const labelBox = (await calendar.getByText("ほかのカレンダーで見る", { exact: true }).boundingBox())!;
     const urlBox = (await url.boundingBox())!;
     expect(urlBox.x).toBeGreaterThan(labelBox.x + 168);
     expect(urlBox.width).toBeLessThanOrEqual(520);
-    expect(await url.evaluate((input) => getComputedStyle(input).fontSize)).toBe("14px");
+    expect(await url.evaluate((input) => getComputedStyle(input).fontSize)).toBe("16px");
   } else {
     // Phones: stacked, and 16px fields (iOS does not zoom in).
     expect(await url.evaluate((input) => getComputedStyle(input).fontSize)).toBe("16px");

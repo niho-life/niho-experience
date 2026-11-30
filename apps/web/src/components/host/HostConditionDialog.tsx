@@ -37,9 +37,9 @@ const GROUP_LABEL = `${FIELD_LABEL} mb-1.5 block`;
 
 /** A choice as a chip: the invisible input covers it, like the offer dialog's days. */
 const CHIP =
-  "relative inline-flex min-h-9 items-center rounded-full border border-line-strong bg-canvas px-3.5 py-1 text-[0.8125rem] leading-snug font-extrabold text-ink-soft has-[:checked]:border-moss has-[:checked]:bg-leaf-pale has-[:checked]:text-moss has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss";
+  "relative inline-flex min-h-9 items-center rounded-full border border-line-strong bg-canvas px-3.5 py-1 text-caption   text-muted has-[:checked]:border-moss has-[:checked]:bg-leaf-pale has-[:checked]:text-moss has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss";
 const CHIP_INPUT = "absolute inset-0 z-[1] m-0 size-full cursor-pointer appearance-none rounded-full opacity-0 focus-visible:outline-none";
-const CHECK_ROW = "flex min-h-9 items-center gap-2 text-[0.8125rem] font-bold";
+const CHECK_ROW = "flex min-h-9 items-center gap-2 text-meta ";
 const CHECK = "size-5 shrink-0 accent-moss";
 
 /** One choice of several (required: 保存 asks for it). */
@@ -89,10 +89,10 @@ function NumberField({ id, label, unit, hint, value, min, max, disabled = false,
           onChange={(event) => onChange(event.currentTarget.value)}
           className={`${INPUT} max-w-28 disabled:bg-sand disabled:text-muted`}
         />
-        <span className="text-[0.8125rem] font-bold text-ink-soft">{unit}</span>
+        <span className="text-meta  text-muted">{unit}</span>
       </div>
       {hint ? (
-        <p id={`${id}-hint`} className="text-xs text-muted">
+        <p id={`${id}-hint`} className="text-meta text-muted">
           {hint}
         </p>
       ) : null}
@@ -182,7 +182,7 @@ function HostConditionDialog({ kind, conditions, lang, onSave, onClose }: { kind
       ref={dialog}
       aria-labelledby={id("title")}
       onClose={onClose}
-      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[480px] overflow-hidden rounded-2xl border-0 bg-canvas p-0 text-[0.875rem] leading-[1.6] text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40"
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[480px] overflow-hidden rounded-2xl border-0 bg-canvas p-0 text-body  text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40"
     >
       <form
         className="flex max-h-[calc(100dvh-2rem)] flex-col"
@@ -196,10 +196,10 @@ function HostConditionDialog({ kind, conditions, lang, onSave, onClose }: { kind
         }}
       >
         <div className="flex items-center gap-2 border-b border-line py-1.5 pr-1.5 pl-4 md:pl-5">
-          <h2 id={id("title")} className="min-w-0 flex-1 font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">
+          <h2 id={id("title")} className="min-w-0 flex-1 font-sans text-section   ">
             {label}
           </h2>
-          <button type="button" aria-label="閉じる" onClick={close} className="grid size-10 shrink-0 place-items-center rounded-full text-ink-soft hover:bg-sand hover:text-ink">
+          <button type="button" aria-label="閉じる" onClick={close} className="grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-sand hover:text-ink">
             <HostIcon name="close" className="size-5" />
           </button>
         </div>
@@ -249,7 +249,7 @@ export function HostConditionsPanel({ conditions, lang, marker, onChange }: { co
   const [editing, setEditing] = useState<ExperienceConditionKind | null>(null);
   return (
     <EditorPanel id="editor-conditions" title="参加の条件" marker={marker}>
-      <p className="-mt-1 mb-1 text-xs leading-normal text-muted">体験サイトの「Good to know」と予約の前の確認に出ます。英語の文は、選んだ内容から NIHO が作ります。</p>
+      <p className="-mt-1 mb-1 text-meta  text-muted">体験サイトの「Good to know」と予約の前の確認に出ます。英語の文は、選んだ内容から NIHO が作ります。</p>
       <ul className="-mb-1.5">
         {CONDITION_KINDS.map((kind) => {
           const value = conditions[kind];
@@ -257,10 +257,10 @@ export function HostConditionsPanel({ conditions, lang, marker, onChange }: { co
             <li key={kind} className="border-t border-line first:border-t-0">
               <button type="button" onClick={() => setEditing(kind)} className="group flex min-h-12 w-full items-center gap-2.5 py-2.5 text-left">
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[0.84375rem] font-extrabold">{CONDITION_LABELS[kind]}</span>
-                  <span className={`block text-xs leading-normal [overflow-wrap:anywhere] ${value ? "text-ink-soft" : "text-muted"}`}>{conditionSummary(conditions, kind)}</span>
+                  <span className="block text-action-sm ">{CONDITION_LABELS[kind]}</span>
+                  <span className={["text-action-sm", (`block   [overflow-wrap:anywhere] ${value ? "text-muted" : "text-muted"}`)].filter(Boolean).join(" ")}>{conditionSummary(conditions, kind)}</span>
                   {value?.note ? (
-                    <span lang={lang} className="block text-xs leading-normal text-muted [overflow-wrap:anywhere]">
+                    <span lang={lang} className="block text-action-sm  text-muted [overflow-wrap:anywhere]">
                       {value.note}
                     </span>
                   ) : null}

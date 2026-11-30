@@ -106,7 +106,7 @@ export function HostMembershipGuard({ initialFingerprint, children }: { readonly
     <main className="min-h-screen bg-canvas p-6">
       <div role="alert" className="mx-auto max-w-xl rounded-xl bg-danger-pale p-4 text-danger">
         <p>{failure === "changed" ? "アクセス権が変更されたため、安全のため画面を閉じました。" : "アクセス権を確認できないため、安全のため画面を閉じました。"}</p>
-        <button type="button" onClick={reload} className="mt-3 rounded-lg border border-current px-3 py-2 font-bold">再読込して確認</button>
+        <button type="button" onClick={reload} className="text-action mt-3 rounded-lg border border-current px-3 py-2 ">再読込して確認</button>
       </div>
     </main>
   );

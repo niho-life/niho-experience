@@ -25,7 +25,7 @@ export function MeetingPointFields({ idPrefix, value, onChange, form, disabled =
     <>
       <FieldRow label={MEETING_POINT_LABELS.overview} htmlFor={`${idPrefix}-overview`}>
         <input {...common("overview")} aria-describedby={`${idPrefix}-overview-help`} onChange={(event) => edit("overview", event.currentTarget.value)} className={`${INPUT} ${NARROW} ${FIELD_DISABLED}`} />
-        <p id={`${idPrefix}-overview-help`} className="mt-1 text-xs text-muted">体験サイトに公開されます。</p>
+        <p id={`${idPrefix}-overview-help`} className="mt-1 text-meta text-muted">体験サイトに公開されます。</p>
       </FieldRow>
       <FieldRow label={MEETING_POINT_LABELS.address} htmlFor={`${idPrefix}-address`}>
         <input {...common("address")} onChange={(event) => edit("address", event.currentTarget.value)} className={`${INPUT} ${FIELD_DISABLED}`} />
@@ -39,7 +39,7 @@ export function MeetingPointFields({ idPrefix, value, onChange, form, disabled =
       <FieldRow label={MEETING_POINT_LABELS.entranceNote} htmlFor={`${idPrefix}-entranceNote`}>
         <textarea {...common("entranceNote")} rows={3} onChange={(event) => edit("entranceNote", event.currentTarget.value)} className={`${TEXTAREA} ${FIELD_DISABLED}`} />
       </FieldRow>
-      <p className="border-t border-line pt-3 text-xs text-muted md:pl-[184px]">{PRIVATE_NOTE}</p>
+      <p className="border-t border-line pt-3 text-meta text-muted md:pl-[184px]">{PRIVATE_NOTE}</p>
     </>
   );
 }
@@ -50,7 +50,7 @@ export function MeetingPointSummary({ value }: { value: HostMeetingDefaults }) {
     <dl>
       {MEETING_POINT_FIELDS.map((field) => (
         <div key={field} className="grid gap-1 border-t border-line py-3 first:border-t-0 md:grid-cols-[168px_minmax(0,1fr)] md:gap-x-4">
-          <dt className="text-[0.78125rem] font-extrabold text-ink-soft">{MEETING_POINT_LABELS[field]}</dt>
+          <dt className="text-label  text-ink">{MEETING_POINT_LABELS[field]}</dt>
           <dd className={`whitespace-pre-wrap [overflow-wrap:anywhere] ${value[field] ? "" : "text-muted"}`}>{value[field] || "未設定"}</dd>
         </div>
       ))}

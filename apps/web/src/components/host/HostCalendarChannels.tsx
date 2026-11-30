@@ -118,7 +118,7 @@ export function HostCalendarChannelDetails({ state, occurrenceId }: { state: Hos
   const channels = state.kind === "ready" ? state.channels.filter((item) => item.occurrenceId === occurrenceId) : [];
   return <div className="space-y-3">
     <StatusPill status={summary} />
-    {state.kind === "loading" ? <p role="status" className="text-sm text-ink-soft">確認中…</p> : null}
-    {channels.length ? <ul className="divide-y divide-line">{channels.map((channel, index) => <li key={`${channel.site}:${index}`} className="flex min-h-12 items-center justify-between gap-3 py-2"><strong className="min-w-0 truncate text-sm">{channel.site}</strong><StatusPill status={statusView(channel.label)} /></li>)}</ul> : null}
+    {state.kind === "loading" ? <p role="status" className="text-body text-muted">確認中…</p> : null}
+    {channels.length ? <ul className="divide-y divide-line">{channels.map((channel, index) => <li key={`${channel.site}:${index}`} className="flex min-h-12 items-center justify-between gap-3 py-2"><strong className="min-w-0 truncate text-meta">{channel.site}</strong><StatusPill status={statusView(channel.label)} /></li>)}</ul> : null}
   </div>;
 }

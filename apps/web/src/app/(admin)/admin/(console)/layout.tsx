@@ -27,7 +27,7 @@ export default async function AdminConsoleLayout({ children }: { children: React
     return <AdminShell sections={none} actorName={null} accountKind="niho"><div className="mx-auto max-w-2xl px-4 py-12"><section className={`${HOST_SURFACE} p-6`}><AdminSessionEndGate /></section></div></AdminShell>;
   }
   if (load.status === "error") {
-    return <AdminShell sections={none} actorName={null} accountKind="niho"><div className="mx-auto max-w-2xl px-4 py-12"><section role="alert" className={`${HOST_SURFACE} p-6`}><h1 className="font-display text-2xl font-medium">管理者情報を確認できませんでした</h1><p className="mt-2 text-ink-soft">通信の状態を確かめて、もう一度お試しください。</p><a href={ADMIN_ENTRY_PATH} className="mt-5 inline-flex min-h-11 items-center rounded-full border border-line-strong px-5 font-extrabold hover:bg-sand">もう一度試す</a></section></div></AdminShell>;
+    return <AdminShell sections={none} actorName={null} accountKind="niho"><div className="mx-auto max-w-2xl px-4 py-12"><section role="alert" className={`${HOST_SURFACE} p-6`}><h1 className="font-display text-title ">管理者情報を確認できませんでした</h1><p className="mt-2 text-muted">通信の状態を確かめて、もう一度お試しください。</p><a href={ADMIN_ENTRY_PATH} className="text-action mt-5 inline-flex min-h-11 items-center rounded-full border border-line-strong px-5  hover:bg-sand">もう一度試す</a></section></div></AdminShell>;
   }
   let unreadCount: number | null = null;
   // NIHO's notifications are read with the NIHO admin token: never for a Google sign-in (isAdminHttpRead is off then).

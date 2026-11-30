@@ -32,15 +32,15 @@ export default async function SalesTermsPage({ params }: { params: Promise<{ pla
     <>
       <HostEntranceHeader />
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-10 sm:py-14">
-        <h1 className={`${HOST_HEADING} text-2xl`}>{title}</h1>
-        <p className="mt-2 text-sm text-muted">同意版 {version}</p>
+        <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>{title}</h1>
+        <p className="mt-2 text-body text-muted">同意版 {version}</p>
         {officialBlocks ? <div className="mt-8"><GuideBody blocks={officialBlocks} /></div> : <>
-        <p role="note" className="mt-4 rounded-xl bg-warn-pale p-3 text-sm">ステージングで予約受付を確認するための条件です。</p>
+        <p role="note" className="mt-4 rounded-xl bg-warn-pale p-3 text-body">ステージングで予約受付を確認するための条件です。</p>
         <div className="mt-8 grid gap-6">
           {sections.map(({ title: heading, body }) => (
             <section key={heading}>
-              <h2 className={`${HOST_HEADING} text-lg`}>{heading}</h2>
-              <p className="mt-2 text-ink-soft">{body}</p>
+              <h2 className={["text-section", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>{heading}</h2>
+              <p className="mt-2 text-muted">{body}</p>
             </section>
           ))}
         </div>

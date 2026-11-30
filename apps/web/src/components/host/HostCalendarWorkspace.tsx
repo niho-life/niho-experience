@@ -24,7 +24,7 @@ type PendingCalendarCommand = {
 type MutationError = { readonly message: string; readonly retryCommand?: boolean; readonly reread?: boolean; readonly reauth?: boolean };
 
 function ErrorMessage({ error, onRetry, onReread }: { error: MutationError; onRetry: () => void; onReread: () => void }) {
-  return <div role="alert" className="mb-2 flex flex-wrap items-center gap-x-2 rounded-xl bg-danger-pale px-3 py-2 text-sm font-bold text-danger">
+  return <div role="alert" className="mb-2 flex flex-wrap items-center gap-x-2 rounded-xl bg-danger-pale px-3 py-2 text-body  text-danger">
     <span>{error.message}</span>
     {error.reauth ? <a href="/host" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">ログイン</a> : null}
     {error.retryCommand ? <button type="button" onClick={onRetry} className="min-h-11 underline underline-offset-4">同じ内容で再送</button> : null}
@@ -244,7 +244,7 @@ export function HostCalendarWorkspace({
     if (!dataFresh) refresh();
   };
   const selectDay = (day: string) => { selectDate(day); setView("day"); };
-  const noticeContent = notice ? <div role="status" className="my-1 flex flex-wrap items-center gap-2 rounded-xl bg-leaf-pale px-3 py-1.5 text-sm font-bold text-moss">
+  const noticeContent = notice ? <div role="status" className="my-1 flex flex-wrap items-center gap-2 rounded-xl bg-leaf-pale px-3 py-1.5 text-body  text-moss">
     <span>{notice}</span>{notice.includes("更新できません") ? <button type="button" onClick={reread} className="min-h-11 underline underline-offset-4">再読込</button> : null}
   </div> : null;
   const dialogFeedback = mutationError ? <ErrorMessage error={mutationError} onRetry={() => void mutate()} onReread={reread} />
@@ -262,14 +262,14 @@ export function HostCalendarWorkspace({
       onGoogle={(anchor) => { setMutationError(null); setDialog({ kind: "google", anchor }); }}
       onAdd={(anchor) => openAdd(selectedDate, anchor)} />
     {draftPreparation ? <div className="shrink-0 px-2 py-2 md:px-5">
-      <p className="rounded-xl bg-sand px-3 py-2 text-sm text-ink-soft">非公開下書きの開催枠と定員を準備します。公開・停止・既存枠の販売操作はOWNER本人の通常画面で行います。</p>
-      {initialExperienceId ? <Link href={`${productEditBase}/${encodeURIComponent(initialExperienceId)}`} className="inline-flex min-h-11 items-center text-sm font-bold underline underline-offset-4">商品編集へ戻る</Link> : null}
+      <p className="rounded-xl bg-sand px-3 py-2 text-body text-muted">非公開下書きの開催枠と定員を準備します。公開・停止・既存枠の販売操作はOWNER本人の通常画面で行います。</p>
+      {initialExperienceId ? <Link href={`${productEditBase}/${encodeURIComponent(initialExperienceId)}`} className="inline-flex min-h-11 items-center text-action-sm  underline underline-offset-4">商品編集へ戻る</Link> : null}
     </div> : null}
-    {pageNotices.map((message) => <p key={message} role="alert" className="mx-2 my-1 shrink-0 rounded-xl bg-warn-pale px-3 py-2 text-sm text-warn md:mx-5">{message}</p>)}
+    {pageNotices.map((message) => <p key={message} role="alert" className="mx-2 my-1 shrink-0 rounded-xl bg-warn-pale px-3 py-2 text-body text-warn md:mx-5">{message}</p>)}
     {google ? <HostCalendarGoogleBanner google={google} providerId={providerId} disabled={blocked || !dataFresh} onSync={() => void mutateGoogle("sync")} /> : null}
-    {channels.kind === "error" ? <p role="alert" className="mx-2 my-1 shrink-0 rounded-xl bg-warn-pale px-3 py-2 text-sm font-bold text-warn md:mx-5">掲載先を確認できません</p> : null}
+    {channels.kind === "error" ? <p role="alert" className="mx-2 my-1 shrink-0 rounded-xl bg-warn-pale px-3 py-2 text-body  text-warn md:mx-5">掲載先を確認できません</p> : null}
     {dialog === null && (noticeContent || dialogFeedback) ? <div className="shrink-0 px-2 md:px-5">{noticeContent}{dialogFeedback}</div> : null}
-    {loading && !visibleData ? <p role="status" className="mt-8 text-center text-ink-soft">読み込んでいます…</p> : null}
+    {loading && !visibleData ? <p role="status" className="mt-8 text-center text-muted">読み込んでいます…</p> : null}
     <HostWeekCalendar key={activeWeek} days={days} selectedDay={selectedDate} today={today} view={view} occurrences={occurrences}
       busyIntervals={!draftPreparation && visibleData?.scope === "MEMBER" ? visibleData.busyIntervals : []} productIndexes={productIndexes} warnedIds={warnedIds}
       showAdd={Boolean(visibleData?.canEdit && !visibleData.preview && visibleData.experiences.length)} canAdd={canAdd} onOpen={openOccurrence} onAdd={(day, time, anchor) => openAdd(day, anchor, time)} onMove={move} onSelectDay={selectDay} />

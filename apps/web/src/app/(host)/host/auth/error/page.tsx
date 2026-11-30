@@ -75,8 +75,8 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
     const retry = TEAM_INVITE_RETRY[known];
     return (
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
-        <h1 className={`${HOST_HEADING} text-2xl`}>招待を使えませんでした</h1>
-        <p role="alert" className="mt-3 text-ink-soft">{MESSAGES[known]}</p>
+        <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>招待を使えませんでした</h1>
+        <p role="alert" className="mt-3 text-muted">{MESSAGES[known]}</p>
         {retry ? (
           <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
             <HostLoginLink href={retry.href} className={hostButtonClass("primary")}>{retry.label}</HostLoginLink>
@@ -90,11 +90,11 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
     const retry = listed && known === "invite-in-use" ? { ...listed, href: withQuery(listed.href, { switch: switchAccount }) } : listed;
     return (
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
-        <h1 className={`${HOST_HEADING} text-2xl`}>招待を使えませんでした</h1>
-        <p role="alert" className="mt-3 text-ink-soft">{MESSAGES[known]}</p>
+        <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>招待を使えませんでした</h1>
+        <p role="alert" className="mt-3 text-muted">{MESSAGES[known]}</p>
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
           {retry ? <HostLoginLink href={retry.href} className={hostButtonClass("primary")}>{retry.label}</HostLoginLink> : null}
-          <a href={SUPPORT_HREF} className="text-[0.875rem] font-bold text-ink-soft underline underline-offset-4 hover:text-ink">運営に問い合わせる</a>
+          <a href={SUPPORT_HREF} className="text-action-sm  text-muted underline underline-offset-4 hover:text-ink">運営に問い合わせる</a>
         </div>
       </main>
     );
@@ -105,10 +105,10 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
     // join LINE, Google and Apple accounts by address), so it says that first, then how to try again and whom to ask.
     return (
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
-        <h1 className={`${HOST_HEADING} text-2xl`}>このアカウントは、ホストに登録されていません</h1>
+        <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>このアカウントは、ホストに登録されていません</h1>
         <div role="note" className="mt-4 rounded-xl bg-warn-pale p-4 text-ink">
-          <p className="font-bold">別の方法でログインしていませんか？</p>
-          <p className="mt-1 text-ink-soft">ホストの登録に使った NIHO アカウントで、もう一度お試しください。NIHO の画面で「別のアカウントで続ける」を選ぶと、ログインの方法を選び直せます。</p>
+          <p className="text-body ">別の方法でログインしていませんか？</p>
+          <p className="mt-1 text-muted">ホストの登録に使った NIHO アカウントで、もう一度お試しください。NIHO の画面で「別のアカウントで続ける」を選ぶと、ログインの方法を選び直せます。</p>
         </div>
         {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. */}
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
@@ -116,15 +116,15 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
           {config.hostSelfRegistrationEnabled ? <HostLoginLink href={HOST_REGISTER_LOGIN_PATH} className={hostButtonClass("primary")}>ホストとして登録</HostLoginLink> : null}
           <HostLoginLink href={withQuery(loginHref, { switch: switchAccount })} className={hostButtonClass(config.hostSelfRegistrationEnabled ? "secondary" : "primary")}>別の方法でやり直す</HostLoginLink>
           {hasCurrentAccount ? <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>現在のアカウントで続ける</a> : null}
-          <a href={SUPPORT_HREF} className="text-[0.875rem] font-bold text-ink-soft underline underline-offset-4 hover:text-ink">運営に問い合わせる</a>
+          <a href={SUPPORT_HREF} className="text-action-sm  text-muted underline underline-offset-4 hover:text-ink">運営に問い合わせる</a>
         </div>
       </main>
     );
   }
   return (
     <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
-      <h1 className={`${HOST_HEADING} text-2xl`}>ログインできませんでした</h1>
-      <p role="alert" className="mt-3 text-ink-soft">{message}</p>
+      <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>ログインできませんでした</h1>
+      <p role="alert" className="mt-3 text-muted">{message}</p>
       {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. */}
       <div className="mt-8 flex flex-wrap gap-3">
         <HostLoginLink href={retryHref} className={hostButtonClass("primary")}>{known === "link" ? "新しいリンクを送る" : "もう一度ログイン"}</HostLoginLink>

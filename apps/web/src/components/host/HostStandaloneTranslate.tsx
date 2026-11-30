@@ -260,28 +260,28 @@ export function HostStandaloneTranslate({ providerId, providerName }: { provider
     <div className="mx-auto w-full max-w-2xl space-y-3.5">
       <section className={HOST_SURFACE} aria-labelledby="standalone-provider">
         <div className="p-4 md:p-5">
-          <h2 id="standalone-provider" className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">{providerName} 名義</h2>
-          <p className="mt-1 text-[0.8125rem] leading-normal text-ink-soft">2人とも対応するNIHOアプリと、マイク付きイヤフォンを使います。予約は必要ありません。</p>
+          <h2 id="standalone-provider" className="font-sans text-section   ">{providerName} 名義</h2>
+          <p className="mt-1 text-body  text-muted">2人とも対応するNIHOアプリと、マイク付きイヤフォンを使います。予約は必要ありません。</p>
         </div>
       </section>
 
-      {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="rounded-xl bg-danger-pale px-3 py-2 text-[0.8125rem] font-bold text-danger focus:outline-none">{error}</p> : null}
-      {notice ? <p role="status" className="rounded-xl bg-leaf-pale px-3 py-2 text-[0.8125rem] font-bold text-moss">{notice}</p> : null}
+      {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="rounded-xl bg-danger-pale px-3 py-2 text-body  text-danger focus:outline-none">{error}</p> : null}
+      {notice ? <p role="status" className="rounded-xl bg-leaf-pale px-3 py-2 text-body  text-moss">{notice}</p> : null}
       {authorizationEnded ? <a href={withProvider(HOST_LOGIN_PATH, providerId)} className={consoleButtonClass("primary")}>NIHOでログインし直す</a> : null}
 
       {!authorizationEnded && !room ? (
         <section className={HOST_SURFACE} aria-labelledby="standalone-language">
           <div className="p-4 md:p-5">
-            <h2 id="standalone-language" className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">自分が話す言語</h2>
+            <h2 id="standalone-language" className="font-sans text-section   ">自分が話す言語</h2>
             <div className="mt-3 grid grid-cols-2 gap-2" role="radiogroup" aria-labelledby="standalone-language">
               {(["ja", "en"] as const).map((value) => (
-                <label key={value} className={`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2 font-bold ${language === value ? "border-ink bg-sand" : "border-line"}`}>
+                <label key={value} className={["text-label", (`flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 py-2  ${language === value ? "border-ink bg-sand" : "border-line"}`)].filter(Boolean).join(" ")}>
                   <input type="radio" name="host-language" value={value} checked={language === value} onChange={() => setLanguage(value)} disabled={loading || busy} />
                   {standaloneLanguageLabel(value)}
                 </label>
               ))}
             </div>
-            <p className="mt-2 text-xs text-muted">相手の言語は {standaloneLanguageLabel(language === "ja" ? "en" : "ja")} になります。</p>
+            <p className="mt-2 text-meta text-muted">相手の言語は {standaloneLanguageLabel(language === "ja" ? "en" : "ja")} になります。</p>
             <button type="button" disabled={loading || busy} onClick={() => void create()} className={`${consoleButtonClass("primary")} mt-4 min-h-12 w-full`}>
               {loading ? "進行中の通訳を確認しています…" : busy ? "部屋を準備しています…" : "通訳の部屋を作る"}
             </button>
@@ -291,38 +291,38 @@ export function HostStandaloneTranslate({ providerId, providerName }: { provider
         <section className={HOST_SURFACE} aria-labelledby="standalone-room">
           <div className="p-4 md:p-5">
             <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-              <h2 id="standalone-room" className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">通訳の部屋</h2>
+              <h2 id="standalone-room" className="font-sans text-section   ">通訳の部屋</h2>
               <StatusPill status={TRANSLATE_ROOM_STATUS[room.state]} />
             </div>
-            <p className="mt-1 text-xs text-muted">部屋は {timeInJapan(room.expiresAt)} まで（最大90分） · 使用 {room.usageMinutes}分{stale ? " · 状況を更新できません" : ""}</p>
+            <p className="mt-1 text-meta text-muted">部屋は {timeInJapan(room.expiresAt)} まで（最大90分） · 使用 {room.usageMinutes}分{stale ? " · 状況を更新できません" : ""}</p>
 
             <div className="mt-4 border-t border-line pt-4">
-              <h3 className="font-extrabold">相手に参加してもらう</h3>
+              <h3 className="text-heading ">相手に参加してもらう</h3>
               {guestInvite ? (
                 <div className="mt-3 grid gap-3 sm:grid-cols-[180px_minmax(0,1fr)] sm:items-start">
                   <QrCode value={guestInvite.inviteUrl} label="相手用の招待QRコード" className="mx-auto w-full max-w-[180px] rounded-xl border border-line bg-canvas p-2 sm:mx-0" />
                   <div className="min-w-0">
-                    <p className="text-[0.8125rem] leading-normal text-ink-soft">相手のiPhone標準カメラで読み取ると、NIHOアプリが開きます。</p>
-                    <p className="mt-1 text-xs text-muted">招待は {timeInJapan(guestInvite.expiresAt)} まで（15分）</p>
+                    <p className="text-body  text-muted">相手のiPhone標準カメラで読み取ると、NIHOアプリが開きます。</p>
+                    <p className="mt-1 text-meta text-muted">招待は {timeInJapan(guestInvite.expiresAt)} まで（15分）</p>
                     <button type="button" disabled={busy} onClick={() => requestReissue("guest")} className={`${consoleButtonClass("secondary", "sm")} mt-2.5`}>相手用を再発行</button>
                   </div>
                 </div>
               ) : (
                 <div className="mt-2">
-                  <p className="text-[0.8125rem] leading-normal text-ink-soft">相手用の招待はこの画面に残っていません。必要なときだけ再発行してください。</p>
+                  <p className="text-body  text-muted">相手用の招待はこの画面に残っていません。必要なときだけ再発行してください。</p>
                   <button type="button" disabled={busy} onClick={() => requestReissue("guest")} className={`${consoleButtonClass("primary")} mt-2.5`}>相手用QRを再発行</button>
                 </div>
               )}
             </div>
 
             <div className="mt-4 border-t border-line pt-4">
-              <h3 className="font-extrabold">自分もNIHOアプリで参加する</h3>
-              <p className="mt-1 text-[0.8125rem] leading-normal text-ink-soft">相手を待たず、自分が先に入って準備できます。開いても通訳は自動開始しません。</p>
+              <h3 className="text-heading ">自分もNIHOアプリで参加する</h3>
+              <p className="mt-1 text-body  text-muted">相手を待たず、自分が先に入って準備できます。開いても通訳は自動開始しません。</p>
               {hostInvite ? (
                 <div className="mt-2.5 flex min-w-0 flex-wrap gap-2">
                   <a href={hostInvite.inviteUrl} rel="noreferrer" className={consoleButtonClass("primary")}>自分のNIHOアプリで開く</a>
                   <button type="button" disabled={busy} onClick={() => requestReissue("host")} className={consoleButtonClass("secondary")}>自分用を再発行</button>
-                  <p className="w-full text-xs text-muted">招待は {timeInJapan(hostInvite.expiresAt)} まで（15分）</p>
+                  <p className="w-full text-meta text-muted">招待は {timeInJapan(hostInvite.expiresAt)} まで（15分）</p>
                 </div>
               ) : (
                 <button type="button" disabled={busy} onClick={() => requestReissue("host")} className={`${consoleButtonClass("primary")} mt-2.5`}>自分用リンクを再発行</button>
@@ -332,12 +332,12 @@ export function HostStandaloneTranslate({ providerId, providerName }: { provider
             <dl aria-label="参加状況" className="mt-4 grid gap-2 border-t border-line pt-4 sm:grid-cols-2">
               {(["host", "guest"] as const).map((role) => (
                 <div key={role} className="flex min-w-0 items-center justify-between gap-2 rounded-xl bg-sand px-3 py-2">
-                  <dt className="text-[0.8125rem] font-bold">{role === "host" ? "自分" : "相手"}</dt>
+                  <dt className="text-label ">{role === "host" ? "自分" : "相手"}</dt>
                   <dd><StatusPill status={participantStatus(standaloneParticipant(room, role))} /></dd>
                 </div>
               ))}
             </dl>
-            <p className="mt-2 text-xs text-muted">2人の準備後、通訳の開始はNIHOアプリで明示して行います。</p>
+            <p className="mt-2 text-meta text-muted">2人の準備後、通訳の開始はNIHOアプリで明示して行います。</p>
             <div className="mt-4 border-t border-line pt-4">
               <button type="button" disabled={busy} onClick={() => setConfirming({ kind: "end" })} className={DANGER_BUTTON}>通訳を終了</button>
             </div>

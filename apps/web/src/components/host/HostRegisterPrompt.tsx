@@ -20,10 +20,10 @@ export function HostRegisterPrompt({ title, providerNotFound = false }: { title:
       <PageHead title={title} />
       {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できるホストを選んでください。</p> : null}
       <section aria-labelledby="no-host-heading" className={`${HOST_SURFACE} p-5 md:p-6`}>
-        <h2 id="no-host-heading" className={`${HOST_HEADING} text-lg leading-snug`}>
+        <h2 id="no-host-heading" className={["text-section", (`${HOST_HEADING}  `)].filter(Boolean).join(" ")}>
           まだどのホストにも属していません
         </h2>
-        <p className="mt-2 text-ink-soft">{selfRegistration ? "体験を載せたいときは、ホストとして登録してください。" : "体験を載せたいときは、まず相談してください。"}</p>
+        <p className="mt-2 text-muted">{selfRegistration ? "体験を載せたいときは、ホストとして登録してください。" : "体験を載せたいときは、まず相談してください。"}</p>
         <p className="mt-5 flex flex-wrap gap-2">
           {/* A plain link: the next screen reads the cookies and may send the person on to sign in. */}
           {selfRegistration

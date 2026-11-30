@@ -70,7 +70,7 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
               </FieldRow>
             ) : null}
             {provider ? (
-              <Link href={hostSettingsSectionPath(provider.id, "notifications")} className="flex min-h-12 items-center justify-between gap-2 border-t border-line py-3 text-[0.78125rem] font-extrabold text-ink-soft first:border-t-0 hover:text-moss hover:underline hover:underline-offset-4 focus-visible:underline">
+              <Link href={hostSettingsSectionPath(provider.id, "notifications")} className="flex min-h-12 items-center justify-between gap-2 border-t border-line py-3 text-action-sm  text-muted first:border-t-0 hover:text-moss hover:underline hover:underline-offset-4 focus-visible:underline">
                 {NOTIFICATION_TYPES_LABEL}
                 <HostIcon name="chevronRight" className="size-4" />
               </Link>

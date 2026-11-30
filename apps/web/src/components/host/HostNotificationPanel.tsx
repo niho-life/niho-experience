@@ -42,11 +42,11 @@ export function HostNotificationPanel({
             ))}
           </div>
         ) : (
-          <p role={view.kind === "error" ? "alert" : undefined} className={`flex min-h-10 items-center ${view.kind === "error" ? "text-danger" : "text-ink-soft"}`}>{view.text}</p>
+          <p role={view.kind === "error" ? "alert" : undefined} className={`flex min-h-10 items-center ${view.kind === "error" ? "text-danger" : "text-muted"}`}>{view.text}</p>
         )}
       </FieldRow>
       <section aria-labelledby="settings-notification-destinations" className="mt-2 border-t border-line pt-4">
-        <h3 id="settings-notification-destinations" className="mb-2 font-extrabold">通知の届け先</h3>
+        <h3 id="settings-notification-destinations" className="text-heading mb-2 ">通知の届け先</h3>
         <div>
           <FieldRow label={NOTIFICATION_EMAIL_LABEL} labelId="settings-notification-to">
             {address === "error" ? (
@@ -56,22 +56,22 @@ export function HostNotificationPanel({
                 {view.addresses.length ? (
                   <ul>
                     {view.addresses.map((item) => (
-                      <li key={item} className="font-extrabold [overflow-wrap:anywhere]">{item}</li>
+                      <li key={item} className="text-label  [overflow-wrap:anywhere]">{item}</li>
                     ))}
                   </ul>
                 ) : null}
-                <p className="text-ink-soft">{view.addressText}</p>
-                <p className="text-xs text-muted">{NOTIFICATION_ADDRESS_CHANGE_TEXT}</p>
+                <p className="text-muted">{view.addressText}</p>
+                <p className="text-meta text-muted">{NOTIFICATION_ADDRESS_CHANGE_TEXT}</p>
               </div>
             ) : (
-              <p className="flex min-h-10 items-center text-ink-soft">{address ? "アカウントに設定したメールアドレス" : "この環境では設定できません"}</p>
+              <p className="flex min-h-10 items-center text-muted">{address ? "アカウントに設定したメールアドレス" : "この環境では設定できません"}</p>
             )}
           </FieldRow>
           <FieldRow label={NOTIFICATION_PUSH_LABEL}>
-            <p className="flex min-h-10 items-center text-ink-soft">{pushAvailable ? "端末ごとに設定" : "この環境では設定できません"}</p>
+            <p className="flex min-h-10 items-center text-muted">{pushAvailable ? "端末ごとに設定" : "この環境では設定できません"}</p>
           </FieldRow>
         </div>
-        <Link href={withProvider(HOST_ACCOUNT_PATH, providerId)} className="inline-flex min-h-8 items-center font-bold text-moss underline underline-offset-4">アカウントで変える</Link>
+        <Link href={withProvider(HOST_ACCOUNT_PATH, providerId)} className="text-action-sm inline-flex min-h-8 items-center  text-moss underline underline-offset-4">アカウントで変える</Link>
       </section>
     </FieldSection>
   );

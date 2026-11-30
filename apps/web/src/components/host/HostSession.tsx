@@ -55,7 +55,7 @@ import { HostPageBody, InitialAvatar, SectionTitle, StatusPill, SubPageHead } fr
 const CANCELLED_HEADING = "session-cancelled";
 /** This site's bookings: how often the screen's clock moves on, so 出欠 opens at the start without a reload. */
 const CLOCK_MS = 30_000;
-const NOTICE = "flex items-start gap-1.5 rounded-xl bg-leaf-pale px-3 py-2 text-[0.8125rem] leading-normal font-bold text-moss";
+const NOTICE = "flex items-start gap-1.5 rounded-xl bg-leaf-pale px-3 py-2 text-meta   text-moss";
 
 export interface HostSessionProps {
   session: HostSessionView;
@@ -85,8 +85,8 @@ export interface HostSessionProps {
 /** Label 72px + value, as a booking's 申込内容. */
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 py-[5px] text-[0.8125rem] leading-normal">
-      <dt className="font-bold text-muted">{label}</dt>
+    <div className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 py-[5px] text-body ">
+      <dt className="text-label  text-muted">{label}</dt>
       <dd className="min-w-0 [overflow-wrap:anywhere]">{children}</dd>
     </div>
   );
@@ -99,7 +99,7 @@ function Tags({ booking }: { booking: HostBooking }) {
   return (
     <ul aria-label="タグ" className="mt-2 flex flex-wrap gap-1.5">
       {tags.map((tag) => (
-        <li key={tag.label} className={`inline-flex h-6 items-center rounded-full px-2.5 text-xs font-extrabold ${tag.tone === "food" ? "bg-leaf-pale text-moss" : "bg-sand text-ink-soft"}`}>
+        <li key={tag.label} className={["text-caption", (`inline-flex h-6 items-center rounded-full px-2.5   ${tag.tone === "food" ? "bg-leaf-pale text-moss" : "bg-sand text-muted"}`)].filter(Boolean).join(" ")}>
           {tag.label}
         </li>
       ))}
@@ -112,11 +112,11 @@ function Words({ booking }: { booking: HostBooking }) {
   const { note, answers } = guestWords(booking);
   if (!note && !answers.length) return null;
   return (
-    <div lang={booking.language} className="mt-2 flex flex-col gap-1 rounded-xl bg-sand/60 px-3 py-2 text-[0.8125rem] leading-normal">
+    <div lang={booking.language} className="mt-2 flex flex-col gap-1 rounded-xl bg-sand/60 px-3 py-2 text-body ">
       {note ? <p className="line-clamp-2 [overflow-wrap:anywhere]">{note}</p> : null}
       {answers.map((answer, index) => (
         <p key={index} className="line-clamp-2 [overflow-wrap:anywhere]">
-          <span className="text-xs text-muted">{answer.question} </span>
+          <span className="text-meta text-muted">{answer.question} </span>
           {answer.answer}
         </p>
       ))}
@@ -124,7 +124,7 @@ function Words({ booking }: { booking: HostBooking }) {
   );
 }
 
-const SEGMENT = "inline-flex h-11 items-center justify-center gap-1 rounded-full border px-3 text-[0.875rem] font-extrabold";
+const SEGMENT = "inline-flex h-11 items-center justify-center gap-1 rounded-full border px-3 text-caption ";
 
 /**
  * 来た / 来なかった: 44px toggles, both unpressed while 未記録; disabled before the start, and while a mark is being
@@ -143,7 +143,7 @@ function Attendance({ booking, open, saving = false, noShowNote = true, onMark }
               aria-pressed={pressed}
               disabled={!open || saving}
               onClick={() => onMark(choice.value)}
-              className={`${SEGMENT} ${DISABLED} ${pressed ? (choice.value === "attended" ? "border-moss bg-leaf-pale text-moss" : "border-ink-soft bg-sand text-ink") : "border-line-strong bg-canvas text-ink-soft hover:bg-sand"}`}
+              className={`${SEGMENT} ${DISABLED} ${pressed ? (choice.value === "attended" ? "border-moss bg-leaf-pale text-moss" : "border-ink-soft bg-sand text-ink") : "border-line-strong bg-canvas text-muted hover:bg-sand"}`}
             >
               {pressed ? <HostIcon name="check" className="size-4" /> : null}
               {choice.label}
@@ -151,7 +151,7 @@ function Attendance({ booking, open, saving = false, noShowNote = true, onMark }
           );
         })}
       </div>
-      {saving ? <p className="mt-1.5 text-xs text-muted">記録しています…</p> : booking.attendance === "no_show" && noShowNote ? <p className="mt-1.5 text-xs text-muted">{NO_SHOW_NOTE}</p> : null}
+      {saving ? <p className="mt-1.5 text-meta text-muted">記録しています…</p> : booking.attendance === "no_show" && noShowNote ? <p className="mt-1.5 text-meta text-muted">{NO_SHOW_NOTE}</p> : null}
     </>
   );
 }
@@ -161,7 +161,7 @@ function OtaPending({ booking, today }: { booking: HostBooking; today: string })
   return (
     <div className="mt-2.5">
       <StatusPill status={otaStatusLabel(booking, today)} />
-      <p className="mt-1.5 text-[0.78125rem] leading-normal font-extrabold text-warn">{OTA_BOOKING_PENDING_TEXT} 確定するまで出欠は付けられません。</p>
+      <p className="mt-1.5 text-meta   text-warn">{OTA_BOOKING_PENDING_TEXT} 確定するまで出欠は付けられません。</p>
     </div>
   );
 }
@@ -175,19 +175,19 @@ function GuestRow({ booking, messageHref, aside, children }: { booking: HostBook
   return (
     <li className="border-t border-line px-4 py-3.5 first:border-t-0 md:px-5">
       <div className="flex items-start gap-3">
-        <InitialAvatar name={booking.guest} className="mt-0.5 size-9 text-[0.875rem]" />
+        <InitialAvatar name={booking.guest} className="mt-0.5 size-9 text-meta" />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
             <div className="min-w-0 flex-[1_1_160px]">
-              <h3 id={nameId} className="font-sans text-[0.9375rem] leading-[1.4] font-extrabold tracking-normal [overflow-wrap:anywhere]">
+              <h3 id={nameId} className="font-sans text-heading    [overflow-wrap:anywhere]">
                 {booking.guest}
               </h3>
-              <p className="text-[0.78125rem] leading-normal text-muted">
+              <p className="text-meta  text-muted">
                 {peopleShort(booking)} · {guestOrigin(booking)}
                 {booking.phone ? (
                   <>
                     {" · "}
-                    <a href={telHref(booking.phone)} className="font-bold whitespace-nowrap text-moss underline underline-offset-2">
+                    <a href={telHref(booking.phone)} className="text-action  whitespace-nowrap text-moss underline underline-offset-2">
                       <span className="sr-only">電話 </span>
                       {booking.phone}
                     </a>
@@ -369,30 +369,30 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
         <SubPageHead backHref={backHref} backLabel="予約" title={heading} />
         {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
         {site ? (
-          <p className="mb-2.5 text-[0.8125rem] leading-normal text-ink-soft">
+          <p className="mb-2.5 text-body  text-muted">
             {!otaGuests ? "このサイトで受けた予約です" : own.length ? "このサイトと予約サイトで受けた予約です。予約サイトの予約の取消・連絡は、その予約サイトで行ってください" : "予約サイトで受けた予約です。取消・返金・予約者とのやりとりは、その予約サイトで行ってください"}
           </p>
         ) : otaGuests ? (
-          <p className="mb-2.5 text-[0.8125rem] leading-normal text-ink-soft">予約サイトの予約の取消・連絡は、その予約サイトで行ってください</p>
+          <p className="mb-2.5 text-body  text-muted">予約サイトの予約の取消・連絡は、その予約サイトで行ってください</p>
         ) : null}
 
         {/* 中止 and its result for each booking. The status line stays in place so the result is announced. */}
         <section aria-labelledby={cancellation ? CANCELLED_HEADING : undefined} className={cancellation ? "mb-3.5 rounded-2xl border border-danger/20 bg-danger-pale px-4 py-3.5 md:px-5" : ""}>
           {cancellation ? (
-            <h2 id={CANCELLED_HEADING} tabIndex={-1} className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal text-danger focus:outline-none">
+            <h2 id={CANCELLED_HEADING} tabIndex={-1} className="font-sans text-section    text-danger focus:outline-none">
               中止しました · 新しい予約は受け付けません
             </h2>
           ) : null}
-          <p role="status" className={cancellation ? "mt-1 text-[0.8125rem] leading-normal font-bold" : "sr-only"}>
+          <p role="status" className={["text-body", (cancellation ? "mt-1   " : "sr-only")].filter(Boolean).join(" ")}>
             {cancellation ? cancelOutcomeText(cancellation.results) : ""}
           </p>
           {cancellation ? (
             <>
               <ul aria-label="予約ごとの結果" className="mt-2">
                 {cancellation.results.map((result) => (
-                  <li key={result.bookingId} className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-danger/15 py-2 text-[0.8125rem] leading-normal">
-                    <span className="font-extrabold [overflow-wrap:anywhere]">{result.guest}</span>
-                    <span className={result.ok ? "text-ink-soft" : "font-bold text-danger"}>{cancelResultText(result)}</span>
+                  <li key={result.bookingId} className="flex flex-wrap items-baseline justify-between gap-x-3 border-t border-danger/15 py-2 text-meta ">
+                    <span className="text-label  [overflow-wrap:anywhere]">{result.guest}</span>
+                    <span className={["text-label", (result.ok ? "text-ink" : " text-danger")].filter(Boolean).join(" ")}>{cancelResultText(result)}</span>
                   </li>
                 ))}
               </ul>
@@ -409,21 +409,21 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
           <div className="mb-1 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-1">
             <SectionTitle id="session-summary">この回</SectionTitle>
             {cancellation ? (
-              <p className="text-xs font-extrabold text-danger">中止</p>
+              <p className="text-meta  text-danger">中止</p>
             ) : (
-              <p className={`text-xs font-extrabold ${phase === "before" ? "text-muted" : "text-moss"}`}>{sessionPhaseLine(session, clock)}</p>
+              <p className={["text-meta", (`  ${phase === "before" ? "text-muted" : "text-moss"}`)].filter(Boolean).join(" ")}>{sessionPhaseLine(session, clock)}</p>
             )}
           </div>
           <dl>
             <Row label="時間">
-              <span className="font-extrabold tabular-nums">
+              <span className="text-label  tabular-nums">
                 {session.start}–{session.end}
               </span>{" "}
               · {session.offer}
             </Row>
             <Row label="人数">
-              <span className="block font-extrabold">{counts.main}</span>
-              {counts.pending ? <span className="block font-bold text-warn">{counts.pending}</span> : null}
+              <span className="text-label block ">{counts.main}</span>
+              {counts.pending ? <span className="text-label block  text-warn">{counts.pending}</span> : null}
             </Row>
             {session.meetingArea ? (
               <Row label="集合">
@@ -439,9 +439,9 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
         <section aria-labelledby="session-guests" className={`${HOST_SURFACE} mt-3.5`}>
           <div className="px-4 pt-4 pb-2 md:px-5">
             <SectionTitle id="session-guests">参加者</SectionTitle>
-            {phase === "before" && recordsAttendance && participants.some((booking) => booking.status === "confirmed") ? <p className="mt-0.5 text-xs text-muted">出欠は{ATTENDANCE_LOCKED_TEXT}</p> : null}
+            {phase === "before" && recordsAttendance && participants.some((booking) => booking.status === "confirmed") ? <p className="mt-0.5 text-meta text-muted">出欠は{ATTENDANCE_LOCKED_TEXT}</p> : null}
           </div>
-          {attendanceError ? <p role="alert" className="mx-4 mb-2 text-[0.8125rem] leading-normal font-bold text-danger md:mx-5">{attendanceError}</p> : null}
+          {attendanceError ? <p role="alert" className="mx-4 mb-2 text-body   text-danger md:mx-5">{attendanceError}</p> : null}
           <p role="status" className={notice ? `${NOTICE} mx-4 mb-2 md:mx-5` : "sr-only"}>
             {notice ? (
               <>
@@ -457,7 +457,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
                   key={booking.id}
                   booking={booking}
                   messageHref={messageHref(booking)}
-                  aside={booking.ota ? <p className="mt-1 flex flex-wrap items-center gap-1.5"><OtaSourceBadge site={booking.ota.siteLabel} />{booking.ota.bookingReference ? <span className="text-xs text-muted">予約番号 {booking.ota.bookingReference}</span> : null}</p> : null}
+                  aside={booking.ota ? <p className="mt-1 flex flex-wrap items-center gap-1.5"><OtaSourceBadge site={booking.ota.siteLabel} />{booking.ota.bookingReference ? <span className="text-meta text-muted">予約番号 {booking.ota.bookingReference}</span> : null}</p> : null}
                 >
                   {() =>
                     site ? (
@@ -465,15 +465,15 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
                       booking.status === "payment_review" ? (
                         <div className="mt-2.5">
                           <StatusPill status={bookingStatusLabel(booking, today)} />
-                          <p className="mt-1.5 text-[0.78125rem] leading-normal font-extrabold text-warn">{SITE_BOOKING_PAYMENT_REVIEW_TEXT}</p>
+                          <p className="mt-1.5 text-meta   text-warn">{SITE_BOOKING_PAYMENT_REVIEW_TEXT}</p>
                         </div>
                       ) : booking.status === "cancelled" ? (
                         // Cancelled on this screen (この回を中止): how it went for this booking, and where its refund is.
                         <div className="mt-2.5">
                           <StatusPill status={bookingStatusLabel(booking, today)} />
-                          <ul aria-label="取消と返金" className="mt-1.5 text-[0.78125rem] leading-normal">
+                          <ul aria-label="取消と返金" className="mt-1.5 text-meta ">
                             {siteCancellationLines(booking).map((line) => (
-                              <li key={line} className={line.startsWith("返金に失敗") ? "font-extrabold text-danger" : "text-ink-soft"}>{line}</li>
+                              <li key={line} className={["text-label", (line.startsWith("返金に失敗") ? " text-danger" : "text-ink")].filter(Boolean).join(" ")}>{line}</li>
                             ))}
                           </ul>
                         </div>
@@ -506,7 +506,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
           <section aria-labelledby="session-requests" className={`${HOST_SURFACE} mt-3.5`}>
             <div className="px-4 pt-4 pb-2 md:px-5">
               <SectionTitle id="session-requests">承認待ち</SectionTitle>
-              <p className="mt-0.5 text-xs text-muted">承認とお断りは予約の詳細で行います。</p>
+              <p className="mt-0.5 text-meta text-muted">承認とお断りは予約の詳細で行います。</p>
             </div>
             <ul>
               {requests.map((booking) => (
@@ -514,7 +514,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
                   key={booking.id}
                   booking={booking}
                   messageHref={messageHref(booking)}
-                  aside={booking.status === "pending" && booking.respondBy ? <p className="text-xs leading-normal font-extrabold text-warn">承認期限 {respondByLabel(booking.respondBy, today)}</p> : null}
+                  aside={booking.status === "pending" && booking.respondBy ? <p className="text-meta   text-warn">承認期限 {respondByLabel(booking.respondBy, today)}</p> : null}
                 >
                   {(nameId) =>
                     booking.status === "pending" ? (
@@ -535,13 +535,13 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
 
         {site && own.length ? (
           <div className="mt-5">
-            {siteCancel.error ? <p role="alert" className="mb-2 text-[0.8125rem] leading-normal font-bold text-danger">{siteCancel.error}</p> : null}
+            {siteCancel.error ? <p role="alert" className="mb-2 text-body   text-danger">{siteCancel.error}</p> : null}
             {siteCancellable ? (
               <button type="button" disabled={siteCancel.busy} aria-busy={siteCancel.busy || undefined} onClick={() => setAsking("siteCancel")} className={`${DANGER_BUTTON} mb-2 max-md:w-full`}>
                 {siteCancel.busy ? "中止しています…" : siteCancellationLabel}
               </button>
             ) : null}
-            <p className="text-[0.8125rem] leading-normal text-ink-soft">{hasOfficeBooking ? "開催中止を検討する場合は、NIHO事務局にご相談ください。" : SITE_SESSION_SUPPORT_TEXT}</p>
+            <p className="text-body  text-muted">{hasOfficeBooking ? "開催中止を検討する場合は、NIHO事務局にご相談ください。" : SITE_SESSION_SUPPORT_TEXT}</p>
           </div>
         ) : null}
         {contacts.length || cancellable ? (

@@ -21,8 +21,8 @@ function ProvidersProblem({ status }: { status: Exclude<ProvidersLoad["status"],
   if (status === "rejected") {
     return (
       <div role="alert" className="space-y-4">
-        <h1 className={`${HOST_HEADING} text-2xl`}>もう一度ログインしてください</h1>
-        <p className="text-ink-soft">NIHO との接続が終了しています。ほかの端末でログアウトした場合などに起こります。</p>
+        <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>もう一度ログインしてください</h1>
+        <p className="text-muted">NIHO との接続が終了しています。ほかの端末でログアウトした場合などに起こります。</p>
         <div className="flex flex-wrap gap-3">
           <HostLoginLink href={HOST_LOGIN_PATH} className={hostButtonClass("primary")}>{hostLoginLabel()}</HostLoginLink>
           <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form>
@@ -34,8 +34,8 @@ function ProvidersProblem({ status }: { status: Exclude<ProvidersLoad["status"],
   }
   return (
     <div role="alert" className="space-y-4">
-      <h1 className={`${HOST_HEADING} text-2xl`}>ホストの情報を読み込めませんでした</h1>
-      <p className="text-ink-soft">{config.hostAccountsEnabled ? "読み込めませんでした。" : "NIHO に接続できませんでした。"}時間をおいてもう一度お試しください。</p>
+      <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>ホストの情報を読み込めませんでした</h1>
+      <p className="text-muted">{config.hostAccountsEnabled ? "読み込めませんでした。" : "NIHO に接続できませんでした。"}時間をおいてもう一度お試しください。</p>
       <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>もう一度読み込む</a>
     </div>
   );

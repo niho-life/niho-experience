@@ -30,15 +30,15 @@ export function HostSettingsIndex({ providerId, role, articlesEnabled, standalon
     <div className="grid gap-6">
       {groups.map((group) => (
         <section key={group.label} aria-labelledby={`settings-index-${group.label}`}>
-          <h2 id={`settings-index-${group.label}`} className="mb-2.5 text-sm font-extrabold text-ink-soft">{group.label}</h2>
+          <h2 id={`settings-index-${group.label}`} className="mb-2.5 text-section  text-ink">{group.label}</h2>
           <ul className="grid gap-2.5 md:grid-cols-3">
             {group.items.map((item) => (
               <li key={item.label}>
                 <Link href={item.href} className="grid h-full min-h-[64px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl border border-line px-3 py-3 hover:bg-sand md:min-h-[108px] md:grid-cols-[minmax(0,1fr)_auto] md:content-start md:items-start md:gap-y-2 md:px-4">
                   <HostIcon name={item.icon} className="size-6 text-moss" />
                   <span className="min-w-0 md:col-span-2 md:row-start-2">
-                    <span className="block font-extrabold">{item.label}</span>
-                    <span className="block text-[0.78125rem] leading-normal text-muted">{item.description}</span>
+                    <span className="text-action block ">{item.label}</span>
+                    <span className="block text-action-sm  text-muted">{item.description}</span>
                   </span>
                   <span className="flex items-center justify-end gap-1 md:col-start-2 md:row-start-1">
                     {item.status ? <StatusPill status={item.status} /> : null}

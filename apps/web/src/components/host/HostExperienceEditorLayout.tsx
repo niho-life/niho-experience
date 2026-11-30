@@ -22,10 +22,10 @@ function EditorCard({ card, active, row, onOpen }: {
     <button type="button" aria-label={label} aria-current={active ? "true" : undefined} data-editor-card={card.item} onClick={() => onOpen(card.item)} className="absolute inset-0 z-[5] rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-moss" />
     <div className="grid min-w-0 flex-1 gap-1.5 [overflow-wrap:anywhere]">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <h3 className="text-[0.9375rem] font-semibold">{label}</h3>
-        {card.need ? <small className={`text-xs ${card.need === "required" ? "font-bold text-warn" : "text-muted"}`}>{card.need === "required" ? "公開に必要" : "任意"}</small> : null}
+        <h3 className="text-heading ">{label}</h3>
+        {card.need ? <small className={["text-caption", (` ${card.need === "required" ? " text-warn" : "text-muted"}`)].filter(Boolean).join(" ")}>{card.need === "required" ? "公開に必要" : "任意"}</small> : null}
       </div>
-      {card.empty ? <span className="text-sm font-semibold text-moss">＋ {card.empty}</span> : <div className="text-sm text-ink-soft">{card.summary}</div>}
+      {card.empty ? <span className="text-meta  text-moss">＋ {card.empty}</span> : <div className="text-body text-muted">{card.summary}</div>}
     </div>
     <HostIcon name="chevronRight" className="mt-1 size-4 shrink-0 text-muted" />
   </div>;
@@ -75,12 +75,12 @@ export function HostExperienceEditorLayout({ back, status, language, top, cards,
     <div className="relative min-w-0 lg:flex lg:min-h-0 lg:flex-col lg:border-r lg:border-line">
       <header className="flex min-h-14 min-w-0 items-center gap-1 bg-canvas px-2 sm:gap-2 sm:px-4 lg:min-h-[72px]">
         {back}
-        <h1 className="min-w-0 flex-1 text-[0.9375rem] font-bold leading-tight sm:text-lg">体験の編集</h1>
+        <h1 className="min-w-0 flex-1 text-title   ">体験の編集</h1>
         {status}
       </header>
       <nav ref={navRef} aria-label="このページの項目" className="sticky top-0 z-10 flex shrink-0 gap-3.5 overflow-x-auto border-b border-line bg-canvas px-3 [scrollbar-width:none] sm:gap-5 sm:px-5 lg:static">
         {EDITOR_SECTIONS.map(([id, label]) => <button key={id} type="button" aria-current={section === id ? "location" : undefined}
-          className={`inline-flex min-h-11 shrink-0 items-center gap-1 border-b-2 text-[0.8125rem] font-semibold sm:text-sm ${section === id ? "border-ink text-ink" : "border-transparent text-muted"}`}
+          className={["text-nav", (`inline-flex min-h-11 shrink-0 items-center gap-1 border-b-2    ${section === id ? "border-ink text-ink" : "border-transparent text-muted"}`)].filter(Boolean).join(" ")}
           onClick={() => jumpTo(id)}>
           {label}
           {marked.has(id) ? <span role="img" aria-label="確認が必要" className="size-1.5 rounded-full bg-warn" /> : null}
@@ -92,7 +92,7 @@ export function HostExperienceEditorLayout({ back, status, language, top, cards,
         {EDITOR_SECTIONS.map(([id, label]) => {
           const rows = id === "pricing" || id === "settings";
           return <section key={id} id={`editor-${id}`} data-editor-section={id} className="min-w-0 scroll-mt-14 space-y-2.5 lg:scroll-mt-3" aria-labelledby={`editor-heading-${id}`}>
-            <h2 id={`editor-heading-${id}`} className="text-lg font-bold">{label}</h2>
+            <h2 id={`editor-heading-${id}`} className="text-section ">{label}</h2>
             {id === "schedule" ? schedule : <div className={rows ? "divide-y divide-line rounded-2xl border border-line bg-canvas" : "grid gap-2.5"}>
               {cards.filter((card) => EDITOR_ITEMS[card.item].section === id).map((card) =>
                 <EditorCard key={card.item} card={card} active={active === card.item} row={rows} onOpen={onOpen} />)}
@@ -168,7 +168,7 @@ export function HostExperienceItemEditor({ item, dirty, busy, onClose, onSave, c
       className="m-0 h-auto max-h-none w-full max-w-none overflow-hidden border-0 bg-canvas p-0 text-ink backdrop:bg-ink/45 open:flex max-lg:fixed max-lg:inset-x-0 max-lg:top-auto max-lg:bottom-[var(--editor-keyboard,0px)] max-lg:max-h-[calc(var(--editor-viewport,100dvh)-1rem)] max-lg:rounded-t-[26px] max-lg:shadow-[0_-16px_48px_rgb(28_28_26/0.18)] max-lg:motion-safe:animate-[host-editor-sheet_180ms_ease-out] lg:relative lg:min-h-0 lg:self-stretch">
       {item ? <div className="flex min-h-0 w-full flex-col">
         <header className="flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-line px-4 sm:px-6">
-          <h2 ref={heading} tabIndex={-1} id={id} className="text-lg font-bold focus:outline-none">{EDITOR_ITEMS[item].label}</h2>
+          <h2 ref={heading} tabIndex={-1} id={id} className="text-section  focus:outline-none">{EDITOR_ITEMS[item].label}</h2>
           <button type="button" aria-label="編集を閉じる" disabled={busy} onClick={onClose} className={consoleButtonClass("ghost", "md", "size-11")}>×</button>
         </header>
         <div key={item} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 lg:px-8">

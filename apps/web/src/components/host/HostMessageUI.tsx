@@ -26,7 +26,7 @@ export function honorificName(name: string): string {
   return /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(name) ? `${name}さん` : `${name} さん`;
 }
 
-export function MessageAvatar({ person, name, className = "size-10 text-[0.9375rem]" }: { person?: HostConversationPerson | null; name?: string; className?: string }) {
+export function MessageAvatar({ person, name, className = "size-10 text-meta" }: { person?: HostConversationPerson | null; name?: string; className?: string }) {
   const displayName = person?.name || name || "?";
   const [failedPhoto, setFailedPhoto] = useState<string>();
   const photo = person?.photoUrl;
@@ -36,7 +36,7 @@ export function MessageAvatar({ person, name, className = "size-10 text-[0.9375r
     return <img src={photo} onError={() => setFailedPhoto(photo)} alt="" referrerPolicy="no-referrer" className={`shrink-0 rounded-full object-cover ${className}`.trim()} />;
   }
   return (
-    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full font-extrabold ${AVATAR_TONES[hashName(displayName) % AVATAR_TONES.length]} ${className}`.trim()}>
+    <span aria-hidden="true" className={["text-label", (`grid shrink-0 place-items-center rounded-full  ${AVATAR_TONES[hashName(displayName) % AVATAR_TONES.length]} ${className}`.trim())].filter(Boolean).join(" ")}>
       {initialOf(displayName)}
     </span>
   );
@@ -45,8 +45,8 @@ export function MessageAvatar({ person, name, className = "size-10 text-[0.9375r
 export function ConversationFaces({ guest, host, className = "" }: { guest: HostConversationPerson; host: HostConversationPerson | null; className?: string }) {
   return (
     <span aria-hidden="true" className={`flex shrink-0 items-center ${className}`.trim()}>
-      <MessageAvatar person={guest} className="size-10 text-[1rem] ring-[2.5px] ring-canvas" />
-      {host ? <MessageAvatar person={host} className="-ml-2.5 size-10 text-[1rem] ring-[2.5px] ring-canvas" /> : null}
+      <MessageAvatar person={guest} className="size-10 text-body ring-[2.5px] ring-canvas" />
+      {host ? <MessageAvatar person={host} className="-ml-2.5 size-10 text-body ring-[2.5px] ring-canvas" /> : null}
     </span>
   );
 }

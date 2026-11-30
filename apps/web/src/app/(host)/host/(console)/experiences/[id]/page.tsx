@@ -31,11 +31,11 @@ function EditorUnavailable({ backHref, pageNotice }: { backHref: string; pageNot
           <Link href={backHref} aria-label="体験へ戻る" className="grid size-10 shrink-0 place-items-center rounded-full bg-sand hover:bg-line max-md:hidden">
             <HostIcon name="chevronLeft" className="size-[18px]" />
           </Link>
-          <h1 className="font-sans text-[1.0625rem] leading-[1.3] font-extrabold tracking-normal md:text-[1.375rem]">体験の編集</h1>
+          <h1 className="font-sans text-title    ">体験の編集</h1>
         </div>
         <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
-          <p className="font-extrabold">この画面は準備中です</p>
-          <p className="mt-1 text-ink-soft">体験ページの原稿・写真・商品の編集と掲載の申請は、NIHO との接続ができしだいここから行えるようになります。</p>
+          <p className="text-body ">この画面は準備中です</p>
+          <p className="mt-1 text-muted">体験ページの原稿・写真・商品の編集と掲載の申請は、NIHO との接続ができしだいここから行えるようになります。</p>
         </section>
       </HostPageBody>
     </>

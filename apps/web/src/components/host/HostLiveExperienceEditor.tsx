@@ -419,7 +419,7 @@ export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, r
           {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
           <p role={error ? "alert" : undefined} className="rounded-xl bg-sand p-5">
             {error || "読み込み中…"}
-            {error ? <button type="button" onClick={retryLoad} className="ml-2 font-extrabold underline">読み込み直す</button> : null}
+            {error ? <button type="button" onClick={retryLoad} className="text-action ml-2  underline">読み込み直す</button> : null}
           </p>
         </HostPageBody>
       </>
@@ -431,25 +431,25 @@ export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, r
     const view = listing ? liveListingView(listing.listing, saved, siteUrl) : null;
     const reviewNote = listing ? hostListingReviewNote(listing.listing) : null;
     const resubmitting = listing?.listing?.status === "WITHDRAWN" || listing?.listing?.status === "PAUSED";
-    const reviewNotePanel = reviewNote ? <div className="rounded-xl bg-sand p-3 [overflow-wrap:anywhere]"><p className="font-bold">NIHOからの確認事項</p><p className="mt-1 whitespace-pre-wrap text-sm">{reviewNote}</p></div> : null;
+    const reviewNotePanel = reviewNote ? <div className="rounded-xl bg-sand p-3 [overflow-wrap:anywhere]"><p className="text-body ">NIHOからの確認事項</p><p className="mt-1 whitespace-pre-wrap text-body">{reviewNote}</p></div> : null;
     const withdraw = <button type="button" disabled={listingLocked} onClick={() => setConfirming("withdraw")} className={consoleButtonClass("secondary", "md", DISABLED)}>申請を取り下げる</button>;
     return <FieldSection title="掲載" status={listingState === "ready" && listing ? liveListingStatus(listing.listing) : null}>
-      {listingState === "loading" ? <p className="text-ink-soft">読み込み中…</p> : listingState === "error" || !listing || !view ? <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><p>{LISTING_TEXT.unreadable}</p><button type="button" disabled={listingBusy} onClick={() => { setListingState("loading"); void loadListing(); }} className={consoleButtonClass("secondary", "sm", DISABLED)}>読み込み直す</button></div> : <div className="flex flex-col gap-2.5">
+      {listingState === "loading" ? <p className="text-muted">読み込み中…</p> : listingState === "error" || !listing || !view ? <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1"><p>{LISTING_TEXT.unreadable}</p><button type="button" disabled={listingBusy} onClick={() => { setListingState("loading"); void loadListing(); }} className={consoleButtonClass("secondary", "sm", DISABLED)}>読み込み直す</button></div> : <div className="flex flex-col gap-2.5">
         <ListingSteps flow="legacy-review" status={view.kind === "request" ? "draft" : view.kind === "requested" ? "review" : view.kind === "active" ? "live" : "paused"} />
         {reviewNotePanel}
         {view.kind === "request" ? view.block === "language" ? <p>体験サイトに載せられるのは英語の体験ページだけです。</p> : <>
-          {view.block === null ? <p className="whitespace-pre-wrap rounded-xl bg-sand p-3 text-sm [overflow-wrap:anywhere]">{listing.consent.text}</p> : null}
-          {view.block === null && saved.status !== "PUBLISHED" ? <p className="text-xs text-muted">申請すると、保存済みの内容で体験ページを公開します。</p> : null}
+          {view.block === null ? <p className="whitespace-pre-wrap rounded-xl bg-sand p-3 text-body [overflow-wrap:anywhere]">{listing.consent.text}</p> : null}
+          {view.block === null && saved.status !== "PUBLISHED" ? <p className="text-meta text-muted">申請すると、保存済みの内容で体験ページを公開します。</p> : null}
           <div className="flex flex-wrap items-center gap-2"><button type="button" disabled={listingLocked || view.block !== null} aria-describedby={view.block ? "live-listing-why" : undefined} onClick={() => void requestListing()} className={consoleButtonClass("primary", "md", DISABLED)}>{listingBusy ? "申請しています…" : resubmitting ? "同意して再申請" : "同意して掲載を申請"}</button>{view.withdrawable ? withdraw : null}</div>
-          {view.block === "blockers" ? <p id="live-listing-why" className="text-xs text-muted">下の「公開前に確認が必要です」の項目を直すと申請できます。</p> : null}
+          {view.block === "blockers" ? <p id="live-listing-why" className="text-meta text-muted">下の「公開前に確認が必要です」の項目を直すと申請できます。</p> : null}
         </> : null}
         {view.kind === "requested" ? <><p>NIHO が確認しています。</p><div>{withdraw}</div></> : null}
         {view.kind === "active" ? <div className="flex flex-wrap items-center gap-2">{view.href ? <a href={view.href} target="_blank" rel="noopener noreferrer" className={consoleButtonClass("secondary")}>体験サイトで見る</a> : null}<button type="button" disabled={listingLocked} onClick={() => setConfirming("stop")} className={consoleButtonClass("secondary", "md", DISABLED)}>掲載を止める</button></div> : null}
-        {view.kind === "paused" ? <><p>{reviewNote ? "確認事項を直して保存したあと、同意して再申請してください。審査が終わるまで掲載は停止中です。" : "保存済みの内容を再審査に出せます。審査が終わるまで掲載は停止中です。"}</p><p className="whitespace-pre-wrap rounded-xl bg-sand p-3 text-sm [overflow-wrap:anywhere]">{listing.consent.text}</p><div className="flex flex-wrap items-center gap-2"><button type="button" disabled={listingLocked} onClick={() => void requestListing()} className={consoleButtonClass("primary", "md", DISABLED)}>{listingBusy ? "再申請しています…" : "同意して再申請"}</button>{withdraw}</div></> : null}
+        {view.kind === "paused" ? <><p>{reviewNote ? "確認事項を直して保存したあと、同意して再申請してください。審査が終わるまで掲載は停止中です。" : "保存済みの内容を再審査に出せます。審査が終わるまで掲載は停止中です。"}</p><p className="whitespace-pre-wrap rounded-xl bg-sand p-3 text-body [overflow-wrap:anywhere]">{listing.consent.text}</p><div className="flex flex-wrap items-center gap-2"><button type="button" disabled={listingLocked} onClick={() => void requestListing()} className={consoleButtonClass("primary", "md", DISABLED)}>{listingBusy ? "再申請しています…" : "同意して再申請"}</button>{withdraw}</div></> : null}
       </div>}
-      {reviewLine ? <p className="mt-3 border-t border-line pt-3 text-sm">{reviewLine.text}{reviewLine.link ? <> <a href={`${settingsHref}#settings-provider`} className="font-bold text-moss underline underline-offset-4">{reviewLine.link}</a></> : null}</p> : null}
-      {dirty || latest ? <p className="mt-2 text-xs text-muted">保存前の変更があるあいだは、申請・取り下げ・停止はできません。</p> : null}
-      {listingMessage ? <p role={listingMessage.tone === "error" ? "alert" : "status"} className={`mt-3 rounded-xl p-3 text-sm ${listingMessage.tone === "error" ? "bg-danger-pale text-danger" : "bg-leaf-pale text-moss"}`}>{listingMessage.text}{listingUncertain ? <button type="button" disabled={listingBusy} onClick={() => void checkListing()} className="ml-2 font-extrabold underline">最新の状態を確認</button> : null}</p> : null}
+      {reviewLine ? <p className="mt-3 border-t border-line pt-3 text-body">{reviewLine.text}{reviewLine.link ? <> <a href={`${settingsHref}#settings-provider`} className="text-action  text-moss underline underline-offset-4">{reviewLine.link}</a></> : null}</p> : null}
+      {dirty || latest ? <p className="mt-2 text-meta text-muted">保存前の変更があるあいだは、申請・取り下げ・停止はできません。</p> : null}
+      {listingMessage ? <p role={listingMessage.tone === "error" ? "alert" : "status"} className={["text-body", (`mt-3 rounded-xl p-3  ${listingMessage.tone === "error" ? "bg-danger-pale text-danger" : "bg-leaf-pale text-moss"}`)].filter(Boolean).join(" ")}>{listingMessage.text}{listingUncertain ? <button type="button" disabled={listingBusy} onClick={() => void checkListing()} className="text-action ml-2  underline">最新の状態を確認</button> : null}</p> : null}
     </FieldSection>;
   };
   // プレビュー shows what NIHO has saved: it waits while a save or a reconcile is under way, and says so when changes are not saved yet.
@@ -467,9 +467,9 @@ export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, r
   const setLanguage = (language: ExperienceProviderPageDetail["language"]) => { setDraft((current) => current ? { ...current, language } : current); if (language !== "JA") setTab("ja"); };
   /** 集合場所: the page's own meeting point (NIHO keeps it apart from the page) and, from the page's photos, the 外観写真. */
   const meetingPanel = <EditorPanel id="editor-meeting" title="集合場所">
-    {meetingState === "loading" ? <p className="text-ink-soft">読み込み中…</p> : meetingState === "error" || !meeting ? <p>集合場所を読めませんでした。</p> : <>
-      <fieldset className="flex flex-col gap-1.5 pb-3"><legend className="sr-only">集合場所の決め方</legend>{([["INHERIT", "ホストの既定を使う"], ["OVERRIDE", "この体験だけ別の場所にする"]] as const).map(([mode, label]) => <label key={mode} className="inline-flex min-h-8 items-center gap-2.5 font-bold"><input type="radio" name="live-meeting-mode" value={mode} checked={meeting.mode === mode} onChange={() => setMeeting({ ...meeting, mode })} className="size-4 shrink-0 accent-moss" />{label}</label>)}</fieldset>
-      {meeting.mode === "INHERIT" ? <>{meetingDefaults ? <MeetingPointSummary value={meetingDefaults} /> : <p className="text-ink-soft">保存すると、ホストの既定の集合案内を使います。</p>}<p className="border-t border-line pt-3 text-xs text-muted">既定は <a href={`${settingsHref}#settings-meeting`} className="font-bold text-moss underline underline-offset-4">設定 › 既定の集合案内</a> で直せます。</p></> : <MeetingPointFields idPrefix="live-meeting" value={meeting.fields} onChange={(fields) => setMeeting({ ...meeting, fields })} />}
+    {meetingState === "loading" ? <p className="text-muted">読み込み中…</p> : meetingState === "error" || !meeting ? <p>集合場所を読めませんでした。</p> : <>
+      <fieldset className="flex flex-col gap-1.5 pb-3"><legend className="sr-only">集合場所の決め方</legend>{([["INHERIT", "ホストの既定を使う"], ["OVERRIDE", "この体験だけ別の場所にする"]] as const).map(([mode, label]) => <label key={mode} className="text-label inline-flex min-h-8 items-center gap-2.5 "><input type="radio" name="live-meeting-mode" value={mode} checked={meeting.mode === mode} onChange={() => setMeeting({ ...meeting, mode })} className="size-4 shrink-0 accent-moss" />{label}</label>)}</fieldset>
+      {meeting.mode === "INHERIT" ? <>{meetingDefaults ? <MeetingPointSummary value={meetingDefaults} /> : <p className="text-muted">保存すると、ホストの既定の集合案内を使います。</p>}<p className="border-t border-line pt-3 text-meta text-muted">既定は <a href={`${settingsHref}#settings-meeting`} className="text-action  text-moss underline underline-offset-4">設定 › 既定の集合案内</a> で直せます。</p></> : <MeetingPointFields idPrefix="live-meeting" value={meeting.fields} onChange={(fields) => setMeeting({ ...meeting, fields })} />}
     </>}
     <LiveExteriorPhoto photos={draft.photos} value={draft.content.meetingPoint.exteriorPhotoObjectKey} onChange={(exteriorPhotoObjectKey) => editContent({ meetingPoint: { ...draft.content.meetingPoint, exteriorPhotoObjectKey } })} />
   </EditorPanel>;
@@ -479,20 +479,20 @@ export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, r
     {/* PC: ‹, the title and プレビュー in one row. Phones: the title on its own; ‹ and プレビュー are in the header above. */}
     <div className="mb-3 flex items-center gap-3 md:mb-[18px]">
       <Link href={backHref} aria-label="体験へ戻る" className="grid size-10 shrink-0 place-items-center rounded-full bg-sand hover:bg-line max-md:hidden"><HostIcon name="chevronLeft" className="size-[18px]" /></Link>
-      <input aria-label="題名" required maxLength={95} placeholder="題名" disabled={fieldsLocked} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} className="-ml-2 min-w-0 flex-1 rounded-[10px] border border-transparent bg-transparent px-2 py-1 text-[1.0625rem] leading-[1.3] font-extrabold text-ink placeholder:text-muted hover:bg-sand focus:border-line-strong focus:bg-canvas disabled:opacity-70 md:ml-0 md:px-2.5 md:py-1.5 md:text-[1.375rem]" />
+      <input aria-label="題名" required maxLength={95} placeholder="題名" disabled={fieldsLocked} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} className="-ml-2 min-w-0 flex-1 rounded-[10px] border border-transparent bg-transparent px-2 py-1 text-body   text-ink placeholder:text-muted hover:bg-sand focus:border-line-strong focus:bg-canvas disabled:opacity-70 md:ml-0 md:px-2.5 md:py-1.5 " />
       <div className="shrink-0 max-md:hidden">{previewButton("md")}</div>
     </div>
-    {dirty ? <p className="mb-3 text-[0.8125rem] text-ink-soft">プレビューには保存した内容が出ます。保存すると反映されます。</p> : null}
-    {error ? <div role="alert" className="mb-3 rounded-xl bg-danger-pale p-4 text-danger">{error}{stale || uncertain ? <button type="button" disabled={busy} onClick={() => void reconcile()} className="ml-2 font-extrabold underline">最新の保存内容を読む</button> : null}</div> : null}
+    {dirty ? <p className="mb-3 text-body text-muted">プレビューには保存した内容が出ます。保存すると反映されます。</p> : null}
+    {error ? <div role="alert" className="mb-3 rounded-xl bg-danger-pale p-4 text-danger">{error}{stale || uncertain ? <button type="button" disabled={busy} onClick={() => void reconcile()} className="text-action ml-2  underline">最新の保存内容を読む</button> : null}</div> : null}
     {notice ? <p role="status" className="mb-3 rounded-xl bg-leaf-pale p-4 text-moss">{notice}</p> : null}
     {latest && mergePreview ? <>
       {uncertainOfferIds.length ? <section className="mb-3 rounded-xl border border-warn bg-warn-pale p-4" aria-labelledby="uncertain-offers-title">
-        <h2 id="uncertain-offers-title" className="font-extrabold">新規商品の保存結果を確認</h2>
-        <p className="mt-1 text-sm">保存応答が失われました。最新の内容にある同じ商品を選ぶと、サーバーが発行したIDへ結び付けます。見当たらないことを確認した場合だけ「再送する」を選んでください。</p>
+        <h2 id="uncertain-offers-title" className="text-section ">新規商品の保存結果を確認</h2>
+        <p className="mt-1 text-body">保存応答が失われました。最新の内容にある同じ商品を選ぶと、サーバーが発行したIDへ結び付けます。見当たらないことを確認した場合だけ「再送する」を選んでください。</p>
         <div className="mt-3 grid gap-3">{uncertainOfferIds.map((id) => {
           const pending = draft.offers.find((offer) => offer.id === id);
           const selected = uncertainOfferResolution[id] ?? "";
-          return <label key={id} className="grid gap-1 text-sm font-bold">{`保存結果が不明な商品: ${pending?.name || "商品名未設定"}（¥${(pending?.priceYen ?? 0).toLocaleString("ja-JP")}）`}
+          return <label key={id} className="grid gap-1 text-label ">{`保存結果が不明な商品: ${pending?.name || "商品名未設定"}（¥${(pending?.priceYen ?? 0).toLocaleString("ja-JP")}）`}
             <select aria-label={`${pending?.name || "新規商品"}の保存結果`} value={selected} onChange={(event) => setUncertainOfferResolution((current) => ({ ...current, [id]: event.target.value }))} className="min-h-10 w-full rounded-lg border border-line bg-canvas px-3 py-2">
               <option value="">最新の内容を確認して選択</option>
               {uncertainOfferCandidates.map((candidate) => <option key={candidate.id} value={candidate.id} disabled={Object.entries(uncertainOfferResolution).some(([otherId, value]) => otherId !== id && value === candidate.id)}>{candidate.name || "商品名未設定"}（¥{candidate.priceYen.toLocaleString("ja-JP")}）</option>)}
@@ -501,7 +501,7 @@ export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, r
           </label>;
         })}</div>
       </section> : null}
-      <section className="mb-3 rounded-xl border border-warn bg-warn-pale p-4"><h2 className="font-extrabold">最新の保存内容と照合</h2><p className="mt-1 text-sm">自分の入力と、ほかの人が保存した内容を項目ごとに比較しました。</p>{conflicts.length ? <><p className="mt-2 text-sm font-extrabold">同じ項目が変更されています</p><ul className="mt-1 list-disc pl-5 text-sm">{conflicts.map((item) => <li key={item.path} className="mb-3"><strong>{item.label}</strong><dl className="mt-1 grid gap-1"><div><dt className="font-bold">自分の入力</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{conflictValueText(item.local)}</dd></div><div><dt className="font-bold">最新の内容</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{conflictValueText(item.remote)}</dd></div></dl></li>)}</ul><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={!canResolveUncertainOfferCreates()} className={consoleButtonClass("primary", "sm", DISABLED)} onClick={() => applyMerge("local")}>競合項目は自分の入力を残す</button><button type="button" disabled={!canResolveUncertainOfferCreates()} className={consoleButtonClass("secondary", "sm", DISABLED)} onClick={() => applyMerge("remote")}>競合項目は最新を残す</button></div></> : <button type="button" disabled={!canResolveUncertainOfferCreates()} className={`${consoleButtonClass("primary", "sm", DISABLED)} mt-3`} onClick={() => applyMerge("local")}>両方の変更を統合する</button>}</section>
+      <section className="mb-3 rounded-xl border border-warn bg-warn-pale p-4"><h2 className="text-section ">最新の保存内容と照合</h2><p className="mt-1 text-body">自分の入力と、ほかの人が保存した内容を項目ごとに比較しました。</p>{conflicts.length ? <><p className="mt-2 text-body ">同じ項目が変更されています</p><ul className="mt-1 list-disc pl-5 text-body">{conflicts.map((item) => <li key={item.path} className="mb-3"><strong>{item.label}</strong><dl className="mt-1 grid gap-1"><div><dt className="text-label ">自分の入力</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{conflictValueText(item.local)}</dd></div><div><dt className="text-label ">最新の内容</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{conflictValueText(item.remote)}</dd></div></dl></li>)}</ul><div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={!canResolveUncertainOfferCreates()} className={consoleButtonClass("primary", "sm", DISABLED)} onClick={() => applyMerge("local")}>競合項目は自分の入力を残す</button><button type="button" disabled={!canResolveUncertainOfferCreates()} className={consoleButtonClass("secondary", "sm", DISABLED)} onClick={() => applyMerge("remote")}>競合項目は最新を残す</button></div></> : <button type="button" disabled={!canResolveUncertainOfferCreates()} className={`${consoleButtonClass("primary", "sm", DISABLED)} mt-3`} onClick={() => applyMerge("local")}>両方の変更を統合する</button>}</section>
     </> : null}
     {writtenJapanese ? <EditorLanguageTabs tab={activeTab} onTab={setTab} englishPill={englishStatus && englishStatus !== "complete" ? LIVE_ENGLISH_STATUS[englishStatus] : null} englishLabel={LIVE_ENGLISH_TAB_LABEL} /> : null}
     <div id={writtenJapanese ? EDITOR_TAB_PANEL_ID : undefined} role={writtenJapanese ? "tabpanel" : undefined} aria-labelledby={writtenJapanese ? editorTabId(activeTab) : undefined} className="@container">
@@ -521,8 +521,8 @@ export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, r
         </div>
       </div>
     </div>
-    {draft.publishBlockers.length ? <div className="mt-4 rounded-xl bg-warn-pale p-3 text-sm"><p className="font-extrabold">公開前に確認が必要です</p><ul className="mt-1 list-disc pl-5">{draft.publishBlockers.map((blocker) => <li key={blocker}>{publishBlockerText(blocker)}</li>)}</ul></div> : null}
-    <div className="mt-4 rounded-xl bg-sand p-3 text-sm text-ink-soft"><p>通常の原稿・開催条件はオーナーとスタッフ（担当：すべての体験）が更新できます。体験サイトへの初回掲載、販売者としての同意と売上受取はオーナーが行います。</p>{owner ? null : <><p className="mt-1">体験サイトへの掲載の申請はオーナーが行います。</p><p className="mt-1">掲載中の体験は、保存すると NIHO が確認するまで体験サイトから外れます。</p></>}</div>
+    {draft.publishBlockers.length ? <div className="mt-4 rounded-xl bg-warn-pale p-3 text-body"><p className="text-body ">公開前に確認が必要です</p><ul className="mt-1 list-disc pl-5">{draft.publishBlockers.map((blocker) => <li key={blocker}>{publishBlockerText(blocker)}</li>)}</ul></div> : null}
+    <div className="mt-4 rounded-xl bg-sand p-3 text-body text-muted"><p>通常の原稿・開催条件はオーナーとスタッフ（担当：すべての体験）が更新できます。体験サイトへの初回掲載、販売者としての同意と売上受取はオーナーが行います。</p>{owner ? null : <><p className="mt-1">体験サイトへの掲載の申請はオーナーが行います。</p><p className="mt-1">掲載中の体験は、保存すると NIHO が確認するまで体験サイトから外れます。</p></>}</div>
     {/* The owner's way to the experience site is 掲載 at the top: no 公開する beside 保存. */}
     {owner ? null : <div className="mt-4 flex justify-end"><button type="button" disabled={busy || dirty || Boolean(latest) || uncertain || draft.status === "PUBLISHED"} onClick={() => void publish()} className={consoleButtonClass("secondary")}>公開する</button></div>}
     <SaveBar dirty={dirty} saving={saving} saved={flash && !dirty} disabled={busy || listingBusy || Boolean(latest) || uncertain || listingUncertain} onSave={requestSave} />

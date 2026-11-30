@@ -31,11 +31,11 @@ export function HostStandaloneTranslateSetting({ providerId, initialEnabled }: {
   return (
     <div className="flex min-h-[76px] items-center gap-4 px-2 py-3">
       <div className="min-w-0 flex-1">
-        <p className="font-extrabold">予約なしで同時通訳を使う</p>
-        <p id={descriptionId} className="text-[0.78125rem] leading-normal text-muted">
+        <p className="text-body ">予約なしで同時通訳を使う</p>
+        <p id={descriptionId} className="text-meta  text-muted">
           2人のNIHOアプリをつないで、日英の対面通訳を始められます。オンにすると、予約に「通訳」が出ます。
         </p>
-        <p role={notice?.tone === "error" ? "alert" : "status"} className={notice ? `mt-1 text-xs ${notice.tone === "error" ? "text-danger" : "text-ink-soft"}` : "sr-only"}>
+        <p role={notice?.tone === "error" ? "alert" : "status"} className={["text-meta", (notice ? `mt-1  ${notice.tone === "error" ? "text-danger" : "text-muted"}` : "sr-only")].filter(Boolean).join(" ")}>
           {notice?.message ?? ""}
         </p>
       </div>

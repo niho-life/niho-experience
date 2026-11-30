@@ -63,29 +63,29 @@ export function HostIndependentSalesSection({ product, busy, dirty, accepted, on
   const action = independentSalesAction(product);
   if (action === "resume") {
     return <section className={`${HOST_SURFACE} space-y-3 p-4 md:p-5`} aria-labelledby="independent-sales-resume-title">
-      <h2 id="independent-sales-resume-title" className="font-extrabold">独立 10% への切り替えが途中です</h2>
-      <p className="text-sm text-ink-soft">旧決済の照合が終わっていません。新しい予約は、終わるまで受け付けられません。</p>
+      <h2 id="independent-sales-resume-title" className="text-section ">独立 10% への切り替えが途中です</h2>
+      <p className="text-body text-muted">旧決済の照合が終わっていません。新しい予約は、終わるまで受け付けられません。</p>
       <button type="button" disabled={busy} className={consoleButtonClass("primary")} onClick={onChoose}>旧決済の照合を再開</button>
     </section>;
   }
   return <>
     {isIndependentSalesPlan(product) ? <section className={`${HOST_SURFACE} space-y-2 p-4 md:p-5`} aria-labelledby="independent-sales-current-title">
-      <h2 id="independent-sales-current-title" className="font-extrabold">独立 10%（自分の Stripe で販売）</h2>
-      <p className="text-sm text-ink-soft">販売者はあなた（{offer.sellerName}）です。旅行者の代金は、あなたの Stripe アカウントで直接受け取ります（版 {product.salesPlan!.current.revision}）。</p>
+      <h2 id="independent-sales-current-title" className="text-section ">独立 10%（自分の Stripe で販売）</h2>
+      <p className="text-body text-muted">販売者はあなた（{offer.sellerName}）です。旅行者の代金は、あなたの Stripe アカウントで直接受け取ります（版 {product.salesPlan!.current.revision}）。</p>
     </section> : null}
     {action !== null ? <section className={`${HOST_SURFACE} space-y-3 p-4 md:p-5`} aria-labelledby="independent-sales-title">
-      <h2 id="independent-sales-title" className="font-extrabold">独立 10%（自分の Stripe で販売）</h2>
-      {action === "switch" ? <p className="text-sm text-ink-soft">{offer.twoPlanMode
+      <h2 id="independent-sales-title" className="text-section ">独立 10%（自分の Stripe で販売）</h2>
+      {action === "switch" ? <p className="text-body text-muted">{offer.twoPlanMode
         ? "現在のプランの新規受付を止め、開いている旧決済を照合してから切り替えます。過去の予約と決済記録は元の条件のまま残ります。"
         : "いまは「サポート 15%（NIHO が代金を受け取る）」です。受付中でも切り替えられます。切り替え前に受けた予約は、今までどおり受取口座へ送金されます。"}</p> : null}
-      <ul className="list-disc space-y-1 pl-5 text-sm">
+      <ul className="list-disc space-y-1 pl-5 text-body">
         <li>販売者はあなた（{offer.sellerName}）です。</li>
         <li>代金は、あなたの Stripe アカウントで直接受け取ります。</li>
         <li>料率は10%です（決済手数料こみ。NIHO が補います）。</li>
         <li>返金・異議申立ての損失は、あなたの負担です。</li>
       </ul>
-      {product.bookingOpen === true && action !== "choose" ? <p className="rounded-xl bg-amber-50 p-3 text-sm font-bold text-amber-950">販売プランを変える前に、この画面の「予約受付を止める」で受付を停止してください。切替後は新しい条件を確認して、明示的に受付を再開します。</p> : null}
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href={offer.twoPlanMode ? "/host/terms/sales/independent" : "/host/terms"} target="_blank" rel="noreferrer">販売条件</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
+      {product.bookingOpen === true && action !== "choose" ? <p className="rounded-xl bg-amber-50 p-3 text-body  text-amber-950">販売プランを変える前に、この画面の「予約受付を止める」で受付を停止してください。切替後は新しい条件を確認して、明示的に受付を再開します。</p> : null}
+      <label className="flex items-start gap-2 text-label"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href={offer.twoPlanMode ? "/host/terms/sales/independent" : "/host/terms"} target="_blank" rel="noreferrer">販売条件</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
       <button type="button" disabled={busy || dirty || !accepted || (product.bookingOpen === true && action !== "choose")} className={consoleButtonClass("primary")} onClick={onChoose}>{retrying ? "同じ操作の結果を確認" : action === "switch" ? "独立 10% に切り替える" : action === "reconsent" ? "新しい条件に同意する" : "独立 10% で売る"}</button>
     </section> : null}
   </>;

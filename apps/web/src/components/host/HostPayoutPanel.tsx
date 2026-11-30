@@ -95,7 +95,7 @@ export function HostPayoutPanel({
     <FieldSection id="settings-payout" title="売上受取口座" status={view.status}>
       <FieldRow label="Stripe" labelId={stripeLabel}>
         <div role="group" aria-labelledby={stripeLabel} className="flex min-h-10 flex-wrap items-center gap-x-2.5 gap-y-2">
-          <span className={view.status ? "" : "text-ink-soft"}>{view.text}</span>
+          <span className={view.status ? "" : "text-ink"}>{view.text}</span>
           {view.dashboard ? (
             <HostStripeLogin
               providerId={preview ? null : providerId}
@@ -134,7 +134,7 @@ export function HostPayoutPanel({
                 </option>
               ))}
             </select>
-            <label className="flex items-start gap-2.5 text-[0.8125rem] leading-relaxed text-ink-soft">
+            <label className="flex items-start gap-2.5 text-label  text-ink">
               <input type="checkbox" checked={agreed} disabled={busy} onChange={(event) => setAgreed(event.currentTarget.checked)} className="mt-0.5 size-5 shrink-0 accent-moss" />
               <span>{shareable.reuseConsent.text}</span>
             </label>

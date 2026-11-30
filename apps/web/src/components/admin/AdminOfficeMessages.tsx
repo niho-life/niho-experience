@@ -63,28 +63,28 @@ export function AdminOfficeMessages({ initial }: { initial: readonly OfficeThrea
 
   return <section className={`${HOST_SURFACE} grid gap-3 p-4`} aria-labelledby="office-messages-title">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 id="office-messages-title" className="font-extrabold">NIHOサポートへの問い合わせ（{threads.length}）</h2>
+      <h2 id="office-messages-title" className="text-section ">NIHOサポートへの問い合わせ（{threads.length}）</h2>
       <button type="button" className={consoleButtonClass("secondary")} disabled={busy} onClick={() => void run(refresh, "問い合わせ一覧を読み込めませんでした。")}>更新</button>
     </div>
-    {threads.length === 0 ? <p className="text-sm text-muted">返信が必要な問い合わせはありません。</p> :
-      <ul className="divide-y divide-line text-sm">{threads.map((item) => <li key={item.threadId} className="py-2">
-        <button type="button" className="text-left font-bold underline underline-offset-2" disabled={busy || retry} onClick={() => void run(async () => {
+    {threads.length === 0 ? <p className="text-body text-muted">返信が必要な問い合わせはありません。</p> :
+      <ul className="divide-y divide-line text-body">{threads.map((item) => <li key={item.threadId} className="py-2">
+        <button type="button" className="text-action text-left  underline underline-offset-2" disabled={busy || retry} onClick={() => void run(async () => {
           await openThread(item.threadId);
           setMessage("");
         }, "問い合わせを読み込めませんでした。")}>{item.productTitle ?? "体験"} · {item.guestName || "旅行者"} · {item.kind === "BOOKING" ? "予約後" : "予約前"}</button>
       </li>)}</ul>}
     {thread ? <form className="grid gap-3 border-t border-line pt-3" onSubmit={(event) => { event.preventDefault(); void send(); }}>
-      <h3 className="text-sm font-bold">{thread.productTitle ?? "体験"} · {thread.guestName || "旅行者"}</h3>
-      {thread.publicBookingId ? <p className="break-all text-xs text-muted">予約番号 {thread.publicBookingId}</p> : null}
-      <ol className="grid gap-2 text-sm">{thread.messages.map((entry) => <li key={entry.id} className="rounded border border-line p-2">
-        <span className="font-bold">{entry.author === "SUPPORT" ? "NIHO事務局" : "旅行者"}</span>
+      <h3 className="text-heading ">{thread.productTitle ?? "体験"} · {thread.guestName || "旅行者"}</h3>
+      {thread.publicBookingId ? <p className="break-all text-meta text-muted">予約番号 {thread.publicBookingId}</p> : null}
+      <ol className="grid gap-2 text-body">{thread.messages.map((entry) => <li key={entry.id} className="rounded border border-line p-2">
+        <span className="text-label ">{entry.author === "SUPPORT" ? "NIHO事務局" : "旅行者"}</span>
         <p className="whitespace-pre-wrap break-words">{entry.body}</p>
       </li>)}</ol>
-      <label className="grid gap-1 text-sm font-bold">返信
-        <textarea className="rounded border border-line p-2 font-normal" rows={3} maxLength={4000} value={message} disabled={busy || retry} onChange={(event) => setMessage(event.currentTarget.value)} />
+      <label className="grid gap-1 text-label ">返信
+        <textarea className="text-body rounded border border-line p-2 " rows={3} maxLength={4000} value={message} disabled={busy || retry} onChange={(event) => setMessage(event.currentTarget.value)} />
       </label>
       <button type="submit" className={`${consoleButtonClass("primary")} justify-self-start`} disabled={busy || !message.trim()}>{retry ? "同じ返信を再試行" : "NIHO事務局から返信"}</button>
     </form> : null}
-    {notice ? <p role="status" className="text-sm">{notice}</p> : null}
+    {notice ? <p role="status" className="text-body">{notice}</p> : null}
   </section>;
 }

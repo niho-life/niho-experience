@@ -14,13 +14,13 @@ export function AdminSignedInNotice({ load, nihoTitle }: { load: Extract<AdminHt
   return (
     <div className="mx-auto max-w-2xl px-4 py-12">
       <section className={`${HOST_SURFACE} p-6`}>
-        <p className="text-xs font-extrabold tracking-[0.08em] text-moss">{niho ? "NIHO 接続済み" : "Google でログイン済み"}</p>
-        <h1 className="mt-2 font-display text-2xl font-medium">{niho ? nihoTitle : "NIHO の予約支援は使いません"}</h1>
+        <p className="text-meta   text-moss">{niho ? "NIHO 接続済み" : "Google でログイン済み"}</p>
+        <h1 className="mt-2 font-display text-title ">{niho ? nihoTitle : "NIHO の予約支援は使いません"}</h1>
         <dl className="mt-5 grid gap-3 rounded-xl bg-sand/55 p-4 sm:grid-cols-2">
-          <div><dt className="text-xs font-extrabold text-muted">確認済み管理者</dt><dd className="mt-1 break-all font-bold">{actorName}</dd></div>
-          <div><dt className="text-xs font-extrabold text-muted">{niho ? "接続期限" : "ログインの期限"}</dt><dd className="mt-1 font-bold">{expires} JST</dd></div>
+          <div><dt className="text-label  text-muted">確認済み管理者</dt><dd className="text-meta mt-1 break-all ">{actorName}</dd></div>
+          <div><dt className="text-label  text-muted">{niho ? "接続期限" : "ログインの期限"}</dt><dd className="text-meta mt-1 ">{expires} JST</dd></div>
         </dl>
-        <p className="mt-5 text-ink-soft">
+        <p className="mt-5 text-muted">
           {niho
             ? "管理者認証だけが接続されています。予約・通知の読取flagはOFFです。NIHO側の配備と受入後に有効化します。"
             : "このログインでは NIHO の予約支援・通知・運営の API を使いません。予約・掲載先・体験の停止は、メニューから開いてください。"}

@@ -20,21 +20,21 @@ const NOT_MADE: Parameters<typeof StatusPill>[0]["status"] = { label: "未作成
 function NotMade({ ja }: { ja: string }) {
   return (
     <div>
-      <p className="text-[0.8125rem] font-extrabold text-warn">英語はまだありません</p>
-      <p lang="ja" className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">日本語: {ja}</p>
+      <p className="text-body  text-warn">英語はまだありません</p>
+      <p lang="ja" className="mt-0.5 text-meta text-muted [overflow-wrap:anywhere]">日本語: {ja}</p>
     </div>
   );
 }
 
 /** NIHO's English where it has one, otherwise the gap with the Japanese; a blank Japanese has nothing to translate. */
 function EnglishText({ pair }: { pair: LivePair }) {
-  if (pair.en?.trim()) return <p lang="en" className="whitespace-pre-wrap text-[0.875rem] leading-relaxed [overflow-wrap:anywhere]">{pair.en}</p>;
+  if (pair.en?.trim()) return <p lang="en" className="whitespace-pre-wrap text-body  [overflow-wrap:anywhere]">{pair.en}</p>;
   if (pair.ja.trim()) return <NotMade ja={pair.ja} />;
-  return <p className="text-[0.8125rem] text-muted">日本語がまだありません</p>;
+  return <p className="text-body text-muted">日本語がまだありません</p>;
 }
 
 function EnglishList({ items }: { items: readonly LivePair[] }) {
-  if (!items.length) return <p className="text-[0.8125rem] text-muted">日本語がまだありません</p>;
+  if (!items.length) return <p className="text-body text-muted">日本語がまだありません</p>;
   return (
     <ul className="flex flex-col gap-2">
       {items.map((pair, index) => <li key={index} className="rounded-[10px] bg-sand px-3 py-2"><EnglishText pair={pair} /></li>)}
@@ -71,7 +71,7 @@ export function LiveEnglishPanels({ english }: { english: LiveEnglish }) {
           <ol>
             {english.timeline.map((step, index) => (
               <li key={index} className="flex items-start gap-3 border-t border-line py-3 first:border-t-0 first:pt-0 last:pb-0">
-                <span className="w-[72px] shrink-0 pt-0.5 text-[0.875rem] font-extrabold tabular-nums md:w-[84px]">{step.time || "—"}</span>
+                <span className="w-[72px] shrink-0 pt-0.5 text-meta  tabular-nums md:w-[84px]">{step.time || "—"}</span>
                 <div className="flex min-w-0 flex-1 flex-col gap-1.5">
                   <EnglishText pair={step.title} />
                   {step.text.ja.trim() || step.text.en ? <EnglishText pair={step.text} /> : null}
@@ -79,7 +79,7 @@ export function LiveEnglishPanels({ english }: { english: LiveEnglish }) {
               </li>
             ))}
           </ol>
-        ) : <p className="text-[0.8125rem] text-muted">日本語がまだありません</p>}
+        ) : <p className="text-body text-muted">日本語がまだありません</p>}
       </Panel>
       <Panel id="editor-english-know" title="注意事項" english={english} field="knowBeforeYouGo"><EnglishList items={english.knowBeforeYouGo} /></Panel>
     </>
@@ -111,12 +111,12 @@ export function LiveEnglishState({ load, savedAsEnglish, unsaved, busy, onReload
   return (
     <section aria-labelledby={HEADING_ID} aria-busy={load.kind === "loading" || undefined} className={`${HOST_SURFACE} mb-3.5 p-4 md:mb-[18px] md:px-5 md:py-[18px]`}>
       <div className="mb-2 flex min-h-[30px] flex-wrap items-center justify-between gap-2.5">
-        <h2 id={HEADING_ID} tabIndex={-1} className="font-sans text-[0.78125rem] leading-normal font-bold tracking-normal text-ink-soft focus:outline-none">英語の状態</h2>
+        <h2 id={HEADING_ID} tabIndex={-1} className="font-sans text-section    text-ink focus:outline-none">英語の状態</h2>
         {state ? <StatusPill status={LIVE_ENGLISH_STATUS[state.status]} /> : null}
       </div>
-      <p role={failed ? "alert" : undefined} className={failed ? "text-[0.8125rem] leading-normal font-extrabold text-danger" : "text-[0.8125rem] leading-normal text-ink-soft"}>{says}</p>
-      <p className="mt-1 text-xs text-muted">英語は NIHO が作ります。この画面では直せません。体験サイトに載せられるのは、英語で書いたページです。集合場所と商品（名前・説明・質問）は、自動訳の対象ではありません。</p>
-      {unsaved ? <p className="mt-1 text-xs font-bold text-warn">未保存の変更があります。英語は保存した日本語から作られるので、保存するまで反映されません。</p> : null}
+      <p role={failed ? "alert" : undefined} className={["text-body", (failed ? "   text-danger" : "  text-muted")].filter(Boolean).join(" ")}>{says}</p>
+      <p className="mt-1 text-meta text-muted">英語は NIHO が作ります。この画面では直せません。体験サイトに載せられるのは、英語で書いたページです。集合場所と商品（名前・説明・質問）は、自動訳の対象ではありません。</p>
+      {unsaved ? <p className="mt-1 text-meta  text-warn">未保存の変更があります。英語は保存した日本語から作られるので、保存するまで反映されません。</p> : null}
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <button type="button" onClick={onReload} disabled={busy || load.kind === "loading"} className={consoleButtonClass("secondary", "sm", DISABLED)}>英語を読み直す</button>
       </div>

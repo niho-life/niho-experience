@@ -60,21 +60,21 @@ export function HostAgentSalesSection({ product, busy, dirty, accepted, onAccept
   const choosable = agentSalesChoosable(product);
   return <>
     {isAgentSalesPlan(product) ? <section className={`${HOST_SURFACE} space-y-2 p-4 md:p-5`} aria-labelledby="agent-sales-current-title">
-      <h2 id="agent-sales-current-title" className="font-extrabold">サポート 15%（NIHO が代金を受け取る）</h2>
-      <p className="text-sm text-ink-soft">販売者はあなたです。旅行者の代金は{offer.receiverName}が代わりに受け取り、体験が終わったあとにあなたの受取口座へ送ります（版 {product.salesPlan!.current.revision}）。</p>
+      <h2 id="agent-sales-current-title" className="text-section ">サポート 15%（NIHO が代金を受け取る）</h2>
+      <p className="text-body text-muted">販売者はあなたです。旅行者の代金は{offer.receiverName}が代わりに受け取り、体験が終わったあとにあなたの受取口座へ送ります（版 {product.salesPlan!.current.revision}）。</p>
     </section> : null}
     {choosable ? <section className={`${HOST_SURFACE} space-y-3 p-4 md:p-5`} aria-labelledby="agent-sales-title">
-      <h2 id="agent-sales-title" className="font-extrabold">サポート 15%（NIHO が代金を受け取る）</h2>
-      <p className="text-sm text-ink-soft">受取口座を登録しなくても、予約を受け付けられます。送金までに受取口座が必要です。</p>
-      {offer.sellerName === null ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-950">先に<a className="underline" href={sellerHref}>販売者表示</a>で、特定商取引法に基づく表記を保存してください。</p> : null}
-      <ul className="list-disc space-y-1 pl-5 text-sm">
+      <h2 id="agent-sales-title" className="text-section ">サポート 15%（NIHO が代金を受け取る）</h2>
+      <p className="text-body text-muted">受取口座を登録しなくても、予約を受け付けられます。送金までに受取口座が必要です。</p>
+      {offer.sellerName === null ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-body text-amber-950">先に<a className="underline" href={sellerHref}>販売者表示</a>で、特定商取引法に基づく表記を保存してください。</p> : null}
+      <ul className="list-disc space-y-1 pl-5 text-body">
         <li>販売者はあなた（{offer.sellerName ?? "販売者表示で入力した名前"}）です。</li>
         <li>代金は{offer.receiverName}があなたに代わって受け取ります。旅行者は、支払った時点で支払いを済ませたことになります。</li>
         <li>料率は15%です（決済手数料こみ。返金後の額に対して）。</li>
         <li>体験が終わってから{offer.payoutDelayDays}日後に、予約ごとに受取口座へ送ります。</li>
         <li>送金のあとの返金・異議申立ては、送金の取り消しか、次の送金からの差し引きで精算します。</li>
       </ul>
-      <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={accepted} disabled={busy || offer.sellerName === null} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms" target="_blank" rel="noreferrer">規約</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
+      <label className="flex items-start gap-2 text-label"><input type="checkbox" checked={accepted} disabled={busy || offer.sellerName === null} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms" target="_blank" rel="noreferrer">規約</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
       <button type="button" disabled={busy || dirty || !accepted || offer.sellerName === null} className={consoleButtonClass("primary")} onClick={onChoose}>{retrying ? "同じ操作の結果を確認" : "この方法で売る"}</button>
     </section> : null}
   </>;

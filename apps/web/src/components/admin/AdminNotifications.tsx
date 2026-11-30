@@ -80,39 +80,39 @@ export function AdminNotifications() {
 
   return <div className="mx-auto w-full max-w-4xl px-4 py-5 md:px-7 md:py-7">
     <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0"><h1 className="font-display text-[1.5rem] font-medium md:text-[1.75rem]">通知</h1><p className="mt-1 text-[0.8125rem] text-muted">サポートONで受け付けた予約の新着を確認できます。</p></div>
-      <span className="shrink-0 rounded-full bg-sand px-3 py-1 text-xs font-extrabold">合成プレビュー</span>
+      <div className="min-w-0"><h1 className="font-display text-title  ">通知</h1><p className="mt-1 text-body text-muted">サポートONで受け付けた予約の新着を確認できます。</p></div>
+      <span className="shrink-0 rounded-full bg-sand px-3 py-1 text-caption ">合成プレビュー</span>
     </div>
     <section aria-label="通知一覧" aria-busy={loading} className={`${HOST_SURFACE} overflow-hidden`}>
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
         <div role="group" aria-label="通知の絞り込み" className="flex gap-1 rounded-full bg-sand/70 p-1">
-          <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")} className={`min-h-9 rounded-full px-3 font-extrabold ${filter === "all" ? "bg-canvas" : ""}`}>すべて</button>
-          <button type="button" aria-pressed={filter === "unread"} onClick={() => setFilter("unread")} className={`min-h-9 rounded-full px-3 font-extrabold ${filter === "unread" ? "bg-canvas" : ""}`}>未読{data ? ` ${data.unreadCount}件` : ""}</button>
+          <button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")} className={["text-action-sm", (`min-h-9 rounded-full px-3  ${filter === "all" ? "bg-canvas" : ""}`)].filter(Boolean).join(" ")}>すべて</button>
+          <button type="button" aria-pressed={filter === "unread"} onClick={() => setFilter("unread")} className={["text-action-sm", (`min-h-9 rounded-full px-3  ${filter === "unread" ? "bg-canvas" : ""}`)].filter(Boolean).join(" ")}>未読{data ? ` ${data.unreadCount}件` : ""}</button>
         </div>
-        <button type="button" disabled={!unreadIds.length || busyIds.length > 0} onClick={() => void markRead(unreadIds)} className="min-h-9 rounded-full border border-line-strong px-3 font-extrabold enabled:hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50">すべて既読にする</button>
+        <button type="button" disabled={!unreadIds.length || busyIds.length > 0} onClick={() => void markRead(unreadIds)} className="text-action-sm min-h-9 rounded-full border border-line-strong px-3  enabled:hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50">すべて既読にする</button>
       </div>
-      {mutationError ? <p role="alert" className="border-b border-danger/20 bg-danger-pale px-4 py-3 font-bold text-danger">{mutationError}</p> : null}
+      {mutationError ? <p role="alert" className="text-body border-b border-danger/20 bg-danger-pale px-4 py-3  text-danger">{mutationError}</p> : null}
       {loading && !data ? <div role="status" className="px-4 py-12 text-center text-muted">通知を読み込んでいます…</div> : null}
-      {!loading && loadError ? <div role="alert" className="px-4 py-10 text-center"><p className="font-bold text-danger">{loadError}</p><button type="button" onClick={() => void load()} className="mt-4 min-h-10 rounded-full border border-line-strong px-4 font-extrabold hover:bg-sand">もう一度試す</button></div> : null}
+      {!loading && loadError ? <div role="alert" className="px-4 py-10 text-center"><p className="text-body  text-danger">{loadError}</p><button type="button" onClick={() => void load()} className="text-action mt-4 min-h-10 rounded-full border border-line-strong px-4  hover:bg-sand">もう一度試す</button></div> : null}
       {!loading && !loadError && data && visible.length === 0 ? <p className="px-4 py-12 text-center text-muted">{filter === "unread" ? "未読の通知はありません。" : "通知はありません。"}</p> : null}
       {!loadError && visible.length > 0 ? <ul>{visible.map((notification) => {
         const marking = busyIds.includes(notification.id);
         return <li key={notification.id} className={`border-t border-line first:border-t-0 ${notification.readAt ? "bg-sand/25" : ""}`}>
           <article className="grid min-w-0 gap-3 px-4 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-leaf-pale px-2 py-0.5 text-[0.6875rem] font-extrabold text-moss">{kindLabel[notification.kind]}</span>{notification.readAt ? <span className="text-xs text-muted">既読</span> : <span className="text-xs font-extrabold text-warn">未読</span>}<time className="text-xs text-muted">{shortDateTime(notification.occurredAt)}</time></div>
-              <h2 className="mt-1 font-sans font-extrabold tracking-normal">{notification.title}</h2>
-              <p className="mt-1 text-[0.8125rem] text-ink-soft">{notification.detail}</p>
-              <p className="mt-1 text-xs text-muted">予約番号 {notification.bookingNumber}</p>
+              <div className="flex flex-wrap items-center gap-2"><span className="rounded-full bg-leaf-pale px-2 py-0.5 text-caption  text-moss">{kindLabel[notification.kind]}</span>{notification.readAt ? <span className="text-meta text-muted">既読</span> : <span className="text-meta  text-warn">未読</span>}<time className="text-meta text-muted">{shortDateTime(notification.occurredAt)}</time></div>
+              <h2 className="text-section mt-1 font-sans  ">{notification.title}</h2>
+              <p className="mt-1 text-body text-muted">{notification.detail}</p>
+              <p className="mt-1 text-meta text-muted">予約番号 {notification.bookingNumber}</p>
             </div>
             <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-              {!notification.readAt ? <button type="button" disabled={busyIds.length > 0} onClick={() => void markRead([notification.id])} className="min-h-9 rounded-full border border-line-strong px-3 font-extrabold enabled:hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50">{marking ? "更新中…" : "既読にする"}</button> : null}
-              <Link href={`/admin/bookings?booking=${encodeURIComponent(notification.bookingId)}`} className="inline-flex min-h-9 items-center rounded-full bg-leaf px-3 font-extrabold hover:bg-leaf-hover">予約を見る</Link>
+              {!notification.readAt ? <button type="button" disabled={busyIds.length > 0} onClick={() => void markRead([notification.id])} className="text-action-sm min-h-9 rounded-full border border-line-strong px-3  enabled:hover:bg-sand disabled:cursor-not-allowed disabled:opacity-50">{marking ? "更新中…" : "既読にする"}</button> : null}
+              <Link href={`/admin/bookings?booking=${encodeURIComponent(notification.bookingId)}`} className="text-action-sm inline-flex min-h-9 items-center rounded-full bg-leaf px-3  hover:bg-leaf-hover">予約を見る</Link>
             </div>
           </article>
         </li>;
       })}</ul> : null}
     </section>
-    <p className="mt-3 text-xs text-muted">通知を既読にしても、予約の状態や「要対応」は変わりません。</p>
+    <p className="mt-3 text-meta text-muted">通知を既読にしても、予約の状態や「要対応」は変わりません。</p>
   </div>;
 }

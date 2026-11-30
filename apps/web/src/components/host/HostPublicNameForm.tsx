@@ -119,15 +119,15 @@ export function HostPublicNameForm({ providerId }: { providerId: string }) {
         <input id={`${id}-ja`} className={`${INPUT} ${NARROW}`} maxLength={300} disabled={busy || unknown} value={ja} onChange={(event) => setDraft({ ...draft, publicDisplayName: event.target.value })} placeholder="日本語の掲載名" />
         <label htmlFor={`${id}-en`} className="sr-only">英語の掲載名（任意）</label>
         <input id={`${id}-en`} lang="en" className={`${INPUT} ${NARROW}`} maxLength={300} disabled={busy || unknown} value={en} onChange={(event) => setDraft({ ...draft, publicDisplayNameEn: event.target.value })} placeholder="英語の掲載名（任意）" />
-        <p className="text-xs text-muted">日本語は日本語の体験ページ、英語名は英語ページに表示します。英語名を空にすると日本語名が使われます。</p>
-        <label htmlFor={`${id}-kind`} className="block text-sm font-bold">種別</label>
+        <p className="text-meta text-muted">日本語は日本語の体験ページ、英語名は英語ページに表示します。英語名を空にすると日本語名が使われます。</p>
+        <label htmlFor={`${id}-kind`} className="block text-label ">種別</label>
         <select id={`${id}-kind`} className={SELECT} disabled={busy || unknown} value={draft.providerKind ?? ""}
           onChange={(event) => setDraft({ ...draft, providerKind: event.target.value === "PERSON" ? "PERSON" : "BUSINESS" })}>
           <option value="" disabled>種別を選ぶ</option>
           <option value="PERSON">個人</option>
           <option value="BUSINESS">会社・お店・団体</option>
         </select>
-        <label className="flex min-h-11 items-start gap-2 rounded-xl bg-sand p-3 text-sm font-bold">
+        <label className="flex min-h-11 items-start gap-2 rounded-xl bg-sand p-3 text-label ">
           <input className="mt-1" type="checkbox" disabled={busy || unknown || !changed || !valid} checked={consented} onChange={(event) => setConsented(event.target.checked)} />
           この掲載名と種別を、旅行者向けの体験ページと一覧に公開することに同意します。
         </label>
@@ -138,7 +138,7 @@ export function HostPublicNameForm({ providerId }: { providerId: string }) {
           {!unknown ? <button type="button" className={consoleButtonClass("secondary")} disabled={busy} onClick={() => void read(true)}>保存済みの掲載名に戻す</button> : null}
         </div>
       </> : <button type="button" className={consoleButtonClass("secondary")} disabled={busy} onClick={() => void read(true)}>掲載名を再読込</button>}
-      {message ? <p role="status" className="text-sm font-bold">{message}</p> : null}
+      {message ? <p role="status" className="text-body ">{message}</p> : null}
     </div>
   </FieldRow>;
 }

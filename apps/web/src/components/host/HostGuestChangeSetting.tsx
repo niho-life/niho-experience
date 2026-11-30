@@ -43,12 +43,12 @@ export function HostGuestChangeSetting({ endpoint }: { endpoint: string }) {
     {typeof setting === "object" ? <>
       <EditorSwitch label="予約者の日時変更を許可" checked={setting.allowed} disabled={setting.pending}
         onChange={(allowed) => void save(allowed, setting.allowed)} />
-      <p className="mt-1 text-sm text-ink-soft">対象の予約は、無料取消の期限まで予約者が日時を変更できます。この設定は今後の予約に適用されます。</p>
-      {setting.pending ? <p role="status" className="mt-2 text-sm text-ink-soft">設定を保存中…</p> : null}
-      {setting.saved ? <p role="status" className="mt-2 text-sm text-moss">設定を保存しました。</p> : null}
-      {setting.saveFailed ? <p role="alert" className="mt-2 text-sm text-danger">保存結果を確認できなかったため、現在の設定を読み直しました。</p> : null}
-    </> : setting === "loading" ? <p role="status" className="mt-3 text-sm text-ink-soft">日時変更の設定を読み込み中…</p> : <>
-      <p role="alert" className="my-2 text-sm text-danger">日時変更の設定を読み込めませんでした。</p>
+      <p className="mt-1 text-body text-muted">対象の予約は、無料取消の期限まで予約者が日時を変更できます。この設定は今後の予約に適用されます。</p>
+      {setting.pending ? <p role="status" className="mt-2 text-body text-muted">設定を保存中…</p> : null}
+      {setting.saved ? <p role="status" className="mt-2 text-body text-moss">設定を保存しました。</p> : null}
+      {setting.saveFailed ? <p role="alert" className="mt-2 text-body text-danger">保存結果を確認できなかったため、現在の設定を読み直しました。</p> : null}
+    </> : setting === "loading" ? <p role="status" className="mt-3 text-body text-muted">日時変更の設定を読み込み中…</p> : <>
+      <p role="alert" className="my-2 text-body text-danger">日時変更の設定を読み込めませんでした。</p>
       <button type="button" className={consoleButtonClass("secondary", "sm")} onClick={() => { setSetting("loading"); setRetry(retry + 1); }}>再読み込み</button>
     </>}
   </div>;

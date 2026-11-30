@@ -205,7 +205,7 @@ export function HostPushToggle({ labelId, vapidPublicKey }: { labelId: string; v
     });
 
   let content = null;
-  if (availability && availability !== "available") content = <p className="text-ink-soft">{UNAVAILABLE_TEXT[availability]}</p>;
+  if (availability && availability !== "available") content = <p className="text-muted">{UNAVAILABLE_TEXT[availability]}</p>;
   else if (availability === "available" && state === "unknown") content = <span>通知の状態を確認できません。</span>;
   else if (availability === "available" && (state === "off" || state === "on")) {
     const checked = state === "on";
@@ -228,10 +228,10 @@ export function HostPushToggle({ labelId, vapidPublicKey }: { labelId: string; v
       <div role="group" aria-labelledby={labelId} aria-busy={busy || (availability === "available" && state === "checking")} className="flex min-h-10 flex-wrap items-center gap-2.5">
         {content}
       </div>
-      <p role="status" className="text-[0.8125rem] text-ink-soft empty:hidden">
+      <p role="status" className="text-body text-muted empty:hidden">
         {notice}
       </p>
-      <p className="text-xs leading-normal text-muted">届く通知の種類はホストの「通知設定」に従います。ロック画面には体験名・日時・人数だけを表示します。</p>
+      <p className="text-meta  text-muted">届く通知の種類はホストの「通知設定」に従います。ロック画面には体験名・日時・人数だけを表示します。</p>
     </div>
   );
 }

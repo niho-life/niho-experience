@@ -25,7 +25,7 @@ import {
 } from "./host-bio-form-model";
 
 const API = "/host/api/host-bio";
-const FIELD = "w-full rounded-xl border border-line-strong bg-canvas px-3 py-2 text-[1rem] leading-relaxed md:text-[0.875rem] disabled:bg-sand aria-[invalid=true]:border-danger";
+const FIELD = "w-full rounded-xl border border-line-strong bg-canvas px-3 py-2 text-body   disabled:bg-sand aria-[invalid=true]:border-danger";
 const EMPTY_DRAFT: HostBioDraft = { bioJa: "", bioEn: "" };
 const AUTH_MESSAGE = "権限を確認できません。入力内容は画面から消去しました。もう一度ログインしてください。";
 const unknownMessage = (operation: HostBioUnknownOperation) => `通信結果を確認できません。${operation === "DELETE" ? "撤回できたかどうか" : "保存できたかどうか"}分からないため、入力はそのまま残しています。「再読込して現在の内容を確認」を押してください。`;
@@ -45,7 +45,7 @@ async function readHostBio(api: string, signal?: AbortSignal): Promise<ReadResul
 
 function Counter({ id, text, locale }: { id: string; text: string; locale: "ja" | "en" }) {
   const count = hostBioCount(text, locale);
-  return <p id={id} className={`text-right text-xs ${count.over ? "font-bold text-danger" : "text-muted"}`}>
+  return <p id={id} className={["text-meta", (`text-right  ${count.over ? " text-danger" : "text-muted"}`)].filter(Boolean).join(" ")}>
     {count.length} / {count.limit}文字{count.over ? `（${-count.remaining}文字超えています）` : `（残り${count.remaining}文字）`}
   </p>;
 }
@@ -168,9 +168,9 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
 
   return <div id="host-bio" className="scroll-mt-24 space-y-4">
     <FieldRow label="公開の状態" labelId={`${id}-status`}>
-      <p className="mt-2 text-sm">{hostBioPublicationNote(state)}</p>
-      {state.version > 0 ? <details className="mt-3 text-sm">
-        <summary className="cursor-pointer font-bold">保存されている内容を見る</summary>
+      <p className="mt-2 text-body">{hostBioPublicationNote(state)}</p>
+      {state.version > 0 ? <details className="mt-3 text-meta">
+        <summary className="text-action cursor-pointer ">保存されている内容を見る</summary>
         <p className="mt-2 whitespace-pre-line break-words rounded-xl bg-sand p-3">{state.bioJa}</p>
         {state.bioEn ? <p lang="en" className="mt-2 whitespace-pre-line break-words rounded-xl bg-sand p-3">{state.bioEn}</p> : null}
       </details> : null}
@@ -178,14 +178,14 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
 
     <FieldRow label="紹介文" htmlFor={`${id}-ja`}>
       <div className="grid gap-1.5">
-        <p className="text-sm text-ink-soft">日本語。200字くらいが目安です。</p>
+        <p className="text-body text-muted">日本語。200字くらいが目安です。</p>
         <textarea
           id={`${id}-ja`} lang="ja" rows={8} className={FIELD} disabled={locked} value={draft.bioJa}
           aria-invalid={jaError ? true : undefined} aria-describedby={`${id}-ja-count${jaError ? ` ${id}-ja-error` : ""}`}
           onChange={(event) => setDraft((current) => withJapanese(current, event.target.value))}
         />
         <Counter id={`${id}-ja-count`} text={draft.bioJa} locale="ja" />
-        {jaError ? <p id={`${id}-ja-error`} role="alert" className="text-sm font-bold text-danger">{jaError}</p> : null}
+        {jaError ? <p id={`${id}-ja-error`} role="alert" className="text-body  text-danger">{jaError}</p> : null}
       </div>
     </FieldRow>
 
@@ -196,14 +196,14 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
             {busy === "translate" ? "英語案を作成中…" : "英語案を作る"}
           </button>
         </div>
-        <p className="text-sm text-ink-soft">「英語案を作る」を押すと、日本語の文章が外部のAI翻訳サービスに送られます。</p>
+        <p className="text-body text-muted">「英語案を作る」を押すと、日本語の文章が外部のAI翻訳サービスに送られます。</p>
         <textarea
           id={`${id}-en`} lang="en" rows={8} className={FIELD} disabled={locked} value={draft.bioEn}
           aria-invalid={enError ? true : undefined} aria-describedby={`${id}-en-count${enError ? ` ${id}-en-error` : ""}`}
           onChange={(event) => setDraft((current) => withEnglish(current, event.target.value))}
         />
         <Counter id={`${id}-en-count`} text={draft.bioEn} locale="en" />
-        {enError ? <p id={`${id}-en-error`} role="alert" className="text-sm font-bold text-danger">{enError}</p> : null}
+        {enError ? <p id={`${id}-en-error`} role="alert" className="text-body  text-danger">{enError}</p> : null}
       </div>
     </FieldRow>
 
@@ -214,10 +214,10 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
           : <button type="button" className={consoleButtonClass("primary", "lg", "w-full sm:w-auto")} disabled={!saveAllowed} onClick={() => void mutate("PUT")}>{busy === "save" ? "保存中…" : "保存して公開"}</button>}
         {unknownResult === null && draftHasChanges ? <button type="button" className={consoleButtonClass("secondary", "md", "self-center")} disabled={locked} onClick={() => { setDraft(draftFromState(state)); setMessage("編集を取り消しました。"); }}>キャンセル</button> : null}
       </div>
-      {message ? <p role="status" className="mt-4 font-bold"><HostErrorMessage text={message} /></p> : null}
+      {message ? <p role="status" className="text-body mt-4 "><HostErrorMessage text={message} /></p> : null}
 
       {state.version > 0 ? <div className="mt-5 border-t border-line pt-4">
-        <p className="text-sm text-ink-soft">撤回すると、ホストのプロフィールは体験ページから表示されなくなり、保存した文章も削除されます。</p>
+        <p className="text-body text-muted">撤回すると、ホストのプロフィールは体験ページから表示されなくなり、保存した文章も削除されます。</p>
         <button type="button" className={consoleButtonClass("ghost", "md", "mt-2 text-danger")} disabled={locked} onClick={() => withdrawDialog.current?.showModal()}>ホストのプロフィールを撤回</button>
       </div> : null}
     </div>
@@ -231,8 +231,8 @@ export function HostBioForm({ providerId, onPreview }: { providerId: string; onP
         const submitter = (event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
         if (submitter?.value === "withdraw") void mutate("DELETE");
       }}>
-        <h2 id={`${id}-withdraw-title`} className="font-sans font-extrabold tracking-normal">ホストのプロフィールを撤回しますか？</h2>
-        <p className="mt-2 text-sm text-ink-soft">日本語・英語とも体験ページから表示されなくなり、保存した文章は削除されます。</p>
+        <h2 id={`${id}-withdraw-title`} className="text-section font-sans  ">ホストのプロフィールを撤回しますか？</h2>
+        <p className="mt-2 text-body text-muted">日本語・英語とも体験ページから表示されなくなり、保存した文章は削除されます。</p>
         <div className="mt-5 flex flex-wrap justify-end gap-2">
           <button type="submit" value="cancel" className={consoleButtonClass("secondary")} autoFocus>キャンセル</button>
           <button type="submit" value="withdraw" className={consoleButtonClass("secondary", "md", "text-danger")}>撤回する</button>

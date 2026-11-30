@@ -69,7 +69,7 @@ export function HostInfoTip({ label, children }: { label: string; children: stri
         aria-expanded={open}
         aria-controls={id}
         onClick={toggle}
-        className={`relative ml-1.5 inline-grid size-[18px] shrink-0 -translate-y-px place-items-center rounded-full border-[1.5px] align-middle font-serif text-[0.71875rem] leading-none font-bold italic after:absolute after:-inset-[11px] after:content-[''] ${open ? "border-ink bg-ink text-canvas" : "border-line-strong bg-canvas text-muted hover:border-ink hover:bg-ink hover:text-canvas"}`}
+        className={["text-action-sm", (`relative ml-1.5 inline-grid size-[18px] shrink-0 -translate-y-px place-items-center rounded-full border-[1.5px] align-middle font-serif    italic after:absolute after:-inset-[11px] after:content-[''] ${open ? "border-ink bg-ink text-canvas" : "border-line-strong bg-canvas text-muted hover:border-ink hover:bg-ink hover:text-canvas"}`)].filter(Boolean).join(" ")}
       >i</button>
       {open ? <div
         ref={bubble}
@@ -77,7 +77,7 @@ export function HostInfoTip({ label, children }: { label: string; children: stri
         role="note"
         popover="manual"
         style={place ? { left: place.left, top: place.top, ["--arrow" as string]: `${place.arrow}px` } : undefined}
-        className="fixed inset-auto m-0 w-max max-w-[min(300px,calc(100vw-24px))] overflow-visible rounded-xl border border-line-strong bg-canvas px-3.5 py-2.5 text-[0.78125rem] leading-[1.75] font-normal text-ink-soft shadow-[0_10px_30px_rgb(28_28_26/0.14)] before:absolute before:-top-1.5 before:left-[var(--arrow,16px)] before:size-2.5 before:rotate-45 before:border-t before:border-l before:border-line-strong before:bg-canvas before:content-['']"
+        className="fixed inset-auto m-0 w-max max-w-[min(300px,calc(100vw-24px))] overflow-visible rounded-xl border border-line-strong bg-canvas px-3.5 py-2.5 text-meta   text-muted shadow-[0_10px_30px_rgb(28_28_26/0.14)] before:absolute before:-top-1.5 before:left-[var(--arrow,16px)] before:size-2.5 before:rotate-45 before:border-t before:border-l before:border-line-strong before:bg-canvas before:content-['']"
       >{children}</div> : null}
     </>
   );

@@ -204,14 +204,14 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
 
   return (
     <div className={className}>
-      {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="mb-2.5 rounded-xl bg-danger-pale px-3 py-2 text-[0.8125rem] leading-normal font-bold text-danger focus:outline-none">{error}</p> : null}
-      {notice ? <p role="status" className="mb-2.5 rounded-xl bg-leaf-pale px-3 py-2 text-[0.8125rem] leading-normal font-bold text-moss">{notice}</p> : null}
+      {error ? <p ref={errorRef} tabIndex={-1} role="alert" className="mb-2.5 rounded-xl bg-danger-pale px-3 py-2 text-body   text-danger focus:outline-none">{error}</p> : null}
+      {notice ? <p role="status" className="mb-2.5 rounded-xl bg-leaf-pale px-3 py-2 text-body   text-moss">{notice}</p> : null}
       {!live && !authorizationEnded && canStart ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <button type="button" disabled={disabled || busy} onClick={() => void start()} className={consoleButtonClass("primary")}>
             {busy ? "準備しています…" : "通訳を始める"}
           </button>
-          <p className="text-[0.78125rem] leading-normal text-muted">
+          <p className="text-meta  text-muted">
             日英の対面通訳。2 人とも iPhone とマイク付きイヤフォンを使います。
             {requiresOpenConsole ? " 通訳中は別の端末でこの予約画面を開いておいてください。" : null}
           </p>
@@ -219,7 +219,7 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
       ) : live ? (
         <section aria-labelledby={headingId} className="rounded-xl border border-line p-3.5">
           <div className="flex items-center justify-between gap-2">
-            <h3 id={headingId} ref={headingRef} tabIndex={-1} className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal focus:outline-none">
+            <h3 id={headingId} ref={headingRef} tabIndex={-1} className="font-sans text-heading    focus:outline-none">
               対面通訳
             </h3>
             <StatusPill status={TRANSLATE_ROOM_STATUS[status?.state ?? room.state]} />
@@ -232,12 +232,12 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
               className="mx-auto w-full max-w-[160px] rounded-lg border border-line bg-canvas p-2 sm:mx-0"
             />
             <div className="min-w-0">
-              <p className="font-extrabold">{ownQr ? "自分の iPhone で読み取ってください" : "相手に読み取ってもらってください"}</p>
-              <p className="mt-1 text-[0.8125rem] leading-normal text-ink-soft">
+              <p className="text-body ">{ownQr ? "自分の iPhone で読み取ってください" : "相手に読み取ってもらってください"}</p>
+              <p className="mt-1 text-body  text-muted">
                 {ownQr ? "読み取ると、あなたの iPhone で通訳の画面が開きます。" : "読み取ると、相手の iPhone で参加の画面が開きます。アプリのインストールは要りません。"}
               </p>
-              <p className="mt-1 text-xs text-muted">QR は {timeInJapan(room.expiresAt)} まで使えます</p>
-              {requiresOpenConsole ? <p className="mt-1 text-xs text-ink-soft">通訳中は、この予約画面を開いたままにしてください。</p> : null}
+              <p className="mt-1 text-meta text-muted">QR は {timeInJapan(room.expiresAt)} まで使えます</p>
+              {requiresOpenConsole ? <p className="mt-1 text-meta text-muted">通訳中は、この予約画面を開いたままにしてください。</p> : null}
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {onIphone && !requiresOpenConsole ? (
                   <a href={room.hostInviteUrl} rel="noreferrer" className={consoleButtonClass("primary")}>自分の iPhone で開く</a>
@@ -253,12 +253,12 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
           <dl aria-label="参加状況" className="mt-3 grid grid-cols-2 gap-2 border-t border-line pt-3">
             {(["host", "guest"] as const).map((role) => (
               <div key={role} className="flex min-w-0 flex-wrap items-center justify-between gap-1.5">
-                <dt className="text-[0.8125rem] font-bold">{role === "host" ? "ホスト" : "ゲスト"}</dt>
+                <dt className="text-label ">{role === "host" ? "ホスト" : "ゲスト"}</dt>
                 <dd><StatusPill status={participantStatus(status?.[role])} /></dd>
               </div>
             ))}
           </dl>
-          <p className="mt-1.5 text-xs text-muted">
+          <p className="mt-1.5 text-meta text-muted">
             {status ? `使用 ${status.usageMinutes} 分` : "参加状況を確認しています…"}
             {stale ? " · いまは参加状況を更新できません" : ""}
           </p>

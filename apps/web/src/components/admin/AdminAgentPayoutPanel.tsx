@@ -69,25 +69,25 @@ export function AdminAgentPayoutPanel({ publicBookingId, onSessionExpired, pause
   const unknownOpen = payout?.status === "RESULT_UNKNOWN" && payout.commandCreatedAtUtc !== null && readAt - Date.parse(payout.commandCreatedAtUtc) < 23 * 3_600_000;
   const hasCommand = payout !== undefined && (payout.status === "RESULT_UNKNOWN" || (payout.status === "REVIEW_REQUIRED" && payout.commandCreatedAtUtc !== null));
   return <details className={`group ${HOST_SURFACE}`} onToggle={(event: SyntheticEvent<HTMLDetailsElement>) => { if (event.currentTarget.open && !requested.current) { requested.current = true; void load(); } }}>
-    <summary className="cursor-pointer px-4 py-3 font-extrabold">ホストへの送金（サポート 15%）</summary>
-    <div className="border-t border-line px-4 py-3 text-[0.84375rem]">
-      {paused ? <p role="status" className="mb-2 font-bold text-warn">送金は一時停止中です（job は再計算と照合だけ行い、送金・取り消しを作りません）。</p> : null}
+    <summary className="text-action cursor-pointer px-4 py-3 ">ホストへの送金（サポート 15%）</summary>
+    <div className="border-t border-line px-4 py-3 text-body">
+      {paused ? <p role="status" className="text-body mb-2  text-warn">送金は一時停止中です（job は再計算と照合だけ行い、送金・取り消しを作りません）。</p> : null}
       <button type="button" className={BUTTON} disabled={busy} onClick={() => void load()}>読み直す</button>
       {payout ? <div className="mt-3">
-        <p className="font-extrabold">{STATUS[payout.status] ?? payout.status}{payout.holdReason ? `（${HOLD[payout.holdReason] ?? payout.holdReason}）` : ""}{payout.issueCode ? ` · ${payout.issueCode}` : ""}</p>
+        <p className="text-body ">{STATUS[payout.status] ?? payout.status}{payout.holdReason ? `（${HOLD[payout.holdReason] ?? payout.holdReason}）` : ""}{payout.issueCode ? ` · ${payout.issueCode}` : ""}</p>
         {unknownOpen ? <p className="mt-1 text-muted">送金の結果は job が照合中です（command から 23 時間は、作り直しも閉じることもできません）。</p> : null}
         <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
           <dt>決済額</dt><dd>{yen(payout.capturedAmount)}</dd>
           <dt>返金</dt><dd>{yen(payout.refundedAmount)}</dd>
           <dt>異議申立ての負け</dt><dd>{yen(payout.disputedAmount)}</dd>
           <dt>NIHO の取り分</dt><dd>{yen(payout.nihoFeeAmount)}</dd>
-          <dt>ホストの取り分</dt><dd className="font-bold">{yen(payout.payoutAmount)}</dd>
+          <dt>ホストの取り分</dt><dd className="text-meta ">{yen(payout.payoutAmount)}</dd>
           <dt>送金の予定日</dt><dd>{payout.dueAtUtc.slice(0, 10)}</dd>
           {payout.submittedAmount !== null ? <><dt>送金額</dt><dd>{yen(payout.submittedAmount)}（差し引き {yen(payout.offsetAmount)}・取り消し {yen(payout.reversedAmount)}）</dd></> : null}
           {payout.stripeTransferRef ? <><dt>Transfer</dt><dd className="break-all">{payout.stripeTransferRef}</dd></> : null}
         </dl>
         {detail.adjustments.length ? <ul className="mt-3 space-y-2">{detail.adjustments.map((adjustment) => <li key={adjustment.id} className="rounded-lg border border-line p-2">
-          <p className="font-bold">{adjustment.reason === "DISPUTE" ? "異議申立て" : "返金"}の取り戻し {yen(adjustment.amount)} · {ADJUSTMENT[adjustment.status] ?? adjustment.status}{adjustment.issueCode ? ` · ${adjustment.issueCode}` : ""}</p>
+          <p className="text-body ">{adjustment.reason === "DISPUTE" ? "異議申立て" : "返金"}の取り戻し {yen(adjustment.amount)} · {ADJUSTMENT[adjustment.status] ?? adjustment.status}{adjustment.issueCode ? ` · ${adjustment.issueCode}` : ""}</p>
           <p className="text-muted">残り {yen(adjustment.remainingAmount)}</p>
           {["REVIEW_REQUIRED", "RESULT_UNKNOWN", "OFFSET_PENDING"].includes(adjustment.status) ? <div className="mt-2 flex flex-wrap gap-2">
             {adjustment.status === "REVIEW_REQUIRED" && adjustment.reversalAmount > 0 && adjustment.stripeReversalRef === null ? <button type="button" className={BUTTON} disabled={busy} onClick={() => void act("RESUME_ADJUSTMENT", adjustment.version, adjustment.id)}>取り消しを再開</button> : null}
@@ -96,7 +96,7 @@ export function AdminAgentPayoutPanel({ publicBookingId, onSessionExpired, pause
           </div> : null}
         </li>)}</ul> : null}
         <div className="mt-3 space-y-2">
-          <label className="block"><span className="font-bold">メモ（閉じる・損失の記録には必須）</span><input className={INPUT} value={note} maxLength={1000} onChange={(event) => setNote(event.target.value)} /></label>
+          <label className="block"><span className="text-label ">メモ（閉じる・損失の記録には必須）</span><input className={INPUT} value={note} maxLength={1000} onChange={(event) => setNote(event.target.value)} /></label>
           {hasCommand || detail.adjustments.some((adjustment) => adjustment.status === "RESULT_UNKNOWN") ? <label className="flex items-start gap-2"><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} /><span>Stripe で、送金（取り消し）が行われていないことを確かめた</span></label> : null}
           <div className="flex flex-wrap gap-2">
             {["SCHEDULED", "AWAITING_ACCOUNT", "REVIEW_REQUIRED"].includes(payout.status) && !hasCommand ? <button type="button" className={BUTTON} disabled={busy} onClick={() => void act("RECALCULATE", payout.version)}>再計算して再開</button> : null}
@@ -104,9 +104,9 @@ export function AdminAgentPayoutPanel({ publicBookingId, onSessionExpired, pause
             {["SCHEDULED", "AWAITING_ACCOUNT", "REVIEW_REQUIRED", "RESULT_UNKNOWN"].includes(payout.status) && !unknownOpen && !payout.stripeTransferRef ? <button type="button" className={BUTTON} disabled={busy || !note.trim() || (hasCommand && !confirmed)} onClick={() => void act("CLOSE", payout.version)}>送らずに閉じる</button> : null}
           </div>
         </div>
-        {detail.events.length ? <details className="mt-3"><summary className="cursor-pointer font-bold">履歴</summary><ul className="mt-1 space-y-1">{detail.events.map((event, index) => <li key={index} className="text-muted">{event.occurredAtUtc.slice(0, 16).replace("T", " ")} {event.eventType} {event.fromStatus ?? ""}{event.toStatus ? ` → ${event.toStatus}` : ""} · {event.actor}{event.note ? ` · ${event.note}` : ""}</li>)}</ul></details> : null}
+        {detail.events.length ? <details className="mt-3"><summary className="text-action cursor-pointer ">履歴</summary><ul className="mt-1 space-y-1">{detail.events.map((event, index) => <li key={index} className="text-muted">{event.occurredAtUtc.slice(0, 16).replace("T", " ")} {event.eventType} {event.fromStatus ?? ""}{event.toStatus ? ` → ${event.toStatus}` : ""} · {event.actor}{event.note ? ` · ${event.note}` : ""}</li>)}</ul></details> : null}
       </div> : null}
-      {message ? <p role="status" className="mt-3 text-sm font-bold text-warn">{message}</p> : null}
+      {message ? <p role="status" className="mt-3 text-body  text-warn">{message}</p> : null}
     </div>
   </details>;
 }

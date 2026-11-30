@@ -30,5 +30,5 @@ export function ModalDialog({ titleId, focusRef, locked = false, onClose, childr
 
 export const DIALOG_BODY = "min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-4 md:px-5 md:pt-5";
 export const DIALOG_FOOT = "flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3 md:px-5";
-export const DIALOG_TITLE = "font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal";
+export const DIALOG_TITLE = "font-sans text-meta   ";
 

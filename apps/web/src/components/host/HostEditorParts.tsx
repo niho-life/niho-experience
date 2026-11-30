@@ -5,18 +5,18 @@ import { HostInfoTip } from "./HostInfoTip";
 
 /* Small inputs of the host editor (体験の編集): fields that put their explanation behind an 「i」, rows, switches, and a plain dialog. */
 
-export const EDITOR_INPUT = "block w-full min-h-10 rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-[1rem] leading-[1.6] text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20 md:text-[0.875rem]";
-const ROW_INPUT = "block w-full min-h-10 border-0 bg-transparent px-3 py-2 text-[1rem] leading-[1.6] text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-moss/20 md:text-[0.875rem]";
+export const EDITOR_INPUT = "block w-full min-h-10 rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-body text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20 ";
+const ROW_INPUT = "block w-full min-h-10 border-0 bg-transparent px-3 py-2 text-body text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-moss/20 ";
 
 /** The other language's text under a field, read only (見比べる). */
 export function EditorReference({ language, text }: { language: string; text: string }) {
-  return <p className="mt-1.5 border-l-2 border-line pl-2.5 text-[0.78125rem] whitespace-pre-line text-muted"><b className="mr-2 text-[0.6875rem] text-ink-soft">{language}</b>{text.trim() ? text : "（未入力）"}</p>;
+  return <p className="mt-1.5 border-l-2 border-line pl-2.5 text-meta whitespace-pre-line text-muted"><b className="mr-2 text-meta text-muted">{language}</b>{text.trim() ? text : "（未入力）"}</p>;
 }
 
 export function EditorLabel({ htmlFor, label, small, info }: { htmlFor?: string; label: string; small?: string; info?: string }) {
   return (
     <div className="mb-1 flex items-center">
-      <label htmlFor={htmlFor} className="text-[0.8125rem] font-bold text-ink-soft">{label}{small ? <small className="ml-1.5 text-xs font-normal text-muted">{small}</small> : null}</label>
+      <label htmlFor={htmlFor} className="text-label  text-ink">{label}{small ? <small className="ml-1.5 text-caption  text-muted">{small}</small> : null}</label>
       {info ? <HostInfoTip label={label}>{info}</HostInfoTip> : null}
     </div>
   );
@@ -41,7 +41,7 @@ export function EditorField({ label, small, info, value, onChange, rows, placeho
 /** A heading of a group of rows, with its explanation behind an 「i」. */
 export function EditorSubheading({ id, label, small, info }: { id?: string; label: string; small?: string; info?: string }) {
   return (
-    <p id={id} className="mt-5 mb-1.5 flex items-center text-[0.84375rem] font-extrabold first:mt-0">{label}{small ? <small className="ml-1.5 text-xs font-normal text-muted">{small}</small> : null}{info ? <HostInfoTip label={label}>{info}</HostInfoTip> : null}</p>
+    <p id={id} className="mt-5 mb-1.5 flex items-center text-body  first:mt-0">{label}{small ? <small className="ml-1.5 text-caption  text-muted">{small}</small> : null}{info ? <HostInfoTip label={label}>{info}</HostInfoTip> : null}</p>
   );
 }
 
@@ -77,13 +77,13 @@ export function EditorRows({ label, values, onChange, disabled, small, info, ref
                   root.current?.querySelectorAll("input")[index + 1]?.focus();
                 }}
                 className={ROW_INPUT} />
-              <button type="button" disabled={disabled} aria-label={`${label} ${index + 1} を削除`} onClick={() => onChange(values.filter((_, at) => at !== index))} className="h-10 w-10 text-[1.0625rem] text-muted hover:bg-sand hover:text-ink md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:group-focus-within:opacity-100">×</button>
+              <button type="button" disabled={disabled} aria-label={`${label} ${index + 1} を削除`} onClick={() => onChange(values.filter((_, at) => at !== index))} className="h-10 w-10 text-action text-muted hover:bg-sand hover:text-ink md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:group-focus-within:opacity-100">×</button>
             </div>
             {references && language && references[index] !== undefined ? <EditorReference language={language} text={references[index]!} /> : null}
           </div>
         ))}
         </div> : null}
-        <button type="button" disabled={disabled} onClick={() => { focusLast.current = true; onChange([...values, ""]); }} className="mt-1.5 px-0.5 py-1.5 text-[0.8125rem] font-extrabold text-moss">＋ 行を足す</button>
+        <button type="button" disabled={disabled} onClick={() => { focusLast.current = true; onChange([...values, ""]); }} className="mt-1.5 px-0.5 py-1.5 text-action-sm  text-moss">＋ 行を足す</button>
       </div>
     </div>
   );
@@ -92,7 +92,7 @@ export function EditorRows({ label, values, onChange, disabled, small, info, ref
 export function EditorSwitch({ label, checked, onChange, disabled, info }: { label: string; checked: boolean; onChange: (checked: boolean) => void; disabled?: boolean; info?: string }) {
   return (
     <div className="mt-4 flex items-center">
-      <label className="flex cursor-pointer items-center gap-2.5 text-[0.84375rem] font-bold text-ink">
+      <label className="flex cursor-pointer items-center gap-2.5 text-label  text-ink">
         <input type="checkbox" role="switch" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} className="peer sr-only" />
         <span aria-hidden="true" className="relative h-[22px] w-[38px] shrink-0 rounded-full bg-line-strong transition-colors peer-checked:bg-moss peer-focus-visible:outline-3 peer-focus-visible:outline-moss after:absolute after:top-0.5 after:left-0.5 after:size-[18px] after:rounded-full after:bg-canvas after:transition-transform peer-checked:after:translate-x-4" />
         {label}
@@ -109,12 +109,12 @@ export function EditorChoice<T extends string>({ legend, legendHidden = false, i
 }) {
   return (
     <fieldset className="mt-3.5 min-w-0 first:mt-0">
-      <legend className={legendHidden ? "sr-only" : "mb-1 flex items-center p-0 text-[0.8125rem] font-bold text-ink-soft"}>{legend}{info ? <HostInfoTip label={legend}>{info}</HostInfoTip> : null}</legend>
+      <legend className={["text-label", (legendHidden ? "sr-only" : "mb-1 flex items-center p-0   text-ink")].filter(Boolean).join(" ")}>{legend}{info ? <HostInfoTip label={legend}>{info}</HostInfoTip> : null}</legend>
       <div className="grid gap-2">
         {options.map((option) => (
           <label key={option.value} className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 ${value === option.value ? "border-ink bg-sand" : "border-line-strong"}`}>
             <input type="radio" name={name} value={option.value} checked={value === option.value} disabled={disabled} onChange={() => onChange(option.value)} className="accent-moss" />
-            <span><b className="block text-[0.84375rem]">{option.label}</b>{option.detail ? <span className="block text-[0.78125rem] text-ink-soft">{option.detail}</span> : null}</span>
+            <span><b className="block text-meta">{option.label}</b>{option.detail ? <span className="block text-meta text-muted">{option.detail}</span> : null}</span>
           </label>
         ))}
       </div>
@@ -122,7 +122,7 @@ export function EditorChoice<T extends string>({ legend, legendHidden = false, i
   );
 }
 
-export const EDITOR_DIALOG = "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[460px] overflow-y-auto rounded-2xl border-0 bg-canvas p-0 text-[0.875rem] leading-[1.6] text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40";
+export const EDITOR_DIALOG = "m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-[460px] overflow-y-auto rounded-2xl border-0 bg-canvas p-0 text-meta  text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40";
 
 /** A modal <dialog> the page opens and closes with `open`. Esc and the backdrop-less close call `onClose`. Its content is only rendered while open. */
 export function EditorDialog({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
@@ -136,12 +136,12 @@ export function EditorDialog({ open, onClose, title, children }: { open: boolean
   }, [open]);
   return (
     <dialog ref={dialog} aria-labelledby={titleId} onClose={onClose} className={EDITOR_DIALOG}>
-      {open ? <div className="px-4 py-4 md:px-5 md:py-5"><h2 id={titleId} className="mb-3 font-sans text-[1.0625rem] font-extrabold">{title}</h2>{children}</div> : null}
+      {open ? <div className="px-4 py-4 md:px-5 md:py-5"><h2 id={titleId} className="mb-3 font-sans text-section ">{title}</h2>{children}</div> : null}
     </dialog>
   );
 }
 
-const UNIT_INPUT = "block min-h-10 rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-right text-[1rem] leading-[1.6] tabular-nums text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20 md:text-[0.875rem]";
+const UNIT_INPUT = "block min-h-10 rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-right text-body tabular-nums text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20 ";
 
 /** A number with its unit beside it (¥, 人, 歳, %). `to` makes a range: two inputs joined by 〜. */
 export function EditorUnitField({ label, small, info, prefix, suffix, value, onChange, to, inputMode = "numeric", width = "w-[120px]", placeholder, large = false }: {
@@ -153,9 +153,9 @@ export function EditorUnitField({ label, small, info, prefix, suffix, value, onC
   return (
     <div className="mt-3.5 first:mt-0">
       <EditorLabel htmlFor={id} label={label} small={small} info={info} />
-      <div className="flex items-center gap-2 text-[0.8125rem] text-ink-soft">
+      <div className="flex items-center gap-2 text-body text-muted">
         {prefix ? <span>{prefix}</span> : null}
-        <input id={id} value={value} inputMode={inputMode} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} className={large ? "min-w-0 flex-1 rounded-xl border border-line-strong px-3 py-2 text-3xl font-semibold tabular-nums focus-visible:outline-moss" : `${UNIT_INPUT} ${half}`} />
+        <input id={id} value={value} inputMode={inputMode} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} className={["text-body", (large ? "min-w-0 flex-1 rounded-xl border border-line-strong px-3 py-2   tabular-nums focus-visible:outline-moss" : `${UNIT_INPUT} ${half}`)].filter(Boolean).join(" ")} />
         {to ? <><span>〜</span><input aria-label={to.label} value={to.value} inputMode={inputMode} onChange={(event) => to.onChange(event.target.value)} className={`${UNIT_INPUT} ${half}`} /></> : null}
         {suffix ? <span>{suffix}</span> : null}
       </div>
@@ -170,12 +170,12 @@ export function EditorCheckList({ legend, legendHidden = false, info, options, o
 }) {
   return (
     <fieldset className="min-w-0">
-      <legend className={legendHidden ? "sr-only" : "mb-1 flex items-center p-0 text-[0.8125rem] font-bold text-ink-soft"}>{legend}{info ? <HostInfoTip label={legend}>{info}</HostInfoTip> : null}</legend>
+      <legend className={["text-label", (legendHidden ? "sr-only" : "mb-1 flex items-center p-0   text-ink")].filter(Boolean).join(" ")}>{legend}{info ? <HostInfoTip label={legend}>{info}</HostInfoTip> : null}</legend>
       <div className="grid gap-2">
         {options.map((option) => (
           <label key={option.key} className={`flex cursor-pointer items-start gap-2.5 rounded-xl border px-3.5 py-2.5 ${option.checked ? "border-ink bg-sand" : "border-line-strong"}`}>
             <input type="checkbox" checked={option.checked} disabled={disabled} onChange={(event) => onChange(option.key, event.target.checked)} className="mt-1 accent-moss" />
-            <span><b className="block text-[0.84375rem]">{option.label}</b>{option.detail ? <span className="block text-[0.78125rem] text-muted [overflow-wrap:anywhere]">{option.detail}</span> : null}</span>
+            <span><b className="block text-meta">{option.label}</b>{option.detail ? <span className="block text-meta text-muted [overflow-wrap:anywhere]">{option.detail}</span> : null}</span>
           </label>
         ))}
       </div>

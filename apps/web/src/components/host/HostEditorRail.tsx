@@ -25,7 +25,7 @@ const STEP_STATES: Record<ListingStatus, readonly StepState[]> = {
   paused: ["done", "done", "todo"],
 };
 
-const STEP_TEXT: Record<StepState, string> = { done: "text-ink-soft", current: "text-ink", todo: "text-muted" };
+const STEP_TEXT: Record<StepState, string> = { done: "text-ink", current: "text-ink", todo: "text-muted" };
 const STEP_DOT: Record<StepState, string> = { done: "bg-moss", current: "bg-leaf shadow-[0_0_0_3px_rgb(178_214_124/0.4)]", todo: "bg-line-strong" };
 const STEP_SPOKEN: Record<StepState, string> = { done: "（済み）", current: "（現在）", todo: "" };
 
@@ -42,7 +42,7 @@ export function ListingSteps({ status, flow = "self-service" }: { status: Listin
       {steps.map((label, index) => {
         const state = states[index] ?? "todo";
         return (
-          <li key={label} className={`flex items-center gap-1.5 text-xs font-extrabold whitespace-nowrap ${STEP_TEXT[state]}`}>
+          <li key={label} className={["text-meta", (`flex items-center gap-1.5   whitespace-nowrap ${STEP_TEXT[state]}`)].filter(Boolean).join(" ")}>
             {index > 0 ? <span aria-hidden="true" className="mx-1.5 h-px w-[18px] bg-line-strong" /> : null}
             <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${STEP_DOT[state]}`} />
             {label}
@@ -54,12 +54,12 @@ export function ListingSteps({ status, flow = "self-service" }: { status: Listin
   );
 }
 
-const LINE = "mb-3 text-[0.78125rem] text-ink-soft";
+const LINE = "mb-3 text-meta text-muted";
 
 /** Why a button is off while the page has unsaved changes. */
 function SaveFirst({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <p id={id} className="mt-2 text-xs text-muted">
+    <p id={id} className="mt-2 text-meta text-muted">
       {children}
     </p>
   );
@@ -101,7 +101,7 @@ function ListingPanel({ listing, requirements, settingsHref, dirty, owner, conse
           </a>
           {owner ? <button type="button" disabled={dirty} aria-describedby={describedBy} onClick={() => after(actions.onPause, "公開を停止しました")} className={consoleButtonClass("ghost", "sm", DISABLED)}>公開を停止する</button> : null}
         </div>
-        {!owner ? <p className="mt-2 text-xs text-muted">公開の停止はオーナーが行います。</p> : dirty ? <SaveFirst id={hintId}>保存後に操作できます</SaveFirst> : null}
+        {!owner ? <p className="mt-2 text-meta text-muted">公開の停止はオーナーが行います。</p> : dirty ? <SaveFirst id={hintId}>保存後に操作できます</SaveFirst> : null}
       </>
     );
   } else {
@@ -111,23 +111,23 @@ function ListingPanel({ listing, requirements, settingsHref, dirty, owner, conse
       <>
         {resuming ? <p className={LINE}>公開を停止しています。</p> : null}
         {ready && owner ? (
-          <label className="mb-3 flex items-center gap-2 text-[0.8125rem] font-bold">
+          <label className="mb-3 flex items-center gap-2 text-label ">
             <input type="checkbox" checked={consent} onChange={(event) => onConsent(event.currentTarget.checked)} className="size-5 shrink-0 accent-moss" />
             掲載の条件に同意する
           </label>
         ) : (
           <div className="mb-3">
-            <p id={`${baseId}-needs`} className="mb-1.5 text-xs font-extrabold text-ink-soft">
+            <p id={`${baseId}-needs`} className="mb-1.5 text-meta  text-muted">
               掲載までに必要
             </p>
             <ul aria-labelledby={`${baseId}-needs`} className="flex flex-wrap gap-1.5">
               {requirements.map((item) => (
-                <li key={item} className="inline-flex h-[26px] items-center rounded-full bg-warn-pale px-2.5 text-xs font-extrabold text-warn">
+                <li key={item} className="inline-flex h-[26px] items-center rounded-full bg-warn-pale px-2.5 text-caption  text-warn">
                   {item}
                 </li>
               ))}
             </ul>
-            {settingsHref ? <a href={settingsHref} className="mt-2 inline-flex min-h-6 items-center text-xs font-extrabold text-moss underline underline-offset-4">設定で確認する</a> : null}
+            {settingsHref ? <a href={settingsHref} className="mt-2 inline-flex min-h-6 items-center text-action-sm  text-moss underline underline-offset-4">設定で確認する</a> : null}
           </div>
         )}
         {owner ? <button
@@ -138,7 +138,7 @@ function ListingPanel({ listing, requirements, settingsHref, dirty, owner, conse
           className={consoleButtonClass("primary", "sm", DISABLED)}
         >
           {resuming ? "同意して公開を再開" : "同意して公開"}
-        </button> : <p className="text-xs text-muted">公開・停止・再開はオーナーが行います。</p>}
+        </button> : <p className="text-meta text-muted">公開・停止・再開はオーナーが行います。</p>}
         {owner && dirty ? <SaveFirst id={hintId}>保存後に公開できます</SaveFirst> : null}
       </>
     );
@@ -147,7 +147,7 @@ function ListingPanel({ listing, requirements, settingsHref, dirty, owner, conse
   return (
     <section aria-labelledby={headingId} className={`${HOST_SURFACE} p-4 md:px-5 md:py-[18px]`}>
       <div className="mb-2.5 flex min-h-[30px] items-center justify-between gap-2.5">
-        <h2 id={headingId} tabIndex={-1} className="font-sans text-[0.78125rem] leading-normal font-bold tracking-normal text-ink-soft focus:outline-none">
+        <h2 id={headingId} tabIndex={-1} className="font-sans text-section    text-ink focus:outline-none">
           掲載
         </h2>
         <StatusPill status={LISTING_STATUS[status]} />
@@ -166,14 +166,14 @@ function OfferText({ offer, lang }: { offer: HostOffer; lang: "ja" | "en" }) {
   return (
     <>
       <span className="min-w-0 flex-1">
-        <span lang={offer.name ? lang : undefined} className="block truncate text-[0.84375rem] font-extrabold">
+        <span lang={offer.name ? lang : undefined} className="block truncate text-meta ">
           {offer.name || "名前のない商品"}
         </span>
-        <span className="block truncate text-xs text-muted">{offerScheduleLabel(offer)}</span>
+        <span className="block truncate text-meta text-muted">{offerScheduleLabel(offer)}</span>
       </span>
       <span className="shrink-0 text-right tabular-nums">
-        <span className="block text-[0.84375rem] font-extrabold">{offerPriceLabel(offer)}</span>
-        {child ? <span className="block text-xs text-muted">{child}</span> : null}
+        <span className="block text-meta ">{offerPriceLabel(offer)}</span>
+        {child ? <span className="block text-meta text-muted">{child}</span> : null}
       </span>
     </>
   );
@@ -245,9 +245,9 @@ function OffersPanel({ offers, onOffers, today, lang, marker }: { offers: readon
           ))}
         </ul>
       ) : (
-        <p className="text-[0.8125rem] text-muted">商品がありません。「商品を追加」から料金と日程を入れます。</p>
+        <p className="text-body text-muted">商品がありません。「商品を追加」から料金と日程を入れます。</p>
       )}
-      {full ? <p className="mt-2 text-xs text-muted">商品は{EDITOR_LIMITS.offers}件までです</p> : null}
+      {full ? <p className="mt-2 text-meta text-muted">商品は{EDITOR_LIMITS.offers}件までです</p> : null}
       {editing ? <HostOfferDialog offer={editing.offer} isNew={editing.index === null} today={today} lang={lang} onSave={save} onDelete={remove} onClose={() => setEditing(null)} /> : null}
     </EditorPanel>
   );
@@ -258,8 +258,8 @@ const LANGUAGES: { value: HostWritingLanguage; label: string; lang: string }[] =
   { value: "en", label: "English", lang: "en" },
 ];
 
-const KV = "grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 border-t border-line py-[9px] text-[0.8125rem] first:border-t-0 first:pt-0.5";
-const KV_KEY = "text-xs font-extrabold text-muted";
+const KV = "grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 border-t border-line py-[9px] text-meta first:border-t-0 first:pt-0.5";
+const KV_KEY = "text-meta  text-muted";
 
 /**
  * ページ: the language the host writes in (書く言語, #110) and, once it is live, its public address.
@@ -301,7 +301,7 @@ function PagePanel({ language, onLanguage, publicUrl, embedHref }: { language: H
               <label
                 key={option.value}
                 lang={option.lang}
-                className="relative block h-8 rounded-full px-3 text-xs leading-8 font-extrabold text-ink-soft has-[:checked]:bg-canvas has-[:checked]:text-ink has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss"
+                className="relative block h-8 rounded-full px-3 text-label   text-ink has-[:checked]:bg-canvas has-[:checked]:text-ink has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss"
               >
                 <input type="radio" name="editor-language" value={option.value} checked={language === option.value} onChange={() => choose(option.value)} className="absolute inset-0 z-[1] size-full cursor-pointer appearance-none rounded-full opacity-0 focus-visible:outline-none" />
                 {option.label}
@@ -313,7 +313,7 @@ function PagePanel({ language, onLanguage, publicUrl, embedHref }: { language: H
           <div className={KV}>
             <span className={KV_KEY}>URL</span>
             <span className="flex min-w-0 items-center gap-1">
-              <span className="min-w-0 text-xs [overflow-wrap:anywhere]">{publicUrl.replace(/^https?:\/\//, "")}</span>
+              <span className="min-w-0 text-meta [overflow-wrap:anywhere]">{publicUrl.replace(/^https?:\/\//, "")}</span>
               <button type="button" aria-label="URL をコピー" onClick={copy} className="grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-sand hover:text-ink">
                 <HostIcon name="copy" className="size-3.5" />
               </button>
@@ -323,12 +323,12 @@ function PagePanel({ language, onLanguage, publicUrl, embedHref }: { language: H
         {publicUrl && embedHref ? (
           <div className={KV}>
             <span className={KV_KEY}>埋め込み</span>
-            <Link href={embedHref} className="w-fit text-[0.8125rem] font-bold text-moss underline underline-offset-4">自分のサイトに貼る</Link>
+            <Link href={embedHref} className="w-fit text-action-sm  text-moss underline underline-offset-4">自分のサイトに貼る</Link>
           </div>
         ) : null}
       </div>
-      <p className="mt-1 text-xs leading-normal text-muted">{language === "ja" ? "日本語で書くと、英語の下書きを NIHO が作ります。体験サイトには確定した英語が出ます。" : "体験サイトには、書いた英語がそのまま出ます。"}</p>
-      <p role="status" className="text-xs font-bold text-moss">
+      <p className="mt-1 text-meta  text-muted">{language === "ja" ? "日本語で書くと、英語の下書きを NIHO が作ります。体験サイトには確定した英語が出ます。" : "体験サイトには、書いた英語がそのまま出ます。"}</p>
+      <p role="status" className="text-meta  text-moss">
         {copied === "done" ? "URL をコピーしました" : copied === "failed" ? "コピーできませんでした" : ""}
       </p>
       {asking ? (

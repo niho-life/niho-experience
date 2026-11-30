@@ -88,13 +88,13 @@ export function HostRefreshGate() {
   if (outcome === "failed") {
     return (
       <div role="alert" className="space-y-4">
-        <p className="font-bold">NIHO に接続できませんでした。</p>
-        <p className="text-ink-soft">通信の状態を確かめて、もう一度お試しください。</p>
+        <p className="text-body ">NIHO に接続できませんでした。</p>
+        <p className="text-muted">通信の状態を確かめて、もう一度お試しください。</p>
         <button type="button" className={hostButtonClass("secondary")} onClick={() => { setOutcome("pending"); setAttempt((n) => n + 1); }}>
           もう一度試す
         </button>
       </div>
     );
   }
-  return <p role="status" className="text-ink-soft">ログインの状態を更新しています…</p>;
+  return <p role="status" className="text-muted">ログインの状態を更新しています…</p>;
 }

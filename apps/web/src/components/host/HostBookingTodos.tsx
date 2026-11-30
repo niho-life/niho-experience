@@ -37,7 +37,7 @@ export function HostBookingTodos({ todos, providerId, onApprove }: {
           次にすること
         </SectionTitle>
       </div>
-      <p role="status" className={notice ? "mx-4 mb-2 flex items-start gap-1.5 rounded-xl bg-leaf-pale px-3 py-2 text-[0.8125rem] leading-normal font-bold text-moss md:mx-5" : "sr-only"}>
+      <p role="status" className={["text-body", (notice ? "mx-4 mb-2 flex items-start gap-1.5 rounded-xl bg-leaf-pale px-3 py-2    text-moss md:mx-5" : "sr-only")].filter(Boolean).join(" ")}>
         {notice ? (
           <>
             <HostIcon name="check" className="mt-0.5 size-4" />
@@ -52,7 +52,7 @@ export function HostBookingTodos({ todos, providerId, onApprove }: {
               {todo.status ? <StatusPill status={todo.status} /> : null}
               {/* 170px keeps the pill and the words on one line down to a 320px phone; the buttons wrap below. */}
               <div className="min-w-0 flex-[1_1_170px]">
-                {todo.aside ? <p className={`text-xs leading-normal font-extrabold ${todo.aside.tone === "warn" ? "text-warn" : "text-muted"}`}>{todo.aside.text}</p> : null}
+                {todo.aside ? <p className={["text-meta", (`   ${todo.aside.tone === "warn" ? "text-warn" : "text-muted"}`)].filter(Boolean).join(" ")}>{todo.aside.text}</p> : null}
                 <p id={`todo-${todo.key}`} className={LIST_ROW_TITLE}>
                   {todo.title}
                 </p>

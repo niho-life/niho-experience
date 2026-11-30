@@ -119,25 +119,25 @@ export function HostBookingGuideFields({ model, productId, providerId, owner, me
   model: ReturnType<typeof useHostBookingGuide>; productId: string; providerId: string | null; owner: boolean; media: readonly Media[];
 }) {
   const { saved, draft, loading, busy, error, notice, load, change } = model;
-  if (loading) return <p role="status" className="text-sm text-ink-soft">集合案内を読み込んでいます…</p>;
-  const recovery = error ? <div className="space-y-2"><p role="alert" className="text-sm text-danger"><HostErrorMessage text={error} /></p><button type="button" disabled={busy} onClick={() => void load()} className={consoleButtonClass("secondary", "sm")}>再読み込み</button></div> : null;
+  if (loading) return <p role="status" className="text-body text-muted">集合案内を読み込んでいます…</p>;
+  const recovery = error ? <div className="space-y-2"><p role="alert" className="text-body text-danger"><HostErrorMessage text={error} /></p><button type="button" disabled={busy} onClick={() => void load()} className={consoleButtonClass("secondary", "sm")}>再読み込み</button></div> : null;
   if (!saved) return recovery;
-  const field = "mt-1 min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-[0.9375rem]";
+  const field = "mt-1 min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-body";
   return <div className="grid gap-4">
-        <p className="text-sm text-ink-soft">この案内は体験ページや販売条件と別に保存されます。変更は公開・予約受付に影響しません。</p>
-        <label className="text-sm font-bold">集合場所の目印<input className={field} disabled={!owner || busy || loading} maxLength={200} value={draft.collectionOverview} onChange={(event) => change("collectionOverview", event.target.value)} /></label>
-        <label className="text-sm font-bold">住所<textarea className={field} disabled={!owner || busy || loading} rows={2} maxLength={500} value={draft.address} onChange={(event) => change("address", event.target.value)} /></label>
-        <label className="text-sm font-bold">道順<textarea className={field} disabled={!owner || busy || loading} rows={3} maxLength={2000} value={draft.accessInstructions} onChange={(event) => change("accessInstructions", event.target.value)} /></label>
-        <label className="text-sm font-bold">入口・外観の説明<textarea className={field} disabled={!owner || busy || loading} rows={3} maxLength={2000} value={draft.entranceInstructions} onChange={(event) => change("entranceInstructions", event.target.value)} /></label>
-        <label className="text-sm font-bold">集合場所の写真<select className={field} disabled={!owner || busy || loading} value={draft.photoAssetId ?? ""} onChange={(event) => change("photoAssetId", event.target.value || null)}><option value="">写真を選んでください</option>{media.map((photo) => <option key={photo.id} value={photo.id}>{photo.altText || "写真"}</option>)}</select></label>
-        {!media.length ? <p className="text-sm text-ink-soft">選べる権利確認済みの写真がありません。体験編集から写真を登録してから設定してください。</p> : null}
+        <p className="text-body text-muted">この案内は体験ページや販売条件と別に保存されます。変更は公開・予約受付に影響しません。</p>
+        <label className="text-label ">集合場所の目印<input className={field} disabled={!owner || busy || loading} maxLength={200} value={draft.collectionOverview} onChange={(event) => change("collectionOverview", event.target.value)} /></label>
+        <label className="text-label ">住所<textarea className={field} disabled={!owner || busy || loading} rows={2} maxLength={500} value={draft.address} onChange={(event) => change("address", event.target.value)} /></label>
+        <label className="text-label ">道順<textarea className={field} disabled={!owner || busy || loading} rows={3} maxLength={2000} value={draft.accessInstructions} onChange={(event) => change("accessInstructions", event.target.value)} /></label>
+        <label className="text-label ">入口・外観の説明<textarea className={field} disabled={!owner || busy || loading} rows={3} maxLength={2000} value={draft.entranceInstructions} onChange={(event) => change("entranceInstructions", event.target.value)} /></label>
+        <label className="text-label ">集合場所の写真<select className={field} disabled={!owner || busy || loading} value={draft.photoAssetId ?? ""} onChange={(event) => change("photoAssetId", event.target.value || null)}><option value="">写真を選んでください</option>{media.map((photo) => <option key={photo.id} value={photo.id}>{photo.altText || "写真"}</option>)}</select></label>
+        {!media.length ? <p className="text-body text-muted">選べる権利確認済みの写真がありません。体験編集から写真を登録してから設定してください。</p> : null}
         {draft.photoAssetId ? <Image src={hostApiPath(`/host/api/products/${encodeURIComponent(productId)}/media/${encodeURIComponent(draft.photoAssetId)}`, providerId)} alt="選択中の集合場所の写真" width={1200} height={800} unoptimized className="max-h-72 w-fit max-w-full rounded-xl object-cover" referrerPolicy="no-referrer" /> : null}
-        <label className="text-sm font-bold">地図URL<input className={field} disabled={!owner || busy || loading} type="url" maxLength={2048} value={draft.mapUrl ?? ""} onChange={(event) => change("mapUrl", event.target.value || null)} /></label>
-        <label className="text-sm font-bold">持ち物（1行に1つ）<textarea className={field} disabled={!owner || busy || loading} rows={4} maxLength={4000} value={draft.itemsToBring.join("\n")} onChange={(event) => change("itemsToBring", event.target.value.split("\n"))} /></label>
-        <label className="text-sm font-bold">雨天時の案内<textarea className={field} disabled={!owner || busy || loading} rows={3} maxLength={2000} value={draft.weatherPlan} onChange={(event) => change("weatherPlan", event.target.value)} /></label>
-        {!owner ? <p className="text-sm text-ink-soft">閲覧のみです。保存はオーナーが行えます。</p> : null}
+        <label className="text-label ">地図URL<input className={field} disabled={!owner || busy || loading} type="url" maxLength={2048} value={draft.mapUrl ?? ""} onChange={(event) => change("mapUrl", event.target.value || null)} /></label>
+        <label className="text-label ">持ち物（1行に1つ）<textarea className={field} disabled={!owner || busy || loading} rows={4} maxLength={4000} value={draft.itemsToBring.join("\n")} onChange={(event) => change("itemsToBring", event.target.value.split("\n"))} /></label>
+        <label className="text-label ">雨天時の案内<textarea className={field} disabled={!owner || busy || loading} rows={3} maxLength={2000} value={draft.weatherPlan} onChange={(event) => change("weatherPlan", event.target.value)} /></label>
+        {!owner ? <p className="text-body text-muted">閲覧のみです。保存はオーナーが行えます。</p> : null}
         {recovery}
-        {notice ? <p role="status" className="text-sm font-bold text-moss">{notice}</p> : null}
-        {saved.updatedAtUtc ? <p className="text-xs text-muted">最終保存 {new Date(saved.updatedAtUtc).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}</p> : null}
+        {notice ? <p role="status" className="text-body  text-moss">{notice}</p> : null}
+        {saved.updatedAtUtc ? <p className="text-meta text-muted">最終保存 {new Date(saved.updatedAtUtc).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}</p> : null}
   </div>;
 }

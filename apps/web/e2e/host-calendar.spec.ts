@@ -1,18 +1,19 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import type { AvailabilityReason } from "@niho-experience/experience-domain";
 
 const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 const addDays = (day: string, count: number) => new Date(Date.parse(`${day}T00:00:00.000Z`) + count * 86_400_000).toISOString().slice(0, 10);
 const startOfWeek = (day: string) => addDays(day, -((new Date(`${day}T00:00:00.000Z`).getUTCDay() + 6) % 7));
 const instant = (day: string, hour = 10) => `${day}T${String(hour - 9).padStart(2, "0")}:00:00.000Z`;
 
-function occurrence(day = today(), status: "OPEN" | "CLOSED" = "OPEN") {
+function occurrence(day = today(), status: "OPEN" | "CLOSED" = "OPEN", availabilityReason: AvailabilityReason = status === "OPEN" ? "AVAILABLE" : "MANUALLY_CLOSED") {
   return {
     id: `sample-rule@${today()}`, ruleId: "sample-rule", sourceLocalDate: today(), localDate: day, localStartTime: "10:00", timeZone: "Asia/Tokyo",
     startUtc: instant(day), endUtc: instant(day, 11), durationMinutes: 60, capacity: 4, bookingCutoffMinutes: 120,
     busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0, status, rescheduled: day !== today(), experienceId: "sample-experience",
     experienceTitle: "合成の料理体験", availableSeats: status === "OPEN" ? 4 : 0,
-    availabilityReason: status === "OPEN" ? "AVAILABLE" : "MANUALLY_CLOSED", confirmedSeats: 0, heldSeats: 0, canReschedule: true,
+    availabilityReason, confirmedSeats: 0, heldSeats: 0, canReschedule: true,
     ...(day === today() ? {} : { overrideVersion: 1 }), ...(status === "CLOSED" ? { salesStateVersion: 1 } : {}),
   } as const;
 }
@@ -131,7 +132,9 @@ test("weekend slots can be created without an end date", async ({ page }) => {
   await page.getByRole("button", { name: "開催日を追加", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "開催日を追加" });
   await dialog.getByRole("radio", { name: "土日", exact: true }).press("Space");
-  await expect(dialog.getByLabel("終了日（任意）")).toHaveValue("");
+  const endDate = dialog.getByLabel("終了日（任意）");
+  await expect(endDate).toHaveValue("");
+  expect(await endDate.evaluate((input) => getComputedStyle(input).fontSize)).toBe("16px");
   const request = page.waitForRequest((candidate) => candidate.url().includes("/host/calendar/data") && candidate.method() === "POST");
   await dialog.getByRole("button", { name: /に追加$/ }).click();
   const { rule } = (await request).postDataJSON();
@@ -636,6 +639,27 @@ test("the current week fits on a phone, groups overlaps, and opens add from a fr
   await dialog.getByRole("button", { name: /に追加$/ }).click();
   expect((await post).postDataJSON().rule).toMatchObject({ startsOn: futureDay, localStartTime: "18:00" });
   await expect(page.getByText("追加しました", { exact: true })).toBeVisible();
+});
+
+test("short mobile week states fit inside compact slots and keep their full accessible label", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "calendar-mobile-360", "Runs at 390×844 on the touch project");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signIn(page);
+  const item = occurrence(today(), "OPEN", "EXTERNAL_RESERVATION_READ_UNAVAILABLE");
+  await stubCalendar(page, (route) => route.fulfill({ status: 200, json: calendarData(item) }));
+  await page.goto("/host/calendar");
+  const slot = page.getByRole("button", { name: /合成の料理体験/ });
+  const compactState = slot.locator("span.text-caption");
+  await expect(compactState).toHaveText("確認");
+  await expect(slot).toHaveAccessibleName(/確認待ち/);
+  expect(await compactState.evaluate((element) => getComputedStyle(element).fontSize)).toBe("12px");
+  const slotBox = (await slot.boundingBox())!;
+  const stateBox = (await compactState.boundingBox())!;
+  expect(slotBox.height).toBeGreaterThanOrEqual(44);
+  expect(slotBox.height).toBeLessThan(60);
+  expect(stateBox.x).toBeGreaterThanOrEqual(slotBox.x);
+  expect(stateBox.x + stateBox.width).toBeLessThanOrEqual(slotBox.x + slotBox.width);
+  expect(await slot.evaluate((element) => element.scrollHeight)).toBeLessThanOrEqual(await slot.evaluate((element) => element.clientHeight));
 });
 
 test("month dates are read separately and narrow or wide toolbars fit three experiences", async ({ page }, testInfo) => {

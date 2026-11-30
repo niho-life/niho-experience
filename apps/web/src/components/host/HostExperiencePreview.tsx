@@ -36,7 +36,7 @@ function PreviewGallery({ model }: { model: DetailGalleryModelV1 }) {
 }
 
 function PreviewDates({ card }: { card: PreviewBookingCard }) {
-  return <ul className="grid gap-2">{card.dates.map((row) => <li key={row.key} className="rounded-xl bg-sand px-3.5 py-2.5 text-[0.9375rem]"><b className="font-extrabold">{row.day}</b><span className="ml-2 text-ink-soft">{row.time}</span></li>)}</ul>;
+  return <ul className="grid gap-2">{card.dates.map((row) => <li key={row.key} className="rounded-xl bg-sand px-3.5 py-2.5 text-meta"><b className="text-label ">{row.day}</b><span className="ml-2 text-ink">{row.time}</span></li>)}</ul>;
 }
 
 export interface HostExperiencePreviewProps {
@@ -93,21 +93,21 @@ export default function HostExperiencePreview({ endpoint, unsaved, onClose }: Ho
     <div className="sticky top-0 z-40 border-b border-line bg-canvas px-4 py-2 md:px-6">
       <div className="mx-auto max-w-5xl">
         <div className="flex items-center justify-between gap-3">
-          <h2 id={`${baseId}-title`} className="min-w-0 font-sans text-[0.9375rem] font-extrabold tracking-normal">プレビュー<span className="ml-2 font-bold text-ink-soft">体験サイトの体験詳細</span></h2>
+          <h2 id={`${baseId}-title`} className="min-w-0 font-sans text-section  ">プレビュー<span className="text-label ml-2  text-ink">体験サイトの体験詳細</span></h2>
           <button ref={close} type="button" onClick={onClose} className={consoleButtonClass("secondary", "sm")}>閉じる</button>
         </div>
-        <p role="status" className={`mt-1 text-[0.8125rem] ${unsaved ? "font-bold text-warn" : "text-ink-soft"}`}>{unsaved ? "未保存の変更があります。プレビューには保存した内容だけが出ます。保存すると反映されます。" : "保存した内容を表示しています。"}</p>
+        <p role="status" className={["text-body", (`mt-1  ${unsaved ? " text-warn" : "text-muted"}`)].filter(Boolean).join(" ")}>{unsaved ? "未保存の変更があります。プレビューには保存した内容だけが出ます。保存すると反映されます。" : "保存した内容を表示しています。"}</p>
       </div>
     </div>
     <div className="mx-auto max-w-5xl px-4 pt-3 md:px-6">
-      <ul className="list-disc space-y-0.5 pl-5 text-[0.8125rem] text-ink-soft">
+      <ul className="list-disc space-y-0.5 pl-5 text-body text-muted">
         <li>予約・リンク・計測は動きません。体験サイトに載ると、この見た目になります。</li>
         <li>集合場所は予約が確定した方にだけ届くため、プレビューには出ません。</li>
         {view?.japanese ? <li>この体験ページは日本語です。体験サイトに載るのは英語のページだけです。英訳がある項目は英語で表示しています{view.fullyTranslated ? "。" : "（英訳が無い項目は日本語のままです）。"}</li> : null}
         {view && !view.booking.canBook ? <li>予約できる開催日がない、または受取口座の準備ができていないため、予約を受け付けていない表示になっています。</li> : null}
       </ul>
     </div>
-    {state.kind === "loading" ? <p role="status" className="mx-auto max-w-5xl px-4 py-10 text-ink-soft md:px-6">読み込み中…</p> : null}
+    {state.kind === "loading" ? <p role="status" className="mx-auto max-w-5xl px-4 py-10 text-muted md:px-6">読み込み中…</p> : null}
     {state.kind === "missing" ? <p role="alert" className="mx-auto max-w-5xl px-4 py-10 md:px-6">プレビューできる状態ではありません。有効な商品を 1 つ以上保存すると表示できます。</p> : null}
     {state.kind === "error" || failed ? <div role="alert" className="mx-auto flex max-w-5xl flex-wrap items-center gap-3 px-4 py-10 md:px-6"><p>{state.kind === "error" ? state.text : "プレビューを表示できませんでした。"}</p><button type="button" onClick={retry} className={consoleButtonClass("secondary", "sm")}>読み込み直す</button></div> : null}
     {view && booking ? <div lang="en"><PresentationRootV1 className="pb-16"><DetailViewV1 model={{ ...view.model, booking }} primitives={PREVIEW_PRIMITIVES} copy={EN_STATIC_COPY_V1} /></PresentationRootV1></div> : null}

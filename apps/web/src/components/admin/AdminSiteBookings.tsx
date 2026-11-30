@@ -46,7 +46,7 @@ const BUTTON = `${consoleButtonClass("secondary")} disabled:opacity-50`;
 const DANGER = `${DANGER_BUTTON} disabled:opacity-50`;
 const FIELD = INPUT;
 const AREA = TEXTAREA;
-const LABEL = "grid gap-1 text-[0.78125rem] font-extrabold text-ink-soft";
+const LABEL = "grid gap-1 text-label  text-ink";
 const REASONS = [
   { value: "GUEST_REQUEST", label: "予約者からの依頼" },
   { value: "HOST_UNAVAILABLE", label: "ホストの都合" },
@@ -101,12 +101,12 @@ function BookingFacts({ booking, extra }: { booking: SupportQueueBooking; extra?
       <dl className="grid gap-x-4 gap-y-2.5 md:grid-cols-2">
         {rows.map(([term, value]) => (
           <div key={term} className="min-w-0">
-            <dt className="text-xs text-muted">{term}</dt>
-            <dd className="text-[0.84375rem] leading-normal [overflow-wrap:anywhere]">{value}</dd>
+            <dt className="text-label text-muted">{term}</dt>
+            <dd className="text-meta  [overflow-wrap:anywhere]">{value}</dd>
           </div>
         ))}
       </dl>
-      {booking.mailUndeliverable ? <p role="note" className="mt-3 text-xs font-bold text-warn">予約者のメールアドレスにメールが届きません。この予約者へのメールは送られていません。連絡は電話など別の方法で行ってください。</p> : null}
+      {booking.mailUndeliverable ? <p role="note" className="mt-3 text-meta  text-warn">予約者のメールアドレスにメールが届きません。この予約者へのメールは送られていません。連絡は電話など別の方法で行ってください。</p> : null}
     </div>
   );
 }
@@ -116,7 +116,7 @@ const FOLD = `group ${HOST_SURFACE}`;
 function FoldSummary({ children }: { children: ReactNode }) {
   return (
     <summary className="flex h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 [&::-webkit-details-marker]:hidden">
-      <span className="font-sans text-[0.78125rem] font-bold text-ink-soft">{children}</span>
+      <span className="font-sans text-meta  text-muted">{children}</span>
       <HostIcon name="chevronDown" className="size-4 text-muted transition-transform group-open:rotate-180" />
     </summary>
   );
@@ -280,7 +280,7 @@ function SupportCasePanel({ booking, operationLock, onBeginContact, onContactUnk
     }
     finally { setBusy(false); }
   };
-  if (!booking.supportEligible) return <p className="mt-3 rounded-lg bg-sand p-2 text-xs text-muted">受付時のサポートON同意を確認できない予約です。サポート操作は行えません。</p>;
+  if (!booking.supportEligible) return <p className="mt-3 rounded-lg bg-sand p-2 text-meta text-muted">受付時のサポートON同意を確認できない予約です。サポート操作は行えません。</p>;
   const changed = caseData !== null && (assignee.trim() !== (caseData.assignedAdminUserId ?? "") || memo.trim() !== (caseData.internalMemo ?? ""));
   const admins = roster?.admins ?? [];
   const retainedAssignee = caseData?.assignedAdminUserId;
@@ -297,7 +297,7 @@ function SupportCasePanel({ booking, operationLock, onBeginContact, onContactUnk
   return <details className={FOLD} onToggle={(event: SyntheticEvent<HTMLDetailsElement>) => { if (event.currentTarget.open) openPanel(); }}>
     <FoldSummary>案件</FoldSummary>
     <div className="border-t border-line px-4 py-3">
-    {!loaded ? (message || busy ? <p className="text-sm text-muted">{message || "案件を読み込んでいます…"}</p> : null) : caseData ? <div className="grid gap-2">
+    {!loaded ? (message || busy ? <p className="text-body text-muted">{message || "案件を読み込んでいます…"}</p> : null) : caseData ? <div className="grid gap-2">
       <label className={LABEL}>担当Admin
         <select className={FIELD} value={assignee} disabled={rosterState !== "ready" || busy || command !== null || operationBlocked} onChange={(event) => { setAssignee(event.currentTarget.value); setCommand(null); }}>
           <option value="">未割当</option>
@@ -305,8 +305,8 @@ function SupportCasePanel({ booking, operationLock, onBeginContact, onContactUnk
           {admins.map((admin) => <option key={admin.id} value={admin.id}>{admin.displayName?.trim() || `管理者 ${admin.id}`}</option>)}
         </select>
       </label>
-      {rosterState === "loading" ? <p className="text-xs text-muted">担当候補を確認しています。</p> : rosterState === "error" ? <div><p className="text-xs text-warn">担当候補を確認できません。内部メモは保存できます。</p><button type="button" disabled={busy} className="mt-1 text-sm font-bold underline" onClick={() => { setBusy(true); void loadRoster().catch(() => setMessage("担当候補を読み込めません。通信状態を確認してください。")).finally(() => setBusy(false)); }}>候補を再読込</button></div> : roster?.truncated ? <p className="text-xs text-muted">担当候補は先頭100名です。候補外の現在担当は維持できます。</p> : null}
-      {assignee && currentAdmin ? <p className="text-xs text-muted">{assignee === currentAdmin ? "自分が担当です" : "現在の管理者を担当に設定しています"}</p> : null}
+      {rosterState === "loading" ? <p className="text-meta text-muted">担当候補を確認しています。</p> : rosterState === "error" ? <div><p className="text-meta text-warn">担当候補を確認できません。内部メモは保存できます。</p><button type="button" disabled={busy} className="mt-1 text-action-sm  underline" onClick={() => { setBusy(true); void loadRoster().catch(() => setMessage("担当候補を読み込めません。通信状態を確認してください。")).finally(() => setBusy(false)); }}>候補を再読込</button></div> : roster?.truncated ? <p className="text-meta text-muted">担当候補は先頭100名です。候補外の現在担当は維持できます。</p> : null}
+      {assignee && currentAdmin ? <p className="text-meta text-muted">{assignee === currentAdmin ? "自分が担当です" : "現在の管理者を担当に設定しています"}</p> : null}
       <label className={LABEL}>内部メモ（ホスト・予約者には共有されません）
         <textarea className={AREA} rows={3} maxLength={5000} value={memo} disabled={busy || command !== null || operationBlocked} onChange={(event) => { setMemo(event.currentTarget.value); setCommand(null); }} />
       </label>
@@ -315,20 +315,20 @@ function SupportCasePanel({ booking, operationLock, onBeginContact, onContactUnk
         <textarea className={AREA} rows={3} maxLength={4000} value={contactText} disabled={busy || operationLock !== null} onChange={(event) => setContactText(event.currentTarget.value)} />
       </label>
       <button type="button" disabled={!(contactCommandState?.message ?? contactText.trim()) || busy || !canSendContact} className={`${BUTTON} justify-self-start`} onClick={() => void sendContact()}>{busy ? "送っています…" : contactCommandState ? "同じ連絡を再試行" : "NIHOサポートとして連絡"}</button>
-      {operationLock !== null && !ownsContact ? <p role="status" className="text-sm text-warn">別の操作結果を先に確認してください。</p> : null}
-      {unsettledContact ? <div role="status" className="grid gap-1 rounded-lg bg-sand p-2 text-xs text-ink-soft">
-        <p className="font-bold">あなたの直前の連絡（{japanTime(unsettledContact.occurredAtUtc)}）は受け付け済みです。{contactDeliveryText(unsettledContact)}。</p>
+      {operationLock !== null && !ownsContact ? <p role="status" className="text-body text-warn">別の操作結果を先に確認してください。</p> : null}
+      {unsettledContact ? <div role="status" className="grid gap-1 rounded-lg bg-sand p-2 text-meta text-muted">
+        <p className="text-body ">あなたの直前の連絡（{japanTime(unsettledContact.occurredAtUtc)}）は受け付け済みです。{contactDeliveryText(unsettledContact)}。</p>
         <p>連絡文は画面に残していません。同じ内容を重ねて送らず、「状態を更新」で送信状態を確認してください。</p>
         <button type="button" disabled={busy} className={`${BUTTON} justify-self-start`} onClick={refreshCase}>{busy ? "確認しています…" : "状態を更新"}</button>
       </div> : null}
-      {caseData.events.length ? <div><p className="text-xs font-bold text-muted">操作履歴（本文は記録しません）</p><ul className="mt-1 grid gap-1 text-xs text-muted">{caseData.events.map((event, index) => {
+      {caseData.events.length ? <div><p className="text-meta  text-muted">操作履歴（本文は記録しません）</p><ul className="mt-1 grid gap-1 text-meta text-muted">{caseData.events.map((event, index) => {
         const eventLabel = event.type === "ASSIGNEE_CHANGED" ? "担当変更" : event.type === "GUEST_CONTACT_SENT" ? `予約者へ連絡 · ${contactDeliveryText(event)}` : event.type === "SUPPORT_ACTION"
           ? `${SUPPORT_ACTION_LABEL[event.action ?? ""] ?? "支援操作"}${event.outcome ? ` · ${SUPPORT_OUTCOME_LABEL[event.outcome] ?? "結果を記録"}` : ""}`
           : "内部メモ変更";
         return <li key={`${event.revision}-${event.type}-${index}`}>{eventLabel} · {japanTime(event.occurredAtUtc)} · Admin {event.actorAdminUserId}</li>;
       })}</ul></div> : null}
-      {message ? <p role="status" className="text-sm font-bold text-ink-soft">{message}</p> : null}
-    </div> : <p role="alert" className="text-sm text-warn">{message || "この予約は支援案件として開けません。"}</p>}
+      {message ? <p role="status" className="text-body  text-muted">{message}</p> : null}
+    </div> : <p role="alert" className="text-body text-warn">{message || "この予約は支援案件として開けません。"}</p>}
     </div>
   </details>;
 }
@@ -350,9 +350,9 @@ function AdminSupportNotifications({ initial, onSessionExpired, onUnreadChange }
   return <section aria-label="Admin通知">
     {items.length ? <div className={`${HOST_SURFACE} overflow-hidden`}><ul className="divide-y divide-line">{items.map((item) => <li key={item.id} className={`${LIST_ROW} flex-wrap justify-between`}>
       <div className="min-w-0 flex-1"><p className={LIST_ROW_TITLE}>{({ BOOKING_RECEIVED: "予約を受け付けました", PAYMENT_REVIEW: "支払いの確認が必要です", CANCELLATION_REQUEST: "取消依頼が届きました", BOOKING_CANCELLED: "予約が取り消されました", REFUND_UPDATED: "返金状態が更新されました", GUEST_MESSAGE: "予約者から新しい連絡が届きました" } as Record<string, string>)[item.topic] ?? "予約通知"}</p><p className={`${LIST_ROW_DETAIL} break-all`}>{item.publicBookingId} · {japanTime(item.createdAtUtc)}</p></div>
-      {item.read ? <span className="text-xs text-muted">既読</span> : <button type="button" className={consoleButtonClass("ghost", "sm")} onClick={() => void markRead(item.id)}>既読にする</button>}
+      {item.read ? <span className="text-meta text-muted">既読</span> : <button type="button" className={consoleButtonClass("ghost", "sm")} onClick={() => void markRead(item.id)}>既読にする</button>}
     </li>)}</ul></div> : <p className="text-muted">通知はありません。</p>}
-    {message ? <p role="status" className="mt-2 text-sm text-warn">{message}</p> : null}
+    {message ? <p role="status" className="mt-2 text-body text-warn">{message}</p> : null}
   </section>;
 }
 
@@ -412,9 +412,9 @@ function ManagedCompensationPanel({ publicBookingId, onSessionExpired }: { publi
     && Number.isSafeInteger(Number(paidAmount)) && Number(paidAmount) > 0;
   return <details className={FOLD} onToggle={(event: SyntheticEvent<HTMLDetailsElement>) => { if (event.currentTarget.open && !requested.current) { requested.current = true; void load(); } }}>
     <FoldSummary>報酬の振込</FoldSummary>
-    <div className="border-t border-line px-4 py-3 text-[0.84375rem]">
+    <div className="border-t border-line px-4 py-3 text-body">
     <div className="flex flex-wrap gap-2"><button type="button" className={BUTTON} disabled={busy || !bookingId} onClick={() => void load()}>読み直す</button><button type="button" className={BUTTON} disabled={busy || !bookingId} onClick={() => void mutate({ action: "CALCULATE" })}>開催後の報酬を計算</button></div>
-    {compensation ? <div className="mt-3"><p className="font-extrabold">{status}</p><dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1"><dt>確定売上</dt><dd>{yen(compensation.capturedAmount)}</dd><dt>返金</dt><dd>{yen(compensation.refundedAmount)}</dd><dt>異議申立て</dt><dd>{yen(compensation.disputedAmount)}</dd><dt>NIHO 20%</dt><dd>{yen(compensation.nihoFeeAmount)}</dd><dt>ホスト報酬</dt><dd className="font-bold">{yen(compensation.providerAmount)}</dd><dt>支払期日</dt><dd>{compensation.dueOn}</dd></dl>
+    {compensation ? <div className="mt-3"><p className="text-body ">{status}</p><dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1"><dt>確定売上</dt><dd>{yen(compensation.capturedAmount)}</dd><dt>返金</dt><dd>{yen(compensation.refundedAmount)}</dd><dt>異議申立て</dt><dd>{yen(compensation.disputedAmount)}</dd><dt>NIHO 20%</dt><dd>{yen(compensation.nihoFeeAmount)}</dd><dt>ホスト報酬</dt><dd className="text-meta ">{yen(compensation.providerAmount)}</dd><dt>支払期日</dt><dd>{compensation.dueOn}</dd></dl>
       <div className="mt-3 flex flex-wrap gap-2">{compensation.status === "READY" && compensation.providerAmount > 0 ? <button type="button" className={BUTTON} disabled={busy} onClick={() => void mutate({ action: "PREPARE", expectedVersion: compensation.version, recipientVerified: true })}>受取先を照合して振込準備</button> : null}{compensation.status === "PREPARED" ? <button type="button" className={BUTTON} disabled={busy} onClick={() => void mutate({ action: "RESULT_UNKNOWN", expectedVersion: compensation.version })}>結果不明として明細照合へ</button> : null}</div>
       {compensation.preparedAmount !== null ? <p className="mt-2">準備時固定額: {yen(compensation.preparedAmount)}{compensation.paidAmount !== null ? ` · 実振込額: ${yen(compensation.paidAmount)}` : ""}{compensation.adjustmentAmount ? ` · 差額: ${yen(compensation.adjustmentAmount)}` : ""}</p> : null}
       {compensation.status === "PREPARED" || compensation.status === "RESULT_UNKNOWN" ? <div className="mt-3 space-y-2">
@@ -434,7 +434,7 @@ function ManagedCompensationPanel({ publicBookingId, onSessionExpired }: { publi
         </div>
       </div> : null}
     </div> : null}
-    {message ? <p role="status" className="mt-3 text-sm font-bold text-warn">{message}</p> : null}
+    {message ? <p role="status" className="mt-3 text-body  text-warn">{message}</p> : null}
     </div>
   </details>;
 }
@@ -728,14 +728,14 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
     setForm(null); setPreview(null); setPrepared(null); setPending(null);
   };
 
-  if (sessionExpired) return <HostPageBody><h1 className="font-display text-2xl font-medium">Adminの再ログインが必要です</h1><p role="status" className="mt-2 text-ink-soft">権限またはログインの有効期限が切れました。再ログインすると予約・案件・入力を読み直せます。</p></HostPageBody>;
+  if (sessionExpired) return <HostPageBody><h1 className="font-display text-title ">Adminの再ログインが必要です</h1><p role="status" className="mt-2 text-muted">権限またはログインの有効期限が切れました。再ログインすると予約・案件・入力を読み直せます。</p></HostPageBody>;
 
   const refundFields = () => (
     <>
       <fieldset className="flex flex-wrap gap-3">
         <legend className="sr-only">返金</legend>
-        <label className="inline-flex items-center gap-1.5 text-[0.875rem]"><input type="radio" checked={(form?.body.refund as { kind?: string } | undefined)?.kind !== "PARTIAL"} onChange={() => set({ refund: { kind: "FULL" } })} />全額（最新の支払額は次に確認）</label>
-        <label className="inline-flex items-center gap-1.5 text-[0.875rem]"><input type="radio" checked={(form?.body.refund as { kind?: string } | undefined)?.kind === "PARTIAL"} onChange={() => set({ refund: { kind: "PARTIAL", amount: 0 } })} />一部（NIHO 手数料も額に比例して返す）</label>
+        <label className="inline-flex items-center gap-1.5 text-label"><input type="radio" checked={(form?.body.refund as { kind?: string } | undefined)?.kind !== "PARTIAL"} onChange={() => set({ refund: { kind: "FULL" } })} />全額（最新の支払額は次に確認）</label>
+        <label className="inline-flex items-center gap-1.5 text-label"><input type="radio" checked={(form?.body.refund as { kind?: string } | undefined)?.kind === "PARTIAL"} onChange={() => set({ refund: { kind: "PARTIAL", amount: 0 } })} />一部（NIHO 手数料も額に比例して返す）</label>
       </fieldset>
       {(form?.body.refund as { kind?: string } | undefined)?.kind === "PARTIAL" ? (
         <label className={LABEL}>返金額（円、最新の返金可能残額以下）
@@ -761,8 +761,8 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
       </label>
       <fieldset className="flex flex-wrap gap-3">
         <legend className="sr-only">返金</legend>
-        <label className="inline-flex items-center gap-1.5 text-[0.875rem]"><input type="radio" checked={(form?.body.refund as { kind?: string } | undefined)?.kind !== "PARTIAL"} onChange={() => set({ refund: { kind: "FULL" } })} />全額（NIHO 手数料も返す）</label>
-        <label className="inline-flex items-center gap-1.5 text-[0.875rem]"><input type="radio" checked={(form?.body.refund as { kind?: string } | undefined)?.kind === "PARTIAL"} onChange={() => set({ refund: { kind: "PARTIAL", amount: 0 } })} />一部（NIHO 手数料も額に比例して返す）</label>
+        <label className="inline-flex items-center gap-1.5 text-label"><input type="radio" checked={(form?.body.refund as { kind?: string } | undefined)?.kind !== "PARTIAL"} onChange={() => set({ refund: { kind: "FULL" } })} />全額（NIHO 手数料も返す）</label>
+        <label className="inline-flex items-center gap-1.5 text-label"><input type="radio" checked={(form?.body.refund as { kind?: string } | undefined)?.kind === "PARTIAL"} onChange={() => set({ refund: { kind: "PARTIAL", amount: 0 } })} />一部（NIHO 手数料も額に比例して返す）</label>
       </fieldset>
       {(form?.body.refund as { kind?: string } | undefined)?.kind === "PARTIAL" ? (
         <label className={LABEL}>返金額（円、支払額未満）
@@ -840,7 +840,7 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
       : item.kind === "review"
         ? [["受領", `${yen(item.booking.paidAmount)}${item.booking.paidAtUtc ? ` · ${japanTime(item.booking.paidAtUtc)}` : ""}`]]
         : item.kind === "refund"
-          ? [["状態", <span key="refund" className="font-bold text-danger">{REFUND_STATE[item.booking.refundStatus](item.booking.failureCode)} · {item.booking.kind === "FULL" ? "全額" : "一部"} {yen(item.booking.amount)} · {japanTime(item.booking.createdAtUtc)}</span>]]
+          ? [["状態", <span key="refund" className="text-label  text-danger">{REFUND_STATE[item.booking.refundStatus](item.booking.failureCode)} · {item.booking.kind === "FULL" ? "全額" : "一部"} {yen(item.booking.amount)} · {japanTime(item.booking.createdAtUtc)}</span>]]
           : [];
     const disabled = !booking.supportEligible || locked;
     const actions = item.kind === "request" ? (
@@ -852,7 +852,7 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
       <button type="button" disabled={disabled} className={DANGER} onClick={() => open("RESOLVE_PAYMENT_REVIEW", `review-${booking.publicBookingId}`, { publicBookingId: booking.publicBookingId })}>全額を返金して取り消す</button>
     ) : item.kind === "refund" ? (
       item.booking.refundStatus === "PENDING" ? (
-        <p className="min-w-0 flex-1 text-left text-ink-soft">Stripe の Dashboard で、販売者の口座のこの返金の状態を確かめてください。</p>
+        <p className="min-w-0 flex-1 text-left text-muted">Stripe の Dashboard で、販売者の口座のこの返金の状態を確かめてください。</p>
       ) : (
         <>
           <button type="button" disabled={disabled} className={BUTTON} onClick={() => open("RETRY_REFUND", `retry-${item.booking.refundId}`, { refundId: item.booking.refundId })}>{item.booking.refundStatus === "FAILED" ? "もう一度返金する" : "もう一度送る"}</button>
@@ -867,25 +867,25 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
         {backToList}
         <section className={HOST_SURFACE}>
           <div className="flex items-start justify-between gap-3 px-4 pt-4">
-            <h2 className="min-w-0 font-sans text-[0.9375rem] font-extrabold [overflow-wrap:anywhere]">{booking.experienceTitle}</h2>
+            <h2 className="min-w-0 font-sans text-section  [overflow-wrap:anywhere]">{booking.experienceTitle}</h2>
             <StatusPill status={itemPill(item)} />
           </div>
           <div className="px-4 py-3"><BookingFacts booking={booking} extra={extra} /></div>
           {actions ? <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">{actions}</div> : null}
         </section>
         {booking.changeHistory?.length ? <section className={`${HOST_SURFACE} space-y-2 p-4`} aria-label="日時変更履歴">
-          <h3 className="font-sans text-[0.78125rem] font-bold text-ink-soft">日時変更履歴</h3>
-          <ol className="space-y-2 text-[0.84375rem]">
+          <h3 className="font-sans text-heading  text-ink">日時変更履歴</h3>
+          <ol className="space-y-2 text-body">
             {booking.changeHistory.map((change, index) => <li key={`${change.occurredAtUtc}-${index}`}>
-              <time dateTime={change.occurredAtUtc} className="block text-xs text-muted">{japanTime(change.occurredAtUtc)}</time>
+              <time dateTime={change.occurredAtUtc} className="block text-meta text-muted">{japanTime(change.occurredAtUtc)}</time>
               {bookingChangeHistoryText(change)}
             </li>)}
           </ol>
         </section> : null}
         {item.key === shownKey && operatorBookingChangesAvailable && booking.status === "CONFIRMED" && booking.salesKind === "NIHO_SUPPORT_15" ? (
           <section className={`${HOST_SURFACE} p-4`} aria-label="予約日の変更">
-            <h3 className="font-sans text-[0.78125rem] font-bold text-ink-soft">予約日の変更</h3>
-            <p className="mt-2 text-[0.84375rem] text-ink-soft">同じ体験の空きがある日へ、人数と料金を変えずに変更します。</p>
+            <h3 className="font-sans text-heading  text-ink">予約日の変更</h3>
+            <p className="mt-2 text-body text-muted">同じ体験の空きがある日へ、人数と料金を変えずに変更します。</p>
             <BookingChange
               publicBookingId={booking.publicBookingId}
               timeZone={booking.timeZone}
@@ -915,8 +915,8 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
     <article key={`id:${publicBookingId}`} hidden={`id:${publicBookingId}` !== shownKey} aria-label={`予約 ${publicBookingId}`} className="grid gap-3">
       {backToList}
       <section className={HOST_SURFACE}>
-        <div className="px-4 pt-4"><h2 className="font-sans text-[0.9375rem] font-extrabold [overflow-wrap:anywhere]">予約 {publicBookingId}</h2></div>
-        <p className="px-4 py-3 text-[0.84375rem] text-ink-soft">{NOT_SUPPORT_BOOKING}</p>
+        <div className="px-4 pt-4"><h2 className="font-sans text-section  [overflow-wrap:anywhere]">予約 {publicBookingId}</h2></div>
+        <p className="px-4 py-3 text-body text-muted">{NOT_SUPPORT_BOOKING}</p>
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">
           <button type="button" disabled={locked} className={DANGER} onClick={() => open("CANCEL", "cancel-by-id", { publicBookingId, refund: { kind: "FULL" }, reason: "", note: "" })}>この予約を取り消す</button>
         </div>
@@ -937,7 +937,7 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
     }
   };
   const dialogLocked = busy || pending !== null || operationLock?.phase !== "FORM";
-  const messageClass = (tone: "ok" | "error") => `text-[0.78125rem] leading-normal font-extrabold ${tone === "ok" ? "text-moss" : "text-danger"}`;
+  const messageClass = (tone: "ok" | "error") => `text-meta   ${tone === "ok" ? "text-moss" : "text-danger"}`;
   const advance = () => void (pending || preview ? send() : loadPreview());
   const confirmDialog = () => {
     if (!form) return null;
@@ -957,15 +957,15 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
           <h2 id={dialogTitleId} className={DIALOG_TITLE}>{title}</h2>
           <fieldset disabled={dialogLocked} className="grid gap-2"><legend className="sr-only">{title}</legend>{fields}</fieldset>
           {preview ? <div>
-            <p className="text-[0.78125rem] font-extrabold text-ink-soft">最新の状態と金額</p>
-            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[0.84375rem]">
+            <p className="text-meta  text-muted">最新の状態と金額</p>
+            <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-meta">
               <dt className="text-muted">体験</dt><dd className="[overflow-wrap:anywhere]">{preview.experienceTitle} · {japanTime(preview.startUtc)}</dd>
               <dt className="text-muted">予約</dt><dd className="[overflow-wrap:anywhere]">予約番号 {preview.publicBookingId} · ホスト {preview.providerId}</dd>
               <dt className="text-muted">結果</dt><dd>状態 {preview.bookingStatus} → {preview.bookingStatusAfter} · 今回の返金 {yen(preview.refundAmount)}</dd>
             </dl>
           </div> : null}
           <p role="status" className={message ? messageClass(message.tone) : "sr-only"}>{message?.text ?? ""}</p>
-          {pending ? <p role="status" className="text-sm text-ink-soft">送信済みの操作結果を確認しています。確認が終わるまで内容の変更や中止はできません。</p> : null}
+          {pending ? <p role="status" className="text-body text-muted">送信済みの操作結果を確認しています。確認が終わるまで内容の変更や中止はできません。</p> : null}
         </div>
       </ConfirmDialogFrame>
     );
@@ -986,13 +986,13 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
             disabled={supportListBusy || operationLock !== null}
             aria-describedby={operationLock !== null ? "site-lookup-locked" : undefined}
             onChange={(event) => { setLookupId(event.currentTarget.value.trim()); setLookupMessage(""); }}
-            className="block h-[38px] w-full rounded-full border border-line-strong bg-canvas pr-3 pl-9 text-[1rem] text-ink disabled:cursor-not-allowed disabled:bg-sand md:text-[0.875rem]"
+            className="block h-[38px] w-full rounded-full border border-line-strong bg-canvas pr-3 pl-9 text-body text-ink disabled:cursor-not-allowed disabled:bg-sand "
           />
         </form>
       </PageHead>
       <p role="status" className={!dialogOpen && message ? `mb-3 ${messageClass(message.tone)}` : "sr-only"}>{!dialogOpen ? message?.text ?? "" : ""}</p>
-      {operationLock !== null ? <p id="site-lookup-locked" className="mb-3 text-xs text-muted">いまの操作（結果の確認を含む）を終えるまで、別の予約は開けません。</p> : null}
-      {lookupMessage && !(lookupMessage === NOT_SUPPORT_BOOKING && activeKey !== null && activeKey === idOnlyKey) ? <p role="status" className="mb-3 text-sm font-bold text-warn">{lookupMessage}</p> : null}
+      {operationLock !== null ? <p id="site-lookup-locked" className="mb-3 text-meta text-muted">いまの操作（結果の確認を含む）を終えるまで、別の予約は開けません。</p> : null}
+      {lookupMessage && !(lookupMessage === NOT_SUPPORT_BOOKING && activeKey !== null && activeKey === idOnlyKey) ? <p role="status" className="mb-3 text-body  text-warn">{lookupMessage}</p> : null}
 
       <div className="xl:grid xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] xl:items-start xl:gap-4">
         <div className={`min-w-0 ${activeKey !== null ? "max-xl:hidden" : ""}`.trim()}>
@@ -1009,10 +1009,10 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
                   aria-controls={`site-panel-${entry.id}`}
                   disabled={locked}
                   onClick={() => { setTab(entry.id); setSelectedKey(null); }}
-                  className={`inline-flex h-8 items-center rounded-full border px-3 text-[0.8125rem] font-bold disabled:opacity-60 ${tab === entry.id ? "border-leaf bg-leaf-pale text-moss" : "border-line-strong bg-canvas text-ink-soft hover:bg-sand"}`}
+                  className={["text-action-sm", (`inline-flex h-8 items-center rounded-full border px-3   disabled:opacity-60 ${tab === entry.id ? "border-leaf bg-leaf-pale text-moss" : "border-line-strong bg-canvas text-muted hover:bg-sand"}`)].filter(Boolean).join(" ")}
                 >
                   {entry.label}
-                  {count > 0 ? <span className="ml-1.5 text-xs">{count}</span> : null}
+                  {count > 0 ? <span className="ml-1.5 text-action-sm">{count}</span> : null}
                 </button>
               );
             })}
@@ -1026,7 +1026,7 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
           <div role="tabpanel" id="site-panel-all" aria-labelledby="site-tab-all" hidden={tab !== "all"}>
             {supportItems.length ? <div className={`${HOST_SURFACE} overflow-hidden`}><ul aria-label="サポートONの予約一覧" className="divide-y divide-line">{supportItems.map(allRow)}</ul></div> : <p className="text-muted">サポートONで受け付けた予約はまだありません。</p>}
             {supportCursor ? <button type="button" className={`${BUTTON} mt-3`} disabled={supportListBusy} onClick={() => void loadMoreSupport()}>{supportListBusy ? "読み込んでいます…" : "もっと見る"}</button> : null}
-            {supportListMessage ? <p role="status" className="mt-2 text-sm font-bold text-warn">{supportListMessage}</p> : null}
+            {supportListMessage ? <p role="status" className="mt-2 text-body  text-warn">{supportListMessage}</p> : null}
           </div>
 
           <div role="tabpanel" id="site-panel-news" aria-labelledby="site-tab-news" hidden={tab !== "news"}>

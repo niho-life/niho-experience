@@ -12,7 +12,7 @@ export function SaveBar({ dirty, saving, saved, onSave, disabled = false }: { di
         shown ? "-mx-4 -mb-6 border-t border-line bg-canvas/95 px-4 pt-2.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:mx-0 md:mb-0 md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none" : ""
       }`}
     >
-      <p role="status" className="text-center text-[0.78125rem] font-extrabold text-moss md:text-right">
+      <p role="status" className="text-center text-meta  text-moss md:text-right">
         {saved ? (
           <span className={`inline-flex items-center gap-1 md:rounded-full md:bg-canvas md:px-3 md:py-1.5 md:shadow-[0_4px_16px_rgb(0_0_0/0.1)] ${button ? "pb-2 md:pb-1.5" : ""}`}>
             <HostIcon name="check" className="size-3.5" />
@@ -25,7 +25,7 @@ export function SaveBar({ dirty, saving, saved, onSave, disabled = false }: { di
           type="button"
           onClick={onSave}
           disabled={saving || disabled}
-          className="block h-12 w-full rounded-xl bg-leaf text-[0.9375rem] font-extrabold text-ink hover:bg-leaf-hover disabled:opacity-60 md:pointer-events-auto md:h-11 md:w-auto md:rounded-full md:px-6 md:shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
+          className="block h-12 w-full rounded-xl bg-leaf text-action-sm  text-ink hover:bg-leaf-hover disabled:opacity-60 md:pointer-events-auto md:h-11 md:w-auto md:rounded-full md:px-6 md:shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
         >
           {saving ? "保存中…" : "保存"}
         </button>

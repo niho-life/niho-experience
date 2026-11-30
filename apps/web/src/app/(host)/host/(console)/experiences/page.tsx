@@ -63,15 +63,15 @@ export default async function HostExperiencesPage({ searchParams }: { searchPara
                   <div className="min-w-0">
                     <Link
                       href={withProvider(experiencePath(experience.id), linkProviderId)}
-                      className="mt-3 block min-h-6 text-base leading-[1.4] font-medium [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[26px] focus-visible:after:outline-3 focus-visible:after:outline-moss"
+                      className="mt-3 block min-h-6 text-action   [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[26px] focus-visible:after:outline-3 focus-visible:after:outline-moss"
                     >
                       {experience.title || "題名なし"}
                     </Link>
-                    <p className="text-sm leading-normal text-muted">{experienceMeta(experience)}</p>
+                    <p className="text-body  text-muted">{experienceMeta(experience)}</p>
                     {rating ? (
                       <Link
                         href={withProvider(reviewsHref({ experience: experience.id }), linkProviderId)}
-                        className="relative z-[1] inline-block min-h-6 text-[0.78125rem] leading-6 font-extrabold whitespace-nowrap text-ink-soft tabular-nums underline-offset-2 hover:text-ink hover:underline"
+                        className="relative z-[1] inline-block min-h-6 text-action-sm   whitespace-nowrap text-ink tabular-nums underline-offset-2 hover:text-ink hover:underline"
                       >
                         <span className="sr-only">レビュー </span>
                         <span aria-hidden="true">★ </span>

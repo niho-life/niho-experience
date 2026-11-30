@@ -97,8 +97,8 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
   return (
     <div role="group" aria-labelledby={labelId} aria-busy={busy} className="flex min-h-10 flex-col justify-center gap-1.5">
       <div>
-        {view.effective ? <p className="font-extrabold [overflow-wrap:anywhere]">{view.effective}</p> : null}
-        {view.pending ? <p className="text-warn">{view.pending} の確認待ち</p> : <p className="text-ink-soft">{notificationAddressSourceText(view)}</p>}
+        {view.effective ? <p className="text-body  [overflow-wrap:anywhere]">{view.effective}</p> : null}
+        {view.pending ? <p className="text-warn">{view.pending} の確認待ち</p> : <p className="text-muted">{notificationAddressSourceText(view)}</p>}
       </div>
       <button ref={opener} type="button" className={consoleButtonClass("secondary", "sm", DISABLED)} disabled={busy} onClick={startEditing}>
         通知メールを変更
@@ -107,7 +107,7 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
       {editing ? <HostCalendarDialog title="通知メール" onClose={stopEditing} closeDisabled={busy} initialFocusRef={input} positionBesideAnchor={false}>
         <div className="grid gap-3 pb-1">
           {view.pending ? (
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl bg-warn-pale px-3 py-2 text-sm text-ink">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl bg-warn-pale px-3 py-2 text-body text-ink">
               <p className="min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
                 {view.preview ? NOTIFICATION_ADDRESS_TEXT.previewPending(view.pending) : NOTIFICATION_ADDRESS_TEXT.pending(view.pending)}
               </p>
@@ -117,7 +117,7 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
             </div>
           ) : null}
           <form className="flex flex-col gap-2" onSubmit={send} noValidate>
-            <label htmlFor={inputId} className="text-[0.78125rem] font-extrabold text-ink-soft">新しい通知メール</label>
+            <label htmlFor={inputId} className="text-label  text-ink">新しい通知メール</label>
             <input
               ref={input}
               id={inputId}
@@ -136,8 +136,8 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
               }}
               className={`${INPUT} ${NARROW}`}
             />
-            {invalid ? <p id={errorId} className="text-[0.78125rem] font-extrabold text-danger">{NOTIFICATION_ADDRESS_TEXT.invalid}</p> : null}
-            <p className="text-xs leading-normal text-muted">このアドレスに確認のメールを送ります。メールのリンクを開くまで、宛先は変わりません。</p>
+            {invalid ? <p id={errorId} className="text-meta  text-danger">{NOTIFICATION_ADDRESS_TEXT.invalid}</p> : null}
+            <p className="text-meta  text-muted">このアドレスに確認のメールを送ります。メールのリンクを開くまで、宛先は変わりません。</p>
             <div className="flex flex-wrap items-center gap-2.5">
               <button type="submit" className={consoleButtonClass("primary", "sm", DISABLED)} disabled={busy}>
                 {busy ? "送っています…" : "確認のメールを送る"}

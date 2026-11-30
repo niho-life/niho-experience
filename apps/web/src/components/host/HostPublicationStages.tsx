@@ -29,9 +29,9 @@ export function HostPublicationActionBand({ stages, status, busy, onRun, onShowB
 
   return <section aria-labelledby="publication-next-action-title" className="mb-4 flex flex-col gap-3 border-y border-line bg-sand/55 px-4 py-3.5 md:flex-row md:items-center md:justify-between md:gap-6">
     <div className="min-w-0">
-      <h2 id="publication-next-action-title" className="text-sm font-extrabold">{heading}</h2>
-      {next.reason ? <p className="mt-0.5 text-[0.8125rem] leading-normal text-ink-soft">{next.reason}</p> : null}
-      {next.blockers.length ? <button type="button" onClick={() => onShowBlockers(next.scope)} className="mt-1 text-[0.8125rem] font-extrabold text-moss underline underline-offset-4">足りない条件を確認</button> : null}
+      <h2 id="publication-next-action-title" className="text-section ">{heading}</h2>
+      {next.reason ? <p className="mt-0.5 text-body  text-muted">{next.reason}</p> : null}
+      {next.blockers.length ? <button type="button" onClick={() => onShowBlockers(next.scope)} className="mt-1 text-action-sm  text-moss underline underline-offset-4">足りない条件を確認</button> : null}
     </div>
     <button type="button" disabled={busy || !next.enabled} onClick={() => onRun(next.action)} className={consoleButtonClass("primary", "md", "shrink-0 max-md:w-full")}>{label}</button>
   </section>;

@@ -5,24 +5,24 @@ import { useEffect, useState, type ReactNode } from "react";
 import type { MemberProfilePhoto, MemberProfileState, MemberProfileText, MemberProxyMethod } from "@niho-experience/experience-store";
 import { consoleButtonClass } from "./host-ui";
 
-const INPUT = "mt-1 block min-h-11 w-full rounded-xl border border-line-strong bg-canvas px-3 py-2 font-normal text-ink";
+const INPUT = "text-body mt-1 block min-h-11 w-full rounded-xl border border-line-strong bg-canvas px-3 py-2  text-ink";
 const MAX = { name: 40, role: 80, area: 40, quote: 160, ja: 1200, en: 1500, alt: 500, credit: 300 };
 const EMPTY: MemberProfileText = { role: null, area: null, quote: null, intro: null };
 const FIELDS = [["role", "肩書"], ["area", "エリア"], ["quote", "ひとこと"], ["intro", "紹介文"]] as const;
 
 function Check({ checked, set, children }: { checked: boolean; set: (checked: boolean) => void; children: ReactNode }) {
-  return <label className="flex items-start gap-2 py-1 text-sm"><input type="checkbox" checked={checked} onChange={(event) => set(event.target.checked)} className="mt-0.5 size-4 shrink-0" /><span>{children}</span></label>;
+  return <label className="flex items-start gap-2 py-1 text-label"><input type="checkbox" checked={checked} onChange={(event) => set(event.target.checked)} className="mt-0.5 size-4 shrink-0" /><span>{children}</span></label>;
 }
 
 function TextFields({ locale, value, onChange }: { locale: "ja" | "en"; value: MemberProfileText; onChange: (value: MemberProfileText) => void }) {
   return <div className="grid gap-3 sm:grid-cols-2">{FIELDS.map(([field, label]) => {
     const update = (next: string) => onChange({ ...value, [field]: next || null });
-    if (field === "intro") return <label key={field} className="text-sm font-bold sm:col-span-2">{label}
-      {locale === "ja" ? <span className="ml-2 font-normal text-muted">200字くらいが目安</span> : null}
+    if (field === "intro") return <label key={field} className="text-label  sm:col-span-2">{label}
+      {locale === "ja" ? <span className="text-meta ml-2  text-muted">200字くらいが目安</span> : null}
       <textarea className={INPUT} rows={5} maxLength={MAX[locale]} value={value[field] ?? ""} onChange={(event) => update(event.target.value)} />
-      <span className="mt-1 block text-right text-xs font-normal text-muted">{[...(value[field] ?? "")].length} / {MAX[locale]}字</span>
+      <span className="mt-1 block text-right text-meta  text-muted">{[...(value[field] ?? "")].length} / {MAX[locale]}字</span>
     </label>;
-    return <label key={field} className={`text-sm font-bold ${field === "quote" ? "sm:col-span-2" : ""}`}>{label}<input className={INPUT} maxLength={MAX[field]} value={value[field] ?? ""} onChange={(event) => update(event.target.value)} /></label>;
+    return <label key={field} className={["text-label", (`  ${field === "quote" ? "sm:col-span-2" : ""}`)].filter(Boolean).join(" ")}>{label}<input className={INPUT} maxLength={MAX[field]} value={value[field] ?? ""} onChange={(event) => update(event.target.value)} /></label>;
   })}</div>;
 }
 
@@ -157,105 +157,105 @@ export function MemberProfileEditor({ api, admin = false, changed, onPreview, le
     if (!publication || !window.confirm("公開中のプロフィールを体験ページと街の人から外しますか？")) return;
     void update({ action: "withdraw", publicationId: publication.id, revokePhoto }, revokePhoto ? "写真の掲載同意を取り下げました。" : "公開を取り下げました。");
   };
-  const methodSelect = <label className="block text-sm font-bold">確認方法<select className={INPUT} value={method} onChange={(event) => setMethod(event.target.value as MemberProxyMethod | "")}>
+  const methodSelect = <label className="block text-label ">確認方法<select className={INPUT} value={method} onChange={(event) => setMethod(event.target.value as MemberProxyMethod | "")}>
     <option value="">選択してください</option><option value="ORAL">口頭</option><option value="WRITTEN">書面</option>
   </select></label>;
 
   if (legacyActionsOnly) {
     if (busy && !state) return null;
     if (!state || (!publication && !permission)) return feedback ? <div className="space-y-2">
-      <p role={feedback.error ? "alert" : "status"} className={`text-sm ${feedback.error ? "text-danger" : "text-ink-soft"}`}>{feedback.text}</p>
+      <p role={feedback.error ? "alert" : "status"} className={["text-body", (` ${feedback.error ? "text-danger" : "text-muted"}`)].filter(Boolean).join(" ")}>{feedback.text}</p>
       {!busy && !state ? <button type="button" className={consoleButtonClass("secondary", "sm")} onClick={() => { setBusy(true); setReload((count) => count + 1); }}>再読み込み</button> : null}
     </div> : null;
     return <details className="border-t border-line pt-3">
-      <summary className="cursor-pointer text-sm font-bold">以前のメンバープロフィール</summary>
+      <summary className="cursor-pointer text-action-sm ">以前のメンバープロフィール</summary>
       <div className="space-y-3 py-3">
         {publication ? <>
-          <p className="text-sm text-ink-soft">{publication.visible ? "以前のメンバープロフィールを公開中です。" : "以前のメンバープロフィールは現在表示されていません。"}</p>
+          <p className="text-body text-muted">{publication.visible ? "以前のメンバープロフィールを公開中です。" : "以前のメンバープロフィールは現在表示されていません。"}</p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy || requiresReload} onClick={() => withdraw(false)}>公開を取り下げる</button>
             <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy || requiresReload} onClick={() => withdraw(true)}>写真の掲載同意を取り下げる</button>
           </div>
         </> : null}
         {permission ? <div>
-          <p className="text-sm text-ink-soft">事務局による代理入力を許可しています。</p>
+          <p className="text-body text-muted">事務局による代理入力を許可しています。</p>
           <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy || requiresReload} onClick={() => void update({ action: "proxyPermission", granted: false }, "代理入力の許可を取り下げました。")}>代理入力の許可を取り下げる</button>
         </div> : null}
-        {feedback ? <p role={feedback.error ? "alert" : "status"} className={`text-sm ${feedback.error ? "text-danger" : "text-moss"}`}>{feedback.text}</p> : null}
+        {feedback ? <p role={feedback.error ? "alert" : "status"} className={["text-body", (` ${feedback.error ? "text-danger" : "text-moss"}`)].filter(Boolean).join(" ")}>{feedback.text}</p> : null}
         {!busy && (requiresReload || !state) ? <button type="button" className={consoleButtonClass("secondary", "sm")} onClick={() => { setBusy(true); setReload((count) => count + 1); }}>再読み込み</button> : null}
       </div>
     </details>;
   }
 
   return <div className="space-y-4">
-    {busy && !state ? <p role="status" className="text-sm text-muted">読み込み中です…</p> : null}
+    {busy && !state ? <p role="status" className="text-body text-muted">読み込み中です…</p> : null}
     {state ? <>
-      <div className="text-sm text-ink-soft"><strong>{publication?.visible ? "公開中" : "非公開"}</strong>{publication?.visible && publication.english ? "・英語版あり" : ""}
+      <div className="text-body text-muted"><strong>{publication?.visible ? "公開中" : "非公開"}</strong>{publication?.visible && publication.english ? "・英語版あり" : ""}
         {publication && saved && publication.version !== saved.version ? <span className="ml-2">公開版に反映していない下書きがあります</span> : null}
       </div>
       {admin && !permission ? <fieldset disabled={busy || requiresReload} className="space-y-3 rounded-xl border border-line p-3">
-        <legend className="px-1 text-sm font-bold">本人の代理入力許可</legend>
+        <legend className="px-1 text-label ">本人の代理入力許可</legend>
         {methodSelect}
         <Check checked={proxyConfirmed} set={setProxyConfirmed}>本人が事務局による下書き入力を許可したことを確認しました。</Check>
         <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={!proxyConfirmed || !method} onClick={() => void update({ action: "proxyPermission", granted: true, method }, "本人の代理入力許可を記録しました。", true)}>許可を記録する</button>
       </fieldset> : null}
       {!admin || permission ? <>
         <fieldset disabled={busy || requiresReload} className="space-y-4">
-          <label className="block text-sm font-bold">掲載する名前<input className={INPUT} value={name} maxLength={MAX.name} onChange={(event) => setName(event.target.value)} /></label>
+          <label className="block text-label ">掲載する名前<input className={INPUT} value={name} maxLength={MAX.name} onChange={(event) => setName(event.target.value)} /></label>
           <TextFields locale="ja" value={ja} onChange={(next) => { setJa(next); setEnConfirmed(false); }} />
           <div className="space-y-3 border-t border-line pt-3">
-            <h3 className="text-sm font-bold">写真</h3>
+            <h3 className="text-heading ">写真</h3>
             {photo && saved?.photoReady ? <Image src={`${api}/photo?assetId=${encodeURIComponent(photo.assetId)}`} unoptimized width={96} height={96} className="size-24 rounded-xl object-cover" alt={photo.alt} /> : null}
             {photo ? <div className="grid gap-3 sm:grid-cols-2">
-              <label className="text-sm font-bold">写真の説明<input className={INPUT} maxLength={MAX.alt} value={photo.alt} onChange={(event) => setPhoto({ ...photo, alt: event.target.value })} /></label>
-              <label className="text-sm font-bold">クレジット（任意）<input className={INPUT} maxLength={MAX.credit} value={photo.credit ?? ""} onChange={(event) => setPhoto({ ...photo, credit: event.target.value || null })} /></label>
+              <label className="text-label ">写真の説明<input className={INPUT} maxLength={MAX.alt} value={photo.alt} onChange={(event) => setPhoto({ ...photo, alt: event.target.value })} /></label>
+              <label className="text-label ">クレジット（任意）<input className={INPUT} maxLength={MAX.credit} value={photo.credit ?? ""} onChange={(event) => setPhoto({ ...photo, credit: event.target.value || null })} /></label>
               <button type="button" className={`justify-self-start ${consoleButtonClass("secondary", "sm")}`} onClick={() => setPhoto(null)}>下書きから写真を外す</button>
             </div> : null}
             {saved && !dirty ? <div className="space-y-2">
-              <label className="block text-sm">JPEG または PNG<input key={saved.version} className="mt-1 block w-full" type="file" accept="image/jpeg,image/png" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setRights(false); }} /></label>
+              <label className="block text-label">JPEG または PNG<input key={saved.version} className="mt-1 block w-full" type="file" accept="image/jpeg,image/png" onChange={(event) => { setFile(event.target.files?.[0] ?? null); setRights(false); }} /></label>
               {file ? <Check checked={rights} set={setRights}>この写真を掲載する権利があることを確認しました。</Check> : null}
               {file ? <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={!rights} onClick={uploadPhoto}>写真をアップロードする</button> : null}
-            </div> : <p className="text-sm text-muted">下書きを保存すると、写真を追加できます。</p>}
+            </div> : <p className="text-body text-muted">下書きを保存すると、写真を追加できます。</p>}
           </div>
           {!admin ? <details open={en ? true : undefined} className="border-t border-line pt-3">
-            <summary className="cursor-pointer text-sm font-bold">英語版（任意）</summary>
+            <summary className="cursor-pointer text-action-sm ">英語版（任意）</summary>
             <div className="mt-3 space-y-3">
               <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={!ja.intro?.trim()} onClick={() => { if (!en || window.confirm("今の英語の入力を翻訳案で置き換えますか？")) void askTranslation(); }}>日本語から英語案を作る</button>
               <TextFields locale="en" value={en ?? EMPTY} onChange={(next) => { setEn(next); setEnConfirmed(false); }} />
               <Check checked={enConfirmed} set={setEnConfirmed}>日本語と見比べ、英語版の内容を確認しました。</Check>
             </div>
           </details> : saved?.en ? <details className="rounded-xl border border-line p-3">
-            <summary className="cursor-pointer text-sm font-bold">本人が確認した英語版</summary>
-            <dl className="mt-3 space-y-2 text-sm">{FIELDS.map(([field, label]) => saved.en?.[field] ? <div key={field}><dt className="font-bold">{label}</dt><dd className="whitespace-pre-wrap break-words">{saved.en[field]}</dd></div> : null)}</dl>
+            <summary className="cursor-pointer text-action-sm ">本人が確認した英語版</summary>
+            <dl className="mt-3 space-y-2 text-meta">{FIELDS.map(([field, label]) => saved.en?.[field] ? <div key={field}><dt className="text-label ">{label}</dt><dd className="whitespace-pre-wrap break-words">{saved.en[field]}</dd></div> : null)}</dl>
           </details> : null}
           <div className="flex flex-wrap items-center gap-3">
             <button type="button" className={consoleButtonClass("primary", "sm")} disabled={!dirty || !name.trim()} onClick={() => { if (en && !enConfirmed && !admin && !window.confirm("未確認の英語は保存されません。日本語の下書きを保存しますか？")) return; void save(); }}>下書きを保存する</button>
-            {saved ? <span className="text-xs text-muted">最終編集 {saved.updatedBy.kind === "ADMIN" ? "事務局" : "本人"}・{new Date(saved.updatedBy.at).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" })}</span> : null}
+            {saved ? <span className="text-meta text-muted">最終編集 {saved.updatedBy.kind === "ADMIN" ? "事務局" : "本人"}・{new Date(saved.updatedBy.at).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" })}</span> : null}
           </div>
         </fieldset>
         {canPublish ? <fieldset disabled={busy || requiresReload} className={admin ? "space-y-2 rounded-xl border border-line p-3" : "space-y-2 border-t border-line py-3"}>
-          <legend className="px-1 text-sm font-bold">{admin ? "現在の下書きを代理公開" : "現在の下書きを公開"}</legend>
+          <legend className="px-1 text-label ">{admin ? "現在の下書きを代理公開" : "現在の下書きを公開"}</legend>
           {admin && !saved.pendingConsent ? methodSelect : null}
           {!admin || !saved.pendingConsent ? <>
             <Check checked={profileConsent} set={setProfileConsent}>{admin ? "この下書きの内容の公開に、本人が同意しました。" : "この下書きの内容を体験ページなどに公開することに同意します。"}</Check>
             <Check checked={photoConsent} set={setPhotoConsent}>{admin ? "この写真の掲載に、本人が同意しました。" : "この写真を掲載することに同意します。"}</Check>
-          </> : <><p className="text-sm">版 {saved.version} に対する本人同意を記録済み（{saved.pendingConsent.method === "ORAL" ? "口頭" : "書面"}）</p>
+          </> : <><p className="text-body">版 {saved.version} に対する本人同意を記録済み（{saved.pendingConsent.method === "ORAL" ? "口頭" : "書面"}）</p>
             <Check checked={verification} set={setVerification}>本人の同意がこの版の原稿と写真に対するものであることを確認しました。</Check></>}
           {admin && !saved.pendingConsent
             ? <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={!method || !profileConsent || !photoConsent} onClick={() => void update({ action: "recordConsent", method, expectedVersion: saved.version, profileConsent, photoConsent }, "この版に対する本人同意を記録しました。")}>本人の同意を記録する</button>
             : <button type="button" className={consoleButtonClass("primary", "sm")} disabled={admin ? !verification : !profileConsent || !photoConsent} onClick={() => void update({ action: "publish", expectedVersion: saved.version, profileConsent, photoConsent, verified: verification }, "プロフィールを公開しました。", true)}>{admin ? "確認して代理公開する" : "同意して公開する"}</button>}
-        </fieldset> : <p className="text-sm text-muted">公開には、保存済みの日本語の紹介文と掲載できる写真が必要です。</p>}
+        </fieldset> : <p className="text-body text-muted">公開には、保存済みの日本語の紹介文と掲載できる写真が必要です。</p>}
       </> : null}
       {!admin ? <div className="space-y-3 border-t border-line pt-3">
         {publication ? <div className="flex flex-wrap gap-2">
           <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy || requiresReload} onClick={() => withdraw(false)}>公開を取り下げる</button>
           <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy || requiresReload} onClick={() => withdraw(true)}>写真の掲載同意を取り下げる</button>
         </div> : null}
-        <p className="text-sm text-ink-soft">事務局による下書きの代理入力 {permission ? "許可中" : "未許可"}</p>
+        <p className="text-body text-muted">事務局による下書きの代理入力 {permission ? "許可中" : "未許可"}</p>
         <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy || requiresReload} onClick={() => void update({ action: "proxyPermission", granted: !permission }, permission ? "代理入力の許可を取り下げました。" : "事務局による代理入力を許可しました。")}>{permission ? "代理入力の許可を取り下げる" : "代理入力を許可する"}</button>
       </div> : null}
     </> : null}
-    {feedback ? <p role={feedback.error ? "alert" : "status"} className={`text-sm ${feedback.error ? "text-danger" : "text-moss"}`}>{feedback.text}</p> : null}
+    {feedback ? <p role={feedback.error ? "alert" : "status"} className={["text-body", (` ${feedback.error ? "text-danger" : "text-moss"}`)].filter(Boolean).join(" ")}>{feedback.text}</p> : null}
     {!busy && (requiresReload || !state) ? <button type="button" className={consoleButtonClass("secondary", "sm")} onClick={() => {
       if (!dirty || window.confirm("保存していない入力を破棄し、現在のプロフィールを読み込みますか？")) { setBusy(true); setReload((count) => count + 1); }
     }}>再読み込み</button> : null}

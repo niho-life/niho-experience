@@ -76,8 +76,8 @@ describe("売上", () => {
   });
 
   it("emphasizes the shared-account explanation when the received amount is zero and the account has a balance", () => {
-    expect(renderToStaticMarkup(createElement(SalesPayoutCard, { received: 0, panel: stripe }))).toContain("bg-sand px-3 py-2.5 font-extrabold text-ink");
-    expect(renderToStaticMarkup(createElement(SalesPayoutCard, { received: 500, panel: stripe }))).not.toContain("bg-sand px-3 py-2.5 font-extrabold text-ink");
+    expect(renderToStaticMarkup(createElement(SalesPayoutCard, { received: 0, panel: stripe }))).toContain("rounded-xl bg-sand px-3 py-2.5  text-ink");
+    expect(renderToStaticMarkup(createElement(SalesPayoutCard, { received: 500, panel: stripe }))).not.toContain("rounded-xl bg-sand px-3 py-2.5  text-ink");
   });
 
   it("keeps the reservations when Stripe fails and keeps the account when the reservations fail", async () => {

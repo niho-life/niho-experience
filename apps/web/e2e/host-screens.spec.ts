@@ -144,7 +144,9 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
     expect(bannerBox).toMatchObject({ x: 0, y: 0, width: viewport.width, height: 56 });
     expect(Math.round(navBox.y + navBox.height)).toBe(viewport.height);
     for (const label of phoneTabs) {
-      expect(await nav.getByRole("link", { name: label }).evaluate((link) => getComputedStyle(link).fontSize), label).toBe("10px");
+      const link = nav.getByRole("link", { name: label });
+      await expect(link).toHaveClass(/\btext-nav\b/);
+      expect(await link.evaluate((element) => getComputedStyle(element).fontSize), label).toBe("14px");
     }
     await expect(nav.getByRole("link", { name: "予約" })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("link", { name: "売上" })).toHaveCount(0);
@@ -358,8 +360,12 @@ test("日本語の画面は NIHO Sans の見出し W6・操作 W4 を使う（#7
   if (!isDesktop(testInfo.project.name)) {
     await page.goto("/host/bookings");
     const tabs = menu(page);
-    await expect(tabs.locator('[aria-current="page"]')).toHaveCSS("font-weight", "600");
-    await expect(tabs.getByRole("link", { name: "カレンダー" })).toHaveCSS("font-weight", "500");
+    const selected = tabs.locator('[aria-current="page"]');
+    const unselected = tabs.getByRole("link", { name: "カレンダー" });
+    await expect(selected).toHaveCSS("font-weight", "600");
+    await expect(unselected).toHaveCSS("font-weight", "600");
+    await expect(selected).toHaveClass(/\btext-moss\b/);
+    await expect(unselected).toHaveClass(/\btext-muted\b/);
   }
 });
 

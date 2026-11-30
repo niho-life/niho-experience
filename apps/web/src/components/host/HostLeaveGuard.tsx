@@ -116,7 +116,7 @@ export function useHostLeaveGuard(mode: HostLeaveMode): HostLeaveGuard {
   };
 }
 
-const LEAVE_BUTTON = "inline-flex h-[38px] shrink-0 items-center justify-center rounded-full border border-line-strong bg-canvas px-4 text-[0.84375rem] leading-none font-extrabold whitespace-nowrap text-danger hover:bg-danger-pale";
+const LEAVE_BUTTON = "inline-flex h-[38px] shrink-0 items-center justify-center rounded-full border border-line-strong bg-canvas px-4 text-caption   whitespace-nowrap text-danger hover:bg-danger-pale";
 
 export function HostLeaveDialog({ mode = "dirty", requestKey = 0, onStay, onLeave, onDiscard }: { mode?: Exclude<HostLeaveMode, null>; requestKey?: number; onStay: () => void; onLeave: () => void; onDiscard?: () => void }) {
   const baseId = useId();
@@ -145,10 +145,10 @@ export function HostLeaveDialog({ mode = "dirty", requestKey = 0, onStay, onLeav
       ? "移動すると再確認と同じ内容の再送ができなくなります。受付済みの処理があっても取り消されません。"
       : "保存せずに移動すると、この画面での変更は失われます。";
   return (
-    <dialog ref={dialog} aria-labelledby={`${baseId}-title`} aria-describedby={`${baseId}-body`} onCancel={(event) => { event.preventDefault(); if (!saving) onStay(); }} onClose={onStay} className="m-auto w-[calc(100%-2rem)] max-w-[420px] rounded-2xl border-0 bg-canvas p-0 text-[0.875rem] leading-[1.6] text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40">
+    <dialog ref={dialog} aria-labelledby={`${baseId}-title`} aria-describedby={`${baseId}-body`} onCancel={(event) => { event.preventDefault(); if (!saving) onStay(); }} onClose={onStay} className="m-auto w-[calc(100%-2rem)] max-w-[420px] rounded-2xl border-0 bg-canvas p-0 text-body  text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40">
       <div className="px-4 pt-4 pb-3 md:px-5 md:pt-5">
-        <h2 id={`${baseId}-title`} className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">{title}</h2>
-        <p id={`${baseId}-body`} className="mt-1 text-ink-soft">{body}</p>
+        <h2 id={`${baseId}-title`} className="font-sans text-section   ">{title}</h2>
+        <p id={`${baseId}-body`} className="mt-1 text-muted">{body}</p>
       </div>
       <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3 md:px-5">
         {!saving ? <button type="button" onClick={() => { onDiscard?.(); onLeave(); }} className={LEAVE_BUTTON}>{mode === "unknown" ? "確認を破棄して移動" : "保存せずに移動"}</button> : null}

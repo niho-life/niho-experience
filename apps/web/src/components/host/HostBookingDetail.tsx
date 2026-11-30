@@ -40,7 +40,7 @@ function DetailSection({ title, children }: { title: string; children: ReactNode
   const id = useId();
   return (
     <section aria-labelledby={id} className="mt-3.5 border-t border-line pt-3.5">
-      <h3 id={id} className="mb-2 font-sans text-xs leading-normal font-extrabold tracking-[0.04em] text-ink-soft">
+      <h3 id={id} className="mb-2 font-sans text-heading    text-ink">
         {title}
       </h3>
       {children}
@@ -53,14 +53,14 @@ function Rows({ rows }: { rows: readonly BookingRow[] }) {
   return (
     <dl>
       {rows.map((row) => (
-        <div key={row.label} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 py-[5px] text-[0.8125rem] leading-normal">
-          <dt className="font-bold text-muted">{row.label}</dt>
+        <div key={row.label} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 py-[5px] text-body ">
+          <dt className="text-label  text-muted">{row.label}</dt>
           {"answers" in row ? (
             <dd className="min-w-0">
               <ul className="flex flex-col gap-1.5">
                 {row.answers.map((answer, index) => (
                   <li key={index} className="[overflow-wrap:anywhere]">
-                    <span className="block text-xs text-muted">{answer.question}</span>
+                    <span className="block text-meta text-muted">{answer.question}</span>
                     <span className="block">{answer.answer}</span>
                   </li>
                 ))}
@@ -75,7 +75,7 @@ function Rows({ rows }: { rows: readonly BookingRow[] }) {
   );
 }
 
-const WAIT_LINE = "mb-2.5 text-[0.78125rem] leading-normal font-extrabold text-warn";
+const WAIT_LINE = "mb-2.5 text-meta   text-warn";
 
 /** The guest's mail server refused the address (#375): the booking's emails are not sent, so the host is told to reach the guest another way. */
 export const GUEST_EMAIL_UNDELIVERABLE_NOTE =
@@ -87,8 +87,8 @@ function AmountRows({ rows }: { rows: readonly (readonly [label: string, value: 
     <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5">
       {rows.map(([label, value]) => (
         <div key={label} className="contents">
-          <dt className="min-w-0 text-ink-soft">{label}</dt>
-          <dd className="text-right font-extrabold tabular-nums">{value}</dd>
+          <dt className="min-w-0 text-ink">{label}</dt>
+          <dd className="text-meta text-right  tabular-nums">{value}</dd>
         </div>
       ))}
     </dl>
@@ -110,8 +110,8 @@ function SiteFeePanel({ fee }: { fee: SiteFeeBreakdown }) {
     after.push(["返金後の受取額", yen(fee.netPayoutYen)]);
   }
   return (
-    <section aria-labelledby={headingId} className="mt-3.5 border-t border-line pt-3.5 text-[0.8125rem] leading-normal">
-      <h3 id={headingId} className="mb-2 font-sans text-xs leading-normal font-extrabold tracking-[0.04em] text-ink-soft">
+    <section aria-labelledby={headingId} className="mt-3.5 border-t border-line pt-3.5 text-body ">
+      <h3 id={headingId} className="mb-2 font-sans text-heading    text-ink">
         料金・精算状況
       </h3>
       <div className="rounded-xl bg-sand/55 p-3">
@@ -120,13 +120,13 @@ function SiteFeePanel({ fee }: { fee: SiteFeeBreakdown }) {
           <span>{fee.percent}%（決済費用込み）</span>
         </p>
         <AmountRows rows={[["予約者の支払い", fee.totalYen === 0 ? "無料" : yen(fee.totalYen)], ["NIHO の手数料", yen(fee.feeYen)], ["受取額", yen(fee.payoutYen)]]} />
-        <p className="mt-2 text-xs text-muted">通訳・お手伝いの人件費は含みません。必要な場合はホストから担当者へ直接支払います。</p>
+        <p className="mt-2 text-meta text-muted">通訳・お手伝いの人件費は含みません。必要な場合はホストから担当者へ直接支払います。</p>
       </div>
       {refunded ? (
         <div className="mt-3">
           <AmountRows rows={after} />
-          {fee.refundPendingYen > 0 ? <p className="mt-2 text-xs text-muted">処理中の返金が終わると、手数料の返還と受取額が変わります。</p> : null}
-          {fee.feeEstimated ? <p className="mt-2 text-xs text-muted">一部返金の手数料の返還は、Stripe の計算と ¥1 ずれることがあります。</p> : null}
+          {fee.refundPendingYen > 0 ? <p className="mt-2 text-meta text-muted">処理中の返金が終わると、手数料の返還と受取額が変わります。</p> : null}
+          {fee.feeEstimated ? <p className="mt-2 text-meta text-muted">一部返金の手数料の返還は、Stripe の計算と ¥1 ずれることがあります。</p> : null}
         </div>
       ) : null}
     </section>
@@ -149,7 +149,7 @@ function ConversationSection({ conversation }: { conversation: BookingConversati
   if (conversation.lastUnknown) {
     return (
       <DetailSection title="メッセージ">
-        <p className="text-[0.8125rem] text-muted">予約者とのやりとりは、メッセージで読み書きできます。</p>
+        <p className="text-body text-muted">予約者とのやりとりは、メッセージで読み書きできます。</p>
         <Link href={conversation.href} className={consoleButtonClass("secondary", "sm", "mt-2.5")}>
           メッセージを開く
         </Link>
@@ -159,14 +159,14 @@ function ConversationSection({ conversation }: { conversation: BookingConversati
   return (
     <DetailSection title="メッセージ">
       {last ? (
-        <p className="flex items-baseline gap-2.5 text-[0.8125rem] leading-normal">
+        <p className="flex items-baseline gap-2.5 text-body ">
           <span className="min-w-0 flex-1 truncate">{last.text}</span>
-          <time dateTime={`${last.at}+09:00`} className="shrink-0 text-xs text-muted tabular-nums">
+          <time dateTime={`${last.at}+09:00`} className="shrink-0 text-meta text-muted tabular-nums">
             {shortDateTime(last.at)}
           </time>
         </p>
       ) : (
-        <p className="text-[0.8125rem] text-muted">まだやりとりはありません。</p>
+        <p className="text-body text-muted">まだやりとりはありません。</p>
       )}
       <Link href={conversation.href} className={consoleButtonClass("secondary", "sm", "mt-2.5")}>
         {last ? "やりとりを開く" : "メッセージを送る"}
@@ -227,11 +227,11 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
   let next: ReactNode = null;
   if (site) {
     const cancellation = booking.site?.cancellation;
-    const note = "text-[0.8125rem] leading-normal text-ink-soft";
+    const note = "text-meta  text-muted";
     next = (
       <>
         {nihoSupportBooking ? (
-          <p className={`${note} rounded-xl bg-sand/60 p-3 font-bold`}>
+          <p className={["text-body", (`${note} rounded-xl bg-sand/60 p-3 `)].filter(Boolean).join(" ")}>
             この予約のメッセージ、日付変更、取消・返金はNIHO事務局が対応します。予約者への連絡や変更が必要な場合は、事務局へご相談ください。
           </p>
         ) : null}
@@ -251,7 +251,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
         {cancellation?.note ? <p className={`${note} [overflow-wrap:anywhere]`}>メモ：{cancellation.note}</p> : null}
         {!nihoSupportBooking && booking.status === "confirmed" && onSiteCancel ? (
           <>
-            {siteCancel?.error ? <p role="alert" className="mb-2 text-[0.8125rem] leading-normal font-bold text-danger">{siteCancel.error}</p> : null}
+            {siteCancel?.error ? <p role="alert" className="mb-2 text-body   text-danger">{siteCancel.error}</p> : null}
             <button type="button" disabled={siteCancel?.busy} aria-busy={siteCancel?.busy || undefined} onClick={() => setAsking("siteCancel")} className={DANGER_BUTTON}>
               {siteCancel?.busy ? "取り消しています…" : booking.amountYen === 0 ? "無料予約を取り消す" : "取り消して全額を返金する"}
             </button>
@@ -285,7 +285,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
     );
   } else if (booking.status === "cancelled" && booking.cancelledAt) {
     next = (
-      <p className="text-[0.8125rem] text-ink-soft">
+      <p className="text-body text-muted">
         {monthDayJa(booking.cancelledAt.slice(0, 10))}に取消 · {booking.refundedYen > 0 ? `${yen(booking.refundedYen)} を返金済み` : "返金なし"}
       </p>
     );
@@ -295,14 +295,14 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
     <section aria-labelledby={headingId} className={`${HOST_SURFACE} p-4 md:px-5 md:py-[18px]`}>
       <div className="flex items-start justify-between gap-2.5">
         <div className="min-w-0">
-          <h2 id={headingId} tabIndex={-1} className="font-sans text-[1.125rem] leading-[1.3] font-extrabold tracking-normal [overflow-wrap:anywhere] focus:outline-none">
+          <h2 id={headingId} tabIndex={-1} className="font-sans text-section    [overflow-wrap:anywhere] focus:outline-none">
             {booking.guest}
           </h2>
-          <p className="mt-0.5 text-[0.78125rem] leading-normal text-muted">{bookingWhen(booking)}</p>
+          <p className="mt-0.5 text-meta  text-muted">{bookingWhen(booking)}</p>
         </div>
         <StatusPill status={bookingStatusLabel(booking, today)} />
       </div>
-      <p role="status" className={notice ? "mt-3 flex items-start gap-1.5 rounded-xl bg-leaf-pale px-3 py-2 text-[0.8125rem] leading-normal font-bold text-moss" : "sr-only"}>
+      <p role="status" className={["text-body", (notice ? "mt-3 flex items-start gap-1.5 rounded-xl bg-leaf-pale px-3 py-2    text-moss" : "sr-only")].filter(Boolean).join(" ")}>
         {notice ? (
           <>
             <HostIcon name="check" className="mt-0.5 size-4" />
@@ -312,7 +312,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
       </p>
 
       {siteTerms?.guestEmailUndeliverable ? (
-        <p role="note" className="mt-3 rounded-xl border border-line-strong px-3 py-2 text-[0.8125rem] leading-normal font-bold text-warn">
+        <p role="note" className="mt-3 rounded-xl border border-line-strong px-3 py-2 text-body   text-warn">
           {GUEST_EMAIL_UNDELIVERABLE_NOTE}
         </p>
       ) : null}
@@ -326,7 +326,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
       {assignment ? <DetailSection title="担当">{assignment}</DetailSection> : null}
       {siteTerms?.supportHistory?.length ? <DetailSection title="NIHOサポートの対応履歴">
         <ol aria-label="NIHOサポートの対応履歴">
-          {siteTerms.supportHistory.map((event, index) => <li key={`${event.at}-${index}`} className="flex gap-2.5 py-1 text-[0.78125rem] leading-normal">
+          {siteTerms.supportHistory.map((event, index) => <li key={`${event.at}-${index}`} className="flex gap-2.5 py-1 text-meta ">
             <time dateTime={`${event.at}+09:00`} className="w-[92px] shrink-0 text-muted tabular-nums">{shortDateTime(event.at)}</time>
             <span className="min-w-0 [overflow-wrap:anywhere]">{event.text}</span>
           </li>)}
@@ -334,7 +334,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
       </DetailSection> : null}
       {booking.status === "confirmed" && independentlySoldBooking && bookingChangeEndpoint ? (
         <DetailSection title="日付の変更">
-          <p className="text-[0.8125rem] text-ink-soft">同じ体験の空きがある日へ、人数と料金を変えずに変更します。</p>
+          <p className="text-body text-muted">同じ体験の空きがある日へ、人数と料金を変えずに変更します。</p>
           <BookingChange
             publicBookingId={booking.id}
             timeZone={siteTerms?.timeZone ?? "Asia/Tokyo"}
@@ -361,7 +361,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
       <DetailSection title="時系列">
         <ol>
           {booking.timeline.map((event, index) => (
-            <li key={index} className="flex gap-2.5 py-1 text-[0.78125rem] leading-normal">
+            <li key={index} className="flex gap-2.5 py-1 text-meta ">
               <time dateTime={`${event.at}+09:00`} className="w-[92px] shrink-0 text-muted tabular-nums">
                 {shortDateTime(event.at)}
               </time>

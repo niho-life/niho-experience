@@ -140,7 +140,7 @@ export function ProductMemberSelection({ model, providerId, disabled = false }: 
   };
 
   return <div className="space-y-3">
-    <p className="text-sm text-ink-soft">公開中のプロフィールを最大3人選べます。選んだ順に体験ページへ表示します。</p>
+    <p className="text-body text-muted">公開中のプロフィールを最大3人選べます。選んだ順に体験ページへ表示します。</p>
     <fieldset disabled={busy || disabled || !data}>
       <legend className="sr-only">この体験に出すメンバー</legend>
       <div className="overflow-hidden rounded-xl border border-line-strong">
@@ -148,7 +148,7 @@ export function ProductMemberSelection({ model, providerId, disabled = false }: 
           const key = memberKey(member);
           const index = selected.findIndex((entry) => memberKey(entry) === key);
           return <div className="flex min-h-12 items-center gap-2 border-t border-line px-3 py-2 first:border-t-0" key={key}>
-            <label className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+            <label className="flex min-w-0 flex-1 items-center gap-2 text-label">
               <input type="checkbox" checked={index !== -1} disabled={index === -1 && selected.length >= MAX_MEMBERS} onChange={(event) => {
                 model.setSelected(event.target.checked ? [...selected, member] : selected.filter((entry) => memberKey(entry) !== key));
               }} />
@@ -162,10 +162,10 @@ export function ProductMemberSelection({ model, providerId, disabled = false }: 
         })}
       </div>
     </fieldset>
-    {data && options.length === 0 ? <p className="text-sm text-muted">公開中のメンバーのプロフィールはありません。<Link className="font-bold text-moss underline" href={`${withProvider("/host/account", providerId)}#account-member-profile`}>あなたのプロフィールを編集</Link></p> : null}
-    {busy && !data ? <p role="status" className="text-sm text-muted">読み込み中です…</p> : null}
-    {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
-    {status ? <p role="status" className="text-sm text-moss">{status}</p> : null}
+    {data && options.length === 0 ? <p className="text-body text-muted">公開中のメンバーのプロフィールはありません。<Link className="text-action  text-moss underline" href={`${withProvider("/host/account", providerId)}#account-member-profile`}>あなたのプロフィールを編集</Link></p> : null}
+    {busy && !data ? <p role="status" className="text-body text-muted">読み込み中です…</p> : null}
+    {error ? <p role="alert" className="text-body text-danger">{error}</p> : null}
+    {status ? <p role="status" className="text-body text-moss">{status}</p> : null}
     {!data && !busy ? <button type="button" className={consoleButtonClass("secondary", "sm")} onClick={() => void model.reload()}>再読み込み</button> : null}
   </div>;
 }

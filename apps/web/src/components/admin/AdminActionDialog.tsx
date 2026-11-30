@@ -46,33 +46,33 @@ export function AdminActionDialog({ booking, action, busy, onConfirm, onClose }:
     <dialog ref={dialog} aria-labelledby={`${id}-title`} onCancel={(event) => { if (busy) event.preventDefault(); }} onClose={onClose} className={HOST_DIALOG}>
       <form onSubmit={submit} className="flex max-h-[calc(100dvh-2rem)] flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-4 md:px-5 md:pt-5">
-          <h2 id={`${id}-title`} className="font-sans text-[0.9375rem] font-extrabold tracking-normal">{LABELS[action].title}</h2>
-          <dl className="mt-3 grid grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-1.5 text-[0.8125rem]">
-            <dt className="font-bold text-muted">相手</dt><dd>{booking.guest}／{booking.hostName}</dd>
-            <dt className="font-bold text-muted">予約</dt><dd>{booking.bookingNumber}</dd>
-            <dt className="font-bold text-muted">金額</dt><dd>{amount}</dd>
+          <h2 id={`${id}-title`} className="font-sans text-section  ">{LABELS[action].title}</h2>
+          <dl className="mt-3 grid grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-1.5 text-meta">
+            <dt className="text-label  text-muted">相手</dt><dd>{booking.guest}／{booking.hostName}</dd>
+            <dt className="text-label  text-muted">予約</dt><dd>{booking.bookingNumber}</dd>
+            <dt className="text-label  text-muted">金額</dt><dd>{amount}</dd>
           </dl>
           {action === "cancel" ? (
             <div className="mt-4 space-y-3 rounded-xl bg-sand p-3">
               <fieldset>
-                <legend className="text-xs font-extrabold text-ink-soft">返金</legend>
+                <legend className="text-label  text-ink">返金</legend>
                 <div className="mt-1 flex flex-wrap gap-3">
                   {refundChoices.map((choice) => (
                     <label key={choice} className="inline-flex min-h-7 items-center gap-1.5"><input type="radio" name={`${id}-refund`} checked={refund === choice} onChange={() => setRefund(choice)} />{choice === "full" ? "全額" : choice === "half" ? "半額" : "返金なし"}</label>
                   ))}
                 </div>
               </fieldset>
-              <label className="block text-xs font-extrabold text-ink-soft">取消理由
-                <select value={cancelReason} onChange={(event) => setCancelReason(event.currentTarget.value as HostCancelReason)} className="mt-1 block min-h-10 w-full rounded-[10px] border border-line-strong bg-canvas px-3 text-base md:text-sm">
+              <label className="block text-label  text-ink">取消理由
+                <select value={cancelReason} onChange={(event) => setCancelReason(event.currentTarget.value as HostCancelReason)} className="mt-1 block min-h-10 w-full rounded-[10px] border border-line-strong bg-canvas px-3 text-body ">
                   <option value="host">運営者の都合</option><option value="guest">旅行者からの依頼</option><option value="other">その他</option>
                 </select>
               </label>
             </div>
           ) : null}
-          <label htmlFor={`${id}-reason`} className="mt-4 block text-xs font-extrabold text-ink-soft">対応理由
-            <textarea id={`${id}-reason`} required maxLength={2000} rows={3} value={reason} onChange={(event) => setReason(event.currentTarget.value)} placeholder={action === "contact" ? "連絡する内容と目的" : "確認した条件や判断理由"} className="mt-1 block min-h-24 w-full resize-y rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-base font-normal text-ink md:text-sm" />
+          <label htmlFor={`${id}-reason`} className="mt-4 block text-label  text-ink">対応理由
+            <textarea id={`${id}-reason`} required maxLength={2000} rows={3} value={reason} onChange={(event) => setReason(event.currentTarget.value)} placeholder={action === "contact" ? "連絡する内容と目的" : "確認した条件や判断理由"} className="mt-1 block min-h-24 w-full resize-y rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-body  text-ink " />
           </label>
-          <p className="mt-2 text-xs text-muted">このプレビューでは外部への連絡・決済・返金は行わず、画面上の状態と対応履歴だけを更新します。</p>
+          <p className="mt-2 text-meta text-muted">このプレビューでは外部への連絡・決済・返金は行わず、画面上の状態と対応履歴だけを更新します。</p>
         </div>
         <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3 md:px-5">
           <button ref={cancel} type="button" disabled={busy} onClick={() => dialog.current?.close()} className={consoleButtonClass("secondary")}>やめる</button>

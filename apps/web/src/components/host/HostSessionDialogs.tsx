@@ -43,18 +43,18 @@ export function SessionContactDialog({ contacts, onClose }: { contacts: readonly
     <dialog ref={dialog} aria-labelledby={`${baseId}-title`} aria-describedby={`${baseId}-body`} onClose={onClose} className={HOST_DIALOG}>
       <div className="flex max-h-[calc(100dvh-2rem)] flex-col">
         <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-4 pb-3 md:px-5 md:pt-5">
-          <h2 id={`${baseId}-title`} className="font-sans text-[0.9375rem] leading-normal font-extrabold tracking-normal">
+          <h2 id={`${baseId}-title`} className="font-sans text-section   ">
             参加者に連絡する
           </h2>
-          <p id={`${baseId}-body`} className="mt-1 text-ink-soft">
+          <p id={`${baseId}-body`} className="mt-1 text-muted">
             連絡は 1 人ずつ送ります
           </p>
           <ul className="mt-3">
             {contacts.map((contact) => (
               <li key={contact.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-line py-2.5 first:border-t-0">
                 <span id={`${baseId}-${contact.id}`} className="min-w-0 flex-[1_1_140px]">
-                  <span className="block text-[0.875rem] leading-[1.4] font-extrabold [overflow-wrap:anywhere]">{contact.guest}</span>
-                  <span className="block text-[0.78125rem] leading-normal text-muted">{contact.people}</span>
+                  <span className="block text-meta   [overflow-wrap:anywhere]">{contact.guest}</span>
+                  <span className="block text-meta  text-muted">{contact.people}</span>
                 </span>
                 {contact.status ? <StatusPill status={contact.status} /> : null}
                 <Link href={contact.href} aria-describedby={`${baseId}-${contact.id}`} className={consoleButtonClass("secondary", "sm", "max-md:ml-auto")}>
@@ -91,7 +91,7 @@ export function SessionCancelDialog({ when, plan, onConfirm, onClose }: { when: 
       focusRef={first}
       hint={
         reason ? null : (
-          <p id={hintId} className="basis-full text-xs text-muted">
+          <p id={hintId} className="basis-full text-meta text-muted">
             中止の理由を選ぶと中止できます
           </p>
         )
@@ -110,7 +110,7 @@ export function SessionCancelDialog({ when, plan, onConfirm, onClose }: { when: 
         <legend className={GROUP_LABEL}>中止の理由</legend>
         <div className="flex flex-wrap gap-2">
           {SESSION_CANCEL_REASONS.map((item, index) => (
-            <label key={item.value} className={`${CHOICE} inline-flex h-9 items-center rounded-full px-3.5 text-[0.8125rem] font-extrabold`}>
+            <label key={item.value} className={["text-label", (`${CHOICE} inline-flex h-9 items-center rounded-full px-3.5  `)].filter(Boolean).join(" ")}>
               <input
                 ref={index === 0 ? first : undefined}
                 type="radio"
@@ -124,11 +124,11 @@ export function SessionCancelDialog({ when, plan, onConfirm, onClose }: { when: 
             </label>
           ))}
         </div>
-        {reason ? <p className="mt-2 text-xs text-muted">メールに添える文: {sessionCancelMessage("ja", reason)}</p> : null}
+        {reason ? <p className="mt-2 text-meta text-muted">メールに添える文: {sessionCancelMessage("ja", reason)}</p> : null}
       </fieldset>
-      <div className="mt-4 rounded-xl bg-sand px-3 py-2.5 text-[0.8125rem] leading-normal">
-        <p className="font-bold">{sessionCancelSummary(plan)}</p>
-        <p className="mt-1 text-ink-soft">予約者には取消のメールに理由を添えて送ります（自由文は送れません）。</p>
+      <div className="mt-4 rounded-xl bg-sand px-3 py-2.5 text-body ">
+        <p className="text-body ">{sessionCancelSummary(plan)}</p>
+        <p className="mt-1 text-muted">予約者には取消のメールに理由を添えて送ります（自由文は送れません）。</p>
       </div>
     </HostConfirmDialog>
   );

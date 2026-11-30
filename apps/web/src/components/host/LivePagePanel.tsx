@@ -14,8 +14,8 @@ const LANGUAGES: { value: PageLanguage; label: string; lang: string }[] = [
   { value: "EN", label: "English", lang: "en" },
 ];
 
-const KV = "grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 border-t border-line py-[9px] text-[0.8125rem] first:border-t-0 first:pt-0.5";
-const KV_KEY = "text-xs font-extrabold text-muted";
+const KV = "grid grid-cols-[64px_minmax(0,1fr)] items-center gap-2 border-t border-line py-[9px] text-meta first:border-t-0 first:pt-0.5";
+const KV_KEY = "text-meta  text-muted";
 
 const SWITCH_TEXT: Record<PageLanguage, { title: string; description: string; confirm: string }> = {
   EN: { title: "英語で書く形に切り替えますか？", description: "本文は今のまま残ります。日本語で書いてある項目は、英語に書き直してください。保存すると反映されます。", confirm: "英語で書く" },
@@ -59,7 +59,7 @@ export function LivePagePanel({ language, onLanguage, publicUrl, disabled }: Liv
               <label
                 key={option.value}
                 lang={option.lang}
-                className="relative block h-8 rounded-full px-3 text-xs leading-8 font-extrabold text-ink-soft has-[:checked]:bg-canvas has-[:checked]:text-ink has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss"
+                className="relative block h-8 rounded-full px-3 text-label   text-ink has-[:checked]:bg-canvas has-[:checked]:text-ink has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss"
               >
                 <input type="radio" name="editor-language" value={option.value} checked={language === option.value} disabled={disabled} onChange={() => { if (option.value !== language) setAsking(option.value); }} className="absolute inset-0 z-[1] size-full cursor-pointer appearance-none rounded-full opacity-0 focus-visible:outline-none disabled:cursor-default" />
                 {option.label}
@@ -71,7 +71,7 @@ export function LivePagePanel({ language, onLanguage, publicUrl, disabled }: Liv
           <div className={KV}>
             <span className={KV_KEY}>URL</span>
             <span className="flex min-w-0 items-center gap-1">
-              <span className="min-w-0 text-xs [overflow-wrap:anywhere]">{publicUrl.replace(/^https?:\/\//, "")}</span>
+              <span className="min-w-0 text-meta [overflow-wrap:anywhere]">{publicUrl.replace(/^https?:\/\//, "")}</span>
               <button type="button" aria-label="URL をコピー" onClick={copy} className="grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-sand hover:text-ink">
                 <HostIcon name="copy" className="size-3.5" />
               </button>
@@ -79,8 +79,8 @@ export function LivePagePanel({ language, onLanguage, publicUrl, disabled }: Liv
           </div>
         ) : null}
       </div>
-      <p className="mt-1 text-xs leading-normal text-muted">{language === "JA" ? "日本語で書くと、英語は NIHO が自動で作ります（読むだけ）。体験サイトに載せられるのは、英語で書いたページです。" : "体験サイトには、書いた英語がそのまま出ます。"}</p>
-      <p role="status" className="text-xs font-bold text-moss">{copied === "done" ? "URL をコピーしました" : copied === "failed" ? "コピーできませんでした" : ""}</p>
+      <p className="mt-1 text-meta  text-muted">{language === "JA" ? "日本語で書くと、英語は NIHO が自動で作ります（読むだけ）。体験サイトに載せられるのは、英語で書いたページです。" : "体験サイトには、書いた英語がそのまま出ます。"}</p>
+      <p role="status" className="text-meta  text-moss">{copied === "done" ? "URL をコピーしました" : copied === "failed" ? "コピーできませんでした" : ""}</p>
       {asking && text ? (
         <HostConfirmDialog
           title={text.title}

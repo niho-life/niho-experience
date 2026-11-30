@@ -126,6 +126,15 @@ test("the list: a row per provider, a pill only for an exception, each a link", 
   await expect(page.getByText("Experience 正本")).toHaveCount(0);
 });
 
+test("product classification controls use the 16px body role", async ({ page }) => {
+  await page.route("**/admin/api/product-classifications", (route) => json(route, 200, { products: [] }));
+  await signIn(page);
+  await page.goto("/admin/products/classification");
+  const area = page.getByRole("combobox", { name: "エリア" });
+  await expect(area).toBeVisible();
+  expect(await area.evaluate((select) => getComputedStyle(select).fontSize)).toBe("16px");
+});
+
 test("registering: a dialog, the consent, then the provider's own page", async ({ page }) => {
   const backend = await signIn(page);
   await page.goto("/admin/products");

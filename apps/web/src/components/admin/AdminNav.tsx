@@ -14,8 +14,8 @@ const NAV_LABEL = "管理メニュー";
 const ENTRY_PATH = "/admin";
 const TRAVELER_SITE_PATH = "/experiences";
 const PHONE_TAB_LIMIT = 5;
-const MENU_LINK = "flex min-h-11 items-center gap-2 rounded-[10px] px-2.5 text-[0.8125rem] font-bold text-ink-soft hover:bg-sand hover:text-ink";
-const SCOPE_PILL = "inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full bg-sand px-[7px] text-xs font-extrabold text-ink-soft";
+const MENU_LINK = "flex min-h-11 items-center gap-2 rounded-[10px] px-2.5 text-nav  text-muted hover:bg-sand hover:text-ink";
+const SCOPE_PILL = "inline-flex h-5 shrink-0 items-center whitespace-nowrap rounded-full bg-sand px-[7px] text-caption  text-muted";
 
 export type AdminAccountKind = "google" | "niho" | "preview";
 const ACCOUNT_KIND_LABEL: Record<AdminAccountKind, string> = { google: "Google アカウント", niho: "NIHO アカウント", preview: "プレビュー" };
@@ -46,7 +46,7 @@ const homeOf = (sections: readonly AdminSection[]) => sections[0]?.href ?? ENTRY
 
 function UnreadBadge({ count, className = "" }: { count: number | null; className?: string }) {
   if (count === null || count <= 0) return null;
-  return <span aria-label={`未読${count}件`} aria-live="polite" className={`inline-flex min-w-5 items-center justify-center rounded-full bg-warn px-1.5 text-xs leading-5 font-bold text-white ${className}`.trim()}>{count}</span>;
+  return <span aria-label={`未読${count}件`} aria-live="polite" className={["text-caption", (`inline-flex min-w-5 items-center justify-center rounded-full bg-warn px-1.5 font-strong   text-white ${className}`.trim())].filter(Boolean).join(" ")}>{count}</span>;
 }
 
 /** Both widths use one account menu; the phone variant also owns the modal-like inert behavior and the sections past the tabs. */
@@ -87,14 +87,14 @@ function AccountMenu({ sections, actorName, accountKind, variant }: Pick<AdminCh
   return (
     <details ref={menu} className="relative group">
       <summary className={sidebar ? "flex min-h-12 cursor-pointer list-none items-center gap-2.5 border-t border-line px-2.5 pt-3 [&::-webkit-details-marker]:hidden" : "grid size-11 cursor-pointer list-none place-items-center rounded-full [&::-webkit-details-marker]:hidden"}>
-        <InitialAvatar name={actorName} className="size-[30px] text-[0.8125rem]" />
-        {sidebar ? <><span className="min-w-0 flex-1 truncate text-left text-[0.78125rem] leading-[1.3] font-extrabold">{actorName}</span><HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" /></> : null}
+        <InitialAvatar name={actorName} className="size-[30px] text-meta" />
+        {sidebar ? <><span className="min-w-0 flex-1 truncate text-left text-label  ">{actorName}</span><HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" /></> : null}
         <span className="sr-only">{`${actorName}のアカウントメニュー`}</span>
       </summary>
       <div className={sidebar ? "absolute bottom-[calc(100%+0.5rem)] left-0 z-30 w-[204px] rounded-2xl border border-line bg-canvas p-1.5 shadow-[var(--shadow-card)]" : "absolute top-full right-0 z-30 mt-1 w-64 max-w-[calc(100vw-1rem)] rounded-2xl border border-line bg-canvas p-1.5 shadow-[var(--shadow-card)]"}>
         <div className="px-2.5 pt-1.5 pb-2.5">
-          <p className="font-extrabold break-words">{actorName}</p>
-          <p className="text-xs text-muted">{ACCOUNT_KIND_LABEL[accountKind]}</p>
+          <p className="text-body  break-words">{actorName}</p>
+          <p className="text-meta text-muted">{ACCOUNT_KIND_LABEL[accountKind]}</p>
         </div>
         {overflow.length > 0 ? (
           <div className="flex flex-col gap-0.5 border-t border-line py-1">
@@ -143,7 +143,7 @@ export function AdminSidebar({ sections, actorName, accountKind, unreadCount }: 
                   <Link
                     href={section.href}
                     aria-current={active ? "page" : undefined}
-                    className={`flex h-10 items-center gap-2.5 rounded-[10px] px-2.5 font-bold ${active ? "bg-sand text-ink" : "text-ink-soft hover:bg-sand/60 hover:text-ink"}`}
+                    className={["text-nav", (`flex h-10 items-center gap-2.5 rounded-[10px] px-2.5  ${active ? "bg-sand text-ink" : "text-muted hover:bg-sand/60 hover:text-ink"}`)].filter(Boolean).join(" ")}
                   >
                     <HostIcon name={ICONS[section.key]} className="size-[18px]" />
                     <span className="min-w-0 flex-1">{section.label}</span>
@@ -198,12 +198,12 @@ export function AdminTabBar({ sections, unreadCount }: Pick<AdminChromeProps, "s
                 <Link
                   href={section.href}
                   aria-current={active ? "page" : undefined}
-                  className={`relative flex h-[46px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-xs leading-tight font-bold ${active ? "text-ink" : "text-muted hover:text-ink"}`}
+                  className={["text-nav", (`relative flex h-[46px] flex-col items-center justify-center gap-0.5 rounded-[10px]    ${active ? "text-ink" : "text-muted hover:text-ink"}`)].filter(Boolean).join(" ")}
                 >
                   <HostIcon name={ICONS[section.key]} className="size-[22px]" />
                   <span>{section.label}</span>
                   {/* After the label in the DOM, so the link is named 通知 未読N件; drawn at the icon's upper right. */}
-                  {section.key === "notifications" ? <UnreadBadge count={unreadCount} className="absolute top-0 left-[calc(50%+4px)] !min-w-4 !px-1 leading-4" /> : null}
+                  {section.key === "notifications" ? <UnreadBadge count={unreadCount} className="absolute top-0 left-[calc(50%+4px)] !min-w-4 !px-1 " /> : null}
                 </Link>
               </li>
             );

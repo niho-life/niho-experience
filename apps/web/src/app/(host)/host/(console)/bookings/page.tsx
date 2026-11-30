@@ -41,11 +41,11 @@ function BookingsUnavailable({ title = UNAVAILABLE.title, body = UNAVAILABLE.bod
   return (
     <HostPageBody>
       <PageHead title="予約" dock>
-        {standaloneTranslateHref ? <Link href={standaloneTranslateHref} aria-label="通訳" className="grid size-11 place-items-center rounded-full bg-[#f2f2ef] text-xs font-bold hover:bg-line">通訳</Link> : null}
+        {standaloneTranslateHref ? <Link href={standaloneTranslateHref} aria-label="通訳" className="grid size-11 place-items-center rounded-full bg-[#f2f2ef] text-action-sm  hover:bg-line">通訳</Link> : null}
       </PageHead>
       <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
-        <p className="font-extrabold">{title}</p>
-        <p className="mt-1 text-ink-soft">{body}</p>
+        <p className="text-body ">{title}</p>
+        <p className="mt-1 text-muted">{body}</p>
       </section>
     </HostPageBody>
   );
@@ -69,7 +69,7 @@ function withNotice(notice: ReactElement | null, list: ReactElement): ReactEleme
 /** Above the list when the OTA bookings could not be read beside the others. */
 function OtaBookingsFailed() {
   return (
-    <p role="alert" className="mx-auto mb-3.5 max-w-5xl rounded-xl bg-danger-pale p-3 text-sm font-bold text-danger">
+    <p role="alert" className="mx-auto mb-3.5 max-w-5xl rounded-xl bg-danger-pale p-3 text-body  text-danger">
       {OTA_BOOKING_LOAD_FAILED_TEXT}
     </p>
   );
@@ -78,7 +78,7 @@ function OtaBookingsFailed() {
 /** Above the list when the 担当 (#535) could not be read. */
 function AssignmentsFailed() {
   return (
-    <p role="alert" className="mx-auto mb-3.5 max-w-5xl rounded-xl bg-danger-pale p-3 text-sm font-bold text-danger">
+    <p role="alert" className="mx-auto mb-3.5 max-w-5xl rounded-xl bg-danger-pale p-3 text-body  text-danger">
       {ASSIGNMENT_LOAD_FAILED_TEXT}
     </p>
   );
@@ -184,7 +184,7 @@ export default async function HostBookingsPage({ searchParams }: { searchParams:
   const ota = otaRows(otaLoad);
   const otaFailed = otaLoad.status === "error" || otaHome.failed ? <OtaBookingsFailed /> : null;
   // 担当 (#535): a failed read leaves the bookings as they are, with a line above them.
-  const homeFailed = siteHome.status === "error" ? <p role="alert" className="mx-auto mb-3.5 max-w-5xl rounded-xl bg-danger-pale p-3 text-sm font-bold text-danger">{SITE_HOME_LOAD_FAILED_TEXT}</p> : null;
+  const homeFailed = siteHome.status === "error" ? <p role="alert" className="mx-auto mb-3.5 max-w-5xl rounded-xl bg-danger-pale p-3 text-body  text-danger">{SITE_HOME_LOAD_FAILED_TEXT}</p> : null;
   const notice = assignments.status === "error" || otaFailed || homeFailed
     ? <>{assignments.status === "error" ? <AssignmentsFailed /> : null}{otaFailed}{homeFailed}</>
     : null;

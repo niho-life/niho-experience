@@ -41,14 +41,14 @@ export function AdminSupportPayoutArrival({ commandId, payoutRef, version }: Pro
     }
   }
 
-  return <form onSubmit={confirm} className="mt-3 flex flex-wrap items-end gap-3 border-t border-line pt-3 text-sm">
-    <label className="grid gap-1 font-bold">着金日
+  return <form onSubmit={confirm} className="mt-3 flex flex-wrap items-end gap-3 border-t border-line pt-3 text-body">
+    <label className="text-label grid gap-1 ">着金日
       <input name="arrivedOn" type="date" required className="rounded-lg border border-line-strong px-2 py-1.5" />
     </label>
-    <label className="grid min-w-44 gap-1 font-bold">照合記録の参照番号
+    <label className="text-label grid min-w-44 gap-1 ">照合記録の参照番号
       <input name="evidenceReference" required maxLength={500} className="rounded-lg border border-line-strong px-2 py-1.5" />
     </label>
-    <button type="submit" disabled={pending} className="rounded-full border border-line-strong px-4 py-1.5 font-extrabold disabled:opacity-50">
+    <button type="submit" disabled={pending} className="text-action rounded-full border border-line-strong px-4 py-1.5  disabled:opacity-50">
       {pending ? "記録中…" : "着金確認を記録"}
     </button>
     {error ? <p role="alert" className="w-full text-warn">{error}</p> : null}

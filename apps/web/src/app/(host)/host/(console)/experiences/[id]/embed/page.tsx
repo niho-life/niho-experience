@@ -40,7 +40,7 @@ export default async function HostExperienceEmbedPage({ params, searchParams }: 
     return (
       <HostEmbedPage backHref={backHref} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined}>
         <HostEmbedNotice>
-          <b className="block font-extrabold text-ink">この画面は準備中です</b>
+          <b className="text-label block  text-ink">この画面は準備中です</b>
           体験ページの原稿・写真・商品の編集と掲載の申請は、NIHO との接続ができしだいここから行えるようになります。
         </HostEmbedNotice>
       </HostEmbedPage>
@@ -52,7 +52,7 @@ export default async function HostExperienceEmbedPage({ params, searchParams }: 
       {experience.status !== "live"
         ? <HostEmbedNotice>{EMBED_NOT_PUBLISHED}</HostEmbedNotice>
         : <>
-          <p className="text-ink-soft">{embedIntro(experience.title)}</p>
+          <p className="text-muted">{embedIntro(experience.title)}</p>
           <HostEmbedCode siteOrigin={siteOrigin} slug={experience.slug} title={experience.title} />
         </>}
     </HostEmbedPage>

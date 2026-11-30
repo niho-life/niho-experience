@@ -39,7 +39,7 @@ export function HostLaunchScreen({
   if (hasSession && pwaStart && !standalone) {
     return (
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
-        <p role="status" className="text-ink-soft">ホストの画面を開いています…</p>
+        <p role="status" className="text-muted">ホストの画面を開いています…</p>
       </main>
     );
   }
@@ -50,11 +50,11 @@ export function HostLaunchScreen({
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
         {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 192px icon from public/ */}
         <img src="/host-app/icon-192.png" alt="" width={64} height={64} className="size-16 rounded-2xl" />
-        <h1 className={`${HOST_HEADING} mt-6 text-2xl`}>NIHO Travel ホスト</h1>
-        <p className="mt-3 text-ink-soft">ログインするアカウントを選んでください。</p>
+        <h1 className={["text-title", (`${HOST_HEADING} mt-6 `)].filter(Boolean).join(" ")}>NIHO Travel ホスト</h1>
+        <p className="mt-3 text-muted">ログインするアカウントを選んでください。</p>
         <section aria-label="現在ログイン中のアカウント" className="mt-6 flex items-center gap-3 rounded-2xl border border-line bg-canvas p-4">
-          <AccountAvatar account={account} className="size-12 text-[1rem]" />
-          <span className="min-w-0 break-words font-bold">{accountName || "NIHO アカウント"}</span>
+          <AccountAvatar account={account} className="size-12 text-body" />
+          <span className="text-label min-w-0 break-words ">{accountName || "NIHO アカウント"}</span>
         </section>
         <div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-4">
           <a href={HOST_HOME_PATH} className={hostButtonClass("primary")}>このアカウントで続ける</a>
@@ -62,7 +62,7 @@ export function HostLaunchScreen({
             別の NIHO アカウントを選ぶ
           </HostLoginLink>
         </div>
-        <a href={HOST_INTRO_PATH} className="mt-6 inline-block text-[0.875rem] font-bold text-ink-soft underline underline-offset-4 hover:text-ink">
+        <a href={HOST_INTRO_PATH} className="mt-6 inline-block text-action-sm  text-muted underline underline-offset-4 hover:text-ink">
           体験の提供について
         </a>
       </main>
@@ -73,8 +73,8 @@ export function HostLaunchScreen({
     <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
       {/* eslint-disable-next-line @next/next/no-img-element -- a fixed 192px icon from public/ */}
       <img src="/host-app/icon-192.png" alt="" width={64} height={64} className="size-16 rounded-2xl" />
-      <h1 className={`${HOST_HEADING} mt-6 text-2xl`}>NIHO Travel ホスト</h1>
-      <p className="mt-3 text-ink-soft">{emailLogin || nihoLogin ? "この端末でログインすると" : "この端末で NIHO にログインすると"}、体験の予約やメッセージをここで確かめられます。</p>
+      <h1 className={["text-title", (`${HOST_HEADING} mt-6 `)].filter(Boolean).join(" ")}>NIHO Travel ホスト</h1>
+      <p className="mt-3 text-muted">{emailLogin || nihoLogin ? "この端末でログインすると" : "この端末で NIHO にログインすると"}、体験の予約やメッセージをここで確かめられます。</p>
       {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. */}
       <div className="mt-8 flex flex-wrap items-center gap-x-3 gap-y-4">
         <HostLoginLink href={HOST_LOGIN_PATH} className={hostButtonClass("primary")}>
@@ -85,7 +85,7 @@ export function HostLaunchScreen({
             別の NIHO アカウントを選ぶ
           </HostLoginLink>
         ) : null}
-        <a href={HOST_INTRO_PATH} className="text-[0.875rem] font-bold text-ink-soft underline underline-offset-4 hover:text-ink">
+        <a href={HOST_INTRO_PATH} className="text-action-sm  text-muted underline underline-offset-4 hover:text-ink">
           体験の提供について
         </a>
       </div>

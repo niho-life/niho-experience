@@ -20,7 +20,7 @@ export function SegmentToggle<T extends string>({ label, options, value, disable
         {options.map((option) => (
           <label
             key={option.value || "none"}
-            className="relative block h-8 rounded-full px-3 text-[0.8125rem] leading-8 font-extrabold whitespace-nowrap text-ink-soft has-[:checked]:bg-canvas has-[:checked]:text-ink has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss"
+            className="relative block h-8 rounded-full px-3 text-label   whitespace-nowrap text-ink has-[:checked]:bg-canvas has-[:checked]:text-ink has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss"
           >
             <input
               type="radio"
@@ -46,11 +46,11 @@ export function ProviderKindToggle({ value, disabled, onChange }: { value: Provi
 /** 承諾の checkbox: the sentence is the confirmation itself, so each caller passes it unchanged. */
 export function ConsentCheck({ checked, disabled, onChange, children }: { checked: boolean; disabled: boolean; onChange: (checked: boolean) => void; children: ReactNode }) {
   return (
-    <label className="flex items-start gap-2.5 text-[0.875rem] leading-[1.5]">
+    <label className="flex items-start gap-2.5 text-label ">
       <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} className="mt-1 size-4 shrink-0 accent-moss" />
       <span>{children}</span>
     </label>
   );
 }
 
-export const PROVIDER_FIELD_LABEL = "block text-[0.78125rem] font-extrabold text-ink-soft";
+export const PROVIDER_FIELD_LABEL = "block text-label  text-ink";

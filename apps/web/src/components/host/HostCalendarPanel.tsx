@@ -45,11 +45,11 @@ const WRITE_ID = "settings-calendar-write";
 const WRITE_TO_ID = "settings-calendar-write-to";
 const ICS_ID = "settings-calendar-ics";
 const ICS_CREATE_ID = "settings-calendar-ics-create";
-/** The feed's address: read-only (sand, like a field that cannot be changed) but selectable, 16px on phones like every field. */
-const URL_FIELD = "block min-h-10 w-full rounded-[10px] border border-line-strong bg-sand px-3 py-2 text-[1rem] leading-normal text-ink-soft md:max-w-[520px] md:text-[0.875rem]";
+/** The feed's address: read-only (sand, like a field that cannot be changed) but selectable, with the 16px body role. */
+const URL_FIELD = "block min-h-10 w-full rounded-[10px] border border-line-strong bg-sand px-3 py-2 text-body text-muted md:max-w-[520px] ";
 /** URL を止める's confirming button: it takes something away, in the danger color as the bookings' cancel buttons. */
 const STOP_BUTTON =
-  "inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line-strong bg-canvas px-4 text-[0.84375rem] leading-none font-extrabold text-danger hover:bg-danger-pale";
+  "inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line-strong bg-canvas px-4 text-caption   text-danger hover:bg-danger-pale";
 const DISCONNECT_TITLE = "Google カレンダーの接続を切りますか？";
 const DISCONNECT_TEXT = "切っても予約は消えません。書き込んだ予定は残ります。予定がある時間の判定は止まります。";
 const RENEW_TITLE = "URL を作り直しますか？";
@@ -94,11 +94,11 @@ function FeedUrlField({ url, inputRef }: { url: string; inputRef: RefObject<HTML
 function GoogleState({ google, text }: { google: HostGoogleCalendar; text: string }) {
   return (
     <>
-      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-sand text-[0.9375rem] font-extrabold">
+      <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-[10px] bg-sand text-meta ">
         G
       </span>
       <StatusPill status={GOOGLE_CALENDAR_STATUS[google.status]} />
-      <span className={`min-w-0 [overflow-wrap:anywhere] ${google.status === "connected" ? "font-bold" : "text-ink-soft"}`}>{text}</span>
+      <span className={["text-label", (`min-w-0 [overflow-wrap:anywhere] ${google.status === "connected" ? "" : "text-ink"}`)].filter(Boolean).join(" ")}>{text}</span>
     </>
   );
 }
@@ -173,7 +173,7 @@ export function HostCalendarPanel({ calendar: initial, connection, preview }: { 
           <FieldRow label="空きの確認" labelId="settings-calendar-busy">
             <div role="group" aria-labelledby="settings-calendar-busy" className="md:max-w-[520px]">
               <SwitchRow id={BLOCK_ID} label={CALENDAR_BLOCK_LABEL} detail={CALENDAR_BLOCK_DETAIL} checked={google.blockBusy} disabled={!can.change} onChange={(on) => change({ kind: "block", on })} />
-              <p id="settings-calendar-busy-list" className="pt-1 text-xs font-extrabold text-muted">
+              <p id="settings-calendar-busy-list" className="pt-1 text-meta  text-muted">
                 空きを見るカレンダー
               </p>
               <ul aria-labelledby="settings-calendar-busy-list">
@@ -181,7 +181,7 @@ export function HostCalendarPanel({ calendar: initial, connection, preview }: { 
                   const color = calendarColor(entry.color);
                   return (
                     <li key={entry.id}>
-                      <label className="flex min-h-10 items-center gap-2.5 text-[0.875rem] has-[:disabled]:text-ink-soft">
+                      <label className="flex min-h-10 items-center gap-2.5 text-label has-[:disabled]:text-ink">
                         <span aria-hidden="true" className={`size-3 shrink-0 rounded-[4px] ${color ? "" : "bg-line-strong"}`} style={color ? { backgroundColor: color } : undefined} />
                         <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{entry.name}</span>
                         <input
@@ -196,14 +196,14 @@ export function HostCalendarPanel({ calendar: initial, connection, preview }: { 
                   );
                 })}
               </ul>
-              {hint ? <p className="text-[0.78125rem] leading-normal font-bold text-warn">{hint}</p> : null}
+              {hint ? <p className="text-meta   text-warn">{hint}</p> : null}
             </div>
           </FieldRow>
 
           <FieldRow label="予約の書き込み" labelId="settings-calendar-write-label">
             <div role="group" aria-labelledby="settings-calendar-write-label" className="md:max-w-[520px]">
               <SwitchRow id={WRITE_ID} label={CALENDAR_WRITE_LABEL} detail={CALENDAR_WRITE_DETAIL} checked={google.writeBookings} disabled={!can.change || writable.length === 0} onChange={(on) => change({ kind: "write", on })} />
-              <label htmlFor={WRITE_TO_ID} className="mb-1 block pt-1 text-xs font-extrabold text-muted">
+              <label htmlFor={WRITE_TO_ID} className="mb-1 block pt-1 text-label  text-muted">
                 書き込み先
               </label>
               <select
@@ -227,7 +227,7 @@ export function HostCalendarPanel({ calendar: initial, connection, preview }: { 
 
       <FieldRow label="ほかのカレンダーで見る" labelId="settings-calendar-ics-label">
         <div role="group" aria-labelledby="settings-calendar-ics-label" className="flex flex-col items-start gap-2">
-          <p id={`${ICS_ID}-text`} className="text-ink-soft">
+          <p id={`${ICS_ID}-text`} className="text-muted">
             {CALENDAR_ICS_TEXT}
           </p>
           {icsUrl ? <FeedUrlField url={icsUrl} inputRef={urlInput} /> : <p className="text-muted">URL はまだありません。</p>}
@@ -372,7 +372,7 @@ export function HostLiveCalendarPanel({ providerId, load }: { providerId: string
         <FieldRow label="空きの確認" labelId="settings-calendar-busy">
           <div role="group" aria-labelledby="settings-calendar-busy" className="flex min-h-10 flex-col justify-center gap-1 md:max-w-[520px]">
             {syncLines.map((line) => (
-              <p key={line.text} className={line.tone === "warn" ? "text-[0.78125rem] leading-normal font-bold text-warn" : "text-ink-soft"}>
+              <p key={line.text} className={["text-meta", (line.tone === "warn" ? "   text-warn" : "text-muted")].filter(Boolean).join(" ")}>
                 {line.text}
               </p>
             ))}
@@ -382,7 +382,7 @@ export function HostLiveCalendarPanel({ providerId, load }: { providerId: string
 
       <FieldRow label="開催枠" labelId="settings-calendar-link">
         <div className="flex min-h-10 items-center">
-          <a href={withProvider(HOST_CALENDAR_PATH, providerId)} className="font-bold text-moss underline underline-offset-4">
+          <a href={withProvider(HOST_CALENDAR_PATH, providerId)} className="text-action  text-moss underline underline-offset-4">
             カレンダーを開く
           </a>
         </div>
@@ -391,7 +391,7 @@ export function HostLiveCalendarPanel({ providerId, load }: { providerId: string
       {load.feed ? (
         <FieldRow label="ほかのカレンダーで見る" labelId="settings-calendar-ics-label">
           <div role="group" aria-labelledby="settings-calendar-ics-label" className="flex flex-col items-start gap-2">
-            <p id={`${ICS_ID}-text`} className="text-ink-soft">
+            <p id={`${ICS_ID}-text`} className="text-muted">
               {CALENDAR_ICS_TEXT}
             </p>
             {feedUrl ? <FeedUrlField url={feedUrl} inputRef={urlInput} /> : <p className="text-muted">URL はまだありません。</p>}

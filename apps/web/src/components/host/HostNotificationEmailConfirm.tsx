@@ -59,11 +59,11 @@ export function HostNotificationEmailConfirm() {
     <main id="main" className="mx-auto grid min-h-dvh w-full max-w-xl place-items-center px-4 py-10">
       <section className={`${HOST_SURFACE} w-full p-5 sm:p-7`} aria-labelledby="notification-email-title" aria-busy={view.kind === "reading" || view.kind === "confirming"}>
         <p><BrandWordmark size="compact" badge="host" /></p>
-        <h1 id="notification-email-title" className="mt-2 font-display text-2xl font-medium">通知の宛先の確認</h1>
-        {view.kind === "reading" ? <p role="status" className="mt-4 text-ink-soft">確認しています…</p> : null}
+        <h1 id="notification-email-title" className="mt-2 font-display text-title ">通知の宛先の確認</h1>
+        {view.kind === "reading" ? <p role="status" className="mt-4 text-muted">確認しています…</p> : null}
         {view.kind === "ready" || view.kind === "confirming" ? (
           <>
-            <p className="mt-4 text-ink-soft">このメールを受け取ったアドレスに、予約などの通知が届くようにします。</p>
+            <p className="mt-4 text-muted">このメールを受け取ったアドレスに、予約などの通知が届くようにします。</p>
             <button type="button" disabled={view.kind === "confirming"} onClick={() => void confirm()} className={`${hostButtonClass("primary")} mt-6 w-full justify-center disabled:opacity-50`}>
               {view.kind === "confirming" ? "切り替えています…" : "このアドレスに切り替える"}
             </button>

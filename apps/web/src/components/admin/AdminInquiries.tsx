@@ -6,8 +6,8 @@ import { GROUP_INQUIRY_FIELDS, GROUP_INQUIRY_LIMITS, GROUP_INQUIRY_STATUSES, typ
 import { INQUIRY_ENTRY_LABEL, INQUIRY_FIELD_LABEL, INQUIRY_KIND_LABEL, INQUIRY_STATUS_LABEL, inquiryAnswerLabel } from "@/lib/group-inquiry-copy";
 
 const API = "/admin/api/inquiries";
-const BUTTON = "min-h-11 rounded-full border border-line-strong px-4 font-extrabold hover:bg-sand disabled:opacity-50";
-const FIELD = "mt-1 block min-h-11 w-full rounded-xl border border-line-strong bg-canvas px-3 font-normal";
+const BUTTON = "text-action min-h-11 rounded-full border border-line-strong px-4  hover:bg-sand disabled:opacity-50";
+const FIELD = "text-body mt-1 block min-h-11 w-full rounded-xl border border-line-strong bg-canvas px-3 ";
 
 type Filter = "ALL" | GroupInquiryStatus;
 type Draft = { status: GroupInquiryStatus; assigneeLabel: string; nextDueOn: string; staffNote: string };
@@ -53,21 +53,21 @@ export function AdminInquiries({ initial }: { initial: GroupInquiryList }) {
   return (
     <div className="mx-auto max-w-5xl space-y-5 px-4 py-8 md:px-7">
       <div>
-        <h1 className="font-display text-2xl font-medium">相談</h1>
-        <p className="mt-1 text-ink-soft">学校・法人・グループ・体験を載せたい方からの相談の受付です。期限を過ぎたものが先頭に並びます。個人情報を含むので、この画面の内容は外に貼らないでください。</p>
+        <h1 className="font-display text-title ">相談</h1>
+        <p className="mt-1 text-muted">学校・法人・グループ・体験を載せたい方からの相談の受付です。期限を過ぎたものが先頭に並びます。個人情報を含むので、この画面の内容は外に貼らないでください。</p>
       </div>
       <nav aria-label="状態で絞り込む" className="flex flex-wrap gap-2">
         {(["ALL", ...GROUP_INQUIRY_STATUSES] as const).map((value) => (
-          <button key={value} type="button" aria-pressed={filter === value} onClick={() => choose(value)} className={`min-h-11 rounded-full border px-4 font-extrabold ${filter === value ? "border-moss bg-leaf-pale text-moss" : "border-line-strong hover:bg-sand"}`}>
+          <button key={value} type="button" aria-pressed={filter === value} onClick={() => choose(value)} className={["text-nav", (`min-h-11 rounded-full border px-4  ${filter === value ? "border-moss bg-leaf-pale text-moss" : "border-line-strong hover:bg-sand"}`)].filter(Boolean).join(" ")}>
             {value === "ALL" ? "すべて" : INQUIRY_STATUS_LABEL[value]}（{value === "ALL" ? total : data.counts[value]}）
           </button>
         ))}
         <button type="button" disabled={loading} onClick={() => void reload()} className={BUTTON}>{loading ? "読み込み中…" : "再読み込み"}</button>
       </nav>
-      {message ? <p role="alert" className="font-bold text-danger">{message}</p> : null}
+      {message ? <p role="alert" className="text-body  text-danger">{message}</p> : null}
       <ul className="space-y-4">
         {data.inquiries.map((record) => <InquiryCard key={`${record.id}:${record.updatedAt}`} record={record} today={data.today} onSaved={saved} />)}
-        {data.inquiries.length === 0 ? <li className="rounded-2xl border border-line bg-canvas p-8 text-center text-ink-soft">該当する相談はありません</li> : null}
+        {data.inquiries.length === 0 ? <li className="rounded-2xl border border-line bg-canvas p-8 text-center text-ink">該当する相談はありません</li> : null}
       </ul>
     </div>
   );
@@ -102,47 +102,47 @@ function InquiryCard({ record, today, onSaved }: { record: GroupInquiryRecord; t
   return (
     <li className={`rounded-2xl border bg-canvas p-4 sm:p-5 ${overdue ? "border-danger" : "border-line"}`}>
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-        <span className="font-mono text-sm">{record.inquiryRef}</span>
-        <span className="rounded-full bg-sand px-2.5 py-0.5 text-sm font-bold">{INQUIRY_KIND_LABEL[record.kind].ja}</span>
-        <span className="rounded-full border border-line-strong px-2.5 py-0.5 text-sm font-bold">{INQUIRY_STATUS_LABEL[record.status]}</span>
-        {overdue ? <span className="rounded-full bg-danger px-2.5 py-0.5 text-sm font-bold text-white">期限を過ぎています</span> : null}
-        <span className="ml-auto text-sm text-ink-soft">{dateTime(record.createdAt)}</span>
+        <span className="font-mono text-meta">{record.inquiryRef}</span>
+        <span className="rounded-full bg-sand px-2.5 py-0.5 text-caption ">{INQUIRY_KIND_LABEL[record.kind].ja}</span>
+        <span className="rounded-full border border-line-strong px-2.5 py-0.5 text-caption ">{INQUIRY_STATUS_LABEL[record.status]}</span>
+        {overdue ? <span className="rounded-full bg-danger px-2.5 py-0.5 text-caption  text-white">期限を過ぎています</span> : null}
+        <span className="ml-auto text-meta text-muted">{dateTime(record.createdAt)}</span>
       </div>
-      <h2 className="mt-2 text-lg font-extrabold">{record.contactName}</h2>
-      <p className="text-sm"><a href={`mailto:${record.contactEmail}`} className="break-all underline">{record.contactEmail}</a>{record.locale === "en" ? "（英語のページから）" : ""}</p>
-      <p className={`mt-2 text-sm font-bold ${record.staffMail === "FAILED" ? "text-danger" : "text-ink-soft"}`} role={record.staffMail === "FAILED" ? "alert" : undefined}>
+      <h2 className="mt-2 text-section ">{record.contactName}</h2>
+      <p className="text-body"><a href={`mailto:${record.contactEmail}`} className="break-all underline">{record.contactEmail}</a>{record.locale === "en" ? "（英語のページから）" : ""}</p>
+      <p className={["text-body", (`mt-2   ${record.staffMail === "FAILED" ? "text-danger" : "text-muted"}`)].filter(Boolean).join(" ")} role={record.staffMail === "FAILED" ? "alert" : undefined}>
         受付：完了　／　事務局への通知メール：{MAIL_STATE[record.staffMail] ?? record.staffMail}　／　相手への受付メール：{MAIL_STATE[record.senderMail] ?? record.senderMail}
         {record.staffMail === "FAILED" ? "（このメールは届いていません。この画面で確認してください）" : ""}
       </p>
-      {interest ? <p className="mt-2 text-sm"><b>気になる体験・人：</b>{interest}</p> : null}
-      <p className="text-sm text-ink-soft"><b>入口：</b>{source}</p>
+      {interest ? <p className="mt-2 text-body"><b>気になる体験・人：</b>{interest}</p> : null}
+      <p className="text-body text-muted"><b>入口：</b>{source}</p>
       <p className="mt-3 whitespace-pre-wrap break-words rounded-xl bg-sand/60 p-3">{record.message}</p>
       {answers.length > 0 ? (
-        <dl className="mt-3 grid gap-x-4 gap-y-1 text-sm sm:grid-cols-[auto_1fr]">
-          {answers.map(([label, value]) => <div key={label} className="contents"><dt className="font-extrabold">{label}</dt><dd className="break-words whitespace-pre-wrap">{value}</dd></div>)}
+        <dl className="mt-3 grid gap-x-4 gap-y-1 text-meta sm:grid-cols-[auto_1fr]">
+          {answers.map(([label, value]) => <div key={label} className="contents"><dt className="text-label ">{label}</dt><dd className="break-words whitespace-pre-wrap">{value}</dd></div>)}
         </dl>
-      ) : <p className="mt-3 text-sm text-ink-soft">任意の質問への回答はありません（未定のまま送られました）。</p>}
-      <p className="mt-2 text-sm text-ink-soft">返信の目安として伝えた日：{record.replyByOn}</p>
+      ) : <p className="mt-3 text-body text-muted">任意の質問への回答はありません（未定のまま送られました）。</p>}
+      <p className="mt-2 text-body text-muted">返信の目安として伝えた日：{record.replyByOn}</p>
 
       <form className="mt-4 grid gap-3 border-t border-line pt-4 sm:grid-cols-2" onSubmit={(event) => { event.preventDefault(); void save(); }}>
-        <label className="font-bold">状態
+        <label className="text-label ">状態
           <select className={FIELD} value={draft.status} onChange={(event) => setDraft({ ...draft, status: event.target.value as GroupInquiryStatus })}>
             {GROUP_INQUIRY_STATUSES.map((value) => <option key={value} value={value}>{INQUIRY_STATUS_LABEL[value]}</option>)}
           </select>
         </label>
-        <label className="font-bold">次の期限
+        <label className="text-label ">次の期限
           <input type="date" className={FIELD} value={draft.nextDueOn} onChange={(event) => setDraft({ ...draft, nextDueOn: event.target.value })} />
         </label>
-        <label className="font-bold sm:col-span-2">事務局の担当（NIHO 側でこの相談を受け持つ人）
+        <label className="text-label  sm:col-span-2">事務局の担当（NIHO 側でこの相談を受け持つ人）
           <input className={FIELD} maxLength={GROUP_INQUIRY_LIMITS.assigneeMaxLength} value={draft.assigneeLabel} onChange={(event) => setDraft({ ...draft, assigneeLabel: event.target.value })} placeholder="例：高橋" />
         </label>
-        <label className="font-bold sm:col-span-2">メモ（事務局の内部用。相手には見えません）
+        <label className="text-label  sm:col-span-2">メモ（事務局の内部用。相手には見えません）
           <textarea className={`${FIELD} min-h-[96px] resize-y py-2`} rows={3} maxLength={GROUP_INQUIRY_LIMITS.staffNoteMaxLength} value={draft.staffNote} onChange={(event) => setDraft({ ...draft, staffNote: event.target.value })} />
         </label>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
           <button type="submit" disabled={saving || !dirty} className={`${BUTTON} bg-ink text-white hover:bg-ink`}>{saving ? "保存中…" : "保存する"}</button>
-          {record.updatedByActor ? <span className="text-sm text-ink-soft">最終更新：{dateTime(record.updatedAt)}</span> : null}
-          {notice ? <p role={notice.tone === "error" ? "alert" : "status"} className={`text-sm font-bold ${notice.tone === "error" ? "text-danger" : ""}`}>{notice.text}</p> : null}
+          {record.updatedByActor ? <span className="text-meta text-muted">最終更新：{dateTime(record.updatedAt)}</span> : null}
+          {notice ? <p role={notice.tone === "error" ? "alert" : "status"} className={["text-body", (`  ${notice.tone === "error" ? "text-danger" : ""}`)].filter(Boolean).join(" ")}>{notice.text}</p> : null}
         </div>
       </form>
     </li>

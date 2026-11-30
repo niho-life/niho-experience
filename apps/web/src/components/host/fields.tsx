@@ -6,16 +6,16 @@ import { HostIcon } from "./HostIcon";
 import { SectionTitle, StatusPill } from "./ui";
 
 /*
- * Form parts for the settings and registration panels. Inputs are 16px on phones so
- * iOS does not zoom in on focus, and 14px (the console's text size) from md up.
+ * Form parts for the settings and registration panels. Controls use the 16px body
+ * role at every breakpoint so their text stays readable and iOS does not zoom on focus.
  */
-const FIELD = "block w-full rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-[1rem] text-ink md:text-[0.875rem]";
-export const INPUT = `${FIELD} min-h-10 leading-normal`;
-export const TEXTAREA = `${FIELD} min-h-24 resize-y leading-relaxed`;
+const FIELD = "block w-full rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-body text-ink ";
+export const INPUT = `${FIELD} text-body min-h-10 `;
+export const TEXTAREA = `${FIELD} text-body min-h-24 resize-y `;
 /** A native select (its own arrow), as wide as its choices: up to the panel on phones, 360px on PC. */
-export const SELECT = "block min-h-10 w-auto max-w-full rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-[1rem] leading-normal text-ink md:max-w-[360px] md:text-[0.875rem]";
+export const SELECT = "block min-h-10 w-auto max-w-full rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-body text-ink md:max-w-[360px] ";
 /** Inputs that cannot be changed here read as such. */
-export const FIELD_DISABLED = "disabled:cursor-not-allowed disabled:bg-sand disabled:text-ink-soft";
+export const FIELD_DISABLED = "disabled:cursor-not-allowed disabled:bg-sand disabled:text-muted";
 /** Short single-line values stay 360px wide on PC. */
 export const NARROW = "md:max-w-[360px]";
 
@@ -34,7 +34,7 @@ export function FieldSection({ id, title, status, plain = false, children }: { i
   );
 }
 
-const LABEL = "text-[0.78125rem] font-extrabold text-ink-soft md:pt-[9px]";
+const LABEL = "text-label  text-ink md:pt-[9px]";
 
 /** "Label 168px + field" on PC, stacked on phones, rows divided by a hairline. Pass `htmlFor` for one control, `labelId` for a group. */
 export function FieldRow({ label, htmlFor, labelId, children }: { label: string; htmlFor?: string; labelId?: string; children: ReactNode }) {
@@ -70,7 +70,7 @@ export function KindSegment({ name, labelId, defaultValue, disabled = false, des
         {KIND_OPTIONS.map((option) => (
           <label
             key={option.value}
-            className="relative block h-8 rounded-full px-3 text-[0.8125rem] leading-8 font-extrabold text-ink-soft has-[:checked]:bg-canvas has-[:checked]:text-ink has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss"
+            className="relative block h-8 rounded-full px-3 text-label   text-ink has-[:checked]:bg-canvas has-[:checked]:text-ink has-[:checked]:shadow-[0_1px_2px_rgb(0_0_0/0.08)] has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-moss"
           >
             {/* The invisible radio covers its whole option, like the booking date cards. */}
             <input
@@ -112,16 +112,16 @@ export function SwitchRow({ id, label, detail, checked, disabled = false, locked
   return (
     <div className="flex items-center gap-3 py-2.5">
       <div className="min-w-0 flex-1">
-        <label htmlFor={id} className="block text-[0.875rem] leading-[1.4] font-extrabold [overflow-wrap:anywhere]">
+        <label htmlFor={id} className="block text-label   [overflow-wrap:anywhere]">
           {label}
         </label>
         {detail ? (
-          <p id={`${id}-detail`} className="text-[0.78125rem] leading-normal text-muted">
+          <p id={`${id}-detail`} className="text-meta  text-muted">
             {detail}
           </p>
         ) : null}
         {locked ? (
-          <p id={`${id}-locked`} className="mt-0.5 flex items-center gap-1 text-xs leading-normal font-bold text-muted">
+          <p id={`${id}-locked`} className="mt-0.5 flex items-center gap-1 text-meta   text-muted">
             <HostIcon name="lock" className="size-3.5" />
             {locked}
           </p>

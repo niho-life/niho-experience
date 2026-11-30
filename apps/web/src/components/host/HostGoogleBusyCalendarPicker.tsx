@@ -124,7 +124,7 @@ export function HostGoogleBusyCalendarPicker({ providerId, onSyncResult, onPendi
   const currentUnavailable = snapshot !== null && !snapshot.calendars.some((calendar) => calendar.id === snapshot.selectedCalendarId);
   return (
     <div className="flex flex-col items-start gap-2 md:max-w-[520px]">
-      <p id="settings-calendar-busy-calendar-help" className="text-ink-soft">
+      <p id="settings-calendar-busy-calendar-help" className="text-muted">
         選んだカレンダーの予定を空き確認に使います。予定がある時間は新しい予約を受け付けません。
       </p>
       {snapshot ? (
@@ -158,11 +158,11 @@ export function HostGoogleBusyCalendarPicker({ providerId, onSyncResult, onPendi
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-ink-soft">{loading ? "カレンダーを読み込んでいます…" : "カレンダーを表示できません。"}</p>
+          <p className="text-muted">{loading ? "カレンダーを読み込んでいます…" : "カレンダーを表示できません。"}</p>
           {!loading ? <button type="button" onClick={() => void reload()} className={consoleButtonClass("secondary", "sm")}>再読み込み</button> : null}
         </div>
       )}
-      {notice ? <p role="status" aria-live="polite" className={notice.tone === "error" ? "text-[0.78125rem] leading-normal font-bold text-warn" : "text-[0.78125rem] leading-normal text-ink-soft"}>{notice.text}</p> : null}
+      {notice ? <p role="status" aria-live="polite" className={["text-meta", (notice.tone === "error" ? "   text-warn" : "  text-muted")].filter(Boolean).join(" ")}>{notice.text}</p> : null}
     </div>
   );
 }

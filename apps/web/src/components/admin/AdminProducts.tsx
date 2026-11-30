@@ -73,7 +73,7 @@ function RegisterDialog({ consentVersion, onClose }: { consentVersion: string; o
           <div className="mt-3">
             <ConsentCheck checked={consentConfirmed} disabled={busy || !consentVersion} onChange={setConsentConfirmed}>事務局が、ホストからこの公開名でExperienceサイトへ掲載する承諾を得ていることを確認しました。</ConsentCheck>
           </div>
-          {error ? <p role="alert" className="mt-3 text-[0.78125rem] leading-normal font-extrabold text-danger">{error}</p> : null}
+          {error ? <p role="alert" className="mt-3 text-meta   text-danger">{error}</p> : null}
         </div>
         <div className={DIALOG_FOOT}>
           <button type="button" onClick={onClose} disabled={busy} className={consoleButtonClass("secondary")}>やめる</button>
@@ -107,7 +107,7 @@ export function AdminProducts() {
 
   return <HostPageBody>
     <div className="md:max-w-[720px]">
-      <PageHead title="掲載管理">
+      <PageHead title="掲載管理" className="max-[360px]:flex-wrap">
         <Link href="/admin/products/classification" className={consoleButtonClass("secondary")}>商品の分類</Link>
         <button type="button" onClick={() => setRegistering(true)} className={consoleButtonClass("primary")}>
           <HostIcon name="plus" className="size-4" />

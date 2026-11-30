@@ -129,10 +129,10 @@ export function HostResourceGoogleSettings({ providerId, connected, onPendingCha
     }
   };
 
-  if (loading && !snapshot) return <p className="mt-3 text-sm text-ink-soft">資源設定を読込中…</p>;
+  if (loading && !snapshot) return <p className="mt-3 text-body text-muted">資源設定を読込中…</p>;
   const fixed = pending !== null || sending || reloadRequired || loading;
   return <div className="mt-3 grid gap-3 border-t border-line pt-3">
-    {feedback ? <p role="status" className="text-sm font-bold text-warn">{feedback.message}
+    {feedback ? <p role="status" className="text-body  text-warn">{feedback.message}
       {feedback.login ? <Link href="/host" target="_blank" rel="noreferrer" className="ml-2 inline-flex min-h-11 items-center underline underline-offset-4">ログイン</Link> : null}
       {feedback.action === "retry" ? <button type="button" disabled={sending} onClick={() => void retry()} className="ml-2 min-h-11 underline underline-offset-4 disabled:opacity-50">同じ内容で再送</button> : null}
       {feedback.action === "reload" ? <button type="button" disabled={loading || sending} onClick={() => void load()} className="ml-2 min-h-11 underline underline-offset-4 disabled:opacity-50">再読込</button> : null}
@@ -141,10 +141,10 @@ export function HostResourceGoogleSettings({ providerId, connected, onPendingCha
       const draft = drafts[resource.resourceId] ?? { calendarId: "", enabled: false };
       return <fieldset key={resource.resourceId} disabled={fixed} className="grid gap-2 rounded-xl bg-sand p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_auto] sm:items-end">
         <legend className="sr-only">{resource.resourceName}</legend>
-        <div className="grid gap-1 text-sm font-extrabold"><span>会場・講師</span><span className="min-h-11 content-center font-normal">{kindLabel[resource.resourceKind]}・{resource.resourceName}</span></div>
-        <label className="grid gap-1 text-sm font-extrabold">カレンダー<select aria-label={`${resource.resourceName}のカレンダー`} value={draft.calendarId} onChange={(event) => { const calendarId = event.currentTarget.value; setDrafts((current) => ({ ...current, [resource.resourceId]: { ...draft, calendarId } })); }} className="min-h-11 min-w-0 rounded-[10px] border border-line-strong bg-canvas px-3 text-base">{snapshot.calendars.map((calendar) => <option key={calendar.id} value={calendar.id}>{calendar.name}{calendar.primary ? "（メイン）" : ""}</option>)}</select></label>
-        <div className="flex flex-wrap items-center gap-2"><label className="flex min-h-11 items-center gap-2 font-extrabold"><input type="checkbox" checked={draft.enabled} onChange={(event) => { const enabled = event.currentTarget.checked; setDrafts((current) => ({ ...current, [resource.resourceId]: { ...draft, enabled } })); }} className="size-5 accent-moss" />{draft.enabled ? "使う" : "使わない"}</label><button type="button" disabled={fixed || !draft.calendarId} onClick={() => void save(resource.resourceId)} className={consoleButtonClass("secondary", "sm", "disabled:opacity-50")}>保存</button></div>
-        <p className="text-xs text-ink-soft sm:col-span-3">{resource.enabled ? resource.syncStatus === "FRESH" ? "確認済み" : "確認待ち" : "使わない"}</p>
+        <div className="grid gap-1 text-body "><span>会場・講師</span><span className="text-label min-h-11 content-center ">{kindLabel[resource.resourceKind]}・{resource.resourceName}</span></div>
+        <label className="grid gap-1 text-label ">カレンダー<select aria-label={`${resource.resourceName}のカレンダー`} value={draft.calendarId} onChange={(event) => { const calendarId = event.currentTarget.value; setDrafts((current) => ({ ...current, [resource.resourceId]: { ...draft, calendarId } })); }} className="min-h-11 min-w-0 rounded-[10px] border border-line-strong bg-canvas px-3 text-body">{snapshot.calendars.map((calendar) => <option key={calendar.id} value={calendar.id}>{calendar.name}{calendar.primary ? "（メイン）" : ""}</option>)}</select></label>
+        <div className="flex flex-wrap items-center gap-2"><label className="text-label flex min-h-11 items-center gap-2 "><input type="checkbox" checked={draft.enabled} onChange={(event) => { const enabled = event.currentTarget.checked; setDrafts((current) => ({ ...current, [resource.resourceId]: { ...draft, enabled } })); }} className="size-5 accent-moss" />{draft.enabled ? "使う" : "使わない"}</label><button type="button" disabled={fixed || !draft.calendarId} onClick={() => void save(resource.resourceId)} className={consoleButtonClass("secondary", "sm", "disabled:opacity-50")}>保存</button></div>
+        <p className="text-meta text-muted sm:col-span-3">{resource.enabled ? resource.syncStatus === "FRESH" ? "確認済み" : "確認待ち" : "使わない"}</p>
       </fieldset>;
     })}
   </div>;

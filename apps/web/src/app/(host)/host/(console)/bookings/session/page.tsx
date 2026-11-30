@@ -32,8 +32,8 @@ function SessionUnavailable({ backHref, title = UNAVAILABLE.title, body = UNAVAI
         <SubPageHead backHref={backHref} backLabel="予約" title="参加者と出欠" />
         {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
         <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
-          <p className="font-extrabold">{title}</p>
-          <p className="mt-1 text-ink-soft">{body}</p>
+          <p className="text-body ">{title}</p>
+          <p className="mt-1 text-muted">{body}</p>
         </section>
       </HostPageBody>
     </>

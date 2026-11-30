@@ -16,8 +16,8 @@ import { isHostSupportSettingsEnabled, isHostSupportSettingsPreview } from "@/li
 
 export const metadata: Metadata = { title: "メニュー" };
 type SearchParams = Record<string, string | string[] | undefined>;
-const MENU_ROW = "grid min-h-14 w-full grid-cols-[24px_minmax(0,1fr)_18px] items-center gap-4 rounded-md text-left text-base font-normal hover:bg-sand";
-const TILE = "flex min-h-28 flex-col rounded-[22px] border border-line p-4 text-base font-bold shadow-sm hover:bg-sand";
+const MENU_ROW = "grid min-h-14 w-full grid-cols-[24px_minmax(0,1fr)_18px] items-center gap-4 rounded-md text-left text-nav  hover:bg-sand";
+const TILE = "flex min-h-28 flex-col rounded-[22px] border border-line p-4 text-body  shadow-sm hover:bg-sand";
 
 export default async function HostMenuPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
@@ -44,20 +44,20 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
     <HostPageBody>
       <div className="mb-5">
         {providerId ? <>
-          <h1 className="sr-only font-sans font-bold">メニュー</h1>
+          <h1 className="text-title sr-only font-sans ">メニュー</h1>
           <HostMenuProviderHeading providerId={providerId} addHost={provider ? { state: addHost, limit: HOST_PROVIDER_OWNER_LIMIT } : undefined} />
-          {role ? <p className="mt-1 ml-[58px] text-sm text-muted">{role}</p> : null}
-        </> : <h1 className="text-[2rem] leading-tight font-bold md:text-[1.625rem]">メニュー</h1>}
+          {role ? <p className="mt-1 ml-[58px] text-body text-muted">{role}</p> : null}
+        </> : <h1 className="text-title   ">メニュー</h1>}
       </div>
       {missing ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。</p> : null}
       {!providerId && config.hostSelfRegistrationEnabled ? <section className="mb-5 rounded-[22px] bg-sand p-5">
-        <h2 className="text-lg font-bold">体験のホストになる</h2>
+        <h2 className="text-section ">体験のホストになる</h2>
         <a href={HOST_START_PATH} className={`${consoleButtonClass("primary", "lg")} mt-4`}>はじめる</a>
       </section> : null}
       {bio?.state.bioJa === null ? <section aria-labelledby="menu-profile" className="mb-5 flex flex-wrap items-center gap-3 rounded-[22px] bg-sand px-4 py-4">
         <div className="min-w-0 flex-[1_1_170px]">
-          <h2 id="menu-profile" className="font-bold">ホストの紹介文を書きませんか</h2>
-          <p className="mt-1 text-sm text-ink-soft">体験ページで、どんな人が迎えてくれるか伝えられます。</p>
+          <h2 id="menu-profile" className="text-section ">ホストの紹介文を書きませんか</h2>
+          <p className="mt-1 text-body text-muted">体験ページで、どんな人が迎えてくれるか伝えられます。</p>
         </div>
         <Link href={`${href(HOST_PROFILE_PATH)}#host-bio`} className={consoleButtonClass("secondary", "sm")}>紹介文を書く</Link>
       </section> : null}
@@ -71,12 +71,12 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
         {showWriter ? <Link href="/write" className={MENU_ROW}><HostIcon name="article" outline /><span>記事</span><HostIcon name="chevronRight" /></Link> : null}
       </nav> : null}
       <section aria-labelledby="menu-account" className="mt-5 border-t border-line pt-4">
-        <h2 id="menu-account" className="mb-1 text-sm font-bold text-ink-soft">あなた</h2>
+        <h2 id="menu-account" className="mb-1 text-section  text-ink">あなた</h2>
         <Link href={href(HOST_ACCOUNT_PATH)} className={MENU_ROW}>
-          <AccountAvatar account={account} className="size-7 text-xs" />
-          <span className="min-w-0 leading-tight">
+          <AccountAvatar account={account} className="size-7 text-action-sm" />
+          <span className="text-action min-w-0 ">
             <span className="block">アカウント</span>
-            {account.displayName ? <span className="block truncate text-sm text-muted">{account.displayName}</span> : null}
+            {account.displayName ? <span className="block truncate text-action-sm text-muted">{account.displayName}</span> : null}
           </span>
           <HostIcon name="chevronRight" />
         </Link>
