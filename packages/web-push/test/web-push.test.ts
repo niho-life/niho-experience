@@ -85,6 +85,7 @@ describe("push endpoint allowlist", () => {
   it("accepts the browsers' push services", () => {
     for (const endpoint of [
       ENDPOINT,
+      "https://jmt17.google.com/fcm/send/synthetic",
       "https://updates.push.services.mozilla.com/wpush/v2/synthetic",
       "https://web.push.apple.com/QSynthetic",
       "https://api.push.apple.com/3/device/synthetic",
@@ -96,6 +97,8 @@ describe("push endpoint allowlist", () => {
     for (const endpoint of [
       "http://fcm.googleapis.com/fcm/send/x",
       "https://fcm.googleapis.com.evil.example/fcm/send/x",
+      "https://jmt17.google.com.evil.example/fcm/send/x",
+      "https://other.google.com/fcm/send/x",
       "https://evil.example/fcm.googleapis.com",
       "https://user:pass@fcm.googleapis.com/fcm/send/x",
       "https://user@fcm.googleapis.com/fcm/send/x",

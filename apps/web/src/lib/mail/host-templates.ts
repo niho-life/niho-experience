@@ -27,12 +27,13 @@ export function hostBookingEmail(event: HostPushEvent, options: { readonly siteU
   const rows: (readonly [string, string])[] = [
     ...(site ? [["予約サイト", site] as const] : [["予約", "体験サイト"] as const]),
     ...(lines.experience ? [["体験", lines.experience] as const] : []),
-    ...(lines.when ? [[event.ota?.change === "RESCHEDULED" ? "日時（変更前 → 変更後）" : "日時", lines.when] as const] : []),
+    ...(lines.when ? [[event.ota?.change === "RESCHEDULED" || event.moved ? "日時（変更前 → 変更後）" : "日時", lines.when] as const] : []),
     ...(lines.guest ? [["予約者", `${oneLine(lines.guest)} 様`] as const] : []),
     ...(lines.seats ? [["人数", lines.seats] as const] : []),
   ];
   const lead = event.ota
     ? event.ota.change === "NEW" ? `${site} で新しい予約がありました。` : event.ota.change === "CANCELLED" ? `${site} の予約が取り消されました。` : `${site} の予約の日時が変わりました。`
+    : event.moved ? "予約者が予約日時を変更しました。"
     : event.kind === "CANCELLATION" ? "このサイトで受けた予約が取り消されました。" : "このサイトで新しい予約を受けました。";
   const subject = [lines.title, [lines.experience, event.ota?.change === "RESCHEDULED" ? whenJa(event.startsAt) : lines.when].filter(Boolean).join(" ")].filter(Boolean).join("：");
   return mail(subject, [

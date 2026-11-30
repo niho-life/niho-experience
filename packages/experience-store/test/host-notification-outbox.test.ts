@@ -5,6 +5,7 @@ import { StoreValidationError } from "../src/errors.ts";
 import { HOST_MAIL_TOPICS } from "../src/host-mail-shared.ts";
 import {
   enqueueBookingMessageNotification,
+  enqueueBookingChangedNotification,
   enqueueGuestMessageNotification,
   enqueueGuestQuestionNotification,
   enqueueNewBookingNotification,
@@ -15,6 +16,7 @@ import {
   LISTING_SUSPENSION_FALLBACK_TITLE,
   HostNotificationOutbox,
   parseBookingMessagePayload,
+  parseBookingChangedPayload,
   parseDayBeforeSummaryPayload,
   parseGuestMessagePayload,
   parseGuestQuestionPayload,
@@ -32,7 +34,7 @@ function recordingClient() {
   const calls: { sql: string; params: unknown[] }[] = [];
   const client = { query: async (sql: string, params: unknown[]) => {
     const optionalMail = sql.includes("JOIN host_notification_addresses") && [HOST_MAIL_TOPICS.guestMessage, HOST_MAIL_TOPICS.guestQuestion,
-      HOST_MAIL_TOPICS.bookingMessage, HOST_MAIL_TOPICS.newReview, HOST_MAIL_TOPICS.listingSuspension].includes(params[3] as never);
+      HOST_MAIL_TOPICS.bookingMessage, HOST_MAIL_TOPICS.bookingChanged, HOST_MAIL_TOPICS.newReview, HOST_MAIL_TOPICS.listingSuspension].includes(params[3] as never);
     if (!optionalMail) calls.push({ sql, params });
     return { rowCount: 1, rows: [] };
   } };
@@ -130,6 +132,30 @@ describe("question and new booking payloads (#285 slice 5)", () => {
       await assert.rejects(() => enqueueNewBookingNotification(client, bad), StoreValidationError);
     }
     assert.equal(calls.length, 0);
+  });
+});
+
+describe("booking date change notification (#720)", () => {
+  it("writes the minimum moved facts with a per-change push key", async () => {
+    const { client, calls } = recordingClient();
+    const changeId = "00000000-0000-4000-8000-000000000120";
+    const input = {
+      ...booking,
+      bookingId: "00000000-0000-4000-8000-000000000119",
+      startsAt: "2026-11-21T01:00:00.000Z",
+      previousStartsAt: "2026-11-20T01:00:00.000Z",
+      changeId,
+    };
+    await enqueueBookingChangedNotification(client, input);
+    assert.deepEqual(calls[0]!.params.slice(0, 5), [
+      "provider-a", "booking", input.bookingId, HOST_NOTIFICATION_TOPICS.bookingChanged, `host-push:booking-changed:${changeId}`,
+    ]);
+    assert.deepEqual(parseBookingChangedPayload(JSON.parse(String(calls[0]!.params[5]))), {
+      v: 1, bookingId: input.bookingId, experienceTitle: booking.experienceTitle, startsAt: input.startsAt,
+      previousStartsAt: input.previousStartsAt, seats: booking.seats,
+    });
+    assert.equal(JSON.stringify(calls).includes("guest@example"), false);
+    assert.equal(calls.length, 1, "the optional email insert is independent and does not alter the push row");
   });
 });
 

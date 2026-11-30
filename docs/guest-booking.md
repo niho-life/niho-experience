@@ -161,9 +161,9 @@ SMTPがメールを受け付けた直後に応答が失われるケースと、S
 
 - **既定宛先**：NIHO app-connectのtoken交換応答にemail claimがない場合、ログインからemailを複写しない。宛先がないExperience OWNERは、設定 › 通知で自分のメールアドレスを入力し、確認メールの一度きりリンクを開いてから通知を受け取る。provider-scopedの宛先keyはserverがNIHO Host v1から確認した`nihoUserId`を使い、`ownerUserId`、token、connection IDから本人を推測しない。
 - **宛先の変更**（設定 › 通知 › 宛先、[design-system.md](design-system.md)）：provider OWNERは自分のprovider-scoped通知先を見て変更できる。商品の運営者だけの人は、自分が所有するproviderが一意に分かる場合のみ、自分の通知先を管理できる。COHOST / EDITORに売上・口座・他人の個人宛先の管理権限は与えない。「確認のメールを送る」で `host_notification_address_confirmations` に依頼とoutboxの `host.mail.address_confirmation` を積み、メール job が一度きりのtoken（32 byte、SHA-256だけを保存）を含む確認リンクを送る。リンクを開いて「このアドレスに切り替える」を押すと切り替わる（ページを開くだけでは変わらない）。依頼から1時間・1回だけ。新しい依頼・「取り消す」・「ログインのメールに戻す」で前の依頼は使えなくなる。1時間に5回まで。
-- **何を送るか**：push と同じ中身（[host-pwa.md](host-pwa.md) の通知 job）。題は push の題と体験・日時（「GetYourGuide で新しい予約：{体験} 11/14（土）10:00」）、本文は予約サイト（OTA のとき）・体験・日時（変更は前 → 後）・予約者の名前（OTA のときだけ）・人数と、push と同じ `/host` のリンク。OTA の予約は「取消・返金・予約者とのやりとりは {OTA} で行ってください」。予約者の連絡先・金額・外部 ID は載せない。日本語で、画像・計測・外部の読み込みは無い（予約者へのメールと同じ作り）。
+- **何を送るか**：push と同じ中身（[host-pwa.md](host-pwa.md) の通知 job）。題は push の題と体験・日時（「GetYourGuide で新しい予約：{体験} 11/14（土）10:00」）、本文は予約サイト（OTA のとき）・体験・日時（変更は前 → 後）・予約者の名前（OTA のときだけ）・人数と、push と同じ `/host` のリンク。OTA の予約は「取消・返金・予約者とのやりとりは {OTA} で行ってください」。予約者の連絡先・金額・外部 ID は載せない。日時変更メールには旧日時・新日時を含めるが、予約者の氏名・連絡先・金額は載せない。日本語で、画像・計測・外部の読み込みは無い（予約者へのメールと同じ作り）。
 - **宛先**：push と同じ人。このサイトの予約は提供者の OWNER、OTA の予約は商品の OWNER と担当の運営者（`productRecipients` と同じ規則）。予約・台帳の transaction で、宛先がある人ごとに outbox に 1 行（`host.mail.*`、payload は push と同じ事実とrecipient key。予約者の名前は入れない）を積み、送るときに、その人がまだ宛先か（OWNER のまま、grant が有効）と、今の宛先（確認済みの選択アドレス、既存login copyがあればそれ）を読み直す。OTA の予約者の名前は、送るときに `external_reservation_guests` から読む（消去済みなら載せない）。
-- **設定 › 通知（#109）**：push と同じ判定（`hostNotificationAllowed`）。新しい予約・取消はどちらも止められない種類。
+- **設定 › 通知（#109）**：push と同じ判定（`hostNotificationAllowed`）。新しい予約・取消・予約者による日時変更はどちらも止められない種類。
 - **送り方**：メール job（`POST /internal/experience-jobs/v1/drain`）の段 `hostAddressConfirmations`・`hostBookingMails`。1 件ずつ取り、失敗は予約者へのメールと同じ（一時的な失敗は 2・4・8…60 分あとに送り直し、8 回で諦める。恒久的な失敗は閉じる）。24 時間より古い行は送らずに閉じる（push と同じ）。flag が off の間は段も off で、行は残る。
 - **消す**：段 `hostAddressPurge`（flag と関係なく動く）が、有効な membership も期限内の grant も無くなった人の宛先と依頼を消す。依頼は 1 日で消す。
 - **flag と配備**：`EXPERIENCE_HOST_MAIL_ENABLED`（既定 OFF、`HOST_CONSOLE_ENABLED` とメールが要る。[production-deploy.md](production-deploy.md) の「機能のフラグ」）。`0038` を新しいコードより先に適用する。runtime role に `host_notification_addresses`・`host_notification_address_confirmations` の INSERT・UPDATE・DELETE（`scripts/gcp/experience-db-grants.mjs`）。新しい Secret は無い。
@@ -257,7 +257,7 @@ OWNER は予約の画面と同じ二重の確認（NIHO が OWNER と言い、ex
   - `booking_changes` に 1 行（旧・新の回 ID と snapshot、何回目か、コマンド、`changed_by = GUEST`、時刻。個人情報は入れない）。
   - 旧回と新回のカレンダーの再計算（cause `booking_changed`）。
   - 予約者へのメール（`booking.changed`、重複キー `guest-mail:changed:<変更 ID>`、payload は予約番号と変更 ID だけ）。メール job の段 ②'（`claimBookingNotices`）が送る時点で予約と変更を読み、旧→新の日時、金額は変わらないこと、新しい無料取消の期限、予約ページへの新しい grant のリンクを日英で書く。後の変更で上書きされた変更・取り消された予約のメールは送らない。
-  - ホストへの push（`host.notify.booking_changed`、重複キーに変更 ID）。設定 › 通知の「新しい予約・申込」として数える（止められない種類）。中身は取消と同じ最小（体験名・新旧の開始・人数・予約番号）。タップで予約の画面のその予約。ホストへのメールは第1段では送らない。
+  - ホストへの push（`host.notify.booking_changed`）とメール（`host.mail.booking_changed`）を、予約更新と同じ transaction で積む。変更 ID ごとに冪等。設定 › 通知の「新しい予約・申込」として数える（止められない種類）。メールは既存の確認済みOWNER宛先と `EXPERIENCE_HOST_MAIL_ENABLED` に従い、独立したメールoutboxの再試行で送る。中身は最小（体験名・新旧の開始・人数・予約番号）。氏名・連絡先・金額は含めない。タップで予約の画面のその予約。
   - 前日の集合案内のメール（上で押さえた行）の送る時刻を、新しい開始の 24 時間前（過ぎていれば今）へ。
   - この予約の有効なセッションの絶対期限（`absolute_expires_at`）を、新しい終了の 30 日後まで延ばす（短くはしない）。無操作 30 日で切れる期限（`idle_expires_at`）は、使うたびに延びる今までの動きのままで、開催日とは関係しない。
   - Google の予約カレンダー（#238）は、書いた時刻と予約の snapshot の時刻を比べて書き直す設計なので、追加の作業は無い（テストで確かめた）。

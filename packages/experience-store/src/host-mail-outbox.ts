@@ -17,6 +17,7 @@ import { withTransaction } from "./transaction.ts";
 export const HOST_MAIL_NOTIFICATION_TOPICS: Readonly<Record<HostBookingMailTopic, HostNotificationTopic>> = {
   [HOST_MAIL_TOPICS.newBooking]: HOST_NOTIFICATION_TOPICS.newBooking,
   [HOST_MAIL_TOPICS.cancellation]: HOST_NOTIFICATION_TOPICS.cancellation,
+  [HOST_MAIL_TOPICS.bookingChanged]: HOST_NOTIFICATION_TOPICS.bookingChanged,
   [HOST_MAIL_TOPICS.otaBooking]: HOST_NOTIFICATION_TOPICS.otaBooking,
   [HOST_MAIL_TOPICS.assignmentRequest]: HOST_NOTIFICATION_TOPICS.assignmentRequest,
   [HOST_MAIL_TOPICS.guestMessage]: HOST_NOTIFICATION_TOPICS.guestMessage,

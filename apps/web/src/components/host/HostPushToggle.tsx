@@ -116,6 +116,7 @@ export function HostPushToggle({ labelId, vapidPublicKey }: { labelId: string; v
     run(async () => {
       let stage: HostPushEnableFailureStage = "permission";
       let httpStatus: number | undefined;
+      let httpErrorCode: unknown;
       try {
         // First, inside the tap: iOS asks only from a user gesture.
         const permission = await Notification.requestPermission();
@@ -149,12 +150,14 @@ export function HostPushToggle({ labelId, vapidPublicKey }: { labelId: string; v
         const response = await hostFetch("push-subscriptions", json("POST", subscription.toJSON()));
         if (!response.ok) {
           httpStatus = response.status;
+          const body: unknown = await response.clone().json().catch(() => null);
+          httpErrorCode = typeof body === "object" && body !== null && "error" in body ? body.error : undefined;
           await subscription.unsubscribe().catch(() => false);
           throw new Error("not saved");
         }
         setState("on");
       } catch (error) {
-        console.warn("[host-push] enable failed", hostPushEnableFailureDetails(stage, error, httpStatus));
+        console.warn("[host-push] enable failed", hostPushEnableFailureDetails(stage, error, httpStatus, httpErrorCode));
         setNotice(hostPushEnableFailureNotice(stage));
       }
     });
