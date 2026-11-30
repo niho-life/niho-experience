@@ -28,23 +28,23 @@ type Panel = "date" | "guests";
 export type SearchThemeFilter = { label: string; any: string; selected: string; options: readonly { value: string; label: string }[] };
 
 const SEGMENT = "flex min-h-[54px] w-full min-w-0 items-center gap-2 rounded-full px-4 py-1.5 text-left hover:bg-sand";
-const SMALL = "block text-xs leading-[1.3] font-extrabold text-ink";
-const VALUE = "block truncate text-[0.9375rem] leading-[1.4]";
-const CLEAR = "absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-full bg-moss text-sm leading-none font-extrabold text-white";
+const SMALL = "block text-ink text-caption";
+const VALUE = "block truncate text-meta";
+const CLEAR = "absolute top-1/2 right-2 grid size-6 -translate-y-1/2 place-items-center rounded-full bg-moss text-white text-meta";
 const POPOVER = "absolute top-[calc(100%+14px)] z-40 rounded-3xl border border-line bg-white p-[18px] shadow-[0_18px_50px_rgb(0_0_0/0.15)]";
-const STEP_BUTTON = "grid size-[42px] place-items-center rounded-full border border-line-strong bg-white text-xl leading-none hover:bg-sand disabled:cursor-default disabled:opacity-35";
-const GO = "inline-flex items-center justify-center gap-2 rounded-full bg-leaf font-extrabold text-ink hover:bg-leaf-hover";
+const STEP_BUTTON = "grid size-[42px] place-items-center rounded-full border border-line-strong bg-white hover:bg-sand disabled:cursor-default disabled:opacity-35 text-section";
+const GO = "inline-flex items-center justify-center gap-2 rounded-full bg-leaf text-ink hover:bg-leaf-hover text-body";
 
 function Stepper({ locale, guests, onChange }: { locale: "en" | "ja"; guests: number | null; onChange: (guests: number | null) => void }) {
   const words = searchText(locale);
   return <div className="min-w-[17rem] max-sm:min-w-0">
     <div className="flex items-center justify-between gap-4">
       <button type="button" className={STEP_BUTTON} aria-label={words.fewer} disabled={guests === null || guests <= 1} onClick={() => onChange(guests === null ? null : guests - 1)}>−</button>
-      <b className="flex-1 text-center text-[1.0625rem]" aria-live="polite">{guests === null ? words.anyGuests : guestsLabel(guests, locale)}</b>
+      <b className="flex-1 text-center text-heading" aria-live="polite">{guests === null ? words.anyGuests : guestsLabel(guests, locale)}</b>
       <button type="button" className={STEP_BUTTON} aria-label={words.more} disabled={guests !== null && guests >= MAX_GUESTS} onClick={() => onChange(guests === null ? 2 : guests + 1)}>＋</button>
     </div>
     <div className="mt-3 text-right">
-      <button type="button" className="text-[0.8125rem] font-extrabold text-moss underline underline-offset-[3px] disabled:opacity-40" disabled={guests === null} onClick={() => onChange(null)}>{words.anyGuests}</button>
+      <button type="button" className="text-moss underline underline-offset-[3px] disabled:opacity-40 text-action-sm" disabled={guests === null} onClick={() => onChange(null)}>{words.anyGuests}</button>
     </div>
   </div>;
 }
@@ -182,7 +182,7 @@ export function ExperienceSearchBar({
         <HandIcon name={icon} className="size-6 shrink-0" />
         <span className="min-w-0 flex-1">
           <small className={SMALL}>{label}</small>
-          <b className={`${VALUE} ${isSet ? "font-extrabold text-moss" : "font-semibold text-muted"}`}>{value}</b>
+          <b className={`${VALUE} ${isSet ? "text-moss text-label" : "text-muted text-label"}`}>{value}</b>
         </span>
       </button>
       {isSet ? <button type="button" className={CLEAR} aria-label={`${words.clear}: ${label}`} onClick={() => { clear(); }}><span aria-hidden="true">×</span></button> : null}
@@ -202,14 +202,14 @@ export function ExperienceSearchBar({
           <HandIcon name="search" className="size-6 shrink-0" />
           <span className="min-w-0 flex-1">
             <small className={SMALL}>{words.what}</small>
-            <input name="q" type="search" maxLength={80} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={placeholder} aria-label={`${words.what}: ${copy.text("catalogue.searchLabel")}`} className="block w-full truncate border-0 bg-transparent p-0 text-[0.9375rem] leading-[1.4] outline-none placeholder:text-muted" />
+            <input name="q" type="search" maxLength={80} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={placeholder} aria-label={`${words.what}: ${copy.text("catalogue.searchLabel")}`} className="block w-full truncate border-0 bg-transparent p-0 outline-none placeholder:text-muted text-meta" />
           </span>
         </label>
         <span aria-hidden="true" className="h-[30px] w-px shrink-0 bg-line" />
         {segment("date", "cal", words.when, dateValue, date !== null, () => chooseDate(null), calendar((next) => { chooseDate(next); closePanel(); }), "left")}
         <span aria-hidden="true" className="h-[30px] w-px shrink-0 bg-line" />
         {segment("guests", "people", words.guests, guestsValue, guests !== null, () => chooseGuests(null), <Stepper locale={locale} guests={guests} onChange={chooseGuests} />, "right")}
-        <button type="submit" className={`${GO} ml-1 min-h-[52px] shrink-0 px-6 text-base`}>
+        <button type="submit" className={`${GO} ml-1 min-h-[52px] shrink-0 px-6 text-action`}>
           <HandIcon name="search" className="size-5" />{words.search}
         </button>
       </div>
@@ -222,15 +222,15 @@ export function ExperienceSearchBar({
         className="w-full items-center gap-3 rounded-full border border-line-strong bg-white py-2 pr-2 pl-[18px] text-left shadow-[0_6px_22px_rgb(0_0_0/0.07)] max-sm:flex sm:hidden"
       >
         <span className="min-w-0 flex-1">
-          <b className="block text-[0.9375rem] leading-[1.35] font-extrabold">{words.find}</b>
-          <small className={`block truncate text-[0.8125rem] ${summarySet ? "font-extrabold text-moss" : "text-muted"}`}>{searchSummary(date, guests, locale)}</small>
+          <b className="block text-label">{words.find}</b>
+                <small className={`block truncate text-meta ${summarySet ? "text-moss" : "text-muted"}`}>{searchSummary(date, guests, locale)}</small>
         </span>
         <span className="grid size-[46px] shrink-0 place-items-center rounded-full bg-leaf"><HandIcon name="search" className="size-6" /></span>
       </button>
 
-      {themeFilter ? <label className="mt-2 flex items-center gap-2 text-sm font-extrabold">
+      {themeFilter ? <label className="mt-2 flex items-center gap-2 text-label">
         {themeFilter.label}
-        <select name="theme" defaultValue={themeFilter.selected} onChange={() => formRef.current?.requestSubmit()} className="min-h-10 rounded-xl border border-line-strong bg-white px-3 text-base font-normal">
+        <select name="theme" defaultValue={themeFilter.selected} onChange={() => formRef.current?.requestSubmit()} className="min-h-10 rounded-xl border border-line-strong bg-white px-3 text-body">
           <option value="">{themeFilter.any}</option>
           {themeFilter.options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
@@ -248,26 +248,26 @@ export function ExperienceSearchBar({
       >
         {sheet ? <div className="px-5 pt-1.5">
           <div className="sticky top-0 z-[1] flex items-center justify-between bg-white py-3">
-            <b id={`${ids}-sheet`} className="text-[1.0625rem]">{words.sheetTitle}</b>
-            <button type="button" className="grid size-[38px] place-items-center rounded-full border border-line-strong bg-white text-lg" aria-label={words.close} onClick={closeSheet}><span aria-hidden="true">×</span></button>
+            <b id={`${ids}-sheet`} className="text-heading">{words.sheetTitle}</b>
+            <button type="button" className="grid size-[38px] place-items-center rounded-full border border-line-strong bg-white text-action" aria-label={words.close} onClick={closeSheet}><span aria-hidden="true">×</span></button>
           </div>
           <div className="border-t border-line py-3.5">
             <label className="flex min-h-[50px] items-center gap-2.5 rounded-[14px] border border-line-strong px-3.5">
               <HandIcon name="search" className="size-6 shrink-0" />
               <span className="sr-only">{copy.text("catalogue.searchLabel")}</span>
-              <input type="search" maxLength={80} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={placeholder} className="min-w-0 flex-1 border-0 bg-transparent text-base outline-none placeholder:text-muted" />
+              <input type="search" maxLength={80} value={query} onChange={(event) => setQuery(event.target.value)} placeholder={placeholder} className="min-w-0 flex-1 border-0 bg-transparent outline-none placeholder:text-muted text-body" />
             </label>
           </div>
           <div className="border-t border-line py-3.5">
-            <p className="mb-2.5 text-sm font-extrabold">{words.when}</p>
+            <p className="mb-2.5 text-meta">{words.when}</p>
             {calendar(chooseDate)}
           </div>
           <div className="border-t border-line py-3.5">
-            <p className="mb-2.5 text-sm font-extrabold">{words.guests}</p>
+            <p className="mb-2.5 text-meta">{words.guests}</p>
             <Stepper locale={locale} guests={guests} onChange={chooseGuests} />
           </div>
           <div className="sticky bottom-0 flex items-center justify-between gap-3 border-t border-line bg-white pt-3 pb-[max(1.125rem,env(safe-area-inset-bottom))]">
-            <button type="button" className="text-[0.9375rem] font-extrabold text-moss underline underline-offset-[3px]" onClick={clearAll}>{words.clearAll}</button>
+            <button type="button" className="text-moss underline underline-offset-[3px] text-action-sm" onClick={clearAll}>{words.clearAll}</button>
             {mode === "filter"
               ? <button type="button" className={`${GO} min-h-12 px-6`} onClick={() => { if (query.trim() !== initialQuery) formRef.current?.requestSubmit(); else closeSheet(); }}>{showCountLabel(resultCount ?? 0, locale)}</button>
               : <button type="submit" className={`${GO} min-h-12 px-6`}>{words.search}</button>}

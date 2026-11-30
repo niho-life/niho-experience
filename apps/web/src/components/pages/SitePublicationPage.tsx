@@ -105,7 +105,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   const hostSectionHeading = ja ? "ホストについて" : "About your host";
   const hostNameLabel = providerName ?? (ja ? "ホスト名は未掲載です" : "Host name is unpublished");
   const sellerLink = sellerInformationHref
-    ? <p id="seller" className="mt-5 text-sm"><a href={sellerInformationHref} rel="noopener noreferrer" className="font-bold text-ink underline underline-offset-4">{ja ? "特定商取引法に基づく表記" : "Seller information"}</a></p>
+    ? <p id="seller" className="mt-5 text-meta"><a href={sellerInformationHref} rel="noopener noreferrer" className="text-ink underline underline-offset-4 text-action">{ja ? "特定商取引法に基づく表記" : "Seller information"}</a></p>
     : null;
   const category = classification?.category ?? null;
   const area = classification?.area ?? null;
@@ -151,23 +151,23 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
     <div className="overflow-x-clip pb-24 lg:pb-0">
       <MobileGallery photos={photos} title={title} backHref={ja ? "/ja/experiences" : "/experiences"} />
       <div className="container-page">
-        <nav aria-label={ja ? "パンくずリスト" : "Breadcrumb"} className="hidden pt-7 text-sm text-muted lg:block">
-          <Link href={ja ? "/ja/experiences" : "/experiences"} className="font-extrabold text-ink hover:underline">{ja ? "体験" : "Experiences"}</Link>
-          {category ? <><span aria-hidden> / </span><Link href={`${ja ? "/ja" : ""}/experiences?category=${category}`} className="font-extrabold text-ink hover:underline">{categoryLabel(category, locale)}</Link></> : null}
+        <nav aria-label={ja ? "パンくずリスト" : "Breadcrumb"} className="hidden pt-7 text-muted lg:block text-nav">
+          <Link href={ja ? "/ja/experiences" : "/experiences"} className="text-ink hover:underline text-action">{ja ? "体験" : "Experiences"}</Link>
+          {category ? <><span aria-hidden> / </span><Link href={`${ja ? "/ja" : ""}/experiences?category=${category}`} className="text-ink hover:underline text-action">{categoryLabel(category, locale)}</Link></> : null}
         </nav>
         {cancelled ? <p role="status" className="mt-5 rounded-2xl bg-sand p-4">{ja ? "決済がキャンセルされました。予約は完了していません。" : "Checkout was cancelled. Your booking was not completed."}</p> : null}
         <div className="hidden pt-6 lg:block"><DesktopGallery photos={photos} title={title} /></div>
         <div className="grid gap-x-8 gap-y-8 pt-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-[72px] lg:pt-7">
           <header className="min-w-0 lg:col-start-1 lg:row-start-1">
-            {category ? <span className="hand inline-flex items-center gap-1.5 text-[1.375rem]"><CategoryIcon id={category} className="size-5" />{categoryHand(category)}</span> : null}
+            {category ? <span className="hand inline-flex items-center gap-1.5"><CategoryIcon id={category} className="size-5" />{categoryHand(category)}</span> : null}
             <h1 className={ja ? "experience-title-ja max-[399px]:-mx-2 max-[399px]:w-[calc(100%+1rem)] text-[1.8125rem] sm:text-[2.75rem]" : "text-[2.125rem] leading-[1.1] lg:max-w-[20ch] lg:text-[3.25rem]"}>{title}</h1>
-            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm font-bold text-ink-soft">
+            <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-muted text-meta">
               {headline ? <Link href="#reviews" aria-label={headline.accessibleLabel} className="text-moss hover:underline">{headline.label}</Link> : null}
               <Link href="#place" className="hover:text-ink">{placeHeadline}</Link>
               <Link href="#host" className="inline-flex items-center gap-2 hover:text-ink">
                 {isBusiness && people.length > 0 ? <span aria-hidden className="flex -space-x-2">{people.slice(0, 3).map((person, index) => <Photo key={person.name + "/" + index} image={{ url: person.photo.src, alt: person.photo.alt }} alt="" aspect="" rounded="rounded-full" className="size-7 border-2 border-white" sizes="28px" />)}</span>
                   : providerIdentityPhoto ? <Photo image={providerIdentityPhoto} alt="" aspect="" rounded={isPerson ? "rounded-full" : "rounded-lg"} className="size-7 shrink-0" sizes="28px" />
-                  : providerName ? <HostMonogram name={providerName} className={`size-7 text-sm ${isPerson ? "rounded-full" : "rounded-lg"}`} /> : null}
+              : providerName ? <HostMonogram name={providerName} className={`size-7 text-meta ${isPerson ? "rounded-full" : "rounded-lg"}`} /> : null}
                 <span>{providerName
                   ? isBusiness ? ja ? people.length ? `${providerName} のみなさんと` : `${providerName} が開催` : providerName
                     : isPerson ? ja ? `${providerName}さんと` : `with ${providerName}`
@@ -178,7 +178,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
             <ul className="mt-[18px] grid grid-cols-2 gap-x-3 gap-y-4 border-y border-line py-[18px] lg:gap-x-6">
               {facts.map((fact) => <li key={fact.label} className="flex min-w-0 items-center gap-2.5">
                 <FactIcon kind={fact.icon} />
-                <span className="min-w-0"><span className="sr-only">{fact.label}: </span><span className="block font-extrabold">{fact.value}</span></span>
+                <span className="min-w-0"><span className="sr-only">{fact.label}: </span><span className="block text-body">{fact.value}</span></span>
               </li>)}
             </ul>
           </header>
@@ -186,73 +186,73 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
             {bookable && lowest !== null
               ? <SitePublicationDatePicker item={item} locale={locale} siteOrigin={new URL(config.siteUrl).origin} bookingHref={bookingHref} nextDates={nextDates} inquiryHref={!bookingQuestion && config.groupInquiryEnabled ? askHref : null} bookingQuestion={bookingQuestion} enabled={bookable} priceFrom={lowest} ratingLabel={headline?.label ?? null} />
               : <section id="book" className="rounded-[var(--radius-card)] border border-line bg-white p-5">
-                <p className={ja ? "text-xs font-bold text-ink-soft" : "eyebrow"}>{ja ? "料金" : "From"}</p>
-                <p className="mt-1 text-3xl font-extrabold">{shownFrom === null ? (ja ? "料金未設定" : "Price unavailable") : <>{yen(shownFrom)}<small className="ml-1 text-sm font-semibold text-ink-soft">{ja ? "/ 人" : "per person"}</small></>}</p>
+                <p className={ja ? "text-muted text-caption" : "eyebrow"}>{ja ? "料金" : "From"}</p>
+                <p className="mt-1 text-title">{shownFrom === null ? (ja ? "料金未設定" : "Price unavailable") : <>{yen(shownFrom)}<small className="ml-1 text-muted text-meta">{ja ? "/ 人" : "per person"}</small></>}</p>
                 {notOpenYet
-                  ? <div data-booking-state="preparing" className="mt-4 rounded-xl bg-sand p-3 text-sm text-ink-soft">
-                    <p className="font-extrabold text-ink">{ja ? "予約の受付は準備中です" : "Bookings are not open yet"}</p>
+                  ? <div data-booking-state="preparing" className="mt-4 rounded-xl bg-sand p-3 text-muted text-meta">
+                    <p className="text-ink text-body">{ja ? "予約の受付は準備中です" : "Bookings are not open yet"}</p>
                     <p className="mt-1">{ja ? "日にちが決まりしだい、このページから予約できます。日にちや人数の相談は、いまでもホストに送れます。" : "You will be able to book here as soon as the dates are set. In the meantime, you can still message the host about dates or group size."}</p>
                   </div>
-                  : <p className="mt-4 rounded-xl bg-sand p-3 text-sm text-ink-soft">{ja ? "現在、オンライン予約はご利用いただけません。" : "Online booking is temporarily unavailable."}</p>}
+                  : <p className="mt-4 rounded-xl bg-sand p-3 text-muted text-meta">{ja ? "現在、オンライン予約はご利用いただけません。" : "Online booking is temporarily unavailable."}</p>}
                 {bookingQuestion ? <div className="mt-3">{bookingQuestion}</div>
                   : config.groupInquiryEnabled
                   ? notOpenYet
-                    ? <a href={askHref} className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-moss px-5 text-base font-extrabold text-white">{ja ? "ホストに相談する" : "Ask the host"}</a>
-                    : <a href={askHref} className="mt-3 inline-flex min-h-11 items-center font-bold text-moss underline underline-offset-4">{ja ? "ほかの日・グループの相談" : "Ask about other dates or a group"}</a>
+                    ? <a href={askHref} className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-moss px-5 text-white text-action">{ja ? "ホストに相談する" : "Ask the host"}</a>
+                    : <a href={askHref} className="mt-3 inline-flex min-h-11 items-center text-moss underline underline-offset-4 text-action">{ja ? "ほかの日・グループの相談" : "Ask about other dates or a group"}</a>
                   : null}
               </section>}
           </aside>
           <main className="min-w-0 lg:col-start-1 lg:row-start-2">
             <section className="pt-6" aria-label={ja ? "概要" : "Overview"}>
-              <p className="text-lg leading-relaxed">{content?.lead ?? publication.content.lead}</p>
+              <p className="text-heading">{content?.lead ?? publication.content.lead}</p>
               {(content?.highlights ?? publication.content.highlights).length ? <ul className="mt-6 grid gap-3.5">
                 {(content?.highlights ?? publication.content.highlights).map((item) => <li key={item} className="flex items-center gap-3.5"><HandIcon name={iconForText(item)} className="size-10" />{item}</li>)}
               </ul> : null}
             </section>
 
             <section className="border-b border-line py-8 lg:py-10">
-              <h2 className="text-2xl">{ja ? "体験内容" : "What you’ll do"}</h2>
-              <div className="mt-4 space-y-3.5 whitespace-pre-line text-ink-soft">{content?.description ?? publication.content.description}</div>
+              <h2 className="text-section">{ja ? "体験内容" : "What you’ll do"}</h2>
+              <div className="mt-4 space-y-3.5 whitespace-pre-line text-muted">{content?.description ?? publication.content.description}</div>
             </section>
             {(content?.timeline ?? publication.content.timeline).length ? <section className="border-b border-line py-8 lg:py-10">
-              <h2 className="text-2xl">{ja ? "当日の流れ" : "How the time flows"}</h2>
+              <h2 className="text-section">{ja ? "当日の流れ" : "How the time flows"}</h2>
               <ol className="mt-6 space-y-6">
                 {(content?.timeline ?? publication.content.timeline).map((step, index) => {
                   const photo = step.photoIndex === null ? null : photos[step.photoIndex] ?? null;
                   return <li key={`${index}-${step.title}`} className="grid gap-4 sm:grid-cols-[96px_1fr]">
                     {photo ? <Photo image={photo} alt={photo.alt || `${title}、${step.title}`} aspect="" rounded="rounded-[18px]" className="size-24" sizes="96px" /> : <span className="grid size-24 place-items-center rounded-[18px] bg-sand"><HandIcon name={iconForText(`${step.title} ${step.text}`, "clock")} className="size-10" /></span>}
-                    <div>{step.time ? <p className="hand text-2xl">{step.time} JST</p> : null}<h3 className="mt-1 font-extrabold">{step.title}</h3><p className="mt-1 text-ink-soft">{step.text}</p></div>
+                    <div>{step.time ? <p className="hand">{step.time} JST</p> : null}<h3 className="mt-1 text-heading font-strong">{step.title}</h3><p className="mt-1 text-muted">{step.text}</p></div>
                   </li>;
                 })}
               </ol>
             </section> : null}
             {included.length || notIncluded.length ? <section className="border-b border-line py-8 lg:py-10">
-              <h2 className="text-2xl">{ja ? "料金に含まれるもの" : "What’s included"}</h2>
+              <h2 className="text-section">{ja ? "料金に含まれるもの" : "What’s included"}</h2>
               <div className="mt-5 grid gap-7 sm:grid-cols-2">
-                {included.length ? <div><h3 className="font-extrabold">{ja ? "含まれるもの" : "Included"}</h3><ul className="mt-3 space-y-2 text-ink-soft">{included.map((value) => <li key={value} className="flex gap-2"><HandIcon name="check" className="mt-0.5 size-5 shrink-0" />{value}</li>)}</ul></div> : null}
-                {notIncluded.length ? <div><h3 className="font-extrabold">{ja ? "含まれないもの" : "Not included"}</h3><ul className="mt-3 space-y-2 text-ink-soft">{notIncluded.map((value) => <li key={value} className="flex gap-2"><HandIcon name="cross" className="mt-0.5 size-5 shrink-0" />{value}</li>)}</ul></div> : null}
+                {included.length ? <div><h3 className="text-heading font-strong">{ja ? "含まれるもの" : "Included"}</h3><ul className="mt-3 space-y-2 text-muted">{included.map((value) => <li key={value} className="flex gap-2"><HandIcon name="check" className="mt-0.5 size-5 shrink-0" />{value}</li>)}</ul></div> : null}
+                {notIncluded.length ? <div><h3 className="text-heading font-strong">{ja ? "含まれないもの" : "Not included"}</h3><ul className="mt-3 space-y-2 text-muted">{notIncluded.map((value) => <li key={value} className="flex gap-2"><HandIcon name="cross" className="mt-0.5 size-5 shrink-0" />{value}</li>)}</ul></div> : null}
               </div>
             </section> : null}
             <section id="host" aria-labelledby="host-heading" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
-              <h2 id="host-heading" className="text-2xl">{hostSectionHeading}</h2>
+              <h2 id="host-heading" className="text-section">{hostSectionHeading}</h2>
               {!isPerson ? <>
                 <div className="mt-4 flex items-start gap-4">
                   {providerIdentityPhoto ? <Photo image={providerIdentityPhoto} alt={providerIdentityPhoto.alt} aspect="" rounded="rounded-2xl" className="size-20 shrink-0" sizes="80px" />
-                    : providerName ? <HostMonogram name={providerName} className="size-20 rounded-2xl text-3xl" /> : null}
-                  <div className="min-w-0"><p className="font-extrabold">{hostNameLabel}</p>{area ? <p className="mt-1 text-sm text-ink-soft">{areaLabel(area, locale)}</p> : null}</div>
+                    : providerName ? <HostMonogram name={providerName} className="size-20 rounded-2xl text-title" /> : null}
+                  <div className="min-w-0"><p className="text-body">{hostNameLabel}</p>{area ? <p className="mt-1 text-muted text-meta">{areaLabel(area, locale)}</p> : null}</div>
                 </div>
                 {hostBioText ? <HostBioText text={hostBioText} locale={locale} /> : null}
               </> : <div className="mt-4 flex items-start gap-4">
                 {providerIdentityPhoto
                   ? <Photo image={providerIdentityPhoto} alt={providerIdentityPhoto.alt} aspect="" rounded="rounded-full" className="size-20 shrink-0" sizes="80px" />
-                  : providerName ? <HostMonogram name={providerName} className="size-20 rounded-full text-3xl" /> : null}
+                  : providerName ? <HostMonogram name={providerName} className="size-20 rounded-full text-title" /> : null}
                 <div className="min-w-0">
-                  <p className="font-extrabold">{hostNameLabel}</p>
+                  <p className="text-body">{hostNameLabel}</p>
                   {hostBioText ? <HostBioText text={hostBioText} locale={locale} /> : null}
                 </div>
               </div>}
               {people.length ? <div className="mt-6 border-t border-line pt-5">
-                <h3 className="text-lg font-extrabold">{ja ? people.length === 1 ? "会いにいく人" : "案内する人" : "Meet your guides"}</h3>
+                <h3 className="text-heading font-strong">{ja ? people.length === 1 ? "会いにいく人" : "案内する人" : "Meet your guides"}</h3>
                 <ul className="mt-6 grid gap-5">
                   {people.slice(0, 3).map((entry, index) => {
                     const href = peopleLinks && entry.slug ? "/ja/people/" + encodeURIComponent(entry.slug) : null;
@@ -261,34 +261,34 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                     return <li key={entry.name + "/" + index} className="flex min-w-0 items-start gap-4">
                       {href ? <Link href={href} aria-label={entry.name + "さんのページ"} className="shrink-0">{photo}</Link> : photo}
                       <div className="min-w-0">
-                        <p className="font-extrabold">{entry.name}{subtitle ? <span className="ml-2 text-[0.8125rem] font-bold text-ink-soft">{subtitle}</span> : null}</p>
-                        {entry.text.quote ? <p className="mt-1.5 text-[1.0625rem] leading-snug">{ja ? "「" + entry.text.quote + "」" : "“" + entry.text.quote + "”"}</p> : null}
-                        {entry.text.intro ? <p className="mt-2 whitespace-pre-line break-words text-ink-soft">{entry.text.intro}</p> : null}
-                        {entry.photo.credit ? <p className="mt-1 text-xs text-ink-soft">{entry.photo.credit}</p> : null}
-                        {href ? <Link href={href} className="mt-1 inline-flex min-h-11 items-center text-sm font-extrabold text-moss underline underline-offset-4">{entry.name}さんのページ</Link> : null}
+                        <p className="text-body">{entry.name}{subtitle ? <span className="ml-2 text-muted text-caption">{subtitle}</span> : null}</p>
+                        {entry.text.quote ? <p className="mt-1.5 text-heading">{ja ? "「" + entry.text.quote + "」" : "“" + entry.text.quote + "”"}</p> : null}
+                        {entry.text.intro ? <p className="mt-2 whitespace-pre-line break-words text-muted">{entry.text.intro}</p> : null}
+                        {entry.photo.credit ? <p className="mt-1 text-muted text-caption">{entry.photo.credit}</p> : null}
+                        {href ? <Link href={href} className="mt-1 inline-flex min-h-11 items-center text-moss underline underline-offset-4 text-action-sm">{entry.name}さんのページ</Link> : null}
                       </div>
                     </li>;
                   })}
                 </ul>
-                {isBusiness ? <p className="mt-4 text-sm text-ink-soft">{ja ? "当日の担当は、日によって変わることがあります。" : "The person leading your experience may vary by date."}</p> : null}
+                {isBusiness ? <p className="mt-4 text-muted text-meta">{ja ? "当日の担当は、日によって変わることがあります。" : "The person leading your experience may vary by date."}</p> : null}
               </div> : null}
               {sellerLink}
             </section>
             {publication.meetingOverview || publication.meetingPointDisclosure === "PUBLIC" || publication.meetingPointDisclosure === "AFTER_BOOKING" ? <section id="place" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
-              <h2 className="text-2xl">{ja ? "場所" : "Getting there"}</h2>
-              {publication.meetingOverview && !ja ? <p className="mt-4 whitespace-pre-line text-ink-soft">{publication.meetingOverview}</p> : null}
+              <h2 className="text-section">{ja ? "場所" : "Getting there"}</h2>
+              {publication.meetingOverview && !ja ? <p className="mt-4 whitespace-pre-line text-muted">{publication.meetingOverview}</p> : null}
               {publication.meetingPointDisclosure === "PUBLIC" && publication.meetingPoint && !ja ? <div className="mt-4">
-                <p className="font-extrabold">{publication.meetingPoint.name}</p>
+                <p className="text-body">{publication.meetingPoint.name}</p>
                 {publication.meetingPoint.exteriorPhotoIndex !== null && photos[publication.meetingPoint.exteriorPhotoIndex] ? <Photo image={photos[publication.meetingPoint.exteriorPhotoIndex]!} alt={photos[publication.meetingPoint.exteriorPhotoIndex]!.alt || `${publication.meetingPoint.name} exterior`} aspect="" rounded="rounded-xl" className="mt-4 h-52 w-64" sizes="256px" /> : null}
               </div> : null}
               {publication.meetingPointDisclosure === "PUBLIC" && publication.publicMapPoint ? <div className="relative mt-4">
                 {process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN ? <>
                   <MapboxLocationMap point={publication.publicMapPoint} area={null} label={ja ? "集合場所の地図" : "Meeting place map"} locale={locale} />
-                  <a href={`https://maps.google.com/?q=${publication.publicMapPoint.lat},${publication.publicMapPoint.lng}`} target="_blank" rel="noopener noreferrer" className="absolute left-3 top-3 z-10 rounded-lg bg-white px-3 py-2 text-sm font-bold text-ink shadow">{ja ? "Google マップで開く" : "Open in Google Maps"}</a>
-                </> : <a href={`https://maps.google.com/?q=${publication.publicMapPoint.lat},${publication.publicMapPoint.lng}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center font-bold text-moss underline underline-offset-4">{ja ? "Google マップで開く" : "Open in Google Maps"}</a>}
+                  <a href={`https://maps.google.com/?q=${publication.publicMapPoint.lat},${publication.publicMapPoint.lng}`} target="_blank" rel="noopener noreferrer" className="absolute left-3 top-3 z-10 rounded-lg bg-white px-3 py-2 text-ink shadow text-action-sm">{ja ? "Google マップで開く" : "Open in Google Maps"}</a>
+                </> : <a href={`https://maps.google.com/?q=${publication.publicMapPoint.lat},${publication.publicMapPoint.lng}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-moss underline underline-offset-4 text-action">{ja ? "Google マップで開く" : "Open in Google Maps"}</a>}
               </div> : null}
-              {publication.publicMapArea ? <div className="mt-4"><MapboxLocationMap point={null} area={publication.publicMapArea} label={ja ? "おおよその集合エリア" : "Approximate meeting area"} locale={locale} /><p className="mt-2 text-sm text-ink-soft">{ja ? "地図は公開しているおおよそのエリアです。" : "The map shows an approximate public area."}</p></div> : null}
-              <div className="mt-4 space-y-2 text-ink-soft">
+              {publication.publicMapArea ? <div className="mt-4"><MapboxLocationMap point={null} area={publication.publicMapArea} label={ja ? "おおよその集合エリア" : "Approximate meeting area"} locale={locale} /><p className="mt-2 text-muted text-meta">{ja ? "地図は公開しているおおよそのエリアです。" : "The map shows an approximate public area."}</p></div> : null}
+              <div className="mt-4 space-y-2 text-muted">
                 {stationAccess ? <p>{ja ? `${stationAccess.station}から徒歩${stationAccess.walkMinutes}分` : `${stationAccess.walkMinutes}-minute walk from ${stationAccess.station}`}</p> : null}
                 <p>{detailTokyoRailLine(locale)}</p>
                 {publication.meetingPointDisclosure === "PUBLIC"
@@ -297,36 +297,36 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               </div>
             </section> : null}
             {reviews ? <section id="reviews" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
-              <h2 className="text-2xl">{ja ? "レビュー" : "Reviews"}</h2>
+              <h2 className="text-section">{ja ? "レビュー" : "Reviews"}</h2>
               <div className="mt-4"><ReviewsSection slug={publication.slug} reviews={reviews} locale={locale} preview={false} nihoWebOrigin={config.nihoWebOrigin} /></div>
             </section> : null}
             {(cancellation.length || (content?.notSuitableFor ?? publication.content.notSuitableFor).length || (content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length) ? <section id="know-before-you-go" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
-              <h2 className="text-2xl">{ja ? "参加前にご確認ください" : "Know before you go"}</h2>
-              {cancellation.length ? <div className="mt-4"><h3 className="font-extrabold">{ja ? "キャンセル" : "Cancellation"}</h3><ul className="mt-2 space-y-2 text-ink-soft">{cancellation.map((line) => <li key={`${line.label}-${line.text}`}>{line.label ? <b className="text-ink">{line.label}{ja ? "：" : ": "}</b> : null}{line.text}</li>)}</ul></div> : null}
-              {(content?.notSuitableFor ?? publication.content.notSuitableFor).length ? <div className="mt-5"><h3 className="font-extrabold">{ja ? "参加に向かない条件" : "Not suitable for"}</h3><ul className="mt-2 list-disc space-y-2 pl-5 text-ink-soft">{(content?.notSuitableFor ?? publication.content.notSuitableFor).map((value) => <li key={value}>{value}</li>)}</ul></div> : null}
-              {(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length ? <div className="mt-5"><h3 className="font-extrabold">{ja ? "参加前の注意" : "Notes"}</h3><ul className="mt-2 list-disc space-y-2 pl-5 text-ink-soft">{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).slice(0, 4).map((value) => <li key={value}>{value}</li>)}</ul>{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length > 4 ? <details className="mt-3"><summary className="min-h-11 cursor-pointer py-2 font-bold text-moss underline underline-offset-4">{ja ? "すべての注意を見る" : "Read all notes"}</summary><ul className="list-disc space-y-2 pl-5 text-ink-soft">{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).slice(4).map((value) => <li key={value}>{value}</li>)}</ul></details> : null}</div> : null}
+              <h2 className="text-section">{ja ? "参加前にご確認ください" : "Know before you go"}</h2>
+              {cancellation.length ? <div className="mt-4"><h3 className="text-heading font-strong">{ja ? "キャンセル" : "Cancellation"}</h3><ul className="mt-2 space-y-2 text-muted">{cancellation.map((line) => <li key={`${line.label}-${line.text}`}>{line.label ? <b className="text-ink">{line.label}{ja ? "：" : ": "}</b> : null}{line.text}</li>)}</ul></div> : null}
+              {(content?.notSuitableFor ?? publication.content.notSuitableFor).length ? <div className="mt-5"><h3 className="text-heading font-strong">{ja ? "参加に向かない条件" : "Not suitable for"}</h3><ul className="mt-2 list-disc space-y-2 pl-5 text-muted">{(content?.notSuitableFor ?? publication.content.notSuitableFor).map((value) => <li key={value}>{value}</li>)}</ul></div> : null}
+              {(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length ? <div className="mt-5"><h3 className="text-heading font-strong">{ja ? "参加前の注意" : "Notes"}</h3><ul className="mt-2 list-disc space-y-2 pl-5 text-muted">{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).slice(0, 4).map((value) => <li key={value}>{value}</li>)}</ul>{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length > 4 ? <details className="mt-3"><summary className="min-h-11 cursor-pointer py-2 text-moss underline underline-offset-4 text-body">{ja ? "すべての注意を見る" : "Read all notes"}</summary><ul className="list-disc space-y-2 pl-5 text-muted">{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).slice(4).map((value) => <li key={value}>{value}</li>)}</ul></details> : null}</div> : null}
             </section> : null}
             {faq.length ? <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
-              <h2 id="faq-heading" className="text-2xl">{ja ? "よくある質問" : "Questions before you book"}</h2>
+              <h2 id="faq-heading" className="text-section">{ja ? "よくある質問" : "Questions before you book"}</h2>
               <div className="mt-4 border-t border-line">
                 {faq.map((item, index) => <details key={`${index}-${item.question}`} className="group border-b border-line">
                   <summary className="flex min-h-11 cursor-pointer list-none items-center py-4 [&::-webkit-details-marker]:hidden">
-                    <h3 className="flex w-full items-center justify-between gap-4 font-sans text-[1.0625rem] leading-[1.5] font-extrabold tracking-normal"><span>{item.question}</span><span aria-hidden className="text-xl text-moss transition-transform group-open:rotate-45">+</span></h3>
+                    <h3 className="flex w-full items-center justify-between gap-4 font-sans text-heading font-strong"><span>{item.question}</span><span aria-hidden className="text-moss transition-transform group-open:rotate-45 text-section">+</span></h3>
                   </summary>
-                  <p className="pb-4 whitespace-pre-line text-ink-soft">{item.answer}</p>
+                  <p className="pb-4 whitespace-pre-line text-muted">{item.answer}</p>
                 </details>)}
               </div>
             </section> : null}
             {relatedGuides.guides.length ? <section aria-labelledby="detail-guides-heading" className="pt-12">
               <p className="eyebrow">Guides</p>
-              <h2 id="detail-guides-heading" className="mt-1 mb-[18px] text-[1.75rem] lg:text-[2rem]">{detailGuideHeading("Kamakura", publication.meetingOverview, offers.map((offer) => offer.startTime))}</h2>
+              <h2 id="detail-guides-heading" className="mt-1 mb-[18px] text-section">{detailGuideHeading("Kamakura", publication.meetingOverview, offers.map((offer) => offer.startTime))}</h2>
               {hostStoryGuide ? <p className="mb-5"><Link href={`/guides/${hostStoryGuide.slug}`} className="link-leaf">Read the host story</Link></p> : null}
               <GuideTeasers guides={relatedGuides.guides} draftSlugs={relatedGuides.draftSlugs} columns="three" variant="detail" locale={locale} />
             </section> : null}
           </main>
         </div>
         {relatedCards.length ? <section aria-labelledby="related-experiences-heading" className="pt-14">
-          <h2 id="related-experiences-heading" className="mb-6 text-[1.75rem] lg:text-[2rem]">{ja ? "ほかの体験" : "More experiences in Kamakura"}</h2>
+          <h2 id="related-experiences-heading" className="mb-6 text-section">{ja ? "ほかの体験" : "More experiences in Kamakura"}</h2>
           <ExperienceCardGrid cards={relatedCards} />
         </section> : null}
       </div>
@@ -336,7 +336,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
 
 /** The host's initial where there is no logo or photo (#691). Decorative: the name is always written next to it. */
 function HostMonogram({ name, className }: { name: string; className: string }) {
-  return <span aria-hidden className={`grid shrink-0 place-items-center bg-leaf-pale font-extrabold text-moss ${className}`}>{initialOf(name)}</span>;
+  return <span aria-hidden className={`grid shrink-0 place-items-center bg-leaf-pale text-moss ${className} text-body`}>{initialOf(name)}</span>;
 }
 
 function FactIcon({ kind }: { kind: "clock" | "language" | "people" | "calendar" }) {
@@ -352,11 +352,11 @@ function FactIcon({ kind }: { kind: "clock" | "language" | "people" | "calendar"
 
 function HostBioText({ text, locale }: { text: string; locale: "en" | "ja" }) {
   const characters = [...text];
-  if (characters.length <= 300) return <p className="mt-3 whitespace-pre-line break-words text-ink-soft">{text}</p>;
-  return <div className="mt-3 text-ink-soft">
+  if (characters.length <= 300) return <p className="mt-3 whitespace-pre-line break-words text-muted">{text}</p>;
+  return <div className="mt-3 text-muted">
     <p className="whitespace-pre-line break-words">{characters.slice(0, 300).join("")}</p>
     <details className="mt-2">
-      <summary className="inline-flex min-h-11 cursor-pointer items-center font-bold text-moss underline underline-offset-4">{locale === "ja" ? "続きを読む" : "Read more"}</summary>
+      <summary className="inline-flex min-h-11 cursor-pointer items-center text-moss underline underline-offset-4 text-body">{locale === "ja" ? "続きを読む" : "Read more"}</summary>
       <p className="mt-2 whitespace-pre-line break-words">{characters.slice(300).join("")}</p>
     </details>
   </div>;

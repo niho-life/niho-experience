@@ -14,7 +14,7 @@ function Stars({ rating }: { rating: number }) {
   const filled = Math.max(0, Math.min(5, Math.round(rating)));
   return (
     <span className="inline-flex items-center">
-      <span aria-hidden className="text-[0.9375rem] tracking-[1px] text-moss">{"★".repeat(filled)}<span className="text-line-strong">{"★".repeat(5 - filled)}</span></span>
+      <span aria-hidden className="text-moss text-meta">{"★".repeat(filled)}<span className="text-line-strong">{"★".repeat(5 - filled)}</span></span>
       <span className="sr-only">{ratingLabel(rating)}</span>
     </span>
   );
@@ -33,17 +33,17 @@ function ReviewItem({ item, showStars, locale }: { item: ExperienceReview; showS
   return (
     <article className="py-5">
       <header className="flex items-center gap-3">
-        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-leaf-pale font-extrabold text-moss">{initialOf(item.displayName)}</span>
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-leaf-pale text-moss text-body">{initialOf(item.displayName)}</span>
         <div className="min-w-0">
-          <b className="block leading-tight font-extrabold">{item.displayName}</b>
-          {where ? <small className="block text-[0.8125rem] text-muted">{where}</small> : null}
+          <b className="block text-label">{item.displayName}</b>
+          {where ? <small className="block text-muted text-meta">{where}</small> : null}
         </div>
       </header>
       {showStars || item.fromBooking ? (
         <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
           {showStars ? <Stars rating={item.rating} /> : null}
           {item.fromBooking ? (
-            <span className="inline-flex items-center gap-1 text-[0.75rem] font-extrabold text-moss">
+            <span className="inline-flex items-center gap-1 text-moss text-caption">
               <HandIcon name="check" className="size-4" />
               {copy.booked}
             </span>
@@ -52,8 +52,8 @@ function ReviewItem({ item, showStars, locale }: { item: ExperienceReview; showS
       ) : null}
       <p className="mt-2 whitespace-pre-line">{item.body}</p>
       {item.reply ? (
-        <div className="mt-3 rounded-xl bg-sand px-3.5 py-3 text-[0.875rem] text-ink-soft">
-          <b className="block text-[0.8125rem] font-extrabold text-ink">{locale === "ja" ? `${item.reply.hostName}からの${copy.reply}` : `${copy.reply} ${item.reply.hostName}`}</b>
+        <div className="mt-3 rounded-xl bg-sand px-3.5 py-3 text-muted text-meta">
+          <b className="block text-ink text-label">{locale === "ja" ? `${item.reply.hostName}からの${copy.reply}` : `${copy.reply} ${item.reply.hostName}`}</b>
           <p lang="en">{item.reply.body}</p>
         </div>
       ) : null}
@@ -99,8 +99,8 @@ function AllReviews({ slug, count, showStars, preview, nihoWebOrigin, locale }: 
         className="m-auto max-h-[90dvh] w-[min(40rem,calc(100vw_-_2rem))] overflow-y-auto rounded-3xl bg-white p-0 text-ink backdrop:bg-black/60"
       >
         <div className="sticky top-0 z-[2] flex items-center justify-between gap-4 border-b border-line bg-white px-6 py-4">
-          <h2 id={headingId} className="text-2xl">{copy.all}</h2>
-          <button type="button" onClick={close} className="rounded-full px-4 py-2 text-sm font-extrabold shadow-[inset_0_0_0_1.5px_var(--color-ink)] hover:bg-sand">{copy.close}</button>
+          <h2 id={headingId} className="text-section">{copy.all}</h2>
+          <button type="button" onClick={close} className="rounded-full px-4 py-2 shadow-[inset_0_0_0_1.5px_var(--color-ink)] hover:bg-sand text-action-sm">{copy.close}</button>
         </div>
         <div className="px-6 pb-6">
           {all.status === "ready" ? (
@@ -109,7 +109,7 @@ function AllReviews({ slug, count, showStars, preview, nihoWebOrigin, locale }: 
             </ul>
           ) : all.status === "error" ? (
             <div className="pt-5">
-              <Notice role="alert" tone="warn" title={copy.error} action={<button type="button" onClick={() => void load()} className="font-bold text-moss underline underline-offset-4">{copy.retry}</button>} />
+              <Notice role="alert" tone="warn" title={copy.error} action={<button type="button" onClick={() => void load()} className="text-moss underline underline-offset-4 text-body">{copy.retry}</button>} />
             </div>
           ) : (
             <p role="status" className="pt-5 text-muted">{copy.loading}</p>
@@ -129,14 +129,14 @@ export function ReviewsSection({ slug, reviews, preview, nihoWebOrigin, locale =
   const copy = COPY[locale];
   const display = reviewDisplay(reviews);
   if (reviews.status === "unavailable") {
-    return <Notice role="alert" tone="warn" title={copy.error} action={<button type="button" onClick={() => router.refresh()} className="font-bold text-moss underline underline-offset-4">{copy.retry}</button>} />;
+    return <Notice role="alert" tone="warn" title={copy.error} action={<button type="button" onClick={() => router.refresh()} className="text-moss underline underline-offset-4 text-body">{copy.retry}</button>} />;
   }
   const { summary, items } = reviews;
   if (display.kind === "none") {
     return (
       <div className="rounded-[18px] border border-dashed border-line-strong p-5 text-center">
-        <span className="hand block text-[1.5rem]">{copy.first}</span>
-        <p className="mt-1 text-[0.9375rem] text-ink-soft">{copy.empty}</p>
+        <span className="hand block">{copy.first}</span>
+        <p className="mt-1 text-muted text-meta">{copy.empty}</p>
       </div>
     );
   }
@@ -146,20 +146,20 @@ export function ReviewsSection({ slug, reviews, preview, nihoWebOrigin, locale =
       {rated ? (
         <div>
           <div className="flex items-end gap-3">
-            <span className="font-display text-[3rem] leading-none font-light">{averageLabel(display.average)}</span>
+            <span className="font-display text-display">{averageLabel(display.average)}</span>
             <div>
               <Stars rating={display.average} />
-              <p className="text-[0.8125rem] text-muted">{copy.fromGuests(display.count)}</p>
+              <p className="text-muted text-caption">{copy.fromGuests(display.count)}</p>
             </div>
           </div>
           {summary.tags.length ? (
             <ul className="mt-3.5 flex flex-wrap gap-2" aria-label={copy.liked}>
-              {summary.tags.map((tag) => <li key={tag.label} className="rounded-full bg-sand px-3 py-1 text-[0.8125rem] font-bold text-ink-soft">{tag.label} · {tag.count}</li>)}
+              {summary.tags.map((tag) => <li key={tag.label} className="rounded-full bg-sand px-3 py-1 text-muted text-caption">{tag.label} · {tag.count}</li>)}
             </ul>
           ) : null}
         </div>
       ) : (
-        <p className="font-extrabold">{copy.fromGuests(summary.count)}</p>
+        <p className="text-body">{copy.fromGuests(summary.count)}</p>
       )}
       <ul className="mt-2 divide-y divide-line">
         {items.map((item) => <li key={item.id}><ReviewItem item={item} showStars={rated} locale={locale} /></li>)}

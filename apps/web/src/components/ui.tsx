@@ -17,9 +17,9 @@ export function Pill({ children, tone = "neutral" }: { children: ReactNode; tone
   const styles = {
     neutral: "bg-surface/95 text-ink border-line",
     warn: "bg-warn-pale text-warn border-warn/20",
-    muted: "bg-sand text-ink-soft border-line",
+    muted: "bg-sand text-muted border-line",
   }[tone];
-  return <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-sm font-bold ${styles}`}>{children}</span>;
+  return <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 ${styles} text-meta`}>{children}</span>;
 }
 
 export function SectionHeading(props: ComponentProps<typeof SectionHeadingV1>) {

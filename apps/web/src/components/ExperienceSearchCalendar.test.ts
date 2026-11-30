@@ -7,11 +7,11 @@ const render = (props: Partial<Parameters<typeof ExperienceSearchCalendar>[0]> =
   renderToStaticMarkup(createElement(ExperienceSearchCalendar, { locale, start: "2026-11-28", end: "2027-01-26", value: null, available: null, onChange: () => undefined, ...props }));
 
 describe("ExperienceSearchCalendar（#698）", () => {
-  it("開催のある日は淡い緑・太字、選んだ日は緑＋苔色の枠で黒ではなく、ほかの日は押せない（日ごとの件数は出さない）", () => {
+  it("開催のある日は淡い緑・操作文字、選んだ日は緑＋苔色の枠で黒ではなく、ほかの日は押せない（日ごとの件数は出さない）", () => {
     const html = render({ value: "2026-11-30", available: new Set(["2026-11-29", "2026-11-30"]) });
     expect(html).toContain('aria-label="Sun 29 Nov, something on"');
-    expect(html).toMatch(/class="[^"]*bg-leaf-pale font-extrabold[^"]*"[^>]*aria-label="Sun 29 Nov, something on"/);
-    expect(html).toMatch(/class="[^"]*bg-leaf font-extrabold text-ink ring-2 ring-inset ring-moss[^"]*"[^>]*aria-pressed="true"[^>]*aria-label="Mon 30 Nov, something on"/);
+    expect(html).toMatch(/class="[^"]*text-action-sm[^"]*bg-leaf-pale[^"]*"[^>]*aria-label="Sun 29 Nov, something on"/);
+    expect(html).toMatch(/class="[^"]*text-action-sm[^"]*bg-leaf text-ink ring-2 ring-inset ring-moss[^"]*"[^>]*aria-pressed="true"[^>]*aria-label="Mon 30 Nov, something on"/);
     expect(html).toMatch(/disabled=""[^>]*aria-label="Sat 28 Nov, nothing on"/);
     expect(html).not.toContain("bg-ink");
     expect(html).toContain("Something on");

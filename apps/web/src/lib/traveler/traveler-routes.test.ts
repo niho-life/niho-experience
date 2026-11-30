@@ -321,7 +321,7 @@ describe("the traveler's pages", () => {
     expect(html.indexOf("Log in with a NIHO account")).toBeGreaterThan(html.indexOf("Continue with Google"));
     expect(html).not.toMatch(/connect/i);
     state.config.termsUrl = "https://terms.example.test/traveler";
-    expect(await entrance()).toContain('<a href="https://terms.example.test/traveler" class="font-bold underline underline-offset-4">Terms of Service</a>');
+    expect(await entrance()).toContain('<a href="https://terms.example.test/traveler" class="underline underline-offset-4 text-action">Terms of Service</a>');
     state.config.termsUrl = "";
     // With the flag on LINE follows Google, above the NIHO account's way in.
     state.config.travelerLineEnabled = true;

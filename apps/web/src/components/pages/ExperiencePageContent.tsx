@@ -289,8 +289,8 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
       <MobileGallery photos={photos} title={e.title} backHref={browseHref("/experiences", browseContext)} />
 
       <div className="container-page">
-        <nav aria-label="Breadcrumb" className="hidden pt-7 text-sm text-muted lg:block">
-          <Link href={browseHref("/experiences", browseContext)} className="font-extrabold text-ink hover:underline">
+        <nav aria-label="Breadcrumb" className="hidden pt-7 text-muted lg:block text-nav">
+          <Link href={browseHref("/experiences", browseContext)} className="text-ink hover:underline text-action">
             Experiences
           </Link>
           <span aria-hidden> / </span>
@@ -303,7 +303,7 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
               title="Checkout cancelled"
               role="status"
               action={
-                <Link href={bookingHref} className="font-bold text-moss underline underline-offset-4">
+                <Link href={bookingHref} className="text-moss underline underline-offset-4 text-action">
                   Choose a date
                 </Link>
               }
@@ -313,11 +313,11 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
 
         <header className="pt-5 lg:pt-3.5">
           {line ? <p className="eyebrow">{line}</p> : null}
-          <h1 className="mt-1.5 text-[2.125rem] leading-[1.1] lg:max-w-[20ch] lg:text-[3.25rem]">{e.title}</h1>
-          <div className="mt-4 flex flex-wrap items-center gap-2.5 text-[0.9375rem] text-ink-soft">
+          <h1 className="mt-1.5 lg:max-w-[20ch] text-display">{e.title}</h1>
+          <div className="mt-4 flex flex-wrap items-center gap-2.5 text-muted text-meta">
             <span className="flex">
               {hostFaces.map((face, index) => (
-                <FaceBadge key={`${face.name}-${index}`} face={face} className={`size-[38px] rounded-full border-2 border-white text-sm ${index ? "-ml-2.5" : ""}`} sizes="38px" />
+              <FaceBadge key={`${face.name}-${index}`} face={face} className={`size-[38px] rounded-full border-2 border-white text-meta ${index ? "-ml-2.5" : ""}`} sizes="38px" />
               ))}
             </span>
             <span>
@@ -338,7 +338,7 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
         <div className={includeBooking ? "grid gap-10 pt-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-[72px] lg:pt-4" : "grid gap-10 pt-6 lg:pt-4"}>
           <div className="min-w-0">
             <section className="pt-6" aria-label="Overview">
-              <p className="text-lg leading-relaxed">{e.lead}</p>
+              <p className="text-heading">{e.lead}</p>
               {e.highlights.length ? (
                 <ul className="mt-6 grid gap-3.5">
                   {e.highlights.map((item) => (
@@ -352,7 +352,7 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
             </section>
 
             <Section title={blockText(props, "overviewHeading", "What you'll do")}>
-              <div className="space-y-3.5 text-ink-soft">
+              <div className="space-y-3.5 text-muted">
                 {paragraphs.slice(0, 2).map((paragraph, i) => (
                   <p key={i}>{paragraph}</p>
                 ))}
@@ -363,7 +363,7 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
                     <span className="group-open:hidden">Read more</span>
                     <span className="hidden group-open:inline">Show less</span>
                   </summary>
-                  <div className="mt-3.5 space-y-3.5 text-ink-soft">
+                  <div className="mt-3.5 space-y-3.5 text-muted">
                     {paragraphs.slice(2).map((paragraph, i) => (
                       <p key={i}>{paragraph}</p>
                     ))}
@@ -390,9 +390,9 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
                           </span>
                         )}
                         <div>
-                          {step.time ? <p className="hand text-[1.5625rem]">{formatClock(step.time)}</p> : null}
-                          <h3 className="mt-1 font-sans text-[1.0625rem] leading-[1.6] font-extrabold tracking-normal">{step.title}</h3>
-                          <p className="mt-0.5 text-[0.9375rem] text-ink-soft">{step.text}</p>
+                          {step.time ? <p className="hand">{formatClock(step.time)}</p> : null}
+                          <h3 className="mt-1 font-sans text-heading font-strong">{step.title}</h3>
+                          <p className="mt-0.5 text-muted text-meta">{step.text}</p>
                         </div>
                       </li>
                     );
@@ -414,15 +414,15 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
                   <RubberStamp className="size-[132px] -rotate-[10deg] justify-self-center text-moss sm:justify-self-start" />
                 )}
                 <div>
-                  {e.provider.tagline ? <p className="hand text-[1.8125rem] leading-[1.12]">“{e.provider.tagline}”</p> : null}
-                  <p className="mt-3 text-ink-soft">
+                  {e.provider.tagline ? <p className="hand">“{e.provider.tagline}”</p> : null}
+                  <p className="mt-3 text-muted">
                     Offered by <strong className="text-ink">{e.provider.name}</strong>.
                   </p>
                   {e.hosts.length ? (
                     <ul className="mt-4 flex flex-wrap gap-2">
                       {e.hosts.map((host) => (
-                        <li key={host.displayName} className="flex items-center gap-2 rounded-full bg-sand py-1 pr-3.5 pl-1 text-sm font-extrabold">
-                          <FaceBadge face={{ name: host.displayName, initial: initialOf(host.displayName), image: host.avatar }} className="size-8 rounded-full text-[0.8125rem]" sizes="32px" />
+                        <li key={host.displayName} className="flex items-center gap-2 rounded-full bg-sand py-1 pr-3.5 pl-1 text-meta">
+                          <FaceBadge face={{ name: host.displayName, initial: initialOf(host.displayName), image: host.avatar }} className="size-8 rounded-full text-caption" sizes="32px" />
                           {host.displayName}
                         </li>
                       ))}
@@ -440,7 +440,7 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
             </Section>
 
             <Section title="Where you'll meet">
-              {meetingOverview ? <p className="mb-4 leading-relaxed text-ink-soft">{meetingOverview}</p> : null}
+              {meetingOverview ? <p className="mb-4 text-muted text-body">{meetingOverview}</p> : null}
               {meeting ? (
                 <div className={`grid items-start gap-5 ${exterior ? "sm:grid-cols-[200px_1fr] sm:gap-7" : ""}`}>
                   {exterior ? (
@@ -449,17 +449,17 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
                     </div>
                   ) : null}
                   <div>
-                    <p className="text-[1.0625rem] font-extrabold">{meeting.name}</p>
-                    {meeting.address ? <p className="mt-1.5 text-[0.96875rem] text-ink-soft">{meeting.address}</p> : null}
+                    <p className="text-heading">{meeting.name}</p>
+                    {meeting.address ? <p className="mt-1.5 text-muted text-meta">{meeting.address}</p> : null}
                     {meeting.accessNote ? (
-                      <p className="mt-3 flex items-center gap-2 font-extrabold">
+                      <p className="mt-3 flex items-center gap-2 text-body">
                         <HandIcon name="train" className="size-[30px]" />
                         {meeting.accessNote}
                       </p>
                     ) : null}
-                    {meeting.entranceNote ? <p className="mt-1.5 text-[0.96875rem] text-ink-soft">{meeting.entranceNote}</p> : null}
+                    {meeting.entranceNote ? <p className="mt-1.5 text-muted text-meta">{meeting.entranceNote}</p> : null}
                     {mapUrl ? (
-                      <a href={mapUrl} rel="noopener noreferrer" className="link-leaf mt-3.5 inline-block text-[0.9375rem]">
+                      <a href={mapUrl} rel="noopener noreferrer" className="link-leaf mt-3.5 inline-block text-action-sm">
                         Open in Maps
                       </a>
                     ) : null}
@@ -504,19 +504,19 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
                 <div className="flex items-start gap-3.5 rounded-[22px] bg-sand p-5">
                   <HandIcon name="umbrella" className="size-[38px] text-moss" />
                   <div>
-                    <p className="text-[1.0625rem] font-extrabold">{policyTitle}</p>
-                    <p className="mt-1 text-[0.9375rem] text-ink-soft">{cancellationNote}</p>
+                    <p className="text-heading">{policyTitle}</p>
+                    <p className="mt-1 text-muted text-meta">{cancellationNote}</p>
                   </div>
                 </div>
               ) : (
                 <p>Choose an option to see its cancellation policy before checkout.</p>
               )}
-              <p className="mt-3.5 text-sm text-muted">
+              <p className="mt-3.5 text-muted text-meta">
                 Sold by <strong className="text-ink">{e.seller.displayName}</strong>
                 {sellerLegalUrl ? (
                   <>
                     {" · "}
-                    <a href={sellerLegalUrl} className="font-extrabold text-ink underline" rel="noopener noreferrer">
+                    <a href={sellerLegalUrl} className="text-ink underline text-action" rel="noopener noreferrer">
                       Seller information
                     </a>
                   </>
@@ -587,7 +587,7 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
       cancellation: { policy: (freeExperience || sharedPolicy) && policyTitle ? { title: policyTitle, acceptanceNote: cancellationNote } : undefined, sellerName: e.seller.displayName, sellerLegalUrl: sellerLegalUrl ?? undefined },
       booking: includeBooking ? bookingCardModel(booking, <BookingDatesController summary={booking} />) : undefined,
       checkoutCancelled: !japaneseBookingReady ? <div className="mt-5"><Notice tone="warn" title={copy.text("booking.unavailableJa")} role="status" action={sale.kind === "niho" ? undefined : <EnglishPageLink slug={e.slug} />} /></div>
-        : checkoutCancelled ? <div className="mt-5">{sale.kind === "site" ? <SiteCheckoutCancelled bookingHref={bookingHref} /> : <Notice tone="info" title={copy.text("detail.checkoutCancelled")} role="status" action={<Link href={bookingHref} className="font-bold text-moss underline underline-offset-4">{copy.text("detail.chooseDate")}</Link>} />}</div> : undefined,
+        : checkoutCancelled ? <div className="mt-5">{sale.kind === "site" ? <SiteCheckoutCancelled bookingHref={bookingHref} /> : <Notice tone="info" title={copy.text("detail.checkoutCancelled")} role="status" action={<Link href={bookingHref} className="text-moss underline underline-offset-4 text-action">{copy.text("detail.chooseDate")}</Link>} />}</div> : undefined,
     };
     return <DetailViewV1 model={model} primitives={PRESENTATION_PRIMITIVES_V1} copy={copy} headings={{ overview: blockText(props, "overviewHeading", copy.text("detail.whatYouDo")), details: blockText(props, "detailsHeading", copy.text("detail.timeline")) }} />;
   };
@@ -601,7 +601,7 @@ export async function ExperiencePageContent({ params, searchParams, locale }: Ex
     {portableDetail()}
     {relatedCards.length ? <div className="container-page">
       {relatedCards.length ? <section aria-labelledby="related-experiences-heading" className="pt-14">
-        <h2 id="related-experiences-heading" className="mb-6 text-[1.75rem] lg:text-[2rem]">More experiences in Kamakura</h2>
+        <h2 id="related-experiences-heading" className="mb-6 text-section">More experiences in Kamakura</h2>
         <ExperienceCardGrid cards={relatedCards} />
       </section> : null}
     </div> : null}
@@ -619,7 +619,7 @@ function SiteCheckoutCancelled({ bookingHref }: { bookingHref: string }) {
       tone="info"
       title="Payment was not completed"
       role="status"
-      action={<Link href={bookingHref} className="font-bold text-moss underline underline-offset-4">Choose a date</Link>}
+      action={<Link href={bookingHref} className="text-moss underline underline-offset-4 text-action">Choose a date</Link>}
     >
       You haven&apos;t been charged. You can choose a date and try again.
     </Notice>
@@ -628,17 +628,17 @@ function SiteCheckoutCancelled({ bookingHref }: { bookingHref: string }) {
 
 /** Japanese booking of an experience sold here (or that may be) waits for #285 slice 10; the English page takes bookings. */
 function EnglishPageLink({ slug }: { slug: string }) {
-  return <NextLink href={`/experiences/${slug}`} hrefLang="en" lang="en" className="font-bold text-moss underline underline-offset-4">View the English page</NextLink>;
+  return <NextLink href={`/experiences/${slug}`} hrefLang="en" lang="en" className="text-moss underline underline-offset-4 text-body">View the English page</NextLink>;
 }
 
 function Fact({ icon, label, main, sub = null }: { icon: HandIconName; label: string; main: string; sub?: string | null }) {
   return (
-    <li className="flex items-center gap-2.5 text-[0.9375rem] leading-tight font-extrabold">
+    <li className="flex items-center gap-2.5 text-meta">
       <HandIcon name={icon} className="size-8" />
       <div>
         <span className="sr-only">{label}: </span>
         {main}
-        {sub ? <small className="block text-[0.78125rem] font-bold text-muted">{sub}</small> : null}
+        {sub ? <small className="block text-muted text-caption">{sub}</small> : null}
       </div>
     </li>
   );
@@ -647,7 +647,7 @@ function Fact({ icon, label, main, sub = null }: { icon: HandIconName; label: st
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="pt-12">
-      <h2 className="mb-[18px] text-[1.75rem] lg:text-[2rem]">{title}</h2>
+      <h2 className="mb-[18px] text-section">{title}</h2>
       {children}
     </section>
   );
@@ -656,7 +656,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function IconList({ title, items, icon, iconClass }: { title: string; items: string[]; icon: HandIconName; iconClass: string }) {
   return (
     <div>
-      <h3 className="mb-3 font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">{title}</h3>
+      <h3 className="mb-3 font-sans text-muted uppercase text-meta font-strong">{title}</h3>
       {items.length ? (
         <ul className="space-y-2.5">
           {items.map((item) => (
@@ -675,7 +675,7 @@ function IconList({ title, items, icon, iconClass }: { title: string; items: str
 
 function DotList({ items }: { items: string[] }) {
   return (
-    <ul className="space-y-2.5 text-ink-soft">
+    <ul className="space-y-2.5 text-muted">
       {items.map((item) => (
         <li key={item} className="flex gap-3">
           <span aria-hidden className="mt-[0.6em] size-[7px] shrink-0 rounded-full bg-leaf" />

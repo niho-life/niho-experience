@@ -48,7 +48,7 @@ export function BookingOpen({ locale = "en" }: { locale?: "en" | "ja" }) {
   if (view.kind === "reading") {
     return (
       <div className="container-page max-w-2xl py-12" aria-busy="true" lang={ja ? "ja" : undefined}>
-        <p role="status" className="text-ink-soft">{ja ? "開いています…" : "Opening…"}</p>
+        <p role="status" className="text-muted">{ja ? "開いています…" : "Opening…"}</p>
       </div>
     );
   }
@@ -56,12 +56,12 @@ export function BookingOpen({ locale = "en" }: { locale?: "en" | "ja" }) {
   if (view.kind === "closed") {
     return (
       <div className="container-page max-w-2xl py-12" lang={ja ? "ja" : undefined}>
-        <p className="hand text-[1.75rem]">{ja ? "このリンクは使えません" : "this link has closed"}</p>
-        <h1 className="mt-1 text-3xl">{ja ? "このリンクはもう使えません" : <>This link can&apos;t be used any more</>}</h1>
-        <p className="mt-3 text-ink-soft">
+        <p className="hand">{ja ? "このリンクは使えません" : "this link has closed"}</p>
+        <h1 className="mt-1 text-title">{ja ? "このリンクはもう使えません" : <>This link can&apos;t be used any more</>}</h1>
+        <p className="mt-3 text-muted">
           {ja ? "メールのリンクは、期限内に1回だけご予約を開けます。新しいリンクをメールでお送りしますので、お申込みのメールアドレスを入力してください。" : "Each link in our emails opens your booking once, for a limited time. We can email you a new one: enter the address you booked with."}
         </p>
-        <h2 className="mt-8 font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">{ja ? "新しいリンクを送る" : "Send me a new link"}</h2>
+        <h2 className="mt-8 font-sans text-muted uppercase text-section">{ja ? "新しいリンクを送る" : "Send me a new link"}</h2>
         <FindBookingForm submitLabel={ja ? "新しいリンクを送る" : "Send me a new link"} locale={locale} />
       </div>
     );
@@ -70,9 +70,9 @@ export function BookingOpen({ locale = "en" }: { locale?: "en" | "ja" }) {
   const failed = view.kind === "failed";
   return (
     <div className="container-page max-w-2xl py-12" lang={ja ? "ja" : undefined}>
-      <p className="hand text-[1.75rem]">{failed ? (ja ? "うまくいきませんでした" : "something went wrong") : (ja ? "ご予約" : "your booking")}</p>
-      <h1 className="mt-1 text-3xl">{failed ? (ja ? "ご予約を開けませんでした" : "We couldn't open your booking") : (ja ? "ご予約を開く" : "Open your booking")}</h1>
-      <p className="mt-3 text-ink-soft">
+      <p className="hand">{failed ? (ja ? "うまくいきませんでした" : "something went wrong") : (ja ? "ご予約" : "your booking")}</p>
+      <h1 className="mt-1 text-title">{failed ? (ja ? "ご予約を開けませんでした" : "We couldn't open your booking") : (ja ? "ご予約を開く" : "Open your booking")}</h1>
+      <p className="mt-3 text-muted">
         {failed
           ? (ja ? "しばらくしてから、もう一度お試しください。リンクはまだ使えます。" : "Please try again in a moment. Your link still works.")
           : (ja ? "この端末でご予約を開きます。メールのリンクは1回だけ使えます。新しいリンクはいつでも請求できます。" : "This opens your booking on this device. The link in your email works once; you can ask for a new one any time.")}

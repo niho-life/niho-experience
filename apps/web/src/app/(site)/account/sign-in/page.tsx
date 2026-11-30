@@ -17,7 +17,7 @@ const ERRORS: Record<TravelerLoginError, string> = {
   suspended: "This account can't log in. Please contact us if you think this is a mistake.",
 };
 
-const BUTTON = "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-ink bg-transparent px-6 text-[1rem] font-bold leading-tight text-ink transition-colors hover:bg-sand";
+const BUTTON = "inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full border-[1.5px] border-ink bg-transparent px-6 text-ink transition-colors hover:bg-sand text-action";
 
 /**
  * Where a traveler logs in or signs up (Epic #591, #597, ADR 0004 §8). English, and no NIHO in front: a heading, a button for each
@@ -31,7 +31,7 @@ export default async function TravelerSignInPage({ searchParams }: { searchParam
   const error = travelerLoginErrorOrNull((await searchParams).error);
   return (
     <div className="container-page max-w-md py-10 sm:py-16">
-      <h1 className="text-3xl">Log in or sign up</h1>
+      <h1 className="text-title">Log in or sign up</h1>
       {error ? <p role="alert" className="mt-4 rounded-xl bg-warn-pale p-3 text-warn">{ERRORS[error]}</p> : null}
       {/* A plain form: the route answers with a redirect to the provider's own screen. */}
       <form method="post" action={TRAVELER_START_PATH} className="mt-6 grid gap-3">
@@ -39,13 +39,13 @@ export default async function TravelerSignInPage({ searchParams }: { searchParam
           <button key={method} type="submit" name="method" value={method} className={BUTTON}>{METHOD_LABELS[method]}</button>
         ))}
       </form>
-      <p className="mt-5 text-sm text-ink-soft">
-        By continuing, you agree to our{config.termsUrl ? <> <a href={config.termsUrl} className="font-bold underline underline-offset-4">Terms of Service</a> and</> : null}{" "}
-        <a href={PRIVACY_PATH} className="font-bold underline underline-offset-4">Privacy Notice</a>.
+      <p className="mt-5 text-muted text-meta">
+        By continuing, you agree to our{config.termsUrl ? <> <a href={config.termsUrl} className="underline underline-offset-4 text-action">Terms of Service</a> and</> : null}{" "}
+        <a href={PRIVACY_PATH} className="underline underline-offset-4 text-action">Privacy Notice</a>.
       </p>
-      <p className="mt-2 text-sm text-ink-soft">You can still book as a guest without an account.</p>
+      <p className="mt-2 text-muted text-meta">You can still book as a guest without an account.</p>
       <form method="post" action={TRAVELER_START_PATH} className="mt-10 border-t border-line pt-4">
-        <button type="submit" className="min-h-10 text-[0.875rem] font-bold text-ink-soft underline underline-offset-4 hover:text-ink">Log in with a NIHO account</button>
+        <button type="submit" className="min-h-10 text-muted underline underline-offset-4 hover:text-ink text-action-sm">Log in with a NIHO account</button>
       </form>
     </div>
   );

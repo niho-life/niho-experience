@@ -14,30 +14,12 @@
     --container-2xl: 42rem;
     --text-xs: 0.75rem;
     --text-xs--line-height: calc(1 / 0.75);
-    --text-sm: 0.875rem;
-    --text-sm--line-height: calc(1.25 / 0.875);
     --text-base: 1rem;
     --text-base--line-height: calc(1.5 / 1);
-    --text-lg: 1.125rem;
-    --text-lg--line-height: calc(1.75 / 1.125);
-    --text-xl: 1.25rem;
-    --text-xl--line-height: calc(1.75 / 1.25);
-    --text-2xl: 1.5rem;
-    --text-2xl--line-height: calc(2 / 1.5);
-    --text-4xl: 2.25rem;
-    --text-4xl--line-height: calc(2.5 / 2.25);
-    --text-5xl: 3rem;
-    --text-5xl--line-height: 1;
-    --font-weight-light: 300;
-    --font-weight-normal: 400;
     --font-weight-semibold: 600;
     --font-weight-bold: 700;
     --font-weight-extrabold: 800;
-    --font-weight-black: 900;
     --tracking-normal: 0em;
-    --leading-tight: 1.25;
-    --leading-snug: 1.375;
-    --leading-relaxed: 1.625;
     --radius-lg: 0.5rem;
     --radius-2xl: 1rem;
     --radius-3xl: 1.5rem;
@@ -68,47 +50,36 @@
     --font-hand: "Caveat Variable", "Bradley Hand", cursive;
     --text-display: clamp(2.125rem, 7vw, 4.875rem);
     --text-display--line-height: 1.1;
-    --text-display--font-weight: var(--weight-display);
     --text-display--letter-spacing: 0em;
     --text-title: 1.75rem;
     --text-title--line-height: 1.25;
-    --text-title--font-weight: var(--weight-title);
     --text-title--letter-spacing: 0em;
     --text-section: 1.375rem;
     --text-section--line-height: 1.3;
-    --text-section--font-weight: var(--weight-section);
     --text-section--letter-spacing: 0em;
     --text-heading: 1.125rem;
     --text-heading--line-height: 1.3;
-    --text-heading--font-weight: var(--weight-heading);
     --text-heading--letter-spacing: 0em;
     --text-body: 1rem;
     --text-body--line-height: 1.5;
-    --text-body--font-weight: var(--weight-body);
     --text-body--letter-spacing: 0em;
     --text-label: 1rem;
     --text-label--line-height: 1.25;
-    --text-label--font-weight: var(--weight-label);
     --text-label--letter-spacing: 0em;
     --text-action: 1rem;
     --text-action--line-height: 1.25;
-    --text-action--font-weight: var(--weight-action);
     --text-action--letter-spacing: 0em;
     --text-action-sm: 0.875rem;
     --text-action-sm--line-height: 1.3;
-    --text-action-sm--font-weight: var(--weight-action-sm);
     --text-action-sm--letter-spacing: 0em;
     --text-meta: 0.875rem;
     --text-meta--line-height: 1.43;
-    --text-meta--font-weight: var(--weight-meta);
     --text-meta--letter-spacing: 0em;
     --text-nav: 0.875rem;
     --text-nav--line-height: 1.3;
-    --text-nav--font-weight: var(--weight-nav);
     --text-nav--letter-spacing: 0em;
     --text-caption: 0.75rem;
     --text-caption--line-height: 1.33;
-    --text-caption--font-weight: var(--weight-caption);
     --text-caption--letter-spacing: 0em;
     --font-weight-strong: var(--weight-strong);
     --radius-card: 1.375rem;
@@ -1468,160 +1439,90 @@
   .font-sans {
     font-family: var(--font-sans);
   }
-  .text-2xl {
-    font-size: var(--text-2xl);
-    line-height: var(--tw-leading, var(--text-2xl--line-height));
+  .text-action {
+    font-size: var(--text-action);
+    line-height: var(--tw-leading, var(--text-action--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-action--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-action));
   }
-  .text-4xl {
-    font-size: var(--text-4xl);
-    line-height: var(--tw-leading, var(--text-4xl--line-height));
+  .text-action-sm {
+    font-size: var(--text-action-sm);
+    line-height: var(--tw-leading, var(--text-action-sm--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-action-sm--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-action-sm));
+  }
+  .text-body {
+    font-size: var(--text-body);
+    line-height: var(--tw-leading, var(--text-body--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-body--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-body));
+  }
+  .text-caption {
+    font-size: var(--text-caption);
+    line-height: var(--tw-leading, var(--text-caption--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-caption--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-caption));
+  }
+  .text-display {
+    font-size: var(--text-display);
+    line-height: var(--tw-leading, var(--text-display--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-display--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-display));
+  }
+  .text-heading {
+    font-size: var(--text-heading);
+    line-height: var(--tw-leading, var(--text-heading--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-heading--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-heading));
+  }
+  .text-label {
+    font-size: var(--text-label);
+    line-height: var(--tw-leading, var(--text-label--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-label--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-label));
+  }
+  .text-meta {
+    font-size: var(--text-meta);
+    line-height: var(--tw-leading, var(--text-meta--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-meta--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-meta));
+  }
+  .text-nav {
+    font-size: var(--text-nav);
+    line-height: var(--tw-leading, var(--text-nav--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-nav--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-nav));
+  }
+  .text-section {
+    font-size: var(--text-section);
+    line-height: var(--tw-leading, var(--text-section--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-section--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-section));
+  }
+  .text-title {
+    font-size: var(--text-title);
+    line-height: var(--tw-leading, var(--text-title--line-height));
+    letter-spacing: var(--tw-tracking, var(--text-title--letter-spacing));
+    font-weight: var(--tw-font-weight, var(--weight-title));
   }
   .text-base {
     font-size: var(--text-base);
     line-height: var(--tw-leading, var(--text-base--line-height));
   }
-  .text-lg {
-    font-size: var(--text-lg);
-    line-height: var(--tw-leading, var(--text-lg--line-height));
-  }
-  .text-sm {
-    font-size: var(--text-sm);
-    line-height: var(--tw-leading, var(--text-sm--line-height));
-  }
-  .text-xl {
-    font-size: var(--text-xl);
-    line-height: var(--tw-leading, var(--text-xl--line-height));
-  }
   .text-xs {
     font-size: var(--text-xs);
     line-height: var(--tw-leading, var(--text-xs--line-height));
   }
-  .text-\[0\.86em\] {
-    font-size: 0.86em;
-  }
-  .text-\[0\.6875rem\] {
-    font-size: 0.6875rem;
-  }
-  .text-\[0\.8125rem\] {
-    font-size: 0.8125rem;
-  }
-  .text-\[0\.9375rem\] {
-    font-size: 0.9375rem;
-  }
-  .text-\[0\.78125rem\] {
-    font-size: 0.78125rem;
-  }
-  .text-\[0\.84375rem\] {
-    font-size: 0.84375rem;
-  }
-  .text-\[0\.90625rem\] {
-    font-size: 0.90625rem;
-  }
-  .text-\[0\.96875rem\] {
-    font-size: 0.96875rem;
-  }
-  .text-\[1\.22em\] {
-    font-size: 1.22em;
-  }
-  .text-\[1\.75rem\] {
-    font-size: 1.75rem;
-  }
-  .text-\[1\.375rem\] {
-    font-size: 1.375rem;
-  }
-  .text-\[1\.0625rem\] {
-    font-size: 1.0625rem;
-  }
-  .text-\[1\.625rem\] {
-    font-size: 1.625rem;
-  }
-  .text-\[1\.875rem\] {
-    font-size: 1.875rem;
-  }
   .text-\[1\.1875rem\] {
     font-size: 1.1875rem;
-  }
-  .text-\[1\.5625rem\] {
-    font-size: 1.5625rem;
-  }
-  .text-\[1\.8125rem\] {
-    font-size: 1.8125rem;
-  }
-  .text-\[2\.5rem\] {
-    font-size: 2.5rem;
-  }
-  .text-\[2\.25rem\] {
-    font-size: 2.25rem;
-  }
-  .text-\[2\.125rem\] {
-    font-size: 2.125rem;
-  }
-  .text-\[2\.375rem\] {
-    font-size: 2.375rem;
-  }
-  .text-\[2\.625rem\] {
-    font-size: 2.625rem;
-  }
-  .text-\[2rem\] {
-    font-size: 2rem;
-  }
-  .text-\[3\.5rem\] {
-    font-size: 3.5rem;
-  }
-  .text-\[3\.875rem\] {
-    font-size: 3.875rem;
-  }
-  .leading-\[0\.9\] {
-    --tw-leading: 0.9;
-    line-height: 0.9;
-  }
-  .leading-\[1\.1\] {
-    --tw-leading: 1.1;
-    line-height: 1.1;
-  }
-  .leading-\[1\.02\] {
-    --tw-leading: 1.02;
-    line-height: 1.02;
   }
   .leading-\[1\.2\] {
     --tw-leading: 1.2;
     line-height: 1.2;
   }
-  .leading-\[1\.5\] {
-    --tw-leading: 1.5;
-    line-height: 1.5;
-  }
-  .leading-\[1\.6\] {
-    --tw-leading: 1.6;
-    line-height: 1.6;
-  }
-  .leading-\[1\.12\] {
-    --tw-leading: 1.12;
-    line-height: 1.12;
-  }
-  .leading-\[1\.18\] {
-    --tw-leading: 1.18;
-    line-height: 1.18;
-  }
   .leading-none {
     --tw-leading: 1;
     line-height: 1;
-  }
-  .leading-relaxed {
-    --tw-leading: var(--leading-relaxed);
-    line-height: var(--leading-relaxed);
-  }
-  .leading-snug {
-    --tw-leading: var(--leading-snug);
-    line-height: var(--leading-snug);
-  }
-  .leading-tight {
-    --tw-leading: var(--leading-tight);
-    line-height: var(--leading-tight);
-  }
-  .font-black {
-    --tw-font-weight: var(--font-weight-black);
-    font-weight: var(--font-weight-black);
   }
   .font-bold {
     --tw-font-weight: var(--font-weight-bold);
@@ -1631,41 +1532,17 @@
     --tw-font-weight: var(--font-weight-extrabold);
     font-weight: var(--font-weight-extrabold);
   }
-  .font-light {
-    --tw-font-weight: var(--font-weight-light);
-    font-weight: var(--font-weight-light);
-  }
-  .font-normal {
-    --tw-font-weight: var(--font-weight-normal);
-    font-weight: var(--font-weight-normal);
-  }
   .font-semibold {
     --tw-font-weight: var(--font-weight-semibold);
     font-weight: var(--font-weight-semibold);
   }
-  .tracking-\[-0\.01em\] {
-    --tw-tracking: -0.01em;
-    letter-spacing: -0.01em;
-  }
-  .tracking-\[-0\.03em\] {
-    --tw-tracking: -0.03em;
-    letter-spacing: -0.03em;
+  .font-strong {
+    --tw-font-weight: var(--font-weight-strong);
+    font-weight: var(--font-weight-strong);
   }
   .tracking-\[0\.1em\] {
     --tw-tracking: 0.1em;
     letter-spacing: 0.1em;
-  }
-  .tracking-\[0\.02em\] {
-    --tw-tracking: 0.02em;
-    letter-spacing: 0.02em;
-  }
-  .tracking-\[0\.03em\] {
-    --tw-tracking: 0.03em;
-    letter-spacing: 0.03em;
-  }
-  .tracking-\[0\.04em\] {
-    --tw-tracking: 0.04em;
-    letter-spacing: 0.04em;
   }
   .tracking-normal {
     --tw-tracking: var(--tracking-normal);
@@ -2102,26 +1979,6 @@
     .sm\:pt-14 {
       padding-top: calc(var(--spacing) * 14);
     }
-    .sm\:text-5xl {
-      font-size: var(--text-5xl);
-      line-height: var(--tw-leading, var(--text-5xl--line-height));
-    }
-    .sm\:text-lg {
-      font-size: var(--text-lg);
-      line-height: var(--tw-leading, var(--text-lg--line-height));
-    }
-    .sm\:text-\[2\.75rem\] {
-      font-size: 2.75rem;
-    }
-    .sm\:text-\[2rem\] {
-      font-size: 2rem;
-    }
-    .sm\:text-\[3\.5rem\] {
-      font-size: 3.5rem;
-    }
-    .sm\:text-\[3\.625rem\] {
-      font-size: 3.625rem;
-    }
   }
   @media (width >= 48rem) {
     .md\:grid-cols-2 {
@@ -2382,33 +2239,6 @@
     .lg\:text-left {
       text-align: left;
     }
-    .lg\:text-\[1\.1875rem\] {
-      font-size: 1.1875rem;
-    }
-    .lg\:text-\[2\.75rem\] {
-      font-size: 2.75rem;
-    }
-    .lg\:text-\[2\.625rem\] {
-      font-size: 2.625rem;
-    }
-    .lg\:text-\[2rem\] {
-      font-size: 2rem;
-    }
-    .lg\:text-\[3\.5rem\] {
-      font-size: 3.5rem;
-    }
-    .lg\:text-\[3\.25rem\] {
-      font-size: 3.25rem;
-    }
-    .lg\:text-\[3\.625rem\] {
-      font-size: 3.625rem;
-    }
-    .lg\:text-\[4\.875rem\] {
-      font-size: 4.875rem;
-    }
-    .lg\:text-\[5\.5rem\] {
-      font-size: 5.5rem;
-    }
     .lg\:first\:border-l-0:first-child {
       border-left-style: var(--tw-border-style);
       border-left-width: 0px;
@@ -2543,19 +2373,6 @@
     .\@4xl\:text-left {
       text-align: left;
     }
-    .\@4xl\:text-sm {
-      font-size: var(--text-sm);
-      line-height: var(--tw-leading, var(--text-sm--line-height));
-    }
-    .\@4xl\:text-\[0\.9375rem\] {
-      font-size: 0.9375rem;
-    }
-    .\@4xl\:text-\[1\.625rem\] {
-      font-size: 1.625rem;
-    }
-    .\@4xl\:text-\[1\.3125rem\] {
-      font-size: 1.3125rem;
-    }
     .\@4xl\:whitespace-normal {
       white-space: normal;
     }
@@ -2630,7 +2447,7 @@
 }
 @layer base {
   @scope (.nexp-v1){
-  :root {
+  :scope {
     --weight-display: 400;
     --weight-title: 400;
     --weight-section: 400;
@@ -2712,6 +2529,7 @@
   }
   .hand {
     font-family: var(--font-hand);
+    font-size: var(--hand-accent-size);
     font-weight: var(--weight-hand);
     color: var(--color-moss);
     letter-spacing: 0;

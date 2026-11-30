@@ -54,26 +54,26 @@ export function SiteMenu({ navigation, language }: { navigation: SiteNavigation[
         onClick={(event) => { if (ref.current && event.target instanceof Element && event.target.closest("a")) ref.current.open = false; }}
       >
         <section className="py-4">
-          <h2 className="font-sans text-sm font-bold">{explore.label}</h2>
+          <h2 className="font-sans text-section">{explore.label}</h2>
           <ul className="mt-2 flex flex-wrap gap-2">
-            {explore.links.map((link) => <li key={link.href}><MenuLink href={link.href} className="inline-flex min-h-9 items-center rounded-full border border-line-strong px-3 text-sm hover:bg-sand">{link.label}</MenuLink></li>)}
+            {explore.links.map((link) => <li key={link.href}><MenuLink href={link.href} className="inline-flex min-h-9 items-center rounded-full border border-line-strong px-3 hover:bg-sand text-meta">{link.label}</MenuLink></li>)}
           </ul>
         </section>
         {[visit, ...(groups ? [groups] : [])].map((group) => <section key={group.label} className="py-3">
-          <h2 className="font-sans text-sm font-bold">{group.label}</h2>
+          <h2 className="font-sans text-section">{group.label}</h2>
           <ul className="mt-1 grid grid-cols-2 gap-x-3">
-            {group.links.map((link) => <li key={link.href}><MenuLink href={link.href} className="inline-flex min-h-10 items-center text-sm hover:underline">{link.label}</MenuLink></li>)}
+            {group.links.map((link) => <li key={link.href}><MenuLink href={link.href} className="inline-flex min-h-10 items-center hover:underline text-meta">{link.label}</MenuLink></li>)}
           </ul>
         </section>)}
         <section className="py-4">
-          <h2 className="font-sans text-sm font-bold">{hosts.label}</h2>
+          <h2 className="font-sans text-section">{hosts.label}</h2>
           <ul className="mt-2 flex flex-wrap gap-2">
-            {hosts.links.map((link, index) => <li key={link.href}><MenuLink href={link.href} className={buttonClass(index === 0 ? "primary" : "secondary", "min-h-10 px-4 text-sm")}>{link.label}</MenuLink></li>)}
+            {hosts.links.map((link, index) => <li key={link.href}><MenuLink href={link.href} className={buttonClass(index === 0 ? "primary" : "secondary", "min-h-10 px-4 text-action-sm")}>{link.label}</MenuLink></li>)}
           </ul>
         </section>
         {language ? <section className="py-3 [&:not(:has(a))]:hidden">
-          <h2 className="font-sans text-sm font-bold">{navigation.language}</h2>
-          <div className="mt-1 flex min-h-8 items-center gap-3 text-sm">{language}</div>
+          <h2 className="font-sans text-section">{navigation.language}</h2>
+          <div className="mt-1 flex min-h-8 items-center gap-3 text-meta">{language}</div>
         </section> : null}
       </nav>
     </div>

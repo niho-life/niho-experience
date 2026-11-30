@@ -30,21 +30,21 @@ export function NextDateBand({ dates, locale, bookingHref, allDatesHref = "#book
     : { next: "Next date", more: "More dates", all: "All dates", closes: "Book by" };
   const closes = bookingCloseOf(next);
   return (
-    <div data-next-date-band className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[18px] bg-leaf-pale px-4 py-3 text-[0.875rem] sm:px-5">
-      <p className="font-extrabold text-moss">
-        <span className="mr-2 text-[0.75rem] tracking-[0.08em] uppercase">{label.next}</span>
+    <div data-next-date-band className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[18px] bg-leaf-pale px-4 py-3 sm:px-5 text-meta">
+      <p className="text-moss text-body">
+        <span className="mr-2 uppercase text-caption">{label.next}</span>
         <time dateTime={next.startAt}>{dayOption(next.date, locale).label} · {formatTime(next.startAt, locale)} JST</time>
       </p>
       {later.length ? (
-        <p className="flex flex-wrap items-center gap-1.5 text-ink-soft">
+        <p className="flex flex-wrap items-center gap-1.5 text-muted">
           <span className="sr-only">{label.more}: </span>
-          {later.map((occurrence) => <time key={`${occurrence.offerId}-${occurrence.date}`} dateTime={occurrence.startAt} className="rounded-full bg-white/75 px-2.5 py-1 font-bold">{dayOption(occurrence.date, locale).label}</time>)}
+          {later.map((occurrence) => <time key={`${occurrence.offerId}-${occurrence.date}`} dateTime={occurrence.startAt} className="rounded-full bg-white/75 px-2.5 py-1 text-body">{dayOption(occurrence.date, locale).label}</time>)}
         </p>
       ) : null}
       {closes ? (
-        <p data-booking-closes className="text-ink-soft">
-          <span className="mr-1.5 text-[0.75rem] tracking-[0.08em] uppercase">{label.closes}</span>
-          <time dateTime={closes} className="font-bold text-ink">{dayOption(jstDateKey(closes), locale).label} · {formatTime(closes, locale)} JST</time>
+        <p data-booking-closes className="text-muted">
+          <span className="mr-1.5 uppercase text-caption">{label.closes}</span>
+          <time dateTime={closes} className="text-ink text-body">{dayOption(jstDateKey(closes), locale).label} · {formatTime(closes, locale)} JST</time>
         </p>
       ) : null}
       <a href={allDatesHref} className="link-leaf ml-auto hidden shrink-0 lg:inline">{label.all}</a>

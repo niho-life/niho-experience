@@ -32,7 +32,7 @@ function Conversation({ link }: { link: ReplyLinkView }) {
               <span className="sr-only">{who}{ja ? "：" : ":"}</span>
               <p className="whitespace-pre-wrap">{message.body}</p>
             </div>
-            <p className="mt-1 px-1 text-xs text-muted">
+            <p className="mt-1 px-1 text-muted text-caption">
               {who} · <time dateTime={message.atUtc}>{(ja ? TIME_JA : TIME).format(new Date(message.atUtc))}</time>
             </p>
           </li>
@@ -49,7 +49,7 @@ const TOO_LONG_JA = `返信は${REPLY_PAGE_MESSAGE_MAX_LENGTH}文字までで書
 export function ReplyWritingNote({ hostDisplayName, translationNotice }: { hostDisplayName: string; translationNotice: boolean }) {
   return (
     <>
-      <p className="mt-3.5 flex items-start gap-2.5 text-[0.875rem] text-ink-soft">
+      <p className="mt-3.5 flex items-start gap-2.5 text-muted text-meta">
         <HandIcon name="mail" className="size-6 shrink-0 text-moss" />
         <span>Write in English. {hostDisplayName}&apos;s answer comes to your email. This link works for one reply.</span>
       </p>
@@ -128,7 +128,7 @@ export function GuestReply({ translationNotice = false }: {
   if (view.kind === "loading") {
     return (
       <div className="container-page max-w-2xl py-12" aria-busy="true">
-        <p role="status" className="text-ink-soft">Opening your conversation…</p>
+        <p role="status" className="text-muted">Opening your conversation…</p>
       </div>
     );
   }
@@ -137,9 +137,9 @@ export function GuestReply({ translationNotice = false }: {
     const closed = view.kind === "closed";
     return (
       <div className="container-page max-w-2xl py-12">
-        <p className="hand text-[1.75rem]">{closed ? "this link has closed" : "something went wrong"}</p>
-        <h1 className="mt-1 text-3xl">{closed ? "This reply link can't be used any more" : "We couldn't open your conversation"}</h1>
-        <p className="mt-3 text-ink-soft">
+        <p className="hand">{closed ? "this link has closed" : "something went wrong"}</p>
+        <h1 className="mt-1 text-title">{closed ? "This reply link can't be used any more" : "We couldn't open your conversation"}</h1>
+        <p className="mt-3 text-muted">
           {closed
             ? "Each link in the host's email works for one reply, for a limited time. If you still have a question, ask the host again from the experience page."
             : "Please try again in a moment. Your link still works."}
@@ -160,8 +160,8 @@ export function GuestReply({ translationNotice = false }: {
     if (view.ja) {
       return (
         <div lang="ja" className="container-page max-w-2xl py-12">
-          <h1 className="text-3xl">返信を送りました</h1>
-          <p role="status" className="mt-3 text-ink-soft">{view.host}さんからの返事は、メールに届きます。見当たらないときは、迷惑メールのフォルダーもご確認ください。</p>
+          <h1 className="text-title">返信を送りました</h1>
+          <p role="status" className="mt-3 text-muted">{view.host}さんからの返事は、メールに届きます。見当たらないときは、迷惑メールのフォルダーもご確認ください。</p>
           <div className="mt-6 flex flex-wrap gap-3">
             <ButtonLink href="/ja/experiences" variant="secondary">体験を見る</ButtonLink>
           </div>
@@ -170,9 +170,9 @@ export function GuestReply({ translationNotice = false }: {
     }
     return (
       <div className="container-page max-w-2xl py-12">
-        <p className="hand text-[1.75rem]">on its way</p>
-        <h1 className="mt-1 text-3xl">Reply sent</h1>
-        <p role="status" className="mt-3 text-ink-soft">{view.host} will answer by email. If you don&apos;t see it, look in your spam folder.</p>
+        <p className="hand">on its way</p>
+        <h1 className="mt-1 text-title">Reply sent</h1>
+        <p role="status" className="mt-3 text-muted">{view.host} will answer by email. If you don&apos;t see it, look in your spam folder.</p>
         <div className="mt-6 flex flex-wrap gap-3">
           <ButtonLink href="/experiences" variant="secondary">Browse experiences</ButtonLink>
         </div>
@@ -184,8 +184,8 @@ export function GuestReply({ translationNotice = false }: {
   if (link.language === "JA") {
     return (
       <div lang="ja" className="container-page max-w-2xl py-12">
-        <h1 className="text-3xl">{link.hostDisplayName}さんとのやりとり</h1>
-        {link.experienceTitle ? <p className="mt-3 text-ink-soft">{link.experienceTitle}について</p> : null}
+        <h1 className="text-title">{link.hostDisplayName}さんとのやりとり</h1>
+        {link.experienceTitle ? <p className="mt-3 text-muted">{link.experienceTitle}について</p> : null}
         <Conversation link={link} />
         <form onSubmit={(event) => void submit(event, link)} noValidate aria-label="返信" className="mt-8 border-t border-line pt-6">
           {problem ? (
@@ -206,7 +206,7 @@ export function GuestReply({ translationNotice = false }: {
               className={`${BOOKING_FIELD_INPUT_CLASS_V1} min-h-[110px] resize-y`}
             />
           </label>
-          <p className="mt-3.5 flex items-start gap-2.5 text-[0.875rem] text-ink-soft">
+          <p className="mt-3.5 flex items-start gap-2.5 text-muted text-meta">
             <HandIcon name="mail" className="size-6 shrink-0 text-moss" />
             <span>{link.hostDisplayName}さんからの返事は、メールに届きます。このリンクから返信できるのは1回です。</span>
           </p>
@@ -219,9 +219,9 @@ export function GuestReply({ translationNotice = false }: {
   }
   return (
     <div className="container-page max-w-2xl py-12">
-      <p className="hand text-[1.75rem]">reply to your host</p>
-      <h1 className="mt-1 text-3xl">Your conversation with {link.hostDisplayName}</h1>
-      {link.experienceTitle ? <p className="mt-3 text-ink-soft">About {link.experienceTitle}</p> : null}
+      <p className="hand">reply to your host</p>
+      <h1 className="mt-1 text-title">Your conversation with {link.hostDisplayName}</h1>
+      {link.experienceTitle ? <p className="mt-3 text-muted">About {link.experienceTitle}</p> : null}
       <Conversation link={link} />
       <form onSubmit={(event) => void submit(event, link)} noValidate className="mt-8 border-t border-line pt-6">
         {problem ? (

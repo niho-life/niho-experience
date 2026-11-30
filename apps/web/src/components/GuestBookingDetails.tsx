@@ -44,7 +44,7 @@ function refundLine(refund: GuestRefundView, timeZone: string, locale: Locale = 
  */
 function CancelSection({ booking, locale, requestsToHost }: { booking: GuestBookingView; locale: Locale; requestsToHost: boolean }) {
   const ja = locale === "ja";
-  const p = "mt-3 text-[0.9375rem] text-ink-soft";
+  const p = "mt-3 text-muted text-meta";
   let body: ReactNode;
   if (booking.status === "CANCELLED") {
     body = booking.refunds.length
@@ -80,7 +80,7 @@ function CancelSection({ booking, locale, requestsToHost }: { booking: GuestBook
       <>
         <p className={p}>{ja ? "キャンセルのご依頼に、NIHO事務局が返信しました。ご予約は引き続き有効です。" : "NIHO support replied to your request to cancel. Your booking stays confirmed."}</p>
         {booking.cancellationRequest.declineMessage ? (
-          <blockquote className="mt-3 border-l-4 border-line pl-4 text-[0.9375rem] whitespace-pre-line [overflow-wrap:anywhere]">{booking.cancellationRequest.declineMessage}</blockquote>
+          <blockquote className="mt-3 border-l-4 border-line pl-4 whitespace-pre-line [overflow-wrap:anywhere] text-meta">{booking.cancellationRequest.declineMessage}</blockquote>
         ) : null}
         <p className={p}>{ja ? "ご返信は、NIHO事務局からのメールへの返信でお願いします。" : "To reply, answer the email from NIHO support."}</p>
       </>
@@ -103,7 +103,7 @@ function CancelSection({ booking, locale, requestsToHost }: { booking: GuestBook
   }
   return (
     <section aria-labelledby="booking-changes" className="mt-8">
-      <h2 id="booking-changes" className="font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">
+      <h2 id="booking-changes" className="font-sans text-muted uppercase text-section">
         {booking.status === "CANCELLED" ? (ja ? "返金" : "Refund") : (ja ? "キャンセル" : "Cancel")}
       </h2>
       {body}
@@ -166,8 +166,8 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
   ];
   return (
     <div className="container-page max-w-2xl py-12" lang={ja ? "ja" : undefined}>
-      <p className="hand text-[1.75rem]">{ja ? "ご予約" : "your booking"}</p>
-      <h1 className="mt-1 text-3xl [overflow-wrap:anywhere]">{booking.experienceTitle}</h1>
+      <p className="hand">{ja ? "ご予約" : "your booking"}</p>
+      <h1 className="mt-1 [overflow-wrap:anywhere] text-title">{booking.experienceTitle}</h1>
       <p className="mt-3 flex flex-wrap items-center gap-2">
         <Pill tone={status.tone}>{ja ? status.ja : status.label}</Pill>
       </p>
@@ -189,41 +189,41 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
       <dl className="mt-7 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2.5 border-t border-line pt-6">
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
-            <dt className="text-ink-soft">{label}</dt>
-            <dd className="font-bold [overflow-wrap:anywhere]">{value}</dd>
+            <dt className="text-muted">{label}</dt>
+            <dd className="[overflow-wrap:anywhere] text-body">{value}</dd>
           </div>
         ))}
       </dl>
-      {policy ? <p className="mt-5 text-[0.9375rem] text-ink-soft">{policy}</p> : null}
+      {policy ? <p className="mt-5 text-muted text-meta">{policy}</p> : null}
       <div className="mt-6 flex flex-wrap gap-3">
         <ButtonLink href={`${ja ? "/ja" : ""}/experiences/${encodeURIComponent(booking.experienceSlug)}`} variant="secondary">{ja ? "体験のページを見る" : "See the experience"}</ButtonLink>
       </div>
 
       {booking.status === "CONFIRMED" && booking.meetingGuide ? (
         <section aria-labelledby="booking-meeting-guide" className="mt-10 border-t border-line pt-6">
-          <h2 id="booking-meeting-guide" className="font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">{ja ? "集合場所のご案内" : "Meeting details"}</h2>
-          <h3 className="mt-3 text-xl font-bold">{booking.meetingGuide.collectionOverview}</h3>
+          <h2 id="booking-meeting-guide" className="font-sans text-muted uppercase text-section">{ja ? "集合場所のご案内" : "Meeting details"}</h2>
+          <h3 className="mt-3 text-heading">{booking.meetingGuide.collectionOverview}</h3>
           {booking.meetingGuide.photoUrl ? <Image src={booking.meetingGuide.photoUrl} width={1200} height={800} unoptimized alt={ja ? "集合場所の外観" : "The outside of the meeting place"} className="mt-4 max-h-80 w-full rounded-xl object-cover" referrerPolicy="no-referrer" /> : null}
-          <p className="mt-4 whitespace-pre-line text-[0.9375rem] font-bold [overflow-wrap:anywhere]">{booking.meetingGuide.address}</p>
-          {booking.meetingGuide.mapUrl ? <p className="mt-3"><a href={booking.meetingGuide.mapUrl} target="_blank" rel="noreferrer" className="font-bold text-moss underline">{ja ? "地図を開く" : "Open map"}</a></p> : null}
-          {booking.meetingGuide.accessInstructions ? <p className="mt-4 whitespace-pre-line text-[0.9375rem] [overflow-wrap:anywhere]">{booking.meetingGuide.accessInstructions}</p> : null}
-          {booking.meetingGuide.entranceInstructions ? <p className="mt-3 whitespace-pre-line text-[0.9375rem] [overflow-wrap:anywhere]">{booking.meetingGuide.entranceInstructions}</p> : null}
+          <p className="mt-4 whitespace-pre-line [overflow-wrap:anywhere] text-meta">{booking.meetingGuide.address}</p>
+          {booking.meetingGuide.mapUrl ? <p className="mt-3"><a href={booking.meetingGuide.mapUrl} target="_blank" rel="noreferrer" className="text-moss underline text-action">{ja ? "地図を開く" : "Open map"}</a></p> : null}
+          {booking.meetingGuide.accessInstructions ? <p className="mt-4 whitespace-pre-line [overflow-wrap:anywhere] text-meta">{booking.meetingGuide.accessInstructions}</p> : null}
+          {booking.meetingGuide.entranceInstructions ? <p className="mt-3 whitespace-pre-line [overflow-wrap:anywhere] text-meta">{booking.meetingGuide.entranceInstructions}</p> : null}
           {booking.meetingGuide.itemsToBring.length ? (
             <div className="mt-5">
-              <h3 className="font-bold">{ja ? "持ち物" : "What to bring"}</h3>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-[0.9375rem]">{booking.meetingGuide.itemsToBring.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul>
+              <h3 className="text-heading">{ja ? "持ち物" : "What to bring"}</h3>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-meta">{booking.meetingGuide.itemsToBring.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul>
             </div>
           ) : null}
-          {booking.meetingGuide.weatherPlan ? <p className="mt-5 whitespace-pre-line text-[0.9375rem] [overflow-wrap:anywhere]"><span className="font-bold">{ja ? "雨天時の対応：" : "Weather plan: "}</span>{booking.meetingGuide.weatherPlan}</p> : null}
+          {booking.meetingGuide.weatherPlan ? <p className="mt-5 whitespace-pre-line [overflow-wrap:anywhere] text-meta"><span className="text-body">{ja ? "雨天時の対応：" : "Weather plan: "}</span>{booking.meetingGuide.weatherPlan}</p> : null}
         </section>
       ) : null}
 
       <section aria-labelledby="booking-messages" className="mt-10 border-t border-line pt-6">
-        <h2 id="booking-messages" className="font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">
+        <h2 id="booking-messages" className="font-sans text-muted uppercase text-section">
           {officeContact ? (ja ? "NIHO事務局とのメッセージ" : "Messages with NIHO support") : (ja ? "ホストとのメッセージ" : "Messages with your host")}
         </h2>
         {officeContact ? (
-          <p className="mt-3 text-[0.9375rem] text-ink-soft">
+          <p className="mt-3 text-muted text-meta">
             {ja ? "このご予約の連絡はNIHO事務局が承ります。日付変更のご希望も、このメッセージでご相談ください。" : "NIHO support handles this booking. To request a different date, write to us in this thread."}
           </p>
         ) : null}
@@ -247,16 +247,16 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
       </section>
       {changeable && !officeContact && booking.status === "CONFIRMED" && !booking.experienceEnded ? (
         <section aria-labelledby="booking-date-change" className="mt-8">
-          <h2 id="booking-date-change" className="font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">{ja ? "日付の変更" : "Change date"}</h2>
-          <p className="mt-3 text-[0.9375rem] text-ink-soft">{ja ? "同じ体験の別の日付に、同じ人数・同じ料金で変更できます。" : "You can move this booking to another date of the same experience, for the same group and price."}</p>
+          <h2 id="booking-date-change" className="font-sans text-muted uppercase text-section">{ja ? "日付の変更" : "Change date"}</h2>
+          <p className="mt-3 text-muted text-meta">{ja ? "同じ体験の別の日付に、同じ人数・同じ料金で変更できます。" : "You can move this booking to another date of the same experience, for the same group and price."}</p>
           <BookingChange publicBookingId={booking.publicBookingId} timeZone={booking.timeZone} locale={locale} />
         </section>
       ) : null}
       <CancelSection booking={booking} locale={locale} requestsToHost={independentRequestsToHost && booking.bookingContact === "INDEPENDENT"} />
 
       <section aria-labelledby="booking-device" className="mt-10 border-t border-line pt-6">
-        <h2 id="booking-device" className="font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">{ja ? "この端末について" : "This device"}</h2>
-        <p className="mt-3 mb-4 text-[0.9375rem] text-ink-soft">
+        <h2 id="booking-device" className="font-sans text-muted uppercase text-section">{ja ? "この端末について" : "This device"}</h2>
+        <p className="mt-3 mb-4 text-muted text-meta">
           {ja
             ? "このご予約は、体験の30日後まで、または30日間アクセスがないまで、このブラウザーで開いたままになります。共有の端末では、使い終わったらログアウトしてください。新しいリンクはいつでも請求できます。"
             : <>This booking stays open in this browser until 30 days after the experience, or until 30 days pass without a visit. On a shared device, sign out when you&apos;re done; you can ask for a new link any time.</>}
@@ -275,14 +275,14 @@ export function BookingNotOpen({ locale = "en" }: { locale?: Locale }) {
   const ja = locale === "ja";
   return (
     <div className="container-page max-w-2xl py-12" lang={ja ? "ja" : undefined}>
-      <p className="hand text-[1.75rem]">{ja ? "ご予約" : "your booking"}</p>
-      <h1 className="mt-1 text-3xl">{ja ? "ご予約は、メールのリンクから開いてください" : "Open this booking from your email"}</h1>
-      <p className="mt-3 text-ink-soft">
+      <p className="hand">{ja ? "ご予約" : "your booking"}</p>
+      <h1 className="mt-1 text-title">{ja ? "ご予約は、メールのリンクから開いてください" : "Open this booking from your email"}</h1>
+      <p className="mt-3 text-muted">
         {ja
           ? "確認メールの「ご予約を確認する」のリンクをお使いください。リンクは1回だけ使えます。使用済みや期限切れの場合は、新しいリンクをメールでお送りします。"
           : <>Use the &ldquo;View your booking&rdquo; link in your confirmation email. Each link works once; if yours has been used or is too old, we can email you a new one.</>}
       </p>
-      <h2 className="mt-8 font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">{ja ? "新しいリンクを送る" : "Send me a new link"}</h2>
+      <h2 className="mt-8 font-sans text-muted uppercase text-section">{ja ? "新しいリンクを送る" : "Send me a new link"}</h2>
       <FindBookingForm submitLabel={ja ? "新しいリンクを送る" : "Send me a new link"} locale={locale} />
     </div>
   );
@@ -293,9 +293,9 @@ export function BookingUnavailable({ locale = "en" }: { locale?: Locale }) {
   const ja = locale === "ja";
   return (
     <div className="container-page max-w-2xl py-12" lang={ja ? "ja" : undefined}>
-      <p className="hand text-[1.75rem]">{ja ? "うまくいきませんでした" : "something went wrong"}</p>
-      <h1 className="mt-1 text-3xl">{ja ? "ご予約を開けませんでした" : <>We couldn&apos;t open your booking</>}</h1>
-      <p className="mt-3 text-ink-soft">{ja ? "しばらくしてから、もう一度お試しください。このページを再読み込みするだけで構いません。" : "Please try again in a moment. Reloading this page is enough."}</p>
+      <p className="hand">{ja ? "うまくいきませんでした" : "something went wrong"}</p>
+      <h1 className="mt-1 text-title">{ja ? "ご予約を開けませんでした" : <>We couldn&apos;t open your booking</>}</h1>
+      <p className="mt-3 text-muted">{ja ? "しばらくしてから、もう一度お試しください。このページを再読み込みするだけで構いません。" : "Please try again in a moment. Reloading this page is enough."}</p>
     </div>
   );
 }

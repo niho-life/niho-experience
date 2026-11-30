@@ -59,7 +59,7 @@ export function HomePageView({ locale, copy, cards, search, rest, journal, peopl
     finder: <HomeSearchBar locale={locale} cards={cards.map((card) => ({ slug: card.slug, offers: card.offers }))} {...search} />,
     afterHero: <CategoryTabs variant="home" locale={locale} categories={categories} />,
     hideHostInvite: true,
-    hostBandExtraAction: <p className="text-sm text-ink-soft">{text.registeredHost} <LocalizedLink href={hostLogin.href} className="font-bold underline underline-offset-4">{hostLogin.label}</LocalizedLink></p>,
+    hostBandExtraAction: <p className="text-muted text-meta">{text.registeredHost} <LocalizedLink href={hostLogin.href} className="underline underline-offset-4 text-body">{hostLogin.label}</LocalizedLink></p>,
     themes: [],
     cardsEyebrow: shown.length ? text.cardsEyebrow : undefined,
     cardsTitle: text.cardsTitle,
@@ -70,9 +70,9 @@ export function HomePageView({ locale, copy, cards, search, rest, journal, peopl
       {groups && groupCard ? <div className="container-page mt-14 grid gap-4 md:grid-cols-2 lg:mt-[88px]">
         <HomeLivingRoom {...text.livingRoom} card />
         <section aria-labelledby="home-group-heading" className="flex flex-col justify-end rounded-[22px] bg-leaf-pale p-6 sm:p-8">
-          <p className="hand text-[1.75rem]">{groupCard.hand}</p>
-          <h2 id="home-group-heading" className="mt-1 text-[1.75rem] leading-tight sm:text-[2rem]">{groupCard.title}</h2>
-          <p className="mt-3 max-w-[28rem] text-ink-soft">{groupCard.body}</p>
+          <p className="hand">{groupCard.hand}</p>
+          <h2 id="home-group-heading" className="mt-1 text-section">{groupCard.title}</h2>
+          <p className="mt-3 max-w-[28rem] text-muted">{groupCard.body}</p>
           <ul className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-3">
             {groups.links.map((link) => <li key={link.href}><ButtonLink href={link.href} variant="secondary">{link.label}</ButtonLink></li>)}
           </ul>

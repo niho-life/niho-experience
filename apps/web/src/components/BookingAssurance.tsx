@@ -28,12 +28,12 @@ export function BookingAssurance({ locale = "en" }: { locale?: "en" | "ja" }) {
   return (
     <section className="container-page pt-10 lg:pt-12" aria-label={text.label}>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line pt-6">
-        <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold text-ink-soft">
+        <ul className="flex flex-wrap gap-x-6 gap-y-2 text-muted text-meta">
           {text.items.map((item) => (
             <li key={item.text} className="flex items-center gap-1.5"><HandIcon name={item.icon} className="size-[22px]" />{item.text}</li>
           ))}
         </ul>
-        <Link href={text.help.href} className="link-leaf w-full text-sm md:ml-auto md:w-auto">{text.help.label}</Link>
+        <Link href={text.help.href} className="link-leaf w-full md:ml-auto md:w-auto text-action-sm">{text.help.label}</Link>
       </div>
     </section>
   );

@@ -45,7 +45,7 @@ describe("HomePageView（#658）：日英で1つの部品", () => {
 
   it("日本語：見出し・ボタン・帯が日本語。カードは ExperienceCardV1 で、次の開催日の枠がある", () => {
     const html = ja(cards, slots);
-    expect(html).toMatch(/<h1 class="text-\[2\.375rem\][^"]*">鎌倉の人に、<br\/>会いにいく。<span class="hand mt-1 block[^"]*text-leaf[^"]*">meet the town<\/span><\/h1>/);
+    expect(html).toMatch(/<h1 class="[^"]*text-display[^"]*">鎌倉の人に、<br\/>会いにいく。<span class="hand mt-1 block[^"]*text-leaf[^"]*">meet the town<\/span><\/h1>/);
     expect(html).toContain("書家と筆をとる。寺で坐る。");
     // The hero button is gone: the search bar (a real GET form to the list) overlaps the hero instead (#698).
     expect(html).toContain('role="search"');

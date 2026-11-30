@@ -87,8 +87,8 @@ export declare function BookingBarV1({ total, line, action, stack, aside, classN
     aside?: boolean;
     className?: string;
 }): import("react").JSX.Element;
-export declare const BOOKING_FIELD_LABEL_CLASS_V1 = "mt-3.5 block text-[0.90625rem] font-extrabold";
-export declare const BOOKING_FIELD_INPUT_CLASS_V1 = "mt-1.5 block min-h-[50px] w-full rounded-[14px] border border-line-strong bg-white px-3.5 py-3 text-base leading-snug font-normal text-ink focus-visible:border-transparent focus-visible:outline-offset-1 aria-[invalid=true]:border-danger";
+export declare const BOOKING_FIELD_LABEL_CLASS_V1 = "mt-3.5 block text-label";
+export declare const BOOKING_FIELD_INPUT_CLASS_V1 = "mt-1.5 block min-h-[50px] w-full rounded-[14px] border border-line-strong bg-white px-3.5 py-3 text-ink focus-visible:border-transparent focus-visible:outline-offset-1 aria-[invalid=true]:border-danger text-body";
 export type ExperienceCardModelV1 = Readonly<{
     slug: string;
     href: string;

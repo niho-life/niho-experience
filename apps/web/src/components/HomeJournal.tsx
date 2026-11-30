@@ -21,7 +21,7 @@ function Thumb({ item, sizes, className, locale }: { item: HomeJournalItem; size
       {item.image ? (
         <NextImage src={item.image.src} alt="" fill unoptimized sizes={sizes} className="object-cover transition-transform duration-500 group-hover:scale-[1.04]" />
       ) : (
-        <span aria-hidden className="absolute inset-0 grid place-items-center px-3 text-center font-hand text-[1.625rem] leading-none text-moss">{item.topic?.label ?? (locale === "ja" ? "鎌倉" : "Kamakura")}</span>
+        <span aria-hidden className="absolute inset-0 grid place-items-center px-3 text-center font-hand text-moss">{item.topic?.label ?? (locale === "ja" ? "鎌倉" : "Kamakura")}</span>
       )}
     </div>
   );
@@ -29,13 +29,13 @@ function Thumb({ item, sizes, className, locale }: { item: HomeJournalItem; size
 
 function Label({ item, locale }: { item: HomeJournalItem; locale: SiteLocale }) {
   const parts = [item.topic?.label, item.badge ? guideText(locale).draft : null].filter(Boolean);
-  return parts.length ? <p className="text-[0.8125rem] font-extrabold tracking-[0.04em] text-moss uppercase">{parts.join(" · ")}</p> : null;
+  return parts.length ? <p className="text-moss uppercase text-caption">{parts.join(" · ")}</p> : null;
 }
 
 function Meta({ item, locale }: { item: HomeJournalItem; locale: SiteLocale }) {
   const text = guideText(locale);
   return (
-    <p className="mt-2 text-sm text-muted">
+    <p className="mt-2 text-muted text-meta">
       {text.readTime(item.readMinutes)} · {item.dateKind === "Checked" ? text.checked : text.updated} <time dateTime={item.dateTime}>{item.dateLabel}</time>
     </p>
   );
@@ -51,11 +51,11 @@ function Feature({ item, alone, locale }: { item: HomeJournalItem; alone: boolea
   const href = `${locale === "ja" ? "/ja" : ""}/guides/${item.slug}`;
   if (!item.image) return (
     <Link href={href} className="group flex h-full flex-col justify-end rounded-[var(--radius-card)] bg-sand max-lg:p-6 lg:min-h-[22rem] lg:p-10">
-      {item.topic ? <p aria-hidden className="font-hand text-[2.25rem] leading-none text-moss">{item.topic.label}</p> : null}
+      {item.topic ? <p aria-hidden className="font-hand text-moss">{item.topic.label}</p> : null}
       <div className="mt-6 max-w-[40rem]">
-        {item.topic ? (item.badge ? <p className="text-[0.8125rem] font-extrabold tracking-[0.04em] text-moss uppercase">{guideText(locale).draft}</p> : null) : <Label item={item} locale={locale} />}
-        <h3 className={`mt-1.5 max-lg:text-[1.75rem] lg:text-[2.5rem] ${titleHover}`}>{item.title}</h3>
-        <p className="mt-3 text-ink-soft">{item.description}</p>
+        {item.topic ? (item.badge ? <p className="text-moss uppercase text-caption">{guideText(locale).draft}</p> : null) : <Label item={item} locale={locale} />}
+        <h3 className={`mt-1.5 ${titleHover} text-heading`}>{item.title}</h3>
+        <p className="mt-3 text-muted">{item.description}</p>
         <Meta item={item} locale={locale} />
       </div>
     </Link>
@@ -65,8 +65,8 @@ function Feature({ item, alone, locale }: { item: HomeJournalItem; alone: boolea
       <Thumb item={item} sizes={alone ? "(min-width: 64rem) 640px, 100vw" : "(min-width: 64rem) 700px, 100vw"} className="aspect-[16/10] rounded-[var(--radius-card)]" locale={locale} />
       <div className="min-w-0">
         <Label item={item} locale={locale} />
-        <h3 className={`mt-1.5 max-lg:text-[1.625rem] lg:text-[2.125rem] ${titleHover}`}>{item.title}</h3>
-        <p className="mt-2.5 line-clamp-3 text-ink-soft">{item.description}</p>
+        <h3 className={`mt-1.5 ${titleHover} text-heading`}>{item.title}</h3>
+        <p className="mt-2.5 line-clamp-3 text-muted">{item.description}</p>
         <Meta item={item} locale={locale} />
       </div>
     </Link>
@@ -81,8 +81,8 @@ function Row({ item, locale }: { item: HomeJournalItem; locale: SiteLocale }) {
       <Thumb item={item} sizes="150px" className="aspect-square rounded-2xl" locale={locale} />
       <div className="min-w-0">
         <Label item={item} locale={locale} />
-        <h3 className={`mt-1 text-[1.125rem] leading-snug ${titleHover}`}>{item.title}</h3>
-        <p className="mt-1.5 line-clamp-2 text-[0.9375rem] text-ink-soft max-lg:hidden">{item.description}</p>
+        <h3 className={`mt-1 ${titleHover} text-heading`}>{item.title}</h3>
+        <p className="mt-1.5 line-clamp-2 text-muted max-lg:hidden text-meta">{item.description}</p>
         <Meta item={item} locale={locale} />
       </div>
     </Link>
@@ -97,8 +97,8 @@ function Tile({ item, locale }: { item: HomeJournalItem; locale: SiteLocale }) {
       <Thumb item={item} sizes="(min-width: 64rem) 380px, (min-width: 40rem) 50vw, 104px" className="rounded-2xl max-sm:aspect-square sm:aspect-[3/2]" locale={locale} />
       <div className="min-w-0">
         <Label item={item} locale={locale} />
-        <h3 className={`mt-1 leading-snug max-sm:text-[1.0625rem] sm:text-[1.25rem] ${titleHover}`}>{item.title}</h3>
-        <p className="mt-1.5 line-clamp-2 text-[0.9375rem] text-ink-soft max-sm:hidden">{item.description}</p>
+        <h3 className={`mt-1 ${titleHover} text-heading`}>{item.title}</h3>
+        <p className="mt-1.5 line-clamp-2 text-muted max-sm:hidden text-meta">{item.description}</p>
         <Meta item={item} locale={locale} />
       </div>
     </Link>
@@ -125,17 +125,17 @@ export function HomeJournal({ journal, allHref, moreClassName, locale = "en" }: 
       <div className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
           <p className="eyebrow">{text.homeEyebrow}</p>
-          <h2 id="home-guides-heading" className="mt-1 max-lg:text-[2rem] lg:text-[2.75rem]">{text.homeTitle}</h2>
-          <p className="mt-2 max-w-[40rem] text-ink-soft">{text.homeDescription}</p>
+          <h2 id="home-guides-heading" className="mt-1 text-section">{text.homeTitle}</h2>
+          <p className="mt-2 max-w-[40rem] text-muted">{text.homeDescription}</p>
         </div>
-        {allHref ? <Link href={allHref} className="link-leaf shrink-0 text-sm">{text.seeAll}</Link> : null}
+        {allHref ? <Link href={allHref} className="link-leaf shrink-0 text-action-sm">{text.seeAll}</Link> : null}
       </div>
       {topics.length > 1 ? (
         <div role="group" aria-label={text.filterLabel} className="scrollbar-none mb-7 flex gap-2 overflow-x-auto max-sm:-mx-5 max-sm:px-5">
           {[{ key: null, label: text.all }, ...topics].map((entry) => {
             const on = topic === entry.key;
             return (
-              <button key={entry.key ?? "all"} type="button" aria-pressed={on} onClick={() => setTopic(entry.key)} className={`shrink-0 rounded-full border-[1.5px] px-4 py-2 text-[0.9375rem] font-extrabold whitespace-nowrap ${on ? "border-ink bg-ink text-white" : "border-line-strong bg-white text-ink-soft hover:border-ink"}`}>
+            <button key={entry.key ?? "all"} type="button" aria-pressed={on} onClick={() => setTopic(entry.key)} className={`shrink-0 rounded-full border-[1.5px] px-4 py-2 text-action whitespace-nowrap ${on ? "border-ink bg-ink text-white" : "border-line-strong bg-white text-muted hover:border-ink"}`}>
                 {entry.label}
               </button>
             );

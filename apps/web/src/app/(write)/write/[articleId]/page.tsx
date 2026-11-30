@@ -70,7 +70,7 @@ export default async function WriteArticlePage({ params }: { readonly params: Pr
   if (!access.ok) return <main id="main" className="write-state"><h1>記事を編集</h1><p>{access.reason === "forbidden" ? "現在の記事ライター権限、またはこの記事を編集できるホストのオーナー権限がありません。保存済み下書きは残っています。" : access.reason === "preparing" ? "記事機能を準備中です。公開サイトの切替完了後に利用できます。" : "記事の権限を確認できません。保存済み下書きは残っています。時間をおいてお試しください。"}</p><Link href="/host">ホスト画面へ戻る</Link></main>;
   const loaded = await readArticle(access, articleId);
   if (!loaded.ok && loaded.status === 404) notFound();
-  if (!loaded.ok) return <main id="main" className="mx-auto max-w-3xl px-4 py-12"><h1 className="text-2xl">記事を編集</h1><p className="mt-4">記事を読み込めません。</p></main>;
+  if (!loaded.ok) return <main id="main" className="mx-auto max-w-3xl px-4 py-12"><h1 className="text-title">記事を編集</h1><p className="mt-4">記事を読み込めません。</p></main>;
   let initialDocument = null;
   try { initialDocument = markdownToWriteDocument(loaded.article.content.markdown); }
   catch (error) { if (!(error instanceof UnsupportedWriteContentError)) throw error; }

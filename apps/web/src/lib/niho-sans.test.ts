@@ -91,7 +91,7 @@ const stylesheetLiterals = () => {
 
 const typographyAllowlist = JSON.parse(read("./typography-directives.allowlist.json")) as {
   exceptions: Array<{ path: string; marker: string; reason: string }>;
-  reasons: Record<string, string>;
+  reasons: { globalsExceptions: string };
   source: Record<string, Record<string, number>>;
   stylesheets: Record<string, Record<string, number>>;
 };
@@ -249,13 +249,15 @@ describe("日本語の画面の書体（NIHO Sans）", () => {
     for (const [name, weight] of Object.entries(enWeights)) expect(declaration(english, `--weight-${name}`), `en ${name}`).toBe(String(weight));
   });
 
-  it("役割クラスに置き換えるまで、既存の文字指定だけを理由付き許可リストで固定する", () => {
-    expect(typographyAllowlist.reasons.legacySource).toContain("#827");
-    expect(typographyAllowlist.reasons.legacyStylesheets).toContain("#827");
+  it("役割で表現できない文字指定だけを理由付き許可リストで固定する", () => {
     expect(typographyAllowlist.reasons.globalsExceptions).toContain("手書き");
     expect(typographyAllowlist.reasons.globalsExceptions).toContain("#765");
     expect(sourceLiterals()).toEqual(typographyAllowlist.source);
     expect(stylesheetLiterals()).toEqual(typographyAllowlist.stylesheets);
+    const exceptionPaths = new Set(typographyAllowlist.exceptions.map(({ path }) => path));
+    for (const path of [...Object.keys(typographyAllowlist.source), ...Object.keys(typographyAllowlist.stylesheets)]) {
+      expect(exceptionPaths.has(path), `${path} に対応する理由付き例外`).toBe(true);
+    }
     for (const exception of typographyAllowlist.exceptions) {
       expect(exception.reason.length, exception.path).toBeGreaterThan(12);
       expect(readFileSync(resolve(repositoryRoot, exception.path), "utf8"), exception.path).toContain(exception.marker);

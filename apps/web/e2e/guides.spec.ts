@@ -162,6 +162,10 @@ test.describe("a guide draft in the mock preview", () => {
     await page.goto(draft);
     const main = page.getByRole("main");
     await expect(main.getByRole("heading", { level: 1 })).toHaveText(draftTitle);
+    const paragraph = main.locator("p").filter({ hasText: "A wet afternoon is a good time for a craft studio" });
+    await expect(paragraph).toHaveCSS("font-size", "16px");
+    await expect(paragraph).toHaveCSS("font-weight", "400");
+    await expect(paragraph).toHaveCSS("line-height", "24px");
 
     const figure = main.locator("figure").filter({ has: page.locator("figcaption") });
     await expect(figure.getByRole("img", { name: "Illustration of a long dinner table set for guests" })).toHaveAttribute("src", "/placeholders/dinner.svg");

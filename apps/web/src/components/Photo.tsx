@@ -29,7 +29,7 @@ export function Photo({
       {image ? (
         <NextImage src={image.url} alt={alt} fill sizes={sizes} priority={priority} unoptimized className={`object-cover ${imgClassName}`} />
       ) : alt ? (
-        <span className="flex h-full items-center justify-center text-sm text-muted" role="img" aria-label={alt}>
+        <span className="flex h-full items-center justify-center text-muted text-meta" role="img" aria-label={alt}>
           Image coming soon
         </span>
       ) : null}

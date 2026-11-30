@@ -29,14 +29,14 @@ export const BOOKINGS_CONTACT_QUESTION = {
 export function HelpFaq({ questions = HELP_QUESTIONS, eyebrow = "good to know", title = "Common questions" }: { questions?: readonly HelpQuestion[]; eyebrow?: string; title?: string } = {}) {
   return <section aria-labelledby="help-faq" className="container-page max-w-2xl pb-12 sm:pb-20">
     <p className="eyebrow">{eyebrow}</p>
-    <h2 id="help-faq" className="mt-2 text-2xl sm:text-3xl">{title}</h2>
+    <h2 id="help-faq" className="mt-2 text-section">{title}</h2>
     <div className="mt-4 border-t border-line">
       {questions.map(({ question, answer }) => <details key={question} className="group border-b border-line">
-        <summary className="flex min-h-[3.75rem] cursor-pointer list-none items-center justify-between gap-4 py-3 font-bold [&::-webkit-details-marker]:hidden">
+        <summary className="flex min-h-[3.75rem] cursor-pointer list-none items-center justify-between gap-4 py-3 [&::-webkit-details-marker]:hidden text-body">
           <span>{question}</span>
           <svg className="ico size-5 shrink-0 transition-transform group-open:rotate-180" viewBox="0 0 24 24" aria-hidden><path d="M7 10l5 5 5-5" /></svg>
         </summary>
-        <p className="pb-5 text-ink-soft">{answer}</p>
+        <p className="pb-5 text-muted">{answer}</p>
       </details>)}
     </div>
   </section>;

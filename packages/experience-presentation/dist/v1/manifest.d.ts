@@ -17,7 +17,7 @@ export declare const PRESENTATION_MANIFEST_V1: Readonly<{
     };
     readonly style: {
         readonly id: "niho-experience-presentation/v1/scoped-css";
-        readonly sha256: "3fe7fa6a9bd8a76ede1c0d3e10eec4288ba5f8670f65b6ec3c83b29895a4a283";
+        readonly sha256: "9514e1133fbb5cfa08cb87012ef3cccacb67ac59aac0c3521ecc8d8134edb82c";
         readonly fonts: {
             readonly "nunito-latin-wght-normal.woff2": "ba344451eab25b217a165363b1982048a5e5830a0daf36577973955a04cac793";
             readonly "nunito-latin-ext-wght-normal.woff2": "2c8d792869818ecb253a46bc3c63c7013df7aac2f69291c3c85e5cdc94160960";

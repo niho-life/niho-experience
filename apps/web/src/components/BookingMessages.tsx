@@ -73,7 +73,7 @@ function MessageList({ messages, hostDisplayName, timeZone, ja }: { messages: re
               <span className="sr-only">{sender}:</span>
               <p className="whitespace-pre-wrap">{message.body}</p>
             </div>
-            <p className="mt-1 px-1 text-xs text-muted">
+            <p className="mt-1 px-1 text-muted text-caption">
               {sender} · <time dateTime={message.atUtc}>{ja ? zonedMomentJa(Date.parse(message.atUtc), timeZone) : zonedMoment(Date.parse(message.atUtc), timeZone)}</time>
               {"sentHere" in message ? (ja ? " · 送信済み" : " · Sent") : null}
             </p>
@@ -113,7 +113,7 @@ export function BookingMessages({ publicBookingId, hostDisplayName, timeZone, co
 
   if (!conversation) {
     return (
-      <p role="alert" className="mt-3 text-[0.9375rem] text-ink-soft">
+      <p role="alert" className="mt-3 text-muted text-meta">
         {ja ? `${hostDisplayName}とのメッセージを読み込めませんでした。このページを再読み込みすると、もう一度試せます。` : <>We couldn&apos;t load your messages with {hostDisplayName}. Reloading this page is enough to try again.</>}
       </p>
     );
@@ -155,11 +155,11 @@ export function BookingMessages({ publicBookingId, hostDisplayName, timeZone, co
       {messages.length ? (
         <MessageList messages={messages} hostDisplayName={hostDisplayName} timeZone={timeZone} ja={ja} />
       ) : (
-        <p className="mt-3 text-[0.9375rem] text-ink-soft">
+        <p className="mt-3 text-muted text-meta">
           {open ? (ja ? `まだメッセージはありません。このご予約について${hostDisplayName}に書けます。返信は、このページとメールでお知らせします。` : `No messages yet. Write to ${hostDisplayName} about this booking: they'll answer here and by email.`) : (ja ? "このご予約についてのメッセージはありません。" : "No messages were sent about this booking.")}
         </p>
       )}
-      <p role="status" className="mt-3 text-[0.9375rem] font-bold text-moss empty:hidden">{status}</p>
+      <p role="status" className="mt-3 text-moss empty:hidden text-meta">{status}</p>
       {problem ? (
         <div ref={alertBox} tabIndex={-1} role="alert" className="mt-4 outline-none">
           <Notice tone={problem.tone} title={problem.title}>{problem.body}</Notice>
@@ -169,10 +169,10 @@ export function BookingMessages({ publicBookingId, hostDisplayName, timeZone, co
         <form onSubmit={(event) => void submit(event)} noValidate className="mt-6">
           {quickReplies.length ? (
             <fieldset className="mb-4">
-              <legend className="mb-2 text-sm font-bold text-ink-soft">{ja ? "かんたんメッセージ" : "Quick message"}</legend>
+              <legend className="mb-2 text-muted text-label">{ja ? "かんたんメッセージ" : "Quick message"}</legend>
               <div className="flex flex-wrap gap-2">
                 {quickReplies.map((reply) => (
-                  <button key={reply.label} type="button" disabled={sending} onClick={() => { setMessage(reply.message); setProblem(null); }} className={buttonClass("secondary", "text-sm")}>
+                  <button key={reply.label} type="button" disabled={sending} onClick={() => { setMessage(reply.message); setProblem(null); }} className={buttonClass("secondary", "text-action-sm")}>
                     {reply.label}
                   </button>
                 ))}
@@ -192,7 +192,7 @@ export function BookingMessages({ publicBookingId, hostDisplayName, timeZone, co
               className={`${BOOKING_FIELD_INPUT_CLASS_V1} min-h-[110px] resize-y`}
             />
           </label>
-          <p className="mt-3.5 flex items-start gap-2.5 text-[0.875rem] text-ink-soft">
+          <p className="mt-3.5 flex items-start gap-2.5 text-muted text-meta">
             <HandIcon name="chat" className="size-6 shrink-0 text-moss" />
             <span>
               {ja ? `${hostDisplayName}にすぐ届きます。返信は、このページとメールでお知らせします。時刻は${zoneNameJa(timeZone)}です。` : `${hostDisplayName} gets your message right away. Their answer comes here and to your email. Times are ${zoneName(timeZone)}.`}
@@ -204,7 +204,7 @@ export function BookingMessages({ publicBookingId, hostDisplayName, timeZone, co
           </button>
         </form>
       ) : (
-        <p className="mt-4 text-[0.9375rem] text-ink-soft">
+        <p className="mt-4 text-muted text-action-sm">
           {ja ? "このご予約では、メッセージを送れなくなりました。ご不明な点は、確認メールに返信してください。NIHO事務局が日本語でご案内します。" : "This booking no longer takes messages. Questions? Reply to your confirmation email and NIHO support will help."}
         </p>
       )}

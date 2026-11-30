@@ -89,8 +89,8 @@ export default async function ExperiencesPage({ searchParams }: { searchParams: 
   const readings = guideCatalogResult.guides.length ? (
     <section className="container-page pt-16 lg:pt-[88px]" aria-labelledby="catalogue-guides-heading">
       <div className="mb-5 flex items-end justify-between gap-4">
-        <div><p className="eyebrow">plan your day</p><h2 id="catalogue-guides-heading" className="mt-1 text-[2rem] lg:text-[2.75rem]">From the Journal</h2></div>
-        <Link href="/guides" className="link-leaf shrink-0 text-sm">See all</Link>
+        <div><p className="eyebrow">plan your day</p><h2 id="catalogue-guides-heading" className="mt-1 text-section">From the Journal</h2></div>
+        <Link href="/guides" className="link-leaf shrink-0 text-action-sm">See all</Link>
       </div>
       <GuideTeasers guides={guideCatalogResult.guides.slice(0, 3)} draftSlugs={guideCatalogResult.draftSlugs} columns="three" descriptions={false} />
     </section>

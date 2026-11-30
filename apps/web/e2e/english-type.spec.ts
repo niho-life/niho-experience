@@ -68,7 +68,7 @@ test("the English header fits at 360px with the full NIHO Travel wordmark", asyn
     link.href = "/ja";
     link.lang = "ja";
     link.setAttribute("aria-label", "日本語");
-    link.className = "inline-flex min-h-9 shrink-0 items-center rounded-full border border-line-strong px-2.5 py-1 text-[0.8125rem] font-extrabold whitespace-nowrap hover:bg-sand";
+    link.className = "inline-flex min-h-9 shrink-0 items-center rounded-full border border-line-strong px-2.5 py-1 text-action-sm whitespace-nowrap hover:bg-sand";
     link.textContent = "日本語";
     element.replaceChildren(link);
   });
@@ -120,30 +120,30 @@ test("the Japanese experience title is softened and keeps コミュニティデ�
   expect(lines.phraseLines).toBe(1);
 });
 
-test("Japanese weights apply to the public components and English preview keeps its weights", async ({ page }) => {
+test("role weights apply to Japanese public components and English preview keeps its weights", async ({ page }) => {
   await page.goto("/experiences");
   await page.evaluate(() => {
     document.documentElement.lang = "ja";
     document.body.innerHTML = `
       <section class="nexp-v1" id="ja-weights">
-        <h1>体験の編集</h1><h3 class="font-semibold">体験名</h3>
-        <button class="font-bold">編集</button><button class="font-extrabold">保存</button>
-        <p class="font-black">返信待ち</p><p class="font-semibold"><strong>確認する</strong></p>
+        <h1 class="text-title">体験の編集</h1><h3 class="text-heading font-strong">体験名</h3>
+        <button class="text-action">編集</button><button class="text-action">保存</button>
+        <p class="font-strong">返信待ち</p><p class="text-body"><strong>確認する</strong></p>
         <a class="link-leaf" href="#ja">体験を見る</a>
       </section>
       <div lang="en"><section class="nexp-v1" id="en-weights">
-        <h1>Experience</h1><h3 class="font-extrabold">Included</h3>
-        <button class="font-bold">Edit</button><button class="font-extrabold">Save</button>
-        <p class="font-black">Awaiting reply <span lang="ja" class="font-bold">ホスト</span></p>
+        <h1 class="text-title">Experience</h1><h3 class="text-heading font-strong">Included</h3>
+        <button class="text-action">Edit</button><button class="text-action">Save</button>
+        <p class="font-strong">Awaiting reply <span lang="ja" class="text-label">ホスト</span></p>
         <a class="link-leaf" href="#en">View experience</a>
       </section></div>`;
   });
   for (const [id, weights] of [
-    ["ja-weights", ["700", "600", "600", "600", "700", "600"]],
-    ["en-weights", ["400", "800", "700", "800", "900", "800"]],
+    ["ja-weights", ["700", "700", "600", "600", "700", "600"]],
+    ["en-weights", ["400", "800", "800", "800", "800", "800"]],
   ] as const) {
     const section = page.locator(`#${id}`);
-    for (const [index, selector] of ["h1", "h3", "button.font-bold", "button.font-extrabold", "p.font-black", "a"].entries()) {
+    for (const [index, selector] of ["h1", "h3", "button:first-of-type", "button:last-of-type", "p.font-strong", "a"].entries()) {
       await expect(section.locator(selector)).toHaveCSS("font-weight", weights[index]!);
     }
   }

@@ -57,23 +57,23 @@ export function CardDates({ slug, scheduleLabel, source }: { slug: string; sched
     <div className="mt-3 h-7 overflow-hidden">
       {keys.length ? (
         <p className="flex flex-wrap items-center gap-x-1.5 gap-y-2" data-next-dates>
-          <span className="mr-0.5 text-[0.8125rem] font-extrabold text-muted">
+          <span className="mr-0.5 text-muted text-caption">
             {copy.text("availability.nextDates")}<span className="sr-only"> {copy.text("booking.nextDatesJapan")}</span>
           </span>
           {keys.map((key) => {
             const day = dayOption(key, locale);
             return (
-              <span key={key} className="rounded-full border border-line-strong px-2.5 py-0.5 text-[0.8125rem] font-bold">
+              <span key={key} className="rounded-full border border-line-strong px-2.5 py-0.5 text-caption">
                 {day.weekday} {day.day}
               </span>
             );
           })}
         </p>
       ) : scheduleLabel ? (
-        <p className="flex h-7 min-w-0 items-center gap-1.5 text-sm font-bold text-ink-soft">
+        <p className="flex h-7 min-w-0 items-center gap-1.5 text-muted text-meta">
           <HandIcon name="cal" className="size-[22px]" />
           <span className="truncate">
-            {scheduleLabel} <span className="font-normal text-muted">{copy.text("common.jst")}</span>
+            {scheduleLabel} <span className="text-muted text-body">{copy.text("common.jst")}</span>
           </span>
         </p>
       ) : null}

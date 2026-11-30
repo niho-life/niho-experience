@@ -50,7 +50,7 @@ export const JA_ABOUT_CONTENT: AboutContent = {
     body: "NIHOは、地元のホストが体験を準備し、予約を受け付けるお手伝いをします。まずは小さく、ひとつの食卓、ひとつの午後、数人のゲストから。",
     action: { href: "/ja/host", label: "ホストになるには" },
   },
-  titleClassName: "mt-1 max-w-[24ch] text-[1.875rem] leading-[1.25] [text-shadow:0_2px_18px_rgb(0_0_0/0.35)] lg:text-[3.5rem]",
-  leadClassName: "max-w-[46rem] text-[1.25rem] leading-relaxed [word-break:auto-phrase] lg:text-[1.625rem]",
-  whoTitleClassName: "mt-2 text-[1.625rem] leading-snug lg:text-[2.25rem]",
+  titleClassName: "mt-1 max-w-[24ch] [text-shadow:0_2px_18px_rgb(0_0_0/0.35)] text-display",
+  leadClassName: "max-w-[46rem] [word-break:auto-phrase] text-title",
+  whoTitleClassName: "mt-2 text-display",
 };

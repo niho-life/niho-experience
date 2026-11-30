@@ -57,15 +57,15 @@ export function AboutPage({ content = ABOUT_CONTENT_EN }: { content?: AboutConte
         <div aria-hidden className="absolute inset-0 bg-[linear-gradient(180deg,rgb(0_0_0/0)_30%,rgb(0_0_0/0.62)_100%)]" />
         <div className="absolute inset-x-0 bottom-8 z-[2] text-white lg:bottom-14">
           <div className="container-page">
-            <p className="hand text-[1.75rem] text-leaf">{content.hand}</p>
-            <h1 className={content.titleClassName ?? "mt-1 max-w-[18ch] text-[2.25rem] leading-[1.05] [text-shadow:0_2px_18px_rgb(0_0_0/0.35)] lg:text-[3.75rem]"}>{content.title}</h1>
+            <p className="hand text-leaf">{content.hand}</p>
+            <h1 className={content.titleClassName ?? "mt-1 max-w-[18ch] [text-shadow:0_2px_18px_rgb(0_0_0/0.35)] text-display"}>{content.title}</h1>
           </div>
         </div>
       </div>
     </section>
 
     <section className="container-page pt-12 lg:pt-20">
-      <p className={content.leadClassName ?? "max-w-[46rem] font-display text-[1.5rem] leading-snug lg:text-[2.125rem]"}>{content.lead}</p>
+      <p className={content.leadClassName ?? "max-w-[46rem] font-display text-display"}>{content.lead}</p>
     </section>
 
     <section className="container-page pt-12 lg:pt-20" aria-label={content.pillarsLabel}>
@@ -75,8 +75,8 @@ export function AboutPage({ content = ABOUT_CONTENT_EN }: { content?: AboutConte
             <Image src={pillar.photo.src} alt={pillar.photo.alt} sizes="(min-width: 48rem) 33vw, 100vw" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: pillar.photo.position }} />
           </div>
           <figcaption className="mt-3.5">
-            <span className="hand block text-[1.75rem] leading-none text-moss">{pillar.word}</span>
-            <span className="mt-1 block text-[1.0625rem] font-bold">{pillar.line}</span>
+            <span className="hand block text-moss">{pillar.word}</span>
+            <span className="mt-1 block text-heading">{pillar.line}</span>
           </figcaption>
         </figure>
       </li>)}</ul>
@@ -87,8 +87,8 @@ export function AboutPage({ content = ABOUT_CONTENT_EN }: { content?: AboutConte
       <ol className="grid gap-3 lg:grid-cols-3 lg:gap-4">{booking.steps.map((step) => <li key={step.title} className="flex items-start gap-4 rounded-[22px] bg-sand p-[22px]">
         <HandIcon name={step.icon} className="size-[46px]" />
         <div>
-          <b className="block text-[1.0625rem]">{step.title}</b>
-          <p className="mt-0.5 text-[0.9375rem] text-ink-soft">{step.body}</p>
+          <b className="block text-heading">{step.title}</b>
+          <p className="mt-0.5 text-muted text-meta">{step.body}</p>
         </div>
       </li>)}</ol>
       <p className="mt-6"><ButtonLink href={booking.action.href}>{booking.action.label}</ButtonLink></p>
@@ -101,17 +101,17 @@ export function AboutPage({ content = ABOUT_CONTENT_EN }: { content?: AboutConte
         </div>
         <div>
           <p className="eyebrow">{who.eyebrow}</p>
-          <h2 id="about-who" className={content.whoTitleClassName ?? "mt-2 text-[1.875rem] lg:text-[2.625rem]"}>{who.title}</h2>
-          <p className="mt-3 text-ink-soft">{who.body}</p>
-          <p className="mt-4"><Link href={who.link.href} className="link-leaf font-bold">{who.link.label}</Link></p>
+          <h2 id="about-who" className={content.whoTitleClassName ?? "mt-2 text-section"}>{who.title}</h2>
+          <p className="mt-3 text-muted">{who.body}</p>
+          <p className="mt-4"><Link href={who.link.href} className="link-leaf text-action">{who.link.label}</Link></p>
         </div>
       </div>
     </section>
 
     <section className="container-page py-16 lg:py-24" aria-labelledby="about-locals">
       <div className="rounded-[28px] bg-leaf-pale px-6 py-8 lg:px-14 lg:py-12">
-        <h2 id="about-locals" className="font-sans text-[1.25rem] font-extrabold tracking-normal">{locals.title}</h2>
-        <p className="mt-2 max-w-[40rem] text-ink-soft">{locals.body}</p>
+        <h2 id="about-locals" className="font-sans text-section">{locals.title}</h2>
+        <p className="mt-2 max-w-[40rem] text-muted">{locals.body}</p>
         <ButtonLink href={locals.action.href} variant="secondary" className="mt-5">{locals.action.label}</ButtonLink>
       </div>
     </section>
