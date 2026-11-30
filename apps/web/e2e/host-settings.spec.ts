@@ -69,7 +69,7 @@ test("設定の通常入口は役割に合う一覧で、providerId を保って
   await main.getByRole("link", { name: /^通知の種類/ }).click();
   await expect(page.getByRole("region", { name: "通知", exact: true })).toContainText("オーナーが変えられます");
   // The address is the person's own: changed in their account, not here.
-  await expect(page.getByRole("button", { name: "宛先を変える", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "通知メールを変更", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "通知", exact: true }).getByRole("link", { name: "アカウント" })).toHaveAttribute("href", "/host/account?providerId=sample-provider-studio");
   await expect(page.getByRole("switch", { name: "新しいレビュー", exact: true })).toHaveCount(0);
   await expect(main.getByRole("switch", { name: "予約なしで同時通訳を使う" })).toHaveCount(0);
@@ -301,36 +301,37 @@ test("通知: NIHO's eight notifications in its order; the three the owner may s
   await expect(notificationPanel(page).getByRole("switch", { name: "新しいレビュー" })).toBeChecked();
 });
 
-test("宛先: a new address waits for the link sent to it; 取り消す closes it; the preview sends nothing (#194)", async ({ page }) => {
+test("通知メール: a new address waits for the link sent to it; the sheet can cancel; the preview sends nothing (#194)", async ({ page }) => {
   await signIn(page);
   await page.goto("/host/account");
-  const panel = page.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "メールの宛先" });
+  const panel = page.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "通知メール" });
   const to = panel;
   const sent = recordWrites(page);
-  await panel.getByRole("button", { name: "宛先を変える" }).click();
-  const field = panel.getByRole("textbox", { name: "新しい宛先" });
+  await panel.getByRole("button", { name: "通知メールを変更" }).click();
+  const field = panel.getByRole("textbox", { name: "新しい通知メール" });
   await expect(field).toBeFocused();
   await expect(field).toHaveAttribute("type", "email");
   await field.fill("not an address");
   await panel.getByRole("button", { name: "確認のメールを送る" }).click();
   await expect(panel).toContainText("メールアドレスの形を確かめてください。");
   await expect(field).toBeFocused();
-  // やめる goes back to the button.
-  await panel.getByRole("button", { name: "やめる" }).click();
-  await expect(panel.getByRole("button", { name: "宛先を変える" })).toBeFocused();
+  // 閉じる goes back to the button.
+  await page.getByRole("dialog", { name: "通知メール" }).getByRole("button", { name: "閉じる", exact: true }).last().click();
+  await expect(panel.getByRole("button", { name: "通知メールを変更" })).toBeFocused();
 
-  await panel.getByRole("button", { name: "宛先を変える" }).click();
+  await panel.getByRole("button", { name: "通知メールを変更" }).click();
   await field.fill("desk@example.test");
   await field.press("Enter");
   await expect(to).toContainText("desk@example.test に確認のメールを送ります（プレビューでは送りません）");
   // Nothing changes until the link is opened: the sign-in's address is still the one in use.
   await expect(to).toContainText("kitchen@example.com");
-  await expect(to).toContainText("ログインで確認したメールアドレスです。");
-  await panel.getByRole("button", { name: "取り消す" }).click();
+  // Sending closes the sheet; reopen it to cancel the pending address.
+  await panel.getByRole("button", { name: "通知メールを変更" }).click();
+  await page.getByRole("dialog", { name: "通知メール" }).getByRole("button", { name: "変更を取り消す" }).click();
   await expect(to).not.toContainText("desk@example.test");
   await expect(panel.getByRole("status").filter({ hasText: "確認を取り消しました。" })).toBeVisible();
   // The sign-in's own address needs no link.
-  await panel.getByRole("button", { name: "宛先を変える" }).click();
+  await panel.getByRole("button", { name: "通知メールを変更" }).click();
   await field.fill("KITCHEN@example.com");
   await panel.getByRole("button", { name: "確認のメールを送る" }).click();
   await expect(panel.getByRole("status").filter({ hasText: "このアドレスに届いています。" })).toBeVisible();
@@ -415,15 +416,16 @@ test.describe("320px narrow phone", () => {
     await inside(calendar.getByRole("button", { name: "URL をコピー" }), "URL をコピー");
     await inside(calendar.getByRole("button", { name: "URL を作り直す" }), "URL を作り直す");
     for (const name of NOTIFICATIONS) await inside(notificationPanel(page).getByRole("switch", { name }), name);
-    // 宛先 (#194), now in あなたのアカウント: the field, its buttons and the waiting line fit too.
+    // 通知メール (#194), now in アカウント: the field, its buttons and the waiting line fit too.
     await page.goto("/host/account");
-    const notification = page.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "メールの宛先" });
-    await notification.getByRole("button", { name: "宛先を変える" }).click();
-    await inside(notification.getByRole("textbox", { name: "新しい宛先" }), "新しい宛先");
+    const notification = page.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "通知メール" });
+    await notification.getByRole("button", { name: "通知メールを変更" }).click();
+    await inside(notification.getByRole("textbox", { name: "新しい通知メール" }), "新しい通知メール");
     await inside(notification.getByRole("button", { name: "確認のメールを送る" }), "確認のメールを送る");
-    await notification.getByRole("textbox", { name: "新しい宛先" }).fill("a-long-synthetic-address-for-narrow-phones@example.test");
+    await notification.getByRole("textbox", { name: "新しい通知メール" }).fill("a-long-synthetic-address-for-narrow-phones@example.test");
     await notification.getByRole("button", { name: "確認のメールを送る" }).click();
-    await inside(notification.getByRole("button", { name: "取り消す" }), "取り消す");
+    await notification.getByRole("button", { name: "通知メールを変更" }).click();
+    await inside(notification.getByRole("button", { name: "変更を取り消す" }), "変更を取り消す");
     expect(await overflowX(page), "account (address waiting)").toBeLessThanOrEqual(0);
     await page.goto("/host/settings?section=all");
     await calendarPanel(page).getByRole("button", { name: "URL を作り直す" }).click();

@@ -3,8 +3,10 @@ import { CookieSealer } from "./cookie-seal";
 import {
   COOKIE_BYTES_LIMIT,
   decodeLoginState,
+  decodeRegistration,
   decodeSession,
   encodeLoginState,
+  encodeRegistration,
   encodeSession,
   HostSessionTooLargeError,
   accessTokenUsable,
@@ -25,6 +27,7 @@ import {
 
 const sealer = new CookieSealer(["synthetic-test-secret-0123456789abcdefghij"], "session");
 const loginSealer = new CookieSealer(["synthetic-test-secret-0123456789abcdefghij"], "login");
+const registrationSealer = new CookieSealer(["synthetic-test-secret-0123456789abcdefghij"], "host-registration");
 const NOW = Date.UTC(2026, 9, 21, 3, 0, 0);
 const MIN = 60 * 1000;
 const DAY = 24 * 60 * MIN;
@@ -115,6 +118,21 @@ describe("host session cookie", () => {
   it("keeps only https faces and trims display names", () => {
     const sealed = encodeSession(sealer, session({ iconUrl: "javascript:alert(1)", displayName: "  合成   ホスト  " }));
     expect(decodeSession(sealer, sealed, NOW)).toMatchObject({ iconUrl: null, displayName: "合成 ホスト" });
+  });
+});
+
+describe("host registration cookie", () => {
+  it("round-trips the temporary NIHO profile and unverified contact email", () => {
+    const registration = {
+      nihoUserId: "niho-user-synthetic-1",
+      authTimeMs: NOW - MIN,
+      displayName: " Aki   Takahama ",
+      iconUrl: "https://images.example.test/host.png",
+      notificationEmail: "aki@example.test",
+      expiresAt: NOW + 20 * MIN,
+    };
+    const decoded = decodeRegistration(registrationSealer, encodeRegistration(registrationSealer, registration), NOW);
+    expect(decoded).toEqual({ ...registration, displayName: "Aki Takahama" });
   });
 });
 

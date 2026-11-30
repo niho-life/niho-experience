@@ -201,7 +201,7 @@ function ThreadDetails({ thread, experience, viewer, supportHref, linkProviderId
         </div>
       ) : null}
       {thread.booking?.closed ? <div className="mt-5 rounded-xl bg-sand p-3 text-[0.8125rem] leading-normal"><b className="block text-ink">この会話は終了しました</b><span className="text-muted">{BOOKING_THREAD_CLOSED_TEXT}</span></div> : null}
-      {supportHref ? <a href={supportHref} className="mt-5 inline-flex min-h-10 items-center gap-1 font-extrabold text-ink-soft underline decoration-line-strong underline-offset-4">NIHO に相談する<HostIcon name="external" className="size-4" /></a> : null}
+      {supportHref ? <a href={supportHref} className="mt-5 inline-flex min-h-10 items-center gap-1 font-extrabold text-ink-soft underline decoration-line-strong underline-offset-4">NIHO に問い合わせ<HostIcon name="external" className="size-4" /></a> : null}
     </div>
   );
 }

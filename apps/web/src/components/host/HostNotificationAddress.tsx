@@ -4,6 +4,7 @@ import { useId, useRef, useState, useTransition, type FormEvent } from "react";
 import { cancelNotificationAddress, requestNotificationAddress, restoreLoginNotificationAddress } from "@/host/actions";
 import { NOTIFICATION_ADDRESS_TEXT, notificationAddressInput, notificationAddressSourceText, type HostNotificationAddressView } from "@/host/notification-address";
 import type { HostNotice } from "@/host/payout";
+import { HostCalendarDialog } from "./HostCalendarDialog";
 import { DISABLED } from "./editor-parts";
 import { INPUT, NARROW } from "./fields";
 import { consoleButtonClass } from "./host-ui";
@@ -43,8 +44,6 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
     setDraft("");
     setInvalid(false);
     setNotice(null);
-    // After the field renders.
-    requestAnimationFrame(() => input.current?.focus());
   };
 
   const stopEditing = () => {
@@ -76,21 +75,21 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
 
   const cancel = () => {
     if (view.preview) {
-      done({ ok: true, message: NOTIFICATION_ADDRESS_TEXT.cancelled, address: { ...view, pending: null } });
+      if (done({ ok: true, message: NOTIFICATION_ADDRESS_TEXT.cancelled, address: { ...view, pending: null } })) stopEditing();
       return;
     }
     startBusy(async () => {
-      done(await cancelNotificationAddress(providerId));
+      if (done(await cancelNotificationAddress(providerId))) stopEditing();
     });
   };
 
   const backToLogin = () => {
     if (view.preview) {
-      done({ ok: true, message: NOTIFICATION_ADDRESS_TEXT.backToLogin, address: { ...view, effective: view.login, source: view.login ? "login" : null, pending: null } });
+      if (done({ ok: true, message: NOTIFICATION_ADDRESS_TEXT.backToLogin, address: { ...view, effective: view.login, source: view.login ? "login" : null, pending: null } })) stopEditing();
       return;
     }
     startBusy(async () => {
-      done(await restoreLoginNotificationAddress(providerId));
+      if (done(await restoreLoginNotificationAddress(providerId))) stopEditing();
     });
   };
 
@@ -99,69 +98,61 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
     <div role="group" aria-labelledby={labelId} aria-busy={busy} className="flex min-h-10 flex-col justify-center gap-1.5">
       <div>
         {view.effective ? <p className="font-extrabold [overflow-wrap:anywhere]">{view.effective}</p> : null}
-        <p className="text-ink-soft">{notificationAddressSourceText(view)}</p>
+        {view.pending ? <p className="text-warn">{view.pending} の確認待ち</p> : <p className="text-ink-soft">{notificationAddressSourceText(view)}</p>}
       </div>
-      {view.pending ? (
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-[10px] bg-warn-pale px-3 py-2 text-[0.8125rem] text-ink">
-          <p className="min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
-            {view.preview ? NOTIFICATION_ADDRESS_TEXT.previewPending(view.pending) : NOTIFICATION_ADDRESS_TEXT.pending(view.pending)}
-          </p>
-          <button type="button" className={consoleButtonClass("ghost", "sm", DISABLED)} disabled={busy} onClick={cancel}>
-            取り消す
-          </button>
-        </div>
-      ) : null}
-      {editing ? (
-        <form className="flex flex-col gap-2" onSubmit={send} noValidate>
-          <label htmlFor={inputId} className="text-[0.78125rem] font-extrabold text-ink-soft">
-            新しい宛先
-          </label>
-          <input
-            ref={input}
-            id={inputId}
-            type="email"
-            inputMode="email"
-            autoComplete="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={254}
-            value={draft}
-            aria-invalid={invalid || undefined}
-            aria-describedby={invalid ? errorId : undefined}
-            onChange={(event) => {
-              setDraft(event.target.value);
-              setInvalid(false);
-            }}
-            className={`${INPUT} ${NARROW}`}
-          />
-          {invalid ? (
-            <p id={errorId} className="text-[0.78125rem] font-extrabold text-danger">
-              {NOTIFICATION_ADDRESS_TEXT.invalid}
-            </p>
+      <button ref={opener} type="button" className={consoleButtonClass("secondary", "sm", DISABLED)} disabled={busy} onClick={startEditing}>
+        通知メールを変更
+      </button>
+      {!editing ? <HostNoticeLine notice={notice} /> : null}
+      {editing ? <HostCalendarDialog title="通知メール" onClose={stopEditing} closeDisabled={busy} initialFocusRef={input} positionBesideAnchor={false}>
+        <div className="grid gap-3 pb-1">
+          {view.pending ? (
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl bg-warn-pale px-3 py-2 text-sm text-ink">
+              <p className="min-w-0 flex-1 basis-56 [overflow-wrap:anywhere]">
+                {view.preview ? NOTIFICATION_ADDRESS_TEXT.previewPending(view.pending) : NOTIFICATION_ADDRESS_TEXT.pending(view.pending)}
+              </p>
+              <button type="button" className={consoleButtonClass("ghost", "sm", DISABLED)} disabled={busy} onClick={cancel}>
+                変更を取り消す
+              </button>
+            </div>
           ) : null}
-          <p className="text-xs leading-normal text-muted">このアドレスに確認のメールを送ります。メールのリンクを開くまで、宛先は変わりません。</p>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button type="submit" className={consoleButtonClass("primary", "sm", DISABLED)} disabled={busy}>
-              {busy ? "送っています…" : "確認のメールを送る"}
-            </button>
-            <button type="button" className={consoleButtonClass("ghost", "sm", DISABLED)} disabled={busy} onClick={stopEditing}>
-              やめる
-            </button>
-          </div>
-        </form>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2.5">
-          <button ref={opener} type="button" className={consoleButtonClass("secondary", "sm", DISABLED)} disabled={busy} onClick={startEditing}>
-            宛先を変える
-          </button>
-          {view.source === "chosen" && view.login ? (
-            <button type="button" className={consoleButtonClass("ghost", "sm", `${DISABLED} max-w-full [overflow-wrap:anywhere]`)} disabled={busy} onClick={backToLogin}>
-              ログインのメールに戻す
-            </button>
-          ) : null}
+          <form className="flex flex-col gap-2" onSubmit={send} noValidate>
+            <label htmlFor={inputId} className="text-[0.78125rem] font-extrabold text-ink-soft">新しい通知メール</label>
+            <input
+              ref={input}
+              id={inputId}
+              type="email"
+              inputMode="email"
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={254}
+              value={draft}
+              aria-invalid={invalid || undefined}
+              aria-describedby={invalid ? errorId : undefined}
+              onChange={(event) => {
+                setDraft(event.target.value);
+                setInvalid(false);
+              }}
+              className={`${INPUT} ${NARROW}`}
+            />
+            {invalid ? <p id={errorId} className="text-[0.78125rem] font-extrabold text-danger">{NOTIFICATION_ADDRESS_TEXT.invalid}</p> : null}
+            <p className="text-xs leading-normal text-muted">このアドレスに確認のメールを送ります。メールのリンクを開くまで、宛先は変わりません。</p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button type="submit" className={consoleButtonClass("primary", "sm", DISABLED)} disabled={busy}>
+                {busy ? "送っています…" : "確認のメールを送る"}
+              </button>
+              <button type="button" className={consoleButtonClass("ghost", "sm", DISABLED)} disabled={busy} onClick={stopEditing}>閉じる</button>
+              {view.source === "chosen" && view.login ? (
+                <button type="button" className={consoleButtonClass("ghost", "sm", `${DISABLED} max-w-full [overflow-wrap:anywhere]`)} disabled={busy} onClick={backToLogin}>
+                  {view.login} に戻す
+                </button>
+              ) : null}
+            </div>
+            <HostNoticeLine notice={notice} />
+          </form>
         </div>
-      )}
-      <HostNoticeLine notice={notice} />
+      </HostCalendarDialog> : null}
     </div>
   );
 }

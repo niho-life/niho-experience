@@ -117,5 +117,5 @@ export function AccountAvatar({ account, className = "size-7 text-[0.8125rem]" }
     // eslint-disable-next-line @next/next/no-img-element
     return <img src={account.iconUrl} alt="" referrerPolicy="no-referrer" className={`shrink-0 rounded-full object-cover ${className}`} />;
   }
-  return <InitialAvatar name={account.displayName || "NIHO"} className={className} />;
+  return <InitialAvatar name={account.displayName || "アカウント"} className={className} />;
 }

@@ -22,7 +22,7 @@ export const LOGIN_MAX_AGE_SECONDS = 10 * 60;
 /**
  * 自分でホスト登録する (Epic #700, #708, EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED): a NIHO account that no host account is bound
  * to comes back from NIHO verified, and nothing is created yet. This sealed cookie carries what NIHO proved (the NIHO user ID, when
- * the person signed in there, the name and contact email NIHO shared for this registration) from the return to the registration
+ * the person signed in there, the display name/photo and contact email NIHO shared for this registration) from the return to the registration
  * (`/host/start`, POST /host/api/registration) for 30 minutes. It holds no token, never reaches the browser's JavaScript, and is
  * cleared when the registration succeeds. Path=/host covers the two places that read it and no other part of the site.
  */
@@ -142,9 +142,10 @@ export interface ExperienceHostSession {
   readonly authenticatedAtUtc: string;
   readonly idleExpiresAtUtc: string;
   readonly absoluteExpiresAtUtc: string;
-  /** What the console shows as the account: the address. */
+  /** NIHO's session-scoped profile name, or the neutral fallback when NIHO supplied none. */
   readonly displayName: string;
-  readonly iconUrl: null;
+  /** NIHO's session-scoped HTTPS profile photo, if it supplied one. */
+  readonly iconUrl: string | null;
   readonly mockScenario?: undefined;
   readonly surface?: undefined;
 }
@@ -220,7 +221,7 @@ const isString = (value: unknown, max = 8192): value is string => typeof value =
 const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
 
 export function cleanDisplayName(value: unknown): string {
-  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, DISPLAY_NAME_MAX) : "";
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, DISPLAY_NAME_MAX).trim() : "";
 }
 
 /** Only plain https image URLs are kept; anything else falls back to the initial. */
@@ -367,8 +368,10 @@ export interface HostRegistrationState {
   nihoUserId: string;
   /** When the person signed in at NIHO (epoch ms), never later than the return. The store judges how recent. */
   authTimeMs: number;
-  /** The name NIHO shared for registration, cleaned and cut; null when it gave none. */
+  /** The short-lived, cleaned NIHO display name used to open the new host's first session. */
   displayName: string | null;
+  /** The short-lived, cleaned NIHO photo URL used to open the new host's first session. */
+  iconUrl?: string | null;
   /** NIHO's optional contact email, held only for the editable registration field and confirmation flow. */
   notificationEmail?: string | null;
   /** Epoch ms; the cookie lives 30 minutes. */
@@ -380,6 +383,7 @@ interface RegistrationWire {
   u: string;
   t: number;
   n?: string;
+  p?: string;
   e?: string;
   x: number;
 }
@@ -393,8 +397,17 @@ function cleanRegistrationEmail(value: unknown): string | null {
 
 export function encodeRegistration(sealer: CookieSealer, registration: HostRegistrationState): string {
   const name = cleanDisplayName(registration.displayName).slice(0, REGISTRATION_DISPLAY_NAME_MAX);
+  const iconUrl = cleanIconUrl(registration.iconUrl);
   const email = cleanRegistrationEmail(registration.notificationEmail);
-  const wire: RegistrationWire = { v: 1, u: registration.nihoUserId, t: registration.authTimeMs, x: registration.expiresAt, ...(name ? { n: name } : {}), ...(email ? { e: email } : {}) };
+  const wire: RegistrationWire = {
+    v: 1,
+    u: registration.nihoUserId,
+    t: registration.authTimeMs,
+    x: registration.expiresAt,
+    ...(name ? { n: name } : {}),
+    ...(iconUrl ? { p: iconUrl } : {}),
+    ...(email ? { e: email } : {}),
+  };
   return sealer.seal(wire);
 }
 
@@ -408,6 +421,7 @@ export function decodeRegistration(sealer: CookieSealer, raw: string | undefined
     nihoUserId: wire.u,
     authTimeMs: wire.t,
     displayName: wire.n === undefined ? null : cleanDisplayName(wire.n).slice(0, REGISTRATION_DISPLAY_NAME_MAX) || null,
+    iconUrl: cleanIconUrl(wire.p),
     ...(email ? { notificationEmail: email } : {}),
     expiresAt: wire.x,
   };

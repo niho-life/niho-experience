@@ -31,7 +31,7 @@ POST /host/api/registration ──▶ registerHostSelf（cookie）／registerHos
 | 属性 | HttpOnly・Secure・SameSite=Lax・`Path=/host`（`/host/start` と `/host/api/registration` が読む。ブラウザの JavaScript には渡さない） |
 | 消えるとき | 登録できたとき、すでに登録済みと分かったとき |
 
-NIHO Loginで登録へ進むときだけ `openid profile email` を要求する。NIHOの確認画面で「ホスト登録に使う表示名と連絡用メールアドレス」を確認してから、`User.displayName` と `User.email` を共有する。どちらもサーバーで検証し、短時間の登録cookie以外へ保存せず、ログ・計測には出さない。表示名は個人のホストの掲載名の初期値、メールは連絡用メール欄の初期値になり、どちらも書き換えられる。NIHOのメールは通知先として未確認なので、登録後に確認メールで確認するまでは通知先として使わない。一般のNIHOログインは本人確認だけのまま。NIHOのプロフィール写真は共有せず、ホスト登録後の「ロゴ・写真」で扱う。
+NIHO Loginでホスト登録へ進むときだけ `openid profile email` を要求する。NIHOの確認画面で共有内容を確認してから、`User.displayName`・`User.picture`・`User.email` を受け取る。表示名は個人のホストの掲載名の初期値、メールは連絡用メール欄の初期値になり、どちらも書き換えられる。写真は登録フォームや公開ページには使わず、ホストアカウント画面のプロフィール写真としてセッションに保持する。3つともサーバーで検証し、ログ・計測には出さない。メールは短時間の登録cookieだけに保持し、通知先として未確認なので、登録後に確認メールで確認するまでは通知先として使わない。一般のNIHOログインは `openid profile` で表示名・写真をホストアカウント画面に使い、メールは要求しない。旅行者とライターの入口は本人確認だけのまま。
 
 ## 登録 API
 

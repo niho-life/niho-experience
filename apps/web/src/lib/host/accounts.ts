@@ -67,8 +67,8 @@ export async function readExperienceHostSession(token: string | undefined, store
     authenticatedAtUtc: session.authenticatedAtUtc,
     idleExpiresAtUtc: session.idleExpiresAtUtc,
     absoluteExpiresAtUtc: session.absoluteExpiresAtUtc,
-    displayName: session.email ?? "NIHO アカウント",
-    iconUrl: null,
+    displayName: session.profileName ?? "アカウント",
+    iconUrl: session.profilePictureUrl ?? null,
   };
 }
 

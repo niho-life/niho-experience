@@ -116,7 +116,13 @@ export async function POST(request: NextRequest) {
   let result;
   try {
     // `authTime` is when the person signed in at NIHO, never later than now (clock skew): the store reads its age.
-    result = await identities.registerHostSelf({ nihoUserId: registration.nihoUserId, authenticatedAtUtc: nowUtc(Math.min(now, registration.authTimeMs)), nowUtc: nowUtc(now), ...details });
+    result = await identities.registerHostSelf({
+      nihoUserId: registration.nihoUserId,
+      authenticatedAtUtc: nowUtc(Math.min(now, registration.authTimeMs)),
+      nowUtc: nowUtc(now),
+      profile: { displayName: registration.displayName, iconUrl: registration.iconUrl ?? null },
+      ...details,
+    });
   } catch (error) { return storeFailure(error); }
   if (result.kind === "already-linked") {
     // A host account is bound to this NIHO account already (another tab registered, or the person had one): nothing was written; they sign in as usual.

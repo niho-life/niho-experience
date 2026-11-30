@@ -5,7 +5,7 @@ import styles from "./host-calendar.module.css";
 export const CALENDAR_FIELD = "min-h-11 min-w-0 w-full rounded-xl border border-line-strong bg-canvas px-3 text-base md:text-sm";
 export const CALENDAR_ICON_BUTTON = "relative grid size-11 shrink-0 place-items-center rounded-full hover:bg-sand disabled:opacity-50";
 
-export function HostCalendarDialog({ title, children, onClose, closeDisabled, onBack, backDisabled, anchor, positionBesideAnchor = true, hideTitle, layout = "sheet" }: {
+export function HostCalendarDialog({ title, children, onClose, closeDisabled, onBack, backDisabled, anchor, initialFocusRef, positionBesideAnchor = true, hideTitle, layout = "sheet" }: {
   title: string;
   children: ReactNode;
   onClose: () => void;
@@ -13,6 +13,7 @@ export function HostCalendarDialog({ title, children, onClose, closeDisabled, on
   onBack?: () => void;
   backDisabled?: boolean;
   anchor?: HTMLElement;
+  initialFocusRef?: { readonly current: HTMLElement | null };
   positionBesideAnchor?: boolean;
   hideTitle?: boolean;
   layout?: "sheet" | "popover";
@@ -20,7 +21,9 @@ export function HostCalendarDialog({ title, children, onClose, closeDisabled, on
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { titleRef.current?.focus({ preventScroll: true }); }, [title]);
+  useEffect(() => {
+    if (!initialFocusRef && ref.current?.open) titleRef.current?.focus({ preventScroll: true });
+  }, [initialFocusRef, title]);
   useEffect(() => {
     const dialog = ref.current;
     const origin = anchor ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
@@ -47,6 +50,7 @@ export function HostCalendarDialog({ title, children, onClose, closeDisabled, on
       if (!current || !dialog.isConnected || dialog.open) return;
       dialog.showModal();
       updatePosition();
+      (initialFocusRef?.current ?? titleRef.current)?.focus({ preventScroll: true });
     });
     const observer = new ResizeObserver(updatePosition);
     observer.observe(dialog);
@@ -62,7 +66,7 @@ export function HostCalendarDialog({ title, children, onClose, closeDisabled, on
       if (dialog.open) dialog.close();
       if (origin?.isConnected) origin.focus({ preventScroll: true });
     };
-  }, [anchor, layout, positionBesideAnchor]);
+  }, [anchor, initialFocusRef, layout, positionBesideAnchor]);
 
   return <dialog ref={ref} aria-labelledby={titleId} data-layout={layout} data-anchored={Boolean(anchor && positionBesideAnchor)} className={styles.dialog}
     onCancel={(event) => { event.preventDefault(); if (!closeDisabled) onClose(); }}

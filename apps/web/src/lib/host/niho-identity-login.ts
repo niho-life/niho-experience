@@ -3,6 +3,7 @@ import { createPublicKey, verify } from "node:crypto";
 import contract from "@niho-experience/api-client/niho-login-contract";
 import type { NihoAuthDeps, NihoConnectAudience, NihoConnectMethod, NihoConnectPrompt } from "./niho-auth";
 import { loginStatesMatch } from "./pkce";
+import { cleanDisplayName, cleanIconUrl } from "./session";
 
 const secretPattern = /^[A-Za-z0-9_-]{43}$/;
 const jwtPartPattern = /^[A-Za-z0-9_-]+$/;
@@ -14,6 +15,8 @@ interface IdentityLoginInput {
   nonce: string;
   redirectUri: string;
   maxAgeSeconds?: number;
+  /** Request NIHO's optional name/photo claims for a host profile surface. */
+  profileRequested?: boolean;
   /** Request the one-time display name and contact email used only to prefill host registration. */
   hostRegistrationProfile?: boolean;
 }
@@ -23,11 +26,13 @@ export function nihoIdentityAuthorizationUrl(
   params: IdentityLoginInput & { challenge: string; state: string; audience: NihoConnectAudience; method?: NihoConnectMethod; prompt?: NihoConnectPrompt },
 ): string {
   const url = new URL(contract.authorizationPath, nihoOrigin);
+  const profileRequested = params.audience === "host" && params.profileRequested === true;
+  const hostRegistrationProfile = params.audience === "host" && params.hostRegistrationProfile === true;
   url.search = new URLSearchParams({
     client_id: contract.clientId,
     redirect_uri: params.redirectUri,
     response_type: contract.responseType,
-    scope: params.hostRegistrationProfile ? contract.hostRegistrationScope : contract.scope,
+    scope: hostRegistrationProfile ? contract.hostRegistrationScope : profileRequested ? contract.profileScope : contract.scope,
     code_challenge: params.challenge,
     code_challenge_method: contract.codeChallengeMethod,
     state: params.state,
@@ -59,8 +64,14 @@ function epochSeconds(value: unknown): value is number {
 }
 
 export function verifyNihoIdentityToken(params: {
-  token: string; jwks: unknown; issuer: string; nonce: string; nowMs: number; maxAgeSeconds?: number; hostRegistrationProfile?: boolean;
-}): { nihoUserId: string; authTimeMs: number; displayName?: string | null; notificationEmail?: string | null } | null {
+  token: string; jwks: unknown; issuer: string; nonce: string; nowMs: number; maxAgeSeconds?: number;
+  profileRequested?: boolean; hostRegistrationProfile?: boolean;
+}): {
+  nihoUserId: string;
+  authTimeMs: number;
+  profile?: { displayName: string | null; iconUrl: string | null };
+  notificationEmail?: string | null;
+} | null {
   if (params.token.length > 8192 || !secretPattern.test(params.nonce)) return null;
   const [encodedHeader, encodedPayload, signature, extra] = params.token.split(".");
   if (extra !== undefined || !encodedHeader || !encodedPayload || !signature
@@ -83,20 +94,27 @@ export function verifyNihoIdentityToken(params: {
       || !verify("RSA-SHA256", Buffer.from(`${encodedHeader}.${encodedPayload}`), key, Buffer.from(signature, "base64url"))) return null;
 
     const claims = decodeJwtPart(encodedPayload);
-    if (!claims || claims.iss !== params.issuer || claims.aud !== contract.clientId
+    const allowedClaims = new Set<string>(contract.idTokenClaims);
+    const profileRequested = params.profileRequested === true || params.hostRegistrationProfile === true;
+    const hasProfileClaims = claims !== null && ("name" in claims || "picture" in claims);
+    const hasEmailClaims = claims !== null && ("email" in claims || "email_verified" in claims);
+    if (!claims || Object.keys(claims).some((claim) => !allowedClaims.has(claim))
+      || (hasProfileClaims && !profileRequested)
+      || (hasEmailClaims && (!params.hostRegistrationProfile || typeof claims.email !== "string" || claims.email_verified !== false))
+      || claims.iss !== params.issuer || claims.aud !== contract.clientId
       || typeof claims.sub !== "string" || !subjectPattern.test(claims.sub)
       || typeof claims.nonce !== "string" || !secretPattern.test(claims.nonce)
       || !loginStatesMatch(params.nonce, claims.nonce)) return null;
-    if (params.hostRegistrationProfile && typeof claims.email === "string" && claims.email_verified !== false) return null;
     const { auth_time: authTime, iat, exp } = claims;
     const now = Math.floor(params.nowMs / 1000);
     if (!epochSeconds(authTime) || !epochSeconds(iat) || !epochSeconds(exp)
       || authTime > iat || iat > now + maxClockSkewSeconds || exp <= now || exp <= iat
       || exp - iat > contract.idTokenTtlSeconds
       || (params.maxAgeSeconds !== undefined && now - authTime > params.maxAgeSeconds)) return null;
-    if (!params.hostRegistrationProfile) return { nihoUserId: claims.sub, authTimeMs: authTime * 1000 };
-    const displayName = typeof claims.name === "string" && Array.from(claims.name.trim()).length <= contract.profileNameMaxLength
-      ? claims.name.trim() || null : null;
+    const candidateName = typeof claims.name === "string" ? claims.name : "";
+    const displayName = Array.from(candidateName).length <= contract.profileNameMaxLength
+      ? cleanDisplayName(candidateName) || null
+      : null;
     const candidateEmail = typeof claims.email === "string" ? claims.email.trim() : "";
     const validEmail = candidateEmail.length <= contract.profileEmailMaxLength
       && !/[\s\u0000-\u001f\u007f]/.test(candidateEmail)
@@ -104,8 +122,8 @@ export function verifyNihoIdentityToken(params: {
     return {
       nihoUserId: claims.sub,
       authTimeMs: authTime * 1000,
-      displayName,
-      notificationEmail: validEmail ? candidateEmail : null,
+      ...(profileRequested ? { profile: { displayName, iconUrl: cleanIconUrl(claims.picture) } } : {}),
+      ...(params.hostRegistrationProfile ? { notificationEmail: validEmail ? candidateEmail : null } : {}),
     };
   } catch {
     return null;
@@ -113,12 +131,12 @@ export function verifyNihoIdentityToken(params: {
 }
 
 type IdentityExchangeResult =
-  | { ok: true; value: { nihoUserId: string; authTimeMs: number; displayName?: string | null; notificationEmail?: string | null } }
+  | { ok: true; value: { nihoUserId: string; authTimeMs: number; profile?: { displayName: string | null; iconUrl: string | null }; notificationEmail?: string | null } }
   | { ok: false; reason: "rejected" | "unavailable" | "unverified" };
 
 export async function exchangeNihoIdentity(
   deps: NihoAuthDeps,
-  params: IdentityLoginInput & { code: string; verifier: string },
+  params: IdentityLoginInput & { code: string; verifier: string; audience?: NihoConnectAudience },
 ): Promise<IdentityExchangeResult> {
   if (!secretPattern.test(params.code) || !secretPattern.test(params.verifier)) return { ok: false, reason: "rejected" };
   try {
@@ -164,7 +182,8 @@ export async function exchangeNihoIdentity(
       nowMs: Date.now(),
       nonce: params.nonce,
       maxAgeSeconds: params.maxAgeSeconds,
-      hostRegistrationProfile: params.hostRegistrationProfile,
+      profileRequested: params.audience === "host" && params.profileRequested === true,
+      hostRegistrationProfile: params.audience === "host" && params.hostRegistrationProfile === true,
     });
     return identity ? { ok: true, value: identity } : { ok: false, reason: "unverified" };
   } catch {

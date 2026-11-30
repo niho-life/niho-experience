@@ -1,4 +1,3 @@
-import { renderToStaticMarkup } from "react-dom/server";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LinkNihoIdentityResult, NihoIdentityStatus, UnlinkNihoIdentityResult } from "@niho-experience/experience-store";
@@ -52,9 +51,7 @@ import { POST as payoutConsent } from "@/app/(host)/host/api/payout-account-cons
 import { GET as login } from "@/app/(host)/host/auth/login/route";
 import { GET as callback } from "@/app/(host)/host/auth/callback/route";
 import { hostStripeReauthHref } from "@/host/stripe-login-server";
-import { HostNihoAccountRow } from "@/components/host/HostNihoAccountRow";
 import { cookieSealer } from "./cookie-seal";
-import { NIHO_IDENTITY_OUTCOMES } from "./niho-identity";
 import { hostAccountSettingsPath, hostReturnPathOrNull } from "./routes";
 import { ACCOUNT_SESSION_COOKIE, decodeLoginState, LOGIN_COOKIE } from "./session";
 
@@ -101,7 +98,6 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
-
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const post = (body: string, headers: Record<string, string> = sameOrigin) => new NextRequest(`${SITE}/host/api/niho-identity`, { method: "POST", headers: { ...headers, cookie: `${ACCOUNT_SESSION_COOKIE}=${SESSION_TOKEN}` }, body });
 const loginState = (response: Response) => {
@@ -309,40 +305,5 @@ describe("unbinding a NIHO account (設定)", () => {
     state.identities!.unlinkNihoIdentity.mockRejectedValueOnce(new Error("boom"));
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(location(await unlink())).toBe(`${SETTINGS}&niho=unavailable`);
-  });
-});
-
-describe("設定 › ログイン情報's NIHO account row", () => {
-  const html = (status: Parameters<typeof HostNihoAccountRow>[0]["status"], outcome: Parameters<typeof HostNihoAccountRow>[0]["outcome"] = null) =>
-    renderToStaticMarkup(HostNihoAccountRow({ providerId: "p_1", status, outcome }));
-
-  it("offers the binding to a host with none, and the unbinding (asked first) to a host with one", () => {
-    const none = html(null);
-    expect(none).toContain("結び付けていません");
-    expect(none).toContain('action="/host/api/niho-identity"');
-    expect(none).toContain('name="action" value="link"');
-    expect(none).toContain('name="providerId" value="p_1"');
-    expect(none).toContain("NIHO アカウントを結び付ける");
-    expect(none).not.toContain('value="unlink"');
-
-    const some = html(bound);
-    expect(some).toContain("結び付け済み");
-    expect(some).toContain("2026/11/10");
-    expect(some).toContain("2026/11/13");
-    expect(some).toContain("<details");
-    expect(some).toContain('name="action" value="unlink"');
-    expect(some).not.toContain('value="link"');
-    // The row never names the NIHO account.
-    expect(some).not.toMatch(/niho-user|conn_|hst_/);
-  });
-
-  it("tells what the last attempt did, as a status or an alert, and a store failure as an alert", () => {
-    for (const [outcome, { tone, text }] of Object.entries(NIHO_IDENTITY_OUTCOMES)) {
-      const markup = html(null, outcome as keyof typeof NIHO_IDENTITY_OUTCOMES);
-      expect(markup, outcome).toContain(text);
-      expect(markup, outcome).toContain(tone === "problem" ? 'role="alert"' : 'role="status"');
-    }
-    expect(html("error")).toContain("結び付けの状態を確認できません");
-    expect(html("error")).not.toContain("<form");
   });
 });

@@ -31,6 +31,7 @@ const HOST = `hst_${"b".repeat(32)}`;
 const stored = {
   hostAccountId: HOST, email: "synthetic-host@example.test", sessionRef: "0f8fad5b-d9cb-469f-a165-70867728950e",
   authenticatedAtUtc: "2026-11-07T00:00:00.000Z", idleExpiresAtUtc: "2026-11-21T00:00:00.000Z", absoluteExpiresAtUtc: "2026-12-07T00:00:00.000Z",
+  profileName: "Aki Mori", profilePictureUrl: "https://images.example.test/host.png",
 };
 
 describe("Experience host accounts: session and providers", () => {
@@ -47,8 +48,13 @@ describe("Experience host accounts: session and providers", () => {
 
   it("reads the session from the store by its cookie, as an Experience session", async () => {
     const session = await readHostSession();
-    expect(session).toMatchObject({ kind: "experience", sessionToken: TOKEN, hostAccountId: HOST, displayName: "synthetic-host@example.test", iconUrl: null });
+    expect(session).toMatchObject({ kind: "experience", sessionToken: TOKEN, hostAccountId: HOST, email: "synthetic-host@example.test", displayName: "Aki Mori", iconUrl: "https://images.example.test/host.png" });
     expect(state.readSession).toHaveBeenCalledWith({ sessionToken: TOKEN, nowUtc: expect.stringMatching(/Z$/) });
+  });
+
+  it("uses a neutral account name when a session has no NIHO profile and keeps email in its own field", async () => {
+    state.readSession.mockResolvedValueOnce({ ...stored, profileName: undefined, profilePictureUrl: undefined });
+    expect(await readHostSession()).toMatchObject({ kind: "experience", email: "synthetic-host@example.test", displayName: "アカウント", iconUrl: null });
   });
 
   it("ignores a NIHO cookie and a malformed account cookie without asking the store", async () => {

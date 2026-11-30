@@ -8,11 +8,13 @@ import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext } from "@/host/data";
 import { GUEST_QUESTION_LOAD_FAILED_TEXT, loadGuestQuestions, type HostGuestQuestionsLoad } from "@/host/guest-questions-server";
 import type { HostProvider } from "@/lib/host/providers";
-import { HOST_MESSAGES_PATH, hostSupportPath, withProvider } from "@/lib/host/routes";
+import { HOST_MESSAGES_PATH, withProvider } from "@/lib/host/routes";
 
 export const metadata: Metadata = { title: "メッセージ" };
 
 type SearchParams = Record<string, string | string[] | undefined>;
+
+const MESSAGE_SUPPORT_HREF = `mailto:info@niho.life?subject=${encodeURIComponent("NIHO Travel ホスト")}`;
 
 const UNAVAILABLE = {
   title: "この画面は準備中です",
@@ -49,7 +51,7 @@ function SiteThreads({ questions, provider, linkProviderId, pageNotice }: { ques
       linkProviderId={linkProviderId}
       providerId={provider.id}
       viewer={questions.viewer}
-      supportHref={hostSupportPath("EXPERIENCE_PROVIDER", provider.id)}
+      supportHref={MESSAGE_SUPPORT_HREF}
       pageNotice={pageNotice}
       live={questions.preview ? undefined : { loaded: questions.loaded, nextCursor: questions.nextCursor }}
     />

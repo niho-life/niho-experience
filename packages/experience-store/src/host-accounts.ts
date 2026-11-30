@@ -90,6 +90,10 @@ export interface HostSession {
   readonly authenticatedAtUtc: string;
   readonly idleExpiresAtUtc: string;
   readonly absoluteExpiresAtUtc: string;
+  /** NIHO profile copied into this session only; never read as host-account data. */
+  readonly profileName?: string;
+  /** NIHO HTTPS profile photo copied into this session only. */
+  readonly profilePictureUrl?: string;
 }
 
 /** One session by its cookie value, or one of the account's own sessions by its reference ("sign out that device"). */
@@ -192,13 +196,34 @@ function text(row: DbRow, key: string): string {
   return value;
 }
 
+function sessionProfileName(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string" || value.length > 80 || value.trim() !== value || /[\u0000-\u001f\u007f-\u009f]/.test(value)) {
+    throw new StoreValidationError("profileName must be a cleaned string of at most 80 characters.");
+  }
+  return value || null;
+}
+
+function sessionProfilePictureUrl(value: unknown): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string" || value.length > 1024) throw new StoreValidationError("profilePictureUrl must be an HTTPS URL of at most 1024 characters.");
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "https:" || url.username || url.password) throw new Error("invalid profile URL");
+    return url.href;
+  } catch {
+    throw new StoreValidationError("profilePictureUrl must be an HTTPS URL without credentials.");
+  }
+}
+
 function sameHash(stored: unknown, given: Uint8Array): boolean {
   if (!(stored instanceof Uint8Array) || stored.byteLength !== given.byteLength) return false;
   return timingSafeEqual(stored, given);
 }
 
 /** Sessions of an account that still read anything, signed out at once (`$1` the account, `$2` the time). */
-const REVOKE_ACCOUNT_SESSIONS = `UPDATE host_sessions SET revoked_at = GREATEST($2::timestamptz, created_at)
+const REVOKE_ACCOUNT_SESSIONS = `UPDATE host_sessions
+  SET revoked_at = GREATEST($2::timestamptz, created_at), profile_name = NULL, profile_picture_url = NULL
   WHERE host_account_id = $1 AND revoked_at IS NULL`;
 
 /**
@@ -351,6 +376,7 @@ export class HostAccounts {
     const hash = digest(input.sessionToken);
     const found = await this.#pool.query<DbRow>(
       `SELECT s.host_account_id, a.email, s.session_ref::text AS session_ref, s.authenticated_at, s.idle_expires_at, s.absolute_expires_at,
+              s.profile_name, s.profile_picture_url,
               s.last_seen_at <= $2::timestamptz - make_interval(secs => $3) AS stale
          FROM host_sessions s
          JOIN host_accounts a ON a.id = s.host_account_id
@@ -380,6 +406,8 @@ export class HostAccounts {
       authenticatedAtUtc: isoValue(row, "authenticated_at"),
       idleExpiresAtUtc,
       absoluteExpiresAtUtc: isoValue(row, "absolute_expires_at"),
+      ...(typeof row.profile_name === "string" ? { profileName: row.profile_name } : {}),
+      ...(typeof row.profile_picture_url === "string" ? { profilePictureUrl: row.profile_picture_url } : {}),
     };
   }
 
@@ -433,13 +461,13 @@ export class HostAccounts {
     let params: unknown[];
     if ("sessionToken" in input) {
       if (!isSecret(input.sessionToken)) return false;
-      statement = `UPDATE host_sessions SET revoked_at = GREATEST($2::timestamptz, created_at)
+      statement = `UPDATE host_sessions SET revoked_at = GREATEST($2::timestamptz, created_at), profile_name = NULL, profile_picture_url = NULL
                     WHERE session_hash = $1 AND revoked_at IS NULL RETURNING session_ref::text AS session_ref`;
       params = [digest(input.sessionToken), at];
     } else {
       const account = hostAccountId(input.hostAccountId);
       if (typeof input.sessionRef !== "string" || !UUID.test(input.sessionRef)) return false;
-      statement = `UPDATE host_sessions SET revoked_at = GREATEST($3::timestamptz, created_at)
+      statement = `UPDATE host_sessions SET revoked_at = GREATEST($3::timestamptz, created_at), profile_name = NULL, profile_picture_url = NULL
                     WHERE host_account_id = $1 AND session_ref = $2::uuid AND revoked_at IS NULL RETURNING session_ref::text AS session_ref`;
       params = [account, input.sessionRef.toLowerCase(), at];
     }
@@ -570,18 +598,20 @@ export class HostAccounts {
  */
 export async function openHostSessionIn(
   client: PoolClient,
-  input: { readonly hostAccountId: string; readonly sessionVersion: number; readonly createdAtUtc: string; readonly authenticatedAtUtc: string },
+  input: { readonly hostAccountId: string; readonly sessionVersion: number; readonly createdAtUtc: string; readonly authenticatedAtUtc: string; readonly profile?: { readonly displayName: string | null; readonly iconUrl: string | null } },
 ): Promise<Extract<HostLoginResult, { readonly kind: "ok" }>> {
   const sessionToken = newSecret();
   const sessionRef = randomUUID();
+  const profileName = sessionProfileName(input.profile?.displayName);
+  const profilePictureUrl = sessionProfilePictureUrl(input.profile?.iconUrl);
   const opened = await client.query<DbRow>(
     `INSERT INTO host_sessions
-       (session_hash, session_ref, host_account_id, session_version, created_at, authenticated_at, last_seen_at, idle_expires_at, absolute_expires_at)
+       (session_hash, session_ref, host_account_id, session_version, created_at, authenticated_at, last_seen_at, idle_expires_at, absolute_expires_at, profile_name, profile_picture_url)
      VALUES ($1, $2::uuid, $3, $4, $5::timestamptz, $8::timestamptz, $5::timestamptz,
              LEAST($5::timestamptz + make_interval(days => $6), $5::timestamptz + make_interval(days => $7)),
-             $5::timestamptz + make_interval(days => $7))
+             $5::timestamptz + make_interval(days => $7), $9, $10)
      RETURNING absolute_expires_at`,
-    [digest(sessionToken), sessionRef, input.hostAccountId, input.sessionVersion, input.createdAtUtc, HOST_ACCOUNT_LIMITS.sessionIdleDays, HOST_ACCOUNT_LIMITS.sessionAbsoluteDays, input.authenticatedAtUtc],
+    [digest(sessionToken), sessionRef, input.hostAccountId, input.sessionVersion, input.createdAtUtc, HOST_ACCOUNT_LIMITS.sessionIdleDays, HOST_ACCOUNT_LIMITS.sessionAbsoluteDays, input.authenticatedAtUtc, profileName, profilePictureUrl],
   );
   return { kind: "ok", sessionToken, sessionRef, hostAccountId: input.hostAccountId, absoluteExpiresAtUtc: isoValue(opened.rows[0]!, "absolute_expires_at") };
 }

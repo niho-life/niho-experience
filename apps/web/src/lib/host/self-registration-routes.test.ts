@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import contract from "@niho-experience/api-client/niho-login-contract";
 import { ProviderPublicNameError, StoreRateLimitedError, StoreValidationError } from "@niho-experience/experience-store";
 import type { NihoSessionResult } from "@niho-experience/experience-store";
 
@@ -135,8 +136,8 @@ async function signIn(query = "") {
 }
 
 const sealer = () => cookieSealer(SECRET, "host-registration");
-const registrationCookie = (overrides: Partial<{ nihoUserId: string; authTimeMs: number; displayName: string | null; expiresAt: number }> = {}) =>
-  `${REGISTRATION_COOKIE}=${encodeRegistration(sealer(), { nihoUserId: NIHO_USER, authTimeMs: Date.now() - 60_000, displayName: "森 ゆき", expiresAt: Date.now() + 20 * 60_000, ...overrides })}`;
+const registrationCookie = (overrides: Partial<{ nihoUserId: string; authTimeMs: number; displayName: string | null; iconUrl: string | null; expiresAt: number }> = {}) =>
+  `${REGISTRATION_COOKIE}=${encodeRegistration(sealer(), { nihoUserId: NIHO_USER, authTimeMs: Date.now() - 60_000, displayName: "森 ゆき", iconUrl: "https://images.example.test/host.png", expiresAt: Date.now() + 20 * 60_000, ...overrides })}`;
 
 const FORM = { providerKind: "PERSON", publicDisplayName: "森 ゆき", publicDisplayNameEn: "Yuki Mori", notificationEmail: "yuki@example.test", hostTermsVersion: HOST_TERMS_VERSION, termsAccepted: true };
 function post(body: unknown, options: { cookie?: string; headers?: Record<string, string> } = {}) {
@@ -149,6 +150,12 @@ function post(body: unknown, options: { cookie?: string; headers?: Record<string
 const errorOf = async (response: Response) => ((await response.json()) as { error: { code: string; field?: string; limit?: number } }).error;
 
 describe("the NIHO login's continuation into the registration", () => {
+  it("requests NIHO contact email only when beginning host registration", async () => {
+    state.config.nihoIdentityLoginEnabled = true;
+    expect((await startLogin("?intent=register")).location.searchParams.get("scope")).toBe(contract.hostRegistrationScope);
+    expect((await startLogin()).location.searchParams.get("scope")).toBe(contract.profileScope);
+  });
+
   it("is the ordinary login while the flag is off: intent is ignored and a NIHO account with no host account is told so", async () => {
     state.config.hostSelfRegistrationEnabled = false;
     const start = await startLogin("?intent=register");
@@ -293,6 +300,7 @@ describe("POST /host/api/registration", () => {
     expect(state.identities.registerHostSelf).toHaveBeenCalledTimes(1);
     const input = state.identities.registerHostSelf.mock.calls[0]![0] as Record<string, unknown>;
     expect(input).toMatchObject({ nihoUserId: NIHO_USER, authenticatedAtUtc: new Date(authTimeMs).toISOString(), providerKind: "PERSON", publicDisplayName: "森 ゆき", publicDisplayNameEn: "Yuki Mori", hostTermsVersion: HOST_TERMS_VERSION, notificationEmail: "yuki@example.test" });
+    expect(input.profile).toEqual({ displayName: "森 ゆき", iconUrl: "https://images.example.test/host.png" });
     expect(Date.parse(input.nowUtc as string)).toBeLessThanOrEqual(Date.now());
     const cookies = setCookies(response);
     expect(cookies.get(ACCOUNT_SESSION_COOKIE)?.value).toBe(SESSION_TOKEN);
