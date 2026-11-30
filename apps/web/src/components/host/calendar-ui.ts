@@ -160,6 +160,15 @@ export function availabilityLabel(reason: AvailabilityReason): string {
   }
 }
 
+/** Compact copy for the 390px week grid; the full availability label remains in the accessible slot name. */
+export function compactAvailabilityLabel(reason: AvailabilityReason): string {
+  const label = availabilityLabel(reason);
+  if (label === "予約あり") return "予約";
+  if (label === "予定あり") return "予定";
+  if (label === "確認待ち") return "確認";
+  return label;
+}
+
 export function keyboardDate(day: string, key: string): string | null {
   if (key === "ArrowLeft") return addDays(day, -1);
   if (key === "ArrowRight") return addDays(day, 1);

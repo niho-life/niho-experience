@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type TouchEvent } from "react";
 import type { HostCalendarData } from "@/experience/calendar-contract";
-import { availabilityLabel, calendarTimeRange, dateLabel, intervalForDay, minutesLabel, overlapLayout, timeLabel, WEEKDAY_LABELS, type DayInterval } from "./calendar-ui";
+import { availabilityLabel, calendarTimeRange, compactAvailabilityLabel, dateLabel, intervalForDay, minutesLabel, overlapLayout, timeLabel, WEEKDAY_LABELS, type DayInterval } from "./calendar-ui";
 import { HostIcon } from "./HostIcon";
 
 type Occurrence = HostCalendarData["occurrences"][number];
@@ -137,12 +137,12 @@ export function HostWeekCalendar({ days, selectedDay, view, today, occurrences, 
     const state = availabilityLabel(item.availabilityReason);
     const warned = warnedIds.has(item.id);
     const fullTime = `${timeLabel(item.startUtc)}–${timeLabel(item.endUtc)}`;
-    const compactState = item.availabilityReason === "AVAILABLE" && item.confirmedSeats !== undefined ? `${item.confirmedSeats}/${item.capacity}` : state;
+    const compactState = item.availabilityReason === "AVAILABLE" && item.confirmedSeats !== undefined ? `${item.confirmedSeats}/${item.capacity}` : compactAvailabilityLabel(item.availabilityReason);
     return <button type="button" key={slot.id} onClick={(event) => onOpen(item, event.currentTarget)}
       className={`${SLOT_CLASS} ${slotStyle(item, productIndexes.get(item.experienceId) ?? 0)} ${className}`} style={placement}>
       <span className="sr-only">{dateLabel(day)}</span>
       <span className="max-w-full whitespace-nowrap">{isWeek ? <><span className="md:hidden">{minutesLabel(slot.startMinutes)}</span><span className="hidden md:inline">{fullTime}</span></> : fullTime}</span>
-      {isWeek ? <span className="text-action max-w-full  [overflow-wrap:anywhere] md:hidden">{compactState}</span> : null}
+      {isWeek ? <span className="text-caption max-w-full whitespace-nowrap md:hidden">{compactState}</span> : null}
       <span className={`max-w-full truncate ${isWeek ? "sr-only md:not-sr-only" : "block"}`}>{item.experienceTitle}</span>
       <span className={`max-w-full truncate ${isWeek ? "sr-only md:not-sr-only" : "block"}`}>
         {state}{compactState !== state ? ` ・ ${compactState}` : ""}
