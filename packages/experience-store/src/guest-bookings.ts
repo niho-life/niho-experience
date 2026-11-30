@@ -18,6 +18,7 @@ import {
   BookingUnavailableError,
   GuestCheckoutError,
   StoreConflictError,
+  StoreError,
   StoreNotFoundError,
   StoreValidationError,
   type GuestCheckoutOccurrenceReason,
@@ -48,7 +49,8 @@ import {
   type HostGuestSessionListOptions,
 } from "./host-guest-bookings.ts";
 import { guestChangeSnapshotFor } from "./guest-change-terms.ts";
-import { salesWindowOf, selectPayoutAccounts, selectSales, type HostSalesWindow, type HostSalesWindowOptions } from "./host-sales.ts";
+import { selectPlatformSales, type HostPlatformSalesKind, type HostPlatformSalesWindow } from "./host-sales-platform.ts";
+import { HOST_SALES_LIMITS, salesWindowOf, selectPayoutAccounts, selectSales, type HostSalesWindow, type HostSalesWindowOptions } from "./host-sales.ts";
 import { evaluateStoredInventories, lockProviderInventory } from "./inventory.ts";
 import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
 import { enqueueAssignmentRequestNotification, enqueueNewBookingNotification } from "./host-notification-outbox.ts";
@@ -1713,7 +1715,7 @@ export class GuestBookingRepository {
 
   /**
    * 売上 for the provider's OWNER: the payment ledger's entries for the provider's guest bookings in [from, to) (at
-   * most 92 days), the latest first, each with NIHO's fee it moved and what it moved for the provider, and when the
+   * most 184 days), the latest first, each with NIHO's fee it moved and what it moved for the provider, and when the
    * provider's first entry was (where 売上's months begin). Read only; never an email address or a Stripe ID. What
    * Stripe paid out to the bank is not here.
    */
@@ -1722,6 +1724,21 @@ export class GuestBookingRepository {
     return withTransaction(this.#pool, async (client) => {
       await requireBookingsOwner(client, actor);
       return selectSales(client, actor.providerId, range);
+    });
+  }
+
+  /** The OWNER's six-month console read, with the enabled platform-sold categories in the same snapshot. */
+  async listSalesForHost(actor: HostActor, window: HostSalesWindowOptions, sources: readonly HostPlatformSalesKind[]): Promise<HostSalesWindow & { platform: HostPlatformSalesWindow }> {
+    const range = salesWindowOf(window);
+    return withTransaction(this.#pool, async (client) => {
+      await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+      await requireBookingsOwner(client, actor);
+      const sales = await selectSales(client, actor.providerId, range);
+      const platform = await selectPlatformSales(client, actor.providerId, range, sources);
+      if (sales.entries.length + platform.entries.length > HOST_SALES_LIMITS.entries) {
+        throw new StoreError("The sales window has more entries than one read takes.");
+      }
+      return { ...sales, platform };
     });
   }
 

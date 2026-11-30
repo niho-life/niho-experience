@@ -1,6 +1,6 @@
 import type { ConnectedBalanceAmount, ConnectedPayout, ConnectedPayoutStatus } from "@niho-experience/experience-payments";
-import { todayInJapan, yen } from "./format";
-import { monthKey, rowDate, type SalesFigure, type SalesMonth, type SalesRow } from "./sales";
+import { todayInJapan } from "./format";
+import { monthKey, rowDate, type SalesMonth, type SalesRow } from "./sales";
 import { entryAmount, japanMonthOf } from "./site-sales";
 import type { StatusLabel } from "./status";
 
@@ -14,8 +14,7 @@ import type { StatusLabel } from "./status";
  */
 
 export const SITE_PAYOUTS_TITLE = "この口座への入金";
-export const SITE_PAYOUTS_SCOPE_TEXT = "Stripe の口座に入る入金です。NIHO で販売している体験の分も同じ口座に入るため、このサイトの売上・受取額とは一致しません。";
-export const SITE_PAYOUTS_EXPECTED_NOTE = "入金予定は、Stripe の残高と送金中の入金の合計です。入金の日は Stripe の入金スケジュールで決まります。";
+export const SITE_PAYOUTS_SCOPE_TEXT = "NIHO で販売した体験の分も、この口座に入ります。";
 export const SITE_PAYOUTS_MORE_NOTE = "この月の入金が多いため、一部だけを出しています。すべての入金は Stripe で確認できます。";
 export const SITE_PAYOUTS_EMPTY_TEXT = "この月の口座への入金はありません";
 export const SITE_PAYOUTS_LOADING_TEXT = "この口座への入金を Stripe から読み込んでいます…";
@@ -41,7 +40,10 @@ export interface SitePayoutsRead {
 
 /** この口座への入金 as the screen shows it. */
 export interface SitePayoutsPanel {
-  figures: SalesFigure[];
+  next: { amount: string; date: string } | null;
+  balanceYen: number | null;
+  hasBalance: boolean;
+  paidYen: number | null;
   notes: string[];
   rows: SalesRow[];
 }
@@ -89,24 +91,22 @@ function rowOf(payout: ConnectedPayout): SalesRow {
   };
 }
 
-/**
- * The month's 入金済み (payouts in yen Stripe paid that month) and, for this month only, 入金予定: the yen balance
- * (available and not yet available) and the payouts still on their way (each once, whatever month it is due in: a
- * payout out of the balance is not in it any more). A paid payout may still turn failed: Stripe's
- * word at the time of reading is what is shown. 明細: each payout on its arrival day in Japan, the latest first.
- */
+/** The account balance is live. Paid totals match the month's complete yen payout read. */
 export function sitePayoutsPanel(read: SitePayoutsRead, month: SalesMonth, current: boolean): SitePayoutsPanel {
   const payouts = monthPayouts(read, month, current);
   const key = monthKey(month);
   const yenPayouts = payouts.filter((payout) => payout.currency === JPY);
   const paidYen = yenPayouts.filter((payout) => payout.status === "PAID" && arrivalMonth(payout) === key).reduce((sum, payout) => sum + payout.amount, 0);
-  const onItsWayYen = yenPayouts.filter((payout) => ON_ITS_WAY.has(payout.status)).reduce((sum, payout) => sum + payout.amount, 0);
   const balanceYen = read.balance.filter((amount) => amount.currency === JPY).reduce((sum, amount) => sum + amount.available + amount.pending, 0);
   const otherCurrencies = payouts.length - yenPayouts.length + (current ? read.balance.filter((amount) => amount.currency !== JPY && (amount.available || amount.pending)).length : 0);
+  const next = payouts.filter((payout) => ON_ITS_WAY.has(payout.status) && payout.amount > 0)
+    .reduce<ConnectedPayout | null>((nearest, payout) => nearest === null || payout.arrivalDateUtc < nearest.arrivalDateUtc ? payout : nearest, null);
   return {
-    figures: [...(current ? [{ label: "入金予定", value: yen(balanceYen + onItsWayYen) }] : []), { label: "入金済み", value: yen(paidYen) }],
+    next: next && !read.more ? { amount: entryAmount(next.amount, next.currency), date: todayInJapan(Date.parse(next.arrivalDateUtc)) } : null,
+    balanceYen: current ? balanceYen : null,
+    hasBalance: current && read.balance.some((amount) => amount.available + amount.pending > 0),
+    paidYen: read.more ? null : paidYen,
     notes: [
-      ...(current ? [SITE_PAYOUTS_EXPECTED_NOTE] : []),
       ...(read.accounts > 1 ? [accountsNote(read.accounts)] : []),
       ...(read.more ? [SITE_PAYOUTS_MORE_NOTE] : []),
       ...(otherCurrencies ? [otherCurrencyNote(otherCurrencies)] : []),

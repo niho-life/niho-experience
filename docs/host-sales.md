@@ -1,68 +1,39 @@
-# ホストの売上（このサイトで受けた予約）
+# ホストの売上
 
-[#91](https://github.com/niho-life/niho-experience/issues/91)（Epic #84）の http mode の設計。[ADR 0002](adr/0002-experience-domain-ownership.md)（2026-10-27）で取引の正本が experience に移ったので、このサイトで受けた予約（[guest-booking.md](guest-booking.md)、#285）の売上を、提供者の OWNER が `/host/menu` の「売上」から `/host/sales` を開き、experience DB から読む。決済を伴う行は台帳から、無料予約件数は明示的な0円活動行として予約から読み、無料予約は手数料・売上・受取額に足さない。メニューのボタンには金額を出さない。
+提供者のオーナーは、メニューの「売上」から `/host/sales` を開く。メニューでは金額を表示しない。体験サイトの予約に対する受取額と、Stripe に接続された口座への入金を確かめられる。画面構成は [#818](https://github.com/niho-life/niho-experience/issues/818)、予約と決済の正本は [ADR 0002](adr/0002-experience-domain-ownership.md) を参照。
 
-## 何を読むか
+## 月の選択と予約ごとの明細
 
-- **台帳**：`payment_ledger_entries`（`0001`）のうち、このサイトの予約（`booking_guests` のある予約で、ホストに見せる状態 `CONFIRMED`・`PAYMENT_REVIEW`・`CANCELLED`）の行。
-  - 入金（`PAYMENT_CAPTURED`）：予約者の支払い。確認待ち（`PAYMENT_REVIEW`）の支払いも、販売者の口座に入っているので売上に入れる（明細は「確認待ち」）。
-  - 返金（`REFUND`、負の額）：Stripe が受けた返金（処理中・済み）。Stripe がまだ受けていない返金（`REQUESTED`）は台帳に無いので入れない。
-  - 返金の取り消し（`ADJUSTMENT`、`refund-reversal:{返金 ID}`）：受けたあとで Stripe が失敗にした返金。お金と手数料が戻る。
-  - それ以外の `ADJUSTMENT`・`DISPUTE`：今は書く経路が無い。現れたら「調整」として額のまま出し、手数料は動かさない。
-- **無料予約の活動行**：pricing snapshot の `paymentRequired: false` と合計0円を持つ予約は、予約記録から `FREE_BOOKING`（金額0円）として表示する。これは決済台帳の行ではない。取消済みも元の申込月の履歴として残し、売上画面の「無料予約」件数に含める。
-- **NIHO の手数料**：予約の pricing snapshot の `platformFee.amount`（予約を受けた時点の率。サポート OFF 10%・ON 15%、決済手数料込み）。Checkout の `application_fee_amount` と同じ値。
-  - 入金：手数料をそのまま。
-  - 返金：Stripe は返金額に比例して手数料を戻す（`refund_application_fee: true`、オーナー決定 2026-10-31）。戻る額は「返金のあとの累計 × 手数料 ÷ 入金」から「返金の前の累計 × 手数料 ÷ 入金」を引いた額（それぞれ四捨五入、整数で計算）。全額返金は手数料の全額が戻り、何回に分けても返し切れば手数料は 0 になる。一部返金は Stripe の計算と 1 円ずれうるので、明細に「（見込み）」、集計の下に注記を出す。
-  - 返金の取り消し：戻した分をまた取る。
-  - 手数料が分からない（snapshot に無い、入金が snapshot と違う通貨）ときは null。0 で補わない（[fee-summary.md](fee-summary.md) と同じ考え方）。
-- **受取額**：各行の「額 − 手数料」の合計＝売上 − 手数料 − 返金 + 調整。販売者の Connect 口座の残高に入る額（Direct charge。決済手数料は NIHO の手数料に含む）。
-- **月**：日本時間の暦月。台帳行は `occurred_at`、無料予約行は予約の `created_at` が `YYYY-MM-01T00:00+09:00` 以上、翌月 1 日 0 時未満（日本は夏時間が無いので常に +09:00）。月を動かせる範囲は、その提供者の最初の行の月から今月まで。範囲の外の `?month=` は今月を開く。
-- **通貨**：集計は円だけ。円以外の行は明細に通貨のまま出し、「集計に含めていません」と注記する（このサイトの商品は円だけ。確認待ちの支払いで起こりうる）。
+- 月の受取額を一つ大きく表示し、その下に「売上 − 手数料 − 返金 ＋ 調整」、当月の支払い件数と無料予約件数を置く。返金・調整が 0 円なら式の項目を省く。調整は加算と減算の両方がある。
+- 日本時間の直近 6 か月を棒で表示する。棒には月と受取額の読み上げ名を付け、クリックまたはキーボードで選ぶと `?month=YYYY-MM` が変わる。`?providerId=` は引き継ぐ。「前の6か月」「次の6か月」で履歴の範囲を移動できる。最初の取引を含む範囲まで選べる。範囲外の月を指定したときは今月を開く。
+- 「予約ごと」タブは日付でグループ化し、体験名・予約者名・人数・開催日・受取額を一予約一行で表示する。同じ月の支払い・返金・調整は同じ予約の行にまとめる。別の月で動いた返金・調整はその月に計上し、各月の円の行を足すとその月の受取額になる。状態ピルは確認待ち、返金、取消、無料、NIHOサポート、完全代行などに付ける。
+- 行を開くと PC は右側のパネル、スマホは下から開くシートに、支払い・手数料・返金や調整・受取額と受取方法を表示する。受取期日と確認が必要な理由は該当する予約の内訳に置く。手数料を確認できない行と、その行を含む円の月計は「—」。円以外は明細に通貨を保って表示し、月計から外す。
+- 決済費用は NIHO の手数料に含み、返金時に戻らない費用は NIHO が負担する。予約ごとの決済費用精算は予約詳細の「料金・精算状況」で確認できる。関連する計算は [fee-summary.md](fee-summary.md) と [host-support-settings.md](host-support-settings.md) を参照。
 
-## 出さないもの
+## 受取額の読み取り元
 
-- **入金（payout）を台帳から作ること**：銀行口座への入金の予定と実績は Connect 口座の情報で、experience の台帳は持たない。このサイトの集計には「入金予定」「入金済み」を入れない。入金は下の「この口座への入金」として、Stripe から読んだものを別に出す。
-- **NIHO で売っている商品の売上**：まだ NIHO で販売している体験の売上は NIHO の台帳にあり、ここには混ぜない。画面の上に「このサイトで受けた予約の売上です。NIHO で販売している体験の売上は含みません。」。
-- 予約者のメールアドレス、Stripe の ID（入金・イベント・返金・口座）。行のキーは `payment:{予約 ID}`・`refund:{返金 ID}`（このサービスの ID）などで、Stripe の ID はブラウザに渡らない。予約者の名前は保存期間（体験の 1 年後）までで、消したあとは体験名だけ。
+- **直接販売**。予約の `payment_ledger_entries.occurred_at` で計上月を決め、台帳の `providerAmount` を予約ごとに合算する。支払い（`PAYMENT_CAPTURED`）は確認待ちも含む。返金（`REFUND`）は Stripe が受理した時点で計上し、取り消された返金は調整（`REFUND_REVERSAL`）として戻す。その他の調整は台帳の符号を保つ。
+- **直接販売の手数料**。予約時の価格スナップショットの `platformFee.amount` を使う。全額返金では手数料も全額戻る。一部返金で戻る額は、返金後の累計に比例した額から返金前の額を引く。それぞれ整数に四捨五入し、Stripe と 1 円ずれうることをその行の内訳に表示する。
+- **無料予約**。合計 0 円で決済不要の確定・取消予約は、予約日の 0 円の活動として件数に入れる。
+- **NIHOサポート（代理受領）**。決済月の予約に `experience_agent_payouts` の取り分を使う。体験後の送金期日、送金済みの日付、送金時の差し引きや取り戻しは行の内訳で確認できる。[host-payouts.md](host-payouts.md)
+- **NIHOサポート（月次報酬）**。開催月の予約に `experience_support_payout_lines` のホスト報酬を使う。明細がまだ作られていない場合、既存の計算規則で算出できる完了済みの開催分は見込みと表示する。送金期日は開催月の翌月15日。送金指示後の返金・異議申立ての変化は確定額に自動で混ぜず、確認待ちを表示する。[experience-sales-plans.md](experience-sales-plans.md)
+- **完全代行**。開催月の予約に `managed_provider_compensations` の報酬額を使い、事務局からの銀行振込の期日と状態を内訳に表示する。
+- プラットフォーム決済の販売方法は予約時の seller snapshot で判定する。既存の販売方法ごとの flag が有効なものを予約一覧へ加える。受取額が確定していないプラットフォーム決済も、確認できる範囲で予約を表示する。
 
-## 誰が読むか
+## 口座への入金
 
-予約の画面と同じ二重の確認：NIHO がそのアカウントを提供者の OWNER と言い（コンソールの提供者一覧）、experience DB にも現役の OWNER membership があり、NIHO の役割の上限で下げられていないこと（`requireBookingsOwner`）。EDITOR・サブホスト・商品限定運営者はメニューに売上を出さず、URLを直接開いても従来どおり404。store が OWNER を認めなければ今までの画面（準備中）のまま。
+銀行側の「この口座への入金」は PC で受取額の右、スマホではその下に置く。次に着金する送金中の入金、Stripe の現在の円残高（available と pending の合計）、選択月に入金済みの金額を表示する。現在の残高は今月を選んだときに表示する。「NIHO で販売した体験の分も、この口座に入ります。」の一文をカードに置き、受取額が 0 円で残高が正のときは目立たせる。
 
-## 経路
+- **入金タブ**。着金予定日または着金日と金額、Stripe の読み取り時点の状態を表示する。送金中、入金済み、入金できず、取消を区別し、負の額は引き落としとして表示する。円以外は元の通貨で表示する。今月には、前月に着金予定だった送金中の入金と、翌月以降に着金予定の送金中の入金も並べる。
+- **Stripe の読み取り**。`HOST_SALES_PAYOUTS_ENABLED` が有効な場合、`listPayoutAccountsForHost` が OWNER を確認したうえで返す Connect 口座を読む。口座は販売条件と予約の seller snapshot から取得し、最大 5 口座。 `GET /v1/balance` と `GET /v1/payouts`（口座ごとに 100 件まで）へ `Stripe-Account` を付け、`EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY` で読む。今月の入金は前月初日から範囲を取り、送金中の入金を取りこぼさないよう終了日は設けない。Stripe に続きがあるときは入金明細でその旨を示し、確認できない入金の集計を「—」にする。
+- **失敗時**。入金カードと入金タブは予約側と別の Suspense で表示する。Stripe の失敗時も受取額と予約明細は読める。Stripe は 1 回 3.5 秒で 1 回再試行、全体で 8 秒。口座を読めないときはサポートへの案内を表示する。
+- **Stripe への入口**。「入金」タブの下に置く。同一サイトの `POST /host/api/stripe-login` で二重に OWNER を確認し、口座が一つのときは短命の Express login link にリダイレクトする。その他は共通 Express login を使う。
+- **受取口座の設定**。受取口座が使えないときは上部に「受取口座がまだ使えません」と「口座を設定」のリンクを表示する。
 
-- store：`GuestBookingRepository.listGuestSalesForHost(actor, { from, to })`（`packages/experience-store/src/host-sales.ts`）。窓は 92 日まで、台帳行と無料予約行を合わせて 1 回 5,000 行まで（超えたら読み込みの失敗にする。切り詰めた集計は出さない）。index と migration は足さない（提供者ごとの行が少ないうちは `(provider_id, booking_id, occurred_at)` の index で足りる）。runtime role の権限も増えない。
-- 画面：`apps/web/src/host/site-sales.ts`（集計と文言。純粋な関数）と `site-sales-server.ts`（読み込み）。`/host/sales` は「売上・手数料・返金・（調整）・受取額」と明細、`/host/home` は今月の「売上・返金・受取額・支払い」。
-- 状態：読込中（OWNER の確認のあとで月を Suspense で流し、その間は「売上を読み込んでいます…」。`loading.tsx` は使わない：先に 200 で流し始め、OWNER 以外の 404 が返せなくなるため）、空の月（「この月の売上はまだありません」と 0 円）、読めなかった（「売上を読み込めませんでした。…」）。受取口座が準備できていないときは、今までどおり上に案内と「口座を設定」。
-- flag：`HOST_SALES_LEDGER_ENABLED`（http mode と `HOST_CONSOLE_ENABLED=true` が要る。既定 `false`）。`EXPERIENCE_DATABASE_URL` が無ければ準備中のまま。予約の flag（`EXPERIENCE_GUEST_BOOKING_ENABLED`）とは独立：このサイトでの販売を止めたあとも売上は読める。
-- mock mode：今までの合成の台帳（NIHO の形：入金予定・入金済みつき）のまま。プレビューの `?mock=site-sales` のサインインだけ、合成の台帳（`apps/web/src/host/mock/site-sales.ts`）でこの画面を出す（e2e：`apps/web/e2e/host-sales.spec.ts`）。
+## 権限と読み取り経路
 
-## この口座への入金（`HOST_SALES_PAYOUTS_ENABLED`）
-
-mock の「入金予定・入金済み・口座入金」に当たるものを、Stripe から読んで出す。
-
-- **何を読むか**：提供者の Connect 口座の残高（`GET /v1/balance`）と、着金日（`arrival_date`）がその月の入金（`GET /v1/payouts`、1 回 100 件まで）。今月は、前の月の 1 日から先の入金を終わり無しで読む（前の月に着く予定で、まだ送金中のものを入金予定に入れるため）。どちらも `Stripe-Account` を付け、プラットフォームの鍵 `EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY` で読む。GET だけで、Stripe に何も書かない（`readConnectedPayouts`、`packages/experience-payments`）。
-- **どの口座か**：experience DB で、その提供者の「このサイトで売る商品」（販売条件のある商品）の `stripe_connect_account_ref` と、このサイトの予約の seller snapshot の口座（`listPayoutAccountsForHost`。OWNER の確認つき、5 口座まで）。ふつうは 1 口座。2 口座以上なら合計し、「Stripe の口座が N つあり、その合計です。」と注記する。
-- **Stripe Dashboard への入口**：画面から同一サイトの `POST /host/api/stripe-login` を送る。NIHO の提供者 OWNER と Experience DB の OWNER membership を確認し、売上データに紐づく口座が 1 つだけのときに限り、Stripe の Express login link API で口座専用リンクを作ってすぐ redirect する。口座が 0 件・複数、Stripe 未設定、API 失敗時は共通 Express login へ戻す。リンクは短命の bearer URL なので、JSON・HTML・ログ・メールへ出さない。mock は共通 Express login のみ。
-- **見せ方**：この口座には NIHO で売った分の入金も入るので、このサイトの集計・明細の下に、見出し「この口座への入金」の別の区画として出す。区画の先頭に「Stripe の口座に入る入金です。NIHO で販売している体験の分も同じ口座に入るため、このサイトの売上・受取額とは一致しません。」。
-  - 今月：「入金予定」（Stripe の残高の available と pending、送金中の入金の合計）と「入金済み」（今月に着金した入金）。今月は、来月に着く送金中の入金と、前の月の着金予定日を過ぎてもまだ送金中の入金（10/31 着の予定で 11/1 に送金中など。残高からは出ているため）も、入金予定と明細に入れる。前の月の入金は、入金済みになればその月の入金済みに入り、今月には出さない。
-  - 前の月：「入金済み」だけ。
-  - 明細：着金日（日本時間）ごとに「口座入金」（負の額は「口座からの引き落とし」、赤字）、状態は「送金中」（`pending`・`in_transit`）・「入金済み」・「入金できず」・「取消」。Stripe は入金済みのあとで失敗にすることがあり、読んだ時点の Stripe の状態を出す。
-  - 円以外は明細に通貨のまま出し、集計に入れない（注記）。100 件を超える月は「一部だけ」と注記する。
-- **失敗・遅いとき**：区画だけを別に Suspense で流す。このサイトの集計・明細は先に出て、Stripe の失敗で消えない。読込中は「この口座への入金を Stripe から読み込んでいます…」。
-  - Stripe の 1 回の要求は 3.5 秒・再試行 1 回、全体で 8 秒まで。過ぎたら「Stripe の応答が遅いため…」。
-  - 口座が見えない（権限・接続が無い）ときは NIHO サポートへの案内、ほかの失敗は「時間をおいて、もう一度お試しください」。どちらも「Stripe で入金の明細を見る」を添える。
-- **出さないもの**：Stripe の ID（口座・入金。行のキーは入金 ID の SHA-256 の先頭 16 桁）、銀行の情報、明細の表記、失敗の理由の文。ログは失敗の種類（`StripeConnectionError` など、`unreachable`）だけで、Stripe の応答・メッセージは出さない。
-- **flag**：`HOST_SALES_PAYOUTS_ENABLED`。http mode で `HOST_SALES_LEDGER_ENABLED=true` と `EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY` が要り、無ければ起動失敗。既定 `false`（区画は出ない）。mock mode はプレビューの `?mock=site-sales` だけ、合成の入金（`MOCK_SITE_PAYOUTS`）で出す。
-
-## NIHO からの送金（サポート 15%・代理受領、#725 3b-2）
-
-- `EXPERIENCE_HOST_AGENT_PAYOUTS_ENABLED` が ON のとき、OWNER の売上に「NIHO からの送金」が出る（このホストの行だけ。複数ホストは `providerId` で分ける）。体験日・決済額・返金等・NIHO の手数料・送金額・予定日と、状態（予定・登録待ち〔「設定 › 受取口座 へ」〕・送金済み〔送った日。銀行への入金日は上の「この口座への入金」〕・確認中・取消）。送金のあとの返金などで取り戻した額と、前の取り戻しを差し引いた額も出る。Stripe の ID・内部の状態は出さない。
-- 取り分の考え方は [host-payouts.md](host-payouts.md)「3b-2 の実装メモ」。上の売上の明細は、この種の予約も決済額で出る（NIHO が受け取った分のうち、ホストに送る額はこの区画）。
-
-## 受入（flag を入れる前）
-
-1. staging で、`0030`・`0031` まで適用した DB に合成の予約を作り、全額返金・一部返金・返金の失敗（取り消し）・確認待ちの支払いを通す。画面の売上・手数料・返金・受取額が Stripe（テストモード）の Connect 口座の残高の動きと合うことを確かめる。一部返金の手数料の戻りが Stripe の値と何円ずれるかを記録する。
-2. 月末の 23 時台（日本時間）の支払いがその月に入ることを確かめる。
-3. OWNER 以外（EDITOR・サブホスト）と、experience DB の membership が無い OWNER で、売上が出ないことを確かめる。
-4. この口座への入金（`HOST_SALES_PAYOUTS_ENABLED`）：staging の Stripe テストモードで、テストの Connect 口座（日本の口座は銀行番号 `1100000`・口座番号 `0001234` で入金が成功、`1111116` などで失敗）に入金を作り、入金予定・入金済み・送金中・入金できずが Stripe のダッシュボードと合うことを確かめる。鍵が口座を読めないとき（別のプラットフォームの口座）に「NIHO サポートへ」の案内になること、Stripe の ID がページの HTML・RSC の payload・ログに出ないことを確かめる。日本の口座の既定の入金スケジュールは手動なので、自動の入金が無い口座では入金予定が残高だけになる。
+- コンソールの提供者一覧で OWNER を確認してからストリーミングを開始する。ストアも `requireBookingsOwner` で現在の OWNER membership と NIHO の役割上限を確認する。非オーナーの直接アクセスは 404。設定中や読み込み失敗の際は各箇所に状態を表示する。
+- `GuestBookingRepository.listSalesForHost` は、日本時間の 6 暦月を一つのトランザクションで読む。最大 184 日、台帳・無料予約・プラットフォーム決済を合わせて最大 5,000 件。超えた場合は読み込みの失敗を表示し、途中までの金額を合計しない。既存のスキーマと runtime role の権限で動作する。
+- `HOST_SALES_LEDGER_ENABLED` は http mode と `HOST_CONSOLE_ENABLED`、稼働中の Experience DB が前提。予約の受付 flag とは独立する。代理受領、月次報酬、完全代行はそれぞれ既存の有効化条件に従う。ホームの今月の集計は従来どおり直接販売の台帳から読む。
+- 予約のメールアドレス、電話番号、Stripe の ID、銀行口座情報、精算の内部参照は画面・HTML・RSC に出さない。予約者名は予約側で削除されるまで表示する。Stripe の入金行は ID から作ったダイジェストをキーに使い、読み取り失敗のログにはエラーの種類を残す。
+- `?mock=site-sales` でログインすると、直接販売、代理受領、月次報酬、完全代行、無料予約、返金、円以外、手数料不明、口座入金を合成データで確認できる。画面の操作は `apps/web/e2e/host-sales.spec.ts` で検証する。

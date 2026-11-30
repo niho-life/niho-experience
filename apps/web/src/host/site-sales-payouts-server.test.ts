@@ -61,7 +61,7 @@ describe("この口座への入金 from Stripe", () => {
     const load = await loadSitePayouts(OWNER, SESSION, NOVEMBER);
     expect(state.store!.listPayoutAccountsForHost).toHaveBeenCalledWith(ACTOR);
     expect(state.stripe).toHaveBeenCalledWith({ accountId: ACCOUNT, arrivalFrom: OCTOBER_FROM, arrivalBefore: null, platformStripeKey: "sk_test_synthetic", timeoutMs: 3_500 });
-    expect(load).toMatchObject({ status: "live", panel: { figures: [{ label: "入金予定", value: "¥3,000" }, { label: "入金済み", value: "¥40,500" }] } });
+    expect(load).toMatchObject({ status: "live", panel: { next: null, balanceYen: 3_000, paidYen: 40_500 } });
     // Nothing of the account reaches the page.
     expect(JSON.stringify(load)).not.toContain("acct_");
   });
@@ -80,17 +80,17 @@ describe("この口座への入金 from Stripe", () => {
     state.stripe.mockResolvedValueOnce(due1031("IN_TRANSIT"));
     const inTransit = await loadSitePayouts(OWNER, SESSION, NOVEMBER);
     expect(state.stripe).toHaveBeenLastCalledWith(expect.objectContaining({ arrivalFrom: OCTOBER_FROM, arrivalBefore: null }));
-    expect(inTransit).toMatchObject({ status: "live", panel: { figures: [{ label: "入金予定", value: "¥15,000" }, { label: "入金済み", value: "¥0" }] } });
+    expect(inTransit).toMatchObject({ status: "live", panel: { next: { amount: "¥12,000", date: "2026-10-31" }, balanceYen: 3_000, paidYen: 0 } });
     expect(inTransit.status === "live" && inTransit.panel.rows.map((row) => [row.date, row.status.label])).toEqual([["2026-10-31", "送金中"]]);
 
     state.stripe.mockResolvedValueOnce(due1031("PAID"));
     const paid = await loadSitePayouts(OWNER, SESSION, NOVEMBER);
-    expect(paid).toMatchObject({ status: "live", panel: { figures: [{ label: "入金予定", value: "¥3,000" }, { label: "入金済み", value: "¥0" }], rows: [] } });
+    expect(paid).toMatchObject({ status: "live", panel: { next: null, balanceYen: 3_000, paidYen: 0, rows: [] } });
 
     state.stripe.mockResolvedValueOnce(due1031("PAID"));
     const october = await loadSitePayouts(OWNER, SESSION, OCTOBER);
     expect(state.stripe).toHaveBeenLastCalledWith(expect.objectContaining({ arrivalFrom: OCTOBER_FROM, arrivalBefore: NOVEMBER_FROM }));
-    expect(october).toMatchObject({ status: "live", panel: { figures: [{ label: "入金済み", value: "¥21,000" }] } });
+    expect(october).toMatchObject({ status: "live", panel: { balanceYen: null, paidYen: 21_000 } });
   });
 
   it("reads an earlier month within it, and sums the provider's accounts", async () => {
@@ -98,7 +98,7 @@ describe("この口座への入金 from Stripe", () => {
     state.stripe.mockImplementation(async ({ accountId }: { accountId: string }) => (accountId === ACCOUNT ? read(1_000, "2026-10-09T00:00:00.000Z") : read(2_000, "2026-10-20T00:00:00.000Z")));
     const load = await loadSitePayouts(OWNER, SESSION, OCTOBER);
     expect(state.stripe.mock.calls.map(([input]) => [input.accountId, input.arrivalFrom, input.arrivalBefore])).toEqual([[ACCOUNT, OCTOBER_FROM, NOVEMBER_FROM], [OTHER, OCTOBER_FROM, NOVEMBER_FROM]]);
-    expect(load).toMatchObject({ status: "live", panel: { figures: [{ label: "入金済み", value: "¥3,000" }], notes: ["Stripe の口座が 2 つあり、その合計です。"] } });
+    expect(load).toMatchObject({ status: "live", panel: { balanceYen: null, paidYen: 3_000, notes: ["Stripe の口座が 2 つあり、その合計です。"] } });
     expect(load.status === "live" && load.panel.rows.map((row) => row.date)).toEqual(["2026-10-20", "2026-10-09"]);
   });
 
@@ -146,9 +146,9 @@ describe("the preview", () => {
     state.mock = true;
     expect(await loadSitePayouts(OWNER, SESSION, OCTOBER)).toEqual({ status: "closed" });
     const october = await loadSitePayouts(OWNER, { ...SESSION, mockScenario: "site-sales" }, OCTOBER);
-    expect(october).toMatchObject({ status: "live", panel: { figures: [{ label: "入金予定", value: "¥80,500" }, { label: "入金済み", value: "¥52,300" }] } });
+    expect(october).toMatchObject({ status: "live", panel: { next: { amount: "¥38,000", date: "2026-10-23" }, balanceYen: 42_500, paidYen: 52_300 } });
     const september = await loadSitePayouts(OWNER, { ...SESSION, mockScenario: "site-sales" }, { year: 2026, month: 9 });
-    expect(september).toMatchObject({ status: "live", panel: { figures: [{ label: "入金済み", value: "¥58,400" }] } });
+    expect(september).toMatchObject({ status: "live", panel: { balanceYen: null, paidYen: 58_400 } });
     expect(september.status === "live" && september.panel.rows.map((row) => row.shortDate)).toEqual(["09/25", "09/11"]);
     expect(state.store!.listPayoutAccountsForHost).not.toHaveBeenCalled();
     expect(state.stripe).not.toHaveBeenCalled();

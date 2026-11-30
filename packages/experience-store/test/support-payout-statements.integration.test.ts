@@ -311,6 +311,7 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       const statements = new SupportPayoutStatements(pool);
       const a = await paidBooking(pool, draft.slug, rule.id, 3, "a@example.test");
       const month = payoutMonthOf(await localDateOf(pool, a.publicBookingId));
+      const range = { from: new Date(`${month}T00:00:00+09:00`).toISOString(), to: new Date(`${nextMonth(month)}T00:00:00+09:00`).toISOString() };
       const statement = await statements.calculate(actor.providerId, month, LATER);
       const { command } = await statements.createSendCommand(ADMIN, actor.providerId, month, { commandId: randomUUID(), expectedVersion: statement.version }, LATER);
 
@@ -318,6 +319,8 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       const taken = await Promise.all([statements.beginSend(command.id), statements.beginSend(command.id)]);
       assert.equal(taken.filter((item) => item !== null).length, 1);
       assert.equal(await statements.beginSend(command.id), null, "not again while submitting");
+      const transferInProgress = await new GuestBookingRepository(pool).listSalesForHost(actor, range, ["support"]);
+      assert.equal(transferInProgress.platform.entries[0]?.payoutState, "review");
       // The answer is not known (a timeout): the command is not taken again; it waits to be reconciled.
       assert.equal((await statements.recordTransfer(command.id, { kind: "UNKNOWN" })).status, "RESULT_UNKNOWN");
       assert.equal(await statements.beginSend(command.id), null, "an unknown result is reconciled, not re-sent");
@@ -335,6 +338,8 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       // The payout is claimed before Stripe, then its server-authenticated states and the office-confirmed bank arrival are separate evidence.
       const firstClaim = await statements.beginPayout(command.id, transferred.version);
       assert.equal(firstClaim?.payoutStatus, "SUBMITTING");
+      const payoutInProgress = await new GuestBookingRepository(pool).listSalesForHost(actor, range, ["support"]);
+      assert.equal(payoutInProgress.platform.entries[0]?.payoutState, "review");
       await assert.rejects(statements.releasePayoutClaim(command.id, transferred.version), StoreConflictError);
       const released = await statements.releasePayoutClaim(command.id, firstClaim!.version);
       assert.equal(released.payoutStatus, null);
@@ -382,6 +387,15 @@ describe("the send command, the transfer and the arrival", { skip }, () => {
       await statements.calculate(one.actor.providerId, payoutMonthOf(await localDateOf(pool, a.publicBookingId)), LATER);
       assert.equal((await statements.listForHost(one.actor)).length, 1);
       assert.deepEqual(await statements.listForHost(two.actor), []);
+      const month = payoutMonthOf(await localDateOf(pool, a.publicBookingId));
+      const range = { from: new Date(`${month}T00:00:00+09:00`).toISOString(), to: new Date(`${nextMonth(month)}T00:00:00+09:00`).toISOString() };
+      const overview = await new GuestBookingRepository(pool).listSalesForHost(one.actor, range, ["support"]);
+      const [sale] = overview.platform.entries;
+      assert.equal(sale?.publicBookingId, a.publicBookingId);
+      assert.equal(sale?.dueOn, payoutDueOn(month));
+      assert.equal(sale?.providerAmount, (await statements.listForHost(one.actor))[0]?.lines[0]?.hostYen);
+      assert.equal(sale?.estimated, false);
+      assert.deepEqual(overview.entries, []);
       await assert.rejects(statements.listForHost({ providerId: one.actor.providerId, actorId: two.actor.actorId }), StoreAccessDeniedError);
     });
   });

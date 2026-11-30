@@ -4,7 +4,7 @@ import { StoreAccessDeniedError, StoreError, type HostSaleEntry } from "@niho-ex
 /** 売上 and ホーム's month of bookings made on this site, against a stubbed experience store (#91). */
 const state = vi.hoisted(() => ({
   mock: false,
-  store: null as null | { listGuestSalesForHost: ReturnType<typeof vi.fn> },
+  store: null as null | { listGuestSalesForHost: ReturnType<typeof vi.fn>; listSalesForHost: ReturnType<typeof vi.fn> },
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/experience/store-server", () => ({ hostSalesRepository: () => state.store }));
@@ -23,46 +23,47 @@ const PAYMENT: HostSaleEntry = {
   localStartTime: "10:00", adultCount: 2, childCount: 1, guestName: "Sample Guest", platformFeeAmount: 750, providerAmount: 6750, feeEstimated: false, refund: null,
 };
 const NOVEMBER = { from: "2026-10-31T15:00:00.000Z", to: "2026-11-30T15:00:00.000Z" };
-const OCTOBER = { from: "2026-09-30T15:00:00.000Z", to: "2026-10-31T15:00:00.000Z" };
+const SIX_MONTHS = { from: "2026-05-31T15:00:00.000Z", to: NOVEMBER.to };
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-11-20T03:00:00.000Z"), toFake: ["Date"] });
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   state.mock = false;
-  state.store = { listGuestSalesForHost: vi.fn(async () => ({ entries: [PAYMENT], firstEntryAtUtc: "2026-09-20T03:00:00.000Z" })) };
+  const read = { entries: [PAYMENT], firstEntryAtUtc: "2026-09-20T03:00:00.000Z" };
+  state.store = {
+    listGuestSalesForHost: vi.fn(async () => read),
+    listSalesForHost: vi.fn(async () => ({ ...read, platform: { firstDate: null, entries: [] } })),
+  };
 });
 
 describe("売上 from the experience DB", () => {
-  it("reads the month `?month=` names, in Japan, as the OWNER", async () => {
+  it("reads six months as the OWNER and picks the requested month's rows", async () => {
     const load = await loadSiteSales(OWNER, SESSION, "2026-10");
-    expect(state.store!.listGuestSalesForHost).toHaveBeenCalledWith(ACTOR, OCTOBER);
-    expect(load).toMatchObject({ status: "live", page: { label: "2026年10月", previous: { year: 2026, month: 9 }, next: { year: 2026, month: 11 } } });
+    expect(state.store!.listSalesForHost).toHaveBeenCalledExactlyOnceWith(ACTOR, SIX_MONTHS, []);
+    expect(load).toMatchObject({ status: "live", page: { label: "2026年10月", earlier: null, later: null, rows: [] } });
+    expect(load.status === "live" && load.page.chart).toHaveLength(6);
+    expect(load.status === "live" && load.page.chart.at(-1)?.received).toBe(6750);
   });
 
-  it("opens on this month for no month, a later one, or one before the first entry", async () => {
-    expect(await loadSiteSales(OWNER, SESSION, undefined)).toMatchObject({ status: "live", page: { label: "2026年11月", next: null } });
-    expect(state.store!.listGuestSalesForHost).toHaveBeenLastCalledWith(ACTOR, NOVEMBER);
-    await loadSiteSales(OWNER, SESSION, "2027-01");
-    expect(state.store!.listGuestSalesForHost).toHaveBeenLastCalledWith(ACTOR, NOVEMBER);
-    state.store!.listGuestSalesForHost.mockClear();
-    expect(await loadSiteSales(OWNER, SESSION, "2026-08")).toMatchObject({ status: "live", page: { label: "2026年11月" } });
-    expect(state.store!.listGuestSalesForHost.mock.calls.map(([, window]) => window)).toEqual([
-      { from: "2026-07-31T15:00:00.000Z", to: "2026-08-31T15:00:00.000Z" },
-      NOVEMBER,
-    ]);
+  it("opens this month for a month outside the ranges and keeps every visible bar selectable", async () => {
+    for (const value of [undefined, "2027-01", "2026-05"]) {
+      expect(await loadSiteSales(OWNER, SESSION, value)).toMatchObject({ status: "live", page: { label: "2026年11月" } });
+      expect(state.store!.listSalesForHost).toHaveBeenLastCalledWith(ACTOR, SIX_MONTHS, []);
+    }
+    expect(await loadSiteSales(OWNER, SESSION, "2026-06")).toMatchObject({ status: "live", page: { label: "2026年6月", rows: [] } });
   });
 
-  it("keeps today's screen for anyone but the OWNER, without the store, and when the store refuses the OWNER", async () => {
+  it("keeps today's screen without the store or its current OWNER check", async () => {
     expect(await loadSiteSales({ id: "sample-provider", actorId: "sample-niho-user", memberRole: "EDITOR" }, SESSION, undefined)).toEqual({ status: "closed" });
-    state.store!.listGuestSalesForHost.mockRejectedValueOnce(new StoreAccessDeniedError());
+    state.store!.listSalesForHost.mockRejectedValueOnce(new StoreAccessDeniedError());
     expect(await loadSiteSales(OWNER, SESSION, undefined)).toEqual({ status: "closed" });
     state.store = null;
     expect(await loadSiteSales(OWNER, SESSION, undefined)).toEqual({ status: "closed" });
   });
 
   it("says it could not read, logging no more than the error's name", async () => {
-    state.store!.listGuestSalesForHost.mockRejectedValueOnce(new StoreError("The sales window has more ledger entries than one read takes."));
-    expect(await loadSiteSales(OWNER, SESSION, undefined)).toEqual({ status: "error" });
+    state.store!.listSalesForHost.mockRejectedValueOnce(new StoreError("The sales window has more ledger entries than one read takes."));
+    expect(await loadSiteSales(OWNER, SESSION, undefined)).toEqual({ status: "error", month: { year: 2026, month: 11 } });
     expect(console.error).toHaveBeenCalledWith("Experience host sales read failed", { error: "StoreError" });
   });
 
@@ -83,10 +84,10 @@ describe("the preview", () => {
     state.mock = true;
     expect(await loadSiteSales(OWNER, SESSION, undefined)).toEqual({ status: "closed" });
     const load = await loadSiteSales(OWNER, { ...SESSION, mockScenario: "site-sales" }, undefined);
-    expect(load).toMatchObject({ status: "live", page: { label: "2026年10月", previous: { year: 2026, month: 9 }, next: null } });
-    expect(load.status === "live" && load.page.rows).toHaveLength(7);
+    expect(load).toMatchObject({ status: "live", page: { label: "2026年10月", earlier: { year: 2026, month: 4 }, later: null } });
+    expect(load.status === "live" && load.page.rows).toHaveLength(8);
     const september = await loadSiteSales(OWNER, { ...SESSION, mockScenario: "site-sales" }, "2026-09");
-    expect(september.status === "live" && september.page.rows.map((row) => row.shortDate)).toEqual(["09/30", "09/20"]);
+    expect(september.status === "live" && september.page.rows.map((row) => row.date)).toEqual(["2026-09-30", "2026-09-20", "2026-09-19"]);
     expect(await loadSiteHomeMonth(OWNER, { ...SESSION, mockScenario: "site-sales" })).toMatchObject({ status: "live", month: { label: "10月" } });
     expect(state.store!.listGuestSalesForHost).not.toHaveBeenCalled();
   });

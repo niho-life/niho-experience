@@ -657,6 +657,16 @@ describe("agent payouts: the ledger", { skip }, () => {
       const other = month === "2020-01" ? "2020-02" : "2020-01";
       assert.deepEqual((await w.repo.listForHost(w.owner, { month })).map((row) => [row.publicBookingId, row.sentAmount]), [[id, null]]);
       assert.deepEqual(await w.repo.listForHost(w.owner, { month: other }), []);
+      const from = new Date(`${month}-01T00:00:00+09:00`);
+      const to = new Date(from);
+      to.setUTCDate(to.getUTCDate() + 32);
+      const range = { from: from.toISOString(), to: to.toISOString() };
+      const overview = await new GuestBookingRepository(pool).listSalesForHost(w.owner, range, ["agent", "support", "managed"]);
+      assert.deepEqual(overview.entries, []);
+      assert.equal(overview.platform.firstDate?.slice(0, 7), month);
+      assert.deepEqual(overview.platform.entries.map(({ publicBookingId, salesAmount, feeAmount, providerAmount }) =>
+        [publicBookingId, salesAmount, feeAmount, providerAmount]), [[id, 10_000, 1_500, 8_500]]);
+      await assert.rejects(new GuestBookingRepository(pool).listSalesForHost({ ...w.owner, calendarRoleCeiling: "COHOST" }, range, ["agent"]), StoreAccessDeniedError);
       await assert.rejects(w.repo.listForHost(w.owner, { month: "2026-13" }), /month/);
       await makeDue(pool, id);
       const [payoutId] = await w.ids();

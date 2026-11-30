@@ -16,9 +16,6 @@ const lines = (page: Page, month: string) => page.getByRole("region", { name: `$
 const providerPanel = (page: Page) => page.getByRole("region", { name: "掲載情報" });
 const payoutPanel = (page: Page) => page.getByRole("region", { name: "売上受取口座" });
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-/** A number of the month: the value next to its label. */
-const figure = (panel: Locator, label: string) => panel.locator("dl > div").filter({ has: panel.page().locator("dt", { hasText: new RegExp(`^${label}$`) }) }).locator("dd");
-const DANGER = "rgb(168, 50, 30)";
 const PREVIEW_STRIPE = "プレビューでは Stripe の画面を開かず、入力を終えたものとして口座の状態を読み直しました。";
 
 async function signIn(page: Page, query = "") {
@@ -40,72 +37,20 @@ async function audit(page: Page, label: string) {
   expect(results.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), label).toEqual([]);
 }
 
-test("売上 shows the month's numbers and lines, and moves a month at a time", async ({ page }, testInfo) => {
+test("the original sales preview uses the received amount and bank tab", async ({ page }, testInfo) => {
   await signIn(page);
   await openSales(page, testInfo.project.name);
-  await page.waitForURL(/\/host\/sales$/);
+  await expect(page).toHaveURL(/\/host\/sales$/);
   await expect(page.getByRole("heading", { level: 1, name: "売上" })).toBeVisible();
-  await expect(monthNav(page)).toContainText("2026年10月");
-  // The kitchen's payout account is ready: no note above the numbers.
-  await expect(page.getByRole("heading", { name: "受取口座の設定が済んでいません" })).toHaveCount(0);
-
-  const october = summary(page, "2026年10月");
-  const numbers = [["売上", "¥390,000"], ["手数料", "−¥19,500"], ["返金", "−¥60,000"], ["入金予定", "¥139,500"], ["入金済み", "¥171,000"]];
-  for (const [label, value] of numbers) await expect(figure(october, label!), label).toHaveText(value!);
-  const stripe = october.getByRole("link", { name: /Stripe で入金の明細を見る/ });
-  await expect(stripe).toHaveAttribute("href", "https://connect.stripe.com/express_login");
-  await expect(stripe).toHaveAttribute("target", "_blank");
-
-  const rows = lines(page, "2026年10月").getByRole("listitem");
-  await expect(rows).toHaveCount(11);
-  for (const text of ["10/20", "口座入金", "Stripe · 10月10日〜16日分", "¥54,000", "送金中"]) await expect(rows.nth(0)).toContainText(text);
-  // The bookings 予約 lists have their payments here.
-  for (const text of ["Kamakura Community Dinner · Sofia Rossi", "NIHO · Dinner 3名", "¥90,000", "計上済み"]) await expect(rows.filter({ hasText: "Sofia Rossi" })).toContainText(text);
-  await expect(rows.filter({ hasText: "Mateo García" })).toContainText("体験サイト · tea time 2名");
-  // Only a refund is red, with a minus. A payout (口座入金) is money the host receives: unsigned, in ink.
-  const refund = rows.filter({ hasText: "返金 · Hannah Kim" });
-  await expect(refund).toContainText("体験サイト · 取消");
-  await expect(refund.getByText("−¥60,000")).toHaveCSS("color", DANGER);
-  const payout = rows.filter({ hasText: "10月1日〜9日分" });
-  await expect(payout).toContainText("入金済み");
-  await expect(payout.getByText("¥171,000", { exact: true })).not.toHaveCSS("color", DANGER);
-  await expect(payout).not.toContainText("−");
-  await expect(rows.filter({ hasText: "Sofia Rossi" }).getByText("¥90,000")).not.toHaveCSS("color", DANGER);
-  // PC: the state is a pill on the right. Phones: it follows 補足.
-  const pending = rows.nth(0);
-  const pill = pending.getByText("送金中", { exact: true });
-  const inline = pending.getByText("· 送金中", { exact: true });
-  if (isDesktop(testInfo.project.name)) {
-    await expect(pill).toBeVisible();
-    await expect(inline).toBeHidden();
-  } else {
-    await expect(page.getByRole("link", { name: "メニューへ戻る" })).toBeVisible();
-    await expect(menu(page)).toHaveCount(0);
-    await expect(inline).toBeVisible();
-    await expect(pill).toBeHidden();
-  }
-
-  await monthNav(page).getByRole("link", { name: "前の月" }).click();
-  await expect(page).toHaveURL(/\/host\/sales\?month=2026-09$/);
-  await expect(monthNav(page)).toContainText("2026年9月");
-  await expect(figure(summary(page, "2026年9月"), "売上")).toHaveText("¥225,000");
-  await expect(figure(summary(page, "2026年9月"), "入金予定")).toHaveText("¥0");
-  await expect(lines(page, "2026年9月").getByRole("listitem")).toHaveCount(6);
-  // The first month of the period: no way further back.
-  await expect(monthNav(page).getByRole("link", { name: "前の月" })).toHaveCount(0);
-
-  await monthNav(page).getByRole("link", { name: "次の月" }).click();
-  await expect(page).toHaveURL(/\?month=2026-10$/);
-  await monthNav(page).getByRole("link", { name: "次の月" }).click();
-  await expect(page).toHaveURL(/\?month=2026-11$/);
-  await expect(monthNav(page)).toContainText("2026年11月");
+  await expect(summary(page, "2026年10月")).toContainText("¥310,500");
+  await expect(lines(page, "2026年10月").getByRole("button", { name: /Sofia Rossi/ })).toContainText("¥85,500");
+  await page.getByRole("tab", { name: "入金" }).click();
+  const payouts = page.getByRole("tabpanel", { name: "入金" });
+  await expect(payouts.getByText("¥171,000")).toBeVisible();
+  await expect(payouts.getByRole("link", { name: /Stripe で入金の明細を見る/ })).toHaveAttribute("href", "https://connect.stripe.com/express_login");
+  await monthNav(page).getByRole("link", { name: /^2026年11月 / }).click();
+  await expect(page).toHaveURL(/month=2026-11$/);
   await expect(lines(page, "2026年11月")).toContainText("この月の売上はまだありません");
-  for (const label of ["売上", "手数料", "返金", "入金予定", "入金済み"]) await expect(figure(summary(page, "2026年11月"), label), label).toHaveText("¥0");
-  await expect(monthNav(page).getByRole("link", { name: "次の月" })).toHaveCount(0);
-
-  // A month outside the period opens the current one.
-  await page.goto("/host/sales?month=2027-01");
-  await expect(monthNav(page)).toContainText("2026年10月");
 });
 
 test("メニュー has a sales entry without exposing an amount", async ({ page }) => {
@@ -155,8 +100,8 @@ test("a new provider opens its payout settings from sales and shares a spot's ac
 
   await openSales(page, testInfo.project.name);
   await page.waitForURL(/\/host\/sales$/);
-  const notice = page.getByRole("region", { name: "受取口座の設定が済んでいません" });
-  await expect(notice).toContainText("売上を受け取る口座を接続してください。");
+  const notice = page.getByRole("region", { name: "受取口座がまだ使えません" });
+  await expect(notice).toBeVisible();
   await expect(lines(page, "2026年10月")).toContainText("この月の売上はまだありません");
   await notice.getByRole("link", { name: "口座を設定" }).click();
   await page.waitForURL(/\/host\/settings\?section=payout#settings-payout$/);
@@ -249,7 +194,7 @@ test("sales, payout and registration screens have no WCAG 2.2 AA violations", as
 
   await signIn(page, "?mock=payments-pending");
   await page.goto("/host/sales");
-  await expect(page.getByRole("heading", { name: "受取口座の設定が済んでいません" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "受取口座がまだ使えません" })).toBeVisible();
   await audit(page, "/host/sales (payout not ready)");
   await page.goto("/host/settings?section=all");
   await expect(payoutPanel(page).getByRole("combobox", { name: "既存の口座を使う" })).toBeVisible();
@@ -278,10 +223,12 @@ test.describe("320px narrow phone", () => {
     await signIn(page);
     await page.goto("/host/sales");
     expect(await overflowX(page), "sales").toBeLessThanOrEqual(0);
-    await inside(monthNav(page).getByRole("link", { name: "前の月" }), "sales: 前の月");
-    await inside(monthNav(page).getByRole("link", { name: "次の月" }), "sales: 次の月");
-    await inside(summary(page, "2026年10月").getByRole("link", { name: /Stripe で入金の明細を見る/ }), "sales: Stripe");
-    await inside(lines(page, "2026年10月").getByText("¥171,000", { exact: true }), "sales: an amount");
+    await inside(monthNav(page).getByRole("link", { name: /^2026年9月 / }), "sales: September");
+    await inside(monthNav(page).getByRole("link", { name: /^2026年11月 / }), "sales: November");
+    await page.getByRole("tab", { name: "入金" }).click();
+    const bank = page.getByRole("tabpanel", { name: "入金" });
+    await inside(bank.getByRole("link", { name: /Stripe で入金の明細を見る/ }), "sales: Stripe");
+    await inside(bank.getByText("¥171,000", { exact: true }), "sales: an amount");
 
     await signIn(page, "?mock=payments-pending");
     await page.goto("/host/sales");
@@ -300,122 +247,97 @@ test.describe("320px narrow phone", () => {
   });
 });
 
-// 売上 of the bookings made on this site, read from the experience DB's ledger in http mode (#91). The preview's
-// `?mock=site-sales` sign-in shows the same screen from a synthetic ledger (src/host/mock/site-sales.ts).
 test.describe("this site's ledger (?mock=site-sales)", () => {
-  const notes = (page: Page, month: string) => summary(page, month).getByRole("listitem");
-
-  test("売上 shows this site's month only: its numbers, fees, refunds and lines, a month at a time", async ({ page }, testInfo) => {
+  async function openPreview(page: Page) {
     await signIn(page, "?mock=site-sales");
-    await page.goto("/host/sales");
-    await expect(page.getByRole("heading", { level: 1, name: "売上" })).toBeVisible();
-    await expect(page.getByText("無料予約は金額0円で件数に表示します。")).toBeVisible();
-    await expect(monthNav(page)).toContainText("2026年10月");
+    await page.goto("/host/sales?providerId=sample-provider-kitchen");
+  }
 
+  test("the merged reservation rows and the chart share one received amount", async ({ page }) => {
+    await openPreview(page);
     const october = summary(page, "2026年10月");
-    await expect(october.locator("dt")).toHaveText(["売上", "手数料", "返金", "受取額"]);
-    for (const [label, value] of [["売上", "¥105,000"], ["手数料", "−¥7,000"], ["返金", "−¥35,000"], ["受取額", "¥63,000"]]) await expect(figure(october, label!), label).toHaveText(value!);
-    // No payout is made up here: Stripe has them.
-    await expect(october.locator("dt", { hasText: /入金/ })).toHaveCount(0);
-    await expect(october.getByRole("link", { name: /Stripe で入金の明細を見る/ })).toHaveAttribute("href", "https://connect.stripe.com/express_login");
-    await expect(notes(page, "2026年10月")).toHaveText([
-      "受取額は、売上から NIHO の手数料と返金を引いた額です。口座への入金の予定と実績は Stripe で確認できます。",
-      "一部返金で戻る NIHO の手数料は、返金額に比例した見込みです。Stripe の計算と 1 円ずれることがあります。",
-    ]);
+    await expect(october.getByText("¥96,000", { exact: true })).toBeVisible();
+    for (const value of ["売上 ¥145,000", "− 手数料 ¥14,000", "− 返金 ¥35,000"]) await expect(october.getByText(value, { exact: true })).toBeVisible();
+    await expect(monthNav(page).getByRole("link", { name: "2026年10月 受取額 ¥96,000" })).toHaveAttribute("aria-current", "date");
+    const rows = lines(page, "2026年10月");
+    await expect(rows.getByRole("button", { name: /Mateo García/ })).toContainText("¥10,800");
+    await expect(rows.getByRole("button", { name: /Hannah Kim/ })).toContainText("返金済み");
+    await expect(rows.getByRole("button", { name: /Hannah Kim/ })).toContainText("¥0");
+    await expect(rows.getByRole("button", { name: /Emma Wilson/ })).toContainText("確認待ち");
+    await expect(rows.getByRole("button", { name: /Nina Tan/ })).toContainText("NIHOサポート");
+    await expect(rows.getByRole("button", { name: /Sam Reed/ })).toContainText("完全代行");
+    await expect(page.getByText("一部返金で戻る", { exact: false })).toHaveCount(0);
+    await expect(page.getByText("Experience予約の決済費用精算", { exact: false })).toHaveCount(0);
 
-    const rows = lines(page, "2026年10月").getByRole("listitem");
-    await expect(rows).toHaveCount(7);
-    for (const text of ["10/18", "Kamakura tea time · Mateo García", "体験サイト · 10/25 14:00 の回 · 2名 · 手数料 −¥1,200", "¥12,000", "計上済み"]) await expect(rows.nth(0)).toContainText(text);
-    const full = rows.filter({ hasText: "返金 · Hannah Kim" });
-    await expect(full).toContainText("全額返金 · 手数料の戻り ¥3,000");
-    await expect(full).toContainText("返金済み");
-    await expect(full.getByText("−¥30,000")).toHaveCSS("color", DANGER);
-    const partial = rows.filter({ hasText: "返金 · Lucas Martin" });
-    await expect(partial).toContainText("一部返金 · 手数料の戻り ¥500（見込み）");
-    await expect(partial).toContainText("返金中");
-    // Paid at 00:30 on the 5th in Japan.
-    const review = rows.filter({ hasText: "Emma Wilson" });
-    await expect(review).toContainText("10/05");
-    await expect(review).toContainText("確認待ち");
-    await expect(rows.filter({ hasText: "Sofia Rossi" }).getByText("¥45,000")).not.toHaveCSS("color", DANGER);
-    // PC: the state is a pill on the right. Phones: it follows 補足.
-    if (isDesktop(testInfo.project.name)) await expect(review.getByText("確認待ち", { exact: true })).toBeVisible();
-    else await expect(review.getByText(/· 確認待ち$/)).toBeVisible();
+    const partial = rows.getByRole("button", { name: /Lucas Martin/ });
+    await partial.focus();
+    await partial.press("Enter");
+    const detail = page.getByRole("dialog", { name: "予約の内訳" });
+    await expect(detail).toBeVisible();
+    await expect(detail.getByText("¥6,300")).toBeVisible();
+    await expect(detail.getByText("一部返金で戻る", { exact: false })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(detail).toBeHidden();
+    await expect(partial).toBeFocused();
 
-    await monthNav(page).getByRole("link", { name: "前の月" }).click();
-    await expect(page).toHaveURL(/\/host\/sales\?month=2026-09$/);
-    const september = summary(page, "2026年9月");
-    for (const [label, value] of [["売上", "¥36,000"], ["手数料", "−¥3,600"], ["返金", "¥0"], ["受取額", "¥32,400"]]) await expect(figure(september, label!), label).toHaveText(value!);
-    // The last evening of September in Japan is September.
-    await expect(lines(page, "2026年9月").getByRole("listitem").nth(0)).toContainText("09/30");
-    await expect(notes(page, "2026年9月")).toHaveCount(1);
-    // The provider's first month, and this month the last: no way further.
-    await expect(monthNav(page).getByRole("link", { name: "前の月" })).toHaveCount(0);
-    await monthNav(page).getByRole("link", { name: "次の月" }).click();
-    await expect(page).toHaveURL(/\?month=2026-10$/);
-    await expect(monthNav(page).getByRole("link", { name: "次の月" })).toHaveCount(0);
-
-    // A month outside them opens this month.
-    for (const month of ["2026-12", "2026-08"]) {
-      await page.goto(`/host/sales?month=${month}`);
-      await expect(monthNav(page)).toContainText("2026年10月");
-    }
+    const september = monthNav(page).getByRole("link", { name: "2026年9月 受取額 ¥32,400" });
+    await september.focus();
+    await september.press("Enter");
+    await expect(page).toHaveURL(/providerId=sample-provider-kitchen&month=2026-09$/);
+    await expect(summary(page, "2026年9月")).toContainText("無料予約 1件");
+    await expect(summary(page, "2026年9月")).not.toContainText("返金");
+    await monthNav(page).getByRole("link", { name: /^2026年8月 / }).click();
+    await expect(summary(page, "2026年8月").getByText("—", { exact: true })).toBeVisible();
+    await monthNav(page).getByRole("link", { name: "前の6か月" }).click();
+    await expect(page).toHaveURL(/month=2026-04$/);
+    await monthNav(page).getByRole("link", { name: "次の6か月" }).click();
+    await expect(page).toHaveURL(/month=2026-05$/);
   });
 
-  test("この口座への入金 is Stripe's, under its own title apart from this site's numbers", async ({ page }) => {
-    await signIn(page, "?mock=site-sales");
-    await page.goto("/host/sales");
-    const payouts = page.getByRole("region", { name: "この口座への入金" });
-    await expect(payouts).toContainText("Stripe の口座に入る入金です。NIHO で販売している体験の分も同じ口座に入るため、このサイトの売上・受取額とは一致しません。");
-    await expect(payouts.locator("dt")).toHaveText(["入金予定", "入金済み"]);
-    await expect(payouts.locator("dd")).toHaveText(["¥80,500", "¥52,300"]);
-    await expect(payouts).toContainText("入金予定は、Stripe の残高と送金中の入金の合計です。");
-    const rows = payouts.getByRole("list", { name: "この口座への入金の明細" }).getByRole("listitem");
-    await expect(rows).toHaveCount(2);
-    for (const text of ["10/23", "口座入金", "Stripe · 着金予定", "¥38,000", "送金中"]) await expect(rows.nth(0)).toContainText(text);
-    for (const text of ["10/09", "口座入金", "¥52,300", "入金済み"]) await expect(rows.nth(1)).toContainText(text);
-    // This site's numbers stay this site's.
-    await expect(summary(page, "2026年10月").locator("dt", { hasText: /入金/ })).toHaveCount(0);
+  test("the bank card and bank tab use the selected month's payouts", async ({ page }) => {
+    await openPreview(page);
+    const card = page.getByRole("region", { name: "この口座への入金" });
+    await expect(card).toContainText("NIHO で販売した体験の分も、この口座に入ります。");
+    await expect(card.locator("dd")).toHaveText(["¥38,000", "10月23日 着金予定", "¥42,500", "¥52,300"]);
+    await page.getByRole("tab", { name: "予約ごと" }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(page.getByRole("tab", { name: "入金" })).toBeFocused();
+    const payouts = page.getByRole("tabpanel", { name: "入金" });
+    await expect(payouts).toBeVisible();
+    await expect(payouts.getByRole("listitem").filter({ hasText: "送金中" })).toContainText("¥38,000");
+    await expect(payouts.getByRole("link", { name: /Stripe で入金の明細を見る/ })).toBeVisible();
 
-    await monthNav(page).getByRole("link", { name: "前の月" }).click();
-    await expect(page).toHaveURL(/\?month=2026-09$/);
-    const september = page.getByRole("region", { name: "この口座への入金" });
-    await expect(september.locator("dt")).toHaveText(["入金済み"]);
-    await expect(september.locator("dd")).toHaveText(["¥58,400"]);
-    await expect(september.getByRole("list", { name: "この口座への入金の明細" }).getByRole("listitem")).toHaveCount(2);
-  });
-
-  test("メニュー's sales entry is this site's", async ({ page }) => {
-    await signIn(page, "?mock=site-sales");
-    await page.goto("/host/menu");
-    await page.getByRole("main").getByRole("link", { name: "売上", exact: true }).click();
-    await expect(page).toHaveURL(/\/host\/sales$/);
+    await monthNav(page).getByRole("link", { name: /^2026年9月 / }).click();
+    await expect(card).toContainText("¥58,400");
+    await expect(card).not.toContainText("Stripe 残高");
   });
 
   test("has no WCAG 2.2 AA violations", async ({ page }) => {
-    await signIn(page, "?mock=site-sales");
-    await page.goto("/host/sales");
-    await expect(page.getByRole("heading", { level: 1, name: "売上" })).toBeVisible();
-    await audit(page, "/host/sales (this site)");
-    await page.goto("/host/menu");
-    await audit(page, "/host/menu (sales entry)");
+    await openPreview(page);
+    await expect(summary(page, "2026年10月")).toBeVisible();
+    await audit(page, "/host/sales");
+    await lines(page, "2026年10月").getByRole("button", { name: /Lucas Martin/ }).click();
+    await expect(page.getByRole("dialog", { name: "予約の内訳" })).toBeVisible();
+    await audit(page, "/host/sales reservation detail");
   });
 
-  test.describe("320px narrow phone", () => {
-    test.use({ viewport: { width: 320, height: 640 } });
-    test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== "host-mobile-360"));
-
-    test("fits, with every amount and the month switch on screen", async ({ page }) => {
-      await signIn(page, "?mock=site-sales");
-      await page.goto("/host/sales");
-      expect(await overflowX(page), "sales").toBeLessThanOrEqual(0);
-      for (const locator of [monthNav(page).getByRole("link", { name: "前の月" }), summary(page, "2026年10月").getByRole("link", { name: /Stripe で入金の明細を見る/ }), lines(page, "2026年10月").getByText("−¥30,000"), page.getByRole("region", { name: "この口座への入金" }).getByText("¥38,000")]) {
-        await locator.scrollIntoViewIfNeeded();
-        const box = await locator.boundingBox();
-        expect(box && box.x >= 0 && box.x + box.width <= 320).toBe(true);
-      }
-      await page.goto("/host/menu");
-      expect(await overflowX(page), "menu").toBeLessThanOrEqual(0);
+  for (const width of [320, 360, 390, 1240]) {
+    test(`keeps the amounts, chart and detail in the viewport at ${width}px`, async ({ page }, testInfo) => {
+      test.skip(isDesktop(testInfo.project.name) !== (width === 1240));
+      await page.setViewportSize({ width, height: 800 });
+      await openPreview(page);
+      await expect(summary(page, "2026年10月")).toBeVisible();
+      expect(await overflowX(page)).toBeLessThanOrEqual(0);
+      const card = page.getByRole("region", { name: "この口座への入金" });
+      const summaryBox = await summary(page, "2026年10月").boundingBox();
+      const cardBox = await card.boundingBox();
+      expect(summaryBox && cardBox && (width === 1240 ? cardBox.x > summaryBox.x : cardBox.y > summaryBox.y)).toBe(true);
+      await lines(page, "2026年10月").getByRole("button", { name: /Sam Reed/ }).click();
+      const panel = page.getByRole("dialog", { name: "予約の内訳" });
+      await expect(panel.getByText("11月30日支払期日")).toBeVisible();
+      const box = await panel.boundingBox();
+      expect(box && box.x >= 0 && box.x + box.width <= width).toBe(true);
+      expect(box && (width === 1240 ? box.x > 0 && box.y === 0 : box.x === 0 && box.y + box.height === 800)).toBe(true);
     });
-  });
+  }
 });
