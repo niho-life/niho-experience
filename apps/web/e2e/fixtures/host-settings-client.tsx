@@ -19,7 +19,7 @@ window.mountHostGuard = (fingerprint) => mount(
     </HostMembershipGuard>
   </React.StrictMode>,
 );
-window.mountHostTeam = (providerId) => mount(<HostOperatingTeamPanel providerId={providerId} role="OWNER" mode="native" />);
+window.mountHostTeam = (providerId, invitationsEnabled) => mount(<HostOperatingTeamPanel providerId={providerId} role="OWNER" mode="native" invitationsEnabled={invitationsEnabled} />);
 
 window.mountHostProfile = (editable, kind) => mount(
   <HostProfileWorkspace key={kind} providerId="provider-a" name="合成のホスト" nameEn={null} kind={kind} editable={editable} live

@@ -82,13 +82,13 @@ test("a delayed mutation from a former provider cannot repopulate the current te
     const providerB = path.includes("/provider-b/");
     return route.fulfill({ json: { contractVersion: 1, teamRevision: 0, members: [{ hostAccountId: providerB ? ownerB : ownerA, role: "OWNER", label: providerB ? "owner-b@example.test" : "owner-a@example.test" }] } });
   });
-  page.on("dialog", (dialog) => dialog.accept());
   try {
     await page.evaluate(() => window.mountHostTeam("provider-a"));
     await expect(page.getByText("owner-a@example.test", { exact: true })).toBeVisible();
-    await page.getByLabel("相手のメールアドレス").fill("member@example.test");
-    await page.getByRole("button", { name: "アカウントを確認", exact: true }).click();
-    await page.getByRole("button", { name: /範囲を確認して/ }).click();
+    await page.getByRole("button", { name: "メンバーを追加", exact: true }).click();
+    await page.getByLabel("メールアドレス", { exact: true }).fill("member@example.test");
+    await page.getByRole("button", { name: "次へ", exact: true }).click();
+    await page.getByRole("button", { name: "スタッフに追加", exact: true }).click();
     await expect.poll(() => started).toBe(true);
     await page.evaluate(() => window.mountHostTeam("provider-b"));
     await expect(page.getByText("owner-b@example.test", { exact: true })).toBeVisible();
@@ -121,12 +121,12 @@ test("unknown and unavailable mutation results keep one command until a verified
       receipt: { commandId: body.commandId, operation: "ADD_COHOST", fingerprint: "a".repeat(64), version: 1, repeated: payloads.length > 1 },
     } });
   });
-  page.on("dialog", (dialog) => dialog.accept());
   await page.evaluate(() => window.mountHostTeam("provider-a"));
   await expect(page.getByText("owner@example.test", { exact: true })).toBeVisible();
-  await page.getByLabel("相手のメールアドレス").fill("member@example.test");
-  await page.getByRole("button", { name: "アカウントを確認", exact: true }).click();
-  await page.getByRole("button", { name: /範囲を確認して/ }).click();
+  await page.getByRole("button", { name: "メンバーを追加", exact: true }).click();
+  await page.getByLabel("メールアドレス", { exact: true }).fill("member@example.test");
+  await page.getByRole("button", { name: "次へ", exact: true }).click();
+  await page.getByRole("button", { name: "スタッフに追加", exact: true }).click();
   const retry = page.getByRole("button", { name: "同じ操作を再送", exact: true });
   await expect(retry).toBeEnabled();
   await expect(page.getByRole("status")).toHaveCount(0);
@@ -134,7 +134,7 @@ test("unknown and unavailable mutation results keep one command until a verified
   await expect(retry).toBeEnabled();
   await expect(page.getByRole("status")).toHaveCount(0);
   await retry.click();
-  await expect(page.getByRole("status")).toContainText("追加しました");
+  await expect(page.getByRole("status").filter({ hasText: "追加しました" })).toBeVisible();
   await expect(retry).toHaveCount(0);
   expect(payloads).toHaveLength(3);
   expect(new Set(payloads).size).toBe(1);
@@ -168,25 +168,73 @@ test("a list begun before adding a member cannot roll back the successful team r
       receipt: { commandId: body.commandId, operation: remove ? "REMOVE_COHOST" : "ADD_COHOST", fingerprint: "a".repeat(64), version: remove ? 2 : 1, repeated: false },
     } });
   });
-  page.on("dialog", (dialog) => dialog.accept());
   try {
     await page.evaluate(() => window.mountHostTeam("provider-a"));
     await expect.poll(() => listed).toBe(true);
-    await page.getByLabel("相手のメールアドレス").fill("member@example.test");
-    await page.getByRole("button", { name: "アカウントを確認", exact: true }).click();
-    await page.getByRole("button", { name: /範囲を確認して/ }).click();
-    await expect(page.getByRole("status")).toContainText("追加しました");
+    await page.getByRole("button", { name: "メンバーを追加", exact: true }).click();
+    await page.getByLabel("メールアドレス", { exact: true }).fill("member@example.test");
+    await page.getByRole("button", { name: "次へ", exact: true }).click();
+    await page.getByRole("button", { name: "スタッフに追加", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "追加しました" })).toBeVisible();
     release();
     await expect.poll(() => returned).toBe(true);
     await page.waitForTimeout(100);
     await expect(page.getByText("member@example.test", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "外す", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("外しました");
+    await page.getByLabel("member@example.testの操作", { exact: true }).click();
+    await page.getByRole("button", { name: "スタッフから外す", exact: true }).click();
+    const removal = page.getByRole("dialog", { name: /スタッフから外しますか/ });
+    await expect(removal).toContainText("このホストの体験・予約・予約者情報を見られなくなります");
+    await removal.getByRole("button", { name: "外す", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: "外しました" })).toBeVisible();
     expect(removeRevision).toBe(1);
     expect(errors).toEqual([]);
   } finally {
     release();
   }
+});
+
+test("招待が有効なら、権限を確認してから送り、同じ画面で取り消せる", async ({ page }) => {
+  const errors = await mountHarness(page);
+  const owner = { hostAccountId: `hst_${"1".repeat(32)}`, role: "OWNER", label: "合成のオーナー" };
+  const invitation = {
+    id: "00000000-0000-4000-8000-000000000636", email: "invitee@example.test", state: "QUEUED",
+    createdAt: "2026-11-30T00:00:00Z", expiresAt: "2026-12-07T00:00:00Z",
+  };
+  const calls: string[] = [];
+  await page.route(`${ORIGIN}/host/api/team/**`, (route) => {
+    const request = route.request();
+    const path = new URL(request.url()).pathname;
+    if (path.endsWith("/members")) return route.fulfill({ json: { contractVersion: 1, teamRevision: 0, members: [owner] } });
+    if (path.endsWith("/invitations") && request.method() === "GET") return route.fulfill({ json: { contractVersion: 1, invitations: [] } });
+    calls.push(`${request.method()} ${path}`);
+    if (path.endsWith("/invitations") && request.method() === "POST") {
+      expect(request.postDataJSON()).toEqual({ email: invitation.email });
+      return route.fulfill({ status: 201, json: { kind: "created", invitation } });
+    }
+    if (path.endsWith(invitation.id) && request.method() === "DELETE") return route.fulfill({ status: 204 });
+    return route.fulfill({ status: 405 });
+  });
+  await page.evaluate(() => window.mountHostTeam("provider-a", true));
+  const add = page.getByRole("button", { name: "メンバーを追加", exact: true });
+  await add.click();
+  const dialog = page.getByRole("dialog", { name: "メンバーを追加", exact: true });
+  await expect(dialog.getByLabel("メールアドレス", { exact: true })).toBeFocused();
+  await dialog.getByLabel("メールアドレス", { exact: true }).fill(invitation.email);
+  await dialog.getByRole("button", { name: "次へ", exact: true }).click();
+  await expect(dialog.getByText(invitation.email)).toBeVisible();
+  await expect(dialog.getByText("スタッフができること")).toBeVisible();
+  await expect(dialog.getByText("オーナーだけができること")).toBeVisible();
+  expect(calls).toEqual([]);
+  await dialog.getByRole("button", { name: "招待を送る", exact: true }).click();
+  const list = page.getByRole("region", { name: "招待中" });
+  await expect(list).toContainText(invitation.email);
+  await expect(list).toContainText("送信待ち");
+  await list.getByRole("button", { name: "取り消す", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "招待を取り消す", exact: true }).click();
+  await expect(list).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "招待を取り消しました" })).toBeVisible();
+  expect(calls).toEqual(["POST /host/api/team/provider-a/invitations", `DELETE /host/api/team/provider-a/invitations/${invitation.id}`]);
+  expect(errors).toEqual([]);
 });
 
 test("団体のスタッフは自分のプロフィールだけを公開・撤回できる", async ({ page }) => {

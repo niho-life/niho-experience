@@ -32,13 +32,13 @@ function lastAuthor(message: HostThreadMessage | null, viewer: HostConversationP
 function RowArtwork({ thread, experience }: { thread: HostThread; experience: HostConversationExperience }) {
   const small = thread.person?.photoUrl || experience.coverUrl;
   return (
-    <span aria-hidden="true" className="relative size-14 shrink-0">
-      <MessageAvatar name={thread.guest} className="size-14 text-[1.25rem]" />
+    <span aria-hidden="true" className="relative size-12 shrink-0 sm:size-14">
+      <MessageAvatar name={thread.guest} className="size-12 text-lg sm:size-14 sm:text-[1.25rem]" />
       {small ? (
         // Public covers/profile photos are selected by the host response and may use more than one origin.
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={small} alt="" referrerPolicy="no-referrer" className="absolute right-[-2px] bottom-[-2px] size-[25px] rounded-full object-cover ring-[2.5px] ring-canvas" />
-      ) : thread.person ? <MessageAvatar person={thread.person} className="absolute right-[-2px] bottom-[-2px] size-[25px] text-[0.6875rem] ring-[2.5px] ring-canvas" /> : <span className="absolute right-[-2px] bottom-[-2px] size-[25px] rounded-full bg-sand ring-[2.5px] ring-canvas" />}
+        <img src={small} alt="" referrerPolicy="no-referrer" className="absolute right-[-2px] bottom-[-2px] size-[25px] rounded-full object-cover ring-[2.5px] ring-canvas group-hover:ring-sand lg:group-data-[selected]:ring-sand" />
+      ) : thread.person ? <MessageAvatar person={thread.person} className="absolute right-[-2px] bottom-[-2px] size-[25px] text-[0.6875rem] ring-[2.5px] ring-canvas group-hover:ring-sand lg:group-data-[selected]:ring-sand" /> : <span className="absolute right-[-2px] bottom-[-2px] size-[25px] rounded-full bg-sand ring-[2.5px] ring-canvas group-hover:ring-sand lg:group-data-[selected]:ring-sand" />}
     </span>
   );
 }
@@ -196,20 +196,22 @@ export function HostMessages(props: HostMessagesProps) {
   const emptyCopy = filter === "waiting" ? "返信を待っている人はいません" : filter === "closed" ? "終了した会話はありません" : "質問や連絡はまだありません";
 
   return (
-    <div className={`min-w-0 bg-canvas lg:grid lg:h-dvh lg:grid-cols-[320px_minmax(0,1fr)] ${sub ? "h-dvh overflow-hidden" : ""}`}>
-      <div className={`min-w-0 border-r border-line lg:flex lg:min-h-0 lg:flex-col ${sub ? "max-lg:hidden" : ""}`}>
-        <div className="shrink-0 px-6 pt-3.5 max-[360px]:px-4 md:pt-5 lg:px-[18px]">
+    <div data-host-messages-workspace className={`min-w-0 bg-canvas lg:grid lg:h-dvh lg:grid-cols-[320px_minmax(0,1fr)] ${sub ? "h-dvh overflow-hidden" : ""}`}>
+      <div className={`min-w-0 lg:flex lg:min-h-0 lg:flex-col lg:border-r lg:border-line ${sub ? "max-lg:hidden" : ""}`}>
+        <div className="shrink-0 px-6 pt-3.5 max-[360px]:px-4 md:pt-5 lg:px-5 lg:pt-6">
           <h1 data-host-page-title className="text-[2rem] leading-[1.2] font-bold tracking-[-0.02em] md:font-display md:text-[1.625rem] md:font-medium lg:text-[1.4375rem]">メッセージ</h1>
           {pageNotice ? <p role="alert" className="mt-3 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
           <div className="flex gap-2 overflow-x-auto py-3 lg:gap-1.5 lg:py-2.5">
             {([['all', 'すべて'], ['waiting', '返信待ち'], ['closed', '終了']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} className="h-[38px] shrink-0 rounded-full bg-sand px-3.5 text-[0.8125rem] font-bold text-ink-soft aria-pressed:bg-ink aria-pressed:text-white lg:h-[34px]">{label}{key === "waiting" && cursor === null && waitingCount ? <span className="ml-1 opacity-80">{waitingCount}</span> : null}</button>)}
           </div>
         </div>
-        <section aria-label="メッセージの一覧" className="min-h-0 lg:flex-1 lg:overflow-y-auto">
+        <section aria-label="メッセージの一覧" className="min-h-0 px-3 pb-3 sm:px-4 lg:flex-1 lg:overflow-y-auto">
           {visible.length ? <ul>{visible.map((thread) => {
             const last = lastMessage(thread);
             const waiting = Boolean(waitingSince(thread));
             const chosen = thread.id === selectedId;
+            const active = chosen || (!sub && thread.id === shown?.id);
+            const stateLabel = waiting ? "返信待ち" : thread.booking?.closed ? "終了" : thread.booking ? "予約あり" : isPersonThread(thread) ? "メッセージ" : "予約前の質問";
             const experience = experienceOf(thread.experienceId);
             const context = isPersonThread(thread)
               ? (thread.person ? `${honorificName(thread.person.name)}あて` : "人物ページから")
@@ -220,30 +222,30 @@ export function HostMessages(props: HostMessagesProps) {
                   id={rowId(thread.id)}
                   href={messagesHref({ providerId: linkProviderId, thread: thread.id })}
                   aria-current={chosen ? "page" : undefined}
+                  data-selected={active ? "" : undefined}
                   onClick={(event) => open(event, thread.id)}
-                  className={`flex items-center gap-3.5 px-4 py-[11px] text-left hover:bg-[#fafaf8] focus-visible:outline-offset-[-3px] lg:px-[18px] ${chosen || (!sub && thread.id === shown?.id) ? "lg:bg-sand" : ""}`}
+                  className="group my-1 flex min-w-0 items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-sand focus-visible:outline-offset-[-3px] lg:data-[selected]:bg-sand"
                 >
                   <RowArtwork thread={thread} experience={experience} />
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline gap-2">
-                      <b className={`min-w-0 flex-1 truncate text-[0.9375rem] leading-[1.4] ${waiting ? "font-black" : "font-bold"}`}>{thread.guest}</b>
-                      {last ? <time dateTime={`${last.at}+09:00`} className="shrink-0 text-xs text-muted tabular-nums">{listTimeLabel(last.at, today)}</time> : null}
-                    </span>
-                    <span className="flex items-center gap-2">
-                      <span className={`min-w-0 flex-1 truncate text-[0.875rem] leading-[1.5] ${waiting ? "font-semibold text-ink" : "text-muted"}`}>
-                        {last ? `${lastAuthor(last, viewer, !live)}${messagePreview(last)}` : "まだメッセージはありません"}
+                    <span className="flex items-baseline justify-between gap-2 text-xs leading-[1.4] text-muted">
+                      <span className={`inline-flex min-w-0 items-center gap-1.5 font-bold ${waiting ? "text-moss" : ""}`}>
+                        {waiting ? <span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-moss" /> : null}
+                        {stateLabel}
                       </span>
-                      {waiting ? <span className="size-2.5 shrink-0 rounded-full bg-leaf-hover"><span className="sr-only">返信待ち</span></span> : null}
+                      {last ? <time dateTime={`${last.at}+09:00`} className="shrink-0 tabular-nums">{listTimeLabel(last.at, today)}</time> : null}
                     </span>
-                    <span className="block truncate text-xs leading-[1.45] text-muted">
-                      {[threadWhen(thread), context].filter(Boolean).join(" · ")}
+                    <b className={`mt-0.5 block truncate text-[0.9375rem] leading-[1.35] ${waiting ? "font-black" : "font-bold"}`}>{thread.guest}</b>
+                    <span className={`block truncate text-[0.875rem] leading-[1.5] ${waiting ? "font-semibold text-ink" : "text-muted"}`}>
+                      {last ? `${lastAuthor(last, viewer, !live)}${messagePreview(last)}` : "まだメッセージはありません"}
                     </span>
+                    <span className="block truncate text-xs leading-[1.45] text-muted">{[context, thread.booking ? threadWhen(thread) : ""].filter(Boolean).join(" · ")}</span>
                   </span>
                 </a>
               </li>
             );
           })}</ul> : <p className="px-5 py-10 text-center text-muted">{emptyCopy}</p>}
-          {live && cursor ? <div className="border-t border-line p-3">{more.failed ? <p role="alert" className="mb-2 text-[0.8125rem] text-ink-soft">{more.failed}</p> : null}<button type="button" disabled={more.busy} onClick={() => void loadMore()} className={consoleButtonClass("secondary", "sm")}>{more.busy ? "読み込み中…" : "続きを見る"}</button></div> : null}
+          {live && cursor ? <div className="p-3">{more.failed ? <p role="alert" className="mb-2 text-[0.8125rem] text-ink-soft">{more.failed}</p> : null}<button type="button" disabled={more.busy} onClick={() => void loadMore()} className={consoleButtonClass("secondary", "sm")}>{more.busy ? "読み込み中…" : "続きを見る"}</button></div> : null}
         </section>
       </div>
 
