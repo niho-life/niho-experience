@@ -16,8 +16,8 @@ import { HOST_LOGIN_PATH, HOST_REGISTRATION_API_PATH, HOST_REGISTER_LOGIN_PATH, 
 
 /*
  * 登録画面 (/host/start, Epic #700, #708) のフォーム。「どの名前で載せますか」: 個人として／会社・お店・団体として、掲載名、
- * 英語の掲載名、連絡用メールアドレス、ホスト規約への同意。個人のときだけ NIHO の表示名を掲載名の初期値にし（書き換えてよい。登録を
- * 押すまで何も保存しない）、書き換えた値は種別を切り替えても消さない。送った結果の言葉は self-registration-form.ts。
+ * 英語の掲載名、連絡用メールアドレス、ホスト規約への同意。個人のときだけ NIHO の表示名を掲載名の初期値にし、NIHOの連絡先メールを
+ * メール欄の初期値にする（どちらも書き換えてよい。登録を押すまで何も保存しない）。送った結果の言葉は self-registration-form.ts。
  * 登録できたら、サーバーが答えたホームへ移る（セッションの cookie は、その答えで置かれる）。
  */
 
@@ -25,13 +25,14 @@ const INPUT = "min-h-12 w-full rounded-xl border border-line-strong bg-canvas px
 
 type Failure = { code: RegistrationErrorCode; field?: RegistrationErrorField; limit?: number };
 
-export function HostSelfRegistrationForm({ nihoDisplayName, termsVersion, mode }: { nihoDisplayName: string | null; termsVersion: string; mode: "niho" | "account" }) {
+export function HostSelfRegistrationForm({ nihoDisplayName, nihoNotificationEmail, termsVersion, mode }: { nihoDisplayName: string | null; nihoNotificationEmail: string | null; termsVersion: string; mode: "niho" | "account" }) {
   const ids = useId();
   const [kind, setKind] = useState<RegistrationKind>("PERSON");
   const [name, setName] = useState(nihoDisplayName ?? "");
   const nameEdited = useRef(false);
   const [nameEn, setNameEn] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(nihoNotificationEmail ?? "");
+  const [emailEdited, setEmailEdited] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -143,16 +144,18 @@ export function HostSelfRegistrationForm({ nihoDisplayName, termsVersion, mode }
       </div>
 
       <div className="mt-4 grid gap-1.5">
-        <label htmlFor={`${ids}-email`} className="text-[0.875rem] font-extrabold">連絡用メールアドレス<span className="ml-1.5 text-[0.75rem] font-bold text-warn">必須</span></label>
+        <label htmlFor={`${ids}-email`} className="text-[0.875rem] font-extrabold">連絡用メールアドレス<span className="ml-1.5 text-[0.75rem] font-bold text-warn">必須</span>
+          {mode === "niho" && nihoNotificationEmail !== null && !emailEdited && email === nihoNotificationEmail ? <span className="ml-2 rounded-full bg-leaf-pale px-2 py-0.5 text-[0.71875rem] font-bold text-moss">NIHOのプロフィールから</span> : null}
+        </label>
         <input
           id={`${ids}-email`} name="notificationEmail" type="email" value={email} maxLength={REGISTRATION_EMAIL_MAX} autoComplete="email" inputMode="email" spellCheck={false} required
           placeholder="you@example.com"
           aria-invalid={failure?.field === "email" || undefined} aria-describedby={describedBy("email", `${ids}-email-help`)}
-          onChange={(event) => setEmail(event.target.value)}
+          onChange={(event) => { setEmailEdited(true); setEmail(event.target.value); }}
           className={INPUT}
         />
         {under("email")}
-        <p id={`${ids}-email-help`} className="text-[0.78125rem] text-muted">予約や相談の知らせが届きます。確認のメールを送ります。</p>
+        <p id={`${ids}-email-help`} className="text-[0.78125rem] text-muted">予約や相談のお知らせに使います。利用前に、届いた確認メールで確認が必要です。</p>
       </div>
 
       <div className="mt-5">

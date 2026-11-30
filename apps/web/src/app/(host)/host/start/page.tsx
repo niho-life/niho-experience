@@ -58,6 +58,7 @@ export default async function HostStartPage() {
             <HostSelfRegistrationForm
               mode={source.kind === "niho" ? "niho" : "account"}
               nihoDisplayName={source.kind === "niho" ? source.registration.displayName : null}
+              nihoNotificationEmail={source.kind === "niho" ? source.registration.notificationEmail ?? null : null}
               termsVersion={HOST_TERMS_VERSION}
             />
           </div>

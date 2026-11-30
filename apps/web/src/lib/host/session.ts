@@ -22,15 +22,17 @@ export const LOGIN_MAX_AGE_SECONDS = 10 * 60;
 /**
  * 自分でホスト登録する (Epic #700, #708, EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED): a NIHO account that no host account is bound
  * to comes back from NIHO verified, and nothing is created yet. This sealed cookie carries what NIHO proved (the NIHO user ID, when
- * the person signed in there, the name NIHO gave) from the return to the registration (`/host/start`, POST /host/api/registration)
- * for 30 minutes. It holds no token and no address, never reaches the browser's JavaScript, and is cleared when the registration
- * succeeds. Path=/host covers the two places that read it and no other part of the site.
+ * the person signed in there, the name and contact email NIHO shared for this registration) from the return to the registration
+ * (`/host/start`, POST /host/api/registration) for 30 minutes. It holds no token, never reaches the browser's JavaScript, and is
+ * cleared when the registration succeeds. Path=/host covers the two places that read it and no other part of the site.
  */
 export const REGISTRATION_COOKIE = "__Secure-niho_host_registration";
 export const REGISTRATION_COOKIE_PATH = "/host";
 export const REGISTRATION_MAX_AGE_SECONDS = 30 * 60;
 /** What of NIHO's display name is kept: longer names are cut (the field in the form allows 100). */
 export const REGISTRATION_DISPLAY_NAME_MAX = 80;
+/** What of NIHO's contact email is kept for the editable registration field. */
+export const REGISTRATION_EMAIL_MAX = 254;
 
 /**
  * Experience host accounts (ADR 0003, EXPERIENCE_HOST_ACCOUNTS_ENABLED, docs/host-accounts.md). The session cookie holds
@@ -365,8 +367,10 @@ export interface HostRegistrationState {
   nihoUserId: string;
   /** When the person signed in at NIHO (epoch ms), never later than the return. The store judges how recent. */
   authTimeMs: number;
-  /** The name NIHO gave (the app-connect exchange), cleaned and cut; null when it gave none (the identity login has no name). */
+  /** The name NIHO shared for registration, cleaned and cut; null when it gave none. */
   displayName: string | null;
+  /** NIHO's optional contact email, held only for the editable registration field and confirmation flow. */
+  notificationEmail?: string | null;
   /** Epoch ms; the cookie lives 30 minutes. */
   expiresAt: number;
 }
@@ -376,12 +380,21 @@ interface RegistrationWire {
   u: string;
   t: number;
   n?: string;
+  e?: string;
   x: number;
+}
+
+function cleanRegistrationEmail(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const email = value.trim();
+  return email.length > 0 && email.length <= REGISTRATION_EMAIL_MAX && !/[\s\u0000-\u001f\u007f]/.test(email) && email.includes("@")
+    ? email : null;
 }
 
 export function encodeRegistration(sealer: CookieSealer, registration: HostRegistrationState): string {
   const name = cleanDisplayName(registration.displayName).slice(0, REGISTRATION_DISPLAY_NAME_MAX);
-  const wire: RegistrationWire = { v: 1, u: registration.nihoUserId, t: registration.authTimeMs, x: registration.expiresAt, ...(name ? { n: name } : {}) };
+  const email = cleanRegistrationEmail(registration.notificationEmail);
+  const wire: RegistrationWire = { v: 1, u: registration.nihoUserId, t: registration.authTimeMs, x: registration.expiresAt, ...(name ? { n: name } : {}), ...(email ? { e: email } : {}) };
   return sealer.seal(wire);
 }
 
@@ -390,5 +403,12 @@ export function decodeRegistration(sealer: CookieSealer, raw: string | undefined
   const wire = sealer.open(raw) as Partial<RegistrationWire> | null;
   if (!wire || typeof wire !== "object" || wire.v !== 1) return null;
   if (!isString(wire.u, 256) || !isTime(wire.t) || !isTime(wire.x) || now >= wire.x) return null;
-  return { nihoUserId: wire.u, authTimeMs: wire.t, displayName: wire.n === undefined ? null : cleanDisplayName(wire.n).slice(0, REGISTRATION_DISPLAY_NAME_MAX) || null, expiresAt: wire.x };
+  const email = cleanRegistrationEmail(wire.e);
+  return {
+    nihoUserId: wire.u,
+    authTimeMs: wire.t,
+    displayName: wire.n === undefined ? null : cleanDisplayName(wire.n).slice(0, REGISTRATION_DISPLAY_NAME_MAX) || null,
+    ...(email ? { notificationEmail: email } : {}),
+    expiresAt: wire.x,
+  };
 }

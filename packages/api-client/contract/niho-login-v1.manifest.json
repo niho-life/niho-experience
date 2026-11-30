@@ -1,11 +1,11 @@
 {
   "name": "niho-login",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "sourceRepository": "niho-coliving/niho-app",
   "sourceIssue": "niho-coliving/niho-app#20991",
   "sourcePath": "contracts/src/niho-login-contract.ts",
-  "sourceBlob": "f92f0bf752407af93693060f9008596e0584100d",
-  "sha256": "0324735fa3ba83ecf6a0a07d88fca7ac093559bedc4b183e4656206d395cc245",
+  "sourceBlob": "de5df88780d6af464e940c208880dc3f8b00aa79",
+  "sha256": "b56db500a1adffed8924230fc0533c05e5f1b383212bc484df80ffba68088585",
   "contractFile": "niho-login-v1.contract.json",
   "sha256File": "niho-login-v1.contract.json.sha256",
   "deploymentStatus": "not-deployed"
