@@ -3,12 +3,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CookieSealer } from "@/lib/host/cookie-seal";
 
 const mocks = vi.hoisted(() => ({
-  csrf: true, prepare: vi.fn(), accept: vi.fn(), session: null as Record<string, unknown> | null, providers: { status: "ok", actorId: "owner-a", providers: [] } as Record<string, unknown>,
+  csrf: true, prepare: vi.fn(), accept: vi.fn(), acceptForNihoIdentity: vi.fn(), session: null as Record<string, unknown> | null,
+  providers: { status: "ok", actorId: "owner-a", providers: [] } as Record<string, unknown>,
+  accounts: { readSession: vi.fn(), revokeSession: vi.fn() }, endPreviousSession: vi.fn(), setSignedInCookies: vi.fn(),
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/config", () => ({ config: { hostConsoleEnabled: true, apiMode: "http", hostSessionSecret: "synthetic-invitation-secret-0123456789abcdef", siteUrl: "https://experience.example" } }));
+vi.mock("@/lib/config", () => ({ config: { hostConsoleEnabled: true, hostAccountsEnabled: true, hostNihoLoginEnabled: true, apiMode: "http", hostSessionSecret: "synthetic-invitation-secret-0123456789abcdef", siteUrl: "https://experience.example" } }));
 vi.mock("@/lib/host/relay", () => ({ mutationFromSameOrigin: () => mocks.csrf }));
-vi.mock("@/lib/experience/store-server", () => ({ productOperatorRepository: () => ({ prepare: mocks.prepare, accept: mocks.accept }) }));
+vi.mock("@/lib/experience/store-server", () => ({
+  productOperatorRepository: () => ({ prepare: mocks.prepare, accept: mocks.accept, acceptForNihoIdentity: mocks.acceptForNihoIdentity }),
+  hostAccounts: () => mocks.accounts,
+}));
+vi.mock("@/lib/host/niho-login", () => ({
+  endPreviousSession: mocks.endPreviousSession,
+  setSignedInCookies: (response: import("next/server").NextResponse, session: { sessionToken: string }) => {
+    mocks.setSignedInCookies(response, session);
+    response.cookies.set("__Host-niho_host_account_session", session.sessionToken, { httpOnly: true, path: "/" });
+  },
+}));
 vi.mock("@/lib/host/server", async () => {
   const { NextResponse } = await import("next/server");
   return {
@@ -33,6 +45,7 @@ beforeEach(() => {
   vi.clearAllMocks(); mocks.csrf = true; mocks.session = null; mocks.providers = { status: "ok", actorId: "owner-a", providers: [] };
   mocks.prepare.mockResolvedValue({ invitationId: ID, expiresAtUtc: new Date(Date.now() + 3600_000).toISOString() });
   mocks.accept.mockResolvedValue({ providerId: "provider-a", active: true });
+  mocks.acceptForNihoIdentity.mockResolvedValue({ grant: { providerId: "provider-a", active: true }, session: { kind: "ok", sessionToken: "fresh-host-session-token", hostAccountId: `hst_${"a".repeat(32)}`, absoluteExpiresAtUtc: new Date(Date.now() + 30 * 86_400_000).toISOString() } });
 });
 
 describe("product operator invitation HTTP boundary", () => {
@@ -90,6 +103,26 @@ describe("product operator invitation HTTP boundary", () => {
     expect(await response.json()).toEqual({ href: "/host/calendar?providerId=provider-a" });
     expect(mocks.accept).toHaveBeenCalledWith(ID, TOKEN, "owner-a");
     expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
+  });
+
+  it("creates an email-less host session and product grant together when a fresh NIHO identity accepts", async () => {
+    const prepared = await prepare(request(`/host/invitations/${ID}/prepare`, { token: TOKEN }), context);
+    const invitation = prepared.cookies.get("__Secure-niho_operator_invitation")?.value;
+    const identity = new CookieSealer(["synthetic-invitation-secret-0123456789abcdef"], "product-operator-identity").seal({
+      v: 1, i: ID, u: "fresh-niho-identity", a: new Date().toISOString(), x: Date.now() + 10 * 60_000,
+    });
+    const cookie = `__Secure-niho_operator_invitation=${invitation}; __Secure-niho_operator_invitation_identity=${identity}`;
+    const response = await accept(request(`/host/invitations/${ID}/accept`, {}, cookie), context);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ href: "/host/calendar?providerId=provider-a" });
+    expect(mocks.acceptForNihoIdentity).toHaveBeenCalledWith(ID, TOKEN, {
+      nihoUserId: "fresh-niho-identity", authenticatedAtUtc: expect.any(String), nowUtc: expect.any(String),
+    });
+    expect(mocks.accept).not.toHaveBeenCalled();
+    expect(mocks.endPreviousSession).toHaveBeenCalledTimes(1);
+    expect(mocks.setSignedInCookies).toHaveBeenCalledTimes(1);
+    expect(response.headers.get("set-cookie")).toContain("__Host-niho_host_account_session=fresh-host-session-token");
+    expect(response.headers.get("set-cookie")).toMatch(/__Secure-niho_operator_invitation_identity=.*Max-Age=0/);
   });
 
   it("rejects an expired or wrong-purpose invitation session", async () => {

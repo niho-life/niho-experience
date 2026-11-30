@@ -1,8 +1,8 @@
 import "server-only";
 import { type NextRequest, type NextResponse } from "next/server";
-import type { NihoSessionResult } from "@niho-experience/experience-store";
+import { StoreAccessDeniedError, type NihoSessionResult } from "@niho-experience/experience-store";
 import { config } from "@/lib/config";
-import { hostAccountIdentities, hostAccounts, hostInvitations, hostTeamInvitations, travelerAccounts } from "@/lib/experience/store-server";
+import { hostAccountIdentities, hostAccounts, hostInvitations, hostTeamInvitations, productOperatorRepository, travelerAccounts } from "@/lib/experience/store-server";
 import { clearInviteBindingCookie, clearTeamInviteBindingCookie, isOpaqueSecret, linkBindingHash, nowUtc, readExperienceHostSession, setAccountSessionCookie } from "./accounts";
 import { NIHO_REAUTHENTICATION_MAX_AGE_SECONDS, deleteConnection, exchangeCode, nihoConnectUrl, type NihoConnectAudience, type NihoConnectMethod, type NihoConnectPrompt } from "./niho-auth";
 import { exchangeNihoIdentity, nihoIdentityAuthorizationUrl, nihoIdentityRedirectUri } from "./niho-identity-login";
@@ -17,6 +17,7 @@ import { TRAVELER_HOME_PATH, TRAVELER_SIGN_IN_PATH, type TravelerLoginError } fr
 import { TRAVELER_LOGIN_HINT_COOKIE, TRAVELER_SESSION_COOKIE } from "@/lib/traveler/session";
 import { clearTravelerLoginHint, isTravelerSessionToken, setTravelerLoginHint, setTravelerSessionCookie } from "@/lib/traveler/server";
 import { ACCOUNT_SESSION_COOKIE, decodeLoginState, INVITE_BINDING_COOKIE, LOGIN_COOKIE, LOGIN_MAX_AGE_SECONDS, REGISTRATION_MAX_AGE_SECONDS, TEAM_INVITE_BINDING_COOKIE, type HostLoginState } from "./session";
+import { clearOperatorInvitationIdentityCookie, decodeOperatorInvitationCookie, OPERATOR_INVITATION_COOKIE, setOperatorInvitationIdentityCookie } from "./operator-invitation-cookie";
 
 /*
  * 「NIHO アカウントでログイン」 (Epic #591, #594, EXPERIENCE_HOST_NIHO_LOGIN_ENABLED): NIHO only proves who the host is.
@@ -29,7 +30,8 @@ import { ACCOUNT_SESSION_COOKIE, decodeLoginState, INVITE_BINDING_COOKIE, LOGIN_
  *
  * No NIHO token leaves this function: not into a cookie, the database, a log or a URL. The session is the Experience one
  * (`__Host-niho_host_account_session`, Path=/, so /write sees it too). A NIHO account no host account is bound to gets
- * the 「ホストに登録されていません」 page and nothing of Experience's changes.
+ * the 「ホストに登録されていません」 page in a general login; an explicit product invitation can defer its minimal
+ * host-account creation until the invitee accepts.
  *
  * Two more uses of the same round trip (#595):
  * - account switch (`switch=1`, #632): 「別の方法でやり直す」 asks NIHO for its confirmation, where the account is switched
@@ -258,9 +260,56 @@ async function completeSignIn(request: NextRequest, login: HostLoginState, code:
   if (verified.value === null) return failed("unavailable", login);
   if ("writerFailure" in verified.value && verified.value.writerFailure) return failed(verified.value.writerFailure, login);
   const { now, opened, registration } = verified.value;
+  if (opened.kind === "not-linked" && login.invitationId) {
+    return startProductOperatorInvitationAcceptance(request, login, registration, now);
+  }
   if (opened.kind === "not-linked") return config.hostSelfRegistrationEnabled ? startRegistration(registration, now) : failed("unregistered", login);
   if (opened.kind === "account-suspended") return failed("suspended", login);
   return signedIn(request, login, accounts, opened, now);
+}
+
+/** Keep a freshly authenticated but unlinked NIHO identity sealed until the invitee presses 「参加する」. */
+async function startProductOperatorInvitationAcceptance(
+  request: NextRequest,
+  login: HostLoginState,
+  identity: { readonly nihoUserId: string; readonly authTimeMs: number },
+  now: number,
+): Promise<NextResponse> {
+  const invitation = decodeOperatorInvitationCookie(request.cookies.get(OPERATOR_INVITATION_COOKIE)?.value, now);
+  if (!invitation || invitation.invitationId !== login.invitationId) {
+    const response = failed("invite-invalid", login);
+    clearOperatorInvitationIdentityCookie(response);
+    return response;
+  }
+  const repository = productOperatorRepository();
+  if (!repository) return failed("unavailable", login);
+  let prepared: { readonly expiresAtUtc: string };
+  try { prepared = await repository.prepare(invitation.invitationId, invitation.token); }
+  catch (error) {
+    if (error instanceof StoreAccessDeniedError) {
+      const response = failed("invite-invalid", login);
+      clearOperatorInvitationIdentityCookie(response);
+      return response;
+    }
+    console.error(`[host-auth] product invitation not prepared: ${error instanceof Error ? error.name : "unknown error"}`);
+    return failed("unavailable", login);
+  }
+  const expiresAt = Math.min(Date.parse(prepared.expiresAtUtc), invitation.expiresAt, now + 10 * 60_000);
+  if (!Number.isFinite(expiresAt) || expiresAt <= now) {
+    const response = failed("invite-invalid", login);
+    clearOperatorInvitationIdentityCookie(response);
+    return response;
+  }
+  const response = seeOther(hostInvitationPath(invitation.invitationId));
+  clearLoginCookie(response);
+  clearReturningHostCookie(response);
+  setOperatorInvitationIdentityCookie(response, {
+    invitationId: invitation.invitationId,
+    nihoUserId: identity.nihoUserId,
+    authenticatedAtUtc: signedInAt(identity.authTimeMs, now),
+    expiresAt,
+  }, now);
+  return response;
 }
 
 /**
@@ -290,6 +339,7 @@ async function signedIn(request: NextRequest, login: HostLoginState, accounts: N
   const returnPath = hostReturnPathOrNull(login.returnPath);
   const response = seeOther(login.invitationId ? hostInvitationPath(login.invitationId) : returnPath ?? withProvider(HOST_HOME_PATH, login.providerId));
   clearLoginCookie(response);
+  clearOperatorInvitationIdentityCookie(response);
   setSignedInCookies(response, opened, now);
   return response;
 }

@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypt
 import type { Pool, PoolClient } from "pg";
 import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { lockProviderInventory } from "./inventory.ts";
+import { startProductOperatorSessionForNihoIdentityIn, type NihoSessionResult } from "./host-account-identities.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
 import type {
@@ -39,6 +40,11 @@ export interface ProductOperatorAdminSnapshot {
   readonly products: readonly { providerId: string; productId: string; productTitle: string; sellerDisplayName: string }[];
   readonly invitations: readonly ProductOperatorInvitationRecord[];
   readonly grants: readonly ProductOperatorGrantRecord[];
+}
+
+export interface AcceptedProductOperatorIdentity {
+  readonly grant: ProductOperatorGrantRecord;
+  readonly session: Extract<NihoSessionResult, { readonly kind: "ok" }>;
 }
 
 function uuid(value: string, path: string): void {
@@ -160,6 +166,40 @@ const GRANT_SELECT = `SELECT g.*,p.public_title,p.seller_display_name
   FROM product_operator_grants g
   JOIN experience_products p ON p.provider_id=g.provider_id AND p.id=g.product_id`;
 
+async function acceptInvitationIn(client: PoolClient, invitationId: string, token: string, actorId: string): Promise<ProductOperatorGrantRecord> {
+  let scope: { providerId: string; productId: string };
+  try { scope = await lockInvitationProviderInventory(client, invitationId); }
+  catch (error) { if (error instanceof StoreNotFoundError) throw new StoreAccessDeniedError(); throw error; }
+  const { providerId, productId } = scope;
+  const locked = await client.query<DbRow>(
+    "SELECT *,clock_timestamp() AS db_now FROM product_operator_invitations WHERE id=$1::uuid FOR UPDATE", [invitationId],
+  );
+  const row = locked.rows[0];
+  if (!row || !secureTokenMatch(row.token_hash, token) || row.state === "REVOKED") throw new StoreAccessDeniedError();
+  if (row.state === "ACCEPTED" && row.accepted_by_actor_id !== actorId) throw new StoreConflictError("This invitation has already been accepted.");
+  if (row.state === "PENDING" && isoValue(row, "expires_at") <= isoValue(row, "db_now")) throw new StoreAccessDeniedError();
+  if (row.state === "PENDING") {
+    await client.query(
+      `UPDATE product_operator_invitations SET state='ACCEPTED',accepted_by_actor_id=$2,accepted_at=clock_timestamp(),
+         revision=revision+1,updated_at=clock_timestamp() WHERE id=$1::uuid`, [invitationId, actorId],
+    );
+    await client.query(
+      `INSERT INTO product_operator_grants
+         (provider_id,product_id,operator_identity_id,invitation_id,assignment_label)
+       VALUES ($1,$2,$3,$4::uuid,$5)
+       ON CONFLICT (provider_id,product_id,operator_identity_id) DO UPDATE SET
+         invitation_id=EXCLUDED.invitation_id,assignment_label=EXCLUDED.assignment_label,active=true,expires_at=NULL,
+         version=product_operator_grants.version+1,revoked_at=NULL,updated_at=clock_timestamp()`,
+      [providerId, productId, actorId, invitationId, row.assignment_label],
+    );
+    await audit(client, { providerId, productId, invitationId, grantOperatorIdentityId: actorId, actorId, action: "INVITATION_ACCEPTED" });
+  }
+  const result = await client.query<DbRow>(`${GRANT_SELECT} WHERE g.provider_id=$1 AND g.product_id=$2 AND g.operator_identity_id=$3`, [providerId, productId, actorId]);
+  const saved = result.rows[0];
+  if (!saved || saved.active !== true) throw new StoreAccessDeniedError();
+  return grant(saved);
+}
+
 export class ProductOperatorRepository {
   readonly #pool: Pool;
   constructor(pool: Pool) { this.#pool = pool; }
@@ -259,41 +299,49 @@ export class ProductOperatorRepository {
     return invitation(row);
   }
 
+  async inspectForNihoIdentity(invitationId: string, token: string, nihoUserId: string): Promise<ProductOperatorInvitationRecord> {
+    uuid(invitationId, "invitationId");
+    assertStoreIdentifier(nihoUserId, "nihoUserId");
+    if (/^(?:hst|sel)_/.test(nihoUserId)) throw new StoreValidationError("nihoUserId must be a NIHO user ID.");
+    const result = await this.#pool.query<DbRow>(
+      `SELECT i.*,p.public_title,p.seller_display_name,bound.host_account_id AS identity_actor_id,clock_timestamp() AS db_now
+         FROM product_operator_invitations i
+         JOIN experience_products p ON p.provider_id=i.provider_id AND p.id=i.product_id
+         LEFT JOIN host_account_identities bound ON bound.provider='NIHO' AND bound.subject=$2 AND bound.unlinked_at IS NULL
+        WHERE i.id=$1::uuid`, [invitationId, nihoUserId],
+    );
+    const row = result.rows[0];
+    if (!row || !secureTokenMatch(row.token_hash, token) || row.state === "REVOKED" || isoValue(row, "expires_at") <= isoValue(row, "db_now")
+      || (row.state === "ACCEPTED" && row.accepted_by_actor_id !== row.identity_actor_id)) throw new StoreAccessDeniedError();
+    return invitation(row);
+  }
+
   async accept(invitationId: string, token: string, actorId: string): Promise<ProductOperatorGrantRecord> {
     uuid(invitationId, "invitationId");
     assertStoreIdentifier(actorId, "actorId");
+    return withTransaction(this.#pool, (client) => acceptInvitationIn(client, invitationId, token, actorId));
+  }
+
+  /** Accepts a product invitation and provisions/opens the NIHO identity's minimal host account atomically. */
+  async acceptForNihoIdentity(
+    invitationId: string,
+    token: string,
+    identity: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string },
+  ): Promise<AcceptedProductOperatorIdentity> {
+    uuid(invitationId, "invitationId");
     return withTransaction(this.#pool, async (client) => {
-      let scope: { providerId: string; productId: string };
-      try { scope = await lockInvitationProviderInventory(client, invitationId); }
+      try { await lockInvitationProviderInventory(client, invitationId); }
       catch (error) { if (error instanceof StoreNotFoundError) throw new StoreAccessDeniedError(); throw error; }
-      const { providerId, productId } = scope;
       const locked = await client.query<DbRow>(
         "SELECT *,clock_timestamp() AS db_now FROM product_operator_invitations WHERE id=$1::uuid FOR UPDATE", [invitationId],
       );
       const row = locked.rows[0];
-      if (!row || !secureTokenMatch(row.token_hash, token) || row.state === "REVOKED") throw new StoreAccessDeniedError();
-      if (row.state === "ACCEPTED" && row.accepted_by_actor_id !== actorId) throw new StoreConflictError("This invitation has already been accepted.");
-      if (row.state === "PENDING" && isoValue(row, "expires_at") <= isoValue(row, "db_now")) throw new StoreAccessDeniedError();
-      if (row.state === "PENDING") {
-        await client.query(
-          `UPDATE product_operator_invitations SET state='ACCEPTED',accepted_by_actor_id=$2,accepted_at=clock_timestamp(),
-             revision=revision+1,updated_at=clock_timestamp() WHERE id=$1::uuid`, [invitationId, actorId],
-        );
-        await client.query(
-          `INSERT INTO product_operator_grants
-             (provider_id,product_id,operator_identity_id,invitation_id,assignment_label)
-           VALUES ($1,$2,$3,$4::uuid,$5)
-           ON CONFLICT (provider_id,product_id,operator_identity_id) DO UPDATE SET
-             invitation_id=EXCLUDED.invitation_id,assignment_label=EXCLUDED.assignment_label,active=true,expires_at=NULL,
-             version=product_operator_grants.version+1,revoked_at=NULL,updated_at=clock_timestamp()`,
-          [providerId, productId, actorId, invitationId, row.assignment_label],
-        );
-        await audit(client, { providerId, productId, invitationId, grantOperatorIdentityId: actorId, actorId, action: "INVITATION_ACCEPTED" });
-      }
-      const result = await client.query<DbRow>(`${GRANT_SELECT} WHERE g.provider_id=$1 AND g.product_id=$2 AND g.operator_identity_id=$3`, [providerId, productId, actorId]);
-      const saved = result.rows[0];
-      if (!saved || saved.active !== true) throw new StoreAccessDeniedError();
-      return grant(saved);
+      if (!row || !secureTokenMatch(row.token_hash, token) || row.state === "REVOKED"
+        || (row.state === "PENDING" && isoValue(row, "expires_at") <= isoValue(row, "db_now"))) throw new StoreAccessDeniedError();
+      const session = await startProductOperatorSessionForNihoIdentityIn(client, identity);
+      if (session.kind !== "ok") throw new StoreAccessDeniedError();
+      const accepted = await acceptInvitationIn(client, invitationId, token, session.hostAccountId);
+      return { grant: accepted, session };
     });
   }
 

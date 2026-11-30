@@ -245,6 +245,84 @@ export async function linkNihoIdentityIn(
   return bind(client, { hostAccountId, subject, via: input.via, at });
 }
 
+/**
+ * Resolves the freshly authenticated NIHO identity for a product-operator invitation and opens its first/current host
+ * session, inside the caller's invitation transaction. An unlinked NIHO identity gets only an email-less `hst_` account
+ * and an `INVITATION` identity binding; no provider, membership, seller profile, terms or payout data is created.
+ */
+export async function startProductOperatorSessionForNihoIdentityIn(
+  client: PoolClient,
+  input: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string },
+): Promise<NihoSessionResult> {
+  const subject = subjectOf(input?.nihoUserId);
+  const at = nowOf(input.nowUtc);
+  if (typeof input.authenticatedAtUtc !== "string") throw new StoreValidationError("authenticatedAtUtc must be a canonical UTC instant.");
+  assertCanonicalInstant(input.authenticatedAtUtc, "authenticatedAtUtc");
+  const authenticated = Date.parse(input.authenticatedAtUtc);
+  const current = Date.parse(at);
+  if (authenticated > current || authenticated < current - NIHO_AUTH_MAX_AGE_DAYS * 86_400_000) {
+    throw new StoreValidationError("authenticatedAtUtc must not be in the future or older than 400 days.");
+  }
+
+  await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, ${SUBJECT_LOCK_SEED}))`, [`niho-identity-subject:${subject}`]);
+  const existing = await client.query<DbRow>(
+    `SELECT i.id::text AS id, i.host_account_id, a.status, a.session_version
+       FROM host_account_identities i
+       JOIN host_accounts a ON a.id=i.host_account_id
+      WHERE i.provider='NIHO' AND i.subject=$1 AND i.unlinked_at IS NULL
+      FOR UPDATE OF i FOR SHARE OF a`,
+    [subject],
+  );
+  const binding = existing.rows[0];
+  if (binding) {
+    const hostAccountId = text(binding, "host_account_id");
+    await lockBindings(client, hostAccountId, subject);
+    const currentBinding = await client.query<DbRow>(
+      `SELECT i.id::text AS id, a.status, a.session_version
+         FROM host_account_identities i
+         JOIN host_accounts a ON a.id=i.host_account_id
+        WHERE i.provider='NIHO' AND i.subject=$1 AND i.host_account_id=$2 AND i.unlinked_at IS NULL
+        FOR UPDATE OF i FOR SHARE OF a`,
+      [subject, hostAccountId],
+    );
+    const row = currentBinding.rows[0];
+    if (!row) throw new StoreConflictError("The NIHO account binding changed while accepting the product invitation.");
+    if (row.status !== "ACTIVE") return { kind: "account-suspended" };
+    await client.query(
+      "UPDATE host_account_identities SET last_login_at=GREATEST(last_login_at, linked_at, $2::timestamptz) WHERE id=$1::uuid",
+      [row.id, at],
+    );
+    return openHostSessionIn(client, {
+      hostAccountId,
+      sessionVersion: Number(row.session_version),
+      createdAtUtc: at,
+      authenticatedAtUtc: input.authenticatedAtUtc,
+    });
+  }
+
+  const hostAccountId = `hst_${randomBytes(16).toString("hex")}`;
+  await lockBindings(client, hostAccountId, subject);
+  const raced = await client.query("SELECT 1 FROM host_account_identities WHERE provider='NIHO' AND subject=$1 AND unlinked_at IS NULL", [subject]);
+  if ((raced.rowCount ?? 0) > 0) throw new StoreConflictError("The NIHO account binding changed while accepting the product invitation.");
+  await client.query(
+    `INSERT INTO host_accounts (id,email,email_key,created_at,updated_at)
+     VALUES ($1,NULL,NULL,$2::timestamptz,$2::timestamptz)`,
+    [hostAccountId, at],
+  );
+  await client.query(
+    `INSERT INTO host_account_identities (host_account_id,provider,subject,linked_via,linked_at,last_login_at)
+     VALUES ($1,'NIHO',$2,'INVITATION',$3::timestamptz,$3::timestamptz)`,
+    [hostAccountId, subject, at],
+  );
+  await recordEvent(client, { hostAccountId, kind: "LINKED", subject, via: "INVITATION", at });
+  return openHostSessionIn(client, {
+    hostAccountId,
+    sessionVersion: 1,
+    createdAtUtc: at,
+    authenticatedAtUtc: input.authenticatedAtUtc,
+  });
+}
+
 export type InvitedNihoIdentityResult =
   | { readonly kind: "resolved"; readonly hostAccountId: string; readonly created: boolean }
   | { readonly kind: "host-account-not-active" | "email-account-has-identity" };

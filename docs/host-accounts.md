@@ -22,7 +22,7 @@
 
 失敗は `/host/auth/error?reason=` の固定の理由だけを運ぶ。`expired`（10 分の cookie が切れた）・`state`・`denied`（NIHO で取り消した）・`rejected`（code が無効・期限切れ、`identity` が 4xx）・`unavailable`（NIHO や DB に届かない、`identity` の形が違う）。NIHO の障害は「権限がない」と断定しない。
 
-- `unregistered`：NIHO には入れたが、その NIHO アカウントに結び付いたホストアカウントが無い（運営が登録した人と別の方法で入ったときが多い。NIHO は LINE・Google・Apple をメールの一致で統合しない）。「このアカウントは、ホストに登録されていません」と、原因の見当（別の方法でログインしていませんか？）、「別の方法でやり直す」（ログインをやり直す。NIHO の確認画面の「別のアカウントで続ける」から選び直す）、運営への連絡（`info@niho.life`）を出す。Experience のデータには触れず、ほかのアカウントの有無も示さない。拒否は監査に書かない（`hst_` が決まらず、誰でも書き込めてしまうため）。
+- `unregistered`：通常のNIHOログインで、そのNIHOアカウントに結び付いたホストアカウントが無いとき（運営が登録した人と別の方法で入ったときが多い。NIHOはLINE・Google・Appleをメールの一致で統合しない）。一般ログインでは「このアカウントは、ホストに登録されていません」と案内し、Experienceのデータには触れない。商品運営者の招待から来た場合だけは例外で、招待の有効性を保ったままページへ戻り、本人が「参加する」を押した時点で商品限定の最小アカウントを作る（詳細は[商品限定運営者](product-operators.md)）。
 - `suspended`：結び付いたホストアカウントが停止中。運営への問い合わせを案内する。
 
 preview（mock）は合成の NIHO を往復する：`/host/auth/login` → mock-login → ホーム。`?mock=unregistered` は未登録の案内で終わる。

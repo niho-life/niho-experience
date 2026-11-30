@@ -138,7 +138,7 @@ export { GoogleBookingCalendarEvents } from "./google-booking-calendar.ts";
 export type { BookingCalendarOutcome, BookingCalendarWork } from "./google-booking-calendar.ts";
 export type { ProviderGoogleBusyCalendarSnapshot, ResourceGoogleOwnerSnapshot, ResourceGoogleSetting } from "./resource-google.ts";
 export { ProductOperatorRepository } from "./product-operators.ts";
-export type { CreatedProductOperatorInvitation, CreateProductOperatorInvitationInput, PreparedProductOperatorInvitation, ProductOperatorAdminActor, ProductOperatorAdminSnapshot } from "./product-operators.ts";
+export type { AcceptedProductOperatorIdentity, CreatedProductOperatorInvitation, CreateProductOperatorInvitationInput, PreparedProductOperatorInvitation, ProductOperatorAdminActor, ProductOperatorAdminSnapshot } from "./product-operators.ts";
 export type { InventoryAvailability, InventoryEvaluationRequest, InventoryOccupancySnapshot } from "./inventory.ts";
 export { HostPushSubscriptions } from "./push-subscriptions.ts";
 export {
