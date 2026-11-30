@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { BOOKING_CHANGE_HISTORY_COLUMN, bookingChangeHistoryFromRow, type BookingChangeHistoryEntry } from "./booking-change-history.ts";
 import { StoreAccessDeniedError, StoreError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { cancellationTermsOf } from "./cancellation-terms.ts";
 import { calendarMembershipRole } from "./product-calendar-authorization.ts";
@@ -117,6 +118,7 @@ export interface HostGuestBooking {
   readonly cancellationRequested: boolean;
   /** Only support operations and support contact timestamps; private case events are never selected. */
   readonly supportHistory?: readonly HostSupportHistoryEntry[];
+  readonly changeHistory?: readonly BookingChangeHistoryEntry[];
   /**
    * The guest's mail server said the address or its domain does not exist (#375), so the emails of this
    * guest's bookings are no longer sent. Only the kind, never the address. Absent while mail is delivered
@@ -293,7 +295,7 @@ const SELECT_HOST_BOOKINGS = `
          )) AS paid_at,
          g.guest_name, g.guest_phone, g.note, g.answers, g.guest_language, g.adult_count, g.child_count, g.sales_channel,
          g.pii_erased_at IS NOT NULL AS erased, ${GUEST_MAIL_SUPPRESSION_CLASSIFICATION}, t.booking_questions,
-         b.cancelled_by, b.cancellation_reason, b.cancellation_note,
+         b.cancelled_by, b.cancellation_reason, b.cancellation_note, ${BOOKING_CHANGE_HISTORY_COLUMN},
          (SELECT COALESCE(sum(r.amount) FILTER (WHERE r.status = 'SUCCEEDED'), 0)::text
             FROM booking_refunds r WHERE r.provider_id = b.provider_id AND r.booking_id = b.id) AS refunded_amount,
          (SELECT COALESCE(sum(r.amount) FILTER (WHERE r.status IN ('REQUESTED', 'PENDING')), 0)::text
@@ -515,6 +517,7 @@ export function hostGuestBookingFromRow(row: DbRow): HostGuestBooking {
   const cancellationTerms = cancellationTermsOf(pricing);
   const policy = pricing.cancellationPolicy;
   const erased = row.erased === true;
+  const changeHistory = bookingChangeHistoryFromRow(row);
   const supportHistory = Array.isArray(row.support_history) ? row.support_history.map((raw): HostSupportHistoryEntry => {
     const item = record(raw);
     const type = item.type === "SUPPORT_ACTION" || item.type === "GUEST_CONTACT_SENT" ? item.type : null;
@@ -584,6 +587,7 @@ export function hostGuestBookingFromRow(row: DbRow): HostGuestBooking {
     refundFailed: row.refund_failed === true,
     cancellationRequested: row.cancellation_requested === true,
     supportHistory,
+    ...(changeHistory.length ? { changeHistory } : {}),
     ...(!erased && (row.mail_suppression_classification === "NO_SUCH_ADDRESS" || row.mail_suppression_classification === "NO_SUCH_DOMAIN")
       ? { mailUndeliverable: row.mail_suppression_classification } : {}),
   };

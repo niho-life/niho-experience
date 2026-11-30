@@ -8,6 +8,7 @@ import {
 } from "@niho-experience/experience-domain";
 import type { Pool, PoolClient } from "pg";
 import { BOOKING_ACCESS_LIMITS, sessionBookingRef } from "./booking-access.ts";
+import type { BookingChangeHistoryEntry } from "./booking-change-history.ts";
 import { GUEST_NOTICE_TOPICS, type SupportActor } from "./booking-cancellations.ts";
 import { cancellationTermsOf, freeCancellationDeadlineUtc } from "./cancellation-terms.ts";
 import { StoreAccessDeniedError, StoreConflictError, StoreError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
@@ -252,7 +253,7 @@ async function changesSoFarIfChangeable(client: PoolClient, booking: ChangeBooki
 interface CommandKey {
   readonly commandId: string;
   readonly providerId: string;
-  readonly actorKind: "GUEST" | "HOST" | "SUPPORT";
+  readonly actorKind: BookingChangeHistoryEntry["changedBy"];
   readonly actorRef: string | null;
   readonly action: "GUEST_CHANGE" | "HOST_CHANGE" | "SUPPORT_CHANGE";
   readonly fingerprint: string;
@@ -595,10 +596,25 @@ export class BookingChanges {
     });
   }
 
-  /**
-   * The product's switch for guest changes (stage 2 gives the OWNER a screen for it). It decides only bookings made after it:
-   * a booking fixes `guestChange` when it is made. The OWNER of the product's provider only.
-   */
+  /** The product's switch, defaulting to ON when it has never been set. */
+  async getGuestChangeAllowed(actor: HostActor, productId: string): Promise<boolean> {
+    assertStoreIdentifier(productId, "productId");
+    return withTransaction(this.#pool, async (client) => {
+      await requireMembership(client, actor, ["OWNER"]);
+      const result = await client.query<{ allowed: boolean }>(
+        `SELECT COALESCE(s.allowed, true) AS allowed
+           FROM experience_products p
+           LEFT JOIN product_guest_change_settings s ON s.provider_id = p.provider_id AND s.product_id = p.id
+          WHERE p.provider_id = $1 AND p.id = $2`,
+        [actor.providerId, productId],
+      );
+      const row = result.rows[0];
+      if (!row) throw new StoreNotFoundError("product");
+      return row.allowed;
+    });
+  }
+
+  /** This only decides future bookings. Each booking fixes `guestChange` when it is made. */
   async setGuestChangeAllowed(actor: HostActor, productId: string, allowed: boolean): Promise<void> {
     assertStoreIdentifier(productId, "productId");
     if (typeof allowed !== "boolean") throw new StoreValidationError("allowed must be true or false.");

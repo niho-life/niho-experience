@@ -1,4 +1,5 @@
 import type { CancellationReason, HostGuestBooking, HostGuestBookingAnswer } from "@niho-experience/experience-store";
+import { bookingChangeHistoryText } from "@/lib/experience/booking-change-history";
 import { actionTime, type BookingExperience } from "./bookings";
 import { todayInJapan, yen } from "./format";
 import type { HostBooking, HostBookingAnswer, HostBookingEvent, HostBookingStatus } from "./types";
@@ -105,6 +106,9 @@ export function siteBooking(stored: HostGuestBooking, ownerFinancial = true): Ho
   const cancelledAt = stored.cancelledAtUtc ? japanMinute(stored.cancelledAtUtc) : null;
   const timeline: HostBookingEvent[] = [{ at: bookedAt, text: "申込" }];
   if (paidAt) timeline.push({ at: paidAt, text: status === "payment_review" ? "支払い · 確認待ち" : "支払い" });
+  for (const change of stored.changeHistory ?? []) {
+    timeline.push({ at: japanMinute(change.occurredAtUtc), text: bookingChangeHistoryText(change) });
+  }
   const by = stored.cancelledBy ? CANCELLED_BY[stored.cancelledBy] : null;
   if (cancelledAt) timeline.push({ at: cancelledAt, text: by ? `取消（${CANCELLED_BY_LABEL[by]}）` : "取消" });
   const fee = stored.platformFee;

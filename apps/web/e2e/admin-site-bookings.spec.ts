@@ -54,7 +54,11 @@ async function installStubs(page: Page): Promise<Backend> {
   const current = (id: string) => {
     const known: Record<string, ReturnType<typeof row>> = {
       [IDS.confirmed]: row(IDS.confirmed),
-      [IDS.lookupOnly]: row(IDS.lookupOnly, { guestName: "Sample Guest F", experienceTitle: "Synthetic pottery", localDate: "2027-01-10" }),
+      [IDS.lookupOnly]: row(IDS.lookupOnly, {
+        guestName: "Sample Guest F", experienceTitle: "Synthetic pottery", localDate: "2027-01-10",
+        startUtc: "2027-01-10T01:00:00.000Z",
+        changeHistory: [{ changedBy: "GUEST", fromStartUtc: "2027-01-08T01:00:00.000Z", toStartUtc: "2027-01-10T01:00:00.000Z", occurredAtUtc: "2026-12-05T01:30:00.000Z" }],
+      }),
       [IDS.more]: row(IDS.more, { guestName: "Sample Guest E", experienceTitle: "Synthetic river walk", localDate: "2026-11-30" }),
       [IDS.request]: row(IDS.request, { guestName: "Sample Guest D", experienceTitle: "Synthetic tea ceremony" }),
       [IDS.paymentReview]: row(IDS.paymentReview, { guestName: "Sample Guest G", experienceTitle: "Synthetic mountain hike", status: "PAYMENT_REVIEW" }),
@@ -247,6 +251,7 @@ test("opens a booking by its number, and says when it is malformed or not a supp
   await expect(face).toBeVisible();
   await expect(face.getByText("サポートONで受け付けた予約に、この予約番号はありません。")).toBeVisible();
   await expect(face.getByText("案件", { exact: true })).toHaveCount(0);
+  await expect(face.getByRole("region", { name: "日時変更履歴" })).toHaveCount(0);
   await face.getByRole("button", { name: "この予約を取り消す" }).click();
   await expect(dialogOf(page).getByRole("heading", { name: `予約 ${IDS.off} を取り消します` })).toBeVisible();
   await dialogOf(page).getByRole("button", { name: "最新の状態と金額を確認" }).click();
@@ -260,6 +265,9 @@ test("opens a booking by its number, and says when it is malformed or not a supp
   const found = openedBooking(page, IDS.lookupOnly);
   await expect(found).toContainText("Sample Guest F");
   await expect(found.getByText("案件", { exact: true })).toBeVisible();
+  const history = found.getByRole("region", { name: "日時変更履歴" });
+  await expect(history.getByRole("listitem")).toContainText("日時変更（予約者） 2027/1/8 10:00 → 2027/1/10 10:00");
+  await expect(history.locator("time")).toHaveAttribute("datetime", "2026-12-05T01:30:00.000Z");
   expect(backend.bookingQueries).toEqual([`?publicBookingId=${IDS.off}`, `?publicBookingId=${IDS.lookupOnly}`]);
   await expectNoAxeViolations(page);
   await expectNoHorizontalScroll(page);

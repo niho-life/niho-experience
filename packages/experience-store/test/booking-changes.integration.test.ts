@@ -6,7 +6,7 @@ import type { Pool } from "pg";
 import { GuestBookingAccess } from "../src/booking-access.ts";
 import { BookingCancellations, GUEST_NOTICE_TOPICS } from "../src/booking-cancellations.ts";
 import { BookingChanges, type BookingChangeOption, type GuestBookingChangeInput } from "../src/booking-changes.ts";
-import { StoreConflictError } from "../src/errors.ts";
+import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError } from "../src/errors.ts";
 import { GoogleBookingCalendarEvents } from "../src/google-booking-calendar.ts";
 import { GuestBookingRepository, type GuestBookingStart, type StartGuestBookingInput } from "../src/guest-bookings.ts";
 import { GuestMailOutbox } from "../src/guest-mail-outbox.ts";
@@ -15,7 +15,7 @@ import { ExperienceStore } from "../src/repository.ts";
 import { consentSupportOffForTest, seedTestPublications } from "./helpers/experience-publication-fixtures.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
-/** 予約の日時変更 (#720 stage 1) against a real schema, synthetic data only. */
+/** 予約の日時変更 (#720) against a real schema, synthetic data only. */
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const ownerA = { providerId: "provider-a", actorId: "owner-a" } as const;
 const support = { actorId: "support-a" } as const;
@@ -147,12 +147,15 @@ async function patchSnapshots(pool: Pool, publicBookingId: string, sql: string, 
   }
 }
 
-describe("PostgreSQL guest booking changes (#720 stage 1)", { skip: databaseUrl === undefined }, () => {
+describe("PostgreSQL guest booking changes (#720)", { skip: databaseUrl === undefined }, () => {
   it("fixes guestChange at booking only for 24/48-hour free cancellation with the product's switch on", async () => {
     await withSchema(async (context) => {
+      assert.equal(await context.changes.getGuestChangeAllowed(ownerA, "walk"), true);
+      assert.equal((await context.pool.query("SELECT 1 FROM product_guest_change_settings")).rowCount, 0);
       const made = await paid(context);
       assert.deepEqual((await bookingRow(context.pool, made.publicBookingId)).pricing_snapshot.guestChange, { allowed: true, maxChanges: 2 });
       await context.changes.setGuestChangeAllowed(ownerA, "walk", false);
+      assert.equal(await context.changes.getGuestChangeAllowed(ownerA, "walk"), false);
       const off = await paid(context, { guestEmail: "off@example.com" });
       assert.equal(Object.hasOwn((await bookingRow(context.pool, off.publicBookingId)).pricing_snapshot, "guestChange"), false);
       // A booking made before the switch went off keeps what it fixed.
@@ -162,12 +165,79 @@ describe("PostgreSQL guest booking changes (#720 stage 1)", { skip: databaseUrl 
       assert.deepEqual(await context.changes.listChangeOptions(session, off.publicBookingId), { changeable: false });
       const refused = await context.changes.changeAsGuest(session, off.publicBookingId, moveToDate(tenAm(day(5)), day(6)));
       assert.equal(refused?.outcome, "NOT_CHANGEABLE");
-      await assert.rejects(context.changes.setGuestChangeAllowed({ providerId: "provider-a", actorId: "someone-else" }, "walk", true));
+      await context.changes.setGuestChangeAllowed(ownerA, "walk", true);
+      assert.equal(await context.changes.getGuestChangeAllowed(ownerA, "walk"), true);
+      const on = await paid(context, { guestEmail: "on@example.com" });
+      assert.deepEqual((await bookingRow(context.pool, on.publicBookingId)).pricing_snapshot.guestChange, { allowed: true, maxChanges: 2 });
+      assert.equal(Object.hasOwn((await bookingRow(context.pool, off.publicBookingId)).pricing_snapshot, "guestChange"), false);
     });
     await withSchema(async (context) => {
       const made = await paid(context);
       assert.equal(Object.hasOwn((await bookingRow(context.pool, made.publicBookingId)).pricing_snapshot, "guestChange"), false);
     }, "NONE");
+  });
+
+  it("only lets the current provider OWNER read and write a product's setting", async () => {
+    await withSchema(async ({ changes, pool }) => {
+      await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-b')");
+      await pool.query(
+        `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
+          ('provider-a','cohost-a','COHOST',true), ('provider-a','editor-a','EDITOR',true),
+          ('provider-b','owner-b','OWNER',true)`,
+      );
+      for (const actorId of ["editor-a", "cohost-a", "stranger"]) {
+        const actor = { providerId: "provider-a", actorId };
+        await assert.rejects(changes.getGuestChangeAllowed(actor, "walk"), StoreAccessDeniedError);
+        await assert.rejects(changes.setGuestChangeAllowed(actor, "walk", false), StoreAccessDeniedError);
+      }
+      const otherOwner = { providerId: "provider-b", actorId: "owner-b" };
+      await assert.rejects(changes.getGuestChangeAllowed(otherOwner, "walk"), StoreNotFoundError);
+      await assert.rejects(changes.setGuestChangeAllowed(otherOwner, "walk", false), StoreNotFoundError);
+      assert.equal(await changes.getGuestChangeAllowed(ownerA, "walk"), true);
+    });
+  });
+
+  it("includes a booking's change history in scoped host and existing support reads", async () => {
+    await withSchema(async (context) => {
+      const { pool, guests, changes, cancellations } = context;
+      await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-b')");
+      await pool.query(
+        `INSERT INTO provider_memberships (provider_id,niho_user_id,role,active) VALUES
+          ('provider-a','cohost-a','COHOST',true), ('provider-a','editor-a','EDITOR',true),
+          ('provider-b','owner-b','OWNER',true)`,
+      );
+      const made = await paid(context);
+      const unrelated = await paid(context, { guestEmail: "another@example.com" });
+      await patchSnapshots(pool, made.publicBookingId,
+        `pricing_snapshot = jsonb_set(pricing_snapshot, '{platformFee}',
+          '{"supportEnabled":true,"basisPoints":1500,"amount":1125,"supportConsentVersion":"sample","supportAgreementRevision":1}')`);
+      const session = await sessionFor(context, made.publicBookingId);
+      for (const [from, to] of [[day(5), day(6)], [day(6), day(7)]] as const) {
+        assert.equal((await changes.changeAsGuest(session, made.publicBookingId, moveToDate(tenAm(from), to)))?.outcome, "OK");
+      }
+      const timestamps = (await pool.query("SELECT created_at FROM booking_changes ORDER BY change_number")).rows;
+      const expected = [day(6), day(7)].map((date, index) => ({
+        changedBy: "GUEST", fromStartUtc: tenAm(day(5 + index)), toStartUtc: tenAm(date),
+        occurredAtUtc: (timestamps[index].created_at as Date).toISOString(),
+      }));
+      const cohost = { providerId: "provider-a", actorId: "cohost-a" };
+      for (const actor of [ownerA, cohost]) {
+        const booking = await guests.getGuestBookingForHost(actor, made.publicBookingId);
+        assert.equal(booking.localDate, day(7));
+        assert.deepEqual(booking.changeHistory, expected);
+      }
+      const page = await guests.listGuestBookingsForHost(cohost);
+      assert.deepEqual(page.bookings.find((item) => item.publicBookingId === made.publicBookingId)?.changeHistory, expected);
+      const otherBooking = page.bookings.find((item) => item.publicBookingId === unrelated.publicBookingId);
+      assert.ok(otherBooking);
+      assert.equal(otherBooking.changeHistory, undefined);
+      await assert.rejects(guests.getGuestBookingForHost({ providerId: "provider-a", actorId: "editor-a" }, made.publicBookingId), StoreAccessDeniedError);
+      await assert.rejects(guests.getGuestBookingForHost({ providerId: "provider-b", actorId: "owner-b" }, made.publicBookingId), StoreNotFoundError);
+      const supportPage = await cancellations.supportEnabledBookings({ publicBookingId: made.publicBookingId });
+      assert.equal(supportPage.bookings[0]?.localDate, day(7));
+      assert.deepEqual(supportPage.bookings[0]?.changeHistory, expected);
+      assert.deepEqual((await cancellations.supportEnabledBookings({ publicBookingId: unrelated.publicBookingId })).bookings, []);
+    });
   });
 
   it("keeps immutable plan access separate for the guest, provider OWNER and NIHO support, including replay", async () => {

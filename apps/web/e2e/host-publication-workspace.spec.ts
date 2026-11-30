@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 import { build } from "vite";
 
@@ -125,6 +126,55 @@ async function openEditor(page: Page, label: string) {
   await expect(sheet).toBeVisible();
   return sheet;
 }
+
+test("the OWNER saves the guest date change setting separately from the cancellation terms", async ({ page }) => {
+  let allowed = true;
+  let rejectNextSave = true;
+  const writes: boolean[] = [];
+  await mountHost(page, baseProduct(), [], []);
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/guest-change-settings`, async (route) => {
+    if (route.request().method() === "PUT") {
+      const next = route.request().postDataJSON() as { allowed: boolean };
+      writes.push(next.allowed);
+      if (rejectNextSave) {
+        rejectNextSave = false;
+        return route.fulfill({ status: 503, json: {} });
+      }
+      allowed = next.allowed;
+    }
+    return route.fulfill({ json: { allowed } });
+  });
+  await page.getByRole("button", { name: /料金と予約/ }).click();
+  const sheet = await openEditor(page, "取消条件");
+  const setting = sheet.getByRole("switch", { name: "予約者の日時変更を許可" });
+  await expect(setting).toBeChecked();
+  await setting.focus();
+  await setting.press("Space");
+  await expect(sheet.getByRole("alert")).toContainText("現在の設定を読み直しました");
+  await expect(setting).toBeChecked();
+  await setting.press("Space");
+  await expect(setting).not.toBeChecked();
+  await expect(sheet.getByRole("status")).toHaveText("設定を保存しました。");
+  expect(writes).toEqual([false, false]);
+  await sheet.getByRole("button", { name: "編集を閉じる" }).click();
+  await openEditor(page, "取消条件");
+  await expect(setting).not.toBeChecked();
+  const results = await new AxeBuilder({ page }).include("dialog[data-host-experience-item-editor]").withTags(["wcag2a", "wcag2aa"]).analyze();
+  expect(results.violations.map((violation) => violation.id)).toEqual([]);
+});
+
+test("a non-owner gets no guest date change setting", async ({ page }) => {
+  const reads: string[] = [];
+  await page.route("**/guest-change-settings", (route) => {
+    reads.push(route.request().url());
+    return route.abort();
+  });
+  await mountHost(page, baseProduct(), [], [], { owner: false });
+  await page.getByRole("button", { name: /料金と予約/ }).click();
+  const sheet = await openEditor(page, "取消条件");
+  await expect(sheet.getByRole("switch", { name: "予約者の日時変更を許可" })).toHaveCount(0);
+  expect(reads).toEqual([]);
+});
 
 test("the list shows the saved manuscript in the selected language and opens one item", async ({ page }) => {
   const errors: string[] = [];

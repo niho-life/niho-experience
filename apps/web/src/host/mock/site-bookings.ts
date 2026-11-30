@@ -59,7 +59,10 @@ function booking({ name, support = false, ...fields }: Fields): HostGuestBooking
 
 /** Upcoming first (the nearest first), then past (the latest first), as the store lists them. */
 export const MOCK_SITE_BOOKINGS: readonly HostGuestBooking[] = [
-  booking({ ...DINNER, publicBookingId: "00000000-0000-4000-8000-00000000b101", name: "Hannah Kim", localDate: "2026-10-24", localStartTime: "18:00", adultCount: 2, bookedAtUtc: "2026-10-12T01:20:00.000Z" }),
+  booking({
+    ...DINNER, publicBookingId: "00000000-0000-4000-8000-00000000b101", name: "Hannah Kim", localDate: "2026-10-24", localStartTime: "18:00", adultCount: 2, bookedAtUtc: "2026-10-12T01:20:00.000Z",
+    changeHistory: [{ changedBy: "GUEST", fromStartUtc: "2026-10-23T09:00:00.000Z", toStartUtc: "2026-10-24T09:00:00.000Z", occurredAtUtc: "2026-10-20T04:30:00.000Z" }],
+  }),
   // Refunded in full by the host (雨・荒天): NIHO's fee goes back with it.
   booking({
     ...TEA, publicBookingId: "00000000-0000-4000-8000-00000000b102", name: "Kenji Sato", language: "JA", localDate: "2026-10-25", localStartTime: "13:00", adultCount: 2, bookedAtUtc: "2026-10-09T10:00:00.000Z",

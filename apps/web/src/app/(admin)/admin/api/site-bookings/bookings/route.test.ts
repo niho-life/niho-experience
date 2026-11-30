@@ -30,6 +30,7 @@ const ROW = {
   publicBookingId: BOOKING, providerId: "provider-sample", experienceTitle: "Synthetic walk", status: "CONFIRMED", localDate: "2026-12-01",
   localStartTime: "10:00", timeZone: "Asia/Tokyo", startUtc: "2026-12-01T01:00:00.000Z", guestName: "Sample Guest", totalAmount: 7500,
   currency: "JPY", cancellationPolicy: "FREE_UNTIL_48H", cancellationRefundBasisPoints: 10000, freeCancellationUntilUtc: null, supportEligible: true,
+  changeHistory: [{ changedBy: "GUEST", fromStartUtc: "2026-11-30T01:00:00.000Z", toStartUtc: "2026-12-01T01:00:00.000Z", occurredAtUtc: "2026-11-18T01:30:00.000Z" }],
 };
 
 beforeEach(() => {

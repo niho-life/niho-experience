@@ -144,6 +144,18 @@ describe("siteBooking", () => {
     expect(JSON.stringify(refused.site)).not.toContain("NO_SUCH_ADDRESS");
   });
 
+  it("keeps a guest date change in timeline order for both OWNER and COHOST", () => {
+    const stored: HostGuestBooking = {
+      ...STORED, status: "CANCELLED", cancelledAtUtc: "2026-11-01T00:00:00.000Z",
+      changeHistory: [{ changedBy: "GUEST", fromStartUtc: "2026-11-04T01:00:00.000Z", toStartUtc: STORED.startUtc, occurredAtUtc: "2026-10-31T06:00:00.000Z" }],
+    };
+    for (const ownerFinancial of [true, false]) {
+      const { timeline } = siteBooking(stored, ownerFinancial);
+      expect(timeline.map((event) => event.text)).toEqual(["申込", "支払い", "日時変更（予約者） 2026/11/4 10:00 → 2026/11/5 10:00", "取消"]);
+      expect(timeline[2]?.at).toBe("2026-10-31T15:00");
+    }
+  });
+
   it("shares only support action, outcome, and time with the host", () => {
     const booking = siteBooking({ ...STORED, supportHistory: [
       { type: "SUPPORT_ACTION", action: "SUPPORT_CHANGE", outcome: "OK", occurredAtUtc: "2026-11-01T00:00:30.000Z" },

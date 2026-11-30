@@ -367,6 +367,7 @@ export {
   SUPPORT_OPERATION_ACTIONS,
 } from "./booking-cancellations.ts";
 export { BookingChanges } from "./booking-changes.ts";
+export type { BookingChangeHistoryEntry } from "./booking-change-history.ts";
 export type { BookingChangeInput, BookingChangeOption, BookingChangeOptions, BookingChangeOutcome, BookingChangeResult, GuestBookingChangeInput } from "./booking-changes.ts";
 export { GUEST_CHANGE_MAX_CHANGES } from "./guest-change-terms.ts";
 export { ExperienceSupportRepository } from "./support-settlement.ts";

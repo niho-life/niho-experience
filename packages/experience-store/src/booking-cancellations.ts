@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { sessionBookingRef } from "./booking-access.ts";
+import { BOOKING_CHANGE_HISTORY_COLUMN, bookingChangeHistoryFromRow, type BookingChangeHistoryEntry } from "./booking-change-history.ts";
 import { cancellationTermsOf, freeCancellationDeadlineUtc } from "./cancellation-terms.ts";
 import { StoreAccessDeniedError, StoreConflictError, StoreError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { GUEST_MAIL_SUPPRESSION_CLASSIFICATION, publicBookingIdOf, requireBookingsOwner, sessionKeyOf, type HostGuestSessionKey } from "./host-guest-bookings.ts";
@@ -241,6 +242,7 @@ export interface SupportQueueBooking {
   readonly supportEligible: boolean;
   /** What kind of sale this booking is, from its own snapshot (sales-kind.ts): the office shows the 20% reward panel for MANAGED_20 only (#725). */
   readonly salesKind?: SalesKind | null | undefined;
+  readonly changeHistory?: readonly BookingChangeHistoryEntry[];
   /** The guest's mail server refused the address (#375), so the booking's emails are not sent. Only the kind; absent while mail is delivered. */
   readonly mailUndeliverable?: "NO_SUCH_ADDRESS" | "NO_SUCH_DOMAIN";
 }
@@ -912,7 +914,7 @@ async function settleRefund(
 
 const QUEUE_BOOKING = `
   b.public_booking_id::text AS public_booking_id, b.provider_id, b.status, b.occurrence_snapshot, b.pricing_snapshot,b.seller_snapshot,
-  g.guest_name, ${GUEST_MAIL_SUPPRESSION_CLASSIFICATION}, p.public_title`;
+  g.guest_name, ${GUEST_MAIL_SUPPRESSION_CLASSIFICATION}, p.public_title, ${BOOKING_CHANGE_HISTORY_COLUMN}`;
 const QUEUE_JOINS = `
   JOIN booking_guests g ON g.provider_id = b.provider_id AND g.booking_id = b.id
   JOIN experience_products p ON p.provider_id = b.provider_id AND p.id = b.product_id`;
@@ -958,6 +960,7 @@ function queueBookingFromRow(row: DbRow): SupportQueueBooking {
   const startUtc = text(occurrence.startUtc, "occurrence_snapshot.startUtc");
   const policy = typeof pricing.cancellationPolicy === "string" && POLICIES.has(pricing.cancellationPolicy) ? pricing.cancellationPolicy as GuestCancellationPolicy : null;
   const cancellation = cancellationTermsOf(pricing);
+  const changeHistory = bookingChangeHistoryFromRow(row);
   return {
     publicBookingId: text(row.public_booking_id, "public_booking_id"),
     providerId: text(row.provider_id, "provider_id"),
@@ -973,6 +976,7 @@ function queueBookingFromRow(row: DbRow): SupportQueueBooking {
     cancellationPolicy: policy,
     cancellationRefundBasisPoints: cancellation.refundBasisPoints,
     freeCancellationUntilUtc: freeCancellationDeadlineUtc(startUtc, cancellation.cancellationWindowMinutesBeforeStart),
+    ...(changeHistory.length ? { changeHistory } : {}),
     supportEligible: (fee.supportEnabled === true
       && fee.basisPoints === 1500
       && typeof fee.supportConsentVersion === "string"
