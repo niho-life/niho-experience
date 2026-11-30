@@ -134,7 +134,10 @@ function nihoRoundTrip(intent: Pick<HostLoginState, "providerId" | "invitationId
     ...target,
   };
   const response = seeOther(nihoIdentity
-    ? nihoIdentityAuthorizationUrl(config.nihoWebOrigin, { ...start, ...nihoIdentity, redirectUri: nihoIdentityRedirectUri(siteOrigin()) })
+    ? nihoIdentityAuthorizationUrl(config.nihoWebOrigin, {
+      ...start, ...nihoIdentity, redirectUri: nihoIdentityRedirectUri(siteOrigin()),
+      hostRegistrationProfile: intent.purpose === "register",
+    })
     : nihoConnectUrl(config.nihoWebOrigin, {
       ...start, origin: siteOrigin(), ...(reauth ? { maxAgeSeconds: NIHO_REAUTHENTICATION_MAX_AGE_SECONDS } : {}),
     }));
@@ -154,11 +157,12 @@ function signedInAt(authTimeMs: number, now: number): string {
 }
 
 /**
- * What NIHO says about the person besides who they are: the name the app-connect exchange returns (null from the identity login,
- * whose ID token has none). Used for the registration form's first value only; it is never logged, counted or kept beyond the cookie.
+ * What NIHO shares besides who the person is: a name and contact email, only for the host-registration round trip. Used as editable
+ * form defaults only; never logged or counted, and held only in the short-lived sealed registration cookie.
  */
 interface NihoProfile {
   readonly displayName: string | null;
+  readonly notificationEmail: string | null;
 }
 
 type Verified<T> = { ok: true; value: T } | { ok: false; reason: "rejected" | "unavailable" | "unverified" };
@@ -173,9 +177,13 @@ async function withNihoIdentity<T>(code: string, login: HostLoginState, run: (ni
     if (!login.nihoIdentity) return { ok: false, reason: "unverified" };
     const verified = await exchangeNihoIdentity(deps, {
       ...login.nihoIdentity, code, verifier: login.verifier, redirectUri: nihoIdentityRedirectUri(siteOrigin()),
+      hostRegistrationProfile: login.purpose === "register",
     });
     if (!verified.ok) return verified;
-    return { ok: true, value: await run(verified.value.nihoUserId, verified.value.authTimeMs, { displayName: null }) };
+    return { ok: true, value: await run(verified.value.nihoUserId, verified.value.authTimeMs, {
+      displayName: verified.value.displayName ?? null,
+      notificationEmail: verified.value.notificationEmail ?? null,
+    }) };
   }
   if (login.nihoIdentity) return { ok: false, reason: "unverified" };
   const exchanged = await exchangeCode(deps, { code, codeVerifier: login.verifier });
@@ -186,7 +194,7 @@ async function withNihoIdentity<T>(code: string, login: HostLoginState, run: (ni
     if (!Number.isFinite(authTimeMs)) return { ok: false, reason: "unverified" };
     const identity = await lookupNihoIdentity(accessToken);
     if (!identity.ok) return identity;
-    return { ok: true, value: await run(identity.nihoUserId, authTimeMs, { displayName: displayName || null }) };
+    return { ok: true, value: await run(identity.nihoUserId, authTimeMs, { displayName: displayName || null, notificationEmail: null }) };
   } finally {
     // The connection only proved who the person is: end it now (best effort; NIHO's own expiry is the backstop).
     await deleteConnection(deps, connectionId, accessToken, { reason: null });
@@ -234,7 +242,7 @@ async function completeSignIn(request: NextRequest, login: HostLoginState, code:
   const verified = await withNihoIdentity(code, login, async (nihoUserId, authTimeMs, profile) => {
     const now = Date.now();
     // What a NIHO account with no host account takes to the registration (#708); only used when the flag is on and nothing is bound.
-    const registration = { nihoUserId, authTimeMs, displayName: profile.displayName };
+    const registration = { nihoUserId, authTimeMs, displayName: profile.displayName, notificationEmail: profile.notificationEmail };
     try {
       // The session's `authenticated_at` is when the person signed in at NIHO (`authTime`), so the sensitive changes that
       // ask for a recent sign-in read NIHO's time, not the time of this return.
@@ -313,11 +321,11 @@ async function startProductOperatorInvitationAcceptance(
 }
 
 /**
- * 「ホストとして登録」 (#708): NIHO verified the person and no host account is bound to them. Nothing is created; what NIHO proved
- * (the user ID, when they signed in there, the name it gave) goes into a sealed 30-minute cookie and the host goes on to the
- * registration screen. No session is opened and the returning-host mark is not set: only the registration makes them a host.
+ * 「ホストとして登録」 (#708): NIHO verified the person and no host account is bound to them. Nothing is created; the verified identity
+ * and sign-in time, plus any profile defaults NIHO shared, go into a sealed 30-minute cookie before the host goes to the registration
+ * screen. No session is opened and the returning-host mark is not set: only the registration makes them a host.
  */
-function startRegistration(registration: { nihoUserId: string; authTimeMs: number; displayName: string | null }, now: number): NextResponse {
+function startRegistration(registration: { nihoUserId: string; authTimeMs: number; displayName: string | null; notificationEmail: string | null }, now: number): NextResponse {
   const response = seeOther(HOST_START_PATH);
   clearLoginCookie(response);
   setRegistrationCookie(response, {
@@ -325,6 +333,7 @@ function startRegistration(registration: { nihoUserId: string; authTimeMs: numbe
     // Never later than the return: the store reads it as the time of the sign-in.
     authTimeMs: Math.min(now, registration.authTimeMs),
     displayName: registration.displayName,
+    notificationEmail: registration.notificationEmail,
     expiresAt: now + REGISTRATION_MAX_AGE_SECONDS * 1000,
   });
   return response;

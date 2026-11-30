@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.2.0",
   "issuerPath": "/api/oidc/niho-login",
   "tokenPath": "/api/oidc/niho-login/token",
   "jwksPath": "/api/oidc/niho-login/jwks",
@@ -9,6 +9,13 @@
   "redirectPath": "/host/auth/callback",
   "responseType": "code",
   "scope": "openid",
+  "profileScope": "openid profile",
+  "hostRegistrationScope": "openid profile email",
+  "scopesSupported": [
+    "openid",
+    "profile",
+    "email"
+  ],
   "grantType": "authorization_code",
   "serviceIdentityHeader": "x-niho-experience-service-id-token",
   "codeChallengeMethod": "S256",
@@ -22,6 +29,12 @@
     "auth_time",
     "nonce",
     "iat",
-    "exp"
-  ]
+    "exp",
+    "name",
+    "picture",
+    "email",
+    "email_verified"
+  ],
+  "profileNameMaxLength": 120,
+  "profileEmailMaxLength": 254
 }
