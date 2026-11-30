@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, type ReactNode } from "react";
 import { HostIcon } from "./HostIcon";
 import styles from "./host-calendar.module.css";
 
-export const CALENDAR_FIELD = "min-h-11 min-w-0 w-full rounded-xl border border-line-strong bg-canvas px-3 text-meta ";
+export const CALENDAR_FIELD = "min-h-11 min-w-0 w-full rounded-xl border border-line-strong bg-canvas px-3 text-body ";
 export const CALENDAR_ICON_BUTTON = "relative grid size-11 shrink-0 place-items-center rounded-full hover:bg-sand disabled:opacity-50";
 
 export function HostCalendarDialog({ title, children, onClose, closeDisabled, onBack, backDisabled, anchor, initialFocusRef, positionBesideAnchor = true, hideTitle, layout = "sheet" }: {

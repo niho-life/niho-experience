@@ -131,7 +131,9 @@ test("weekend slots can be created without an end date", async ({ page }) => {
   await page.getByRole("button", { name: "開催日を追加", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "開催日を追加" });
   await dialog.getByRole("radio", { name: "土日", exact: true }).press("Space");
-  await expect(dialog.getByLabel("終了日（任意）")).toHaveValue("");
+  const endDate = dialog.getByLabel("終了日（任意）");
+  await expect(endDate).toHaveValue("");
+  expect(await endDate.evaluate((input) => getComputedStyle(input).fontSize)).toBe("16px");
   const request = page.waitForRequest((candidate) => candidate.url().includes("/host/calendar/data") && candidate.method() === "POST");
   await dialog.getByRole("button", { name: /に追加$/ }).click();
   const { rule } = (await request).postDataJSON();

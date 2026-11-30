@@ -12,7 +12,7 @@ import { consoleButtonClass, HOST_SURFACE } from "@/components/host/host-ui";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 
 const API = "/admin/api/product-classifications";
-const SELECT = "block min-h-9 w-full rounded-lg border border-line-strong bg-canvas px-2 text-meta";
+const SELECT = "block min-h-9 w-full rounded-lg border border-line-strong bg-canvas px-2 text-body";
 const STATUS = { PUBLISHED: "公開中", DRAFT: "下書き", ARCHIVED: "保管" } as const;
 const key = (row: Pick<AdminProductClassificationRow, "providerId" | "productId">) => `${row.providerId}\u0000${row.productId}`;
 const toggle = <T extends string>(list: readonly T[], id: T): T[] => (list.includes(id) ? list.filter((item) => item !== id) : [...list, id]);
