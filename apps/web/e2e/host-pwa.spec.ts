@@ -138,7 +138,7 @@ test("inside the app, a browser session is never used: the app signs in on its o
 
   // A browser session, as iOS and macOS Safari copy it into the app: the console sends it back to the start page.
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/launch$/);
+  await page.waitForURL(/\/host\/launch\?source=pwa$/);
   await expect(loginLink(page)).toHaveAttribute("href", "/host/auth/login?surface=app");
   // The refresh call refuses it too, without renewing or clearing it.
   const refresh = await page.evaluate(async () => {
