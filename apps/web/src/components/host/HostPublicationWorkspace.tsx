@@ -9,6 +9,7 @@ import { HOST_SURFACE, consoleButtonClass } from "./host-ui";
 import { MapboxLocationMap, type MapArea, type MapCoordinate } from "@/components/MapboxLocationMap";
 import { HostPageBody, PageHead } from "./ui";
 import { HostIcon } from "./HostIcon";
+import { HostPublishProgress, progressProductsFrom } from "./HostPublishProgress";
 import { HostAgentSalesSection } from "./HostAgentSalesSection";
 import { HostIndependentSalesSection } from "./HostIndependentSalesSection";
 import { HostNihoSupportSalesSection } from "./HostNihoSupportSalesSection";
@@ -122,6 +123,8 @@ type Props = {
   publicSiteOrigin?: string;
   /** 自分のサイトに貼る (#638): EXPERIENCE_EMBED_ENABLED, read on the server. Off by default and never in admin-draft. */
   embedEnabled?: boolean;
+  /** A provider selection fallback is visible on every top-level screen. */
+  pageNotice?: string;
 };
 
 const blankContent = {
@@ -405,6 +408,7 @@ export function HostPublicationWorkspace({
   createHref = "/host/experiences/new",
   publicSiteOrigin,
   embedEnabled = false,
+  pageNotice,
 }: Props) {
   const router = useRouter();
   const api = useCallback((path: string) => hostApiPath(path, providerId), [providerId]);
@@ -1538,13 +1542,15 @@ export function HostPublicationWorkspace({
   </form></HostPageBody>;
 
   if (!productId) return <HostPageBody>
-    <PageHead title={adminDraft ? "代理登録の商品" : "体験"}>
-      {!adminDraft ? <button type="button" className={consoleButtonClass("primary")} onClick={() => setCreateOpen(true)}>＋ 体験を作成</button> : null}
+    <PageHead title={adminDraft ? "代理登録の商品" : "体験"} dock={!adminDraft}>
+      {!adminDraft ? <button type="button" aria-label="体験を作成" className="flex size-11 items-center justify-center rounded-full bg-[#f2f2ef] hover:bg-line md:w-auto md:px-4" onClick={() => setCreateOpen(true)}><HostIcon name="plus" outline className="size-[22px]" /><span className="max-md:sr-only md:ml-1">体験を作成</span></button> : null}
     </PageHead>
-    <section aria-label="体験の一覧" className={`${HOST_SURFACE} p-4 md:p-6`}>
+    {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
+    {!adminDraft && owner ? <HostPublishProgress hostName="このホスト" linkProviderId={providerId} providerId={providerId} initialProducts={progressProductsFrom({ products })} /> : null}
+    <section aria-label="体験の一覧" className={adminDraft ? `${HOST_SURFACE} p-4 md:p-6` : ""}>
       {adminDraft ? <div className="mb-4 flex items-center justify-between gap-3"><p className="text-ink-soft">事務局が作成した、一度も公開していない下書き</p><Link className={consoleButtonClass("primary")} href={createHref}>商品を代理登録</Link></div> : null}
       {error && !(createOpen && !adminDraft) ? <p role="alert" className={`mb-3 rounded-xl p-3 ${adminDraft ? "bg-rose-50 text-rose-900" : "bg-danger-pale text-danger"}`}><HostErrorMessage text={error} /></p> : null}
-      {products.length ? <ul className="divide-y divide-line">
+      {products.length ? <ul className={adminDraft ? "divide-y divide-line" : "grid gap-7 md:grid-cols-2 lg:grid-cols-3"}>
         {products.map((item) => {
           if (adminDraft) return <li key={item.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><Link className="font-extrabold underline-offset-2 hover:underline" href={page(`${experiencesBase}/${encodeURIComponent(item.id)}`)}>{item.draft.publicTitle || "題名なし"}</Link><p className="text-sm text-muted">{item.draft.slug}</p></div><span className="rounded-full bg-sand px-2.5 py-1 text-xs font-extrabold">{STATUS_COPY[item.status]}</span></li>;
           const language = publicationListing(item.draft.content);
@@ -1553,18 +1559,16 @@ export function HostPublicationWorkspace({
           const statusLabel = publicationStatusLabel(item.status, bookingOpen);
           const pendingChanges = item.status === "PUBLISHED" && (item.publicationNeedsUpdate || (bookingOpen && (item.publicationBlockers ?? []).length > 0));
           const statusTone = item.status === "PUBLISHED" ? "bg-leaf-pale text-moss" : item.status === "DRAFT" ? "bg-sand text-ink-soft" : item.status === "RESTART_REQUIRED" ? "bg-warn-pale text-warn" : "bg-danger-pale text-danger";
-          const cover = item.media[0];
+          const cover = item.media.find((asset) => asset.placement === "GALLERY" || !asset.placement);
           const pill = <span className={`inline-flex h-[26px] shrink-0 items-center gap-1.5 rounded-full px-[11px] text-xs font-extrabold whitespace-nowrap before:size-1.5 before:rounded-full before:bg-current before:content-[''] ${statusTone}`}>{statusLabel}</span>;
           const changed = pendingChanges ? <span className="inline-flex h-[26px] shrink-0 items-center rounded-full bg-warn-pale px-[11px] text-xs font-extrabold whitespace-nowrap text-warn">未反映の変更あり</span> : null;
-          return <li key={item.id} className="relative flex min-h-[72px] items-center gap-3 border-t border-line px-3.5 py-3 first:border-t-0 hover:bg-sand/60 md:px-4">
-            {cover ? <Image src={cover.previewUrl} alt="" width={96} height={72} sizes="(max-width: 767px) 64px, 96px" unoptimized className="h-12 w-16 shrink-0 rounded-[10px] bg-sand object-cover md:h-[72px] md:w-24" /> : <span aria-hidden="true" className="block h-12 w-16 shrink-0 rounded-[10px] bg-sand md:h-[72px] md:w-24" />}
-            <div className="min-w-0 flex-1">
-              <Link href={page(`${experiencesBase}/${encodeURIComponent(item.id)}`)} className="flex min-h-6 items-center text-[0.875rem] leading-[1.4] font-extrabold [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-moss">{item.draft.publicTitle || "題名なし"}</Link>
-              <p className="text-[0.78125rem] leading-normal text-muted">大人1人 ¥{item.draft.unitAmount.toLocaleString("ja-JP")} ・ {languageLabel}</p>
-              <div className="mt-1 flex flex-wrap gap-1.5 md:hidden">{pill}{changed}</div>
+          return <li key={item.id} className="relative min-w-0">
+            <div className="relative aspect-[1/0.93] overflow-hidden rounded-[26px] bg-sand">
+              {cover ? <Image src={cover.previewUrl} alt="" fill sizes="(max-width: 767px) calc(100vw - 48px), (max-width: 1023px) 45vw, 30vw" unoptimized className="object-cover" /> : null}
+              <div className="absolute top-3.5 left-3.5 flex flex-col items-start gap-1.5">{pill}{changed}</div>
             </div>
-            <div className="hidden shrink-0 items-center gap-1.5 md:flex">{pill}{changed}</div>
-            <HostIcon name="chevronRight" className="size-4 shrink-0 text-line-strong" />
+            <Link href={page(`${experiencesBase}/${encodeURIComponent(item.id)}`)} className="mt-3 block min-h-6 text-base leading-[1.4] font-medium [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[26px] focus-visible:after:outline-3 focus-visible:after:outline-moss">{item.draft.publicTitle || "題名なし"}</Link>
+            <p className="text-sm leading-normal text-muted">大人1人 ¥{item.draft.unitAmount.toLocaleString("ja-JP")} ・ {languageLabel}</p>
           </li>;
         })}
       </ul> : <p className="py-6 text-center text-muted">{error ? "商品を読み込めませんでした。" : "まだ体験がありません。"}</p>}

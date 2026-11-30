@@ -17,7 +17,7 @@ const STOPPABLE = ["予約前の質問・予約者からの連絡", "前日の�
 
 async function signIn(page: Page, query = "") {
   await page.goto(`/host/auth/mock-login${query}`);
-  await page.waitForURL(/\/host\/home(\?|$)/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)(\?|$)/);
 }
 
 async function audit(page: Page, label: string) {
@@ -38,7 +38,7 @@ test("設定の通常入口は役割に合う一覧で、providerId を保って
   await signIn(page);
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
   const main = page.locator("main");
-  await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営", "応用設定"]);
   // Seven host settings rows, the account link and one OWNER-only switch.
   await expect(main.getByRole("link")).toHaveCount(8);
@@ -75,7 +75,7 @@ test("設定の通常入口は役割に合う一覧で、providerId を保って
   await expect(main.getByRole("switch", { name: "予約なしで同時通訳を使う" })).toHaveCount(0);
 });
 
-test("予約なしの同時通訳はOWNERが設定でオンにしたときだけホームに出て、オフなら設定へ案内する", async ({ page }, testInfo) => {
+test("予約なしの同時通訳はOWNERが設定でオンにしたときだけ予約に出て、オフなら設定へ案内する", async ({ page }, testInfo) => {
   // The setting belongs to the OWNER; the studio fixture is not an OWNER. Verify the write flow on mobile
   // and the switch's desktop visibility in the settings-index test above.
   test.skip(testInfo.project.name === "host-desktop", "書き込みフローはmobileで確認し、desktopでは索引の表示を確認する");
@@ -86,9 +86,9 @@ test("予約なしの同時通訳はOWNERが設定でオンにしたときだけ
   await expect(toggle).not.toBeChecked();
   await toggle.click();
   await expect(toggle).toBeChecked();
-  await expect(page.getByRole("status").filter({ hasText: "ホームに「通訳を開く」が出ます" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "予約に「通訳」が出ます" })).toBeVisible();
 
-  await page.goto(`/host/home?providerId=${providerId}`);
+  await page.goto(`/host/bookings?providerId=${providerId}`);
   const translate = page.getByRole("link", { name: /通訳/ });
   await expect(translate).toBeVisible();
   await translate.click();
@@ -99,7 +99,7 @@ test("予約なしの同時通訳はOWNERが設定でオンにしたときだけ
   await expect(enabled).toBeChecked();
   await enabled.click();
   await expect(enabled).not.toBeChecked();
-  await expect(page.getByRole("status").filter({ hasText: "ホームの「通訳を開く」は消えます" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "予約の「通訳」は消えます" })).toBeVisible();
   await page.goto(`/host/translate?providerId=${providerId}`);
   await expect(page).toHaveURL(new RegExp(`/host/settings\\?providerId=${providerId}#settings-advanced$`));
 });
@@ -122,20 +122,9 @@ test("preview の提供者設定は審査を出さず、公開条件の案内を
   await expect(provider).not.toContainText("審査");
 });
 
-test("the studio connects Google Calendar from ホーム's card, sets it up and disconnects it", async ({ page }) => {
+test("the studio connects Google Calendar in settings, sets it up and disconnects it", async ({ page }) => {
   await signIn(page, "?providerId=sample-provider-studio");
-  const card = page.getByRole("region", { name: "Google カレンダーをつなぐ" });
-  await expect(card).toContainText("予定がある時間は予約を受け付けません");
-  // Under 次にすること and the day's sessions, above これからの開催.
-  const cardBox = (await card.boundingBox())!;
-  expect(cardBox.y).toBeGreaterThan((await page.getByRole("region", { name: "次にすること" }).boundingBox())!.y);
-  expect((await page.getByRole("region", { name: "これからの開催" }).boundingBox())!.y).toBeGreaterThan(cardBox.y + cardBox.height);
-  // Nothing closes it: it stays until the calendar is connected.
-  await expect(card.getByRole("button")).toHaveCount(0);
-  const connectLink = card.getByRole("link", { name: "つなぐ" });
-  await expect(connectLink).toHaveAttribute("href", "/host/settings?providerId=sample-provider-studio#settings-calendar");
-  await connectLink.click();
-  await page.waitForURL("**/host/settings?providerId=sample-provider-studio&section=calendar#settings-calendar");
+  await page.goto("/host/settings?providerId=sample-provider-studio&section=calendar#settings-calendar");
 
   const calendar = calendarPanel(page);
   const status = calendar.getByRole("status");
@@ -205,19 +194,9 @@ test("the studio connects Google Calendar from ホーム's card, sets it up and 
   expect(await overflowX(page)).toBeLessThanOrEqual(0);
 });
 
-test("a calendar whose access was taken away in Google says so on ホーム and in 設定, until it is connected again", async ({ page }) => {
+test("a calendar whose access was taken away in Google says so in 設定, until it is connected again", async ({ page }) => {
   await signIn(page, "?mock=calendar-revoked");
-  const card = page.getByRole("region", { name: "Google カレンダーの接続が切れました" });
-  await expect(card).toContainText("もう一度つなぐまで、予定の確認と書き込みを止めています");
-  // After the todo list and before the upcoming sessions, including a day with no session.
-  const cardBox = (await card.boundingBox())!;
-  const todos = (await page.getByRole("region", { name: "次にすること" }).boundingBox())!;
-  expect(cardBox.y).toBeGreaterThan(todos.y + todos.height);
-  expect((await page.getByRole("region", { name: "これからの開催" }).boundingBox())!.y).toBeGreaterThan(cardBox.y + cardBox.height);
-  expect(await overflowX(page)).toBeLessThanOrEqual(0);
-
-  await card.getByRole("link", { name: "もう一度つなぐ" }).click();
-  await page.waitForURL(/\/host\/settings\?section=calendar#settings-calendar$/);
+  await page.goto("/host/settings?section=calendar#settings-calendar");
   const calendar = calendarPanel(page);
   await expect(calendar).toContainText("接続が切れました");
   await expect(calendar).toContainText("Google カレンダーの権限が取り消されたため、予定の確認と書き込みを止めています");
@@ -230,10 +209,6 @@ test("a calendar whose access was taken away in Google says so on ホーム and 
   await expect(calendar.getByRole("checkbox", { name: "家族の予定" })).toBeChecked();
   await expect(calendar.getByRole("combobox", { name: "書き込み先" })).toHaveValue("sample-kitchen-main");
 
-  // Connected (the usual preview): no card on ホーム.
-  await signIn(page);
-  await expect(page.getByRole("heading", { level: 2, name: "次にすること" })).toBeVisible();
-  await expect(page.getByRole("region", { name: /Google カレンダー/ })).toHaveCount(0);
 });
 
 test("ほかのカレンダーで見る: the feed's address is copied, and a new one replaces it after asking", async ({ page, context }) => {
@@ -372,7 +347,7 @@ test("an editor reads that the notification settings are the owner's", async ({ 
   await expect(panel).not.toContainText("studio@example.com");
 });
 
-test("カレンダー, 通知 and ホーム's card have no WCAG 2.2 AA violations", async ({ page }) => {
+test("カレンダー and 通知 have no WCAG 2.2 AA violations", async ({ page }) => {
   await signIn(page);
   await page.goto("/host/settings?section=all");
   await expect(calendarPanel(page)).toContainText("接続中");
@@ -386,13 +361,11 @@ test("カレンダー, 通知 and ホーム's card have no WCAG 2.2 AA violation
   await audit(page, "/host/settings (new address dialog)");
 
   await signIn(page, "?providerId=sample-provider-studio");
-  await audit(page, "/host/home (calendar card)");
   await page.goto("/host/settings?providerId=sample-provider-studio&section=all");
   await expect(calendarPanel(page)).toContainText("未接続");
   await audit(page, "/host/settings (not connected, editor)");
 
   await signIn(page, "?mock=calendar-revoked");
-  await audit(page, "/host/home (calendar revoked)");
   await page.goto("/host/settings?section=all");
   await expect(calendarPanel(page)).toContainText("接続が切れました");
   await audit(page, "/host/settings (revoked)");
@@ -423,7 +396,7 @@ test.describe("320px narrow phone", () => {
   test.use({ viewport: { width: 320, height: 640 } });
   test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== "host-mobile-360"));
 
-  test("カレンダー, 通知 and ホーム's card fit, with their controls inside the screen", async ({ page }) => {
+  test("カレンダー and 通知 fit, with their controls inside the screen", async ({ page }) => {
     const inside = async (locator: Locator, label: string) => {
       await locator.scrollIntoViewIfNeeded();
       await expect(locator, label).toBeInViewport();
@@ -458,15 +431,11 @@ test.describe("320px narrow phone", () => {
     expect(await overflowX(page), "dialog open").toBeLessThanOrEqual(0);
 
     await signIn(page, "?providerId=sample-provider-studio");
-    expect(await overflowX(page), "home with the card").toBeLessThanOrEqual(0);
-    await inside(page.getByRole("region", { name: "Google カレンダーをつなぐ" }).getByRole("link", { name: "つなぐ" }), "home: つなぐ");
     await page.goto("/host/settings?providerId=sample-provider-studio&section=all");
     expect(await overflowX(page), "settings (not connected)").toBeLessThanOrEqual(0);
     await inside(calendarPanel(page).getByRole("button", { name: "Google カレンダーをつなぐ" }), "Google カレンダーをつなぐ");
 
     await signIn(page, "?mock=calendar-revoked");
-    expect(await overflowX(page), "home (revoked)").toBeLessThanOrEqual(0);
-    await inside(page.getByRole("link", { name: "もう一度つなぐ" }), "home: もう一度つなぐ");
     await page.goto("/host/settings?section=all");
     expect(await overflowX(page), "settings (revoked)").toBeLessThanOrEqual(0);
     await inside(calendarPanel(page).getByRole("button", { name: "もう一度つなぐ" }), "もう一度つなぐ");

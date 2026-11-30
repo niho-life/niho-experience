@@ -19,7 +19,7 @@ const overflowX = (page: Page) => page.evaluate(() => document.documentElement.s
 
 async function signIn(page: Page, query = "") {
   await page.goto(`/host/auth/mock-login${query}`);
-  await page.waitForURL(/\/host\/home(\?|$)/);
+  await page.waitForURL(/\/host\/bookings(\?|$)/);
 }
 
 async function openEditor(page: Page, path: string) {
@@ -133,7 +133,9 @@ test("通常保存は公開を保ち、停止から同意して初回公開日�
     expect(box.y + box.height).toBeGreaterThan(viewport.height - 80);
   } else {
     expect(box.height).toBe(48);
-    expect(box.width).toBe(viewport.width - 32);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    expect(box.width).toBeGreaterThanOrEqual(viewport.width - 56);
     expect(box.y + box.height).toBeGreaterThan(viewport.height - 40);
     await expect(menu(page)).toHaveCount(0);
   }
@@ -361,7 +363,7 @@ test("browser back keeps unsaved edits behind the leave dialog", async ({ page }
   await page.waitForURL((url) => url.pathname === "/host/experiences");
   await expect(page.getByRole("heading", { level: 1, name: "体験" })).toBeVisible();
   await page.goBack();
-  await page.waitForURL((url) => url.pathname === "/host/home");
+  await page.waitForURL((url) => url.pathname === "/host/bookings");
 });
 
 test("browser forward keeps unsaved edits behind the leave dialog", async ({ page }) => {
@@ -390,7 +392,7 @@ test("browser forward keeps unsaved edits behind the leave dialog", async ({ pag
   await page.goBack();
   await page.waitForURL((url) => url.pathname === "/host/experiences");
   await page.goBack();
-  await page.waitForURL((url) => url.pathname === "/host/home");
+  await page.waitForURL((url) => url.pathname === "/host/bookings");
 });
 
 test("leaving with unsaved changes asks on the page: 編集を続ける stays, 保存せずに移動 goes", async ({ page }) => {

@@ -44,7 +44,7 @@ const RESUME_AFTER_MS = 60_000;
  * arrived while it was away (#177 P2, the service worker's message), the page loads again, unless
  * something on it is not saved yet (the leave guard's state). A full load rather than router.refresh():
  * 予約 and メッセージ keep their lists in client state, which a refresh leaves as is. A push while the
- * app is in front only refreshes the server's parts (ホーム's todos and the icon's count), without
+ * app is in front only refreshes the server's parts and the badge read, without
  * pulling the page from under the host.
  */
 export function HostResumeRefresh({ enabled }: { enabled: boolean }) {
@@ -84,7 +84,7 @@ export function HostResumeRefresh({ enabled }: { enabled: boolean }) {
 }
 
 /**
- * The app icon's count on ホーム (#177 P2): the requests waiting for approval and the threads waiting
+ * The app icon's count (#177 P2): the requests waiting for approval and the threads waiting
  * for an answer, for the provider shown. Only inside the app, where the Badging API exists.
  */
 export function HostAppBadge({ enabled, count }: { enabled: boolean; count: number }) {

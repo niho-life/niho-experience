@@ -32,6 +32,7 @@ interface MonthProps {
   reader: Pick<HostSession, "mockScenario">;
   month: SearchParams["month"];
   linkProviderId: string | null;
+  pageNotice?: string;
 }
 
 /**
@@ -50,33 +51,38 @@ export default async function HostSalesPage({ searchParams }: { searchParams: Pr
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
-  const { provider, linkProviderId } = context;
-  if (!provider) return <HostRegisterPrompt title="売上" />;
-  if (provider.memberRole !== "OWNER") notFound();
+  const { provider, linkProviderId, providerNotFound } = context;
+  if (!provider) return <HostRegisterPrompt title="売上" providerNotFound={providerNotFound} />;
+  if (provider.memberRole !== "OWNER") {
+    if (providerNotFound) return <HostPageBody><PageHead title="売上" /><p role="alert" className="rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。</p></HostPageBody>;
+    notFound();
+  }
+  const pageNotice = providerNotFound ? "指定されたホストを開けませんでした。利用できる売上を表示しています。" : undefined;
   const reader = { mockScenario: context.session.mockScenario };
   return (
     <Suspense key={String(query.month ?? "")} fallback={
-        <SalesFrame>
+        <SalesFrame pageNotice={pageNotice}>
           <SalesLoading />
         </SalesFrame>
       }>
-      <HostSalesMonth provider={provider} reader={reader} month={query.month} linkProviderId={linkProviderId} />
+      <HostSalesMonth provider={provider} reader={reader} month={query.month} linkProviderId={linkProviderId} pageNotice={pageNotice} />
     </Suspense>
   );
 }
 
 /** The page's title, with the month switch once the month is known. */
-function SalesFrame({ page, linkProviderId = null, children }: { page?: SalesPage; linkProviderId?: string | null; children: ReactNode }) {
+function SalesFrame({ page, linkProviderId = null, pageNotice, children }: { page?: SalesPage; linkProviderId?: string | null; pageNotice?: string; children: ReactNode }) {
   return (
     <HostPageBody>
       <PageHead title="売上">{page ? <SalesMonthNav page={page} providerId={linkProviderId} /> : null}</PageHead>
+      {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
       {children}
     </HostPageBody>
   );
 }
 
 /** The month: this site's ledger when it is open to the OWNER, otherwise the preview's ledger or 準備中. */
-async function HostSalesMonth({ provider, reader, month, linkProviderId }: MonthProps) {
+async function HostSalesMonth({ provider, reader, month, linkProviderId, pageNotice }: MonthProps) {
   const [site, payout] = await Promise.all([loadSiteSales(provider, reader, month), loadHostPayout(provider, { candidates: false })]);
   const notice = salesPayoutNotice(payout.load);
   const noticeView = notice ? <SalesPayoutNoticeView notice={notice} settingsHref={`${withProvider(HOST_SETTINGS_PATH, linkProviderId)}#settings-payout`} /> : null;
@@ -84,7 +90,7 @@ async function HostSalesMonth({ provider, reader, month, linkProviderId }: Month
   if (site.status === "live") {
     const stripeLoginProviderId = reader.mockScenario ? null : provider.id;
     return (
-      <SalesFrame page={site.page} linkProviderId={linkProviderId}>
+        <SalesFrame page={site.page} linkProviderId={linkProviderId} pageNotice={pageNotice}>
         <SalesScope text={SITE_SALES_SCOPE_TEXT} />
         {noticeView}
         <SalesSummaryPanel page={site.page} providerId={stripeLoginProviderId} />
@@ -109,7 +115,7 @@ async function HostSalesMonth({ provider, reader, month, linkProviderId }: Month
   }
   if (site.status === "error") {
     return (
-      <SalesFrame>
+      <SalesFrame pageNotice={pageNotice}>
         {noticeView}
         <p role="alert" className="rounded-2xl border border-warn/20 bg-warn-pale px-4 py-3 text-warn">
           {SITE_SALES_LOAD_FAILED_TEXT}
@@ -121,7 +127,7 @@ async function HostSalesMonth({ provider, reader, month, linkProviderId }: Month
   const list = loadHostSales(provider);
   if (list.status === "unavailable") {
     return (
-      <SalesFrame>
+      <SalesFrame pageNotice={pageNotice}>
         {noticeView}
         <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
           <p className="font-extrabold">売上の明細は準備中です</p>
@@ -133,7 +139,7 @@ async function HostSalesMonth({ provider, reader, month, linkProviderId }: Month
 
   const page = salesPage(list.sales, list.period, month);
   return (
-    <SalesFrame page={page} linkProviderId={linkProviderId}>
+    <SalesFrame page={page} linkProviderId={linkProviderId} pageNotice={pageNotice}>
       {noticeView}
       <SalesSummaryPanel page={page} />
       <SalesLines page={page} />

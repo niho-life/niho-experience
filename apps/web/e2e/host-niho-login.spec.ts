@@ -27,14 +27,14 @@ test("the entrance links to NIHO login, onboarding, and booking help", async ({ 
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 });
 
-test("the one button signs the host in (the preview's NIHO) and lands on ホーム", async ({ page }) => {
+test("the one button signs the host in (the preview's NIHO) and lands on the first screen", async ({ page }) => {
   await page.goto("/host/auth/sign-in");
   await page.getByRole("link", { name: "NIHO アカウントでログイン" }).click();
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
   await expect(page.getByRole("link", { name: "NIHO アカウントでログイン" })).toHaveCount(0);
-  // A signed-in host does not see the entrance again: it goes on to ホーム.
+  // A signed-in host does not see the entrance again: it goes on to the first permitted screen.
   await page.goto("/host/auth/sign-in");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
 });
 
 test("the public host introduction uses its English sign-in label, and the auth entry keeps its destination", async ({ page }) => {
@@ -66,7 +66,7 @@ test("a NIHO account nobody registered ends on the not-registered page and signs
   // Trying another way leads back to NIHO (the preview's), which here is a registered account.
   await page.goto("/host/auth/error?reason=unregistered");
   await page.getByRole("link", { name: "別の方法でやり直す" }).click();
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
 });
 
 test("the other login failures keep their own words", async ({ page }) => {

@@ -17,7 +17,8 @@ export const dynamic = "force-dynamic";
 /**
  * Read per request: HOST_PWA_ENABLED (#177) adds the app's manifest and icons here, and only here,
  * so traveler pages never link them. The icons replace the site's file-based ones (app/icon.svg
- * keeps the browser tab's). No viewportFit: the console's top edge stays as it is.
+ * keeps the browser tab's). `cover` enables the installed app's bottom safe area; the
+ * console still adds no top inset, so its top edge stays as it is.
  */
 export async function generateMetadata(): Promise<Metadata> {
   const base: Metadata = {
@@ -37,6 +38,7 @@ export const viewport: Viewport = {
   themeColor: HOST_APP_THEME_COLOR,
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function HostRootLayout({ children }: { children: React.ReactNode }) {

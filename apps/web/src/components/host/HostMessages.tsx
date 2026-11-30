@@ -9,6 +9,7 @@ import type { HostConversationExperience, HostConversationPerson, HostThread, Ho
 import { HostMessageThread, type ReplyInput } from "./HostMessageThread";
 import { honorificName, MessageAvatar } from "./HostMessageUI";
 import { consoleButtonClass } from "./host-ui";
+import { refreshHostBadges } from "./HostBadges";
 
 const TWO_COLUMNS = "(min-width: 64rem)";
 const THREAD_HEADING = "thread-heading";
@@ -54,11 +55,12 @@ export interface HostMessagesProps {
   providerId: string;
   viewer?: HostConversationPerson;
   supportHref?: string;
+  pageNotice?: string;
   live?: { loaded: readonly string[]; nextCursor: string | null } | null;
 }
 
 export function HostMessages(props: HostMessagesProps) {
-  const { threads: initialThreads, newThread, experiences: initialExperiences, today, now, linkProviderId, providerId, viewer, supportHref, live = null } = props;
+  const { threads: initialThreads, newThread, experiences: initialExperiences, today, now, linkProviderId, providerId, viewer, supportHref, pageNotice, live = null } = props;
   const searchParams = useSearchParams();
   const [threads, setThreads] = useState<readonly HostThread[]>(initialThreads);
   const [loaded, setLoaded] = useState<ReadonlySet<string>>(() => new Set(live?.loaded ?? []));
@@ -160,6 +162,7 @@ export function HostMessages(props: HostMessagesProps) {
       }
     } else updated = addReply(thread, reply, now);
     setThreads((current) => current.some((item) => item.id === thread.id) ? current.map((item) => item.id === thread.id ? updated : item) : [...current, updated]);
+    refreshHostBadges();
     if (!sub) window.history.replaceState(null, "", messagesHref({ providerId: linkProviderId, thread: updated.id }));
     return null;
   };
@@ -168,6 +171,7 @@ export function HostMessages(props: HostMessagesProps) {
     if (!live) {
       const updated = { ...thread, needsReply: false, resolvedGuestMessageId: lastGuestMessageId };
       setThreads((current) => current.map((item) => item.id === thread.id ? updated : item));
+      refreshHostBadges();
       return { ok: true as const, message: "対応済みにしました", changed: false };
     }
     try {
@@ -180,6 +184,7 @@ export function HostMessages(props: HostMessagesProps) {
         return currentLast === lastGuestMessageId || currentLast === lastMessage(result.thread)?.id ? result.thread : item;
       }));
       setLoaded((current) => new Set(current).add(result.thread.id));
+      refreshHostBadges();
       return result;
     } catch {
       return { ok: false as const, message: "対応済みにできませんでした。時間をおいて、もう一度お試しください。" };
@@ -193,8 +198,9 @@ export function HostMessages(props: HostMessagesProps) {
   return (
     <div className={`min-w-0 bg-canvas lg:grid lg:h-dvh lg:grid-cols-[320px_minmax(0,1fr)] ${sub ? "h-dvh overflow-hidden" : ""}`}>
       <div className={`min-w-0 border-r border-line lg:flex lg:min-h-0 lg:flex-col ${sub ? "max-lg:hidden" : ""}`}>
-        <div className="shrink-0 px-4 pt-5 lg:px-[18px]">
-          <h1 className="font-display text-[1.625rem] leading-[1.3] font-medium tracking-[-0.01em] lg:text-[1.4375rem]">メッセージ</h1>
+        <div className="shrink-0 px-6 pt-3.5 max-[360px]:px-4 md:pt-5 lg:px-[18px]">
+          <h1 data-host-page-title className="text-[2rem] leading-[1.2] font-bold tracking-[-0.02em] md:font-display md:text-[1.625rem] md:font-medium lg:text-[1.4375rem]">メッセージ</h1>
+          {pageNotice ? <p role="alert" className="mt-3 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
           <div className="flex gap-2 overflow-x-auto py-3 lg:gap-1.5 lg:py-2.5">
             {([['all', 'すべて'], ['waiting', '返信待ち'], ['closed', '終了']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} className="h-[38px] shrink-0 rounded-full bg-sand px-3.5 text-[0.8125rem] font-bold text-ink-soft aria-pressed:bg-ink aria-pressed:text-white lg:h-[34px]">{label}{key === "waiting" && cursor === null && waitingCount ? <span className="ml-1 opacity-80">{waitingCount}</span> : null}</button>)}
           </div>

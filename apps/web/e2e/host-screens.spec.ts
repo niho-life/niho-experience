@@ -6,20 +6,18 @@ import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans, japaneseTextOut
 // (HOST_CONSOLE_ENABLED=true, mock mode; see playwright.config.ts): the mock sign-in
 // makes a session for the synthetic NIHO, and nothing here talks to NIHO.
 
-const CONSOLE_PAGES = ["/host/home", "/host/experiences", "/host/experiences/community-dinner", "/host/calendar", "/host/bookings", "/host/messages", "/host/reviews", "/host/sales", "/host/members", "/host/settings", "/host/account"];
+const CONSOLE_PAGES = ["/host/menu", "/host/experiences", "/host/experiences/community-dinner", "/host/calendar", "/host/bookings", "/host/messages", "/host/reviews", "/host/sales", "/host/members", "/host/settings", "/host/account"];
 const PREVIEW_NOTE = "プレビュー（合成データ）· 体験・予約・売上・口座は架空で、保存されません";
 
 /** The sidebar (PC) and the bottom tabs (phones) share one name; only the one for the width is exposed. */
 const menu = (page: Page) => page.getByRole("navigation", { name: "ホストのメニュー" });
-/** The provider chip: the sidebar's on PC, the header's on phones. */
-const PROVIDER_MENU = /ホストを切り替える|のメニュー/;
 /** 設定 is in the sidebar on PC and in the provider chip's menu on phones. */
 async function openSettings(page: Page) {
   const link = menu(page).getByRole("link", { name: "設定", exact: true });
   if (await link.count()) await link.click();
   else {
-    await page.locator("summary:visible", { hasText: PROVIDER_MENU }).click();
-    await page.getByRole("link", { name: "設定", exact: true }).click();
+    await menu(page).getByRole("link", { name: "メニュー" }).click();
+    await page.getByRole("link", { name: "ホストの設定", exact: true }).click();
   }
 }
 const isDesktop = (projectName: string) => projectName === "host-desktop";
@@ -27,61 +25,23 @@ const overflowX = (page: Page) => page.evaluate(() => document.documentElement.s
 
 async function signIn(page: Page, query = "") {
   await page.goto(`/host/auth/mock-login${query}`);
-  await page.waitForURL(/\/host\/home(\?|$)/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)(\?|$)/);
 }
 
-test("ホーム shows what to do next, the sessions coming up and the month", async ({ page }, testInfo) => {
+test("/host/home redirects to the first screen and menu owns reviews and sales", async ({ page }) => {
   await signIn(page);
-  await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
-
-  const todo = page.getByRole("region", { name: "次にすること" });
-  const todos = todo.getByRole("listitem");
-  // Each request, the threads waiting for an answer, the reviews, then the two publication drafts
-  // (host-messages.spec.ts follows the first ones, host-reviews.spec.ts the reviews).
-  await expect(todos).toHaveCount(8);
-  await expect(todos.nth(0)).toContainText("返信待ち");
-  await expect(todos.nth(3)).toContainText("未返信");
-  await expect(todos.nth(6)).toContainText("下書き");
-  await expect(todos.nth(6)).toContainText("Mend a Broken Bowl with a Kamakura Restorer");
-  await expect(todos.nth(6).getByRole("link", { name: "編集する" })).toHaveAttribute("href", "/host/experiences/kintsugi");
-  await expect(todos.nth(7)).toContainText("下書き");
-  await expect(todos.nth(7)).toContainText("Roast Your Own Coffee in a Kamakura Living Room");
-  await expect(todos.nth(7).getByRole("link", { name: "編集する" })).toHaveAttribute("href", "/host/experiences/coffee");
-  await expect(todo).not.toContainText("審査待ち");
-  await expect(todo.getByRole("link", { name: "メッセージを見る" })).toHaveAttribute("href", "/host/messages");
-
-  // The same native reservations are linked by the list and the home.
-  await expect(page.getByRole("region", { name: "今日の開催" }).getByRole("listitem")).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "明日の開催" }).getByRole("listitem")).toHaveCount(0);
-  const upcoming = page.getByRole("region", { name: "これからの開催" });
-  await expect(upcoming.getByRole("listitem")).toHaveCount(2);
-  await expect(upcoming.locator('a[href="/host/bookings/session?date=2026-10-24&start=18%3A00&experience=community-dinner&offer=offer-dinner"]')).toBeVisible();
-  await expect(upcoming.getByRole("link", { name: "予約を見る" })).toHaveAttribute("href", "/host/bookings");
-
-  const month = page.getByRole("region", { name: "10月" });
-  for (const value of ["¥390,000", "−¥60,000", "¥139,500", "8件"]) await expect(month).toContainText(value);
-  await expect(month.getByRole("link", { name: "売上を見る" })).toHaveAttribute("href", "/host/sales");
-
-  // PC: これからの開催 and the month side by side (1.6 : 1). Phones: one column.
-  const upcomingBox = (await upcoming.boundingBox())!;
-  const monthBox = (await month.boundingBox())!;
-  if (isDesktop(testInfo.project.name)) {
-    expect(monthBox.y).toBeCloseTo(upcomingBox.y, 0);
-    expect(upcomingBox.width / monthBox.width).toBeCloseTo(1.6, 1);
-  } else {
-    expect(monthBox.y).toBeGreaterThan(upcomingBox.y + upcomingBox.height);
-  }
+  await expect(page).toHaveURL(/\/host\/bookings$/);
+  await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
+  await page.goto("/host/menu");
+  await expect(page.getByRole("heading", { level: 1, name: "メニュー" })).toBeAttached();
+  await expect(page.getByRole("main").getByRole("link", { name: "売上", exact: true })).toHaveAttribute("href", "/host/sales");
+  await expect(page.getByRole("link", { name: /レビュー/ })).toHaveAttribute("href", "/host/reviews");
   await expect(page.getByRole("note")).toHaveText(PREVIEW_NOTE);
 });
 
 test("console links carry ?providerId=, and each provider has its own data", async ({ page }) => {
   await signIn(page, "?providerId=sample-provider-studio");
-  const todo = page.getByRole("region", { name: "次にすること" });
-  await expect(todo.getByRole("listitem")).toHaveCount(1);
-  await expect(todo.getByRole("link", { name: "編集する" })).toHaveAttribute("href", "/host/experiences/calligraphy?providerId=sample-provider-studio");
-  await expect(todo.getByRole("link", { name: "メッセージを見る" })).toHaveAttribute("href", "/host/messages?providerId=sample-provider-studio");
-  await expect(page.getByRole("region", { name: "明日の開催" })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "これからの開催" })).toContainText("これからの開催はまだありません。");
+  await expect(page).toHaveURL(/\/host\/experiences\?providerId=sample-provider-studio/);
   for (const [label, path] of [["体験", "/host/experiences"], ["カレンダー", "/host/calendar"]]) {
     await expect(menu(page).getByRole("link", { name: label }), label).toHaveAttribute("href", `${path}?providerId=sample-provider-studio`);
   }
@@ -92,7 +52,7 @@ test("console links carry ?providerId=, and each provider has its own data", asy
   await expect(menu(page).getByRole("link", { name: "メンバー" })).toHaveCount(0);
   await openSettings(page);
   await page.waitForURL("**/host/settings?providerId=sample-provider-studio");
-  await expect(page.getByRole("heading", { level: 1, name: "サンプル工房 の設定" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "設定" })).toBeVisible();
   await page.locator("main").getByRole("link", { name: /^プロフィール/ }).click();
   await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
   const profile = page.getByRole("region", { name: "ホストのプロフィール" });
@@ -107,23 +67,17 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
   await signIn(page);
   const nav = menu(page);
   await expect(nav).toHaveCount(1);
-  const phoneTabs = ["ホーム", "体験", "カレンダー", "予約", "メッセージ"];
-  const desktopLinks = ["体験", "カレンダー", "予約", "メッセージ", "売上", "設定", "記事"];
+  const phoneTabs = ["予約", "カレンダー", "体験", "メッセージ", "メニュー"];
+  const desktopLinks = ["体験", "カレンダー", "予約", "メッセージ", "売上", "設定", "メニュー", "記事"];
   await expect(nav.getByRole("link")).toHaveText(isDesktop(testInfo.project.name) ? desktopLinks : phoneTabs);
   const viewport = page.viewportSize()!;
   const navBox = (await nav.boundingBox())!;
   const banner = page.getByRole("banner");
   const bannerBox = (await banner.boundingBox())!;
-  const wordmark = banner.locator("[data-brand-wordmark]:visible").first();
-  await expect(wordmark).toHaveAttribute("lang", "en");
-  await expect(wordmark.locator('[lang="ja"]')).toHaveText("ホスト");
-  await expect(wordmark).toContainText("NIHO");
-  await expect(wordmark).toContainText("Travel");
-  await expect(wordmark).toContainText("ホスト");
-  await expect(wordmark).toHaveCSS("font-size", "16px");
-  await expect(wordmark.locator(":scope > span").nth(2)).toHaveCSS("font-size", "12px");
 
   if (isDesktop(testInfo.project.name)) {
+    const wordmark = banner.locator("[data-brand-wordmark]:visible").first();
+    await expect(wordmark).toContainText("NIHO");
     // A 232px column the height of the window: the provider and its sections, then the traveler site and the account at its foot.
     expect(bannerBox).toEqual({ x: 0, y: 0, width: 232, height: viewport.height });
     expect(navBox.x + navBox.width).toBeLessThanOrEqual(232);
@@ -133,6 +87,7 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
     await expect(nav.getByRole("link", { name: "メンバー" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "メッセージ" })).toHaveAttribute("href", "/host/messages");
     await expect(nav.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("href", "/host/settings");
+    await expect(nav.getByRole("link", { name: "メニュー", exact: true })).toHaveAttribute("href", "/host/menu");
     await expect(banner.getByRole("link", { name: "体験サイトを見る" })).toHaveAttribute("href", "/experiences");
     await banner.locator("summary:visible", { hasText: "のアカウント" }).click();
     await expect(banner).toContainText("あなたのアカウント");
@@ -149,34 +104,19 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
     expect(title.x).toBeGreaterThanOrEqual(232);
     expect((await page.locator("main > div").first().boundingBox())!.width).toBeLessThanOrEqual(1040);
   } else {
-    // A 52px row (and its hairline) with the provider and the account, and the tabs on the bottom edge (12px labels).
-    expect(bannerBox).toMatchObject({ x: 0, y: 0, width: viewport.width, height: 53 });
+    // A 56px action row and the 57px dock plus the safe-area fallback.
+    expect(bannerBox).toMatchObject({ x: 0, y: 0, width: viewport.width, height: 56 });
     expect(Math.round(navBox.y + navBox.height)).toBe(viewport.height);
     for (const label of phoneTabs) {
-      expect(await nav.getByRole("link", { name: label }).evaluate((link) => getComputedStyle(link).fontSize), label).toBe("12px");
+      expect(await nav.getByRole("link", { name: label }).evaluate((link) => getComputedStyle(link).fontSize), label).toBe("10px");
     }
-    await expect(nav.getByRole("link", { name: "ホーム" })).toHaveAttribute("aria-current", "page");
+    await expect(nav.getByRole("link", { name: "予約" })).toHaveAttribute("aria-current", "page");
     await expect(nav.getByRole("link", { name: "売上" })).toHaveCount(0);
-    await page.locator("summary:visible", { hasText: PROVIDER_MENU }).click();
-    await expect(page.getByRole("link", { name: "売上", exact: true })).toHaveAttribute("href", "/host/sales");
-    await expect(page.getByRole("link", { name: "メンバー", exact: true })).toHaveCount(0);
+    await nav.getByRole("link", { name: "メニュー" }).click();
     await page.getByRole("link", { name: "売上", exact: true }).click();
     await page.waitForURL(/\/host\/sales$/);
     await expect(page.getByRole("heading", { level: 1, name: "売上" })).toBeVisible();
-    await page.locator("summary:visible", { hasText: "のアカウント" }).click();
-    await expect(page.getByRole("link", { name: "記事を書く" })).toHaveAttribute("href", "/write");
-    await expect(page.getByRole("link", { name: "アカウント設定", exact: true })).toHaveAttribute("href", "/host/account");
-    // The provider chip opens 売上, 設定 and the traveler site (the other menu closes), and the switcher for several providers.
-    await page.locator("summary:visible", { hasText: PROVIDER_MENU }).click();
-    await expect(page.getByRole("link", { name: "記事を書く" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "売上", exact: true })).toHaveAttribute("aria-current", "page");
-    await expect(page.getByRole("link", { name: "メンバー" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("href", "/host/settings");
-    await expect(page.getByRole("link", { name: "体験サイトを見る" })).toHaveAttribute("href", "/experiences");
-    await expect(page.getByText("ホストを切り替える", { exact: true })).toBeVisible();
-    await expect(page.locator("#main")).toHaveAttribute("inert", "");
-    await page.keyboard.press("Escape");
-    await expect(page.locator("#main")).not.toHaveAttribute("inert");
+    await expect(page.getByRole("link", { name: "メニューへ戻る" })).toHaveAttribute("href", "/host/menu");
   }
 });
 
@@ -187,7 +127,7 @@ test("体験: the list, one experience, and back", async ({ page }, testInfo) =>
   await expect(page.getByRole("heading", { level: 1, name: "体験" })).toBeVisible();
   await expect(menu(page).getByRole("link", { name: "体験" })).toHaveAttribute("aria-current", "page");
   // This legacy mock page has no provider-page operations; do not advertise a no-op create action.
-  await expect(page.getByRole("button", { name: "新しい体験" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "体験を作成" })).toHaveCount(0);
 
   // Each row opens its editor (its title's link covers the row); the dinner's reviews have a link of their own (host-reviews.spec.ts).
   const rows = page.getByRole("region", { name: "体験の一覧" }).getByRole("listitem");
@@ -206,9 +146,11 @@ test("体験: the list, one experience, and back", async ({ page }, testInfo) =>
     [2, "Roast Your Own Coffee in a Kamakura Living Room", "/host/experiences/coffee"],
   ] as const) await expect(rows.nth(index).getByRole("link", { name: title })).toHaveAttribute("href", href);
   await expect(page.getByRole("region", { name: "体験の一覧" })).not.toContainText("審査待ち");
-  // The cover photo is 96×72 on PC and 64×48 on phones; without one, a plain thumbnail.
-  const thumb = (await rows.nth(0).locator("img").boundingBox())!;
-  expect([thumb.width, thumb.height]).toEqual(isDesktop(testInfo.project.name) ? [96, 72] : [64, 48]);
+  // The cover fills the card's width; a draft without media keeps the same card.
+  const cover = (await rows.nth(0).locator("img").boundingBox())!;
+  const card = (await rows.nth(0).boundingBox())!;
+  expect(cover.width).toBeCloseTo(card.width, 0);
+  expect(cover.height).toBeCloseTo(cover.width * 0.93, 0);
   await expect(rows.nth(1).locator("img")).toHaveCount(0);
 
   await rows.nth(2).click();
@@ -236,7 +178,7 @@ test("設定の後方互換表示は五つのパネルで、集合案内は体�
   await signIn(page);
   await openSettings(page);
   await page.waitForURL(/\/host\/settings$/);
-  await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "設定" })).toBeVisible();
   await expect(page.locator("main").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
   await page.goto("/host/settings?section=all");
   await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText(["掲載情報", "売上受取口座", "カレンダー", "通知", "NIHOサポート"]);
@@ -283,9 +225,9 @@ test("設定の後方互換表示は五つのパネルで、集合案内は体�
     expect(saveBox.x + saveBox.width).toBeGreaterThan(viewport.width - 80);
   } else {
     expect(saveBox.height).toBe(48);
-    expect(saveBox.width).toBe(viewport.width - 32);
-    const tabs = (await menu(page).boundingBox())!;
-    expect(saveBox.y + saveBox.height).toBeLessThanOrEqual(tabs.y);
+    expect(saveBox.width).toBe(viewport.width - 48);
+    await expect(menu(page)).toHaveCount(0);
+    expect(saveBox.y + saveBox.height).toBeLessThanOrEqual(viewport.height);
   }
   await page.mouse.wheel(0, -10_000);
   await expect(save).toBeInViewport();
@@ -323,14 +265,14 @@ test("あなたのアカウント holds the login, the address, this device and 
 
 test("an account without a provider finds the available listing guidance in settings", async ({ page }) => {
   await signIn(page, "?mock=empty");
-  await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "メニュー" })).toBeVisible();
   await expect(menu(page)).toHaveCount(0);
   await page.goto("/host/settings?section=all");
   await expect(page.getByRole("heading", { name: "まだどのホストにも属していません" })).toBeVisible();
   await expect(page.getByRole("link", { name: "体験の掲載を相談する" })).toBeVisible();
 });
 
-test("console screens have no WCAG 2.2 AA violations", async ({ page }) => {
+test("console screens have no WCAG 2.2 AA violations", async ({ page }, testInfo) => {
   const audit = async (label: string) => {
     const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(results.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), label).toEqual([]);
@@ -345,11 +287,17 @@ test("console screens have no WCAG 2.2 AA violations", async ({ page }) => {
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
   await audit("/host/settings (saved)");
-  // The provider switch (PC) or the account menu (phones), open.
-  await page.locator("summary:visible").first().click();
+  // Open the desktop account menu or the mobile provider sheet.
+  if (isDesktop(testInfo.project.name)) {
+    await page.locator("summary:visible").first().click();
+  } else {
+    await page.goto("/host/menu");
+    await page.getByRole("button", { name: /ホストを切り替える/ }).click();
+    await expect(page.getByRole("dialog", { name: "ホストを切り替える" })).toBeVisible();
+  }
   await audit("menu open");
   await signIn(page, "?mock=empty");
-  await audit("/host/home (no provider)");
+  await audit("/host/menu (no provider)");
 });
 
 test("日本語の画面は NIHO Sans の見出し W6・操作 W4 を使う（#797）", async ({ page }, testInfo) => {
@@ -365,9 +313,9 @@ test("日本語の画面は NIHO Sans の見出し W6・操作 W4 を使う（#7
     expect(await japaneseTextOutsideWeightScale(page), path).toEqual([]);
   }
   if (!isDesktop(testInfo.project.name)) {
-    await page.goto("/host/home");
+    await page.goto("/host/bookings");
     const tabs = menu(page);
-    await expect(tabs.locator('[aria-current="page"]')).toHaveCSS("font-weight", "700");
+    await expect(tabs.locator('[aria-current="page"]')).toHaveCSS("font-weight", "600");
     await expect(tabs.getByRole("link", { name: "カレンダー" })).toHaveCSS("font-weight", "500");
   }
 });
@@ -409,19 +357,16 @@ test.describe("320px narrow phone", () => {
       await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
       expect(await overflowX(page), path).toBeLessThanOrEqual(0);
     }
-    await page.goto("/host/home");
-    for (const name of ["ホーム", "体験", "カレンダー", "予約", "メッセージ"]) await inside(menu(page).getByRole("link", { name }), `tab ${name}`);
-    await inside(page.getByRole("link", { name: "返信する" }).first(), "home: 返信する");
-    await inside(page.getByRole("region", { name: "これからの開催" }).locator('a[href*="/host/bookings/session"]').first(), "home: Experience session");
-    const draftEditors = page.getByRole("region", { name: "次にすること" }).getByRole("link", { name: "編集する" });
-    await expect(draftEditors).toHaveCount(2);
-    for (const link of await draftEditors.all()) await inside(link, "home: 編集する");
-    await page.locator("summary:visible", { hasText: PROVIDER_MENU }).click();
-    await inside(page.getByRole("link", { name: /サンプル工房/ }), "provider menu: provider");
-    expect(await overflowX(page), "provider menu open").toBeLessThanOrEqual(0);
+    await page.goto("/host/bookings");
+    for (const name of ["予約", "カレンダー", "体験", "メッセージ", "メニュー"]) await inside(menu(page).getByRole("link", { name }), `tab ${name}`);
+    await inside(page.getByRole("region", { name: "予約の一覧" }).getByRole("link", { name: /Hannah Kim/ }), "bookings: 予約の詳細");
+    await page.getByRole("button", { name: /ホストを切り替える/ }).click();
+    await inside(page.getByRole("link", { name: /サンプル工房/ }), "provider sheet: provider");
+    expect(await overflowX(page), "provider sheet open").toBeLessThanOrEqual(0);
+    await page.keyboard.press("Escape");
     await page.goto("/host/experiences");
     // Page authoring is disabled in this legacy mock scenario, so there is no create action to activate.
-    await expect(page.getByRole("button", { name: "新しい体験" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "体験を作成" })).toHaveCount(0);
     await page.goto("/host/experiences/community-dinner");
     await inside(page.getByRole("link", { name: "体験へ戻る" }), "sub page: ‹ 体験");
     await page.goto("/host/settings?section=all");
@@ -431,8 +376,8 @@ test.describe("320px narrow phone", () => {
     await page.goto("/host/account");
     await inside(page.getByRole("region", { name: "ログイン" }).getByRole("button", { name: "ログアウト" }), "account: ログアウト");
     await signIn(page, "?mock=empty");
-    await page.goto("/host/register");
-    await expect(page).toHaveURL(/\/host\/home$/);
-    await inside(page.getByRole("link", { name: "体験の掲載を相談する" }), "home: 体験の掲載を相談する");
+    await expect(page).toHaveURL(/\/host\/menu$/);
+    await expect(menu(page)).toHaveCount(0);
+    await inside(page.getByRole("link", { name: "アカウント", exact: true }), "menu: アカウント");
   });
 });

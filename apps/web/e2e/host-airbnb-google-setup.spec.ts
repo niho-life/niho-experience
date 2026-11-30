@@ -32,7 +32,7 @@ function candidate(overrides: Record<string, unknown> = {}) {
 
 async function signIn(page: Page) {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
 }
 
 async function baseRoutes(page: Page, canManage = true) {

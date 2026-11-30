@@ -83,6 +83,7 @@ export interface HostLiveExperienceEditorProps {
   reviewStatus: HostProviderReviewStatus | null;
   settingsHref: string;
   siteUrl: string;
+  pageNotice?: string;
 }
 
 /**
@@ -90,7 +91,7 @@ export interface HostLiveExperienceEditorProps {
  * listing on the experience site. One 保存 sends the page, then the meeting point with the page version
  * the page's save answered. 掲載 works on its own, only while nothing is left unsaved.
  */
-export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, reviewStatus, settingsHref, siteUrl }: HostLiveExperienceEditorProps) {
+export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, reviewStatus, settingsHref, siteUrl, pageNotice }: HostLiveExperienceEditorProps) {
   const owner = role === "OWNER";
   const [saved, setSaved] = useState<ExperienceProviderPageDetail | null>(null);
   const [draft, setDraft] = useState<ExperienceProviderPageDetail | null>(null);
@@ -410,7 +411,20 @@ export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, r
 
   /** 読み込み直す: the first read of the page failed (the editor has nothing to show yet). */
   const retryLoad = () => { setError(""); void load().catch((reason) => setError(reason instanceof Error ? reason.message : loadMessage(500))); };
-  if (!draft || !saved) return <><HostSubHeader backHref={backHref} backLabel="体験" title="体験の編集" /><HostPageBody><p role={error ? "alert" : undefined} className="rounded-xl bg-sand p-5">{error || "読み込み中…"}{error ? <button type="button" onClick={retryLoad} className="ml-2 font-extrabold underline">読み込み直す</button> : null}</p></HostPageBody></>;
+  if (!draft || !saved) {
+    return (
+      <>
+        <HostSubHeader backHref={backHref} backLabel="体験" title="体験の編集" />
+        <HostPageBody>
+          {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
+          <p role={error ? "alert" : undefined} className="rounded-xl bg-sand p-5">
+            {error || "読み込み中…"}
+            {error ? <button type="button" onClick={retryLoad} className="ml-2 font-extrabold underline">読み込み直す</button> : null}
+          </p>
+        </HostPageBody>
+      </>
+    );
+  }
   const reviewLine = providerReviewLine(reviewStatus);
   /** 掲載 (OWNER): the state as a pill and what can be done in it, first on the page (the rail comes first on phones). */
   const listingPanel = () => {
@@ -460,6 +474,7 @@ export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, r
     <LiveExteriorPhoto photos={draft.photos} value={draft.content.meetingPoint.exteriorPhotoObjectKey} onChange={(exteriorPhotoObjectKey) => editContent({ meetingPoint: { ...draft.content.meetingPoint, exteriorPhotoObjectKey } })} />
   </EditorPanel>;
   return <div ref={root}><HostSubHeader backHref={backHref} backLabel="体験" title={title} action={previewButton("sm")} /><HostPageBody>
+    {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
     <h1 className="sr-only">{title}</h1>
     {/* PC: ‹, the title and プレビュー in one row. Phones: the title on its own; ‹ and プレビュー are in the header above. */}
     <div className="mb-3 flex items-center gap-3 md:mb-[18px]">

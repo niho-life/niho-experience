@@ -26,7 +26,7 @@ function calendarData(item = occurrence(), canEdit = true, preview = false) {
 
 async function signIn(page: Page) {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
 }
 
 async function stubCalendar(page: Page, handler: (route: Route) => Promise<void> | void) {

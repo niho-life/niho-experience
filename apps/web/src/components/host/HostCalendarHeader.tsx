@@ -3,6 +3,7 @@ import type { HostCalendarData } from "@/experience/calendar-contract";
 import { addDays, dateLabel, monthStart, weekLabel } from "./calendar-ui";
 import { CALENDAR_ICON_BUTTON, HostCalendarDialog } from "./HostCalendarDialog";
 import { HostCalendarMonth, useHostCalendarMonthDates } from "./HostCalendarMonth";
+import { CompactProviderMenu } from "./HostNav";
 import { HostIcon } from "./HostIcon";
 import { consoleButtonClass } from "./host-ui";
 import { productTone } from "./HostWeekCalendar";
@@ -84,8 +85,8 @@ export function HostCalendarHeader({ title, apiPath, providerId, data, view, day
     <h1 className={title === "カレンダー" ? "sr-only" : "min-w-0 text-xs font-extrabold md:text-base"}>{title}</h1>
     <div className="flex items-center gap-1 md:gap-2">
       <button type="button" aria-haspopup="dialog" aria-expanded={popover?.kind === "month"} onClick={(event) => setPopover({ kind: "month", anchor: event.currentTarget })}
-        className="flex min-h-11 shrink-0 items-center gap-0.5 whitespace-nowrap text-[1.55rem] leading-none font-extrabold md:text-[2rem]">
-        {Number(month.slice(5, 7))}月<HostIcon name="chevronDown" className="size-4 md:size-5" />
+        className="flex min-h-11 shrink-0 items-center gap-0.5 whitespace-nowrap text-[1.55rem] leading-none max-[360px]:text-[1.375rem] font-extrabold md:text-[2rem]">
+        {Number(month.slice(5, 7))}月<HostIcon name="chevronDown" className="size-4 max-[360px]:size-3.5 md:size-5" />
       </button>
       <span className="sr-only" aria-live="polite">{view === "week" ? weekLabel(day) : dateLabel(day)}</span>
       <div className={styles.pager} role="group" aria-label="日付の移動">
@@ -94,10 +95,10 @@ export function HostCalendarHeader({ title, apiPath, providerId, data, view, day
       </div>
       {!atToday ? <button type="button" onClick={() => onDate(today)} className="hidden min-h-11 shrink-0 rounded-full border border-line-strong px-3 text-sm font-extrabold md:block">今日</button> : null}
     </div>
-    <div className="flex shrink-0 items-center gap-1 md:gap-2">
+    <div className="flex shrink-0 items-center gap-1 max-[360px]:gap-0 md:gap-2">
       <div role="group" aria-label="カレンダーの表示" className="flex rounded-full bg-sand p-0.5">
         {(["week", "day"] as const).map((option) => <button key={option} type="button" aria-pressed={view === option} onClick={() => onView(option)}
-          className={`min-h-9 min-w-8 rounded-full text-sm font-extrabold md:min-w-10 ${view === option ? "bg-canvas shadow-sm" : "text-muted"}`}>{option === "week" ? "週" : "日"}</button>)}
+          className={`min-h-9 min-w-8 rounded-full text-sm max-[360px]:min-w-7 font-extrabold md:min-w-10 ${view === option ? "bg-canvas shadow-sm" : "text-muted"}`}>{option === "week" ? "週" : "日"}</button>)}
       </div>
       {data && data.experiences.length > 1 ? <button type="button" aria-haspopup="dialog" aria-label={selectedProducts === null ? "絞り込み" : "絞り込み中"}
         aria-expanded={popover?.kind === "filter"} onClick={(event) => setPopover({ kind: "filter", anchor: event.currentTarget })} className={CALENDAR_ICON_BUTTON}>
@@ -112,6 +113,7 @@ export function HostCalendarHeader({ title, apiPath, providerId, data, view, day
       </button> : null}
       <button type="button" aria-haspopup="dialog" aria-label="開催日を追加" disabled={!canAdd} onClick={(event) => onAdd(event.currentTarget)}
         className="grid size-11 shrink-0 place-items-center rounded-full bg-leaf text-ink hover:bg-leaf/80 disabled:opacity-40"><HostIcon name="plus" className="size-6" /></button>
+      {title === "カレンダー" ? <div className="md:hidden [&:empty]:hidden"><CompactProviderMenu /></div> : null}
     </div>
     {!atToday ? <button type="button" onClick={() => onDate(today)} className="fixed bottom-[calc(var(--host-tabbar)+0.75rem)] left-1/2 z-20 min-h-11 -translate-x-1/2 rounded-full border border-line bg-canvas px-5 text-sm font-extrabold shadow-[var(--shadow-card)] md:hidden">今日</button> : null}
     {popover?.kind === "month" ? <MonthPicker apiPath={apiPath} providerId={providerId} anchor={popover.anchor} initialMonth={month}

@@ -25,7 +25,7 @@ function MessagesUnavailable({ isThread, messagesHref, title = UNAVAILABLE.title
     <>
       {isThread ? <HostSubHeader backHref={messagesHref} backLabel="メッセージ" title="" /> : null}
       <HostPageBody>
-        <PageHead title="メッセージ" />
+        <PageHead title="メッセージ" dock={!isThread} />
         <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
           <p className="font-extrabold">{title}</p>
           <p className="mt-1 text-ink-soft">{body}</p>
@@ -36,7 +36,7 @@ function MessagesUnavailable({ isThread, messagesHref, title = UNAVAILABLE.title
 }
 
 /** The threads kept in the experience DB (questions, and this site's bookings' messages) as the client screen shows them. */
-function SiteThreads({ questions, provider, linkProviderId }: { questions: Extract<HostGuestQuestionsLoad, { status: "live" }>; provider: HostProvider; linkProviderId: string | null }) {
+function SiteThreads({ questions, provider, linkProviderId, pageNotice }: { questions: Extract<HostGuestQuestionsLoad, { status: "live" }>; provider: HostProvider; linkProviderId: string | null; pageNotice?: string }) {
   if (questions.requestedMissing) notFound();
   return (
     <HostMessages
@@ -50,6 +50,7 @@ function SiteThreads({ questions, provider, linkProviderId }: { questions: Extra
       providerId={provider.id}
       viewer={questions.viewer}
       supportHref={hostSupportPath("EXPERIENCE_PROVIDER", provider.id)}
+      pageNotice={pageNotice}
       live={questions.preview ? undefined : { loaded: questions.loaded, nextCursor: questions.nextCursor }}
     />
   );
@@ -69,8 +70,8 @@ export default async function HostMessagesPage({ searchParams }: { searchParams:
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
-  const { provider, linkProviderId } = context;
-  if (!provider) return <HostRegisterPrompt title="メッセージ" />;
+  const { provider, linkProviderId, providerNotFound } = context;
+  if (!provider) return <HostRegisterPrompt title="メッセージ" providerNotFound={providerNotFound} />;
   if (provider.memberRole === "EDITOR") notFound();
   // The first `?thread=` (or `?booking=`), as the screen reads it.
   const thread = [query.thread].flat()[0] || null;
@@ -80,5 +81,5 @@ export default async function HostMessagesPage({ searchParams }: { searchParams:
   const questions = await loadGuestQuestions(provider, thread, booking, context.session);
   if (questions.status === "error") return <MessagesUnavailable isThread={isThread} messagesHref={messagesHref} title="メッセージを読み込めませんでした" body={GUEST_QUESTION_LOAD_FAILED_TEXT} />;
   if (questions.status === "closed") return <MessagesUnavailable isThread={isThread} messagesHref={messagesHref} />;
-  return <SiteThreads questions={questions} provider={provider} linkProviderId={linkProviderId} />;
+  return <SiteThreads questions={questions} provider={provider} linkProviderId={linkProviderId} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できるメッセージを表示しています。" : undefined} />;
 }

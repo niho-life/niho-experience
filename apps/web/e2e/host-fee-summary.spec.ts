@@ -5,7 +5,7 @@ test("Experience fees use the booking snapshot and do not read a legacy NIHO fee
   const legacyReads: string[] = [];
   await page.route("**/host/api/bookings/*/fee-summary", (route) => { legacyReads.push(route.request().url()); return route.abort(); });
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
   await page.goto("/host/bookings?booking=00000000-0000-4000-8000-00000000b103");
   const fee = page.getByRole("region", { name: "料金・精算状況" });
   for (const value of ["受付時 サポートON", "15%（決済費用込み）", "¥42,000", "¥6,300", "¥35,700"]) await expect(fee).toContainText(value);
@@ -21,7 +21,7 @@ test("Experience fees use the booking snapshot and do not read a legacy NIHO fee
 
 test("unknown and other-provider reservations expose no snapshot amounts", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
   for (const path of ["/host/bookings?booking=bk-2041", "/host/bookings?providerId=sample-provider-studio&booking=00000000-0000-4000-8000-00000000b103"]) {
     expect((await page.goto(path))?.status()).toBe(404);
     await expect(page.getByRole("region", { name: "料金・精算状況" })).toHaveCount(0);

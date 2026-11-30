@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HOST_NAV, withProvider, withQuery } from "@/lib/host/routes";
-import { hostBackLink, isHostNavActive, providerSwitchPath } from "./nav";
+import { hostBackLink, hostTopHeadingTitle, isHostNavActive, providerSwitchPath } from "./nav";
 import { hostDailyNavForChoice, hostNavForChoice, hostNavForRole } from "@/components/host/HostNav";
 
 const selected = (location: string) => HOST_NAV.filter((item) => isHostNavActive(location, item.href)).map((item) => item.label);
@@ -14,7 +14,7 @@ describe("host navigation", () => {
   });
   it("keeps permissioned desktop sections and the five owner phone tabs", () => {
     expect(HOST_NAV.map((item) => item.label)).toEqual(["体験", "カレンダー", "予約", "メッセージ", "売上", "設定"]);
-    expect(hostDailyNavForChoice({ kind: "MEMBER", id: "provider-a", displayName: "Synthetic seller", memberRole: "OWNER" }).map((item) => item.label)).toEqual(["ホーム", "体験", "カレンダー", "予約", "メッセージ"]);
+    expect(hostDailyNavForChoice({ kind: "MEMBER", id: "provider-a", displayName: "Synthetic seller", memberRole: "OWNER" }).map((item) => item.label)).toEqual(["予約", "カレンダー", "体験", "メッセージ", "メニュー"]);
   });
 
   it("shows the desktop sidebar by role, with messages only for OWNER and COHOST", () => {
@@ -28,16 +28,16 @@ describe("host navigation", () => {
     expect(hostNavForChoice(member("OWNER")).map((item) => item.label)).not.toContain("ホーム");
     expect(hostNavForChoice(member("OWNER")).map((item) => item.label)).not.toContain("メンバー");
     expect(hostNavForChoice(member("EDITOR")).map((item) => item.label)).not.toContain("メンバー");
-    expect(hostDailyNavForChoice(member("OWNER")).map((item) => item.label)).toEqual(["ホーム", "体験", "カレンダー", "予約", "メッセージ"]);
-    expect(hostDailyNavForChoice(member("COHOST")).map((item) => item.label)).toEqual(["ホーム", "体験", "カレンダー", "予約", "メッセージ"]);
-    expect(hostDailyNavForChoice(member("EDITOR")).map((item) => item.label)).toEqual(["ホーム", "体験", "カレンダー"]);
-    expect(hostDailyNavForChoice({ kind: "MEMBER", id: "provider-a", displayName: "Synthetic seller", memberRole: "VIEWER" }).map((item) => item.href)).toEqual(["/host/home", "/host/experiences", "/host/calendar", "/host/bookings"]);
+    expect(hostDailyNavForChoice(member("OWNER")).map((item) => item.label)).toEqual(["予約", "カレンダー", "体験", "メッセージ", "メニュー"]);
+    expect(hostDailyNavForChoice(member("COHOST")).map((item) => item.label)).toEqual(["予約", "カレンダー", "体験", "メッセージ", "メニュー"]);
+    expect(hostDailyNavForChoice(member("EDITOR")).map((item) => item.label)).toEqual(["カレンダー", "体験", "メニュー"]);
+    expect(hostDailyNavForChoice({ kind: "MEMBER", id: "provider-a", displayName: "Synthetic seller", memberRole: "VIEWER" }).map((item) => item.href)).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/menu"]);
   });
 
   it("never gives an operator メンバー, even when the server lists it", () => {
     const operator = { kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null, screens: ["/host/calendar", "/host/members", "/host/messages", "/host/settings"] } as const;
     expect(hostNavForChoice(operator).map((item) => item.href)).toEqual(["/host/calendar", "/host/settings"]);
-    expect(hostDailyNavForChoice(operator).map((item) => item.href)).toEqual(["/host/calendar"]);
+    expect(hostDailyNavForChoice(operator).map((item) => item.href)).toEqual(["/host/calendar", "/host/menu"]);
   });
 
   it("hides sales from COHOST and EDITOR while keeping OWNER sales", () => {
@@ -50,7 +50,7 @@ describe("host navigation", () => {
 
   it("keeps an operator in the calendar-only frontend context", () => {
     expect(hostNavForChoice({ kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null }).map((item) => item.href)).toEqual(["/host/calendar"]);
-    expect(hostDailyNavForChoice({ kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null }).map((item) => item.href)).toEqual(["/host/calendar"]);
+    expect(hostDailyNavForChoice({ kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null }).map((item) => item.href)).toEqual(["/host/calendar", "/host/menu"]);
   });
 
   it("gives an operator 設定 for their own email address only where the server says so (#194)", () => {
@@ -60,11 +60,11 @@ describe("host navigation", () => {
     expect(hostNavForChoice({ ...operator, screens: ["/host/calendar", "/host/bookings", "/host/settings"] }).map((item) => item.href)).toEqual(["/host/calendar", "/host/bookings", "/host/settings"]);
     // Never a provider screen it was not given, and カレンダー always.
     expect(hostNavForChoice({ ...operator, screens: ["/host/settings"] }).map((item) => item.href)).toEqual(["/host/calendar", "/host/settings"]);
-    expect(hostDailyNavForChoice({ ...operator, screens: ["/host/calendar", "/host/bookings", "/host/settings"] }).map((item) => item.href)).toEqual(["/host/calendar", "/host/bookings"]);
+    expect(hostDailyNavForChoice({ ...operator, screens: ["/host/calendar", "/host/bookings", "/host/settings"] }).map((item) => item.href)).toEqual(["/host/bookings", "/host/calendar", "/host/menu"]);
   });
 
   it("selects exactly one item on each top page", () => {
-    expect(selected("/host/home")).toEqual([]); // Home is the phone tab; the brand remains its desktop link.
+    expect(selected("/host/home")).toEqual([]); // The brand uses the compatibility redirect.
     expect(selected("/host/home/")).toEqual([]);
     expect(selected("/host/experiences")).toEqual(["体験"]);
     expect(selected("/host/bookings")).toEqual(["予約"]);
@@ -89,8 +89,10 @@ describe("host navigation", () => {
     expect(selected("/host/bookings/session?providerId=sample-provider-kitchen&date=2026-10-22&start=18%3A00")).toEqual(["予約"]);
     expect(selected("/host/messages")).toEqual(["メッセージ"]);
     expect(selected("/host/messages/?providerId=sample-provider-kitchen&thread=th-3012")).toEqual(["メッセージ"]);
-    // レビュー (#108) and 通訳 (#401) remain under ホーム without a desktop item.
+    // Reviews keep メニュー selected on desktop; interpretation stays under 予約 without a desktop item.
     expect(selected("/host/reviews?providerId=sample-provider-kitchen&experience=community-dinner#review-rv-5020")).toEqual([]);
+    expect(isHostNavActive("/host/reviews?providerId=sample-provider-kitchen", "/host/menu")).toBe(true);
+    expect(isHostNavActive("/host/menu?providerId=sample-provider-kitchen", "/host/menu")).toBe(true);
     expect(selected("/host/translate?providerId=sample-provider-kitchen")).toEqual([]);
     expect(selected("/host/messages-archive")).toEqual([]);
     expect(selected("/host/reviewsx")).toEqual([]);
@@ -101,12 +103,24 @@ describe("host navigation", () => {
     expect(selected("/experiences")).toEqual([]);
   });
 
+  it("owns the two-row heading only on booking, experience and message lists", () => {
+    expect(hostTopHeadingTitle("/host/bookings?filter=pending&providerId=x")).toBe("予約");
+    expect(hostTopHeadingTitle("/host/experiences?providerId=x")).toBe("体験");
+    expect(hostTopHeadingTitle("/host/messages?providerId=x")).toBe("メッセージ");
+    for (const location of [
+      "/host/bookings?ota=example", "/host/bookings?booking=example", "/host/experiences/example",
+      "/host/messages?thread=example", "/host/calendar", "/host/menu", "/host/home", "/host/settings",
+    ]) expect(hostTopHeadingTitle(location), location).toBeNull();
+    expect(hostDailyNavForChoice(null)).toEqual([]);
+  });
+
   it("gives sub pages a back link and top pages none", () => {
     expect(hostBackLink("/host/experiences/community-dinner")).toEqual({ href: "/host/experiences", label: "体験" });
     expect(hostBackLink("/host/experiences/community-dinner/?providerId=sample-provider-kitchen")).toEqual({ href: "/host/experiences", label: "体験" });
     expect(hostBackLink("/host/bookings/session", "date=2026-10-22&start=18%3A00&experience=community-dinner&offer=offer-dinner")).toEqual({ href: "/host/bookings", label: "予約" });
-    expect(hostBackLink("/host/translate?providerId=sample-provider-kitchen")).toEqual({ href: "/host/home", label: "ホーム" });
-    for (const path of ["/host", "/host/home", "/host/experiences", "/host/experiences?providerId=x", "/host/settings", "/host/account", "/host/account?providerId=x", "/host/register", "/host/messages"]) expect(hostBackLink(path), path).toBeNull();
+    expect(hostBackLink("/host/translate?providerId=sample-provider-kitchen")).toEqual({ href: "/host/bookings", label: "予約" });
+    for (const path of ["/host", "/host/home", "/host/experiences", "/host/experiences?providerId=x", "/host/register", "/host/messages", "/host/menu"]) expect(hostBackLink(path), path).toBeNull();
+    for (const path of ["/host/settings", "/host/account", "/host/account?providerId=x", "/host/sales"]) expect(hostBackLink(path), path).toEqual({ href: "/host/menu", label: "メニュー" });
     expect(hostBackLink("/host/members?providerId=sample-provider-kitchen")).toEqual({ href: "/host/settings", label: "設定" });
   });
 
@@ -117,7 +131,7 @@ describe("host navigation", () => {
     expect(hostBackLink("/host/bookings/", new URLSearchParams({ booking: "bk-2041" }))).toEqual(bookings);
     // The query given wins over the one written in the location.
     expect(hostBackLink("/host/bookings?booking=bk-2041", "")).toBeNull();
-    for (const [path, search] of [["/host/bookings", ""], ["/host/bookings", "filter=pending"], ["/host/bookings", "booking="], ["/host/home", "booking=bk-2041"], ["/host/sales", "booking=bk-2041"]] as const) {
+    for (const [path, search] of [["/host/bookings", ""], ["/host/bookings", "filter=pending"], ["/host/bookings", "booking="], ["/host/home", "booking=bk-2041"]] as const) {
       expect(hostBackLink(path, search), `${path}?${search}`).toBeNull();
     }
   });
@@ -131,8 +145,8 @@ describe("host navigation", () => {
     expect(hostBackLink("/host/messages", "thread=")).toBeNull();
   });
 
-  it("leads レビュー back to ホーム, whatever experience or review it shows", () => {
-    const home = { href: "/host/home", label: "ホーム" };
+  it("leads レビュー back to メニュー, whatever experience or review it shows", () => {
+    const home = { href: "/host/menu", label: "メニュー" };
     expect(hostBackLink("/host/reviews")).toEqual(home);
     expect(hostBackLink("/host/reviews", "providerId=sample-provider-kitchen&experience=community-dinner")).toEqual(home);
     expect(hostBackLink("/host/reviews#review-rv-5020")).toEqual(home);

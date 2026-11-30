@@ -39,7 +39,7 @@ NIHO の表示名は、app-connect の exchange が返すもの。新しい本�
 
 入力：`{ providerKind: "PERSON"|"BUSINESS", publicDisplayName, publicDisplayNameEn: string|null, notificationEmail, hostTermsVersion, termsAccepted: true }`（この 6 つだけ）。誰が登録するかは、body ではなく cookie から決める。
 
-成功：`200 { ok: true, redirect }`（新しいホストのホーム）。cookie の登録では、既存のサインインと同じやり方でセッション cookie を置き、前のセッションを終える。
+成功：`200 { ok: true, redirect }`（互換入口 `/host/home?providerId=…`。公開前なので体験へ転送）。cookie の登録では、既存のサインインと同じやり方でセッション cookie を置き、前のセッションを終える。
 
 失敗：`{ error: { code, field?, limit? } }`
 
@@ -70,7 +70,7 @@ NIHO の表示名は、app-connect の exchange が返すもの。新しい本�
 
 ## 連絡用アドレスの確認とページの公開（`NOTIFICATION_ADDRESS_REQUIRED`）
 
-ホストにオーナーがいて、そのオーナーの誰にも、ホスト宛てのメールが届く宛先が無いあいだは、ページを公開できない（`publishPage`・`openBooking`・従来の `publish` のどれでも）。登録で入れたアドレスは、確認のメールのリンクを開くまで宛先に数えない。判定は `packages/experience-store/src/host-mail-shared.ts` の `HOST_MAIL_DESTINATION_READY`（メールの宛先を決める SQL と同じ条件）を 1 か所に置き、メールの受け手の選定と `ownerMailDestinationMissing`（この検査）の両方が読む。全ホストに「次のページ公開の操作から」適用する（オーナーが 1 人もいないホスト、つまり事務局が代理で登録して NIHO が販売者になるものには、通知する相手がいないので適用しない）。いま公開中のページは止めない。ホーム「公開までの道のり」には、この理由が残っているときだけ「連絡用メールアドレスの確認」の行が出て、設定 › 通知へ行く。
+ホストにオーナーがいて、そのオーナーの誰にも、ホスト宛てのメールが届く宛先が無いあいだは、ページを公開できない（`publishPage`・`openBooking`・従来の `publish` のどれでも）。登録で入れたアドレスは、確認のメールのリンクを開くまで宛先に数えない。判定は `packages/experience-store/src/host-mail-shared.ts` の `HOST_MAIL_DESTINATION_READY`（メールの宛先を決める SQL と同じ条件）を 1 か所に置き、メールの受け手の選定と `ownerMailDestinationMissing`（この検査）の両方が読む。全ホストに「次のページ公開の操作から」適用する（オーナーが 1 人もいないホスト、つまり事務局が代理で登録して NIHO が販売者になるものには、通知する相手がいないので適用しない）。いま公開中のページは止めない。体験一覧の「公開までの道のり」には、この理由が残っているときだけ「連絡用メールアドレスの確認」の行が出て、設定 › 通知へ行く。
 
 ## 入口の案内
 
@@ -78,13 +78,13 @@ flag ON のときは日英の公開入口と、未登録アカウントの案内
 
 ## ローカルで画面を見る（プレビュー）
 
-`EXPERIENCE_API_MODE=mock`（既定）で、`HOST_CONSOLE_ENABLED=true`・`EXPERIENCE_HOST_NIHO_LOGIN_ENABLED=true`・`EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED=true` を付けて起動し、`/host/auth/mock-login?mock=unregistered`（または `/host/auth/login?intent=register`）を開くと、合成の NIHO アカウント（表示名「森 ゆき」）で `/host/start` に着く。登録を押すと、何も保存せず、合成のホストのホームへ進む。
+`EXPERIENCE_API_MODE=mock`（既定）で、`HOST_CONSOLE_ENABLED=true`・`EXPERIENCE_HOST_NIHO_LOGIN_ENABLED=true`・`EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED=true` を付けて起動し、`/host/auth/mock-login?mock=unregistered`（または `/host/auth/login?intent=register`）を開くと、合成の NIHO アカウント（表示名「森 ゆき」）で `/host/start` に着く。登録を押すと、何も保存せず、合成のホストを選んだ互換入口を経て体験へ進む。
 
 ## 1 人で複数のホスト（段階 2c、#709）
 
 - すでにオーナーの人も、`/host/start` と `POST /host/api/registration` でホストを足せる。上限（`HOST_PROVIDER_OWNER_LIMIT` = 30）はストアの `owner-limit-reached`（409 `OWNER_LIMIT_REACHED`）が決める。web は数えて止めない。
 - 入口は「あなたのアカウント」の「所属している提供者」の下の「ホストを追加」。`EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED` が ON で Experience のセッションのときだけ出る。30 件持っていたらボタンの代わりに「ホストは 30 つまでです。」と出す（出し分けのための数えで、判定ではない）。
-- 登録できたら、新しいホストを選んだ状態のホーム（`/host/home?providerId=<新しいホスト>`）へ移る。
+- 登録できたら、新しいホストを選んだ互換入口（`/host/home?providerId=<新しいホスト>`）へ移り、公開前のオーナーとして体験へ転送する。
 - ホスト画面の client は、いま開いているホストの id を `?providerId=` でホスト単位の API のすべてに付ける（`apps/web/src/lib/host/api-path.ts` の `hostApiPath`）。付けずに 2 つ以上のホストを持つと 409 `PROVIDER_REQUIRED` で、画面は「ホストを選んでください。」と「あなたのアカウント」の一覧への導線を出す。ホストを切り替えると、体験・販売者表示・集合案内などの画面はそのホストで読み直す。
 - URL に `?providerId=` が無いときは、今までのホスト画面と同じく、名前の順で先頭のホストを開く。開いているホストは、サイドバーとスマホの切り替えで選ばれた状態で見え、画面はそのホストの id を API に明示して送る（暗黙に別のホストへ落ちることはない）。毎回ホストを選ばせる画面にはしない（ブックマークやアプリから開くたびに選ばせると手間が増えるため。どちらのホストも本人がオーナーで、API は毎回所属を確かめる）。
-- URL の `?providerId=` が開けないホストを指すときは、画面の部品は API に id を送らず「ホストを選んでください。」を出す（ホームは今までどおり、開けなかったことと代わりに表示しているホストを出す）。
+- URL の `?providerId=` が開けないホストを指すときは、画面の部品は API に id を送らず、開けなかったことと代わりに表示しているホストを各最上位画面で出す。

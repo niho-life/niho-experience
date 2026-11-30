@@ -9,13 +9,13 @@ const invite = (role: "host" | "guest", generation = 1) => ({ inviteUrl: `https:
 test.beforeEach(async ({ page }) => {
   // This screen is opt-in now. Enable the owner's setting explicitly before testing the room flow.
   await page.goto("/host/auth/mock-login");
-  await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
   await page.goto(`/host/settings?providerId=${PROVIDER}`);
   const toggle = page.getByRole("switch", { name: "予約なしで同時通訳を使う" });
   await expect(toggle).toBeVisible();
   if (!(await toggle.isChecked())) {
     await toggle.click();
-    await expect(page.getByRole("status").filter({ hasText: "ホームに「通訳を開く」が出ます" })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "予約に「通訳」が出ます" })).toBeVisible();
   }
   await expect(toggle).toBeChecked();
 });
@@ -72,7 +72,7 @@ const overflowX = (page: Page) => page.evaluate(() => document.documentElement.s
 test("予約なしcreate→QR→native link→reload/current→明示再発行→end", async ({ page }) => {
   await syntheticStandaloneRoute(page);
   await page.goto("/host/auth/mock-login");
-  await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
   await page.getByRole("link", { name: /通訳/ }).click();
   await expect(page).toHaveURL(/\/host\/translate(?:\?|$)/);
   await expect(page.getByRole("heading", { level: 1, name: "対面通訳" })).toBeVisible();
@@ -109,9 +109,9 @@ test("予約なしcreate→QR→native link→reload/current→明示再発行�
   expect(await page.evaluate(() => [localStorage.length, sessionStorage.length])).toEqual([0, 0]);
 });
 
-test("OWNER以外にはホーム入口も直リンクも出さない", async ({ page }) => {
+test("OWNER以外には予約の入口も直リンクも出さない", async ({ page }) => {
   await page.goto("/host/auth/mock-login?mock=cohost");
-  await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
   await expect(page.getByRole("link", { name: "通訳を開く" })).toHaveCount(0);
   expect((await page.goto(`/host/translate?providerId=${PROVIDER}`))?.status()).toBe(404);
 });

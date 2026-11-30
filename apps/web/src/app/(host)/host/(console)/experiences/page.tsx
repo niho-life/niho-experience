@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
-import { HostIcon } from "@/components/host/HostIcon";
 import { HostLiveExperiences } from "@/components/host/HostLiveExperiences";
 import { HostPublicationWorkspace } from "@/components/host/HostPublicationWorkspace";
+import { HostPublishProgress } from "@/components/host/HostPublishProgress";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { HOST_SURFACE } from "@/components/host/host-ui";
 import { HostPageBody, PageHead, StatusPill } from "@/components/host/ui";
@@ -22,8 +22,6 @@ export const metadata: Metadata = { title: "体験" };
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-const THUMB = "h-12 w-16 shrink-0 rounded-[10px] bg-sand md:h-[72px] md:w-24";
-
 /**
  * 体験 (mock v2): every experience page of the provider with its one listing state and, once it
  * has published reviews, their average and count, which open レビュー for that experience (#108).
@@ -34,13 +32,13 @@ const THUMB = "h-12 w-16 shrink-0 rounded-[10px] bg-sand md:h-[72px] md:w-24";
 export default async function HostExperiencesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const context = await hostPageContext(await searchParams);
   if (!context) return null;
-  const { provider, linkProviderId } = context;
-  if (!provider) return <HostRegisterPrompt title="体験" />;
+  const { provider, linkProviderId, providerNotFound } = context;
+  if (!provider) return <HostRegisterPrompt title="体験" providerNotFound={providerNotFound} />;
   if (config.experienceHostPublicationApiEnabled) {
-    return <HostPublicationWorkspace key={provider.id} providerId={screenProviderId(context)} owner={provider.memberRole === "OWNER"} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} />;
+    return <HostPublicationWorkspace key={provider.id} providerId={screenProviderId(context)} owner={provider.memberRole === "OWNER"} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
   }
   if (providerPagesEnabled()) {
-    return <HostLiveExperiences providerId={provider.id} linkProviderId={linkProviderId} ratings={await loadExperienceRatings(provider)} />;
+    return <HostLiveExperiences providerId={provider.id} linkProviderId={linkProviderId} ratings={await loadExperienceRatings(provider)} providerNotFound={providerNotFound} />;
   }
   const { experiences } = await loadHostConsoleData(provider);
   const reviews = loadHostReviews(provider).list;
@@ -48,27 +46,28 @@ export default async function HostExperiencesPage({ searchParams }: { searchPara
 
   return (
     <HostPageBody>
-      <PageHead title="体験" />
-      <section aria-label="体験の一覧" className={HOST_SURFACE}>
+      <PageHead title="体験" dock />
+      {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できる体験を表示しています。</p> : null}
+      {provider.memberRole === "OWNER" ? <HostPublishProgress hostName={provider.displayName} linkProviderId={linkProviderId} initialProducts={experiences.map((experience) => ({ id: experience.id, title: experience.title, status: experience.status === "live" ? "PUBLISHED" : "DRAFT", publicationBlockers: experience.status === "live" ? [] : experience.missing, pageBlockers: experience.missing, bookingBlockers: experience.missing, bookingOpen: experience.status === "live" }))} /> : null}
+      <section aria-label="体験の一覧">
         {experiences.length ? (
-          <ul>
+          <ul className="grid gap-7 md:grid-cols-2 lg:grid-cols-3">
             {experiences.map((experience) => {
               const rating = ratingOf(experience.id);
               return (
-                <li key={experience.id} className="relative flex min-h-[52px] items-center gap-3 border-t border-line px-3.5 py-3 first:border-t-0 hover:bg-sand/60 md:px-4">
-                  {experience.cover ? (
-                    <Image src={experience.cover} alt="" width={96} height={72} sizes="96px" unoptimized className={`${THUMB} object-cover`} />
-                  ) : (
-                    <span aria-hidden="true" className={`block ${THUMB}`} />
-                  )}
-                  <div className="min-w-0 flex-1">
+                <li key={experience.id} className="relative min-w-0">
+                  <div className="relative aspect-[1/0.93] overflow-hidden rounded-[26px] bg-sand">
+                    {experience.cover ? <Image src={experience.cover} alt="" fill sizes="(max-width: 767px) calc(100vw - 48px), (max-width: 1023px) 45vw, 30vw" unoptimized className="object-cover" /> : null}
+                    <span className="absolute top-3.5 left-3.5"><StatusPill status={LISTING_STATUS[experience.status]} /></span>
+                  </div>
+                  <div className="min-w-0">
                     <Link
                       href={withProvider(experiencePath(experience.id), linkProviderId)}
-                      className="flex min-h-11 items-center text-[0.875rem] leading-[1.4] font-extrabold [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-moss"
+                      className="mt-3 block min-h-6 text-base leading-[1.4] font-medium [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[26px] focus-visible:after:outline-3 focus-visible:after:outline-moss"
                     >
-                      {experience.title}
+                      {experience.title || "題名なし"}
                     </Link>
-                    <p className="text-[0.78125rem] leading-normal text-muted">{experienceMeta(experience)}</p>
+                    <p className="text-sm leading-normal text-muted">{experienceMeta(experience)}</p>
                     {rating ? (
                       <Link
                         href={withProvider(reviewsHref({ experience: experience.id }), linkProviderId)}
@@ -81,14 +80,12 @@ export default async function HostExperiencesPage({ searchParams }: { searchPara
                       </Link>
                     ) : null}
                   </div>
-                  <StatusPill status={LISTING_STATUS[experience.status]} />
-                  <HostIcon name="chevronRight" className="size-4 text-line-strong max-md:hidden" />
                 </li>
               );
             })}
           </ul>
         ) : (
-          <p className="px-4 py-6 text-muted md:px-5">まだ体験がありません。</p>
+          <p className={`${HOST_SURFACE} px-4 py-6 text-muted md:px-5`}>まだ体験がありません。</p>
         )}
       </section>
     </HostPageBody>

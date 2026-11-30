@@ -10,7 +10,7 @@ const overflowX = (page: Page) => page.evaluate(() => document.documentElement.s
 
 async function signIn(page: Page) {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home(\?|$)/);
+  await page.waitForURL(/\/host\/bookings(\?|$)/);
 }
 
 test("the editor's ページ opens 自分のサイトに貼る, with the widget, its URL and a fixed provider/referral booking button", async ({ page }) => {

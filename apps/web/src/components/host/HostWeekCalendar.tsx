@@ -170,7 +170,7 @@ export function HostWeekCalendar({ days, selectedDay, view, today, occurrences, 
         <strong className={`grid size-7 place-items-center rounded-full text-base tabular-nums ${!isWeek && day === selectedDay ? "bg-ink text-canvas" : day === today ? "bg-leaf-pale text-moss" : ""}`}>{Number(day.slice(8))}</strong>
       </button>)}
     </div>
-    <div ref={scroll} data-calendar-scroll className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain">
+    <div ref={scroll} data-calendar-scroll role="region" aria-label="時間帯をスクロール" tabIndex={0} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain focus-visible:outline-offset-[-3px]">
       <div className={`grid pt-2.5 ${isWeek ? "grid-cols-[36px_repeat(7,minmax(0,1fr))] md:grid-cols-[62px_repeat(7,minmax(0,1fr))]" : "grid-cols-[50px_minmax(0,1fr)] pr-3 md:grid-cols-[62px_minmax(0,1fr)] md:pr-6"}`}>
         <div aria-hidden="true" className="relative" style={{ height: gridHeight }}>
           {hours.map((minutes) => <span key={minutes} className="absolute right-1 -translate-y-1/2 text-[0.6875rem] leading-none text-muted tabular-nums md:right-2 md:text-xs" style={{ top: top(minutes) }}>{minutesLabel(minutes)}</span>)}

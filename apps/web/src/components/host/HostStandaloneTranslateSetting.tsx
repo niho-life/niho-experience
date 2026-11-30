@@ -22,8 +22,8 @@ export function HostStandaloneTranslateSetting({ providerId, initialEnabled }: {
       setNotice({
         tone: "success",
         message: result.enabled
-          ? "オンにしました。ホームに「通訳を開く」が出ます。"
-          : "オフにしました。ホームの「通訳を開く」は消えます。",
+          ? "オンにしました。予約に「通訳」が出ます。"
+          : "オフにしました。予約の「通訳」は消えます。",
       });
     });
   };
@@ -33,7 +33,7 @@ export function HostStandaloneTranslateSetting({ providerId, initialEnabled }: {
       <div className="min-w-0 flex-1">
         <p className="font-extrabold">予約なしで同時通訳を使う</p>
         <p id={descriptionId} className="text-[0.78125rem] leading-normal text-muted">
-          2人のNIHOアプリをつないで、日英の対面通訳を始められます。オンにすると、ホームに「通訳を開く」が出ます。
+          2人のNIHOアプリをつないで、日英の対面通訳を始められます。オンにすると、予約に「通訳」が出ます。
         </p>
         <p role={notice?.tone === "error" ? "alert" : "status"} className={notice ? `mt-1 text-xs ${notice.tone === "error" ? "text-danger" : "text-ink-soft"}` : "sr-only"}>
           {notice?.message ?? ""}

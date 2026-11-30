@@ -71,17 +71,18 @@ function Stage({ number, stage }: { number: 1 | 2; stage: ChecklistStage }) {
 
 /** The card, from products already in hand (the preview's, tests) or read from the list API. Nothing while loading, on failure, or when every experience takes bookings. */
 export function HostPublishProgress({ hostName, linkProviderId, providerId, initialProducts }: { hostName: string; linkProviderId: string | null; /** The host the card is for: the list API is asked for it (#709). The URL's own `?providerId=` is only `linkProviderId`. */ providerId?: string | null; initialProducts?: readonly ProgressProduct[] }) {
-  const [products, setProducts] = useState<readonly ProgressProduct[] | null>(initialProducts ?? null);
+  const [loadedProducts, setLoadedProducts] = useState<readonly ProgressProduct[] | null>(null);
   useEffect(() => {
     if (initialProducts) return;
     let active = true;
     const url = hostApiPath("/host/api/products", providerId ?? linkProviderId);
     void fetch(url, { cache: "no-store", credentials: "same-origin" })
       .then(async (response) => (response.ok ? progressProductsFrom(await response.json().catch(() => null)) : null))
-      .then((read) => { if (active) setProducts(read); })
-      .catch(() => { if (active) setProducts(null); });
+      .then((read) => { if (active) setLoadedProducts(read); })
+      .catch(() => { if (active) setLoadedProducts(null); });
     return () => { active = false; };
   }, [initialProducts, linkProviderId, providerId]);
+  const products = initialProducts ?? loadedProducts;
   const checklist = products ? publishChecklist(products, hostName, linkProviderId) : null;
   if (!checklist) return null;
   return (

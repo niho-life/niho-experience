@@ -295,14 +295,21 @@ test("cohost has operational navigation but no sales, Stripe or member controls"
     await page.getByRole("link", { name: "設定へ戻る" }).click();
     await page.waitForURL(new RegExp(`/host/settings\\?providerId=${PROVIDER}$`));
   }
-  const providerChip = page.locator("summary:visible", { hasText: /のメニュー/ });
-  if (await providerChip.count()) await providerChip.click();
-  await expect(page.getByRole("link", { name: "設定", exact: true })).toBeVisible();
-  const accountMenu = page.locator("summary:visible", { hasText: "のアカウント" });
-  await accountMenu.click();
-  await expect(page.getByRole("link", { name: "記事を書く", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("banner").getByRole("link", { name: "アカウント設定", exact: true })).toBeVisible();
-  await accountMenu.click();
+  if (testInfo.project.name.includes("desktop")) {
+    await expect(page.getByRole("link", { name: "設定", exact: true })).toBeVisible();
+    const accountMenu = page.locator("summary:visible", { hasText: "のアカウント" });
+    await accountMenu.click();
+    await expect(page.getByRole("link", { name: "記事を書く", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("banner").getByRole("link", { name: "アカウント設定", exact: true })).toBeVisible();
+    await accountMenu.click();
+  } else {
+    await page.getByRole("link", { name: "メニューへ戻る" }).click();
+    await expect(page).toHaveURL(new RegExp(`/host/menu\\?providerId=${PROVIDER}$`));
+    await expect(page.getByRole("link", { name: "ホストの設定", exact: true })).toHaveAttribute("href", `/host/settings?providerId=${PROVIDER}`);
+    await expect(page.getByRole("link", { name: "アカウント", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "記事を書く", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "売上", exact: true })).toHaveCount(0);
+  }
   await page.keyboard.press("Tab");
   expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
   await noOverflow(page);

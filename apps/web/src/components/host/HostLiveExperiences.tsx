@@ -17,30 +17,25 @@ function errorMessage(status: number): string {
   return "体験を読み込めませんでした。時間をおいてもう一度お試しください。";
 }
 
-/** As the preview's list (experiences/page.tsx): the cover, or its sand space. */
-const THUMB = "h-12 w-16 shrink-0 rounded-[10px] bg-sand md:h-[72px] md:w-24";
-
 /** An experience's ★ by its slug: the product レビュー filters by, the average and how many (experience-ratings-server.ts). */
 export type HostLiveExperienceRatings = Readonly<Record<string, { productId: string; average: string; count: number }>>;
 
 /** One of NIHO's pages in the preview's row: the title opens the editor (its link covers the row), the ★ opens レビュー on top of it. */
 export function HostLiveExperienceRow({ page, rating, linkProviderId }: { page: ExperienceProviderPageListItem; rating: HostLiveExperienceRatings[string] | undefined; linkProviderId: string | null }) {
   return (
-    <li className="relative flex min-h-[52px] items-center gap-3 border-t border-line px-3.5 py-3 first:border-t-0 hover:bg-sand/60 md:px-4">
-      {page.coverUrl ? (
-        <Image src={page.coverUrl} alt="" width={96} height={72} sizes="96px" unoptimized className={`${THUMB} object-cover`} />
-      ) : (
-        <span aria-hidden="true" className={`block ${THUMB}`} />
-      )}
+    <li className="relative min-w-0">
+      <div className="relative aspect-[1/0.93] overflow-hidden rounded-[26px] bg-sand">
+        {page.coverUrl ? <Image src={page.coverUrl} alt="" fill sizes="(max-width: 767px) calc(100vw - 48px), (max-width: 1023px) 45vw, 30vw" unoptimized className="object-cover" /> : null}
+        <span className="absolute top-3.5 left-3.5"><StatusPill status={PROVIDER_PAGE_STATUS[page.status]} /></span>
+      </div>
       <div className="min-w-0 flex-1">
         <Link
           href={withProvider(`/host/experiences/${encodeURIComponent(page.id)}`, linkProviderId)}
-          className="flex min-h-11 items-center text-[0.875rem] leading-[1.4] font-extrabold [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:outline-3 focus-visible:after:-outline-offset-3 focus-visible:after:outline-moss"
+          className="mt-3 block min-h-6 text-base leading-[1.4] font-medium [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[26px] focus-visible:after:outline-3 focus-visible:after:outline-moss"
         >
           {page.title || "題名なし"}
         </Link>
-        <p className="text-[0.78125rem] leading-normal text-muted">{page.language === "JA" ? "日本語" : "英語"}</p>
-        <span className="mt-1 inline-block md:hidden"><StatusPill status={PROVIDER_PAGE_STATUS[page.status]} /></span>
+        <p className="text-sm leading-normal text-muted">{page.language === "JA" ? "日本語" : "英語"}</p>
         {rating ? (
           <Link
             href={withProvider(reviewsHref({ experience: rating.productId }), linkProviderId)}
@@ -53,13 +48,11 @@ export function HostLiveExperienceRow({ page, rating, linkProviderId }: { page: 
           </Link>
         ) : null}
       </div>
-      <span className="hidden md:block"><StatusPill status={PROVIDER_PAGE_STATUS[page.status]} /></span>
-      <HostIcon name="chevronRight" className="size-4 text-line-strong" />
     </li>
   );
 }
 
-export function HostLiveExperiences({ providerId, linkProviderId, ratings = {} }: { providerId: string; linkProviderId: string | null; ratings?: HostLiveExperienceRatings }) {
+export function HostLiveExperiences({ providerId, linkProviderId, ratings = {}, providerNotFound = false }: { providerId: string; linkProviderId: string | null; ratings?: HostLiveExperienceRatings; providerNotFound?: boolean }) {
   const [data, setData] = useState<ExperienceProviderPageListResponse | null>(null);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
@@ -92,10 +85,11 @@ export function HostLiveExperiences({ providerId, linkProviderId, ratings = {} }
   }
 
   return <HostPageBody>
-    <PageHead title="体験"><button type="button" className={consoleButtonClass("primary")} onClick={() => setCreating((value) => !value)}><HostIcon name="plus" className="size-4" />体験を作成</button></PageHead>
+    <PageHead title="体験" dock><button type="button" aria-label="体験を作成" onClick={() => setCreating((value) => !value)} className="flex size-11 items-center justify-center rounded-full bg-[#f2f2ef] hover:bg-line md:w-auto md:px-4"><HostIcon name="plus" outline className="size-[22px]" /><span className="max-md:sr-only md:ml-1">体験を作成</span></button></PageHead>
+    {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できる体験を表示しています。</p> : null}
     {creating ? <form onSubmit={create} className={`${HOST_SURFACE} mb-3.5 grid gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_8rem_auto]`}><label className="font-extrabold">題名<input required maxLength={95} value={title} onChange={(event) => setTitle(event.target.value)} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3" /></label><label className="font-extrabold">言語<select value={language} onChange={(event) => setLanguage(event.target.value as "JA" | "EN")} className="mt-1 min-h-10 w-full rounded-xl border border-line-strong px-3"><option value="JA">日本語</option><option value="EN">英語</option></select></label><button disabled={busy} className={`${consoleButtonClass("primary")} self-end disabled:opacity-50`}>{busy ? "作成中…" : "下書きを作成"}</button></form> : null}
     {error ? <p role="alert" className="mb-3.5 rounded-xl bg-danger-pale p-4 text-danger">{error} <button type="button" className="font-extrabold underline" onClick={() => void load()}>再試行</button></p> : null}
-    <section aria-label="体験の一覧" className={HOST_SURFACE}>{data === null && !error ? <p className="p-5 text-ink-soft">読み込み中…</p> : data?.pages.length ? <ul>{data.pages.map((page) => <HostLiveExperienceRow key={page.id} page={page} rating={ratings[page.slug]} linkProviderId={linkProviderId} />)}</ul> : data ? <p className="p-5 text-ink-soft">まだ体験がありません。</p> : null}</section>
+    <section aria-label="体験の一覧">{data === null && !error ? <p className="p-5 text-ink-soft">読み込み中…</p> : data?.pages.length ? <ul className="grid gap-7 md:grid-cols-2 lg:grid-cols-3">{data.pages.map((page) => <HostLiveExperienceRow key={page.id} page={page} rating={ratings[page.slug]} linkProviderId={linkProviderId} />)}</ul> : data ? <p className="p-5 text-ink-soft">まだ体験がありません。</p> : null}</section>
     {data?.checkoutEnabled === false ? <p className="mt-3 text-xs text-ink-soft">予約受付は現在停止中です。ページ編集は保存できます。</p> : null}
   </HostPageBody>;
 }

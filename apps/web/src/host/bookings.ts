@@ -60,6 +60,7 @@ export function matchesBookingFilter(booking: Pick<HostBooking, "status" | "date
 export interface BookingExperience {
   id: string;
   title: string;
+  coverUrl?: string | null;
   offers: readonly Pick<HostOffer, "id" | "capacity" | "durationMinutes">[];
 }
 
@@ -137,6 +138,8 @@ export interface BookingGroup<T extends BookingListItem = HostBooking> extends S
   title: string;
   /** "4 / 8名": every 承認待ち and 確定 booking of the session, whatever the filter shows. */
   seats: string;
+  guests: number;
+  capacity: number | null;
   bookings: T[];
 }
 
@@ -166,6 +169,8 @@ export function bookingGroups<T extends BookingListItem>(bookings: readonly T[],
         label: `${dateWithWeekdayJa(booking.date)}${booking.start}`,
         title: session?.title ?? "",
         seats: session ? seatsLabel(session) : "",
+        guests: session?.guests ?? 0,
+        capacity: session?.capacity ?? null,
         bookings: [],
       };
       groups.set(key, group);

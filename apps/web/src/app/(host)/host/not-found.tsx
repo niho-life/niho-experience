@@ -10,7 +10,7 @@ export default function HostNotFound() {
       <h1 className={`${HOST_HEADING} text-2xl`}>ページが見つかりません</h1>
       <p className="mt-3 text-ink-soft">URL が正しいかお確かめください。</p>
       <p className="mt-8">
-        <a href={href} className={hostButtonClass("primary")}>{config.hostConsoleEnabled ? "ホストのホームへ" : "体験の提供について"}</a>
+        <a href={href} className={hostButtonClass("primary")}>{config.hostConsoleEnabled ? "ホストの画面へ" : "体験の提供について"}</a>
       </p>
     </main>
   );

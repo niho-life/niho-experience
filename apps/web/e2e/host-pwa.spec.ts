@@ -89,7 +89,7 @@ async function shareFromTheSheet(page: Page, file: { name: string; type: string 
 
 test("a photo shared from the share sheet is held by the worker, shown in the console and let go on request (#177 P3)", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login?surface=app");
-  await page.waitForURL(/\/host\/home$/);
+  await page.waitForURL(/\/host\/bookings$/);
   const notice = page.getByRole("status").filter({ hasText: "共有された写真" });
 
   await shareFromTheSheet(page, { name: "kitchen.jpg", type: "image/jpeg" });
@@ -98,8 +98,8 @@ test("a photo shared from the share sheet is held by the worker, shown in the co
   await expect(notice).toContainText("共有された写真「kitchen.jpg」を受け取りました");
   // It stays while the host moves about the console, and points back to 体験.
   if (testInfo.project.name === "host-desktop") await page.getByRole("link", { name: /NIHO Travel ホスト/ }).click();
-  else await page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "ホーム" }).click();
-  await page.waitForURL(/\/host\/home$/);
+  else await page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "予約" }).click();
+  await page.waitForURL(/\/host\/bookings$/);
   await expect(notice).toContainText("kitchen.jpg");
   await expect(notice.getByRole("link", { name: "体験を開く" })).toHaveAttribute("href", "/host/experiences");
   await notice.getByRole("button", { name: "この写真を使わない" }).click();
@@ -112,7 +112,7 @@ test("a photo shared from the share sheet is held by the worker, shown in the co
 
 test("a share that is not a usable image is said to have failed, and can be closed (#177 P3)", async ({ page }) => {
   await page.goto("/host/auth/mock-login?surface=app");
-  await page.waitForURL(/\/host\/home$/);
+  await page.waitForURL(/\/host\/bookings$/);
   await shareFromTheSheet(page, { name: "notes.pdf", type: "application/pdf" });
   await expect(page).toHaveURL(/\/host\/experiences$/);
   const notice = page.getByRole("status").filter({ hasText: "共有された写真を受け取れませんでした" });
@@ -121,14 +121,14 @@ test("a share that is not a usable image is said to have failed, and can be clos
   await expect(notice).toHaveCount(0);
 });
 
-test("in a browser, /host/launch signs in as usual and forwards a signed-in host to ホーム", async ({ page }) => {
+test("in a browser, /host/launch signs in as usual and forwards a signed-in host to the first screen", async ({ page }) => {
   await page.goto("/host/launch");
   await expect(page.getByRole("heading", { level: 1, name: "NIHO Travel ホスト" })).toBeVisible();
   await expect(loginLink(page)).toHaveAttribute("href", "/host/auth/login");
   await loginLink(page).click();
-  await page.waitForURL(/\/host\/home$/);
+  await page.waitForURL(/\/host\/bookings$/);
   await page.goto("/host/launch");
-  await page.waitForURL(/\/host\/home$/);
+  await page.waitForURL(/\/host\/bookings$/);
 });
 
 test("inside the app, a browser session is never used: the app signs in on its own and signs out to its start page", async ({ page }) => {
@@ -148,11 +148,11 @@ test("inside the app, a browser session is never used: the app signs in on its o
   expect(refresh).toEqual({ status: 401, body: { error: "app_sign_in_required" } });
 
   await loginLink(page).click();
-  await page.waitForURL(/\/host\/home$/);
-  await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
-  // The app's own session opens ホーム from the start page.
+  await page.waitForURL(/\/host\/bookings$/);
+  await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
+  // The app's own session opens the first permitted screen from the start page.
   await page.goto("/host/launch?source=pwa");
-  await page.waitForURL(/\/host\/home$/);
+  await page.waitForURL(/\/host\/bookings$/);
 
   await page.goto("/host/account");
   const device = page.getByRole("region", { name: "この端末" });
@@ -164,7 +164,7 @@ test("inside the app, a browser session is never used: the app signs in on its o
 
 test("あなたのアカウント shows ログイン above この端末", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home$/);
+  await page.waitForURL(/\/host\/bookings$/);
   await page.goto("/host/account");
   const headings = await page.locator("main").getByRole("heading", { level: 2 }).allTextContents();
   expect(headings.indexOf("ログイン")).toBeGreaterThanOrEqual(0);
@@ -236,7 +236,7 @@ test.describe("通知 on an iPhone's browser tab", () => {
 
   test("points to the home-screen app instead of asking", async ({ page }) => {
     await page.goto("/host/auth/mock-login");
-    await page.waitForURL(/\/host\/home$/);
+    await page.waitForURL(/\/host\/bookings$/);
     await page.goto("/host/account");
     await expect(pushRow(page)).toHaveText("ホーム画面に追加したアプリから通知を受け取れます。");
     await expect(page.getByRole("region", { name: "通知", exact: true })).toContainText("ロック画面には体験名・日時・人数だけを表示します。");
@@ -248,7 +248,7 @@ test("通知 inside the app: on, checked again after a reload, a test, and off, 
   await stubPush(page);
   const calls = pushCalls(page);
   await page.goto("/host/auth/mock-login?surface=app");
-  await page.waitForURL(/\/host\/home$/);
+  await page.waitForURL(/\/host\/bookings$/);
   await page.goto("/host/account");
 
   const row = pushRow(page);
@@ -275,7 +275,7 @@ test("VAPID 鍵が変わった端末はオンと表示せず、再登録でき�
   await insideTheApp(page);
   await stubPush(page);
   await page.goto("/host/auth/mock-login?surface=app");
-  await page.waitForURL(/\/host\/home$/);
+  await page.waitForURL(/\/host\/bookings$/);
   await page.goto("/host/account");
   const row = pushRow(page);
   await row.getByRole("switch", { checked: false }).click();
@@ -295,7 +295,7 @@ test("ブラウザとサーバーの解除が両方失敗したらオンを維�
   await insideTheApp(page);
   await stubPush(page);
   await page.goto("/host/auth/mock-login?surface=app");
-  await page.waitForURL(/\/host\/home$/);
+  await page.waitForURL(/\/host\/bookings$/);
   await page.goto("/host/account");
   const row = pushRow(page);
   await row.getByRole("switch", { checked: false }).click();
@@ -321,7 +321,7 @@ test("状態確認が失敗した場合は通知をオフと断定しない", as
   await insideTheApp(page);
   await stubPush(page);
   await page.goto("/host/auth/mock-login?surface=app");
-  await page.waitForURL(/\/host\/home$/);
+  await page.waitForURL(/\/host\/bookings$/);
   await page.goto("/host/account");
   const row = pushRow(page);
   await row.getByRole("switch", { checked: false }).click();

@@ -27,18 +27,18 @@ export default async function HostExperienceEmbedPage({ params, searchParams }: 
     const context = await hostPageContext(query);
     if (!context) return null;
     const providerId = screenProviderId(context);
-    return <HostEmbedWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} siteOrigin={siteOrigin} backHref={withProvider(`/host/experiences/${encodeURIComponent(id)}`, providerId)} />;
+    return <HostEmbedWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} siteOrigin={siteOrigin} backHref={withProvider(`/host/experiences/${encodeURIComponent(id)}`, providerId)} pageNotice={context.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
   }
   const context = await hostPageContext(query);
   if (!context) return null;
-  const { provider, linkProviderId } = context;
-  if (!provider) return <HostRegisterPrompt title="体験" />;
+  const { provider, linkProviderId, providerNotFound } = context;
+  if (!provider) return <HostRegisterPrompt title="体験" providerNotFound={providerNotFound} />;
   const backHref = withProvider(experiencePath(id), linkProviderId);
   const { editor } = await loadHostExperienceEditor(provider, id);
   if (editor.status === "missing") notFound();
   if (editor.status === "unavailable") {
     return (
-      <HostEmbedPage backHref={backHref}>
+      <HostEmbedPage backHref={backHref} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined}>
         <HostEmbedNotice>
           <b className="block font-extrabold text-ink">この画面は準備中です</b>
           体験ページの原稿・写真・商品の編集と掲載の申請は、NIHO との接続ができしだいここから行えるようになります。
@@ -48,7 +48,7 @@ export default async function HostExperienceEmbedPage({ params, searchParams }: 
   }
   const { experience } = editor;
   return (
-    <HostEmbedPage backHref={backHref}>
+    <HostEmbedPage backHref={backHref} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined}>
       {experience.status !== "live"
         ? <HostEmbedNotice>{EMBED_NOT_PUBLISHED}</HostEmbedNotice>
         : <>

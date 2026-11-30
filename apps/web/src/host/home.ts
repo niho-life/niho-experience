@@ -76,7 +76,7 @@ function byDeadline(a: HostBooking, b: HostBooking): number {
  * The requests waiting for an answer, one row each with the time left: "Lucas さん · 10/22（木）
  * 18:00 · Dinner · 2名 · ¥60,000". 承認する approves it here; 詳しく見る opens the booking.
  */
-function requestTodos(experiences: readonly HostExperience[], bookings: readonly HostBooking[], today: string, now: string): HomeTodo[] {
+export function requestTodos(experiences: readonly Pick<HostExperience, "id" | "title">[], bookings: readonly HostBooking[], today: string, now: string): HomeTodo[] {
   return bookings
     .filter((booking) => booking.status === "pending" && booking.date >= today)
     .sort(byDeadline)

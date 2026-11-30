@@ -2,7 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // OTA の予約の画面 (#194 PR B) as the preview's `?mock=ota-bookings` sign-in shows them: the bookings made on reservation
-// sites (src/host/mock/ota-bookings.ts) beside the preview's own on 予約, ホーム's 次にすること and この回. Read only: their
+// sites (src/host/mock/ota-bookings.ts) beside the preview's own on 予約 and この回. Read only: their
 // site keeps cancelling, refunding and writing to the guest, and nothing is sent. 360px and PC by the host projects,
 // 320px below.
 
@@ -17,7 +17,7 @@ const overflowX = (page: Page) => page.evaluate(() => document.documentElement.s
 
 async function signIn(page: Page) {
   await page.goto("/host/auth/mock-login?mock=ota-bookings");
-  await page.waitForURL(/\/host\/home(\?|$)/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)(\?|$)/);
 }
 
 async function audit(page: Page, label: string) {
@@ -81,14 +81,15 @@ test("the push's link (?ota=) opens the booking, and an erased one says so", asy
   await expect(page.getByRole("heading", { name: "ページが見つかりません" })).toBeVisible();
 });
 
-test("ホーム: new OTA bookings are in 次にすること and lead to their detail", async ({ page }) => {
+test("予約: new OTA bookings lead to their detail", async ({ page }) => {
   await signIn(page);
-  const todos = page.getByRole("region", { name: "次にすること" });
-  await expect(todos).toContainText("GetYourGuide で新しい予約");
-  await expect(todos).toContainText("10/22（木）18:00 · Kamakura Community Dinner with Locals · Sample Traveler 様 · 3名");
+  await page.goto("/host/bookings");
+  const bookings = page.getByRole("main");
+  await expect(bookings).toContainText("GetYourGuide で新しい予約");
+  await expect(bookings).toContainText("10/22（木）18:00 · Kamakura Community Dinner with Locals · Sample Traveler 様 · 3名");
   // Cancelled and older bookings are not new.
-  await expect(todos).not.toContainText("Sample Couple");
-  const open = todos.getByRole("link", { name: "予約を見る" }).first();
+  await expect(bookings).not.toContainText("Sample Couple");
+  const open = bookings.getByRole("link", { name: "予約を見る" }).first();
   await expect(open).toHaveAttribute("href", new RegExp(`ota=${JALAN}`));
   await open.click();
   await expect(detail(page, "見本 花子")).toBeVisible();
@@ -97,7 +98,7 @@ test("ホーム: new OTA bookings are in 次にすること and lead to their de
 test("この回: the session's OTA guests with their site's badge and phone, and no message to them", async ({ page }) => {
   await signIn(page);
   await page.goto("/host/bookings");
-  await list(page).getByRole("link", { name: /10月22日（木）18:00/ }).click();
+  await list(page).getByRole("link", { name: /10月22日（木）\s*18:00/ }).click();
   await expect(page).toHaveURL(/\/host\/bookings\/session\?/);
   await expect(page.getByText(/取消・返金・予約者とのやりとりは、その予約サイトで行ってください/)).toBeVisible();
   const guests = page.getByRole("region", { name: "参加者" });
@@ -111,7 +112,7 @@ test("この回: the session's OTA guests with their site's badge and phone, and
 
 test("PC and phones: nothing scrolls sideways", async ({ page }) => {
   await signIn(page);
-  for (const path of ["/host/bookings", `/host/bookings?ota=${GYG}`, "/host/home"]) {
+  for (const path of ["/host/bookings", `/host/bookings?ota=${GYG}`, "/host/menu"]) {
     await page.goto(path);
     await expect(page.locator("main").first()).toBeVisible();
     expect(await overflowX(page), path).toBeLessThanOrEqual(0);
@@ -122,9 +123,9 @@ test.describe("320px narrow phone", () => {
   test.use({ viewport: { width: 320, height: 640 } });
   test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== "host-mobile-360"));
 
-  test("the list, an OTA booking, ホーム and この回 fit", async ({ page }) => {
+  test("the list, an OTA booking, メニュー and この回 fit", async ({ page }) => {
     await signIn(page);
-    for (const path of ["/host/bookings", "/host/bookings?filter=cancelled", `/host/bookings?ota=${GYG}`, `/host/bookings?ota=${JALAN}`, "/host/home"]) {
+    for (const path of ["/host/bookings", "/host/bookings?filter=cancelled", `/host/bookings?ota=${GYG}`, `/host/bookings?ota=${JALAN}`, "/host/menu"]) {
       await page.goto(path);
       await expect(page.locator("main").first()).toBeVisible();
       expect(await overflowX(page), path).toBeLessThanOrEqual(0);

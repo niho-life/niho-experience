@@ -430,7 +430,7 @@ test("360px and 320px keep primary actions and rails inside the viewport", async
 test("desktop host sidebar shows 記事 only for the currently selected OWNER", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop host role gating");
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
   const nav = page.getByRole("navigation", { name: "ホストのメニュー" });
   await expect(nav.getByRole("link", { name: "記事", exact: true })).toBeVisible();
   await page.goto("/host/home?providerId=sample-provider-studio");

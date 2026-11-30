@@ -14,14 +14,16 @@ import {
 } from "@niho-experience/experience-store";
 import { config } from "@/lib/config";
 import { sendRefunds, stripeRefundSubmitter } from "@/lib/experience/booking-refunds";
-import { bookingCancellations, guestBookingRepository, translateSiteBookingRepository } from "@/lib/experience/store-server";
+import { bookingCancellations, experiencePublicationRepository, guestBookingRepository, translateSiteBookingRepository } from "@/lib/experience/store-server";
 import type { HostProvider } from "@/lib/host/providers";
+import { hostProductMediaPath } from "@/lib/host/routes";
 import { isHostMock, loadHostProviders, readHostSession } from "@/lib/host/server";
 import { accessTokenUsable } from "@/lib/host/session";
 import type { BookingExperience } from "./bookings";
 import { HOST_INVALID_INPUT_TEXT, HOST_SESSION_ENDED_TEXT } from "./errors";
-import { todayInJapan, yen } from "./format";
+import { addDays, todayInJapan, yen } from "./format";
 import { MOCK_TODAY } from "./mock/bookings";
+import { MOCK_KITCHEN_EXPERIENCES, MOCK_STUDIO_EXPERIENCES } from "./mock/experiences";
 import { mockExperienceBookings } from "./mock/experience-reservations";
 import type { HostActionResult } from "./payout";
 import { SITE_BOOKING_LOAD_FAILED_TEXT, siteBooking, siteBookingExperiences } from "./site-bookings";
@@ -86,6 +88,8 @@ export type HostSiteBookingsLoad =
       messages: boolean;
       /** Guest sales are closed; existing reservations are shown for interpreter access only. */
       readOnly: boolean;
+      /** The store may have another page even while this view suppresses pagination. */
+      hasMore?: boolean;
       /** Cancellation/refund is always OWNER-only, independently of message and pagination access. */
       canCancel: boolean;
       /** The preview's synthetic bookings (`?mock=site-bookings`): read only, nothing is sent. */
@@ -107,8 +111,15 @@ function previewSiteBookings(provider: HostProvider, requestedBooking: string | 
  * 予約 for an OWNER (NIHO's role): the provider's bookings made here, with the one `?booking=` names among them.
  * Mock mode reads the same provider-scoped Experience fixtures for every scenario; no external booking API is called.
  */
-export async function loadSiteBookings(provider: HostProvider, requestedBooking: string | null): Promise<HostSiteBookingsLoad> {
-  if (isHostMock()) return previewSiteBookings(provider, requestedBooking);
+export async function loadSiteBookings(provider: HostProvider, requestedBooking: string | null, { covers = false } = {}): Promise<HostSiteBookingsLoad> {
+  if (isHostMock()) {
+    const preview = previewSiteBookings(provider, requestedBooking);
+    if (!covers || preview.status !== "live") return preview;
+    return { ...preview, experiences: preview.experiences.map((experience) => ({
+      ...experience,
+      coverUrl: [...MOCK_KITCHEN_EXPERIENCES, ...MOCK_STUDIO_EXPERIENCES].find(({ id }) => id === experience.id)?.cover ?? null,
+    })) };
+  }
   const salesBookings = guestBookingRepository();
   const bookings = salesBookings ?? translateSiteBookingRepository();
   if (!bookings || (provider.memberRole !== "OWNER" && provider.memberRole !== "COHOST")) return { status: "closed" };
@@ -127,10 +138,22 @@ export async function loadSiteBookings(provider: HostProvider, requestedBooking:
         requestedMissing = true;
       }
     }
+    const view = screenPage(stored, readOnly ? null : page.nextCursor, provider.memberRole === "OWNER");
+    const media = covers && config.experienceHostPublicationApiEnabled && provider.memberRole === "OWNER" ? experiencePublicationRepository() : null;
+    if (media) {
+      const near = new Set(stored.filter((booking) => booking.localDate === today || booking.localDate === addDays(today, 1)).map((booking) => booking.productId));
+      view.experiences = await Promise.all(view.experiences.map(async (experience) => {
+        if (!near.has(experience.id)) return experience;
+        const gallery = await media.listMedia(actor, experience.id).catch(() => []);
+        const cover = gallery.find((asset) => asset.placement === "GALLERY");
+        return cover ? { ...experience, coverUrl: hostProductMediaPath(provider.id, experience.id, cover.id) } : experience;
+      }));
+    }
     return {
       status: "live",
-      ...screenPage(stored, readOnly ? null : page.nextCursor, provider.memberRole === "OWNER"),
+      ...view,
       requestedMissing,
+      hasMore: page.nextCursor !== null,
       today,
       messages: siteBookingMessagesEnabled(),
       readOnly,

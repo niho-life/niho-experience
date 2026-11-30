@@ -28,7 +28,7 @@ const overflowX = (page: Page) => page.evaluate(() => document.documentElement.s
 
 async function signIn(page: Page) {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home(\?|$)/);
+  await page.waitForURL(/\/host\/bookings(\?|$)/);
 }
 
 async function openEditor(page: Page, path: string) {

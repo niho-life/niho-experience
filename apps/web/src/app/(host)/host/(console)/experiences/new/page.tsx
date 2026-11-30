@@ -12,5 +12,5 @@ export default async function NewHostExperiencePage({ searchParams }: { searchPa
   const context = await hostPageContext(await searchParams);
   if (!context) return null;
   const providerId = screenProviderId(context);
-  return <HostPublicationWorkspace key={providerId ?? "none"} create providerId={providerId} />;
+  return <HostPublicationWorkspace key={providerId ?? "none"} create providerId={providerId} pageNotice={context.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
 }
