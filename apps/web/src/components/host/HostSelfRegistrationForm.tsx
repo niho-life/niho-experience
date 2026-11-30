@@ -32,7 +32,7 @@ export function HostSelfRegistrationForm({ nihoDisplayName, nihoNotificationEmai
   const nameEdited = useRef(false);
   const [nameEn, setNameEn] = useState("");
   const [email, setEmail] = useState(nihoNotificationEmail ?? "");
-  const emailEdited = useRef(false);
+  const [emailEdited, setEmailEdited] = useState(false);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -145,13 +145,13 @@ export function HostSelfRegistrationForm({ nihoDisplayName, nihoNotificationEmai
 
       <div className="mt-4 grid gap-1.5">
         <label htmlFor={`${ids}-email`} className="text-[0.875rem] font-extrabold">連絡用メールアドレス<span className="ml-1.5 text-[0.75rem] font-bold text-warn">必須</span>
-          {mode === "niho" && nihoNotificationEmail !== null && !emailEdited.current && email === nihoNotificationEmail ? <span className="ml-2 rounded-full bg-leaf-pale px-2 py-0.5 text-[0.71875rem] font-bold text-moss">NIHOのプロフィールから</span> : null}
+          {mode === "niho" && nihoNotificationEmail !== null && !emailEdited && email === nihoNotificationEmail ? <span className="ml-2 rounded-full bg-leaf-pale px-2 py-0.5 text-[0.71875rem] font-bold text-moss">NIHOのプロフィールから</span> : null}
         </label>
         <input
           id={`${ids}-email`} name="notificationEmail" type="email" value={email} maxLength={REGISTRATION_EMAIL_MAX} autoComplete="email" inputMode="email" spellCheck={false} required
           placeholder="you@example.com"
           aria-invalid={failure?.field === "email" || undefined} aria-describedby={describedBy("email", `${ids}-email-help`)}
-          onChange={(event) => { emailEdited.current = true; setEmail(event.target.value); }}
+          onChange={(event) => { setEmailEdited(true); setEmail(event.target.value); }}
           className={INPUT}
         />
         {under("email")}
