@@ -1,0 +1,501 @@
+<!doctype html>
+<!--
+  ホスト画面：販売者表示（/host/seller）のリファイン v1（モック、2026-11-30。オーナー確認済み）
+  - 実装：販売者表示は #828、字体（「字体：Airbnb寄せ（案）」と「字体の決めごと」）は NIHO Travel 全体に #827 で入れる。
+  - 名前・住所・電話・メールはすべて合成。画面の文言と配置の参照に使い、コードは写さない。
+  - 今の画面からなくすもの：同意のチェック、「販売者表示を撤回」、「現在値を再読込」、注意書き2つ（自動コピーされない／法的適合を保証しない）。
+  - API は変えない想定：最初の「保存して公開する」と各行の「保存」を押したときに、今と同じ consentVersion と accepted:true を送る（同意の版・日時・操作者は今どおり記録される）。
+  - 字体：上のバーで「Airbnb寄せ（案）」と「いまの本番」を切り替える。どちらも本番と同じ NIHO Sans の割り当て（#797：500–600=W4、700以上=W6）を使う。
+    「いまの本番」の値は 2026-11-30 に本番の /host/seller を Mac の Chrome で測ったもの。Airbnb の値は同じ日に airbnb.jp のトップ・宿の詳細・ログインで測ったもの。
+  - 作っていないもの：名前を自分で決めるホスト（名前の行に「編集」が出る）、読込中・権限切れ、公開中の体験が無いときの「実際のページを見る」の非表示。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ホスト画面：販売者表示のリファイン v1（モック）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* 本番（globals.css、#797）と同じ日本語の割り当て */
+@font-face{font-family:"NIHO Sans";font-weight:100 400;src:local("Hiragino Sans W3"),local("HiraginoSans-W3"),local("Hiragino Kaku Gothic ProN W3"),local("HiraKakuProN-W3")}
+@font-face{font-family:"NIHO Sans";font-weight:500 600;src:local("Hiragino Sans W4"),local("HiraginoSans-W4"),local("Yu Gothic Medium"),local("YuGothic-Medium"),local("Noto Sans CJK JP Medium"),local("NotoSansCJKjp-Medium")}
+@font-face{font-family:"NIHO Sans";font-weight:601 699;src:local("Hiragino Sans W5"),local("HiraginoSans-W5")}
+@font-face{font-family:"NIHO Sans";font-weight:700 900;src:local("Hiragino Sans W6"),local("HiraginoSans-W6"),local("Hiragino Kaku Gothic ProN W6"),local("HiraKakuProN-W6")}
+
+:root{
+  --canvas:#fff; --sand:#f5f5f2; --line-strong:#d4d4cf; --moss:#355e1f; --leaf-pale:#eef5e3;
+  --danger:#a8321e; --warn:#7a4b00; --warn-pale:#fff3dc;
+  --shadow-card:0 1px 2px rgb(0 0 0 / .04),0 8px 28px rgb(0 0 0 / .08);
+  --sans:"Nunito","NIHO Sans","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,"Noto Sans JP",system-ui,sans-serif;
+}
+/* ---------- 字体の役割（ここだけで切り替える） ---------- */
+/* 案：Airbnb 寄せ。大きさ 16px が基本、太さは W3 と W4、題だけ W6。文字色は2段。禁則は strict、短い文言は文節で折る。 */
+.type-air{
+  --ink:#222222; --muted:#6a6a6a; --nav:#6a6a6a; --line:#ebebeb; --field:#b0b0b0;
+  --t-h1:700 28px/1.25 var(--sans); --ls-h1:0;
+  --t-lead:400 16px/1.5 var(--sans);
+  --t-label:500 16px/1.25 var(--sans);
+  --t-value:400 14px/1.43 var(--sans);
+  --t-help:400 14px/1.43 var(--sans);
+  --t-act:500 16px/1.25 var(--sans);
+  --t-btn:500 16px/1.25 var(--sans);
+  --t-input:400 16px/1.4 var(--sans);
+  --t-float:400 12px/1.33 var(--sans);
+  --t-nav:500 14px/1.3 var(--sans);
+  --t-pvtitle:700 18px/1.3 var(--sans);
+  --t-pv:400 14px/1.43 var(--sans);
+  --t-chip:500 13px/1.2 var(--sans);
+  --line-break:strict; --phrase:auto-phrase; --wrap:pretty;
+}
+/* いまの本番（/host/seller の実測）：14px が基本、ラベル・ボタンは 600（=W4、英数字は Nunito 600）、題は W6。文字色は3段。禁則は標準。 */
+.type-now{
+  --ink:#1c1c1a; --muted:#6c6c67; --nav:#4b4b47; --line:#e8e8e4; --field:#d4d4cf;
+  --t-h1:700 26px/1.2 var(--sans); --ls-h1:-.01em;
+  --t-lead:400 14px/1.6 var(--sans);
+  --t-label:600 14px/1.6 var(--sans);
+  --t-value:400 14px/1.6 var(--sans);
+  --t-help:400 12px/1.33 var(--sans);
+  --t-act:600 14px/1.43 var(--sans);
+  --t-btn:600 15px/1 var(--sans);
+  --t-input:400 16.5px/1.4 var(--sans);
+  --t-float:600 12px/1.33 var(--sans);
+  --t-nav:600 14px/1.6 var(--sans);
+  --t-pvtitle:700 14px/1.35 var(--sans);
+  --t-pv:400 14px/1.6 var(--sans);
+  --t-chip:600 12px/1.2 var(--sans);
+  --line-break:auto; --phrase:normal; --wrap:wrap;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:var(--t-lead);color:var(--ink);background:#e7e7e3;-webkit-font-smoothing:antialiased;line-break:var(--line-break);text-wrap:var(--wrap)}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- mock chrome (not part of the product) ---------- */
+.mockbar{position:sticky;top:0;z-index:200;display:flex;align-items:center;gap:8px;padding:10px 16px;background:#1c1c1a;color:#fff;overflow-x:auto;font:600 13px/1.3 var(--sans);line-break:auto}
+.mockbar strong{font-weight:700;margin-right:8px;white-space:nowrap}
+.mockbar .sep{width:1px;height:22px;background:#4a4a46;margin:0 6px;flex:none}
+.mockbar button{padding:6px 12px;border:1px solid #4a4a46;border-radius:999px;color:#d6d6d1;white-space:nowrap}
+.mockbar button[aria-pressed="true"]{background:#fff;color:#1c1c1a;border-color:#fff}
+.mockbar .tg button[aria-pressed="true"]{background:#b2d67c;border-color:#b2d67c}
+.stage{padding:20px 20px 48px;overflow-x:auto}
+.caption{max-width:1240px;margin:0 auto 14px;font:400 13.5px/1.6 var(--sans);color:#4b4b47;line-break:auto}
+.caption b{color:#1c1c1a;font-weight:700}
+.caption ol,.caption ul{margin:6px 0 0 1.3em}
+.caption[hidden],.screen[hidden]{display:none}
+
+/* ---------- desktop window ---------- */
+.win{position:relative;width:1240px;height:820px;margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 24px 70px rgb(0 0 0 / .16);overflow:hidden;display:flex;flex-direction:column}
+.urlbar{flex:none;height:38px;display:flex;align-items:center;gap:7px;padding:0 14px;background:#f1f1ee;border-bottom:1px solid var(--line)}
+.urlbar i{width:11px;height:11px;border-radius:50%;background:#d8d8d3}
+.urlbar span{margin-left:14px;padding:3px 14px;border-radius:8px;background:#fff;font:400 12px/1.4 var(--sans);color:var(--muted)}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:232px minmax(0,1fr)}
+.sb{display:flex;flex-direction:column;gap:2px;padding:18px 12px 14px;border-right:1px solid var(--line)}
+.brand{display:flex;align-items:baseline;gap:6px;padding:4px 10px 16px;font:800 17px/1.2 var(--sans);letter-spacing:-.01em}
+.brand small{font:var(--t-chip);padding:2px 7px;border-radius:999px;background:var(--sand);color:var(--nav)}
+.av{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--leaf-pale);color:var(--moss);font:700 13px/1 var(--sans)}
+.hostsw{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;font:var(--t-nav);color:var(--ink);white-space:nowrap;overflow:hidden}
+.si{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:10px;font:var(--t-nav);color:var(--nav)}
+.si.on{background:var(--sand);color:var(--ink)}
+.main{min-height:0;overflow:auto;padding:36px 56px 80px}
+.inner{max-width:1000px;margin:0 auto}
+
+/* ---------- page ---------- */
+.crumb{display:inline-flex;align-items:center;gap:4px;margin-bottom:14px;font:var(--t-act);color:var(--ink)}
+.crumb:hover{text-decoration:underline;text-underline-offset:4px}
+.h1{font:var(--t-h1);letter-spacing:var(--ls-h1);word-break:var(--phrase)}
+.lead{margin-top:8px;font:var(--t-lead);color:var(--muted)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:64px;margin-top:28px;align-items:start}
+
+/* Airbnb-like rows */
+.rows{border-top:1px solid var(--line)}
+.row{padding:22px 0;border-bottom:1px solid var(--line)}
+.row[hidden]{display:none}
+.rh{display:flex;align-items:flex-start;gap:16px}
+.rh .t{flex:1;min-width:0}
+.rh .lbl{font:var(--t-label);word-break:var(--phrase)}
+.rh .val{margin-top:4px;font:var(--t-value);color:var(--muted);white-space:pre-line;overflow-wrap:anywhere}
+.rh .act{font:var(--t-act);text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+.rh .act:disabled{color:var(--line-strong);cursor:default}
+.lock{display:flex;align-items:flex-start;gap:6px;margin-top:6px;font:var(--t-help);color:var(--muted)}
+.lock svg.i{width:15px;height:15px;margin-top:2px}
+.edit{margin-top:6px}
+.edit .help{margin-bottom:14px;font:var(--t-help);color:var(--muted)}
+.edit .btns{display:flex;align-items:center;gap:12px;margin-top:16px}
+.sublbl{margin-bottom:10px;font:var(--t-label)}
+
+/* fields */
+.fl{position:relative;display:block;border:1px solid var(--field);border-radius:12px;background:#fff;transition:box-shadow .12s}
+.fl:focus-within{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.fl>span{position:absolute;left:14px;top:8px;font:var(--t-float);color:var(--muted)}
+.fl input,.fl textarea{display:block;width:100%;padding:28px 14px 10px;border:0;border-radius:12px;background:none;font:var(--t-input);color:var(--ink);outline:none;resize:none}
+.fl textarea{min-height:92px}
+.fl+.fl{margin-top:12px}
+.fl.bad{border-color:var(--danger);box-shadow:0 0 0 1px var(--danger)}
+.kinds{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.kind{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid var(--field);border-radius:12px;font:var(--t-label)}
+.kind svg.i{width:26px;height:26px;stroke-width:1.5}
+.kind small{display:block;margin-top:2px;font:var(--t-help);color:var(--muted)}
+.kind[aria-checked="true"]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink);background:#fafafa}
+.kind:hover{border-color:var(--ink)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:48px;padding:0 24px;border-radius:10px;font:var(--t-btn);white-space:nowrap}
+.btn.pri{background:var(--ink);color:#fff}
+.btn.pri:hover{background:#000}
+.btn.wide{width:100%}
+.note{display:flex;gap:10px;margin-top:22px;font:var(--t-help);color:var(--muted)}
+.note svg.i{margin-top:1px}
+.banner{display:flex;gap:10px;align-items:flex-start;margin-bottom:14px;padding:12px 14px;border-radius:12px;background:var(--warn-pale);color:var(--warn);font:var(--t-help)}
+.banner svg.i{margin-top:1px}
+
+/* preview */
+.pvhead{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:10px}
+.pvhead b{font:var(--t-help);color:var(--muted)}
+.pvhead a{display:inline-flex;align-items:center;gap:4px;font:var(--t-act);font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.pvhead a svg.i{width:14px;height:14px}
+.pv{position:sticky;top:0;border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-card);overflow:hidden;background:#fff}
+.pvbody{padding:22px 22px 18px}
+.pv h3{margin-bottom:14px;font:var(--t-pvtitle);word-break:var(--phrase)}
+.pv dl{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px 12px;font:var(--t-pv)}
+.pv dt{color:var(--muted)}
+.pv dd{white-space:pre-line;overflow-wrap:anywhere}
+.pv dd.ph{color:var(--line-strong)}
+.pvfoot{padding:12px 22px;background:var(--sand);font:var(--t-help);font-size:13px;color:var(--muted)}
+.pv .hl{background:#fff6c9;border-radius:4px}
+
+.toast{position:absolute;left:50%;bottom:28px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:12px 18px;border-radius:12px;background:var(--ink);color:#fff;font:var(--t-act);font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1}
+.toast svg.i{width:16px;height:16px}
+
+/* ---------- phone ---------- */
+.phone{position:relative;width:390px;height:844px;margin:0 auto;border:10px solid #1c1c1a;border-radius:48px;background:#fff;overflow:hidden;box-shadow:0 24px 60px rgb(0 0 0 / .18)}
+.phone .scroll{height:100%;overflow:auto;padding:54px 22px 40px}
+.phone .rows{margin-top:22px}
+.phone .row{padding:18px 0}
+.phone .kinds{grid-template-columns:1fr}
+.phone details{margin-top:24px;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.phone summary{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;font:var(--t-label);cursor:pointer;list-style:none}
+.phone summary::-webkit-details-marker{display:none}
+.phone details[open] summary svg{transform:rotate(180deg)}
+.phone details .pv{position:static;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none}
+
+/* ---------- 字体の決めごと（比較表） ---------- */
+.spec{max-width:1240px;margin:0 auto;padding:28px 32px 36px;background:#fff;border-radius:14px;box-shadow:0 24px 70px rgb(0 0 0 / .12);font:400 14px/1.55 var(--sans);color:#222;line-break:strict}
+.spec h2{font:700 22px/1.3 var(--sans);margin-bottom:6px}
+.spec p.sub{color:#6a6a6a;margin-bottom:18px}
+.spec table{width:100%;border-collapse:collapse}
+.spec th,.spec td{padding:12px 12px;border-bottom:1px solid #ebebeb;text-align:left;vertical-align:top}
+.spec thead th{font:500 13px/1.3 var(--sans);color:#6a6a6a;border-bottom:1px solid #d4d4cf}
+.spec tbody th{font:500 14px/1.4 var(--sans);white-space:nowrap}
+.spec td.pro{background:#f6faef}
+.spec code{font:400 12.5px/1.4 ui-monospace,Menlo,monospace;background:#f5f5f2;padding:1px 5px;border-radius:5px}
+.spec .samples{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:28px}
+.spec .samples>div{padding:18px 20px;border:1px solid #ebebeb;border-radius:14px}
+.spec .samples h3{font:500 13px/1.3 var(--sans);color:#6a6a6a;margin-bottom:12px}
+</style>
+</head>
+<body class="type-air">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6"/></symbol>
+  <symbol id="alert" viewBox="0 0 24 24"><path d="M12 4 2.8 19.5h18.4Z"/><path d="M12 10v4.5"/><circle cx="12" cy="17" r=".6"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></symbol>
+  <symbol id="building" viewBox="0 0 24 24"><path d="M4 21V5.5L13 3v18M13 9h7v12M2.5 21h19"/><path d="M7.5 8h2M7.5 12h2M7.5 16h2M16 13h1.5M16 17h1.5"/></symbol>
+  <symbol id="experiences" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2.5v3M16 2.5v3"/></symbol>
+  <symbol id="bookings" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2.5v3M16 2.5v3M8 13.5h5M8 17h8"/></symbol>
+  <symbol id="messages" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z"/></symbol>
+  <symbol id="sales" viewBox="0 0 24 24"><path d="M5 20V13M10 20V9M15 20v-5M20 20V5"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></symbol>
+</svg>
+
+<nav class="mockbar" aria-label="モックの画面">
+  <strong>販売者表示 v1</strong>
+  <button data-state="saved" aria-pressed="true">PC：入力済み</button>
+  <button data-state="first">PC：はじめて入力</button>
+  <button data-state="unknown">PC：保存できたか分からない</button>
+  <button data-state="phone">スマホ</button>
+  <button data-state="spec">字体の決めごと</button>
+  <span class="sep"></span>
+  <span class="tg" style="display:flex;gap:6px">
+    <button data-type="air" aria-pressed="true">字体：Airbnb寄せ（案）</button>
+    <button data-type="now">字体：いまの本番</button>
+  </span>
+</nav>
+
+<main class="stage">
+
+<div class="caption" data-for="saved">
+  <b>入力済みのとき（いちばんよく見る画面）。</b>「編集」を押すとその行だけ開きます。右の見え方は入力と同時に変わります。右上の「字体」で、同じ画面を今の本番の組み方に切り替えて比べられます。
+  <ol>
+    <li>同意のチェックをなくし、冒頭の1文「入力した内容は、そのまま…公開されます」だけにした。</li>
+    <li>「販売者表示を撤回」をなくした。公開中の体験が無ければ表記はどこにも出ないので、足元の1行で伝える。</li>
+    <li>「現在値を再読込」をなくした。</li>
+    <li>項目名を公開ページに合わせた（業務責任者→運営責任者、公開用住所→所在地 など）。注意書き2つ（自動コピーされない／法的適合を保証しない）は消した。</li>
+  </ol>
+</div>
+<div class="caption" data-for="first" hidden>
+  <b>まだ入力していないとき。</b>全部を一度に入れて「保存して公開する」。このボタンを押すことが公開の意思表示になる（チェックボックスは置かない）。
+</div>
+<div class="caption" data-for="unknown" hidden>
+  <b>通信が切れて、保存できたか分からないとき。</b>今の「同じcommandで結果を再確認」の言い換え。開いている行に理由と「もう一度送る」だけを出す。送る中身は前回と同じなので、二重に保存されない（今の仕組みのまま）。
+</div>
+<div class="caption" data-for="phone" hidden>
+  <b>スマホ。</b>同じ行の並び。旅行者の見え方は下に畳んでおく。
+</div>
+<div class="caption" data-for="spec" hidden>
+  <b>アプリ全体（ホスト・管理・日本語の公開ページ・記事を書く画面）に使う、字体の決めごとの案。</b>書体（ヒラギノ角ゴ＋Nunito）と太さの割り当て（#797）はそのまま。変えるのは大きさ・行間・色・改行と、太字を使う場所。
+</div>
+
+<section class="screen" id="desktop">
+  <div class="win">
+    <div class="urlbar"><i></i><i></i><i></i><span>travel.niho.life/host/seller</span></div>
+    <div class="app">
+      <aside class="sb">
+        <div class="brand">NIHO Travel <small>ホスト</small></div>
+        <div class="hostsw"><span class="av">み</span>みどり谷アクティビティ</div>
+        <a class="si" href="#"><svg class="i"><use href="#experiences"/></svg>体験</a>
+        <a class="si" href="#"><svg class="i"><use href="#calendar"/></svg>カレンダー</a>
+        <a class="si" href="#"><svg class="i"><use href="#bookings"/></svg>予約</a>
+        <a class="si" href="#"><svg class="i"><use href="#messages"/></svg>メッセージ</a>
+        <a class="si" href="#"><svg class="i"><use href="#sales"/></svg>売上</a>
+        <a class="si on" href="#"><svg class="i"><use href="#settings"/></svg>設定</a>
+      </aside>
+      <div class="main"><div class="inner">
+        <a class="crumb" href="#"><svg class="i"><use href="#left"/></svg>設定</a>
+        <h1 class="h1">販売者表示</h1>
+        <p class="lead">入力した内容は、そのまま体験ページの「特定商取引法に基づく表記」に公開されます。</p>
+        <div class="cols">
+          <div>
+            <div class="rows" data-rows></div>
+            <div data-first hidden></div>
+            <p class="note"><svg class="i"><use href="#info"/></svg><span>公開中の体験がないときは、この表記もどこにも表示されません。</span></p>
+          </div>
+          <div>
+            <div class="pvhead"><b>旅行者の見え方</b><a href="#">実際のページを見る<svg class="i"><use href="#external"/></svg></a></div>
+            <div data-preview></div>
+          </div>
+        </div>
+      </div></div>
+    </div>
+    <div class="toast" data-toast><svg class="i"><use href="#check"/></svg><span>保存しました</span></div>
+  </div>
+</section>
+
+<section class="screen" id="phone" hidden>
+  <div class="phone">
+    <div class="scroll">
+      <a class="crumb" href="#"><svg class="i"><use href="#left"/></svg>設定</a>
+      <h1 class="h1">販売者表示</h1>
+      <p class="lead">入力した内容は、そのまま体験ページの「特定商取引法に基づく表記」に公開されます。</p>
+      <div class="rows" data-rows></div>
+      <details>
+        <summary>旅行者の見え方<svg class="i"><use href="#down"/></svg></summary>
+        <div data-preview></div>
+      </details>
+      <p class="note"><svg class="i"><use href="#info"/></svg><span>公開中の体験がないときは、この表記もどこにも表示されません。</span></p>
+    </div>
+    <div class="toast" data-toast><svg class="i"><use href="#check"/></svg><span>保存しました</span></div>
+  </div>
+</section>
+
+<section class="screen" id="spec" hidden>
+  <div class="spec">
+    <h2>字体の決めごと（案）</h2>
+    <p class="sub">いま・案は日本語の画面の値。Airbnb は 2026-11-30 に airbnb.jp（トップ・宿の詳細・ログイン）を Mac の Chrome で測った値。W は日本語の太さ（ヒラギノ角ゴ）。</p>
+    <table>
+      <thead><tr><th>役割</th><th>いまの本番（ホスト画面の実測）</th><th>案：Airbnb寄せ</th><th>Airbnb（実測）</th></tr></thead>
+      <tbody>
+        <tr><th>ページの題</th><td>26px・W6・行間1.2・字間 −1%</td><td class="pro">28px・W6・行間1.25・字間0</td><td>26〜28px・W6（600〜700）・行間1.07〜1.43</td></tr>
+        <tr><th>区切りの題</th><td>14px・W6（本文と同じ大きさ）</td><td class="pro">18〜22px・W6</td><td>20〜22px・W4〜W6（500〜600）</td></tr>
+        <tr><th>本文・説明</th><td>14px・W3・行間1.6</td><td class="pro">16px・W3・行間1.5</td><td>16px・W3・行間1.375</td></tr>
+        <tr><th>ラベル・行の題</th><td>14px・W4（600）・行間1.6</td><td class="pro">16px・W4（500）・行間1.25</td><td>16px・W3〜W4（400〜500）・行間1.25</td></tr>
+        <tr><th>値・補足</th><td>12〜14px</td><td class="pro">14px・W3・行間1.43・薄い色</td><td>12〜14px・W3・薄い色</td></tr>
+        <tr><th>ボタン・リンク</th><td>15px・W4（600）・英数字は Nunito 600</td><td class="pro">16px・W4（500）・英数字も500</td><td>14〜16px・500</td></tr>
+        <tr><th>ナビ</th><td>14px・W4・#4b4b47</td><td class="pro">14px・W4・#6a6a6a、選択中だけ #222</td><td>14px・500・#6c6c6c</td></tr>
+        <tr><th>文字色</th><td><code>#1c1c1a</code> <code>#4b4b47</code> <code>#6c6c67</code> の3段</td><td class="pro"><code>#222222</code> と <code>#6a6a6a</code> の2段</td><td><code>#222222</code> と <code>#6c6c6c</code> の2段</td></tr>
+        <tr><th>改行</th><td>禁則は標準。文節で折るのは見出しだけ</td><td class="pro">禁則を <code>strict</code>。見出し・ボタン・ラベルは文節で折る（<code>auto-phrase</code>）</td><td><code>strict</code>。短い文言は語の途中で折れないよう語結合子（U+2060）を入れている</td></tr>
+        <tr><th>字間</th><td>見出し −1%、体験の題名だけ palt＋2%</td><td class="pro">0。palt は使わない（体験の題名は #765 のまま）</td><td>0。palt なし</td></tr>
+        <tr><th>書体</th><td colspan="3">変えない。日本語はヒラギノ角ゴ（Airbnb も同じく端末の角ゴ）、英数字は Nunito（Airbnb の Cereal は自社専用で使えない）</td></tr>
+      </tbody>
+    </table>
+    <div class="samples">
+      <div class="type-now" style="font:var(--t-lead);color:var(--ink);line-break:var(--line-break)"><h3>いまの本番</h3><div class="sample"></div></div>
+      <div class="type-air" style="font:var(--t-lead);color:var(--ink);line-break:var(--line-break)"><h3>案：Airbnb寄せ</h3><div class="sample"></div></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<script>
+const SAVED = {
+  kind: "BUSINESS",
+  name: "みどり谷アクティビティ合同会社",
+  rep: "山田 花子",
+  addr: "神奈川県鎌倉市雪ノ下0-0-0\nみどりビル 2F",
+  tel: "0467-00-0000",
+  mail: "hello@midoridani.example",
+};
+const EMPTY = { kind: "PERSON", name: "みどり谷アクティビティ合同会社", rep: "", addr: "", tel: "", mail: "" };
+const KIND_LABEL = { PERSON: "個人", BUSINESS: "法人・事業者" };
+const FIELDS = {
+  rep: { label: "運営責任者", help: "法人・事業者の場合に載せる、責任者の氏名です。", input: "text" },
+  addr: { label: "所在地", help: "旅行者からの連絡や書類を受け取れる住所を入れてください。", input: "textarea" },
+  tel: { label: "電話番号", help: "旅行者がつながる番号を入れてください。", input: "tel" },
+  mail: { label: "メールアドレス", help: "旅行者からの問い合わせを受け取るアドレスです。", input: "email" },
+};
+let saved = { ...SAVED };
+let draft = { ...saved };
+let editing = null;
+let state = "saved";
+
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const field = (key, value, label) => FIELDS[key].input === "textarea"
+  ? `<label class="fl"><span>${label}</span><textarea rows="3" data-k="${key}">${esc(value)}</textarea></label>`
+  : `<label class="fl"><span>${label}</span><input type="${FIELDS[key].input}" data-k="${key}" value="${esc(value)}"></label>`;
+const kinds = (value) => `<div class="kinds" role="radiogroup" aria-label="販売者の種類">
+    <button type="button" class="kind" role="radio" aria-checked="${value === "PERSON"}" data-kind="PERSON"><svg class="i"><use href="#person"/></svg><span>個人<small>個人の名前で売る</small></span></button>
+    <button type="button" class="kind" role="radio" aria-checked="${value === "BUSINESS"}" data-kind="BUSINESS"><svg class="i"><use href="#building"/></svg><span>法人・事業者<small>会社・屋号で売る</small></span></button>
+  </div>`;
+
+function rowHtml(key) {
+  const open = editing === key;
+  const disabled = editing !== null && !open;
+  const act = open ? `<button class="act" data-cancel>キャンセル</button>` : `<button class="act" data-edit="${key}" ${disabled ? "disabled" : ""}>編集</button>`;
+  const banner = open && state === "unknown"
+    ? `<div class="banner"><svg class="i"><use href="#alert"/></svg><span>通信が切れて、保存できたか確認できませんでした。同じ内容でもう一度送ってください。</span></div>` : "";
+  const saveLabel = open && state === "unknown" ? "もう一度送る" : "保存";
+  if (key === "kind") {
+    return `<div class="row"><div class="rh"><div class="t"><div class="lbl">販売者の種類</div>${open ? "" : `<div class="val">${KIND_LABEL[saved.kind]}</div>`}</div>${act}</div>
+      ${open ? `<div class="edit">${kinds(draft.kind)}${draft.kind === "BUSINESS" && !saved.rep ? `<div style="margin-top:12px">${field("rep", draft.rep, "運営責任者")}</div>` : ""}<div class="btns"><button class="btn pri" data-save>${saveLabel}</button></div></div>` : ""}</div>`;
+  }
+  if (key === "name") {
+    return `<div class="row"><div class="rh"><div class="t"><div class="lbl">販売者名</div><div class="val">${esc(saved.name)}</div>
+      <div class="lock"><svg class="i"><use href="#lock"/></svg>販売者として登録済みの名前です。変えるときはNIHOへご連絡ください。</div></div></div></div>`;
+  }
+  const f = FIELDS[key];
+  return `<div class="row" ${key === "rep" && saved.kind !== "BUSINESS" ? "hidden" : ""}><div class="rh"><div class="t"><div class="lbl">${f.label}</div>${open ? "" : `<div class="val">${esc(saved[key]) || "未入力"}</div>`}</div>${act}</div>
+    ${open ? `<div class="edit">${banner}<p class="help">${f.help}</p>${field(key, draft[key], f.label)}<div class="btns"><button class="btn pri" data-save>${saveLabel}</button></div></div>` : ""}</div>`;
+}
+
+function firstFormHtml() {
+  return `<div class="edit" style="margin-top:0">
+      <div class="sublbl">販売者の種類</div>${kinds(draft.kind)}
+      <div style="margin-top:22px">
+        <label class="fl" style="background:var(--sand)"><span>販売者名</span><input value="${esc(draft.name)}" disabled></label>
+        <div class="lock"><svg class="i"><use href="#lock"/></svg>販売者として登録済みの名前です。</div>
+      </div>
+      <div style="margin-top:16px">
+        ${draft.kind === "BUSINESS" ? field("rep", draft.rep, "運営責任者") : ""}
+        ${field("addr", draft.addr, "所在地")}
+        ${field("tel", draft.tel, "電話番号")}
+        ${field("mail", draft.mail, "メールアドレス")}
+      </div>
+      <button class="btn pri wide" style="margin-top:22px" data-first-save>保存して公開する</button>
+    </div>`;
+}
+
+function previewHtml(flash) {
+  const v = (key) => draft[key] ? `<dd class="${flash === key ? "hl" : ""}">${esc(draft[key])}</dd>` : `<dd class="ph">未入力</dd>`;
+  return `<div class="pv"><div class="pvbody"><h3>特定商取引法に基づく表記</h3><dl>
+      <dt>販売事業者</dt><dd>${esc(draft.name)}</dd>
+      ${draft.kind === "BUSINESS" ? `<dt>運営責任者</dt>${v("rep")}` : ""}
+      <dt>所在地</dt>${v("addr")}
+      <dt>電話番号</dt>${v("tel")}
+      <dt>メールアドレス</dt>${v("mail")}
+    </dl></div><div class="pvfoot">料金・キャンセル条件・お支払い方法は、体験ごとに自動で載ります。</div></div>`;
+}
+
+function sampleHtml() {
+  return `<h1 class="h1" style="font-size:24px">販売者表示</h1>
+    <p class="lead">入力した内容は、そのまま体験ページの「特定商取引法に基づく表記」に公開されます。</p>
+    <div class="rows" style="margin-top:14px">
+      <div class="row"><div class="rh"><div class="t"><div class="lbl">所在地</div><div class="val">神奈川県鎌倉市雪ノ下0-0-0\nみどりビル 2F</div></div><button class="act">編集</button></div></div>
+      <div class="row"><div class="rh"><div class="t"><div class="lbl">メールアドレス</div><div class="val">hello@midoridani.example</div></div><button class="act">編集</button></div></div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;margin-top:16px"><button class="btn pri">保存して公開する</button><span class="si" style="height:auto">カレンダー</span><span class="si on" style="height:auto;padding:6px 10px">設定</span></div>`;
+}
+
+function render(flash) {
+  const first = state === "first";
+  document.querySelectorAll("[data-rows]").forEach((el) => {
+    el.hidden = first;
+    el.innerHTML = ["kind", "name", "rep", "addr", "tel", "mail"].map(rowHtml).join("");
+  });
+  document.querySelectorAll("[data-first]").forEach((el) => { el.hidden = !first; el.innerHTML = first ? firstFormHtml() : ""; });
+  document.querySelectorAll("[data-preview]").forEach((el) => { el.innerHTML = previewHtml(flash); });
+  document.querySelectorAll(".sample").forEach((el) => { el.innerHTML = sampleHtml(); });
+}
+
+function toast(text) {
+  document.querySelectorAll("[data-toast]").forEach((el) => {
+    el.querySelector("span").textContent = text;
+    el.classList.add("show");
+    setTimeout(() => el.classList.remove("show"), 1800);
+  });
+}
+
+document.addEventListener("click", (event) => {
+  const t = event.target.closest("button, a");
+  if (!t) return;
+  if (t.matches("a")) { event.preventDefault(); return; }
+  if (t.closest(".sample")) return;
+  if (t.dataset.type) {
+    document.body.className = `type-${t.dataset.type}`;
+    document.querySelectorAll(".mockbar [data-type]").forEach((b) => b.setAttribute("aria-pressed", String(b === t)));
+    return;
+  }
+  if (t.dataset.state) return setState(t.dataset.state);
+  if (t.dataset.edit) { editing = t.dataset.edit; draft = { ...saved }; return render(); }
+  if (t.hasAttribute("data-cancel")) { editing = null; draft = { ...saved }; if (state === "unknown") state = "saved"; return render(); }
+  if (t.dataset.kind) { draft.kind = t.dataset.kind; return render(); }
+  if (t.hasAttribute("data-save")) {
+    if (draft.kind === "BUSINESS" && !draft.rep) return render();
+    const changed = editing; saved = { ...draft }; editing = null; state = "saved"; syncBar("saved");
+    render(changed); toast("保存しました。体験ページに反映されました"); return;
+  }
+  if (t.hasAttribute("data-first-save")) {
+    if (!draft.addr || !draft.tel || !draft.mail || (draft.kind === "BUSINESS" && !draft.rep)) {
+      document.querySelectorAll("[data-first] .fl").forEach((fl) => {
+        const k = fl.querySelector("[data-k]")?.dataset.k;
+        if (k && !draft[k]) fl.classList.add("bad");
+      });
+      return;
+    }
+    saved = { ...draft }; state = "saved"; syncBar("saved"); render(); toast("公開しました"); return;
+  }
+});
+document.addEventListener("input", (event) => {
+  const k = event.target.dataset?.k;
+  if (!k) return;
+  draft[k] = event.target.value;
+  event.target.closest(".fl")?.classList.remove("bad");
+  document.querySelectorAll("[data-preview]").forEach((el) => { el.innerHTML = previewHtml(k); });
+});
+
+function syncBar(name) {
+  document.querySelectorAll(".mockbar [data-state]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.state === name)));
+  document.querySelectorAll(".caption").forEach((c) => { c.hidden = c.dataset.for !== name; });
+}
+function setState(name) {
+  syncBar(name);
+  document.getElementById("desktop").hidden = name === "phone" || name === "spec";
+  document.getElementById("phone").hidden = name !== "phone";
+  document.getElementById("spec").hidden = name !== "spec";
+  if (name === "first") { state = "first"; editing = null; draft = { ...EMPTY }; }
+  else if (name === "unknown") { state = "unknown"; saved = { ...SAVED }; editing = "addr"; draft = { ...saved, addr: "神奈川県鎌倉市雪ノ下0-0-0\nみどりビル 3F" }; }
+  else { state = "saved"; editing = null; saved = { ...SAVED }; draft = { ...saved }; }
+  render();
+}
+setState("saved");
+</script>
+</body>
+</html>
