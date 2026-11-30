@@ -53,7 +53,8 @@ start -e SITE_INDEXING=allow -e HOST_CONSOLE_ENABLED=true -e EXPERIENCE_HOST_NIH
   -e BOOKINGS_ENABLED=false
 check /host "Start with your NIHO account"
 check /host 'href="/host/start"'
-check /booking/terms "travel-booking-2026-11-30-v1"
+check /booking/terms "travel-booking-2026-11-30-v2"
+check /ja/booking/terms "travel-booking-2026-11-30-v2"
 check /seller/niho-support "Panasonic Holdings Corporation"
 check /robots.txt "Disallow: /"
 check /experiences/home-cooked-dinner-with-locals/book "Online booking is paused for now"
