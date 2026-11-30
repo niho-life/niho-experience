@@ -50,6 +50,15 @@ describe("NIHO Login ID token", () => {
     expect(verifyNihoIdentityToken({ ...proof, token: token(claims), profileRequested: false })).toBeNull();
   });
 
+  it("keeps a truncated profile name valid for the session store", () => {
+    const profile = verifyNihoIdentityToken({
+      ...proof,
+      token: token({ ...payload, name: `${"x".repeat(79)} y` }),
+      profileRequested: true,
+    });
+    expect(profile?.profile?.displayName).toBe("x".repeat(79));
+  });
+
   it("rejects claims outside the fixed contract and drops malformed optional profile values", () => {
     expect(verifyNihoIdentityToken({ ...proof, token: token({ ...payload, email: "person@example.test" }) })).toBeNull();
     const profile = verifyNihoIdentityToken({

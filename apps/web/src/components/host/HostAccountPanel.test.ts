@@ -17,14 +17,7 @@ describe("account surface", () => {
       { displayName: "Aki Mori", iconUrl: "https://images.example.test/aki.png" },
       { email: "private@example.test" },
     ) as ComponentProps<typeof AccountPanel>["session"];
-    const html = renderToStaticMarkup(createElement(AccountPanel, {
-      session,
-      niho: {
-        providerId: "provider.synthetic",
-        status: { linkedAtUtc: "2026-11-01T00:00:00.000Z", lastLoginAtUtc: null, linkedVia: "SETTINGS" },
-        outcome: null,
-      },
-    }));
+    const html = renderToStaticMarkup(createElement(AccountPanel, { session }));
 
     expect(html).toContain("Aki Mori");
     expect(html).toContain('referrerPolicy="no-referrer"');

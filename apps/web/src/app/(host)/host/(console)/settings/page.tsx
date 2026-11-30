@@ -21,7 +21,6 @@ import { NOTIFICATION_ADDRESS_TEXT, previewNotificationAddress } from "@/host/no
 import { loadNotificationAddress } from "@/host/notification-address-server";
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
-import { nihoAccount } from "@/lib/host/niho-account-row-server";
 import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
 import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSectionOrNull } from "@/lib/host/settings-navigation";
 import type { HostSession } from "@/lib/host/session";
@@ -43,7 +42,7 @@ function connectStep(value: string | string[] | undefined): "return" | "refresh"
  * 設定 for a product operator (#194, docs/product-operators.md): no provider settings, only where this site's emails go
  * (the OTA bookings of their products come to them) and the account. Only while this site emails hosts.
  */
-async function OperatorSettings({ providerId, session, niho }: { providerId: string; session: HostSession; niho: Awaited<ReturnType<typeof nihoAccount>> }) {
+async function OperatorSettings({ providerId, session }: { providerId: string; session: HostSession }) {
   const load = await loadNotificationAddress(providerId);
   return (
     <HostPageBody>
@@ -61,7 +60,7 @@ async function OperatorSettings({ providerId, session, niho }: { providerId: str
         </FieldRow>
       </FieldSection>
       <div className="mt-3.5">
-        <AccountPanel session={session} niho={niho} />
+        <AccountPanel session={session} />
       </div>
     </HostPageBody>
   );
@@ -95,7 +94,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   if (!provider) {
     // A product operator (#194): their own address for this site's emails, while it sends them.
     const calendar = config.hostMailEnabled ? await resolveCalendarContext(query) : null;
-    if (calendar?.choice?.kind === "OPERATOR") return <OperatorSettings providerId={calendar.choice.id} session={session} niho={await nihoAccount(session, null, query)} />;
+    if (calendar?.choice?.kind === "OPERATOR") return <OperatorSettings providerId={calendar.choice.id} session={session} />;
     return <HostRegisterPrompt title="設定" providerNotFound={context.providerNotFound} />;
   }
   // Stripe's way back belongs to the provider it names, never to the one shown in its place.

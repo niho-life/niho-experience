@@ -219,7 +219,7 @@ const isString = (value: unknown, max = 8192): value is string => typeof value =
 const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value) && value > 0;
 
 export function cleanDisplayName(value: unknown): string {
-  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, DISPLAY_NAME_MAX) : "";
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim().slice(0, DISPLAY_NAME_MAX).trim() : "";
 }
 
 /** Only plain https image URLs are kept; anything else falls back to the initial. */

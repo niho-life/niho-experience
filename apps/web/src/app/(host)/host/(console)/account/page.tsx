@@ -10,7 +10,6 @@ import { NOTIFICATION_ADDRESS_TEXT, previewNotificationAddress, type HostNotific
 import { loadNotificationAddress } from "@/host/notification-address-server";
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
-import { nihoAccount } from "@/lib/host/niho-account-row-server";
 import { isHostMock } from "@/lib/host/server";
 
 export const metadata: Metadata = { title: "アカウント" };
@@ -24,7 +23,7 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
   const query = await searchParams;
   const context = await hostPageContext(query);
   if (!context) return null;
-  const { session, provider, providers, providerNotFound } = context;
+  const { session, providers, providerNotFound } = context;
 
   // The address belongs to the account. Use a stable authorized host for actions regardless of the current host.
   const addressHost = providers.find((item) => item.memberRole === "OWNER");
@@ -50,7 +49,7 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
       <PageHead title="アカウント" />
       {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できるアカウント情報を表示しています。</p> : null}
       <div className="grid gap-3.5">
-        <AccountPanel plain session={session} niho={await nihoAccount(session, provider?.id ?? null, query)} />
+        <AccountPanel plain session={session} />
 
         {(addressProviderId && address) || (config.hostPwaEnabled && config.hostPushEnabled) ? (
           <FieldSection plain id="account-notification" title="通知">

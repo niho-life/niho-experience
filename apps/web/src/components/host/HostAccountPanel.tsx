@@ -1,15 +1,13 @@
 import { config } from "@/lib/config";
-import type { NihoAccountRowData } from "@/lib/host/niho-account-row-server";
 import type { HostSession } from "@/lib/host/session";
 import { consoleButtonClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
-import { HostNihoAccountRow } from "./HostNihoAccountRow";
 import { AccountAvatar } from "./ui";
 
 /**
  * The person's NIHO account, shown once. Experience email and binding details stay out of this surface.
  */
-export function AccountPanel({ session, niho = null, plain = false }: { session: Pick<HostSession, "displayName" | "iconUrl">; niho?: NihoAccountRowData | null; plain?: boolean }) {
+export function AccountPanel({ session, plain = false }: { session: Pick<HostSession, "displayName" | "iconUrl">; plain?: boolean }) {
   const account = { displayName: session.displayName, iconUrl: session.iconUrl };
   return (
     <div className={plain ? "grid gap-3.5" : "grid gap-3.5 border-t border-line py-4 md:py-5"}>
@@ -21,7 +19,6 @@ export function AccountPanel({ session, niho = null, plain = false }: { session:
           NIHO アカウントを管理
         </a>
       </div>
-      {niho ? <HostNihoAccountRow providerId={niho.providerId} status={niho.status} outcome={niho.outcome} /> : null}
     </div>
   );
 }
