@@ -165,16 +165,16 @@ describe("日本語の画面の書体（NIHO Sans）", () => {
     expect(`"NunitoVariable",${squash(NIHO_SANS_FAMILY)}`).toBe(ja);
     const roleVariables = NIHO_SANS_ROLE_VARIABLES.replace(/\s+/g, "");
     const standaloneRoles = {
-      display: ["clamp(2.125rem,7vw,4.875rem)", "1.1", "600"],
-      title: ["1.75rem", "1.25", "600"],
-      section: ["1.375rem", "1.3", "600"],
-      heading: ["1.125rem", "1.3", "600"],
+      display: ["clamp(2.125rem,7vw,4.875rem)", "1.1", "700"],
+      title: ["1.75rem", "1.25", "700"],
+      section: ["1.375rem", "1.3", "700"],
+      heading: ["1.125rem", "1.3", "700"],
       body: ["1rem", "1.5", "300"],
-      label: ["1rem", "1.25", "400"],
-      action: ["1rem", "1.25", "400"],
-      "action-sm": ["0.875rem", "1.3", "400"],
+      label: ["1rem", "1.25", "600"],
+      action: ["1rem", "1.25", "600"],
+      "action-sm": ["0.875rem", "1.3", "600"],
       meta: ["0.875rem", "1.43", "300"],
-      nav: ["0.875rem", "1.3", "400"],
+      nav: ["0.875rem", "1.3", "600"],
       caption: ["0.75rem", "1.33", "300"],
     } as const;
     for (const [name, [size, lineHeight, weight]] of Object.entries(standaloneRoles)) {
@@ -182,7 +182,7 @@ describe("日本語の画面の書体（NIHO Sans）", () => {
       expect(declaration(roleVariables, `--text-${name}--line-height`), name).toBe(lineHeight);
       expect(declaration(roleVariables, `--text-${name}--font-weight`), name).toBe(weight);
     }
-    expect(declaration(roleVariables, "--font-weight-strong")).toBe("600");
+    expect(declaration(roleVariables, "--font-weight-strong")).toBe("700");
     for (const path of ["../app/(host)/host/auth/invite/route.ts", "../app/(host)/host/auth/open/route.ts", "../app/(host)/host/auth/team-invite/route.ts", "./host/service-worker.ts"]) {
       const source = read(path);
       expect(source, path).toContain("${NIHO_SANS_FONT_FACES}");
@@ -243,8 +243,8 @@ describe("日本語の画面の書体（NIHO Sans）", () => {
 
     const japanese = block('html[lang="ja"] {');
     const english = block('html[lang="ja"] .nexp-v1:lang(en) {');
-    const jaWeights = { display: 600, title: 600, section: 600, heading: 600, body: 300, label: 400, action: 400, "action-sm": 400, meta: 300, nav: 400, caption: 300, strong: 600 };
-    const enWeights = { display: 700, title: 700, section: 700, heading: 700, body: 400, label: 700, action: 800, "action-sm": 800, meta: 400, nav: 700, caption: 400, strong: 800 };
+    const jaWeights = { display: 700, title: 700, section: 700, heading: 700, body: 300, label: 600, action: 600, "action-sm": 600, meta: 300, nav: 600, caption: 300, strong: 700 };
+    const enWeights = { display: 400, title: 400, section: 400, heading: 400, body: 400, label: 700, action: 800, "action-sm": 800, meta: 400, nav: 700, caption: 400, strong: 800 };
     for (const [name, weight] of Object.entries(jaWeights)) expect(declaration(japanese, `--weight-${name}`), `ja ${name}`).toBe(String(weight));
     for (const [name, weight] of Object.entries(enWeights)) expect(declaration(english, `--weight-${name}`), `en ${name}`).toBe(String(weight));
   });

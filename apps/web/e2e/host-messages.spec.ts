@@ -78,7 +78,7 @@ test("一覧は状態を先に示し、見出しの影はやりとりがスク�
   await expect(header).toHaveCSS("box-shadow", "none");
 
   const bubbles = messages(conversation).locator("p[lang]");
-  await expect(bubbles.nth(0)).toHaveCSS("background-color", "rgb(28, 28, 26)");
+  await expect(bubbles.nth(0)).toHaveCSS("background-color", "rgb(34, 34, 34)");
   await expect(bubbles.nth(1)).toHaveCSS("background-color", "rgb(245, 245, 242)");
 });
 

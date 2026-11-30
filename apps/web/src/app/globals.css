@@ -124,10 +124,10 @@
 
 @layer base {
   :root {
-    --weight-display: 700;
-    --weight-title: 700;
-    --weight-section: 700;
-    --weight-heading: 700;
+    --weight-display: 400;
+    --weight-title: 400;
+    --weight-section: 400;
+    --weight-heading: 400;
     --weight-body: 400;
     --weight-label: 700;
     --weight-action: 800;
@@ -141,18 +141,18 @@
     --hand-accent-size: 1.625rem;
   }
   html[lang="ja"] {
-    --weight-display: 600;
-    --weight-title: 600;
-    --weight-section: 600;
-    --weight-heading: 600;
+    --weight-display: 700;
+    --weight-title: 700;
+    --weight-section: 700;
+    --weight-heading: 700;
     --weight-body: 300;
-    --weight-label: 400;
-    --weight-action: 400;
-    --weight-action-sm: 400;
+    --weight-label: 600;
+    --weight-action: 600;
+    --weight-action-sm: 600;
     --weight-meta: 300;
-    --weight-nav: 400;
+    --weight-nav: 600;
     --weight-caption: 300;
-    --weight-strong: 600;
+    --weight-strong: 700;
     line-break: strict;
   }
   /* 本文も見出しも NIHO Sans。公開サイトの部品が独自のトークンを持つ .nexp-v1 にも設定する。 */
@@ -166,18 +166,18 @@
     --font-weight-bold: 600;
     --font-weight-extrabold: 600;
     --font-weight-black: 700;
-    --weight-display: 600;
-    --weight-title: 600;
-    --weight-section: 600;
-    --weight-heading: 600;
+    --weight-display: 700;
+    --weight-title: 700;
+    --weight-section: 700;
+    --weight-heading: 700;
     --weight-body: 300;
-    --weight-label: 400;
-    --weight-action: 400;
-    --weight-action-sm: 400;
+    --weight-label: 600;
+    --weight-action: 600;
+    --weight-action-sm: 600;
     --weight-meta: 300;
-    --weight-nav: 400;
+    --weight-nav: 600;
     --weight-caption: 300;
-    --weight-strong: 600;
+    --weight-strong: 700;
     font-synthesis-weight: none;
   }
   /*
@@ -192,10 +192,10 @@
     --font-weight-bold: 700;
     --font-weight-extrabold: 800;
     --font-weight-black: 900;
-    --weight-display: 700;
-    --weight-title: 700;
-    --weight-section: 700;
-    --weight-heading: 700;
+    --weight-display: 400;
+    --weight-title: 400;
+    --weight-section: 400;
+    --weight-heading: 400;
     --weight-body: 400;
     --weight-label: 700;
     --weight-action: 800;
@@ -275,14 +275,12 @@
   }
 }
 
-/* 見出しの意味上の既定値。文字スタイルの utility は utilities 層で上書きする。 */
-@layer base {
-  html[lang="ja"] :is(h1, h2, h3):not(:lang(en)) {
-    font-weight: var(--weight-title);
-  }
-  html[lang="ja"] :is(h1, h2, h3).font-semibold:not(:lang(en)) {
-    font-weight: var(--weight-label);
-  }
+/* 意味上の見出しはW6にし、小見出しだけ font-semibold でW4にする。 */
+html[lang="ja"] :is(h1, h2, h3):not(:lang(en)) {
+  font-weight: var(--weight-title);
+}
+html[lang="ja"] :is(h1, h2, h3).font-semibold:not(:lang(en)) {
+  font-weight: var(--weight-label);
 }
 html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {
   font-weight: var(--weight-experience-title);
