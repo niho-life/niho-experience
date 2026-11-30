@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import { HostLoginLink } from "@/components/host/HostAppWindow";
 import { hostButtonClass, HOST_HEADING } from "@/components/host/host-ui";
-import { HOST_EMAIL_SIGN_IN_PATH, HOST_INTRO_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, LOGIN_ERROR_REASONS, hostInvitationLoginPath, hostPreparationLoginPath, invitationIdOrNull, preparationCaseIdOrNull, withQuery, type LoginErrorReason } from "@/lib/host/routes";
+import { HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, LOGIN_ERROR_REASONS, hostInvitationLoginPath, hostPreparationLoginPath, invitationIdOrNull, preparationCaseIdOrNull, withQuery, type LoginErrorReason } from "@/lib/host/routes";
 import { config } from "@/lib/config";
-import { requireHostConsole } from "@/lib/host/server";
+import { readHostSession, requireHostConsole } from "@/lib/host/server";
 
 export const metadata: Metadata = { title: "ログインできませんでした" };
 
@@ -56,6 +56,11 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
   requireHostConsole();
   const { reason, preparationCaseId: rawPreparationCaseId, invitationId: rawInvitationId } = await searchParams;
   const known = LOGIN_ERROR_REASONS.find((candidate) => candidate === reason) ?? "unavailable";
+  let hasCurrentAccount = false;
+  if (config.hostAccountsEnabled && config.hostNihoLoginEnabled) {
+    try { hasCurrentAccount = (await readHostSession()) !== null; }
+    catch { /* The error page still renders if the account store is unavailable. */ }
+  }
   // Experience host accounts (ADR 0003): a sign-in that failed for any other reason is told as the store's outage.
   // With the NIHO account login the reasons are NIHO's own (below); with the emailed link only the link's reason is told.
   const message = config.hostAccountsEnabled && !config.hostNihoLoginEnabled && known !== "link" ? "ログインできませんでした。時間をおいてもう一度お試しください。" : MESSAGES[known];
@@ -110,6 +115,7 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
           {/* 「ホストとして登録」 (#708): with the flag, the NIHO account that came back is taken on to register. */}
           {config.hostSelfRegistrationEnabled ? <HostLoginLink href={HOST_REGISTER_LOGIN_PATH} className={hostButtonClass("primary")}>ホストとして登録</HostLoginLink> : null}
           <HostLoginLink href={withQuery(loginHref, { switch: switchAccount })} className={hostButtonClass(config.hostSelfRegistrationEnabled ? "secondary" : "primary")}>別の方法でやり直す</HostLoginLink>
+          {hasCurrentAccount ? <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>現在のアカウントで続ける</a> : null}
           <a href={SUPPORT_HREF} className="text-[0.875rem] font-bold text-ink-soft underline underline-offset-4 hover:text-ink">運営に問い合わせる</a>
         </div>
       </main>
@@ -122,6 +128,7 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
       {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. */}
       <div className="mt-8 flex flex-wrap gap-3">
         <HostLoginLink href={retryHref} className={hostButtonClass("primary")}>{known === "link" ? "新しいリンクを送る" : "もう一度ログイン"}</HostLoginLink>
+        {hasCurrentAccount ? <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>現在のアカウントで続ける</a> : null}
         <a href={HOST_INTRO_PATH} className={hostButtonClass("secondary")}>体験の提供について</a>
       </div>
     </main>

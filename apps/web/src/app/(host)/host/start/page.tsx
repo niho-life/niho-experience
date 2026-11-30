@@ -6,9 +6,9 @@ import { HostSelfRegistrationForm } from "@/components/host/HostSelfRegistration
 import { HOST_HEADING } from "@/components/host/host-ui";
 import { config } from "@/lib/config";
 import { HOST_TERMS_VERSION } from "@/lib/host/host-terms";
-import { HOST_REGISTER_LOGIN_PATH } from "@/lib/host/routes";
+import { HOST_HOME_PATH, HOST_REGISTER_LOGIN_PATH } from "@/lib/host/routes";
 import { readRegistrationSource } from "@/lib/host/self-registration-server";
-import { requireHostConsole } from "@/lib/host/server";
+import { readHostSession, requireHostConsole } from "@/lib/host/server";
 import { ACCOUNT_SESSION_COOKIE, REGISTRATION_COOKIE } from "@/lib/host/session";
 
 export const metadata: Metadata = { title: "ホストとして登録", robots: { index: false, follow: false } };
@@ -38,6 +38,11 @@ export default async function HostStartPage() {
   const jar = await cookies();
   const source = await readRegistrationSource({ registration: jar.get(REGISTRATION_COOKIE)?.value, session: jar.get(ACCOUNT_SESSION_COOKIE)?.value });
   if (!source) redirect(HOST_REGISTER_LOGIN_PATH);
+  let hasCurrentAccount = false;
+  if (source.kind === "niho") {
+    try { hasCurrentAccount = (await readHostSession()) !== null; }
+    catch { /* Registration stays available if the previous session cannot be read. */ }
+  }
   return (
     <div className="flex min-h-dvh flex-col bg-sand">
       <HostEntranceHeader />
@@ -62,6 +67,11 @@ export default async function HostStartPage() {
               termsVersion={HOST_TERMS_VERSION}
             />
           </div>
+          {hasCurrentAccount ? (
+            <p className="mt-4 text-center text-[0.8125rem] text-ink-soft">
+              <a href={HOST_HOME_PATH} className="font-bold text-moss underline underline-offset-4">登録を中断して現在のアカウントに戻る</a>
+            </p>
+          ) : null}
         </div>
       </main>
     </div>
