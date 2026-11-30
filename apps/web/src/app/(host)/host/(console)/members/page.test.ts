@@ -39,7 +39,7 @@ describe("host members page", () => {
     state.sessionKind = "experience";
     state.hostTeamEnabled = true;
     const tree = elements(await HostMembersPage({ searchParams: Promise.resolve({ providerId: "provider-one" }) }));
-    expect(tree.find((element) => element.type === HostOperatingTeamPanel)?.props).toMatchObject({ providerId: "provider-one", role: "OWNER", mode: "native" });
+    expect(tree.find((element) => element.type === HostOperatingTeamPanel)?.props).toMatchObject({ providerId: "provider-one", providerName: "Synthetic provider", role: "OWNER", mode: "native" });
     expect(tree.find((element) => element.type === HostSubHeader)?.props).toMatchObject({ backHref: "/host/settings?providerId=provider-one", backLabel: "設定" });
   });
 

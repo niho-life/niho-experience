@@ -1,0 +1,954 @@
+<!doctype html>
+<!--
+  ホスト画面：メンバーとメッセージを「線で区切らない」見た目にする v1（モック・2026-11-30）
+  オーナーの依頼：/host/members と /host/messages の線によるセクション分けをやめ、Airbnb のように
+  シンプル・スタイリッシュ・直感的にする。参考は Airbnb のホスト向けメッセージ（アーカイブの会話、2026-11-30 に画面を確認）。
+  Airbnb から採ったもの（写さず NIHO の色・文字へ置き換え）:
+    - 区切りは線ではなく余白と「面」（角丸の薄い灰色）で作る。線は列の境目の薄い 1 本だけ。
+    - 一覧の選択は端まで伸びる帯でなく、内側に余白を持つ角丸の面。
+    - 見出しの横の操作は丸いボタン。吹き出しは無彩色（相手は薄い灰、自分は墨色）。色は状態の印だけに使う。
+  名前・メール・体験・会話はすべて合成。左メニューは #814 の案A（採用済み）にそろえ、線と区切り線を外した。
+  作っていないもの: API・保存・実翻訳（英語は固定文）・招待メール（招待の flag を開けた後の「招待中」）・
+    相手が見つからないとき・読込中と失敗・スマホのダイアログ・左メニューの遷移・英語サイト（ホスト画面は日本語だけ）。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ホスト画面：メンバーとメッセージを線で区切らない v1（モック）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --canvas:#fff; --surface:#f5f5f2; --surface-2:#ececE8; --ink:#1c1c1a; --ink-soft:#4b4b47; --muted:#6f6f6a;
+  --hair:#ededea; --line-old:#e3e3de; --line-strong:#cfcfca; --moss:#355e1f; --leaf-pale:#eef5e3;
+  --danger:#b3261e;
+  --sh-card:0 0 0 1px rgb(0 0 0 / .035),0 2px 6px rgb(0 0 0 / .04),0 10px 28px rgb(0 0 0 / .07);
+  --sh-pop:0 0 0 1px rgb(0 0 0 / .04),0 16px 48px rgb(0 0 0 / .18);
+  --sans:"Nunito","Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none !important}
+body{font-family:var(--sans);color:var(--ink);background:#e7e7e3;font-size:15px;line-height:1.6;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+input,textarea{font:inherit;color:inherit}
+svg.i{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- mock chrome (not part of the product) ---------- */
+.mockbar{position:sticky;top:0;z-index:300;display:flex;align-items:center;gap:8px;padding:10px 16px;background:#1c1c1a;color:#fff;overflow-x:auto}
+.mockbar strong{font-size:13px;font-weight:700;margin-right:6px;white-space:nowrap}
+.mockbar .grp{display:flex;align-items:center;gap:6px;padding:0 12px 0 0;margin-right:4px;border-right:1px solid #3a3a37}
+.mockbar .grp:last-child{border-right:0}
+.mockbar .grp>span{font-size:12px;color:#a9a9a3;white-space:nowrap;margin-right:2px}
+.mockbar button{padding:6px 12px;border:1px solid #4a4a46;border-radius:999px;font-size:13px;color:#d6d6d1;white-space:nowrap}
+.mockbar button[aria-pressed="true"]{background:#fff;color:#1c1c1a;border-color:#fff}
+.stage{padding:20px 20px 48px;overflow:hidden}
+.screen{scroll-margin-top:80px}
+.caption{max-width:1440px;margin:0 auto 14px;font-size:13.5px;color:var(--ink-soft)}
+.caption b{color:var(--ink)}
+.caption ol{margin:6px 0 0 1.3em}
+.caption .states{display:inline-flex;gap:6px;margin-left:6px;vertical-align:middle}
+.caption .states button{padding:2px 10px;border-radius:999px;border:1px solid var(--line-strong);font-size:12.5px;font-weight:700;background:#fff}
+.caption .states button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+/* ---------- desktop window ---------- */
+.win{position:relative;width:1440px;height:860px;background:#fff;border-radius:14px;box-shadow:0 24px 70px rgb(0 0 0 / .16);overflow:hidden;display:flex;flex-direction:column}
+.urlbar{flex:none;height:38px;display:flex;align-items:center;gap:7px;padding:0 14px;background:#f1f1ee;border-bottom:1px solid #e6e6e2}
+.urlbar i{width:11px;height:11px;border-radius:50%;background:#d8d8d3}
+.urlbar span{margin-left:14px;padding:3px 14px;border-radius:8px;background:#fff;font-size:12px;color:var(--muted)}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:240px minmax(0,1fr)}
+
+/* ---------- faces ---------- */
+.face{display:grid;place-items:center;flex:none;border-radius:50%;font-weight:800;line-height:1}
+.f-me{background:linear-gradient(140deg,#dcc6a6,#9a7a57);color:#fff}
+.f-a{background:#e9e2f4;color:#56418a}
+.f-b{background:#dfeee0;color:#2f6a3a}
+.f-c{background:#f6e4d4;color:#8a4a1f}
+.f-d{background:#dde8f3;color:#2c5680}
+.f-e{background:#f3e0e7;color:#8a3456}
+.f-n{background:var(--leaf-pale);color:var(--moss)}
+.img-a{background:linear-gradient(135deg,#f5d29a,#d9774e)}
+.img-b{background:linear-gradient(135deg,#a6d8ea,#3c7fa8)}
+
+/* ---------- sidebar ---------- */
+.sb{display:flex;flex-direction:column;min-height:0;padding:20px 14px 16px}
+.brand{display:flex;align-items:baseline;gap:6px;padding:4px 10px 18px;font-weight:800;font-size:17px;letter-spacing:-.01em}
+.brand small{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--surface);color:var(--ink-soft)}
+.hostsw{display:flex;align-items:center;gap:10px;width:100%;margin-bottom:14px;padding:8px 10px;border-radius:12px;font-weight:700;font-size:13.5px}
+.hostsw .face{width:28px;height:28px;font-size:13px}
+.hostsw span:nth-child(2){flex:1}
+.sb.new .hostsw{background:var(--surface)}
+.sb.old .hostsw{border:1px solid var(--line-old)}
+.nav{display:flex;flex-direction:column;gap:2px}
+.si{display:flex;align-items:center;gap:11px;height:42px;padding:0 12px;border-radius:12px;font-weight:700;font-size:14.5px;color:var(--ink-soft);width:100%}
+.si:hover{background:#f8f8f6;color:var(--ink)}
+.si.on{background:var(--surface);color:var(--ink)}
+.si .cnt{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--ink);color:#fff;font-size:11.5px;font-weight:800;display:grid;place-items:center}
+.sb.new .gap{height:16px}
+.sb.old{border-right:1px solid var(--line-old)}
+.sb.old .sep{height:1px;background:var(--line-old);margin:8px 10px}
+.sbfoot{margin-top:auto}
+.mebtn{display:flex;align-items:center;gap:10px;width:100%;margin-top:6px;padding:10px 12px;border-radius:12px}
+.mebtn:hover{background:#f8f8f6}
+.mebtn .face{width:32px;height:32px;font-size:13px}
+.mebtn .nm{flex:1;min-width:0;font-size:13px;font-weight:700;line-height:1.3}
+.mebtn .nm small{display:block;font-size:12px;font-weight:600;color:var(--muted)}
+.sb.old .mebtn{border-top:1px solid var(--line-old);border-radius:0;padding-top:12px}
+
+/* ---------- shared controls ---------- */
+.mainwrap{position:relative;min-height:0;display:flex;flex-direction:column}
+.main{flex:1;min-height:0;overflow:auto;padding:52px 72px 72px}
+.inner{max-width:1000px;margin:0 auto}
+.h1{font-size:32px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.lead{margin-top:8px;color:var(--ink-soft);font-size:15.5px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:48px;padding:0 22px;border-radius:12px;font-weight:800;font-size:15px;white-space:nowrap;transition:transform .1s,background .15s}
+.btn:active{transform:scale(.98)}
+.btn.pri{background:var(--ink);color:#fff}
+.btn.pri:hover{background:#000}
+.btn.pri:disabled{background:#dcdcd7;cursor:default;transform:none}
+.btn.line{box-shadow:inset 0 0 0 1px var(--ink)}
+.btn.line:hover{background:#f8f8f6}
+.btn.wide{width:100%}
+.circ{display:grid;place-items:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--surface);color:var(--ink)}
+.circ:hover{background:var(--surface-2)}
+.ulink{font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.tag{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:var(--surface);font-size:12px;font-weight:800;color:var(--ink-soft);white-space:nowrap}
+.toast{position:absolute;left:50%;bottom:28px;z-index:150;transform:translate(-50%,8px);padding:12px 18px;border-radius:12px;background:var(--ink);color:#fff;font-weight:700;font-size:14px;opacity:0;transition:opacity .2s,transform .2s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+.tg{position:relative;flex:none;width:44px;height:26px;border-radius:999px;background:var(--line-strong);transition:background .15s}
+.tg::after{content:"";position:absolute;top:3px;left:3px;width:20px;height:20px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgb(0 0 0 / .2);transition:left .15s}
+.tg[aria-checked="true"]{background:var(--ink)}
+.tg[aria-checked="true"]::after{left:21px}
+
+/* ---------- members (new) ---------- */
+.phead{display:flex;align-items:flex-end;justify-content:space-between;gap:24px}
+.people{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px;margin-top:40px}
+.pcard{position:relative;display:flex;flex-direction:column;min-height:232px;padding:26px 24px 22px;border-radius:22px;background:#fff;box-shadow:var(--sh-card)}
+.pcard .face{width:76px;height:76px;font-size:30px;margin-bottom:18px}
+.pcard .nm{display:flex;align-items:center;gap:8px;font-size:18px;font-weight:800;line-height:1.3}
+.pcard .em{font-size:14px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pcard .role{margin-top:auto;padding-top:18px;font-size:14px;color:var(--muted)}
+.pcard .role b{color:var(--ink);font-weight:800}
+.pcard .more{position:absolute;top:18px;right:18px}
+.menu{position:absolute;top:60px;right:18px;z-index:20;min-width:210px;padding:8px;border-radius:16px;background:#fff;box-shadow:var(--sh-pop)}
+.mi{display:flex;width:100%;padding:11px 12px;border-radius:10px;font-weight:700;font-size:14.5px}
+.mi:hover{background:var(--surface)}
+.mi.danger{color:var(--danger)}
+.addcard{display:flex;flex-direction:column;justify-content:center;gap:4px;min-height:232px;padding:26px 24px;border-radius:22px;background:var(--surface);transition:background .15s}
+.addcard:hover{background:var(--surface-2)}
+.addcard .plus{display:grid;place-items:center;width:52px;height:52px;border-radius:50%;background:#fff;box-shadow:var(--sh-card);margin-bottom:14px}
+.addcard .plus svg{width:22px;height:22px}
+.addcard b{font-size:17px;font-weight:800}
+.addcard small{font-size:14px;color:var(--muted);line-height:1.55}
+.aside-note{display:flex;align-items:center;gap:14px;margin-top:44px;font-size:14px;color:var(--muted)}
+
+/* dialog */
+.scrim{position:absolute;inset:0;z-index:200;display:grid;place-items:center;background:rgb(0 0 0 / .42);opacity:0;pointer-events:none;transition:opacity .2s}
+.scrim.open{opacity:1;pointer-events:auto}
+.dlg{width:560px;max-width:calc(100% - 48px);border-radius:26px;background:#fff;box-shadow:var(--sh-pop);transform:translateY(18px);transition:transform .25s}
+.scrim.open .dlg{transform:none}
+.dlg.sm{width:440px}
+.dlg-h{display:grid;grid-template-columns:36px 1fr 36px;align-items:center;padding:18px 20px 0}
+.dlg-h b{text-align:center;font-size:16px;font-weight:800}
+.dlg-b{padding:22px 32px 6px}
+.dlg-b h3{font-size:22px;font-weight:800;line-height:1.35;letter-spacing:-.01em}
+.dlg-b p.sub{margin-top:6px;color:var(--ink-soft);font-size:14.5px}
+.dlg-f{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:22px 32px 28px}
+.dlg-f.end{justify-content:flex-end}
+.field{position:relative;margin-top:22px}
+.field input{width:100%;height:62px;padding:24px 16px 6px;border:1px solid #b9b9b4;border-radius:14px;outline:none;font-size:16px;background:#fff}
+.field input:focus{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.field label{position:absolute;left:17px;top:19px;font-size:16px;color:var(--muted);pointer-events:none;transition:top .15s,font-size .15s}
+.field input:focus+label,.field input:not(:placeholder-shown)+label{top:8px;font-size:12px;font-weight:700}
+.help{margin-top:12px;font-size:13.5px;color:var(--muted);line-height:1.6}
+.found{display:flex;align-items:center;gap:14px;margin-top:18px;padding:16px 18px;border-radius:18px;background:var(--surface)}
+.found .face{width:56px;height:56px;font-size:22px}
+.found b{display:block;font-size:16.5px;font-weight:800}
+.found small{display:block;font-size:13.5px;color:var(--muted)}
+.can{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-top:24px}
+.can p{font-size:13px;font-weight:800;color:var(--muted);margin-bottom:4px}
+.can ul{list-style:none}
+.can li{display:flex;gap:9px;align-items:flex-start;font-size:14.5px;line-height:1.5;padding:5px 0}
+.can li svg{margin-top:2px;width:17px;height:17px}
+.can .no li{color:var(--muted)}
+
+/* ---------- messages (new) ---------- */
+.inbox{display:grid;grid-template-columns:360px minmax(0,1fr);height:100%;min-height:0}
+.inbox.det{grid-template-columns:360px minmax(0,1fr) 352px}
+.ilist{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--hair)}
+.ilist-h{padding:30px 24px 10px 16px}
+.ilist-h h1{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.2;padding-left:8px}
+.pills{display:flex;gap:8px;margin-top:16px;padding-left:8px}
+.pill{display:inline-flex;align-items:center;white-space:nowrap;height:36px;padding:0 16px;border-radius:999px;background:var(--surface);font-size:14px;font-weight:700;color:var(--ink-soft);transition:background .15s}
+.pill:hover{background:var(--surface-2)}
+.pill[aria-pressed="true"]{background:var(--ink);color:#fff}
+.pill .n{margin-left:5px;font-weight:800}
+.rows{flex:1;min-height:0;overflow:auto;padding:8px 12px 20px}
+.row{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;align-items:center;width:100%;padding:14px 12px;border-radius:18px;transition:background .12s}
+.row:hover{background:#f9f9f7}
+.row.sel{background:var(--surface)}
+.rav{position:relative;width:56px;height:56px}
+.rav>.face{width:56px;height:56px;font-size:21px}
+.rav .badge{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;font-size:11px;border:2.5px solid #fff}
+.row.sel .rav .badge{border-color:var(--surface)}
+.r1{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);line-height:1.4}
+.r1 .st{font-weight:700;white-space:nowrap}
+.r1 .st.wait{display:inline-flex;align-items:center;gap:5px;color:var(--moss);font-weight:800}
+.r1 .st.wait::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--moss)}
+.r1 time{margin-left:auto;flex:none}
+.r2{font-size:15.5px;font-weight:800;line-height:1.35;margin-top:2px}
+.r3{font-size:14px;color:var(--muted);line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r4{font-size:12.5px;color:var(--muted);line-height:1.45;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.unread .r3{color:var(--ink);font-weight:700}
+.empty{padding:40px 16px;text-align:center;color:var(--muted);font-size:14px}
+
+.thread{position:relative;display:flex;flex-direction:column;min-height:0;min-width:0}
+.th-h{position:relative;z-index:2;display:flex;align-items:center;gap:14px;padding:22px 28px 16px;background:#fff;transition:box-shadow .2s}
+.th-h.sh{box-shadow:0 8px 14px -14px rgb(0 0 0 / .22)}
+.th-h>.face{width:44px;height:44px;font-size:17px}
+.th-h .who{flex:1;min-width:0}
+.th-h .who b{display:block;font-size:19px;font-weight:800;line-height:1.3}
+.th-h .who small{display:block;font-size:13.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chipbtn{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 16px;border-radius:999px;background:var(--surface);font-size:14px;font-weight:800;white-space:nowrap}
+.chipbtn:hover{background:var(--surface-2)}
+.chipbtn[aria-expanded="true"]{background:var(--ink);color:#fff}
+.msgs{flex:1;min-height:0;overflow:auto;padding:4px 28px 18px}
+.ctx{display:flex;flex-direction:column;align-items:center;gap:1px;margin:14px auto 6px;text-align:center}
+.ctx .thumb{width:68px;height:68px;border-radius:18px;margin-bottom:10px}
+.ctx .face{width:60px;height:60px;font-size:22px;margin-bottom:10px}
+.ctx b{font-size:15px;font-weight:800}
+.ctx small{font-size:13px;color:var(--muted)}
+.day{margin:24px 0 10px;text-align:center;font-size:12.5px;font-weight:800;color:var(--ink-soft)}
+.m{display:flex;gap:10px;align-items:flex-end;margin-top:4px;max-width:76%}
+.m.first{margin-top:14px}
+.m.me{margin-left:auto;flex-direction:row-reverse}
+.m>.face,.m>.sp{width:32px;height:32px;font-size:12.5px;flex:none}
+.m.uh>.face{margin-bottom:24px}
+.bwrap{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.m.me .bwrap{align-items:flex-end}
+.meta{font-size:12px;color:var(--muted);padding:0 6px 4px}
+.b{padding:11px 16px;border-radius:22px;background:var(--surface);font-size:15px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.m.me .b{background:var(--ink);color:#fff}
+.under{display:flex;gap:12px;padding:5px 6px 0;font-size:12px;color:var(--muted)}
+.under button{font-weight:700;text-decoration:underline;text-underline-offset:3px;color:var(--ink-soft)}
+.under .ok{color:var(--moss);font-weight:700}
+.closed-note{padding:14px 28px 22px;text-align:center;font-size:13.5px;color:var(--muted)}
+.compose{padding:10px 28px 22px}
+.enprev{margin:0 4px 8px;padding:12px 16px;border-radius:18px;background:var(--surface);font-size:14px;line-height:1.55}
+.enprev small{display:block;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:2px}
+.cbox{display:flex;align-items:flex-end;gap:8px;padding:7px 7px 7px 20px;border-radius:28px;box-shadow:inset 0 0 0 1px var(--line-strong);transition:box-shadow .15s}
+.cbox:focus-within{box-shadow:inset 0 0 0 2px var(--ink)}
+.cbox textarea{flex:1;min-height:40px;max-height:120px;padding:8px 0;border:0;outline:none;resize:none;font-size:15px;line-height:1.55;background:none}
+.send{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--ink);color:#fff}
+.send:disabled{background:#e4e4e0;cursor:default}
+.send svg{width:19px;height:19px;stroke-width:2.2}
+.toen{flex:none;height:40px;padding:0 16px;border-radius:999px;background:var(--ink);color:#fff;font-size:14px;font-weight:800}
+.cnote{padding:7px 20px 0;font-size:12px;color:var(--muted)}
+
+.det-p{display:none;min-height:0;overflow:auto;padding:22px 24px 32px;border-left:1px solid var(--hair)}
+.inbox.det .det-p{display:block}
+.det-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.det-h b{font-size:21px;font-weight:800;letter-spacing:-.01em}
+.bk{display:block;border-radius:20px;background:#fff;box-shadow:var(--sh-card);overflow:hidden}
+.bk .img{height:128px}
+.bk .tx{padding:14px 18px 18px}
+.bk b{display:block;font-size:16.5px;font-weight:800;line-height:1.35}
+.bk small{display:block;font-size:13.5px;color:var(--muted)}
+.bk .go{display:inline-flex;align-items:center;gap:2px;margin-top:10px;font-weight:800;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.dsec{margin-top:30px}
+.dsec h4{font-size:16px;font-weight:800;margin-bottom:8px}
+.prs{display:flex;align-items:center;gap:12px;padding:7px 0}
+.prs .face{width:42px;height:42px;font-size:15px}
+.prs b{display:block;font-size:15px;line-height:1.35}
+.prs small{display:block;font-size:13px;color:var(--muted)}
+.swrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0 14px}
+.swrow b{display:block;font-size:15px}
+.swrow small{display:block;font-size:13px;color:var(--muted)}
+
+/* ---------- いま（現行の見た目の再現。線の位置と量を比べるため） ---------- */
+.o-main{flex:1;min-height:0;overflow:auto;padding:36px 48px 64px}
+.o-inner{max-width:1000px;margin:0 auto}
+.o-h1{font-size:26px;font-weight:800;line-height:1.25}
+.o-sub{margin-top:6px;color:var(--ink-soft);font-size:14px}
+.o-sec{margin-top:18px;border-top:1px solid var(--line-old)}
+.o-lbl{padding:14px 0 10px;font-size:13.5px;font-weight:700;color:var(--ink-soft)}
+.o-list{list-style:none;border-top:1px solid var(--line-old);border-bottom:1px solid var(--line-old)}
+.o-list li{display:flex;align-items:center;gap:12px;padding:12px 0;font-size:14px;font-weight:700}
+.o-list li+li{border-top:1px solid var(--line-old)}
+.o-list .face{width:30px;height:30px;font-size:12px}
+.o-form{margin-top:16px;font-size:13.5px;font-weight:800}
+.o-inrow{display:flex;gap:8px;margin-top:6px}
+.o-inrow input{flex:1;height:40px;padding:0 12px;border:1px solid var(--line-strong);border-radius:10px}
+.o-btn{height:40px;padding:0 16px;border:1px solid var(--line-strong);border-radius:999px;font-size:13.5px;font-weight:700}
+.o-hint{margin-top:10px;font-size:12px;color:var(--muted)}
+
+.o-inbox{display:grid;grid-template-columns:330px minmax(0,1fr);height:100%;min-height:0}
+.o-list2{display:flex;flex-direction:column;min-height:0;border-right:1px solid var(--line-old)}
+.o-list2 h1{padding:20px 18px 10px;font-size:26px;font-weight:800;line-height:1.2}
+.o-pills{display:flex;gap:6px;padding:0 18px 12px}
+.o-pills span{height:32px;padding:0 14px;border-radius:999px;background:var(--surface);font-size:13px;font-weight:700;display:grid;place-items:center}
+.o-pills span:first-child{background:var(--ink);color:#fff}
+.o-row{display:grid;grid-template-columns:56px minmax(0,1fr);gap:14px;padding:12px 18px}
+.o-row.sel{background:#f3f3ef}
+.o-row .rav>.face{background:#f5e6c3;color:#5a4a2e}
+.o-row .r1{display:flex;justify-content:space-between;font-size:15px;font-weight:800;color:var(--ink)}
+.o-row .r1 time{font-size:12px;font-weight:600;color:var(--muted)}
+.o-row .r3,.o-row .r4{font-size:13.5px;color:var(--muted);line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.o-row .r4{font-size:12.5px}
+.o-th{display:flex;flex-direction:column;min-height:0}
+.o-th-h{display:flex;align-items:center;gap:14px;padding:12px 24px;border-bottom:1px solid var(--line-old)}
+.o-faces{display:flex}
+.o-faces .face{width:38px;height:38px;font-size:15px;background:#f5e6c3;color:#5a4a2e}
+.o-faces .face+.face{margin-left:-8px;background:#f6dcd2;color:#7a3a2a}
+.o-th-h b{display:block;font-size:16px;font-weight:800;line-height:1.3}
+.o-th-h small{display:block;font-size:12.5px;color:var(--muted)}
+.o-th-h .o-det{margin-left:auto;height:34px;padding:0 14px;border-radius:999px;background:var(--surface);font-size:13px;font-weight:700;display:grid;place-items:center}
+.o-msgs{flex:1;min-height:0;overflow:auto;padding:20px 24px;display:flex;flex-direction:column;justify-content:flex-end}
+.o-sys{text-align:center;font-size:12.5px;color:var(--muted);margin:6px 0}
+.o-m{max-width:70%;margin-top:10px}
+.o-m .meta{padding:0 4px 2px}
+.o-m .b{border-radius:16px;background:#f2f2ee;font-size:14.5px}
+.o-m.me{margin-left:auto;text-align:right}
+.o-m.me .b{background:var(--moss);color:#fff;text-align:left}
+.o-m .under{justify-content:flex-end}
+.o-comp{margin:8px 24px 18px;display:flex;align-items:center;height:46px;padding:0 6px 0 16px;border:1px solid var(--line-strong);border-radius:999px;color:var(--muted);font-size:14px}
+.o-comp span{margin-left:auto;width:34px;height:34px;border-radius:50%;background:var(--surface);display:grid;place-items:center;color:var(--ink-soft)}
+
+/* ---------- phones ---------- */
+.phones{display:flex;flex-wrap:nowrap;gap:36px;width:1242px}
+.phonecol{display:flex;flex-direction:column;align-items:center;gap:10px}
+.phonecol>p{font-size:13px;font-weight:700;color:var(--ink-soft)}
+.phone{position:relative;width:390px;height:812px;border:10px solid #1c1c1a;border-radius:48px;background:#fff;overflow:hidden;box-shadow:0 24px 60px rgb(0 0 0 / .18)}
+.pscroll{position:absolute;inset:0;overflow:auto;padding:58px 20px 28px}
+.pscroll.tabbed{bottom:84px}
+.ptab{position:absolute;left:0;right:0;bottom:0;height:84px;display:grid;grid-template-columns:repeat(5,1fr);padding:8px 4px 22px;background:#fff;box-shadow:0 -1px 0 var(--hair)}
+.ptab a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--muted)}
+.ptab a svg.i{width:23px;height:23px}
+.ptab a.on{color:var(--ink);font-weight:800}
+.ptab a .d{position:absolute;top:2px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--moss);border:2px solid #fff}
+.pback{display:inline-flex;align-items:center;gap:2px;margin:-6px 0 14px -6px;font-size:15px;font-weight:700;color:var(--ink-soft)}
+.ph1{font-size:28px;font-weight:800;letter-spacing:-.02em;line-height:1.2}
+.plead{margin-top:6px;font-size:14px;color:var(--ink-soft)}
+.pmem{display:flex;flex-direction:column;gap:12px;margin:24px 0 20px}
+.pm{position:relative;display:flex;align-items:center;gap:14px;padding:16px;border-radius:20px;background:#fff;box-shadow:var(--sh-card)}
+.pm .face{width:54px;height:54px;font-size:21px}
+.pm .tx{flex:1;min-width:0}
+.pm b{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:800;line-height:1.35}
+.pm small{display:block;font-size:13px;color:var(--muted)}
+.phone .rows{padding:6px 0 10px}
+.phone .row{padding:12px 10px}
+.phone .ilist-h h1,.phone .pills{padding-left:0}
+.pth-h{position:absolute;top:0;left:0;right:0;z-index:3;display:grid;grid-template-columns:40px 1fr 40px;align-items:center;gap:8px;padding:52px 14px 10px;background:#fff;box-shadow:0 10px 16px -14px rgb(0 0 0 / .35)}
+.pth-h .mid{display:flex;flex-direction:column;align-items:center;text-align:center;line-height:1.25}
+.pth-h .mid .face{width:30px;height:30px;font-size:12px;margin-bottom:3px}
+.pth-h .mid b{font-size:15px;font-weight:800}
+.pth-h .mid small{font-size:11.5px;color:var(--muted)}
+.pth-h .circ{width:40px;height:40px}
+.pmsgs{position:absolute;top:128px;left:0;right:0;bottom:92px;overflow:auto;padding:0 16px 10px}
+.pmsgs .m{max-width:86%}
+.pmsgs .m>.face,.pmsgs .m>.sp{width:28px;height:28px;font-size:11px}
+.pmsgs .b{font-size:14.5px;padding:10px 14px}
+.pcomp{position:absolute;left:0;right:0;bottom:0;padding:8px 14px 26px;background:#fff}
+.pcomp .cbox{padding:5px 5px 5px 16px}
+.pcomp .cbox span{flex:1;padding:8px 0;font-size:14.5px;color:var(--muted)}
+.pcomp .send{width:36px;height:36px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="bookings" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2.5v3M16 2.5v3M8 13.5h5M8 17h8"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2.5v3M16 2.5v3"/><circle cx="8" cy="13.5" r=".6"/><circle cx="12" cy="13.5" r=".6"/><circle cx="16" cy="13.5" r=".6"/><circle cx="8" cy="17" r=".6"/><circle cx="12" cy="17" r=".6"/></symbol>
+  <symbol id="experiences" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/></symbol>
+  <symbol id="messages" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12Z"/></symbol>
+  <symbol id="sales" viewBox="0 0 24 24"><path d="M5 20V13M10 20V9M15 20v-5M20 20V5"/></symbol>
+  <symbol id="star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9Z"/></symbol>
+  <symbol id="article" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M14.5 3v4.5H19M9 12h7M9 16h7"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></symbol>
+  <symbol id="external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="updown" viewBox="0 0 24 24"><path d="m8 9 4-4 4 4M8 15l4 4 4-4"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18" cy="12" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="panel" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M14.5 4.5v15"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r=".6" fill="currentColor"/></symbol>
+  <symbol id="menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+  <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20c.9-3.2 3.4-5 6.5-5s5.6 1.8 6.5 5"/><path d="M15.5 5.2a3.5 3.5 0 0 1 0 6.6M18 15.3c1.7.7 2.9 2.3 3.5 4.7"/></symbol>
+</svg>
+
+<div class="mockbar">
+  <strong>メンバーとメッセージ v1</strong>
+  <div class="grp"><span>メンバー</span><button data-screen="m-now">いま</button><button data-screen="m-new">改善案</button></div>
+  <div class="grp"><span>メッセージ</span><button data-screen="g-now">いま</button><button data-screen="g-new">改善案</button></div>
+  <div class="grp"><button data-screen="phone">スマホ（改善案）</button></div>
+</div>
+
+<main class="stage">
+
+<!-- ① members / now -->
+<section class="screen" id="m-now" hidden>
+  <div class="caption"><b>メンバー：いま</b>（現行の見た目。合成データ）— 見出しの下・「メンバー」の上下・行の下に横線が入り、表と入力フォームが並んでいるように見える。人の顔は小さく、追加の入口はページ下の入力欄だけ。</div>
+  <div class="win">
+    <div class="urlbar"><i></i><i></i><i></i><span>travel.niho.life/host/members</span></div>
+    <div class="app">
+      <div data-sb="old" data-on="settings"></div>
+      <div class="mainwrap"><div class="o-main"><div class="o-inner">
+        <h1 class="o-h1">メンバー</h1>
+        <p class="o-sub">NIHO kamakura を一緒に運営する人です。</p>
+        <div class="o-sec">
+          <p class="o-lbl">メンバー</p>
+          <ul class="o-list"><li><span class="face f-n">山</span>山田 花子（あなた）</li></ul>
+          <div class="o-form">相手のメールアドレス<div class="o-inrow"><input aria-label="相手のメールアドレス"><button class="o-btn">アカウントを確認</button></div></div>
+          <p class="o-hint">追加できるのは、NIHO への登録が済んでいる人です。この画面からメールは送られません（確認は1時間に12回まで）。</p>
+        </div>
+      </div></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ② members / new -->
+<section class="screen" id="m-new" hidden>
+  <div class="caption"><b>メンバー：改善案</b> 表示：<span class="states"><button data-state="one">1人のとき</button><button data-state="team">スタッフがいるとき</button></span>
+    <ol>
+      <li>線をすべてなくし、人を<b>顔の大きいカード</b>で見せる（名前・メール。2人以上のときだけ「オーナー／スタッフ · 担当」）。</li>
+      <li>追加の入口は右上の<b>「メンバーを追加」</b>。1人のときは空いた場所のカードからも開ける。メール → 相手の確認 → スタッフにできること、を<b>1つのダイアログ</b>で進め、今のブラウザ標準の確認窓（window.confirm）をやめる。</li>
+      <li>外すときはカードの「…」から。外す前に何ができなくなるかを書いた確認を出す。</li>
+    </ol>
+  </div>
+  <div class="win">
+    <div class="urlbar"><i></i><i></i><i></i><span>travel.niho.life/host/members</span></div>
+    <div class="app">
+      <div data-sb="new" data-on="settings"></div>
+      <div class="mainwrap">
+        <div class="main"><div class="inner">
+          <div class="phead">
+            <div><h1 class="h1">メンバー</h1><p class="lead">NIHO kamakura を一緒に運営する人です。</p></div>
+            <button class="btn pri" data-open="add"><svg class="i"><use href="#plus"/></svg>メンバーを追加</button>
+          </div>
+          <div class="people" id="people"></div>
+        </div></div>
+
+        <div class="toast" role="status"></div>
+      </div>
+    </div>
+    <div class="scrim" id="add-dlg" role="dialog" aria-modal="true" aria-label="メンバーを追加">
+      <div class="dlg">
+        <div class="dlg-h"><button class="circ" data-close aria-label="閉じる"><svg class="i"><use href="#x"/></svg></button><b>メンバーを追加</b><span></span></div>
+        <div data-step="1">
+          <div class="dlg-b">
+            <h3>追加する人の NIHO アカウントは？</h3>
+            <p class="sub">NIHO アカウントに登録しているメールアドレスを入れてください。</p>
+            <div class="field"><input id="add-email" type="email" placeholder=" " autocomplete="off"><label for="add-email">メールアドレス</label></div>
+            <p class="help">追加できるのは NIHO に登録済みの人だけです。この画面から相手にメールは届きません。</p>
+          </div>
+          <div class="dlg-f end"><button class="btn pri" id="add-next" disabled>次へ</button></div>
+        </div>
+        <div data-step="2" hidden>
+          <div class="dlg-b">
+            <h3>この人をスタッフに追加しますか？</h3>
+            <div class="found"><span class="face f-b">佐</span><span><b>佐藤 結衣</b><small id="found-email">yui.sato@example.com</small></span></div>
+            <div class="can">
+              <div><p>スタッフができること</p><ul>
+                <li><svg class="i" style="color:var(--moss)"><use href="#check"/></svg>開催枠の編集</li>
+                <li><svg class="i" style="color:var(--moss)"><use href="#check"/></svg>予約の確認</li>
+                <li><svg class="i" style="color:var(--moss)"><use href="#check"/></svg>予約者への返信</li>
+              </ul></div>
+              <div class="no"><p>オーナーだけができること</p><ul>
+                <li><svg class="i"><use href="#minus"/></svg>原稿・料金・公開</li>
+                <li><svg class="i"><use href="#minus"/></svg>売上・受取口座</li>
+                <li><svg class="i"><use href="#minus"/></svg>取消・返金・設定</li>
+              </ul></div>
+            </div>
+            <p class="help">担当は「すべての体験」になります。</p>
+          </div>
+          <div class="dlg-f"><button class="ulink" data-back>戻る</button><button class="btn pri" id="add-go">スタッフに追加</button></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="scrim" id="rm-dlg" role="dialog" aria-modal="true" aria-label="スタッフから外す">
+      <div class="dlg sm">
+        <div class="dlg-b" style="padding-top:30px">
+          <h3>佐藤 結衣さんをスタッフから外しますか？</h3>
+          <p class="sub">このホストの体験・予約・予約者情報を見られなくなります。あとでまた追加できます。</p>
+        </div>
+        <div class="dlg-f"><button class="ulink" data-close>やめる</button><button class="btn pri" id="rm-go">外す</button></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ③ messages / now -->
+<section class="screen" id="g-now" hidden>
+  <div class="caption"><b>メッセージ：いま</b>（現行の見た目。合成データ）— 左メニュー・一覧・会話のあいだに縦線が2本、会話の見出しの下に横線が1本。選択中の行は端から端までの灰色の帯。自分の吹き出しは濃い緑で、画面の中で一番強い色になっている。</div>
+  <div class="win">
+    <div class="urlbar"><i></i><i></i><i></i><span>travel.niho.life/host/messages</span></div>
+    <div class="app">
+      <div data-sb="old" data-on="messages"></div>
+      <div class="o-inbox">
+        <div class="o-list2">
+          <h1>メッセージ</h1>
+          <div class="o-pills"><span>すべて</span><span>返信待ち</span><span>終了</span></div>
+          <div class="o-row sel"><span class="rav"><span class="face" style="width:56px;height:56px;font-size:21px">E</span><span class="face badge f-c">山</span></span><span style="min-width:0"><span class="r1">Emma Wilson<time>10:24</time></span><span class="r3" style="display:block">8歳の子どもを連れて行っても大丈夫ですか？</span><span class="r4" style="display:block">鎌倉の朝市と台所</span></span></div>
+          <div class="o-row"><span class="rav"><span class="face" style="width:56px;height:56px;font-size:21px">L</span><span class="face badge f-c">山</span></span><span style="min-width:0"><span class="r1">Lucas Martin<time>昨日</time></span><span class="r3" style="display:block">あなた：当日は海の家の前でお待ちしています。</span><span class="r4" style="display:block">由比ヶ浜で朝サーフィン</span></span></div>
+          <div class="o-row"><span class="rav"><span class="face" style="width:56px;height:56px;font-size:21px">佐</span><span class="face badge f-c">山</span></span><span style="min-width:0"><span class="r1">佐藤 美咲<time>11/26</time></span><span class="r3" style="display:block">週末に家族で参加できる体験はありますか？</span><span class="r4" style="display:block">山田花子さんあて</span></span></div>
+        </div>
+        <div class="o-th">
+          <div class="o-th-h"><span class="o-faces"><span class="face">E</span><span class="face">山</span></span><span><b>Emma Wilson さん</b><small>鎌倉の朝市と台所 · 12月6日（土）</small></span><span class="o-det">詳細</span></div>
+          <div class="o-msgs">
+            <p class="o-sys">鎌倉の朝市と台所の予約です</p>
+            <p class="o-sys">11月28日（土）</p>
+            <div class="o-m"><p class="meta">Emma Wilson · 10:02</p><div class="b">予約しました！当日をとても楽しみにしています。</div></div>
+            <div class="o-m me"><p class="meta">あなた · 10:40</p><div class="b">ご予約ありがとうございます。当日は鎌倉駅の東口でお待ちしています。</div><div class="under"><button>送った英語を見る</button><span class="ok">✓ メールで送信済み</span></div></div>
+            <p class="o-sys">今日</p>
+            <div class="o-m"><p class="meta">Emma Wilson · 10:22</p><div class="b">こんにちは、花子さん。ひとつ質問があります。</div></div>
+            <div class="o-m"><div class="b">8歳の子どもを連れて行っても大丈夫ですか？ 市場は混みますか？</div></div>
+          </div>
+          <div class="o-comp">Emma Wilson さんへ返信<span><svg class="i"><use href="#up"/></svg></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ④ messages / new -->
+<section class="screen" id="g-new" hidden>
+  <div class="caption"><b>メッセージ：改善案</b>（行を押す・「詳細」・絞り込み・「原文を見る」・返信が動きます）
+    <ol>
+      <li>線は<b>一覧と会話の境目の薄い1本だけ</b>（Airbnb と同じ）。左メニューの線と会話の見出しの下の線は消し、会話を上へ送ったときだけ見出しに薄い影を出す。</li>
+      <li>一覧の選択は<b>角丸の灰色の面</b>。1行目に状態（<b>返信待ち</b>・予約確定・質問・終了）と時刻、2行目に名前、3行目に最新の文、4行目に体験と日付。ホストの小さな顔は、人物ページあての質問のときだけ重ねる。</li>
+      <li>吹き出しは<b>相手が薄い灰、自分が墨色</b>。緑は「返信待ち」の印にだけ使い、目が迷わないようにする。</li>
+      <li>見出しは顔1つと名前、その下に体験と日付。「詳細」は右の列で、予約は写真つきのカード、そのほかは見出しと余白だけで分ける。</li>
+    </ol>
+  </div>
+  <div class="win">
+    <div class="urlbar"><i></i><i></i><i></i><span>travel.niho.life/host/messages</span></div>
+    <div class="app">
+      <div data-sb="new" data-on="messages"></div>
+      <div class="mainwrap">
+        <div class="inbox" id="inbox">
+          <div class="ilist">
+            <div class="ilist-h">
+              <h1>メッセージ</h1>
+              <div class="pills" id="pills">
+                <button class="pill" data-f="all" aria-pressed="true">すべて</button>
+                <button class="pill" data-f="wait" aria-pressed="false">返信待ち<span class="n" id="wait-n">1</span></button>
+                <button class="pill" data-f="closed" aria-pressed="false">終了</button>
+              </div>
+            </div>
+            <div class="rows" id="rows"></div>
+          </div>
+          <div class="thread">
+            <div class="th-h" id="th-h">
+              <span class="face" id="th-face"></span>
+              <span class="who"><b id="th-name"></b><small id="th-sub"></small></span>
+              <button class="chipbtn" id="det-btn" aria-expanded="false"><svg class="i"><use href="#panel"/></svg>詳細</button>
+            </div>
+            <div class="msgs" id="msgs"></div>
+            <div id="th-foot"></div>
+          </div>
+          <aside class="det-p" id="det" aria-label="詳細"></aside>
+        </div>
+        <div class="toast" role="status"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ⑤ phones -->
+<section class="screen" id="phone" hidden>
+  <div class="caption"><b>スマホ（改善案）</b>— PC と同じ考え方。メンバーは横長のカードを縦に並べ、追加は下の1つのボタン。メッセージは一覧の選択面と無彩色の吹き出し。下のタブの上の線は、Airbnb と同じく影ほどの薄さにする。</div>
+  <div class="phones">
+    <div class="phonecol">
+      <div class="phone">
+        <div class="pscroll">
+          <a class="pback" href="#"><svg class="i"><use href="#left"/></svg>設定</a>
+          <h1 class="ph1">メンバー</h1>
+          <p class="plead">NIHO kamakura を一緒に運営する人です。</p>
+          <div class="pmem">
+            <div class="pm"><span class="face f-me">山</span><span class="tx"><b>山田 花子<span class="tag">あなた</span></b><small>オーナー · すべての体験</small></span></div>
+            <div class="pm"><span class="face f-b">佐</span><span class="tx"><b>佐藤 結衣</b><small>スタッフ · すべての体験</small></span><button class="circ" aria-label="佐藤 結衣の操作"><svg class="i"><use href="#dots"/></svg></button></div>
+          </div>
+          <button class="btn line wide"><svg class="i"><use href="#plus"/></svg>メンバーを追加</button>
+        </div>
+      </div>
+      <p>メンバー（スタッフがいるとき）</p>
+    </div>
+    <div class="phonecol">
+      <div class="phone">
+        <div class="pscroll tabbed" style="padding-left:14px;padding-right:14px">
+          <div class="ilist-h" style="padding:0 6px 6px"><h1>メッセージ</h1>
+            <div class="pills"><span class="pill" aria-pressed="true">すべて</span><span class="pill">返信待ち<span class="n">1</span></span><span class="pill">終了</span></div>
+          </div>
+          <div class="rows" id="phone-rows"></div>
+        </div>
+        <nav class="ptab">
+          <a href="#"><svg class="i"><use href="#bookings"/></svg>予約<i class="d"></i></a>
+          <a href="#"><svg class="i"><use href="#calendar"/></svg>カレンダー</a>
+          <a href="#"><svg class="i"><use href="#experiences"/></svg>体験</a>
+          <a href="#" class="on"><svg class="i"><use href="#messages"/></svg>メッセージ<i class="d"></i></a>
+          <a href="#"><svg class="i"><use href="#menu"/></svg>メニュー</a>
+        </nav>
+      </div>
+      <p>メッセージの一覧</p>
+    </div>
+    <div class="phonecol">
+      <div class="phone">
+        <div class="pth-h">
+          <button class="circ" aria-label="メッセージへ戻る"><svg class="i"><use href="#left"/></svg></button>
+          <span class="mid"><span class="face f-a">E</span><b>Emma Wilson</b><small>鎌倉の朝市と台所 · 12/6</small></span>
+          <button class="circ" aria-label="詳細"><svg class="i"><use href="#info"/></svg></button>
+        </div>
+        <div class="pmsgs" id="phone-msgs"></div>
+        <div class="pcomp"><div class="cbox"><span>Emma さんへ返信</span><button class="send" disabled aria-label="送る"><svg class="i"><use href="#up"/></svg></button></div></div>
+      </div>
+      <p>会話</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<template id="sb-old">
+  <aside class="sb old">
+    <div class="brand">NIHO Travel <small>ホスト</small></div>
+    <div class="hostsw"><span class="face f-n">N</span><span>NIHO kamakura</span><svg class="i" style="color:var(--muted)"><use href="#updown"/></svg></div>
+    <nav class="nav">
+      <a class="si" data-k="experiences" href="#"><svg class="i"><use href="#grid"/></svg>体験</a>
+      <a class="si" data-k="calendar" href="#"><svg class="i"><use href="#calendar"/></svg>カレンダー</a>
+      <a class="si" data-k="bookings" href="#"><svg class="i"><use href="#bookings"/></svg>予約</a>
+      <a class="si" data-k="messages" href="#"><svg class="i"><use href="#messages"/></svg>メッセージ</a>
+      <a class="si" data-k="sales" href="#"><svg class="i"><use href="#sales"/></svg>売上</a>
+      <a class="si" data-k="settings" href="#"><svg class="i"><use href="#settings"/></svg>設定</a>
+      <a class="si" data-k="menu" href="#"><svg class="i"><use href="#menu"/></svg>メニュー</a>
+      <div class="sep"></div>
+      <a class="si" data-k="articles" href="#"><svg class="i"><use href="#article"/></svg>記事</a>
+    </nav>
+    <div class="sbfoot">
+      <a class="si" href="#"><svg class="i"><use href="#external"/></svg>体験サイトを見る</a>
+      <div class="mebtn"><span class="face f-n">山</span><span class="nm">山田 花子<small>あなたのアカウント</small></span><svg class="i" style="color:var(--muted)"><use href="#updown"/></svg></div>
+    </div>
+  </aside>
+</template>
+
+<template id="sb-new">
+  <aside class="sb new">
+    <div class="brand">NIHO Travel <small>ホスト</small></div>
+    <div class="hostsw"><span class="face f-n">N</span><span>NIHO kamakura</span><svg class="i" style="color:var(--muted)"><use href="#updown"/></svg></div>
+    <nav class="nav">
+      <a class="si" data-k="bookings" href="#"><svg class="i"><use href="#bookings"/></svg>予約<span class="cnt">2</span></a>
+      <a class="si" data-k="calendar" href="#"><svg class="i"><use href="#calendar"/></svg>カレンダー</a>
+      <a class="si" data-k="experiences" href="#"><svg class="i"><use href="#experiences"/></svg>体験</a>
+      <a class="si" data-k="messages" href="#"><svg class="i"><use href="#messages"/></svg>メッセージ<span class="cnt">1</span></a>
+      <div class="gap"></div>
+      <a class="si" data-k="sales" href="#"><svg class="i"><use href="#sales"/></svg>売上</a>
+      <a class="si" data-k="reviews" href="#"><svg class="i"><use href="#star"/></svg>レビュー</a>
+      <a class="si" data-k="articles" href="#"><svg class="i"><use href="#article"/></svg>記事</a>
+      <div class="gap"></div>
+      <a class="si" data-k="settings" href="#"><svg class="i"><use href="#settings"/></svg>設定</a>
+    </nav>
+    <div class="sbfoot">
+      <a class="si" href="#"><svg class="i"><use href="#external"/></svg>体験サイトを見る</a>
+      <div class="mebtn"><span class="face f-me">山</span><span class="nm">山田 花子<small>アカウント</small></span><svg class="i" style="color:var(--muted)"><use href="#updown"/></svg></div>
+    </div>
+  </aside>
+</template>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* sidebars */
+$$('[data-sb]').forEach((el) => {
+  const node = document.getElementById(el.dataset.sb === 'old' ? 'sb-old' : 'sb-new').content.firstElementChild.cloneNode(true);
+  node.querySelector(`[data-k="${el.dataset.on}"]`)?.classList.add('on');
+  el.replaceWith(node);
+});
+
+/* screens */
+function show(id) {
+  $$('.screen').forEach((s) => { s.hidden = s.id !== id; });
+  $$('.mockbar [data-screen]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.screen === id)));
+  history.replaceState(null, '', '#' + id);
+  fit();
+  if (id === 'g-new') toBottom();
+}
+$$('.mockbar [data-screen]').forEach((b) => b.addEventListener('click', () => show(b.dataset.screen)));
+
+function toast(scope, text) {
+  const t = scope.querySelector('.toast');
+  t.textContent = text; t.classList.add('show');
+  clearTimeout(t._t); t._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+/* ---------- members ---------- */
+const ME = { id: 'me', name: '山田 花子', email: 'hanako.yamada@example.com', ini: '山', cls: 'f-me', role: 'オーナー' };
+const STAFF = { id: 'yui', name: '佐藤 結衣', email: 'yui.sato@example.com', ini: '佐', cls: 'f-b', role: 'スタッフ' };
+let team = [ME];
+const mNew = $('#m-new');
+
+function renderPeople() {
+  const many = team.length > 1;
+  $('#people').innerHTML = team.map((p) => `
+    <article class="pcard">
+      <span class="face ${p.cls}">${p.ini}</span>
+      <div class="nm">${esc(p.name)}${p.id === 'me' ? '<span class="tag">あなた</span>' : ''}</div>
+      <div class="em">${esc(p.email)}</div>
+      ${many ? `<div class="role"><b>${p.role}</b> · すべての体験</div>` : ''}
+      ${p.id !== 'me' ? `<button class="circ more" data-more aria-label="${esc(p.name)}の操作" aria-expanded="false"><svg class="i"><use href="#dots"/></svg></button>
+        <div class="menu" hidden><button class="mi danger" data-remove>スタッフから外す</button></div>` : ''}
+    </article>`).join('') + (many ? '' : `
+    <button class="addcard" data-open="add"><span class="plus"><svg class="i"><use href="#plus"/></svg></span><b>一緒に運営する人を追加</b><small>予約の確認や、予約者への返信を任せられます。</small></button>`);
+  $$('.states button', mNew).forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.state === 'team') === many)));
+}
+$$('.states button', mNew).forEach((b) => b.addEventListener('click', () => { team = b.dataset.state === 'team' ? [ME, STAFF] : [ME]; renderPeople(); }));
+
+const addDlg = $('#add-dlg'), rmDlg = $('#rm-dlg'), email = $('#add-email');
+const validEmail = () => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim());
+function step(n) { $$('[data-step]', addDlg).forEach((s) => { s.hidden = s.dataset.step !== String(n); }); }
+function openAdd() { step(1); email.value = ''; $('#add-next').disabled = true; addDlg.classList.add('open'); setTimeout(() => email.focus(), 60); }
+email.addEventListener('input', () => { $('#add-next').disabled = !validEmail(); });
+email.addEventListener('keydown', (e) => { if (e.key === 'Enter' && validEmail()) $('#add-next').click(); });
+$('#add-next').addEventListener('click', () => { $('#found-email').textContent = email.value.trim(); step(2); });
+$('[data-back]', addDlg).addEventListener('click', () => { step(1); email.focus(); });
+$('#add-go').addEventListener('click', () => {
+  team = [ME, { ...STAFF, email: email.value.trim() }];
+  addDlg.classList.remove('open'); renderPeople();
+  toast(mNew, '佐藤 結衣さんをスタッフに追加しました');
+});
+$('#rm-go').addEventListener('click', () => {
+  team = [ME]; rmDlg.classList.remove('open'); renderPeople();
+  toast(mNew, '佐藤 結衣さんをスタッフから外しました');
+});
+mNew.addEventListener('click', (e) => {
+  if (e.target.closest('[data-open="add"]')) { openAdd(); return; }
+  if (e.target.closest('[data-close]')) { e.target.closest('.scrim').classList.remove('open'); return; }
+  if (e.target.classList.contains('scrim')) { e.target.classList.remove('open'); return; }
+  const more = e.target.closest('[data-more]');
+  if (more) { const m = more.nextElementSibling; m.hidden = !m.hidden; more.setAttribute('aria-expanded', String(!m.hidden)); return; }
+  if (e.target.closest('[data-remove]')) { e.target.closest('.menu').hidden = true; rmDlg.classList.add('open'); return; }
+  $$('.menu', mNew).forEach((m) => { m.hidden = true; });
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') $$('.scrim.open').forEach((s) => s.classList.remove('open')); });
+renderPeople();
+
+/* ---------- messages ---------- */
+const BOOK_A = { title: '鎌倉の朝市と台所', img: 'img-a' };
+const BOOK_B = { title: '由比ヶ浜で朝サーフィン', img: 'img-b' };
+const THREADS = [
+  { id: 'emma', name: 'Emma Wilson', first: 'Emma', ini: 'E', cls: 'f-a', status: 'wait', unread: true, lang: '英語', date: '10:24',
+    booking: { ...BOOK_A, when: '12月6日（土）9:00–11:30', short: '12/6', who: '大人 1・子ども 1', state: '予約確定' },
+    msgs: [
+      { day: '11月28日（土）' },
+      { from: 'g', t: '10:02', ja: '予約しました！当日をとても楽しみにしています。', en: 'Just booked! Really looking forward to it.' },
+      { from: 'me', t: '10:40', ja: 'ご予約ありがとうございます。当日は鎌倉駅の東口でお待ちしています。', en: 'Thank you for booking. I will meet you at the east exit of Kamakura Station.' },
+      { day: '今日' },
+      { from: 'g', t: '10:22', ja: 'こんにちは、花子さん。ひとつ質問があります。', en: 'Hi Hanako, quick question.' },
+      { from: 'g', t: '10:24', ja: '8歳の子どもを連れて行っても大丈夫ですか？ 市場は混みますか？', en: 'Is it okay to bring my 8-year-old? Does the market get crowded?' },
+    ] },
+  { id: 'lucas', name: 'Lucas Martin', first: 'Lucas', ini: 'L', cls: 'f-d', status: 'booked', lang: '英語', date: '昨日',
+    booking: { ...BOOK_B, when: '12月8日（月）7:00–9:00', short: '12/8', who: '大人 2', state: '予約確定' },
+    msgs: [
+      { day: '昨日' },
+      { from: 'g', t: '18:10', ja: 'ウェットスーツは借りられますか？', en: 'Can we rent wetsuits?' },
+      { from: 'me', t: '18:32', ja: 'はい、2着ご用意します。当日は海の家の前でお待ちしています。', en: 'Yes, we will have two ready. See you in front of the beach house.' },
+    ] },
+  { id: 'misaki', name: '佐藤 美咲', first: '佐藤', ini: '佐', cls: 'f-c', status: 'question', lang: '日本語', date: '11/26',
+    person: true,
+    msgs: [
+      { day: '11月26日（水）' },
+      { from: 'g', t: '21:05', ja: '週末に家族で参加できる体験はありますか？ 子どもは5歳です。' },
+      { from: 'me', t: '21:40', ja: 'お問い合わせありがとうございます。「鎌倉の朝市と台所」は5歳のお子さまも参加できます。' },
+    ] },
+  { id: 'chen', name: 'Chen Wei', first: 'Chen', ini: 'C', cls: 'f-e', status: 'closed', lang: '英語', date: '11/20',
+    booking: { ...BOOK_A, when: '11月19日（水）9:00–11:30', short: '11/19', who: '大人 2', state: '開催済み' },
+    msgs: [
+      { day: '11月20日（木）' },
+      { from: 'g', t: '08:15', ja: '昨日は本当にありがとうございました！とても楽しかったです。', en: 'Thank you so much for yesterday! We had a wonderful time.' },
+      { from: 'me', t: '09:02', ja: 'こちらこそ、ありがとうございました。またお会いできるのを楽しみにしています。', en: 'Thank you too. I hope to see you again.' },
+    ] },
+  { id: 'olivia', name: 'Olivia Brown', first: 'Olivia', ini: 'O', cls: 'f-b', status: 'booked', lang: '英語', date: '11/18',
+    booking: { ...BOOK_A, when: '12月14日（日）9:00–11:30', short: '12/14', who: '大人 1', state: '予約確定' },
+    msgs: [
+      { day: '11月18日（火）' },
+      { from: 'me', t: '14:00', ja: 'ご予約ありがとうございます。当日は動きやすい靴でお越しください。', en: 'Thanks for booking! Please wear comfortable shoes.' },
+      { from: 'g', t: '14:31', ja: 'ありがとうございます。当日お会いしましょう！', en: 'Thanks, see you then!' },
+    ] },
+];
+const STATUS = { wait: '返信待ち', booked: '予約確定', question: '質問', closed: '終了' };
+let cur = 'emma', filter = 'all', details = false, showOriginal = false, english = null;
+
+const ctxLine = (t) => t.booking ? `${t.booking.title} · ${t.booking.short}` : '山田 花子さんあて';
+function lastPreview(t) {
+  const m = [...t.msgs].reverse().find((x) => x.from);
+  return (m.from === 'me' ? 'あなた：' : '') + m.ja;
+}
+function rowHtml(t, sel) {
+  return `<button class="row${sel ? ' sel' : ''}${t.unread ? ' unread' : ''}" data-id="${t.id}">
+    <span class="rav"><span class="face ${t.cls}">${t.ini}</span>${t.person ? '<span class="face badge f-me">山</span>' : ''}</span>
+    <span style="min-width:0">
+      <span class="r1"><span class="st${t.status === 'wait' ? ' wait' : ''}">${STATUS[t.status]}</span><time>${t.date}</time></span>
+      <span class="r2" style="display:block">${esc(t.name)}</span>
+      <span class="r3" style="display:block">${esc(lastPreview(t))}</span>
+      <span class="r4" style="display:block">${esc(ctxLine(t))}</span>
+    </span></button>`;
+}
+function renderRows() {
+  const list = THREADS.filter((t) => filter === 'all' || (filter === 'wait' ? t.status === 'wait' : t.status === 'closed'));
+  $('#rows').innerHTML = list.length ? list.map((t) => rowHtml(t, t.id === cur)).join('') : `<p class="empty">${filter === 'wait' ? '返信を待っている人はいません' : '終了した会話はありません'}</p>`;
+  const w = THREADS.filter((t) => t.status === 'wait').length;
+  $('#wait-n').textContent = w || ''; $('#wait-n').hidden = !w;
+}
+const gStart = (msgs, i) => { let s = i; while (s > 0 && msgs[s - 1].from === msgs[i].from) s--; return s; };
+function bubbles(t, opts = {}) {
+  let html = '';
+  t.msgs.forEach((m, i) => {
+    if (m.day) { html += `<p class="day">${m.day}</p>`; return; }
+    const prev = t.msgs[i - 1], next = t.msgs[i + 1];
+    const first = !prev || !prev.from || prev.from !== m.from;
+    const last = !next || !next.from || next.from !== m.from;
+    const g0 = gStart(t.msgs, i), flipped = Boolean(t.msgs[g0].flip);
+    const groupHasEn = (() => { for (let k = g0; k <= i; k++) if (t.msgs[k].en) return true; return Boolean(m.en); })();
+    if (m.from === 'g') {
+      const orig = flipped ? !showOriginal : showOriginal;
+      const under = last && groupHasEn && !opts.phone;
+      html += `<div class="m g${first ? ' first' : ''}${under ? ' uh' : ''}">${last ? `<span class="face ${t.cls}">${t.ini}</span>` : '<span class="sp"></span>'}
+        <div class="bwrap">${first ? `<span class="meta">${esc(t.first)} · ${m.t}</span>` : ''}<div class="b">${esc(m.en && orig ? m.en : m.ja)}</div>
+        ${under ? `<div class="under"><span>${orig ? '原文' : '英語から翻訳'}</span><button data-flip="${g0}">${orig ? '訳を見る' : '原文を見る'}</button></div>` : ''}</div></div>`;
+    } else {
+      const under = last && !opts.phone;
+      html += `<div class="m me${first ? ' first' : ''}${under ? ' uh' : ''}">${last ? '<span class="face f-me">山</span>' : '<span class="sp"></span>'}
+        <div class="bwrap">${first ? `<span class="meta">あなた · ${m.t}</span>` : ''}<div class="b">${esc(m.en && flipped ? m.en : m.ja)}</div>
+        ${under ? `<div class="under">${groupHasEn ? `<button data-flip="${g0}">${flipped ? '日本語を見る' : '送った英語を見る'}</button>` : ''}<span class="ok">${m.sending ? '送信中…' : '✓ メールで送信済み'}</span></div>` : ''}</div></div>`;
+    }
+  });
+  return html;
+}
+function toBottom() { const m = $('#msgs'); m.scrollTop = m.scrollHeight; $('#th-h').classList.toggle('sh', m.scrollTop > 4); }
+function renderThread() {
+  const t = THREADS.find((x) => x.id === cur);
+  $('#th-face').className = 'face ' + t.cls; $('#th-face').textContent = t.ini;
+  $('#th-name').textContent = t.name;
+  $('#th-sub').textContent = t.booking ? `${t.booking.title} · ${t.booking.when}` : '山田 花子さんのページから届いた質問';
+  const ctx = t.booking
+    ? `<div class="ctx"><span class="thumb ${t.booking.img}"></span><b>${t.booking.title}</b><small>${t.booking.when} · ${t.booking.who}</small></div>`
+    : `<div class="ctx"><span class="face f-me">山</span><b>山田 花子さんのページから届きました</b><small>予約の前の質問です</small></div>`;
+  $('#msgs').innerHTML = ctx + bubbles(t);
+  const closed = t.status === 'closed';
+  $('#th-foot').innerHTML = closed
+    ? '<p class="closed-note">この予約の会話は終了しました。</p>'
+    : `<div class="compose">
+        ${english ? `<div class="enprev"><small>英語で届きます</small>${esc(english)}</div>` : ''}
+        <div class="cbox"><textarea id="ta" rows="1" placeholder="${esc(t.first)}さんへ返信"></textarea>
+          ${t.lang === '英語' && !english ? '<button class="toen" id="toen" hidden>英語にする</button>' : ''}
+          <button class="send" id="send" aria-label="送る" disabled ${t.lang === '英語' && !english ? 'hidden' : ''}><svg class="i"><use href="#up"/></svg></button></div>
+        <p class="cnote">${t.lang === '英語' ? '英語にしてから、メールで届きます' : 'メールで届きます'}</p></div>`;
+  wireComposer(t);
+  renderDetails();
+  requestAnimationFrame(toBottom);
+}
+let draft = '';
+function wireComposer(t) {
+  const ta = $('#ta'); if (!ta) return;
+  ta.value = draft;
+  const sync = () => {
+    const has = ta.value.trim().length > 0;
+    const toen = $('#toen'), send = $('#send');
+    if (toen) { toen.hidden = !has; send.hidden = true; }
+    send.disabled = !has;
+    ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px';
+  };
+  ta.addEventListener('input', () => {
+    draft = ta.value;
+    if (english) { english = null; renderThread(); $('#ta').focus(); return; }
+    sync();
+  });
+  sync();
+  $('#toen')?.addEventListener('click', () => {
+    english = 'Of course! Children are very welcome. The market gets busy after 10, so we start at 9 to enjoy it calmly.';
+    renderThread(); $('#ta').focus();
+  });
+  $('#send').addEventListener('click', () => {
+    const text = ta.value.trim(); if (!text) return;
+    const msg = { from: 'me', t: '今', ja: text, en: english, sending: true };
+    t.msgs.push(msg); if (t.status === 'wait') t.status = t.booking ? 'booked' : 'question';
+    t.unread = false; draft = ''; english = null;
+    renderRows(); renderThread();
+    setTimeout(() => { msg.sending = false; renderThread(); }, 900);
+  });
+}
+function renderDetails() {
+  const t = THREADS.find((x) => x.id === cur);
+  $('#det').innerHTML = `
+    <div class="det-h"><b>詳細</b><button class="circ" data-detclose aria-label="詳細を閉じる"><svg class="i"><use href="#x"/></svg></button></div>
+    ${t.booking
+      ? `<a class="bk" href="#"><span class="img ${t.booking.img}" style="display:block"></span><span class="tx"><b>${t.booking.title}</b><small>${t.booking.when}</small><small>${t.booking.who} · ${t.booking.state}</small><span class="go">予約を見る<svg class="i" style="width:15px;height:15px"><use href="#right"/></svg></span></span></a>`
+      : `<a class="bk" href="#"><span class="tx" style="display:flex;gap:14px;align-items:center"><span class="face f-me" style="width:52px;height:52px;font-size:20px">山</span><span><b>山田 花子さんのページ</b><small>街の人のページから届いた質問</small><span class="go">ページを見る<svg class="i" style="width:15px;height:15px"><use href="#right"/></svg></span></span></span></a>`}
+    <div class="dsec"><h4>この会話の人</h4>
+      <div class="prs"><span class="face ${t.cls}">${t.ini}</span><span><b>${esc(t.name)}</b><small>旅行者 · ${t.lang}</small></span></div>
+      <div class="prs"><span class="face f-me">山</span><span><b>山田 花子</b><small>ホスト · あなた</small></span></div>
+    </div>
+    <div class="dsec"><h4>表示</h4>
+      <div class="swrow"><span><b>もとの言語で表示</b><small>翻訳の前の文を出します</small></span><button class="tg" role="switch" id="orig-sw" aria-checked="${showOriginal}" aria-label="もとの言語で表示"></button></div>
+    </div>
+    ${t.status === 'closed' ? '' : `<button class="btn line wide" style="margin-top:6px" data-resolve>対応済みにする</button>`}
+    <p style="margin-top:22px"><a class="ulink" href="#" style="color:var(--ink-soft)">NIHO に相談する</a></p>`;
+}
+const gNew = $('#g-new');
+gNew.addEventListener('click', (e) => {
+  const row = e.target.closest('.row');
+  if (row && row.closest('#rows')) { cur = row.dataset.id; const t = THREADS.find((x) => x.id === cur); t.unread = false; draft = ''; english = null; renderRows(); renderThread(); return; }
+  const pill = e.target.closest('#pills .pill');
+  if (pill) { filter = pill.dataset.f; $$('#pills .pill').forEach((p) => p.setAttribute('aria-pressed', String(p === pill))); renderRows(); return; }
+  if (e.target.closest('#det-btn') || e.target.closest('[data-detclose]')) {
+    details = !details; $('#inbox').classList.toggle('det', details); $('#det-btn').setAttribute('aria-expanded', String(details)); return;
+  }
+  const flip = e.target.closest('[data-flip]');
+  if (flip) { const t = THREADS.find((x) => x.id === cur); const m = t.msgs[+flip.dataset.flip]; m.flip = !m.flip; const keep = $('#msgs').scrollTop; $('#msgs').innerHTML = $('#msgs').innerHTML.split('<p class="day">')[0] + bubbles(t); $('#msgs').scrollTop = keep; return; }
+  if (e.target.closest('#orig-sw')) { showOriginal = !showOriginal; THREADS.forEach((t) => t.msgs.forEach((m) => { m.flip = false; })); renderThread(); return; }
+  if (e.target.closest('[data-resolve]')) {
+    const t = THREADS.find((x) => x.id === cur);
+    if (t.status === 'wait') { t.status = t.booking ? 'booked' : 'question'; renderRows(); }
+    toast(gNew, '対応済みにしました'); return;
+  }
+  if (e.target.closest('a[href="#"]')) e.preventDefault();
+});
+$('#msgs').addEventListener('scroll', () => $('#th-h').classList.toggle('sh', $('#msgs').scrollTop > 4));
+renderRows(); renderThread();
+
+/* phones (static copies of the same parts) */
+$('#phone-rows').innerHTML = THREADS.slice(0, 5).map((t, i) => rowHtml(t, false)).join('');
+$('#phone-msgs').innerHTML = `<div class="ctx" style="margin-top:6px"><span class="thumb img-a" style="width:56px;height:56px;border-radius:16px"></span><b>鎌倉の朝市と台所</b><small>12月6日（土）9:00 · 大人 1・子ども 1</small></div>` + bubbles(THREADS[0], { phone: true });
+requestAnimationFrame(() => { const p = $('#phone-msgs'); p.scrollTop = p.scrollHeight; });
+
+document.addEventListener('click', (e) => { if (e.target.closest('a[href="#"]')) e.preventDefault(); });
+
+/* fit to the viewport */
+function fit() {
+  const avail = document.querySelector('.stage').clientWidth - 40;
+  $$('[data-fit]').forEach((el) => {
+    const [w, h] = el.dataset.fit.split('x').map(Number);
+    const s = Math.min(1, avail / w);
+    el.style.transformOrigin = 'top left';
+    el.style.transform = `scale(${s})`;
+    el.style.marginLeft = Math.max(0, (avail - w * s) / 2) + 'px';
+    el.style.marginBottom = (-h * (1 - s)) + 'px';
+  });
+}
+$$('.win').forEach((w) => { w.dataset.fit = '1440x860'; });
+$$('.phones').forEach((p) => { p.dataset.fit = '1242x843'; });
+window.addEventListener('resize', fit);
+window.addEventListener('hashchange', () => { const id = location.hash.slice(1); if (document.getElementById(id)?.classList.contains('screen')) show(id); });
+const start = location.hash.slice(1);
+show(document.getElementById(start)?.classList.contains('screen') ? start : 'm-new');
+</script>
+</body>
+</html>

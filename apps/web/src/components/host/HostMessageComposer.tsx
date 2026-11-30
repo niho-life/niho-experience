@@ -17,7 +17,7 @@ export interface ReplyInput {
 
 export type SendReply = (reply: ReplyInput) => Promise<string | null>;
 
-const SEND_BUTTON = "m-[5px] grid size-[37px] shrink-0 place-items-center rounded-full bg-leaf text-ink transition-colors hover:bg-leaf-hover disabled:bg-sand disabled:text-muted";
+const SEND_BUTTON = "m-[5px] grid size-[37px] shrink-0 place-items-center rounded-full bg-ink text-white transition-colors hover:bg-black disabled:bg-sand disabled:text-muted";
 const TEXT_BUTTON = "inline-flex min-h-7 items-center text-xs font-extrabold text-ink-soft underline decoration-line-strong underline-offset-[3px] hover:decoration-current";
 const TRANSLATE_BUTTON = "m-[5px] inline-flex h-[37px] shrink-0 items-center justify-center gap-1.5 rounded-full bg-leaf px-3.5 text-[0.8125rem] font-extrabold text-ink transition-colors hover:bg-leaf-hover disabled:bg-sand disabled:text-muted";
 
@@ -137,7 +137,7 @@ function EnglishComposer({ thread, providerId, onSend }: { thread: HostThread; p
             <textarea ref={japaneseField} id={draft.ids.japanese} lang="ja" rows={1} maxLength={MESSAGE_TEXT_LIMIT} value={draft.japanese} readOnly={sending} placeholder={`${honorificName(thread.guest)}へ返信`} onChange={(event) => draft.setJapanese(event.currentTarget.value)} className="min-h-[47px] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent py-[11px] pr-1 pl-4 text-base leading-[1.55] outline-none placeholder:text-muted" />
             {draft.hasEnglish && !draft.stale ? <SendArrow disabled={!canSend || draft.drafting} busy={sending} /> : <button type="button" disabled={!draft.japanese.trim() || draft.drafting || sending} onClick={() => void draft.makeEnglish()} className={TRANSLATE_BUTTON}>{draft.drafting ? <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" /> : null}{makeLabel}</button>}
             {draft.hasEnglish ? (
-              <div className={`mx-2 mb-1 basis-full rounded-[17px] px-3 py-2 ${draft.stale ? "bg-sand" : "bg-leaf-pale"}`}>
+              <div className="mx-2 mb-1 basis-full rounded-[17px] bg-sand px-3 py-2">
                 <p className={`text-xs font-extrabold ${draft.stale ? "text-warn" : "text-moss"}`}>{`${honorificName(thread.guest)}に届く英語`}</p>
                 {draft.editing ? <textarea ref={englishField} id={draft.ids.english} aria-label={`${honorificName(thread.guest)}に届く英語`} lang="en" rows={1} maxLength={MESSAGE_TEXT_LIMIT} value={draft.english} readOnly={sending || draft.drafting} onChange={(event) => draft.setEnglish(event.currentTarget.value)} className="mt-0.5 max-h-[132px] min-h-[47px] w-full resize-none overflow-y-auto bg-transparent text-base leading-[1.55] outline-none" /> : <p lang="en" className="mt-0.5 max-h-[132px] overflow-y-auto whitespace-pre-wrap text-[0.90625rem] leading-[1.55] [overflow-wrap:anywhere]">{draft.english}</p>}
                 <div className="mt-1 flex gap-3">{draft.editing ? null : <button type="button" onClick={draft.writeEnglish} disabled={draft.drafting || sending} className={TEXT_BUTTON}>直す</button>}{!draft.stale ? <button type="button" disabled={!draft.japanese.trim() || draft.drafting || sending} onClick={() => void draft.makeEnglish()} className={TEXT_BUTTON}>作り直す</button> : null}</div>

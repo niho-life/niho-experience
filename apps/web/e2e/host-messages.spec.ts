@@ -14,7 +14,7 @@ const DRAFT_FAILED = "英語にできませんでした。作り直すか、英�
 const isDesktop = (projectName: string) => projectName === "host-desktop";
 const menu = (page: Page) => page.getByRole("navigation", { name: "ホストのメニュー" });
 const list = (page: Page) => page.getByRole("region", { name: "メッセージの一覧" });
-const row = (page: Page, guest: string) => list(page).getByRole("link", { name: new RegExp(`^${guest}`) });
+const row = (page: Page, guest: string) => list(page).getByRole("link", { name: guest });
 const thread = (page: Page, heading: string) => page.getByRole("region", { name: heading, exact: true });
 const messages = (view: Locator) => view.getByRole("list", { name: "やりとり" }).locator("[data-message]");
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -49,6 +49,37 @@ test("メッセージ opens the Experience conversation without a legacy approva
   await expect(rows.nth(2)).toHaveAttribute("href", /thread=th-3012/);
   await rows.nth(1).click();
   await expect(thread(page, "Hannah Kim さんとの連絡")).toBeVisible();
+});
+
+test("一覧は状態を先に示し、見出しの影はやりとりがスクロールしたときだけ出る", async ({ page }, testInfo) => {
+  await signIn(page);
+  await page.goto("/host/messages");
+  const hannah = row(page, "Hannah Kim");
+  const rowText = await hannah.innerText();
+  expect(rowText).toMatch(/返信待ち[^\n]*[\s\S]*Hannah Kim[\s\S]*スーツケース[\s\S]*Kamakura Community Dinner with Locals/);
+  await hannah.click();
+  const conversation = thread(page, "Hannah Kim さんとの連絡");
+  if (isDesktop(testInfo.project.name)) {
+    await expect(hannah).toHaveCSS("background-color", "rgb(245, 245, 242)");
+    await expect(hannah).toHaveCSS("border-top-left-radius", "16px");
+    await expect(menu(page).locator("xpath=..")).toHaveCSS("border-right-width", "0px");
+  }
+  const header = conversation.locator(":scope > header");
+  const feed = conversation.getByRole("list", { name: "やりとり" }).locator("../..");
+  await feed.evaluate((element) => {
+    element.firstElementChild?.setAttribute("style", "min-height: 1600px");
+    element.scrollTop = 0;
+  });
+  await expect(header).toHaveCSS("border-bottom-width", "0px");
+  await expect(header).toHaveCSS("box-shadow", "none");
+  await feed.evaluate((element) => { element.scrollTop = 200; });
+  await expect(header).not.toHaveCSS("box-shadow", "none");
+  await feed.evaluate((element) => { element.scrollTop = 0; });
+  await expect(header).toHaveCSS("box-shadow", "none");
+
+  const bubbles = messages(conversation).locator("p[lang]");
+  await expect(bubbles.nth(0)).toHaveCSS("background-color", "rgb(28, 28, 26)");
+  await expect(bubbles.nth(1)).toHaveCSS("background-color", "rgb(245, 245, 242)");
 });
 
 test("返信する opens the thread; the English is made, checked and only then sent", async ({ page }, testInfo) => {
@@ -303,8 +334,8 @@ test("メッセージ is a top-level section, lists waiting threads first, and h
   await expect(rows.nth(3)).toContainText("Daniel Fischer");
   for (const index of [0, 1, 2]) await expect(rows.nth(index)).toContainText("返信待ち");
   await expect(rows.nth(3)).not.toContainText("返信待ち");
-  for (const text of ["10/24（土）予約 · Kamakura Community Dinner with Locals", "11:05"]) await expect(rows.nth(1)).toContainText(text);
-  for (const text of ["予約前 · Kamakura Community Dinner with Locals", "10/20", "はい、ご用意できます。"]) await expect(rows.nth(3)).toContainText(text);
+  for (const text of ["Kamakura Community Dinner with Locals · 10/24（土）予約", "11:05"]) await expect(rows.nth(1)).toContainText(text);
+  for (const text of ["予約前の質問", "Kamakura Community Dinner with Locals", "10/20", "はい、ご用意できます。"]) await expect(rows.nth(3)).toContainText(text);
   await expect(rows.nth(2)).toHaveAttribute("href", "/host/messages?providerId=sample-provider-kitchen&thread=th-3012");
 
   if (isDesktop(testInfo.project.name)) {
