@@ -16,6 +16,7 @@ import { assertStoreIdentifier } from "./validation.ts";
 export const HOST_MAIL_TOPICS = {
   newBooking: "host.mail.new_booking",
   cancellation: "host.mail.cancellation",
+  bookingChanged: "host.mail.booking_changed",
   otaBooking: "host.mail.ota_booking",
   assignmentRequest: "host.mail.assignment_request",
   guestMessage: "host.mail.guest_message",

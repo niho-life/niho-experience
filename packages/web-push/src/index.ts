@@ -151,7 +151,9 @@ export function vapidAuthorization({ endpoint, subject, publicKey, privateKey, n
   return `vapid t=${header}.${claims}.${toBase64Url(signature)}, k=${toBase64Url(pub)}`;
 }
 
-const PUSH_HOSTS = new Set(["fcm.googleapis.com", "updates.push.services.mozilla.com", "web.push.apple.com"]);
+// Chromium's non-stable channels have used this exact FCM staging host. Keep it exact: do not
+// allow arbitrary *.google.com endpoints, which would weaken the SSRF boundary.
+const PUSH_HOSTS = new Set(["fcm.googleapis.com", "jmt17.google.com", "updates.push.services.mozilla.com", "web.push.apple.com"]);
 const PUSH_HOST_SUFFIXES = [".push.apple.com", ".notify.windows.com"];
 export const MAX_PUSH_ENDPOINT_LENGTH = 2048;
 

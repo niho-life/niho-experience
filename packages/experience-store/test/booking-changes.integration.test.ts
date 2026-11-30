@@ -10,6 +10,7 @@ import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError } from "
 import { GoogleBookingCalendarEvents } from "../src/google-booking-calendar.ts";
 import { GuestBookingRepository, type GuestBookingStart, type StartGuestBookingInput } from "../src/guest-bookings.ts";
 import { GuestMailOutbox } from "../src/guest-mail-outbox.ts";
+import { HOST_MAIL_TOPICS } from "../src/host-mail-shared.ts";
 import { HOST_NOTIFICATION_TOPICS, parseBookingChangedPayload } from "../src/host-notification-outbox.ts";
 import { ExperienceStore } from "../src/repository.ts";
 import { consentSupportOffForTest, seedTestPublications } from "./helpers/experience-publication-fixtures.ts";
@@ -314,6 +315,9 @@ describe("PostgreSQL guest booking changes (#720)", { skip: databaseUrl === unde
     await withSchema(async (context) => {
       const { pool, changes } = context;
       await pool.query(
+        "INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ('owner-a','owner@example.test',clock_timestamp())",
+      );
+      await pool.query(
         `INSERT INTO provider_google_connections
            (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
          VALUES ('provider-a','owner-a',$1,ARRAY['scope'],'primary-a','booking-a')`, ["x".repeat(40)],
@@ -390,6 +394,13 @@ describe("PostgreSQL guest booking changes (#720)", { skip: databaseUrl === unde
       assert.deepEqual(parseBookingChangedPayload(push[0].payload), {
         v: 1, bookingId: made.publicBookingId, experienceTitle: "Synthetic walk", startsAt: tenAm(day(6)), previousStartsAt: tenAm(day(5)), seats: 3,
       });
+      const hostMail = (await pool.query("SELECT deduplication_key, payload FROM outbox_messages WHERE topic=$1", [HOST_MAIL_TOPICS.bookingChanged])).rows;
+      assert.equal(hostMail.length, 1);
+      assert.match(hostMail[0]!.deduplication_key, new RegExp(`^host-mail:booking-changed:${history[0].id}:[a-f0-9]{32}$`));
+      assert.deepEqual(hostMail[0]!.payload, {
+        v: 1, bookingId: made.publicBookingId, experienceTitle: "Synthetic walk", startsAt: tenAm(day(6)),
+        previousStartsAt: tenAm(day(5)), seats: 3, to: "owner-a",
+      });
       const guide = (await pool.query("SELECT available_at FROM outbox_messages WHERE deduplication_key=$1", [`meeting-guide-day-before:${made.publicBookingId}`])).rows[0];
       assert.equal((guide.available_at as Date).toISOString(), new Date(Date.parse(tenAm(day(6))) - DAY_MS).toISOString());
       const sessionAfter = (await pool.query("SELECT absolute_expires_at, idle_expires_at FROM booking_sessions")).rows[0];
@@ -399,7 +410,7 @@ describe("PostgreSQL guest booking changes (#720)", { skip: databaseUrl === unde
       assert.ok((sessionAfter.idle_expires_at as Date) <= (sessionAfter.absolute_expires_at as Date));
       // No personal data in the history, the outbox rows of the move or the commands.
       const written2 = JSON.stringify([
-        history, (await pool.query("SELECT payload FROM outbox_messages WHERE topic=ANY($1::text[])", [[GUEST_NOTICE_TOPICS.changed, HOST_NOTIFICATION_TOPICS.bookingChanged]])).rows,
+        history, (await pool.query("SELECT payload FROM outbox_messages WHERE topic=ANY($1::text[])", [[GUEST_NOTICE_TOPICS.changed, HOST_NOTIFICATION_TOPICS.bookingChanged, HOST_MAIL_TOPICS.bookingChanged]])).rows,
         (await pool.query("SELECT * FROM booking_change_commands")).rows,
       ]);
       assert.doesNotMatch(written2, /Sample Guest|example\.com|\+81/);

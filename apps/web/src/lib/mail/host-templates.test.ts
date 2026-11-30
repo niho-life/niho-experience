@@ -75,6 +75,26 @@ describe("host emails", () => {
     expect(mail.text).not.toContain("で行ってください");
   });
 
+  it("emails the host about a guest's date change with only the old and new times", () => {
+    const parsed = hostPushEventFromOutbox({
+      id: "1", providerId: "provider-a", topic: HOST_NOTIFICATION_TOPICS.bookingChanged,
+      payload: {
+        v: 1, bookingId: "00000000-0000-4000-8000-000000000123", experienceTitle: "Synthetic walk",
+        startsAt: "2026-12-10T08:00:00.000Z", previousStartsAt: "2026-12-03T09:00:00.000Z", seats: 1,
+      },
+      attempts: 1, createdAt: "2026-11-30T09:00:00.000Z",
+    }, Date.parse("2026-11-30T09:00:00.000Z"));
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) throw new Error("Synthetic booking change did not produce an event");
+    const mail = hostBookingEmail(parsed.event, { siteUrl: SITE });
+    expect(mail.text).toContain("予約者が予約日時を変更しました。");
+    expect(mail.text).toContain("日時（変更前 → 変更後）");
+    expect(mail.text).toContain("12/3（木）18:00 → 12/10（木）17:00");
+    expect(mail.text).toContain(`${SITE}/host/bookings?booking=00000000-0000-4000-8000-000000000123&providerId=provider-a`);
+    expect(mail.text).not.toContain("予約者:");
+    expect(mail.text).not.toContain("金額");
+  });
+
   it("puts the confirmation token in the fragment only, with its end in Japan time", () => {
     const mail = hostAddressConfirmationEmail({ siteUrl: SITE, token: "tok_EN-123", expiresAt: "2026-11-01T06:05:00.000Z" });
     expect(mail.subject).toBe("通知の宛先の確認");

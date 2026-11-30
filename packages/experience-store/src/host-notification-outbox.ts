@@ -620,7 +620,8 @@ export async function enqueueCancellationNotification(client: PoolClient, input:
 /**
  * A guest booking made on this site was moved by its guest to another date (予約の日時変更, #720): one push per move
  * (`changeId`, the booking_changes row), due now, counted as 設定 › 通知's 新しい予約・申込, which cannot be turned off.
- * No email in stage 1. Called in the changing transaction. 1 when the push was added, 0 for a repeat.
+ * The same transaction adds an independent owner email row when a confirmed host address is available. Called in the
+ * changing transaction. 1 when the push was added, 0 for a repeat.
  */
 export async function enqueueBookingChangedNotification(
   client: PoolClient,
@@ -634,7 +635,7 @@ export async function enqueueBookingChangedNotification(
   const payload: BookingChangedPayload = {
     v: 1, bookingId: facts.bookingId, experienceTitle: facts.experienceTitle, startsAt, previousStartsAt, seats: facts.seats,
   };
-  return insertRow(client, {
+  const added = await insertRow(client, {
     providerId: facts.providerId,
     bookingId: facts.bookingId,
     topic: HOST_NOTIFICATION_TOPICS.bookingChanged,
@@ -642,6 +643,15 @@ export async function enqueueBookingChangedNotification(
     payload,
     availableAt: null,
   });
+  await enqueueHostBookingMails(client, {
+    providerId: facts.providerId,
+    topic: HOST_MAIL_TOPICS.bookingChanged,
+    aggregateType: AGGREGATE_TYPE,
+    aggregateId: facts.bookingId,
+    deduplicationKey: `booking-changed:${input.changeId}`,
+    payload,
+  });
+  return added;
 }
 
 /**

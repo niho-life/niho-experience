@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { HostMailOutbox } from "../src/host-mail-outbox.ts";
 import { HOST_MAIL_TOPICS } from "../src/host-mail-shared.ts";
-import { enqueueGuestMessageNotification, enqueueListingSuspensionNotification, enqueueNewReviewNotification, HOST_NOTIFICATION_TOPICS } from "../src/host-notification-outbox.ts";
+import { enqueueBookingChangedNotification, enqueueGuestMessageNotification, enqueueListingSuspensionNotification, enqueueNewReviewNotification, HOST_NOTIFICATION_TOPICS } from "../src/host-notification-outbox.ts";
 import { withTransaction } from "../src/transaction.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
@@ -17,18 +17,28 @@ describe("host optional and mandatory notification mail producers", { skip: data
       await db.pool.query("INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ('owner-a','owner@example.test',clock_timestamp())");
       await withTransaction(db.pool, async (client) => {
         await enqueueGuestMessageNotification(client, { providerId: "provider-a", bookingId: "booking-1", messageId: "message-1", experienceTitle: "Synthetic walk", startsAt: "2099-01-02T01:00:00.000Z", seats: 2 });
+        await enqueueBookingChangedNotification(client, {
+          providerId: "provider-a", bookingId: "00000000-0000-4000-8000-000000000123", experienceTitle: "Synthetic walk",
+          startsAt: "2099-01-02T02:00:00.000Z", previousStartsAt: "2099-01-02T01:00:00.000Z", seats: 2,
+          changeId: "00000000-0000-4000-8000-000000000124",
+        });
         await enqueueNewReviewNotification(client, { providerId: "provider-a", reviewId: "10000000-0000-4000-8000-000000000109", experienceTitle: "Synthetic walk" });
         await enqueueListingSuspensionNotification(client, { providerId: "provider-a", productId: "walk", experienceTitle: "Synthetic walk", change: "SUSPENDED", stateVersion: 1 });
       });
       const rows = (await db.pool.query("SELECT topic,payload FROM outbox_messages WHERE topic LIKE 'host.mail.%' ORDER BY topic")).rows;
-      assert.deepEqual(rows.map((row) => row.topic), [HOST_MAIL_TOPICS.guestMessage, HOST_MAIL_TOPICS.listingSuspension, HOST_MAIL_TOPICS.newReview].sort());
+      assert.deepEqual(rows.map((row) => row.topic), [HOST_MAIL_TOPICS.bookingChanged, HOST_MAIL_TOPICS.guestMessage, HOST_MAIL_TOPICS.listingSuspension, HOST_MAIL_TOPICS.newReview].sort());
       for (const row of rows) {
         assert.equal(row.payload.to, "owner-a"); assert.equal("guestName" in row.payload, false); assert.equal(JSON.stringify(row.payload).includes("owner@example.test"), false);
       }
       const claimed = await new HostMailOutbox(db.pool).claimBookingMails({ limit: 10, leaseSeconds: 60 });
       assert.deepEqual(new Set(claimed.mails.map((mail) => mail.notificationTopic)), new Set([
-        HOST_NOTIFICATION_TOPICS.guestMessage, HOST_NOTIFICATION_TOPICS.newReview, HOST_NOTIFICATION_TOPICS.listingSuspension,
+        HOST_NOTIFICATION_TOPICS.bookingChanged, HOST_NOTIFICATION_TOPICS.guestMessage, HOST_NOTIFICATION_TOPICS.newReview, HOST_NOTIFICATION_TOPICS.listingSuspension,
       ]));
+      const moved = claimed.mails.find((mail) => mail.notificationTopic === HOST_NOTIFICATION_TOPICS.bookingChanged);
+      assert.deepEqual(moved?.payload, {
+        v: 1, bookingId: "00000000-0000-4000-8000-000000000123", experienceTitle: "Synthetic walk", startsAt: "2099-01-02T02:00:00.000Z",
+        previousStartsAt: "2099-01-02T01:00:00.000Z", seats: 2,
+      });
     } finally { await db.dispose(); }
   });
 
