@@ -36,7 +36,6 @@ export function HostBookingTodos({ todos, providerId, onApprove }: {
         <SectionTitle id={HEADING} focusable>
           次にすること
         </SectionTitle>
-        
       </div>
       <p role="status" className={notice ? "mx-4 mb-2 flex items-start gap-1.5 rounded-xl bg-leaf-pale px-3 py-2 text-[0.8125rem] leading-normal font-bold text-moss md:mx-5" : "sr-only"}>
         {notice ? (
