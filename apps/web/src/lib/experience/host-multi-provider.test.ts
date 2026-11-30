@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   memberships: [] as Array<{ providerId: string; role: string; accountActive: boolean }>,
   db: {} as Record<string, { products: Array<Record<string, unknown>>; media: Array<Record<string, unknown>>; bio: Record<string, unknown>; disclosure: Record<string, unknown> | null }>,
   sellerLookups: [] as Array<[string, string | undefined]>,
+  guestChangeSettings: new Map<string, boolean>(),
 }));
 
 vi.mock("server-only", () => ({}));
@@ -67,6 +68,16 @@ vi.mock("@/lib/experience/store-server", () => {
   };
   return {
     experiencePublicationRepository: () => repository,
+    productGuestChangeSettings: () => ({
+      getGuestChangeAllowed: async (actor: { providerId: string }, id: string) => {
+        product(actor, id);
+        return mocks.guestChangeSettings.get(id) ?? true;
+      },
+      setGuestChangeAllowed: async (actor: { providerId: string }, id: string, allowed: boolean) => {
+        product(actor, id);
+        mocks.guestChangeSettings.set(id, allowed);
+      },
+    }),
     managedExperienceSalesRepository: () => ({ get: async () => null }),
     providerHostBioRepository: () => ({
       getForOwner: async (actor: { providerId: string }) => rows(actor).bio,
@@ -91,6 +102,7 @@ import { GET as readProviderMedia, PUT as putProviderMedia } from "@/app/(host)/
 import { GET as readSeller, PUT as putSeller } from "@/app/(host)/host/api/seller/route";
 import { GET as readBio, PUT as putBio } from "@/app/(host)/host/api/host-bio/route";
 import { GET as readSalesPlan } from "@/app/(host)/host/api/products/[productId]/sales-plan/route";
+import { GET as readGuestChangeSetting, PUT as setGuestChangeSetting } from "@/app/(host)/host/api/products/[productId]/guest-change-settings/route";
 
 const ORIGIN = "https://experience.example.test";
 const call = (path: string, method = "GET", body?: unknown) => new Request(`${ORIGIN}${path}`, {
@@ -106,6 +118,7 @@ const disclosure = { method: "NATIVE", sellerKind: "PERSON", sellerDisplayName: 
 
 beforeEach(() => {
   mocks.sellerLookups.length = 0;
+  mocks.guestChangeSettings.clear();
   mocks.memberships = [{ providerId: A, role: "OWNER", accountActive: true }, { providerId: B, role: "OWNER", accountActive: true }];
   const row = (providerId: string, photo: string) => ({
     products: [{ id: `product-${providerId}-1`, version: 1, slug: `slug-${providerId}`, publicTitle: `Title ${providerId}`, content: {}, currency: "JPY", unitAmount: 0, seller: null }],
@@ -159,6 +172,35 @@ describe("an owner of two hosts", () => {
     // The URL as given is accepted by the boundary (the provider is a member, checked again).
     const url = new URL(product.product.media[0].previewUrl, ORIGIN);
     expect(url.searchParams.get("providerId")).toBe(A);
+  });
+
+  it("reads and writes guest date change settings for the selected OWNER before traveler activation", async () => {
+    const id = `product-${A}-1`;
+    const path = `/host/api/products/${id}/guest-change-settings`;
+    const context = idOf(id);
+    const read = await readGuestChangeSetting(call(`${path}?providerId=${A}`), context);
+    expect(read.headers.get("cache-control")).toBe("private, no-store");
+    expect(await read.json()).toEqual({ allowed: true });
+    expect(await (await setGuestChangeSetting(call(`${path}?providerId=${A}`, "PUT", { allowed: false }), context)).json()).toEqual({ allowed: false });
+    expect(await (await readGuestChangeSetting(call(`${path}?providerId=${A}`), context)).json()).toEqual({ allowed: false });
+    expect(mocks.sellerLookups).toEqual([]);
+    expect((await readGuestChangeSetting(call(`${path}?providerId=${B}`), context)).status).toBe(404);
+    expect((await setGuestChangeSetting(call(`${path}?providerId=${B}`, "PUT", { allowed: true }), context)).status).toBe(404);
+    expect((await readGuestChangeSetting(call(path), context)).status).toBe(409);
+    expect((await readGuestChangeSetting(call(`${path}?providerId=${A}&providerId=${B}`), context)).status).toBe(400);
+
+    const crossOrigin = call(`${path}?providerId=${A}`, "PUT", { allowed: true });
+    crossOrigin.headers.set("origin", "https://another.example.test");
+    expect((await setGuestChangeSetting(crossOrigin, context)).status).toBe(403);
+    for (const body of [{ allowed: "true" }, { allowed: true, providerId: B }, []]) {
+      expect((await setGuestChangeSetting(call(`${path}?providerId=${A}`, "PUT", body), context)).status).toBe(400);
+    }
+    for (const role of ["COHOST", "EDITOR"]) {
+      mocks.memberships = [{ providerId: A, role, accountActive: true }];
+      expect((await readGuestChangeSetting(call(`${path}?providerId=${A}`), context)).status).toBe(403);
+      expect((await setGuestChangeSetting(call(`${path}?providerId=${A}`, "PUT", { allowed: true }), context)).status).toBe(403);
+    }
+    expect(mocks.guestChangeSettings.get(id)).toBe(false);
   });
 
   it("asks which host (409) when none is named, on every host API", async () => {

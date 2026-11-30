@@ -473,6 +473,12 @@ export function bookingChanges(): BookingChanges | null {
   return pool ? new BookingChanges(pool) : null;
 }
 
+/** Owners can prepare their terms before the booking-page action is enabled. */
+export function productGuestChangeSettings(): Pick<BookingChanges, "getGuestChangeAllowed" | "setGuestChangeAllowed"> | null {
+  const pool = experiencePool();
+  return pool ? new BookingChanges(pool) : null;
+}
+
 /** Experience Admin support cases, private Admin notes, and the actual-fee settlement ledger. */
 export function experienceSupportRepository(): ExperienceSupportRepository | null {
   const pool = experiencePool();

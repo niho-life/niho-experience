@@ -11,6 +11,7 @@ import { HOST_SURFACE, LIST_ROW, LIST_ROW_DETAIL, LIST_ROW_TITLE, consoleButtonC
 import { HostPageBody, PageHead, StatusPill } from "@/components/host/ui";
 import { SettlementSummaryList } from "@/components/settlement/SettlementSummaryList";
 import type { StatusLabel } from "@/host/status";
+import { bookingChangeHistoryText } from "@/lib/experience/booking-change-history";
 import { AdminAgentPayoutPanel } from "./AdminAgentPayoutPanel";
 import { DIALOG_BODY, DIALOG_FOOT, DIALOG_TITLE, ModalDialog } from "./AdminModalDialog";
 import { TodoSlotCountContext } from "./admin-todo-slot";
@@ -872,6 +873,15 @@ export function AdminSiteBookings({ initial, supportBookings, notifications = []
           <div className="px-4 py-3"><BookingFacts booking={booking} extra={extra} /></div>
           {actions ? <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line px-4 py-3">{actions}</div> : null}
         </section>
+        {booking.changeHistory?.length ? <section className={`${HOST_SURFACE} space-y-2 p-4`} aria-label="日時変更履歴">
+          <h3 className="font-sans text-[0.78125rem] font-bold text-ink-soft">日時変更履歴</h3>
+          <ol className="space-y-2 text-[0.84375rem]">
+            {booking.changeHistory.map((change, index) => <li key={`${change.occurredAtUtc}-${index}`}>
+              <time dateTime={change.occurredAtUtc} className="block text-xs text-muted">{japanTime(change.occurredAtUtc)}</time>
+              {bookingChangeHistoryText(change)}
+            </li>)}
+          </ol>
+        </section> : null}
         {item.key === shownKey && operatorBookingChangesAvailable && booking.status === "CONFIRMED" && booking.salesKind === "NIHO_SUPPORT_15" ? (
           <section className={`${HOST_SURFACE} p-4`} aria-label="予約日の変更">
             <h3 className="font-sans text-[0.78125rem] font-bold text-ink-soft">予約日の変更</h3>

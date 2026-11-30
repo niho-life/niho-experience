@@ -137,6 +137,18 @@ test.describe("this site's bookings (?mock=site-bookings)", () => {
     return sent;
   };
 
+  test("the host timeline includes the guest's date change and its timestamp", async ({ page }) => {
+    await signIn(page, "?mock=site-bookings");
+    await page.goto(`/host/bookings?booking=${id(1)}`);
+    const booking = detail(page, "Hannah Kim");
+    const history = booking.getByRole("listitem").filter({ hasText: "日時変更（予約者） 2026/10/23 18:00 → 2026/10/24 18:00" });
+    await expect(history).toBeVisible();
+    await expect(history.locator("time")).toHaveAttribute("datetime", "2026-10-20T13:30+09:00");
+    expect(await overflowX(page)).toBeLessThanOrEqual(0);
+    const result = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(result.violations.map((violation) => violation.id)).toEqual([]);
+  });
+
   test("料金・精算状況 shows what the guest paid, NIHO's fee and what the host receives, then what the refunds changed", async ({ page }) => {
     await signIn(page, "?mock=site-bookings");
     const sent = recordSent(page);

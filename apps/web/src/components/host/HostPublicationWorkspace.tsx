@@ -35,6 +35,7 @@ import { canonicalPublicationJson as canonicalJson, confirmPublicationEnglish, e
 import { photoRightsConfirmed, type PhotoRightsConfirmation } from "./photo-rights";
 import { HostBookingLinkCopy } from "./HostBookingLinkCopy";
 import { HostBookingGuideFields, useHostBookingGuide } from "./HostBookingGuides";
+import { HostGuestChangeSetting } from "./HostGuestChangeSetting";
 import { providerBookingLinkAvailable } from "@/lib/provider-booking-link";
 import { EMBED_JAPANESE_ONLY, EMBED_NOT_PUBLISHED, embedIntro } from "@/host/embed-copy";
 import { ProductClassificationFields, useProductClassification } from "./ProductClassificationPanel";
@@ -1910,6 +1911,7 @@ export function HostPublicationWorkspace({
           </div>
           <EditorUnitField label="期限内の返金割合" suffix="%" inputMode="decimal" placeholder="100" value={terms.cancellationRefundPercent} onChange={(next) => setTermsField("cancellationRefundPercent", next)} />
         </div> : null}
+        {owner ? <HostGuestChangeSetting endpoint={api(`${apiBase}/${encodeURIComponent(product.id)}/guest-change-settings`)} /> : null}
     </>;
 
     const listingEditor = <>
