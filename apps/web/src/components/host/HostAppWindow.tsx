@@ -26,13 +26,13 @@ export function HostLoginLink({ href, className, children }: { href: string; cla
 
 /**
  * Inside the installed app, a session signed in elsewhere is the browser's, copied in by iOS or
- * macOS Safari (#177). The console sends it to the app's start page, which signs in inside the app.
- * The refresh call refuses such a session anyway; this spares the host a page that soon stops working.
+ * macOS Safari (#177). Mark the launch as an app start so it can render the in-app sign-in path
+ * instead of the browser's existing-session redirect. The refresh call refuses such a session anyway.
  */
 export function HostAppSurfaceGuard({ enabled, appSurface }: { enabled: boolean; appSurface: boolean }) {
   const standalone = useStandaloneDisplay();
   useEffect(() => {
-    if (enabled && standalone && !appSurface) window.location.replace(HOST_LAUNCH_PATH);
+    if (enabled && standalone && !appSurface) window.location.replace(withQuery(HOST_LAUNCH_PATH, { source: "pwa" }));
   }, [enabled, standalone, appSurface]);
   return null;
 }
