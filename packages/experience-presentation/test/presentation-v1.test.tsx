@@ -440,6 +440,21 @@ describe("v1 portable presentation", () => {
     const css = await readFile(resolve(packageDir, "dist/v1/styles.css"), "utf8");
     expect(css).toContain("@scope (.nexp-v1)");
     expect(css).not.toMatch(/(^|\n)\s*(html|body)\s*\{/);
+    for (const [role, size, lineHeight] of [
+      ["display", "clamp(2.125rem, 7vw, 4.875rem)", "1.1"], ["title", "1.75rem", "1.25"], ["section", "1.375rem", "1.3"],
+      ["heading", "1.125rem", "1.3"], ["body", "1rem", "1.5"], ["label", "1rem", "1.25"], ["action", "1rem", "1.25"],
+      ["action-sm", "0.875rem", "1.3"], ["meta", "0.875rem", "1.43"], ["nav", "0.875rem", "1.3"], ["caption", "0.75rem", "1.33"],
+    ]) {
+      expect(css, `text-${role}`).toContain(`--text-${role}: ${size}`);
+      expect(css, `text-${role}`).toContain(`--text-${role}--line-height: ${lineHeight}`);
+      expect(css, `text-${role}`).toContain(`--text-${role}--font-weight: var(--weight-${role})`);
+      expect(css, `text-${role}`).toContain(`--text-${role}--letter-spacing: 0em`);
+    }
+    for (const [role, weight] of Object.entries({ display: 400, title: 400, section: 400, heading: 400, body: 400, label: 700, action: 800, "action-sm": 800, meta: 400, nav: 700, caption: 400, strong: 800, hand: 600 })) {
+      expect(css, `weight-${role}`).toContain(`--weight-${role}: ${weight}`);
+    }
+    expect(css).toContain("--font-weight-strong: var(--weight-strong)");
+    expect(css).toContain("--hand-accent-size: 1.625rem");
     const parsed = postcss.parse(css);
     parsed.walkRules((rule) => {
       let parent = rule.parent;

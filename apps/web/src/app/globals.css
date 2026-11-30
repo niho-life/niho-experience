@@ -6,7 +6,7 @@
  * main button (with ink text); deep moss is for links, focus and the
  * hand-written accents. Text colours keep >= 4.5:1 on canvas and sand.
  */
-@theme {
+@theme static {
   --color-canvas: #ffffff;
   --color-surface: #ffffff;
   --color-sand: #f5f5f2;

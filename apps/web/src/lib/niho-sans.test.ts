@@ -142,7 +142,7 @@ describe("日本語の画面の書体（NIHO Sans）", () => {
   });
 
   it("lang=\"en\" の所（ホストのプレビュー、英語の記事を書く欄）は、英語のサイトと同じ書体（@theme の値）に戻す", () => {
-    const theme = block("@theme {");
+    const theme = block("@theme static {");
     const en = block('html[lang="ja"] .nexp-v1:lang(en) {');
     for (const name of ["--font-sans", "--font-display", "--font-hand"]) expect(declaration(en, name), name).toBe(declaration(theme, name));
     expect(declaration(en, "--font-weight-bold")).toBe("700");
@@ -212,7 +212,7 @@ describe("日本語の画面の書体（NIHO Sans）", () => {
   });
 
   it("11の文字役割が1か所にあり、画面幅と lang に応じた値を使う", () => {
-    const theme = block("@theme {");
+    const theme = block("@theme static {");
     const roles = {
       display: ["clamp(2.125rem,7vw,4.875rem)", "1.1"],
       title: ["1.75rem", "1.25"],
