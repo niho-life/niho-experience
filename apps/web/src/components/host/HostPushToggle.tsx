@@ -208,7 +208,7 @@ export function HostPushToggle({ labelId, vapidPublicKey }: { labelId: string; v
       <p role="status" className="text-[0.8125rem] text-ink-soft empty:hidden">
         {notice}
       </p>
-      <p className="text-xs leading-normal text-muted">届く通知の種類はホストの「通知の種類」の設定に従います。ロック画面には体験名・日時・人数だけを表示します。</p>
+      <p className="text-xs leading-normal text-muted">届く通知の種類はホストの「通知設定」に従います。ロック画面には体験名・日時・人数だけを表示します。</p>
     </div>
   );
 }

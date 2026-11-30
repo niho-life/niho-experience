@@ -33,6 +33,10 @@ export const STOPPABLE_NOTIFICATION_KEYS = ["GUEST_MESSAGE", "DAY_BEFORE_SUMMARY
 export type StoppableNotificationKey = (typeof STOPPABLE_NOTIFICATION_KEYS)[number];
 
 export const NOTIFICATION_LOCKED_TEXT = "止められません";
+export const NOTIFICATION_SETTINGS_TITLE = "通知設定";
+export const NOTIFICATION_TYPES_LABEL = "通知の種類";
+export const NOTIFICATION_EMAIL_LABEL = "通知メールの宛先";
+export const NOTIFICATION_PUSH_LABEL = "この端末のプッシュ通知";
 export const NOTIFICATION_OWNER_ONLY_TEXT = "通知の設定はオーナーが変えられます";
 export const NOTIFICATION_ADDRESS_CHANGE_TEXT = "宛先の変更は準備中です";
 export const NOTIFICATION_LOAD_FAILED_TEXT = "通知の設定を読み込めませんでした。時間をおいて、ページを読み込み直してください。";

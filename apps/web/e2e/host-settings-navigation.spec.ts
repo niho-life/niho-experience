@@ -15,7 +15,7 @@ test("設定の独立した画面から同じ提供者の一覧へ戻れる", as
     await expect(back).toHaveAttribute("href", `/host/settings?providerId=${providerId}`);
     await back.click();
     await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営", "応用設定"]);
+    await expect(page.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営"]);
   }
 });
 
@@ -28,8 +28,8 @@ test("旧設定のブックマークは提供者・追加query・hashを保っ�
   expect(url.searchParams.get("providerId")).toBe("sample-provider-kitchen");
   expect(url.searchParams.get("from")).toBe("bookmark");
   expect(url.hash).toBe("#settings-notification");
-  await expect(page.getByRole("heading", { level: 1, name: "通知", exact: true })).toBeVisible();
-  await expect(page.getByRole("region", { name: "通知", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "通知設定", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "通知設定", exact: true })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "掲載名", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "カレンダー", exact: true })).toHaveCount(0);
 });
@@ -70,13 +70,13 @@ test("項目別の設定は必要なパネルだけを開き、未保存の入�
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
-  await page.getByRole("link", { name: /^通知の種類/ }).click();
+  await page.getByRole("link", { name: /^通知設定/ }).click();
   const review = page.getByRole("switch", { name: "新しいレビュー", exact: true });
   await expect(review).toBeVisible();
   await expect(page.getByRole("textbox", { name: "掲載名" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "カレンダー", exact: true })).toHaveCount(0);
   await review.uncheck();
-  await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
+  await page.getByRole("navigation", { name: "パンくずリスト" }).getByRole("link", { name: "設定", exact: true }).click();
   const leave = page.getByRole("dialog", { name: "保存していない変更があります", exact: true });
   await expect(leave).toBeVisible();
   await leave.getByRole("button", { name: "編集を続ける", exact: true }).click();
@@ -87,7 +87,7 @@ test("項目別の設定は必要なパネルだけを開き、未保存の入�
   await expect(review).not.toBeChecked();
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
-  await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
+  await page.getByRole("navigation", { name: "パンくずリスト" }).getByRole("link", { name: "設定", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
 });
 
@@ -101,7 +101,7 @@ test("通知だけを開いた画面でも保存でき、他項目の非表示�
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
   await expect(review).not.toBeChecked();
-  await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
+  await page.getByRole("navigation", { name: "パンくずリスト" }).getByRole("link", { name: "設定", exact: true }).click();
   await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
 });
 

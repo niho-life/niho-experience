@@ -77,6 +77,7 @@ test("a host signs in from /host, switches provider, opens a section and signs o
   const editorMenu = page.getByRole("navigation", { name: "ホストのメニュー" });
   await expect(editorMenu.getByRole("link", { name: "予約" })).toHaveCount(0);
   await expect(editorMenu.getByRole("link", { name: "売上" })).toHaveCount(0);
+  await expect(editorMenu.getByRole("link", { name: "レビュー" })).toHaveCount(0);
   expect((await page.goto("/host/bookings?providerId=sample-provider-studio"))?.status()).toBe(404);
   await page.goto("/host/experiences?providerId=sample-provider-studio");
   await expect(page.getByRole("heading", { level: 1, name: "体験" })).toBeVisible();
@@ -95,8 +96,9 @@ test("an account without providers can ask about listing while registration is c
   await signIn(page, "?mock=empty");
   await expect(page).toHaveURL(/\/host\/menu$/);
   await expect(page.getByRole("heading", { name: "メニュー" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "あなた" }).getByRole("link", { name: /^アカウント/ })).toHaveAttribute("href", "/host/account");
   await expect(page.locator("summary", { hasText: "提供者" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "記事を書く", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "記事", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "ホストとして登録" })).toHaveCount(0);
 });
 
@@ -218,7 +220,7 @@ test.describe("320px narrow phone", () => {
     const chip = await providerMenu(page).boundingBox();
     expect(chip && chip.x >= 0 && chip.x + chip.width <= 320, "provider mark").toBe(true);
     await page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "メニュー" }).click();
-    await page.getByRole("link", { name: "アカウント", exact: true }).click();
+    await page.getByRole("link", { name: /^アカウント/ }).click();
     await page.getByRole("link", { name: "メニューへ戻る" }).click();
     const logout = await page.getByRole("button", { name: "ログアウト" }).boundingBox();
     expect(logout && logout.x >= 0 && logout.x + logout.width <= 320).toBe(true);

@@ -8,8 +8,9 @@ import { hostButtonClass, HOST_HEADING, HOST_PAGE } from "@/components/host/host
 import { HostPageBody } from "@/components/host/ui";
 import { config } from "@/lib/config";
 import { calendarConsoleChoices } from "@/lib/experience/calendar-actor";
-import type { ProductOperatorAssignment } from "@niho-experience/experience-store";
+import { HOST_PROVIDER_OWNER_LIMIT, type ProductOperatorAssignment } from "@niho-experience/experience-store";
 import { renderedHostAccessFingerprint } from "@/lib/host/access-fingerprint";
+import { addHostState } from "@/lib/host/providers";
 import { HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LAUNCH_PATH, HOST_LOGIN_PATH, HOST_LOGOUT_PATH } from "@/lib/host/routes";
 import { hostLoginLabel, isHostMock, loadHostProviders, readHostSession, requireHostConsole, type ProvidersLoad } from "@/lib/host/server";
 import { sessionKeeperExpiresAt, sessionUsableInApp } from "@/lib/host/session";
@@ -76,7 +77,12 @@ export default async function HostConsoleLayout({ children }: { children: React.
       catch { assignmentsAvailable = false; }
     }
   }
-  const choices = calendarConsoleChoices(load.status === "ok" ? load.providers : [], assignments);
+  const providers = load.status === "ok" ? load.providers : [];
+  const choices = calendarConsoleChoices(providers, assignments);
+  const addHost = {
+    state: addHostState(providers, { enabled: config.hostSelfRegistrationEnabled && session.kind === "experience", limit: HOST_PROVIDER_OWNER_LIMIT }),
+    limit: HOST_PROVIDER_OWNER_LIMIT,
+  };
   let accessFingerprint: string | null = null;
   if (config.hostTeamEnabled && session.kind === "experience") {
     if (load.status === "ok" && assignmentsAvailable) {
@@ -85,7 +91,7 @@ export default async function HostConsoleLayout({ children }: { children: React.
     if (!accessFingerprint) return <main className={HOST_PAGE}>{appGuard}<HostPageBody><ProvidersProblem status="error" /></HostPageBody></main>;
   }
   const shell = (
-    <HostShell account={account} providers={choices} nihoAppUrl={config.nihoWebOrigin} writePath="/write" preview={isHostMock()} pwaEnabled={config.hostPwaEnabled}>
+    <HostShell account={account} providers={choices} nihoAppUrl={config.nihoWebOrigin} writePath="/write" preview={isHostMock()} pwaEnabled={config.hostPwaEnabled} addHost={addHost}>
       {load.status === "ok" ? (
         <>
           {config.hostPwaEnabled ? <HostSharedPhotoNotice /> : null}

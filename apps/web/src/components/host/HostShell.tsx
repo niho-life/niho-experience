@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
-import type { HostConsoleChoice } from "@/lib/host/providers";
+import type { AddHostState, HostConsoleChoice } from "@/lib/host/providers";
 import { HostAutomaticBackHeader, HostConsoleChoices, HostSidebar, HostTabBar, HostTopHeading } from "./HostNav";
 import { HostBadgesProvider } from "./HostBadges";
 import type { HostAccount } from "./ui";
 
 /** Desktop sidebar and role-based mobile dock for the signed-in host console. */
-export function HostShell({ account, providers, nihoAppUrl, writePath, preview, pwaEnabled, children }: { account: HostAccount; providers: readonly HostConsoleChoice[]; nihoAppUrl: string; writePath: string; preview: boolean; pwaEnabled: boolean; children: ReactNode }) {
+export function HostShell({ account, providers, nihoAppUrl, writePath, preview, pwaEnabled, addHost, children }: { account: HostAccount; providers: readonly HostConsoleChoice[]; nihoAppUrl: string; writePath: string; preview: boolean; pwaEnabled: boolean; addHost: { state: AddHostState; limit: number }; children: ReactNode }) {
   return (
     <HostConsoleChoices value={providers}>
       <HostBadgesProvider providers={providers} pwaEnabled={pwaEnabled}>
         <div className="flex flex-1 flex-col text-[0.875rem] leading-[1.6] [--host-tabbar:calc(57px_+_max(14px,env(safe-area-inset-bottom)))] md:grid md:grid-cols-[232px_minmax(0,1fr)]">
-          <HostSidebar account={account} providers={providers} nihoAppUrl={nihoAppUrl} writePath={writePath} />
+          <HostSidebar account={account} providers={providers} nihoAppUrl={nihoAppUrl} writePath={writePath} addHost={addHost} />
           <div className="flex min-w-0 flex-1 flex-col">
             <HostTopHeading />
             <HostAutomaticBackHeader />

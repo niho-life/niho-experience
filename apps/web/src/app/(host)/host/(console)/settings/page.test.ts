@@ -46,6 +46,7 @@ vi.mock("@/lib/config", () => ({ config: {
 } }));
 
 import { HostSettingsIndex } from "@/components/host/HostSettingsIndex";
+import { HostStandaloneTranslateSetting } from "@/components/host/HostStandaloneTranslateSetting";
 import HostSettingsPage from "./page";
 
 function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
@@ -110,5 +111,18 @@ describe("host settings server assembly", () => {
     tree = elements(await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one" }) }));
     expect(tree.find((element) => element.type === HostSettingsIndex)?.props.standaloneTranslation).toBeNull();
     expect(state.loadStandaloneTranslationSetting).not.toHaveBeenCalled();
+  });
+
+  it("opens the existing translation switch in its own section without loading unrelated settings", async () => {
+    const tree = elements(await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one", section: "translation" }) }));
+    expect(tree.find((element) => element.type === HostStandaloneTranslateSetting)?.props).toMatchObject({
+      providerId: "provider-one",
+      initialEnabled: false,
+    });
+    expect(state.loadStandaloneTranslationSetting).toHaveBeenCalledOnce();
+    expect(state.loadConsole).not.toHaveBeenCalled();
+    expect(state.loadPayout).not.toHaveBeenCalled();
+    expect(state.loadCalendar).not.toHaveBeenCalled();
+    expect(state.loadAddress).not.toHaveBeenCalled();
   });
 });

@@ -169,8 +169,8 @@ test("アカウント shows the NIHO profile before notifications and this devic
   await page.goto("/host/account");
   await expect(page.getByRole("link", { name: "NIHO アカウントを管理" })).toHaveAttribute("href", "https://niho.life/account");
   const headings = await page.locator("main").getByRole("heading", { level: 2 }).allTextContents();
-  expect(headings.indexOf("通知")).toBeGreaterThanOrEqual(0);
-  expect(headings.indexOf("この端末")).toBeGreaterThan(headings.indexOf("通知"));
+  expect(headings.indexOf("通知設定")).toBeGreaterThanOrEqual(0);
+  expect(headings.indexOf("この端末")).toBeGreaterThan(headings.indexOf("通知設定"));
   await expect(page.getByRole("region", { name: "この端末" }).getByRole("group", { name: "ホーム画面に追加" })).not.toBeEmpty();
 });
 
@@ -186,7 +186,7 @@ test("/host/launch has no WCAG 2.2 AA violations, in a browser and inside the ap
 
 // Push (#177 P2) in the preview: HOST_PUSH_ENABLED=true on this server; mock mode checks and answers, never stores or sends.
 const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
-const pushRow = (page: Page) => page.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "この端末の通知" });
+const pushRow = (page: Page) => page.getByRole("region", { name: "通知設定", exact: true }).getByRole("group", { name: "この端末のプッシュ通知" });
 
 /** A stand-in for the browser's Notification and PushManager; the subscription survives reloads in sessionStorage. */
 async function stubPush(page: Page) {
@@ -241,7 +241,7 @@ test.describe("通知 on an iPhone's browser tab", () => {
     await page.waitForURL(/\/host\/bookings$/);
     await page.goto("/host/account");
     await expect(pushRow(page)).toHaveText("ホーム画面に追加すると使えます。");
-    await expect(page.getByRole("region", { name: "通知", exact: true })).toContainText("ロック画面には体験名・日時・人数だけを表示します。");
+    await expect(page.getByRole("region", { name: "通知設定", exact: true })).toContainText("ロック画面には体験名・日時・人数だけを表示します。");
   });
 });
 

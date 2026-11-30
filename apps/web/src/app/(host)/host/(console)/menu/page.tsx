@@ -4,21 +4,19 @@ import { AccountAvatar, HostPageBody } from "@/components/host/ui";
 import { HostIcon } from "@/components/host/HostIcon";
 import { consoleButtonClass } from "@/components/host/host-ui";
 import { HostMenuReviewBadge } from "@/components/host/HostBadges";
-import { HostMenuActionBar, HostMenuProviderHeading } from "@/components/host/HostNav";
+import { HostMenuProviderHeading } from "@/components/host/HostNav";
 import { hostPageContext } from "@/host/data";
 import { addHostState, providerRoleLabel } from "@/lib/host/providers";
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { providerHostBioRepository } from "@/lib/experience/store-server";
 import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
-import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, withProvider } from "@/lib/host/routes";
+import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_CONTACT_HREF, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
 import { isHostSupportSettingsEnabled, isHostSupportSettingsPreview } from "@/lib/host/support-settings-server";
 
 export const metadata: Metadata = { title: "メニュー" };
 type SearchParams = Record<string, string | string[] | undefined>;
 const MENU_ROW = "grid min-h-14 w-full grid-cols-[24px_minmax(0,1fr)_18px] items-center gap-4 rounded-md text-left text-base font-normal hover:bg-sand";
-const TRAVELER_SITE_PATH = "/experiences";
-const CONTACT_HREF = `mailto:info@niho.life?subject=${encodeURIComponent("NIHO Travel ホスト")}`;
 const TILE = "flex min-h-28 flex-col rounded-[22px] border border-line p-4 text-base font-bold shadow-sm hover:bg-sand";
 
 export default async function HostMenuPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -43,13 +41,8 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
   const showSupportSettings = !provider && (isHostSupportSettingsEnabled() || isHostSupportSettingsPreview());
 
   return (
-    <HostPageBody className="relative max-md:pt-0">
-      <HostMenuActionBar title={operator?.displayName ?? provider?.displayName ?? "メニュー"}>
-        <Link href={href(HOST_ACCOUNT_PATH)} aria-label="アカウントを開く" className="grid size-11 shrink-0 place-items-center rounded-full bg-[#f2f2ef]">
-          <AccountAvatar account={account} className="size-10" />
-        </Link>
-      </HostMenuActionBar>
-      <div data-host-menu-title className="mb-5">
+    <HostPageBody>
+      <div className="mb-5">
         {providerId ? <>
           <h1 className="sr-only font-sans font-bold">メニュー</h1>
           <HostMenuProviderHeading providerId={providerId} addHost={provider ? { state: addHost, limit: HOST_PROVIDER_OWNER_LIMIT } : undefined} />
@@ -70,19 +63,30 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
       </section> : null}
       {owner ? <div className="grid grid-cols-2 gap-3">
         <Link href={href(HOST_SALES_PATH)} className={TILE}><HostIcon name="sales" outline className="size-8 text-moss" /><span className="mt-auto">売上</span></Link>
-        <Link href={href(HOST_REVIEWS_PATH)} className={TILE}><HostIcon name="experiences" outline className="size-8 text-moss" /><span className="mt-auto flex flex-wrap items-center gap-1">レビュー<HostMenuReviewBadge /></span></Link>
+        <Link href={href(HOST_REVIEWS_PATH)} className={TILE}><HostIcon name="reviews" className="size-8 text-moss" /><span className="mt-auto flex flex-wrap items-center gap-1">レビュー<HostMenuReviewBadge /></span></Link>
       </div> : null}
-      <nav aria-label="メニューの項目" className="mt-5">
-        {showSettings ? <Link href={href(HOST_SETTINGS_PATH)} className={MENU_ROW}><HostIcon name="settings" outline /><span>ホストの設定</span><HostIcon name="chevronRight" /></Link> : null}
-        <Link href={href(HOST_ACCOUNT_PATH)} className={MENU_ROW}><HostIcon name="providers" outline /><span>アカウント</span><HostIcon name="chevronRight" /></Link>
+      {showSettings || showSupportSettings || showWriter ? <nav aria-label="メニューの項目" className="mt-5">
+        {showSettings ? <Link href={href(HOST_SETTINGS_PATH)} className={MENU_ROW}><HostIcon name="settings" outline /><span>設定</span><HostIcon name="chevronRight" /></Link> : null}
         {showSupportSettings ? <Link href={hostSupportPath()} className={MENU_ROW}><HostIcon name="settings" outline /><span>NIHOサポート設定</span><HostIcon name="chevronRight" /></Link> : null}
-        {showWriter ? <Link href="/write" className={MENU_ROW}><HostIcon name="article" outline /><span>記事を書く</span><HostIcon name="chevronRight" /></Link> : null}
-        <a href={CONTACT_HREF} className={MENU_ROW}><HostIcon name="messages" outline /><span>NIHO に問い合わせ</span><HostIcon name="external" /></a>
-      </nav>
-      <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form className={`mt-2 border-t border-line pt-2 ${operator ? "" : "pb-24"}`}>
+        {showWriter ? <Link href="/write" className={MENU_ROW}><HostIcon name="article" outline /><span>記事</span><HostIcon name="chevronRight" /></Link> : null}
+      </nav> : null}
+      <section aria-labelledby="menu-account" className="mt-5 border-t border-line pt-4">
+        <h2 id="menu-account" className="mb-1 text-sm font-bold text-ink-soft">あなた</h2>
+        <Link href={href(HOST_ACCOUNT_PATH)} className={MENU_ROW}>
+          <AccountAvatar account={account} className="size-7 text-xs" />
+          <span className="min-w-0 leading-tight">
+            <span className="block">アカウント</span>
+            {account.displayName ? <span className="block truncate text-sm text-muted">{account.displayName}</span> : null}
+          </span>
+          <HostIcon name="chevronRight" />
+        </Link>
+        {operator ? null : <a href={HOST_TRAVELER_SITE_PATH} className={MENU_ROW}><HostIcon name="experiences" outline /><span>体験サイトを見る</span><HostIcon name="external" /></a>}
+        <a href={config.nihoWebOrigin} className={MENU_ROW}><HostIcon name="home" /><span>NIHO アプリ</span><HostIcon name="external" /></a>
+        <a href={HOST_CONTACT_HREF} className={MENU_ROW}><HostIcon name="messages" outline /><span>ヘルプ・問い合わせ</span><HostIcon name="external" /></a>
+      </section>
+      <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form className="mt-2 border-t border-line pt-2">
         <button type="submit" className={MENU_ROW}><HostIcon name="external" outline /><span>ログアウト</span></button>
       </form>
-      {operator ? null : <a href={TRAVELER_SITE_PATH} className={`fixed left-1/2 z-10 flex h-11 -translate-x-1/2 items-center gap-2 rounded-full bg-ink px-6 font-medium whitespace-nowrap text-white shadow-lg md:bottom-6 ${providerId ? "bottom-[calc(var(--host-tabbar)+10px)]" : "bottom-[max(14px,env(safe-area-inset-bottom))]"}`}><HostIcon name="external" outline className="size-5" />体験サイトへ</a>}
     </HostPageBody>
   );
 }

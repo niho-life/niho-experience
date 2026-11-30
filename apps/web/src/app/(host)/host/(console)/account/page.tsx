@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { FieldRow, FieldSection } from "@/components/host/fields";
 import { AccountPanel } from "@/components/host/HostAccountPanel";
 import { HostAppInstall } from "@/components/host/HostAppInstall";
+import { HostIcon } from "@/components/host/HostIcon";
 import { HostNotificationAddress } from "@/components/host/HostNotificationAddress";
 import { HostPushToggle } from "@/components/host/HostPushToggle";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext, loadHostConsoleData } from "@/host/data";
 import { NOTIFICATION_ADDRESS_TEXT, previewNotificationAddress, type HostNotificationAddressView } from "@/host/notification-address";
 import { loadNotificationAddress } from "@/host/notification-address-server";
+import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_PUSH_LABEL, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYPES_LABEL } from "@/host/notifications";
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { isHostMock } from "@/lib/host/server";
+import { hostSettingsSectionPath } from "@/lib/host/settings-navigation";
 
 export const metadata: Metadata = { title: "アカウント" };
 
@@ -23,7 +27,7 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
   const query = await searchParams;
   const context = await hostPageContext(query);
   if (!context) return null;
-  const { session, providers, providerNotFound } = context;
+  const { session, provider, providers, providerNotFound } = context;
 
   // The address belongs to the account. Use a stable authorized host for actions regardless of the current host.
   const addressHost = providers.find((item) => item.memberRole === "OWNER");
@@ -51,9 +55,9 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
       <div className="grid gap-3.5">
         <AccountPanel plain session={session} />
 
-        {(addressProviderId && address) || (config.hostPwaEnabled && config.hostPushEnabled) ? (
-          <FieldSection plain id="account-notification" title="通知">
-            {addressProviderId && address ? <FieldRow label="通知メール" labelId="account-notification-to">
+        {(addressProviderId && address) || (config.hostPwaEnabled && config.hostPushEnabled) || provider ? (
+          <FieldSection plain id="account-notification" title={NOTIFICATION_SETTINGS_TITLE}>
+            {addressProviderId && address ? <FieldRow label={NOTIFICATION_EMAIL_LABEL} labelId="account-notification-to">
               {address === "error" ? (
                 <p role="alert" className="flex min-h-10 items-center text-danger">{NOTIFICATION_ADDRESS_TEXT.loadFailed}</p>
               ) : (
@@ -61,9 +65,15 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
               )}
             </FieldRow> : null}
             {config.hostPwaEnabled && config.hostPushEnabled ? (
-              <FieldRow label="この端末の通知" labelId="settings-device-push-label">
+              <FieldRow label={NOTIFICATION_PUSH_LABEL} labelId="settings-device-push-label">
                 <HostPushToggle labelId="settings-device-push-label" vapidPublicKey={config.hostPushVapidPublicKey} />
               </FieldRow>
+            ) : null}
+            {provider ? (
+              <Link href={hostSettingsSectionPath(provider.id, "notifications")} className="flex min-h-12 items-center justify-between gap-2 border-t border-line py-3 text-[0.78125rem] font-extrabold text-ink-soft first:border-t-0 hover:text-moss hover:underline hover:underline-offset-4 focus-visible:underline">
+                {NOTIFICATION_TYPES_LABEL}
+                <HostIcon name="chevronRight" className="size-4" />
+              </Link>
             ) : null}
           </FieldSection>
         ) : null}

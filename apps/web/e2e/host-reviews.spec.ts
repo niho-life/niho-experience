@@ -45,7 +45,7 @@ function recordSent(page: Page): string[] {
 test("メニュー's レビュー opens the list; the reply's English is made, checked and only then published, and can be corrected", async ({ page }) => {
   await signIn(page);
   await page.goto("/host/menu");
-  await expect(page.getByRole("link", { name: /レビュー/ })).toHaveAttribute("href", "/host/reviews");
+  await expect(page.getByRole("main").getByRole("link", { name: /レビュー/ })).toHaveAttribute("href", "/host/reviews");
   await page.goto("/host/reviews#review-rv-5020");
   await expect(page).toHaveURL(/\/host\/reviews#review-rv-5020$/);
   const oliver = reviewItem(page, "Oliver さん · イギリス");
@@ -252,7 +252,7 @@ test("体験 links each experience's average to its reviews; レビュー is a s
     const titleBox = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
     const summaryBox = (await summary.boundingBox())!;
     expect(summaryBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
-    await expect(menu(page).getByRole("link", { name: "メニュー" })).toHaveAttribute("aria-current", "page");
+    await expect(menu(page).getByRole("link", { name: "レビュー" })).toHaveAttribute("aria-current", "page");
   } else {
     // "‹ メニュー" instead of the top-level header, and no bottom tabs.
     await expect(menu(page)).toHaveCount(0);

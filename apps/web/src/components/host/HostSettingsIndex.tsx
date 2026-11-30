@@ -3,19 +3,20 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import type { StandaloneTranslationSettingsLoad } from "@/host/standalone-translation-settings-server";
 import type { HostProviderRole } from "@/lib/host/providers";
 import { hostSettingsIndexGroups, hostSettingsSectionFromHash } from "@/lib/host/settings-navigation";
-import { HostStandaloneTranslateSetting } from "./HostStandaloneTranslateSetting";
 import { HostIcon } from "./HostIcon";
+import { StatusPill } from "./ui";
 
 export function HostSettingsIndex({ providerId, role, articlesEnabled, standaloneTranslation }: {
   providerId: string;
   role: HostProviderRole | null;
   articlesEnabled: boolean;
-  standaloneTranslation: { status: "live"; enabled: boolean } | { status: "unavailable" | "error" | "forbidden" } | null;
+  standaloneTranslation: StandaloneTranslationSettingsLoad | null;
 }) {
   const router = useRouter();
-  const groups = hostSettingsIndexGroups({ providerId, role, articlesEnabled });
+  const groups = hostSettingsIndexGroups({ providerId, role, articlesEnabled, standaloneTranslation });
 
   useEffect(() => {
     const section = hostSettingsSectionFromHash(window.location.hash);
@@ -26,37 +27,29 @@ export function HostSettingsIndex({ providerId, role, articlesEnabled, standalon
   }, [router]);
 
   return (
-    <div className="grid gap-3.5">
+    <div className="grid gap-6">
       {groups.map((group) => (
-        <section key={group.label} aria-labelledby={`settings-index-${group.label}`} className="md:grid md:grid-cols-[168px_minmax(0,1fr)] md:gap-4">
-          <h2 id={`settings-index-${group.label}`} className="pb-2 pt-3 text-sm font-extrabold text-ink-soft">{group.label}</h2>
-          <ul className="divide-y divide-line border-y border-line">
+        <section key={group.label} aria-labelledby={`settings-index-${group.label}`}>
+          <h2 id={`settings-index-${group.label}`} className="mb-2.5 text-sm font-extrabold text-ink-soft">{group.label}</h2>
+          <ul className="grid gap-2.5 md:grid-cols-3">
             {group.items.map((item) => (
               <li key={item.label}>
-                <Link href={item.href} className="flex min-h-[64px] items-center gap-3 px-2 py-3 hover:bg-sand">
-                  <span className="min-w-0 flex-1">
+                <Link href={item.href} className="grid h-full min-h-[64px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl border border-line px-3 py-3 hover:bg-sand md:min-h-[108px] md:grid-cols-[minmax(0,1fr)_auto] md:content-start md:items-start md:gap-y-2 md:px-4">
+                  <HostIcon name={item.icon} className="size-6 text-moss" />
+                  <span className="min-w-0 md:col-span-2 md:row-start-2">
                     <span className="block font-extrabold">{item.label}</span>
                     <span className="block text-[0.78125rem] leading-normal text-muted">{item.description}</span>
                   </span>
-                  <HostIcon name="chevronRight" className="size-4 text-muted" />
+                  <span className="flex items-center justify-end gap-1 md:col-start-2 md:row-start-1">
+                    {item.status ? <StatusPill status={item.status} /> : null}
+                    <HostIcon name="chevronRight" className="size-4 text-muted md:hidden" />
+                  </span>
                 </Link>
               </li>
             ))}
           </ul>
         </section>
       ))}
-      {role === "OWNER" && standaloneTranslation ? (
-        <section aria-labelledby="settings-index-advanced" className="md:grid md:grid-cols-[168px_minmax(0,1fr)] md:gap-4">
-          <h2 id="settings-advanced" className="pb-2 pt-3 text-sm font-extrabold text-ink-soft">応用設定</h2>
-          <div className="border-y border-line">
-            {standaloneTranslation.status === "live" ? (
-              <HostStandaloneTranslateSetting providerId={providerId} initialEnabled={standaloneTranslation.enabled} />
-            ) : (
-              <p role="alert" className="px-2 py-4 text-sm text-danger">応用設定を読み込めませんでした。時間をおいて、もう一度お試しください。</p>
-            )}
-          </div>
-        </section>
-      ) : null}
     </div>
   );
 }

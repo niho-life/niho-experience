@@ -6,10 +6,7 @@ function pathOf(location: string): string {
   return path.length > 1 ? path.replace(/\/+$/, "") : path;
 }
 
-/**
- * Screens under the phone menu/予約 without a desktop menu item: レビュー (#108) and 通訳 (#401).
- * instead of the provider header and bottom tabs.
- */
+/** Reviews return to メニュー on phones. */
 const MENU_SUB_SCREENS: readonly string[] = [HOST_REVIEWS_PATH];
 const SETTINGS_SUB_SCREENS: readonly string[] = [HOST_MEMBERS_PATH, HOST_PROFILE_PATH, HOST_SELLER_PATH, HOST_SUPPORT_PATH];
 

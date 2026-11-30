@@ -1,14 +1,21 @@
 import { Children, createElement, isValidElement, type ReactElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
+import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
 import type { HostConsoleChoice } from "@/lib/host/providers";
 
-const mocks = vi.hoisted(() => ({ assignments: vi.fn() }));
+const mocks = vi.hoisted(() => ({ assignments: vi.fn(), selfRegistration: false, sessionKind: "niho" }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/config", () => ({ config: { hostPwaEnabled: false, nihoWebOrigin: "https://niho.example" } }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/host/bookings", useSearchParams: () => new URLSearchParams() }));
+vi.mock("@/lib/config", () => ({ config: {
+  hostPwaEnabled: false,
+  nihoWebOrigin: "https://niho.example",
+  get hostSelfRegistrationEnabled() { return mocks.selfRegistration; },
+} }));
 vi.mock("@/lib/experience/store-server", () => ({ productOperatorRepository: () => ({ listAssignments: mocks.assignments }) }));
 vi.mock("@/lib/host/server", () => ({
   requireHostConsole: vi.fn(), isHostMock: () => false,
-  readHostSession: async () => ({ accessToken: "synthetic-access-token", displayName: "Synthetic teacher", iconUrl: null, accessTokenExpiresAt: Date.now() + 3600_000 }),
+  readHostSession: async () => ({ kind: mocks.sessionKind, accessToken: "synthetic-access-token", displayName: "Synthetic teacher", iconUrl: null, accessTokenExpiresAt: Date.now() + 3600_000 }),
   loadHostProviders: async () => ({ status: "ok", providers: [
     { id: "owned-provider", nihoUserId: "synthetic-cohost", displayName: "Owned provider", memberRole: "OWNER" },
     { id: "provider-a", nihoUserId: "seller-a", displayName: "Synthetic provider", memberRole: "COHOST" },
@@ -17,17 +24,19 @@ vi.mock("@/lib/host/server", () => ({
 
 import HostConsoleLayout from "./layout";
 import { HostShell } from "@/components/host/HostShell";
-import { hostNavForChoice, hostWriterNavAllowed } from "@/components/host/HostNav";
+import { HostSidebar, hostNavForChoice, hostWriterNavAllowed } from "@/components/host/HostNav";
 
 beforeEach(() => {
+  mocks.selfRegistration = false;
+  mocks.sessionKind = "niho";
   mocks.assignments.mockResolvedValue([{ providerId: "provider-a", productId: "tea-a", productTitle: "Synthetic tea", sellerDisplayName: "Synthetic seller", assignmentLabel: "Teacher", grantVersion: 1 }]);
 });
 
-async function shellProps(): Promise<{ readonly providers: readonly HostConsoleChoice[]; readonly writePath?: string }> {
+async function shellProps() {
   const tree = await HostConsoleLayout({ children: createElement("div", null, "Calendar") });
   const shell = Children.toArray(tree.props.children).find((node) => isValidElement(node) && node.type === HostShell);
   expect(shell).toBeDefined();
-  return (shell as ReactElement<{ providers: readonly HostConsoleChoice[]; writePath?: string }>).props;
+  return (shell as ReactElement<{ providers: readonly HostConsoleChoice[]; writePath?: string; addHost: { state: string; limit: number } }>).props;
 }
 
 const shellChoices = async () => (await shellProps()).providers;
@@ -52,4 +61,31 @@ it("keeps a genuine COHOST's established member read navigation when no product 
   mocks.assignments.mockResolvedValue([]);
   const choices = await shellChoices();
   expect(choices.find((choice) => choice.id === "provider-a")).toMatchObject({ id: "provider-a", kind: "MEMBER", memberRole: "COHOST" });
+});
+
+it("offers PC host registration with the same flag and Experience session requirement as the menu", async () => {
+  expect((await shellProps()).addHost.state).toBe("hidden");
+  mocks.selfRegistration = true;
+  expect((await shellProps()).addHost.state).toBe("hidden");
+  mocks.sessionKind = "experience";
+  expect((await shellProps()).addHost).toEqual({ state: "available", limit: HOST_PROVIDER_OWNER_LIMIT });
+});
+
+it("opens the PC host list for a single member choice when host registration is available", () => {
+  const member: HostConsoleChoice = { id: "provider-a", kind: "MEMBER", displayName: "Synthetic host", memberRole: "OWNER" };
+  const operator: HostConsoleChoice = { id: "provider-a", kind: "OPERATOR", displayName: "Synthetic host", memberRole: null };
+  const renderSidebar = (provider: HostConsoleChoice, state: "available" | "hidden") =>
+    renderToStaticMarkup(createElement(HostSidebar, {
+      account: { displayName: "Synthetic person", iconUrl: null },
+      providers: [provider],
+      nihoAppUrl: "https://niho.example",
+      addHost: { state, limit: 3 },
+    }));
+  const eligible = renderSidebar(member, "available");
+  expect(eligible).toContain("ホストを切り替える");
+  expect(eligible).toContain('href="/host/start"');
+  for (const ineligible of [renderSidebar(member, "hidden"), renderSidebar(operator, "available")]) {
+    expect(ineligible).not.toContain("ホストを切り替える");
+    expect(ineligible).not.toContain('href="/host/start"');
+  }
 });
