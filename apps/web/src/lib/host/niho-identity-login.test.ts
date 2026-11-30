@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { exchangeNihoIdentity, verifyNihoIdentityToken } from "./niho-identity-login";
+import { exchangeNihoIdentity, nihoIdentityAuthorizationUrl, verifyNihoIdentityToken } from "./niho-identity-login";
 
 const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const kid = "test-key";
@@ -29,6 +29,35 @@ describe("NIHO Login ID token", () => {
   it("returns the stable subject and the original sign-in time after signature and claim verification", () => {
     expect(verifyNihoIdentityToken({ ...proof, token: token(), maxAgeSeconds: 300 }))
       .toEqual({ nihoUserId: payload.sub, authTimeMs: payload.auth_time * 1000 });
+  });
+
+  it("requests profile scope only when a host profile surface explicitly asks for it", () => {
+    const base = { nonce, redirectUri: "https://travel.example.test/host/auth/callback", challenge: "challenge", state: "state" };
+    const host = new URL(nihoIdentityAuthorizationUrl("https://niho.example.test", { ...base, audience: "host", profileRequested: true }));
+    const writer = new URL(nihoIdentityAuthorizationUrl("https://niho.example.test", { ...base, audience: "host", profileRequested: false }));
+    const guest = new URL(nihoIdentityAuthorizationUrl("https://niho.example.test", { ...base, audience: "guest", profileRequested: true }));
+    expect(host.searchParams.get("scope")).toBe(contract.profileScope);
+    expect(writer.searchParams.get("scope")).toBe(contract.scope);
+    expect(guest.searchParams.get("scope")).toBe(contract.scope);
+  });
+
+  it("cleans optional name and picture claims only when the host requested profile scope", () => {
+    const claims = { ...payload, name: "  Aki   Takahama\n", picture: "https://images.example.test/host.png" };
+    expect(verifyNihoIdentityToken({ ...proof, token: token(claims), profileRequested: true }))
+      .toEqual({ nihoUserId: payload.sub, authTimeMs: payload.auth_time * 1000, profile: { displayName: "Aki Takahama", iconUrl: "https://images.example.test/host.png" } });
+    expect(verifyNihoIdentityToken({ ...proof, token: token(), profileRequested: false }))
+      .toEqual({ nihoUserId: payload.sub, authTimeMs: payload.auth_time * 1000 });
+    expect(verifyNihoIdentityToken({ ...proof, token: token(claims), profileRequested: false })).toBeNull();
+  });
+
+  it("rejects claims outside the fixed contract and drops malformed optional profile values", () => {
+    expect(verifyNihoIdentityToken({ ...proof, token: token({ ...payload, email: "person@example.test" }) })).toBeNull();
+    const profile = verifyNihoIdentityToken({
+      ...proof,
+      token: token({ ...payload, name: "x".repeat(contract.profileNameMaxLength + 1), picture: "http://images.example.test/host.png" }),
+      profileRequested: true,
+    });
+    expect(profile?.profile).toEqual({ displayName: null, iconUrl: null });
   });
 
   it.each([

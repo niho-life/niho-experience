@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useSearchParams } from "next/navigation";
 import { BrandWordmark } from "@niho/experience-presentation/v1";
 import { createContext, useContext, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
 import { hostBackLink, hostTopHeadingTitle, isHostNavActive, providerSwitchPath } from "@/host/nav";
 import { hasOwnerMembership, nihoIdOrNull, selectProvider, type AddHostState, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
-import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_DAILY_NAV, HOST_HOME_PATH, HOST_LOGOUT_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_DAILY_NAV, HOST_HOME_PATH, HOST_LOGOUT_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
 import { HostIcon, type HostIconName } from "./HostIcon";
 import { HostAddHost } from "./HostAddHost";
 import { HostCalendarDialog } from "./HostCalendarDialog";
@@ -30,9 +31,6 @@ const NAV_ICONS: Record<(typeof HOST_NAV)[number]["href"] | typeof HOST_HOME_PAT
 
 /** The traveler site has its own root layout: a plain link, so the browser loads it as a new page. */
 const TRAVELER_SITE_PATH = "/experiences";
-/** Experience-owned article writer, on the same origin and the same host session. */
-const WRITER_LINK_LABEL = "記事を書く";
-
 const MENU_LINK = "flex min-h-11 items-center gap-2 rounded-[10px] px-2.5 text-[0.8125rem] font-bold text-ink-soft hover:bg-sand hover:text-ink";
 
 export interface HostChromeProps {
@@ -313,38 +311,44 @@ function AccountMenu({ account, providers, nihoAppUrl, writePath, variant = "mob
   const { menu, close } = useDetailsMenu(!sidebar);
   const { provider: current } = selectProvider(providers, providerId);
   const writerHref = writePath && current?.kind !== "OPERATOR" && hasOwnerMembership(providers) ? writePath : undefined;
-  const name = account.displayName || "NIHO アカウント";
+  const name = account.displayName || "アカウント";
   return (
     <details ref={menu} data-host-modal-menu={sidebar ? undefined : ""} className={sidebar ? "group" : "relative group"}>
       <summary className={sidebar ? "flex min-h-12 cursor-pointer list-none items-center gap-2.5 border-t border-line px-2.5 pt-3 [&::-webkit-details-marker]:hidden" : "grid size-11 cursor-pointer list-none place-items-center rounded-full [&::-webkit-details-marker]:hidden"}>
         <AccountAvatar account={account} className="size-[30px] text-[0.8125rem]" />
-        {sidebar ? <><span className="min-w-0 flex-1 text-left"><span className="block truncate text-[0.78125rem] leading-[1.3] font-extrabold">{name}</span><span className="block text-xs leading-[1.3] text-muted">あなたのアカウント</span></span><HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" /></> : null}
+        {sidebar ? <><span className="min-w-0 flex-1 text-left"><span className="block truncate text-[0.78125rem] leading-[1.3] font-extrabold">{name}</span></span><HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" /></> : null}
         <span className="sr-only">{sidebar ? `${name}のアカウントメニュー` : `${name}のアカウント`}</span>
       </summary>
       <div className={sidebar ? "absolute bottom-[calc(100%+0.5rem)] left-0 z-30 w-[204px] rounded-2xl border border-line bg-canvas p-1.5 shadow-[var(--shadow-card)]" : "absolute top-full right-0 z-30 mt-1 w-64 max-w-[calc(100vw-1rem)] rounded-2xl border border-line bg-canvas p-1.5 shadow-[var(--shadow-card)]"}>
-        <div className="px-2.5 pt-1.5 pb-2.5">
-          <p className="font-extrabold break-words">{name}</p>
-          <p className="text-xs text-muted">あなたのアカウント</p>
+        <div className="flex items-center gap-3 px-2 py-2">
+          <AccountAvatar account={account} className="size-12 text-base" />
+          <span className="min-w-0 flex-1 truncate font-extrabold">{name}</span>
         </div>
-        <div className="flex flex-col gap-0.5 border-t border-line py-1">
+        <a href={new URL("/account", nihoAppUrl).href} onClick={close} className={`${MENU_LINK} border-t border-line pt-1`}>
+          <HostIcon name="external" className="size-3.5" />
+          <span>NIHO アカウントを管理</span>
+        </a>
+        <div className={`grid gap-1 border-y border-line py-2 ${writerHref ? "grid-cols-3" : "grid-cols-2"}`}>
+          <a href={nihoAppUrl} onClick={close} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[0.75rem] font-bold text-ink-soft hover:bg-sand hover:text-ink">
+            <Image src="/niho-mark.svg" alt="" width={28} height={28} className="size-7" />
+            <span>NIHO</span>
+          </a>
+          <a href={TRAVELER_SITE_PATH} onClick={close} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[0.75rem] font-bold text-ink-soft hover:bg-sand hover:text-ink">
+            <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-leaf-pale text-sm font-extrabold text-moss">T</span>
+            <span>Travel</span>
+          </a>
+          {writerHref ? <a href={writerHref} onClick={close} className="flex min-h-16 flex-col items-center justify-center gap-1 rounded-xl px-1 text-[0.75rem] font-bold text-ink-soft hover:bg-sand hover:text-ink">
+            <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-sand text-sm font-extrabold text-ink">書</span>
+            <span>書く</span>
+          </a> : null}
+        </div>
+        <div className="flex flex-col gap-0.5 border-b border-line py-1">
           <Link href={withProvider(HOST_ACCOUNT_PATH, providerId)} onClick={close} className={MENU_LINK}>
             <HostIcon name="settings" className="size-3.5" />
-            <span>アカウント設定</span>
+            <span>アカウント</span>
           </Link>
-          {!current ? <Link href={hostSupportPath()} onClick={close} className={MENU_LINK}>
-            <HostIcon name="settings" className="size-3.5" />
-            <span>NIHOサポート</span>
-          </Link> : null}
-          {writerHref ? <a href={writerHref} onClick={close} className={MENU_LINK}>
-            <HostIcon name="external" className="size-3.5" />
-            <span>{WRITER_LINK_LABEL}</span>
-          </a> : null}
-          <a href={nihoAppUrl} onClick={close} className={MENU_LINK}>
-            <HostIcon name="external" className="size-3.5" />
-            <span>NIHO アプリ</span>
-          </a>
         </div>
-        <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form className="border-t border-line pt-1">
+        <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form className="pt-1">
           <button type="submit" className={`${MENU_LINK} w-full`}>
             ログアウト
           </button>

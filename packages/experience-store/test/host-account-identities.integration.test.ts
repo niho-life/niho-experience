@@ -134,7 +134,8 @@ describe("host account NIHO identities", () => {
       assert.equal(JSON.stringify(status).includes(NIHO_A), false);
 
       // The NIHO sign-in: NIHO's auth_time (a few minutes before the code exchange) is the session's authenticated_at.
-      const opened = await identities.startSessionForNihoIdentity({ nihoUserId: NIHO_A, authenticatedAtUtc: at(HOUR - 5 * MINUTE), nowUtc: at(HOUR) });
+      const profile = { displayName: "Aki Mori", iconUrl: "https://images.example.test/host.png" };
+      const opened = await identities.startSessionForNihoIdentity({ nihoUserId: NIHO_A, authenticatedAtUtc: at(HOUR - 5 * MINUTE), nowUtc: at(HOUR), profile });
       assert.equal(opened.kind, "ok");
       const session = opened as Opened;
       assert.equal(session.hostAccountId, host);
@@ -143,6 +144,11 @@ describe("host account NIHO identities", () => {
       assert.equal(read?.hostAccountId, host);
       assert.equal(read?.sessionRef, session.sessionRef);
       assert.equal(read?.authenticatedAtUtc, at(HOUR - 5 * MINUTE));
+      assert.equal(read?.profileName, "Aki Mori");
+      assert.equal(read?.profilePictureUrl, "https://images.example.test/host.png");
+      assert.deepEqual((await pool.query("SELECT profile_name, profile_picture_url FROM host_sessions WHERE session_ref = $1", [session.sessionRef])).rows[0], {
+        profile_name: "Aki Mori", profile_picture_url: "https://images.example.test/host.png",
+      });
       assert.equal(session.absoluteExpiresAtUtc, at(HOUR + 30 * 24 * HOUR));
       assert.equal((await identities.readNihoIdentity({ hostAccountId: host }))?.lastLoginAtUtc, at(HOUR));
 
@@ -156,6 +162,9 @@ describe("host account NIHO identities", () => {
       // Signing out ends it like any session, and the NIHO sign-in can open another.
       assert.equal(await accounts.revokeSession({ sessionToken: session.sessionToken, nowUtc: at(HOUR + 2 * MINUTE) }), true);
       assert.equal(await accounts.readSession({ sessionToken: session.sessionToken, nowUtc: at(HOUR + 3 * MINUTE) }), null);
+      assert.deepEqual((await pool.query("SELECT revoked_at IS NOT NULL AS revoked, profile_name, profile_picture_url FROM host_sessions WHERE session_ref = $1", [session.sessionRef])).rows[0], {
+        revoked: true, profile_name: null, profile_picture_url: null,
+      });
       const again = await identities.startSessionForNihoIdentity({ nihoUserId: NIHO_A, authenticatedAtUtc: at(2 * HOUR), nowUtc: at(2 * HOUR) });
       assert.equal(again.kind, "ok");
       // The email link still opens a session whose authenticated_at is the link's use, as before.

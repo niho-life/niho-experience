@@ -140,9 +140,10 @@ export interface ExperienceHostSession {
   readonly authenticatedAtUtc: string;
   readonly idleExpiresAtUtc: string;
   readonly absoluteExpiresAtUtc: string;
-  /** What the console shows as the account: the address. */
+  /** NIHO's session-scoped profile name, or the neutral fallback when NIHO supplied none. */
   readonly displayName: string;
-  readonly iconUrl: null;
+  /** NIHO's session-scoped HTTPS profile photo, if it supplied one. */
+  readonly iconUrl: string | null;
   readonly mockScenario?: undefined;
   readonly surface?: undefined;
 }
@@ -365,8 +366,10 @@ export interface HostRegistrationState {
   nihoUserId: string;
   /** When the person signed in at NIHO (epoch ms), never later than the return. The store judges how recent. */
   authTimeMs: number;
-  /** The name NIHO gave (the app-connect exchange), cleaned and cut; null when it gave none (the identity login has no name). */
+  /** The short-lived, cleaned NIHO display name used to open the new host's first session. */
   displayName: string | null;
+  /** The short-lived, cleaned NIHO photo URL used to open the new host's first session. */
+  iconUrl?: string | null;
   /** Epoch ms; the cookie lives 30 minutes. */
   expiresAt: number;
 }
@@ -376,12 +379,14 @@ interface RegistrationWire {
   u: string;
   t: number;
   n?: string;
+  p?: string;
   x: number;
 }
 
 export function encodeRegistration(sealer: CookieSealer, registration: HostRegistrationState): string {
   const name = cleanDisplayName(registration.displayName).slice(0, REGISTRATION_DISPLAY_NAME_MAX);
-  const wire: RegistrationWire = { v: 1, u: registration.nihoUserId, t: registration.authTimeMs, x: registration.expiresAt, ...(name ? { n: name } : {}) };
+  const iconUrl = cleanIconUrl(registration.iconUrl);
+  const wire: RegistrationWire = { v: 1, u: registration.nihoUserId, t: registration.authTimeMs, x: registration.expiresAt, ...(name ? { n: name } : {}), ...(iconUrl ? { p: iconUrl } : {}) };
   return sealer.seal(wire);
 }
 
@@ -390,5 +395,11 @@ export function decodeRegistration(sealer: CookieSealer, raw: string | undefined
   const wire = sealer.open(raw) as Partial<RegistrationWire> | null;
   if (!wire || typeof wire !== "object" || wire.v !== 1) return null;
   if (!isString(wire.u, 256) || !isTime(wire.t) || !isTime(wire.x) || now >= wire.x) return null;
-  return { nihoUserId: wire.u, authTimeMs: wire.t, displayName: wire.n === undefined ? null : cleanDisplayName(wire.n).slice(0, REGISTRATION_DISPLAY_NAME_MAX) || null, expiresAt: wire.x };
+  return {
+    nihoUserId: wire.u,
+    authTimeMs: wire.t,
+    displayName: wire.n === undefined ? null : cleanDisplayName(wire.n).slice(0, REGISTRATION_DISPLAY_NAME_MAX) || null,
+    iconUrl: cleanIconUrl(wire.p),
+    expiresAt: wire.x,
+  };
 }

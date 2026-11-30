@@ -39,8 +39,8 @@ const TABLES = ["host_accounts", "host_account_identities", "host_account_identi
   "experience_provider_public_profiles", "provider_memberships", "experience_provider_self_registrations", "host_notification_address_confirmations", "outbox_messages"];
 const snapshot = async (pool: Pool): Promise<readonly number[]> => Promise.all(TABLES.map((table) => count(pool, table)));
 
-async function registered(identities: HostAccountIdentities, nihoUserId: string, offset = 0, overrides: Record<string, unknown> = {}) {
-  const result = await identities.registerHostSelf({ nihoUserId, authenticatedAtUtc: at(offset), nowUtc: at(offset + MINUTE), ...form(overrides) });
+async function registered(identities: HostAccountIdentities, nihoUserId: string, offset = 0, overrides: Record<string, unknown> = {}, profile?: { displayName: string | null; iconUrl: string | null }) {
+  const result = await identities.registerHostSelf({ nihoUserId, authenticatedAtUtc: at(offset), nowUtc: at(offset + MINUTE), ...(profile ? { profile } : {}), ...form(overrides) });
   assert.equal(result.kind, "registered");
   return result as Extract<RegisterHostSelfResult, { kind: "registered" }>;
 }
@@ -48,7 +48,7 @@ async function registered(identities: HostAccountIdentities, nihoUserId: string,
 describe("host self-registration", { skip: databaseUrl === undefined }, () => {
   it("creates the host account, identity, provider, consented name, OWNER, record, pending address and session at once", async () => {
     await withStore(async ({ pool, accounts, identities }) => {
-      const result = await registered(identities, NIHO_A);
+      const result = await registered(identities, NIHO_A, 0, {}, { displayName: "Yuki Mori", iconUrl: "https://images.example.test/yuki.png" });
       assert.equal(result.notificationAddress, "PENDING");
       assert.match(result.hostAccountId, /^hst_[0-9a-f]{32}$/);
       assert.match(result.providerId, /^prv_[0-9a-f]{32}$/);
@@ -82,6 +82,8 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
       assert.equal(session?.hostAccountId, result.hostAccountId);
       assert.equal(session?.email, null);
       assert.equal(session?.authenticatedAtUtc, at(0));
+      assert.equal(session?.profileName, "Yuki Mori");
+      assert.equal(session?.profilePictureUrl, "https://images.example.test/yuki.png");
     });
   });
 

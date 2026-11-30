@@ -135,8 +135,8 @@ async function signIn(query = "") {
 }
 
 const sealer = () => cookieSealer(SECRET, "host-registration");
-const registrationCookie = (overrides: Partial<{ nihoUserId: string; authTimeMs: number; displayName: string | null; expiresAt: number }> = {}) =>
-  `${REGISTRATION_COOKIE}=${encodeRegistration(sealer(), { nihoUserId: NIHO_USER, authTimeMs: Date.now() - 60_000, displayName: "森 ゆき", expiresAt: Date.now() + 20 * 60_000, ...overrides })}`;
+const registrationCookie = (overrides: Partial<{ nihoUserId: string; authTimeMs: number; displayName: string | null; iconUrl: string | null; expiresAt: number }> = {}) =>
+  `${REGISTRATION_COOKIE}=${encodeRegistration(sealer(), { nihoUserId: NIHO_USER, authTimeMs: Date.now() - 60_000, displayName: "森 ゆき", iconUrl: "https://images.example.test/host.png", expiresAt: Date.now() + 20 * 60_000, ...overrides })}`;
 
 const FORM = { providerKind: "PERSON", publicDisplayName: "森 ゆき", publicDisplayNameEn: "Yuki Mori", notificationEmail: "yuki@example.test", hostTermsVersion: HOST_TERMS_VERSION, termsAccepted: true };
 function post(body: unknown, options: { cookie?: string; headers?: Record<string, string> } = {}) {
@@ -293,6 +293,7 @@ describe("POST /host/api/registration", () => {
     expect(state.identities.registerHostSelf).toHaveBeenCalledTimes(1);
     const input = state.identities.registerHostSelf.mock.calls[0]![0] as Record<string, unknown>;
     expect(input).toMatchObject({ nihoUserId: NIHO_USER, authenticatedAtUtc: new Date(authTimeMs).toISOString(), providerKind: "PERSON", publicDisplayName: "森 ゆき", publicDisplayNameEn: "Yuki Mori", hostTermsVersion: HOST_TERMS_VERSION, notificationEmail: "yuki@example.test" });
+    expect(input.profile).toEqual({ displayName: "森 ゆき", iconUrl: "https://images.example.test/host.png" });
     expect(Date.parse(input.nowUtc as string)).toBeLessThanOrEqual(Date.now());
     const cookies = setCookies(response);
     expect(cookies.get(ACCOUNT_SESSION_COOKIE)?.value).toBe(SESSION_TOKEN);

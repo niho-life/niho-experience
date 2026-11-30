@@ -12,7 +12,7 @@ const READY_TIMEOUT_MS = 10_000;
 
 const UNAVAILABLE_TEXT: Record<Exclude<HostPushAvailability, "available">, string> = {
   unsupported: "このブラウザでは通知を受け取れません。",
-  "ios-install": "ホーム画面に追加したアプリから通知を受け取れます。",
+  "ios-install": "ホーム画面に追加すると使えます。",
   denied: "通知が許可されていません。端末の設定から許可してください。",
 };
 

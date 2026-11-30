@@ -464,7 +464,7 @@ export class HostAccountIdentities {
    * sign-in. The session is as any other: the account's current `session_version`, 14 idle days, 30 at most, signed out
    * and ended the same way. `not-linked` for a NIHO account nobody registered, `account-suspended` for a suspended one.
    */
-  async startSessionForNihoIdentity(input: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string }): Promise<NihoSessionResult> {
+  async startSessionForNihoIdentity(input: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string; readonly profile?: { readonly displayName: string | null; readonly iconUrl: string | null } }): Promise<NihoSessionResult> {
     const subject = subjectOf(input?.nihoUserId);
     const at = nowOf(input.nowUtc);
     if (typeof input.authenticatedAtUtc !== "string") throw new StoreValidationError("authenticatedAtUtc must be a canonical UTC instant.");
@@ -496,6 +496,7 @@ export class HostAccountIdentities {
         sessionVersion: Number(binding.session_version),
         createdAtUtc: at,
         authenticatedAtUtc: input.authenticatedAtUtc,
+        ...(input.profile ? { profile: input.profile } : {}),
       });
     });
   }
@@ -593,7 +594,7 @@ export class HostAccountIdentities {
    * and the locks are those of startWriterSessionForNihoIdentity: the NIHO account, then the new host account's bindings,
    * then its owner lock. Names (with the reserved words), terms version and address are checked first (StoreValidationError).
    */
-  async registerHostSelf(input: SelfRegistrationInput & { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string }): Promise<RegisterHostSelfResult> {
+  async registerHostSelf(input: SelfRegistrationInput & { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string; readonly profile?: { readonly displayName: string | null; readonly iconUrl: string | null } }): Promise<RegisterHostSelfResult> {
     const subject = subjectOf(input?.nihoUserId);
     const at = nowOf(input.nowUtc);
     if (typeof input.authenticatedAtUtc !== "string") throw new StoreValidationError("authenticatedAtUtc must be a canonical UTC instant.");
@@ -625,7 +626,13 @@ export class HostAccountIdentities {
         await recordEvent(client, { hostAccountId, kind: "LINKED", subject, via: "SELF_REGISTRATION", at });
         const provider = await createSelfRegisteredProviderIn(client, { hostAccountId, input: details, at });
         if (provider.kind !== "registered") throw new SelfRegistrationRefused(provider);
-        const { kind: _opened, ...session } = await openHostSessionIn(client, { hostAccountId, sessionVersion: 1, createdAtUtc: at, authenticatedAtUtc: input.authenticatedAtUtc });
+        const { kind: _opened, ...session } = await openHostSessionIn(client, {
+          hostAccountId,
+          sessionVersion: 1,
+          createdAtUtc: at,
+          authenticatedAtUtc: input.authenticatedAtUtc,
+          ...(input.profile ? { profile: input.profile } : {}),
+        });
         return { ...session, ...provider };
       });
     } catch (error) {

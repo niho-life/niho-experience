@@ -251,6 +251,12 @@ describe("the returning host and the account switch (#632)", () => {
     // A re-login (a sensitive change) still asks for a recent sign-in beside it.
     expect((await startLogin("?switch=1&reauth=1")).location.searchParams.get("max_age")).toBe("300");
   });
+
+  it("does not request profile claims for the writer entrance", async () => {
+    state.config.nihoIdentityLoginEnabled = true;
+    expect((await startLogin()).location.searchParams.get("scope")).toBe(contract.profileScope);
+    expect((await startLogin(`?returnTo=${encodeURIComponent("/write/new")}`)).location.searchParams.get("scope")).toBe(contract.scope);
+  });
 });
 
 describe("the callback", () => {
@@ -265,13 +271,13 @@ describe("the callback", () => {
     const redirectUri = `${SITE}/host/auth/callback`;
     expect(location.searchParams.get("client_id")).toBe(contract.clientId);
     expect(location.searchParams.get("redirect_uri")).toBe(redirectUri);
-    expect(location.searchParams.get("scope")).toBe("openid");
+    expect(location.searchParams.get("scope")).toBe(contract.profileScope);
     expect(location.searchParams.get("max_age")).toBe("300");
     expect(loginState?.nihoIdentity).toEqual({ nonce, maxAgeSeconds: 300 });
     expect(nonce).not.toBe(location.searchParams.get("state"));
     const unsigned = [
       { alg: "RS256", typ: "JWT", kid: "test-key" },
-      { iss: NIHO + contract.issuerPath, aud: contract.clientId, sub: NIHO_USER, auth_time: now - 240, iat: now, exp: now + 120, nonce },
+      { iss: NIHO + contract.issuerPath, aud: contract.clientId, sub: NIHO_USER, auth_time: now - 240, iat: now, exp: now + 120, nonce, name: "Aki Mori", picture: "https://images.example.test/aki.png" },
     ].map((part) => Buffer.from(JSON.stringify(part)).toString("base64url")).join(".");
     const idToken = `${unsigned}.${sign("RSA-SHA256", Buffer.from(unsigned), privateKey).toString("base64url")}`;
     handler = (url, init) => {
@@ -301,6 +307,7 @@ describe("the callback", () => {
     expect(response.headers.getSetCookie().join("\n")).not.toContain(idToken);
     expect(state.identities?.startSessionForNihoIdentity).toHaveBeenCalledWith({
       nihoUserId: NIHO_USER, authenticatedAtUtc: new Date((now - 240) * 1000).toISOString(), nowUtc: expect.any(String),
+      profile: { displayName: "Aki Mori", iconUrl: "https://images.example.test/aki.png" },
     });
     expect(calls.map(({ url }) => url.pathname)).toEqual([contract.tokenPath, contract.jwksPath]);
   });
@@ -326,6 +333,7 @@ describe("the callback", () => {
   });
 
   it("opens the Experience session of the bound host account and ends the NIHO connection, keeping no NIHO token", async () => {
+    handler = niho({ exchange: () => json(200, exchangeBody({ user: { displayName: "合成 ホスト", iconImage: "https://images.example.test/legacy-host.png" } })) });
     const { response } = await signIn();
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("/host/home");
@@ -339,8 +347,9 @@ describe("the callback", () => {
 
     // The store was asked with the NIHO user ID and the time of the sign-in, and nothing else of NIHO's.
     expect(state.identities!.startSessionForNihoIdentity).toHaveBeenCalledTimes(1);
-    const asked = state.identities!.startSessionForNihoIdentity.mock.calls[0]![0] as { nihoUserId: string; authenticatedAtUtc: string; nowUtc: string };
-    expect(Object.keys(asked).sort()).toEqual(["authenticatedAtUtc", "nihoUserId", "nowUtc"]);
+    const asked = state.identities!.startSessionForNihoIdentity.mock.calls[0]![0] as { nihoUserId: string; authenticatedAtUtc: string; nowUtc: string; profile: { displayName: string | null; iconUrl: string | null } };
+    expect(Object.keys(asked).sort()).toEqual(["authenticatedAtUtc", "nihoUserId", "nowUtc", "profile"]);
+    expect(asked.profile).toEqual({ displayName: "合成 ホスト", iconUrl: "https://images.example.test/legacy-host.png" });
     expect(asked.nihoUserId).toBe(NIHO_USER);
     // NIHO's authTime (just now here), never after the time of the return.
     expect(Date.parse(asked.authenticatedAtUtc)).toBeLessThanOrEqual(Date.parse(asked.nowUtc));

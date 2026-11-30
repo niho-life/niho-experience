@@ -117,6 +117,16 @@ NIHO Login の本人確認プロファイルは [niho-app#20991](https://github.
 - `*_niho_user_id` という名前でも、値が `hst_` の列は NIHO user ID ではなく、過去の Experience 操作者 ID を記録している。NIHO user ID との結び付けを理由に、保存済みの操作者 ID を置き換えない。
 - 列名の変更は #598 のログイン切替から分ける（[#689](https://github.com/niho-life/niho-experience/issues/689)）。列ごとの参照先・意味・制約・trigger を調べ、操作者なら `*_actor_id`、ホストプロフィールなら `*_host_account_id`、NIHO 本人なら `*_niho_user_id` と整理する。一括置換はしない。
 
+### 11. ホストの表示プロフィール（niho-app#21663 / Experience #792）
+
+- NIHO Login の固定 contract 1.1.0 を使い、ホスト画面のログインだけ `openid profile` を要求する。旅行者 audience と記事を書く (`/write`) の入口は `openid` のままにする。
+- 署名済み ID token の許可 claim だけを検証し、表示名と写真 URL を既存の sanitizer で整える。名前と写真が無い場合もログインは続ける。
+- セッション中の名前と写真は `host_sessions` の各行だけに保存する。新規登録の完了前は、最初のセッションを開くために署名済み HttpOnly 登録 cookie で最大 30 分だけ保持する。`host_accounts` や公開プロフィールへコピーせず、認証・権限・メール・公開ページ・監査記録・ログには使わない。旧 app-connect の名前と写真も同じ表示用途に限る。
+- セッションをログアウト・失効したときは、履歴行を残してプロフィール値をすぐに消す。期限切れ行は通常のセッション掃除で削除する。
+- ホストのメニューとアカウント画面に名前と写真を表示する。名前が無い場合は「アカウント」とし、メールアドレスは名前の代わりにも別項目にも表示しない。写真は HTTPS のみ許可し、`referrerPolicy="no-referrer"` を付ける。
+- NIHO アカウントの管理リンクは設定済み `nihoWebOrigin/account` へ開く。メニューとメッセージ詳細の問い合わせ先は同じ `info@niho.life`、件名「NIHO Travel ホスト」とする。
+- 2026-11-30 の本番 read-only 集計では、ACTIVE な `hst_` のうち NIHO 未連携は 0 件だったため、未連携専用行は追加しない。復旧は運営のホスト招待から行い、手順をホスト運用 docs に記録する。
+
 ## 保存の約束（履歴を変えない）
 
 - 記事 ID・slug・公開版・写真の作成者・同意の履歴は、ログインの方式を変えても書き換えない。
