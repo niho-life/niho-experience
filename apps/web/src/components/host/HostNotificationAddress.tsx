@@ -120,6 +120,7 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
             <label htmlFor={inputId} className="text-[0.78125rem] font-extrabold text-ink-soft">新しい通知メール</label>
             <input
               ref={input}
+              autoFocus
               id={inputId}
               type="email"
               inputMode="email"

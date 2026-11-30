@@ -240,7 +240,7 @@ test.describe("通知 on an iPhone's browser tab", () => {
     await page.goto("/host/auth/mock-login");
     await page.waitForURL(/\/host\/bookings$/);
     await page.goto("/host/account");
-    await expect(pushRow(page)).toHaveText("ホーム画面に追加したアプリから通知を受け取れます。");
+    await expect(pushRow(page)).toHaveText("ホーム画面に追加すると使えます。");
     await expect(page.getByRole("region", { name: "通知", exact: true })).toContainText("ロック画面には体験名・日時・人数だけを表示します。");
   });
 });
