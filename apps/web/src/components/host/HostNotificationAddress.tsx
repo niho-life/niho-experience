@@ -104,7 +104,7 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
         通知メールを変更
       </button>
       {!editing ? <HostNoticeLine notice={notice} /> : null}
-      {editing ? <HostCalendarDialog title="通知メール" onClose={stopEditing} closeDisabled={busy} positionBesideAnchor={false}>
+      {editing ? <HostCalendarDialog title="通知メール" onClose={stopEditing} closeDisabled={busy} initialFocusRef={input} positionBesideAnchor={false}>
         <div className="grid gap-3 pb-1">
           {view.pending ? (
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-xl bg-warn-pale px-3 py-2 text-sm text-ink">
@@ -120,7 +120,6 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
             <label htmlFor={inputId} className="text-[0.78125rem] font-extrabold text-ink-soft">新しい通知メール</label>
             <input
               ref={input}
-              autoFocus
               id={inputId}
               type="email"
               inputMode="email"

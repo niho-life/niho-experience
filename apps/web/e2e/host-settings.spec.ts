@@ -309,7 +309,7 @@ test("通知メール: a new address waits for the link sent to it; the sheet ca
   const sent = recordWrites(page);
   await panel.getByRole("button", { name: "通知メールを変更" }).click();
   const field = panel.getByRole("textbox", { name: "新しい通知メール" });
-  await expect(panel.getByRole("button", { name: "閉じる" })).toBeFocused();
+  await expect(field).toBeFocused();
   await expect(field).toHaveAttribute("type", "email");
   await field.fill("not an address");
   await panel.getByRole("button", { name: "確認のメールを送る" }).click();
@@ -423,7 +423,6 @@ test.describe("320px narrow phone", () => {
     await inside(notification.getByRole("button", { name: "確認のメールを送る" }), "確認のメールを送る");
     await notification.getByRole("textbox", { name: "新しい通知メール" }).fill("a-long-synthetic-address-for-narrow-phones@example.test");
     await notification.getByRole("button", { name: "確認のメールを送る" }).click();
-    await notification.getByRole("button", { name: "通知メールを変更" }).click();
     await notification.getByRole("button", { name: "通知メールを変更" }).click();
     await inside(notification.getByRole("button", { name: "変更を取り消す" }), "変更を取り消す");
     expect(await overflowX(page), "account (address waiting)").toBeLessThanOrEqual(0);
