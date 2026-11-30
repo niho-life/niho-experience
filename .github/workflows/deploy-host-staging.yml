@@ -437,6 +437,28 @@ jobs:
             fi
           fi
           # Authentication/Google acceptance uses the stable origin only, after promotion.
+      - name: Write candidate promotion metadata for GitHub CLI
+        if: inputs.action == 'candidate'
+        env:
+          REVIEWED_SHA: ${{ inputs.commit_sha }}
+          CANDIDATE_REVISION: ${{ steps.candidate.outputs.revision }}
+          CANDIDATE_IMAGE_DIGEST: ${{ steps.candidate.outputs.digest }}
+          METADATA_PATH: ${{ runner.temp }}/host-staging-promotion.json
+        run: |
+          [[ "$REVIEWED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CANDIDATE_REVISION" =~ ^niho-experience-host-stg-[a-z0-9-]+$ ]]
+          [[ "$CANDIDATE_IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          jq -n --arg sha "$REVIEWED_SHA" --arg revision "$CANDIDATE_REVISION" --arg digest "$CANDIDATE_IMAGE_DIGEST" \
+            '{commit_sha:$sha,candidate_revision:$revision,candidate_image_digest:$digest}' > "$METADATA_PATH"
+          echo "Candidate promotion inputs are available in this run's short-lived artifact." >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload candidate promotion metadata
+        if: inputs.action == 'candidate'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: host-staging-promotion-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/host-staging-promotion.json
+          if-no-files-found: error
+          retention-days: 1
       - name: Promote exact revision and verify stable origin with rollback
         if: inputs.action == 'promote'
         env:
