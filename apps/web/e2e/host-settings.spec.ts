@@ -325,7 +325,6 @@ test("通知メール: a new address waits for the link sent to it; the sheet ca
   await expect(to).toContainText("desk@example.test に確認のメールを送ります（プレビューでは送りません）");
   // Nothing changes until the link is opened: the sign-in's address is still the one in use.
   await expect(to).toContainText("kitchen@example.com");
-  await expect(to).toContainText("ログインで確認したメールアドレスです。");
   await panel.getByRole("button", { name: "変更を取り消す" }).click();
   await expect(to).not.toContainText("desk@example.test");
   await expect(panel.getByRole("status").filter({ hasText: "確認を取り消しました。" })).toBeVisible();

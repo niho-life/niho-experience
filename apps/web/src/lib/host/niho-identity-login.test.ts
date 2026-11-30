@@ -34,9 +34,11 @@ describe("NIHO Login ID token", () => {
   it("requests profile scope only when a host profile surface explicitly asks for it", () => {
     const base = { nonce, redirectUri: "https://travel.example.test/host/auth/callback", challenge: "challenge", state: "state" };
     const host = new URL(nihoIdentityAuthorizationUrl("https://niho.example.test", { ...base, audience: "host", profileRequested: true }));
+    const registration = new URL(nihoIdentityAuthorizationUrl("https://niho.example.test", { ...base, audience: "host", profileRequested: true, hostRegistrationProfile: true }));
     const writer = new URL(nihoIdentityAuthorizationUrl("https://niho.example.test", { ...base, audience: "host", profileRequested: false }));
     const guest = new URL(nihoIdentityAuthorizationUrl("https://niho.example.test", { ...base, audience: "guest", profileRequested: true }));
     expect(host.searchParams.get("scope")).toBe(contract.profileScope);
+    expect(registration.searchParams.get("scope")).toBe(contract.hostRegistrationScope);
     expect(writer.searchParams.get("scope")).toBe(contract.scope);
     expect(guest.searchParams.get("scope")).toBe(contract.scope);
   });
@@ -48,6 +50,25 @@ describe("NIHO Login ID token", () => {
     expect(verifyNihoIdentityToken({ ...proof, token: token(), profileRequested: false }))
       .toEqual({ nihoUserId: payload.sub, authTimeMs: payload.auth_time * 1000 });
     expect(verifyNihoIdentityToken({ ...proof, token: token(claims), profileRequested: false })).toBeNull();
+  });
+
+  it("accepts NIHO email only as an unverified host-registration prefill", () => {
+    const claims = {
+      ...payload,
+      name: "Aki Takahama",
+      picture: "https://images.example.test/host.png",
+      email: "aki@example.test",
+      email_verified: false,
+    };
+    expect(verifyNihoIdentityToken({ ...proof, token: token(claims), profileRequested: true, hostRegistrationProfile: true }))
+      .toEqual({
+        nihoUserId: payload.sub,
+        authTimeMs: payload.auth_time * 1000,
+        profile: { displayName: "Aki Takahama", iconUrl: "https://images.example.test/host.png" },
+        notificationEmail: "aki@example.test",
+      });
+    expect(verifyNihoIdentityToken({ ...proof, token: token(claims), profileRequested: true })).toBeNull();
+    expect(verifyNihoIdentityToken({ ...proof, token: token({ ...claims, email_verified: true }), profileRequested: true, hostRegistrationProfile: true })).toBeNull();
   });
 
   it("keeps a truncated profile name valid for the session store", () => {

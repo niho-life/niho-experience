@@ -136,7 +136,11 @@ function nihoRoundTrip(intent: Pick<HostLoginState, "providerId" | "invitationId
   // Writer sign-in returns to /write and must not request NIHO's host profile claims.
   const profileRequested = target.audience === "host" && !intent.returnPath?.startsWith("/write");
   const response = seeOther(nihoIdentity
-    ? nihoIdentityAuthorizationUrl(config.nihoWebOrigin, { ...start, ...nihoIdentity, profileRequested, redirectUri: nihoIdentityRedirectUri(siteOrigin()) })
+    ? nihoIdentityAuthorizationUrl(config.nihoWebOrigin, {
+      ...start, ...nihoIdentity, redirectUri: nihoIdentityRedirectUri(siteOrigin()),
+      profileRequested,
+      hostRegistrationProfile: intent.purpose === "register" && target.audience === "host",
+    })
     : nihoConnectUrl(config.nihoWebOrigin, {
       ...start, origin: siteOrigin(), ...(reauth ? { maxAgeSeconds: NIHO_REAUTHENTICATION_MAX_AGE_SECONDS } : {}),
     }));
@@ -155,21 +159,16 @@ function signedInAt(authTimeMs: number, now: number): string {
   return nowUtc(Math.min(now, authTimeMs));
 }
 
-/**
- * What NIHO says about the host besides who they are. It is kept only with an Experience host session and shown as the
- * account's name and photo; it never grants access or changes public content. The traveler audience always gets an empty profile.
- */
+/** Host name/photo stay with the host session; the email stays only in the short-lived registration cookie. */
 interface NihoProfile {
   readonly displayName: string | null;
   readonly iconUrl: string | null;
+  readonly notificationEmail: string | null;
 }
 
 type Verified<T> = { ok: true; value: T } | { ok: false; reason: "rejected" | "unavailable" | "unverified" };
 
-/**
- * Only the verified stable user ID and sign-in time reach the Experience session and binding code.
- * The feature flag selects the protocol for the entire round trip, including after a rejected exchange.
- */
+/** Only the verified NIHO subject and sign-in time bind access; the host name/photo are display data, and email stays in registration. */
 async function withNihoIdentity<T>(code: string, login: HostLoginState, run: (nihoUserId: string, authTimeMs: number, profile: NihoProfile) => Promise<T>): Promise<Verified<T>> {
   const deps = nihoAuthDeps();
   const audience = login.purpose === "traveler" ? "guest" : "host";
@@ -178,10 +177,16 @@ async function withNihoIdentity<T>(code: string, login: HostLoginState, run: (ni
     if (!login.nihoIdentity) return { ok: false, reason: "unverified" };
     const verified = await exchangeNihoIdentity(deps, {
       ...login.nihoIdentity, code, verifier: login.verifier, redirectUri: nihoIdentityRedirectUri(siteOrigin()), audience, profileRequested,
+      hostRegistrationProfile: login.purpose === "register" && audience === "host",
     });
     if (!verified.ok) return verified;
-    return { ok: true, value: await run(verified.value.nihoUserId, verified.value.authTimeMs,
-      profileRequested ? verified.value.profile ?? { displayName: null, iconUrl: null } : { displayName: null, iconUrl: null }) };
+    const profile = profileRequested
+      ? verified.value.profile ?? { displayName: null, iconUrl: null }
+      : { displayName: null, iconUrl: null };
+    return { ok: true, value: await run(verified.value.nihoUserId, verified.value.authTimeMs, {
+      ...profile,
+      notificationEmail: verified.value.notificationEmail ?? null,
+    }) };
   }
   if (login.nihoIdentity) return { ok: false, reason: "unverified" };
   const exchanged = await exchangeCode(deps, { code, codeVerifier: login.verifier });
@@ -192,8 +197,14 @@ async function withNihoIdentity<T>(code: string, login: HostLoginState, run: (ni
     if (!Number.isFinite(authTimeMs)) return { ok: false, reason: "unverified" };
     const identity = await lookupNihoIdentity(accessToken);
     if (!identity.ok) return identity;
-    return { ok: true, value: await run(identity.nihoUserId, authTimeMs,
-      profileRequested ? { displayName: displayName || null, iconUrl } : { displayName: null, iconUrl: null }) };
+    return {
+      ok: true,
+      value: await run(identity.nihoUserId, authTimeMs, {
+        displayName: profileRequested ? displayName || null : null,
+        iconUrl: profileRequested ? iconUrl : null,
+        notificationEmail: null,
+      }),
+    };
   } finally {
     // The connection only proved who the person is: end it now (best effort; NIHO's own expiry is the backstop).
     await deleteConnection(deps, connectionId, accessToken, { reason: null });
@@ -241,11 +252,22 @@ async function completeSignIn(request: NextRequest, login: HostLoginState, code:
   const verified = await withNihoIdentity(code, login, async (nihoUserId, authTimeMs, profile) => {
     const now = Date.now();
     // What a NIHO account with no host account takes to the registration (#708); only used when the flag is on and nothing is bound.
-    const registration = { nihoUserId, authTimeMs, displayName: profile.displayName, iconUrl: profile.iconUrl };
+    const registration = {
+      nihoUserId,
+      authTimeMs,
+      displayName: profile.displayName,
+      iconUrl: profile.iconUrl,
+      notificationEmail: profile.notificationEmail,
+    };
     try {
       // The session's `authenticated_at` is when the person signed in at NIHO (`authTime`), so the sensitive changes that
       // ask for a recent sign-in read NIHO's time, not the time of this return.
-      let opened = await identities.startSessionForNihoIdentity({ nihoUserId, authenticatedAtUtc: signedInAt(authTimeMs, now), nowUtc: nowUtc(now), profile });
+      let opened = await identities.startSessionForNihoIdentity({
+        nihoUserId,
+        authenticatedAtUtc: signedInAt(authTimeMs, now),
+        nowUtc: nowUtc(now),
+        profile: { displayName: profile.displayName, iconUrl: profile.iconUrl },
+      });
       const writerReturn = config.nihoWriterEnabled && hostReturnPathOrNull(login.returnPath)?.startsWith("/write") === true;
       if (opened.kind === "not-linked" && writerReturn) {
         let authority;
@@ -320,11 +342,11 @@ async function startProductOperatorInvitationAcceptance(
 }
 
 /**
- * 「ホストとして登録」 (#708): NIHO verified the person and no host account is bound to them. Nothing is created; what NIHO proved
- * (the user ID, when they signed in there, the name it gave) goes into a sealed 30-minute cookie and the host goes on to the
- * registration screen. No session is opened and the returning-host mark is not set: only the registration makes them a host.
+ * 「ホストとして登録」 (#708): NIHO verified the person and no host account is bound to them. Nothing is created; the verified identity
+ * and sign-in time, plus any profile defaults NIHO shared, go into a sealed 30-minute cookie before the host goes to the registration
+ * screen. No session is opened and the returning-host mark is not set: only the registration makes them a host.
  */
-function startRegistration(registration: { nihoUserId: string; authTimeMs: number; displayName: string | null; iconUrl: string | null }, now: number): NextResponse {
+function startRegistration(registration: { nihoUserId: string; authTimeMs: number; displayName: string | null; iconUrl: string | null; notificationEmail: string | null }, now: number): NextResponse {
   const response = seeOther(HOST_START_PATH);
   clearLoginCookie(response);
   setRegistrationCookie(response, {
@@ -333,6 +355,7 @@ function startRegistration(registration: { nihoUserId: string; authTimeMs: numbe
     authTimeMs: Math.min(now, registration.authTimeMs),
     displayName: registration.displayName,
     iconUrl: registration.iconUrl,
+    notificationEmail: registration.notificationEmail,
     expiresAt: now + REGISTRATION_MAX_AGE_SECONDS * 1000,
   });
   return response;
@@ -402,7 +425,7 @@ async function completeInvite(request: NextRequest, login: HostLoginState, code:
     if (accepted.kind !== "accepted") return { accepted, opened: null, now };
     // From here the invitation is used up and the NIHO account is bound: a failure to open the session leaves the binding.
     try {
-      return { accepted, opened: await identities.startSessionForNihoIdentity({ nihoUserId, authenticatedAtUtc: signedInAt(authTimeMs, now), nowUtc: nowUtc(now), profile }), now };
+      return { accepted, opened: await identities.startSessionForNihoIdentity({ nihoUserId, authenticatedAtUtc: signedInAt(authTimeMs, now), nowUtc: nowUtc(now), profile: { displayName: profile.displayName, iconUrl: profile.iconUrl } }), now };
     } catch (error) {
       console.error(`[host-auth] invitation's session not opened: ${error instanceof Error ? error.name : "unknown error"}`);
       return { accepted, opened: null, now };
@@ -451,7 +474,7 @@ async function completeTeamInvite(request: NextRequest, login: HostLoginState, c
     }
     if (accepted.kind !== "accepted") return { accepted, opened: null, now };
     try {
-      return { accepted, opened: await identities.startSessionForNihoIdentity({ nihoUserId, authenticatedAtUtc: signedInAt(authTimeMs, now), nowUtc: nowUtc(now), profile }), now };
+      return { accepted, opened: await identities.startSessionForNihoIdentity({ nihoUserId, authenticatedAtUtc: signedInAt(authTimeMs, now), nowUtc: nowUtc(now), profile: { displayName: profile.displayName, iconUrl: profile.iconUrl } }), now };
     } catch (error) {
       console.error(`[host-auth] team invitation's session not opened: ${error instanceof Error ? error.name : "unknown error"}`);
       return { accepted, opened: null, now };

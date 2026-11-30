@@ -17,6 +17,8 @@ interface IdentityLoginInput {
   maxAgeSeconds?: number;
   /** Request NIHO's optional name/photo claims for a host profile surface. */
   profileRequested?: boolean;
+  /** Request the one-time display name and contact email used only to prefill host registration. */
+  hostRegistrationProfile?: boolean;
 }
 
 export function nihoIdentityAuthorizationUrl(
@@ -24,11 +26,13 @@ export function nihoIdentityAuthorizationUrl(
   params: IdentityLoginInput & { challenge: string; state: string; audience: NihoConnectAudience; method?: NihoConnectMethod; prompt?: NihoConnectPrompt },
 ): string {
   const url = new URL(contract.authorizationPath, nihoOrigin);
+  const profileRequested = params.audience === "host" && params.profileRequested === true;
+  const hostRegistrationProfile = params.audience === "host" && params.hostRegistrationProfile === true;
   url.search = new URLSearchParams({
     client_id: contract.clientId,
     redirect_uri: params.redirectUri,
     response_type: contract.responseType,
-    scope: params.audience === "host" && params.profileRequested ? contract.profileScope : contract.scope,
+    scope: hostRegistrationProfile ? contract.hostRegistrationScope : profileRequested ? contract.profileScope : contract.scope,
     code_challenge: params.challenge,
     code_challenge_method: contract.codeChallengeMethod,
     state: params.state,
@@ -60,8 +64,14 @@ function epochSeconds(value: unknown): value is number {
 }
 
 export function verifyNihoIdentityToken(params: {
-  token: string; jwks: unknown; issuer: string; nonce: string; nowMs: number; maxAgeSeconds?: number; profileRequested?: boolean;
-}): { nihoUserId: string; authTimeMs: number; profile?: { displayName: string | null; iconUrl: string | null } } | null {
+  token: string; jwks: unknown; issuer: string; nonce: string; nowMs: number; maxAgeSeconds?: number;
+  profileRequested?: boolean; hostRegistrationProfile?: boolean;
+}): {
+  nihoUserId: string;
+  authTimeMs: number;
+  profile?: { displayName: string | null; iconUrl: string | null };
+  notificationEmail?: string | null;
+} | null {
   if (params.token.length > 8192 || !secretPattern.test(params.nonce)) return null;
   const [encodedHeader, encodedPayload, signature, extra] = params.token.split(".");
   if (extra !== undefined || !encodedHeader || !encodedPayload || !signature
@@ -85,8 +95,12 @@ export function verifyNihoIdentityToken(params: {
 
     const claims = decodeJwtPart(encodedPayload);
     const allowedClaims = new Set<string>(contract.idTokenClaims);
+    const profileRequested = params.profileRequested === true || params.hostRegistrationProfile === true;
+    const hasProfileClaims = claims !== null && ("name" in claims || "picture" in claims);
+    const hasEmailClaims = claims !== null && ("email" in claims || "email_verified" in claims);
     if (!claims || Object.keys(claims).some((claim) => !allowedClaims.has(claim))
-      || (!params.profileRequested && ("name" in claims || "picture" in claims))
+      || (hasProfileClaims && !profileRequested)
+      || (hasEmailClaims && (!params.hostRegistrationProfile || typeof claims.email !== "string" || claims.email_verified !== false))
       || claims.iss !== params.issuer || claims.aud !== contract.clientId
       || typeof claims.sub !== "string" || !subjectPattern.test(claims.sub)
       || typeof claims.nonce !== "string" || !secretPattern.test(claims.nonce)
@@ -97,20 +111,25 @@ export function verifyNihoIdentityToken(params: {
       || authTime > iat || iat > now + maxClockSkewSeconds || exp <= now || exp <= iat
       || exp - iat > contract.idTokenTtlSeconds
       || (params.maxAgeSeconds !== undefined && now - authTime > params.maxAgeSeconds)) return null;
-    const profile = params.profileRequested ? {
-      displayName: typeof claims.name === "string" && claims.name.length <= contract.profileNameMaxLength
-        ? cleanDisplayName(claims.name) || null
-        : null,
-      iconUrl: cleanIconUrl(claims.picture),
-    } : undefined;
-    return { nihoUserId: claims.sub, authTimeMs: authTime * 1000, ...(profile ? { profile } : {}) };
+    const rawName = typeof claims.name === "string" ? cleanDisplayName(claims.name) : "";
+    const displayName = Array.from(rawName).length <= contract.profileNameMaxLength ? rawName || null : null;
+    const candidateEmail = typeof claims.email === "string" ? claims.email.trim() : "";
+    const validEmail = candidateEmail.length <= contract.profileEmailMaxLength
+      && !/[\s\u0000-\u001f\u007f]/.test(candidateEmail)
+      && /^[^@]+@[^@]+\.[^@]+$/.test(candidateEmail);
+    return {
+      nihoUserId: claims.sub,
+      authTimeMs: authTime * 1000,
+      ...(profileRequested ? { profile: { displayName, iconUrl: cleanIconUrl(claims.picture) } } : {}),
+      ...(params.hostRegistrationProfile ? { notificationEmail: validEmail ? candidateEmail : null } : {}),
+    };
   } catch {
     return null;
   }
 }
 
 type IdentityExchangeResult =
-  | { ok: true; value: { nihoUserId: string; authTimeMs: number; profile?: { displayName: string | null; iconUrl: string | null } } }
+  | { ok: true; value: { nihoUserId: string; authTimeMs: number; profile?: { displayName: string | null; iconUrl: string | null }; notificationEmail?: string | null } }
   | { ok: false; reason: "rejected" | "unavailable" | "unverified" };
 
 export async function exchangeNihoIdentity(
@@ -162,6 +181,7 @@ export async function exchangeNihoIdentity(
       nonce: params.nonce,
       maxAgeSeconds: params.maxAgeSeconds,
       profileRequested: params.audience === "host" && params.profileRequested === true,
+      hostRegistrationProfile: params.audience === "host" && params.hostRegistrationProfile === true,
     });
     return identity ? { ok: true, value: identity } : { ok: false, reason: "unverified" };
   } catch {

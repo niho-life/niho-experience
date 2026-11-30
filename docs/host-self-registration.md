@@ -14,7 +14,7 @@ NIHO アカウントを持つ人が、事務局を通さずにホストとして
      └ 無い（flag ON なら、ふつうのログインでも）──▶ 登録 cookie を置いて /host/start（DB には何も作らない）
 
 /host/start（サーバーで状態を決める）
-     ├ 有効な登録 cookie ──▶ フォーム（NIHO の表示名を、個人のときの掲載名の初期値に）
+     ├ 有効な登録 cookie ──▶ フォーム（NIHOが共有した表示名・連絡先メールを初期値に。掲載名は個人のときだけ）
      ├ cookie なし・ホストのセッションあり（ライター・メンバー・すでにオーナーの人も）──▶ 同じフォーム（アカウントにホストを足す。30 件まで）
      └ どちらでもない ──▶ /host/auth/login?intent=register
 
@@ -26,12 +26,12 @@ POST /host/api/registration ──▶ registerHostSelf（cookie）／registerHos
 | 項目 | 値 |
 | --- | --- |
 | 名前 | `__Secure-niho_host_registration` |
-| 中身 | NIHO user ID・NIHO でログインした時刻（`authTime`）・NIHO の表示名（80 文字まで。無ければ入れない）・期限（暗号化。`cookie-seal.ts`、用途 `host-registration`。トークン・メールは入らない） |
+| 中身 | NIHO user ID・NIHO でログインした時刻（`authTime`）・共有された表示名（80 文字まで）・連絡先メール（254 文字まで）・期限（暗号化。`cookie-seal.ts`、用途 `host-registration`。共有が無ければ表示名・メールは入れず、トークンも入れない） |
 | 期限 | 30 分 |
 | 属性 | HttpOnly・Secure・SameSite=Lax・`Path=/host`（`/host/start` と `/host/api/registration` が読む。ブラウザの JavaScript には渡さない） |
 | 消えるとき | 登録できたとき、すでに登録済みと分かったとき |
 
-NIHO の表示名は、app-connect の exchange が返すもの。新しい本人確認の方式（`EXPERIENCE_NIHO_IDENTITY_LOGIN_ENABLED`）の ID トークンには名前が無いので、そのときは空欄から（NIHO に `profile` を足してもらってから）。表示名はサーバーの中だけで扱い、ログ・計測には出さない。NIHO のプロフィール写真（`iconUrl`）は、この段階では使わない（登録の時点ではホストが無く、写真を保存できない。登録後の「ロゴ・写真」で扱う）。
+NIHO Loginでホスト登録へ進むときだけ `openid profile email` を要求する。NIHOの確認画面で共有内容を確認してから、`User.displayName`・`User.picture`・`User.email` を受け取る。表示名は個人のホストの掲載名の初期値、メールは連絡用メール欄の初期値になり、どちらも書き換えられる。写真は登録フォームや公開ページには使わず、ホストアカウント画面のプロフィール写真としてセッションに保持する。3つともサーバーで検証し、ログ・計測には出さない。メールは短時間の登録cookieだけに保持し、通知先として未確認なので、登録後に確認メールで確認するまでは通知先として使わない。一般のNIHOログインは `openid profile` で表示名・写真をホストアカウント画面に使い、メールは要求しない。旅行者とライターの入口は本人確認だけのまま。
 
 ## 登録 API
 

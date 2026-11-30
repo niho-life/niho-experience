@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import contract from "@niho-experience/api-client/niho-login-contract";
 import { ProviderPublicNameError, StoreRateLimitedError, StoreValidationError } from "@niho-experience/experience-store";
 import type { NihoSessionResult } from "@niho-experience/experience-store";
 
@@ -149,6 +150,12 @@ function post(body: unknown, options: { cookie?: string; headers?: Record<string
 const errorOf = async (response: Response) => ((await response.json()) as { error: { code: string; field?: string; limit?: number } }).error;
 
 describe("the NIHO login's continuation into the registration", () => {
+  it("requests NIHO contact email only when beginning host registration", async () => {
+    state.config.nihoIdentityLoginEnabled = true;
+    expect((await startLogin("?intent=register")).location.searchParams.get("scope")).toBe(contract.hostRegistrationScope);
+    expect((await startLogin()).location.searchParams.get("scope")).toBe(contract.profileScope);
+  });
+
   it("is the ordinary login while the flag is off: intent is ignored and a NIHO account with no host account is told so", async () => {
     state.config.hostSelfRegistrationEnabled = false;
     const start = await startLogin("?intent=register");
