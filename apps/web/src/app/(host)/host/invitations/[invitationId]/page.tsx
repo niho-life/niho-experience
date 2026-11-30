@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { ProductOperatorInvitation } from "@/components/host/ProductOperatorInvitation";
 import { productOperatorRepository } from "@/lib/experience/store-server";
-import { decodeOperatorInvitationCookie, OPERATOR_INVITATION_COOKIE } from "@/lib/host/operator-invitation-cookie";
+import { decodeOperatorInvitationCookie, decodeOperatorInvitationIdentityCookie, OPERATOR_INVITATION_COOKIE, OPERATOR_INVITATION_IDENTITY_COOKIE } from "@/lib/host/operator-invitation-cookie";
 import { hostInvitationLoginPath, invitationIdOrNull } from "@/lib/host/routes";
 import { config } from "@/lib/config";
 import { loadHostProviders, readHostSession, requireHostConsole } from "@/lib/host/server";
@@ -13,10 +13,21 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
   requireHostConsole();
   const invitationId = invitationIdOrNull((await params).invitationId);
   if (!invitationId) return <ProductOperatorInvitation invitationId="invalid" prepared={false} loginHref={null} detail={null} />;
-  const raw = (await cookies()).get(OPERATOR_INVITATION_COOKIE)?.value;
+  const cookieJar = await cookies();
+  const raw = cookieJar.get(OPERATOR_INVITATION_COOKIE)?.value;
   const prepared = decodeOperatorInvitationCookie(raw);
   const matches = prepared?.invitationId === invitationId;
   if (!matches) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared={false} loginHref={null} detail={null} />;
+  const pendingIdentity = decodeOperatorInvitationIdentityCookie(cookieJar.get(OPERATOR_INVITATION_IDENTITY_COOKIE)?.value);
+  if (pendingIdentity?.invitationId === invitationId) {
+    const repository = productOperatorRepository();
+    let detail = null;
+    try {
+      const record = repository ? await repository.inspectForNihoIdentity(invitationId, prepared.token, pendingIdentity.nihoUserId) : null;
+      if (record) detail = { productTitle: record.productTitle, sellerDisplayName: record.sellerDisplayName, assignmentLabel: record.assignmentLabel };
+    } catch { /* The client renders the safe unavailable state without private product data. */ }
+    return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={detail} accountName="NIHO アカウント" />;
+  }
   const session = await readHostSession();
   if (!session) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={hostInvitationLoginPath(invitationId)} detail={null} />;
   const identity = await loadHostProviders();

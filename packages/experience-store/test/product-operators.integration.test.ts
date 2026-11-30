@@ -55,6 +55,35 @@ describe("PostgreSQL product operators", { skip: databaseUrl === undefined }, ()
       assert.equal(accepted.active, true);
       assert.equal((await operators.accept(created.invitation.id, invitationToken, "operator-a")).version, accepted.version);
       await assert.rejects(() => operators.accept(created.invitation.id, invitationToken, "operator-b"), StoreConflictError);
+
+      const freshInvite = await operators.createInvitation(admin, { providerId: "provider-a", productId: "tea-b", assignmentLabel: "Synthetic new operator" }, command(11));
+      const freshNihoUserId = "synthetic-niho-new-operator-789";
+      const authenticatedAtUtc = new Date().toISOString();
+      const pendingDetails = await operators.inspectForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, freshNihoUserId);
+      assert.equal(pendingDetails.state, "PENDING");
+      const provisioned = await operators.acceptForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, {
+        nihoUserId: freshNihoUserId, authenticatedAtUtc, nowUtc: authenticatedAtUtc,
+      });
+      assert.equal(provisioned.grant.active, true);
+      assert.match(provisioned.session.hostAccountId, /^hst_[0-9a-f]{32}$/);
+      assert.equal(provisioned.session.hostAccountId, provisioned.grant.operatorIdentityId);
+      assert.equal((await operators.inspectForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, freshNihoUserId)).state, "ACCEPTED");
+      await assert.rejects(() => operators.inspectForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, "synthetic-niho-other-operator-789"), StoreAccessDeniedError);
+      assert.deepEqual((await pool.query("SELECT email,email_key,email_verified_at FROM host_accounts WHERE id=$1", [provisioned.session.hostAccountId])).rows, [
+        { email: null, email_key: null, email_verified_at: null },
+      ]);
+      assert.deepEqual((await pool.query("SELECT provider,subject,linked_via FROM host_account_identities WHERE host_account_id=$1 AND unlinked_at IS NULL", [provisioned.session.hostAccountId])).rows, [
+        { provider: "NIHO", subject: freshNihoUserId, linked_via: "INVITATION" },
+      ]);
+      assert.equal((await pool.query("SELECT 1 FROM provider_memberships WHERE member_identity_id=$1", [provisioned.session.hostAccountId])).rowCount, 0);
+      assert.equal((await operators.acceptForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, {
+        nihoUserId: freshNihoUserId, authenticatedAtUtc, nowUtc: new Date().toISOString(),
+      })).session.hostAccountId, provisioned.session.hostAccountId);
+      await assert.rejects(() => operators.acceptForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, {
+        nihoUserId: "synthetic-niho-other-operator-789", authenticatedAtUtc, nowUtc: new Date().toISOString(),
+      }), StoreConflictError);
+      assert.equal((await pool.query("SELECT 1 FROM host_account_identities WHERE provider='NIHO' AND subject='synthetic-niho-other-operator-789' AND unlinked_at IS NULL")).rowCount, 0);
+
       const actor = { providerId: "provider-a", actorId: "operator-a", calendarScope: "OPERATOR" } as const;
       // Current NIHO identity no longer has this provider. A stale local OWNER must not widen its product grant.
       await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role) VALUES ('provider-a','operator-a','OWNER')");

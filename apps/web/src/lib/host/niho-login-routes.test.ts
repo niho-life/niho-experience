@@ -30,6 +30,7 @@ const state = vi.hoisted(() => ({
   cookies: {} as Record<string, string>,
   identities: null as { startSessionForNihoIdentity: ReturnType<typeof import("vitest").vi.fn>; startWriterSessionForNihoIdentity: ReturnType<typeof import("vitest").vi.fn> } | null,
   accounts: null as { readSession: ReturnType<typeof import("vitest").vi.fn>; revokeSession: ReturnType<typeof import("vitest").vi.fn> } | null,
+  productOperators: null as { prepare: ReturnType<typeof import("vitest").vi.fn> } | null,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("react", () => ({ cache: (read: unknown) => read }));
@@ -41,6 +42,7 @@ vi.mock("@/lib/config", () => ({ config: state.config, isPreview: false }));
 vi.mock("@/lib/experience/store-server", () => ({
   hostAccounts: () => state.accounts,
   hostAccountIdentities: () => state.identities,
+  productOperatorRepository: () => state.productOperators,
   experiencePool: () => null,
 }));
 
@@ -49,6 +51,7 @@ import { GET as callback } from "@/app/(host)/host/auth/callback/route";
 import { GET as mockLogin } from "@/app/(host)/host/auth/mock-login/route";
 import { cookieSealer } from "./cookie-seal";
 import { decodeLoginState, ACCOUNT_SESSION_COOKIE, AUTO_LOGIN_COOKIE, LOGIN_COOKIE, RETURNING_HOST_COOKIE, SESSION_COOKIE } from "./session";
+import { decodeOperatorInvitationIdentityCookie, OPERATOR_INVITATION_COOKIE, OPERATOR_INVITATION_IDENTITY_COOKIE } from "./operator-invitation-cookie";
 import { startTravelerLogin } from "./niho-login";
 
 const SITE = state.config.siteUrl;
@@ -74,6 +77,7 @@ beforeEach(() => {
   const opened = async (): Promise<NihoSessionResult> => ({ kind: "ok", sessionToken: SESSION_TOKEN, sessionRef: "0f8fad5b-d9cb-469f-a165-70867728950e", hostAccountId: HOST, absoluteExpiresAtUtc: new Date(Date.now() + 30 * DAY).toISOString() });
   state.identities = { startSessionForNihoIdentity: vi.fn(opened), startWriterSessionForNihoIdentity: vi.fn(opened) };
   state.accounts = { readSession: vi.fn(async () => null), revokeSession: vi.fn(async () => true) };
+  state.productOperators = { prepare: vi.fn(async (invitationId: string) => ({ invitationId, expiresAtUtc: new Date(Date.now() + 3600_000).toISOString() })) };
   handler = niho();
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
@@ -398,12 +402,39 @@ describe("the callback", () => {
 
   it("tells a NIHO account nobody registered, changes nothing, and still ends the connection", async () => {
     state.identities!.startSessionForNihoIdentity.mockResolvedValue({ kind: "not-linked" });
-    const { response } = await signIn(`?invitationId=${INVITATION}`);
-    expect(response.headers.get("location")).toBe(`/host/auth/error?reason=unregistered&invitationId=${INVITATION}`);
+    const { response } = await signIn();
+    expect(response.headers.get("location")).toBe("/host/auth/error?reason=unregistered");
     expect(setCookies(response).has(ACCOUNT_SESSION_COOKIE)).toBe(false);
     expect(setCookies(response).get(LOGIN_COOKIE)?.attributes).toMatch(/Max-Age=0/);
     expect(deleteCalls()).toHaveLength(1);
     expect(state.accounts!.revokeSession).not.toHaveBeenCalled();
+  });
+
+  it("keeps a fresh NIHO identity pending until the product invitation is explicitly accepted", async () => {
+    state.identities!.startSessionForNihoIdentity.mockResolvedValue({ kind: "not-linked" });
+    const operatorToken = "b".repeat(43);
+    const operatorCookie = cookieSealer(state.config.hostSessionSecret, "product-operator-invitation")
+      .seal({ v: 1, i: INVITATION, t: operatorToken, x: Date.now() + 10 * 60_000 });
+    const { response } = await signIn(`?invitationId=${INVITATION}`, `${OPERATOR_INVITATION_COOKIE}=${operatorCookie}`);
+    expect(response.headers.get("location")).toBe(`/host/invitations/${INVITATION}`);
+    expect(state.productOperators!.prepare).toHaveBeenCalledWith(INVITATION, operatorToken);
+    expect(setCookies(response).has(ACCOUNT_SESSION_COOKIE)).toBe(false);
+    const pending = setCookies(response).get(OPERATOR_INVITATION_IDENTITY_COOKIE)!;
+    expect(pending.attributes).toMatch(/HttpOnly/);
+    expect(pending.attributes).toMatch(/Secure/);
+    expect(pending.attributes).toMatch(/SameSite=lax/i);
+    expect(pending.attributes).toMatch(/Path=\/host/);
+    expect(decodeOperatorInvitationIdentityCookie(pending.value)).toMatchObject({ invitationId: INVITATION, nihoUserId: NIHO_USER });
+    expect([response.headers.get("location"), ...response.headers.getSetCookie()].join("\n")).not.toContain(NIHO_USER);
+    expect(setCookies(response).get(LOGIN_COOKIE)?.attributes).toMatch(/Max-Age=0/);
+  });
+
+  it("does not create a pending operator identity without the matching prepared invitation cookie", async () => {
+    state.identities!.startSessionForNihoIdentity.mockResolvedValue({ kind: "not-linked" });
+    const { response } = await signIn(`?invitationId=${INVITATION}`);
+    expect(response.headers.get("location")).toBe(`/host/auth/error?reason=invite-invalid&invitationId=${INVITATION}`);
+    expect(state.productOperators!.prepare).not.toHaveBeenCalled();
+    expect(setCookies(response).get(OPERATOR_INVITATION_IDENTITY_COOKIE)?.attributes).toMatch(/Max-Age=0/);
   });
 
   it("provisions an email-less hst only for a current writer returning to /write, and distinguishes revoke from outage", async () => {

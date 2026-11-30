@@ -7,7 +7,9 @@ Issue #196 の商品限定運営者は、NIHO の provider member とは別の E
 - Admin は DB にある商品と100字以内の内部用担当名を選び、7日以内の招待を作る。メール送信とNIHO user ID入力は行わない。
 - token は32 byte乱数を base64url にし、作成レスポンスの URL fragment で一度だけ返す。DBには SHA-256 digest だけを保存する。同じ command の再送でtokenを再表示しない。
 - `/host/invitations/<uuid>#<token>` は最初の inline script でfragmentをmemoryへ移してURLから消す。prepare POSTは権限を付けず、purpose分離した10分以内のHttpOnly cookieへ移すだけである。
-- accept POSTだけが、freshなNIHO identityへgrantを束縛する。同じ本人の再送は同じgrantを返し、別人、期限切れ、失効、別UUID cookieを拒否する。
+- 既存ホストはNIHO identityの`hst_`に商品grantを付ける。ホストアカウントを持たない人は、NIHOで本人確認した後に招待ページへ戻り、「参加する」を押した時点で、メールなしの`hst_`・`INVITATION`のidentity結び付け・通常のホストセッション・対象商品のgrantを1 transactionで作る。ログインしただけ、招待を開いただけではExperienceアカウントを作らない。
+- この`hst_`はNIHO identityとホスト画面のセッションを持つ最小のアカウントで、provider、provider membership、販売者プロフィール、規約同意、受取口座を作らない。招待が与える権限は引き続き招待された1商品のカレンダー運営と定義済みのOTA予約操作だけである。
+- accept POSTだけが、freshなNIHO identityへgrantを束縛する。同じ本人の再送は同じgrantを返し、別人、期限切れ、失効、別UUID cookieを拒否する。アカウント作成・identity結び付け・セッション発行・grant付与のいずれかが失敗したら全てrollbackする。
 
 ## カレンダー境界
 
