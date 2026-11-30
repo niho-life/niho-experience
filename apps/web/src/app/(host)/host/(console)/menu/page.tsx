@@ -11,7 +11,8 @@ import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { providerHostBioRepository } from "@/lib/experience/store-server";
 import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
-import { HOST_ACCOUNT_PATH, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, withProvider } from "@/lib/host/routes";
+import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, withProvider } from "@/lib/host/routes";
+import { isHostSupportSettingsEnabled, isHostSupportSettingsPreview } from "@/lib/host/support-settings-server";
 
 export const metadata: Metadata = { title: "メニュー" };
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -39,6 +40,7 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
   const href = (path: string) => withProvider(path, context.linkProviderId);
   const showSettings = Boolean(provider || operator?.screens?.includes(HOST_SETTINGS_PATH));
   const showWriter = config.nihoWriterEnabled && (owner || providers.some((item) => item.memberRole === "OWNER") || !providerId);
+  const showSupportSettings = !provider && (isHostSupportSettingsEnabled() || isHostSupportSettingsPreview());
 
   return (
     <HostPageBody className="relative max-md:pt-0">
@@ -73,6 +75,7 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
       <nav aria-label="メニューの項目" className="mt-5">
         {showSettings ? <Link href={href(HOST_SETTINGS_PATH)} className={MENU_ROW}><HostIcon name="settings" outline /><span>ホストの設定</span><HostIcon name="chevronRight" /></Link> : null}
         <Link href={href(HOST_ACCOUNT_PATH)} className={MENU_ROW}><HostIcon name="providers" outline /><span>アカウント</span><HostIcon name="chevronRight" /></Link>
+        {showSupportSettings ? <Link href={hostSupportPath()} className={MENU_ROW}><HostIcon name="settings" outline /><span>NIHOサポート設定</span><HostIcon name="chevronRight" /></Link> : null}
         {showWriter ? <Link href="/write" className={MENU_ROW}><HostIcon name="article" outline /><span>記事を書く</span><HostIcon name="chevronRight" /></Link> : null}
         <a href={CONTACT_HREF} className={MENU_ROW}><HostIcon name="messages" outline /><span>NIHO に問い合わせ</span><HostIcon name="external" /></a>
       </nav>

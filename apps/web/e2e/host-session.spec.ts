@@ -8,10 +8,10 @@ async function signIn(page: Page) {
   await page.waitForURL(/\/host\/bookings/);
 }
 
-test("ordinary preview home, booking group and session show the same Experience guests", async ({ page }) => {
+test("ordinary preview booking group and session show the same Experience guests", async ({ page }) => {
   await signIn(page);
-  const upcoming = page.getByRole("region", { name: "これからの開催" });
-  await upcoming.locator(`a[href="${SESSION}"]`).click();
+  const bookings = page.getByRole("region", { name: "予約の一覧" });
+  await bookings.locator(`a[href="${SESSION}"]`).click();
   await expect(page).toHaveURL(new RegExp("/host/bookings/session\\?date=2026-10-24"));
   await expect(page.getByRole("region", { name: "参加者", exact: true })).toContainText("Hannah Kim");
   await expect(page.getByRole("region", { name: "この回", exact: true })).toContainText("参加 2 名");

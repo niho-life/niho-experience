@@ -14,7 +14,7 @@ test("設定の独立した画面から同じ提供者の一覧へ戻れる", as
     await expect(back).toBeVisible();
     await expect(back).toHaveAttribute("href", `/host/settings?providerId=${providerId}`);
     await back.click();
-    await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営", "応用設定"]);
   }
 });
@@ -62,7 +62,7 @@ test("OWNERは設定の運営からメンバーを開き、設定へ戻れる", 
     const back = page.getByRole("link", { name: "設定へ戻る", exact: true });
     await expect(back).toHaveAttribute("href", "/host/settings?providerId=sample-provider-kitchen");
     await back.click();
-    await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
   }
 });
 
@@ -88,7 +88,7 @@ test("項目別の設定は必要なパネルだけを開き、未保存の入�
   await page.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
   await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
 });
 
 test("通知だけを開いた画面でも保存でき、他項目の非表示入力に妨げられない", async ({ page }) => {
@@ -102,7 +102,7 @@ test("通知だけを開いた画面でも保存でき、他項目の非表示�
   await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
   await expect(review).not.toBeChecked();
   await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
-  await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
 });
 
 test("個人と団体のホストのプロフィールは設定から開ける", async ({ page }) => {

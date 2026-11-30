@@ -16,7 +16,7 @@ const priorExperienceSetting = (): { setting: ExperienceSettingFixture } => ({ s
 async function signIn(page: Page, empty = false) {
   await page.goto(`/host${empty ? "?mock=empty" : ""}`);
   await page.getByRole("link", { name: "Sign in to your host page" }).click();
-  await page.waitForURL(/\/host\/bookings/);
+  await page.waitForURL(empty ? /\/host\/menu/ : /\/host\/bookings/);
 }
 
 async function attemptNavigation(page: Page) {
@@ -49,14 +49,16 @@ async function openSupport(page: Page, empty = false) {
   await expect(page.getByRole("heading", { level: 1, name: "NIHOサポート", exact: true })).toBeVisible();
 }
 
-test("providers empty still reaches a normal Spot from prompt, PC footer and mobile account; 320/360/desktop stay accessible", async ({ page }) => {
+test("providers empty still reaches a normal Spot from menu and PC account; 320/360/desktop stay accessible", async ({ page }, testInfo) => {
   await stub(page, { hosts: { hosts: [spot], limit: 100, truncated: false } });
   await signIn(page, true);
   await expect(page.getByRole("link", { name: "NIHOサポート設定" })).toBeVisible();
-  const accountMenu = page.locator("summary:visible", { hasText: "のアカウント" });
-  await accountMenu.click();
-  await expect(page.getByRole("link", { name: "NIHOサポート", exact: true })).toBeVisible();
-  await accountMenu.click();
+  if (testInfo.project.name === "host-desktop") {
+    const accountMenu = page.locator("summary:visible", { hasText: "のアカウント" });
+    await accountMenu.click();
+    await expect(page.getByRole("link", { name: "NIHOサポート", exact: true })).toBeVisible();
+    await accountMenu.click();
+  }
   await page.getByRole("link", { name: "NIHOサポート設定" }).click();
   await expect(page.getByRole("region", { name: /合成の通常拠点/ })).toContainText("未設定");
   await expect(page.getByRole("radio", { name: /サポートOFF/ })).not.toBeChecked();
@@ -321,9 +323,9 @@ test("browser back and forward stay actions re-arm the single history guard", as
   if (testInfo.project.name === "host-desktop") {
     await page.getByRole("banner").getByRole("link", { name: /NIHO Travel ホスト/ }).click();
   } else {
-    await page.getByRole("link", { name: /^(ホーム|ホームへ戻る)$/ }).filter({ visible: true }).first().click();
+    await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
   }
-  await page.waitForURL(/\/host\/bookings/);
+  await page.waitForURL(testInfo.project.name === "host-desktop" ? /\/host\/bookings/ : /\/host\/settings/);
   await page.goBack();
   const panel = page.getByRole("region", { name: /合成の通常拠点/ });
   await panel.getByRole("radio", { name: /サポートON/ }).check();

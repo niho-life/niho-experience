@@ -38,7 +38,7 @@ test("設定の通常入口は役割に合う一覧で、providerId を保って
   await signIn(page);
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
   const main = page.locator("main");
-  await expect(page.getByRole("heading", { level: 1, name: "サンプルの台所 の設定" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
   await expect(main.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営", "応用設定"]);
   // Seven host settings rows, the account link and one OWNER-only switch.
   await expect(main.getByRole("link")).toHaveCount(8);
