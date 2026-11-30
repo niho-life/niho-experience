@@ -2,11 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreConflictError } from "@niho-experience/experience-store";
 
 const state = vi.hoisted(() => ({
-  config: { guestBookingEnabled: true, managedSalesEnabled: true, managedSalesWebhooksEnabled: true, siteUrl: "https://experience.example" },
+  config: { guestBookingEnabled: true, managedSalesEnabled: true, managedSalesWebhooksEnabled: true, nihoSupportSalesEnabled: false,
+    nihoSupportPlatformAccountId: "acct_PlatformSynthetic1", siteUrl: "https://experience.example" },
   http: true,
   mutation: true,
   load: vi.fn(),
   approvals: { listPending: vi.fn(), approve: vi.fn(), decline: vi.fn() },
+  approvalScope: vi.fn(),
   bookings: { attachCheckoutSession: vi.fn() },
   account: vi.fn(),
   create: vi.fn(),
@@ -26,7 +28,7 @@ vi.mock("@/lib/admin/server", async () => {
   };
 });
 vi.mock("@/lib/experience/store-server", () => ({
-  managedBookingApprovalRepository: () => state.approvals,
+  managedBookingApprovalRepository: (plan: string) => { state.approvalScope(plan); return state.approvals; },
   guestBookingRepository: () => state.bookings,
 }));
 vi.mock("@niho-experience/experience-payments", () => ({
@@ -58,7 +60,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.stubEnv("EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY", "sk_test_synthetic");
   vi.stubEnv("EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID", ACCOUNT);
-  state.config = { guestBookingEnabled: true, managedSalesEnabled: true, managedSalesWebhooksEnabled: true, siteUrl: "https://experience.example" };
+  state.config = { guestBookingEnabled: true, managedSalesEnabled: true, managedSalesWebhooksEnabled: true, nihoSupportSalesEnabled: false,
+    nihoSupportPlatformAccountId: ACCOUNT, siteUrl: "https://experience.example" };
   state.http = true; state.mutation = true;
   state.load.mockResolvedValue({ status: "ok", actor: { id: "admin-current" } });
   state.approvals.listPending.mockResolvedValue({ requests: [], page: 1, hasNext: false });
@@ -77,17 +80,22 @@ describe("managed booking approval Admin BFF", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
     expect(state.approvals.listPending).toHaveBeenCalledWith({ actorId: "admin-current" }, 1);
+    expect(state.approvalScope).toHaveBeenCalledWith("MANAGED_20");
     state.load.mockResolvedValueOnce({ status: "signed-out" });
     expect((await GET(new Request(URL))).status).toBe(401);
   });
 
-  it("closes the legacy approval and payment-link route in the staged two-plan mode", async () => {
-    state.config = { ...state.config, nihoSupportSalesEnabled: true } as typeof state.config;
-    expect((await GET(new Request(URL))).status).toBe(404);
-    expect((await POST(post({ action: "APPROVE", publicBookingId: BOOKING }))).status).toBe(404);
-    expect(state.load).not.toHaveBeenCalled();
-    expect(state.approvals.approve).not.toHaveBeenCalled();
-    expect(state.create).not.toHaveBeenCalled();
+  it("scopes the two-plan route to NIHO support and uses the shared narrow sandbox readiness", async () => {
+    state.config = { ...state.config, nihoSupportSalesEnabled: true };
+    const supportBooking = { ...booking, sellerSnapshot: { ...booking.sellerSnapshot, salesPlan: "NIHO_SUPPORT_15" as const,
+      sellerParty: "NIHO" as const, feeBasisPoints: 1500 as const } };
+    state.approvals.approve.mockResolvedValueOnce({ booking: supportBooking, guestEmail: "guest@example.test", checkoutSessionRef: null });
+    state.account.mockResolvedValueOnce({ id: ACCOUNT, chargesEnabled: false, detailsSubmitted: true, country: "JP", defaultCurrency: "JPY" });
+    expect((await GET(new Request(URL))).status).toBe(200);
+    const response = await POST(post({ action: "APPROVE", publicBookingId: BOOKING }));
+    expect(response.status).toBe(200);
+    expect(state.approvalScope).toHaveBeenCalledWith("NIHO_SUPPORT_15");
+    expect(state.create).toHaveBeenCalledWith(expect.objectContaining({ booking: supportBooking }));
   });
 
   it("lets an Admin reach later requests without exposing guest IDs in the URL", async () => {

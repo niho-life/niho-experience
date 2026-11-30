@@ -590,6 +590,16 @@ describe("database invariants", () => {
     assert.doesNotMatch(code, /UPDATE bookings|UPDATE booking_guests|INSERT INTO bookings|DELETE FROM bookings/i);
   });
 
+  it("extends the immutable approval policy only to NIHO support without rewriting historical rows (#712)", async () => {
+    const sql = await readFile(new URL("../migrations/0109_niho_support_approval.sql", import.meta.url), "utf8");
+    assert.match(sql, /^BEGIN;/);
+    assert.match(sql, /DROP CONSTRAINT experience_sales_plan_managed_approval_check/);
+    assert.match(sql, /ADD CONSTRAINT experience_sales_plan_managed_approval_check/);
+    assert.match(sql, /plan IN \('MANAGED_20','NIHO_SUPPORT_15'\)/);
+    assert.match(sql, /COMMIT;\s*$/);
+    assert.doesNotMatch(sql.replace(/--.*$/gm, ""), /UPDATE |DELETE |INSERT |TRUNCATE /i);
+  });
+
   it("records a booking's sales channel and only the framing site's origin, erasable with the guest (#638)", async () => {
     const sql = await readFile(new URL("../migrations/0089_booking_sales_channel.sql", import.meta.url), "utf8");
     assert.match(sql, /^BEGIN;/);

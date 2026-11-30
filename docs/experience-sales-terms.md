@@ -1,10 +1,10 @@
 # NIHO Travelの予約・販売・委託条件
 
-2026年11月30日確定。ボタンで同意した版と、旅行者・ホストに提示した文書が対応するよう、この文書を版管理する。適用開始は新しい2プランの本番開放時とし、成立済みの予約には予約時の販売者・取消条件・同意版を適用する。 [確定元の文案と判断記録](https://github.com/niho-life/niho-experience/issues/739#issuecomment-7245660963) · [販売プランと精算](experience-sales-plans.md)
+初版は2026年11月30日確定。旅行者の予約条件 v2 では、NIHOサポートの承認制における支払い時期を明記する。ボタンで同意した版と、旅行者・ホストに提示した文書が対応するよう、この文書を版管理する。適用開始は新しい2プランの本番開放時とし、成立済みの予約には予約時の販売者・取消条件・同意版を適用する。 [確定元の文案と判断記録](https://github.com/niho-life/niho-experience/issues/739#issuecomment-7245660963) · [販売プランと精算](experience-sales-plans.md)
 
 | 対象 | 同意版 | 照合する実行時設定 |
 | --- | --- | --- |
-| [旅行者の予約条件](#旅行者の予約条件) | `travel-booking-2026-11-30-v1` | `EXPERIENCE_BOOKING_CONSENT_VERSION` |
+| [旅行者の予約条件](#旅行者の予約条件) | `travel-booking-2026-11-30-v2` | `EXPERIENCE_BOOKING_CONSENT_VERSION` |
 | [独立販売10%のホスト同意](#独立販売10のホスト同意) | `host-independent-2026-11-30-v1` | `EXPERIENCE_HOST_INDEPENDENT_SALES_AGREEMENT_VERSION` |
 | [NIHOサポート15%のホスト委託条件](#nihoサポート15のホスト委託条件) | `host-niho-support-2026-11-30-v1` | `EXPERIENCE_NIHO_SUPPORT_AGREEMENT_VERSION` |
 
@@ -16,7 +16,7 @@
 
 **NIHOサポート**　販売者はパナソニックホールディングス株式会社です。ご予約、日程変更、取消・返金はNIHO Travel事務局が対応します。体験は［ホスト名］が実施します。
 
-- 予約の前に、体験の内容、開催日時、人数、料金と支払総額、決済方法と決済時期、申込期限、取消・返金の条件、販売者の情報を確認できます。申込内容は確定前に訂正できます。カード決済が必要な場合は、申込時にStripeの決済画面でお支払いください。予約が確定したら、確認メールをお送りします。
+- 予約の前に、体験の内容、開催日時、人数、料金と支払総額、決済方法と決済時期、申込期限、取消・返金の条件、販売者の情報を確認できます。申込内容は確定前に訂正できます。有料の即時確定では申込時にStripeでお支払いください。承認制では、事務局が承認したあとにメールでお送りするStripeのリンクから、表示された期限までにお支払いください。申込時の支払いはありません。予約が確定したら、確認メールをお送りします。
 - 日程変更は空き状況と予約条件に従います。取消料と返金額には、申込時に表示した体験ごとの条件を適用します。販売者が開催を中止する場合は、販売者の窓口から中止と返金の手続きをご案内します。カード決済への返金は、元のカード決済に対して処理します。お支払いについて確認が必要な場合は、予約時の販売者窓口にご連絡ください。
 - 当日の安全対応は現地のホストが行います。開催中止・事故に関する旅行者への連絡と予約の手続きは、予約時の販売者窓口が担当します。体験固有の参加条件や保険・補償の案内がある場合は、その体験の予約前にご確認ください。 [NIHO Travelのプライバシー](https://travel.niho.life/privacy)
 
@@ -26,7 +26,7 @@
 
 **NIHO Support**　Panasonic Holdings Corporation sells this experience. The NIHO Travel support team handles booking questions, changes, cancellations, and refunds. Your experience is provided by [host name].
 
-- Before you book, you can review the experience, date and time, party size, total price, payment method and timing, booking deadline, cancellation and refund terms, and seller information. You can correct your details before submitting the booking. When card payment is required, pay through Stripe at checkout. We will email you when the booking is confirmed.
+- Before you book, you can review the experience, date and time, party size, total price, payment method and timing, booking deadline, cancellation and refund terms, and seller information. You can correct your details before submitting the booking. For paid instant bookings, pay through Stripe when you book. For bookings that require approval, there is no payment when you request a booking. If the NIHO Travel support team approves your request, we will email you a Stripe payment link with a deadline. We will email you when the booking is confirmed.
 - Changes depend on availability and your booking terms. The conditions shown when you booked determine any cancellation fee and refund. If the seller cancels the experience, the booking contact will tell you about the cancellation and the refund process. Card refunds go back to the original card payment. Contact the seller shown in your booking if you have a question about the payment.
 - Your host handles on-site safety. The booking contact handles messages and booking arrangements related to cancellations or incidents. Before booking, check the experience page for any specific participation requirements or insurance or coverage information. [NIHO Travel privacy information](https://travel.niho.life/privacy)
 
@@ -42,7 +42,7 @@
 | 電話 / Head office switchboard | 06-6908-1121 / +81-6-6908-1121 |
 | 予約の連絡先 / Booking contact | [NIHO Travel事務局](https://travel.niho.life/ja/help) / [NIHO Travel support](https://travel.niho.life/help)。メールは info@niho.life。予約後は確認メールから開く予約ページのメッセージ / Email info@niho.life. After booking, use the messages on the booking page linked in your confirmation email. |
 | 対価・追加費用 / Price and any additional charges | 体験ページと最終確認画面の料金・支払総額を表示。別途必要な費用がある場合は申込前に表示 / Prices and the total are shown before booking. Any required additional charges are disclosed before you apply. |
-| 支払方法・時期 / Payment method and timing | 有料予約は申込時にクレジットカードで決済 / Paid bookings are charged by card at checkout. |
+| 支払方法・時期 / Payment method and timing | 有料の即時確定は申込時、承認制は事務局の承認後に案内する期限までに、Stripeでクレジットカード決済 / Pay by card through Stripe when you make an instant booking or, for an approved request, by the deadline in the payment email. |
 | 提供時期・申込期限 / Date of service and booking deadline | 選択した開催日時に提供。申込期限は対象の開催枠に表示 / The experience takes place at the date and time you select. The booking deadline is shown for the selected session. |
 | 変更・取消・返金 / Changes, cancellations and refunds | 申込時に表示する体験ごとの条件と、上記の予約窓口を案内 / See the terms shown for your experience before booking. Contact NIHO Travel support for help. |
 

@@ -6,7 +6,7 @@ import { HOST_NOTIFICATION_TOPICS } from "./host-notification-outbox.ts";
 import { enqueueHostBookingMails, HOST_MAIL_TOPICS } from "./host-mail-shared.ts";
 import { MANAGED_GUEST_MAIL_TOPICS, MANAGED_OPERATIONS_MAIL_TOPICS } from "./managed-booking-mail.ts";
 import { StoreError, StoreValidationError } from "./errors.ts";
-import { salesKindOf, type SalesKindInput } from "./sales-kind.ts";
+import { isNihoPlatformApprovalSale, salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import { cancellationTermsOf, freeCancellationDeadlineUtc } from "./cancellation-terms.ts";
 import { validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
 import { isoValue, type DbRow } from "./rows.ts";
@@ -599,7 +599,7 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
 function managedGuestMailFromRow(row: DbRow): ManagedGuestMailEmail | null {
   if (row.guest_email === null || row.guest_name === null) return null;
   const seller = record(row.seller_snapshot);
-  if (seller.chargeMode !== "PLATFORM" || seller.salesPlan !== "MANAGED_20" || seller.acceptanceMode !== "APPROVAL") return null;
+  if (!isNihoPlatformApprovalSale(seller)) return null;
   const occurrence = record(row.occurrence_snapshot);
   const facts: ManagedGuestMailFacts = {
     publicBookingId: text(row.public_booking_id, "public_booking_id"),
@@ -641,7 +641,7 @@ function managedGuestMailFromRow(row: DbRow): ManagedGuestMailEmail | null {
 
 function managedOperationsMailFromRow(row: DbRow): ManagedOperationsMailEmail | null {
   const seller = record(row.seller_snapshot);
-  if (seller.chargeMode !== "PLATFORM" || seller.salesPlan !== "MANAGED_20") return null;
+  if (!(salesKindOf(seller as SalesKindInput) === "MANAGED_20" || isNihoPlatformApprovalSale(seller))) return null;
   const topic = String(row.topic);
   const role = topic.startsWith("managed.office.") ? "OFFICE" : topic.startsWith("managed.provider.") ? "PROVIDER" : null;
   const kind = topic.endsWith(".new_request") ? "NEW_REQUEST" : topic.endsWith(".confirmed") ? "CONFIRMED" : topic.endsWith(".cancelled") ? "CANCELLED" : null;
@@ -821,7 +821,7 @@ export class GuestMailOutbox {
     const row = found.rows[0];
     if (!row) return false;
     const seller = record(row.seller_snapshot);
-    if (seller.chargeMode !== "PLATFORM" || seller.salesPlan !== "MANAGED_20" || seller.acceptanceMode !== "APPROVAL") return false;
+    if (!isNihoPlatformApprovalSale(seller)) return false;
     if (input.kind === "REQUEST_RECEIVED") {
       return row.topic === MANAGED_GUEST_MAIL_TOPICS.requestReceived && row.status === "HOLD" && row.stripe_payment_ref === null
         && row.hold_active === true && (row.approval_status === "PENDING" || row.approval_status === "APPROVED");

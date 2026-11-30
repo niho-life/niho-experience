@@ -96,6 +96,8 @@ export type OwnerSalesPlanSwitchInput = {
   readonly stripeReady?: true;
   /** The NIHO seller is server configuration, never request data. Required only for NIHO_SUPPORT_15. */
   readonly nihoSupportSeller?: ManagedPlatformSellerConfig;
+  /** Only NIHO support uses this owner-selected policy. Omission preserves the current revision. */
+  readonly acceptanceMode?: BookingAcceptanceMode;
   /** Only the 独立 10% route can authorize these legacy platform exits. */
   readonly allowAgentToIndependent?: true;
   readonly allowNihoSupportToIndependent?: true;
@@ -310,7 +312,10 @@ export class ManagedExperienceSalesRepository {
     assertStoreIdentifier(productId, "productId");
     const toNihoSupport = input.plan === "NIHO_SUPPORT_15";
     if (!UUID_V4.test(input.commandId) || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1
-      || (toNihoSupport ? !input.nihoSupportSeller : input.stripeReady !== true)) throw new StoreValidationError("The switch command is invalid.");
+      || (toNihoSupport ? !input.nihoSupportSeller : input.stripeReady !== true)
+      || (input.acceptanceMode !== undefined && (!toNihoSupport || !["INSTANT", "APPROVAL"].includes(input.acceptanceMode)))) {
+      throw new StoreValidationError("The switch command is invalid.");
+    }
     validateAgreement(input.agreementVersion, input.agreementConfirmedAtUtc);
     const supportSeller = toNihoSupport ? validateManagedPlatformSellerConfig(input.nihoSupportSeller!) : null;
     if (!toNihoSupport && (typeof input.sellerDisclosureUrl !== "string" || !HTTPS.test(input.sellerDisclosureUrl))) throw new StoreValidationError("sellerDisclosureUrl is invalid.");
@@ -320,14 +325,15 @@ export class ManagedExperienceSalesRepository {
       const state = await readSalesPlanState(client, actor.providerId, productId, true);
       if (!state) throw new StoreNotFoundError("sales plan");
       const prior = await client.query<DbRow>(
-        `SELECT plan,agreement_version,agreement_confirmed_by,seller_display_name,seller_disclosure_url,
-                seller_niho_account_ref,stripe_account_ref FROM experience_product_sales_plan_versions
+        `SELECT revision,plan,agreement_version,agreement_confirmed_by,seller_display_name,seller_disclosure_url,
+                seller_niho_account_ref,stripe_account_ref,acceptance_mode FROM experience_product_sales_plan_versions
           WHERE provider_id=$1 AND product_id=$2 AND owner_switch_command_id=$3::uuid`,
         [actor.providerId, productId, input.commandId],
       );
       if (prior.rows[0]) {
         if (prior.rows[0].plan !== input.plan || prior.rows[0].agreement_version !== input.agreementVersion
           || prior.rows[0].agreement_confirmed_by !== actor.actorId
+          || (input.acceptanceMode !== undefined && prior.rows[0].acceptance_mode !== input.acceptanceMode)
           || (supportSeller !== null && (prior.rows[0].seller_display_name !== supportSeller.legalSellerName
             || prior.rows[0].seller_disclosure_url !== supportSeller.commercialTransactionsUrl
             || prior.rows[0].seller_niho_account_ref !== supportSeller.sellerNihoAccountRef
@@ -338,11 +344,16 @@ export class ManagedExperienceSalesRepository {
           return { state, openCheckouts: await this.#openCheckouts(client, actor.providerId, productId, input.commandId) };
         }
         if (state.phase !== "ACTIVE") throw new StoreConflictError("Another plan switch is in progress.");
+        if (toNihoSupport && state.current.revision !== Number(prior.rows[0].revision)) {
+          throw new StoreConflictError("The command was superseded; read the product again.");
+        }
         return { state, openCheckouts: [] };
       }
       if (state.version !== input.expectedVersion || state.phase !== "ACTIVE") throw new StoreConflictError("Sales plan version mismatch.");
+      const acceptanceMode = toNihoSupport ? input.acceptanceMode ?? state.current.acceptanceMode : "INSTANT";
       if (state.current.plan === input.plan) {
         const sameTerms = state.current.agreementVersion === input.agreementVersion
+          && state.current.acceptanceMode === acceptanceMode
           && (supportSeller === null || (state.current.sellerDisplayName === supportSeller.legalSellerName
             && state.current.sellerDisclosureUrl === supportSeller.commercialTransactionsUrl
             && state.current.sellerNihoAccountRef === supportSeller.sellerNihoAccountRef
@@ -356,6 +367,17 @@ export class ManagedExperienceSalesRepository {
               AND operations_suspended_at IS NULL AND owner_resume_required=false`, [actor.providerId, productId],
         );
         if ((selling.rowCount ?? 0) > 0) throw new StoreConflictError("BOOKINGS_MUST_BE_STOPPED");
+      }
+      if (state.current.acceptanceMode === "APPROVAL" && (toNihoSupport || state.current.plan === "NIHO_SUPPORT_15")) {
+        // Linked Sessions are reconciled below. Without a Session, a live request would lose its approval route.
+        const requests = await client.query(
+          `SELECT 1 FROM bookings b JOIN booking_guests g ON (g.provider_id,g.booking_id)=(b.provider_id,b.id)
+            WHERE b.provider_id=$1 AND b.product_id=$2 AND b.status='HOLD'
+              AND b.hold_expires_at > clock_timestamp() AND b.seller_snapshot->>'salesPlanRevision'=$3
+              AND g.approval_status IN ('PENDING','APPROVED') AND g.checkout_session_ref IS NULL LIMIT 1`,
+          [actor.providerId, productId, String(state.current.revision)],
+        );
+        if ((requests.rowCount ?? 0) > 0) throw new StoreConflictError("APPROVAL_REQUESTS_PENDING");
       }
       const seller = await client.query<DbRow>(
         `SELECT seller_niho_account_ref,stripe_connect_account_ref,seller_display_name
@@ -392,11 +414,11 @@ export class ManagedExperienceSalesRepository {
           `INSERT INTO experience_product_sales_plan_versions
              (provider_id,product_id,revision,plan,charge_mode,provider_public_profile_version,seller_display_name,
               seller_disclosure_url,seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,
-              agreement_confirmed_by,agreement_confirmed_at,agreement_confirmation_method,owner_switch_command_id)
-           VALUES ($1,$2,$3,'NIHO_SUPPORT_15','PLATFORM',$4,$5,$6,$7,$8,1500,$9,$10,$11,'OWNER_WEB',$12::uuid)`,
+              agreement_confirmed_by,agreement_confirmed_at,agreement_confirmation_method,owner_switch_command_id,acceptance_mode)
+           VALUES ($1,$2,$3,'NIHO_SUPPORT_15','PLATFORM',$4,$5,$6,$7,$8,1500,$9,$10,$11,'OWNER_WEB',$12::uuid,$13)`,
           [actor.providerId, productId, next, profile.rows[0].version, supportSeller!.legalSellerName,
             supportSeller!.commercialTransactionsUrl, supportSeller!.sellerNihoAccountRef, supportSeller!.platformAccountId,
-            input.agreementVersion, actor.actorId, input.agreementConfirmedAtUtc, input.commandId],
+            input.agreementVersion, actor.actorId, input.agreementConfirmedAtUtc, input.commandId, acceptanceMode],
         );
       } else {
         const fee = input.plan === "SUPPORTED_15" ? 1500 : 1000;

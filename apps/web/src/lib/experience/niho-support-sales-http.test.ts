@@ -59,6 +59,7 @@ const state = {
     revision: 1, plan: "NIHO_SUPPORT_15", feeBasisPoints: 1500, agreementVersion: "niho-support-v1", chargeMode: "PLATFORM", sellerParty: "NIHO",
     sellerDisplayName: "Synthetic NIHO Seller KK", sellerDisclosureUrl: "https://travel-stg.example.test/legal",
     sellerNihoAccountRef: "niho-support-seller-synthetic", stripeAccountRef: "acct_PlatformSample1",
+    acceptanceMode: "INSTANT",
   },
   phase: "ACTIVE", pending: null, transitionCommandId: null, version: 1,
 };
@@ -93,7 +94,7 @@ describe("POST /host/api/products/{productId}/niho-support-sales", () => {
     mocks.mutationAllowed = false;
     expect((await call()).status).toBe(403);
     mocks.mutationAllowed = true;
-    for (const bad of [{ ...body(), extra: 1 }, { ...body(), seller: { legalName: "Other" } }, body({ commandId: "x" }), body({ expectedStateVersion: 0 }), body({ accepted: "yes" }), "[]"]) {
+    for (const bad of [{ ...body(), extra: 1 }, { ...body(), seller: { legalName: "Other" } }, body({ commandId: "x" }), body({ expectedStateVersion: 0 }), body({ accepted: "yes" }), body({ acceptanceMode: "REQUEST" }), "[]"]) {
       expect((await call(bad)).status, JSON.stringify(bad)).toBe(400);
     }
     const unchecked = await call(body({ accepted: false }));
@@ -133,7 +134,7 @@ describe("POST /host/api/products/{productId}/niho-support-sales", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ salesPlan: { current: { plan: "NIHO_SUPPORT_15", chargeMode: "PLATFORM", sellerParty: "NIHO" }, version: 1 }, productVersion: 5, replayed: false });
     expect(mocks.nihoSupport.choose).toHaveBeenCalledWith(actor, "product-1", {
-      commandId: COMMAND, expectedStateVersion: null, agreementVersion: "niho-support-v1", accepted: true, allowLegacyDirectCutover: true,
+      commandId: COMMAND, expectedStateVersion: null, agreementVersion: "niho-support-v1", accepted: true, acceptanceMode: "INSTANT", allowLegacyDirectCutover: true,
       seller: { legalName: "Synthetic NIHO Seller KK", disclosureUrl: "https://travel-stg.example.test/legal", sellerRef: "niho-support-seller-synthetic", platformAccountId: "acct_PlatformSample1" },
     });
     mocks.nihoSupport.choose.mockResolvedValueOnce({ state, productVersion: 5, replayed: true });
@@ -143,8 +144,8 @@ describe("POST /host/api/products/{productId}/niho-support-sales", () => {
   });
 
   it("switches an old plan through the fenced reconciliation with the configured NIHO seller and stopped-booking requirement", async () => {
-    const old = { ...state, current: { ...state.current, plan: "MANAGED_20", feeBasisPoints: 2000, agreementVersion: "managed-v1" } };
-    const pending = { ...state.current, revision: 2 };
+    const old = { ...state, current: { ...state.current, plan: "MANAGED_20", feeBasisPoints: 2000, agreementVersion: "managed-v1", acceptanceMode: "APPROVAL" as const } };
+    const pending = { ...state.current, revision: 2, acceptanceMode: "APPROVAL" as const };
     mocks.managed.get.mockResolvedValue(old);
     mocks.managed.beginOwnerSwitch.mockResolvedValue({ state: { ...old, phase: "RECONCILING", pending, transitionCommandId: COMMAND, version: 2 }, openCheckouts: [] });
     mocks.managed.finalizeSwitch.mockResolvedValue({ ...state, current: pending, version: 3 });
@@ -152,12 +153,29 @@ describe("POST /host/api/products/{productId}/niho-support-sales", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ switched: true, salesPlan: { current: { plan: "NIHO_SUPPORT_15" } } });
     expect(mocks.managed.beginOwnerSwitch).toHaveBeenCalledWith(actor, "product-1", expect.objectContaining({
-      plan: "NIHO_SUPPORT_15", requireBookingsStopped: true,
+      plan: "NIHO_SUPPORT_15", acceptanceMode: "APPROVAL", requireBookingsStopped: true,
       nihoSupportSeller: {
         legalSellerName: "Synthetic NIHO Seller KK", commercialTransactionsUrl: "https://travel-stg.example.test/legal",
         sellerNihoAccountRef: "niho-support-seller-synthetic", platformAccountId: "acct_PlatformSample1",
       },
     }));
     expect(mocks.nihoSupport.choose).not.toHaveBeenCalled();
+  });
+
+  it("changes only the mode through reconciliation and binds a pending replay to its saved mode", async () => {
+    mocks.managed.get.mockResolvedValue(state);
+    const pending = { ...state.current, revision: 2, acceptanceMode: "APPROVAL" as const };
+    mocks.managed.beginOwnerSwitch.mockResolvedValue({ state: { ...state, phase: "RECONCILING", pending, transitionCommandId: COMMAND, version: 2 }, openCheckouts: [] });
+    mocks.managed.finalizeSwitch.mockResolvedValue({ ...state, current: pending, version: 3 });
+    expect((await call(body({ expectedStateVersion: 1, acceptanceMode: "APPROVAL" }))).status).toBe(200);
+    expect(mocks.managed.beginOwnerSwitch).toHaveBeenCalledWith(actor, "product-1", expect.objectContaining({
+      plan: "NIHO_SUPPORT_15", acceptanceMode: "APPROVAL", allowSamePlanRevision: true,
+    }));
+    expect(mocks.nihoSupport.choose).not.toHaveBeenCalled();
+
+    mocks.managed.get.mockResolvedValue({ ...state, phase: "RECONCILING", pending, transitionCommandId: COMMAND, version: 2 });
+    expect((await call(body({ expectedStateVersion: 2, acceptanceMode: "INSTANT" }))).status).toBe(409);
+    expect((await call(body({ expectedStateVersion: 2 }))).status).toBe(200);
+    expect(mocks.managed.beginOwnerSwitch).toHaveBeenLastCalledWith(actor, "product-1", expect.objectContaining({ acceptanceMode: "APPROVAL" }));
   });
 });

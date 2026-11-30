@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { platformSaleClosed } from "../src/guest-bookings.ts";
 import { bookingThreadHandler } from "../src/guest-questions.ts";
 import { validateNihoSupportSeller } from "../src/niho-support-sales.ts";
-import { agentPlanSql, nihoSupportPlanSql, nihoSupportSnapshotSql, salesKindOf } from "../src/sales-kind.ts";
+import { agentPlanSql, isNihoPlatformApprovalSale, nihoSupportPlanSql, nihoSupportSnapshotSql, salesKindOf } from "../src/sales-kind.ts";
 import { StoreValidationError } from "../src/errors.ts";
 import { buildSnapshots } from "../src/validation.ts";
 
@@ -36,6 +36,16 @@ describe("sales kind of the NIHO support plan", () => {
     assert.equal(salesKindOf({ chargeMode: "PLATFORM", salesPlan: "MANAGED_20", sellerParty: "NIHO", feeBasisPoints: 1500 }), null);
     assert.equal(salesKindOf({ chargeMode: "PLATFORM", feeBasisPoints: 1500, sellerParty: "NIHO" }), null, "no plan");
     assert.equal(salesKindOf(null), null);
+  });
+
+  it("shares approval only between NIHO's two platform sale kinds", () => {
+    assert.equal(isNihoPlatformApprovalSale({ ...NIHO_SUPPORT, acceptanceMode: "APPROVAL" }), true);
+    assert.equal(isNihoPlatformApprovalSale({ chargeMode: "PLATFORM", salesPlan: "MANAGED_20", sellerParty: "NIHO", feeBasisPoints: 2000, acceptanceMode: "APPROVAL" }), true);
+    for (const value of [
+      { ...NIHO_SUPPORT, acceptanceMode: "INSTANT" as const },
+      { ...NIHO_SUPPORT, sellerParty: "PROVIDER" as const, acceptanceMode: "APPROVAL" as const },
+      { chargeMode: "PLATFORM" as const, salesPlan: "SUPPORTED_15" as const, sellerParty: "PROVIDER" as const, feeBasisPoints: 1500, acceptanceMode: "APPROVAL" as const },
+    ]) assert.equal(isNihoPlatformApprovalSale(value), false);
   });
 
   it("has SQL twins that name the same combination and no other", () => {

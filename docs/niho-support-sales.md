@@ -4,7 +4,7 @@
 
 ## 判定：旧プランと取り違えない
 
-- 販売プランの版の `plan` に **`NIHO_SUPPORT_15`** を足した（`SUPPORTED_15` を使い回さない）。`charge_mode=PLATFORM`・`fee_basis_points=1500`・販売者は NIHO（`seller_party` は plan から計算する生成列で、`MANAGED_20` と `NIHO_SUPPORT_15` が `NIHO`）。`activated_by_admin_niho_user_id`・`pilot_approved`・`payout_delay_days`・`receiving_agent_name`・`payment_due_*` は持てず、販売者の参照は `agt_…` にできない（0101 の CHECK）。承認制（`APPROVAL`）は 20% の pilot だけのまま。
+- 販売プランの版の `plan` に **`NIHO_SUPPORT_15`** を足した（`SUPPORTED_15` を使い回さない）。`charge_mode=PLATFORM`・`fee_basis_points=1500`・販売者は NIHO（`seller_party` は plan から計算する生成列で、`MANAGED_20` と `NIHO_SUPPORT_15` が `NIHO`）。`activated_by_admin_niho_user_id`・`pilot_approved`・`payout_delay_days`・`receiving_agent_name`・`payment_due_*` は持てず、販売者の参照は `agt_…` にできない（0101 の CHECK）。体験ごとの受付方法を販売プランの版に保存する。承認制では事務局の承認後に決済する（#712）。
 - `salesKindOf` は `NIHO_SUPPORT_15` ＋ `sellerParty=NIHO` ＋ 1500 ＋ PLATFORM がそろうときだけ `NIHO_SUPPORT_15`。どれかが欠けた snapshot は `null`（拒む）。SQL は `nihoSupportPlanSql`（版）と `nihoSupportSnapshotSql`（予約の snapshot）。
 - 予約の `sellerSnapshot` と `pricingSnapshot.platformFee.salesPlan` に同じ値が固定される。後から商品のプランが変わっても、その予約の扱いは snapshot に従う。
 
@@ -31,6 +31,7 @@
 - `POST /host/api/products/{productId}/niho-support-sales?providerId=`（OWNER・直近 30 分のログイン・同一 origin。JSON は `commandId`・`expectedStateVersion`・`agreementVersion`・`accepted`）。販売者プロフィール・Stripe の販売用アカウント・特商法の NATIVE 表示を**要らない**。商品の販売者列は NIHO（設定）になる。store は `ProviderNihoSupportSales.choose`（`niho-support-sales.ts`）。
 - プランの無い商品はそのまま選ぶ。既存プランからは、先に予約受付を明示的に止め、`beginOwnerSwitch` → 旧 Checkout の失効／決済済み照合 → `finalizeSwitch` で切り替える。NIHOサポート 15% ↔ 独立 10%、旧 `MANAGED_20`／`SUPPORTED_15` の Direct・代理受領 → 新2プランを同じ transition 台帳で扱う。結果不明は `UNKNOWN` のまま受付停止を保ち、同じ command で再照合する。切替後の受付再開は別操作で、URL・原稿・開催枠・在庫は維持する。販売プランの版を持たない旧 Direct は、受付停止と旧仮押さえの解消を確認してから選び直せる。
 - 受付：`blockers` の `NIHO_SUPPORT` 分岐。fee settings・support consent・ホストの readiness・受取口座は見ない。版の有効、商品の販売者列と版の一致、版の同意の版が設定と同じこと（`NIHO_SUPPORT_CONSENT_REQUIRED`）、設定の販売者が版と同じこと、プラットフォームの口座の確認が 5 分以内（`CONNECT_NOT_READY`）を見る。確認（`nihoSupportCheck`）が無ければ開かない（flag が OFF の build も同じ）。
+- OWNER は体験ごとに即時確定か承認制を選ぶ。既存体験の初期値には現在の受付方法を、新しい体験には即時確定を使う。受付方法の変更も、受付停止と旧Checkoutの照合を経て新しい販売プランの版になる。承認制の申込は支払いなしで席を仮押さえし、事務局の「予約」から承認した後に支払いリンクを送る。[承認後決済の処理](guest-booking.md#事務局が承認する予約)
 - Checkout は既存の `createPlatformCheckout`（署名済み Webhook・返金・異議申立ては既存のプラットフォームの経路）。`transfer_group` は付けない。新規予約の Checkout には、確定した販売者名と事務局窓口を表示する（#743）。
 - stg の sandbox 口座が `charges_enabled=false` でも、同じ設定済みplatform口座・Stripe test key・`details_submitted=true`・JP/JPYがそろう NIHOサポートだけは公開 readiness と Checkout の共通判定で通す。旧platformプラン、Direct、live key は通常どおり拒む。
 

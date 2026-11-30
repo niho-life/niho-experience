@@ -5,11 +5,13 @@ import type { Pool } from "pg";
 import { addLocalDays, type ScheduleRule } from "@niho-experience/experience-domain";
 import { ProviderAgentSales } from "../src/agent-sales.ts";
 import { BookingCancellations } from "../src/booking-cancellations.ts";
-import { StoreAccessDeniedError, StoreConflictError } from "../src/errors.ts";
+import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError } from "../src/errors.ts";
 import { ExperiencePublicationBlockedError, ExperiencePublicationRepository, type NihoSupportPublishCheck } from "../src/experience-publication.ts";
 import { GuestBookingRepository, type StartGuestBookingInput } from "../src/guest-bookings.ts";
+import { GuestMailOutbox } from "../src/guest-mail-outbox.ts";
 import { HostAccounts } from "../src/host-accounts.ts";
 import { ManagedExperienceSalesRepository } from "../src/managed-sales.ts";
+import { ManagedBookingApprovalRepository } from "../src/managed-booking-approvals.ts";
 import { ProviderNihoSupportSales, type NihoSupportChoiceInput } from "../src/niho-support-sales.ts";
 import { ProviderSellerDisclosureRepository } from "../src/provider-seller-disclosures.ts";
 import { ExperienceStore } from "../src/repository.ts";
@@ -112,7 +114,7 @@ const reasons = async (promise: Promise<unknown>) => {
   return [];
 };
 
-describe("migration 0101: the NIHO support revision", { skip }, () => {
+describe("migration 0101/0109: the NIHO support revision", { skip }, () => {
   it("allows only NIHO's own seller on a platform charge at 15%, and leaves every old plan's shape as it was", async () => {
     await withDb(async (pool) => {
       const actor = await owner(pool);
@@ -134,9 +136,9 @@ describe("migration 0101: the NIHO support revision", { skip }, () => {
       await assert.rejects(insert({ payout_delay_days: 3 }), { code: "23514" }, "no 代理受領 values");
       await assert.rejects(insert({ receiving_agent_name: "x" }), { code: "23514" });
       await assert.rejects(insert({ payment_due_days: 10 }), { code: "23514" });
-      await assert.rejects(insert({ acceptance_mode: "APPROVAL" }), { code: "23514" }, "approval is the 20% pilot's only");
-      await insert({});
-      assert.equal((await pool.query("SELECT seller_party FROM experience_product_sales_plan_versions WHERE revision=1")).rows[0]?.seller_party, "NIHO");
+      await insert({ acceptance_mode: "APPROVAL" });
+      assert.deepEqual((await pool.query("SELECT seller_party,acceptance_mode FROM experience_product_sales_plan_versions WHERE revision=1")).rows[0],
+        { seller_party: "NIHO", acceptance_mode: "APPROVAL" });
       await assert.rejects(pool.query("UPDATE experience_product_sales_plan_versions SET fee_basis_points=1500 WHERE revision=1"), /immutable/);
 
       // The old plans keep their shapes and their computed seller.
@@ -181,6 +183,7 @@ describe("choosing NIHO support", { skip }, () => {
       assert.equal(again.replayed, true);
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM experience_product_sales_plan_versions")).rows[0]?.n, 1);
       await assert.rejects(sales.choose(actor, draft.id, { ...input, agreementVersion: "niho-support-synthetic-v2" }), StoreConflictError);
+      await assert.rejects(sales.choose(actor, draft.id, { ...input, acceptanceMode: "APPROVAL" }), StoreConflictError);
       await assert.rejects(sales.choose(actor, draft.id, choice()), StoreConflictError, "a stale state version");
     });
   });
@@ -206,14 +209,15 @@ describe("choosing NIHO support", { skip }, () => {
       const state = await publications.getState(actor, draft.id);
       await publications.stopBooking(actor, draft.id, state!.version);
       const second = await sales.choose(actor, draft.id, choice({ expectedStateVersion: first.state.version, agreementVersion: "niho-support-synthetic-v2" }));
-      assert.deepEqual([second.state.current.revision, second.state.current.agreementVersion], [2, "niho-support-synthetic-v2"]);
+      assert.deepEqual([second.state.current.revision, second.state.current.agreementVersion, second.state.current.acceptanceMode], [2, "niho-support-synthetic-v2", "INSTANT"]);
+      assert.equal((await pool.query("SELECT acceptance_mode FROM experience_product_sales_plan_versions WHERE product_id=$1 AND revision=1", [draft.id])).rows[0]?.acceptance_mode, "INSTANT", "the historical seller revision stays unchanged");
 
       // A product on another plan cannot move here, and a product that already has a seller (a legacy Direct product) is not given NIHO's.
       const other = await product(pool, actor, "niho-support-other");
       await pool.query(
         `INSERT INTO experience_product_sales_plan_versions (provider_id,product_id,revision,plan,charge_mode,provider_public_profile_version,seller_display_name,seller_disclosure_url,
-           seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,agreement_confirmed_by,agreement_confirmation_method,agreement_confirmed_at,payment_due_days,pilot_approved,activated_by_admin_actor_id)
-         VALUES ($1,$2,1,'MANAGED_20','PLATFORM',1,'N','https://example.test/n','niho-seller',$3,2000,'v','a','WRITTEN',clock_timestamp(),10,true,'admin')`, [PROVIDER, other.draft.id, PLATFORM]);
+           seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,agreement_confirmed_by,agreement_confirmation_method,agreement_confirmed_at,payment_due_days,pilot_approved,activated_by_admin_actor_id,acceptance_mode)
+         VALUES ($1,$2,1,'MANAGED_20','PLATFORM',1,'N','https://example.test/n','niho-seller',$3,2000,'v','a','WRITTEN',clock_timestamp(),10,true,'admin','APPROVAL')`, [PROVIDER, other.draft.id, PLATFORM]);
       await pool.query("INSERT INTO experience_product_sales_plan_states (provider_id,product_id,current_revision) VALUES ($1,$2,1)", [PROVIDER, other.draft.id]);
       await assert.rejects(sales.choose(actor, other.draft.id, choice({ expectedStateVersion: 1 })), /another plan/);
       const managed = new ManagedExperienceSalesRepository(pool);
@@ -226,7 +230,7 @@ describe("choosing NIHO support", { skip }, () => {
           sellerNihoAccountRef: SELLER.sellerRef, platformAccountId: SELLER.platformAccountId,
         },
       });
-      assert.deepEqual([transition.state.pending?.plan, transition.openCheckouts.length], ["NIHO_SUPPORT_15", 0]);
+      assert.deepEqual([transition.state.pending?.plan, transition.state.pending?.acceptanceMode, transition.openCheckouts.length], ["NIHO_SUPPORT_15", "APPROVAL", 0]);
       await assert.rejects(managed.beginOwnerSwitch(actor, other.draft.id, {
         commandId: switchCommand, expectedVersion: transition.state.version, plan: "NIHO_SUPPORT_15", agreementVersion: "other-terms",
         agreementConfirmedAtUtc: new Date().toISOString(), requireBookingsStopped: true,
@@ -236,7 +240,7 @@ describe("choosing NIHO support", { skip }, () => {
         },
       }), /already used/);
       const switched = await managed.finalizeSwitch(actor, other.draft.id, switchCommand, transition.state.version);
-      assert.deepEqual([switched.current.plan, switched.current.stripeAccountRef, switched.current.agreementVersion], ["NIHO_SUPPORT_15", PLATFORM, AGREEMENT]);
+      assert.deepEqual([switched.current.plan, switched.current.stripeAccountRef, switched.current.agreementVersion, switched.current.acceptanceMode], ["NIHO_SUPPORT_15", PLATFORM, AGREEMENT, "APPROVAL"]);
       assert.deepEqual((await publications.getProduct(actor, other.draft.id)).seller, {
         sellerNihoAccountRef: SELLER.sellerRef, stripeConnectAccountRef: PLATFORM, sellerDisplayName: SELLER.legalName,
       });
@@ -283,6 +287,16 @@ describe("opening bookings on NIHO support", { skip }, () => {
       assert.equal((await pool.query("SELECT status FROM experience_products WHERE id=$1", [draft.id])).rows[0]?.status, "PUBLISHED");
       // The Admin proxy never publishes it for the host.
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM experience_host_seller_profiles")).rows[0]?.n, 0);
+    });
+  });
+
+  it("does not publish a free NIHO support approval listing that cannot create a payment link", async () => {
+    await withDb(async (pool) => {
+      const actor = await owner(pool);
+      const { draft } = await product(pool, actor, "free-niho-support-approval");
+      await pool.query("UPDATE experience_products SET unit_amount=0,version=version+1 WHERE provider_id=$1 AND id=$2", [PROVIDER, draft.id]);
+      await new ProviderNihoSupportSales(pool).choose(actor, draft.id, choice({ acceptanceMode: "APPROVAL" }));
+      assert.deepEqual(await reasons(open(pool, actor, draft.id)), ["PRICE_REQUIRED"]);
     });
   });
 });
@@ -342,6 +356,61 @@ describe("a booking on NIHO support", { skip }, () => {
       const listed = (await cancellations.supportEnabledBookings({ publicBookingId: started.publicBookingId })).bookings[0];
       assert.equal(listed?.salesKind, "NIHO_SUPPORT_15");
       assert.equal(listed?.supportEligible, true, "it is an office booking");
+    });
+  });
+
+  it("keeps an approval request off Checkout until the scoped Admin approves it, then queues the payment mail and settles", async () => {
+    await withDb(async (pool) => {
+      const actor = await owner(pool);
+      const sales = new ProviderNihoSupportSales(pool);
+      const guests = new GuestBookingRepository(pool, { assignmentNotifications: true });
+      const store = new ExperienceStore(pool);
+      const { draft, rule } = await product(pool, actor, "niho-support-approval");
+      await sales.choose(actor, draft.id, choice({ acceptanceMode: "APPROVAL" }));
+      await open(pool, actor, draft.id);
+      assert.equal((await guests.publicBookingTerms(draft.slug))?.offers[0]?.acceptanceMode, "APPROVAL");
+
+      const requested = await guests.startGuestBooking({
+        ...request(draft.slug, rule.id, "support-approval@example.test"), nihoSupportSalesEnabled: true,
+      });
+      assert.deepEqual([requested.status, requested.checkoutSessionRef, requested.booking.sellerSnapshot.acceptanceMode], ["HOLD", null, "APPROVAL"]);
+      assert.equal((await pool.query("SELECT approval_status,checkout_session_ref FROM booking_guests WHERE booking_id=(SELECT id FROM bookings WHERE public_booking_id=$1)", [requested.publicBookingId])).rows[0]?.approval_status, "PENDING");
+
+      const supportApprovals = new ManagedBookingApprovalRepository(pool, "NIHO_SUPPORT_15");
+      const legacyApprovals = new ManagedBookingApprovalRepository(pool, "MANAGED_20");
+      assert.equal((await supportApprovals.listPending(ADMIN)).requests[0]?.publicBookingId, requested.publicBookingId);
+      assert.equal((await legacyApprovals.listPending(ADMIN)).requests.length, 0);
+      await assert.rejects(legacyApprovals.approve(ADMIN, requested.publicBookingId), StoreNotFoundError);
+
+      const publications = new ExperiencePublicationRepository(pool);
+      const published = await publications.getState(actor, draft.id);
+      await publications.stopBooking(actor, draft.id, published!.version);
+      const planRepository = new ManagedExperienceSalesRepository(pool);
+      const currentPlan = await planRepository.get(PROVIDER, draft.id);
+      await assert.rejects(planRepository.beginOwnerSwitch(actor, draft.id, {
+        commandId: randomUUID(), expectedVersion: currentPlan!.version, plan: "NIHO_SUPPORT_15",
+        agreementVersion: AGREEMENT, agreementConfirmedAtUtc: new Date().toISOString(),
+        nihoSupportSeller: { legalSellerName: SELLER.legalName, commercialTransactionsUrl: SELLER.disclosureUrl,
+          sellerNihoAccountRef: SELLER.sellerRef, platformAccountId: PLATFORM },
+        acceptanceMode: "INSTANT", requireBookingsStopped: true, allowSamePlanRevision: true,
+      }), { message: "APPROVAL_REQUESTS_PENDING" });
+      assert.equal((await planRepository.get(PROVIDER, draft.id))?.version, currentPlan?.version);
+      await open(pool, actor, draft.id);
+
+      const approved = await supportApprovals.approve(ADMIN, requested.publicBookingId);
+      assert.equal(approved.checkoutSessionRef, null);
+      assert.equal((await pool.query("SELECT checkout_session_ref FROM booking_guests WHERE booking_id=(SELECT id FROM bookings WHERE public_booking_id=$1)", [requested.publicBookingId])).rows[0]?.checkout_session_ref, null);
+      await guests.attachCheckoutSession(requested.publicBookingId, "cs_test_niho_support_approval");
+      const claimed = await new GuestMailOutbox(pool).claimManagedGuestMails({ limit: 10, leaseSeconds: 60 });
+      assert.deepEqual(claimed.mails.map((mail) => mail.email?.kind).filter(Boolean).sort(), ["PAYMENT_READY", "REQUEST_RECEIVED"]);
+
+      const settled = await store.confirmBookingPayment({ providerId: PROVIDER }, {
+        publicBookingId: requested.publicBookingId, connectedAccountId: PLATFORM, stripePaymentRef: "pi_NihoSupportApproval001",
+        stripeEventId: "evt_NihoSupportApproval001", stripeEventType: "checkout.session.completed",
+        eventOccurredAtUtc: new Date().toISOString(), amount: 10_000, currency: "JPY",
+      });
+      assert.equal(settled.booking.status, "CONFIRMED");
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM outbox_messages WHERE aggregate_id=$1 AND topic='managed.office.confirmed'", [requested.publicBookingId])).rows[0]?.n, 1);
     });
   });
 

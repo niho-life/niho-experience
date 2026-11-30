@@ -5,7 +5,7 @@ import { lockProviderInventory } from "./inventory.ts";
 import { assertLegacyDirectCutoverReady, readSalesPlanState, type SalesPlanState } from "./managed-sales.ts";
 import type { DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
-import type { HostActor } from "./types.ts";
+import type { BookingAcceptanceMode, HostActor } from "./types.ts";
 import { assertStoreIdentifier } from "./validation.ts";
 
 /*
@@ -41,6 +41,8 @@ export interface NihoSupportChoiceInput {
   readonly expectedStateVersion: number | null;
   readonly agreementVersion: string;
   readonly accepted: true;
+  /** Omitted by old callers. New products default to INSTANT; an existing revision keeps its mode. */
+  readonly acceptanceMode?: BookingAcceptanceMode;
   readonly allowLegacyDirectCutover?: true;
   readonly seller: NihoSupportSeller;
 }
@@ -72,6 +74,9 @@ function validateInput(input: NihoSupportChoiceInput): void {
   }
   if (typeof input.agreementVersion !== "string" || !VERSION.test(input.agreementVersion)) throw new StoreValidationError("agreementVersion is invalid.");
   if (input.accepted !== true) throw new StoreValidationError("The NIHO support consent must be accepted.");
+  if (input.acceptanceMode !== undefined && input.acceptanceMode !== "INSTANT" && input.acceptanceMode !== "APPROVAL") {
+    throw new StoreValidationError("acceptanceMode is invalid.");
+  }
   validateNihoSupportSeller(input.seller);
 }
 
@@ -94,13 +99,14 @@ export class ProviderNihoSupportSales {
 
       // The same command again: its revision is already there. The result is the current state, if that is still this revision.
       const prior = await client.query<DbRow>(
-        `SELECT revision,agreement_version,agreement_confirmed_by,plan,charge_mode FROM experience_product_sales_plan_versions
+        `SELECT revision,agreement_version,agreement_confirmed_by,plan,charge_mode,acceptance_mode FROM experience_product_sales_plan_versions
           WHERE provider_id=$1 AND product_id=$2 AND owner_switch_command_id=$3::uuid`,
         [actor.providerId, productId, input.commandId],
       );
       if (prior.rows[0]) {
         if (prior.rows[0].plan !== "NIHO_SUPPORT_15" || prior.rows[0].charge_mode !== "PLATFORM"
-          || prior.rows[0].agreement_version !== input.agreementVersion || prior.rows[0].agreement_confirmed_by !== actor.actorId) {
+          || prior.rows[0].agreement_version !== input.agreementVersion || prior.rows[0].agreement_confirmed_by !== actor.actorId
+          || (input.acceptanceMode !== undefined && prior.rows[0].acceptance_mode !== input.acceptanceMode)) {
           throw new StoreConflictError("The command was already used.");
         }
         const state = await readSalesPlanState(client, actor.providerId, productId);
@@ -117,6 +123,9 @@ export class ProviderNihoSupportSales {
           throw new StoreConflictError("This product is sold on another plan and cannot move to the NIHO support plan.");
         }
         if (state.phase !== "ACTIVE") throw new StoreConflictError("A sales plan switch is in progress.");
+        if (input.acceptanceMode !== undefined && input.acceptanceMode !== state.current.acceptanceMode) {
+          throw new StoreConflictError("Changing the acceptance mode requires a reconciled sales-plan transition.");
+        }
         const selling = await client.query(
           `SELECT 1 FROM experience_product_publication_states
             WHERE provider_id=$1 AND product_id=$2 AND booking_publication_id IS NOT NULL AND self_stopped_at IS NULL
@@ -135,14 +144,15 @@ export class ProviderNihoSupportSales {
 
       const nowUtc = (await client.query<{ now: Date }>("SELECT clock_timestamp() AS now")).rows[0]!.now.toISOString();
       const revision = state === null ? 1 : state.current.revision + 1;
+      const acceptanceMode = input.acceptanceMode ?? state?.current.acceptanceMode ?? "INSTANT";
       await client.query(
         `INSERT INTO experience_product_sales_plan_versions
            (provider_id,product_id,revision,plan,charge_mode,provider_public_profile_version,seller_display_name,seller_disclosure_url,
             seller_niho_account_ref,stripe_account_ref,fee_basis_points,agreement_version,agreement_confirmed_by,agreement_confirmed_at,
-            agreement_confirmation_method,owner_switch_command_id)
-         VALUES ($1,$2,$3,'NIHO_SUPPORT_15','PLATFORM',$4,$5,$6,$7,$8,1500,$9,$10,$11,'OWNER_WEB',$12::uuid)`,
+            agreement_confirmation_method,owner_switch_command_id,acceptance_mode)
+         VALUES ($1,$2,$3,'NIHO_SUPPORT_15','PLATFORM',$4,$5,$6,$7,$8,1500,$9,$10,$11,'OWNER_WEB',$12::uuid,$13)`,
         [actor.providerId, productId, revision, publicProfile.rows[0].version, seller.legalName, seller.disclosureUrl, seller.sellerRef,
-          seller.platformAccountId, input.agreementVersion, actor.actorId, nowUtc, input.commandId],
+          seller.platformAccountId, input.agreementVersion, actor.actorId, nowUtc, input.commandId, acceptanceMode],
       );
       if (state === null) {
         await client.query(

@@ -53,9 +53,9 @@ export function supportPayoutStatements(): SupportPayoutStatements | null {
   return pool ? new SupportPayoutStatements(pool) : null;
 }
 
-export function managedBookingApprovalRepository():ManagedBookingApprovalRepository | null {
+export function managedBookingApprovalRepository(plan: "MANAGED_20" | "NIHO_SUPPORT_15" = "MANAGED_20"):ManagedBookingApprovalRepository | null {
   const pool = experiencePool();
-  return pool ? new ManagedBookingApprovalRepository(pool) : null;
+  return pool ? new ManagedBookingApprovalRepository(pool, plan) : null;
 }
 
 /** 開催回の担当 (#535 v0): the people who can serve and NIHO's office. Callers check EXPERIENCE_OCCURRENCE_ASSIGNMENT_ENABLED first. */

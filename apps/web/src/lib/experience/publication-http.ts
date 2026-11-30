@@ -273,11 +273,11 @@ async function productDto(repository: NonNullable<ReturnType<typeof experiencePu
     salesPlan: salesPlan ? {
       current: { revision: salesPlan.current.revision, plan: salesPlan.current.plan,
         feeBasisPoints: salesPlan.current.feeBasisPoints, agreementVersion: salesPlan.current.agreementVersion,
-        chargeMode: salesPlan.current.chargeMode, sellerParty: salesPlan.current.sellerParty },
+        chargeMode: salesPlan.current.chargeMode, sellerParty: salesPlan.current.sellerParty, acceptanceMode: salesPlan.current.acceptanceMode },
       phase: salesPlan.phase,
       pending: salesPlan.pending ? { revision: salesPlan.pending.revision, plan: salesPlan.pending.plan,
         feeBasisPoints: salesPlan.pending.feeBasisPoints, agreementVersion: salesPlan.pending.agreementVersion,
-        chargeMode: salesPlan.pending.chargeMode, sellerParty: salesPlan.pending.sellerParty } : null,
+        chargeMode: salesPlan.pending.chargeMode, sellerParty: salesPlan.pending.sellerParty, acceptanceMode: salesPlan.pending.acceptanceMode } : null,
       transitionCommandId: salesPlan.transitionCommandId,
       version: salesPlan.version,
     } : null,

@@ -27,7 +27,7 @@ type Context = { params: Promise<{ productId: string }> };
 
 export function agentSalesPlanDto(state: SalesPlanState) {
   const revision = (value: SalesPlanState["current"]) => ({ revision: value.revision, plan: value.plan, feeBasisPoints: value.feeBasisPoints,
-    agreementVersion: value.agreementVersion, chargeMode: value.chargeMode, sellerParty: value.sellerParty });
+    agreementVersion: value.agreementVersion, chargeMode: value.chargeMode, sellerParty: value.sellerParty, acceptanceMode: value.acceptanceMode });
   return { current: revision(state.current), phase: state.phase, pending: state.pending ? revision(state.pending) : null,
     transitionCommandId: state.transitionCommandId, version: state.version };
 }

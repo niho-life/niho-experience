@@ -44,12 +44,14 @@ export async function nihoSupportSalesRequest(request: Request, context: Context
     if (typeof value !== "object" || value === null || Array.isArray(value)) throw new Error("shape");
     body = value as Record<string, unknown>;
   } catch { return error("INVALID_INPUT", 400); }
-  const keys = ["commandId", "expectedStateVersion", "agreementVersion", "accepted"];
-  if (Object.keys(body).length !== keys.length || !keys.every((key) => Object.hasOwn(body, key))
+  const requiredKeys = ["commandId", "expectedStateVersion", "agreementVersion", "accepted"];
+  if (!requiredKeys.every((key) => Object.hasOwn(body, key))
+    || Object.keys(body).some((key) => ![...requiredKeys, "acceptanceMode"].includes(key))
     || typeof body.commandId !== "string" || !UUID_V4.test(body.commandId)
     || (body.expectedStateVersion !== null && (!Number.isSafeInteger(body.expectedStateVersion) || Number(body.expectedStateVersion) < 1))
     || typeof body.agreementVersion !== "string" || body.agreementVersion.length < 1 || body.agreementVersion.length > 160
-    || typeof body.accepted !== "boolean") return error("INVALID_INPUT", 400);
+    || typeof body.accepted !== "boolean"
+    || (body.acceptanceMode !== undefined && body.acceptanceMode !== "INSTANT" && body.acceptanceMode !== "APPROVAL")) return error("INVALID_INPUT", 400);
   if (body.accepted !== true) return error("CONSENT_REQUIRED", 422);
 
   let session: Awaited<ReturnType<typeof readHostSession>>;
@@ -74,13 +76,20 @@ export async function nihoSupportSalesRequest(request: Request, context: Context
     const state = await managed.get(actor.providerId, productId);
     const resuming = state?.transitionCommandId === body.commandId
       && state.pending?.plan === "NIHO_SUPPORT_15" && state.pending.agreementVersion === body.agreementVersion;
+    if (resuming && body.acceptanceMode !== undefined && body.acceptanceMode !== state.pending!.acceptanceMode) {
+      return error("VERSION_CONFLICT", 409);
+    }
+    const acceptanceMode = (body.acceptanceMode as "INSTANT" | "APPROVAL" | undefined)
+      ?? (resuming ? state!.pending!.acceptanceMode : state?.current.acceptanceMode)
+      ?? "INSTANT";
     if (!resuming && body.agreementVersion !== config.nihoSupportAgreementVersion) return error("CONSENT_OUTDATED", 409);
     const currentSupportTerms = state !== null && state.current.plan === "NIHO_SUPPORT_15"
       && state.current.agreementVersion === body.agreementVersion
       && state.current.sellerDisplayName === config.nihoSupportSellerLegalName
       && state.current.sellerDisclosureUrl === config.nihoSupportSellerPageUrl
       && state.current.sellerNihoAccountRef === config.nihoSupportSellerRef
-      && state.current.stripeAccountRef === config.nihoSupportPlatformAccountId;
+      && state.current.stripeAccountRef === config.nihoSupportPlatformAccountId
+      && state.current.acceptanceMode === acceptanceMode;
     if (resuming || (state !== null && !currentSupportTerms)) {
       if (body.expectedStateVersion === null) return error("VERSION_CONFLICT", 409);
       const seller = resuming ? {
@@ -97,14 +106,14 @@ export async function nihoSupportSalesRequest(request: Request, context: Context
       const transition = await managed.beginOwnerSwitch(actor, productId, {
         commandId: body.commandId, expectedVersion: body.expectedStateVersion as number, plan: "NIHO_SUPPORT_15",
         agreementVersion: body.agreementVersion, agreementConfirmedAtUtc: new Date().toISOString(),
-        nihoSupportSeller: seller, requireBookingsStopped: true, allowSamePlanRevision: true,
+        nihoSupportSeller: seller, acceptanceMode, requireBookingsStopped: true, allowSamePlanRevision: true,
       });
       const completed = await completeSalesPlanSwitch({ repository: managed, bookings, releases }, actor, productId, body.commandId, transition);
       return noStoreJson({ salesPlan: agentSalesPlanDto(completed.state), switched: completed.switched, replayed: false });
     }
     const chosen = await nihoSupport.choose(actor, productId, {
       commandId: body.commandId, expectedStateVersion: body.expectedStateVersion as number | null,
-      agreementVersion: body.agreementVersion, accepted: true, allowLegacyDirectCutover: true,
+      agreementVersion: body.agreementVersion, accepted: true, acceptanceMode, allowLegacyDirectCutover: true,
       seller: {
         legalName: config.nihoSupportSellerLegalName, disclosureUrl: config.nihoSupportSellerPageUrl,
         sellerRef: config.nihoSupportSellerRef, platformAccountId: config.nihoSupportPlatformAccountId,
@@ -114,7 +123,7 @@ export async function nihoSupportSalesRequest(request: Request, context: Context
   } catch (caught) {
     if (caught instanceof StoreAccessDeniedError) return error("FORBIDDEN", 403);
     if (caught instanceof StoreNotFoundError) return error("NOT_FOUND", 404);
-    if (caught instanceof StoreConflictError) return error(["BOOKINGS_MUST_BE_STOPPED", "LEGACY_BOOKING_HOLD"].includes(caught.message) ? caught.message : "VERSION_CONFLICT", 409);
+    if (caught instanceof StoreConflictError) return error(["BOOKINGS_MUST_BE_STOPPED", "LEGACY_BOOKING_HOLD", "APPROVAL_REQUESTS_PENDING"].includes(caught.message) ? caught.message : "VERSION_CONFLICT", 409);
     if (caught instanceof StoreValidationError) return error("INVALID_INPUT", 422);
     console.error("Experience NIHO support choice failed", { error: caught instanceof Error ? caught.name : typeof caught });
     return error("UNAVAILABLE", 503);
