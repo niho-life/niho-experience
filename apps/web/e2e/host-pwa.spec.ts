@@ -157,18 +157,20 @@ test("inside the app, a browser session is never used: the app signs in on its o
   await page.goto("/host/account");
   const device = page.getByRole("region", { name: "この端末" });
   await expect(device.getByRole("group", { name: "ホーム画面に追加" })).toHaveText("この端末ではアプリとして使っています。");
-  await page.getByRole("region", { name: "ログイン" }).getByRole("button", { name: "ログアウト" }).click();
+  await page.goto("/host/menu");
+  await page.getByRole("button", { name: "ログアウト" }).click();
   await page.waitForURL(/\/host\/launch$/);
   await expect(loginLink(page)).toHaveAttribute("href", "/host/auth/login?surface=app");
 });
 
-test("あなたのアカウント shows ログイン above この端末", async ({ page }) => {
+test("アカウント shows the NIHO profile before notifications and this device", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/bookings$/);
   await page.goto("/host/account");
+  await expect(page.getByRole("link", { name: "NIHO アカウントを管理" })).toHaveAttribute("href", "https://niho.life/account");
   const headings = await page.locator("main").getByRole("heading", { level: 2 }).allTextContents();
-  expect(headings.indexOf("ログイン")).toBeGreaterThanOrEqual(0);
-  expect(headings.indexOf("この端末")).toBeGreaterThan(headings.indexOf("ログイン"));
+  expect(headings.indexOf("通知")).toBeGreaterThanOrEqual(0);
+  expect(headings.indexOf("この端末")).toBeGreaterThan(headings.indexOf("通知"));
   await expect(page.getByRole("region", { name: "この端末" }).getByRole("group", { name: "ホーム画面に追加" })).not.toBeEmpty();
 });
 

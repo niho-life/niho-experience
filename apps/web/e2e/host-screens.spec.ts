@@ -90,13 +90,14 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
     await expect(nav.getByRole("link", { name: "メニュー", exact: true })).toHaveAttribute("href", "/host/menu");
     await expect(banner.getByRole("link", { name: "体験サイトを見る" })).toHaveAttribute("href", "/experiences");
     await banner.locator("summary:visible", { hasText: "のアカウント" }).click();
-    await expect(banner).toContainText("あなたのアカウント");
-    await expect(banner.getByRole("link", { name: "アカウント設定", exact: true })).toHaveAttribute("href", "/host/account");
+    await expect(banner.getByRole("link", { name: "NIHO アカウントを管理" })).toHaveAttribute("href", "https://niho.life/account");
     // Neither the provider's 設定 nor the provider switch is in the person's menu.
     await expect(banner.getByRole("link", { name: "設定", exact: true })).toHaveCount(1);
     for (const consolidated of ["販売者表示", "ホスト紹介", "NIHOサポート"]) await expect(banner.getByRole("link", { name: consolidated, exact: true })).toHaveCount(0);
-    await expect(banner.getByRole("link", { name: "NIHO アプリ" })).toHaveAttribute("href", "https://niho.life");
-    await expect(banner.getByRole("link", { name: "記事を書く" })).toHaveAttribute("href", "/write");
+    await expect(banner.getByRole("link", { name: "NIHO", exact: true })).toHaveAttribute("href", "https://niho.life");
+    await expect(banner.getByRole("link", { name: "Travel", exact: true })).toHaveAttribute("href", "/experiences");
+    await expect(banner.getByRole("link", { name: "書く", exact: true })).toHaveAttribute("href", "/write");
+    await expect(banner.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account");
     await expect(banner).toContainText("サンプル ホスト");
     await expect(banner.getByRole("button", { name: "ログアウト" })).toBeVisible();
     // The page sits beside the sidebar, at most 1040px wide.
@@ -233,21 +234,18 @@ test("設定の後方互換表示は五つのパネルで、集合案内は体�
   await expect(save).toBeInViewport();
 });
 
-test("あなたのアカウント holds the login, the address, this device and the providers, the same under every provider", async ({ page }) => {
+test("アカウント shows the NIHO profile, notification address and this device", async ({ page }) => {
   await signIn(page);
   await page.goto("/host/account?providerId=sample-provider-studio");
   await expect(page.getByRole("heading", { level: 1, name: "アカウント" })).toBeVisible();
-  await expect(page.locator("main")).toContainText("あなた個人の設定です。");
-  const login = page.getByRole("region", { name: "ログイン" });
-  await expect(login).toContainText("サンプル ホスト");
+  const account = page.locator("main");
+  await expect(account).toContainText("サンプル ホスト");
+  await expect(account.getByRole("link", { name: "NIHO アカウントを管理" })).toHaveAttribute("href", "https://niho.life/account");
+  await expect(account).not.toContainText("ログインのメール");
+  await expect(account).not.toContainText("結び付け");
   await expect(page.locator("main")).not.toContainText("メンバーの紹介");
-  await expect(page.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "メールの宛先" })).toBeVisible();
-  await expect(login.getByRole("link", { name: "NIHO アプリ" })).toHaveAttribute("href", "https://niho.life");
-  await expect(login.getByRole("button", { name: "ログアウト" })).toBeVisible();
-  const providers = page.getByRole("region", { name: "所属しているホスト" });
-  await expect(providers.getByRole("listitem").filter({ hasText: "サンプル工房" })).toContainText("表示中");
-  await expect(providers.getByRole("listitem").filter({ hasText: "サンプルの台所" }).getByRole("link", { name: "切り替える" })).toHaveAttribute("href", "/host/home?providerId=sample-provider-kitchen");
-  await expect(providers.getByRole("listitem").filter({ hasText: "サンプルの台所" })).not.toContainText("オーナー");
+  await expect(account.getByRole("region", { name: "通知", exact: true }).getByRole("group", { name: "通知メール" })).toBeVisible();
+  await expect(account.getByRole("region", { name: "所属しているホスト" })).toHaveCount(0);
   // The old addresses of these sections land here.
   await page.goto("/host/settings?providerId=sample-provider-kitchen&section=account");
   await expect(page).toHaveURL(/\/host\/account\?providerId=sample-provider-kitchen$/);

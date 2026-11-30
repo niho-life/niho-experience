@@ -39,7 +39,7 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
   const bio = canReadProfile ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, actorId: provider.actorId }).catch(() => null) : null;
   const href = (path: string) => withProvider(path, context.linkProviderId);
   const showSettings = Boolean(provider || operator?.screens?.includes(HOST_SETTINGS_PATH));
-  const showWriter = config.nihoWriterEnabled && (owner || providers.some((item) => item.memberRole === "OWNER") || !providerId);
+  const showWriter = config.nihoWriterEnabled && !operator && providers.some((item) => item.memberRole === "OWNER");
   const showSupportSettings = !provider && (isHostSupportSettingsEnabled() || isHostSupportSettingsPreview());
 
   return (
