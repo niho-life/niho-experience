@@ -4,6 +4,7 @@ import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from
 import { sellerOwnerSql } from "./host-sellers.ts";
 import { agentPlanSql, countedAgentConsentSql } from "./sales-kind.ts";
 import { lockProviderInventory } from "./inventory.ts";
+import { VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
 import type { HostActor } from "./types.ts";
 import { withTransaction } from "./transaction.ts";
 import { assertStoreIdentifier } from "./validation.ts";
@@ -69,11 +70,6 @@ export type SaveSellerDisclosureCommand = {
   readonly commandId: string;
   readonly expectedVersion: number | null;
   readonly disclosure: SellerDisclosureInput;
-};
-
-export type WithdrawSellerDisclosureCommand = {
-  readonly commandId: string;
-  readonly expectedVersion: number;
 };
 
 type DbRow = Record<string, unknown>;
@@ -176,7 +172,7 @@ async function ownerSeller(client: PoolClient, actor: HostActor, options: Seller
 
 /**
  * 代理受領 (#725): while a product sold with 代理受領 is taking bookings, its public seller name is the name on its bookings and
- * its sales-plan revision, so it is not changed or withdrawn. The host stops bookings first.
+ * its sales-plan revision. The host stops bookings before changing the name.
  */
 async function agentSalesOpen(client: PoolClient, providerId: string): Promise<boolean> {
   const open = await client.query(
@@ -237,15 +233,14 @@ async function recordResult(
   client: PoolClient,
   actor: HostActor,
   commandId: string,
-  action: "SAVE" | "WITHDRAW",
   requestFingerprint: string,
   appliedVersion: number,
 ): Promise<void> {
   await client.query(
     `INSERT INTO provider_seller_disclosure_commands
        (provider_id,command_id,actor_id,action,request_fingerprint,applied_version)
-     VALUES ($1,$2,$3,$4,$5,$6)`,
-    [actor.providerId, commandId, actor.actorId, action, requestFingerprint, appliedVersion],
+     VALUES ($1,$2,$3,'SAVE',$4,$5)`,
+    [actor.providerId, commandId, actor.actorId, requestFingerprint, appliedVersion],
   );
 }
 
@@ -317,37 +312,25 @@ export class ProviderSellerDisclosureRepository {
           null, disclosure.consentVersion, actor.actorId],
       );
       const saved = stateFromRow(result.rows[0]!);
-      await recordResult(client, actor, command.commandId, "SAVE", requestFingerprint, saved.version);
+      await recordResult(client, actor, command.commandId, requestFingerprint, saved.version);
       return saved;
     });
   }
 
-  async withdraw(actor: HostActor, command: WithdrawSellerDisclosureCommand, options: SellerDisclosureOptions = {}): Promise<SellerDisclosureState> {
-    validCommand(command.commandId);
-    if (!Number.isSafeInteger(command.expectedVersion) || command.expectedVersion < 1) throw new StoreValidationError("expectedVersion is invalid.");
-    const requestFingerprint = fingerprint(["WITHDRAW", command.expectedVersion]);
-    return withTransaction(this.#pool, async (client) => {
-      await lockProviderInventory(client, actor.providerId);
-      const seller = await ownerSeller(client, actor, options);
-      await lockProviderDisclosure(client, actor.providerId);
-      const previous = await previousResult(client, actor, command.commandId, requestFingerprint);
-      if (previous) return previous;
-      if (await agentSalesOpen(client, actor.providerId)) {
-        throw new StoreConflictError("The seller disclosure cannot be withdrawn while an agent-sales product takes bookings.");
-      }
-      const result = await client.query<DbRow>(
-        `UPDATE provider_seller_disclosures SET
-           method='WITHDRAWN',representative_name=NULL,public_address=NULL,public_phone=NULL,public_email=NULL,external_url=NULL,
-           withdrawn_at=clock_timestamp(),withdrawn_by_actor_id=$3,version=version+1,updated_at=clock_timestamp()
-         WHERE provider_id=$1 AND version=$2 AND method <> 'WITHDRAWN'
-         RETURNING *`,
-        [actor.providerId, command.expectedVersion, actor.actorId],
-      );
-      if (!result.rows[0]) throw new StoreConflictError("Seller disclosure version changed or is already withdrawn; read it again.");
-      const withdrawn = stateFromRow(result.rows[0]);
-      await recordResult(client, actor, command.commandId, "WITHDRAW", requestFingerprint, withdrawn.version);
-      return withdrawn;
-    });
+  /** Candidates for the preview link. The site still checks locale, sale terms and disclosure visibility. */
+  async listBookingSlugsForProvider(providerId: string): Promise<readonly string[]> {
+    const result = await this.#pool.query<{ slug: string }>(
+      `WITH ${VISIBLE_PUBLICATIONS_CTE}
+       SELECT publication.slug FROM visible_publications publication
+        WHERE publication.provider_id=$1 AND publication.booking_available
+          AND NOT EXISTS (
+            SELECT 1 FROM visible_publications duplicate
+             WHERE duplicate.slug=publication.slug AND duplicate.publication_id<>publication.publication_id
+          )
+        ORDER BY publication.published_at DESC,publication.publication_id DESC`,
+      [providerId],
+    );
+    return result.rows.map(({ slug }) => slug);
   }
 
   /**

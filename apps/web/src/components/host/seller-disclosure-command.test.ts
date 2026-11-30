@@ -15,11 +15,16 @@ const disclosure = {
   consentedAtUtc: "2026-11-05T00:00:00.000Z",
   withdrawnAtUtc: null,
 };
+const input = {
+  method: "NATIVE" as const, sellerKind: "PERSON" as const, sellerDisplayName: disclosure.sellerDisplayName,
+  representativeName: null, publicAddress: disclosure.publicAddress, publicPhone: disclosure.publicPhone,
+  publicEmail: disclosure.publicEmail, consentVersion: disclosure.consentVersion, accepted: true as const,
+};
 
 describe("seller disclosure client command", () => {
   it("reuses the exact command id and wire payload after an unknown result", () => {
-    const first = beginSellerCommand(null, "PUT", { expectedVersion: null, disclosure: { method: "NATIVE", publicAddress: "Synthetic address" } }, () => "11111111-1111-4111-8111-111111111111");
-    const retry = beginSellerCommand(first.command, "PUT", { expectedVersion: null, disclosure: { method: "NATIVE", publicAddress: "Changed address" } }, () => "22222222-2222-4222-8222-222222222222");
+    const first = beginSellerCommand(null, { expectedVersion: null, disclosure: input }, () => "11111111-1111-4111-8111-111111111111");
+    const retry = beginSellerCommand(first.command, { expectedVersion: null, disclosure: { ...input, publicAddress: "Changed address" } }, () => "22222222-2222-4222-8222-222222222222");
     expect(first.created).toBe(true);
     expect(retry.created).toBe(false);
     expect(retry.command).toBe(first.command);
@@ -28,26 +33,17 @@ describe("seller disclosure client command", () => {
     expect(retry.command.serializedBody).not.toContain("Changed address");
   });
 
-  it("still reads an existing EXTERNAL row, but never builds an EXTERNAL request", () => {
+  it("requires a NATIVE row to confirm a save", () => {
     const old = { ...disclosure, method: "EXTERNAL", representativeName: null, publicAddress: null, publicPhone: null, publicEmail: null, externalUrl: "https://seller.example.test/legal" };
-    expect(sellerCommandOutcome(200, { disclosure: old })).toEqual({ kind: "CONFIRMED", disclosure: old });
-    expect(() => beginSellerCommand(null, "PUT", { expectedVersion: 1, disclosure: { method: "EXTERNAL", externalUrl: "https://seller.example.test/legal" } }, () => "11111111-1111-4111-8111-111111111111")).toThrow(TypeError);
-  });
-
-  it("blocks a withdrawal from replacing an unresolved save command", () => {
-    const save = beginSellerCommand(null, "PUT", { expectedVersion: null, disclosure: { method: "NATIVE" } }, () => "11111111-1111-4111-8111-111111111111");
-    const attemptedWithdrawal = beginSellerCommand(save.command, "DELETE", { expectedVersion: 1 }, () => "22222222-2222-4222-8222-222222222222");
-    expect(attemptedWithdrawal).toEqual({ command: save.command, created: false });
-    expect(attemptedWithdrawal.command.method).toBe("PUT");
+    expect(sellerCommandOutcome(200, { disclosure: old })).toEqual({ kind: "UNKNOWN" });
   });
 
   it("keeps malformed HTTP 200 results unresolved", () => {
-    const pending = beginSellerCommand(null, "PUT", { expectedVersion: null, disclosure: { method: "NATIVE" } }, () => "11111111-1111-4111-8111-111111111111").command;
+    const pending = beginSellerCommand(null, { expectedVersion: null, disclosure: input }, () => "11111111-1111-4111-8111-111111111111").command;
     const incomplete = sellerCommandOutcome(200, {});
     expect(incomplete).toEqual({ kind: "UNKNOWN" });
     expect(pendingSellerCommandAfter(pending, incomplete)).toBe(pending);
     expect(sellerCommandOutcome(200, { disclosure: { ...disclosure, method: "UNKNOWN" } })).toEqual({ kind: "UNKNOWN" });
     expect(sellerCommandOutcome(200, { disclosure })).toEqual({ kind: "CONFIRMED", disclosure });
-    expect(sellerCommandOutcome(200, { disclosure }, "WITHDRAWN")).toEqual({ kind: "UNKNOWN" });
   });
 });

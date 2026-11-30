@@ -136,9 +136,6 @@
       "text-size": 2,
       "font-weight": 1
     },
-    "apps/web/src/app/(host)/host/(console)/seller/page.tsx": {
-      "legacy-text-color": 1
-    },
     "apps/web/src/app/(host)/host/(console)/settings/page.tsx": {
       "text-size": 3,
       "font-weight": 2,
@@ -1045,11 +1042,6 @@
       "font-weight": 14,
       "legacy-text-color": 3
     },
-    "apps/web/src/components/host/HostSellerDisclosureForm.tsx": {
-      "text-size": 4,
-      "font-weight": 11,
-      "legacy-text-color": 1
-    },
     "apps/web/src/components/host/HostSession.tsx": {
       "text-size": 28,
       "font-weight": 21,
@@ -1321,11 +1313,6 @@
       "line-height": 4,
       "letter-spacing": 1,
       "legacy-text-color": 24
-    },
-    "apps/web/src/components/pages/SiteSellerInformationPage.tsx": {
-      "text-size": 8,
-      "font-weight": 8,
-      "legacy-text-color": 6
     },
     "apps/web/src/components/pages/UsagePage.tsx": {
       "text-size": 6,

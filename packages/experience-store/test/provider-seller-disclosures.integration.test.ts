@@ -136,9 +136,12 @@ describe("provider seller disclosure persistence", { skip: databaseUrl === undef
         method: "NATIVE", sellerKind: "PERSON", sellerDisplayName: "Synthetic Legal Seller", representativeName: null,
         publicAddress: "1-2 Synthetic,\nKamakura", publicPhone: "046-000-0000", publicEmail: "public@example.test",
       });
+      assert.deepEqual(await repository.listBookingSlugsForProvider(actor.providerId), ["synthetic-seller-page"]);
+      assert.deepEqual(await repository.listBookingSlugsForProvider(concurrentActor.providerId), []);
 
       await pool.query("UPDATE experience_product_publication_states SET self_stopped_at=clock_timestamp() WHERE provider_id=$1", [actor.providerId]);
       assert.equal(await repository.getPublicBySlug("synthetic-seller-page"), null);
+      assert.deepEqual(await repository.listBookingSlugsForProvider(actor.providerId), []);
       await pool.query("UPDATE experience_product_publication_states SET self_stopped_at=NULL WHERE provider_id=$1", [actor.providerId]);
       await pool.query("UPDATE provider_memberships SET active=false WHERE provider_id=$1 AND member_identity_id=$2", [actor.providerId, actor.actorId]);
       assert.equal(await repository.getPublicBySlug("synthetic-seller-page"), null);
@@ -151,9 +154,13 @@ describe("provider seller disclosure persistence", { skip: databaseUrl === undef
       assert.equal(await repository.getPublicBySlug("synthetic-seller-page"), null);
       await assert.rejects(() => repository.save(actor, { commandId: randomUUID(), expectedVersion: 2, disclosure: input }), StoreConflictError);
       await pool.query("UPDATE experience_host_seller_profiles SET stripe_connect_account_ref='acct_SellerSynthetic' WHERE provider_id=$1", [actor.providerId]);
-      const withdrawCommandId = randomUUID();
-      const withdrawn = await repository.withdraw(actor, { commandId: withdrawCommandId, expectedVersion: repeated[0].version });
-      assert.equal(withdrawn.method, "WITHDRAWN");
+      // A legacy withdrawn row kept its version and consent receipt, with public contact data cleared.
+      await pool.query(
+        `UPDATE provider_seller_disclosures SET method='WITHDRAWN', representative_name=NULL, public_address=NULL,
+          public_phone=NULL, public_email=NULL, withdrawn_at=clock_timestamp(), withdrawn_by_actor_id=$2, version=version+1
+         WHERE provider_id=$1`,
+        [actor.providerId, actor.actorId],
+      );
       await assert.rejects(
         () => repository.save(actor, { commandId, expectedVersion: null, disclosure: input }),
         StoreConflictError,
@@ -169,6 +176,15 @@ describe("provider seller disclosure persistence", { skip: databaseUrl === undef
       );
       assert.doesNotMatch(JSON.stringify(allReceipts.rows), /Synthetic, Kamakura|046-000-0000|public@example\.test/);
       assert.equal(await repository.getPublicBySlug("synthetic-seller-page"), null);
+      const restored = await repository.save(actor, { commandId: randomUUID(), expectedVersion: current.disclosure!.version, disclosure: input });
+      assert.equal(restored.method, "NATIVE");
+      assert.equal(restored.version, current.disclosure!.version + 1);
+      assert.equal(restored.withdrawnAtUtc, null);
+      assert.equal(restored.consentVersion, input.consentVersion);
+      const consent = await pool.query("SELECT consented_by_actor_id, consented_at FROM provider_seller_disclosures WHERE provider_id=$1", [actor.providerId]);
+      assert.equal(consent.rows[0]!.consented_by_actor_id, actor.actorId);
+      assert.equal(consent.rows[0]!.consented_at.toISOString(), restored.consentedAtUtc);
+      assert.equal((await repository.getPublicBySlug("synthetic-seller-page"))?.publicAddress, input.publicAddress);
       const booking = await pool.query("SELECT seller_snapshot FROM bookings WHERE provider_id=$1", [actor.providerId]);
       assert.deepEqual(booking.rows[0]!.seller_snapshot, sellerSnapshot);
     } finally {

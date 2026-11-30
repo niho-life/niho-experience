@@ -73,7 +73,6 @@ export type {
   SellerDisclosureMethod,
   SellerDisclosureState,
   SellerKind,
-  WithdrawSellerDisclosureCommand,
 } from "./provider-seller-disclosures.ts";
 export { projectPublicExperiencePublicationManuscript } from "./experience-publication-projection.ts";
 export {
