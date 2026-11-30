@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /** Filled 20px icons for the host console (menu and small actions). Always decorative: the words sit next to them. */
 const PATHS = {
   home: <path d="M10 2.4 2.4 8.9V17a1.1 1.1 0 0 0 1.1 1.1H8v-5.2h4v5.2h4.5A1.1 1.1 0 0 0 17.6 17V8.9z" />,
@@ -60,7 +62,27 @@ const PATHS = {
 
 export type HostIconName = keyof typeof PATHS;
 
-export function HostIcon({ name, className = "size-5" }: { name: HostIconName; className?: string }) {
+const OUTLINE_PATHS: Partial<Record<HostIconName, ReactNode>> = {
+  bookings: <><path d="M2.5 4.5h15a1.5 1.5 0 0 1 1.5 1.5v2.4a2.6 2.6 0 0 0 0 5.2V16a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 1 16v-2.4a2.6 2.6 0 0 0 0-5.2V6a1.5 1.5 0 0 1 1.5-1.5Z" /><path d="M13 7.5V9m0 2v1.5" /></>,
+  calendar: <><rect x="1.5" y="3.5" width="17" height="15" rx="2.5" /><path d="M5.5 1.5v4m9-4v4m-13 3h17" /></>,
+  experiences: <><rect x="1.5" y="1.5" width="17" height="17" rx="3" /><circle cx="6.5" cy="6.5" r="1.25" /><path d="m2 15 4.5-4 3.8 3.4 3-2.6 5.2 4.5" /></>,
+  messages: <path d="M4 2h12a2.5 2.5 0 0 1 2.5 2.5v8A2.5 2.5 0 0 1 16 15h-3l-3 3-3-3H4a2.5 2.5 0 0 1-2.5-2.5v-8A2.5 2.5 0 0 1 4 2Z" />,
+  menu: <path d="M2 5h16M2 10h16M2 15h16" />,
+  settings: <><path d="M2 5h7m5 0h4M2 15h4m5 0h7" /><circle cx="11.5" cy="5" r="2.5" /><circle cx="8.5" cy="15" r="2.5" /></>,
+  plus: <path d="M10 3v14M3 10h14" />,
+  chevronLeft: <path d="m12.5 3.5-6.5 6.5 6.5 6.5" />,
+  external: <><path d="M11 3h6v6M17 3l-8 8" /><path d="M16 12v4a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 3 16V6a1.5 1.5 0 0 1 1.5-1.5h4" /></>,
+  providers: <><circle cx="10" cy="7" r="3.5" /><path d="M3 18a7 7 0 0 1 14 0" /></>,
+};
+
+export function HostIcon({ name, className = "size-5", outline = false }: { name: HostIconName; className?: string; outline?: boolean }) {
+  if (outline && OUTLINE_PATHS[name]) {
+    return (
+      <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={`shrink-0 ${className}`}>
+        {OUTLINE_PATHS[name]}
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" focusable="false" className={`shrink-0 ${className}`}>
       {PATHS[name]}

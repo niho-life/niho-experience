@@ -13,7 +13,7 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
   const query = await searchParams;
   const context = await resolveCalendarContext(query);
   if (!context) return null;
-  if (!context.choice) return <HostRegisterPrompt title="カレンダー" />;
+  if (!context.choice) return <HostRegisterPrompt title="カレンダー" providerNotFound={context.providerNotFound} />;
   const googleNotice = query.google === "failed" ? "Google カレンダーを接続できませんでした。もう一度お試しください。" : query.google === "sync-failed" ? "接続しましたが、予定を確認できませんでした。確認できるまで新しい予約は停止します。" : null;
   const initialExperienceId = nihoIdOrNull(query.experience);
   const choice = context.choice;

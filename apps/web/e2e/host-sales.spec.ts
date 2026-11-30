@@ -10,7 +10,6 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const isDesktop = (projectName: string) => projectName === "host-desktop";
 const menu = (page: Page) => page.getByRole("navigation", { name: "ホストのメニュー" });
-const PROVIDER_MENU = /ホストを切り替える|のメニュー/;
 const monthNav = (page: Page) => page.getByRole("navigation", { name: "表示する月" });
 const summary = (page: Page, month: string) => page.getByRole("region", { name: `${month}の集計` });
 const lines = (page: Page, month: string) => page.getByRole("region", { name: `${month}の明細` });
@@ -24,7 +23,7 @@ const PREVIEW_STRIPE = "プレビューでは Stripe の画面を開かず、入
 
 async function signIn(page: Page, query = "") {
   await page.goto(`/host/auth/mock-login${query}`);
-  await page.waitForURL(/\/host\/home(\?|$)/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)(\?|$)/);
 }
 
 async function openSales(page: Page, projectName: string) {
@@ -32,8 +31,8 @@ async function openSales(page: Page, projectName: string) {
     await menu(page).getByRole("link", { name: "売上" }).click();
     return;
   }
-  await page.locator("summary:visible", { hasText: PROVIDER_MENU }).click();
-  await page.getByRole("link", { name: "売上", exact: true }).click();
+  await page.goto("/host/menu");
+  await page.getByRole("main").getByRole("link", { name: "売上", exact: true }).click();
 }
 
 async function audit(page: Page, label: string) {
@@ -80,9 +79,8 @@ test("売上 shows the month's numbers and lines, and moves a month at a time", 
     await expect(pill).toBeVisible();
     await expect(inline).toBeHidden();
   } else {
-    await page.locator("summary:visible", { hasText: PROVIDER_MENU }).click();
-    await expect(page.getByRole("link", { name: "売上", exact: true })).toHaveAttribute("aria-current", "page");
-    await page.locator("summary:visible", { hasText: PROVIDER_MENU }).click();
+    await expect(page.getByRole("link", { name: "メニューへ戻る" })).toBeVisible();
+    await expect(menu(page)).toHaveCount(0);
     await expect(inline).toBeVisible();
     await expect(pill).toBeHidden();
   }
@@ -110,11 +108,12 @@ test("売上 shows the month's numbers and lines, and moves a month at a time", 
   await expect(monthNav(page)).toContainText("2026年10月");
 });
 
-test("ホーム's month card has 入金予定, as 売上 counts it", async ({ page }) => {
+test("メニュー has a sales entry without exposing an amount", async ({ page }) => {
   await signIn(page);
-  const month = page.getByRole("region", { name: "10月" });
-  await expect(month.locator("dt")).toHaveText(["売上", "返金", "入金予定", "確定した予約"]);
-  await expect(month.locator("dd")).toHaveText(["¥390,000", "−¥60,000", "¥139,500", "8件"]);
+  await page.goto("/host/menu");
+  const sales = page.getByRole("main").getByRole("link", { name: "売上", exact: true });
+  await expect(sales).toBeVisible();
+  await expect(sales).not.toContainText("¥");
 });
 
 test("an editor cannot open sales or the payout account", async ({ page }, testInfo) => {
@@ -122,9 +121,8 @@ test("an editor cannot open sales or the payout account", async ({ page }, testI
   if (isDesktop(testInfo.project.name)) {
     await expect(menu(page).getByRole("link", { name: "売上" })).toHaveCount(0);
   } else {
-    await page.locator("summary:visible", { hasText: PROVIDER_MENU }).click();
+    await page.goto("/host/menu?providerId=sample-provider-studio");
     await expect(page.getByRole("link", { name: "売上", exact: true })).toHaveCount(0);
-    await page.locator("summary:visible", { hasText: PROVIDER_MENU }).click();
   }
   expect((await page.goto("/host/sales?providerId=sample-provider-studio"))?.status()).toBe(404);
 
@@ -141,7 +139,7 @@ test("an editor cannot open sales or the payout account", async ({ page }, testI
 
 test("a new provider opens its payout settings from sales and shares a spot's account", async ({ page }, testInfo) => {
   await signIn(page, "?mock=payments-pending");
-  await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "体験" })).toBeVisible();
   await expect(menu(page)).toHaveCount(1);
 
   await page.goto("/host/settings?section=all");
@@ -261,9 +259,9 @@ test("sales, payout and registration screens have no WCAG 2.2 AA violations", as
   await audit(page, "/host/settings (payout error)");
 
   await signIn(page, "?mock=empty");
-  await page.goto("/host/register");
-  await expect(page.getByRole("link", { name: "体験の掲載を相談する" })).toBeVisible();
-  await audit(page, "/host/register");
+  await page.goto("/host/menu");
+  await expect(page.getByRole("heading", { level: 1, name: "メニュー" })).toBeVisible();
+  await audit(page, "/host/menu (no provider)");
 });
 
 test.describe("320px narrow phone", () => {
@@ -387,13 +385,10 @@ test.describe("this site's ledger (?mock=site-sales)", () => {
     await expect(september.getByRole("list", { name: "この口座への入金の明細" }).getByRole("listitem")).toHaveCount(2);
   });
 
-  test("ホーム's month card is this site's", async ({ page }) => {
+  test("メニュー's sales entry is this site's", async ({ page }) => {
     await signIn(page, "?mock=site-sales");
-    const month = page.getByRole("region", { name: "10月" });
-    await expect(month).toContainText("このサイトで受けた予約の分");
-    await expect(month.locator("dt")).toHaveText(["売上", "返金", "受取額", "支払い"]);
-    await expect(month.locator("dd")).toHaveText(["¥105,000", "−¥35,000", "¥63,000", "5件"]);
-    await month.getByRole("link", { name: "売上を見る" }).click();
+    await page.goto("/host/menu");
+    await page.getByRole("main").getByRole("link", { name: "売上", exact: true }).click();
     await expect(page).toHaveURL(/\/host\/sales$/);
   });
 
@@ -402,8 +397,8 @@ test.describe("this site's ledger (?mock=site-sales)", () => {
     await page.goto("/host/sales");
     await expect(page.getByRole("heading", { level: 1, name: "売上" })).toBeVisible();
     await audit(page, "/host/sales (this site)");
-    await page.goto("/host/home");
-    await audit(page, "/host/home (this site's month)");
+    await page.goto("/host/menu");
+    await audit(page, "/host/menu (sales entry)");
   });
 
   test.describe("320px narrow phone", () => {
@@ -419,8 +414,8 @@ test.describe("this site's ledger (?mock=site-sales)", () => {
         const box = await locator.boundingBox();
         expect(box && box.x >= 0 && box.x + box.width <= 320).toBe(true);
       }
-      await page.goto("/host/home");
-      expect(await overflowX(page), "home").toBeLessThanOrEqual(0);
+      await page.goto("/host/menu");
+      expect(await overflowX(page), "menu").toBeLessThanOrEqual(0);
     });
   });
 });

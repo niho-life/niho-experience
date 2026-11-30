@@ -134,13 +134,30 @@ describe("host service worker: push (#177 P2)", () => {
     expect(page.postMessage).toHaveBeenCalledWith({ type: "niho-host-push" });
     await worker.dispatch("push", declarative({ url: `${ORIGIN}/host/bookings`, badge: 0 }));
     expect(worker.self.navigator.clearAppBadge).toHaveBeenCalledOnce();
-    // No count (or data of another shape): the badge is left alone, the pages are still told, the browser still shows its notification.
+    // Without a count in the push, the worker attempts the no-store endpoint and clears the badge if it cannot read a count.
     await worker.dispatch("push", declarative(undefined));
     await worker.dispatch("push", declarative("text"));
     await worker.dispatch("push", declarative({ badge: "3" }));
     expect(worker.self.navigator.setAppBadge).toHaveBeenCalledOnce();
+    expect(worker.self.navigator.clearAppBadge).toHaveBeenCalledTimes(4);
     expect(worker.self.registration.showNotification).not.toHaveBeenCalled();
     expect(page.postMessage).toHaveBeenCalledTimes(5);
+  });
+
+  it("refreshes the app badge from the same no-store endpoint used by the open console", async () => {
+    const page = windowAt("/host/bookings");
+    const requests: { url: string; init: RequestInit }[] = [];
+    const worker = load(source, async (input, init) => {
+      requests.push({ url: String(input), init: init ?? {} });
+      return new Response(JSON.stringify({ appBadgeCount: 4 }), { status: 200, headers: { "content-type": "application/json" } });
+    }, [page]);
+    await worker.dispatch("push", pushOf({ ...message, url: "/host/bookings?providerId=provider-1" }));
+    expect(requests).toEqual([{
+      url: "/host/api/badges?providerId=provider-1",
+      init: { method: "GET", credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } },
+    }]);
+    expect(worker.self.navigator.setAppBadge).toHaveBeenCalledWith(4);
+    expect(page.postMessage).toHaveBeenCalledWith({ type: "niho-host-push" });
   });
 
   it("a declarative notification the worker is handed is opened by a tap through its data.url, like any other", async () => {

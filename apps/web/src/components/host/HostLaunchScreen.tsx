@@ -9,7 +9,7 @@ import { hostButtonClass, HOST_HEADING } from "./host-ui";
 /**
  * /host/launch, where the installed app opens (#177). The app signs in on its own (`?surface=app`):
  * a session it finds here came from the browser, so it is never used. In a browser, a signed-in host
- * goes on to ホーム. The server renders the browser's sign-in link; the app's is set once mounted. `nihoLogin` is the
+ * goes on to the compatibility entrance, which chooses the first permitted screen. The server renders the browser's sign-in link; the app's is set once mounted. `nihoLogin` is the
  * NIHO account login (Epic #591): the host signs in with NIHO inside the app, and the session is Experience's own.
  */
 export function HostLaunchScreen({ hasSession, emailLogin = false, nihoLogin = false }: { hasSession: boolean; emailLogin?: boolean; nihoLogin?: boolean }) {
@@ -23,7 +23,7 @@ export function HostLaunchScreen({ hasSession, emailLogin = false, nihoLogin = f
   if (hasSession && !standalone) {
     return (
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
-        <p role="status" className="text-ink-soft">ホームを開いています…</p>
+        <p role="status" className="text-ink-soft">ホストの画面を開いています…</p>
       </main>
     );
   }

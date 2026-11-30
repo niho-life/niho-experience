@@ -63,6 +63,8 @@ export interface HostExperienceEditorProps {
   siteUrl: string;
   backHref: string;
   settingsHref: string;
+  /** A requested provider could not be opened; the selected fallback stays usable. */
+  pageNotice?: string;
   /** 自分のサイトに貼る (#638): its address with the provider kept, or null while EXPERIENCE_EMBED_ENABLED is off. */
   embedHref?: string | null;
 }
@@ -79,7 +81,7 @@ export interface HostExperienceEditorProps {
  * and the owner publishes, pauses and resumes the state shown here. Going back to
  * the list starts again from the synthetic data (the preview note says nothing is kept).
  */
-export function HostExperienceEditor({ experience, providerId, host, today, publication, siteUrl, backHref, settingsHref, embedHref = null }: HostExperienceEditorProps) {
+export function HostExperienceEditor({ experience, providerId, host, today, publication, siteUrl, backHref, settingsHref, embedHref = null, pageNotice }: HostExperienceEditorProps) {
   const [content, setContent] = useState<HostExperienceContent>(() => experienceContent(experience));
   const [saved, setSaved] = useState<HostExperienceContent>(content);
   const [listing, setListing] = useState<HostListing>(() => ({ status: experience.status, liveSince: experience.liveSince }));
@@ -170,6 +172,7 @@ export function HostExperienceEditor({ experience, providerId, host, today, publ
     <div ref={root}>
       <HostSubHeader backHref={backHref} backLabel="体験" title={title} action={<PreviewButton href={previewHref} size="sm" />} />
       <HostPageBody>
+        {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
         <h1 className="sr-only">{title}</h1>
         {/* PC: ‹, the title and プレビュー in one row. Phones: the title on its own; ‹ and プレビュー are in the header above. */}
         <div className="mb-3 flex items-center gap-3 md:mb-[18px]">

@@ -57,6 +57,7 @@ const OFFLINE_HTML = ${JSON.stringify(OFFLINE_HTML)};
 const OFFLINE_HEADERS = ${JSON.stringify(OFFLINE_HEADERS)};
 const HOME = ${JSON.stringify(HOST_HOME_PATH)};
 const ICON = ${JSON.stringify(HOST_APP_ICONS.icon192)};
+const BADGES = ${JSON.stringify(`${HOST_API_PREFIX}badges`)};
 const FALLBACK_TITLE = "NIHO Travel ホストにお知らせがあります";
 const SUBSCRIPTIONS = ${JSON.stringify(`${HOST_API_PREFIX}push-subscriptions`)};
 const PUSH_MESSAGE = ${JSON.stringify(HOST_PUSH_MESSAGE)};
@@ -132,11 +133,30 @@ async function windows() {
   return self.clients.matchAll({ type: "window", includeUncontrolled: true });
 }
 
-// What follows any push, however the notification itself came: the app icon's count and a word to the open pages.
-async function afterPush(badge) {
+// Re-read the same no-store count as the open console: pushes may be delayed or replaced before they arrive.
+async function currentBadge(url) {
+  if (typeof url !== "string") return null;
+  let providerId = null;
+  try { providerId = new URL(url, self.location.origin).searchParams.get("providerId"); } catch (error) { return null; }
+  if (!providerId || providerId.length > 128) return null;
+  try {
+    const response = await fetch(BADGES + "?providerId=" + encodeURIComponent(providerId), {
+      method: "GET", credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" },
+    });
+    if (!response.ok) return null;
+    const result = await response.json();
+    const count = result && result.appBadgeCount;
+    return Number.isSafeInteger(count) && count >= 0 ? count : null;
+  } catch (error) { return null; }
+}
+
+// What follows any push, however the notification itself came: refresh the app icon and tell open pages.
+async function afterPush(badge, url) {
   const nav = self.navigator;
-  if (typeof badge === "number" && nav && typeof nav.setAppBadge === "function") {
-    await (badge > 0 ? nav.setAppBadge(badge) : nav.clearAppBadge()).catch(() => undefined);
+  if (nav && typeof nav.setAppBadge === "function") {
+    const count = Number.isSafeInteger(badge) && badge >= 0 ? badge : await currentBadge(url);
+    if (typeof count === "number") await (count > 0 ? nav.setAppBadge(count) : nav.clearAppBadge()).catch(() => undefined);
+    else if (typeof nav.clearAppBadge === "function") await nav.clearAppBadge().catch(() => undefined);
   }
   for (const client of await windows()) client.postMessage({ type: PUSH_MESSAGE });
 }
@@ -149,7 +169,7 @@ self.addEventListener("push", (event) => {
   const ready = event.notification;
   if (ready && typeof ready === "object") {
     const info = ready.data && typeof ready.data === "object" ? ready.data : null;
-    event.waitUntil(afterPush(info && typeof info.badge === "number" ? info.badge : undefined));
+    event.waitUntil(afterPush(info && typeof info.badge === "number" ? info.badge : undefined, info && info.url));
     return;
   }
   let data = null;
@@ -172,7 +192,7 @@ self.addEventListener("push", (event) => {
       data: { url },
       icon: ICON,
     });
-    await afterPush(data.badge);
+    await afterPush(data.badge, url);
   })());
 });
 

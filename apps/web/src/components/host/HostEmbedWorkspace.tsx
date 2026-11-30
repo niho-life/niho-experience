@@ -16,12 +16,13 @@ import { HostPageBody, SubPageHead } from "./ui";
  */
 
 /** The page's header (phones: "‹ 体験") and body. */
-export function HostEmbedPage({ backHref, children }: { backHref: string; children: ReactNode }) {
+export function HostEmbedPage({ backHref, children, pageNotice }: { backHref: string; children: ReactNode; pageNotice?: string }) {
   return (
     <>
       <HostSubHeader backHref={backHref} backLabel="体験" title={EMBED_PAGE_TITLE} />
       <HostPageBody>
         <SubPageHead backHref={backHref} backLabel="体験" title={EMBED_PAGE_TITLE} />
+        {pageNotice ? <p role="alert" className="mb-1 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
         <div className="grid min-w-0 gap-3.5">{children}</div>
       </HostPageBody>
     </>
@@ -55,7 +56,7 @@ function isEmbedProduct(value: unknown): value is EmbedProduct {
 }
 
 /** http mode: the published product's code, or why there is none. */
-export function HostEmbedWorkspace({ productId, siteOrigin, backHref, providerId = null }: { productId: string; siteOrigin: string; backHref: string; providerId?: string | null }) {
+export function HostEmbedWorkspace({ productId, siteOrigin, backHref, providerId = null, pageNotice }: { productId: string; siteOrigin: string; backHref: string; providerId?: string | null; pageNotice?: string }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
 
   const read = useCallback(async (): Promise<Load> => {
@@ -83,7 +84,7 @@ export function HostEmbedWorkspace({ productId, siteOrigin, backHref, providerId
   }
 
   return (
-    <HostEmbedPage backHref={backHref}>
+    <HostEmbedPage backHref={backHref} pageNotice={pageNotice}>
       {load.state === "loading" ? <p role="status" className="text-muted">読み込み中…</p> : null}
       {load.state === "failed" ? <HostEmbedNotice action={<button type="button" onClick={retry} className={consoleButtonClass("secondary", "sm")}>再読み込み</button>}><span role="alert">読み込めませんでした。</span></HostEmbedNotice> : null}
       {load.state === "provider-required" ? <HostProviderRequiredNotice /> : null}

@@ -10,7 +10,7 @@ import {
   type ExperienceHostSupportSettingsPutRequest,
   type ExperienceHostSupportSettingsStateResponse,
 } from "@niho-experience/api-client/host-support-settings-schema";
-import { hostSupportPath, HOST_HOME_PATH, HOST_LOGIN_PATH } from "@/lib/host/routes";
+import { hostSupportPath, HOST_LOGIN_PATH, HOST_SETTINGS_PATH } from "@/lib/host/routes";
 import { hostFetch } from "@/lib/host/client-session";
 import {
   isSuccessfulHostSupportSave,
@@ -280,10 +280,10 @@ export function HostSupportSettings({ enabled, requestedKind, requestedId, malfo
 
   const discardUnknown = () => { setOutcomeUnknown(false); setRetryAvailable(false); setCommand(null); setReconfirm(false); setChoice(detail?.setting?.enabled ?? null); };
 
-  if (!enabled) return <><HostSubHeader backHref={HOST_HOME_PATH} backLabel="ホーム" title="NIHOサポート"/><HostPageBody><PageHead title="NIHOサポート"/><section className={`${HOST_SURFACE} p-5`}><h2 className="font-bold">この設定は準備中です</h2><p className="mt-2 text-ink-soft">準備が整うまで、設定の読み込みと保存は利用できません。</p></section></HostPageBody></>;
+  if (!enabled) return <><HostSubHeader backHref={HOST_SETTINGS_PATH} backLabel="設定" title="NIHOサポート"/><HostPageBody><PageHead title="NIHOサポート"/><section className={`${HOST_SURFACE} p-5`}><h2 className="font-bold">この設定は準備中です</h2><p className="mt-2 text-ink-soft">準備が整うまで、設定の読み込みと保存は利用できません。</p></section></HostPageBody></>;
 
   return <>
-    <HostSubHeader backHref={HOST_HOME_PATH} backLabel="ホーム" title="NIHOサポート" />
+    <HostSubHeader backHref={HOST_SETTINGS_PATH} backLabel="設定" title="NIHOサポート" />
     <HostPageBody>
       <PageHead title="NIHOサポート" />
       <p className="mb-4 max-w-3xl text-ink-soft">ご本人が現在管理している通常拠点または外部ホストごとに、NIHO事務局のサポートを設定します。</p>

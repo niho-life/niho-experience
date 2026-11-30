@@ -3,17 +3,21 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { BrandWordmark } from "@niho/experience-presentation/v1";
-import { useCallback, useEffect, useRef, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
-import { hostBackLink, isHostNavActive, providerSwitchPath } from "@/host/nav";
-import { hasOwnerMembership, nihoIdOrNull, selectProvider, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
-import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_DAILY_NAV, HOST_HOME_PATH, HOST_LOGOUT_PATH, HOST_MESSAGES_PATH, HOST_NAV, withProvider } from "@/lib/host/routes";
+import { createContext, useContext, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode, type RefObject } from "react";
+import { hostBackLink, hostTopHeadingTitle, isHostNavActive, providerSwitchPath } from "@/host/nav";
+import { hasOwnerMembership, nihoIdOrNull, selectProvider, type AddHostState, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
+import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_DAILY_NAV, HOST_HOME_PATH, HOST_LOGOUT_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
 import { HostIcon, type HostIconName } from "./HostIcon";
+import { HostAddHost } from "./HostAddHost";
+import { HostCalendarDialog } from "./HostCalendarDialog";
+import { HOST_HEADING_ACTIONS_ID } from "./HostHeadingActions";
+import { useHostBadges } from "./HostBadges";
 import { AccountAvatar, InitialAvatar, type HostAccount } from "./ui";
 
 /** The sidebar (PC) and the bottom tabs (phones) share one name; only the one for the screen width is shown. */
 const NAV_LABEL = "ホストのメニュー";
 
-const NAV_ICONS: Record<(typeof HOST_NAV)[number]["href"] | typeof HOST_HOME_PATH, HostIconName> = {
+const NAV_ICONS: Record<(typeof HOST_NAV)[number]["href"] | typeof HOST_HOME_PATH | typeof HOST_MENU_PATH, HostIconName> = {
   "/host/home": "home",
   "/host/experiences": "experiences",
   "/host/calendar": "calendar",
@@ -21,6 +25,7 @@ const NAV_ICONS: Record<(typeof HOST_NAV)[number]["href"] | typeof HOST_HOME_PAT
   [HOST_MESSAGES_PATH]: "messages",
   "/host/sales": "sales",
   "/host/settings": "settings",
+  [HOST_MENU_PATH]: "menu",
 };
 
 /** The traveler site has its own root layout: a plain link, so the browser loads it as a new page. */
@@ -74,11 +79,11 @@ export function hostNavForChoice(choice: HostConsoleChoice | null | undefined) {
   return hostNavForRole(choice?.memberRole);
 }
 
-/** Phone tabs add ホーム for provider members; operators keep only the screens explicitly given to them. */
+/** Phone tabs keep the desktop permission boundary, then add the non-provider-specific menu. */
 export function hostDailyNavForChoice(choice: HostConsoleChoice | null | undefined) {
   const allowed = hostNavForChoice(choice);
-  if (choice?.kind === "OPERATOR") return HOST_DAILY_NAV.filter((daily) => allowed.some((item) => item.href === daily.href));
-  return HOST_DAILY_NAV.filter((daily) => daily.href === HOST_HOME_PATH || allowed.some((item) => item.href === daily.href));
+  if (!choice) return [];
+  return HOST_DAILY_NAV.filter((daily) => daily.href === HOST_MENU_PATH || allowed.some((item) => item.href === daily.href));
 }
 
 export function hostWriterNavAllowed(choice: HostConsoleChoice | null | undefined, writePath?: string, articleOnly = false) {
@@ -146,10 +151,12 @@ function ProviderLinks({ providers, currentId, onPick, basePath }: { providers: 
     <ul className="flex flex-col gap-0.5">
       {providers.map((provider) => {
         const selected = provider.id === currentId;
+        const allowedHere = base === HOST_MENU_PATH || hostNavForChoice(provider).some((item) => isHostNavActive(base, item.href));
+        const target = allowedHere ? base : provider.kind === "OPERATOR" ? "/host/calendar" : provider.memberRole === "EDITOR" ? "/host/experiences" : "/host/bookings";
         return (
           <li key={provider.id}>
             <Link
-              href={withProvider(base, provider.id)}
+              href={withProvider(target, provider.id)}
               aria-current={selected ? "true" : undefined}
               onClick={onPick}
               className={`flex min-h-11 items-center gap-2.5 rounded-[10px] px-2.5 py-1.5 ${selected ? "bg-sand" : "hover:bg-sand"}`}
@@ -246,7 +253,7 @@ export function HostSidebar({ account, providers, nihoAppUrl, writePath, writerN
   return (
     <header onClickCapture={captureNavigation} className="sticky top-0 hidden h-dvh flex-col overflow-y-auto border-r border-line bg-canvas px-3 pt-[18px] pb-3.5 md:flex">
       <p className="px-2.5 pt-1 pb-4">
-        <Link href={writerNavigation && providers.length === 0 ? writePath! : withProvider(current?.kind === "OPERATOR" ? "/host/calendar" : HOST_HOME_PATH, providerId)} className="flex min-w-0 items-center">
+        <Link href={writerNavigation && providers.length === 0 ? writePath! : withProvider(current?.kind === "OPERATOR" ? HOST_CALENDAR_PATH : HOST_HOME_PATH, providerId)} className="flex min-w-0 items-center">
           <BrandWordmark size="compact" badge="host" />
         </Link>
       </p>
@@ -337,96 +344,139 @@ function AccountMenu({ account, providers, nihoAppUrl, writePath, variant = "mob
   );
 }
 
-/** Phones: the provider chip. Opens places outside the tabs (OWNER's 売上・設定), the traveler site and the switcher. */
-function MobileProviderMenu({ providers, providerId, basePath }: { providers: readonly HostConsoleChoice[]; providerId: string | null; basePath?: string }) {
-  const { menu, close } = useDetailsMenu(true);
-  const pathname = usePathname();
-  const { provider: current } = selectProvider(providers, providerId);
-  if (!current) return null;
-  const extra = hostNavForChoice(current).filter((item) => !HOST_DAILY_NAV.some((daily) => daily.href === item.href));
-  return (
-    <details ref={menu} data-host-modal-menu="" className="group relative min-w-0">
-      <summary className="flex min-h-11 max-w-full cursor-pointer list-none items-center gap-2 rounded-xl pr-1.5 hover:bg-sand [&::-webkit-details-marker]:hidden">
-        <span className="min-w-0 flex-1">
-          <span className="block"><BrandWordmark size="compact" badge="host" /></span>
-          <span className="block truncate text-xs leading-tight font-bold text-ink-soft">{current.displayName}</span>
-        </span>
-        <HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" />
-        <span className="sr-only">{`${current.displayName}のメニュー`}</span>
-      </summary>
-      <div className="absolute top-full left-0 z-30 mt-1 w-64 max-w-[calc(100vw-1rem)] rounded-2xl border border-line bg-canvas p-1.5 shadow-[var(--shadow-card)]">
-        <div className="flex flex-col gap-0.5">
-          {extra.map((item) => (
-            <Link key={item.href} href={withProvider(item.href, providerId)} aria-current={isHostNavActive(pathname, item.href) ? "page" : undefined} onClick={close} className={MENU_LINK}>
-              <HostIcon name={NAV_ICONS[item.href]} className="size-3.5" />
-              <span>{item.label}</span>
-            </Link>
-          ))}
-          {current.kind !== "OPERATOR" ? <a href={TRAVELER_SITE_PATH} onClick={close} className={MENU_LINK}>
-            <HostIcon name="external" className="size-3.5" />
-            <span>体験サイトを見る</span>
-          </a> : null}
-        </div>
-        {providers.length > 1 ? (
-          <div className="mt-1 border-t border-line pt-2 pb-1">
-            <p className="px-2.5 pb-1 text-xs font-bold text-muted">ホストを切り替える</p>
-            <ProviderLinks providers={providers} currentId={current.id} onPick={close} basePath={basePath} />
-          </div>
-        ) : null}
-      </div>
-    </details>
-  );
+const ConsoleChoices = createContext<readonly HostConsoleChoice[]>([]);
+
+export const HostConsoleChoices = ConsoleChoices.Provider;
+
+function ProviderSwitchSheet({ provider, providers, anchor, onClose, addHost }: {
+  provider: HostConsoleChoice;
+  providers: readonly HostConsoleChoice[];
+  anchor: HTMLElement;
+  onClose: () => void;
+  addHost?: { state: AddHostState; limit: number };
+}) {
+  return <HostCalendarDialog title="ホストを切り替える" anchor={anchor} positionBesideAnchor={false} onClose={onClose}>
+    <ProviderLinks providers={providers} currentId={provider.id} onPick={onClose} />
+    {addHost ? <HostAddHost {...addHost} /> : null}
+  </HostCalendarDialog>;
 }
 
-/** Phones, on the top pages: the provider (brand when there is none) and the person's account. Pages under a section or ホーム (and one booking, `?booking=`) bring their own "‹ 体験" header. */
-export function HostMobileHeader(props: HostChromeProps) {
+/** The 34px host mark shares the switch sheet with メニュー. */
+export function CompactProviderMenu() {
+  const providers = useContext(ConsoleChoices);
+  const providerId = useProviderId();
+  const { provider } = selectProvider(providers, providerId);
+  const [anchor, setAnchor] = useState<HTMLElement>();
+  if (!provider || providers.length < 2) return null;
+  return <>
+    <button type="button" aria-label={`${provider.displayName}（ホストを切り替える）`} aria-haspopup="dialog"
+      aria-expanded={Boolean(anchor)} onClick={(event) => setAnchor(event.currentTarget)} className="grid size-11 shrink-0 place-items-center rounded-full">
+      <InitialAvatar name={provider.displayName} className="size-[34px] text-sm" />
+    </button>
+    {anchor ? <ProviderSwitchSheet provider={provider} providers={providers} anchor={anchor} onClose={() => setAnchor(undefined)} /> : null}
+  </>;
+}
+
+/** Menu heading and its provider switch, with the page's own h1 reserved for メニュー. */
+export function HostMenuProviderHeading({ providerId, addHost }: { providerId: string; addHost?: { state: AddHostState; limit: number } }) {
+  const providers = useContext(ConsoleChoices);
+  const { provider } = selectProvider(providers, providerId);
+  const [anchor, setAnchor] = useState<HTMLElement>();
+  if (!provider) return null;
+  const avatar = <InitialAvatar name={provider.displayName} className="size-[46px] shrink-0 text-lg" />;
+  const name = <span className="min-w-0 truncate text-[2rem] leading-tight font-bold">{provider.displayName}</span>;
+  if (providers.length < 2 && addHost?.state !== "available") return <div className="flex min-w-0 items-center gap-3">{avatar}{name}</div>;
+  return <div className="relative flex min-w-0 items-center gap-3">
+    {avatar}
+    <button type="button" aria-haspopup="dialog" aria-expanded={Boolean(anchor)}
+      onClick={(event) => setAnchor(event.currentTarget)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 text-left before:absolute before:inset-0">
+      {name}<span className="sr-only">（ホストを切り替える）</span><HostIcon name="chevronDown" className="size-5" />
+    </button>
+    {anchor ? <ProviderSwitchSheet provider={provider} providers={providers} anchor={anchor} addHost={addHost} onClose={() => setAnchor(undefined)} /> : null}
+  </div>;
+}
+
+function useCompactHeading(selector: string | null, page: string) {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    if (!selector) return;
+    const position = document.querySelector(selector);
+    if (!position || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setCompact(Boolean(entry && entry.boundingClientRect.bottom <= (entry.rootBounds?.top ?? 56)));
+    }, { rootMargin: "-56px 0px 0px" });
+    observer.observe(position);
+    return () => observer.disconnect();
+  }, [selector, page]);
+  return compact;
+}
+
+const HEADING_ROW = "sticky top-0 z-30 h-14 shrink-0 border-b bg-canvas";
+const COMPACT_TITLE = "mr-auto truncate text-[21px] leading-tight font-bold motion-safe:transition-opacity";
+
+export function HostTopHeading() {
+  const pathname = usePathname();
+  const search = useSearchParams();
+  const title = hostTopHeadingTitle(pathname, search);
+  const visible = title !== null;
+  const compact = useCompactHeading(visible ? "[data-host-page-title]" : null, pathname);
+  if (!visible) return null;
+  return <header className={`${HEADING_ROW} md:hidden ${compact ? "border-line" : "border-transparent"}`}>
+    <div className="flex h-14 items-center gap-2 px-4 min-[361px]:px-6">
+      <span aria-hidden="true" className={`${COMPACT_TITLE} ${compact ? "opacity-100" : "opacity-0"}`}>{title}</span>
+      <div id={HOST_HEADING_ACTIONS_ID} className="flex shrink-0 items-center gap-2 empty:hidden" />
+      <CompactProviderMenu />
+    </div>
+  </header>;
+}
+
+export function HostMenuActionBar({ title, children }: { title: string; children: ReactNode }) {
+  const compact = useCompactHeading("[data-host-menu-title]", HOST_MENU_PATH);
+  return <header className={`${HEADING_ROW} flex items-center gap-2 md:static md:border-transparent ${compact ? "border-line" : "border-transparent"}`}>
+    <span aria-hidden="true" className={`${COMPACT_TITLE} ${compact ? "opacity-100" : "opacity-0"} md:opacity-0`}>{title}</span>
+    {children}
+  </header>;
+}
+
+/** Back bar for top-level screens that moved under メニュー, and 通訳 under 予約. */
+export function HostAutomaticBackHeader() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const providerId = useProviderId();
-  const providers = props.providers;
-  if (hostBackLink(pathname, searchParams)) return null;
-  const hasProvider = selectProvider(providers, providerId).provider !== null;
-  return (
-    <header className="sticky top-0 z-30 border-b border-line bg-canvas md:hidden">
-      <div className="flex h-[52px] items-center gap-2.5 pr-2 pl-4">
-        {hasProvider ? (
-          <div className="flex min-w-0 flex-1"><MobileProviderMenu providers={providers} providerId={providerId} /></div>
-        ) : (
-          <p className="min-w-0 flex-1 truncate">
-            <Link href={withProvider(HOST_HOME_PATH, providerId)} className="flex min-w-0 items-center">
-              <BrandWordmark size="compact" badge="host" />
-            </Link>
-          </p>
-        )}
-        <AccountMenu {...props} />
-      </div>
-    </header>
-  );
+  if (![HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_ACCOUNT_PATH, HOST_TRANSLATE_PATH].includes(pathname)) return null;
+  const back = hostBackLink(pathname, searchParams);
+  if (!back) return null;
+  return <header className="sticky top-0 z-30 h-14 border-b border-line bg-canvas md:hidden"><div className="flex h-14 items-center px-4"><Link href={withProvider(back.href, providerId)} aria-label={`${back.label}へ戻る`} className="grid size-11 place-items-center rounded-full hover:bg-sand"><HostIcon name="chevronLeft" outline className="size-[22px]" /></Link><span className="ml-1 text-[19px] font-bold">{pathname === HOST_TRANSLATE_PATH ? "対面通訳" : pathname === HOST_SALES_PATH ? "売上" : pathname === HOST_SETTINGS_PATH ? "設定" : "アカウント"}</span></div></header>;
 }
 
-/** Phones: the role-appropriate daily sections and ホーム. */
+/** Phones: the role-appropriate sections and menu. */
 export function HostTabBar({ providers }: { providers: readonly HostConsoleChoice[] }) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const providerId = useProviderId();
   const { provider: current } = selectProvider(providers, providerId);
+  const badges = useHostBadges();
   if (hostBackLink(pathname, searchParams)) return null;
+  if (!current) return null;
+  const attention = (href: string) => href === "/host/bookings" ? badges?.bookings.attention === true : href === HOST_MESSAGES_PATH ? badges?.messages.attention === true : href === HOST_MENU_PATH ? badges?.menu.attention === true : false;
   return (
     <>
       {/* Keeps the end of the page clear of the fixed bar. */}
       <div aria-hidden="true" className="h-[var(--host-tabbar)] md:hidden" />
-      <nav aria-label={NAV_LABEL} className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-canvas px-1 pt-1.5 pb-[max(0.875rem,env(safe-area-inset-bottom))] md:hidden">
+      <nav aria-label={NAV_LABEL} className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-canvas px-1 pb-[max(14px,env(safe-area-inset-bottom))] md:hidden">
         <ul className={`grid ${TAB_COLUMNS[hostDailyNavForChoice(current).length] ?? "grid-cols-5"}`}>
           {hostDailyNavForChoice(current).map((item) => {
             const active = isHostNavActive(pathname, item.href);
+            const hasAttention = attention(item.href);
             return (
               <li key={item.href}>
                 <Link
                   href={withProvider(item.href, providerId)}
                   aria-current={active ? "page" : undefined}
-                  className={`flex h-[46px] flex-col items-center justify-center gap-0.5 rounded-[10px] text-xs leading-tight ${active ? "font-black text-ink" : "font-medium text-muted hover:text-ink"}`}
+                  aria-label={hasAttention ? `${item.label}、未対応あり` : item.label}
+                  className={`flex h-14 flex-col items-center justify-center gap-[3px] rounded-[10px] text-[10px] leading-3 whitespace-nowrap ${active ? "font-bold text-moss" : "font-medium text-muted hover:text-ink"}`}
                 >
-                  <HostIcon name={NAV_ICONS[item.href]} className="size-[22px]" />
+                  <span className="relative"><HostIcon name={NAV_ICONS[item.href]} outline className={`size-[22px] ${active ? "[stroke-width:2]" : "[stroke-width:1.5]"}`} />{hasAttention ? <span aria-hidden="true" className="absolute -top-1 -right-1 size-[9px] rounded-full bg-moss ring-2 ring-canvas" /> : null}</span>
                   <span>{item.label}</span>
                 </Link>
               </li>

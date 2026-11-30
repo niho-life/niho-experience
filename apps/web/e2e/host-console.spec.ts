@@ -7,7 +7,7 @@ const SESSION_COOKIE = "__Secure-niho_host_session";
 async function signIn(page: Page, query = "") {
   await page.goto(`/host${query}`);
   await page.getByRole("link", { name: "Sign in to your host page" }).click();
-  await page.waitForURL(/\/host\/home(\?|$)/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)(\?|$)/);
 }
 
 async function seriousViolations(page: Page) {
@@ -21,17 +21,22 @@ async function noHorizontalScroll(page: Page) {
 
 /** The provider switch: the sidebar's chip on PC, the header's chip on phones. Only one is visible. */
 const PROVIDER_MENU = /ホストを切り替える|のメニュー/;
-const providerMenu = (page: Page) => page.locator("summary:visible", { hasText: PROVIDER_MENU });
+const providerMenu = (page: Page) => page.locator("summary:visible", { hasText: PROVIDER_MENU }).or(page.getByRole("button", { name: PROVIDER_MENU })).first();
 
 /** The provider being shown, as the visible switch names it. */
 async function expectProvider(page: Page, name: string) {
-  await expect(providerMenu(page)).toContainText(name);
+  await expect(providerMenu(page)).toHaveAccessibleName(new RegExp(name));
 }
 
 /** The person's own settings and sign-out live in the account menu at both widths. */
 async function openAccountMenu(page: Page) {
   const menu = page.locator("summary:visible", { hasText: "のアカウント" });
-  if (await menu.count()) await menu.click();
+  if (await menu.count()) {
+    await menu.click();
+    return;
+  }
+  const providerId = new URL(page.url()).searchParams.get("providerId");
+  await page.goto(providerId ? `/host/menu?providerId=${encodeURIComponent(providerId)}` : "/host/menu");
 }
 
 test("a host signs in from /host, switches provider, opens a section and signs out", async ({ page, context }) => {
@@ -42,8 +47,8 @@ test("a host signs in from /host, switches provider, opens a section and signs o
   await expect(page.getByRole("link", { name: "Manage your experiences on NIHO" })).toHaveCount(0);
 
   await page.getByRole("link", { name: "Sign in to your host page" }).click();
-  await page.waitForURL(/\/host\/home$/);
-  await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
+  await page.waitForURL(/\/host\/bookings$/);
+  await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
 
   // The console root has no analytics, no site chrome and nothing in browser storage.
@@ -66,6 +71,7 @@ test("a host signs in from /host, switches provider, opens a section and signs o
   await expect(studio).not.toContainText(/オーナー|スタッフ|編集者|閲覧者/);
   await studio.click();
   await page.waitForURL(/providerId=sample-provider-studio/);
+  await page.waitForURL(/\/host\/experiences\?providerId=sample-provider-studio/);
   await expectProvider(page, "サンプル工房");
 
   const editorMenu = page.getByRole("navigation", { name: "ホストのメニュー" });
@@ -87,10 +93,10 @@ test("a host signs in from /host, switches provider, opens a section and signs o
 
 test("an account without providers can ask about listing while registration is closed", async ({ page }) => {
   await signIn(page, "?mock=empty");
-  await expect(page.getByRole("heading", { name: "まだどのホストにも属していません" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "NIHOサポート設定" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "体験の掲載を相談する" })).toBeVisible();
+  await expect(page).toHaveURL(/\/host\/menu$/);
+  await expect(page.getByRole("heading", { name: "メニュー" })).toBeVisible();
   await expect(page.locator("summary", { hasText: "提供者" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "記事を書く", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "ホストとして登録" })).toHaveCount(0);
 });
 
@@ -98,12 +104,12 @@ test("/host?providerId= is carried through sign-in, and only a valid providerId"
   await page.goto("/host?providerId=sample-provider-studio&next=https://example.test");
   await expect(page.getByRole("link", { name: "Sign in to your host page" })).toHaveAttribute("href", "/host/auth/login?providerId=sample-provider-studio");
   await page.getByRole("link", { name: "Sign in to your host page" }).click();
-  await page.waitForURL("**/host/home?providerId=sample-provider-studio");
+  await page.waitForURL("**/host/experiences?providerId=sample-provider-studio");
   await expectProvider(page, "サンプル工房");
 
   // Signed in: /host opens the console with that provider.
   await page.goto("/host?providerId=sample-provider-kitchen");
-  await page.waitForURL("**/host/home?providerId=sample-provider-kitchen");
+  await page.waitForURL("**/host/bookings?providerId=sample-provider-kitchen");
   await expectProvider(page, "サンプルの台所");
 
   await page.goto("/host/home?providerId=someone-else");
@@ -121,7 +127,7 @@ test("an expired ID token is refreshed once by the browser before the page shows
     if (new URL(request.url()).pathname === "/host/auth/refresh") refreshes.push(request.method());
   });
   await page.goto("/host/auth/mock-login?expired=1");
-  await expect(page.getByRole("heading", { level: 1, name: "ホーム" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
   expect(refreshes).toEqual(["POST"]);
 });
 
@@ -204,16 +210,16 @@ test.describe("320px narrow phone", () => {
   test("the console frame and its menus fit", async ({ page }) => {
     await signIn(page);
     expect(await noHorizontalScroll(page)).toBeLessThanOrEqual(0);
-    for (const label of ["ホーム", "体験", "カレンダー", "予約", "メッセージ"]) {
+    for (const label of ["予約", "カレンダー", "体験", "メッセージ", "メニュー"]) {
       const box = await page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: label }).boundingBox();
       expect(box && box.x >= 0 && box.x + box.width <= 320, label).toBe(true);
     }
-    // The provider chip and the avatar share the header row without overlapping.
+    // The compact provider mark stays inside the header row.
     const chip = await providerMenu(page).boundingBox();
-    const avatar = await page.locator("summary:visible", { hasText: "のアカウント" }).boundingBox();
-    expect(chip && avatar && chip.x >= 0 && chip.x + chip.width <= avatar.x, "chip and avatar").toBe(true);
-    await page.locator("summary:visible", { hasText: "のアカウント" }).click();
-    await expect(page.getByRole("link", { name: "アカウント設定", exact: true })).toBeVisible();
+    expect(chip && chip.x >= 0 && chip.x + chip.width <= 320, "provider mark").toBe(true);
+    await page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "メニュー" }).click();
+    await page.getByRole("link", { name: "アカウント", exact: true }).click();
+    await page.getByRole("link", { name: "メニューへ戻る" }).click();
     const logout = await page.getByRole("button", { name: "ログアウト" }).boundingBox();
     expect(logout && logout.x >= 0 && logout.x + logout.width <= 320).toBe(true);
     expect(await noHorizontalScroll(page)).toBeLessThanOrEqual(0);

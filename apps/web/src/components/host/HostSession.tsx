@@ -66,6 +66,7 @@ export interface HostSessionProps {
   now: string;
   /** The URL's own `?providerId=` (when well formed), carried on every link. */
   providerId: string | null;
+  pageNotice?: string;
   /**
    * Bookings made on this site (#285 slice 8b, experience DB, http mode): calling the session off cancels every
    * confirmed booking (paid bookings are refunded in full, slice 7, `providerId` is the provider shown). `messages`: each guest leads
@@ -221,12 +222,12 @@ function GuestRow({ booking, messageHref, aside, children }: { booking: HostBook
  * (niho-app#19321) and show what it reads back, with NIHO's result for each booking.
  *
  * This site's bookings (`site`, #285 slices 8b and 7): the guests with their phones, words and payments under review
- * (確認待ち, counted with the participants as ホーム counts them), and, before the start, この回を中止 with paid bookings refunded;
+ * (確認待ち, counted with the participants as the booking list counts them), and, before the start, この回を中止 with paid bookings refunded;
  * afterwards each guest's row says how their booking was cancelled and where its refund is. With `site.attendance`
  * (#107) the capacity and 来た / 来なかった, kept in the experience DB one booking at a time: the screen shows what the
  * store kept, and a failure leaves the mark as it was.
  */
-export function HostSession({ session, now, providerId, site = null, ota = null }: HostSessionProps) {
+export function HostSession({ session, now, providerId, site = null, ota = null, pageNotice }: HostSessionProps) {
   const [bookings, setBookings] = useState<readonly HostBooking[]>(session.bookings);
   const [notice, setNotice] = useState("");
   const [cancellation, setCancellation] = useState<{ reason: SessionCancelReason; results: SessionCancelResult[] } | null>(null);
@@ -366,6 +367,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null 
       <HostSubHeader backHref={backHref} backLabel="予約" title={heading} />
       <HostPageBody>
         <SubPageHead backHref={backHref} backLabel="予約" title={heading} />
+        {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
         {site ? (
           <p className="mb-2.5 text-[0.8125rem] leading-normal text-ink-soft">
             {!otaGuests ? "このサイトで受けた予約です" : own.length ? "このサイトと予約サイトで受けた予約です。予約サイトの予約の取消・連絡は、その予約サイトで行ってください" : "予約サイトで受けた予約です。取消・返金・予約者とのやりとりは、その予約サイトで行ってください"}

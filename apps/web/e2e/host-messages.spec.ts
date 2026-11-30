@@ -1,7 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-// ホーム's 次にすること and メッセージ (#106) on synthetic data. Runs against the second server
+// メッセージ (#106) on synthetic data. Runs against the second server
 // (HOST_CONSOLE_ENABLED=true, mock mode; see playwright.config.ts). 英語にする asks the server
 // action for the preview's English; 承認 and 送る change this screen only, and nothing is sent.
 
@@ -13,7 +13,6 @@ const DRAFT_FAILED = "英語にできませんでした。作り直すか、英�
 
 const isDesktop = (projectName: string) => projectName === "host-desktop";
 const menu = (page: Page) => page.getByRole("navigation", { name: "ホストのメニュー" });
-const todos = (page: Page) => page.getByRole("region", { name: "次にすること" }).getByRole("listitem");
 const list = (page: Page) => page.getByRole("region", { name: "メッセージの一覧" });
 const row = (page: Page, guest: string) => list(page).getByRole("link", { name: new RegExp(`^${guest}`) });
 const thread = (page: Page, heading: string) => page.getByRole("region", { name: heading, exact: true });
@@ -22,7 +21,7 @@ const overflowX = (page: Page) => page.evaluate(() => document.documentElement.s
 
 async function signIn(page: Page, query = "") {
   await page.goto(`/host/auth/mock-login${query}`);
-  await page.waitForURL(/\/host\/home(\?|$)/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)(\?|$)/);
 }
 
 async function audit(page: Page, label: string) {
@@ -39,21 +38,22 @@ function recordSent(page: Page): string[] {
   return sent;
 }
 
-test("ホーム opens the Experience conversation without a legacy approval task", async ({ page }) => {
+test("メッセージ opens the Experience conversation without a legacy approval task", async ({ page }) => {
   await signIn(page);
-  const rows = todos(page);
-  await expect(rows).toHaveCount(8);
+  await page.goto("/host/messages");
+  const rows = list(page).getByRole("link");
+  await expect(rows).toHaveCount(4);
   await expect(page.getByRole("button", { name: "承認する" })).toHaveCount(0);
   await expect(rows.nth(0)).toContainText("Jiwoo Han");
   await expect(rows.nth(1)).toContainText("Hannah Kim");
-  await expect(rows.nth(2).getByRole("link", { name: "返信する" })).toHaveAttribute("href", "/host/messages?thread=th-3012");
-  await rows.nth(1).getByRole("link", { name: "返信する" }).click();
+  await expect(rows.nth(2)).toHaveAttribute("href", /thread=th-3012/);
+  await rows.nth(1).click();
   await expect(thread(page, "Hannah Kim さんとの連絡")).toBeVisible();
 });
 
 test("返信する opens the thread; the English is made, checked and only then sent", async ({ page }, testInfo) => {
   await signIn(page);
-  await todos(page).filter({ hasText: "Emma Wilson さん" }).getByRole("link", { name: "返信する" }).click();
+  await page.goto("/host/messages?thread=th-3012");
   await expect(page).toHaveURL(/\/host\/messages\?thread=th-3012$/);
   const emma = thread(page, "Emma Wilson さんの質問");
   await expect(emma).toBeVisible();
@@ -293,8 +293,7 @@ test("日本語でそのまま返信し、終了した予約は詳細で理由�
 
 test("メッセージ is a top-level section, lists waiting threads first, and handles a provider without messages", async ({ page }, testInfo) => {
   await signIn(page, "?providerId=sample-provider-kitchen");
-  await page.getByRole("region", { name: "次にすること" }).getByRole("link", { name: "メッセージを見る" }).click();
-  await expect(page).toHaveURL(/\/host\/messages\?providerId=sample-provider-kitchen$/);
+  await page.goto("/host/messages?providerId=sample-provider-kitchen");
   await expect(page.getByRole("heading", { level: 1, name: "メッセージ" })).toBeVisible();
   const rows = list(page).getByRole("link");
   await expect(rows).toHaveCount(4);
@@ -317,25 +316,26 @@ test("メッセージ is a top-level section, lists waiting threads first, and h
     await expect(thread(page, "Jiwoo Han さんの質問")).toBeHidden();
     await expect(menu(page).getByRole("link", { name: "メッセージ" })).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("link", { name: "ホームへ戻る" })).toHaveCount(0);
-    await expect(page.locator("summary:visible").filter({ hasText: "サンプルの台所" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "サンプルの台所（ホストを切り替える）" })).toBeVisible();
     await rows.nth(3).click();
     await expect(page).toHaveURL(/\?providerId=sample-provider-kitchen&thread=th-3007$/);
     await expect(thread(page, "Daniel Fischer さんの質問").getByRole("heading", { level: 2 })).toBeFocused();
     await page.goBack();
     await expect(list(page)).toBeVisible();
-    await menu(page).getByRole("link", { name: "ホーム" }).click();
-    await page.waitForURL(/\/host\/home\?providerId=sample-provider-kitchen$/);
-    await expect(page.getByRole("region", { name: "次にすること" })).toBeVisible();
+    await menu(page).getByRole("link", { name: "予約" }).click();
+    await page.waitForURL(/\/host\/bookings\?providerId=sample-provider-kitchen$/);
+    await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
   }
 
   expect((await page.goto("/host/messages?providerId=sample-provider-studio"))?.status()).toBe(404);
   await page.goto("/host/home?providerId=sample-provider-studio");
-  await expect(todos(page).filter({ hasText: "返信待ち" })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/host\/experiences\?providerId=sample-provider-studio$/);
+  await expect(menu(page).getByRole("link", { name: "メッセージ" })).toHaveCount(0);
 });
 
-test("ホーム and メッセージ have no WCAG 2.2 AA violations", async ({ page }) => {
+test("予約 and メッセージ have no WCAG 2.2 AA violations", async ({ page }) => {
   await signIn(page);
-  await audit(page, "home: Experience conversations");
+  await audit(page, "bookings");
 
   for (const path of ["/host/messages", "/host/messages?thread=th-3004", "/host/messages?thread=th-3010", "/host/messages?booking=00000000-0000-4000-8000-00000000b103"]) {
     await page.goto(path);
@@ -366,7 +366,7 @@ test.describe("320px narrow phone", () => {
   test.use({ viewport: { width: 320, height: 640 } });
   test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== "host-mobile-360"));
 
-  test("ホーム, the list, a thread and its reply fit", async ({ page }) => {
+  test("the list, a thread and its reply fit", async ({ page }) => {
     const inside = async (locator: Locator, label: string) => {
       await locator.scrollIntoViewIfNeeded();
       await expect(locator, label).toBeInViewport();
@@ -374,14 +374,13 @@ test.describe("320px narrow phone", () => {
       expect(box && box.x >= 0 && box.x + box.width <= 320, label).toBe(true);
     };
     await signIn(page);
-    for (const path of ["/host/home", "/host/messages", "/host/messages?thread=th-3012", "/host/messages?thread=th-3004", "/host/messages?thread=th-3010", "/host/messages?booking=00000000-0000-4000-8000-00000000b103"]) {
+    for (const path of ["/host/messages", "/host/messages?thread=th-3012", "/host/messages?thread=th-3004", "/host/messages?thread=th-3010", "/host/messages?booking=00000000-0000-4000-8000-00000000b103"]) {
       await page.goto(path);
       await expect(page.locator("main").getByRole("heading").first()).toBeVisible();
       expect(await overflowX(page), path).toBeLessThanOrEqual(0);
     }
-    await page.goto("/host/home");
-    await inside(todos(page).first().getByRole("link", { name: "返信する" }), "home: 返信する");
-    await inside(page.getByRole("link", { name: "メッセージを見る" }), "home: メッセージを見る");
+    await page.goto("/host/messages");
+    await inside(row(page, "Emma Wilson"), "messages: Emma Wilson");
 
     await page.goto("/host/messages?thread=th-3004");
     const sofia = thread(page, "Hannah Kim さんとの連絡");

@@ -96,7 +96,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
     // A product operator (#194): their own address for this site's emails, while it sends them.
     const calendar = config.hostMailEnabled ? await resolveCalendarContext(query) : null;
     if (calendar?.choice?.kind === "OPERATOR") return <OperatorSettings providerId={calendar.choice.id} session={session} niho={await nihoAccount(session, null, query)} />;
-    return <HostRegisterPrompt title="設定" />;
+    return <HostRegisterPrompt title="設定" providerNotFound={context.providerNotFound} />;
   }
   // Stripe's way back belongs to the provider it names, never to the one shown in its place.
   const connect = providerNotFound ? null : connectStep(query.connect);
@@ -108,10 +108,11 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
       : null;
     return (
       <HostPageBody>
-        <PageHead title={`${provider.displayName} の設定`} />
+        <PageHead title="設定" />
         <p className="-mt-1.5 mb-3.5 text-ink-soft md:mb-[18px]">
           このホストの設定です。あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="font-bold text-moss underline underline-offset-4">アカウント</Link>」にあります。
         </p>
+        {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できる設定を表示しています。</p> : null}
         <HostSettingsIndex
           key={provider.id}
           providerId={provider.id}
@@ -152,6 +153,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
         {section !== "all" ? <Link href={withProvider(HOST_SETTINGS_PATH, provider.id)} className={consoleButtonClass("secondary")}>設定へ戻る</Link> : null}
       </PageHead>
       {/* A confirmed departure starts from that provider and section's saved values. */}
+      {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できる設定を表示しています。</p> : null}
       <HostSettingsForm
         key={`${provider.id}/${section}`}
         section={section}

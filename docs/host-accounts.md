@@ -62,7 +62,7 @@ preview（mock）は合成の NIHO を往復する：`/host/auth/login` → mock
 2. `POST /host/auth/email`：同一 origin だけ。32 バイトの乱数を link cookie に置き、その SHA-256 を付けて `requestLogin` を呼ぶ。応答はアカウントの有無・停止・回数制限にかかわらず同じ（303 で「メールを確認してください」）。アドレスの形が違うときだけフォームに戻す。アドレスはログに出さない。
 3. メール job（毎分）が `listPendingLoginRequests` → `issueLoginLink` でトークンを 1 回だけ作り、`${SITE_URL}/host/auth/open#t=<token>` を送る（日本語、15 分、「リンクは、リクエストしたブラウザで開いてください」）。送信に失敗した同じトークンは送り直さない。ホストがもう一度リクエストする。
 4. `GET /host/auth/open`：インラインの小さな script が fragment からトークンを読み、すぐに `history.replaceState` で消し、同じパスへ POST する（`referrerPolicy: same-origin`。ページ自体は `Referrer-Policy: no-referrer`・no-store・noindex）。
-5. `POST /host/auth/open`：link cookie の SHA-256 で `consumeLogin`。成功ならセッション cookie を置き、link cookie を消し、このブラウザの前のセッションを失効させて 204 を返し、ページが `/host/home` へ移る（読めないリダイレクトに cookie を載せず、ふつうの応答で置くため）。使えないリンク（期限切れ・使用済み・別のブラウザ）は 400 で、ページが `/host/auth/error?reason=link`（理由と「新しいリンクを送る」）へ移る。
+5. `POST /host/auth/open`：link cookie の SHA-256 で `consumeLogin`。成功ならセッション cookie を置き、link cookie を消し、このブラウザの前のセッションを失効させて 204 を返し、ページが互換入口 `/host/home` へ移る（役割と公開状態から予約・体験・カレンダー・メニューのいずれかへ転送。読めないリダイレクトに cookie を載せず、ふつうの応答で置くため）。使えないリンク（期限切れ・使用済み・別のブラウザ）は 400 と理由で、ページが `/host/auth/error?reason=link`（理由と「新しいリンクを送る」）へ移る。
 
 ログアウトは store のセッションを失効させ、その端末の push を止め、cookie を消す。NIHO アカウントでのログインでは、戻ってくるホストの印（`__Host-niho_host_returning`）も消す。印があるブラウザは、セッションが切れた後にホストの画面を開くと、自動で NIHO のログインを始める（#632、ADR 0004 §4）。`/host/auth/refresh` は何も回さず成功を返す（セッションを読み直し、アイドルの期限を `HostSessionKeeper` に返す）。
 

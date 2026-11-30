@@ -32,14 +32,18 @@ vi.mock("@/host/data", () => ({
   }),
 }));
 vi.mock("@/host/site-bookings-server", () => ({ loadSiteBookings: (...args: unknown[]) => state.loadSiteBookings!(...args) }));
+vi.mock("@/host/site-sessions-server", () => ({ loadSiteHome: async () => ({ status: "closed" }) }));
+vi.mock("@/host/landing-server", () => ({ ownerHasPublishedExperience: async () => true }));
+vi.mock("@/host/standalone-translation-settings-server", () => ({ loadStandaloneTranslationSetting: async () => ({ status: "closed" }) }));
 vi.mock("@/host/ota-bookings-server", () => ({
   loadOtaBookings: (...args: unknown[]) => state.loadOtaBookings!(...args),
+  loadOtaHomeTodos: async () => ({ todos: [], failed: false }),
   otaBookingsShown: () => state.otaShown,
 }));
 vi.mock("@/lib/experience/calendar-actor", () => ({ resolveCalendarContext: async () => ({ choices: [], choice: state.calendarChoice, providerNotFound: false }) }));
 vi.mock("@/lib/host/support-history-server", () => ({ isHostSupportHistoryEnabled: () => false }));
 vi.mock("@/lib/host/fee-summary-server", () => ({ isHostFeeSummaryUiEnabled: () => false }));
-vi.mock("@/lib/host/translate-rooms-server", () => ({ siteTranslateRoomsEnabled: () => state.translateEnabled, translateRoomsEntry: () => state.translateEnabled ? { today: "2026-10-31" } : null }));
+vi.mock("@/lib/host/translate-rooms-server", () => ({ translateRoomsEnabled: () => true, siteTranslateRoomsEnabled: () => state.translateEnabled, translateRoomsEntry: () => state.translateEnabled ? { today: "2026-10-31" } : null }));
 vi.mock("@/lib/config", async (importActual) => {
   const original = await importActual<typeof import("@/lib/config")>();
   return { ...original, config: { ...original.config, get hostAccountsEnabled() { return state.hostAccountsEnabled; } } };
@@ -81,7 +85,7 @@ describe("Experience bookings", () => {
     expect(view.type).toBe(HostBookings);
     expect(view.props).toMatchObject({ bookings: LIVE.bookings, providerId: "sample-provider", providerDataId: "sample-provider", live: { nextCursor: "sample-cursor", messages: true } });
     expect(view.props).not.toHaveProperty("niho");
-    expect(state.loadSiteBookings).toHaveBeenCalledWith(expect.objectContaining({ id: "sample-provider" }), "b-1");
+    expect(state.loadSiteBookings).toHaveBeenCalledWith(expect.objectContaining({ id: "sample-provider" }), "b-1", { covers: true });
   });
 
   it("keeps the screen unavailable when Experience bookings are closed and reports read failures", async () => {

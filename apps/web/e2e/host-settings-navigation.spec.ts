@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("設定の独立した画面から同じ提供者の一覧へ戻れる", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   const providerId = "sample-provider-kitchen";
   for (const path of [
     `/host/profile?providerId=${providerId}`,
@@ -21,7 +21,7 @@ test("設定の独立した画面から同じ提供者の一覧へ戻れる", as
 
 test("旧設定のブックマークは提供者・追加query・hashを保って項目を開く", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen&from=bookmark#settings-notification");
   await page.waitForURL((url) => url.searchParams.get("section") === "notifications");
   const url = new URL(page.url());
@@ -36,7 +36,7 @@ test("旧設定のブックマークは提供者・追加query・hashを保っ�
 
 test("旧設定の「ログイン情報」「この端末」「チーム」「集合案内」の入口は新しい画面へ着く", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen#settings-account");
   await expect(page).toHaveURL(/\/host\/account\?providerId=sample-provider-kitchen$/);
   await expect(page.getByRole("heading", { level: 1, name: "アカウント" })).toBeVisible();
@@ -52,7 +52,7 @@ test("旧設定の「ログイン情報」「この端末」「チーム」「�
 
 test("OWNERは設定の運営からメンバーを開き、設定へ戻れる", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
   await page.getByRole("link", { name: /^メンバー/ }).click();
   await expect(page).toHaveURL(/\/host\/members\?providerId=sample-provider-kitchen$/);
@@ -68,7 +68,7 @@ test("OWNERは設定の運営からメンバーを開き、設定へ戻れる", 
 
 test("項目別の設定は必要なパネルだけを開き、未保存の入力を守る", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
   await page.getByRole("link", { name: /^通知の種類/ }).click();
   const review = page.getByRole("switch", { name: "新しいレビュー", exact: true });
@@ -93,7 +93,7 @@ test("項目別の設定は必要なパネルだけを開き、未保存の入�
 
 test("通知だけを開いた画面でも保存でき、他項目の非表示入力に妨げられない", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen&section=notifications");
   await expect(page.getByRole("textbox", { name: "掲載名", exact: true })).toHaveCount(0);
   const review = page.getByRole("switch", { name: "新しいレビュー", exact: true });
@@ -107,7 +107,7 @@ test("通知だけを開いた画面でも保存でき、他項目の非表示�
 
 test("個人と団体のホストのプロフィールは設定から開ける", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   for (const [id, kind] of [["sample-provider-kitchen", "個人"], ["sample-provider-studio", "会社・お店・団体"]] as const) {
     await page.goto(`/host/settings?providerId=${id}`);
     await page.getByRole("link", { name: /^プロフィール/ }).click();

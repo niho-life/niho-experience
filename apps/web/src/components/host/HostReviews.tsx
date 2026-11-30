@@ -32,7 +32,7 @@ import {
   type ReviewCount,
 } from "@/host/reviews";
 import type { HostReview, HostReviewReportReason, HostReviewText } from "@/host/types";
-import { HOST_HOME_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_MENU_PATH, withProvider } from "@/lib/host/routes";
 import { DISABLED, FIELD_LABEL, useFocusAfterRender } from "./editor-parts";
 import { TEXTAREA } from "./fields";
 import { CHOICE, CHOICE_INPUT, GROUP_LABEL } from "./HostBookingDialogs";
@@ -44,6 +44,7 @@ import { consoleButtonClass, HOST_SURFACE } from "./host-ui";
 import { replySignature, reportSignature, reviewAttempt, withRevision, withReviewTranslation, withSavedReview, type ReviewAttempt, type ReviewWrite } from "./live-review-state";
 import { ReplyDraftFields, useReplyDraft } from "./ReplyDraftFields";
 import { HostPageBody, InitialAvatar, PageHead, RatingStars } from "./ui";
+import { refreshHostBadges } from "./HostBadges";
 
 /**
  * The reviewer's name is the review's anchor (`#review-{id}`) and takes focus: a fragment that
@@ -327,6 +328,8 @@ export interface HostReviewsProps {
   linkProviderId: string | null;
   /** The provider shown: 英語にする asks NIHO for its reviews. */
   providerId: string;
+  /** A requested provider could not be opened; the selected fallback stays usable. */
+  pageNotice?: string;
   /**
    * Reviews kept in the experience DB (#108, http mode): a reply and a report go to the store, and the
    * review it answers replaces the one on the screen. `revisions` holds each review's reply revision (0:
@@ -347,15 +350,15 @@ const MORE_FAILED = "レビューを読み込めませんでした。時間を�
 /**
  * レビュー (#108, the journey mock's H4): every review of the provider's experiences, the newest
  * first, with the published ones' average on top; one experience's with `?experience=` (a select
- * from two experiences). A screen under ホーム (phones: "‹ ホーム", no bottom tabs).
- * `#review-{id}` (ホーム's rows) scrolls to one review and focuses its name.
+ * from two experiences). A screen under メニュー (phones: "‹ メニュー", no bottom tabs).
+ * `#review-{id}` scrolls to one review and focuses its name.
  *
  * Mock mode: a reply and a report change this screen only (the preview note says nothing is kept).
  * Reviews kept in the experience DB (`live`, #108) send them to the store and show the review it
  * reads back; one that fails keeps what the host wrote and says why. They come a page at a time
  * (続きを見る), while the average and the select count all of them.
  */
-export function HostReviews({ reviews: initialReviews, experiences, now, linkProviderId, providerId, live = null }: HostReviewsProps) {
+export function HostReviews({ reviews: initialReviews, experiences, now, linkProviderId, providerId, live = null, pageNotice }: HostReviewsProps) {
   const searchParams = useSearchParams();
   const [reviews, setReviews] = useState<readonly HostReview[]>(initialReviews);
   /** The reviews whose reply was opened and is kept, and the one shown: one at a time. */
@@ -381,7 +384,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
   const notes = reviewSummaryNotes(summary);
   const titleOf = (id: string) => experiences.find((experience) => experience.id === id)?.title ?? "";
 
-  // ホーム's "読んで返信する" leads to one review: its name takes focus (and the screen scrolls there).
+  // メニュー's "読んで返信する" leads to one review: its name takes focus (and the screen scrolls there).
   useEffect(() => {
     const focusRequested = () => {
       const id = reviewIdFromHash(window.location.hash);
@@ -393,7 +396,10 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
   }, []);
 
   // Functional updates: a live answer arrives after other changes on the screen.
-  const replace = (updated: HostReview) => setReviews((current) => withSavedReview(current, updated));
+  const replace = (updated: HostReview) => {
+    setReviews((current) => withSavedReview(current, updated));
+    refreshHostBadges();
+  };
   const say = (id: string, text: string) => setNotices((current) => ({ ...current, [id]: text ? { tone: "success", message: text } : null }));
   const fail = (id: string, text: string) => setNotices((current) => ({ ...current, [id]: { tone: "error", message: text } }));
   const drop = (id: string) => {
@@ -542,7 +548,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
 
   return (
     <>
-      <HostSubHeader backHref={withProvider(HOST_HOME_PATH, linkProviderId)} backLabel="ホーム" title="" />
+      <HostSubHeader backHref={withProvider(HOST_MENU_PATH, linkProviderId)} backLabel="メニュー" title="" />
       <HostPageBody>
         <PageHead title="レビュー">
           {summary.average ? (
@@ -554,6 +560,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
             </p>
           ) : null}
         </PageHead>
+        {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
 
         {experiences.length > 1 || notes.length ? (
           <div className="mb-3.5 flex flex-wrap items-center gap-x-4 gap-y-2">

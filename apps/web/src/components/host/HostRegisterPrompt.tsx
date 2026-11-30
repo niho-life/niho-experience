@@ -11,13 +11,14 @@ import { HostPageBody, PageHead } from "./ui";
 const LISTING_MAIL_HREF = "mailto:info@niho.life?subject=NIHO%20Travel%20%E4%BD%93%E9%A8%93%E3%81%AE%E6%8E%B2%E8%BC%89%E3%81%AE%E7%9B%B8%E8%AB%87";
 
 /** Guide a signed-in account without a host to the available listing entry. */
-export function HostRegisterPrompt({ title }: { title: string }) {
+export function HostRegisterPrompt({ title, providerNotFound = false }: { title: string; providerNotFound?: boolean }) {
   const listingHref = groupInquiryOpen() ? inquiryHref("ja", { type: "LISTING", from: "LISTING" }) : LISTING_MAIL_HREF;
   const supportUsable = isHostSupportSettingsEnabled() || isHostSupportSettingsPreview();
   const selfRegistration = config.hostSelfRegistrationEnabled;
   return (
     <HostPageBody>
       <PageHead title={title} />
+      {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できるホストを選んでください。</p> : null}
       <section aria-labelledby="no-host-heading" className={`${HOST_SURFACE} p-5 md:p-6`}>
         <h2 id="no-host-heading" className={`${HOST_HEADING} text-lg leading-snug`}>
           まだどのホストにも属していません

@@ -1,3 +1,4 @@
+import { HostHeadingActions } from "./HostHeadingActions";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ratingStars } from "@/host/reviews";
@@ -18,15 +19,15 @@ export interface HostAccount {
 
 /** Page column: 1040px wide at most, mock v2 paddings. */
 export function HostPageBody({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`mx-auto w-full max-w-[1040px] px-4 pt-3.5 pb-6 md:px-9 md:pt-7 md:pb-10 ${className}`.trim()}>{children}</div>;
+  return <div className={`mx-auto w-full max-w-[1040px] px-6 pt-3.5 pb-6 max-[360px]:px-4 md:px-9 md:pt-7 md:pb-10 ${className}`.trim()}>{children}</div>;
 }
 
 /** Page title (the display serif; Japanese falls back to Mincho) and the page's own actions on the right. */
-export function PageHead({ title, children }: { title: string; children?: ReactNode }) {
+export function PageHead({ title, children, dock = false }: { title: string; children?: ReactNode; dock?: boolean }) {
   return (
-    <div className="mb-3.5 flex items-center justify-between gap-4 md:mb-[18px] md:items-end">
-      <h1 className="shrink-0 font-display text-[1.375rem] leading-[1.2] font-medium tracking-[-0.01em] md:text-[1.625rem]">{title}</h1>
-      {children ? <div className="flex min-w-0 items-center gap-2">{children}</div> : null}
+    <div className="relative mb-5 flex items-center justify-between gap-4 md:mb-[18px] md:items-end">
+      <h1 data-host-page-title={dock ? "" : undefined} className={dock ? "min-w-0 text-[2rem] leading-[1.2] font-bold tracking-[-0.02em] md:font-display md:text-[1.625rem] md:font-medium md:tracking-[-0.01em]" : "min-w-0 font-display text-[1.375rem] leading-[1.2] font-medium tracking-[-0.01em] md:text-[1.625rem]"}>{title}</h1>
+      {children ? dock ? <HostHeadingActions>{children}</HostHeadingActions> : <div className="flex min-w-0 items-center gap-2">{children}</div> : null}
     </div>
   );
 }

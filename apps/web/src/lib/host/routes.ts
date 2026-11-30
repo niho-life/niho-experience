@@ -60,6 +60,8 @@ export function hostProductMediaPath(providerId: string, productId: string, asse
 export const HOST_EXPERIENCES_PATH = "/host/experiences";
 export const HOST_CALENDAR_PATH = "/host/calendar";
 export const HOST_BOOKINGS_PATH = "/host/bookings";
+/** Phone-only top-level menu. The desktop sidebar keeps its existing sections. */
+export const HOST_MENU_PATH = "/host/menu";
 /** この回 (#107): one session's guests and attendance, a screen under 予約. */
 export const HOST_BOOKING_SESSION_PATH = "/host/bookings/session";
 export const HOST_SALES_PATH = "/host/sales";
@@ -78,9 +80,9 @@ export const HOST_SELLER_PATH = "/host/seller";
 export const HOST_PROFILE_PATH = "/host/profile";
 /** メッセージ (#106): owner/cohost console section. */
 export const HOST_MESSAGES_PATH = "/host/messages";
-/** レビュー (#108): a screen under ホーム, not in the menu. */
+/** レビュー (#108): a screen reached from the phone menu, not a desktop sidebar item. */
 export const HOST_REVIEWS_PATH = "/host/reviews";
-/** 予約に紐づかないOWNER専用の対面通訳。ホームの下位画面で、下端タブは増やさない。 */
+/** 予約に紐づかないOWNER専用の対面通訳。予約の下位画面で、下端タブは増やさない。 */
 export const HOST_TRANSLATE_PATH = "/host/translate";
 export const HOST_PREPARATIONS_PATH = "/host/preparations";
 export const HOST_PREPARATION_REVIEW_PATH = "/host/preparations/review";
@@ -95,15 +97,14 @@ export const HOST_NAV = [
 ] as const;
 
 /**
- * The phone tab bar: a person's ホーム plus the daily provider sections. The desktop sidebar has no ホーム item;
- * メンバー is a row in 設定 and 設定/売上 are opened from the provider menu on phones.
+ * The phone tab bar. The desktop sidebar remains unchanged; 設定/売上 are opened from メニュー on phones.
  */
 export const HOST_DAILY_NAV = [
-  { href: HOST_HOME_PATH, label: "ホーム" },
-  { href: HOST_EXPERIENCES_PATH, label: "体験" },
-  { href: HOST_CALENDAR_PATH, label: "カレンダー" },
   { href: HOST_BOOKINGS_PATH, label: "予約" },
+  { href: HOST_CALENDAR_PATH, label: "カレンダー" },
+  { href: HOST_EXPERIENCES_PATH, label: "体験" },
   { href: HOST_MESSAGES_PATH, label: "メッセージ" },
+  { href: HOST_MENU_PATH, label: "メニュー" },
 ] as const;
 
 /**

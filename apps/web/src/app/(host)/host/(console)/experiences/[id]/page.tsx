@@ -21,11 +21,12 @@ export const metadata: Metadata = { title: "体験の編集" };
 type SearchParams = Record<string, string | string[] | undefined>;
 
 /** http mode until the provider API can read and save pages (#87): the way back and nothing that pretends to work. */
-function EditorUnavailable({ backHref }: { backHref: string }) {
+function EditorUnavailable({ backHref, pageNotice }: { backHref: string; pageNotice?: string }) {
   return (
     <>
       <HostSubHeader backHref={backHref} backLabel="体験" title="体験の編集" />
       <HostPageBody>
+        {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
         <div className="mb-3.5 flex items-center gap-3 md:mb-[18px]">
           <Link href={backHref} aria-label="体験へ戻る" className="grid size-10 shrink-0 place-items-center rounded-full bg-sand hover:bg-line max-md:hidden">
             <HostIcon name="chevronLeft" className="size-[18px]" />
@@ -51,21 +52,22 @@ export default async function HostExperiencePage({ params, searchParams }: { par
     const owner = context?.provider?.memberRole === "OWNER";
     // With Experience host accounts the OWNER consents in 設定 › 受取口座 (ADR 0003 slice 3), not on NIHO.
     return config.hostAccountsEnabled
-      ? <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={hostPayoutSettingsPath(providerId)} paymentConsentLabel="受取口座の同意へ" publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} />
-      : <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={new URL("/connect/experience-payments", config.nihoWebOrigin).href} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} />;
+      ? <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={hostPayoutSettingsPath(providerId)} paymentConsentLabel="受取口座の同意へ" publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} pageNotice={context?.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />
+      : <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={new URL("/connect/experience-payments", config.nihoWebOrigin).href} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} pageNotice={context?.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
   }
   const context = await hostPageContext(query);
   if (!context) return null;
-  const { provider, linkProviderId } = context;
-  if (!provider) return <HostRegisterPrompt title="体験" />;
+  const { provider, linkProviderId, providerNotFound } = context;
+  if (!provider) return <HostRegisterPrompt title="体験" providerNotFound={providerNotFound} />;
   const backHref = withProvider(HOST_EXPERIENCES_PATH, linkProviderId);
   const settingsHref = withProvider(HOST_SETTINGS_PATH, linkProviderId);
   if (providerPagesEnabled()) {
-    return <HostLiveExperienceEditor key={`${provider.id}/${id}`} providerId={provider.id} pageId={id} backHref={backHref} role={provider.memberRole} reviewStatus={provider.reviewStatus ?? null} settingsHref={settingsHref} siteUrl={config.siteUrl} />;
+    return <HostLiveExperienceEditor key={`${provider.id}/${id}`} providerId={provider.id} pageId={id} backHref={backHref} role={provider.memberRole} reviewStatus={provider.reviewStatus ?? null} settingsHref={settingsHref} siteUrl={config.siteUrl} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
   }
   const { editor, host, today, publication } = await loadHostExperienceEditor(provider, id);
   if (editor.status === "missing") notFound();
-  if (editor.status === "unavailable") return <EditorUnavailable backHref={backHref} />;
+  const pageNotice = providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined;
+  if (editor.status === "unavailable") return <EditorUnavailable backHref={backHref} pageNotice={pageNotice} />;
 
   return (
     // Keyed by provider and experience: opening another one starts from its own page.
@@ -80,6 +82,7 @@ export default async function HostExperiencePage({ params, searchParams }: { par
       backHref={backHref}
       settingsHref={settingsHref}
       embedHref={config.embedEnabled ? withProvider(`${experiencePath(editor.experience.id)}/embed`, linkProviderId) : null}
+      pageNotice={pageNotice}
     />
   );
 }
