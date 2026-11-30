@@ -1,3 +1,7 @@
+import type { HostIconName } from "@/components/host/HostIcon";
+import { NOTIFICATION_SETTINGS_TITLE } from "@/host/notifications";
+import type { StandaloneTranslationSettingsLoad } from "@/host/standalone-translation-settings-server";
+import type { StatusLabel } from "@/host/status";
 import { nihoIdentityOutcomeOrNull } from "./niho-identity";
 import { nihoIdOrNull, type HostProviderRole } from "./providers";
 import { HOST_ACCOUNT_PATH, HOST_MEMBERS_PATH, HOST_PROFILE_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostSupportPath, withProvider, withQuery } from "./routes";
@@ -14,6 +18,7 @@ export const HOST_SETTINGS_SECTIONS = [
   "device",
   "account",
   "articles",
+  "translation",
   "all",
 ] as const;
 
@@ -24,12 +29,13 @@ export const HOST_SETTINGS_SECTION_TITLES: Readonly<Record<HostSettingsSection, 
   payout: "受取口座",
   calendar: "カレンダー連携",
   meeting: "集合案内",
-  notifications: "通知",
+  notifications: NOTIFICATION_SETTINGS_TITLE,
   team: "メンバー",
   support: "NIHOサポート",
   device: "この端末",
   account: "あなたのアカウント",
   articles: "記事連携",
+  translation: "同時通訳",
   all: "設定",
 };
 
@@ -44,6 +50,7 @@ const HASH_SECTIONS: Readonly<Record<string, HostSettingsSection>> = {
   "#settings-device": "device",
   "#settings-account": "account",
   "#settings-article-links": "articles",
+  "#settings-advanced": "translation",
 };
 
 export function hostSettingsSectionOrNull(value: unknown): HostSettingsSection | null {
@@ -65,6 +72,8 @@ export interface HostSettingsIndexItem {
   readonly label: string;
   readonly description: string;
   readonly href: string;
+  readonly icon: HostIconName;
+  readonly status?: StatusLabel;
 }
 
 export interface HostSettingsIndexGroup {
@@ -93,14 +102,13 @@ export function hostSettingsForwardPath(query: Readonly<Record<string, unknown>>
 }
 
 /**
- * The overview exposes only destinations the current role already has. It does not turn a visible
- * row into authorization; every destination keeps its existing server-side checks. The signed-in
- * person's own settings (login, this device) are not here: they live at /host/account.
+ * The overview exposes settings for the current provider and role. Every destination keeps its own checks.
  */
 export function hostSettingsIndexGroups(input: {
   providerId: string;
   role: HostProviderRole | null;
   articlesEnabled: boolean;
+  standaloneTranslation?: StandaloneTranslationSettingsLoad | null;
 }): readonly HostSettingsIndexGroup[] {
   const { providerId, role } = input;
   const section = (value: HostSettingsSection) => hostSettingsSectionPath(providerId, value);
@@ -109,19 +117,29 @@ export function hostSettingsIndexGroups(input: {
   const operations: HostSettingsIndexItem[] = [];
 
   if (role === "OWNER" || role === "COHOST" || role === "EDITOR") {
-    listing.push({ label: "プロフィール", description: "体験ページの「ホスト」の欄に出る紹介", href: withProvider(HOST_PROFILE_PATH, providerId) });
+    listing.push({ label: "プロフィール", description: "体験ページの「ホスト」欄に出る紹介と写真", href: withProvider(HOST_PROFILE_PATH, providerId), icon: "providers" });
   }
   if (role === "OWNER") {
-    listing.push({ label: "販売者表示", description: "特定商取引法の表示", href: withProvider(HOST_SELLER_PATH, providerId) });
-    selling.push({ label: "受取口座", description: "売上を受け取る口座", href: section("payout") });
-    operations.push({ label: "メンバー", description: "一緒に運営する人", href: withProvider(HOST_MEMBERS_PATH, providerId) });
+    listing.push({ label: "販売者表示", description: "特定商取引法にもとづく表示", href: withProvider(HOST_SELLER_PATH, providerId), icon: "article" });
+    selling.push({ label: "受取口座", description: "売上を受け取る口座", href: section("payout"), icon: "sales" });
+    operations.push({ label: "メンバー", description: "一緒に運営する人と、その役割・担当", href: withProvider(HOST_MEMBERS_PATH, providerId), icon: "members" });
   }
   // Preserve the former account entry for every provider role; the API checks ownership.
-  selling.push({ label: "NIHOサポート", description: "サポートの利用条件・手数料", href: hostSupportPath("EXPERIENCE_PROVIDER", providerId) });
-  operations.push({ label: "カレンダー連携", description: "Google の予定と空き状況", href: section("calendar") });
+  selling.push({ label: "NIHOサポート", description: "サポートの利用条件・手数料", href: hostSupportPath("EXPERIENCE_PROVIDER", providerId), icon: "messages" });
+  operations.push({ label: "カレンダー連携", description: "Google の予定を空き状況に反映", href: section("calendar"), icon: "calendar" });
   // Every signed-in provider role gets the notification switches; the panel keeps provider-wide ones permissioned.
-  operations.push({ label: "通知の種類", description: "このホストで受け取る通知", href: section("notifications") });
-  if (role === "OWNER" && input.articlesEnabled) operations.push({ label: "記事連携", description: "記事ライターとのつながり", href: section("articles") });
+  operations.push({ label: HOST_SETTINGS_SECTION_TITLES.notifications, description: "予約・メッセージ・レビューの通知", href: section("notifications"), icon: "bell" });
+  if (role === "OWNER" && input.articlesEnabled) operations.push({ label: "記事連携", description: "記事ライターとつながり、このホストの体験を記事で紹介", href: section("articles"), icon: "article" });
+  if (role === "OWNER" && input.standaloneTranslation) {
+    const translation = input.standaloneTranslation;
+    operations.push({
+      label: HOST_SETTINGS_SECTION_TITLES.translation,
+      description: "予約なしで、日英の対面通訳を使う",
+      href: section("translation"),
+      icon: "messages",
+      ...(translation.status === "live" ? { status: translation.enabled ? { label: "オン", tone: "ok" } : { label: "オフ", tone: "draft" } } : {}),
+    });
+  }
 
   return [
     ...(listing.length ? [{ label: "旅行者に見せる" as const, items: listing }] : []),

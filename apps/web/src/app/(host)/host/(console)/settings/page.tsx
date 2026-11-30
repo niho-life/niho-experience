@@ -6,12 +6,13 @@ import { AccountPanel } from "@/components/host/HostAccountPanel";
 import { HostNotificationAddress } from "@/components/host/HostNotificationAddress";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { HostSettingsForm } from "@/components/host/HostSettingsForm";
+import { HostStandaloneTranslateSetting } from "@/components/host/HostStandaloneTranslateSetting";
 import type { HostSettingsSection } from "@/lib/host/settings-navigation";
 import { HostSettingsIndex } from "@/components/host/HostSettingsIndex";
 import { HostSupportSettingsPanel } from "@/components/host/HostSupportSettingsPanel";
 import { HostPayoutAccountPanel } from "@/components/host/HostPayoutAccountPanel";
 import { HostArticleLinksPanel } from "@/components/host/HostArticleLinksPanel";
-import { consoleButtonClass } from "@/components/host/host-ui";
+import { HostIcon } from "@/components/host/HostIcon";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { loadHostCalendar } from "@/host/calendar-server";
 import { hostPageContext, loadHostConsoleData, loadHostPayout, type HostPayoutData } from "@/host/data";
@@ -19,6 +20,7 @@ import { hostPayoutLoadOf, PAYOUT_CONSENT_OUTCOMES, payoutConsentOutcomeOrNull, 
 import { loadExperiencePayout } from "@/host/payout-account-server";
 import { NOTIFICATION_ADDRESS_TEXT, previewNotificationAddress } from "@/host/notification-address";
 import { loadNotificationAddress } from "@/host/notification-address-server";
+import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYPES_LABEL } from "@/host/notifications";
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
@@ -38,6 +40,20 @@ function connectStep(value: string | string[] | undefined): "return" | "refresh"
   return value === "return" || value === "refresh" ? value : null;
 }
 
+function SettingsDetailHeading({ providerId, title }: { providerId: string; title: string }) {
+  return (
+    <>
+      <nav aria-label="パンくずリスト" className="mb-1">
+        <ol className="flex items-center gap-2 text-sm">
+          <li><Link href={withProvider(HOST_SETTINGS_PATH, providerId)} className="inline-flex min-h-8 items-center font-bold text-moss underline underline-offset-4">設定</Link></li>
+          <li aria-current="page" className="flex items-center gap-2 text-ink-soft"><HostIcon name="chevronRight" className="size-3" />{title}</li>
+        </ol>
+      </nav>
+      <PageHead title={title} />
+    </>
+  );
+}
+
 /**
  * 設定 for a product operator (#194, docs/product-operators.md): no provider settings, only where this site's emails go
  * (the OTA bookings of their products come to them) and the account. Only while this site emails hosts.
@@ -47,15 +63,15 @@ async function OperatorSettings({ providerId, session }: { providerId: string; s
   return (
     <HostPageBody>
       <PageHead title="設定" />
-      <FieldSection id="settings-notification" title="通知">
-        <FieldRow label="宛先" labelId="settings-notification-to">
+      <FieldSection id="settings-notification" title={NOTIFICATION_SETTINGS_TITLE}>
+        <FieldRow label={NOTIFICATION_EMAIL_LABEL} labelId="settings-notification-to">
           {load.status === "live" ? (
             <HostNotificationAddress providerId={providerId} initial={load.address} labelId="settings-notification-to" />
           ) : (
             <p role="alert" className="flex min-h-10 items-center text-danger">{NOTIFICATION_ADDRESS_TEXT.loadFailed}</p>
           )}
         </FieldRow>
-        <FieldRow label="届く通知" labelId="settings-notification-items">
+        <FieldRow label={NOTIFICATION_TYPES_LABEL} labelId="settings-notification-items">
           <p className="flex min-h-10 items-center text-ink-soft">担当の体験の、予約サイトでの新しい予約・取消・日時変更が届きます。</p>
         </FieldRow>
       </FieldSection>
@@ -101,17 +117,18 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const connect = providerNotFound ? null : connectStep(query.connect);
   const payoutOutcome = providerNotFound ? null : payoutConsentOutcomeOrNull(query.payout);
   const section = connect || payoutOutcome ? "payout" : hostSettingsSectionOrNull(query.section);
+  const missingNotice = providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できる設定を表示しています。</p> : null;
+  const standaloneTranslation = (!section || section === "translation") && provider.memberRole === "OWNER" && translateRoomsEnabled()
+    ? await loadStandaloneTranslationSetting(provider)
+    : null;
   if (!section) {
-    const standaloneTranslation = provider.memberRole === "OWNER" && translateRoomsEnabled()
-      ? await loadStandaloneTranslationSetting(provider)
-      : null;
     return (
       <HostPageBody>
         <PageHead title="設定" />
         <p className="-mt-1.5 mb-3.5 text-ink-soft md:mb-[18px]">
-          このホストの設定です。あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="font-bold text-moss underline underline-offset-4">アカウント</Link>」にあります。
+          <strong>{provider.displayName}</strong>・このホストのメンバー全員に共通です
         </p>
-        {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できる設定を表示しています。</p> : null}
+        {missingNotice}
         <HostSettingsIndex
           key={provider.id}
           providerId={provider.id}
@@ -119,6 +136,25 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
           articlesEnabled={config.hostArticleLinksEnabled || config.nihoWriterEnabled}
           standaloneTranslation={standaloneTranslation}
         />
+        <p className="mt-6 border-t border-line pt-4 text-sm text-ink-soft">
+          通知の届け先やこの端末など、あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="inline-flex min-h-6 items-center font-bold text-moss underline underline-offset-4">アカウント</Link>」にあります。
+        </p>
+      </HostPageBody>
+    );
+  }
+  if (section === "translation") {
+    if (!standaloneTranslation) redirect(withProvider(HOST_SETTINGS_PATH, provider.id));
+    return (
+      <HostPageBody>
+        <SettingsDetailHeading providerId={provider.id} title={HOST_SETTINGS_SECTION_TITLES.translation} />
+        {missingNotice}
+        <div id="settings-advanced" className="rounded-xl border border-line p-4">
+          {standaloneTranslation.status === "live" ? (
+            <HostStandaloneTranslateSetting key={provider.id} providerId={provider.id} initialEnabled={standaloneTranslation.enabled} />
+          ) : (
+            <p role="alert" className="text-sm text-danger">同時通訳の設定を読み込めませんでした。時間をおいて、もう一度お試しください。</p>
+          )}
+        </div>
       </HostPageBody>
     );
   }
@@ -148,11 +184,9 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
 
   return (
     <HostPageBody>
-      <PageHead title={HOST_SETTINGS_SECTION_TITLES[section]}>
-        {section !== "all" ? <Link href={withProvider(HOST_SETTINGS_PATH, provider.id)} className={consoleButtonClass("secondary")}>設定へ戻る</Link> : null}
-      </PageHead>
+      {section === "all" ? <PageHead title="設定" /> : <SettingsDetailHeading providerId={provider.id} title={HOST_SETTINGS_SECTION_TITLES[section]} />}
       {/* A confirmed departure starts from that provider and section's saved values. */}
-      {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できる設定を表示しています。</p> : null}
+      {missingNotice}
       <HostSettingsForm
         key={`${provider.id}/${section}`}
         section={section}
@@ -165,6 +199,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
         liveCalendar={liveCalendar}
         preview={isHostMock()}
         notificationAddress={notificationAddress}
+        notificationPushAvailable={config.hostPwaEnabled && config.hostPushEnabled}
         payoutPanel={payoutPanel}
         account={accountContent}
       />

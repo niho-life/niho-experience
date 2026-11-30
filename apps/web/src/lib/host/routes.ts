@@ -60,7 +60,7 @@ export function hostProductMediaPath(providerId: string, productId: string, asse
 export const HOST_EXPERIENCES_PATH = "/host/experiences";
 export const HOST_CALENDAR_PATH = "/host/calendar";
 export const HOST_BOOKINGS_PATH = "/host/bookings";
-/** Phone-only top-level menu. The desktop sidebar keeps its existing sections. */
+/** Menu reached from the phone tab bar and available by direct link on desktop. */
 export const HOST_MENU_PATH = "/host/menu";
 /** この回 (#107): one session's guests and attendance, a screen under 予約. */
 export const HOST_BOOKING_SESSION_PATH = "/host/bookings/session";
@@ -80,24 +80,28 @@ export const HOST_SELLER_PATH = "/host/seller";
 export const HOST_PROFILE_PATH = "/host/profile";
 /** メッセージ (#106): owner/cohost console section. */
 export const HOST_MESSAGES_PATH = "/host/messages";
-/** レビュー (#108): an OWNER screen reached from メニュー. */
+/** レビュー (#108): an OWNER screen reached from the desktop sidebar or phone menu. */
 export const HOST_REVIEWS_PATH = "/host/reviews";
+/** The traveler site has its own root layout. Use a plain link to load it. */
+export const HOST_TRAVELER_SITE_PATH = "/experiences";
+export const HOST_CONTACT_HREF = `mailto:info@niho.life?subject=${encodeURIComponent("NIHO Travel ホスト")}`;
 /** 予約に紐づかないOWNER専用の対面通訳。予約の下位画面で、下端タブは増やさない。 */
 export const HOST_TRANSLATE_PATH = "/host/translate";
 export const HOST_PREPARATIONS_PATH = "/host/preparations";
 export const HOST_PREPARATION_REVIEW_PATH = "/host/preparations/review";
 
 export const HOST_NAV = [
-  { href: HOST_EXPERIENCES_PATH, label: "体験" },
-  { href: HOST_CALENDAR_PATH, label: "カレンダー" },
   { href: HOST_BOOKINGS_PATH, label: "予約" },
+  { href: HOST_CALENDAR_PATH, label: "カレンダー" },
+  { href: HOST_EXPERIENCES_PATH, label: "体験" },
   { href: HOST_MESSAGES_PATH, label: "メッセージ" },
   { href: HOST_SALES_PATH, label: "売上" },
+  { href: HOST_REVIEWS_PATH, label: "レビュー" },
   { href: HOST_SETTINGS_PATH, label: "設定" },
 ] as const;
 
 /**
- * The phone tab bar. The desktop sidebar remains unchanged; 設定/売上 are opened from メニュー on phones.
+ * The phone tab bar. 設定/売上/レビュー are opened from メニュー on phones.
  */
 export const HOST_DAILY_NAV = [
   { href: HOST_BOOKINGS_PATH, label: "予約" },

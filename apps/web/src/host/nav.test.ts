@@ -13,16 +13,16 @@ describe("host navigation", () => {
     }
   });
   it("keeps permissioned desktop sections and the five owner phone tabs", () => {
-    expect(HOST_NAV.map((item) => item.label)).toEqual(["体験", "カレンダー", "予約", "メッセージ", "売上", "設定"]);
+    expect(HOST_NAV.map((item) => item.label)).toEqual(["予約", "カレンダー", "体験", "メッセージ", "売上", "レビュー", "設定"]);
     expect(hostDailyNavForChoice({ kind: "MEMBER", id: "provider-a", displayName: "Synthetic seller", memberRole: "OWNER" }).map((item) => item.label)).toEqual(["予約", "カレンダー", "体験", "メッセージ", "メニュー"]);
   });
 
   it("shows the desktop sidebar by role, with messages only for OWNER and COHOST", () => {
     const hrefs = (role: "OWNER" | "EDITOR" | "COHOST" | "VIEWER" | null) => hostNavForRole(role).map((item) => item.href);
-    expect(hrefs("OWNER")).toEqual(["/host/experiences", "/host/calendar", "/host/bookings", "/host/messages", "/host/sales", "/host/settings"]);
-    expect(hrefs("EDITOR")).toEqual(["/host/experiences", "/host/calendar", "/host/settings"]);
-    expect(hrefs("COHOST")).toEqual(["/host/experiences", "/host/calendar", "/host/bookings", "/host/messages", "/host/settings"]);
-    expect(hrefs("VIEWER")).toEqual(["/host/experiences", "/host/calendar", "/host/bookings", "/host/settings"]);
+    expect(hrefs("OWNER")).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/messages", "/host/sales", "/host/reviews", "/host/settings"]);
+    expect(hrefs("EDITOR")).toEqual(["/host/calendar", "/host/experiences", "/host/settings"]);
+    expect(hrefs("COHOST")).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/messages", "/host/settings"]);
+    expect(hrefs("VIEWER")).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/settings"]);
     expect(hrefs(null)).toEqual(hrefs("VIEWER"));
     const member = (memberRole: "OWNER" | "EDITOR" | "COHOST") => ({ kind: "MEMBER", id: "provider-a", displayName: "Synthetic seller", memberRole }) as const;
     expect(hostNavForChoice(member("OWNER")).map((item) => item.label)).not.toContain("ホーム");
@@ -34,8 +34,8 @@ describe("host navigation", () => {
     expect(hostDailyNavForChoice({ kind: "MEMBER", id: "provider-a", displayName: "Synthetic seller", memberRole: "VIEWER" }).map((item) => item.href)).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/menu"]);
   });
 
-  it("never gives an operator メンバー, even when the server lists it", () => {
-    const operator = { kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null, screens: ["/host/calendar", "/host/members", "/host/messages", "/host/settings"] } as const;
+  it("never gives an operator メンバー or レビュー, even when the server lists them", () => {
+    const operator = { kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null, screens: ["/host/calendar", "/host/members", "/host/messages", "/host/reviews", "/host/settings"] } as const;
     expect(hostNavForChoice(operator).map((item) => item.href)).toEqual(["/host/calendar", "/host/settings"]);
     expect(hostDailyNavForChoice(operator).map((item) => item.href)).toEqual(["/host/calendar", "/host/menu"]);
   });
@@ -57,7 +57,7 @@ describe("host navigation", () => {
     const operator = { kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null } as const;
     expect(hostNavForChoice({ ...operator, screens: ["/host/calendar", "/host/settings"] }).map((item) => item.href)).toEqual(["/host/calendar", "/host/settings"]);
     // 予約 for the OTA bookings of their products (#194 PR B), in the menu's order.
-    expect(hostNavForChoice({ ...operator, screens: ["/host/calendar", "/host/bookings", "/host/settings"] }).map((item) => item.href)).toEqual(["/host/calendar", "/host/bookings", "/host/settings"]);
+    expect(hostNavForChoice({ ...operator, screens: ["/host/calendar", "/host/bookings", "/host/settings"] }).map((item) => item.href)).toEqual(["/host/bookings", "/host/calendar", "/host/settings"]);
     // Never a provider screen it was not given, and カレンダー always.
     expect(hostNavForChoice({ ...operator, screens: ["/host/settings"] }).map((item) => item.href)).toEqual(["/host/calendar", "/host/settings"]);
     expect(hostDailyNavForChoice({ ...operator, screens: ["/host/calendar", "/host/bookings", "/host/settings"] }).map((item) => item.href)).toEqual(["/host/bookings", "/host/calendar", "/host/menu"]);
@@ -89,8 +89,8 @@ describe("host navigation", () => {
     expect(selected("/host/bookings/session?providerId=sample-provider-kitchen&date=2026-10-22&start=18%3A00")).toEqual(["予約"]);
     expect(selected("/host/messages")).toEqual(["メッセージ"]);
     expect(selected("/host/messages/?providerId=sample-provider-kitchen&thread=th-3012")).toEqual(["メッセージ"]);
-    // Reviews keep メニュー selected on desktop; interpretation stays under 予約 without a desktop item.
-    expect(selected("/host/reviews?providerId=sample-provider-kitchen&experience=community-dinner#review-rv-5020")).toEqual([]);
+    // Reviews have a desktop item and belong to メニュー on phones.
+    expect(selected("/host/reviews?providerId=sample-provider-kitchen&experience=community-dinner#review-rv-5020")).toEqual(["レビュー"]);
     expect(isHostNavActive("/host/reviews?providerId=sample-provider-kitchen", "/host/menu")).toBe(true);
     expect(isHostNavActive("/host/menu?providerId=sample-provider-kitchen", "/host/menu")).toBe(true);
     expect(selected("/host/translate?providerId=sample-provider-kitchen")).toEqual([]);

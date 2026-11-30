@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
   // This screen is opt-in now. Enable the owner's setting explicitly before testing the room flow.
   await page.goto("/host/auth/mock-login");
   await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
-  await page.goto(`/host/settings?providerId=${PROVIDER}`);
+  await page.goto(`/host/settings?providerId=${PROVIDER}&section=translation`);
   const toggle = page.getByRole("switch", { name: "予約なしで同時通訳を使う" });
   await expect(toggle).toBeVisible();
   if (!(await toggle.isChecked())) {

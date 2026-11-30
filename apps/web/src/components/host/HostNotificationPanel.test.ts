@@ -20,25 +20,24 @@ const render = (role: "OWNER" | "EDITOR", address: HostNotificationAddressView |
     .replace(/<!-- -->/g, "");
 };
 
-describe("設定 › 通知 › 宛先", () => {
+describe("設定 › 通知設定 › 通知の届け先", () => {
   it("keeps NIHO's read-only address while this site sends no host email", () => {
     const html = render("OWNER", null);
     expect(html).toContain("kitchen@example.com");
     expect(html).toContain("宛先の変更は準備中です");
-    expect(html).not.toContain("宛先を変える");
-    // Anyone but the owner: one line, as before.
-    expect(render("EDITOR", null)).not.toContain("宛先");
+    expect(render("EDITOR", null)).not.toContain("kitchen@example.com");
   });
 
   it("points everyone to their account for the address, the switches staying the owner's", () => {
     const owner = render("OWNER", live());
-    expect(owner).toContain("宛先は、あなたのアカウントで変えられます。");
+    for (const label of ["通知設定", "通知の種類", "通知の届け先", "通知メールの宛先", "この端末のプッシュ通知"]) expect(owner).toContain(label);
+    expect(owner.indexOf("通知の種類")).toBeLessThan(owner.indexOf("通知の届け先"));
     expect(owner).toContain('href="/host/account?providerId=provider-a"');
-    expect(owner).toContain("アカウント設定");
+    expect(owner).toContain("アカウントで変える");
     for (const gone of ["login@example.test", "宛先を変える", "kitchen@example.com", "宛先の変更は準備中です"]) expect(owner).not.toContain(gone);
     expect(owner).toContain("新しい予約・申込");
     const editor = render("EDITOR", live({ effective: "desk@example.test", source: "chosen" }));
-    expect(editor).toContain("宛先は、あなたのアカウントで変えられます。");
+    expect(editor).toContain("アカウントで変える");
     expect(editor).not.toContain("desk@example.test");
     expect(editor).not.toContain("ログインのメールに戻す");
     // The owner's switches stay out of reach.
