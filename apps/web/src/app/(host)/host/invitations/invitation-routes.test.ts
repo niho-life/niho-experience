@@ -105,7 +105,8 @@ describe("product operator invitation HTTP boundary", () => {
     expect(response.headers.get("set-cookie")).toMatch(/Max-Age=0/);
   });
 
-  it("creates an email-less host session and product grant together when a fresh NIHO identity accepts", async () => {
+  it("uses the invitation's freshly verified identity despite an older session, then creates its account and grant together", async () => {
+    mocks.session = { accessToken: "old-account-access-token", accessTokenExpiresAt: Date.now() + 3600_000 };
     const prepared = await prepare(request(`/host/invitations/${ID}/prepare`, { token: TOKEN }), context);
     const invitation = prepared.cookies.get("__Secure-niho_operator_invitation")?.value;
     const identity = new CookieSealer(["synthetic-invitation-secret-0123456789abcdef"], "product-operator-identity").seal({

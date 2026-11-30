@@ -25,15 +25,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (!invitationId) return noStoreJson({ error: "not_found" }, 404);
   const prepared = decodeOperatorInvitationCookie(request.cookies.get(OPERATOR_INVITATION_COOKIE)?.value);
   if (!prepared || prepared.invitationId !== invitationId) return noStoreJson({ error: "invalid_invitation_session" }, 403);
-  const session = await readHostSession();
   const repository = productOperatorRepository();
   if (!repository) return noStoreJson({ error: "unavailable" }, 503);
 
-  if (!session || !accessTokenUsable(session, Date.now())) {
-    const pending = decodeOperatorInvitationIdentityCookie(request.cookies.get(OPERATOR_INVITATION_IDENTITY_COOKIE)?.value);
-    if (!pending || pending.invitationId !== invitationId || !config.hostAccountsEnabled || !config.hostNihoLoginEnabled) {
-      return noStoreJson({ error: "unauthenticated" }, 401);
-    }
+  // A just-verified identity for this invitation wins over an older host session left in the browser after account switch.
+  const pending = decodeOperatorInvitationIdentityCookie(request.cookies.get(OPERATOR_INVITATION_IDENTITY_COOKIE)?.value);
+  if (pending?.invitationId === invitationId && config.hostAccountsEnabled && config.hostNihoLoginEnabled) {
     const accounts = hostAccounts();
     if (!accounts) return noStoreJson({ error: "unavailable" }, 503);
     try {
@@ -56,6 +53,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
   }
 
+  const session = await readHostSession();
+  if (!session || !accessTokenUsable(session, Date.now())) return noStoreJson({ error: "unauthenticated" }, 401);
   const identity = await loadHostProviders();
   if (identity.status !== "ok") return noStoreJson({ error: identity.status === "error" ? "identity_unavailable" : "unauthenticated" }, identity.status === "error" ? 503 : 401);
   const actorId = identity.actorId;
