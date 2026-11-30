@@ -248,11 +248,11 @@ test("体験 links each experience's average to its reviews; レビュー is a s
   // Six published reviews: the site shows the average, and nothing waits to be published.
   await expect(page.getByRole("list", { name: "レビューの要約" })).toHaveCount(0);
   if (isDesktop(testInfo.project.name)) {
-    // The summary on the right of the title; メニュー remains phone-only.
+    // The summary sits to the right of the title; desktop keeps the selected menu item visible.
     const titleBox = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
     const summaryBox = (await summary.boundingBox())!;
     expect(summaryBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
-    await expect(menu(page).getByRole("link", { name: "メニュー" })).toHaveCount(0);
+    await expect(menu(page).getByRole("link", { name: "メニュー" })).toHaveAttribute("aria-current", "page");
   } else {
     // "‹ メニュー" instead of the top-level header, and no bottom tabs.
     await expect(menu(page)).toHaveCount(0);
