@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { cache, type ReactNode } from "react";
+import { cache } from "react";
+import { SellerContactDetails } from "@/components/SellerContactDetails";
 import { config } from "@/lib/config";
 import { cancellationSummary, scheduleDescription } from "@/lib/experience/site-card-model";
 import { getSitePublicExperience } from "@/lib/experience/site-publications";
@@ -34,51 +35,37 @@ export async function SiteSellerInformationPage({ slug, locale }: { slug: string
   const hasPaidOffer = offers.some(({ pricing }) => pricing.adultPriceYen > 0 || (pricing.child?.priceYen ?? 0) > 0);
   const experiencePath = `/experiences/${encodeURIComponent(publication.slug)}`;
   const experienceHref = ja ? `/ja${experiencePath}` : experiencePath;
-  const contactDetails: [string, ReactNode][] = [
-    [ja ? "販売事業者" : "Seller", seller.sellerDisplayName],
-    [ja ? "運営責任者" : "Responsible person", seller.representativeName],
-    [ja ? "所在地" : "Address", seller.publicAddress],
-    [ja ? "電話番号" : "Phone", seller.publicPhone],
-    [ja ? "メールアドレス" : "Email", <a key="email" className="underline" href={`mailto:${seller.publicEmail}`}>{seller.publicEmail}</a>],
-  ];
 
   return <div className="container-page py-10 sm:py-14">
-    <nav aria-label={ja ? "パンくずリスト" : "Breadcrumb"} className="text-sm text-muted">
-      <Link className="font-bold text-ink hover:underline" href={experienceHref}>
+    <nav aria-label={ja ? "パンくずリスト" : "Breadcrumb"} className="text-meta text-muted">
+      <Link className="text-action-sm text-ink hover:underline" href={experienceHref}>
         {ja ? publication.japanese!.title : publication.publicTitle}
       </Link>
       <span aria-hidden> / </span><span aria-current="page">{title}</span>
     </nav>
     <div className="mt-6 max-w-3xl">
-      <h1 className="text-3xl sm:text-4xl">{title}</h1>
+      <h1 className="text-title">{title}</h1>
       {config.japaneseSiteEnabled && publication.japanese ? (
-        <Link href={`${ja ? "" : "/ja"}${experiencePath}/seller`} hrefLang={ja ? "en" : "ja"} className="mt-3 inline-block text-sm text-muted underline underline-offset-2">
+        <Link href={`${ja ? "" : "/ja"}${experiencePath}/seller`} hrefLang={ja ? "en" : "ja"} className="mt-3 inline-block text-action-sm text-muted underline underline-offset-2">
           {ja ? "English" : "日本語"}
         </Link>
       ) : null}
       <section className="mt-8 rounded-[var(--radius-card)] border border-line bg-white p-5 sm:p-7">
-        <h2 className="text-2xl">{ja ? "販売者と連絡先" : "Seller and contact details"}</h2>
-        <dl className="mt-4 divide-y divide-line">
-          {contactDetails.map(([label, value]) => value != null && (
-            <div key={label} className="grid gap-1 py-3 sm:grid-cols-[180px_1fr]">
-              <dt className="font-bold text-ink-soft">{label}</dt>
-              <dd className="whitespace-pre-line break-words">{value}</dd>
-            </div>
-          ))}
-        </dl>
+        <h2 className="text-section">{ja ? "販売者と連絡先" : "Seller and contact details"}</h2>
+        <SellerContactDetails seller={seller} locale={locale} />
       </section>
       <section className="mt-6 rounded-[var(--radius-card)] border border-line bg-white p-5 sm:p-7">
-        <h2 className="text-2xl">{ja ? "この体験の予約条件" : "Booking terms for this experience"}</h2>
+        <h2 className="text-section">{ja ? "この体験の予約条件" : "Booking terms for this experience"}</h2>
         {offers.length ? <>
-          <dl className="mt-4 grid gap-3 text-sm">
+          <dl className="mt-4 grid gap-3 text-meta">
             <div>
-              <dt className="font-bold text-ink-soft">{ja ? "お支払い方法・時期" : "Payment method and timing"}</dt>
+              <dt className="text-label text-ink">{ja ? "お支払い方法・時期" : "Payment method and timing"}</dt>
               <dd>{hasPaidOffer
                 ? ja ? "有料の予約は、予約時にStripe Checkoutでカード決済します。" : "For paid bookings, pay by card through Stripe Checkout when you book."
                 : ja ? "お支払いは不要です。" : "No payment is required."}</dd>
             </div>
             <div>
-              <dt className="font-bold text-ink-soft">{ja ? "提供時期" : "When the experience takes place"}</dt>
+              <dt className="text-label text-ink">{ja ? "提供時期" : "When the experience takes place"}</dt>
               <dd>{ja ? "予約時に選択した日時に開催します。" : "The experience takes place on the date and at the time you select when booking."}</dd>
             </div>
           </dl>
@@ -86,10 +73,10 @@ export async function SiteSellerInformationPage({ slug, locale }: { slug: string
             {offers.map((offer) => {
               const { adultPriceYen, child } = offer.pricing;
               return <li key={offer.id} className="py-4 last:pb-0">
-                <h3 className="font-extrabold">{ja ? publication.japanese!.title : offer.name}</h3>
-                <dl className="mt-2 grid gap-3 text-sm sm:grid-cols-2">
+                <h3 className="text-heading">{ja ? publication.japanese!.title : offer.name}</h3>
+                <dl className="mt-2 grid gap-3 text-meta sm:grid-cols-2">
                   <div>
-                    <dt className="font-bold text-ink-soft">{ja ? "料金（税込）" : "Price (tax included)"}</dt>
+                    <dt className="text-label text-ink">{ja ? "料金（税込）" : "Price (tax included)"}</dt>
                     <dd>{ja ? `大人1名 ${formatYen(adultPriceYen, locale)}` : `${formatYen(adultPriceYen, locale)} per adult`}</dd>
                     {child ? <dd>{ja
                       ? `子ども1名（${child.minAge}〜${child.maxAge}歳） ${formatYen(child.priceYen, locale)}${child.adultRequired ? "（大人同伴）" : ""}`
@@ -99,11 +86,11 @@ export async function SiteSellerInformationPage({ slug, locale }: { slug: string
                     ) : null}
                   </div>
                   <div>
-                    <dt className="font-bold text-ink-soft">{ja ? "通常の開催日時・所要時間" : "Usual schedule and duration"}</dt>
+                    <dt className="text-label text-ink">{ja ? "通常の開催日時・所要時間" : "Usual schedule and duration"}</dt>
                     <dd>{scheduleDescription(offer, locale)} · {formatDuration(offer.durationMinutes, locale)}</dd>
                   </div>
                   <div className="sm:col-span-2">
-                    <dt className="font-bold text-ink-soft">{ja ? "キャンセル・返金" : "Cancellation and refunds"}</dt>
+                    <dt className="text-label text-ink">{ja ? "キャンセル・返金" : "Cancellation and refunds"}</dt>
                     <dd>{cancellationSummary(offer, locale)}</dd>
                   </div>
                 </dl>
@@ -111,7 +98,7 @@ export async function SiteSellerInformationPage({ slug, locale }: { slug: string
             })}
           </ul>
         </> : (
-          <p className="mt-4">{ja
+          <p className="mt-4 text-body">{ja
             ? `現在、オンライン予約は受け付けていません。掲載の基本料金は${formatYen(publication.unitAmount, locale)}です。`
             : `Online booking is not currently available. The published base price is ${formatYen(publication.unitAmount, locale)}.`}</p>
         )}

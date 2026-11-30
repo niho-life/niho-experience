@@ -3,8 +3,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   boundary: vi.fn(),
   mutationAllowed: vi.fn(),
-  repository: { getForOwner: vi.fn(), save: vi.fn(), withdraw: vi.fn() },
-  config: { hostAgentSalesEnabled: false, hostStandardOnboardingEnabled: false, hostAccountsEnabled: false },
+  repository: { getForOwner: vi.fn(), save: vi.fn(), listBookingSlugsForProvider: vi.fn() },
+  publicExperience: vi.fn(),
+  config: { apiMode: "http", experiencePublicationsEnabled: true, japaneseSiteEnabled: true, hostAgentSalesEnabled: false, hostStandardOnboardingEnabled: false, hostAccountsEnabled: false },
 }));
 
 vi.mock("server-only", () => ({}));
@@ -17,8 +18,10 @@ vi.mock("./publication-host-boundary", () => ({
   publicationHostMutationAllowed: mocks.mutationAllowed,
 }));
 vi.mock("./store-server", () => ({ providerSellerDisclosureRepository: () => mocks.repository }));
+vi.mock("./site-publications", () => ({ getSitePublicExperience: mocks.publicExperience }));
 
-import { deleteSellerDisclosure, getSellerDisclosure, putSellerDisclosure } from "./seller-disclosure-http";
+import * as route from "@/app/(host)/host/api/seller/route";
+import { getSellerDisclosure, putSellerDisclosure } from "./seller-disclosure-http";
 
 const actor = { providerId: "provider-private", actorId: "user-private" };
 const native = {
@@ -45,7 +48,8 @@ describe("host seller disclosure HTTP boundary", () => {
     mocks.mutationAllowed.mockReturnValue(true);
     mocks.repository.getForOwner.mockResolvedValue({ sellerDisplayName: "Synthetic Legal Seller", disclosure: null });
     mocks.repository.save.mockResolvedValue(state);
-    mocks.repository.withdraw.mockResolvedValue({ ...state, version: 2, method: "WITHDRAWN", publicAddress: null, publicPhone: null, publicEmail: null, withdrawnAtUtc: "2026-11-05T01:00:00.000Z" });
+    mocks.repository.listBookingSlugsForProvider.mockResolvedValue([]);
+    mocks.publicExperience.mockReset();
   });
 
   it("returns only the public-input owner DTO with private no-store headers", async () => {
@@ -69,8 +73,6 @@ describe("host seller disclosure HTTP boundary", () => {
     expect(mocks.repository.getForOwner).toHaveBeenLastCalledWith(actor, { agentSales: true });
     expect((await putSellerDisclosure(request("PUT", { commandId, expectedVersion: null, disclosure: native }))).status).toBe(200);
     expect(mocks.repository.save).toHaveBeenLastCalledWith(actor, { commandId, expectedVersion: null, disclosure: native }, { agentSales: true });
-    expect((await deleteSellerDisclosure(request("DELETE", { commandId, expectedVersion: 1 }))).status).toBe(200);
-    expect(mocks.repository.withdraw).toHaveBeenLastCalledWith(actor, { commandId, expectedVersion: 1 }, { agentSales: true });
   });
 
   it("lets a host with no seller profile save its disclosure when it is about to register its own Stripe account (3c-1), with agent sales off", async () => {
@@ -87,10 +89,14 @@ describe("host seller disclosure HTTP boundary", () => {
     const commandId = "11111111-1111-4111-8111-111111111111";
     const response = await putSellerDisclosure(request("PUT", { commandId, expectedVersion: null, disclosure: native }));
     expect(response.status).toBe(200);
+    expect((await response.json()).disclosure.consentVersion).toBe("seller-public-disclosure-v1");
     expect(mocks.repository.save).toHaveBeenCalledWith(actor, { commandId, expectedVersion: null, disclosure: native });
 
     const rejected = await putSellerDisclosure(request("PUT", { commandId, expectedVersion: null, disclosure: native, providerId: "provider-private" }));
     expect(rejected.status).toBe(400);
+    for (const disclosure of [{ ...native, accepted: false }, { ...native, consentVersion: "older-consent" }]) {
+      expect((await putSellerDisclosure(request("PUT", { commandId, expectedVersion: null, disclosure }))).status).toBe(400);
+    }
     expect(mocks.repository.save).toHaveBeenCalledTimes(1);
   });
 
@@ -108,13 +114,26 @@ describe("host seller disclosure HTTP boundary", () => {
     expect((await read.json()).seller.disclosure.method).toBe("EXTERNAL");
   });
 
-  it("requires same-origin writes and passes withdrawal through current OWNER resolution", async () => {
-    mocks.mutationAllowed.mockReturnValueOnce(false);
-    expect((await deleteSellerDisclosure(request("DELETE", { commandId: "22222222-2222-4222-8222-222222222222", expectedVersion: 1 }))).status).toBe(403);
-    mocks.mutationAllowed.mockReturnValue(true);
+  it("allows only GET and PUT and requires same-origin writes", async () => {
+    expect(Object.keys(route).sort()).toEqual(["GET", "PUT"]);
     const commandId = "22222222-2222-4222-8222-222222222222";
-    expect((await deleteSellerDisclosure(request("DELETE", { commandId, expectedVersion: 1 }))).status).toBe(200);
-    expect(mocks.repository.withdraw).toHaveBeenCalledWith(actor, { commandId, expectedVersion: 1 });
+    mocks.mutationAllowed.mockReturnValueOnce(false);
+    expect((await putSellerDisclosure(request("PUT", { commandId, expectedVersion: 1, disclosure: native }))).status).toBe(403);
+    expect(mocks.repository.save).not.toHaveBeenCalled();
+  });
+
+  it("links only to a public seller page for the selected host and falls back to the Japanese path", async () => {
+    mocks.repository.getForOwner.mockResolvedValue({ sellerDisplayName: native.sellerDisplayName, disclosure: state });
+    mocks.repository.listBookingSlugsForProvider.mockResolvedValue(["empty-page", "japanese-page"]);
+    mocks.publicExperience.mockImplementation(async (slug, locale) => slug === "empty-page"
+      ? { kind: "published", item: { sellerDisclosure: null } }
+      : locale === "en" ? { kind: "reserved" } : { kind: "published", item: { sellerDisclosure: state } });
+
+    const response = await getSellerDisclosure(request("GET"));
+    expect(mocks.repository.listBookingSlugsForProvider).toHaveBeenCalledWith(actor.providerId);
+    expect((await response.json()).publishedHref).toBe("/ja/experiences/japanese-page/seller");
+    mocks.repository.listBookingSlugsForProvider.mockResolvedValue(["empty-page"]);
+    expect(await (await getSellerDisclosure(request("GET"))).json()).not.toHaveProperty("publishedHref");
   });
 
   it("does not call the Store after the current OWNER boundary fails", async () => {

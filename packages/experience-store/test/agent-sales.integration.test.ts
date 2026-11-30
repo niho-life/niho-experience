@@ -399,7 +399,6 @@ describe("agent sales and the rest of the store", { skip }, () => {
          VALUES ($1,NULL,'X',$2,'acct_SyntheticSeller001',$3)`, [PROVIDER, `sel_${"c".repeat(32)}`, NAME]);
       const body = (name: string) => ({ method: "NATIVE" as const, sellerKind: "PERSON" as const, sellerDisplayName: name, representativeName: null, publicAddress: "東京都", publicPhone: "+81 3 0000 0000", publicEmail: "seller@example.test", consentVersion: "seller-public-disclosure-v1", accepted: true as const });
       await assert.rejects(disclosures.save(owner, { commandId: randomUUID(), expectedVersion: saved.version, disclosure: body("別名") }), StoreConflictError);
-      await assert.rejects(disclosures.withdraw(owner, { commandId: randomUUID(), expectedVersion: saved.version }), StoreConflictError);
     });
   });
 });
@@ -520,24 +519,23 @@ describe("the public seller disclosure of a host with no seller profile", { skip
       const publicSeller = await disclosures.getPublicBySlug(draft.slug);
       assert.deepEqual([publicSeller?.method, publicSeller?.sellerDisplayName, publicSeller?.publicEmail], ["NATIVE", NAME, "seller@example.test"]);
 
-      // While the agent product takes bookings: another name and a withdrawal are refused; other fields are free.
+      // While the agent product takes bookings, the name is fixed and other fields are free.
       const current = (await disclosures.getForOwner(owner, { agentSales: true }));
       assert.equal(current.nameEditable, false);
       await assert.rejects(saveDisclosure(pool, owner, "別名", current.disclosure!.version), StoreConflictError);
-      await assert.rejects(disclosures.withdraw(owner, { commandId: randomUUID(), expectedVersion: current.disclosure!.version }, { agentSales: true }), StoreConflictError);
       const sameName = await disclosures.save(owner, {
         commandId: randomUUID(), expectedVersion: current.disclosure!.version,
         disclosure: { method: "NATIVE", sellerKind: "PERSON", sellerDisplayName: NAME, representativeName: null, publicAddress: "東京都 合成区 9-9-9", publicPhone: "+81 3 1111 1111", publicEmail: "seller@example.test", consentVersion: "seller-public-disclosure-v1", accepted: true },
       }, { agentSales: true });
       assert.equal(sameName.publicAddress, "東京都 合成区 9-9-9");
 
-      // The consent's withdrawal removes the public page; so does stopping and then withdrawing.
+      // Revoking agent-sales consent removes the public page. After stopping, the owner can rename the seller.
       await agent.revokeConsent(owner);
       assert.equal(await disclosures.getPublicBySlug(draft.slug), null);
       const state = await publications.getState(owner, draft.id);
       await publications.stopBooking(owner, draft.id, state!.version);
-      const stopped = await disclosures.withdraw(owner, { commandId: randomUUID(), expectedVersion: sameName.version }, { agentSales: true });
-      assert.equal(stopped.method, "WITHDRAWN");
+      assert.equal((await disclosures.getForOwner(owner, { agentSales: true })).nameEditable, true);
+      assert.equal((await saveDisclosure(pool, owner, "別名", sameName.version)).sellerDisplayName, "別名");
     });
   });
 });

@@ -3,6 +3,8 @@ import {
   StoreAccessDeniedError,
   StoreConflictError,
   StoreValidationError,
+  type HostActor,
+  type ProviderSellerDisclosureRepository,
   type SellerDisclosureInput,
   type SellerDisclosureOptions,
 } from "@niho-experience/experience-store";
@@ -11,10 +13,10 @@ import { noStoreJson } from "@/lib/host/server";
 import { ResponseBodyTooLarge, readBoundedJson } from "@/lib/read-bounded-json";
 import { publicationHostBoundary, publicationHostMutationAllowed } from "./publication-host-boundary";
 import { requestedProviderId } from "./provider-context";
-
-const INVALID_INPUT = { code: "INVALID_INPUT", status: 400 } as const;
+import { getSitePublicExperience } from "./site-publications";
 import { providerSellerDisclosureRepository } from "./store-server";
 
+const INVALID_INPUT = { code: "INVALID_INPUT", status: 400 } as const;
 export const SELLER_DISCLOSURE_CONSENT_VERSION = "seller-public-disclosure-v1";
 const BODY_LIMIT = 16 * 1024;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -65,12 +67,31 @@ async function prepared(operation: "READ" | "OWNER", providerId: string | null) 
   return repository ? { ok: true as const, actor: boundary.value.actor, repository, options: (options.agentSales ? [options] : []) as readonly [SellerDisclosureOptions] | readonly [] } : { ok: false as const, response: error("UNAVAILABLE", 503) };
 }
 
+async function publishedSellerHref(repository: ProviderSellerDisclosureRepository, actor: HostActor): Promise<string | null> {
+  if (config.apiMode !== "http" || !config.experiencePublicationsEnabled) return null;
+  const slugs = await repository.listBookingSlugsForProvider(actor.providerId);
+  for (const slug of slugs) {
+    const path = `/experiences/${encodeURIComponent(slug)}/seller`;
+    const english = await getSitePublicExperience(slug, "en");
+    if (english?.kind === "published" && english.item.sellerDisclosure?.method === "NATIVE") return path;
+    if (config.japaneseSiteEnabled && english?.kind !== "published") {
+      const japanese = await getSitePublicExperience(slug, "ja");
+      if (japanese?.kind === "published" && japanese.item.sellerDisclosure?.method === "NATIVE") return `/ja${path}`;
+    }
+  }
+  return null;
+}
+
 export async function getSellerDisclosure(request: Request): Promise<Response> {
   const requested = requestedProviderId(request, INVALID_INPUT); if (!requested.ok) return requested.response;
   const context = await prepared("READ", requested.providerId);
   if (!context.ok) return context.response;
   try {
-    return noStoreJson({ seller: await context.repository.getForOwner(context.actor, ...context.options), consentVersion: SELLER_DISCLOSURE_CONSENT_VERSION });
+    const seller = await context.repository.getForOwner(context.actor, ...context.options);
+    const publishedHref = seller.disclosure?.method === "NATIVE"
+      ? await publishedSellerHref(context.repository, context.actor).catch(() => null)
+      : null;
+    return noStoreJson({ seller, consentVersion: SELLER_DISCLOSURE_CONSENT_VERSION, ...(publishedHref ? { publishedHref } : {}) });
   } catch (caught) { return storeError(caught); }
 }
 
@@ -89,21 +110,5 @@ export async function putSellerDisclosure(request: Request): Promise<Response> {
   try {
     const saved = await context.repository.save(context.actor, { commandId: body.commandId, expectedVersion: body.expectedVersion as number | null, disclosure }, ...context.options);
     return noStoreJson({ disclosure: saved });
-  } catch (caught) { return storeError(caught); }
-}
-
-export async function deleteSellerDisclosure(request: Request): Promise<Response> {
-  if (!publicationHostMutationAllowed(request)) return error("FORBIDDEN", 403);
-  const requested = requestedProviderId(request, INVALID_INPUT); if (!requested.ok) return requested.response;
-  const body = await bodyOf(request);
-  if (body instanceof Response) return body;
-  if (!exactKeys(body, ["commandId", "expectedVersion"])) return error("INVALID_INPUT", 400);
-  if (typeof body.commandId !== "string" || !UUID_V4.test(body.commandId)) return error("INVALID_INPUT", 400);
-  if (!Number.isSafeInteger(body.expectedVersion) || Number(body.expectedVersion) < 1) return error("INVALID_INPUT", 400);
-  const context = await prepared("OWNER", requested.providerId);
-  if (!context.ok) return context.response;
-  try {
-    const withdrawn = await context.repository.withdraw(context.actor, { commandId: body.commandId, expectedVersion: Number(body.expectedVersion) }, ...context.options);
-    return noStoreJson({ disclosure: withdrawn });
   } catch (caught) { return storeError(caught); }
 }
