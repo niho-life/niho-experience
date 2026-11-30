@@ -56,7 +56,7 @@ test("providers empty still reaches a normal Spot from menu and PC account; 320/
   if (testInfo.project.name === "host-desktop") {
     const accountMenu = page.locator("summary:visible", { hasText: "のアカウント" });
     await accountMenu.click();
-    await expect(page.getByRole("link", { name: "NIHO アカウントを管理", exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account");
     await accountMenu.click();
   }
   await page.getByRole("link", { name: "NIHOサポート設定" }).click();
