@@ -316,7 +316,7 @@ test("通知メール: a new address waits for the link sent to it; the sheet ca
   await expect(panel).toContainText("メールアドレスの形を確かめてください。");
   await expect(field).toBeFocused();
   // 閉じる goes back to the button.
-  await panel.getByRole("button", { name: "閉じる" }).click();
+  await page.getByRole("dialog", { name: "通知メール" }).getByRole("button", { name: "閉じる", exact: true }).last().click();
   await expect(panel.getByRole("button", { name: "通知メールを変更" })).toBeFocused();
 
   await panel.getByRole("button", { name: "通知メールを変更" }).click();
