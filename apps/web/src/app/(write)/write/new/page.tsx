@@ -8,7 +8,7 @@ import { privateGuideArticle } from "@/lib/write/server";
 export const metadata: Metadata = { title: "新しい記事" };
 export default async function WriteNewPage({ searchParams }: { readonly searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const query = writeExperienceQuery(await searchParams);
-  if (!query.ok) return <main id="main" className="mx-auto max-w-3xl px-4 py-12"><h1 className="text-2xl">新しい記事</h1><p className="mt-4">URL の体験指定が正しくありません。記事は作成されていません。</p></main>;
+  if (!query.ok) return <main id="main" className="mx-auto max-w-3xl px-4 py-12"><h1 className="text-title">新しい記事</h1><p className="mt-4">URL の体験指定が正しくありません。記事は作成されていません。</p></main>;
   const experience = query.experience;
   const returnPath = experience ? `/write/new?experience=${encodeURIComponent(experience)}` : "/write/new";
   const access = await loadWritePageAccess(returnPath);

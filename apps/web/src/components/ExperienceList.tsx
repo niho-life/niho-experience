@@ -155,7 +155,7 @@ export function ExperienceList({
   const party = guests === null ? "" : locale === "ja" ? `（${guests}名）` : ` for ${guests} guest${guests === 1 ? "" : "s"}`;
   let status: ReactNode = null;
   if (cards.length) {
-    const count = <b className="font-extrabold text-ink">{locale === "ja" ? `${visible.length}件` : pluralize(visible.length, "experience")}</b>;
+    const count = <b className="text-ink text-label">{locale === "ja" ? `${visible.length}件` : pluralize(visible.length, "experience")}</b>;
     if (chosenLabel && !failed && !ready) status = locale === "ja" ? `${chosenLabel}の開催を確認しています…` : `Checking which experiences run on ${chosenLabel}…`;
     else if (chosenLabel && !failed) status = locale === "ja" ? <>{chosenLabel}：{count}{party}</> : <>{count} on {chosenLabel}{party}</>;
     else status = <>{count}{party}</>;
@@ -163,10 +163,10 @@ export function ExperienceList({
 
   const headingRow = (
     <div className="container-page flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pt-[22px]">
-      <h1 className="text-[1.25rem] leading-snug sm:text-[1.5rem]">{heading}</h1>
-      <p className="text-[0.9375rem] text-ink-soft">
+      <h1 className="text-title">{heading}</h1>
+      <p className="text-muted text-meta">
         <span role="status">{status}</span>
-        {note && cards.length ? <small className="ml-1.5 text-[0.8125rem] text-muted">· {note}</small> : null}
+        {note && cards.length ? <small className="ml-1.5 text-muted text-meta">· {note}</small> : null}
       </p>
     </div>
   );
@@ -188,7 +188,7 @@ export function ExperienceList({
       {headingRow}
       {failed ? (
         <div className="container-page mt-4">
-          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-sand p-4 text-ink-soft">
+          <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-sand p-4 text-muted">
             <HandIcon name="cal" className="size-6 text-moss" />
             {/* A width to wrap at: on a phone the button drops below instead of squeezing the sentence into a few characters a line. */}
             <p role="status" className="min-w-[14rem] flex-1">{locale === "en" ? "Dates couldn't be checked. Showing experiences for your group." : copy.text("catalogue.availabilityWarning")}</p>
@@ -221,8 +221,8 @@ export function ExperienceList({
           </>
         ) : (
           <div className="rounded-[var(--radius-card)] border border-dashed border-line-strong bg-sand px-6 py-12 text-center">
-            <h2 className="text-2xl">{chosenLabel ? (locale === "ja" ? `${chosenLabel}${party}に開催する体験はありません` : `Nothing on ${chosenLabel}${party}`) : (locale === "ja" ? `${guests}名で参加できる体験はありません` : `No experiences for ${guests} guests`)}</h2>
-            <p className="mx-auto mt-3 max-w-md text-ink-soft">{copy.text(chosenLabel ? "catalogue.noDayMatch" : "catalogue.noGroupMatch")}</p>
+            <h2 className="text-section">{chosenLabel ? (locale === "ja" ? `${chosenLabel}${party}に開催する体験はありません` : `Nothing on ${chosenLabel}${party}`) : (locale === "ja" ? `${guests}名で参加できる体験はありません` : `No experiences for ${guests} guests`)}</h2>
+            <p className="mx-auto mt-3 max-w-md text-muted">{copy.text(chosenLabel ? "catalogue.noDayMatch" : "catalogue.noGroupMatch")}</p>
             <div className="mt-6 flex justify-center">
               {chosenLabel ? (
                 <button type="button" className={buttonClass("primary")} onClick={() => chooseDate(null)}>

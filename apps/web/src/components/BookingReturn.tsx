@@ -28,10 +28,10 @@ export function BookingReturn({ type, showReview, freeBooking = false, locale = 
 
   return (
     <div className="container-page max-w-2xl py-12">
-      <p className="hand text-[1.75rem]">{eyebrow}</p>
-      <h1 className="mt-1 text-3xl">{heading}</h1>
-      <p className="mt-3 text-ink-soft">{lead}</p>
-      <h2 className="mt-9 font-sans text-sm font-extrabold tracking-[0.04em] text-muted uppercase">What happens next</h2>
+      <p className="hand">{eyebrow}</p>
+      <h1 className="mt-1 text-title">{heading}</h1>
+      <p className="mt-3 text-muted">{lead}</p>
+      <h2 className="mt-9 font-sans text-muted uppercase text-section">What happens next</h2>
       <ol className="mt-4">
         {steps.map((step, index) => (
           <li key={step.title} className="relative flex gap-4 pb-6 last:pb-0">
@@ -40,13 +40,13 @@ export function BookingReturn({ type, showReview, freeBooking = false, locale = 
               <HandIcon name={step.icon} className="size-6 text-moss" />
             </span>
             <div className="min-w-0 pt-1">
-              <b className="block font-extrabold">{step.title}</b>
-              <span className="block text-[0.9375rem] text-ink-soft">{step.text}</span>
+              <b className="block text-label">{step.title}</b>
+              <span className="block text-muted text-meta">{step.text}</span>
             </div>
           </li>
         ))}
       </ol>
-      <p className="mt-8 text-sm text-muted">This page can&apos;t show your booking status. The email you get from us does.</p>
+      <p className="mt-8 text-muted text-meta">This page can&apos;t show your booking status. The email you get from us does.</p>
       <div className="mt-6 flex flex-wrap gap-3">
         <ButtonLink href="/help">Didn&apos;t get the email?</ButtonLink>
         <ButtonLink href="/experiences" variant="secondary">Browse experiences</ButtonLink>
@@ -72,10 +72,10 @@ function BookingReturnJa({ type, showReview, freeBooking, backTo }: { type: Book
   ];
   return (
     <div className="container-page max-w-2xl py-12" lang="ja">
-      <p className="hand text-[1.75rem]">{eyebrow}</p>
-      <h1 className="mt-1 text-3xl">{heading}</h1>
-      <p className="mt-3 text-ink-soft">{lead}</p>
-      <h2 className="mt-9 font-sans text-sm font-extrabold tracking-[0.04em] text-muted">このあとの流れ</h2>
+      <p className="hand">{eyebrow}</p>
+      <h1 className="mt-1 text-title">{heading}</h1>
+      <p className="mt-3 text-muted">{lead}</p>
+      <h2 className="mt-9 font-sans text-muted text-section">このあとの流れ</h2>
       <ol className="mt-4">
         {steps.map((step, index) => (
           <li key={step.title} className="relative flex gap-4 pb-6 last:pb-0">
@@ -84,13 +84,13 @@ function BookingReturnJa({ type, showReview, freeBooking, backTo }: { type: Book
               <HandIcon name={step.icon} className="size-6 text-moss" />
             </span>
             <div className="min-w-0 pt-1">
-              <b className="block font-extrabold">{step.title}</b>
-              <span className="block text-[0.9375rem] text-ink-soft">{step.text}</span>
+              <b className="block text-label">{step.title}</b>
+              <span className="block text-muted text-meta">{step.text}</span>
             </div>
           </li>
         ))}
       </ol>
-      <p className="mt-8 text-sm text-muted">このページには、ご予約の状況は表示されません。状況は、お送りするメールでご確認ください。</p>
+      <p className="mt-8 text-muted text-meta">このページには、ご予約の状況は表示されません。状況は、お送りするメールでご確認ください。</p>
       <div className="mt-6 flex flex-wrap gap-3">
         <ButtonLink href="/ja/help">メールが届かないとき</ButtonLink>
         <ButtonLink href="/ja/experiences" variant="secondary">体験を探す</ButtonLink>

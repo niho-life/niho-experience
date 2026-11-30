@@ -31,7 +31,7 @@ export function YouTubeVideo({ video, poster, title }: { video: PublicVideo; pos
           </button>
         )}
       </div>
-      <p className="mt-2 text-sm text-ink-soft">Watch: {video.caption}</p>
+      <p className="mt-2 text-muted text-meta">Watch: {video.caption}</p>
     </section>
   );
 }

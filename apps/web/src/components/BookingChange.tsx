@@ -152,9 +152,9 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en", transp
         {alert}
         <fieldset className="rounded-2xl border border-line p-4">
           <legend className="sr-only">{ja ? "新しい日付" : "New date"}</legend>
-          <h3 ref={heading} tabIndex={-1} className="font-bold outline-none">{ja ? "新しい日付を選んでください" : "Choose a new date"}</h3>
+          <h3 ref={heading} tabIndex={-1} className="outline-none text-heading">{ja ? "新しい日付を選んでください" : "Choose a new date"}</h3>
           {options.length === 0 ? (
-            <p className="mt-2 text-[0.9375rem] text-ink-soft">{ja ? "今は、ほかに空きのある日付がありません。" : "No other dates are open right now."}</p>
+            <p className="mt-2 text-muted text-meta">{ja ? "今は、ほかに空きのある日付がありません。" : "No other dates are open right now."}</p>
           ) : (
             <ul className="mt-3 space-y-2">
               {options.map((option) => (
@@ -162,8 +162,8 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en", transp
                   <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3 has-[:checked]:border-ink">
                     <input type="radio" name={`change-${publicBookingId}`} value={option.date} checked={selected === option.date} onChange={() => { if (selected !== option.date) commandId.current = null; setSelected(option.date); }} className="mt-1" />
                     <span className="min-w-0 [overflow-wrap:anywhere]">
-                      <span className="block font-bold">{when(option.startAtUtc)}</span>
-                      <span className="block text-[0.875rem] text-ink-soft">
+                      <span className="block text-body">{when(option.startAtUtc)}</span>
+                      <span className="block text-muted text-meta">
                         {ja ? `残り${option.seatsLeft}席・${when(option.newDeadlineUtc)}まで無料キャンセル` : `${option.seatsLeft} ${option.seatsLeft === 1 ? "place" : "places"} left · Free cancellation until ${when(option.newDeadlineUtc)}`}
                       </span>
                     </span>
@@ -186,9 +186,9 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en", transp
     <div className="mt-4">
       {alert}
       <div className="rounded-2xl border border-line p-4">
-        <h3 ref={heading} tabIndex={-1} className="font-bold outline-none">{ja ? "この日付に変更しますか？" : "Change to this date?"}</h3>
+        <h3 ref={heading} tabIndex={-1} className="outline-none text-heading">{ja ? "この日付に変更しますか？" : "Change to this date?"}</h3>
         {choice && fromStartUtc ? (
-          <p className="mt-2 text-[0.9375rem] [overflow-wrap:anywhere]">
+          <p className="mt-2 [overflow-wrap:anywhere] text-meta">
             {ja
               ? `ご予約を${when(fromStartUtc)}から${when(choice.startAtUtc)}に変更します。料金は変わりません。${when(choice.newDeadlineUtc)}まで無料でキャンセルできます。`
               : `Your booking moves from ${when(fromStartUtc)} to ${when(choice.startAtUtc)}. The price doesn't change. You can cancel for free until ${when(choice.newDeadlineUtc)}.`}

@@ -2,13 +2,13 @@ import type { ReactNode } from "react";
 import { AnalyticsPrivacyControl } from "./AnalyticsPrivacyControl";
 import { LocalizedLink as Link } from "./LocalizedLink";
 
-const LINK = "font-bold text-moss underline underline-offset-4";
+const LINK = "text-moss underline underline-offset-4 text-body";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section aria-labelledby={id} className="py-6">
-      <h2 id={id} className="text-2xl">{title}</h2>
-      <div className="mt-2 space-y-3 text-ink-soft">{children}</div>
+      <h2 id={id} className="text-section">{title}</h2>
+      <div className="mt-2 space-y-3 text-muted">{children}</div>
     </section>
   );
 }
@@ -27,8 +27,8 @@ export function PrivacyNotice({ policyUrl, analytics = false, inquiry = false, t
   return (
     <div className="container-page max-w-2xl py-10 sm:py-16">
       <p className="eyebrow">How we handle your details</p>
-      <h1 className="mt-2 text-4xl sm:text-5xl">Privacy</h1>
-      <p className="mt-4 text-ink-soft">This page is about bookings you make, and questions you send to a host, on this site, and about bookings made through our partner sites.</p>
+      <h1 className="mt-2 text-display">Privacy</h1>
+      <p className="mt-4 text-muted">This page is about bookings you make, and questions you send to a host, on this site, and about bookings made through our partner sites.</p>
       <div className="mt-8 divide-y divide-line">
         <Section id="privacy-keep" title="What we keep">
           <p>

@@ -93,11 +93,11 @@ describe.each([["en"], ["ja"]] as const)("the detail page in %s: the same sectio
 
   it("keeps From handwritten in English and makes the Japanese price label a normal label", async () => {
     const jaHtml = await render("ja");
-    expect(jaHtml).toContain('<p class="text-xs font-bold text-ink-soft">料金</p>');
+    expect(jaHtml).toContain('<p class="text-muted text-caption">料金</p>');
     expect(jaHtml).not.toContain('<p class="eyebrow">料金</p>');
     const enHtml = await render("en");
     expect(enHtml).toContain('<p class="eyebrow">From</p>');
-    expect(enHtml).toContain('<h2 id="experience-date-picker-title" class="font-sans text-xl font-extrabold">Choose a date and party size</h2>');
+    expect(enHtml).toContain('<h2 id="experience-date-picker-title" class="font-sans text-section">Choose a date and party size</h2>');
   });
 
   it("leaves out the category and the area when the product has none", async () => {

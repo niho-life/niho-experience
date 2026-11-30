@@ -224,7 +224,7 @@ describe("site publication booking seller terms", () => {
       siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: false, layout: "embed",
     }));
     expect(html).toContain("data-embed-root");
-    expect(html).toContain('<p role="status" class="rounded-2xl bg-sand p-5 text-ink-soft">Online booking is temporarily unavailable for this experience.</p>');
-    expect(renderToStaticMarkup(createElement(EmbedBookingUnavailable, { siteOrigin: "https://experience.example.test" }))).toContain('<p role="status" class="rounded-2xl bg-sand p-5 text-ink-soft">Online booking is temporarily unavailable for this experience.</p>');
+    expect(html).toContain('<p role="status" class="rounded-2xl bg-sand p-5 text-muted">Online booking is temporarily unavailable for this experience.</p>');
+    expect(renderToStaticMarkup(createElement(EmbedBookingUnavailable, { siteOrigin: "https://experience.example.test" }))).toContain('<p role="status" class="rounded-2xl bg-sand p-5 text-muted">Online booking is temporarily unavailable for this experience.</p>');
   });
 });

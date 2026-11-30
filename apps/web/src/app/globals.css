@@ -83,6 +83,21 @@
   --shadow-card: 0 1px 2px rgb(28 28 26 / 0.04), 0 10px 30px rgb(28 28 26 / 0.08);
 }
 
+/* 言語ごとの太さを各要素で解決する。inline にしないと Tailwind が :root の値で固定する。 */
+@theme inline {
+  --text-display--font-weight: var(--weight-display);
+  --text-title--font-weight: var(--weight-title);
+  --text-section--font-weight: var(--weight-section);
+  --text-heading--font-weight: var(--weight-heading);
+  --text-body--font-weight: var(--weight-body);
+  --text-label--font-weight: var(--weight-label);
+  --text-action--font-weight: var(--weight-action);
+  --text-action-sm--font-weight: var(--weight-action-sm);
+  --text-meta--font-weight: var(--weight-meta);
+  --text-nav--font-weight: var(--weight-nav);
+  --text-caption--font-weight: var(--weight-caption);
+}
+
 /*
  * #670、2026-11-26 オーナー決定。英字は Nunito、日本語はヒラギノ角ゴシック。
  * #797、日本語の本文は W3、操作とラベルは W4、見出しは W6。体験詳細の題は W5（#765）。
@@ -310,6 +325,7 @@ html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {
   /* Hand-written accent (Caveat). */
   .hand {
     font-family: var(--font-hand);
+    font-size: var(--hand-accent-size);
     font-weight: var(--weight-hand);
     color: var(--color-moss);
     letter-spacing: 0;

@@ -19,18 +19,18 @@ export type PreviewCatalog = "synthetic" | "pilot";
  */
 export function PreviewNote({ catalog, locale = "en" }: { catalog: PreviewCatalog; locale?: SiteLocale }) {
   return (
-    <p role="note" className="border-t border-line py-3 text-xs leading-snug text-muted">
+    <p role="note" className="border-t border-line py-3 text-muted text-caption">
       {locale === "ja" ? (catalog === "pilot" ? (
-        <><strong className="font-extrabold text-ink-soft">プレビュー</strong> · 日程と料金は確認用です。残席は実際の在庫ではありません · 予約できません</>
+        <><strong className="text-muted text-label">プレビュー</strong> · 日程と料金は確認用です。残席は実際の在庫ではありません · 予約できません</>
       ) : (
-        <><strong className="font-extrabold text-ink-soft">サンプルデータのプレビュー</strong> · ホスト・日程・料金は仮のものです · 予約できません</>
+        <><strong className="text-muted text-label">サンプルデータのプレビュー</strong> · ホスト・日程・料金は仮のものです · 予約できません</>
       )) : catalog === "pilot" ? (
         <>
-          <strong className="font-extrabold text-ink-soft">Preview</strong> · schedules and prices are for review; availability is simulated · no real bookings
+          <strong className="text-muted text-label">Preview</strong> · schedules and prices are for review; availability is simulated · no real bookings
         </>
       ) : (
         <>
-          <strong className="font-extrabold text-ink-soft">Preview with sample data</strong> · hosts, dates and prices are invented · nothing can be booked
+          <strong className="text-muted text-label">Preview with sample data</strong> · hosts, dates and prices are invented · nothing can be booked
         </>
       )}{" "}
       <span className="whitespace-nowrap">
@@ -55,13 +55,13 @@ export function SiteHeader({
         <BrandWordmark size="header" />
       </LocalizedLink>
       <nav aria-label={copy.text("chrome.main")} className="ml-auto">
-        <ul className="flex items-center gap-0.5 text-[0.9375rem] font-bold md:gap-1">
+        <ul className="flex items-center gap-0.5 md:gap-1 text-meta">
           {navigation.header.map((entry) => <li key={entry.href} className={entry.mobile ? undefined : "max-md:hidden"}>
             <NavLink href={entry.href} className={item}>{entry.short ? <><span className="lg:hidden">{entry.short}</span><span className="max-lg:hidden">{entry.label}</span></>
               : entry.mobile ? exploreLabel || entry.label : entry.label}</NavLink>
           </li>)}
           <li className={signedIn ? "max-lg:hidden" : "max-md:hidden"}>
-            <NavLink href={navigation.headerHost.href} prefetch={signedIn ? false : undefined} className={signedIn ? `${item} flex items-center gap-1.5` : `${item} text-sm font-normal text-ink-soft`}>
+            <NavLink href={navigation.headerHost.href} prefetch={signedIn ? false : undefined} className={signedIn ? `${item} flex items-center gap-1.5` : `${item} text-muted text-meta`}>
               {signedIn ? <span aria-hidden className="grid size-7 place-items-center rounded-full bg-leaf-pale"><HandIcon name="house" className="size-4 text-moss" /></span> : null}
               {hostLabel || navigation.headerHost.label}
             </NavLink>
@@ -69,7 +69,7 @@ export function SiteHeader({
         </ul>
       </nav>
       <div className="max-[374px]:hidden">
-        {languageSwitch ?? <p className="shrink-0 rounded-full border border-line-strong px-2.5 py-1 text-[0.8125rem] font-extrabold whitespace-nowrap"><span aria-hidden>{copy.text("chrome.localeCurrency")}</span><span className="sr-only">{copy.text("chrome.localeCurrencyLabel")}</span></p>}
+        {languageSwitch ?? <p className="shrink-0 rounded-full border border-line-strong px-2.5 py-1 whitespace-nowrap text-caption"><span aria-hidden>{copy.text("chrome.localeCurrency")}</span><span className="sr-only">{copy.text("chrome.localeCurrencyLabel")}</span></p>}
       </div>
       <SiteMenu navigation={navigation.mobile} language={menuLanguage} />
     </div>
@@ -96,20 +96,20 @@ export function SiteFooter({
           <LocalizedLink href="/" lang="en" className="inline-flex items-center">
             <BrandWordmark size="footer" />
           </LocalizedLink>
-          <p className="mt-2 text-sm text-ink-soft">{description ?? text.description}</p>
-          <p className="mt-2 text-sm text-muted">{text.operator}</p>
+          <p className="mt-2 text-muted text-meta">{description ?? text.description}</p>
+          <p className="mt-2 text-muted text-meta">{text.operator}</p>
           <RubberStamp className="mt-3 size-16 rotate-[10deg] text-moss" />
         </div>
         <nav aria-label={copy.text("chrome.footerNavigation")} className={`grid grid-cols-2 gap-x-5 gap-y-6 ${groups.length === 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
           {groups.map((group) => <section key={group.label}>
-            <h2 className="font-sans text-sm font-bold">{group.label}</h2>
-            <ul className="mt-3 grid gap-2 text-sm font-normal text-ink-soft">
+            <h2 className="font-sans text-section">{group.label}</h2>
+            <ul className="mt-3 grid gap-2 text-muted text-meta">
               {group.links.map((link) => <li key={link.href}><LocalizedLink href={link.href} className="hover:underline">{link.label}</LocalizedLink></li>)}
             </ul>
           </section>)}
         </nav>
       </div>
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line py-4 text-sm text-ink-soft">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line py-4 text-muted text-meta">
         <p className="mr-auto">{copyright || "© NIHO kamakura"}</p>
         <LocalizedLink href={privacy.href} className="hover:underline">{privacy.label}</LocalizedLink>
         {language}

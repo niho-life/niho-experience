@@ -15,12 +15,12 @@ export function PeopleBand({ featured, people, facesLimit }: { featured: PublicP
         <Photo image={{ url: featured.photo.src, alt: featured.photo.altJa }} alt={featured.photo.altJa} sizes="(min-width: 768px) 256px, 70vw" aspect="aspect-[4/5]" rounded="rounded-[18px]" />
       </Link>
       <div>
-        <span className="hand text-[1.5rem] text-moss">neighbors</span>
-        <h2 id="people-band" className="text-[1.75rem] leading-snug sm:text-[2.25rem]">街の人</h2>
-        <p className="mt-3 text-[1.25rem] font-extrabold">{featured.name}</p>
-        <p className="text-ink-soft">{featured.roleJa}・{featured.areaJa}</p>
-        {featured.quoteJa ? <p className="mt-4 text-[1.1875rem] leading-snug">「{featured.quoteJa}」</p> : null}
-        {featured.introJa ? <p className="mt-3 line-clamp-3 max-w-[40rem] text-ink-soft">{featured.introJa}</p> : null}
+        <span className="hand text-moss">neighbors</span>
+        <h2 id="people-band" className="text-section">街の人</h2>
+        <p className="mt-3 text-section">{featured.name}</p>
+        <p className="text-muted">{featured.roleJa}・{featured.areaJa}</p>
+        {featured.quoteJa ? <p className="mt-4 text-heading">「{featured.quoteJa}」</p> : null}
+        {featured.introJa ? <p className="mt-3 line-clamp-3 max-w-[40rem] text-muted">{featured.introJa}</p> : null}
         <div className="mt-5"><Link href={`/ja/people/${featured.slug}`} className={buttonClass("primary", "max-sm:w-full")}>この人に会いにいく</Link></div>
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <ul className="flex flex-wrap gap-2" aria-label="街の人">
@@ -30,7 +30,7 @@ export function PeopleBand({ featured, people, facesLimit }: { featured: PublicP
               </Link>
             </li>)}
           </ul>
-          <Link href="/ja/people" className="font-extrabold underline underline-offset-4">街の人 {people.length}人</Link>
+          <Link href="/ja/people" className="underline underline-offset-4 text-action">街の人 {people.length}人</Link>
         </div>
       </div>
     </div>

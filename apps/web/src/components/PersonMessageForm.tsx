@@ -156,15 +156,15 @@ export function PersonMessageForm({ slug, name }: { slug: string; name: string }
         <div className="px-5 pt-2.5 pb-6 sm:px-7 sm:pt-6">
           <div aria-hidden className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong sm:hidden" />
           <div className="flex items-center gap-3">
-            <h2 id={headingId} className="min-w-0 text-[1.5rem] leading-tight">{sentTo ? `${name}さんに送りました` : `${name}さんにメッセージ`}</h2>
+            <h2 id={headingId} className="min-w-0 text-section">{sentTo ? `${name}さんに送りました` : `${name}さんにメッセージ`}</h2>
             <button type="button" onClick={close} aria-label="閉じる" className="-mr-2 ml-auto grid size-11 shrink-0 place-items-center rounded-full hover:bg-sand">
               <HandIcon name="cross" className="size-6" />
             </button>
           </div>
           {sentTo ? (
             <div role="status" className="mt-5">
-              <p>返事は <b className="break-all font-extrabold">{sentTo}</b> に届きます。</p>
-              <p className="mt-2 text-sm text-ink-soft">見当たらないときは、迷惑メールのフォルダーもご確認ください。</p>
+              <p>返事は <b className="break-all text-label">{sentTo}</b> に届きます。</p>
+              <p className="mt-2 text-muted text-meta">見当たらないときは、迷惑メールのフォルダーもご確認ください。</p>
               <button ref={doneButton} type="button" onClick={close} className={buttonClass("primary", "mt-6 w-full")}>閉じる</button>
             </div>
           ) : (
@@ -183,7 +183,7 @@ export function PersonMessageForm({ slug, name }: { slug: string; name: string }
                 <input id={FIELD_IDS.guestName} name="guestName" required autoComplete="name" maxLength={PERSON_MESSAGE_LIMITS.nameMaxLength} value={guestName} onChange={(event) => setGuestName(event.target.value)} aria-invalid={problem?.field === "guestName" || undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
               </label>
               <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
-                メールアドレス <small className="font-bold text-muted">（返信はこのアドレスに届きます）</small>
+                メールアドレス <small className="text-muted text-meta">（返信はこのアドレスに届きます）</small>
                 <input id={FIELD_IDS.guestEmail} name="guestEmail" required type="email" inputMode="email" autoComplete="email" maxLength={PERSON_MESSAGE_LIMITS.emailMaxLength} value={guestEmail} onChange={(event) => setGuestEmail(event.target.value)} aria-invalid={problem?.field === "guestEmail" || undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
               </label>
               <button type="submit" disabled={sending || waitSeconds > 0} aria-busy={sending || undefined} className={buttonClass("primary", "mt-5 w-full")}>

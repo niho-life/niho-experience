@@ -30,7 +30,7 @@ describe("booking return copy (#638)", () => {
       for (const [type, freeBooking] of [["instant", false], ["instant", true], ["managed-request", false], ["approval", false], [null, false]] as const) {
         const copy = bookingReturnCopy(type, freeBooking, locale);
         const html = renderToStaticMarkup(createElement(BookingReturn, { type, freeBooking, showReview: false, locale }));
-        expect(html).toContain(`<h1 class="mt-1 text-3xl">${copy.heading}</h1>`);
+        expect(html).toContain(`<h1 class="mt-1 text-title">${copy.heading}</h1>`);
         expect(html).toContain(copy.lead);
       }
     }

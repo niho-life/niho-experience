@@ -44,19 +44,19 @@ export function BookingSummaryHeader({ item, locale, area = null, people = [] }:
     : [["Send your request", "No card details are needed yet."], ["NIHO reviews it", "We reply by email within 24 hours."], ["Pay once the date is set", "By card, from the link in that email."]];
   return (
     <div className="mb-6">
-      <Link href={`${ja ? "/ja" : ""}/experiences/${encodeURIComponent(publication.slug)}`} className="inline-flex min-h-11 items-center gap-1 text-sm font-extrabold text-ink-soft hover:text-ink"><HandIcon name="back" className="size-5" />{ja ? "体験のページへ" : "Back to the experience"}</Link>
+      <Link href={`${ja ? "/ja" : ""}/experiences/${encodeURIComponent(publication.slug)}`} className="inline-flex min-h-11 items-center gap-1 text-muted hover:text-ink text-action-sm"><HandIcon name="back" className="size-5" />{ja ? "体験のページへ" : "Back to the experience"}</Link>
       <div className="mt-2 flex items-center gap-4 rounded-2xl border border-line p-3">
         {cover ? <Photo image={cover} alt="" aspect="" rounded="rounded-xl" className="size-20 shrink-0 sm:size-24" sizes="96px" /> : null}
         <div className="min-w-0">
-          <p className="font-extrabold [overflow-wrap:anywhere]">{title}</p>
-          {withLine ? <p className="text-[0.8125rem] font-bold text-moss">{withLine}</p> : null}
-          {facts.length ? <p className="mt-0.5 text-[0.8125rem] text-ink-soft">{facts.join(ja ? "・" : " · ")}</p> : null}
+          <p className="[overflow-wrap:anywhere] text-body">{title}</p>
+          {withLine ? <p className="text-moss text-caption">{withLine}</p> : null}
+          {facts.length ? <p className="mt-0.5 text-muted text-caption">{facts.join(ja ? "・" : " · ")}</p> : null}
         </div>
       </div>
       {request ? (
         <ol aria-label={ja ? "申込みの流れ" : "How a request works"} className="mt-4 grid gap-2.5 sm:grid-cols-3">
           {steps.map(([head, text], index) => (
-            <li key={head} className="flex gap-3 rounded-xl bg-sand/70 p-3"><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-leaf font-extrabold">{index + 1}</span><div><b className="block text-[0.9375rem]">{head}</b><span className="text-[0.8125rem] text-ink-soft">{text}</span></div></li>
+            <li key={head} className="flex gap-3 rounded-xl bg-sand/70 p-3"><span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-full bg-leaf text-label">{index + 1}</span><div><b className="block text-label">{head}</b><span className="text-muted text-caption">{text}</span></div></li>
           ))}
         </ol>
       ) : null}

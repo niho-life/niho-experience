@@ -31,14 +31,14 @@ export function GuideTeasers({ guides, level = 3, draftSlugs = [], columns = "on
             </p>
           ) : null}
           {variant === "detail" ? <p className="eyebrow mb-2">{text.guide} · {text.minRead(guideReadMinutes(guide))}</p> : null}
-          <Heading className={level === 2 ? "text-[1.625rem] leading-[1.2]" : "font-sans text-[1.1875rem] leading-[1.35] font-extrabold tracking-normal"}>
+          <Heading className={level === 2 ? "text-title" : "font-sans text-heading"}>
             <Link href={`${prefix}/guides/${guide.slug}`} className="underline-offset-4 hover:underline">
               {guide.title}
             </Link>
           </Heading>
-          {descriptions ? <p className="mt-1.5 text-[0.9375rem] text-ink-soft">{guideSummary(guide)}</p> : null}
-          {guide.category ? <p className="mt-2 text-sm font-bold text-moss">{locale === "ja" ? guide.category.labelJa ?? guide.category.label : guide.category.label}</p> : null}
-          {variant !== "detail" ? <p className="mt-2 text-sm text-muted">
+          {descriptions ? <p className="mt-1.5 text-muted text-meta">{guideSummary(guide)}</p> : null}
+          {guide.category ? <p className="mt-2 text-moss text-meta">{locale === "ja" ? guide.category.labelJa ?? guide.category.label : guide.category.label}</p> : null}
+          {variant !== "detail" ? <p className="mt-2 text-muted text-meta">
             {locale === "ja"
               ? <>{guide.author.name}・{text.published} </>
               : <>{guide.author.name} · {text.minRead(guideReadMinutes(guide))} · {guide.checkedAt ? text.checked : text.updated} </>}
@@ -61,15 +61,15 @@ export function GuideExperienceCta({ card, dates, locale = "en" }: { card: CardM
           <NextImage src={card.cover.url} alt={imageAlt(card.cover, card.title)} width={192} height={144} unoptimized className="aspect-[4/3] w-24 rounded-xl object-cover" />
         ) : null}
         <div className="min-w-0">
-          {locale === "en" ? <p className="eyebrow text-[1.25rem]">{text.experience}</p> : null}
-          <h3 className="mt-1 font-sans text-[1.0625rem] leading-snug font-extrabold tracking-normal">
+          {locale === "en" ? <p className="eyebrow">{text.experience}</p> : null}
+          <h3 className="mt-1 font-sans text-heading">
             <Link href={href} className="hover:underline">{card.title}</Link>
           </h3>
-          <p className="mt-1 text-sm text-ink-soft">
+          <p className="mt-1 text-muted text-meta">
             {card.priceIsFrom ? (locale === "ja" ? "〜" : "From ") : ""}{card.priceLabel}{locale === "ja" ? " / 人" : " / adult"} · {card.durationLabel}{card.language ? ` · ${card.language.short}` : ""}
           </p>
           <CardDates slug={card.slug} scheduleLabel={card.scheduleLabel} source={dates} />
-          <Link href={href} className="link-leaf mt-2 inline-block text-sm">{text.seeExperience}</Link>
+          <Link href={href} className="link-leaf mt-2 inline-block text-action-sm">{text.seeExperience}</Link>
         </div>
       </div>
     </aside>
@@ -94,18 +94,18 @@ export function GuideFaq({ title, items }: { title: string; items: readonly Guid
   if (!items.length) return null;
   return (
     <section aria-labelledby="guide-faq-heading" className="pt-12">
-      <h2 id="guide-faq-heading" className="mb-[18px] text-[1.75rem] lg:text-[2rem]">
+      <h2 id="guide-faq-heading" className="mb-[18px] text-section">
         {title}
       </h2>
       <div className="border-t border-line">
         {items.map((item) => (
           <details key={item.question} className="group border-b border-line">
             <summary className="cursor-pointer list-none py-4 text-ink [&::-webkit-details-marker]:hidden">
-              <h3 className="flex items-center justify-between gap-4 font-sans text-[1.0625rem] leading-[1.5] font-extrabold tracking-normal">
-                <span>{item.question}</span><span aria-hidden className="text-xl text-moss group-open:rotate-45">+</span>
+              <h3 className="flex items-center justify-between gap-4 font-sans text-heading">
+                <span>{item.question}</span><span aria-hidden className="text-moss group-open:rotate-45 text-section">+</span>
               </h3>
             </summary>
-            <p className="pb-4 text-ink-soft">
+            <p className="pb-4 text-muted">
               <GuideInlines items={parseGuideAnswer(item.answer)} />
             </p>
           </details>
@@ -124,7 +124,7 @@ export function GuideDraftProblems({ problems }: { problems: readonly GuideDraft
       <ul className="mt-2 space-y-2 [overflow-wrap:anywhere]">
         {problems.map((problem) => (
           <li key={problem.file}>
-            <b className="font-extrabold text-ink">{problem.file}</b>
+            <b className="text-ink text-label">{problem.file}</b>
             <ul className="mt-0.5 list-disc space-y-0.5 pl-5">
               {problem.reasons.map((reason, index) => (
                 <li key={index}>{reason}</li>

@@ -188,16 +188,16 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
         <div className="px-5 pt-2.5 pb-6 sm:px-7 sm:pt-6">
           <div aria-hidden className="mx-auto mb-3 h-1 w-10 rounded-full bg-line-strong sm:hidden" />
           <div className="flex items-center gap-3">
-            {face ? <FaceBadge face={face} className="size-11 shrink-0 rounded-full text-base" sizes="44px" /> : null}
-            <h2 id={headingId} className="min-w-0 text-[1.5rem] leading-tight">{sentTo ? (ja ? "ご相談を送信しました" : "Question sent") : (ja ? `${target}へのご相談` : `Ask ${target}`)}</h2>
+            {face ? <FaceBadge face={face} className="size-11 shrink-0 rounded-full text-body" sizes="44px" /> : null}
+            <h2 id={headingId} className="min-w-0 text-section">{sentTo ? (ja ? "ご相談を送信しました" : "Question sent") : (ja ? `${target}へのご相談` : `Ask ${target}`)}</h2>
             <button type="button" onClick={close} aria-label={ja ? "閉じる" : "Close"} className="-mr-2 ml-auto grid size-11 shrink-0 place-items-center rounded-full hover:bg-sand">
               <HandIcon name="cross" className="size-6" />
             </button>
           </div>
           {sentTo ? (
             <div role="status" className="mt-5">
-              <p className="mt-2">{ja ? <>返信は <b className="break-all font-extrabold">{sentTo}</b> に届きます。</> : <>The reply will come to <b className="break-all font-extrabold">{sentTo}</b>.</>}</p>
-              <p className="mt-2 text-sm text-ink-soft">{ja ? "届かない場合は、迷惑メールもご確認ください。" : "If you don’t see it, look in your spam folder."}</p>
+              <p className="mt-2">{ja ? <>返信は <b className="break-all text-label">{sentTo}</b> に届きます。</> : <>The reply will come to <b className="break-all text-label">{sentTo}</b>.</>}</p>
+              <p className="mt-2 text-muted text-meta">{ja ? "届かない場合は、迷惑メールもご確認ください。" : "If you don’t see it, look in your spam folder."}</p>
               <button ref={doneButton} type="button" onClick={close} className={buttonClass("primary", "mt-6 w-full")}>{ja ? "閉じる" : "Done"}</button>
             </div>
           ) : (
@@ -208,12 +208,12 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
                 </div>
               ) : null}
               <fieldset className="mt-4 min-w-0">
-                <legend className="text-[0.90625rem] font-extrabold">{ja ? "ご相談の種類" : "What is it about?"}</legend>
+                <legend className="text-label">{ja ? "ご相談の種類" : "What is it about?"}</legend>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {ASK_HOST_TOPICS.map((value) => (
                     <label key={value} className="relative">
                       <input type="radio" name="ask-topic" id={value === topic ? FIELD_IDS.topic : undefined} value={value} checked={topic === value} onChange={() => setTopic(value)} className="peer absolute inset-0 z-[1] size-full cursor-pointer appearance-none rounded-full opacity-0" />
-                      <span className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line-strong bg-white px-4 text-[0.9375rem] font-bold peer-checked:border-moss peer-checked:bg-leaf-pale peer-checked:text-moss peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss">
+                      <span className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line-strong bg-white px-4 peer-checked:border-moss peer-checked:bg-leaf-pale peer-checked:text-moss peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss text-meta">
                         {(ja ? TOPIC_LABELS_JA : ASK_HOST_TOPIC_LABELS)[value]}
                       </span>
                     </label>
@@ -229,10 +229,10 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
                 <input id={FIELD_IDS.guestName} name="guestName" required autoComplete="name" maxLength={ASK_HOST_INPUT_LIMITS.guestNameMaxLength} value={guestName} onChange={(event) => setGuestName(event.target.value)} aria-invalid={problem?.field === "guestName" || undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
               </label>
               <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
-                {ja ? "メールアドレス" : "Email"} <small className="font-bold text-muted">{ja ? "（返信先）" : "(for the reply)"}</small>
+                {ja ? "メールアドレス" : "Email"} <small className="text-muted text-meta">{ja ? "（返信先）" : "(for the reply)"}</small>
                 <input id={FIELD_IDS.guestEmail} name="guestEmail" required type="email" inputMode="email" autoComplete="email" maxLength={ASK_HOST_INPUT_LIMITS.guestEmailMaxLength} value={guestEmail} onChange={(event) => setGuestEmail(event.target.value)} aria-invalid={problem?.field === "guestEmail" || undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
               </label>
-              <p className="mt-3.5 flex items-start gap-2.5 text-[0.875rem] text-ink-soft">
+              <p className="mt-3.5 flex items-start gap-2.5 text-muted text-meta">
                 <HandIcon name="mail" className="size-6 shrink-0 text-moss" />
                 <span>{replyInstructions}</span>
               </p>

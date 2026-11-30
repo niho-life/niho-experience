@@ -51,7 +51,7 @@ export function CategoryTabs({ locale, categories, selected = null, query = {}, 
         key={id ?? "all"}
         href={categoryHref(locale, id, list ? query : {})}
         aria-current={chosen ? "page" : undefined}
-        className={`group flex min-w-[76px] shrink-0 flex-col items-center gap-1 px-2 text-[0.8125rem] whitespace-nowrap sm:min-w-[84px] sm:px-3 ${list ? `-mb-px border-b-[3px] pt-1 pb-2.5 ${chosen ? "border-moss font-extrabold text-moss" : "border-transparent font-bold text-ink-soft"}` : "py-1 font-bold text-ink-soft hover:text-ink"}`}
+        className={`group flex min-w-[76px] shrink-0 flex-col items-center gap-1 px-2 whitespace-nowrap text-nav sm:min-w-[84px] sm:px-3 ${list ? `-mb-px border-b-[3px] pt-1 pb-2.5 ${chosen ? "border-moss text-moss" : "border-transparent text-muted"}` : "py-1 text-muted hover:text-ink"}`}
       >
         <span className={`grid size-[46px] place-items-center rounded-[15px] ${chosen ? "bg-leaf-pale" : "group-hover:bg-sand"}`}>
           {id ? <CategoryIcon id={id} className="size-7" /> : <AllIcon className="size-7" />}

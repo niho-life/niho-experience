@@ -52,7 +52,7 @@ export function MobileGalleryViewV1({ model, index = 0, onPositionChange, onPhot
     </div>
     {count > 1 ? <p id={`${galleryId}-help`} className="sr-only">{copy.text("detail.galleryKeyboardHelp")}</p> : null}
     <Link href={model.backHref} aria-label={copy.text("chrome.allExperiences")} className="absolute top-3.5 left-3.5 grid size-11 place-items-center rounded-full bg-white/95 shadow-[0_2px_8px_rgb(0_0_0/0.15)]"><HandIcon name="back" className="size-5 [stroke-width:2.2]" /></Link>
-    {count > 1 ? <div className="absolute right-3.5 bottom-3.5 flex items-center gap-1 rounded-full bg-ink/85 p-1 text-[0.8125rem] font-extrabold text-white">
+    {count > 1 ? <div className="absolute right-3.5 bottom-3.5 flex items-center gap-1 rounded-full bg-ink/85 p-1 text-white text-caption">
       <button type="button" aria-label={copy.text("detail.previousPhoto")} aria-controls={galleryId} disabled={currentIndex === 0} onClick={() => showPhoto(currentIndex - 1)} className="grid size-11 place-items-center rounded-full hover:bg-white/20 disabled:opacity-40"><HandIcon name="back" className="size-5" /></button>
       <span role="status" aria-atomic="true" className="min-w-12 text-center"><span className="sr-only">{copy.text("detail.photoPosition", { title: model.title, position: currentIndex + 1, count })}</span><span aria-hidden>{currentIndex + 1} / {count}</span></span>
       <button type="button" aria-label={copy.text("detail.nextPhoto")} aria-controls={galleryId} disabled={currentIndex === count - 1} onClick={() => showPhoto(currentIndex + 1)} className="grid size-11 place-items-center rounded-full hover:bg-white/20 disabled:opacity-40"><HandIcon name="back" className="size-5 rotate-180" /></button>
@@ -63,7 +63,7 @@ export function MobileGalleryViewV1({ model, index = 0, onPositionChange, onPhot
 function GalleryPhotoV1({ Image, photo, priority, copy }: { Image: ComponentType<ImagePrimitiveProps>; photo: DetailGalleryModelV1["photos"][number]; priority: boolean; copy: StaticCopyAccessorV1 }) {
   const [failed, setFailed] = useState(false);
   return failed
-    ? <span role="img" aria-label={photo.alt} className="absolute inset-0 flex items-center justify-center text-sm text-muted">{copy.text("detail.photoUnavailable")}</span>
+    ? <span role="img" aria-label={photo.alt} className="absolute inset-0 flex items-center justify-center text-muted text-meta">{copy.text("detail.photoUnavailable")}</span>
     : <Image src={photo.image.src} srcSet={photo.image.srcset} alt={photo.alt} priority={priority} sizes="100vw" className="absolute inset-0 h-full w-full object-cover" style={{ objectPosition: photo.image.position }} onError={() => setFailed(true)} />;
 }
 export function DesktopGalleryViewV1({ model, dialogRef, dialogOpen, onOpen, onClose, primitives, copy = EN_STATIC_COPY_V1 }: { model: DetailGalleryModelV1; dialogRef?: Ref<HTMLDialogElement>; dialogOpen?: boolean; onOpen?: () => void; onClose?: () => void; primitives?: Partial<PresentationPrimitivesV1>; copy?: StaticCopyAccessorV1 }) {
@@ -82,9 +82,9 @@ export function DesktopGalleryViewV1({ model, dialogRef, dialogOpen, onOpen, onC
         ? <button key={`${photo.image.src}-${index}`} type="button" aria-haspopup="dialog" aria-label={`${copy.text("detail.allPhotos")}: ${photo.alt}`} onClick={onOpen} className={`${className} cursor-zoom-in border-0 bg-transparent p-0 text-left focus-visible:z-[1] focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-ink`}>{image}</button>
         : <div key={`${photo.image.src}-${index}`} className={className}>{image}</div>;
     })}
-    {model.photos.length > 1 ? <button type="button" onClick={onOpen} className="absolute right-4 bottom-4 z-[1] rounded-full bg-white px-4 py-2 text-sm font-extrabold text-ink shadow-[0_2px_10px_rgb(0_0_0/0.15)] hover:bg-sand">{copy.text("detail.showAllPhotos", { count: model.photos.length })}</button> : null}
+    {model.photos.length > 1 ? <button type="button" onClick={onOpen} className="absolute right-4 bottom-4 z-[1] rounded-full bg-white px-4 py-2 text-ink shadow-[0_2px_10px_rgb(0_0_0/0.15)] hover:bg-sand text-action-sm">{copy.text("detail.showAllPhotos", { count: model.photos.length })}</button> : null}
   </div>{model.photos.length > 1 ? <dialog ref={dialogRef} open={dialogOpen || undefined} aria-labelledby="all-photos-heading-v1" onClick={onClose ? (event) => { if (event.target === event.currentTarget) onClose(); } : undefined} className="m-auto max-h-[90dvh] w-[min(64rem,calc(100vw_-_2rem))] overflow-y-auto rounded-3xl bg-white p-0 text-ink backdrop:bg-black/60">
-    <div className="sticky top-0 z-[2] flex items-center justify-between gap-4 border-b border-line bg-white px-6 py-4"><h2 id="all-photos-heading-v1" className="text-2xl">{copy.text("detail.allPhotos")}</h2><button type="button" onClick={onClose} className="rounded-full px-4 py-2 text-sm font-extrabold shadow-[inset_0_0_0_1.5px_var(--color-ink)] hover:bg-sand">{copy.text("common.close")}</button></div>
+    <div className="sticky top-0 z-[2] flex items-center justify-between gap-4 border-b border-line bg-white px-6 py-4"><h2 id="all-photos-heading-v1" className="text-section">{copy.text("detail.allPhotos")}</h2><button type="button" onClick={onClose} className="rounded-full px-4 py-2 shadow-[inset_0_0_0_1.5px_var(--color-ink)] hover:bg-sand text-action-sm">{copy.text("common.close")}</button></div>
     <ul className="grid gap-2 p-6 sm:grid-cols-2">{model.photos.map((photo, index) => <li key={`${photo.image.src}-${index}`}><PhotoV1 image={photo.image} alt={photo.alt} primitives={primitives} sizes="(min-width: 40rem) 500px, 100vw" rounded="rounded-2xl" /></li>)}</ul>
   </dialog> : null}</>;
 }

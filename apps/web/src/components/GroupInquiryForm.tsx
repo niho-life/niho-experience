@@ -285,18 +285,18 @@ export function GroupInquiryForm({ locale, initialKind, context }: { locale: Gro
   if (accepted) {
     return (
       <div ref={receivedBox} tabIndex={-1} role="status" className="rounded-[18px] border border-line bg-white p-5 outline-none sm:p-7">
-        <h2 className="text-[1.5rem] leading-tight">{text.receivedTitle}</h2>
+        <h2 className="text-section">{text.receivedTitle}</h2>
         <p className="mt-3">{text.receivedLead}</p>
         <dl className="mt-4 grid gap-1">
           <div className="flex flex-wrap gap-x-3">
-            <dt className="font-extrabold">{text.reference}</dt>
+            <dt className="text-label">{text.reference}</dt>
             <dd className="font-mono">{accepted.inquiryRef}</dd>
           </div>
         </dl>
         <p className="mt-3">{text.replyBy(inquiryDateLabel(accepted.replyByDate, locale))}</p>
-        <p className="mt-3 font-extrabold">{INQUIRY_NOT_BOOKED[locale]}</p>
-        <p className="mt-3 text-sm text-ink-soft">{INQUIRY_FREE_NOTE[locale]}</p>
-        <p className="mt-3 text-sm text-ink-soft">{text.spam}</p>
+        <p className="mt-3 text-body">{INQUIRY_NOT_BOOKED[locale]}</p>
+        <p className="mt-3 text-muted text-meta">{INQUIRY_FREE_NOTE[locale]}</p>
+        <p className="mt-3 text-muted text-meta">{text.spam}</p>
         <button type="button" onClick={startAnother} className={buttonClass("secondary", "mt-5 w-full sm:w-auto")}>{text.another}</button>
       </div>
     );
@@ -304,7 +304,7 @@ export function GroupInquiryForm({ locale, initialKind, context }: { locale: Gro
 
   return (
     <form onSubmit={submit} noValidate className="grid gap-1">
-      {line ? <p className="rounded-[14px] bg-leaf-pale px-4 py-3 font-extrabold text-moss">{line}{context.experienceTitle && context.entry === "EXPERIENCE" ? <span className="mt-0.5 block text-[0.9375rem] font-bold text-ink">{context.experienceTitle}</span> : null}</p> : null}
+      {line ? <p className="rounded-[14px] bg-leaf-pale px-4 py-3 text-moss text-action">{line}{context.experienceTitle && context.entry === "EXPERIENCE" ? <span className="mt-0.5 block text-ink text-meta">{context.experienceTitle}</span> : null}</p> : null}
       {problem ? (
         <div ref={alertBox} tabIndex={-1} role="alert" className="mt-3 outline-none">
           <Notice tone={problem.tone} title={problem.title}>{problem.body}</Notice>
@@ -312,14 +312,14 @@ export function GroupInquiryForm({ locale, initialKind, context }: { locale: Gro
       ) : null}
 
       <fieldset className="mt-4 min-w-0">
-        <legend className="text-[0.90625rem] font-extrabold">{text.kind}</legend>
+        <legend className="text-label">{text.kind}</legend>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
           {GROUP_INQUIRY_KINDS.map((value) => (
             <label key={value} className="relative block">
               <input type="radio" name="inquiry-kind" id={value === kind ? FIELD_ID("kind") : undefined} value={value} checked={kind === value} onChange={() => setKind(value)} className="peer absolute inset-0 z-[1] size-full cursor-pointer appearance-none rounded-[14px] opacity-0" />
               <span className="block min-h-11 cursor-pointer rounded-[14px] border border-line-strong bg-white px-4 py-2.5 peer-checked:border-moss peer-checked:bg-leaf-pale peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss">
-                <span className="block font-extrabold">{INQUIRY_KIND_LABEL[value][locale]}</span>
-                <span className="block text-[0.8125rem] text-ink-soft">{INQUIRY_KIND_HINT[value][locale]}</span>
+                <span className="block text-body">{INQUIRY_KIND_LABEL[value][locale]}</span>
+                <span className="block text-muted text-caption">{INQUIRY_KIND_HINT[value][locale]}</span>
               </span>
             </label>
           ))}
@@ -327,26 +327,26 @@ export function GroupInquiryForm({ locale, initialKind, context }: { locale: Gro
       </fieldset>
 
       <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
-        {text.name} <small className="font-bold text-muted">（{text.required}）</small>
+        {text.name} <small className="text-muted text-meta">（{text.required}）</small>
         <input id={FIELD_ID("name")} name="name" required autoComplete="name" maxLength={GROUP_INQUIRY_LIMITS.nameMaxLength} value={name} onChange={(event) => setName(event.target.value)} aria-invalid={problem?.field === "name" || undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
       </label>
       <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
-        {text.email} <small className="font-bold text-muted">（{text.required}）</small>
+        {text.email} <small className="text-muted text-meta">（{text.required}）</small>
         <input id={FIELD_ID("email")} name="email" required type="email" inputMode="email" autoComplete="email" maxLength={GROUP_INQUIRY_LIMITS.emailMaxLength} value={email} onChange={(event) => setEmail(event.target.value)} aria-invalid={problem?.field === "email" || undefined} aria-describedby="inquiry-email-hint" className={BOOKING_FIELD_INPUT_CLASS_V1} />
-        <small id="inquiry-email-hint" className="mt-1 block font-normal text-ink-soft">{text.emailHint}</small>
+        <small id="inquiry-email-hint" className="mt-1 block text-muted text-meta">{text.emailHint}</small>
       </label>
       <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
-        {text.message} <small className="font-bold text-muted">（{text.required}）</small>
+        {text.message} <small className="text-muted text-meta">（{text.required}）</small>
         <textarea id={FIELD_ID("message")} name="message" required rows={5} maxLength={GROUP_INQUIRY_LIMITS.messageMaxLength} value={message} onChange={(event) => setMessage(event.target.value)} aria-invalid={problem?.field === "message" || undefined} aria-describedby="inquiry-message-hint" className={`${BOOKING_FIELD_INPUT_CLASS_V1} min-h-[130px] resize-y`} />
-        <small id="inquiry-message-hint" className="mt-1 block font-normal text-ink-soft">{text.messageHint}</small>
+        <small id="inquiry-message-hint" className="mt-1 block text-muted text-meta">{text.messageHint}</small>
       </label>
 
       <fieldset className="mt-4 min-w-0 rounded-[14px] border border-line p-4">
-        <legend className="px-1 text-[0.90625rem] font-extrabold">{text.moreTitle}</legend>
+        <legend className="px-1 text-label">{text.moreTitle}</legend>
         <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
           {text.interest}
           <input id={FIELD_ID("interest")} name="interest" maxLength={GROUP_INQUIRY_LIMITS.experienceTitleMaxLength} value={interest} onChange={(event) => setInterest(event.target.value)} className={BOOKING_FIELD_INPUT_CLASS_V1} />
-          {context.experienceTitle ? <small className="mt-1 block font-normal text-ink-soft">{text.interestHint}</small> : null}
+          {context.experienceTitle ? <small className="mt-1 block text-muted text-meta">{text.interestHint}</small> : null}
         </label>
         {fields.filter((field) => field.key !== "budget" && field.key !== "budgetUnit").map((field) => (
           <DetailField key={field.key} field={field} locale={locale} value={details[field.key] ?? ""} invalid={problem?.field === field.key} onChange={(value) => detail(field.key, value)} optional={text.optional} />
@@ -354,7 +354,7 @@ export function GroupInquiryForm({ locale, initialKind, context }: { locale: Gro
         {budget ? (
           <div className="mt-3.5 grid gap-1">
             <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
-              {INQUIRY_FIELD_LABEL.budget![locale]} <small className="font-bold text-muted">（{text.optional}）</small>
+              {INQUIRY_FIELD_LABEL.budget![locale]} <small className="text-muted text-meta">（{text.optional}）</small>
               <input id={FIELD_ID("budget")} name="budget" inputMode="text" maxLength={120} placeholder={INQUIRY_FIELD_PLACEHOLDER.budget?.[locale]} value={details.budget ?? ""} onChange={(event) => detail("budget", event.target.value)} aria-invalid={problem?.field === "budget" || undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
             </label>
             <fieldset className="min-w-0">
@@ -363,7 +363,7 @@ export function GroupInquiryForm({ locale, initialKind, context }: { locale: Gro
                 {BUDGET_UNITS.map((unit) => (
                   <label key={unit} className="relative">
                     <input type="radio" name="inquiry-budget-unit" id={unit === (details.budgetUnit ?? "") ? FIELD_ID("budgetUnit") : undefined} value={unit} checked={details.budgetUnit === unit} onChange={() => detail("budgetUnit", unit)} onClick={() => { if (details.budgetUnit === unit) detail("budgetUnit", ""); }} className="peer absolute inset-0 z-[1] size-full cursor-pointer appearance-none rounded-full opacity-0" />
-                    <span className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line-strong bg-white px-4 text-[0.9375rem] font-bold peer-checked:border-moss peer-checked:bg-leaf-pale peer-checked:text-moss peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss">{INQUIRY_CHOICE_LABEL[unit]![locale]}</span>
+                    <span className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line-strong bg-white px-4 peer-checked:border-moss peer-checked:bg-leaf-pale peer-checked:text-moss peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss text-meta">{INQUIRY_CHOICE_LABEL[unit]![locale]}</span>
                   </label>
                 ))}
               </div>
@@ -375,24 +375,24 @@ export function GroupInquiryForm({ locale, initialKind, context }: { locale: Gro
       <button type="submit" disabled={sending || waitSeconds > 0} aria-busy={sending || undefined} className={buttonClass("primary", "mt-5 w-full")}>
         {sending ? text.sending : waitSeconds > 0 ? text.wait(waitSeconds) : text.send}
       </button>
-      <p className="mt-3 text-[0.875rem] text-ink-soft">{INQUIRY_FREE_NOTE[locale]}</p>
-      <p className="mt-1 text-[0.8125rem] text-muted">{INQUIRY_PRIVACY_NOTE[locale]}</p>
+      <p className="mt-3 text-muted text-action-sm">{INQUIRY_FREE_NOTE[locale]}</p>
+      <p className="mt-1 text-muted text-caption">{INQUIRY_PRIVACY_NOTE[locale]}</p>
     </form>
   );
 }
 
 function DetailField({ field, locale, value, invalid, onChange, optional }: { field: GroupInquiryField; locale: GroupInquiryLocale; value: string; invalid: boolean; onChange: (value: string) => void; optional: string }) {
   const label = INQUIRY_FIELD_LABEL[field.key]?.[locale] ?? field.key;
-  const hint = <small className="font-bold text-muted">（{optional}）</small>;
+  const hint = <small className="text-muted text-meta">（{optional}）</small>;
   if (field.type === "choice") {
     return (
       <fieldset className="mt-3.5 min-w-0">
-        <legend className="text-[0.90625rem] font-extrabold">{label} {hint}</legend>
+        <legend className="text-label">{label} {hint}</legend>
         <div className="mt-2 flex flex-wrap gap-2">
           {field.choices!.map((choice) => (
             <label key={choice} className="relative">
               <input type="radio" name={`inquiry-${field.key}`} id={choice === value ? FIELD_ID(field.key) : undefined} value={choice} checked={value === choice} onChange={() => onChange(choice)} onClick={() => { if (value === choice) onChange(""); }} className="peer absolute inset-0 z-[1] size-full cursor-pointer appearance-none rounded-full opacity-0" />
-              <span className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line-strong bg-white px-4 text-[0.9375rem] font-bold peer-checked:border-moss peer-checked:bg-leaf-pale peer-checked:text-moss peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss">{INQUIRY_CHOICE_LABEL[choice]?.[locale] ?? choice}</span>
+              <span className="inline-flex min-h-11 cursor-pointer items-center rounded-full border border-line-strong bg-white px-4 peer-checked:border-moss peer-checked:bg-leaf-pale peer-checked:text-moss peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss text-meta">{INQUIRY_CHOICE_LABEL[choice]?.[locale] ?? choice}</span>
             </label>
           ))}
         </div>

@@ -8,9 +8,9 @@ export const TRANSLATION_NOTICE_TEXT = "Your message is translated into Japanese
 
 export function TranslationNotice({ className = "" }: { className?: string }) {
   return (
-    <p className={`text-[0.8125rem] text-muted ${className}`.trim()}>
+    <p className={`text-muted ${className} text-caption`.trim()}>
       {TRANSLATION_NOTICE_TEXT}{" "}
-      <a href="/privacy" target="_blank" rel="noopener noreferrer" className="font-bold underline underline-offset-2 hover:text-ink">
+      <a href="/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2 hover:text-ink text-action">
         Privacy<span className="sr-only"> (opens in a new tab)</span>
       </a>
     </p>

@@ -105,8 +105,8 @@ export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refun
         <button type="button" onClick={() => setStep("confirm")} className={buttonClass("secondary")}>{text.start}</button>
       ) : (
         <div className="rounded-2xl border border-line p-4">
-          <p className="font-bold">{text.question}</p>
-          {refundWords ? <p className="mt-1 text-[0.9375rem] text-ink-soft">{refundWords}</p> : null}
+          <p className="text-action">{text.question}</p>
+          {refundWords ? <p className="mt-1 text-muted text-action-sm">{refundWords}</p> : null}
           <div className="mt-4 flex flex-wrap gap-3">
             <button type="button" onClick={() => void submit()} disabled={step === "busy"} aria-busy={step === "busy" || undefined} className={buttonClass("primary")}>
               {step === "busy" ? text.busy : text.confirm}

@@ -45,40 +45,40 @@ export async function hostConsoleEntry(query: SearchParams): Promise<{ loginHref
 
 function HostPlans({ plans, copy }: { plans: readonly HostPlanCopy[]; copy: HostPageContentCopy }) {
   return <section aria-labelledby="host-plans-heading" className="py-6">
-    <h2 id="host-plans-heading" className="text-[1.5rem]">{copy.plansTitle}</h2>
+    <h2 id="host-plans-heading" className="text-section">{copy.plansTitle}</h2>
     <div className={`mt-5 grid gap-4 ${plans.length === 2 ? "md:grid-cols-2" : "md:grid-cols-3"}`}>
       {plans.map((plan) => <article key={plan.id} className={`flex flex-col rounded-[18px] border bg-white p-5 ${plan.highlight ? "border-moss" : "border-line"}`}>
-        <h3 className="text-[1.25rem] leading-snug">{plan.name}</h3>
-        <p className="mt-1"><b className="text-[1.5rem]">{plan.rate}</b> <small className="text-ink-soft">{copy.rateLabel}</small></p>
-        <p className="mt-1 text-[0.9375rem] font-extrabold text-moss">{plan.seller}</p>
-        <p className="mt-3 text-ink-soft">{plan.lead}</p>
-        <h4 className="mt-4 text-[0.9375rem] font-extrabold">{copy.you}</h4>
-        <ul className="mt-1 grid list-disc gap-1 pl-5 text-[0.9375rem] text-ink-soft">{plan.you.map((item) => <li key={item}>{item}</li>)}</ul>
-        <h4 className="mt-4 text-[0.9375rem] font-extrabold">{copy.niho}</h4>
-        <ul className="mt-1 grid list-disc gap-1 pl-5 text-[0.9375rem] text-ink-soft">{plan.niho.map((item) => <li key={item}>{item}</li>)}</ul>
+        <h3 className="text-heading">{plan.name}</h3>
+        <p className="mt-1"><b className="text-title">{plan.rate}</b> <small className="text-muted">{copy.rateLabel}</small></p>
+        <p className="mt-1 text-moss text-meta">{plan.seller}</p>
+        <p className="mt-3 text-muted">{plan.lead}</p>
+        <h4 className="mt-4 text-heading">{copy.you}</h4>
+        <ul className="mt-1 grid list-disc gap-1 pl-5 text-muted text-meta">{plan.you.map((item) => <li key={item}>{item}</li>)}</ul>
+        <h4 className="mt-4 text-heading">{copy.niho}</h4>
+        <ul className="mt-1 grid list-disc gap-1 pl-5 text-muted text-meta">{plan.niho.map((item) => <li key={item}>{item}</li>)}</ul>
       </article>)}
     </div>
-    <p className="mt-3 text-sm text-ink-soft">{copy.switchNote}</p>
+    <p className="mt-3 text-muted text-meta">{copy.switchNote}</p>
   </section>;
 }
 
 function HostStepsAndQuestions({ copy }: { copy: HostPageContentCopy }) {
   return <section className="grid gap-10 py-6 md:grid-cols-2">
     <div>
-      <h2 className="text-[1.5rem]">{copy.stepsTitle}</h2>
+      <h2 className="text-section">{copy.stepsTitle}</h2>
       <ol className="mt-5 grid gap-4">
         {copy.steps.map((step, index) => <li key={step.title} className="flex gap-4">
-          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-leaf-pale font-extrabold text-moss">{index + 1}</span>
-          <span><b className="block">{step.title}</b><span className="text-ink-soft">{step.body}</span></span>
+          <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-leaf-pale text-moss text-body">{index + 1}</span>
+          <span><b className="block">{step.title}</b><span className="text-muted">{step.body}</span></span>
         </li>)}
       </ol>
     </div>
     <div>
-      <h2 className="text-[1.5rem]">{copy.questionsTitle}</h2>
+      <h2 className="text-section">{copy.questionsTitle}</h2>
       <div className="mt-4 border-t border-line">
         {copy.questions.map((item) => <details key={item.question} className="group border-b border-line">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center py-4 font-extrabold [&::-webkit-details-marker]:hidden">{item.question}</summary>
-          <p className="pb-4 text-ink-soft">{item.answer}</p>
+          <summary className="flex min-h-11 cursor-pointer list-none items-center py-4 [&::-webkit-details-marker]:hidden text-body">{item.question}</summary>
+          <p className="pb-4 text-muted">{item.answer}</p>
         </details>)}
       </div>
     </div>
@@ -133,28 +133,28 @@ export async function HostPageContent({ searchParams, locale }: { searchParams: 
     <div className="mx-auto w-full max-w-[64rem] px-4 pb-16">
       <header className={`grid items-center gap-6 py-10 sm:py-14 ${loginHref ? "md:grid-cols-[minmax(0,1fr)_minmax(15rem,19rem)] md:gap-10" : ""}`}>
         <div>
-          <p className="hand text-[1.25rem] text-moss">{copy.eyebrow}</p>
-          <h1 className="mt-1 max-w-[24ch] text-[2rem] leading-tight sm:text-[2.75rem]">{copy.title}</h1>
-          <p className="mt-4 max-w-[40rem] text-[1.0625rem] text-ink-soft">{copy.lead}</p>
+          <p className="hand text-moss">{copy.eyebrow}</p>
+          <h1 className="mt-1 max-w-[24ch] text-display">{copy.title}</h1>
+          <p className="mt-4 max-w-[40rem] text-muted text-heading">{copy.lead}</p>
           {entryHref ? <TrackedLink href={entryHref} event="host_start" props={{ signup_mode: selfRegistration ? "open" : locale === "ja" ? "ja" : "pilot" }} className={buttonClass("primary", "mt-6 max-sm:w-full")}>{entryLabel}</TrackedLink> : null}
-          {selfRegistration ? <div className="mt-3 max-w-[38rem] space-y-1 text-sm text-ink-soft">
+          {selfRegistration ? <div className="mt-3 max-w-[38rem] space-y-1 text-muted text-action-sm">
             <p>{signup.hint}</p>
             {locale === "en" ? <p>{SELF_REGISTRATION_COPY.en.language}</p> : null}
           </div> : null}
         </div>
         {loginHref ? <section aria-labelledby="registered-host-title" className="rounded-[18px] border border-line bg-sand p-5">
-          <h2 id="registered-host-title" className="font-sans text-lg font-bold">{loginTitle}</h2>
-          <p className="mt-2 text-sm text-ink-soft">{loginBody}</p>
-          <a href={loginHref} className={buttonClass("secondary", "mt-4 w-full text-sm")}>{copy.loginLabel}</a>
+          <h2 id="registered-host-title" className="font-sans text-section">{loginTitle}</h2>
+          <p className="mt-2 text-muted text-meta">{loginBody}</p>
+          <a href={loginHref} className={buttonClass("secondary", "mt-4 w-full text-action-sm")}>{copy.loginLabel}</a>
         </section> : null}
       </header>
 
-      <p className="mb-10 rounded-[16px] bg-leaf-pale px-5 py-4"><b className="block">{copy.note.title}</b><span className="text-ink-soft">{copy.note.body}</span></p>
+      <p className="mb-10 rounded-[16px] bg-leaf-pale px-5 py-4"><b className="block">{copy.note.title}</b><span className="text-muted">{copy.note.body}</span></p>
       <HostPlans plans={plans} copy={copy} />
       <HostStepsAndQuestions copy={copy} />
       {entryHref ? <section className="mt-6 rounded-[22px] bg-leaf-pale px-6 py-8 sm:px-10">
-        <h2 className="text-[1.5rem]">{copy.closing.title}</h2>
-        <p className="mt-2 text-ink-soft">{copy.closing.body}</p>
+        <h2 className="text-section">{copy.closing.title}</h2>
+        <p className="mt-2 text-muted">{copy.closing.body}</p>
         <TrackedLink href={entryHref} event="host_start" props={{ signup_mode: selfRegistration ? "open" : locale === "ja" ? "ja" : "pilot" }} className={buttonClass("primary", "mt-5 max-sm:w-full")}>{entryLabel}</TrackedLink>
       </section> : null}
     </div>

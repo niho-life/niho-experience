@@ -10,8 +10,8 @@ export function BookingQuestion({ question, value, invalid, onChange }: {
   const id = `question-${question.id}`;
   const descriptionId = `${id}-description`;
   const describedBy = [question.description ? descriptionId : null, invalid ? "booking-problem" : null].filter(Boolean).join(" ") || undefined;
-  const label = <>{question.prompt}{question.required ? <> *<span className="sr-only"> (required)</span></> : <> <small className="font-bold text-muted">(optional)</small></>}</>;
-  const description = question.description ? <p id={descriptionId} className="mt-0.5 text-[0.8125rem] text-muted">{question.description}</p> : null;
+  const label = <>{question.prompt}{question.required ? <> *<span className="sr-only"> (required)</span></> : <> <small className="text-muted text-meta">(optional)</small></>}</>;
+  const description = question.description ? <p id={descriptionId} className="mt-0.5 text-muted text-caption">{question.description}</p> : null;
   const inputProps = { id, "aria-invalid": invalid || undefined, "aria-describedby": describedBy, "aria-required": question.required || undefined, className: fieldInputClass };
   const selected = Array.isArray(value) ? value : [];
 

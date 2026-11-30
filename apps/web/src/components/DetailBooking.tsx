@@ -70,9 +70,9 @@ const nextLabel = (summary: BookingSummary, occurrence: Occurrence, locale: "en"
 function Price({ summary, size = "lg" }: { summary: BookingSummary; size?: "lg" | "sm" }) {
   const copy = useSiteCopy();
   return (
-    <p className={size === "lg" ? "text-[0.9375rem] text-ink-soft" : "text-sm text-ink-soft"}>
+    <p className="text-muted text-meta">
       {summary.priceIsFrom ? `${copy.text("common.from")} ` : ""}
-      <b className={`font-extrabold text-ink ${size === "lg" ? "text-[1.75rem]" : "text-lg"}`}>{summary.price}</b> {copy.text("common.perAdult")}
+        <b className={`text-ink ${size === "lg" ? "text-title" : "text-heading"}`}>{summary.price}</b> {copy.text("common.perAdult")}
     </p>
   );
 }
@@ -110,16 +110,16 @@ export function MobileBookingBar({ summary }: { summary: BookingSummary }) {
   return (
     <div data-sticky-bar className="sticky bottom-0 z-20 mt-14 border-t border-line bg-white/95 backdrop-blur lg:hidden">
       <div className="container-page flex items-center justify-between gap-3 py-3">
-        <div className="min-w-0 leading-tight">
+        <div className="min-w-0 text-body">
           <Price summary={summary} size="sm" />
-          {summary.canBook && line ? <p className="mt-1 truncate text-[0.8125rem] font-extrabold text-moss">{line}</p> : null}
+          {summary.canBook && line ? <p className="mt-1 truncate text-moss text-caption">{line}</p> : null}
         </div>
         {summary.canBook ? (
           <LocalizedLink href={bookHref(summary)} className={buttonClass("primary", "shrink-0 px-5")}>
             {copy.text("booking.checkDates")}
           </LocalizedLink>
         ) : (
-          <p className="shrink-0 text-sm font-bold text-ink-soft">{copy.text("booking.pausedShort")}</p>
+          <p className="shrink-0 text-muted text-action-sm">{copy.text("booking.pausedShort")}</p>
         )}
       </div>
     </div>

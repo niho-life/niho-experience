@@ -447,8 +447,8 @@ describe("v1 portable presentation", () => {
     ]) {
       expect(css, `text-${role}`).toContain(`--text-${role}: ${size}`);
       expect(css, `text-${role}`).toContain(`--text-${role}--line-height: ${lineHeight}`);
-      expect(css, `text-${role}`).toContain(`--text-${role}--font-weight: var(--weight-${role})`);
       expect(css, `text-${role}`).toContain(`--text-${role}--letter-spacing: 0em`);
+      expect(css, `text-${role}`).toContain(`font-weight: var(--tw-font-weight, var(--weight-${role}))`);
     }
     for (const [role, weight] of Object.entries({ display: 400, title: 400, section: 400, heading: 400, body: 400, label: 700, action: 800, "action-sm": 800, meta: 400, nav: 700, caption: 400, strong: 800, hand: 600 })) {
       expect(css, `weight-${role}`).toContain(`--weight-${role}: ${weight}`);

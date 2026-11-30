@@ -34,12 +34,12 @@ describe("English site chrome (#672)", () => {
     expect(withJournal).toContain(">Journal<");
   });
 
-  it("uses the same resource groups in the footer with normal weight links", () => {
+  it("uses the same resource groups in the footer with meta links", () => {
     const html = renderToStaticMarkup(SiteFooter({ groups: siteNavigation("en", { categories: ["food"], guides: true }).footer, preview: "synthetic" }));
     expect(html).toContain("two minutes from Kamakura Station");
     expect(html).toContain('role="note"');
     expect(html).toContain('href="/privacy"');
-    expect(html).toContain("font-normal");
+    expect(html).toContain('class="mt-3 grid gap-2 text-muted text-meta"');
     expect([...html.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1])).toEqual(["Explore", "Plan your visit", "For hosts"]);
     expect([...html.matchAll(/href="(\/experiences[^"]*)"/g)].map((m) => m[1])).toEqual(["/experiences", "/experiences?category=food"]);
     expect(html).toContain(">For writers<");

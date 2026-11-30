@@ -59,14 +59,14 @@ export default async function WritePreviewPage({ params }: { readonly params: Pr
     <main id="main" className="container-page pt-6 sm:pt-9">
       <article className="mx-auto max-w-[46rem]">
         <div className="mb-5"><Notice tone="warn" title="保存済み下書きのプレビュー · 非公開" /></div>
-        <nav aria-label="プレビュー操作" className="flex items-center justify-between gap-4 text-sm"><span>{category}</span><Link href={editPath} className="font-bold underline">編集画面へ戻る</Link></nav>
+        <nav aria-label="プレビュー操作" className="flex items-center justify-between gap-4 text-nav"><span>{category}</span><Link href={editPath} className="underline text-action">編集画面へ戻る</Link></nav>
         <header className="pt-5">
           <p className="eyebrow">{category}</p>
-          <h1 className="mt-1.5 text-[2.125rem] leading-[1.1] sm:text-[2.875rem]">{article.title || "無題の記事"}</h1>
-          <p className="mt-4 text-[0.9375rem] text-muted">{author ? <><b className="font-extrabold text-ink">{author.name}</b>{author.role ? <> · {author.role}</> : null}</> : "著者未設定"} · revision {article.revision}</p>
+          <h1 className="mt-1.5 text-display">{article.title || "無題の記事"}</h1>
+          <p className="mt-4 text-muted text-meta">{author ? <><b className="text-ink text-label">{author.name}</b>{author.role ? <> · {author.role}</> : null}</> : "著者未設定"} · revision {article.revision}</p>
         </header>
-        {coverUrl && coverAsset ? <figure className="mt-7"><NextImage src={coverUrl} alt={article.cover?.alt ?? ""} width={coverAsset.width} height={coverAsset.height} priority unoptimized className="h-auto w-full rounded-[var(--radius-card)] bg-sand" />{article.cover?.credit ? <figcaption className="mt-2 text-sm text-muted">{article.cover.credit}</figcaption> : null}</figure> : null}
-        {article.description ? <p className="mt-6 text-lg leading-relaxed text-ink-soft">{article.description}</p> : null}
+        {coverUrl && coverAsset ? <figure className="mt-7"><NextImage src={coverUrl} alt={article.cover?.alt ?? ""} width={coverAsset.width} height={coverAsset.height} priority unoptimized className="h-auto w-full rounded-[var(--radius-card)] bg-sand" />{article.cover?.credit ? <figcaption className="mt-2 text-muted text-meta">{article.cover.credit}</figcaption> : null}</figure> : null}
+        {article.description ? <p className="mt-6 text-muted text-heading">{article.description}</p> : null}
         <div className="pt-8">
           {blocks && !missingFigure ? (
             <GuideBody
@@ -77,7 +77,7 @@ export default async function WritePreviewPage({ params }: { readonly params: Pr
             />
           ) : <Notice tone="warn" title={missingFigure ? "利用できない本文写真があります" : "本文をまだプレビューできません"} />}
         </div>
-        {author ? <section aria-labelledby="writer-preview-author" className="mt-14 border-t border-line pt-6"><h2 id="writer-preview-author" className="font-sans text-base font-extrabold tracking-normal">About the author.</h2><p className="mt-2 text-[0.9375rem] leading-relaxed text-ink-soft"><b className="font-extrabold text-ink">{author.name}</b>{author.bio ? <> · {author.bio}</> : null}</p></section> : null}
+        {author ? <section aria-labelledby="writer-preview-author" className="mt-14 border-t border-line pt-6"><h2 id="writer-preview-author" className="font-sans text-section">About the author.</h2><p className="mt-2 text-muted text-meta"><b className="text-ink text-label">{author.name}</b>{author.bio ? <> · {author.bio}</> : null}</p></section> : null}
       </article>
     </main>
   );

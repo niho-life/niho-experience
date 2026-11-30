@@ -49,7 +49,7 @@ export function AnalyticsPrivacyControl() {
         <button
           type="button"
           aria-pressed={enabled}
-          className="font-bold text-moss underline underline-offset-4"
+          className="text-moss underline underline-offset-4 text-action"
           onClick={() => window.dispatchEvent(new CustomEvent(ANALYTICS_CHOICE_REQUEST_EVENT, { detail: next }))}
         >
           {enabled ? "Turn analytics off" : "Turn analytics on"}

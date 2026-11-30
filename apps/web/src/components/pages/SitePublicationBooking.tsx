@@ -20,13 +20,13 @@ import { siteProviderDisplayName, siteSellerDisplayName, siteSellerInformationHr
 import { buttonClass } from "@/components/ui";
 
 type QuestionAnswers = Record<string, string | string[]>;
-const FIELD_LABEL = "grid min-w-0 grid-cols-1 gap-2 text-sm font-extrabold";
-const FIELD_INPUT = "min-h-12 w-full min-w-0 rounded-xl border border-line-strong px-3 text-base font-normal";
+const FIELD_LABEL = "grid min-w-0 grid-cols-1 gap-2 text-action-sm";
+const FIELD_INPUT = "min-h-12 w-full min-w-0 rounded-xl border border-line-strong px-3 text-action";
 const FIELD_SELECT = `${FIELD_INPUT} truncate`;
-const FIELD_TEXTAREA = "min-h-24 w-full min-w-0 rounded-xl border border-line-strong p-3 text-base font-normal";
+const FIELD_TEXTAREA = "min-h-24 w-full min-w-0 rounded-xl border border-line-strong p-3 text-body";
 const FORM_FRAME = "rounded-[var(--radius-card)] border border-line bg-white p-5 sm:p-7";
-const PRIMARY_BUTTON = "min-h-12 rounded-full bg-ink px-6 font-extrabold text-white disabled:cursor-not-allowed disabled:opacity-45";
-const UNAVAILABLE = "rounded-2xl bg-sand p-5 text-ink-soft";
+const PRIMARY_BUTTON = "min-h-12 rounded-full bg-ink px-6 text-white disabled:cursor-not-allowed disabled:opacity-45 text-body";
+const UNAVAILABLE = "rounded-2xl bg-sand p-5 text-muted";
 
 /** What the checkout route reads beside NIHO's request: the sales plan revision, and the widget's sales channel (#638). */
 type EmbedChannelFields = { salesPlanRevision?: number; salesChannel?: "embed"; embedOrigin?: string };
@@ -253,7 +253,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
   }
 
   const pricePerAdult = (item: SitePublicOffer) => `${formatYen(item.pricing.adultPriceYen, locale)} ${ja ? "/ 大人1名" : "per adult"}`;
-  const heading = <h1 className="text-3xl">{approval ? (ja ? `${publication.japanese!.title}の予約リクエスト` : `Request to book ${publication.publicTitle}`) : (ja ? `${publication.japanese!.title}を予約` : `Book ${publication.publicTitle}`)}</h1>;
+  const heading = <h1 className="text-title">{approval ? (ja ? `${publication.japanese!.title}の予約リクエスト` : `Request to book ${publication.publicTitle}`) : (ja ? `${publication.japanese!.title}を予約` : `Book ${publication.publicTitle}`)}</h1>;
   // The cancellation terms and the minimum charge, as one line: beside the dates, and again where the traveler agrees to them.
   const cancellationLine = offer ? `${cancellationSummary(offer, locale)}${offer.minimumChargeableParticipants > 1 ? (ja ? ` · 最低請求人数は${offer.minimumChargeableParticipants}名` : ` · Minimum charge is ${offer.minimumChargeableParticipants} guests`) : ""}` : "";
   // Several offers are the same experience at other times: the calendar holds all their dates, and what differs between
@@ -272,12 +272,12 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       ? `${ja ? "所要時間：" : "Duration: "}${formatDurationLabel(shownOffer.durationMinutes, locale)}`
       : null;
   const offerAndSchedule = <>
-      <div className="wrap-anywhere text-sm">
-        <p className="font-extrabold">{chosen || onePrice ? pricePerAdult(shownOffer) : ja ? `${lowestPrice}〜 / 大人1名` : `From ${lowestPrice} per adult`}</p>
-        {chosen && shownOffer.name !== publication.publicTitle ? <p className="mt-1 text-ink-soft">{shownOffer.name}</p> : null}
+      <div className="wrap-anywhere text-meta">
+        <p className="text-body">{chosen || onePrice ? pricePerAdult(shownOffer) : ja ? `${lowestPrice}〜 / 大人1名` : `From ${lowestPrice} per adult`}</p>
+        {chosen && shownOffer.name !== publication.publicTitle ? <p className="mt-1 text-muted">{shownOffer.name}</p> : null}
       </div>
-      {scheduleLine ? <p className="-mt-3 text-sm text-ink-soft">{scheduleLine}</p> : null}
-      {offer ? <p className={`${scheduleLine ? "-mt-4" : "-mt-3"} text-sm text-ink-soft`}>{cancellationLine}</p> : null}
+      {scheduleLine ? <p className="-mt-3 text-muted text-meta">{scheduleLine}</p> : null}
+        {offer ? <p className={`${scheduleLine ? "-mt-4" : "-mt-3"} text-meta text-muted`}>{cancellationLine}</p> : null}
   </>;
   const dateField = <>
       <div role="group" aria-labelledby={dateHeadingId} className={FIELD_LABEL}>
@@ -285,7 +285,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
         <BookingCalendar occurrences={occurrences} value={date} offerId={offerId} onChange={chooseOccurrence} locale={locale} loading={loading} failed={loadError}
           noteOf={onePrice ? undefined : (occurrence) => { const held = offers.find((item) => item.id === occurrence.offerId); return held ? pricePerAdult(held) : null; }} />
       </div>
-      {loadError ? <p role="alert" className="text-sm text-red-700">{ja ? "空き状況を確認できませんでした。ページを再読み込みしてください。" : "Dates couldn’t be checked. Retry the page or contact us before paying."}</p> : null}
+      {loadError ? <p role="alert" className="text-red-700 text-meta">{ja ? "空き状況を確認できませんでした。ページを再読み込みしてください。" : "Dates couldn’t be checked. Retry the page or contact us before paying."}</p> : null}
   </>;
   const guestCounts = <div className="grid grid-cols-2 gap-4">
         <label className={FIELD_LABEL}>{ja ? "大人の人数" : "Adults"}
@@ -303,48 +303,48 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       <label className={FIELD_LABEL}>{ja ? "メールアドレス" : "Email"}
         <input type="email" required autoComplete="email" maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} className={FIELD_INPUT} />
       </label>
-      <label className={FIELD_LABEL}>{ja ? "ホストに伝えておきたいこと" : "Note for your host"} <span className="font-normal text-muted">{ja ? "（任意）" : "Optional"}</span>
+      <label className={FIELD_LABEL}>{ja ? "ホストに伝えておきたいこと" : "Note for your host"} <span className="text-muted text-body">{ja ? "（任意）" : "Optional"}</span>
         <textarea maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} className={FIELD_TEXTAREA} />
       </label>
   </>;
-  const totalBox = <div className="rounded-xl bg-sand p-4 text-sm">
+  const totalBox = <div className="rounded-xl bg-sand p-4 text-meta">
         <div className="flex justify-between gap-3"><span>{ja ? "合計" : "Total"}</span><b>{!chosen && !onePrice ? ja ? "日にちを選んでください" : "Choose a date" : total === null ? ja ? "人数を確認してください" : "Check guest counts" : formatYen(total, locale)}</b></div>
-        <p className="mt-2 text-ink-soft">{ja ? "最低請求人数がある場合は合計に含まれます。席を確保する前に最終金額を再確認します。" : "The total includes the offer’s minimum chargeable guest count where one is set. The final amount is checked again before a seat is held."}</p>
+        <p className="mt-2 text-muted">{ja ? "最低請求人数がある場合は合計に含まれます。席を確保する前に最終金額を再確認します。" : "The total includes the offer’s minimum chargeable guest count where one is set. The final amount is checked again before a seat is held."}</p>
       </div>;
   const sellerAndConsent = <>
-      <p className="wrap-anywhere text-sm text-ink-soft">
+      <p className="wrap-anywhere text-muted text-meta">
         {ja ? "販売者：" : "Sold by "}
         {sellerInformationUrl
-          ? <a className="font-extrabold underline underline-offset-2" href={sellerInformationUrl} target="_blank" rel="noreferrer">{sellerInformationName}</a>
+          ? <a className="underline underline-offset-2 text-action" href={sellerInformationUrl} target="_blank" rel="noreferrer">{sellerInformationName}</a>
           : sellerInformationName}
       </p>
       {providerDisplayName && providerDisplayName !== sellerInformationName
-        ? <p className="wrap-anywhere text-sm text-ink-soft">{ja ? `体験のホスト：${providerDisplayName}` : `Experience host: ${providerDisplayName}`}</p>
+        ? <p className="wrap-anywhere text-muted text-meta">{ja ? `体験のホスト：${providerDisplayName}` : `Experience host: ${providerDisplayName}`}</p>
         : null}
       {item.saleTerms?.bookingContact === "NIHO_SUPPORT"
-        ? <p className="wrap-anywhere text-sm text-ink-soft">{ja ? "予約についての連絡先：NIHO事務局" : "Booking contact: NIHO support"}</p>
+        ? <p className="wrap-anywhere text-muted text-meta">{ja ? "予約についての連絡先：NIHO事務局" : "Booking contact: NIHO support"}</p>
         : item.saleTerms?.bookingContact === "PROVIDER"
-          ? <p className="wrap-anywhere text-sm text-ink-soft">{ja ? `予約についての連絡先：${providerDisplayName ?? sellerInformationName}` : `Booking contact: ${providerDisplayName ?? sellerInformationName}`}</p>
+          ? <p className="wrap-anywhere text-muted text-meta">{ja ? `予約についての連絡先：${providerDisplayName ?? sellerInformationName}` : `Booking contact: ${providerDisplayName ?? sellerInformationName}`}</p>
           : null}
-      {item.saleTerms?.paymentCollectedBy && !free ? <p className="wrap-anywhere text-sm text-ink-soft">{ja ? `代金は${item.saleTerms.paymentCollectedBy}が販売者（${sellerInformationName}）に代わって受け取ります。` : `${item.saleTerms.paymentCollectedBy} receives your payment on behalf of the seller, ${sellerInformationName}.`}</p> : null}
-      <label className="flex items-start gap-3 text-sm text-ink-soft">
+      {item.saleTerms?.paymentCollectedBy && !free ? <p className="wrap-anywhere text-muted text-meta">{ja ? `代金は${item.saleTerms.paymentCollectedBy}が販売者（${sellerInformationName}）に代わって受け取ります。` : `${item.saleTerms.paymentCollectedBy} receives your payment on behalf of the seller, ${sellerInformationName}.`}</p> : null}
+      <label className="flex items-start gap-3 text-muted text-label">
         <input type="checkbox" required checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1 size-4 shrink-0" />
-        <span className="min-w-0 wrap-anywhere">{ja ? "上記の予約・キャンセル条件と" : "I agree to the booking and cancellation conditions shown above and the "}{consentVersion === BOOKING_TERMS_VERSION ? <><a className="font-extrabold underline" href={bookingTermsPath(locale)} target="_blank" rel="noreferrer">{ja ? "体験の予約条件" : "Experience booking terms"}</a>{ja ? "、" : ", "}</> : null}<a className="font-extrabold underline" href="/privacy" target="_blank" rel="noreferrer">{ja ? "プライバシーポリシー" : "Privacy Policy"}</a>{sellerInformationUrl ? <>{ja ? "、および" : ", and "}<a className="underline underline-offset-2" href={sellerInformationUrl} target="_blank" rel="noreferrer">{ja ? `${sellerInformationName}の販売者情報` : `seller information for ${sellerInformationName}`}</a></> : null}{ja ? "に同意します。" : "."}</span>
+        <span className="min-w-0 wrap-anywhere">{ja ? "上記の予約・キャンセル条件と" : "I agree to the booking and cancellation conditions shown above and the "}{consentVersion === BOOKING_TERMS_VERSION ? <><a className="underline text-action" href={bookingTermsPath(locale)} target="_blank" rel="noreferrer">{ja ? "体験の予約条件" : "Experience booking terms"}</a>{ja ? "、" : ", "}</> : null}<a className="underline text-action" href="/privacy" target="_blank" rel="noreferrer">{ja ? "プライバシーポリシー" : "Privacy Policy"}</a>{sellerInformationUrl ? <>{ja ? "、および" : ", and "}<a className="underline underline-offset-2" href={sellerInformationUrl} target="_blank" rel="noreferrer">{ja ? `${sellerInformationName}の販売者情報` : `seller information for ${sellerInformationName}`}</a></> : null}{ja ? "に同意します。" : "."}</span>
       </label>
   </>;
-  const problemAlert = problem ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{problem}</p> : null;
+  const problemAlert = problem ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800 text-meta">{problem}</p> : null;
   const submitButton = <button type="submit" disabled={!api || !selectedOccurrence?.bookable || total === null || !agreed || !validAnswers || submitting || loading || loadError} className={embed ? PRIMARY_BUTTON : buttonClass("primary", "w-full")}>{submitLabel}</button>;
-  const submitNote = <p className="text-center text-xs text-muted">{approval
+  const submitNote = <p className="text-center text-muted text-action-sm">{approval
         ? (ja ? "リクエスト時のお支払いはありません。承認後、事務局からお支払いリンクをメールでお送りします。" : "No payment is taken when you request. If NIHO approves your request, we’ll email you a payment link.")
         : free
           ? (ja ? "お支払いは不要です。氏名、メールアドレス、回答は予約の作成にのみ使用します。" : "No payment is needed. Your name, email and answers are sent only to create this booking.")
           : (ja ? "お支払い情報はStripe Checkoutで入力します。氏名、メールアドレス、回答は予約の作成にのみ使用します。" : "Payment details are entered on Stripe Checkout. Your name, email and answers are sent only to create this booking.")}</p>;
   const showValidatedSelection = validatedInitialSelection && Boolean(selectedOccurrence?.bookable) && total !== null;
-  const validatedSelectionSummary = selectedOccurrence && showValidatedSelection ? <div className="grid gap-3 rounded-xl bg-sand p-4 text-sm">
+  const validatedSelectionSummary = selectedOccurrence && showValidatedSelection ? <div className="grid gap-3 rounded-xl bg-sand p-4 text-meta">
     <div className="flex justify-between gap-3"><span>{ja ? "日時" : "Date and time"}</span><b className="text-right">{calendarDayLabel(selectedOccurrence.date, locale)} · {occurrenceStartTime(selectedOccurrence.startAt, locale)} JST</b></div>
     <div className="flex justify-between gap-3"><span>{ja ? "人数" : "Guests"}</span><b className="text-right">{guestCountLabel(adults, children, locale)}</b></div>
     <div className="flex justify-between gap-3 border-t border-line-strong pt-2"><span>{ja ? "合計" : "Total"}</span><b>{total === null ? "" : formatYen(total, locale)}</b></div>
-    <button type="button" onClick={() => setValidatedInitialSelection(false)} className="justify-self-start text-sm font-extrabold text-moss underline underline-offset-4">{ja ? "日時・人数を変更する" : "Change date or party size"}</button>
+    <button type="button" onClick={() => setValidatedInitialSelection(false)} className="justify-self-start text-moss underline underline-offset-4 text-meta">{ja ? "日時・人数を変更する" : "Change date or party size"}</button>
   </div> : null;
 
   if (!embed) return <form onSubmit={submit} className={FORM_FRAME}>
@@ -364,19 +364,19 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
 
   const noPayment = approval || free;
   const stepNames = ja ? ["日にち", "お客さま情報", noPayment ? "完了" : "お支払い"] : ["Date", "Details", noPayment ? "Done" : "Pay"];
-  const chosenSummary = selectedOccurrence ? <div className="grid gap-2 rounded-xl bg-sand p-4 text-sm">
+  const chosenSummary = selectedOccurrence ? <div className="grid gap-2 rounded-xl bg-sand p-4 text-meta">
     <div className="flex justify-between gap-3"><span>{ja ? "日時" : "Date"}</span><b className="text-right">{calendarDayLabel(selectedOccurrence.date, locale)} · {occurrenceStartTime(selectedOccurrence.startAt, locale)} JST</b></div>
     <div className="flex justify-between gap-3"><span>{ja ? "人数" : "Guests"}</span><b className="text-right">{guestCountLabel(adults, children, locale)}</b></div>
     <div className="flex justify-between gap-3"><span>{ja ? "合計" : "Total"}</span><b>{total === null ? "" : formatYen(total, locale)}</b></div>
     {/* The conditions the consent below refers to: step 1 showed them, and this step is where they are agreed to. */}
-    {cancellationLine ? <p className="border-t border-line-strong pt-2 text-ink-soft">{cancellationLine}</p> : null}
+    {cancellationLine ? <p className="border-t border-line-strong pt-2 text-muted">{cancellationLine}</p> : null}
   </div> : null;
   const done = outcome?.kind === "done" ? bookingReturnCopy(outcome.type, outcome.free, locale) : null;
 
   return <EmbedRoot rootRef={embedRoot} siteOrigin={siteOrigin}>
     <form onSubmit={submit} className={FORM_FRAME}>
       {heading}
-      <ol className="mt-3.5 flex list-none gap-1.5 p-0 text-xs font-extrabold text-muted">
+      <ol className="mt-3.5 flex list-none gap-1.5 p-0 text-muted text-caption">
         {stepNames.map((name, index) => <li key={name} aria-current={step === index + 1 ? "step" : undefined} className={`flex-1 border-t-[3px] pt-1.5 ${step === index + 1 ? "border-ink text-ink" : "border-line"}`}>{index + 1} {name}</li>)}
       </ol>
       <div className="mt-6 grid grid-cols-1 gap-5">
@@ -387,7 +387,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
           {dateField}
           {guestCounts}
           {totalBox}
-          {preview ? <p role="status" className="rounded-xl bg-sand p-3 text-center text-sm text-ink-soft">{ja ? "プレビューです。ここでは予約できません。" : "Preview. Booking is turned off here."}</p> : null}
+          {preview ? <p role="status" className="rounded-xl bg-sand p-3 text-center text-muted text-meta">{ja ? "プレビューです。ここでは予約できません。" : "Preview. Booking is turned off here."}</p> : null}
           <button type="button" onClick={continueToDetails} disabled={preview || !selectedOccurrence?.bookable || total === null || loading || loadError} className={PRIMARY_BUTTON}>{ja ? "次へ" : "Continue"}</button>
         </> : null}
         {step === 2 ? <>
@@ -397,22 +397,22 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
           {sellerAndConsent}
           {problemAlert}
           {submitButton}
-          <button type="button" onClick={() => setStep(1)} disabled={submitting} className="justify-self-center text-sm font-extrabold underline underline-offset-2 disabled:opacity-45">{ja ? "← 戻る" : "← Back"}</button>
+          <button type="button" onClick={() => setStep(1)} disabled={submitting} className="justify-self-center underline underline-offset-2 disabled:opacity-45 text-meta">{ja ? "← 戻る" : "← Back"}</button>
           {submitNote}
         </> : null}
         {step === 3 && outcome?.kind === "pay" ? <>
-          <div className="rounded-xl bg-leaf-pale p-4 text-sm">
-            <b className="block font-extrabold">{ja ? "席を確保しました" : "Seats held"}</b>
-            <span className="text-ink-soft">{ja ? "これから30分間、席を確保しています。" : "Your seats are held for the next 30 minutes."}</span>
+          <div className="rounded-xl bg-leaf-pale p-4 text-meta">
+            <b className="block text-label">{ja ? "席を確保しました" : "Seats held"}</b>
+            <span className="text-muted">{ja ? "これから30分間、席を確保しています。" : "Your seats are held for the next 30 minutes."}</span>
           </div>
           {chosenSummary}
           <a href={outcome.checkoutUrl} target="_top" rel="noopener noreferrer" onClick={(event) => payInTopWindow(event, outcome.checkoutUrl)} className={`${PRIMARY_BUTTON} grid place-items-center text-center`}>{ja ? "Stripeで安全に支払う" : "Pay securely on Stripe"}</a>
-          <a href={outcome.checkoutUrl} target="_blank" rel="noopener noreferrer" className="justify-self-center text-sm underline underline-offset-2">{ja ? "新しいタブで支払いを開く" : "Open payment in a new tab"}</a>
-          <p className="text-center text-xs text-muted">{ja ? "このページを離れて、Stripeでお支払いいただきます。確認はあとでメールでお送りします。" : "You’ll leave this page to pay on Stripe. We email your confirmation afterwards."}</p>
+          <a href={outcome.checkoutUrl} target="_blank" rel="noopener noreferrer" className="justify-self-center underline underline-offset-2 text-action-sm">{ja ? "新しいタブで支払いを開く" : "Open payment in a new tab"}</a>
+          <p className="text-center text-muted text-caption">{ja ? "このページを離れて、Stripeでお支払いいただきます。確認はあとでメールでお送りします。" : "You’ll leave this page to pay on Stripe. We email your confirmation afterwards."}</p>
         </> : null}
         {step === 3 && done ? <div role="status" className="rounded-xl bg-leaf-pale p-4">
-          <h2 className="text-2xl">{done.heading}</h2>
-          <p className="mt-2 text-ink-soft">{done.lead}</p>
+          <h2 className="text-section">{done.heading}</h2>
+          <p className="mt-2 text-muted">{done.lead}</p>
         </div> : null}
       </div>
     </form>
@@ -423,7 +423,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
 function EmbedRoot({ rootRef, siteOrigin, children }: { rootRef: React.RefObject<HTMLDivElement | null>; siteOrigin: string; children: React.ReactNode }) {
   return <div data-embed-root ref={rootRef}>
     {children}
-    <p className="mt-2 text-center text-xs text-muted"><a href={siteOrigin} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">Powered by NIHO Travel</a></p>
+    <p className="mt-2 text-center text-muted text-caption"><a href={siteOrigin} target="_blank" rel="noopener noreferrer" className="underline-offset-2 hover:underline">Powered by NIHO Travel</a></p>
   </div>;
 }
 
@@ -452,8 +452,8 @@ function formatDurationLabel(minutes: number, locale: "en" | "ja" = "en"): strin
 
 function QuestionField({ question, value, onChange, locale = "en" }: { question: SitePublicOffer["bookingQuestions"][number]; value: string | string[] | undefined; onChange: (value: string | string[]) => void; locale?: "en" | "ja" }) {
   const label = `${question.prompt}${question.required ? " *" : locale === "ja" ? "（任意）" : " (optional)"}`;
-  if (question.inputType === "SINGLE_SELECT") return <label className={FIELD_LABEL}>{label}<select required={question.required} value={typeof value === "string" ? value : ""} onChange={(event) => onChange(event.target.value)} className={FIELD_SELECT}><option value="">{locale === "ja" ? "回答を選択" : "Choose an answer"}</option>{question.options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select>{question.description ? <small className="font-normal text-muted">{question.description}</small> : null}</label>;
-  if (question.inputType === "MULTI_SELECT") return <fieldset className="grid min-w-0 grid-cols-1 gap-2 text-sm"><legend className="font-extrabold">{label}</legend>{question.options.map((option) => <label key={option.id} className="flex items-center gap-2"><input type="checkbox" checked={Array.isArray(value) && value.includes(option.id)} onChange={(event) => { const selected = new Set(Array.isArray(value) ? value : []); if (event.target.checked) selected.add(option.id); else selected.delete(option.id); onChange([...selected]); }} />{option.label}</label>)}{question.description ? <small className="text-muted">{question.description}</small> : null}</fieldset>;
+  if (question.inputType === "SINGLE_SELECT") return <label className={FIELD_LABEL}>{label}<select required={question.required} value={typeof value === "string" ? value : ""} onChange={(event) => onChange(event.target.value)} className={FIELD_SELECT}><option value="">{locale === "ja" ? "回答を選択" : "Choose an answer"}</option>{question.options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select>{question.description ? <small className="text-muted text-meta">{question.description}</small> : null}</label>;
+  if (question.inputType === "MULTI_SELECT") return <fieldset className="grid min-w-0 grid-cols-1 gap-2 text-meta"><legend className="text-label">{label}</legend>{question.options.map((option) => <label key={option.id} className="flex items-center gap-2"><input type="checkbox" checked={Array.isArray(value) && value.includes(option.id)} onChange={(event) => { const selected = new Set(Array.isArray(value) ? value : []); if (event.target.checked) selected.add(option.id); else selected.delete(option.id); onChange([...selected]); }} />{option.label}</label>)}{question.description ? <small className="text-muted">{question.description}</small> : null}</fieldset>;
   const textValue = typeof value === "string" ? value : "";
-  return <label className={FIELD_LABEL}>{label}{question.inputType === "LONG_TEXT" ? <textarea required={question.required} maxLength={2000} value={textValue} onChange={(event) => onChange(event.target.value)} className={FIELD_TEXTAREA} /> : <input required={question.required} maxLength={500} value={textValue} onChange={(event) => onChange(event.target.value)} className={FIELD_INPUT} />}{question.description ? <small className="font-normal text-muted">{question.description}</small> : null}</label>;
+  return <label className={FIELD_LABEL}>{label}{question.inputType === "LONG_TEXT" ? <textarea required={question.required} maxLength={2000} value={textValue} onChange={(event) => onChange(event.target.value)} className={FIELD_TEXTAREA} /> : <input required={question.required} maxLength={500} value={textValue} onChange={(event) => onChange(event.target.value)} className={FIELD_INPUT} />}{question.description ? <small className="text-muted text-meta">{question.description}</small> : null}</label>;
 }

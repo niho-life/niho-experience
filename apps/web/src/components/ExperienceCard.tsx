@@ -33,7 +33,7 @@ export function ExperienceCard({ card, priority = false, highlight = null, brows
   if (card.bookingAvailable !== false) return rendered;
   return <div className="relative h-full">
     {rendered}
-    <span data-card-state="preparing" className="pointer-events-none absolute top-3 left-3 z-[1] rounded-full bg-white/95 px-3 py-1 text-[0.8125rem] font-extrabold text-ink">{locale === "ja" ? "受付準備中" : "Coming soon"}</span>
+    <span data-card-state="preparing" className="pointer-events-none absolute top-3 left-3 z-[1] rounded-full bg-white/95 px-3 py-1 text-ink text-caption">{locale === "ja" ? "受付準備中" : "Coming soon"}</span>
   </div>;
 }
 

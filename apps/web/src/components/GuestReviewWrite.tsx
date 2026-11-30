@@ -83,11 +83,11 @@ export function GuestReviewWrite({ tags }: { tags: readonly { value: string; lab
   if (view.kind === "ready" || view.kind === "loading") {
     return (
       <div className="container-page max-w-2xl py-12">
-        <p className="hand text-[1.75rem]">your experience</p>
-        <h1 className="mt-1 text-3xl">Write your review</h1>
-        <p className="mt-3 text-ink-soft">Your link opens one review for one booking.</p>
+        <p className="hand">your experience</p>
+        <h1 className="mt-1 text-title">Write your review</h1>
+        <p className="mt-3 text-muted">Your link opens one review for one booking.</p>
         {view.kind === "ready" ? <button type="button" onClick={() => void open()} className={buttonClass("primary", "mt-6")}>Open your review</button>
-          : <p role="status" aria-busy="true" className="mt-6 text-ink-soft">Opening your review…</p>}
+          : <p role="status" aria-busy="true" className="mt-6 text-muted">Opening your review…</p>}
       </div>
     );
   }
@@ -95,9 +95,9 @@ export function GuestReviewWrite({ tags }: { tags: readonly { value: string; lab
   if (view.kind === "sent") {
     return (
       <div className="container-page max-w-2xl py-12">
-        <p className="hand text-[1.75rem]">thank you</p>
-        <h1 className="mt-1 text-3xl">Review published</h1>
-        <p role="status" className="mt-3 text-ink-soft">Thank you for sharing your experience with future guests.</p>
+        <p className="hand">thank you</p>
+        <h1 className="mt-1 text-title">Review published</h1>
+        <p role="status" className="mt-3 text-muted">Thank you for sharing your experience with future guests.</p>
         <ButtonLink href="/experiences" variant="secondary">Browse experiences</ButtonLink>
       </div>
     );
@@ -106,8 +106,8 @@ export function GuestReviewWrite({ tags }: { tags: readonly { value: string; lab
   if (view.kind === "closed" || view.kind === "failed") {
     return (
       <div className="container-page max-w-2xl py-12">
-        <h1 className="text-3xl">{view.kind === "closed" ? "This review link can't be used" : "We couldn't open your review"}</h1>
-        <p className="mt-3 text-ink-soft">{view.kind === "closed" ? "The link may have expired, been used, or no longer be available for this booking." : "Please try again in a moment. Your link is still here."}</p>
+        <h1 className="text-title">{view.kind === "closed" ? "This review link can't be used" : "We couldn't open your review"}</h1>
+        <p className="mt-3 text-muted">{view.kind === "closed" ? "The link may have expired, been used, or no longer be available for this booking." : "Please try again in a moment. Your link is still here."}</p>
         <div className="mt-6 flex flex-wrap gap-3">
           {view.kind === "failed" ? <button type="button" onClick={() => void open()} className={buttonClass("primary")}>Try again</button> : null}
           <ButtonLink href="/bookings" variant={view.kind === "closed" ? "primary" : "secondary"}>Find your booking</ButtonLink>
@@ -119,10 +119,10 @@ export function GuestReviewWrite({ tags }: { tags: readonly { value: string; lab
   const { invitation } = view;
   return (
     <div className="container-page max-w-2xl py-12">
-      <p className="hand text-[1.75rem]">your experience</p>
-      <h1 className="mt-1 text-3xl">Review {invitation.experienceTitle}</h1>
-      <p className="mt-3 text-ink-soft">Hosted by {invitation.hostDisplayName} · <time dateTime={invitation.sessionStartUtc}>{JAPAN_TIME.format(new Date(invitation.sessionStartUtc))} Japan time</time></p>
-      <p className="mt-3 text-ink-soft">Your review will be public as soon as you send it. You can send one review with this link.</p>
+      <p className="hand">your experience</p>
+      <h1 className="mt-1 text-title">Review {invitation.experienceTitle}</h1>
+      <p className="mt-3 text-muted">Hosted by {invitation.hostDisplayName} · <time dateTime={invitation.sessionStartUtc}>{JAPAN_TIME.format(new Date(invitation.sessionStartUtc))} Japan time</time></p>
+      <p className="mt-3 text-muted">Your review will be public as soon as you send it. You can send one review with this link.</p>
       <form onSubmit={(event) => void submit(event)} noValidate className="mt-8 space-y-6">
         {problem ? <div ref={alertBox} tabIndex={-1} role="alert" className="outline-none"><Notice tone="danger" title={problem} /></div> : null}
         <fieldset>
