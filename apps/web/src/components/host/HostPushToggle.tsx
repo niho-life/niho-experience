@@ -3,6 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { hostFetch } from "@/lib/host/client-session";
 import { hostPushAvailability, type HostPushAvailability } from "@/lib/host/pwa";
+import { hostPushEnableFailureDetails, hostPushEnableFailureNotice, type HostPushEnableFailureStage } from "@/lib/host/push/enable-diagnostics";
 import { HOST_APP_SCOPE } from "@/lib/host/routes";
 import { useStandaloneDisplay } from "./HostAppWindow";
 import { consoleButtonClass } from "./host-ui";
@@ -13,7 +14,7 @@ const READY_TIMEOUT_MS = 10_000;
 const UNAVAILABLE_TEXT: Record<Exclude<HostPushAvailability, "available">, string> = {
   unsupported: "このブラウザでは通知を受け取れません。",
   "ios-install": "ホーム画面に追加すると使えます。",
-  denied: "通知が許可されていません。端末の設定から許可してください。",
+  denied: "通知が許可されていません。ブラウザーのサイト設定から許可してください。",
 };
 
 function hasPush(): boolean {
@@ -113,29 +114,48 @@ export function HostPushToggle({ labelId, vapidPublicKey }: { labelId: string; v
 
   const turnOn = () =>
     run(async () => {
+      let stage: HostPushEnableFailureStage = "permission";
+      let httpStatus: number | undefined;
       try {
         // First, inside the tap: iOS asks only from a user gesture.
         const permission = await Notification.requestPermission();
         if (permission !== "granted") {
-          if (permission === "default") setNotice("通知を許可すると、この端末に届きます。");
-          return;
+          if (permission === "denied") {
+            setState("unknown");
+            return;
+          }
+          if (permission === "default") {
+            setNotice("通知を許可すると、この端末に届きます。");
+            return;
+          }
+          throw new Error("permission unavailable");
         }
+        stage = "service-worker";
         const registration = await readyWorker();
+        stage = "application-key";
         const key = serverKey(vapidPublicKey);
+        stage = "subscription-read";
         let subscription = await registration.pushManager.getSubscription();
         if (subscription && !sameKey(subscription.options.applicationServerKey, key)) {
+          stage = "subscription-reset";
           if (!(await subscription.unsubscribe())) throw new Error("old subscription not removed");
           subscription = null;
         }
-        subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        if (!subscription) {
+          stage = "subscription-create";
+          subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        }
+        stage = "subscription-save";
         const response = await hostFetch("push-subscriptions", json("POST", subscription.toJSON()));
         if (!response.ok) {
+          httpStatus = response.status;
           await subscription.unsubscribe().catch(() => false);
           throw new Error("not saved");
         }
         setState("on");
-      } catch {
-        setNotice("通知をオンにできませんでした。時間をおいてもう一度お試しください。");
+      } catch (error) {
+        console.warn("[host-push] enable failed", hostPushEnableFailureDetails(stage, error, httpStatus));
+        setNotice(hostPushEnableFailureNotice(stage));
       }
     });
 
