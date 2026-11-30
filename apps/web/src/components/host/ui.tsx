@@ -23,9 +23,9 @@ export function HostPageBody({ children, className = "" }: { children: ReactNode
 }
 
 /** Page title (the display serif; Japanese falls back to Mincho) and the page's own actions on the right. */
-export function PageHead({ title, children, dock = false }: { title: string; children?: ReactNode; dock?: boolean }) {
+export function PageHead({ title, children, dock = false, className = "" }: { title: string; children?: ReactNode; dock?: boolean; className?: string }) {
   return (
-    <div className="relative mb-5 flex items-center justify-between gap-4 md:mb-[18px] md:items-end">
+    <div className={`relative mb-5 flex items-center justify-between gap-4 md:mb-[18px] md:items-end ${className}`.trim()}>
       <h1 data-host-page-title={dock ? "" : undefined} className={["text-title", (dock ? "min-w-0     md:font-display   " : "min-w-0 font-display     ")].filter(Boolean).join(" ")}>{title}</h1>
       {children ? dock ? <HostHeadingActions>{children}</HostHeadingActions> : <div className="flex min-w-0 items-center gap-2">{children}</div> : null}
     </div>

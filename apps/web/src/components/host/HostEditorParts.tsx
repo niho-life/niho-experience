@@ -5,8 +5,8 @@ import { HostInfoTip } from "./HostInfoTip";
 
 /* Small inputs of the host editor (体験の編集): fields that put their explanation behind an 「i」, rows, switches, and a plain dialog. */
 
-export const EDITOR_INPUT = "block w-full min-h-10 rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-meta  text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20 ";
-const ROW_INPUT = "block w-full min-h-10 border-0 bg-transparent px-3 py-2 text-meta  text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-moss/20 ";
+export const EDITOR_INPUT = "block w-full min-h-10 rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-body text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20 ";
+const ROW_INPUT = "block w-full min-h-10 border-0 bg-transparent px-3 py-2 text-body text-ink outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-moss/20 ";
 
 /** The other language's text under a field, read only (見比べる). */
 export function EditorReference({ language, text }: { language: string; text: string }) {
@@ -141,7 +141,7 @@ export function EditorDialog({ open, onClose, title, children }: { open: boolean
   );
 }
 
-const UNIT_INPUT = "block min-h-10 rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-right text-meta  tabular-nums text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20 ";
+const UNIT_INPUT = "block min-h-10 rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-right text-body tabular-nums text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20 ";
 
 /** A number with its unit beside it (¥, 人, 歳, %). `to` makes a range: two inputs joined by 〜. */
 export function EditorUnitField({ label, small, info, prefix, suffix, value, onChange, to, inputMode = "numeric", width = "w-[120px]", placeholder, large = false }: {

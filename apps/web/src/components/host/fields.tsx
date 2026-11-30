@@ -6,14 +6,14 @@ import { HostIcon } from "./HostIcon";
 import { SectionTitle, StatusPill } from "./ui";
 
 /*
- * Form parts for the settings and registration panels. Inputs are 16px on phones so
- * iOS does not zoom in on focus, and 14px (the console's text size) from md up.
+ * Form parts for the settings and registration panels. Controls use the 16px body
+ * role at every breakpoint so their text stays readable and iOS does not zoom on focus.
  */
 const FIELD = "block w-full rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-body text-ink ";
 export const INPUT = `${FIELD} text-body min-h-10 `;
 export const TEXTAREA = `${FIELD} text-body min-h-24 resize-y `;
 /** A native select (its own arrow), as wide as its choices: up to the panel on phones, 360px on PC. */
-export const SELECT = "block min-h-10 w-auto max-w-full rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-meta  text-ink md:max-w-[360px] ";
+export const SELECT = "block min-h-10 w-auto max-w-full rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-body text-ink md:max-w-[360px] ";
 /** Inputs that cannot be changed here read as such. */
 export const FIELD_DISABLED = "disabled:cursor-not-allowed disabled:bg-sand disabled:text-muted";
 /** Short single-line values stay 360px wide on PC. */

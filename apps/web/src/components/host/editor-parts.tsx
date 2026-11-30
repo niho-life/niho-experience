@@ -6,12 +6,12 @@ import { HostIcon } from "./HostIcon";
 import { SectionTitle } from "./ui";
 
 /*
- * Small parts of the experience editor (#89, mock v2 `.sect` `.li` `.addrow`). Inputs are
- * 16px on phones (iOS does not zoom in) and 14px from md up, like fields.tsx.
+ * Small parts of the experience editor (#89, mock v2 `.sect` `.li` `.addrow`). Editable
+ * values use the 16px body role at every breakpoint; supporting copy uses smaller roles.
  */
 
 /** A row of a list (見どころ, 注意事項…): sand until focused, then white with the field's line. */
-const LIST_INPUT_BASE = "block min-h-10 min-w-0 rounded-[10px] border border-transparent bg-sand px-3 py-2 text-meta  focus:border-line-strong focus:bg-canvas ";
+const LIST_INPUT_BASE = "block min-h-10 min-w-0 rounded-[10px] border border-transparent bg-sand px-3 py-2 text-body focus:border-line-strong focus:bg-canvas ";
 export const LIST_INPUT = `${LIST_INPUT_BASE} w-full text-ink`;
 /** The second line of a row (当日の流れ's 一言). */
 export const LIST_INPUT_SUB = `${LIST_INPUT_BASE} w-full text-ink`;

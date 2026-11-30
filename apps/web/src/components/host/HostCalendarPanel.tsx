@@ -45,8 +45,8 @@ const WRITE_ID = "settings-calendar-write";
 const WRITE_TO_ID = "settings-calendar-write-to";
 const ICS_ID = "settings-calendar-ics";
 const ICS_CREATE_ID = "settings-calendar-ics-create";
-/** The feed's address: read-only (sand, like a field that cannot be changed) but selectable, 16px on phones like every field. */
-const URL_FIELD = "block min-h-10 w-full rounded-[10px] border border-line-strong bg-sand px-3 py-2 text-meta  text-muted md:max-w-[520px] ";
+/** The feed's address: read-only (sand, like a field that cannot be changed) but selectable, with the 16px body role. */
+const URL_FIELD = "block min-h-10 w-full rounded-[10px] border border-line-strong bg-sand px-3 py-2 text-body text-muted md:max-w-[520px] ";
 /** URL を止める's confirming button: it takes something away, in the danger color as the bookings' cancel buttons. */
 const STOP_BUTTON =
   "inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line-strong bg-canvas px-4 text-caption   text-danger hover:bg-danger-pale";

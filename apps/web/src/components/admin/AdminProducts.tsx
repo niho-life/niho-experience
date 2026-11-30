@@ -107,7 +107,7 @@ export function AdminProducts() {
 
   return <HostPageBody>
     <div className="md:max-w-[720px]">
-      <PageHead title="掲載管理">
+      <PageHead title="掲載管理" className="max-[360px]:flex-wrap">
         <Link href="/admin/products/classification" className={consoleButtonClass("secondary")}>商品の分類</Link>
         <button type="button" onClick={() => setRegistering(true)} className={consoleButtonClass("primary")}>
           <HostIcon name="plus" className="size-4" />
