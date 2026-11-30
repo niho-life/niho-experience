@@ -6,7 +6,7 @@ export const EXPERIENCE_PRESENTATION_IDENTITY = Object.freeze({
   copy: { schemaVersion: 2, keyCount: 341, sha256: "588bb731b435c3358591386d018532d12fd8c9496f47060c2a261ef31583ca77" },
   legacyCopy: { schemaVersion: 1, keyCount: 239, sha256: "d7360b29fc9b486d203a81d322f338fcc9cf8b5bc0d2c1126fd2fad184d70da7" },
   // style/copy/assets follow this repo's package (a test pins them to the manifest); sourceCommit and tgzSha256 name the tgz NIHO reviewed and pinned.
-  style: { id: "niho-experience-presentation/v1/scoped-css", sha256: "84cc451104c9ab611bc5a54b9aa2023c14106743c64b1ed5c7bc6adeeba26821" },
+  style: { id: "niho-experience-presentation/v1/scoped-css", sha256: "48351ad6cfa01b4c7df48ffaadb7e3aa960b1ce611c6dc7786f2c5a0131e746f" },
   assets: { schemaVersion: 1, sha256: "2ba41a362cbd003319506f1b53ae6b910205304adbd000aab49fca4dce55d7fa" },
 } as const);
 
