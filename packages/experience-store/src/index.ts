@@ -422,6 +422,7 @@ export type {
   HostGuestSessionKey,
   HostGuestSessionListOptions,
 } from "./host-guest-bookings.ts";
+export type { HostPlatformSale, HostPlatformSalesKind, HostPlatformSalesWindow } from "./host-sales-platform.ts";
 export { HOST_SALES_LIMITS, refundedFeeShare } from "./host-sales.ts";
 export type { HostSaleEntry, HostSaleEntryKind, HostSaleRefund, HostSalesWindow, HostSalesWindowOptions } from "./host-sales.ts";
 export type {

@@ -36,11 +36,11 @@ describe("NIHO's fee given back with a refund", () => {
 });
 
 describe("the window a read takes", () => {
-  it("is a pair of canonical instants, `to` after `from`, at most 92 days", () => {
+  it("is a pair of canonical instants, `to` after `from`, at most 184 days", () => {
     assert.deepEqual(salesWindowOf({ from: "2026-10-31T15:00:00.000Z", to: "2026-11-30T15:00:00.000Z" }), { from: "2026-10-31T15:00:00.000Z", to: "2026-11-30T15:00:00.000Z" });
     assert.throws(() => salesWindowOf({ from: "2026-11-01", to: "2026-11-30T15:00:00.000Z" }), StoreValidationError);
     assert.throws(() => salesWindowOf({ from: "2026-11-30T15:00:00.000Z", to: "2026-11-30T15:00:00.000Z" }), StoreValidationError);
-    assert.throws(() => salesWindowOf({ from: "2026-01-01T00:00:00.000Z", to: "2026-04-03T00:00:00.001Z" }), StoreValidationError);
+    assert.throws(() => salesWindowOf({ from: "2026-01-01T00:00:00.000Z", to: "2026-07-04T00:00:00.001Z" }), StoreValidationError);
     assert.throws(() => salesWindowOf(null), StoreValidationError);
   });
 });

@@ -13,8 +13,8 @@ import { assertCanonicalInstant } from "./validation.ts";
  */
 
 export const HOST_SALES_LIMITS = {
-  /** The widest window one read takes: a month and then some. */
-  windowDays: 92,
+  /** The widest window one read takes: six whole calendar months. */
+  windowDays: 184,
   /** More entries than this in one window is not a page the screen reads: the read fails instead of cutting it. */
   entries: 5000,
   /** More Stripe accounts than this for one provider is not a provider 売上 is for: the read fails instead. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ConnectedPayout } from "@niho-experience/experience-payments";
 import { MOCK_SITE_PAYOUTS } from "./mock/site-sales";
-import { SITE_PAYOUTS_EXPECTED_NOTE, SITE_PAYOUTS_MORE_NOTE, sitePayoutsPanel, type SitePayoutsRead } from "./site-sales-payouts";
+import { SITE_PAYOUTS_MORE_NOTE, sitePayoutsPanel, type SitePayoutsRead } from "./site-sales-payouts";
 
 /** この口座への入金 as the screen shows Stripe's balance and payouts (#91). Synthetic amounts only. */
 const NOVEMBER = { year: 2026, month: 11 };
@@ -9,7 +9,7 @@ const payout = (fields: Partial<ConnectedPayout> & Pick<ConnectedPayout, "arriva
 const read = (fields: Partial<SitePayoutsRead> = {}): SitePayoutsRead => ({ accounts: 1, balance: [], payouts: [], more: false, ...fields });
 
 describe("この口座への入金", () => {
-  it("this month: 入金予定 is the yen balance and what is on its way; 入金済み what Stripe paid this month", () => {
+  it("this month: shows the nearest arrival, balance and paid totals separately", () => {
     const panel = sitePayoutsPanel(read({
       balance: [{ currency: "JPY", available: 12_000, pending: 8_000 }],
       payouts: [
@@ -20,8 +20,8 @@ describe("この口座への入金", () => {
         payout({ key: "a000000000000005", amount: 5_000, status: "CANCELED", arrivalDateUtc: "2026-11-01T00:00:00.000Z" }),
       ],
     }), NOVEMBER, true);
-    expect(panel.figures).toEqual([{ label: "入金予定", value: "¥43,000" }, { label: "入金済み", value: "¥40,500" }]);
-    expect(panel.notes).toEqual([SITE_PAYOUTS_EXPECTED_NOTE]);
+    expect(panel).toMatchObject({ next: { amount: "¥3,000", date: "2026-11-28" }, balanceYen: 20_000, paidYen: 40_500 });
+    expect(panel.notes).toEqual([]);
     expect(panel.rows.map(({ key, shortDate, dateLabel, title, detail, amount, negative, status }) => [key, shortDate, dateLabel, title, detail, amount, negative, status.label, status.tone])).toEqual([
       ["payout:a000000000000001", "12/02", "12月2日", "口座入金", "Stripe · 着金予定", "¥20,000", false, "送金中", "wait"],
       ["payout:a000000000000002", "11/28", "11月28日", "口座入金", "Stripe · 着金予定", "¥3,000", false, "送金中", "wait"],
@@ -42,7 +42,7 @@ describe("この口座への入金", () => {
         payout({ amount: 8_000, arrivalDateUtc: "2026-10-31T00:00:00.000Z" }),
       ],
     }), NOVEMBER, false);
-    expect(panel.figures).toEqual([{ label: "入金済み", value: "¥6,000" }]);
+    expect(panel).toMatchObject({ next: null, balanceYen: null, paidYen: 6_000 });
     expect(panel.notes).toEqual([]);
     expect(panel.rows.map((row) => row.date)).toEqual(["2026-11-30", "2026-11-01"]);
   });
@@ -61,16 +61,16 @@ describe("この口座への入金", () => {
       ],
     });
     const inTransit = sitePayoutsPanel(lastMonth("IN_TRANSIT"), NOVEMBER, true);
-    expect(inTransit.figures).toEqual([{ label: "入金予定", value: "¥18,000" }, { label: "入金済み", value: "¥40,500" }]);
+    expect(inTransit).toMatchObject({ next: { amount: "¥12,000", date: "2026-10-31" }, balanceYen: 6_000, paidYen: 40_500 });
     expect(inTransit.rows.map((row) => [row.key, row.date, row.status.label])).toEqual([["payout:b000000000000001", "2026-11-05", "入金済み"], ["payout:b000000000000002", "2026-10-31", "送金中"]]);
-    expect(sitePayoutsPanel(lastMonth("PENDING"), NOVEMBER, true).figures[0]).toEqual({ label: "入金予定", value: "¥18,000" });
+    expect(sitePayoutsPanel(lastMonth("PENDING"), NOVEMBER, true).next).toEqual({ amount: "¥12,000", date: "2026-10-31" });
     // October itself still shows it on its day, not yet in 入金済み.
-    expect(sitePayoutsPanel(lastMonth("IN_TRANSIT"), OCTOBER, false).figures).toEqual([{ label: "入金済み", value: "¥9,000" }]);
+    expect(sitePayoutsPanel(lastMonth("IN_TRANSIT"), OCTOBER, false)).toMatchObject({ balanceYen: null, paidYen: 9_000 });
 
     const paid = sitePayoutsPanel(lastMonth("PAID"), NOVEMBER, true);
-    expect(paid.figures).toEqual([{ label: "入金予定", value: "¥6,000" }, { label: "入金済み", value: "¥40,500" }]);
+    expect(paid).toMatchObject({ next: null, balanceYen: 6_000, paidYen: 40_500 });
     expect(paid.rows.map((row) => row.date)).toEqual(["2026-11-05"]);
-    expect(sitePayoutsPanel(lastMonth("PAID"), OCTOBER, false).figures).toEqual([{ label: "入金済み", value: "¥21,000" }]);
+    expect(sitePayoutsPanel(lastMonth("PAID"), OCTOBER, false).paidYen).toBe(21_000);
   });
 
   it("a debit is red with a minus; another currency stays out of the numbers, with a note", () => {
@@ -81,7 +81,7 @@ describe("この口座への入金", () => {
         payout({ amount: 1_250, currency: "USD", arrivalDateUtc: "2026-11-09T00:00:00.000Z" }),
       ],
     }), NOVEMBER, true);
-    expect(panel.figures).toEqual([{ label: "入金予定", value: "−¥6,000" }, { label: "入金済み", value: "¥0" }]);
+    expect(panel).toMatchObject({ next: null, balanceYen: -3_000, hasBalance: true, paidYen: 0 });
     expect(panel.rows[0]).toMatchObject({ title: "口座からの引き落とし", amount: "−¥3,000", negative: true });
     expect(panel.rows[1]).toMatchObject({ title: "口座入金", detail: "Stripe · 集計に含めていません", amount: "$12.50", negative: false });
     expect(panel.notes).toContain("円以外の通貨の入金・残高が 2 件あります。集計には含めていません。");
@@ -91,12 +91,12 @@ describe("この口座への入金", () => {
     const panel = sitePayoutsPanel(read({ accounts: 2, more: true }), NOVEMBER, false);
     expect(panel.notes).toEqual(["Stripe の口座が 2 つあり、その合計です。", SITE_PAYOUTS_MORE_NOTE]);
     expect(panel.rows).toEqual([]);
-    expect(panel.figures).toEqual([{ label: "入金済み", value: "¥0" }]);
+    expect(panel).toMatchObject({ next: null, balanceYen: null, paidYen: null });
   });
 
   it("is the preview's synthetic account for October", () => {
     const panel = sitePayoutsPanel(MOCK_SITE_PAYOUTS, { year: 2026, month: 10 }, true);
-    expect(panel.figures).toEqual([{ label: "入金予定", value: "¥80,500" }, { label: "入金済み", value: "¥52,300" }]);
+    expect(panel).toMatchObject({ next: { amount: "¥38,000", date: "2026-10-23" }, balanceYen: 42_500, paidYen: 52_300 });
     expect(panel.rows.map((row) => [row.shortDate, row.status.label])).toEqual([["10/23", "送金中"], ["10/09", "入金済み"]]);
   });
 });

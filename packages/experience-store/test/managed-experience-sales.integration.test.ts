@@ -418,6 +418,16 @@ describe("managed Experience sale end-to-end (#507/#508/#509)", { skip: database
       assert.deepEqual([adjusted.status, adjusted.providerAmount, adjusted.paidAmount, adjusted.adjustmentAmount], ["ADJUSTMENT_REQUIRED", 5_600, 6_400, -800]);
       assert.equal((await managed.listHostCompensations(owner))[0]?.providerAmount, 5_600);
       assert.equal(JSON.stringify(await managed.listHostCompensations(owner)).includes(PLATFORM), false);
+      const date = paid.booking.occurrenceSnapshot.localDate;
+      const from = new Date(`${date}T00:00:00+09:00`);
+      const to = new Date(from.getTime() + 86_400_000);
+      const overview = await new GuestBookingRepository(pool).listSalesForHost(owner, { from: from.toISOString(), to: to.toISOString() }, ["managed"]);
+      const [sale] = overview.platform.entries;
+      assert.deepEqual(overview.entries, []);
+      assert.deepEqual([sale?.publicBookingId, sale?.date, sale?.providerAmount, sale?.payoutState],
+        [paid.publicBookingId, date, 5_600, "review"]);
+      assert.equal(JSON.stringify(sale).includes(PLATFORM), false);
+      assert.equal(JSON.stringify(sale).includes("synthetic-statement"), false);
     } finally { await db.dispose(); }
   });
 });
