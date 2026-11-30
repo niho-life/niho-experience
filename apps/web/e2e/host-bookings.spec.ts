@@ -10,7 +10,7 @@ const value = (booking: Locator, label: string) => booking.locator("dl > div").f
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 async function signIn(page: Page, query = "") {
   await page.goto(`/host/auth/mock-login${query}`);
-  await page.waitForURL(/\/host\/home(\?|$)/);
+  await page.waitForURL(/\/host\/bookings(\?|$)/);
 }
 async function audit(page: Page, label: string) {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
@@ -194,7 +194,7 @@ test.describe("this site's bookings (?mock=site-bookings)", () => {
       await signIn(page, "?mock=site-bookings");
       for (const path of ["/host/bookings", "/host/bookings?filter=cancelled", `/host/bookings?booking=${id(4)}`, `/host/bookings?booking=${id(3)}`]) {
         await page.goto(path);
-        await expect(page.locator("main").getByRole("heading", { level: 2 }).first()).toBeVisible();
+        await expect(page.locator("main").getByRole("heading", { level: 1 }).first()).toBeVisible();
         expect(await overflowX(page), path).toBeLessThanOrEqual(0);
       }
       const box = await fees(detail(page, "Noah Park")).boundingBox();

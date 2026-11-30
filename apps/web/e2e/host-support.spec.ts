@@ -16,7 +16,7 @@ const priorExperienceSetting = (): { setting: ExperienceSettingFixture } => ({ s
 async function signIn(page: Page, empty = false) {
   await page.goto(`/host${empty ? "?mock=empty" : ""}`);
   await page.getByRole("link", { name: "Sign in to your host page" }).click();
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
 }
 
 async function attemptNavigation(page: Page) {
@@ -323,7 +323,7 @@ test("browser back and forward stay actions re-arm the single history guard", as
   } else {
     await page.getByRole("link", { name: /^(ホーム|ホームへ戻る)$/ }).filter({ visible: true }).first().click();
   }
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
   await page.goBack();
   const panel = page.getByRole("region", { name: /合成の通常拠点/ });
   await panel.getByRole("radio", { name: /サポートON/ }).check();

@@ -6,7 +6,7 @@ const ADMIN_COOKIE = "__Secure-niho_admin_preview";
 async function hostSignIn(page: Page) {
   await page.goto("/host");
   await page.getByRole("link", { name: "Sign in to your host page" }).click();
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
 }
 
 async function adminSignIn(page: Page) {

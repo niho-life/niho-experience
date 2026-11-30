@@ -5,7 +5,7 @@ const SESSION = "/host/bookings/session?date=2026-10-24&start=18%3A00&experience
 const BOOKING = "00000000-0000-4000-8000-00000000b101";
 async function signIn(page: Page) {
   await page.goto("/host/auth/mock-login");
-  await page.waitForURL(/\/host\/home/);
+  await page.waitForURL(/\/host\/bookings/);
 }
 
 test("ordinary preview home, booking group and session show the same Experience guests", async ({ page }) => {
