@@ -106,7 +106,7 @@
 }
 
 @layer base {
-  :root {
+  :scope {
     --weight-display: 400;
     --weight-title: 400;
     --weight-section: 400;

@@ -9,7 +9,7 @@ type GuideFigureResolver = (block: Extract<GuideBlock, { type: "figure" }>) => s
 
 export function GuideBody({ blocks, outline = [], insertAfter = null, insertion = null, figureSrc, figureCredit }: { blocks: readonly GuideBlock[]; outline?: readonly GuideOutlineItem[]; insertAfter?: number | null; insertion?: ReactNode; figureSrc?: GuideFigureResolver; figureCredit?: (assetId: string) => string | undefined }) {
   return (
-    <div className="[&>:first-child]:mt-0 text-heading">
+    <div className="[&>:first-child]:mt-0 text-body">
       <Blocks blocks={blocks} outline={outline} insertAfter={insertAfter} insertion={insertion} figureSrc={figureSrc} figureCredit={figureCredit} />
     </div>
   );

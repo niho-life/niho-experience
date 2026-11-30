@@ -440,6 +440,7 @@ describe("v1 portable presentation", () => {
     const css = await readFile(resolve(packageDir, "dist/v1/styles.css"), "utf8");
     expect(css).toContain("@scope (.nexp-v1)");
     expect(css).not.toMatch(/(^|\n)\s*(html|body)\s*\{/);
+    expect(css).toMatch(/@layer base\s*\{\s*@scope \(\.nexp-v1\)\s*\{\s*:scope\s*\{[^}]*--weight-display: 400/s);
     for (const [role, size, lineHeight] of [
       ["display", "clamp(2.125rem, 7vw, 4.875rem)", "1.1"], ["title", "1.75rem", "1.25"], ["section", "1.375rem", "1.3"],
       ["heading", "1.125rem", "1.3"], ["body", "1rem", "1.5"], ["label", "1rem", "1.25"], ["action", "1rem", "1.25"],
