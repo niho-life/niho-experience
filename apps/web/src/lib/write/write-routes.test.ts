@@ -276,7 +276,7 @@ describe("/write photo route", () => {
   it("keeps object details private, and an uploaded photo is usable at once: its rights record and credit are made by the server (#926)", async () => {
     owner();
     state.repository.getArticle.mockResolvedValue({ ...ARTICLE, content: { markdown: "", language: "en", author: { name: "Hanako Writer", role: "", bio: "" } } });
-    state.repository.confirmMediaAssetWebRights.mockResolvedValue({ id: ID, width: 800, height: 600, publicCredit: "Hanako Writer", webConfirmed: true });
+    state.repository.markMediaAssetReady.mockResolvedValue({ id: ID, width: 800, height: 600, byteSize: 4, state: "READY", publicCredit: "Hanako Writer", webConfirmedAtUtc: "2026-12-02T00:00:00.000Z" });
     const response = await uploadPhoto(new Request(`https://experience.example.test/write/api/guides/${ID}/media`, {
       method: "POST", headers: { "content-type": "image/jpeg", origin: "https://experience.example.test", "sec-fetch-site": "same-origin" }, body: "bytes",
     }), routeContext);
@@ -285,14 +285,20 @@ describe("/write photo route", () => {
     expect(body).toMatchObject({ asset: { id: ID, width: 800, height: 600, webConfirmed: true, publicCredit: "Hanako Writer" } });
     expect(JSON.stringify(body)).not.toContain("objectKey");
     expect(JSON.stringify(body)).not.toContain("guide-media/");
-    // 許諾の記録は、写真を上げた人の ID で、サーバーが作る（だれが・いつ。時刻は store が入れる）。クレジットは著者の名前。
-    expect(state.repository.confirmMediaAssetWebRights).toHaveBeenCalledTimes(1);
-    expect(state.repository.confirmMediaAssetWebRights).toHaveBeenCalledWith("niho-user-a", ID, expect.any(String), "Hanako Writer");
+    // READY化・許諾記録・クレジットは1 transactionで確定。uploadedByActorIdと記録時刻はstoreが保存する。
+    expect(state.repository.markMediaAssetReady).toHaveBeenCalledWith("niho-user-a", ID, expect.any(String), {
+      width: 800, height: 600, byteSize: 4, publicCredit: "Hanako Writer",
+    });
+    expect(state.repository.confirmMediaAssetWebRights).not.toHaveBeenCalled();
   });
 
   it("the automatic credit is the author's name, else the host's name, else a fixed one; one line of 1-300 characters without control characters (#926)", async () => {
     const credits: string[] = [];
-    state.repository.confirmMediaAssetWebRights.mockImplementation(async (_actor, _article, _asset, credit: string) => { credits.push(credit); return { id: ID, width: 800, height: 600, publicCredit: credit, webConfirmed: true }; });
+    state.repository.markMediaAssetReady.mockImplementation(async (_actor, _article, _asset, input: { publicCredit?: string }) => {
+      const credit = input.publicCredit ?? "";
+      credits.push(credit);
+      return { id: ID, width: 800, height: 600, byteSize: 4, state: "READY", publicCredit: credit, webConfirmedAtUtc: "2026-12-02T00:00:00.000Z" };
+    });
     const upload = () => uploadPhoto(new Request(`https://experience.example.test/write/api/guides/${ID}/media`, {
       method: "POST", headers: { "content-type": "image/jpeg", origin: "https://experience.example.test", "sec-fetch-site": "same-origin" }, body: "bytes",
     }), routeContext);
@@ -325,17 +331,19 @@ describe("/write photo route", () => {
     expect(response.status).toBe(503);
     expect(state.storage!.remove).toHaveBeenCalledTimes(1);
     expect(state.repository.revokeMediaAsset).toHaveBeenCalledWith("niho-user-a", ID, expect.any(String));
+    expect(state.repository.revokeMediaAsset.mock.invocationCallOrder[0]).toBeLessThan(state.storage!.remove.mock.invocationCallOrder[0]!);
   });
 
-  it("when the automatic record fails, the same clean-up runs: the object goes and the row is revoked, so no half-confirmed photo stays (#926)", async () => {
+  it("when the atomic READY + rights record fails, the UPLOADING row is revoked before its blob is removed (#926)", async () => {
     owner();
-    state.repository.confirmMediaAssetWebRights.mockRejectedValueOnce(new Error("database unavailable"));
+    state.repository.markMediaAssetReady.mockRejectedValueOnce(new Error("database unavailable"));
     const response = await uploadPhoto(new Request(`https://experience.example.test/write/api/guides/${ID}/media`, {
       method: "POST", headers: { "content-type": "image/jpeg", origin: "https://experience.example.test", "sec-fetch-site": "same-origin" }, body: "bytes",
     }), routeContext);
     expect(response.status).toBe(503);
     expect(state.storage!.remove).toHaveBeenCalledTimes(1);
     expect(state.repository.revokeMediaAsset).toHaveBeenCalledWith("niho-user-a", ID, expect.any(String));
+    expect(state.repository.revokeMediaAsset.mock.invocationCallOrder[0]).toBeLessThan(state.storage!.remove.mock.invocationCallOrder[0]!);
   });
 });
 

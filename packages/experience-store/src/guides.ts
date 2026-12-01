@@ -1554,7 +1554,7 @@ export class GuideRepository {
     actorId: GuideActorId,
     articleId: string,
     assetId: string,
-    input: { readonly width: number; readonly height: number; readonly byteSize: number },
+    input: { readonly width: number; readonly height: number; readonly byteSize: number; readonly publicCredit?: string },
   ): Promise<GuideMediaAssetRecord> {
     validateActorId(actorId);
     assertStoreIdentifier(articleId, "articleId");
@@ -1564,17 +1564,22 @@ export class GuideRepository {
       || !Number.isSafeInteger(input.height) || input.height < 1 || input.height > 2400
       || !Number.isSafeInteger(input.byteSize) || input.byteSize < 1 || input.byteSize > 10 * 1024 * 1024
     ) throw new StoreValidationError("guide media output dimensions or size are invalid.");
+    const publicCredit = input.publicCredit?.trim();
+    if (publicCredit !== undefined) assertNonEmptyText(publicCredit, "guide media publicCredit", 300);
     return withTransaction(this.#pool, async (client) => {
       const article = await getOwnedArticleForUpdate(client, actorId, articleId, this.#office);
       if (article.subject.kind === "WRITER") await currentWriterAuthority(this.#writerAuthority, actorId, [], client);
       const result = await client.query<DbRow>(
         `UPDATE guide_media_assets
-            SET state='READY', width=$3, height=$4, byte_size=$5, ready_at=clock_timestamp()
+            SET state='READY', width=$3, height=$4, byte_size=$5, ready_at=clock_timestamp(),
+                public_credit=$6,
+                web_confirmed_at=CASE WHEN $6::text IS NULL THEN NULL ELSE clock_timestamp() END,
+                web_confirmed_by_actor_id=CASE WHEN $6::text IS NULL THEN NULL ELSE $7::text END
           WHERE id=$1::uuid AND article_id=$2
             AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$2)
             AND state='UPLOADING'
           RETURNING ${MEDIA_ASSET_COLUMNS}`,
-        [assetId, articleId, input.width, input.height, input.byteSize],
+        [assetId, articleId, input.width, input.height, input.byteSize, publicCredit ?? null, actorId],
       );
       if (result.rows[0] === undefined) throw new StoreConflictError("Guide media asset is no longer uploading.");
       return mediaAssetFromRow(result.rows[0]);

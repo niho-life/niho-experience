@@ -51,7 +51,11 @@ export async function POST(request: Request, context: Context) {
   const assetId = randomUUID();
   const objectKey = `guide-media/${assetId}.jpg`;
   let registered = false;
+  let ready = false;
   try {
+    // 記事の読込やクレジット決定に失敗しても、READYになった後のDB行だけが残らないよう先に終える。
+    const article = await loaded.value.repository.getArticle(loaded.value.actorId, articleId);
+    const publicCredit = autoPhotoCredit(loaded.value, article);
     await loaded.value.repository.createMediaAsset(loaded.value.actorId, articleId, { id: assetId, objectKey });
     registered = true;
     await storage.write(objectKey, processed.bytes);
@@ -59,26 +63,29 @@ export async function POST(request: Request, context: Context) {
       width: processed.width,
       height: processed.height,
       byteSize: processed.bytes.byteLength,
+      publicCredit,
     });
-    // 上げたら、それだけで使える（#926）：許諾の記録（だれが・いつ。store が、上げた人の ID と時刻を入れる）とクレジットの値まで、ここで済ませる。
-    // 公開の条件（許諾・クレジット）はそのまま満たされる。ここで失敗したら、下の後始末（置いたものを外す）が働く。
-    const article = await loaded.value.repository.getArticle(loaded.value.actorId, articleId);
-    const confirmed = await loaded.value.repository.confirmMediaAssetWebRights(loaded.value.actorId, articleId, assetId, autoPhotoCredit(loaded.value, article));
+    // READY化・許諾記録・クレジットを同じDBトランザクションで確定する（#926）。この後の失敗処理でREADYの画像を消さない。
+    ready = true;
     return writeJson({
       asset: {
         id: asset.id,
         width: asset.width,
         height: asset.height,
-        publicCredit: confirmed.publicCredit,
-        webConfirmed: true,
+        publicCredit: asset.publicCredit,
+        webConfirmed: asset.webConfirmedAtUtc !== undefined,
         previewUrl: `/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(asset.id)}`,
       },
     }, 201);
   } catch (error) {
-    // The object name is a fresh UUID under the fixed private prefix. Remove
-    // only that object, and revoke only the matching UPLOADING row.
-    if (registered) await storage.remove(objectKey).catch(() => undefined);
-    if (registered) await loaded.value.repository.revokeMediaAsset(loaded.value.actorId, articleId, assetId).catch(() => undefined);
+    // 完了前はDBの行を先に無効化する。DB側に失敗したらblobを残し、READY行が欠けたblobを指す状態にしない。
+    // READY後はblobと行をそのまま保つ。両方の確定はmarkMediaAssetReadyの1 transactionで済んでいる。
+    if (registered && !ready) {
+      const revoked = await loaded.value.repository.revokeMediaAsset(loaded.value.actorId, articleId, assetId)
+        .then(() => true)
+        .catch(() => false);
+      if (revoked) await storage.remove(objectKey).catch(() => undefined);
+    }
     return writeApiError(error);
   }
 }

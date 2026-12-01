@@ -110,4 +110,3 @@ describe("a written guide's photos show no credit (#926)", () => {
     }
   });
 });
-
