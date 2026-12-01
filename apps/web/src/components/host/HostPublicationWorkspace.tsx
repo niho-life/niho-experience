@@ -10,8 +10,9 @@ import { MapboxLocationMap } from "@/components/MapboxLocationMap";
 import { HostPageBody, PageHead } from "./ui";
 import { HostIcon } from "./HostIcon";
 import { HostAgentSalesSection } from "./HostAgentSalesSection";
-import { HostIndependentSalesSection } from "./HostIndependentSalesSection";
-import { HostNihoSupportSalesSection } from "./HostNihoSupportSalesSection";
+import { HostIndependentSalesSection, independentSalesAction } from "./HostIndependentSalesSection";
+import { HostNihoSupportSalesSection, isNihoSupportPlan } from "./HostNihoSupportSalesSection";
+import { salesPlanConfirmCopy, salesPlanNeedsConfirm, type SalesPlanChange, type SalesPlanChoice } from "./publication-sales-confirm";
 import { HostSharedPhotoOffer } from "./HostSharedPhoto";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostErrorMessage } from "./HostProviderRequired";
@@ -198,6 +199,8 @@ export function HostPublicationWorkspace({
   /** 公開・停止 waiting for its confirmation in the page's dialog. */
   const [stateConfirm, setStateConfirm] = useState<"publish" | PublicationAction | null>(null);
   const stateConfirmStay = useRef<HTMLButtonElement>(null);
+  /** 販売プランを選ぶ・切り替える前の確認（#867）。チェックと1回押しだけで確定させない。 */
+  const [salesConfirm, setSalesConfirm] = useState<{ plan: SalesPlanChoice; change: SalesPlanChange } | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const japaneseSourceRef = useRef<LocaleManuscript>(blankJapanese);
   const englishDraftRef = useRef<{ title: string; content: Record<string, unknown> }>({ title: "", content: blankContent });
@@ -243,6 +246,8 @@ export function HostPublicationWorkspace({
     if (item === "classification") return workspaceClassificationDirty;
     return isEditorItemChanged(item, editorDraft, editorBaseline);
   };
+  /** 保存していない入力がある（項目の入力のほか、集合案内・分類・メンバー）。公開・受付の操作は、保存してから。 */
+  const unsavedInput = needsSave || bookingGuide.dirty;
   // 体験の編集の左の一覧（#841）。保存済みの内容と公開条件から決まる。PC で何も選んでいないときに開く項目（既定）もここで決める。
   const wide = useEditorWide();
   // The tab of an item the address already names (`?edit=price`), else the page's. Only the browser knows the address.
@@ -1131,6 +1136,21 @@ export function HostPublicationWorkspace({
     } finally { setBusy(false); }
   }
 
+  /** 「独立 10%」の欄の主ボタン。プランが変わる押し方は、販売者・料率・返金の負担・受付を言う確認を先に出す（#867）。 */
+  function requestIndependentSales() {
+    if (!product) return;
+    const change = independentSalesAction(product);
+    if (product.independentSales && salesPlanNeedsConfirm(change, independentCommandId !== null)) setSalesConfirm({ plan: "independent", change });
+    else void chooseIndependentSales();
+  }
+  function requestNihoSupportSales() {
+    if (!product) return;
+    const resuming = product.salesPlan?.phase !== undefined && product.salesPlan.phase !== "ACTIVE" && product.salesPlan.pending?.plan === "NIHO_SUPPORT_15" && !!product.salesPlan.transitionCommandId;
+    const change = resuming ? "resume" : isNihoSupportPlan(product) ? "reconsent" : product.salesPlan === null ? "choose" : "switch";
+    if (product.nihoSupportSales && salesPlanNeedsConfirm(change, nihoSupportCommandId !== null)) setSalesConfirm({ plan: "niho-support", change });
+    else void chooseNihoSupportSales();
+  }
+
   /** 「サポート 15%（NIHO が代金を受け取る）」を選ぶ (#725). The same command ID is kept until the result is read back. */
   async function chooseAgentSales() {
     const offer = product?.agentSales;
@@ -1668,10 +1688,10 @@ export function HostPublicationWorkspace({
 
     const saleEditor = <>
       <HostAgentSalesSection product={product} busy={busy} dirty={dirty} accepted={agentConsentAccepted} onAccept={setAgentConsentAccepted} retrying={agentCommandId !== null} onChoose={() => void chooseAgentSales()} sellerHref={api("/host/seller")} />
-      <HostIndependentSalesSection product={product} busy={busy} dirty={dirty} accepted={independentConsentAccepted} onAccept={setIndependentConsentAccepted} retrying={independentCommandId !== null} onChoose={() => void chooseIndependentSales()} />
+      <HostIndependentSalesSection product={product} busy={busy} dirty={dirty} accepted={independentConsentAccepted} onAccept={setIndependentConsentAccepted} retrying={independentCommandId !== null} onChoose={requestIndependentSales} onStopBooking={() => void changeState("stop-booking")} />
       <HostNihoSupportSalesSection product={product} busy={busy} dirty={dirty} accepted={nihoSupportConsentAccepted} onAccept={setNihoSupportConsentAccepted}
         acceptanceMode={nihoSupportAcceptanceMode} onAcceptanceMode={setNihoSupportAcceptanceMode}
-        retrying={nihoSupportCommandId !== null} onChoose={() => void chooseNihoSupportSales()} />
+        retrying={nihoSupportCommandId !== null} onChoose={requestNihoSupportSales} onStopBooking={() => void changeState("stop-booking")} />
     </>;
 
     const switchRow = (id: string, label: string, hint: string | null, checked: boolean, disabled: boolean, onChange: (on: boolean) => void) => (
@@ -1685,9 +1705,9 @@ export function HostPublicationWorkspace({
             <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${statusDot}`} />{pagePublished ? `公開中・${bookingIsOpen ? "予約受付中" : "予約の受付は準備中"}` : stages.statusLabel}<HostIcon name="chevronDown" className="size-4 shrink-0" /></button>
           {menuOpen ? <div role="dialog" aria-label="公開と予約" className="absolute top-14 left-0 z-20 w-[360px] max-w-[calc(100vw-2rem)] rounded-3xl border border-line bg-canvas p-5 shadow-[0_10px_30px_rgb(28_28_26/0.12)] lg:right-0 lg:left-auto">
             {product.status === "SUSPENDED" ? <p className="text-body text-warn">運営停止中です。再開は運営の停止解除後に行えます。</p> : <div>
-              {switchRow("host-editor-switch-page", "ページを公開", pagePublished && dirty ? "入力を保存すると操作できます" : null, pagePublished, busy || !!conflictProduct || (pagePublished && dirty),
+              {switchRow("host-editor-switch-page", "ページを公開", unsavedInput ? "入力を保存すると操作できます" : null, pagePublished, busy || !!conflictProduct || unsavedInput,
                 (on) => { setMenuOpen(false); if (on) void requestPublish("publish-page"); else void changeState("stop"); })}
-              {switchRow("host-editor-switch-booking", "予約を受け付ける", !pagePublished ? "ページを公開すると選べます" : bookingIsOpen && dirty ? "入力を保存すると操作できます" : null, bookingIsOpen, busy || !!conflictProduct || !pagePublished || (bookingIsOpen && dirty),
+              {switchRow("host-editor-switch-booking", "予約を受け付ける", !pagePublished ? "ページを公開すると選べます" : unsavedInput ? "入力を保存すると操作できます" : null, bookingIsOpen, busy || !!conflictProduct || !pagePublished || unsavedInput,
                 (on) => { setMenuOpen(false); if (on) void requestPublish("open-booking"); else void changeState("stop-booking"); })}
             </div>}
             {(publicSiteOrigin && providerBookingLinkAvailable(product)) || (embedEnabled && providerBookingLinkAvailable(product) && !japaneseOnly) ? <div className="mt-2 border-t border-line pt-2">
@@ -1813,7 +1833,8 @@ export function HostPublicationWorkspace({
     async function saveItem() {
       if (!activeItem || !product || busy || translationBusy) return;
       if (activeItem === "guide") {
-        if (await bookingGuide.save()) { setNotice("集合案内を保存しました。"); navigation.finish(); }
+        const words = await bookingGuide.save();
+        if (words) { setNotice(words); navigation.finish(); }
         return;
       }
       const before = activeBlockers.length;
@@ -1841,6 +1862,7 @@ export function HostPublicationWorkspace({
       item: shownItem, status: product.status, bookingOpen: bookingIsOpen, saleTermsSaved: !!product.saleTerms,
       blocked: (bookingIsOpen ? [...splitNow.page, ...splitNow.booking] : splitNow.page).length > 0,
       photosAddedUnpublished: mediaNeedsPublication && !mediaEdited,
+      guideFirstSave: bookingGuide.saved !== null && bookingGuide.saved.version === null,
     }) : "";
     // 右の項目の中の、もう一方の言語の値（見比べる）。言語の切替は左の一覧の上に1つだけ。
     const bullets = (values: readonly string[]) => values.map((value) => `・${value}`).join("\n");
@@ -1905,6 +1927,7 @@ export function HostPublicationWorkspace({
         </div>}
         editor={<HostExperienceItemEditor item={shownItem} label={shownItem ? EDITOR_ITEMS[shownItem].label : ""} explicit={navigation.item !== null} variant={shownItem ? VARIANT[shownItem] ?? "column" : "column"}
           editable={!!canEditItem} busy={busy || bookingGuide.busy || translationBusy} effect={effect}
+          note={nextStageAvailable && unsavedInput && !conflictProduct ? (needsSave && nextStage.reason ? nextStage.reason : "入力を保存すると、公開や受付の操作ができます。") : null}
           dirty={!conflictProduct && !!shownItem && (draftItemChanged(shownItem) || (shownItem === "photos" && mediaNeedsPublication))}
           headerAction={shownItem === "photos" ? <button type="button" disabled={!!conflictProduct} onClick={openPhotoDialog} className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`}><HostIcon name="plus" outline className="size-4" />写真を追加</button> : undefined}
           onClose={() => navigation.request(null)} onSave={() => void saveItem()} onReturnToCard={navigation.focusCard}>
@@ -1940,6 +1963,15 @@ export function HostPublicationWorkspace({
       </EditorDialog>
 
       {stateConfirm && stateConfirm !== "publish" ? <HostConfirmDialog title={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).title} description={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).description} focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>{publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).confirm}</button>} onConfirm={() => { const action = stateConfirm; void runStateChange(action); }} onClose={() => setStateConfirm(null)} /> : null}
+      {salesConfirm && product ? (() => {
+        const offerSeller = (salesConfirm.plan === "independent" ? product.independentSales?.sellerName : product.nihoSupportSales?.sellerName) ?? "";
+        const copy = salesPlanConfirmCopy(salesConfirm.plan, salesConfirm.change, offerSeller);
+        return <HostConfirmDialog title={copy.title} description={copy.description} focusRef={stateConfirmStay} stayRef={stateConfirmStay}
+          confirm={<button type="submit" className={consoleButtonClass("primary")}>{copy.confirm}</button>}
+          onConfirm={() => void (salesConfirm.plan === "independent" ? chooseIndependentSales() : chooseNihoSupportSales())} onClose={() => setSalesConfirm(null)}>
+          <ul className="mt-3 list-disc space-y-1 pl-5 text-body">{copy.points.map((point) => <li key={point}>{point}</li>)}</ul>
+        </HostConfirmDialog>;
+      })() : null}
       {translateConfirm ? <HostConfirmDialog title={translationWillReplace ? `今の${NAME[translateConfirm]}${translationItem ? "のこの項目" : ""}を置き換えますか？` : `${translateConfirm === "en" ? "日本語" : "英語"}から${NAME[translateConfirm]}へ翻訳しますか？`} description={`${translateConfirm === "en" ? "日本語" : "英語"}の原稿から翻訳案を作ります。翻訳はこの操作でだけ行われ、自動では書き換わりません。掲載しない言語も翻訳のもとになる下書きとして使えます。${translationWillReplace ? `${NAME[translateConfirm]}の${translationItem ? "この項目" : "原稿"}に手で書いた内容を置き換えます。` : "作った内容を確かめてから保存してください。"}`} focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>{translationWillReplace ? "置き換える" : "翻訳する"}</button>} onConfirm={() => void (translateConfirm === "en" ? generateEnglish() : generateJapanese())} onClose={() => setTranslateConfirm(null)} /> : null}
     </>;
   }

@@ -5,7 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { hostApiPath, isProviderRequired, PROVIDER_REQUIRED_MESSAGE } from "@/lib/host/api-path";
 import { canonicalPublicationJson } from "./publication-confirmation";
 import { HostErrorMessage } from "./HostProviderRequired";
-import { consoleButtonClass } from "./host-ui";
+import { HostNotice } from "./HostNotice";
+import { guideSavedNotice } from "./publication-save-effect";
+import { consoleButtonClass, hostActionClass } from "./host-ui";
 
 type Media = { id: string; previewUrl: string; altText: string };
 type Guide = {
@@ -26,7 +28,7 @@ function guideMessage(status: number): string {
   if (status === 401) return "ログインの有効期限が切れました。再読み込みしてください。";
   if (status === 403) return "集合案内の編集はオーナーだけが行えます。";
   if (status === 404) return "この体験の集合案内が見つかりません。読み込み直してください。";
-  if (status === 409) return "別の編集が先に保存されました。最新の内容を読み直してください。";
+  if (status === 409) return "別の編集が先に保存されました。";
   return "読み込みまたは保存に失敗しました。時間をおいてもう一度お試しください。";
 }
 
@@ -43,27 +45,32 @@ export function useHostBookingGuide({ productId, providerId, owner, firstPhotoId
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  /** Someone saved a newer guide first (409). The input stays; the host chooses what to do with it (#867). */
+  const [conflict, setConflict] = useState(false);
   const endpoint = productId ? hostApiPath(`/host/api/products/${encodeURIComponent(productId)}/booking-guide`, providerId) : null;
   const baseline = saved?.guide ?? { ...blankGuide(), photoAssetId: firstPhotoId ?? null };
   const dirty = saved !== null && canonicalPublicationJson(baseline) !== canonicalPublicationJson(draft);
 
-  const load = useCallback(async (signal?: AbortSignal) => {
-    if (!endpoint || signal?.aborted) return;
-    setLoading(true);
+  /** Reads the saved guide. `keepDraft` moves only the baseline (and the version the next save is checked against): what was typed stays. */
+  const load = useCallback(async (signal?: AbortSignal, keepDraft = false) => {
+    if (!endpoint || signal?.aborted) return false;
+    if (!keepDraft) setLoading(true);
     setError("");
     try {
       const response = await fetch(endpoint, { cache: "no-store", signal });
-      if (signal?.aborted) return;
+      if (signal?.aborted) return false;
       if (!response.ok) throw new Error(await failureMessage(response));
       const value = await response.json() as { bookingGuide?: VersionedGuide };
-      if (signal?.aborted) return;
+      if (signal?.aborted) return false;
       if (!value.bookingGuide) throw new Error(guideMessage(500));
       setSaved(value.bookingGuide);
-      setDraft(value.bookingGuide.guide ? { ...value.bookingGuide.guide, itemsToBring: [...value.bookingGuide.guide.itemsToBring] } : { ...blankGuide(), photoAssetId: firstPhotoId ?? null });
+      if (!keepDraft) setDraft(value.bookingGuide.guide ? { ...value.bookingGuide.guide, itemsToBring: [...value.bookingGuide.guide.itemsToBring] } : { ...blankGuide(), photoAssetId: firstPhotoId ?? null });
+      return true;
     } catch (reason) {
       if (!signal?.aborted) setError(reason instanceof Error ? reason.message : guideMessage(500));
+      return false;
     } finally {
-      if (!signal?.aborted) setLoading(false);
+      if (!signal?.aborted && !keepDraft) setLoading(false);
     }
   }, [endpoint, firstPhotoId]);
 
@@ -75,8 +82,10 @@ export function useHostBookingGuide({ productId, providerId, owner, firstPhotoId
 
   function change<K extends keyof Guide>(key: K, value: Guide[K]) { setDraft((current) => ({ ...current, [key]: value })); }
 
-  async function save() {
-    if (!endpoint || !owner || !saved || busy || !dirty) return false;
+  /** Saves the guide. The words to show afterwards (what reaches the bookings already made), or null when it was not saved. */
+  async function save(): Promise<string | null> {
+    if (!endpoint || !owner || !saved || busy || !dirty || conflict) return null;
+    const firstSave = saved.version === null;
     setBusy(true); setError(""); setNotice("");
     const guide: Guide = { ...draft, mapUrl: draft.mapUrl?.trim() || null, itemsToBring: draft.itemsToBring.map((item) => item.trim()).filter(Boolean) };
     try {
@@ -84,16 +93,38 @@ export function useHostBookingGuide({ productId, providerId, owner, firstPhotoId
         method: "PUT", headers: { "content-type": "application/json" },
         body: JSON.stringify({ expectedVersion: saved.version, guide }),
       });
+      if (response.status === 409) { setConflict(true); return null; }
       if (!response.ok) throw new Error(await failureMessage(response));
       const value = await response.json() as { bookingGuide: VersionedGuide };
       setSaved(value.bookingGuide); setDraft(value.bookingGuide.guide ?? guide);
-      setNotice("集合案内を保存しました。既存の予約には案内のスナップショットを作成し、今後の予約にも使います。");
-      return true;
+      const words = guideSavedNotice(firstSave);
+      setNotice(words);
+      return words;
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : guideMessage(500));
-      return false;
+      return null;
     }
     finally { setBusy(false); }
+  }
+
+  /** 「自分の入力を残して続ける」: take the newer version as the one the next save is checked against, keep what was typed. */
+  async function keepMine() {
+    if (busy || !endpoint) return;
+    setBusy(true);
+    try {
+      if (await load(undefined, true)) {
+        setConflict(false);
+        setNotice("最新の保存を基準に、入力を残しました。「保存」を押すと、この入力で上書きします。");
+      }
+    } finally { setBusy(false); }
+  }
+  /** 「入力を破棄して最新を読み込む」: the only path that replaces what was typed. */
+  async function useLatest() {
+    if (busy || !endpoint) return;
+    setBusy(true);
+    try {
+      if (await load()) { setConflict(false); setNotice("最新の集合案内を読み込みました。"); }
+    } finally { setBusy(false); }
   }
 
   const guide = saved?.guide;
@@ -109,8 +140,8 @@ export function useHostBookingGuide({ productId, providerId, owner, firstPhotoId
   ] as const;
   const hasGuide = guideEntries.some(([, present]) => present);
   return {
-    saved, draft, loading, busy, error, notice, hasGuide, guideEntries, dirty, change, save, load,
-    reset: () => { setDraft(baseline); setNotice(""); setError(""); },
+    saved, draft, loading, busy, error, notice, conflict, hasGuide, guideEntries, dirty, change, save, load, keepMine, useLatest,
+    reset: () => { setDraft(baseline); setNotice(""); setError(""); setConflict(false); },
   };
 }
 
@@ -118,12 +149,23 @@ export function useHostBookingGuide({ productId, providerId, owner, firstPhotoId
 export function HostBookingGuideFields({ model, productId, providerId, owner, media }: {
   model: ReturnType<typeof useHostBookingGuide>; productId: string; providerId: string | null; owner: boolean; media: readonly Media[];
 }) {
-  const { saved, draft, loading, busy, error, notice, load, change } = model;
+  const { saved, draft, loading, busy, error, notice, conflict, dirty, load, change } = model;
   if (loading) return <p role="status" className="text-body text-muted">集合案内を読み込んでいます…</p>;
-  const recovery = error ? <div className="space-y-2"><p role="alert" className="text-body text-danger"><HostErrorMessage text={error} /></p><button type="button" disabled={busy} onClick={() => void load()} className={consoleButtonClass("secondary", "sm")}>再読み込み</button></div> : null;
+  // 読み直すと入力が消える（読み込めなかったときは消す入力が無い）。書きかけがあるときは、読み直しを出さない。
+  const recovery = error ? <div className="space-y-2"><p role="alert" className="text-body text-danger"><HostErrorMessage text={error} /></p>{!saved || !dirty ? <button type="button" disabled={busy} onClick={() => void load()} className={consoleButtonClass("secondary", "sm")}>再読み込み</button> : conflict ? null : <p className="text-meta text-muted">入力は残しています。もう一度「保存」を押してください。</p>}</div> : null;
+  const conflictNotice = conflict ? <HostNotice tone="stop">
+    <span className="block">別の編集が先に保存されました。入力は残しています。どちらを使うか選んでください。</span>
+    <span className="mt-3 flex flex-wrap items-center gap-3">
+      <button type="button" disabled={busy} className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`} onClick={() => void model.keepMine()}>自分の入力を残して続ける</button>
+      <button type="button" disabled={busy} className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`} onClick={() => void model.useLatest()}>入力を破棄して最新を読み込む</button>
+    </span>
+  </HostNotice> : null;
   if (!saved) return recovery;
   const field = "mt-1 min-h-11 w-full rounded-lg border border-line bg-white px-3 py-2 text-body";
   return <div className="grid gap-4">
+        {conflictNotice}
+        {recovery}
+        {notice ? <p role="status" className="text-body  text-moss">{notice}</p> : null}
         <p className="text-body text-muted">この案内は体験ページや販売条件と別に保存されます。変更は公開・予約受付に影響しません。</p>
         <label className="text-label ">集合場所の目印<input className={field} disabled={!owner || busy || loading} maxLength={200} value={draft.collectionOverview} onChange={(event) => change("collectionOverview", event.target.value)} /></label>
         <label className="text-label ">住所<textarea className={field} disabled={!owner || busy || loading} rows={2} maxLength={500} value={draft.address} onChange={(event) => change("address", event.target.value)} /></label>
@@ -136,8 +178,6 @@ export function HostBookingGuideFields({ model, productId, providerId, owner, me
         <label className="text-label ">持ち物（1行に1つ）<textarea className={field} disabled={!owner || busy || loading} rows={4} maxLength={4000} value={draft.itemsToBring.join("\n")} onChange={(event) => change("itemsToBring", event.target.value.split("\n"))} /></label>
         <label className="text-label ">雨天時の案内<textarea className={field} disabled={!owner || busy || loading} rows={3} maxLength={2000} value={draft.weatherPlan} onChange={(event) => change("weatherPlan", event.target.value)} /></label>
         {!owner ? <p className="text-body text-muted">閲覧のみです。保存はオーナーが行えます。</p> : null}
-        {recovery}
-        {notice ? <p role="status" className="text-body  text-moss">{notice}</p> : null}
         {saved.updatedAtUtc ? <p className="text-meta text-muted">最終保存 {new Date(saved.updatedAtUtc).toLocaleString("ja-JP", { timeZone: "Asia/Tokyo" })}</p> : null}
   </div>;
 }

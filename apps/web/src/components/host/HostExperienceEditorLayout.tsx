@@ -142,7 +142,7 @@ const BODY: Readonly<Record<ItemEditorVariant, string>> = {
  * 左に「保存すると何が起きるか」を1行、右に「やめる」「保存」。保存中は押せない。
  * `explicit` は選んだ項目（アドレスの `?edit=`）。選んでいないのに開いている項目（PC の既定）には、フォーカスを奪わない。
  */
-export function HostExperienceItemEditor({ item, label, explicit, variant, dirty, busy, editable, effect, onClose, onSave, children, headerAction, onReturnToCard }: {
+export function HostExperienceItemEditor({ item, label, explicit, variant, dirty, busy, editable, effect, note, onClose, onSave, children, headerAction, onReturnToCard }: {
   item: EditorItem | null;
   label: string;
   explicit: boolean;
@@ -152,6 +152,8 @@ export function HostExperienceItemEditor({ item, label, explicit, variant, dirty
   editable: boolean;
   /** 「保存すると…」 — one line. */
   effect: string;
+  /** A second muted line under it (公開は、保存してから — shown on a wide screen too, #867). */
+  note?: string | null;
   onClose: () => void;
   onSave: () => void;
   children: ReactNode;
@@ -230,7 +232,10 @@ export function HostExperienceItemEditor({ item, label, explicit, variant, dirty
         </div>
         {showBar ? (
           <footer className="flex shrink-0 flex-col gap-3 border-t border-line bg-canvas px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:flex-row lg:items-center lg:gap-6 lg:px-12 lg:py-5">
-            <p id={effectId} className="text-meta text-muted lg:mr-auto">{effect}</p>
+            <div className="space-y-1 lg:mr-auto">
+              <p id={effectId} className="text-meta text-muted">{effect}</p>
+              {note ? <p data-editor-note className="text-meta text-muted">{note}</p> : null}
+            </div>
             <div className="flex items-center gap-6">
               <button type="button" disabled={busy} onClick={onClose} className={`${hostActionClass("link")} max-lg:hidden disabled:opacity-55`}>やめる</button>
               <button type="button" disabled={busy || !dirty} onClick={onSave} aria-describedby={effectId} className={hostActionClass("primary", { extra: "max-lg:w-full disabled:opacity-55" })}>{busy ? "保存中…" : "保存"}</button>

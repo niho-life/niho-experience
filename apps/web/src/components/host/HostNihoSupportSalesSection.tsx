@@ -1,3 +1,4 @@
+import { StopBookingFirstNotice } from "./HostIndependentSalesSection";
 import { HOST_SURFACE, consoleButtonClass } from "./host-ui";
 
 /*
@@ -44,7 +45,7 @@ export function nihoSupportChoosable(product: NihoSupportSalesProduct, acceptanc
     || (acceptanceMode !== undefined && acceptanceMode !== product.salesPlan.current.acceptanceMode);
 }
 
-export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, onAccept, acceptanceMode, onAcceptanceMode, retrying, onChoose }: {
+export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, onAccept, acceptanceMode, onAcceptanceMode, retrying, onChoose, onStopBooking }: {
   product: NihoSupportSalesProduct;
   busy: boolean;
   dirty: boolean;
@@ -55,6 +56,8 @@ export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, on
   /** 同じ command の結果の再確認（直前の通信の結果が分からない）。 */
   retrying: boolean;
   onChoose: () => void;
+  /** 受付中の「先に受付を止めてください」から、そのまま止める（確認は、止める側の確認が出す）。 */
+  onStopBooking?: () => void;
 }) {
   const offer = product.nihoSupportSales;
   if (!offer) return null;
@@ -83,10 +86,10 @@ export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, on
         <li>旅行者の決済は NIHO の Stripe で行います。</li>
         <li>予約前の相談、予約後のメッセージ、日程変更・取消・返金・異議申立ては、NIHO 事務局が対応します。</li>
         <li>体験の作成、日程・在庫、当日の実施はあなたが行います。開催の変更や中止は事務局にも連絡します。</li>
-        <li>料率は15%です（決済手数料こみ）。前月に終了した体験の報酬を、ホストごとにまとめて翌月15日に支払います。</li>
+        <li>料率は15%です（決済手数料こみ）。報酬は、体験を開催した月の翌月15日に、ホストごとにまとめて支払います。</li>
       </ul>
       {!isNihoSupportPlan(product) ? modeSelect : null}
-      {product.bookingOpen === true ? <p className="rounded-xl bg-amber-50 p-3 text-body  text-amber-950">販売プランを変える前に、この画面の「予約受付を止める」で受付を停止してください。切替後は新しい条件を確認して、明示的に受付を再開します。</p> : null}
+      {product.bookingOpen === true ? <StopBookingFirstNotice onStopBooking={onStopBooking} busy={busy} dirty={dirty} /> : null}
       <label className="flex items-start gap-2 text-label"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms/sales/niho-support" target="_blank" rel="noreferrer">販売条件</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
       <button type="button" disabled={busy || dirty || (!resuming && (!accepted || product.bookingOpen === true))} className={consoleButtonClass("primary")} onClick={onChoose}>{resuming ? "決済の確認を再開" : retrying ? "同じ操作の結果を確認" : isNihoSupportPlan(product) ? "新しい条件に同意する" : "NIHOサポート 15% に切り替える"}</button>
     </section> : null}

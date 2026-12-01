@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { editorItems, type EditorItem } from "./publication-editor-items";
-import { saveEffectLine, type SaveEffectInput } from "./publication-save-effect";
+import { guideSaveEffect, guideSavedNotice, saveEffectLine, type SaveEffectInput } from "./publication-save-effect";
 
 const live = (over: Partial<SaveEffectInput> = {}): SaveEffectInput => ({ item: "title", status: "PUBLISHED", bookingOpen: true, blocked: false, saleTermsSaved: true, ...over });
 const draft = (over: Partial<SaveEffectInput> = {}): SaveEffectInput => ({ item: "title", status: "DRAFT", bookingOpen: false, blocked: true, saleTermsSaved: true, ...over });
@@ -54,12 +54,28 @@ describe("保存すると何が起きるか（1行）", () => {
   });
 
   it("describes the items saved on their own: a guide never reaches the public page; 分類 and メンバー are read as soon as the page is public", () => {
-    expect(saveEffectLine(draft({ item: "guide" }))).toBe("保存すると、これから確定する予約の案内に使われます。公開ページには出ません");
+    expect(saveEffectLine(draft({ item: "guide" }))).toBe(guideSaveEffect(false));
     expect(saveEffectLine(live({ item: "guide" }))).toBe(saveEffectLine(draft({ item: "guide" })));
     expect(saveEffectLine(live({ item: "classification" }))).toContain("すぐ反映");
     expect(saveEffectLine(draft({ item: "classification" }))).toContain("公開すると");
     expect(saveEffectLine(live({ item: "members" }))).toContain("すぐ変わります");
     expect(saveEffectLine(draft({ item: "members" }))).toContain("公開すると");
+  });
+
+  it("tells the first save of a guide from the later ones: only a booking with no guide yet gets the new one (#867)", () => {
+    const later = saveEffectLine(live({ item: "guide" }));
+    expect(later).toContain("すでに案内を受け取る予約には反映されません");
+    expect(later).toContain("変更はメッセージで知らせてください");
+    expect(later).not.toContain("スナップショット");
+    const first = saveEffectLine(live({ item: "guide", guideFirstSave: true }));
+    expect(first).toContain("開催前で確定済みの予約");
+    expect(first).not.toContain("反映されません");
+    expect(first).toBe(guideSaveEffect(true));
+    // 保存のあとも同じ区別（確定済みの予約に届くか、届かないか）。
+    expect(guideSavedNotice(true)).toContain("確定済みの予約にも");
+    expect(guideSavedNotice(false)).toContain("すでに案内を受け取る予約には反映されません");
+    expect(guideSavedNotice(false)).toContain("メッセージで知らせてください");
+    for (const line of [first, later, guideSavedNotice(true), guideSavedNotice(false)]) expect(line).not.toMatch(/スナップショット/);
   });
 
   it("has no line for the items that cannot be saved here, and one for every other item in every state", () => {

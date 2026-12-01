@@ -406,7 +406,7 @@ test("the line under an item follows the state: a draft stays a draft, a price c
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
   const guide = await openEditor(page, "予約後に送る集合案内");
   await guide.getByLabel("集合場所の目印").fill("駅の改札前");
-  await expect(guide.getByText("保存すると、これから確定する予約の案内に使われます。公開ページには出ません")).toBeVisible();
+  await expect(guide.getByText("保存すると、これから確定する予約の案内が変わります。すでに案内を受け取る予約には反映されません。変更はメッセージで知らせてください。公開ページには出ません")).toBeVisible();
 });
 
 test("on a wide screen switching to 予約と掲載 opens 料金 and back opens 写真", async ({ page }) => {
@@ -952,8 +952,93 @@ test("a booking guide saves independently with expectedVersion and stays availab
   });
   expect(patches).toEqual([]);
   await expect(dialog).toHaveCount(0);
+  // 2回目以降の保存：すでに案内を受け取る予約には届かない、と保存のあとに言う（#867）。
+  await expect(page.getByText("集合案内を保存しました。すでに案内を受け取る予約には反映されません。変更はメッセージで知らせてください。")).toBeVisible();
   await page.getByRole("button", { name: "日本語", exact: true }).click();
   await expect(page.getByRole("heading", { name: "予約後に送る集合案内" })).toBeVisible();
+});
+
+test("the first save of a booking guide says it reaches the bookings already confirmed, before and after (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct(), [], [], { guideResponse: { bookingGuide: { version: null, guide: null, updatedAtUtc: null } }, guidePutResponse: { bookingGuide: { version: 1, guide: { collectionOverview: "駅の改札前", address: "", accessInstructions: "", entranceInstructions: "", mapUrl: null, photoAssetId: null, itemsToBring: [], weatherPlan: "" }, updatedAtUtc: "2026-12-01T00:00:00.000Z" } } });
+  const dialog = await openEditor(page, "予約後に送る集合案内");
+  await dialog.getByRole("textbox", { name: "集合場所の目印" }).fill("駅の改札前");
+  await expect(dialog.getByText("保存すると、開催前で確定済みの予約と、これから確定する予約に、この案内を使います。公開ページには出ません")).toBeVisible();
+  await expect(dialog).not.toContainText("スナップショット");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByText("集合案内を保存しました。開催前で確定済みの予約にも、この案内を使います。")).toBeVisible();
+});
+
+test("a booking guide that was saved by someone else first keeps the typed input and lets the host choose (#867)", async ({ page }) => {
+  const saves: Array<Record<string, unknown>> = [];
+  await mountHost(page, baseProduct(), [], [], { guideSaves: saves, guideSaveStatus: 409 });
+  const dialog = await openEditor(page, "予約後に送る集合案内");
+  const mark = dialog.getByRole("textbox", { name: "集合場所の目印" });
+  await mark.fill("駅の改札前");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  const choice = dialog.getByRole("alert").filter({ hasText: "別の編集が先に保存されました" });
+  await expect(choice).toContainText("入力は残しています");
+  await expect(mark).toHaveValue("駅の改札前");
+  // 「再読み込み」は出ない（入力を消す読み直しは、選んだときだけ）。
+  await expect(dialog.getByRole("button", { name: "再読み込み", exact: true })).toHaveCount(0);
+  await choice.getByRole("button", { name: "自分の入力を残して続ける" }).click();
+  await expect(mark).toHaveValue("駅の改札前");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await expect(dialog.getByText("最新の保存を基準に、入力を残しました。")).toBeVisible();
+});
+
+test("choosing to discard a conflicting booking guide reads the latest and replaces the input (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct(), [], [], { guideSaveStatus: 409 });
+  const dialog = await openEditor(page, "予約後に送る集合案内");
+  const mark = dialog.getByRole("textbox", { name: "集合場所の目印" });
+  await mark.fill("駅の改札前");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await dialog.getByRole("button", { name: "入力を破棄して最新を読み込む" }).click();
+  await expect(mark).toHaveValue("");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+});
+
+test("with unsaved input, publishing waits and says why on a wide screen too, in the bar and in the menu (#867)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mountHost(page, baseProduct());
+  const title = await openEditor(page, "体験名");
+  await expect(title.locator("[data-editor-note]")).toHaveCount(0);
+  await title.getByLabel("体験名").fill("Changed title");
+  // 押せないとき、理由は保存の帯にある（スマホは一覧の下にある）。
+  await expect(title.locator("[data-editor-note]")).toHaveText("入力を保存すると、公開できるか確かめます。");
+  await expect(page.getByRole("button", { name: "公開する", exact: true })).toBeDisabled();
+  await page.getByRole("button", { name: "公開状態: 下書き" }).click();
+  await expect(page.getByRole("switch", { name: "ページを公開" })).toBeDisabled();
+  await expect(page.getByText("入力を保存すると操作できます").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await title.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(title.locator("[data-editor-note]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "公開する", exact: true })).toBeEnabled();
+});
+
+test("choosing a sales plan asks first with the seller, rate, refund burden and what happens to bookings (#867)", async ({ page }) => {
+  const posts: Array<Record<string, unknown>> = [];
+  await mountHost(page, baseProduct({ nihoSupportSales: { agreementVersion: "niho-support-v1", sellerName: "NIHO Travel", choosable: true, onPlan: false }, salesPlan: null }));
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/niho-support-sales`, async (route) => {
+    posts.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({ json: {} });
+  });
+  const sheet = await openEditor(page, "販売プラン");
+  await sheet.getByRole("checkbox", { name: /同意します/ }).check();
+  await sheet.getByRole("button", { name: "NIHOサポート 15% に切り替える" }).click();
+  const confirm = page.getByRole("dialog", { name: "販売プランを「NIHOサポート 15%」にしますか？" });
+  await expect(confirm).toContainText("販売者：NIHO Travelです");
+  await expect(confirm).toContainText("料率：15%");
+  await expect(confirm).toContainText("返金した分は、報酬から差し引かれます");
+  await expect(confirm).toContainText("予約の受付は、このあと公開の手順から自分で始めます。");
+  expect(posts).toHaveLength(0);
+  await confirm.getByRole("button", { name: "やめる" }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(posts).toHaveLength(0);
+  await sheet.getByRole("button", { name: "NIHOサポート 15% に切り替える" }).click();
+  await page.getByRole("dialog", { name: "販売プランを「NIHOサポート 15%」にしますか？" }).getByRole("button", { name: "このプランにする" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toMatchObject({ agreementVersion: "niho-support-v1", accepted: true });
 });
 
 test("non-owners can read a booking guide but cannot edit or save it", async ({ page }) => {

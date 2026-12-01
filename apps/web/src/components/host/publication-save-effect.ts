@@ -7,7 +7,8 @@ import type { PublicationStatus } from "./publication-stages";
  * packages/experience-store/src/experience-publication.ts、`useHostBookingGuide`・`useProductClassification`・`useProductMemberSelection`）：
  * - 原稿・写真の並び・アドレス・言語・料金（大人）は下書きを PATCH する。公開中で、公開条件の不足が無ければ、その場で新しい公開版になる（すぐ反映）。不足が残れば下書きに残り、「未反映の変更」になる。
  * - 人数・取消条件・子ども料金・枠別料金は販売条件の保存。予約の受付中で不足が無いときだけ新しい販売版になる（次の予約から。確定済みの予約は変わらない）。
- * - 集合案内は別の API。公開ページには出ず、予約が確定したときの案内に写す（後の編集は確定済みの予約へ反映しない）。
+ * - 集合案内は別の API。公開ページには出ず、予約が確定したときの案内に写す。まだ案内を持たない確定済みの予約へは、保存のたびに写す（初めての保存で、開催前の予約すべてに届く）。
+ *   すでに案内を持つ予約は、後の編集で変わらない（`guest-meeting-guides.ts` の `saveForProduct`・`snapshotGuestMeetingGuide`、どちらも `ON CONFLICT DO NOTHING`）。
  * - 分類・体験に出すメンバーも別の API。公開中ならすぐ読まれる。
  * - 写真の追加は即保存。公開ページへは、あとの「保存」で出る。
  * 言葉は画面の都合で増やさず、ここだけで決める。
@@ -24,6 +25,22 @@ export interface SaveEffectInput {
   readonly saleTermsSaved: boolean;
   /** 写真を追加済みで、公開ページへはまだ出していない（公開中のとき）。 */
   readonly photosAddedUnpublished?: boolean;
+  /** 集合案内: まだ一度も保存していない（保存すると、開催前で確定済みの予約すべてに、この案内が届く）。 */
+  readonly guideFirstSave?: boolean;
+}
+
+/** 集合案内の保存の前に言う1行。初めての保存と、2回目以降で、届く先が違う。 */
+export function guideSaveEffect(firstSave: boolean): string {
+  return firstSave
+    ? "保存すると、開催前で確定済みの予約と、これから確定する予約に、この案内を使います。公開ページには出ません"
+    : "保存すると、これから確定する予約の案内が変わります。すでに案内を受け取る予約には反映されません。変更はメッセージで知らせてください。公開ページには出ません";
+}
+
+/** 集合案内を保存したあとに言うこと。保存の前の1行と同じ区別で、確定済みの予約に届くかを言う。 */
+export function guideSavedNotice(firstSave: boolean): string {
+  return firstSave
+    ? "集合案内を保存しました。開催前で確定済みの予約にも、この案内を使います。"
+    : "集合案内を保存しました。すでに案内を受け取る予約には反映されません。変更はメッセージで知らせてください。";
 }
 
 const NOT_SEEN: Readonly<Record<Exclude<PublicationStatus, "PUBLISHED">, string>> = {
@@ -46,7 +63,7 @@ export function saveEffectLine(input: SaveEffectInput): string {
     case "embed":
       return "";
     case "guide":
-      return "保存すると、これから確定する予約の案内に使われます。公開ページには出ません";
+      return guideSaveEffect(input.guideFirstSave === true);
     case "classification":
       return live ? "保存すると、日本語サイトの一覧にすぐ反映されます" : "保存すると分類を記録します。ページを公開すると、日本語サイトの一覧に出ます";
     case "members":

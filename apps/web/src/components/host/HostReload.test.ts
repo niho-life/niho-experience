@@ -39,6 +39,10 @@ describe("HostReload", () => {
     expect(html).toContain('href="/host/auth/login?providerId=hst_1"');
   });
 
+  it("ログインし直す先を決めないときは、ログインの入口へ（戻り先はブラウザーで画面を見て付く。HostSignInAgainLink）", () => {
+    expect(render({ signedOut: true })).toContain('href="/host/auth/login"');
+  });
+
   it("操作が何も無いときは、文だけを出す", () => {
     const html = render({ text: "この画面は準備中です。" });
     expect(html).toContain("この画面は準備中です。");

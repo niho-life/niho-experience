@@ -50,7 +50,8 @@ describe("the NIHOサポート 15% section of 料金・予約", () => {
     const outdated = product({ salesPlan: plan(), nihoSupportSales: { ...offer, onPlan: true, current: false } });
     expect(nihoSupportChoosable(outdated)).toBe(true);
     expect(nihoSupportChoosable({ ...outdated, bookingOpen: true })).toBe(true);
-    expect(words(html({ ...outdated, bookingOpen: true }, { accepted: true }))).toContain("予約受付を止める");
+    expect(words(html({ ...outdated, bookingOpen: true }, { accepted: true }))).toContain("予約の受付を止めてください");
+    expect(words(html({ ...outdated, bookingOpen: true }, { accepted: true }))).not.toContain("この画面の");
     expect(html({ ...outdated, bookingOpen: true }, { accepted: true })).toContain("disabled");
     expect(words(html(outdated))).toContain("新しい条件に同意する");
   });

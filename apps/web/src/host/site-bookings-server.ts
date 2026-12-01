@@ -26,7 +26,7 @@ import { MOCK_TODAY } from "./mock/bookings";
 import { MOCK_KITCHEN_EXPERIENCES, MOCK_STUDIO_EXPERIENCES } from "./mock/experiences";
 import { mockExperienceBookings } from "./mock/experience-reservations";
 import type { HostActionResult } from "./payout";
-import { SITE_BOOKING_LOAD_FAILED_TEXT, siteBooking, siteBookingExperiences } from "./site-bookings";
+import { SITE_BOOKING_LOAD_FAILED_TEXT, SITE_CANCEL_RESULT_UNKNOWN_TEXT, siteBooking, siteBookingExperiences, siteBookingNotCancelledText } from "./site-bookings";
 import type { HostBooking } from "./types";
 
 /*
@@ -216,7 +216,6 @@ export async function loadMoreSiteBookings(providerId: string, cursor: string): 
 }
 
 export const SITE_CANCEL_FAILED_TEXT = "取り消せませんでした。時間をおいて、もう一度お試しください。";
-export const SITE_CANCEL_NOT_CANCELLABLE_TEXT = "この予約は取り消せません。すでに取り消されているか、NIHO サポートが対応中です。";
 const SITE_CANCEL_CONFLICT_TEXT = "画面を開き直して、もう一度お試しください。";
 
 export interface SiteCancelInput {
@@ -243,10 +242,19 @@ export async function runOwnerCancellation(
     if (error instanceof StoreValidationError) return { ok: false, message: HOST_INVALID_INPUT_TEXT };
     if (error instanceof StoreNotFoundError) return { ok: false, message: SITE_BOOKING_LOAD_FAILED_TEXT };
     if (error instanceof StoreConflictError) return { ok: false, message: SITE_CANCEL_CONFLICT_TEXT };
+    // Not one of the store's refusals (which all come before anything is done): the connection may have broken before or after
+    // the commit, so whether it was cancelled, and refunded, is not known. Never "取り消せませんでした" with the entry offered again (#865).
     console.error("Experience host cancellation failed", { error: error instanceof Error ? error.name : typeof error });
-    return { ok: false, message: SITE_CANCEL_FAILED_TEXT };
+    return { ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT };
   }
-  await sendRefunds(result.refunds, { cancellations, submit: stripeRefundSubmitter() });
+  // The command has run. sendRefunds keeps every failure of a refund to itself (a refund Stripe cannot take stays requested), but
+  // if anything still comes out of it the cancellation is done and only its refunds are unknown: not a failure to cancel.
+  try {
+    await sendRefunds(result.refunds, { cancellations, submit: stripeRefundSubmitter() });
+  } catch (error) {
+    console.error("Experience host cancellation refund step failed", { error: error instanceof Error ? error.name : typeof error });
+    return { ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT };
+  }
   return { ok: true, result, bookings: owner.bookings, actor: owner.actor };
 }
 
@@ -261,9 +269,11 @@ export async function cancelSiteBookingAsOwner(providerId: string, bookingId: st
   try {
     booking = siteBooking(await done.bookings.getGuestBookingForHost(done.actor, bookingId));
   } catch {
-    return { ok: false, message: SITE_BOOKING_LOAD_FAILED_TEXT };
+    // The command has run (and the refund was sent): only the booking could not be read back. The host is not told it failed.
+    return { ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT };
   }
-  if (done.result.outcome !== "CANCELLED") return { ok: true, message: SITE_CANCEL_NOT_CANCELLABLE_TEXT, booking };
+  // Nothing was cancelled: why, from the booking as it is now (the screen shows it as a caution, with that booking).
+  if (done.result.outcome !== "CANCELLED") return { ok: true, message: siteBookingNotCancelledText(booking), booking };
   return {
     ok: true,
     message: booking.amountYen === 0

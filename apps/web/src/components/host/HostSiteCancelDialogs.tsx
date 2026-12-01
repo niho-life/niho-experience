@@ -2,12 +2,13 @@
 
 import { useId, useRef, useState } from "react";
 import { yen } from "@/host/format";
-import { SITE_CANCEL_NOTE_MAX, SITE_CANCEL_REASONS, SITE_SESSION_CANCEL_REASONS } from "@/host/site-bookings";
+import { SITE_CANCEL_NOTE_MAX, SITE_CANCEL_REASONS, SITE_CANCEL_RESULT_UNKNOWN_TEXT, SITE_SESSION_CANCEL_REASONS } from "@/host/site-bookings";
 import type { CancellationReason } from "@niho-experience/experience-store";
 import { DISABLED, FIELD_LABEL } from "./editor-parts";
 import { TEXTAREA } from "./fields";
 import { CHOICE, CHOICE_INPUT, DANGER_BUTTON, GROUP_LABEL } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
+import { HostReload } from "./HostReload";
 
 /*
  * 取消 of the bookings made on this site (#285 slice 7): the host refunds paid bookings in full (the host's decision).
@@ -15,6 +16,16 @@ import { HostConfirmDialog } from "./HostConfirmDialog";
  * and an optional note of the host's own, which the guest never sees. Anything but a full refund goes through NIHO
  * support. The dialog closes first and hands the choice to the page, which sends it and says what happened.
  */
+
+/**
+ * 取消 sent, result not known (#865): the answer was lost, or the booking could not be read back, so it may have gone through
+ * with its refund. Shown in place of the cancel entry, so the same cancellation is not asked again before the state is read.
+ * 読み直す loads the screen again (the page reads the booking or session from the store).
+ */
+export function SiteCancelResultUnknown() {
+  // The shared band (#864): `stop` is announced at once, and the button wraps under the sentence on a phone.
+  return <HostReload tone="stop" onReload={() => window.location.reload()}>{SITE_CANCEL_RESULT_UNKNOWN_TEXT}</HostReload>;
+}
 
 export interface SiteCancelChoice {
   reason: CancellationReason;
@@ -99,11 +110,13 @@ export function SiteBookingCancelDialog({ guest, when, amountYen, onConfirm, onC
 }
 
 /** A whole session: この回を中止する. */
-export function SiteSessionCancelDialog({ when, bookings, refundYen, onConfirm, onClose }: {
+export function SiteSessionCancelDialog({ when, bookings, refundYen, otaStay = [], onConfirm, onClose }: {
   when: string;
   /** Confirmed bookings made here that will be cancelled. */
   bookings: number;
   refundYen: number;
+  /** What stays booked on reservation sites (siteOtaStayLines): this cancels the bookings made here only. */
+  otaStay?: readonly string[];
   onConfirm: (choice: SiteCancelChoice) => void;
   onClose: () => void;
 }) {
@@ -128,6 +141,11 @@ export function SiteSessionCancelDialog({ when, bookings, refundYen, onConfirm, 
       onClose={onClose}
     >
       <p className="mt-3 text-body text-muted">{refundYen === 0 ? "予約者には取消のお知らせがメールで届きます。" : "予約者には取消と返金のお知らせがメールで届きます。"} 確認待ちの支払いは NIHO サポートが対応します。</p>
+      {otaStay.length ? (
+        <ul aria-label="予約サイトの予約" className="mt-3 rounded-xl bg-warn-pale px-3 py-2 text-body text-warn">
+          {otaStay.map((line) => <li key={line}>{line}</li>)}
+        </ul>
+      ) : null}
       <CancelFields reasons={SITE_SESSION_CANCEL_REASONS} reason={reason} setReason={setReason} note={note} setNote={setNote} first={first} />
     </HostConfirmDialog>
   );
