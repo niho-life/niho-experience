@@ -147,6 +147,45 @@ test("native list and detail stay accessible and fit a narrow phone", async ({ p
   }
 });
 
+test("通訳開始中に予約詳細を閉じて開き直しても、非同期の部屋作成が表示される", async ({ page }, testInfo) => {
+  await signIn(page);
+  await page.goto("/host/bookings");
+  const bookingId = "00000000-0000-4000-8000-00000000b101";
+  let notifyStartRequest!: () => void;
+  const startRequested = new Promise<void>((resolve) => { notifyStartRequest = resolve; });
+  let releaseStartResponse!: () => void;
+  const startResponse = new Promise<void>((resolve) => { releaseStartResponse = resolve; });
+  page.once("close", releaseStartResponse);
+  await page.route(`**/host/api/translate/site/providers/sample-provider-kitchen/bookings/${bookingId}/rooms`, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
+    notifyStartRequest();
+    await startResponse;
+    await route.continue();
+  });
+
+  await row(page, "Hannah Kim").click();
+  await expect(page).toHaveURL(new RegExp(`booking=${bookingId}`));
+  await detail(page, "Hannah Kim").getByRole("button", { name: "通訳を始める" }).click();
+  await startRequested;
+  const booking = detail(page, "Hannah Kim");
+  const panel = testInfo.project.name === "host-desktop"
+    ? page.getByRole("complementary", { name: "Hannah Kim" })
+    : page.getByRole("dialog", { name: "Hannah Kim" });
+  await expect(panel).toBeVisible();
+  await expect(booking.getByRole("button", { name: "準備しています…" })).toBeDisabled();
+  await panel.getByRole("button", { name: "閉じる" }).click();
+  await expect(panel).toHaveCount(0);
+  await expect(booking).toHaveCount(0);
+
+  await row(page, "Hannah Kim").click();
+  const reopened = detail(page, "Hannah Kim");
+  await expect(reopened.getByRole("button", { name: "準備しています…" })).toBeDisabled();
+  releaseStartResponse();
+  const room = reopened.getByRole("region", { name: "対面通訳" });
+  await expect(room).toBeVisible();
+  await expect(room.getByRole("button", { name: "通訳を終了" })).toBeVisible();
+});
+
 test("通訳を始める shows the guest's QR, the host's own way in, who has joined, and ends in a dialog (#181)", async ({ page }, testInfo) => {
   await signIn(page);
   await page.goto("/host/bookings?booking=00000000-0000-4000-8000-00000000b102");
@@ -176,6 +215,15 @@ test("通訳を始める shows the guest's QR, the host's own way in, who has jo
   await expect(who.nth(0)).toHaveText("接続中", { timeout: 15_000 });
   await expect(room.getByText("通訳中")).toBeVisible();
   await expect(who.nth(1)).toHaveText("接続中", { timeout: 15_000 });
+  const initialViewport = page.viewportSize();
+  for (const width of [1023, 1024]) {
+    await page.setViewportSize({ width, height: initialViewport?.height ?? 900 });
+    await expect(room).toBeVisible();
+    await expect(room.getByRole("img", { name: "ゲスト用の招待 QR コード" })).toBeVisible();
+    await expect(room.getByRole("button", { name: "通訳を終了" })).toBeVisible();
+    await expect(booking.getByRole("button", { name: "通訳を始める" })).toHaveCount(0);
+  }
+  if (initialViewport) await page.setViewportSize(initialViewport);
   // Not fullPage: that resizes the page for a moment, which swaps the column for the sheet and the room with it.
   await page.screenshot({ path: testInfo.outputPath("translate-live.png") });
 

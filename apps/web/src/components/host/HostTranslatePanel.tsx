@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   NOT_JOINED,
   participantStatus,
@@ -33,6 +33,84 @@ const IPHONE = /iPhone|iPad|iPod/;
 
 type Room = HostTranslateRoomResponse["room"];
 type RoomStatus = HostTranslateRoomStatusResponse;
+
+interface TranslatePanelState {
+  room: Room | null;
+  status: RoomStatus | null;
+  busy: boolean;
+  authorizationEnded: boolean;
+  error: string;
+  notice: string;
+  stale: boolean;
+  asking: boolean;
+  ownQr: boolean;
+}
+
+const EMPTY_TRANSLATE_PANEL_STATE: TranslatePanelState = {
+  room: null,
+  status: null,
+  busy: false,
+  authorizationEnded: false,
+  error: "",
+  notice: "",
+  stale: false,
+  asking: false,
+  ownQr: false,
+};
+
+interface TranslatePanelStateStore {
+  read(key: string): TranslatePanelState;
+  write(key: string, state: TranslatePanelState): void;
+  subscribe(key: string, listener: () => void): () => void;
+}
+
+function createTranslatePanelStateStore(): TranslatePanelStateStore {
+  const states = new Map<string, TranslatePanelState>();
+  const listeners = new Map<string, Set<() => void>>();
+  return {
+    read: (key) => states.get(key) ?? EMPTY_TRANSLATE_PANEL_STATE,
+    write: (key, state) => {
+      states.set(key, state);
+      listeners.get(key)?.forEach((listener) => listener());
+    },
+    subscribe: (key, listener) => {
+      const subscribers = listeners.get(key) ?? new Set<() => void>();
+      subscribers.add(listener);
+      listeners.set(key, subscribers);
+      return () => {
+        subscribers.delete(listener);
+        if (subscribers.size === 0) listeners.delete(key);
+      };
+    },
+  };
+}
+
+const TranslatePanelStates = createContext<TranslatePanelStateStore | null>(null);
+const emptyTranslatePanelSnapshot = () => EMPTY_TRANSLATE_PANEL_STATE;
+
+/** Keep a booking's in-memory translation session when HostSidePanel changes its mobile/desktop container. */
+export function HostTranslatePanelStateProvider({ children }: { children: ReactNode }) {
+  const [states] = useState(createTranslatePanelStateStore);
+  return <TranslatePanelStates.Provider value={states}>{children}</TranslatePanelStates.Provider>;
+}
+
+type TranslatePanelStatePatch = Partial<TranslatePanelState> | ((current: TranslatePanelState) => Partial<TranslatePanelState>);
+
+function useTranslatePanelState(providerId: string, bookingId: string) {
+  const providedStates = useContext(TranslatePanelStates);
+  const [localStates] = useState(createTranslatePanelStateStore);
+  const states = providedStates ?? localStates;
+  const key = JSON.stringify([providerId, bookingId]);
+  const subscribe = useCallback((listener: () => void) => states.subscribe(key, listener), [key, states]);
+  const getSnapshot = useCallback(() => states.read(key), [key, states]);
+  const state = useSyncExternalStore(subscribe, getSnapshot, emptyTranslatePanelSnapshot);
+  const update = useCallback((patch: TranslatePanelStatePatch) => {
+    const current = states.read(key);
+    const next = { ...current, ...(typeof patch === "function" ? patch(current) : patch) };
+    states.write(key, next);
+  }, [key, states]);
+  return [state, update] as const;
+}
 
 function startError(status: number): string {
   if (status === 401) return "ログイン状態を確認できません。ページを再読み込みして、必要なら NIHO でログインし直してください。";
@@ -79,16 +157,9 @@ export interface HostTranslatePanelProps {
 
 export function HostTranslatePanel({ providerId, bookingId, canStart = true, requiresOpenConsole = false, disabled = false, className = "", onAuthorizationEnded }: HostTranslatePanelProps) {
   const base = translateRoomsBffPath(providerId, bookingId);
-  const [room, setRoom] = useState<Room | null>(null);
-  const [status, setStatus] = useState<RoomStatus | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [authorizationEnded, setAuthorizationEnded] = useState(false);
-  const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [panelState, updatePanelState] = useTranslatePanelState(providerId, bookingId);
+  const { room, status, busy, authorizationEnded, error, notice, stale, asking, ownQr } = panelState;
   /** The last 参加状況 could not be read; the one shown is the last that could. */
-  const [stale, setStale] = useState(false);
-  const [asking, setAsking] = useState(false);
-  const [ownQr, setOwnQr] = useState(false);
   // Decided once, in the browser. The first render (the button alone) does not depend on it.
   const [onIphone] = useState(() => typeof navigator !== "undefined" && IPHONE.test(navigator.userAgent));
   const headingId = useId();
@@ -97,16 +168,18 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
   const ended = status?.state === "ended";
   const live = room !== null && !ended;
   const revokeAccess = useCallback((responseStatus: 401 | 403) => {
-    setAuthorizationEnded(true);
-    setRoom(null);
-    setStatus(null);
-    setStale(false);
-    setOwnQr(false);
-    setAsking(false);
-    setNotice("");
-    setError(startError(responseStatus));
+    updatePanelState({
+      authorizationEnded: true,
+      room: null,
+      status: null,
+      stale: false,
+      ownQr: false,
+      asking: false,
+      notice: "",
+      error: startError(responseStatus),
+    });
     onAuthorizationEnded?.(responseStatus);
-  }, [onAuthorizationEnded]);
+  }, [onAuthorizationEnded, updatePanelState]);
 
   useEffect(() => { if (error) errorRef.current?.focus(); }, [error]);
   // A room was just made: its heading takes focus (the button that was pressed is gone).
@@ -122,7 +195,7 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
     const path = `${base}/${encodeURIComponent(room.id)}`;
     const read = async () => {
       let response: Response;
-      try { response = await hostFetch(path, { signal: controller.signal }); } catch { if (active) setStale(true); return; }
+      try { response = await hostFetch(path, { signal: controller.signal }); } catch { if (active) updatePanelState({ stale: true }); return; }
       if (!active) return;
       if (response.status === 401 || response.status === 403) {
         active = false;
@@ -133,15 +206,14 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
       }
       if (response.status === 404) {
         // NIHO no longer has the room: it ended or expired on its side.
-        setStatus((current) => ({ state: "ended", host: current?.host ?? NOT_JOINED, guest: current?.guest ?? NOT_JOINED, usageMinutes: current?.usageMinutes ?? 0 }));
-        setNotice("通訳は終了しています。");
+        updatePanelState((current) => ({ status: { state: "ended", host: current.status?.host ?? NOT_JOINED, guest: current.status?.guest ?? NOT_JOINED, usageMinutes: current.status?.usageMinutes ?? 0 }, notice: "通訳は終了しています。" }));
         return;
       }
-      if (!response.ok) { setStale(true); return; }
+      if (!response.ok) { updatePanelState({ stale: true }); return; }
       let value: RoomStatus;
-      try { value = await response.json() as RoomStatus; } catch { if (active) setStale(true); return; }
+      try { value = await response.json() as RoomStatus; } catch { if (active) updatePanelState({ stale: true }); return; }
       if (!active) return;
-      setStatus(value); setStale(false);
+      updatePanelState({ status: value, stale: false });
     };
     const tick = async () => {
       if (!active || running) return;
@@ -165,38 +237,37 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [base, room, ended, revokeAccess]);
+  }, [base, room, ended, revokeAccess, updatePanelState]);
 
   const start = async () => {
     if (!canStart || disabled || busy) return;
-    setBusy(true); setError(""); setNotice("");
+    updatePanelState({ busy: true, error: "", notice: "" });
     try {
       const response = await hostFetch(base, { method: "POST" });
       if (response.status === 401 || response.status === 403) { revokeAccess(response.status); return; }
-      if (!response.ok) { setError(startError(response.status)); return; }
+      if (!response.ok) { updatePanelState({ error: startError(response.status) }); return; }
       const value = await response.json() as HostTranslateRoomResponse;
-      setRoom(value.room); setStatus(null); setStale(false); setOwnQr(false);
+      updatePanelState({ room: value.room, status: null, stale: false, ownQr: false });
     } catch {
-      setError(startError(0));
+      updatePanelState({ error: startError(0) });
     } finally {
-      setBusy(false);
+      updatePanelState({ busy: false });
     }
   };
 
   const end = async () => {
     if (!room) return;
-    setBusy(true); setError("");
+    updatePanelState({ busy: true, error: "" });
     try {
       const response = await hostFetch(`${base}/${encodeURIComponent(room.id)}/end`, { method: "POST" });
       if (response.status === 401 || response.status === 403) { revokeAccess(response.status); return; }
-      if (!response.ok) { setError(endError(response.status)); return; }
+      if (!response.ok) { updatePanelState({ error: endError(response.status) }); return; }
       const value = await response.json() as HostTranslateRoomEndResponse;
-      setStatus((current) => ({ state: value.state, host: current?.host ?? NOT_JOINED, guest: current?.guest ?? NOT_JOINED, usageMinutes: current?.usageMinutes ?? 0 }));
-      setNotice("通訳を終了しました。");
+      updatePanelState((current) => ({ status: { state: value.state, host: current.status?.host ?? NOT_JOINED, guest: current.status?.guest ?? NOT_JOINED, usageMinutes: current.status?.usageMinutes ?? 0 }, notice: "通訳を終了しました。" }));
     } catch {
-      setError(endError(0));
+      updatePanelState({ error: endError(0) });
     } finally {
-      setBusy(false);
+      updatePanelState({ busy: false });
     }
   };
 
@@ -242,7 +313,7 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
                 {onIphone && !requiresOpenConsole ? (
                   <a href={room.hostInviteUrl} rel="noreferrer" className={hostActionClass("outline", { small: true })}>自分の iPhone で開く</a>
                 ) : (
-                  <button type="button" aria-pressed={ownQr} onClick={() => setOwnQr((value) => !value)} className={hostActionClass("outline", { small: true })}>
+                  <button type="button" aria-pressed={ownQr} onClick={() => updatePanelState((current) => ({ ownQr: !current.ownQr }))} className={hostActionClass("outline", { small: true })}>
                     {ownQr ? "ゲスト用 QR に戻す" : requiresOpenConsole ? "自分用の QR を表示" : "自分の iPhone で開く"}
                   </button>
                 )}
@@ -264,11 +335,11 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
           </p>
           {/* ④ */}
           <div className="mt-3 border-t border-line pt-3">
-            <button type="button" disabled={busy} onClick={() => setAsking(true)} className={DANGER_BUTTON}>通訳を終了</button>
+            <button type="button" disabled={busy} onClick={() => updatePanelState({ asking: true })} className={DANGER_BUTTON}>通訳を終了</button>
           </div>
         </section>
       ) : null}
-      {asking ? <EndDialog onConfirm={() => void end()} onClose={() => setAsking(false)} /> : null}
+      {asking ? <EndDialog onConfirm={() => void end()} onClose={() => updatePanelState({ asking: false })} /> : null}
     </div>
   );
 }
