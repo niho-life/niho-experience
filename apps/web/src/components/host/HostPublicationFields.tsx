@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { MapCoordinate } from "@/components/MapboxLocationMap";
 import { consoleButtonClass } from "./host-ui";
+import { groupDigits } from "./HostEditorParts";
 
 /* 体験の編集の小さな入力部品。HostPublicationWorkspace から移しただけ (#841)。 */
 
@@ -71,4 +72,11 @@ export function MeetingCoordinatesEditor({ value, onChange, radius, onRadiusChan
       <input type="range" min={50} max={10_000} step={50} value={radius} disabled={!value} onChange={(event) => onRadiusChange(Number(event.target.value))} className="mt-2 w-full accent-moss disabled:opacity-45" />
     </label> : null}
   </div>;
+}
+
+/** The big amount of 料金 (#841): shown as ¥30,000, and as plain digits only while it is being typed in (so the caret never jumps). */
+export function AmountInput({ id, value, onChange, className }: { id: string; value: string; onChange: (value: string) => void; className: string }) {
+  const [editing, setEditing] = useState(false);
+  return <input id={id} inputMode="numeric" value={editing ? value : groupDigits(value)} onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
+    onChange={(event) => onChange(event.target.value.replace(/[,，\s]/g, ""))} className={className} />;
 }

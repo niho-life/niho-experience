@@ -421,6 +421,60 @@ test("on a wide screen switching to 予約と掲載 opens 料金 and back opens 
   await expect(page.getByRole("dialog", { name: "写真", exact: true })).toBeVisible();
 });
 
+test("switching tabs with unsaved input in the item that opened by itself asks first, and drops only that item", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const product = baseProduct({ publicationBlockers: ["MANUSCRIPT_REQUIRED"] }, { lead: "" });
+  // 体験名とひとこと紹介の両方に、保存していない入力がある。ひとこと紹介が「何も選んでいないとき」に開く項目。
+  await mountHost(page, product, [], [], { localDraft: {
+    slug: product.draft.slug, title: "Restored title", unitAmount: "5000",
+    content: { ...product.draft.content, lead: "Restored lead" }, terms: {}, media: [],
+  } });
+  const lead = page.getByRole("dialog", { name: "ひとこと紹介", exact: true });
+  await expect(lead.getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("Restored lead");
+  await openTab(page, "予約と掲載");
+  // 確認より先に何も動かない：区分も、開いている項目も、入力も、そのまま。
+  const ask = page.getByRole("dialog", { name: "変更を捨てますか？" });
+  await expect(ask).toBeVisible();
+  await expect(page.getByRole("group", { name: "原稿の言語" })).toBeVisible();
+  await expect(lead.getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("Restored lead");
+  await ask.getByRole("button", { name: "やめる" }).click();
+  await expect(page.getByRole("group", { name: "原稿の言語" })).toBeVisible();
+  await expect(lead.getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("Restored lead");
+  // 「変更を捨てる」は移動前の項目（ひとこと紹介）の入力だけを捨てる。
+  await openTab(page, "予約と掲載");
+  await page.getByRole("dialog", { name: "変更を捨てますか？" }).getByRole("button", { name: "変更を捨てる" }).click();
+  await expect(page.getByRole("dialog", { name: "料金", exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "原稿の言語" })).toHaveCount(0);
+  await openTab(page, "体験ページ");
+  await expect(page.getByRole("dialog", { name: "ひとこと紹介", exact: true }).getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("");
+  await page.locator('[data-editor-card="title"]').click();
+  await expect(page.getByRole("dialog", { name: "体験名", exact: true }).getByRole("textbox", { name: "体験名" })).toHaveValue("Restored title");
+});
+
+test("a published page that cannot be reflected still opens the list of what is missing", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true, publicationNeedsUpdate: true, publicationBlockers: ["READINESS_EXPIRED"] }));
+  await expect(page.getByRole("button", { name: "公開ページに反映", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "公開ページに反映できません・あと1つ" }).click();
+  const reasons = page.getByRole("dialog", { name: "公開中のページに反映するには、あと1つ必要です" });
+  await expect(reasons).toBeVisible();
+  await expect(reasons).toContainText("確認が期限切れです");
+});
+
+test("an amount is shown with 桁区切り, and as plain digits only while it is typed in", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const base = baseProduct();
+  await mountHost(page, baseProduct({ draft: { ...base.draft, unitAmount: 30000 } }));
+  const price = await openEditor(page, "料金");
+  const adult = price.getByLabel("大人1人");
+  await expect(adult).toHaveValue("30,000");
+  await adult.focus();
+  await expect(adult).toHaveValue("30000");
+  await adult.fill("120000");
+  await adult.blur();
+  await expect(adult).toHaveValue("120,000");
+  await expect(page.locator('div:has(> [data-editor-card="price"])')).toContainText("大人1人 ¥30,000");
+});
+
 test("on a phone the list leads to a full-screen item, and 保存 is the one action", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 780 });
   await mountHost(page, baseProduct());

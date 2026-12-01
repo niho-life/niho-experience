@@ -51,7 +51,7 @@ import { BLANK_JAPANESE_MANUSCRIPT, fillUnlistedAlt, languageSyncFollower, langu
 import { publicationSlugFromTitle, publicationSlugRetry } from "./publication-slug";
 import { PUBLICATION_FAQ_LIMITS, publicationContentFaqProblem, publicationFaqProblem, publicationFaqRows, withPublicationFaq, type PublicationFaqRow } from "./publication-faq";
 import { HostExperienceList } from "./HostExperienceList";
-import { Field, MeetingCoordinatesEditor, ParticipantField } from "./HostPublicationFields";
+import { AmountInput, Field, MeetingCoordinatesEditor, ParticipantField } from "./HostPublicationFields";
 import { apiErrorMessage, BLOCKER_COPY, writeOutcomeNeedsReconciliation } from "./publication-workspace-copy";
 import {
   base64UrlUtf8, blankContent, blankJapanese, clearLocal, contentFrom, emptyTerms, hrefForPublishedDraft, isRecord, japaneseManuscript, lines, mapArea, mapCoordinate,
@@ -278,6 +278,8 @@ export function HostPublicationWorkspace({
     : null;
   const navigation = useExperienceEditorNavigation({
     implicitItem: defaultItem,
+    // The tab follows an item only once it is really moved to (after any question about unsaved input).
+    onChosen: (item) => setManualTab(editorItemTab(item)),
     enabled: !adminDraft && !!productId && !create,
     locked: busy || bookingGuide.busy || translationBusy,
     hasDraft: dirty || bookingGuide.dirty,
@@ -1472,8 +1474,8 @@ export function HostPublicationWorkspace({
     );
     const staleNotice = languageStale && L === staleTab ? <HostNotice tone="warn">
       <span className="block">{NAME[L]}はまだ前のままです<HostInfoTip label="言語のずれ">もう一方の言語を変えても、こちらは自動では書き換わりません。翻訳し直すか、このままでよければ知らせを消せます。公開は止まりません。</HostInfoTip></span>
-      <span className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">
-        <button type="button" disabled={busy || translationBusy || !translateReady} className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`} onClick={() => requestTranslation(L)}>{NAME[O]}から翻訳し直す</button>
+      <span className="mt-1 flex flex-wrap items-center gap-x-5">
+        <button type="button" disabled={busy || translationBusy || !translateReady} className={`${hostActionClass("link")} disabled:opacity-55`} onClick={() => requestTranslation(L)}>{NAME[O]}から翻訳し直す</button>
         <button type="button" disabled={busy || syncCurrent === null} className={`${hostActionClass("link")} disabled:opacity-55`} onClick={() => { if (syncCurrent !== null) void saveAll(undefined, { syncLanguage: { source: sync.source, fingerprint: syncCurrent } }); }}>このままでよい</button>
       </span>
     </HostNotice> : null;
@@ -1584,23 +1586,23 @@ export function HostPublicationWorkspace({
         <label htmlFor="host-editor-adult-price" className="text-title">大人1人<small className="text-meta ml-2 text-muted">税込</small></label>
         <div className="flex items-baseline justify-center gap-1 text-display tabular-nums">
           <span aria-hidden="true">¥</span>
-          <input id="host-editor-adult-price" inputMode="numeric" value={unitAmount} onChange={(event) => setUnitAmount(event.target.value)} className="text-display field-sizing-content min-w-[3ch] max-w-full rounded-xl border-0 bg-transparent p-0 text-center tabular-nums text-ink outline-none focus-visible:ring-2 focus-visible:ring-moss/40" />
+          <AmountInput id="host-editor-adult-price" value={unitAmount} onChange={setUnitAmount} className="text-display field-sizing-content min-w-[3ch] max-w-full rounded-xl border-0 bg-transparent p-0 text-center tabular-nums text-ink outline-none focus-visible:ring-2 focus-visible:ring-moss/40" />
         </div>
         <p className="text-meta text-muted">無料の体験は0円にします。有料は50円以上にしてください。</p>
       </div>
       <div className="w-full text-left">
         <EditorSwitch label="子ども料金を設定する" checked={terms.childPricingEnabled} onChange={(on) => setTermsField("childPricingEnabled", on)} />
-        {terms.childPricingEnabled ? <div className="mt-2.5 border-l-2 border-line pl-4">
-          <EditorUnitField label="子ども1人" small="税込" prefix="¥" value={terms.childPriceYen} onChange={(next) => setTermsField("childPriceYen", next)} />
+        {terms.childPricingEnabled ? <div className="mt-4 pl-6">
+          <EditorUnitField label="子ども1人" small="税込" prefix="¥" grouped value={terms.childPriceYen} onChange={(next) => setTermsField("childPriceYen", next)} />
           <EditorUnitField label="対象の年齢" suffix="歳" value={terms.childMinAge} onChange={(next) => setTermsField("childMinAge", next)} to={{ label: "対象の年齢（上限）", value: terms.childMaxAge, onChange: (next) => setTermsField("childMaxAge", next) }} />
           <label className="mt-3.5 flex items-center gap-2 text-label "><input type="checkbox" checked={terms.childAdultRequired} onChange={(event) => setTermsField("childAdultRequired", event.target.checked)} className="accent-moss" />大人の同伴を必須にする</label>
         </div> : null}
         <EditorSwitch label="開催枠ごとに料金を変える" checked={perOffer} info="枠ごとに大人1人の料金を変えられます。空欄の枠には、保存するときに上の大人1人の料金が入ります。"
           onChange={(on) => { setPerOfferOpen(on); if (!on) setTerms((current) => ({ ...current, offerPrices: current.offerPrices.map((price) => ({ ...price, adultPriceYen: "" })) })); }} />
-        {perOffer ? <div className="mt-2.5 border-l-2 border-line pl-4">
+        {perOffer ? <div className="mt-4 pl-6">
           {product.offers.length ? product.offers.map((offer) => {
             const price = terms.offerPrices.find((item) => item.offerId === offer.id)?.adultPriceYen ?? "";
-            return <EditorUnitField key={offer.id} label={offerLabel(offer)} prefix="¥" placeholder={unitAmount} value={price}
+            return <EditorUnitField key={offer.id} label={offerLabel(offer)} prefix="¥" grouped placeholder={unitAmount} value={price}
               onChange={(next) => setTerms((current) => ({ ...current, offerPrices: current.offerPrices.map((item) => item.offerId === offer.id ? { ...item, adultPriceYen: next } : item) }))} />;
           }) : <p className="text-body  text-warn">先にカレンダーで開催日を追加すると、枠別料金を入力できます。</p>}
         </div> : null}
@@ -1611,7 +1613,7 @@ export function HostPublicationWorkspace({
     const cancelEditor = <>
         <EditorChoice name="cancel-policy" legend="取消条件を選ぶ" legendHidden value={terms.cancellationPolicy} onChange={(next) => setTermsField("cancellationPolicy", next)}
           options={[{ value: "FREE_UNTIL_24H", label: "開始24時間前まで無料" }, { value: "FREE_UNTIL_48H", label: "開始48時間前まで無料" }, { value: "NONE", label: "返金なし" }, { value: "CUSTOM", label: "期限と返金割合を決める" }]} />
-        {terms.cancellationPolicy === "CUSTOM" ? <div className="mt-2.5 border-l-2 border-line pl-4">
+        {terms.cancellationPolicy === "CUSTOM" ? <div className="mt-4 pl-6">
           <div className="mt-3.5">
             <p className="mb-1 text-body  text-muted">無料で取り消せる期限</p>
             <div className="flex items-center gap-2 text-body text-muted">
@@ -1759,7 +1761,7 @@ export function HostPublicationWorkspace({
       address: "半角の英小文字・数字・ハイフンで入力します。", classification: "日本語の一覧で、カテゴリーやエリアから探せるようになります。",
       cancellation: "無料の期限を過ぎた取消には返金しません。",
     };
-    const openItem = (item: EditorItem) => { setManualTab(editorItemTab(item)); setNextItemNotice(null); navigation.request(item); };
+    const openItem = (item: EditorItem) => { setNextItemNotice(null); navigation.request(item); };
     const restoredItem = editorItems.find(draftItemChanged);
     const pagePending = stages.page.visible;
     const nextStage = pagePending ? stages.page : stages.booking;
@@ -1841,8 +1843,8 @@ export function HostPublicationWorkspace({
 
     // 公開・予約の次の一手。PC は帯の右端、狭い画面は一覧の下。足りないことがあるときは、その一覧を開くボタンにする。
     const nextAction = (className: string) => !nextStageAvailable ? null
-      : activeBlockers.length && !nextStage.enabled && !pagePublished
-        ? <button type="button" className={`${hostActionClass("outline", { small: true, extra: className })}`} onClick={() => { setBlockerScope(nextScope); setBlockerDialog(true); }}>{pagePending ? "公開まで" : "予約の受付まで"}、あと{activeBlockers.length}つ</button>
+      : activeBlockers.length && !nextStage.enabled
+        ? <button type="button" className={`${hostActionClass("outline", { small: true, extra: className })}`} onClick={() => { setBlockerScope(nextScope); setBlockerDialog(true); }}>{pagePending ? (pagePublished ? `公開ページに反映できません・あと${activeBlockers.length}つ` : `公開まで、あと${activeBlockers.length}つ`) : `予約の受付まで、あと${activeBlockers.length}つ`}</button>
         : <button type="button" disabled={busy || !nextStage.enabled || !!restoredItem} aria-describedby={nextStage.reason ? "host-editor-next-reason" : undefined}
           className={`${hostActionClass(needsSave || !!restoredItem ? "outline" : "primary", { small: needsSave || !!restoredItem, extra: className })} disabled:opacity-55`}
           onClick={() => void requestPublish(pagePending ? "publish-page" : "open-booking")}>{nextLabel}</button>;
@@ -1850,7 +1852,7 @@ export function HostPublicationWorkspace({
       const next = key as EditorTab;
       if (next === (wide && navigation.shown ? editorItemTab(navigation.shown) : manualTab)) return;
       if (!wide) { setManualTab(next); return; }
-      setManualTab(next);
+      // 広い画面：区分は開いた項目に付いてくる。確認の前には何も動かさない。
       navigation.request(defaultEditorItem({ requiredEmpty: requiredEmptyItems(defaultCards), available: availableEditorItems(defaultCards), tab: next }));
     };
     const tab: EditorTab = wide && navigation.shown ? editorItemTab(navigation.shown) : manualTab;
