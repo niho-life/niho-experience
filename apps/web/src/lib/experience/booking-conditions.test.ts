@@ -62,17 +62,25 @@ describe("知っておいてください（#884）", () => {
   const input = { offer: offer(), startAt: START, now: BEFORE, locale: "ja" as const };
 
   it("返金 → 参加できない条件 → 参加前の注意 の順で、ホストの文はそのまま使う", () => {
-    const { rows, more } = knowBeforeRows({ ...input, notSuitableFor: ["食物アレルギーには対応できません"], knowBeforeYouGo: ["2階・階段のみです", "エレベーターはありません"] });
+    const { rows, extra } = knowBeforeRows({ ...input, notSuitableFor: ["食物アレルギーには対応できません"], knowBeforeYouGo: ["2階・階段のみです", "エレベーターはありません"] });
     expect(rows.map((row) => row.icon)).toEqual(["calendar", "alert", "info", "info"]);
     expect(rows.slice(1).map((row) => row.headline)).toEqual(["食物アレルギーには対応できません", "2階・階段のみです", "エレベーターはありません"]);
     expect(rows.slice(1).every((row) => !row.emphasis && row.detail === undefined)).toBe(true);
-    expect(more).toBe(0);
+    expect(extra).toEqual([]);
   });
 
-  it("多いときは、ホストの文を4行までにして、残りの数を返す（畳んで隠さず、体験のページへ）", () => {
-    const { rows, more } = knowBeforeRows({ ...input, notSuitableFor: ["a", "b"], knowBeforeYouGo: ["c", "d", "e", "f"] });
-    expect(rows).toHaveLength(5);
-    expect(more).toBe(2);
+  it("参加できない条件は、いくつあっても切らずに全部出す（来られない人が見落とさない）", () => {
+    const many = Array.from({ length: 9 }, (_, index) => `条件${index + 1}`);
+    const { rows, extra } = knowBeforeRows({ ...input, notSuitableFor: many, knowBeforeYouGo: [] });
+    expect(rows.filter((row) => row.icon === "alert").map((row) => row.headline)).toEqual(many);
+    expect(extra).toEqual([]);
+  });
+
+  it("参加前の注意が多いときは、はじめの3つを出し、残りは同じ画面で開ける形で返す（別のページへ送らない）", () => {
+    const { rows, extra } = knowBeforeRows({ ...input, notSuitableFor: ["a", "b"], knowBeforeYouGo: ["c", "d", "e", "f", "g"] });
+    expect(rows).toHaveLength(1 + 2 + 3);
+    expect(extra.map((row) => row.headline)).toEqual(["f", "g"]);
+    expect(extra.every((row) => row.icon === "info")).toBe(true);
   });
 
   it("空の文は行にしない。何も書かれていなくても、返金の行は出る", () => {

@@ -3,28 +3,40 @@
  * 知らないドメインは、そのまま受ける: 会社や学校のアドレスを間違いだと言わない。よく使われるドメインに、1〜2字違いのときだけ提案する。
  */
 
+/**
+ * 提案の元にするドメイン。短いもの（au.com・me.com・msn.com・aol.com・live.jp）は入れない: 1字違いの別の実在のドメイン（qq.com・hp.com・nec.com・
+ * live.fr …）に、他人のアドレスを提案してしまい、予約のメールが他人に届きうる。
+ */
 const COMMON_DOMAINS = [
-  "gmail.com", "yahoo.co.jp", "yahoo.com", "icloud.com", "outlook.com", "outlook.jp", "hotmail.com", "hotmail.co.jp", "live.com", "live.jp",
-  "docomo.ne.jp", "ezweb.ne.jp", "au.com", "softbank.ne.jp", "i.softbank.jp", "nifty.com", "me.com", "aol.com", "msn.com",
+  "gmail.com", "yahoo.co.jp", "yahoo.com", "icloud.com", "outlook.com", "outlook.jp", "hotmail.com", "hotmail.co.jp", "live.com",
+  "docomo.ne.jp", "ezweb.ne.jp", "softbank.ne.jp", "nifty.com",
 ] as const;
 
 /** Real domains that look like a typo of a common one. They are never "corrected". */
-const REAL_DOMAINS = new Set(["mail.com", "gmx.com", "gmx.net", "zoho.com", "proton.me", "protonmail.com", "fastmail.com", "hey.com", "yandex.com", "ymail.com", "rocketmail.com", "mac.com", "gmail.co.jp"]);
+const REAL_DOMAINS = new Set([
+  "mail.com", "email.com", "gmx.com", "gmx.net", "zoho.com", "proton.me", "protonmail.com", "fastmail.com", "hey.com", "yandex.com", "ymail.com",
+  "rocketmail.com", "mac.com", "gmail.co.jp", "cloud.com", "life.com",
+]);
 
-/** Edit distance with swapped neighbours counted as one (`gmial` → `gmail`). */
-function distance(a: string, b: string): number {
-  const rows = Array.from({ length: a.length + 1 }, (_, i) => Array.from({ length: b.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)));
-  for (let i = 1; i <= a.length; i += 1) {
-    for (let j = 1; j <= b.length; j += 1) {
-      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      rows[i]![j] = Math.min(rows[i - 1]![j]! + 1, rows[i]![j - 1]! + 1, rows[i - 1]![j - 1]! + cost);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) rows[i]![j] = Math.min(rows[i]![j]!, rows[i - 2]![j - 2]! + 1);
-    }
+/** 1 edit away: one letter more, one fewer, one different, or two neighbours swapped (`gmial` → `gmail`). */
+function oneEditAway(a: string, b: string): boolean {
+  if (a === b) return false;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  if (a.length === b.length) {
+    const different = [...a].map((letter, index) => (letter === b[index] ? -1 : index)).filter((index) => index >= 0);
+    if (different.length === 1) return true;
+    return different.length === 2 && different[1] === different[0]! + 1 && a[different[0]!] === b[different[1]!] && a[different[1]!] === b[different[0]!];
   }
-  return rows[a.length]![b.length]!;
+  const [shorter, longer] = a.length < b.length ? [a, b] : [b, a];
+  for (let index = 0; index < longer.length; index += 1) if (longer.slice(0, index) + longer.slice(index + 1) === shorter) return true;
+  return false;
 }
 
-/** The address with its domain corrected, or null when it looks right (or is not one we can say anything about). */
+/**
+ * The address with its domain corrected, or null when it looks right (or is not one we can say anything about).
+ * Only a typo in the name of a common domain (one letter, or two swapped) is corrected, and only when the rest of the domain is the same:
+ * a different ending (`live.fr`, `outlook.de`, `gmail.con`) is never "fixed", and a short domain is never suggested.
+ */
 export function suggestEmailFix(email: string): string | null {
   const text = email.trim();
   const at = text.lastIndexOf("@");
@@ -33,10 +45,13 @@ export function suggestEmailFix(email: string): string | null {
   const domain = text.slice(at + 1).toLowerCase();
   if (!domain.includes(".") || domain.length < 5 || /\s/.test(domain) || /\s/.test(local)) return null;
   if ((COMMON_DOMAINS as readonly string[]).includes(domain) || REAL_DOMAINS.has(domain)) return null;
-  let best: { domain: string; distance: number } | null = null;
-  for (const candidate of COMMON_DOMAINS) {
-    const found = distance(domain, candidate);
-    if (found <= 2 && (best === null || found < best.distance)) best = { domain: candidate, distance: found };
-  }
-  return best ? `${local}@${best.domain}` : null;
+  const dot = domain.indexOf(".");
+  const [label, rest] = [domain.slice(0, dot), domain.slice(dot)];
+  if (label.length < 3) return null;
+  const matches = COMMON_DOMAINS.filter((candidate) => {
+    const candidateDot = candidate.indexOf(".");
+    return candidate.slice(candidateDot) === rest && candidate.slice(0, candidateDot).length >= 4 && oneEditAway(label, candidate.slice(0, candidateDot));
+  });
+  // Two domains that fit equally well: say nothing rather than guess.
+  return matches.length === 1 ? `${local}@${matches[0]}` : null;
 }

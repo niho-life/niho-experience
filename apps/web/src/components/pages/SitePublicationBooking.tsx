@@ -652,7 +652,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
         <input id={fieldId("phone")} type="tel" inputMode="tel" autoComplete="tel" maxLength={BOOKING_PHONE_LIMITS.maxLength} placeholder="+81 90 1234 5678" value={phone} aria-invalid={Boolean(problemOf("phone")) || undefined}
           aria-describedby={`${fieldId("phone")}-help${problemOf("phone") ? ` ${errorId("phone")}` : ""}`}
           onChange={(event) => { setPhone(event.target.value); clearFieldProblem("phone"); }} className={`${FIELD_INPUT} ${problemOf("phone") ? INVALID : ""}`} />
-        <p id={`${fieldId("phone")}-help`} className="text-muted text-meta">{ja ? "当日、会えないときだけ、ホストが使います。国番号から入れてください。" : "Only your host sees it, only if they can’t find you on the day. Start with the country code."}</p>
+        <p id={`${fieldId("phone")}-help`} className="text-muted text-meta">{ja ? "この回のホストにだけ見えます。国番号から入れてください。" : "Only the host of this date can see it. Start with the country code."}</p>
         {fieldError("phone")}
       </div>;
   const noteField = <div className={FIELD_LABEL}>
@@ -726,17 +726,29 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       ? <p role="status" className="rounded-xl bg-sand p-3 text-meta">{ja ? "前の手続きの席の確保時間が過ぎたため、入力した内容を消しました。" : "The time we hold seats has passed, so what you had entered was cleared."}</p>
       : null;
 
+  // 知っておいてください (#884, 決定 A): 同意の直前に、返金の期限（選んだ回の日時で）・参加できない条件・注意を、畳まずに出す。ページにも埋め込みにも同じ部品。
+  const publicationContent = ja ? publication.japanese : null;
+  const know = knowBeforeRows({
+    offer: shownOffer, startAt: selectedOccurrence?.startAt ?? null, now: nowMs(), locale,
+    notSuitableFor: publicationContent?.notSuitableFor ?? publication.content?.notSuitableFor,
+    knowBeforeYouGo: publicationContent?.knowBeforeYouGo ?? publication.content?.knowBeforeYouGo,
+  });
+  const conditionRow = (row: ConditionRow) => <li key={`${row.icon}-${row.headline}`} className="flex min-w-0 gap-4"><ConditionIcon kind={row.icon} />
+    <div className="min-w-0 [overflow-wrap:anywhere]"><p className={row.emphasis ? "text-label" : "text-body"}>{row.headline}</p>{row.detail ? <p className="text-muted text-meta">{row.detail}</p> : null}</div></li>;
+  const knowSection = <section aria-labelledby={`${idPrefix}-know`} className="grid gap-5">
+    <h2 id={`${idPrefix}-know`} className={embed ? "text-heading" : "text-section"}>{ja ? "知っておいてください" : "Good to know"}</h2>
+    <ul className={embed ? "grid gap-4" : "grid gap-5 sm:grid-cols-2"}>{know.rows.map(conditionRow)}</ul>
+    {know.extra.length > 0 ? <details className="group">
+      <summary className="inline-flex min-h-11 cursor-pointer items-center underline underline-offset-4 text-action-sm">{ja ? `ほかの注意を見る（${know.extra.length}件）` : `See ${know.extra.length} more ${know.extra.length === 1 ? "note" : "notes"}`}</summary>
+      <ul className={`mt-4 ${embed ? "grid gap-4" : "grid gap-5 sm:grid-cols-2"}`}>{know.extra.map(conditionRow)}</ul>
+    </details> : null}
+  </section>;
+
   if (!embed) {
     const tripChosen = Boolean(selectedOccurrence?.bookable);
     const tripOpen = editingTrip || !tripChosen;
     const whenLabel = selectedOccurrence ? bookingWhenLabel({ date: selectedOccurrence.date, startAt: selectedOccurrence.startAt, endAt: selectedOccurrence.endAt }, locale) : "";
     const breakdown = offer && tripChosen ? priceBreakdown(offer, adults, children, locale) : null;
-    const publicationContent = ja ? publication.japanese : null;
-    const know = knowBeforeRows({
-      offer: shownOffer, startAt: selectedOccurrence?.startAt ?? null, now: nowMs(), locale,
-      notSuitableFor: publicationContent?.notSuitableFor ?? publication.content?.notSuitableFor,
-      knowBeforeYouGo: publicationContent?.knowBeforeYouGo ?? publication.content?.knowBeforeYouGo,
-    });
     const totalText = !dateChosen && !onePrice ? (ja ? "日にちを選んでください" : "Choose a date") : total === null ? (ja ? "人数を確認してください" : "Check guest counts") : bookingMoney(total, locale);
     const taxNote = approval ? (ja ? "税込です。リクエストを送っても、請求はありません。" : "Tax included. Sending a request doesn’t charge you.")
       : free ? (ja ? "お支払いは不要です。" : "No payment is needed.")
@@ -769,15 +781,11 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       {questions}
       {noteField}
     </section>;
-    const knowSection = <section aria-labelledby={`${idPrefix}-know`} className="grid gap-5">
-      <h2 id={`${idPrefix}-know`} className="text-section">{ja ? "知っておいてください" : "Good to know"}</h2>
-      <ul className="grid gap-5 sm:grid-cols-2">
-        {know.rows.map((row) => <li key={`${row.icon}-${row.headline}`} className="flex min-w-0 gap-4"><ConditionIcon kind={row.icon} />
-          <div className="min-w-0 [overflow-wrap:anywhere]"><p className={row.emphasis ? "text-label" : "text-body"}>{row.headline}</p>{row.detail ? <p className="text-muted text-meta">{row.detail}</p> : null}</div></li>)}
-      </ul>
-      {know.more > 0 ? <p><a href={`${ja ? "/ja" : ""}/experiences/${encodeURIComponent(publication.slug)}#know-before-you-go`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4 text-action-sm">{ja ? `ほかの注意を見る（${know.more}件）` : `See ${know.more} more ${know.more === 1 ? "note" : "notes"}`}</a></p> : null}
-    </section>;
-    const priceCard = <div className="grid gap-5 rounded-[var(--radius-card)] border border-line p-6">
+    // The send button and what goes with it: under the conditions and the consent on a phone, in the fixed column on a wide screen (one of the two shows).
+    const confirmEmail = email.trim() ? <p className="wrap-anywhere text-meta">{ja ? "確認メールの送り先：" : "Confirmation goes to: "}<b className="text-label">{email.trim()}</b>{" "}
+      <button type="button" onClick={() => document.getElementById(fieldId("email"))?.focus()} className="min-h-11 underline underline-offset-4 text-action-sm">{ja ? "変更" : "Change"}</button></p> : null;
+    const sendBlock = <>{confirmEmail}{problemAlert}{submitButton}{submitNote}</>;
+    const summaryCard = <div className="grid gap-5 rounded-[var(--radius-card)] border border-line p-6">
       <h2 className="text-section">{ja ? "料金" : "Price"}</h2>
       {breakdown && breakdown.totalYen !== null
         ? <dl className="grid gap-3 text-body">{breakdown.lines.map((line) => <div key={line.key} className="flex justify-between gap-4"><dt className="min-w-0 [overflow-wrap:anywhere]">{line.label}</dt><dd className="shrink-0 tabular-nums">{bookingMoney(line.amountYen, locale)}</dd></div>)}</dl>
@@ -785,26 +793,29 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       <div className="flex items-baseline justify-between gap-4 border-t border-line pt-4"><span className="text-label">{ja ? "合計" : "Total"}</span><b aria-live="polite" className="text-heading tabular-nums">{totalText}</b></div>
       {breakdown?.minimumNote ? <p className="text-muted text-meta">{breakdown.minimumNote}</p> : null}
       <p className="text-muted text-meta">{taxNote}</p>
+      <div className="hidden gap-5 lg:grid">{sendBlock}</div>
+    </div>;
+    // 決定 A: 条件 → 販売者 → 同意 を、続けて同じ欄に置く。同意の文面は変えない。ボタンを押したとき同意が無ければ、ここへ移って、下に理由を出す。
+    const agreeBlock = <div className="grid gap-5">
       {termsChangeNotice}
+      {knowSection}
       <div className="grid gap-3">{sellerLines}</div>
       {consentField}
-      {email.trim() ? <p className="wrap-anywhere text-meta">{ja ? "確認メールの送り先：" : "Confirmation goes to: "}<b className="font-semibold">{email.trim()}</b>{" "}
-        <button type="button" onClick={() => document.getElementById(fieldId("email"))?.focus()} className="min-h-11 underline underline-offset-4 text-action-sm">{ja ? "変更" : "Change"}</button></p> : null}
-      {problemAlert}
-      {submitButton}
-      {submitNote}
+      <div className="grid gap-5 lg:hidden">{sendBlock}</div>
     </div>;
     return <form onSubmit={submit} noValidate>
       {heading}
-      {resumePanel ?? <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-16">
-        <div className="grid min-w-0 content-start gap-12">
+      {/* In the document the fixed column comes last (the keyboard reaches the conditions and the consent before the button); on a phone it is shown
+          second, so the total is read before the conditions. */}
+      {resumePanel ?? <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-x-16">
+        <div className="order-1 grid min-w-0 content-start gap-12 lg:col-start-1 lg:row-start-1">
           {resumeNotice}
           {cancelledNotice}
           {tripSection}
           {aboutSection}
-          {knowSection}
         </div>
-        <aside aria-label={ja ? "料金とお支払い" : "Price and payment"} className="min-w-0 lg:sticky lg:top-24 lg:self-start">{priceCard}</aside>
+        <div className="order-3 min-w-0 lg:col-start-1 lg:row-start-2">{agreeBlock}</div>
+        <aside aria-label={ja ? "料金とお支払い" : "Price and payment"} className="order-2 min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:sticky lg:top-24 lg:self-start">{summaryCard}</aside>
       </div>}
     </form>;
   }
@@ -815,8 +826,6 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     <div className="flex justify-between gap-3"><span>{ja ? "日時" : "Date"}</span><b className="text-right">{bookingWhenLabel({ date: selectedOccurrence.date, startAt: selectedOccurrence.startAt, endAt: selectedOccurrence.endAt }, locale)}</b></div>
     <div className="flex justify-between gap-3"><span>{ja ? "人数" : "Guests"}</span><b className="text-right">{guestCountLabel(adults, children, locale)}</b></div>
     <div className="flex justify-between gap-3"><span>{ja ? "合計" : "Total"}</span><b>{total === null ? "" : bookingMoney(total, locale)}</b></div>
-    {/* The conditions the consent below refers to: step 1 showed them, and this step is where they are agreed to. */}
-    {cancellationLine ? <p className="border-t border-line-strong pt-2 text-muted">{cancellationLine}</p> : null}
   </div> : null;
   const done = outcome?.kind === "done" ? bookingReturnCopy(outcome.type, outcome.free, locale) : null;
 
@@ -844,6 +853,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
           {questions}
           {contactFields}
           {termsChangeNotice}
+          {knowSection}
           {sellerAndConsent}
           {problemAlert}
           {submitButton}

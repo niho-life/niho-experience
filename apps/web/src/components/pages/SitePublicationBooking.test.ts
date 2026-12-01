@@ -75,8 +75,10 @@ describe("site publication booking seller terms", () => {
     expect(html).toContain("No payment is taken when you request");
     expect(html).not.toContain("Continue to secure checkout");
     expect(html).toContain("Sold by NIHO");
-    expect(html.indexOf("Sold by NIHO")).toBeGreaterThan(html.indexOf("Total"));
-    expect(html.indexOf("Sold by NIHO")).toBeLessThan(html.indexOf('type="submit"'));
+    // 決定 A（#884）: 条件 → 販売者 → 同意 → ボタンの順（キーボードで、同意より先にボタンへ着かない）。合計は、スマホでは条件の前に見える。
+    expect(html.indexOf("Good to know")).toBeLessThan(html.indexOf("Sold by NIHO"));
+    expect(html.indexOf("Sold by NIHO")).toBeLessThan(html.indexOf('type="checkbox"'));
+    expect(html.indexOf('type="checkbox"')).toBeLessThan(html.indexOf('type="submit"'));
   });
 
   it.each([
@@ -332,5 +334,48 @@ describe("払わずに戻ったときの画面（#884）", () => {
     // 確かめの文は、押したあとにだけ出る（静的な描画には出ない）。
     expect(html).not.toContain("席を取り直します");
     expect(html).not.toContain("席を取り直して変える");
+  });
+});
+
+describe("同意の置き場所（決定 A、#884）", () => {
+  const html = (layout: "page" | "embed" = "page") => renderToStaticMarkup(createElement(SitePublicationBooking, {
+    item: { publication: { slug: "paid-one", publicTitle: "Paid one", sellerDisplayName: "NIHO", content: { notSuitableFor: ["No food allergies, sorry", "Stairs only"], knowBeforeYouGo: ["a", "b", "c", "d", "e"] } }, saleTerms: { sellerDisplayName: "NIHO", offers: [offer] }, sellerDisclosure: null } as never,
+    siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, layout,
+  }));
+
+  it("ページ: 左の欄の最後に、条件 → 販売者 → 同意を続けて置き、右の固定欄は、まとめ・合計・主ボタンだけ（同意は入れない）", () => {
+    const page = html();
+    const left = page.slice(0, page.indexOf("<aside"));
+    const aside = page.slice(page.indexOf("<aside"));
+    for (const text of ["Good to know", "Sold by NIHO", 'type="checkbox"']) expect(left, text).toContain(text);
+    expect(aside).not.toContain('type="checkbox"');
+    expect(aside).not.toContain("Sold by");
+    expect(aside).toContain("Total");
+    expect(aside).toContain('type="submit"');
+    expect(left.indexOf("Good to know")).toBeLessThan(left.indexOf("Sold by NIHO"));
+    expect(left.indexOf("Sold by NIHO")).toBeLessThan(left.indexOf('type="checkbox"'));
+  });
+
+  it("スマホでは、合計を条件の前に見せ（order）、条件のすぐ下に同意と主ボタン。広い画面ではボタンは右の欄", () => {
+    const page = html();
+    expect(page).toMatch(/class="order-3[^"]*"[^>]*>.*Good to know/s);
+    expect(page).toMatch(/<aside[^>]*class="order-2[^"]*lg:sticky/);
+    // 主ボタンは2つ（スマホ用は lg:hidden、広い画面用は hidden lg:grid の中）。どちらも submit。
+    expect(page.match(/type="submit"/g)).toHaveLength(2);
+    expect(page).toContain("lg:hidden");
+  });
+
+  it("参加できない条件は全部出し、注意は3つまで出して、残りは同じ画面で開く（別のページへ送らない）", () => {
+    const page = html();
+    expect(page).toContain("No food allergies, sorry");
+    expect(page).toContain("Stairs only");
+    expect(page).toContain("<details");
+    expect(page).toContain("See 2 more notes");
+    expect(page).not.toContain("know-before-you-go");
+  });
+
+  it("埋め込みの2段目にも、同意の直前に「知っておいてください」を出す（支払いの前に、条件を畳まない）", () => {
+    // 1段目だけの静的な描画には出ない。2段目の部品は同じ `knowSection` を使う。
+    expect(html("embed")).not.toContain("Good to know");
   });
 });

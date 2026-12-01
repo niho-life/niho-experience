@@ -27,7 +27,9 @@ export function siteDetailSelectionFromSearch(search: SearchParams): SiteDetailS
   const date = value("date");
   const guests = value("guests");
   const offerId = value("offer");
-  const validDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) && new Date(`${date}T00:00:00.000Z`).toISOString().slice(0, 10) === date ? date : null;
+  // An impossible date ("2026-13-45") makes an Invalid Date, and `toISOString()` of it throws: look before asking.
+  const parsed = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? new Date(`${date}T00:00:00.000Z`) : null;
+  const validDate = date && parsed && Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date ? date : null;
   const validGuests = guests && /^\d{1,3}$/.test(guests) && Number(guests) >= 1 && Number(guests) <= 500 ? Number(guests) : null;
   const validOffer = offerId && /^[A-Za-z0-9_-]{1,64}$/.test(offerId) ? offerId : null;
   if (!validDate && validGuests === null) return null;

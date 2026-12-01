@@ -91,8 +91,10 @@ async function fillDetails(page: Page, acceptanceMode: "INSTANT" | "APPROVAL", c
   await expect(widget.getByRole("button", { name: "Sat 5 Dec, 6 places left" })).toHaveAttribute("aria-pressed", "true");
   await expect(widget.getByText("6–8 PM Japan time · 6 places left")).toBeVisible();
   await continueButton.click();
-  // The step where the traveler agrees shows the conditions the consent refers to.
-  await expect(widget.getByText("50% refund when cancelled at least 24 hours before the start")).toBeVisible();
+  // The step where the traveler agrees shows the conditions the consent refers to: 知っておいてください, for the date chosen (#884).
+  // The deadline is worked out from the date and today, so the sentence is either the refund or, once it has passed, that nothing is refunded.
+  await expect(widget.getByRole("heading", { name: "Good to know" })).toBeVisible();
+  await expect(widget.getByText(/Cancel by .* for a 50% refund|can’t be refunded once you’ve booked/)).toBeVisible();
   await widget.getByLabel("Full name").fill(NAME);
   await widget.getByLabel("Email").fill(EMAIL);
   await widget.getByRole("checkbox").check();

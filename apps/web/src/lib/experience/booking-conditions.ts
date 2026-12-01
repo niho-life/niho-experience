@@ -52,12 +52,16 @@ export function cancellationRow(offer: SitePublicOffer, startAt: string | null, 
 }
 
 export interface KnowBefore {
+  /** Shown at once: the cancellation, every condition that makes the experience not suitable, and the first notes before going. */
   readonly rows: readonly ConditionRow[];
-  /** How many of the host's notes are not shown here (the experience's page has them all). */
-  readonly more: number;
+  /** The rest of the host's notes: opened in place, on the same page, never cut and never somewhere else. */
+  readonly extra: readonly ConditionRow[];
 }
 
-/** The cancellation row first, then what makes the experience not suitable, then the notes before going. At most `limit` of the host's lines. */
+/**
+ * The cancellation row first, then **every** condition that makes the experience not suitable (a guest who cannot come must not miss one),
+ * then the notes before going: the first `noteLimit` at once and the rest in `extra`.
+ */
 export function knowBeforeRows(input: {
   offer: SitePublicOffer;
   startAt: string | null;
@@ -65,12 +69,11 @@ export function knowBeforeRows(input: {
   locale: Locale;
   notSuitableFor?: readonly string[];
   knowBeforeYouGo?: readonly string[];
-  limit?: number;
+  noteLimit?: number;
 }): KnowBefore {
-  const limit = input.limit ?? 4;
-  const own = [
-    ...(input.notSuitableFor ?? []).map((text): ConditionRow => ({ icon: "alert", headline: text, emphasis: false })),
-    ...(input.knowBeforeYouGo ?? []).map((text): ConditionRow => ({ icon: "info", headline: text, emphasis: false })),
-  ].filter((row) => row.headline.trim().length > 0);
-  return { rows: [cancellationRow(input.offer, input.startAt, input.now, input.locale), ...own.slice(0, limit)], more: Math.max(0, own.length - limit) };
+  const noteLimit = input.noteLimit ?? 3;
+  const clean = (list: readonly string[] | undefined) => (list ?? []).filter((text) => text.trim().length > 0);
+  const notSuitable = clean(input.notSuitableFor).map((text): ConditionRow => ({ icon: "alert", headline: text, emphasis: false }));
+  const notes = clean(input.knowBeforeYouGo).map((text): ConditionRow => ({ icon: "info", headline: text, emphasis: false }));
+  return { rows: [cancellationRow(input.offer, input.startAt, input.now, input.locale), ...notSuitable, ...notes.slice(0, noteLimit)], extra: notes.slice(noteLimit) };
 }
