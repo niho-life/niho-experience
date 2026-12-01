@@ -21,6 +21,9 @@ const list = (page: Page) => page.getByRole("region", { name: "レビューの�
 const reviewItem = (page: Page, name: string) => list(page).getByRole("listitem").filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
 const reviewHeadings = (page: Page) => list(page).getByRole("heading", { level: 2 });
 const replyForm = (item: Locator, name: string) => item.getByRole("form", { name: `${name} さんへの返信` });
+/** 体験で絞り込む (#843): HostSegmented, buttons that are pressed (the list is filtered on this screen, no page load). */
+const experienceFilter = (page: Page) => page.getByRole("group", { name: "体験で絞り込む" });
+const KINTSUGI = "Mend a Broken Bowl with a Kamakura Restorer";
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 async function signIn(page: Page, query = "") {
@@ -128,10 +131,10 @@ test("one reply is open at a time and keeps what was written; やめる drops it
   await oliver.getByRole("button", { name: "返信する", exact: true }).click();
   const oliverJapanese = replyForm(oliver, "Oliver").getByRole("textbox", { name: "日本語で書く" });
   await oliverJapanese.fill("ありがとうございました。");
-  const experience = page.getByRole("combobox", { name: "体験" });
-  await experience.selectOption("kintsugi");
+  const experience = experienceFilter(page);
+  await experience.getByRole("button", { name: KINTSUGI }).click();
   await expect(list(page)).toContainText("レビューはまだありません");
-  await experience.selectOption("");
+  await experience.getByRole("button", { name: "すべての体験" }).click();
   await expect(oliverJapanese).toHaveValue("ありがとうございました。");
   await ella.getByRole("button", { name: "返信する", exact: true }).click();
   await expect(list(page).getByRole("form")).toHaveCount(1);
@@ -155,6 +158,26 @@ test("one reply is open at a time and keeps what was written; やめる drops it
   await expect(oliver.getByRole("button", { name: "返信する", exact: true })).toBeFocused();
   await oliver.getByRole("button", { name: "返信する", exact: true }).click();
   await expect(oliverJapanese).toHaveValue("");
+});
+
+test("only the first 返信する is leaf-colored; while a reply is open, its 返信を公開する is the one leaf button (#843)", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/host/reviews");
+  const leaf = (locator: Locator) => locator.evaluateAll((buttons) => buttons.map((button) => getComputedStyle(button).backgroundColor));
+  const replies = list(page).getByRole("button", { name: "返信する", exact: true });
+  const colors = await leaf(replies);
+  expect(colors.length).toBeGreaterThan(1);
+  expect(colors[0]).not.toBe("rgba(0, 0, 0, 0)");
+  expect(colors[0]).not.toBe(colors[1]);
+  expect(new Set(colors.slice(1)).size).toBe(1);
+  // The leaf one is the first review without a reply, in the order shown.
+  expect(await replies.first().evaluate((button) => button.closest("li")?.querySelector("h2")?.textContent)).toBe("由紀 さん · 日本");
+
+  const yuki = reviewItem(page, "由紀 さん · 日本");
+  await yuki.getByRole("button", { name: "返信する", exact: true }).click();
+  const others = await leaf(list(page).getByRole("button", { name: "返信する", exact: true }));
+  expect(others.every((color) => color === colors[1])).toBe(true);
+  expect(await replyForm(yuki, "由紀").getByRole("button", { name: "返信を公開する" }).evaluate((button) => getComputedStyle(button).backgroundColor)).toBe(colors[0]);
 });
 
 test("a review takes a reply from when it is written (nothing is 公開前); a report asks for a reason and the review stays", async ({ page }) => {
@@ -225,7 +248,7 @@ test("an untranslated review reads in the original; replies show in Japanese wit
   await expect(jonas.locator('p[lang="de"]')).toContainText("Ein wunderbarer Abend");
 });
 
-test("体験 links each experience's average to its reviews; レビュー is a screen under メニュー with a summary and the experience select", async ({ page }, testInfo) => {
+test("体験 links each experience's average to its reviews; レビュー is a screen under メニュー with a summary and the experience filter", async ({ page }, testInfo) => {
   await signIn(page);
   await page.goto("/host/experiences");
   const rows = page.getByRole("region", { name: "体験の一覧" }).getByRole("listitem");
@@ -240,18 +263,23 @@ test("体験 links each experience's average to its reviews; レビュー is a s
   await rating.click();
   await expect(page).toHaveURL(/\/host\/reviews\?experience=community-dinner$/);
   await expect(page.getByRole("heading", { level: 1, name: "レビュー" })).toBeVisible();
-  const select = page.getByRole("combobox", { name: "体験" });
-  await expect(select).toHaveValue("community-dinner");
+  const filter = experienceFilter(page);
+  await expect(filter.getByRole("button", { name: /Community Dinner/ })).toHaveAttribute("aria-pressed", "true");
   await expect(reviewHeadings(page)).toHaveCount(6);
   const summary = page.locator("main p", { hasText: "公開 6 件" });
-  await expect(summary).toContainText("4.7");
+  const average = page.locator("main p", { hasText: /^平均 4\.7 点$/ });
+  await expect(summary).toBeVisible();
+  await expect(average).toBeVisible();
   // Six published reviews: the site shows the average, and nothing waits to be published.
   await expect(page.getByRole("list", { name: "レビューの要約" })).toHaveCount(0);
   if (isDesktop(testInfo.project.name)) {
-    // The summary sits to the right of the title; desktop keeps the selected menu item visible.
-    const titleBox = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
-    const summaryBox = (await summary.boundingBox())!;
-    expect(summaryBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
+    // The average is the biggest text of the screen and sits under the title (#843); desktop keeps the selected menu item visible.
+    const title = page.getByRole("heading", { level: 1 });
+    const titleBox = (await title.boundingBox())!;
+    const averageBox = (await average.boundingBox())!;
+    expect(averageBox.y).toBeGreaterThan(titleBox.y + titleBox.height);
+    const size = (locator: Locator) => locator.evaluate((element) => parseFloat(getComputedStyle(element).fontSize));
+    expect(await size(average)).toBeGreaterThan(await size(title));
     // The header's menu says where the person is (#837).
     await page.getByRole("banner").locator("summary:visible").click();
     await expect(page.getByRole("banner").getByRole("link", { name: /レビュー/ })).toHaveAttribute("aria-current", "page");
@@ -262,12 +290,13 @@ test("体験 links each experience's average to its reviews; レビュー is a s
     await expect(page.getByRole("link", { name: "メニューへ戻る" })).toHaveAttribute("href", "/host/menu");
   }
 
-  await select.selectOption({ label: "Mend a Broken Bowl with a Kamakura Restorer" });
+  await filter.getByRole("button", { name: KINTSUGI }).click();
   await expect(page).toHaveURL(/\/host\/reviews\?experience=kintsugi$/);
+  await expect(filter.getByRole("button", { name: KINTSUGI })).toHaveAttribute("aria-pressed", "true");
   await expect(list(page)).toContainText("レビューはまだありません");
   await expect(summary).toHaveCount(0);
   await expect(page.getByRole("list", { name: "レビューの要約" })).toHaveCount(0);
-  await select.selectOption({ label: "すべての体験" });
+  await filter.getByRole("button", { name: "すべての体験" }).click();
   await expect(page).toHaveURL(/\/host\/reviews$/);
   await expect(reviewHeadings(page)).toHaveCount(6);
 
@@ -284,8 +313,8 @@ test("a provider without reviews says so, and 体験 shows none", async ({ page 
   await page.goto("/host/reviews?providerId=sample-provider-studio");
   await expect(page.getByRole("heading", { level: 1, name: "レビュー" })).toBeVisible();
   await expect(list(page)).toContainText("レビューはまだありません");
-  // One experience: no select, and nothing to sum up.
-  await expect(page.getByRole("combobox", { name: "体験" })).toHaveCount(0);
+  // One experience: nothing to filter, and nothing to sum up.
+  await expect(experienceFilter(page)).toHaveCount(0);
   await expect(page.getByRole("list", { name: "レビューの要約" })).toHaveCount(0);
   await page.goto("/host/experiences?providerId=sample-provider-studio");
   await expect(page.getByRole("region", { name: "体験の一覧" }).getByRole("link", { name: /レビュー/ })).toHaveCount(0);
@@ -348,7 +377,7 @@ test.describe("320px narrow phone", () => {
 
     await page.goto("/host/reviews");
     await inside(page.getByRole("link", { name: "メニューへ戻る" }), "‹ メニュー");
-    await inside(page.getByRole("combobox", { name: "体験" }), "体験の select");
+    await inside(experienceFilter(page), "体験の絞り込み");
     const oliver = reviewItem(page, "Oliver さん · イギリス");
     await oliver.getByRole("button", { name: "返信する", exact: true }).click();
     const form = replyForm(oliver, "Oliver");

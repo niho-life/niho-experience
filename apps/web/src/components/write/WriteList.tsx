@@ -3,68 +3,86 @@
 
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
-import { hasSavedChangesSincePublication, writeStatusLabel, type WriteCategory, type WriteGuide } from "@/lib/write/client-types";
+import { HostEmptyState } from "@/components/host/HostEmptyState";
+import { HostIcon } from "@/components/host/HostIcon";
+import { HostSegmented } from "@/components/host/HostSegmented";
+import type { WriteCategory, WriteGuide } from "@/lib/write/client-types";
+import { ARTICLE_FILTERS, articleCardModel, articleFilterCounts, filterArticles, showArticleHosts, type ArticleCardModel, type ArticleFilter, type ArticleTone } from "./write-list-model";
 import { WriteNewGuideDialog, type WriteNewGuideDialogHandle } from "./WriteNewGuideDialog";
 import { WriteWorkspace, type WriteChromeProps } from "./WriteWorkspace";
 import { WriterLinkInbox } from "./WriterLinkInbox";
 
-type Filter = "ALL" | "DRAFT" | "PUBLISHED" | "STOPPED";
-const FILTERS: readonly { value: Filter; label: string }[] = [
-  { value: "ALL", label: "すべて" },
-  { value: "DRAFT", label: "下書き" },
-  { value: "PUBLISHED", label: "公開中" },
-  { value: "STOPPED", label: "公開停止中" },
-];
+/** 色は点だけ。状態は必ず文字でも出す（決めごと10）。 */
+const TONE_DOT: Record<ArticleTone, string> = { live: "bg-moss", changed: "bg-warn", draft: "bg-line-strong", stopped: "bg-muted", ops: "bg-danger" };
+const TONE_TEXT: Record<ArticleTone, string> = { live: "text-muted", changed: "text-warn", draft: "text-muted", stopped: "text-muted", ops: "text-danger" };
 
-function matchesFilter(guide: WriteGuide, filter: Filter) {
-  if (filter === "ALL") return true;
-  if (filter === "STOPPED") return guide.status === "STOPPED" || guide.status === "OPS_STOPPED";
-  return guide.status === filter;
+function ArticleCard({ card, href }: { readonly card: ArticleCardModel; readonly href: string }) {
+  return (
+    <Link href={href} className="write-card group flex flex-col gap-4 rounded-[20px]">
+      <span className="write-card-photo block overflow-hidden rounded-[20px] bg-sand">
+        {card.coverAssetId
+          ? <img src={`/write/api/guides/${encodeURIComponent(card.id)}/media/${encodeURIComponent(card.coverAssetId)}`} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
+          : <span aria-hidden="true" lang={card.titleLang} className="text-heading flex size-full items-center justify-center p-6 text-center text-muted"><span className="line-clamp-4 [overflow-wrap:anywhere]">{card.title}</span></span>}
+      </span>
+      <span className="flex min-w-0 flex-col gap-2">
+        <span lang={card.titleLang} className="text-heading line-clamp-2 [overflow-wrap:anywhere]">{card.title}</span>
+        <span className={`text-nav flex items-start gap-2 ${TONE_TEXT[card.status.tone]}`}>
+          <span aria-hidden="true" className={`mt-[6px] size-2 shrink-0 rounded-full ${TONE_DOT[card.status.tone]}`} />
+          <span className="min-w-0 [overflow-wrap:anywhere]">{card.status.text}{card.updated ? <> ・ <span className="whitespace-nowrap">{card.updated}</span></> : null}</span>
+        </span>
+        <span className="text-meta text-muted [overflow-wrap:anywhere]">{card.details.join(" ・ ")}</span>
+      </span>
+    </Link>
+  );
 }
 
-function subjectLabel(guide: WriteGuide, providers: WriteChromeProps["providers"]): string | undefined {
-  const subject = guide.subject;
-  return subject.kind === "WRITER" ? "自分の記事" : providers.find((provider) => provider.id === subject.providerId)?.displayName;
-}
-
-export function WriteList({ chrome, categories, experience, autoOpenNew = false, editPath = "/write" }: {
+export function WriteList({ chrome, articles, categories, experience, autoOpenNew = false, editPath = "/write" }: {
   readonly chrome: WriteChromeProps;
+  readonly articles: readonly WriteGuide[];
   readonly categories: readonly WriteCategory[];
   readonly experience: string | null;
   readonly autoOpenNew?: boolean;
   readonly editPath?: string;
 }) {
-  const [filter, setFilter] = useState<Filter>("ALL");
+  const [filter, setFilter] = useState<ArticleFilter>("ALL");
   const [query, setQuery] = useState("");
   const newGuideDialog = useRef<WriteNewGuideDialogHandle>(null);
-  const categoryLabels = useMemo(() => new Map(categories.map((category) => [category.slug, category.labelJa])), [categories]);
-  const normalized = query.trim().toLocaleLowerCase("ja");
-  const visible = chrome.articles.filter((guide) => matchesFilter(guide, filter) && (!normalized || guide.title.toLocaleLowerCase("ja").includes(normalized) || guide.slug.includes(normalized)));
+  const visible = filterArticles(articles, filter, query);
+  const counts = useMemo(() => articleFilterCounts(articles), [articles]);
+  const showHost = showArticleHosts(articles, chrome.providers);
   const returnPath = experience ? `/write?experience=${encodeURIComponent(experience)}` : "/write";
-  return <WriteWorkspace chrome={chrome} writePath={returnPath} onNewArticle={(event) => newGuideDialog.current?.open(event.currentTarget)}>
-    <main id="main" className="write-list-page">
-      <header className="write-page-head"><div><h1>記事</h1><p>鎌倉の暮らしや体験の背景を、英語で旅行者へ届けます。</p></div><WriteNewGuideDialog ref={newGuideDialog} providers={chrome.providers} writerStatus={chrome.writerStatus} experience={experience} autoOpen={autoOpenNew} returnPath={returnPath} editPath={editPath} /></header>
-      {chrome.writerStatus === "authorized" ? <WriterLinkInbox /> : null}
-      {chrome.articles.length ? <>
-        <div className="write-list-tools">
-          <div className="write-filter-chips" role="group" aria-label="状態で絞り込む">
-            {FILTERS.map((item) => {
-              const count = chrome.articles.filter((guide) => matchesFilter(guide, item.value)).length;
-              return <button key={item.value} type="button" aria-pressed={filter === item.value} onClick={() => setFilter(item.value)}>{item.label}<span>{count}</span></button>;
-            })}
+  const experienceQuery = experience ? `?experience=${encodeURIComponent(experience)}` : "";
+  const now = useMemo(() => new Date(), []);
+  return <WriteWorkspace chrome={chrome} writePath={returnPath}>
+    <main id="main" className="write-list-page mx-auto w-full max-w-[1120px] px-5 pt-10 pb-24 md:px-10 md:pt-12">
+      <header className="write-page-head mb-8 flex flex-wrap items-center gap-x-6 gap-y-4 md:mb-10">
+        <h1 className="text-title min-w-0 flex-1 xl:flex-none">記事</h1>
+        <WriteNewGuideDialog ref={newGuideDialog} providers={chrome.providers} writerStatus={chrome.writerStatus} experience={experience} autoOpen={autoOpenNew} returnPath={returnPath} editPath={editPath} triggerClassName={articles.length ? "xl:order-3" : "xl:order-3 xl:ml-auto"} />
+        {articles.length ? (
+          <div className="order-3 flex w-full min-w-0 flex-wrap items-center gap-x-5 gap-y-4 xl:order-2 xl:w-auto xl:flex-1 xl:justify-end">
+            <label className="flex h-12 w-full min-w-0 items-center gap-3 rounded-full border border-line-strong bg-canvas px-5 focus-within:outline focus-within:outline-3 focus-within:outline-moss sm:w-auto">
+              <HostIcon name="search" className="size-[18px] shrink-0 text-muted" />
+              <span className="sr-only">題名・URLで検索</span>
+              <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="題名・URLで検索" className="text-body min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted sm:w-40 sm:flex-none" />
+            </label>
+            <HostSegmented label="状態で絞り込む" current={filter} onSelect={(key) => setFilter(key as ArticleFilter)} items={ARTICLE_FILTERS.map((item) => ({ key: item.key, label: item.label, count: counts[item.key] }))} />
           </div>
-          <label className="write-list-search"><span className="sr-only">題名・URLで検索</span><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="題名・URLで検索" /></label>
-        </div>
-        <p className="write-list-count" role="status">{visible.length}件</p>
-        {visible.length ? <ul className="write-guide-list">
-          {visible.map((guide) => <li key={guide.id}><Link href={`/write/${encodeURIComponent(guide.id)}${experience ? `?experience=${encodeURIComponent(experience)}` : ""}`}>
-            <span className="write-list-thumb">{guide.cover ? <img src={`/write/api/guides/${encodeURIComponent(guide.id)}/media/${encodeURIComponent(guide.cover.assetId)}`} alt="" /> : <span aria-hidden="true">記事</span>}</span>
-            <span className="write-list-copy"><b>{guide.title || "無題の記事"}</b><small>{[subjectLabel(guide, chrome.providers), guide.categorySlug ? categoryLabels.get(guide.categorySlug) ?? "カテゴリ未設定" : "カテゴリ未設定", `更新 ${new Date(guide.updatedAtUtc).toLocaleDateString("ja-JP", { timeZone: "Asia/Tokyo" })}`, guide.draftProductLinks.length ? `関連体験 ${guide.draftProductLinks.length}` : null].filter(Boolean).join(" · ")}</small>{guide.status === "PUBLISHED" ? <small className="write-list-url">/guides/{guide.slug}</small> : null}</span>
-            <span className="write-list-pills"><em>{writeStatusLabel(guide)}</em>{hasSavedChangesSincePublication(guide) ? <em className="write-list-change">未公開の変更</em> : null}</span>
-          </Link></li>)}
-        </ul> : <section className="write-no-results" role="status"><h2>条件に合う記事はありません</h2><p>検索語または状態の絞り込みを変えてください。</p></section>}
-        <p className="write-list-note">作成しただけでは公開されません。公開・停止は記事ごとに行います。</p>
-      </> : <section className="write-empty"><h2>最初の記事を書きましょう</h2><p>題名だけで下書きを作れます。公開するまで旅行者には見えません。</p><ol><li><b>1</b>下書きを作る</li><li><b>2</b>英語で本文を書く</li><li><b>3</b>公開前チェック</li><li><b>4</b>公開</li></ol></section>}
+        ) : null}
+      </header>
+      {chrome.writerStatus === "authorized" ? <WriterLinkInbox /> : null}
+      {articles.length ? <>
+        <p className="sr-only" role="status">{visible.length}件</p>
+        {visible.length
+          ? <ul className="write-card-grid grid gap-x-10 gap-y-14">
+              {visible.map((guide) => <li key={guide.id} className="min-w-0"><ArticleCard card={articleCardModel(guide, { providers: chrome.providers, categories, showHost, now })} href={`/write/${encodeURIComponent(guide.id)}${experienceQuery}`} /></li>)}
+            </ul>
+          : <HostEmptyState title="条件に合う記事はありません" text="検索語または状態の絞り込みを変えてください。" />}
+      </> : <section className="write-empty">
+        <HostEmptyState title="最初の記事を書きましょう" text="題名だけで下書きを作れます。公開するまで旅行者には見えません。" />
+        <ol className="write-steps mx-auto mt-2 grid max-w-[640px] grid-cols-2 gap-3 sm:grid-cols-4">
+          {["下書きを作る", "英語で本文を書く", "公開前チェック", "公開"].map((step, index) => <li key={step} className="text-meta flex items-center gap-3 rounded-2xl bg-sand px-4 py-3"><span aria-hidden="true" className="text-nav grid size-6 shrink-0 place-items-center rounded-full bg-leaf">{index + 1}</span>{step}</li>)}
+        </ol>
+      </section>}
     </main>
   </WriteWorkspace>;
 }

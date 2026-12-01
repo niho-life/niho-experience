@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { WriteList } from "@/components/write/WriteList";
-import { config } from "@/lib/config";
 import { loadWritePageAccess, writeExperienceQuery } from "@/lib/write/page-access";
 import { privateGuideArticle } from "@/lib/write/server";
+import { writeChrome } from "../chrome";
 
 export const metadata: Metadata = { title: "新しい記事" };
 export default async function WriteNewPage({ searchParams }: { readonly searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -18,5 +18,5 @@ export default async function WriteNewPage({ searchParams }: { readonly searchPa
   try { articles = (await access.context.repository.listArticles(access.context.actorId)).map(privateGuideArticle); }
   catch { return <main id="main" className="write-state"><h1>新しい記事</h1><p>記事一覧を確認できないため、誤った状態で作成を続けられません。時間をおいてお試しください。</p><Link href={experience ? `/write?experience=${encodeURIComponent(experience)}` : "/write"}>記事一覧へ戻る</Link></main>; }
   try { categories = await access.context.repository.listActiveCategories(); } catch { /* category labels are optional list chrome */ }
-  return <WriteList chrome={{ account: access.context.account, providers: access.context.ownerProviders, writerStatus: access.context.writerStatus, nihoAppUrl: config.nihoWebOrigin, articles }} categories={categories} experience={experience} autoOpenNew />;
+  return <WriteList chrome={writeChrome(access.context)} articles={articles} categories={categories} experience={experience} autoOpenNew />;
 }

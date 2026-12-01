@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useState, type MouseEvent as ReactMouseEvent } from "react";
 import { BrandWordmark } from "@niho/experience-presentation/v1";
 import { isHostNavActive } from "@/host/nav";
 import { selectProvider, type HostConsoleChoice } from "@/lib/host/providers";
@@ -26,23 +26,31 @@ export interface HostHeaderProps {
   addHost?: HostAddHostOption;
   /** The server says レビュー is not ready (準備中): the entry is not shown at all. */
   reviewsUnavailable?: boolean;
+  /** `/write` (#845): the host the page is about when the URL has no `?providerId=` (an article's host). */
+  providerIdOverride?: string;
+  /** `/write` (#845): a person with no host who may write articles. 記事 joins the menu and the brand leads to `writePath`. */
+  articleOnly?: boolean;
+  /** `/write` (#845): sees every click inside the header before it acts, so an editor can ask before leaving unsaved input. */
+  onClickCapture?: (event: ReactMouseEvent<HTMLElement>) => void;
 }
 
 /**
  * The PC header (md and up, 72px, #837): the brand on the left, the daily screens in the middle, the traveler site and the
  * host's menu on the right. Phones keep the dock; this stays out of the way below md.
  */
-export function HostHeader({ account, providers, nihoAppUrl, writePath, addHost, reviewsUnavailable = false }: HostHeaderProps) {
+export function HostHeader({ account, providers, nihoAppUrl, writePath, addHost, reviewsUnavailable = false, providerIdOverride, articleOnly = false, onClickCapture }: HostHeaderProps) {
   const pathname = usePathname();
-  const providerId = useProviderId();
+  const routeProviderId = useProviderId();
+  const providerId = providerIdOverride ?? routeProviderId;
   const badges = useHostBadges();
   const { provider: current } = selectProvider(providers, providerId);
   const daily = hostHeaderNavForChoice(current);
+  const writerOnly = articleOnly && !current && Boolean(writePath);
   const attention = (href: string) => href === "/host/bookings" ? badges?.bookings.attention === true : href === HOST_MESSAGES_PATH ? badges?.messages.attention === true : false;
   return (
-    <header data-host-header className="sticky top-0 z-30 hidden h-[72px] shrink-0 border-b border-line bg-canvas md:block">
+    <header data-host-header onClickCapture={onClickCapture} className="sticky top-0 z-30 hidden h-[72px] shrink-0 border-b border-line bg-canvas md:block">
       <div className="mx-auto flex h-full items-center gap-6 px-6 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:gap-10 xl:px-12">
-        <Link href={withProvider(current?.kind === "OPERATOR" ? HOST_CALENDAR_PATH : HOST_HOME_PATH, providerId)} className="flex shrink-0 items-center rounded-lg xl:justify-self-start">
+        <Link href={writerOnly ? writePath! : withProvider(current?.kind === "OPERATOR" ? HOST_CALENDAR_PATH : HOST_HOME_PATH, providerId)} className="flex shrink-0 items-center rounded-lg xl:justify-self-start">
           <BrandWordmark size="header" />
         </Link>
         {daily.length > 0 ? (
@@ -69,7 +77,7 @@ export function HostHeader({ account, providers, nihoAppUrl, writePath, addHost,
         ) : <span className="flex-1" />}
         <div className="flex min-w-0 items-center justify-end gap-6 xl:justify-self-end">
           {current?.kind !== "OPERATOR" ? <a href={HOST_TRAVELER_SITE_PATH} className="hidden shrink-0 items-center text-label text-ink hover:underline lg:flex">体験サイトへ</a> : null}
-          <HeaderMenu account={account} providers={providers} current={current} providerId={providerId} nihoAppUrl={nihoAppUrl} writePath={writePath} addHost={addHost} reviewsUnavailable={reviewsUnavailable} />
+          <HeaderMenu account={account} providers={providers} current={current} providerId={providerId} nihoAppUrl={nihoAppUrl} writePath={writePath} addHost={addHost} reviewsUnavailable={reviewsUnavailable} articleOnly={articleOnly} />
         </div>
       </div>
     </header>
@@ -80,7 +88,7 @@ function MenuIcon({ name }: { name: HostIconName }) {
   return <HostIcon name={name} outline className="size-[22px] text-ink" />;
 }
 
-function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, writePath, addHost, reviewsUnavailable }: {
+function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, writePath, addHost, reviewsUnavailable, articleOnly }: {
   account: HostAccount;
   providers: readonly HostConsoleChoice[];
   current: HostConsoleChoice | null | undefined;
@@ -89,6 +97,7 @@ function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, write
   writePath?: string;
   addHost?: HostAddHostOption;
   reviewsUnavailable: boolean;
+  articleOnly: boolean;
 }) {
   const pathname = usePathname();
   const badges = useHostBadges();
@@ -96,7 +105,7 @@ function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, write
   const [switching, setSwitching] = useState(false);
   const accountName = account.displayName || "アカウント";
   const name = current?.displayName ?? accountName;
-  const here = hostHeaderMenuForChoice(current, { writePath, reviewsUnavailable });
+  const here = hostHeaderMenuForChoice(current, { writePath, reviewsUnavailable, articleOnly });
   const attention = badges?.menu.attention === true;
   const addHostHere = current?.kind === "MEMBER" ? addHost : undefined;
   const switchable = Boolean(current) && !(providers.length === 1 && addHostHere?.state !== "available");
@@ -156,7 +165,8 @@ function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, write
           </>
         ) : (
           <>
-            {/* No host yet: 体験のホストになる and NIHO サポート設定 live on メニュー. */}
+            {/* No host yet: 体験のホストになる and NIHO サポート設定 live on メニュー. A writer without a host (/write, #845) keeps 記事. */}
+            {here.writer ? <Link href={writePath!} onClick={close} aria-current={writerActive ? "page" : undefined} className={MENU_ROW}><MenuIcon name="article" /><span className="flex-1">記事</span></Link> : null}
             <Link href={HOST_MENU_PATH} onClick={close} className={MENU_ROW}><MenuIcon name="menu" /><span className="flex-1">ホストを始める・サポート設定</span></Link>
           </>
         )}

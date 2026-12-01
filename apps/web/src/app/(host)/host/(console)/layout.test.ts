@@ -24,7 +24,7 @@ vi.mock("@/lib/host/server", () => ({
 
 import HostConsoleLayout from "./layout";
 import { HostShell } from "@/components/host/HostShell";
-import { HostSidebar, hostNavForChoice, hostWriterNavAllowed } from "@/components/host/HostNav";
+import { hostNavForChoice, hostWriterNavAllowed } from "@/components/host/HostNav";
 import { HostHeader } from "@/components/host/HostHeader";
 
 beforeEach(() => {
@@ -72,25 +72,6 @@ it("offers PC host registration with the same flag and Experience session requir
   expect((await shellProps()).addHost.state).toBe("hidden");
   mocks.sessionKind = "experience";
   expect((await shellProps()).addHost).toEqual({ state: "available", limit: HOST_PROVIDER_OWNER_LIMIT });
-});
-
-it("opens the PC host list for a single member choice when host registration is available", () => {
-  const member: HostConsoleChoice = { id: "provider-a", kind: "MEMBER", displayName: "Synthetic host", memberRole: "OWNER" };
-  const operator: HostConsoleChoice = { id: "provider-a", kind: "OPERATOR", displayName: "Synthetic host", memberRole: null };
-  const renderSidebar = (provider: HostConsoleChoice, state: "available" | "hidden") =>
-    renderToStaticMarkup(createElement(HostSidebar, {
-      account: { displayName: "Synthetic person", iconUrl: null },
-      providers: [provider],
-      nihoAppUrl: "https://niho.example",
-      addHost: { state, limit: 3 },
-    }));
-  const eligible = renderSidebar(member, "available");
-  expect(eligible).toContain("ホストを切り替える");
-  expect(eligible).toContain('href="/host/start"');
-  for (const ineligible of [renderSidebar(member, "hidden"), renderSidebar(operator, "available")]) {
-    expect(ineligible).not.toContain("ホストを切り替える");
-    expect(ineligible).not.toContain('href="/host/start"');
-  }
 });
 
 it("hides レビュー only when the server says it is 準備中 (no store in http mode), never for a read failure", async () => {

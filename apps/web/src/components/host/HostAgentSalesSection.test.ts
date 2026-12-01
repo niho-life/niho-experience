@@ -79,7 +79,8 @@ describe("where the workspace mounts it", () => {
     const hostBranch = source.indexOf("if (!adminDraft) {", productGuard);
     const salesEditor = source.indexOf("const saleEditor = <>", hostBranch);
     const mount = source.indexOf("<HostAgentSalesSection ", salesEditor);
-    const hostReturn = source.indexOf("return <>", hostBranch);
+    // 編集の枠（#841）。この前に販売プランの面（saleEditor）が組まれ、枠の中の項目の編集として置かれる。
+    const hostReturn = source.indexOf("<HostExperienceEditorLayout", hostBranch);
     const adminRender = source.indexOf("return <HostPageBody>", hostReturn);
     expect(hostBranch).toBeGreaterThan(productGuard);
     expect(mount).toBeGreaterThan(salesEditor);

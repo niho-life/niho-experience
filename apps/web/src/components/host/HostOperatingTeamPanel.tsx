@@ -4,8 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ExperienceProviderMember, ExperienceProviderResolveMemberResponse } from "@niho-experience/api-client/experience-provider-operations";
 import type { HostProviderRole } from "@/lib/host/providers";
 import { parseTeamInvitationCreated, parseTeamInvitations, parseTeamMutation, parseTeamResolveResult, parseTeamSnapshot, teamMutationMatchesCommand, type TeamInvitationView } from "@/lib/host/team-contract";
+import { MessageAvatar } from "./HostMessageUI";
 import { HostTeamAddDialog, HostTeamMembers, TeamChangeDialog } from "./HostTeamMembers";
-import { consoleButtonClass } from "./host-ui";
+import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { HostTeamAsyncGate } from "./host-team-async";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -243,15 +244,16 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
       onConfirm={invitationsEnabled ? () => void invite() : add} onBack={() => changeEmail(email)}
       onClose={() => { changeEmail(""); setAddOpen(false); }} /> : <><TeamError error={error} />{retry}</>}
     <TeamNotice notice={notice} />
-    {invitationsEnabled && invitations.length > 0 ? <section aria-label="招待中">
-      <h2 className="text-section ">招待中</h2>
-      <ul className="mt-2 space-y-2">
-        {invitations.map((item) => <li key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-sand p-3">
-          <div className="min-w-0 [overflow-wrap:anywhere]">
-            <strong className="block">{item.email}</strong>
+    {invitationsEnabled && invitations.length > 0 ? <section aria-label="招待中" className="pt-4">
+      <h2 className="text-section">招待中</h2>
+      <ul role="list" className="mt-1 divide-y divide-line">
+        {invitations.map((item) => <li key={item.id} className="flex min-w-0 items-center gap-4 py-5 sm:gap-5">
+          <MessageAvatar name={item.email} className="size-14 text-heading sm:size-16" />
+          <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+            <strong className="block text-label">{item.email}</strong>
             <span className="text-meta text-muted">{INVITATION_STATE_LABEL[item.state]} · {dayJa(item.expiresAt)} まで</span>
           </div>
-          <button type="button" disabled={blocked} onClick={() => setRevoking(item)} className={consoleButtonClass("secondary", "md")}>取り消す</button>
+          <button type="button" disabled={blocked} onClick={() => setRevoking(item)} className={hostActionClass("outline", { small: true })}>取り消す</button>
         </li>)}
       </ul>
     </section> : null}

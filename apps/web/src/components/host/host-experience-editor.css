@@ -6,3 +6,11 @@
 html:has(dialog[data-host-experience-item-editor]:modal) {
   overflow: hidden;
 }
+
+/*
+ * 編集中は共通ヘッダーを出さない（#841、host-airy-v1 Edit.html）。72pxの編集の帯が、その場所を使う。ヘッダー（HostShell が出す）は
+ * 触れないので、編集の枠が出ている間だけ、この規則で隠す。display: none なので、キーボードの順番にも入らない。
+ */
+html:has([data-host-experience-editor]) [data-host-header] {
+  display: none;
+}

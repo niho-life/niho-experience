@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { HostCalendarData } from "@/experience/calendar-contract";
-import { addDays, todayInTokyo, weekDays, weekStart } from "./calendar-ui";
+import { dayHeading, dayOccurrences, movedDate, parseCalendarView, rangeKey, todayInTokyo, viewRange, weekDays, type CalendarView } from "./calendar-ui";
 import { HostCalendarAddSheet } from "./HostCalendarAddSheet";
 import { useHostChannelStatuses } from "./HostCalendarChannels";
+import { HostCalendarDayPanel } from "./HostCalendarDayPanel";
 import { HostCalendarGoogleBanner, HostCalendarGoogleSheet } from "./HostCalendarGoogleSheet";
-import { HostCalendarHeader, type CalendarView } from "./HostCalendarHeader";
+import { HostCalendarHeader } from "./HostCalendarHeader";
+import { HostCalendarMonthView } from "./HostCalendarMonthView";
 import { HostCalendarOccurrenceSheet, type SalesChange } from "./HostCalendarOccurrenceSheet";
+import { HostNotice } from "./HostNotice";
+import { HostSidePanel } from "./HostSidePanel";
 import { HostWeekCalendar } from "./HostWeekCalendar";
 
 type Occurrence = HostCalendarData["occurrences"][number];
@@ -19,17 +24,61 @@ type DialogState =
 type PendingCalendarCommand = {
   readonly request: Record<string, unknown>;
   readonly focusDate?: string;
-  readonly sales?: SalesChange;
+  readonly sales?: SalesChange & { readonly id: string };
 };
 type MutationError = { readonly message: string; readonly retryCommand?: boolean; readonly reread?: boolean; readonly reauth?: boolean };
+/** Where this range's data stands. `null` is "not asked yet / asked again": nothing is fresh and the read is under way. */
+type RangePhase = { readonly key: string; readonly kind: "fresh" } | { readonly key: string; readonly kind: "failed"; readonly message: string | null };
+
+const VIEW_STORAGE_KEY = "niho-host-calendar-view";
+const viewListeners = new Set<() => void>();
+
+function readStoredView(): CalendarView | null {
+  try { return parseCalendarView(window.localStorage.getItem(VIEW_STORAGE_KEY)); } catch { return null; }
+}
+
+function storeView(view: CalendarView) {
+  try { window.localStorage.setItem(VIEW_STORAGE_KEY, view); } catch { /* storage is off: the view is the month next time */ }
+  for (const listener of viewListeners) listener();
+}
+
+/** The last view the host used (月/週/日). `undefined` until the browser answers, so the server and hydration agree. */
+function useStoredView(): CalendarView | null | undefined {
+  return useSyncExternalStore(
+    (listener) => {
+      viewListeners.add(listener);
+      window.addEventListener("storage", listener);
+      return () => { viewListeners.delete(listener); window.removeEventListener("storage", listener); };
+    },
+    readStoredView,
+    () => undefined,
+  );
+}
+
+const WIDE = "(min-width: 1024px)";
+
+/** From `lg` the day sits in a column beside the calendar; below it, in a sheet. */
+function useWide(): boolean {
+  return useSyncExternalStore(
+    (listener) => { const query = window.matchMedia(WIDE); query.addEventListener("change", listener); return () => query.removeEventListener("change", listener); },
+    () => window.matchMedia(WIDE).matches,
+    () => false,
+  );
+}
+
+/** 右の列の下の「Google カレンダーは…」の続き。ヘッダーのボタンと同じ 未接続・接続中・要確認 を文字で。 */
+function googleStatusWord(google: HostCalendarData["google"]): string {
+  if (!google.connected) return "未接続です";
+  return google.syncStatus === "FRESH" ? "接続中です" : "要確認です";
+}
 
 function ErrorMessage({ error, onRetry, onReread }: { error: MutationError; onRetry: () => void; onReread: () => void }) {
-  return <div role="alert" className="mb-2 flex flex-wrap items-center gap-x-2 rounded-xl bg-danger-pale px-3 py-2 text-body  text-danger">
-    <span>{error.message}</span>
-    {error.reauth ? <a href="/host" target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4">ログイン</a> : null}
-    {error.retryCommand ? <button type="button" onClick={onRetry} className="min-h-11 underline underline-offset-4">同じ内容で再送</button> : null}
-    {error.reread ? <button type="button" onClick={onReread} className="min-h-11 underline underline-offset-4">再読込</button> : null}
-  </div>;
+  const link = "text-action-sm inline-flex min-h-11 items-center underline underline-offset-4";
+  return <HostNotice tone="stop" action={error.reauth || error.retryCommand || error.reread ? <span className="flex flex-wrap gap-x-4">
+    {error.reauth ? <a href="/host" target="_blank" rel="noreferrer" className={link}>ログイン</a> : null}
+    {error.retryCommand ? <button type="button" onClick={onRetry} className={link}>同じ内容で再送</button> : null}
+    {error.reread ? <button type="button" onClick={onReread} className={link}>再読込</button> : null}
+  </span> : undefined}>{error.message}</HostNotice>;
 }
 
 /** Experience-owned host calendar. Browser state never decides inventory or authorization. */
@@ -52,14 +101,21 @@ export function HostCalendarWorkspace({
   canOpenProduct?: boolean;
   pageNotices?: readonly string[];
 }) {
+  /** The host's screen (#839): 月・週・日, the day beside the calendar. The admin's 開催枠の準備 keeps its week and day and its sheets. */
+  const airy = !draftPreparation;
+  const wide = useWide();
+  const searchParams = useSearchParams();
+  const urlView = airy ? parseCalendarView(searchParams.get("view")) : null;
+  const storedView = useStoredView();
+  const [adminView, setAdminView] = useState<"week" | "day">("week");
+  const view: CalendarView | null = airy ? urlView ?? (storedView === undefined ? null : storedView ?? "month") : adminView;
   const [today] = useState(todayInTokyo);
   const [selectedDate, setSelectedDate] = useState(today);
-  const [view, setView] = useState<CalendarView>("week");
+  const [selectedOccurrenceId, setSelectedOccurrenceId] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [selectedProducts, setSelectedProducts] = useState<readonly string[] | null>(null);
-  const [snapshot, setSnapshot] = useState<{ week: string; data: HostCalendarData } | null>(null);
-  const [dataFresh, setDataFresh] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [readError, setReadError] = useState<string | null>(null);
+  const [snapshot, setSnapshot] = useState<{ key: string; data: HostCalendarData } | null>(null);
+  const [phase, setPhase] = useState<RangePhase | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [mutationError, setMutationError] = useState<MutationError | null>(null);
   const [saving, setSaving] = useState(false);
@@ -67,33 +123,48 @@ export function HostCalendarWorkspace({
   const [nonce, setNonce] = useState(0);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [pendingCommand, setPendingCommand] = useState<PendingCalendarCommand | null>(null);
-  const [salesChange, setSalesChange] = useState<SalesChange | null>(null);
+  const [salesChange, setSalesChange] = useState<(SalesChange & { id: string }) | null>(null);
+  const [salesPatch, setSalesPatch] = useState<{ id: string; status: "OPEN" | "CLOSED" } | null>(null);
   const requestSequence = useRef(0);
   const initialExperiencePending = useRef(true);
   const refreshWasSave = useRef<string | null>(null);
   const savingRef = useRef(false);
-  const activeWeek = weekStart(selectedDate);
-  const days = useMemo(() => weekDays(activeWeek), [activeWeek]);
-  const toDate = days[6]!;
+
+  const range = useMemo(() => view ? viewRange(view, selectedDate) : null, [view, selectedDate]);
+  const fromDate = range?.from ?? null;
+  const toDate = range?.to ?? null;
+  const activeKey = range ? rangeKey(range) : null;
+  const days = useMemo(() => weekDays(selectedDate), [selectedDate]);
   const data = snapshot?.data ?? null;
-  const channelSnapshot = useHostChannelStatuses(providerId, `${activeWeek}:${nonce}`, !draftPreparation);
+  const dataFresh = phase !== null && phase.key === activeKey && phase.kind === "fresh";
+  const readError = phase !== null && phase.key === activeKey && phase.kind === "failed" ? phase.message : null;
+  const loading = activeKey !== null && (phase === null || phase.key !== activeKey);
+  const channelSnapshot = useHostChannelStatuses(providerId, `${activeKey ?? "none"}:${nonce}`, !draftPreparation);
   const channels = useMemo(() => channelSnapshot.kind === "disabled" ? channelSnapshot
     : !dataFresh || saving || pendingCommand ? { kind: "loading" as const } : channelSnapshot, [channelSnapshot, dataFresh, pendingCommand, saving]);
   const warnedIds = useMemo(() => new Set(channels.kind === "ready" ?
     channels.channels.filter((item) => item.label === "ERROR" || item.label === "HELD").map((item) => item.occurrenceId) : []), [channels]);
   const invalidateData = useCallback(() => {
     requestSequence.current += 1;
-    setDataFresh(false);
-    setLoading(true);
-    setReadError(null);
+    setPhase(null);
   }, []);
 
+  // The host's screen keeps its view in the address (back and share work) as well as in the browser; a visit without it starts on the last one used.
   useEffect(() => {
+    if (!airy || urlView !== null || view === null) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", view);
+    window.history.replaceState(null, "", url);
+  }, [airy, urlView, view]);
+
+  useEffect(() => {
+    if (!fromDate || !toDate) return;
+    const key = `${fromDate}:${toDate}`;
     const controller = new AbortController();
     const sequence = ++requestSequence.current;
     const current = () => !controller.signal.aborted && sequence === requestSequence.current;
     const url = new URL(apiPath, location.origin);
-    url.search = new URLSearchParams({ providerId, fromDate: activeWeek, toDate }).toString();
+    url.search = new URLSearchParams({ providerId, fromDate, toDate }).toString();
     void fetch(url, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error(response.status === 503 ? "カレンダーを準備しています。" : "カレンダーを読み込めませんでした。");
@@ -101,8 +172,9 @@ export function HostCalendarWorkspace({
       })
       .then((result) => {
         if (!current()) return;
-        setSnapshot({ week: activeWeek, data: result });
-        setDataFresh(true);
+        setSnapshot({ key, data: result });
+        setPhase({ key, kind: "fresh" });
+        setSalesPatch(null);
         if (initialExperiencePending.current) {
           initialExperiencePending.current = false;
           setSelectedProducts(initialExperienceId && result.experiences.some((item) => item.id === initialExperienceId) ? [initialExperienceId] : null);
@@ -122,39 +194,71 @@ export function HostCalendarWorkspace({
       })
       .catch((error: unknown) => {
         if (!current()) return;
-        if (refreshWasSave.current) { setNotice("保存済み・表示を更新できません"); refreshWasSave.current = null; }
-        else setReadError(error instanceof Error ? error.message : "読み込みに失敗しました。");
-      })
-      .finally(() => { if (current()) setLoading(false); });
+        if (refreshWasSave.current) {
+          setNotice("保存済み・表示を更新できません");
+          refreshWasSave.current = null;
+          setPhase({ key, kind: "failed", message: null });
+        } else setPhase({ key, kind: "failed", message: error instanceof Error ? error.message : "読み込みに失敗しました。" });
+      });
     return () => controller.abort();
-  }, [activeWeek, apiPath, initialExperienceId, nonce, providerId, toDate]);
+  }, [apiPath, fromDate, initialExperienceId, nonce, providerId, toDate]);
 
-  const selectDate = (date: string) => {
-    if (weekStart(date) !== activeWeek) invalidateData();
-    setSelectedDate(date);
+  /** A save is running, its result is unknown, or Airbnb is being set up: nothing moves to another day, occurrence, period or view. */
+  const locked = saving || pendingCommand !== null || airbnbBusy;
+  const lockReason = saving ? "保存しています。終わるまで、ほかの日や回へは移れません。"
+    : pendingCommand ? "保存結果を確認できません。同じ内容で再送するまで、ほかの日や回へは移れません。"
+      : airbnbBusy ? "Airbnb の連携を処理しています。終わるまで、ほかの日や回へは移れません。" : undefined;
+  const isLocked = () => locked || savingRef.current;
+
+  const changeView = (next: CalendarView) => {
+    if (isLocked() || next === view) return;
+    if (!airy) { if (next !== "month") setAdminView(next); return; }
+    storeView(next);
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", next);
+    window.history.pushState(null, "", url);
   };
-  const move = (direction: -1 | 1) => selectDate(addDays(selectedDate, direction * (view === "week" ? 7 : 1)));
+  const chooseDate = (date: string) => {
+    if (isLocked()) return;
+    setMutationError(null);
+    setSalesChange(null);
+    setSelectedDate(date);
+    setSelectedOccurrenceId(null);
+  };
+  const chooseDay = (date: string, open: boolean) => {
+    chooseDate(date);
+    if (open && !wide && !isLocked()) setSheetOpen(true);
+  };
+  const chooseOccurrence = (item: Occurrence) => {
+    if (isLocked()) return;
+    setMutationError(null);
+    setSalesChange(null);
+    setSelectedDate(item.localDate);
+    setSelectedOccurrenceId(item.id);
+    if (!wide) setSheetOpen(true);
+  };
+  const move = (direction: -1 | 1) => { if (view) chooseDate(movedDate(view, selectedDate, direction)); };
   const refresh = useCallback(() => {
     invalidateData();
     setNonce((value) => value + 1);
   }, [invalidateData]);
   const refreshAfterSave = (message: string | null, focusDate?: string) => {
     refreshWasSave.current = message;
-    if (focusDate && weekStart(focusDate) !== activeWeek) {
-      selectDate(focusDate);
-      return;
-    }
     if (focusDate) setSelectedDate(focusDate);
+    // Another period loads by itself; the same one is read again.
+    if (focusDate && view && rangeKey(viewRange(view, focusDate)) !== activeKey) return;
     refresh();
   };
-  const reread = () => { setMutationError(null); refresh(); };
+  // Nothing may clear the message of a save whose result is unknown (it carries 「同じ内容で再送」): every entrance that did is stopped while one runs.
+  const reread = () => { if (savingRef.current || pendingCommand !== null) return; setMutationError(null); refresh(); };
   const editable = dataFresh && Boolean(data?.canEdit && !data.preview);
   const blocked = saving || pendingCommand !== null;
-  const canAdd = !blocked && editable && Boolean(data?.experiences.length);
+  const canAdd = !locked && editable && Boolean(data?.experiences.length);
   const google = !draftPreparation && data?.scope === "MEMBER" ? data.google : null;
 
-  const mutate = async (body?: Record<string, unknown>, focusDate?: string, sales?: SalesChange) => {
-    if (savingRef.current || (!pendingCommand && (!body || !editable))) return;
+  const mutate = async (body?: Record<string, unknown>, focusDate?: string, sales?: SalesChange & { id: string }) => {
+    // While a result is unknown only its own resend (no body) goes on: another action must not be sent in its place.
+    if (savingRef.current || (pendingCommand ? body !== undefined : !body || !editable)) return;
     const retrying = pendingCommand !== null;
     const command = pendingCommand ?? { request: { providerId, ...body, commandId: crypto.randomUUID() }, focusDate, sales };
     setPendingCommand(command);
@@ -187,13 +291,13 @@ export function HostCalendarWorkspace({
       if (command.sales) {
         const change = command.sales;
         setSalesChange(change);
-        setDialog((current) => current?.kind === "occurrence" ? {
-          ...current,
-          item: { ...current.item, status: change.desired, availabilityReason: change.desired === "CLOSED" ? "MANUALLY_CLOSED" : current.item.availabilityReason },
-        } : current);
+        setSalesPatch({ id: change.id, status: change.desired });
         refreshAfterSave(change.desired === "CLOSED" ? "受付を休止しました" : "受付を再開しました");
       } else {
+        // A change to the date or the repetition ends the sheet's task, as the dialog did; the side column (lg) stays.
         setDialog(null);
+        setSheetOpen(false);
+        if (command.request.action === "createRule") setSelectedOccurrenceId(null);
         refreshAfterSave(command.request.action === "createRule" ? "追加しました" : "保存しました", command.focusDate);
       }
     } catch {
@@ -205,7 +309,7 @@ export function HostCalendarWorkspace({
   };
 
   const mutateGoogle = async (action: "sync" | "disconnect"): Promise<boolean> => {
-    if (savingRef.current || !dataFresh || !google?.canManage) return false;
+    if (savingRef.current || pendingCommand !== null || !dataFresh || !google?.canManage) return false;
     savingRef.current = true;
     setSaving(true);
     setMutationError(null);
@@ -232,7 +336,8 @@ export function HostCalendarWorkspace({
     setMutationError(null);
     setDialog({ kind: "add", day, time, trigger });
   };
-  const openOccurrence = (item: Occurrence, anchor: HTMLElement) => {
+  const openLegacyOccurrence = (item: Occurrence, anchor: HTMLElement) => {
+    if (isLocked()) return;
     setMutationError(null);
     setSalesChange(null);
     setDialog({ kind: "occurrence", item, anchor });
@@ -243,50 +348,107 @@ export function HostCalendarWorkspace({
     setDialog(null);
     if (!dataFresh) refresh();
   };
-  const selectDay = (day: string) => { selectDate(day); setView("day"); };
-  const noticeContent = notice ? <div role="status" className="my-1 flex flex-wrap items-center gap-2 rounded-xl bg-leaf-pale px-3 py-1.5 text-body  text-moss">
-    <span>{notice}</span>{notice.includes("更新できません") ? <button type="button" onClick={reread} className="min-h-11 underline underline-offset-4">再読込</button> : null}
-  </div> : null;
-  const dialogFeedback = mutationError ? <ErrorMessage error={mutationError} onRetry={() => void mutate()} onReread={reread} />
+  const closeSheet = () => {
+    if (isLocked()) return;
+    setMutationError(null);
+    setSheetOpen(false);
+    if (!dataFresh) refresh();
+  };
+  const selectDayView = (day: string) => {
+    if (isLocked()) return;
+    chooseDate(day);
+    changeView("day");
+  };
+  const changeSales = (item: Occurrence, desired: "OPEN" | "CLOSED", undo = false) => void mutate({
+    action: "setSalesState", occurrenceId: item.id, expectedVersion: item.salesStateVersion ?? null, desiredState: desired,
+  }, undefined, { id: item.id, previous: item.status === "CLOSED" ? "CLOSED" : "OPEN", desired, undo });
+
+  const noticeBlock = notice ? notice.includes("更新できません")
+    ? <HostNotice tone="warn" action={<button type="button" onClick={reread} className="text-action-sm inline-flex min-h-11 items-center underline underline-offset-4">再読込</button>}>{notice}</HostNotice>
+    : <p role="status" className="text-body flex flex-wrap items-center gap-2 rounded-2xl bg-leaf-pale px-5 py-3 text-moss">{notice}</p> : null;
+  const errorBlock = mutationError ? <ErrorMessage error={mutationError} onRetry={() => void mutate()} onReread={reread} />
     : readError ? <ErrorMessage error={{ message: readError, reread: true }} onRetry={() => undefined} onReread={reread} /> : null;
-  const visibleData = snapshot?.week === activeWeek && (dataFresh || !readError || dialog !== null) ? snapshot.data : null;
-  const occurrences = useMemo(() => visibleData?.occurrences.filter((item) => selectedProducts === null || selectedProducts.includes(item.experienceId)) ?? [], [selectedProducts, visibleData]);
+  const sheet = sheetOpen && !wide;
+  const visibleData = snapshot !== null && snapshot.key === activeKey && (dataFresh || readError === null || selectedOccurrenceId !== null || dialog !== null) ? snapshot.data : null;
+  const occurrences = useMemo(() => (visibleData?.occurrences ?? [])
+    .filter((item) => selectedProducts === null || selectedProducts.includes(item.experienceId))
+    .map((item) => salesPatch?.id === item.id ? { ...item, status: salesPatch.status, availabilityReason: salesPatch.status === "CLOSED" ? "MANUALLY_CLOSED" as const : item.availabilityReason } : item),
+  [salesPatch, selectedProducts, visibleData]);
   const productIndexes = useMemo(() => new Map((data?.experiences ?? []).map((item, index) => [item.id, index])), [data]);
   const addDefaultProduct = data?.experiences.find(({ id }) => selectedProducts === null || selectedProducts.includes(id))?.id
     ?? data?.experiences[0]?.id ?? "";
+  const dayItems = useMemo(() => dayOccurrences(occurrences, selectedDate), [occurrences, selectedDate]);
+  const selectedItem = dayItems.find((item) => item.id === selectedOccurrenceId) ?? dayItems[0] ?? null;
+  const showAdd = Boolean(visibleData?.canEdit && !visibleData.preview && visibleData.experiences.length);
+  const cover = (experienceId: string) => data?.experiences.find(({ id }) => id === experienceId)?.cover;
+  const panelFeedback = dialog === null ? <>{errorBlock}{sheet && notice?.includes("更新できません") ? noticeBlock : null}</> : null;
+  const mainFeedback = airy ? dialog === null && !sheet ? <>{noticeBlock}{wide ? null : errorBlock}</> : null
+    : dialog === null ? <>{noticeBlock}{errorBlock}</> : null;
+  const multiProduct = (data?.experiences.length ?? 0) > 1 && (selectedProducts === null || selectedProducts.length > 1);
+  const noticeRail = "shrink-0 space-y-2 px-4 pb-3 sm:px-6 xl:px-12 [&:empty]:hidden";
+
+  const left = <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+    {view === null ? <p role="status" className="mt-8 text-center text-muted">読み込んでいます…</p> : <>
+      <HostCalendarHeader airy={airy} title={draftPreparation ? "代理登録の開催枠" : "カレンダー"} apiPath={apiPath} providerId={providerId}
+        data={data} view={view} days={days} day={selectedDate} today={today} google={google} canAdd={canAdd} navLocked={airy && locked}
+        selectedProducts={selectedProducts} onFilter={(products) => { if (!isLocked()) setSelectedProducts(products); }} onView={changeView} onMove={move} onDate={chooseDate}
+        onGoogle={(anchor) => { if (isLocked()) return; setMutationError(null); setDialog({ kind: "google", anchor }); }}
+        onAdd={(anchor) => openAdd(selectedDate, anchor)} />
+      {draftPreparation ? <div className="shrink-0 px-2 py-2 md:px-5">
+        <p className="rounded-xl bg-sand px-3 py-2 text-body text-muted">非公開下書きの開催枠と定員を準備します。公開・停止・既存枠の販売操作はOWNER本人の通常画面で行います。</p>
+        {initialExperienceId ? <Link href={`${productEditBase}/${encodeURIComponent(initialExperienceId)}`} className="inline-flex min-h-11 items-center text-action-sm  underline underline-offset-4">商品編集へ戻る</Link> : null}
+      </div> : null}
+      <div className={noticeRail}>
+        {pageNotices.map((message) => <HostNotice key={message} tone="warn">{message}</HostNotice>)}
+        {google ? <HostCalendarGoogleBanner google={google} providerId={providerId} disabled={blocked || !dataFresh} onSync={() => void mutateGoogle("sync")}
+          salesStopped={occurrences.some((item) => item.availabilityReason === "GOOGLE_SYNC_UNAVAILABLE" || item.availabilityReason === "RESOURCE_GOOGLE_UNAVAILABLE")} /> : null}
+        {channels.kind === "error" ? <HostNotice tone="warn">掲載先を確認できません</HostNotice> : null}
+        {lockReason && !wide && !sheet ? <HostNotice tone="quiet">{lockReason}</HostNotice> : null}
+        {mainFeedback}
+      </div>
+      {loading && !visibleData ? <p role="status" className="mt-8 text-center text-muted">読み込んでいます…</p> : null}
+      {view === "month" ? <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 sm:px-6 xl:px-12">
+        <HostCalendarMonthView month={selectedDate} today={today} selectedDay={selectedDate} occurrences={occurrences} busyIntervals={visibleData?.scope === "MEMBER" ? visibleData.busyIntervals : []}
+          warnedIds={warnedIds} cover={cover} multiProduct={multiProduct} ready={visibleData !== null} locked={locked}
+          canEditSales={Boolean(visibleData?.canEdit && !visibleData.preview)} salesDisabled={blocked || !dataFresh} showAdd={showAdd} canAdd={canAdd}
+          onSelectDay={(day, { open }) => chooseDay(day, open)} onOpenOccurrence={chooseOccurrence} onSales={(item, desired) => changeSales(item, desired)}
+          onAdd={(day, anchor) => openAdd(day, anchor)} onOpenDayView={selectDayView} onMove={move} />
+      </div> : <HostWeekCalendar key={fromDate ?? "week"} airy={airy} selectedId={airy ? selectedItem?.id ?? null : null} locked={locked} days={days} selectedDay={selectedDate} today={today} view={view}
+        occurrences={occurrences} busyIntervals={!draftPreparation && visibleData?.scope === "MEMBER" ? visibleData.busyIntervals : []} productIndexes={productIndexes} warnedIds={warnedIds}
+        showAdd={showAdd} canAdd={canAdd} onOpen={(item, anchor) => airy ? chooseOccurrence(item) : openLegacyOccurrence(item, anchor)}
+        onAdd={(day, time, anchor) => openAdd(day, anchor, time)} onMove={move} onSelectDay={airy ? selectDayView : (day) => { chooseDate(day); setAdminView("day"); }} />}
+    </>}
+  </div>;
 
   return <div className={`flex min-w-0 flex-col overflow-hidden ${draftPreparation ? "h-[calc(100dvh-12rem)] min-h-96 md:h-[calc(100dvh-6rem-var(--host-top,0px))]" : "h-[calc(100dvh-53px-var(--host-tabbar))] md:h-[calc(100dvh-var(--host-top,0px))]"}`}>
-    <HostCalendarHeader title={draftPreparation ? "代理登録の開催枠" : "カレンダー"} apiPath={apiPath} providerId={providerId}
-      data={data} view={view} days={days} day={selectedDate} today={today} google={google} canAdd={canAdd}
-      selectedProducts={selectedProducts} onFilter={setSelectedProducts} onView={setView} onMove={move} onDate={selectDate}
-      onGoogle={(anchor) => { setMutationError(null); setDialog({ kind: "google", anchor }); }}
-      onAdd={(anchor) => openAdd(selectedDate, anchor)} />
-    {draftPreparation ? <div className="shrink-0 px-2 py-2 md:px-5">
-      <p className="rounded-xl bg-sand px-3 py-2 text-body text-muted">非公開下書きの開催枠と定員を準備します。公開・停止・既存枠の販売操作はOWNER本人の通常画面で行います。</p>
-      {initialExperienceId ? <Link href={`${productEditBase}/${encodeURIComponent(initialExperienceId)}`} className="inline-flex min-h-11 items-center text-action-sm  underline underline-offset-4">商品編集へ戻る</Link> : null}
-    </div> : null}
-    {pageNotices.map((message) => <p key={message} role="alert" className="mx-2 my-1 shrink-0 rounded-xl bg-warn-pale px-3 py-2 text-body text-warn md:mx-5">{message}</p>)}
-    {google ? <HostCalendarGoogleBanner google={google} providerId={providerId} disabled={blocked || !dataFresh} onSync={() => void mutateGoogle("sync")} /> : null}
-    {channels.kind === "error" ? <p role="alert" className="mx-2 my-1 shrink-0 rounded-xl bg-warn-pale px-3 py-2 text-body  text-warn md:mx-5">掲載先を確認できません</p> : null}
-    {dialog === null && (noticeContent || dialogFeedback) ? <div className="shrink-0 px-2 md:px-5">{noticeContent}{dialogFeedback}</div> : null}
-    {loading && !visibleData ? <p role="status" className="mt-8 text-center text-muted">読み込んでいます…</p> : null}
-    <HostWeekCalendar key={activeWeek} days={days} selectedDay={selectedDate} today={today} view={view} occurrences={occurrences}
-      busyIntervals={!draftPreparation && visibleData?.scope === "MEMBER" ? visibleData.busyIntervals : []} productIndexes={productIndexes} warnedIds={warnedIds}
-      showAdd={Boolean(visibleData?.canEdit && !visibleData.preview && visibleData.experiences.length)} canAdd={canAdd} onOpen={openOccurrence} onAdd={(day, time, anchor) => openAdd(day, anchor, time)} onMove={move} onSelectDay={selectDay} />
+    {airy ? <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] xl:grid-cols-[minmax(0,1fr)_400px]">
+      {left}
+      <HostSidePanel persistent title={dayHeading(selectedDate)} open={sheet} onClose={closeSheet} blocked={lockReason}>
+        <HostCalendarDayPanel day={selectedDate} ready={visibleData !== null} failed={phase !== null && phase.key === activeKey && phase.kind === "failed"} items={dayItems} selected={selectedItem} warnedIds={warnedIds} data={visibleData}
+          locked={locked} showAdd={showAdd} canAdd={canAdd} feedback={panelFeedback}
+          google={google ? { label: googleStatusWord(google), ok: google.connected && google.syncStatus === "FRESH" } : null} onPick={chooseOccurrence} onAdd={(anchor) => openAdd(selectedDate, anchor)}
+          detail={{
+            providerId, productEditBase, canOpenBookings, canOpenProduct: canOpenProduct && visibleData?.scope === "MEMBER",
+            dataFresh: dataFresh && visibleData !== null, saving, pending: pendingCommand !== null, anchorsBusy: airbnbBusy, channelState: channels,
+            salesChange: salesChange !== null && salesChange.id === selectedItem?.id ? salesChange : null,
+            onCommand: (command, date) => void mutate(command, date),
+            onSales: (desired, undo = false) => { if (selectedItem) changeSales(selectedItem, desired, undo); },
+            onAirbnbBusy: setAirbnbBusy,
+          }} />
+      </HostSidePanel>
+    </div> : left}
     {dialog?.kind === "add" && data ? <HostCalendarAddSheet data={data} today={today} startDate={dialog.day} startTime={dialog.time} initialProduct={addDefaultProduct}
-      anchor={dialog.trigger} nearSlot={Boolean(dialog.time)} canEdit={editable} saving={saving} blocked={blocked} feedback={dialogFeedback} onClose={closeDialog}
+      anchor={dialog.trigger} nearSlot={Boolean(dialog.time)} canEdit={editable} saving={saving} blocked={blocked} feedback={errorBlock} onClose={closeDialog}
       onSubmit={(command, date) => void mutate(command, date)} /> : null}
     {dialog?.kind === "occurrence" && data ? <HostCalendarOccurrenceSheet item={dialog.item} data={data} providerId={providerId} productEditBase={productEditBase}
       draftPreparation={draftPreparation} canOpenBookings={canOpenBookings} canOpenProduct={canOpenProduct && data.scope === "MEMBER"}
       dataFresh={dataFresh && Boolean(visibleData?.occurrences.some((item) => item.id === dialog.item.id))} saving={saving}
       pending={pendingCommand !== null} anchorsBusy={airbnbBusy} channelState={channels} salesChange={salesChange}
-      feedback={<>{dialogFeedback}{notice?.includes("更新できません") ? noticeContent : null}</>}
+      feedback={<>{errorBlock}{notice?.includes("更新できません") ? noticeBlock : null}</>}
       anchor={dialog.anchor} onCommand={(command, date) => void mutate(command, date)} onClose={closeDialog} onAirbnbBusy={setAirbnbBusy}
-      onSales={(desired, undo = false) => void mutate({
-        action: "setSalesState", occurrenceId: dialog.item.id, expectedVersion: dialog.item.salesStateVersion ?? null, desiredState: desired,
-      }, undefined, { previous: dialog.item.status === "CLOSED" ? "CLOSED" : "OPEN", desired, undo })} /> : null}
+      onSales={(desired, undo = false) => changeSales(dialog.item, desired, undo)} /> : null}
     {dialog?.kind === "google" && google ? <HostCalendarGoogleSheet google={google} providerId={providerId} anchor={dialog.anchor} disabled={blocked || !dataFresh}
-      saving={saving} feedback={<>{noticeContent}{dialogFeedback}</>} onClose={closeDialog} onSync={() => void mutateGoogle("sync")}
+      saving={saving} feedback={<>{noticeBlock}{errorBlock}</>} onClose={closeDialog} onSync={() => void mutateGoogle("sync")}
       onDisconnect={() => mutateGoogle("disconnect")} onPickerSync={refresh} /> : null}
   </div>;
 }

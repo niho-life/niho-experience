@@ -1,5 +1,8 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { hostActionClass } from "@/components/host/host-ui";
+import { HostNotice } from "@/components/host/HostNotice";
+import { HostRow } from "@/components/host/HostRow";
 
 type Item = { id: string; state: string; providerName: string; inviterName: string; expiresAt: string };
 type InboxResult = { readonly items: Item[]; readonly error: "" | "revoked" | "unavailable" };
@@ -13,10 +16,15 @@ async function readInbox(): Promise<InboxResult> {
   } catch { return { items: [], error: "unavailable" }; }
 }
 
+/**
+ * 記事連携の招待の受信箱（#845）。あるときだけ、一覧の先頭に1行で知らせる。「内容を見る」で誰からの招待かを開き、承諾・辞退する。
+ * 取り消し・読み込めないときの文と、承諾・辞退の送信の契約は変えない。
+ */
 export function WriterLinkInbox() {
   const [items, setItems] = useState<Item[]>([]);
   const [error, setError] = useState<"" | "revoked" | "unavailable">("");
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const load = useCallback(async () => {
     const result = await readInbox();
     setItems(result.items); setError(result.error);
@@ -39,9 +47,37 @@ export function WriterLinkInbox() {
   };
   const pending = items.filter((item) => item.state === "PENDING");
   if (!pending.length && !error) return null;
-  return <section className="write-inbox" aria-labelledby="write-inbox-title"><h2 id="write-inbox-title">記事連携の招待</h2>
-    {error === "revoked" ? <p role="status">記事ライター権限または招待が取り消されています。入力済みの下書きは残っています。</p> : null}
-    {error === "unavailable" ? <p role="status">招待の状態を確認できません。時間をおいて再読み込みしてください。</p> : null}
-    <ul>{pending.map((item) => <li key={item.id}><span><b>{item.providerName}</b> · {item.inviterName}さんからの招待</span><span><button type="button" disabled={busy} onClick={() => void decide(item.id, "accept")}>承諾する</button><button type="button" disabled={busy} onClick={() => void decide(item.id, "decline")}>辞退する</button></span></li>)}</ul>
-  </section>;
+  return (
+    <section aria-label="記事連携の招待" className="mb-8 flex flex-col gap-3">
+      {error === "revoked" ? <HostNotice tone="warn">記事ライター権限または招待が取り消されています。入力済みの下書きは残っています。</HostNotice> : null}
+      {error === "unavailable" ? <HostNotice tone="warn">招待の状態を確認できません。時間をおいて再読み込みしてください。</HostNotice> : null}
+      {pending.length ? (
+        <>
+          <HostNotice
+            tone="warn"
+            action={<button type="button" aria-expanded={open} aria-controls="write-inbox-items" onClick={() => setOpen((value) => !value)} className={hostActionClass("link")}>{open ? "閉じる" : "内容を見る"}</button>}
+          >
+            記事連携の招待が{pending.length}件届いています
+          </HostNotice>
+          {open ? (
+            <ul id="write-inbox-items" className="rounded-2xl border border-line px-5">
+              {pending.map((item) => (
+                <li key={item.id}>
+                  <HostRow
+                    title={`${item.providerName} ・ ${item.inviterName}さんからの招待`}
+                    trailing={
+                      <span className="flex flex-wrap justify-end gap-3">
+                        <button type="button" disabled={busy} onClick={() => void decide(item.id, "accept")} className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`}>承諾する</button>
+                        <button type="button" disabled={busy} onClick={() => void decide(item.id, "decline")} className={`${hostActionClass("link")} disabled:opacity-55`}>辞退する</button>
+                      </span>
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      ) : null}
+    </section>
+  );
 }

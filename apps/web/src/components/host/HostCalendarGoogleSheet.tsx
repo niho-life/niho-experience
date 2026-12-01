@@ -6,6 +6,7 @@ import { HostCalendarDialog } from "./HostCalendarDialog";
 import { googleCalendarLabel } from "./HostCalendarHeader";
 import { HostGoogleBusyCalendarPicker } from "./HostGoogleBusyCalendarPicker";
 import { HostIcon } from "./HostIcon";
+import { HostNotice } from "./HostNotice";
 import { HostResourceGoogleSettings } from "./HostResourceGoogleSettings";
 import { consoleButtonClass } from "./host-ui";
 import { StatusPill } from "./ui";
@@ -16,21 +17,27 @@ const BENEFITS = [
   ["予定の中身は見せない", "件名や参加者は NIHO Travel に出ません"],
 ] as const;
 
-export function HostCalendarGoogleBanner({ google, providerId, disabled, onSync }: {
+/**
+ * Google の予定が確かめられないときの帯（#839）。出す条件は従来のまま（受付を止める設定で、同期が FRESH でない間）。強さだけを分ける:
+ * 取得に失敗して受付を止めている（FAILED）は上の帯（stop）。まだ確かめていない（STALE）は、見えている回が「確認待ち」で実際に受付できない
+ * （`salesStopped`）なら帯（warn）、単に未確認なら静かな1行（quiet）。
+ */
+export function HostCalendarGoogleBanner({ google, providerId, disabled, salesStopped = false, onSync }: {
   google: HostCalendarData["google"];
   providerId: string;
   disabled: boolean;
+  /** Some occurrence in view is not open because Google has not been confirmed (確認待ち). */
+  salesStopped?: boolean;
   onSync: () => void;
 }) {
   if (!google.blockingEnabled || google.syncStatus === "FRESH") return null;
-  const failed = google.syncStatus === "FAILED";
-  return <div className="mx-2 my-1 flex shrink-0 flex-wrap items-center gap-x-3 rounded-xl bg-warn-pale px-3 py-1.5 text-body  text-warn md:mx-5" role="status">
-    <span className="flex-1">{failed ? "Google の予定を確認できません。受付を止めています" : "この期間の予定はまだ確認できていません"}</span>
-    {failed && google.canManage ? <div className="flex flex-wrap gap-2">
-      <button type="button" disabled={disabled} className="min-h-10 underline underline-offset-4 disabled:opacity-50" onClick={onSync}>いま確認する</button>
-      <a href={withProvider("/host/calendar/google/connect", providerId)} className="inline-flex min-h-10 items-center underline underline-offset-4">つなぎ直す</a>
-    </div> : null}
-  </div>;
+  if (google.syncStatus !== "FAILED") return <HostNotice tone={salesStopped ? "warn" : "quiet"}>この期間の予定はまだ確認できていません</HostNotice>;
+  const link = "text-action-sm inline-flex min-h-11 items-center underline underline-offset-4";
+  return <HostNotice tone="stop" action={google.canManage ? <span className="flex flex-wrap gap-x-4">
+    <button type="button" disabled={disabled} className={`${link} disabled:opacity-50`} onClick={onSync}>いま確認する</button>
+    <a href={withProvider("/host/calendar/google/connect", providerId)} className={`${link} aria-disabled:opacity-50`} aria-disabled={disabled || undefined} tabIndex={disabled ? -1 : undefined}
+      onClick={(event) => { if (disabled) event.preventDefault(); }}>つなぎ直す</a>
+  </span> : undefined}>Google の予定を確認できません。受付を止めています</HostNotice>;
 }
 
 export function HostCalendarGoogleSheet({ google, providerId, anchor, disabled, saving, feedback, onSync, onDisconnect, onPickerSync, onClose }: {

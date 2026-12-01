@@ -320,6 +320,10 @@ html[lang="ja"] [data-host-ui] [lang="ja"] {
   --weight-meta: 400;
   --weight-caption: 400;
 }
+/* ホストの画面の大きな文字（受取額・体験名の入力など）は 56px まで。公開ページの部品（.nexp-v1）は自分の値を持つ。 */
+html[lang="ja"] body[data-host-ui] {
+  --text-display: clamp(2.125rem, 5vw, 3.5rem);
+}
 /* 上部ヘッダー（72px）の下へ飛ぶページ内リンクが隠れない。 */
 @media (min-width: 48rem) {
   html:has([data-host-header]) {

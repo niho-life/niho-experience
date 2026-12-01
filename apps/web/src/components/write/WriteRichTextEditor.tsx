@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- authenticated private media cannot use the public image optimizer */
 "use client";
 
+import { hostActionClass } from "@/components/host/host-ui";
 import { Fragment, Slice } from "@tiptap/pm/model";
 import { Node, type Editor, type JSONContent } from "@tiptap/core";
 import { ListItem } from "@tiptap/extension-list";
@@ -251,7 +252,7 @@ export function WriteRichTextEditor({
         <label className="write-check"><input type="checkbox" checked={confirmed} disabled={busy || Boolean(assets.find((item) => item.id === assetId)?.webConfirmed)} onChange={(event) => setConfirmed(event.target.checked)} />Webサイトへの掲載許諾を確認済み</label>
         <p className="write-help">この同意はWeb記事への掲載だけです。SNS・OG画像への利用許諾とは別です。</p>
         {photoError ? <p className="write-error" role="alert">{photoError} {retryFile ? <button type="button" onClick={() => void upload(retryFile)}>再試行</button> : null}</p> : null}
-        <div className="write-modal-actions">{editor?.isActive("guideFigure") ? <button type="button" disabled={busy} onClick={detach}>記事から外す（権利は保持）</button> : null}{assetId ? <button type="button" disabled={busy} onClick={() => void revoke()}>掲載権利を取り消す</button> : null}<button type="button" disabled={busy} onClick={closePhoto}>キャンセル</button><button type="button" className="write-primary" disabled={busy} onClick={() => void applyPhoto()}>配置</button></div>
+        <div className="write-modal-actions">{editor?.isActive("guideFigure") ? <button type="button" disabled={busy} onClick={detach}>記事から外す（権利は保持）</button> : null}{assetId ? <button type="button" disabled={busy} onClick={() => void revoke()}>掲載権利を取り消す</button> : null}<button type="button" disabled={busy} onClick={closePhoto}>キャンセル</button><button type="button" className={hostActionClass("primary")} disabled={busy} onClick={() => void applyPhoto()}>配置</button></div>
       </section></div> : null}
     </section>
   );
