@@ -18,12 +18,11 @@ export function guideLanguage(guide: Pick<WriteGuide, "content">): WriteLanguage
 }
 
 /**
- * 一度でも公開した記事は、言語を変えられない。公開すると URL が言語のサイト（`/guides` と `/ja/guides`）に結び付き、変えると前の URL が
- * 404 になるため。store も同じ決めで断る（`GUIDE_LANGUAGE_LOCKED`）。公開後は DRAFT に戻らないので、DRAFT のあいだだけ変えられる
- * （記事 URL を初回公開後に変えられないのと同じ判定）。
+ * 一度でも公開した記事、または対訳記事になった記事は言語を変えられない。公開後の変更は URL の言語を動かし、対訳記事は
+ * 日本語と英語の組を崩すため。store も同じ決めで断る（`GUIDE_LANGUAGE_LOCKED`）。
  */
-export function writeLanguageLocked(guide: Pick<WriteGuide, "status">): boolean {
-  return guide.status !== "DRAFT";
+export function writeLanguageLocked(guide: Pick<WriteGuide, "status" | "pair">): boolean {
+  return guide.status !== "DRAFT" || guide.pair !== undefined;
 }
 
 /** カテゴリーの名は、記事の言語のもの。 */

@@ -13,6 +13,7 @@ import { SiteLocaleProvider } from "@/components/SiteLocale";
 import { LanguageButton } from "@/components/site/LanguageButton";
 import { getJapaneseStaticCounterparts } from "@/lib/localized-content";
 import { guideCatalogForSite } from "@/lib/guide-registry";
+import { guidePairLinksOf } from "@/lib/guide-pairs";
 import { hostSignedIn } from "@/lib/host/signed-in";
 import { loadSiteCategories } from "@/lib/site-categories";
 import { siteNavigation } from "@/lib/site-nav";
@@ -47,6 +48,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   try { counterparts = await getJapaneseStaticCounterparts(); } catch { /* no approved JA release: expose no link */ }
   const [guides, categories, signedIn] = await Promise.all([guideCatalogForSite(), loadSiteCategories("en"), hostSignedIn()]);
   const hasCounterparts = Object.keys(counterparts).length > 0;
+  const pairs = hasCounterparts ? guidePairLinksOf(guides.guides) : {};
   const navigation = siteNavigation("en", { guides: guides.guides.length > 0, categories, signedIn });
 
   return (
@@ -59,7 +61,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <AnalyticsSetup mode={analyticsMode} websiteId={config.umamiWebsiteId} />
           <ExperienceGa4Analytics measurementId={publicAnalytics?.ga4MeasurementId ?? null} />
           <AttributionCapture enabled={attributionEnabled()} />
-          <CodeSiteChrome preview={isPreview ? config.mockCatalog : null} copy={EN_STATIC_COPY_V1} languageSwitch={hasCounterparts ? <LanguageButton counterparts={counterparts} /> : undefined} languageChoices={hasCounterparts ? <LanguageButton counterparts={counterparts} variant="choices" /> : undefined} navigation={navigation} signedIn={signedIn}>
+          <CodeSiteChrome preview={isPreview ? config.mockCatalog : null} copy={EN_STATIC_COPY_V1} languageSwitch={hasCounterparts ? <LanguageButton counterparts={counterparts} pairs={pairs} /> : undefined} languageChoices={hasCounterparts ? <LanguageButton counterparts={counterparts} pairs={pairs} variant="choices" /> : undefined} navigation={navigation} signedIn={signedIn}>
             {children}
           </CodeSiteChrome>
         </SiteLocaleProvider>

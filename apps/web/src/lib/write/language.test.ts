@@ -38,6 +38,10 @@ describe("記事を書く言語（#927）", () => {
     for (const status of ["PUBLISHED", "STOPPED", "OPS_STOPPED"] as const) expect(writeLanguageLocked({ status })).toBe(true);
   });
 
+  it("対訳記事になった後は、下書きでも言語を変えられない", () => {
+    expect(writeLanguageLocked({ status: "DRAFT", pair: { otherArticleId: "other", otherLanguage: "en", otherStatus: "DRAFT", otherTitle: "Other", translatedFromOther: false } })).toBe(true);
+  });
+
   it("カテゴリーの名は、記事の言語のもの", () => {
     const category = { labelJa: "暮らし", labelEn: "Local life" };
     expect(writeCategoryLabel(category, "ja")).toBe("暮らし");

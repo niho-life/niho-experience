@@ -32,7 +32,10 @@ export function languageSwitchTarget(pathname: string, query: string, counterpar
 export const NO_LANGUAGE_COUNTERPART = "";
 
 /** Where the header's language button leads from this page, or null when it is not shown. */
-export function languageButtonTarget(pathname: string, query: string, counterparts: Readonly<Record<string, string>>): string | null {
+export function languageButtonTarget(pathname: string, query: string, counterparts: Readonly<Record<string, string>>, pairs: Readonly<Record<string, string>> = {}): string | null {
+  // An article with a counterpart (#928) leads to it, from either language, whatever the two slugs are.
+  const paired = Object.hasOwn(pairs, pathname) ? pairs[pathname] : undefined;
+  if (paired) return paired;
   const isJapanese = pathname === "/ja" || pathname.startsWith("/ja/");
   const sourcePath = pathname === "/ja" || pathname === "/ja/" ? "/" : isJapanese ? pathname.slice(3) : pathname;
   if (counterparts[sourcePath] === NO_LANGUAGE_COUNTERPART) return null;

@@ -93,7 +93,7 @@ export async function POST(request: Request): Promise<Response> {
       const prior = await retrievePlatformCheckout({ booking: approved.booking, checkoutSessionId: approved.checkoutSessionRef, platformStripeKey: key });
       if (prior.status === "open") {
         await current.bookings.attachCheckoutSession(approved.booking.publicBookingId, approved.checkoutSessionRef);
-        return adminJson({ decision: "APPROVED", paymentUrl: prior.checkoutUrl, paymentEmailQueued: true });
+        return adminJson({ decision: "APPROVED", paymentUrl: prior.checkoutUrl, paymentEmailQueued: true, holdExpiresAtUtc: approved.booking.holdExpiresAtUtc });
       }
       if (prior.status === "complete") return adminJson({ decision: "APPROVED", paymentUrl: null, checkoutCompleted: true });
       return adminJson({ error: "conflict" }, 409);
@@ -118,13 +118,13 @@ export async function POST(request: Request): Promise<Response> {
       try {
         const reconciled = await current.approvals.approve(current.actor, body.publicBookingId);
         if (reconciled.checkoutSessionRef === session.checkoutSessionId) {
-          return adminJson({ decision: "APPROVED", paymentUrl: session.checkoutUrl, paymentEmailQueued: true });
+          return adminJson({ decision: "APPROVED", paymentUrl: session.checkoutUrl, paymentEmailQueued: true, holdExpiresAtUtc: approved.booking.holdExpiresAtUtc });
         }
       } catch { /* Preserve the original attachment failure and keep the URL private. */ }
       try { await expirePlatformCheckout({ booking: approved.booking, checkoutSessionId: session.checkoutSessionId, platformStripeKey: key }); }
       catch { /* The URL is not returned; a later Admin retry reconciles the same Session. */ }
       throw error;
     }
-    return adminJson({ decision: "APPROVED", paymentUrl: session.checkoutUrl, paymentEmailQueued: true });
+    return adminJson({ decision: "APPROVED", paymentUrl: session.checkoutUrl, paymentEmailQueued: true, holdExpiresAtUtc: approved.booking.holdExpiresAtUtc });
   } catch (error) { return failure(error); }
 }
