@@ -40,5 +40,5 @@ export default async function HostProfilePage({ searchParams }: { searchParams: 
   // The only change to this page for 設定's two panes (#844): the left list around the screen, which names a host, so none without one.
   const body = await profile();
   if (!provider || providerNotFound) return <HostPageBody><HostSettingsBackLink />{body}</HostPageBody>;
-  return <HostSettingsFrame providerId={provider.id} providerName={provider.displayName} role={provider.memberRole} current="profile"><HostPageBody>{body}</HostPageBody></HostSettingsFrame>;
+  return <HostSettingsFrame providerId={provider.id} providerName={provider.displayName} role={provider.memberRole} current="profile"><HostPageBody width="form">{body}</HostPageBody></HostSettingsFrame>;
 }
