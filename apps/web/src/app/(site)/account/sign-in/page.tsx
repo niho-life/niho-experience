@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { config } from "@/lib/config";
-import { PRIVACY_PATH } from "@/lib/privacy-link";
+import { privacyPath } from "@/lib/privacy-link";
 import { TRAVELER_HOME_PATH, TRAVELER_START_PATH, travelerLoginErrorOrNull, travelerMethodsOffered, type TravelerLoginError } from "@/lib/traveler/paths";
 import { readTravelerSession } from "@/lib/traveler/server";
 
@@ -41,7 +41,7 @@ export default async function TravelerSignInPage({ searchParams }: { searchParam
       </form>
       <p className="mt-5 text-muted text-meta">
         By continuing, you agree to our{config.termsUrl ? <> <a href={config.termsUrl} className="underline underline-offset-4 text-action">Terms of Service</a> and</> : null}{" "}
-        <a href={PRIVACY_PATH} className="underline underline-offset-4 text-action">Privacy Notice</a>.
+        <a href={privacyPath("en")} className="underline underline-offset-4 text-action">Privacy Notice</a>.
       </p>
       <p className="mt-2 text-muted text-meta">You can still book as a guest without an account.</p>
       <form method="post" action={TRAVELER_START_PATH} className="mt-10 border-t border-line pt-4">

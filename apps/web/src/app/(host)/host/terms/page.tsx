@@ -5,6 +5,7 @@ import { HOST_HEADING } from "@/components/host/host-ui";
 import { config } from "@/lib/config";
 import { HOST_TERMS_SECTIONS, hostTermsRevisedLabel } from "@/lib/host/host-terms";
 import { requireHostConsole } from "@/lib/host/server";
+import { privacyPath } from "@/lib/privacy-link";
 
 export const metadata: Metadata = { title: "ホスト規約", robots: { index: false, follow: false } };
 
@@ -33,9 +34,8 @@ export default function HostTermsPage() {
           ))}
         </div>
         <p className="mt-10 text-body text-muted">
-          {/* A plain link: the traveler site has its own root layout. */}
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a href="/privacy" className="text-action  underline underline-offset-4">プライバシーポリシー</a>
+          {/* A plain link: the traveler site has its own root layout. The host screens are Japanese, so it is the Japanese notice. */}
+          <a href={privacyPath("ja")} className="text-action  underline underline-offset-4">プライバシーポリシー</a>
         </p>
       </main>
     </>

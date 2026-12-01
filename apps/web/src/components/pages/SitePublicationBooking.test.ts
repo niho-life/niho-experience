@@ -100,6 +100,19 @@ describe("site publication booking seller terms", () => {
     expect(html).toContain(label);
   });
 
+  // The consent text is unchanged (#892); its privacy link goes to the notice in the reader's language.
+  it.each([
+    ["en", "Privacy Policy", "/privacy", "/ja/privacy"],
+    ["ja", "プライバシーポリシー", "/ja/privacy", "/privacy"],
+  ] as const)("links booking consent to the privacy notice in %s", (locale, label, href, other) => {
+    const html = renderToStaticMarkup(createElement(SitePublicationBooking, {
+      item: { publication: { slug: "synthetic-experience", publicTitle: "Synthetic experience", japanese: { title: "体験サンプル" } }, saleTerms: { title: "Synthetic experience", currency: "JPY" as const, offers: [offer], conditionsVersion: null } } as never,
+      siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, locale,
+    }));
+    expect(html).toMatch(new RegExp(`<a[^>]*href="${href.replaceAll("/", "\\/")}"[^>]*>${label}</a>`));
+    expect(html).not.toContain(`href="${other}"`);
+  });
+
   // 無料（0円）の予約は決済に進まない：支払い前提の文言を出さない（#59）。
   it.each([
     ["en", "Book for free", "No payment is needed.", "Continue to secure checkout", "Stripe Checkout"],

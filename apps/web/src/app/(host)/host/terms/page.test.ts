@@ -18,4 +18,10 @@ describe("ホスト規約のページ（#890 10）", () => {
     expect(html).not.toMatch(/host-registration-\d/);
     expect(html).toContain("ホスト規約");
   });
+
+  it("プライバシーポリシーのリンクは日本語のページへ（#892。文面は変えない）", () => {
+    const html = renderToStaticMarkup(HostTermsPage());
+    expect(html).toMatch(/<a href="\/ja\/privacy"[^>]*>プライバシーポリシー<\/a>/);
+    expect(html).not.toContain('href="/privacy"');
+  });
 });

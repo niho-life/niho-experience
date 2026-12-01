@@ -317,7 +317,8 @@ Experience新規商品の予約フォームは`PublicBookingTerms`の取消コ�
 | --- | --- |
 | 集合案内の本文（住所・入り方・持ち物・雨天時） | ホストが書いた言語のまま（枠だけ日本語）。翻訳しない |
 | 質問への返事ページ `/questions/reply`（NIHO のカタログの「Ask the host」から来た質問用） | 英語のみ。日本語のメールがその旨と事務局の連絡先を書く |
-| レビューの投稿 `/reviews/write`・プライバシー `/privacy` | 英語のみ。日本語のレビュー依頼メールがその旨と事務局の連絡先を書く |
+| レビューの投稿 `/reviews/write` | 英語のみ（`?lang=ja` で日本語）。日本語のレビュー依頼メールがその旨と事務局の連絡先を書く |
+| プライバシー | 英語は `/privacy`、日本語は `/ja/privacy`（#892。組。[privacy-notice.md](privacy-notice.md)） |
 | ページのタイトル（ブラウザーのタブ）・エラーの既定の文（予約ページの metadata） | 予約ページのタブ名は英語のまま |
 | 体験のページの「ホストに質問する」（NIHO のカタログの体験） | 英語のみ。このサイトで売る商品の体験ページには無い |
 
@@ -338,7 +339,7 @@ Stripe の戻り先 `/experiences/{slug}/book?checkout=cancelled`（#884）で�
 - **当日用の電話**（任意）：国番号つき（`+81 90 …`）。24字まで・数字 7〜15 桁（サーバーと同じ）。入れたときだけ `guestPhone` を送る。**「その回のホスト」だけが見る**（決定 C。欄の文も「この回のホストにだけ見えます」。Admin の申込の一覧には出さない: `ManagedBookingApprovalRequest` から外した）。ホスト側の表示は別 Issue（それが入るまで、ホストの画面にはまだ出ない）
 - **日時の書き方**（`booking-time.ts`）：日本時間で、日本語は「12月5日(土) 18:00–20:00」、英語は「Sat 5 Dec, 6–8 PM Japan time」。席を確保している時刻も日本時間（「20:40（日本時間）」）
 - **一覧から詳細へ**：`?date=&guests=&offer=` を詳細の「日にちと人数」が読み、その日・人数で開く。日を変えても入る限り人数を保つ（`booking-party.ts`）。選んだ日が埋まっていれば「選んだ日時は埋まりました」
-- 個人情報の用途の文は `/privacy` と同じ範囲（お名前・回答・メモはホストに伝わり、メールアドレスは伝わらない）。日本語の同意欄のプライバシーのリンクは `privacyPath(locale)`（`lib/privacy-link.ts`）で、日本語版ができたら `JAPANESE_PRIVACY_PATH` の1か所で切り替わる
+- 個人情報の用途の文は `/privacy` と同じ範囲（お名前・回答・メモはホストに伝わり、メールアドレスは伝わらない）。日本語の同意欄のプライバシーのリンクは `privacyPath(locale)`（`lib/privacy-link.ts`）で、日本語は `/ja/privacy`（#892）
 
 ### 参加の条件（#110）
 
@@ -371,9 +372,9 @@ OWNERがExperience上で商品を作成し、本文・写真・開催枠・料�
 
 オーナー決定（2026-10-31）：ここで受けた予約と質問の旅行者向けに、短いプライバシーのページと、翻訳についての一文を足す。
 
-- **ページ**：`/privacy`（英語、index する。sitemap は `INDEXED_ENGLISH_STATIC_PATHS`、日本語版は無く hreflang の組にならない）。実装は `apps/web/src/components/PrivacyNotice.tsx` と `apps/web/src/app/(site)/privacy/page.tsx`。見出しは「What we keep」「Why we use it」「Who sees or handles it」「How long we keep it」「Cookies」「Questions or requests」。コードが実際にすることだけを書く：保存するもの（名前・アドレス・任意の電話・備考・回答・予約の日付と人数と金額・メッセージ・リンクのキャンペーンタグ）、使う目的、見る人（ホスト〔アドレスは見ない。電話は日付の画面だけ〕、Stripe〔カード情報は見ない〕、メールの事業者、Anthropic〔翻訳と英語の下書き。本文だけで名前・アドレス・予約情報は送らない〕、NIHO サポート）、保存期間（上の「予約者へのメール」の保存期間と同じ）、予約ページの cookie 1 つ（`HttpOnly`、体験の 30 日後まで）、問い合わせ先（確認メールへの返信と `/help`）。
+- **ページ**：`/privacy`（英語）と `/ja/privacy`（日本語）は組で、どちらも index する（sitemap は `INDEXED_ENGLISH_STATIC_PATHS` と `SITE_OWNED_PAIRS`、hreflang は組、#892）。同じ部品 `apps/web/src/components/PrivacyNotice.tsx` が日英を書く（節と順番は同じ、文は各言語の読者向け、#658）。設定の読み取りは `lib/privacy-notice-settings.ts`、各節は `components/privacy/`。ホスト・書き手の節と、レビュー・アカウント・人へのメッセージ・問い合わせの節は、それぞれの設定が ON のときだけ出る。事実と根拠は [privacy-notice.md](privacy-notice.md)。見出し（英語）は「What we keep」「Why we use it」「Who sees or handles it」「How long we keep it」「Cookies」「Questions or requests」など。コードが実際にすることだけを書く：保存するもの（名前・アドレス・任意の電話・備考・回答・予約の日付と人数と金額・メッセージ・リンクのキャンペーンタグ）、使う目的、見る人（ホスト〔アドレスは見ない。電話は日付の画面だけ〕、Stripe〔カード情報は見ない〕、メールの事業者、Anthropic〔翻訳と英語の下書き。本文だけで名前・アドレス・予約情報は送らない〕、NIHO サポート）、保存期間（上の「予約者へのメール」の保存期間と同じ）、予約ページの cookie 1 つ（`HttpOnly`、体験の 30 日後まで）、問い合わせ先（確認メールへの返信と `/help`）。
 - **NIHO のプライバシーポリシーへのリンク**：`EXPERIENCE_PRIVACY_POLICY_URL`（任意。https のみ・認証情報なし、それ以外は起動失敗）。未設定ならリンクを出さない。値は [experience-runtime.md](experience-runtime.md) の設定の表。
-- **フッター**：公開サイトのフッターに「Privacy」（日本語のページは「プライバシー」で同じ英語のページへ）。フッターの枠はコードが持つので、追加の `footerLinks`（`lib/privacy-link.ts`）で足す。予約入力の規約リンクは NIHO の詳細の `legalDocuments`（データ）から出るもので、コードのリンクではないため、ここには足していない（規約の移行〔#89〕で扱う）。
+- **フッター**：公開サイトのフッターに「Privacy」（日本語のページは「プライバシー」で `/ja/privacy` へ）。フッターの枠はコードが持つので、追加の `footerLinks`（`lib/privacy-link.ts`）で足す。予約入力の規約リンクは NIHO の詳細の `legalDocuments`（データ）から出るもので、コードのリンクではないため、ここには足していない（規約の移行〔#89〕で扱う）。
 - **翻訳の一文**：「Your message is translated into Japanese for the host with an AI service. Privacy」（Privacy は `/privacy` を新しいタブで開く。書きかけの文や、メモリにだけある返信 token を失わないため）。予約前の質問の「Ask the host」（`AskHost`）、返信ページ（`GuestReply`）、予約ページのメッセージ欄（`BookingMessages`）の送信欄の下に、訳が実際に動くときだけ出す。サーバーが `translationNoticeShown(config)`（`EXPERIENCE_TRANSLATION_ENABLED` と `EXPERIENCE_GUEST_MAIL_ENABLED` がともに有効。訳はメール job の段なので両方が要る。mock は常に off）で決め、真偽値だけを props で渡す。ブラウザは設定を読まない。
 - **文言の確認**：オーナーが確認した（2026-10-31、#337）。文言を変えるときは、もう一度オーナーの確認を得る。配備時に `EXPERIENCE_PRIVACY_POLICY_URL` を設定する。
 - **OTA で予約した旅行者（#194、オーナー決定 2026-11-01）**：見出し「If you booked through a partner site」の段落を足した。予約サイト（Airbnb・GetYourGuide・Viator・じゃらん〔Jalan〕など）から名前・人数・メール・電話・言語・メモを受け取り、体験の運営と連絡に使い、体験の 1 年後まで持つこと。flag と関係なく常に出す。この段落はオーナーの文言確認を待たずに公開してよい（同じ決定）。

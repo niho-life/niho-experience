@@ -78,7 +78,7 @@ export const INQUIRY_FREE_NOTE = t(
   "The first conversation is free, about 20 minutes. If planning or coordination is needed, we explain what it covers and what it costs before going ahead.",
 );
 
-/** Under the form: what the details are used for. The wording of /privacy is the owner's to confirm before launch (docs/group-inquiry.md). */
+/** Under the form: what the details are used for. What the privacy notice (/privacy, /ja/privacy) says about inquiries is written in components/privacy/traveler-sections.tsx (#892). */
 export const INQUIRY_PRIVACY_NOTE = t(
   "入力いただいた内容は、ご相談への返信のためだけに使い、NIHO の事務局だけが見ます。",
   "What you enter is used only to reply to your inquiry, and only the NIHO office sees it.",

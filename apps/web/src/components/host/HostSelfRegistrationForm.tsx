@@ -23,6 +23,7 @@ import {
   type RegistrationMissingField,
 } from "@/lib/host/self-registration-form";
 import { HOST_LOGIN_PATH, HOST_REGISTRATION_API_PATH, HOST_REGISTER_LOGIN_PATH, HOST_TERMS_PATH } from "@/lib/host/routes";
+import { privacyPath } from "@/lib/privacy-link";
 
 /*
  * 登録画面 (/host/start, Epic #700, #708, #890; 基準モック idea/mock/guest-airy-v1 の 11): 聞くのは3つ（どんな名前で載せるか、載せる名前、連絡用のメール）。
@@ -273,7 +274,7 @@ function RegistrationFields({ accountName, accountNamed, nihoDisplayName, nihoNo
           <span>
             <a href={HOST_TERMS_PATH} target="_blank" rel="noreferrer" className="text-action  text-moss underline underline-offset-4">ホスト規約</a>
             と
-            <a href="/privacy" target="_blank" rel="noreferrer" className="text-action  text-moss underline underline-offset-4">プライバシーポリシー</a>
+            <a href={privacyPath("ja")} target="_blank" rel="noreferrer" className="text-action  text-moss underline underline-offset-4">プライバシーポリシー</a>
             に同意します
           </span>
         </label>

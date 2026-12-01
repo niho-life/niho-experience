@@ -36,10 +36,10 @@ const footer = (markup: string) => /<footer[\s\S]*<\/footer>/.exec(markup)?.[0] 
 const links = (markup: string) => [...footer(markup).matchAll(/<a[^>]*href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map((match) => [match[1], match[2]]);
 
 describe("the Privacy footer link", () => {
-  it("is one code-owned link to the English notice, labelled for the page's language", () => {
+  it("is one code-owned link, to the notice in the page's language, labelled for it (#892)", () => {
     expect(PRIVACY_PATH).toBe("/privacy");
     expect(privacyFooterLink("en")).toEqual({ href: "/privacy", label: "Privacy" });
-    expect(privacyFooterLink("ja")).toEqual({ href: "/privacy", label: "プライバシー" });
+    expect(privacyFooterLink("ja")).toEqual({ href: "/ja/privacy", label: "プライバシー" });
   });
 
   it("is in the English footer after the grouped destinations, with the same-origin writer link always present", async () => {
@@ -55,21 +55,21 @@ describe("the Privacy footer link", () => {
     }
   });
 
-  it("is in the Japanese footer as 「プライバシー」 and still opens the English page, while the other links stay under /ja", async () => {
+  it("is in the Japanese footer as 「プライバシー」 and opens the Japanese page, with the other links under /ja", async () => {
     const markup = renderToStaticMarkup(await JapaneseRootLayout({ children: createElement("p", null, "ページ") }));
     const rows = links(markup);
-    expect(rows).toContainEqual(["/privacy", "プライバシー"]);
+    expect(rows).toContainEqual(["/ja/privacy", "プライバシー"]);
     expect(rows).toContainEqual(["/ja/help", expect.any(String)]);
     expect(rows).toContainEqual(["/bookings?lang=ja", "予約の確認・変更"]);
-    expect(rows.some(([href]) => href === "/ja/privacy")).toBe(false);
+    expect(rows.some(([href]) => href === "/privacy")).toBe(false);
   });
 });
 
 describe("privacyPath", () => {
-  it("日本語のプライバシーが無いあいだは、日英とも同じページ（#884: できたら JAPANESE_PRIVACY_PATH の1か所で切り替わる）", async () => {
+  it("英語の読者は /privacy、日本語の読者は /ja/privacy（#892: 同意欄・フッター・質問の注意書きがすべてここを通る）", async () => {
     const { JAPANESE_PRIVACY_PATH, PRIVACY_PATH, privacyPath } = await import("./privacy-link");
-    expect(JAPANESE_PRIVACY_PATH).toBeNull();
+    expect(JAPANESE_PRIVACY_PATH).toBe("/ja/privacy");
     expect(privacyPath("en")).toBe(PRIVACY_PATH);
-    expect(privacyPath("ja")).toBe(PRIVACY_PATH);
+    expect(privacyPath("ja")).toBe("/ja/privacy");
   });
 });
