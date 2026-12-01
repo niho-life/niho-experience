@@ -17,6 +17,11 @@ const list = (page: Page) => page.getByRole("region", { name: "メッセージ�
 const row = (page: Page, guest: string) => list(page).getByRole("link", { name: guest });
 const thread = (page: Page, heading: string) => page.getByRole("region", { name: heading, exact: true });
 const messages = (view: Locator) => view.getByRole("list", { name: "やりとり" }).locator("[data-message]");
+/** 「詳細」ボタンは、右の列が常設になる幅（1280px 以上）では出ない。そのときは何もしない。 */
+async function openDetails(view: Locator) {
+  const button = view.getByRole("button", { name: "詳細", exact: true });
+  if (await button.isVisible()) await button.click();
+}
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 async function signIn(page: Page, query = "") {
@@ -56,12 +61,13 @@ test("一覧は状態を先に示し、見出しの影はやりとりがスク�
   await page.goto("/host/messages");
   const hannah = row(page, "Hannah Kim");
   const rowText = await hannah.innerText();
-  expect(rowText).toMatch(/返信待ち[^\n]*[\s\S]*Hannah Kim[\s\S]*スーツケース[\s\S]*Kamakura Community Dinner with Locals/);
+  // 名前・最後の1文・種別の順で、返信待ちは読み上げの文にも出る。
+  expect(rowText).toMatch(/Hannah Kim[\s\S]*スーツケース[\s\S]*Kamakura Community Dinner with Locals[\s\S]*返信待ち/);
   await hannah.click();
   const conversation = thread(page, "Hannah Kim さんとの連絡");
   if (isDesktop(testInfo.project.name)) {
     await expect(hannah).toHaveCSS("background-color", "rgb(245, 245, 242)");
-    await expect(hannah).toHaveCSS("border-top-left-radius", "16px");
+    await expect(hannah).toHaveCSS("border-top-left-radius", "20px");
     // The workspace fills the window under the 72px header: the page itself does not scroll (#837, --host-top).
     expect(await page.getByRole("banner").boundingBox()).toMatchObject({ y: 0, height: 72 });
     const workspace = (await page.locator("[data-host-messages-workspace]").boundingBox())!;
@@ -84,6 +90,111 @@ test("一覧は状態を先に示し、見出しの影はやりとりがスク�
   const bubbles = messages(conversation).locator("p[lang]");
   await expect(bubbles.nth(0)).toHaveCSS("background-color", "rgb(34, 34, 34)");
   await expect(bubbles.nth(1)).toHaveCSS("background-color", "rgb(245, 245, 242)");
+});
+
+/** 一覧を見せる。会話が開いていて一覧が隠れる幅（スマホ）では、「メッセージへ戻る」で一覧へ戻る。 */
+async function showList(page: Page) {
+  if (!(await list(page).isVisible())) await page.getByRole("link", { name: "メッセージへ戻る" }).click();
+  await expect(list(page)).toBeVisible();
+}
+async function openRow(page: Page, guest: string) {
+  await showList(page);
+  await row(page, guest).click();
+}
+
+const LEAVE_TITLE = "保存していない変更があります";
+const leaveDialog = (page: Page) => page.getByRole("dialog", { name: LEAVE_TITLE });
+
+test("PCでは先頭の会話を自動で開かず、選んだ会話だけを開く（開くと既読になるため）", async ({ page }, testInfo) => {
+  await signIn(page);
+  await page.goto("/host/messages");
+  await expect(list(page).getByRole("link")).toHaveCount(4);
+  // 何も選んでいない間は、どの会話も開かない。URL も変わらない。
+  await expect(page.locator("[data-message]")).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: /へ返信|日本語で書く/ })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/host\/messages$/);
+  if (isDesktop(testInfo.project.name)) await expect(page.getByText("会話を選んでください")).toBeVisible();
+  await row(page, "Emma Wilson").click();
+  await expect(thread(page, "Emma Wilson さんの質問")).toBeVisible();
+  await expect(page).toHaveURL(/\/host\/messages\?thread=th-3012$/);
+  // URL で会話が決まっていれば、その会話を開く。
+  await page.goto("/host/messages?thread=th-3004");
+  await expect(thread(page, "Hannah Kim さんとの連絡")).toBeVisible();
+});
+
+test("書きかけは会話を移っても残り、一覧に「下書き」と出て、送ると消える。メモリだけに持つ", async ({ page }) => {
+  const drafted = "駅から歩いて2分です。食べられないものを教えてください。";
+  await signIn(page);
+  await page.goto("/host/messages?thread=th-3012");
+  const emma = thread(page, "Emma Wilson さんの質問");
+  const japanese = emma.getByRole("textbox", { name: "日本語で書く" });
+  await japanese.fill(drafted);
+  await emma.getByRole("button", { name: "英語にする" }).click();
+  await expect(emma.getByText(PREVIEW_EN)).toBeVisible();
+
+  // 別の会話へ移っても確認は出ず、そちらの欄は空。URL に書きかけは出ない。
+  await openRow(page, "Hannah Kim");
+  const hannah = thread(page, "Hannah Kim さんとの連絡");
+  await expect(hannah).toBeVisible();
+  await expect(leaveDialog(page)).toHaveCount(0);
+  await expect(hannah.getByRole("textbox", { name: "日本語で書く" })).toHaveValue("");
+  expect(page.url()).not.toContain(encodeURIComponent(drafted));
+
+  // 戻ると、日本語も、NIHO が作った英語も残っている。
+  await openRow(page, "Emma Wilson");
+  await expect(emma.getByRole("textbox", { name: "日本語で書く" })).toHaveValue(drafted);
+  await expect(emma.getByText("Emma Wilson さんに届く英語")).toBeVisible();
+  await expect(emma.getByText(PREVIEW_EN)).toBeVisible();
+  await expect(emma.getByRole("button", { name: "送る" })).toBeEnabled();
+
+  // 書きかけがある会話の行にだけ「下書き」。
+  await showList(page);
+  await expect(row(page, "Emma Wilson")).toContainText("下書き");
+  await expect(row(page, "Hannah Kim")).not.toContainText("下書き");
+
+  // localStorage・sessionStorage には書かない。
+  const stored = await page.evaluate(() => JSON.stringify([Object.entries(localStorage), Object.entries(sessionStorage)]));
+  expect(stored).not.toContain("駅から歩いて");
+
+  // 送ると消える。移って戻っても空のまま。
+  await openRow(page, "Emma Wilson");
+  await emma.getByRole("button", { name: "送る" }).click();
+  await expect(emma.getByRole("status").filter({ hasText: "送りました" })).toBeVisible();
+  await openRow(page, "Hannah Kim");
+  await openRow(page, "Emma Wilson");
+  await expect(emma.getByRole("textbox", { name: "日本語で書く" })).toHaveValue("");
+  await showList(page);
+  await expect(row(page, "Emma Wilson")).not.toContainText("下書き");
+});
+
+test("書きかけがあるまま画面を離れるときは確認し、無いときは確認しない", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/host/messages?thread=th-3012");
+  const emma = thread(page, "Emma Wilson さんの質問");
+  // スマホは会話を開いている間ドックが無いので、一覧へ戻ってから移る（一覧へ戻るのは画面の中の移動で、確認は出ない）。
+  const toBookings = async () => {
+    await showList(page);
+    await menu(page).getByRole("link", { name: "予約" }).click();
+  };
+
+  // 書きかけが無ければ、そのまま移る。
+  await toBookings();
+  await page.waitForURL(/\/host\/bookings(\?|$)/);
+
+  await page.goto("/host/messages?thread=th-3012");
+  await emma.getByRole("textbox", { name: "日本語で書く" }).fill("途中の返信です。");
+  await toBookings();
+  await expect(leaveDialog(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/host\/messages/);
+  await page.getByRole("button", { name: "編集を続ける" }).click();
+  await expect(leaveDialog(page)).toHaveCount(0);
+  await expect(page).toHaveURL(/\/host\/messages/);
+  await openRow(page, "Emma Wilson");
+  await expect(emma.getByRole("textbox", { name: "日本語で書く" })).toHaveValue("途中の返信です。");
+
+  await toBookings();
+  await leaveDialog(page).getByRole("button", { name: "保存せずに移動" }).click();
+  await page.waitForURL(/\/host\/bookings(\?|$)/);
 });
 
 test("返信する opens the thread; the English is made, checked and only then sent", async ({ page }, testInfo) => {
@@ -187,7 +298,10 @@ test("詳細から返信待ちを対応済みにし、一覧と絞り込みだ�
   await expect(page).toHaveURL(/\/host\/messages\?thread=th-3012$/);
 
   const emma = thread(page, "Emma Wilson さんの質問");
-  await emma.getByRole("button", { name: "詳細", exact: true }).click();
+  await openDetails(emma);
+  // 原文で表示・NIHOに問い合わせは、対応済みにするのと同じ所に残る。
+  await expect(page.getByRole("switch", { name: "原文で表示" }).filter({ visible: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "NIHOに問い合わせ" }).filter({ visible: true })).toBeVisible();
   const sent = recordSent(page);
   await page.getByRole("button", { name: "対応済みにする" }).click();
   const resolved = page.getByRole("status", { name: "" }).filter({ hasText: "対応済みにしました" });
@@ -197,7 +311,8 @@ test("詳細から返信待ちを対応済みにし、一覧と絞り込みだ�
   await expect(page).toHaveURL(/\/host\/messages\?thread=th-3012$/);
   expect(sent).toEqual([]);
 
-  await page.getByRole("button", { name: "詳細を閉じる" }).click();
+  const close = page.getByRole("button", { name: "詳細を閉じる" });
+  if (await close.isVisible()) await close.click();
   await expect(emma.getByRole("textbox", { name: "日本語で書く" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/host\/messages$/);
@@ -218,11 +333,18 @@ test("an email answer and an untranslated question read as they are, and 予約 
   const sofia = thread(page, "Hannah Kim さんとの連絡");
   for (const text of ["Kamakura Community Dinner with Locals", "10/24（土）18:00 · 2名"]) await expect(sofia).toContainText(text);
   const details = sofia.getByRole("button", { name: "詳細", exact: true });
-  await details.focus();
-  await page.keyboard.press("Enter");
+  if (await details.isVisible()) {
+    await details.focus();
+    await page.keyboard.press("Enter");
+  }
+  // 1280px 以上は右の列に、予約の要約（日時・人数・状態）と「予約を見る」が常に出る。
+  const summary = page.getByRole("region", { name: "予約の内容" }).filter({ visible: true });
+  for (const text of ["10/24（土）18:00", "2名", "予約あり"]) await expect(summary).toContainText(text);
   await expect(page.getByRole("link", { name: "予約を見る" })).toHaveAttribute("href", "/host/bookings?booking=00000000-0000-4000-8000-00000000b101");
-  await page.keyboard.press("Escape");
-  await expect(details).toBeFocused();
+  if (await details.isVisible()) {
+    await page.keyboard.press("Escape");
+    await expect(details).toBeFocused();
+  }
   const items = messages(sofia);
   await expect(items).toHaveCount(2);
   // The host's note before the dinner (moved from the booking), and Sofia's answer by email.
@@ -321,8 +443,8 @@ test("日本語でそのまま返信し、終了した予約は詳細で理由�
   const closed = thread(page, "Kenji Sato さんとの連絡");
   await expect(closed.getByRole("textbox")).toHaveCount(0);
   await expect(closed).toContainText("この予約の会話は終了しました。");
-  await expect(page.getByText("この予約にはメッセージを送れません", { exact: false })).toBeHidden();
-  await closed.getByRole("button", { name: "詳細を見る" }).click();
+  const reason = closed.getByRole("button", { name: "詳細を見る" });
+  if (await reason.isVisible()) await reason.click();
   await expect(page.getByText("この予約にはメッセージを送れません", { exact: false }).filter({ visible: true })).toBeVisible();
 });
 
@@ -343,8 +465,9 @@ test("メッセージ is a top-level section, lists waiting threads first, and h
   await expect(rows.nth(2)).toHaveAttribute("href", "/host/messages?providerId=sample-provider-kitchen&thread=th-3012");
 
   if (isDesktop(testInfo.project.name)) {
-    // The longest wait shows beside the list until another is chosen.
-    await expect(thread(page, "Jiwoo Han さんの質問")).toBeVisible();
+    // 開くと既読になるので、選ぶまでどの会話も開かない（#842）。
+    await expect(thread(page, "Jiwoo Han さんの質問")).toHaveCount(0);
+    await expect(page.getByText("会話を選んでください")).toBeVisible();
     await expect(menu(page).getByRole("link", { name: "メッセージ" })).toHaveAttribute("aria-current", "page");
   } else {
     // The provider header and tabs stay on the list; an individual thread replaces them.
@@ -443,6 +566,7 @@ test("会話と詳細がスマホからPCまでの表示幅に収まる", async 
 
     const emma = thread(page, "Emma Wilson さんの質問");
     await expect(emma).toBeInViewport();
+    const wide = width >= 1280;
     const details = emma.getByRole("button", { name: "詳細", exact: true });
     if (width === 320) {
       await emma.getByRole("heading", { level: 2 }).evaluate((heading) => {
@@ -450,10 +574,17 @@ test("会話と詳細がスマホからPCまでの表示幅に収まる", async 
       });
     }
     if (width < 1024) await expect(emma.getByRole("link", { name: "メッセージへ戻る" })).toBeInViewport();
-    await expect(details).toBeInViewport();
     await expect(emma.getByRole("button", { name: "英語にする" })).toBeInViewport();
     expect(await overflowX(page), `conversation: ${width}px`).toBeLessThanOrEqual(0);
 
+    if (wide) {
+      // 右の列が常設：「詳細」は無く、対応済みにする・原文で表示・NIHOに問い合わせが出ている。
+      await expect(details).toBeHidden();
+      await expect(page.getByRole("switch", { name: "原文で表示" })).toBeInViewport();
+      await expect(page.getByRole("link", { name: "NIHOに問い合わせ" })).toBeInViewport();
+      continue;
+    }
+    await expect(details).toBeInViewport();
     await details.click();
     await expect(page.getByRole("button", { name: "詳細を閉じる" })).toBeInViewport();
     expect(await overflowX(page), `details: ${width}px`).toBeLessThanOrEqual(0);
