@@ -22,12 +22,14 @@ export interface WriteChromeProps {
  * 記事の枠（#845）：PC は `/host` と同じ上部ヘッダー（72px、`--host-top`）、スマホは「‹ メニュー」の1行（ホストの画面へ戻る）。
  * 編集中は `onNavigate` が、ヘッダー・メニュー・ログアウト・スマホの戻る帯のクリックを先に受けて、未保存なら確認を出す（`leavesThisTab` が対象を決める）。
  */
-export function WriteWorkspace({ chrome, current, onNavigate, writePath = "/write", children }: {
+export function WriteWorkspace({ chrome, current, onNavigate, writePath = "/write", bare = false, children }: {
   readonly chrome: WriteChromeProps;
   /** The article being edited: its host is the one the header shows (the URL has no `?providerId=`). */
   readonly current?: WriteGuide;
   readonly onNavigate?: (event: ReactMouseEvent<HTMLElement>) => void;
   readonly writePath?: string;
+  /** 書くあいだは、ホストの画面の共通ヘッダーも「‹ メニュー」の行も出さない（#925。戻る道は、編集画面の左上の「‹ 記事」）。 */
+  readonly bare?: boolean;
   readonly children: ReactNode;
 }) {
   const providers = useMemo<readonly HostConsoleChoice[]>(
@@ -36,6 +38,7 @@ export function WriteWorkspace({ chrome, current, onNavigate, writePath = "/writ
   );
   const providerId = current?.subject.kind === "PROVIDER" ? current.subject.providerId : undefined;
   const capture = onNavigate ? (event: ReactMouseEvent<HTMLElement>) => { if (leavesThisTab(event)) onNavigate(event); } : undefined;
+  if (bare) return <div className="write-workspace text-body [--host-top:0px]"><div className="write-workspace-main">{children}</div></div>;
   return (
     <div className="write-workspace text-body [--host-top:0px] md:[--host-top:72px]">
       <HostHeader
