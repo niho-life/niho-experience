@@ -9,6 +9,7 @@ import { HostIcon } from "./HostIcon";
 import { HostLeaveDialog, useHostLeaveGuard } from "./HostLeaveGuard";
 import { sellerLeaveMode } from "./HostSellerDisclosureLeave";
 import { HostErrorMessage } from "./HostProviderRequired";
+import { HostReload, HOST_RELOAD_SIGNED_OUT_TEXT } from "./HostReload";
 import { HostSellerDisclosurePreview } from "./HostSellerDisclosurePreview";
 import {
   beginSellerCommand,
@@ -42,10 +43,12 @@ const CONTACT_FIELDS = ["publicAddress", "publicPhone", "publicEmail"] as const;
 const EMPTY: Draft = {
   sellerKind: "PERSON", sellerDisplayName: "", representativeName: "", publicAddress: "", publicPhone: "", publicEmail: "",
 };
+const READING = "読み込み中です…";
 const LOAD_FAILED = "販売者表示を読み込めませんでした。時間をおいて再度お試しください。";
 /** 401: the sign-in ended. 403: this account is not the owner's. Either way what was typed stays, and nothing was saved (#868). */
 const SIGNED_OUT = "ログインの有効期限が切れました。入力は残しています。別のタブでログインし直してから、もう一度保存してください。";
 const FORBIDDEN = "販売者表示は、このホストのオーナーだけが変えられます。入力は残しています。";
+const FORBIDDEN_READ = "販売者表示は、このホストのオーナーだけが見られます。";
 const CONFLICT = "別の変更が先に反映されました。最新の内容を読み込みましたが、入力はそのまま残しています。内容を確かめて、もう一度保存してください。";
 const UNKNOWN = "通信が切れて、保存できたか確認できませんでした。同じ内容でもう一度送ってください。";
 /** Said by the screen as it is: where this entry shows depends on whether the host has a public experience page yet. */
@@ -71,8 +74,9 @@ function draftFor({ seller }: Load): Draft {
 async function readSeller(api: string, signal?: AbortSignal): Promise<ReadResult> {
   try {
     const response = await fetch(api, { cache: "no-store", signal });
-    if (response.status === 401) return { message: SIGNED_OUT, unauthorized: true, signedOut: true };
-    if (response.status === 403) return { message: FORBIDDEN, unauthorized: true };
+    // Nothing has been typed when a read fails: no word about kept input.
+    if (response.status === 401) return { message: HOST_RELOAD_SIGNED_OUT_TEXT, unauthorized: true, signedOut: true };
+    if (response.status === 403) return { message: FORBIDDEN_READ, unauthorized: true };
     if (response.ok) return { data: await response.json() as Load };
     const body: unknown = await response.json().catch(() => null);
     return { message: isProviderRequired(response.status, body) ? PROVIDER_REQUIRED_MESSAGE : LOAD_FAILED };
@@ -137,10 +141,12 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingSellerCommand | null>(null);
-  const [message, setMessage] = useState("読み込み中です…");
+  const [message, setMessage] = useState(READING);
   /** The message is "the sign-in ended": it comes with a way to sign in again that keeps this page (and what was typed) open. */
   const [signedOut, setSignedOut] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  /** 読み直す: the read is made again when this changes (#868). */
+  const [reloads, setReloads] = useState(0);
   const pendingRef = useRef<PendingSellerCommand | null>(null);
   const requestInFlight = useRef(false);
   const editButton = useRef<HTMLButtonElement | null>(null);
@@ -166,6 +172,7 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
   };
 
   useEffect(() => {
+    // `reloads` is a dependency on purpose: 読み直す reads again.
     const controller = new AbortController();
     void readSeller(api, controller.signal).then((result) => {
       if (controller.signal.aborted) return;
@@ -178,7 +185,7 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
       }
     });
     return () => controller.abort();
-  }, [api]);
+  }, [api, reloads]);
 
   useEffect(() => {
     if (!savedNotice) return;
@@ -255,7 +262,15 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
   const signIn = signedOut
     ? <a href={withQuery(HOST_LOGIN_PATH, { reauth: "1" })} target="_blank" rel="noopener noreferrer" className={`${ROW_ACTION} ml-2`}>ログインし直す（新しいタブ）</a>
     : null;
-  if (!loaded) return <div className="mt-6">{intro}<p role="status" className="mt-4 text-meta text-muted"><HostErrorMessage text={message} />{signIn}</p></div>;
+  const reload = () => { setMessage(READING); setSignedOut(false); setReloads((count) => count + 1); };
+  const reading = message === READING;
+  if (!loaded) {
+    // A failed read has a way on: 読み直す, ログインし直す once the sign-in ended; the owner-only and no-host words stand alone.
+    const failed = !reading && message !== PROVIDER_REQUIRED_MESSAGE && !(message === FORBIDDEN_READ);
+    return <div className="mt-6">{intro}<div className="mt-4">{failed
+      ? <HostReload signedOut={signedOut} onReload={reload}>{message}</HostReload>
+      : <p role="status" className="text-meta text-muted"><HostErrorMessage text={message} /></p>}</div></div>;
+  }
 
   const first = loaded.seller.disclosure?.method !== "NATIVE";
   const registeredName = loaded.seller.nameEditable === undefined;

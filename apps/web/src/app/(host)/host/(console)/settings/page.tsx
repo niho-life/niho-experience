@@ -15,6 +15,7 @@ import { HostPayoutAccountPanel } from "@/components/host/HostPayoutAccountPanel
 import { HostArticleLinksPanel } from "@/components/host/HostArticleLinksPanel";
 import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostNotice } from "@/components/host/HostNotice";
+import { HostReload } from "@/components/host/HostReload";
 import { HostSettingsDefaultItem } from "@/components/host/HostSettingsDefaultItem";
 import { HostSettingsFrame } from "@/components/host/HostSettingsFrame";
 import { HostPageBody, PageHead } from "@/components/host/ui";
@@ -28,7 +29,7 @@ import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYP
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
-import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, hostSupportPath, withProvider } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, hostSupportPath, withProvider, withQuery } from "@/lib/host/routes";
 import { hostSettingsDefaultItem, hostSettingsFrameGroups, type HostSettingsFrameKey } from "@/lib/host/settings-frame";
 import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSectionOrNull } from "@/lib/host/settings-navigation";
 import type { HostSession } from "@/lib/host/session";
@@ -174,7 +175,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
           {standaloneTranslation.status === "live" ? (
             <HostStandaloneTranslateSetting key={provider.id} providerId={provider.id} initialEnabled={standaloneTranslation.enabled} />
           ) : (
-            <HostNotice tone="stop">同時通訳の設定を読み込めませんでした。時間をおいて、もう一度お試しください。</HostNotice>
+            <HostReload href={withQuery(HOST_SETTINGS_PATH, { providerId: provider.id, section: "translation" })}>同時通訳の設定を読み込めませんでした。</HostReload>
           )}
         </div>
       </HostPageBody>
