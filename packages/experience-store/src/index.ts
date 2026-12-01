@@ -41,7 +41,7 @@ export { ProductClassificationRepository } from "./product-classifications.ts";
 export type { AdminProductClassificationRow, PublicClassificationBySlug } from "./product-classifications.ts";
 export { OccurrenceAssignmentRepository } from "./occurrence-assignments.ts";
 export type { AdminAssignmentRow, AssignmentAction, AssignmentAdminActor, AssignmentCandidate, AssignmentHistoryItem, AssignmentOccurrence, AssignmentOutcome, AssignmentRecordedBy, AssignmentResult, HostAssignmentList } from "./occurrence-assignments.ts";
-export { ManagedBookingApprovalRepository } from "./managed-booking-approvals.ts";
+export { APPROVAL_PAYMENT_WINDOW_SECONDS, ManagedBookingApprovalRepository } from "./managed-booking-approvals.ts";
 export type { ApprovedManagedBookingRequest, ManagedBookingApprovalPage, ManagedBookingApprovalPlan, ManagedBookingApprovalRequest } from "./managed-booking-approvals.ts";
 export { HOST_TEAM_CONTRACT_VERSION, HOST_TEAM_RESOLVE_LIMIT, HostTeamRepository, hostAccessFingerprint } from "./host-team.ts";
 export type { HostAccessProjection, HostTeamActor, HostTeamCandidate, HostTeamCommandReceipt, HostTeamMember, HostTeamMemberRole, HostTeamMutationResult, HostTeamOperation, HostTeamSnapshot } from "./host-team.ts";
