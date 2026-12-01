@@ -1,7 +1,7 @@
 import Image from "next/image";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { HostCalendarData } from "@/experience/calendar-contract";
-import { nowMs, nextOpenSlot, occurrenceInTheWay, openIntervals, slotStatus, startMs, windowLabel } from "./add-slot";
+import { nowMs, nextOpenSlot, occurrenceDates, occurrenceInTheWayOnDates, openIntervals, ruleSlotStatus, startMs, windowLabel } from "./add-slot";
 import { addDays, dateLabel, minutesLabel, monthStart, weekDays, WEEKDAY_LABELS } from "./calendar-ui";
 import { CALENDAR_FIELD, CALENDAR_ICON_BUTTON, HostCalendarDialog } from "./HostCalendarDialog";
 import { HostCalendarMonth } from "./HostCalendarMonth";
@@ -103,6 +103,9 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
   const [day, setDay] = useState(first.day);
   const [month, setMonth] = useState(monthStart(first.day));
   const [moved, setMoved] = useState(first.moved);
+  // Once the host sets the day or the time themselves, switching experience keeps it; until then it follows the experience's own usual time.
+  const [touched, setTouched] = useState(false);
+  const touchSlot = () => { setTouched(true); setMoved(false); };
   const [recurrence, setRecurrence] = useState<RepeatChoice>("ONCE");
   const [weekdays, setWeekdays] = useState<CalendarWeekday[]>([]);
   const [settings, setSettings] = useState(first.settings);
@@ -115,11 +118,13 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
   const product = data.experiences.find(({ id }) => id === experienceId);
   const cutoffMinutes = Math.round(Number(settings.cutoffHours) * 60);
   const cutoffLabel = cutoffMinutes > 0 ? `${durationLabel(String(cutoffMinutes))}前` : "開始";
-  const setField = (id: keyof typeof settings, value: string) => { setMoved(false); setSettings((current) => ({ ...current, [id]: value })); };
-  // What is wrong with the day and time chosen, said before the host presses 追加 (the server refuses only a start that has begun).
+  const setField = (id: keyof typeof settings, value: string) => { if (id === "localStartTime") touchSlot(); setSettings((current) => ({ ...current, [id]: value })); };
+  // What is wrong with the day and time chosen, said before the host presses 追加 (the server refuses only a start that has begun). A repeat is judged
+  // by its own occurrence dates (a weekend rule added on a Tuesday starts on Saturday), not by the day it is added from.
   const durationMinutes = Number(settings.durationMinutes);
-  const inTheWay = Number.isFinite(durationMinutes) && settings.localStartTime ? occurrenceInTheWay(day, settings.localStartTime, durationMinutes, data.occurrences, experienceId) : null;
-  const slot = settings.localStartTime ? slotStatus(day, settings.localStartTime, cutoffMinutes, nowMs()) : "ok";
+  const datesToCheck = occurrenceDates(day, recurrence, weekdays);
+  const inTheWay = Number.isFinite(durationMinutes) && settings.localStartTime ? occurrenceInTheWayOnDates(datesToCheck, settings.localStartTime, durationMinutes, data.occurrences, experienceId) : null;
+  const slot = settings.localStartTime ? ruleSlotStatus(datesToCheck, settings.localStartTime, cutoffMinutes, nowMs()) : "ok";
   const problem = slot === "past" ? "この日時は過ぎています。いまより後の日時にしてください。"
     : slot === "closed" ? `この日時は受付が終わっています（開始の${cutoffLabel}までの受付です）。あとの日時にするか、受付の締切を短くしてください。`
     : inTheWay ? `${inTheWay.localDate === day ? "" : `${dateLabel(inTheWay.localDate)} `}${windowLabel(inTheWay.localStartTime, inTheWay.durationMinutes)} の開催と重なっています。時刻か日付を変えてください。` : null;
@@ -129,7 +134,7 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canEdit || blocked) return;
-    if (problem || slotStatus(day, settings.localStartTime, cutoffMinutes, nowMs()) !== "ok") { setLocalError(problem ?? "この日時は受付が終わっています。あとの日時にしてください。"); return; }
+    if (problem || ruleSlotStatus(occurrenceDates(day, recurrence, weekdays), settings.localStartTime, cutoffMinutes, nowMs()) !== "ok") { setLocalError(problem ?? "この日時は受付が終わっています。あとの日時にしてください。"); return; }
     const values = new FormData(event.currentTarget);
     const endsOn = repeats ? String(values.get("endsOn") ?? "") : day;
     const possibleDays = recurrence === "SELECTED_WEEKDAYS" ? weekdays : recurrence === "WEEKENDS" ? ["SATURDAY", "SUNDAY"] : [];
@@ -163,12 +168,17 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
           <div className="flex flex-wrap gap-1.5">
             {data.experiences.map((product, index) => <label key={product.id} className={["text-label", (`relative inline-flex min-h-11 max-w-full cursor-pointer items-center gap-1.5 rounded-full border px-3   has-focus-visible:outline-2 has-focus-visible:outline-moss ${product.id === experienceId ? "border-moss bg-leaf-pale text-moss" : "border-line-strong"}`)].filter(Boolean).join(" ")}>
               <input className="sr-only" type="radio" name="experienceId" value={product.id} checked={product.id === experienceId} onChange={() => {
-                const next = firstSlot(data, product.id, today, day, startTime ?? settings.localStartTime);
+                // Untouched: start again from where the sheet was opened, with this experience's usual time and its own openings.
+                // Touched: the host's day and time stay, and only the experience's own duration, capacity and deadline follow.
+                const next = firstSlot(data, product.id, today, touched ? day : startDate, touched ? settings.localStartTime : startTime);
                 setExperienceId(product.id);
-                setDay(next.day);
-                setMonth(monthStart(next.day));
-                setSettings(next.settings);
-                setMoved(next.moved);
+                if (touched) setSettings({ ...next.settings, localStartTime: settings.localStartTime });
+                else {
+                  setDay(next.day);
+                  setMonth(monthStart(next.day));
+                  setSettings(next.settings);
+                  setMoved(next.moved);
+                }
               }} />
               <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${productTone(index).solid}`} />
               <span className="min-w-0 [overflow-wrap:anywhere]">{product.title}</span>
@@ -198,7 +208,7 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
         </div>
         {picker === "date" ? <div className="rounded-xl border border-line p-1">
           <HostCalendarMonth month={month} onMonth={setMonth} today={today} selectedDate={day} highlightedWeek={weekDays(day)} minDate={today}
-            onSelect={(date) => { setDay(date); setMoved(false); setMonth(monthStart(date)); setPicker(null); dateButton.current?.focus(); }} />
+            onSelect={(date) => { setDay(date); touchSlot(); setMonth(monthStart(date)); setPicker(null); dateButton.current?.focus(); }} />
         </div> : null}
         {picker === "time" ? <div role="group" aria-label="開始時刻を選ぶ" className="grid max-h-44 grid-cols-4 gap-1 overflow-y-auto rounded-xl border border-line p-1">
           {TIME_CHOICES.map((time) => <button key={time} type="button" aria-pressed={time === settings.localStartTime}

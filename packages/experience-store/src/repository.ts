@@ -336,6 +336,15 @@ function assertNoOverlappingOpenOccurrences(occurrences: readonly Occurrence[], 
   });
 }
 
+/**
+ * A caller's check on a calendar write that is new (#866): run inside the transaction once the command is known not to be a resend of one
+ * already saved, so a saved command's resend still answers with its receipt after the thing the check looks at (the clock, say) has moved on.
+ * It throws to refuse. The store itself holds no opinion about it.
+ */
+export interface CalendarWriteOptions {
+  readonly beforeWrite?: () => void;
+}
+
 export class ExperienceStore {
   readonly #pool: Pool;
   readonly #defaultHoldSeconds: number;
@@ -686,6 +695,7 @@ export class ExperienceStore {
     rawRule: ScheduleRule,
     expectedVersion: number | null,
     commandId: string,
+    options: CalendarWriteOptions = {},
   ): Promise<CalendarCommandReceipt> {
     validateActor(actor, true);
     assertStoreIdentifier(productId, "productId");
@@ -696,7 +706,7 @@ export class ExperienceStore {
     }
     const requestFingerprint = JSON.stringify({ productId, rule, expectedVersion });
     return this.#saveScheduleRule(actor.providerId, productId, rule, expectedVersion, commandId, requestFingerprint,
-      (client) => requireProductCalendarAccess(client, actor, productId, ["OWNER", "COHOST", "EDITOR"]));
+      (client) => requireProductCalendarAccess(client, actor, productId, ["OWNER", "COHOST", "EDITOR"]), undefined, options.beforeWrite);
   }
 
   /** Admin-only draft calendar write; it cannot address a published or formerly-published product. */
@@ -784,12 +794,14 @@ export class ExperienceStore {
     requestFingerprint: string,
     authorize: (client: PoolClient) => Promise<unknown>,
     afterWrite?: (client: PoolClient) => Promise<void>,
+    beforeWrite?: () => void,
   ): Promise<CalendarCommandReceipt> {
     return withTransaction(this.#pool, async (client) => {
       await lockProviderInventory(client, providerId);
       await authorize(client);
       const previous = await previousCalendarCommand(client, providerId, commandId, "schedule_rule.save", requestFingerprint);
       if (previous) return previous;
+      beforeWrite?.();
       const product = await client.query<DbRow>(
         "SELECT id FROM experience_products WHERE provider_id = $1 AND id = $2 FOR SHARE",
         [providerId, productId],
@@ -913,6 +925,7 @@ export class ExperienceStore {
     rawOverride: OccurrenceOverride,
     expectedVersion: number | null,
     commandId: string,
+    options: CalendarWriteOptions = {},
   ): Promise<CalendarCommandReceipt> {
     validateActor(actor, true);
     assertStoreIdentifier(productId, "productId");
@@ -930,6 +943,7 @@ export class ExperienceStore {
       await requireProductCalendarAccess(client, actor, productId, ["OWNER", "COHOST", "EDITOR"]);
       const previous = await previousCalendarCommand(client, actor.providerId, commandId, "occurrence.reschedule", requestFingerprint);
       if (previous) return previous;
+      options.beforeWrite?.();
       const ruleResult = await client.query<DbRow>(
         `SELECT ${RULE_COLUMNS} FROM schedule_rules WHERE provider_id=$1 AND product_id=$2 AND id=$3 FOR UPDATE`,
         [actor.providerId, productId, ruleId],

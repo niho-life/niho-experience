@@ -421,7 +421,10 @@ export function HostCalendarWorkspace({
   const selectedItem = dayItems.find((item) => item.id === selectedOccurrenceId) ?? dayItems[0] ?? null;
   const showAddAtAll = Boolean(visibleData?.canEdit && !visibleData.preview && visibleData.experiences.length);
   // 過ぎた日と、受付の締切前に始められる時間がもう無い日には、「この日に開催を追加」を出さない（#866）。ヘッダーの「開催日を追加」は次の空いた日時から始める。
-  const dayAddable = !showAddAtAll || canAddOnDay(selectedDate, today, visibleData?.rules[0]?.bookingCutoffMinutes ?? 120, nowMs());
+  // The day can be added to when any experience that can be added has a start left before its own deadline: the shortest of their usual deadlines decides.
+  const usualCutoffs = (visibleData?.experiences ?? []).map((item) => visibleData?.rules.find((rule) => rule.experienceId === item.id)?.bookingCutoffMinutes ?? 120);
+  const shortestCutoff = usualCutoffs.length > 0 ? Math.min(...usualCutoffs) : 120;
+  const dayAddable = !showAddAtAll || canAddOnDay(selectedDate, today, shortestCutoff, nowMs());
   const showAdd = showAddAtAll && dayAddable;
   const addNote = showAddAtAll && !dayAddable ? selectedDate < today ? "過ぎた日には開催日を追加できません" : "この日は、受付の締切前に始められる時間がありません" : null;
   const cover = (experienceId: string) => data?.experiences.find(({ id }) => id === experienceId)?.cover;

@@ -90,6 +90,47 @@ export function occurrenceInTheWay(day: string, time: string, durationMinutes: n
     .sort((a, b) => a.startUtc.localeCompare(b.startUtc))[0] ?? null;
 }
 
+
+export type RepeatKind = "ONCE" | "WEEKLY" | "DAILY" | "WEEKENDS" | "SELECTED_WEEKDAYS";
+const WEEKDAY_IDS = ["SUNDAY", "MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY"] as const;
+
+/**
+ * 追加しようとしている繰り返しの、最初の開催日（今日から14日のあいだ）。開始日（`day`）そのものではなく、規則に当てはまる日だけ：
+ * 「土日」を火曜から始めれば最初は土曜、「毎週」なら開始日の曜日（#866）。
+ */
+export function occurrenceDates(day: string, repeat: RepeatKind, weekdays: readonly string[], limit = 14): string[] {
+  if (repeat === "ONCE") return [day];
+  const startWeekday = WEEKDAY_IDS[new Date(`${day}T00:00:00Z`).getUTCDay()]!;
+  const dates: string[] = [];
+  for (let offset = 0; offset <= limit; offset += 1) {
+    const date = addDay(day, offset);
+    const weekday = WEEKDAY_IDS[new Date(`${date}T00:00:00Z`).getUTCDay()]!;
+    const matches = repeat === "DAILY" || (repeat === "WEEKLY" && weekday === startWeekday) || (repeat === "WEEKENDS" && (weekday === "SATURDAY" || weekday === "SUNDAY"))
+      || (repeat === "SELECTED_WEEKDAYS" && weekdays.includes(weekday));
+    if (matches) dates.push(date);
+  }
+  return dates;
+}
+
+/**
+ * その繰り返しがまだ作れるか：まだ受付できる開催が1回でもあれば ok。なければ、締切だけが過ぎている（closed）か、どれも始まっている（past）か。
+ * 開催日が無い（曜日を選んでいない）ときは、ほかの検査に任せて ok。
+ */
+export function ruleSlotStatus(dates: readonly string[], time: string, cutoffMinutes: number, now: number): SlotStatus {
+  if (dates.length === 0) return "ok";
+  const statuses = dates.map((date) => slotStatus(date, time, cutoffMinutes, now));
+  return statuses.includes("ok") ? "ok" : statuses.includes("closed") ? "closed" : "past";
+}
+
+/** 開催日のどれかが、同じ体験の受付中の開催と重なるなら、その開催。 */
+export function occurrenceInTheWayOnDates(dates: readonly string[], time: string, durationMinutes: number, occurrences: readonly Occurrence[], experienceId: string): Occurrence | null {
+  for (const date of dates) {
+    const found = occurrenceInTheWay(date, time, durationMinutes, occurrences, experienceId);
+    if (found) return found;
+  }
+  return null;
+}
+
 /**
  * 初めに出す日時：選んだ日時から、受付の締切前で、同じ体験の受付中の開催と重ならない、次の枠。同じ日の30分刻みで進み、
  * その日に無ければ翌日以降の同じ時刻で探す。選んだ日時がそのまま使えるときは動かさない（`moved` が偽）。

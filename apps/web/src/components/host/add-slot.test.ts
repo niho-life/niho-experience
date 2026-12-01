@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type Interval, bookingDeadlineLabel, canAddOnDay, deadlineMs, monthDayTimeLabel, nextOpenSlot, occurrenceInTheWay, openIntervals, slotStatus, startMs, windowLabel } from "./add-slot";
+import { type Interval, bookingDeadlineLabel, canAddOnDay, deadlineMs, monthDayTimeLabel, nextOpenSlot, occurrenceDates, occurrenceInTheWay, occurrenceInTheWayOnDates, openIntervals, ruleSlotStatus, slotStatus, startMs, windowLabel } from "./add-slot";
 
 // 2026-12-01 18:00 in Japan.
 const NOW = Date.parse("2026-12-01T18:00:00+09:00");
@@ -74,5 +74,47 @@ describe("add-slot (#866)", () => {
     expect(occurrenceInTheWay("2026-12-04", "18:00", 60, list, "dinner")).toBeNull();
     expect(occurrenceInTheWay("2026-12-05", "18:00", 60, list, "dinner")).toBeNull();
     expect(openIntervals(list, "dinner")).toHaveLength(1);
+  });
+
+  it("lists a repeat's own occurrence dates: a weekend rule added on a Tuesday starts on Saturday, a weekly one on the same weekday", () => {
+    // 2026-12-01 is a Tuesday.
+    expect(occurrenceDates("2026-12-01", "ONCE", [])).toEqual(["2026-12-01"]);
+    expect(occurrenceDates("2026-12-01", "WEEKENDS", []).slice(0, 4)).toEqual(["2026-12-05", "2026-12-06", "2026-12-12", "2026-12-13"]);
+    expect(occurrenceDates("2026-12-01", "WEEKLY", [])).toEqual(["2026-12-01", "2026-12-08", "2026-12-15"]);
+    expect(occurrenceDates("2026-12-01", "SELECTED_WEEKDAYS", ["WEDNESDAY", "THURSDAY"]).slice(0, 3)).toEqual(["2026-12-02", "2026-12-03", "2026-12-09"]);
+    expect(occurrenceDates("2026-12-01", "SELECTED_WEEKDAYS", [])).toEqual([]);
+    expect(occurrenceDates("2026-12-01", "DAILY", [])).toHaveLength(15);
+  });
+
+  it("judges a repeat by the occurrences it will have: today's passed time is skipped for the next matching day, and only a repeat with nothing left is refused", () => {
+    // Tuesday 18:00; 10:00 today has begun.
+    const status = (repeat: Parameters<typeof occurrenceDates>[1], weekdays: string[], time: string, day = "2026-12-01") => ruleSlotStatus(occurrenceDates(day, repeat, weekdays), time, 120, NOW);
+    // The two cases that were refused wrongly: weekends from a Tuesday evening, and Wed/Thu.
+    expect(status("WEEKENDS", [], "10:00")).toBe("ok");
+    expect(status("SELECTED_WEEKDAYS", ["WEDNESDAY", "THURSDAY"], "10:00")).toBe("ok");
+    // Today matches and its time has passed: the next matching day counts.
+    expect(status("DAILY", [], "10:00")).toBe("ok");
+    expect(status("WEEKLY", [], "10:00")).toBe("ok");
+    // Only one date, and it is past (or closed): refused, and which one it is.
+    expect(status("ONCE", [], "10:00")).toBe("past");
+    expect(status("ONCE", [], "19:00")).toBe("closed");
+    expect(status("ONCE", [], "20:30")).toBe("ok");
+    // No weekday chosen: another check's to make.
+    expect(status("SELECTED_WEEKDAYS", [], "10:00")).toBe("ok");
+  });
+
+  it("looks for an overlap on the dates the repeat will have, not on the day it is added from", () => {
+    const item = (day: string) => ({
+      id: day, ruleId: "r", sourceLocalDate: day, localDate: day, localStartTime: "18:00", timeZone: "Asia/Tokyo" as const, startUtc: new Date(startMs(day, "18:00")).toISOString(),
+      endUtc: new Date(startMs(day, "20:00")).toISOString(), durationMinutes: 120, capacity: 8, bookingCutoffMinutes: 120, busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0,
+      status: "OPEN" as const, rescheduled: false, experienceId: "dinner", experienceTitle: "合成の料理体験", availableSeats: 3, availabilityReason: "AVAILABLE" as const,
+      confirmedSeats: 0, heldSeats: 0, canReschedule: true,
+    });
+    const tuesday = [item("2026-12-01")];
+    // An occurrence on the Tuesday the sheet is opened from does not matter to a Wed/Thu repeat at the same time...
+    expect(occurrenceInTheWayOnDates(occurrenceDates("2026-12-01", "SELECTED_WEEKDAYS", ["WEDNESDAY", "THURSDAY"]), "18:00", 120, tuesday, "dinner")).toBeNull();
+    // ...but one on a Wednesday does.
+    expect(occurrenceInTheWayOnDates(occurrenceDates("2026-12-01", "SELECTED_WEEKDAYS", ["WEDNESDAY", "THURSDAY"]), "19:00", 60, [item("2026-12-02")], "dinner")?.localDate).toBe("2026-12-02");
+    expect(occurrenceInTheWayOnDates(["2026-12-01"], "19:00", 60, tuesday, "dinner")?.localDate).toBe("2026-12-01");
   });
 });

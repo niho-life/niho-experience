@@ -69,8 +69,12 @@ export function HostOccurrenceDetail({
   item, data, providerId, productEditBase, canOpenBookings, canOpenProduct, dataFresh, saving, pending, anchorsBusy, channelState, salesChange, onCommand, onSales, onAirbnbBusy,
 }: HostOccurrenceDetailProps) {
   const [pane, setPane] = useState<Pane>("occurrence");
-  const [moveDate, setMoveDate] = useState(item.localDate);
-  const [moveTime, setMoveTime] = useState(item.localStartTime);
+  // The host's own edit of the day and time, with the version it was started on. Until there is one the fields show what the occurrence has now
+  // (so another screen's change that is read in shows up), and a save is made against the version the edit began on, never a later one.
+  const [edit, setEdit] = useState<{ date: string; time: string; version: number | null } | null>(null);
+  const moveDate = edit?.date ?? item.localDate;
+  const moveTime = edit?.time ?? item.localStartTime;
+  const setMove = (date: string, time: string) => setEdit((current) => ({ date, time, version: current ? current.version : item.overrideVersion ?? null }));
   const previousPane = useRef<Pane | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const occurrenceRule = data.rules.find(({ id }) => id === item.ruleId);
@@ -109,8 +113,8 @@ export function HostOccurrenceDetail({
   const submitTime = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (disabled || !canReschedule || moveProblem) return;
-    // The version is the one this occurrence was opened with: nothing that reads again may move it (#875).
-    onCommand({ action: "rescheduleOccurrence", occurrenceId: item.id, expectedVersion: item.overrideVersion ?? null, localDate: moveDate, localStartTime: moveTime }, moveDate);
+    // The version is the one the edit began on: nothing that reads again may move it (#875). An occurrence that changed since is refused as a conflict.
+    onCommand({ action: "rescheduleOccurrence", occurrenceId: item.id, expectedVersion: edit ? edit.version : item.overrideVersion ?? null, localDate: moveDate, localStartTime: moveTime }, moveDate);
   };
   // 受付は ここまで (#866): the booking deadline of an open occurrence that has not begun, in the words of the bookings screen.
   const deadlineLine = isOpen && dataFresh && slotStatus(item.localDate, item.localStartTime, item.bookingCutoffMinutes, nowMs()) === "ok"
@@ -154,8 +158,8 @@ export function HostOccurrenceDetail({
     </> : null}
     {pane === "date" ? <form onSubmit={submitTime} className="grid min-w-0 gap-2">
       <fieldset disabled={disabled || !canReschedule} className="grid min-w-0 gap-4 rounded-2xl bg-sand p-5">
-        <label className="text-label grid gap-1">日付<input name="localDate" type="date" value={moveDate} min={todayInTokyo()} onChange={(event) => setMoveDate(event.currentTarget.value)} required className={CALENDAR_FIELD} /></label>
-        <label className="text-label grid gap-1">開始<input name="localStartTime" type="time" value={moveTime} onChange={(event) => setMoveTime(event.currentTarget.value)} required className={CALENDAR_FIELD} /></label>
+        <label className="text-label grid gap-1">日付<input name="localDate" type="date" value={moveDate} min={todayInTokyo()} onChange={(event) => setMove(event.currentTarget.value, moveTime)} required className={CALENDAR_FIELD} /></label>
+        <label className="text-label grid gap-1">開始<input name="localStartTime" type="time" value={moveTime} onChange={(event) => setMove(moveDate, event.currentTarget.value)} required className={CALENDAR_FIELD} /></label>
         {moveProblem ? <p role="alert" className="text-body rounded-xl bg-warn-pale px-3 py-2 text-warn">{moveProblem}</p> : null}
         <button type="submit" disabled={moveProblem !== null} className={hostActionClass("outline", { extra: "w-full disabled:opacity-50" })}>保存</button>
       </fieldset>

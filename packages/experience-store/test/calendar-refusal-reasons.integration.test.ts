@@ -63,6 +63,22 @@ describe("calendar refusal reasons", { skip: databaseUrl === undefined }, () => 
       });
       assert.deepEqual(await detailOf(() => store.setOccurrenceSalesState(actor, "tea", "morning", { occurrenceId: free, desiredState: "OPEN" }, null, command(7))), { reason: "VERSION" });
       assert.deepEqual(await detailOf(() => store.saveScheduleRule(actor, "tea", { ...first, capacity: 3 }, saved.version + 5, command(8))), { reason: "VERSION" });
+
+      // A caller's beforeWrite (the host route's check that a start has not begun) refuses a new command and writes nothing,
+      // but is not asked about a resend of a command already saved: that still answers with its receipt.
+      const refuse = () => { throw new Error("refused by the caller"); };
+      const lone = rule("lone", { startsOn: day(40), endsOn: day(40) });
+      await assert.rejects(() => store.saveScheduleRule(actor, "tea", lone, null, command(20), { beforeWrite: refuse }), /refused by the caller/);
+      assert.equal((await pool.query("SELECT 1 FROM schedule_rules WHERE provider_id='provider-a' AND id='lone'")).rowCount, 0);
+      const savedLone = await store.saveScheduleRule(actor, "tea", lone, null, command(21));
+      assert.equal(savedLone.repeated, false);
+      assert.equal((await store.saveScheduleRule(actor, "tea", lone, null, command(21), { beforeWrite: refuse })).repeated, true);
+      const loneOccurrence = occurrenceIdFor("lone", day(40));
+      const move = { kind: "RESCHEDULE", occurrenceId: loneOccurrence, localDate: day(41), localStartTime: "15:00" } as const;
+      await assert.rejects(() => store.saveOccurrenceOverride(actor, "tea", "lone", move, null, command(22), { beforeWrite: refuse }), /refused by the caller/);
+      assert.equal((await pool.query("SELECT 1 FROM schedule_occurrence_overrides WHERE provider_id='provider-a' AND rule_id='lone'")).rowCount, 0);
+      assert.equal((await store.saveOccurrenceOverride(actor, "tea", "lone", move, null, command(23))).repeated, false);
+      assert.equal((await store.saveOccurrenceOverride(actor, "tea", "lone", move, null, command(23), { beforeWrite: refuse })).repeated, true);
     } finally {
       await db.dispose();
     }

@@ -45,6 +45,21 @@ describe("HostCalendarAddSheet (#866)", () => {
     expect(render({ startDate: "2026-11-28" })).toMatch(/name="localStartTime"[^>]*value="20:30"/);
   });
 
+  it("starts each experience from its own usual time, and from the day the sheet was opened (a second experience does not inherit the first one's moved time)", () => {
+    const tea = { ...rule, id: "tea-rule", experienceId: "tea", localStartTime: "14:00", durationMinutes: 90, bookingCutoffMinutes: 60 } as unknown as HostCalendarData["rules"][number];
+    const two: HostCalendarData = { ...data(), experiences: [{ id: "dinner", title: "合成の料理体験" }, { id: "tea", title: "合成の茶会" }], rules: [rule, tea] };
+    // Tomorrow: nothing is past, so each shows its own usual time (the first experience's 10:00 is not carried over).
+    expect(render({ startDate: "2026-12-03", initialProduct: "dinner" }, two)).toMatch(/name="localStartTime"[^>]*value="10:00"/);
+    const tomorrowTea = render({ startDate: "2026-12-03", initialProduct: "tea" }, two);
+    expect(tomorrowTea).toMatch(/name="localStartTime"[^>]*value="14:00"/);
+    expect(tomorrowTea).not.toContain("次の日時にしました");
+    // Tonight each has its own deadline (2h and 1h before) and so its own next start, and says it moved.
+    expect(render({ initialProduct: "dinner" }, two)).toMatch(/name="localStartTime"[^>]*value="20:30"/);
+    const tonightTea = render({ initialProduct: "tea" }, two);
+    expect(tonightTea).toMatch(/name="localStartTime"[^>]*value="19:30"/);
+    expect(tonightTea).toContain("次の日時にしました");
+  });
+
   it("goes past an open occurrence of the same experience, and tells a Google event is there without stopping the add", () => {
     const html = render({ startDate: "2026-12-03", startTime: "18:00" }, data([occurrence("2026-12-03", "18:00", 120)]));
     expect(html).toMatch(/name="localStartTime"[^>]*value="20:00"/);
