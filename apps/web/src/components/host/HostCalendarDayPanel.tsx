@@ -132,8 +132,8 @@ export function HostOccurrenceDetail({
         {hasCounts ? <HostRow title="予約" trailing={seatsText(item, hasCounts)} meta={held > 0 ? `手続き中 ${held}人` : undefined} href={bookingsHref} /> : null}
         <HostRow title="日時" trailing={item.localStartTime} meta={!canReschedule && hasBookings ? "予約があるため変更できません" : undefined}
           onClick={canReschedule && !disabled ? () => openPane("date") : undefined} />
-        {occurrenceRule ? <HostRow title="繰り返し" trailing={repeatLabel(occurrenceRule)} onClick={() => openPane("repeat")} /> : null}
-        {channel ? <HostRow title="掲載先" trailing={<StatusPill status={channel} />} onClick={() => openPane("channels")} /> : null}
+        {occurrenceRule ? <HostRow title="繰り返し" trailing={repeatLabel(occurrenceRule)} onClick={blocked ? undefined : () => openPane("repeat")} /> : null}
+        {channel ? <HostRow title="掲載先" trailing={<StatusPill status={channel} />} onClick={blocked ? undefined : () => openPane("channels")} /> : null}
       </div>
     </> : null}
     {pane === "date" ? <form onSubmit={submitTime} className="grid min-w-0 gap-2">
@@ -156,7 +156,7 @@ export function HostOccurrenceDetail({
     {pane === "channels" ? <HostCalendarChannelDetails state={channelState} occurrenceId={item.id} /> : null}
     <div hidden={pane !== "occurrence" && pane !== "airbnb"}>
       <HostAirbnbGoogleSetup key={`${providerId}:${item.experienceId}:${item.id}`} providerId={providerId} productId={item.experienceId} occurrenceId={item.id}
-        canManage={data.scope === "MEMBER" && data.google.canManage} onBusyChange={onAirbnbBusy} panelOpen={pane === "airbnb"}
+        canManage={data.scope === "MEMBER" && data.google.canManage} onBusyChange={onAirbnbBusy} panelOpen={pane === "airbnb"} locked={blocked}
         onPanelOpen={() => openPane("airbnb")} />
     </div>
     {!canEdit && pane === "occurrence" ? <p className="text-body text-muted">このカレンダーは変更できません</p> : null}

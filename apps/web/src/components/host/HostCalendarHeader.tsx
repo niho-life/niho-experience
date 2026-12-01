@@ -87,7 +87,7 @@ const PAGER_LABELS = { month: ["前の月", "次の月"], week: ["前の週", "�
 
 /**
  * ホストのカレンダーの頭（#839、host-airy-v1）: 「12月」（押すと月から日を選ぶ）・前後・今日、月/週/日（HostSegmented）、絞り込み・Google・開催日を追加。
- * 保存中・結果不明（navLocked）の間は、日付・表示・絞り込みを動かさない。
+ * 保存中・結果不明（navLocked）の間は、日付・表示・絞り込みを動かさず、Google の入口も押せない（押すと「同じ内容で再送」が消えるため）。
  */
 function AiryCalendarHeader({ title, apiPath, providerId, data, view, days, day, today, selectedProducts, google, canAdd, navLocked, onFilter, onView, onMove, onDate, onGoogle, onAdd }: HeaderProps) {
   const [popover, setPopover] = useState<{ kind: "month" | "filter"; anchor: HTMLElement } | null>(null);
@@ -117,7 +117,7 @@ function AiryCalendarHeader({ title, apiPath, providerId, data, view, days, day,
         <HostIcon name="settings" />
         {selectedProducts !== null ? <span aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full bg-moss ring-2 ring-canvas" /> : null}
       </button> : null}
-      {google ? <button type="button" aria-haspopup="dialog" aria-label={`Google カレンダー、${googleCalendarLabel(google)}`} onClick={(event) => onGoogle(event.currentTarget)}
+      {google ? <button type="button" aria-haspopup="dialog" aria-label={`Google カレンダー、${googleCalendarLabel(google)}`} disabled={navLocked} onClick={(event) => onGoogle(event.currentTarget)}
         className={CALENDAR_ICON_BUTTON}>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-5">
           <path d="M10 13.5a4 4 0 0 0 6 .4l4-4a4 4 0 0 0-5.7-5.7l-2 2m1.7 4.3a4 4 0 0 0-6-.4l-4 4a4 4 0 0 0 5.7 5.7l2-2" />

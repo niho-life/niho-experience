@@ -283,6 +283,26 @@ test("a lost acknowledgement releases the dialog and recovers with GET only", as
   expect(posts).toBe(1);
 });
 
+test("while the result of a save is unknown, the Airbnb entrance does not open", async ({ page }) => {
+  await signIn(page); await baseRoutes(page);
+  await page.route("**/host/calendar/google-output/options**", (route) => route.fulfill({ status: 200, json: { connected: true, candidates: [candidate()] } }));
+  let writes = 0;
+  await page.route("**/host/calendar/data**", (route) => {
+    if (route.request().method() !== "POST") return route.fulfill({ status: 200, json: calendarData(true) });
+    writes += 1;
+    return writes === 1 ? route.abort("connectionreset") : route.fulfill({ status: 200, json: { occurrenceId, version: 1 } });
+  });
+  const dialog = await openOccurrence(page);
+  const entrance = dialog.getByRole("button", { name: "Airbnb連携", exact: true });
+  await expect(entrance).toBeEnabled();
+  await dialog.getByRole("switch", { name: "予約受付" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("保存結果を確認できません");
+  await expect(entrance).toBeDisabled();
+  await dialog.getByRole("button", { name: "同じ内容で再送" }).click();
+  await expect(dialog.getByRole("status").filter({ hasText: "受付を休止しました" })).toBeVisible();
+  await expect(entrance).toBeEnabled();
+});
+
 test("reread refreshes versions and retains the selected listing", async ({ page }) => {
   await signIn(page); await baseRoutes(page);
   let current = false;

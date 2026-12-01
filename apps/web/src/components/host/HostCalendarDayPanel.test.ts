@@ -154,4 +154,21 @@ describe("HostCalendarDayPanel (#839)", () => {
     expect(html).toContain("元に戻す");
     expect(render({}, { salesChange: { previous: "OPEN", desired: "CLOSED", undo: true } })).not.toContain("元に戻す");
   });
+
+  it("does not open 繰り返し or 掲載先 while a save runs or its result is unknown (nothing else may start meanwhile)", () => {
+    const rule = { id: "rule", experienceId: "dinner", startsOn: "2026-12-01", endsOn: "2026-12-31", recurrence: { kind: "DAILY" }, version: 1 } as unknown as HostCalendarData["rules"][number];
+    const item = occurrence(18);
+    const withRule = { items: [item], selected: item, data: calendar({ occurrences: [item], rules: [rule] }) };
+    const channels = { kind: "ready" as const, channels: [{ occurrenceId: "occ-18", site: "Synthetic OTA", desired: "OPEN" as const, label: "SYNCED" as const }] };
+    const pressable = (html: string, word: string) => new RegExp(`<button[^>]*>(?:(?!</button>).)*${word}`).test(html);
+    const free = render(withRule, { channelState: channels });
+    expect(pressable(free, "繰り返し")).toBe(true);
+    expect(pressable(free, "掲載先")).toBe(true);
+    for (const busy of [{ saving: true }, { pending: true }, { anchorsBusy: true }]) {
+      const html = render(withRule, { channelState: channels, ...busy });
+      expect(pressable(html, "繰り返し"), JSON.stringify(busy)).toBe(false);
+      expect(pressable(html, "掲載先"), JSON.stringify(busy)).toBe(false);
+      expect(html).toContain("繰り返し");
+    }
+  });
 });

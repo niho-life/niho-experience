@@ -94,10 +94,12 @@ function errorFor(status: number): UiError {
 }
 
 export function HostAirbnbGoogleSetup({
-  providerId, productId, occurrenceId, canManage, onBusyChange, panelOpen, onPanelOpen,
+  providerId, productId, occurrenceId, canManage, onBusyChange, panelOpen, onPanelOpen, locked = false,
 }: {
   providerId: string; productId: string; occurrenceId: string; canManage: boolean;
   onBusyChange?: (busy: boolean) => void;
+  /** The calendar is saving, or the result of a save is unknown: the entrance does not open (nothing else may start meanwhile). */
+  locked?: boolean;
   panelOpen: boolean;
   onPanelOpen: () => void;
 }) {
@@ -317,8 +319,8 @@ export function HostAirbnbGoogleSetup({
   };
   const airbnbUrl = candidate ? `https://www.airbnb.jp/multicalendar/experiences-and-services/${candidate.localDate}/week` : "";
 
-  if (!panelOpen) return <button type="button" onClick={onPanelOpen} aria-label="Airbnb連携" data-calendar-pane="airbnb"
-    className="flex min-h-[72px] w-full items-center gap-5 border-t border-line py-4 text-left hover:bg-sand/50">
+  if (!panelOpen) return <button type="button" onClick={onPanelOpen} disabled={locked} aria-label="Airbnb連携" data-calendar-pane="airbnb"
+    className="flex min-h-[72px] w-full items-center gap-5 border-t border-line py-4 text-left hover:bg-sand/50 disabled:opacity-55">
     <span className="text-label min-w-0 flex-1">Airbnb連携</span><StatusPill status={{ label, tone }} /><HostIcon name="chevronRight" outline className="size-[18px] shrink-0 text-muted" />
   </button>;
 

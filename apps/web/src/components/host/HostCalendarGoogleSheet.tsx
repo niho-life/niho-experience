@@ -35,7 +35,8 @@ export function HostCalendarGoogleBanner({ google, providerId, disabled, salesSt
   const link = "text-action-sm inline-flex min-h-11 items-center underline underline-offset-4";
   return <HostNotice tone="stop" action={google.canManage ? <span className="flex flex-wrap gap-x-4">
     <button type="button" disabled={disabled} className={`${link} disabled:opacity-50`} onClick={onSync}>いま確認する</button>
-    <a href={withProvider("/host/calendar/google/connect", providerId)} className={link}>つなぎ直す</a>
+    <a href={withProvider("/host/calendar/google/connect", providerId)} className={`${link} aria-disabled:opacity-50`} aria-disabled={disabled || undefined} tabIndex={disabled ? -1 : undefined}
+      onClick={(event) => { if (disabled) event.preventDefault(); }}>つなぎ直す</a>
   </span> : undefined}>Google の予定を確認できません。受付を止めています</HostNotice>;
 }
 

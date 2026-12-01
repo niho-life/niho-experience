@@ -249,14 +249,16 @@ export function HostCalendarWorkspace({
     if (focusDate && view && rangeKey(viewRange(view, focusDate)) !== activeKey) return;
     refresh();
   };
-  const reread = () => { setMutationError(null); refresh(); };
+  // Nothing may clear the message of a save whose result is unknown (it carries 「同じ内容で再送」): every entrance that did is stopped while one runs.
+  const reread = () => { if (savingRef.current || pendingCommand !== null) return; setMutationError(null); refresh(); };
   const editable = dataFresh && Boolean(data?.canEdit && !data.preview);
   const blocked = saving || pendingCommand !== null;
-  const canAdd = !blocked && editable && Boolean(data?.experiences.length);
+  const canAdd = !locked && editable && Boolean(data?.experiences.length);
   const google = !draftPreparation && data?.scope === "MEMBER" ? data.google : null;
 
   const mutate = async (body?: Record<string, unknown>, focusDate?: string, sales?: SalesChange & { id: string }) => {
-    if (savingRef.current || (!pendingCommand && (!body || !editable))) return;
+    // While a result is unknown only its own resend (no body) goes on: another action must not be sent in its place.
+    if (savingRef.current || (pendingCommand ? body !== undefined : !body || !editable)) return;
     const retrying = pendingCommand !== null;
     const command = pendingCommand ?? { request: { providerId, ...body, commandId: crypto.randomUUID() }, focusDate, sales };
     setPendingCommand(command);
@@ -307,7 +309,7 @@ export function HostCalendarWorkspace({
   };
 
   const mutateGoogle = async (action: "sync" | "disconnect"): Promise<boolean> => {
-    if (savingRef.current || !dataFresh || !google?.canManage) return false;
+    if (savingRef.current || pendingCommand !== null || !dataFresh || !google?.canManage) return false;
     savingRef.current = true;
     setSaving(true);
     setMutationError(null);
@@ -335,6 +337,7 @@ export function HostCalendarWorkspace({
     setDialog({ kind: "add", day, time, trigger });
   };
   const openLegacyOccurrence = (item: Occurrence, anchor: HTMLElement) => {
+    if (isLocked()) return;
     setMutationError(null);
     setSalesChange(null);
     setDialog({ kind: "occurrence", item, anchor });
@@ -389,7 +392,7 @@ export function HostCalendarWorkspace({
       <HostCalendarHeader airy={airy} title={draftPreparation ? "代理登録の開催枠" : "カレンダー"} apiPath={apiPath} providerId={providerId}
         data={data} view={view} days={days} day={selectedDate} today={today} google={google} canAdd={canAdd} navLocked={airy && locked}
         selectedProducts={selectedProducts} onFilter={(products) => { if (!isLocked()) setSelectedProducts(products); }} onView={changeView} onMove={move} onDate={chooseDate}
-        onGoogle={(anchor) => { setMutationError(null); setDialog({ kind: "google", anchor }); }}
+        onGoogle={(anchor) => { if (isLocked()) return; setMutationError(null); setDialog({ kind: "google", anchor }); }}
         onAdd={(anchor) => openAdd(selectedDate, anchor)} />
       {draftPreparation ? <div className="shrink-0 px-2 py-2 md:px-5">
         <p className="rounded-xl bg-sand px-3 py-2 text-body text-muted">非公開下書きの開催枠と定員を準備します。公開・停止・既存枠の販売操作はOWNER本人の通常画面で行います。</p>

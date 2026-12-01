@@ -984,10 +984,11 @@ test("while a save runs, nothing moves to another day, occurrence, period or vie
   expect(writes).toHaveLength(1);
 });
 
-test("while the result of a save is unknown, nothing moves either, until the same command is sent again", async ({ page }) => {
+test("while the result of a save is unknown, nothing moves or opens either (Google, add, filter included), until the same command is sent again", async ({ page }) => {
   await signIn(page);
   const [mon, tue] = [weekDay(0), weekDay(1)] as [string, string];
   const writes: Record<string, unknown>[] = [];
+  const experiences = [{ id: "sample-experience", title: "合成の料理体験" }, { id: "second", title: "合成の茶会体験" }];
   await stubCalendar(page, async (route) => {
     if (route.request().method() === "POST") {
       writes.push(route.request().postDataJSON());
@@ -995,25 +996,39 @@ test("while the result of a save is unknown, nothing moves either, until the sam
       else await route.fulfill({ status: 200, json: { occurrenceId: occurrenceOn(mon, 18).id, version: 1 } });
       return;
     }
-    await route.fulfill({ status: 200, json: calendarWith([occurrenceOn(mon, 18), occurrenceOn(tue, 18)]) });
+    await route.fulfill({ status: 200, json: calendarWith([occurrenceOn(mon, 18), occurrenceOn(tue, 18)], { experiences, google: { connected: true, canManage: true, blockingEnabled: false, syncStatus: "FRESH" } }) });
   });
   await page.goto("/host/calendar");
   await openDay(page, mon);
   await detailOf(page).getByRole("switch", { name: "予約受付" }).click();
-  await expect(detailOf(page).getByRole("alert")).toContainText("保存結果を確認できません");
+  const unknown = detailOf(page).getByRole("alert").filter({ hasText: "保存結果を確認できません" });
+  await expect(unknown).toBeVisible();
   await expect(page.getByText("同じ内容で再送するまで、ほかの日や回へは移れません。")).toBeVisible();
+  // Every entrance that used to clear this message is stopped, so 「同じ内容で再送」 stays where it is.
+  await expect(page.getByRole("button", { name: /^Google カレンダー、/ })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "開催日を追加", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "絞り込み", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "次の月", exact: true })).toBeDisabled();
   if (isPhone(page)) {
     await expect(page.getByRole("dialog").getByRole("button", { name: "閉じる" })).toBeDisabled();
   } else {
-    // The cell says it is disabled (aria-disabled), so a real press is forced through: it must still change nothing.
+    await page.getByRole("button", { name: /^Google カレンダー、/ }).click({ force: true });
+    await page.getByRole("button", { name: "開催日を追加", exact: true }).click({ force: true });
     await monthCell(page, tue).click({ force: true });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(detailOf(page).getByRole("heading", { name: dayName(mon) })).toBeVisible();
     await expect(page.getByRole("button", { name: "次の月" })).toBeDisabled();
+    // The rows inside the detail do not open either; the unsent change is still the only thing that can happen.
+    await expect(detailOf(page).getByRole("button", { name: /^繰り返し/ })).toHaveCount(0);
   }
+  await expect(unknown).toBeVisible();
+  await expect(detailOf(page).getByRole("button", { name: "同じ内容で再送" })).toBeEnabled();
   await detailOf(page).getByRole("button", { name: "同じ内容で再送" }).click();
   await expect(detailOf(page).getByRole("status").filter({ hasText: "受付を休止しました" })).toBeVisible();
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
+  await expect(page.getByRole("button", { name: /^Google カレンダー、/ })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "絞り込み", exact: true })).toBeEnabled();
   if (isPhone(page)) await page.getByRole("dialog").getByRole("button", { name: "閉じる" }).click();
   await monthCell(page, tue).click();
   // A wide screen shows the day in its column; a phone, under the dots, in the list of the day.
