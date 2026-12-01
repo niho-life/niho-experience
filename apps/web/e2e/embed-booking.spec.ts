@@ -107,7 +107,7 @@ async function messagesOf(page: Page): Promise<unknown[]> {
 
 test("a paid booking holds the seats in the frame and pays on Stripe in the top window", async ({ page }) => {
   const { widget, checkouts } = await fillDetails(page, "INSTANT", STRIPE);
-  await widget.getByLabel("Price and payment").getByRole("button", { name: "Continue to secure checkout" }).click();
+  await widget.getByRole("button", { name: "Continue to secure checkout" }).click();
 
   const pay = widget.getByRole("link", { name: "Pay securely on Stripe" });
   await expect(pay).toHaveAttribute("href", STRIPE);
@@ -150,7 +150,7 @@ test("a booking request ends inside the frame without leaving the host's page", 
 
 test("a date that filled up brings the traveler back to the calendar, with the reason on top", async ({ page }) => {
   const { widget, checkouts } = await fillDetails(page, "INSTANT", STRIPE, { refuseWith: "FULL" });
-  await widget.getByLabel("Price and payment").getByRole("button", { name: "Continue to secure checkout" }).click();
+  await widget.getByRole("button", { name: "Continue to secure checkout" }).click();
   const alert = widget.getByRole("alert");
   await expect(alert).toHaveText("That date is full. You haven’t been charged. Please choose another date.");
   await expect(widget.locator('[aria-current="step"]')).toHaveText("1 Date");
@@ -196,7 +196,7 @@ test("every offer's dates are in the one calendar, and the date chooses the offe
   await widget.getByLabel("Full name").fill(NAME);
   await widget.getByLabel("Email").fill(EMAIL);
   await widget.getByRole("checkbox").check();
-  await widget.getByLabel("Price and payment").getByRole("button", { name: "Continue to secure checkout" }).click();
+  await widget.getByRole("button", { name: "Continue to secure checkout" }).click();
   await expect(widget.getByRole("link", { name: "Pay securely on Stripe" })).toBeVisible();
   expect(checkouts).toHaveLength(1);
   expect(checkouts[0]).toMatchObject({ offerId: "synthetic-offer", occurrenceDate: "2026-12-05", adultCount: 2, expectedTotalYen: 10000 });
@@ -209,7 +209,7 @@ test("a start that filled up is read again, so its day chooses the start that is
   await widget.getByLabel("Full name").fill(NAME);
   await widget.getByLabel("Email").fill(EMAIL);
   await widget.getByRole("checkbox").check();
-  await widget.getByLabel("Price and payment").getByRole("button", { name: "Continue to secure checkout" }).click();
+  await widget.getByRole("button", { name: "Continue to secure checkout" }).click();
   // What happened, what became of the money, what to do next (#884): that date is full (the refusal says no places are left).
   await expect(widget.getByRole("alert")).toHaveText("That date is full. You haven’t been charged. Please choose another date.");
   await expect(widget.locator('[aria-current="step"]')).toHaveText("1 Date");
@@ -238,7 +238,7 @@ test("a start that is full stays in the list of its day and cannot be chosen", a
   await widget.getByLabel("Full name").fill(NAME);
   await widget.getByLabel("Email").fill(EMAIL);
   await widget.getByRole("checkbox").check();
-  await widget.getByLabel("Price and payment").getByRole("button", { name: "Continue to secure checkout" }).click();
+  await widget.getByRole("button", { name: "Continue to secure checkout" }).click();
   await expect.poll(() => checkouts.length).toBe(1);
   expect(checkouts[0]).toMatchObject({ offerId: "synthetic-offer", occurrenceDate: "2027-01-09", expectedTotalYen: 5000 });
 });
