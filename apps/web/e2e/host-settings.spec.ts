@@ -206,7 +206,7 @@ test("the studio connects Google Calendar in settings, sets it up and disconnect
   const disconnect = calendar.getByRole("button", { name: "接続を切る" });
   const dialog = page.getByRole("dialog", { name: "Google カレンダーの接続を切りますか？" });
   await disconnect.click();
-  await expect(dialog).toContainText("切っても予約は消えません。書き込んだ予定は残ります。予定がある時間の判定は止まります。");
+  await expect(dialog).toContainText("予約は消えません。書き込んだ予定は残ります。Google に予定がある時間にも、予約が入るようになります。");
   await expect(dialog.getByRole("button", { name: "やめる" })).toBeFocused();
   await dialog.getByRole("button", { name: "やめる" }).click();
   await expect(dialog).toHaveCount(0);
@@ -227,7 +227,7 @@ test("a calendar whose access was taken away in Google says so in 設定, until 
   await page.goto("/host/settings?section=calendar#settings-calendar");
   const calendar = calendarPanel(page);
   await expect(calendar).toContainText("接続が切れました");
-  await expect(calendar).toContainText("Google カレンダーの権限が取り消されたため、予定の確認と書き込みを止めています");
+  await expect(calendar).toContainText("Google との接続が切れました。新しい予約を止めています。いまの予約はそのままです。もう一度つなぐと、Google の予定を確かめて受付を再開します");
   await expect(calendar.getByRole("switch")).toHaveCount(0);
   await expect(calendar.getByRole("button", { name: "接続を切る" })).toHaveCount(0);
   await calendar.getByRole("button", { name: "もう一度つなぐ" }).click();

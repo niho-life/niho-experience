@@ -279,8 +279,8 @@ function figure(node: JSONContent): string {
   const assetId = node.attrs?.assetId;
   const alt = node.attrs?.alt;
   if (assetId === null && typeof node.attrs?.originalMarkdown === "string") return node.attrs.originalMarkdown;
-  if (typeof assetId !== "string" || !GUIDE_ASSET_UUID_V4.test(assetId) || typeof alt !== "string" || !alt.trim()) throw new UnsupportedWriteContentError("本文写真のassetまたは英語altが不正です。");
-  if (alt.trim().length > 300) throw new UnsupportedWriteContentError("本文写真の英語altは300文字以内にしてください。");
+  if (typeof assetId !== "string" || !GUIDE_ASSET_UUID_V4.test(assetId) || typeof alt !== "string" || !alt.trim()) throw new UnsupportedWriteContentError("本文の写真の説明文が空か、写真の情報が正しくありません。");
+  if (alt.trim().length > 300) throw new UnsupportedWriteContentError("本文の写真の説明文は300文字以内にしてください。");
   return `![${escapeText(alt.trim())}](${GUIDE_ASSET_URI_PREFIX}${assetId})`;
 }
 

@@ -36,7 +36,7 @@ describe("the Google Calendar's states", () => {
     expect(googleCalendarView(CONNECTED.google)).toEqual({ status: { label: "接続中", tone: "ok" }, text: "host@example.com", connect: null, settings: true });
     expect(googleCalendarView({ ...CONNECTED.google, status: "revoked" })).toEqual({
       status: { label: "接続が切れました", tone: "wait" },
-      text: "Google カレンダーの権限が取り消されたため、予定の確認と書き込みを止めています",
+      text: "Google との接続が切れました。新しい予約を止めています。いまの予約はそのままです。もう一度つなぐと、Google の予定を確かめて受付を再開します",
       connect: "もう一度つなぐ",
       settings: false,
     });
@@ -154,7 +154,7 @@ describe("homeCalendarPrompt", () => {
     expect(homeCalendarPrompt(NOT_CONNECTED.google)).toEqual({ title: "Google カレンダーをつなぐ", text: "予定がある時間は予約を受け付けません", action: "つなぐ" });
     expect(homeCalendarPrompt({ ...CONNECTED.google, status: "revoked" })).toEqual({
       title: "Google カレンダーの接続が切れました",
-      text: "もう一度つなぐまで、予定の確認と書き込みを止めています",
+      text: "新しい予約を止めています。いまの予約はそのままです。もう一度つなぐと、Google の予定を確かめて受付を再開します",
       action: "もう一度つなぐ",
     });
     expect(homeCalendarPrompt(CONNECTED.google)).toBeNull();
@@ -170,7 +170,7 @@ describe("the calendar in http mode (#109)", () => {
 
   it("says what a connection does in the Google row (no Google account is kept to show)", () => {
     expect(liveGoogleText(GOOGLE_NOT_CONNECTED)).toBe("つなぐと、予定がある時間は予約を受け付けません");
-    expect(liveGoogleText({ ...GOOGLE_NOT_CONNECTED, status: "revoked" })).toBe("Google カレンダーの権限が取り消されたため、予定の確認と書き込みを止めています");
+    expect(liveGoogleText({ ...GOOGLE_NOT_CONNECTED, status: "revoked" })).toBe("Google との接続が切れました。新しい予約を止めています。いまの予約はそのままです。もう一度つなぐと、Google の予定を確かめて受付を再開します");
     expect(liveGoogleText(connected)).toBe("予定がある時間は予約を受け付けません");
     expect(liveGoogleText({ ...connected, blockBusy: false })).toBe("予定がある時間も予約を受け付けます");
   });

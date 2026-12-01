@@ -294,8 +294,8 @@ test("each article card says its state in words, with the date, category and (on
   await expect(card(/A slow Kamakura morning/)).toContainText("下書き");
   await expect(card(/A slow Kamakura morning/)).toContainText("暮らし");
   await expect(card(/Published neighborhood story/)).toContainText("公開中");
-  await expect(card(/Published neighborhood story/)).not.toContainText("公開していない変更あり");
-  await expect(card(/Published story with unpublished edits/)).toContainText("公開中 ・ 公開していない変更あり ・ 11月27日に更新");
+  await expect(card(/Published neighborhood story/)).not.toContainText("まだ公開していない変更があります");
+  await expect(card(/Published story with unpublished edits/)).toContainText("公開中・まだ公開していない変更があります ・ 11月27日に更新");
   await expect(card(/Stopped neighborhood story/)).toContainText("停止中");
   await expect(card(/Stopped by operations/)).toContainText("運営により停止");
   await expect(card("無題の記事")).toContainText("下書き");
@@ -435,7 +435,7 @@ test("login entry → idempotent create retry → latest save → private previe
   await expect(publicPage).toHaveTitle("Public guide");
 
   await body.click(); await page.keyboard.press("End"); await page.keyboard.type(" Unpublished edit.");
-  await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("公開中・未公開の変更あり");
+  await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("公開中・まだ公開していない変更があります");
   await page.getByLabel("記事のその他の操作", { exact: true }).click();
   await page.getByRole("button", { name: "公開を停止", exact: true }).click();
   // ブラウザの確認ではなく、ページの確認。既定のフォーカスは「やめる」。ボタンは結果の言葉（#870）
@@ -565,6 +565,34 @@ test("cover rights revocation waits for the saved revision and completes", async
   await expect(page.getByRole("button", { name: "掲載権利を取り消す" })).toHaveCount(0);
   await expect.poll(() => api.guide.content.markdown.includes(`niho-guide-asset:${COVER_ID}`)).toBe(false);
   await expect(page.locator(`.write-figure[data-asset-id="${COVER_ID}"]`)).toHaveCount(0);
+});
+
+test("「…」のメニューは、ほかの所を押す・Esc・項目を押す、のどれでも閉じる（#922）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor");
+  await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit-published/${ID}`);
+  const more = page.getByLabel("記事のその他の操作", { exact: true });
+  const stop = page.getByRole("button", { name: "公開を停止", exact: true });
+  await expect(stop).toBeHidden();
+
+  await more.click();
+  await expect(stop).toBeVisible();
+  // ほかの所を押す
+  await page.locator(".write-public-bar").click({ position: { x: 4, y: 4 } });
+  await expect(stop).toBeHidden();
+
+  // Esc：閉じて、フォーカスは「…」へ戻る
+  await more.click();
+  await expect(stop).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(stop).toBeHidden();
+  await expect(more).toBeFocused();
+
+  // 項目を押す：メニューは閉じて、確認が出る
+  await more.click();
+  await stop.click();
+  await expect(page.getByRole("dialog", { name: "公開を停止しますか？" })).toBeVisible();
+  await expect(stop).toBeHidden();
 });
 
 test("公開中で変更が無ければ公開設定は静かで、公開前チェックは済んだら1行に畳まれ、足りなくなれば開く（#870）", async ({ page }, testInfo) => {
