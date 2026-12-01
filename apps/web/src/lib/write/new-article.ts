@@ -1,6 +1,6 @@
 import { writeApi, WriteApiError, type GuideResponse } from "./api";
 import type { WriteDraft, WriteGuide } from "./client-types";
-import { createSlugFallback, slugFromTitle } from "./document";
+import { createSlugFallback } from "./document";
 import type { WriteLanguage } from "./language";
 
 /*
@@ -18,7 +18,8 @@ export function newArticleId(): string {
 
 /**
  * まだ作っていない、空の記事。`revision: 0` が「保存されていない」印（保存済みの記事は 1 以上）。
- * URL は、題が決まる前に作るので、題からは作れない。ID から作る作成用の語（`draft-日付-乱数`）で、公開前に「記事URL」で直せる。
+ * URL は、題が決まる前に作るので、題からは作れない。ID から作る仮の語（`日付-乱数`）にして、書き手が直していなければ、最初の公開のときに
+ * 題から付け直す（`guide-slug.ts`）。
  */
 export function blankGuide(input: {
   readonly id: string;
@@ -30,7 +31,7 @@ export function blankGuide(input: {
   const stamp = input.now.toISOString();
   return {
     id: input.id,
-    slug: slugFromTitle("", createSlugFallback(input.id, input.now)),
+    slug: createSlugFallback(input.id, input.now),
     subject: input.subject,
     title: "",
     description: "",

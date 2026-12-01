@@ -37,7 +37,7 @@ function initialGuide(): SyntheticGuide {
   };
 }
 
-async function mockWriterApi(page: Page, withCover = false, withUnavailableLink = false) {
+async function mockWriterApi(page: Page, withCover = false, withUnavailableLink = false, takenSlugs: readonly string[] = []) {
   let guide: SyntheticGuide = withCover ? {
     ...initialGuide(),
     content: { ...initialGuide().content, markdown: `${initialGuide().content.markdown}\n\n![A table at NIHO](niho-guide-asset:${COVER_ID})` },
@@ -92,6 +92,11 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
       const body = request.postDataJSON() as Record<string, unknown> & { expectedRevision: number; content: SyntheticGuide["content"] };
       const { expectedRevision, ...draft } = body;
       expect(expectedRevision).toBe(guide.revision);
+      // 別の記事がもう使っている URL（#927）：理由の語つきの 409
+      if (typeof draft.slug === "string" && draft.slug !== guide.slug && takenSlugs.includes(draft.slug)) {
+        events.push(`slug-taken:${draft.slug}`);
+        await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "conflict", reason: "GUIDE_SLUG_TAKEN" }) }); return;
+      }
       if (guide.status !== "DRAFT" && draft.slug !== guide.slug) {
         events.push("slug-rejected");
         await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "conflict" }) }); return;
@@ -386,11 +391,7 @@ test("a blank writing screen creates its draft only on the first input, once, an
   test.skip(testInfo.project.name !== "write-desktop", "desktop flow");
   const api = await mockWriterApi(page);
   // 画面を開くたびに別の ID。ここでは、1つ目の ID を固定して、作った記事を編集の画面で読めるようにする。
-  await page.addInitScript((id) => {
-    const original = crypto.randomUUID.bind(crypto);
-    let first = true;
-    crypto.randomUUID = () => { if (first) { first = false; return id as ReturnType<typeof original>; } return original(); };
-  }, ID);
+  await page.addInitScript((id) => { crypto.randomUUID = () => id as ReturnType<typeof crypto.randomUUID>; }, ID);
   await page.goto("/write/write-e2e-fixture");
   await page.getByRole("link", { name: "NIHOでログインして記事を書く" }).click();
   await expect(page).toHaveURL(/\/write\/write-e2e-fixture\/new$/);
@@ -475,6 +476,90 @@ test("opening, re-opening, going back and reloading the blank screen leave no dr
   await expect(trigger).toBeVisible();
 });
 
+test("publishing a new article: its URL follows its title; a URL the writer fixed is kept; a taken URL gets a short word; a Japanese title keeps the plain date-and-random URL (#927)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop flow");
+  const api = await mockWriterApi(page, false, false, ["a-slow-kamakura-morning"]);
+  await page.addInitScript((id) => { crypto.randomUUID = () => id as ReturnType<typeof crypto.randomUUID>; }, ID);
+  const fillRequirements = async (heading: string) => {
+    await page.getByLabel("カテゴリ").selectOption("local-life");
+    await page.getByText("著者", { exact: true }).click();
+    await page.getByLabel("名前").fill("Sample Writer");
+    await page.getByLabel("肩書き").fill("Local host");
+    await page.getByLabel("紹介", { exact: true }).fill("Writes about Kamakura.");
+    await page.locator(".write-prosemirror").click();
+    await page.getByRole("button", { name: "見出し", exact: true }).click();
+    await page.keyboard.type(heading);
+    await page.keyboard.press("Enter");
+    await page.keyboard.type(heading === "Start with the market" ? "Walk slowly and greet the neighbors." : "ゆっくり歩いて、あいさつをします。");
+  };
+  await page.goto("/write/write-e2e-fixture/new-en");
+  const title = page.getByLabel("タイトル", { exact: true });
+  await title.fill("A slow Kamakura morning");
+  await expect(page.getByRole("alert").filter({ hasText: "通信できず保存できませんでした" })).toBeVisible();
+  await page.getByRole("button", { name: "今すぐ再試行" }).click();
+  await expect(page).toHaveURL(new RegExp(`/write/write-e2e-fixture/edit/${ID}\\?experience=tea-walk$`));
+  // 作ったときの仮の URL は、日付と乱数だけ（draft- は付けない）
+  expect(api.createBodies[1]).toMatchObject({ slug: expect.stringMatching(/^\d{8}-000000000000$/) });
+  await expect(page.getByLabel("記事URL")).toHaveValue(/^\d{8}-000000000000$/);
+  await fillRequirements("Start with the market");
+  await expect(page.getByText(/保存済み/)).toBeVisible();
+
+  // 公開を押すと、仮の URL が題から付け直される。使われていた URL には、短い語が付く。
+  await page.getByRole("button", { name: "公開する" }).click();
+  const dialog = page.getByRole("dialog", { name: "記事を公開" });
+  await expect(page.getByLabel("記事URL")).toHaveValue("a-slow-kamakura-morning-00000");
+  expect(api.events).toContain("slug-taken:a-slow-kamakura-morning");
+  expect(api.guide.slug).toBe("a-slow-kamakura-morning-00000");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "公開する" }).click();
+  await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("公開中");
+  await expect(page.getByLabel("記事URL")).toHaveValue("a-slow-kamakura-morning-00000");
+  expect(api.guide.slug).toBe("a-slow-kamakura-morning-00000");
+});
+
+test("a URL the writer fixed is never changed at publication; a Japanese title keeps the plain date-and-random URL (#927)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop flow");
+  const api = await mockWriterApi(page);
+  await page.addInitScript((id) => { crypto.randomUUID = () => id as ReturnType<typeof crypto.randomUUID>; }, ID);
+  await page.goto("/write/write-e2e-fixture/new");
+  const title = page.getByLabel("タイトル", { exact: true });
+  await title.fill("雨の日の鎌倉");
+  await expect(page.getByRole("alert").filter({ hasText: "通信できず保存できませんでした" })).toBeVisible();
+  await page.getByRole("button", { name: "今すぐ再試行" }).click();
+  await expect(page).toHaveURL(new RegExp(`/write/write-e2e-fixture/edit/${ID}\\?experience=tea-walk$`));
+  const generated = await page.getByLabel("記事URL").inputValue();
+  await page.getByLabel("カテゴリ").selectOption("local-life");
+  await page.getByText("著者", { exact: true }).click();
+  await page.getByLabel("名前").fill("書き手");
+  await page.getByLabel("肩書き").fill("ホスト");
+  await page.getByLabel("紹介", { exact: true }).fill("鎌倉のことを書きます。");
+  await page.locator(".write-prosemirror").click();
+  await page.getByRole("button", { name: "見出し", exact: true }).click();
+  await page.keyboard.type("屋根の下で");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("雨の日は、手を動かす体験がいいです。");
+  await expect(page.getByText(/保存済み/)).toBeVisible();
+
+  // 日本語の題：題から作れない。`draft-` の無い 日付-乱数のまま（付け直さない）。
+  await page.getByRole("button", { name: "公開する" }).click();
+  const dialog = page.getByRole("dialog", { name: "記事を公開" });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByLabel("記事URL")).toHaveValue(generated);
+  expect(api.guide.slug).toBe(generated);
+  expect(generated).not.toContain("draft");
+  expect(api.events.filter((event) => event.startsWith("slug-taken"))).toHaveLength(0);
+
+  // 書き手が「記事URL」を自分で直したら、英語の題に替えても、公開で変えない
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await page.getByLabel("記事URL").fill("rainy-kamakura-days");
+  await title.fill("A rainy day in Kamakura");
+  await expect(page.getByText(/保存済み/)).toBeVisible();
+  await page.getByRole("button", { name: "公開する" }).click();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByLabel("記事URL")).toHaveValue("rainy-kamakura-days");
+  expect(api.guide.slug).toBe("rainy-kamakura-days");
+});
+
 test("a published article keeps its language: no switch, only the language name (#927)", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop flow");
   await mockWriterApi(page);
@@ -508,6 +593,8 @@ test("login entry → latest save → private preview → publish → public gui
   expect(api.events.indexOf("preview")).toBeGreaterThan(api.events.findIndex((event) => event.startsWith("save:")));
 
   await page.getByRole("button", { name: "公開する" }).click();
+  // 書き手が決めた URL は、付け直さない（#927）
+  await expect(page.getByLabel("記事URL")).toHaveValue("slow-kamakura-morning");
   await page.getByRole("dialog", { name: "記事を公開" }).getByRole("button", { name: "公開する" }).click();
   await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("公開中");
   await expect(page.getByRole("heading", { name: "記事の設定" })).toBeVisible();

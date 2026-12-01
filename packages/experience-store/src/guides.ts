@@ -792,6 +792,13 @@ function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "23505";
 }
 
+/** The unique violation is on the address (`guide_articles.slug`, or a code-backed article reserving it), not on another constraint. */
+function isGuideSlugViolation(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { constraint, message } = error as { constraint?: unknown; message?: unknown };
+  return constraint === "guide_articles_slug_key" || (typeof message === "string" && message.includes("guide slug is reserved"));
+}
+
 function isGuideCategoryForeignKeyViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null
     && "code" in error && error.code === "23503"
@@ -1288,7 +1295,7 @@ export class GuideRepository {
         return selectOwnedArticle(client, actorId, articleId, this.#office);
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw new StoreConflictError("The global guide slug is already in use.");
+      if (isUniqueViolation(error)) throw new StoreConflictError("The global guide slug is already in use.", isGuideSlugViolation(error) ? { reason: "GUIDE_SLUG_TAKEN" } : undefined);
       if (isGuideCategoryForeignKeyViolation(error)) throw new StoreValidationError("The guide category does not exist.");
       throw error;
     }

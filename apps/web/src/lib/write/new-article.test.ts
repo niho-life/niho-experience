@@ -20,7 +20,7 @@ describe("空の新しい記事（#927）", () => {
     expect(isUnsavedGuide(guide)).toBe(true);
     expect(isUnsavedGuide({ revision: 1 })).toBe(false);
     expect(guide).toMatchObject({ id: ID, title: "", description: "", content: { markdown: "", language: "ja" }, status: "DRAFT", revision: 0, draftProductLinks: [] });
-    expect(guide.slug).toBe("draft-20261202-9a7b3c1d0000");
+    expect(guide.slug).toBe("20261202-9a7b3c1d0000");
     expect(guide.slug).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
     expect(blankGuide({ id: ID, subject: HOST, language: "en", now: NOW }).content.language).toBe("en");
   });

@@ -114,4 +114,30 @@ describe("Japanese guides in the CMS (#154)", { skip: databaseUrl === undefined 
       await db.dispose();
     }
   });
+
+  it("tells an address another guide already has from a save that lost to another screen, by its reason code (#927)", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "guide_slug_taken", { max: 2 });
+    const pool = db.pool;
+    try {
+      await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a',$1,'OWNER',true)", [owner]);
+      const repository = new GuideRepository(pool);
+      const make = (id: string, slug: string) => repository.createArticle(owner, { id, slug, subject: { kind: "PROVIDER", providerId: "provider-a" }, title: "", content: { language: "en", markdown: "" } });
+      const first = await make("first-guide", "a-slow-kamakura-morning");
+      const second = await make("second-guide", "20261202-9a7b3c1d0000");
+      const draft = (slug: string) => ({ slug, title: "A slow Kamakura morning", description: "", content: { language: "en" as const, markdown: "" } });
+
+      // The title-made address is taken: its own reason, and nothing changes.
+      await assert.rejects(() => repository.saveDraft(owner, second.id, draft(first.slug), second.revision), (error: unknown) => error instanceof StoreConflictError && error.detail?.reason === "GUIDE_SLUG_TAKEN");
+      assert.equal((await repository.getArticle(owner, second.id)).slug, "20261202-9a7b3c1d0000");
+      assert.equal((await repository.getArticle(owner, second.id)).revision, second.revision);
+
+      // Another address (the short word added) goes through; a stale revision stays a plain conflict with no reason.
+      const saved = await repository.saveDraft(owner, second.id, draft(`${first.slug}-9a7b3`), second.revision);
+      assert.equal(saved.slug, "a-slow-kamakura-morning-9a7b3");
+      await assert.rejects(() => repository.saveDraft(owner, second.id, draft("another-address"), second.revision), (error: unknown) => error instanceof StoreConflictError && error.detail === undefined);
+    } finally {
+      await db.dispose();
+    }
+  });
 });

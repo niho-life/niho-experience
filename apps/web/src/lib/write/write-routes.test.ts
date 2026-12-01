@@ -158,7 +158,7 @@ describe("/write API authority and optimistic writes", () => {
     expect(state.repository.saveDraft).toHaveBeenCalledWith("niho-user-a", ID, expect.objectContaining({ content: { markdown: "table stays verbatim", language: "en" } }), 4);
   });
 
-  it("answers a language change after the first publication with the store's reason code, and keeps the revision conflict a plain conflict (#927)", async () => {
+  it("answers a language change after the first publication, and an address another guide already has, with the store's reason code, and keeps the revision conflict a plain conflict (#927)", async () => {
     owner();
     const locked = new StoreConflictError("A guide language cannot change after its first publication.", { reason: "GUIDE_LANGUAGE_LOCKED" });
     state.repository.saveDraft.mockRejectedValueOnce(locked);
@@ -166,6 +166,10 @@ describe("/write API authority and optimistic writes", () => {
     const refused = await saveGuide(jsonRequest(`https://experience.example.test/write/api/guides/${ID}`, body, "PATCH"), routeContext);
     expect(refused.status).toBe(409);
     expect(await refused.json()).toEqual({ error: "conflict", reason: "GUIDE_LANGUAGE_LOCKED" });
+    state.repository.saveDraft.mockRejectedValueOnce(new StoreConflictError("The global guide slug is already in use.", { reason: "GUIDE_SLUG_TAKEN" }));
+    const taken = await saveGuide(jsonRequest(`https://experience.example.test/write/api/guides/${ID}`, body, "PATCH"), routeContext);
+    expect(taken.status).toBe(409);
+    expect(await taken.json()).toEqual({ error: "conflict", reason: "GUIDE_SLUG_TAKEN" });
     state.repository.saveDraft.mockRejectedValueOnce(new StoreConflictError("Guide draft revision mismatch."));
     const stale = await saveGuide(jsonRequest(`https://experience.example.test/write/api/guides/${ID}`, body, "PATCH"), routeContext);
     expect(stale.status).toBe(409);

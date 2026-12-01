@@ -51,7 +51,12 @@ export type StoreConflictDetail =
    * A guide that has been published even once keeps its language (#927): its public address moves between the English site's `/guides` and
    * the Japanese site's `/ja/guides` with the language, so the address it was published at would stop answering.
    */
-  | { readonly reason: "GUIDE_LANGUAGE_LOCKED" };
+  | { readonly reason: "GUIDE_LANGUAGE_LOCKED" }
+  /**
+   * Another guide already has this address (#927). A slug is global (one address, one guide), so the editor can tell a taken address from a
+   * save that lost to another screen, and try a different one instead of freezing the draft.
+   */
+  | { readonly reason: "GUIDE_SLUG_TAKEN" };
 
 export class StoreConflictError extends StoreError {
   readonly detail: StoreConflictDetail | undefined;

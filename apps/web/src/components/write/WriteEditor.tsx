@@ -25,6 +25,7 @@ import { guidePublicPath } from "@/lib/write/public-path";
 import { WRITE_PUBLISH_REASONS, type WritePublishField } from "@/lib/write/publish-reason";
 import { markdownToWriteDocument, UnsupportedWriteContentError } from "@/lib/write/document";
 import { writeCategoryLabel, writeLanguageLocked, type WriteLanguage } from "@/lib/write/language";
+import { assignPublicationSlug, publicationSlug } from "@/lib/write/guide-slug";
 import { draftHasInput, guideSaver, isUnsavedGuide } from "@/lib/write/new-article";
 import { WriteCoverField } from "./WriteCoverField";
 import { WriteConflictDialog, WriteStopDialog } from "./WriteDialogs";
@@ -128,6 +129,8 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   const composing = useRef(false);
   const compositionWaiters = useRef<Array<() => void>>([]);
   const [publishOpen, setPublishOpen] = useState(false);
+  /** 公開を押したときの URL の付け直しが、公開に進めない理由（#927）。次に公開を押したとき、もう一度試す。 */
+  const [slugBlocked, setSlugBlocked] = useState<{ readonly message: string; readonly fix: boolean } | null>(null);
   const publishButton = useRef<HTMLButtonElement>(null);
   const publishDialog = useRef<HTMLDialogElement>(null);
   const [visibility, setVisibility] = useState<WriteVisibility>(initialGuide.currentPublication?.visibility ?? "PUBLIC");
@@ -272,6 +275,33 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   };
   const fixButton = actionFix && actionFix.forError === actionError ? <button type="button" className="write-fix-link" onClick={() => fixPublishField(actionFix.field)}>直す</button> : null;
 
+  /**
+   * 公開を押したとき（#927）：自動で付けた URL（書き手が「記事URL」を直していないもの）は、題から付け直す。直した URL は変えない。
+   * 最初の公開のあいだだけ。保存の待ち行列は通さず、使われていたら末尾に短い語を付けて1回だけやり直し、それでもだめなら公開に進ませない。
+   */
+  const openPublish = async () => {
+    setPublishOpen(true); setSlugBlocked(null);
+    if (guide.status !== "DRAFT" || isUnsavedGuide(guide)) return;
+    const wanted = (current: WriteDraft) => publicationSlug({ title: current.title, slug: current.slug, id: guide.id });
+    if (wanted(draftRef.current) === draftRef.current.slug) return;
+    setActionBusy(true);
+    try {
+      const revision = await flush();
+      if (revision === null) { setSlugBlocked({ message: "下書きを保存できないため、記事のURLを決められません。", fix: false }); return; }
+      const current = draftRef.current;
+      const slug = wanted(current);
+      if (slug === current.slug) return;
+      const result = await assignPublicationSlug({ guide, draft: current, revision, slug });
+      if (result.ok) {
+        adoptGuide(result.guide);
+        draftRef.current = { ...draftRef.current, slug: result.guide.slug }; setDraft(draftRef.current);
+      } else if (result.reason === "taken") setSlugBlocked({ message: "記事のURLが、ほかの記事と重なっています。「記事URL」を直してください。", fix: true });
+      else if (result.reason === "conflict") {
+        queue.freezeConflict();
+        setSlugBlocked({ message: "別の画面で先に更新されたため、記事のURLを決められませんでした。上の案内から、このタブの入力を残すか、最新にするかを選んでください。", fix: false });
+      } else setSlugBlocked({ message: "記事のURLを決められませんでした。通信を確かめて、もう一度お試しください。", fix: false });
+    } finally { setActionBusy(false); }
+  };
   const publishedChanged = hasSavedChangesSincePublication(guide) || autosave.dirty;
   /** 公開中で、公開していない変更が無いとき、主ボタンは静かにする（急ぐ操作ではない、#870）。 */
   const quietPublish = guide.status === "PUBLISHED" && !publishedChanged;
@@ -387,7 +417,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
       <header className="write-editor-header">
         <div className="write-editor-title"><Link href={listPath} onClick={confirmNavigation} className="write-editor-back"><HostIcon name="chevronLeft" outline className="size-[18px]" /><span>記事</span></Link><b lang={japanese ? "ja" : "en"}>{draft.title || "無題の記事"}</b></div>
         <div className="write-status-group"><span className="write-publication-status">{writeStatusLabel(guide)}</span><span className={`write-save-status write-save-${autosave.phase}`} role="status" aria-live="polite">{saveLabel(autosave)}</span></div>
-        <div className="write-header-actions"><button type="button" className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`} disabled={actionBusy || mediaBusy || isUnsavedGuide(guide)} onClick={() => void preview()}>プレビュー</button><button ref={publishButton} type="button" className={`${quietPublish ? hostActionClass("outline", { small: true }) : hostActionClass("primary")} disabled:opacity-55`} disabled={actionBusy || mediaBusy || writerBlocked || guide.status === "OPS_STOPPED"} onClick={() => setPublishOpen(true)}>{guide.status === "PUBLISHED" ? (publishedChanged ? "変更を公開" : "公開設定") : guide.status === "STOPPED" ? "再公開" : "公開する"}</button>{guide.status === "PUBLISHED" ? <WriteMoreMenu disabled={actionBusy || writerBlocked} onStop={() => setStopAsk(true)} /> : null}</div>
+        <div className="write-header-actions"><button type="button" className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`} disabled={actionBusy || mediaBusy || isUnsavedGuide(guide)} onClick={() => void preview()}>プレビュー</button><button ref={publishButton} type="button" className={`${quietPublish ? hostActionClass("outline", { small: true }) : hostActionClass("primary")} disabled:opacity-55`} disabled={actionBusy || mediaBusy || writerBlocked || guide.status === "OPS_STOPPED"} onClick={() => void openPublish()}>{guide.status === "PUBLISHED" ? (publishedChanged ? "変更を公開" : "公開設定") : guide.status === "STOPPED" ? "再公開" : "公開する"}</button>{guide.status === "PUBLISHED" ? <WriteMoreMenu disabled={actionBusy || writerBlocked} onStop={() => setStopAsk(true)} /> : null}</div>
       </header>
 
       {guide.status === "PUBLISHED" ? <aside className="write-public-bar"><span>{guide.currentPublication?.visibility === "UNLISTED" ? `公開URL（${WRITE_STATE_WORDS.unlisted}）` : "公開URL"}</span><a href={publicPath} target="_blank" rel="noreferrer">{publicPath}</a>{publishedChanged ? <b>未公開の変更があります。</b> : <span>公開内容は最新です。</span>}</aside> : null}
@@ -436,9 +466,10 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
       <dialog ref={publishDialog} className="write-modal write-publish-sheet" aria-labelledby="write-publish-title" onCancel={(event) => { if (actionBusy) event.preventDefault(); else setPublishOpen(false); }} onClose={() => { setPublishOpen(false); publishButton.current?.focus(); }}>
         <h2 id="write-publish-title">記事を公開</h2>
         {missingRequirements.length ? <><p>公開前に次の項目を整えてください。</p><ul>{missingRequirements.map((requirement, index) => <li key={requirement.id}><span>{requirement.label}</span><button autoFocus={index === 0} type="button" onClick={() => fixRequirement(requirement.id)}>直す</button></li>)}</ul></> : <p>保存を完了してから、この記事を公開します。</p>}
+        {slugBlocked ? <p className="write-error" role="alert">{slugBlocked.message}{slugBlocked.fix ? <button type="button" className="write-fix-link" onClick={() => fixRequirement("slug")}>直す</button> : null}</p> : null}
         <fieldset><legend>公開範囲</legend><label className="write-check"><input autoFocus={!missingRequirements.length} type="radio" name="visibility" checked={visibility === "PUBLIC"} onChange={() => setVisibility("PUBLIC")} />公開（一覧・検索に表示）</label><label className="write-check"><input type="radio" name="visibility" checked={visibility === "UNLISTED"} onChange={() => setVisibility("UNLISTED")} />{WRITE_STATE_WORDS.unlisted}（一覧・検索には出ません）</label></fieldset>
         {actionError ? <p className="write-error" role="alert">{actionError}{fixButton}</p> : null}
-        <div className="write-modal-actions"><button type="button" disabled={actionBusy} onClick={() => setPublishOpen(false)}>閉じる</button><button type="button" className={`${hostActionClass("primary")} disabled:opacity-55`} disabled={Boolean(missingRequirements.length) || actionBusy || mediaBusy} onClick={() => void publish()}>{actionBusy ? "処理中…" : guide.status === "PUBLISHED" ? "変更を公開" : "公開する"}</button></div>
+        <div className="write-modal-actions"><button type="button" disabled={actionBusy} onClick={() => setPublishOpen(false)}>閉じる</button><button type="button" className={`${hostActionClass("primary")} disabled:opacity-55`} disabled={Boolean(missingRequirements.length) || actionBusy || mediaBusy || slugBlocked !== null} onClick={() => void publish()}>{actionBusy ? "処理中…" : guide.status === "PUBLISHED" ? "変更を公開" : "公開する"}</button></div>
       </dialog>
       {stopAsk ? <WriteStopDialog onConfirm={() => void stop()} onClose={() => setStopAsk(false)} /> : null}
       {conflictAsk && serverLatest ? <WriteConflictDialog choice={conflictAsk} latest={serverLatest} adopted={conflictAsk === "keep-mine" ? draftOnLatest(draft, serverLatest).adopted : []} onConfirm={() => { if (conflictAsk === "keep-mine") keepMine(); else onUseLatest(serverLatest); }} onClose={() => setConflictAsk(null)} /> : null}

@@ -39,8 +39,9 @@ export async function PATCH(request: Request, context: Context) {
     const article = await loaded.value.repository.saveDraft(loaded.value.actorId, articleId, input.draft, input.expectedRevision);
     return writeJson({ guide: privateGuideArticle(article) });
   } catch (error) {
-    // 一度でも公開した記事の言語は変えられない（#927）。画面は競合と同じに扱い、CLI と API の呼び手は理由の語で見分ける。
-    if (error instanceof StoreConflictError && error.detail?.reason === "GUIDE_LANGUAGE_LOCKED") return writeJson({ error: "conflict", reason: error.detail.reason }, 409);
+    // 理由の語のある断り（#927）：一度でも公開した記事の言語は変えられない。記事の URL が別の記事と重なった。
+    // 画面は競合と同じに扱うか（言語）、URL を付け直す（重なり）。CLI と API の呼び手は理由の語で見分ける。
+    if (error instanceof StoreConflictError && (error.detail?.reason === "GUIDE_LANGUAGE_LOCKED" || error.detail?.reason === "GUIDE_SLUG_TAKEN")) return writeJson({ error: "conflict", reason: error.detail.reason }, 409);
     return writeApiError(error);
   }
 }
