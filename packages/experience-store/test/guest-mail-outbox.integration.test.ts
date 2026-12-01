@@ -222,8 +222,16 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
       assert.equal(enOld?.inHostLanguage, true);
       assert.equal(enOld?.addressJa, null);
 
-      // 2. The host adds the English set: a booking made from now on reads it. The copies already taken do not change.
-      assert.equal((await guides.saveForProduct(ownerA, "walk", 1, { ...japanese, en: english })).version, 2);
+      // 2. A guide with an English set: a booking confirmed from now on takes it into its copy and reads it. The copies already taken do not change.
+      // This step does not accept an English set for saving (the host's editor comes in the second step, once this one is live), so the guide is
+      // written the way the second step will write it: the same jsonb, version 2.
+      await assert.rejects(() => guides.saveForProduct(ownerA, "walk", 1, { ...japanese, en: english }), StoreValidationError);
+      assert.equal((await guides.readForProduct(ownerA, "walk")).version, 1);
+      await pool.query(
+        "UPDATE experience_product_booking_guides SET version=2, guide=$1::jsonb WHERE provider_id='provider-a' AND product_id='walk'",
+        [JSON.stringify({ ...japanese, en: english })],
+      );
+      assert.deepEqual((await guides.readForProduct(ownerA, "walk")).guide?.en, english);
       const enLater = await confirmedGuest(context, "guide-en-later", { occurrenceDate: targetDate, guestEmail: "en-later@example.com", guestLanguage: "EN", clientRequestKey: randomUUID() });
       const jaLater = await confirmedGuest(context, "guide-ja-later", { occurrenceDate: targetDate, guestEmail: "ja-later@example.com", guestName: "合成 次郎", guestLanguage: "JA", clientRequestKey: randomUUID() });
       const enNew = await readView(enLater.publicBookingId);
@@ -235,6 +243,11 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
       const jaNew = await readView(jaLater.publicBookingId);
       assert.equal(jaNew?.collectionOverview, "青い旗の前");
       assert.equal(jaNew?.addressJa, null);
+      // The confirmation copy of a booking made with the English set carries it whole (the confirmation is not stopped by the new key).
+      const laterCopy = await pool.query<{ guide: { en?: unknown } }>(
+        "SELECT s.guide FROM booking_meeting_guide_snapshots s JOIN bookings b ON b.provider_id=s.provider_id AND b.id=s.booking_id WHERE b.public_booking_id=$1::uuid", [enLater.publicBookingId],
+      );
+      assert.deepEqual(laterCopy.rows[0]!.guide.en, english);
       // The English guest who booked before the English set existed keeps the host's words (the copy is immutable).
       assert.equal((await readView(enBooking.publicBookingId))?.collectionOverview, "青い旗の前");
       const snapshots = await pool.query<{ guide: Record<string, unknown> }>(
