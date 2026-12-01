@@ -43,6 +43,8 @@ export const NOTIFICATION_LOAD_FAILED_TEXT = "通知の設定を読み込めま�
 export const NOTIFICATION_SAVE_FAILED_TEXT = "通知の設定を保存できませんでした。時間をおいて、もう一度お試しください。";
 /** A switch that could not be saved was put back as it was: which one, and why (#868). */
 export const notificationSwitchFailedText = (label: string, reason: string) => `「${label}」を変えられませんでした。元に戻しました。${reason}`;
+/** The answer to a save was lost and asking again did not settle it: the screen cannot say which way it went, so it says so (not "元に戻しました"). */
+export const notificationSwitchUnknownText = (label: string) => `「${label}」が保存できたか確認できませんでした。ページを読み込み直して、いまの設定を確かめてください。`;
 
 /** One row of 通知: the words, and whether it is on and may be changed. */
 export interface NotificationRow {

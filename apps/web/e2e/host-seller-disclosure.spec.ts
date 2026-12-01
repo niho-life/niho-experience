@@ -12,7 +12,7 @@ const SAVED: SellerDisclosureState = {
   consentVersion: CONSENT, consentedAtUtc: "2026-11-30T08:00:00.000Z", withdrawnAtUtc: null,
 };
 
-async function sellerPage(page: Page, testInfo: TestInfo, seller: HostSellerDisclosure, writes: ("abort" | "conflict")[] = []) {
+async function sellerPage(page: Page, testInfo: TestInfo, seller: HostSellerDisclosure, writes: ("abort" | "conflict" | "conflict-other-fields" | "conflict-registered")[] = []) {
   const mobile = testInfo.project.name === "host-mobile-360";
   if (mobile) await page.setViewportSize({ width: 390, height: 844 });
   const payloads: string[] = [];
@@ -36,6 +36,18 @@ async function sellerPage(page: Page, testInfo: TestInfo, seller: HostSellerDisc
     if (result === "abort") return route.abort();
     if (result === "conflict") {
       current = { ...SAVED, version: 2, publicEmail: "updated-elsewhere@example.test" };
+      await route.fulfill({ status: 409, json: { error: { code: "VERSION_CONFLICT" } } });
+      return;
+    }
+    if (result === "conflict-other-fields") {
+      // Someone else saved the address and the phone first.
+      current = { ...SAVED, version: 2, publicAddress: "鎌倉市 9-9-9", publicPhone: "0467-99-9999" };
+      await route.fulfill({ status: 409, json: { error: { code: "VERSION_CONFLICT" } } });
+      return;
+    }
+    if (result === "conflict-registered") {
+      // Someone registered the first entry while this one was being typed.
+      current = { ...SAVED, version: 1, publicAddress: "鎌倉市 2-2-2" };
       await route.fulfill({ status: 409, json: { error: { code: "VERSION_CONFLICT" } } });
       return;
     }
@@ -160,17 +172,57 @@ test("保存結果が不明な間は同じ内容を再送し、競合時には�
   await expect(email.getByRole("button", { name: "メールアドレスの編集をキャンセル" })).toBeDisabled();
   if (!mobile) await evidence(page, testInfo, "seller-unknown-desktop");
   await email.getByRole("button", { name: "もう一度送る" }).click();
-  // Another change went in first (409): the latest is the saved state now, but what was typed is not overwritten and the row stays open (#868).
-  await expect(page.getByRole("status").filter({ hasText: "入力はそのまま残しています" })).toBeVisible();
+  // Another change went in first (409) and changed the same field: what was typed is not overwritten, the value now in force is shown, and the person chooses (#868).
+  await expect(page.getByRole("status").filter({ hasText: "メールアドレスは、別の人も変えています" })).toBeVisible();
   await expect(field).toHaveValue("updated@example.test");
-  await expect(field).toBeEnabled();
+  const difference = email.getByRole("group", { name: "メールアドレスの違い" });
+  await expect(difference).toContainText("updated-elsewhere@example.test");
   expect(payloads).toHaveLength(2);
   expect(payloads[1]).toBe(payloads[0]);
-  // Saving again goes against the latest version and takes what was typed.
+  // Saving is held until it is chosen; then it goes against the latest version and takes the choice.
+  await email.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "どちらにするか選んでから、保存してください" })).toBeVisible();
+  expect(payloads).toHaveLength(2);
+  await difference.getByRole("button", { name: "自分の入力のままにする" }).click();
   await email.getByRole("button", { name: "保存", exact: true }).click();
   await expect(email).toContainText("updated@example.test");
   await expect(email.getByRole("textbox")).toHaveCount(0);
   expect(payloads).toHaveLength(3);
+});
+
+test("別の人が先に別の項目を保存したあと、自分の保存でその項目を古い値で上書きしない", async ({ page }, testInfo) => {
+  const { payloads } = await sellerPage(page, testInfo, { sellerDisplayName: SAVED.sellerDisplayName, nameEditable: false, disclosure: SAVED }, ["conflict-other-fields"]);
+  const email = page.getByRole("region", { name: "メールアドレス", exact: true });
+  await email.getByRole("button", { name: "メールアドレスを編集" }).click();
+  await email.getByRole("textbox", { name: "メールアドレス" }).fill("mine@example.test");
+  await email.getByRole("button", { name: "保存", exact: true }).click();
+  // The other person's address and phone are named, shown as they are now, and kept; mine stays typed.
+  await expect(page.getByRole("status").filter({ hasText: "別の人が変えた項目（所在地、電話番号）は、いまの値になっています" })).toBeVisible();
+  await expect(email.getByRole("textbox", { name: "メールアドレス" })).toHaveValue("mine@example.test");
+  await expect(page.getByRole("region", { name: "所在地", exact: true })).toContainText("鎌倉市 9-9-9");
+  await expect(page.getByRole("region", { name: "電話番号", exact: true })).toContainText("0467-99-9999");
+  expect(payloads).toHaveLength(1);
+  // The next save carries the other person's address and phone, not the old ones, with my email.
+  await email.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(email).toContainText("mine@example.test");
+  expect(payloads).toHaveLength(2);
+  const sent = JSON.parse(payloads[1]!).disclosure;
+  expect(sent).toMatchObject({ publicAddress: "鎌倉市 9-9-9", publicPhone: "0467-99-9999", publicEmail: "mine@example.test" });
+});
+
+test("最初の入力中に別の人が登録しても、入力は消えず、違う項目は選べる", async ({ page }, testInfo) => {
+  await sellerPage(page, testInfo, { sellerDisplayName: SAVED.sellerDisplayName, nameEditable: true, disclosure: null }, ["conflict-registered"]);
+  await page.getByRole("textbox", { name: "所在地" }).fill("鎌倉市 1-1-1");
+  await page.getByRole("textbox", { name: "電話番号" }).fill(SAVED.publicPhone!);
+  await page.getByRole("textbox", { name: "メールアドレス" }).fill(SAVED.publicEmail!);
+  await page.getByRole("button", { name: "保存して公開する" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "別の人が先にこの表示を登録しました。入力は残しています。" })).toBeVisible();
+  // Typed values are still on screen (the single form stays), and the one that differs is a choice.
+  await expect(page.getByRole("textbox", { name: "所在地" })).toHaveValue("鎌倉市 1-1-1");
+  const difference = page.getByRole("group", { name: "所在地の違い" });
+  await expect(difference).toContainText("鎌倉市 2-2-2");
+  await difference.getByRole("button", { name: "いまの値にする" }).click();
+  await expect(page.getByRole("textbox", { name: "所在地" })).toHaveValue("鎌倉市 2-2-2");
 });
 
 test("入力途中・結果不明のまま別の項目へ移ろうとすると、先に確認が出る", async ({ page }, testInfo) => {

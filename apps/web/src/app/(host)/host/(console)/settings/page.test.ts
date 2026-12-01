@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   loadAddress: vi.fn(),
   loadExperiencePayout: vi.fn(),
   providerRole: "OWNER",
+  providerNotFound: false,
   translateEnabled: true,
   loadStandaloneTranslationSetting: vi.fn(),
 }));
@@ -20,7 +21,7 @@ vi.mock("@/host/data", () => ({
     session: { kind: state.sessionKind, displayName: "Synthetic host", iconUrl: null },
     providers: [],
     provider: { id: "provider-one", displayName: "Synthetic provider", memberRole: state.providerRole },
-    providerNotFound: false,
+    providerNotFound: state.providerNotFound,
     linkProviderId: "provider-one",
   }),
   loadHostConsoleData: state.loadConsole,
@@ -46,6 +47,7 @@ vi.mock("@/lib/config", () => ({ config: {
 } }));
 
 import { HostSettingsDefaultItem } from "@/components/host/HostSettingsDefaultItem";
+import { HostNotice } from "@/components/host/HostNotice";
 import { HostSettingsIndex } from "@/components/host/HostSettingsIndex";
 import { HostStandaloneTranslateSetting } from "@/components/host/HostStandaloneTranslateSetting";
 import HostSettingsPage from "./page";
@@ -92,6 +94,18 @@ describe("host settings server assembly", () => {
     expect(await redirected("OWNER")).toContain("/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=provider-one");
     expect(await redirected("EDITOR")).toContain("/host/settings?providerId=provider-one");
     expect(state.loadConsole).not.toHaveBeenCalled();
+  });
+
+  it("does not send a host that could not be opened to another host's NIHOサポート: the overview and its notice instead (#868)", async () => {
+    state.providerRole = "OWNER";
+    state.providerNotFound = true;
+    try {
+      const tree = await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "no-such-host", section: "support" }) });
+      expect(elements(tree).find((element) => element.type === HostSettingsIndex)).toBeDefined();
+      expect(elements(tree).some((element) => element.type === HostNotice && element.props.tone === "warn")).toBe(true);
+    } finally {
+      state.providerNotFound = false;
+    }
   });
 
   it("renders the overview from provider context without loading every setting", async () => {

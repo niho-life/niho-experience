@@ -50,12 +50,57 @@ describe("a notification switch saves when it is pressed (#868)", () => {
     expect(switches.state().status).toBeNull();
   });
 
-  it("goes back too when the call itself fails, with the general words", async () => {
+  it("asks once more when the call itself failed (only the answer may be lost): if that goes through there is nothing to put back", async () => {
+    let calls = 0;
+    const switches = createNotificationSwitches({
+      initialRows: initial(), source: "live", onChange: () => {},
+      save: async () => { calls += 1; if (calls === 1) throw new Error("network"); return { ok: true as const, items: items({ NEW_REVIEW: false }) }; },
+    });
+    switches.toggle("NEW_REVIEW", false);
+    await flush();
+    expect(calls).toBe(2);
+    expect(enabled(switches.state(), "NEW_REVIEW")).toBe(false);
+    expect(switches.state()).toMatchObject({ error: null, status: "saved" });
+  });
+
+  it("says it does not know, and does not claim it put the switch back, when asking again fails too", async () => {
     const switches = createNotificationSwitches({ initialRows: initial(), source: "live", save: async () => { throw new Error("network"); }, onChange: () => {} });
     switches.toggle("NEW_REVIEW", false);
     await flush();
     expect(enabled(switches.state(), "NEW_REVIEW")).toBe(true);
-    expect(switches.state().error).toContain("通知の設定を保存できませんでした");
+    expect(switches.state().error).toContain("保存できたか確認できませんでした");
+    expect(switches.state().error).not.toContain("元に戻しました");
+    expect(switches.state().status).toBeNull();
+  });
+
+  it("clears a switch's failure when its next save goes through: the last press is what is saved", async () => {
+    const { switches, calls } = make();
+    switches.toggle("NEW_REVIEW", false);
+    await flush();
+    calls[0]!.answer({ ok: false, message: "もう一度お試しください" });
+    await flush();
+    expect(switches.state().error).toContain("新しいレビュー");
+    expect(enabled(switches.state(), "NEW_REVIEW")).toBe(true);
+    switches.toggle("NEW_REVIEW", false);
+    await flush();
+    expect(switches.state().error).toBeNull();
+    calls[1]!.answer({ ok: true, items: items({ NEW_REVIEW: false }) });
+    await flush();
+    expect(enabled(switches.state(), "NEW_REVIEW")).toBe(false);
+    expect(switches.state()).toMatchObject({ error: null, status: "saved" });
+  });
+
+  it("keeps the failure of one switch while another saves, and says saved only when none failed", async () => {
+    const { switches, calls } = make();
+    switches.toggle("GUEST_MESSAGE", false);
+    switches.toggle("NEW_REVIEW", false);
+    await flush();
+    calls[0]!.answer({ ok: false, message: "もう一度お試しください" });
+    await flush();
+    calls[1]!.answer({ ok: true, items: items({ NEW_REVIEW: false }) });
+    await flush();
+    expect(switches.state().error).toContain("予約前の質問");
+    expect(switches.state().status).toBeNull();
   });
 
   it("does not turn the other switch back when two are pressed in a row and the first answer comes first", async () => {

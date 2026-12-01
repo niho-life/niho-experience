@@ -120,7 +120,10 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   // Stripe's way back belongs to the provider it names, never to the one shown in its place.
   const connect = providerNotFound ? null : connectStep(query.connect);
   const payoutOutcome = providerNotFound ? null : payoutConsentOutcomeOrNull(query.payout);
-  const section = connect || payoutOutcome ? "payout" : hostSettingsSectionOrNull(query.section);
+  const requestedSection = connect || payoutOutcome ? "payout" : hostSettingsSectionOrNull(query.section);
+  // A host that could not be opened (the address names one the person does not have) must not lead, by way of ?section=support, to another host's
+  // consent screen without a word: the overview and its notice instead (#868).
+  const section = providerNotFound && requestedSection === "support" ? null : requestedSection;
   // `?section=support` used to be a hop: one 「NIHOサポート設定を開く」 and nothing else. The screen is NIHOサポート itself, in the same two panes; the owner goes straight to
   // it and another role (which has no such entry) to the overview, keeping the host (#868).
   if (section === "support") redirect(provider.memberRole === "OWNER" ? hostSupportPath("EXPERIENCE_PROVIDER", provider.id) : withProvider(HOST_SETTINGS_PATH, provider.id));

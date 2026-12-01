@@ -1,5 +1,5 @@
 import type { HostNotificationItem, HostNotificationKey } from "./types";
-import { NOTIFICATION_SAVE_FAILED_TEXT, notificationRows, notificationRowsWithPending, notificationSwitchFailedText, type NotificationRow } from "./notifications";
+import { notificationRows, notificationRowsWithPending, notificationSwitchFailedText, notificationSwitchUnknownText, type NotificationRow } from "./notifications";
 
 /*
  * 通知設定's switches (#868): each one saves the moment it is pressed, and only that one. The request carries the single key that changed, and the
@@ -36,19 +36,20 @@ export function createNotificationSwitches(options: {
   const pending = new Map<HostNotificationKey, boolean>();
   let queue: Promise<void> = Promise.resolve();
   let inFlight = 0;
-  let error: string | null = null;
+  /** Why a switch was put back, by notification: a later save of the same switch that goes through clears it (the last press is what is saved). */
+  const errors = new Map<HostNotificationKey, string>();
   let status: NotificationSwitchStatus = null;
-  let current: NotificationSwitchState = { rows: options.initialRows, error, status };
+  let current: NotificationSwitchState = { rows: options.initialRows, error: null, status };
 
   const publish = () => {
-    current = { rows: notificationRowsWithPending(confirmed, pending), error, status };
+    current = { rows: notificationRowsWithPending(confirmed, pending), error: errors.values().next().value ?? null, status };
     options.onChange(current);
   };
 
   const toggle = (key: HostNotificationKey, enabled: boolean) => {
     const row = current.rows.find((candidate) => candidate.key === key);
     if (!row || row.locked || (options.source !== "live" && options.source !== "preview")) return;
-    error = null;
+    errors.delete(key);
     if (options.source === "preview") {
       confirmed = confirmed.map((candidate) => (candidate.key === key ? { ...candidate, enabled } : candidate));
       publish();
@@ -59,19 +60,27 @@ export function createNotificationSwitches(options: {
     status = "saving";
     publish();
     queue = queue.then(async () => {
-      let failure: string | null = null;
-      try {
-        const result = await options.save(key, enabled);
-        if (result.ok) confirmed = notificationRows(result.items);
-        else failure = result.message;
-      } catch {
-        failure = NOTIFICATION_SAVE_FAILED_TEXT;
+      // A call that threw may have gone through (only its answer was lost): the same change is sent once more (it sets a value, so it is safe to repeat),
+      // and only if that fails too is the outcome unknown, and said so, rather than called "put back".
+      const attempt = async () => {
+        try { return await options.save(key, enabled); }
+        catch { return null; }
+      };
+      let result = await attempt();
+      let unknown = false;
+      if (result === null) {
+        result = await attempt();
+        unknown = result === null;
       }
+      let failure: string | null = null;
+      if (result?.ok) confirmed = notificationRows(result.items);
+      else failure = unknown ? notificationSwitchUnknownText(row.label) : notificationSwitchFailedText(row.label, result?.ok === false ? result.message : "");
       // A later press of the same switch is still to be saved: its value is the one on screen. Otherwise this answer settles it.
       if (pending.get(key) === enabled) pending.delete(key);
-      if (failure !== null) error = notificationSwitchFailedText(row.label, failure);
+      if (failure !== null) errors.set(key, failure);
+      else errors.delete(key);
       inFlight -= 1;
-      if (inFlight === 0) status = failure === null && error === null ? "saved" : null;
+      if (inFlight === 0) status = errors.size === 0 ? "saved" : null;
       publish();
     });
   };
