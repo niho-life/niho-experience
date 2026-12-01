@@ -1,9 +1,9 @@
 import "server-only";
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { listGoogleCalendars, queryGoogleBusyByCalendar, refreshGoogleToken, watchGoogleCalendar } from "@niho-experience/google-calendar";
+import { listGoogleCalendars, queryGoogleBusyCoverage, refreshGoogleToken, watchGoogleCalendar } from "@niho-experience/google-calendar";
 import { enqueueCalendarRecalculation, ResourceGoogleRepository, StoreConflictError, type HostActor, type WorkerIdentity } from "@niho-experience/experience-store";
-import { GOOGLE_BUSY_NOTICE_AFTER_MINUTES, googleBusyFailureReason, googleBusyRetryMinutes, noticeGoogleBusyFailure, type GoogleBusyFailureReason } from "./google-busy-failure";
+import { GOOGLE_BUSY_NOTICE_AFTER_MINUTES, googleBusyFailureReason, googleBusyRetryMinutes, logGoogleBusyFailure, logGoogleBusyShortfall, noticeGoogleBusyFailure, type GoogleBusyFailureReason } from "./google-busy-failure";
 import { googleBusyWindow } from "./google-busy-window";
 import { openGoogleRefreshToken, sealGoogleRefreshToken } from "./google-token-crypto";
 import { googleRuntimeConfig } from "./google-connection";
@@ -333,7 +333,8 @@ async function syncOneDueResource(pool: Pool, claimant: ResourceGoogleClaimant):
   if (!claim) return { processed: false, applied: false };
   const runtime = googleRuntimeConfig();
   const now = Date.now();
-  const { fromUtc, toUtc } = googleBusyWindow(now);
+  const window = googleBusyWindow(now);
+  const { fromUtc, toUtc } = window;
   if (!runtime) {
     await finishClaim(pool, claimant, claim, { outcome: "FAILED", reason: "UNAVAILABLE", fromUtc, toUtc });
     return { processed: true, applied: false };
@@ -361,16 +362,17 @@ async function syncOneDueResource(pool: Pool, claimant: ResourceGoogleClaimant):
           tokenDigest: createHash("sha256").update(channelToken).digest("hex"), expiresAtUtc: watched.expiresAtUtc });
       } catch { /* Poll remains the completeness mechanism. */ }
     })) : Promise.resolve([]);
-    const [keyed] = await Promise.all([
-      queryGoogleBusyByCalendar(runtime.google, token.accessToken, uniqueIds, fromUtc, toUtc), watchWork,
+    const [covered] = await Promise.all([
+      queryGoogleBusyCoverage(runtime.google, token.accessToken, uniqueIds, window, logGoogleBusyShortfall), watchWork,
     ]);
     const applied = await finishClaim(pool, claimant, claim, {
-      outcome: "APPLIED", fromUtc, toUtc,
-      busyByCalendar: new Map(keyed.map((calendar) => [calendar.id, calendar.busyIntervals])),
+      outcome: "APPLIED", fromUtc: covered.fromUtc, toUtc: covered.toUtc,
+      busyByCalendar: new Map(covered.calendars.map((calendar) => [calendar.id, calendar.busyIntervals])),
       watches,
     });
     return { processed: true, applied };
   } catch (error) {
+    logGoogleBusyFailure(error);
     await finishClaim(pool, claimant, claim, { outcome: "FAILED", reason: googleBusyFailureReason(error), fromUtc, toUtc });
     return { processed: true, applied: false };
   }

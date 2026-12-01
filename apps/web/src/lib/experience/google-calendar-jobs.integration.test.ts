@@ -43,6 +43,8 @@ function fakeGoogle() {
     }
     if (url.endsWith("/freeBusy")) {
       state.freeBusyCalls += 1;
+      // The real one refuses a range that is too long (2026-12-01: 458 days in one request closed every booking).
+      if (Date.parse(String(body!.timeMax)) - Date.parse(String(body!.timeMin)) > 92 * 86_400_000) return Response.json({ error: { errors: [{ reason: "timeRangeTooLong" }] } }, { status: 400 });
       const calendars: Record<string, unknown> = {};
       for (const { id } of body!.items as { id: string }[]) {
         // Google's own fields beyond the times (a title here) must not be kept.
