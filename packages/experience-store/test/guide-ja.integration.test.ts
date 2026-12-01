@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { StoreValidationError } from "../src/errors.ts";
+import { StoreConflictError, StoreValidationError } from "../src/errors.ts";
 import { GuideRepository } from "../src/guides.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
@@ -59,6 +59,57 @@ describe("Japanese guides in the CMS (#154)", { skip: databaseUrl === undefined 
         content: { markdown: "## 見出し\n\n本文です。", author },
       });
       await assert.rejects(() => repository.commitPublication(owner, undeclared.id, { expectedRevision: undeclared.revision, visibility: "PUBLIC" }), StoreValidationError);
+    } finally {
+      await db.dispose();
+    }
+  });
+
+  it("changes the language freely until the first publication, then refuses it with its own reason (#927)", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "guide_language_lock", { max: 2 });
+    const pool = db.pool;
+    try {
+      await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
+      await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ('provider-a',$1,'OWNER',true)", [owner]);
+      await pool.query("INSERT INTO guide_categories (slug,label_en,label_ja,display_order,active) VALUES ('walks','Walks','歩く',10,true)");
+      const repository = new GuideRepository(pool);
+      const created = await repository.createArticle(owner, {
+        id: "lock-guide", slug: "lock-guide", subject: { kind: "PROVIDER", providerId: "provider-a" },
+        title: "雨の日の鎌倉", categorySlug: "walks",
+        content: { language: "ja", markdown: "## 屋根の下で\n\n雨の日は、手を動かす体験がいいです。", author },
+      });
+      const draftOf = (language: "en" | "ja", title: string, markdown: string) => ({
+        slug: created.slug, title, description: "", categorySlug: "walks", content: { language, markdown, author },
+      });
+
+      // Before the first publication: both ways, and the title and body stay as written.
+      const english = await repository.saveDraft(owner, created.id, draftOf("en", "A rainy day in Kamakura", "## Under a roof\n\nA hands-on experience suits a rainy day."), created.revision);
+      assert.equal(english.content.language, "en");
+      assert.equal(english.title, "A rainy day in Kamakura");
+      const japanese = await repository.saveDraft(owner, created.id, draftOf("ja", "雨の日の鎌倉", "## 屋根の下で\n\n雨の日は、手を動かす体験がいいです。"), english.revision);
+      assert.equal(japanese.content.language, "ja");
+
+      // Saving the same language is not a change, published or not.
+      const published = await repository.commitPublication(owner, created.id, { expectedRevision: japanese.revision, visibility: "PUBLIC" });
+      const afterPublish = await repository.getArticle(owner, created.id);
+      const sameLanguage = await repository.saveDraft(owner, created.id, draftOf("ja", "雨の日の鎌倉（改）", "## 屋根の下で\n\n雨の日は、手を動かす体験がいいです。"), afterPublish.revision);
+      assert.equal(sameLanguage.title, "雨の日の鎌倉（改）");
+      assert.equal(published.content.language, "ja");
+
+      // After it: refused with the language's reason, and nothing changes. A stopped article was still published once.
+      const refuse = (revision: number) => repository.saveDraft(owner, created.id, draftOf("en", "A rainy day in Kamakura", "## Under a roof\n\nA hands-on experience suits a rainy day."), revision);
+      await assert.rejects(() => refuse(sameLanguage.revision), (error: unknown) => error instanceof StoreConflictError && error.detail?.reason === "GUIDE_LANGUAGE_LOCKED");
+      const stopped = await repository.stopPublication(owner, created.id, sameLanguage.revision);
+      await assert.rejects(() => refuse(stopped.revision), (error: unknown) => error instanceof StoreConflictError && error.detail?.reason === "GUIDE_LANGUAGE_LOCKED");
+      const unchanged = await repository.getArticle(owner, created.id);
+      assert.equal(unchanged.content.language, "ja");
+      assert.equal(unchanged.revision, stopped.revision);
+
+      // An article that was never published keeps no such lock, even when another article of the owner was.
+      const other = await repository.createArticle(owner, {
+        id: "free-guide", slug: "free-guide", subject: { kind: "PROVIDER", providerId: "provider-a" }, title: "Free", content: { language: "ja", markdown: "" },
+      });
+      const switched = await repository.saveDraft(owner, other.id, { slug: other.slug, title: "Free", description: "", content: { language: "en", markdown: "" } }, other.revision);
+      assert.equal(switched.content.language, "en");
     } finally {
       await db.dispose();
     }

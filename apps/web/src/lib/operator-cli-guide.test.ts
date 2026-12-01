@@ -119,6 +119,47 @@ describe("guide draft", () => {
   });
 });
 
+describe("guide draft: the language (#927)", () => {
+  const english = JSON.stringify({ content: { language: "en", markdown: "## Rainy\n\nA rainy day." }, title: "A rainy day" });
+
+  it("changes the language of an article that was never published, and keeps the title and body it is given", async () => {
+    const fake = fakeApi();
+    await exec(fake.api, ["create", "--provider", "prov-a", "--file", "a.json", "--yes"], file);
+    const id = [...fake.guides.keys()][0]!;
+    expect(out(await exec(fake.api, ["draft", "--id", id, "--file", "c.json", "--yes"], english)).result.status).toBe("applied");
+    expect(fake.guides.get(id)!.content).toMatchObject({ language: "en", markdown: "## Rainy\n\nA rainy day." });
+  });
+
+  it("refuses it, with its own code and without sending anything, once the article has been published (also after it was stopped)", async () => {
+    for (const status of ["PUBLISHED", "STOPPED"]) {
+      const fake = fakeApi();
+      await exec(fake.api, ["create", "--provider", "prov-a", "--file", "a.json", "--yes"], file);
+      const id = [...fake.guides.keys()][0]!;
+      fake.guides.set(id, { ...fake.guides.get(id)!, status });
+      const sentBefore = fake.sent.length;
+      const refused = await exec(fake.api, ["draft", "--id", id, "--file", "c.json", "--yes"], english);
+      expect(refused.exit, status).toBe(4);
+      expect(JSON.stringify(refused.output)).toContain("guide_language_locked");
+      expect(fake.sent.length).toBe(sentBefore);
+      expect(fake.guides.get(id)!.content.language).toBe("ja");
+      // The same language, or no language at all, still changes a published draft.
+      expect(out(await exec(fake.api, ["draft", "--id", id, "--file", "c.json", "--yes"], JSON.stringify({ content: { language: "ja" }, title: "雨の日の鎌倉（改）" }))).result.status).toBe("applied");
+      expect(out(await exec(fake.api, ["draft", "--id", id, "--file", "c.json", "--yes"], JSON.stringify({ title: "雨の日の鎌倉（改2）" }))).result.status).toBe("applied");
+    }
+  });
+
+  it("explains the server's refusal by its reason, not as a change made meanwhile", async () => {
+    const fake = fakeApi();
+    await exec(fake.api, ["create", "--provider", "prov-a", "--file", "a.json", "--yes"], file);
+    const id = [...fake.guides.keys()][0]!;
+    fake.hooks.rejectNext = { status: 409, body: { error: "conflict", reason: "GUIDE_LANGUAGE_LOCKED" } };
+    const refused = await exec(fake.api, ["draft", "--id", id, "--file", "c.json", "--yes"], english);
+    expect(refused.exit).toBe(4);
+    expect(JSON.stringify(refused.output)).toContain("guide_language_locked");
+    expect(JSON.stringify(refused.output)).not.toContain("changed meanwhile");
+  });
+});
+
 describe("guide photo-add", () => {
   const bytes = new Uint8Array([1, 2, 3]);
   it("needs no rights input: it uploads, confirms the photo for the web with the office credit, and can set it as the cover", async () => {

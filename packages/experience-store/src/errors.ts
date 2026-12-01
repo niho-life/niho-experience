@@ -35,7 +35,7 @@ export class StoreNotFoundError extends StoreError {
 }
 
 /**
- * Why a calendar change was refused (#866), so the host's screen can say what to fix instead of one line for everything. The message stays
+ * Why a change was refused (the calendar's #866, a guide's language #927), so the screen can say what to fix instead of one line for everything. The message stays
  * for logs; this carries nothing about other people or other products.
  */
 export type StoreConflictDetail =
@@ -46,7 +46,12 @@ export type StoreConflictDetail =
   /** Ending the repeat on a day would cut off a booking or a hold after it: the first such day (null when it is a reservation that has to be looked at first). */
   | { readonly reason: "HAS_RESERVATIONS"; readonly scope: "AFTER_END"; readonly firstLocalDate: string | null }
   /** Someone else saved first: the version the form was opened on is no longer the current one. */
-  | { readonly reason: "VERSION" };
+  | { readonly reason: "VERSION" }
+  /**
+   * A guide that has been published even once keeps its language (#927): its public address moves between the English site's `/guides` and
+   * the Japanese site's `/ja/guides` with the language, so the address it was published at would stop answering.
+   */
+  | { readonly reason: "GUIDE_LANGUAGE_LOCKED" };
 
 export class StoreConflictError extends StoreError {
   readonly detail: StoreConflictDetail | undefined;

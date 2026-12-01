@@ -216,6 +216,8 @@ export function failureOf(response: ApiResponse, action: string): OpsError {
     return new OpsError(code, code === "not_available_from_cli" ? "This is not available from the CLI." : "This account is not on the Admin allowlist, or the CLI is not open on this site.", EXIT.auth, detail);
   }
   if (response.status === 404) return new OpsError(code, `${action}: not found, or this feature is not open on this site.`, EXIT.failed, detail);
+  // A guide's language is fixed by its first publication (#927): not a change made meanwhile, so say what to do instead of "read it again".
+  if (response.status === 409 && (response.body as { reason?: unknown } | null)?.reason === "GUIDE_LANGUAGE_LOCKED") return new OpsError("guide_language_locked", `${action}: a guide's language cannot change after its first publication (its address would move between /guides and /ja/guides). Write a new article in the other language.`, EXIT.conflict, detail);
   if (response.status === 409 || response.status === 412) return new OpsError(code, `${action}: it changed meanwhile (${code}). Read it again and re-plan.`, EXIT.conflict, detail);
   return new OpsError(code, `${action} failed (${response.status}, ${code}).`, EXIT.failed, detail);
 }

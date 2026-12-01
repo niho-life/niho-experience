@@ -1246,9 +1246,13 @@ export class GuideRepository {
           for (const link of input.draftProductLinks) await authorizeCurrentProductLink(client, article, link, writerAuthority);
         }
         await lockReadyAssets(client, article, review.figures, "SHARE", false, cover === undefined ? [] : [cover.assetId]);
-        if (article.slug !== input.slug) {
+        // A language the article never declared reads as English; the CMS declares it at creation and publication requires it.
+        const languageChanged = (article.content.language ?? "en") !== (input.content.language ?? "en");
+        if (article.slug !== input.slug || languageChanged) {
           const published = await client.query("SELECT 1 FROM guide_publications WHERE article_id=$1 LIMIT 1", [articleId]);
           if (published.rows[0] !== undefined) {
+            // The language is checked first: it has its own reason code, and a refused language never reaches the slug message.
+            if (languageChanged) throw new StoreConflictError("A guide language cannot change after its first publication.", { reason: "GUIDE_LANGUAGE_LOCKED" });
             throw new StoreConflictError("A guide slug cannot change after its first publication.");
           }
         }

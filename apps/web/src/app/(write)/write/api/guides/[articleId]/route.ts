@@ -1,3 +1,4 @@
+import { StoreConflictError } from "@niho-experience/experience-store";
 import {
   loadWriteContext,
   parseWritePatch,
@@ -37,5 +38,9 @@ export async function PATCH(request: Request, context: Context) {
   try {
     const article = await loaded.value.repository.saveDraft(loaded.value.actorId, articleId, input.draft, input.expectedRevision);
     return writeJson({ guide: privateGuideArticle(article) });
-  } catch (error) { return writeApiError(error); }
+  } catch (error) {
+    // 一度でも公開した記事の言語は変えられない（#927）。画面は競合と同じに扱い、CLI と API の呼び手は理由の語で見分ける。
+    if (error instanceof StoreConflictError && error.detail?.reason === "GUIDE_LANGUAGE_LOCKED") return writeJson({ error: "conflict", reason: error.detail.reason }, 409);
+    return writeApiError(error);
+  }
 }
