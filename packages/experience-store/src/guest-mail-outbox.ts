@@ -261,7 +261,10 @@ interface ManagedGuestMailFacts {
   readonly localDate: string;
   readonly localStartTime: string;
   readonly timeZone: string;
+  /** Until when the places are held: what the request had until it is approved, then the payment window the approval set (#888). */
   readonly holdExpiresAtUtc: string;
+  /** When the office approved the request (#888), so the payment email can say when the window is shorter than a day. */
+  readonly approvedAtUtc?: string;
 }
 
 type ManagedCheckoutBooking = Pick<BookingRecord, "publicBookingId" | "sellerSnapshot">;
@@ -611,6 +614,7 @@ function managedGuestMailFromRow(row: DbRow): ManagedGuestMailEmail | null {
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
     holdExpiresAtUtc: isoValue(row, "hold_expires_at"),
+    ...(row.approval_decided_at === null || row.approval_decided_at === undefined ? {} : { approvedAtUtc: isoValue(row, "approval_decided_at") }),
   };
   const booking: ManagedCheckoutBooking = { publicBookingId: facts.publicBookingId, sellerSnapshot: seller as unknown as BookingRecord["sellerSnapshot"] };
   if (row.topic === MANAGED_GUEST_MAIL_TOPICS.requestReceived) {
@@ -1071,7 +1075,7 @@ export class GuestMailOutbox {
                 b.hold_expires_at <= clock_timestamp() AS hold_due,b.stripe_payment_ref,
                 (b.occurrence_snapshot->>'endUtc')::timestamptz + make_interval(days => $5) > clock_timestamp() AS link_open,
                 (b.occurrence_snapshot->>'startUtc')::timestamptz > clock_timestamp() AS before_start,
-                g.guest_email, g.guest_name, g.guest_language, g.approval_status, g.checkout_session_ref,
+                g.guest_email, g.guest_name, g.guest_language, g.approval_status, g.approval_decided_at, g.checkout_session_ref,
                 g.adult_count, g.child_count, p.public_title, p.slug,
                 CASE WHEN g.guest_language='JA' THEN NULLIF(btrim(pub.content->'ja'->>'title'),'') END AS public_title_ja,
                 pub.content->>'japaneseOnly' = 'true' AS japanese_only,

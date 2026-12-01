@@ -20,7 +20,7 @@ export function BookingReturn({ type, showReview, freeBooking = false, locale = 
   const managedRequest = type === "managed-request";
   const { eyebrow, heading, lead } = bookingReturnCopy(type, freeBooking, "en");
   const steps: Step[] = [
-    { icon: "mail", title: managedRequest ? "Wait for NIHO to reply" : approval ? "An email about your request" : "Your confirmation email", text: managedRequest ? "If approved, use the payment link before it expires. Your booking is confirmed after payment." : approval ? "It tells you the request is with the host. Another follows when they answer." : freeBooking ? "The experience, date and time, your group and a link to your booking. No payment is due." : "The experience, the date and time, your group, what you paid and a link to your booking." },
+    { icon: "mail", title: managedRequest ? "Wait for NIHO to reply" : approval ? "An email about your request" : "Your confirmation email", text: managedRequest ? "If approved, pay with the payment link within 24 hours of the approval. Your booking is confirmed after payment." : approval ? "It tells you the request is with the host. Another follows when they answer." : freeBooking ? "The experience, date and time, your group and a link to your booking. No payment is due." : "The experience, the date and time, your group, what you paid and a link to your booking." },
     { icon: "pin", title: "Meeting details", text: "Where to meet reaches you before the day." },
     { icon: "cal", title: "Meet your host", text: "On the day, meet your host where the meeting details say." },
     ...(showReview ? [{ icon: "chat" as const, title: "Share how it went", text: "After the experience, we ask how it was." }] : []),
@@ -65,7 +65,7 @@ function BookingReturnJa({ type, showReview, freeBooking, backTo }: { type: Book
   const managedRequest = type === "managed-request";
   const { eyebrow, heading, lead } = bookingReturnCopy(type, freeBooking, "ja");
   const steps: Step[] = [
-    { icon: "mail", title: managedRequest ? "事務局からのお返事をお待ちください" : approval ? "お申込みについてのメール" : "確認メール", text: managedRequest ? "承認された場合は、期限内にお支払いリンクからお支払いください。お支払い後にご予約が確定します。" : approval ? "お申込みがホストに届いたことをお知らせします。ホストが答えたら、あらためてお送りします。" : freeBooking ? "体験、日時、人数と、ご予約のページへのリンクをお知らせします。お支払いは不要です。" : "体験、日時、人数、お支払い額と、ご予約のページへのリンクをお知らせします。" },
+    { icon: "mail", title: managedRequest ? "事務局からのお返事をお待ちください" : approval ? "お申込みについてのメール" : "確認メール", text: managedRequest ? "承認された場合は、承認から24時間以内にお支払いリンクからお支払いください。お支払い後にご予約が確定します。" : approval ? "お申込みがホストに届いたことをお知らせします。ホストが答えたら、あらためてお送りします。" : freeBooking ? "体験、日時、人数と、ご予約のページへのリンクをお知らせします。お支払いは不要です。" : "体験、日時、人数、お支払い額と、ご予約のページへのリンクをお知らせします。" },
     { icon: "pin", title: "集合場所のご案内", text: "集合場所は、当日より前にお届けします。" },
     { icon: "cal", title: "ホストに会う", text: "当日は、ご案内した集合場所でホストにお会いください。" },
     ...(showReview ? [{ icon: "chat" as const, title: "感想を聞かせてください", text: "体験のあとで、いかがでしたかとおたずねします。" }] : []),

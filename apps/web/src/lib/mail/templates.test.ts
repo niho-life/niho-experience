@@ -295,6 +295,38 @@ describe("MANAGED_20 booking mail", () => {
     expect(japanese.html).toMatch(/^<!doctype html>\n<html lang="ja">/);
   });
 
+  it("tells the time to be answered by from the time to pay by, in both languages (#888)", () => {
+    const booking = { publicBookingId: managed.publicBookingId, sellerSnapshot: { chargeMode: "PLATFORM", salesPlan: "MANAGED_20" } } as never;
+    const pay = (patch: Record<string, unknown>, checkoutExpiresAtUtc: string) => managedGuestBookingEmail(
+      { ...managed, kind: "PAYMENT_READY", checkoutSessionRef: "cs_test_synthetic", booking, ...patch } as never,
+      { checkoutUrl: "https://checkout.stripe.com/c/pay/synthetic", checkoutExpiresAtUtc },
+    );
+    // The receipt: the places are held to the reply deadline; the payment deadline comes with the approval, and is a day from it.
+    const received = managedGuestBookingEmail({ ...managed, kind: "REQUEST_RECEIVED" }, {});
+    expect(received.text).toContain("Your places are held for this request until November 1, 2026 at 10:00 AM (Japan time). If it isn't approved by then, it ends and you aren't charged.");
+    expect(received.text).toContain("you'll have 24 hours from the approval to pay.");
+    expect(received.text).not.toMatch(/payment deadline/i);
+    const receivedJa = managedGuestBookingEmail({ ...managed, guestLanguage: "JA", kind: "REQUEST_RECEIVED" }, {});
+    expect(receivedJa.text).toContain("まで、このリクエストのために確保しています。それまでに承認されなければ、リクエストは終了し、お支払いは発生しません。");
+    expect(receivedJa.text).toContain("お支払いの期限は、承認から24時間です。");
+    // The approval mail: a day from the approval (the Checkout ends a minute before the hold, 23 h 59 m on).
+    const approvedAt = "2026-11-01T00:00:00.000Z";
+    const usual = pay({ approvedAtUtc: approvedAt }, "2026-11-01T23:59:00.000Z");
+    expect(usual.text).toContain("Payment deadline: November 2, 2026 at 8:59 AM");
+    expect(usual.text).toContain("You have 24 hours from the approval to pay.");
+    expect(usual.text).not.toContain("starts soon");
+    // Shorter because the experience starts soon: it says so, and the time is the one above.
+    const short = pay({ approvedAtUtc: approvedAt }, "2026-11-01T04:00:00.000Z");
+    expect(short.text).toContain("Payment deadline: November 1, 2026 at 1:00 PM");
+    expect(short.text).toContain("The experience starts soon, so you have less than 24 hours from the approval to pay. Please pay by the time above.");
+    expect(short.text).not.toContain("You have 24 hours from the approval to pay.");
+    const shortJa = pay({ guestLanguage: "JA", approvedAtUtc: approvedAt }, "2026-11-01T04:00:00.000Z");
+    expect(shortJa.text).toContain("体験の開始が近いため、お支払いの期限は承認から24時間より短くなっています。上の時刻までにお支払いください。");
+    expect(pay({ guestLanguage: "JA", approvedAtUtc: approvedAt }, "2026-11-01T23:59:00.000Z").text).toContain("お支払いの期限は、承認から24時間です。");
+    // An approval from before this change carries no approval time: the usual sentence, never a claim of "shorter".
+    expect(pay({}, "2026-11-01T04:00:00.000Z").text).not.toContain("starts soon");
+  });
+
   it("keeps provider mail free of guest identity and access/payment links", () => {
     const mail = managedOperationsBookingEmail({
       role: "PROVIDER", kind: "CONFIRMED", providerId: "provider-a", productId: "product-a",

@@ -25,6 +25,14 @@ describe("booking return copy (#638)", () => {
     expect(copy.lead).toContain(lead);
   });
 
+  it("says the time to pay is a day from the approval, not a time on the request (#888)", () => {
+    expect(bookingReturnCopy("managed-request", false, "en").lead).toContain("you’ll have 24 hours from the approval to pay");
+    expect(bookingReturnCopy("managed-request", false, "ja").lead).toContain("お支払いは、承認から24時間以内にお願いします。");
+    const page = (locale: "en" | "ja") => renderToStaticMarkup(createElement(BookingReturn, { type: "managed-request", showReview: false, locale })).replace(/<!-- -->/g, "");
+    expect(page("en")).toContain("pay with the payment link within 24 hours of the approval");
+    expect(page("ja")).toContain("承認から24時間以内にお支払いリンクからお支払いください");
+  });
+
   it("is the return page's own heading and lead", () => {
     for (const locale of ["en", "ja"] as const) {
       for (const [type, freeBooking] of [["instant", false], ["instant", true], ["managed-request", false], ["approval", false], [null, false]] as const) {

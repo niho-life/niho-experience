@@ -16,6 +16,16 @@ const DANGER = "inline-flex h-[30px] shrink-0 items-center justify-center whites
 const yen = (amount: number) => `¥${amount.toLocaleString("ja-JP")}`;
 const jst = (utc: string) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", dateStyle: "short", timeStyle: "short" }).format(new Date(utc));
 
+/**
+ * What the approval tells the office about the time to pay (#888, Epic #883 decision B): a day from the approval, shorter only when the
+ * experience starts sooner, and then the time is said. The reply deadline (a request's own day) and this one are never the same word.
+ */
+export function approvalPaymentNotice(holdExpiresAtUtc: string | undefined): string {
+  return holdExpiresAtUtc === undefined
+    ? "お支払いの期限は、承認から24時間です。"
+    : `お支払いの期限は、承認から24時間（体験の開始が近いときは、その分短くなります）で、遅くとも ${jst(holdExpiresAtUtc)} までです。`;
+}
+
 export function AdminBookingApprovals({ initial }: { initial: ManagedBookingApprovalPage }) {
   const [{ requests, page, hasNext }, setPage] = useState(initial);
   const [busy, setBusy] = useState<string | null>(null);
@@ -51,12 +61,12 @@ export function AdminBookingApprovals({ initial }: { initial: ManagedBookingAppr
         method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" },
         body: JSON.stringify({ action, publicBookingId }),
       });
-      const body = await response.json().catch(() => null) as { paymentUrl?: string | null; checkoutCompleted?: boolean; paymentEmailQueued?: boolean; guestEmailQueued?: boolean; error?: string } | null;
+      const body = await response.json().catch(() => null) as { paymentUrl?: string | null; checkoutCompleted?: boolean; paymentEmailQueued?: boolean; guestEmailQueued?: boolean; holdExpiresAtUtc?: string; error?: string } | null;
       if (!response.ok) throw new Error(body?.error ?? String(response.status));
       if (action === "APPROVE") {
         if (typeof body?.paymentUrl === "string") {
           setPaymentUrls((current) => ({ ...current, [publicBookingId]: body.paymentUrl! }));
-          setNotice(body.paymentEmailQueued ? "承認しました。予約者への支払メールを送信待ちに登録しました。下のURLは問い合わせ時の確認・コピー用です。" : "承認しました。下の支払URLを確認してください。");
+          setNotice(`${body.paymentEmailQueued ? "承認しました。予約者への支払メールを送信待ちに登録しました。下のURLは問い合わせ時の確認・コピー用です。" : "承認しました。下の支払URLを確認してください。"}${approvalPaymentNotice(body.holdExpiresAtUtc)}`);
         } else if (body?.checkoutCompleted) setNotice("予約者はStripeの手続きを完了しました。支払結果はStripeからの通知で確認します。");
         else throw new Error("missing_url");
       } else {
@@ -90,7 +100,8 @@ export function AdminBookingApprovals({ initial }: { initial: ManagedBookingAppr
             <p className={LIST_ROW_TITLE}>{request.experienceTitle}</p>
             <p className={LIST_ROW_DETAIL}>{request.localDate} {request.localStartTime} · 大人{request.adultCount}人{request.childCount ? `・子ども${request.childCount}人` : ""} · {yen(request.totalAmount)}</p>
             <p className={LIST_ROW_DETAIL}>{request.guestName ?? "（連絡先消去済み）"} · <span className="break-all">{request.guestEmail ?? "メールなし"}</span>{request.guestPhone ? ` · ${request.guestPhone}` : ""}</p>
-            <p className={LIST_ROW_DETAIL}>申込 {jst(request.createdAtUtc)} · 支払期限上限 {jst(request.holdExpiresAtUtc)} · 予約番号 {request.publicBookingId}</p>
+            <p className={LIST_ROW_DETAIL}>申込 {jst(request.createdAtUtc)} · {request.status === "PENDING" ? `返事の期限 ${jst(request.holdExpiresAtUtc)}` : `お支払いの期限（遅くとも）${jst(request.holdExpiresAtUtc)}`} · 予約番号 {request.publicBookingId}</p>
+            {request.status === "PENDING" && request.holdActive ? <p className={LIST_ROW_DETAIL}>承認すると、お支払いの期限は承認から24時間になります（体験の開始が近いときは、その分短くなります）。</p> : null}
             {!request.holdActive ? <p className="text-meta  text-danger">在庫確保の期限が切れています。承認できません。</p> : null}
             {url ? <div className="mt-2"><label className="text-label  text-ink">問い合わせ対応用のStripe支払URL（予約者へは自動メール）<input readOnly value={url} onFocus={(event) => event.currentTarget.select()} className={`${INPUT} mt-1 font-mono`} /></label><button type="button" className={`${BUTTON} mt-2`} onClick={() => void copy(url)}>予備URLをコピー</button></div> : null}
           </div>

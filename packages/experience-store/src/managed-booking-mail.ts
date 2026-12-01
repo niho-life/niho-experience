@@ -78,6 +78,21 @@ export async function enqueueManagedPaymentFailed(client: PoolClient, booking: M
   await enqueue(client, booking, MANAGED_GUEST_MAIL_TOPICS.paymentFailed);
 }
 
+/**
+ * The approval lengthened the hold (#888): the already-durable expiry row moves to the new end, in the same transaction, so the
+ * "request expired" mail is neither sent at the old end (the hold is still live then, and the mail would be dropped as not due)
+ * nor lost. Never earlier than it was.
+ */
+export async function rescheduleManagedRequestExpiry(client: PoolClient, booking: ManagedBookingMailRef, holdExpiresAtUtc: string): Promise<void> {
+  await client.query(
+    `UPDATE outbox_messages
+        SET available_at=GREATEST(available_at,$4::timestamptz)
+      WHERE provider_id=$1 AND aggregate_type='booking' AND aggregate_id=$2
+        AND topic=$3 AND processed_at IS NULL`,
+    [booking.providerId, booking.publicBookingId, MANAGED_GUEST_MAIL_TOPICS.requestExpired, holdExpiresAtUtc],
+  );
+}
+
 /** A verified matching ended Session makes the already-durable expiry row immediately due. */
 export async function expediteManagedRequestExpiry(client: PoolClient, booking: ManagedBookingMailRef): Promise<void> {
   await client.query(
