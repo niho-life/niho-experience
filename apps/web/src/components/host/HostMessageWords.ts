@@ -2,12 +2,13 @@ import { lastMessage, languageNameJa, waitingSince } from "@/host/messages";
 import type { HostThread } from "@/host/types";
 
 /*
- * メッセージの一覧の言葉と絞り込み（#869）。2つの言葉を分けて使う：
+ * メッセージの一覧の言葉と絞り込み（#869）。絞り込みは3つ（すべて・返信待ち・終了。#786 の決定）で、対応済みは絞り込みにせず、
+ * 「すべて」の中の印（行の「対応済み ·」、会話の見出しと右の列）で見分ける。2つの言葉を分けて使う：
  *  - 終了 … 予約が終わった会話（取消済み、または体験から30日を過ぎて、もう送れない）
  *  - 対応済み … 返信せずに閉じた会話（ホストが「対応済みにする」を押した）。新しいメッセージが届くと、サーバーが返信待ちに戻す。
  */
 
-export type MessageFilter = "all" | "waiting" | "resolved" | "closed";
+export type MessageFilter = "all" | "waiting" | "closed";
 
 /** 返信せずに閉じた会話：最新の発言が旅行者で、もう返信を求めていない。ホストが返信した会話は含めない。 */
 export function isResolved(thread: Pick<HostThread, "messages" | "needsReply">): boolean {
@@ -17,14 +18,12 @@ export function isResolved(thread: Pick<HostThread, "messages" | "needsReply">):
 export function matchesFilter(thread: HostThread, filter: MessageFilter): boolean {
   if (filter === "all") return true;
   if (filter === "waiting") return Boolean(waitingSince(thread));
-  if (filter === "resolved") return isResolved(thread);
   return Boolean(thread.booking?.closed);
 }
 
 /** 絞り込みの名前を文の中で使うときの言い方（「返信待ちの会話」）。 */
 const FILTER_PHRASE: Record<Exclude<MessageFilter, "all">, string> = {
   waiting: "返信待ちの会話",
-  resolved: "対応済みの会話",
   closed: "終了した会話",
 };
 

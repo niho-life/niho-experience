@@ -241,7 +241,7 @@ function ThreadDetails({ thread, experience, today, viewer, linkProviderId, show
                 <button type="button" disabled={resolution.busy} onClick={() => setConfirming(true)} className={hostActionClass("link", { extra: "disabled:cursor-wait disabled:opacity-60" })}>
                   {resolution.busy ? "対応済みにしています…" : "対応済みにする"}
                 </button>
-                <p className="text-meta mb-2 text-muted">返信せずに閉じます。新しいメッセージが届くと、返信待ちに戻ります。</p>
+                <p className="text-meta mb-2 text-muted">返信せずに閉じます。</p>
               </>
             ) : null}
           </div>

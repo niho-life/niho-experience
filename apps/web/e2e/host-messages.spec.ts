@@ -328,11 +328,10 @@ test("詳細から返信待ちを対応済みにし、一覧と絞り込みだ�
   await page.getByRole("button", { name: "すべて" }).click();
   await expect(row(page, "Emma Wilson")).toBeVisible();
   await expect(row(page, "Emma Wilson")).not.toContainText("返信待ち");
-  // 対応済みだけを探せる（#869）。行にも「対応済み」と文字で出る。
+  // 対応済みは絞り込みにせず（絞り込みは3つ。#786）、「すべて」の中で行の「対応済み」で見分ける（#869）。
   await expect(row(page, "Emma Wilson")).toContainText("対応済み");
-  await page.getByRole("button", { name: "対応済み", exact: true }).click();
-  await expect(row(page, "Emma Wilson")).toBeVisible();
-  await expect(row(page, "Jiwoo Han")).toHaveCount(0);
+  await expect(row(page, "Jiwoo Han")).not.toContainText("対応済み");
+  await expect(page.getByRole("group", { name: "絞り込み" }).getByRole("button")).toHaveCount(3);
 });
 
 test("an email answer and an untranslated question read as they are, and 予約 opens the same thread", async ({ page }) => {

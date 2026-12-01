@@ -63,12 +63,15 @@ describe("メッセージ：選ぶまでどの会話も開かない（#842、開
 });
 
 describe("メッセージの絞り込みと対応済み（#869）", () => {
-  it("絞り込みは、すべて・返信待ち・対応済み・終了の4つ（対応済みを探せる）", () => {
+  it("絞り込みは、すべて・返信待ち・終了の3つ（#786）。対応済みは絞り込みにしない", () => {
     const html = render("");
-    for (const label of ["すべて", "返信待ち", "対応済み", "終了"]) expect(html).toContain(label);
+    const group = html.match(/<div role="group" aria-label="絞り込み"[\s\S]*?<\/div>/)?.[0] ?? "";
+    expect((group.match(/<button/g) ?? []).length).toBe(3);
+    for (const label of ["すべて", "返信待ち", "終了"]) expect(group).toContain(label);
+    expect(group).not.toContain("対応済み");
   });
 
-  it("返信せずに閉じた会話の行に「対応済み」と文字で出す", () => {
+  it("返信せずに閉じた会話は、「すべて」の中で、行の先頭の「対応済み」で見分けられる", () => {
     state.query = "";
     const resolved = { ...threads[1]!, needsReply: false };
     const html = renderToStaticMarkup(createElement(HostMessages, { ...props, threads: [threads[0]!, resolved] }));

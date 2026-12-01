@@ -242,8 +242,6 @@ export function HostMessages(props: HostMessagesProps) {
     { key: "all", label: "すべて" },
     // 未取得のページがある間は、返信待ちの件数を出さない（全件が分からないため）。
     { key: "waiting", label: "返信待ち", ...(cursor === null && waitingCount ? { count: waitingCount } : {}) },
-    // 返信せずに閉じた会話。「終了」は予約が終わった会話で、別のもの。
-    { key: "resolved", label: "対応済み" },
     { key: "closed", label: "終了" },
   ];
 
@@ -254,8 +252,7 @@ export function HostMessages(props: HostMessagesProps) {
           <h1 data-host-page-title className="text-title">メッセージ</h1>
           {pageNotice ? <p role="alert" className="text-body mt-3 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
           {/* 左端は、ヘッダーのロゴ・ほかの画面と同じ（xl で 48px、それ未満は 24px、360px 以下は 16px）。行の頭文字も同じ左端に置く。 */}
-          {/* 4つ（すべて・返信待ち・対応済み・終了）が左の列に収まるよう、このボタンの横の余白だけ詰める（共通部品は変えない）。 */}
-          <div className="mt-5 pb-3 lg:mt-6 [&_button]:px-2.5! [&_button]:text-meta!">
+          <div className="mt-5 pb-3 lg:mt-6">
             <HostSegmented label="絞り込み" current={filter} items={filters} onSelect={chooseFilter} />
           </div>
         </div>

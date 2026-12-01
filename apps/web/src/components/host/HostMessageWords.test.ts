@@ -19,11 +19,16 @@ describe("対応済み（返信せずに閉じた会話）", () => {
 
   it("新しい旅行者のメッセージが届くと、サーバーが needsReply を戻すので対応済みでなくなり、返信待ちに戻る", () => {
     const resolved = thread({ needsReply: false, resolvedGuestMessageId: "m1" });
-    expect(matchesFilter(resolved, "resolved")).toBe(true);
+    expect(isResolved(resolved)).toBe(true);
     expect(matchesFilter(resolved, "waiting")).toBe(false);
     const again = { ...resolved, needsReply: true, messages: [...resolved.messages, guestMessage("m2", "2026-12-02T09:00")] };
-    expect(matchesFilter(again, "resolved")).toBe(false);
+    expect(isResolved(again)).toBe(false);
     expect(matchesFilter(again, "waiting")).toBe(true);
+  });
+
+  it("対応済みは絞り込みにせず「すべて」の中の印で見分ける（絞り込みは3つ。#786）", () => {
+    // 絞り込みの型に「対応済み」は無い。「すべて」は対応済みも落とさない。
+    expect(matchesFilter(thread({ needsReply: false }), "all")).toBe(true);
   });
 });
 
@@ -31,7 +36,7 @@ describe("絞り込み", () => {
   const closed = thread({ booking: { id: "b", date: "2026-11-01", start: "10:00", guests: 2, closed: true } });
   it("終了は予約が終わった会話、対応済みとは別のもの", () => {
     expect(matchesFilter(closed, "closed")).toBe(true);
-    expect(matchesFilter(closed, "resolved")).toBe(false);
+    expect(isResolved(closed)).toBe(false);
     expect(matchesFilter(thread({ needsReply: false }), "closed")).toBe(false);
   });
   it("すべては何も落とさない", () => {
@@ -43,13 +48,11 @@ describe("該当が無いときの文", () => {
   it("続きが無ければ言い切り、続きがあれば「ここまでの会話には」と範囲を言う", () => {
     expect(emptyListCopy("waiting", false)).toBe("返信を待っている人はいません");
     expect(emptyListCopy("waiting", true)).toBe("ここまでの会話には、返信待ちの会話はありません");
-    expect(emptyListCopy("resolved", false)).toBe("対応済みの会話はありません");
-    expect(emptyListCopy("resolved", true)).toBe("ここまでの会話には、対応済みの会話はありません");
     expect(emptyListCopy("closed", true)).toBe("ここまでの会話には、終了した会話はありません");
     expect(emptyListCopy("all", true)).toBe("質問や連絡はまだありません");
   });
   it("続きがあるときに「いません」と言い切らない", () => {
-    for (const filter of ["waiting", "resolved", "closed"] as const) expect(emptyListCopy(filter, true)).toMatch(/^ここまでの会話には/);
+    for (const filter of ["waiting", "closed"] as const) expect(emptyListCopy(filter, true)).toMatch(/^ここまでの会話には/);
   });
   it("絞り込んだ一覧の下で、読み込んだ分だけを表示していると言う（すべてでは言わない）", () => {
     expect(moreListCopy("all")).toBeNull();
