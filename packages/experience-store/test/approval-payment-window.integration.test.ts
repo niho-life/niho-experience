@@ -14,7 +14,7 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 /**
  * 承認制の支払い期限を、承認から24時間にする (#888, Epic #883 の決定 B) against a real schema, synthetic data only.
- * The approval lengthens the request's hold (migration 0110); the request's own 24 hours to be answered in stay as they were.
+ * The approval lengthens the request's hold (migration 0111); the request's own 24 hours to be answered in stay as they were.
  */
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const ADMIN = { actorId: "admin-approval-window-synthetic" } as const;

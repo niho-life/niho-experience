@@ -613,7 +613,7 @@ describe("database invariants", () => {
   });
 
   it("lets only the approval path lengthen a live hold, up to a day on and the start, once the setting names the row, and keeps the function's own search_path (#888)", async () => {
-    const sql = await readFile(new URL("../migrations/0110_approval_payment_window.sql", import.meta.url), "utf8");
+    const sql = await readFile(new URL("../migrations/0111_approval_payment_window.sql", import.meta.url), "utf8");
     assert.match(sql, /^BEGIN;/);
     assert.match(sql, /COMMIT;\s*$/);
     const code = sql.replace(/--.*$/gm, "");

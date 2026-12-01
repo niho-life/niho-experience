@@ -82,7 +82,7 @@ Cloud Run側はSecretの数値versionを固定する。鍵を更新するとき�
 
 メッセージの「対応済みにする」（#786）を含むコードの配備前に、公式の migration runner で `0108_guest_question_resolution_boundary.sql` を適用する。ホストの一覧と会話の取得がこの列を読む。
 
-承認制の支払い期限（承認から24時間、#888）を含むコードの配備前に、公式の migration runner で `0110_approval_payment_window.sql` を適用する。承認の処理が仮押さえの期限を延ばすのに、`bookings` の不変トリガー `protect_booking_snapshots` の例外が要る。**先に適用して構わない**：今の版は例外の設定（`experience.hold_extension`）を持たないので、動きは何も変わらない（`bookings` へのほかの書き込みは今までどおり。期限を動かす書き込みは今までどおり拒まれる）。**適用前に新しいコードを配備しない**（承認がトリガーに拒まれ、事務局の承認が 500 になる）。コードだけを前の版へ戻しても壊れない：延ばした期限の予約は、列も形も同じで期限が後ろにあるだけなので、前の版がそのまま読み、期限が来れば今までどおり解放と期限切れのメールが動く。migration を戻す必要はない。権限（`experience-db-grants`）・flag・Secret は変えない。
+承認制の支払い期限（承認から24時間、#888）を含むコードの配備前に、公式の migration runner で `0111_approval_payment_window.sql` を適用する。承認の処理が仮押さえの期限を延ばすのに、`bookings` の不変トリガー `protect_booking_snapshots` の例外が要る。**先に適用して構わない**：今の版は例外の設定（`experience.hold_extension`）を持たないので、動きは何も変わらない（`bookings` へのほかの書き込みは今までどおり。期限を動かす書き込みは今までどおり拒まれる）。**適用前に新しいコードを配備しない**（承認がトリガーに拒まれ、事務局の承認が 500 になる）。コードだけを前の版へ戻しても壊れない：延ばした期限の予約は、列も形も同じで期限が後ろにあるだけなので、前の版がそのまま読み、期限が来れば今までどおり解放と期限切れのメールが動く。migration を戻す必要はない。権限（`experience-db-grants`）・flag・Secret は変えない。
 
 mock で出している機能を http mode で開くフラグを、repository variable `PROD_*` で候補 revision に渡す。どれも**未設定か `false` なら OFF**（そのフラグの環境変数・設定・Secret の参照を revision に載せない）で、今の候補は変わらない。
 
