@@ -7,6 +7,10 @@ import { HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, HOST_SETTI
  * `bookingBlockers` and `bookingOpen` (the list API the 体験 screen reads). A row is done when none of its reasons is
  * left; each row links to the screen that does it. Nothing here asks the server anything new.
  *
+ * していないことを「済み」と言わない (#891): 行が「済み」になるのは、サーバーの判定がそれを確かめたときだけ。体験がまだ無いとき、売り方を選ぶ
+ * 前の受取口座・販売者の行は、「まだ」（確かめていない）。2段目は、体験が無いうちは「あとで行うこと」の見出しだけにする。
+ * 段の名前は「公開まで」「予約を受けるまで」。今いる段だけを開く（`open`）。
+ *
  * 「連絡用メールの確認」 (#708) is a row only while the server still lists NOTIFICATION_ADDRESS_REQUIRED for the page: a host whose
  * address works sees no row (the list says nothing about it before the first experience exists, so there is none then either).
  */
@@ -19,6 +23,8 @@ export interface ProgressProduct {
   readonly pageBlockers?: readonly string[];
   readonly bookingBlockers?: readonly string[];
   readonly bookingOpen?: boolean;
+  /** 売り方（販売プラン）。null: まだ選んでいない。省くと、一覧が言わなかった（確かめられない）。 */
+  readonly salesPlan?: null | { readonly plan?: string };
 }
 
 export interface ChecklistRow {
@@ -37,6 +43,8 @@ export interface ChecklistStage {
   readonly title: string;
   readonly lead: string;
   readonly done: boolean;
+  /** 今いる段。開いているのは1つだけ（もう一方は見出しと一言だけ）。 */
+  readonly open: boolean;
   /** Not yet started in order, but allowed: the second stage may run beside the first. */
   readonly rows: readonly ChecklistRow[];
 }
@@ -51,8 +59,11 @@ export interface PublishChecklist {
 
 const PAGE_CONTENT = ["MANUSCRIPT_REQUIRED", "PUBLIC_CONTENT_INVALID", "PHOTOS_REQUIRED", "PRICE_REQUIRED", "CANCELLATION_TERMS_REQUIRED", "SLUG_IN_USE"] as const;
 const SUPPORT = ["SUPPORT_CONSENT_REQUIRED", "FEE_SETTINGS_REQUIRED"] as const;
-const SELLER = ["SELLER_REQUIRED", "SELLER_MISMATCH"] as const;
 const PAYOUT = ["CONNECT_NOT_READY", "PAYMENT_REUSE_CONSENT_REQUIRED", "READINESS_MISSING", "READINESS_EXPIRED"] as const;
+/** 売り方（販売プラン）を選んでいないとき、サーバーが言う理由（受取口座がまだ無い人は SELLER_REQUIRED）。 */
+const PLAN_CHOICE = ["SALES_PLAN_REQUIRED", "SELLER_REQUIRED"] as const;
+const SELLER_DISCLOSURE = ["SELLER_MISMATCH", "SELLER_DISCLOSURE_REQUIRED"] as const;
+const PLAN_NAME: Readonly<Record<string, string>> = { NIHO_SUPPORT_15: "NIHOサポート 15%", INDEPENDENT_10: "独立販売 10%" };
 
 const hasAny = (list: readonly string[], codes: readonly string[]) => list.some((code) => codes.includes(code) || (code.startsWith("READINESS_") && codes.includes("READINESS_MISSING")));
 
@@ -101,32 +112,48 @@ export function publishChecklist(products: readonly ProgressProduct[], hostName:
 
   const supportLeft = left(SUPPORT);
   const payoutLeft = left(PAYOUT);
-  const sellerLeft = left(SELLER);
   const scheduleLeft = left(["SCHEDULE_REQUIRED"]);
   const bookingOpen = product !== null && (product.bookingOpen ?? pagePublic);
-  const waiting = blockerNames(all);
+  const planChoiceLeft = left(PLAN_CHOICE);
+  // 売り方を選んでいないとき、サーバーは「受取口座の登録」などの理由を返す。画面では、1つの理由「売り方を選ぶ」に統一する（#891）。
+  const waiting = [...(planChoiceLeft ? ["売り方を選ぶ"] : []), ...blockerNames(all.filter((code) => !(PLAN_CHOICE as readonly string[]).includes(code)))];
   const bookingReady = product !== null && all.length === 0;
-  const stage2Rows: ChecklistRow[] = [
+
+  // 売り方：選んだ（販売プランがある）、または、前の契約で売れるとサーバーが確かめた（売り方・サポート・手数料の理由が1つも無い）ときだけ「済み」。
+  const plan = product?.salesPlan ?? null;
+  const planChosen = plan !== null;
+  const legacyVerified = product !== null && product.salesPlan === null && !planChoiceLeft && !supportLeft;
+  const planDone = planChosen || legacyVerified;
+  const planName = plan?.plan ? PLAN_NAME[plan.plan] ?? null : null;
+  const sellerNeeded = plan?.plan === "INDEPENDENT_10" || left(SELLER_DISCLOSURE);
+  const sellerLeft = left(SELLER_DISCLOSURE);
+  const verifiedAfterPlan = "売り方を選ぶと、はっきりします";
+
+  const stage2Rows: ChecklistRow[] = product === null ? [] : [
+    ...(supportLeft && !planChosen ? [{
+      key: "support", title: "売上の受け取り方", done: false,
+      detail: hasAny(all, ["FEE_SETTINGS_REQUIRED"]) ? "手数料の設定は運営側で行います" : "サポートの条件と手数料を確かめて、同意します",
+      href: `${link(HOST_SETTINGS_PATH)}#settings-support`, action: "選ぶ", next: false,
+    }] : [{
+      key: "sales-plan", title: "売り方を選ぶ", done: planDone,
+      detail: planName ? `選んだ売り方：${planName}` : planDone ? "選びました" : "NIHO に任せるか、自分で売るかを選びます",
+      href: `${editor}?edit=sales`, action: planDone ? "見る" : "選ぶ", next: false,
+    }]),
     {
-      key: "support", title: "売上の受け取り方", done: product !== null && !supportLeft,
-      detail: !supportLeft ? "サポートと手数料の条件に同意済みです" : hasAny(all, ["FEE_SETTINGS_REQUIRED"]) ? "手数料の設定は運営側で行います" : "サポートの条件と手数料を確認して、同意します",
-      href: `${link(HOST_SETTINGS_PATH)}#settings-support`, action: supportLeft ? "選ぶ" : "見る", next: false,
+      key: "payout", title: "受取口座", done: planDone && !payoutLeft,
+      detail: !planDone ? verifiedAfterPlan : !payoutLeft ? "準備ができました" : "本人確認と口座の登録は Stripe の画面で行います（10分ほど）",
+      href: hostPayoutSettingsPath(linkProviderId), action: planDone && !payoutLeft ? "見る" : planDone ? "つなぐ" : "見る", next: false,
     },
-    {
-      key: "payout", title: "受取口座", done: product !== null && !payoutLeft,
-      detail: !payoutLeft ? "準備ができました" : "本人確認と口座の登録は Stripe の画面で行います（10分ほど）",
-      href: hostPayoutSettingsPath(linkProviderId), action: payoutLeft ? "つなぐ" : "見る", next: false,
-    },
-    {
-      key: "seller", title: "販売者情報", done: product !== null && !sellerLeft,
+    ...(sellerNeeded ? [{
+      key: "seller", title: "販売者情報", done: !sellerLeft,
       detail: !sellerLeft ? "登録しました" : "予約の画面とページの末尾に出る、販売者の情報です",
       href: link(HOST_SELLER_PATH), action: sellerLeft ? "入れる" : "見る", next: false,
-    },
+    }] : []),
     {
-      key: "schedule", title: "開催枠", done: product !== null && !scheduleLeft,
-      detail: !scheduleLeft && product !== null ? "入っています" : "予約を受ける日にちと時間を入れます",
-      href: withQuery(HOST_CALENDAR_PATH, { providerId: linkProviderId, experience: product?.id }),
-      action: scheduleLeft || product === null ? "入れる" : "見る", next: false,
+      key: "schedule", title: "開催枠", done: !scheduleLeft,
+      detail: !scheduleLeft ? "入っています" : "予約を受ける日にちと時間を入れます",
+      href: withQuery(HOST_CALENDAR_PATH, { providerId: linkProviderId, experience: product.id }),
+      action: scheduleLeft ? "入れる" : "見る", next: false,
     },
     {
       key: "open-booking", title: "予約の受付を始める",
@@ -138,8 +165,13 @@ export function publishChecklist(products: readonly ProgressProduct[], hostName:
   return {
     experienceId: product?.id ?? null,
     experienceTitle: product && products.length > 1 ? product.title : null,
-    stage1: { title: "体験のページを公開する", lead: "受取口座はまだ要りません。公開すると、ページを見た人がホストに相談できます。", done: pagePublic, rows: stage1Rows },
-    stage2: { title: "予約の受付を始める", lead: pagePublic ? "ここで受取口座をつなぎます。" : "ここで受取口座をつなぎます。①と並行して進めてもかまいません。", done: bookingOpen, rows: stage2Rows },
+    // 今いる段だけを開く：公開まで → 公開したら、予約を受けるまで。体験がまだ無いうちは、2段目は見出しだけ。
+    stage1: { title: "公開まで", lead: "受取口座はまだ要りません。公開すると、ページを見た人がホストに相談できます。", done: pagePublic, open: !pagePublic, rows: stage1Rows },
+    stage2: {
+      title: "予約を受けるまで", done: bookingOpen, open: pagePublic,
+      lead: product === null ? "あとで行うこと" : pagePublic ? "売り方を選び、受取口座などを整えます。" : "公開のあとで行います。",
+      rows: stage2Rows,
+    },
   };
 }
 

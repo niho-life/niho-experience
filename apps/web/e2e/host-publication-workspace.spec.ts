@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
@@ -1047,7 +1048,11 @@ test("体験を作成 opens a dialog on the list and sends the name, price and a
   const sent: Array<Record<string, unknown>> = [];
   await mountHostList(page, "list", [], sent);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "体験を作成" }).click();
+  // 登録の直後（体験が0件）：「ホストとして登録できました」と、主ボタン1つ「体験のページを作る」。見出しの「体験を作成」は出さない（#891）。
+  await expect(page.getByRole("heading", { name: "ホストとして登録できました" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "体験を作成", exact: true })).toHaveCount(0);
+  await expect(page.getByText("あとで行うこと")).toBeVisible();
+  await page.getByRole("button", { name: "体験のページを作る", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "体験を作成" });
   await expect(dialog.getByRole("checkbox", { name: "英語" })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "日本語" })).not.toBeChecked();
@@ -1082,4 +1087,67 @@ test("the create dialog tries a conflicting address once more with four digits",
   expect(content.japaneseOnly).toBeUndefined();
   expect(content.englishOnly).toBe(true);
   expect(content.ja).toBeUndefined();
+});
+
+/** 1色の PNG（グレー）。大きさだけが大きい写真のかわり：20MP でも、ファイルは小さい。 */
+function flatPng(width: number, height: number): Buffer {
+  const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (bytes: Buffer) => { let c = 0xffffffff; for (const byte of bytes) c = table[(c ^ byte) & 0xff]! ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, "ascii");
+    const tail = Buffer.alloc(4); tail.writeUInt32BE(crc(Buffer.concat([head.subarray(4), data])), 0);
+    return Buffer.concat([head, data, tail]);
+  };
+  const header = Buffer.alloc(13); header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header[8] = 8; header[9] = 0;
+  const row = Buffer.alloc(1 + width, 0x9a); row[0] = 0;
+  const raw = Buffer.alloc(row.length * height); for (let y = 0; y < height; y += 1) row.copy(raw, y * row.length);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
+}
+/** JPEG の幅と高さ（SOF から）。 */
+function jpegSize(bytes: Buffer): { width: number; height: number } {
+  let at = 2;
+  while (at < bytes.length) {
+    if (bytes[at] !== 0xff) { at += 1; continue; }
+    const marker = bytes[at + 1]!;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return { height: bytes.readUInt16BE(at + 5), width: bytes.readUInt16BE(at + 7) };
+    at += 2 + bytes.readUInt16BE(at + 2);
+  }
+  throw new Error("no SOF");
+}
+
+test("a photo over 16 million pixels is shrunk in the browser to a JPEG of at most 2,400px before it is sent (#891)", async ({ page }) => {
+  const product = baseProduct();
+  await mountHost(page, product);
+  const sent: Array<{ type: string | undefined; bytes: Buffer }> = [];
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/media`, (route) => {
+    sent.push({ type: route.request().headers()["content-type"], bytes: route.request().postDataBuffer()! });
+    const media = [{ id: "new-photo", previewUrl: `${ORIGIN}/new.jpg`, width: 2400, height: 1920, byteSize: 100, altText: "A", altTextJa: "あ", publicCredit: null, position: 0, sourcePosition: 0, placement: "GALLERY" }];
+    return route.fulfill({ status: 201, json: { product: { ...product, media, version: "2" } } });
+  });
+  const editor = await openEditor(page, "写真");
+  await editor.getByRole("button", { name: "写真を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "写真を追加" });
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "big.png", mimeType: "image/png", buffer: flatPng(5000, 4000) });
+  await expect(dialog.getByText("大きい写真を、追加できる大きさに小さくしました。向きと色はそのままです。")).toBeVisible();
+  await dialog.getByRole("textbox", { name: "写真の説明（英語）", exact: true }).fill("A table");
+  await dialog.getByRole("textbox", { name: "写真の説明（日本語）", exact: true }).fill("食卓");
+  await dialog.getByRole("checkbox", { name: /権利/ }).check();
+  await dialog.getByRole("button", { name: "写真を追加・差し替え" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]!.type).toBe("image/jpeg");
+  expect(sent[0]!.bytes.length).toBeLessThan(10 * 1024 * 1024);
+  expect(jpegSize(sent[0]!.bytes)).toEqual({ width: 2400, height: 1920 });
+});
+
+test("a photo that cannot be added says why and what to choose instead: HEIC, and a file that is not a photo (#891)", async ({ page }) => {
+  await mountHost(page, baseProduct());
+  const editor = await openEditor(page, "写真");
+  await editor.getByRole("button", { name: "写真を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "写真を追加" });
+  const input = dialog.locator('input[type="file"]');
+  await input.setInputFiles({ name: "IMG_1.heic", mimeType: "image/heic", buffer: Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0, 0, 0, 0]) });
+  await expect(dialog.getByRole("alert")).toHaveText("HEIC の写真は追加できません。JPEG か PNG の写真を選んでください。");
+  await expect(dialog.getByRole("button", { name: "写真を追加・差し替え" })).toBeDisabled();
+  await input.setInputFiles({ name: "notes.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo at all") });
+  await expect(dialog.getByRole("alert")).toHaveText("この形式の写真は追加できません。JPEG か PNG の写真を選んでください。");
 });

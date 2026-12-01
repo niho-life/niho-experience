@@ -15,13 +15,22 @@ describe("ホームの「公開までの道のり」 (#706)", () => {
     expect(list.stage2.done).toBe(false);
   });
 
+  it("before the first experience, stage two is only a heading that says 「あとで行うこと」: nothing in it is called done (#891)", () => {
+    const list = publishChecklist([], "合成ホスト", null)!;
+    expect(list.stage1).toMatchObject({ title: "公開まで", open: true });
+    expect(list.stage2).toMatchObject({ title: "予約を受けるまで", lead: "あとで行うこと", open: false, done: false, rows: [] });
+  });
+
   it("a draft with the page's reasons left: names them, links to the editor, and the stage-two rows follow the booking reasons", () => {
     const list = publishChecklist([product({ pageBlockers: ["PHOTOS_REQUIRED", "PRICE_REQUIRED"], bookingBlockers: ["SUPPORT_CONSENT_REQUIRED", "CONNECT_NOT_READY", "SELLER_REQUIRED", "SCHEDULE_REQUIRED"] })], "ホスト", "prov-1")!;
+    expect(list.stage1.open).toBe(true);
+    expect(list.stage2.open).toBe(false);
     expect(row(list, "stage1", "page")).toMatchObject({ done: false, detail: "残り：写真（と写真の説明）・料金", href: "/host/experiences/p1?providerId=prov-1", action: "続ける", next: true });
     expect(row(list, "stage1", "publish-page")).toMatchObject({ done: false, detail: "上の項目がそろうと公開できます", next: false });
     expect(row(list, "stage2", "support")).toMatchObject({ done: false, href: "/host/settings?providerId=prov-1#settings-support" });
     expect(row(list, "stage2", "payout")).toMatchObject({ done: false, href: "/host/settings?providerId=prov-1#settings-payout" });
-    expect(row(list, "stage2", "seller")).toMatchObject({ done: false, href: "/host/seller?providerId=prov-1" });
+    // 売り方がまだ（SELLER_REQUIRED）：受取口座の登録が必要、とは言わず、売り方の行も販売者の行も「売り方を選ぶ」の側に寄せる。
+    expect(list.stage2.rows.map((entry) => entry.key)).not.toContain("seller");
     expect(row(list, "stage2", "schedule")).toMatchObject({ done: false, href: expect.stringContaining("/host/calendar?") });
     expect(row(list, "stage2", "open-booking").detail).toContain("残り：");
     expect(row(list, "stage2", "open-booking").next).toBe(false);
@@ -46,20 +55,23 @@ describe("ホームの「公開までの道のり」 (#706)", () => {
   });
 
   it("the page is public and bookings wait: stage one is done and stage two lists what is left", () => {
-    const list = publishChecklist([product({ status: "PUBLISHED", bookingBlockers: ["CONNECT_NOT_READY", "SCHEDULE_REQUIRED"] })], "ホスト", null)!;
-    expect(list.stage1.done).toBe(true);
+    const list = publishChecklist([product({ status: "PUBLISHED", salesPlan: { plan: "INDEPENDENT_10" }, bookingBlockers: ["CONNECT_NOT_READY", "SCHEDULE_REQUIRED"] })], "ホスト", null)!;
+    expect(list.stage1).toMatchObject({ done: true, open: false });
+    expect(list.stage2.open).toBe(true);
     expect(row(list, "stage1", "publish-page")).toMatchObject({ done: true, detail: "公開中" });
     expect(row(list, "stage2", "payout").done).toBe(false);
-    expect(row(list, "stage2", "support").done).toBe(true);
+    expect(row(list, "stage2", "sales-plan")).toMatchObject({ done: true, detail: "選んだ売り方：独立販売 10%", href: "/host/experiences/p1?edit=sales" });
     expect(row(list, "stage2", "seller").done).toBe(true);
     expect(row(list, "stage2", "schedule").done).toBe(false);
     expect(row(list, "stage2", "open-booking")).toMatchObject({ done: false, detail: "残り：受取口座・開催枠", action: "始める", next: false });
   });
 
   it("everything but the last step: starting bookings is next and says it publishes the page too", () => {
-    const list = publishChecklist([product()], "ホスト", null)!;
+    const list = publishChecklist([product({ status: "PUBLISHED", salesPlan: { plan: "NIHO_SUPPORT_15" } })], "ホスト", null)!;
     expect(row(list, "stage2", "open-booking")).toMatchObject({ done: false, next: true, detail: "始められます。ページも同時に公開されます" });
-    for (const key of ["support", "payout", "seller", "schedule"]) expect(row(list, "stage2", key).done).toBe(true);
+    for (const key of ["sales-plan", "payout", "schedule"]) expect(row(list, "stage2", key).done).toBe(true);
+    // NIHOサポートでは、販売者の行は出さない（自分の販売者表示は要らない）。
+    expect(list.stage2.rows.map((entry) => entry.key)).not.toContain("seller");
   });
 
   it("reads the old single list when the split is missing, and treats READINESS_* as the payout account", () => {
@@ -75,5 +87,32 @@ describe("ホームの「公開までの道のり」 (#706)", () => {
     expect(two.experienceId).toBe("b");
     expect(two.experienceTitle).toBe("B");
     expect(publishChecklist([product()], "ホスト", null)!.experienceTitle).toBeNull();
+  });
+
+  it("never calls what the server did not confirm done: no plan chosen means the payout account is not 済み (#891)", () => {
+    // 売り方を選んでいない（SELLER_REQUIRED だけが返る）：以前は、受取口座と売上の受け取り方が「済み」になっていた。
+    const list = publishChecklist([product({ status: "PUBLISHED", salesPlan: null, pageBlockers: [], bookingBlockers: ["SELLER_REQUIRED", "SCHEDULE_REQUIRED"] })], "ホスト", null)!;
+    expect(row(list, "stage2", "sales-plan")).toMatchObject({ done: false, action: "選ぶ", detail: "NIHO に任せるか、自分で売るかを選びます", href: "/host/experiences/p1?edit=sales" });
+    expect(row(list, "stage2", "payout")).toMatchObject({ done: false, detail: "売り方を選ぶと、はっきりします" });
+    // 「予約の受付を始める」の残りも、「受取口座の登録」ではなく「売り方を選ぶ」。
+    expect(row(list, "stage2", "open-booking").detail).toBe("残り：売り方を選ぶ・開催枠");
+    expect(list.stage2.rows.map((entry) => entry.key)).toEqual(["sales-plan", "payout", "schedule", "open-booking"]);
+    // 一覧が売り方を言わなかったとき（salesPlan が無い）も、確かめられないので「まだ」。
+    const unknown = publishChecklist([product({ status: "PUBLISHED" })], "ホスト", null)!;
+    expect(row(unknown, "stage2", "sales-plan").done).toBe(false);
+    expect(row(unknown, "stage2", "payout").done).toBe(false);
+    // 受取口座がまだ無い人への SALES_PLAN_REQUIRED も、同じく売り方を選ぶ行になる。
+    expect(row(publishChecklist([product({ status: "PUBLISHED", salesPlan: null, bookingBlockers: ["SALES_PLAN_REQUIRED"] })], "ホスト", null)!, "stage2", "sales-plan").done).toBe(false);
+  });
+
+  it("a previous contract (no plan, no consent reasons left) counts as done only because the server checked it", () => {
+    const list = publishChecklist([product({ status: "PUBLISHED", salesPlan: null, bookingBlockers: ["SCHEDULE_REQUIRED"] })], "ホスト", null)!;
+    expect(row(list, "stage2", "sales-plan")).toMatchObject({ done: true, detail: "選びました" });
+    expect(row(list, "stage2", "payout").done).toBe(true);
+  });
+
+  it("opens only the stage the host is in: the page first, then the bookings once it is public", () => {
+    expect(publishChecklist([product()], "ホスト", null)).toMatchObject({ stage1: { open: true }, stage2: { open: false, lead: "公開のあとで行います。" } });
+    expect(publishChecklist([product({ status: "PUBLISHED" })], "ホスト", null)).toMatchObject({ stage1: { open: false, done: true }, stage2: { open: true } });
   });
 });
