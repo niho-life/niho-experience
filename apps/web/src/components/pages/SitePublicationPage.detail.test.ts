@@ -24,7 +24,7 @@ vi.mock("@/lib/experience-categories-server", () => ({ loadClassificationOf: vi.
 vi.mock("@/components/Analytics", () => ({ TrackView: () => createElement("span", { "data-track": "experience_view" }) }));
 vi.mock("@/components/DetailGallery", () => ({ DesktopGallery: () => null, MobileGallery: () => null }));
 vi.mock("@/components/MapboxLocationMap", () => ({ MapboxLocationMap: () => createElement("div") }));
-vi.mock("@/components/Photo", () => ({ Photo: () => createElement("img", { alt: "" }) }));
+vi.mock("@/components/Photo", () => ({ Photo: (props: { alt?: string }) => createElement("img", { alt: props.alt ?? "" }) }));
 
 import { sitePublicationCard } from "@/lib/experience/site-card-model";
 import { SitePublicationPage } from "./SitePublicationPage";
@@ -245,13 +245,28 @@ describe.each([["en"], ["ja"]] as const)("the detail page in %s: the same sectio
 });
 
 describe("the detail page in Japanese: the differences that stay", () => {
-  it("says only that the meeting point is shared after booking: there is no Japanese manuscript for it", async () => {
+  it("says that the meeting point is shared after booking, and never shows the English overview (the Japanese manuscript has no field for it yet) (#886)", async () => {
     const html = await render("ja");
-    expect(html).toContain("集合場所は、予約が確定したあとにお伝えします。");
+    expect(html).toContain("正確な集合場所は、予約が確定したあとにお伝えします。");
     expect(html).not.toContain("Meet at the gate.");
-    const publicMeeting = await render("ja", item({ publication: { meetingPointDisclosure: "PUBLIC", meetingPoint: { name: "Gate", exteriorPhotoIndex: null } } }));
-    expect(publicMeeting).not.toContain("集合場所");
-    expect(publicMeeting).not.toContain("Gate");
+  });
+
+  it("shows the published meeting place's name in Japanese too, and its exterior photo with a Japanese description (#886)", async () => {
+    const publicMeeting = await render("ja", item({ publication: { meetingPointDisclosure: "PUBLIC", meetingPoint: { name: "Gate", exteriorPhotoIndex: 0 }, photos: [{ src: "/p/gate.jpg", alt: "The gate", altJa: "門の外観", publicCredit: null }] } }));
+    expect(publicMeeting).toContain("Gate");
+    expect(publicMeeting).toContain("門の外観");
+    expect(publicMeeting).toContain("建物の入り方は、予約の確定メールでお伝えします。");
+    expect(publicMeeting).not.toContain("Meet at the gate.");
+  });
+
+  it("shows the Japanese meeting overview as soon as the Japanese manuscript has one (the editor's R3), and the station walk from it (#886)", async () => {
+    const overview = "鎌倉駅から徒歩5分、赤い門の前です。";
+    const html = await render("ja", item({ ja: { meetingOverview: overview } }));
+    expect(html).toContain(overview);
+    expect(html).toContain("鎌倉駅から徒歩5分");
+    expect(html).not.toContain("Meet at the gate.");
+    // English is unchanged: its own overview.
+    expect(await render("en")).toContain("Meet at the gate.");
   });
 
   it("keeps the provider section and nests Japanese people details beneath it", async () => {

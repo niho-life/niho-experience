@@ -17,7 +17,7 @@ import { areaLabel, categoryHand, categoryLabel } from "@/lib/experience-categor
 import { loadClassificationOf } from "@/lib/experience-categories-server";
 import { jaYen } from "@/lib/ja-catalog";
 import { inquiryHref } from "@/lib/group-inquiry-entry";
-import { detailGuideHeading, detailTokyoRailLine, publicStationAccess } from "@/lib/detail-page";
+import { detailGuideHeading, detailTokyoRailLine, localizedMeetingOverview, publicStationAccess } from "@/lib/detail-page";
 import { siteNextDates } from "@/lib/guest-booking-source";
 import { guidesAboutExperience } from "@/lib/guide-registry";
 import { formatDuration, formatYen } from "@/lib/format";
@@ -128,7 +128,8 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
     : null;
   const cancellation = cancellationLines(offers, locale);
   const hostStoryGuide = relatedGuides.guides.find((guide) => "pillar" in guide && guide.pillar === "hosts" && !relatedGuides.draftSlugs.includes(guide.slug));
-  const stationAccess = publicStationAccess(publication.meetingOverview, locale);
+  const meetingOverview = localizedMeetingOverview(publication, locale);
+  const stationAccess = publicStationAccess(meetingOverview, locale);
   const placeHeadline = stationAccess
     ? ja ? `${stationAccess.station}から徒歩${stationAccess.walkMinutes}分` : `${stationAccess.walkMinutes}-minute walk from ${stationAccess.station}`
     : area ? areaLabel(area, locale) : ja ? "鎌倉" : "Kamakura";
@@ -190,13 +191,13 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                 {notOpenYet
                   ? <div data-booking-state="preparing" className="mt-4 rounded-xl bg-sand p-3 text-muted text-meta">
                     <p className="text-ink text-body">{ja ? "予約の受付は準備中です" : "Bookings are not open yet"}</p>
-                    <p className="mt-1">{ja ? "日にちが決まりしだい、このページから予約できます。日にちや人数の相談は、いまでもホストに送れます。" : "You will be able to book here as soon as the dates are set. In the meantime, you can still message the host about dates or group size."}</p>
+                    <p className="mt-1">{ja ? "日にちが決まりしだい、このページから予約できます。日にちや人数の相談は、いまでもNIHOに送れます。事務局がホストに確かめて、メールで返信します。" : "You will be able to book here as soon as the dates are set. In the meantime, you can still ask NIHO about dates or group size. Our team checks with the host and replies by email."}</p>
                   </div>
                   : <p className="mt-4 rounded-xl bg-sand p-3 text-muted text-meta">{ja ? "現在、オンライン予約はご利用いただけません。" : "Online booking is temporarily unavailable."}</p>}
                 {bookingQuestion ? <div className="mt-3">{bookingQuestion}</div>
                   : config.groupInquiryEnabled
                   ? notOpenYet
-                    ? <a href={askHref} className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-moss px-5 text-white text-action">{ja ? "ホストに相談する" : "Ask the host"}</a>
+                    ? <a href={askHref} className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-moss px-5 text-white text-action">{ja ? "NIHOに相談する" : "Ask NIHO"}</a>
                     : <a href={askHref} className="mt-3 inline-flex min-h-11 items-center text-moss underline underline-offset-4 text-action">{ja ? "ほかの日・グループの相談" : "Ask about other dates or a group"}</a>
                   : null}
               </section>}
@@ -239,10 +240,10 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
             </HostAboutSection>
             {publication.meetingOverview || publication.meetingPointDisclosure === "PUBLIC" || publication.meetingPointDisclosure === "AFTER_BOOKING" ? <section id="place" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
               <h2 className="text-section">{ja ? "場所" : "Getting there"}</h2>
-              {publication.meetingOverview && !ja ? <p className="mt-4 whitespace-pre-line text-muted">{publication.meetingOverview}</p> : null}
-              {publication.meetingPointDisclosure === "PUBLIC" && publication.meetingPoint && !ja ? <div className="mt-4">
+              {meetingOverview ? <p className="mt-4 whitespace-pre-line text-muted">{meetingOverview}</p> : null}
+              {publication.meetingPointDisclosure === "PUBLIC" && publication.meetingPoint ? <div className="mt-4">
                 <p className="text-body">{publication.meetingPoint.name}</p>
-                {publication.meetingPoint.exteriorPhotoIndex !== null && photos[publication.meetingPoint.exteriorPhotoIndex] ? <Photo image={photos[publication.meetingPoint.exteriorPhotoIndex]!} alt={photos[publication.meetingPoint.exteriorPhotoIndex]!.alt || `${publication.meetingPoint.name} exterior`} aspect="" rounded="rounded-xl" className="mt-4 h-52 w-64" sizes="256px" /> : null}
+                {publication.meetingPoint.exteriorPhotoIndex !== null && photos[publication.meetingPoint.exteriorPhotoIndex] ? <Photo image={photos[publication.meetingPoint.exteriorPhotoIndex]!} alt={photos[publication.meetingPoint.exteriorPhotoIndex]!.alt || (ja ? `${publication.meetingPoint.name}の外観` : `${publication.meetingPoint.name} exterior`)} aspect="" rounded="rounded-xl" className="mt-4 h-52 w-64" sizes="256px" /> : null}
               </div> : null}
               {publication.meetingPointDisclosure === "PUBLIC" && publication.publicMapPoint ? <div className="relative mt-4">
                 {process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN ? <>

@@ -33,6 +33,19 @@ type PublicAccess = Readonly<{ station: string; walkMinutes: number }>;
  * Extract only an explicitly named station and an explicit walking duration.
  * Generic phrases such as "the nearest station" intentionally do not match.
  */
+/**
+ * The meeting overview in the page's language (#886). English reads the English manuscript's. Japanese reads the Japanese manuscript's own
+ * `meetingOverview` once that manuscript has the field (the editor's R3 adds it); until then there is none, and the English text is never shown
+ * on a Japanese page.
+ */
+export function localizedMeetingOverview(
+  publication: { readonly meetingOverview: string | null; readonly japanese: ({ readonly meetingOverview?: string | null } & Readonly<Record<string, unknown>>) | null },
+  locale: "en" | "ja",
+): string | null {
+  const text = locale === "ja" ? publication.japanese?.meetingOverview : publication.meetingOverview;
+  return text?.trim() ? text : null;
+}
+
 export function publicStationAccess(accessNote: string | null | undefined, locale: "en" | "ja"): PublicAccess | null {
   if (!accessNote) return null;
   if (locale === "ja") {

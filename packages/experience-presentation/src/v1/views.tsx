@@ -259,18 +259,20 @@ export function CatalogueViewV1({ heading, intro, content, copy = EN_STATIC_COPY
 export const BOOKING_LOOKUP_SECTION_ID = "find-booking";
 
 export type HelpViewModelV1 = Readonly<{ primaryHref: string; primaryLabelKey: "help.niho" | "help.email"; emailHref: string; emailLabel: string }>;
-export function HelpViewV1({ model, copy = EN_STATIC_COPY_V1 }: { model: HelpViewModelV1; copy?: StaticCopyAccessorV1 }) {
+/** `before`: what a guest most often comes for (their booking), placed under the title, above the sections. */
+export function HelpViewV1({ model, copy = EN_STATIC_COPY_V1, before }: { model: HelpViewModelV1; copy?: StaticCopyAccessorV1; before?: ReactNode }) {
   const sections = [["help.beforeTitle", "help.beforeBody"], ["help.findTitle", "help.findBody"], ["help.changeTitle", "help.changeBody"]] as const;
   return <div className="container-page max-w-2xl py-10 sm:py-16">
 <p className="eyebrow">{copy.text("help.eyebrow")}</p>
 <h1 className="mt-2 text-display">{copy.text("help.title")}</h1>
+{before ? <div className="mt-8">{before}</div> : null}
 <div className="mt-8 divide-y divide-line">{sections.map(([title, body]) => <section key={title} id={title === "help.findTitle" ? BOOKING_LOOKUP_SECTION_ID : undefined} className="py-6">
 <h2 className="text-section">{copy.text(title)}</h2>
 <p className="mt-2 text-muted">{copy.text(body)}</p>
 </section>)}</div>
 <div className="mt-6 flex flex-wrap items-center gap-4">
 <a href={model.primaryHref} className={buttonClassV1("primary")}>{copy.text(model.primaryLabelKey)}</a>
-<a href={model.emailHref} className="text-moss underline underline-offset-4 text-action">{model.emailLabel}</a>
+<a href={model.emailHref} className="inline-flex min-h-11 items-center text-moss underline underline-offset-4 text-action">{model.emailLabel}</a>
 </div>
 </div>;
 }

@@ -109,8 +109,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
     return null;
   });
   const [api, result, guideCatalogResult, siteCatalog] = await Promise.all([getApi(query), listExperiencesForSite("kamakura", query), guideCatalogForSite(), siteCatalogPromise]);
-  if (siteCatalog === null) return <ErrorState title="We couldn't load experiences" />;
-  if (!result.ok && result.kind !== "not_found") return <ErrorState title="We couldn't load experiences" />;
+  if (siteCatalog === null) return <ErrorState title="We couldn't load experiences" retryHref="/" />;
+  if (!result.ok && result.kind !== "not_found") return <ErrorState title="We couldn't load experiences" retryHref="/" />;
   const nativePublications = siteCatalog.experiences.filter(({ saleTerms }) => saleTerms !== null && saleTerms.offers.length > 0);
   const soldHere = nativePublications.map(({ publication }) => publication.slug);
   const summaries = result.ok ? withoutNativeSlugs(result.data.experiences, [...siteCatalog.claimedSlugs, ...soldHere]) : [];

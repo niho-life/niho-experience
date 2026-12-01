@@ -74,7 +74,7 @@ export default async function ExperiencesPage({ searchParams }: { searchParams: 
   // Pages whose bookings are not open yet come after the ones that can be booked (#706).
   const cardsWithoutReviews = bookableFirst(filterByCategory([...withoutNativeSlugs(legacyCards, nativeCards.map((card) => card.slug)), ...nativeCards], bySlug, category));
   const cards = withReviewLines(cardsWithoutReviews, await getReviewSummaries(cardsWithoutReviews.map((card) => card.slug)));
-  if (!result.ok && result.kind !== "not_found" && cards.length === 0) return <ErrorState title="We couldn't load experiences" />;
+  if (!result.ok && result.kind !== "not_found" && cards.length === 0) return <ErrorState title="We couldn't load experiences" retryHref="/experiences" />;
 
   // Where each card's availability is read: NIHO, or this site for an experience sold here (#285).
   const bookingSources = await guestBookingSources(cards.map((card) => card.slug));
