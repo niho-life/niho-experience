@@ -11,10 +11,13 @@ export interface GoogleFetchConfig {
 
 export class GoogleCalendarError extends Error {
   readonly reason: "REVOKED" | "UNAVAILABLE" | "INVALID_RESPONSE";
+  /** The HTTP status Google answered with, when it answered: the only part of a refusal that is safe to log. */
+  readonly status: number | undefined;
 
-  constructor(reason: "REVOKED" | "UNAVAILABLE" | "INVALID_RESPONSE") {
+  constructor(reason: "REVOKED" | "UNAVAILABLE" | "INVALID_RESPONSE", status?: number) {
     super(`Google Calendar ${reason}`);
     this.reason = reason;
+    this.status = status;
   }
 }
 

@@ -1,6 +1,6 @@
 import "server-only";
 import type { PoolClient } from "pg";
-import { GoogleCalendarError } from "@niho-experience/google-calendar";
+import { GoogleCalendarError, type GoogleBusyShortfall } from "@niho-experience/google-calendar";
 import { enqueueGoogleCalendarAttentionNotification } from "@niho-experience/experience-store";
 
 /**
@@ -15,6 +15,16 @@ export const GOOGLE_BUSY_NOTICE_AFTER_MINUTES = 15;
 
 export function googleBusyFailureReason(error: unknown): GoogleBusyFailureReason {
   return error instanceof GoogleCalendarError && error.reason === "REVOKED" ? "REVOKED" : "UNAVAILABLE";
+}
+
+/** Why a read failed or came back short, for operations: the kind of failure and Google's status, never a calendar, account or event. */
+export function logGoogleBusyFailure(error: unknown): void {
+  const known = error instanceof GoogleCalendarError;
+  console.error(`[google-calendar] busy-read-failed ${JSON.stringify({ reason: known ? error.reason : "OTHER", ...(known && error.status !== undefined ? { status: error.status } : {}) })}`);
+}
+
+export function logGoogleBusyShortfall(shortfall: GoogleBusyShortfall): void {
+  console.warn(`[google-calendar] busy-read-short ${JSON.stringify(shortfall)}`);
 }
 
 /** Minutes to the next read: a refused connection does not come back until the OWNER reconnects (or the client is fixed). */

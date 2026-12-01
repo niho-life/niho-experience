@@ -7,9 +7,10 @@ import { BrandWordmark } from "@niho/experience-presentation/v1";
 import { isHostNavActive } from "@/host/nav";
 import { accountLabel } from "@/lib/host/account-display";
 import { selectProvider, type HostConsoleChoice } from "@/lib/host/providers";
-import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_CONTACT_HREF, HOST_HOME_PATH, HOST_LOGOUT_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_HOME_PATH, HOST_LOGOUT_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
 import { HostAddHost } from "./HostAddHost";
 import { useHostBadges, HostMenuReviewBadge } from "./HostBadges";
+import { HostContactLink } from "./HostContactLink";
 import { HostIcon, type HostIconName } from "./HostIcon";
 import { hostHeaderMenuForChoice, hostHeaderNavForChoice, NAV_ICONS, NAV_LABEL, ProviderLinks, useDetailsMenu, useProviderId, type HostAddHostOption } from "./HostNav";
 import { AccountAvatar, InitialAvatar, type HostAccount } from "./ui";
@@ -184,7 +185,7 @@ function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, write
             </span>
           </Link>
           <a href={nihoAppUrl} onClick={close} className={MENU_ROW}><MenuIcon name="home" /><span className="flex-1">NIHO アプリ</span></a>
-          <a href={HOST_CONTACT_HREF} onClick={close} className={MENU_ROW}><MenuIcon name="messages" /><span className="flex-1">ヘルプ・問い合わせ</span></a>
+          <HostContactLink onClick={close} className={MENU_ROW}><MenuIcon name="messages" /><span className="flex-1">ヘルプ・問い合わせ</span></HostContactLink>
           <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form>
             <button type="submit" className={`${MENU_ROW} text-muted`}><span className="flex-1">ログアウト</span></button>
           </form>

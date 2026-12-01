@@ -36,7 +36,7 @@ export function SalesSummaryPanel({ page }: { page: SalesOverview }) {
         <span>{amounts.fee !== null && amounts.fee < 0 ? "＋" : "−"} 手数料 {amountLabel(amounts.fee === null ? null : Math.abs(amounts.fee))}</span>
         {amounts.refunds !== 0 ? <span>− 返金 {amountLabel(amounts.refunds)}</span> : null}
         {amounts.adjustments !== 0 ? <span>{amounts.adjustments < 0 ? "−" : "＋"} 調整 {amountLabel(Math.abs(amounts.adjustments))}</span> : null}
-        <span>・ 支払い {payments}件</span>
+        <span>・ 支払いのあった予約 {payments}件</span>
         {free > 0 ? <span>・ 無料予約 {free}件</span> : null}
       </p>
     </section>
@@ -59,6 +59,9 @@ function compactAmount(value: number | null): string {
   return `${sign}${size.toLocaleString("ja-JP")}`;
 }
 
+/** 6か月とも受取額が 0 円のとき、グラフの代わりに言う 1 文（#864）。売上があって全額を返金した月も 0 円なので、「売上がない」とは言わない。 */
+export const SALES_CHART_EMPTY_TEXT = "この6か月の受取額は0円です";
+
 const PLOT = 112;
 const ABOVE = 30;
 const BELOW = 40;
@@ -72,11 +75,16 @@ export function SalesChart({ page, providerId }: { page: SalesOverview; provider
   const href = (month: SalesMonth) => withQuery(HOST_SALES_PATH, { providerId, month: monthKey(month) });
   const max = Math.max(0, ...page.chart.map(({ received }) => received ?? 0));
   const min = Math.min(0, ...page.chart.map(({ received }) => received ?? 0));
-  const scale = PLOT / (max - min || 1);
-  const baseline = ABOVE + (min === 0 ? PLOT : max * scale);
+  // Nothing but 0 (or unknown) in six months: no bars to scale, so the plot is not left empty (#864); the months stay to choose from.
+  const flat = max === 0 && min === 0;
+  const plot = flat ? 0 : PLOT;
+  const scale = plot / (max - min || 1);
+  const baseline = ABOVE + (min === 0 ? plot : max * scale);
+  const noSales = page.chart.every(({ received }) => received === 0);
   return (
     <nav aria-label="表示する月">
-      <div className="relative grid grid-cols-6 gap-x-2 sm:gap-x-4 lg:gap-x-6" style={{ height: ABOVE + PLOT + BELOW }}>
+      {noSales ? <p className="text-body mb-1 text-center text-muted">{SALES_CHART_EMPTY_TEXT}</p> : null}
+      <div className="relative grid grid-cols-6 gap-x-2 sm:gap-x-4 lg:gap-x-6" style={{ height: ABOVE + plot + BELOW }}>
         <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 border-t border-line" style={{ top: baseline }} />
         {page.chart.map(({ month, received }) => {
           const selected = monthKey(month) === monthKey(page.month);

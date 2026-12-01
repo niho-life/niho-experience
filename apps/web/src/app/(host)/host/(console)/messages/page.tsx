@@ -14,8 +14,6 @@ export const metadata: Metadata = { title: "メッセージ" };
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-const MESSAGE_SUPPORT_HREF = `mailto:info@niho.life?subject=${encodeURIComponent("NIHO Travel ホスト")}`;
-
 const UNAVAILABLE = {
   title: "この画面は準備中です",
   body: "Experience のメッセージ接続を有効にすると、予約前の質問とExperience予約の会話をここで確認できます。",
@@ -51,7 +49,6 @@ function SiteThreads({ questions, provider, linkProviderId, pageNotice }: { ques
       linkProviderId={linkProviderId}
       providerId={provider.id}
       viewer={questions.viewer}
-      supportHref={MESSAGE_SUPPORT_HREF}
       pageNotice={pageNotice}
       live={questions.preview ? undefined : { loaded: questions.loaded, nextCursor: questions.nextCursor }}
     />

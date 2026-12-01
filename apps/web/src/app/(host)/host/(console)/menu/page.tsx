@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccountAvatar, HostPageBody } from "@/components/host/ui";
+import { HostContactLink } from "@/components/host/HostContactLink";
 import { HostIcon } from "@/components/host/HostIcon";
 import { consoleButtonClass } from "@/components/host/host-ui";
 import { HostMenuReviewBadge } from "@/components/host/HostBadges";
@@ -13,7 +14,7 @@ import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { providerHostBioRepository } from "@/lib/experience/store-server";
 import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
-import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_CONTACT_HREF, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
+import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
 import { hostReviewsUnavailable } from "@/host/reviews-availability";
 import { isHostSupportSettingsEnabled, isHostSupportSettingsPreview } from "@/lib/host/support-settings-server";
 
@@ -85,7 +86,7 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
         </Link>
         {operator ? null : <a href={HOST_TRAVELER_SITE_PATH} className={MENU_ROW}><HostIcon name="experiences" outline /><span>体験サイトを見る</span><HostIcon name="external" outline /></a>}
         <a href={config.nihoWebOrigin} className={MENU_ROW}><HostIcon name="home" outline /><span>NIHO アプリ</span><HostIcon name="external" outline /></a>
-        <a href={HOST_CONTACT_HREF} className={MENU_ROW}><HostIcon name="messages" outline /><span>ヘルプ・問い合わせ</span><HostIcon name="external" outline /></a>
+        <HostContactLink className={MENU_ROW}><HostIcon name="messages" outline /><span>ヘルプ・問い合わせ</span><HostIcon name="external" outline /></HostContactLink>
       </section>
       <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form className="mt-2 border-t border-line pt-2">
         <button type="submit" className={MENU_ROW}><HostIcon name="external" outline /><span>ログアウト</span></button>

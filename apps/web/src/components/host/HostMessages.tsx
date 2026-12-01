@@ -46,13 +46,12 @@ export interface HostMessagesProps {
   linkProviderId: string | null;
   providerId: string;
   viewer?: HostConversationPerson;
-  supportHref?: string;
   pageNotice?: string;
   live?: { loaded: readonly string[]; nextCursor: string | null } | null;
 }
 
 export function HostMessages(props: HostMessagesProps) {
-  const { threads: initialThreads, newThread, experiences: initialExperiences, today, now, linkProviderId, providerId, viewer, supportHref, pageNotice, live = null } = props;
+  const { threads: initialThreads, newThread, experiences: initialExperiences, today, now, linkProviderId, providerId, viewer, pageNotice, live = null } = props;
   const searchParams = useSearchParams();
   const [threads, setThreads] = useState<readonly HostThread[]>(initialThreads);
   const [loaded, setLoaded] = useState<ReadonlySet<string>>(() => new Set(live?.loaded ?? []));
@@ -249,7 +248,7 @@ export function HostMessages(props: HostMessagesProps) {
 
       <div className={`min-h-0 min-w-0 ${sub ? "" : "max-lg:hidden"}`}>
         {sub ? <h1 className="sr-only">メッセージ</h1> : null}
-        {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} linkProviderId={linkProviderId} providerId={providerId} drafts={drafts} viewer={viewer} supportHref={supportHref} mock={!live} onSend={(reply) => send(shown, reply)} onResolve={(lastGuestMessageId) => resolve(shown, lastGuestMessageId)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null } : null} />
+        {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} linkProviderId={linkProviderId} providerId={providerId} drafts={drafts} viewer={viewer} mock={!live} onSend={(reply) => send(shown, reply)} onResolve={(lastGuestMessageId) => resolve(shown, lastGuestMessageId)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null } : null} />
           : sub ? <section className="m-4 rounded-2xl border border-line p-5"><a href={listHref} data-messages-move="" onClick={(event) => move(event, listHref)} className="text-body mb-3 inline-block underline lg:hidden">メッセージへ戻る</a><h2 className="text-section">このやりとりは見つかりませんでした</h2><p className="text-body mt-1 text-muted">一覧から選び直してください。</p></section>
             // 開くと既読になるので、選ぶまで右側は空。
             : <div className="flex h-full items-center justify-center">{sorted.length ? <HostEmptyState title="会話を選んでください" text="一覧から選ぶと、やりとりを表示します。" /> : <HostEmptyState title="質問や連絡が届くと、ここに並びます" />}</div>}
