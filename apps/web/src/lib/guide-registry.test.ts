@@ -115,9 +115,12 @@ describe("the guide catalog", () => {
       publicFigures: [{
         assetId: "00000000-0000-4000-8000-000000000102",
         src: "/api/public/guides/media/00000000-0000-4000-8000-000000000102",
-        credit: "Photo: Figure",
       }],
     });
+    // 写真のクレジットは公開ページに出さない（#926）：記事のデータにも、カバーの下の文・本文の写真の文として渡さない。記録（store）には残る。
+    expect(catalog.guides[0]!.hero).not.toHaveProperty("caption");
+    expect(JSON.stringify(catalog.guides[0])).not.toContain("Photo: Synthetic");
+    expect(JSON.stringify(catalog.guides[0])).not.toContain("Photo: Figure");
     expect(catalog.guides[0]).not.toHaveProperty("pillar");
     expect(await findGuide("database-guide")).toMatchObject({ draft: false, unlisted: true });
     expect(await findGuide("database-guide")).not.toHaveProperty("editorialPreview");

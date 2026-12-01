@@ -8,7 +8,7 @@
 - このリポは公開サイト、SSR/SEO、ホスト画面 `/host` と、体験コンテンツ・開催枠・在庫・予約・決済状態・返金記録の正本を担当する（オーナー決定 2026-10-27、`docs/adr/0002-experience-domain-ownership.md`）。旧 NIHO API の商品・予約正本は切替までの移行元であり、同じ枠を両方で売らない。ただし Community Dinner は、2026-11-08にオーナーが既存NIHO・GetYourGuideとの併売を再承認し、停止・在庫同期をExperience受付開始の条件にしないと明示した例外（`docs/content/product-ledger.md`）。
 - ホストの画面は `/host` に作る（#84）。ホストの本人・販売者の受取口座・Admin の認証は experience が持つ（オーナー方針 2026-11-07、`docs/adr/0003-experience-independence.md`）。人の ID は NIHO アカウントで、ホストは NIHO アカウントでログインする（オーナー決定 2026-11-14、`docs/adr/0004-niho-account-login.md`。NIHO は本人確認だけに使い、`hst_` に NIHO user ID を結び付ける。移行が終わるまではメールの使い捨てリンク）。Admin は Google Workspace でログインする。受取口座は提供者（事業者）に結び付け、使えるかは Stripe へ直接照会する。Stripe のプラットフォームは NIHO と共有するが、キーと webhook は experience 専用。トークンはサーバーだけが持ち、ブラウザのJavaScript・storageに渡さない。NIHOの認証cookieは共有しない。旅行者はゲスト予約で、任意で NIHO の名前を出さない入口からアカウントを作れる（ADR 0004 §8）。
   - 移行中（ADR 0003 の撤去まで）：既存の NIHO app-connect のログインと Host v1 の照会は、flag の裏で残る。
-- 実データ、顧客・提供者の非公開情報、未公開原稿、秘密鍵、DB接続情報をコミットしない。公開してよい体験 DB のスキーマ定義・migration は実レコードと秘密を含まない形でこのリポに置ける。fixtureは合成データに限る。素材の掲載許諾を確認する。
+- 実データ、顧客・提供者の非公開情報、未公開原稿、秘密鍵、DB接続情報をコミットしない。公開してよい体験 DB のスキーマ定義・migration は実レコードと秘密を含まない形でこのリポに置ける。fixtureは合成データに限る。素材の掲載許諾を確認する。ただし記事（`/write`）の写真は、書く本人が、自分の責任で、使ってよい写真を選ぶ（だれが・いつ載せたかは記録に残る。オーナー決定 2026-12-02）。体験の写真（ホスト・商品）の決まりは変えない。
   - 例外（オーナー決定 2026-10-19）：オーナーが掲載許可を確認した体験は、推奨値と明記したテストサイト用のpilot fixture（`packages/api-client/src/fixtures/pilot-experiences.ts`）に入れてよい。写真は仮素材とし、レビュー・販売実績・実際の残席・連絡先は入れない。本番の表示には使わない（`docs/content/README.md`）。
 - 公開PRのCI・プレビューは秘密なし、合成データ、GitHub-hosted runnerを基本にする。社内runnerや本番データへ接続しない。外部PRコードを資格情報付きで実行しない。
 - 公式配備はレビュー済みの固定SHAを対象にする。ビルド工程と配備権限を分ける。アプリ入力・予約tokenをログ、計測、録画、公開cacheへ流さない。

@@ -289,6 +289,15 @@ function validateCategorySlug(slug: string): void {
   }
 }
 
+/**
+ * 写真の説明（代替テキスト）が空のとき、公開で使う文：記事の題（#926、オーナー決定 2026-12-02）。下書きに保存する形は変えない（空のまま保存できる）。
+ * 公開の行（guide_publication_media.alt_text）は 1〜300 字なので、公開のときだけここを通す。使う所はこの1つ。
+ */
+export function guidePhotoAlt(alt: string, title: string): string {
+  const own = alt.trim();
+  return (own === "" ? title.trim() : own).slice(0, 300);
+}
+
 function validateCover(cover: GuideDraftCover): GuideDraftCover {
   validateAssetId(cover.assetId);
   assertDraftText(cover.alt, "guide.cover.alt", 300);
@@ -1369,8 +1378,10 @@ export class GuideRepository {
       const description = publicationDescription(article.description, review.paragraphs);
       validateProductLinks(article.draftProductLinks);
 
+      // 説明が空なら題を使う（保存の形は変えず、公開のときだけ。guidePhotoAlt）。
+      const coverAlt = article.cover === undefined ? undefined : guidePhotoAlt(article.cover.alt, article.title);
       if (article.cover !== undefined) {
-        assertNonEmptyText(article.cover.alt, "guide.cover.alt", 300);
+        assertNonEmptyText(coverAlt!, "guide.cover.alt", 300);
         assertNonEmptyText(article.cover.credit, "guide.cover.credit", 300);
         if (!article.cover.webConfirmed) {
           throw new StoreValidationError("Guide cover Web publication permission must be confirmed.");
@@ -1453,7 +1464,7 @@ export class GuideRepository {
           `INSERT INTO guide_publication_media (
              article_id, publication_id, slot, placement, asset_id, alt_text, public_credit
            ) VALUES ($1,$2,0,'COVER',$3::uuid,$4,$5)`,
-          [articleId, publicationId, article.cover.assetId, article.cover.alt, article.cover.credit],
+          [articleId, publicationId, article.cover.assetId, coverAlt, article.cover.credit],
         );
       }
       for (const [index, figure] of review.figures.entries()) {
@@ -1465,7 +1476,7 @@ export class GuideRepository {
           `INSERT INTO guide_publication_media (
              article_id, publication_id, slot, placement, asset_id, alt_text, public_credit
            ) VALUES ($1,$2,$3,'FIGURE',$4::uuid,$5,$6)`,
-          [articleId, publicationId, index + 1, figure.assetId, figure.alt, asset.publicCredit],
+          [articleId, publicationId, index + 1, figure.assetId, guidePhotoAlt(figure.alt, article.title), asset.publicCredit],
         );
       }
       await client.query("UPDATE guide_publications SET sealed=true WHERE id=$1", [publicationId]);
@@ -1488,7 +1499,7 @@ export class GuideRepository {
           ? undefined
           : {
               assetId: article.cover.assetId,
-              alt: article.cover.alt,
+              alt: coverAlt!,
               credit: article.cover.credit,
               width: assets.get(article.cover.assetId.toLowerCase())!.width!,
               height: assets.get(article.cover.assetId.toLowerCase())!.height!,
@@ -1496,7 +1507,7 @@ export class GuideRepository {
         review.figures.map((figure, index) => ({
           slot: index + 1,
           assetId: figure.assetId,
-          alt: figure.alt,
+          alt: guidePhotoAlt(figure.alt, article.title),
           credit: assets.get(figure.assetId.toLowerCase())!.publicCredit!,
         })),
       );
@@ -1554,7 +1565,7 @@ export class GuideRepository {
     actorId: GuideActorId,
     articleId: string,
     assetId: string,
-    input: { readonly width: number; readonly height: number; readonly byteSize: number },
+    input: { readonly width: number; readonly height: number; readonly byteSize: number; readonly publicCredit?: string },
   ): Promise<GuideMediaAssetRecord> {
     validateActorId(actorId);
     assertStoreIdentifier(articleId, "articleId");
@@ -1564,17 +1575,22 @@ export class GuideRepository {
       || !Number.isSafeInteger(input.height) || input.height < 1 || input.height > 2400
       || !Number.isSafeInteger(input.byteSize) || input.byteSize < 1 || input.byteSize > 10 * 1024 * 1024
     ) throw new StoreValidationError("guide media output dimensions or size are invalid.");
+    const publicCredit = input.publicCredit?.trim();
+    if (publicCredit !== undefined) assertNonEmptyText(publicCredit, "guide media publicCredit", 300);
     return withTransaction(this.#pool, async (client) => {
       const article = await getOwnedArticleForUpdate(client, actorId, articleId, this.#office);
       if (article.subject.kind === "WRITER") await currentWriterAuthority(this.#writerAuthority, actorId, [], client);
       const result = await client.query<DbRow>(
         `UPDATE guide_media_assets
-            SET state='READY', width=$3, height=$4, byte_size=$5, ready_at=clock_timestamp()
+            SET state='READY', width=$3, height=$4, byte_size=$5, ready_at=clock_timestamp(),
+                public_credit=$6,
+                web_confirmed_at=CASE WHEN $6::text IS NULL THEN NULL ELSE clock_timestamp() END,
+                web_confirmed_by_actor_id=CASE WHEN $6::text IS NULL THEN NULL ELSE $7::text END
           WHERE id=$1::uuid AND article_id=$2
             AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$2)
             AND state='UPLOADING'
           RETURNING ${MEDIA_ASSET_COLUMNS}`,
-        [assetId, articleId, input.width, input.height, input.byteSize],
+        [assetId, articleId, input.width, input.height, input.byteSize, publicCredit ?? null, actorId],
       );
       if (result.rows[0] === undefined) throw new StoreConflictError("Guide media asset is no longer uploading.");
       return mediaAssetFromRow(result.rows[0]);

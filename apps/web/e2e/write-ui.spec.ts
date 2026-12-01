@@ -4,6 +4,7 @@ import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans, japaneseTextOut
 
 const ID = "00000000-0000-4000-8000-000000000478";
 const COVER_ID = "00000000-0000-4000-8000-000000000479";
+const UPLOADED_PHOTO_ID = "00000000-0000-4000-8000-000000000480";
 const UPDATED = "2026-11-08T01:00:00.000Z";
 const auditSerious = async (page: Page) => {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
@@ -48,6 +49,7 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
   const createIds: string[] = [];
   const createBodies: Record<string, unknown>[] = [];
   const events: string[] = [];
+  let mediaAssets = withCover ? [{ id: COVER_ID, width: 800, height: 600, publicCredit: "NIHO", webConfirmed: true }] : [];
   let nextSave: "ok" | "401" | "409" | "409-published" = "ok";
 
   await page.context().route("**/host/auth/write-bridge?**", async (route) => {
@@ -74,6 +76,18 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
       // 作ったものが、そのまま編集の画面で読める（新しい記事は、作成の答えをそのまま画面の記事にする、#927）
       guide = { ...guide, id: body.id, slug: body.slug, title: body.title, description: body.description, ...(body.categorySlug === undefined ? {} : { categorySlug: body.categorySlug }), content: body.content, draftProductLinks: url.searchParams.get("experience") ? [{ providerId: "provider-e2e", productId: "product-e2e" }] : [], status: "DRAFT", revision: 1, updatedAtUtc: UPDATED };
       await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ guide, created: true, experienceLinked: true }) }); return;
+    }
+    if (url.pathname === `/write/api/guides/${ID}/media` && method === "GET") {
+      await route.fulfill({ status: 200, json: { assets: mediaAssets } }); return;
+    }
+    if (url.pathname === `/write/api/guides/${ID}/media` && method === "POST") {
+      const asset = { id: UPLOADED_PHOTO_ID, width: 800, height: 600, publicCredit: "Sample Writer", webConfirmed: true, previewUrl: `/write/api/guides/${ID}/media/${UPLOADED_PHOTO_ID}` };
+      mediaAssets = [asset, ...mediaAssets.filter((item) => item.id !== asset.id)];
+      events.push("upload-photo");
+      await route.fulfill({ status: 201, json: { asset } }); return;
+    }
+    if (url.pathname === `/write/api/guides/${ID}/media/${UPLOADED_PHOTO_ID}` && method === "PUT") {
+      await route.fulfill({ status: 200, json: { asset: mediaAssets.find((item) => item.id === UPLOADED_PHOTO_ID) } }); return;
     }
     if (url.pathname === `/write/api/guides/${ID}` && method === "PATCH") {
       if (nextSave === "401") { nextSave = "ok"; await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "unauthenticated" }) }); return; }
@@ -493,6 +507,12 @@ test("publishing a new article: its URL follows its title; a URL the writer fixe
     await page.keyboard.type(heading === "Start with the market" ? "Walk slowly and greet the neighbors." : "ゆっくり歩いて、あいさつをします。");
   };
   await page.goto("/write/write-e2e-fixture/new-en");
+  // 画面が動く（ハイドレーションが済む）のを、言語の切替で確かめてから書く：済む前に書いた字は、消える
+  const language = page.getByRole("group", { name: "記事を書く言語" });
+  await language.getByRole("button", { name: "日本語" }).click();
+  await expect(language.getByRole("button", { name: "日本語" })).toHaveAttribute("aria-pressed", "true");
+  await language.getByRole("button", { name: "English" }).click();
+  await expect(language.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
   const title = page.getByLabel("タイトル", { exact: true });
   await title.fill("A slow Kamakura morning");
   await expect(page.getByRole("alert").filter({ hasText: "通信できず保存できませんでした" })).toBeVisible();
@@ -522,6 +542,11 @@ test("a URL the writer fixed is never changed at publication; a Japanese title k
   const api = await mockWriterApi(page);
   await page.addInitScript((id) => { crypto.randomUUID = () => id as ReturnType<typeof crypto.randomUUID>; }, ID);
   await page.goto("/write/write-e2e-fixture/new");
+  const language = page.getByRole("group", { name: "記事を書く言語" });
+  await language.getByRole("button", { name: "English" }).click();
+  await expect(language.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
+  await language.getByRole("button", { name: "日本語" }).click();
+  await expect(language.getByRole("button", { name: "日本語" })).toHaveAttribute("aria-pressed", "true");
   const title = page.getByLabel("タイトル", { exact: true });
   await title.fill("雨の日の鎌倉");
   await expect(page.getByRole("alert").filter({ hasText: "通信できず保存できませんでした" })).toBeVisible();
@@ -801,6 +826,21 @@ test("the formatting toolbar names every tool in words and each is at least 44px
   }
   await expect(toolbar).not.toContainText(/H2|H3|alt/);
   await expect(page.getByText(/英語alt|H2見出し|revision/)).toHaveCount(0);
+});
+
+test("写真のアップロード後、サーバーが返したクレジットと掲載許諾をそのまま選ぶ（#926）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop photo upload");
+  const api = await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
+  await page.getByRole("toolbar", { name: "本文の書式" }).getByRole("button", { name: "写真", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "本文写真" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("JPEG / PNGを追加").setInputFiles({ name: "sample.jpg", mimeType: "image/jpeg", buffer: Buffer.from("synthetic image") });
+  await expect.poll(() => api.events.includes("upload-photo")).toBe(true);
+  await expect(dialog.getByLabel("公開クレジット")).toHaveValue("Sample Writer");
+  await expect(dialog.getByLabel("Webサイトへの掲載許諾を確認済み")).toBeChecked();
+  await expect(dialog.getByLabel("公開クレジット")).toBeDisabled();
+  await expect(dialog.getByLabel("Webサイトへの掲載許諾を確認済み")).toBeDisabled();
 });
 
 test("operations stop remains explicit and cannot publish", async ({ page }, testInfo) => {
