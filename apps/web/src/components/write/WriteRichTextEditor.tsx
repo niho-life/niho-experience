@@ -12,6 +12,8 @@ import { WriteApiError, writeApi, type GuideResponse } from "@/lib/write/api";
 import type { WriteMediaAsset } from "@/lib/write/client-types";
 import { writeDocumentToMarkdown, writeLinkHref } from "@/lib/write/document";
 import { toggleExclusiveMark, WriteKeyboard } from "@/lib/write/keyboard";
+import { WriteRevokePhotoDialog } from "./WriteDialogs";
+import type { PhotoImpact } from "./write-photo-impact";
 
 const WriteListItem = ListItem.extend({
   addKeyboardShortcuts() {
@@ -33,8 +35,9 @@ const GuideFigure = (articleId: string) => Node.create({
   },
 });
 
-function Tool({ label, active, disabled, onClick, children }: { label: string; active?: boolean; disabled?: boolean; onClick: () => void; children: React.ReactNode }) {
-  return <button type="button" className="write-tool" aria-label={label} title={label} aria-pressed={active} disabled={disabled} onClick={onClick}>{children}</button>;
+/** 道具は、記号ではなく名前を見せる（#870）。見えている文字が、そのまま読み上げの名前になる。`hint` は hover で出す補い。 */
+function Tool({ label, hint, active, disabled, onClick }: { label: string; hint?: string; active?: boolean; disabled?: boolean; onClick: () => void }) {
+  return <button type="button" className="write-tool" title={hint ?? label} aria-pressed={active} disabled={disabled} onClick={onClick}>{label}</button>;
 }
 
 function uploadPhoto(articleId: string, file: File, onProgress: (value: number) => void): Promise<{ asset: WriteMediaAsset }> {
@@ -67,6 +70,7 @@ export function WriteRichTextEditor({
   articleId,
   language,
   initialContent,
+  impactOf,
   revokedAssetId,
   disabled,
   onChange,
@@ -81,6 +85,8 @@ export function WriteRichTextEditor({
   /** The article's language. The body carries it as `lang`, so an English article is shown in the English site's type (#615). */
   readonly language: "ja" | "en";
   readonly initialContent: JSONContent;
+  /** 取り消しの確認に出す、この写真の使われ方。 */
+  readonly impactOf: (assetId: string) => PhotoImpact;
   readonly revokedAssetId?: string | null;
   readonly disabled?: boolean;
   readonly onChange: (markdown: string) => void;
@@ -106,6 +112,8 @@ export function WriteRichTextEditor({
   const [progress, setProgress] = useState<number | null>(null);
   const [photoError, setPhotoError] = useState("");
   const [retryFile, setRetryFile] = useState<File | null>(null);
+  const [revokeAsk, setRevokeAsk] = useState(false);
+  const altLabel = language === "ja" ? "写真の説明（日本語）" : "写真の説明（英語）";
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -186,7 +194,7 @@ export function WriteRichTextEditor({
     setAssetId(value); setCredit(asset?.publicCredit ?? ""); setConfirmed(asset?.webConfirmed ?? false); setPhotoError("");
   };
   const applyPhoto = async () => {
-    if (!editor || !assetId || !alt.trim() || !credit.trim() || !confirmed || busy) { setPhotoError("写真、英語alt、公開クレジット、Web掲載許諾を確認してください。"); return; }
+    if (!editor || !assetId || !alt.trim() || !credit.trim() || !confirmed || busy) { setPhotoError("写真、写真の説明、公開クレジット、Web掲載許諾を確認してください。"); return; }
     begin(); setPhotoError("");
     try {
       await writeApi(`/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(assetId)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ publicCredit: credit.trim(), webConfirmed: true }) });
@@ -202,7 +210,7 @@ export function WriteRichTextEditor({
     setPhotoOpen(false); queueMicrotask(() => photoOpener.current?.focus());
   };
   const revoke = async () => {
-    if (!editor || !assetId || busy || !window.confirm("掲載権利を取り消すと、公開中の記事を含むすべての配置から直ちに外れます。取り消しますか？")) return;
+    if (!editor || !assetId || busy) return;
     setBusy(true); setPhotoError("");
     let registered = false;
     try {
@@ -224,15 +232,15 @@ export function WriteRichTextEditor({
   return (
     <section className="write-body-field" aria-labelledby="write-body-label">
       <div className="write-toolbar" role="toolbar" aria-label="本文の書式">
-        <Tool label="段落" active={editor?.isActive("paragraph")} disabled={!editor || disabled} onClick={() => editor?.chain().focus().setParagraph().run()}>本文</Tool>
-        <Tool label="見出し2" active={editor?.isActive("heading", { level: 2 })} disabled={!editor || disabled} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}>H2</Tool>
-        <Tool label="見出し3" active={editor?.isActive("heading", { level: 3 })} disabled={!editor || disabled} onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}>H3</Tool>
-        <Tool label="太字" active={editor?.isActive("bold")} disabled={!editor || disabled} onClick={() => { if (editor) toggleExclusiveMark(editor, "bold"); }}><b>B</b></Tool>
-        <Tool label="斜体" active={editor?.isActive("italic")} disabled={!editor || disabled} onClick={() => { if (editor) toggleExclusiveMark(editor, "italic"); }}><i>I</i></Tool>
-        <Tool label="リンク" active={editor?.isActive("link")} disabled={!editor || disabled || editor.state.selection.empty} onClick={() => { if (!editor) return; setLinkValue(String(editor.getAttributes("link").href ?? "")); setLinkError(""); setLinkOpen(true); }}>↗</Tool>
-        <Tool label="箇条書き" active={editor?.isActive("bulletList")} disabled={!editor || disabled} onClick={() => editor?.chain().focus().toggleBulletList().run()}>•</Tool>
-        <Tool label="番号付きリスト" active={editor?.isActive("orderedList")} disabled={!editor || disabled} onClick={() => editor?.chain().focus().toggleOrderedList().run()}>1.</Tool>
-        <button ref={photoOpener} type="button" className="write-tool" disabled={!editor || disabled || editor.isActive("listItem")} onClick={() => void openPhoto()}>写真</button>
+        <Tool label="本文" hint="ふつうの文にする" active={editor?.isActive("paragraph")} disabled={!editor || disabled} onClick={() => editor?.chain().focus().setParagraph().run()} />
+        <Tool label="見出し" hint="大きな見出し" active={editor?.isActive("heading", { level: 2 })} disabled={!editor || disabled} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()} />
+        <Tool label="小見出し" hint="見出しの下の、小さな見出し" active={editor?.isActive("heading", { level: 3 })} disabled={!editor || disabled} onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()} />
+        <Tool label="太字" active={editor?.isActive("bold")} disabled={!editor || disabled} onClick={() => { if (editor) toggleExclusiveMark(editor, "bold"); }} />
+        <Tool label="斜体" active={editor?.isActive("italic")} disabled={!editor || disabled} onClick={() => { if (editor) toggleExclusiveMark(editor, "italic"); }} />
+        <Tool label="リンク" hint="選んだ文字にリンクを付ける（先に文字を選びます）" active={editor?.isActive("link")} disabled={!editor || disabled || editor.state.selection.empty} onClick={() => { if (!editor) return; setLinkValue(String(editor.getAttributes("link").href ?? "")); setLinkError(""); setLinkOpen(true); }} />
+        <Tool label="箇条書き" active={editor?.isActive("bulletList")} disabled={!editor || disabled} onClick={() => editor?.chain().focus().toggleBulletList().run()} />
+        <Tool label="番号リスト" hint="番号つきの一覧" active={editor?.isActive("orderedList")} disabled={!editor || disabled} onClick={() => editor?.chain().focus().toggleOrderedList().run()} />
+        <button ref={photoOpener} type="button" className="write-tool" title="写真を本文に入れる" disabled={!editor || disabled || editor.isActive("listItem")} onClick={() => void openPhoto()}>写真</button>
       </div>
       <span id="write-body-label" className="sr-only">記事本文</span>
       <EditorContent editor={editor} lang={language} />
@@ -247,13 +255,14 @@ export function WriteRichTextEditor({
         <label>JPEG / PNGを追加（10MBまで）<input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(event) => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void upload(file); }} /></label>
         {progress !== null ? <p role="status">アップロード中 {progress}%</p> : null}
         {assetId ? <img src={`/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(assetId)}`} alt="選択中の本文写真" /> : null}
-        <label>英語alt<input maxLength={300} value={alt} disabled={busy} onChange={(event) => setAlt(event.target.value)} /></label>
+        <label>{altLabel}<input maxLength={300} value={alt} disabled={busy} onChange={(event) => setAlt(event.target.value)} /></label>
         <label>公開クレジット<input maxLength={300} value={credit} disabled={busy || Boolean(assets.find((item) => item.id === assetId)?.webConfirmed)} onChange={(event) => setCredit(event.target.value)} /></label>
         <label className="write-check"><input type="checkbox" checked={confirmed} disabled={busy || Boolean(assets.find((item) => item.id === assetId)?.webConfirmed)} onChange={(event) => setConfirmed(event.target.checked)} />Webサイトへの掲載許諾を確認済み</label>
         <p className="write-help">この同意はWeb記事への掲載だけです。SNS・OG画像への利用許諾とは別です。</p>
         {photoError ? <p className="write-error" role="alert">{photoError} {retryFile ? <button type="button" onClick={() => void upload(retryFile)}>再試行</button> : null}</p> : null}
-        <div className="write-modal-actions">{editor?.isActive("guideFigure") ? <button type="button" disabled={busy} onClick={detach}>記事から外す（権利は保持）</button> : null}{assetId ? <button type="button" disabled={busy} onClick={() => void revoke()}>掲載権利を取り消す</button> : null}<button type="button" disabled={busy} onClick={closePhoto}>キャンセル</button><button type="button" className={hostActionClass("primary")} disabled={busy} onClick={() => void applyPhoto()}>配置</button></div>
+        <div className="write-modal-actions">{editor?.isActive("guideFigure") ? <button type="button" disabled={busy} onClick={detach}>記事から外す（権利は保持）</button> : null}{assetId ? <button type="button" disabled={busy} onClick={() => setRevokeAsk(true)}>掲載権利を取り消す</button> : null}<button type="button" disabled={busy} onClick={closePhoto}>キャンセル</button><button type="button" className={hostActionClass("primary")} disabled={busy} onClick={() => void applyPhoto()}>配置</button></div>
       </section></div> : null}
+      {revokeAsk && assetId ? <WriteRevokePhotoDialog articleId={articleId} assetId={assetId} label={assets.find((item) => item.id === assetId)?.publicCredit?.trim() || "クレジット未設定の写真"} impact={impactOf(assetId)} onConfirm={() => void revoke()} onClose={() => setRevokeAsk(false)} /> : null}
     </section>
   );
 }

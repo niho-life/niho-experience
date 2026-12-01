@@ -13,6 +13,7 @@ import { providerHostBioRepository } from "@/lib/experience/store-server";
 import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
 import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_CONTACT_HREF, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
 import { hostReviewsUnavailable } from "@/host/reviews-availability";
+import { WRITE_PATH, writeEntryPath, writeEntryRoleAllowed } from "@/lib/write/entry";
 import { isHostSupportSettingsEnabled, isHostSupportSettingsPreview } from "@/lib/host/support-settings-server";
 
 export const metadata: Metadata = { title: "メニュー" };
@@ -38,7 +39,7 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
   const bio = canReadProfile ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, actorId: provider.actorId }).catch(() => null) : null;
   const href = (path: string) => withProvider(path, context.linkProviderId);
   const showSettings = Boolean(provider || operator?.screens?.includes(HOST_SETTINGS_PATH));
-  const showWriter = config.nihoWriterEnabled && !operator && providers.some((item) => item.memberRole === "OWNER");
+  const showWriter = Boolean(writeEntryPath(config)) && !operator && writeEntryRoleAllowed(provider?.memberRole);
   const showSupportSettings = !provider && (isHostSupportSettingsEnabled() || isHostSupportSettingsPreview());
 
   return (
@@ -69,7 +70,7 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
       {showSettings || showSupportSettings || showWriter ? <nav aria-label="メニューの項目" className="mt-5">
         {showSettings ? <Link href={href(HOST_SETTINGS_PATH)} className={MENU_ROW}><HostIcon name="settings" outline /><span>設定</span><HostIcon name="chevronRight" outline /></Link> : null}
         {showSupportSettings ? <Link href={hostSupportPath()} className={MENU_ROW}><HostIcon name="settings" outline /><span>NIHOサポート設定</span><HostIcon name="chevronRight" outline /></Link> : null}
-        {showWriter ? <Link href="/write" className={MENU_ROW}><HostIcon name="article" outline /><span>記事</span><HostIcon name="chevronRight" outline /></Link> : null}
+        {showWriter ? <Link href={WRITE_PATH} className={MENU_ROW}><HostIcon name="article" outline /><span>記事</span><HostIcon name="chevronRight" outline /></Link> : null}
       </nav> : null}
       <section aria-labelledby="menu-account" className="mt-5 border-t border-line pt-4">
         <h2 id="menu-account" className="mb-1 text-section  text-ink">あなた</h2>

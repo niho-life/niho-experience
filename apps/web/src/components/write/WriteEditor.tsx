@@ -19,9 +19,12 @@ import {
   type WriteProductChoice,
   type WriteVisibility,
 } from "@/lib/write/client-types";
+import { markdownToWriteDocument, UnsupportedWriteContentError } from "@/lib/write/document";
 import { WriteCoverField } from "./WriteCoverField";
+import { WriteConflictDialog, WriteStopDialog } from "./WriteDialogs";
 import { WriteRichTextEditor } from "./WriteRichTextEditor";
 import { WriteWorkspace, type WriteChromeProps } from "./WriteWorkspace";
+import { photoImpact } from "./write-photo-impact";
 
 function draftOf(guide: WriteGuide): WriteDraft {
   return {
@@ -43,6 +46,24 @@ function withoutRevokedFigure(markdown: string, assetId: string): string {
   }).join("\n");
 }
 
+/** 保存の待ち行列。別の画面との競合のあとに「自分の入力を残す」を選ぶと、最新の版を起点に作り直す（#870）。 */
+function createQueue(articleId: string, draft: WriteDraft, revision: number, onGuide: (guide: WriteGuide) => void, onState: (state: AutosaveState) => void) {
+  return new WriteAutosaveQueue(draft, revision, async (latest, expectedRevision) => {
+    const response = await writeApi<GuideResponse>(`/write/api/guides/${encodeURIComponent(articleId)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ ...latest, expectedRevision }),
+    });
+    onGuide(response.guide);
+    return { revision: response.guide.revision };
+  }, onState);
+}
+
+function documentOf(guide: WriteGuide): JSONContent | null {
+  try { return markdownToWriteDocument(guide.content.markdown); }
+  catch (error) { if (error instanceof UnsupportedWriteContentError) return null; throw error; }
+}
+
 function saveLabel(state: AutosaveState): string {
   if (state.phase === "editing") return "編集中";
   if (state.phase === "saving") return "保存中…";
@@ -58,7 +79,7 @@ type Requirement = { readonly id: "title" | "slug" | "category" | "description" 
 const NON_LATIN_LETTER = /(?!\p{Script=Latin})\p{Letter}/u;
 const JAPANESE_LETTER = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 
-export function WriteEditor({ guide: initialGuide, categories, products, assets, initialDocument, chrome, categoriesAvailable = true, assetsAvailable = true, productsAvailable = true }: {
+type WriteEditorProps = {
   readonly guide: WriteGuide;
   readonly categories: readonly WriteCategory[];
   readonly products: readonly WriteProductChoice[];
@@ -68,7 +89,24 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
   readonly categoriesAvailable?: boolean;
   readonly assetsAvailable?: boolean;
   readonly productsAvailable?: boolean;
-}) {
+};
+
+/**
+ * 「最新にする」（#870）：別の画面で先に更新された記事を、このタブの入力を捨てて開き直す。
+ * 画面の状態（本文の編集器・保存の待ち行列）は作り直すので、`key` を替えて入れ直す。
+ */
+export function WriteEditor(props: WriteEditorProps) {
+  const [session, setSession] = useState({ guide: props.guide, document: props.initialDocument, generation: 0 });
+  return <WriteEditorBody
+    key={session.generation}
+    {...props}
+    guide={session.guide}
+    initialDocument={session.document}
+    onUseLatest={(latest) => setSession((current) => ({ guide: latest, document: documentOf(latest), generation: current.generation + 1 }))}
+  />;
+}
+
+function WriteEditorBody({ guide: initialGuide, categories, products, assets, initialDocument, chrome, categoriesAvailable = true, assetsAvailable = true, productsAvailable = true, onUseLatest }: WriteEditorProps & { readonly onUseLatest: (latest: WriteGuide) => void }) {
   const [guide, setGuide] = useState(initialGuide);
   const router = useRouter();
   const experience = useSearchParams().get("experience");
@@ -92,6 +130,10 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
   const [actionNotice, setActionNotice] = useState<{ message: string; url?: string } | null>(null);
   const [revokedAssetId, setRevokedAssetId] = useState<string | null>(null);
   const [serverLatest, setServerLatest] = useState<WriteGuide | null>(null);
+  const [conflictAsk, setConflictAsk] = useState<"keep-mine" | "use-latest" | null>(null);
+  const [copyNotice, setCopyNotice] = useState<{ readonly ok: boolean; readonly message: string } | null>(null);
+  const [stopAsk, setStopAsk] = useState(false);
+  const [checksOpen, setChecksOpen] = useState(false);
   const titleRef = useRef<HTMLTextAreaElement>(null);
   const categoryRef = useRef<HTMLSelectElement>(null);
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
@@ -103,15 +145,7 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
   const authorDetailsRef = useRef<HTMLDetailsElement>(null);
   const [mobileTab, setMobileTab] = useState<"body" | "settings" | "checks">("body");
 
-  const [queue] = useState(() => new WriteAutosaveQueue(draft, initialGuide.revision, async (latest, expectedRevision) => {
-      const response = await writeApi<GuideResponse>(`/write/api/guides/${encodeURIComponent(initialGuide.id)}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...latest, expectedRevision }),
-      });
-      setGuide(response.guide);
-      return { revision: response.guide.revision };
-    }, setAutosave));
+  const [queue, setQueue] = useState(() => createQueue(initialGuide.id, draft, initialGuide.revision, setGuide, setAutosave));
 
   useEffect(() => () => queue.dispose(), [queue]);
   useEffect(() => {
@@ -189,8 +223,8 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
       { id: "category", label: "カテゴリ", ok: Boolean(draft.categorySlug) },
       { id: "description", label: japanese ? "短い紹介（または空欄）" : "英語の短い紹介（または空欄）", ok: japanese || !draft.description || !NON_LATIN_LETTER.test(draft.description) },
       { id: "author", label: "公開する著者名・肩書き・紹介", ok: Boolean(authorFields.name.trim() && authorFields.role.trim() && authorFields.bio.trim()) },
-      { id: "body", label: japanese ? "日本語本文とH2見出し" : "英語本文とH2見出し", ok: Boolean(!bodyInvalid && /^##\s+\S/m.test(draft.content.markdown) && (japanese ? JAPANESE_LETTER.test(draft.content.markdown) : /[A-Za-z]/.test(draft.content.markdown) && !NON_LATIN_LETTER.test(draft.content.markdown))) },
-      { id: "cover", label: "カバー写真のalt・クレジット・掲載許諾", ok: !draft.cover || Boolean(draft.cover.alt.trim() && draft.cover.credit.trim() && draft.cover.webConfirmed) },
+      { id: "body", label: japanese ? "日本語の本文と見出し" : "英語の本文と見出し", ok: Boolean(!bodyInvalid && /^##\s+\S/m.test(draft.content.markdown) && (japanese ? JAPANESE_LETTER.test(draft.content.markdown) : /[A-Za-z]/.test(draft.content.markdown) && !NON_LATIN_LETTER.test(draft.content.markdown))) },
+      { id: "cover", label: "カバー写真の説明・クレジット・掲載許諾", ok: !draft.cover || Boolean(draft.cover.alt.trim() && draft.cover.credit.trim() && draft.cover.webConfirmed) },
     ];
   }, [authorFields, bodyInvalid, draft, japanese]);
   const missingRequirements = requirements.filter((requirement) => !requirement.ok);
@@ -208,6 +242,8 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
   };
 
   const publishedChanged = hasSavedChangesSincePublication(guide) || autosave.dirty;
+  /** 公開中で、公開していない変更が無いとき、主ボタンは静かにする（急ぐ操作ではない、#870）。 */
+  const quietPublish = guide.status === "PUBLISHED" && !publishedChanged;
   const publicPath = `/guides/${encodeURIComponent(guide.slug)}`;
   const preview = async () => {
     const popup = window.open("about:blank", "_blank");
@@ -232,12 +268,12 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
       queueMicrotask(() => publishButton.current?.focus());
     } catch (error) {
       if (error instanceof WriteApiError && error.kind === "conflict") queue.freezeConflict();
-      setActionError(error instanceof WriteApiError && error.kind === "conflict" ? "別の画面で更新されました。最新版を確認してください。" : "公開できませんでした。設定を確認してください。");
+      setActionError(error instanceof WriteApiError && error.kind === "conflict" ? "別の画面で先に更新されたため、公開できませんでした。上の案内から、このタブの入力を残すか、最新にするかを選んでください。" : "公開できませんでした。設定を確認してください。");
     }
     finally { setActionBusy(false); }
   };
   const stop = async () => {
-    if (actionBusy || !window.confirm("公開を停止しますか？旅行者向けページから表示されなくなります。")) return;
+    if (actionBusy) return;
     setActionBusy(true); setActionError(""); setActionNotice(null);
     try {
       const revision = await flush();
@@ -247,17 +283,31 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
       setActionNotice({ message: "公開を停止しました。下書きは残っています。" });
     } catch (error) {
       if (error instanceof WriteApiError && error.kind === "conflict") queue.freezeConflict();
-      setActionError("公開を停止できませんでした。最新版を確認してください。");
+      setActionError("公開を停止できませんでした。別の画面で先に更新されていないか、上の案内を確かめてください。");
     }
     finally { setActionBusy(false); }
   };
-  const inspectLatest = async () => {
-    try { setServerLatest((await writeApi<GuideResponse>(`/write/api/guides/${encodeURIComponent(guide.id)}`)).guide); }
-    catch { setActionError("サーバーの最新版を確認できませんでした。"); }
+  /** 競合のあとの2つの選択のどちらも、先に最新の記事を読み、何が置き換わるかを確認で見せる。 */
+  const askConflict = async (choice: "keep-mine" | "use-latest") => {
+    setActionError("");
+    try {
+      setServerLatest((await writeApi<GuideResponse>(`/write/api/guides/${encodeURIComponent(guide.id)}`)).guide);
+      setConflictAsk(choice);
+    } catch { setActionError("最新の記事を読み込めませんでした。通信を確かめて、もう一度お試しください。"); }
+  };
+  /** 自分の入力を残す：最新の版を起点にして、このタブの入力を保存し直す（別の画面の内容は置き換わる）。 */
+  const keepMine = () => {
+    const latest = serverLatest;
+    if (!latest) return;
+    setGuide(latest);
+    const next = createQueue(latest.id, draftRef.current, latest.revision, setGuide, setAutosave);
+    setQueue(next);
+    next.update(draftRef.current);
+    void next.flush();
   };
   const copyLocal = async () => {
-    try { await navigator.clipboard.writeText(`${draft.title}\n\n${draft.content.markdown}`); setActionError("ローカルのタイトルと本文をクリップボードにコピーしました。"); }
-    catch { setActionError("コピーできませんでした。本文を選択してコピーしてください。"); }
+    try { await navigator.clipboard.writeText(`${draft.title}\n\n${draft.content.markdown}`); setCopyNotice({ ok: true, message: "このタブの題名と本文をコピーしました。" }); }
+    catch { setCopyNotice({ ok: false, message: "コピーできませんでした。本文を選択してコピーしてください。" }); }
   };
   const hasPendingInput = () => Boolean(queue.state.dirty || queue.state.phase === "saving" || mediaBusy || bodyInvalid || authorInvalid);
   const confirmNavigation = (event: React.MouseEvent) => {
@@ -285,6 +335,9 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
   };
 
   const completedRequirements = requirements.filter((requirement) => requirement.ok).length;
+  const allChecked = missingRequirements.length === 0;
+  /** 取り消しの確認に出す、この写真の使われ方（#870）。 */
+  const impactOf = (assetId: string) => photoImpact({ markdown: draftRef.current.content.markdown, cover: draftRef.current.cover, assetId, published: guide.status === "PUBLISHED" });
   const listPath = experience ? `/write?experience=${encodeURIComponent(experience)}` : "/write";
   const writerBlocked = guide.subject.kind === "WRITER" && chrome.writerStatus !== "authorized";
   return <WriteWorkspace chrome={chrome} current={guide} onNavigate={confirmNavigation} writePath={listPath}>
@@ -292,7 +345,7 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
       <header className="write-editor-header">
         <div className="write-editor-title"><Link href={listPath} onClick={confirmNavigation} className="write-editor-back"><HostIcon name="chevronLeft" outline className="size-[18px]" /><span>記事</span></Link><b lang={japanese ? "ja" : "en"}>{draft.title || "無題の記事"}</b></div>
         <div className="write-status-group"><span className="write-publication-status">{writeStatusLabel(guide)}</span><span className={`write-save-status write-save-${autosave.phase}`} role="status" aria-live="polite">{saveLabel(autosave)}</span></div>
-        <div className="write-header-actions"><button type="button" className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`} disabled={actionBusy || mediaBusy} onClick={() => void preview()}>プレビュー</button><button ref={publishButton} type="button" className={`${hostActionClass("primary")} disabled:opacity-55`} disabled={actionBusy || mediaBusy || writerBlocked || guide.status === "OPS_STOPPED"} onClick={() => setPublishOpen(true)}>{guide.status === "PUBLISHED" ? (publishedChanged ? "変更を公開" : "公開設定") : guide.status === "STOPPED" ? "再公開" : "公開する"}</button>{guide.status === "PUBLISHED" ? <details className="write-more-menu"><summary aria-label="記事のその他の操作">…</summary><div><button type="button" disabled={actionBusy || writerBlocked} onClick={() => void stop()}>公開を停止</button></div></details> : null}</div>
+        <div className="write-header-actions"><button type="button" className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`} disabled={actionBusy || mediaBusy} onClick={() => void preview()}>プレビュー</button><button ref={publishButton} type="button" className={`${quietPublish ? hostActionClass("outline", { small: true }) : hostActionClass("primary")} disabled:opacity-55`} disabled={actionBusy || mediaBusy || writerBlocked || guide.status === "OPS_STOPPED"} onClick={() => setPublishOpen(true)}>{guide.status === "PUBLISHED" ? (publishedChanged ? "変更を公開" : "公開設定") : guide.status === "STOPPED" ? "再公開" : "公開する"}</button>{guide.status === "PUBLISHED" ? <details className="write-more-menu"><summary aria-label="記事のその他の操作">…</summary><div><button type="button" disabled={actionBusy || writerBlocked} onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); setStopAsk(true); }}>公開を停止</button></div></details> : null}</div>
       </header>
 
       {guide.status === "PUBLISHED" ? <aside className="write-public-bar"><span>{guide.currentPublication?.visibility === "UNLISTED" ? "限定公開URL" : "公開URL"}</span><a href={publicPath} target="_blank" rel="noreferrer">{publicPath}</a>{publishedChanged ? <b>未公開の変更があります。</b> : <span>公開内容は最新です。</span>}</aside> : null}
@@ -300,7 +353,7 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
       {writerBlocked ? <aside className="write-alert" role="alert">{chrome.writerStatus === "revoked" ? "記事ライター権限が取り消されています。保存・公開・停止はできません。" : "記事ライター権限を現在確認できません。保存・公開・停止は再開までできません。"} このタブの入力と保存済み下書きは残ります。</aside> : null}
       {autosave.phase === "failed" ? <aside className="write-alert" role="alert">通信できず保存できませんでした。入力はこのタブに残っています。オンライン復帰後に自動再試行します。<button type="button" onClick={() => void queue.retry()}>今すぐ再試行</button></aside> : null}
       {autosave.phase === "signed-out" ? <aside className="write-alert" role="alert">ログインの有効期限が切れました。編集内容はこのタブに残っています。<a href={`/host/auth/write-bridge?returnTo=${encodeURIComponent(`/write/${guide.id}`)}`} target="_blank" rel="noreferrer">別タブで再ログイン</a><button type="button" onClick={() => void queue.retry()}>再ログイン後に保存を再試行</button></aside> : null}
-      {autosave.phase === "conflict" ? <aside className="write-alert write-conflict" role="alert"><b>別の画面で記事が更新されました。</b><p>自動保存を停止しました。このタブの入力を上書きせず、古いrevisionも再送しません。</p><div><button type="button" onClick={() => void inspectLatest()}>サーバーの最新版を確認</button><button type="button" onClick={() => void copyLocal()}>このタブのタイトルと本文をコピー</button></div>{serverLatest ? <p>最新版: revision {serverLatest.revision}・「{serverLatest.title || "無題の記事"}」・{new Date(serverLatest.updatedAtUtc).toLocaleString("ja-JP")}</p> : null}</aside> : null}
+      {autosave.phase === "conflict" ? <aside className="write-alert write-conflict" role="alert"><b>別の画面で、この記事が先に更新されました。</b><p>自動保存を止めています。このタブの入力は消えていません。どちらを使うか選んでください。</p><div className="write-conflict-actions"><button type="button" onClick={() => void askConflict("keep-mine")}>自分の入力を残す</button><button type="button" onClick={() => void askConflict("use-latest")}>最新にする</button><button type="button" onClick={() => void copyLocal()}>題名と本文をコピー</button></div>{copyNotice ? <p role="status" className={copyNotice.ok ? "write-conflict-copied" : undefined}>{copyNotice.message}</p> : null}</aside> : null}
       {autosave.phase === "guide-link-unavailable" ? <aside className="write-alert" role="alert">現在は関連付けられない体験があります。「関連する体験」で解除すると、このタブの入力を保存できます。</aside> : null}
       {autosave.phase === "permission-denied" && !writerBlocked ? <aside className="write-alert" role="alert">記事ライター権限が取り消されたため、自動保存を停止しました。このタブの入力と保存済み下書きは残っています。</aside> : null}
       {actionError ? <p className="write-action-error" role="alert">{actionError}</p> : null}
@@ -314,14 +367,16 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
           <label className="write-title-label" htmlFor="write-title">タイトル</label>
           <textarea ref={titleRef} id="write-title" lang={japanese ? "ja" : "en"} className="write-title-input" rows={2} maxLength={110} disabled={actionBusy} value={draft.title} placeholder="A story worth sharing" onCompositionStart={() => composition(true)} onCompositionEnd={() => composition(false)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault(); }} onChange={(event) => patchDraft({ title: event.target.value.replace(/\s*[\r\n]+\s*/g, " ") })} />
           <section className="write-cover-section" aria-label="カバー写真">
-            {draft.cover ? <div className="write-cover-selected"><img src={`/write/api/guides/${encodeURIComponent(guide.id)}/media/${encodeURIComponent(draft.cover.assetId)}`} alt={draft.cover.alt} /><p>{draft.cover.alt.trim() ? "alt設定済み" : "alt未設定"} · {draft.cover.credit || "クレジット未設定"} · {draft.cover.webConfirmed ? "掲載許諾確認済み" : "掲載許諾未確認"}</p></div> : null}
-            <details ref={coverDetailsRef} className="write-cover-details"><summary>{draft.cover ? "カバー写真を編集" : "カバー写真を追加"}</summary><fieldset ref={coverRef} disabled={actionBusy || !assetsAvailable}><legend className="sr-only">カバー写真（任意）</legend>{assetsAvailable ? <WriteCoverField articleId={guide.id} cover={draft.cover} initialAssets={assets} onChange={(cover) => patchDraft({ cover })} onBusy={media} beforeRevisionMutation={flush} onRevoked={adoptGuide} onConflict={() => queue.freezeConflict()} hidePreview /> : <p className="write-help">写真を読み込めないため、現在のカバーを保持して操作を停止しています。</p>}</fieldset></details>
+            {draft.cover ? <div className="write-cover-selected"><img src={`/write/api/guides/${encodeURIComponent(guide.id)}/media/${encodeURIComponent(draft.cover.assetId)}`} alt={draft.cover.alt} /><p>{draft.cover.alt.trim() ? "写真の説明あり" : "写真の説明なし"} · {draft.cover.credit || "クレジット未設定"} · {draft.cover.webConfirmed ? "掲載許諾確認済み" : "掲載許諾未確認"}</p></div> : null}
+            <details ref={coverDetailsRef} className="write-cover-details"><summary>{draft.cover ? "カバー写真を編集" : "カバー写真を追加"}</summary><fieldset ref={coverRef} disabled={actionBusy || !assetsAvailable}><legend className="sr-only">カバー写真（任意）</legend>{assetsAvailable ? <WriteCoverField articleId={guide.id} cover={draft.cover} language={japanese ? "ja" : "en"} impactOf={impactOf} initialAssets={assets} onChange={(cover) => patchDraft({ cover })} onBusy={media} beforeRevisionMutation={flush} onRevoked={adoptGuide} onConflict={() => queue.freezeConflict()} hidePreview /> : <p className="write-help">写真を読み込めないため、現在のカバーを保持して操作を停止しています。</p>}</fieldset></details>
           </section>
-          {initialDocument ? <><WriteRichTextEditor articleId={guide.id} language={japanese ? "ja" : "en"} initialContent={initialDocument} revokedAssetId={revokedAssetId} disabled={autosave.phase === "conflict" || actionBusy} onCompositionChange={composition} onChange={(markdown) => patchDraft({ content: { ...draftRef.current.content, markdown } })} onMediaBusyChange={media} onValidationError={setBodyInvalid} beforeRevisionMutation={flush} onRevoked={adoptGuide} onConflict={() => queue.freezeConflict()} />{bodyInvalid ? <p className="write-error" role="alert">{bodyInvalid} 入力はこのタブに残っています。</p> : null}</> : <section className="write-unsupported" role="note"><h2>本文は読み取り専用です</h2><p>表・note・未対応の装飾が含まれるため、壊さないよう本文の編集を止めています。設定だけ保存しても、本文は1バイトも変更しません。</p><textarea readOnly value={draft.content.markdown} aria-label="読み取り専用の記事本文" /></section>}
+          {initialDocument ? <><WriteRichTextEditor articleId={guide.id} language={japanese ? "ja" : "en"} initialContent={initialDocument} impactOf={impactOf} revokedAssetId={revokedAssetId} disabled={autosave.phase === "conflict" || actionBusy} onCompositionChange={composition} onChange={(markdown) => patchDraft({ content: { ...draftRef.current.content, markdown } })} onMediaBusyChange={media} onValidationError={setBodyInvalid} beforeRevisionMutation={flush} onRevoked={adoptGuide} onConflict={() => queue.freezeConflict()} />{bodyInvalid ? <p className="write-error" role="alert">{bodyInvalid} 入力はこのタブに残っています。</p> : null}</> : <section className="write-unsupported" role="note"><h2>本文は読み取り専用です</h2><p>表・note・未対応の装飾が含まれるため、壊さないよう本文の編集を止めています。設定だけ保存しても、本文は変わりません。</p><textarea readOnly value={draft.content.markdown} aria-label="読み取り専用の記事本文" /></section>}
         </article>
 
         <aside className="write-right-rail">
-        <section className={`write-check-rail write-mobile-pane ${mobileTab === "checks" ? "write-mobile-pane-active" : ""}`} aria-labelledby="write-check-title"><div className="write-check-panel"><div className="write-check-heading"><h2 id="write-check-title">公開前チェック</h2><span>{completedRequirements} / {requirements.length}</span></div><progress aria-label="公開前チェックの完了数" value={completedRequirements} max={requirements.length}>{completedRequirements} / {requirements.length}</progress><ul>{requirements.map((requirement) => <li key={requirement.id} className={requirement.ok ? "write-requirement-ok" : "write-requirement-missing"}><span><b>{requirement.ok ? "完了" : "不足"}</b>{requirement.label}</span>{!requirement.ok ? <button type="button" onClick={() => fixRequirement(requirement.id)}>直す</button> : null}</li>)}</ul></div></section>
+        <section className={`write-check-rail write-mobile-pane ${mobileTab === "checks" ? "write-mobile-pane-active" : ""}`} aria-labelledby="write-check-title">{allChecked && !checksOpen
+          ? <div className="write-check-panel write-check-done"><h2 id="write-check-title">公開前チェック</h2><span><b>{completedRequirements} / {requirements.length}</b> すべて済み</span><button type="button" aria-expanded="false" onClick={() => setChecksOpen(true)}>開く</button></div>
+          : <div className="write-check-panel"><div className="write-check-heading"><h2 id="write-check-title">公開前チェック</h2><span>{completedRequirements} / {requirements.length}</span>{allChecked ? <button type="button" aria-expanded="true" onClick={() => setChecksOpen(false)}>たたむ</button> : null}</div><progress aria-label="公開前チェックの完了数" value={completedRequirements} max={requirements.length}>{completedRequirements} / {requirements.length}</progress><ul>{requirements.map((requirement) => <li key={requirement.id} className={requirement.ok ? "write-requirement-ok" : "write-requirement-missing"}><span><b>{requirement.ok ? "完了" : "不足"}</b>{requirement.label}</span>{!requirement.ok ? <button type="button" onClick={() => fixRequirement(requirement.id)}>直す</button> : null}</li>)}</ul></div>}</section>
 
         <section className={`write-settings-rail write-mobile-pane ${mobileTab === "settings" ? "write-mobile-pane-active" : ""}`}>
           <section className="write-settings-panel" aria-labelledby="write-settings-title"><h2 id="write-settings-title">記事の設定</h2><fieldset disabled={actionBusy} className="write-settings-fields"><legend className="sr-only">記事の設定項目</legend>
@@ -343,6 +398,8 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
         {actionError ? <p className="write-error" role="alert">{actionError}</p> : null}
         <div className="write-modal-actions"><button type="button" disabled={actionBusy} onClick={() => setPublishOpen(false)}>閉じる</button><button type="button" className={`${hostActionClass("primary")} disabled:opacity-55`} disabled={Boolean(missingRequirements.length) || actionBusy || mediaBusy} onClick={() => void publish()}>{actionBusy ? "処理中…" : guide.status === "PUBLISHED" ? "変更を公開" : "公開する"}</button></div>
       </dialog>
+      {stopAsk ? <WriteStopDialog onConfirm={() => void stop()} onClose={() => setStopAsk(false)} /> : null}
+      {conflictAsk && serverLatest ? <WriteConflictDialog choice={conflictAsk} latest={serverLatest} onConfirm={() => { if (conflictAsk === "keep-mine") keepMine(); else onUseLatest(serverLatest); }} onClose={() => setConflictAsk(null)} /> : null}
     </main>
   </WriteWorkspace>;
 }

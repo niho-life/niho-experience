@@ -4,13 +4,15 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
 import type { HostConsoleChoice } from "@/lib/host/providers";
 
-const mocks = vi.hoisted(() => ({ assignments: vi.fn(), selfRegistration: false, sessionKind: "niho", reviewStore: null as object | null, mock: false }));
+const mocks = vi.hoisted(() => ({ assignments: vi.fn(), selfRegistration: false, sessionKind: "niho", reviewStore: null as object | null, mock: false, apiMode: "mock", guideSource: "static" }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ usePathname: () => "/host/bookings", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/config", () => ({ config: {
   hostPwaEnabled: false,
   nihoWebOrigin: "https://niho.example",
   get hostSelfRegistrationEnabled() { return mocks.selfRegistration; },
+  get apiMode() { return mocks.apiMode; },
+  get guidePublicSource() { return mocks.guideSource; },
 } }));
 vi.mock("@/lib/experience/store-server", () => ({ productOperatorRepository: () => ({ listAssignments: mocks.assignments }), guestReviewRepository: () => mocks.reviewStore }));
 vi.mock("@/lib/host/server", () => ({
@@ -32,6 +34,8 @@ beforeEach(() => {
   mocks.sessionKind = "niho";
   mocks.reviewStore = null;
   mocks.mock = false;
+  mocks.apiMode = "mock";
+  mocks.guideSource = "static";
   mocks.assignments.mockResolvedValue([{ providerId: "provider-a", productId: "tea-a", productTitle: "Synthetic tea", sellerDisplayName: "Synthetic seller", assignmentLabel: "Teacher", grantVersion: 1 }]);
 });
 
@@ -44,13 +48,23 @@ async function shellProps() {
 
 const shellChoices = async () => (await shellProps()).providers;
 
-it("always sends the host writer entry to same-origin /write", async () => {
+it("sends the host writer entry to same-origin /write while the article feature is ready", async () => {
   expect((await shellProps()).writePath).toBe("/write");
   const choices = await shellChoices();
   expect(hostWriterNavAllowed(choices.find((choice) => choice.id === "owned-provider"), "/write")).toBe(true);
   expect(hostWriterNavAllowed(choices.find((choice) => choice.id === "provider-a"), "/write")).toBe(false);
   expect(hostWriterNavAllowed(undefined, "/write", true)).toBe(true);
   expect(hostWriterNavAllowed(undefined, "/write")).toBe(false);
+});
+
+it("hides the writer entry on PC while /write would answer 準備中 (#870): the same judgment the phone menu and /write use", async () => {
+  mocks.apiMode = "http";
+  mocks.guideSource = "static";
+  expect((await shellProps()).writePath).toBeUndefined();
+  const choices = await shellChoices();
+  expect(hostWriterNavAllowed(choices.find((choice) => choice.id === "owned-provider"), undefined)).toBe(false);
+  mocks.guideSource = "database";
+  expect((await shellProps()).writePath).toBe("/write");
 });
 
 it("passes the actual HostShell an operator choice for a COHOST with an owned identity and assigned product", async () => {

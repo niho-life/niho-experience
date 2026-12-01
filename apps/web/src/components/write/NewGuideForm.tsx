@@ -48,7 +48,7 @@ export function NewGuideForm({ providers, writerStatus = "disabled", experience,
       });
       router.push(`${editPath}/${encodeURIComponent(response.guide.id)}`);
     } catch {
-      setError("記事を作成できませんでした。入力内容はこの画面に残っています。同じ作成IDで再試行できます。");
+      setError("記事を作成できませんでした。入力内容はこの画面に残っています。もう一度「下書きを作成」を押してください。押し直しても、同じ記事が2つできることはありません。");
       setBusy(false);
     }
   };

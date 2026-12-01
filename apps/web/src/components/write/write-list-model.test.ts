@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WriteGuide } from "@/lib/write/client-types";
-import { ARTICLE_FILTERS, articleCardModel, articleFilterCounts, articleStatus, articleUpdatedLabel, filterArticles, showArticleHosts } from "./write-list-model";
+import { ARTICLE_FILTERS, articleCardModel, articleFilterCounts, articleStatus, articleUpdatedLabel, filterArticles, noMatchCopy, showArticleHosts } from "./write-list-model";
 
 const base: WriteGuide = {
   id: "00000000-0000-4000-8000-000000000478", slug: "slow-kamakura-morning", subject: { kind: "PROVIDER", providerId: "provider-a" },
@@ -86,17 +86,17 @@ describe("カードに出す文字", () => {
   });
 
   it("カテゴリは名前、未設定なら「カテゴリ未設定」。設定済みで名前を読み込めないときは未設定と取り違えない", () => {
-    expect(articleCardModel(base, { providers, categories, showHost: false, now: NOW }).details).toEqual(["暮らし"]);
-    expect(articleCardModel({ ...base, categorySlug: undefined }, { providers, categories, showHost: false, now: NOW }).details).toEqual(["カテゴリ未設定"]);
-    expect(articleCardModel(base, { providers, categories: [], showHost: false, now: NOW }).details).toEqual(["local-life"]);
+    expect(articleCardModel(base, { providers, categories, showHost: false, now: NOW }).category).toBe("暮らし");
+    expect(articleCardModel({ ...base, categorySlug: undefined }, { providers, categories, showHost: false, now: NOW }).category).toBe("カテゴリ未設定");
+    expect(articleCardModel(base, { providers, categories: [], showHost: false, now: NOW }).category).toBe("local-life");
   });
 
   it("所属ホストは複数のときだけ。自分の記事は「自分の記事」。関連体験は1件以上のときだけ数を出す", () => {
     const link = { providerId: "provider-a", productId: "tea-walk" };
     expect(articleCardModel({ ...base, draftProductLinks: [link, { ...link, productId: "x" }] }, { providers, categories, showHost: true, now: NOW }).details)
-      .toEqual(["暮らし", "NIHO kamakura", "関連体験 2"]);
-    expect(articleCardModel({ ...base, subject: { kind: "WRITER" } }, { providers, categories, showHost: true, now: NOW }).details).toEqual(["暮らし", "自分の記事"]);
-    expect(articleCardModel(base, { providers, categories, showHost: false, now: NOW }).details).toEqual(["暮らし"]);
+      .toEqual(["NIHO kamakura", "関連体験 2"]);
+    expect(articleCardModel({ ...base, subject: { kind: "WRITER" } }, { providers, categories, showHost: true, now: NOW }).details).toEqual(["自分の記事"]);
+    expect(articleCardModel(base, { providers, categories, showHost: false, now: NOW }).details).toEqual([]);
   });
 
   it("表紙と状態と更新日を持つ", () => {
@@ -116,5 +116,18 @@ describe("所属ホストを出す条件", () => {
     expect(showArticleHosts([owned("provider-a"), owned("provider-a")], [providers[0]!])).toBe(false);
     expect(showArticleHosts([owned("provider-a"), { subject: { kind: "WRITER" as const } }], [providers[0]!])).toBe(true);
     expect(showArticleHosts([{ subject: { kind: "WRITER" as const } }], [])).toBe(false);
+  });
+});
+
+describe("検索や絞り込みで0件のときの文（#870）", () => {
+  it("検索語だけ・状態だけ・その両方で、何が効いているかを言う", () => {
+    expect(noMatchCopy("zzzz", "ALL").title).toBe("「zzzz」に合う記事はありません");
+    expect(noMatchCopy("", "STOPPED")).toMatchObject({ title: "停止中の記事はありません" });
+    expect(noMatchCopy("  tea  ", "DRAFT").title).toBe("「tea」に合う下書きの記事はありません");
+  });
+
+  it("長い検索語は切って出す", () => {
+    const long = "あ".repeat(40);
+    expect(noMatchCopy(long, "ALL").title).toBe(`「${"あ".repeat(24)}…」に合う記事はありません`);
   });
 });

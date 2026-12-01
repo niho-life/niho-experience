@@ -74,7 +74,12 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
     }
     if (url.pathname === `/write/api/guides/${ID}` && method === "PATCH") {
       if (nextSave === "401") { nextSave = "ok"; await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "unauthenticated" }) }); return; }
-      if (nextSave === "409") { await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "conflict" }) }); return; }
+      if (nextSave === "409") {
+        nextSave = "ok";
+        // 別の画面が先に保存した、という状態。サーバーの版が進み、題名が変わっている
+        guide = { ...guide, revision: guide.revision + 4, title: "Server latest", updatedAtUtc: UPDATED };
+        await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "conflict" }) }); return;
+      }
       const body = request.postDataJSON() as Record<string, unknown> & { expectedRevision: number; content: SyntheticGuide["content"] };
       const { expectedRevision, ...draft } = body;
       expect(expectedRevision).toBe(guide.revision);
@@ -87,7 +92,7 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ guide }) }); return;
     }
     if (url.pathname === `/write/api/guides/${ID}` && method === "GET") {
-      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ guide: { ...guide, revision: guide.revision + 4, title: "Server latest" } }) }); return;
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ guide }) }); return;
     }
     if (url.pathname === `/write/api/guides/${ID}/media/${COVER_ID}` && method === "DELETE") {
       const body = request.postDataJSON() as { expectedRevision: number };
@@ -209,8 +214,13 @@ test("article list filters and searches, distinguishes empty results, and create
   await page.getByPlaceholder("題名・URLで検索").fill("published-neighborhood-story");
   await expect(guideList.getByRole("link", { name: /Published neighborhood story/ })).toBeVisible();
   await page.getByPlaceholder("題名・URLで検索").fill("does-not-exist");
-  await expect(page.getByRole("heading", { name: "条件に合う記事はありません" })).toBeVisible();
+  // 何が効いて0件かを言い、解除の道を添える（#870）
+  await expect(page.getByRole("heading", { name: "「does-not-exist」に合う公開中の記事はありません" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "最初の記事を書きましょう" })).toHaveCount(0);
+  await page.getByRole("button", { name: "すべての記事を見る" }).click();
+  await expect(page.getByPlaceholder("題名・URLで検索")).toHaveValue("");
+  await expect(segments.getByRole("button", { name: /すべて/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(guideList.getByRole("link", { name: /A slow Kamakura morning/ })).toBeVisible();
 
   const dialog = page.getByRole("dialog", { name: "新しい記事" });
   const trigger = page.locator(".write-page-head").getByRole("button", { name: /新しい記事/ });
@@ -233,7 +243,7 @@ test("article list filters and searches, distinguishes empty results, and create
   await trigger.click();
   await dialog.getByLabel("記事タイトル").fill("A new local story");
   await dialog.getByRole("button", { name: "下書きを作成" }).click();
-  await expect(dialog.locator(".write-error")).toContainText("同じ作成IDで再試行");
+  await expect(dialog.locator(".write-error")).toContainText("押し直しても、同じ記事が2つできることはありません");
   await dialog.getByRole("button", { name: "下書きを作成" }).click();
   await expect(page).toHaveURL(new RegExp(`/write/write-e2e-fixture/edit/${ID}$`));
   expect(api.createIds).toHaveLength(2);
@@ -272,8 +282,9 @@ test("each article card says its state in words, with the date, category and (on
   await expect(card("無題の記事")).toContainText("カテゴリ未設定");
   await expect(card(/Second host story/)).toContainText("Second Owner");
   await expect(card(/Second host story/)).toContainText("関連体験 1");
-  // 表紙が無い記事は、題名の面
+  // 表紙が無い記事は、題名をもう一度出さず、静かな印（アイコンとカテゴリー）にする（#870）
   await expect(card(/Published neighborhood story/).locator("img")).toHaveCount(0);
+  await expect(card(/Published neighborhood story/).getByText("Published neighborhood story", { exact: true })).toHaveCount(1);
   await expect(card(/A slow Kamakura morning/).locator("img")).toHaveCount(1);
   const segments = page.getByRole("group", { name: "状態で絞り込む" });
   await expect(segments.getByRole("button", { name: "すべて 7" })).toBeVisible();
@@ -374,7 +385,7 @@ test("login entry → idempotent create retry → latest save → private previe
   await page.getByRole("link", { name: "NIHOでログインして記事を書く" }).click();
   await page.getByLabel("記事タイトル").fill("A new local story");
   await page.getByRole("button", { name: "下書きを作成" }).click();
-  await expect(page.locator(".write-error")).toContainText("同じ作成IDで再試行");
+  await expect(page.locator(".write-error")).toContainText("押し直しても、同じ記事が2つできることはありません");
   await page.getByRole("button", { name: "下書きを作成" }).click();
   await expect(page).toHaveURL(new RegExp(`/write/write-e2e-fixture/edit/${ID}$`));
   expect(api.createIds).toHaveLength(2);
@@ -405,15 +416,18 @@ test("login entry → idempotent create retry → latest save → private previe
 
   await body.click(); await page.keyboard.press("End"); await page.keyboard.type(" Unpublished edit.");
   await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("公開中・未公開の変更あり");
-  page.once("dialog", (dialog) => void dialog.accept());
   await page.getByLabel("記事のその他の操作", { exact: true }).click();
-  await page.getByRole("button", { name: "公開を停止" }).click();
+  await page.getByRole("button", { name: "公開を停止", exact: true }).click();
+  // ブラウザの確認ではなく、ページの確認。既定のフォーカスは「やめる」。ボタンは結果の言葉（#870）
+  const stopDialog = page.getByRole("dialog", { name: "公開を停止しますか？" });
+  await expect(stopDialog.getByRole("button", { name: "やめる" })).toBeFocused();
+  await stopDialog.getByRole("button", { name: "公開を停止する" }).click();
   await expect(page.getByRole("button", { name: "再公開" })).toBeVisible();
   await expect(page.getByRole("status").filter({ hasText: "公開を停止しました。" })).toBeVisible();
   expect(api.events).toContain("stop");
 });
 
-test("401 keeps the editor mounted for a separate-tab relogin, then 409 freezes without overwrite", async ({ page }, testInfo) => {
+test("401 keeps the editor mounted for a separate-tab relogin, then 409 asks which input to keep (#870)", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop states");
   const api = await mockWriterApi(page);
   await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
@@ -432,10 +446,51 @@ test("401 keeps the editor mounted for a separate-tab relogin, then 409 freezes 
 
   api.setNextSave("409");
   await page.getByLabel("タイトル", { exact: true }).fill("Conflicting local title");
-  await expect(page.getByText("自動保存を停止しました。このタブの入力を上書きせず、古いrevisionも再送しません。")).toBeVisible();
-  await page.getByRole("button", { name: "サーバーの最新版を確認" }).click();
-  await expect(page.getByText(/最新版: revision .*Server latest/)).toBeVisible();
+  const conflict = page.getByRole("alert").filter({ hasText: "別の画面で、この記事が先に更新されました。" });
+  await expect(conflict).toBeVisible();
+  // 内部の言葉（revision）は出さず、選べる道を2つ＋コピーで示す（#870）
+  await expect(conflict).not.toContainText(/revision/i);
+  await expect(conflict.getByRole("button", { name: "自分の入力を残す" })).toBeVisible();
+  await expect(conflict.getByRole("button", { name: "最新にする" })).toBeVisible();
   await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue("Conflicting local title");
+
+  // コピーの成功は、エラーの枠ではなく、状態として知らせる
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await conflict.getByRole("button", { name: "題名と本文をコピー" }).click();
+  await expect(conflict.getByRole("status")).toHaveText("このタブの題名と本文をコピーしました。");
+  await expect(page.locator(".write-action-error")).toHaveCount(0);
+
+  // 最新にする：このタブの入力は消えると先に言い、やめるときは入力が残る
+  await conflict.getByRole("button", { name: "最新にする" }).click();
+  const latestDialog = page.getByRole("dialog", { name: "最新の記事に切り替えますか？" });
+  await expect(latestDialog).toContainText("「Server latest」");
+  await expect(latestDialog).toContainText("このタブの入力は消えます");
+  await expect(latestDialog.getByRole("button", { name: "やめる" })).toBeFocused();
+  await latestDialog.getByRole("button", { name: "やめる" }).click();
+  await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue("Conflicting local title");
+  await conflict.getByRole("button", { name: "最新にする" }).click();
+  await page.getByRole("dialog", { name: "最新の記事に切り替えますか？" }).getByRole("button", { name: "最新に切り替える" }).click();
+  await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue("Server latest");
+  await expect(conflict).toHaveCount(0);
+});
+
+test("409 then 自分の入力を残す saves the tab's input on top of the latest revision (#870)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop states");
+  const api = await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
+  await expect(page.locator(".write-prosemirror")).toBeVisible();
+  api.setNextSave("409");
+  await page.getByLabel("タイトル", { exact: true }).fill("My input over the latest");
+  const conflict = page.getByRole("alert").filter({ hasText: "別の画面で、この記事が先に更新されました。" });
+  await expect(conflict).toBeVisible();
+  await conflict.getByRole("button", { name: "自分の入力を残す" }).click();
+  const dialog = page.getByRole("dialog", { name: "このタブの入力で置き換えますか？" });
+  await expect(dialog).toContainText("「Server latest」");
+  await dialog.getByRole("button", { name: "この入力で置き換える" }).click();
+  await expect(conflict).toHaveCount(0);
+  await expect(page.getByText(/保存済み/)).toBeVisible();
+  expect(api.guide.title).toBe("My input over the latest");
+  await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue("My input over the latest");
 });
 
 test("cover rights revocation waits for the saved revision and completes", async ({ page }, testInfo) => {
@@ -444,12 +499,53 @@ test("cover rights revocation waits for the saved revision and completes", async
   await page.goto(`/write/write-e2e-fixture/edit-photo/${ID}`);
   await expect(page.getByRole("heading", { name: "記事の設定" })).toBeVisible();
   await page.getByText("カバー写真を編集", { exact: true }).click();
-  page.once("dialog", (dialog) => void dialog.accept());
   await page.getByRole("button", { name: "掲載権利を取り消す" }).click();
+  // どの写真か・どこで使われているかを出し、既定のフォーカスは「やめる」。ボタンは結果の言葉（#870）
+  const revokeDialog = page.getByRole("dialog", { name: "この写真の掲載権利を取り消しますか？" });
+  await expect(revokeDialog).toContainText("NIHO");
+  await expect(revokeDialog).toContainText("使われている場所：カバー写真");
+  await expect(revokeDialog.getByRole("button", { name: "やめる" })).toBeFocused();
+  await revokeDialog.getByRole("button", { name: "権利を取り消して外す" }).click();
   await expect.poll(() => api.events.includes("revoke-cover")).toBe(true);
   await expect(page.getByRole("button", { name: "掲載権利を取り消す" })).toHaveCount(0);
   await expect.poll(() => api.guide.content.markdown.includes(`niho-guide-asset:${COVER_ID}`)).toBe(false);
   await expect(page.locator(`.write-figure[data-asset-id="${COVER_ID}"]`)).toHaveCount(0);
+});
+
+test("公開中で変更が無ければ公開設定は静かで、公開前チェックは済んだら1行に畳まれ、足りなくなれば開く（#870）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor");
+  await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit-published/${ID}`);
+  const settings = page.getByRole("button", { name: "公開設定" });
+  await expect(settings).toBeVisible();
+  // 葉色の主ボタンではない（急ぐ操作ではない）
+  expect(await settings.evaluate((element) => getComputedStyle(element).backgroundColor)).not.toBe("rgb(178, 214, 124)");
+  const checks = page.getByRole("region", { name: "公開前チェック" });
+  await expect(checks).toContainText("7 / 7");
+  await expect(checks).toContainText("すべて済み");
+  await expect(checks.getByText("完了")).toHaveCount(0);
+  await checks.getByRole("button", { name: "開く" }).click();
+  await expect(checks.getByText("完了")).toHaveCount(7);
+  await checks.getByRole("button", { name: "たたむ" }).click();
+  await expect(checks.getByText("完了")).toHaveCount(0);
+  // 足りなくなったら、自動で開く。公開する操作も、変更があれば主ボタンに戻る
+  await page.getByLabel("タイトル", { exact: true }).fill("");
+  await expect(checks.getByText("不足")).toHaveCount(1);
+  await expect.poll(() => page.locator(".write-header-actions").getByRole("button", { name: "変更を公開" }).evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(178, 214, 124)");
+});
+
+test("the formatting toolbar names every tool in words and each is at least 44px tall (#870)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor");
+  await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
+  const toolbar = page.getByRole("toolbar", { name: "本文の書式" });
+  for (const name of ["本文", "見出し", "小見出し", "太字", "斜体", "リンク", "箇条書き", "番号リスト", "写真"]) {
+    const button = toolbar.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  }
+  await expect(toolbar).not.toContainText(/H2|H3|alt/);
+  await expect(page.getByText(/英語alt|H2見出し|revision/)).toHaveCount(0);
 });
 
 test("operations stop remains explicit and cannot publish", async ({ page }, testInfo) => {
