@@ -238,7 +238,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
 
         </form>
 
-        {owner && show("payout") ? payoutPanel ?? <HostPayoutPanel providerId={providerId} displayName={saved.displayName} payout={payout} onPayout={setPayout} initialNotice={connectNotice} preview={preview} /> : null}
+        {owner && show("payout") ? payoutPanel ?? <HostPayoutPanel providerId={providerId} displayName={saved.displayName} payout={payout} onPayout={setPayout} initialNotice={connectNotice} preview={preview} standalone={section === "payout"} /> : null}
 
         {show("calendar") ? (preview ? <HostCalendarPanel calendar={settings.calendar} connection={googleConnection} preview /> :
           liveCalendar?.status === "live" ? <HostLiveCalendarPanel providerId={providerId} load={liveCalendar} /> :

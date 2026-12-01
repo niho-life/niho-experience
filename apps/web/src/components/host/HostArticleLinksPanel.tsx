@@ -1,13 +1,15 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FieldRow, FieldSection, INPUT } from "./fields";
+import { FieldRow, INPUT } from "./fields";
+import { HostSettingsSection } from "./HostSettingsSection";
 import { hostActionClass } from "./host-ui";
 import { HostNotice } from "./HostNotice";
 
 type Link = { id: string; state: string; providerName: string; writerName: string; writerLabel: string };
 const label: Record<string, string> = { PENDING: "返事待ち", ACCEPTED: "承諾済み", DECLINED: "辞退済み", REVOKED: "取消済み", EXPIRED: "期限切れ" };
 
-export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
+/** `standalone`: the screen is 記事連携 alone (its page has the title): no card, no second title (#868). */
+export function HostArticleLinksPanel({ providerId, standalone = false }: { providerId: string; standalone?: boolean }) {
   const [items, setItems] = useState<Link[]>([]);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -75,7 +77,7 @@ export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
     }
   }
   return (
-    <FieldSection id="settings-article-links" title="記事ライター">
+    <HostSettingsSection id="settings-article-links" title="記事ライター" standalone={standalone}>
       <FieldRow label="招待" labelId="settings-article-invite">
         <div className="flex w-full flex-wrap gap-2">
           <input aria-labelledby="settings-article-invite" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} className={`${INPUT} min-w-0 flex-1`} placeholder="writer@example.com" />
@@ -91,6 +93,6 @@ export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
           </li>
         ))}
       </ul>
-    </FieldSection>
+    </HostSettingsSection>
   );
 }

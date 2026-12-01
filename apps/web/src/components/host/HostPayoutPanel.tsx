@@ -4,7 +4,8 @@ import { useId, useState, useTransition } from "react";
 import { openPayoutConnect, sharePayoutAccount, syncPayoutAccount } from "@/host/actions";
 import { payoutPanelView, type HostNotice, type HostPayoutLoad } from "@/host/payout";
 import { DISABLED } from "./editor-parts";
-import { FieldRow, FieldSection, SELECT } from "./fields";
+import { FieldRow, SELECT } from "./fields";
+import { HostSettingsSection } from "./HostSettingsSection";
 import { consoleButtonClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
 import { HostNoticeLine } from "./HostNoticeLine";
@@ -24,6 +25,7 @@ export function HostPayoutPanel({
   onPayout,
   initialNotice,
   preview,
+  standalone = false,
 }: {
   providerId: string;
   /** Names the provider's own account ("サンプルの台所の口座"). */
@@ -34,6 +36,8 @@ export function HostPayoutPanel({
   initialNotice: HostNotice | null;
   /** Synthetic preview keeps the generic login link; live mode requests a server-side link. */
   preview: boolean;
+  /** The screen is 受取口座 alone (its page has the title): no card, no second title (#868). */
+  standalone?: boolean;
 }) {
   const baseId = useId();
   const view = payoutPanelView(payout, displayName);
@@ -92,7 +96,7 @@ export function HostPayoutPanel({
   const button = consoleButtonClass("secondary", "sm", DISABLED);
   const stripeLabel = `${baseId}-stripe`;
   return (
-    <FieldSection id="settings-payout" title="売上受取口座" status={view.status}>
+    <HostSettingsSection id="settings-payout" title="売上受取口座" status={view.status} standalone={standalone}>
       <FieldRow label="Stripe" labelId={stripeLabel}>
         <div role="group" aria-labelledby={stripeLabel} className="flex min-h-10 flex-wrap items-center gap-x-2.5 gap-y-2">
           <span className={view.status ? "" : "text-ink"}>{view.text}</span>
@@ -146,6 +150,6 @@ export function HostPayoutPanel({
       ) : null}
 
       <HostNoticeLine notice={notice} className="pt-1" />
-    </FieldSection>
+    </HostSettingsSection>
   );
 }
