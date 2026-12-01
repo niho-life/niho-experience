@@ -13,10 +13,10 @@ import { HostIcon, type HostIconName } from "./HostIcon";
 import { hostHeaderMenuForChoice, hostHeaderNavForChoice, NAV_ICONS, NAV_LABEL, ProviderLinks, useDetailsMenu, useProviderId, type HostAddHostOption } from "./HostNav";
 import { AccountAvatar, InitialAvatar, type HostAccount } from "./ui";
 
-/** The header menu's rows (mock host-airy-v1 Menu.html): 52px, a 22px icon, one label. */
-const MENU_ROW = "flex min-h-[52px] w-full items-center gap-5 rounded-2xl px-4 text-left text-label text-ink hover:bg-sand aria-[current=page]:bg-sand";
+/** The header menu's rows (mock host-airy-v1 Menu.html): 48px (the whole menu fits a 671px window), a 22px icon, one label. */
+const MENU_ROW = "flex min-h-12 w-full items-center gap-5 rounded-2xl px-4 text-left text-label text-ink hover:bg-sand aria-[current=page]:bg-sand";
 const MENU_GROUP_LABEL = "px-4 pt-1 pb-0.5 text-meta text-muted";
-const MENU_DIVIDER = "mx-4 my-3 border-0 border-t border-line";
+const MENU_DIVIDER = "mx-4 my-2 border-0 border-t border-line";
 
 export interface HostHeaderProps {
   account: HostAccount;
@@ -118,11 +118,11 @@ function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, write
         <span className="sr-only">のメニュー{attention ? "、未対応あり" : ""}</span>
         <HostIcon name="menu" outline className="size-[18px] shrink-0" />
       </summary>
-      <div role="group" aria-label="ホストとアカウントのメニュー" className="absolute top-[calc(100%+12px)] right-0 z-40 max-h-[calc(100dvh-var(--host-top,72px)-24px)] w-[384px] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-[28px] bg-canvas p-4 shadow-[0_12px_56px_rgb(28_28_26/0.18)]">
+      <div role="group" aria-label="ホストとアカウントのメニュー" className="absolute top-[calc(100%+12px)] right-0 z-40 max-h-[calc(100dvh-var(--host-top,72px)-24px)] w-[384px] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain rounded-[28px] bg-canvas p-3 shadow-[0_12px_56px_rgb(28_28_26/0.18)]">
         {current ? (
           <>
             {switchable ? (
-              <button type="button" aria-expanded={switching} onClick={() => setSwitching((value) => !value)} className="flex w-full items-center gap-4 rounded-[20px] p-4 text-left hover:bg-sand">
+              <button type="button" aria-expanded={switching} onClick={() => setSwitching((value) => !value)} className="flex w-full items-center gap-4 rounded-[20px] px-4 py-3 text-left hover:bg-sand">
                 <InitialAvatar name={current.displayName} className="size-14 text-heading" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-heading">{current.displayName}</span>
@@ -131,7 +131,7 @@ function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, write
                 <HostIcon name={switching ? "chevronUp" : "chevronRight"} outline className="size-[18px]" />
               </button>
             ) : (
-              <div className="flex w-full items-center gap-4 p-4">
+              <div className="flex w-full items-center gap-4 px-4 py-3">
                 <InitialAvatar name={current.displayName} className="size-14 text-heading" />
                 <span className="block min-w-0 flex-1 truncate text-heading">{current.displayName}</span>
               </div>
