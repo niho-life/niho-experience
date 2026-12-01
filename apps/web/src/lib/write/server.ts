@@ -211,12 +211,16 @@ function parseContent(value: unknown): GuideContent | null {
   };
 }
 
+/**
+ * カバー：写真と説明だけを送ればよい（#926）。`credit`・`webConfirmed` は、古い画面が送ってきても受けるが、使わない（上げた写真の記録から、サーバーが
+ * 入れる：coverFromPhotoRecord）。ここでは、送られなかった分を空・未確認にして、store の形にそろえるだけ。
+ */
 function parseCover(value: unknown): GuideDraftCover | null {
-  const cover = exactObject(value, ["assetId", "alt", "credit", "webConfirmed"]);
-  return cover && typeof cover.assetId === "string" && typeof cover.alt === "string"
-    && typeof cover.credit === "string" && typeof cover.webConfirmed === "boolean"
-    ? { assetId: cover.assetId, alt: cover.alt, credit: cover.credit, webConfirmed: cover.webConfirmed }
-    : null;
+  const cover = objectWithOnly(value, ["assetId", "alt", "credit", "webConfirmed"]);
+  if (!cover || typeof cover.assetId !== "string" || typeof cover.alt !== "string") return null;
+  if (cover.credit !== undefined && typeof cover.credit !== "string") return null;
+  if (cover.webConfirmed !== undefined && typeof cover.webConfirmed !== "boolean") return null;
+  return { assetId: cover.assetId, alt: cover.alt, credit: cover.credit ?? "", webConfirmed: cover.webConfirmed ?? false };
 }
 
 function parseLinks(value: unknown): readonly GuideProductLinkInput[] | null {

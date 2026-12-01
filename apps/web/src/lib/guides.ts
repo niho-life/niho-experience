@@ -77,7 +77,7 @@ export function publicGuideArticleToGuide(article: PublicGuideArticle): Guide {
             height: article.cover.height,
             // Web display permission does not imply social/OG reuse permission.
             licensed: false,
-            caption: article.cover.credit,
+            // 写真のクレジットは公開ページに出さない（#926）。記録には残る。
           },
         }),
     ...(article.pair === undefined ? {} : { pair: article.pair }),
@@ -88,7 +88,6 @@ export function publicGuideArticleToGuide(article: PublicGuideArticle): Guide {
     publicFigures: article.figures.map((figure) => ({
       assetId: figure.assetId,
       src: mediaUrl(figure.assetId),
-      credit: figure.credit,
     })),
   };
 }

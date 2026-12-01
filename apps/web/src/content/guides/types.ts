@@ -14,7 +14,7 @@ export type GuidePillar = "evenings" | "zazen" | "hands-on" | "planning" | "host
 /** Admin-managed CMS category. It is intentionally separate from the five code-owned editorial pillars. */
 export type GuideCategory = Readonly<{ slug: string; label: string; labelJa?: string; displayOrder: number; revision?: number }>;
 
-export type GuidePublicFigure = Readonly<{ assetId: string; src: string; credit: string }>;
+export type GuidePublicFigure = Readonly<{ assetId: string; src: string }>;
 
 export type GuideAuthor = Readonly<{
   /** The writer's real name as shown on the page. */

@@ -66,7 +66,7 @@
 
 ## stg の手順
 
-1. コードより先に migration を stg に適用する（基本となる `0101`〜`0106` と承認制の `0109`）。`0103` の grants は `scripts/gcp/experience-db-grants.mjs`。 `0101` は列を作り直すので `seller_party` を読むコードの前に適用する。
+1. コードより先に migration を stg に適用する（基本となる `0101`〜`0106` と承認制の `0109`、承認から24時間の支払い期限の `0111`）。`0103` の grants は `scripts/gcp/experience-db-grants.mjs`。 `0101` は列を作り直すので `seller_party` を読むコードの前に適用する。
 2. stg の変数（`STG_NIHO_SUPPORT_SALES_ENABLED=true` と上の 5 つの設定）を足し、deploy。合成販売者の案内先は `https://travel-stg.niho.life/stg-seller/niho-support`。`MANAGED_SALES_WEBHOOKS_ENABLED`・ホストの公開 API・ホストアカウントが ON の stg でだけ起動する。
 3. 合成のホスト（Stripe の販売用アカウントなし）で、体験を作り、料金・予約で「NIHOサポート 15%」に同意して選び、ページと予約の受付を始める。別の体験で、独立 10%（自分の Stripe をつなぐ）も選ぶ。受付を止めて両方向へ切り替え、旧 Checkout の照合後も受付が停止したままで、明示的な再開後だけ新条件の予約が作られることを確認する。
 4. 旅行者として `/` と `/ja/` で、販売者（合成事業者）と窓口を確認し、サポートの体験を Stripe の test mode で購入する（テストカード）。確認メールの販売者・Webhook で CONFIRMED になること。独立 10% の体験は本人の口座の Direct charge のままであること。

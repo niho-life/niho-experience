@@ -7,25 +7,25 @@ import type { GuideOutlineItem } from "@/lib/guides";
 /** Renders the parsed guide body (lib/guide-markdown.ts) as React elements. Text is always escaped by React: no HTML is injected. */
 type GuideFigureResolver = (block: Extract<GuideBlock, { type: "figure" }>) => string | null;
 
-export function GuideBody({ blocks, outline = [], insertAfter = null, insertion = null, figureSrc, figureCredit }: { blocks: readonly GuideBlock[]; outline?: readonly GuideOutlineItem[]; insertAfter?: number | null; insertion?: ReactNode; figureSrc?: GuideFigureResolver; figureCredit?: (assetId: string) => string | undefined }) {
+export function GuideBody({ blocks, outline = [], insertAfter = null, insertion = null, figureSrc }: { blocks: readonly GuideBlock[]; outline?: readonly GuideOutlineItem[]; insertAfter?: number | null; insertion?: ReactNode; figureSrc?: GuideFigureResolver }) {
   return (
     <div className="[&>:first-child]:mt-0 text-body">
-      <Blocks blocks={blocks} outline={outline} insertAfter={insertAfter} insertion={insertion} figureSrc={figureSrc} figureCredit={figureCredit} />
+      <Blocks blocks={blocks} outline={outline} insertAfter={insertAfter} insertion={insertion} figureSrc={figureSrc} />
     </div>
   );
 }
 
-function Blocks({ blocks, outline = [], insertAfter = null, insertion = null, figureSrc, figureCredit }: { blocks: readonly GuideBlock[]; outline?: readonly GuideOutlineItem[]; insertAfter?: number | null; insertion?: ReactNode; figureSrc?: GuideFigureResolver; figureCredit?: (assetId: string) => string | undefined }): ReactNode {
+function Blocks({ blocks, outline = [], insertAfter = null, insertion = null, figureSrc }: { blocks: readonly GuideBlock[]; outline?: readonly GuideOutlineItem[]; insertAfter?: number | null; insertion?: ReactNode; figureSrc?: GuideFigureResolver }): ReactNode {
   const headings = new Map(outline.map((item) => [item.blockIndex, item]));
   return blocks.map((block, index) => (
     <Fragment key={index}>
-      <Block block={block} heading={headings.get(index)} figureSrc={figureSrc} figureCredit={figureCredit} />
+      <Block block={block} heading={headings.get(index)} figureSrc={figureSrc} />
       {insertAfter === index ? insertion : null}
     </Fragment>
   ));
 }
 
-function Block({ block, heading, figureSrc, figureCredit }: { block: GuideBlock; heading?: GuideOutlineItem; figureSrc?: GuideFigureResolver; figureCredit?: (assetId: string) => string | undefined }) {
+function Block({ block, heading, figureSrc }: { block: GuideBlock; heading?: GuideOutlineItem; figureSrc?: GuideFigureResolver }) {
   switch (block.type) {
     case "heading":
       return block.level === 2 ? (
@@ -61,7 +61,6 @@ function Block({ block, heading, figureSrc, figureCredit }: { block: GuideBlock;
       );
     case "figure": {
       const resolvedFigureSrc = block.assetId ? figureSrc?.(block) ?? null : block.src;
-      const credit = block.assetId ? figureCredit?.(block.assetId) : undefined;
       if (!resolvedFigureSrc) return null;
       // A fixed 3:2 frame (no layout shift whatever the photo's size), rounded like the hero.
       return (
@@ -69,9 +68,10 @@ function Block({ block, heading, figureSrc, figureCredit }: { block: GuideBlock;
           <div className="relative aspect-[3/2] overflow-hidden rounded-[var(--radius-card)] bg-sand">
             <NextImage src={resolvedFigureSrc} alt={block.alt} fill unoptimized sizes="(min-width: 46rem) 736px, 100vw" className="object-cover" />
           </div>
-          {block.caption || credit ? (
+          {/* 写真の説明文（caption）だけ。クレジットは出さない（#926）。 */}
+          {block.caption ? (
             <figcaption className="mt-2 text-muted text-meta">
-              {block.caption ? <GuideInlines items={block.caption} /> : credit}
+              <GuideInlines items={block.caption} />
             </figcaption>
           ) : null}
         </figure>
@@ -119,7 +119,7 @@ function Block({ block, heading, figureSrc, figureCredit }: { block: GuideBlock;
     case "note":
       return (
         <aside role="note" className="mt-6 rounded-[var(--radius-card)] bg-sand px-5 py-4 text-muted sm:px-6 [&>:first-child]:mt-0 text-meta">
-          <Blocks blocks={block.blocks} figureSrc={figureSrc} figureCredit={figureCredit} />
+          <Blocks blocks={block.blocks} figureSrc={figureSrc} />
         </aside>
       );
     case "paragraph":

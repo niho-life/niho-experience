@@ -51,17 +51,14 @@ export function WriteCoverField({ articleId, cover, language, initialAssets, imp
   const altLabel = language === "ja" ? "写真の説明（日本語）" : "写真の説明（英語）";
   const begin = () => { setBusy(true); onBusy(true); };
   const end = () => { setBusy(false); setProgress(null); onBusy(false); };
-  const reload = async () => {
-    const response = await writeApi<{ assets: WriteMediaAsset[] }>(`/write/api/guides/${encodeURIComponent(articleId)}/media`);
-    setAssets(response.assets); return response.assets;
-  };
   const uploadFile = async (file: File | null) => {
     if (!file || busy) return;
     if (!["image/jpeg", "image/png"].includes(file.type) || file.size > 10 * 1024 * 1024) { setError("JPEG / PNG（10MB以下）を選んでください。"); return; }
     setRetryFile(file); begin(); setError(""); setProgress(0);
     try {
       const response = await upload(articleId, file, setProgress);
-      const next = await reload(); setAssets(next); setAssetId(response.asset.id); setAlt(""); setCredit(""); setConfirmed(false); setRetryFile(null);
+      setAssets((items) => [response.asset, ...items.filter((item) => item.id !== response.asset.id)]);
+      setAssetId(response.asset.id); setAlt(""); setCredit(response.asset.publicCredit ?? ""); setConfirmed(response.asset.webConfirmed); setRetryFile(null);
     } catch { setError("アップロードできませんでした。"); }
     finally { end(); }
   };

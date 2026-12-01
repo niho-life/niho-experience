@@ -41,13 +41,29 @@ Store の書込みは #477、`/write` の画面と入口は #478 で追加済み
 
 [#215](https://github.com/niho-life/niho-experience/issues/215) では英語記事に任意のカバー写真を1枚だけ設定し、[#216](https://github.com/niho-life/niho-experience/issues/216) で同じ非公開asset境界を本文写真へ拡張した。[#189](https://github.com/niho-life/niho-experience/issues/189) は公開SSRと公開画像配信を実装するが、`EXPERIENCE_GUIDE_PUBLIC_SOURCE=database` まで既存の静的表示を維持し、公開 media route は404のままにする。
 
+## 写真は選ぶだけ（#926、オーナー決定 2026-12-02）
+
+オーナー決定（2026-12-02）：「記事の写真は、書く本人が自分の責任で、使ってよい写真を選んで掲載する」。許諾・クレジットの入力、「記事から外す（権利は保持）」「掲載権利を取り消す」の操作は、画面から無くす（画面は #925）。公開の**条件**（許諾の記録・クレジットの値）は変えず、サーバーが自動の記録で満たす。
+
+- **上げたら、それだけで使える**：`POST /write/api/guides/{id}/media` が、写真を READY にしたあと同じ中で、許諾の記録（`web_confirmed_at`＝その時刻、`web_confirmed_by_actor_id`＝写真を上げた人。運営の CLI なら運営の ID。**だれが・いつ、は必ず記録に残る**）とクレジットの値を入れる。クレジットは自動で、記事の著者の名前、無ければホストの名前、それも無ければ「NIHO Travel」。制御文字を空白にし、1〜300 字（DB の CHECK）に収める。この記録が失敗したら、upload 失敗と同じ後始末（置いたものを外し、`revokeMediaAsset`）が働く。
+- **カバーの保存**：`PATCH /write/api/guides/{id}` のカバーは `{ assetId, alt }` だけでよい。`credit`・`webConfirmed` は、古い画面が送ってきても受けるが使わず、サーバーが上げた写真の記録から入れる。記録がまだ無い写真（この変更より前に上げたもの）は、保存する人の名前で、そこで自動の記録を作る。
+- **古い画面・運営の CLI**：`PUT /write/api/guides/{id}/media/{assetId}`（許諾を送る）は残す。上げた時に記録済みで、別のクレジットで改めて送ってきたときは、断らず、最初の記録（だれが・いつ・クレジット）を返す。
+- **写真の説明が空**：下書きは空のまま保存できる（形は変えない）。公開のときだけ、記事の題を使う（`guidePhotoAlt`、store の1か所。公開の行 `guide_publication_media.alt_text` は 1〜300 字）。
+- **公開ページにクレジットを出さない**（日英とも）：カバーの下・本文の写真の下・プレビュー。本文の写真の説明文（caption）は残す。検索用の画像・JSON-LD・OG は変えない（DB 写真は OG・`Article.image` に出さないまま）。クレジットは記録としては残る（公開の行・写真の記録）。
+- 画面から取り消す操作が無くなっても、`DELETE /write/api/guides/{id}/media/{assetId}`（`revokeMediaAsset`）と API は、運営の手順のために残す。
+
+### 写真を急いで消したいとき
+1. **本人**：本文からその写真を外す（カバーなら「カバーなし」にする）→「変更を公開」。公開中の記事からは、次の公開で消える。
+2. **記事ごと止める**：「公開を停止」。
+3. **運営**：写真の取り消し（`DELETE …/media/{assetId}`、運営の CLI）。権利取消は同じ transaction で下書きからも写真を外し、公開 read は直ちにその写真を返さない（取消直後の次の request で画像が消える）。object は保持期間が決まるまで物理削除しない。
+
 ## データと権利の境界
 
 - `/write` はホストと同じExperienceログインを使い、JPEG/PNGをExperience経由でprivate bucketに保存する。ブラウザへ署名URL、bucket名、object key、GCS URL、原本は渡さない。
 - server は入力を 10MB・16MP・各辺 12,000px までの単一画像に制限し、magic と decode 結果を検査する。orientation を適用し、長辺 2400px 以内の sRGB JPEG に再エンコードする。EXIF・ICCその他の metadata と原本は保存しない。
 - HEIC は production Linux の対応を契約していないため非対応とし、JPEG/PNGへの変換を案内する。対応していない形式を黙って受け入れない。
 - asset ID は UUID v4 の不透明IDで、article と creator に固定する。状態は `UPLOADING` → `READY` または `REVOKED`。認証済み画像 read も毎回ホストsession、現在OWNER、記事とassetのscope、`READY` を再検査し `private, no-store` で返す。
-- draft が持つのは asset ID、英語 alt、公開クレジット、Web掲載確認だけ。SNS・OG利用の同意には使わない。
+- draft が持つのは asset ID、英語 alt、公開クレジット、Web掲載確認だけ。SNS・OG利用の同意には使わない。公開クレジットと Web掲載確認は、書く人が入力せず、サーバーが上げた写真の記録から入れる（上の「写真は選ぶだけ」）。
 - 公開時は記事行と asset を同じ transaction で lock し、revision、所有、article/creator scope、`READY`、Web掲載確認、非失効を再検査する。`guide_publication_media` に表示情報を snapshot してから publication を seal する。失敗時は記事 draft と旧公開版を維持する。
 - 公開 read は snapshot に加えて現在の asset が `READY` の場合だけ cover metadata を返す。権利取消または公開停止後は返さない。publication snapshot 自体は監査用に変更しない。
 - 掲載権利の取消は同じDB transactionで下書きからも写真を外し、revisionを更新する。通常の「記事から外す」は権利を取り消さない。公開済み・権利取消済みのobjectは保持期間が決まるまで物理削除しない。upload失敗後の未公開objectだけ削除を試み、削除に失敗した `REVOKED`・`ready_at IS NULL` assetは運用で再確認する。
@@ -140,7 +156,7 @@ scriptは元の静的モジュールからtitle、description、本文、author�
 
 本文写真は `0010_guide_body_media.sql` 適用後に利用する。Markdown の新規写真形式は、行単独の `![English alt](niho-guide-asset:<uuid-v4>)` だけとする。本文が持つのは記事scopeの opaque asset ID、配置順、文脈依存の英語altだけで、object key・署名URL・公開クレジット・許諾記録は持たない。外部URL、`/sample/`、raw HTML、未知・別記事・`UPLOADING`・`REVOKED` assetは、storeを直接呼んでも保存・公開できない。1記事の配置は10か所以内で、同じassetを複数位置に置ける。
 
-editor は TipTap の atom `guideFigure` をカーソル位置へ置く。popover から記事専用写真をuploadまたは既存の `READY` assetから選び、英語alt・公開クレジット・Web掲載確認を設定する。画像は認証済み `private, no-store` routeだけで表示し、ブラウザへobject keyを返さない。既存の外部URL写真はネットから取得せず、原文を持つ unresolved node として表示する。明示的に内部assetへ差し替えるまで保存・公開を拒否し、失敗時も原文を画面内に保持する。
+editor は TipTap の atom `guideFigure` をカーソル位置へ置く。popover から記事専用写真をuploadまたは既存の `READY` assetから選び、英語altを設定する（公開クレジット・Web掲載確認は、2026-12-02 以降は入力せず、サーバーが上げた写真の記録に入れる。#926）。画像は認証済み `private, no-store` routeだけで表示し、ブラウザへobject keyを返さない。既存の外部URL写真はネットから取得せず、原文を持つ unresolved node として表示する。明示的に内部assetへ差し替えるまで保存・公開を拒否し、失敗時も原文を画面内に保持する。
 
 公開transactionは article をlockしてから参照assetをUUID順にlockし、記事・作成者scope、`READY`、初回確認時に固定された公開クレジットとWeb掲載確認、非失効を再検査する。`guide_publication_media` は coverを `slot=0 / placement=COVER`、本文を `slot=1..10 / placement=FIGURE` として、alt・credit・順序をimmutable snapshotへ保存する。公開read modelはsnapshotと現在も `READY` の本文写真metadataだけを返す。#189のrouteは上記database flagのときだけ公開HTMLへ接続し、flag offでは404を維持する。
 
