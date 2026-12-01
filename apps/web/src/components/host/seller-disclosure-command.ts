@@ -70,3 +70,38 @@ export function pendingSellerCommandAfter(
 ): PendingSellerCommand | null {
   return outcome.kind === "UNKNOWN" ? command : null;
 }
+
+/**
+ * 409 (#868): another change was saved first. The latest becomes what the next save is made against, and what the person typed is laid over it
+ * field by field, never the whole draft: a field they did not touch takes the latest value (so another person's change to it is not written over with
+ * the old one: the public 特定商取引法の表示); a field only they touched keeps their input; a field both changed to different values is a conflict, shown
+ * with the value now in force so the person chooses.
+ * `base` is what the person started from, `mine` what is typed now, `theirs` the latest.
+ */
+export function mergeSellerDraft<T extends Record<string, string>>(base: T, mine: T, theirs: T): { draft: T; conflicts: (keyof T)[]; changedByOthers: (keyof T)[] } {
+  const draft = { ...theirs };
+  const conflicts: (keyof T)[] = [];
+  const changedByOthers: (keyof T)[] = [];
+  for (const key of Object.keys(base) as (keyof T)[]) {
+    const touched = mine[key] !== base[key];
+    const changedElsewhere = theirs[key] !== base[key];
+    if (changedElsewhere && !touched) changedByOthers.push(key);
+    if (!touched) continue; // the latest value stands
+    draft[key] = mine[key];
+    if (changedElsewhere && theirs[key] !== mine[key]) conflicts.push(key);
+  }
+  return { draft, conflicts, changedByOthers };
+}
+
+/**
+ * What the person is told after a 409 that was a difference of versions. Only true things: the input is "kept" because it is (the screen shows it),
+ * the fields others changed are named, and a conflict asks for a choice. `first`: the entry was being made for the first time and someone registered one meanwhile.
+ */
+export function sellerConflictMessage(input: { first: boolean; changedByOthers: readonly string[]; conflicts: readonly string[] }): string {
+  const opening = input.first ? "別の人が先にこの表示を登録しました。" : "別の人が先に変えたため、最新の内容を読み込みました。";
+  if (input.conflicts.length > 0) {
+    return `${opening}入力は残しています。${input.conflicts.join("、")}は、別の人も変えています。どちらにするか選んでから、保存してください。`;
+  }
+  const others = input.changedByOthers.length > 0 ? `別の人が変えた項目（${input.changedByOthers.join("、")}）は、いまの値になっています。` : "";
+  return `${opening}あなたが入力した項目は残しています。${others}内容を確かめて、もう一度保存してください。`;
+}

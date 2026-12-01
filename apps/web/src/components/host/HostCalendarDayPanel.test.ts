@@ -156,6 +156,31 @@ describe("HostCalendarDayPanel (#839)", () => {
     expect(render({ google: { line: "Google の予定を確認しています", dot: "none", disabled: false, onOpen: open } })).not.toContain("bg-warn");
   });
 
+  it("says when booking ends for an open occurrence that has not begun, in the bookings screen's words, and nothing once it is paused or past its deadline (#866)", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-01T09:00:00.000Z"));
+      // Starts 12/5 18:00 with a 2-hour deadline.
+      expect(render()).toContain("受付は 12/5 16:00 まで");
+      const closed = occurrence(18, { status: "CLOSED", availabilityReason: "MANUALLY_CLOSED" });
+      expect(render({ items: [closed], selected: closed, data: calendar({ occurrences: [closed] }) })).not.toContain("受付は 12/5");
+      expect(render({}, { dataFresh: false })).not.toContain("受付は 12/5");
+      vi.setSystemTime(new Date("2026-12-05T08:00:00.000Z"));
+      expect(render()).not.toContain("受付は 12/5");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("gives an empty day that cannot be added to its reason in place of the action (#866)", () => {
+    const html = render({ items: [], selected: null, showAdd: false, addNote: "過ぎた日には開催日を追加できません" });
+    expect(html).toContain("過ぎた日には開催日を追加できません");
+    expect(html).not.toContain("この日に開催を追加");
+    expect(html).not.toContain("このカレンダーは変更できません");
+    // A viewer still hears that the calendar is read-only.
+    expect(render({ items: [], selected: null, showAdd: false })).toContain("このカレンダーは変更できません");
+  });
+
   it("makes the press area of the switch 44px or more with the label around it", () => {
     const html = render();
     expect(html).toContain('<label for="calendar-sales-occ-18"');

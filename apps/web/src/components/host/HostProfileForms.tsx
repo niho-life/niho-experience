@@ -127,7 +127,8 @@ export function HostProfileTextDialog({ spec, onClose, onSaved }: { spec: TextSp
   };
   const showRetranslate = auto && normalizeProfileText(en).length > 0 && normalizeProfileText(ja).length > 0 && ja !== baseJa;
 
-  return <HostProfileDialog title={spec.title} busy={busy} onClose={onClose} footer={<SaveFooter run={{ ...run, busy }} formId={formId} label={phase === "translating" ? "英語を作っています…" : run.busy ? "保存しています…" : "保存"} />}>
+  const dirty = ja !== spec.initialJa || en !== spec.initialEn;
+  return <HostProfileDialog title={spec.title} busy={busy} dirty={dirty} onClose={onClose} footer={<SaveFooter run={{ ...run, busy }} formId={formId} label={phase === "translating" ? "英語を作っています…" : run.busy ? "保存しています…" : "保存"} />}>
     <form id={formId} onSubmit={submit} noValidate>
       <p className="mt-1.5 text-meta text-muted">{spec.help}</p>
       <fieldset disabled={busy || run.canRecheck} className="min-w-0 border-0 p-0">
@@ -157,7 +158,7 @@ function KindCards({ value, onChange }: { value: ProviderKind | null; onChange: 
     {KIND_CARDS.map((card) => <label key={card.kind} className="relative min-w-0">
       <input type="radio" name="providerKind" value={card.kind} checked={value === card.kind} onChange={() => onChange(card.kind)} className="peer absolute inset-0 z-[1] size-full cursor-pointer opacity-0" />
       <span className="flex h-full flex-col items-start gap-3 rounded-xl border border-line-strong p-4 text-label text-ink peer-checked:border-ink peer-checked:bg-sand peer-checked:ring-1 peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss">
-        <HostIcon name={card.icon} className="size-6" />
+        <HostIcon name={card.icon} outline className="size-6" />
         <span>{card.label}<span className="mt-0.5 block text-meta text-muted">{card.detail}</span></span>
       </span>
     </label>)}
@@ -190,7 +191,8 @@ export function HostNameDialog({ focus, first, initial, save, onClose }: {
     void run.run(() => save({ ja, en, kind: showKind ? kind : null }));
   };
   const title = first ? "名前と種別" : focus === "name" ? "名前" : "種別";
-  return <HostProfileDialog title={title} busy={run.busy} onClose={onClose} footer={<SaveFooter run={run} formId={formId} label={run.busy ? "保存しています…" : "保存"} />}>
+  const dirty = (showName && (ja !== initial.ja || en !== initial.en)) || (showKind && kind !== initial.kind);
+  return <HostProfileDialog title={title} busy={run.busy} dirty={dirty} onClose={onClose} footer={<SaveFooter run={run} formId={formId} label={run.busy ? "保存しています…" : "保存"} />}>
     <form id={formId} onSubmit={submit} noValidate>
       <p className="mt-1.5 text-meta text-muted">{showName ? "体験ページと一覧に出る、ホストの名前です。" : "体験ページでの見せ方が変わります。"}</p>
       <fieldset disabled={run.busy || run.canRecheck} className="min-w-0 border-0 p-0">

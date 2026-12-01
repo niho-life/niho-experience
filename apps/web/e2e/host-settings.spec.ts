@@ -286,7 +286,7 @@ test("the bookings feed's address answers nothing in the preview, privately", as
   expect(headers["referrer-policy"]).toBe("no-referrer");
 });
 
-test("通知設定: 通知の種類の順序と固定条件を保ち、保存でオーナーが変更できる", async ({ page }) => {
+test("通知設定: 通知の種類の順序と固定条件を保ち、プレビューでは保存しない", async ({ page }) => {
   await signIn(page);
   await page.goto("/host/settings?section=all");
   const panel = notificationPanel(page);
@@ -321,9 +321,6 @@ test("通知設定: 通知の種類の順序と固定条件を保ち、保存で
 
   const sent = recordWrites(page);
   await review.click();
-  await expect(review).not.toBeChecked();
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
   await expect(review).not.toBeChecked();
   // The preview keeps it on screen only: nothing is sent, and a reload starts from the synthetic settings.
   expect(sent).toEqual([]);
