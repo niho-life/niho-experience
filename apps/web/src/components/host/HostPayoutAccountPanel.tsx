@@ -13,7 +13,8 @@ import {
 } from "@/host/payout-account";
 import { hostApiPath } from "@/lib/host/api-path";
 import { HOST_DIRECT_ONBOARDING_PATH, HOST_DIRECT_SELLER_PATH, HOST_PAYOUT_CONSENT_PATH, HOST_PAYOUT_ONBOARDING_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PAYOUT_ANCHOR, withProvider } from "@/lib/host/routes";
-import { FieldRow, FieldSection } from "./fields";
+import { FieldRow } from "./fields";
+import { HostSettingsSection } from "./HostSettingsSection";
 import { hostActionClass } from "./host-ui";
 import { HostNotice as HostNoticeBand } from "./HostNotice";
 import { HostNoticeLine } from "./HostNoticeLine";
@@ -29,10 +30,11 @@ const japanDate = (at: string) => fullDateJa(new Date(Date.parse(at) + 9 * 3_600
  * Experience sales in it, given with the versioned text and an explicit checkbox, or withdrawn. Plain forms (no
  * JavaScript): they post to the consent route, which asks for a sign-in within 30 minutes first and comes back here.
  */
-export function HostPayoutAccountPanel({ providerId, load, notice }: { providerId: string; load: ExperiencePayoutLoad; notice: HostNotice | null }) {
+/** `standalone`: the screen is 受取口座 alone (its page has the title): no card, no second title (#868). */
+export function HostPayoutAccountPanel({ providerId, load, notice, standalone = false }: { providerId: string; load: ExperiencePayoutLoad; notice: HostNotice | null; standalone?: boolean }) {
   const status = experiencePayoutStatus(load);
   return (
-    <FieldSection id={HOST_SETTINGS_PAYOUT_ANCHOR} title="受取口座" status={status}>
+    <HostSettingsSection id={HOST_SETTINGS_PAYOUT_ANCHOR} title="受取口座" status={status} standalone={standalone}>
       {load.status === "not-owner" ? <p className="flex min-h-10 items-center text-muted">{PAYOUT_ACCOUNT_TEXT.ownerOnly}</p>
         : load.status === "error" ? <HostNoticeBand tone="stop">{PAYOUT_ACCOUNT_TEXT.unreadable}</HostNoticeBand>
         : load.status === "setup-required" ? <p className="flex min-h-10 items-center text-muted">{PAYOUT_ACCOUNT_TEXT.setupRequired}</p>
@@ -44,7 +46,7 @@ export function HostPayoutAccountPanel({ providerId, load, notice }: { providerI
         )
         : <OwnerPayout providerId={providerId} load={load} />}
       <HostNoticeLine notice={notice} className="pt-1" />
-    </FieldSection>
+    </HostSettingsSection>
   );
 }
 

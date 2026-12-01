@@ -196,7 +196,7 @@ test("every offer's dates are in the one calendar, and the date chooses the offe
   await widget.getByLabel("Full name").fill(NAME);
   await widget.getByLabel("Email").fill(EMAIL);
   await widget.getByRole("checkbox").check();
-  await widget.getByRole("button", { name: "Continue to secure checkout" }).click();
+  await widget.getByRole("complementary", { name: "Price and payment" }).getByRole("button", { name: "Continue to secure checkout" }).click();
   await expect(widget.getByRole("link", { name: "Pay securely on Stripe" })).toBeVisible();
   expect(checkouts).toHaveLength(1);
   expect(checkouts[0]).toMatchObject({ offerId: "synthetic-offer", occurrenceDate: "2026-12-05", adultCount: 2, expectedTotalYen: 10000 });
@@ -255,7 +255,7 @@ test("the preview shows the calendar and takes no booking", async ({ page }) => 
 test("the public booking page keeps one screen: a date from the calendar, then checkout opens by itself", async ({ page }) => {
   const { widget, checkouts } = await openWidget(page, "INSTANT", STRIPE, { layout: "page" });
   await page.route("https://checkout.stripe.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Synthetic Stripe</title>" }));
-  const submit = widget.getByRole("button", { name: "Continue to secure checkout" });
+  const submit = widget.getByRole("complementary", { name: "Price and payment" }).getByRole("button", { name: "Continue to secure checkout" });
   // The button stays pressable (#884): with nothing chosen it says what is missing and sends nothing.
   await submit.click();
   await expect(widget.locator('[id$="-date-error"]')).toHaveText("Choose a date");
