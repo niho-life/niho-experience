@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { StoreValidationError } from "../src/errors.ts";
-import { GUIDE_ENGLISH_SAVE_ENABLED, meetingGuideForLanguage, validateGuestMeetingGuide, validateGuestMeetingGuideForSave } from "../src/guest-meeting-guides.ts";
+import { GUIDE_ENGLISH_SAVE_ENABLED, guideTextHasJapanese, meetingGuideForLanguage, validateGuestMeetingGuide, validateGuestMeetingGuideForSave } from "../src/guest-meeting-guides.ts";
 
 const guide = {
   collectionOverview: "Blue flag",
@@ -87,6 +87,28 @@ describe("the guide in two languages (#887)", () => {
     assert.equal(chosen.addressJa, null);
     // The English guest of a guide with no English set is told it is in the host's language; a Japanese guest never is.
     assert.equal(meetingGuideForLanguage(only, "JA").inHostLanguage, false);
+  });
+
+  it("tells an English guest it is the host's language only when the words contain Japanese: English only, Japanese only, mixed", () => {
+    const flag = (over: Record<string, unknown>) => meetingGuideForLanguage(validateGuestMeetingGuide({ ...guide, ...over }), "EN").inHostLanguage;
+    // A guide written in English before the English set existed: the English guest has nothing to be told.
+    assert.equal(flag({}), false);
+    // Japanese only.
+    assert.equal(flag(japanese), true);
+    // Mixed: only the meeting-place name, only the address, only one item, only the rain plan in Japanese.
+    assert.equal(flag({ collectionOverview: "青い旗の前" }), true);
+    assert.equal(flag({ address: "鎌倉市1-2-3" }), true);
+    assert.equal(flag({ itemsToBring: ["Water bottle", "水筒"] }), true);
+    assert.equal(flag({ weatherPlan: "雨なら屋内で行います" }), true);
+    assert.equal(flag({ entranceInstructions: "ガーデンゲートから" }), true);
+    // Full-width punctuation, letters and digits are not Japanese words.
+    assert.equal(flag({ address: "１－２－３　Ｋａｍａｋｕｒａ（ＥＡＳＴ）" }), false);
+    // Whatever the words, the English guest still gets the host's own set, and a Japanese guest is never told.
+    const mixed = validateGuestMeetingGuide({ ...guide, collectionOverview: "青い旗の前" });
+    assert.equal(meetingGuideForLanguage(mixed, "EN").text.address, guide.address);
+    assert.equal(meetingGuideForLanguage(mixed, "JA").inHostLanguage, false);
+    assert.equal(guideTextHasJapanese(validateGuestMeetingGuide(guide)), false);
+    assert.equal(guideTextHasJapanese(validateGuestMeetingGuide(japanese)), true);
   });
 
   it("leaves out the Japanese address when it adds nothing: empty, or the same as the English one", () => {

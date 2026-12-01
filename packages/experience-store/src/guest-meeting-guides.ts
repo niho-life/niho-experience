@@ -38,7 +38,7 @@ export interface GuestBookingMeetingGuide extends GuestMeetingGuideText {
   /** True only on the booked local calendar day. */
   readonly isDayOf: boolean;
   readonly photoUrl: string | null;
-  /** The guest's language has no set: the words are the host's own language, and the page says so (#887). */
+  /** The guest gets the host's own words (no set in the guest's language) and they contain Japanese: the page says so (#887). */
   readonly inHostLanguage: boolean;
   /** An English guest also gets the Japanese address beside the English one (for taxis and maps); null when there is nothing to add. */
   readonly addressJa: string | null;
@@ -131,15 +131,25 @@ export function validateGuestMeetingGuideForSave(value: unknown): GuestMeetingGu
 
 export interface GuideForLanguage {
   readonly text: GuestMeetingGuideText;
-  /** The guest's language has no set: `text` is the host's own language. */
+  /** The guest gets the host's own words (no set in the guest's language) and they contain Japanese characters: the page and the email say so. */
   readonly inHostLanguage: boolean;
   /** An English guest also reads the Japanese address, beside the English one. */
   readonly addressJa: string | null;
 }
 
+/** Hiragana, katakana (and halfwidth katakana), and kanji. Punctuation and full-width letters or digits do not count. */
+const JAPANESE_CHARACTERS = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f]/u;
+
+/** Whether any of the words a guest would read contains Japanese. A mixed guide (only the meeting-place name in Japanese, say) does. */
+export function guideTextHasJapanese(text: GuestMeetingGuideText): boolean {
+  return [text.collectionOverview, text.address, text.accessInstructions, text.entranceInstructions, text.weatherPlan, ...text.itemsToBring]
+    .some((value) => JAPANESE_CHARACTERS.test(value));
+}
+
 /**
  * What a guest reads, by the language of the booking (#887). A Japanese guest reads the top-level set. An English guest reads the English set
- * when the host wrote one, with the Japanese address beside it; otherwise the host's own words, and `inHostLanguage` says so.
+ * when the host wrote one, with the Japanese address beside it; otherwise the host's own words, and `inHostLanguage` says so, but only when those words
+ * contain Japanese (a host who wrote the guide in English has nothing to explain). The one judgement, in one place, for the page and the email.
  * The one place the choice is made: the booking page, the day-before email and the confirmation read it from here.
  */
 export function meetingGuideForLanguage(guide: GuestMeetingGuide, language: "EN" | "JA"): GuideForLanguage {
@@ -152,7 +162,7 @@ export function meetingGuideForLanguage(guide: GuestMeetingGuide, language: "EN"
     const japaneseAddress = guide.address.trim();
     return { text: guide.en, inHostLanguage: false, addressJa: japaneseAddress && japaneseAddress !== guide.en.address.trim() ? guide.address : null };
   }
-  return { text: own, inHostLanguage: true, addressJa: null };
+  return { text: own, inHostLanguage: guideTextHasJapanese(own), addressJa: null };
 }
 
 function guideFromJson(value: unknown): GuestMeetingGuide {

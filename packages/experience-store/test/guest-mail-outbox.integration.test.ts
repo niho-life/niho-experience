@@ -260,6 +260,22 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
       assert.equal(emails[jaLater.publicBookingId]?.collectionOverview, "青い旗の前");
       assert.equal(emails[jaLater.publicBookingId]?.addressJa, null);
       assert.equal(emails[jaBooking.publicBookingId]?.guestLanguage, "JA");
+
+      // 4. A guide written in English (no English set; it was saved that way before): the English guest reads it as written, and neither the page nor
+      // the email says anything about the host's language. The same one judgement serves both.
+      await pool.query(
+        "UPDATE experience_product_booking_guides SET version=3, guide=$1::jsonb WHERE provider_id='provider-a' AND product_id='walk'",
+        [JSON.stringify({ ...japanese, collectionOverview: "Blue flag", address: "1-2-3 Kamakura", accessInstructions: "Walk east.", entranceInstructions: "Use the garden gate.", itemsToBring: ["Water bottle"], weatherPlan: "Indoors if it rains." })],
+      );
+      const enWritten = await confirmedGuest(context, "guide-en-written", { occurrenceDate: targetDate, guestEmail: "en-written@example.com", guestLanguage: "EN", clientRequestKey: randomUUID() });
+      const written = await readView(enWritten.publicBookingId);
+      assert.equal(written?.collectionOverview, "Blue flag");
+      assert.equal(written?.inHostLanguage, false);
+      await pool.query("UPDATE outbox_messages SET available_at=clock_timestamp()-interval '1 second' WHERE topic=$1", [MEETING_GUIDE_DAY_BEFORE_TOPIC]);
+      const claimWritten = await outbox.claimMeetingGuideDayBefore({ limit: 20, leaseSeconds: 120 });
+      const writtenEmail = claimWritten.guides.find((row) => row.email?.publicBookingId === enWritten.publicBookingId)?.email;
+      assert.equal(writtenEmail?.collectionOverview, "Blue flag");
+      assert.equal(writtenEmail?.inHostLanguage, false);
     });
   });
 
