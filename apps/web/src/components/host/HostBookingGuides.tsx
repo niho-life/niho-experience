@@ -6,6 +6,7 @@ import { hostApiPath, isProviderRequired, PROVIDER_REQUIRED_MESSAGE } from "@/li
 import { canonicalPublicationJson } from "./publication-confirmation";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { HostNotice } from "./HostNotice";
+import { hostErrorText } from "./host-request-error";
 import { guideSavedNotice } from "./publication-save-effect";
 import { consoleButtonClass, hostActionClass } from "./host-ui";
 
@@ -67,7 +68,7 @@ export function useHostBookingGuide({ productId, providerId, owner, firstPhotoId
       if (!keepDraft) setDraft(value.bookingGuide.guide ? { ...value.bookingGuide.guide, itemsToBring: [...value.bookingGuide.guide.itemsToBring] } : { ...blankGuide(), photoAssetId: firstPhotoId ?? null });
       return true;
     } catch (reason) {
-      if (!signal?.aborted) setError(reason instanceof Error ? reason.message : guideMessage(500));
+      if (!signal?.aborted) setError(hostErrorText(reason, "集合案内を読み込めませんでした。読み直してください。"));
       return false;
     } finally {
       if (!signal?.aborted && !keepDraft) setLoading(false);
@@ -101,7 +102,7 @@ export function useHostBookingGuide({ productId, providerId, owner, firstPhotoId
       setNotice(words);
       return words;
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : guideMessage(500));
+      setError(hostErrorText(reason, "保存の結果を確認できません。入力は残しています。もう一度「保存」を押してください。"));
       return null;
     }
     finally { setBusy(false); }

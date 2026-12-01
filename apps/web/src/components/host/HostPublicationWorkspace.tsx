@@ -16,6 +16,7 @@ import { salesPlanConfirmCopy, salesPlanNeedsConfirm, type SalesPlanChange, type
 import { HostSharedPhotoOffer } from "./HostSharedPhoto";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostErrorMessage } from "./HostProviderRequired";
+import { hostErrorText } from "./host-request-error";
 import { withProvider } from "@/lib/host/routes";
 import { hostApiPath } from "@/lib/host/api-path";
 import {
@@ -448,7 +449,7 @@ export function HostPublicationWorkspace({
     if (create) return;
     if (!productId) return;
     let active = true;
-    queueMicrotask(() => { if (active) void refresh().catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "商品を読み込めませんでした。"); }); });
+    queueMicrotask(() => { if (active) void refresh().catch((reason) => { if (active) setError(hostErrorText(reason, "体験を読み込めませんでした。読み直してください。")); }); });
     return () => { active = false; };
   }, [create, productId, refresh]);
 
@@ -494,7 +495,7 @@ export function HostPublicationWorkspace({
           if (typeof body.publicationConsentVersion === "string") setConsentVersion(body.publicationConsentVersion);
           setManagedSalesAvailable(body.managedSalesAvailable === true);
         }
-      }).catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "販売者表示を読み込めませんでした。"); }); });
+      }).catch((reason) => { if (active) setError(hostErrorText(reason, "販売者表示を読み込めませんでした。読み直してください。")); }); });
       return () => { active = false; };
     }
     if (productId) return;
@@ -504,7 +505,7 @@ export function HostPublicationWorkspace({
       if (!response.ok) throw new Error(apiErrorMessage(body, response.status));
       if (active && isRecord(body) && Array.isArray(body.products)) setProducts(body.products as Product[]);
       if (active) setListLoaded(true);
-    }).catch((reason) => { if (active) { setError(reason instanceof Error ? reason.message : "商品を読み込めませんでした。"); setListLoaded(true); } }); });
+    }).catch((reason) => { if (active) { setError(hostErrorText(reason, "体験を読み込めませんでした。読み直してください。")); setListLoaded(true); } }); });
     return () => { active = false; };
   }, [adminCreate, api, apiBase, productId, listAttempt]);
 
@@ -567,7 +568,7 @@ export function HostPublicationWorkspace({
       try { window.sessionStorage.removeItem(`${storageNamespace}:new`); } catch { /* Best effort. */ }
       router.replace(page(`${experiencesBase}/${encodeURIComponent(created.id)}`));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "作成結果を確認できませんでした。入力を保持しています。");
+      setError(hostErrorText(reason, "作成の結果を確認できません。入力は残しています。一覧を読み直してください。"));
       // A lost response can still have created the product. Reconcile by the unique seller slug before retry.
       try {
         const listResponse = await fetch(api(apiBase), { cache: "no-store", credentials: "same-origin" });
@@ -775,7 +776,7 @@ export function HostPublicationWorkspace({
       else setNotice("下書きを保存しました。");
       return classificationFailed || memberSelectionFailed || (termsDirty && !saleTerms && !stageInitialTerms) ? null : saved;
     } catch (reason) {
-      const reasonText = reason instanceof Error ? reason.message : "保存結果を確認できませんでした。最新状態を読み直してください。";
+      const reasonText = hostErrorText(reason, "保存の結果を確認できません。入力は残しています。読み直してください。");
       if (scoped && (mediaSaved || mediaNeedsPublication) && item === "photos" && !draftSaved) {
         // The media response is already authoritative. Keep a retry for publishing the saved photos.
         updateSavedState(current, mediaSaved ? ["photos"] : []);
@@ -800,7 +801,7 @@ export function HostPublicationWorkspace({
 
   async function reapplyDraftOnLatest() {
     if (!product || !conflictProduct || busy) return;
-    if (!window.confirm("現在の入力を最新の商品状態に適用し直します。競合した項目は、次の保存でこの入力に更新されます。続けますか？")) return;
+    if (!window.confirm("現在の入力を、最新の内容の上に重ねます。競合した項目は、次の保存でこの入力に更新されます。続けますか？")) return;
     setBusy(true);
     setError("");
     setNotice("");
@@ -835,7 +836,7 @@ export function HostPublicationWorkspace({
       setConflictProduct(null);
       setNotice("最新の保存状態を基準に、入力を保持しました。保存すると競合した項目をこの入力で更新します。");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "最新状態を確認できませんでした。入力は保持しています。");
+      setError(hostErrorText(reason, "最新の内容を確認できません。入力は残しています。読み直してください。"));
     } finally { setBusy(false); }
   }
 
@@ -870,7 +871,7 @@ export function HostPublicationWorkspace({
       setError("");
       setNotice("最新の保存内容を読み込みました。");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "最新状態を読み込めませんでした。入力は保持しています。");
+      setError(hostErrorText(reason, "最新の内容を確認できません。入力は残しています。読み直してください。"));
     } finally { setBusy(false); }
   }
 
@@ -917,7 +918,7 @@ export function HostPublicationWorkspace({
       setProduct(saved); setNotice(action === "publish" ? "公開しました。" : PUBLICATION_ACTION_NOTICE[action]);
       await refresh();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "処理結果を確認できませんでした。入力は保持しています。");
+      setError(hostErrorText(reason, "結果を確認できません。読み直してください。入力は残しています。"));
       try { await refresh(); } catch { /* State remains unchanged locally; retry after refresh. */ }
     } finally { setBusy(false); }
   }
@@ -939,7 +940,7 @@ export function HostPublicationWorkspace({
       setProduct((body as ProductResponse).product);
       setNotice(product.draft.content.japaneseOnly === true ? "現在の日本語原稿を事務局レビューとして確認しました。" : "現在の日英原稿を事務局レビューとして確認しました。");
       await refresh(false);
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "英語原稿を確認できませんでした。"); }
+    } catch (reason) { setError(hostErrorText(reason, "英語原稿を確認できませんでした。")); }
     finally { setBusy(false); }
   }
 
@@ -986,7 +987,7 @@ export function HostPublicationWorkspace({
         setRestoredInput(true);
       }
       setNotice("日本語から翻訳しました。内容を確かめてから保存してください。");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "翻訳できませんでした。日本語原稿は保持しています。"); }
+    } catch (reason) { setError(hostErrorText(reason, "翻訳できませんでした。日本語原稿は保持しています。")); }
     finally { setTranslationBusy(false); }
   }
 
@@ -1020,7 +1021,7 @@ export function HostPublicationWorkspace({
       if (isManuscriptItem(item)) applyEditorForm(copyEditorItem(item, editorDraft, translated, editorDraft));
       else { applyEditorForm(translated); setRestoredInput(true); }
       setNotice("英語から翻訳しました。内容を確かめてから保存してください。");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "翻訳できませんでした。英語原稿は保持しています。"); }
+    } catch (reason) { setError(hostErrorText(reason, "翻訳できませんでした。英語原稿は保持しています。")); }
     finally { setTranslationBusy(false); }
   }
 
@@ -1034,7 +1035,7 @@ export function HostPublicationWorkspace({
       }));
       setContent((current) => ({ ...current, translation: confirmation }));
       setNotice("現在の日英原稿を確認しました。保存後に公開できます。");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "確認できませんでした。原稿は保持しています。"); }
+    } catch (reason) { setError(hostErrorText(reason, "確認できませんでした。原稿は保持しています。")); }
   }
 
   /** 体験を作成 (host): the dialog asks the language, the name and the adult price; the address is made from the name. */
@@ -1057,7 +1058,7 @@ export function HostPublicationWorkspace({
       if (!response.ok) throw new Error(apiErrorMessage(body, response.status));
       router.replace(page(`${experiencesBase}/${encodeURIComponent((body as ProductResponse).product.id)}`));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "作成結果を確認できませんでした。入力を保持しています。");
+      setError(hostErrorText(reason, "作成の結果を確認できません。入力は残しています。一覧を読み直してください。"));
       // A lost response can still have created the product. Reconcile by the unique seller slug before retry.
       try {
         const listResponse = await fetch(api(apiBase), { cache: "no-store", credentials: "same-origin" });
@@ -1132,7 +1133,7 @@ export function HostPublicationWorkspace({
       setNotice("販売プランを切り替えました。URL・商品・開催枠・在庫は引き継ぎ、以後の新規予約は選択した料率で本人のStripe口座に決済します。");
     } catch (reason) {
       await readBack().catch(() => undefined);
-      setError(reason instanceof Error ? reason.message : "切替結果を確認できませんでした。同じ操作として再確認してください。");
+      setError(hostErrorText(reason, "結果を確認できません。読み直してください。同じ操作として、もう一度確認できます。"));
     } finally { setBusy(false); }
   }
 
@@ -1172,7 +1173,7 @@ export function HostPublicationWorkspace({
       await refresh(false, dirty);
       setNotice("「サポート 15%（NIHO が代金を受け取る）」を選びました。予約の受付は、公開の手順から始められます。");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "結果を確認できませんでした。もう一度お試しください。");
+      setError(hostErrorText(reason, "結果を確認できません。読み直してください。"));
     } finally { setBusy(false); }
   }
 
@@ -1200,7 +1201,7 @@ export function HostPublicationWorkspace({
       await refresh(false, dirty);
       setNotice("「NIHOサポート 15%」を選びました。予約の受付は、公開の手順から始められます。");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "結果を確認できませんでした。もう一度お試しください。");
+      setError(hostErrorText(reason, "結果を確認できません。読み直してください。"));
     } finally { setBusy(false); }
   }
 
@@ -1228,7 +1229,7 @@ export function HostPublicationWorkspace({
       await refresh(false, dirty);
       setNotice("「独立 10%（自分の Stripe で販売）」を選びました。予約の受付は、公開の手順から始められます。");
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "結果を確認できませんでした。もう一度お試しください。");
+      setError(hostErrorText(reason, "結果を確認できません。読み直してください。"));
     } finally { setBusy(false); }
   }
 
@@ -1256,7 +1257,7 @@ export function HostPublicationWorkspace({
       setNotice(adminDraft ? "体験写真を追加しました。保存すると公開中の商品にも反映されます。" : "写真を追加しました。");
       setSelectedPhoto(null); setSharedPhotoName(null); setPhotoRights(null); setPhotoAlt(""); setPhotoAltJa(""); setPhotoCredit("");
       return true;
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "写真を追加できませんでした。選択した写真と入力を保持しています。"); return false; }
+    } catch (reason) { setError(hostErrorText(reason, "写真を追加できたか確認できません。読み直してください。選んだ写真と入力は残しています。")); return false; }
     finally { setBusy(false); }
   }
 
@@ -1339,7 +1340,7 @@ export function HostPublicationWorkspace({
   </HostPageBody>;
 
   if (!product) {
-    const reread = () => void refresh().catch((reason) => setError(reason instanceof Error ? reason.message : "読み込みに失敗しました。"));
+    const reread = () => void refresh().catch((reason) => setError(hostErrorText(reason, "体験を読み込めませんでした。読み直してください。")));
     return <HostPageBody width="page">
       <PageHead title="体験の編集" />
       {error
@@ -1503,11 +1504,11 @@ export function HostPublicationWorkspace({
       <HostSegmented stretch label="原稿の言語" current={L} onSelect={(key) => { setEditorLocale(key as "en" | "ja"); setTimelineIndex(null); }}
         items={(["en", "ja"] as const).map((locale) => ({
           key: locale,
-          label: `${NAME[locale]}${!listing[locale] ? "（掲載しない）" : languageStale && staleTab === locale ? "（確認）" : ""}`,
+          label: `${NAME[locale]}${!listing[locale] ? "（掲載しない）" : languageStale && staleTab === locale ? "（要確認）" : ""}`,
         }))} />
     );
     const staleNotice = languageStale && L === staleTab ? <HostNotice tone="warn">
-      <span className="block">{NAME[L]}はまだ前のままです<HostInfoTip label="言語のずれ">もう一方の言語を変えても、こちらは自動では書き換わりません。翻訳し直すか、このままでよければ知らせを消せます。公開は止まりません。</HostInfoTip></span>
+      <span className="block">{NAME[O]}を直しました。{NAME[L]}も確認してください<HostInfoTip label="言語のずれ">もう一方の言語を変えても、こちらは自動では書き換わりません。翻訳し直すか、このままでよければ知らせを消せます。公開は止まりません。</HostInfoTip></span>
       <span className="mt-1 flex flex-wrap items-center gap-x-5">
         <button type="button" disabled={busy || translationBusy || !translateReady} className={`${hostActionClass("link")} disabled:opacity-55`} onClick={() => requestTranslation(L)}>{NAME[O]}から翻訳し直す</button>
         <button type="button" disabled={busy || syncCurrent === null} className={`${hostActionClass("link")} disabled:opacity-55`} onClick={() => { if (syncCurrent !== null) void saveAll(undefined, { syncLanguage: { source: sync.source, fingerprint: syncCurrent } }); }}>このままでよい</button>
