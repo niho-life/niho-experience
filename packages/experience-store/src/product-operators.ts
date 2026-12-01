@@ -200,6 +200,23 @@ async function acceptInvitationIn(client: PoolClient, invitationId: string, toke
   return grant(saved);
 }
 
+/**
+ * Why a product invitation could not be opened by the person holding its link (#890). Only `inspect*` says it, to someone who holds
+ * the link's secret, so the screen can tell an old link from another account's: `invalid` says nothing more (no such invitation or a wrong secret).
+ */
+export type ProductOperatorInvitationProblem = "invalid" | "expired" | "revoked" | "other-account";
+
+/** A StoreAccessDeniedError that also says which problem it was; everything that catches the denial still does. */
+export class ProductOperatorInvitationUnusableError extends StoreAccessDeniedError {
+  readonly problem: ProductOperatorInvitationProblem;
+
+  constructor(problem: ProductOperatorInvitationProblem) {
+    super();
+    this.name = "ProductOperatorInvitationUnusableError";
+    this.problem = problem;
+  }
+}
+
 export class ProductOperatorRepository {
   readonly #pool: Pool;
   constructor(pool: Pool) { this.#pool = pool; }
@@ -294,8 +311,10 @@ export class ProductOperatorRepository {
         WHERE i.id=$1::uuid`, [invitationId],
     );
     const row = result.rows[0];
-    if (!row || !secureTokenMatch(row.token_hash, token) || row.state === "REVOKED" || isoValue(row, "expires_at") <= isoValue(row, "db_now")
-      || (row.state === "ACCEPTED" && row.accepted_by_actor_id !== actorId)) throw new StoreAccessDeniedError();
+    if (!row || !secureTokenMatch(row.token_hash, token)) throw new ProductOperatorInvitationUnusableError("invalid");
+    if (row.state === "REVOKED") throw new ProductOperatorInvitationUnusableError("revoked");
+    if (isoValue(row, "expires_at") <= isoValue(row, "db_now")) throw new ProductOperatorInvitationUnusableError("expired");
+    if (row.state === "ACCEPTED" && row.accepted_by_actor_id !== actorId) throw new ProductOperatorInvitationUnusableError("other-account");
     return invitation(row);
   }
 
@@ -311,8 +330,10 @@ export class ProductOperatorRepository {
         WHERE i.id=$1::uuid`, [invitationId, nihoUserId],
     );
     const row = result.rows[0];
-    if (!row || !secureTokenMatch(row.token_hash, token) || row.state === "REVOKED" || isoValue(row, "expires_at") <= isoValue(row, "db_now")
-      || (row.state === "ACCEPTED" && row.accepted_by_actor_id !== row.identity_actor_id)) throw new StoreAccessDeniedError();
+    if (!row || !secureTokenMatch(row.token_hash, token)) throw new ProductOperatorInvitationUnusableError("invalid");
+    if (row.state === "REVOKED") throw new ProductOperatorInvitationUnusableError("revoked");
+    if (isoValue(row, "expires_at") <= isoValue(row, "db_now")) throw new ProductOperatorInvitationUnusableError("expired");
+    if (row.state === "ACCEPTED" && row.accepted_by_actor_id !== row.identity_actor_id) throw new ProductOperatorInvitationUnusableError("other-account");
     return invitation(row);
   }
 

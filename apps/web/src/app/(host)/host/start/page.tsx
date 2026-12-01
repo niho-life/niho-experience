@@ -6,8 +6,10 @@ import { HostSelfRegistrationForm } from "@/components/host/HostSelfRegistration
 import { HOST_HEADING } from "@/components/host/host-ui";
 import { config } from "@/lib/config";
 import { HOST_TERMS_VERSION } from "@/lib/host/host-terms";
-import { HOST_HOME_PATH, HOST_REGISTER_LOGIN_PATH } from "@/lib/host/routes";
-import { readRegistrationSource } from "@/lib/host/self-registration-server";
+import { accountLabel, accountNameOrEmpty } from "@/lib/host/account-display";
+import { hostAccountDisplay } from "@/lib/host/account-display-server";
+import { HOST_HOME_PATH, HOST_INTRO_PATH, HOST_REGISTER_LOGIN_PATH } from "@/lib/host/routes";
+import { readRegistrationSource, registrationSubject } from "@/lib/host/self-registration-server";
 import { readHostSession, requireHostConsole } from "@/lib/host/server";
 import { ACCOUNT_SESSION_COOKIE, REGISTRATION_COOKIE } from "@/lib/host/session";
 
@@ -43,6 +45,10 @@ export default async function HostStartPage() {
     try { hasCurrentAccount = (await readHostSession()) !== null; }
     catch { /* Registration stays available if the previous session cannot be read. */ }
   }
+  // Who is registering, by name (#890): NIHO's name from the sealed cookie, or the signed-in account's own display. Never the email address.
+  const accountName = source.kind === "niho"
+    ? accountLabel({ displayName: accountNameOrEmpty(source.registration.displayName) })
+    : accountLabel(await hostAccountDisplay(source.session));
   return (
     <div className="flex min-h-dvh flex-col bg-sand">
       <HostEntranceHeader />
@@ -61,17 +67,15 @@ export default async function HostStartPage() {
           <p className="mt-2.5 text-center text-body text-muted">登録と体験ページの公開は無料です。受取口座はあとで設定できます。</p>
           <div className="mt-5 rounded-[26px] border border-line bg-canvas p-5 shadow-[0_14px_34px_rgba(60,70,40,0.12)]">
             <HostSelfRegistrationForm
+              accountName={accountName}
+              quitHref={source.kind === "account" || hasCurrentAccount ? HOST_HOME_PATH : HOST_INTRO_PATH}
               mode={source.kind === "niho" ? "niho" : "account"}
               nihoDisplayName={source.kind === "niho" ? source.registration.displayName : null}
               nihoNotificationEmail={source.kind === "niho" ? source.registration.notificationEmail ?? null : null}
+              subject={registrationSubject(source)}
               termsVersion={HOST_TERMS_VERSION}
             />
           </div>
-          {hasCurrentAccount ? (
-            <p className="mt-4 text-center text-body text-muted">
-              <a href={HOST_HOME_PATH} className="text-action  text-moss underline underline-offset-4">登録を中断して現在のアカウントに戻る</a>
-            </p>
-          ) : null}
         </div>
       </main>
     </div>

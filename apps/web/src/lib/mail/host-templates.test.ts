@@ -102,6 +102,20 @@ describe("host emails", () => {
     expect(mail.text).toContain("11/1 15:05 まで、1 回だけ使えます");
     expect(mail.html).toContain('<html lang="ja">');
   });
+
+  it("words the registration's own confirmation as the registration's: thanks, what it opens, 24 hours, and the same token rules (#890)", () => {
+    const mail = hostAddressConfirmationEmail({ siteUrl: SITE, token: "tok_EN-123", expiresAt: "2026-11-02T06:05:00.000Z", purpose: "registration" });
+    expect(mail.subject).toBe("ホスト登録ありがとうございます：連絡先の確認");
+    expect(mail.text).toContain("ホスト登録ありがとうございます。");
+    expect(mail.text).toContain("下のボタンで連絡先を確認すると、体験のページを公開できます。");
+    expect(mail.text).toContain("11/2 15:05 まで、1 回だけ使えます");
+    // The token is in the fragment only; nothing changes unless the link is opened.
+    expect(mail.text).toContain(`${SITE}/host/notification-email#t=tok_EN-123`);
+    expect(mail.text).not.toContain("?t=tok_EN-123");
+    expect(mail.text).toContain("心当たりがなければ、このメールは無視してください。何も変わりません。");
+    // The ordinary one (a change in 設定 › 通知) is as it was.
+    expect(hostAddressConfirmationEmail({ siteUrl: SITE, token: "tok_EN-123", expiresAt: "2026-11-02T06:05:00.000Z" }).subject).toBe("通知の宛先の確認");
+  });
 });
 
 describe("team invitation email (#636)", () => {

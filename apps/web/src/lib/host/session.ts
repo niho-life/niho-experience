@@ -27,6 +27,13 @@ export const LOGIN_MAX_AGE_SECONDS = 10 * 60;
  * cleared when the registration succeeds. Path=/host covers the two places that read it and no other part of the site.
  */
 export const REGISTRATION_COOKIE = "__Secure-niho_host_registration";
+/**
+ * A mark with no content (#890): this browser started the sign-in for 「ホストとして登録」 (`intent=register`). It lives 30 minutes on /host/auth, longer than the
+ * sign-in cookie (10 minutes), so that a sign-in that ran out says so on the error page and offers 「登録を続ける」. It holds no account and no identity;
+ * the traveler's login mark (TRAVELER_LOGIN_HINT_COOKIE) is the same kind of thing.
+ */
+export const REGISTER_HINT_COOKIE = "__Secure-niho_host_register";
+export const REGISTER_HINT_MAX_AGE_SECONDS = 30 * 60;
 export const REGISTRATION_COOKIE_PATH = "/host";
 export const REGISTRATION_MAX_AGE_SECONDS = 30 * 60;
 /** What of NIHO's display name is kept: longer names are cut (the field in the form allows 100). */

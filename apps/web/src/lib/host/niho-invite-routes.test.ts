@@ -284,7 +284,7 @@ describe("the error page for an invitation", () => {
     for (const reason of ["invite-expired", "invite-invalid", "invite-browser"]) {
       const html = await page(reason);
       expect(html, reason).toContain("招待を使えませんでした");
-      expect(html, reason).toContain("運営に問い合わせる");
+      expect(html, reason).toContain("NIHOに問い合わせ");
       expect(html, reason).toContain("mailto:info@niho.life");
       expect(html, reason).not.toContain("<a href=\"/host/auth/login");
     }

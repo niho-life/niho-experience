@@ -4,6 +4,7 @@ import type { Pool } from "pg";
 import { StoreNotFoundError, StoreRateLimitedError, StoreValidationError } from "../src/errors.ts";
 import { HostAccountIdentities, type RegisterHostSelfResult } from "../src/host-account-identities.ts";
 import { HOST_PROVIDER_OWNER_LIMIT, HostAccounts, grantProviderOwnerIn } from "../src/host-accounts.ts";
+import { HostNotificationAddresses } from "../src/host-notification-addresses.ts";
 import { ProviderPublicNameError } from "../src/provider-public-name.ts";
 import { withTransaction } from "../src/transaction.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
@@ -76,6 +77,8 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
       const pending = (await pool.query("SELECT host_identity_id, email FROM host_notification_address_confirmations")).rows;
       assert.deepEqual(pending.map((row) => [row.host_identity_id, row.email]), [[result.hostAccountId, "Tea@Example.com"]]);
       assert.equal((await pool.query("SELECT 1 FROM outbox_messages WHERE topic = 'host.mail.address_confirmation' AND provider_id = $1", [result.providerId])).rowCount, 1);
+      // The request the registration made is marked, so its email says so (#890); the mail job reads the mark from the payload.
+      assert.equal((await pool.query("SELECT payload->>'purpose' AS purpose FROM outbox_messages WHERE topic = 'host.mail.address_confirmation' AND provider_id = $1", [result.providerId])).rows[0]?.purpose, 'registration');
       assert.equal(await count(pool, "host_notification_addresses"), 0);
 
       const session = await accounts.readSession({ sessionToken: result.sessionToken, nowUtc: at(2 * MINUTE) });
@@ -177,6 +180,24 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
       assert.deepEqual(await identities.registerHostSelfForAccount({ hostAccountId: first.hostAccountId, nowUtc: at(33 * MINUTE), ...form() }), { kind: "account-suspended" });
       assert.deepEqual(await snapshot(pool), before);
       await assert.rejects(identities.registerHostSelfForAccount({ hostAccountId: `hst_${"0".repeat(32)}`, nowUtc: at(6 * MINUTE), ...form() }), StoreNotFoundError);
+    });
+  });
+
+  it("keeps a change waiting in 設定 › 通知 when another host is added with the address already in use, and a request there for that address still takes it back (#890)", async () => {
+    await withStore(async ({ pool, identities }) => {
+      const first = await registered(identities, NIHO_A);
+      const addresses = new HostNotificationAddresses(pool);
+      assert.equal(await addresses.recordLogin({ hostIdentityId: first.hostAccountId, verifiedEmail: "login@example.com" }), "stored");
+      const asked = await addresses.requestChange({ hostIdentityId: first.hostAccountId, providerId: first.providerId, email: "other@example.com" });
+      assert.equal(asked.kind, "PENDING");
+      const second = await identities.registerHostSelfForAccount({ hostAccountId: first.hostAccountId, nowUtc: at(2 * MINUTE), ...form({ publicDisplayName: "二つ目", notificationEmail: "login@example.com" }) });
+      if (second.kind !== "registered") throw new Error(`expected a registration, got ${second.kind}`);
+      assert.equal(second.notificationAddress, "UNCHANGED");
+      assert.equal((await addresses.get(first.hostAccountId)).pendingEmail, "other@example.com");
+      // 設定 › 通知's own request for the address in use takes the waiting one back, as before.
+      const same = await addresses.requestChange({ hostIdentityId: first.hostAccountId, providerId: first.providerId, email: "login@example.com" });
+      assert.equal(same.kind, "UNCHANGED");
+      assert.equal((await addresses.get(first.hostAccountId)).pendingEmail, null);
     });
   });
 

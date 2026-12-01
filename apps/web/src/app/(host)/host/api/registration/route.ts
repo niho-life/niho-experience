@@ -9,7 +9,7 @@ import { endPreviousSession, setSignedInCookies } from "@/lib/host/niho-login";
 import { mutationFromSameOrigin } from "@/lib/host/relay";
 import { HOST_HOME_PATH, HOST_MOCK_LOGIN_PATH, withProvider } from "@/lib/host/routes";
 import { REGISTRATION_EMAIL_MAX, REGISTRATION_NAME_MAX, type RegistrationErrorCode, type RegistrationErrorField } from "@/lib/host/self-registration-form";
-import { readRegistrationSource } from "@/lib/host/self-registration-server";
+import { checkRegistrationSubject, readRegistrationSource } from "@/lib/host/self-registration-server";
 import { clearRegistrationCookie, hostNotFound, isHostMock, noStoreJson, siteOrigin } from "@/lib/host/server";
 import { ACCOUNT_SESSION_COOKIE, REGISTRATION_COOKIE } from "@/lib/host/session";
 
@@ -18,7 +18,8 @@ export const dynamic = "force-dynamic";
 
 /** Two names, an address and a few flags. */
 const MAX_BODY_BYTES = 4 * 1024;
-const BODY_KEYS = ["providerKind", "publicDisplayName", "publicDisplayNameEn", "notificationEmail", "hostTermsVersion", "termsAccepted"] as const;
+/** `registrationFor`: who the screen said was registering (registrationSubject, #890); the server registers only that person. */
+const BODY_KEYS = ["providerKind", "publicDisplayName", "publicDisplayNameEn", "notificationEmail", "hostTermsVersion", "termsAccepted", "registrationFor"] as const;
 
 function failure(code: RegistrationErrorCode, status: number, extra: { field?: RegistrationErrorField; limit?: number; retryAfterSeconds?: number } = {}): NextResponse {
   const response = noStoreJson({ error: { code, ...(extra.field ? { field: extra.field } : {}), ...(extra.limit ? { limit: extra.limit } : {}) } }, status);
@@ -27,7 +28,7 @@ function failure(code: RegistrationErrorCode, status: number, extra: { field?: R
 }
 
 type Parsed =
-  | { ok: true; value: { providerKind: "PERSON" | "BUSINESS"; publicDisplayName: string; publicDisplayNameEn: string | null; notificationEmail: string; hostTermsVersion: string } }
+  | { ok: true; value: { providerKind: "PERSON" | "BUSINESS"; publicDisplayName: string; publicDisplayNameEn: string | null; notificationEmail: string; hostTermsVersion: string; registrationFor: string } }
   | { ok: false; response: NextResponse };
 
 /** The body, checked before anything is read from the store: the shape, the lengths, the address, the agreement. */
@@ -36,10 +37,10 @@ function parse(body: unknown): Parsed {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return bad(failure("INVALID_INPUT", 400));
   const record = body as Record<string, unknown>;
   if (Object.keys(record).length !== BODY_KEYS.length || !BODY_KEYS.every((key) => Object.hasOwn(record, key))) return bad(failure("INVALID_INPUT", 400));
-  const { providerKind, publicDisplayName, publicDisplayNameEn, notificationEmail, hostTermsVersion, termsAccepted } = record;
+  const { providerKind, publicDisplayName, publicDisplayNameEn, notificationEmail, hostTermsVersion, termsAccepted, registrationFor } = record;
   if (providerKind !== "PERSON" && providerKind !== "BUSINESS") return bad(failure("INVALID_INPUT", 400));
   if (typeof publicDisplayName !== "string" || (publicDisplayNameEn !== null && typeof publicDisplayNameEn !== "string") || typeof notificationEmail !== "string"
-    || typeof hostTermsVersion !== "string" || typeof termsAccepted !== "boolean") return bad(failure("INVALID_INPUT", 400));
+    || typeof hostTermsVersion !== "string" || typeof termsAccepted !== "boolean" || typeof registrationFor !== "string" || registrationFor.length > 64) return bad(failure("INVALID_INPUT", 400));
   const name = publicDisplayName.trim();
   if (name === "" || name.length > REGISTRATION_NAME_MAX) return bad(failure("PUBLIC_NAME_INVALID", 422, { field: "name" }));
   const english = publicDisplayNameEn === null ? null : publicDisplayNameEn.trim() || null;
@@ -47,9 +48,17 @@ function parse(body: unknown): Parsed {
   const email = notificationEmail.trim();
   if (email.length > REGISTRATION_EMAIL_MAX || !isHostEmail(email)) return bad(failure("EMAIL_INVALID", 422, { field: "email" }));
   if (termsAccepted !== true) return bad(failure("TERMS_REQUIRED", 422, { field: "terms" }));
-  // The terms page the person read is not the current one (it was opened before the wording changed): read it again.
-  if (hostTermsVersion !== HOST_TERMS_VERSION) return bad(failure("INVALID_INPUT", 409));
-  return { ok: true, value: { providerKind, publicDisplayName: name, publicDisplayNameEn: english, notificationEmail: email, hostTermsVersion } };
+  // The terms page the person read is not the current one (it was opened before the wording changed): read it again (#890: its own code, for its own words).
+  if (hostTermsVersion !== HOST_TERMS_VERSION) return bad(failure("TERMS_CHANGED", 409));
+  return { ok: true, value: { providerKind, publicDisplayName: name, publicDisplayNameEn: english, notificationEmail: email, hostTermsVersion, registrationFor } };
+}
+
+/**
+ * Whether a confirmation email for the contact address is on its way (#890): only for an address nobody has confirmed yet. The screen after
+ * the registration says 「◯◯へ確認のメールを送りました」 only then. Added to the answer; the fields it had are as they were.
+ */
+function confirmationOf(change: "PENDING" | "DEFAULT" | "UNCHANGED"): "sent" | "none" {
+  return change === "PENDING" ? "sent" : "none";
 }
 
 /** What the store refused, in the codes the form speaks. A store failure is never described: the input stays and the form says so. */
@@ -87,6 +96,11 @@ export async function POST(request: NextRequest) {
   try { source = await readRegistrationSource({ registration: request.cookies.get(REGISTRATION_COOKIE)?.value, session: request.cookies.get(ACCOUNT_SESSION_COOKIE)?.value }); }
   catch { return failure("UNAVAILABLE", 503); }
   if (!source) return failure("REGISTRATION_EXPIRED", 401);
+  // Only the person the screen showed (#890). A registration that waited past its 30 minutes loses its cookie, and the browser may still hold another
+  // account's session: it would take the host in silence. And a screen opened for one account is never sent for another.
+  const subject = checkRegistrationSubject(source, form.registrationFor);
+  if (subject === "expired") return failure("REGISTRATION_EXPIRED", 401);
+  if (subject === "changed") return failure("ACCOUNT_CHANGED", 409);
 
   // The preview keeps nothing: it only walks the screen to a synthetic signed-in host.
   if (isHostMock()) {
@@ -107,7 +121,7 @@ export async function POST(request: NextRequest) {
     catch (error) { return storeFailure(error); }
     if (result.kind === "owner-limit-reached") return failure("OWNER_LIMIT_REACHED", 409, { limit: HOST_PROVIDER_OWNER_LIMIT });
     if (result.kind === "account-suspended") return failure("ACCOUNT_SUSPENDED", 403);
-    const response = noStoreJson({ ok: true, redirect: withProvider(HOST_HOME_PATH, result.providerId) });
+    const response = noStoreJson({ ok: true, redirect: withProvider(HOST_HOME_PATH, result.providerId), confirmation: confirmationOf(result.notificationAddress) });
     clearRegistrationCookie(response);
     return response;
   }
@@ -133,7 +147,7 @@ export async function POST(request: NextRequest) {
   if (result.kind === "owner-limit-reached") return failure("OWNER_LIMIT_REACHED", 409, { limit: HOST_PROVIDER_OWNER_LIMIT });
   if (result.kind === "account-suspended") return failure("ACCOUNT_SUSPENDED", 403);
   await endPreviousSession(request, accounts, result, now);
-  const response = noStoreJson({ ok: true, redirect: withProvider(HOST_HOME_PATH, result.providerId) });
+  const response = noStoreJson({ ok: true, redirect: withProvider(HOST_HOME_PATH, result.providerId), confirmation: confirmationOf(result.notificationAddress) });
   clearRegistrationCookie(response);
   setSignedInCookies(response, result, now);
   return response;
