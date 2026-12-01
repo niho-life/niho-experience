@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/browser-api", () => ({ getSiteBookingApi: () => ({ getAvailability: vi.fn(), startCheckout: vi.fn() }) }));
 
 import { BOOKING_TERMS_VERSION, bookingTermsPath } from "@/lib/sales-terms";
-import { EmbedBookingUnavailable, SitePublicationBooking } from "./SitePublicationBooking";
+import { BOOKING_HOLD_SHOWN_MS, type BookingDraft } from "@/lib/experience/booking-draft";
+import { EmbedBookingUnavailable, ResumePanel, SitePublicationBooking } from "./SitePublicationBooking";
 
 const offer = {
   id: "synthetic-offer", name: "Synthetic morning", shortDescription: null,
@@ -226,5 +227,77 @@ describe("site publication booking seller terms", () => {
     expect(html).toContain("data-embed-root");
     expect(html).toContain('<p role="status" class="rounded-2xl bg-sand p-5 text-muted">Online booking is temporarily unavailable for this experience.</p>');
     expect(renderToStaticMarkup(createElement(EmbedBookingUnavailable, { siteOrigin: "https://experience.example.test" }))).toContain('<p role="status" class="rounded-2xl bg-sand p-5 text-muted">Online booking is temporarily unavailable for this experience.</p>');
+  });
+});
+
+describe("予約入力の入力欄（#884）", () => {
+  const render = (locale: "en" | "ja", offers: readonly unknown[] = [offer]) => renderToStaticMarkup(createElement(SitePublicationBooking, {
+    item: { publication: { slug: "paid-one", publicTitle: "Paid one", japanese: { title: "有料の体験" }, sellerDisplayName: "NIHO" }, saleTerms: { sellerDisplayName: "NIHO", offers }, sellerDisclosure: null } as never,
+    siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, locale,
+  }));
+
+  it.each(["en", "ja"] as const)("文字数の上限はサーバーと同じ（氏名100・メール254・メモ500）で、ブラウザーの吹き出しに頼らない（%s）", (locale) => {
+    const html = render(locale);
+    expect(html).toMatch(/<form noValidate=""/);
+    expect(html).not.toMatch(/ required=""/);
+    expect(html).toMatch(/autoComplete="name"[^>]*maxLength="100"|maxLength="100"[^>]*autoComplete="name"/);
+    expect(html).toMatch(/type="email"[^>]*maxLength="254"|maxLength="254"[^>]*type="email"/);
+    expect(html).toMatch(/<textarea[^>]*maxLength="500"/);
+    expect(html).not.toMatch(/maxLength="(200|320|2000)"/);
+  });
+
+  it.each([["en", "Book for 1–6 guests."], ["ja", "1〜6人で予約できます。"]] as const)("人数の決まりを、欄の下にいつも出す（%s）", (locale, rule) => {
+    expect(render(locale)).toContain(rule);
+  });
+
+  it("支払いの前は、何も保存していない（再開の記録は、送信したあとにだけ作る）", () => {
+    // サーバーの描画は sessionStorage を読まず、再開の画面も出さない。
+    const html = render("ja");
+    expect(html).not.toContain("お支払いは発生していません。席は");
+    expect(html).toContain("安全な決済へ進む");
+  });
+});
+
+describe("払わずに戻ったときの画面（#884）", () => {
+  const NOW = Date.UTC(2026, 11, 4, 9, 0, 0);
+  const draft = (patch: Partial<BookingDraft> = {}): BookingDraft => ({
+    v: 1, slug: "paid-one", stage: "pay", key: "00000000-0000-4000-8000-000000000884", savedAt: NOW, request: {},
+    form: { name: "Sample Guest", email: "guest@example.test", note: "", answers: {} },
+    summary: { date: "2026-12-12", startAt: "2026-12-12T09:00:00.000Z", offerId: "synthetic-offer", adults: 2, children: 1, totalYen: 13000 },
+    ...patch,
+  });
+  const panel = (locale: "en" | "ja", saved: BookingDraft, now: number) => renderToStaticMarkup(createElement(ResumePanel, { draft: saved, now, locale, submitting: false, onPay: () => undefined, onStartOver: () => undefined }));
+
+  it("席を確保している間は、お支払いが発生していないことと時刻を言い、「支払いに戻る」と「別の日時にする」を出す", () => {
+    const ja = panel("ja", draft(), NOW + 60_000);
+    expect(ja).toContain("お支払いは発生していません。席は ");
+    expect(ja).toContain("まで確保しています");
+    expect(ja).toContain("支払いに戻る");
+    expect(ja).toContain("別の日時にする");
+    expect(ja).toContain("大人2名・子ども1名");
+    const en = panel("en", draft(), NOW + 60_000);
+    expect(en).toContain("You haven’t been charged. Your seats are held until ");
+    expect(en).toContain("Back to payment");
+    expect(en).toContain("Choose another date");
+  });
+
+  it("席の確保が終わったら、そう言い、支払いには戻らせず、日にちを選び直させる", () => {
+    const html = panel("ja", draft(), NOW + BOOKING_HOLD_SHOWN_MS + 1);
+    expect(html).toContain("席の確保が終わりました");
+    expect(html).toContain("日にちを選び直す");
+    expect(html).not.toContain("支払いに戻る");
+  });
+
+  it("送ったかどうか分からない記録（pending）は、席を確保したとは言わず、同じ内容を送り直せると言う", () => {
+    const html = panel("en", draft({ stage: "pending" }), NOW + 60_000);
+    expect(html).toContain("Sending the same details again won’t hold seats twice");
+    expect(html).toContain("Send again");
+    expect(html).not.toContain("Your seats are held");
+  });
+
+  it("氏名・メールアドレスは、この画面に出さない", () => {
+    const html = panel("ja", draft(), NOW);
+    expect(html).not.toContain("Sample Guest");
+    expect(html).not.toContain("guest@example.test");
   });
 });

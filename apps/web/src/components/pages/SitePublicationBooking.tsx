@@ -14,19 +14,27 @@ import { embedParentOrigin, leaveFrameTo, postEmbedTop, useEmbedFrame } from "@/
 import { BookingCalendar } from "@/components/BookingCalendar";
 import { expectedSiteBookingTotalYen } from "@/lib/experience/site-booking-rules";
 import { answersForCheckout } from "@/lib/experience/site-booking-answers";
-import type { SitePublicExperience, SitePublicOffer } from "@/lib/experience/site-publications";
+import { attemptFor, bookingHeldUntil, bookingStillHeld, clearBookingDraft, heldUntilLabel, readBookingDraft, tabStorage, writeBookingDraft, type BookingDraft } from "@/lib/experience/booking-draft";
+import { checkoutProblem, type CheckoutFailure } from "@/lib/experience/booking-failure";
+import {
+  BOOKING_INPUT_LIMITS, bookingFieldElementId, charactersLeftNote, fieldMessageForCheckoutError, fieldOfCheckoutError, partyRuleNote, questionLimit, validateBookingInput,
+  type BookingFieldId, type BookingFieldProblem, type BookingInputState,
+} from "@/lib/experience/booking-input-limits";
+import { carryAnswers, diffSaleTerms, readSaleTerms, type TermsChange } from "@/lib/experience/booking-terms-reread";
+import type { SitePublicExperience, SitePublicOffer, SitePublicSaleTerms } from "@/lib/experience/site-publications";
 import { BOOKING_TERMS_VERSION, bookingTermsPath } from "@/lib/sales-terms";
 import { siteProviderDisplayName, siteSellerDisplayName, siteSellerInformationHref } from "@/lib/experience/site-seller-information";
 import { buttonClass } from "@/components/ui";
 
 type QuestionAnswers = Record<string, string | string[]>;
 const FIELD_LABEL = "grid min-w-0 grid-cols-1 gap-2 text-action-sm";
-const FIELD_INPUT = "min-h-12 w-full min-w-0 rounded-xl border border-line-strong px-3 text-action";
+const FIELD_INPUT = "min-h-12 w-full min-w-0 scroll-mt-28 rounded-xl border border-line-strong px-3 text-action";
 const FIELD_SELECT = `${FIELD_INPUT} truncate`;
-const FIELD_TEXTAREA = "min-h-24 w-full min-w-0 rounded-xl border border-line-strong p-3 text-body";
+const FIELD_TEXTAREA = "min-h-24 w-full min-w-0 scroll-mt-28 rounded-xl border border-line-strong p-3 text-body";
 const FORM_FRAME = "rounded-[var(--radius-card)] border border-line bg-white p-5 sm:p-7";
 const PRIMARY_BUTTON = "min-h-12 rounded-full bg-ink px-6 text-white disabled:cursor-not-allowed disabled:opacity-45 text-body";
 const UNAVAILABLE = "rounded-2xl bg-sand p-5 text-muted";
+const INVALID = "border-red-700";
 
 /** What the checkout route reads beside NIHO's request: the sales plan revision, and the widget's sales channel (#638). */
 type EmbedChannelFields = { salesPlanRevision?: number; salesChannel?: "embed"; embedOrigin?: string };
@@ -36,17 +44,31 @@ type EmbedStep = 1 | 2 | 3;
 type EmbedOutcome = { readonly kind: "pay"; readonly checkoutUrl: string } | { readonly kind: "done"; readonly type: BookingReturnType | null; readonly free: boolean };
 export type SiteBookingSelection = { readonly date: string; readonly offerId: string; readonly adults: number; readonly children: number };
 
+/** The request without its key: the exact bytes that are sent again when the guest comes back to pay. */
+type CheckoutBody = Omit<ExperienceCheckoutRequest, "clientRequestKey"> & EmbedChannelFields;
+/** The one request in flight (or last sent) of this page: its key, what it said, and when it first went out (the hold is counted from there). */
+type Attempt = { signature: string; key: string; sentAt: number };
+
 const NO_OFFERS: readonly SitePublicOffer[] = [];
+
+/** The clock, read when something happens (a request goes out, an answer comes back), never while the page is drawn. */
+const nowMs = (): number => Date.now();
 
 /**
  * The booking form. `layout="page"` is the public booking page: one screen, and checkout opens on its own after the request.
  * `layout="embed"` is the widget another site frames (/embed, docs/embed.md): the same fields in three steps; payment opens
  * in the top window only from a button the traveler presses, and a booking that needs no payment ends inside the frame.
+ *
+ * Coming back from Stripe without paying (#884): the form and its request key are kept in this tab's sessionStorage until the
+ * seats are let go (booking-draft.ts), so "back to payment" sends the same request and gets the same Session: no second hold.
  */
-export function SitePublicationBooking({ item, siteOrigin, consentVersion: defaultConsentVersion, bookingsEnabled, locale = "en", attributionEnabled = false, layout = "page", preview = false, defaultAttribution, initialSelection = null }: { item: SitePublicExperience; siteOrigin: string; consentVersion: string; bookingsEnabled: boolean; locale?: "en" | "ja"; attributionEnabled?: boolean; layout?: "page" | "embed"; preview?: boolean; defaultAttribution?: BookingAttribution; initialSelection?: SiteBookingSelection | null }) {
-  const consentVersion = item.saleTerms?.consentVersion ?? defaultConsentVersion;
+export function SitePublicationBooking({ item, siteOrigin, consentVersion: defaultConsentVersion, bookingsEnabled, locale = "en", attributionEnabled = false, layout = "page", preview = false, defaultAttribution, initialSelection = null, checkoutCancelled = false }: { item: SitePublicExperience; siteOrigin: string; consentVersion: string; bookingsEnabled: boolean; locale?: "en" | "ja"; attributionEnabled?: boolean; layout?: "page" | "embed"; preview?: boolean; defaultAttribution?: BookingAttribution; initialSelection?: SiteBookingSelection | null; checkoutCancelled?: boolean }) {
   const embed = layout === "embed";
-  const { publication, saleTerms } = item;
+  const { publication } = item;
+  // The terms read again after the price, the questions or the agreement changed stand in for the page's own (#884).
+  const [termsOverride, setTermsOverride] = useState<SitePublicSaleTerms | null>(null);
+  const saleTerms = termsOverride ?? item.saleTerms;
+  const consentVersion = saleTerms?.consentVersion ?? defaultConsentVersion;
   const ja = locale === "ja";
   const sellerInformationUrl = siteSellerInformationHref(item, locale);
   const sellerInformationName = siteSellerDisplayName(item, locale);
@@ -78,13 +100,29 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
   const [answers, setAnswers] = useState<QuestionAnswers>({});
   const [agreed, setAgreed] = useState(false);
   const [problem, setProblem] = useState("");
+  /** What the alert offers besides its words: read the terms again (when that read failed). */
+  const [problemAction, setProblemAction] = useState<"terms" | null>(null);
+  /** The words under the controls that need fixing (a missing answer, a name too long, what the server refused). */
+  const [fieldProblems, setFieldProblems] = useState<Partial<Record<string, string>>>({});
+  /** What changed in the terms the guest was shown (#884): only the changes, and which answers have to be given again. */
+  const [termsChanges, setTermsChanges] = useState<{ readonly changes: readonly TermsChange[]; readonly answersReset: readonly string[] } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const attempt = useRef<{ signature: string; key: string } | null>(null);
+  const attempt = useRef<Attempt | null>(null);
+  /** This tab's saved booking from before this page loaded: the way back to payment. */
+  const [resume, setResume] = useState<BookingDraft | null>(null);
+  const [resumeNow, setResumeNow] = useState(0);
+  const [cancelledNote, setCancelledNote] = useState(false);
+  /** When the seats the guest chose to leave are let go: HOLD_LIMIT tells them. */
+  const [releasedHoldUntil, setReleasedHoldUntil] = useState<number | null>(null);
   const [step, setStep] = useState<EmbedStep>(1);
   const [outcome, setOutcome] = useState<EmbedOutcome | null>(null);
   const embedRoot = useRef<HTMLDivElement>(null);
   const shownStep = useRef<EmbedStep>(1);
+  const chosen = useRef({ date: "", offerId: "" });
+  /** The link's date and party (`?date=&adults=`) are applied once: a read after the terms changed must not put them back. */
+  const initialApplied = useRef(false);
   const dateHeadingId = useId();
+  const idPrefix = `book${useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   useEmbedFrame(embedRoot, embed);
   const offer = offers.find((candidate) => candidate.id === offerId);
   const approval = offer?.acceptanceMode === "APPROVAL";
@@ -93,20 +131,19 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
   const total = offer && selectedPartyFitsSeats ? expectedSiteBookingTotalYen(offer, adults, children) : null;
   // 無料（0円）の予約は決済に進まず、そのまま確定する。支払い前提の文言を出さない（#59）。
   const free = !approval && total === 0;
+  const mode = approval ? "approval" : free ? "free" : "pay";
   const submitLabel = approval
     ? (submitting ? (ja ? "リクエストを送信中…" : "Sending your request…") : (ja ? "予約をリクエストする" : "Send booking request"))
     : free
       ? (submitting ? (ja ? "予約を確定しています…" : "Confirming your booking…") : (ja ? "無料で予約する" : "Book for free"))
       : (submitting ? (ja ? "決済を開いています…" : "Opening secure checkout…") : (ja ? "安全な決済へ進む" : "Continue to secure checkout"));
-  const connectionError = approval
-    ? (ja ? "リクエストを送信できませんでした。再度お試しください。" : "We couldn’t send your request. Please try again.")
-    : free
-      ? (ja ? "予約を確定できませんでした。再度お試しください。" : "We couldn't confirm your booking. You can retry this request safely.")
-      : (ja ? "決済に接続できませんでした。再度お試しください。" : "We couldn't reach checkout. You can retry this request safely.");
-  const validAnswers = offer?.bookingQuestions.every((question) => {
-    const answer = answers[question.id];
-    return !question.required || (Array.isArray(answer) ? answer.length > 0 : typeof answer === "string" && answer.trim().length > 0);
-  }) ?? false;
+  const maxParty = Math.min(offer?.maxPartySize ?? 1, selectedOccurrence?.seatsLeft ?? offer?.maxPartySize ?? 1);
+  const fieldId = (field: BookingFieldId) => bookingFieldElementId(idPrefix, field);
+  const inputState = (): BookingInputState => ({
+    dateChosen: Boolean(selectedOccurrence?.bookable), adults, children, minParty: offer?.minimumParticipants ?? 1, maxParty,
+    hasChildPrice: Boolean(offer?.pricing.child), childNeedsAdult: Boolean(offer?.pricing.child?.adultRequired),
+    name, email, note, answers, questions: offer?.bookingQuestions ?? [], agreed,
+  });
 
   // A new step starts at the frame's top: ask the parent page to scroll there (nothing else is sent).
   useEffect(() => {
@@ -117,6 +154,8 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     postEmbedTop();
   }, [embed, step]);
 
+  useEffect(() => { chosen.current = { date, offerId }; });
+
   const sold = offers.length > 0;
   useEffect(() => {
     if (!sold) return;
@@ -126,7 +165,9 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       if (!result.ok) { setAvailability({ state: "failed", occurrences: [] }); setDate(""); setValidatedInitialSelection(false); return; }
       const freshOccurrences = result.data.occurrences.filter((occurrence) => offers.some((item) => item.id === occurrence.offerId));
       setAvailability({ state: "ready", occurrences: freshOccurrences });
-      const incoming = availabilityRead === 0 && initialSelection && freshOccurrences.find((occurrence) => occurrence.offerId === initialSelection.offerId && occurrence.date === initialSelection.date && occurrence.bookable);
+      const firstRead = !initialApplied.current;
+      initialApplied.current = true;
+      const incoming = availabilityRead === 0 && firstRead && initialSelection && freshOccurrences.find((occurrence) => occurrence.offerId === initialSelection.offerId && occurrence.date === initialSelection.date && occurrence.bookable);
       const incomingOffer = incoming ? offers.find((item) => item.id === incoming.offerId) : undefined;
       const incomingPartyFitsSeats = incoming && initialSelection && initialSelection.adults + initialSelection.children <= incoming.seatsLeft;
       if (incoming && incomingOffer && initialSelection && incomingPartyFitsSeats && expectedSiteBookingTotalYen(incomingOffer, initialSelection.adults, initialSelection.children) !== null) {
@@ -136,12 +177,59 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
         setChildren(initialSelection.children);
         setValidatedInitialSelection(true);
       } else {
-        setDate("");
+        // What the guest chose stays while that date is still open (a read after the terms changed must not lose it).
+        const keep = chosen.current.date !== "" && freshOccurrences.some((occurrence) => occurrence.offerId === chosen.current.offerId && occurrence.date === chosen.current.date && occurrence.bookable);
+        if (!keep) setDate("");
         setValidatedInitialSelection(false);
       }
     }).catch(() => { if (active) { setAvailability({ state: "failed", occurrences: [] }); setDate(""); setValidatedInitialSelection(false); } });
     return () => { active = false; };
   }, [api, publication.slug, sold, availabilityRead, initialSelection, offers]);
+
+  // After arriving (#884): this tab's saved booking, if there is one, is the way back to payment. Read once, in the browser only.
+  useEffect(() => {
+    const saved = readBookingDraft(tabStorage(), publication.slug);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only in the browser: it is read once after hydration
+    if (saved) { attempt.current = { signature: JSON.stringify(saved.request), key: saved.key, sentAt: saved.savedAt }; setResume(saved); setResumeNow(nowMs()); }
+    if (checkoutCancelled) {
+      setCancelledNote(true);
+      // The note is for this arrival only: a reload or a link to this page does not repeat it.
+      try { const url = new URL(window.location.href); url.searchParams.delete("checkout"); window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`); } catch { /* the address stays as it is */ }
+    }
+  }, [publication.slug, checkoutCancelled]);
+
+  // The held seats run out while the guest is looking at this page: the panel says so at that moment.
+  useEffect(() => {
+    if (!resume || resume.stage !== "pay") return;
+    const wait = bookingHeldUntil(resume) - nowMs();
+    if (wait <= 0) return;
+    const timer = setTimeout(() => setResumeNow(nowMs()), wait + 50);
+    return () => clearTimeout(timer);
+  }, [resume]);
+
+  function focusField(field: BookingFieldId) {
+    requestAnimationFrame(() => document.getElementById(fieldId(field))?.focus());
+  }
+
+  /** The words under each control that needs fixing, and the focus on the first of them. In the widget, on the step that has it. */
+  function showProblems(found: readonly BookingFieldProblem[]) {
+    if (found.length === 0) return;
+    setFieldProblems(Object.fromEntries(found.map((entry) => [entry.field, entry.message])));
+    setProblem("");
+    setProblemAction(null);
+    const first = found[0]!.field;
+    if (embed) setStep(first === "date" || first === "party" ? 1 : 2);
+    focusField(first);
+  }
+
+  function clearFieldProblem(field: BookingFieldId) {
+    setFieldProblems((current) => {
+      if (!(field in current)) return current;
+      const rest = { ...current };
+      delete rest[field];
+      return rest;
+    });
+  }
 
   /** A day of the calendar, or one of its start times: the date and the offer held then. */
   function chooseOccurrence(occurrence: Occurrence) {
@@ -150,25 +238,70 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     setDate(occurrence.date);
     setOfferId(next.id);
     setValidatedInitialSelection(false);
+    clearFieldProblem("date");
     if (!next.pricing.child) setChildren(0);
+    // A date that needs more guests than the party has: the party is brought up to the minimum, so the form is not refused for it.
+    if (adults + (next.pricing.child ? children : 0) < next.minimumParticipants) setAdults(Math.max(1, next.minimumParticipants - (next.pricing.child ? children : 0)));
     // The questions belong to the experience: answers stay when the date changes, unless that offer asks something else.
     if (next.bookingQuestionsFingerprint !== offer?.bookingQuestionsFingerprint) setAnswers({});
   }
 
   function updateAnswer(questionId: string, value: string | string[]) {
     setAnswers((current) => ({ ...current, [questionId]: value }));
+    clearFieldProblem(`question:${questionId}`);
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!api || !offer || !selectedOccurrence?.bookable || total === null || !agreed || !validAnswers || submitting) return;
-    if (embed && (step !== 2 || preview)) return;
+  function changeParty(kind: "adults" | "children", value: number) {
+    if (kind === "adults") setAdults(value); else setChildren(value);
+    clearFieldProblem("party");
+  }
+
+  function reloadDates() {
+    setAvailability({ state: "loading", occurrences: [] });
+    setAvailabilityRead((count) => count + 1);
+  }
+
+  /** The booking form again from what this tab kept (a hold the guest left, or a request that did not finish): the date is chosen again. */
+  function restoreForm(saved: BookingDraft) {
+    setName(saved.form.name);
+    setEmail(saved.form.email);
+    setNote(saved.form.note);
+    setAnswers(Object.fromEntries(Object.entries(saved.form.answers).map(([id, value]) => [id, typeof value === "string" ? value : [...value]])));
+    setAdults(saved.summary.adults);
+    setChildren(saved.summary.children);
+    setOfferId(saved.summary.offerId);
+    setDate("");
+  }
+
+  function startOver() {
+    if (!resume) return;
+    const heldUntil = bookingHeldUntil(resume);
+    setReleasedHoldUntil(resume.stage === "pay" && heldUntil > nowMs() ? heldUntil : null);
+    clearBookingDraft(tabStorage(), publication.slug);
+    attempt.current = null;
+    restoreForm(resume);
+    setResume(null);
     setProblem("");
+    setProblemAction(null);
+    // What the calendar shows may be from before the seats were held: read it again.
+    reloadDates();
+  }
+
+  async function submit(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (!api || submitting) return;
+    if (embed && (step !== 2 || preview)) return;
+    const found = validateBookingInput(inputState(), locale);
+    if (found.length > 0) { showProblems(found); return; }
+    if (!offer || !selectedOccurrence?.bookable || total === null) return;
+    setProblem("");
+    setProblemAction(null);
+    setFieldProblems({});
     const answersBody = answersForCheckout(offer.bookingQuestions, answers);
     // 販売経路 (#638): the widget says it is embedded, with the framing page's origin when the browser tells it (never a path).
     // Under Do Not Track the origin is not sent, as the utm_* marks; the channel still is.
     const parentOrigin = embed && !doNotTrackEnabled(navigator.doNotTrack) ? embedParentOrigin() : null;
-    const bodyWithoutKey: Omit<ExperienceCheckoutRequest, "clientRequestKey"> & EmbedChannelFields = {
+    const body: CheckoutBody = {
       offerId: offer.id,
       occurrenceDate: date,
       adultCount: adults,
@@ -186,53 +319,124 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       ...(attributionEnabled ? attributionForCheckout(defaultAttribution) : {}),
       ...(embed ? { salesChannel: "embed" as const, ...(parentOrigin === null ? {} : { embedOrigin: parentOrigin }) } : {}),
     };
-    const signature = JSON.stringify(bodyWithoutKey);
-    if (attempt.current?.signature !== signature) attempt.current = { signature, key: createClientRequestKey() };
-    const body: ExperienceCheckoutRequest & EmbedChannelFields = { ...bodyWithoutKey, clientRequestKey: attempt.current.key };
+    // The same request keeps its key, a changed one gets a new key (the server refuses a key used with other content).
+    const signature = JSON.stringify(body);
+    const previous = attempt.current;
+    const next = attemptFor(previous, signature, createClientRequestKey);
+    const sentAt = next === previous && previous ? previous.sentAt : nowMs();
+    attempt.current = { ...next, sentAt };
+    // Kept before it goes out: a reload or a lost connection now finds the key again instead of making a second hold.
+    const saved: BookingDraft = {
+      v: 1, slug: publication.slug, stage: "pending", key: next.key, request: body, savedAt: sentAt,
+      form: { name, email, note, answers },
+      summary: { date, startAt: selectedOccurrence.startAt, offerId: offer.id, adults, children, totalYen: total },
+    };
+    writeBookingDraft(tabStorage(), saved);
+    await sendCheckout(body, next.key, saved, false);
+  }
+
+  /** Back to payment: the request this tab kept, byte for byte, with its key: the same booking and the same Session. */
+  async function payAgain() {
+    if (!resume || submitting) return;
+    setProblem("");
+    setProblemAction(null);
+    await sendCheckout(resume.request as CheckoutBody, resume.key, resume, true);
+  }
+
+  async function sendCheckout(body: CheckoutBody, key: string, saved: BookingDraft, resuming: boolean) {
+    if (!api) return;
     setSubmitting(true);
     try {
-      const result = await api.startCheckout(publication.slug, body);
-      if (result.ok) {
-        if (embed) { showEmbedOutcome(result.checkoutUrl); return; }
-        window.location.assign(result.checkoutUrl);
-        return;
-      }
+      const result = await api.startCheckout(publication.slug, { ...body, clientRequestKey: key } as ExperienceCheckoutRequest & EmbedChannelFields);
+      if (result.ok) { goToCheckout(result.checkoutUrl, saved); return; }
       if (result.kind === "rejected") {
-        const code = result.error.code;
-        if (code === "PRICE_CHANGED" || code === "QUESTIONS_CHANGED" || code === "CONSENT_OUTDATED") {
-          setProblem(ja ? "予約条件が変更されました。ページを再読み込みして料金と空き状況をご確認ください。" : "The booking details changed. Reload this page to review the latest terms and availability.");
-          return;
-        }
-        if (code === "FULL" || code === "OCCURRENCE_INVALID" || code === "UNAVAILABLE") {
-          setProblem(ja ? "この日時は予約できなくなりました。別の日時を選んでください。" : "That date is no longer available. Choose another date.");
-          setDate("");
-          // What the calendar shows is from before: read it again, so the start that just filled up is not chosen again.
-          setAvailability({ state: "loading", occurrences: [] });
-          setAvailabilityRead((count) => count + 1);
-          if (embed) setStep(1);
-          return;
-        }
-        if (code === "RATE_LIMITED") setProblem(ja ? "操作が多すぎます。少し待ってから再度お試しください。" : "Too many attempts. Please wait a moment and try again.");
-        else setProblem(approval ? connectionError : free ? (ja ? "予約を確定できませんでした。入力内容を確認して再度お試しください。" : "We couldn't confirm your booking. Check the details and try again.") : ja ? "決済を開始できませんでした。入力内容を確認して再度お試しください。" : "We couldn't start checkout. Check the details and try again.");
+        const { error } = result;
+        failed({ kind: "rejected", code: error.code, retryAfterSeconds: result.retryAfterSeconds, seatsLeft: error.seatsLeft, currentTotalYen: error.currentTotalYen, occurrenceReason: error.occurrenceReason }, error, saved, resuming);
       } else {
-        setProblem(connectionError);
+        failed(result.kind === "not_found" ? { kind: "not_found" } : result.kind === "network_error" ? { kind: "network_error" } : { kind: "unexpected_response" }, null, saved, resuming);
       }
     } catch {
-      setProblem(connectionError);
+      failed({ kind: "network_error" }, null, saved, resuming);
     } finally {
       setSubmitting(false);
     }
   }
 
-  /** Where checkout answered decides the last step: Stripe is paid in the top window, this site's return page ends here. */
-  function showEmbedOutcome(checkoutUrl: string) {
+  /** Where checkout answered decides what is kept: Stripe's page keeps the booking for the way back, this site's own page ends it. */
+  function goToCheckout(checkoutUrl: string, saved: BookingDraft) {
     let target: URL;
-    try { target = new URL(checkoutUrl, siteOrigin); } catch { setProblem(connectionError); return; }
+    try { target = new URL(checkoutUrl, siteOrigin); } catch { failed({ kind: "unexpected_response" }, null, saved, false); return; }
+    const paying = target.origin !== siteOrigin;
+    if (paying) writeBookingDraft(tabStorage(), { ...saved, stage: "pay" });
+    else clearBookingDraft(tabStorage(), publication.slug);
+    if (embed) { showEmbedOutcome(target); return; }
+    window.location.assign(checkoutUrl);
+  }
+
+  /** What went wrong, in words (booking-failure.ts), and what happens to the form: it is never emptied. */
+  function failed(failure: CheckoutFailure, error: { code: string; field?: string | null; questionId?: string | null } | null, saved: BookingDraft, resuming: boolean) {
+    const held = bookingHeldUntil(saved);
+    const words = checkoutProblem(failure, { locale, mode, now: nowMs(), resuming, ownHoldUntil: resuming && held > nowMs() ? held : releasedHoldUntil });
+    const questions = offer?.bookingQuestions ?? [];
+    const field = error ? fieldOfCheckoutError(error, questions.map((question) => question.id)) : null;
+    if (words.forgetSaved) { clearBookingDraft(tabStorage(), publication.slug); if (words.next !== "keep") attempt.current = null; }
+    if (resuming && words.forgetSaved) { restoreForm(saved); setResume(null); }
+    if (words.next === "field" && field) {
+      const question = field.startsWith("question:") ? questions.find((candidate) => `question:${candidate.id}` === field) : undefined;
+      setFieldProblems({ [field]: fieldMessageForCheckoutError(field, locale, question ? questionLimit(question.inputType) : undefined) });
+      setProblem(words.text);
+      if (embed) setStep(field === "date" || field === "party" ? 1 : 2);
+      focusField(field);
+      return;
+    }
+    setProblem(words.text);
+    if (words.next === "reread-dates") {
+      reloadDates();
+      if (embed) setStep(1);
+    } else if (words.next === "reread-terms") {
+      void rereadTerms();
+    } else if (words.next === "start-over") {
+      attempt.current = null;
+    }
+  }
+
+  /** The price, the questions or the terms changed: read them again here, say what changed, keep what was typed (the agreement is given again). */
+  async function rereadTerms() {
+    const before = saleTerms;
+    const fresh = await readSaleTerms(siteOrigin, publication.slug);
+    if (!fresh || !before) {
+      setProblem(ja ? "最新の料金と条件を読み込めませんでした。お支払いは発生していません。もう一度読み込んでください。" : "We couldn’t load the latest price and terms. You haven’t been charged. Please try again.");
+      setProblemAction("terms");
+      return;
+    }
+    const changes = diffSaleTerms(before, fresh, offerId, locale, defaultConsentVersion);
+    setTermsOverride(fresh);
+    setProblemAction(null);
+    setAgreed(false);
+    const nextOffer = fresh.offers.find((candidate) => candidate.id === offerId);
+    if (nextOffer) {
+      const carried = carryAnswers(answers, nextOffer.bookingQuestions);
+      setAnswers(carried.answers);
+      setTermsChanges({ changes, answersReset: carried.reset.flatMap((id) => nextOffer.bookingQuestions.filter((question) => question.id === id).map((question) => question.prompt)) });
+    } else {
+      setOfferId(fresh.offers[0]?.id ?? "");
+      setDate("");
+      setTermsChanges({ changes, answersReset: [] });
+      reloadDates();
+    }
+    // The terms in view are new: what was sent before no longer matches, so the next request is a new one.
+    attempt.current = null;
+    setProblem(ja ? "料金や条件が変わりました。変わった内容を確かめて、もう一度同意してください。入力した内容は残してあります。" : "The price or terms changed. Check what changed and agree again. What you entered is still here.");
+  }
+
+  /** Where checkout answered decides the last step: Stripe is paid in the top window, this site's return page ends here. */
+  function showEmbedOutcome(target: URL) {
     if (target.origin !== siteOrigin) {
       setOutcome({ kind: "pay", checkoutUrl: target.href });
     } else {
       setOutcome({ kind: "done", type: readReturnType(target.searchParams.get("type")), free: target.searchParams.get("payment") === "free" });
     }
+    setResume(null);
     setStep(3);
   }
 
@@ -242,8 +446,12 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
   }
 
   function continueToDetails() {
-    if (preview || !selectedOccurrence?.bookable || total === null) return;
+    if (preview) return;
+    const found = validateBookingInput(inputState(), locale).filter((entry) => entry.field === "date" || entry.field === "party");
+    if (found.length > 0) { showProblems(found); return; }
     setProblem("");
+    setProblemAction(null);
+    setFieldProblems({});
     setStep(2);
   }
 
@@ -259,7 +467,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
   // Several offers are the same experience at other times: the calendar holds all their dates, and what differs between
   // them (start time, length, price) is said for the chosen date. Before a date, only what every offer shares is said.
   const oneOffer = offers.length === 1;
-  const chosen = oneOffer || Boolean(selectedOccurrence);
+  const dateChosen = oneOffer || Boolean(selectedOccurrence);
   const onePrice = offers.every((item) => item.pricing.adultPriceYen === firstOffer.pricing.adultPriceYen);
   // "From": the lowest price a traveler can book now, not one of an offer without an open date.
   const open = new Set(occurrences.filter((occurrence) => occurrence.bookable).map((occurrence) => occurrence.offerId));
@@ -268,49 +476,94 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
   const shownOffer = offer ?? firstOffer;
   const scheduleLine = oneOffer
     ? `${scheduleDescription(shownOffer, locale)} · ${formatDurationLabel(shownOffer.durationMinutes, locale)}`
-    : chosen || offers.every((item) => item.durationMinutes === firstOffer.durationMinutes)
+    : dateChosen || offers.every((item) => item.durationMinutes === firstOffer.durationMinutes)
       ? `${ja ? "所要時間：" : "Duration: "}${formatDurationLabel(shownOffer.durationMinutes, locale)}`
       : null;
+
+  const problemOf = (field: BookingFieldId) => fieldProblems[field];
+  const errorId = (field: BookingFieldId) => `${fieldId(field)}-error`;
+  const countId = (field: BookingFieldId) => `${fieldId(field)}-count`;
+  const fieldError = (field: BookingFieldId) => problemOf(field) ? <p id={errorId(field)} className="text-red-700 text-meta">{problemOf(field)}</p> : null;
+  /** The ids of the words that go with a control: its refusal and its count. */
+  const describedBy = (field: BookingFieldId, length?: number, max?: number) => [problemOf(field) ? errorId(field) : null, length !== undefined && max !== undefined && charactersLeftNote(length, max, locale) ? countId(field) : null].filter(Boolean).join(" ") || undefined;
+  const counter = (field: BookingFieldId, length: number, max: number) => {
+    const text = charactersLeftNote(length, max, locale);
+    return text ? <p id={countId(field)} aria-live="polite" className="text-muted text-meta">{text}</p> : null;
+  };
+
   const offerAndSchedule = <>
       <div className="wrap-anywhere text-meta">
-        <p className="text-body">{chosen || onePrice ? pricePerAdult(shownOffer) : ja ? `${lowestPrice}〜 / 大人1名` : `From ${lowestPrice} per adult`}</p>
-        {chosen && shownOffer.name !== publication.publicTitle ? <p className="mt-1 text-muted">{shownOffer.name}</p> : null}
+        <p className="text-body">{dateChosen || onePrice ? pricePerAdult(shownOffer) : ja ? `${lowestPrice}〜 / 大人1名` : `From ${lowestPrice} per adult`}</p>
+        {dateChosen && shownOffer.name !== publication.publicTitle ? <p className="mt-1 text-muted">{shownOffer.name}</p> : null}
       </div>
       {scheduleLine ? <p className="-mt-3 text-muted text-meta">{scheduleLine}</p> : null}
         {offer ? <p className={`${scheduleLine ? "-mt-4" : "-mt-3"} text-meta text-muted`}>{cancellationLine}</p> : null}
   </>;
   const dateField = <>
-      <div role="group" aria-labelledby={dateHeadingId} className={FIELD_LABEL}>
+      <div role="group" aria-labelledby={dateHeadingId} aria-describedby={describedBy("date")} id={fieldId("date")} tabIndex={-1} className={`${FIELD_LABEL} scroll-mt-28 focus:outline-none`}>
         <p id={dateHeadingId}>{ja ? "日にち" : "Date"}</p>
         <BookingCalendar occurrences={occurrences} value={date} offerId={offerId} onChange={chooseOccurrence} locale={locale} loading={loading} failed={loadError}
           noteOf={onePrice ? undefined : (occurrence) => { const held = offers.find((item) => item.id === occurrence.offerId); return held ? pricePerAdult(held) : null; }} />
+        {fieldError("date")}
       </div>
-      {loadError ? <p role="alert" className="text-red-700 text-meta">{ja ? "空き状況を確認できませんでした。ページを再読み込みしてください。" : "Dates couldn’t be checked. Retry the page or contact us before paying."}</p> : null}
+      {loadError ? <div role="alert" className="grid gap-2 rounded-xl bg-red-50 p-3 text-red-800 text-meta">
+        <p>{ja ? "空き状況を読み込めませんでした。お支払いは発生していません。" : "We couldn’t load the available dates. You haven’t been charged."}</p>
+        <p className="flex flex-wrap gap-x-4 gap-y-1">
+          <button type="button" onClick={reloadDates} className="min-h-11 underline underline-offset-4 text-action-sm">{ja ? "もう一度読み込む" : "Try again"}</button>
+          <a href={`${siteOrigin}${ja ? "/ja/help" : "/help"}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4 text-action-sm">{ja ? "NIHOに問い合わせ" : "Contact NIHO"}</a>
+        </p>
+      </div> : null}
   </>;
-  const guestCounts = <div className="grid grid-cols-2 gap-4">
-        <label className={FIELD_LABEL}>{ja ? "大人の人数" : "Adults"}
-          <input type="number" min={0} max={Math.min(offer?.maxPartySize ?? 1, selectedOccurrence?.seatsLeft ?? offer?.maxPartySize ?? 1)} value={adults} onChange={(event) => setAdults(Number(event.target.value))} className={FIELD_INPUT} />
-        </label>
-        {offer?.pricing.child ? <label className={FIELD_LABEL}>{ja ? "子どもの人数" : "Children"} ({offer.pricing.child.minAge}–{offer.pricing.child.maxAge}{ja ? "歳" : ""})
-          <input type="number" min={0} max={Math.min(offer.maxPartySize, selectedOccurrence?.seatsLeft ?? offer.maxPartySize)} value={children} onChange={(event) => setChildren(Number(event.target.value))} className={FIELD_INPUT} />
-        </label> : null}
+  const child = offer?.pricing.child ?? null;
+  // The rule of the party is always said under the counts, so a button that refuses is not the first the guest hears of it (#884).
+  const partyDescribedBy = `${fieldId("party")}-rule${problemOf("party") ? ` ${errorId("party")}` : ""}`;
+  const guestCounts = <div className="grid gap-2">
+        <div className="grid grid-cols-2 gap-4">
+          <div className={FIELD_LABEL}>
+            <label htmlFor={fieldId("party")}>{ja ? "大人の人数" : "Adults"}</label>
+            <input id={fieldId("party")} type="number" inputMode="numeric" min={0} max={maxParty} value={adults} aria-invalid={Boolean(problemOf("party")) || undefined} aria-describedby={partyDescribedBy}
+              onChange={(event) => changeParty("adults", Number(event.target.value))} className={`${FIELD_INPUT} ${problemOf("party") ? INVALID : ""}`} />
+          </div>
+          {child ? <div className={FIELD_LABEL}>
+            <label htmlFor={`${fieldId("party")}-children`}>{ja ? "子どもの人数" : "Children"} ({child.minAge}–{child.maxAge}{ja ? "歳" : ""})</label>
+            <input id={`${fieldId("party")}-children`} type="number" inputMode="numeric" min={0} max={maxParty} value={children} aria-invalid={Boolean(problemOf("party")) || undefined} aria-describedby={partyDescribedBy}
+              onChange={(event) => changeParty("children", Number(event.target.value))} className={`${FIELD_INPUT} ${problemOf("party") ? INVALID : ""}`} />
+          </div> : null}
+        </div>
+        <p id={`${fieldId("party")}-rule`} className="text-muted text-meta">{partyRuleNote(offer?.minimumParticipants ?? 1, maxParty, Boolean(child), Boolean(child?.adultRequired), locale)}</p>
+        {fieldError("party")}
       </div>;
-  const questions = offer?.bookingQuestions.map((question) => <QuestionField key={question.id} question={question} value={answers[question.id]} onChange={(value) => updateAnswer(question.id, value)} locale={locale} />);
+  const questions = offer?.bookingQuestions.map((question) => <QuestionField key={question.id} question={question} value={answers[question.id]} onChange={(value) => updateAnswer(question.id, value)} locale={locale}
+    id={fieldId(`question:${question.id}`)} error={problemOf(`question:${question.id}`)} errorId={errorId(`question:${question.id}`)} countId={countId(`question:${question.id}`)} />);
   const contactFields = <>
-      <label className={FIELD_LABEL}>{ja ? "お名前" : "Full name"}
-        <input required autoComplete="name" maxLength={200} value={name} onChange={(event) => setName(event.target.value)} className={FIELD_INPUT} />
-      </label>
-      <label className={FIELD_LABEL}>{ja ? "メールアドレス" : "Email"}
-        <input type="email" required autoComplete="email" maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} className={FIELD_INPUT} />
-      </label>
-      <label className={FIELD_LABEL}>{ja ? "ホストに伝えておきたいこと" : "Note for your host"} <span className="text-muted text-body">{ja ? "（任意）" : "Optional"}</span>
-        <textarea maxLength={2000} value={note} onChange={(event) => setNote(event.target.value)} className={FIELD_TEXTAREA} />
-      </label>
+      <div className={FIELD_LABEL}>
+        <label htmlFor={fieldId("name")}>{ja ? "お名前" : "Full name"}</label>
+        <input id={fieldId("name")} autoComplete="name" maxLength={BOOKING_INPUT_LIMITS.guestName} value={name} aria-invalid={Boolean(problemOf("name")) || undefined} aria-describedby={describedBy("name", name.length, BOOKING_INPUT_LIMITS.guestName)}
+          onChange={(event) => { setName(event.target.value); clearFieldProblem("name"); }} className={`${FIELD_INPUT} ${problemOf("name") ? INVALID : ""}`} />
+        {counter("name", name.length, BOOKING_INPUT_LIMITS.guestName)}{fieldError("name")}
+      </div>
+      <div className={FIELD_LABEL}>
+        <label htmlFor={fieldId("email")}>{ja ? "メールアドレス" : "Email"}</label>
+        <input id={fieldId("email")} type="email" autoComplete="email" maxLength={BOOKING_INPUT_LIMITS.guestEmail} value={email} aria-invalid={Boolean(problemOf("email")) || undefined} aria-describedby={describedBy("email", email.length, BOOKING_INPUT_LIMITS.guestEmail)}
+          onChange={(event) => { setEmail(event.target.value); clearFieldProblem("email"); }} className={`${FIELD_INPUT} ${problemOf("email") ? INVALID : ""}`} />
+        {counter("email", email.length, BOOKING_INPUT_LIMITS.guestEmail)}{fieldError("email")}
+      </div>
+      <div className={FIELD_LABEL}>
+        <label htmlFor={fieldId("note")}>{ja ? "ホストに伝えておきたいこと" : "Note for your host"} <span className="text-muted text-body">{ja ? "（任意）" : "Optional"}</span></label>
+        <textarea id={fieldId("note")} maxLength={BOOKING_INPUT_LIMITS.note} value={note} aria-invalid={Boolean(problemOf("note")) || undefined} aria-describedby={describedBy("note", note.length, BOOKING_INPUT_LIMITS.note)}
+          onChange={(event) => { setNote(event.target.value); clearFieldProblem("note"); }} className={`${FIELD_TEXTAREA} ${problemOf("note") ? INVALID : ""}`} />
+        {counter("note", note.length, BOOKING_INPUT_LIMITS.note)}{fieldError("note")}
+      </div>
   </>;
   const totalBox = <div className="rounded-xl bg-sand p-4 text-meta">
-        <div className="flex justify-between gap-3"><span>{ja ? "合計" : "Total"}</span><b>{!chosen && !onePrice ? ja ? "日にちを選んでください" : "Choose a date" : total === null ? ja ? "人数を確認してください" : "Check guest counts" : formatYen(total, locale)}</b></div>
+        <div className="flex justify-between gap-3"><span>{ja ? "合計" : "Total"}</span><b>{!dateChosen && !onePrice ? ja ? "日にちを選んでください" : "Choose a date" : total === null ? ja ? "人数を確認してください" : "Check guest counts" : formatYen(total, locale)}</b></div>
         <p className="mt-2 text-muted">{ja ? "最低請求人数がある場合は合計に含まれます。席を確保する前に最終金額を再確認します。" : "The total includes the offer’s minimum chargeable guest count where one is set. The final amount is checked again before a seat is held."}</p>
       </div>;
+  const termsChangeNotice = termsChanges ? <div role="status" className="grid gap-2 rounded-xl bg-leaf-pale p-4 text-meta">
+        <b className="text-label">{ja ? "変わった内容" : "What changed"}</b>
+        {termsChanges.changes.length > 0 ? <ul className="grid list-disc gap-1 pl-5">{termsChanges.changes.map((change) => <li key={change.text}>{change.text}</li>)}</ul> : <p>{ja ? "内容を確かめてください。" : "Please check the details."}</p>}
+        {termsChanges.answersReset.length > 0 ? <p>{ja ? `もう一度答えてください：${termsChanges.answersReset.join("、")}` : `Please answer again: ${termsChanges.answersReset.join(", ")}`}</p> : null}
+      </div> : null;
   const sellerAndConsent = <>
       <p className="wrap-anywhere text-muted text-meta">
         {ja ? "販売者：" : "Sold by "}
@@ -321,19 +574,27 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       {providerDisplayName && providerDisplayName !== sellerInformationName
         ? <p className="wrap-anywhere text-muted text-meta">{ja ? `体験のホスト：${providerDisplayName}` : `Experience host: ${providerDisplayName}`}</p>
         : null}
-      {item.saleTerms?.bookingContact === "NIHO_SUPPORT"
+      {saleTerms.bookingContact === "NIHO_SUPPORT"
         ? <p className="wrap-anywhere text-muted text-meta">{ja ? "予約についての連絡先：NIHO事務局" : "Booking contact: NIHO support"}</p>
-        : item.saleTerms?.bookingContact === "PROVIDER"
+        : saleTerms.bookingContact === "PROVIDER"
           ? <p className="wrap-anywhere text-muted text-meta">{ja ? `予約についての連絡先：${providerDisplayName ?? sellerInformationName}` : `Booking contact: ${providerDisplayName ?? sellerInformationName}`}</p>
           : null}
-      {item.saleTerms?.paymentCollectedBy && !free ? <p className="wrap-anywhere text-muted text-meta">{ja ? `代金は${item.saleTerms.paymentCollectedBy}が販売者（${sellerInformationName}）に代わって受け取ります。` : `${item.saleTerms.paymentCollectedBy} receives your payment on behalf of the seller, ${sellerInformationName}.`}</p> : null}
-      <label className="flex items-start gap-3 text-muted text-label">
-        <input type="checkbox" required checked={agreed} onChange={(event) => setAgreed(event.target.checked)} className="mt-1 size-4 shrink-0" />
-        <span className="min-w-0 wrap-anywhere">{ja ? "上記の予約・キャンセル条件と" : "I agree to the booking and cancellation conditions shown above and the "}{consentVersion === BOOKING_TERMS_VERSION ? <><a className="underline text-action" href={bookingTermsPath(locale)} target="_blank" rel="noreferrer">{ja ? "体験の予約条件" : "Experience booking terms"}</a>{ja ? "、" : ", "}</> : null}<a className="underline text-action" href="/privacy" target="_blank" rel="noreferrer">{ja ? "プライバシーポリシー" : "Privacy Policy"}</a>{sellerInformationUrl ? <>{ja ? "、および" : ", and "}<a className="underline underline-offset-2" href={sellerInformationUrl} target="_blank" rel="noreferrer">{ja ? `${sellerInformationName}の販売者情報` : `seller information for ${sellerInformationName}`}</a></> : null}{ja ? "に同意します。" : "."}</span>
-      </label>
+      {saleTerms.paymentCollectedBy && !free ? <p className="wrap-anywhere text-muted text-meta">{ja ? `代金は${saleTerms.paymentCollectedBy}が販売者（${sellerInformationName}）に代わって受け取ります。` : `${saleTerms.paymentCollectedBy} receives your payment on behalf of the seller, ${sellerInformationName}.`}</p> : null}
+      <div className="grid gap-1">
+        <label className="flex items-start gap-3 text-muted text-label">
+          <input id={fieldId("consent")} type="checkbox" checked={agreed} aria-invalid={Boolean(problemOf("consent")) || undefined} aria-describedby={describedBy("consent")}
+            onChange={(event) => { setAgreed(event.target.checked); clearFieldProblem("consent"); }} className="mt-1 size-5 shrink-0 scroll-mt-28" />
+          <span className="min-w-0 wrap-anywhere">{ja ? "上記の予約・キャンセル条件と" : "I agree to the booking and cancellation conditions shown above and the "}{consentVersion === BOOKING_TERMS_VERSION ? <><a className="underline text-action" href={bookingTermsPath(locale)} target="_blank" rel="noreferrer">{ja ? "体験の予約条件" : "Experience booking terms"}</a>{ja ? "、" : ", "}</> : null}<a className="underline text-action" href="/privacy" target="_blank" rel="noreferrer">{ja ? "プライバシーポリシー" : "Privacy Policy"}</a>{sellerInformationUrl ? <>{ja ? "、および" : ", and "}<a className="underline underline-offset-2" href={sellerInformationUrl} target="_blank" rel="noreferrer">{ja ? `${sellerInformationName}の販売者情報` : `seller information for ${sellerInformationName}`}</a></> : null}{ja ? "に同意します。" : "."}</span>
+        </label>
+        {fieldError("consent")}
+      </div>
   </>;
-  const problemAlert = problem ? <p role="alert" className="rounded-xl bg-red-50 p-3 text-red-800 text-meta">{problem}</p> : null;
-  const submitButton = <button type="submit" disabled={!api || !selectedOccurrence?.bookable || total === null || !agreed || !validAnswers || submitting || loading || loadError} className={embed ? PRIMARY_BUTTON : buttonClass("primary", "w-full")}>{submitLabel}</button>;
+  const problemAlert = problem ? <div role="alert" className="grid gap-2 rounded-xl bg-red-50 p-3 text-red-800 text-meta">
+    <p>{problem}</p>
+    {problemAction === "terms" ? <p><button type="button" onClick={() => void rereadTerms()} className="min-h-11 underline underline-offset-4 text-action-sm">{ja ? "もう一度読み込む" : "Try again"}</button></p> : null}
+  </div> : null;
+  const cancelledNotice = cancelledNote && !resume ? <p role="status" className="rounded-xl bg-sand p-3 text-meta">{ja ? "お支払いはキャンセルされました。お支払いは発生していません。日にちと人数を選び直して、もう一度お進みください。" : "Payment was cancelled. You haven’t been charged. Choose your date and guests again to continue."}</p> : null;
+  const submitButton = <button type="submit" disabled={!api || submitting} className={embed ? PRIMARY_BUTTON : buttonClass("primary", "w-full")}>{submitLabel}</button>;
   const submitNote = <p className="text-center text-muted text-action-sm">{approval
         ? (ja ? "リクエスト時のお支払いはありません。承認後、事務局からお支払いリンクをメールでお送りします。" : "No payment is taken when you request. If NIHO approves your request, we’ll email you a payment link.")
         : free
@@ -344,22 +605,27 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     <div className="flex justify-between gap-3"><span>{ja ? "日時" : "Date and time"}</span><b className="text-right">{calendarDayLabel(selectedOccurrence.date, locale)} · {occurrenceStartTime(selectedOccurrence.startAt, locale)} JST</b></div>
     <div className="flex justify-between gap-3"><span>{ja ? "人数" : "Guests"}</span><b className="text-right">{guestCountLabel(adults, children, locale)}</b></div>
     <div className="flex justify-between gap-3 border-t border-line-strong pt-2"><span>{ja ? "合計" : "Total"}</span><b>{total === null ? "" : formatYen(total, locale)}</b></div>
-    <button type="button" onClick={() => setValidatedInitialSelection(false)} className="justify-self-start text-moss underline underline-offset-4 text-meta">{ja ? "日時・人数を変更する" : "Change date or party size"}</button>
+    <button type="button" onClick={() => setValidatedInitialSelection(false)} className="min-h-11 justify-self-start text-moss underline underline-offset-4 text-meta">{ja ? "日時・人数を変更する" : "Change date or party size"}</button>
   </div> : null;
 
-  if (!embed) return <form onSubmit={submit} className={FORM_FRAME}>
+  // Back from Stripe without paying, or a request that did not finish: the way back to payment, not an empty form (#884).
+  const resumePanel = resume ? <ResumePanel draft={resume} now={resumeNow} locale={locale} submitting={submitting} onPay={() => void payAgain()} onStartOver={startOver}>{problemAlert}</ResumePanel> : null;
+
+  if (!embed) return <form onSubmit={submit} noValidate className={FORM_FRAME}>
     {heading}
-    <div className="mt-6 grid grid-cols-1 gap-5">
+    {resumePanel ?? <div className="mt-6 grid grid-cols-1 gap-5">
+      {cancelledNotice}
       {offerAndSchedule}
       {showValidatedSelection ? validatedSelectionSummary : <>{dateField}{guestCounts}</>}
       {questions}
       {contactFields}
       {totalBox}
+      {termsChangeNotice}
       {sellerAndConsent}
       {problemAlert}
       {submitButton}
       {submitNote}
-    </div>
+    </div>}
   </form>;
 
   const noPayment = approval || free;
@@ -374,8 +640,9 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
   const done = outcome?.kind === "done" ? bookingReturnCopy(outcome.type, outcome.free, locale) : null;
 
   return <EmbedRoot rootRef={embedRoot} siteOrigin={siteOrigin}>
-    <form onSubmit={submit} className={FORM_FRAME}>
+    <form onSubmit={submit} noValidate className={FORM_FRAME}>
       {heading}
+      {resumePanel ?? <>
       <ol className="mt-3.5 flex list-none gap-1.5 p-0 text-muted text-caption">
         {stepNames.map((name, index) => <li key={name} aria-current={step === index + 1 ? "step" : undefined} className={`flex-1 border-t-[3px] pt-1.5 ${step === index + 1 ? "border-ink text-ink" : "border-line"}`}>{index + 1} {name}</li>)}
       </ol>
@@ -383,21 +650,23 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
         {step === 1 ? <>
           {/* On top: a date that filled up brings the traveler back here, and the parent page shows the frame from its top. */}
           {problemAlert}
+          {cancelledNotice}
           {offerAndSchedule}
           {dateField}
           {guestCounts}
           {totalBox}
           {preview ? <p role="status" className="rounded-xl bg-sand p-3 text-center text-muted text-meta">{ja ? "プレビューです。ここでは予約できません。" : "Preview. Booking is turned off here."}</p> : null}
-          <button type="button" onClick={continueToDetails} disabled={preview || !selectedOccurrence?.bookable || total === null || loading || loadError} className={PRIMARY_BUTTON}>{ja ? "次へ" : "Continue"}</button>
+          <button type="button" onClick={continueToDetails} disabled={preview || loading} className={PRIMARY_BUTTON}>{ja ? "次へ" : "Continue"}</button>
         </> : null}
         {step === 2 ? <>
           {chosenSummary}
           {questions}
           {contactFields}
+          {termsChangeNotice}
           {sellerAndConsent}
           {problemAlert}
           {submitButton}
-          <button type="button" onClick={() => setStep(1)} disabled={submitting} className="justify-self-center underline underline-offset-2 disabled:opacity-45 text-meta">{ja ? "← 戻る" : "← Back"}</button>
+          <button type="button" onClick={() => setStep(1)} disabled={submitting} className="min-h-11 justify-self-center underline underline-offset-2 disabled:opacity-45 text-meta">{ja ? "← 戻る" : "← Back"}</button>
           {submitNote}
         </> : null}
         {step === 3 && outcome?.kind === "pay" ? <>
@@ -415,8 +684,41 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
           <p className="mt-2 text-muted">{done.lead}</p>
         </div> : null}
       </div>
+      </>}
     </form>
   </EmbedRoot>;
+}
+
+/**
+ * 払わずに戻ったとき（#884）。入力は、同じタブに残してある。「お支払いは発生していません」と、席をいつまで確保しているかを言い、
+ * 「支払いに戻る」（同じ内容・同じ key で送り直す = 同じ予約・同じ決済のページ）と「別の日時にする」を出す。
+ */
+export function ResumePanel({ draft, now, locale, submitting, onPay, onStartOver, children }: { draft: BookingDraft; now: number; locale: "en" | "ja"; submitting: boolean; onPay: () => void; onStartOver: () => void; children?: React.ReactNode }) {
+  const ja = locale === "ja";
+  const pending = draft.stage === "pending";
+  const held = !pending && bookingStillHeld(draft, now);
+  const { summary } = draft;
+  const text = pending
+    ? (ja ? "手続きが途中で止まりました。お支払いは発生していません。同じ内容でもう一度送っても、席が二重に取られることはありません。" : "Your booking stopped part-way. You haven’t been charged. Sending the same details again won’t hold seats twice.")
+    : held
+      ? (ja ? `お支払いは発生していません。席は ${heldUntilLabel(draft, locale)} まで確保しています。` : `You haven’t been charged. Your seats are held until ${heldUntilLabel(draft, locale)}.`)
+      : (ja ? "席の確保が終わりました。お支払いは発生していません。もう一度、日にちを選んでください。" : "Your held seats have been released. You haven’t been charged. Please choose a date again.");
+  const payLabel = submitting ? (ja ? "決済を開いています…" : "Opening secure checkout…") : pending ? (ja ? "もう一度送る" : "Send again") : (ja ? "支払いに戻る" : "Back to payment");
+  return <div className="mt-6 grid gap-5">
+    <p role="status" className={`rounded-xl p-4 text-body ${held ? "bg-leaf-pale" : "bg-sand"}`}>{text}</p>
+    <div className="grid gap-2 rounded-xl bg-sand p-4 text-meta">
+      <div className="flex justify-between gap-3"><span>{ja ? "日時" : "Date and time"}</span><b className="text-right">{calendarDayLabel(summary.date, locale)} · {occurrenceStartTime(summary.startAt, locale)} JST</b></div>
+      <div className="flex justify-between gap-3"><span>{ja ? "人数" : "Guests"}</span><b className="text-right">{guestCountLabel(summary.adults, summary.children, locale)}</b></div>
+      <div className="flex justify-between gap-3 border-t border-line-strong pt-2"><span>{ja ? "合計" : "Total"}</span><b>{formatYen(summary.totalYen, locale)}</b></div>
+    </div>
+    {children}
+    {held || pending
+      ? <>
+        <button type="button" onClick={onPay} disabled={submitting} className={buttonClass("primary", "w-full")}>{payLabel}</button>
+        <button type="button" onClick={onStartOver} disabled={submitting} className="min-h-11 justify-self-center underline underline-offset-4 disabled:opacity-45 text-action">{ja ? "別の日時にする" : "Choose another date"}</button>
+      </>
+      : <button type="button" onClick={onStartOver} className={buttonClass("primary", "w-full")}>{ja ? "日にちを選び直す" : "Choose a date"}</button>}
+  </div>;
 }
 
 /** The widget's frame: everything the parent page sizes, ending at "Powered by" with no space below it. */
@@ -450,10 +752,18 @@ function formatDurationLabel(minutes: number, locale: "en" | "ja" = "en"): strin
   return [hours ? `${hours}${locale === "ja" ? "時間" : " hr"}` : "", rest ? `${rest}${locale === "ja" ? "分" : " min"}` : ""].filter(Boolean).join(" ");
 }
 
-function QuestionField({ question, value, onChange, locale = "en" }: { question: SitePublicOffer["bookingQuestions"][number]; value: string | string[] | undefined; onChange: (value: string | string[]) => void; locale?: "en" | "ja" }) {
+function QuestionField({ question, value, onChange, locale = "en", id, error, errorId, countId }: { question: SitePublicOffer["bookingQuestions"][number]; value: string | string[] | undefined; onChange: (value: string | string[]) => void; locale?: "en" | "ja"; id: string; error?: string; errorId: string; countId: string }) {
   const label = `${question.prompt}${question.required ? " *" : locale === "ja" ? "（任意）" : " (optional)"}`;
-  if (question.inputType === "SINGLE_SELECT") return <label className={FIELD_LABEL}>{label}<select required={question.required} value={typeof value === "string" ? value : ""} onChange={(event) => onChange(event.target.value)} className={FIELD_SELECT}><option value="">{locale === "ja" ? "回答を選択" : "Choose an answer"}</option>{question.options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select>{question.description ? <small className="text-muted text-meta">{question.description}</small> : null}</label>;
-  if (question.inputType === "MULTI_SELECT") return <fieldset className="grid min-w-0 grid-cols-1 gap-2 text-meta"><legend className="text-label">{label}</legend>{question.options.map((option) => <label key={option.id} className="flex items-center gap-2"><input type="checkbox" checked={Array.isArray(value) && value.includes(option.id)} onChange={(event) => { const selected = new Set(Array.isArray(value) ? value : []); if (event.target.checked) selected.add(option.id); else selected.delete(option.id); onChange([...selected]); }} />{option.label}</label>)}{question.description ? <small className="text-muted">{question.description}</small> : null}</fieldset>;
+  const labelId = `${id}-label`;
+  const errorLine = error ? <p id={errorId} className="text-red-700 text-meta">{error}</p> : null;
+  const describedBy = (counted: boolean) => [error ? errorId : null, counted ? countId : null].filter(Boolean).join(" ") || undefined;
+  if (question.inputType === "SINGLE_SELECT") return <div className={FIELD_LABEL}><label id={labelId} htmlFor={id}>{label}</label><select id={id} value={typeof value === "string" ? value : ""} aria-invalid={Boolean(error) || undefined} aria-describedby={describedBy(false)} onChange={(event) => onChange(event.target.value)} className={`${FIELD_SELECT} ${error ? INVALID : ""}`}><option value="">{locale === "ja" ? "回答を選択" : "Choose an answer"}</option>{question.options.map((option) => <option key={option.id} value={option.id}>{option.label}</option>)}</select>{question.description ? <small className="text-muted text-meta">{question.description}</small> : null}{errorLine}</div>;
+  if (question.inputType === "MULTI_SELECT") return <fieldset id={id} tabIndex={-1} aria-describedby={describedBy(false)} className="grid min-w-0 scroll-mt-28 grid-cols-1 gap-2 text-meta focus:outline-none"><legend className="text-label">{label}</legend>{question.options.map((option) => <label key={option.id} className="flex min-h-11 items-center gap-2"><input type="checkbox" className="size-5" checked={Array.isArray(value) && value.includes(option.id)} onChange={(event) => { const selected = new Set(Array.isArray(value) ? value : []); if (event.target.checked) selected.add(option.id); else selected.delete(option.id); onChange([...selected]); }} />{option.label}</label>)}{question.description ? <small className="text-muted">{question.description}</small> : null}{errorLine}</fieldset>;
   const textValue = typeof value === "string" ? value : "";
-  return <label className={FIELD_LABEL}>{label}{question.inputType === "LONG_TEXT" ? <textarea required={question.required} maxLength={2000} value={textValue} onChange={(event) => onChange(event.target.value)} className={FIELD_TEXTAREA} /> : <input required={question.required} maxLength={500} value={textValue} onChange={(event) => onChange(event.target.value)} className={FIELD_INPUT} />}{question.description ? <small className="text-muted text-meta">{question.description}</small> : null}</label>;
+  const max = questionLimit(question.inputType);
+  const count = charactersLeftNote(textValue.length, max, locale);
+  return <div className={FIELD_LABEL}><label id={labelId} htmlFor={id}>{label}</label>{question.inputType === "LONG_TEXT"
+    ? <textarea id={id} maxLength={max} value={textValue} aria-invalid={Boolean(error) || undefined} aria-describedby={describedBy(Boolean(count))} onChange={(event) => onChange(event.target.value)} className={`${FIELD_TEXTAREA} ${error ? INVALID : ""}`} />
+    : <input id={id} maxLength={max} value={textValue} aria-invalid={Boolean(error) || undefined} aria-describedby={describedBy(Boolean(count))} onChange={(event) => onChange(event.target.value)} className={`${FIELD_INPUT} ${error ? INVALID : ""}`} />}
+    {question.description ? <small className="text-muted text-meta">{question.description}</small> : null}{count ? <p id={countId} aria-live="polite" className="text-muted text-meta">{count}</p> : null}{errorLine}</div>;
 }
