@@ -9,7 +9,8 @@ interface Snapshot {
   resources: readonly { resourceId: string; resourceName: string; resourceKind: "VENUE" | "INSTRUCTOR" | "EQUIPMENT"; enabled: boolean; opaqueCalendarId?: string; version: number | null; syncStatus: "FRESH" | "STALE" | "FAILED" }[];
   calendars: readonly { id: string; name: string; primary: boolean }[];
 }
-interface Draft { calendarId: string; enabled: boolean }
+interface Draft { calendarId: string; enabled: boolean; expectedVersion: number | null }
+type ServerDraft = Pick<Draft, "calendarId" | "enabled">;
 interface Pending { providerId: string; resourceId: string; calendarId: string; enabled: boolean; expectedVersion: number | null; commandId: string }
 interface Feedback { message: string; action?: "retry" | "reload"; login?: boolean }
 
@@ -29,7 +30,7 @@ export function HostResourceGoogleSettings({ providerId, connected, onPendingCha
   const sendingRef = useRef(false);
   const pendingRef = useRef<Pending | null>(null);
   /** What the server held for each row when it was last read: a draft that differs from it is the host's own unsaved change. */
-  const serverRef = useRef<Record<string, Draft>>({});
+  const serverRef = useRef<Record<string, ServerDraft>>({});
   useEffect(() => { onPendingChange?.(sending || pending !== null); }, [onPendingChange, pending, sending]);
 
   /** `saved` is the row that was just saved: it takes the server's values, and every other row keeps what the host has typed but not saved (#866). */
@@ -50,7 +51,7 @@ export function HostResourceGoogleSettings({ providerId, connected, onPendingCha
         const before = serverRef.current;
         // No calendar is chosen until the host chooses one: the first of the list is not a choice they made.
         setDrafts((current) => Object.fromEntries(next.resources.map((resource) => {
-          const fresh: Draft = { calendarId: resource.opaqueCalendarId ?? "", enabled: resource.enabled };
+          const fresh: Draft = { calendarId: resource.opaqueCalendarId ?? "", enabled: resource.enabled, expectedVersion: resource.version };
           const draft = current[resource.resourceId];
           const was = before[resource.resourceId];
           const edited = saved !== undefined && resource.resourceId !== saved && draft !== undefined && was !== undefined && (draft.calendarId !== was.calendarId || draft.enabled !== was.enabled);
@@ -99,7 +100,7 @@ export function HostResourceGoogleSettings({ providerId, connected, onPendingCha
     const resource = snapshot?.resources.find((item) => item.resourceId === resourceId);
     const draft = drafts[resourceId];
     if (!resource || !draft || !draft.calendarId || pendingRef.current || sendingRef.current || reloadRequired) return;
-    const command: Pending = Object.freeze({ providerId, resourceId, calendarId: draft.calendarId, enabled: draft.enabled, expectedVersion: resource.version, commandId: crypto.randomUUID() });
+    const command: Pending = Object.freeze({ providerId, resourceId, calendarId: draft.calendarId, enabled: draft.enabled, expectedVersion: draft.expectedVersion, commandId: crypto.randomUUID() });
     pendingRef.current = command;
     sendingRef.current = true;
     setPending(command);
@@ -149,7 +150,7 @@ export function HostResourceGoogleSettings({ providerId, connected, onPendingCha
       {feedback.action === "reload" ? <button type="button" disabled={loading || sending} onClick={() => void load()} className="ml-2 min-h-11 underline underline-offset-4 disabled:opacity-50">再読込</button> : null}
     </p> : null}
     {snapshot?.resources.map((resource) => {
-      const draft = drafts[resource.resourceId] ?? { calendarId: "", enabled: false };
+      const draft = drafts[resource.resourceId] ?? { calendarId: "", enabled: false, expectedVersion: resource.version };
       const server = { calendarId: resource.opaqueCalendarId ?? "", enabled: resource.enabled };
       // 保存 is for a change: the same calendar and the same choice as the server holds has nothing to save.
       const changed = draft.calendarId !== server.calendarId || draft.enabled !== server.enabled;

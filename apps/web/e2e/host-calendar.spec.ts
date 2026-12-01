@@ -399,6 +399,28 @@ test("Airbnb propagation shows checking until the exact occurrence is synced", a
   await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("反映済み", { exact: true })).toBeVisible();
 });
 
+test("Airbnb setup does not claim settings are unchanged when a write result is unknown", async ({ page }) => {
+  await signIn(page);
+  await stubCalendar(page, (route) => route.fulfill({ status: 200, json: calendarWith([occurrence()], {
+    google: { connected: true, canManage: true, blockingEnabled: false, syncStatus: "FRESH" },
+  }) }));
+  await page.route("**/host/calendar/google-output/options**", (route) => route.fulfill({ status: 200, json: {
+    connected: true,
+    candidates: [{ listingId: "airbnb-listing", accountDisplayName: "合成アカウント", mappingVersion: 1, localDate: today() }],
+  } }));
+  await page.route("**/host/calendar/google-output", (route) => route.abort("connectionreset"));
+  await page.goto(WEEK);
+  await openDay(page, today());
+  const detail = detailOf(page);
+  await detail.getByRole("button", { name: "Airbnb連携", exact: true }).click();
+  await detail.getByRole("button", { name: "カレンダーを準備", exact: true }).click();
+  const unknown = detail.getByRole("alert");
+  await expect(unknown).toContainText("操作の結果を確認できていません");
+  await expect(unknown).toContainText("連携設定が変わったかは分かりません");
+  await expect(unknown).not.toContainText("変わっていません");
+  await expect(detail.getByRole("button", { name: "状態を確認", exact: true })).toBeVisible();
+});
+
 test("saving invalidates a previously synced channel until the new read finishes", async ({ page }) => {
   await signIn(page);
   let paused = false;
@@ -1598,14 +1620,14 @@ test("leaving the calendar while a save's result is unknown asks first, and stay
   await expect(detail.getByRole("button", { name: "同じ内容で再送" })).toBeVisible();
 });
 
-test("saving one venue or instructor keeps what was typed on the others, a row starts with no calendar chosen, and 保存 waits for a change (#866)", async ({ page }) => {
+test("saving one row preserves other drafts with their original version, so concurrent edits conflict (#866)", async ({ page }) => {
   await signIn(page);
   await stubCalendar(page, (route) => route.fulfill({ status: 200, json: {
     ...calendarData(), google: { connected: true, canManage: true, blockingEnabled: true, syncStatus: "FRESH", resourceSettingsEnabled: true, resourceBlockingEnabled: true },
   } }));
   const calendars = [{ id: "room-private", name: "会場用", primary: false }, { id: "teacher-private", name: "講師用", primary: false }];
   let roomA: Record<string, unknown> = { resourceId: "room-a", resourceName: "茶室", resourceKind: "VENUE", enabled: false, version: null, syncStatus: "STALE" };
-  const roomB = { resourceId: "room-b", resourceName: "稽古場", resourceKind: "VENUE", enabled: true, opaqueCalendarId: "room-private", version: 1, syncStatus: "FRESH" };
+  let roomB: Record<string, unknown> = { resourceId: "room-b", resourceName: "稽古場", resourceKind: "VENUE", enabled: true, opaqueCalendarId: "room-private", version: 1, syncStatus: "FRESH" };
   const writes: Record<string, unknown>[] = [];
   await page.route("**/host/calendar/resource-google**", async (route) => {
     if (route.request().method() === "GET") {
@@ -1614,8 +1636,19 @@ test("saving one venue or instructor keeps what was typed on the others, a row s
     }
     const body = route.request().postDataJSON() as Record<string, unknown>;
     writes.push(body);
-    roomA = { ...roomA, enabled: body.enabled, opaqueCalendarId: body.calendarId, version: 1 };
-    await route.fulfill({ status: 201, json: { resourceId: "room-a", version: 1 } });
+    if (body.resourceId === "room-a") {
+      roomA = { ...roomA, enabled: body.enabled, opaqueCalendarId: body.calendarId, version: 1 };
+      // Another owner changes row B while row A saves; the next GET exposes version 2.
+      roomB = { ...roomB, enabled: false, version: 2 };
+      await route.fulfill({ status: 201, json: { resourceId: "room-a", version: 1 } });
+      return;
+    }
+    if (body.expectedVersion !== roomB.version) {
+      await route.fulfill({ status: 409, json: { error: "VERSION_CONFLICT" } });
+      return;
+    }
+    roomB = { ...roomB, enabled: body.enabled, opaqueCalendarId: body.calendarId, version: 3 };
+    await route.fulfill({ status: 201, json: { resourceId: "room-b", version: 3 } });
   });
   await page.goto("/host/calendar");
   await page.route("**/host/calendar/google/busy-calendar**", (route) => route.fulfill({ status: 200, json: { selectedCalendarId: "own", calendars: [{ id: "own", name: "自分", primary: true }] } }));
@@ -1636,9 +1669,15 @@ test("saving one venue or instructor keeps what was typed on the others, a row s
   await expect(page.getByRole("status").filter({ hasText: "保存しました。反映を確認中です。" })).toBeVisible();
   expect(writes).toHaveLength(1);
   expect(writes[0]).toMatchObject({ resourceId: "room-a", calendarId: "room-private", enabled: true });
-  // The saved row is as saved (and has nothing left to save); the other row still holds what was typed, and it can be saved.
+  // The saved row is clean. The other row keeps its draft and version from when editing began, so a concurrent change conflicts.
   await expect(a.getByLabel("茶室のカレンダー")).toHaveValue("room-private");
   await expect(a.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
   await expect(b.getByLabel("稽古場のカレンダー")).toHaveValue("teacher-private");
   await expect(b.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
+  await b.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "別の変更があります。再読込してください。" })).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toMatchObject({ resourceId: "room-b", calendarId: "teacher-private", enabled: true, expectedVersion: 1 });
+  expect(roomB).toMatchObject({ enabled: false, version: 2 });
+  await expect(b.getByRole("button", { name: "保存", exact: true })).toBeDisabled();
 });
