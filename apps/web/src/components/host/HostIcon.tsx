@@ -90,7 +90,6 @@ const OUTLINE_PATHS: Partial<Record<HostIconName, ReactNode>> = {
   reviews: <path d="m10 2 2.5 5.1 5.6.8-4 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4-4 5.6-.8z" />,
   article: <path d="M4 2h8l4 4v12H4zM7 10h6M7 14h6" />,
   home: <path d="M3 8.5 10 3l7 5.5V17H3zM8 17v-5h4v5" />,
-  chevronRight: <path d="m7.5 4 6 6-6 6" />,
   chevronUp: <path d="m4 12.5 6-6 6 6" />,
 };
 
