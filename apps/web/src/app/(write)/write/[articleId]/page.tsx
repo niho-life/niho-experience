@@ -1,3 +1,4 @@
+import { HOST_HOME_PATH } from "@/lib/host/routes";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -68,7 +69,7 @@ export default async function WriteArticlePage({ params }: { readonly params: Pr
   if (!validArticleId(articleId)) notFound();
   const path = `/write/${encodeURIComponent(articleId)}`;
   const access = await loadWritePageAccess(path);
-  if (!access.ok) return <main id="main" className="write-state"><h1>記事を編集</h1><p>{access.reason === "forbidden" ? "現在の記事ライター権限、またはこの記事を編集できるホストのオーナー権限がありません。保存済み下書きは残っています。" : access.reason === "preparing" ? "記事の機能は、まだ使えません。準備が整うまで、保存や公開は受け付けません。保存済み下書きは残っています。" : "記事の権限を確認できません。保存済み下書きは残っています。時間をおいてお試しください。"}</p><Link href="/host">ホスト画面へ戻る</Link></main>;
+  if (!access.ok) return <main id="main" className="write-state"><h1>記事を編集</h1><p>{access.reason === "forbidden" ? "現在の記事ライター権限、またはこの記事を編集できるホストのオーナー権限がありません。保存済み下書きは残っています。" : access.reason === "preparing" ? "記事の機能は、まだ使えません。準備が整うまで、保存や公開は受け付けません。保存済み下書きは残っています。" : "記事の権限を確認できません。保存済み下書きは残っています。時間をおいてお試しください。"}</p><Link href={HOST_HOME_PATH}>ホスト画面へ戻る</Link></main>;
   const loaded = await readArticle(access, articleId);
   if (!loaded.ok && loaded.status === 404) notFound();
   if (!loaded.ok) return <main id="main" className="mx-auto max-w-3xl px-4 py-12"><h1 className="text-title">記事を編集</h1><p className="mt-4">記事を読み込めません。</p></main>;

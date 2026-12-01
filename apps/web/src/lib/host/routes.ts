@@ -1,5 +1,7 @@
 /** Host console URLs (#86). Shared by server routes and client components. */
 export const HOST_INTRO_PATH = "/host";
+/** The Japanese introduction (#889): the host screens are Japanese, so a Japanese reader goes here when the Japanese site is open (see `hostIntroPath`). */
+export const HOST_JA_INTRO_PATH = "/ja/host";
 export const HOST_HOME_PATH = "/host/home";
 /**
  * 自分でホスト登録する (Epic #700, #708, EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED): the registration screen, the host terms it asks

@@ -12,7 +12,8 @@ import { HOST_PROVIDER_OWNER_LIMIT, type ProductOperatorAssignment } from "@niho
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { renderedHostAccessFingerprint } from "@/lib/host/access-fingerprint";
 import { addHostState } from "@/lib/host/providers";
-import { HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LAUNCH_PATH, HOST_LOGIN_PATH, HOST_LOGOUT_PATH } from "@/lib/host/routes";
+import { HOST_HOME_PATH, HOST_LAUNCH_PATH, HOST_LOGIN_PATH, HOST_LOGOUT_PATH } from "@/lib/host/routes";
+import { hostIntroPath } from "@/lib/host/intro-path";
 import { hostLoginLabel, isHostMock, loadHostProviders, readHostSession, requireHostConsole, type ProvidersLoad } from "@/lib/host/server";
 import { sessionKeeperExpiresAt, sessionUsableInApp } from "@/lib/host/session";
 import { productOperatorRepository } from "@/lib/experience/store-server";
@@ -55,7 +56,7 @@ export default async function HostConsoleLayout({ children }: { children: React.
   const session = await readHostSession();
   // A returning host whose session ran out goes to NIHO by itself (#632); after a logout, or anyone else, the usual page:
   // with the app on, a host without a session signs in on the app's start page, inside its window (#177).
-  if (!session) redirect((await returningHostLoginPath()) ?? (config.hostPwaEnabled ? HOST_LAUNCH_PATH : HOST_INTRO_PATH));
+  if (!session) redirect((await returningHostLoginPath()) ?? (config.hostPwaEnabled ? HOST_LAUNCH_PATH : hostIntroPath()));
   const load = await loadHostProviders();
   // Inside the installed app, only a session signed in there is used (#177).
   const appGuard = <HostAppSurfaceGuard enabled={config.hostPwaEnabled} appSurface={sessionUsableInApp(session)} />;
@@ -110,7 +111,7 @@ export default async function HostConsoleLayout({ children }: { children: React.
   return (
     <>
       {appGuard}
-      <HostSessionKeeper accessTokenExpiresAt={sessionKeeperExpiresAt(session)} />
+      <HostSessionKeeper accessTokenExpiresAt={sessionKeeperExpiresAt(session)} introPath={hostIntroPath()} />
       <HostResumeRefresh enabled={config.hostPwaEnabled} />
       {/* The sidebar and the phone menus are client components: they get the id, name and role, not NIHO's internal ids. */}
       {accessFingerprint ? <HostMembershipGuard key={accessFingerprint} initialFingerprint={accessFingerprint}>{shell}</HostMembershipGuard> : shell}

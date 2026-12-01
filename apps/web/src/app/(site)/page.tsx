@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { EN_STATIC_COPY_V1, type AssetBindingsV1, type DisplayImageV1, type DisplayVideoV1, type HomeViewModelV1, type StaticCopyAccessorV1 } from "@niho/experience-presentation/v1";
 import { ErrorState } from "@/components/States";
+import { selfHref } from "@/lib/self-href";
 import { HomePageView, type HomeRest } from "@/components/pages/HomePageView";
 import { guestBookingSources } from "@/lib/guest-booking-source";
 import { getApi, listExperiencesForSite } from "@/lib/api";
@@ -109,8 +110,8 @@ export default async function Home({ searchParams }: { searchParams: Promise<Sea
     return null;
   });
   const [api, result, guideCatalogResult, siteCatalog] = await Promise.all([getApi(query), listExperiencesForSite("kamakura", query), guideCatalogForSite(), siteCatalogPromise]);
-  if (siteCatalog === null) return <ErrorState title="We couldn't load experiences" />;
-  if (!result.ok && result.kind !== "not_found") return <ErrorState title="We couldn't load experiences" />;
+  if (siteCatalog === null) return <ErrorState title="We couldn't load experiences" retryHref={selfHref("/", query)} />;
+  if (!result.ok && result.kind !== "not_found") return <ErrorState title="We couldn't load experiences" retryHref={selfHref("/", query)} />;
   const nativePublications = siteCatalog.experiences.filter(({ saleTerms }) => saleTerms !== null && saleTerms.offers.length > 0);
   const soldHere = nativePublications.map(({ publication }) => publication.slug);
   const summaries = result.ok ? withoutNativeSlugs(result.data.experiences, [...siteCatalog.claimedSlugs, ...soldHere]) : [];
