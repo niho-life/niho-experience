@@ -89,10 +89,12 @@ async function fillDetails(page: Page, acceptanceMode: "INSTANT" | "APPROVAL", c
   await expect(widget.locator('[aria-current="step"]')).toHaveText("1 Date");
   await widget.getByRole("button", { name: "Sat 5 Dec, 6 places left" }).click();
   await expect(widget.getByRole("button", { name: "Sat 5 Dec, 6 places left" })).toHaveAttribute("aria-pressed", "true");
-  await expect(widget.getByText("6:00 PM JST · 6 places left")).toBeVisible();
+  await expect(widget.getByText("6–8 PM Japan time · 6 places left")).toBeVisible();
   await continueButton.click();
-  // The step where the traveler agrees shows the conditions the consent refers to.
-  await expect(widget.getByText("50% refund when cancelled at least 24 hours before the start")).toBeVisible();
+  // The step where the traveler agrees shows the conditions the consent refers to: 知っておいてください, for the date chosen (#884).
+  // The deadline is worked out from the date and today, so the sentence is either the refund or, once it has passed, that nothing is refunded.
+  await expect(widget.getByRole("heading", { name: "Good to know" })).toBeVisible();
+  await expect(widget.getByText(/Cancel by .* for a 50% refund|can’t be refunded once you’ve booked/)).toBeVisible();
   await widget.getByLabel("Full name").fill(NAME);
   await widget.getByLabel("Email").fill(EMAIL);
   await widget.getByRole("checkbox").check();
@@ -171,7 +173,7 @@ test("every offer's dates are in the one calendar, and the date chooses the offe
 
   // A day only the second offer has.
   await widget.getByRole("button", { name: "Sun 6 Dec, 3 places left" }).click();
-  await expect(widget.getByText("12:00 PM JST · 3 places left")).toBeVisible();
+  await expect(widget.getByText("12–2 PM Japan time · 3 places left")).toBeVisible();
   await expect(widget.getByText("¥4,000 per adult", { exact: true })).toBeVisible();
   await expect(widget.getByRole("radio")).toHaveCount(0);
 
@@ -179,18 +181,18 @@ test("every offer's dates are in the one calendar, and the date chooses the offe
   await widget.getByRole("button", { name: "Sat 5 Dec, 4 places left" }).click();
   const starts = widget.getByRole("radiogroup", { name: "Start time on Sat 5 Dec" });
   await expect(starts.getByRole("radio")).toHaveCount(2);
-  await expect(starts.getByRole("radio", { name: "12:00 PM JST · 4 places left · ¥4,000 per adult" })).toBeChecked();
+  await expect(starts.getByRole("radio", { name: "12–2 PM · 4 places left · ¥4,000 per adult" })).toBeChecked();
   // The choice is read out from a region that was already there.
-  await expect(widget.getByText("Selected: Sat 5 Dec, 12:00 PM JST, 4 places left. 2 start times that day.")).toHaveAttribute("aria-live", "polite");
-  await starts.getByRole("radio", { name: "6:00 PM JST · 6 places left · ¥5,000 per adult" }).check();
+  await expect(widget.getByText("Selected: Sat 5 Dec, 12–2 PM Japan time, 4 places left. 2 start times that day.")).toHaveAttribute("aria-live", "polite");
+  await starts.getByRole("radio", { name: "6–8 PM · 6 places left · ¥5,000 per adult" }).check();
   await expect(widget.getByText("¥5,000 per adult", { exact: true })).toBeVisible();
   // Pressing the chosen day again keeps the start chosen on it.
   await widget.getByRole("button", { name: "Sat 5 Dec, 4 places left" }).click();
-  await expect(starts.getByRole("radio", { name: "6:00 PM JST · 6 places left · ¥5,000 per adult" })).toBeChecked();
+  await expect(starts.getByRole("radio", { name: "6–8 PM · 6 places left · ¥5,000 per adult" })).toBeChecked();
   await widget.getByLabel("Adults").fill("2");
 
   await widget.getByRole("button", { name: "Continue", exact: true }).click();
-  await expect(widget.getByText("Sat 5 Dec · 6:00 PM JST")).toBeVisible();
+  await expect(widget.getByText("Sat 5 Dec, 6–8 PM Japan time")).toBeVisible();
   await widget.getByLabel("Full name").fill(NAME);
   await widget.getByLabel("Email").fill(EMAIL);
   await widget.getByRole("checkbox").check();
@@ -220,8 +222,8 @@ test("a start that filled up is read again, so its day chooses the start that is
   await expect.poll(() => availabilityReads.length).toBe(2);
   await widget.getByRole("button", { name: "Sat 5 Dec, 6 places left" }).click();
   const starts = widget.getByRole("radiogroup", { name: "Start time on Sat 5 Dec" });
-  await expect(starts.getByRole("radio", { name: "12:00 PM JST · Full" })).toBeDisabled();
-  await expect(starts.getByRole("radio", { name: "6:00 PM JST · 6 places left · ¥5,000 per adult" })).toBeChecked();
+  await expect(starts.getByRole("radio", { name: "12–2 PM · Full" })).toBeDisabled();
+  await expect(starts.getByRole("radio", { name: "6–8 PM · 6 places left · ¥5,000 per adult" })).toBeChecked();
   await expect(widget.getByRole("button", { name: "Continue", exact: true })).toBeEnabled();
 });
 
@@ -231,8 +233,8 @@ test("a start that is full stays in the list of its day and cannot be chosen", a
   await widget.getByRole("button", { name: "Next month" }).click();
   await widget.getByRole("button", { name: "Sat 9 Jan, 2 places left" }).click();
   const starts = widget.getByRole("radiogroup", { name: "Start time on Sat 9 Jan" });
-  await expect(starts.getByRole("radio", { name: "12:00 PM JST · Full" })).toBeDisabled();
-  await expect(starts.getByRole("radio", { name: "6:00 PM JST · 2 places left · ¥5,000 per adult" })).toBeChecked();
+  await expect(starts.getByRole("radio", { name: "12–2 PM · Full" })).toBeDisabled();
+  await expect(starts.getByRole("radio", { name: "6–8 PM · 2 places left · ¥5,000 per adult" })).toBeChecked();
   await widget.getByLabel("Full name").fill(NAME);
   await widget.getByLabel("Email").fill(EMAIL);
   await widget.getByRole("checkbox").check();
@@ -244,7 +246,7 @@ test("a start that is full stays in the list of its day and cannot be chosen", a
 test("the preview shows the calendar and takes no booking", async ({ page }) => {
   const { widget, checkouts } = await openWidget(page, "INSTANT", STRIPE, { preview: true });
   await widget.getByRole("button", { name: "Sat 5 Dec, 6 places left" }).click();
-  await expect(widget.getByText("6:00 PM JST · 6 places left")).toBeVisible();
+  await expect(widget.getByText("6–8 PM Japan time · 6 places left")).toBeVisible();
   await expect(widget.getByText("Preview. Booking is turned off here.")).toBeVisible();
   await expect(widget.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
   expect(checkouts).toHaveLength(0);

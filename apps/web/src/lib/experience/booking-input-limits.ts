@@ -9,7 +9,29 @@
 /** 氏名100・メール254・メモ500・短い回答200・長い回答1000。`booking-input-limits.test.ts` が、サーバーの値と同じことを確かめる。 */
 export const BOOKING_INPUT_LIMITS = { guestName: 100, guestEmail: 254, note: 500, shortAnswer: 200, longAnswer: 1000 } as const;
 
+/**
+ * 当日用の電話番号（任意）: 24字まで・数字が7〜15桁（サーバーと同じ。`GUEST_BOOKING_LIMITS`・api-client の `GUEST_PHONE_LIMITS`）。
+ * この画面は、国番号つきで入れてもらう（サーバーは国番号なしも受けるが、海外の旅行者の番号は国番号が無いと使えない）。
+ */
+export const BOOKING_PHONE_LIMITS = { maxLength: 24, minDigits: 7, maxDigits: 15 } as const;
+
 type Locale = "en" | "ja";
+
+/** 前後の空白を落とし、続く空白を1つにする（サーバーの正規化と同じ。整形はしない）。 */
+export const normalizeBookingPhone = (value: string): string => value.trim().replace(/\s+/g, " ");
+
+/** The words under the phone field, or null when it is empty (it is optional) or right. */
+export function phoneProblem(value: string, locale: Locale): string | null {
+  const text = normalizeBookingPhone(value);
+  if (text.length === 0) return null;
+  const ja = locale === "ja";
+  if (!text.startsWith("+")) return ja ? "国番号から入れてください（例：+81 90 1234 5678）" : "Start with the country code (for example +81 90 1234 5678)";
+  const digits = text.replace(/[^0-9]/g, "").length;
+  if (text.length > BOOKING_PHONE_LIMITS.maxLength || !/^\+[0-9 ().-]+$/.test(text) || digits < BOOKING_PHONE_LIMITS.minDigits || digits > BOOKING_PHONE_LIMITS.maxDigits) {
+    return ja ? "電話番号の形を確認してください（例：+81 90 1234 5678）" : "Check the phone number (for example +81 90 1234 5678)";
+  }
+  return null;
+}
 
 /** 残りが少なくなってから出す。上限の2割（最低10文字）より少なくなったとき。 */
 export function charactersLeftNote(length: number, max: number, locale: Locale): string | null {
@@ -20,7 +42,7 @@ export function charactersLeftNote(length: number, max: number, locale: Locale):
 }
 
 /** The control a message belongs to: the form puts the message under it and moves the focus to the first one. */
-export type BookingFieldId = "date" | "party" | "name" | "email" | "note" | "consent" | `question:${string}`;
+export type BookingFieldId = "date" | "party" | "name" | "email" | "phone" | "note" | "consent" | `question:${string}`;
 
 export interface BookingFieldProblem {
   readonly field: BookingFieldId;
@@ -44,6 +66,8 @@ export interface BookingInputState {
   readonly childNeedsAdult: boolean;
   readonly name: string;
   readonly email: string;
+  /** Optional: empty is fine. */
+  readonly phone?: string;
   readonly note: string;
   readonly answers: Readonly<Record<string, string | readonly string[] | undefined>>;
   readonly questions: readonly BookingQuestionShape[];
@@ -81,7 +105,7 @@ function partyProblem(state: BookingInputState, locale: Locale): string | null {
 
 /**
  * 足りない・直す欄を、画面の上から順に返す（最初の欄へ focus する）。
- * 日にち → 人数 → お名前 → メール → 質問 → メモ → 同意。
+ * 日にち → 人数 → お名前 → メール → 電話 → 質問 → メモ → 同意。
  */
 export function validateBookingInput(state: BookingInputState, locale: Locale): BookingFieldProblem[] {
   const ja = locale === "ja";
@@ -99,6 +123,8 @@ export function validateBookingInput(state: BookingInputState, locale: Locale): 
   else if (email.length < 3 || email.length > BOOKING_INPUT_LIMITS.guestEmail || !EMAIL.test(email) || ANY_CONTROL.test(email)) {
     problems.push({ field: "email", message: ja ? "メールアドレスの形を確認してください（例：name@example.com）" : "Check your email address (for example name@example.com)" });
   }
+  const phone = phoneProblem(state.phone ?? "", locale);
+  if (phone) problems.push({ field: "phone", message: phone });
   for (const question of state.questions) {
     const answer = state.answers[question.id];
     const text = typeof answer === "string" ? answer : "";
@@ -128,6 +154,7 @@ export function fieldOfCheckoutError(error: CheckoutFieldError, questionIds: rea
   switch (error.field) {
     case "guestName": return "name";
     case "guestEmail": return "email";
+    case "guestPhone": return "phone";
     case "note": return "note";
     case "adultCount": case "childCount": return "party";
     case "occurrenceDate": case "offerId": return "date";
@@ -141,6 +168,7 @@ export function fieldMessageForCheckoutError(field: BookingFieldId, locale: Loca
   const ja = locale === "ja";
   if (field === "name") return ja ? `お名前を確認してください（${BOOKING_INPUT_LIMITS.guestName}文字まで、1行で）` : `Check your name (up to ${BOOKING_INPUT_LIMITS.guestName} characters, on one line)`;
   if (field === "email") return ja ? "メールアドレスを確認してください（例：name@example.com）" : "Check your email address (for example name@example.com)";
+  if (field === "phone") return ja ? "電話番号を確認してください（例：+81 90 1234 5678）" : "Check the phone number (for example +81 90 1234 5678)";
   if (field === "note") return ja ? `メモを確認してください（${BOOKING_INPUT_LIMITS.note}文字まで）` : `Check the note (up to ${BOOKING_INPUT_LIMITS.note} characters)`;
   if (field === "party") return ja ? "人数を確認してください" : "Check the number of guests";
   if (field === "date") return ja ? "日にちを選び直してください" : "Choose the date again";
