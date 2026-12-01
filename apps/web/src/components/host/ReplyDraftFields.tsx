@@ -5,7 +5,7 @@ import { REPLY_DRAFT_FAILED_TEXT, replyDraftState, type ReplyDraft } from "@/hos
 import type { HostActionResult } from "@/host/payout";
 import { DISABLED, FIELD_LABEL, useFocusAfterRender } from "./editor-parts";
 import { TEXTAREA } from "./fields";
-import { consoleButtonClass } from "./host-ui";
+import { consoleButtonClass, hostActionClass } from "./host-ui";
 
 /*
  * A reply the host writes in Japanese and the guest reads in English, shared by メッセージ (#106)
@@ -134,12 +134,16 @@ export interface ReplyDraftFieldsProps {
   extra?: ReactNode;
   /** The screen is sending the reply: nothing the host could still change is editable, so what is sent is what stays on screen. */
   disabled?: boolean;
+  /** The airy host screens (#836): the buttons are the 44–48px ones (leaf for the submit, a hairline for 英語にする). Without it, the console's denser ones (メッセージ). */
+  airy?: boolean;
 }
 
 /** The Japanese, the English to check, what stops the English, and the buttons. The form around it is the screen's. */
-export function ReplyDraftFields({ draft, japaneseRef, maxLength, englishLabel, submitLabel, canSubmit, extra, disabled = false }: ReplyDraftFieldsProps) {
+export function ReplyDraftFields({ draft, japaneseRef, maxLength, englishLabel, submitLabel, canSubmit, extra, disabled = false, airy = false }: ReplyDraftFieldsProps) {
+  const submitClass = airy ? hostActionClass("primary", { extra: `${extra ? "" : "ml-auto "}${DISABLED}` }) : consoleButtonClass("primary", "md", `${extra ? "" : "ml-auto "}${DISABLED}`);
+  const sideClass = (quiet: boolean) => airy ? hostActionClass(quiet ? "link" : "outline", { small: true, extra: DISABLED }) : consoleButtonClass(quiet ? "ghost" : "secondary", "sm", DISABLED);
   const submit = (
-    <button type="submit" disabled={!canSubmit || draft.drafting} className={consoleButtonClass("primary", "md", `${extra ? "" : "ml-auto "}${DISABLED}`)}>
+    <button type="submit" disabled={!canSubmit || draft.drafting} className={submitClass}>
       {submitLabel}
     </button>
   );
@@ -195,17 +199,17 @@ export function ReplyDraftFields({ draft, japaneseRef, maxLength, englishLabel, 
         </p>
       ) : null}
 
-      <div className="mt-2.5 flex flex-wrap items-center gap-2">
-        <button type="button" onClick={draft.makeEnglish} disabled={!draft.japanese.trim() || draft.drafting || disabled} className={consoleButtonClass("secondary", "sm", DISABLED)}>
+      <div className={`flex flex-wrap items-center ${airy ? "mt-4 gap-x-4 gap-y-3" : "mt-2.5 gap-2"}`}>
+        <button type="button" onClick={draft.makeEnglish} disabled={!draft.japanese.trim() || draft.drafting || disabled} className={sideClass(false)}>
           {draft.drafting ? "英語にしています…" : draft.hasEnglish ? "英語を作り直す" : "英語にする"}
         </button>
         {draft.editing ? null : (
-          <button type="button" onClick={draft.writeEnglish} disabled={disabled} className={consoleButtonClass(draft.hasEnglish ? "secondary" : "ghost", "sm", DISABLED)}>
+          <button type="button" onClick={draft.writeEnglish} disabled={disabled} className={sideClass(!draft.hasEnglish)}>
             {draft.hasEnglish ? "英語を直す" : "英語を直接書く"}
           </button>
         )}
         {extra ? (
-          <span className="ml-auto flex flex-wrap items-center gap-2">
+          <span className={`ml-auto flex flex-wrap items-center ${airy ? "gap-x-4 gap-y-2" : "gap-2"}`}>
             {extra}
             {submit}
           </span>

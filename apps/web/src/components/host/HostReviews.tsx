@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { draftReviewReplyEnglish } from "@/host/actions";
 import { guestMessageView } from "@/host/messages";
-import type { HostNotice } from "@/host/payout";
+import type { HostNotice as HostNoticeValue } from "@/host/payout";
 import { loadMoreReviewList, publishGuestReviewReply, reportGuestReview, translateGuestReviewBody } from "@/host/review-actions";
 import {
   publishReviewReply,
@@ -38,9 +38,11 @@ import { TEXTAREA } from "./fields";
 import { CHOICE, CHOICE_INPUT, GROUP_LABEL } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostIcon } from "./HostIcon";
+import { HostNotice } from "./HostNotice";
 import { HostNoticeLine } from "./HostNoticeLine";
+import { HostSegmented } from "./HostSegmented";
 import { HostSubHeader } from "./HostSubHeader";
-import { consoleButtonClass, HOST_SURFACE } from "./host-ui";
+import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { replySignature, reportSignature, reviewAttempt, withRevision, withReviewTranslation, withSavedReview, type ReviewAttempt, type ReviewWrite } from "./live-review-state";
 import { ReplyDraftFields, useReplyDraft } from "./ReplyDraftFields";
 import { HostPageBody, InitialAvatar, PageHead, RatingStars } from "./ui";
@@ -53,7 +55,7 @@ import { refreshHostBadges } from "./HostBadges";
 const headingId = (id: string) => reviewAnchor(id);
 const replyHeadingId = (id: string) => `${reviewAnchor(id)}-reply`;
 const replyButtonId = (id: string) => `${reviewAnchor(id)}-reply-button`;
-const SMALL_HEADING = "font-sans text-meta   ";
+const SMALL_HEADING = "font-sans text-label";
 
 /** What a guest wrote: NIHO's translation with their own words under it, or their words alone (and why). */
 function ReviewText({ text, onTranslate, translating = false }: { text: HostReviewText; onTranslate?: () => void; translating?: boolean }) {
@@ -75,7 +77,7 @@ function ReviewText({ text, onTranslate, translating = false }: { text: HostRevi
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-meta ">
           {!view.untranslated || !onTranslate ? <span className={["text-caption", (`inline-flex items-center rounded-full px-2  ${view.untranslated ? "bg-warn-pale text-warn" : "bg-info-pale text-info"}`)].filter(Boolean).join(" ")}>{view.note}</span> : null}
           {view.untranslated && onTranslate ? (
-            <button type="button" onClick={onTranslate} disabled={translating} className={consoleButtonClass("secondary", "sm", DISABLED)}>
+            <button type="button" onClick={onTranslate} disabled={translating} className={hostActionClass("outline", { small: true, extra: DISABLED })}>
               {translating ? "日本語にしています…" : "日本語で読む"}
             </button>
           ) : null}
@@ -91,15 +93,15 @@ function PublishedReply({ review }: { review: HostReview }) {
   if (!reply) return null;
   const dates = replyDates(reply);
   return (
-    <div className="mt-3 border-l-[3px] border-leaf pl-3 text-body ">
-      <h3 id={replyHeadingId(review.id)} tabIndex={-1} className={`${SMALL_HEADING} text-ink focus:outline-none`}>
+    <div className="text-body mt-6 rounded-[20px] bg-sand px-6 py-5">
+      <h3 id={replyHeadingId(review.id)} tabIndex={-1} className={`${SMALL_HEADING} text-muted focus:outline-none`}>
         あなたの返信
       </h3>
       {reply.japanese ? (
         <>
           <p className="mt-0.5 whitespace-pre-wrap [overflow-wrap:anywhere]">{reply.japanese}</p>
           <details className="group mt-1.5">
-            <summary className="inline-flex cursor-pointer list-none items-center gap-0.5 text-action-sm  text-moss [&::-webkit-details-marker]:hidden">
+            <summary className="text-action-sm inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-moss [&::-webkit-details-marker]:hidden">
               公開した英語
               <HostIcon name="chevronDown" className="size-3.5 group-open:rotate-180" />
             </summary>
@@ -113,7 +115,7 @@ function PublishedReply({ review }: { review: HostReview }) {
           {reply.english}
         </p>
       )}
-      <p className="mt-1 text-meta  text-muted">{[dates.published, dates.edited].filter(Boolean).join(" · ")}</p>
+      <p className="text-meta mt-2 text-muted">{[dates.published, dates.edited].filter(Boolean).join(" · ")}</p>
     </div>
   );
 }
@@ -147,8 +149,9 @@ function ReviewReplyComposer({ review, providerId, hidden, busy, onPublish, onCa
   };
 
   return (
-    <form onSubmit={submit} hidden={hidden} aria-label={`${review.reviewer.name} さんへの返信`} aria-busy={busy !== null || undefined} className="mt-3 border-t border-dashed border-line-strong pt-3">
+    <form onSubmit={submit} hidden={hidden} aria-label={`${review.reviewer.name} さんへの返信`} aria-busy={busy !== null || undefined} className="mt-6 border-t border-line pt-6">
       <ReplyDraftFields
+        airy
         draft={draft}
         japaneseRef={japaneseField}
         maxLength={REVIEW_REPLY_TEXT_LIMIT}
@@ -157,12 +160,12 @@ function ReviewReplyComposer({ review, providerId, hidden, busy, onPublish, onCa
         canSubmit={canSend && busy === null}
         disabled={busy !== null}
         extra={
-          <button type="button" onClick={onCancel} disabled={busy !== null} className={consoleButtonClass("ghost", "md")}>
+          <button type="button" onClick={onCancel} disabled={busy !== null} className={hostActionClass("link", { extra: DISABLED })}>
             やめる
           </button>
         }
       />
-      <p className="mt-2 text-meta  text-muted">{unchanged ? "日本語か英語を直すと公開できます" : "返信は体験のページに英語で公開されます"}</p>
+      <p className="text-meta mt-3 text-muted">{unchanged ? "日本語か英語を直すと公開できます" : "返信は体験のページに英語で公開されます"}</p>
     </form>
   );
 }
@@ -240,7 +243,9 @@ interface ReviewRowProps {
   composing: boolean;
   /** Live: its reply or report is with the store. */
   busy: ReviewBusy | null;
-  notice: HostNotice | null;
+  notice: HostNoticeValue | null;
+  /** The one 返信する on the screen that is leaf-colored (#843): the first review still without a reply, while no reply is open. */
+  primary: boolean;
   onReply: () => void;
   onCancel: () => void;
   onPublish: (reply: ReplyInput) => void;
@@ -253,67 +258,65 @@ interface ReviewRowProps {
  * (translated, with the original), the note for the host, the reply and 報告する. Every review is
  * published when written (owner decision 2026-10-31), so each one takes a reply.
  */
-function ReviewRow({ review, hidden, experienceTitle, providerId, kept, composing, busy, notice, onReply, onCancel, onPublish, onTranslate, onReport }: ReviewRowProps) {
+function ReviewRow({ review, hidden, experienceTitle, providerId, kept, composing, busy, notice, primary, onReply, onCancel, onPublish, onTranslate, onReport }: ReviewRowProps) {
   const stage = reviewReplyStage(review);
   const tags = reviewTagLabels(review.tags);
   return (
-    <li hidden={hidden} className="border-t border-line px-4 py-4 first:border-t-0 md:px-5">
-      <div className="flex items-start gap-3">
-        <InitialAvatar name={review.reviewer.name} className="mt-0.5 size-9 text-meta" />
-        <div className="min-w-0 flex-1 text-body ">
-          <div className="min-w-0">
-            <h2 id={headingId(review.id)} tabIndex={-1} className="scroll-mt-[calc(5rem+var(--host-top,0px))] font-sans text-section    [overflow-wrap:anywhere] focus:outline-none">
-              {reviewerLabel(review)}
-            </h2>
-            <p className="text-meta  text-muted [overflow-wrap:anywhere]">
-              {reviewSessionLabel(review, experienceTitle)} · <RatingStars rating={review.rating} label={ratingLabel(review.rating)} />
-            </p>
-          </div>
-
-          {tags.length ? (
-            <ul aria-label="よかった点" className="mt-2 flex flex-wrap gap-1.5">
-              {tags.map((tag) => (
-                <li key={tag} className="inline-flex h-6 items-center rounded-full bg-sand px-2.5 text-caption  text-muted">
-                  {tag}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-
-          <div className="mt-2.5">
-            <ReviewText text={review.body} onTranslate={onTranslate} translating={busy === "translate"} />
-          </div>
-
-          {review.privateNote ? (
-            <div className="mt-3 rounded-xl bg-leaf-pale px-3 py-2.5 text-body ">
-              <h3 className={`${SMALL_HEADING} mb-0.5 text-moss`}>あなただけへのメモ</h3>
-              <ReviewText text={review.privateNote} />
-            </div>
-          ) : null}
-
-          {stage === "replied" && !composing ? <PublishedReply review={review} /> : null}
-          {kept ? <ReviewReplyComposer review={review} providerId={providerId} hidden={!composing} busy={busy} onPublish={onPublish} onCancel={onCancel} /> : null}
-
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            {composing ? null : (
-              <button id={replyButtonId(review.id)} type="button" aria-describedby={headingId(review.id)} onClick={onReply} disabled={busy !== null} className={consoleButtonClass("secondary", "sm", DISABLED)}>
-                {stage === "replied" ? "返信を直す" : "返信する"}
-              </button>
-            )}
-            {review.report ? (
-              <span className="ml-auto inline-flex min-h-[30px] items-center gap-1 text-meta  text-muted">
-                <HostIcon name="check" className="size-3.5" />
-                報告済み
-              </span>
-            ) : (
-              <button type="button" aria-describedby={headingId(review.id)} onClick={onReport} disabled={busy !== null} className={consoleButtonClass("ghost", "sm", "ml-auto")}>
-                {busy === "report" ? "報告しています…" : "報告する"}
-              </button>
-            )}
-          </div>
-          <HostNoticeLine notice={notice} className="mt-2" />
+    <li hidden={hidden} className="min-w-0">
+      <div className="flex items-center gap-4">
+        <InitialAvatar name={review.reviewer.name} className="size-12 text-heading" />
+        <div className="min-w-0">
+          <h2 id={headingId(review.id)} tabIndex={-1} className="text-heading scroll-mt-[calc(5rem+var(--host-top,0px))] font-sans [overflow-wrap:anywhere] focus:outline-none">
+            {reviewerLabel(review)}
+          </h2>
+          <p className="text-meta text-muted [overflow-wrap:anywhere]">{reviewSessionLabel(review, experienceTitle)}</p>
+          <p><RatingStars rating={review.rating} label={ratingLabel(review.rating)} /></p>
         </div>
       </div>
+
+      {tags.length ? (
+        <ul aria-label="よかった点" className="mt-5 flex flex-wrap gap-2">
+          {tags.map((tag) => (
+            <li key={tag} className="text-meta inline-flex min-h-7 items-center rounded-full bg-sand px-3 text-muted">
+              {tag}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <div className="text-body mt-5">
+        <ReviewText text={review.body} onTranslate={onTranslate} translating={busy === "translate"} />
+      </div>
+
+      {review.privateNote ? (
+        <div className="text-body mt-5 rounded-[20px] bg-leaf-pale px-6 py-5">
+          <h3 className={`${SMALL_HEADING} mb-1 text-moss`}>あなただけへのメモ</h3>
+          <ReviewText text={review.privateNote} />
+        </div>
+      ) : null}
+
+      {stage === "replied" && !composing ? <PublishedReply review={review} /> : null}
+      {kept ? <ReviewReplyComposer review={review} providerId={providerId} hidden={!composing} busy={busy} onPublish={onPublish} onCancel={onCancel} /> : null}
+
+      <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
+        {composing ? null : (
+          <button id={replyButtonId(review.id)} type="button" aria-describedby={headingId(review.id)} onClick={onReply} disabled={busy !== null}
+            className={hostActionClass(primary ? "primary" : "outline", { small: !primary, extra: DISABLED })}>
+            {stage === "replied" ? "返信を直す" : "返信する"}
+          </button>
+        )}
+        {review.report ? (
+          <span className="text-meta ml-auto inline-flex min-h-11 items-center gap-1 text-muted">
+            <HostIcon name="check" className="size-3.5" />
+            報告済み
+          </span>
+        ) : (
+          <button type="button" aria-describedby={headingId(review.id)} onClick={onReport} disabled={busy !== null} className={hostActionClass("link", { extra: `ml-auto ${DISABLED}` })}>
+            {busy === "report" ? "報告しています…" : "報告する"}
+          </button>
+        )}
+      </div>
+      <HostNoticeLine notice={notice} className="mt-2" />
     </li>
   );
 }
@@ -364,7 +367,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
   /** The reviews whose reply was opened and is kept, and the one shown: one at a time. */
   const [drafts, setDrafts] = useState<readonly string[]>([]);
   const [composing, setComposing] = useState<string | null>(null);
-  const [notices, setNotices] = useState<Readonly<Record<string, HostNotice | null>>>({});
+  const [notices, setNotices] = useState<Readonly<Record<string, HostNoticeValue | null>>>({});
   const [reporting, setReporting] = useState<HostReview | null>(null);
   /** Live: each reply's revision, what is with the store (by review), and the command id of each try. */
   const [revisions, setRevisions] = useState<Readonly<Record<string, number>>>(live?.revisions ?? {});
@@ -546,52 +549,52 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
     focusLater(headingId(review.id));
   };
 
+  // 1つ目だけ葉色: the first review (in the order shown) that still has no reply, while no reply is open (the open one's 返信を公開する is the leaf).
+  const primaryReplyId = composing ? null : shown.find((review) => reviewReplyStage(review) !== "replied")?.id ?? null;
+  const countLine = `公開 ${summary.published} 件`;
+
   return (
     <>
       <HostSubHeader backHref={withProvider(HOST_MENU_PATH, linkProviderId)} backLabel="メニュー" title="" />
-      <HostPageBody>
-        <PageHead title="レビュー">
-          {summary.average ? (
-            <p className="text-body   whitespace-nowrap tabular-nums">
-              <span aria-hidden="true">★ </span>
-              <span className="sr-only">平均 </span>
-              {summary.average}
-              <span className="sr-only"> 点</span> · 公開 {summary.published} 件
-            </p>
-          ) : null}
-        </PageHead>
-        {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
+      <HostPageBody width="page">
+        <PageHead title="レビュー" />
+        {pageNotice ? <div className="mb-8"><HostNotice tone="stop">{pageNotice}</HostNotice></div> : null}
 
-        {experiences.length > 1 || notes.length ? (
-          <div className="mb-3.5 flex flex-wrap items-center gap-x-4 gap-y-2">
-            {experiences.length > 1 ? (
-              <select
-                aria-label="体験"
-                value={experienceId ?? ""}
-                onChange={(event) => window.history.pushState(null, "", reviewsHref({ providerId: linkProviderId, experience: event.currentTarget.value || null }))}
-                className="block min-h-10 w-auto max-w-full min-w-0 rounded-[10px] border border-line-strong bg-canvas py-2 pr-2 pl-3 text-body  text-ink md:max-w-[300px] "
-              >
-                <option value="">すべての体験</option>
-                {experiences.map((experience) => (
-                  <option key={experience.id} value={experience.id}>
-                    {experience.title}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-            {notes.length ? (
-              <ul aria-label="レビューの要約" className="flex flex-wrap gap-x-3 gap-y-1 text-meta  text-muted">
-                {notes.map((note) => (
-                  <li key={note}>{note}</li>
-                ))}
-              </ul>
-            ) : null}
+        {summary.average || summary.published > 0 ? (
+          <div className="flex flex-col items-center gap-2 pt-4 pb-10 text-center md:pb-14">
+            {summary.average ? (
+              <>
+                <p className="text-display tabular-nums">
+                  <span className="sr-only">平均 </span>
+                  {summary.average}
+                  <span className="sr-only"> 点</span>
+                </p>
+                <p className="text-body text-muted tabular-nums">{countLine}</p>
+              </>
+            ) : <p className="text-title tabular-nums">{countLine}</p>}
+          </div>
+        ) : null}
+        {notes.length ? (
+          <ul aria-label="レビューの要約" className="text-meta mb-8 flex flex-wrap justify-center gap-x-4 gap-y-1 text-center text-muted">
+            {notes.map((note) => (
+              <li key={note}>{note}</li>
+            ))}
+          </ul>
+        ) : null}
+        {experiences.length > 1 ? (
+          <div className="mb-10 flex justify-center md:mb-14">
+            <HostSegmented
+              label="体験で絞り込む"
+              current={experienceId ?? ""}
+              items={[{ key: "", label: "すべての体験" }, ...experiences.map((experience) => ({ key: experience.id, label: experience.title }))]}
+              onSelect={(key) => window.history.pushState(null, "", reviewsHref({ providerId: linkProviderId, experience: key || null }))}
+            />
           </div>
         ) : null}
 
-        <section aria-label="レビューの一覧" className={HOST_SURFACE}>
+        <section aria-label="レビューの一覧" className="border-t border-line pt-12 md:pt-16">
           {allReviews.length ? (
-            <ul>
+            <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(26rem,100%),1fr))] gap-x-20 gap-y-16">
               {allReviews.map((review) => (
                 <ReviewRow
                   key={review.id}
@@ -603,6 +606,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
                   composing={composing === review.id}
                   busy={busy[review.id] ?? null}
                   notice={notices[review.id] ?? null}
+                  primary={primaryReplyId === review.id}
                   onReply={() => reply(review.id)}
                   onCancel={() => cancel(review.id)}
                   onPublish={(input) => publish(review, input)}
@@ -613,12 +617,12 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
             </ul>
           ) : null}
           {!shown.length && !cursor ? (
-            <p className="px-4 py-6 text-muted md:px-5">レビューはまだありません</p>
+            <p className="text-body py-12 text-center text-muted">レビューはまだありません</p>
           ) : null}
           {live && cursor ? (
-            <div className="border-t border-line p-3 first:border-t-0">
-              {more.failed ? <p role="alert" className="mb-2 text-body text-muted">{more.failed}</p> : null}
-              <button type="button" disabled={more.busy} onClick={() => void loadMore()} className={consoleButtonClass("secondary", "sm")}>
+            <div className="mt-14 flex flex-col items-center gap-3">
+              {more.failed ? <p role="alert" className="text-body text-center text-muted">{more.failed}</p> : null}
+              <button type="button" disabled={more.busy} onClick={() => void loadMore()} className={hostActionClass("outline", { extra: DISABLED })}>
                 {more.busy ? "読み込み中…" : "続きを見る"}
               </button>
             </div>
