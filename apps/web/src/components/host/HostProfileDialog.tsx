@@ -64,7 +64,7 @@ export function HostProfileDialog({ title, busy = false, dirty = false, onClose,
       <div className="flex items-start justify-between gap-3">
         <h2 id={titleId} className="text-section">{title}</h2>
         <button type="button" aria-label="閉じる" disabled={busy} onClick={close} className="-mt-1.5 -mr-2 grid size-10 shrink-0 place-items-center rounded-full text-muted hover:bg-sand hover:text-ink disabled:opacity-50">
-          <HostIcon name="close" className="size-4" />
+          <HostIcon name="close" outline className="size-4" />
         </button>
       </div>
       {children}

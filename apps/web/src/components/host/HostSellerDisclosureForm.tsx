@@ -90,7 +90,7 @@ function SellerKindCards({ value, disabled, onChange }: {
     {(["PERSON", "BUSINESS"] as const).map((kind) => <label key={kind} className="relative min-w-0">
       <input type="radio" name="sellerKind" value={kind} checked={value === kind} onChange={() => onChange(kind)} className="peer sr-only" />
       <span className="flex h-full cursor-pointer flex-col items-start gap-2 rounded-xl border border-line-strong p-3 text-label text-ink peer-checked:border-ink peer-checked:bg-sand peer-checked:ring-1 peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss peer-disabled:cursor-default peer-disabled:opacity-70">
-        <HostIcon name={kind === "PERSON" ? "members" : "providers"} className="size-6" />
+        <HostIcon name={kind === "PERSON" ? "members" : "providers"} outline className="size-6" />
         <span>{KINDS[kind]}</span>
         <span className="text-caption text-muted">{kind === "PERSON" ? "個人の名前で売る" : "会社・屋号で売る"}</span>
       </span>
@@ -123,7 +123,7 @@ function SellerField({ name, value, invalid, disabled, onChange }: {
 
 function SellerNameLock({ registered }: { registered: boolean }) {
   return <p className="mt-2 flex items-start gap-1.5 text-meta text-muted">
-    <HostIcon name="lock" className="mt-0.5 size-4" />
+    <HostIcon name="lock" outline className="mt-0.5 size-4" />
     {registered ? "販売者として登録済みの名前です。変えるときはNIHOへご連絡ください。" : "受付中の体験があるため、受付をやめるまで変えられません。"}
   </p>;
 }
@@ -366,7 +366,7 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
     <p className="text-meta text-muted">公開中の体験がないときは、この表記もどこにも表示されません。</p>
     {leaveDialog}
     <div role="status" className={savedNotice ? "fixed inset-x-4 bottom-24 z-20 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-xl bg-ink px-4 py-3 text-meta text-white shadow-lg md:bottom-8" : "sr-only"}>
-      {savedNotice ? <><HostIcon name="check" className="size-4" />{loaded.publishedHref ? SAVED_SHOWN : SAVED_WAITING}</> : null}
+      {savedNotice ? <><HostIcon name="check" outline className="size-4" />{loaded.publishedHref ? SAVED_SHOWN : SAVED_WAITING}</> : null}
     </div>
   </div>;
 }

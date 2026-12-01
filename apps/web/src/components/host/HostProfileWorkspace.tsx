@@ -50,13 +50,13 @@ function Picture({ url, alt, round, initial }: { url: string | null; alt: string
   const shape = round ? "rounded-full" : "rounded-[36px]";
   return url ? <Image src={url} alt={alt} width={200} height={200} unoptimized className={`size-[200px] object-cover ${shape}`} />
     : <span aria-hidden className={`grid size-[200px] place-items-center bg-sand text-muted ${shape}`}>
-      {initial ? <span className="text-title">{initial}</span> : <HostIcon name="camera" className="size-10" />}
+      {initial ? <span className="text-title">{initial}</span> : <HostIcon name="camera" outline className="size-10" />}
     </span>;
 }
 
 function TabImage({ url, shape, name }: { url: string | null; shape: string; name: string }) {
   return url ? <Image src={url} alt="" width={28} height={28} unoptimized className={`size-7 object-cover ${shape}`} />
-    : <span aria-hidden className={`grid size-7 place-items-center bg-sand text-caption text-muted ${shape}`}>{[...name][0] ?? <HostIcon name="person" className="size-4" />}</span>;
+    : <span aria-hidden className={`grid size-7 place-items-center bg-sand text-caption text-muted ${shape}`}>{[...name][0] ?? <HostIcon name="person" outline className="size-4" />}</span>;
 }
 
 export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp, reviewStatus, initialBio, editable, live, mediaReadable = live }: {
@@ -252,7 +252,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
   const noun = hostSide && kind !== "PERSON" ? "ロゴ" : "写真";
 
   return <div>
-    <PageHead title="プロフィール"><button type="button" onClick={() => setDialog({ type: "preview" })} className={GHOST}><HostIcon name="eye" className="size-[18px]" />見え方</button></PageHead>
+    <PageHead title="プロフィール"><button type="button" onClick={() => setDialog({ type: "preview" })} className={GHOST}><HostIcon name="eye" outline className="size-[18px]" />見え方</button></PageHead>
     {reviewStatus ? <div className="mb-3"><StatusPill status={PROVIDER_REVIEW_STATUS[reviewStatus]} /></div> : null}
     {hasMe ? <div role="tablist" aria-label="プロフィールの種類" onKeyDown={onKey} className="mb-8 flex gap-7 border-b border-line">
       {tabs.map((item) => <button key={item.id} id={`profile-tab-${item.id}`} type="button" role="tab" aria-selected={tab === item.id} aria-controls="profile-panel" tabIndex={tab === item.id ? 0 : -1}
@@ -265,7 +265,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
           <Picture url={pictureUrl} alt={pictureAlt} round={hostSide ? kind === "PERSON" : true} initial={hostSide ? [...hostName][0] ?? "" : [...view.name][0] ?? ""} />
           {canEditPicture ? <button type="button" onClick={() => hostSide ? setDialog({ type: "host-photo" }) : editMember("photo")} aria-label={`${noun}を${pictureUrl ? "編集" : "追加"}`}
             className="absolute bottom-[-16px] left-1/2 inline-flex h-9 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-canvas px-4 text-action-sm shadow-[0_2px_12px_rgb(0_0_0/0.16)]">
-            <HostIcon name="camera" className="size-[18px]" />{pictureUrl ? "編集" : "追加"}</button> : null}
+            <HostIcon name="camera" outline className="size-[18px]" />{pictureUrl ? "編集" : "追加"}</button> : null}
         </div>
         {!hostSide && published ? <div className="flex flex-col items-center gap-2 text-meta">
           <span className="inline-flex items-center gap-2 text-action-sm"><span aria-hidden className={`size-2 rounded-full ${published.visible ? "bg-moss" : "bg-muted"}`} />{published.visible ? "公開中" : "いまは表示されていません"}</span>
@@ -282,7 +282,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
     </div> : null}
     {dialogs}
     <div role="status" className={data.toast ? "fixed inset-x-4 bottom-24 z-30 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-xl bg-ink px-4 py-3 text-meta text-white shadow-lg md:bottom-8" : "sr-only"}>
-      {data.toast ? <><HostIcon name="check" className="size-4" />{data.toast}</> : null}
+      {data.toast ? <><HostIcon name="check" outline className="size-4" />{data.toast}</> : null}
     </div>
   </div>;
 }

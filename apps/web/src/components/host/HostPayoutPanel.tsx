@@ -105,13 +105,13 @@ export function HostPayoutPanel({
           ) : null}
           {view.actions.includes("connect") ? (
             <button type="button" disabled={busy} onClick={() => openStripe("start")} className={button}>
-              <HostIcon name="external" className="size-3.5" />
+              <HostIcon name="external" outline className="size-3.5" />
               Stripe で口座を接続
             </button>
           ) : null}
           {view.actions.includes("resume") ? (
             <button type="button" disabled={busy} onClick={() => openStripe("resume")} className={button}>
-              <HostIcon name="external" className="size-3.5" />
+              <HostIcon name="external" outline className="size-3.5" />
               Stripe で本人確認を続ける
             </button>
           ) : null}

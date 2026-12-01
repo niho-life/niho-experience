@@ -154,7 +154,7 @@ function KindCards({ value, onChange }: { value: ProviderKind | null; onChange: 
     {KIND_CARDS.map((card) => <label key={card.kind} className="relative min-w-0">
       <input type="radio" name="providerKind" value={card.kind} checked={value === card.kind} onChange={() => onChange(card.kind)} className="peer absolute inset-0 z-[1] size-full cursor-pointer opacity-0" />
       <span className="flex h-full flex-col items-start gap-3 rounded-xl border border-line-strong p-4 text-label text-ink peer-checked:border-ink peer-checked:bg-sand peer-checked:ring-1 peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss">
-        <HostIcon name={card.icon} className="size-6" />
+        <HostIcon name={card.icon} outline className="size-6" />
         <span>{card.label}<span className="mt-0.5 block text-meta text-muted">{card.detail}</span></span>
       </span>
     </label>)}

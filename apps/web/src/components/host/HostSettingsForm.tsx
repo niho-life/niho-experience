@@ -259,7 +259,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
         <p role="status" className="text-center text-meta  text-moss md:text-right">
           {notice?.tone === "success" ? (
             <span className="inline-flex items-center gap-1 pb-2 md:rounded-full md:bg-canvas md:px-3 md:py-1.5">
-              <HostIcon name="check" className="size-3.5" />
+              <HostIcon name="check" outline className="size-3.5" />
               {notice.message}
             </span>
           ) : null}
