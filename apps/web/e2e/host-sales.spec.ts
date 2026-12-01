@@ -25,7 +25,8 @@ async function signIn(page: Page, query = "") {
 
 async function openSales(page: Page, projectName: string) {
   if (isDesktop(projectName)) {
-    await menu(page).getByRole("link", { name: "売上" }).click();
+    await page.locator("[data-host-header] summary").click();
+    await page.getByRole("group", { name: "このホスト" }).getByRole("link", { name: "売上", exact: true }).click();
     return;
   }
   await page.goto("/host/menu");
@@ -65,6 +66,8 @@ test("an editor cannot open sales or the payout account", async ({ page }, testI
   await signIn(page, "?providerId=sample-provider-studio");
   if (isDesktop(testInfo.project.name)) {
     await expect(menu(page).getByRole("link", { name: "売上" })).toHaveCount(0);
+    await page.locator("[data-host-header] summary").click();
+    await expect(page.getByRole("group", { name: "このホスト" }).getByRole("link", { name: "売上", exact: true })).toHaveCount(0);
   } else {
     await page.goto("/host/menu?providerId=sample-provider-studio");
     await expect(page.getByRole("link", { name: "売上", exact: true })).toHaveCount(0);

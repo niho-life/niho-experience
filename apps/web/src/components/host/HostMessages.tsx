@@ -196,7 +196,7 @@ export function HostMessages(props: HostMessagesProps) {
   const emptyCopy = filter === "waiting" ? "返信を待っている人はいません" : filter === "closed" ? "終了した会話はありません" : "質問や連絡はまだありません";
 
   return (
-    <div data-host-messages-workspace className={`min-w-0 bg-canvas lg:grid lg:h-dvh lg:grid-cols-[320px_minmax(0,1fr)] ${sub ? "h-dvh overflow-hidden" : ""}`}>
+    <div data-host-messages-workspace className={`min-w-0 bg-canvas lg:grid lg:h-[calc(100dvh-var(--host-top,0px))] lg:grid-cols-[320px_minmax(0,1fr)] ${sub ? "h-[calc(100dvh-var(--host-top,0px))] overflow-hidden" : ""}`}>
       <div className={`min-w-0 lg:flex lg:min-h-0 lg:flex-col lg:border-r lg:border-line ${sub ? "max-lg:hidden" : ""}`}>
         <div className="shrink-0 px-6 pt-3.5 max-[360px]:px-4 md:pt-5 lg:px-5 lg:pt-6">
           <h1 data-host-page-title className="text-title    md:font-display   ">メッセージ</h1>

@@ -262,7 +262,7 @@ function ReviewRow({ review, hidden, experienceTitle, providerId, kept, composin
         <InitialAvatar name={review.reviewer.name} className="mt-0.5 size-9 text-meta" />
         <div className="min-w-0 flex-1 text-body ">
           <div className="min-w-0">
-            <h2 id={headingId(review.id)} tabIndex={-1} className="scroll-mt-20 font-sans text-section    [overflow-wrap:anywhere] focus:outline-none">
+            <h2 id={headingId(review.id)} tabIndex={-1} className="scroll-mt-[calc(5rem+var(--host-top,0px))] font-sans text-section    [overflow-wrap:anywhere] focus:outline-none">
               {reviewerLabel(review)}
             </h2>
             <p className="text-meta  text-muted [overflow-wrap:anywhere]">

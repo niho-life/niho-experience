@@ -12,6 +12,7 @@ import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { providerHostBioRepository } from "@/lib/experience/store-server";
 import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
 import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_CONTACT_HREF, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
+import { hostReviewsUnavailable } from "@/host/reviews-availability";
 import { isHostSupportSettingsEnabled, isHostSupportSettingsPreview } from "@/lib/host/support-settings-server";
 
 export const metadata: Metadata = { title: "メニュー" };
@@ -63,7 +64,7 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
       </section> : null}
       {owner ? <div className="grid grid-cols-2 gap-3">
         <Link href={href(HOST_SALES_PATH)} className={TILE}><HostIcon name="sales" outline className="size-8 text-moss" /><span className="mt-auto">売上</span></Link>
-        <Link href={href(HOST_REVIEWS_PATH)} className={TILE}><HostIcon name="reviews" className="size-8 text-moss" /><span className="mt-auto flex flex-wrap items-center gap-1">レビュー<HostMenuReviewBadge /></span></Link>
+        {hostReviewsUnavailable() ? null : <Link href={href(HOST_REVIEWS_PATH)} className={TILE}><HostIcon name="reviews" className="size-8 text-moss" /><span className="mt-auto flex flex-wrap items-center gap-1">レビュー<HostMenuReviewBadge /></span></Link>}
       </div> : null}
       {showSettings || showSupportSettings || showWriter ? <nav aria-label="メニューの項目" className="mt-5">
         {showSettings ? <Link href={href(HOST_SETTINGS_PATH)} className={MENU_ROW}><HostIcon name="settings" outline /><span>設定</span><HostIcon name="chevronRight" /></Link> : null}

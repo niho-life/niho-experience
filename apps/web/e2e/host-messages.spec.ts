@@ -62,7 +62,11 @@ test("一覧は状態を先に示し、見出しの影はやりとりがスク�
   if (isDesktop(testInfo.project.name)) {
     await expect(hannah).toHaveCSS("background-color", "rgb(245, 245, 242)");
     await expect(hannah).toHaveCSS("border-top-left-radius", "16px");
-    await expect(menu(page).locator("xpath=..")).toHaveCSS("border-right-width", "0px");
+    // The workspace fills the window under the 72px header: the page itself does not scroll (#837, --host-top).
+    expect(await page.getByRole("banner").boundingBox()).toMatchObject({ y: 0, height: 72 });
+    const workspace = (await page.locator("[data-host-messages-workspace]").boundingBox())!;
+    expect(workspace.y).toBe(72);
+    expect(workspace.height).toBe(page.viewportSize()!.height - 72);
   }
   const header = conversation.locator(":scope > header");
   const feed = conversation.getByRole("list", { name: "やりとり" }).locator("../..");

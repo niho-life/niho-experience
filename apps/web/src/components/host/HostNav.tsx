@@ -15,9 +15,9 @@ import { useHostBadges } from "./HostBadges";
 import { AccountAvatar, InitialAvatar, type HostAccount } from "./ui";
 
 /** The sidebar (PC) and the bottom tabs (phones) share one name; only the one for the screen width is shown. */
-const NAV_LABEL = "ホストのメニュー";
+export const NAV_LABEL = "ホストのメニュー";
 
-const NAV_ICONS: Record<(typeof HOST_NAV)[number]["href"] | typeof HOST_HOME_PATH | typeof HOST_MENU_PATH, HostIconName> = {
+export const NAV_ICONS: Record<(typeof HOST_NAV)[number]["href"] | typeof HOST_HOME_PATH | typeof HOST_MENU_PATH, HostIconName> = {
   "/host/home": "home",
   "/host/experiences": "experiences",
   "/host/calendar": "calendar",
@@ -30,7 +30,7 @@ const NAV_ICONS: Record<(typeof HOST_NAV)[number]["href"] | typeof HOST_HOME_PAT
 };
 
 const MENU_LINK = "flex min-h-11 items-center gap-2 rounded-[10px] px-2.5 text-nav  text-muted hover:bg-sand hover:text-ink";
-type HostAddHostOption = { state: AddHostState; limit: number };
+export type HostAddHostOption = { state: AddHostState; limit: number };
 type HostNavItem = (typeof HOST_NAV)[number];
 
 export interface HostChromeProps {
@@ -86,12 +86,34 @@ export function hostDailyNavForChoice(choice: HostConsoleChoice | null | undefin
   return HOST_DAILY_NAV.filter((daily) => daily.href === HOST_MENU_PATH || allowed.some((item) => item.href === daily.href));
 }
 
+/** The PC header's centre row: the daily screens this choice may open, in the phone dock's order (no メニュー). */
+export function hostHeaderNavForChoice(choice: HostConsoleChoice | null | undefined) {
+  if (!choice) return [];
+  const allowed = hostNavForChoice(choice);
+  return HOST_DAILY_NAV.filter((daily) => daily.href !== HOST_MENU_PATH && allowed.some((item) => item.href === daily.href));
+}
+
+/**
+ * The header menu's 「このホスト」 group: 売上・レビュー・記事・設定, under the sidebar's role rules.
+ * レビュー is left out while the server says the screen is not ready (準備中の入口は隠す).
+ */
+export function hostHeaderMenuForChoice(choice: HostConsoleChoice | null | undefined, options: { writePath?: string; reviewsUnavailable?: boolean; articleOnly?: boolean } = {}) {
+  const items = hostNavForChoice(choice);
+  const pick = (href: string) => items.find((item) => item.href === href);
+  return {
+    sales: pick(HOST_SALES_PATH),
+    reviews: options.reviewsUnavailable ? undefined : pick(HOST_REVIEWS_PATH),
+    settings: pick(HOST_SETTINGS_PATH),
+    writer: hostWriterNavAllowed(choice, options.writePath, options.articleOnly),
+  };
+}
+
 export function hostWriterNavAllowed(choice: HostConsoleChoice | null | undefined, writePath?: string, articleOnly = false) {
   return Boolean(writePath) && (choice?.kind === "MEMBER" && choice.memberRole === "OWNER" || articleOnly);
 }
 
 /** The chosen provider lives in `?providerId=`; every console link carries it. */
-function useProviderId(): string | null {
+export function useProviderId(): string | null {
   return nihoIdOrNull(useSearchParams().get("providerId"));
 }
 
@@ -101,7 +123,7 @@ const MENU_OPENED_EVENT = "host-menu-opened";
 /**
  * Both sidebar menus close on an outside press, on Escape, and when the other opens.
  */
-function useDetailsMenu(): { menu: RefObject<HTMLDetailsElement | null>; close: () => void } {
+export function useDetailsMenu(): { menu: RefObject<HTMLDetailsElement | null>; close: () => void } {
   const menu = useRef<HTMLDetailsElement>(null);
   const close = useCallback(() => menu.current?.removeAttribute("open"), []);
   useEffect(() => {
@@ -136,7 +158,7 @@ function useDetailsMenu(): { menu: RefObject<HTMLDetailsElement | null>; close: 
   return { menu, close };
 }
 
-function ProviderLinks({ providers, currentId, onPick, basePath }: { providers: readonly HostConsoleChoice[]; currentId: string; onPick: () => void; basePath?: string }) {
+export function ProviderLinks({ providers, currentId, onPick, basePath }: { providers: readonly HostConsoleChoice[]; currentId: string; onPick: () => void; basePath?: string }) {
   const pathname = usePathname();
   // A page under a section (one experience) may not exist for the other provider: switch to the section itself.
   const base = basePath ?? providerSwitchPath(pathname);
@@ -378,17 +400,15 @@ export function HostMenuProviderHeading({ providerId, addHost }: { providerId: s
   const avatar = <InitialAvatar name={provider.displayName} className="size-[46px] shrink-0 text-label" />;
   const name = <span className="min-w-0 truncate text-title  ">{provider.displayName}</span>;
   if (providers.length < 2 && addHost?.state !== "available") return <div className="flex min-w-0 items-center gap-3">{avatar}{name}</div>;
-  return <>
-    <div className="hidden min-w-0 items-center gap-3 md:flex">{avatar}{name}</div>
-    <div className="relative flex min-w-0 items-center gap-3 md:hidden">
-      {avatar}
-      <button type="button" aria-haspopup="dialog" aria-expanded={Boolean(anchor)}
-        onClick={(event) => setAnchor(event.currentTarget)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 text-left before:absolute before:inset-0">
-        {name}<span className="sr-only">（ホストを切り替える）</span><HostIcon name="chevronDown" className="size-5" />
-      </button>
-      {anchor ? <ProviderSwitchSheet provider={provider} providers={providers} anchor={anchor} addHost={addHost} onClose={() => setAnchor(undefined)} /> : null}
-    </div>
-  </>;
+  // PC switches the host here too (the sidebar's switcher is gone with the header, #837).
+  return <div className="relative flex min-w-0 items-center gap-3">
+    {avatar}
+    <button type="button" aria-haspopup="dialog" aria-expanded={Boolean(anchor)}
+      onClick={(event) => setAnchor(event.currentTarget)} className="flex min-h-14 min-w-0 flex-1 items-center gap-3 text-left before:absolute before:inset-0">
+      {name}<span className="sr-only">（ホストを切り替える）</span><HostIcon name="chevronDown" className="size-5" />
+    </button>
+    {anchor ? <ProviderSwitchSheet provider={provider} providers={providers} anchor={anchor} addHost={addHost} onClose={() => setAnchor(undefined)} /> : null}
+  </div>;
 }
 
 function useCompactHeading(selector: string | null, page: string) {

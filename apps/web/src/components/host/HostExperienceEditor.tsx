@@ -213,7 +213,7 @@ export function HostExperienceEditor({ experience, providerId, host, today, publ
             <div className="flex flex-col gap-3.5 @3xl:grid @3xl:grid-cols-[minmax(0,1fr)_320px] @3xl:items-start @3xl:gap-5">
               <HostEditorContent content={view} update={update} host={host} settingsHref={settingsHref} lang={tab} englishTitle={english !== null && tab === "en"} changed={changed} />
               <HostEditorRail
-                className="order-first @3xl:sticky @3xl:top-4 @3xl:order-none"
+                className="order-first @3xl:sticky @3xl:top-[calc(var(--host-top,0px)+1rem)] @3xl:order-none"
                 listing={listing}
                 requirements={requirements}
                 settingsHref={publicationMissing.length ? settingsHref : undefined}

@@ -19,7 +19,7 @@ export function HostSellerDisclosurePreview({ seller, publishedHref }: { seller:
       </summary>
       <div className="px-3 pb-3">{link}{panel}</div>
     </details>
-    <aside aria-label="旅行者の見え方" className="sticky top-6 hidden min-w-0 self-start lg:block">
+    <aside aria-label="旅行者の見え方" className="sticky top-[calc(var(--host-top,0px)+1.5rem)] hidden min-w-0 self-start lg:block">
       <div className="mb-2 flex min-h-11 flex-wrap items-center justify-between gap-x-3">
         <p className="text-meta text-muted">旅行者の見え方</p>
         {link}

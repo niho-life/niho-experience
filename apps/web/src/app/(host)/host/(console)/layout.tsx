@@ -16,6 +16,7 @@ import { hostLoginLabel, isHostMock, loadHostProviders, readHostSession, require
 import { sessionKeeperExpiresAt, sessionUsableInApp } from "@/lib/host/session";
 import { productOperatorRepository } from "@/lib/experience/store-server";
 import { returningHostLoginPath } from "@/lib/host/returning-host";
+import { hostReviewsUnavailable } from "@/host/reviews-availability";
 
 function ProvidersProblem({ status }: { status: Exclude<ProvidersLoad["status"], "ok" | "refresh" | "signed-out"> }) {
   if (status === "rejected") {
@@ -42,7 +43,7 @@ function ProvidersProblem({ status }: { status: Exclude<ProvidersLoad["status"],
 }
 
 /**
- * The signed-in frame: the sidebar (PC) or the header and bottom tabs (phones)
+ * The signed-in frame: the header (PC) or the header and bottom tabs (phones)
  * around every console page (HostShell, #84). Rendering never refreshes the
  * session: an expired NIHO Web access token hands over to the browser (HostRefreshGate),
  * which refreshes through the cross-tab lock and reloads.
@@ -91,7 +92,7 @@ export default async function HostConsoleLayout({ children }: { children: React.
     if (!accessFingerprint) return <main className={HOST_PAGE}>{appGuard}<HostPageBody><ProvidersProblem status="error" /></HostPageBody></main>;
   }
   const shell = (
-    <HostShell account={account} providers={choices} nihoAppUrl={config.nihoWebOrigin} writePath="/write" preview={isHostMock()} pwaEnabled={config.hostPwaEnabled} addHost={addHost}>
+    <HostShell account={account} providers={choices} nihoAppUrl={config.nihoWebOrigin} writePath="/write" preview={isHostMock()} pwaEnabled={config.hostPwaEnabled} addHost={addHost} reviewsUnavailable={hostReviewsUnavailable()}>
       {load.status === "ok" ? (
         <>
           {config.hostPwaEnabled ? <HostSharedPhotoNotice /> : null}

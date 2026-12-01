@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { HOST_NAV, withProvider, withQuery } from "@/lib/host/routes";
 import { hostBackLink, hostTopHeadingTitle, isHostNavActive, providerSwitchPath } from "./nav";
-import { hostDailyNavForChoice, hostNavForChoice, hostNavForRole } from "@/components/host/HostNav";
+import { hostDailyNavForChoice, hostHeaderMenuForChoice, hostHeaderNavForChoice, hostNavForChoice, hostNavForRole } from "@/components/host/HostNav";
 
 const selected = (location: string) => HOST_NAV.filter((item) => isHostNavActive(location, item.href)).map((item) => item.label);
 
@@ -174,5 +174,42 @@ describe("host navigation", () => {
     expect(withProvider("/host/reviews#review-rv-5020", "sample-provider-kitchen")).toBe("/host/reviews?providerId=sample-provider-kitchen#review-rv-5020");
     expect(withQuery("/host/reviews?experience=a#review-x", { providerId: "p" })).toBe("/host/reviews?experience=a&providerId=p#review-x");
     expect(withProvider("/host/reviews#review-x", null)).toBe("/host/reviews#review-x");
+  });
+
+  describe("the PC header (#837)", () => {
+    const member = (memberRole: "OWNER" | "EDITOR" | "COHOST" | "VIEWER") => ({ kind: "MEMBER", id: "provider-a", displayName: "Synthetic seller", memberRole }) as const;
+    const nav = (choice: Parameters<typeof hostHeaderNavForChoice>[0]) => hostHeaderNavForChoice(choice).map((item) => item.label);
+    const menu = (choice: Parameters<typeof hostHeaderMenuForChoice>[0], options = {}) => {
+      const items = hostHeaderMenuForChoice(choice, { writePath: "/write", ...options });
+      return [items.sales && "売上", items.reviews && "レビュー", items.writer && "記事", items.settings && "設定"].filter(Boolean);
+    };
+
+    it("lists the daily screens a role may open, in the dock's order: OWNER 4, COHOST 4, VIEWER 3, EDITOR 2, operator 1, no host 0", () => {
+      expect(nav(member("OWNER"))).toEqual(["予約", "カレンダー", "体験", "メッセージ"]);
+      expect(nav(member("COHOST"))).toEqual(["予約", "カレンダー", "体験", "メッセージ"]);
+      expect(nav(member("VIEWER"))).toEqual(["予約", "カレンダー", "体験"]);
+      expect(nav(member("EDITOR"))).toEqual(["カレンダー", "体験"]);
+      expect(nav({ kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null })).toEqual(["カレンダー"]);
+      expect(nav({ kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null, screens: ["/host/calendar", "/host/bookings", "/host/settings"] })).toEqual(["予約", "カレンダー"]);
+      expect(nav(undefined)).toEqual([]);
+    });
+
+    it("keeps every role's menu entries as the sidebar had them: 売上・レビュー for OWNER, 記事 only for OWNER, 設定 for all", () => {
+      expect(menu(member("OWNER"))).toEqual(["売上", "レビュー", "記事", "設定"]);
+      for (const role of ["EDITOR", "COHOST", "VIEWER"] as const) expect(menu(member(role))).toEqual(["設定"]);
+      expect(menu(member("OWNER"), { writePath: undefined })).toEqual(["売上", "レビュー", "設定"]);
+      expect(menu({ kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null })).toEqual([]);
+      expect(menu({ kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null, screens: ["/host/settings"] })).toEqual(["設定"]);
+    });
+
+    it("leaves レビュー out only while it is 準備中", () => {
+      expect(menu(member("OWNER"), { reviewsUnavailable: true })).toEqual(["売上", "記事", "設定"]);
+      expect(menu(member("OWNER"), { reviewsUnavailable: false })).toContain("レビュー");
+    });
+
+    it("reaches the writer entry without a host only for the article-only case", () => {
+      expect(hostHeaderMenuForChoice(undefined, { writePath: "/write" }).writer).toBe(false);
+      expect(hostHeaderMenuForChoice(undefined, { writePath: "/write", articleOnly: true }).writer).toBe(true);
+    });
   });
 });

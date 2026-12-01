@@ -71,14 +71,14 @@ export function HostExperienceEditorLayout({ back, status, language, top, cards,
     setSection(id);
     scrollColumn.current?.querySelector(`[data-editor-section="${id}"]`)?.scrollIntoView({ block: "start" });
   }
-  return <div data-host-experience-editor className="mx-auto grid w-full max-w-[1390px] min-w-0 lg:h-dvh lg:grid-cols-[minmax(300px,400px)_minmax(0,1fr)] lg:overflow-hidden">
+  return <div data-host-experience-editor className="mx-auto grid w-full max-w-[1390px] min-w-0 lg:h-[calc(100dvh-var(--host-top,0px))] lg:grid-cols-[minmax(300px,400px)_minmax(0,1fr)] lg:overflow-hidden">
     <div className="relative min-w-0 lg:flex lg:min-h-0 lg:flex-col lg:border-r lg:border-line">
       <header className="flex min-h-14 min-w-0 items-center gap-1 bg-canvas px-2 sm:gap-2 sm:px-4 lg:min-h-[72px]">
         {back}
         <h1 className="min-w-0 flex-1 text-title   ">体験の編集</h1>
         {status}
       </header>
-      <nav ref={navRef} aria-label="このページの項目" className="sticky top-0 z-10 flex shrink-0 gap-3.5 overflow-x-auto border-b border-line bg-canvas px-3 [scrollbar-width:none] sm:gap-5 sm:px-5 lg:static">
+      <nav ref={navRef} aria-label="このページの項目" className="sticky top-[var(--host-top,0px)] z-10 flex shrink-0 gap-3.5 overflow-x-auto border-b border-line bg-canvas px-3 [scrollbar-width:none] sm:gap-5 sm:px-5 lg:static">
         {EDITOR_SECTIONS.map(([id, label]) => <button key={id} type="button" aria-current={section === id ? "location" : undefined}
           className={["text-nav", (`inline-flex min-h-11 shrink-0 items-center gap-1 border-b-2    ${section === id ? "border-ink text-ink" : "border-transparent text-muted"}`)].filter(Boolean).join(" ")}
           onClick={() => jumpTo(id)}>
@@ -91,7 +91,7 @@ export function HostExperienceEditorLayout({ back, status, language, top, cards,
         {top}
         {EDITOR_SECTIONS.map(([id, label]) => {
           const rows = id === "pricing" || id === "settings";
-          return <section key={id} id={`editor-${id}`} data-editor-section={id} className="min-w-0 scroll-mt-14 space-y-2.5 lg:scroll-mt-3" aria-labelledby={`editor-heading-${id}`}>
+          return <section key={id} id={`editor-${id}`} data-editor-section={id} className="min-w-0 scroll-mt-[calc(3.5rem+var(--host-top,0px))] space-y-2.5 lg:scroll-mt-3" aria-labelledby={`editor-heading-${id}`}>
             <h2 id={`editor-heading-${id}`} className="text-section ">{label}</h2>
             {id === "schedule" ? schedule : <div className={rows ? "divide-y divide-line rounded-2xl border border-line bg-canvas" : "grid gap-2.5"}>
               {cards.filter((card) => EDITOR_ITEMS[card.item].section === id).map((card) =>

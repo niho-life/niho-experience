@@ -129,7 +129,8 @@ test("通常保存は公開を保ち、停止から同意して初回公開日�
   const box = (await save.boundingBox())!;
   if (isDesktop(testInfo.project.name)) {
     expect(box.height).toBe(44);
-    expect(box.x + box.width).toBeGreaterThan(viewport.width - 80);
+    // Right-aligned in the centered column (at most 1120px), not in a sidebar's remainder.
+    expect(box.x + box.width).toBeGreaterThan(viewport.width / 2 + 400);
     expect(box.y + box.height).toBeGreaterThan(viewport.height - 80);
   } else {
     expect(box.height).toBe(48);
@@ -445,11 +446,11 @@ test("a reload asks through the browser, and 保存せずに移動 to another pa
   expect(browserDialogs).toEqual(["beforeunload"]);
   await expect(lead).toHaveValue(/^地元の人のように/);
 
-  // PC: the sidebar's 体験サイトを見る loads another page. After 保存せずに移動 the browser does not ask a second time.
+  // PC: the header's 体験サイトへ loads another page. After 保存せずに移動 the browser does not ask a second time.
   if (isDesktop(testInfo.project.name)) {
     await lead.click();
     await lead.fill("A shorter introduction.");
-    await page.getByRole("banner").getByRole("link", { name: "体験サイトを見る" }).click();
+    await page.getByRole("banner").getByRole("link", { name: "体験サイトへ" }).click();
     const ask = page.getByRole("dialog", { name: "保存していない変更があります" });
     await ask.getByRole("button", { name: "保存せずに移動" }).click();
     await page.waitForURL(/\/experiences$/);
