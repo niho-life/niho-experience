@@ -80,7 +80,7 @@ describe("claim / decline / release", () => {
     const answer = await claimOccurrence("sample-provider", "occ-1", COMMAND);
     expect(answer.ok).toBe(false);
     expect(answer.outcome).toBe("TAKEN");
-    expect(answer.message).toBe("すでに別の人が担当になっています。");
+    expect(answer.message).toBe("すでに別の人が案内役になっています。");
     expect(answer.list?.taken).toHaveLength(1);
   });
 

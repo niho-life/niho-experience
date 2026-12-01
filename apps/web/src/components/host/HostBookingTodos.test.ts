@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { BookingNeed } from "@/host/booking-needs";
 import { HostBookingTodos } from "./HostBookingTodos";
 
-const need = (patch: Partial<BookingNeed> = {}): BookingNeed => ({ key: "k", kind: "approval", bookingId: "bk-1", name: "Sofia Rossi", meta: "大人2人 ・ 12月12日（土）18:00", aside: { text: "あと 5 時間", tone: "warn" }, state: null, action: { label: "内容を見て承認", href: null }, ...patch });
+const need = (patch: Partial<BookingNeed> = {}): BookingNeed => ({ key: "k", kind: "approval", bookingId: "bk-1", name: "Sofia Rossi", meta: "12月12日（土）18:00 ・ 大人2人", aside: { text: "あと 5 時間", tone: "warn" }, state: { label: "承認待ち", tone: "wait" }, action: { label: "内容を見る", href: null }, ...patch });
 const render = (needs: readonly BookingNeed[], props: Partial<Parameters<typeof HostBookingTodos>[0]> = {}) =>
   renderToStaticMarkup(createElement(HostBookingTodos, { needs, providerId: "sample-provider", bookingHref: (id) => `/host/bookings?booking=${id}`, leaf: true, ...props })).replace(/<!-- -->/g, "");
 
@@ -14,7 +14,7 @@ describe("要対応 (#838)", () => {
   });
 
   it("counts the rows, names who and when, and opens the booking with a link: no 承認・返金・取消 button", () => {
-    const html = render([need(), need({ key: "r", kind: "refund", bookingId: "bk-2", name: "Noah Kim", aside: null, action: { label: "内容を見て返金", href: null } })]);
+    const html = render([need(), need({ key: "r", kind: "refund", bookingId: "bk-2", name: "Noah Kim", aside: null, state: { label: "要返金", tone: "wait" }, action: { label: "内容を見る", href: null } })]);
     expect(html).toContain("要対応");
     expect(html).toContain(">2<");
     expect(html).toContain("Sofia Rossi");
@@ -22,6 +22,11 @@ describe("要対応 (#838)", () => {
     expect(html).toContain('href="/host/bookings?booking=bk-1"');
     expect(html).toContain('href="/host/bookings?booking=bk-2"');
     expect(html).not.toContain("<button");
+    // The same button on every row, and the reason once (the pill), not again in the line under the name (#865).
+    expect(html.match(/>内容を見る</g)).toHaveLength(2);
+    expect(html.match(/>承認待ち</g)).toHaveLength(1);
+    expect(html.match(/>要返金</g)).toHaveLength(1);
+    expect(html.indexOf("Sofia Rossi")).toBeLessThan(html.indexOf("12月12日（土）18:00"));
   });
 
   it("makes only the first row's link leaf-colored, and none while a booking is open", () => {

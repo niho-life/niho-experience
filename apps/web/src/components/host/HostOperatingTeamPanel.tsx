@@ -50,17 +50,17 @@ export function HostOperatingTeamPanel({ providerId, providerName, role, mode, s
   if (role !== "OWNER") return <HostTeamMembers providerName={providerName}>
     {role === "COHOST" ? <p className="text-body text-muted">スタッフとして、すべての体験の日程・予約の確認・予約者への返信を担当できます。</p> : null}
   </HostTeamMembers>;
-  if (mode === "off") return <HostTeamMembers providerName={providerName} members={self && singleMember ? [{ ...self, role }] : []} selfId={self?.id}>
+  if (mode === "off") return <HostTeamMembers providerName={providerName} members={self && singleMember ? [{ ...self, role }] : []} selfId={self?.id} selfLabel={self?.label}>
     <p className="text-body text-muted">メンバーの管理は現在利用できません。</p>
   </HostTeamMembers>;
-  if (mode === "native") return <NativeTeamPanel key={`${providerId}:${invitationsEnabled ? "invite" : "resolve"}`} providerId={providerId} providerName={providerName} invitationsEnabled={invitationsEnabled} selfId={self?.id} />;
-  return <LegacyTeamPanel providerId={providerId} providerName={providerName} selfId={self?.id} />;
+  if (mode === "native") return <NativeTeamPanel key={`${providerId}:${invitationsEnabled ? "invite" : "resolve"}`} providerId={providerId} providerName={providerName} invitationsEnabled={invitationsEnabled} selfId={self?.id} selfLabel={self?.label} />;
+  return <LegacyTeamPanel providerId={providerId} providerName={providerName} selfId={self?.id} selfLabel={self?.label} />;
 }
 
 type NativeMember = { readonly hostAccountId: string; readonly role: "OWNER" | "COHOST" | "EDITOR" | "VIEWER"; readonly label: string };
 type PendingCommand = { readonly operation: "add" | "remove"; readonly target: string; readonly commandId: string; readonly expectedRevision: number };
 
-function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId }: { providerId: string; providerName?: string; invitationsEnabled: boolean; selfId?: string }) {
+function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId, selfLabel }: { providerId: string; providerName?: string; invitationsEnabled: boolean; selfId?: string; selfLabel?: string }) {
   const [members, setMembers] = useState<readonly NativeMember[]>([]); const [revision, setRevision] = useState(0);
   const [email, setEmail] = useState(""); const [candidate, setCandidate] = useState<{ hostAccountId: string; label: string } | null>(null);
   const [candidateEmail, setCandidateEmail] = useState(""); const [pending, setPending] = useState<PendingCommand | null>(null);
@@ -255,7 +255,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
   </div> : null;
 
   return <HostTeamMembers providerName={providerName} loading={loading} members={members.map(({ hostAccountId, label, role }) => ({ id: hostAccountId, label, role }))}
-    selfId={selfId} blocked={blocked} onAdd={() => { setError(""); setNotice(""); setAddOpen(true); }} onRemove={(id) => {
+    selfId={selfId} selfLabel={selfLabel} blocked={blocked} onAdd={() => { setError(""); setNotice(""); setAddOpen(true); }} onRemove={(id) => {
       const member = members.find((item) => item.hostAccountId === id);
       if (member) remove(member);
     }}>
@@ -286,7 +286,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
   </HostTeamMembers>;
 }
 
-function LegacyTeamPanel({ providerId, providerName, selfId }: { providerId: string; providerName?: string; selfId?: string }) {
+function LegacyTeamPanel({ providerId, providerName, selfId, selfLabel }: { providerId: string; providerName?: string; selfId?: string; selfLabel?: string }) {
   const [members, setMembers] = useState<ExperienceProviderMember[]>([]); const [email, setEmail] = useState("");
   const [candidate, setCandidate] = useState<ExperienceProviderResolveMemberResponse["candidate"] | null>(null);
   const [candidateEmail, setCandidateEmail] = useState(""); const [busy, setBusy] = useState(""); const [error, setError] = useState(""); const [notice, setNotice] = useState("");
@@ -343,7 +343,7 @@ function LegacyTeamPanel({ providerId, providerName, selfId }: { providerId: str
 
   if (ended) return <HostTeamMembers providerName={providerName}><TeamError error={error || "メンバーを管理する権限が終了しています。"} onRetry={reloadPage} signedOut={error === HOST_RELOAD_SIGNED_OUT_TEXT} /></HostTeamMembers>;
   return <HostTeamMembers providerName={providerName} loading={loading} members={members.map(({ userId, displayName, role }) => ({ id: userId, label: displayName, role }))}
-    selfId={selfId} blocked={Boolean(busy)} onAdd={() => { setError(""); setNotice(""); setAddOpen(true); }} onRemove={(id) => {
+    selfId={selfId} selfLabel={selfLabel} blocked={Boolean(busy)} onAdd={() => { setError(""); setNotice(""); setAddOpen(true); }} onRemove={(id) => {
       const member = members.find((item) => item.userId === id);
       if (member) void remove(member);
     }}>

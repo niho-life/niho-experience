@@ -14,7 +14,7 @@ test("ordinary preview booking group and session show the same Experience guests
   await bookings.locator(`a[href="${SESSION}"]`).click();
   await expect(page).toHaveURL(new RegExp("/host/bookings/session\\?date=2026-10-24"));
   await expect(page.getByRole("region", { name: "参加者", exact: true })).toContainText("Hannah Kim");
-  await expect(page.getByRole("region", { name: "この回", exact: true })).toContainText("参加 2 名");
+  await expect(page.getByRole("region", { name: "この回", exact: true })).toContainText("参加 2 人");
   await expect(page.getByRole("button", { name: "この回を中止する" })).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Hannah Kim さんの出欠" })).toHaveCount(0);
   await page.getByRole("link", { name: "予約へ戻る", exact: true }).first().click();

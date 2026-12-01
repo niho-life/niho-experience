@@ -22,6 +22,7 @@ import { OPERATOR_ASSERTION_HEADER, openOperatorAssertion, operatorMutationAllow
 import { adminEmailAllowed } from "@/lib/admin/google-login";
 import { experiencePublicationRepository, guideOfficeRepository, guideRepository, hostAccountIdentities } from "@/lib/experience/store-server";
 import { checkNihoArticleAuthority } from "@/lib/article-authority/server";
+import { writeFeatureReady } from "@/lib/write/entry";
 import { clearSessionCookie, loadHostProvidersFresh, siteOrigin } from "@/lib/host/server";
 import { mutationFromSameOrigin } from "@/lib/host/relay";
 import { readBoundedJson, ResponseBodyTooLarge } from "@/lib/read-bounded-json";
@@ -93,7 +94,7 @@ export async function loadWriteContext(providerId?: string): Promise<
 > {
   // Until the public reader uses this same database, accepting a publication
   // would report success for an article travelers cannot see.
-  if (config.apiMode === "http" && config.guidePublicSource !== "database") {
+  if (!writeFeatureReady(config)) {
     return { ok: false, response: writeJson({ error: "write_not_ready" }, 503) };
   }
   // 運営の CLI (#576 ⑤): src/proxy.ts verified the admin's Google ID token and sealed this assertion; the allowlist is checked again.

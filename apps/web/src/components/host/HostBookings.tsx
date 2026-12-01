@@ -6,7 +6,7 @@ import { useMemo, useState, type MouseEvent } from "react";
 import type { HostAssignmentList } from "@niho-experience/experience-store";
 import { cancelSiteBooking, loadMoreSiteBookingList } from "@/host/actions";
 import { assignmentFor } from "@/host/assignments";
-import { bookingNeeds } from "@/host/booking-needs";
+import { bookingNeeds, bookingWaiting } from "@/host/booking-needs";
 import {
   actionTime,
   approveBooking,
@@ -14,6 +14,7 @@ import {
   bookingDays,
   bookingFilterOf,
   bookingGroups,
+  bookingsEmptyTitle,
   bookingsHref,
   cancelBooking,
   declineBooking,
@@ -35,6 +36,7 @@ import { HostBookingDetail, type BookingConversationLink } from "./HostBookingDe
 import { HostBookingsDays } from "./HostBookingsDays";
 import { HostBookingsEmpty } from "./HostBookingsEmpty";
 import { HostBookingTodos } from "./HostBookingTodos";
+import { HostBookingWaiting } from "./HostBookingWaiting";
 import { HostCalendarDialog } from "./HostCalendarDialog";
 import { HostEmptyState } from "./HostEmptyState";
 import { HostHeadingActions } from "./HostHeadingActions";
@@ -45,6 +47,7 @@ import { HostPrimaryAction } from "./HostPrimaryAction";
 import { HostSegmented } from "./HostSegmented";
 import { HostSidePanel } from "./HostSidePanel";
 import { HostTranslatePanelStateProvider } from "./HostTranslatePanel";
+import { hostActionClass } from "./host-ui";
 import { refreshHostBadges } from "./HostBadges";
 import { HostPageBody } from "./ui";
 
@@ -169,8 +172,10 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
   const filteredRows = sameExperience ? rows.filter(inExperience) : rows;
   const days = bookingDays(bookingGroups(filteredRows, listExperiences, { filter, experienceId: null }, today));
   const needs = filter === "upcoming"
-    ? bookingNeeds({ bookings: bookings.filter(inExperience), ota: otaRows.filter(inExperience), todos: upcomingTodos, experiences: listExperiences, today, now: now ?? actionNow(today), complete })
+    ? bookingNeeds({ bookings: bookings.filter(inExperience), ota: otaRows.filter(inExperience), todos: upcomingTodos, experiences: listExperiences, today, now: now ?? actionNow(today) })
     : [];
+  // 進行中: what waits on someone else with nothing for the host to do (a payment under review), quiet and still on the screen.
+  const waiting = filter === "upcoming" ? bookingWaiting({ bookings: bookings.filter(inExperience), todos: upcomingTodos, experiences: listExperiences, today, complete }) : [];
   const openAssignments = assignments?.open.length ?? 0;
   const hasAssignments = Boolean(assignments && openAssignments + assignments.mine.length > 0);
   const selected = selectedId ? (bookings.find((booking) => booking.id === selectedId) ?? otaRows.find((booking) => booking.id === selectedId.toLowerCase()) ?? null) : null;
@@ -336,7 +341,11 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
     </section>
   );
 
-  const emptyText = filter === "upcoming" ? null : rows.length ? "該当する予約はありません" : "まだ予約はありません";
+  // Narrowed to one experience (the 絞り込み): said on the screen, with the way back, so an empty list is not read as "no bookings at all".
+  const experienceOnly = sameExperience !== null;
+  const showAllExperiences = () => go(bookingsHref({ providerId, filter, experience: null }));
+  // Nothing to list in this view: past and cancelled say so; これから says so only when narrowed (without it, it shows the open sessions).
+  const showEmptyState = days.length === 0 && (filter !== "upcoming" || (experienceOnly && needs.length === 0 && !hasAssignments));
   return (
     <HostTranslatePanelStateProvider>
     {/* Nothing chosen: the page column alone (centered). One chosen: from lg the list and a column that reaches the window's edge. */}
@@ -369,6 +378,12 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
           </HostCalendarDialog> : null}
           {pageNotice ? <p role="alert" className="text-body mb-6 rounded-2xl bg-warn-pale px-5 py-4 text-warn">{pageNotice}</p> : null}
           <div className="mb-8 grid gap-1 empty:hidden">
+            {requestedExperience && experienceOnly ? (
+              // The way back sits with the empty state when there is one, so it is not on the screen twice.
+              <HostNotice tone="quiet" action={showEmptyState ? undefined : <button type="button" onClick={showAllExperiences} className={hostActionClass("link", { small: true })}>すべての体験を見る</button>}>
+                「{requestedExperience.title}」の予約だけを表示しています
+              </HostNotice>
+            ) : null}
             {live?.readOnly && !live.preview ? <HostNotice tone="quiet">予約は閲覧のみです。通訳の開始・参加状況・終了だけ行えます</HostNotice> : null}
             {ota ? <HostNotice tone="quiet">{OTA_BOOKINGS_LIST_TEXT}</HostNotice> : null}
           </div>
@@ -377,11 +392,13 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
             <HostBookingTodos needs={needs} providerId={providerId} bookingHref={bookingHref} leaf={selectedId === null} count={needs.length + openAssignments} extra={hasAssignments && assignments ? <HostAssignments providerId={providerDataId} list={assignments} onList={setAssignments} /> : null} />
           ) : null}
 
+          {filter === "upcoming" ? <HostBookingWaiting waiting={waiting} providerId={providerId} bookingHref={bookingHref} /> : null}
+
           <section aria-label="予約の一覧">
             {days.length ? (
               <HostBookingsDays days={days} filter={filter} today={today} experiences={listExperiences} providerId={providerId} selectedId={selectedId} bookingHref={bookingHref} />
-            ) : emptyText ? (
-              <HostEmptyState title={emptyText} />
+            ) : showEmptyState ? (
+              <HostEmptyState title={bookingsEmptyTitle(filter, experienceOnly)} action={experienceOnly ? <HostPrimaryAction variant="outline" small onClick={showAllExperiences}>すべての体験を見る</HostPrimaryAction> : undefined} />
             ) : needs.length === 0 && !hasAssignments ? (
               <HostBookingsEmpty providerId={providerId} providerDataId={providerDataId} today={today} cover={listExperiences.find((experience) => experience.coverUrl)?.coverUrl ?? null} ownerPublishedExperience={ownerPublishedExperience} />
             ) : null}

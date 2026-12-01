@@ -56,7 +56,7 @@ test("予約: OTA bookings join the list with their site's badge, and open read 
   const booking = detail(page, "Sample Traveler");
   await expect(booking).toContainText("取消・返金・予約者とのやりとりは GetYourGuide で行ってください。この画面からは変えられません。");
   const request = booking.getByRole("region", { name: "申込内容" });
-  await expect(value(request, "人数")).toHaveText("3名（大人 2・子ども 1）");
+  await expect(value(request, "人数")).toHaveText("3人（大人 2・子ども 1）");
   await expect(value(request, "予約番号")).toHaveText("GYG-SAMPLE-1042");
   const guest = booking.getByRole("region", { name: "予約者" });
   await expect(guest.getByRole("link", { name: "traveler@example.com" })).toHaveAttribute("href", "mailto:traveler@example.com");
@@ -90,12 +90,17 @@ test("予約: new OTA bookings lead to their detail", async ({ page }) => {
   await signIn(page);
   await page.goto("/host/bookings");
   const bookings = page.getByRole("main");
-  await expect(bookings).toContainText("GetYourGuide で新しい予約");
-  await expect(bookings).toContainText("10/22（木）18:00 · Kamakura Community Dinner with Locals · Sample Traveler 様 · 3名");
+  const needs = bookings.getByRole("region", { name: "要対応" });
+  // Each reads like the other rows (#865): the guest, under it the day, the reason as the pill and the site beside it; one button.
+  const traveler = needs.getByRole("listitem").filter({ hasText: "Sample Traveler" });
+  await expect(traveler).toContainText("10月22日（木）18:00");
+  await expect(traveler).toContainText("新しい予約");
+  await expect(traveler).toContainText("GetYourGuide");
+  await expect(traveler.getByRole("link", { name: "内容を見る" })).toBeVisible();
   // Cancelled and older bookings are not new.
   await expect(bookings).not.toContainText("Sample Couple");
-  // Under 要対応, each opening its booking beside the list.
-  const open = bookings.getByRole("region", { name: "要対応" }).getByRole("listitem").filter({ hasText: "じゃらん で新しい予約" }).getByRole("link", { name: "予約を見る" });
+  // Each opening its booking beside the list.
+  const open = needs.getByRole("listitem").filter({ hasText: "見本 花子" }).getByRole("link", { name: "内容を見る" });
   await expect(open).toHaveAttribute("href", new RegExp(`booking=${JALAN}`));
   await open.click();
   await expect(detail(page, "見本 花子")).toBeVisible();

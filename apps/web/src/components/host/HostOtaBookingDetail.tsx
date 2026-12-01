@@ -60,7 +60,7 @@ const LINK = "text-label text-moss underline underline-offset-2";
 export function HostOtaBookingDetail({ booking, experienceTitle, today, headingId }: { booking: HostBooking; experienceTitle: string; today: string; headingId: string }) {
   const ota = booking.ota!;
   const notesId = useId();
-  const people = ota.party ? `${booking.guests}名（${ota.party}）` : `${booking.guests}名`;
+  const people = ota.party ? `${booking.guests}人（${ota.party}）` : `${booking.guests}人`;
   const contact: (readonly [string, ReactNode])[] = [
     ...(ota.email ? [["メール", <a key="email" href={`mailto:${ota.email}`} className={LINK}>{ota.email}</a>] as const] : []),
     ...(ota.phone ? [["電話", <a key="phone" href={telHref(ota.phone)} className={LINK}>{ota.phone}</a>] as const] : []),
