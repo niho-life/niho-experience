@@ -305,10 +305,11 @@ describe("tying a Japanese and an English article (#928)", { skip }, () => {
       await repository.commitPublication(owner, "ja-article", { expectedRevision: english.revision, visibility: "PUBLIC" });
 
       // The draft moves to Japanese before it is paired, but its current public version remains English.
+      const publishedEnglish = await repository.getArticle(owner, "ja-article");
       const japanese = await repository.saveDraft(owner, "ja-article", {
-        slug: english.slug, title: english.title, description: english.description, categorySlug: "walks",
-        content: { language: "ja", markdown: JA_BODY, author }, cover: english.cover ?? null,
-      }, english.revision);
+        slug: publishedEnglish.slug, title: publishedEnglish.title, description: publishedEnglish.description, categorySlug: "walks",
+        content: { language: "ja", markdown: JA_BODY, author }, cover: publishedEnglish.cover ?? null,
+      }, publishedEnglish.revision);
       const pairedSource = { ...source, article: japanese };
       const counterpart = await repository.createCounterpart(owner, "ja-article", counterpartOf(pairedSource));
       await repository.commitPublication(owner, "en-article", { expectedRevision: counterpart.article.revision, visibility: "PUBLIC" });
