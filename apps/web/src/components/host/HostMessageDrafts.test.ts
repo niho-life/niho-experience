@@ -42,6 +42,43 @@ describe("返信の書きかけ（#842）", () => {
     expect(store.hasAny()).toBe(false);
   });
 
+  it("送信中・失敗・完了を会話ごとに共有し、完了した下書きだけを消す", () => {
+    const store = createMessageDraftStore();
+    const attempt = { payload: "お待ちしています", commandId: "11111111-1111-4111-8111-111111111111" };
+    store.write("th-1", draft({ japanese: "お待ちしています", attempt }));
+    store.write("th-2", draft({ japanese: "別の会話" }));
+
+    expect(store.beginSend("th-1", attempt)).toBe(true);
+    expect(store.sendState("th-1")).toEqual({ status: "sending", attempt });
+    expect(store.beginSend("th-1", attempt)).toBe(false);
+
+    store.finishSend("th-1", attempt.commandId, "送信できませんでした");
+    expect(store.sendState("th-1")).toEqual({ status: "failed", attempt, problem: "送信できませんでした" });
+    expect(store.read("th-1")?.japanese).toBe("お待ちしています");
+
+    expect(store.beginSend("th-1", attempt)).toBe(true);
+    store.finishSend("th-1", attempt.commandId, null);
+    expect(store.sendState("th-1")).toEqual({ status: "sent", attempt });
+    expect(store.read("th-1")).toBeNull();
+    expect(store.read("th-2")?.japanese).toBe("別の会話");
+
+    store.write("th-1", draft({ japanese: "新しい返信" }));
+    expect(store.sendState("th-1")).toEqual({ status: "idle" });
+  });
+
+  it("送信中は再マウントされた入力欄からも下書きを変更・消去できない", () => {
+    const store = createMessageDraftStore();
+    const attempt = { payload: "送信する文", commandId: "22222222-2222-4222-8222-222222222222" };
+    store.write("th-1", draft({ japanese: "送信する文", attempt }));
+    store.beginSend("th-1", attempt);
+
+    store.write("th-1", draft({ japanese: "別の文" }));
+    store.clear("th-1");
+
+    expect(store.sendState("th-1")).toEqual({ status: "sending", attempt });
+    expect(store.read("th-1")?.japanese).toBe("送信する文");
+  });
+
   it("変わったときだけ通知する（打鍵のたびに一覧を描き直さない）", () => {
     const store = createMessageDraftStore();
     const listener = vi.fn();

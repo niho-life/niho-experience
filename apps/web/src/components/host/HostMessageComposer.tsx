@@ -6,7 +6,7 @@ import { MESSAGE_TEXT_LIMIT, replyDraftState } from "@/host/messages";
 import type { HostThread } from "@/host/types";
 import { HostIcon } from "./HostIcon";
 import { useReplyDraft } from "./ReplyDraftFields";
-import { EMPTY_MESSAGE_DRAFT, type MessageDraftStore, type ReplyAttempt } from "./HostMessageDrafts";
+import { EMPTY_MESSAGE_DRAFT, type MessageDraftStore, type ReplyAttempt, useMessageSendState } from "./HostMessageDrafts";
 import { honorificName, useAutosizeTextarea } from "./HostMessageUI";
 
 export interface ReplyInput {
@@ -52,14 +52,26 @@ export function HostMessageComposer({ thread, providerId, drafts, onSend }: { th
 
 function JapaneseComposer({ thread, drafts, onSend }: { thread: HostThread; drafts: MessageDraftStore; onSend: SendReply }) {
   const [text, setText] = useState(() => drafts.read(thread.id)?.japanese ?? "");
-  const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const sendState = useMessageSendState(drafts, thread.id);
+  const sending = sendState.status === "sending";
+  const problem = sendState.status === "failed" ? sendState.problem : null;
   const attempt = useRef<ReplyAttempt | null>(drafts.read(thread.id)?.attempt ?? null);
   const field = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   useAutosizeTextarea(field, text);
   useEffect(() => { drafts.write(thread.id, { ...EMPTY_MESSAGE_DRAFT, japanese: text, attempt: attempt.current }); }, [drafts, thread.id, text]);
+  const handledSend = useRef(sendState.status === "sent" ? sendState.attempt.commandId : null);
+  useEffect(() => {
+    if (sendState.status !== "sent" || handledSend.current === sendState.attempt.commandId) return;
+    handledSend.current = sendState.attempt.commandId;
+    if (text.trim() === sendState.attempt.payload) {
+      attempt.current = null;
+      setText("");
+      field.current?.focus();
+    }
+    setSent(true);
+  }, [sendState, text]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -68,17 +80,9 @@ function JapaneseComposer({ thread, drafts, onSend }: { thread: HostThread; draf
     const current = attempt.current?.payload === payload ? attempt.current : { payload, commandId: crypto.randomUUID() };
     attempt.current = current;
     drafts.write(thread.id, { ...EMPTY_MESSAGE_DRAFT, japanese: text, attempt: current });
-    setSending(true);
-    setProblem(null);
+    if (!drafts.beginSend(thread.id, current)) return;
     const failed = await onSend({ japanese: payload, english: "", commandId: current.commandId });
-    setSending(false);
-    if (failed) return setProblem(failed);
-    // 送っている間に同じ会話へ戻って書き足していたら、その書きかけは消さない。
-    if (drafts.read(thread.id)?.japanese.trim() === payload) drafts.clear(thread.id);
-    attempt.current = null;
-    setText("");
-    setSent(true);
-    field.current?.focus();
+    drafts.finishSend(thread.id, current.commandId, failed);
   };
 
   return (
@@ -97,9 +101,10 @@ function JapaneseComposer({ thread, drafts, onSend }: { thread: HostThread; draf
 function EnglishComposer({ thread, providerId, drafts, onSend }: { thread: HostThread; providerId: string; drafts: MessageDraftStore; onSend: SendReply }) {
   const [stored] = useState(() => drafts.read(thread.id));
   const [direct, setDirect] = useState(stored?.direct ?? false);
-  const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const sendState = useMessageSendState(drafts, thread.id);
+  const sending = sendState.status === "sending";
+  const problem = sendState.status === "failed" ? sendState.problem : null;
   const attempt = useRef<ReplyAttempt | null>(stored?.attempt ?? null);
   const japaneseField = useRef<HTMLTextAreaElement>(null);
   const englishField = useRef<HTMLTextAreaElement>(null);
@@ -110,6 +115,17 @@ function EnglishComposer({ thread, providerId, drafts, onSend }: { thread: HostT
   useEffect(() => {
     drafts.write(thread.id, { japanese: draft.japanese, english: draft.english, madeFrom: draft.madeFrom, direct, attempt: attempt.current });
   }, [drafts, thread.id, draft.japanese, draft.english, draft.madeFrom, direct]);
+  const handledSend = useRef(sendState.status === "sent" ? sendState.attempt.commandId : null);
+  useEffect(() => {
+    if (sendState.status !== "sent" || handledSend.current === sendState.attempt.commandId) return;
+    handledSend.current = sendState.attempt.commandId;
+    if (JSON.stringify([draft.japanese.trim(), draft.english.trim()]) === sendState.attempt.payload) {
+      attempt.current = null;
+      draft.clear();
+      setDirect(false);
+    }
+    setSent(true);
+  }, [sendState, draft.japanese, draft.english, draft.clear]);
 
   const startDirect = () => {
     setDirect(true);
@@ -126,19 +142,9 @@ function EnglishComposer({ thread, providerId, drafts, onSend }: { thread: HostT
     const current = attempt.current?.payload === payload ? attempt.current : { payload, commandId: crypto.randomUUID() };
     attempt.current = current;
     drafts.write(thread.id, { japanese: draft.japanese, english: draft.english, madeFrom: draft.madeFrom, direct, attempt: current });
-    setSending(true);
-    setProblem(null);
+    if (!drafts.beginSend(thread.id, current)) return;
     const failed = await onSend({ japanese: draft.japanese, english: draft.english, commandId: current.commandId });
-    setSending(false);
-    if (failed) return setProblem(failed);
-    // 送っている間に同じ会話へ戻って書き足していたら、その書きかけは消さない。
-    const left = drafts.read(thread.id);
-    if (left && JSON.stringify([left.japanese.trim(), left.english.trim()]) === payload) drafts.clear(thread.id);
-    attempt.current = null;
-    draft.clear();
-    setDirect(false);
-    setSent(true);
-    requestAnimationFrame(() => japaneseField.current?.focus());
+    drafts.finishSend(thread.id, current.commandId, failed);
   };
 
   const makeLabel = draft.drafting ? "英語にしています…" : "英語にする";

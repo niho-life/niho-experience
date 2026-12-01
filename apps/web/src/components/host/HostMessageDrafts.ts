@@ -14,6 +14,13 @@ export interface ReplyAttempt {
   commandId: string;
 }
 
+export type MessageSendState =
+  | { status: "sending"; attempt: ReplyAttempt }
+  | { status: "failed"; attempt: ReplyAttempt; problem: string }
+  | { status: "sent"; attempt: ReplyAttempt };
+
+const IDLE_MESSAGE_SEND_STATE = { status: "idle" } as const;
+
 export interface MessageDraft {
   /** 日本語の欄（日本語で返す会話では、送る文そのもの）。 */
   japanese: string;
@@ -39,6 +46,9 @@ const same = (a: MessageDraft, b: MessageDraft) =>
 
 export interface MessageDraftStore {
   read: (threadId: string) => MessageDraft | null;
+  sendState: (threadId: string) => MessageSendState | typeof IDLE_MESSAGE_SEND_STATE;
+  beginSend: (threadId: string, attempt: ReplyAttempt) => boolean;
+  finishSend: (threadId: string, commandId: string, problem: string | null) => void;
   /** 文字が無い下書きは持たない（消す）。内容が同じなら何も通知しない。 */
   write: (threadId: string, draft: MessageDraft) => void;
   clear: (threadId: string) => void;
@@ -49,21 +59,52 @@ export interface MessageDraftStore {
 
 export function createMessageDraftStore(): MessageDraftStore {
   const drafts = new Map<string, MessageDraft>();
+  const sends = new Map<string, MessageSendState>();
   const listeners = new Set<() => void>();
   const notify = () => { for (const listener of [...listeners]) listener(); };
   return {
     read: (threadId) => drafts.get(threadId) ?? null,
+    sendState: (threadId) => sends.get(threadId) ?? IDLE_MESSAGE_SEND_STATE,
+    beginSend: (threadId, attempt) => {
+      if (sends.get(threadId)?.status === "sending") return false;
+      sends.set(threadId, { status: "sending", attempt: { ...attempt } });
+      notify();
+      return true;
+    },
+    finishSend: (threadId, commandId, problem) => {
+      const sending = sends.get(threadId);
+      if (sending?.status !== "sending" || sending.attempt.commandId !== commandId) return;
+      if (problem) {
+        sends.set(threadId, { status: "failed", attempt: sending.attempt, problem });
+      } else {
+        if (drafts.get(threadId)?.attempt?.commandId === commandId) drafts.delete(threadId);
+        sends.set(threadId, { status: "sent", attempt: sending.attempt });
+      }
+      notify();
+    },
     write: (threadId, draft) => {
       const current = drafts.get(threadId);
+      const send = sends.get(threadId);
       if (!hasDraftText(draft)) {
+        if (send?.status === "sending") return;
         if (drafts.delete(threadId)) notify();
         return;
       }
-      if (current && same(current, draft)) return;
+      if (send?.status === "sending" && (!current || !same(current, draft))) return;
+      const changed = !current || !same(current, draft);
+      const resetSend = changed && send !== undefined && send.status !== "sending";
+      if (!changed && !resetSend) return;
       drafts.set(threadId, { ...draft });
+      if (resetSend) sends.delete(threadId);
       notify();
     },
-    clear: (threadId) => { if (drafts.delete(threadId)) notify(); },
+    clear: (threadId) => {
+      if (sends.get(threadId)?.status === "sending") return;
+      const draftChanged = drafts.delete(threadId);
+      const sendChanged = sends.delete(threadId);
+      const changed = draftChanged || sendChanged;
+      if (changed) notify();
+    },
     has: (threadId) => hasDraftText(drafts.get(threadId)),
     hasAny: () => [...drafts.values()].some(hasDraftText),
     subscribe: (listener) => {
@@ -77,6 +118,11 @@ export function createMessageDraftStore(): MessageDraftStore {
 export function useMessageDraftStore(): MessageDraftStore {
   const [store] = useState(createMessageDraftStore);
   return store;
+}
+
+/** A composer remounted on the same conversation observes its in-flight send and result. */
+export function useMessageSendState(store: MessageDraftStore, threadId: string): MessageSendState | typeof IDLE_MESSAGE_SEND_STATE {
+  return useSyncExternalStore(store.subscribe, () => store.sendState(threadId), () => IDLE_MESSAGE_SEND_STATE);
 }
 
 /** 会話の行の「下書き」。その会話の有無が変わったときだけ描き直す。 */
