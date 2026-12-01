@@ -13,7 +13,7 @@ import type { SiteLocale } from "@/lib/experience-categories";
 import { guestBookingSources } from "@/lib/guest-booking-source";
 import { cardsFor, readListedExperiences } from "@/lib/experience-cards";
 import { guideText } from "@/lib/guide-text";
-import { guideLinkHref, parseGuideMarkdown } from "@/lib/guide-markdown";
+import { guideLinkHref, parseGuideMarkdownForReading } from "@/lib/guide-markdown";
 import { guideCatalogForSite } from "@/lib/guide-registry";
 import { formatGuideDate, guideCtaInsertAfter, guideOutline, guidePillarDetails, guideReadMinutes, listedExperienceSlugs, relatedGuidesOf } from "@/lib/guides";
 import { inquiryHref } from "@/lib/group-inquiry-entry";
@@ -44,7 +44,8 @@ export async function GuideArticle({
   const text = guideText(locale);
   const prefix = locale === "ja" ? "/ja" : "";
   const structuredData = variant === "published" || variant === "draft";
-  const blocks = parseGuideMarkdown(guide.body);
+  // 保存された本文が厳密な解析に通らなくても、読者には読める形で出す（#922）。
+  const { blocks } = parseGuideMarkdownForReading(guide.body);
   const outline = guideOutline(blocks);
   const toc = outline.filter((item) => item.level === 2);
   const catalog = locale === "en" ? await guideCatalogForSite() : { guides: japaneseGuides ?? [], draftSlugs: [] as readonly string[] };

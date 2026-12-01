@@ -10,7 +10,7 @@ import { hostErrorText } from "./host-request-error";
 import { HostLeaveDialog, useHostLeaveGuard } from "./HostLeaveGuard";
 import { dayHeading, dayOccurrences, movedDate, parseCalendarView, rangeKey, todayInTokyo, viewRange, weekDays, type CalendarView } from "./calendar-ui";
 import { HostCalendarAddSheet } from "./HostCalendarAddSheet";
-import { useHostChannelStatuses } from "./HostCalendarChannels";
+import { CHANNEL_NOTES, useHostChannelStatuses } from "./HostCalendarChannels";
 import { HostCalendarDayPanel } from "./HostCalendarDayPanel";
 import { HostCalendarGoogleBanner, HostCalendarGoogleSheet } from "./HostCalendarGoogleSheet";
 import { googleState, mergeGoogleRead } from "./google-state";
@@ -149,7 +149,8 @@ export function HostCalendarWorkspace({
   const dataFresh = phase !== null && phase.key === activeKey && phase.kind === "fresh";
   const readError = phase !== null && phase.key === activeKey && phase.kind === "failed" ? phase.message : null;
   const loading = activeKey !== null && (phase === null || phase.key !== activeKey);
-  const channelSnapshot = useHostChannelStatuses(providerId, `${activeKey ?? "none"}:${nonce}`, !draftPreparation);
+  const [channelReload, setChannelReload] = useState(0);
+  const channelSnapshot = useHostChannelStatuses(providerId, `${activeKey ?? "none"}:${nonce}:${channelReload}`, !draftPreparation);
   const channels = useMemo(() => channelSnapshot.kind === "disabled" ? channelSnapshot
     : !dataFresh || saving || pendingCommand ? { kind: "loading" as const } : channelSnapshot, [channelSnapshot, dataFresh, pendingCommand, saving]);
   const warnedIds = useMemo(() => new Set(channels.kind === "ready" ?
@@ -466,7 +467,7 @@ export function HostCalendarWorkspace({
       <div className={noticeRail}>
         {pageNotices.map((message) => <HostNotice key={message} tone="warn">{message}</HostNotice>)}
         {gState ? <HostCalendarGoogleBanner state={gState} providerId={providerId} disabled={blocked || !dataFresh} onSync={() => void mutateGoogle("sync")} /> : null}
-        {channels.kind === "error" ? <HostNotice tone="warn">掲載先を確認できません</HostNotice> : null}
+        {channels.kind === "error" ? <HostNotice tone="warn" action={<button type="button" onClick={() => setChannelReload((count) => count + 1)} className="text-action-sm inline-flex min-h-11 items-center underline underline-offset-4">読み直す</button>}>{CHANNEL_NOTES.READ_FAILED}</HostNotice> : null}
         {lockReason && !wide && !sheet ? <HostNotice tone="quiet">{lockReason}</HostNotice> : null}
         {mainFeedback}
       </div>
@@ -497,7 +498,7 @@ export function HostCalendarWorkspace({
             salesChange: salesChange !== null && salesChange.id === selectedItem?.id ? salesChange : null,
             onCommand: (command, date) => void mutate(command, date),
             onSales: (desired, undo = false) => { if (selectedItem) changeSales(selectedItem, desired, undo); },
-            onAirbnbBusy: setAirbnbBusy,
+            onAirbnbBusy: setAirbnbBusy, onReloadChannels: () => setChannelReload((count) => count + 1),
           }} />
       </HostSidePanel>
     </div> : left}
