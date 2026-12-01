@@ -41,6 +41,10 @@ export const NOTIFICATION_OWNER_ONLY_TEXT = "通知の設定はオーナーが�
 export const NOTIFICATION_ADDRESS_CHANGE_TEXT = "宛先の変更は準備中です";
 export const NOTIFICATION_LOAD_FAILED_TEXT = "通知の設定を読み込めませんでした。時間をおいて、ページを読み込み直してください。";
 export const NOTIFICATION_SAVE_FAILED_TEXT = "通知の設定を保存できませんでした。時間をおいて、もう一度お試しください。";
+/** A switch that could not be saved was put back as it was: which one, and why (#868). */
+export const notificationSwitchFailedText = (label: string, reason: string) => `「${label}」を変えられませんでした。元に戻しました。${reason}`;
+/** The answer to a save was lost and asking again did not settle it: the screen cannot say which way it went, so it says so (not "元に戻しました"). */
+export const notificationSwitchUnknownText = (label: string) => `「${label}」が保存できたか確認できませんでした。ページを読み込み直して、いまの設定を確かめてください。`;
 
 /** One row of 通知: the words, and whether it is on and may be changed. */
 export interface NotificationRow {
@@ -71,6 +75,18 @@ export function notificationRows(items: readonly HostNotificationItem[]): Notifi
 /** Turns one notification on or off; a locked one stays as it is. */
 export function toggleNotification(rows: readonly NotificationRow[], key: HostNotificationKey, enabled: boolean): NotificationRow[] {
   return rows.map((row) => (row.key === key && !row.locked ? { ...row, enabled } : row));
+}
+
+/**
+ * Rows as the server answered, with the switches the person has pressed since and not yet saved kept as pressed (#868): each switch saves at once,
+ * so another press can come while an earlier one is on its way, and the answer to the earlier one must not turn the later one back.
+ * Everything else is the server's (what another device changed shows as it is; a press never rolls back a notification it did not touch).
+ */
+export function notificationRowsWithPending(server: readonly NotificationRow[], pending: ReadonlyMap<HostNotificationKey, boolean>): NotificationRow[] {
+  return server.map((row) => {
+    const enabled = pending.get(row.key);
+    return enabled !== undefined && !row.locked ? { ...row, enabled } : row;
+  });
 }
 
 /** What 保存 sends: only the notifications the host may change, and only those that changed. */
@@ -113,8 +129,8 @@ export function notificationPanelView(settings: HostNotificationSettings | null,
   if (role !== "OWNER" || source === "forbidden") return { kind: "owner-only", text: NOTIFICATION_OWNER_ONLY_TEXT, preparing: source === "preparing" };
   if (source === "error") return { kind: "error", text: NOTIFICATION_LOAD_FAILED_TEXT, preparing: false };
   if (source === "expired") return { kind: "error", text: "ログインの有効期限が切れたため、通知設定を表示できません。", preparing: false };
-  if (source === "disabled") return { kind: "owner-only", text: "通知設定はこの環境ではまだ有効になっていません。", preparing: true };
-  if (source === "unavailable") return { kind: "error", text: "通知設定のデータベースを利用できません。", preparing: false };
+  if (source === "disabled") return { kind: "owner-only", text: "通知設定は準備中です。", preparing: true };
+  if (source === "unavailable") return { kind: "error", text: "通知設定をいま読み込めません。時間をおいて、ページを読み込み直してください。", preparing: false };
   if (!settings && source === "preview") return { kind: "owner-only", text: NOTIFICATION_OWNER_ONLY_TEXT, preparing: false };
   if (!settings) return { kind: "error", text: NOTIFICATION_LOAD_FAILED_TEXT, preparing: false };
   const addresses = settings.email.addresses.filter((address) => address.trim() !== "");

@@ -1,4 +1,6 @@
 import { HOST_SURFACE, consoleButtonClass, hostActionClass } from "./host-ui";
+import { SalesPlanTermList } from "./HostSalesPlanTerms";
+import { independentTermLines } from "./sales-plan-terms";
 
 /*
  * 「独立 10%（自分の Stripe で販売）」(3c-2, #726, docs/host-payouts.md) の欄。料金・予約のタブに出す。
@@ -96,12 +98,7 @@ export function HostIndependentSalesSection({ product, busy, dirty, accepted, on
       {action === "switch" ? <p className="text-body text-muted">{offer.twoPlanMode
         ? "現在のプランの新規受付を止め、これまでの決済を確認してから切り替えます。過去の予約と決済記録は元の条件のまま残ります。"
         : "いまは「サポート 15%（NIHO が代金を受け取る）」です。切り替えるには、先に予約の受付を止めます。切り替え前に受けた予約は、今までどおり受取口座へ送金されます。"}</p> : null}
-      <ul className="list-disc space-y-1 pl-5 text-body">
-        <li>販売者はあなた（{offer.sellerName}）です。</li>
-        <li>代金は、あなたの Stripe アカウントで直接受け取ります。</li>
-        <li>料率は10%です（決済手数料こみ。NIHO が補います）。</li>
-        <li>返金・異議申立ての損失は、あなたの負担です。</li>
-      </ul>
+      <SalesPlanTermList lines={independentTermLines(offer.sellerName)} />
       {product.bookingOpen === true && action !== "choose" ? <StopBookingFirstNotice onStopBooking={onStopBooking} busy={busy} dirty={dirty} /> : null}
       <label className="flex items-start gap-2 text-label"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href={offer.twoPlanMode ? "/host/terms/sales/independent" : "/host/terms"} target="_blank" rel="noreferrer">販売条件</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
       <button type="button" disabled={busy || dirty || !accepted || (product.bookingOpen === true && action !== "choose")} className={consoleButtonClass("primary")} onClick={onChoose}>{retrying ? "同じ操作の結果を確認" : action === "switch" ? "独立 10% に切り替える" : action === "reconsent" ? "新しい条件に同意する" : "独立 10% で売る"}</button>

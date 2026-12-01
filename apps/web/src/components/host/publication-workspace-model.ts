@@ -57,6 +57,8 @@ export type Product = {
   /** 代理受領 (#725): present while the flag is on and the host has no seller profile. */
   agentSales?: import("./HostAgentSalesSection").AgentSalesOffer | null;
   independentSales?: import("./HostIndependentSalesSection").IndependentSalesOffer | null;
+  /** 独立販売を選べる環境（flag が on）。`independentSales` が null でも true なら、自分の Stripe の登録から案内する（#891）。 */
+  independentSalesAvailable?: boolean;
   /** NIHOサポート 15% (#507): present while the staging-only gate is on. */
   nihoSupportSales?: import("./HostNihoSupportSalesSection").NihoSupportSalesOffer | null;
   offers: { id: string; localStartTime: string; durationMinutes: number; capacity: number; recurrence: { kind: string; weekdays?: readonly string[] } }[];

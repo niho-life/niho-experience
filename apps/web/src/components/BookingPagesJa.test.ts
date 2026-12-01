@@ -71,9 +71,26 @@ describe("日本語の戻りページ（#59）", () => {
     const requested = page({ type: "managed-request" });
     expect(requested).toContain("お申込みを受け付けました");
     expect(requested).toContain("まだ予約は確定していません");
-    expect(requested).toContain("24時間以内にメールでお返事します");
+    expect(requested).toContain("24時間以内に、NIHO事務局の返事か、リクエストが終了したことを、メールでお知らせします");
     expect(page({ type: null })).toContain("メールをご確認ください");
     expect(paid).not.toContain("Check your email");
     expect(page({ type: "instant", locale: "en" })).toContain("Check your email for your booking");
+  });
+});
+
+describe("what the find form says after sending (#885)", () => {
+  it("shows the address the link went to and the way to try another, in both languages, saying nothing of whether a booking exists", async () => {
+    const { findBookingSentWords } = await import("./FindBookingForm");
+    const en = findBookingSentWords("guest@example.com", "en");
+    expect(en.title).toBe("If we have a booking for guest@example.com, we've emailed you a link.");
+    expect(en.body).toContain("spam folder");
+    expect(en.body).toContain("waiting for the host's answer has no booking page yet");
+    expect(en.body).toContain("wait an hour and try again");
+    const ja = findBookingSentWords("guest@example.com", "ja");
+    expect(ja.title).toBe("guest@example.com のご予約がある場合は、リンクをメールでお送りしました。");
+    expect(ja.body).toContain("受付メール");
+    expect(ja.body).toContain("1時間ほどあけてから");
+    // Whatever the address: no word of a limit that was reached, nor of a booking that was found.
+    for (const words of [en, ja]) expect(words.body).not.toMatch(/found|limit reached|見つかりました|上限に達/);
   });
 });

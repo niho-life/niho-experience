@@ -1390,3 +1390,142 @@ test("switching experience in the add sheet starts again from that experience's 
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]).toMatchObject({ action: "createRule", rule: { startsOn: "2026-12-01", localStartTime: "21:00", recurrence: { kind: "SELECTED_WEEKDAYS", weekdays: ["WEDNESDAY", "THURSDAY"] } } });
 });
+
+// ── 繰り返しを「この日で終わりにする」・結果不明から抜ける・追加の入力を捨てる前の確認（#866 の2本目）─────────────────────────────────
+const repeating = { ...fixedRule, id: "sample-rule" };
+
+test("a repeat can be ended on a day after a confirmation; a booking after it refuses and names the day; this-occurrence-only words are on the 日時 and the switch (#866)", async ({ page }) => {
+  await signIn(page);
+  await page.clock.install({ time: FIXED_NOW });
+  let rule: Record<string, unknown> = { ...repeating };
+  const posts: Record<string, unknown>[] = [];
+  await stubCalendar(page, async (route) => {
+    if (route.request().method() === "POST") {
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      posts.push(body);
+      if (posts.length === 1) { await route.fulfill({ status: 409, json: { error: "conflict", reason: "HAS_RESERVATIONS", scope: "AFTER_END", firstLocalDate: "2026-12-12" } }); return; }
+      rule = { ...rule, endsOn: body.endsOn, version: 4 };
+      await route.fulfill({ status: 200, json: { id: "sample-rule", version: 4 } });
+      return;
+    }
+    await route.fulfill({ status: 200, json: calendarWith([longOn("2026-12-05", 18, { canReschedule: true, sourceLocalDate: "2026-12-05" })], { rules: [rule] }) });
+  });
+  await page.goto("/host/calendar");
+  await openDay(page, "2026-12-05");
+  const detail = detailOf(page);
+  await expect(detail.getByText("この回だけの設定です")).toBeVisible();
+  await detail.getByRole("button", { name: /^日時/ }).click();
+  await expect(detail.getByText("この回だけ変わります。繰り返しの設定と、ほかの回はそのままです。")).toBeVisible();
+  await detail.getByRole("button", { name: "詳細へ戻る" }).click();
+  await detail.getByRole("button", { name: /^繰り返し/ }).click();
+  const end = detail.getByRole("button", { name: "この日で終わりにする" });
+  await expect(end).toBeVisible();
+  await expect(detail.getByText("12月5日(土) までで終わり、それより後の開催はなくなります。")).toBeVisible();
+
+  // Nothing is sent until it is confirmed, and 「やめる」 sends nothing.
+  await end.click();
+  const confirm = page.getByRole("dialog", { name: "12月5日(土) で終わりにしますか？" });
+  await expect(confirm).toBeVisible();
+  await confirm.getByRole("button", { name: "やめる" }).click();
+  await expect(confirm).toHaveCount(0);
+  expect(posts).toHaveLength(0);
+  await end.click();
+  await page.getByRole("dialog", { name: "12月5日(土) で終わりにしますか？" }).getByRole("button", { name: "この日で終わりにする" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toMatchObject({ action: "setRuleEnd", ruleId: "sample-rule", experienceId: "sample-experience", expectedVersion: 1, endsOn: "2026-12-05" });
+  // A booking on 12/12 stands in the way: the day is named, and the offer is still there.
+  await expect(detail.getByRole("alert").filter({ hasText: "12月12日(土) に予約があるため、この日で終わりにできません。" })).toBeVisible();
+  await expect(end).toBeVisible();
+
+  // Once nothing stands in the way, it ends there and the offer goes.
+  await end.click();
+  await page.getByRole("dialog", { name: "12月5日(土) で終わりにしますか？" }).getByRole("button", { name: "この日で終わりにする" }).click();
+  await expect.poll(() => posts.length).toBe(2);
+  if (isPhone(page)) {
+    // A saved change to the repeat ends the sheet's task (the phone's sheet closes); the column beside the calendar stays on a wide screen.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  } else {
+    await expect(detail.getByText("終了日 12月5日(土)")).toBeVisible();
+    await expect(end).toHaveCount(0);
+  }
+});
+
+test("a resend that the server answers with a refusal lets the screen go and says why; 最新の状態を読み直す lets go of an unknown result (#866)", async ({ page }) => {
+  await signIn(page);
+  await page.clock.install({ time: FIXED_NOW });
+  let gets = 0;
+  let post = 0;
+  await stubCalendar(page, async (route) => {
+    if (route.request().method() === "GET") { gets += 1; await route.fulfill({ status: 200, json: calendarWith([], { rules: [fixedRule] }) }); return; }
+    post += 1;
+    if (post === 1) await route.abort("connectionreset");
+    else if (post === 2) await route.fulfill({ status: 409, json: { error: "conflict", reason: "OVERLAP", with: { localDate: "2026-12-03", localStartTime: "18:00", durationMinutes: 120, sameRule: false } } });
+    else await route.abort("connectionreset");
+  });
+  await page.goto("/host/calendar?view=week");
+  await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible();
+  await page.getByRole("button", { name: "開催日を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "開催日を追加" });
+  await dialog.locator('input[name="localStartTime"]').fill("23:00");
+  await dialog.getByRole("button", { name: /に追加$/ }).click();
+  await expect(dialog.getByRole("alert").filter({ hasText: "保存結果を確認できません" })).toBeVisible();
+  // The resend is answered with a refusal for what was asked (an overlap): the screen is let go, the reason is said, the input stays.
+  await dialog.getByRole("button", { name: "同じ内容で再送" }).click();
+  await expect(dialog.getByRole("alert").filter({ hasText: "12月3日(木) 18:00–20:00 の開催と重なっています。時刻か日付を変えてください。" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "同じ内容で再送" })).toHaveCount(0);
+  await expect(dialog.locator('input[name="localStartTime"]')).toHaveValue("23:00");
+  await expect(dialog.getByRole("button", { name: /に追加$/ })).toBeEnabled();
+  // Another unknown result: 最新の状態を読み直す lets go of it, reads what the server holds, and the screen is free again.
+  await dialog.getByRole("button", { name: /に追加$/ }).click();
+  await expect(dialog.getByRole("button", { name: "最新の状態を読み直す" })).toBeVisible();
+  const before = gets;
+  await dialog.getByRole("button", { name: "最新の状態を読み直す" }).click();
+  await expect.poll(() => gets).toBeGreaterThan(before);
+  await expect(dialog.getByRole("button", { name: "同じ内容で再送" })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: /に追加$/ })).toBeEnabled();
+});
+
+test("the add sheet asks before it throws away what was typed, and closes straight away when nothing was changed (#866)", async ({ page }) => {
+  await signIn(page);
+  await page.clock.install({ time: FIXED_NOW });
+  await stubCalendar(page, (route) => route.fulfill({ status: 200, json: calendarWith([], { rules: [fixedRule] }) }));
+  await page.goto("/host/calendar?view=week");
+  await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible();
+  const add = page.getByRole("button", { name: "開催日を追加", exact: true });
+  await add.click();
+  const dialog = page.getByRole("dialog", { name: "開催日を追加" });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await add.click();
+  await dialog.locator('input[name="localStartTime"]').fill("23:00");
+  await page.keyboard.press("Escape");
+  const ask = page.getByRole("dialog", { name: "入力を捨てますか？" });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "やめる" }).click();
+  await expect(dialog.locator('input[name="localStartTime"]')).toHaveValue("23:00");
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await page.getByRole("dialog", { name: "入力を捨てますか？" }).getByRole("button", { name: "入力を捨てる" }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("leaving the calendar while a save's result is unknown asks first, and staying keeps the screen as it was (#866)", async ({ page }) => {
+  // On a phone the sheet is modal and the tab bar is behind it; the guard's history path is the same code (HostLeaveGuard's own tests).
+  test.skip(page.viewportSize()!.width < 768, "the link to leave through is behind the modal sheet on a phone");
+  await signIn(page);
+  await page.clock.install({ time: FIXED_NOW });
+  await stubCalendar(page, async (route) => {
+    if (route.request().method() === "POST") { await route.abort("connectionreset"); return; }
+    await route.fulfill({ status: 200, json: calendarWith([longOn("2026-12-05", 18, { sourceLocalDate: "2026-12-05" })], { rules: [repeating] }) });
+  });
+  await page.goto("/host/calendar");
+  await openDay(page, "2026-12-05");
+  const detail = detailOf(page);
+  await detail.getByRole("switch", { name: "予約受付" }).click();
+  await expect(detail.getByRole("alert").filter({ hasText: "保存結果を確認できません" })).toBeVisible();
+  await page.getByRole("link", { name: "予約", exact: true }).first().click();
+  const ask = page.getByRole("dialog", { name: "保存結果を確認できていません" });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "確認を続ける" }).click();
+  await expect(page).toHaveURL(/\/host\/calendar/);
+  await expect(detail.getByRole("button", { name: "同じ内容で再送" })).toBeVisible();
+});

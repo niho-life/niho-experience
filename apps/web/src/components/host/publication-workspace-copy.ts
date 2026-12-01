@@ -6,7 +6,7 @@ import { asPublicationPrice } from "./publication-terms";
  */
 export const readError: Record<string, string> = {
   [PROVIDER_REQUIRED_CODE]: PROVIDER_REQUIRED_MESSAGE,
-  SESSION_ENDED: "ログイン状態が切れました。入力はこのブラウザーに保持しています。再ログインして再読み込みしてください。",
+  SESSION_ENDED: "ログイン状態が切れました。入力は、このタブを閉じるまで残しています。再ログインして再読み込みしてください。",
   SESSION_REFRESH_REQUIRED: "ログイン状態を更新できませんでした。入力を保持しました。再読み込みしてください。",
   FORBIDDEN: "この体験を操作する権限がありません。入力は保持しています。",
   SELLER_SETUP_REQUIRED: "販売者または受取口座の設定を完了してから体験を保存してください。入力は保持しています。",

@@ -136,6 +136,19 @@ export async function POST(request: NextRequest) {
       const saved = await store.saveScheduleRule(result.actor, experienceId, rule, expectedVersion, body.commandId);
       return noStoreJson({ id: saved.aggregateId, version: saved.version });
     }
+    if (body.action === "setRuleEnd") {
+      // 「この日で終わりにする」(#866): an earlier end date on the repeat. The store refuses it, naming the first day, when a booking or a hold lies after it.
+      const { experienceId, ruleId, expectedVersion, endsOn } = body;
+      if (typeof experienceId !== "string" || typeof ruleId !== "string" || typeof endsOn !== "string" ||
+        typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+        return noStoreJson({ error: "invalid_body" }, 400);
+      }
+      assertLocalDate(endsOn, "endsOn");
+      const stored = (await store.listSchedule(result.actor, experienceId)).find(({ rule }) => rule.rule.id === ruleId)?.rule;
+      if (!stored) return noStoreJson({ error: "not_found" }, 404);
+      const saved = await store.shortenScheduleRule(result.actor, experienceId, { ...stored.rule, endsOn }, expectedVersion, body.commandId);
+      return noStoreJson({ id: saved.aggregateId, version: saved.version });
+    }
     if (body.action === "setSalesState" || body.action === "rescheduleOccurrence") {
       if (typeof body.occurrenceId !== "string" || body.occurrenceId.length > 256) return noStoreJson({ error: "invalid_body" }, 400);
       if (body.expectedVersion !== null && (!Number.isSafeInteger(body.expectedVersion) || (body.expectedVersion as number) < 1)) return noStoreJson({ error: "invalid_body" }, 400);

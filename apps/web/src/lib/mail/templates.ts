@@ -2,6 +2,8 @@ import type { BookingConfirmationEmail, BookingLinkEmail, BookingMeetingGuideEma
 import { bookingConfirmationEmailJa, bookingLinkEmailJa, bookingMeetingGuideEmailJa, bookingMessageEmailJa, bookingNoticeEmailJa, questionReplyEmailJa, reviewInvitationEmailJa, supportBookingMessageEmailJa } from "./templates-ja";
 import { APPROVAL_PAYMENT_WINDOW_SECONDS, approvalPaymentWindowHours } from "@niho-experience/experience-domain";
 import { DATE_LONG, DATE_SHORT, REFUND_TIMING, calendarDate, cancellationTermsWords, cancelledBy, money, party, zoneName, zonedMoment } from "@/lib/booking-words";
+import { cancellationTermsWordsJa, moneyJa, partyJa } from "@/lib/booking-words-ja";
+import { formatClock } from "@/lib/schedule";
 
 /**
  * The emails guests get from this site (#285 slice 5): plain English, a text part and a minimal HTML part
@@ -121,7 +123,7 @@ export function bookingMeetingGuideEmail(
   const blocks: MailBlock[] = [
     { kind: "p", text: `Hi ${oneLine(email.guestName)},` },
     { kind: "p", text: `Here are the meeting details for ${experience}.` },
-    { kind: "facts", rows: [["Date", calendarDate(email.localDate, DATE_LONG)], ["Time", `${email.localStartTime} ${zoneName(email.timeZone)}`], ["Meeting place", oneLine(email.collectionOverview)]] },
+    { kind: "facts", rows: [["Date", calendarDate(email.localDate, DATE_LONG)], ["Time", `${formatClock(email.localStartTime)} ${zoneName(email.timeZone)}`], ["Meeting place", oneLine(email.collectionOverview)]] },
     // The host's own words, in whatever language they wrote them, when the host wrote no English set: say so, once (#887).
     ...(email.inHostLanguage ? [{ kind: "p", text: "These details are shown in the language your host wrote them in." } as const] : []),
     { kind: "image", cid, alt: "The outside of the meeting place" },
@@ -136,7 +138,7 @@ export function bookingMeetingGuideEmail(
     { kind: "link", lead: "If you are running late or need help finding the meeting place, message your host from your booking page:", label: "Open your booking", href: `${absolute(options.siteUrl, "/bookings/open")}#g=${encodeURIComponent(options.bookingPageGrant)}` },
   ];
   return {
-    ...mail(`Meeting details: ${experience}, ${calendarDate(email.localDate, DATE_SHORT)} ${email.localStartTime}`, blocks),
+    ...mail(`Meeting details: ${experience}, ${calendarDate(email.localDate, DATE_SHORT)} ${formatClock(email.localStartTime)}`, blocks),
     attachments: [{ filename: "meeting-place.jpg", content: options.photo, contentType: "image/jpeg", cid }],
   };
 }
@@ -192,12 +194,14 @@ export function bookingConfirmationEmail(
   const identity = email.bookingIdentity;
   const managed = email.managedSeller;
   const provider = managed?.providerDisplayName ? oneLine(managed.providerDisplayName) : null;
-  const time = `${email.localStartTime} ${zoneName(email.timeZone)}`;
+  const time = `${formatClock(email.localStartTime)} ${zoneName(email.timeZone)}`;
   const policy = email.totalAmount === 0
     ? "You can cancel this free booking any time before the experience ends."
     : cancellationTermsWords(email, options.now);
   const grant = options.bookingPageGrant;
-  return mail(`Your booking is confirmed: ${experience}, ${calendarDate(email.localDate, DATE_SHORT)} ${email.localStartTime}`, [
+  // The one name the booking's questions go to, the same in the meeting details and the closing line.
+  const contact = identity?.bookingContact === "NIHO_SUPPORT" || (!identity && managed) ? "NIHO support" : oneLine(identity?.providerDisplayName ?? host);
+  return mail(`Your booking is confirmed: ${experience}, ${calendarDate(email.localDate, DATE_SHORT)} ${formatClock(email.localStartTime)}`, [
     { kind: "p", text: `Hi ${oneLine(email.guestName)},` },
     { kind: "p", text: email.totalAmount === 0 ? "Your free booking is confirmed. No payment is due." : "Your booking is confirmed and paid. Here are the details." },
     {
@@ -222,19 +226,23 @@ export function bookingConfirmationEmail(
     ...(grant
       ? [{
           kind: "link",
-          lead: `See your booking on our site. The link works once and opens the booking on one device, so please don't forward it. You can ask for a new link any time at ${absolute(options.siteUrl, "/bookings")}`,
+          lead: `Your booking page is where you change or cancel your booking and find the meeting details. The link works once and opens the booking on one device, so please don't forward it. You can ask for a new link any time at ${absolute(options.siteUrl, "/bookings")}`,
           label: "View your booking",
           href: bookingPageLink(options.siteUrl, grant),
         } as const]
       : []),
-    { kind: "p", text: `${identity?.bookingContact === "NIHO_SUPPORT" || (!identity && managed) ? "NIHO support" : oneLine(identity?.providerDisplayName ?? host)} will share the meeting details with you before the day.` },
-    { kind: "link", lead: "The experience page:", label: experience, href: absolute(options.siteUrl, `${email.japaneseOnly ? "/ja" : ""}/experiences/${encodeURIComponent(email.experienceSlug)}`) },
+    { kind: "p", text: grant && email.totalAmount !== 0
+      ? `Meeting details appear on your booking page once they are ready, and we email them 24 hours before the start (right away for a booking made closer than that). If they haven't reached you by the day before, ask ${contact} from your booking page.`
+      : `${contact} will share the meeting details with you before the day.` },
+    ...(email.experienceListed === false
+      ? [{ kind: "p", text: grant ? "This experience isn't taking new bookings. Your booking page has everything about your booking." : "This experience isn't taking new bookings." } as const]
+      : [{ kind: "link", lead: "The experience page:", label: experience, href: absolute(options.siteUrl, `${email.japaneseOnly ? "/ja" : ""}/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const]),
     { kind: "p", text: identity?.bookingContact === "PROVIDER"
       ? grant
-        ? `Questions, or need to change or cancel? Open your booking and message ${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)} there. Replying to this email reaches NIHO support, not the host.`
+        ? `Questions? Message ${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)} from your booking page.`
         : "To contact the host, open your booking from your confirmation link. Replying to this email reaches NIHO support, not the host."
       : identity?.bookingContact === "NIHO_SUPPORT"
-        ? "Questions, or need to change or cancel? Open your booking to message NIHO support, or reply to this email."
+        ? grant ? "Questions? Message NIHO support from your booking page, or reply to this email." : "Questions, or need to change or cancel? Reply to this email and NIHO support will help."
         : "Questions, or need to change or cancel? Reply to this email and NIHO support will help." },
   ]);
 }
@@ -252,7 +260,7 @@ export function bookingMessageEmail(
   const host = oneLine(message.hostDisplayName);
   const experience = oneLine(message.experienceTitle);
   const grant = options.bookingPageGrant;
-  return mail(`${host} sent you a message about your booking: ${experience}, ${calendarDate(message.localDate, DATE_SHORT)} ${message.localStartTime}`, [
+  return mail(`${host} sent you a message about your booking: ${experience}, ${calendarDate(message.localDate, DATE_SHORT)} ${formatClock(message.localStartTime)}`, [
     { kind: "p", text: `Hi ${oneLine(message.guestName)},` },
     { kind: "p", text: `${host} sent you a message about your booking:` },
     { kind: "quote", text: body(message.english) },
@@ -261,7 +269,7 @@ export function bookingMessageEmail(
       rows: [
         ["Experience", experience],
         ["Date", calendarDate(message.localDate, DATE_LONG)],
-        ["Time", `${message.localStartTime} ${zoneName(message.timeZone)}`],
+        ["Time", `${formatClock(message.localStartTime)} ${zoneName(message.timeZone)}`],
         ["Booking reference", message.publicBookingId],
       ],
     },
@@ -285,13 +293,13 @@ export function supportBookingMessageEmail(
   if (message.guestLanguage === "JA") return supportBookingMessageEmailJa(message, options);
   const experience = oneLine(message.experienceTitle);
   const grant = options.bookingPageGrant;
-  return mail(`NIHO support sent you a message about your booking: ${experience}, ${calendarDate(message.localDate, DATE_SHORT)} ${message.localStartTime}`, [
+  return mail(`NIHO support sent you a message about your booking: ${experience}, ${calendarDate(message.localDate, DATE_SHORT)} ${formatClock(message.localStartTime)}`, [
     { kind: "p", text: `Hi ${oneLine(message.guestName)},` },
     { kind: "p", text: "NIHO support sent you a message about your booking:" },
     { kind: "quote", text: body(message.english) },
-    { kind: "facts", rows: [["Experience", experience], ["Date", calendarDate(message.localDate, DATE_LONG)], ["Time", `${message.localStartTime} ${zoneName(message.timeZone)}`], ["Booking reference", message.publicBookingId]] },
+    { kind: "facts", rows: [["Experience", experience], ["Date", calendarDate(message.localDate, DATE_LONG)], ["Time", `${formatClock(message.localStartTime)} ${zoneName(message.timeZone)}`], ["Booking reference", message.publicBookingId]] },
     ...(grant ? [{ kind: "link", lead: "Open your booking to continue the conversation with NIHO support. This link works once and opens the booking on one device, so please don't forward it.", label: "View your booking", href: bookingPageLink(options.siteUrl, grant) } as const] : []),
-    { kind: "p", text: "Replying to this email reaches NIHO support, not your provider." },
+    { kind: "p", text: "You can reply to this email: it reaches NIHO support." },
   ]);
 }
 
@@ -303,7 +311,7 @@ export function supportBookingMessageEmail(
 export function bookingLinkEmail(email: BookingLinkEmail, options: { readonly siteUrl: string; readonly bookingPageGrant: string }): RenderedMail {
   if (email.guestLanguage === "JA") return bookingLinkEmailJa(email, options);
   const experience = oneLine(email.experienceTitle);
-  return mail(`Your booking link: ${experience}, ${calendarDate(email.localDate, DATE_SHORT)} ${email.localStartTime}`, [
+  return mail(`Your booking link: ${experience}, ${calendarDate(email.localDate, DATE_SHORT)} ${formatClock(email.localStartTime)}`, [
     { kind: "p", text: `Hi ${oneLine(email.guestName)},` },
     { kind: "p", text: "Here is the link to your booking that was asked for on NIHO Travel." },
     {
@@ -311,7 +319,7 @@ export function bookingLinkEmail(email: BookingLinkEmail, options: { readonly si
       rows: [
         ["Experience", experience],
         ["Date", calendarDate(email.localDate, DATE_LONG)],
-        ["Time", `${email.localStartTime} ${zoneName(email.timeZone)}`],
+        ["Time", `${formatClock(email.localStartTime)} ${zoneName(email.timeZone)}`],
         ["Booking reference", email.publicBookingId],
       ],
     },
@@ -335,14 +343,14 @@ export function bookingLinkEmail(email: BookingLinkEmail, options: { readonly si
 export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonly siteUrl: string; readonly bookingPageGrant?: string | null }): RenderedMail {
   if (email.guestLanguage === "JA") return bookingNoticeEmailJa(email, options);
   const experience = oneLine(email.experienceTitle);
-  const when = `${calendarDate(email.localDate, DATE_SHORT)} ${email.localStartTime}`;
+  const when = `${calendarDate(email.localDate, DATE_SHORT)} ${formatClock(email.localStartTime)}`;
   const identity = email.bookingIdentity;
   const facts: Block = {
     kind: "facts",
     rows: [
       ["Experience", experience],
       ["Date", calendarDate(email.localDate, DATE_LONG)],
-      ["Time", `${email.localStartTime} ${zoneName(email.timeZone)}`],
+      ["Time", `${formatClock(email.localStartTime)} ${zoneName(email.timeZone)}`],
       ...(identity
         ? [["Seller", oneLine(identity.sellerDisplayName)] as const,
             ...(identity.providerDisplayName ? [["Experience host", oneLine(identity.providerDisplayName)] as const] : []),
@@ -367,21 +375,28 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
     const host = identity?.providerDisplayName ? oneLine(identity.providerDisplayName)
       : identity?.bookingContact === "NIHO_SUPPORT" ? "the experience host" : oneLine(email.hostDisplayName);
     const refund = email.refundAmount > 0
-      ? `We've started a refund of ${money(email.refundAmount, email.currency)} to the card you paid with. We'll email you again when it's done.`
+      ? `We've started a refund of ${money(email.refundAmount, email.currency)} to the card you paid with. We'll email you again when it's done. ${REFUND_TIMING}`
       : email.totalAmount === 0 ? "No payment was required, so no refund is due." : "No refund is due for this booking.";
     return mail(`Your booking is cancelled: ${experience}, ${when}`, [
       greeting,
       { kind: "p", text: cancelledBy({ cancelledBy: email.cancelledBy, cancellationReason: email.reason, hostDisplayName: host }) },
       facts,
       { kind: "p", text: refund },
+      // The host called it off: the way to another date, when the experience still has a page (#885).
+      // Only while the experience is listed and still takes bookings; otherwise its page has no dates, so the way is to the list of experiences.
+      ...(email.cancelledBy === "HOST"
+        ? [email.experienceListed !== false && email.experienceAcceptsBookings !== false
+          ? { kind: "link", lead: "Would another date suit you?", label: "See other dates", href: absolute(options.siteUrl, `${email.japaneseOnly ? "/ja" : ""}/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const
+          : { kind: "link", lead: "Would another experience suit you?", label: "Browse other experiences", href: absolute(options.siteUrl, `${email.japaneseOnly ? "/ja" : ""}/experiences`) } as const]
+        : []),
       ...page,
       contact,
     ]);
   }
   if (email.kind === "CHANGED") {
     // 予約の日時変更 (#720): the facts are the new date; the old one, the same price and the new deadline are said in words.
-    const before = `${calendarDate(email.fromLocalDate, DATE_LONG)}, ${email.fromLocalStartTime} ${zoneName(email.fromTimeZone)}`;
-    const after = `${calendarDate(email.localDate, DATE_LONG)}, ${email.localStartTime} ${zoneName(email.timeZone)}`;
+    const before = `${calendarDate(email.fromLocalDate, DATE_LONG)}, ${formatClock(email.fromLocalStartTime)} ${zoneName(email.fromTimeZone)}`;
+    const after = `${calendarDate(email.localDate, DATE_LONG)}, ${formatClock(email.localStartTime)} ${zoneName(email.timeZone)}`;
     const price = email.totalAmount === 0 ? "It is still free." : `The price stays ${money(email.totalAmount, email.currency)}: nothing more is charged and nothing is refunded.`;
     const deadline = email.freeCancellationUntilUtc
       ? `You can cancel for free until ${zonedMoment(Date.parse(email.freeCancellationUntilUtc), email.timeZone)} ${zoneName(email.timeZone)}.`
@@ -391,6 +406,19 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
       { kind: "p", text: `Your booking moved from ${before} to ${after}.` },
       facts,
       { kind: "p", text: deadline ? `${price} ${deadline}` : price },
+      ...page,
+      contact,
+    ]);
+  }
+  if (email.kind === "PAYMENT_REVIEW") {
+    // #885: the payment reached us after the place was released. Money received, place being checked, a full refund if none can be given, nothing to pay again.
+    return mail(`We received your payment: ${experience}, ${when}`, [
+      greeting,
+      // An independent sale is the host's own: NIHO has no means in the app to refund it, so nothing of a refund is promised (#885).
+      { kind: "p", text: identity?.bookingContact === "PROVIDER"
+        ? `We've received your payment of ${money(email.totalAmount, email.currency)}. We're checking whether there is still a place for you. Please don't pay again. We'll email you the result.`
+        : `We've received your payment of ${money(email.totalAmount, email.currency)}. Your place isn't confirmed yet: we're checking whether there is still a place for you, and NIHO support will email you. If we can't give you a place, we'll refund the full amount. You don't need to pay again.` },
+      facts,
       ...page,
       contact,
     ]);
@@ -432,26 +460,43 @@ function paymentWindowShort(email: { readonly approvedAtUtc?: string }, checkout
 /** MANAGED_20 request lifecycle mail. Checkout URLs exist only in this in-memory render call. */
 export function managedGuestBookingEmail(
   email: ManagedGuestMailEmail,
-  options: { readonly checkoutUrl?: string; readonly checkoutExpiresAtUtc?: string },
+  options: { readonly checkoutUrl?: string; readonly checkoutExpiresAtUtc?: string; /** The time this mail is written (sent), for the cancellation terms; the clock when not given. */ readonly now?: Date },
 ): RenderedMail {
   const experience = oneLine(email.experienceTitle);
   const ja = email.guestLanguage === "JA";
   const language = ja ? "ja" : "en";
+  // The group and the total the guest asked for (#885), when the request carries them: what they agreed to is in the first emails.
+  const group = email.adultCount !== undefined && email.childCount !== undefined ? (ja ? partyJa(email.adultCount, email.childCount) : party(email.adultCount, email.childCount)) : null;
+  const total = email.totalAmount !== undefined && email.currency !== undefined ? (ja ? moneyJa(email.totalAmount, email.currency) : money(email.totalAmount, email.currency)) : null;
   const facts: MailBlock = {
     kind: "facts",
     rows: ja
-      ? [["体験", experience], ["日付", calendarDate(email.localDate, DATE_JA)], ["時刻", `${email.localStartTime}（${email.timeZone === "Asia/Tokyo" ? "日本時間" : email.timeZone}）`], ["予約番号", email.publicBookingId]]
-      : [["Experience", experience], ["Date", calendarDate(email.localDate, DATE_LONG)], ["Time", `${email.localStartTime} ${zoneName(email.timeZone)}`], ["Booking reference", email.publicBookingId]],
+      ? [["体験", experience], ["日付", calendarDate(email.localDate, DATE_JA)], ["時刻", `${email.localStartTime}（${email.timeZone === "Asia/Tokyo" ? "日本時間" : email.timeZone}）`],
+        ...(group ? [["人数", group] as const] : []), ...(total ? [["合計", total] as const] : []), ["予約番号", email.publicBookingId]]
+      : [["Experience", experience], ["Date", calendarDate(email.localDate, DATE_LONG)], ["Time", `${formatClock(email.localStartTime)} ${zoneName(email.timeZone)}`],
+        ...(group ? [["Guests", group] as const] : []), ...(total ? [["Total", total] as const] : []), ["Booking reference", email.publicBookingId]],
   };
+  // The cancellation terms fixed with the request, in the words of the confirmation email and the booking page (#885). Judged at the time
+  // of writing (the moment of sending), never at the hold's end, and said plain: there is no booking page to open until the booking is confirmed.
+  const writtenAt = options.now ?? new Date();
+  const terms = email.startUtc !== undefined && email.cancellationRefundBasisPoints !== undefined && email.cancellationWindowMinutesBeforeStart !== undefined
+    ? (ja ? cancellationTermsWordsJa : cancellationTermsWords)({
+        cancellationPolicy: email.cancellationPolicy ?? "NONE", cancellationWindowMinutesBeforeStart: email.cancellationWindowMinutesBeforeStart,
+        cancellationRefundBasisPoints: email.cancellationRefundBasisPoints, startUtc: email.startUtc, timeZone: email.timeZone,
+      }, writtenAt, "plain")
+    : null;
+  const termsBlock: MailBlock[] = terms ? [{ kind: "p", text: ja ? `キャンセルの条件：${terms}` : `Cancellation: ${terms}` }] : [];
   if (email.kind === "REQUEST_RECEIVED") {
     return mail(ja ? `予約リクエストを受け付けました：${experience}` : `We received your booking request: ${experience}`, [
       { kind: "p", text: ja ? `${oneLine(email.guestName)} 様` : `Hi ${oneLine(email.guestName)},` },
-      { kind: "p", text: ja ? "予約リクエストを受け付けました。この時点ではお支払いは発生していません。NIHO事務局が確認後、結果をメールでお知らせします。" : "We received your booking request. No payment has been taken. NIHO will review it and email you with the result." },
+      { kind: "p", text: ja ? "予約リクエストを受け付けました。この時点ではお支払いは発生していません。NIHO事務局が確認後、結果をメールでお知らせします。" : "We received your booking request. No payment has been taken. NIHO support will review it and email you with the result." },
       facts,
-      // 返事の期限と支払いの期限を言葉の上で分ける (#888): this is the time to be answered by; the time to pay comes with the approval.
+      ...termsBlock,
+      // 返事の期限と支払いの期限を言葉の上で分ける (#885, B / #888): this is the time to be answered by; the time to pay is a window from the approval, whose length is the domain's.
       { kind: "p", text: ja
-        ? `お席は、${instantInLocale(email.holdExpiresAtUtc, language)}まで、このリクエストのために確保しています。それまでに承認されなければ、リクエストは終了し、お支払いは発生しません。承認されたときは、お支払いのリンクをお送りします。お支払いの期限は、承認から${approvalPaymentWindowHours()}時間です（体験の開始が近いときは、その分短くなります）。`
-        : `Your places are held for this request until ${instantInLocale(email.holdExpiresAtUtc, language)}. If it isn't approved by then, it ends and you aren't charged. If it's approved, we'll email you a payment link, and you'll have ${approvalPaymentWindowHours()} hours from the approval to pay (less if the experience starts soon).` },
+        ? `お席は、${instantInLocale(email.holdExpiresAtUtc, language)}まで、このリクエストのために確保しています。それまでに承認されなければ、リクエストは終了し、お支払いは発生しません。承認されたときは、お支払いのリンクと、お支払いの期限をメールでお送りします。お支払いは、承認から${approvalPaymentWindowHours()}時間以内にお願いします（体験の開始が近いときは、その分短くなります）。`
+        : `Your places are held for this request until ${instantInLocale(email.holdExpiresAtUtc, language)}. If it isn't approved by then, it ends and you aren't charged. If it's approved, we'll email you a payment link and the time to pay by. You'll have ${approvalPaymentWindowHours()} hours from the approval to pay (less if the experience starts soon).` },
+      { kind: "p", text: ja ? "リクエストを取り下げるときは、このメールに返信してください。" : "To withdraw your request, reply to this email." },
     ], language);
   }
   if (email.kind === "PAYMENT_READY") {
@@ -460,6 +505,7 @@ export function managedGuestBookingEmail(
       { kind: "p", text: ja ? `${oneLine(email.guestName)} 様` : `Hi ${oneLine(email.guestName)},` },
       { kind: "p", text: ja ? "予約リクエストが承認されました。下のStripe決済ページから期限までにお支払いください。お支払い完了後に予約が確定します。" : "Your booking request is approved. Please pay on Stripe before the deadline below. Your booking is confirmed after payment succeeds." },
       facts,
+      ...termsBlock,
       { kind: "p", text: ja ? `支払期限：${instantInLocale(options.checkoutExpiresAtUtc, language)}` : `Payment deadline: ${instantInLocale(options.checkoutExpiresAtUtc, language)}` },
       // The deadline above is the real one (Checkout's own end), a day from the approval (#888); when it is shorter than that (the experience
       // starts soon) the mail says so. It never states a length of its own: the time above is the only value.
@@ -467,7 +513,7 @@ export function managedGuestBookingEmail(
         ? [{ kind: "p", text: ja ? "体験の開始が近いため、お支払いの期限は通常より短くなっています。上の時刻までにお支払いください。" : "The experience starts soon, so this deadline is earlier than usual. Please pay by the time above." } as const]
         : []),
       { kind: "link", lead: ja ? "安全なStripe決済ページ：" : "Secure Stripe payment page:", label: ja ? "支払いへ進む" : "Pay now", href: options.checkoutUrl },
-      { kind: "p", text: ja ? "このリンクを転送しないでください。ご不明点はこのメールへ返信してください。" : "Please do not forward this link. Reply to this email if you need help." },
+      { kind: "p", text: ja ? "このリンクを転送しないでください。お支払いが済むまで、請求はありません。参加を取りやめるときは、このメールに返信してください。ご不明点も、このメールへ返信してください。" : "Please do not forward this link. Nothing is charged until you pay. If you no longer want to book, or have a question, reply to this email." },
     ], language);
   }
   if (email.kind === "REQUEST_DECLINED") {
@@ -488,7 +534,7 @@ export function managedGuestBookingEmail(
   }
   return mail(ja ? `予約リクエストの期限が切れました：${experience}` : `Your booking request expired: ${experience}`, [
     { kind: "p", text: ja ? `${oneLine(email.guestName)} 様` : `Hi ${oneLine(email.guestName)},` },
-    { kind: "p", text: ja ? "期限までに予約を確定できなかったため、確保していた在庫を戻しました。お支払いは完了していません。" : "The request could not be confirmed before its deadline, so the held place was released. Payment was not completed." },
+    { kind: "p", text: ja ? "期限までに予約を確定できなかったため、確保していたお席を戻しました。お支払いは完了していません。" : "The request could not be confirmed before its deadline, so the places held for you were released. Payment was not completed." },
     facts,
     { kind: "p", text: ja ? "参加をご希望の場合は、体験ページから改めてお申し込みください。" : "If you would still like to join, please make a new request from the experience page." },
   ], language);

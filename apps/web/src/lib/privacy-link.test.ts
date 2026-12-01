@@ -45,11 +45,11 @@ describe("the Privacy footer link", () => {
   it("is in the English footer after the grouped destinations, with the same-origin writer link always present", async () => {
     const plain = links(renderToStaticMarkup(await RootLayout({ children: createElement("p", null, "page") })));
     expect(plain.at(-1)).toEqual(["/privacy", "Privacy"]);
-    expect(plain.map(([href]) => href)).toEqual(["/experiences", "/about", "/help", "/help#find-booking", "/host", "/host/auth/login", "/write", "/privacy"]);
+    expect(plain.map(([href]) => href)).toEqual(["/experiences", "/about", "/help", "/bookings", "/host", "/host/auth/login", "/write", "/privacy"]);
     state.guideCatalog = { guides: [{ slug: "story" }] };
     try {
       const more = links(renderToStaticMarkup(await RootLayout({ children: createElement("p", null, "page") })));
-      expect(more.map(([href]) => href)).toEqual(["/experiences", "/about", "/help", "/help#find-booking", "/guides", "/host", "/host/auth/login", "/write", "/privacy"]);
+      expect(more.map(([href]) => href)).toEqual(["/experiences", "/about", "/help", "/bookings", "/guides", "/host", "/host/auth/login", "/write", "/privacy"]);
     } finally {
       state.guideCatalog = { guides: [] };
     }
@@ -60,7 +60,7 @@ describe("the Privacy footer link", () => {
     const rows = links(markup);
     expect(rows).toContainEqual(["/privacy", "プライバシー"]);
     expect(rows).toContainEqual(["/ja/help", expect.any(String)]);
-    expect(rows).toContainEqual(["/ja/help#find-booking", "予約の確認・変更"]);
+    expect(rows).toContainEqual(["/bookings?lang=ja", "予約の確認・変更"]);
     expect(rows.some(([href]) => href === "/ja/privacy")).toBe(false);
   });
 });

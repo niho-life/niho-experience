@@ -33,7 +33,7 @@ describe("sign-in page", () => {
     expect(html).toContain("NIHO アカウントでログイン");
     expect(html).toContain('href="/host/auth/login?returnTo=%2Fwrite%2Fnew"');
     expect(html).toContain('href="/ja/host"');
-    expect(html).toContain('href="/ja/help#find-booking"');
+    expect(html).toContain('href="/bookings?lang=ja"');
     for (const absent of ["メール", "<form", "<input", "体験の提供について"]) expect(html, absent).not.toContain(absent);
   });
 

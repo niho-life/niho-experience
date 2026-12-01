@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   saveRule: vi.fn(),
   listSchedule: vi.fn(),
   reschedule: vi.fn(),
+  shorten: vi.fn(),
   salesState: vi.fn(),
   resolveProduct: vi.fn(),
   poolQuery: vi.fn(),
@@ -18,7 +19,7 @@ vi.mock("@/lib/config", () => ({ config: { hostConsoleEnabled: true } }));
 vi.mock("@/lib/experience/calendar-actor", () => ({ calendarActor: async () => ({ actor: { providerId: "provider-1", nihoUserId: "user-1" }, access: { kind: "MEMBER", nihoRole: mocks.role } }) }));
 vi.mock("@/lib/experience/store-server", () => ({
   experiencePool: () => ({ query: mocks.poolQuery }),
-  experienceStore: () => ({ getGoogleCalendar: mocks.getGoogleCalendar, saveScheduleRule: mocks.saveRule, listSchedule: mocks.listSchedule, saveOccurrenceOverride: mocks.reschedule, setOccurrenceSalesState: mocks.salesState, resolveScheduleRuleProduct: mocks.resolveProduct }),
+  experienceStore: () => ({ getGoogleCalendar: mocks.getGoogleCalendar, saveScheduleRule: mocks.saveRule, listSchedule: mocks.listSchedule, saveOccurrenceOverride: mocks.reschedule, shortenScheduleRule: mocks.shorten, setOccurrenceSalesState: mocks.salesState, resolveScheduleRuleProduct: mocks.resolveProduct }),
 }));
 vi.mock("@/lib/experience/google-connection", () => ({ syncGoogleBusy: vi.fn() }));
 vi.mock("@/lib/experience/calendar-read", () => ({ readHostCalendar: mocks.readCalendar }));
@@ -173,5 +174,29 @@ describe("host calendar mutation route", () => {
     const plain = await POST(request(body));
     expect(plain.status).toBe(409);
     expect(await plain.json()).toEqual({ error: "conflict" });
+  });
+
+  it("ends a repeat on a day with the stored rule and the version the screen saw, and says which day a booking is on when it refuses (#866)", async () => {
+    mocks.listSchedule.mockResolvedValue([{ rule: { rule: { ...recurringRule }, version: 4 } }]);
+    mocks.shorten.mockResolvedValue({ aggregateId: "rule-1", version: 5, repeated: false });
+    const body = { action: "setRuleEnd", commandId: COMMAND, experienceId: "experience-1", ruleId: "rule-1", expectedVersion: 4, endsOn: "2099-02-01" };
+    const response = await POST(request(body));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: "rule-1", version: 5 });
+    expect(mocks.shorten).toHaveBeenCalledWith(expect.anything(), "experience-1", { ...recurringRule, endsOn: "2099-02-01" }, 4, COMMAND);
+
+    mocks.shorten.mockRejectedValueOnce(new StoreConflictError("held", { reason: "HAS_RESERVATIONS", scope: "AFTER_END", firstLocalDate: "2099-03-05" }));
+    const refused = await POST(request(body));
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toEqual({ error: "conflict", reason: "HAS_RESERVATIONS", scope: "AFTER_END", firstLocalDate: "2099-03-05" });
+
+    // A rule that is not there, a bad date or version: not sent to the store.
+    mocks.shorten.mockClear();
+    mocks.listSchedule.mockResolvedValue([]);
+    expect((await POST(request(body))).status).toBe(404);
+    expect((await POST(request({ ...body, endsOn: "tomorrow" }))).status).toBe(400);
+    expect((await POST(request({ ...body, expectedVersion: 0 }))).status).toBe(400);
+    expect((await POST(request({ ...body, expectedVersion: null }))).status).toBe(400);
+    expect(mocks.shorten).not.toHaveBeenCalled();
   });
 });

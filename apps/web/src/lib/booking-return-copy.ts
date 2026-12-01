@@ -22,9 +22,9 @@ export function bookingReturnCopy(type: BookingReturnType | null, freeBooking: b
       eyebrow: type ? "ありがとうございます" : "もうすぐです",
       heading: managedRequest ? "お申込みを受け付けました" : approval ? "ホストが内容を確認します" : freeBooking ? "無料のご予約の確認メールをご確認ください" : type ? "ご予約の確認メールをご確認ください" : "メールをご確認ください",
       lead: managedRequest
-        ? `まだ予約は確定していません。お申込みの受付メールをお送りします。事務局が内容を確認し、24時間以内にメールでお返事します。ここまでカードの入力やお支払いは要りません。承認されたら、お支払いのリンクをお送りします。お支払いは、承認から${approvalPaymentWindowHours()}時間以内にお願いします。`
+        ? `まだ予約は確定していません。お申込みの受付メールをお送りします。24時間以内に、NIHO事務局の返事か、リクエストが終了したことを、メールでお知らせします。ここまでカードの入力やお支払いは要りません。承認されたら、お支払いのリンクをお送りします。お支払いは、承認から${approvalPaymentWindowHours()}時間以内にお願いします。`
         : approval
-          ? "ホストが承認した場合にだけ、お支払いが発生します。結果はどちらの場合もメールでお知らせします。"
+          ? "ご予約は、まだ確定していません。ホストが承認した場合にだけ、お支払いが発生します。結果はどちらの場合もメールでお知らせします。"
           : freeBooking
             ? "お支払いは不要です。ご予約の確認は、メールでお送りします。"
             : type
@@ -34,11 +34,11 @@ export function bookingReturnCopy(type: BookingReturnType | null, freeBooking: b
   }
   return {
     eyebrow: type ? "thank you" : "almost there",
-    heading: managedRequest ? "NIHO will review your request" : approval ? "The host will review your request" : freeBooking ? "Check your email for your free booking" : type ? "Check your email for your booking" : "Check your email",
+    heading: managedRequest ? "NIHO support will review your request" : approval ? "The host will review your request" : freeBooking ? "Check your email for your free booking" : type ? "Check your email for your booking" : "Check your email",
     lead: managedRequest
-      ? `We’ll email you a receipt for your request. Submitting a request does not require a card or take payment. If NIHO approves it, we’ll email you a Stripe payment link, and you’ll have ${approvalPaymentWindowHours()} hours from the approval to pay.`
+      ? `Your booking isn’t confirmed yet. We’ll email you a receipt for your request, and within 24 hours another email: NIHO support’s answer, or that the request has ended. A request takes no card and no payment. If NIHO support approves it, we’ll email you a Stripe payment link, and you’ll have ${approvalPaymentWindowHours()} hours from the approval to pay.`
       : approval
-        ? "You are charged only if they accept. We email you either way."
+        ? "Your booking isn’t confirmed yet. You are charged only if the host accepts. We email you either way."
         : freeBooking
           ? "No payment is due. Your booking confirmation will arrive by email."
           : type

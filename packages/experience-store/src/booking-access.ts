@@ -6,6 +6,7 @@ import { meetingGuideForLanguage, validateGuestMeetingGuide, type GuestBookingMe
 import { isoValue, type DbRow } from "./rows.ts";
 import { salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
+import { productPageFlagsSql } from "./public-publication-scope.ts";
 import type { GuestCancellationPolicy } from "./types.ts";
 
 /*
@@ -40,8 +41,11 @@ export const BOOKING_LINK_TOPIC = "booking.access_link";
 export const GUEST_BOOKING_VIEW_STATUSES = ["CONFIRMED", "PAYMENT_REVIEW", "CANCELLED"] as const;
 export type GuestBookingViewStatus = (typeof GUEST_BOOKING_VIEW_STATUSES)[number];
 
-/** Bookings "Find your booking" sends a link for: paid and not cancelled. */
-const LINK_STATUSES = ["CONFIRMED", "PAYMENT_REVIEW"] as const;
+/**
+ * Bookings "Find your booking" sends a link for: every one whose page opens, a cancelled one included (#885): the guest who
+ * cancelled, or whose host did, can still see what became of the refund until the page closes (30 days after the experience).
+ */
+const LINK_STATUSES = GUEST_BOOKING_VIEW_STATUSES;
 
 export interface BookingAccessGrant {
   /** For `/bookings/open#g=<token>`: in the URL fragment only, never in a path, a query, a log or the outbox. */
@@ -63,6 +67,13 @@ export interface GuestBookingView {
   readonly status: GuestBookingViewStatus;
   readonly experienceTitle: string;
   readonly experienceSlug: string;
+  /**
+   * Whether the experience's public page opens (not self-stopped, not suspended, not archived, its media ready: the page readers' own
+   * conditions). False means the page is gone, so the booking page does not link to it (#885). Absent is listed.
+   */
+  readonly experienceListed?: boolean;
+  /** Whether that page also takes bookings now: "see other dates" is offered only then. Absent is open. */
+  readonly experienceAcceptsBookings?: boolean;
   /** The occurrence as booked (the snapshot), in its own time zone. */
   readonly localDate: string;
   readonly localStartTime: string;
@@ -185,6 +196,8 @@ function viewFromRow(row: DbRow): GuestBookingView {
     status: status as GuestBookingViewStatus,
     experienceTitle: text(row.public_title, "public_title"),
     experienceSlug: text(row.slug, "slug"),
+    experienceListed: row.page_visible === true,
+    experienceAcceptsBookings: row.booking_open === true,
     localDate: text(occurrence.localDate, "occurrence_snapshot.localDate"),
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
@@ -369,7 +382,7 @@ export class GuestBookingAccess {
     if (!isSecret(sessionId) || !isBookingId(publicBookingId)) return null;
     const found = await this.#pool.query<DbRow>(
       `SELECT b.public_booking_id::text AS public_booking_id, b.status, b.occurrence_snapshot, b.pricing_snapshot, b.seller_snapshot,
-              b.created_at, b.cancelled_at, b.cancelled_by, b.cancellation_reason, g.guest_name, g.guest_language, g.adult_count, g.child_count, p.public_title, p.slug,
+              b.created_at, b.cancelled_at, b.cancelled_by, b.cancellation_reason, g.guest_name, g.guest_language, g.adult_count, g.child_count, p.public_title, p.slug, ${productPageFlagsSql("b.provider_id", "b.product_id")},
               s.last_seen_at <= clock_timestamp() - make_interval(secs => $4) AS stale,
               clock_timestamp() AS db_now, ${END} <= clock_timestamp() AS ended,
               guide_snapshot.guide AS meeting_guide,
@@ -449,8 +462,8 @@ export class GuestBookingAccess {
   }
 
   /**
-   * "Find your booking": queues one link email (BOOKING_LINK_TOPIC, IDs only) for each paid, uncancelled
-   * booking with this address whose experience ends in the future or ended within 30 days, nearest first, at
+   * "Find your booking": queues one link email (BOOKING_LINK_TOPIC, IDs only) for each booking (cancelled too, #885)
+   * with this address whose experience ends in the future or ended within 30 days, nearest first, at
    * most 10, and at most 3 an hour per booking. Resolves the same whether anything matched, was limited or
    * not: the caller answers alike. The mail job issues each email's grant when it builds the email.
    * StoreValidationError only for something that is not an address.
@@ -471,7 +484,9 @@ export class GuestBookingAccess {
               AND (SELECT count(*) FROM outbox_messages m
                     WHERE m.topic = $4 AND m.provider_id = b.provider_id AND m.aggregate_id = b.public_booking_id::text
                       AND m.created_at > clock_timestamp() - interval '1 hour') < $5
-            ORDER BY ${END} <= clock_timestamp(), abs(extract(epoch FROM ${END} - clock_timestamp())), b.id
+            -- Confirmed and under-review bookings count first, a cancelled one only in the places left: with the limit of 10, a cancelled
+            -- booking never pushes a live one's link out (#885).
+            ORDER BY b.status = 'CANCELLED', ${END} <= clock_timestamp(), abs(extract(epoch FROM ${END} - clock_timestamp())), b.id
             LIMIT $6
          )
          INSERT INTO outbox_messages (provider_id, aggregate_type, aggregate_id, topic, deduplication_key, payload)

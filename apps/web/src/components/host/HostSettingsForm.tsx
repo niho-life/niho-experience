@@ -2,12 +2,12 @@
 
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
-import { saveNotificationSettings, saveProviderProfile, submitProviderReview } from "@/host/actions";
+import { saveProviderProfile, submitProviderReview } from "@/host/actions";
 import { CALENDAR_LOAD_FAILED_TEXT, type HostCalendarLoad } from "@/host/calendar";
-import { notificationChanges, notificationPanelView, notificationRows, toggleNotification } from "@/host/notifications";
+import { notificationPanelView } from "@/host/notifications";
 import { reviewRow, saveNeedsReviewConfirm, type HostNotice, type HostPayoutLoad, type ProviderProfile } from "@/host/payout";
 import { PROVIDER_REVIEW_STATUS } from "@/host/status";
-import type { HostGoogleConnection, HostNotificationKey, HostSettings } from "@/host/types";
+import type { HostGoogleConnection, HostSettings } from "@/host/types";
 import type { HostProviderRole } from "@/lib/host/providers";
 import { HOST_CALENDAR_PATH, HOST_SELLER_PATH, withProvider } from "@/lib/host/routes";
 import type { HostSettingsSection } from "@/lib/host/settings-navigation";
@@ -19,6 +19,7 @@ import { consoleButtonClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
 import { HostNoticeLine } from "./HostNoticeLine";
 import { HostNotificationPanel } from "./HostNotificationPanel";
+import { useHostNotificationSwitches } from "./useHostNotificationSwitches";
 import { HostPayoutPanel } from "./HostPayoutPanel";
 import { HostSettingsLeaveProtection } from "./HostSettingsLeaveProtection";
 import { StatusPill } from "./ui";
@@ -80,8 +81,8 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
   const [reviewNotice, setReviewNotice] = useState<HostNotice | null>(null);
   const [confirming, setConfirming] = useState(false);
   const notificationView = notificationPanelView(settings.notifications, role, settings.notificationSource);
-  const [savedNotifications, setSavedNotifications] = useState(notificationView.kind === "owner" ? notificationView.rows : []);
-  const [notifications, setNotifications] = useState(savedNotifications);
+  // 通知's switches save by themselves, one at a time (#868): the form's 保存 is for 掲載情報 only.
+  const switches = useHostNotificationSwitches({ providerId, initialRows: notificationView.kind === "owner" ? notificationView.rows : [], source: settings.notificationSource });
   const [saving, startSaving] = useTransition();
   const [submitting, startSubmitting] = useTransition();
   const stay = useRef<HTMLButtonElement>(null);
@@ -117,55 +118,18 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
     setNotice(null);
   };
 
-  const toggle = (key: HostNotificationKey, enabled: boolean) => {
-    setNotifications((current) => toggleNotification(current, key, enabled));
-    setNotice(null);
-  };
-
-  /**
-   * The notifications that changed: the experience DB keeps them and answers all seven as they are
-   * now (#109); the preview "saves" them as they are on screen. The error to show, or null.
-   */
-  const saveNotifications = async (): Promise<HostNotice | null> => {
-    const changed = notificationChanges(savedNotifications, notifications);
-    if (Object.keys(changed).length === 0) return null;
-    if (settings.notificationSource === "preview") {
-      setSavedNotifications(notifications);
-      return null;
-    }
-    if (settings.notificationSource !== "live") return { tone: "error", message: "通知設定を保存できません。再読込してください。" };
-    const result = await saveNotificationSettings({ providerId, changes: changed });
-    if (!result.ok) return { tone: "error", message: result.message };
-    const rows = notificationRows(result.items);
-    setSavedNotifications(rows);
-    setNotifications(rows);
-    return null;
-  };
-
   const commit = () => {
     setNotice(null);
     startSaving(async () => {
-      // 掲載情報, then 通知: a refused later part leaves the earlier part saved.
-      let message = "保存しました";
-      const savedParts: string[] = [];
-      if (unsaved) {
-        const result = await saveProviderProfile({ providerId, ...changes });
-        if (!result.ok) {
-          setNotice({ tone: "error", message: result.message });
-          return;
-        }
-        setSaved(result.profile);
-        setProfile(result.profile);
-        if (!preview) setReviewStatus(result.reviewStatus);
-        message = result.message;
-        savedParts.push("掲載情報");
-      }
-      const failed = await saveNotifications();
-      if (failed) {
-        setNotice({ tone: "error", message: savedParts.length ? `${savedParts.join("と")}は保存しました。${failed.message}` : failed.message });
+      const result = await saveProviderProfile({ providerId, ...changes });
+      if (!result.ok) {
+        setNotice({ tone: "error", message: result.message });
         return;
       }
-      setNotice({ tone: "success", message });
+      setSaved(result.profile);
+      setProfile(result.profile);
+      if (!preview) setReviewStatus(result.reviewStatus);
+      setNotice({ tone: "success", message: result.message });
     });
   };
 
@@ -193,12 +157,11 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
   const kindHelp = `${ids}-kind-help`;
   const reviewWhy = `${ids}-review-why`;
   const show = (part: HostSettingsSection) => section === "all" || section === part;
-  const editableSection = show("provider") || show("notifications");
-  const parentDirty = unsaved || Object.keys(notificationChanges(savedNotifications, notifications)).length > 0;
-  // Other panels own their commands. Do not install an inactive guard over a child's history guard.
+  const editableSection = show("provider");
+  // Other panels own their commands. Do not install an inactive guard over a child's history guard. A notification switch still on its way is asked about too.
   const leaveMode = section !== "all" && editableSection
-    ? saving || submitting ? "saving" as const : parentDirty ? "dirty" as const : null
-    : null;
+    ? saving || submitting || switches.saving ? "saving" as const : unsaved ? "dirty" as const : null
+    : switches.saving ? "saving" as const : null;
 
   return (
     <>
@@ -272,7 +235,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
 
         </form>
 
-        {owner && show("payout") ? payoutPanel ?? <HostPayoutPanel providerId={providerId} displayName={saved.displayName} payout={payout} onPayout={setPayout} initialNotice={connectNotice} preview={preview} /> : null}
+        {owner && show("payout") ? payoutPanel ?? <HostPayoutPanel providerId={providerId} displayName={saved.displayName} payout={payout} onPayout={setPayout} initialNotice={connectNotice} preview={preview} standalone={section === "payout"} /> : null}
 
         {show("calendar") ? (preview ? <HostCalendarPanel calendar={settings.calendar} connection={googleConnection} preview /> :
           liveCalendar?.status === "live" ? <HostLiveCalendarPanel providerId={providerId} load={liveCalendar} /> :
@@ -283,7 +246,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
             </FieldRow>
           </FieldSection>) : null}
 
-        {show("notifications") ? <HostNotificationPanel view={notificationView} rows={notifications} onToggle={toggle} providerId={providerId} standalone={section === "notifications"} /> : null}
+        {show("notifications") ? <HostNotificationPanel view={notificationView} rows={switches.rows} onToggle={switches.toggle} status={switches.status} error={switches.error} providerId={providerId} standalone={section === "notifications"} /> : null}
       </div>
 
       {section === "all" || ["articles", "support"].includes(section) ? <div className="mt-3.5">{account}</div> : null}
@@ -293,7 +256,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
         <p role="status" className="text-center text-meta  text-moss md:text-right">
           {notice?.tone === "success" ? (
             <span className="inline-flex items-center gap-1 pb-2 md:rounded-full md:bg-canvas md:px-3 md:py-1.5">
-              <HostIcon name="check" className="size-3.5" />
+              <HostIcon name="check" outline className="size-3.5" />
               {notice.message}
             </span>
           ) : null}
@@ -306,7 +269,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
         <button
           type="submit"
           form={formId}
-          disabled={saving}
+          disabled={saving || !unsaved}
           className="block h-12 w-full rounded-xl bg-leaf text-action-sm  text-ink hover:bg-leaf-hover disabled:opacity-60 md:pointer-events-auto md:h-11 md:w-auto md:rounded-full md:px-6 md:shadow-[0_8px_24px_rgb(0_0_0/0.14)]"
         >
           {saving ? "保存しています…" : "保存"}

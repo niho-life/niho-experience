@@ -1542,6 +1542,10 @@ describe("PostgreSQL guest bookings (#285)", { skip: databaseUrl === undefined }
       assert.deepEqual(ledger.rows, [{ kind: "PAYMENT_CAPTURED", amount: 6000 }]);
       const review = await pool.query("SELECT topic FROM outbox_messages WHERE deduplication_key='evt_sample_late'");
       assert.deepEqual(review.rows, [{ topic: "booking.payment_review_required" }]);
+      // The guest is told once (#885): one notice row for the booking, keyed by the booking, never by the event.
+      const notice = await pool.query("SELECT topic, deduplication_key, aggregate_id FROM outbox_messages WHERE topic='booking.payment_review_notice'");
+      assert.equal(notice.rowCount, 1);
+      assert.equal(notice.rows[0].deduplication_key, `guest-mail:payment-review:${notice.rows[0].aggregate_id}`);
       // An expiry that arrives after the payment changes nothing.
       assert.deepEqual(await endSession(guests, abandoned, "cs_test_sample1", "expired-again"), { status: "PAYMENT_REVIEW", released: false, duplicateEvent: false });
       assert.equal((await payFor(store, next, 6000, "next")).booking.status, "CONFIRMED");
