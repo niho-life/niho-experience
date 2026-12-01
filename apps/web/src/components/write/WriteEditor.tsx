@@ -426,6 +426,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
         missing={missingRequirements} onFix={(id) => fixRequirement(id as Requirement["id"])} language={japanese ? "ja" : "en"} visibility={visibility} onVisibility={setVisibility}
         preview={{ title: draft.title, category: categoryLabel ? (japanese ? categoryLabel.labelJa : categoryLabel.labelEn) : null, coverUrl, coverAlt: draft.cover?.alt ?? "" }}
         error={actionError ? <p className="write-error" role="alert">{actionError}{fixButton}</p> : null} onPublish={() => void publish()}
+        urlText={guide.status === "DRAFT" ? guidePublicPath(draft.slug, draft.content.language) : undefined} onChangeUrl={() => fixRequirement("slug")}
       />
       {stopAsk ? <WriteStopDialog onConfirm={() => void stop()} onClose={() => setStopAsk(false)} /> : null}
       {conflictAsk && serverLatest ? <WriteConflictDialog choice={conflictAsk} latest={serverLatest} adopted={conflictAsk === "keep-mine" ? draftOnLatest(draft, serverLatest).adopted : []} onConfirm={() => { if (conflictAsk === "keep-mine") keepMine(); else onUseLatest(serverLatest); }} onClose={() => setConflictAsk(null)} /> : null}

@@ -16,7 +16,7 @@ export const publishFixLabel = (id: string) => FIX_LABEL[id] ?? "直す";
  * サーバーだけが知っている理由（#922）も、同じ所に出す。そろっていれば、一覧に出る見え方（写真・カテゴリー・題）と、見せる範囲を見せて公開する。
  * 閉じ方は、ほかの所を押す・Esc・選ぶ、のどれでも（保存や公開の最中は閉じない）。閉じたら、押したボタンへフォーカスを戻す。
  */
-export function WritePublishDialog({ open, onClose, onClosed, busy, publishing, published, missing, onFix, error, language, visibility, onVisibility, preview, onPublish }: {
+export function WritePublishDialog({ open, onClose, onClosed, busy, publishing, published, missing, onFix, error, language, visibility, onVisibility, preview, onPublish, urlText, onChangeUrl }: {
   readonly open: boolean;
   readonly onClose: () => void;
   /** 閉じたあと（フォーカスを元のボタンへ戻す）。 */
@@ -36,6 +36,10 @@ export function WritePublishDialog({ open, onClose, onClosed, busy, publishing, 
   readonly onVisibility: (value: WriteVisibility) => void;
   readonly preview: { readonly title: string; readonly category: string | null; readonly coverUrl: string | null; readonly coverAlt: string };
   readonly onPublish: () => void;
+  /** 公開の URL（`/guides/…`、日本語の記事は `/ja/guides/…`）。最初の公開のときだけ渡す（公開したあとは変えられない）。 */
+  readonly urlText?: string;
+  /** 「変える」：記事の URL の欄へ行く。 */
+  readonly onChangeUrl?: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -69,6 +73,16 @@ export function WritePublishDialog({ open, onClose, onClosed, busy, publishing, 
               <b lang={language}>{preview.title.trim() || "無題の記事"}</b>
             </div>
           </article>
+          {urlText ? (
+            <div className="write-publish-url">
+              <div>
+                <span>公開の URL</span>
+                <b lang="en">{urlText}</b>
+                <small>公開したあとは変えられません。</small>
+              </div>
+              {onChangeUrl ? <button type="button" onClick={onChangeUrl}>変える</button> : null}
+            </div>
+          ) : null}
           <fieldset>
             <legend>見せる範囲</legend>
             <label className="write-check"><input autoFocus type="radio" name="visibility" checked={visibility === "PUBLIC"} onChange={() => onVisibility("PUBLIC")} /><span>だれでも<small>{where}</small></span></label>

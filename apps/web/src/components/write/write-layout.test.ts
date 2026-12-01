@@ -88,6 +88,21 @@ describe("公開を押したときの確認（#925）", () => {
   });
 });
 
+describe("公開の確認の URL の1行（最初の公開のときだけ）", () => {
+  it("urlText があれば、公開の URL・変えられないこと・「変える」を出す。無ければ出さない", () => {
+    const first = dialog({ urlText: "/ja/guides/kamakura-calligraphy-first-time-ja", onChangeUrl: noop });
+    expect(first).toContain("公開の URL");
+    expect(first).toContain("/ja/guides/kamakura-calligraphy-first-time-ja");
+    expect(first).toContain("公開したあとは変えられません。");
+    expect(first).toContain(">変える<");
+    const later = dialog({ published: true });
+    expect(later).not.toContain("公開の URL");
+    expect(later).not.toContain(">変える<");
+    // 足りないときは、URL の行は出さない（足りない物だけを言う）
+    expect(dialog({ urlText: "/guides/x", onChangeUrl: noop, missing: [{ id: "category", label: "カテゴリー" }] })).not.toContain("公開の URL");
+  });
+});
+
 const draft: WriteDraft = { slug: "morning-walk", title: "t", description: "紹介", categorySlug: "walks", content: { markdown: "", language: "ja" }, cover: null, draftProductLinks: [] };
 const panel = (over: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(WriteSettingsPanel, {
   open: false, onClose: noop, busy: false, cover: createElement("p", null, "COVER"), draft, categories: [{ slug: "walks", labelEn: "Walks", labelJa: "散歩", displayOrder: 1 }], categoriesAvailable: true,

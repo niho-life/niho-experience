@@ -172,6 +172,12 @@ label.write-check { @apply text-body; }
 .write-publish-card-empty { flex: none; width: 6.5rem; aspect-ratio: 4 / 3; border-radius: .75rem; background: var(--color-sand); object-fit: cover; }
 .write-publish-card small { display: block; color: var(--color-muted); @apply text-meta; }
 .write-publish-card b { display: block; font-family: var(--font-display); overflow-wrap: anywhere; @apply text-heading; }
+.write-publish-url { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; border: 1px solid var(--color-line); border-radius: 1rem; padding: .75rem 1rem; }
+.write-publish-url > div { display: grid; min-width: 0; flex: 1 1 14rem; gap: .1rem; }
+.write-publish-url span,
+.write-publish-url small { color: var(--color-muted); @apply text-meta; }
+.write-publish-url b { overflow-wrap: anywhere; word-break: break-all; @apply text-label; }
+.write-publish-url button { min-height: 2.75rem; padding-inline: .5rem; color: var(--color-moss); text-decoration: underline; text-underline-offset: 3px; @apply text-action; }
 .write-check span small { display: block; color: var(--color-muted); @apply text-meta; }
 
 /* 新しい記事のダイアログ */

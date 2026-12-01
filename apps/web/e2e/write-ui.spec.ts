@@ -617,6 +617,8 @@ test("公開中で変更が無ければ主ボタンは「公開ページを見�
   await page.getByRole("button", { name: /見せる範囲/ }).click();
   const confirm = page.getByRole("dialog", { name: "変更を公開しますか" });
   await expect(confirm.getByRole("radio", { name: /URL を知っている人だけ/ })).toBeVisible();
+  // 公開後の「変更を公開」では、公開の URL の行は出さない（変えられない）
+  await expect(confirm).not.toContainText("公開の URL");
   await confirm.getByRole("button", { name: "やめる" }).click();
   await expect(confirm).toBeHidden();
 
@@ -642,6 +644,15 @@ test("公開の確認は、外側を押す・Esc・「やめる」のどれで�
   await publish.click();
   await expect(dialog).toBeVisible();
   await auditSerious(page);
+  // 最初の公開のときだけ、公開の URL を1行出す（公開したあとは変えられない）。「変える」で記事の URL の欄へ行く
+  await expect(dialog).toContainText("公開の URL");
+  await expect(dialog).toContainText("/guides/slow-kamakura-morning");
+  await expect(dialog).toContainText("公開したあとは変えられません。");
+  await dialog.getByRole("button", { name: "変える" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByLabel("記事の URL")).toBeFocused();
+  await publish.click();
+  await expect(dialog).toBeVisible();
   // 外側（暗い所）を押す
   await page.mouse.click(8, 400);
   await expect(dialog).toBeHidden();
@@ -813,6 +824,23 @@ test("360px and 320px: the top line, the bottom line and the settings sheet stay
   await inside(bottom.getByRole("button", { name: "プレビュー" }), "bottom preview");
   await inside(bottom.getByRole("button", { name: "公開する" }), "bottom publish");
   await expect(top.getByRole("button", { name: "公開する" })).toBeHidden();
+  // 公開の確認の URL の行：長い URL でも横にはみ出さず、「変える」で設定の1枚が開いて記事の URL の欄へ行く
+  await top.getByRole("button", { name: "記事の設定" }).click();
+  await page.getByLabel("記事の URL").fill(`${"a-very-long-slug-".repeat(7)}end`);
+  await page.keyboard.press("Escape");
+  await bottom.getByRole("button", { name: "公開する" }).click();
+  const ready = page.getByRole("dialog", { name: "この記事を公開しますか" });
+  await expect(ready).toContainText("a-very-long-slug-");
+  const urlBox = await ready.locator(".write-publish-url b").boundingBox();
+  expect(urlBox).not.toBeNull();
+  expect(urlBox!.x).toBeGreaterThanOrEqual(0);
+  expect(urlBox!.x + urlBox!.width).toBeLessThanOrEqual(width);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await ready.getByRole("button", { name: "変える" }).click();
+  await expect(page.getByRole("dialog", { name: "記事の設定" })).toBeVisible();
+  await expect(page.getByLabel("記事の URL")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "記事の設定" })).toBeHidden();
   // 下の1行は、長い本文を巻いても画面の下端に付いている
   await page.locator(".write-prosemirror").evaluate((element) => { element.style.minHeight = "1500px"; });
   await page.evaluate(() => window.scrollTo(0, 900));
