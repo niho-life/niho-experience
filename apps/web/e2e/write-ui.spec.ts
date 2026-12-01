@@ -526,20 +526,19 @@ test("publishing a new article: its URL follows its title; a URL the writer fixe
   await expect(page).toHaveURL(new RegExp(`/write/write-e2e-fixture/edit/${ID}\\?experience=tea-walk$`));
   // 作ったときの仮の URL は、日付と乱数だけ（draft- は付けない）
   expect(api.createBodies[1]).toMatchObject({ slug: expect.stringMatching(/^\d{8}-000000000000$/) });
-  await expect(page.getByLabel("記事URL")).toHaveValue(/^\d{8}-000000000000$/);
+  await expect(page.getByLabel("記事の URL")).toHaveValue(/^\d{8}-000000000000$/);
   await fillRequirements("Start with the market");
   await expect(page.getByText(/保存済み/)).toBeVisible();
 
   // 公開を押すと、仮の URL が題から付け直される。使われていた URL には、短い語が付く。
   await page.getByRole("button", { name: "公開する" }).click();
-  const dialog = page.getByRole("dialog", { name: "記事を公開" });
-  await expect(page.getByLabel("記事URL")).toHaveValue("a-slow-kamakura-morning-00000");
+  const dialog = page.getByRole("dialog", { name: "この記事を公開しますか" });
+  await expect(dialog.locator(".write-publish-url b")).toHaveText("/guides/a-slow-kamakura-morning-00000");
   expect(api.events).toContain("slug-taken:a-slow-kamakura-morning");
   expect(api.guide.slug).toBe("a-slow-kamakura-morning-00000");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await dialog.getByRole("button", { name: "公開する" }).click();
   await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("公開中");
-  await expect(page.getByLabel("記事URL")).toHaveValue("a-slow-kamakura-morning-00000");
   expect(api.guide.slug).toBe("a-slow-kamakura-morning-00000");
 });
 
@@ -558,7 +557,8 @@ test("a URL the writer fixed is never changed at publication; a Japanese title k
   await expect(page.getByRole("alert").filter({ hasText: "通信できず保存できませんでした" })).toBeVisible();
   await page.getByRole("button", { name: "今すぐ再試行" }).click();
   await expect(page).toHaveURL(new RegExp(`/write/write-e2e-fixture/edit/${ID}\\?experience=tea-walk$`));
-  const generated = await page.getByLabel("記事URL").inputValue();
+  const articleUrl = page.getByLabel("記事の URL");
+  const generated = await articleUrl.inputValue();
   await page.getByLabel("カテゴリ").selectOption("local-life");
   await page.getByText("著者", { exact: true }).click();
   await page.getByLabel("名前").fill("書き手");
@@ -573,21 +573,21 @@ test("a URL the writer fixed is never changed at publication; a Japanese title k
 
   // 日本語の題：題から作れない。`draft-` の無い 日付-乱数のまま（付け直さない）。
   await page.getByRole("button", { name: "公開する" }).click();
-  const dialog = page.getByRole("dialog", { name: "記事を公開" });
+  const dialog = page.getByRole("dialog", { name: "この記事を公開しますか" });
   await expect(dialog).toBeVisible();
-  await expect(page.getByLabel("記事URL")).toHaveValue(generated);
+  await expect(dialog.locator(".write-publish-url b")).toHaveText(`/ja/guides/${generated}`);
   expect(api.guide.slug).toBe(generated);
   expect(generated).not.toContain("draft");
   expect(api.events.filter((event) => event.startsWith("slug-taken"))).toHaveLength(0);
 
   // 書き手が「記事URL」を自分で直したら、英語の題に替えても、公開で変えない
-  await dialog.getByRole("button", { name: "閉じる" }).click();
-  await page.getByLabel("記事URL").fill("rainy-kamakura-days");
+  await dialog.getByRole("button", { name: "やめる" }).click();
+  await articleUrl.fill("rainy-kamakura-days");
   await title.fill("A rainy day in Kamakura");
   await expect(page.getByText(/保存済み/)).toBeVisible();
   await page.getByRole("button", { name: "公開する" }).click();
   await expect(dialog).toBeVisible();
-  await expect(page.getByLabel("記事URL")).toHaveValue("rainy-kamakura-days");
+  await expect(dialog.locator(".write-publish-url b")).toHaveText("/guides/rainy-kamakura-days");
   expect(api.guide.slug).toBe("rainy-kamakura-days");
 });
 
@@ -625,9 +625,9 @@ test("login entry → latest save → private preview → publish → public gui
 
   await page.getByRole("button", { name: "公開する" }).click();
   // 書き手が決めた URL は公開前に付け直さない（#927）
-  await expect(page.getByLabel("記事URL")).toHaveValue("slow-kamakura-morning");
-  // 公開を押したとき：そろっていれば、一覧に出る見え方と見せる範囲を見せて公開する（#925）
   const publishDialog = page.getByRole("dialog", { name: "この記事を公開しますか" });
+  await expect(publishDialog.locator(".write-publish-url b")).toHaveText("/guides/slow-kamakura-morning");
+  // 公開を押したとき：そろっていれば、一覧に出る見え方と見せる範囲を見せて公開する（#925）
   await expect(publishDialog.getByRole("article", { name: "一覧に出る見え方" })).toContainText("A slow Kamakura morning");
   await expect(publishDialog.getByRole("radio", { name: /だれでも/ })).toBeChecked();
   await publishDialog.getByRole("button", { name: "公開する" }).click();

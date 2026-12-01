@@ -297,6 +297,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   const publishedChanged = hasSavedChangesSincePublication(guide) || autosave.dirty;
   const publicPath = guidePublicPath(guide.slug, guide.content.language);
   const preview = async () => {
+    if (isUnsavedGuide(guide)) return;
     const popup = window.open("about:blank", "_blank");
     if (popup) popup.opener = null;
     setActionBusy(true);
@@ -401,6 +402,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   const listPath = experience ? `/write?experience=${encodeURIComponent(experience)}` : "/write";
   const writerBlocked = guide.subject.kind === "WRITER" && chrome.writerStatus !== "authorized";
   const sheetOpen = narrow && settingsOpen;
+  const previewDisabled = actionBusy || mediaBusy || isUnsavedGuide(guide);
   const primary: WritePrimary = guide.status === "PUBLISHED" && !publishedChanged
     ? { kind: "view", href: publicPath }
     : {
@@ -413,7 +415,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
     catch { setActionNotice(null); setActionError("URL をコピーできませんでした。公開ページを開いて、アドレスをコピーしてください。"); }
   };
   const menu: WriteMenuItems = {
-    preview: { disabled: actionBusy || mediaBusy, onPress: () => void preview() },
+    preview: { disabled: previewDisabled, onPress: () => void preview() },
     ...(guide.status === "PUBLISHED" ? {
       copyUrl: { onPress: () => void copyPublicUrl() },
       visibility: { value: guide.currentPublication?.visibility === "UNLISTED" ? WRITE_STATE_WORDS.unlisted : "だれでも", disabled: actionBusy || writerBlocked, onPress: () => void openPublish() },
@@ -426,7 +428,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
     <main id="main" className="write-editor-page">
       <WriteTopBar
         listPath={listPath} onBack={confirmNavigation} statusLabel={writeStatusLabel(guide)} tone={articleStatus(guide).tone} saveLabel={saveLabel(autosave)} savePhase={autosave.phase}
-        onPreview={() => void preview()} previewDisabled={actionBusy || mediaBusy} primary={primary} primaryRef={topPrimary} menu={menu}
+        onPreview={() => void preview()} previewDisabled={previewDisabled} primary={primary} primaryRef={topPrimary} menu={menu}
         onOpenSettings={() => setSettingsOpen(true)} settingsRef={settingsButton} inert={sheetOpen}
       />
 
@@ -466,7 +468,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
         />
       </div>
 
-      <WriteBottomBar primary={primary} primaryRef={bottomPrimary} onPreview={() => void preview()} previewDisabled={actionBusy || mediaBusy} inert={sheetOpen} />
+      <WriteBottomBar primary={primary} primaryRef={bottomPrimary} onPreview={() => void preview()} previewDisabled={previewDisabled} inert={sheetOpen} />
 
       <WritePublishDialog
         open={publishOpen} onClose={() => setPublishOpen(false)} onClosed={focusPrimary} busy={actionBusy} publishing={mediaBusy} published={guide.status === "PUBLISHED"}
