@@ -3,7 +3,11 @@ import type { Pool, PoolClient } from "pg";
 import { StoreConflictError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { lockProviderInventory } from "./inventory.ts";
 import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
-import { enqueueManagedRequestDeclined, rescheduleManagedRequestExpiry } from "./managed-booking-mail.ts";
+import {
+  enqueueManagedRequestDeclined,
+  lockManagedRequestExpiry,
+  rescheduleManagedRequestExpiry,
+} from "./managed-booking-mail.ts";
 import { bookingFromRow, isoValue, type DbRow } from "./rows.ts";
 import { isNihoPlatformApprovalSale } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
@@ -191,6 +195,9 @@ export class ManagedBookingApprovalRepository {
         if (row.will_extend_hold === true) {
           // The approval is the one place a hold is lengthened (#888): the same row keeps the same seats, so nothing is released
           // or taken twice. The trigger lets this one row's live hold grow under the setting, and refuses anything else.
+          // The mail claim uses SKIP LOCKED: if this approval wins the expiry row, the job waits for its new due time; if the job
+          // claimed it after the old deadline first, the guarded hold update below rejects this approval after it gets the lock.
+          await lockManagedRequestExpiry(client, { providerId, publicBookingId });
           await client.query("SELECT set_config('experience.hold_extension', $1, true)", [String(row.id)]);
           const extended = await client.query<DbRow>(
             `UPDATE bookings b SET hold_expires_at=${nextHoldSql("$3")}, updated_at=clock_timestamp()

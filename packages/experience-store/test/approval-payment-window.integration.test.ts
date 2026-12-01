@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
+import type { Pool } from "pg";
 import { addLocalDays, type ScheduleRule } from "@niho-experience/experience-domain";
 import { GuestCheckoutError, StoreConflictError } from "../src/errors.ts";
 import { ExperiencePublicationRepository } from "../src/experience-publication.ts";
@@ -23,6 +24,12 @@ const PUBLICATION_CONSENT = "publication-managed-synthetic-v1";
 const emptyQuestions = createHash("sha256").update("[]").digest("hex");
 const HOUR_MS = 3_600_000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>((done) => { resolve = done; });
+  return { promise, resolve };
+}
 
 function day(offset: number): string {
   return addLocalDays(new Date(Date.now() + 9 * HOUR_MS).toISOString().slice(0, 10), offset);
@@ -200,6 +207,84 @@ describe("the approval sets the payment window to a day from the approval (#888)
       });
       assert.equal(paid.booking.status, "CONFIRMED", "paid inside the new window, not sent to review");
     } finally { await t.db.dispose(); }
+  });
+
+  it("does not let the expiry-mail job claim the old deadline while approval extends the hold", async () => {
+    const t = await setup("approval_window_expiry_mail_race");
+    const holdUpdateReached = deferred();
+    const resumeApproval = deferred();
+    let approvalPromise: ReturnType<ManagedBookingApprovalRepository["approve"]> | undefined;
+    try {
+      const requested = await t.guests.startGuestBooking(t.request("expiry-race@example.test", 2));
+      const received = await t.outbox.claimManagedGuestMails({ limit: 25, leaseSeconds: 60 });
+      const receivedMail = received.mails.find(
+        (mail) => mail.email?.kind === "REQUEST_RECEIVED" && mail.email.publicBookingId === requested.publicBookingId,
+      );
+      assert.ok(receivedMail);
+      await t.outbox.completeManagedGuestMail(receivedMail.id);
+
+      await t.age(requested.publicBookingId, { holdInMs: 2_500 });
+      const oldEnd = Date.parse((await t.state(requested.publicBookingId)).hold_expires_at);
+      const approvalPool = new Proxy(t.pool, {
+        get(target, property) {
+          if (property === "connect") {
+            return async () => {
+              const client = await target.connect();
+              return new Proxy(client, {
+                get(clientTarget, clientProperty) {
+                  if (clientProperty === "query") {
+                    return async (...args: unknown[]) => {
+                      const result = await Reflect.apply(clientTarget.query, clientTarget, args);
+                      if (typeof args[0] === "string" && args[0].includes("UPDATE bookings b SET hold_expires_at=")) {
+                        holdUpdateReached.resolve();
+                        await resumeApproval.promise;
+                      }
+                      return result;
+                    };
+                  }
+                  const value = Reflect.get(clientTarget, clientProperty, clientTarget);
+                  return typeof value === "function" ? value.bind(clientTarget) : value;
+                },
+              });
+            };
+          }
+          const value = Reflect.get(target, property, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      }) as Pool;
+
+      const pendingApproval = new ManagedBookingApprovalRepository(approvalPool).approve(ADMIN, requested.publicBookingId);
+      approvalPromise = pendingApproval;
+      await Promise.race([
+        holdUpdateReached.promise,
+        pendingApproval.then(() => { throw new Error("approval completed before the hold-update pause"); }),
+      ]);
+      await sleep(Math.max(0, oldEnd - Date.now() + 100));
+
+      // The old deadline is due, but the approval transaction still owns the expiry row; SKIP LOCKED must leave it untouched.
+      const whileApprovalOpen = await t.outbox.claimManagedGuestMails({ limit: 25, leaseSeconds: 60 });
+      assert.equal(whileApprovalOpen.mails.length, 0);
+      resumeApproval.resolve();
+      const approved = await pendingApproval;
+      assert.equal(approved.holdExtended, true);
+      assert.ok(Date.parse(approved.booking.holdExpiresAtUtc) > oldEnd);
+
+      // After commit, the same row is scheduled for the new end, so it is still not claimed at the original deadline.
+      const afterCommit = await t.outbox.claimManagedGuestMails({ limit: 25, leaseSeconds: 60 });
+      assert.equal(afterCommit.mails.length, 0);
+
+      // Advance the synthetic deadline to exercise the new due time without waiting a day.
+      await t.age(requested.publicBookingId, { holdInMs: 300 });
+      await sleep(400);
+      const atNewEnd = await t.outbox.claimManagedGuestMails({ limit: 25, leaseSeconds: 60 });
+      const expiry = atNewEnd.mails.find((mail) => mail.email?.kind === "REQUEST_EXPIRED" && mail.email.publicBookingId === requested.publicBookingId);
+      assert.ok(expiry, "the expiry mail becomes claimable at the extended deadline");
+      await t.outbox.completeManagedGuestMail(expiry.id);
+    } finally {
+      resumeApproval.resolve();
+      if (approvalPromise) await approvalPromise.catch(() => undefined);
+      await t.db.dispose();
+    }
   });
 
   it("is limited by the start less the booking cutoff, never shortens a hold, and refuses an approval with no time left to pay", async () => {

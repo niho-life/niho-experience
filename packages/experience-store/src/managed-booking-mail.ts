@@ -61,6 +61,17 @@ export async function enqueueManagedRequestDeclined(client: PoolClient, booking:
   await enqueue(client, booking, MANAGED_GUEST_MAIL_TOPICS.requestDeclined);
 }
 
+/** Serialize a late approval with the job that claims its request-expired notice. */
+export async function lockManagedRequestExpiry(client: PoolClient, booking: ManagedBookingMailRef): Promise<void> {
+  await client.query(
+    `SELECT id FROM outbox_messages
+      WHERE provider_id=$1 AND aggregate_type='booking' AND aggregate_id=$2
+        AND topic=$3 AND processed_at IS NULL
+      FOR UPDATE`,
+    [booking.providerId, booking.publicBookingId, MANAGED_GUEST_MAIL_TOPICS.requestExpired],
+  );
+}
+
 /** Same transaction as a MANAGED_20 confirmation. */
 export async function enqueueManagedBookingConfirmed(client: PoolClient, booking: ManagedBookingMailRef): Promise<void> {
   await enqueue(client, booking, MANAGED_OPERATIONS_MAIL_TOPICS.officeConfirmed);
