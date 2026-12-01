@@ -18,7 +18,7 @@ const source = (patch: Partial<GuideArticleRecord> = {}): GuideArticleRecord => 
 }) as GuideArticleRecord;
 const NEW_ID = "2f8fad5b-d9cb-4469-a165-70867728950e";
 
-function fakes(options: { article?: GuideArticleRecord; translatorReply?: string | null; conflicts?: number } = {}) {
+function fakes(options: { article?: GuideArticleRecord; translatorReply?: string | null; conflicts?: number; commitThenLose?: boolean; lookupBreaks?: boolean; failWith?: Error; revisionAfterFirstRead?: number } = {}) {
   const article = options.article ?? source();
   const created: unknown[] = [];
   let conflicts = options.conflicts ?? 0;
@@ -29,17 +29,27 @@ function fakes(options: { article?: GuideArticleRecord; translatorReply?: string
     read: vi.fn(async (key: string) => { const bytes = objects.get(key); if (!bytes) throw new Error("missing"); return bytes; }),
     remove: vi.fn(async (key: string) => { objects.delete(key); }),
   };
+  let sourceReads = 0;
+  let attempted = false;
   const repository = {
     getArticle: vi.fn(async (_actor: string, id: string) => {
-      if (id === article.id) return article;
+      if (options.lookupBreaks && attempted && created.length === 0 && id !== article.id) throw new Error("database down");
+      if (id === article.id) {
+        sourceReads += 1;
+        // The source is saved again after it was first read (the translation is long): later reads see the newer revision.
+        return sourceReads > 1 && options.revisionAfterFirstRead !== undefined ? { ...article, revision: options.revisionAfterFirstRead } : article;
+      }
       const madeIt = created.length > 0 && (created[created.length - 1] as { id: string }).id === id;
       if (madeIt) return { ...article, id, pair: { otherArticleId: article.id, otherLanguage: "ja", otherStatus: "DRAFT", otherTitle: article.title, translatedFromOther: true } } as unknown as GuideArticleRecord;
       throw new StoreAccessDeniedError();
     }),
     getReadyMediaAsset: vi.fn(async (_actor: string, _article: string, assetId: string) => ({ objectKey: assetId === COVER ? "guide-media/source-cover.jpg" : "guide-media/source-photo.jpg" }) as GuideMediaAssetRecord),
     createCounterpart: vi.fn(async (_actor: string, _source: string, input: { id: string }) => {
+      attempted = true;
+      if (options.failWith) throw options.failWith;
       if (conflicts > 0) { conflicts -= 1; throw new StoreConflictError("slug"); }
       created.push(input);
+      if (options.commitThenLose) throw new Error("connection lost after commit");
       return { article: { ...article, id: input.id } as GuideArticleRecord, created: true };
     }),
   };
@@ -99,6 +109,39 @@ describe("making the other language's draft", () => {
     const none = fakes();
     expect(await makeGuideCounterpart({ ...none.deps, translator: null }, "actor", "ja-article", { id: NEW_ID, mode: "TRANSLATE" })).toEqual({ ok: false, failure: { status: 503, error: "translation_unavailable" } });
     expect(none.storage.read).not.toHaveBeenCalled();
+  });
+
+  it("records the revision of the source it read before translating, not the latest at the end", async () => {
+    const f = fakes({ revisionAfterFirstRead: 9 });
+    await makeGuideCounterpart(f.deps, "actor", "ja-article", { id: NEW_ID, mode: "TRANSLATE" });
+    expect((f.created[0] as { sourceRevision?: number }).sourceRevision).toBe(3);
+    // An empty draft is read from no revision.
+    const empty = fakes();
+    await makeGuideCounterpart({ ...empty.deps, translator: null }, "actor", "ja-article", { id: NEW_ID, mode: "EMPTY" });
+    expect(empty.created[0]).not.toHaveProperty("sourceRevision");
+  });
+
+  it("does not remove the photos of an article that was made when the answer was lost, and answers with it", async () => {
+    const f = fakes({ commitThenLose: true });
+    const result = await makeGuideCounterpart(f.deps, "actor", "ja-article", { id: NEW_ID, mode: "TRANSLATE" });
+    expect(result.ok && !result.created && result.article.id === NEW_ID).toBe(true);
+    expect(f.storage.remove).not.toHaveBeenCalled();
+    expect([...f.objects.keys()].filter((key) => !key.includes("source"))).toHaveLength(2);
+  });
+
+  it("removes nothing when it cannot tell whether the article was made, and rethrows; removes the copies once it is sure there is none", async () => {
+    const unsure = fakes({ lookupBreaks: true, failWith: new Error("timeout") });
+    await expect(makeGuideCounterpart(unsure.deps, "actor", "ja-article", { id: NEW_ID, mode: "TRANSLATE" })).rejects.toThrow("timeout");
+    expect(unsure.storage.remove).not.toHaveBeenCalled();
+    expect([...unsure.objects.keys()].filter((key) => !key.includes("source"))).toHaveLength(2);
+    const sure = fakes({ failWith: new Error("timeout") });
+    await expect(makeGuideCounterpart(sure.deps, "actor", "ja-article", { id: NEW_ID, mode: "TRANSLATE" })).rejects.toThrow("timeout");
+    expect(sure.storage.remove).toHaveBeenCalledTimes(2);
+    // A decision of the store (it refused) is sure: the copies go at once, without looking.
+    const refused = fakes();
+    refused.repository.createCounterpart.mockRejectedValueOnce(new StoreAccessDeniedError());
+    await expect(makeGuideCounterpart(refused.deps, "actor", "ja-article", { id: NEW_ID, mode: "TRANSLATE" })).rejects.toBeInstanceOf(StoreAccessDeniedError);
+    expect(refused.storage.remove).toHaveBeenCalledTimes(2);
   });
 
   it("removes the copies it wrote when the transaction fails, and when a copy cannot be written", async () => {

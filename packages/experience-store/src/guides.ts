@@ -86,6 +86,12 @@ export interface CreateGuideCounterpartInput {
   readonly content: GuideContent;
   /** The text is a translation of the source: the source's revision is kept, so the other screen can say the source changed since. */
   readonly translated: boolean;
+  /**
+   * The revision of the source that the translation was made from: the one the caller read before it began (a long translation may end
+   * after the source was saved again, and then it says so from the start). Required when `translated`; a real revision of the source,
+   * from 1 up to its current one. Not given for an empty draft.
+   */
+  readonly sourceRevision?: number;
   /** The cover's alt text in the new language (the source's is kept when absent). */
   readonly coverAlt?: string;
   readonly assets: readonly { readonly sourceAssetId: string; readonly newAssetId: string; readonly objectKey: string }[];
@@ -1409,6 +1415,8 @@ export class GuideRepository {
     if (content.language !== "en" && content.language !== "ja") throw new StoreValidationError("The counterpart must declare its language.");
     const review = reviewGuideMarkdown(content.markdown);
     if (rawInput.coverAlt !== undefined) assertDraftText(rawInput.coverAlt, "guide.cover.alt", 300);
+    if (rawInput.translated) validateRevision(rawInput.sourceRevision as number);
+    else if (rawInput.sourceRevision !== undefined) throw new StoreValidationError("An empty counterpart has no source revision.");
     if (rawInput.assets.length > 40) throw new StoreValidationError("A guide may copy at most 40 photos.");
     const newIds = new Set<string>();
     const sourceIds = new Set<string>();
@@ -1456,6 +1464,10 @@ export class GuideRepository {
         if (sourceLanguage !== "en" && sourceLanguage !== "ja") throw new StoreConflictError("The article declares no language, so it cannot be paired.");
         if (content.language === sourceLanguage) throw new StoreValidationError("The counterpart must be in the other language.");
         if (source.pair !== undefined) throw new StoreConflictError("The article already has a counterpart.");
+        // The revision the text was translated from is one the source has had (never ahead of it).
+        if (rawInput.translated && (rawInput.sourceRevision as number) > source.revision) {
+          throw new StoreValidationError("The source revision is ahead of the source.");
+        }
         const pairedId = await client.query<DbRow>("SELECT pair_id FROM guide_articles WHERE id=$1", [sourceArticleId]);
         if (pairedId.rows[0]?.pair_id !== null) throw new StoreConflictError("The article already has a counterpart.");
 
@@ -1495,7 +1507,7 @@ export class GuideRepository {
             source.subject.kind === "PROVIDER" ? source.subject.providerId : null,
             source.categorySlug ?? null, rawInput.title, rawInput.description, JSON.stringify(content),
             cover?.assetId ?? null, cover?.alt ?? null, cover?.credit ?? null, cover?.webConfirmed ?? false,
-            pairId, rawInput.translated ? sourceArticleId : null, rawInput.translated ? source.revision : null,
+            pairId, rawInput.translated ? sourceArticleId : null, rawInput.translated ? rawInput.sourceRevision! : null,
           ],
         );
         for (const asset of rawInput.assets) {
@@ -1533,28 +1545,6 @@ export class GuideRepository {
       if (isGuideCategoryForeignKeyViolation(error)) throw new StoreValidationError("The guide category does not exist.");
       throw error;
     }
-  }
-
-  /**
-   * The pairs whose two articles are both published for everyone, as the English and the Japanese public slug of each: what the
-   * header's language switch reads to lead from one article to the other (#928).
-   */
-  async listPublicPairs(): Promise<readonly { readonly enSlug: string; readonly jaSlug: string }[]> {
-    const result = await this.#pool.query<DbRow>(
-      `SELECT english_publication.slug AS en_slug, japanese_publication.slug AS ja_slug
-         FROM guide_articles english
-         JOIN guide_publications english_publication
-           ON english_publication.id=english.current_publication_id AND english_publication.article_id=english.id AND english_publication.sealed=true
-         JOIN guide_articles japanese ON japanese.pair_id=english.pair_id AND japanese.id<>english.id
-         JOIN guide_publications japanese_publication
-           ON japanese_publication.id=japanese.current_publication_id AND japanese_publication.article_id=japanese.id AND japanese_publication.sealed=true
-        WHERE english.status='PUBLISHED' AND japanese.status='PUBLISHED'
-          AND english_publication.visibility='PUBLIC' AND japanese_publication.visibility='PUBLIC'
-          AND english_publication.content->>'language'='en' AND japanese_publication.content->>'language'='ja'
-        ORDER BY english_publication.slug
-        LIMIT 1000`,
-    );
-    return result.rows.map((row) => ({ enSlug: stringValue(row, "en_slug"), jaSlug: stringValue(row, "ja_slug") }));
   }
 
   async commitPublication(

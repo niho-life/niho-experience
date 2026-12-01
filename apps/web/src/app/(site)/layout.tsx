@@ -13,7 +13,7 @@ import { SiteLocaleProvider } from "@/components/SiteLocale";
 import { LanguageButton } from "@/components/site/LanguageButton";
 import { getJapaneseStaticCounterparts } from "@/lib/localized-content";
 import { guideCatalogForSite } from "@/lib/guide-registry";
-import { guidePairLinks } from "@/lib/guide-pairs";
+import { guidePairLinksOf } from "@/lib/guide-pairs";
 import { hostSignedIn } from "@/lib/host/signed-in";
 import { loadSiteCategories } from "@/lib/site-categories";
 import { siteNavigation } from "@/lib/site-nav";
@@ -48,7 +48,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   try { counterparts = await getJapaneseStaticCounterparts(); } catch { /* no approved JA release: expose no link */ }
   const [guides, categories, signedIn] = await Promise.all([guideCatalogForSite(), loadSiteCategories("en"), hostSignedIn()]);
   const hasCounterparts = Object.keys(counterparts).length > 0;
-  const pairs = hasCounterparts ? await guidePairLinks() : {};
+  const pairs = hasCounterparts ? guidePairLinksOf(guides.guides) : {};
   const navigation = siteNavigation("en", { guides: guides.guides.length > 0, categories, signedIn });
 
   return (

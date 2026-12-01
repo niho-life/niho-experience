@@ -135,6 +135,8 @@ export async function makeGuideCounterpart(
       try {
         const made = await repository.createCounterpart(actorId, sourceId, {
           id: input.id, slug, title, description, content, translated: translate, ...(coverAlt === undefined ? {} : { coverAlt }), assets,
+          // The revision the text was translated from is the one read before the (long) translation began, not the latest at the end of it.
+          ...(translate ? { sourceRevision: source.revision } : {}),
         });
         return { ok: true, article: made.article, created: made.created, translated: translate };
       } catch (error) {
@@ -152,10 +154,30 @@ export async function makeGuideCounterpart(
       }
     }
   } catch (error) {
-    await removeWritten();
-    if (error instanceof StoreValidationError) return fail(422, "invalid_input");
+    // A decision of the store (it refused, nothing was made): the copies go. Anything else (a connection lost around the commit, a timeout)
+    // leaves it unknown whether the article was made, and an article without its photos is worse than a stray file: look first.
+    if (error instanceof StoreValidationError || error instanceof StoreConflictError || error instanceof StoreAccessDeniedError) {
+      await removeWritten();
+      if (error instanceof StoreValidationError) return fail(422, "invalid_input");
+      throw error;
+    }
+    const known = await articleMade(repository, actorId, sourceId, input.id);
+    if (known.state === "made") return { ok: true, article: known.article, created: false, translated: translate };
+    if (known.state === "absent") await removeWritten();
     throw error;
   }
   await removeWritten();
   return fail(409, "slug_taken");
+}
+
+/** Whether the counterpart `id` of `sourceId` exists now: made (with it), not there, or not known (it could not be read). */
+async function articleMade(
+  repository: Repository, actorId: string, sourceId: string, id: string,
+): Promise<{ readonly state: "made"; readonly article: GuideArticleRecord } | { readonly state: "absent" | "unknown" }> {
+  try {
+    const article = await repository.getArticle(actorId, id);
+    return article.pair?.otherArticleId === sourceId ? { state: "made", article } : { state: "absent" };
+  } catch (error) {
+    return { state: error instanceof StoreAccessDeniedError ? "absent" : "unknown" };
+  }
 }

@@ -63,8 +63,8 @@ async function japaneseArticle(context: Context, id = "ja-article") {
 function counterpartOf(source: Awaited<ReturnType<typeof japaneseArticle>>, patch: Partial<CreateGuideCounterpartInput> = {}): CreateGuideCounterpartInput {
   const coverCopy = randomUUID();
   const figureCopy = randomUUID();
-  return {
-    id: "en-article", slug: "rainy-kamakura", title: "Rainy Kamakura", description: "How to spend a rainy day.", translated: true,
+  const input: CreateGuideCounterpartInput = {
+    id: "en-article", slug: "rainy-kamakura", title: "Rainy Kamakura", description: "How to spend a rainy day.", translated: true, sourceRevision: source.article.revision,
     content: { language: "en", markdown: `${EN_BODY}\n\n![A stone path](niho-guide-asset:${figureCopy})`, author },
     coverAlt: "Kamakura in the rain",
     assets: [
@@ -73,6 +73,9 @@ function counterpartOf(source: Awaited<ReturnType<typeof japaneseArticle>>, patc
     ],
     ...patch,
   };
+  // An empty draft is not read from a revision of the source.
+  if (!input.translated) { const { sourceRevision: _omitted, ...rest } = input; void _omitted; return rest; }
+  return input;
 }
 
 describe("tying a Japanese and an English article (#928)", { skip }, () => {
@@ -143,6 +146,47 @@ describe("tying a Japanese and an English article (#928)", { skip }, () => {
       assert.equal((await repository.getArticle(owner, "ja-article")).pair?.sourceChangedAtUtc, undefined);
       // The translated article is not changed by it.
       assert.equal(translated.title, "Rainy Kamakura");
+    });
+  });
+
+  it("records the revision the translation was read at, so a source saved meanwhile says it changed from the start", async () => {
+    await withDb(async (context) => {
+      const { repository, pool } = context;
+      const source = await japaneseArticle(context);
+      const readAt = source.article.revision;
+      // The source is saved again while the translation is being made (it began at `readAt`, and ends after this save).
+      const current = await repository.getArticle(owner, "ja-article");
+      await repository.saveDraft(owner, "ja-article", { slug: current.slug, title: "雨の日の鎌倉（改）", description: current.description, categorySlug: "walks", content: current.content, cover: current.cover ?? null }, current.revision);
+      const made = await repository.createCounterpart(owner, "ja-article", counterpartOf(source, { sourceRevision: readAt }));
+      assert.equal(Number((await pool.query("SELECT translated_from_revision FROM guide_articles WHERE id='en-article'")).rows[0]!.translated_from_revision), readAt);
+      assert.ok(made.article.pair?.sourceChangedAtUtc, "the translated article already says the source changed");
+      assert.equal(made.article.pair?.translatedFromOther, true);
+    });
+    await withDb(async (context) => {
+      const { repository, pool } = context;
+      const source = await japaneseArticle(context);
+      // Read at the current revision, and nothing since: not changed.
+      const made = await repository.createCounterpart(owner, "ja-article", counterpartOf(source));
+      assert.equal(made.article.pair?.sourceChangedAtUtc, undefined);
+      assert.equal(Number((await pool.query("SELECT translated_from_revision FROM guide_articles WHERE id='en-article'")).rows[0]!.translated_from_revision), source.article.revision);
+    });
+  });
+
+  it("takes only a real revision of the source: not 0, not ahead of it, one for a translation and none for an empty draft", async () => {
+    await withDb(async (context) => {
+      const { repository, pool } = context;
+      const source = await japaneseArticle(context);
+      const articles = Number((await pool.query("SELECT count(*)::int AS n FROM guide_articles")).rows[0]!.n);
+      for (const sourceRevision of [0, -1, 1.5, source.article.revision + 1]) {
+        await assert.rejects(() => repository.createCounterpart(owner, "ja-article", counterpartOf(source, { sourceRevision })), StoreValidationError, String(sourceRevision));
+      }
+      const { sourceRevision: _none, ...withoutRevision } = counterpartOf(source);
+      void _none;
+      await assert.rejects(() => repository.createCounterpart(owner, "ja-article", withoutRevision), StoreValidationError, "a translation names its revision");
+      const empty = counterpartOf(source, { translated: false, content: { language: "en", markdown: "", author }, assets: [{ ...counterpartOf(source).assets[0]! }] });
+      await assert.rejects(() => repository.createCounterpart(owner, "ja-article", { ...empty, sourceRevision: 1 }), StoreValidationError);
+      assert.equal(Number((await pool.query("SELECT count(*)::int AS n FROM guide_articles")).rows[0]!.n), articles, "nothing was made");
+      assert.equal((await repository.getArticle(owner, "ja-article")).pair, undefined);
     });
   });
 
@@ -232,7 +276,6 @@ describe("tying a Japanese and an English article (#928)", { skip }, () => {
       const japanese = await repository.getArticle(owner, "ja-article");
       await repository.commitPublication(owner, "ja-article", { expectedRevision: japanese.revision, visibility: "PUBLIC" });
       assert.equal((await repository.getPublicArticleBySlug("ja-article-slug"))?.pair, undefined);
-      assert.deepEqual(await repository.listPublicPairs(), []);
       assert.equal((await repository.getArticle(owner, "en-article")).status, "DRAFT");
       assert.equal((await repository.getArticle(owner, "en-article")).pair?.otherStatus, "PUBLISHED");
       // Publish the English one: both public, each says the other, and the list of pairs has it.
@@ -241,13 +284,12 @@ describe("tying a Japanese and an English article (#928)", { skip }, () => {
       await repository.commitPublication(owner, "en-article", { expectedRevision: englishDraft.revision, visibility: "PUBLIC" });
       assert.deepEqual((await repository.getPublicArticleBySlug("ja-article-slug"))?.pair, { slug: "rainy-kamakura", language: "en" });
       assert.deepEqual((await repository.getPublicArticleBySlug("rainy-kamakura"))?.pair, { slug: "ja-article-slug", language: "ja" });
-      assert.deepEqual(await repository.listPublicPairs(), [{ enSlug: "rainy-kamakura", jaSlug: "ja-article-slug" }]);
+      assert.deepEqual((await repository.listPublicArticles()).map((article) => [article.slug, article.pair?.slug]).sort(), [["ja-article-slug", "rainy-kamakura"], ["rainy-kamakura", "ja-article-slug"]], "the public list carries the pair, which the layouts read");
       // Stop the Japanese one: the English one stays public as it was, and no longer says there is a pair.
       const publishedJa = await repository.getArticle(owner, "ja-article");
       await repository.stopPublication(owner, "ja-article", publishedJa.revision);
       assert.equal((await repository.getPublicArticleBySlug("rainy-kamakura"))?.slug, "rainy-kamakura");
       assert.equal((await repository.getPublicArticleBySlug("rainy-kamakura"))?.pair, undefined);
-      assert.deepEqual(await repository.listPublicPairs(), []);
       assert.equal((await repository.getArticle(owner, "en-article")).status, "PUBLISHED");
     });
   });
@@ -264,7 +306,6 @@ describe("tying a Japanese and an English article (#928)", { skip }, () => {
       await repository.commitPublication(owner, "en-article", { expectedRevision: draft.revision, visibility: "UNLISTED" });
       assert.equal((await repository.getPublicArticleBySlug("ja-article-slug"))?.pair, undefined, "the other is unlisted");
       assert.equal((await repository.getPublicArticleBySlug("rainy-kamakura"))?.pair, undefined, "an unlisted article names no pair");
-      assert.deepEqual(await repository.listPublicPairs(), []);
     });
   });
 });
