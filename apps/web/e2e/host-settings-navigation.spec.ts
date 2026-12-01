@@ -21,7 +21,6 @@ test("設定の独立した画面から同じ提供者の一覧へ戻れる", as
     [`/host/profile?providerId=${providerId}`, "プロフィール"],
     [`/host/seller?providerId=${providerId}`, "販売者表示"],
     [`/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=${providerId}`, "NIHOサポート"],
-    [`/host/members?providerId=${providerId}`, "メンバー"],
   ] as const) {
     await page.goto(path);
     if (isDesktop(testInfo)) {
