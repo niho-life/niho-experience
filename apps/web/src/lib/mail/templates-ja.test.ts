@@ -185,3 +185,45 @@ describe("日本語のゲストへのメール（#59）", () => {
     expect(links(mail)).toEqual([`${SITE}/questions/reply#t=${"t".repeat(43)}`]);
   });
 });
+
+describe("予約のあとのメール：集合場所・窓口・終わった体験（#885）", () => {
+  const identity = (bookingContact: "NIHO_SUPPORT" | "PROVIDER") => ({ sellerDisplayName: "合成の販売者", providerDisplayName: "合成ホスト", bookingContact });
+  const text = (patch: Partial<BookingConfirmationEmail>, grant: string | null = GRANT) => bookingConfirmationEmail({ ...confirmation, ...patch }, { siteUrl: SITE, now: NOW, bookingPageGrant: grant });
+
+  it("日本語：取消と日付の変更は予約ページで、が先頭。窓口は1つだけ、集合場所の約束はほかの画面と同じ", () => {
+    const mail = text({ bookingIdentity: identity("PROVIDER") });
+    expect(mail.text).toContain("取消と日付の変更、集合場所のご案内は、予約ページでご確認いただけます。");
+    expect(mail.text).toContain("集合場所などのご案内は、準備ができ次第、予約ページに出ます。開始の24時間前にメールでもお送りします（直前のご予約は、すぐお送りします）。前日までに届かないときは、予約ページから合成ホストにお問い合わせください。");
+    expect(mail.text).toContain("ご不明な点は、予約ページから合成ホストへメッセージをお送りください。");
+    // The email's own address is not offered as another window (replies reach NIHO, not the host).
+    expect(mail.text).not.toContain("このメールへの返信はホストではなくNIHO事務局に届きます");
+    expect(mail.text).not.toContain("NIHO事務局");
+    const office = text({ bookingIdentity: identity("NIHO_SUPPORT") });
+    expect(office.text).toContain("前日までに届かないときは、予約ページからNIHO事務局にお問い合わせください。");
+    expect(office.text).toContain("ご不明な点は、予約ページからNIHO事務局へメッセージを送るか、このメールに返信してください。");
+    expect(office.text).not.toContain("合成ホストにお問い合わせ");
+    // The link and the page's address are in the HTML as well.
+    expect(mail.html).toContain("予約ページでご確認いただけます");
+  });
+
+  it("日本語：ページが無い（リンク無し）ときは、予約ページと言わない", () => {
+    const mail = text({ bookingIdentity: identity("PROVIDER") }, null);
+    expect(mail.text).not.toContain("予約ページから");
+    expect(mail.text).toContain("合成ホストから、開催前に集合場所などのご案内をお送りします。");
+  });
+
+  it("日本語：掲載が終わった体験は、体験ページへのリンクをやめ、予約ページで見られると言う", () => {
+    const ended = text({ experienceListed: false });
+    expect(ended.text).toContain("この体験は、新しいご予約を受け付けていません。ご予約の内容は、予約ページでご確認いただけます。");
+    expect(ended.text).not.toContain("体験のページ：");
+    expect(ended.html).not.toContain("/experiences/sample-tea");
+    expect(text({ experienceListed: false }, null).text).toContain("この体験は、新しいご予約を受け付けていません。");
+    expect(text({ experienceListed: true }).text).toContain("体験のページ：");
+  });
+
+  it("日本語：取消の条件は、ページと同じ言葉で、結びの文が「このメールに返信」ではない", () => {
+    const partial = text({ bookingIdentity: identity("PROVIDER"), cancellationWindowMinutesBeforeStart: 2_880, cancellationRefundBasisPoints: 5_000 });
+    expect(partial.text).toContain("までのキャンセルは50%を返金します。それ以降は、予約ページからキャンセルを依頼できます。");
+    expect(partial.text).not.toContain("このメールに返信");
+  });
+});

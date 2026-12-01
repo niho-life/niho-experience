@@ -746,7 +746,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
 
   if (!embed) {
     const tripChosen = Boolean(selectedOccurrence?.bookable);
-    const tripOpen = editingTrip || !tripChosen;
+    const tripOpen = editingTrip || !tripChosen || Boolean(problemOf("date") || problemOf("party"));
     const whenLabel = selectedOccurrence ? bookingWhenLabel({ date: selectedOccurrence.date, startAt: selectedOccurrence.startAt, endAt: selectedOccurrence.endAt }, locale) : "";
     const breakdown = offer && tripChosen ? priceBreakdown(offer, adults, children, locale) : null;
     const totalText = !dateChosen && !onePrice ? (ja ? "日にちを選んでください" : "Choose a date") : total === null ? (ja ? "人数を確認してください" : "Check guest counts") : bookingMoney(total, locale);

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
+import { BOOKING_LOOKUP_SECTION_ID } from "@niho/experience-presentation/v1";
 import { FindBookingForm } from "@/components/FindBookingForm";
 import { bookingPagesEnabled } from "@/lib/experience/booking-access-http";
 
@@ -20,8 +21,10 @@ const localeOf = async ({ searchParams }: LangQuery = {}) => ((await searchParam
  * The guest gets a new link to each booking by email; the page says the same whatever the address.
  */
 export default async function FindBookingPage(props: LangQuery = {}) {
-  if (!bookingPagesEnabled()) notFound();
   const locale = await localeOf(props);
+  // Where the booking pages are off, the entrance everywhere ("予約の確認・変更", the link after payment) is still this address: the help page, which
+  // explains how to find a booking, opens instead of a 404 (#885).
+  if (!bookingPagesEnabled()) redirect(`${locale === "ja" ? "/ja" : ""}/help#${BOOKING_LOOKUP_SECTION_ID}`);
   const ja = locale === "ja";
   return (
     <div className="container-page max-w-2xl py-12" lang={ja ? "ja" : undefined}>
@@ -29,8 +32,8 @@ export default async function FindBookingPage(props: LangQuery = {}) {
       <h1 className="mt-1 text-title">{ja ? "ご予約を確認する" : "Find your booking"}</h1>
       <p className="mt-3 text-muted">
         {ja
-          ? "お申込みのメールアドレスを入力してください。このサイトでのご予約ごとに、確認用のリンクをメールでお送りします。リンクは1回だけ、開いた端末でご予約を開けます。"
-          : <>Enter the email address you booked with. We&apos;ll email you a link to each booking you made on this site. Each link opens the booking once, on the device you open it on.</>}
+          ? "お申込みのメールアドレスを入力してください。このサイトでのご予約ごとに、確認用のリンクをメールでお送りします。キャンセルしたご予約も、体験の日から30日間は開けます。リンクは1回だけ、開いた端末でご予約を開けます。"
+          : <>Enter the email address you booked with. We&apos;ll email you a link to each booking you made on this site, a cancelled one included for 30 days after the experience. Each link opens the booking once, on the device you open it on.</>}
       </p>
       <FindBookingForm locale={locale} />
     </div>

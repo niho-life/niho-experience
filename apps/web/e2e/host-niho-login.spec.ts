@@ -18,7 +18,7 @@ test("the entrance links to NIHO login, onboarding, and booking help", async ({ 
   await expect(main.getByRole("link")).toHaveCount(3);
   await expect(main.getByRole("link", { name: "NIHO アカウントでログイン" })).toHaveAttribute("href", "/host/auth/login");
   await expect(main.getByRole("link", { name: "ホストになるには" })).toHaveAttribute("href", "/ja/host");
-  await expect(main.getByRole("link", { name: "ご予約の確認はログイン不要です" })).toHaveAttribute("href", "/ja/help#find-booking");
+  await expect(main.getByRole("link", { name: "ご予約の確認はログイン不要です" })).toHaveAttribute("href", "/bookings?lang=ja");
   await expect(main.getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   const text = await main.innerText();

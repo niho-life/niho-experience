@@ -375,8 +375,11 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
          VALUES ('provider-a','booking','not-a-uuid','booking.confirmed','sample-foreign','{}'::jsonb)`,
       );
       const before = await outboxRows(pool);
-      // The family's confirmation also wrote the host's push (host.notify.new_booking), another consumer's row.
-      assert.equal(before.length, 5);
+      // The family's confirmation also wrote the host's push (host.notify.new_booking), another consumer's row. The payment under
+      // review wrote two: the old booking.payment_review_required (nobody reads it) and, since #885, the guest's notice, which the
+      // confirmation consumer does not take.
+      assert.equal(before.length, 6);
+      assert.deepEqual(before.filter((row) => row.aggregate_id === review.publicBookingId).map((row) => row.topic).sort(), ["booking.payment_review_notice", "booking.payment_review_required"]);
 
       const claim = await outbox.claimBookingConfirmations({ limit: 10, leaseSeconds: 120 });
       assert.equal(claim.abandoned, 0);
@@ -386,7 +389,7 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
       const snapshot = family.booking.occurrenceSnapshot;
       assert.deepEqual(confirmation!.email, {
         publicBookingId: family.publicBookingId, guestEmail: "Parent@Example.com", guestName: "Sample Parent", guestLanguage: "EN",
-        experienceTitle: "Synthetic walk", experienceSlug: "sample-walk", japaneseOnly: false, localDate: day(2), localStartTime: "10:00", timeZone: "Asia/Tokyo",
+        experienceTitle: "Synthetic walk", experienceSlug: "sample-walk", experienceListed: true, experienceAcceptsBookings: true, japaneseOnly: false, localDate: day(2), localStartTime: "10:00", timeZone: "Asia/Tokyo",
         startUtc: snapshot.startUtc, adultCount: 2, childCount: 1, totalAmount: 7500, currency: "JPY", cancellationPolicy: "FREE_UNTIL_48H",
         cancellationWindowMinutesBeforeStart: 2880, cancellationRefundBasisPoints: 10000,
         hostDisplayName: "Sample Seller A",
