@@ -826,7 +826,9 @@ test("360px and 320px: the top line, the bottom line and the settings sheet stay
   await expect(top.getByRole("button", { name: "公開する" })).toBeHidden();
   // 公開の確認の URL の行：長い URL でも横にはみ出さず、「変える」で設定の1枚が開いて記事の URL の欄へ行く
   await top.getByRole("button", { name: "記事の設定" }).click();
-  await page.getByLabel("記事の URL").fill(`${"a-very-long-slug-".repeat(7)}end`);
+  const slug = page.getByLabel("記事の URL");
+  await slug.fill(`${"a-very-long-slug-".repeat(7)}end`);
+  await expect(slug).toBeFocused(); // Typing rerenders the editor; the open sheet must not steal focus back to its heading.
   await page.keyboard.press("Escape");
   await bottom.getByRole("button", { name: "公開する" }).click();
   const ready = page.getByRole("dialog", { name: "この記事を公開しますか" });

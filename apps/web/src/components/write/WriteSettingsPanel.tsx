@@ -48,6 +48,9 @@ export function WriteSettingsPanel({
   useEffect(() => {
     if (!sheet) return;
     heading.current?.focus();
+  }, [sheet]);
+  useEffect(() => {
+    if (!sheet) return;
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") { event.preventDefault(); onClose(); } };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
