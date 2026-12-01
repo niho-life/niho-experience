@@ -159,7 +159,9 @@ describe("the booking page's cancellation section", () => {
   it("offers a full refund before the deadline, with the deadline in Japan time", () => {
     const html = page({});
     expect(html).toContain("Cancel and get a full refund");
-    expect(html).toContain("You can cancel for free until Thu 12 Nov, 10:00 Japan time. We&#x27;ll refund ¥7,500 in full to the card you paid with.");
+    // The terms are worded once, as the confirmation email words them (#885); the section says only what the button returns.
+    expect(html).toContain("Free cancellation until Thu 12 Nov, 10:00 Japan time (2 days before the start). After that, the booking is non-refundable.");
+    expect(html).toContain("We&#x27;ll refund ¥7,500 in full to the card you paid with.");
     expect(html).not.toContain("Ask to cancel");
     expect(html).not.toContain("Coming soon on this page");
   });
@@ -167,7 +169,7 @@ describe("the booking page's cancellation section", () => {
   it("offers asking support after the deadline or with no free cancellation, and says the booking stays confirmed", () => {
     const late = page({ freeCancellationOpen: false });
     expect(late).toContain("Ask to cancel");
-    expect(late).toContain("Free cancellation has ended. You can still ask to cancel");
+    expect(late).toContain("The cancellation deadline has passed. You can still ask to cancel");
     expect(late).not.toContain("Cancel and get a full refund");
     expect(page({ freeCancellationOpen: false, cancellationPolicy: "NONE", freeCancellationUntilUtc: null })).toContain("This booking is non-refundable. You can still ask to cancel");
     const open = page({ freeCancellationOpen: false, cancellationRequest: { status: "OPEN", requestedAtUtc: "2026-11-13T00:00:00.000Z", declineMessage: null } });
