@@ -1,6 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "./errors.ts";
-import { assertSelfRegistrationPublicName } from "./provider-public-name.ts";
+import { assertSelfRegistrationPublicName, isProviderPublicName, ProviderPublicNameError } from "./provider-public-name.ts";
 import { withTransaction } from "./transaction.ts";
 import { assertStoreIdentifier } from "./validation.ts";
 
@@ -64,6 +64,21 @@ function state(row: DbRow | undefined): HostPublicNameState {
   };
 }
 
+/**
+ * The name the host is registered under (the host's seller profile), trimmed, as the page shows it while there is no public profile yet; null when it
+ * has none. It is written only by NIHO's own registration (Admin and operations scripts: SiteSaleRegistration, provisioning) and, for a host with its own
+ * Stripe account, copied from the public profile (direct-sellers.ts: PUBLIC_PROFILE_MISSING without one): a host cannot put a name there that skipped the
+ * reserved-word check. The host's id, which the page falls back on when there is no name, is not a name and is never compared.
+ */
+async function registeredName(client: PoolClient, providerId: string): Promise<string | null> {
+  const found = await client.query<DbRow>(
+    "SELECT nullif(btrim(provider_display_name),'') AS name FROM experience_host_seller_profiles WHERE provider_id=$1",
+    [providerId],
+  );
+  const name = found.rows[0]?.name;
+  return typeof name === "string" ? name : null;
+}
+
 /** OWNER-edited public host names. The legal seller name and publication snapshots are separate. */
 export class ProviderPublicNameRepository {
   readonly #pool: Pool;
@@ -94,10 +109,18 @@ export class ProviderPublicNameRepository {
       );
       const current = state(locked.rows[0]);
       if (current.version !== input.expectedVersion) throw new StoreConflictError("Provider public profile version mismatch.");
-      // Existing Admin-approved names can be kept while the OWNER edits another field.
-      if (input.publicDisplayName !== current.publicDisplayName) assertSelfRegistrationPublicName(input.publicDisplayName, "publicDisplayName");
-      if (input.publicDisplayNameEn !== null && input.publicDisplayNameEn !== current.publicDisplayNameEn) {
+      // Existing Admin-approved names can be kept while the OWNER edits another field. Until the first save there is no profile row to
+      // compare with, and the page shows the registered name: that one, as the server holds it (never what the browser says it is), is kept the same way (#911).
+      const registered = current.version === 0 ? await registeredName(client, actor.providerId) : null;
+      const kept = (value: string, saved: string | null) => value === saved || (registered !== null && value === registered);
+      if (!kept(input.publicDisplayName, current.publicDisplayName)) assertSelfRegistrationPublicName(input.publicDisplayName, "publicDisplayName");
+      else if (current.version === 0 && !isProviderPublicName(input.publicDisplayName)) {
+        throw new ProviderPublicNameError("PUBLIC_NAME_INVALID", "publicDisplayName", "publicDisplayName is not a valid public name.");
+      }
+      if (input.publicDisplayNameEn !== null && !kept(input.publicDisplayNameEn, current.publicDisplayNameEn)) {
         assertSelfRegistrationPublicName(input.publicDisplayNameEn, "publicDisplayNameEn");
+      } else if (input.publicDisplayNameEn !== null && current.version === 0 && !isProviderPublicName(input.publicDisplayNameEn)) {
+        throw new ProviderPublicNameError("PUBLIC_NAME_INVALID", "publicDisplayNameEn", "publicDisplayNameEn is not a valid public name.");
       }
       const values = [
         actor.providerId, input.publicDisplayName, input.publicDisplayNameEn, input.providerKind ?? current.providerKind,

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "@niho-experience/experience-store";
+import { ProviderPublicNameError, StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "@niho-experience/experience-store";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -104,6 +104,21 @@ describe("host public name HTTP boundary", () => {
       const response = await putHostPublicName(request("PUT", { publicDisplayName: "New", publicDisplayNameEn: null, expectedVersion: 2, consentVersion, consentConfirmed: true }));
       expect(response.status).toBe(status);
       expect((await response.json()).error.code).toBe(code);
+    }
+  });
+
+  it("says which rule refused a name and which of the two names, in a body the older screens still read as INVALID_INPUT (#911)", async () => {
+    for (const [caught, reason, field] of [
+      [new ProviderPublicNameError("PUBLIC_NAME_RESERVED", "publicDisplayName", "reserved"), "PUBLIC_NAME_RESERVED", "publicDisplayName"],
+      [new ProviderPublicNameError("PUBLIC_NAME_INVALID", "publicDisplayNameEn", "invalid"), "PUBLIC_NAME_INVALID", "publicDisplayNameEn"],
+    ] as const) {
+      mocks.repository.save.mockRejectedValueOnce(caught);
+      const response = await putHostPublicName(request("PUT", { publicDisplayName: "NIHO 工房", publicDisplayNameEn: null, expectedVersion: 0, providerKind: "PERSON", consentVersion, consentConfirmed: true }));
+      expect(response.status).toBe(422);
+      const body = await response.json();
+      expect(body).toEqual({ error: { code: "INVALID_INPUT", reason, field } });
+      // The name itself is never echoed back.
+      expect(JSON.stringify(body)).not.toContain("NIHO 工房");
     }
   });
 });
