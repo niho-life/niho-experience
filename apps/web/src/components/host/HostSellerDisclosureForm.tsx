@@ -11,6 +11,8 @@ import { sellerLeaveMode } from "./HostSellerDisclosureLeave";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { HostReload, HOST_RELOAD_SIGNED_OUT_TEXT } from "./HostReload";
 import { HostSellerDisclosurePreview } from "./HostSellerDisclosurePreview";
+import { HostNotice } from "./HostNotice";
+import { firstSellerName, SELLER_FIRST_NOTE } from "./seller-disclosure-note";
 import {
   beginSellerCommand,
   mergeSellerDraft,
@@ -63,9 +65,10 @@ const SAVED_WAITING = "保存しました。公開中の体験ができると、
 const BUTTON = hostActionClass("primary", { extra: "disabled:opacity-50" });
 const ROW_ACTION = hostActionClass("link", { small: true, extra: "shrink-0 whitespace-nowrap disabled:text-muted disabled:no-underline" });
 
-function draftFor({ seller }: Load): Draft {
+function draftFor({ seller }: Load, listingName?: string | null): Draft {
   const { disclosure, sellerDisplayName } = seller;
-  if (disclosure?.method !== "NATIVE") return { ...EMPTY, sellerDisplayName };
+  // The first entry starts from the name the host registered under (#891 7); it can be rewritten before saving.
+  if (disclosure?.method !== "NATIVE") return { ...EMPTY, sellerDisplayName: firstSellerName({ registered: sellerDisplayName, listingName }) };
   return {
     sellerKind: disclosure.sellerKind,
     sellerDisplayName: disclosure.sellerDisplayName,
@@ -138,7 +141,13 @@ function SellerNameLock({ registered }: { registered: boolean }) {
 }
 
 /** Every read and save is scoped to the host the owner selected (#709). */
-export function HostSellerDisclosureForm({ providerId = null, intro }: { providerId?: string | null; /** The one sentence that says the entry is published as written; kept beside 「ページを見る」. */ intro?: ReactNode }) {
+export function HostSellerDisclosureForm({ providerId = null, intro, listingName = null }: {
+  providerId?: string | null;
+  /** The one sentence that says the entry is published as written; kept beside 「ページを見る」. */
+  intro?: ReactNode;
+  /** The name the host registered under: the first entry's seller name starts as it (#891 7). */
+  listingName?: string | null;
+}) {
   const api = hostApiPath("/host/api/seller", providerId);
   const [loaded, setLoaded] = useState<Load | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -163,9 +172,11 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
   const requestInFlight = useRef(false);
   const editButton = useRef<HTMLButtonElement | null>(null);
 
+  // Read from a ref where the read's effect applies a result: the effect must not depend on a prop that changes nothing it reads (the page keys this form by provider).
+  const listingNameRef = useRef(listingName);
   const apply = (value: Load) => {
     setLoaded(value);
-    setDraft(draftFor(value));
+    setDraft(draftFor(value, listingNameRef.current));
     setEditing(null);
     setAttempted(false);
     setConflicts([]);
@@ -258,8 +269,8 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
             setMessage(result.message);
           } else {
             const latest = result.data;
-            const base = draftFor(loaded);
-            const latestDraft = draftFor(latest);
+            const base = draftFor(loaded, listingName);
+            const latestDraft = draftFor(latest, listingName);
             const nameLocked = latest.seller.nameEditable !== true;
             if ((latest.seller.disclosure?.version ?? null) !== sentVersion) {
               // Another change was saved first: the latest is what the next save is against; what was typed is laid over it field by field.
@@ -300,7 +311,7 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
   };
 
   // Typed and not yet saved, a save in flight, or a save whose result is unknown: leaving asks first (#789, #844).
-  const dirty = loaded !== null && (Object.keys(draft) as Row[]).some((key) => draft[key] !== draftFor(loaded)[key]);
+  const dirty = loaded !== null && (Object.keys(draft) as Row[]).some((key) => draft[key] !== draftFor(loaded, listingName)[key]);
   const leaveMode = sellerLeaveMode({ busy, pending: pending !== null, dirty });
   const leaveGuard = useHostLeaveGuard(leaveMode);
   const leaveDialog = leaveGuard.asking && leaveMode
@@ -324,7 +335,7 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
   const registeredName = loaded.seller.nameEditable === undefined;
   const nameEditable = loaded.seller.nameEditable === true;
   const locked = busy || pending !== null;
-  const saved = draftFor(loaded);
+  const saved = draftFor(loaded, listingName);
   const requiredFields: TextField[] = [
     ...(nameEditable ? ["sellerDisplayName" as const] : []),
     ...(draft.sellerKind === "BUSINESS" ? ["representativeName" as const] : []),
@@ -410,6 +421,12 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
     </div>
     <form noValidate onSubmit={save} className="min-w-0">
       {first ? <div className="grid gap-3">
+        <HostNotice tone="quiet">
+          <span className="block text-label">{SELLER_FIRST_NOTE.title}</span>
+          <ul className="mt-1 list-disc space-y-1 pl-5" data-seller-first-note>
+            {SELLER_FIRST_NOTE.lines.map((line) => <li key={line}>{line}</li>)}
+          </ul>
+        </HostNotice>
         <p className="text-label">販売者の種類</p>
         {kinds}
         <div className="mt-2">
