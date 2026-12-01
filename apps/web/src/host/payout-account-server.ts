@@ -6,7 +6,7 @@ import type { ExperienceHostSession } from "@/lib/host/session";
 import { loadPayoutScreenState } from "@/lib/experience/host-connect-onboarding";
 import { payoutOnboardingDeps } from "@/lib/experience/host-connect-onboarding-server";
 import { loadDirectScreenState } from "@/lib/experience/host-direct-account";
-import { providerSellerDisclosureRepository } from "@/lib/experience/store-server";
+import { payoutAccountConsents, providerSellerDisclosureRepository } from "@/lib/experience/store-server";
 import type { ConnectPayoutState, DirectPayoutSection, ExperiencePayoutLoad } from "./payout-account";
 
 /** The payout account as 受取口座 shows it, from what readHostPayoutAccount read for the page's provider. */
@@ -68,9 +68,22 @@ export async function loadExperiencePayout(
     }
     const load = experiencePayoutLoadOf(read, provider.id, config.experiencePayoutAccountConsentVersion);
     if (load.status !== "owner" || options.readConnect === false) return load;
-    return { ...load, ...(await ownerExtras(read, provider.id)) };
+    const withdrawal = load.consent.state === "current" ? await withdrawalListings(session.hostAccountId, provider.id) : undefined;
+    return { ...load, ...(await ownerExtras(read, provider.id)), ...(withdrawal ? { withdrawal } : {}) };
   } catch {
     return { status: "error" };
+  }
+}
+
+/** The listings a withdrawal of the consent would stop, for the confirmation that comes before it (#868); `unknown` when they cannot be read now. */
+async function withdrawalListings(hostAccountId: string, providerId: string): Promise<NonNullable<Extract<ExperiencePayoutLoad, { status: "owner" }>["withdrawal"]>> {
+  try {
+    const consents = payoutAccountConsents();
+    if (!consents) return "unknown";
+    const preview = await consents.previewWithdrawal({ providerId, actorId: hostAccountId });
+    return { total: preview.total, listings: preview.listings.map((listing) => ({ id: listing.productId, title: listing.title })) };
+  } catch {
+    return "unknown";
   }
 }
 

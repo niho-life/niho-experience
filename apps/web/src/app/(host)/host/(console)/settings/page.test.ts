@@ -119,7 +119,7 @@ describe("host settings server assembly", () => {
     };
     expect(await opensOn("OWNER")).toBe("/host/profile?providerId=provider-one");
     expect(await opensOn("EDITOR")).toBe("/host/profile?providerId=provider-one");
-    expect(await opensOn("VIEWER")).toBe("/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=provider-one");
+    expect(await opensOn("VIEWER")).toBe("/host/settings?providerId=provider-one&section=notifications");
     // A section screen stays where it is (Stripe's way back and the other sections draw no overview at all).
     expect(await opensOn("OWNER", { section: "translation" })).toBeUndefined();
   });

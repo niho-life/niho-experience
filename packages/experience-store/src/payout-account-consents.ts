@@ -54,6 +54,32 @@ const CONTROL = /[\p{Cc}\p{Cf}]/u;
 const CONSENT_LOCK_SEED = 73;
 const CONSENT_COLUMNS = "stripe_connect_account_ref,consent_version,consented_at,consented_by_actor_id";
 
+/**
+ * The listings a withdrawal stops, as one condition on `experience_product_publication_states state` ($1 = the provider): one with a booking
+ * publication that is not stopped already, and not sold with agent sales (#725: that one is paid to NIHO's account, so this consent does not stop it).
+ * `revoke` stops exactly these and `previewWithdrawal` names exactly these, so what the host is told is what happens.
+ */
+const STOPPED_BY_WITHDRAWAL_SQL = `state.provider_id=$1 AND state.booking_publication_id IS NOT NULL AND state.self_stopped_at IS NULL
+            AND NOT EXISTS (
+              SELECT 1 FROM experience_product_sales_plan_states sales
+                JOIN experience_product_sales_plan_versions plan ON plan.provider_id=sales.provider_id AND plan.product_id=sales.product_id AND plan.revision=sales.current_revision
+               WHERE sales.provider_id=state.provider_id AND sales.product_id=state.product_id AND ${agentPlanSql("plan")})`;
+
+/** A listing a withdrawal would stop, by the name its page has. */
+export interface PayoutWithdrawalListing {
+  readonly productId: string;
+  readonly title: string;
+}
+
+/** What a withdrawal would stop: how many in all, and the first few by name. `total` is every listing it stops, however many names are returned. */
+export interface PayoutWithdrawalPreview {
+  readonly total: number;
+  readonly listings: readonly PayoutWithdrawalListing[];
+}
+
+/** The names `previewWithdrawal` returns unless asked for more. */
+export const PAYOUT_WITHDRAWAL_PREVIEW_NAMES = 8;
+
 function consentFromRow(row: DbRow): PayoutAccountConsent {
   return {
     stripeConnectAccountRef: String(row.stripe_connect_account_ref),
@@ -238,6 +264,38 @@ export class ProviderPayoutAccountConsents {
   }
 
   /**
+   * What a withdrawal would stop now (the OWNER's confirmation says it before the button does anything): the total, counted over every listing the
+   * withdrawal stops by the very condition `revoke` stops by, and the first `names` of them by name. Read only. Nothing (0) when there is no active consent.
+   */
+  async previewWithdrawal(actor: HostActor, options: { readonly names?: number } = {}): Promise<PayoutWithdrawalPreview> {
+    validActor(actor);
+    const names = options.names ?? PAYOUT_WITHDRAWAL_PREVIEW_NAMES;
+    if (!Number.isInteger(names) || names < 0 || names > 1000) throw new StoreValidationError("names must be an integer from 0 to 1000.");
+    return withTransaction(this.#pool, async (client) => {
+      await requireHostAccountOwner(client, actor);
+      const active = await client.query("SELECT 1 FROM provider_payout_account_consents WHERE provider_id=$1 AND revoked_at IS NULL", [actor.providerId]);
+      if ((active.rowCount ?? 0) === 0) return { total: 0, listings: [] };
+      const total = await client.query<DbRow>(
+        `SELECT count(*)::int AS total FROM experience_product_publication_states state WHERE ${STOPPED_BY_WITHDRAWAL_SQL}`,
+        [actor.providerId],
+      );
+      const listings = await client.query<DbRow>(
+        `SELECT state.product_id, product.public_title
+           FROM experience_product_publication_states state
+           JOIN experience_products product ON product.provider_id=state.provider_id AND product.id=state.product_id
+          WHERE ${STOPPED_BY_WITHDRAWAL_SQL}
+          ORDER BY product.public_title COLLATE "C", state.product_id COLLATE "C"
+          LIMIT $2`,
+        [actor.providerId, names],
+      );
+      return {
+        total: Number(total.rows[0]?.total ?? 0),
+        listings: listings.rows.map((row) => ({ productId: String(row.product_id), title: String(row.public_title) })),
+      };
+    });
+  }
+
+  /**
    * Withdraws the provider's active consent (whoever gave it). In the same transaction the provider's listings stop, as
    * 「公開を止める」 does on each (resuming needs a consent again), and its readiness snapshot loses the payment consent.
    * NONE (nothing stopped) when there was no active consent.
@@ -259,12 +317,7 @@ export class ProviderPayoutAccountConsents {
       const stopped = await client.query<{ product_id: string; booking_publication_id: string | number; version: string | number; selling: boolean }>(
         `UPDATE experience_product_publication_states state
             SET self_stopped_at=COALESCE(state.self_stopped_at,clock_timestamp()),version=state.version+1,updated_at=clock_timestamp()
-          WHERE state.provider_id=$1 AND state.booking_publication_id IS NOT NULL AND state.self_stopped_at IS NULL
-            -- 代理受領 (#725): a product sold with agent sales is paid to NIHO's account, not to this payout account, so this consent does not stop it.
-            AND NOT EXISTS (
-              SELECT 1 FROM experience_product_sales_plan_states sales
-                JOIN experience_product_sales_plan_versions plan ON plan.provider_id=sales.provider_id AND plan.product_id=sales.product_id AND plan.revision=sales.current_revision
-               WHERE sales.provider_id=state.provider_id AND sales.product_id=state.product_id AND ${agentPlanSql("plan")})
+          WHERE ${STOPPED_BY_WITHDRAWAL_SQL}
           RETURNING product_id,booking_publication_id,version,
                     (operations_suspended_at IS NULL AND owner_resume_required=false) AS selling`,
         [actor.providerId],

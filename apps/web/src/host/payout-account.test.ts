@@ -8,6 +8,7 @@ import type { HostPayoutAccountRead } from "@/lib/experience/host-payout-account
 import {
   CONNECT_PAYOUT_STATES,
   experiencePayoutLines,
+  payoutWithdrawalConfirmation,
   experiencePayoutStatus,
   hostPayoutLoadOf,
   PAYOUT_ACCOUNT_PROBLEM_TEXT,
@@ -105,5 +106,39 @@ describe("the words of 受取口座 (#868)", () => {
       expect(sentence).not.toMatch(/データベース|DB\b/);
     }
     expect(CONNECT_PAYOUT_STATES.REJECTED.line).toBe("この口座は使えません。NIHOにお問い合わせください。");
+  });
+});
+
+describe("the confirmation of 「同意を取り消す」 (#868)", () => {
+  const listing = (n: number) => ({ id: `p${n}`, title: `体験 ${n}` });
+  it("names the listings that stop and says how many on the button", () => {
+    const text = payoutWithdrawalConfirmation({ total: 2, listings: [listing(1), listing(2)] });
+    expect(text.summary).toBe("この口座で売っている公開中の体験 2 件が止まります。");
+    expect(text.names).toEqual(["体験 1", "体験 2"]);
+    expect(text.more).toBe(0);
+    expect(text.confirmLabel).toBe("同意を取り消して 2 件を止める");
+  });
+
+  it("writes out at most eight names and counts the rest, by the total and not by the names that came", () => {
+    const text = payoutWithdrawalConfirmation({ total: 11, listings: Array.from({ length: 11 }, (_, index) => listing(index + 1)) });
+    expect(text.names).toHaveLength(8);
+    expect(text.more).toBe(3);
+    expect(text.confirmLabel).toBe("同意を取り消して 11 件を止める");
+    // More stop than were named (the store names the first eight only): the button and the summary still say all of them.
+    const many = payoutWithdrawalConfirmation({ total: 101, listings: Array.from({ length: 8 }, (_, index) => listing(index + 1)) });
+    expect(many.summary).toBe("この口座で売っている公開中の体験 101 件が止まります。");
+    expect(many.names).toHaveLength(8);
+    expect(many.more).toBe(93);
+    expect(many.confirmLabel).toBe("同意を取り消して 101 件を止める");
+  });
+
+  it("says so when nothing stops, and when the listings could not be read", () => {
+    const none = payoutWithdrawalConfirmation({ total: 0, listings: [] });
+    expect(none.summary).toContain("いま止まる体験はありません");
+    expect(none.confirmLabel).toBe("同意を取り消す");
+    const unknown = payoutWithdrawalConfirmation("unknown");
+    expect(unknown.summary).toContain("読み込めませんでした");
+    expect(unknown.names).toEqual([]);
+    expect(unknown.confirmLabel).toBe("同意を取り消して体験を止める");
   });
 });

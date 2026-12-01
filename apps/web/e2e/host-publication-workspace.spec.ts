@@ -200,7 +200,7 @@ test("the list shows the saved manuscript in the selected language and opens one
   await expect(page).toHaveURL(/edit=title/);
   await expect(editor.getByRole("textbox", { name: "体験名" })).toHaveValue("合成の商品");
   await expect(editor.getByRole("textbox", { name: "ひとこと紹介" })).toHaveCount(0);
-  await expect(editor.getByRole("button", { name: "ここから翻訳" })).toBeEnabled();
+  await expect(editor.getByRole("button", { name: "英語から翻訳する" })).toBeEnabled();
   // 変更が無いときは保存を出さない（#841）。
   await expect(editor.getByRole("button", { name: "保存" })).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -526,9 +526,9 @@ test("an unavailable current public address is shown without a link", async ({ p
 test("rows drop empty input on save, preserve the other language, and confirm the English", async ({ page }) => {
   const patches: Array<Record<string, unknown>> = [];
   await mountHost(page, baseProduct(), patches);
-  await expect(page.getByText("英語はまだ前のままです")).toBeVisible();
+  await expect(page.getByText("日本語を直しました。英語も確認してください")).toBeVisible();
   await page.getByRole("button", { name: "このままでよい" }).click();
-  await expect(page.getByText("英語はまだ前のままです")).toHaveCount(0);
+  await expect(page.getByText("日本語を直しました。英語も確認してください")).toHaveCount(0);
   const editor = await openEditor(page, "見どころ");
   const group = editor.getByRole("group", { name: "見どころ" });
   await group.getByRole("textbox", { name: "見どころ 1" }).fill("Second");
@@ -562,13 +562,13 @@ test("Enter in a row moves on and never saves", async ({ page }) => {
 
 test("the delayed language alone shows the stale notice and 「このままでよい」 clears it", async ({ page }) => {
   await mountHost(page, baseProduct({}, { languageSync: { englishSourceFingerprint: "older-japanese" } }));
-  await expect(page.getByText("英語はまだ前のままです")).toBeVisible();
-  await expect(page.getByRole("group", { name: "原稿の言語" }).getByRole("button", { name: "英語（確認）", exact: true })).toBeVisible();
+  await expect(page.getByText("日本語を直しました。英語も確認してください")).toBeVisible();
+  await expect(page.getByRole("group", { name: "原稿の言語" }).getByRole("button", { name: "英語（要確認）", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "日本語", exact: true }).click();
-  await expect(page.getByText("英語はまだ前のままです")).toHaveCount(0);
+  await expect(page.getByText("日本語を直しました。英語も確認してください")).toHaveCount(0);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").first().click();
   await page.getByRole("button", { name: "このままでよい" }).click();
-  await expect(page.getByText("英語はまだ前のままです")).toHaveCount(0);
+  await expect(page.getByText("日本語を直しました。英語も確認してください")).toHaveCount(0);
 });
 
 test("a Japanese-only page opens on Japanese, keeps the English draft, and asks one photo description", async ({ page }) => {
@@ -619,7 +619,7 @@ test("translation sends the full source and applies only the selected item's res
   await mountHost(page, baseProduct(), patches, translations);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").nth(1).click();
   const editor = await openEditor(page, "体験名");
-  await editor.getByRole("button", { name: "ここから翻訳", exact: true }).click();
+  await editor.getByRole("button", { name: "英語から翻訳する", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "今の日本語のこの項目を置き換えますか？" });
   await confirm.getByRole("button", { name: "置き換える" }).click();
   await expect(editor.getByRole("textbox", { name: "体験名" })).toHaveValue("翻訳された商品");
@@ -640,7 +640,7 @@ test("saving a Japanese-only page keeps its English title draft for translation"
   await expect(editor).toHaveCount(0);
   expect(patches).toHaveLength(1);
   const title = await openEditor(page, "体験名");
-  await title.getByRole("button", { name: "ここから翻訳", exact: true }).click();
+  await title.getByRole("button", { name: "英語から翻訳する", exact: true }).click();
   await page.getByRole("dialog", { name: "今の日本語のこの項目を置き換えますか？" }).getByRole("button", { name: "置き換える" }).click();
   await expect(title.getByRole("textbox", { name: "体験名" })).toHaveValue("翻訳された商品");
   expect(translations).toHaveLength(1);
@@ -649,12 +649,12 @@ test("saving a Japanese-only page keeps its English title draft for translation"
 
 test("when the English is the source, the stale notice appears on Japanese only", async ({ page }) => {
   await mountHost(page, baseProduct({}, { languageSync: { japaneseSourceFingerprint: "older-english" } }));
-  await expect(page.getByText("日本語はまだ前のままです")).toHaveCount(0);
+  await expect(page.getByText("英語を直しました。日本語も確認してください")).toHaveCount(0);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").nth(1).click();
-  await expect(page.getByText("日本語はまだ前のままです")).toBeVisible();
+  await expect(page.getByText("英語を直しました。日本語も確認してください")).toBeVisible();
   await expect(page.getByRole("button", { name: "英語から翻訳し直す" })).toBeVisible();
   await page.getByRole("button", { name: "このままでよい" }).click();
-  await expect(page.getByText("日本語はまだ前のままです")).toHaveCount(0);
+  await expect(page.getByText("英語を直しました。日本語も確認してください")).toHaveCount(0);
 });
 
 test("the photo dialog asks both descriptions on a page in both languages", async ({ page }) => {
@@ -887,6 +887,13 @@ test("the status pill groups publication switches, referral link and embed entry
   await expect(status.getByRole("switch", { name: "予約を受け付ける" })).toBeChecked();
   await expect(status.getByRole("menuitem")).toHaveText(["予約リンクをコピー"]);
   await expect(status.getByRole("link", { name: "自分のサイトに貼る" })).toHaveAttribute("href", "/host/experiences/synthetic-product/embed");
+  // 2つの行は、同じ形（幅・高さ・左の位置）で並ぶ（#867）。
+  const copyRow = await status.getByRole("menuitem", { name: "予約リンクをコピー" }).boundingBox();
+  const embedRow = await status.getByRole("link", { name: "自分のサイトに貼る" }).boundingBox();
+  expect(copyRow && embedRow).toBeTruthy();
+  expect(Math.abs(copyRow!.x - embedRow!.x)).toBeLessThan(1);
+  expect(Math.abs(copyRow!.width - embedRow!.width)).toBeLessThan(1);
+  expect(Math.abs(copyRow!.height - embedRow!.height)).toBeLessThan(1);
   await status.getByRole("menuitem", { name: "予約リンクをコピー" }).click();
   await expect(status.getByRole("status")).toHaveText("予約リンクをコピーしました。");
   expect(await page.evaluate(() => (window as Window & { copiedLink?: string }).copiedLink))
@@ -1053,7 +1060,7 @@ test("体験を作成 opens a dialog on the list and sends the name, price and a
   await expect(dialog.getByRole("checkbox", { name: "日本語" })).not.toBeChecked();
   await dialog.getByRole("checkbox", { name: "日本語" }).check();
   await dialog.getByRole("checkbox", { name: "英語" }).uncheck();
-  await dialog.getByRole("textbox", { name: "体験名", exact: true }).fill("Cook and Share a Community Dinner with Kamakura Locals");
+  await dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true }).fill("Cook and Share a Community Dinner with Kamakura Locals");
   await dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true }).fill("3500");
   await dialog.getByRole("button", { name: "作成" }).click();
   await expect.poll(() => sent.length).toBe(1);
@@ -1071,7 +1078,7 @@ test("the create dialog tries a conflicting address once more with four digits",
   await mountHostList(page, "create", [{ status: 409, body: { error: { code: "VERSION_CONFLICT" } } }], sent);
   const dialog = page.getByRole("dialog", { name: "体験を作成" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("textbox", { name: "体験名", exact: true }).fill("Tea ceremony");
+  await dialog.getByRole("textbox", { name: "体験名（英語）", exact: true }).fill("Tea ceremony");
   await dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true }).fill("0");
   await dialog.getByRole("button", { name: "作成" }).click();
   await expect.poll(() => sent.length).toBe(2);
@@ -1082,4 +1089,115 @@ test("the create dialog tries a conflicting address once more with four digits",
   expect(content.japaneseOnly).toBeUndefined();
   expect(content.englishOnly).toBe(true);
   expect(content.ja).toBeUndefined();
+});
+
+test("full-width digits are taken as digits, and a number that is not taken says why under its field (#867)", async ({ page }) => {
+  const patches: Array<Record<string, unknown>> = [];
+  await mountHost(page, baseProduct(), patches);
+  const price = await openEditor(page, "料金");
+  const adult = price.getByLabel("大人1人");
+  await adult.focus();
+  await adult.fill("３，５００");
+  await adult.blur();
+  await expect(adult).toHaveValue("3,500");
+  await price.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => patches.length).toBe(1);
+  expect(patches[0]).toMatchObject({ unitAmount: 3500 });
+
+  // 数字でない値：欄の下に理由を出し、欄とつなぐ（aria-describedby）。
+  const again = await openEditor(page, "料金");
+  const field = again.getByLabel("大人1人");
+  await field.focus();
+  await field.fill("30000円");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  const problem = again.getByText("金額は数字で入力してください（例：30000）。");
+  await expect(problem).toBeVisible();
+  expect(await field.getAttribute("aria-describedby")).toBe(await problem.getAttribute("id"));
+  await field.fill("10");
+  await expect(again.getByText("50円以上で入力してください。無料にするときは 0 を入力します。")).toBeVisible();
+  await field.fill("0");
+  await expect(again.locator("[aria-live=polite]")).toHaveCount(0);
+});
+
+test("party counts take full-width digits, and the refund percent says why it is not taken (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct());
+  const party = await openEditor(page, "人数");
+  const max = party.getByRole("textbox", { name: "1組の人数（上限）" });
+  await max.fill("８");
+  await max.blur();
+  await expect(max).toHaveValue("8");
+  await max.fill("八人");
+  await expect(party.getByText("数字で入力してください（例：8）。")).toBeVisible();
+  await expect(max).toHaveAttribute("aria-invalid", "true");
+});
+
+test("the create dialog names the language of the name, and says what is missing when 作成 cannot be pressed (#867)", async ({ page }) => {
+  const sent: Array<Record<string, unknown>> = [];
+  await mountHostList(page, "create", [], sent);
+  const dialog = page.getByRole("dialog", { name: "体験を作成" });
+  await expect(dialog.getByRole("textbox", { name: "体験名（英語）", exact: true })).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "日本語" }).check();
+  await expect(dialog.getByRole("textbox", { name: /^体験名/ })).toBeVisible();
+  await expect(dialog.getByText("英語と日本語に、同じ名前が入ります。あとで別々に書けます")).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "英語" }).uncheck();
+  await expect(dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true })).toBeVisible();
+
+  const create = dialog.getByRole("button", { name: "作成", exact: true });
+  await expect(create).toBeDisabled();
+  await expect(dialog.getByText("作成するには、体験名と料金が必要です。")).toBeVisible();
+  await dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true }).fill("夕ごはんの会");
+  await expect(dialog.getByText("作成するには、料金が必要です。")).toBeVisible();
+  const price = dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true });
+  await price.fill("無料");
+  await expect(dialog.getByText("金額は数字で入力してください（例：30000）。")).toBeVisible();
+  expect(await price.getAttribute("aria-describedby")).toBeTruthy();
+  await price.fill("３５００");
+  await expect(create).toBeEnabled();
+  await expect(dialog.getByText(/作成するには/)).toHaveCount(0);
+  await create.click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ unitAmount: 3500, publicTitle: "夕ごはんの会" });
+});
+
+test("a stop whose answer never arrives says the result is unknown and to read again, not an English error (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+  // 送った答えも、読み直しの答えも届かない（読み直せれば、画面は本当の状態になる）。
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/stop`, (route) => route.abort("failed"));
+  await page.getByRole("button", { name: "公開状態: 公開中・予約受付中" }).click();
+  await page.getByRole("switch", { name: "ページを公開" }).click();
+  // 確認の画面が出てから、読み直しも通らなくする。
+  const confirmStop = page.getByRole("dialog", { name: "ページを止めますか？" });
+  await expect(confirmStop).toBeVisible();
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product`, (route) => route.abort("failed"));
+  await confirmStop.getByRole("button", { name: "止める" }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "結果を確認できません。読み直してください。" });
+  await expect(alert).toBeVisible();
+  await expect(page.getByText(/Failed to fetch|Load failed|NetworkError/)).toHaveCount(0);
+  await expect(alert).not.toContainText("できませんでした");
+});
+
+test("a booking guide save whose answer never arrives keeps the input and does not show an English error (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct());
+  await page.route(`${ORIGIN}/host/api/products/synthetic-product/booking-guide`, (route) => route.request().method() === "PUT" ? route.abort("failed") : route.fallback());
+  const dialog = await openEditor(page, "予約後に送る集合案内");
+  const mark = dialog.getByRole("textbox", { name: "集合場所の目印" });
+  await mark.fill("駅の改札前");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog.getByRole("alert").filter({ hasText: "保存の結果を確認できません。入力は残しています。" })).toBeVisible();
+  await expect(mark).toHaveValue("駅の改札前");
+  await expect(page.getByText(/Failed to fetch|Load failed|NetworkError/)).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "再読み込み", exact: true })).toHaveCount(0);
+});
+
+test("the guest date change setting says it saves at once, and the language notices name what changed (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct());
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/guest-change-settings`, (route) => route.fulfill({ json: { allowed: true } }));
+  const cancel = await openEditor(page, "取消条件");
+  await expect(cancel.getByText("切り替えると、すぐに保存されます")).toBeVisible();
+  // A phone opens this editor as a modal sheet, so close it before opening another item.
+  await page.keyboard.press("Escape");
+  await expect(cancel).toHaveCount(0);
+  const title = await openEditor(page, "体験名");
+  await expect(title.getByRole("button", { name: "日本語から翻訳する" })).toBeVisible();
+  await expect(title.getByRole("button", { name: "ここから翻訳" })).toHaveCount(0);
 });

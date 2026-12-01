@@ -21,7 +21,6 @@ test("設定の独立した画面から同じ提供者の一覧へ戻れる", as
     [`/host/profile?providerId=${providerId}`, "プロフィール"],
     [`/host/seller?providerId=${providerId}`, "販売者表示"],
     [`/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=${providerId}`, "NIHOサポート"],
-    [`/host/members?providerId=${providerId}`, "メンバー"],
   ] as const) {
     await page.goto(path);
     if (isDesktop(testInfo)) {
@@ -56,7 +55,7 @@ test("PCの設定を開くと、外部を読まない先頭の項目が右に開
   await page.waitForURL("**/host/profile?providerId=sample-provider-kitchen");
   await expect(page.getByRole("heading", { level: 1, name: "プロフィール", exact: true })).toBeVisible();
   const list = settingsList(page);
-  await expect(list.getByRole("link")).toHaveText(["プロフィール", "販売者表示", "受取口座", "NIHOサポート", "メンバー", "カレンダー連携", "通知設定", "同時通訳"]);
+  await expect(list.getByRole("link")).toHaveText(["プロフィール", "販売者表示", "受取口座", "NIHOサポート", "カレンダー連携", "通知設定", "同時通訳"]);
   await expect(list.getByRole("link", { name: "プロフィール", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(list.locator("[aria-current=page]")).toHaveCount(1);
   await expect(page.locator("main").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
@@ -70,7 +69,7 @@ test("PCの設定を開くと、外部を読まない先頭の項目が右に開
   await page.setViewportSize({ width: 1403, height: 671 });
   await page.goto("/host/settings?providerId=sample-provider-studio");
   await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
-  await expect(list.getByRole("link")).toHaveText(["プロフィール", "NIHOサポート", "カレンダー連携", "通知設定"]);
+  await expect(list.getByRole("link")).toHaveText(["プロフィール", "カレンダー連携", "通知設定"]);
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
   await page.waitForURL("**/host/profile?providerId=sample-provider-kitchen");
   const heights = await page.locator("[data-host-settings-frame]").evaluate((element) => ({
@@ -114,11 +113,13 @@ test("旧設定の「ログイン情報」「この端末」「チーム」「�
   await expect(page.getByRole("heading", { level: 1, name: "体験", exact: true })).toBeVisible();
 });
 
-test("OWNERは設定の運営からメンバーを開き、設定へ戻れる", async ({ page }, testInfo) => {
+test("OWNERはメンバーの画面から設定へ戻れる（この環境の設定はメンバーを出さない）", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   await gotoOverview(page, testInfo, "sample-provider-kitchen");
-  await page.getByRole("link", { name: /^メンバー/ }).click();
+  // Members cannot be managed in this preview: 設定 does not offer the entry (#868).
+  await expect(page.getByRole("link", { name: /^メンバー/ })).toHaveCount(0);
+  await page.goto("/host/members?providerId=sample-provider-kitchen");
   await expect(page).toHaveURL(/\/host\/members\?providerId=sample-provider-kitchen$/);
   if (testInfo.project.name === "host-desktop") {
     // PC: 設定 is in the header's menu (#837); it says where the person is.

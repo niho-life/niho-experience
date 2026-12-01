@@ -49,7 +49,8 @@ describe("the 独立 10% section of 料金・予約", () => {
   it("shows the current plan once the product is 独立 10%, and does not offer the choice again", () => {
     const current = product({ salesPlan: independent() });
     const text = words(html(current));
-    expect(text).toContain("販売者はあなた（合成 販売者）です。旅行者の代金は、あなたの Stripe アカウントで直接受け取ります（版 1）");
+    expect(text).toContain("販売者はあなた（合成 販売者）です。旅行者の代金は、あなたの Stripe アカウントで直接受け取ります。")
+    expect(text).not.toContain("版 1");
     expect(text).not.toContain("独立 10% で売る");
     expect(independentSalesAction(current)).toBeNull();
   });
@@ -77,7 +78,7 @@ describe("the 独立 10% section of 料金・予約", () => {
     const stopped = product({ salesPlan: { ...plan({}, "RECONCILING"), pending: { plan: "INDEPENDENT_10", agreementVersion: "independent-sales-v1" }, transitionCommandId: "cmd-1" } });
     expect(independentSalesAction(stopped)).toBe("resume");
     const text = words(html(stopped));
-    expect(text).toContain("旧決済の照合を再開");
+    expect(text).toContain("決済の確認を再開");
     expect(text).not.toContain("同意版");
     expect(independentSalesAction(product({ salesPlan: { ...plan({}, "RECONCILING"), pending: { plan: "SUPPORTED_15" }, transitionCommandId: "cmd-1" } }))).toBeNull();
   });

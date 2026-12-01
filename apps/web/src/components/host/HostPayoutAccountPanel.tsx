@@ -18,6 +18,7 @@ import { HostSettingsSection } from "./HostSettingsSection";
 import { hostActionClass } from "./host-ui";
 import { HostNotice as HostNoticeBand } from "./HostNotice";
 import { HostNoticeLine } from "./HostNoticeLine";
+import { HostPayoutWithdraw } from "./HostPayoutWithdraw";
 import { HostStripeLogin } from "./HostStripeLogin";
 
 /** "2026年11月7日" in Japan. */
@@ -146,13 +147,10 @@ function OwnerPayout({ providerId, load }: { providerId: string; load: Extract<E
       <FieldRow label="売上の受け取り" labelId="settings-payout-consent">
         {load.consent.state === "unknown" ? <p className="py-2 text-muted">{PAYOUT_ACCOUNT_TEXT.unknown}</p>
           : load.consent.state === "current" ? (
-            <div className="grid gap-2 py-2">
+            <div className="grid gap-1 py-2">
               <p>{PAYOUT_ACCOUNT_TEXT.consentCurrent}（{japanDate(load.consent.consentedAtUtc)}）</p>
-              <form method="post" action={HOST_PAYOUT_CONSENT_PATH} className="grid gap-2" data-niho-navigation-form>
-                {formFields("withdraw")}
-                <p className="text-body text-muted">{PAYOUT_ACCOUNT_TEXT.withdrawWarning}</p>
-                <div><button type="submit" className={hostActionClass("outline", { small: true })}>同意を取り消す</button></div>
-              </form>
+              {/* A small word-link; the confirmation it opens names what stops, and carries the long explanation and the sign-in note (#868). */}
+              <div><HostPayoutWithdraw providerId={providerId} accountLast4={load.accountLast4} withdrawal={load.withdrawal ?? "unknown"} /></div>
             </div>
           )
           : load.consentVersion === "" ? <p className="py-2 text-muted">{PAYOUT_ACCOUNT_TEXT.consentUnavailable}</p>
@@ -170,7 +168,7 @@ function OwnerPayout({ providerId, load }: { providerId: string; load: Extract<E
               <div><button type="submit" className={hostActionClass("primary")}>同意する</button></div>
             </form>
           )}
-        <p className="text-meta text-muted">{PAYOUT_ACCOUNT_TEXT.recentSignIn}</p>
+        {load.consent.state === "current" ? null : <p className="text-meta text-muted">{PAYOUT_ACCOUNT_TEXT.recentSignIn}</p>}
       </FieldRow>
       {load.payout ? <ConnectPayout providerId={providerId} state={load.payout} label="サポート 15% の受取口座" /> : null}
     </>
