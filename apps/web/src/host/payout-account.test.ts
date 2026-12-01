@@ -6,10 +6,13 @@ vi.mock("@/lib/experience/store-server", () => ({ experiencePublicationRepositor
 
 import type { HostPayoutAccountRead } from "@/lib/experience/host-payout-account";
 import {
+  CONNECT_PAYOUT_STATES,
   experiencePayoutLines,
   experiencePayoutStatus,
   hostPayoutLoadOf,
   PAYOUT_ACCOUNT_PROBLEM_TEXT,
+  PAYOUT_ACCOUNT_TEXT,
+  PAYOUT_CONSENT_OUTCOMES,
   payoutAccountConsentText,
   payoutConsentOutcomeOrNull,
   type ExperiencePayoutLoad,
@@ -87,5 +90,20 @@ describe("受取口座 from Stripe and the OWNER's consent", () => {
     expect(payoutConsentOutcomeOrNull("consented")).toBe("consented");
     expect(payoutConsentOutcomeOrNull("toString")).toBeNull();
     expect(payoutConsentOutcomeOrNull(["consented"])).toBeNull();
+  });
+});
+
+describe("the words of 受取口座 (#868)", () => {
+  it("names who to ask as NIHO, never 事務局 or 運営, and keeps no internal word", () => {
+    const sentences = [
+      ...Object.values(CONNECT_PAYOUT_STATES).map((state) => state.line),
+      ...Object.values(PAYOUT_ACCOUNT_TEXT),
+      ...Object.values(PAYOUT_CONSENT_OUTCOMES).map((outcome) => outcome.message),
+    ];
+    for (const sentence of sentences) {
+      expect(sentence).not.toMatch(/事務局|運営にお問い合わせ/);
+      expect(sentence).not.toMatch(/データベース|DB\b/);
+    }
+    expect(CONNECT_PAYOUT_STATES.REJECTED.line).toBe("この口座は使えません。NIHOにお問い合わせください。");
   });
 });

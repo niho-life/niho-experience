@@ -63,7 +63,7 @@ export const CONNECT_PAYOUT_STATES: Readonly<Record<ConnectPayoutState, { readon
   IN_PROGRESS: { pill: { label: "入力の途中", tone: "wait" }, line: "Stripe での入力が、まだ終わっていません。", action: { kind: "onboard", label: "Stripe で続きを入力する" } },
   VERIFYING: { pill: { label: "確認中", tone: "wait" }, line: "Stripe で確認中です。", action: null },
   ACTION_REQUIRED: { pill: { label: "追加の情報が必要", tone: "wait" }, line: "Stripe で、追加の情報の入力が必要です。", action: { kind: "onboard", label: "Stripe で入力する" } },
-  REJECTED: { pill: { label: "使えません", tone: "stop" }, line: "この口座は使えません。事務局にお問い合わせください。", action: null },
+  REJECTED: { pill: { label: "使えません", tone: "stop" }, line: "この口座は使えません。NIHOにお問い合わせください。", action: null },
   // 3b が入るまでは、売上を受け取れるとは書かない。銀行口座の末尾は出さない。
   READY: { pill: { label: "登録済み", tone: "ok" }, line: "売上を受け取れます。", action: { kind: "dashboard", label: "Stripe で見る" } },
   unknown: { pill: { label: "確認が必要", tone: "wait" }, line: "Stripe から口座の状態を読み込めませんでした。時間をおいて、ページを読み込み直してください。", action: null },
@@ -94,9 +94,9 @@ export const PAYOUT_ACCOUNT_PROBLEM_TEXT: Readonly<Record<ConnectedAccountProble
 
 export const PAYOUT_ACCOUNT_TEXT = {
   ready: "売上を受け取る準備ができています。",
-  unreachable: "Stripe でこの口座を確認できません（この販売の仕組みにつながっていない口座です）。運営にお問い合わせください。",
+  unreachable: "Stripe でこの口座を確認できません（この販売の仕組みにつながっていない口座です）。NIHOにお問い合わせください。",
   unknown: "Stripe から口座の状態を読み込めませんでした。時間をおいて、ページを読み込み直してください。",
-  setupRequired: "受取口座がまだ登録されていません。NIHO事務局がホストと受取口座を確認して登録します。お問い合わせください。",
+  setupRequired: "受取口座がまだ登録されていません。NIHOが、ホストと受取口座を確認して登録します。お問い合わせください。",
   ownerOnly: "受取口座はオーナーが確認できます",
   unreadable: "受取口座を読み込めませんでした。時間をおいて、ページを読み込み直してください。",
   consentCurrent: "この口座で売上を受け取ることに同意しています。",
@@ -170,16 +170,16 @@ export const PAYOUT_CONSENT_OUTCOMES = {
   unavailable: { tone: "error", message: "記録できませんでした。時間をおいて、もう一度お試しください。" },
   // 受取口座の登録 (#710)
   connectForbidden: { tone: "error", message: "受取口座の登録は、ホストのオーナーだけができます。" },
-  connectSeller: { tone: "error", message: "このホストの口座は、事務局が登録しています。" },
+  connectSeller: { tone: "error", message: "このホストの口座は、NIHOが登録しています。" },
   connectUnavailable: { tone: "error", message: "Stripe につながりませんでした。時間をおいて、もう一度お試しください。" },
-  connectReview: { tone: "error", message: "口座の作成の途中で止まっています。事務局にお問い合わせください。" },
+  connectReview: { tone: "error", message: "口座の作成の途中で止まっています。NIHOにお問い合わせください。" },
   connectNotStarted: { tone: "error", message: "受取口座の登録を、もう一度はじめからお試しください。" },
   // 自分の Stripe アカウント (#726)
   directRegistered: { tone: "success", message: "同意を記録しました。この口座で販売できます。" },
   directForbidden: { tone: "error", message: "自分の Stripe アカウントの登録は、ホストのオーナーだけができます。" },
   directSeller: { tone: "error", message: "このホストには、すでに販売者の登録があります。" },
   directUnavailable: { tone: "error", message: "Stripe につながりませんでした。時間をおいて、もう一度お試しください。" },
-  directReview: { tone: "error", message: "アカウントの作成の途中で止まっています。事務局にお問い合わせください。" },
+  directReview: { tone: "error", message: "アカウントの作成の途中で止まっています。NIHOにお問い合わせください。" },
   directNotStarted: { tone: "error", message: "登録を、もう一度はじめからお試しください。" },
   directNotReady: { tone: "error", message: "Stripe の準備が、まだ終わっていません。終わってから、もう一度お試しください。" },
   directDisclosure: { tone: "error", message: "先に、特定商取引法に基づく表記（販売者表示）を保存してください。" },

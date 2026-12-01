@@ -35,7 +35,7 @@ describe("受取口座 of a host registering its own account", () => {
 
   it("says a stopped account cannot be used and to ask the office, with no button", () => {
     const html = render("REJECTED");
-    expect(html).toContain("この口座は使えません。事務局にお問い合わせください");
+    expect(html).toContain("この口座は使えません。NIHOにお問い合わせください");
     expect(html).not.toContain("<button");
   });
 

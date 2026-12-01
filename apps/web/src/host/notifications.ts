@@ -127,8 +127,8 @@ export function notificationPanelView(settings: HostNotificationSettings | null,
   if (role !== "OWNER" || source === "forbidden") return { kind: "owner-only", text: NOTIFICATION_OWNER_ONLY_TEXT, preparing: source === "preparing" };
   if (source === "error") return { kind: "error", text: NOTIFICATION_LOAD_FAILED_TEXT, preparing: false };
   if (source === "expired") return { kind: "error", text: "ログインの有効期限が切れたため、通知設定を表示できません。", preparing: false };
-  if (source === "disabled") return { kind: "owner-only", text: "通知設定はこの環境ではまだ有効になっていません。", preparing: true };
-  if (source === "unavailable") return { kind: "error", text: "通知設定のデータベースを利用できません。", preparing: false };
+  if (source === "disabled") return { kind: "owner-only", text: "通知設定は準備中です。", preparing: true };
+  if (source === "unavailable") return { kind: "error", text: "通知設定をいま読み込めません。時間をおいて、ページを読み込み直してください。", preparing: false };
   if (!settings && source === "preview") return { kind: "owner-only", text: NOTIFICATION_OWNER_ONLY_TEXT, preparing: false };
   if (!settings) return { kind: "error", text: NOTIFICATION_LOAD_FAILED_TEXT, preparing: false };
   const addresses = settings.email.addresses.filter((address) => address.trim() !== "");

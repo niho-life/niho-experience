@@ -28,7 +28,7 @@ import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYP
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
-import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, hostSupportPath, withProvider } from "@/lib/host/routes";
 import { hostSettingsDefaultItem, hostSettingsFrameGroups, type HostSettingsFrameKey } from "@/lib/host/settings-frame";
 import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSectionOrNull } from "@/lib/host/settings-navigation";
 import type { HostSession } from "@/lib/host/session";
@@ -119,6 +119,9 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const connect = providerNotFound ? null : connectStep(query.connect);
   const payoutOutcome = providerNotFound ? null : payoutConsentOutcomeOrNull(query.payout);
   const section = connect || payoutOutcome ? "payout" : hostSettingsSectionOrNull(query.section);
+  // `?section=support` used to be a hop: one 「NIHOサポート設定を開く」 and nothing else. The screen is NIHOサポート itself, in the same two panes; the owner goes straight to
+  // it and another role (which has no such entry) to the overview, keeping the host (#868).
+  if (section === "support") redirect(provider.memberRole === "OWNER" ? hostSupportPath("EXPERIENCE_PROVIDER", provider.id) : withProvider(HOST_SETTINGS_PATH, provider.id));
   const missingNotice = providerNotFound ? <div className="mb-6"><HostNotice tone="warn">指定されたホストを開けませんでした。利用できる設定を表示しています。</HostNotice></div> : null;
   /** Each screen sits in the two panes (#844): the left list from `lg`, the way back below it. `back="link"`: the shell draws its own header above a settings screen. */
   const framed = (current: HostSettingsFrameKey | null, body: ReactNode, options: { heading?: "h1" | "p"; back?: "link" | false } = {}) => (
@@ -198,7 +201,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const showAccountSection = (part: HostSettingsSection) => section === "all" || section === part;
   const accountContent = <div className="grid gap-3.5">
     {showAccountSection("articles") && provider.memberRole === "OWNER" && (config.hostArticleLinksEnabled || config.nihoWriterEnabled) ? <HostArticleLinksPanel providerId={provider.id} standalone={section === "articles"} /> : null}
-    {showAccountSection("support") ? <HostSupportSettingsPanel providerId={provider.id} role={provider.memberRole} preview={isHostMock()} standalone={section === "support"} /> : null}
+    {showAccountSection("support") ? <HostSupportSettingsPanel providerId={provider.id} role={provider.memberRole} preview={isHostMock()} /> : null}
   </div>;
 
   return framed(FRAME_KEY[section] ?? null, (
