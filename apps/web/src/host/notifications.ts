@@ -41,6 +41,8 @@ export const NOTIFICATION_OWNER_ONLY_TEXT = "通知の設定はオーナーが�
 export const NOTIFICATION_ADDRESS_CHANGE_TEXT = "宛先の変更は準備中です";
 export const NOTIFICATION_LOAD_FAILED_TEXT = "通知の設定を読み込めませんでした。時間をおいて、ページを読み込み直してください。";
 export const NOTIFICATION_SAVE_FAILED_TEXT = "通知の設定を保存できませんでした。時間をおいて、もう一度お試しください。";
+/** A switch that could not be saved was put back as it was: which one, and why (#868). */
+export const notificationSwitchFailedText = (label: string, reason: string) => `「${label}」を変えられませんでした。元に戻しました。${reason}`;
 
 /** One row of 通知: the words, and whether it is on and may be changed. */
 export interface NotificationRow {
@@ -71,6 +73,18 @@ export function notificationRows(items: readonly HostNotificationItem[]): Notifi
 /** Turns one notification on or off; a locked one stays as it is. */
 export function toggleNotification(rows: readonly NotificationRow[], key: HostNotificationKey, enabled: boolean): NotificationRow[] {
   return rows.map((row) => (row.key === key && !row.locked ? { ...row, enabled } : row));
+}
+
+/**
+ * Rows as the server answered, with the switches the person has pressed since and not yet saved kept as pressed (#868): each switch saves at once,
+ * so another press can come while an earlier one is on its way, and the answer to the earlier one must not turn the later one back.
+ * Everything else is the server's (what another device changed shows as it is; a press never rolls back a notification it did not touch).
+ */
+export function notificationRowsWithPending(server: readonly NotificationRow[], pending: ReadonlyMap<HostNotificationKey, boolean>): NotificationRow[] {
+  return server.map((row) => {
+    const enabled = pending.get(row.key);
+    return enabled !== undefined && !row.locked ? { ...row, enabled } : row;
+  });
 }
 
 /** What 保存 sends: only the notifications the host may change, and only those that changed. */
