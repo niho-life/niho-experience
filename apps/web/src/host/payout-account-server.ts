@@ -80,8 +80,8 @@ async function withdrawalListings(hostAccountId: string, providerId: string): Pr
   try {
     const consents = payoutAccountConsents();
     if (!consents) return "unknown";
-    const listings = await consents.previewWithdrawal({ providerId, actorId: hostAccountId });
-    return { listings: listings.map((listing) => ({ id: listing.productId, title: listing.title })) };
+    const preview = await consents.previewWithdrawal({ providerId, actorId: hostAccountId });
+    return { total: preview.total, listings: preview.listings.map((listing) => ({ id: listing.productId, title: listing.title })) };
   } catch {
     return "unknown";
   }

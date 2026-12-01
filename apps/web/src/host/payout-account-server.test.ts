@@ -12,7 +12,7 @@ const state = vi.hoisted(() => ({
   disclosure: null as null | { method: string },
   readKind: "setup-required" as string,
   consentCurrent: false,
-  preview: vi.fn(async (): Promise<readonly { productId: string; title: string }[]> => []),
+  preview: vi.fn(async (): Promise<{ total: number; listings: readonly { productId: string; title: string }[] }> => ({ total: 0, listings: [] })),
   consents: true,
 }));
 vi.mock("server-only", () => ({}));
@@ -50,7 +50,7 @@ beforeEach(() => {
   state.config.hostConnectOnboardingEnabled = true;
   state.config.hostStandardOnboardingEnabled = false;
   state.own = null; state.expressRow = false; state.history = false; state.disclosure = null; state.readKind = "setup-required";
-  state.consentCurrent = false; state.consents = true; state.preview.mockReset().mockResolvedValue([]);
+  state.consentCurrent = false; state.consents = true; state.preview.mockReset().mockResolvedValue({ total: 0, listings: [] });
 });
 
 describe("loadExperiencePayout without a Direct charge seller", () => {
@@ -122,9 +122,10 @@ describe("the listings a withdrawal of the consent would stop (#868)", () => {
   };
   it("names them with a current consent, for the confirmation", async () => {
     asOwner();
-    state.preview.mockResolvedValue([{ productId: "tea-walk", title: "お茶の散歩" }, { productId: "supper", title: "夕食会" }]);
+    // The store counts every listing it stops and names the first few: the total is carried as it is, not as the number of names.
+    state.preview.mockResolvedValue({ total: 101, listings: [{ productId: "tea-walk", title: "お茶の散歩" }, { productId: "supper", title: "夕食会" }] });
     const load = await loadExperiencePayout(session, provider);
-    expect(load).toMatchObject({ status: "owner", withdrawal: { listings: [{ id: "tea-walk", title: "お茶の散歩" }, { id: "supper", title: "夕食会" }] } });
+    expect(load).toMatchObject({ status: "owner", withdrawal: { total: 101, listings: [{ id: "tea-walk", title: "お茶の散歩" }, { id: "supper", title: "夕食会" }] } });
     expect(state.preview).toHaveBeenCalledWith({ providerId: "provider-a", actorId: session.hostAccountId });
   });
 

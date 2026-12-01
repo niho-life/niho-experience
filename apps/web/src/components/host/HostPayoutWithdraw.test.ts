@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { HostPayoutWithdraw } from "./HostPayoutWithdraw";
 
 describe("「同意を取り消す」 (#868)", () => {
-  const html = renderToStaticMarkup(createElement(HostPayoutWithdraw, { providerId: "provider-a", accountLast4: "0001", withdrawal: { listings: [{ id: "tea", title: "お茶の散歩" }] } })).replace(/<!-- -->/g, "");
+  const html = renderToStaticMarkup(createElement(HostPayoutWithdraw, { providerId: "provider-a", accountLast4: "0001", withdrawal: { total: 1, listings: [{ id: "tea", title: "お茶の散歩" }] } })).replace(/<!-- -->/g, "");
 
   it("is a small word-link that sends nothing and opens no dialog until it is pressed", () => {
     expect(html).toContain('<button type="button"');

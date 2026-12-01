@@ -41,10 +41,11 @@ export type ExperiencePayoutLoad =
     /** The registered account is the host's OWN full-dashboard Stripe account (3c-1): 「Stripe で見る」 opens its dashboard. */
     readonly standard?: boolean;
     /**
-     * With a current consent: the listings its withdrawal would stop, by name (#868), so the confirmation can say what will happen.
-     * `unknown`: they could not be read; the confirmation then says that the listings sold in this account stop, without naming them.
+     * With a current consent: what its withdrawal would stop (#868), so the confirmation can say what will happen: how many in all (`total`, counted
+     * over every listing it stops) and the first few by name (`listings`, not all of them). `unknown`: it could not be read; the confirmation
+     * then says that the listings sold in this account stop, without a number.
      */
-    readonly withdrawal?: { readonly listings: readonly { readonly id: string; readonly title: string }[] } | "unknown";
+    readonly withdrawal?: { readonly total: number; readonly listings: readonly { readonly id: string; readonly title: string }[] } | "unknown";
   };
 
 /**
@@ -132,7 +133,8 @@ export function payoutWithdrawalConfirmation(withdrawal: NonNullable<Extract<Exp
   if (withdrawal === "unknown") {
     return { title, summary: "この口座で売っている公開中の体験が止まります（体験の数と名前は読み込めませんでした）。", names: [], more: 0, confirmLabel: "同意を取り消して体験を止める" };
   }
-  const count = withdrawal.listings.length;
+  // The number is the total the withdrawal stops, never the number of names that came with it.
+  const count = withdrawal.total;
   if (count === 0) {
     return { title, summary: "いま止まる体験はありません。同意を取り消すと、新しい公開と販売はできなくなります。", names: [], more: 0, confirmLabel: "同意を取り消す" };
   }
@@ -141,7 +143,7 @@ export function payoutWithdrawalConfirmation(withdrawal: NonNullable<Extract<Exp
     title,
     summary: `この口座で売っている公開中の体験 ${count} 件が止まります。`,
     names,
-    more: count - names.length,
+    more: Math.max(0, count - names.length),
     confirmLabel: `同意を取り消して ${count} 件を止める`,
   };
 }

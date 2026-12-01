@@ -407,18 +407,19 @@ describe("the OWNER's payout-account consent", { skip }, () => {
 
       // The OWNER is told before: the listings the withdrawal will stop, by name (the one stopped already is not among them) (#868).
       const preview = await consents.previewWithdrawal(owner);
-      assert.deepEqual(preview.map((listing) => listing.productId), ["synthetic-supper-a"]);
-      assert.equal(typeof preview[0]!.title, "string");
-      assert.notEqual(preview[0]!.title, "");
+      assert.equal(preview.total, 1);
+      assert.deepEqual(preview.listings.map((listing) => listing.productId), ["synthetic-supper-a"]);
+      assert.equal(typeof preview.listings[0]!.title, "string");
+      assert.notEqual(preview.listings[0]!.title, "");
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM experience_product_publication_states WHERE self_stopped_at IS NULL AND provider_id='provider-supper'")).rows[0]!.n, 1);
-      assert.deepEqual(await consents.revoke(owner, { nowUtc: at(2) }), { outcome: "REVOKED", stoppedPublications: preview.length });
+      assert.deepEqual(await consents.revoke(owner, { nowUtc: at(2) }), { outcome: "REVOKED", stoppedPublications: preview.total });
       const states = await pool.query("SELECT product_id,self_stopped_at IS NOT NULL AS stopped FROM experience_product_publication_states WHERE provider_id='provider-supper' ORDER BY product_id");
       assert.deepEqual(states.rows, [{ product_id: "synthetic-supper-a", stopped: true }, { product_id: "synthetic-supper-b", stopped: true }]);
       const snapshot = (await pool.query("SELECT payment_reuse_consent_accepted,payment_reuse_consent_version FROM provider_publication_readiness WHERE provider_id='provider-supper'")).rows[0]!;
       assert.deepEqual(snapshot, { payment_reuse_consent_accepted: false, payment_reuse_consent_version: null });
       assert.equal(await consents.current(owner), null);
       // Nothing to withdraw, nothing to stop.
-      assert.deepEqual(await consents.previewWithdrawal(owner), []);
+      assert.deepEqual(await consents.previewWithdrawal(owner), { total: 0, listings: [] });
       assert.deepEqual(await consents.revoke(owner, { nowUtc: at(3) }), { outcome: "NONE", stoppedPublications: 0 });
 
       // OWNER change: the consent of an OWNER who left no longer counts; the new OWNER consents again.
@@ -433,6 +434,29 @@ describe("the OWNER's payout-account consent", { skip }, () => {
       assert.equal(await activeConsents(pool, "provider-supper"), 1);
       const left = await pool.query("SELECT revoked_by_actor_id FROM provider_payout_account_consents WHERE consented_by_actor_id=$1 AND revoked_at IS NOT NULL ORDER BY consented_at DESC LIMIT 1", [owner.actorId]);
       assert.equal(left.rows[0]!.revoked_by_actor_id, successor.actorId);
+    });
+  });
+
+  it("counts every listing a withdrawal stops, however many are named, and what it stops is exactly that many (#868)", async () => {
+    await withDb(async (pool) => {
+      const { owner, consents } = await supper(pool);
+      await consents.record(owner, { stripeConnectAccountRef: ACCOUNT, consentVersion: VERSION, nowUtc: at(1) });
+      // 101 listings sell in this account (more than any page of names), one more is stopped already and does not count.
+      for (let index = 0; index < 101; index += 1) await listedProduct(pool, owner, `synthetic-supper-${String(index).padStart(3, "0")}`);
+      await listedProduct(pool, owner, "synthetic-supper-stopped");
+      await pool.query("UPDATE experience_product_publication_states SET self_stopped_at=clock_timestamp() WHERE product_id='synthetic-supper-stopped'");
+
+      const preview = await consents.previewWithdrawal(owner);
+      assert.equal(preview.total, 101);
+      assert.equal(preview.listings.length, 8);
+      assert.deepEqual(preview.listings.map((listing) => listing.productId), Array.from({ length: 8 }, (_, index) => `synthetic-supper-${String(index).padStart(3, "0")}`));
+      // Asking for more names does not change the total; asking for none still counts.
+      assert.equal((await consents.previewWithdrawal(owner, { names: 200 })).listings.length, 101);
+      assert.deepEqual(await consents.previewWithdrawal(owner, { names: 0 }), { total: 101, listings: [] });
+      await assert.rejects(() => consents.previewWithdrawal(owner, { names: -1 }), StoreValidationError);
+
+      // What the withdrawal then stops is exactly the total that was said.
+      assert.deepEqual(await consents.revoke(owner, { nowUtc: at(2) }), { outcome: "REVOKED", stoppedPublications: preview.total });
     });
   });
 

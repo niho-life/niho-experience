@@ -71,6 +71,15 @@ export interface PayoutWithdrawalListing {
   readonly title: string;
 }
 
+/** What a withdrawal would stop: how many in all, and the first few by name. `total` is every listing it stops, however many names are returned. */
+export interface PayoutWithdrawalPreview {
+  readonly total: number;
+  readonly listings: readonly PayoutWithdrawalListing[];
+}
+
+/** The names `previewWithdrawal` returns unless asked for more. */
+export const PAYOUT_WITHDRAWAL_PREVIEW_NAMES = 8;
+
 function consentFromRow(row: DbRow): PayoutAccountConsent {
   return {
     stripeConnectAccountRef: String(row.stripe_connect_account_ref),
@@ -255,25 +264,34 @@ export class ProviderPayoutAccountConsents {
   }
 
   /**
-   * The listings a withdrawal would stop now, by name (the OWNER's confirmation names them before the button does anything). Read only; the
-   * condition is the one `revoke` stops by. NONE of them when there is no active consent (nothing is stopped then).
+   * What a withdrawal would stop now (the OWNER's confirmation says it before the button does anything): the total, counted over every listing the
+   * withdrawal stops by the very condition `revoke` stops by, and the first `names` of them by name. Read only. Nothing (0) when there is no active consent.
    */
-  async previewWithdrawal(actor: HostActor): Promise<readonly PayoutWithdrawalListing[]> {
+  async previewWithdrawal(actor: HostActor, options: { readonly names?: number } = {}): Promise<PayoutWithdrawalPreview> {
     validActor(actor);
+    const names = options.names ?? PAYOUT_WITHDRAWAL_PREVIEW_NAMES;
+    if (!Number.isInteger(names) || names < 0 || names > 1000) throw new StoreValidationError("names must be an integer from 0 to 1000.");
     return withTransaction(this.#pool, async (client) => {
       await requireHostAccountOwner(client, actor);
       const active = await client.query("SELECT 1 FROM provider_payout_account_consents WHERE provider_id=$1 AND revoked_at IS NULL", [actor.providerId]);
-      if ((active.rowCount ?? 0) === 0) return [];
+      if ((active.rowCount ?? 0) === 0) return { total: 0, listings: [] };
+      const total = await client.query<DbRow>(
+        `SELECT count(*)::int AS total FROM experience_product_publication_states state WHERE ${STOPPED_BY_WITHDRAWAL_SQL}`,
+        [actor.providerId],
+      );
       const listings = await client.query<DbRow>(
         `SELECT state.product_id, product.public_title
            FROM experience_product_publication_states state
            JOIN experience_products product ON product.provider_id=state.provider_id AND product.id=state.product_id
           WHERE ${STOPPED_BY_WITHDRAWAL_SQL}
           ORDER BY product.public_title COLLATE "C", state.product_id COLLATE "C"
-          LIMIT 100`,
-        [actor.providerId],
+          LIMIT $2`,
+        [actor.providerId, names],
       );
-      return listings.rows.map((row) => ({ productId: String(row.product_id), title: String(row.public_title) }));
+      return {
+        total: Number(total.rows[0]?.total ?? 0),
+        listings: listings.rows.map((row) => ({ productId: String(row.product_id), title: String(row.public_title) })),
+      };
     });
   }
 

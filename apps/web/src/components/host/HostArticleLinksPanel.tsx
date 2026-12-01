@@ -1,10 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { HOST_LOGIN_PATH } from "@/lib/host/routes";
+import { HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
 import { FieldRow, FieldSection, INPUT } from "./fields";
 import { hostActionClass } from "./host-ui";
 import { DANGER_BUTTON } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
+import { HostContactLink } from "./HostContactLink";
 import { HostLoginLink } from "./HostAppWindow";
 import { HostNotice } from "./HostNotice";
 
@@ -21,10 +22,22 @@ export function articleLinkProblem(status: number): ArticleLinkProblem {
 }
 const PROBLEM_TEXT: Readonly<Record<ArticleLinkProblem, string>> = {
   "signed-out": "ログインの有効期限が切れました。NIHO アカウントでログインし直してください。",
-  forbidden: "このホストのオーナーとして、NIHO アカウントでログインし直してください。",
+  forbidden: "この操作は、このホストのオーナーの NIHO アカウントでだけできます。いまのアカウントがオーナーのものか、確かめてください。",
   "no-experience": "記事連携は、公開中の体験があるホストで使えます。体験を公開すると、ここで記事ライターを招待できます。",
   unavailable: "記事ライターとのつながりを読み込めませんでした。時間をおいて、もう一度読み込んでください。",
 };
+
+/**
+ * The way back in that fits the failure (#868). The sign-in page sends a person who is still signed in straight to `/host/home`, so a plain link to it
+ * fixes neither: a session that ended or is no longer usable (401) goes to NIHO with `reauth=1`; a sign-in that is not the owner's (403) is fixed by the
+ * owner's account, `switch=1` (NIHO's account choice), only where that choice is open. A host that has no NIHO account linked is not helped by signing in
+ * again (the link is made by an invitation), so the 403 also says where to ask. No return page is named: the allowed ones are not widened.
+ */
+export function articleLinkSignIn(problem: ArticleLinkProblem, accountSwitch: boolean): { readonly href: string; readonly label: string } | null {
+  if (problem === "signed-out") return { href: withQuery(HOST_LOGIN_PATH, { reauth: "1" }), label: "NIHO アカウントでログインし直す" };
+  if (problem === "forbidden" && accountSwitch) return { href: withQuery(HOST_LOGIN_PATH, { switch: "1" }), label: "別の NIHO アカウントでログインする" };
+  return null;
+}
 
 /** The sentence for an invitation that went out, naming who it went to; a withdrawal's, naming who it was with. */
 export const articleInvitedText = (email: string) => `${email} に招待を送りました。承諾されると、ここに「承諾済み」と出ます。`;
@@ -38,7 +51,8 @@ export function articleRevokeText(item: Pick<Link, "state" | "writerName">): { t
   };
 }
 
-export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
+/** `accountSwitch`: NIHO's account choice is open here (the same condition as アカウントの「別のアカウント」), so a 403 can lead to the owner's account. */
+export function HostArticleLinksPanel({ providerId, accountSwitch = false }: { providerId: string; accountSwitch?: boolean }) {
   const [items, setItems] = useState<Link[]>([]);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<ArticleLinkProblem | null>(null);
@@ -119,10 +133,12 @@ export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
     }
   }
   const shown = problem ?? (error === "invite" || error === "revoke" ? null : error);
+  const signIn = shown ? articleLinkSignIn(shown, accountSwitch) : null;
   const failure = shown
     ? <div className="my-3"><HostNotice tone={shown === "no-experience" ? "warn" : "stop"}>
       {PROBLEM_TEXT[shown]}
-      {shown === "signed-out" || shown === "forbidden" ? <HostLoginLink href={HOST_LOGIN_PATH} className={`${hostActionClass("link")} ml-2`}>NIHO アカウントでログインし直す</HostLoginLink> : null}
+      {signIn ? <HostLoginLink href={signIn.href} className={`${hostActionClass("link")} ml-2`}>{signIn.label}</HostLoginLink> : null}
+      {shown === "forbidden" ? <HostContactLink className={`${hostActionClass("link")} ml-2`}>直らないときは問い合わせる</HostContactLink> : null}
       {shown === "unavailable" ? <button type="button" onClick={() => void reload()} className={`${hostActionClass("link")} ml-2`}>もう一度読み込む</button> : null}
     </HostNotice></div>
     : null;
