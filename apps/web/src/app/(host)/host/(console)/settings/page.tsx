@@ -27,6 +27,7 @@ import { loadNotificationAddress } from "@/host/notification-address-server";
 import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYPES_LABEL } from "@/host/notifications";
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
+import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
 import { hostSettingsDefaultItem, hostSettingsFrameGroups, type HostSettingsFrameKey } from "@/lib/host/settings-frame";
 import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSectionOrNull } from "@/lib/host/settings-navigation";
@@ -77,7 +78,7 @@ async function OperatorSettings({ providerId, session }: { providerId: string; s
         </FieldRow>
       </FieldSection>
       <div className="mt-3.5">
-        <AccountPanel session={session} />
+        <AccountPanel account={await hostAccountDisplay(session)} />
       </div>
     </HostPageBody>
   );

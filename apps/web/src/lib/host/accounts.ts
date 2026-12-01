@@ -67,7 +67,8 @@ export async function readExperienceHostSession(token: string | undefined, store
     authenticatedAtUtc: session.authenticatedAtUtc,
     idleExpiresAtUtc: session.idleExpiresAtUtc,
     absoluteExpiresAtUtc: session.absoluteExpiresAtUtc,
-    displayName: session.profileName ?? "アカウント",
+    // "" when NIHO gave none: the screens write 「NIHO アカウント」 themselves (account-display.ts). Never a stand-in that reads as a name (#859).
+    displayName: session.profileName ?? "",
     iconUrl: session.profilePictureUrl ?? null,
   };
 }

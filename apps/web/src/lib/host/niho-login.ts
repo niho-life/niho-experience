@@ -200,8 +200,11 @@ async function withNihoIdentity<T>(code: string, login: HostLoginState, run: (ni
     return {
       ok: true,
       value: await run(identity.nihoUserId, authTimeMs, {
-        displayName: profileRequested ? displayName || null : null,
-        iconUrl: profileRequested ? iconUrl : null,
+        // The exchange hands the name and photo over whatever the entrance (nothing more is asked for the writer's one), so the
+        // host's session keeps them: leaving them out made a session that began at /write show no name afterwards (#859). A traveler's
+        // sign-in never uses them.
+        displayName: audience === "host" ? displayName || null : null,
+        iconUrl: audience === "host" ? iconUrl : null,
         notificationEmail: null,
       }),
     };
@@ -277,7 +280,7 @@ async function completeSignIn(request: NextRequest, login: HostLoginState, code:
         }
         catch { return { now, opened, registration, writerFailure: "writer-unavailable" as const }; }
         if (!authority.writer) return { now, opened, registration, writerFailure: "writer-revoked" as const };
-        opened = await identities.startWriterSessionForNihoIdentity({ nihoUserId, authenticatedAtUtc: signedInAt(authTimeMs, now), nowUtc: nowUtc(now) });
+        opened = await identities.startWriterSessionForNihoIdentity({ nihoUserId, authenticatedAtUtc: signedInAt(authTimeMs, now), nowUtc: nowUtc(now), profile: { displayName: profile.displayName, iconUrl: profile.iconUrl } });
       }
       return { now, opened, registration };
     } catch (error) {
@@ -301,7 +304,7 @@ async function completeSignIn(request: NextRequest, login: HostLoginState, code:
 async function startProductOperatorInvitationAcceptance(
   request: NextRequest,
   login: HostLoginState,
-  identity: { readonly nihoUserId: string; readonly authTimeMs: number },
+  identity: { readonly nihoUserId: string; readonly authTimeMs: number; readonly displayName?: string | null; readonly iconUrl?: string | null },
   now: number,
 ): Promise<NextResponse> {
   const invitation = decodeOperatorInvitationCookie(request.cookies.get(OPERATOR_INVITATION_COOKIE)?.value, now);
@@ -336,6 +339,9 @@ async function startProductOperatorInvitationAcceptance(
     invitationId: invitation.invitationId,
     nihoUserId: identity.nihoUserId,
     authenticatedAtUtc: signedInAt(identity.authTimeMs, now),
+    // The name and photo NIHO showed, held with the identity for the same few minutes so the session the acceptance opens has them (#859).
+    displayName: identity.displayName ?? null,
+    iconUrl: identity.iconUrl ?? null,
     expiresAt,
   }, now);
   return response;

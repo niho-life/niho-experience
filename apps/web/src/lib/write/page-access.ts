@@ -1,10 +1,11 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { hostReturnPathOrNull, withQuery } from "@/lib/host/routes";
 import { readHostSession } from "@/lib/host/server";
 import { loadWriteContext, type WriteContext } from "./server";
 
-type WritePageContext = WriteContext & { readonly account: { readonly displayName: string; readonly iconUrl: string | null } };
+type WritePageContext = WriteContext & { readonly account: { readonly displayName: string; readonly iconUrl: string | null; readonly fallbackIconUrl?: string | null } };
 export type WritePageAccess =
   | { readonly ok: true; readonly context: WritePageContext }
   | { readonly ok: false; readonly reason: "forbidden" | "preparing" | "unavailable" };
@@ -29,9 +30,14 @@ export async function loadWritePageAccess(returnPath: string): Promise<WritePage
   if (loaded.ok) {
     let session: Awaited<ReturnType<typeof readHostSession>> = null;
     try { session = await readHostSession(); } catch { /* current OWNER resolution above remains authoritative */ }
-    const account = session?.kind === "niho"
-      ? { displayName: session.displayName || "NIHO アカウント", iconUrl: session.iconUrl }
-      : { displayName: "NIHO アカウント", iconUrl: null };
+    // The same name and photo as the host console shows (#859), and by the same call: NIHO's at sign-in, else the person's own profile at their hosts in the
+    // order of the console's list (all of them, whatever the role: not the OWNER-only list the article operations are checked against), else the neutral
+    // 「NIHO アカウント」. What is allowed to write is still `loaded.value`'s; this only names the person.
+    let account: WritePageContext["account"] = { displayName: "", iconUrl: null };
+    if (session) {
+      try { account = await hostAccountDisplay(session); }
+      catch { account = { displayName: session.displayName, iconUrl: session.iconUrl }; }
+    }
     return { ok: true, context: { ...loaded.value, account } };
   }
   if (loaded.response.status === 401) redirect(withQuery("/host/auth/write-bridge", { returnTo: safeReturn }));

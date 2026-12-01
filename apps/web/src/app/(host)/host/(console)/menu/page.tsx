@@ -7,6 +7,8 @@ import { consoleButtonClass } from "@/components/host/host-ui";
 import { HostMenuReviewBadge } from "@/components/host/HostBadges";
 import { HostMenuProviderHeading } from "@/components/host/HostNav";
 import { hostPageContext } from "@/host/data";
+import { accountLabel } from "@/lib/host/account-display";
+import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { addHostState, providerRoleLabel } from "@/lib/host/providers";
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
@@ -31,7 +33,7 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
   const provider = operator ? null : context.provider;
   const providerId = operator?.id ?? provider?.id ?? null;
   const missing = calendar?.providerNotFound ?? context.providerNotFound;
-  const account = { displayName: session.displayName, iconUrl: session.iconUrl };
+  const account = await hostAccountDisplay(session);
   const owner = provider?.memberRole === "OWNER";
   const role = provider && !provider.singleMember ? providerRoleLabel(provider.memberRole) : null;
   const addHost = addHostState(providers, { enabled: config.hostSelfRegistrationEnabled && session.kind === "experience", limit: HOST_PROVIDER_OWNER_LIMIT });
@@ -77,8 +79,8 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
         <Link href={href(HOST_ACCOUNT_PATH)} className={MENU_ROW}>
           <AccountAvatar account={account} className="size-7 text-action-sm" />
           <span className="text-action min-w-0 ">
-            <span className="block">アカウント</span>
-            {account.displayName ? <span className="block truncate text-action-sm text-muted">{account.displayName}</span> : null}
+            <span className="block truncate">{accountLabel(account)}</span>
+            {account.displayName ? <span className="block text-action-sm text-muted">アカウント</span> : null}
           </span>
           <HostIcon name="chevronRight" outline />
         </Link>

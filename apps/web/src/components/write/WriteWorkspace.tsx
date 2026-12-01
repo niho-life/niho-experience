@@ -10,7 +10,7 @@ import type { WriteGuide, WriteProviderChoice, WriteWriterStatus } from "@/lib/w
 import { leavesThisTab } from "./write-navigation";
 
 export interface WriteChromeProps {
-  readonly account: { readonly displayName: string; readonly iconUrl: string | null };
+  readonly account: { readonly displayName: string; readonly iconUrl: string | null; readonly fallbackIconUrl?: string | null };
   readonly providers: readonly WriteProviderChoice[];
   readonly nihoAppUrl: string;
   readonly writerStatus?: WriteWriterStatus;

@@ -69,6 +69,9 @@ describe("host account NIHO identities", () => {
       assert.equal(firstSession?.email, null);
       assert.equal(await identities.readNihoUserId({ hostAccountId: firstSession!.hostAccountId }), NIHO_A);
       assert.deepEqual(await events(pool, firstSession!.hostAccountId), ["LINKED/WRITER"]);
+      // A writer's session opened without NIHO's profile has none (#859): the screens fall back to the person's own profile.
+      assert.equal(firstSession?.profileName, undefined);
+      assert.equal(firstSession?.profilePictureUrl, undefined);
       assert.equal((await pool.query("SELECT count(*)::int AS n FROM host_accounts WHERE email IS NULL")).rows[0]!.n, 1);
 
       const existing = await provision(accounts, "existing-writer@example.com");
@@ -85,6 +88,27 @@ describe("host account NIHO identities", () => {
         await identities.startWriterSessionForNihoIdentity({ nihoUserId: NIHO_B, authenticatedAtUtc: at(6 * MINUTE), nowUtc: at(7 * MINUTE) }),
         { kind: "account-suspended" },
       );
+    });
+  });
+
+  it("keeps NIHO's name and photo on the session a writer's sign-in opens, for a new account and a bound one (#859)", async () => {
+    await withIdentities(async ({ accounts, identities }) => {
+      const profile = { displayName: "Aki Mori", iconUrl: "https://images.example.test/writer.png" };
+      const first = await identities.startWriterSessionForNihoIdentity({ nihoUserId: NIHO_A, authenticatedAtUtc: at(0), nowUtc: at(MINUTE), profile });
+      assert.equal(first.kind, "ok");
+      if (first.kind !== "ok") return;
+      const read = await accounts.readSession({ sessionToken: first.sessionToken, nowUtc: at(2 * MINUTE) });
+      assert.equal(read?.profileName, "Aki Mori");
+      assert.equal(read?.profilePictureUrl, "https://images.example.test/writer.png");
+      // The bound account's next sign-in opens a session of its own, with the profile that sign-in brought.
+      const again = await identities.startWriterSessionForNihoIdentity({
+        nihoUserId: NIHO_A, authenticatedAtUtc: at(HOUR), nowUtc: at(HOUR), profile: { displayName: "Aki M.", iconUrl: null },
+      });
+      assert.equal(again.kind, "ok");
+      if (again.kind !== "ok") return;
+      const next = await accounts.readSession({ sessionToken: again.sessionToken, nowUtc: at(HOUR + MINUTE) });
+      assert.equal(next?.profileName, "Aki M.");
+      assert.equal(next?.profilePictureUrl, undefined);
     });
   });
 

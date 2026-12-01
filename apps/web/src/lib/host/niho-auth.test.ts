@@ -36,6 +36,20 @@ describe("code exchange", () => {
     expect(calls[0]!.init.redirect).toBe("manual");
   });
 
+  it("reads the photo of an uploaded image (the contract's UploadedImage, the thumb first) as well as a plain URL, and none otherwise (#859)", async () => {
+    const read = async (iconImage: unknown) => {
+      const result = await exchangeCode(deps(() => json(200, { ...ok, user: { displayName: "合成 ホスト", iconImage } })).deps, { code: "c", codeVerifier: "v" });
+      return result.ok ? result.value.iconUrl : "failed";
+    };
+    const image = { objectKey: "k", signedUrl: "https://images.example.test/full.png", expiresAt: "2099-01-01T00:00:00.000Z" };
+    expect(await read(image)).toBe("https://images.example.test/full.png");
+    expect(await read({ ...image, thumb: { signedUrl: "https://images.example.test/thumb.webp" } })).toBe("https://images.example.test/thumb.webp");
+    // A thumb that is no plain HTTPS URL gives way to the source.
+    expect(await read({ ...image, thumb: { signedUrl: "http://images.example.test/thumb.webp" } })).toBe("https://images.example.test/full.png");
+    expect(await read("https://images.example.test/a.jpg")).toBe("https://images.example.test/a.jpg");
+    for (const bad of [null, undefined, 7, [], {}, { signedUrl: 7 }, { signedUrl: "http://images.example.test/a.png" }, { signedUrl: "https://u:p@images.example.test/a.png" }, "not a url"]) expect(await read(bad), JSON.stringify(bad)).toBeNull();
+  });
+
   it("reads when the person signed in at NIHO (authTime) as a canonical UTC instant, and none for a missing or invalid one", async () => {
     const withTime = (authTime: unknown) => deps(() => json(200, { ...ok, authTime })).deps;
     const read = async (authTime: unknown) => {

@@ -9,6 +9,7 @@ import { HostPageBody } from "@/components/host/ui";
 import { config } from "@/lib/config";
 import { calendarConsoleChoices } from "@/lib/experience/calendar-actor";
 import { HOST_PROVIDER_OWNER_LIMIT, type ProductOperatorAssignment } from "@niho-experience/experience-store";
+import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { renderedHostAccessFingerprint } from "@/lib/host/access-fingerprint";
 import { addHostState } from "@/lib/host/providers";
 import { HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LAUNCH_PATH, HOST_LOGIN_PATH, HOST_LOGOUT_PATH } from "@/lib/host/routes";
@@ -67,7 +68,7 @@ export default async function HostConsoleLayout({ children }: { children: React.
     );
   }
 
-  const account = { displayName: session.displayName, iconUrl: session.iconUrl };
+  const account = await hostAccountDisplay(session);
   let assignments: readonly ProductOperatorAssignment[] = [];
   let assignmentsAvailable = true;
   if (load.status === "ok" && !isHostMock()) {

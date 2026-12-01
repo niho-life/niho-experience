@@ -1,7 +1,7 @@
 import type { NextResponse } from "next/server";
 import { config } from "@/lib/config";
 import { cookieSealer } from "./cookie-seal";
-import { cookieFits, hostCookieOptions } from "./session";
+import { cleanDisplayName, cleanIconUrl, cookieFits, hostCookieOptions } from "./session";
 
 export const OPERATOR_INVITATION_COOKIE = "__Secure-niho_operator_invitation";
 export const OPERATOR_INVITATION_COOKIE_PATH = "/host";
@@ -45,10 +45,13 @@ export interface OperatorInvitationIdentityCookie {
   readonly invitationId: string;
   readonly nihoUserId: string;
   readonly authenticatedAtUtc: string;
+  /** NIHO's name and photo for this sign-in (display only; null when NIHO gave none). Kept only until the acceptance opens the session. */
+  readonly displayName: string | null;
+  readonly iconUrl: string | null;
   readonly expiresAt: number;
 }
 
-interface IdentityWire { readonly v: 1; readonly i: string; readonly u: string; readonly a: string; readonly x: number }
+interface IdentityWire { readonly v: 1; readonly i: string; readonly u: string; readonly a: string; readonly x: number; readonly n?: string; readonly p?: string }
 
 export function decodeOperatorInvitationIdentityCookie(raw: string | null | undefined, now = Date.now()): OperatorInvitationIdentityCookie | null {
   const wire = identitySealer().open(raw) as Partial<IdentityWire> | null;
@@ -57,11 +60,25 @@ export function decodeOperatorInvitationIdentityCookie(raw: string | null | unde
     || typeof wire.a !== "string" || !Number.isFinite(Date.parse(wire.a)) || new Date(wire.a).toISOString() !== wire.a
     || typeof wire.x !== "number" || now >= wire.x) return null;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(wire.i)) return null;
-  return { invitationId: wire.i, nihoUserId: wire.u, authenticatedAtUtc: wire.a, expiresAt: wire.x };
+  return {
+    invitationId: wire.i,
+    nihoUserId: wire.u,
+    authenticatedAtUtc: wire.a,
+    displayName: cleanDisplayName(wire.n) || null,
+    iconUrl: cleanIconUrl(wire.p),
+    expiresAt: wire.x,
+  };
 }
 
 export function setOperatorInvitationIdentityCookie(response: NextResponse, value: OperatorInvitationIdentityCookie, now = Date.now()): void {
-  const sealed = identitySealer().seal({ v: 1, i: value.invitationId, u: value.nihoUserId, a: value.authenticatedAtUtc, x: value.expiresAt } satisfies IdentityWire);
+  const base = { v: 1, i: value.invitationId, u: value.nihoUserId, a: value.authenticatedAtUtc, x: value.expiresAt } as const;
+  const withProfile = identitySealer().seal({
+    ...base,
+    ...(value.displayName ? { n: value.displayName } : {}),
+    ...(value.iconUrl ? { p: value.iconUrl } : {}),
+  } satisfies IdentityWire);
+  // The name and photo are only for display: when they would not fit, the identity goes alone rather than failing the invitation.
+  const sealed = cookieFits(OPERATOR_INVITATION_IDENTITY_COOKIE, withProfile) ? withProfile : identitySealer().seal(base satisfies IdentityWire);
   if (!cookieFits(OPERATOR_INVITATION_IDENTITY_COOKIE, sealed)) throw new Error("Invitation identity cookie is too large");
   const maxAge = Math.max(0, Math.min(OPERATOR_INVITATION_MAX_AGE_SECONDS, Math.floor((value.expiresAt - now) / 1000)));
   response.cookies.set(OPERATOR_INVITATION_IDENTITY_COOKIE, sealed, hostCookieOptions(OPERATOR_INVITATION_COOKIE_PATH, maxAge));

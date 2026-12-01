@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CookieSealer } from "./cookie-seal";
 import {
+  cleanIconUrl,
   COOKIE_BYTES_LIMIT,
   decodeLoginState,
   decodeRegistration,
@@ -233,5 +234,25 @@ describe("the session union (NIHO login or Experience host account, ADR 0003)", 
     expect(recentlyAuthenticated(experience, NOW + 20 * MIN, 30)).toBe(true);
     expect(recentlyAuthenticated(experience, NOW + 21 * MIN, 30)).toBe(false);
     expect(recentlyAuthenticated({ ...experience, authenticatedAtUtc: "not a time" }, NOW, 30)).toBe(false);
+  });
+});
+
+describe("a photo URL that is too long is no photo, so a sign-in never fails on it (#859)", () => {
+  const url = (length: number) => { const base = "https://images.example.test/icon.webp?X-Goog-Signature="; return base + "a".repeat(length - base.length); };
+  it("keeps one that fits the stored column (1024) and drops what is longer", () => {
+    expect(cleanIconUrl(url(1024))).toBe(url(1024));
+    expect(cleanIconUrl(url(1025))).toBeNull();
+    expect(cleanIconUrl(url(2000))).toBeNull();
+  });
+
+  it("measures the form that is stored: one that grows past the limit when it is normalized is dropped too", () => {
+    // 1020 characters going in; each space becomes %20 coming out.
+    const grown = `https://images.example.test/icon.webp?a=${" ".repeat(300)}${"b".repeat(1020 - 41 - 300)}`;
+    expect(grown.length).toBeLessThanOrEqual(1024);
+    expect(cleanIconUrl(grown)).toBeNull();
+  });
+
+  it("still takes plain HTTPS only", () => {
+    for (const bad of ["http://images.example.test/a.png", "https://u:p@images.example.test/a.png", "javascript:alert(1)", 7, null]) expect(cleanIconUrl(bad), String(bad)).toBeNull();
   });
 });

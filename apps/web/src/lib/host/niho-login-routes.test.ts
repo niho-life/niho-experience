@@ -419,6 +419,48 @@ describe("the callback", () => {
     expect(state.accounts!.revokeSession).not.toHaveBeenCalled();
   });
 
+  it("keeps the name and photo of NIHO's exchange on the session whatever the entrance, and reads the photo of an uploaded image (#859)", async () => {
+    const uploaded = { objectKey: "profile/icon/u1/a.png", signedUrl: "https://images.example.test/full.png", expiresAt: "2099-01-01T00:00:00.000Z", thumb: { objectKey: "thumb/v1/w256/a.webp", signedUrl: "https://images.example.test/thumb.webp", expiresAt: "2099-01-01T00:00:00.000Z", width: 256, format: "webp" } };
+    handler = niho({ exchange: () => json(200, exchangeBody({ user: { displayName: "合成 ホスト", iconImage: uploaded } })) });
+    // The host entrance and the writer's return take the same exchange: neither loses what NIHO gave.
+    for (const query of ["", `?returnTo=${encodeURIComponent("/write")}`]) {
+      state.identities!.startSessionForNihoIdentity.mockClear();
+      await signIn(query);
+      expect(state.identities!.startSessionForNihoIdentity).toHaveBeenCalledWith(expect.objectContaining({ profile: { displayName: "合成 ホスト", iconUrl: "https://images.example.test/thumb.webp" } }));
+    }
+  });
+
+  it("signs in without a photo when the signed URL is longer than the stored column, and never carries it into an error or a log (#859)", async () => {
+    const long = `https://images.example.test/icon.webp?X-Goog-Signature=${"a".repeat(1500)}`;
+    handler = niho({ exchange: () => json(200, exchangeBody({ user: { displayName: "合成 ホスト", iconImage: { signedUrl: long, expiresAt: "2099-01-01T00:00:00.000Z" } } })) });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { response } = await signIn();
+    expect(response.headers.get("location")).toBe("/host/home");
+    expect(setCookies(response).get(ACCOUNT_SESSION_COOKIE)?.value).toBe(SESSION_TOKEN);
+    expect(state.identities!.startSessionForNihoIdentity).toHaveBeenCalledWith(expect.objectContaining({ profile: { displayName: "合成 ホスト", iconUrl: null } }));
+    expect([response.headers.get("location"), ...response.headers.getSetCookie(), ...log.mock.calls.flat().map(String)].join("\n")).not.toContain("X-Goog-Signature");
+    log.mockRestore();
+  });
+
+  it("does not put a value that is not plain HTTPS on the session as a photo", async () => {
+    for (const iconImage of [{ signedUrl: "http://images.example.test/a.png" }, { signedUrl: "https://user:pass@images.example.test/a.png" }, { objectKey: "no-url" }, "javascript:alert(1)", 42, []]) {
+      handler = niho({ exchange: () => json(200, exchangeBody({ user: { displayName: "合成 ホスト", iconImage } })) });
+      state.identities!.startSessionForNihoIdentity.mockClear();
+      await signIn();
+      expect(state.identities!.startSessionForNihoIdentity).toHaveBeenCalledWith(expect.objectContaining({ profile: { displayName: "合成 ホスト", iconUrl: null } }));
+    }
+  });
+
+  it("carries the name and photo of a product invitation's sign-in to the session its acceptance opens", async () => {
+    handler = niho({ exchange: () => json(200, exchangeBody({ user: { displayName: "合成 ホスト", iconImage: "https://images.example.test/op.png" } })) });
+    state.identities!.startSessionForNihoIdentity.mockResolvedValue({ kind: "not-linked" });
+    const operatorCookie = cookieSealer(state.config.hostSessionSecret, "product-operator-invitation")
+      .seal({ v: 1, i: INVITATION, t: "b".repeat(43), x: Date.now() + 10 * 60_000 });
+    const { response } = await signIn(`?invitationId=${INVITATION}`, `${OPERATOR_INVITATION_COOKIE}=${operatorCookie}`);
+    const pending = setCookies(response).get(OPERATOR_INVITATION_IDENTITY_COOKIE)!;
+    expect(decodeOperatorInvitationIdentityCookie(pending.value)).toMatchObject({ displayName: "合成 ホスト", iconUrl: "https://images.example.test/op.png" });
+  });
+
   it("keeps a fresh NIHO identity pending until the product invitation is explicitly accepted", async () => {
     state.identities!.startSessionForNihoIdentity.mockResolvedValue({ kind: "not-linked" });
     const operatorToken = "b".repeat(43);
@@ -452,6 +494,8 @@ describe("the callback", () => {
     let result = await signIn(`?returnTo=${encodeURIComponent("/write")}`);
     expect(result.response.headers.get("location")).toBe("/write");
     expect(state.identities!.startWriterSessionForNihoIdentity).toHaveBeenCalledWith(expect.objectContaining({ nihoUserId: NIHO_USER }));
+    // What NIHO's exchange handed over is kept on the writer's session too, so /host later shows the same name (#859).
+    expect(state.identities!.startWriterSessionForNihoIdentity).toHaveBeenCalledWith(expect.objectContaining({ profile: { displayName: "合成 ホスト", iconUrl: null } }));
     expect(calls.some((call) => call.url.pathname === "/api/internal/editor-article-authority/check")).toBe(true);
     // A writer's browser is marked like a host's (#632): once bound, its later sign-ins open like any host account's.
     expect(setCookies(result.response).get(RETURNING_HOST_COOKIE)?.value).toBe("1");

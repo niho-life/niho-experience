@@ -63,8 +63,13 @@ describe("PostgreSQL product operators", { skip: databaseUrl === undefined }, ()
       assert.equal(pendingDetails.state, "PENDING");
       const provisioned = await operators.acceptForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, {
         nihoUserId: freshNihoUserId, authenticatedAtUtc, nowUtc: authenticatedAtUtc,
+        profile: { displayName: "Synthetic Operator", iconUrl: "https://images.example.test/operator.png" },
       });
       assert.equal(provisioned.grant.active, true);
+      // The name and photo NIHO showed at this sign-in are on the session the acceptance opened, for display only (#859).
+      assert.deepEqual((await pool.query("SELECT profile_name, profile_picture_url FROM host_sessions WHERE session_ref=$1::uuid", [provisioned.session.sessionRef])).rows, [
+        { profile_name: "Synthetic Operator", profile_picture_url: "https://images.example.test/operator.png" },
+      ]);
       assert.match(provisioned.session.hostAccountId, /^hst_[0-9a-f]{32}$/);
       assert.equal(provisioned.session.hostAccountId, provisioned.grant.operatorIdentityId);
       assert.equal((await operators.inspectForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, freshNihoUserId)).state, "ACCEPTED");
