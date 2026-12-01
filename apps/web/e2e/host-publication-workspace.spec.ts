@@ -1061,9 +1061,10 @@ test("体験を作成 opens a dialog on the list and sends the name, price and a
   await expect(page.getByText("あとで行うこと")).toBeVisible();
   await page.getByRole("button", { name: "体験のページを作る", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "体験を作成" });
+  // 掲載言語の初めは、日本語と英語（決定 G、#891）。
   await expect(dialog.getByRole("checkbox", { name: "英語" })).toBeChecked();
-  await expect(dialog.getByRole("checkbox", { name: "日本語" })).not.toBeChecked();
-  await dialog.getByRole("checkbox", { name: "日本語" }).check();
+  await expect(dialog.getByRole("checkbox", { name: "日本語" })).toBeChecked();
+  await expect(dialog.getByText("日本語で書けば、英語に翻訳できます。")).toBeVisible();
   await dialog.getByRole("checkbox", { name: "英語" }).uncheck();
   await dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true }).fill("Cook and Share a Community Dinner with Kamakura Locals");
   await dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true }).fill("3500");
@@ -1083,17 +1084,17 @@ test("the create dialog tries a conflicting address once more with four digits",
   await mountHostList(page, "create", [{ status: 409, body: { error: { code: "VERSION_CONFLICT" } } }], sent);
   const dialog = page.getByRole("dialog", { name: "体験を作成" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("textbox", { name: "体験名（英語）", exact: true }).fill("Tea ceremony");
+  await dialog.getByRole("textbox", { name: /^体験名/ }).fill("Tea ceremony");
   await dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true }).fill("0");
   await dialog.getByRole("button", { name: "作成" }).click();
   await expect.poll(() => sent.length).toBe(2);
   expect(sent[0]!.slug).toBe("tea-ceremony");
   expect(sent[1]!.slug).toMatch(/^tea-ceremony-\d{4}$/);
-  // Only English is checked by default: an English-only draft with no ja.
-  const content = sent[1]!.content as { japaneseOnly?: boolean; englishOnly?: boolean; ja?: unknown };
+  // 日本語と英語が初めから選ばれている（#891）：日本語の題も入る。どちらか片方だけの印は付かない。
+  const content = sent[1]!.content as { japaneseOnly?: boolean; englishOnly?: boolean; ja?: { title?: string } };
   expect(content.japaneseOnly).toBeUndefined();
-  expect(content.englishOnly).toBe(true);
-  expect(content.ja).toBeUndefined();
+  expect(content.englishOnly).toBeUndefined();
+  expect(content.ja?.title).toBe("Tea ceremony");
 });
 
 test("full-width digits are taken as digits, and a number that is not taken says why under its field (#867)", async ({ page }) => {
@@ -1140,10 +1141,12 @@ test("the create dialog names the language of the name, and says what is missing
   const sent: Array<Record<string, unknown>> = [];
   await mountHostList(page, "create", [], sent);
   const dialog = page.getByRole("dialog", { name: "体験を作成" });
-  await expect(dialog.getByRole("textbox", { name: "体験名（英語）", exact: true })).toBeVisible();
-  await dialog.getByRole("checkbox", { name: "日本語" }).check();
+  // 初めは両方：「体験名」に、同じ名前が入ることを添える。
   await expect(dialog.getByRole("textbox", { name: /^体験名/ })).toBeVisible();
   await expect(dialog.getByText("英語と日本語に、同じ名前が入ります。あとで別々に書けます")).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "日本語" }).uncheck();
+  await expect(dialog.getByRole("textbox", { name: "体験名（英語）", exact: true })).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "日本語" }).check();
   await dialog.getByRole("checkbox", { name: "英語" }).uncheck();
   await expect(dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true })).toBeVisible();
 
@@ -1421,5 +1424,41 @@ test("coming back from that sign-in says once that nothing was recorded and to p
   await mountHost(page, baseProduct({ salesPlan: null, nihoSupportSales: { agreementVersion: "niho-support-v1", sellerName: "NIHO Travel", choosable: true, onPlan: false } }), [], [], { url: "/?edit=sales" });
   await expect(page.getByText("ログインし直しました。まだ同意は記録されていません。もう一度押してください。")).toBeVisible();
   expect(await page.evaluate(() => sessionStorage.getItem("host-sales-reauth:synthetic-product"))).toBeNull();
+});
+
+const SALE_TERMS = { offerPrices: null, childPricing: null, minimumParticipants: 1, minimumChargeableParticipants: 1, maxPartySize: 8, minimumAttendance: null, cancellationPolicy: "FREE_UNTIL_24H", cancellationWindowMinutesBeforeStart: null, cancellationRefundBasisPoints: 10000, bookingQuestions: [], conditionsVersion: "v1", version: 1, updatedAtUtc: "2026-12-01T00:00:00Z" };
+const NIHO_PLAN = { current: { revision: 1, plan: "NIHO_SUPPORT_15", feeBasisPoints: 1500, agreementVersion: "niho-support-v1", chargeMode: "PLATFORM", sellerParty: "NIHO", acceptanceMode: "INSTANT" }, phase: "ACTIVE", pending: null, transitionCommandId: null, version: 1 };
+
+test("「同意して始める」 shows what is agreed to before the button: the plan, the rate, the cancellation rule, and the terms link (#891)", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: false, saleTerms: SALE_TERMS, salesPlan: NIHO_PLAN, offers: [{ id: "o1", localStartTime: "18:00", durationMinutes: 120, capacity: 8, recurrence: { kind: "WEEKENDS" } }], publicationBlockers: [], pageBlockers: [], bookingBlockers: [] }));
+  await page.getByRole("button", { name: "予約の受付を始める", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "予約の受付を始めますか？" });
+  const summary = dialog.locator("[data-consent-summary]");
+  await expect(summary).toContainText("売り方：NIHOサポート 15%");
+  await expect(summary).toContainText("料率：15%（決済手数料こみ）");
+  await expect(summary).toContainText("取消条件：開始24時間前までキャンセル無料");
+  await expect(summary.getByRole("link", { name: "販売条件を読む" })).toHaveAttribute("href", "/host/terms/sales/niho-support");
+  await expect(dialog.getByRole("button", { name: "同意して始める" })).toBeVisible();
+});
+
+test("a custom cancellation rule shows, beside the fields, the words the traveler will read, in Japanese and English (#891)", async ({ page }) => {
+  await mountHost(page, baseProduct());
+  const cancel = await openEditor(page, "取消条件");
+  await cancel.getByRole("radio", { name: "期限と返金割合を決める" }).check();
+  const example = cancel.locator("[data-cancellation-example]");
+  await expect(example).toContainText("期限と返金割合を入れると");
+  await cancel.getByRole("textbox", { name: "無料で取り消せる期限の数" }).fill("２");
+  await cancel.getByRole("combobox", { name: "無料で取り消せる期限の単位" }).selectOption("DAYS");
+  await cancel.getByLabel("期限内の返金割合").fill("50");
+  await expect(example).toContainText("日本語のページ：2880分前までの取消で50％返金");
+  await expect(example).toContainText("英語のページ：50% refund for cancellations up to 2880 minutes before start");
+});
+
+test("the wording about input that waits for the first sale terms says it stays only until the tab is closed (#891)", async ({ page }) => {
+  await mountHost(page, baseProduct({ publicationBlockers: ["CANCELLATION_TERMS_REQUIRED"] }));
+  const party = await openEditor(page, "人数");
+  await party.getByRole("textbox", { name: "1組の人数（下限）" }).fill("2");
+  await expect(party.getByText("このタブを閉じるまで残ります（閉じると消えます）")).toBeVisible();
+  await expect(party).not.toContainText("このブラウザーに残ります");
 });
 

@@ -21,7 +21,7 @@ export interface SaveEffectInput {
   readonly bookingOpen: boolean;
   /** 保存済みの内容に、新しい公開版を作れない理由が残っている（予約の受付中は page と booking の両方、それ以外は page だけ）。 */
   readonly blocked: boolean;
-  /** 販売条件が一度でも保存されている。最初は人数と取消条件がそろうまで、このブラウザーに残る。 */
+  /** 販売条件が一度でも保存されている。最初は人数と取消条件がそろうまで、このタブを閉じるまで残る（sessionStorage。閉じると消える）。 */
   readonly saleTermsSaved: boolean;
   /** 写真を追加済みで、公開ページへはまだ出していない（公開中のとき）。 */
   readonly photosAddedUnpublished?: boolean;
@@ -70,7 +70,7 @@ export function saveEffectLine(input: SaveEffectInput): string {
       return live ? "保存すると、公開中のページのメンバーがすぐ変わります" : "保存すると記録されます。ページを公開すると、体験ページに出ます";
     case "party":
     case "cancellation":
-      if (!input.saleTermsSaved) return "人数と取消条件がそろうと保存されます。それまでは、このブラウザーに残ります";
+      if (!input.saleTermsSaved) return "人数と取消条件がそろうと保存されます。それまでは、このタブを閉じるまで残ります（閉じると消えます）";
       if (live && bookingOpen) return blocked ? "保存すると記録されます。公開条件がそろうまで、予約の条件は今のままです" : "保存すると、次の予約から新しい条件になります。予約済みの分は変わりません";
       return "保存すると記録されます。予約の受付を始めたときから使われます";
     case "price":

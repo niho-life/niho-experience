@@ -12,6 +12,7 @@ import { HostIcon } from "./HostIcon";
 import { HostAgentSalesSection } from "./HostAgentSalesSection";
 import { HostIndependentSalesSection, independentSalesAction } from "./HostIndependentSalesSection";
 import { HostSalesPlanChooser, salesPlanChooserShown } from "./HostSalesPlanChooser";
+import { consentSummary } from "./publication-consent-summary";
 import { localReauthHref, markReauth, REAUTH_AFTER, REAUTH_BEFORE, takeReauthMark } from "./host-reauth";
 import { HostNihoSupportSalesSection, isNihoSupportPlan } from "./HostNihoSupportSalesSection";
 import { salesPlanConfirmCopy, salesPlanNeedsConfirm, type SalesPlanChange, type SalesPlanChoice } from "./publication-sales-confirm";
@@ -26,6 +27,7 @@ import {
   asPublicationPrice,
   normalizeNumberText,
   numberFieldProblem,
+  travelerCancellationText,
   publicationTermsForm,
   publicationTermsPayload,
   withBlankOfferPricesFilled,
@@ -170,7 +172,8 @@ export function HostPublicationWorkspace({
   const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
   const [photoDialog, setPhotoDialog] = useState<null | "gallery">(null);
   const [createOpen, setCreateOpen] = useState(create && !adminDraft);
-  const [createListing, setCreateListing] = useState<PublicationListing>({ en: true, ja: false });
+  // 掲載言語の初めは、日本語と英語（決定 G、#891）。日本語で書けば、英語には翻訳できる。
+  const [createListing, setCreateListing] = useState<PublicationListing>({ en: true, ja: true });
   const [listingNotice, setListingNotice] = useState("");
   const [createTitle, setCreateTitle] = useState("");
   const [createPrice, setCreatePrice] = useState("");
@@ -636,13 +639,13 @@ export function HostPublicationWorkspace({
       || (item === "photos" && product.status === "PUBLISHED" && (mediaDirty || mediaNeedsPublication));
     if (saveDraft && amount === null) { setError("料金は無料なら0円、有料なら50円以上の整数で入力してください。"); return null; }
     const faqProblem = saveDraft ? publicationContentFaqProblem(content) : null;
-    if (faqProblem) { setError(`${faqProblem}入力はこのブラウザーに保持しています。`); return null; }
+    if (faqProblem) { setError(`${faqProblem}入力は、このタブを閉じるまで残しています。`); return null; }
     // The first sale terms PUT needs both the party and cancellation fields. Store each accepted input
     // locally until the whole required payload can be sent, without setting a policy the host has not chosen.
     const stageInitialTerms = initial && termsDirty && !saleTerms && (!terms.minimumParticipants || !terms.minimumChargeableParticipants || !terms.maxPartySize || !terms.cancellationPolicy);
     if (!saveDraft && !mediaDirty && !termsDirty && !classificationDirty && !memberSelectionDirty) return product;
     if (!stageInitialTerms && termsDirty && !saleTerms && !saveDraft && !mediaDirty && !classificationDirty && !memberSelectionDirty) {
-      setError("料金・取消条件はまだ保存できません。人数と、確定した取消期限・返金割合を入力してください。入力はこのブラウザーに保持しています。");
+      setError("料金・取消条件はまだ保存できません。人数と、確定した取消期限・返金割合を入力してください。入力は、このタブを閉じるまで残しています。");
       return null;
     }
     if (adminDraft) {
@@ -774,7 +777,7 @@ export function HostPublicationWorkspace({
       if (classificationFailed) setError("分類を保存できませんでした。ほかの変更は保存しています。時間をおいて、もう一度保存してください。");
       else if (memberSelectionFailed) setError("体験に出すメンバー以外の変更は保存しました。メンバーの選択は保持しています。内容を確かめて、もう一度保存してください。");
       else if (stageInitialTerms) {
-        setNotice("このブラウザーに入力を保存しました。人数と取消条件がそろうと、販売条件を保存できます。");
+        setNotice("入力を、このタブを閉じるまで残しています。人数と取消条件がそろうと、販売条件を保存できます。");
         setNextItemNotice(!terms.minimumParticipants || !terms.minimumChargeableParticipants || !terms.maxPartySize ? "party" : "cancellation");
       }
       else if (termsDirty && !saleTerms) {
@@ -1348,6 +1351,7 @@ export function HostPublicationWorkspace({
       <EditorCheckList legend="掲載言語" info="英語ページは海外からの旅行者向け、日本語ページは日本語で探す人向けです。両方作ることも、片方だけにすることもできます。選んだ言語の原稿が必要です。掲載をやめた言語のページは、次の公開から表示されなくなります。"
         onChange={(key, checked) => { const next = { ...createListing, [key]: checked }; if (!next.en && !next.ja) { setListingNotice("掲載言語は1つ以上必要です"); return; } setListingNotice(""); setCreateListing(next); }}
         options={[{ key: "en", label: "英語", checked: createListing.en }, { key: "ja", label: "日本語", checked: createListing.ja }]} />
+      {createListing.en && createListing.ja ? <p className="text-meta text-muted">日本語で書けば、英語に翻訳できます。翻訳は、あなたが確かめてから保存します。</p> : null}
       {listingNotice ? <p role="status" className="text-body  text-warn">{listingNotice}</p> : null}
       <EditorField label={createName.label} small={createName.hint} value={createTitle} onChange={setCreateTitle} autoFocus />
       <EditorField label="大人1人の料金（税込・円）" value={createPrice} onChange={setCreatePrice} inputMode="numeric" problem={numberFieldProblem("price", createPrice)} info="無料の体験は0円にします。有料は50円以上にしてください。" />
@@ -1702,6 +1706,15 @@ export function HostPublicationWorkspace({
             {windowProblem ? <FieldProblem id="host-editor-cancel-window-problem">{windowProblem}</FieldProblem> : null}
           </div>
           <EditorUnitField label="期限内の返金割合" suffix="%" inputMode="decimal" placeholder="100" value={terms.cancellationRefundPercent} problem={numberFieldProblem("percent", terms.cancellationRefundPercent)} onChange={(next) => setTermsField("cancellationRefundPercent", next)} />
+          {(() => {
+            // 旅行者にどう見えるか（公開ページ・予約フォームと同じ言葉。#891）。
+            const ja = travelerCancellationText(terms, "ja");
+            const en = travelerCancellationText(terms, "en");
+            return <div className="mt-4 space-y-1 rounded-2xl bg-sand p-4 text-body" data-cancellation-example>
+              <p className="text-meta text-muted">旅行者には、こう見えます</p>
+              {ja && en ? <><p>日本語のページ：{ja}</p><p lang="en">英語のページ：{en}</p></> : <p className="text-muted">期限と返金割合を入れると、旅行者に見える文がここに出ます。</p>}
+            </div>;
+          })()}
         </div> : null}
         {owner ? <HostGuestChangeSetting endpoint={api(`${apiBase}/${encodeURIComponent(product.id)}/guest-change-settings`)} /> : null}
     </>;
@@ -2018,7 +2031,16 @@ export function HostPublicationWorkspace({
         </div>
       </EditorDialog>
 
-      {stateConfirm && stateConfirm !== "publish" ? <HostConfirmDialog title={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).title} description={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).description} focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>{publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).confirm}</button>} onConfirm={() => { const action = stateConfirm; void runStateChange(action); }} onClose={() => setStateConfirm(null)} /> : null}
+      {stateConfirm && stateConfirm !== "publish" ? <HostConfirmDialog title={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).title} description={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).description} focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>{publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).confirm}</button>} onConfirm={() => { const action = stateConfirm; void runStateChange(action); }} onClose={() => setStateConfirm(null)}>
+        {/* 同意を求める操作（受付を始める・受付中の変更の公開）は、何に同意するかを、押す前に見せる（#891）。 */}
+        {stateConfirm === "open-booking" || (stateConfirm === "publish-page" && bookingIsOpen) ? (() => {
+          const summary = consentSummary({ plan: product.salesPlan ? { plan: product.salesPlan.current.plan, feeBasisPoints: product.salesPlan.current.feeBasisPoints } : null, terms: scheduledTerms });
+          return <div className="mt-3 space-y-2" data-consent-summary>
+            {summary.lines.length ? <ul className="list-disc space-y-1 pl-5 text-body">{summary.lines.map((line) => <li key={line}>{line}</li>)}</ul> : null}
+            <p className="text-body"><a className="underline" href={summary.termsHref} target="_blank" rel="noreferrer">販売条件を読む</a></p>
+          </div>;
+        })() : null}
+      </HostConfirmDialog> : null}
       {reauthHref ? <HostConfirmDialog title="もう一度ログインします" description={REAUTH_BEFORE} focusRef={stateConfirmStay} stayRef={stateConfirmStay}
         confirm={<button type="submit" className={consoleButtonClass("primary")}>ログインへ進む</button>}
         onConfirm={() => window.location.assign(reauthHref)} onClose={() => setReauthHref(null)} /> : null}

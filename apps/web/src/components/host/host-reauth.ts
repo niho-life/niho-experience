@@ -11,7 +11,6 @@ export const REAUTH_AFTER = "ログインし直しました。まだ同意は記
 export function localReauthHref(value: unknown): string | null {
   if (typeof value !== "string" || value.length === 0 || value.length > 2048) return null;
   if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return null;
-  // eslint-disable-next-line no-control-regex -- 制御文字を断る
   if (/[\u0000- \u007f]/.test(value)) return null;
   try {
     const url = new URL(value, "https://reauth.invalid");
