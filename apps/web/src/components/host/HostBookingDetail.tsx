@@ -32,7 +32,7 @@ import { hostActionClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
 import { HostBookingSupportPanel } from "./HostBookingSupportPanel";
 import { HostTranslatePanel } from "./HostTranslatePanel";
-import { InitialAvatar, StatusPill } from "./ui";
+import { StatusPill } from "./ui";
 import { FeeSummaryPanel } from "@/components/FeeSummaryPanel";
 import { BookingChange } from "@/components/BookingChange";
 
@@ -179,10 +179,7 @@ function ConversationSection({ conversation, leaf }: { conversation: BookingConv
     <section aria-labelledby={id} className="mt-6">
       <h3 id={id} className="text-heading sr-only">メッセージ</h3>
       {conversation.lastUnknown ? (
-        <>
-          <Link href={conversation.href} className={`${link} w-full`}>メッセージを開く</Link>
-          <p className="text-meta mt-2 text-muted">予約者とのやりとりは、メッセージで読み書きできます。</p>
-        </>
+        <Link href={conversation.href} className={`${link} w-full`}>メッセージを開く</Link>
       ) : (
         <>
           {last ? (
@@ -321,16 +318,11 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
   const requestRows = bookingRequestRows(booking, experienceTitle).filter((row) => row.label !== "申込メモ" && row.label !== "回答");
 
   return (
-    <section aria-labelledby={headingId}>
-      <div className="flex items-center gap-5">
-        <InitialAvatar name={booking.guest} className="size-16 text-section" />
-        <div className="min-w-0 flex-1">
-          <h2 id={headingId} tabIndex={-1} className="text-section font-sans [overflow-wrap:anywhere] focus:outline-none">
-            {booking.guest}
-          </h2>
-          <p className="text-meta mt-1 text-muted">{bookingWhen(booking)}</p>
-          <div className="mt-2"><StatusPill status={bookingStatusLabel(booking, today)} /></div>
-        </div>
+    // The guest's name is the panel's title (the column's and the sheet's); this section carries it as its own name, and takes focus after an action.
+    <section aria-label={booking.guest} id={headingId} tabIndex={-1} className="focus:outline-none">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <StatusPill status={bookingStatusLabel(booking, today)} />
+        <p className="text-meta min-w-0 text-muted [overflow-wrap:anywhere]">{bookingWhen(booking)}</p>
       </div>
       <p role="status" className={notice ? "text-body mt-5 flex items-start gap-2 rounded-2xl bg-leaf-pale px-4 py-3 text-moss" : "sr-only"}>
         {notice ? (

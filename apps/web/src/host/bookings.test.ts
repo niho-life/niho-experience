@@ -61,7 +61,7 @@ describe("the bookings list", () => {
 
   it("has no 承認待ち view: an old ?filter=pending link is これから, where the requests come first (#838)", () => {
     expect(BOOKING_FILTERS.map((filter) => filter.label)).toEqual(["これから", "過去", "取消済み"]);
-    expect(shape(list("pending"))).toEqual(shape(list("upcoming")));
+    expect(bookingFilterOf("pending")).toBe("upcoming");
     // The requests waiting for an answer are still among the upcoming bookings, with the seats they keep.
     expect(list("upcoming").flatMap((group) => group.bookings).filter((booking) => booking.status === "pending").map((booking) => booking.guest)).toEqual(["Lucas & Mia Chen", "Ana Souza"]);
   });

@@ -1,7 +1,6 @@
 import type { MetadataRoute } from "next";
-import type { BookingFilter } from "@/host/bookings";
 import { HOST_SHARE_FIELD, HOST_SHARE_PHOTO_TYPES } from "./display";
-import { HOST_APP_SCOPE, HOST_BOOKINGS_PATH, HOST_CALENDAR_PATH, HOST_LAUNCH_PATH, HOST_MESSAGES_PATH, HOST_SHARE_TARGET_PATH, withQuery } from "./routes";
+import { HOST_APP_SCOPE, HOST_BOOKINGS_PATH, HOST_CALENDAR_PATH, HOST_LAUNCH_PATH, HOST_MESSAGES_PATH, HOST_SHARE_TARGET_PATH } from "./routes";
 
 /**
  * The console as an installable app (#177, docs/host-pwa.md). Named apart from NIHO's own
@@ -17,8 +16,6 @@ export const HOST_APP_ICONS = {
   maskable512: "/host-app/icon-maskable-512.png",
   apple: "/host-app/apple-touch-icon.png",
 } as const;
-
-const PENDING: BookingFilter = "pending";
 
 /**
  * The Web Share Target a photo is posted to (#177 P3): Android's share sheet lists the installed app for images. Next's
@@ -53,7 +50,8 @@ export function hostWebManifest(): HostWebManifest {
       { src: HOST_APP_ICONS.maskable512, sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     shortcuts: [
-      { name: "承認待ち", url: withQuery(HOST_BOOKINGS_PATH, { filter: PENDING }) },
+      // 承認待ち is 要対応, the top of 予約's これから (#838): there is no filter of its own to open.
+      { name: "承認待ち", url: HOST_BOOKINGS_PATH },
       // 予約's default list (これから) starts with today's sessions; ホーム's 今日の開催 is not there on a day without any.
       { name: "今日の回", url: HOST_BOOKINGS_PATH },
       { name: "メッセージ", url: HOST_MESSAGES_PATH },

@@ -31,7 +31,7 @@ describe("the app's manifest (#177)", () => {
     });
     expect(manifest.icons?.map((icon) => `${icon.sizes} ${icon.purpose}`)).toEqual(["192x192 any", "512x512 any", "512x512 maskable"]);
     expect(manifest.shortcuts?.map((shortcut) => [shortcut.name, shortcut.url])).toEqual([
-      ["承認待ち", "/host/bookings?filter=pending"],
+      ["承認待ち", "/host/bookings"],
       ["今日の回", "/host/bookings"],
       ["メッセージ", "/host/messages"],
       ["カレンダー", "/host/calendar"],
