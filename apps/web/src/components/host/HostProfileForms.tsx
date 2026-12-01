@@ -7,7 +7,7 @@ import { HostContactLink } from "./HostContactLink";
 import { HostProfileDialog, PROFILE_BUTTON } from "./HostProfileDialog";
 import type { SaveResult } from "./host-profile-api";
 import type { Translation } from "./host-profile-api";
-import { needsEnglish, normalizeProfileText, publicNameIssue, remainingLabel, reservedNameIssue, type ProviderKind } from "./host-profile-model";
+import { needsEnglish, normalizeProfileText, offersRetranslate, publicNameIssue, remainingLabel, reservedNameIssue, type ProviderKind } from "./host-profile-model";
 
 /** Runs a dialog's save: one request at a time, an error line, and a GET-only "check again" after an unknown result. */
 export function useDialogRun(onDone: () => void) {
@@ -71,12 +71,13 @@ export type TextSpec = {
   multiline?: boolean;
   jaMax: number;
   enMax?: number;
-  /** "auto": an empty English is made at save time. "none": Japanese only. */
+  /** "auto": the English field is shown, and an empty one is made at save time when `translate` is given. "none": Japanese only. */
   english: "auto" | "none";
   required?: boolean;
   initialJa: string;
   initialEn: string;
   validate?: (ja: string, en: string) => string | null;
+  /** Absent when English translation cannot be used (#912): nothing is translated at save time, and 英語を作り直す is not shown. */
   translate?: (ja: string) => Promise<Translation>;
   save: (input: { ja: string; en: string; englishMade: boolean; englishFailed: boolean }) => Promise<SaveResult> | SaveResult;
 };
@@ -125,7 +126,9 @@ export function HostProfileTextDialog({ spec, onClose, onSaved }: { spec: TextSp
     if (translated.kind === "ok") { setEn(translated.text); setBaseJa(ja); }
     else if (translated.kind === "failed") setRetransError("英語を作り直せませんでした。いまの英語はそのままです。");
   };
-  const showRetranslate = auto && normalizeProfileText(en).length > 0 && normalizeProfileText(ja).length > 0 && ja !== baseJa;
+  // 英訳が使えない設定では、`spec.translate` が渡されない（#912）。作り直す操作も、「自動で作ります」の案内も出さず、英語は自分で書く。
+  const canTranslate = spec.translate !== undefined;
+  const showRetranslate = auto && offersRetranslate({ canTranslate, ja, en, baseJa });
 
   const dirty = ja !== spec.initialJa || en !== spec.initialEn;
   return <HostProfileDialog title={spec.title} busy={busy} dirty={dirty} onClose={onClose} footer={<SaveFooter run={{ ...run, busy }} formId={formId} label={phase === "translating" ? "英語を作っています…" : run.busy ? "保存しています…" : "保存"} />}>
@@ -135,7 +138,7 @@ export function HostProfileTextDialog({ spec, onClose, onSaved }: { spec: TextSp
         <FloatingField label={spec.jaLabel} value={ja} onChange={setJa} multiline={spec.multiline} maxLength={spec.jaMax} rows={6} />
         <div className="mt-1.5 flex min-h-4 justify-end text-caption text-muted"><Count text={ja} limit={spec.jaMax} /></div>
         {auto ? <>
-          <FloatingField label="英語" lang="en" value={en} onChange={setEn} multiline={spec.multiline} maxLength={enMax} rows={4} placeholder="空なら、保存するときに自動で作ります" />
+          <FloatingField label="英語" lang="en" value={en} onChange={setEn} multiline={spec.multiline} maxLength={enMax} rows={4} placeholder={canTranslate ? "空なら、保存するときに自動で作ります" : "英語ページに出す文です。英語で書くときは、ここに入れます"} />
           <div className="mt-1.5 flex min-h-4 items-center justify-between gap-3 text-caption text-muted">
             {showRetranslate ? <><span>日本語が変わりました。</span><button type="button" onClick={() => void retranslate()} className="text-ink underline underline-offset-4">英語を作り直す</button></> : <span />}
             <Count text={en} limit={enMax} />

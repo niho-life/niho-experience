@@ -18,6 +18,14 @@ export const HOST_BIO_COUNT_LIMITS = HOST_BIO_LIMITS;
 
 /** The same normalization the Store applies before it saves a profile text, so a re-read can be compared. */
 export const normalizeProfileText = (value: string): string => value.normalize("NFC").replace(/\r\n?/g, "\n").trim();
+
+/**
+ * 日本語を直したあとの「英語を作り直す」を出すか。日本語と英語が両方あり、日本語が英語を作ったときから変わっているときだけ。
+ * 英訳が使えない設定（`canTranslate` が false、#912）では、押しても作れないので出さない。
+ */
+export function offersRetranslate({ canTranslate, ja, en, baseJa }: { canTranslate: boolean; ja: string; en: string; baseJa: string }): boolean {
+  return canTranslate && normalizeProfileText(en).length > 0 && normalizeProfileText(ja).length > 0 && ja !== baseJa;
+}
 const orNull = (value: string): string | null => normalizeProfileText(value) || null;
 
 /* ---------- 掲載名・種別 (public-name) ---------- */
@@ -253,6 +261,9 @@ export const publishesOnSave = (state: MemberProfileState): boolean =>
 export function missingEnglish(draft: MemberProfileDraft): ("role" | "intro")[] {
   return (["role", "intro"] as const).filter((field) => draft.ja[field] && !draft.en?.[field]);
 }
+
+/** The texts a publish makes English for first. None when English translation cannot be used (#912): it would fail every time. */
+export const englishToMake = (draft: MemberProfileDraft, canTranslate: boolean): ("role" | "intro")[] => (canTranslate ? missingEnglish(draft) : []);
 
 /** The PUT that adds English to the draft (everything else as saved). */
 export function memberEnglishBody(draft: MemberProfileDraft, english: Partial<Record<"role" | "intro", string>>) {
