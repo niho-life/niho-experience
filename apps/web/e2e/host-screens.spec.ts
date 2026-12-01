@@ -54,10 +54,26 @@ test("ホストの上部ヘッダーとスマホのメニューが画面幅に�
       const header = (await page.getByRole("banner").boundingBox())!;
       expect(header.height, `${width}px header`).toBe(72);
       expect(await page.getByRole("banner").evaluate((element) => element.scrollWidth - element.clientWidth), `${width}px header row`).toBe(0);
-      const cards = await operations.getByRole("link").all();
-      const boxes = await Promise.all(cards.map((card) => card.boundingBox()));
-      expect(new Set(boxes.map((box) => box?.x)).size, `${width}px`).toBe(3);
+      if (width < 1024) {
+        const cards = await operations.getByRole("link").all();
+        const boxes = await Promise.all(cards.map((card) => card.boundingBox()));
+        expect(new Set(boxes.map((box) => box?.x)).size, `${width}px`).toBe(3);
+      } else {
+        // From lg (#844) the cards give way to the two panes: the left list is 設定's index and nothing is chosen until the host picks.
+        const list = page.getByRole("navigation", { name: "設定の項目", exact: true });
+        await expect(list, `${width}px list`).toBeVisible();
+        await expect(list.getByRole("link").first(), `${width}px first item`).toBeVisible();
+        await expect(list.locator('[aria-current="page"]'), `${width}px nothing chosen`).toHaveCount(0);
+        await expect(page.getByRole("heading", { level: 2, name: "左から項目を選んでください" }), `${width}px right pane`).toBeVisible();
+      }
       expect(await overflowX(page), `${width}px`).toBe(0);
+    }
+    // A chosen item is marked once in the list, and the two panes fit.
+    await page.goto("/host/settings?section=notifications");
+    for (const width of [1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(page.getByRole("navigation", { name: "設定の項目", exact: true }).locator('[aria-current="page"]'), `${width}px chosen`).toHaveCount(1);
+      expect(await overflowX(page), `${width}px chosen`).toBe(0);
     }
   } else {
     await page.goto("/host/menu");
