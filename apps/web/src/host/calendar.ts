@@ -25,7 +25,7 @@ export const CALENDAR_LOAD_FAILED_TEXT = "カレンダーの設定を読み込�
 export const GOOGLE_DISCONNECTED_TEXT = "Google カレンダーの接続を切りました。予約はそのままです";
 export const GOOGLE_DISCONNECT_FAILED_TEXT = "接続を切れませんでした。時間をおいて、もう一度お試しください。";
 /** 空きの確認 while the busy reads fail: the experience site closes new bookings until one succeeds (#238). */
-export const GOOGLE_SYNC_FAILING_TEXT = "Google の予定を読めていません。読めるまで、新しい予約を止めています";
+export const GOOGLE_SYNC_FAILING_TEXT = "Google の予定を読めないため、新しい予約を止めています";
 export const CALENDAR_FEED_ISSUED_TEXT = "URL を作りました";
 export const CALENDAR_FEED_RENEWED_TEXT = "URL を作り直しました。登録したカレンダーで、新しい URL を登録し直してください";
 export const CALENDAR_FEED_REVOKED_TEXT = "URL を止めました。登録したカレンダーには予約が届かなくなります";

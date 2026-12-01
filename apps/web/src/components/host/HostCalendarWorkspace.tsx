@@ -9,6 +9,7 @@ import { HostCalendarAddSheet } from "./HostCalendarAddSheet";
 import { useHostChannelStatuses } from "./HostCalendarChannels";
 import { HostCalendarDayPanel } from "./HostCalendarDayPanel";
 import { HostCalendarGoogleBanner, HostCalendarGoogleSheet } from "./HostCalendarGoogleSheet";
+import { googleState } from "./google-state";
 import { HostCalendarHeader } from "./HostCalendarHeader";
 import { HostCalendarMonthView } from "./HostCalendarMonthView";
 import { HostCalendarOccurrenceSheet, type SalesChange } from "./HostCalendarOccurrenceSheet";
@@ -28,6 +29,13 @@ type PendingCalendarCommand = {
 };
 type MutationError = { readonly message: string; readonly retryCommand?: boolean; readonly reread?: boolean; readonly reauth?: boolean };
 /** Where this range's data stands. `null` is "not asked yet / asked again": nothing is fresh and the read is under way. */
+/** While Google's busy read is older than it should be, the screen reads again by itself (each read also asks the server to refresh it); after this many it says so and offers the button. */
+const STALE_RECHECK_MS = 8_000;
+const STALE_RECHECKS = 3;
+
+/** Google's busy read is only late (connected, readable, older than its freshness): the case the screen reads again by itself (#860). */
+const isGoogleLate = (data: HostCalendarData) => data.scope === "MEMBER" && data.google.connected && data.google.syncStatus === "STALE" && data.google.needsReconnect !== true;
+
 type RangePhase = { readonly key: string; readonly kind: "fresh" } | { readonly key: string; readonly kind: "failed"; readonly message: string | null };
 
 const VIEW_STORAGE_KEY = "niho-host-calendar-view";
@@ -64,12 +72,6 @@ function useWide(): boolean {
     () => window.matchMedia(WIDE).matches,
     () => false,
   );
-}
-
-/** 右の列の下の「Google カレンダーは…」の続き。ヘッダーのボタンと同じ 未接続・接続中・要確認 を文字で。 */
-function googleStatusWord(google: HostCalendarData["google"]): string {
-  if (!google.connected) return "未接続です";
-  return google.syncStatus === "FRESH" ? "接続中です" : "要確認です";
 }
 
 function ErrorMessage({ error, onRetry, onReread }: { error: MutationError; onRetry: () => void; onReread: () => void }) {
@@ -121,6 +123,8 @@ export function HostCalendarWorkspace({
   const [saving, setSaving] = useState(false);
   const [airbnbBusy, setAirbnbBusy] = useState(false);
   const [nonce, setNonce] = useState(0);
+  /** How many times the screen has quietly read again while Google's busy read is late (#860). */
+  const [staleChecks, setStaleChecks] = useState(0);
   const [dialog, setDialog] = useState<DialogState | null>(null);
   const [pendingCommand, setPendingCommand] = useState<PendingCalendarCommand | null>(null);
   const [salesChange, setSalesChange] = useState<(SalesChange & { id: string }) | null>(null);
@@ -173,6 +177,7 @@ export function HostCalendarWorkspace({
       .then((result) => {
         if (!current()) return;
         setSnapshot({ key, data: result });
+        setStaleChecks((count) => isGoogleLate(result) ? count : 0);
         setPhase({ key, kind: "fresh" });
         setSalesPatch(null);
         if (initialExperiencePending.current) {
@@ -255,6 +260,29 @@ export function HostCalendarWorkspace({
   const blocked = saving || pendingCommand !== null;
   const canAdd = !locked && editable && Boolean(data?.experiences.length);
   const google = !draftPreparation && data?.scope === "MEMBER" ? data.google : null;
+  // The admin's calendar shows none of this (google is null there), so it reads nothing again either.
+  const googleStale = google !== null && data !== null && isGoogleLate(data);
+  // 確認しています (#860): a read that is only late is read again on its own, quietly (no loading state, no lock), and the line goes away once it is current.
+  useEffect(() => {
+    if (!googleStale || !dataFresh || !fromDate || !toDate || locked || staleChecks >= STALE_RECHECKS) return;
+    const controller = new AbortController();
+    const key = `${fromDate}:${toDate}`;
+    const timer = window.setTimeout(() => {
+      const sequence = requestSequence.current;
+      const url = new URL(apiPath, location.origin);
+      url.search = new URLSearchParams({ providerId, fromDate, toDate }).toString();
+      void fetch(url, { credentials: "same-origin", cache: "no-store", signal: controller.signal })
+        .then((response) => response.ok ? response.json() as Promise<HostCalendarData> : Promise.reject(new Error("read")))
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          if (sequence === requestSequence.current && !savingRef.current) setSnapshot((current) => current !== null && current.key === key ? { key, data: result } : current);
+          // Late again counts as one more try; current clears the count (the line goes away with the data).
+          setStaleChecks((count) => isGoogleLate(result) ? count + 1 : 0);
+        })
+        .catch(() => { if (!controller.signal.aborted) setStaleChecks((count) => count + 1); });
+    }, STALE_RECHECK_MS);
+    return () => { window.clearTimeout(timer); controller.abort(); };
+  }, [apiPath, dataFresh, fromDate, googleStale, locked, providerId, staleChecks, toDate]);
 
   const mutate = async (body?: Record<string, unknown>, focusDate?: string, sales?: SalesChange & { id: string }) => {
     // While a result is unknown only its own resend (no body) goes on: another action must not be sent in its place.
@@ -374,6 +402,11 @@ export function HostCalendarWorkspace({
     .filter((item) => selectedProducts === null || selectedProducts.includes(item.experienceId))
     .map((item) => salesPatch?.id === item.id ? { ...item, status: salesPatch.status, availabilityReason: salesPatch.status === "CLOSED" ? "MANUALLY_CLOSED" as const : item.availabilityReason } : item),
   [salesPatch, selectedProducts, visibleData]);
+  const gState = google ? googleState(google, {
+    salesStopped: occurrences.some((item) => item.availabilityReason === "GOOGLE_SYNC_UNAVAILABLE" || item.availabilityReason === "RESOURCE_GOOGLE_UNAVAILABLE"),
+    stalled: googleStale && staleChecks >= STALE_RECHECKS, today,
+  }) : null;
+  const openGoogle = (anchor: HTMLElement) => { if (isLocked()) return; setMutationError(null); setDialog({ kind: "google", anchor }); };
   const productIndexes = useMemo(() => new Map((data?.experiences ?? []).map((item, index) => [item.id, index])), [data]);
   const addDefaultProduct = data?.experiences.find(({ id }) => selectedProducts === null || selectedProducts.includes(id))?.id
     ?? data?.experiences[0]?.id ?? "";
@@ -390,9 +423,9 @@ export function HostCalendarWorkspace({
   const left = <div className="flex min-h-0 min-w-0 flex-1 flex-col">
     {view === null ? <p role="status" className="mt-8 text-center text-muted">読み込んでいます…</p> : <>
       <HostCalendarHeader airy={airy} title={draftPreparation ? "代理登録の開催枠" : "カレンダー"} apiPath={apiPath} providerId={providerId}
-        data={data} view={view} days={days} day={selectedDate} today={today} google={google} canAdd={canAdd} navLocked={airy && locked}
+        data={data} view={view} days={days} day={selectedDate} today={today} google={gState} canAdd={canAdd} navLocked={airy && locked}
         selectedProducts={selectedProducts} onFilter={(products) => { if (!isLocked()) setSelectedProducts(products); }} onView={changeView} onMove={move} onDate={chooseDate}
-        onGoogle={(anchor) => { if (isLocked()) return; setMutationError(null); setDialog({ kind: "google", anchor }); }}
+        onGoogle={openGoogle}
         onAdd={(anchor) => openAdd(selectedDate, anchor)} />
       {draftPreparation ? <div className="shrink-0 px-2 py-2 md:px-5">
         <p className="rounded-xl bg-sand px-3 py-2 text-body text-muted">非公開下書きの開催枠と定員を準備します。公開・停止・既存枠の販売操作はOWNER本人の通常画面で行います。</p>
@@ -400,8 +433,7 @@ export function HostCalendarWorkspace({
       </div> : null}
       <div className={noticeRail}>
         {pageNotices.map((message) => <HostNotice key={message} tone="warn">{message}</HostNotice>)}
-        {google ? <HostCalendarGoogleBanner google={google} providerId={providerId} disabled={blocked || !dataFresh} onSync={() => void mutateGoogle("sync")}
-          salesStopped={occurrences.some((item) => item.availabilityReason === "GOOGLE_SYNC_UNAVAILABLE" || item.availabilityReason === "RESOURCE_GOOGLE_UNAVAILABLE")} /> : null}
+        {gState ? <HostCalendarGoogleBanner state={gState} providerId={providerId} disabled={blocked || !dataFresh} onSync={() => void mutateGoogle("sync")} /> : null}
         {channels.kind === "error" ? <HostNotice tone="warn">掲載先を確認できません</HostNotice> : null}
         {lockReason && !wide && !sheet ? <HostNotice tone="quiet">{lockReason}</HostNotice> : null}
         {mainFeedback}
@@ -426,7 +458,7 @@ export function HostCalendarWorkspace({
       <HostSidePanel persistent title={dayHeading(selectedDate)} open={sheet} onClose={closeSheet} blocked={lockReason}>
         <HostCalendarDayPanel day={selectedDate} ready={visibleData !== null} failed={phase !== null && phase.key === activeKey && phase.kind === "failed"} items={dayItems} selected={selectedItem} warnedIds={warnedIds} data={visibleData}
           locked={locked} showAdd={showAdd} canAdd={canAdd} feedback={panelFeedback}
-          google={google ? { label: googleStatusWord(google), ok: google.connected && google.syncStatus === "FRESH" } : null} onPick={chooseOccurrence} onAdd={(anchor) => openAdd(selectedDate, anchor)}
+          google={gState ? { line: gState.line, dot: gState.dot, disabled: locked, onOpen: openGoogle } : null} onPick={chooseOccurrence} onAdd={(anchor) => openAdd(selectedDate, anchor)}
           detail={{
             providerId, productEditBase, canOpenBookings, canOpenProduct: canOpenProduct && visibleData?.scope === "MEMBER",
             dataFresh: dataFresh && visibleData !== null, saving, pending: pendingCommand !== null, anchorsBusy: airbnbBusy, channelState: channels,
@@ -447,7 +479,7 @@ export function HostCalendarWorkspace({
       feedback={<>{errorBlock}{notice?.includes("更新できません") ? noticeBlock : null}</>}
       anchor={dialog.anchor} onCommand={(command, date) => void mutate(command, date)} onClose={closeDialog} onAirbnbBusy={setAirbnbBusy}
       onSales={(desired, undo = false) => changeSales(dialog.item, desired, undo)} /> : null}
-    {dialog?.kind === "google" && google ? <HostCalendarGoogleSheet google={google} providerId={providerId} anchor={dialog.anchor} disabled={blocked || !dataFresh}
+    {dialog?.kind === "google" && google && gState ? <HostCalendarGoogleSheet google={google} state={gState} providerId={providerId} anchor={dialog.anchor} disabled={blocked || !dataFresh}
       saving={saving} feedback={<>{noticeBlock}{errorBlock}</>} onClose={closeDialog} onSync={() => void mutateGoogle("sync")}
       onDisconnect={() => mutateGoogle("disconnect")} onPickerSync={refresh} /> : null}
   </div>;

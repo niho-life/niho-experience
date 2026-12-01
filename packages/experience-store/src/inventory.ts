@@ -2,6 +2,7 @@ import { addMinutes, evaluateAvailability, intervalsOverlap, type AvailabilityRe
 import type { Pool, PoolClient } from "pg";
 import { googleCalendarFromRow, isoValue, type DbRow } from "./rows.ts";
 import type { BookingMode, InventoryResourceKind } from "./types.ts";
+import { googleBusyStatusForSpan } from "./google-readiness.ts";
 import { effectiveGoogleSyncStatus } from "./validation.ts";
 
 type Queryable = Pool | PoolClient;
@@ -273,10 +274,7 @@ export async function evaluateStoredInventories(
     }
     const rangeStart = addMinutes(request.occurrence.startUtc, -request.occurrence.busyBufferBeforeMinutes);
     const rangeEnd = addMinutes(request.occurrence.endUtc, request.occurrence.busyBufferAfterMinutes);
-    const covered = google?.coverageStartUtc !== undefined && google.coverageEndUtc !== undefined
-      && google.coverageStartUtc <= rangeStart && google.coverageEndUtc >= rangeEnd;
-    const syncStatus = google === undefined ? "STALE" : covered
-      ? effectiveGoogleSyncStatus(google.syncStatus, google.freshUntilUtc, nowUtc) : "STALE";
+    const syncStatus = googleBusyStatusForSpan(google, rangeStart, rangeEnd, nowUtc);
     const bookingMode = modeByProduct.get(request.productId) ?? "SEAT";
     const availability = evaluateAvailability({
       occurrence: request.occurrence,

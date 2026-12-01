@@ -769,18 +769,61 @@ test("sales changes keep the current switch until accepted and undo uses the rer
   }
 });
 
-test("a period beyond Google coverage is marked unconfirmed and stays connected", async ({ page }) => {
+test("a late Google read is read again by the screen itself: 確認しています first, the button and whom to ask only after it did not help (#860)", async ({ page }) => {
   await signIn(page);
-  await stubCalendar(page, (route) => route.fulfill({ status: 200, json: {
-    ...calendarData(), google: { connected: true, canManage: false, blockingEnabled: true, syncStatus: "STALE" },
-  } }));
+  let reads = 0;
+  let google: Record<string, unknown> = { connected: true, canManage: true, blockingEnabled: true, syncStatus: "STALE" };
+  await page.clock.install();
+  await stubCalendar(page, (route) => { reads += 1; return route.fulfill({ status: 200, json: { ...calendarData(), google } }); });
   await page.goto("/host/calendar");
-  await expect(page.getByText("この期間の予定はまだ確認できていません", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Google カレンダー、要確認" }).click();
-  const sheet = page.getByRole("dialog", { name: "Google カレンダー" });
-  await expect(sheet.getByText("要確認")).toBeVisible();
-  await expect(sheet.getByText(/切断|未接続/)).toHaveCount(0);
-  await expect(sheet.getByRole("button", { name: "いま確認する" })).toHaveCount(0);
+  const line = page.getByRole("status").filter({ hasText: /^Google の予定を確認しています$/ });
+  await expect(line).toBeVisible();
+  // Waiting is not the attention colour, offers nothing to press, and never says 要確認.
+  await expect(page.getByRole("button", { name: "Google カレンダー、確認中" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "いま確認する" })).toHaveCount(0);
+  await expect(page.getByText("要確認")).toHaveCount(0);
+  expect(await page.locator("[data-host-notice]").first().evaluate((element) => getComputedStyle(element).color)).not.toBe("");
+  const first = reads;
+  // It reads again by itself (quietly: the calendar stays as it is, nothing locks) and the line goes once the read is current.
+  google = { ...google, syncStatus: "FRESH" };
+  await page.clock.runFor(8_500);
+  await expect.poll(() => reads).toBeGreaterThan(first);
+  await expect(line).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Google カレンダー、接続中" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible();
+});
+
+test("a Google read that stays late after the screen read again says so, offers 「いま確認する」 to the OWNER and tells the others whom to ask (#860)", async ({ page }) => {
+  await signIn(page);
+  let reads = 0;
+  let google: Record<string, unknown> = { connected: true, canManage: true, blockingEnabled: true, syncStatus: "STALE" };
+  await page.clock.install();
+  await stubCalendar(page, (route) => { reads += 1; return route.fulfill({ status: 200, json: { ...calendarData(), google } }); });
+  await page.goto("/host/calendar");
+  await expect(page.getByRole("status").filter({ hasText: /^Google の予定を確認しています$/ })).toBeVisible();
+  /** The three quiet reads, one after the other: each timer is set only once the last read is back. */
+  const readAgainThreeTimes = async () => {
+    for (let round = 1; round <= 3; round += 1) {
+      const before = reads;
+      await page.clock.runFor(8_500);
+      await expect.poll(() => reads).toBeGreaterThan(before);
+    }
+  };
+  await readAgainThreeTimes();
+  const quiet = page.locator('[data-host-notice="quiet"]').filter({ hasText: "Google の予定をまだ確認できていません。確認できるまで、新しい予約を止めています" });
+  await expect(quiet).toBeVisible();
+  await expect(quiet.getByRole("button", { name: "いま確認する" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Google カレンダー、未確認" })).toBeVisible();
+  // It stops reading after three: no more requests however long it waits.
+  const settled = reads;
+  await page.clock.runFor(60_000);
+  expect(reads).toBe(settled);
+  google = { ...google, canManage: false };
+  await page.reload();
+  await expect(page.getByRole("status").filter({ hasText: /^Google の予定を確認しています$/ })).toBeVisible();
+  await readAgainThreeTimes();
+  await expect(page.getByText("オーナーに確認を頼んでください")).toBeVisible();
+  await expect(page.getByRole("button", { name: "いま確認する" })).toHaveCount(0);
 });
 
 // ── 月（#839）: 月が既定、右の列（スマホは下のシート）、保存中は別の日・回へ移れない ─────────────────────────────────────────────
@@ -1009,9 +1052,13 @@ test("while the result of a save is unknown, nothing moves or opens either (Goog
   await expect(page.getByRole("button", { name: "開催日を追加", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "絞り込み", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "次の月", exact: true })).toBeDisabled();
+  // The line under the day is another way into the Google sheet (#860): it stops with the rest.
+  const googleLine = detailOf(page).getByRole("button", { name: "Google カレンダーと接続中", exact: true });
+  await expect(googleLine).toBeDisabled();
   if (isPhone(page)) {
     await expect(page.getByRole("dialog").getByRole("button", { name: "閉じる" })).toBeDisabled();
   } else {
+    await googleLine.click({ force: true });
     await page.getByRole("button", { name: /^Google カレンダー、/ }).click({ force: true });
     await page.getByRole("button", { name: "開催日を追加", exact: true }).click({ force: true });
     await monthCell(page, tue).click({ force: true });
@@ -1028,6 +1075,7 @@ test("while the result of a save is unknown, nothing moves or opens either (Goog
   expect(writes).toHaveLength(2);
   expect(writes[1]).toEqual(writes[0]);
   await expect(page.getByRole("button", { name: /^Google カレンダー、/ })).toBeEnabled();
+  await expect(googleLine).toBeEnabled();
   await expect(page.getByRole("button", { name: "絞り込み", exact: true })).toBeEnabled();
   if (isPhone(page)) await page.getByRole("dialog").getByRole("button", { name: "閉じる" }).click();
   await monthCell(page, tue).click();
@@ -1035,35 +1083,82 @@ test("while the result of a save is unknown, nothing moves or opens either (Goog
   await expect(isPhone(page) ? page.getByRole("heading", { name: dayName(tue) }) : detailOf(page).getByRole("heading", { name: dayName(tue) })).toBeVisible();
 });
 
-test("a failed Google read that stops sales is a band with its two ways out; an unconfirmed period is one quiet line", async ({ page }) => {
+test("the six Google states say what is happening, what it does to bookings and what to do, the same in the button, the line under the day, the band and the sheet (#860)", async ({ page }) => {
   await signIn(page);
-  let google: Record<string, unknown> = { connected: true, canManage: true, blockingEnabled: true, syncStatus: "FAILED" };
+  const base = { connected: true, canManage: true, blockingEnabled: true, syncStatus: "FRESH" };
+  let google: Record<string, unknown> = { ...base };
   let items: Record<string, unknown>[] = [];
   await stubCalendar(page, (route) => route.fulfill({ status: 200, json: { ...calendarWith(items), google } }));
-  await page.goto("/host/calendar");
-  const band = page.getByRole("alert").filter({ hasText: "Google の予定を確認できません。受付を止めています" });
-  await expect(band).toBeVisible();
-  await expect(band.getByRole("button", { name: "いま確認する" })).toBeVisible();
-  await expect(band.getByRole("link", { name: "つなぎ直す" })).toHaveAttribute("href", /\/host\/calendar\/google\/connect/);
-  google = { ...google, canManage: false };
-  await page.reload();
-  await expect(page.getByRole("alert").filter({ hasText: "受付を止めています" })).toBeVisible();
+  const states = async (state: Record<string, unknown>) => { google = { ...base, ...state }; await page.goto("/host/calendar"); await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible(); await expect(page.getByText("読み込んでいます…")).toHaveCount(0); };
+  // The line under the day lives in the column beside the calendar (from 1024px); below that the day's sheet holds it and opens on an occurrence, so the button is the way in.
+  const footer = (name: string) => detailOf(page).getByRole("button", { name, exact: true });
+  const wide = isWide(page);
+  const openSheet = async (name: string) => { if (wide) await footer(name).click(); else await page.getByRole("button", { name: /^Google カレンダー、/ }).click(); };
+
+  // 1. 接続中: no band; the line under the day and the button agree; it opens the sheet with the time of the last read.
+  await states({ lastCheckedAt: new Date(Date.now() - 5 * 60_000).toISOString() });
+  await expect(page.locator("[data-host-notice]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Google カレンダー、接続中" })).toBeVisible();
+  if (wide) {
+    await expect(footer("Google カレンダーと接続中")).toBeVisible();
+    expect((await footer("Google カレンダーと接続中").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  }
+  await openSheet("Google カレンダーと接続中");
+  const sheet = page.getByRole("dialog", { name: "Google カレンダー" });
+  await expect(sheet.getByText("接続中", { exact: true })).toBeVisible();
+  await expect(sheet.getByText(/^最後に確かめた時刻 \d+月\d+日 \d\d:\d\d$/)).toBeVisible();
+  await expect(sheet.getByText("要確認")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // 3. 読めない（FAILED）: a band that is announced, saying bookings are stopped, with both ways out in place.
+  await states({ syncStatus: "FAILED" });
+  const failed = page.getByRole("alert").filter({ hasText: "Google の予定を読めないため、新しい予約を止めています" });
+  await expect(failed).toBeVisible();
+  await expect(failed.getByRole("button", { name: "いま確認する" })).toBeVisible();
+  await expect(failed.getByRole("link", { name: "つなぎ直す" })).toHaveAttribute("href", /\/host\/calendar\/google\/connect/);
+  await expect(page.getByRole("button", { name: "Google カレンダー、読めません" })).toBeVisible();
+  if (wide) await expect(footer("Google の予定を読めないため、新しい予約を止めています")).toBeVisible();
+  // ...and for anyone but the OWNER, whom to ask instead of buttons.
+  await states({ syncStatus: "FAILED", canManage: false });
+  await expect(page.getByRole("alert").filter({ hasText: /新しい予約を止めています。オーナーに確認を頼んでください/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "いま確認する" })).toHaveCount(0);
-  google = { ...google, syncStatus: "STALE" };
-  await page.reload();
-  await expect(page.getByRole("status").filter({ hasText: "この期間の予定はまだ確認できていません" })).toBeVisible();
-  await expect(page.getByRole("alert").filter({ hasText: "受付を止めています" })).toHaveCount(0);
-  // Unconfirmed and an occurrence really is stopped by it (確認待ち): the same words, as a band.
+  await expect(page.getByRole("link", { name: "つなぎ直す" })).toHaveCount(0);
+
+  // 4. 接続が切れた: what happened, what it does to bookings, and the one way out. Even though the row says the read is current.
+  await states({ needsReconnect: true });
+  const lost = page.getByRole("alert").filter({ hasText: "Google との接続が切れました。新しい予約を止めています。いまの予約はそのままです" });
+  await expect(lost).toBeVisible();
+  await expect(lost.getByRole("link", { name: "つなぎ直す" })).toBeVisible();
+  await expect(lost.getByRole("button", { name: "いま確認する" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Google カレンダー、接続が切れています" })).toBeVisible();
+
+  // 5. 一部だけ: only a line, and only the day the read reaches; not an alarm.
+  await states({ coveredThrough: "2027-12-02" });
+  const partial = page.locator('[data-host-notice="quiet"]').filter({ hasText: "2027年12月2日より先は、Google の予定をまだ読んでいません" });
+  await expect(partial).toBeVisible();
+  await expect(partial.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Google カレンダー、接続中" })).toBeVisible();
+  // The same words as a band once an occurrence in view is really closed by it (確認待ち).
   items = [occurrenceOn(weekDay(2), 18, { availabilityReason: "GOOGLE_SYNC_UNAVAILABLE", availableSeats: 0 })];
-  await page.reload();
-  await expect(page.locator('[data-host-notice="warn"]').filter({ hasText: "この期間の予定はまだ確認できていません" })).toBeVisible();
-  await expect(page.locator('[data-host-notice="quiet"]')).toHaveCount(0);
+  await states({ coveredThrough: "2027-12-02" });
+  await expect(page.locator('[data-host-notice="warn"]').filter({ hasText: "より先は、Google の予定をまだ読んでいません" })).toBeVisible();
   items = [];
-  google = { ...google, syncStatus: "FRESH" };
-  await page.reload();
-  await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible();
-  await expect(page.getByText("この期間の予定はまだ確認できていません")).toHaveCount(0);
-  await expect(page.getByText("受付を止めています")).toHaveCount(0);
+
+  // 6. 未接続: nothing to wait for; the OWNER is told how to connect, in the line and in the sheet; others are told whom to ask.
+  await states({ connected: false, blockingEnabled: false, syncStatus: "STALE" });
+  await expect(page.locator("[data-host-notice]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Google カレンダー、未接続" })).toBeVisible();
+  await openSheet("Google カレンダーとつなぐ");
+  await expect(page.getByRole("dialog", { name: "Google カレンダー" }).getByRole("link", { name: "Google でつなぐ" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await states({ connected: false, blockingEnabled: false, syncStatus: "STALE", canManage: false });
+  await openSheet("Google カレンダーは未接続です");
+  await expect(page.getByRole("dialog", { name: "Google カレンダー" }).getByText("つなげるのはオーナーです")).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // Never the old word, in any of them.
+  await states({ syncStatus: "STALE" });
+  await expect(page.getByText("要確認")).toHaveCount(0);
 });
 
 test("every view keeps its Japanese text in the role faces and weights, and no text under 14px", async ({ page }) => {

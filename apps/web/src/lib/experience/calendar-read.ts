@@ -1,7 +1,7 @@
 import "server-only";
 import type { Pool } from "pg";
 import { addLocalDays, expandOccurrences, tokyoLocalToUtc, type BusyInterval } from "@niho-experience/experience-domain";
-import { evaluateStoredInventories, ExperienceStore, StoreAccessDeniedError, type HostActor } from "@niho-experience/experience-store";
+import { evaluateStoredInventories, ExperienceStore, googleBusyScreenState, StoreAccessDeniedError, type HostActor } from "@niho-experience/experience-store";
 import type { HostCalendarData } from "@/experience/calendar-contract";
 import { config } from "@/lib/config";
 import { hostProductMediaPath } from "@/lib/host/routes";
@@ -19,6 +19,29 @@ async function readCovers(pool: Pool, actor: HostActor, productIds: readonly str
     [actor.providerId, productIds, actor.actorId],
   );
   return new Map(result.rows.map((row) => [row.product_id, hostProductMediaPath(actor.providerId, row.product_id, row.asset_id)]));
+}
+
+/** The Japan date of an instant (the host's days are Japan days). */
+function japanDateOf(utc: string): string {
+  return new Date(Date.parse(utc) + 9 * 3_600_000).toISOString().slice(0, 10);
+}
+
+/**
+ * Whether the busy read has a connection to read with, and whether Google took the permission back (#860). The row in
+ * `provider_google_calendars` outlives both: a connection whose maker is no longer an active OWNER is not read any more
+ * (the settings page already counts it as not connected), and a refused read leaves the failed row the notice is about.
+ */
+async function readGoogleConnection(pool: Pool, providerId: string, failed: boolean): Promise<{ readable: boolean; revoked: boolean }> {
+  const result = await pool.query<{ readable: boolean; revoked: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM provider_google_connections c
+                      JOIN provider_memberships m ON m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id
+                       AND m.active=true AND m.role='OWNER'
+                     WHERE c.provider_id=$1) AS readable,
+            $2::boolean AND EXISTS (SELECT 1 FROM outbox_messages o JOIN provider_google_connections c ON c.provider_id=o.provider_id
+                     WHERE o.provider_id=$1 AND o.deduplication_key='host-push:google-calendar:revoked:' || c.connection_generation::text) AS revoked`,
+    [providerId, failed],
+  );
+  return { readable: result.rows[0]?.readable === true, revoked: result.rows[0]?.revoked === true };
 }
 
 /** A private host read model. Mutations and booking decisions remain in ExperienceStore. */
@@ -62,10 +85,10 @@ export async function readHostCalendar(pool: Pool, store: ExperienceStore, actor
   const nowUtc = new Date().toISOString();
   const fromUtc = tokyoLocalToUtc(fromDate, "00:00");
   const untilUtc = tokyoLocalToUtc(addLocalDays(toDate, 1), "00:00");
-  const fresh = google?.syncStatus === "FRESH" && google.freshUntilUtc && google.freshUntilUtc > nowUtc;
-  const covered = google?.coverageStartUtc !== undefined && google.coverageEndUtc !== undefined
-    && google.coverageStartUtc <= fromUtc && google.coverageEndUtc >= untilUtc;
-  const syncStatus = google?.syncStatus === "FAILED" ? "FAILED" : fresh && covered ? "FRESH" : "STALE";
+  // The same row and the same rule as a booking's inventory (google-readiness.ts); the view's width does not change the answer.
+  const state = google ? googleBusyScreenState(google, untilUtc, nowUtc) : null;
+  const syncStatus = state?.status ?? "STALE";
+  const connection = google && scope === "MEMBER" ? await readGoogleConnection(pool, actor.providerId, syncStatus === "FAILED") : null;
   const busyResult = scope === "MEMBER" && google ? await pool.query<{ start_at: Date; end_at: Date }>(
     `SELECT b.start_at, b.end_at FROM google_busy_intervals b
       WHERE b.provider_id=$1 AND b.opaque_calendar_id=$3 AND b.end_at>$4 AND b.start_at<$5
@@ -104,6 +127,11 @@ export async function readHostCalendar(pool: Pool, store: ExperienceStore, actor
     rules, occurrences, busyIntervals,
     google: scope === "OPERATOR"
       ? { connected: false, canManage: false, blockingEnabled: false, syncStatus: "STALE" }
-      : { connected: google !== null, canManage: membership?.role === "OWNER", blockingEnabled: google?.blockingEnabled ?? false, syncStatus },
+      : {
+        connected: google !== null, canManage: membership?.role === "OWNER", blockingEnabled: google?.blockingEnabled ?? false, syncStatus,
+        ...(google?.lastSucceededAtUtc === undefined ? {} : { lastCheckedAt: google.lastSucceededAtUtc }),
+        ...(state?.coveredThroughUtc === undefined ? {} : { coveredThrough: japanDateOf(state.coveredThroughUtc) }),
+        ...(connection !== null && (!connection.readable || connection.revoked) ? { needsReconnect: true } : {}),
+      },
   };
 }
