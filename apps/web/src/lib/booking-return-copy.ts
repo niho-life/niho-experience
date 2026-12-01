@@ -4,6 +4,8 @@
  */
 
 /** An allowlisted return-page variant. Other values show the neutral page. */
+import { approvalPaymentWindowHours } from "@niho-experience/experience-domain";
+
 export type BookingReturnType = "instant" | "approval" | "managed-request";
 
 export function readReturnType(value: string | string[] | undefined | null): BookingReturnType | null {
@@ -20,7 +22,7 @@ export function bookingReturnCopy(type: BookingReturnType | null, freeBooking: b
       eyebrow: type ? "ありがとうございます" : "もうすぐです",
       heading: managedRequest ? "お申込みを受け付けました" : approval ? "ホストが内容を確認します" : freeBooking ? "無料のご予約の確認メールをご確認ください" : type ? "ご予約の確認メールをご確認ください" : "メールをご確認ください",
       lead: managedRequest
-        ? "まだ予約は確定していません。お申込みの受付メールをお送りします。事務局が内容を確認し、24時間以内にメールでお返事します。ここまでカードの入力やお支払いは要りません。日程が決まったら、お支払いのリンクをお送りします。"
+        ? `まだ予約は確定していません。お申込みの受付メールをお送りします。事務局が内容を確認し、24時間以内にメールでお返事します。ここまでカードの入力やお支払いは要りません。承認されたら、お支払いのリンクをお送りします。お支払いは、承認から${approvalPaymentWindowHours()}時間以内にお願いします。`
         : approval
           ? "ホストが承認した場合にだけ、お支払いが発生します。結果はどちらの場合もメールでお知らせします。"
           : freeBooking
@@ -34,7 +36,7 @@ export function bookingReturnCopy(type: BookingReturnType | null, freeBooking: b
     eyebrow: type ? "thank you" : "almost there",
     heading: managedRequest ? "NIHO will review your request" : approval ? "The host will review your request" : freeBooking ? "Check your email for your free booking" : type ? "Check your email for your booking" : "Check your email",
     lead: managedRequest
-      ? "We’ll email you a receipt for your request. Submitting a request does not require a card or take payment. If NIHO approves it, we’ll email you a Stripe payment link."
+      ? `We’ll email you a receipt for your request. Submitting a request does not require a card or take payment. If NIHO approves it, we’ll email you a Stripe payment link, and you’ll have ${approvalPaymentWindowHours()} hours from the approval to pay.`
       : approval
         ? "You are charged only if they accept. We email you either way."
         : freeBooking

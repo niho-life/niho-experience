@@ -8,7 +8,8 @@ import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
 /*
  * #732 (migration 0100): the trigger functions of 0092 to 0097 pin search_path = pg_catalog, public, pg_temp, so a temporary
- * table of a session's own cannot stand in for a table a function reads. Real schema, synthetic data.
+ * table of a session's own cannot stand in for a table a function reads. 0110 (#888) replaces protect_booking_snapshots and
+ * carries the setting in its own definition (a replaced function loses an ALTER's). Real schema, synthetic data.
  */
 const databaseUrl = process.env.TEST_DATABASE_URL;
 const skip = databaseUrl === undefined ? "TEST_DATABASE_URL is not set" : false;
@@ -28,11 +29,11 @@ async function hostOwning(pool: Pool, providerId: string, email: string): Promis
 }
 
 describe("trigger functions pin their search_path (0100)", { skip }, () => {
-  it("every trigger function of 0092 to 0097 carries the setting", async () => {
+  it("every trigger function of 0092 to 0097, and the one 0110 replaces, carries the setting", async () => {
     await withDb(async (pool) => {
       // The list is read from the migration files, so a function a later edit adds there is checked too.
       const files = ["0092_experience_booking_publication", "0093_host_self_registration", "0094_booking_changes", "0094_host_operations_tools",
-        "0095_host_connect_accounts", "0096_agent_sales", "0097_agent_payouts"];
+        "0095_host_connect_accounts", "0096_agent_sales", "0097_agent_payouts", "0110_approval_payment_window"];
       const names = new Set<string>();
       for (const file of files) {
         const sql = await readFile(new URL(`../migrations/${file}.sql`, import.meta.url), "utf8");

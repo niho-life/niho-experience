@@ -1,13 +1,16 @@
+import { APPROVAL_PAYMENT_WINDOW_SECONDS } from "@niho-experience/experience-domain";
 import type { Pool, PoolClient } from "pg";
 import { StoreConflictError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { lockProviderInventory } from "./inventory.ts";
 import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
-import { enqueueManagedRequestDeclined } from "./managed-booking-mail.ts";
+import { enqueueManagedRequestDeclined, rescheduleManagedRequestExpiry } from "./managed-booking-mail.ts";
 import { bookingFromRow, isoValue, type DbRow } from "./rows.ts";
 import { isNihoPlatformApprovalSale } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
 import type { BookingRecord, PublicationAdminDraftActor } from "./types.ts";
 import { assertStoreIdentifier } from "./validation.ts";
+
+export { APPROVAL_PAYMENT_WINDOW_SECONDS };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type ManagedBookingApprovalPlan = "MANAGED_20" | "NIHO_SUPPORT_15";
@@ -40,9 +43,12 @@ export interface ManagedBookingApprovalRequest {
 }
 
 export interface ApprovedManagedBookingRequest {
+  /** The booking as approved: `holdExpiresAtUtc` is the end of the payment window when this approval set it. */
   readonly booking: BookingRecord;
   readonly guestEmail: string | null;
   readonly checkoutSessionRef: string | null;
+  /** True when this call lengthened the hold to the approval's payment window; false for a repeat of an earlier approval. */
+  readonly holdExtended: boolean;
 }
 
 export interface ManagedBookingApprovalPage {
@@ -61,6 +67,18 @@ export async function assertManagedBookingPublicationOpen(client: PoolClient, pr
       FOR SHARE OF p,s`, [providerId, productId],
   );
   if (open.rowCount !== 1) throw new StoreConflictError("The listing is not open for new payments.");
+}
+
+/**
+ * The end of the hold once this approval decides it: a day from now, but not past the start less the booking cutoff of the
+ * occurrence, and never earlier than the hold it already has (so a request approved near its start keeps what it had). `$secondsParam`
+ * is the placeholder of the window's length in seconds.
+ */
+function nextHoldSql(secondsParam: string): string {
+  return `GREATEST(b.hold_expires_at, LEAST(clock_timestamp() + make_interval(secs => ${secondsParam}::double precision),
+            (b.occurrence_snapshot->>'startUtc')::timestamptz - make_interval(mins => COALESCE(
+              (SELECT o.booking_cutoff_minutes FROM schedule_occurrences o
+                WHERE o.provider_id=b.provider_id AND o.occurrence_id=b.occurrence_id), 0))))`;
 }
 
 function requestId(value: string): void {
@@ -137,10 +155,14 @@ export class ManagedBookingApprovalRepository {
                 b.seller_snapshot,b.stripe_payment_ref,b.created_at,b.confirmed_at,
                 g.approval_status,g.approval_decided_by_admin_actor_id,
                 g.guest_email,g.checkout_session_ref,b.hold_expires_at > clock_timestamp() AS hold_active,
-                b.hold_expires_at > clock_timestamp() + interval '32 minutes' AS checkout_window_open
+                g.approval_status='PENDING' AND ${nextHoldSql("$4")} > b.hold_expires_at AS will_extend_hold,
+                -- Stripe needs a 30-minute minimum expiry: judged against the hold this approval will leave (a first approval
+                -- lengthens it), so a request answered in its last minutes can still be paid, while one with no time left cannot.
+                (CASE WHEN g.approval_status='PENDING' THEN ${nextHoldSql("$4")} ELSE b.hold_expires_at END)
+                  > clock_timestamp() + interval '32 minutes' AS checkout_window_open
            FROM bookings b JOIN booking_guests g ON g.provider_id=b.provider_id AND g.booking_id=b.id
           WHERE b.provider_id=$1 AND b.public_booking_id=$2::uuid AND ${approvalScopeSql("$3")} FOR UPDATE OF b,g`,
-        [providerId, publicBookingId, this.#plan],
+        [providerId, publicBookingId, this.#plan, APPROVAL_PAYMENT_WINDOW_SECONDS],
       );
       const row = found.rows[0]; if (!row) throw new StoreNotFoundError("approval request");
       const seller = approvalSnapshot(row, this.#plan);
@@ -159,6 +181,8 @@ export class ManagedBookingApprovalRepository {
         throw new StoreConflictError("The request sales plan is no longer active.");
       }
       if (row.checkout_session_ref === null) await assertManagedBookingPublicationOpen(client, providerId, String(row.product_id));
+      let holdExpiresAt = row.hold_expires_at;
+      let holdExtended = false;
       if (row.approval_status === "PENDING") {
         await client.query(
           `UPDATE booking_guests SET approval_status='APPROVED',
@@ -166,11 +190,36 @@ export class ManagedBookingApprovalRepository {
             WHERE provider_id=$1 AND booking_id=$2 AND approval_status='PENDING'`,
           [providerId, row.id, actor.actorId],
         );
+        if (row.will_extend_hold === true) {
+          // The approval is the one place a hold is lengthened (#888): the same row keeps the same seats, so nothing is released
+          // or taken twice. The trigger lets this one row's live hold grow under the setting, and refuses anything else.
+          await client.query("SELECT set_config('experience.hold_extension', $1, true)", [String(row.id)]);
+          const extended = await client.query<DbRow>(
+            `UPDATE bookings b SET hold_expires_at=${nextHoldSql("$3")}, updated_at=clock_timestamp()
+              WHERE b.provider_id=$1 AND b.id=$2 AND b.status='HOLD' AND b.hold_expires_at > clock_timestamp()
+                AND ${nextHoldSql("$3")} > b.hold_expires_at
+          RETURNING b.hold_expires_at`,
+            [providerId, row.id, APPROVAL_PAYMENT_WINDOW_SECONDS],
+          );
+          await client.query("SELECT set_config('experience.hold_extension', '', true)");
+          const lengthened = extended.rows[0];
+          if (!lengthened) throw new StoreConflictError("The request hold has expired.");
+          holdExpiresAt = lengthened.hold_expires_at;
+          holdExtended = true;
+          const holdExpiresAtUtc = isoValue({ hold_expires_at: holdExpiresAt } as DbRow, "hold_expires_at");
+          // What was to happen at the old end happens at the new one: the calendar's release, and the "request expired" mail.
+          await enqueueCalendarRecalculation(client, {
+            providerId, aggregateType: "schedule_occurrence", aggregateId: String(row.occurrence_id),
+            cause: "booking_hold_expired", availableAtUtc: holdExpiresAtUtc,
+          });
+          await rescheduleManagedRequestExpiry(client, { providerId, publicBookingId }, holdExpiresAtUtc);
+        }
       }
       return {
-        booking: bookingFromRow(row),
+        booking: bookingFromRow({ ...row, hold_expires_at: holdExpiresAt }),
         guestEmail: row.guest_email === null ? null : String(row.guest_email),
         checkoutSessionRef: row.checkout_session_ref === null ? null : String(row.checkout_session_ref),
+        holdExtended,
       };
     });
   }

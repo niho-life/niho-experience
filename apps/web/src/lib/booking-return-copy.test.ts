@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { approvalPaymentWindowHours } from "@niho-experience/experience-domain";
 import { BookingReturn } from "@/components/BookingReturn";
 import { bookingReturnBackLabel, bookingReturnCopy, readReturnType } from "./booking-return-copy";
 
@@ -23,6 +24,15 @@ describe("booking return copy (#638)", () => {
     const copy = bookingReturnCopy(type, free, "ja");
     expect(copy.heading).toBe(heading);
     expect(copy.lead).toContain(lead);
+  });
+
+  it("says the time to pay is the window the domain defines from the approval, not a time on the request or a number of its own (#888)", () => {
+    const hours = approvalPaymentWindowHours();
+    expect(bookingReturnCopy("managed-request", false, "en").lead).toContain(`you’ll have ${hours} hours from the approval to pay`);
+    expect(bookingReturnCopy("managed-request", false, "ja").lead).toContain(`お支払いは、承認から${hours}時間以内にお願いします。`);
+    const page = (locale: "en" | "ja") => renderToStaticMarkup(createElement(BookingReturn, { type: "managed-request", showReview: false, locale })).replace(/<!-- -->/g, "");
+    expect(page("en")).toContain(`pay with the payment link within ${hours} hours of the approval`);
+    expect(page("ja")).toContain(`承認から${hours}時間以内にお支払いリンクからお支払いください`);
   });
 
   it("is the return page's own heading and lead", () => {

@@ -611,4 +611,24 @@ describe("database invariants", () => {
     const code = sql.replace(/--.*$/gm, "");
     assert.doesNotMatch(code, /UPDATE |DELETE |INSERT |GRANT |protect_booking_guests/i);
   });
+
+  it("lets only the approval path lengthen a live hold, up to a day on and the start, once the setting names the row, and keeps the function's own search_path (#888)", async () => {
+    const sql = await readFile(new URL("../migrations/0110_approval_payment_window.sql", import.meta.url), "utf8");
+    assert.match(sql, /^BEGIN;/);
+    assert.match(sql, /COMMIT;\s*$/);
+    const code = sql.replace(/--.*$/gm, "");
+    assert.match(code, /CREATE OR REPLACE FUNCTION protect_booking_snapshots\(\) RETURNS trigger/);
+    // 0100 pinned the search_path by ALTER; a replaced function loses it, so the definition itself carries it.
+    assert.match(code, /SET search_path = pg_catalog, public, pg_temp/);
+    assert.match(code, /current_setting\('experience\.hold_extension', true\)/);
+    assert.match(code, /OLD\.status = 'HOLD' AND NEW\.status = 'HOLD'/);
+    assert.match(code, /OLD\.hold_expires_at > clock_timestamp\(\)/);
+    assert.match(code, /NEW\.hold_expires_at > OLD\.hold_expires_at/);
+    // The new end is no later than a day from now and no later than the start of the occurrence held.
+    assert.match(code, /NEW\.hold_expires_at <= clock_timestamp\(\) \+ interval '24 hours'/);
+    assert.match(code, /NEW\.hold_expires_at <= \(NEW\.occurrence_snapshot->>'startUtc'\)::timestamptz/);
+    // 0094's exception for moving a booking stays as it was; nothing is added but the function.
+    assert.match(code, /current_setting\('experience\.booking_move', true\)/);
+    assert.doesNotMatch(code, /UPDATE |DELETE |INSERT |GRANT |ALTER TABLE|CREATE TABLE|DROP /i);
+  });
 });

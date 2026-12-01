@@ -109,7 +109,7 @@ describe("managed booking approval Admin BFF", () => {
   it("approves before creating Checkout and returns the URL only to Admin", async () => {
     const response = await POST(post({ action: "APPROVE", publicBookingId: BOOKING }));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ decision: "APPROVED", paymentUrl: "https://checkout.stripe.com/c/pay/approval", paymentEmailQueued: true });
+    expect(await response.json()).toEqual({ decision: "APPROVED", paymentUrl: "https://checkout.stripe.com/c/pay/approval", paymentEmailQueued: true, holdExpiresAtUtc: "2026-11-13T00:00:00.000Z" });
     expect(state.approvals.approve).toHaveBeenCalledWith({ actorId: "admin-current" }, BOOKING);
     expect(state.create).toHaveBeenCalledWith(expect.objectContaining({
       booking, returnOrigin: "https://experience.example", returnPath: "/booking/return?type=instant",
@@ -121,7 +121,7 @@ describe("managed booking approval Admin BFF", () => {
   it("retrieves the same attached Session on approval retry and never creates another", async () => {
     state.approvals.approve.mockResolvedValueOnce({ booking, guestEmail: "guest@example.test", checkoutSessionRef: "cs_test_approval" });
     const response = await POST(post({ action: "APPROVE", publicBookingId: BOOKING }));
-    expect(await response.json()).toEqual({ decision: "APPROVED", paymentUrl: "https://checkout.stripe.com/c/pay/approval", paymentEmailQueued: true });
+    expect(await response.json()).toEqual({ decision: "APPROVED", paymentUrl: "https://checkout.stripe.com/c/pay/approval", paymentEmailQueued: true, holdExpiresAtUtc: "2026-11-13T00:00:00.000Z" });
     expect(state.retrieve).toHaveBeenCalledWith(expect.objectContaining({ checkoutSessionId: "cs_test_approval" }));
     expect(state.create).not.toHaveBeenCalled();
     expect(state.bookings.attachCheckoutSession).toHaveBeenCalledWith(BOOKING, "cs_test_approval");
@@ -150,7 +150,7 @@ describe("managed booking approval Admin BFF", () => {
     state.bookings.attachCheckoutSession.mockRejectedValueOnce(new StoreConflictError("already attached"));
     const response = await POST(post({ action: "APPROVE", publicBookingId: BOOKING }));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ decision: "APPROVED", paymentUrl: "https://checkout.stripe.com/c/pay/approval", paymentEmailQueued: true });
+    expect(await response.json()).toEqual({ decision: "APPROVED", paymentUrl: "https://checkout.stripe.com/c/pay/approval", paymentEmailQueued: true, holdExpiresAtUtc: "2026-11-13T00:00:00.000Z" });
     expect(state.expire).not.toHaveBeenCalled();
   });
 });

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookingConfirmationEmail, BookingLinkEmail, BookingMeetingGuideEmail } from "@niho-experience/experience-store";
+import { APPROVAL_PAYMENT_WINDOW_SECONDS, approvalPaymentWindowHours } from "@niho-experience/experience-domain";
 import { bookingConfirmationEmail, bookingLinkEmail, bookingMeetingGuideEmail, bookingMessageEmail, managedGuestBookingEmail, managedOperationsBookingEmail, questionReplyEmail, type RenderedMail } from "./templates";
 
 /** The guest emails (#285 slice 5) with synthetic data only. */
@@ -293,6 +294,38 @@ describe("MANAGED_20 booking mail", () => {
     expect(japanese.subject).toContain("予約リクエストをお受けできませんでした");
     expect(japanese.text).toContain("お支払いは発生していません");
     expect(japanese.html).toMatch(/^<!doctype html>\n<html lang="ja">/);
+  });
+
+  it("tells the time to be answered by from the time to pay by, in both languages (#888)", () => {
+    const booking = { publicBookingId: managed.publicBookingId, sellerSnapshot: { chargeMode: "PLATFORM", salesPlan: "MANAGED_20" } } as never;
+    const pay = (patch: Record<string, unknown>, checkoutExpiresAtUtc: string) => managedGuestBookingEmail(
+      { ...managed, kind: "PAYMENT_READY", checkoutSessionRef: "cs_test_synthetic", booking, ...patch } as never,
+      { checkoutUrl: "https://checkout.stripe.com/c/pay/synthetic", checkoutExpiresAtUtc },
+    );
+    // The receipt: the places are held to the reply deadline; the length of the payment window is the one the domain defines, not a number of the mail's own.
+    const hours = approvalPaymentWindowHours();
+    expect(hours).toBe(APPROVAL_PAYMENT_WINDOW_SECONDS / 3_600);
+    const received = managedGuestBookingEmail({ ...managed, kind: "REQUEST_RECEIVED" }, {});
+    expect(received.text).toContain("Your places are held for this request until November 1, 2026 at 10:00 AM (Japan time). If it isn't approved by then, it ends and you aren't charged.");
+    expect(received.text).toContain(`you'll have ${hours} hours from the approval to pay (less if the experience starts soon).`);
+    expect(received.text).not.toMatch(/payment deadline/i);
+    const receivedJa = managedGuestBookingEmail({ ...managed, guestLanguage: "JA", kind: "REQUEST_RECEIVED" }, {});
+    expect(receivedJa.text).toContain("まで、このリクエストのために確保しています。それまでに承認されなければ、リクエストは終了し、お支払いは発生しません。");
+    expect(receivedJa.text).toContain(`お支払いの期限は、承認から${hours}時間です（体験の開始が近いときは、その分短くなります）。`);
+    // The approval mail names one value: the deadline itself, Checkout's real end (a minute before the hold's).
+    const approvedAt = "2026-11-01T00:00:00.000Z";
+    const usual = pay({ approvedAtUtc: approvedAt }, "2026-11-01T23:59:00.000Z");
+    expect(usual.text).toContain("Payment deadline: November 2, 2026 at 8:59 AM");
+    expect(usual.text).not.toMatch(/24 hours|starts soon/);
+    expect(pay({ guestLanguage: "JA", approvedAtUtc: approvedAt }, "2026-11-01T23:59:00.000Z").text).not.toMatch(/24時間|開始が近い/);
+    // Shorter because the experience starts soon: it says so, and the time is the one above.
+    const short = pay({ approvedAtUtc: approvedAt }, "2026-11-01T04:00:00.000Z");
+    expect(short.text).toContain("Payment deadline: November 1, 2026 at 1:00 PM");
+    expect(short.text).toContain("The experience starts soon, so this deadline is earlier than usual. Please pay by the time above.");
+    const shortJa = pay({ guestLanguage: "JA", approvedAtUtc: approvedAt }, "2026-11-01T04:00:00.000Z");
+    expect(shortJa.text).toContain("体験の開始が近いため、お支払いの期限は通常より短くなっています。上の時刻までにお支払いください。");
+    // An approval from before this change carries no approval time: never a claim of "shorter".
+    expect(pay({}, "2026-11-01T04:00:00.000Z").text).not.toContain("starts soon");
   });
 
   it("keeps provider mail free of guest identity and access/payment links", () => {
