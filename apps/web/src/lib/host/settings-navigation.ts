@@ -109,6 +109,8 @@ export function hostSettingsIndexGroups(input: {
   role: HostProviderRole | null;
   articlesEnabled: boolean;
   standaloneTranslation?: StandaloneTranslationSettingsLoad | null;
+  /** False while this environment has no way to manage members at all (the members screen would only say so): the entry is not offered (#868). */
+  membersEnabled?: boolean;
 }): readonly HostSettingsIndexGroup[] {
   const { providerId, role } = input;
   const section = (value: HostSettingsSection) => hostSettingsSectionPath(providerId, value);
@@ -122,10 +124,10 @@ export function hostSettingsIndexGroups(input: {
   if (role === "OWNER") {
     listing.push({ label: "販売者表示", description: "特定商取引法にもとづく表示", href: withProvider(HOST_SELLER_PATH, providerId), icon: "article" });
     selling.push({ label: "受取口座", description: "売上を受け取る口座", href: section("payout"), icon: "sales" });
-    operations.push({ label: "メンバー", description: "一緒に運営する人と、その役割・担当", href: withProvider(HOST_MEMBERS_PATH, providerId), icon: "members" });
+    // The terms and the fee are the OWNER's to agree to: only the OWNER's list has the entry (#868; the others opened it to a screen they could not use).
+    selling.push({ label: "NIHOサポート", description: "サポートの利用条件・手数料", href: hostSupportPath("EXPERIENCE_PROVIDER", providerId), icon: "messages" });
+    if (input.membersEnabled !== false) operations.push({ label: "メンバー", description: "一緒に運営する人と、その役割・担当", href: withProvider(HOST_MEMBERS_PATH, providerId), icon: "members" });
   }
-  // Preserve the former account entry for every provider role; the API checks ownership.
-  selling.push({ label: "NIHOサポート", description: "サポートの利用条件・手数料", href: hostSupportPath("EXPERIENCE_PROVIDER", providerId), icon: "messages" });
   operations.push({ label: "カレンダー連携", description: "Google の予定を空き状況に反映", href: section("calendar"), icon: "calendar" });
   // Every signed-in provider role gets the notification switches; the panel keeps provider-wide ones permissioned.
   operations.push({ label: HOST_SETTINGS_SECTION_TITLES.notifications, description: "予約・メッセージ・レビューの通知", href: section("notifications"), icon: "bell" });

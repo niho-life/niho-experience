@@ -38,7 +38,7 @@ describe("ホームの「公開までの道のり」 (#706)", () => {
 
   it("shows the contact address's confirmation only while the server still lists it as a reason for the page (#708)", () => {
     const withReason = publishChecklist([product({ pageBlockers: ["NOTIFICATION_ADDRESS_REQUIRED"], publicationBlockers: ["NOTIFICATION_ADDRESS_REQUIRED"] })], "ホスト", "prov-1")!;
-    expect(row(withReason, "stage1", "notification")).toMatchObject({ done: false, title: "連絡用メールアドレスの確認", href: "/host/settings?providerId=prov-1#settings-notification", action: "確認する", next: false });
+    expect(row(withReason, "stage1", "notification")).toMatchObject({ done: false, title: "通知メールの宛先の確認", href: "/host/account?providerId=prov-1#account-notification", action: "確認する", next: false });
     expect(row(withReason, "stage1", "publish-page")).toMatchObject({ done: false, detail: "上の項目がそろうと公開できます" });
     // The page's content row stays the one primary step; the address does not turn the page's content rows unfinished.
     expect(row(withReason, "stage1", "page").done).toBe(true);

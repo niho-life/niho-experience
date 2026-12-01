@@ -1,0 +1,64 @@
+import { isValidElement, type ReactElement, type ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const state = vi.hoisted(() => ({
+  providers: [] as { id: string; displayName: string; memberRole: string }[],
+  enabled: false,
+  redirected: null as string | null,
+}));
+
+vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", () => ({ redirect: (to: string) => { state.redirected = to; throw new Error(`redirect:${to}`); } }));
+vi.mock("@/lib/host/server", () => ({ loadHostProviders: async () => ({ status: "ok", providers: state.providers }) }));
+vi.mock("@/lib/host/support-settings-server", () => ({ isHostSupportSettingsEnabled: () => state.enabled, isHostSupportSettingsPreview: () => false }));
+
+import { HostExperienceSupportSettings } from "@/components/host/HostExperienceSupportSettings";
+import { HostSettingsFrame } from "@/components/host/HostSettingsFrame";
+import { HostSupportSettings } from "@/components/host/HostSupportSettings";
+import HostSupportPage from "./page";
+
+const open = (query: Record<string, string | string[]>) => HostSupportPage({ searchParams: Promise.resolve(query) });
+function elements(node: ReactNode): ReactElement<Record<string, unknown>>[] {
+  if (Array.isArray(node)) return node.flatMap(elements);
+  if (!isValidElement<Record<string, unknown>>(node)) return [];
+  return [node, ...elements(node.props.children as ReactNode)];
+}
+
+beforeEach(() => {
+  state.providers = [{ id: "provider-one", displayName: "合成の台所", memberRole: "OWNER" }, { id: "provider-two", displayName: "合成の工房", memberRole: "EDITOR" }];
+  state.enabled = false;
+  state.redirected = null;
+});
+
+describe("NIHOサポート's page (#868)", () => {
+  it("opens the host's screen in the two panes for its owner", async () => {
+    const tree = await open({ hostKind: "EXPERIENCE_PROVIDER", hostId: "provider-one" });
+    const nodes = elements(tree);
+    expect(nodes[0]!.type).toBe(HostSettingsFrame);
+    expect(nodes[0]!.props.current).toBe("support");
+    expect(nodes.find((node) => node.type === HostExperienceSupportSettings)?.props).toMatchObject({ providerId: "provider-one", framed: true, targetList: false });
+    // The target list is a way back only where it is open.
+    state.enabled = true;
+    expect(elements(await open({ hostKind: "EXPERIENCE_PROVIDER", hostId: "provider-one" })).find((node) => node.type === HostExperienceSupportSettings)?.props.targetList).toBe(true);
+  });
+
+  it("sends another role to 設定, keeping the host, instead of a screen it cannot use", async () => {
+    await expect(open({ hostKind: "EXPERIENCE_PROVIDER", hostId: "provider-two" })).rejects.toThrow("redirect:");
+    expect(state.redirected).toBe("/host/settings?providerId=provider-two");
+  });
+
+  it("keeps an unknown host's screen alone", async () => {
+    const tree = await open({ hostKind: "EXPERIENCE_PROVIDER", hostId: "provider-unknown" });
+    expect(isValidElement(tree) && tree.type).toBe(HostExperienceSupportSettings);
+    expect(state.redirected).toBeNull();
+  });
+
+  it("sends the target list to 設定 while it is not open (it would only say 準備中), and opens it when it is", async () => {
+    await expect(open({})).rejects.toThrow("redirect:");
+    expect(state.redirected).toBe("/host/settings");
+    state.redirected = null;
+    state.enabled = true;
+    const tree = await open({});
+    expect(isValidElement(tree) && tree.type).toBe(HostSupportSettings);
+  });
+});

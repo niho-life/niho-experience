@@ -9,14 +9,15 @@ import { hostSettingsIndexGroups, hostSettingsSectionFromHash } from "@/lib/host
 import { HostIcon } from "./HostIcon";
 import { StatusPill } from "./ui";
 
-export function HostSettingsIndex({ providerId, role, articlesEnabled, standaloneTranslation }: {
+export function HostSettingsIndex({ providerId, role, articlesEnabled, standaloneTranslation, membersEnabled = true }: {
   providerId: string;
   role: HostProviderRole | null;
   articlesEnabled: boolean;
   standaloneTranslation: StandaloneTranslationSettingsLoad | null;
+  membersEnabled?: boolean;
 }) {
   const router = useRouter();
-  const groups = hostSettingsIndexGroups({ providerId, role, articlesEnabled, standaloneTranslation });
+  const groups = hostSettingsIndexGroups({ providerId, role, articlesEnabled, standaloneTranslation, membersEnabled });
 
   useEffect(() => {
     const section = hostSettingsSectionFromHash(window.location.hash);

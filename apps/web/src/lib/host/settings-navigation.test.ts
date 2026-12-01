@@ -40,17 +40,20 @@ describe("host settings navigation", () => {
       ["お金", ["受取口座", "NIHOサポート"]],
       ["運営", ["メンバー", "カレンダー連携", "通知設定", "記事連携"]],
     ]);
+    // NIHOサポート is the OWNER's to agree to: no other role is offered a screen it cannot use (#868).
     expect(rows("EDITOR")).toEqual([
       ["旅行者に見せる", ["プロフィール"]],
-      ["お金", ["NIHOサポート"]],
       ["運営", ["カレンダー連携", "通知設定"]],
     ]);
     expect(rows("COHOST")).toEqual([
       ["旅行者に見せる", ["プロフィール"]],
-      ["お金", ["NIHOサポート"]],
       ["運営", ["カレンダー連携", "通知設定"]],
     ]);
-    expect(rows("VIEWER")).toEqual([["お金", ["NIHOサポート"]], ["運営", ["カレンダー連携", "通知設定"]]]);
+    expect(rows("VIEWER")).toEqual([["運営", ["カレンダー連携", "通知設定"]]]);
+    // Members are listed only where this environment can manage them.
+    const noTeam = hostSettingsIndexGroups({ ...options, role: "OWNER", membersEnabled: false }).flatMap((group) => group.items.map((item) => item.label));
+    expect(noTeam).not.toContain("メンバー");
+    expect(noTeam).toContain("NIHOサポート");
     expect(hostSettingsIndexGroups({ ...options, role: "OWNER", articlesEnabled: false }).flatMap((group) => group.items.map((item) => item.label))).not.toContain("記事連携");
     // The person's own settings and the team are not in the provider's list.
     const all = hostSettingsIndexGroups({ ...options, role: "OWNER" }).flatMap((group) => group.items.map((item) => item.label));

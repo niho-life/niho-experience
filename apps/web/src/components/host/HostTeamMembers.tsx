@@ -46,10 +46,12 @@ function MemberActions({ label, blocked, onRemove }: { label: string; blocked?: 
   </details>;
 }
 
-export function HostTeamMembers({ providerName, members = [], selfId, loading, blocked, onAdd, onRemove, children }: {
+export function HostTeamMembers({ providerName, members = [], selfId, selfLabel, loading, blocked, onAdd, onRemove, children }: {
   providerName?: string;
   members?: readonly TeamMemberSummary[];
   selfId?: string;
+  /** 自分の行に出す名前（NIHO アカウントの名前。#869・#859）。メンバーの一覧が返す `label` はメールアドレスなので、自分の行はこれで置き換える。 */
+  selfLabel?: string;
   loading?: boolean;
   blocked?: boolean;
   onAdd?: () => void;
@@ -74,14 +76,14 @@ export function HostTeamMembers({ providerName, members = [], selfId, loading, b
     {providerName ? <p className="-mt-2 mb-6 text-meta text-muted [overflow-wrap:anywhere]">{providerName} を一緒に運営する人です。</p> : null}
     {loading ? <p role="status" className="mb-4 text-body text-muted">メンバーを読み込んでいます…</p> : null}
     {members.length > 0 ? <ul role="list" aria-label="メンバー" className="divide-y divide-line">
-      {members.map((member) => <li key={member.id} className="flex min-w-0 items-center gap-4 py-5 sm:gap-5 sm:py-6">
-        <MessageAvatar name={member.label} className="size-14 text-heading sm:size-16" />
+      {members.map((member) => { const name = member.id === selfId && selfLabel ? selfLabel : member.label; return <li key={member.id} className="flex min-w-0 items-center gap-4 py-5 sm:gap-5 sm:py-6">
+        <MessageAvatar name={name} className="size-14 text-heading sm:size-16" />
         <div className="min-w-0 flex-1">
-          <strong className="block text-heading [overflow-wrap:anywhere]">{member.label}{member.id === selfId ? <span className="ml-1 text-meta text-muted">（あなた）</span> : null}</strong>
+          <strong className="block text-heading [overflow-wrap:anywhere]">{name}{member.id === selfId ? <span className="ml-1 text-meta text-muted">（あなた）</span> : null}</strong>
           {members.length > 1 ? <p className="mt-0.5 text-meta text-muted"><b className="font-strong text-ink">{providerRoleLabel(member.role)}</b> · <span className="sr-only">担当：</span>すべての体験</p> : null}
         </div>
         {onRemove && member.role === "COHOST" ? <MemberActions label={member.label} blocked={blocked} onRemove={() => setRemovingId(member.id)} /> : null}
-      </li>)}
+      </li>; })}
     </ul> : null}
     {children ? <div className="mt-6 min-w-0 space-y-4">{children}</div> : null}
     {removing && onRemove ? <TeamChangeDialog change={{

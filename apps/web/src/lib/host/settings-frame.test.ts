@@ -26,10 +26,10 @@ describe("設定's left list (#844)", () => {
     expect(labels("COHOST", { articlesEnabled: true, translationEntry: true }).flatMap(([, items]) => items)).not.toContain("同時通訳");
   });
 
-  it("gives staff the profile but not the seller disclosure, payout or members; a viewer only support, calendar and notices", () => {
-    expect(labels("EDITOR")).toEqual([["旅行者に見せる", ["プロフィール"]], ["お金", ["NIHOサポート"]], ["運営", ["カレンダー連携", "通知設定"]]]);
+  it("gives staff the profile but not the seller disclosure, payout or members; a viewer only calendar and notices (NIHOサポート is the owner's)", () => {
+    expect(labels("EDITOR")).toEqual([["旅行者に見せる", ["プロフィール"]], ["運営", ["カレンダー連携", "通知設定"]]]);
     expect(labels("COHOST")).toEqual(labels("EDITOR"));
-    expect(labels("VIEWER")).toEqual([["お金", ["NIHOサポート"]], ["運営", ["カレンダー連携", "通知設定"]]]);
+    expect(labels("VIEWER")).toEqual([["運営", ["カレンダー連携", "通知設定"]]]);
     expect(labels(null)).toEqual(labels("VIEWER"));
   });
 
@@ -41,6 +41,13 @@ describe("設定's left list (#844)", () => {
         .flatMap((group) => group.items.map((item) => [item.label, item.href]));
       expect(list).toEqual(overview);
     }
+  });
+
+  it("leaves メンバー out where members cannot be managed, and nothing else", () => {
+    const base = { providerId: "provider-one", role: "OWNER" as const, articlesEnabled: true, translationEntry: true };
+    const keys = (membersEnabled?: boolean) => hostSettingsFrameGroups({ ...base, ...(membersEnabled === undefined ? {} : { membersEnabled }) }).flatMap((group) => group.items.map((item) => item.key));
+    expect(keys(false)).toEqual(keys().filter((key) => key !== "members"));
+    expect(keys(true)).toEqual(keys());
   });
 
   it("names each item once, so a screen can say which one it is", () => {
@@ -59,8 +66,9 @@ describe("the item 設定 opens on from lg (#844)", () => {
   });
 
   it("is the first item that reads nothing from outside for a role without プロフィール: never 受取口座 or カレンダー連携", () => {
-    expect(first("VIEWER")).toBe("/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=provider-one");
-    expect(first(null)).toBe("/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=provider-one");
+    // A viewer has no プロフィール and no NIHOサポート (the owner's): 通知設定 is what is left that reads nothing from outside.
+    expect(first("VIEWER")).toBe("/host/settings?providerId=provider-one&section=notifications");
+    expect(first(null)).toBe("/host/settings?providerId=provider-one&section=notifications");
     for (const role of ["OWNER", "COHOST", "EDITOR", "VIEWER", null] as const) {
       const href = first(role) ?? "";
       expect(href).not.toContain("section=payout");
