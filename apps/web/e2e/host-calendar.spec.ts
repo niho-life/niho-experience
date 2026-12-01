@@ -1083,6 +1083,54 @@ test("while the result of a save is unknown, nothing moves or opens either (Goog
   await expect(isPhone(page) ? page.getByRole("heading", { name: dayName(tue) }) : detailOf(page).getByRole("heading", { name: dayName(tue) })).toBeVisible();
 });
 
+for (const change of ["reschedule", "sales"] as const) {
+  test(`a quiet re-read while Google is late never moves the version a ${change === "sales" ? "受付のスイッチ" : "日時の変更"} is saved against: what another screen saved meanwhile is refused as a conflict (#860)`, async ({ page }) => {
+    await signIn(page);
+    await page.clock.install();
+    let serverVersion = 1;
+    let reads = 0;
+    const posts: Record<string, unknown>[] = [];
+    const row = () => ({ ...occurrence(), overrideVersion: serverVersion, salesStateVersion: serverVersion });
+    await stubCalendar(page, async (route) => {
+      if (route.request().method() === "GET") {
+        reads += 1;
+        await route.fulfill({ status: 200, json: { ...calendarData(row()), google: { connected: true, canManage: true, blockingEnabled: true, syncStatus: serverVersion === 1 ? "STALE" : "FRESH" } } });
+        return;
+      }
+      const body = route.request().postDataJSON() as Record<string, unknown>;
+      posts.push(body);
+      if (body.expectedVersion !== serverVersion) { await route.fulfill({ status: 409, json: { error: "conflict" } }); return; }
+      await route.fulfill({ status: 200, json: { occurrenceId: row().id, version: serverVersion + 1 } });
+    });
+    await page.goto(WEEK);
+    await page.getByRole("button", { name: /合成の料理体験/ }).click();
+    const detail = detailOf(page);
+    const late = page.getByRole("status").filter({ hasText: /^Google の予定を確認しています$/ });
+    await expect(late).toBeVisible();
+    if (change === "reschedule") {
+      await detail.getByRole("button", { name: /^日時/ }).click();
+      await detail.getByLabel("日付").fill(addDays(today(), 1));
+    }
+    // Another screen saves while this one is open (and Google's read becomes current): the quiet re-read comes back with the newer version.
+    serverVersion = 2;
+    const before = reads;
+    await page.clock.runFor(8_500);
+    await expect.poll(() => reads).toBeGreaterThan(before);
+    await expect(late).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Google カレンダー、接続中" })).toBeVisible();
+    if (change === "reschedule") {
+      // The input is still there and still the one that was started.
+      await expect(detail.getByLabel("日付")).toHaveValue(addDays(today(), 1));
+      await detail.getByRole("button", { name: "保存", exact: true }).click();
+    } else await detail.getByRole("switch", { name: "予約受付" }).click();
+    await expect.poll(() => posts.length).toBe(1);
+    // Saved against the version it was opened on, so the server refuses it; nothing was overwritten.
+    expect(posts[0]).toMatchObject({ action: change === "sales" ? "setSalesState" : "rescheduleOccurrence", expectedVersion: 1 });
+    await expect(page.getByText("別の変更が保存されました")).toBeVisible();
+    expect(posts).toHaveLength(1);
+  });
+}
+
 test("the six Google states say what is happening, what it does to bookings and what to do, the same in the button, the line under the day, the band and the sheet (#860)", async ({ page }) => {
   await signIn(page);
   const base = { connected: true, canManage: true, blockingEnabled: true, syncStatus: "FRESH" };

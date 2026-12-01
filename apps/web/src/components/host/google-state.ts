@@ -96,3 +96,20 @@ export function googleState(google: HostCalendarData["google"], { salesStopped =
   }
   return { kind: "ok", word: "接続中", line: "Google カレンダーと接続中", dot: "ok", pill: "ok", band: null, canSync: false, canReconnect: false, askOwner: false };
 }
+
+/**
+ * What a quiet re-read (while Google's read is late) may change of the data on screen: Google's state, the busy times, and each
+ * occurrence's `availabilityReason` (a 確認待ち turning into 受付中). Nothing else. Above all not `overrideVersion` and
+ * `salesStateVersion`: a form opened before the re-read is saved against the version it was opened on, so a change made on
+ * another screen in the meantime is refused as a conflict rather than overwritten.
+ */
+export function mergeGoogleRead(current: HostCalendarData, result: HostCalendarData): HostCalendarData {
+  if (current.scope !== "MEMBER" || result.scope !== "MEMBER") return current;
+  const reasons = new Map(result.occurrences.map((item) => [item.id, item.availabilityReason]));
+  return {
+    ...current,
+    google: result.google,
+    busyIntervals: result.busyIntervals,
+    occurrences: current.occurrences.map((item) => { const reason = reasons.get(item.id); return reason === undefined ? item : { ...item, availabilityReason: reason }; }),
+  };
+}

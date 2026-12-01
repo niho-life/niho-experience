@@ -9,7 +9,7 @@ import { HostCalendarAddSheet } from "./HostCalendarAddSheet";
 import { useHostChannelStatuses } from "./HostCalendarChannels";
 import { HostCalendarDayPanel } from "./HostCalendarDayPanel";
 import { HostCalendarGoogleBanner, HostCalendarGoogleSheet } from "./HostCalendarGoogleSheet";
-import { googleState } from "./google-state";
+import { googleState, mergeGoogleRead } from "./google-state";
 import { HostCalendarHeader } from "./HostCalendarHeader";
 import { HostCalendarMonthView } from "./HostCalendarMonthView";
 import { HostCalendarOccurrenceSheet, type SalesChange } from "./HostCalendarOccurrenceSheet";
@@ -263,6 +263,7 @@ export function HostCalendarWorkspace({
   // The admin's calendar shows none of this (google is null there), so it reads nothing again either.
   const googleStale = google !== null && data !== null && isGoogleLate(data);
   // 確認しています (#860): a read that is only late is read again on its own, quietly (no loading state, no lock), and the line goes away once it is current.
+  // It takes only Google's state and each occurrence's availabilityReason from the answer (mergeGoogleRead): never the versions a form already open will be saved against.
   useEffect(() => {
     if (!googleStale || !dataFresh || !fromDate || !toDate || locked || staleChecks >= STALE_RECHECKS) return;
     const controller = new AbortController();
@@ -275,7 +276,7 @@ export function HostCalendarWorkspace({
         .then((response) => response.ok ? response.json() as Promise<HostCalendarData> : Promise.reject(new Error("read")))
         .then((result) => {
           if (controller.signal.aborted) return;
-          if (sequence === requestSequence.current && !savingRef.current) setSnapshot((current) => current !== null && current.key === key ? { key, data: result } : current);
+          if (sequence === requestSequence.current && !savingRef.current) setSnapshot((current) => current !== null && current.key === key ? { key, data: mergeGoogleRead(current.data, result) } : current);
           // Late again counts as one more try; current clears the count (the line goes away with the data).
           setStaleChecks((count) => isGoogleLate(result) ? count + 1 : 0);
         })

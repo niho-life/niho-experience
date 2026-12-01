@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HostCalendarData } from "@/experience/calendar-contract";
-import { ASK_OWNER_TEXT, googleCheckedLabel, googleDateLabel, googleState, type GoogleStateOptions } from "./google-state";
+import { ASK_OWNER_TEXT, googleCheckedLabel, googleDateLabel, googleState, mergeGoogleRead, type GoogleStateOptions } from "./google-state";
 
 type Google = HostCalendarData["google"];
 const base: Google = { connected: true, canManage: true, blockingEnabled: true, syncStatus: "FRESH" };
@@ -99,5 +99,32 @@ describe("googleState (#860): one reading of the Google row for the button, the 
     expect(googleDateLabel("2027-01-05", "2026-12-01")).toBe("2027年1月5日");
     expect(googleCheckedLabel("2026-12-01T09:25:00.000Z")).toBe("12月1日 18:25");
     expect(googleCheckedLabel("2026-12-31T15:05:00.000Z")).toBe("1月1日 00:05");
+  });
+
+  it("takes from a quiet re-read only Google's state, the busy times and each occurrence's availabilityReason, never the versions a form is saved against", () => {
+    const item = (over: Record<string, unknown> = {}) => ({
+      id: "rule@2026-12-05", ruleId: "rule", sourceLocalDate: "2026-12-05", localDate: "2026-12-05", localStartTime: "18:00", timeZone: "Asia/Tokyo" as const,
+      startUtc: "2026-12-05T09:00:00.000Z", endUtc: "2026-12-05T11:00:00.000Z", durationMinutes: 120, capacity: 8, bookingCutoffMinutes: 120,
+      busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0, status: "OPEN" as const, rescheduled: false, experienceId: "dinner", experienceTitle: "合成の料理体験",
+      availableSeats: 3, availabilityReason: "GOOGLE_SYNC_UNAVAILABLE" as const, confirmedSeats: 5, heldSeats: 0, canReschedule: true, overrideVersion: 1, salesStateVersion: 1, ...over,
+    });
+    const view = (occurrences: ReturnType<typeof item>[], google: Google, busy: { startUtc: string; endUtc: string }[] = []): HostCalendarData => ({
+      scope: "MEMBER", preview: false, canEdit: true, experiences: [{ id: "dinner", title: "合成の料理体験" }], rules: [], occurrences, busyIntervals: busy, google,
+    });
+    const current = view([item()], { ...base, syncStatus: "STALE" });
+    // Another screen saved in the meantime: newer versions, a moved time, another status, a new occurrence.
+    const result = view([
+      item({ availabilityReason: "AVAILABLE", overrideVersion: 2, salesStateVersion: 2, localStartTime: "19:00", status: "CLOSED", availableSeats: 0 }),
+      item({ id: "rule@2026-12-06", localDate: "2026-12-06" }),
+    ], { ...base, syncStatus: "FRESH", lastCheckedAt: "2026-12-01T10:00:00.000Z" }, [{ startUtc: "2026-12-05T01:00:00.000Z", endUtc: "2026-12-05T02:00:00.000Z" }]);
+    const merged = mergeGoogleRead(current, result);
+    expect(merged.google).toEqual(result.google);
+    expect(merged.busyIntervals).toEqual(result.busyIntervals);
+    expect(merged.occurrences).toHaveLength(1);
+    expect(merged.occurrences[0]).toMatchObject({ availabilityReason: "AVAILABLE", overrideVersion: 1, salesStateVersion: 1, localStartTime: "18:00", status: "OPEN", availableSeats: 3 });
+    // An occurrence the re-read does not mention keeps what it had.
+    expect(mergeGoogleRead(current, view([], { ...base })).occurrences[0]).toEqual(current.occurrences[0]);
+    // The operator's calendar has no Google at all: nothing is taken.
+    expect(mergeGoogleRead({ ...current, scope: "OPERATOR" }, result)).toEqual({ ...current, scope: "OPERATOR" });
   });
 });
