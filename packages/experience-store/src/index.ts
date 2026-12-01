@@ -450,7 +450,7 @@ export type {
   ReleaseGuestHoldInput,
   StartGuestBookingInput,
 } from "./guest-bookings.ts";
-export { GuideRepository, parseGuideContent } from "./guides.ts";
+export { GuideRepository, guidePhotoAlt, parseGuideContent } from "./guides.ts";
 export { GuideAdminRepository } from "./guide-admin.ts";
 export { ArticleAuthorityRepository } from "./article-authority.ts";
 export type { ArticleAuthorityCandidate, ArticleAuthorityCategory } from "./article-authority.ts";

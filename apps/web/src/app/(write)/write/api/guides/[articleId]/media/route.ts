@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { GuideCoverImageError, processGuideCoverImage, readGuideCoverInput } from "@/lib/guide-cover-image";
 import { guideCoverStorage } from "@/lib/guide-cover-storage";
+import { autoPhotoCredit } from "@/lib/write/guide-photo";
 import {
   loadWriteContext,
   validArticleId,
@@ -59,12 +60,17 @@ export async function POST(request: Request, context: Context) {
       height: processed.height,
       byteSize: processed.bytes.byteLength,
     });
+    // 上げたら、それだけで使える（#926）：許諾の記録（だれが・いつ。store が、上げた人の ID と時刻を入れる）とクレジットの値まで、ここで済ませる。
+    // 公開の条件（許諾・クレジット）はそのまま満たされる。ここで失敗したら、下の後始末（置いたものを外す）が働く。
+    const article = await loaded.value.repository.getArticle(loaded.value.actorId, articleId);
+    const confirmed = await loaded.value.repository.confirmMediaAssetWebRights(loaded.value.actorId, articleId, assetId, autoPhotoCredit(loaded.value, article));
     return writeJson({
       asset: {
         id: asset.id,
         width: asset.width,
         height: asset.height,
-        webConfirmed: false,
+        publicCredit: confirmed.publicCredit,
+        webConfirmed: true,
         previewUrl: `/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(asset.id)}`,
       },
     }, 201);

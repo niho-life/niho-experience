@@ -107,8 +107,7 @@ export async function GuideArticle({
         </nav> : null}
         <div className="pt-8">
           <GuideBody blocks={blocks} outline={outline} insertAfter={inlineCta} insertion={ctaCard ? <GuideExperienceCta card={ctaCard} dates={cardDates} locale={locale} /> : null}
-            figureSrc={(figure) => figure.assetId ? publicFigures.get(figure.assetId.toLowerCase())?.src ?? null : null}
-            figureCredit={(assetId) => publicFigures.get(assetId.toLowerCase())?.credit} />
+            figureSrc={(figure) => figure.assetId ? publicFigures.get(figure.assetId.toLowerCase())?.src ?? null : null} />
         </div>
         {sectionCards.length ? <section aria-labelledby="guide-more-experiences-heading" className="pt-12">
           <p className="hand text-moss">{locale === "ja" ? "go with someone" : "plan a day here"}</p>

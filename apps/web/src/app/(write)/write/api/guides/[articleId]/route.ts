@@ -1,3 +1,4 @@
+import { coverFromPhotoRecord } from "@/lib/write/guide-photo";
 import {
   loadWriteContext,
   parseWritePatch,
@@ -35,7 +36,11 @@ export async function PATCH(request: Request, context: Context) {
   const input = parseWritePatch(raw.value);
   if (!input) return writeJson({ error: "invalid_input" }, 400);
   try {
-    const article = await loaded.value.repository.saveDraft(loaded.value.actorId, articleId, input.draft, input.expectedRevision);
+    // カバーの許諾・クレジットは、上げた写真の記録から入れる（#926。画面が送らなくても、古い画面が送ってきても同じ）。
+    const draft = input.draft.cover
+      ? { ...input.draft, cover: await coverFromPhotoRecord(loaded.value, articleId, input.draft.cover, input.draft.content?.author?.name) }
+      : input.draft;
+    const article = await loaded.value.repository.saveDraft(loaded.value.actorId, articleId, draft, input.expectedRevision);
     return writeJson({ guide: privateGuideArticle(article) });
   } catch (error) { return writeApiError(error); }
 }

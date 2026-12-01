@@ -6,7 +6,7 @@ import type { CardModel } from "@/lib/card-model";
 
 const state = vi.hoisted(() => ({ config: { groupInquiryEnabled: true, siteUrl: "https://experience.example" } as Record<string, unknown> }));
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/config", () => ({ get config() { return state.config; } }));
+vi.mock("@/lib/config", () => ({ get config() { return state.config; }, isPreview: false }));
 vi.mock("@/components/CardDates", () => ({ CardDates: () => null }));
 
 import { GuideArticle } from "./GuideArticle";
@@ -80,3 +80,34 @@ describe("shared Japanese guide article", () => {
     expect(words).not.toContain("相談したいときは");
   });
 });
+
+describe("a written guide's photos show no credit (#926)", () => {
+  const FIGURE = "00000000-0000-4000-8000-000000000102";
+  const written = (language: "ja" | "en"): Guide => guide("written", {
+    language,
+    title: language === "ja" ? "書いた記事" : "A written guide",
+    // 以前は、記事の写真のクレジットが、カバーの下と本文の写真の下に出ていた。データにも渡さない。
+    hero: { src: "/api/public/guides/media/00000000-0000-4000-8000-000000000101", alt: language === "ja" ? "表紙の説明" : "The cover", width: 1200, height: 800, licensed: false },
+    body: language === "ja"
+      ? `## 屋根の下で\n\n本文です。\n\n![図の説明](niho-guide-asset:${FIGURE})\n\n![門](/guides/gate.jpg "雨の門")`
+      : `## Under a roof\n\nBody.\n\n![The figure](niho-guide-asset:${FIGURE})\n\n![Gate](/guides/gate.jpg "A rainy gate")`,
+    publicFigures: [{ assetId: FIGURE, src: `/api/public/guides/media/${FIGURE}` }],
+    relatedExperienceSlugs: [], faq: [],
+  });
+  const render = async (language: "ja" | "en") => renderToStaticMarkup(await GuideArticle({
+    guide: written(language), variant: "published", query: {}, locale: language, japaneseGuides: [], experienceCards: [], experienceCardDates: { kind: "given", occurrences: null },
+  }));
+
+  it("Japanese and English pages draw the cover and the body photo, with no credit text, and the body photo's own caption stays", async () => {
+    for (const language of ["ja", "en"] as const) {
+      const html = await render(language);
+      expect(html, language).toContain("/api/public/guides/media/00000000-0000-4000-8000-000000000101");
+      expect(html, language).toContain(`/api/public/guides/media/${FIGURE}`);
+      // The cover and the asset photo have no figcaption at all; only the photo that has a caption of its own does.
+      expect(html.match(/<figcaption/g) ?? [], language).toHaveLength(1);
+      expect(text(html), language).toContain(language === "ja" ? "雨の門" : "A rainy gate");
+      expect(html, language).not.toMatch(/Photo:|写真：|クレジット/);
+    }
+  });
+});
+
