@@ -210,7 +210,7 @@ export function HostWeekCalendar({ airy = false, selectedId = null, locked = fal
     </button>;
   };
 
-  return <section aria-label={isWeek ? "週カレンダー" : `${dateLabel(selectedDay)}の日カレンダー`} className="flex min-h-0 min-w-0 flex-1 flex-col"
+  return <section aria-label={isWeek ? "週カレンダー" : `${dateLabel(selectedDay)}の日カレンダー`} className={`flex min-h-0 min-w-0 flex-1 flex-col${airy ? " px-2 sm:px-6 xl:px-12" : ""}`}
     onTouchStart={(event) => {
       const finger = event.touches[0];
       touchStart.current = finger && finger.clientX >= 24 && event.touches.length === 1 ? { x: finger.clientX, y: finger.clientY } : null;
