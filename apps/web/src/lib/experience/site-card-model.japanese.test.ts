@@ -33,6 +33,13 @@ describe("sitePublicationCard in Japanese (#658)", () => {
     });
   });
 
+  it("shows the host's one image (#835): a business's logo, else its photo", () => {
+    const base = item({ providerKind: "BUSINESS" });
+    const logo = { ...providerPhoto, src: "/logo" };
+    expect(sitePublicationCard({ ...base, publication: { ...base.publication, businessLogo: logo } } as SitePublicExperience, "ja", { copy })!.face.image).toEqual({ url: "/logo", alt: "" });
+    expect(sitePublicationCard(base, "ja", { copy })!.face.image).toEqual({ url: providerPhoto.src, alt: "" });
+  });
+
   it("says the linked people guide it, and shows their face", () => {
     const card = sitePublicationCard(item(), "ja", { copy, people: [{ name: "鎌倉 一郎", photo: { src: "/people/a" } }, { name: "鎌倉 二郎" }] })!;
     expect(card.withLabel).toBe("鎌倉 一郎・鎌倉 二郎が案内");

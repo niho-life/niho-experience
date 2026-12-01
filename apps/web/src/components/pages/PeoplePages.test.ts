@@ -27,10 +27,11 @@ const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " "
 beforeEach(() => { state.config = { groupInquiryEnabled: true, personMessagesEnabled: true }; });
 
 describe("街の人 list", () => {
-  it("shows each person with a photo, name, role and area, links to their page, and offers a way in for someone who is not here", () => {
+  it("shows each person with a photo, name and role (no area), links to their page, and offers a way in for someone who is not here", () => {
     const html = renderToStaticMarkup(createElement(PeopleListPage, { people: [person("a-san"), person("b-san")] }));
     expect(hrefs(html)).toEqual(expect.arrayContaining(["/ja/people/a-san", "/ja/people/b-san"]));
-    expect(text(html)).toContain("合成 a-san 合成の職人 合成の町");
+    expect(text(html)).toContain("合成 a-san 合成の職人");
+    expect(text(html)).not.toContain("合成の町");
     expect(html).toContain("会いたい人が、ここにいないときは");
     expect(hrefs(html)).toContain("/ja/inquiry");
     expect(html).not.toMatch(/貸切|英語ガイド/);
@@ -49,8 +50,11 @@ describe("a person's page", () => {
     const html = renderToStaticMarkup(createElement(PersonPage, { person: person("a-san", { experienceSlugs: ["tea"] }), experiences: [experience("tea", "合成のお茶の体験")] }));
     const words = text(html);
     expect(words).toContain("街の人 / 合成 a-san");
-    expect(words).toContain("合成の職人・合成の町");
-    expect(words).toContain("「合成のひとこと」");
+    expect(words).toContain("合成の職人");
+    // The area and the one-line quote stay in the data but are not shown (#835).
+    expect(words).not.toContain("合成の町");
+    expect(words).not.toContain("合成のひとこと");
+    expect(words).not.toContain("合成の職人・");
     expect(words).toContain("一行目 二行目");
     expect(words).toContain("写真：合成の撮影者");
     expect(words).toContain("合成 a-sanさんにメッセージを送る");
@@ -70,11 +74,12 @@ describe("a person's page", () => {
 
   it("leaves out what is not there: no experiences section, no quote, no introduction, no message button while the feature is off", () => {
     state.config = { groupInquiryEnabled: false, personMessagesEnabled: false };
-    const html = renderToStaticMarkup(createElement(PersonPage, { person: person("c-san", { quoteJa: null, introJa: null, photo: { src: "/x", altJa: "写真", credit: null } }), experiences: [] }));
+    const html = renderToStaticMarkup(createElement(PersonPage, { person: person("c-san", { quoteJa: null, introJa: null, roleJa: "", photo: { src: "/x", altJa: "写真", credit: null } }), experiences: [] }));
     const words = text(html);
     expect(words).not.toContain("と過ごす");
     expect(words).not.toContain("「");
     expect(words).not.toContain("写真：");
+    expect(words).not.toContain("・");
     expect(words).not.toContain("メッセージを送る");
   });
 });

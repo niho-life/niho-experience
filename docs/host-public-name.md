@@ -4,7 +4,7 @@
 
 公開名の正本は `experience_provider_public_profiles.public_display_name`、`public_display_name_en`、`provider_kind`。登録時は `POST /host/api/registration` が Experience の `HostAccountIdentities.registerHostSelf` / `registerHostSelfForAccount` を通り、ホスト・オーナー・掲載名・本人の公開同意を同じ transaction で保存する。旧 NIHO provider profile API は使わない。
 
-登録後は「設定」から `/host/profile` のプロフィールを開き、掲載名（日英）と種別を設定・編集する。ロゴと写真も同じ画面で編集できる。掲載名と種別の保存には `GET` / `PUT /host/api/public-name` を使う。現在の Experience `OWNER` だけを許可し、HTTP 境界でセッションの `hst_` ID と選択中ホストの actor を照合し、Store でも active OWNER membership を再確認する。掲載名と種別には、旅行者向け公開への明示的な同意が必要。スタッフと編集者はプロフィールで掲載名・種別・ロゴ・写真を閲覧できる。英語名を空にすると公開画面は日本語名を使う。
+登録後は「設定」から `/host/profile` のプロフィールを開き、「ホスト」のタブで掲載名（日英）と種別を、押した項目だけのダイアログで編集する（#835）。ロゴと写真も同じ画面で編集できる。同意のチェックは置かず、「保存」を押すことを同意として、今と同じ `consentVersion` と `consentConfirmed: true` を送る。英語の名前は固有名詞なので自動では作らず、空なら日本語の名前を英語ページにも出す。公開プロフィールが未登録（`version: 0`）のときは種別が必須なので、名前のダイアログにも種別を出す。掲載名と種別の保存には `GET` / `PUT /host/api/public-name` を使う。現在の Experience `OWNER` だけを許可し、HTTP 境界でセッションの `hst_` ID と選択中ホストの actor を照合し、Store でも active OWNER membership を再確認する。掲載名と種別には、旅行者向け公開への明示的な同意が必要。スタッフと編集者はプロフィールで掲載名・種別・ロゴ・写真を閲覧できる。英語名を空にすると公開画面は日本語名を使う。
 
 ## 公開への影響
 

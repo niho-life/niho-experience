@@ -47,26 +47,6 @@ export function parseHostBioLoad(value: unknown): HostBioLoad | null {
   return hostBio ? { hostBio, consentVersion: value.consentVersion } : null;
 }
 
-/** The form's starting text: the last saved Japanese and English. */
-export function draftFromState(state: HostBioState): HostBioDraft {
-  return { bioJa: state.bioJa ?? "", bioEn: state.bioEn ?? "" };
-}
-
-/** Update the host's Japanese draft. Saving is the explicit publication action for both fields. */
-export function withJapanese(draft: HostBioDraft, bioJa: string): HostBioDraft {
-  return bioJa === draft.bioJa ? draft : { ...draft, bioJa };
-}
-
-/** Update the optional English draft. */
-export function withEnglish(draft: HostBioDraft, bioEn: string): HostBioDraft {
-  return bioEn === draft.bioEn ? draft : { ...draft, bioEn };
-}
-
-/** Whether either edited field differs from the last loaded value. */
-export function hostBioDraftHasChanges(draft: HostBioDraft, state: HostBioState): boolean {
-  return draft.bioJa !== (state.bioJa ?? "") || draft.bioEn !== (state.bioEn ?? "");
-}
-
 export type HostBioCount = { readonly length: number; readonly limit: number; readonly remaining: number; readonly over: boolean };
 
 /** The counter counts what is saved (normalized, in code points like the database). */
@@ -84,13 +64,6 @@ export function hostBioFieldError(text: string, locale: "ja" | "en"): string | n
   return null;
 }
 
-export function canSaveHostBio(draft: HostBioDraft, locked: boolean): boolean {
-  if (locked) return false;
-  if (hostBioTextIssue(normalizeHostBioText(draft.bioJa), "ja") !== null) return false;
-  const english = normalizeHostBioText(draft.bioEn);
-  return english.length === 0 || hostBioTextIssue(english, "en") === null;
-}
-
 /** The PUT body. Saving publishes the non-empty text currently shown in each field. */
 export function hostBioSaveBody(draft: HostBioDraft, state: HostBioState, consentVersion: string) {
   const normalizedEnglish = normalizeHostBioText(draft.bioEn);
@@ -102,63 +75,10 @@ export function hostBioSaveBody(draft: HostBioDraft, state: HostBioState, consen
   };
 }
 
-/** What the saved state publishes, in the host's words. */
-export function hostBioPublicationNote(state: HostBioState): string {
-  if (state.version === 0) return "紹介文はまだ公開されていません。";
-  if (state.englishConfirmed) return "日本語と英語の紹介文を公開しています。";
-  if (state.bioEn !== null) return "日本語を公開しています。英語は現在の日本語に対応していないため、まだ公開されていません。";
-  return "日本語を公開しています。英語はまだ公開されていません。";
-}
-
-export type HostBioMutationOutcome =
-  | { readonly kind: "CONFIRMED"; readonly state: HostBioState }
-  | { readonly kind: "AUTH_REJECTED" }
-  | { readonly kind: "CONFLICT" }
-  | { readonly kind: "REJECTED" }
-  /** Network failure, 5xx or an unreadable body: the save may or may not have happened. */
-  | { readonly kind: "UNKNOWN" };
-
-export function hostBioMutationOutcome(status: number, value: unknown): HostBioMutationOutcome {
-  if (status === 200) {
-    const state = isObject(value) && exactKeys(value, ["hostBio"]) ? parseHostBioState(value.hostBio) : null;
-    return state ? { kind: "CONFIRMED", state } : { kind: "UNKNOWN" };
-  }
-  if (status === 401 || status === 403) return { kind: "AUTH_REJECTED" };
-  if (status === 409) return { kind: "CONFLICT" };
-  if (status === 400 || status === 413 || status === 422) return { kind: "REJECTED" };
-  return { kind: "UNKNOWN" };
-}
-
-export type HostBioTranslationOutcome =
-  | { readonly kind: "DRAFT"; readonly bioEn: string }
-  | { readonly kind: "AUTH_REJECTED" }
-  | { readonly kind: "FAILED" };
-
-export function hostBioTranslationOutcome(status: number, value: unknown): HostBioTranslationOutcome {
-  if (status === 401 || status === 403) return { kind: "AUTH_REJECTED" };
-  if (status !== 200 || !isObject(value) || !exactKeys(value, ["bioEn"]) || typeof value.bioEn !== "string") return { kind: "FAILED" };
-  return hostBioTextIssue(normalizeHostBioText(value.bioEn), "en") === null ? { kind: "DRAFT", bioEn: value.bioEn } : { kind: "FAILED" };
-}
-
 /** After an unknown result, the re-read tells whether the host's text was saved. */
 export function savedMatchesDraft(state: HostBioState, draft: HostBioDraft): boolean {
   if (state.bioJa !== normalizeHostBioText(draft.bioJa)) return false;
   const normalizedEnglish = normalizeHostBioText(draft.bioEn);
   if (normalizedEnglish.length === 0) return state.bioEn === null && !state.englishConfirmed;
   return state.englishConfirmed && state.bioEn === normalizedEnglish;
-}
-
-/** The request whose result is unknown: a save (PUT) or a withdrawal (DELETE). */
-export type HostBioUnknownOperation = "PUT" | "DELETE";
-
-export type HostBioUnknownResolution = "SAVED" | "NOT_SAVED" | "WITHDRAWN" | "NOT_WITHDRAWN";
-
-/**
- * What the re-read says about an unknown request. A save succeeded when the saved text is the host's. A withdrawal
- * succeeded when no bio exists any more, never when the saved text differs from the draft (that is what a withdrawal
- * leaves behind); judging it like a save would tell the host to save again and publish the withdrawn text.
- */
-export function resolveUnknownResult(operation: HostBioUnknownOperation, state: HostBioState, draft: HostBioDraft): HostBioUnknownResolution {
-  if (operation === "DELETE") return state.version === 0 ? "WITHDRAWN" : "NOT_WITHDRAWN";
-  return savedMatchesDraft(state, draft) ? "SAVED" : "NOT_SAVED";
 }

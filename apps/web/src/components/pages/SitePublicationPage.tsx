@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import { TrackView } from "@/components/Analytics";
 import { AskHost } from "@/components/AskHost";
+import { HostAboutSection, HostMonogram } from "@/components/HostAboutSection";
 import { DesktopGallery, MobileGallery } from "@/components/DetailGallery";
 import { ExperienceCardGrid, GuideTeasers } from "@/components/GuideBlocks";
 import { CategoryIcon } from "@/components/CategoryIcon";
@@ -24,7 +25,7 @@ import { iconForText } from "@/lib/themes";
 import { publicMetadata } from "@/lib/public-metadata";
 import { seoDescription } from "@/lib/seo-description";
 import { cancellationLines, scheduleDescription } from "@/lib/experience/site-card-model";
-import { initialOf } from "@/lib/card-model";
+import { providerImageFor } from "@/lib/experience/provider-image";
 import { providerKindFor, providerNameFor } from "@/lib/experience/provider-name";
 import type { SitePublicExperience } from "@/lib/experience/site-publications";
 import { relatedSiteExperienceCards } from "@/lib/experience/site-related";
@@ -90,7 +91,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   const providerKind = providerKindFor(publication, item.sellerDisclosure?.sellerKind);
   const isBusiness = providerKind === "BUSINESS";
   const isPerson = providerKind === "PERSON";
-  const providerIdentityMedia = isBusiness ? publication.businessLogo : isPerson ? publication.providerPhoto : publication.businessLogo ?? publication.providerPhoto;
+  const providerIdentityMedia = providerImageFor(publication, providerKind);
   const providerIdentityPhoto = providerIdentityMedia
     ? { url: providerIdentityMedia.src, alt: ja ? providerIdentityMedia.altJa : providerIdentityMedia.alt }
     : null;
@@ -102,8 +103,6 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
     loadClassificationOf(publication.slug),
   ]);
   const people = item.memberProfiles ?? [];
-  const hostSectionHeading = ja ? "ホストについて" : "About your host";
-  const hostNameLabel = providerName ?? (ja ? "ホスト名は未掲載です" : "Host name is unpublished");
   const sellerLink = sellerInformationHref
     ? <p id="seller" className="mt-5 text-meta"><a href={sellerInformationHref} rel="noopener noreferrer" className="text-ink underline underline-offset-4 text-action">{ja ? "特定商取引法に基づく表記" : "Seller information"}</a></p>
     : null;
@@ -233,47 +232,11 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                 {notIncluded.length ? <div><h3 className="text-heading font-strong">{ja ? "含まれないもの" : "Not included"}</h3><ul className="mt-3 space-y-2 text-muted">{notIncluded.map((value) => <li key={value} className="flex gap-2"><HandIcon name="cross" className="mt-0.5 size-5 shrink-0" />{value}</li>)}</ul></div> : null}
               </div>
             </section> : null}
-            <section id="host" aria-labelledby="host-heading" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
-              <h2 id="host-heading" className="text-section">{hostSectionHeading}</h2>
-              {!isPerson ? <>
-                <div className="mt-4 flex items-start gap-4">
-                  {providerIdentityPhoto ? <Photo image={providerIdentityPhoto} alt={providerIdentityPhoto.alt} aspect="" rounded="rounded-2xl" className="size-20 shrink-0" sizes="80px" />
-                    : providerName ? <HostMonogram name={providerName} className="size-20 rounded-2xl text-title" /> : null}
-                  <div className="min-w-0"><p className="text-body">{hostNameLabel}</p>{area ? <p className="mt-1 text-muted text-meta">{areaLabel(area, locale)}</p> : null}</div>
-                </div>
-                {hostBioText ? <HostBioText text={hostBioText} locale={locale} /> : null}
-              </> : <div className="mt-4 flex items-start gap-4">
-                {providerIdentityPhoto
-                  ? <Photo image={providerIdentityPhoto} alt={providerIdentityPhoto.alt} aspect="" rounded="rounded-full" className="size-20 shrink-0" sizes="80px" />
-                  : providerName ? <HostMonogram name={providerName} className="size-20 rounded-full text-title" /> : null}
-                <div className="min-w-0">
-                  <p className="text-body">{hostNameLabel}</p>
-                  {hostBioText ? <HostBioText text={hostBioText} locale={locale} /> : null}
-                </div>
-              </div>}
-              {people.length ? <div className="mt-6 border-t border-line pt-5">
-                <h3 className="text-heading font-strong">{ja ? people.length === 1 ? "会いにいく人" : "案内する人" : "Meet your guides"}</h3>
-                <ul className="mt-6 grid gap-5">
-                  {people.slice(0, 3).map((entry, index) => {
-                    const href = peopleLinks && entry.slug ? "/ja/people/" + encodeURIComponent(entry.slug) : null;
-                    const subtitle = [entry.text.role, entry.text.area].filter(Boolean).join(ja ? "・" : " · ");
-                    const photo = <Photo image={{ url: entry.photo.src, alt: entry.photo.alt }} alt={entry.photo.alt} aspect="" rounded="rounded-full" className="size-16 shrink-0" sizes="64px" />;
-                    return <li key={entry.name + "/" + index} className="flex min-w-0 items-start gap-4">
-                      {href ? <Link href={href} aria-label={entry.name + "さんのページ"} className="shrink-0">{photo}</Link> : photo}
-                      <div className="min-w-0">
-                        <p className="text-body">{entry.name}{subtitle ? <span className="ml-2 text-muted text-caption">{subtitle}</span> : null}</p>
-                        {entry.text.quote ? <p className="mt-1.5 text-heading">{ja ? "「" + entry.text.quote + "」" : "“" + entry.text.quote + "”"}</p> : null}
-                        {entry.text.intro ? <p className="mt-2 whitespace-pre-line break-words text-muted">{entry.text.intro}</p> : null}
-                        {entry.photo.credit ? <p className="mt-1 text-muted text-caption">{entry.photo.credit}</p> : null}
-                        {href ? <Link href={href} className="mt-1 inline-flex min-h-11 items-center text-moss underline underline-offset-4 text-action-sm">{entry.name}さんのページ</Link> : null}
-                      </div>
-                    </li>;
-                  })}
-                </ul>
-                {isBusiness ? <p className="mt-4 text-muted text-meta">{ja ? "当日の担当は、日によって変わることがあります。" : "The person leading your experience may vary by date."}</p> : null}
-              </div> : null}
+            <HostAboutSection locale={locale} kind={providerKind} providerName={providerName} image={providerIdentityPhoto} bio={hostBioText}
+              areaLabel={area ? areaLabel(area, locale) : null} peopleLinks={peopleLinks}
+              people={people.map((entry) => ({ name: entry.name, slug: entry.slug, role: entry.text.role, intro: entry.text.intro, photo: entry.photo }))}>
               {sellerLink}
-            </section>
+            </HostAboutSection>
             {publication.meetingOverview || publication.meetingPointDisclosure === "PUBLIC" || publication.meetingPointDisclosure === "AFTER_BOOKING" ? <section id="place" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
               <h2 className="text-section">{ja ? "場所" : "Getting there"}</h2>
               {publication.meetingOverview && !ja ? <p className="mt-4 whitespace-pre-line text-muted">{publication.meetingOverview}</p> : null}
@@ -334,11 +297,6 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   </>;
 }
 
-/** The host's initial where there is no logo or photo (#691). Decorative: the name is always written next to it. */
-function HostMonogram({ name, className }: { name: string; className: string }) {
-  return <span aria-hidden className={`grid shrink-0 place-items-center bg-leaf-pale text-moss ${className} text-body`}>{initialOf(name)}</span>;
-}
-
 function FactIcon({ kind }: { kind: "clock" | "language" | "people" | "calendar" }) {
   return <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-sand text-moss">
     <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -348,16 +306,4 @@ function FactIcon({ kind }: { kind: "clock" | "language" | "people" | "calendar"
             : <><rect x="4" y="5.5" width="16" height="15" rx="2" /><path d="M8 3.5v4M16 3.5v4M4 10h16M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 17h.01M12 17h.01" /></>}
     </svg>
   </span>;
-}
-
-function HostBioText({ text, locale }: { text: string; locale: "en" | "ja" }) {
-  const characters = [...text];
-  if (characters.length <= 300) return <p className="mt-3 whitespace-pre-line break-words text-muted">{text}</p>;
-  return <div className="mt-3 text-muted">
-    <p className="whitespace-pre-line break-words">{characters.slice(0, 300).join("")}</p>
-    <details className="mt-2">
-      <summary className="inline-flex min-h-11 cursor-pointer items-center text-moss underline underline-offset-4 text-body">{locale === "ja" ? "続きを読む" : "Read more"}</summary>
-      <p className="mt-2 whitespace-pre-line break-words">{characters.slice(300).join("")}</p>
-    </details>
-  </div>;
 }

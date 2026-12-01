@@ -260,13 +260,18 @@ describe("the detail page in Japanese: the differences that stay", () => {
     expect(one).toContain("Sample Host");
     expect(one).toContain("空手指導者");
     expect(one).toContain('href="/ja/people/suga"');
-    expect(one).toContain("空手指導者・鎌倉");
+    // The member's area and one-line quote are kept in the data but not shown (#835).
+    expect(one).not.toContain("空手指導者・");
+    expect(one).not.toContain("大丈夫。");
     expect(one).toContain("別の人");
-    expect(one.indexOf("Sample Host")).toBeLessThan(one.indexOf("案内する人"));
+    expect(one.indexOf("Sample Host")).toBeLessThan(one.indexOf("メンバー"));
     expect(one.match(/id="host"/g)).toHaveLength(1);
     expect(one).not.toContain("Sample Hostさんに相談する");
     const multiple = item({ members: [person(), person({ slug: null, name: "合成の案内役" })] });
-    expect(await render("ja", multiple)).toContain("案内する人");
+    // One heading whatever the number of people (#835).
+    expect(await render("ja", multiple)).toContain("メンバー");
+    expect(one).toContain("メンバー");
+    expect(one).not.toMatch(/会いにいく人|案内する人/);
     state.config = { ...state.config, peoplePagesEnabled: false };
     const off = await render("ja", multiple);
     expect(off).toContain("菅 倫明");
@@ -321,8 +326,10 @@ describe("the detail page in Japanese: the differences that stay", () => {
     const translated = await render("en", { ...business, memberProfiles: [person({
       name: "合成の案内役", text: { role: "Guide", area: "Kamakura", quote: null, intro: "Synthetic introduction." },
     })] });
-    expect(translated).toContain("Meet your guides");
-    expect(translated).toContain("Guide · Kamakura");
+    expect(translated).toContain("Team");
+    expect(translated).not.toContain("Meet your guides");
+    expect(translated).toContain("Guide");
+    expect(translated).not.toContain("Guide · Kamakura");
     expect(translated).toContain("合成の案内役");
     expect(translated).toContain("Synthetic introduction.");
     expect(translated).not.toContain("/ja/people/");

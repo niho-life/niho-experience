@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "vite";
+import { createMock, memberDraft } from "./fixtures/host-profile-mock";
 
 // A browser-only synthetic harness exercises the real components without host credentials or a production API.
 const ORIGIN = "https://host-settings.example.test";
@@ -237,54 +238,318 @@ test("招待が有効なら、権限を確認してから送り、同じ画面�
   expect(errors).toEqual([]);
 });
 
-test("団体のスタッフは自分のプロフィールだけを公開・撤回できる", async ({ page }) => {
+const PNG_FILE = { name: "face.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") };
+
+async function mountProfile(page: Page, options: Parameters<typeof createMock>[1] & { editable?: boolean; kind?: "PERSON" | "BUSINESS" | null; live?: boolean } = {}) {
   const errors = await mountHarness(page);
-  const draft = {
-    name: "合成の本人", ja: { role: "案内役", area: null, quote: null, intro: "合成の紹介です。" }, en: null,
-    version: 1, photo: { assetId: "sample-photo", alt: "合成の写真", credit: null }, photoReady: true,
-    updatedBy: { kind: "MEMBER", id: "sample-member", at: "2026-01-01T00:00:00Z" }, pendingConsent: null,
-  };
-  const publication = { id: "sample-publication", version: 1, name: draft.name, visible: true, english: false };
-  const actions: string[] = [];
-  await page.route(`${ORIGIN}/host/api/member-profiles/provider-a`, async (route) => {
-    const request = route.request();
-    if (request.method() === "GET") return route.fulfill({ json: { draft, publication: null, proxyPermission: null } });
-    const body = request.postDataJSON() as { action: string };
-    actions.push(body.action);
-    return route.fulfill({ json: { draft, publication: body.action === "publish" ? publication : null, proxyPermission: null } });
-  });
-  await page.route(`${ORIGIN}/host/api/member-profiles/provider-a/photo?*`, (route) => route.fulfill({ status: 204 }));
-  await page.evaluate(() => window.mountHostProfile(false, "BUSINESS"));
-  const host = page.getByRole("region", { name: "ホストのプロフィール" });
-  await expect(host).toContainText("公開中の合成紹介");
-  await expect(host.getByRole("textbox")).toHaveCount(0);
-  const own = page.getByRole("region", { name: "あなたのプロフィール" });
-  await expect(own.getByRole("textbox", { name: "掲載する名前" })).toHaveValue(draft.name);
-  await expect(page.getByRole("region", { name: "見え方" })).toContainText(draft.name);
-  await own.getByRole("textbox", { name: "掲載する名前" }).fill("書きかけの名前");
-  await expect(page.getByRole("region", { name: "見え方" })).toContainText("書きかけの名前");
-  await own.getByRole("textbox", { name: "掲載する名前" }).fill(draft.name);
-  await own.getByLabel("この下書きの内容を体験ページなどに公開することに同意します。").check();
-  await own.getByLabel("この写真を掲載することに同意します。").check();
-  await own.getByRole("button", { name: "同意して公開する" }).click();
-  await expect(own.getByText("プロフィールを公開しました。")).toBeVisible();
-  page.once("dialog", (dialog) => dialog.accept());
-  await own.getByRole("button", { name: "公開を取り下げる" }).click();
-  await expect(own.getByText("公開を取り下げました。")).toBeVisible();
-  await expect(page.getByRole("region", { name: "ほかのメンバー" })).toContainText("公開前のメンバー");
-  expect(actions).toEqual(["publish", "withdraw"]);
+  const mock = createMock(page, options);
+  await mock.install();
+  await page.evaluate((mount) => window.mountHostProfile(mount), { editable: options.editable ?? true, kind: options.kind === undefined ? "BUSINESS" : options.kind, live: options.live ?? true });
+  return { errors, mock };
+}
+const toast = (page: Page, text: string) => expect(page.getByRole("status").filter({ hasText: text })).toBeVisible();
+
+test("オーナーは押した項目だけを直せる。チェックも入力欄も開く前は無く、保存は今と同じ同意の値を送る", async ({ page }) => {
+  const { errors, mock } = await mountProfile(page);
+  const name = page.getByRole("button", { name: "名前を編集" });
+  await expect(name).toBeVisible();
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  await expect(page.getByRole("textbox")).toHaveCount(0);
+  await name.click();
+  const dialog = page.getByRole("dialog", { name: "名前" });
+  await dialog.getByRole("textbox", { name: "日本語" }).fill("新しい名前");
+  await expect(dialog.getByRole("textbox", { name: "英語" })).toHaveAttribute("placeholder", "空なら、英語ページにも日本語の名前を出します");
+  await dialog.getByRole("textbox", { name: "英語" }).fill("Green Valley");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await toast(page, "保存しました。体験ページに反映されました");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(mock.bodies["PUT public-name"]).toEqual([{
+    publicDisplayName: "新しい名前", publicDisplayNameEn: "Green Valley", expectedVersion: 2, consentVersion: "public-profile-v1", consentConfirmed: true,
+  }]);
   expect(errors).toEqual([]);
 });
 
-test("個人ホストのプロフィールが見え方に反映される", async ({ page }) => {
-  const errors = await mountHarness(page);
-  await page.route(`${ORIGIN}/host/api/host-bio?*`, (route) => route.fulfill({ json: {
-    consentVersion: "host-bio-save-publishes-v2",
-    hostBio: { version: 1, bioJa: "公開中の合成紹介", bioEn: null, englishConfirmed: false, consentVersion: "host-bio-save-publishes-v2", updatedAtUtc: "2026-01-01T00:00:00.000Z" },
-  } }));
-  await page.evaluate(() => window.mountHostProfile(true, "PERSON"));
-  await page.getByRole("textbox", { name: "紹介文", exact: true }).fill("書きかけの紹介文");
-  await expect(page.getByRole("region", { name: "見え方" })).toContainText("書きかけの紹介文");
-  await expect(page.getByRole("region", { name: "あなたのプロフィール" })).toHaveCount(0);
+test("種別を個人に保存すると「あなた」のタブが消え、未登録のホストは名前と種別を同じダイアログで入れる", async ({ page }) => {
+  const { errors, mock } = await mountProfile(page, { member: { draft: memberDraft() } });
+  await expect(page.getByRole("tab", { name: "あなた" })).toBeVisible();
+  await page.getByRole("button", { name: "種別を編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "種別" });
+  await dialog.getByRole("radio", { name: /個人/ }).check();
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("tablist")).toHaveCount(0);
+  expect(mock.bodies["PUT public-name"]?.[0]).toMatchObject({ providerKind: "PERSON", publicDisplayName: "合成のホスト", expectedVersion: 2 });
+  expect(errors).toEqual([]);
+
+  const fresh = await page.context().newPage();
+  const second = await mountProfile(fresh, { name: { version: 0, publicDisplayName: null, publicDisplayNameEn: null, providerKind: null }, kind: null });
+  await fresh.getByRole("button", { name: "名前を編集" }).click();
+  const first = fresh.getByRole("dialog", { name: "名前と種別" });
+  await expect(first.getByRole("radio")).toHaveCount(2);
+  await first.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(first.getByRole("alert")).toContainText("種別を選んでください");
+  await first.getByRole("radio", { name: /団体・お店/ }).check();
+  await first.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(fresh.getByRole("dialog")).toHaveCount(0);
+  expect(second.mock.bodies["PUT public-name"]?.[0]).toMatchObject({ providerKind: "BUSINESS", expectedVersion: 0, consentConfirmed: true });
+  expect(second.errors).toEqual([]);
+});
+
+test("ホストの紹介文：英語が空なら保存で作る。作れなければ日本語だけ。入っている英語は勝手に変えない", async ({ page }) => {
+  const { errors, mock } = await mountProfile(page);
+  const edit = page.getByRole("button", { name: "編集", exact: true });
+  await expect(edit).toBeEnabled();
+  await edit.click();
+  const dialog = page.getByRole("dialog", { name: "紹介文" });
+  await expect(dialog.getByRole("textbox", { name: "英語" })).toHaveAttribute("placeholder", "空なら、保存するときに自動で作ります");
+  await dialog.getByRole("textbox", { name: "日本語" }).fill("新しい紹介");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await toast(page, "保存しました。英語も作り、体験ページに反映しました");
+  expect(mock.bodies["POST host-bio/translation"]).toEqual([{ bioJa: "新しい紹介" }]);
+  expect(mock.bodies["PUT host-bio"]?.[0]).toMatchObject({ bioJa: "新しい紹介", bioEn: "Translated bio", expectedVersion: 1, consentVersion: "host-bio-save-publishes-v2" });
+
+  // Japanese changed while English is there: offered, not applied.
+  await edit.click();
+  await dialog.getByRole("textbox", { name: "日本語" }).fill("さらに変えた紹介");
+  await expect(dialog.getByText("日本語が変わりました。")).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "英語" })).toHaveValue("Translated bio");
+  mock.state.translationFails = true;
+  await dialog.getByRole("button", { name: "英語を作り直す" }).click();
+  await expect(dialog.getByText("英語を作り直せませんでした")).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "英語" })).toHaveValue("Translated bio");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await toast(page, "保存しました。体験ページに反映されました");
+  expect(mock.bodies["PUT host-bio"]?.[1]).toMatchObject({ bioJa: "さらに変えた紹介", bioEn: "Translated bio" });
+  expect(mock.bodies["POST host-bio/translation"]).toHaveLength(2);
+
+  // English is empty and cannot be made: Japanese is saved alone, and the host is told.
+  await edit.click();
+  await dialog.getByRole("textbox", { name: "日本語" }).fill("英語なしの紹介");
+  await dialog.getByRole("textbox", { name: "英語" }).fill("");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await toast(page, "保存しました。英語は作れませんでした");
+  expect(mock.bodies["PUT host-bio"]?.[2]).toMatchObject({ bioJa: "英語なしの紹介", bioEn: null });
+  expect(errors).toEqual([]);
+});
+
+test("ホストの紹介文を空にして保存すると消える", async ({ page }) => {
+  const { errors, mock } = await mountProfile(page, { bio: { bioEn: "Bio", englishConfirmed: true } });
+  const edit = page.getByRole("button", { name: "編集", exact: true });
+  await expect(edit).toBeEnabled();
+  await edit.click();
+  const dialog = page.getByRole("dialog", { name: "紹介文" });
+  await dialog.getByRole("textbox", { name: "日本語" }).fill("");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(mock.bodies["DELETE host-bio"]).toEqual([{ expectedVersion: 1 }]);
+  await expect(page.getByRole("button", { name: /紹介文を書く/ })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("「あなた」：足りないものを伝え、公開し、公開中の保存はそのまま体験ページへ。非公開の保存は公開しない", async ({ page }) => {
+  const { errors, mock } = await mountProfile(page, { member: { draft: memberDraft({ photo: null, photoReady: false }) } });
+  await page.getByRole("tab", { name: "あなた" }).click();
+  const bar = page.getByText("まだ公開されていません");
+  await expect(bar).toBeVisible();
+  await expect(page.getByText("写真を入れると公開できます。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "公開する" })).toBeDisabled();
+
+  await page.getByRole("button", { name: "写真を追加" }).click();
+  await expect(page.getByRole("dialog", { name: "写真を追加" }).getByText("掲載してよい写真だけを使ってください。選ぶとすぐに保存されます。")).toBeVisible();
+  await page.locator('input[type="file"]').setInputFiles(PNG_FILE);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(mock.bodies["POST member-profiles/photo"]?.[0]).toMatchObject({ "x-experience-photo-rights-confirmed": "true", "x-experience-profile-version": "1" });
+  expect(mock.bodies["POST member-profiles/photo"]?.[0]).not.toHaveProperty("x-experience-profile-publish");
+
+  await page.getByRole("button", { name: "公開する" }).click();
+  await expect(page.getByText("公開中", { exact: true })).toBeVisible();
+  // The first publication makes the English that is still empty, then publishes that draft.
+  expect(mock.bodies["POST member-profiles translation"]).toEqual([
+    { action: "translation", ja: { role: "案内役", area: null, quote: null, intro: null } },
+    { action: "translation", ja: { role: null, area: null, quote: null, intro: "合成の紹介です。" } },
+  ]);
+  expect(mock.bodies["PUT member-profiles"]?.[0]).toMatchObject({ expectedVersion: 2, en: { role: "Guide", intro: "Translated intro" } });
+  expect(mock.bodies["PUT member-profiles"]?.[0]).not.toHaveProperty("publish");
+  expect(mock.bodies["POST member-profiles publish"]).toEqual([{ action: "publish", expectedVersion: 3, profileConsent: true, photoConsent: true }]);
+
+  // Published: a save publishes too, English is made when empty, and the area, quote and credit stay as saved.
+  await page.getByRole("button", { name: "肩書を編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "肩書" });
+  await dialog.getByRole("textbox", { name: "日本語" }).fill("新しい肩書");
+  await dialog.getByRole("textbox", { name: "英語" }).fill("");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await toast(page, "保存しました。英語も作り、体験ページに反映しました");
+  expect(mock.bodies["POST member-profiles translation"]?.[2]).toEqual({ action: "translation", ja: { role: "新しい肩書", area: null, quote: null, intro: null } });
+  expect(mock.bodies["PUT member-profiles"]?.[1]).toMatchObject({
+    publish: true, expectedVersion: 3, ja: { role: "新しい肩書", area: "鎌倉", quote: "合成のひとこと", intro: "合成の紹介です。" }, en: { role: "Guide" },
+    photo: { assetId: "new-photo", credit: null },
+  });
+
+  // 公開中は紹介文を空にできない（送らない）。
+  await page.getByRole("button", { name: "編集", exact: true }).click();
+  const intro = page.getByRole("dialog", { name: "紹介文" });
+  await intro.getByRole("textbox", { name: "日本語" }).fill("");
+  await intro.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(intro.getByRole("alert")).toContainText("公開中は紹介文を空にできません。");
+  expect(mock.bodies["PUT member-profiles"]).toHaveLength(2);
+  await intro.getByRole("button", { name: "閉じる" }).click();
+
+  await page.getByRole("button", { name: "非公開にする" }).click();
+  await page.getByRole("dialog", { name: "非公開にしますか？" }).getByRole("button", { name: "非公開にする" }).click();
+  await expect(page.getByText("公開の準備ができました")).toBeVisible();
+  expect(mock.bodies["POST member-profiles withdraw"]).toEqual([{ action: "withdraw", publicationId: "pub-1", revokePhoto: true }]);
+
+  await page.getByRole("button", { name: "名前を編集" }).click();
+  const named = page.getByRole("dialog", { name: "名前" });
+  await named.getByRole("textbox", { name: "名前" }).fill("改めた名前");
+  await named.getByRole("button", { name: "保存", exact: true }).click();
+  await toast(page, "保存しました");
+  expect(mock.bodies["PUT member-profiles"]?.[2]).not.toHaveProperty("publish");
+  expect(mock.bodies["PUT member-profiles"]?.[2]).toMatchObject({ name: "改めた名前", photo: { alt: "改めた名前の写真" } });
+  expect(errors).toEqual([]);
+});
+
+test("事務局が公開後に直した内容は、本人の1項目の保存では公開されず、「公開する」で公開される", async ({ page }) => {
+  const en = { role: "Guide", area: null, quote: null, intro: "Intro" };
+  const { errors, mock } = await mountProfile(page, { member: {
+    draft: memberDraft({ version: 5, en, updatedBy: { kind: "ADMIN", id: "sample-admin", at: "2026-01-01T00:00:00Z" } }),
+    publication: { id: "pub-1", version: 4, visible: true, name: "合成の本人", english: true },
+  } });
+  await page.getByRole("tab", { name: "あなた" }).click();
+  await expect(page.getByText("NIHO事務局が内容を更新しました")).toBeVisible();
+  await page.getByRole("button", { name: "肩書を編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "肩書" });
+  await dialog.getByRole("textbox", { name: "日本語" }).fill("新しい肩書");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await toast(page, "保存しました");
+  expect(mock.bodies["PUT member-profiles"]?.[0]).not.toHaveProperty("publish");
+  await expect(page.getByText("公開していない変更があります")).toBeVisible();
+  await page.getByRole("button", { name: "公開する" }).click();
+  await toast(page, "公開しました");
+  expect(mock.bodies["POST member-profiles publish"]).toEqual([{ action: "publish", expectedVersion: 6, profileConsent: true, photoConsent: true }]);
+  await expect(page.getByRole("button", { name: "公開する" })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("ダイアログは保存中の Esc では閉じず、文字を選んで背景で離しても閉じない", async ({ page }) => {
+  const { errors, mock } = await mountProfile(page);
+  await page.getByRole("button", { name: "名前を編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "名前" });
+  const box = (await dialog.getByRole("textbox", { name: "日本語" }).boundingBox())!;
+  await page.mouse.move(box.x + 40, box.y + 20);
+  await page.mouse.down();
+  await page.mouse.move(2, 2);
+  await page.mouse.up();
+  await expect(dialog).toBeVisible();
+  let release = () => undefined as void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await page.route("**/host/api/public-name**", async (route) => { if (route.request().method() === "PUT") await gate; await route.fallback(); });
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "保存しています…" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  release();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(mock.bodies["PUT public-name"]).toHaveLength(1);
+  expect(errors).toEqual([]);
+});
+
+test("団体のスタッフはホストのプロフィールを読むだけで、自分の「あなた」は直せる", async ({ page }) => {
+  const { errors } = await mountProfile(page, { editable: false, member: { draft: memberDraft() } });
+  await expect(page.getByText("公開中の合成紹介")).toBeVisible();
+  await expect(page.getByText("ホストのプロフィールはオーナーが編集します。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "名前を編集" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /写真を|ロゴを/ })).toHaveCount(0);
+  await page.getByRole("tab", { name: "あなた" }).click();
+  await expect(page.getByRole("button", { name: "名前を編集" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "写真を編集" })).toBeVisible();
+  // The arrow keys move between the tabs.
+  await page.getByRole("tab", { name: "あなた" }).focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect(page.getByRole("tab", { name: "ホスト" })).toHaveAttribute("aria-selected", "true");
+  expect(errors).toEqual([]);
+});
+
+test("個人のホストにタブは無く、種別が個人になる前に公開したプロフィールの取り下げは残る", async ({ page }) => {
+  const { errors, mock } = await mountProfile(page, { kind: "PERSON", name: { providerKind: "PERSON" }, member: { draft: memberDraft(), publication: { id: "pub-1", version: 1, visible: true, name: "合成の本人", english: false } } });
+  await expect(page.getByRole("tablist")).toHaveCount(0);
+  await expect(page.getByText("公開中の合成紹介")).toBeVisible();
+  await page.locator("summary").filter({ hasText: "以前のメンバープロフィール" }).click();
+  page.once("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "公開を取り下げる" }).click();
+  await expect(page.getByText("公開を取り下げました。")).toBeVisible();
+  expect(mock.bodies["POST member-profiles withdraw"]).toEqual([{ action: "withdraw", publicationId: "pub-1", revokePhoto: false }]);
+  expect(errors).toEqual([]);
+});
+
+test("見え方：公開ページと同じホスト欄を日本語と英語で見られる", async ({ page }) => {
+  const { errors } = await mountProfile(page, { member: { draft: memberDraft({ en: { role: "Guide", area: null, quote: null, intro: "Synthetic intro." } }) } });
+  await page.getByRole("button", { name: "見え方" }).click();
+  const dialog = page.getByRole("dialog", { name: "見え方" });
+  await expect(dialog.getByRole("heading", { name: "ホストについて" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "メンバー" })).toBeVisible();
+  await expect(dialog.getByText("合成の紹介です。")).toBeVisible();
+  await expect(dialog.getByText("あなたの紹介は、公開すると出ます。")).toBeVisible();
+  await expect(dialog.getByText("鎌倉")).toHaveCount(0);
+  await dialog.getByRole("button", { name: "英語" }).click();
+  await expect(dialog.getByRole("heading", { name: "About your host" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Team" })).toBeVisible();
+  await expect(dialog.getByText("Synthetic intro.")).toBeVisible();
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("保存できたか分からないときは入力を残して読み直し、一致なら成功、不一致や読み直し失敗なら送り直さずに知らせる", async ({ page }) => {
+  const { errors, mock } = await mountProfile(page);
+  await page.getByRole("button", { name: "名前を編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "名前" });
+  const japanese = dialog.getByRole("textbox", { name: "日本語" });
+
+  // 409: the screen is reloaded, the typing stays.
+  await japanese.fill("競合した名前");
+  mock.state.fail["PUT public-name"] = 409;
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("別の画面で内容が変わりました。最新の内容を確認してから、もう一度保存してください。");
+  await expect(japanese).toHaveValue("競合した名前");
+
+  // The connection drops but the server kept the change: success, one PUT.
+  mock.state.fail["PUT public-name"] = "network";
+  mock.state.keepOnFail = true;
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await toast(page, "保存しました。体験ページに反映されました");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(mock.calls.filter((call) => call === "PUT public-name")).toHaveLength(2);
+
+  // The connection drops and the change was not kept: told, not retried.
+  mock.state.keepOnFail = false;
+  await page.getByRole("button", { name: "名前を編集" }).click();
+  await japanese.fill("届かなかった名前");
+  mock.state.fail["PUT public-name"] = "network";
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("保存できませんでした。もう一度保存してください。");
+  await expect(japanese).toHaveValue("届かなかった名前");
+
+  // The re-read fails too: only a GET can be asked for again.
+  mock.state.fail["PUT public-name"] = 500;
+  mock.state.fail["GET public-name"] = "network";
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toContainText("通信が切れて、保存できたか確認できませんでした。");
+  const puts = mock.calls.filter((call) => call === "PUT public-name").length;
+  await dialog.getByRole("button", { name: "もう一度確認する" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("保存できませんでした。もう一度保存してください。");
+  expect(mock.calls.filter((call) => call === "PUT public-name")).toHaveLength(puts);
+  expect(errors).toEqual([]);
+});
+
+test("権限が切れたら入力を画面から消して知らせる", async ({ page }) => {
+  const { errors, mock } = await mountProfile(page);
+  await page.getByRole("button", { name: "名前を編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "名前" });
+  await dialog.getByRole("textbox", { name: "日本語" }).fill("途中の名前");
+  mock.state.fail["PUT public-name"] = 401;
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("権限を確認できません。もう一度ログインしてください。");
+  await expect(page.getByRole("textbox")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

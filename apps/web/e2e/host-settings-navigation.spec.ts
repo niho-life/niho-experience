@@ -108,14 +108,13 @@ test("通知だけを開いた画面でも保存でき、他項目の非表示�
 test("個人と団体のホストのプロフィールは設定から開ける", async ({ page }) => {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
-  for (const [id, kind] of [["sample-provider-kitchen", "個人"], ["sample-provider-studio", "会社・お店・団体"]] as const) {
+  for (const [id, kind] of [["sample-provider-kitchen", "個人"], ["sample-provider-studio", "団体・お店"]] as const) {
     await page.goto(`/host/settings?providerId=${id}`);
     await page.getByRole("link", { name: /^プロフィール/ }).click();
     await expect(page).toHaveURL(`/host/profile?providerId=${id}`);
     await expect(page.getByRole("heading", { name: "プロフィール", exact: true, level: 1 })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "見え方", exact: true })).toBeVisible();
-    await expect(page.getByRole("region", { name: "ホストのプロフィール" })).toContainText(kind);
-    const personCopy = page.getByText("個人ホストでは、ホストと本人が同じなので、このプロフィールもあなた自身のものです。");
-    await expect(personCopy).toHaveCount(kind === "個人" ? 1 : 0);
+    await expect(page.getByRole("button", { name: "見え方" })).toBeVisible();
+    await expect(page.locator("main").getByText(kind, { exact: true }).first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "紹介文", exact: true })).toBeVisible();
   }
 });
