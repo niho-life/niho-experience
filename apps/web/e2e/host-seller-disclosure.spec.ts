@@ -181,7 +181,7 @@ test("保存結果が不明な間は同じ内容を再送し、競合時には�
   expect(payloads[1]).toBe(payloads[0]);
   // Saving is held until it is chosen; then it goes against the latest version and takes the choice.
   await email.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "どちらにするか選んでから、保存してください" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "上の違いを、どちらにするか選んでから保存してください" })).toBeVisible();
   expect(payloads).toHaveLength(2);
   await difference.getByRole("button", { name: "自分の入力のままにする" }).click();
   await email.getByRole("button", { name: "保存", exact: true }).click();

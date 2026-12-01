@@ -55,6 +55,8 @@ export function createNotificationSwitches(options: {
     errors.delete(key);
     if (options.source === "preview") {
       confirmed = confirmed.map((candidate) => (candidate.key === key ? { ...candidate, enabled } : candidate));
+      // Mock preview mirrors the live confirmation without sending an API request.
+      status = "saved";
       publish();
       return;
     }

@@ -170,7 +170,7 @@ test("通知だけを開いた画面でも項目ごとに保存され、他項�
 test("個人と団体のホストのプロフィールは設定から開ける", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
-  for (const [id, kind] of [["sample-provider-kitchen", "まだ選んでいません"], ["sample-provider-studio", "団体・お店"]] as const) {
+  for (const [id, kind] of [["sample-provider-kitchen", "個人"], ["sample-provider-studio", "団体・お店"]] as const) {
     await gotoOverview(page, testInfo, id);
     await page.getByRole("link", { name: /^プロフィール/ }).click();
     await expect(page).toHaveURL(`/host/profile?providerId=${id}`);
