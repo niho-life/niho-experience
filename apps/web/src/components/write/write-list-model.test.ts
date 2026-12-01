@@ -16,18 +16,18 @@ const providers = [{ id: "provider-a", displayName: "NIHO kamakura" }, { id: "pr
 const categories = [{ slug: "local-life", labelEn: "Local life", labelJa: "暮らし", displayOrder: 1 }];
 
 describe("記事の状態は、写真を見なくても取り違えない文字で出す（#845）", () => {
-  it("公開中・下書き・停止中・運営により停止・限定公開を、それぞれ別の文字にする", () => {
+  it("公開中・下書き・停止中・運営により停止・URL を知っている人だけを、それぞれ別の文字にする（編集画面の帯と同じ言葉、#922）", () => {
     expect(articleStatus(published(3, 2))).toEqual({ text: "公開中", tone: "live" });
     expect(articleStatus(base)).toEqual({ text: "下書き", tone: "draft" });
     expect(articleStatus({ ...base, status: "STOPPED" })).toEqual({ text: "停止中", tone: "stopped" });
     expect(articleStatus({ ...base, status: "OPS_STOPPED" })).toEqual({ text: "運営により停止", tone: "ops" });
-    expect(articleStatus(published(3, 2, "UNLISTED"))).toEqual({ text: "限定公開", tone: "live" });
+    expect(articleStatus(published(3, 2, "UNLISTED"))).toEqual({ text: "URL を知っている人だけ", tone: "live" });
   });
 
-  it("公開後に保存した変更があるときは、公開中のまま「公開していない変更あり」を足す（公開版の確定は revision +1）", () => {
+  it("公開後に保存した変更があるときは、公開中のまま「まだ公開していない変更があります」を足す（公開版の確定は revision +1）", () => {
     expect(articleStatus(published(3, 2))).toEqual({ text: "公開中", tone: "live" });
-    expect(articleStatus(published(4, 2))).toEqual({ text: "公開中 ・ 公開していない変更あり", tone: "changed" });
-    expect(articleStatus(published(9, 2, "UNLISTED"))).toEqual({ text: "限定公開 ・ 公開していない変更あり", tone: "changed" });
+    expect(articleStatus(published(4, 2))).toEqual({ text: "公開中・まだ公開していない変更があります", tone: "changed" });
+    expect(articleStatus(published(9, 2, "UNLISTED"))).toEqual({ text: "URL を知っている人だけ・まだ公開していない変更があります", tone: "changed" });
   });
 
   it("下書きや停止中の記事には、公開していない変更の文字を付けない", () => {
@@ -102,7 +102,7 @@ describe("カードに出す文字", () => {
   it("表紙と状態と更新日を持つ", () => {
     const model = articleCardModel({ ...published(4, 2), cover: { assetId: "asset-1", alt: "", credit: "", webConfirmed: true } }, { providers, categories, showHost: false, now: NOW });
     expect(model.coverAssetId).toBe("asset-1");
-    expect(model.status.text).toBe("公開中 ・ 公開していない変更あり");
+    expect(model.status.text).toBe("公開中・まだ公開していない変更があります");
     expect(model.updated).toBe("11月27日に更新");
     expect(articleCardModel(base, { providers, categories, showHost: false, now: NOW }).coverAssetId).toBeNull();
   });

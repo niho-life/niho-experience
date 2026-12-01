@@ -50,10 +50,23 @@ export function hasSavedChangesSincePublication(guide: Pick<WriteGuide, "revisio
   return guide.currentPublication !== undefined && guide.revision > guide.currentPublication.sourceRevision + 1;
 }
 
+/**
+ * 記事の状態の言葉（#922）。編集画面の帯・一覧のカード・公開の選択肢が、同じ言葉を使う。
+ * 下書き／公開中／URL を知っている人だけ／停止中／運営により停止、と、公開していない変更があるとき「まだ公開していない変更があります」。
+ */
+export const WRITE_STATE_WORDS = {
+  draft: "下書き",
+  published: "公開中",
+  unlisted: "URL を知っている人だけ",
+  stopped: "停止中",
+  opsStopped: "運営により停止",
+  unpublishedChanges: "まだ公開していない変更があります",
+} as const;
+
 export function writeStatusLabel(guide: Pick<WriteGuide, "status" | "currentPublication" | "revision">): string {
-  if (guide.status === "OPS_STOPPED") return "運営により停止";
-  if (guide.status === "STOPPED") return "公開停止中";
-  if (guide.status === "DRAFT") return "下書き";
-  const visibility = guide.currentPublication?.visibility === "UNLISTED" ? "限定公開" : "公開中";
-  return hasSavedChangesSincePublication(guide) ? `${visibility}・未公開の変更あり` : visibility;
+  if (guide.status === "OPS_STOPPED") return WRITE_STATE_WORDS.opsStopped;
+  if (guide.status === "STOPPED") return WRITE_STATE_WORDS.stopped;
+  if (guide.status === "DRAFT") return WRITE_STATE_WORDS.draft;
+  const visibility = guide.currentPublication?.visibility === "UNLISTED" ? WRITE_STATE_WORDS.unlisted : WRITE_STATE_WORDS.published;
+  return hasSavedChangesSincePublication(guide) ? `${visibility}・${WRITE_STATE_WORDS.unpublishedChanges}` : visibility;
 }
