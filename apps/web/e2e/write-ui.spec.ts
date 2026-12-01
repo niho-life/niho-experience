@@ -423,15 +423,13 @@ test("a blank writing screen creates its draft only on the first input, once, an
   await expect(language.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "false");
   await expect(title).toHaveAttribute("placeholder", "読んでほしい話を、ひとつ");
   await expect(page.getByRole("button", { name: "プレビュー" })).toBeDisabled();
-  await expect(page.getByLabel("カテゴリ")).toContainText("暮らし");
-  await expect(page.getByLabel("カテゴリ")).not.toContainText("Local life");
+  await expect(page.getByLabel("カテゴリ")).toContainText("暮らし / Local life");
 
-  // 言語だけを替えても、何も作らない。題・本文はそのまま、例文とカテゴリーの名がその言語になる。
+  // 言語だけを替えても、何も作らない。題・本文はそのまま、例文と題の案内がその言語になる。設定の選択肢は日英併記。
   await language.getByRole("button", { name: "English" }).click();
   await expect(language.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
   await expect(title).toHaveAttribute("placeholder", "A story worth sharing");
-  await expect(page.getByLabel("カテゴリ")).toContainText("Local life");
-  await expect(page.getByLabel("カテゴリ")).not.toContainText("暮らし");
+  await expect(page.getByLabel("カテゴリ")).toContainText("暮らし / Local life");
   await page.waitForTimeout(1300);
   expect(api.createIds).toHaveLength(0);
 
@@ -580,9 +578,11 @@ test("a URL the writer fixed is never changed at publication; a Japanese title k
   expect(generated).not.toContain("draft");
   expect(api.events.filter((event) => event.startsWith("slug-taken"))).toHaveLength(0);
 
-  // 書き手が「記事URL」を自分で直したら、英語の題に替えても、公開で変えない
+  // 書き手が「記事URL」を自分で直したら、言語と題を英語に替えても、公開で URL は変えない
   await dialog.getByRole("button", { name: "やめる" }).click();
   await articleUrl.fill("rainy-kamakura-days");
+  await language.getByRole("button", { name: "English" }).click();
+  await expect(language.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
   await title.fill("A rainy day in Kamakura");
   await expect(page.getByText(/保存済み/)).toBeVisible();
   await page.getByRole("button", { name: "公開する" }).click();
