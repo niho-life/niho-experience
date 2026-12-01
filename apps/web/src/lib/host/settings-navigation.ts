@@ -111,6 +111,11 @@ export function hostSettingsIndexGroups(input: {
   standaloneTranslation?: StandaloneTranslationSettingsLoad | null;
   /** False while this environment has no way to manage members at all (the members screen would only say so): the entry is not offered (#868). */
   membersEnabled?: boolean;
+  /**
+   * False when the server's facts say this host has no earlier-contract sale: NIHOサポート is an agreement only that contract asks for, so a host on
+   * the two current plans is not offered it (#891 10). Not known (undefined) keeps the entry: a host that may still need it is never shut out.
+   */
+  supportEntry?: boolean;
 }): readonly HostSettingsIndexGroup[] {
   const { providerId, role } = input;
   const section = (value: HostSettingsSection) => hostSettingsSectionPath(providerId, value);
@@ -125,7 +130,7 @@ export function hostSettingsIndexGroups(input: {
     listing.push({ label: "販売者表示", description: "特定商取引法にもとづく表示", href: withProvider(HOST_SELLER_PATH, providerId), icon: "article" });
     selling.push({ label: "受取口座", description: "売上を受け取る口座", href: section("payout"), icon: "sales" });
     // The terms and the fee are the OWNER's to agree to: only the OWNER's list has the entry (#868; the others opened it to a screen they could not use).
-    selling.push({ label: "NIHOサポート", description: "サポートの利用条件・手数料", href: hostSupportPath("EXPERIENCE_PROVIDER", providerId), icon: "messages" });
+    if (input.supportEntry !== false) selling.push({ label: "NIHOサポート", description: "サポートの利用条件・手数料", href: hostSupportPath("EXPERIENCE_PROVIDER", providerId), icon: "messages" });
     if (input.membersEnabled !== false) operations.push({ label: "メンバー", description: "一緒に運営する人と、その役割・担当", href: withProvider(HOST_MEMBERS_PATH, providerId), icon: "members" });
   }
   operations.push({ label: "カレンダー連携", description: "Google の予定を空き状況に反映", href: section("calendar"), icon: "calendar" });

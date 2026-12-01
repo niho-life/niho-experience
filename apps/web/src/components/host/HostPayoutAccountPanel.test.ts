@@ -4,8 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { CONNECT_PAYOUT_STATES, DIRECT_PAYOUT_STATES, experiencePayoutStatus, hostPayoutLoadOf, PAYOUT_CONSENT_OUTCOMES, payoutConsentOutcomeOrNull, type ConnectPayoutState, type DirectPayoutSection, type ExperiencePayoutLoad } from "@/host/payout-account";
-import { HostPayoutAccountPanel } from "./HostPayoutAccountPanel";
+import { CONNECT_PAYOUT_STATES, DIRECT_PAYOUT_STATES, PAYOUT_ACCOUNT_TEXT, experiencePayoutStatus, hostPayoutLoadOf, PAYOUT_CONSENT_OUTCOMES, payoutConsentOutcomeOrNull, type ConnectPayoutState, type DirectPayoutSection, type ExperiencePayoutLoad } from "@/host/payout-account";
+import { HostPayoutAccountPanel, payoutLead, type SalesPlansInUse } from "./HostPayoutAccountPanel";
 
 /* 設定 › 受取口座 for a host that registers its own account (#710): the six states, their words and their one button. */
 const render = (state: ConnectPayoutState) => renderToStaticMarkup(
@@ -161,3 +161,58 @@ describe("受取口座 with the host's own Stripe account", () => {
     expect(PAYOUT_CONSENT_OUTCOMES.directRegistered.tone).toBe("success");
   });
 });
+
+/* 受取口座: the block of the sales plan the host chose leads, the other folds under 別の売り方のとき (#891 9). */
+describe("受取口座 leads with the chosen sales plan", () => {
+  const none: SalesPlansInUse = { independent: false, nihoSupport: false, agent: false };
+  const both = { status: "connect", payout: "READY", direct: section("NOT_STARTED") } as const;
+  const rendered = (plans: SalesPlansInUse | null) => renderToStaticMarkup(createElement(HostPayoutAccountPanel, { providerId: "provider-a", load: both, notice: null, plans })).replace(/<!-- -->/g, "");
+  /** What stands outside the fold, and what is inside it. */
+  const split = (html: string) => {
+    const fold = html.match(/<details data-payout-other[\s\S]*?<\/details>/)?.[0] ?? "";
+    return { fold, open: html.replace(fold, "") };
+  };
+
+  it("chooses the lead from the plans: only 独立 10% leads with its own Stripe account, only the support plans lead with the support account", () => {
+    expect(payoutLead({ ...none, independent: true })).toBe("direct");
+    expect(payoutLead({ ...none, nihoSupport: true })).toBe("support");
+    expect(payoutLead({ ...none, agent: true })).toBe("support");
+    expect(payoutLead(none)).toBeNull();
+    expect(payoutLead({ ...none, independent: true, nihoSupport: true })).toBeNull();
+    expect(payoutLead(null)).toBeNull();
+  });
+
+  it("with 独立 10% chosen, its own Stripe account stands first and the support account is folded under 別の売り方のとき", () => {
+    const { fold, open } = split(rendered({ ...none, independent: true }));
+    expect(open).toContain("自分の Stripe アカウントで販売する");
+    expect(open).not.toContain("サポート 15% の受取口座");
+    expect(fold).toContain("別の売り方のとき：サポート 15% の受取口座");
+    expect(fold).toContain("サポート 15% の受取口座");
+  });
+
+  it("with the support plan chosen, the support account stands first and the own Stripe account is folded", () => {
+    const { fold, open } = split(rendered({ ...none, nihoSupport: true }));
+    expect(open).toContain("サポート 15% の受取口座");
+    expect(open).not.toContain("自分の Stripe アカウントで販売する");
+    expect(fold).toContain("別の売り方のとき：独立 10%：自分の Stripe アカウント");
+    expect(fold).toContain("自分の Stripe アカウントで販売する");
+  });
+
+  it("folds nothing when no plan is chosen, when both are, or when it is not known: both stand open as before", () => {
+    for (const plans of [null, none, { ...none, independent: true, nihoSupport: true }]) {
+      const html = rendered(plans);
+      expect(html).not.toContain("data-payout-other");
+      expect(html).toContain("サポート 15% の受取口座");
+      expect(html).toContain("自分の Stripe アカウントで販売する");
+    }
+  });
+
+  it("does not say that agreeing publishes the page: the account is needed to take bookings, not to publish", () => {
+    expect(PAYOUT_ACCOUNT_TEXT.consentNone).not.toContain("体験を公開できます");
+    expect(PAYOUT_ACCOUNT_TEXT.consentNone).toContain("予約を受け付けられます");
+    expect(PAYOUT_ACCOUNT_TEXT.consentNone).toContain("ページの公開に、受取口座は要りません");
+    expect(PAYOUT_ACCOUNT_TEXT.consentOutdated).not.toContain("新しい公開");
+    expect(PAYOUT_ACCOUNT_TEXT.consentOutdated).toContain("予約の受付");
+  });
+});
+

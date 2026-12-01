@@ -2,13 +2,14 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ articles: true, translate: true, team: "native" as "native" | "off" }));
+const state = vi.hoisted(() => ({ articles: true, translate: true, team: "native" as "native" | "off", sales: null as null | { plans: { independent: boolean; nihoSupport: boolean; agent: boolean }; legacySupportContract: boolean } }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => "/host/seller", useRouter: () => ({ replace: () => {} }) }));
 vi.mock("@/lib/config", () => ({ config: { get hostArticleLinksEnabled() { return state.articles; }, nihoWriterEnabled: false } }));
 vi.mock("@/lib/host/translate-rooms-server", () => ({ translateRoomsEnabled: () => state.translate }));
 vi.mock("@/lib/host/server", () => ({ readHostSession: async () => ({ kind: "experience" }) }));
 vi.mock("@/lib/host/team-mode-server", () => ({ hostTeamMode: () => state.team }));
+vi.mock("@/host/sales-context-server", () => ({ loadHostSalesContext: async () => state.sales }));
 
 import { HostSettingsFrame } from "./HostSettingsFrame";
 
@@ -18,7 +19,7 @@ async function frame(props: Partial<Parameters<typeof HostSettingsFrame>[0]> = {
   }));
 }
 
-beforeEach(() => { state.articles = true; state.translate = true; state.team = "native"; });
+beforeEach(() => { state.articles = true; state.translate = true; state.team = "native"; state.sales = null; });
 
 describe("設定 in two panes (#844)", () => {
   it("lists the groups for the role on the left and marks only the screen it is", async () => {
@@ -81,3 +82,38 @@ describe("設定 in two panes (#844)", () => {
     expect(html).toMatch(/data-host-settings-pane="true" class="[^"]*lg:overflow-y-auto/);
   });
 });
+
+describe("NIHOサポート is listed for the earlier contract only (#891 10)", () => {
+  const plans = { independent: false, nihoSupport: false, agent: false };
+
+  it("is not listed for a host on the two current plans, whatever it has chosen", async () => {
+    state.sales = { plans: { ...plans, independent: true }, legacySupportContract: false };
+    expect(await frame()).not.toContain("NIHOサポート</span>");
+    state.sales = { plans: { ...plans, nihoSupport: true }, legacySupportContract: false };
+    expect(await frame()).not.toContain("NIHOサポート</span>");
+    state.sales = { plans, legacySupportContract: false };
+    const html = await frame();
+    expect(html).not.toContain("NIHOサポート</span>");
+    // The rest of 設定 is as it was.
+    expect(html).toContain("受取口座");
+    expect(html).toContain("販売者表示");
+  });
+
+  it("stays listed for a host on the earlier contract, so it can still agree and withdraw", async () => {
+    state.sales = { plans, legacySupportContract: true };
+    expect(await frame()).toContain("NIHOサポート</span>");
+    state.sales = { plans: { ...plans, independent: true }, legacySupportContract: true };
+    expect(await frame()).toContain("NIHOサポート</span>");
+  });
+
+  it("stays listed when the facts cannot be read: a host that may still need the agreement is never shut out", async () => {
+    state.sales = null;
+    expect(await frame()).toContain("NIHOサポート</span>");
+  });
+
+  it("is never read for a role without the entry", async () => {
+    state.sales = { plans, legacySupportContract: false };
+    expect(await frame({ role: "EDITOR" })).not.toContain("NIHOサポート</span>");
+  });
+});
+

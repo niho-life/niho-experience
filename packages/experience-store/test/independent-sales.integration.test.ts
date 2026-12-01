@@ -528,3 +528,34 @@ describe("switching between the two new sales plans (#741)", { skip }, () => {
     });
   });
 });
+
+describe("the sales context the settings screens read (#891)", { skip }, () => {
+  it("tells a host on the two current plans from one on the earlier contract, and never hides the agreement from the latter", async () => {
+    await withDb(async (pool) => {
+      const actor = await owner(pool);
+      const sales = new ManagedExperienceSalesRepository(pool);
+      const none = { plans: { independent: false, nihoSupport: false, agent: false }, legacySupportContract: false };
+      // A host with only a draft of its own and no seller yet (just registered): nothing to agree to in the earlier contract.
+      const { draft } = await product(pool, actor);
+      assert.deepEqual(await sales.salesContext(PROVIDER), none);
+
+      // A registered Direct seller (no Stripe account of its own) with an experience that has no sales plan: the earlier contract.
+      await pool.query(
+        `INSERT INTO experience_host_seller_profiles (provider_id,legacy_provider_id,provider_display_name,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
+         VALUES ($1,'legacy-x','X','seller-x','acct_SyntheticSeller001','X')`, [PROVIDER]);
+      assert.deepEqual(await sales.salesContext(PROVIDER), { ...none, legacySupportContract: true });
+      await pool.query("DELETE FROM experience_host_seller_profiles WHERE provider_id=$1", [PROVIDER]);
+
+      // The host's own Stripe account: it sells on a plan it chooses, never on the earlier contract.
+      await ownStripeSeller(pool, actor);
+      assert.deepEqual(await sales.salesContext(PROVIDER), none);
+      await choose(pool, actor, draft.id);
+      assert.deepEqual(await sales.salesContext(PROVIDER), { ...none, plans: { ...none.plans, independent: true } });
+
+      // Fee settings that already exist belong to the earlier contract, whatever the host sells on now: the agreement stays reachable.
+      await pool.query("INSERT INTO provider_sale_settings (provider_id,support_enabled,platform_fee_basis_points) VALUES ($1,false,1000)", [PROVIDER]);
+      assert.deepEqual(await sales.salesContext(PROVIDER), { plans: { ...none.plans, independent: true }, legacySupportContract: true });
+    });
+  });
+});
+
