@@ -39,7 +39,9 @@ describe("googleState (#860): one reading of the Google row for the button, the 
     // It is a band only when something in view is closed because of it, and then it says that.
     const stopped = state({ syncStatus: "STALE" }, { stalled: true, salesStopped: true });
     expect(stopped.band?.tone).toBe("warn");
-    expect(stopped.line).toContain("一部の回の新しい予約を止めています");
+    // Every occurrence that needs Google is closed by a late read, not some: the sentence is the same whatever is in view.
+    expect(stopped.line).toBe(owner.line);
+    expect(stopped.line).not.toContain("一部");
     const other = state({ syncStatus: "STALE", canManage: false }, { stalled: true });
     expect(other).toMatchObject({ canSync: false, askOwner: true });
     expect(state({ syncStatus: "STALE", blockingEnabled: false }, { stalled: true })).toMatchObject({ line: "Google の予定をまだ確認できていません", band: null });

@@ -63,7 +63,8 @@ describe("HostCalendarGoogleBanner (#839, #860)", () => {
     expect(line).toContain("いま確認する");
     const band = render(google({ syncStatus: "STALE" }), { stalled: true, salesStopped: true });
     expect(band).toContain('data-host-notice="warn"');
-    expect(band).toContain("一部の回の新しい予約を止めています");
+    expect(band).toContain("確認できるまで、新しい予約を止めています");
+    expect(band).not.toContain("一部");
     expect(render(google({ syncStatus: "FAILED" }), { salesStopped: true })).toContain('data-host-notice="stop"');
   });
 

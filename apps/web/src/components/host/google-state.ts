@@ -84,8 +84,9 @@ export function googleState(google: HostCalendarData["google"], { salesStopped =
       const line = "Google の予定を確認しています";
       return { kind: "checking", word: "確認中", line, dot: "none", pill: "draft", band: blocking ? { tone: "quiet", text: line } : null, canSync: false, canReconnect: false, askOwner: false };
     }
+    // A late read closes every occurrence that needs Google (googleBusyStatusForSpan gives all of them STALE), so no "some": salesStopped only decides how strong the band is.
     const line = blocking
-      ? `Google の予定をまだ確認できていません。確認できるまで、${salesStopped ? "一部の回の" : ""}新しい予約を止めています`
+      ? "Google の予定をまだ確認できていません。確認できるまで、新しい予約を止めています"
       : "Google の予定をまだ確認できていません";
     return { kind: "checking", word: "未確認", line, dot: "warn", pill: "wait", band: blocking ? { tone: salesStopped ? "warn" : "quiet", text: line } : null, canSync: owner, canReconnect: false, askOwner: !owner };
   }
