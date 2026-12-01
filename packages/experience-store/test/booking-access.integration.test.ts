@@ -331,7 +331,7 @@ describe("PostgreSQL guest booking access (#285 slice 6)", { skip: databaseUrl =
         try {
           await pool.query(
             `UPDATE booking_guests g SET created_at=clock_timestamp() - interval '61 minutes'
-               FROM bookings b WHERE b.provider_id=g.provider_id AND b.id=g.booking_id AND b.public_booking_id=ANY($1::text[])`,
+               FROM bookings b WHERE b.provider_id=g.provider_id AND b.id=g.booking_id AND b.public_booking_id=ANY($1::uuid[])`,
             [publicBookingIds],
           );
         } finally {
