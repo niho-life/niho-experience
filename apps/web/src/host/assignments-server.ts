@@ -59,12 +59,12 @@ function failure(error: unknown): { ok: false; message: string } {
 }
 
 const DONE: Record<AssignmentOutcome, string> = {
-  ASSIGNED: "担当になりました。",
-  ALREADY_YOURS: "すでに担当になっています。",
+  ASSIGNED: "案内役になりました。",
+  ALREADY_YOURS: "すでに案内役になっています。",
   TAKEN: ASSIGNMENT_TAKEN_TEXT,
   DECLINED: "行けないと記録しました。",
   ALREADY_DECLINED: "行けないと記録済みです。",
-  RELEASED: "担当を外れました。募集中に戻りました。",
+  RELEASED: "案内役を外れました。募集中に戻りました。",
   ALREADY_OPEN: "すでに募集中です。",
   FEE_SET: "記録しました。",
 };

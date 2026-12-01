@@ -41,9 +41,11 @@ function attendanceButtons(html: string, guest: string): [string, boolean, boole
 describe("HostSession for this site's bookings", () => {
   it("lists the confirmed guests and the payment under review with the phone, words and counts, and no NIHO action", () => {
     const html = render("2026-11-01T09:00");
-    expect(html).toContain("このサイトで受けた予約です");
-    expect(html).toContain("参加 5 名");
-    expect(html).toContain("うち確認待ち 1 名（席は確保されていません）");
+    // Nothing says "this site" with nothing to compare it to: only that the other reservation sites' bookings are not here (#865).
+    expect(html).not.toContain("このサイトで受けた予約です");
+    expect(html).toContain("ほかの予約サイトの予約は、ここには出ません");
+    expect(html).toContain("参加 5 人");
+    expect(html).toContain("うち確認待ち 1 人（席は確保されていません）");
     expect(html).toContain('href="tel:+819000000000"');
     expect(html).toContain("Sample note");
     expect(html).toContain("Kamakura");
@@ -52,12 +54,15 @@ describe("HostSession for this site's bookings", () => {
     expect(html).toContain("Review Guest");
     expect(html).toContain("仮押さえの期限のあとに支払いが届きました。席は確保されていません");
     expect(html).toContain("保存期間を過ぎたため表示できません");
-    expect(html).toContain("一部だけの返金は NIHO サポートへご連絡ください");
+    expect(html).toContain("一部だけの返金はお問い合わせください。");
     // Without the provider to send it for, calling it off is not offered.
     // Cancelled guests are not on the day's list; nothing pretends to reach a guest.
+    // No guest's address is on the page: the only "@" is the one NIHO's own contact link opens (#865), never a guest's.
+    const withoutNihoContact = html.replaceAll("mailto:info@niho.life", "");
     for (const absent of ["Cancelled Guest", "+81 90 1111 1111", "メッセージ", "参加者に連絡する", "この回を中止する（", "出欠は開始後に付けられます", "食べもの", "@"]) {
-      expect(html, absent).not.toContain(absent);
+      expect(withoutNihoContact, absent).not.toContain(absent);
     }
+    expect(html).toContain("mailto:info@niho.life?subject=");
     expect(html).toContain('href="/host/bookings?providerId=sample-provider"');
   });
 
@@ -76,7 +81,7 @@ describe("HostSession for this site's bookings", () => {
 
   it("records 出欠 where it is kept (#107): locked before the start, open after it, with the capacity", () => {
     const before = render("2026-11-01T09:00", "sample-provider", true);
-    expect(before).toContain("参加 5 名 · 定員 8");
+    expect(before).toContain("参加 5 人 · 定員 8");
     expect(before).toContain("出欠は開始後に付けられます");
     expect(attendanceButtons(before, "Sample Guest")).toEqual([["来た", true, true], ["来なかった", false, true]]);
     expect(before).not.toContain("来た 1 件");
@@ -114,7 +119,10 @@ describe("HostSession with OTA bookings (#194 PR B)", () => {
 
   it("lists the OTA guests with their site's badge, reference and phone, never calls them off or writes to them", () => {
     const html = renderWith("2026-11-01T09:00", [ota(0)], false);
-    expect(html).toContain("このサイトと予約サイトで受けた予約です");
+    expect(html).toContain("予約サイトの予約の取消・連絡は、その予約サイトで行ってください");
+    expect(html).not.toContain("このサイトと予約サイトで受けた予約です");
+    // Reservation sites are read here: nothing says they are not.
+    expect(html).not.toContain("ほかの予約サイトの予約は、ここには出ません");
     expect(html).toContain("Sample Traveler");
     expect(html).toContain("GetYourGuide");
     expect(html).toContain("予約番号 GYG-SAMPLE-1042");
@@ -136,6 +144,6 @@ describe("HostSession with OTA bookings (#194 PR B)", () => {
     const html = renderToStaticMarkup(createElement(HostSession, { session, now: "2026-11-01T09:00", providerId: "sample-provider", site: { providerId: "sample-provider" }, ota: { attendance: false } }));
     expect(html).toContain("予約サイトで受けた予約です。取消・返金・予約者とのやりとりは、その予約サイトで行ってください");
     expect(html).not.toContain("この回を中止する");
-    expect(html).not.toContain("一部だけの返金は NIHO サポートへご連絡ください");
+    expect(html).not.toContain("一部だけの返金はお問い合わせください。");
   });
 });

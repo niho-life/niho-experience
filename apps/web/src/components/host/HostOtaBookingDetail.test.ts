@@ -19,7 +19,7 @@ describe("an OTA booking's detail", () => {
     expect(html).toContain('href="mailto:traveler@example.com"');
     expect(html).toMatch(/href="tel:[^"]+"/);
     expect(html).toContain("GYG-SAMPLE-1042");
-    expect(html).toContain("3名（大人 2・子ども 1）");
+    expect(html).toContain("3人（大人 2・子ども 1）");
     expect(html).toContain('lang="en-GB"');
     expect(html).toContain("One vegetarian, please.");
     expect(html).not.toMatch(/<button/);
