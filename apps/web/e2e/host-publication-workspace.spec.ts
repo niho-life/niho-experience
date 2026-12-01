@@ -1026,7 +1026,7 @@ test("choosing a sales plan asks first with the seller, rate, refund burden and 
   });
   const sheet = await openEditor(page, "販売プラン");
   await sheet.getByRole("checkbox", { name: /同意します/ }).check();
-  await sheet.getByRole("button", { name: "NIHOサポート 15% に切り替える" }).click();
+  await sheet.getByRole("button", { name: "この売り方にする" }).click();
   const confirm = page.getByRole("dialog", { name: "販売プランを「NIHOサポート 15%」にしますか？" });
   await expect(confirm).toContainText("販売者：NIHO Travelです");
   await expect(confirm).toContainText("料率：15%");
@@ -1036,7 +1036,7 @@ test("choosing a sales plan asks first with the seller, rate, refund burden and 
   await confirm.getByRole("button", { name: "やめる" }).click();
   await expect(confirm).toHaveCount(0);
   expect(posts).toHaveLength(0);
-  await sheet.getByRole("button", { name: "NIHOサポート 15% に切り替える" }).click();
+  await sheet.getByRole("button", { name: "この売り方にする" }).click();
   await page.getByRole("dialog", { name: "販売プランを「NIHOサポート 15%」にしますか？" }).getByRole("button", { name: "このプランにする" }).click();
   await expect.poll(() => posts.length).toBe(1);
   expect(posts[0]).toMatchObject({ agreementVersion: "niho-support-v1", accepted: true });
@@ -1335,5 +1335,91 @@ test("without a 販売プラン item (a previous contract only), SELLER_REQUIRED
   const reasons = page.getByRole("dialog", { name: /あと1つ必要です/ });
   await expect(reasons).toContainText("予約を受けるには、受取口座の登録が必要です。");
   await expect(reasons).not.toContainText("売り方を選ぶ");
+});
+
+test("a product that has not chosen shows the two ways to sell side by side, to compare and choose one (#891)", async ({ page }) => {
+  const independent = { agreementVersion: "independent-sales-v2", sellerName: "鎌倉の家", twoPlanMode: true };
+  const posts: Array<Record<string, unknown>> = [];
+  await mountHost(page, baseProduct({ salesPlan: null, nihoSupportSales: { agreementVersion: "niho-support-v1", sellerName: "NIHO Travel", choosable: true, onPlan: false }, independentSales: independent, independentSalesAvailable: true }));
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/independent-sales`, async (route) => { posts.push(route.request().postDataJSON() as Record<string, unknown>); await route.fulfill({ json: {} }); });
+  const sheet = await openEditor(page, "販売プラン");
+  await expect(sheet.getByRole("heading", { name: "この体験を、どう売りますか" })).toBeVisible();
+  const niho = sheet.locator('[data-sales-plan-card="niho-support"]');
+  const own = sheet.locator('[data-sales-plan-card="independent"]');
+  await expect(niho).toContainText("NIHO に任せる");
+  await expect(niho).toContainText("手取り 8,500円");
+  await expect(own).toContainText("自分で売る");
+  await expect(own).toContainText("手取り 9,000円");
+  // 2枚から選ぶまで、同意もボタンも出ない。
+  await expect(sheet.getByRole("button", { name: "この売り方にする" })).toHaveCount(0);
+  await own.getByRole("radio").check();
+  await expect(sheet.getByRole("group", { name: "予約の受け方" })).toHaveCount(0);
+  const choose = sheet.getByRole("button", { name: "この売り方にする" });
+  await expect(choose).toBeDisabled();
+  await sheet.getByRole("checkbox", { name: /同意します/ }).check();
+  await expect(choose).toBeEnabled();
+  await niho.getByRole("radio").check();
+  await expect(sheet.getByRole("group", { name: "予約の受け方" })).toBeVisible();
+  await own.getByRole("radio").check();
+  await sheet.getByRole("checkbox", { name: /同意します/ }).check();
+  await choose.click();
+  await page.getByRole("dialog", { name: "販売プランを「独立 10%（自分の Stripe で販売）」にしますか？" }).getByRole("button", { name: "このプランにする" }).click();
+  await expect.poll(() => posts.length).toBe(1);
+  expect(posts[0]).toMatchObject({ agreementVersion: "independent-sales-v2", accepted: true });
+});
+
+test("before the host has its own Stripe, 独立販売 is shown but cannot be chosen: it says what comes first and links to the payout screen (#891)", async ({ page }) => {
+  await mountHost(page, baseProduct({ salesPlan: null, nihoSupportSales: { agreementVersion: "niho-support-v1", sellerName: "NIHO Travel", choosable: true, onPlan: false }, independentSales: null, independentSalesAvailable: true }));
+  const sheet = await openEditor(page, "販売プラン");
+  const own = sheet.locator('[data-sales-plan-card="independent"]');
+  await expect(own).toContainText("先に自分の Stripe と販売者表示が要ります");
+  await expect(own.getByRole("radio")).toHaveCount(0);
+  await expect(own.getByRole("link", { name: "受取口座の画面へ" })).toHaveAttribute("href", /\/host\/settings.*#settings-payout/);
+  await expect(sheet.locator('[data-sales-plan-card="niho-support"]').getByRole("radio")).toBeChecked();
+});
+
+test("when choosing a sales plan needs a new sign-in, it says why before leaving, goes only after the button, and says nothing was recorded when it comes back (#891)", async ({ page }) => {
+  const offer = { agreementVersion: "niho-support-v1", sellerName: "NIHO Travel", choosable: true, onPlan: false };
+  await mountHost(page, baseProduct({ salesPlan: null, nihoSupportSales: offer }));
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/niho-support-sales`, (route) => route.fulfill({ status: 401, json: { error: { code: "REAUTH_REQUIRED", href: "/host/auth/niho-reauth?next=back" } } }));
+  let left = "";
+  await page.route(`${ORIGIN}/host/auth/niho-reauth*`, (route) => { left = route.request().url(); return route.fulfill({ contentType: "text/html", body: "<!doctype html><title>login</title>" }); });
+  const sheet = await openEditor(page, "販売プラン");
+  await sheet.getByRole("checkbox", { name: /同意します/ }).check();
+  await sheet.getByRole("button", { name: "この売り方にする" }).click();
+  await page.getByRole("dialog", { name: /販売プランを「NIHOサポート 15%」にしますか？/ }).getByRole("button", { name: "このプランにする" }).click();
+  const ask = page.getByRole("dialog", { name: "もう一度ログインします" });
+  await expect(ask).toContainText("まだ同意は記録されていません");
+  expect(left).toBe("");
+  await ask.getByRole("button", { name: "やめる" }).click();
+  await expect(ask).toHaveCount(0);
+  expect(left).toBe("");
+  await sheet.getByRole("button", { name: "この売り方にする" }).click();
+  await page.getByRole("dialog", { name: /販売プランを「NIHOサポート 15%」にしますか？/ }).getByRole("button", { name: "このプランにする" }).click();
+  await page.getByRole("dialog", { name: "もう一度ログインします" }).getByRole("button", { name: "ログインへ進む" }).click();
+  await expect.poll(() => left).toContain("/host/auth/niho-reauth?next=back");
+});
+
+test("a sign-in address that points outside this site is never followed (#891)", async ({ page }) => {
+  const offer = { agreementVersion: "niho-support-v1", sellerName: "NIHO Travel", choosable: true, onPlan: false };
+  await mountHost(page, baseProduct({ salesPlan: null, nihoSupportSales: offer }));
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/niho-support-sales`, (route) => route.fulfill({ status: 401, json: { error: { code: "REAUTH_REQUIRED", href: "//evil.example/login" } } }));
+  let left = false;
+  await page.route(/evil\.example/, (route) => { left = true; return route.abort(); });
+  const sheet = await openEditor(page, "販売プラン");
+  await sheet.getByRole("checkbox", { name: /同意します/ }).check();
+  await sheet.getByRole("button", { name: "この売り方にする" }).click();
+  await page.getByRole("dialog", { name: /販売プランを「NIHOサポート 15%」にしますか？/ }).getByRole("button", { name: "このプランにする" }).click();
+  await expect(page.getByRole("dialog", { name: "もう一度ログインします" })).toHaveCount(0);
+  await page.waitForTimeout(500);
+  expect(left).toBe(false);
+  expect(new URL(page.url()).origin).toBe(ORIGIN);
+});
+
+test("coming back from that sign-in says once that nothing was recorded and to press again (#891)", async ({ page }) => {
+  await page.addInitScript(() => { sessionStorage.setItem("host-sales-reauth:synthetic-product", "1"); });
+  await mountHost(page, baseProduct({ salesPlan: null, nihoSupportSales: { agreementVersion: "niho-support-v1", sellerName: "NIHO Travel", choosable: true, onPlan: false } }), [], [], { url: "/?edit=sales" });
+  await expect(page.getByText("ログインし直しました。まだ同意は記録されていません。もう一度押してください。")).toBeVisible();
+  expect(await page.evaluate(() => sessionStorage.getItem("host-sales-reauth:synthetic-product"))).toBeNull();
 });
 

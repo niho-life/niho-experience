@@ -821,6 +821,17 @@ describe("Experience owner product API", () => {
         expect(await read()).toBeNull();
       });
 
+      it("says whether choosing 独立販売 is possible at all, also for a host with no Stripe account of its own yet (#891)", async () => {
+        const available = async () => (await (await readProduct(request(`/host/api/products/${product.id}`), context)).json()).product.independentSalesAvailable;
+        Object.assign(mocks.config, { hostStandardOnboardingEnabled: true, hostAccountsEnabled: true });
+        mocks.ownStripe.mockResolvedValue(null);
+        expect(await available()).toBe(true);
+        mocks.config.hostStandardOnboardingEnabled = false;
+        expect(await available()).toBe(false);
+        Object.assign(mocks.config, { hostStandardOnboardingEnabled: true, hostAccountsEnabled: false });
+        expect(await available()).toBe(false);
+      });
+
       it("shows the choice (and the plan's kind) to a host with no seller profile, and nothing to one that has it or with the flag off", async () => {
         mocks.managedSalesGet.mockResolvedValue(null);
         const dto = (await (await readProduct(request(`/host/api/products/${product.id}`), context)).json()).product;

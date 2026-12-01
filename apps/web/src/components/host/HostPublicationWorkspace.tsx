@@ -11,13 +11,15 @@ import { HostPageBody, PageHead } from "./ui";
 import { HostIcon } from "./HostIcon";
 import { HostAgentSalesSection } from "./HostAgentSalesSection";
 import { HostIndependentSalesSection, independentSalesAction } from "./HostIndependentSalesSection";
+import { HostSalesPlanChooser, salesPlanChooserShown } from "./HostSalesPlanChooser";
+import { localReauthHref, markReauth, REAUTH_AFTER, REAUTH_BEFORE, takeReauthMark } from "./host-reauth";
 import { HostNihoSupportSalesSection, isNihoSupportPlan } from "./HostNihoSupportSalesSection";
 import { salesPlanConfirmCopy, salesPlanNeedsConfirm, type SalesPlanChange, type SalesPlanChoice } from "./publication-sales-confirm";
 import { HostSharedPhotoOffer } from "./HostSharedPhoto";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { hostErrorText } from "./host-request-error";
-import { withProvider } from "@/lib/host/routes";
+import { hostPayoutSettingsPath, withProvider } from "@/lib/host/routes";
 import { hostApiPath } from "@/lib/host/api-path";
 import { PHOTO_COPY, preparePhoto } from "./host-photo-prepare";
 import {
@@ -207,6 +209,8 @@ export function HostPublicationWorkspace({
   const stateConfirmStay = useRef<HTMLButtonElement>(null);
   /** 販売プランを選ぶ・切り替える前の確認（#867）。チェックと1回押しだけで確定させない。 */
   const [salesConfirm, setSalesConfirm] = useState<{ plan: SalesPlanChoice; change: SalesPlanChange } | null>(null);
+  /** 売り方を選ぶときに、ログインが古くて、もう一度ログインが要る（#891）。移る前に理由を言う。行き先は、このサイトの中のパスだけ。 */
+  const [reauthHref, setReauthHref] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const japaneseSourceRef = useRef<LocaleManuscript>(blankJapanese);
   const englishDraftRef = useRef<{ title: string; content: Record<string, unknown> }>({ title: "", content: blankContent });
@@ -454,7 +458,10 @@ export function HostPublicationWorkspace({
     if (create) return;
     if (!productId) return;
     let active = true;
-    queueMicrotask(() => { if (active) void refresh().catch((reason) => { if (active) setError(hostErrorText(reason, "体験を読み込めませんでした。読み直してください。")); }); });
+    queueMicrotask(() => { if (active) void refresh().then(() => {
+      // 売り方を選ぶ途中の再ログインから戻ってきた：同意はまだ記録されていないので、もう一度押してもらう（#891）。
+      if (active && takeReauthMark(window.sessionStorage, productId)) setNotice(REAUTH_AFTER);
+    }).catch((reason) => { if (active) setError(hostErrorText(reason, "体験を読み込めませんでした。読み直してください。")); }); });
     return () => { active = false; };
   }, [create, productId, refresh]);
 
@@ -1157,6 +1164,15 @@ export function HostPublicationWorkspace({
     } finally { setBusy(false); }
   }
 
+  /** 再ログインが要るとき：行き先が安全なら、理由を言う画面を出して true。移るのは、その画面のボタンを押したときだけ。 */
+  function askReauth(href: unknown): boolean {
+    const safe = localReauthHref(href);
+    if (safe === null) return false;
+    if (product) markReauth(typeof window === "undefined" ? null : window.sessionStorage, product.id);
+    setReauthHref(safe);
+    return true;
+  }
+
   /** 「独立 10%」の欄の主ボタン。プランが変わる押し方は、販売者・料率・返金の負担・受付を言う確認を先に出す（#867）。 */
   function requestIndependentSales() {
     if (!product) return;
@@ -1186,7 +1202,8 @@ export function HostPublicationWorkspace({
       const body: unknown = await response.json().catch(() => null);
       if (response.status === 401 && typeof body === "object" && body !== null && (body as { error?: { code?: unknown; href?: unknown } }).error?.code === "REAUTH_REQUIRED") {
         const href = (body as { error: { href?: unknown } }).error.href;
-        if (typeof href === "string" && href.startsWith("/")) { window.location.assign(href); return; }
+        // 再ログインを求められただけで、何も受け付けていない：同じ操作の結果の確認（再試行）にはしない。
+        if (askReauth(href)) { setAgentCommandId(null); return; }
       }
       if (!response.ok) { if (response.status !== 408 && response.status < 500) setAgentCommandId(null); throw new Error(apiErrorMessage(body, response.status)); }
       setAgentCommandId(null); setAgentConsentAccepted(false);
@@ -1214,7 +1231,8 @@ export function HostPublicationWorkspace({
       const body: unknown = await response.json().catch(() => null);
       if (response.status === 401 && typeof body === "object" && body !== null && (body as { error?: { code?: unknown; href?: unknown } }).error?.code === "REAUTH_REQUIRED") {
         const href = (body as { error: { href?: unknown } }).error.href;
-        if (typeof href === "string" && href.startsWith("/")) { window.location.assign(href); return; }
+        // 再ログインを求められただけで、何も受け付けていない：同じ操作の結果の確認（再試行）にはしない。
+        if (askReauth(href)) { setNihoSupportCommandId(null); return; }
       }
       if (!response.ok) { if (response.status !== 408 && response.status < 500) setNihoSupportCommandId(null); throw new Error(apiErrorMessage(body, response.status)); }
       setNihoSupportCommandId(null); setNihoSupportConsentAccepted(false);
@@ -1242,7 +1260,8 @@ export function HostPublicationWorkspace({
       const body: unknown = await response.json().catch(() => null);
       if (response.status === 401 && typeof body === "object" && body !== null && (body as { error?: { code?: unknown; href?: unknown } }).error?.code === "REAUTH_REQUIRED") {
         const href = (body as { error: { href?: unknown } }).error.href;
-        if (typeof href === "string" && href.startsWith("/")) { window.location.assign(href); return; }
+        // 再ログインを求められただけで、何も受け付けていない：同じ操作の結果の確認（再試行）にはしない。
+        if (askReauth(href)) { setIndependentCommandId(null); return; }
       }
       if (!response.ok) { if (response.status !== 408 && response.status < 500) setIndependentCommandId(null); throw new Error(apiErrorMessage(body, response.status)); }
       setIndependentCommandId(null); setIndependentConsentAccepted(false);
@@ -1709,10 +1728,21 @@ export function HostPublicationWorkspace({
 
     const saleEditor = <>
       <HostAgentSalesSection product={product} busy={busy} dirty={dirty} accepted={agentConsentAccepted} onAccept={setAgentConsentAccepted} retrying={agentCommandId !== null} onChoose={() => void chooseAgentSales()} sellerHref={api("/host/seller")} />
-      <HostIndependentSalesSection product={product} busy={busy} dirty={dirty} accepted={independentConsentAccepted} onAccept={setIndependentConsentAccepted} retrying={independentCommandId !== null} onChoose={requestIndependentSales} onStopBooking={() => void changeState("stop-booking")} />
-      <HostNihoSupportSalesSection product={product} busy={busy} dirty={dirty} accepted={nihoSupportConsentAccepted} onAccept={setNihoSupportConsentAccepted}
-        acceptanceMode={nihoSupportAcceptanceMode} onAcceptanceMode={setNihoSupportAcceptanceMode}
-        retrying={nihoSupportCommandId !== null} onChoose={requestNihoSupportSales} onStopBooking={() => void changeState("stop-booking")} />
+      {salesPlanChooserShown(product)
+        // まだ売り方を選んでいない体験：2枚を並べて、違いを比べて選ぶ（#891）。
+        ? <HostSalesPlanChooser product={product} busy={busy} dirty={dirty}
+          nihoAccepted={nihoSupportConsentAccepted} onNihoAccept={setNihoSupportConsentAccepted}
+          independentAccepted={independentConsentAccepted} onIndependentAccept={setIndependentConsentAccepted}
+          acceptanceMode={nihoSupportAcceptanceMode} onAcceptanceMode={setNihoSupportAcceptanceMode}
+          nihoRetrying={nihoSupportCommandId !== null} independentRetrying={independentCommandId !== null}
+          onChoose={(plan) => { if (plan === "niho-support") requestNihoSupportSales(); else requestIndependentSales(); }}
+          onStopBooking={() => void changeState("stop-booking")} setupHref={hostPayoutSettingsPath(providerId)} />
+        : <>
+          <HostIndependentSalesSection product={product} busy={busy} dirty={dirty} accepted={independentConsentAccepted} onAccept={setIndependentConsentAccepted} retrying={independentCommandId !== null} onChoose={requestIndependentSales} onStopBooking={() => void changeState("stop-booking")} />
+          <HostNihoSupportSalesSection product={product} busy={busy} dirty={dirty} accepted={nihoSupportConsentAccepted} onAccept={setNihoSupportConsentAccepted}
+            acceptanceMode={nihoSupportAcceptanceMode} onAcceptanceMode={setNihoSupportAcceptanceMode}
+            retrying={nihoSupportCommandId !== null} onChoose={requestNihoSupportSales} onStopBooking={() => void changeState("stop-booking")} />
+        </>}
     </>;
 
     const switchRow = (id: string, label: string, hint: string | null, checked: boolean, disabled: boolean, onChange: (on: boolean) => void) => (
@@ -1989,6 +2019,9 @@ export function HostPublicationWorkspace({
       </EditorDialog>
 
       {stateConfirm && stateConfirm !== "publish" ? <HostConfirmDialog title={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).title} description={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).description} focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>{publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).confirm}</button>} onConfirm={() => { const action = stateConfirm; void runStateChange(action); }} onClose={() => setStateConfirm(null)} /> : null}
+      {reauthHref ? <HostConfirmDialog title="もう一度ログインします" description={REAUTH_BEFORE} focusRef={stateConfirmStay} stayRef={stateConfirmStay}
+        confirm={<button type="submit" className={consoleButtonClass("primary")}>ログインへ進む</button>}
+        onConfirm={() => window.location.assign(reauthHref)} onClose={() => setReauthHref(null)} /> : null}
       {salesConfirm && product ? (() => {
         const offerSeller = (salesConfirm.plan === "independent" ? product.independentSales?.sellerName : product.nihoSupportSales?.sellerName) ?? "";
         const copy = salesPlanConfirmCopy(salesConfirm.plan, salesConfirm.change, offerSeller);
