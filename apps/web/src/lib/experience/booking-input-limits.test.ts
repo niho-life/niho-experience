@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { GUEST_PHONE_LIMITS } from "@niho-experience/api-client";
 import { GUEST_BOOKING_LIMITS } from "@niho-experience/experience-store";
 import {
-  BOOKING_INPUT_LIMITS, bookingFieldElementId, charactersLeftNote, fieldMessageForCheckoutError, fieldOfCheckoutError, partyRuleNote, validateBookingInput,
+  BOOKING_INPUT_LIMITS, BOOKING_PHONE_LIMITS, bookingFieldElementId, charactersLeftNote, fieldMessageForCheckoutError, fieldOfCheckoutError, normalizeBookingPhone, partyRuleNote, phoneProblem, validateBookingInput,
   type BookingInputState,
 } from "./booking-input-limits";
 
@@ -140,5 +141,42 @@ describe("サーバーが返した「どの欄がだめか」", () => {
   it("欄の id は、体験が違っても欄ごとに決まり、質問の id の記号は _ や - のまま使える", () => {
     expect(bookingFieldElementId("book", "name")).toBe("book-name");
     expect(bookingFieldElementId("book", "question:diet")).toBe("book-question-diet");
+  });
+});
+
+describe("当日用の電話番号（任意）（#884）", () => {
+  it("上限はサーバーと api-client の定数と同じ", () => {
+    expect(BOOKING_PHONE_LIMITS).toEqual({ maxLength: GUEST_BOOKING_LIMITS.phoneMaxLength, minDigits: GUEST_BOOKING_LIMITS.phoneMinDigits, maxDigits: GUEST_BOOKING_LIMITS.phoneMaxDigits });
+    expect(BOOKING_PHONE_LIMITS).toEqual(GUEST_PHONE_LIMITS);
+  });
+
+  it("空は、任意なので、そのまま通る。正規化は空白だけ", () => {
+    expect(phoneProblem("", "ja")).toBeNull();
+    expect(phoneProblem("   ", "en")).toBeNull();
+    expect(normalizeBookingPhone("  +81   90 1234  5678 ")).toBe("+81 90 1234 5678");
+  });
+
+  it("国番号つきの番号は通り、国番号がなければ、国番号から、と言う", () => {
+    for (const phone of ["+81 90 1234 5678", "+1 (555) 010-0123", "+44.20.7946.0958", "+8190"]) {
+      // "+8190" は桁が足りない。ほかは通る。
+      if (phone === "+8190") expect(phoneProblem(phone, "ja")).toContain("形を確認");
+      else expect(phoneProblem(phone, "en"), phone).toBeNull();
+    }
+    expect(phoneProblem("090-1234-5678", "ja")).toBe("国番号から入れてください（例：+81 90 1234 5678）");
+    expect(phoneProblem("090-1234-5678", "en")).toBe("Start with the country code (for example +81 90 1234 5678)");
+  });
+
+  it("桁・長さ・文字の決まりを守らないものは、形を確認してもらう", () => {
+    for (const phone of ["+81 90 1234 5678 9012 3456", "+1234567890123456", "+81 90 abcd 5678", "+81 90 1234 5678 ext 2", "+81+90 1234 5678"]) {
+      expect(phoneProblem(phone, "ja"), phone).toBe("電話番号の形を確認してください（例：+81 90 1234 5678）");
+    }
+  });
+
+  it("欄の順は、メールのあと。サーバーが guestPhone を断ったら、その欄を指す", () => {
+    const problems = validateBookingInput({ ...ok, phone: "09012345678" }, "ja");
+    expect(problems.map((problem) => problem.field)).toEqual(["phone"]);
+    expect(fieldOfCheckoutError({ code: "INPUT_INVALID", field: "guestPhone" })).toBe("phone");
+    expect(fieldMessageForCheckoutError("phone", "en")).toContain("phone number");
+    expect(validateBookingInput({ ...ok, phone: "" }, "ja")).toEqual([]);
   });
 });

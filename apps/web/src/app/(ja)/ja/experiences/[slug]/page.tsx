@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ExperiencePageContent, japaneseExperienceMetadata } from "@/components/pages/ExperiencePageContent";
 import { SitePublicationPage, sitePublicationMetadata } from "@/components/pages/SitePublicationPage";
 import { config } from "@/lib/config";
+import { siteDetailSelectionFromSearch } from "@/lib/experience/site-booking-selection";
 import { getSitePublicExperience } from "@/lib/experience/site-publications";
 import type { SearchParams } from "@/lib/filters";
 import { japaneseExperienceAlternates } from "@/lib/locale-metadata";
@@ -30,7 +31,8 @@ export default async function JapaneseExperiencePage(props: Props) {
     const local = await getSitePublicExperience((await props.params).slug, "ja");
     if (local?.kind !== "published" || !local.item.publication.japanese) notFound();
     // 英語と同じ1つの部品が描く（#658）。分類・街の人・関連は部品の中で読む。
-    return <SitePublicationPage item={local.item} cancelled={(await props.searchParams).checkout === "cancelled"} locale="ja" />;
+    const query = await props.searchParams;
+    return <SitePublicationPage item={local.item} cancelled={query.checkout === "cancelled"} locale="ja" initialSelection={siteDetailSelectionFromSearch(query)} />;
   }
   return ExperiencePageContent({ ...props, locale: "ja" });
 }

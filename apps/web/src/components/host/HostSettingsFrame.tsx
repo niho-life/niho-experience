@@ -41,7 +41,11 @@ export async function HostSettingsFrame({ providerId, providerName, role, curren
   const { hostTeamMode } = await import("@/lib/host/team-mode-server");
   // メンバー is listed only where members can be managed here at all (the screen would otherwise only say it is not available, #868).
   const session = await readHostSession().catch(() => null);
+  // NIHOサポート is listed for a host on the earlier contract only; where the server's facts cannot be read, it stays listed (#891 10).
+  const { loadHostSalesContext } = await import("@/host/sales-context-server");
+  const salesContext = role === "OWNER" ? await loadHostSalesContext(providerId) : null;
   const groups = hostSettingsFrameGroups({
+    ...(salesContext ? { supportEntry: salesContext.legacySupportContract } : {}),
     providerId,
     role,
     articlesEnabled: config.hostArticleLinksEnabled || config.nihoWriterEnabled,

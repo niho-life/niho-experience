@@ -104,7 +104,7 @@ export function AdminBookingApprovals({ initial }: { initial: ManagedBookingAppr
           <div className="min-w-0 flex-1 basis-56">
             <p className={LIST_ROW_TITLE}>{request.experienceTitle}</p>
             <p className={LIST_ROW_DETAIL}>{request.localDate} {request.localStartTime} · 大人{request.adultCount}人{request.childCount ? `・子ども${request.childCount}人` : ""} · {yen(request.totalAmount)}</p>
-            <p className={LIST_ROW_DETAIL}>{request.guestName ?? "（連絡先消去済み）"} · <span className="break-all">{request.guestEmail ?? "メールなし"}</span>{request.guestPhone ? ` · ${request.guestPhone}` : ""}</p>
+            <p className={LIST_ROW_DETAIL}>{request.guestName ?? "（連絡先消去済み）"} · <span className="break-all">{request.guestEmail ?? "メールなし"}</span></p>
             <p className={LIST_ROW_DETAIL}>申込 {jst(request.createdAtUtc)} · {request.status === "PENDING" ? `返事の期限 ${jst(request.holdExpiresAtUtc)}` : `お支払いの期限（遅くとも）${jst(request.holdExpiresAtUtc)}`} · 予約番号 {request.publicBookingId}</p>
             {request.status === "PENDING" && request.holdActive ? <p className={LIST_ROW_DETAIL}>{approvalWindowHint()}</p> : null}
             {!request.holdActive ? <p className="text-meta  text-danger">在庫確保の期限が切れています。承認できません。</p> : null}

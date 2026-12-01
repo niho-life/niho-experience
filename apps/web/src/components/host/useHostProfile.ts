@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { MemberProfileState } from "@niho-experience/experience-store";
 import { PROVIDER_REQUIRED_MESSAGE } from "@/lib/host/api-path";
+import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { hostBioSaveBody, parseHostBioLoad, parseHostBioState, savedMatchesDraft, type HostBioState } from "./host-bio-form-model";
 import {
   jsonInit, mutate, profileApi, readResource, translate, type Mutation, type Read, type SaveResult, type Translation,
 } from "./host-profile-api";
 import {
-  MAX_IMAGE_BYTES, NO_MEDIA, base64UrlUtf8, hostImageAlt, memberEnglishBody, memberMatches, memberRemovePhotoBody, memberSaveBody, missingEnglish,
+  MAX_IMAGE_BYTES, NO_MEDIA, base64UrlUtf8, englishToMake, hostImageAlt, memberEnglishBody, memberMatches, memberRemovePhotoBody, memberSaveBody, missingEnglish,
   normalizeProfileText, otherPlacementAssets, parseMediaCollection, parseMemberState, parsePublicName, placementFor, publicNameBody, publicNameMatches, publicNameRefusal, type PublicNameRefusal,
   publishesOnSave, renamedMediaBody, savedToast,
   type MediaCollection, type MemberEdit, type ProviderKind, type PublicNameState,
@@ -66,6 +67,7 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
 }) {
   const api = profileApi(providerId);
   const router = useRouter();
+  const translationAvailable = useHostTranslationAvailable();
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [authLost, setAuthLost] = useState(false);
@@ -354,7 +356,9 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
   const publishMember = async (): Promise<SaveResult> => {
     let draft = latest.current.member?.draft;
     if (!draft) return { kind: "error", message: NOT_LOADED };
-    const fields = missingEnglish(draft);
+    // 英訳が使えない設定では、訳そうとしない（必ず失敗する）。英語が無いことは、そのまま伝える（#912）。
+    const fields = englishToMake(draft, translationAvailable);
+    const noEnglish = !translationAvailable && missingEnglish(draft).length > 0;
     let englishFailed = false;
     if (fields.length) {
       const english: Partial<Record<"role" | "intro", string>> = {};
@@ -377,7 +381,7 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
       }
     }
     return memberPost({ action: "publish", expectedVersion: draft.version, profileConsent: true, photoConsent: true }, {
-      matches: (value) => value.publication !== null && value.publication.version === value.draft?.version, toast: englishFailed ? "公開しました。英語は作れませんでした" : "公開しました",
+      matches: (value) => value.publication !== null && value.publication.version === value.draft?.version, toast: englishFailed ? "公開しました。英語は作れませんでした" : noEnglish ? "公開しました。英語は書かれていません" : "公開しました",
     });
   };
 

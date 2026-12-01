@@ -16,7 +16,7 @@ export type { GuestCheckoutErrorCode, GuestCheckoutErrorDetails, GuestCheckoutOc
 export { ExperienceStore } from "./repository.ts";
 export type { CalendarWriteOptions } from "./repository.ts";
 export { ManagedExperienceSalesRepository, validateManagedPlatformSellerConfig } from "./managed-sales.ts";
-export type { CheckoutTransitionOutcome, ManagedCompensation, ManagedPlatformSellerConfig, SalesPlanRevision, SalesPlanState, SalesPlanTransition } from "./managed-sales.ts";
+export type { CheckoutTransitionOutcome, ManagedCompensation, ManagedPlatformSellerConfig, ProviderSalesContext, SalesPlanRevision, SalesPlanState, SalesPlanTransition } from "./managed-sales.ts";
 export { ProviderAgentSales } from "./agent-sales.ts";
 export { AGENT_PAYOUT_ADMIN_ACTIONS, AGENT_PAYOUT_LIMITS, AgentPayoutRepository, agentPayoutAmounts } from "./agent-payouts.ts";
 export type {

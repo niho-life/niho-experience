@@ -115,7 +115,7 @@ test("保存済みの販売者表示は1行ずつ編集でき、入力が旅行�
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => document.documentElement.clientWidth));
 });
 
-test("WITHDRAWN行は空の初回フォームで開き、版を引き継いで保存する", async ({ page }, testInfo) => {
+test("WITHDRAWN行は掲載名を初期値にし、版を引き継いで保存する", async ({ page }, testInfo) => {
   const withdrawn: SellerDisclosureState = {
     ...SAVED, method: "WITHDRAWN", version: 5, representativeName: null, publicAddress: null, publicPhone: null,
     publicEmail: null, withdrawnAtUtc: "2026-11-30T09:00:00.000Z",
@@ -128,9 +128,10 @@ test("WITHDRAWN行は空の初回フォームで開き、版を引き継いで�
   await expect(page.getByRole("link", { name: "実際のページを見る" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   if (!mobile) await evidence(page, testInfo, "seller-first-desktop");
-  await publish.click();
   const name = page.getByRole("textbox", { name: "販売者名" });
-  await expect(name).toHaveAttribute("aria-invalid", "true");
+  await expect(name).toHaveValue("サンプルの台所");
+  await publish.click();
+  await expect(name).not.toHaveAttribute("aria-invalid", "true");
   await expect(page.getByRole("textbox", { name: "所在地" })).toHaveAttribute("aria-invalid", "true");
   expect(payloads).toHaveLength(0);
 

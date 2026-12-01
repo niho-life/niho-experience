@@ -21,7 +21,7 @@ export default async function JapaneseBookPage(props: { params: Promise<{ slug: 
     const initialSelection = siteBookingSelectionFromSearch(search);
     const slug = local.item.publication.slug;
     const classification = await loadClassificationOf(slug);
-    return <div className="container-page max-w-3xl py-8 lg:py-12"><BookingSummaryHeader item={local.item} locale="ja" area={classification?.area ?? null} people={local.item.memberProfiles ?? []} /><SitePublicationBooking item={local.item} siteOrigin={new URL(config.siteUrl).origin} consentVersion={config.guestBookingConsentVersion} bookingsEnabled={config.bookingsEnabled && config.guestBookingEnabled} locale="ja" attributionEnabled={attributionEnabled()} initialSelection={initialSelection} checkoutCancelled={search.checkout === "cancelled"} /></div>;
+    return <div className="container-page max-w-3xl py-8 lg:max-w-6xl lg:py-12"><BookingSummaryHeader item={local.item} locale="ja" area={classification?.area ?? null} people={local.item.memberProfiles ?? []} /><SitePublicationBooking item={local.item} siteOrigin={new URL(config.siteUrl).origin} consentVersion={config.guestBookingConsentVersion} bookingsEnabled={config.bookingsEnabled && config.guestBookingEnabled} locale="ja" attributionEnabled={attributionEnabled()} initialSelection={initialSelection} checkoutCancelled={search.checkout === "cancelled"} /></div>;
   }
   return BookingPageContent({ ...props, locale: "ja" });
 }
