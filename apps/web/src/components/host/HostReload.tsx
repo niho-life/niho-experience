@@ -50,5 +50,14 @@ export function HostReloadAction({ onReload, href, busy = false, signedOut = fal
  * `tone` は、失敗でこの画面の中身が出せないなら `stop`（既定。すぐ読み上げる）、ほかの部分は使えるなら `warn`。
  */
 export function HostReload({ children, tone = "stop", ...action }: HostReloadActionProps & { children?: ReactNode; tone?: Exclude<HostNoticeTone, "quiet"> }) {
-  return <HostNotice tone={tone} action={<HostReloadAction {...action} />}>{children ?? (action.signedOut ? HOST_RELOAD_SIGNED_OUT_TEXT : null)}</HostNotice>;
+  // The action sits inside the band's text (not in HostNotice's `action` slot): on a phone the button then wraps under the sentence
+  // instead of squeezing the sentence into a few characters per line.
+  return (
+    <HostNotice tone={tone}>
+      <span className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <span className="min-w-[14rem] flex-1">{children ?? (action.signedOut ? HOST_RELOAD_SIGNED_OUT_TEXT : null)}</span>
+        <HostReloadAction {...action} />
+      </span>
+    </HostNotice>
+  );
 }
