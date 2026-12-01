@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
-import { HOST_LOGIN_PATH } from "@/lib/host/routes";
 import { HostLoginLink } from "./HostAppWindow";
 import { HostNotice, type HostNoticeTone } from "./HostNotice";
+import { HostSignInAgainLink } from "./HostSignInAgainLink";
 import { hostActionClass } from "./host-ui";
 
 /** 権限（ログイン）が切れたときの、文を省いたときの既定の文。 */
@@ -16,7 +16,10 @@ export interface HostReloadActionProps {
   busy?: boolean;
   /** ログインが切れた（401）。「読み直す」の代わりに「ログインし直す」を出す。`onReload` と `href` は使わない。 */
   signedOut?: boolean;
-  /** 「ログインし直す」の行き先。既定は `HOST_LOGIN_PATH`。 */
+  /**
+   * 「ログインし直す」の行き先を決めたいとき。省くと、この画面がログイン後に戻ってよい画面（設定 › ログイン情報・受取口座など、
+   * `hostReturnPathOrNull` の許可）ならログイン後にこの画面へ戻り、それ以外は `/host/auth/login`（ログイン後はホーム）。
+   */
   loginHref?: string;
   /** 空の画面（`HostEmptyState` の `action`）に置くときは true。帯の中では false（既定）のまま。 */
   primary?: boolean;
@@ -28,9 +31,9 @@ export interface HostReloadActionProps {
  *
  * 空の画面に置く: `<HostEmptyState title="レビューを読み込めませんでした" action={<HostReloadAction href={url} primary />} />`
  */
-export function HostReloadAction({ onReload, href, busy = false, signedOut = false, loginHref = HOST_LOGIN_PATH, primary = false }: HostReloadActionProps) {
+export function HostReloadAction({ onReload, href, busy = false, signedOut = false, loginHref, primary = false }: HostReloadActionProps) {
   const className = hostActionClass(primary ? "primary" : "outline", { small: !primary, extra: busy ? "disabled:cursor-wait disabled:opacity-60" : "" });
-  if (signedOut) return <HostLoginLink href={loginHref} className={className}>ログインし直す</HostLoginLink>;
+  if (signedOut) return loginHref ? <HostLoginLink href={loginHref} className={className}>ログインし直す</HostLoginLink> : <HostSignInAgainLink className={className}>ログインし直す</HostSignInAgainLink>;
   if (href) return <a href={href} className={className}>読み直す</a>;
   if (onReload) return <button type="button" onClick={onReload} disabled={busy} className={className}>{busy ? "読み直しています…" : "読み直す"}</button>;
   return null;
