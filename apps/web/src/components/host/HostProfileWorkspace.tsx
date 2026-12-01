@@ -4,8 +4,10 @@ import Image from "next/image";
 import { useState, type ReactNode } from "react";
 import { PROVIDER_REVIEW_STATUS } from "@/host/status";
 import type { HostProviderReviewStatus } from "@/lib/host/providers";
+import { HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
 import { hostBioFieldError, type HostBioDraft } from "./host-bio-form-model";
 import { HOST_BIO_COUNT_LIMITS, PROFILE_LIMITS, hostImage, memberView, missingLine, publishBar, publishesOnSave, type ProviderKind } from "./host-profile-model";
+import { HostLoginLink } from "./HostAppWindow";
 import { HostIcon, type HostIconName } from "./HostIcon";
 import { HostLegacyMemberProfile } from "./HostLegacyMemberProfile";
 import { HostErrorMessage } from "./HostProviderRequired";
@@ -102,7 +104,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
   const barMissing = bar.kind === "missing" || bar.kind === "updated" ? bar.missing : [];
   const savesToPage = memberState !== null && publishesOnSave(memberState);
 
-  if (data.authLost) return <p role="alert" className="rounded-xl bg-danger-pale p-3 text-danger">権限を確認できません。もう一度ログインしてください。</p>;
+  if (data.authLost) return <p role="alert" className="rounded-xl bg-danger-pale p-3 text-danger">権限を確認できません。もう一度ログインしてください。<HostLoginLink href={withQuery(HOST_LOGIN_PATH, { reauth: "1" })} className={`${LINK} ml-2`}>ログインし直す</HostLoginLink></p>;
 
   const close = () => setDialog(null);
   const hostReady = namePiece.status === "ready";
@@ -205,7 +207,8 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
     <div className="grid gap-x-12 sm:grid-cols-2">
       <Row icon="tag" label="名前" empty={false} value={<>{hostName}{hostNameEn ? <span lang="en" className="block truncate text-meta text-muted">{hostNameEn}</span> : null}</>}
         onClick={hostEditable && hostReady ? () => setDialog({ type: "host-name" }) : undefined} />
-      <Row icon="shop" label="種別" empty={!kind} value={kind === "BUSINESS" ? "団体・お店" : kind === "PERSON" ? "個人" : "未設定"}
+      <Row icon="shop" label="種別" empty={!kind} value={kind ? <>{kind === "BUSINESS" ? "団体・お店" : "個人"}<span className="block truncate text-meta text-muted">{kind === "BUSINESS" ? "ロゴとメンバーで紹介" : "顔写真と名前で紹介"}</span></>
+        : <>まだ選んでいません<span className="block truncate text-meta text-muted">個人か団体・お店かで、体験ページでの紹介の仕方が変わります</span></>}
         onClick={hostEditable && hostReady ? () => setDialog({ type: "host-kind" }) : undefined} />
     </div>
     {!hostEditable ? <p className="mt-2 text-meta text-muted">ホストのプロフィールはオーナーが編集します。</p> : null}
