@@ -47,9 +47,17 @@ function parse(body: unknown): Parsed {
   const email = notificationEmail.trim();
   if (email.length > REGISTRATION_EMAIL_MAX || !isHostEmail(email)) return bad(failure("EMAIL_INVALID", 422, { field: "email" }));
   if (termsAccepted !== true) return bad(failure("TERMS_REQUIRED", 422, { field: "terms" }));
-  // The terms page the person read is not the current one (it was opened before the wording changed): read it again.
-  if (hostTermsVersion !== HOST_TERMS_VERSION) return bad(failure("INVALID_INPUT", 409));
+  // The terms page the person read is not the current one (it was opened before the wording changed): read it again (#890: its own code, for its own words).
+  if (hostTermsVersion !== HOST_TERMS_VERSION) return bad(failure("TERMS_CHANGED", 409));
   return { ok: true, value: { providerKind, publicDisplayName: name, publicDisplayNameEn: english, notificationEmail: email, hostTermsVersion } };
+}
+
+/**
+ * Whether a confirmation email for the contact address is on its way (#890): only for an address nobody has confirmed yet. The screen after
+ * the registration says 「◯◯へ確認のメールを送りました」 only then. Added to the answer; the fields it had are as they were.
+ */
+function confirmationOf(change: "PENDING" | "DEFAULT" | "UNCHANGED"): "sent" | "none" {
+  return change === "PENDING" ? "sent" : "none";
 }
 
 /** What the store refused, in the codes the form speaks. A store failure is never described: the input stays and the form says so. */
@@ -107,7 +115,7 @@ export async function POST(request: NextRequest) {
     catch (error) { return storeFailure(error); }
     if (result.kind === "owner-limit-reached") return failure("OWNER_LIMIT_REACHED", 409, { limit: HOST_PROVIDER_OWNER_LIMIT });
     if (result.kind === "account-suspended") return failure("ACCOUNT_SUSPENDED", 403);
-    const response = noStoreJson({ ok: true, redirect: withProvider(HOST_HOME_PATH, result.providerId) });
+    const response = noStoreJson({ ok: true, redirect: withProvider(HOST_HOME_PATH, result.providerId), confirmation: confirmationOf(result.notificationAddress) });
     clearRegistrationCookie(response);
     return response;
   }
@@ -133,7 +141,7 @@ export async function POST(request: NextRequest) {
   if (result.kind === "owner-limit-reached") return failure("OWNER_LIMIT_REACHED", 409, { limit: HOST_PROVIDER_OWNER_LIMIT });
   if (result.kind === "account-suspended") return failure("ACCOUNT_SUSPENDED", 403);
   await endPreviousSession(request, accounts, result, now);
-  const response = noStoreJson({ ok: true, redirect: withProvider(HOST_HOME_PATH, result.providerId) });
+  const response = noStoreJson({ ok: true, redirect: withProvider(HOST_HOME_PATH, result.providerId), confirmation: confirmationOf(result.notificationAddress) });
   clearRegistrationCookie(response);
   setSignedInCookies(response, result, now);
   return response;

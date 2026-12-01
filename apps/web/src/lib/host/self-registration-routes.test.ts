@@ -181,9 +181,9 @@ describe("the NIHO login's continuation into the registration", () => {
     expect((await login(new NextRequest(`${SITE}/host/auth/login`))).headers.get("location")).toBe("/host/home");
   });
 
-  it("puts what NIHO proved in a sealed 30-minute cookie for /host and creates nothing, for the intent and for the ordinary login alike", async () => {
+  it("puts what NIHO proved in a sealed 30-minute cookie for /host and creates nothing, for the intent to register", async () => {
     state.identities.startSessionForNihoIdentity.mockResolvedValue({ kind: "not-linked" });
-    for (const query of ["?intent=register", ""]) {
+    for (const query of ["?intent=register"]) {
       const { response } = await signIn(query);
       expect(response.status).toBe(303);
       expect(response.headers.get("location")).toBe("/host/start");
@@ -207,13 +207,33 @@ describe("the NIHO login's continuation into the registration", () => {
     expect(state.identities.registerHostSelfForAccount).not.toHaveBeenCalled();
   });
 
+  it("an ordinary sign-in with a NIHO account no host account is bound to is told so, never taken on to the registration; the registration is the person's own choice (#890 H)", async () => {
+    state.identities.startSessionForNihoIdentity.mockResolvedValue({ kind: "not-linked" });
+    const { response } = await signIn();
+    expect(response.headers.get("location")).toBe("/host/auth/error?reason=unregistered");
+    const cookies = setCookies(response);
+    expect(cookies.has(REGISTRATION_COOKIE)).toBe(false);
+    expect(cookies.has(ACCOUNT_SESSION_COOKIE)).toBe(false);
+    expect(state.identities.registerHostSelf).not.toHaveBeenCalled();
+    expect(state.identities.registerHostSelfForAccount).not.toHaveBeenCalled();
+  });
+
+  it("a sign-in for the registration that fails on the way tells the error page so, to offer 「登録を続ける」; an ordinary one does not (#890 4)", async () => {
+    const registering = await startLogin("?intent=register");
+    const denied = await callback(new NextRequest(`${SITE}/host/auth/callback?error=access_denied&state=${registering.location.searchParams.get("state")}`, { headers: { cookie: registering.cookie } }));
+    expect(denied.headers.get("location")).toBe("/host/auth/error?reason=denied&intent=register");
+    const ordinary = await startLogin();
+    const refused = await callback(new NextRequest(`${SITE}/host/auth/callback?error=access_denied&state=${ordinary.location.searchParams.get("state")}`, { headers: { cookie: ordinary.cookie } }));
+    expect(refused.headers.get("location")).toBe("/host/auth/error?reason=denied");
+  });
+
   it("cuts a long NIHO name, and carries none when NIHO gave none", async () => {
     state.identities.startSessionForNihoIdentity.mockResolvedValue({ kind: "not-linked" });
     displayName = "あ".repeat(200);
-    const long = decodeRegistration(sealer(), setCookies((await signIn()).response).get(REGISTRATION_COOKIE)!.value, Date.now())!;
+    const long = decodeRegistration(sealer(), setCookies((await signIn("?intent=register")).response).get(REGISTRATION_COOKIE)!.value, Date.now())!;
     expect(long.displayName?.length).toBeLessThanOrEqual(80);
     displayName = "";
-    expect(decodeRegistration(sealer(), setCookies((await signIn()).response).get(REGISTRATION_COOKIE)!.value, Date.now())?.displayName).toBeNull();
+    expect(decodeRegistration(sealer(), setCookies((await signIn("?intent=register")).response).get(REGISTRATION_COOKIE)!.value, Date.now())?.displayName).toBeNull();
   });
 
   it("signs a NIHO account that is already bound in as usual, to the home, with no registration cookie", async () => {
@@ -296,7 +316,7 @@ describe("POST /host/api/registration", () => {
     const response = await post(FORM, { cookie: [registrationCookie({ authTimeMs }), `${ACCOUNT_SESSION_COOKIE}=${OLD_SESSION_TOKEN}`].join("; ") });
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, no-store");
-    expect(await response.json()).toEqual({ ok: true, redirect: `/host/home?providerId=${PROVIDER}` });
+    expect(await response.json()).toEqual({ ok: true, redirect: `/host/home?providerId=${PROVIDER}`, confirmation: "sent" });
     expect(state.identities.registerHostSelf).toHaveBeenCalledTimes(1);
     const input = state.identities.registerHostSelf.mock.calls[0]![0] as Record<string, unknown>;
     expect(input).toMatchObject({ nihoUserId: NIHO_USER, authenticatedAtUtc: new Date(authTimeMs).toISOString(), providerKind: "PERSON", publicDisplayName: "森 ゆき", publicDisplayNameEn: "Yuki Mori", hostTermsVersion: HOST_TERMS_VERSION, notificationEmail: "yuki@example.test" });
@@ -362,8 +382,9 @@ describe("POST /host/api/registration", () => {
     expect(await errorOf(await post({ ...FORM, publicDisplayName: "   " }, { cookie }))).toEqual({ code: "PUBLIC_NAME_INVALID", field: "name" });
     expect(await errorOf(await post({ ...FORM, publicDisplayName: "あ".repeat(101) }, { cookie }))).toEqual({ code: "PUBLIC_NAME_INVALID", field: "name" });
     expect(await errorOf(await post({ ...FORM, publicDisplayNameEn: "a".repeat(101) }, { cookie }))).toEqual({ code: "PUBLIC_NAME_INVALID", field: "nameEn" });
+    // The terms were renewed after the screen was opened: its own code (#890), so the screen can say so.
     const stale = await post({ ...FORM, hostTermsVersion: "2020-01-01" }, { cookie });
-    expect([stale.status, (await errorOf(stale)).code]).toEqual([409, "INVALID_INPUT"]);
+    expect([stale.status, (await errorOf(stale)).code]).toEqual([409, "TERMS_CHANGED"]);
     expect(state.identities.registerHostSelf).not.toHaveBeenCalled();
   });
 
@@ -380,12 +401,20 @@ describe("POST /host/api/registration", () => {
     expect(state.identities.registerHostSelf).not.toHaveBeenCalled();
   });
 
+  it("says whether a confirmation email is on its way, only for an address nobody has confirmed yet (#890)", async () => {
+    state.identities.registerHostSelf.mockResolvedValueOnce({ ...registered(), notificationAddress: "DEFAULT" });
+    const cookie = registrationCookie();
+    expect(await (await post(FORM, { cookie })).json()).toEqual({ ok: true, redirect: `/host/home?providerId=${PROVIDER}`, confirmation: "none" });
+    state.identities.registerHostSelf.mockResolvedValueOnce({ ...registered(), notificationAddress: "UNCHANGED" });
+    expect((await (await post(FORM, { cookie })).json()).confirmation).toBe("none");
+  });
+
   it("registers a writer or a member of another host through their session: a host is added to the account, no new session", async () => {
     state.accounts.readSession.mockResolvedValue(sessionRow());
     state.accounts.listProviderMemberships.mockResolvedValue([{ providerId: "prv_other", displayName: "別のホスト", memberRole: "COHOST", legacyProviderId: null }]);
     const response = await post(FORM, { cookie: `${ACCOUNT_SESSION_COOKIE}=${SESSION_TOKEN}` });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, redirect: `/host/home?providerId=${PROVIDER}` });
+    expect(await response.json()).toEqual({ ok: true, redirect: `/host/home?providerId=${PROVIDER}`, confirmation: "sent" });
     expect(state.identities.registerHostSelfForAccount).toHaveBeenCalledWith(expect.objectContaining({ hostAccountId: HOST, providerKind: "PERSON", notificationEmail: "yuki@example.test" }));
     expect(state.identities.registerHostSelf).not.toHaveBeenCalled();
     expect(setCookies(response).has(ACCOUNT_SESSION_COOKIE)).toBe(false);
@@ -401,7 +430,7 @@ describe("POST /host/api/registration", () => {
     state.accounts.listProviderMemberships.mockResolvedValue([{ providerId: "prv_mine", displayName: "自分のホスト", memberRole: "OWNER", legacyProviderId: null }]);
     const response = await post(FORM, { cookie: `${ACCOUNT_SESSION_COOKIE}=${SESSION_TOKEN}` });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true, redirect: `/host/home?providerId=${PROVIDER}` });
+    expect(await response.json()).toEqual({ ok: true, redirect: `/host/home?providerId=${PROVIDER}`, confirmation: "sent" });
     expect(state.identities.registerHostSelfForAccount).toHaveBeenCalledWith(expect.objectContaining({ hostAccountId: HOST }));
     // The web does not count: the store's answer is the one that stops another registration.
     state.identities.registerHostSelfForAccount.mockResolvedValueOnce({ kind: "owner-limit-reached" });

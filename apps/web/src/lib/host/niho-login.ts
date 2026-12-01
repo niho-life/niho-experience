@@ -47,8 +47,9 @@ import { clearOperatorInvitationIdentityCookie, decodeOperatorInvitationCookie, 
  *   makes their host account, adds it to the team as COHOST and uses the invitation up in one transaction (the invitation
  *   belongs to the browser that opened it), then opens that account's session at the provider's home.
  * - registration (`intent=register`, `purpose: "register"`, #708, EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED): the same sign-in. A NIHO
- *   account no host account is bound to (with the flag on, from any host sign-in, not only this intent) is not turned away:
- *   what NIHO proved goes into a sealed 30-minute cookie and the host goes on to /host/start. Nothing is created until the form is sent.
+ *   account no host account is bound to is not turned away: what NIHO proved goes into a sealed 30-minute cookie and the host goes
+ *   on to /host/start. Nothing is created until the form is sent. Only this intent does that (#890, ADR 0004 §5): an ordinary
+ *   sign-in with an unbound account gets the 「ホストに登録されていません」 page, where 「ホストとして登録する」 is a choice.
  * - traveler (`purpose: "traveler"`, #597): a traveler logs in or signs up with Google, Apple or LINE (`audience=guest`, a
  *   `method`): NIHO goes straight to that provider and makes the NIHO account on the way. The return opens the traveler's
  *   own account and session (another table and cookie than a host's), never a host account's, and failures go to the
@@ -57,9 +58,12 @@ import { clearOperatorInvitationIdentityCookie, decodeOperatorInvitationCookie, 
 
 const MAX_CODE_LENGTH = 2048;
 
-/** Back to the page that tells why, keeping the invitation the sign-in was for so "try again" returns to it. */
+/**
+ * Back to the page that tells why, keeping the invitation the sign-in was for so "try again" returns to it. A sign-in for
+ * registration (`intent=register`) says so, so the page offers 「登録を続ける」 and not the ordinary sign-in (#890).
+ */
 function failed(reason: LoginErrorReason, login: HostLoginState | null = null): NextResponse {
-  const response = seeOther(withQuery(HOST_AUTH_ERROR_PATH, { reason, invitationId: login?.invitationId ?? null }));
+  const response = seeOther(withQuery(HOST_AUTH_ERROR_PATH, { reason, invitationId: login?.invitationId ?? null, intent: login?.purpose === "register" ? "register" : null }));
   clearLoginCookie(response);
   // The next visit shows the entrance instead of going to NIHO by itself again (#632).
   clearReturningHostCookie(response);
@@ -295,7 +299,10 @@ async function completeSignIn(request: NextRequest, login: HostLoginState, code:
   if (opened.kind === "not-linked" && login.invitationId) {
     return startProductOperatorInvitationAcceptance(request, login, registration, now);
   }
-  if (opened.kind === "not-linked") return config.hostSelfRegistrationEnabled ? startRegistration(registration, now) : failed("unregistered", login);
+  // 「ホストとして登録」 is the person's own choice (`intent=register`, #890 H). An ordinary sign-in with a NIHO account no host account is
+  // bound to is told so (and where to go), never taken on to register in silence: a person who used another method than the one
+  // they registered with would make a second host account.
+  if (opened.kind === "not-linked") return config.hostSelfRegistrationEnabled && login.purpose === "register" ? startRegistration(registration, now) : failed("unregistered", login);
   if (opened.kind === "account-suspended") return failed("suspended", login);
   return signedIn(request, login, accounts, opened, now);
 }
@@ -348,7 +355,7 @@ async function startProductOperatorInvitationAcceptance(
 }
 
 /**
- * 「ホストとして登録」 (#708): NIHO verified the person and no host account is bound to them. Nothing is created; the verified identity
+ * 「ホストとして登録」 (#708, #890): NIHO verified the person (who chose to register, `intent=register`) and no host account is bound to them. Nothing is created; the verified identity
  * and sign-in time, plus any profile defaults NIHO shared, go into a sealed 30-minute cookie before the host goes to the registration
  * screen. No session is opened and the returning-host mark is not set: only the registration makes them a host.
  */

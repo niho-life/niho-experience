@@ -1,52 +1,128 @@
 "use client";
 
-import { useId, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { requestNotificationAddress } from "@/host/actions";
+import { HostContactLink } from "./HostContactLink";
 import { hostButtonClass } from "./host-ui";
 import {
+  missingRegistrationFields,
   nameAfterKindChange,
+  parseRegistrationDraft,
+  REGISTRATION_DRAFT_KEY,
   REGISTRATION_EMAIL_MAX,
+  REGISTRATION_MISSING_TEXT,
   REGISTRATION_NAME_MAX,
   registrationErrorCodeOrNull,
   registrationErrorMessage,
+  serializeRegistrationDraft,
+  type RegistrationDraft,
   type RegistrationErrorCode,
   type RegistrationErrorField,
   type RegistrationKind,
+  type RegistrationMissingField,
 } from "@/lib/host/self-registration-form";
 import { HOST_LOGIN_PATH, HOST_REGISTRATION_API_PATH, HOST_REGISTER_LOGIN_PATH, HOST_TERMS_PATH } from "@/lib/host/routes";
 
 /*
- * 登録画面 (/host/start, Epic #700, #708) のフォーム。「どの名前で載せますか」: 個人として／会社・お店・団体として、掲載名、
+ * 登録画面 (/host/start, Epic #700, #708, #890) のフォーム。「どの名前で載せますか」: 個人として／会社・お店・団体として、掲載名、
  * 英語の掲載名、連絡用メールアドレス、ホスト規約への同意。個人のときだけ NIHO の表示名を掲載名の初期値にし、NIHOの連絡先メールを
  * メール欄の初期値にする（どちらも書き換えてよい。登録を押すまで何も保存しない）。送った結果の言葉は self-registration-form.ts。
- * 登録できたら、サーバーが答えたホームへ移る（セッションの cookie は、その答えで置かれる）。
+ *
+ * - どのアカウントで入っているか（名前）と、「登録するまで何も作られません。名前や種別は、あとで変えられます」を先に言う。
+ * - 登録の手続きは 30 分で切れる。入力はこのタブ（sessionStorage）にだけ残し、ログインし直して戻ったときに元へ戻す。
+ * - 足りないものは、押したときに、欄の下に名指しで言う（ボタンを押せなくして黙らない）。
+ * - 登録できたら、確認のメールが向かっていることを言い、「もう一度送る」を出してから体験へ進む。
  */
 
 const INPUT = "text-body min-h-12 w-full rounded-xl border border-line-strong bg-canvas px-3 ";
 
 type Failure = { code: RegistrationErrorCode; field?: RegistrationErrorField; limit?: number };
+type Registered = { redirect: string; providerId: string | null; email: string; confirmation: boolean };
 
-export function HostSelfRegistrationForm({ nihoDisplayName, nihoNotificationEmail, termsVersion, mode }: { nihoDisplayName: string | null; nihoNotificationEmail: string | null; termsVersion: string; mode: "niho" | "account" }) {
+/** このタブに残してあった入力。最初の読み取りだけを持つ（以降の書き込みで、フォームが作り直されないように）。 */
+let remembered: string | null | undefined;
+function rememberedRaw(): string | null {
+  if (remembered === undefined) {
+    try { remembered = window.sessionStorage.getItem(REGISTRATION_DRAFT_KEY); }
+    catch { remembered = null; }
+  }
+  return remembered;
+}
+function writeDraft(draft: RegistrationDraft | null) {
+  try {
+    const raw = draft ? serializeRegistrationDraft(draft) : null;
+    if (raw === null) window.sessionStorage.removeItem(REGISTRATION_DRAFT_KEY);
+    else window.sessionStorage.setItem(REGISTRATION_DRAFT_KEY, raw);
+  } catch {
+    // 残せなくても、登録はできる。
+  }
+}
+const noSubscription = () => () => undefined;
+
+function providerIdOf(redirect: string): string | null {
+  try { return new URL(redirect, "https://site.invalid").searchParams.get("providerId"); }
+  catch { return null; }
+}
+
+interface FormProps {
+  /** 画面に出す、いま入っている NIHO アカウントの名前（無ければ「NIHO アカウント」）。 */
+  accountName: string;
+  nihoDisplayName: string | null;
+  nihoNotificationEmail: string | null;
+  termsVersion: string;
+  mode: "niho" | "account";
+  /** 「やめて戻る」の行き先。 */
+  quitHref: string;
+}
+
+export function HostSelfRegistrationForm(props: FormProps) {
+  // サーバーで描いた最初の画面は空の入力。ブラウザで、このタブに残してあった入力があれば、フォームをそれで作り直す。
+  const raw = useSyncExternalStore(noSubscription, rememberedRaw, () => null);
+  const draft = parseRegistrationDraft(raw, props.accountName);
+  return <RegistrationFields key={draft ? "restored" : "fresh"} {...props} restored={draft} />;
+}
+
+function RegistrationFields({ accountName, nihoDisplayName, nihoNotificationEmail, termsVersion, mode, quitHref, restored }: FormProps & { restored: RegistrationDraft | null }) {
   const ids = useId();
-  const [kind, setKind] = useState<RegistrationKind>("PERSON");
-  const [name, setName] = useState(nihoDisplayName ?? "");
-  const nameEdited = useRef(false);
-  const [nameEn, setNameEn] = useState("");
-  const [email, setEmail] = useState(nihoNotificationEmail ?? "");
-  const [emailEdited, setEmailEdited] = useState(false);
+  const [kind, setKind] = useState<RegistrationKind>(restored?.kind ?? "PERSON");
+  const [name, setName] = useState(restored?.name ?? nihoDisplayName ?? "");
+  const nameEdited = useRef(restored !== null);
+  const [nameEn, setNameEn] = useState(restored?.nameEn ?? "");
+  const [email, setEmail] = useState(restored?.email ?? nihoNotificationEmail ?? "");
+  const [emailEdited, setEmailEdited] = useState(restored !== null);
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
+  const [registered, setRegistered] = useState<Registered | null>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  const emailField = useRef<HTMLInputElement>(null);
+  const termsField = useRef<HTMLInputElement>(null);
+
+  // 入力は、このタブにだけ残す。
+  useEffect(() => {
+    if (registered) return;
+    writeDraft({ kind, name, nameEn, email, account: accountName });
+  }, [kind, name, nameEn, email, accountName, registered]);
 
   const chooseKind = (next: RegistrationKind) => {
     setKind(next);
     setName((current) => nameAfterKindChange(next, nihoDisplayName, { name: current, edited: nameEdited.current }));
   };
 
-  const ready = name.trim() !== "" && email.trim() !== "" && agreed && !busy;
+  const missing = missingRegistrationFields({ name, email, agreed });
+  const missingText = (field: RegistrationMissingField) => attempted && missing.includes(field) ? REGISTRATION_MISSING_TEXT[field] : null;
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!ready) return;
+    if (busy) return;
+    // 足りないものがあれば、送らずに、欄の下に名指しで言い、いちばん上の欄へ移る。
+    if (missing.length > 0) {
+      setAttempted(true);
+      const first = missing[0];
+      (first === "name" ? nameField : first === "email" ? emailField : termsField).current?.focus();
+      return;
+    }
     setBusy(true);
     setFailure(null);
     try {
@@ -66,9 +142,16 @@ export function HostSelfRegistrationForm({ nihoDisplayName, nihoNotificationEmai
       });
       const body: unknown = await response.json().catch(() => null);
       if (response.ok && typeof body === "object" && body !== null && typeof (body as { redirect?: unknown }).redirect === "string") {
-        const redirect = (body as { redirect: string }).redirect;
+        const answer = body as { redirect: string; confirmation?: unknown };
         // Only this site's own page: a path, never a URL.
-        window.location.assign(redirect.startsWith("/") && !redirect.startsWith("//") ? redirect : "/host/home");
+        const redirect = answer.redirect.startsWith("/") && !answer.redirect.startsWith("//") ? answer.redirect : "/host/home";
+        writeDraft(null);
+        // 確認のメールが向かっているなら、それを言ってから進む（届かないときの「もう一度送る」つき）。
+        if (answer.confirmation === "sent") {
+          setRegistered({ redirect, providerId: providerIdOf(redirect), email: email.trim(), confirmation: true });
+          return;
+        }
+        window.location.assign(redirect);
         return;
       }
       const error = typeof body === "object" && body !== null ? (body as { error?: { code?: unknown; field?: unknown; limit?: unknown } }).error : undefined;
@@ -82,21 +165,32 @@ export function HostSelfRegistrationForm({ nihoDisplayName, nihoNotificationEmai
     }
   }
 
+  if (registered) return <RegisteredNotice {...registered} />;
+
   const message = failure ? registrationErrorMessage(failure.code, { ...(failure.limit ? { limit: failure.limit } : {}) }) : null;
   const under = (field: RegistrationErrorField) => (failure?.field === field && message ? <p id={`${ids}-${field}-error`} role="alert" className="text-body  text-danger">{message}</p> : null);
   const describedBy = (field: RegistrationErrorField, help?: string) => [failure?.field === field && message ? `${ids}-${field}-error` : null, help ?? null].filter(Boolean).join(" ") || undefined;
   const business = kind === "BUSINESS";
+  const nameMissing = missingText("name");
+  const emailMissing = missingText("email");
+  const termsMissing = missingText("terms");
 
   return (
     <form onSubmit={submit} noValidate className="text-left">
       {mode === "niho" ? (
-        <p className="rounded-2xl border border-line bg-canvas px-3.5 py-3 text-body text-muted">
-          NIHO アカウントでログインしています。
-          <a href={HOST_REGISTER_LOGIN_PATH + "&switch=1"} className="text-action ml-1  text-moss underline underline-offset-4">別のアカウントで続ける</a>
-        </p>
+        <div className="rounded-2xl border border-line bg-canvas px-3.5 py-3 text-body text-muted">
+          <p>
+            <b className="font-strong text-ink [overflow-wrap:anywhere]">{accountName}</b> でログインしています。
+            <a href={HOST_REGISTER_LOGIN_PATH + "&switch=1"} className="text-action ml-1  text-moss underline underline-offset-4">別のアカウントで続ける</a>
+          </p>
+        </div>
       ) : (
-        <p className="rounded-2xl border border-line bg-canvas px-3.5 py-3 text-body text-muted">いまのアカウントに、ホストをもう 1 つ足します。</p>
+        <div className="rounded-2xl border border-line bg-canvas px-3.5 py-3 text-body text-muted">
+          <p><b className="font-strong text-ink [overflow-wrap:anywhere]">{accountName}</b> のアカウントに、ホストをもう 1 つ足します。</p>
+        </div>
       )}
+      <p className="mt-3 text-meta text-muted">登録するまで、何も作られません。名前や種別は、あとで変えられます。</p>
+      {mode === "niho" ? <p className="mt-1 text-meta text-muted">登録の手続きは 30 分で切れます。書いた内容は、このタブに残ります。</p> : null}
 
       <fieldset className="mt-5">
         <legend className="text-label ">どの名前で載せますか</legend>
@@ -118,12 +212,13 @@ export function HostSelfRegistrationForm({ nihoDisplayName, nihoNotificationEmai
           {!business && mode === "niho" && nihoDisplayName !== null && name === nihoDisplayName ? <span className="ml-2 rounded-full bg-leaf-pale px-2 py-0.5 text-caption  text-moss">NIHO のプロフィールから</span> : null}
         </label>
         <input
-          id={`${ids}-name`} name="publicDisplayName" value={name} maxLength={REGISTRATION_NAME_MAX} autoComplete="off" required
+          ref={nameField} id={`${ids}-name`} name="publicDisplayName" value={name} maxLength={REGISTRATION_NAME_MAX} autoComplete="off" required
           placeholder={business ? "例：葉山クラフト" : "例：森 ゆき"}
-          aria-invalid={failure?.field === "name" || undefined} aria-describedby={describedBy("name", `${ids}-name-help`)}
+          aria-invalid={failure?.field === "name" || nameMissing !== null || undefined} aria-describedby={[nameMissing ? `${ids}-name-missing` : null, describedBy("name", `${ids}-name-help`)].filter(Boolean).join(" ") || undefined}
           onChange={(event) => { nameEdited.current = true; setName(event.target.value); }}
           className={INPUT}
         />
+        {nameMissing ? <p id={`${ids}-name-missing`} role="alert" className="text-body  text-danger">{nameMissing}</p> : null}
         {under("name")}
         <p id={`${ids}-name-help`} className="text-meta text-muted">
           {business ? "お店や会社の、ふだん呼ばれている名前。法人の正式名は、予約の受付を始めるときに販売者情報で入れます。" : "本名でも、活動名でもかまいません。"}
@@ -148,19 +243,20 @@ export function HostSelfRegistrationForm({ nihoDisplayName, nihoNotificationEmai
           {mode === "niho" && nihoNotificationEmail !== null && !emailEdited && email === nihoNotificationEmail ? <span className="ml-2 rounded-full bg-leaf-pale px-2 py-0.5 text-caption  text-moss">NIHOのプロフィールから</span> : null}
         </label>
         <input
-          id={`${ids}-email`} name="notificationEmail" type="email" value={email} maxLength={REGISTRATION_EMAIL_MAX} autoComplete="email" inputMode="email" spellCheck={false} required
+          ref={emailField} id={`${ids}-email`} name="notificationEmail" type="email" value={email} maxLength={REGISTRATION_EMAIL_MAX} autoComplete="email" inputMode="email" spellCheck={false} required
           placeholder="you@example.com"
-          aria-invalid={failure?.field === "email" || undefined} aria-describedby={describedBy("email", `${ids}-email-help`)}
+          aria-invalid={failure?.field === "email" || emailMissing !== null || undefined} aria-describedby={[emailMissing ? `${ids}-email-missing` : null, describedBy("email", `${ids}-email-help`)].filter(Boolean).join(" ") || undefined}
           onChange={(event) => { setEmailEdited(true); setEmail(event.target.value); }}
           className={INPUT}
         />
+        {emailMissing ? <p id={`${ids}-email-missing`} role="alert" className="text-body  text-danger">{emailMissing}</p> : null}
         {under("email")}
-        <p id={`${ids}-email-help`} className="text-meta text-muted">予約や相談のお知らせに使います。利用前に、届いた確認メールで確認が必要です。</p>
+        <p id={`${ids}-email-help`} className="text-meta text-muted">予約や相談のお知らせに使います。登録のあと、届く確認メールで連絡先を確認すると、体験のページを公開できます。</p>
       </div>
 
       <div className="mt-5">
         <label className="flex items-start gap-2.5 text-label">
-          <input type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} aria-describedby={describedBy("terms")} className="mt-0.5 size-5 shrink-0 accent-moss" />
+          <input ref={termsField} type="checkbox" checked={agreed} onChange={(event) => setAgreed(event.target.checked)} aria-invalid={termsMissing !== null || undefined} aria-describedby={[termsMissing ? `${ids}-terms-missing` : null, describedBy("terms")].filter(Boolean).join(" ") || undefined} className="mt-0.5 size-5 shrink-0 accent-moss" />
           <span>
             <a href={HOST_TERMS_PATH} target="_blank" rel="noreferrer" className="text-action  text-moss underline underline-offset-4">ホスト規約</a>
             と
@@ -168,22 +264,58 @@ export function HostSelfRegistrationForm({ nihoDisplayName, nihoNotificationEmai
             に同意します
           </span>
         </label>
-        <div className="mt-1.5">{under("terms")}</div>
+        <div className="mt-1.5">
+          {termsMissing ? <p id={`${ids}-terms-missing`} role="alert" className="text-body  text-danger">{termsMissing}</p> : null}
+          {under("terms")}
+        </div>
       </div>
 
       {message && !failure?.field ? (
         <div role="alert" className="mt-5 rounded-xl bg-warn-pale p-3 text-body text-ink">
           <p>{message}</p>
-          {failure?.code === "ALREADY_REGISTERED" || failure?.code === "REGISTRATION_EXPIRED" ? (
-            <p className="mt-2"><a href={failure.code === "ALREADY_REGISTERED" ? HOST_LOGIN_PATH : HOST_REGISTER_LOGIN_PATH} className="text-action  text-moss underline underline-offset-4">{failure.code === "ALREADY_REGISTERED" ? "ログイン" : "もう一度ログイン"}</a></p>
-          ) : null}
+          <p className="mt-2 flex flex-wrap items-center gap-x-5">
+            {failure?.code === "ALREADY_REGISTERED" ? <a href={HOST_LOGIN_PATH} className="text-action  text-moss underline underline-offset-4">ログイン</a> : null}
+            {failure?.code === "REGISTRATION_EXPIRED" ? <a href={HOST_REGISTER_LOGIN_PATH} className="text-action  text-moss underline underline-offset-4">ログインし直す</a> : null}
+            {failure?.code === "TERMS_CHANGED" ? <button type="button" onClick={() => window.location.reload()} className="text-action  text-moss underline underline-offset-4">画面を読み込み直す</button> : null}
+            <HostContactLink />
+          </p>
         </div>
       ) : null}
 
-      <button type="submit" disabled={!ready} aria-disabled={!ready} className={hostButtonClass("primary", "mt-6 w-full disabled:cursor-not-allowed disabled:opacity-50")}>
+      <button type="submit" disabled={busy} className={hostButtonClass("primary", "mt-6 w-full disabled:cursor-wait disabled:opacity-50")}>
         {busy ? "登録しています…" : "登録する"}
       </button>
-      {!ready && !busy ? <p className="mt-2 text-center text-meta text-muted">掲載名・連絡用メールアドレス・規約への同意が必要です。</p> : null}
+      <p className="mt-4 flex flex-wrap items-center justify-center gap-x-6 text-center">
+        <a href={quitHref} onClick={() => writeDraft(null)} className="text-action inline-flex min-h-11 items-center text-muted underline underline-offset-4 hover:text-ink">やめて戻る</a>
+        <HostContactLink />
+      </p>
     </form>
+  );
+}
+
+/** 登録できた：確認のメールが向かっていること、届かないときの「もう一度送る」、体験へ進む。 */
+function RegisteredNotice({ redirect, providerId, email }: Registered) {
+  const [resend, setResend] = useState<{ busy: boolean; text: string | null; ok: boolean }>({ busy: false, text: null, ok: true });
+  const sendAgain = async () => {
+    if (!providerId || resend.busy) return;
+    setResend({ busy: true, text: null, ok: true });
+    try {
+      const result = await requestNotificationAddress({ providerId, email });
+      setResend({ busy: false, text: result.ok ? `${email} へ、もう一度確認のメールを送りました。` : result.message, ok: result.ok });
+    } catch {
+      setResend({ busy: false, text: "いまは送れませんでした。時間をおいて、もう一度お試しください。", ok: false });
+    }
+  };
+  return (
+    <div className="text-left">
+      <h2 className="text-section">登録できました</h2>
+      <p role="status" className="mt-3 text-body [overflow-wrap:anywhere]"><b className="font-strong">{email}</b> へ確認のメールを送りました。</p>
+      <p className="mt-2 text-body text-muted">メールのボタンで連絡先を確認すると、体験のページを公開できます。メールは 24 時間のあいだ、1 回だけ使えます。</p>
+      <button type="button" onClick={() => window.location.assign(redirect)} className={hostButtonClass("primary", "mt-6 w-full")}>体験のページをつくる</button>
+      <div className="mt-4 text-center">
+        {providerId ? <button type="button" disabled={resend.busy} onClick={() => void sendAgain()} className="text-action inline-flex min-h-11 items-center text-moss underline underline-offset-4 disabled:opacity-50">{resend.busy ? "送っています…" : "メールが届かないとき：もう一度送る"}</button> : null}
+        {resend.text ? <p role={resend.ok ? "status" : "alert"} className={`text-body ${resend.ok ? "text-muted" : "text-danger"}`}>{resend.text}</p> : null}
+      </div>
+    </div>
   );
 }
