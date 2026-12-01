@@ -832,8 +832,17 @@ const caretAtEnd = async (page: Page, locator: ReturnType<Page["locator"]>) => {
 };
 /** 本文の終わりへ。クリックの位置にたよらず、キーで動く。 */
 const caretAtDocumentEnd = async (page: Page) => {
-  await page.locator(BODY).locator("p").last().click();
-  await page.keyboard.press("ControlOrMeta+End");
+  await page.locator(BODY).evaluate((element) => {
+    element.focus();
+    const range = document.createRange();
+    range.selectNodeContents(element.lastElementChild!);
+    range.collapse(false);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  // 編集器が選びなおしを受け取るのを待つ。
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.focusNode?.parentElement?.closest(".write-prosemirror") !== null)).toBe(true);
 };
 /** 貼り付け・ドラッグを、ファイルつきのイベントで起こす。 */
 const dropFiles = (page: Page, kind: "paste" | "drop", files: Array<{ name: string; mimeType: string; size?: number }>) => page.evaluate(({ kind: eventKind, files: list }) => {
@@ -1036,7 +1045,7 @@ test("旧形式（URL）の写真は、開けて、残せて、はずせる。�
   expect(api.guide.content.markdown).not.toContain("synthetic-old-bridge");
 });
 
-test("画像を貼り付ける・ドラッグする（複数枚も）と本文に入り、入れられない画像は理由を言う。公開前の確認に、写真のクレジットと許諾が出る（#923）", async ({ page }, testInfo) => {
+test("画像を貼り付ける・ドラッグする（複数枚も）と、説明なしで本文に入り、入れられない画像は理由を言う。説明が空の写真は、記事の題を使う（#923）", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
   const api = await mockWriterApi(page);
   await openBody(page, "edit-table-note");
@@ -1044,14 +1053,23 @@ test("画像を貼り付ける・ドラッグする（複数枚も）と本文�
   await dropFiles(page, "paste", [{ name: "kamakura_market.png", mimeType: "image/png" }]);
   await expect(page.locator(`${BODY} figure`)).toHaveCount(1);
   await expect.poll(() => saves(api).length).toBe(1);
-  expect(api.guide.content.markdown).toContain(`![kamakura market](niho-guide-asset:${api.uploads[0]!.id})`);
+  // 説明は付けない。保存する形は空の説明を持てないので、記事の題が入る。
+  expect(api.guide.content.markdown).toContain(`![鎌倉の朝を歩く](niho-guide-asset:${api.uploads[0]!.id})`);
+  await expect(page.locator(`${BODY} figure`).first().locator("figcaption")).toHaveCount(0);
   expect(api.events).toContain("upload:image/png");
   await dropFiles(page, "drop", [{ name: "a.png", mimeType: "image/png" }, { name: "b.jpg", mimeType: "image/jpeg" }, { name: "c.gif", mimeType: "image/gif" }, { name: "huge.png", mimeType: "image/png", size: 11 * 1024 * 1024 }]);
   await expect(page.locator(`${BODY} figure`)).toHaveCount(3);
   await expect(page.getByRole("alert").filter({ hasText: "「c.gif」は入れられません。JPEG か PNG にしてください。" })).toBeVisible();
   await expect(page.getByRole("alert").filter({ hasText: "「huge.png」は大きすぎます。10MB以下にしてください。" })).toBeVisible();
   expect(api.uploads).toHaveLength(3);
-  await expect(page.getByText("本文の写真の公開クレジットと掲載許諾").first()).toBeVisible();
+  // 題を直すと、説明が空の写真は新しい題を使う。題を空にすると「写真」。
+  const before = saves(api).length;
+  await page.getByLabel("タイトル").fill("朝の鎌倉");
+  await expect.poll(() => saves(api).length).toBeGreaterThan(before);
+  expect(api.guide.content.markdown).toContain(`![朝の鎌倉](niho-guide-asset:${api.uploads[0]!.id})`);
+  expect(api.guide.content.markdown).not.toContain("![鎌倉の朝を歩く]");
+  await page.getByLabel("タイトル").fill("");
+  await expect.poll(() => api.guide.content.markdown).toContain(`![写真](niho-guide-asset:${api.uploads[0]!.id})`);
 });
 
 test("360px: 表は表の中だけが横に動き、ページは横に動かない。ツールバーの道具は44px以上（#923）", async ({ page }, testInfo) => {

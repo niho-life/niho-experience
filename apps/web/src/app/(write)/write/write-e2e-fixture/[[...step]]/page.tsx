@@ -5,7 +5,7 @@ import { WriteEditor } from "@/components/write/WriteEditor";
 import { WriteList } from "@/components/write/WriteList";
 import { config } from "@/lib/config";
 import type { WriteGuide } from "@/lib/write/client-types";
-import { openWriteBody } from "@/lib/write/document";
+import { openWriteBody, photoAltFor } from "@/lib/write/document";
 import { BODY_ONE_TABLE, BODY_ONE_TABLE_ONE_NOTE, BODY_ONE_TABLE_TWO_NOTES, BODY_UNREADABLE, BODY_WITH_LEGACY_PHOTO, SYNTHETIC_PHOTO_ID } from "@/lib/write/fixtures/write-bodies";
 
 export const dynamic = "force-dynamic";
@@ -84,7 +84,7 @@ export default async function WriteE2EFixture({ params }: { readonly params: Pro
   const bodies: Record<string, string> = { "edit-table": BODY_ONE_TABLE, "edit-table-notes": BODY_ONE_TABLE_TWO_NOTES, "edit-table-note": BODY_ONE_TABLE_ONE_NOTE, "edit-unreadable": BODY_UNREADABLE, "edit-legacy-photo": BODY_WITH_LEGACY_PHOTO };
   const syntheticBody = bodies[step[0] ?? ""];
   if (syntheticBody !== undefined && step[1] === ARTICLE_ID) {
-    const body = openWriteBody(syntheticBody);
+    const body = openWriteBody(syntheticBody, { photoAlt: photoAltFor("鎌倉の朝を歩く", "ja") });
     return <WriteEditor
       guide={{ ...GUIDE, title: "鎌倉の朝を歩く", description: "朝の鎌倉を、順番に歩く案内。", content: { markdown: syntheticBody, language: "ja", author: GUIDE.content.author! } }}
       categories={CATEGORIES}

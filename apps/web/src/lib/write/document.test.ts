@@ -2,7 +2,7 @@ import type { JSONContent } from "@tiptap/core";
 import { describe, expect, it } from "vitest";
 import { BODY_ONE_TABLE, BODY_ONE_TABLE_ONE_NOTE, BODY_ONE_TABLE_TWO_NOTES, SYNTHETIC_BODIES, SYNTHETIC_PHOTO_ID } from "./fixtures/write-bodies";
 import { parseGuideMarkdown, type GuideInline } from "@/lib/guide-markdown";
-import { legacyPhotoCount, markdownToWriteDocument, UnsupportedWriteContentError, unsupportedBodyReason, writeDocumentToMarkdown } from "./document";
+import { hasEmptyPhotoAlt, legacyPhotoCount, markdownToWriteDocument, photoAltFor, UnsupportedWriteContentError, unsupportedBodyReason, writeDocumentToMarkdown } from "./document";
 
 const text = (value: string, ...marks: string[]): JSONContent => ({ type: "text", text: value, ...(marks.length ? { marks: marks.map((type) => type === "link" ? { type, attrs: { href: "/guides/x" } } : { type }) } : {}) });
 const paragraph = (...content: JSONContent[]): JSONContent => ({ type: "paragraph", content });
@@ -225,5 +225,40 @@ describe("photos in the body", () => {
 
   it("has no caption on a private photo: the public reading refuses one, so the alt text is the only description", () => {
     expect(() => markdownToWriteDocument(`![x](niho-guide-asset:${SYNTHETIC_PHOTO_ID} "caption")`)).toThrow(UnsupportedWriteContentError);
+  });
+});
+
+describe("a body photo's description is optional (#923, decision of 2026-12-02)", () => {
+  const photo = (alt: string): JSONContent => ({ type: "guideFigure", attrs: { assetId: SYNTHETIC_PHOTO_ID, alt, originalMarkdown: null } });
+  const line = (alt: string) => `![${alt}](niho-guide-asset:${SYNTHETIC_PHOTO_ID})`;
+
+  it("writes an empty description as the article's title (the saved form cannot hold an empty one), or 写真 / Photo with no title", () => {
+    expect(writeDocumentToMarkdown(doc(photo("")), { photoAlt: "鎌倉の朝を歩く" })).toBe(line("鎌倉の朝を歩く"));
+    expect(writeDocumentToMarkdown(doc(photo("  ")), { photoAlt: photoAltFor("", "ja") })).toBe(line("写真"));
+    expect(writeDocumentToMarkdown(doc(photo("")), { photoAlt: photoAltFor("   ", "en") })).toBe(line("Photo"));
+    expect(writeDocumentToMarkdown(doc(photo("書いた説明")), { photoAlt: "鎌倉の朝を歩く" })).toBe(line("書いた説明"));
+    expect(() => writeDocumentToMarkdown(doc(photo("")))).toThrow("説明");
+    // 題は、記号を含んでも、保存できる形で説明になる。
+    expect(parseGuideMarkdown(writeDocumentToMarkdown(doc(photo("")), { photoAlt: photoAltFor("A *tea* [walk] | 2026!", "en") }))[0]).toMatchObject({ type: "figure", alt: "A *tea* [walk] | 2026!" });
+  });
+
+  it("shows a photo whose description is the title as an empty one, writes it back as the same text, and keeps a description someone wrote", () => {
+    const photoAlt = "鎌倉の朝を歩く";
+    for (const [source, shown] of [[line(photoAlt), ""], [line("書いた説明"), "書いた説明"], [line("写真"), "写真"]] as const) {
+      const opened = markdownToWriteDocument(`## A\n\n${source}`, { photoAlt });
+      expect(opened.content?.[1]?.attrs?.alt).toBe(shown);
+      expect(writeDocumentToMarkdown(opened, { photoAlt })).toBe(`## A\n\n${source}`);
+    }
+    // 題が無いときの「写真」は、空として見せる（題が付くと、その題になる）。
+    const placeholder = markdownToWriteDocument(line("写真"), { photoAlt: photoAltFor("", "ja") });
+    expect(placeholder.content?.[0]?.attrs?.alt).toBe("");
+    expect(writeDocumentToMarkdown(placeholder, { photoAlt: "朝の鎌倉" })).toBe(line("朝の鎌倉"));
+  });
+
+  it("knows which bodies have a photo with no description of its own", () => {
+    expect(hasEmptyPhotoAlt(doc(photo("")))).toBe(true);
+    expect(hasEmptyPhotoAlt(doc(photo("説明")))).toBe(false);
+    expect(hasEmptyPhotoAlt(doc({ type: "guideFigure", attrs: { assetId: null, alt: "", originalMarkdown: "![x](/y.jpg)" } }))).toBe(false);
+    expect(photoAltFor("  A\n tea walk  ", "en")).toBe("A tea walk");
   });
 });

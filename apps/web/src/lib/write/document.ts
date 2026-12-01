@@ -47,6 +47,29 @@ export function writeLinkHref(value: string): string | null {
 export type WriteTableAlign = "left" | "center" | "right" | null;
 const CELL_TYPES = ["tableHeader", "tableCell"] as const;
 
+/**
+ * 本文の写真の説明は任意（オーナー決定 2026-12-02）。保存する Markdown の写真の行 `![説明](niho-guide-asset:…)` は、説明が空だと
+ * store も公開ページの読み取りも受け付けない。そこで、Markdown にするときは、説明が空の写真に `photoAlt`（記事の題。題が無ければ「写真」／
+ * 「Photo」）を入れ、開くときは、説明が `photoAlt` と同じ写真を「空」として見せる。往復で同じ文字になるので、何も失わない。
+ */
+export type WriteDocumentOptions = { readonly photoAlt?: string };
+
+export function photoAltFor(title: string, language: "ja" | "en"): string {
+  const text = title.replace(/\s+/g, " ").trim().slice(0, 300).trim();
+  return text || (language === "en" ? "Photo" : "写真");
+}
+
+/** 説明が空の（記事の題を使う）記事専用の写真が、本文にあるか。 */
+export function hasEmptyPhotoAlt(document: JSONContent): boolean {
+  let found = false;
+  const visit = (node: JSONContent) => {
+    if (node.type === "guideFigure" && typeof node.attrs?.assetId === "string" && !String(node.attrs.alt ?? "").trim()) found = true;
+    for (const child of node.content ?? []) visit(child);
+  };
+  visit(document);
+  return found;
+}
+
 type Marks = NonNullable<JSONContent["marks"]>;
 
 function inlineToContent(inline: readonly GuideInline[], marks: Marks = []): JSONContent[] {
@@ -110,7 +133,7 @@ function excerptOf(line: string | undefined): string | undefined {
   return text.length > 60 ? `${text.slice(0, 60)}…` : text;
 }
 
-export function markdownToWriteDocument(markdown: string): JSONContent {
+export function markdownToWriteDocument(markdown: string, options: WriteDocumentOptions = {}): JSONContent {
   let blocks: GuideBlock[];
   try { blocks = parseGuideMarkdown(markdown); }
   catch (error) {
@@ -129,14 +152,14 @@ export function markdownToWriteDocument(markdown: string): JSONContent {
       type: "guideFigure",
       // 写真の説明つきの本文写真は、公開ページ側の読み取りが受け付けない（写真は説明を「alt」だけで持つ）。旧形式（URL）の写真は、行をそのまま持つ。
       attrs: block.assetId
-        ? { assetId: block.assetId, alt: block.alt }
+        ? { assetId: block.assetId, alt: options.photoAlt !== undefined && block.alt === options.photoAlt ? "" : block.alt }
         : { assetId: null, alt: block.alt, originalMarkdown: block.source },
     };
   });
   // 表・囲み・写真で終わる本文には、続きを書ける空の段落を置く（空の段落は、Markdown には出ない）。
   if (!content.length || ["table", "guideNote", "guideFigure"].includes(content.at(-1)!.type ?? "")) content.push({ type: "paragraph" });
   const document = { type: "doc", content } satisfies JSONContent;
-  const saved = writeDocumentToMarkdown(document);
+  const saved = writeDocumentToMarkdown(document, options);
   if (!sameMeaning(blocks, parseGuideMarkdown(saved))) {
     throw new UnsupportedWriteContentError("この本文は、この画面で書き直すと意味が変わるおそれがあります。");
   }
@@ -275,13 +298,16 @@ function list(node: JSONContent, ordered: boolean): string {
   }).join("\n");
 }
 
-function figure(node: JSONContent): string {
+function figure(node: JSONContent, options: WriteDocumentOptions): string {
   const assetId = node.attrs?.assetId;
-  const alt = node.attrs?.alt;
+  const alt: unknown = node.attrs?.alt;
   if (assetId === null && typeof node.attrs?.originalMarkdown === "string") return node.attrs.originalMarkdown;
-  if (typeof assetId !== "string" || !GUIDE_ASSET_UUID_V4.test(assetId) || typeof alt !== "string" || !alt.trim()) throw new UnsupportedWriteContentError("本文の写真の説明文が空か、写真の情報が正しくありません。");
-  if (alt.trim().length > 300) throw new UnsupportedWriteContentError("本文の写真の説明文は300文字以内にしてください。");
-  return `![${escapeText(alt.trim())}](${GUIDE_ASSET_URI_PREFIX}${assetId})`;
+  if (typeof assetId !== "string" || !GUIDE_ASSET_UUID_V4.test(assetId) || typeof alt !== "string") throw new UnsupportedWriteContentError("本文の写真の情報が正しくありません。");
+  // 説明が空なら、記事の題を使う（保存する形が、空の説明を持てないため）。
+  const text = alt.trim() || options.photoAlt?.trim() || "";
+  if (!text) throw new UnsupportedWriteContentError("本文の写真の説明文を、入れられませんでした。");
+  if (text.length > 300) throw new UnsupportedWriteContentError("本文の写真の説明文は300文字以内にしてください。");
+  return `![${escapeText(text)}](${GUIDE_ASSET_URI_PREFIX}${assetId})`;
 }
 
 const SEPARATOR: Record<"left" | "center" | "right" | "none", string> = { left: ":---", center: ":---:", right: "---:", none: "---" };
@@ -315,7 +341,7 @@ function table(node: JSONContent): string {
   ].join("\n");
 }
 
-type Context = { readonly inNote: boolean };
+type Context = { readonly inNote: boolean; readonly options: WriteDocumentOptions };
 
 function blockToMarkdown(node: JSONContent, context: Context): string[] {
   if (node.type === "paragraph") { const text = inline(node.content); return text ? [text] : []; }
@@ -329,19 +355,19 @@ function blockToMarkdown(node: JSONContent, context: Context): string[] {
     if (!text.trim()) throw new UnsupportedWriteContentError("空の見出しは保存できません。");
     return [`${"#".repeat(level)} ${text}`];
   }
-  if (node.type === "guideFigure") return [figure(node)];
+  if (node.type === "guideFigure") return [figure(node, context.options)];
   if (node.type === "table") return [table(node)];
   if (node.type === "guideNote") {
-    const inner = (node.content ?? []).flatMap((child) => blockToMarkdown(child, { inNote: true }));
+    const inner = (node.content ?? []).flatMap((child) => blockToMarkdown(child, { inNote: true, options: context.options }));
     // 空の囲みは、何も書かれていないのと同じ（空の段落と同じ扱い）。
     return inner.length ? [`:::note\n${inner.join("\n\n")}\n:::`] : [];
   }
   throw new UnsupportedWriteContentError();
 }
 
-export function writeDocumentToMarkdown(document: JSONContent): string {
+export function writeDocumentToMarkdown(document: JSONContent, options: WriteDocumentOptions = {}): string {
   if (document.type !== "doc") throw new UnsupportedWriteContentError();
-  const markdown = (document.content ?? []).flatMap((node) => blockToMarkdown(node, { inNote: false })).join("\n\n");
+  const markdown = (document.content ?? []).flatMap((node) => blockToMarkdown(node, { inNote: false, options })).join("\n\n");
   try { parseGuideMarkdown(markdown); }
   catch (error) {
     if (!(error instanceof GuideMarkdownError)) throw error;
@@ -420,8 +446,8 @@ export function unsupportedBodyReason(error: UnsupportedWriteContentError): stri
 }
 
 /** 本文を編集器で開く。開けない本文は、何が読めないかを返す（本文は変えない）。 */
-export function openWriteBody(markdown: string): { readonly document: JSONContent | null; readonly problem: string | null } {
-  try { return { document: markdownToWriteDocument(markdown), problem: null }; }
+export function openWriteBody(markdown: string, options: WriteDocumentOptions = {}): { readonly document: JSONContent | null; readonly problem: string | null } {
+  try { return { document: markdownToWriteDocument(markdown, options), problem: null }; }
   catch (error) {
     if (error instanceof UnsupportedWriteContentError) return { document: null, problem: unsupportedBodyReason(error) };
     throw error;

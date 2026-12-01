@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { WriteEditor } from "@/components/write/WriteEditor";
 import { config } from "@/lib/config";
-import { openWriteBody } from "@/lib/write/document";
+import { openWriteBody, photoAltFor } from "@/lib/write/document";
 import { loadWritePageAccess } from "@/lib/write/page-access";
 import { privateGuideArticle, validArticleId, writeApiError } from "@/lib/write/server";
 import { writeChrome } from "../chrome";
@@ -73,7 +73,7 @@ export default async function WriteArticlePage({ params }: { readonly params: Pr
   const loaded = await readArticle(access, articleId);
   if (!loaded.ok && loaded.status === 404) notFound();
   if (!loaded.ok) return <main id="main" className="mx-auto max-w-3xl px-4 py-12"><h1 className="text-title">記事を編集</h1><p className="mt-4">記事を読み込めません。</p></main>;
-  const body = openWriteBody(loaded.article.content.markdown);
+  const body = openWriteBody(loaded.article.content.markdown, { photoAlt: photoAltFor(loaded.article.title, loaded.article.content.language ?? "en") });
   return <WriteEditor
     guide={privateGuideArticle(loaded.article)}
     categories={loaded.categories}

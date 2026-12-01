@@ -11,7 +11,7 @@ import StarterKit from "@tiptap/starter-kit";
 import { useEffect, useRef, useState } from "react";
 import { WriteApiError, writeApi, type GuideResponse } from "@/lib/write/api";
 import type { WriteMediaAsset } from "@/lib/write/client-types";
-import { legacyPhotoCount, UnsupportedWriteContentError, writeDocumentToMarkdown, writeLinkHref } from "@/lib/write/document";
+import { hasEmptyPhotoAlt, legacyPhotoCount, UnsupportedWriteContentError, writeDocumentToMarkdown, writeLinkHref } from "@/lib/write/document";
 import { toggleTextMark, WriteKeyboard } from "@/lib/write/keyboard";
 import { WriteRevokePhotoDialog } from "./WriteDialogs";
 import type { PhotoImpact } from "./write-photo-impact";
@@ -22,13 +22,6 @@ const LEGACY_PHOTO_MESSAGE = "旧形式（URL）の写真が残っています�
 const PHOTO_TYPES = ["image/jpeg", "image/png"];
 const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
 const PHOTO_MAX_COUNT = 10;
-
-/** 貼り付け・ドラッグで入れる写真の、はじめの説明。ファイル名から作る（記事の言語に合わない文字は使わない）。あとから「写真」で直せる。 */
-function photoAltFrom(file: File, language: "ja" | "en"): string {
-  const name = file.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300);
-  if (language === "en") return /^[\x20-\x7e]+$/.test(name) && !/^(image|photo|img)\s*\d*$/i.test(name) ? name : "Photo";
-  return name && !/^(image|photo|img)\s*\d*$/i.test(name) ? name : "写真";
-}
 
 function bodyProblemMessage(error: unknown): string {
   return error instanceof UnsupportedWriteContentError ? error.message : "本文を保存できる形に直してください。";
@@ -85,7 +78,10 @@ const GuideFigure = (articleId: string) => Node.create({
     const assetId = typeof HTMLAttributes.assetId === "string" ? HTMLAttributes.assetId : null;
     const alt = typeof HTMLAttributes.alt === "string" ? HTMLAttributes.alt : "";
     if (!assetId) return ["figure", { class: "write-figure write-figure-unresolved" }, ["p", {}, "旧形式の写真です。本文を保存するには差し替えてください。"]];
-    return ["figure", { class: "write-figure", "data-asset-id": assetId }, ["img", { src: `/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(assetId)}`, alt, draggable: "false" }], ["figcaption", {}, alt]];
+    const image = ["img", { src: `/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(assetId)}`, alt, draggable: "false" }];
+    return alt.trim()
+      ? ["figure", { class: "write-figure", "data-asset-id": assetId }, image, ["figcaption", {}, alt]]
+      : ["figure", { class: "write-figure", "data-asset-id": assetId }, image];
   },
 });
 
@@ -125,7 +121,7 @@ export function WriteRichTextEditor({
   language,
   initialContent,
   initialMarkdown,
-  initialAssets,
+  photoAlt,
   impactOf,
   revokedAssetId,
   disabled,
@@ -133,7 +129,6 @@ export function WriteRichTextEditor({
   onCompositionChange,
   onMediaBusyChange,
   onValidationError,
-  onAssetsChange,
   beforeRevisionMutation,
   onRevoked,
   onConflict,
@@ -144,8 +139,8 @@ export function WriteRichTextEditor({
   readonly initialContent: JSONContent;
   /** 開いたときの本文（保存されている Markdown）。変えなかった本文を、書き方の違いだけで保存し直さないために、書き戻した形と照らす。 */
   readonly initialMarkdown: string;
-  /** 記事専用の写真の、いまの状態（公開クレジット・掲載許諾）。 */
-  readonly initialAssets: readonly WriteMediaAsset[];
+  /** 説明が空の本文の写真に入れる説明（記事の題。題が無ければ「写真」）。保存する形が、空の説明を持てないため。 */
+  readonly photoAlt: string;
   /** 取り消しの確認に出す、この写真の使われ方。 */
   readonly impactOf: (assetId: string) => PhotoImpact;
   readonly revokedAssetId?: string | null;
@@ -154,8 +149,6 @@ export function WriteRichTextEditor({
   readonly onCompositionChange: (composing: boolean) => void;
   readonly onMediaBusyChange: (busy: boolean) => void;
   readonly onValidationError: (message: string | null) => void;
-  /** 本文の写真の、公開クレジットと掲載許諾の状態（公開前の確認に使う）。 */
-  readonly onAssetsChange?: (assets: readonly WriteMediaAsset[]) => void;
   readonly beforeRevisionMutation: () => Promise<number | null>;
   readonly onRevoked: (guide: GuideResponse["guide"], assetId: string) => void;
   readonly onConflict: () => void;
@@ -166,7 +159,7 @@ export function WriteRichTextEditor({
   const [linkError, setLinkError] = useState("");
   const [photoOpen, setPhotoOpen] = useState(false);
   const photoOpener = useRef<HTMLButtonElement>(null);
-  const [assets, setAssets] = useState<readonly WriteMediaAsset[]>(initialAssets);
+  const [assets, setAssets] = useState<readonly WriteMediaAsset[]>([]);
   const [assetId, setAssetId] = useState("");
   const [alt, setAlt] = useState("");
   const [credit, setCredit] = useState("");
@@ -184,9 +177,11 @@ export function WriteRichTextEditor({
   const [pasteProblems, setPasteProblems] = useState<readonly string[]>([]);
   const insertPhotosRef = useRef<(files: readonly File[], at: number) => void>(() => {});
   const [baseline] = useState<string | null>(() => {
-    try { return writeDocumentToMarkdown(initialContent); } catch { return null; }
+    try { return writeDocumentToMarkdown(initialContent, { photoAlt }); } catch { return null; }
   });
-  const altLabel = language === "ja" ? "写真の説明（日本語）" : "写真の説明（英語）";
+  const photoAltRef = useRef(photoAlt);
+  const onChangeRef = useRef(onChange);
+  const altLabel = language === "ja" ? "写真の説明（日本語・任意）" : "写真の説明（英語・任意）";
 
   const editor = useEditor({
     immediatelyRender: false,
@@ -247,7 +242,7 @@ export function WriteRichTextEditor({
       redraw((value) => value + 1);
       try {
         const document = current.getJSON();
-        const markdown = writeDocumentToMarkdown(document);
+        const markdown = writeDocumentToMarkdown(document, { photoAlt: photoAltRef.current });
         if (legacyPhotoCount(document) > 0) { onValidationError(LEGACY_PHOTO_MESSAGE); return; }
         onValidationError(null);
         // 書き戻した形が、開いたときの形と同じなら、保存されている本文のまま。書き方の違い（表の区切り・空白）だけでは、保存し直さない。
@@ -260,7 +255,15 @@ export function WriteRichTextEditor({
   // setEditable emits an update by default, which would save an untouched article.
   useEffect(() => { editor?.setEditable(!disabled, false); }, [editor, disabled]);
   useEffect(() => { if (editor && revokedAssetId) removeAssetFigures(editor, revokedAssetId); }, [editor, revokedAssetId]);
-  useEffect(() => { onAssetsChange?.(assets); }, [assets, onAssetsChange]);
+  useEffect(() => { onChangeRef.current = onChange; });
+  // 題を直したら、説明が空の写真は、新しい題を使う（本文を書き直さなくても、保存する Markdown が追いつく）。
+  useEffect(() => {
+    if (!editor || photoAltRef.current === photoAlt) return;
+    photoAltRef.current = photoAlt;
+    const document = editor.getJSON();
+    if (!hasEmptyPhotoAlt(document) || legacyPhotoCount(document) > 0) return;
+    try { onChangeRef.current(writeDocumentToMarkdown(document, { photoAlt })); } catch { /* 本文に直すところがあるときは、書き換えるときに知らせる */ }
+  }, [editor, photoAlt]);
 
   const closePhoto = () => { if (busy) return; setPhotoOpen(false); queueMicrotask(() => photoOpener.current?.focus()); };
   const begin = () => { setBusy(true); onMediaBusyChange(true); };
@@ -297,11 +300,10 @@ export function WriteRichTextEditor({
     setAssetId(value); setCredit(asset?.publicCredit ?? ""); setConfirmed(asset?.webConfirmed ?? false); setPhotoError("");
   };
   const applyPhoto = async () => {
-    if (!editor || !assetId || !alt.trim() || !credit.trim() || !confirmed || busy) { setPhotoError("写真、写真の説明、公開クレジット、Web掲載許諾を確認してください。"); return; }
+    if (!editor || !assetId || !credit.trim() || !confirmed || busy) { setPhotoError("写真、公開クレジット、Web掲載許諾を確認してください。"); return; }
     begin(); setPhotoError("");
     try {
       await writeApi(`/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(assetId)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ publicCredit: credit.trim(), webConfirmed: true }) });
-      setAssets((items) => items.map((item) => item.id === assetId ? { ...item, publicCredit: credit.trim(), webConfirmed: true } : item));
       const attrs = { assetId, alt: alt.trim(), originalMarkdown: null };
       if (editor.isActive("guideFigure")) editor.chain().focus().updateAttributes("guideFigure", attrs).run();
       else editor.chain().focus().insertContent({ type: "guideFigure", attrs }).run();
@@ -387,7 +389,8 @@ export function WriteRichTextEditor({
         try {
           const response = await uploadPhoto(articleId, file, (value) => setPasteStatus(`写真を入れています（${label}）… ${value}%`));
           if (editor.isDestroyed) return;
-          place.at = placePhoto(editor, place.at, { type: "guideFigure", attrs: { assetId: response.asset.id, alt: photoAltFrom(file, language), originalMarkdown: null } });
+          // 説明は付けない（任意。空のときは、記事の題を使う）。
+          place.at = placePhoto(editor, place.at, { type: "guideFigure", attrs: { assetId: response.asset.id, alt: "", originalMarkdown: null } });
           setAssets((items) => [...items.filter((item) => item.id !== response.asset.id), response.asset]);
         } catch { problems.push(`「${file.name || "画像"}」を送れませんでした。通信を確認して、もう一度入れてください。`); setPasteProblems([...problems]); }
       }
@@ -446,6 +449,7 @@ export function WriteRichTextEditor({
         {progress !== null ? <p role="status">アップロード中 {progress}%</p> : null}
         {assetId ? <img src={`/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(assetId)}`} alt="選択中の本文写真" /> : null}
         <label>{altLabel}<input maxLength={300} value={alt} disabled={busy} onChange={(event) => setAlt(event.target.value)} /></label>
+        <p className="write-help">説明は書かなくても入れられます。空のときは、記事の題を使います。</p>
         <label>公開クレジット<input maxLength={300} value={credit} disabled={busy || Boolean(assets.find((item) => item.id === assetId)?.webConfirmed)} onChange={(event) => setCredit(event.target.value)} /></label>
         <label className="write-check"><input type="checkbox" checked={confirmed} disabled={busy || Boolean(assets.find((item) => item.id === assetId)?.webConfirmed)} onChange={(event) => setConfirmed(event.target.checked)} />Webサイトへの掲載許諾を確認済み</label>
         <p className="write-help">この同意はWeb記事への掲載だけです。SNS・OG画像への利用許諾とは別です。</p>
