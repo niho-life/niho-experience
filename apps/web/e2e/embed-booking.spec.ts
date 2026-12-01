@@ -238,7 +238,7 @@ test("a start that is full stays in the list of its day and cannot be chosen", a
   await widget.getByLabel("Full name").fill(NAME);
   await widget.getByLabel("Email").fill(EMAIL);
   await widget.getByRole("checkbox").check();
-  await widget.getByRole("button", { name: "Continue to secure checkout" }).click();
+  await widget.getByLabel("Price and payment").getByRole("button", { name: "Continue to secure checkout" }).click();
   await expect.poll(() => checkouts.length).toBe(1);
   expect(checkouts[0]).toMatchObject({ offerId: "synthetic-offer", occurrenceDate: "2027-01-09", expectedTotalYen: 5000 });
 });
