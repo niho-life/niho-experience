@@ -120,8 +120,15 @@ async function mountHost(
   return { providerMediaReads: () => providerMediaReads };
 }
 
+// 予約と掲載の項目は、その区分に切り替えてから開く（編集は2つの区分：体験ページ／予約と掲載）。
+const BOOKING_SIDE = ["料金", "人数", "取消条件", "申込時の質問", "販売プラン", "掲載する言語", "ページのアドレス", "日本語の一覧での分類", "自分のサイトに貼る"];
+async function openTab(page: Page, tab: "体験ページ" | "予約と掲載") {
+  await page.getByRole("group", { name: "編集する内容" }).getByRole("button", { name: tab, exact: true }).click();
+}
 async function openEditor(page: Page, label: string) {
-  await page.locator(`[data-editor-card][aria-label="${label}"]`).click();
+  const card = page.locator(`[data-editor-card][aria-label="${label}"]`);
+  if (!(await card.count())) await openTab(page, BOOKING_SIDE.includes(label) ? "予約と掲載" : "体験ページ");
+  await card.click();
   const sheet = page.getByRole("dialog", { name: label, exact: true });
   await expect(sheet).toBeVisible();
   return sheet;
@@ -144,7 +151,6 @@ test("the OWNER saves the guest date change setting separately from the cancella
     }
     return route.fulfill({ json: { allowed } });
   });
-  await page.getByRole("button", { name: /料金と予約/ }).click();
   const sheet = await openEditor(page, "取消条件");
   const setting = sheet.getByRole("switch", { name: "予約者の日時変更を許可" });
   await expect(setting).toBeChecked();
@@ -156,7 +162,7 @@ test("the OWNER saves the guest date change setting separately from the cancella
   await expect(setting).not.toBeChecked();
   await expect(sheet.getByRole("status")).toHaveText("設定を保存しました。");
   expect(writes).toEqual([false, false]);
-  await sheet.getByRole("button", { name: "編集を閉じる" }).click();
+  await page.keyboard.press("Escape");
   await openEditor(page, "取消条件");
   await expect(setting).not.toBeChecked();
   const results = await new AxeBuilder({ page }).include("dialog[data-host-experience-item-editor]").withTags(["wcag2a", "wcag2aa"]).analyze();
@@ -170,7 +176,6 @@ test("a non-owner gets no guest date change setting", async ({ page }) => {
     return route.abort();
   });
   await mountHost(page, baseProduct(), [], [], { owner: false });
-  await page.getByRole("button", { name: /料金と予約/ }).click();
   const sheet = await openEditor(page, "取消条件");
   await expect(sheet.getByRole("switch", { name: "予約者の日時変更を許可" })).toHaveCount(0);
   expect(reads).toEqual([]);
@@ -180,12 +185,11 @@ test("the list shows the saved manuscript in the selected language and opens one
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await mountHost(page, baseProduct());
-  const nav = page.getByRole("navigation", { name: "このページの項目" });
-  await expect(nav.getByRole("button")).toHaveText(["体験ページ", "料金と予約", "開催日", "掲載"]);
+  await expect(page.getByRole("group", { name: "編集する内容" }).getByRole("button")).toHaveText(["体験ページ", "予約と掲載"]);
   await expect(page.getByRole("group", { name: "原稿の言語" }).getByRole("button").first()).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("体験の編集");
   await expect(page.getByText("Synthetic product", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "公開ページを見る" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "ページを見る" })).toHaveCount(0);
   await page.getByRole("button", { name: "公開状態: 下書き" }).click();
   await expect(page.getByRole("switch", { name: "ページを公開" })).not.toBeChecked();
   await expect(page.getByRole("switch", { name: "予約を受け付ける" })).toBeDisabled();
@@ -196,8 +200,9 @@ test("the list shows the saved manuscript in the selected language and opens one
   await expect(page).toHaveURL(/edit=title/);
   await expect(editor.getByRole("textbox", { name: "体験名" })).toHaveValue("合成の商品");
   await expect(editor.getByRole("textbox", { name: "ひとこと紹介" })).toHaveCount(0);
-  await expect(editor.getByRole("button", { name: "英語から翻訳" })).toBeEnabled();
-  await expect(editor.getByRole("button", { name: "保存" })).toBeDisabled();
+  await expect(editor.getByRole("button", { name: "ここから翻訳" })).toBeEnabled();
+  // 変更が無いときは保存を出さない（#841）。
+  await expect(editor.getByRole("button", { name: "保存" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(editor).toHaveCount(0);
   await expect(page.locator('[data-editor-card="title"]')).toBeFocused();
@@ -287,7 +292,7 @@ test("published photo edits update media first, then publish the same saved manu
   await editor.getByRole("button", { name: "写真 1（表紙）を編集" }).click();
   await editor.getByRole("textbox", { name: "写真の説明" }).fill("New photo description");
   await editor.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(editor).toHaveCount(0);
+  await expect(editor.getByRole("button", { name: "保存", exact: true })).toHaveCount(0);
   await expect(page.getByText("保存しました。公開ページも更新しました", { exact: true })).toBeVisible();
   expect(writes.map((write) => [write.method, write.body.version])).toEqual([["PUT", "1"], ["PATCH", "2"]]);
   expect(writes[1]!.body.draft).toMatchObject({ publicTitle: original.draft.publicTitle, content: { lead: "Synthetic lead" } });
@@ -334,10 +339,159 @@ test("the editor fits narrow phones, tablets, and desktop with long text", async
     const bounds = await editor.boundingBox();
     expect(bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1).toBe(true);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-    await editor.getByRole("button", { name: "キャンセル", exact: true }).click();
+    await page.keyboard.press("Escape");
     await expect(editor).toHaveCount(0);
     await expect(page).not.toHaveURL(/edit=title/);
   }
+});
+
+test("on a wide screen the first needed item opens by itself, without an address or a history entry", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  // 公開に必要で未入力の項目があれば、それを開く（無ければ写真）。
+  const product = baseProduct({ publicationBlockers: ["MANUSCRIPT_REQUIRED"] }, { lead: "" });
+  await mountHost(page, product);
+  await expect(page.getByRole("dialog", { name: "ひとこと紹介", exact: true })).toBeVisible();
+  await expect(page).not.toHaveURL(/edit=/);
+  await expect(page.locator('div:has(> [data-editor-card="lead"])')).toContainText("未入力");
+  await expect(page.locator('[data-editor-card="lead"]')).toHaveAttribute("aria-current", "true");
+  await expect(page.getByRole("dialog", { name: "ひとこと紹介", exact: true }).getByRole("heading", { name: "ひとこと紹介" })).not.toBeFocused();
+});
+
+test("leaving the item that is open by itself asks first when it has unsaved input", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mountHost(page, baseProduct({ publicationBlockers: ["MANUSCRIPT_REQUIRED"] }, { lead: "" }));
+  const lead = page.getByRole("dialog", { name: "ひとこと紹介", exact: true });
+  await lead.getByRole("textbox", { name: "ひとこと紹介" }).fill("Typed here");
+  await page.locator('[data-editor-card="title"]').click();
+  const ask = page.getByRole("dialog", { name: "変更を捨てますか？" });
+  await ask.getByRole("button", { name: "やめる" }).click();
+  await expect(lead.getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("Typed here");
+  await page.locator('[data-editor-card="title"]').click();
+  await page.getByRole("dialog", { name: "変更を捨てますか？" }).getByRole("button", { name: "変更を捨てる" }).click();
+  await expect(page.getByRole("dialog", { name: "体験名", exact: true })).toBeVisible();
+  await page.locator('[data-editor-card="lead"]').click();
+  await expect(page.getByRole("dialog", { name: "ひとこと紹介", exact: true }).getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("");
+});
+
+test("the bar under an item shows with a change and says what saving does; やめる drops the change after a question", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+  const title = await openEditor(page, "体験名");
+  await expect(title.getByText(/保存すると/)).toHaveCount(0);
+  await title.getByRole("textbox", { name: "体験名" }).fill("Changed title");
+  await expect(title.getByText("保存すると、公開中のページにすぐ反映されます")).toBeVisible();
+  await expect(title.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
+  await title.getByRole("button", { name: "やめる" }).click();
+  await page.getByRole("dialog", { name: "変更を捨てますか？" }).getByRole("button", { name: "変更を捨てる" }).click();
+  await expect(title.getByRole("textbox", { name: "体験名" })).toHaveCount(0);
+  const again = await openEditor(page, "体験名");
+  await expect(again.getByRole("textbox", { name: "体験名" })).toHaveValue("Synthetic product");
+  await expect(again.getByRole("button", { name: "保存" })).toHaveCount(0);
+});
+
+test("the line under an item follows the state: a draft stays a draft, a price changes the next bookings, a guide never reaches the page", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mountHost(page, baseProduct());
+  const lead = await openEditor(page, "ひとこと紹介");
+  await lead.getByRole("textbox", { name: "ひとこと紹介" }).fill("A new lead");
+  await expect(lead.getByText("保存すると下書きに保存されます。公開するまで旅行者には見えません")).toBeVisible();
+  await lead.getByRole("button", { name: "やめる" }).click();
+  await page.getByRole("dialog", { name: "変更を捨てますか？" }).getByRole("button", { name: "変更を捨てる" }).click();
+
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+  const price = await openEditor(page, "料金");
+  await price.getByLabel("大人1人").fill("6000");
+  await expect(price.getByText("保存すると、公開ページの料金が変わり、次の予約から新しい料金になります")).toBeVisible();
+
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+  const guide = await openEditor(page, "予約後に送る集合案内");
+  await guide.getByLabel("集合場所の目印").fill("駅の改札前");
+  await expect(guide.getByText("保存すると、これから確定する予約の案内に使われます。公開ページには出ません")).toBeVisible();
+});
+
+test("on a wide screen switching to 予約と掲載 opens 料金 and back opens 写真", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mountHost(page, baseProduct());
+  await openTab(page, "予約と掲載");
+  await expect(page.getByRole("dialog", { name: "料金", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/edit=price/);
+  await expect(page.locator('[data-editor-card="title"]')).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "原稿の言語" })).toHaveCount(0);
+  await openTab(page, "体験ページ");
+  await expect(page.getByRole("dialog", { name: "写真", exact: true })).toBeVisible();
+});
+
+test("switching tabs with unsaved input in the item that opened by itself asks first, and drops only that item", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const product = baseProduct({ publicationBlockers: ["MANUSCRIPT_REQUIRED"] }, { lead: "" });
+  // 体験名とひとこと紹介の両方に、保存していない入力がある。ひとこと紹介が「何も選んでいないとき」に開く項目。
+  await mountHost(page, product, [], [], { localDraft: {
+    slug: product.draft.slug, title: "Restored title", unitAmount: "5000",
+    content: { ...product.draft.content, lead: "Restored lead" }, terms: {}, media: [],
+  } });
+  const lead = page.getByRole("dialog", { name: "ひとこと紹介", exact: true });
+  await expect(lead.getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("Restored lead");
+  await openTab(page, "予約と掲載");
+  // 確認より先に何も動かない：区分も、開いている項目も、入力も、そのまま。
+  const ask = page.getByRole("dialog", { name: "変更を捨てますか？" });
+  await expect(ask).toBeVisible();
+  await expect(page.getByRole("group", { name: "原稿の言語" })).toBeVisible();
+  await expect(lead.getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("Restored lead");
+  await ask.getByRole("button", { name: "やめる" }).click();
+  await expect(page.getByRole("group", { name: "原稿の言語" })).toBeVisible();
+  await expect(lead.getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("Restored lead");
+  // 「変更を捨てる」は移動前の項目（ひとこと紹介）の入力だけを捨てる。
+  await openTab(page, "予約と掲載");
+  await page.getByRole("dialog", { name: "変更を捨てますか？" }).getByRole("button", { name: "変更を捨てる" }).click();
+  await expect(page.getByRole("dialog", { name: "料金", exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "原稿の言語" })).toHaveCount(0);
+  await openTab(page, "体験ページ");
+  await expect(page.getByRole("dialog", { name: "ひとこと紹介", exact: true }).getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("");
+  await page.locator('[data-editor-card="title"]').click();
+  await expect(page.getByRole("dialog", { name: "体験名", exact: true }).getByRole("textbox", { name: "体験名" })).toHaveValue("Restored title");
+});
+
+test("a published page that cannot be reflected still opens the list of what is missing", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true, publicationNeedsUpdate: true, publicationBlockers: ["READINESS_EXPIRED"] }));
+  await expect(page.getByRole("button", { name: "公開ページに反映", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "公開ページに反映できません・あと1つ" }).click();
+  const reasons = page.getByRole("dialog", { name: "公開中のページに反映するには、あと1つ必要です" });
+  await expect(reasons).toBeVisible();
+  await expect(reasons).toContainText("確認が期限切れです");
+});
+
+test("an amount is shown with 桁区切り, and as plain digits only while it is typed in", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const base = baseProduct();
+  await mountHost(page, baseProduct({ draft: { ...base.draft, unitAmount: 30000 } }));
+  const price = await openEditor(page, "料金");
+  const adult = price.getByLabel("大人1人");
+  await expect(adult).toHaveValue("30,000");
+  await adult.focus();
+  await expect(adult).toHaveValue("30000");
+  await adult.fill("120000");
+  await adult.blur();
+  await expect(adult).toHaveValue("120,000");
+  await expect(page.locator('div:has(> [data-editor-card="price"])')).toContainText("大人1人 ¥30,000");
+});
+
+test("on a phone the list leads to a full-screen item, and 保存 is the one action", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await mountHost(page, baseProduct());
+  await openTab(page, "予約と掲載");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await openTab(page, "体験ページ");
+  const title = await openEditor(page, "体験名");
+  const box = await title.boundingBox();
+  expect(box?.x).toBe(0);
+  expect(Math.round(box?.width ?? 0)).toBe(360);
+  expect(Math.round(box?.height ?? 0)).toBe(780);
+  await title.getByRole("textbox", { name: "体験名" }).fill("Changed on a phone");
+  await expect(title.getByRole("button", { name: "保存", exact: true })).toBeVisible();
+  await expect(title.getByRole("button", { name: "やめる" })).toBeHidden();
+  await title.getByRole("button", { name: "編集を閉じる" }).click();
+  await page.getByRole("dialog", { name: "変更を捨てますか？" }).getByRole("button", { name: "変更を捨てる" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 test("host-wide photos and logos stay in the host profile", async ({ page }) => {
@@ -353,7 +507,7 @@ test("host-wide photos and logos stay in the host profile", async ({ page }) => 
 test("editing the address keeps the public link on the saved publication", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
-  const published = page.getByRole("link", { name: "公開ページを見る", exact: true });
+  const published = page.getByRole("link", { name: "ページを見る", exact: true });
   await expect(published).toHaveAttribute("href", "/experiences/synthetic-product");
   const editor = await openEditor(page, "ページのアドレス");
   await editor.getByRole("button", { name: "変更", exact: true }).click();
@@ -363,8 +517,9 @@ test("editing the address keeps the public link on the saved publication", async
 
 test("an unavailable current public address is shown without a link", async ({ page }) => {
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true, publicationNeedsUpdate: true }));
+  await openTab(page, "予約と掲載");
   await expect(page.getByText("/experiences/synthetic-product", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "公開ページを見る", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "ページを見る", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "公開ページに反映" })).toBeVisible();
 });
 
@@ -408,7 +563,7 @@ test("Enter in a row moves on and never saves", async ({ page }) => {
 test("the delayed language alone shows the stale notice and 「このままでよい」 clears it", async ({ page }) => {
   await mountHost(page, baseProduct({}, { languageSync: { englishSourceFingerprint: "older-japanese" } }));
   await expect(page.getByText("英語はまだ前のままです")).toBeVisible();
-  await expect(page.getByRole("img", { name: "日本語のほうが新しい" })).toHaveCount(1);
+  await expect(page.getByRole("group", { name: "原稿の言語" }).getByRole("button", { name: "英語（確認）", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "日本語", exact: true }).click();
   await expect(page.getByText("英語はまだ前のままです")).toHaveCount(0);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").first().click();
@@ -426,7 +581,7 @@ test("a Japanese-only page opens on Japanese, keeps the English draft, and asks 
   await tabs.nth(0).click();
   await expect(page.getByText("Draft title", { exact: true })).toBeVisible();
   const editor = await openEditor(page, "写真");
-  await editor.getByRole("button", { name: "＋ 写真を追加" }).click();
+  await editor.getByRole("button", { name: "写真を追加", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "写真を追加" });
   await expect(dialog.getByRole("textbox", { name: "写真の説明（日本語）", exact: true })).toBeVisible();
   await expect(dialog.getByRole("textbox", { name: "写真の説明（英語）", exact: true })).toHaveCount(0);
@@ -451,6 +606,7 @@ test("English-only keeps the Japanese draft and prevents removing the last listi
   expect(content.jaDraft.title).toBe("合成の商品");
   expect(content.translation.confirmedSourceFingerprint).toMatch(/^[0-9a-f]{64}$/);
   expect(content.languageSync).toEqual({ englishSourceFingerprint: "x" });
+  await openTab(page, "体験ページ");
   const tabs = page.getByRole("group", { name: "原稿の言語" }).getByRole("button");
   await expect(tabs.nth(1)).toContainText("掲載しない");
   await tabs.nth(1).click();
@@ -463,7 +619,7 @@ test("translation sends the full source and applies only the selected item's res
   await mountHost(page, baseProduct(), patches, translations);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").nth(1).click();
   const editor = await openEditor(page, "体験名");
-  await editor.getByRole("button", { name: "英語から翻訳", exact: true }).click();
+  await editor.getByRole("button", { name: "ここから翻訳", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "今の日本語のこの項目を置き換えますか？" });
   await confirm.getByRole("button", { name: "置き換える" }).click();
   await expect(editor.getByRole("textbox", { name: "体験名" })).toHaveValue("翻訳された商品");
@@ -484,7 +640,7 @@ test("saving a Japanese-only page keeps its English title draft for translation"
   await expect(editor).toHaveCount(0);
   expect(patches).toHaveLength(1);
   const title = await openEditor(page, "体験名");
-  await title.getByRole("button", { name: "英語から翻訳", exact: true }).click();
+  await title.getByRole("button", { name: "ここから翻訳", exact: true }).click();
   await page.getByRole("dialog", { name: "今の日本語のこの項目を置き換えますか？" }).getByRole("button", { name: "置き換える" }).click();
   await expect(title.getByRole("textbox", { name: "体験名" })).toHaveValue("翻訳された商品");
   expect(translations).toHaveLength(1);
@@ -504,7 +660,7 @@ test("when the English is the source, the stale notice appears on Japanese only"
 test("the photo dialog asks both descriptions on a page in both languages", async ({ page }) => {
   await mountHost(page, baseProduct());
   const editor = await openEditor(page, "写真");
-  await editor.getByRole("button", { name: "＋ 写真を追加" }).click();
+  await editor.getByRole("button", { name: "写真を追加", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "写真を追加" });
   await expect(dialog.getByRole("textbox", { name: "写真の説明（英語）", exact: true })).toBeVisible();
   await expect(dialog.getByRole("textbox", { name: "写真の説明（日本語）", exact: true })).toBeVisible();
@@ -513,35 +669,36 @@ test("the photo dialog asks both descriptions on a page in both languages", asyn
 
 test("the list shows page blockers and opens the relevant item", async ({ page }) => {
   await mountHost(page, baseProduct({ publicationBlockers: ["SCHEDULE_REQUIRED", "PRICE_REQUIRED", "CONNECT_NOT_READY"] }));
-  await expect(page.getByRole("button", { name: "ページを公開する", exact: true })).toHaveCount(0);
-  const blockers = page.getByRole("region", { name: "公開までに必要なこと" });
-  await expect(blockers).toContainText("公開まで、あと1つ");
+  await expect(page.getByRole("button", { name: "公開する", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "予約の受付を始める", exact: true })).toHaveCount(0);
-  const nav = page.getByRole("navigation", { name: "このページの項目" });
-  await expect(nav.getByRole("button", { name: /料金と予約/ }).getByRole("img", { name: "確認が必要" })).toHaveCount(1);
-  await expect(nav.getByRole("button", { name: /開催日/ }).getByRole("img", { name: "確認が必要" })).toHaveCount(1);
+  // 足りないことは、項目の札（未入力・確認）と、「公開まで、あとN つ」の一覧（今の行き先のまま）で伝える。
+  await openTab(page, "予約と掲載");
+  await expect(page.locator('div:has(> [data-editor-card="price"])')).toContainText("確認");
+  await expect(page.locator('div:has(> [data-editor-link="schedule"])')).toContainText("未入力");
+  await page.getByRole("button", { name: "公開まで、あと1つ" }).click();
+  const blockers = page.getByRole("dialog", { name: "ページを公開するには、あと1つ必要です" });
   await blockers.getByRole("button", { name: "料金" }).click();
   await expect(page.getByRole("dialog", { name: "料金", exact: true })).toBeVisible();
 });
 
 test("only the booking reasons left: the page can be published, and starting bookings stays off with its reasons", async ({ page }) => {
   await mountHost(page, baseProduct({ publicationBlockers: ["SCHEDULE_REQUIRED", "CONNECT_NOT_READY"] }));
-  await expect(page.getByRole("button", { name: "ページを公開する", exact: true })).toBeEnabled();
+  await expect(page.getByRole("button", { name: "公開する", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "予約の受付を始める", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "ページを公開する", exact: true }).click();
+  await page.getByRole("button", { name: "公開する", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "体験のページを公開しますか？" })).toBeVisible();
 });
 
 test("with nothing missing the band offers only the current next step", async ({ page }) => {
   await mountHost(page, baseProduct());
   await expect(page.getByRole("button", { name: "予約の受付を始める", exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "ページを公開する", exact: true }).click();
+  await page.getByRole("button", { name: "公開する", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "体験のページを公開しますか？" })).toBeVisible();
 });
 
 test("the status pill keeps both off transitions behind publicationConfirmCopy dialogs", async ({ page }) => {
   await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
-  await expect(page.getByRole("link", { name: "公開ページを見る" })).toHaveAttribute("href", "/experiences/synthetic-product");
+  await expect(page.getByRole("link", { name: "ページを見る" })).toHaveAttribute("href", "/experiences/synthetic-product");
   await page.getByRole("button", { name: "公開状態: 公開中・予約受付中" }).click();
   await page.getByRole("switch", { name: "予約を受け付ける" }).click();
   await expect(page.getByRole("dialog", { name: "予約の受付を止めますか？" })).toContainText("ページは公開のまま");
@@ -583,7 +740,7 @@ test("「ページを公開する」 confirms manuscripts that were saved withou
     drafts.push(posted.draft);
     await route.fulfill({ json: { product: { ...product, version: "2", publicationBlockers: [], draft: { ...product.draft, ...posted.draft } } } });
   });
-  await page.getByRole("button", { name: "ページを公開する", exact: true }).click();
+  await page.getByRole("button", { name: "公開する", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "体験のページを公開しますか？" })).toBeVisible();
   expect(drafts).toHaveLength(1);
   const translation = drafts[0]!.content.translation ?? {};
@@ -594,11 +751,9 @@ test("「ページを公開する」 confirms manuscripts that were saved withou
 
 test("item instructions appear only inside the editor", async ({ page }) => {
   await mountHost(page, baseProduct());
-  await expect(page.getByText(/1枚目が表紙です/)).toHaveCount(0);
   const editor = await openEditor(page, "写真");
   await expect(editor.getByText(/1枚目が表紙です/)).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(page.getByText(/1枚目が表紙です/)).toHaveCount(0);
+  await expect(page.locator("[data-editor-section]").getByText(/1枚目が表紙です/)).toHaveCount(0);
 });
 
 test("体験に出すメンバー saves its public order independently", async ({ page }) => {
@@ -709,7 +864,7 @@ test("the list is a photo, name, price, language and publication status with a r
   await expect(page.getByText("あなたが販売する体験")).toHaveCount(0);
   await expect(row.getByRole("link")).toHaveAttribute("href", "/host/experiences/synthetic-product");
   await expect(row).toContainText("Synthetic product");
-  await expect(row).toContainText("大人1人 ¥5,000 ・ 英語・日本語");
+  await expect(row).toContainText("大人1人 ¥5,000");
   await expect(row).toContainText("公開中・予約受付中");
   await expect(row).toContainText("未反映の変更あり");
   await expect(row.locator("img")).toHaveCount(1);

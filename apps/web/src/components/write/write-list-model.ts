@@ -1,0 +1,110 @@
+import { hasSavedChangesSincePublication, type WriteCategory, type WriteGuide, type WriteProviderChoice } from "@/lib/write/client-types";
+
+/** 記事の一覧（#845）。見た目から切り離した判定：絞り込み・件数・カードに出す文字。 */
+export type ArticleFilter = "ALL" | "PUBLISHED" | "DRAFT" | "STOPPED";
+
+export const ARTICLE_FILTERS: readonly { readonly key: ArticleFilter; readonly label: string }[] = [
+  { key: "ALL", label: "すべて" },
+  { key: "PUBLISHED", label: "公開中" },
+  { key: "DRAFT", label: "下書き" },
+  { key: "STOPPED", label: "停止中" },
+];
+
+/** 停止中は、自分で止めた記事と、運営により止められた記事の両方。 */
+export function matchesArticleFilter(guide: Pick<WriteGuide, "status">, filter: ArticleFilter): boolean {
+  if (filter === "ALL") return true;
+  if (filter === "STOPPED") return guide.status === "STOPPED" || guide.status === "OPS_STOPPED";
+  return guide.status === filter;
+}
+
+export function articleFilterCounts(articles: readonly Pick<WriteGuide, "status">[]): Record<ArticleFilter, number> {
+  return {
+    ALL: articles.length,
+    PUBLISHED: articles.filter((guide) => matchesArticleFilter(guide, "PUBLISHED")).length,
+    DRAFT: articles.filter((guide) => matchesArticleFilter(guide, "DRAFT")).length,
+    STOPPED: articles.filter((guide) => matchesArticleFilter(guide, "STOPPED")).length,
+  };
+}
+
+/** 検索の対象は題名とURL（slug）。前後の空白と大文字小文字は見ない。 */
+export function filterArticles<T extends Pick<WriteGuide, "status" | "title" | "slug">>(articles: readonly T[], filter: ArticleFilter, query: string): T[] {
+  const needle = query.trim().toLocaleLowerCase("ja");
+  return articles.filter((guide) => matchesArticleFilter(guide, filter) && (!needle || guide.title.toLocaleLowerCase("ja").includes(needle) || guide.slug.includes(needle)));
+}
+
+export type ArticleTone = "live" | "changed" | "draft" | "stopped" | "ops";
+
+export interface ArticleStatus {
+  /** 色を見なくても分かる文字。例：「公開中」「公開中 ・ 公開していない変更あり」。 */
+  readonly text: string;
+  readonly tone: ArticleTone;
+}
+
+/** 公開中・限定公開・下書き・停止中・運営により停止、と「公開していない変更あり」。取り違えないよう、状態は必ず文字で出す。 */
+export function articleStatus(guide: Pick<WriteGuide, "status" | "currentPublication" | "revision">): ArticleStatus {
+  if (guide.status === "OPS_STOPPED") return { text: "運営により停止", tone: "ops" };
+  if (guide.status === "STOPPED") return { text: "停止中", tone: "stopped" };
+  if (guide.status === "DRAFT") return { text: "下書き", tone: "draft" };
+  const published = guide.currentPublication?.visibility === "UNLISTED" ? "限定公開" : "公開中";
+  return hasSavedChangesSincePublication(guide)
+    ? { text: `${published} ・ 公開していない変更あり`, tone: "changed" }
+    : { text: published, tone: "live" };
+}
+
+const JST = "Asia/Tokyo";
+const yearOf = (date: Date) => new Intl.DateTimeFormat("en-US", { timeZone: JST, year: "numeric" }).format(date);
+
+/** 「11月27日に更新」。今年でなければ年も付ける（日本時間）。 */
+export function articleUpdatedLabel(updatedAtUtc: string, now: Date = new Date()): string {
+  const updated = new Date(updatedAtUtc);
+  if (Number.isNaN(updated.getTime())) return "";
+  const withYear = yearOf(updated) !== yearOf(now);
+  return `${updated.toLocaleDateString("ja-JP", { timeZone: JST, ...(withYear ? { year: "numeric" } : {}), month: "long", day: "numeric" })}に更新`;
+}
+
+export const UNTITLED_ARTICLE = "無題の記事";
+export const CATEGORY_UNSET = "カテゴリ未設定";
+
+export interface ArticleCardModel {
+  readonly id: string;
+  readonly title: string;
+  /** 題名の言語。題名が無いときの「無題の記事」は日本語。 */
+  readonly titleLang: "en" | "ja";
+  readonly coverAssetId: string | null;
+  readonly status: ArticleStatus;
+  readonly updated: string;
+  /** カテゴリ・所属ホスト（複数のときだけ）・関連体験の数。 */
+  readonly details: readonly string[];
+}
+
+/** 所属ホストを出すのは、ホストが複数、または記事の持ち主（自分／各ホスト）が2つ以上あるとき。1つしか無ければ出さない。 */
+export function showArticleHosts(articles: readonly Pick<WriteGuide, "subject">[], providers: readonly Pick<WriteProviderChoice, "id">[]): boolean {
+  if (providers.length > 1) return true;
+  return new Set(articles.map((guide) => guide.subject.kind === "WRITER" ? "WRITER" : guide.subject.providerId)).size > 1;
+}
+
+function subjectLabel(guide: Pick<WriteGuide, "subject">, providers: readonly WriteProviderChoice[]): string | undefined {
+  return guide.subject.kind === "WRITER" ? "自分の記事" : providers.find((provider) => provider.id === (guide.subject as { providerId: string }).providerId)?.displayName;
+}
+
+/** カテゴリは、名前が分かればその名前、設定済みで名前を読み込めないときは URL 用の語（未設定と取り違えない）、無ければ「カテゴリ未設定」。 */
+function categoryLabel(guide: Pick<WriteGuide, "categorySlug">, labels: ReadonlyMap<string, string>): string {
+  return guide.categorySlug ? (labels.get(guide.categorySlug) ?? guide.categorySlug) : CATEGORY_UNSET;
+}
+
+export function articleCardModel(
+  guide: WriteGuide,
+  context: { readonly providers: readonly WriteProviderChoice[]; readonly categories: readonly WriteCategory[]; readonly showHost: boolean; readonly now?: Date },
+): ArticleCardModel {
+  const labels = new Map(context.categories.map((category) => [category.slug, category.labelJa]));
+  const host = context.showHost ? subjectLabel(guide, context.providers) : undefined;
+  return {
+    id: guide.id,
+    title: guide.title.trim() || UNTITLED_ARTICLE,
+    titleLang: guide.title.trim() ? (guide.content.language ?? "en") : "ja",
+    coverAssetId: guide.cover?.assetId ?? null,
+    status: articleStatus(guide),
+    updated: articleUpdatedLabel(guide.updatedAtUtc, context.now),
+    details: [categoryLabel(guide, labels), host, guide.draftProductLinks.length ? `関連体験 ${guide.draftProductLinks.length}` : undefined].filter((item): item is string => Boolean(item)),
+  };
+}

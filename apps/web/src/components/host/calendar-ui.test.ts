@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { addMonths, availabilityLabel, busyIntervalLabelForDay, calendarTimeRange, dateInMonth, intervalForDay, keyboardDate, monthGrid, overlapLayout, todayInTokyo, weekDays, weekLabel, weekStart } from "./calendar-ui";
+import {
+  addMonths, availabilityLabel, busyIntervalLabelForDay, calendarTimeRange, dateInMonth, dayHeading, dayOccurrences, dayTone, intervalForDay, keyboardDate, monthGrid, monthWeeks,
+  movedDate, occurrenceChipDetail, occurrenceDayTime, occurrenceTone, overlapLayout, parseCalendarView, rangeKey, todayInTokyo, toneLabel, viewContains, viewMonthNumber,
+  viewRange, weekDays, weekLabel, weekStart,
+} from "./calendar-ui";
 
 describe("host calendar date model", () => {
   it("keeps month boundaries and Tokyo's day independent from the browser zone", () => {
@@ -57,5 +61,106 @@ describe("host calendar date model", () => {
     expect(availabilityLabel("RESOURCE_GOOGLE_UNAVAILABLE")).toBe("確認待ち");
     expect(availabilityLabel("EXTERNAL_RESERVATION_READ_UNAVAILABLE")).toBe("確認待ち");
     expect(availabilityLabel("RESOURCE_GOOGLE_BUSY")).toBe("予定あり");
+  });
+});
+
+describe("host calendar month view model (#839)", () => {
+  it("takes the view from the URL only when it is one of the three", () => {
+    expect(parseCalendarView("month")).toBe("month");
+    expect(parseCalendarView("week")).toBe("week");
+    expect(parseCalendarView("day")).toBe("day");
+    expect(parseCalendarView("year")).toBeNull();
+    expect(parseCalendarView("")).toBeNull();
+    expect(parseCalendarView(null)).toBeNull();
+    expect(parseCalendarView(undefined)).toBeNull();
+  });
+
+  it("lays a month out in whole Monday-first weeks, five or six of them", () => {
+    const december = monthWeeks("2026-12-15");
+    expect(december).toHaveLength(5);
+    expect(december[0]![0]).toBe("2026-11-30");
+    expect(december.at(-1)![6]).toBe("2027-01-03");
+    expect(monthWeeks("2027-02-10")).toHaveLength(4);
+    expect(monthWeeks("2026-02-10")).toHaveLength(5);
+    expect(monthWeeks("2026-08-10")).toHaveLength(6);
+    expect(monthWeeks("2026-08-10")[0]![0]).toBe("2026-07-27");
+    for (const week of monthWeeks("2027-05-02")) expect(week).toHaveLength(7);
+  });
+
+  it("loads the weeks a month shows, never more than the data API accepts (89 days apart)", () => {
+    const range = viewRange("month", "2026-08-31");
+    expect(range).toEqual({ from: "2026-07-27", to: "2026-09-06" });
+    for (const month of ["2026-01-01", "2026-02-01", "2026-08-01", "2027-05-01", "2028-02-29"]) {
+      const { from, to } = viewRange("month", month);
+      expect((Date.parse(to) - Date.parse(from)) / 86_400_000).toBeLessThan(89);
+      expect((Date.parse(to) - Date.parse(from)) / 86_400_000).toBeLessThanOrEqual(41);
+    }
+    expect(viewRange("week", "2026-12-05")).toEqual({ from: "2026-11-30", to: "2026-12-06" });
+    expect(viewRange("day", "2026-12-05")).toEqual({ from: "2026-11-30", to: "2026-12-06" });
+    expect(rangeKey(viewRange("month", "2026-12-05"))).toBe("2026-11-30:2027-01-03");
+  });
+
+  it("moves a month to the same day number (or the month's last day), a week by 7 and a day by 1", () => {
+    expect(movedDate("month", "2026-01-31", 1)).toBe("2026-02-28");
+    expect(movedDate("month", "2026-03-15", -1)).toBe("2026-02-15");
+    expect(movedDate("month", "2026-12-05", 1)).toBe("2027-01-05");
+    expect(movedDate("week", "2026-12-05", 1)).toBe("2026-12-12");
+    expect(movedDate("day", "2026-12-31", 1)).toBe("2027-01-01");
+  });
+
+  it("names the month of the page and knows when it already shows today", () => {
+    expect(viewMonthNumber("month", "2026-12-05")).toBe(12);
+    expect(viewMonthNumber("week", "2026-11-30")).toBe(12);
+    expect(viewMonthNumber("week", "2026-12-28")).toBe(12);
+    expect(viewMonthNumber("day", "2026-12-01")).toBe(12);
+    expect(viewContains("month", "2026-12-28", "2026-12-01")).toBe(true);
+    expect(viewContains("month", "2027-01-02", "2026-12-01")).toBe(false);
+    expect(viewContains("week", "2026-12-06", "2026-12-01")).toBe(true);
+    expect(viewContains("week", "2026-12-07", "2026-12-01")).toBe(false);
+    expect(viewContains("day", "2026-12-02", "2026-12-01")).toBe(false);
+  });
+
+  const item = (id: string, startUtc: string, endUtc: string, availabilityReason: Parameters<typeof occurrenceTone>[0] = "AVAILABLE", confirmedSeats?: number) => ({ id, startUtc, endUtc, availabilityReason, confirmedSeats, capacity: 8 });
+
+  it("heads the side column with the date and its weekday", () => {
+    expect(dayHeading("2026-12-05")).toBe("12月5日（土）");
+    expect(dayHeading("2027-01-03")).toBe("1月3日（日）");
+  });
+
+  it("lists the occurrences of a day by start, including one that runs past midnight into it", () => {
+    const evening = item("b", "2026-12-05T09:00:00.000Z", "2026-12-05T11:00:00.000Z");
+    const morning = item("a", "2026-12-05T01:00:00.000Z", "2026-12-05T03:00:00.000Z");
+    const overnight = item("n", "2026-12-04T14:00:00.000Z", "2026-12-04T16:30:00.000Z");
+    const other = item("o", "2026-12-06T09:00:00.000Z", "2026-12-06T11:00:00.000Z");
+    expect(dayOccurrences([evening, morning, overnight, other], "2026-12-05").map(({ id }) => id)).toEqual(["n", "a", "b"]);
+    expect(dayOccurrences([evening, morning, overnight, other], "2026-12-07")).toEqual([]);
+    expect(occurrenceDayTime(evening, "2026-12-05")).toBe("18:00");
+    expect(occurrenceDayTime(overnight, "2026-12-04")).toBe("23:00");
+    expect(occurrenceDayTime(overnight, "2026-12-05")).toBe("前日から");
+  });
+
+  it("writes seats only for an open occurrence whose seats the host may see, and a state word for the rest", () => {
+    expect(occurrenceChipDetail(item("a", "", "", "AVAILABLE", 5))).toBe("5 / 8人");
+    expect(occurrenceChipDetail(item("a", "", "", "AVAILABLE"))).toBe("受付中");
+    expect(occurrenceChipDetail(item("a", "", "", "INSUFFICIENT_CAPACITY", 8))).toBe("満席");
+    expect(occurrenceChipDetail(item("a", "", "", "MANUALLY_CLOSED", 2))).toBe("休止");
+    expect(occurrenceChipDetail(item("a", "", "", "GOOGLE_SYNC_UNAVAILABLE"))).toBe("確認待ち");
+  });
+
+  it("marks a day open, closed or in need of a look, and says so in words", () => {
+    expect(occurrenceTone("AVAILABLE")).toBe("open");
+    expect(occurrenceTone("INSUFFICIENT_CAPACITY")).toBe("closed");
+    expect(occurrenceTone("MANUALLY_CLOSED")).toBe("closed");
+    expect(occurrenceTone("GOOGLE_BUSY")).toBe("closed");
+    expect(occurrenceTone("GOOGLE_SYNC_UNAVAILABLE")).toBe("attention");
+    expect(occurrenceTone("EXTERNAL_RESERVATION_UNRESOLVED")).toBe("attention");
+    expect(occurrenceTone("AVAILABLE", true)).toBe("attention");
+    expect(dayTone([])).toBeNull();
+    expect(dayTone([{ availabilityReason: "INSUFFICIENT_CAPACITY" }])).toBe("closed");
+    expect(dayTone([{ availabilityReason: "INSUFFICIENT_CAPACITY" }, { availabilityReason: "AVAILABLE" }])).toBe("open");
+    expect(dayTone([{ availabilityReason: "AVAILABLE" }, { availabilityReason: "AVAILABLE", warned: true }])).toBe("attention");
+    expect(toneLabel("open")).toBe("受付中");
+    expect(toneLabel("closed")).toBe("受付していません");
+    expect(toneLabel("attention")).toBe("要確認あり");
   });
 });

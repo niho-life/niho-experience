@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { HostInfoTip } from "./HostInfoTip";
 
 /* Small inputs of the host editor (体験の編集): fields that put their explanation behind an 「i」, rows, switches, and a plain dialog. */
@@ -143,19 +143,27 @@ export function EditorDialog({ open, onClose, title, children }: { open: boolean
 
 const UNIT_INPUT = "block min-h-10 rounded-[10px] border border-line-strong bg-canvas px-3 py-2 text-right text-body tabular-nums text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20 ";
 
+/** 30000 → 30,000. Only whole numbers of four digits or more; anything else is shown as typed. */
+export function groupDigits(value: string): string {
+  return /^\d{4,}$/.test(value) ? value.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : value;
+}
+
 /** A number with its unit beside it (¥, 人, 歳, %). `to` makes a range: two inputs joined by 〜. */
-export function EditorUnitField({ label, small, info, prefix, suffix, value, onChange, to, inputMode = "numeric", width = "w-[120px]", placeholder, large = false }: {
+export function EditorUnitField({ label, small, info, prefix, suffix, value, onChange, to, inputMode = "numeric", width = "w-[120px]", placeholder, large = false, grouped = false }: {
   label: string; small?: string; info?: string; prefix?: string; suffix?: string; value: string; onChange: (value: string) => void;
   to?: { label: string; value: string; onChange: (value: string) => void }; inputMode?: "numeric" | "decimal"; width?: string; placeholder?: string; large?: boolean;
+  /** An amount: shown with 桁区切り (30,000) except while it is being typed in. */
+  grouped?: boolean;
 }) {
   const id = useId();
+  const [editing, setEditing] = useState(false);
   const half = to ? "w-[72px]" : width;
   return (
     <div className="mt-3.5 first:mt-0">
       <EditorLabel htmlFor={id} label={label} small={small} info={info} />
       <div className="flex items-center gap-2 text-body text-muted">
         {prefix ? <span>{prefix}</span> : null}
-        <input id={id} value={value} inputMode={inputMode} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} className={["text-body", (large ? "min-w-0 flex-1 rounded-xl border border-line-strong px-3 py-2   tabular-nums focus-visible:outline-moss" : `${UNIT_INPUT} ${half}`)].filter(Boolean).join(" ")} />
+        <input id={id} value={grouped && !editing ? groupDigits(value) : value} inputMode={inputMode} placeholder={placeholder} onFocus={grouped ? () => setEditing(true) : undefined} onBlur={grouped ? () => setEditing(false) : undefined} onChange={(event) => onChange(grouped ? event.target.value.replace(/[,，\s]/g, "") : event.target.value)} className={["text-body", (large ? "min-w-0 flex-1 rounded-xl border border-line-strong px-3 py-2   tabular-nums focus-visible:outline-moss" : `${UNIT_INPUT} ${half}`)].filter(Boolean).join(" ")} />
         {to ? <><span>〜</span><input aria-label={to.label} value={to.value} inputMode={inputMode} onChange={(event) => to.onChange(event.target.value)} className={`${UNIT_INPUT} ${half}`} /></> : null}
         {suffix ? <span>{suffix}</span> : null}
       </div>

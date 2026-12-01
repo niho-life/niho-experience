@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import type { WriteProviderChoice, WriteWriterStatus } from "@/lib/write/client-types";
 import { createSlugFallback, slugFromTitle } from "@/lib/write/document";
 import { writeApi } from "@/lib/write/api";
+import { hostActionClass } from "@/components/host/host-ui";
 
 function uuid() {
   return crypto.randomUUID();
@@ -77,7 +78,7 @@ export function NewGuideForm({ providers, writerStatus = "disabled", experience,
       {experience ? <p className="write-help">体験「{experience}」が同じホストの公開中の体験なら関連付けます。見つからなくても記事は作成できます。</p> : null}
       <p className="write-help">作成しても公開はされません。本文や公開設定は次の画面で編集します。</p>
       {error ? <p className="write-error" role="alert">{error}</p> : null}
-      <button className="write-primary write-full-action" type="submit" disabled={busy || !subject}>{busy ? "作成中…" : "下書きを作成"}</button>
+      <button className={hostActionClass("primary", { extra: "w-full disabled:cursor-not-allowed disabled:opacity-55" })} type="submit" disabled={busy || !subject}>{busy ? "作成中…" : "下書きを作成"}</button>
     </form>
   );
 }

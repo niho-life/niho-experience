@@ -24,8 +24,8 @@ function draft(overrides: Partial<ReplyDraftControl> = {}): ReplyDraftControl {
   };
 }
 
-const render = (disabled?: boolean, control = draft()) =>
-  renderToStaticMarkup(createElement(ReplyDraftFields, { draft: control, maxLength: 2000, englishLabel: "公開される英語", submitLabel: "返信を公開する", canSubmit: true, ...(disabled === undefined ? {} : { disabled }) }));
+const render = (disabled?: boolean, control = draft(), airy?: boolean) =>
+  renderToStaticMarkup(createElement(ReplyDraftFields, { draft: control, maxLength: 2000, englishLabel: "公開される英語", submitLabel: "返信を公開する", canSubmit: true, ...(disabled === undefined ? {} : { disabled }), ...(airy === undefined ? {} : { airy }) }));
 
 const textareas = (html: string) => [...html.matchAll(/<textarea\b[^>]*>/g)].map((match) => match[0]);
 const buttons = (html: string) => [...html.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map((match) => match[0]);
@@ -52,5 +52,27 @@ describe("ReplyDraftFields while the reply is being sent (#108)", () => {
     expect(isDisabled(buttons(html).find((button) => button.includes("英語を直す")))).toBe(true);
     // The English shown is text, not a field.
     expect(textareas(html)).toHaveLength(1);
+  });
+});
+
+describe("ReplyDraftFields buttons (#843)", () => {
+  const find = (html: string, text: string) => buttons(html).find((button) => button.includes(text)) ?? "";
+
+  it("keeps the console's buttons by default, as メッセージ uses them", () => {
+    const html = render();
+    expect(find(html, "返信を公開する")).toContain("h-[38px]");
+    expect(find(html, "英語を作り直す")).toContain("h-[30px]");
+  });
+
+  it("gives the airy screens the 48px leaf submit and 44px hairline buttons", () => {
+    const html = render(undefined, draft(), true);
+    expect(find(html, "返信を公開する")).toMatch(/h-12[^"]*bg-leaf|bg-leaf[^"]*h-12/);
+    expect(find(html, "英語を作り直す")).toMatch(/h-11[^"]*border-ink|border-ink[^"]*h-11/);
+    expect(find(html, "英語を作り直す")).not.toContain("bg-leaf");
+  });
+
+  it("makes 英語を直接書く a text link while there is no English yet", () => {
+    const html = render(undefined, draft({ hasEnglish: false, editing: false, english: "" }), true);
+    expect(find(html, "英語を直接書く")).toContain("underline");
   });
 });
