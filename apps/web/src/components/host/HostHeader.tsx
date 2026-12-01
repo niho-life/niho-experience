@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useState, type MouseEvent as ReactMouseEvent } from "react";
 import { BrandWordmark } from "@niho/experience-presentation/v1";
 import { isHostNavActive } from "@/host/nav";
+import { accountLabel } from "@/lib/host/account-display";
 import { selectProvider, type HostConsoleChoice } from "@/lib/host/providers";
 import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_CONTACT_HREF, HOST_HOME_PATH, HOST_LOGOUT_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
 import { HostAddHost } from "./HostAddHost";
@@ -103,7 +104,7 @@ function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, write
   const badges = useHostBadges();
   const { menu, close } = useDetailsMenu();
   const [switching, setSwitching] = useState(false);
-  const accountName = account.displayName || "アカウント";
+  const accountName = accountLabel(account);
   const name = current?.displayName ?? accountName;
   const here = hostHeaderMenuForChoice(current, { writePath, reviewsUnavailable, articleOnly });
   const attention = badges?.menu.attention === true;
@@ -174,7 +175,14 @@ function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, write
         <hr className={MENU_DIVIDER} />
         <div role="group" aria-label="あなた">
           <p className={MENU_GROUP_LABEL}>あなた</p>
-          <Link href={href(HOST_ACCOUNT_PATH)} onClick={close} aria-current={pathname === HOST_ACCOUNT_PATH ? "page" : undefined} className={MENU_ROW}><MenuIcon name="providers" /><span className="flex-1">アカウント</span></Link>
+          <Link href={href(HOST_ACCOUNT_PATH)} onClick={close} aria-current={pathname === HOST_ACCOUNT_PATH ? "page" : undefined} className={MENU_ROW}>
+            {/* A face reads at 32px; the negative margin keeps the label in line with the 22px icons of the rows around it. */}
+            <AccountAvatar account={account} className="-mx-[5px] size-8 text-label" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{accountName}</span>
+              {account.displayName ? <span className="block text-meta text-muted">アカウント</span> : null}
+            </span>
+          </Link>
           <a href={nihoAppUrl} onClick={close} className={MENU_ROW}><MenuIcon name="home" /><span className="flex-1">NIHO アプリ</span></a>
           <a href={HOST_CONTACT_HREF} onClick={close} className={MENU_ROW}><MenuIcon name="messages" /><span className="flex-1">ヘルプ・問い合わせ</span></a>
           <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form>

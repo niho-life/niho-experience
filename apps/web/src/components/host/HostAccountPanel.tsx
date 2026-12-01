@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { config } from "@/lib/config";
 import { HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
-import type { HostSession } from "@/lib/host/session";
+import { accountLabel, type HostAccountDisplay } from "@/lib/host/account-display";
 import { HostLoginLink } from "./HostAppWindow";
 import { hostActionClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
@@ -9,17 +9,17 @@ import { AccountAvatar } from "./ui";
 
 /**
  * The person's NIHO account, shown once (#844): the photo and the name on one row, the two things to do with the account on its right
- * as words ("別のアカウント" #822, "管理"), never a full-width button. A name the account has not got reads "NIHO アカウント".
+ * as words ("別のアカウント" #822, "管理"), never a full-width button. `account` is what `hostAccountDisplay` decided (#859): NIHO's name and
+ * photo, else the person's own profile, else "NIHO アカウント" and a person's glyph.
  * Experience email and binding details stay out of this surface.
  */
-export function AccountPanel({ session, plain = false }: { session: Pick<HostSession, "displayName" | "iconUrl">; plain?: boolean }) {
-  const account = { displayName: session.displayName, iconUrl: session.iconUrl };
+export function AccountPanel({ account, plain = false }: { account: HostAccountDisplay; plain?: boolean }) {
   const accountSwitchEnabled = config.hostAccountsEnabled && config.hostNihoLoginEnabled && config.nihoLoginPromptEnabled;
   return (
     <div className={plain ? "flex flex-wrap items-center gap-x-6 gap-y-2 pb-8" : "mt-8 flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-line pt-8"}>
       <div className="flex min-w-0 flex-1 basis-56 items-center gap-5">
         <AccountAvatar account={account} className="size-16 shrink-0 text-heading" />
-        <p className="text-heading min-w-0 [overflow-wrap:anywhere]">{account.displayName || "NIHO アカウント"}</p>
+        <p className="text-heading min-w-0 [overflow-wrap:anywhere]">{accountLabel(account)}</p>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-x-6">
         {accountSwitchEnabled ? (

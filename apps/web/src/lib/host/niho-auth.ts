@@ -145,6 +145,19 @@ async function postJson(deps: NihoAuthDeps, url: string, body: unknown, init: Re
   }
 }
 
+/**
+ * NIHO's `user.iconImage` of the exchange (#859): an uploaded image, `{ signedUrl, thumb?: { signedUrl } }` (the contract's
+ * `UploadedImage`, a signed URL with an expiry), or a plain URL string. The smaller `thumb` when it has one. Anything else, or a
+ * URL that is not plain HTTPS, is no photo (the screens then show a person's initial). The value is display only.
+ */
+export function exchangeIconUrl(value: unknown): string | null {
+  if (typeof value === "string") return cleanIconUrl(value);
+  if (typeof value !== "object" || value === null) return null;
+  const image = value as { signedUrl?: unknown; thumb?: unknown };
+  const thumb = typeof image.thumb === "object" && image.thumb !== null ? (image.thumb as { signedUrl?: unknown }).signedUrl : undefined;
+  return cleanIconUrl(thumb) ?? cleanIconUrl(image.signedUrl);
+}
+
 export async function exchangeCode(deps: NihoAuthDeps, input: { code: string; codeVerifier: string }): Promise<NihoAuthResult<ExchangeResult>> {
   const result = await postJson(deps, new URL("/api/auth/app-connect/exchange", deps.nihoOrigin).href, { clientId: NIHO_CLIENT_ID, code: input.code, codeVerifier: input.codeVerifier }, { headers: await serviceIdTokenHeader(deps) });
   if (!result.ok) return result;
@@ -164,7 +177,7 @@ export async function exchangeCode(deps: NihoAuthDeps, input: { code: string; co
       connectionId: body.connectionId,
       connectionExpiresAt,
       displayName: cleanDisplayName(user.displayName),
-      iconUrl: cleanIconUrl(user.iconImage),
+      iconUrl: exchangeIconUrl(user.iconImage),
     },
   };
 }

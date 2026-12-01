@@ -103,7 +103,7 @@ test("an account without providers can ask about listing while registration is c
   await signIn(page, "?mock=empty");
   await expect(page).toHaveURL(/\/host\/menu$/);
   await expect(page.getByRole("heading", { name: "メニュー" })).toBeVisible();
-  await expect(page.getByRole("region", { name: "あなた" }).getByRole("link", { name: /^アカウント/ })).toHaveAttribute("href", "/host/account");
+  await expect(page.getByRole("region", { name: "あなた" }).getByRole("link", { name: /アカウント$/ })).toHaveAttribute("href", "/host/account");
   await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "記事", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "ホストとして登録" })).toHaveCount(0);
@@ -209,7 +209,7 @@ test("host pages have no serious accessibility violations and fit the screen", a
     expect(await seriousViolations(page), "menu open").toEqual([]);
     await page.keyboard.press("Escape");
     await expect(summary).toBeFocused();
-    await expect(page.getByRole("link", { name: "アカウント", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /アカウント$/ })).toHaveCount(0);
   }
   await page.goto("/host/auth/error?reason=state");
   expect(await seriousViolations(page), "login error").toEqual([]);
@@ -230,7 +230,7 @@ test.describe("320px narrow phone", () => {
     const chip = await providerMenu(page).boundingBox();
     expect(chip && chip.x >= 0 && chip.x + chip.width <= 320, "provider mark").toBe(true);
     await page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "メニュー" }).click();
-    await page.getByRole("link", { name: /^アカウント/ }).click();
+    await page.getByRole("link", { name: /アカウント$/ }).click();
     await page.getByRole("link", { name: "メニューへ戻る" }).click();
     const logout = await page.getByRole("button", { name: "ログアウト" }).boundingBox();
     expect(logout && logout.x >= 0 && logout.x + logout.width <= 320).toBe(true);

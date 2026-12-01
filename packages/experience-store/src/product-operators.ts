@@ -326,7 +326,7 @@ export class ProductOperatorRepository {
   async acceptForNihoIdentity(
     invitationId: string,
     token: string,
-    identity: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string },
+    identity: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string; readonly profile?: { readonly displayName: string | null; readonly iconUrl: string | null } },
   ): Promise<AcceptedProductOperatorIdentity> {
     uuid(invitationId, "invitationId");
     return withTransaction(this.#pool, async (client) => {

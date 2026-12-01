@@ -11,6 +11,7 @@ import { NOTIFICATION_ADDRESS_TEXT, previewNotificationAddress, type HostNotific
 import { loadNotificationAddress } from "@/host/notification-address-server";
 import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_PUSH_LABEL, NOTIFICATION_TYPES_LABEL } from "@/host/notifications";
 import { config } from "@/lib/config";
+import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { isHostMock } from "@/lib/host/server";
 import { hostSettingsSectionPath } from "@/lib/host/settings-navigation";
@@ -55,7 +56,7 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
     <HostPageBody width="form">
       <PageHead title="アカウント" />
       {providerNotFound ? <div className="mb-6"><HostNotice tone="warn">指定されたホストを開けませんでした。利用できるアカウント情報を表示しています。</HostNotice></div> : null}
-      <AccountPanel plain session={session} />
+      <AccountPanel plain account={await hostAccountDisplay(session)} />
 
       {(addressProviderId && address) || push || provider ? (
         <AccountSection id="account-notification" title="通知の届け先">

@@ -1,5 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
+import { resolveHostAccountDisplay } from "@/lib/host/account-display-server";
 import { hostReturnPathOrNull, withQuery } from "@/lib/host/routes";
 import { readHostSession } from "@/lib/host/server";
 import { loadWriteContext, type WriteContext } from "./server";
@@ -29,9 +30,14 @@ export async function loadWritePageAccess(returnPath: string): Promise<WritePage
   if (loaded.ok) {
     let session: Awaited<ReturnType<typeof readHostSession>> = null;
     try { session = await readHostSession(); } catch { /* current OWNER resolution above remains authoritative */ }
-    const account = session?.kind === "niho"
-      ? { displayName: session.displayName || "NIHO アカウント", iconUrl: session.iconUrl }
-      : { displayName: "NIHO アカウント", iconUrl: null };
+    // The same name and photo as the host console shows (#859): NIHO's at sign-in, else the person's own profile, else the neutral
+    // 「NIHO アカウント」. A writer with no host has no profile to read, so only what the session has.
+    let account: WritePageContext["account"] = { displayName: "", iconUrl: null };
+    if (session) {
+      try {
+        account = await resolveHostAccountDisplay(session, loaded.value.ownerProviders.map((provider) => ({ id: provider.id, actorId: loaded.value.actorId })));
+      } catch { account = { displayName: session.displayName, iconUrl: session.iconUrl }; }
+    }
     return { ok: true, context: { ...loaded.value, account } };
   }
   if (loaded.response.status === 401) redirect(withQuery("/host/auth/write-bridge", { returnTo: safeReturn }));

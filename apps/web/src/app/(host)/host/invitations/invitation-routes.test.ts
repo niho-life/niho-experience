@@ -111,19 +111,36 @@ describe("product operator invitation HTTP boundary", () => {
     const invitation = prepared.cookies.get("__Secure-niho_operator_invitation")?.value;
     const identity = new CookieSealer(["synthetic-invitation-secret-0123456789abcdef"], "product-operator-identity").seal({
       v: 1, i: ID, u: "fresh-niho-identity", a: new Date().toISOString(), x: Date.now() + 10 * 60_000,
+      n: "合成 担当", p: "https://images.example.test/operator.png",
     });
     const cookie = `__Secure-niho_operator_invitation=${invitation}; __Secure-niho_operator_invitation_identity=${identity}`;
     const response = await accept(request(`/host/invitations/${ID}/accept`, {}, cookie), context);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ href: "/host/calendar?providerId=provider-a" });
+    // The name and photo NIHO showed at the sign-in go to the session the acceptance opens (#859).
     expect(mocks.acceptForNihoIdentity).toHaveBeenCalledWith(ID, TOKEN, {
       nihoUserId: "fresh-niho-identity", authenticatedAtUtc: expect.any(String), nowUtc: expect.any(String),
+      profile: { displayName: "合成 担当", iconUrl: "https://images.example.test/operator.png" },
     });
     expect(mocks.accept).not.toHaveBeenCalled();
     expect(mocks.endPreviousSession).toHaveBeenCalledTimes(1);
     expect(mocks.setSignedInCookies).toHaveBeenCalledTimes(1);
     expect(response.headers.get("set-cookie")).toContain("__Host-niho_host_account_session=fresh-host-session-token");
     expect(response.headers.get("set-cookie")).toMatch(/__Secure-niho_operator_invitation_identity=.*Max-Age=0/);
+  });
+
+  it("opens the session without a name or photo for an identity cookie that carries none, or a photo that is not plain HTTPS", async () => {
+    mocks.session = { accessToken: "old-account-access-token", accessTokenExpiresAt: Date.now() + 3600_000 };
+    const prepared = await prepare(request(`/host/invitations/${ID}/prepare`, { token: TOKEN }), context);
+    const invitation = prepared.cookies.get("__Secure-niho_operator_invitation")?.value;
+    const sealer = new CookieSealer(["synthetic-invitation-secret-0123456789abcdef"], "product-operator-identity");
+    for (const extra of [{}, { p: "http://images.example.test/a.png" }]) {
+      mocks.acceptForNihoIdentity.mockClear();
+      const identity = sealer.seal({ v: 1, i: ID, u: "fresh-niho-identity", a: new Date().toISOString(), x: Date.now() + 10 * 60_000, ...extra });
+      const cookie = `__Secure-niho_operator_invitation=${invitation}; __Secure-niho_operator_invitation_identity=${identity}`;
+      expect((await accept(request(`/host/invitations/${ID}/accept`, {}, cookie), context)).status).toBe(200);
+      expect(mocks.acceptForNihoIdentity).toHaveBeenCalledWith(ID, TOKEN, expect.objectContaining({ profile: { displayName: null, iconUrl: null } }));
+    }
   });
 
   it("rejects an expired or wrong-purpose invitation session", async () => {

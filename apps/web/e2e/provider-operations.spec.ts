@@ -338,13 +338,13 @@ test("cohost has operational navigation but no sales, Stripe or member controls"
     await accountMenu.click();
     await expect(page.getByRole("link", { name: "設定", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "書く", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("banner").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", `/host/account?providerId=${PROVIDER}`);
+    await expect(page.getByRole("banner").getByRole("link", { name: /アカウント$/ })).toHaveAttribute("href", `/host/account?providerId=${PROVIDER}`);
     await accountMenu.click();
   } else {
     await page.getByRole("link", { name: "メニューへ戻る" }).click();
     await expect(page).toHaveURL(new RegExp(`/host/menu\\?providerId=${PROVIDER}$`));
     await expect(page.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("href", `/host/settings?providerId=${PROVIDER}`);
-    await expect(page.getByRole("region", { name: "あなた" }).getByRole("link", { name: /^アカウント/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: "あなた" }).getByRole("link", { name: /アカウント$/ })).toBeVisible();
     await expect(page.getByRole("link", { name: "記事", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "売上", exact: true })).toHaveCount(0);
   }

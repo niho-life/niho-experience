@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { ratingStars } from "@/host/reviews";
 import type { StatusLabel } from "@/host/status";
 import { HOST_HEADING } from "./host-ui";
+import { AccountPhoto } from "./AccountPhoto";
 import { HostIcon } from "./HostIcon";
 
 /*
@@ -122,12 +123,20 @@ export function InitialAvatar({ name, className = "size-7 text-meta" }: { name: 
   );
 }
 
-/** The NIHO account's photo when NIHO has one, else its initial. */
+/** A person's glyph in the pale circle: the account that has no name and no photo (never an initial that is not theirs). */
+export function PersonAvatar({ className = "size-7" }: { className?: string }) {
+  return (
+    <span aria-hidden="true" className={`grid shrink-0 place-items-center rounded-full bg-leaf-pale text-moss ${className}`}>
+      <HostIcon name="person" outline className="size-[58%]" />
+    </span>
+  );
+}
+
+/**
+ * The NIHO account's face (#859): its photo when there is one (a photo that cannot be read becomes the next), else the initial of
+ * its name, else a person's glyph. The name is written next to it, or in the control's label.
+ */
 export function AccountAvatar({ account, className = "size-7 text-meta" }: { account: HostAccount; className?: string }) {
-  if (account.iconUrl) {
-    // A remote NIHO profile photo; next/image would need every NIHO image host configured at build time.
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={account.iconUrl} alt="" referrerPolicy="no-referrer" className={`shrink-0 rounded-full object-cover ${className}`} />;
-  }
-  return <InitialAvatar name={account.displayName || "アカウント"} className={className} />;
+  const fallback = account.displayName ? <InitialAvatar name={account.displayName} className={className} /> : <PersonAvatar className={className} />;
+  return account.iconUrl ? <AccountPhoto src={account.iconUrl} className={className} fallback={fallback} /> : fallback;
 }

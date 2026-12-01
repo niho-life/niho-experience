@@ -142,7 +142,7 @@ export interface ExperienceHostSession {
   readonly authenticatedAtUtc: string;
   readonly idleExpiresAtUtc: string;
   readonly absoluteExpiresAtUtc: string;
-  /** NIHO's session-scoped profile name, or the neutral fallback when NIHO supplied none. */
+  /** NIHO's session-scoped profile name, or "" when NIHO supplied none (never a stand-in word: `account-display.ts` decides what a screen shows). */
   readonly displayName: string;
   /** NIHO's session-scoped HTTPS profile photo, if it supplied one. */
   readonly iconUrl: string | null;

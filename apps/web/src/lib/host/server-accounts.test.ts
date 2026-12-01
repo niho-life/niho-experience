@@ -52,9 +52,9 @@ describe("Experience host accounts: session and providers", () => {
     expect(state.readSession).toHaveBeenCalledWith({ sessionToken: TOKEN, nowUtc: expect.stringMatching(/Z$/) });
   });
 
-  it("uses a neutral account name when a session has no NIHO profile and keeps email in its own field", async () => {
+  it("leaves the name empty when a session has no NIHO profile (no stand-in word) and keeps email in its own field", async () => {
     state.readSession.mockResolvedValueOnce({ ...stored, profileName: undefined, profilePictureUrl: undefined });
-    expect(await readHostSession()).toMatchObject({ kind: "experience", email: "synthetic-host@example.test", displayName: "アカウント", iconUrl: null });
+    expect(await readHostSession()).toMatchObject({ kind: "experience", email: "synthetic-host@example.test", displayName: "", iconUrl: null });
   });
 
   it("ignores a NIHO cookie and a malformed account cookie without asking the store", async () => {

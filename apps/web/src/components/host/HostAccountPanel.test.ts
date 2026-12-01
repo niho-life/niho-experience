@@ -13,11 +13,11 @@ vi.mock("@/host/actions", () => ({
 
 describe("account surface", () => {
   it("shows the NIHO profile and management link without login email or linked-account controls", () => {
-    const session = Object.assign(
+    const account = Object.assign(
       { displayName: "Aki Mori", iconUrl: "https://images.example.test/aki.png" },
       { email: "private@example.test" },
-    ) as ComponentProps<typeof AccountPanel>["session"];
-    const html = renderToStaticMarkup(createElement(AccountPanel, { session }));
+    ) as ComponentProps<typeof AccountPanel>["account"];
+    const html = renderToStaticMarkup(createElement(AccountPanel, { account }));
 
     expect(html).toContain("Aki Mori");
     expect(html).toContain('referrerPolicy="no-referrer"');
@@ -25,6 +25,15 @@ describe("account surface", () => {
     expect(html).not.toContain("private@example.test");
     expect(html).not.toContain("結び付け");
     expect(html).not.toContain("ログアウト");
+  });
+
+  it("writes NIHO アカウント and a person's glyph, never アカウント or an initial, when there is no name and no photo (#859)", () => {
+    const html = renderToStaticMarkup(createElement(AccountPanel, { account: { displayName: "", iconUrl: null } }));
+    expect(html).toContain("NIHO アカウント");
+    expect(html).not.toContain(">ア<");
+    expect(html).not.toContain(">?<");
+    expect(html).toContain("<svg");
+    expect(html).not.toContain("<img");
   });
 
   it("shows the pending notification address on the row and keeps cancel controls in the sheet", () => {

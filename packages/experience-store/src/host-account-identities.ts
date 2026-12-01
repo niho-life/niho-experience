@@ -73,6 +73,9 @@ export type UnlinkNihoIdentityResult =
   /** Nothing else would let the host in (recorded). */
   | { readonly kind: "last-sign-in-method" };
 
+/** The name and photo NIHO showed for this sign-in: kept on the session row only, for display (docs/host-accounts.md). */
+export type SessionProfile = { readonly displayName: string | null; readonly iconUrl: string | null };
+
 export type NihoSessionResult =
   | Extract<HostLoginResult, { readonly kind: "ok" }>
   /** No active binding for this NIHO account: nobody registered it as a host. */
@@ -252,7 +255,7 @@ export async function linkNihoIdentityIn(
  */
 export async function startProductOperatorSessionForNihoIdentityIn(
   client: PoolClient,
-  input: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string },
+  input: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string; readonly profile?: SessionProfile },
 ): Promise<NihoSessionResult> {
   const subject = subjectOf(input?.nihoUserId);
   const at = nowOf(input.nowUtc);
@@ -297,6 +300,7 @@ export async function startProductOperatorSessionForNihoIdentityIn(
       sessionVersion: Number(row.session_version),
       createdAtUtc: at,
       authenticatedAtUtc: input.authenticatedAtUtc,
+      ...(input.profile ? { profile: input.profile } : {}),
     });
   }
 
@@ -320,6 +324,7 @@ export async function startProductOperatorSessionForNihoIdentityIn(
     sessionVersion: 1,
     createdAtUtc: at,
     authenticatedAtUtc: input.authenticatedAtUtc,
+    ...(input.profile ? { profile: input.profile } : {}),
   });
 }
 
@@ -464,7 +469,7 @@ export class HostAccountIdentities {
    * sign-in. The session is as any other: the account's current `session_version`, 14 idle days, 30 at most, signed out
    * and ended the same way. `not-linked` for a NIHO account nobody registered, `account-suspended` for a suspended one.
    */
-  async startSessionForNihoIdentity(input: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string; readonly profile?: { readonly displayName: string | null; readonly iconUrl: string | null } }): Promise<NihoSessionResult> {
+  async startSessionForNihoIdentity(input: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string; readonly profile?: SessionProfile }): Promise<NihoSessionResult> {
     const subject = subjectOf(input?.nihoUserId);
     const at = nowOf(input.nowUtc);
     if (typeof input.authenticatedAtUtc !== "string") throw new StoreValidationError("authenticatedAtUtc must be a canonical UTC instant.");
@@ -506,7 +511,7 @@ export class HostAccountIdentities {
    * passed the current writer-authority check. Provisioning the email-less hst_ actor, its immutable NIHO binding and the
    * first session is one idempotent transaction. A pre-existing host/writer binding is preserved and reused.
    */
-  async startWriterSessionForNihoIdentity(input: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string }): Promise<NihoSessionResult> {
+  async startWriterSessionForNihoIdentity(input: { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string; readonly profile?: SessionProfile }): Promise<NihoSessionResult> {
     const subject = subjectOf(input?.nihoUserId);
     const at = nowOf(input.nowUtc);
     if (typeof input.authenticatedAtUtc !== "string") throw new StoreValidationError("authenticatedAtUtc must be a canonical UTC instant.");
@@ -552,6 +557,7 @@ export class HostAccountIdentities {
           sessionVersion: Number(binding.session_version),
           createdAtUtc: at,
           authenticatedAtUtc: input.authenticatedAtUtc,
+          ...(input.profile ? { profile: input.profile } : {}),
         });
       }
       const hostAccountId = `hst_${randomBytes(16).toString("hex")}`;
@@ -581,6 +587,7 @@ export class HostAccountIdentities {
         sessionVersion: 1,
         createdAtUtc: at,
         authenticatedAtUtc: input.authenticatedAtUtc,
+        ...(input.profile ? { profile: input.profile } : {}),
       });
     });
   }
@@ -594,7 +601,7 @@ export class HostAccountIdentities {
    * and the locks are those of startWriterSessionForNihoIdentity: the NIHO account, then the new host account's bindings,
    * then its owner lock. Names (with the reserved words), terms version and address are checked first (StoreValidationError).
    */
-  async registerHostSelf(input: SelfRegistrationInput & { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string; readonly profile?: { readonly displayName: string | null; readonly iconUrl: string | null } }): Promise<RegisterHostSelfResult> {
+  async registerHostSelf(input: SelfRegistrationInput & { readonly nihoUserId: string; readonly authenticatedAtUtc: string; readonly nowUtc: string; readonly profile?: SessionProfile }): Promise<RegisterHostSelfResult> {
     const subject = subjectOf(input?.nihoUserId);
     const at = nowOf(input.nowUtc);
     if (typeof input.authenticatedAtUtc !== "string") throw new StoreValidationError("authenticatedAtUtc must be a canonical UTC instant.");

@@ -167,7 +167,8 @@ test("the menu is a header on PC and five bottom tabs on phones", async ({ page 
     await expect(banner.getByRole("link", { name: "ヘルプ・問い合わせ", exact: true })).toHaveAttribute("href", /mailto:info@niho\.life\?subject=/);
     await expect(banner.getByRole("link", { name: "Travel", exact: true })).toHaveCount(0);
     await expect(banner.getByRole("link", { name: "書く", exact: true })).toHaveCount(0);
-    await expect(banner.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account");
+    // The row is the person's face and name over the word アカウント (#859): the link's name ends with it.
+    await expect(banner.getByRole("link", { name: /アカウント$/ })).toHaveAttribute("href", "/host/account");
     await expect(banner.getByRole("button", { name: "ログアウト" })).toBeVisible();
     // Keyboard: Escape closes the menu and returns to its button.
     await page.keyboard.press("Escape");
@@ -190,7 +191,7 @@ test("the menu is a header on PC and five bottom tabs on phones", async ({ page 
     await expect(nav.getByRole("link", { name: "売上" })).toHaveCount(0);
     await nav.getByRole("link", { name: "メニュー" }).click();
     const personal = page.getByRole("region", { name: "あなた" });
-    await expect(personal.getByRole("link")).toHaveText([/アカウント.*サンプル ホスト/, "体験サイトを見る", "NIHO アプリ", "ヘルプ・問い合わせ"]);
+    await expect(personal.getByRole("link")).toHaveText([/サンプル ホスト.*アカウント/, "体験サイトを見る", "NIHO アプリ", "ヘルプ・問い合わせ"]);
     await expect(personal.getByRole("link", { name: "体験サイトを見る" })).toHaveAttribute("href", "/experiences");
     await expect(personal.getByRole("link", { name: "NIHO アプリ" })).toHaveAttribute("href", "https://niho.life");
     await expect(personal.getByRole("link", { name: "ヘルプ・問い合わせ" })).toHaveAttribute("href", /mailto:info@niho\.life\?subject=/);
@@ -475,6 +476,6 @@ test.describe("320px narrow phone", () => {
     await signIn(page, "?mock=empty");
     await expect(page).toHaveURL(/\/host\/menu$/);
     await expect(menu(page)).toHaveCount(0);
-    await inside(page.getByRole("region", { name: "あなた" }).getByRole("link", { name: /^アカウント/ }), "menu: アカウント");
+    await inside(page.getByRole("region", { name: "あなた" }).getByRole("link", { name: /アカウント$/ }), "menu: アカウント");
   });
 });

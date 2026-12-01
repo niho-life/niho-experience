@@ -38,6 +38,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         nihoUserId: pending.nihoUserId,
         authenticatedAtUtc: pending.authenticatedAtUtc,
         nowUtc: new Date().toISOString(),
+        profile: { displayName: pending.displayName, iconUrl: pending.iconUrl },
       });
       const now = Date.now();
       await endPreviousSession(request, accounts, accepted.session, now);
