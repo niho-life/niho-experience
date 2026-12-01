@@ -24,22 +24,49 @@ export const VISIBLE_PUBLICATION_COLUMNS = `
       AND audit.draft_version=p.draft_version AND audit.actor_id=p.published_by_admin_actor_id
   ) AS admin_proxy_review`;
 
+/**
+ * The conditions under which a product's current publication is a public page: not self-stopped, not suspended by operations, no
+ * restart required of the owner, not archived, and all its media ready. One definition for the page readers (the CTE below) and
+ * for whoever asks the same question of one product (`productPageFlagsSql`), so "the page is gone" never means two things (#885).
+ */
+export function visiblePageConditions(alias: { readonly state: string; readonly product: string; readonly publication: string }): string {
+  return `${alias.state}.self_stopped_at IS NULL
+       AND ${alias.state}.operations_suspended_at IS NULL
+       AND ${alias.state}.owner_resume_required=false
+       AND ${alias.product}.status<>'ARCHIVED'
+       AND NOT EXISTS (
+         SELECT 1 FROM experience_product_publication_media media
+         JOIN experience_product_media_assets asset ON asset.id=media.asset_id
+          WHERE media.publication_id=${alias.publication}.id AND asset.state<>'READY'
+       )`;
+}
+
 export const VISIBLE_PUBLICATIONS_CTE = `
   visible_publications AS (
     SELECT ${VISIBLE_PUBLICATION_COLUMNS}
       FROM experience_product_publication_states s
       JOIN experience_product_publications p ON p.id=s.current_publication_id
       JOIN experience_products product ON product.provider_id=s.provider_id AND product.id=s.product_id
-     WHERE s.self_stopped_at IS NULL
-       AND s.operations_suspended_at IS NULL
-       AND s.owner_resume_required=false
-       AND product.status<>'ARCHIVED'
-       AND NOT EXISTS (
-         SELECT 1 FROM experience_product_publication_media media
-         JOIN experience_product_media_assets asset ON asset.id=media.asset_id
-          WHERE media.publication_id=p.id AND asset.state<>'READY'
-       )
+     WHERE ${visiblePageConditions({ state: "s", product: "product", publication: "p" })}
   )`;
+
+/**
+ * Two booleans for one product, from the same conditions as the page readers: `page_visible` (its public page opens) and
+ * `booking_open` (it also takes bookings, as `booking_available` says). A booking's page and emails use them to link to a page
+ * that is there, and to offer other dates only where they can be booked. `providerId` and `productId` are SQL expressions
+ * (column references), never user input.
+ */
+export function productPageFlagsSql(providerId: string, productId: string): string {
+  const visible = (extra: string) => `EXISTS (
+         SELECT 1 FROM experience_product_publication_states page_state
+           JOIN experience_product_publications page_publication ON page_publication.id=page_state.current_publication_id
+           JOIN experience_products page_product ON page_product.provider_id=page_state.provider_id AND page_product.id=page_state.product_id
+          WHERE page_state.provider_id=${providerId} AND page_state.product_id=${productId}
+            AND ${visiblePageConditions({ state: "page_state", product: "page_product", publication: "page_publication" })}${extra}
+       )`;
+  return `${visible("")} AS page_visible,
+              ${visible("\n            AND page_state.booking_publication_id=page_publication.id AND page_product.status='PUBLISHED'")} AS booking_open`;
+}
 
 /**
  * Current, historical and draft slugs of a native Experience provider remain reserved (so a same-slug legacy NIHO page

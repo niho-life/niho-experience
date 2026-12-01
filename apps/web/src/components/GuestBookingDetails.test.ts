@@ -140,3 +140,17 @@ describe("a payment whose place is being checked (#885)", () => {
     expect(ja).toContain("ご予約はまだ確定していません");
   });
 });
+
+describe("a payment under review for an independent sale (#885)", () => {
+  it("promises no refund NIHO cannot make: only that nobody should pay again and the result comes by email", () => {
+    const independent = render(view({ status: "PAYMENT_REVIEW", freeCancellationOpen: false, bookingContact: "INDEPENDENT", sellerDisplayName: "Synthetic Owner Seller" } as never));
+    expect(independent).toContain("Your payment is received. We're checking whether there is still a place for you. Please don't pay again. We'll email you the result.");
+    expect(independent).not.toMatch(/refund/i);
+    expect(independent).toContain("We'll email you the result.");
+    const ja = render(view({ status: "PAYMENT_REVIEW", freeCancellationOpen: false, guestLanguage: "JA", bookingContact: "INDEPENDENT", sellerDisplayName: "合成の販売者" } as never));
+    expect(ja).toContain("お支払いは受け取っています。お席をご用意できるか確認しています。もう一度お支払いにならないでください。結果はメールでお知らせします。");
+    expect(ja).not.toContain("返金");
+    // A booking NIHO sells keeps its words, with the full refund.
+    expect(render(view({ status: "PAYMENT_REVIEW", freeCancellationOpen: false, bookingContact: "NIHO_SUPPORT", sellerDisplayName: "Synthetic Seller" } as never))).toContain("we'll refund the full amount");
+  });
+});

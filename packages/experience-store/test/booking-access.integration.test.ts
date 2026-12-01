@@ -142,7 +142,7 @@ describe("PostgreSQL guest booking access (#285 slice 6)", { skip: databaseUrl =
       const view = await access.readBookingSession(opened.sessionId, booking.publicBookingId);
       const snapshot = booking.booking.occurrenceSnapshot;
       assert.deepEqual(view, {
-        publicBookingId: booking.publicBookingId, status: "CONFIRMED", experienceTitle: "Synthetic walk", experienceSlug: "sample-walk", experienceListed: true,
+        publicBookingId: booking.publicBookingId, status: "CONFIRMED", experienceTitle: "Synthetic walk", experienceSlug: "sample-walk", experienceListed: true, experienceAcceptsBookings: true,
         localDate: day(2), localStartTime: "10:00", timeZone: "Asia/Tokyo", startUtc: snapshot.startUtc, endUtc: snapshot.endUtc,
         adultCount: 2, childCount: 1, totalAmount: 7500, currency: "JPY", cancellationPolicy: "FREE_UNTIL_48H", cancellationRefundBasisPoints: 10_000,
         freeCancellationUntilUtc: new Date(Date.parse(snapshot.startUtc) - 48 * 3_600_000).toISOString(),
@@ -295,7 +295,8 @@ describe("PostgreSQL guest booking access (#285 slice 6)", { skip: databaseUrl =
       }
       // Upcoming first, nearest first; then the one that just ended.
       const rawOrder = (await pool.query("SELECT aggregate_id FROM outbox_messages WHERE topic=$1 ORDER BY id", [BOOKING_LINK_TOPIC])).rows.map((row) => row.aggregate_id);
-      assert.deepEqual(rawOrder, [first.publicBookingId, second.publicBookingId, cancelled.publicBookingId, recent.publicBookingId]);
+      // Live bookings first (upcoming nearest first, then the one that just ended); a cancelled one after them (#885).
+      assert.deepEqual(rawOrder, [first.publicBookingId, second.publicBookingId, recent.publicBookingId, cancelled.publicBookingId]);
       assert.equal(await access.requestBookingLink({ email: "nobody@example.com" }), undefined);
       assert.equal((await linkRows(pool)).length, 4);
 
@@ -316,6 +317,66 @@ describe("PostgreSQL guest booking access (#285 slice 6)", { skip: databaseUrl =
       }
       // Nothing about the address is kept for a request that matched nothing.
       assert.doesNotMatch(JSON.stringify((await pool.query("SELECT * FROM outbox_messages")).rows), /nobody/);
+    });
+  });
+
+  it("counts live bookings first against the limit of 10, and a cancelled one only in the places left (#885)", async () => {
+    await withSchema(async (context) => {
+      const { pool, access } = context;
+      const live: string[] = [];
+      for (let offset = 8; offset < 18; offset += 1) live.push((await confirmed(context, { occurrenceDate: day(offset) })).publicBookingId);
+      const cancelled = await confirmed(context, { occurrenceDate: day(2) });
+      await cancel(pool, cancelled.publicBookingId);
+      await access.requestBookingLink({ email: "guest@example.com" });
+      const queued = (await linkRows(pool)).map((row) => row.aggregate_id);
+      assert.equal(queued.length, 10);
+      assert.deepEqual([...queued].sort(), [...live].sort(), "the ten live bookings, not the cancelled one nearer in time");
+      // With a place left, it gets one.
+      await pool.query("DELETE FROM outbox_messages WHERE topic=$1", [BOOKING_LINK_TOPIC]);
+      await cancel(pool, live[9]!);
+      await access.requestBookingLink({ email: "guest@example.com" });
+      const second = (await linkRows(pool)).map((row) => row.aggregate_id);
+      // Nine live and two cancelled: the nine, and the one place left goes to the nearer cancelled booking.
+      assert.equal(second.length, 10);
+      assert.ok(second.includes(cancelled.publicBookingId));
+      assert.ok(!second.includes(live[9]!));
+    });
+  });
+
+  it("says whether the experience's page opens and takes bookings from the page readers' own conditions, made in the database (#885)", async () => {
+    await withSchema(async (context) => {
+      const { pool, access } = context;
+      const booking = await confirmed(context);
+      const grant = await access.issueBookingAccessGrant(booking.publicBookingId);
+      const opened = await access.openBookingSession(grant!.token);
+      assert.ok(opened);
+      const read = async () => {
+        const view = await access.readBookingSession(opened!.sessionId, booking.publicBookingId);
+        return [view?.experienceListed, view?.experienceAcceptsBookings];
+      };
+      const state = (await pool.query("SELECT current_publication_id::text AS current, booking_publication_id::text AS booking FROM experience_product_publication_states WHERE provider_id='provider-a' AND product_id='walk'")).rows[0]!;
+      const restore = () => pool.query(
+        `UPDATE experience_product_publication_states SET self_stopped_at=NULL, operations_suspended_at=NULL, owner_resume_required=false, booking_publication_id=$1::bigint
+          WHERE provider_id='provider-a' AND product_id='walk'`, [state.booking],
+      );
+      assert.deepEqual(await read(), [true, true]);
+
+      // Bookings stopped only: the page still opens (the link stays), but nothing can be booked.
+      await pool.query("UPDATE experience_product_publication_states SET booking_publication_id=NULL WHERE provider_id='provider-a' AND product_id='walk'");
+      assert.deepEqual(await read(), [true, false]);
+      await restore();
+
+      // The host stopped the page, operations suspended it, or the owner must resume it: the page is gone.
+      for (const stop of ["self_stopped_at=clock_timestamp()", "operations_suspended_at=clock_timestamp()", "owner_resume_required=true"]) {
+        await pool.query(`UPDATE experience_product_publication_states SET ${stop}, booking_publication_id=NULL WHERE provider_id='provider-a' AND product_id='walk'`);
+        assert.deepEqual(await read(), [false, false], stop);
+        await restore();
+        assert.deepEqual(await read(), [true, true], `restored after ${stop}`);
+      }
+
+      // Archived: gone as well.
+      await pool.query("UPDATE experience_products SET status='ARCHIVED' WHERE provider_id='provider-a' AND id='walk'");
+      assert.deepEqual(await read(), [false, false]);
     });
   });
 

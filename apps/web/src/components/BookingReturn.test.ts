@@ -20,3 +20,15 @@ describe("the page after payment (#885)", () => {
     expect(ja).not.toContain('href="/ja/help"');
   });
 });
+
+describe("a free booking promises no day-before email (#885)", () => {
+  it("says the host sends the meeting details, in both languages, and the paid page keeps the 24-hour promise", () => {
+    const free = render({ type: "instant", showReview: false, freeBooking: true });
+    expect(free).toContain("Your host will send you the meeting details before the day.");
+    expect(free).not.toContain("24 hours before the start");
+    const ja = render({ type: "instant", showReview: false, freeBooking: true, locale: "ja" });
+    expect(ja).toContain("集合場所のご案内は、ホストから開催前にお届けします。");
+    expect(ja).not.toContain("開始の24時間前");
+    expect(render({ type: "instant", showReview: false })).toContain("We also email them 24 hours before the start");
+  });
+});

@@ -224,7 +224,7 @@ export function bookingConfirmationEmail(
           href: bookingPageLink(options.siteUrl, grant),
         } as const]
       : []),
-    { kind: "p", text: grant
+    { kind: "p", text: grant && email.totalAmount !== 0
       ? `Meeting details appear on your booking page once they are ready, and we email them 24 hours before the start (right away for a booking made closer than that). If they haven't reached you by the day before, ask ${contact} from your booking page.`
       : `${contact} will share the meeting details with you before the day.` },
     ...(email.experienceListed === false
@@ -400,7 +400,10 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
     // #885: the payment reached us after the place was released. Money received, place being checked, a full refund if none can be given, nothing to pay again.
     return mail(`We received your payment: ${experience}, ${when}`, [
       greeting,
-      { kind: "p", text: `We've received your payment of ${money(email.totalAmount, email.currency)}. Your place isn't confirmed yet: we're checking whether there is still a place for you, and NIHO support will email you. If we can't give you a place, we'll refund the full amount. You don't need to pay again.` },
+      // An independent sale is the host's own: NIHO has no means in the app to refund it, so nothing of a refund is promised (#885).
+      { kind: "p", text: identity?.bookingContact === "PROVIDER"
+        ? `We've received your payment of ${money(email.totalAmount, email.currency)}. We're checking whether there is still a place for you. Please don't pay again. We'll email you the result.`
+        : `We've received your payment of ${money(email.totalAmount, email.currency)}. Your place isn't confirmed yet: we're checking whether there is still a place for you, and NIHO support will email you. If we can't give you a place, we'll refund the full amount. You don't need to pay again.` },
       facts,
       ...page,
       contact,

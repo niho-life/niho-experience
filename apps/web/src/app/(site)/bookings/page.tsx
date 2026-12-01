@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { redirect } from "next/navigation";
+import { BOOKING_LOOKUP_SECTION_ID } from "@niho/experience-presentation/v1";
 import { FindBookingForm } from "@/components/FindBookingForm";
 import { bookingPagesEnabled } from "@/lib/experience/booking-access-http";
 
@@ -20,8 +21,10 @@ const localeOf = async ({ searchParams }: LangQuery = {}) => ((await searchParam
  * The guest gets a new link to each booking by email; the page says the same whatever the address.
  */
 export default async function FindBookingPage(props: LangQuery = {}) {
-  if (!bookingPagesEnabled()) notFound();
   const locale = await localeOf(props);
+  // Where the booking pages are off, the entrance everywhere ("予約の確認・変更", the link after payment) is still this address: the help page, which
+  // explains how to find a booking, opens instead of a 404 (#885).
+  if (!bookingPagesEnabled()) redirect(`${locale === "ja" ? "/ja" : ""}/help#${BOOKING_LOOKUP_SECTION_ID}`);
   const ja = locale === "ja";
   return (
     <div className="container-page max-w-2xl py-12" lang={ja ? "ja" : undefined}>

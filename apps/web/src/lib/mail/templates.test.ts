@@ -374,3 +374,31 @@ describe("the payment-under-review notice (#885)", () => {
     expect(`${mail.subject}\n${mail.text}`).not.toMatch(/\b(Hi|We've received|refund the full amount)\b/);
   });
 });
+
+describe("the payment-under-review notice and an independent sale; free bookings and the day-before email (#885)", () => {
+  const facts = { publicBookingId: confirmation.publicBookingId, guestEmail: "guest@example.com", guestName: "Sample Guest", guestLanguage: "EN" as const, experienceTitle: "Synthetic tea ceremony", experienceSlug: "sample-tea", localDate: "2026-11-14", localStartTime: "10:00", timeZone: "Asia/Tokyo", hostDisplayName: "Sample Host" };
+  const independent = { sellerDisplayName: "Synthetic Owner Seller", providerDisplayName: "Synthetic Actual Host", bookingContact: "PROVIDER" as const };
+
+  it("promises no refund for an independent sale, in both languages, and keeps it for NIHO's", () => {
+    const notice = { ...facts, kind: "PAYMENT_REVIEW" as const, totalAmount: 10_000, currency: "JPY", bookingIdentity: independent };
+    const en = bookingNoticeEmail(notice, { siteUrl: SITE });
+    expect(en.text).toContain("We've received your payment of ¥10,000. We're checking whether there is still a place for you. Please don't pay again. We'll email you the result.");
+    expect(en.text).not.toMatch(/refund/i);
+    const ja = bookingNoticeEmail({ ...notice, guestLanguage: "JA", guestName: "合成 花子" }, { siteUrl: SITE });
+    expect(ja.text).toContain("お席をご用意できるか確認しています。もう一度お支払いにならないでください。結果はメールでお知らせします。");
+    expect(ja.text).not.toContain("全額をお返し");
+    expect(bookingNoticeEmail({ ...notice, bookingIdentity: { ...independent, bookingContact: "NIHO_SUPPORT" as const } }, { siteUrl: SITE }).text).toContain("we'll refund the full amount");
+  });
+
+  it("does not promise a day-before email in the confirmation of a free booking: no meeting-details snapshot is made for it", () => {
+    const free = { ...confirmation, totalAmount: 0 };
+    const en = bookingConfirmationEmail(free, { siteUrl: SITE, now: NOW, bookingPageGrant: TOKEN });
+    expect(en.text).not.toContain("24 hours before");
+    expect(en.text).toContain("will share the meeting details with you before the day.");
+    const paid = bookingConfirmationEmail(confirmation, { siteUrl: SITE, now: NOW, bookingPageGrant: TOKEN });
+    expect(paid.text).toContain("we email them 24 hours before the start");
+    const ja = bookingConfirmationEmail({ ...free, guestLanguage: "JA", guestName: "合成 花子", experienceTitle: "合成の茶道体験" }, { siteUrl: SITE, now: NOW, bookingPageGrant: TOKEN });
+    expect(ja.text).not.toContain("24時間前");
+    expect(ja.text).toContain("から、開催前に集合場所などのご案内をお送りします。");
+  });
+});

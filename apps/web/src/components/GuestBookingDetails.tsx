@@ -18,6 +18,17 @@ const STATUS = {
   CANCELLED: { label: "Cancelled", ja: "キャンセル済み", tone: "muted" },
 } as const;
 
+/**
+ * What a payment whose place is being checked says (#885). NIHO can refund the bookings it sells; an independent sale is the host's own, and
+ * NIHO has no means in the app to refund it, so it promises no refund, only that nobody should pay again and that the result comes by email.
+ */
+export function reviewWords(ja: boolean, independent: boolean): string {
+  if (independent) return ja ? "お支払いは受け取っています。お席をご用意できるか確認しています。もう一度お支払いにならないでください。結果はメールでお知らせします。" : "Your payment is received. We're checking whether there is still a place for you. Please don't pay again. We'll email you the result.";
+  return ja
+    ? "お支払いは受け取っています。席が確保できているかを確認しています。NIHO事務局からメールでご連絡します。席が取れなかった場合は、全額をお返しします。もう一度お支払いいただく必要はありません。"
+    : "Your payment is received. We're checking whether there is still a place for you, and NIHO support will email you. If we can't give you a place, we'll refund the full amount. You don't need to pay again.";
+}
+
 /** Whether the booking's day is today where the experience is (the quick replies of the day do not depend on a meeting guide being on file, #885). */
 function isBookingDay(now: Date, timeZone: string, localDate: string): boolean {
   try {
@@ -60,7 +71,7 @@ function CancelSection({ booking, locale, requestsToHost }: { booking: GuestBook
       ? booking.refunds.map((refund, index) => <p key={index} className={p}>{refundLine(refund, booking.timeZone, locale)}</p>)
       : <p className={p}>{booking.totalAmount === 0 ? (ja ? "お支払いはありませんでしたので、返金はありません。" : "No payment was required, so no refund was needed.") : (ja ? "このご予約の返金はありません。" : "No refund was made for this booking.")}</p>;
   } else if (booking.status === "PAYMENT_REVIEW") {
-    body = <p className={p}>{ja ? "席の確認が終わるまで、ここからはキャンセルできません。NIHO事務局からのメールをお待ちください。" : "While we check, this booking can't be cancelled here. NIHO support will email you."}</p>;
+    body = <p className={p}>{ja ? `席の確認が終わるまで、ここからはキャンセルできません。${booking.bookingContact === "INDEPENDENT" ? "結果はメールでお知らせします。" : "NIHO事務局からのメールをお待ちください。"}` : `While we check, this booking can't be cancelled here. ${booking.bookingContact === "INDEPENDENT" ? "We'll email you the result." : "NIHO support will email you."}`}</p>;
   } else if (booking.experienceEnded) {
     body = <p className={p}>{ja ? "この体験は終了しました。ご不明な点は、確認メールに返信してください。NIHO事務局が日本語でご案内します。" : "This experience has ended. For questions about it, reply to your confirmation email and NIHO support will help."}</p>;
   } else if (booking.totalAmount === 0) {
@@ -197,7 +208,7 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
       {booking.status === "PAYMENT_REVIEW" ? (
         <div className="mt-5">
           <Notice tone="warn" title={ja ? "ご予約はまだ確定していません" : "Your place isn't confirmed yet"}>
-            {ja ? "お支払いは受け取っています。席が確保できているかを確認しています。NIHO事務局からメールでご連絡します。席が取れなかった場合は、全額をお返しします。もう一度お支払いいただく必要はありません。" : "Your payment is received. We're checking whether there is still a place for you, and NIHO support will email you. If we can't give you a place, we'll refund the full amount. You don't need to pay again."}
+            {reviewWords(ja, booking.bookingContact === "INDEPENDENT")}
           </Notice>
         </div>
       ) : null}
