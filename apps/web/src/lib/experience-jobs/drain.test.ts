@@ -568,7 +568,7 @@ describe("runExperienceJobs › private meeting guide email (#376)", () => {
     collectionOverview: "Blue flag by the synthetic station", address: "1-2-3 Sample, Kamakura",
     accessInstructions: "Walk east.", entranceInstructions: "Use the garden gate.",
     mapUrl: "https://maps.example.test/synthetic", photoAssetId: "00000000-0000-4000-8000-000000000401",
-    itemsToBring: ["Water bottle"], weatherPlan: "Move indoors in heavy rain.",
+    itemsToBring: ["Water bottle"], weatherPlan: "Move indoors in heavy rain.", inHostLanguage: false, addressJa: null,
   };
   const row: ClaimedBookingMeetingGuide = { id: "701", deliveryRef: deliveryRefFor(701), attempts: 1, email };
 

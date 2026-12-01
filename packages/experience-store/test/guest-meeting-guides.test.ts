@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { StoreValidationError } from "../src/errors.ts";
-import { validateGuestMeetingGuide } from "../src/guest-meeting-guides.ts";
+import { meetingGuideForLanguage, validateGuestMeetingGuide } from "../src/guest-meeting-guides.ts";
 
 const guide = {
   collectionOverview: "Blue flag",
@@ -35,3 +35,75 @@ describe("guest booking guide validation", () => {
     assert.throws(() => validateGuestMeetingGuide({ ...guide, accessInstructions: "Walk\tleft" }), StoreValidationError);
   });
 });
+
+const english = {
+  collectionOverview: "Blue flag at the station", address: "1-2-3 Kamakura (east exit)", accessInstructions: "Walk east.",
+  entranceInstructions: "Use the garden gate.", itemsToBring: ["Water bottle"], weatherPlan: "Move indoors.",
+};
+const japanese = { ...guide, collectionOverview: "青い旗の前", address: "鎌倉市1-2-3", accessInstructions: "東へ歩きます。", entranceInstructions: "庭の門から。", itemsToBring: ["水筒"], weatherPlan: "雨なら屋内。" };
+
+describe("the guide in two languages (#887)", () => {
+  it("reads a guide saved before the English set existed exactly as it was, without an `en` key", () => {
+    const old = validateGuestMeetingGuide(guide);
+    assert.deepEqual(old, guide);
+    assert.equal(Object.hasOwn(old, "en"), false);
+    assert.equal(Object.hasOwn(validateGuestMeetingGuide({ ...guide, en: null }), "en"), false);
+  });
+
+  it("keeps an English set when there is one, normalised the same way, and refuses a shape it does not know", () => {
+    const saved = validateGuestMeetingGuide({ ...guide, en: { ...english, address: "1-2-3 Kamakura\r\n(east exit)" } });
+    assert.deepEqual(saved.en, { ...english, address: "1-2-3 Kamakura\n(east exit)" });
+    // The address and the rest may be empty in the English set; the overview is what says it is written.
+    assert.equal(validateGuestMeetingGuide({ ...guide, en: { ...english, address: "", accessInstructions: "", entranceInstructions: "", weatherPlan: "", itemsToBring: [] } }).en?.address, "");
+    assert.throws(() => validateGuestMeetingGuide({ ...guide, en: { ...english, collectionOverview: "  " } }), StoreValidationError);
+    assert.throws(() => validateGuestMeetingGuide({ ...guide, en: { ...english, mapUrl: "https://x.example" } }), StoreValidationError);
+    assert.throws(() => validateGuestMeetingGuide({ ...guide, en: { collectionOverview: "x" } }), StoreValidationError);
+    assert.throws(() => validateGuestMeetingGuide({ ...guide, en: { ...english, accessInstructions: "Walk\tleft" } }), StoreValidationError);
+    assert.throws(() => validateGuestMeetingGuide({ ...guide, en: { ...english, itemsToBring: Array.from({ length: 21 }, () => "x") } }), StoreValidationError);
+    assert.throws(() => validateGuestMeetingGuide({ ...guide, other: 1 }), StoreValidationError);
+  });
+
+  it("gives a Japanese guest the host's own set, and nothing more", () => {
+    const both = validateGuestMeetingGuide({ ...japanese, en: english });
+    const chosen = meetingGuideForLanguage(both, "JA");
+    assert.equal(chosen.text.collectionOverview, "青い旗の前");
+    assert.equal(chosen.inHostLanguage, false);
+    assert.equal(chosen.addressJa, null);
+  });
+
+  it("gives an English guest the English set with the Japanese address beside it", () => {
+    const both = validateGuestMeetingGuide({ ...japanese, en: english });
+    const chosen = meetingGuideForLanguage(both, "EN");
+    assert.deepEqual(chosen.text, english);
+    assert.equal(chosen.inHostLanguage, false);
+    assert.equal(chosen.addressJa, "鎌倉市1-2-3");
+  });
+
+  it("gives an English guest the host's own words, and says so, when there is no English set (or it is empty)", () => {
+    const only = validateGuestMeetingGuide(japanese);
+    const chosen = meetingGuideForLanguage(only, "EN");
+    assert.equal(chosen.text.collectionOverview, "青い旗の前");
+    assert.equal(chosen.inHostLanguage, true);
+    assert.equal(chosen.addressJa, null);
+    // The English guest of a guide with no English set is told it is in the host's language; a Japanese guest never is.
+    assert.equal(meetingGuideForLanguage(only, "JA").inHostLanguage, false);
+  });
+
+  it("leaves out the Japanese address when it adds nothing: empty, or the same as the English one", () => {
+    const sameAddress = validateGuestMeetingGuide({ ...japanese, en: { ...english, address: "鎌倉市1-2-3" } });
+    assert.equal(meetingGuideForLanguage(sameAddress, "EN").addressJa, null);
+    const english2 = { ...english, address: "" };
+    // Only the English address is empty: the Japanese one still stands beside nothing.
+    assert.equal(meetingGuideForLanguage(validateGuestMeetingGuide({ ...japanese, en: english2 }), "EN").addressJa, "鎌倉市1-2-3");
+  });
+
+  it("never mixes the sets: the map and the photo are shared, the words are one language", () => {
+    const both = validateGuestMeetingGuide({ ...japanese, mapUrl: "https://maps.example/x", en: english });
+    for (const language of ["EN", "JA"] as const) {
+      const chosen = meetingGuideForLanguage(both, language);
+      assert.deepEqual(Object.keys(chosen.text).sort(), ["accessInstructions", "address", "collectionOverview", "entranceInstructions", "itemsToBring", "weatherPlan"]);
+    }
+    assert.equal(both.mapUrl, "https://maps.example/x");
+  });
+});
+

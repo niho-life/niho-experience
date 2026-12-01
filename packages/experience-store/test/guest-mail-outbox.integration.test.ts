@@ -184,6 +184,79 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
     });
   });
 
+  it("gives each guest the meeting guide in the language of the booking, the host's own words when there is no English set, and never changes a copy already taken (#887)", async () => {
+    await withSchema(async (context) => {
+      const { pool, outbox } = context;
+      const guides = new GuestMeetingGuideRepository(pool);
+      const access = new GuestBookingAccess(pool);
+      const photoAssetId = randomUUID();
+      await pool.query(
+        `INSERT INTO experience_product_media_assets
+          (id,provider_id,product_id,source_position,object_key,source_ref_hash,width,height,byte_size,alt_text,rights_confirmed_at)
+         VALUES ($1,'provider-a','walk',0,$2,$3,640,480,3,'Synthetic meeting place',clock_timestamp())`,
+        [photoAssetId, `experience-products/${photoAssetId}.jpg`, "b".repeat(64)],
+      );
+      const japanese = {
+        collectionOverview: "青い旗の前", address: "鎌倉市1-2-3", accessInstructions: "東へ歩きます。", entranceInstructions: "庭の門から。",
+        mapUrl: "https://maps.example.test/synthetic", photoAssetId, itemsToBring: ["水筒"], weatherPlan: "雨なら屋内。",
+      };
+      const english = { collectionOverview: "Blue flag at the station", address: "1-2-3 Kamakura (east exit)", accessInstructions: "Walk east.", entranceInstructions: "Use the garden gate.", itemsToBring: ["Water bottle"], weatherPlan: "Move indoors." };
+
+      // 1. A guide with only the host's own words (the old shape): both guests read it; the English guest is told it is the host's language.
+      assert.equal((await guides.saveForProduct(ownerA, "walk", null, japanese)).version, 1);
+      const targetDate = day(2);
+      const jaBooking = await confirmedGuest(context, "guide-ja", { occurrenceDate: targetDate, guestEmail: "ja-guide@example.com", guestName: "合成 花子", guestLanguage: "JA" });
+      const enBooking = await confirmedGuest(context, "guide-en", { occurrenceDate: targetDate, guestEmail: "en-guide@example.com", guestLanguage: "EN", clientRequestKey: randomUUID() });
+      const readView = async (publicBookingId: string) => {
+        const grant = await access.issueBookingAccessGrant(publicBookingId);
+        assert.ok(grant);
+        const session = await access.openBookingSession(grant!.token);
+        assert.ok(session);
+        return (await access.readBookingSession(session!.sessionId, publicBookingId))?.meetingGuide;
+      };
+      const jaOld = await readView(jaBooking.publicBookingId);
+      const enOld = await readView(enBooking.publicBookingId);
+      assert.equal(jaOld?.collectionOverview, "青い旗の前");
+      assert.equal(jaOld?.inHostLanguage, false);
+      assert.equal(enOld?.collectionOverview, "青い旗の前");
+      assert.equal(enOld?.inHostLanguage, true);
+      assert.equal(enOld?.addressJa, null);
+
+      // 2. The host adds the English set: a booking made from now on reads it. The copies already taken do not change.
+      assert.equal((await guides.saveForProduct(ownerA, "walk", 1, { ...japanese, en: english })).version, 2);
+      const enLater = await confirmedGuest(context, "guide-en-later", { occurrenceDate: targetDate, guestEmail: "en-later@example.com", guestLanguage: "EN", clientRequestKey: randomUUID() });
+      const jaLater = await confirmedGuest(context, "guide-ja-later", { occurrenceDate: targetDate, guestEmail: "ja-later@example.com", guestName: "合成 次郎", guestLanguage: "JA", clientRequestKey: randomUUID() });
+      const enNew = await readView(enLater.publicBookingId);
+      assert.equal(enNew?.collectionOverview, "Blue flag at the station");
+      assert.equal(enNew?.address, "1-2-3 Kamakura (east exit)");
+      assert.equal(enNew?.addressJa, "鎌倉市1-2-3");
+      assert.equal(enNew?.inHostLanguage, false);
+      assert.deepEqual(enNew?.itemsToBring, ["Water bottle"]);
+      const jaNew = await readView(jaLater.publicBookingId);
+      assert.equal(jaNew?.collectionOverview, "青い旗の前");
+      assert.equal(jaNew?.addressJa, null);
+      // The English guest who booked before the English set existed keeps the host's words (the copy is immutable).
+      assert.equal((await readView(enBooking.publicBookingId))?.collectionOverview, "青い旗の前");
+      const snapshots = await pool.query<{ guide: Record<string, unknown> }>(
+        "SELECT s.guide FROM booking_meeting_guide_snapshots s JOIN bookings b ON b.provider_id=s.provider_id AND b.id=s.booking_id WHERE b.public_booking_id=$1::uuid", [enBooking.publicBookingId],
+      );
+      assert.equal(Object.hasOwn(snapshots.rows[0]!.guide, "en"), false);
+
+      // 3. The day-before email reads the same set, by the booking's language, from the copy.
+      await pool.query("UPDATE outbox_messages SET available_at=clock_timestamp()-interval '1 second' WHERE topic=$1", [MEETING_GUIDE_DAY_BEFORE_TOPIC]);
+      const claim = await outbox.claimMeetingGuideDayBefore({ limit: 20, leaseSeconds: 120 });
+      const emails = Object.fromEntries(claim.guides.flatMap((row) => (row.email ? [[row.email.publicBookingId, row.email]] : [])));
+      assert.equal(emails[enBooking.publicBookingId]?.collectionOverview, "青い旗の前");
+      assert.equal(emails[enBooking.publicBookingId]?.inHostLanguage, true);
+      assert.equal(emails[enLater.publicBookingId]?.collectionOverview, "Blue flag at the station");
+      assert.equal(emails[enLater.publicBookingId]?.addressJa, "鎌倉市1-2-3");
+      assert.equal(emails[enLater.publicBookingId]?.inHostLanguage, false);
+      assert.equal(emails[jaLater.publicBookingId]?.collectionOverview, "青い旗の前");
+      assert.equal(emails[jaLater.publicBookingId]?.addressJa, null);
+      assert.equal(emails[jaBooking.publicBookingId]?.guestLanguage, "JA");
+    });
+  });
+
   it("claims an attended booking for the thank-you mail and suppresses a changed NO_SHOW mark", async () => {
     await withSchema(async (context) => {
       const { pool, outbox } = context;

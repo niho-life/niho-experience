@@ -1765,7 +1765,7 @@ export function HostPublicationWorkspace({
       timeline: timelineEditor,
       included: <>{rowsEditor("含まれるもの", "included")}{rowsEditor("含まれないもの", "notIncluded")}</>,
       meeting: meetingEditor,
-      guide: <HostBookingGuideFields model={bookingGuide} productId={product.id} providerId={providerId} owner={owner} media={product.media} />,
+      guide: <HostBookingGuideFields model={bookingGuide} productId={product.id} providerId={providerId} owner={owner} media={product.media} bookingOpen={bookingIsOpen} />,
       language: manuscriptField("当日の言語", "language", 2, "text-title resize-none bg-transparent text-center"),
       notes: <>{rowsEditor("参加前の注意", "knowBeforeYouGo")}{rowsEditor("参加に向かない条件", "notSuitableFor")}</>,
       faq: faqSection,

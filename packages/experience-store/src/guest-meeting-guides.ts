@@ -5,15 +5,25 @@ import { withTransaction } from "./transaction.ts";
 import type { HostActor } from "./types.ts";
 import { assertCanonicalInstant, assertStoreIdentifier } from "./validation.ts";
 
-export interface GuestMeetingGuide {
+/** The words of a meeting guide: what a guest reads. The map and the photo are shared by both languages. */
+export interface GuestMeetingGuideText {
   readonly collectionOverview: string;
   readonly address: string;
   readonly accessInstructions: string;
   readonly entranceInstructions: string;
-  readonly mapUrl: string | null;
-  readonly photoAssetId: string;
   readonly itemsToBring: readonly string[];
   readonly weatherPlan: string;
+}
+
+/**
+ * The saved guide (#887, decision D). The top-level words are the host's own language (Japanese by convention); `en` is an
+ * optional English set. A guide saved before `en` existed has no `en` and reads exactly as before. The jsonb columns
+ * (`experience_product_booking_guides.guide`, `booking_meeting_guide_snapshots.guide`) only require an object, so no migration is needed.
+ */
+export interface GuestMeetingGuide extends GuestMeetingGuideText {
+  readonly mapUrl: string | null;
+  readonly photoAssetId: string;
+  readonly en?: GuestMeetingGuideText;
 }
 
 export interface VersionedGuestMeetingGuide {
@@ -22,16 +32,24 @@ export interface VersionedGuestMeetingGuide {
   readonly updatedAtUtc: string | null;
 }
 
-export interface GuestBookingMeetingGuide extends Omit<GuestMeetingGuide, "dayOfContactPhone"> {
+export interface GuestBookingMeetingGuide extends GuestMeetingGuideText {
+  readonly mapUrl: string | null;
+  readonly photoAssetId: string;
   /** True only on the booked local calendar day. */
   readonly isDayOf: boolean;
   readonly photoUrl: string | null;
+  /** The guest's language has no set: the words are the host's own language, and the page says so (#887). */
+  readonly inHostLanguage: boolean;
+  /** An English guest also gets the Japanese address beside the English one (for taxis and maps); null when there is nothing to add. */
+  readonly addressJa: string | null;
 }
 
 const CONTROL = /[\u0000-\u001F\u007F]/;
 const MULTILINE_CONTROL = /[\u0000-\u0009\u000B-\u001F\u007F]/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const GUIDE_KEYS = ["collectionOverview", "address", "accessInstructions", "entranceInstructions", "mapUrl", "photoAssetId", "itemsToBring", "weatherPlan"] as const;
+const OPTIONAL_GUIDE_KEYS = ["en"] as const;
+const TEXT_KEYS = ["collectionOverview", "address", "accessInstructions", "entranceInstructions", "itemsToBring", "weatherPlan"] as const;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -53,8 +71,24 @@ function boundedMultilineText(value: unknown, field: string, max: number, allowE
   return normalized.trim();
 }
 
+/** The English set: all six words are there; the overview is required (it is what says the set is written), the address and the rest may be empty. */
+function validateEnglishSet(value: unknown): GuestMeetingGuideText {
+  if (!isRecord(value) || Object.keys(value).some((key) => !TEXT_KEYS.includes(key as typeof TEXT_KEYS[number])) || TEXT_KEYS.some((key) => !Object.hasOwn(value, key))) {
+    throw new StoreValidationError("guide.en has an unsupported shape.");
+  }
+  if (!Array.isArray(value.itemsToBring) || value.itemsToBring.length > 20) throw new StoreValidationError("guide.en.itemsToBring is invalid.");
+  return {
+    collectionOverview: boundedText(value.collectionOverview, "guide.en.collectionOverview", 200),
+    address: boundedMultilineText(value.address, "guide.en.address", 500, true),
+    accessInstructions: boundedMultilineText(value.accessInstructions, "guide.en.accessInstructions", 2_000, true),
+    entranceInstructions: boundedMultilineText(value.entranceInstructions, "guide.en.entranceInstructions", 2_000, true),
+    itemsToBring: value.itemsToBring.map((item, index) => boundedText(item, `guide.en.itemsToBring.${index}`, 200)),
+    weatherPlan: boundedMultilineText(value.weatherPlan, "guide.en.weatherPlan", 2_000, true),
+  };
+}
+
 export function validateGuestMeetingGuide(value: unknown): GuestMeetingGuide {
-  if (!isRecord(value) || Object.keys(value).some((key) => !GUIDE_KEYS.includes(key as typeof GUIDE_KEYS[number]))
+  if (!isRecord(value) || Object.keys(value).some((key) => !GUIDE_KEYS.includes(key as typeof GUIDE_KEYS[number]) && !OPTIONAL_GUIDE_KEYS.includes(key as typeof OPTIONAL_GUIDE_KEYS[number]))
     || GUIDE_KEYS.some((key) => !Object.hasOwn(value, key))) {
     throw new StoreValidationError("guide has an unsupported shape.");
   }
@@ -75,7 +109,35 @@ export function validateGuestMeetingGuide(value: unknown): GuestMeetingGuide {
   if (typeof photoAssetId !== "string" || !UUID.test(photoAssetId)) throw new StoreValidationError("guide.photoAssetId is invalid.");
   if (!Array.isArray(value.itemsToBring) || value.itemsToBring.length > 20) throw new StoreValidationError("guide.itemsToBring is invalid.");
   const itemsToBring = value.itemsToBring.map((item, index) => boundedText(item, `guide.itemsToBring.${index}`, 200));
-  return { collectionOverview, address, accessInstructions, entranceInstructions, mapUrl, photoAssetId, itemsToBring, weatherPlan };
+  // `en` is optional: absent (an older guide) or null (none) leaves the shape exactly as it was.
+  const en = Object.hasOwn(value, "en") && value.en !== null && value.en !== undefined ? validateEnglishSet(value.en) : undefined;
+  return { collectionOverview, address, accessInstructions, entranceInstructions, mapUrl, photoAssetId, itemsToBring, weatherPlan, ...(en ? { en } : {}) };
+}
+
+export interface GuideForLanguage {
+  readonly text: GuestMeetingGuideText;
+  /** The guest's language has no set: `text` is the host's own language. */
+  readonly inHostLanguage: boolean;
+  /** An English guest also reads the Japanese address, beside the English one. */
+  readonly addressJa: string | null;
+}
+
+/**
+ * What a guest reads, by the language of the booking (#887). A Japanese guest reads the top-level set. An English guest reads the English set
+ * when the host wrote one, with the Japanese address beside it; otherwise the host's own words, and `inHostLanguage` says so.
+ * The one place the choice is made: the booking page, the day-before email and the confirmation read it from here.
+ */
+export function meetingGuideForLanguage(guide: GuestMeetingGuide, language: "EN" | "JA"): GuideForLanguage {
+  const own: GuestMeetingGuideText = {
+    collectionOverview: guide.collectionOverview, address: guide.address, accessInstructions: guide.accessInstructions,
+    entranceInstructions: guide.entranceInstructions, itemsToBring: guide.itemsToBring, weatherPlan: guide.weatherPlan,
+  };
+  if (language === "JA") return { text: own, inHostLanguage: false, addressJa: null };
+  if (guide.en && guide.en.collectionOverview.trim()) {
+    const japaneseAddress = guide.address.trim();
+    return { text: guide.en, inHostLanguage: false, addressJa: japaneseAddress && japaneseAddress !== guide.en.address.trim() ? guide.address : null };
+  }
+  return { text: own, inHostLanguage: true, addressJa: null };
 }
 
 function guideFromJson(value: unknown): GuestMeetingGuide {
