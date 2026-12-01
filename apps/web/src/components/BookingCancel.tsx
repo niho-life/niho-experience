@@ -1,11 +1,18 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { percentWords } from "@/lib/booking-words";
 import { cancelBooking, type BookingCancelChoice } from "@/lib/guest-booking-page";
 import { Notice, buttonClass } from "./ui";
 
-type Step = "idle" | "confirm" | "busy" | "changed" | "failed" | "conflict";
+type Step = "idle" | "confirm" | "busy" | "changed" | "notCancellable" | "failed" | "conflict";
+
+/** The answer when the store says this booking cannot be cancelled here (#885): nothing was cancelled or refunded, and why it may be so. */
+export function notCancellableWords(ja: boolean): { title: string; body: string; action: string } {
+  return ja
+    ? { title: "ここからはキャンセルできない状態です", body: "すでにキャンセルされているか、NIHO事務局が対応中の可能性があります。この操作では、キャンセルも返金もされていません。読み込み直して、現在の状態をご確認ください。", action: "現在の状態を表示する" }
+    : { title: "This booking can't be cancelled from here", body: "It may already be cancelled, or it may already be with NIHO support. Nothing was cancelled or refunded by this. Reload to see where it stands.", action: "Show the current state" };
+}
 
 const TEXT: Record<BookingCancelChoice, { start: string; confirm: string; busy: string; question: string }> = {
   FULL_REFUND: {
@@ -62,6 +69,17 @@ export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refun
   const ja = locale === "ja";
   const [step, setStep] = useState<Step>("idle");
   const commandId = useRef<string | null>(null);
+  // Focus follows the box (#885): into the confirmation when it opens, and back to the button that opened it when it is dismissed.
+  const box = useRef<HTMLDivElement>(null);
+  const start = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (step === "confirm") box.current?.focus();
+    if (step === "idle" && returnFocus.current) {
+      returnFocus.current = false;
+      start.current?.focus();
+    }
+  }, [step]);
   const base = ja ? (freeBooking ? FREE_BOOKING_TEXT_JA : TEXT_JA[choice]) : (freeBooking ? FREE_BOOKING_TEXT : TEXT[choice]);
   const text = choice === "POLICY_CANCEL" && !freeBooking ? { ...base, start: policyStart(refundBasisPoints, ja) } : base;
 
@@ -72,6 +90,10 @@ export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refun
     const result = await cancelBooking({ publicBookingId, commandId: commandId.current, choice, shownDeadlineUtc });
     if (result.kind === "done" && result.outcome === "CHANGED") {
       setStep("changed");
+      return;
+    }
+    if (result.kind === "done" && result.outcome === "NOT_CANCELLABLE") {
+      setStep("notCancellable");
       return;
     }
     if (result.kind === "done" || result.kind === "closed") {
@@ -100,6 +122,15 @@ export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refun
     );
   }
 
+  if (step === "notCancellable") {
+    const words = notCancellableWords(ja);
+    return (
+      <div role="alert">
+        <Notice tone="warn" title={words.title} action={<button type="button" onClick={() => window.location.reload()} className={buttonClass("secondary")}>{words.action}</button>}>{words.body}</Notice>
+      </div>
+    );
+  }
+
   return (
     <div className="mt-4">
       {step === "failed" ? (
@@ -115,16 +146,17 @@ export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refun
         </div>
       ) : null}
       {step === "idle" || step === "conflict" ? (
-        <button type="button" onClick={() => setStep("confirm")} className={buttonClass("secondary")}>{text.start}</button>
+        <button ref={start} type="button" onClick={() => setStep("confirm")} className={buttonClass("secondary")}>{text.start}</button>
       ) : (
-        <div className="rounded-2xl border border-line p-4">
+        <div ref={box} tabIndex={-1} role="group" aria-label={text.question} className="rounded-2xl border border-line p-4 outline-none">
           <p className="text-action">{text.question}</p>
           {refundWords ? <p className="mt-1 text-muted text-action-sm">{refundWords}</p> : null}
           <div className="mt-4 flex flex-wrap gap-3">
-            <button type="button" onClick={() => void submit()} disabled={step === "busy"} aria-busy={step === "busy" || undefined} className={buttonClass("primary")}>
+            {/* Cancelling is never the leaf-colored button (guest-airy-v1): the main one keeps the booking; the cancel is outlined, in the danger color. */}
+            <button type="button" onClick={() => void submit()} disabled={step === "busy"} aria-busy={step === "busy" || undefined} className={buttonClass("secondary", choice === "REQUEST" ? "" : "border-danger text-danger")}>
               {step === "busy" ? text.busy : text.confirm}
             </button>
-            <button type="button" onClick={() => setStep("idle")} disabled={step === "busy"} className={buttonClass("ghost")}>{ja ? "予約を残す" : "Keep my booking"}</button>
+            <button type="button" onClick={() => { returnFocus.current = true; setStep("idle"); }} disabled={step === "busy"} className={buttonClass("primary")}>{ja ? "予約を残す" : "Keep my booking"}</button>
           </div>
         </div>
       )}

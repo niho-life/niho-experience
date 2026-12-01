@@ -64,7 +64,7 @@ describe("cancelling on the booking page says what the terms give, once (#885)",
   it("after the deadline of the owner's terms it is not called non-refundable: the deadline has passed, and the guest may ask", () => {
     const html = render(custom(5_000, { freeCancellationOpen: false, freeCancellationUntilUtc: "2026-12-05T01:00:00.000Z" }));
     expect(html).toContain("50% cancellation refund ended");
-    expect(html).toContain("The cancellation deadline has passed.");
+    expect(html).toContain("You can still ask to cancel below. NIHO support will look at your request and reply by email.");
     expect(html).toContain("Ask to cancel");
     expect(html).not.toContain("non-refundable");
     expect(html).not.toContain("Reply to this email");
@@ -138,5 +138,72 @@ describe("a payment whose place is being checked (#885)", () => {
     const ja = render(review({ guestLanguage: "JA" }));
     expect(ja).toContain("お支払いは受け取っています。席が確保できているかを確認しています。NIHO事務局からメールでご連絡します。席が取れなかった場合は、全額をお返しします。もう一度お支払いいただく必要はありません。");
     expect(ja).toContain("ご予約はまだ確定していません");
+  });
+});
+
+describe("the booking page in the mock's order (#885, guest-airy-v1 8)", () => {
+  const open = (booking: GuestBookingView) => renderToStaticMarkup(createElement(GuestBookingDetails, { booking, now: NOW, conversation: { open: true, messages: [] } as never })).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
+  const at = (html: string, text: string) => html.indexOf(text);
+
+  it("puts where to meet first, then who to reach, the messages, changing and cancelling, and the receipt last", () => {
+    for (const booking of [view({ localDate: "2026-12-20" }), view({ localDate: "2026-12-20", guestLanguage: "JA" })]) {
+      const html = open(booking);
+      const ja = booking.guestLanguage === "JA";
+      const order = (ja ? ["集合場所のご案内", "会えないときは", "ホストとのメッセージ", "キャンセル", "お申込みの内容", "この端末について"] : ["Meeting details", "Can't find us?", "Messages with your host", "Cancel", "Receipt and details", "This device"]).map((title) => at(html, title));
+      expect(order.every((position) => position > 0), JSON.stringify(order)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+    }
+  });
+
+  it("says the day, the hours and the group on one line under the title, in the pre-booking way", () => {
+    expect(open(view())).toContain("Sun 20 Dec, 10:00 AM – 12:00 PM Japan time · 2 guests");
+    expect(open(view({ adultCount: 1, childCount: 0 }))).toContain("· 1 guest<");
+    expect(open(view({ guestLanguage: "JA" }))).toContain("10:00–12:00（日本時間） · 2名");
+  });
+
+  it("names only the ways that exist to reach someone: the conversation (while it takes messages) and NIHO's email, with the booking's number and nothing else", () => {
+    const html = open(view());
+    expect(html).toContain("Message Sample Host");
+    expect(html).toContain('href="#booking-messages"');
+    expect(html).toContain("If Sample Host doesn't answer");
+    expect(html).toContain('href="mailto:info@niho.life?subject=NIHO%20Travel&amp;body=Booking%20reference%3A%2000000000-0000-4000-8000-000000000885%0D%0A%0D%0A"');
+    expect(html).not.toMatch(/tel:|電話|phone/i);
+    // Closed messages: no row that opens a conversation that is not there.
+    const closed = renderToStaticMarkup(createElement(GuestBookingDetails, { booking: view(), now: NOW, conversation: { open: false, messages: [] } as never }));
+    expect(closed).not.toContain("Opens your conversation");
+    // The office's own booking: one team, so the email is "also", not a fallback.
+    const office = open(view({ bookingContact: "NIHO_SUPPORT", sellerDisplayName: "Synthetic Seller" } as never));
+    expect(office).toContain("You can also write by email");
+    expect(office).not.toContain("doesn't answer");
+    // Not offered once the experience is over, or when the booking is not confirmed.
+    expect(open(view({ experienceEnded: true }))).not.toContain("Can't find us?");
+    expect(open(view({ status: "CANCELLED", freeCancellationOpen: false }))).not.toContain("Can't find us?");
+  });
+
+  it("puts the terms in words once, with the cancel button, not above the receipt", () => {
+    const html = open(view());
+    expect(html.match(/Free cancellation until/g)).toHaveLength(1);
+    expect(at(html, "Free cancellation until")).toBeGreaterThan(at(html, "Messages with your host"));
+    expect(at(html, "Free cancellation until")).toBeLessThan(at(html, "Receipt and details"));
+  });
+});
+
+describe("cancelling: the refund's time and a way on after the host cancels (#885)", () => {
+  const cancelled = (patch: Partial<GuestBookingView> = {}) => view({ status: "CANCELLED", freeCancellationOpen: false, cancelledAtUtc: "2026-12-05T00:00:00.000Z", cancelledBy: "HOST", cancellationReason: "WEATHER", ...patch });
+
+  it("says when a refund shows on the statement while it is on its way, and once it is done", () => {
+    const processing = render(cancelled({ cancelledBy: "GUEST", refunds: [{ status: "PROCESSING", amount: 10_000, currency: "JPY", refundedAtUtc: null }] }));
+    expect(processing).toContain("A refund of ¥10,000 is on its way to the card you paid with. We'll email you when it's done. Banks usually take 5–10 business days to show a refund on your statement.");
+    const ja = render(cancelled({ cancelledBy: "GUEST", guestLanguage: "JA", refunds: [{ status: "PROCESSING", amount: 10_000, currency: "JPY", refundedAtUtc: null }] }));
+    expect(ja).toContain("手続き中です。完了したらメールでお知らせします。カード会社によっては、明細に反映されるまで5〜10営業日かかることがあります。");
+  });
+
+  it("after the host cancelled, leads to the experience's other dates, in both languages, and not when the guest cancelled or the page is gone", () => {
+    expect(render(cancelled())).toContain("See other dates");
+    expect(render(cancelled())).toContain('href="/experiences/synthetic-tea"');
+    expect(render(cancelled({ guestLanguage: "JA" }))).toContain("ほかの日を見る");
+    expect(render(cancelled({ guestLanguage: "JA" }))).toContain('href="/ja/experiences/synthetic-tea"');
+    expect(render(cancelled({ cancelledBy: "GUEST" }))).not.toContain("See other dates");
+    expect(render(cancelled({ experienceListed: false }))).not.toContain("See other dates");
   });
 });

@@ -82,7 +82,7 @@ describe("日本語のゲストへのメール（#59）", () => {
 
   it("英語のゲストの確定メールは変わらない", () => {
     const mail = bookingConfirmationEmail({ ...confirmation, guestLanguage: "EN", experienceTitle: "Synthetic tea ceremony", hostDisplayName: "Sample Host", guestName: "Sample Guest" }, { siteUrl: SITE, now: NOW, bookingPageGrant: null });
-    expect(mail.subject).toBe("Your booking is confirmed: Synthetic tea ceremony, Sat 14 Nov 2026 10:00");
+    expect(mail.subject).toBe("Your booking is confirmed: Synthetic tea ceremony, Sat 14 Nov 2026 10:00 AM");
     expect(mail.html).toContain('<html lang="en">');
   });
 
@@ -141,12 +141,13 @@ describe("日本語のゲストへのメール（#59）", () => {
     expect(mail.html).toContain('<html lang="ja">');
   });
 
-  it("レビュー依頼：日本語で、投稿ページが英語の表示であることを言う", () => {
+  it("レビュー依頼：日本語で、投稿ページも日本語で開き、書く言語を選べると言う（#885）", () => {
     const invitation: ReviewInvitationEmail = { providerId: "provider-a", bookingId: "1", guestEmail: "guest@example.com", guestName: "合成 花子", guestLanguage: "JA", experienceTitle: "合成の茶道体験" };
     const mail = reviewInvitationEmail(invitation, { siteUrl: SITE, token: "tok" });
     expect(mail.subject).toBe("ご参加ありがとうございました：合成の茶道体験");
-    expect(links(mail)).toEqual([`${SITE}/reviews/write#t=tok`]);
-    expect(mail.text).toContain("現在、英語の表示のみです");
+    expect(links(mail)).toEqual([`${SITE}/reviews/write?lang=ja#t=tok`]);
+    expect(mail.text).toContain("感想は、日本語でも英語でも書けます。");
+    expect(mail.text).not.toContain("英語の表示のみ");
   });
 
   it("ホスト・事務局のメッセージ：枠は日本語、本文はホストが書いた日本語（無ければ英語）のまま", () => {
@@ -173,7 +174,7 @@ describe("日本語のゲストへのメール（#59）", () => {
     expect(mail.text).toContain("返信は、下のボタンから送ってください");
     expect(mail.text).toContain("期限は14日です");
     expect(mail.text).not.toContain("事務局");
-    expect(links(mail)).toEqual([`${SITE}/questions/reply#t=${"t".repeat(43)}`]);
+    expect(links(mail)).toEqual([`${SITE}/questions/reply?lang=ja#t=${"t".repeat(43)}`]);
   });
 
   it("人物ページへのメッセージの返事のメール（#589）：体験の名前が無くても読める", () => {
@@ -182,7 +183,7 @@ describe("日本語のゲストへのメール（#59）", () => {
     expect(mail.text).toContain("あなたのメッセージに、合成さんが返信しました。");
     expect(mail.text).toContain("こんにちは。");
     expect(mail.text).not.toContain("null");
-    expect(links(mail)).toEqual([`${SITE}/questions/reply#t=${"t".repeat(43)}`]);
+    expect(links(mail)).toEqual([`${SITE}/questions/reply?lang=ja#t=${"t".repeat(43)}`]);
   });
 });
 

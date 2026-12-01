@@ -139,13 +139,17 @@ export function bookingNoticeEmailJa(email: BookingNoticeEmail, options: { reado
     : grant ? "ご不明な点は、予約ページからNIHO事務局へメッセージを送るか、このメールに返信してください。" : "ご不明な点は、このメールに返信してください。NIHO事務局が日本語でご案内します。" };
   if (email.kind === "CANCELLED") {
     const refund = email.refundAmount > 0
-      ? `お支払いのカードへ ${moneyJa(email.refundAmount, email.currency)} の返金を手続きしました。完了したら、あらためてメールでお知らせします。`
+      ? `お支払いのカードへ ${moneyJa(email.refundAmount, email.currency)} の返金を手続きしました。完了したら、あらためてメールでお知らせします。${REFUND_TIMING_JA}`
       : email.totalAmount === 0 ? "お支払いはありませんでしたので、返金はありません。" : "このご予約は返金の対象ではありません。";
     return japanMail(`ご予約がキャンセルされました：${experience}（${day}）`, [
       greeting(email.guestName),
       { kind: "p", text: cancelledByJa({ cancelledBy: email.cancelledBy, cancellationReason: email.reason, hostDisplayName: identity?.providerDisplayName ? oneLine(identity.providerDisplayName) : identity?.bookingContact === "NIHO_SUPPORT" ? "体験のホスト" : oneLine(email.hostDisplayName) }) },
       facts,
       { kind: "p", text: refund },
+      // ホストの都合の中止：体験のページが残っているときは、別の日へのリンク（#885）。
+      ...(email.cancelledBy === "HOST" && email.experienceListed !== false
+        ? [{ kind: "link", lead: "別の日はいかがでしょうか。", label: "ほかの日を見る", href: absolute(options.siteUrl, `/ja/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const]
+        : []),
       ...page,
       support,
     ]);
@@ -198,13 +202,13 @@ export function bookingNoticeEmailJa(email: BookingNoticeEmail, options: { reado
 
 export function reviewInvitationEmailJa(email: ReviewInvitationEmail, options: { readonly siteUrl: string; readonly token: string }): RenderedMail {
   const experience = oneLine(email.experienceTitle);
-  const link = `${absolute(options.siteUrl, "/reviews/write")}#t=${encodeURIComponent(options.token)}`;
+  const link = `${absolute(options.siteUrl, "/reviews/write")}?lang=ja#t=${encodeURIComponent(options.token)}`;
   return japanMail(`ご参加ありがとうございました：${experience}`, [
     greeting(email.guestName),
     { kind: "p", text: `${experience}にご参加いただき、ありがとうございました。楽しんでいただけていれば幸いです。` },
     { kind: "p", text: "よろしければ、公開のレビューを1件お書きください。ホストへの非公開のメモは公開されません。" },
     { kind: "link", lead: "レビューを書く：", label: "レビューを書く", href: link },
-    { kind: "p", text: "レビューの投稿ページは現在、英語の表示のみです。日本語でのお問い合わせは、このメールへの返信で受け付けます。" },
+    { kind: "p", text: "感想は、日本語でも英語でも書けます。書く言語は、投稿ページで選べます。" },
   ]);
 }
 
@@ -285,7 +289,7 @@ export function supportBookingMessageEmailJa(
 export function questionReplyEmailJa(input: QuestionReplyMailInput & { readonly japanese?: string | null }): RenderedMail {
   const host = oneLine(input.hostName);
   const experience = input.experienceTitle === null ? null : oneLine(input.experienceTitle);
-  const link = `${absolute(input.siteUrl, "/questions/reply")}#t=${encodeURIComponent(input.replyToken)}`;
+  const link = `${absolute(input.siteUrl, "/questions/reply")}?lang=ja#t=${encodeURIComponent(input.replyToken)}`;
   return japanMail(experience === null ? `${host}さんからメッセージの返信が届きました` : `${host}からご質問への返信が届きました：${experience}`, [
     greeting(input.guestName),
     { kind: "p", text: experience === null ? `あなたのメッセージに、${host}さんが返信しました。` : `${experience}についてのご質問に、${host}が返信しました。` },

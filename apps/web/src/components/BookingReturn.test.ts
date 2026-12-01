@@ -7,7 +7,7 @@ vi.mock("next/link", () => ({ default: ({ href, children, className, ...rest }: 
 
 const render = (props: Parameters<typeof BookingReturn>[0]) => renderToStaticMarkup(createElement(BookingReturn, props)).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
 
-describe("the page after payment (#885)", () => {
+describe("the page after payment (#885, guest-airy-v1 7)", () => {
   it("promises the meeting details once, the same words as the booking page and the email, and sends the guest who got no email to the page that sends a link", () => {
     const en = render({ type: null, showReview: false });
     expect(en).toContain("Once your booking is confirmed, the meeting details are on your booking page. We also email them 24 hours before the start (right away for a booking made closer than that).");
@@ -18,5 +18,51 @@ describe("the page after payment (#885)", () => {
     // The Japanese page opens the Japanese find page: there is no /ja twin, so the language is in the query.
     expect(ja).toContain('href="/bookings?lang=ja"');
     expect(ja).not.toContain('href="/ja/help"');
+  });
+
+  it("is three lines in the mock's order: the email, where to meet, a question; one main button; and never says confirmed or paid", () => {
+    for (const locale of ["en", "ja"] as const) {
+      const html = render({ type: "instant", showReview: false, locale });
+      const order = (locale === "ja" ? ["確認メールをご確認ください", "集合場所のご案内", "ご質問は"] : ["Check your email", "Where to meet", "A question?"]).map((title) => html.indexOf(title));
+      expect(order.every((at) => at > 0)).toBe(true);
+      expect([...order].sort((a, b) => a - b)).toEqual(order);
+      expect(html.match(/<li class="flex gap-4">/g)).toHaveLength(3);
+      expect(html).not.toMatch(/you're booked|booking confirmed|payment (was )?(successful|received|complete)|have booked|ご予約が確定しました|お支払いが完了しました/i);
+    }
+    expect(render({ type: "instant", showReview: true }).match(/<li class="flex gap-4">/g)).toHaveLength(4);
+  });
+
+  it("offers a new link only where there can be a booking page, and says where to write for a wrong address, with no personal detail in the link", () => {
+    const paid = render({ type: "instant", showReview: false });
+    expect(paid).toContain("Nothing after a few minutes? Send a link again");
+    for (const type of ["approval", "managed-request"] as const) expect(render({ type, showReview: false })).not.toContain("Send a link again");
+    expect(paid).toContain("If you may have typed the wrong email address, write to us with the experience, the date and the address you meant:");
+    expect(paid).toContain('href="mailto:info@niho.life?subject=NIHO%20Travel%3A%20wrong%20email%20address"');
+    const ja = render({ type: "instant", showReview: false, locale: "ja" });
+    expect(ja).toContain("体験名・日付・正しいメールアドレスを書いて、");
+    expect(ja).toContain("NIHOに問い合わせてください");
+    expect(ja).not.toContain("Nothing after");
+  });
+
+  it("says an approval request is not confirmed yet, and what the guest gets within 24 hours without promising an answer", () => {
+    const managed = render({ type: "managed-request", showReview: false });
+    expect(managed).toContain("Your booking isn’t confirmed yet.");
+    expect(managed).toContain("within 24 hours another email: NIHO’s answer, or that the request has ended.");
+    expect(render({ type: "approval", showReview: false })).toContain("Your booking isn’t confirmed yet. You are charged only if the host accepts.");
+    expect(render({ type: "managed-request", showReview: false, locale: "ja" })).toContain("24時間以内に、事務局の返事か、リクエストが終了したことを、メールでお知らせします。");
+    expect(render({ type: "approval", showReview: false, locale: "ja" })).toContain("ご予約は、まだ確定していません。");
+  });
+});
+
+describe("the answer when a booking cannot be cancelled from the page (#885)", () => {
+  it("says nothing was cancelled or refunded, why it may be so, and what to do, in both languages", async () => {
+    const { notCancellableWords } = await import("./BookingCancel");
+    const en = notCancellableWords(false);
+    expect(en.title).toBe("This booking can't be cancelled from here");
+    expect(en.body).toContain("It may already be cancelled, or it may already be with NIHO support. Nothing was cancelled or refunded by this.");
+    expect(en.action).toBe("Show the current state");
+    const ja = notCancellableWords(true);
+    expect(ja.body).toContain("この操作では、キャンセルも返金もされていません。");
+    expect(ja.title).toBe("ここからはキャンセルできない状態です");
   });
 });

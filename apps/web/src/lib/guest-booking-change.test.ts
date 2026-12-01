@@ -244,10 +244,10 @@ describe("the guest's email about the new date", () => {
 
   it("says both dates, the same price, the new deadline and links to the booking page once", () => {
     const mail = bookingNoticeEmail(changed, { siteUrl: ORIGIN, bookingPageGrant: "G".repeat(43) });
-    expect(mail.subject).toBe("Your booking date changed: Synthetic walk, Mon 16 Nov 2026 10:00");
-    expect(mail.text).toContain("Your booking moved from Saturday 14 November 2026, 10:00 Japan time to Monday 16 November 2026, 10:00 Japan time.");
+    expect(mail.subject).toBe("Your booking date changed: Synthetic walk, Mon 16 Nov 2026 10:00 AM");
+    expect(mail.text).toContain("Your booking moved from Saturday 14 November 2026, 10:00 AM Japan time to Monday 16 November 2026, 10:00 AM Japan time.");
     expect(mail.text).toContain("The price stays ¥7,500: nothing more is charged and nothing is refunded.");
-    expect(mail.text).toContain("You can cancel for free until Sat 14 Nov, 10:00 Japan time.");
+    expect(mail.text).toContain("You can cancel for free until Sat 14 Nov, 10:00 AM Japan time.");
     expect(mail.text).toContain(`${ORIGIN}/bookings/open#g=${"G".repeat(43)}`);
     expect(bookingNoticeEmail({ ...changed, totalAmount: 0 }, { siteUrl: ORIGIN }).text).toContain("It is still free.");
   });

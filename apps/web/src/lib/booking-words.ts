@@ -1,4 +1,5 @@
 import type { GuestCancellationPolicy } from "@niho-experience/experience-store";
+import { formatClock } from "./schedule";
 
 /*
  * How a guest booking made on this site reads in English (#285): the confirmation email and the guest's booking
@@ -6,6 +7,8 @@ import type { GuestCancellationPolicy } from "@niho-experience/experience-store"
  */
 
 export const DATE_LONG = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+/** "Sat 5 Dec": the day without its year, where the year is plain (the booking page's one line). */
+export const DAY_SHORT = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
 export const DATE_SHORT = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
 /** A calendar date (YYYY-MM-DD) in words; the date itself, whatever the server's zone. */
@@ -20,7 +23,8 @@ export const zoneName = (timeZone: string) => (timeZone === "Asia/Tokyo" ? "Japa
 export function zonedMoment(instant: number, timeZone: string): string {
   const date = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short" }).format(instant).replace(",", "");
   const clock = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(instant);
-  return `${date}, ${clock}`;
+  // The clock as the pages before booking write it ("7:00 AM", #885), so a time reads the same before and after booking.
+  return `${date}, ${formatClock(clock)}`;
 }
 
 export function money(amount: number, currency: string): string {

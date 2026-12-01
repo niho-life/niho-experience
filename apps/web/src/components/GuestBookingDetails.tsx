@@ -1,7 +1,9 @@
 import type { GuestBookingConversation, GuestBookingView, GuestRefundView } from "@niho-experience/experience-store";
 import Image from "next/image";
+import { guestContactHref } from "@/lib/guest-contact";
+import { formatClock } from "@/lib/schedule";
 import type { ReactNode } from "react";
-import { DATE_LONG, REFUND_TIMING, bookingTermsOf, calendarDate, cancellationTermsWords, cancelledBy, money, party, percentWords, refundNowAmount, zoneName, zonedMoment } from "@/lib/booking-words";
+import { DATE_LONG, DAY_SHORT, REFUND_TIMING, bookingTermsOf, calendarDate, cancellationTermsWords, cancelledBy, money, party, percentWords, refundNowAmount, zoneName, zonedMoment } from "@/lib/booking-words";
 import { REFUND_TIMING_JA, calendarDateJa, cancellationTermsWordsJa, cancelledByJa, moneyJa, partyJa, zoneNameJa, zonedMomentJa } from "@/lib/booking-words-ja";
 import { BookingCancel } from "./BookingCancel";
 import { BookingChange } from "./BookingChange";
@@ -17,6 +19,14 @@ const STATUS = {
   PAYMENT_REVIEW: { label: "Payment under review", ja: "お支払いを確認中", tone: "warn" },
   CANCELLED: { label: "Cancelled", ja: "キャンセル済み", tone: "muted" },
 } as const;
+
+/** "Sat 5 Dec, 6:00 PM – 8:00 PM Japan time · 3 guests": the booked day, the hours and the group on one line (#885). */
+function whenLine(booking: GuestBookingView, locale: Locale): string {
+  const clock = (instant: string) => new Intl.DateTimeFormat("en-GB", { timeZone: booking.timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(Date.parse(instant));
+  const people = booking.adultCount + booking.childCount;
+  if (locale === "ja") return `${calendarDateJa(booking.localDate)} ${booking.localStartTime}–${clock(booking.endUtc)}（${zoneNameJa(booking.timeZone)}） · ${people}名`;
+  return `${calendarDate(booking.localDate, DAY_SHORT)}, ${formatClock(booking.localStartTime)} – ${formatClock(clock(booking.endUtc))} ${zoneName(booking.timeZone)} · ${people} guest${people === 1 ? "" : "s"}`;
+}
 
 /** Whether the booking's day is today where the experience is (the quick replies of the day do not depend on a meeting guide being on file, #885). */
 function isBookingDay(now: Date, timeZone: string, localDate: string): boolean {
@@ -37,12 +47,12 @@ function refundLine(refund: GuestRefundView, timeZone: string, locale: Locale = 
     const amount = moneyJa(refund.amount, refund.currency);
     if (refund.status === "REFUNDED") return `${refund.refundedAtUtc ? `${moment(refund.refundedAtUtc, timeZone, "ja")}に` : ""}お支払いのカードへ${amount}を返金しました。${REFUND_TIMING_JA}`;
     if (refund.status === "FAILED") return `カードへの${amount}の返金ができませんでした。NIHO事務局からメールでご連絡します。`;
-    return `お支払いのカードへ${amount}の返金を手続き中です。完了したらメールでお知らせします。`;
+    return `お支払いのカードへ${amount}の返金を手続き中です。完了したらメールでお知らせします。${REFUND_TIMING_JA}`;
   }
   const sum = money(refund.amount, refund.currency);
   if (refund.status === "REFUNDED") return `${sum} was refunded to the card you paid with${refund.refundedAtUtc ? ` on ${moment(refund.refundedAtUtc, timeZone)}` : ""}. ${REFUND_TIMING}`;
   if (refund.status === "FAILED") return `We couldn't refund ${sum} to your card. NIHO support will email you about it.`;
-  return `A refund of ${sum} is on its way to the card you paid with. We'll email you when it's done.`;
+  return `A refund of ${sum} is on its way to the card you paid with. We'll email you when it's done. ${REFUND_TIMING}`;
 }
 
 /**
@@ -51,7 +61,7 @@ function refundLine(refund: GuestRefundView, timeZone: string, locale: Locale = 
  * answers by email while the booking stays confirmed. A cancelled booking shows its refunds as they are, never a
  * refund that has not been made.
  */
-function CancelSection({ booking, locale, requestsToHost }: { booking: GuestBookingView; locale: Locale; requestsToHost: boolean }) {
+function CancelSection({ booking, locale, requestsToHost, terms }: { booking: GuestBookingView; locale: Locale; requestsToHost: boolean; /** The terms in words, the confirmation email's (null where none apply). */ terms: string | null }) {
   const ja = locale === "ja";
   const p = "mt-3 text-muted text-meta";
   let body: ReactNode;
@@ -84,6 +94,7 @@ function CancelSection({ booking, locale, requestsToHost }: { booking: GuestBook
         : (ja ? "このキャンセルでは、返金はありません。" : "This cancellation isn't refunded.");
     body = (
       <>
+        {terms ? <p className={p}>{terms}</p> : null}
         <p className={p}>{returns}</p>
         <BookingCancel
           publicBookingId={booking.publicBookingId}
@@ -112,12 +123,15 @@ function CancelSection({ booking, locale, requestsToHost }: { booking: GuestBook
       ? "キャンセルについては、上のメッセージからホストにご相談ください。ホストからご案内するまで、ご予約は有効です。"
       : "If you need to cancel, message your host above. Your booking stays confirmed until your host gets back to you."}</p>;
   } else {
+    // The terms already say that the deadline has passed (or that nothing is refundable) and that the guest may still ask.
+    const none = booking.freeCancellationUntilUtc === null;
     body = (
       <>
         <p className={p}>
+          {terms ? `${terms} ` : ""}
           {ja
-            ? `${booking.freeCancellationUntilUtc === null ? "このご予約は返金できません。" : "取消の受付期限は過ぎました。"}それでも、キャンセルを依頼できます。NIHO事務局が内容を確認し、メールでご返信します。それまでご予約は有効です。`
-            : `${booking.freeCancellationUntilUtc === null ? "This booking is non-refundable." : "The cancellation deadline has passed."} You can still ask to cancel: NIHO support will look at your request and reply by email. Your booking stays confirmed until then.`}
+            ? `${none ? "それでも、キャンセルを依頼できます。" : ""}NIHO事務局が内容を確認し、メールでご返信します。それまでご予約は有効です。`
+            : `${none ? "You can still ask to cancel: " : ""}NIHO support will look at your request and reply by email. Your booking stays confirmed until then.`}
         </p>
         <BookingCancel publicBookingId={booking.publicBookingId} choice="REQUEST" shownDeadlineUtc={booking.freeCancellationUntilUtc} refundWords={null} locale={locale} />
       </>
@@ -156,9 +170,12 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
   const messageContactName = officeContact ? (ja ? "NIHO事務局" : "NIHO support") : explicitProvider ?? booking.hostDisplayName;
   const status = STATUS[booking.status];
   // Nothing is said of cancelling a booking that is cancelled, or whose place is still being checked (it cannot be cancelled here until then).
+  // The database's own clock decides whether the free window is open (`freeCancellationOpen`); the words follow it, so they never say "until" for a deadline it has closed.
+  const until = booking.freeCancellationUntilUtc === null ? Number.NaN : Date.parse(booking.freeCancellationUntilUtc);
+  const termsNow = booking.status === "CONFIRMED" && !booking.freeCancellationOpen && Number.isFinite(until) && until > now.getTime() ? new Date(until) : now;
   const policy = booking.status === "CANCELLED" || booking.status === "PAYMENT_REVIEW" ? null : booking.totalAmount === 0
     ? (ja ? "無料のご予約は、体験が終わるまでいつでもキャンセルできます。" : "This free booking can be cancelled any time before the experience ends.")
-    : ja ? cancellationTermsWordsJa(bookingTermsOf(booking), now, "page") : cancellationTermsWords(bookingTermsOf(booking), now, "page");
+    : ja ? cancellationTermsWordsJa(bookingTermsOf(booking), termsNow, "page") : cancellationTermsWords(bookingTermsOf(booking), termsNow, "page");
   const identityRows: [string, string][] = explicitSeller ? (ja ? [
     ["販売者", explicitSeller],
     ...(explicitProvider ? [["体験のホスト", explicitProvider] as [string, string]] : []),
@@ -179,7 +196,7 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
     ["予約番号", booking.publicBookingId],
   ] : [
     ["Date", calendarDate(booking.localDate, DATE_LONG)],
-    ["Time", `${booking.localStartTime} ${zoneName(booking.timeZone)}`],
+    ["Time", `${formatClock(booking.localStartTime)} ${zoneName(booking.timeZone)}`],
     ["Guests", party(booking.adultCount, booking.childCount)],
     [booking.totalAmount === 0 ? "Total" : "Total paid", booking.totalAmount === 0 ? "Free" : money(booking.totalAmount, booking.currency)],
     ...identityRows,
@@ -191,8 +208,9 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
     <div className="container-page max-w-2xl py-12" lang={ja ? "ja" : undefined}>
       <p className="hand">{ja ? "ご予約" : "your booking"}</p>
       <h1 className="mt-1 [overflow-wrap:anywhere] text-title">{booking.experienceTitle}</h1>
-      <p className="mt-3 flex flex-wrap items-center gap-2">
+      <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
         <Pill tone={status.tone}>{ja ? status.ja : status.label}</Pill>
+        <span className="text-muted text-meta">{whenLine(booking, locale)}</span>
       </p>
       {booking.status === "PAYMENT_REVIEW" ? (
         <div className="mt-5">
@@ -207,25 +225,12 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
             {ja ? cancelledByJa(booking) : cancelledBy(booking)}
             {booking.cancelledAtUtc ? (ja ? `${moment(booking.cancelledAtUtc, booking.timeZone, "ja")}にキャンセルされました。` : ` Cancelled on ${moment(booking.cancelledAtUtc, booking.timeZone)}.`) : null}
           </Notice>
+          {booking.cancelledBy === "HOST" && booking.experienceListed !== false ? (
+            // The host called it off: the way to another date, while the experience still has a page (#885).
+            <div className="mt-4"><ButtonLink href={`${ja ? "/ja" : ""}/experiences/${encodeURIComponent(booking.experienceSlug)}`}>{ja ? "ほかの日を見る" : "See other dates"}</ButtonLink></div>
+          ) : null}
         </div>
       ) : null}
-      <dl className="mt-7 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2.5 border-t border-line pt-6">
-        {rows.map(([label, value]) => (
-          <div key={label} className="contents">
-            <dt className="text-muted">{label}</dt>
-            <dd className="[overflow-wrap:anywhere] text-body">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {policy ? <p className="mt-5 text-muted text-meta">{policy}</p> : null}
-      <div className="mt-6 flex flex-wrap gap-3">
-        {booking.experienceListed === false ? (
-          // The experience is no longer listed, so its page is gone: no link to it, and where the booking is (#885).
-          <p className="text-muted text-meta">{ja ? "この体験は、新しいご予約を受け付けていません。ご予約の内容は、このページでご確認いただけます。" : "This experience isn't taking new bookings. You can see everything about your booking on this page."}</p>
-        ) : (
-          <ButtonLink href={`${ja ? "/ja" : ""}/experiences/${encodeURIComponent(booking.experienceSlug)}`} variant="secondary">{ja ? "体験のページを見る" : "See the experience"}</ButtonLink>
-        )}
-      </div>
 
       {booking.status === "CONFIRMED" && booking.meetingGuide ? (
         <section aria-labelledby="booking-meeting-guide" className="mt-10 border-t border-line pt-6">
@@ -253,6 +258,31 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
           <p className="mt-3 text-muted text-meta">
             {ja ? `集合場所のご案内は、${officeContact ? "NIHO事務局" : "ホスト"}から前日までに届きます。届かないときは、下のメッセージから${messageContactName}にお問い合わせください。` : `${officeContact ? "NIHO support" : "Your host"} will send the meeting details by the day before. If they haven't arrived, ask ${messageContactName} in the messages below.`}
           </p>
+        </section>
+      ) : null}
+
+      {booking.status === "CONFIRMED" && !booking.experienceEnded ? (
+        // 会えないとき (#885, guest-airy-v1 8): the real ways to reach someone, above the details, from the day the booking is made. Only what exists: the booking's messages, and NIHO's email.
+        <section aria-labelledby="booking-cant-find" className="mt-10 border-t border-line pt-6">
+          <h2 id="booking-cant-find" className="font-sans text-muted uppercase text-section">{ja ? "会えないときは" : "Can't find us?"}</h2>
+          <ul className="mt-2">
+            {conversation?.open ? (
+              <li className="flex items-center justify-between gap-4 border-b border-line py-4">
+                <div className="min-w-0">
+                  <p className="text-label">{ja ? `${messageContactName}にメッセージ` : `Message ${messageContactName}`}</p>
+                  <p className="text-muted text-meta">{ja ? "このページの会話が開きます" : "Opens your conversation on this page"}</p>
+                </div>
+                <a href="#booking-messages" className="text-moss underline text-action">{ja ? "書く" : "Write"}</a>
+              </li>
+            ) : null}
+            <li className="flex items-center justify-between gap-4 py-4">
+              <div className="min-w-0">
+                <p className="text-label">{ja ? "NIHOにメール" : "Email NIHO"}</p>
+                <p className="text-muted text-meta">{officeContact ? (ja ? "メッセージのほかに、メールでも連絡できます" : "You can also write by email") : (ja ? `${messageContactName}から返事がないとき` : `If ${messageContactName} doesn't answer`)}</p>
+              </div>
+              <a href={guestContactHref({ bookingId: booking.publicBookingId })} className="text-moss underline text-action">{ja ? "メール" : "Email"}</a>
+            </li>
+          </ul>
         </section>
       ) : null}
 
@@ -290,7 +320,28 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
           <BookingChange publicBookingId={booking.publicBookingId} timeZone={booking.timeZone} locale={locale} />
         </section>
       ) : null}
-      <CancelSection booking={booking} locale={locale} requestsToHost={independentRequestsToHost && booking.bookingContact === "INDEPENDENT"} />
+      <CancelSection booking={booking} locale={locale} requestsToHost={independentRequestsToHost && booking.bookingContact === "INDEPENDENT"} terms={policy} />
+
+      <section aria-labelledby="booking-receipt" className="mt-10 border-t border-line pt-6">
+        <h2 id="booking-receipt" className="font-sans text-muted uppercase text-section">{ja ? "お申込みの内容" : "Receipt and details"}</h2>
+        <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-2.5">
+          {rows.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted">{label}</dt>
+              <dd className="[overflow-wrap:anywhere] text-body">{value}</dd>
+            </div>
+          ))}
+        </dl>
+
+        <div className="mt-5 flex flex-wrap gap-3">
+          {booking.experienceListed === false ? (
+            // The experience is no longer listed, so its page is gone: no link to it, and where the booking is (#885).
+            <p className="text-muted text-meta">{ja ? "この体験は、新しいご予約を受け付けていません。ご予約の内容は、このページでご確認いただけます。" : "This experience isn't taking new bookings. You can see everything about your booking on this page."}</p>
+          ) : (
+            <ButtonLink href={`${ja ? "/ja" : ""}/experiences/${encodeURIComponent(booking.experienceSlug)}`} variant="secondary">{ja ? "体験のページを見る" : "See the experience"}</ButtonLink>
+          )}
+        </div>
+      </section>
 
       <section aria-labelledby="booking-device" className="mt-10 border-t border-line pt-6">
         <h2 id="booking-device" className="font-sans text-muted uppercase text-section">{ja ? "この端末について" : "This device"}</h2>
