@@ -21,8 +21,8 @@ vi.mock("@/lib/host/server", () => ({ readHostSession: async () => state.session
 vi.mock("@/lib/host/session", () => ({ accessTokenUsable: (session: { accessTokenExpiresAt: number }, now: number) => session.accessTokenExpiresAt > now }));
 
 import { HOST_INVALID_INPUT_TEXT, HOST_SESSION_ENDED_TEXT } from "./errors";
-import { SITE_BOOKING_LOAD_FAILED_TEXT } from "./site-bookings";
-import { cancelSiteBookingAsOwner, loadMoreSiteBookings, loadSiteBookings, SITE_BOOKING_OWNER_ONLY_TEXT, SITE_CANCEL_NOT_CANCELLABLE_TEXT } from "./site-bookings-server";
+import { isSiteCancelNotDone, SITE_BOOKING_LOAD_FAILED_TEXT, SITE_CANCEL_RESULT_UNKNOWN_TEXT, siteBooking, siteBookingNotCancelledText } from "./site-bookings";
+import { cancelSiteBookingAsOwner, loadMoreSiteBookings, loadSiteBookings, SITE_BOOKING_OWNER_ONLY_TEXT } from "./site-bookings-server";
 
 const OWNER = { id: "sample-provider", actorId: "sample-niho-user", memberRole: "OWNER" } as HostProvider;
 const ACTOR: HostActor = { providerId: "sample-provider", actorId: "sample-niho-user", calendarRoleCeiling: "OWNER" };
@@ -188,9 +188,16 @@ describe("cancelSiteBookingAsOwner (#285 slice 7)", () => {
     expect(result.message).toContain("全額返金します");
   });
 
-  it("says so when the booking can no longer be cancelled, and refuses anyone but the OWNER", async () => {
+  it("says so, with the reason from the booking as it is now, when it can no longer be cancelled, and refuses anyone but the OWNER", async () => {
     state.cancellations!.cancelAsHost!.mockResolvedValueOnce({ outcome: "NOT_CANCELLABLE", repeated: false, bookingIds: [], refunds: [] });
-    expect(await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input)).toMatchObject({ ok: true, message: SITE_CANCEL_NOT_CANCELLABLE_TEXT });
+    const refused = await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input);
+    // The booking is read back (the screen replaces it), and the message is a caution's, not a success's.
+    expect(refused).toMatchObject({ ok: true, booking: { id: OTHER_ID }, message: siteBookingNotCancelledText(siteBooking(OTHER)) });
+    expect(isSiteCancelNotDone(refused.message)).toBe(true);
+    // Already cancelled (by the guest, meanwhile): that is the reason given.
+    state.cancellations!.cancelAsHost!.mockResolvedValueOnce({ outcome: "NOT_CANCELLABLE", repeated: false, bookingIds: [], refunds: [] });
+    state.store!.getGuestBookingForHost!.mockResolvedValueOnce({ ...OTHER, status: "CANCELLED", cancelledAtUtc: "2026-11-01T00:00:00.000Z", cancelledBy: "GUEST" });
+    expect((await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input)).message).toContain("すでに取り消されています");
     expect(state.submit).not.toHaveBeenCalled();
     expect(await cancelSiteBookingAsOwner("sample-other", BOOKING_ID, input)).toEqual({ ok: false, message: SITE_BOOKING_OWNER_ONLY_TEXT });
     state.cancellations!.cancelAsHost!.mockRejectedValueOnce(new StoreAccessDeniedError());
@@ -201,6 +208,16 @@ describe("cancelSiteBookingAsOwner (#285 slice 7)", () => {
     expect((await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input)).ok).toBe(false);
     state.session = null;
     expect(await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input)).toEqual({ ok: false, message: HOST_SESSION_ENDED_TEXT });
-    expect(state.cancellations!.cancelAsHost).toHaveBeenCalledTimes(4);
+    expect(state.cancellations!.cancelAsHost).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not say it failed when the cancellation has run and only the booking could not be read back: the result is not known", async () => {
+    state.store!.getGuestBookingForHost!.mockRejectedValueOnce(new Error("synthetic outage"));
+    const result = await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input);
+    // The command ran once and its refund went to Stripe: the host is not told "予約を読み込めませんでした" and invited to try again.
+    expect(result).toEqual({ ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT });
+    expect(result.message).toContain("返金されている場合があります");
+    expect(state.cancellations!.cancelAsHost).toHaveBeenCalledExactlyOnceWith(ACTOR, BOOKING_ID, input);
+    expect(state.submit).toHaveBeenCalledOnce();
   });
 });

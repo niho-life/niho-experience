@@ -8,20 +8,21 @@ const state = vi.hoisted(() => ({
   mock: false,
   store: null as null | Record<string, ReturnType<typeof vi.fn>>,
   attendance: null as null | Record<string, ReturnType<typeof vi.fn>>,
+  cancellations: null as null | Record<string, ReturnType<typeof vi.fn>>,
   session: null as null | { accessTokenExpiresAt: number },
   providers: { status: "ok", providers: [] } as { status: string; providers?: { id: string; actorId: string; memberRole: string }[] },
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ config: state.config }));
-vi.mock("@/lib/experience/store-server", () => ({ guestBookingRepository: () => state.store, bookingAttendance: () => state.attendance }));
+vi.mock("@/lib/experience/store-server", () => ({ guestBookingRepository: () => state.store, bookingAttendance: () => state.attendance, bookingCancellations: () => state.cancellations }));
 vi.mock("@/lib/host/server", () => ({ isHostMock: () => state.mock, readHostSession: async () => state.session, loadHostProviders: async () => state.providers }));
 vi.mock("@/lib/host/session", () => ({ accessTokenUsable: (session: { accessTokenExpiresAt: number }, now: number) => session.accessTokenExpiresAt > now }));
 
 import { HOST_INVALID_INPUT_TEXT, HOST_SESSION_ENDED_TEXT } from "./errors";
-import { SITE_BOOKING_LOAD_FAILED_TEXT } from "./site-bookings";
+import { isSiteCancelNotDone, SITE_BOOKING_LOAD_FAILED_TEXT, SITE_CANCEL_RESULT_UNKNOWN_TEXT } from "./site-bookings";
 import { SITE_BOOKING_OWNER_ONLY_TEXT } from "./site-bookings-server";
 import { SITE_ATTENDANCE_FAILED_TEXT, SITE_ATTENDANCE_NOT_CONFIRMED_TEXT, SITE_ATTENDANCE_NOT_STARTED_TEXT } from "./site-sessions";
-import { loadSiteHome, loadSiteSession, recordSiteAttendanceAsOwner } from "./site-sessions-server";
+import { cancelSiteSessionAsOwner, loadSiteHome, loadSiteSession, recordSiteAttendanceAsOwner } from "./site-sessions-server";
 
 const OWNER = { id: "sample-provider", actorId: "sample-niho-user", memberRole: "OWNER" } as HostProvider;
 const ACTOR: HostActor = { providerId: "sample-provider", actorId: "sample-niho-user", calendarRoleCeiling: "OWNER" };
@@ -52,6 +53,10 @@ beforeEach(() => {
     listGuestBookingsForSession: vi.fn(async () => [STORED]),
   };
   state.attendance = null;
+  state.cancellations = {
+    cancelSessionAsHost: vi.fn(async () => ({ outcome: "CANCELLED", repeated: false, bookingIds: [STORED.publicBookingId], refunds: [] })),
+    recordRefundSubmission: vi.fn(async () => "SUCCEEDED"),
+  };
   state.session = { accessTokenExpiresAt: Date.now() + 3_600_000 };
   state.providers = { status: "ok", providers: [{ id: "sample-provider", actorId: "sample-niho-user", memberRole: "OWNER" }] };
 });
@@ -175,5 +180,43 @@ describe("出欠 of this site's bookings (#107)", () => {
     // The flag is off (or no DB): nothing to keep it in.
     state.attendance = null;
     expect(await recordSiteAttendanceAsOwner("sample-provider", STORED.publicBookingId, "attended")).toEqual({ ok: false, message: SITE_ATTENDANCE_FAILED_TEXT });
+  });
+});
+
+describe("cancelSiteSessionAsOwner (#865)", () => {
+  const input = { commandId: "6f1c2b9e-3a4d-4c5e-8f70-112233445566", reason: "WEATHER" as const, note: "" };
+  const cancelledStored: HostGuestBooking = { ...STORED, status: "CANCELLED", cancelledAtUtc: "2026-10-31T10:00:00.000Z", cancelledBy: "HOST", cancellationReason: "WEATHER" };
+
+  it("calls the session off and answers the session as it is now, with how many were cancelled", async () => {
+    state.store!.listGuestBookingsForSession!.mockResolvedValueOnce([cancelledStored]);
+    const result = await cancelSiteSessionAsOwner("sample-provider", QUERY, input);
+    expect(state.cancellations!.cancelSessionAsHost).toHaveBeenCalledExactlyOnceWith(ACTOR, KEY, input);
+    expect(result).toMatchObject({ ok: true, cancelled: 1, session: { bookings: [{ status: "cancelled" }] } });
+    expect(result.message).toContain("この回を中止し、1 件の予約を取り消しました");
+    expect(isSiteCancelNotDone(result.message)).toBe(false);
+  });
+
+  it("does not say it failed when the session has been called off and only reading it back failed: the result is not known", async () => {
+    state.store!.listGuestBookingsForSession!.mockRejectedValueOnce(new Error("synthetic outage"));
+    const result = await cancelSiteSessionAsOwner("sample-provider", QUERY, input);
+    expect(result).toEqual({ ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT });
+    expect(result.message).not.toBe(SITE_BOOKING_LOAD_FAILED_TEXT);
+    expect(state.cancellations!.cancelSessionAsHost).toHaveBeenCalledOnce();
+  });
+
+  it("says why nothing was called off, as a caution: the session as it is now has nothing confirmed left", async () => {
+    state.cancellations!.cancelSessionAsHost!.mockResolvedValueOnce({ outcome: "NOT_CANCELLABLE", repeated: false, bookingIds: [], refunds: [] });
+    state.store!.listGuestBookingsForSession!.mockResolvedValueOnce([cancelledStored]);
+    const result = await cancelSiteSessionAsOwner("sample-provider", QUERY, input);
+    expect(result).toMatchObject({ ok: true, cancelled: 0, session: { bookings: [{ status: "cancelled" }] } });
+    expect(isSiteCancelNotDone(result.message)).toBe(true);
+    expect(result.message).toContain("確定している予約がありません");
+  });
+
+  it("refuses anyone but the OWNER, and an ended session", async () => {
+    expect(await cancelSiteSessionAsOwner("sample-other", QUERY, input)).toEqual({ ok: false, message: SITE_BOOKING_OWNER_ONLY_TEXT });
+    state.session = null;
+    expect(await cancelSiteSessionAsOwner("sample-provider", QUERY, input)).toEqual({ ok: false, message: HOST_SESSION_ENDED_TEXT });
+    expect(state.cancellations!.cancelSessionAsHost).not.toHaveBeenCalled();
   });
 });

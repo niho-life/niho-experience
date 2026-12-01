@@ -6,6 +6,28 @@ import { zoneNameJa, zonedMomentJa } from "@/lib/booking-words-ja";
 import { changeBookingDate, loadBookingChangeOptions, type BookingChangeOptionView, type BookingChangeTransport } from "@/lib/guest-booking-page";
 import { Notice, buttonClass } from "./ui";
 
+/**
+ * What the host's screen says in place of the guest's own words (#865): the confirmation is about someone else's booking, so it
+ * names the guest and says whether the guest is told. Only the host's screen passes it; the guest's page words stay as they were.
+ */
+export interface BookingChangeHostWords {
+  guest: string;
+  /** The guest's mail server refused the address: the change's email is not sent. */
+  mailUndeliverable: boolean;
+}
+
+/** The sentence above the confirm button. The guest's page words it to the guest (unchanged); the host's screen names the guest and says whether they are told. */
+export function bookingChangeConfirmText({ ja, from, to, deadline, host }: { ja: boolean; from: string; to: string; deadline: string; host?: BookingChangeHostWords }): string {
+  if (ja && host) {
+    return `${host.guest}さんの予約を${from}から${to}に変更します。人数と料金は変わりません。予約者が無料で取り消せるのは${deadline}までです。${
+      host.mailUndeliverable ? `${host.guest}さんのメールアドレスには届かないため、変更のお知らせは送られません。必要なら、電話などでお伝えください。` : `${host.guest}さんに、変更のお知らせがメールで届きます。`
+    }`;
+  }
+  return ja
+    ? `ご予約を${from}から${to}に変更します。料金は変わりません。${deadline}まで無料でキャンセルできます。`
+    : `Your booking moves from ${from} to ${to}. The price doesn't change. You can cancel for free until ${deadline}.`;
+}
+
 type Step = "idle" | "loading" | "choose" | "confirm" | "busy";
 /** Why the page says something above the dates: they changed, the date filled up, or something failed. */
 type Note = null | "success" | "changed" | "full" | "failed" | "conflict" | "loadFailed";
@@ -17,7 +39,7 @@ type Note = null | "success" | "changed" | "full" | "failed" | "conflict" | "loa
  * server changes nothing and the page shows the dates as they are now. The command's UUID stays the same for a retry after
  * a lost answer, so a second press never moves the booking twice.
  */
-export function BookingChange({ publicBookingId, timeZone, locale = "en", transport, disabled = false, onChanged }: {
+export function BookingChange({ publicBookingId, timeZone, locale = "en", transport, disabled = false, onChanged, hostWords }: {
   publicBookingId: string;
   timeZone: string;
   locale?: "en" | "ja";
@@ -27,6 +49,8 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en", transp
   disabled?: boolean;
   /** Refresh the selected console booking after a successful move. Guests reload the page instead. */
   onChanged?: () => void | Promise<void>;
+  /** The host's screen only (Japanese): the guest's name and whether they are told, for a confirmation that is about someone else. */
+  hostWords?: BookingChangeHostWords;
 }) {
   const ja = locale === "ja";
   const operator = transport?.operator === true;
@@ -122,7 +146,7 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en", transp
     );
   }
 
-  const notice = note === "success" ? (ja ? "日付を変更しました。人数と料金は変わりません。" : "The date changed. The group and price are unchanged.")
+  const notice = note === "success" ? (ja ? `日付を変更しました。人数と料金は変わりません。${operator && hostWords ? (hostWords.mailUndeliverable ? "予約者にはメールが届かないため、必要なら電話などでお伝えください。" : "予約者に変更のお知らせを送ります。") : ""}` : "The date changed. The group and price are unchanged.")
     : note === "changed" ? (ja ? "日程の空きが変わりました。今選べる日付から選び直してください。" : "The dates changed while this page was open. Please choose from the dates open now.")
     : note === "full" ? (ja ? "その日はいっぱいになりました。別の日付をお選びください。" : "That date just filled up. Please choose another.")
       : note === "conflict" ? (ja ? "状況が変わりました。もう一度お選びください。" : "Something changed. Please choose again.")
@@ -189,9 +213,7 @@ export function BookingChange({ publicBookingId, timeZone, locale = "en", transp
         <h3 ref={heading} tabIndex={-1} className="outline-none text-heading">{ja ? "この日付に変更しますか？" : "Change to this date?"}</h3>
         {choice && fromStartUtc ? (
           <p className="mt-2 [overflow-wrap:anywhere] text-meta">
-            {ja
-              ? `ご予約を${when(fromStartUtc)}から${when(choice.startAtUtc)}に変更します。料金は変わりません。${when(choice.newDeadlineUtc)}まで無料でキャンセルできます。`
-              : `Your booking moves from ${when(fromStartUtc)} to ${when(choice.startAtUtc)}. The price doesn't change. You can cancel for free until ${when(choice.newDeadlineUtc)}.`}
+            {bookingChangeConfirmText({ ja, from: when(fromStartUtc), to: when(choice.startAtUtc), deadline: when(choice.newDeadlineUtc), host: operator ? hostWords : undefined })}
           </p>
         ) : null}
         <div className="mt-4 flex flex-wrap gap-3">

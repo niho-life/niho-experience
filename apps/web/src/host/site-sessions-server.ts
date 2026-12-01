@@ -8,8 +8,8 @@ import type { HostSessionView } from "./console-data";
 import { todayInJapan } from "./format";
 import { HOST_INVALID_INPUT_TEXT } from "./errors";
 import type { HostActionResult } from "./payout";
-import { SITE_BOOKING_LOAD_FAILED_TEXT } from "./site-bookings";
-import { asOwner, bookingReaderActor, runOwnerCancellation, SITE_BOOKING_OWNER_ONLY_TEXT, SITE_CANCEL_NOT_CANCELLABLE_TEXT, siteBookingMessagesEnabled, startOfJapanDay, type SiteCancelInput } from "./site-bookings-server";
+import { SITE_BOOKING_LOAD_FAILED_TEXT, SITE_CANCEL_RESULT_UNKNOWN_TEXT, siteSessionNotCancelledText } from "./site-bookings";
+import { asOwner, bookingReaderActor, runOwnerCancellation, SITE_BOOKING_OWNER_ONLY_TEXT, siteBookingMessagesEnabled, startOfJapanDay, type SiteCancelInput } from "./site-bookings-server";
 import {
   SITE_ATTENDANCE_FAILED_TEXT,
   SITE_ATTENDANCE_NOT_CONFIRMED_TEXT,
@@ -145,9 +145,11 @@ export async function cancelSiteSessionAsOwner(providerId: string, query: Sessio
     const attendance = bookingAttendance();
     session = siteSessionView(stored, query, attendance && stored.length ? await attendance.readSessionForHost(done.actor, key) : null);
   } catch {
-    return { ok: false, message: SITE_BOOKING_LOAD_FAILED_TEXT };
+    // The command has run (and the refunds were sent): only the session could not be read back. The host is not told it failed.
+    return { ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT };
   }
   const cancelled = done.result.bookingIds.length;
-  if (done.result.outcome !== "CANCELLED") return { ok: true, message: SITE_CANCEL_NOT_CANCELLABLE_TEXT, session, cancelled: 0 };
+  // Nothing was cancelled: why, from the session as it is now (the screen shows it as a caution).
+  if (done.result.outcome !== "CANCELLED") return { ok: true, message: siteSessionNotCancelledText(session), session, cancelled: 0 };
   return { ok: true, message: `この回を中止し、${cancelled} 件の予約を取り消しました。予約者に全額を返金します。新しい予約は受け付けません`, session, cancelled };
 }

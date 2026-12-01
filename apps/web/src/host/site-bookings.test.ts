@@ -4,7 +4,23 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { refundedFeeShare, type HostGuestBooking } from "@niho-experience/experience-store";
 import { HostBookingDetail } from "@/components/host/HostBookingDetail";
 import { bookingActions, bookingGroups, bookingRequestRows, bookingsHref, bookingStateRows, bookingStatusLabel, matchesBookingFilter, refundedFeeShareYen, siteFeeBreakdown } from "./bookings";
-import { mergeSiteBookings, mergeSiteExperiences, SITE_BOOKING_EMBED_CHANNEL, SITE_BOOKING_ERASED_TEXT, siteBooking, siteBookingExperiences, siteCancellationLines } from "./site-bookings";
+import {
+  isSiteCancelNotDone,
+  isSiteCancelResultUnknown,
+  mergeSiteBookings,
+  mergeSiteExperiences,
+  SITE_BOOKING_EMBED_CHANNEL,
+  SITE_BOOKING_ERASED_TEXT,
+  SITE_CANCEL_NOT_DONE_LEAD,
+  SITE_CANCEL_RESULT_UNKNOWN_TEXT,
+  siteBooking,
+  siteBookingExperiences,
+  siteBookingNotCancelledText,
+  siteCancellationLines,
+  siteOtaStayLines,
+  siteSessionNotCancelledText,
+} from "./site-bookings";
+import type { HostBooking } from "./types";
 
 /** 予約 for this site's bookings (#285 slice 8): the experience DB's booking as the screen shows it. Synthetic data. */
 const STORED: HostGuestBooking = {
@@ -265,6 +281,92 @@ describe("HostBookingDetail operator boundaries", () => {
     expect(html).not.toContain("予約日を変更する");
     expect(html).not.toContain("メッセージを送る");
     expect(html).not.toContain("取り消して全額を返金する");
+  });
+});
+
+describe("取消が行われなかったとき・結果が分からないとき (#865)", () => {
+  it("says a result that is not known is not a failure: it may have gone through, with the refund", () => {
+    expect(SITE_CANCEL_RESULT_UNKNOWN_TEXT).toBe("取消の結果を確認できません。返金されている場合があります。状態を読み直してください。");
+    expect(isSiteCancelResultUnknown(SITE_CANCEL_RESULT_UNKNOWN_TEXT)).toBe(true);
+    // The load failure a cancellation used to be answered with says nothing of a refund and invites a second try.
+    expect(isSiteCancelResultUnknown("予約を読み込めませんでした。時間をおいて、もう一度お試しください。")).toBe(false);
+    expect(isSiteCancelResultUnknown("取り消せませんでした。時間をおいて、もう一度お試しください。")).toBe(false);
+  });
+
+  it("gives the reason and what to do next for a booking that was not cancelled, from the booking as it is now", () => {
+    const confirmed = siteBooking(STORED);
+    const cancelled = siteBooking({ ...STORED, status: "CANCELLED", cancelledAtUtc: "2026-11-01T00:00:00.000Z", cancelledBy: "GUEST" });
+    const review = siteBooking({ ...STORED, status: "PAYMENT_REVIEW" });
+    const office = siteBooking({ ...STORED, salesKind: "NIHO_SUPPORT_15" });
+    const texts = [cancelled, review, office, confirmed].map(siteBookingNotCancelledText);
+    expect(texts[0]).toBe("取り消しは行われていません。この予約は、すでに取り消されています。返金の状況は、この下の記録で確かめられます。");
+    expect(texts[1]).toContain("支払いの確認待ちです");
+    expect(texts[1]).toContain("ここですることはありません");
+    expect(texts[2]).toContain("NIHO サポートが行います");
+    expect(texts[3]).toContain("NIHO サポートへご連絡ください");
+    for (const text of texts) {
+      expect(text.startsWith(SITE_CANCEL_NOT_DONE_LEAD)).toBe(true);
+      expect(isSiteCancelNotDone(text)).toBe(true);
+    }
+    // A success is never taken for it.
+    expect(isSiteCancelNotDone("予約を取り消しました。予約者に ¥10,000 を全額返金します")).toBe(false);
+  });
+
+  it("gives the reason for a session that was not called off", () => {
+    const own = (booking: HostBooking) => ({ bookings: [booking] });
+    const confirmed = siteBooking(STORED);
+    expect(siteSessionNotCancelledText(own(siteBooking({ ...STORED, salesKind: "NIHO_SUPPORT_15" })))).toContain("NIHO サポートが行う予約があるため、まとめては中止できません");
+    expect(siteSessionNotCancelledText(own(siteBooking({ ...STORED, status: "CANCELLED", cancelledAtUtc: "2026-11-01T00:00:00.000Z", cancelledBy: "HOST" })))).toContain("確定している予約がありません");
+    expect(siteSessionNotCancelledText(null)).toContain("確定している予約がありません");
+    expect(siteSessionNotCancelledText(own(confirmed))).toContain("ここから中止できません");
+    for (const session of [null, own(confirmed)]) expect(isSiteCancelNotDone(siteSessionNotCancelledText(session))).toBe(true);
+  });
+
+  it("names, for each reservation site, how many of its guests stay booked there, leaving out the cancelled", () => {
+    const ota = (siteLabel: string, status: HostBooking["status"] = "confirmed") => ({ status, ota: { siteLabel } as NonNullable<HostBooking["ota"]> });
+    const own = siteBooking(STORED);
+    expect(siteOtaStayLines([own, ota("Airbnb"), ota("Airbnb"), ota("GetYourGuide"), ota("じゃらん", "cancelled")])).toEqual([
+      "Airbnb の 2 件は取り消されません。Airbnb で取り消してください。",
+      "GetYourGuide の 1 件は取り消されません。GetYourGuide で取り消してください。",
+    ]);
+    expect(siteOtaStayLines([own])).toEqual([]);
+  });
+});
+
+describe("HostBookingDetail after a cancellation (#865)", () => {
+  const render = (patch: Record<string, unknown>) => renderToStaticMarkup(createElement(HostBookingDetail, {
+    booking: siteBooking(STORED), experienceTitle: STORED.productTitle, today: "2026-11-01", headingId: "booking-heading", notice: "",
+    conversation: null, providerId: "sample-provider", supportPreview: false, supportHistoryEnabled: false, feeSummaryEnabled: false, translateEnabled: false,
+    onApprove: () => undefined, onDecline: () => undefined, onCancel: () => undefined, onSiteCancel: () => undefined, ...patch,
+  })).replace(/<!-- -->/g, "");
+
+  it("offers the cancellation, and nothing else of it, while no result is unknown", () => {
+    const html = render({});
+    expect(html).toContain("取り消して全額を返金する");
+    expect(html).not.toContain("読み直す");
+  });
+
+  it("puts 読み直す in place of the cancel entry when the result is not known, so the same cancellation is not asked twice", () => {
+    const html = render({ siteCancelUnknown: true });
+    expect(html).toContain(SITE_CANCEL_RESULT_UNKNOWN_TEXT);
+    expect(html).toContain("読み直す");
+    expect(html).toContain('role="alert"');
+    expect(html).not.toContain("取り消して全額を返金する");
+    expect(html).not.toContain("取り消しています");
+    // The load failure's words are gone from this path.
+    expect(html).not.toContain("予約を読み込めませんでした");
+  });
+
+  it("shows a cancellation that did not happen as a caution, never as the green success", () => {
+    const text = siteBookingNotCancelledText(siteBooking({ ...STORED, status: "PAYMENT_REVIEW" }));
+    const warn = render({ notice: text, noticeWarn: true });
+    expect(warn).toContain(text);
+    expect(warn).toContain('role="alert" class="text-body mt-5 rounded-2xl bg-warn-pale');
+    // The green band (with its check) is the success's; the status pill's own green is not it.
+    expect(warn).not.toContain("mt-5 flex items-start gap-2 rounded-2xl bg-leaf-pale");
+    const ok = render({ notice: "予約を取り消しました。予約者に ¥10,000 を全額返金します" });
+    expect(ok).toContain('role="status" class="text-body mt-5 flex items-start gap-2 rounded-2xl bg-leaf-pale');
+    expect(ok).not.toContain("mt-5 rounded-2xl bg-warn-pale px-4 py-3 text-warn");
   });
 });
 
