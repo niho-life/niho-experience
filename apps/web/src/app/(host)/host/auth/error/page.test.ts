@@ -38,7 +38,7 @@ describe("the sign-in's error page", () => {
   it("an ordinary sign-in with an unregistered account is told so: the way back first, 「ホストとして登録する」 only as the person's own choice (#890 H)", async () => {
     const without = await render({ reason: "unregistered" });
     expect(without).not.toContain("登録する");
-    expect(without).toContain("いつもと別の方法（LINE・Google・メールなど）で入っていませんか");
+    expect(without).toContain("いつもと別の方法（LINE・Google など）で入っていませんか？");
     expect(without).toContain("NIHOに問い合わせ");
     Object.assign(state.config, { hostSelfRegistrationEnabled: true });
     const html = await render({ reason: "unregistered" });
