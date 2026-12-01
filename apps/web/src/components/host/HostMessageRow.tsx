@@ -26,6 +26,8 @@ export interface HostMessageRowProps {
   meta: string;
   /** 返信待ち：点と太字と読み上げ文で示す。 */
   waiting: boolean;
+  /** 返信せずに閉じた会話：種別の先頭に「対応済み」と文字で出す。 */
+  resolved?: boolean;
 }
 
 /**
@@ -34,7 +36,7 @@ export interface HostMessageRowProps {
  * `data-messages-move` は、会話の移動で離脱確認を出さないための印（HostMessages）。
  * `truncate!`：日本語の `.text-body` `.text-meta` は `text-wrap: pretty`（折り返す）を持つので、1行に切るには important が要る。
  */
-export function HostMessageRow({ id, href, threadId, drafts, chosen, onOpen, guest, time, preview, meta, waiting }: HostMessageRowProps) {
+export function HostMessageRow({ id, href, threadId, drafts, chosen, onOpen, guest, time, preview, meta, waiting, resolved = false }: HostMessageRowProps) {
   return (
     <a
       id={id}
@@ -51,7 +53,7 @@ export function HostMessageRow({ id, href, threadId, drafts, chosen, onOpen, gue
           {time ? <time dateTime={`${time.at}+09:00`} className="text-meta shrink-0 tabular-nums text-muted">{time.label}</time> : null}
         </span>
         <span className={`text-body block truncate! ${waiting ? "font-strong text-ink" : "text-muted"}`}>{preview}</span>
-        <span className="text-meta block truncate! text-muted"><DraftMark drafts={drafts} threadId={threadId} />{meta}</span>
+        <span className="text-meta block truncate! text-muted"><DraftMark drafts={drafts} threadId={threadId} />{resolved ? <span className="font-strong text-ink">対応済み · </span> : null}{meta}</span>
       </span>
       {waiting ? <><span aria-hidden="true" className="size-2.5 shrink-0 rounded-full bg-moss" /><span className="sr-only">返信待ち</span></> : null}
     </a>

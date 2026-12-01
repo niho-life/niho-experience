@@ -304,6 +304,11 @@ test("詳細から返信待ちを対応済みにし、一覧と絞り込みだ�
   await expect(page.getByRole("link", { name: "NIHOに問い合わせ" }).filter({ visible: true })).toBeVisible();
   const sent = recordSent(page);
   await page.getByRole("button", { name: "対応済みにする" }).click();
+  // 押す前に確認する（#869）。返信せず閉じることと、新しいメッセージで返信待ちに戻ることを言い、既定のフォーカスは「やめる」。
+  const confirm = page.getByRole("dialog", { name: "この会話を対応済みにしますか？" });
+  await expect(confirm).toContainText("新しいメッセージが届くと自動で返信待ちに戻ります");
+  await expect(confirm.getByRole("button", { name: "やめる" })).toBeFocused();
+  await confirm.getByRole("button", { name: "対応済みにする" }).click();
   const resolved = page.getByRole("status", { name: "" }).filter({ hasText: "対応済みにしました" });
   await expect(resolved).toBeVisible();
   await expect(resolved).toBeFocused();
@@ -323,6 +328,10 @@ test("詳細から返信待ちを対応済みにし、一覧と絞り込みだ�
   await page.getByRole("button", { name: "すべて" }).click();
   await expect(row(page, "Emma Wilson")).toBeVisible();
   await expect(row(page, "Emma Wilson")).not.toContainText("返信待ち");
+  // 対応済みは絞り込みにせず（絞り込みは3つ。#786）、「すべて」の中で行の「対応済み」で見分ける（#869）。
+  await expect(row(page, "Emma Wilson")).toContainText("対応済み");
+  await expect(row(page, "Jiwoo Han")).not.toContainText("対応済み");
+  await expect(page.getByRole("group", { name: "絞り込み" }).getByRole("button")).toHaveCount(3);
 });
 
 test("an email answer and an untranslated question read as they are, and 予約 opens the same thread", async ({ page }) => {
@@ -337,9 +346,11 @@ test("an email answer and an untranslated question read as they are, and 予約 
     await details.focus();
     await page.keyboard.press("Enter");
   }
-  // 1280px 以上は右の列に、予約の要約（日時・人数・状態）と「予約を見る」が常に出る。
+  // 1280px 以上は右の列に、予約の要約（日時・人数・予約）と「予約を見る」が常に出る。予約は予約の画面の区分と同じ言葉（これから／過去／終了）。
   const summary = page.getByRole("region", { name: "予約の内容" }).filter({ visible: true });
-  for (const text of ["10/24（土）18:00", "2名", "予約あり"]) await expect(summary).toContainText(text);
+  for (const text of ["10/24（土）18:00", "2名"]) await expect(summary).toContainText(text);
+  await expect(summary).toContainText(/これから|過去/);
+  await expect(summary).not.toContainText("予約あり");
   await expect(page.getByRole("link", { name: "予約を見る" })).toHaveAttribute("href", "/host/bookings?booking=00000000-0000-4000-8000-00000000b101");
   if (await details.isVisible()) {
     await page.keyboard.press("Escape");

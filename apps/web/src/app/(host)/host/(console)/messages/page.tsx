@@ -1,35 +1,37 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostMessages } from "@/components/host/HostMessages";
+import { HostReloadAction } from "@/components/host/HostReload";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { HostSubHeader } from "@/components/host/HostSubHeader";
-import { HOST_SURFACE } from "@/components/host/host-ui";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext } from "@/host/data";
 import { GUEST_QUESTION_LOAD_FAILED_TEXT, loadGuestQuestions, type HostGuestQuestionsLoad } from "@/host/guest-questions-server";
 import type { HostProvider } from "@/lib/host/providers";
-import { HOST_MESSAGES_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_MESSAGES_PATH, withProvider, withQuery } from "@/lib/host/routes";
 
 export const metadata: Metadata = { title: "メッセージ" };
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
+/** 内部の言葉（接続・有効化）で説明しない。まだ使えない理由ではなく、ホストが何を待てばよいかを言う。 */
 const UNAVAILABLE = {
   title: "この画面は準備中です",
-  body: "Experience のメッセージ接続を有効にすると、予約前の質問とExperience予約の会話をここで確認できます。",
+  body: "予約前の質問と予約の会話は、準備ができしだいここで確認できます。",
 };
 
-/** HTTP rollout gate while the provider booking conversation contract is disabled; also the questions' read failure. */
-function MessagesUnavailable({ isThread, messagesHref, title = UNAVAILABLE.title, body = UNAVAILABLE.body }: { isThread: boolean; messagesHref: string; title?: string; body?: string }) {
+/**
+ * 準備中（会話の契約がまだ閉じている間）と、質問の読み込みの失敗。読めなかったときは隠さず、「読み直す」を出す
+ * （レビューの #843 と同じ形：同じ画面をもう一度開く）。準備中には押せるものが無い。
+ */
+function MessagesUnavailable({ isThread, messagesHref, title = UNAVAILABLE.title, body = UNAVAILABLE.body, retryHref }: { isThread: boolean; messagesHref: string; title?: string; body?: string; retryHref?: string }) {
   return (
     <>
       {isThread ? <HostSubHeader backHref={messagesHref} backLabel="メッセージ" title="" /> : null}
       <HostPageBody>
         <PageHead title="メッセージ" dock={!isThread} />
-        <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
-          <p className="text-body ">{title}</p>
-          <p className="mt-1 text-muted">{body}</p>
-        </section>
+        <HostEmptyState title={title} text={body} action={retryHref ? <HostReloadAction href={retryHref} primary /> : undefined} />
       </HostPageBody>
     </>
   );
@@ -78,7 +80,9 @@ export default async function HostMessagesPage({ searchParams }: { searchParams:
   const messagesHref = withProvider(HOST_MESSAGES_PATH, linkProviderId);
   const isThread = Boolean(thread || booking);
   const questions = await loadGuestQuestions(provider, thread, booking, context.session);
-  if (questions.status === "error") return <MessagesUnavailable isThread={isThread} messagesHref={messagesHref} title="メッセージを読み込めませんでした" body={GUEST_QUESTION_LOAD_FAILED_TEXT} />;
+  // 読み直しは、開いていた会話（?thread= / ?booking=）のまま同じ画面をもう一度開く。
+  const retryHref = withQuery(HOST_MESSAGES_PATH, { providerId: linkProviderId, thread, booking: thread ? null : booking });
+  if (questions.status === "error") return <MessagesUnavailable isThread={isThread} messagesHref={messagesHref} title="メッセージを読み込めませんでした" body={GUEST_QUESTION_LOAD_FAILED_TEXT} retryHref={retryHref} />;
   if (questions.status === "closed") return <MessagesUnavailable isThread={isThread} messagesHref={messagesHref} />;
   return <SiteThreads questions={questions} provider={provider} linkProviderId={linkProviderId} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できるメッセージを表示しています。" : undefined} />;
 }

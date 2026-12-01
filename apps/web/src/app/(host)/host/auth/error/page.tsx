@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { HostLoginLink } from "@/components/host/HostAppWindow";
+import { HostContactLink } from "@/components/host/HostContactLink";
 import { hostButtonClass, HOST_HEADING } from "@/components/host/host-ui";
 import { HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, LOGIN_ERROR_REASONS, hostInvitationLoginPath, hostPreparationLoginPath, invitationIdOrNull, preparationCaseIdOrNull, withQuery, type LoginErrorReason } from "@/lib/host/routes";
 import { config } from "@/lib/config";
@@ -49,6 +50,16 @@ const TEAM_INVITE_RETRY: Partial<Record<LoginErrorReason, { href: string; label:
   "team-invite-unavailable": { href: withQuery(HOST_LOGIN_PATH, { teaminvite: "1" }), label: "もう一度ログイン" },
 };
 
+/**
+ * 招待の失敗のあとに何をするか（#869）。文（MESSAGES）が「何が起きたか」を言い、ここは「次に何をするか」。
+ * 期限切れ・別のブラウザ・無効のとき、押せるものが何も無い行き止まりにしない：頼み直す相手、開き方、問い合わせ先を言う。
+ */
+const TEAM_INVITE_NEXT: Partial<Record<LoginErrorReason, string>> = {
+  "team-invite-expired": "新しい招待が届いたら、そのメールのリンクを、使いたいブラウザで開いてください。",
+  "team-invite-browser": "メールのアプリの中のブラウザで開いたときは、そのブラウザでもう一度開いてください。どのブラウザか分からないときは、招待した人にもう一度招待してもらい、届いたリンクを、使いたいブラウザで最初に開いてください。",
+  "team-invite-invalid": "メールのリンクを、途中で切れないようにそのまま開き直してみてください。それでも開けないときは、招待した人にもう一度招待してもらってください。",
+};
+
 /** NIHO's public support address (the help page uses it too). No account or NIHO user ID is put in the link. */
 const SUPPORT_HREF = "mailto:info@niho.life?subject=NIHO%20Travel%20%E3%83%9B%E3%82%B9%E3%83%88";
 
@@ -77,11 +88,12 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
         <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>招待を使えませんでした</h1>
         <p role="alert" className="mt-3 text-muted">{MESSAGES[known]}</p>
-        {retry ? (
-          <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
-            <HostLoginLink href={retry.href} className={hostButtonClass("primary")}>{retry.label}</HostLoginLink>
-          </div>
-        ) : null}
+        {TEAM_INVITE_NEXT[known] ? <p className="mt-3 text-muted">{TEAM_INVITE_NEXT[known]}</p> : null}
+        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2">
+          {retry ? <HostLoginLink href={retry.href} className={hostButtonClass("primary")}>{retry.label}</HostLoginLink> : null}
+          {/* 招待した人に頼み直すのが先。連絡がつかないとき・うまく進まないときの問い合わせ先。 */}
+          <HostContactLink />
+        </div>
       </main>
     );
   }

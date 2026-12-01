@@ -22,6 +22,7 @@ import { actionTime } from "./bookings";
 import { HOST_INVALID_INPUT_TEXT, HOST_SESSION_ENDED_TEXT } from "./errors";
 import { todayInJapan } from "./format";
 import { japanMinute, REPLY_DRAFT_TIMEOUT_MS } from "./guest-questions-server";
+import { GUEST_REVIEW_REPLY_CHANGED_TEXT } from "./guest-reviews-text";
 import { REPLY_DRAFT_FAILED_TEXT, REPLY_DRAFT_UNAVAILABLE_TEXT } from "./messages";
 import type { HostActionResult } from "./payout";
 import { REVIEW_REPORTED_TEXT, type ReviewCount } from "./reviews";
@@ -41,7 +42,7 @@ export const GUEST_REVIEW_OWNER_ONLY_TEXT = "レビューはオーナーが読�
 export const GUEST_REVIEW_MISSING_TEXT = "このレビューは見つかりませんでした。ページを読み込み直してください。";
 export const GUEST_REVIEW_LOAD_FAILED_TEXT = "レビューを読み込めませんでした。時間をおいて、もう一度お試しください。";
 export const GUEST_REVIEW_REPLY_FAILED_TEXT = "返信を公開できませんでした。時間をおいて、もう一度お試しください。";
-export const GUEST_REVIEW_REPLY_CHANGED_TEXT = "返信がほかの画面で変わっています。レビューを読み込み直してください";
+export { GUEST_REVIEW_REPLY_CHANGED_TEXT };
 export const GUEST_REVIEW_REPORT_FAILED_TEXT = "報告できませんでした。時間をおいて、もう一度お試しください。";
 export const GUEST_REVIEW_ALREADY_REPORTED_TEXT = "すでに報告されています";
 export const GUEST_REVIEW_TRANSLATION_UNAVAILABLE_TEXT = "日本語で読む機能は準備中です。原文を読みながら返信できます";

@@ -286,7 +286,15 @@ describe("the error page for a team invitation", () => {
       expect(html, reason).toContain(words);
       expect(html, reason).not.toContain("運営に");
       expect(html, reason).not.toMatch(/hst_|niho-user/);
+      // 行き止まりにしない（#869）：連絡がつかないときの問い合わせ先は、どの理由にもある。宛先は NIHO の公開の窓口だけで、個人の情報は入れない。
+      expect(html, reason).toContain("NIHOに問い合わせ");
+      // 氏名・連絡先・予約番号は入れない（共有の問い合わせリンク）。
+      expect(html, reason).toContain('href="mailto:info@niho.life?subject=NIHO%20Travel%20%E3%83%9B%E3%82%B9%E3%83%88"');
     }
+    // 期限切れ・別のブラウザ・無効は、次に何をするかまで言う。
+    expect(await page("team-invite-expired")).toContain("新しい招待が届いたら");
+    expect(await page("team-invite-browser")).toContain("使いたいブラウザで最初に開いてください");
+    expect(await page("team-invite-invalid")).toContain("もう一度招待してもらってください");
     expect(await page("team-invite-used")).toContain('href="/host/auth/login"');
     expect(await page("team-invite-mismatch")).toContain('href="/host/auth/login?teaminvite=1"');
     expect(await page("team-invite-unavailable")).toContain('href="/host/auth/login?teaminvite=1"');
