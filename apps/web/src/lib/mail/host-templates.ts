@@ -169,15 +169,33 @@ export function hostTeamInvitationEmail(input: { readonly siteUrl: string; reado
  * token in the fragment only). It works once and until `expiresAt`. Someone else may have typed the address: the email says
  * nothing changes unless the link is opened.
  */
-export function hostAddressConfirmationEmail(input: { readonly siteUrl: string; readonly token: string; readonly expiresAt: string }): RenderedMail {
+export function hostAddressConfirmationEmail(input: {
+  readonly siteUrl: string; readonly token: string; readonly expiresAt: string;
+  /** `registration`: the first request, made by the host's registration (#890). It says thank you and what the confirmation opens. */
+  readonly purpose?: "registration";
+}): RenderedMail {
   const until = JST.format(new Date(input.expiresAt));
+  const href = `${absolute(input.siteUrl, HOST_NOTIFICATION_EMAIL_PATH)}#t=${encodeURIComponent(input.token)}`;
+  if (input.purpose === "registration") {
+    return mail("ホスト登録ありがとうございます：連絡先の確認", [
+      { kind: "p", text: "ホスト登録ありがとうございます。" },
+      {
+        kind: "link",
+        lead: `下のボタンで連絡先を確認すると、体験のページを公開できます。リンクは ${until} まで、1 回だけ使えます。`,
+        label: "連絡先を確認する",
+        href,
+      },
+      { kind: "p", text: "心当たりがなければ、このメールは無視してください。何も変わりません。" },
+      REPLY,
+    ], "ja");
+  }
   return mail("通知の宛先の確認", [
     { kind: "p", text: "NIHO Travel ホストの通知を、このアドレスで受け取るための確認です。" },
     {
       kind: "link",
       lead: `下のリンクを開いて「このアドレスに切り替える」を押すと、予約などの通知がこのアドレスに届くようになります。リンクは ${until} まで、1 回だけ使えます。`,
       label: "宛先を切り替える",
-      href: `${absolute(input.siteUrl, HOST_NOTIFICATION_EMAIL_PATH)}#t=${encodeURIComponent(input.token)}`,
+      href,
     },
     { kind: "p", text: "心当たりがなければ、このメールは無視してください。宛先は変わりません。" },
     REPLY,
