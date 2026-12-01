@@ -38,7 +38,7 @@ function initialGuide(): SyntheticGuide {
   };
 }
 
-async function mockWriterApi(page: Page, withCover = false, withUnavailableLink = false) {
+async function mockWriterApi(page: Page, withCover = false, withUnavailableLink = false, options: { holdUploads?: boolean } = {}) {
   let guide: SyntheticGuide = withCover ? {
     ...initialGuide(),
     content: { ...initialGuide().content, markdown: `${initialGuide().content.markdown}\n\n![A table at NIHO](niho-guide-asset:${COVER_ID})` },
@@ -49,6 +49,8 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
   const createIds: string[] = [];
   const events: string[] = [];
   const uploads: Array<{ id: string; width: number; height: number; webConfirmed: boolean }> = [];
+  let uploadsReleased = false;
+  let release: () => void = () => undefined;
   let nextSave: "ok" | "401" | "409" | "409-published" = "ok";
 
   await page.context().route("**/host/auth/write-bridge?**", async (route) => {
@@ -130,6 +132,7 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
     if (url.pathname === `/write/api/guides/${ID}/media` && method === "POST") {
       const asset = { id: `00000000-0000-4000-8000-00000000092${uploads.length}`, width: 640, height: 480, webConfirmed: false };
       uploads.push(asset); events.push(`upload:${request.headers()["content-type"]}`);
+      if (options.holdUploads && !uploadsReleased) await new Promise<void>((resolve) => { release = resolve; });
       await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ asset }) }); return;
     }
     if (url.pathname === `/write/api/guides/${ID}/media` && method === "GET") {
@@ -137,7 +140,7 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
     }
     await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not_found" }) });
   });
-  return { get guide() { return guide; }, uploads, createIds, events, setNextSave(value: "401" | "409" | "409-published") { nextSave = value; } };
+  return { get guide() { return guide; }, uploads, releaseUploads() { uploadsReleased = true; release(); }, createIds, events, setNextSave(value: "401" | "409" | "409-published") { nextSave = value; } };
 }
 
 test("opening an existing article does not create an unpublished revision", async ({ page }, testInfo) => {
@@ -845,16 +848,17 @@ const caretAtDocumentEnd = async (page: Page) => {
   await expect.poll(() => page.evaluate(() => window.getSelection()?.focusNode?.parentElement?.closest(".write-prosemirror") !== null)).toBe(true);
 };
 /** 貼り付け・ドラッグを、ファイルつきのイベントで起こす。 */
-const dropFiles = (page: Page, kind: "paste" | "drop", files: Array<{ name: string; mimeType: string; size?: number }>) => page.evaluate(({ kind: eventKind, files: list }) => {
+const dropFiles = (page: Page, kind: "paste" | "drop", files: Array<{ name: string; mimeType: string; size?: number }>, text?: string) => page.evaluate(({ kind: eventKind, files: list, text: plain }) => {
   const transfer = new DataTransfer();
   for (const file of list) transfer.items.add(new File([new Uint8Array(file.size ?? 8)], file.name, { type: file.mimeType }));
+  if (plain !== undefined) transfer.setData("text/plain", plain);
   const target = document.querySelector(".write-prosemirror")!;
   const box = target.getBoundingClientRect();
   const event = eventKind === "paste"
     ? new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true })
     : new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true, clientX: box.left + 60, clientY: box.top + 60 });
   target.dispatchEvent(event);
-}, { kind, files });
+}, { kind, files, text });
 
 for (const [name, source, step] of [["表1つ", BODY_ONE_TABLE, "edit-table"], ["表1つ＋囲み2つ", BODY_ONE_TABLE_TWO_NOTES, "edit-table-notes"], ["表1つ＋囲み1つ", BODY_ONE_TABLE_ONE_NOTE, "edit-table-note"]] as const) {
   test(`${name}の本文は、読み取り専用にならず、開いて何も変えなければ保存も変更ありも起きない（#923）`, async ({ page }, testInfo) => {
@@ -1088,4 +1092,38 @@ test("360px: 表は表の中だけが横に動き、ページは横に動かな�
     const box = await tool.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(43.5);
   }
+});
+
+test("Word・Excel などから貼ると、文が貼られる（見た目の画像は写真にしない）。画像だけのときは写真として入る（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await openBody(page, "edit-table-note");
+  await caretAtDocumentEnd(page);
+  await dropFiles(page, "paste", [{ name: "image.png", mimeType: "image/png" }], "Excel から貼った、一行の文");
+  await expect(page.locator(BODY)).toContainText("Excel から貼った、一行の文");
+  await expect(page.locator(`${BODY} figure`)).toHaveCount(0);
+  await expect.poll(() => saves(api).length).toBe(1);
+  expect(api.uploads).toHaveLength(0);
+  expect(api.guide.content.markdown).toContain("Excel から貼った、一行の文");
+  // 空白だけの文は、文とは見なさない（画像だけをコピーしたときに、空の文が付く環境がある）。
+  await dropFiles(page, "paste", [{ name: "image.png", mimeType: "image/png" }], "  ");
+  await expect(page.locator(`${BODY} figure`)).toHaveCount(1);
+  expect(api.uploads).toHaveLength(1);
+});
+
+test("写真を入れているあいだに、もう一度貼る・落とすと、並んで走らせず、理由を言う（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page, false, false, { holdUploads: true });
+  await openBody(page, "edit-table-note");
+  await caretAtDocumentEnd(page);
+  await dropFiles(page, "paste", [{ name: "a.png", mimeType: "image/png" }]);
+  await expect(page.getByRole("status").filter({ hasText: "写真を入れています" })).toBeVisible();
+  await dropFiles(page, "drop", [{ name: "b.png", mimeType: "image/png" }]);
+  await expect(page.getByRole("alert").filter({ hasText: "いま写真を入れています。終わってから、もう一度入れてください。" })).toBeVisible();
+  expect(api.uploads).toHaveLength(1);
+  api.releaseUploads();
+  await expect(page.locator(`${BODY} figure`)).toHaveCount(1);
+  // 終わったあとは、また入れられる。
+  await dropFiles(page, "drop", [{ name: "c.png", mimeType: "image/png" }]);
+  await expect(page.locator(`${BODY} figure`)).toHaveCount(2);
 });

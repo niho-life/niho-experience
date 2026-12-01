@@ -9,7 +9,8 @@ import { HostContactLink } from "@/components/host/HostContactLink";
 import { hostActionClass } from "@/components/host/host-ui";
 import { HostIcon } from "@/components/host/HostIcon";
 import { WriteApiError, writeApi, type GuideResponse } from "@/lib/write/api";
-import { WriteAutosaveQueue, type AutosaveState } from "@/lib/write/autosave";
+import { type AutosaveState } from "@/lib/write/autosave";
+import { createWriteSaveQueue } from "@/lib/write/save-queue";
 import {
   hasSavedChangesSincePublication,
   WRITE_STATE_WORDS,
@@ -50,29 +51,6 @@ function withoutRevokedFigure(markdown: string, assetId: string): string {
     const trimmed = line.trim();
     return !(trimmed.startsWith("![") && trimmed.toLowerCase().includes(uri));
   }).join("\n");
-}
-
-const canonicalJson = (value: unknown) => JSON.stringify(value, (_key, item: unknown) => item && typeof item === "object" && !Array.isArray(item)
-  ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
-  : item);
-
-/**
- * 保存の待ち行列。別の画面との競合のあとに「自分の入力を残す」を選ぶと、最新の版を起点に作り直す（#870）。
- * `saved` は、サーバーにある内容。書いて消して元に戻したときのように、保存済みと同じ内容は送らない（版を進めない、#923）。
- */
-function createQueue(articleId: string, draft: WriteDraft, saved: WriteDraft, revision: number, onGuide: (guide: WriteGuide) => void, onState: (state: AutosaveState) => void) {
-  let onServer = canonicalJson(saved);
-  return new WriteAutosaveQueue(draft, revision, async (latest, expectedRevision) => {
-    if (canonicalJson(latest) === onServer) return { revision: expectedRevision };
-    const response = await writeApi<GuideResponse>(`/write/api/guides/${encodeURIComponent(articleId)}`, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ ...latest, expectedRevision }),
-    });
-    onServer = canonicalJson(latest);
-    onGuide(response.guide);
-    return { revision: response.guide.revision };
-  }, onState);
 }
 
 function saveLabel(state: AutosaveState): string {
@@ -162,7 +140,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   const relatedDetailsRef = useRef<HTMLDetailsElement>(null);
   const [mobileTab, setMobileTab] = useState<"body" | "settings" | "checks">("body");
 
-  const [queue, setQueue] = useState(() => createQueue(initialGuide.id, draft, draft, initialGuide.revision, setGuide, setAutosave));
+  const [queue, setQueue] = useState(() => createWriteSaveQueue(initialGuide.id, draft, draft, initialGuide.revision, setGuide, setAutosave));
 
   useEffect(() => () => queue.dispose(), [queue]);
   useEffect(() => {
@@ -340,7 +318,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
     const { draft: merged } = draftOnLatest(draftRef.current, latest);
     draftRef.current = merged; setDraft(merged);
     setGuide(latest);
-    const next = createQueue(latest.id, merged, draftOf(latest), latest.revision, setGuide, setAutosave);
+    const next = createWriteSaveQueue(latest.id, merged, draftOf(latest), latest.revision, setGuide, setAutosave);
     setQueue(next);
     next.update(merged);
     void next.flush();

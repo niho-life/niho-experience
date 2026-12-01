@@ -176,6 +176,7 @@ export function WriteRichTextEditor({
   const [pasteStatus, setPasteStatus] = useState("");
   const [pasteProblems, setPasteProblems] = useState<readonly string[]>([]);
   const insertPhotosRef = useRef<(files: readonly File[], at: number) => void>(() => {});
+  const insertingRef = useRef(false);
   const [baseline] = useState<string | null>(() => {
     try { return writeDocumentToMarkdown(initialContent, { photoAlt }); } catch { return null; }
   });
@@ -209,10 +210,11 @@ export function WriteRichTextEditor({
     editorProps: {
       attributes: { class: "write-prosemirror", "aria-label": "記事本文" },
       handlePaste(view, event) {
-        // 画像（スクリーンショットや、コピーした写真）は、本文の写真として入れる。黙って捨てない（#923）。
-        const images = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/"));
-        if (images.length) { event.preventDefault(); insertPhotosRef.current(images, view.state.selection.from); return true; }
         const plain = event.clipboardData?.getData("text/plain");
+        // 画像だけ（スクリーンショット・コピーした写真）のときは、本文の写真として入れる。黙って捨てない（#923）。
+        // Word・Excel・Numbers・PowerPoint などは、文と一緒に、その見た目の画像も入れてくる。文があるときは、文を貼る。
+        const images = [...(event.clipboardData?.files ?? [])].filter((file) => file.type.startsWith("image/"));
+        if (images.length && !plain?.trim()) { event.preventDefault(); insertPhotosRef.current(images, view.state.selection.from); return true; }
         if (plain === undefined) return false;
         event.preventDefault();
         const value = plain.replace(/\r\n?/g, "\n");
@@ -360,6 +362,9 @@ export function WriteRichTextEditor({
 
   const insertPhotos = async (files: readonly File[], at: number) => {
     if (!editor || disabled) return;
+    // 入れているあいだに、もう一度貼る・落とすと、2つが並んで走り、数も場所も合わなくなる。終わるまで待ってもらう。
+    if (insertingRef.current) { setPasteProblems(["いま写真を入れています。終わってから、もう一度入れてください。"]); return; }
+    insertingRef.current = true;
     const problems: string[] = [];
     const accepted = files.filter((file) => {
       if (!file.type.startsWith("image/")) { problems.push(`「${file.name || "ファイル"}」は写真ではありません。JPEG / PNG（10MB以下）を選んでください。`); return false; }
@@ -376,7 +381,7 @@ export function WriteRichTextEditor({
       accepted.length = room;
     }
     setPasteProblems(problems); setPasteStatus("");
-    if (!accepted.length) return;
+    if (!accepted.length) { insertingRef.current = false; return; }
     // 入れる場所は、上の文章が書き足されても動かないように、変更のたびに写し替える。
     const place = { at };
     const follow = ({ transaction }: { transaction: Transaction }) => { if (transaction.docChanged) place.at = transaction.mapping.map(place.at); };
@@ -394,7 +399,7 @@ export function WriteRichTextEditor({
           setAssets((items) => [...items.filter((item) => item.id !== response.asset.id), response.asset]);
         } catch { problems.push(`「${file.name || "画像"}」を送れませんでした。通信を確認して、もう一度入れてください。`); setPasteProblems([...problems]); }
       }
-    } finally { editor.off("transaction", follow); setPasteStatus(""); end(); }
+    } finally { editor.off("transaction", follow); setPasteStatus(""); insertingRef.current = false; end(); }
   };
   useEffect(() => { insertPhotosRef.current = (files, at) => { void insertPhotos(files, at); }; });
 
