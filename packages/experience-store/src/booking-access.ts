@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { cancellationTermsOf, freeCancellationDeadlineUtc } from "./cancellation-terms.ts";
 import { StoreError, StoreValidationError } from "./errors.ts";
-import { validateGuestMeetingGuide, type GuestBookingMeetingGuide } from "./guest-meeting-guides.ts";
+import { meetingGuideForLanguage, validateGuestMeetingGuide, type GuestBookingMeetingGuide } from "./guest-meeting-guides.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
@@ -226,18 +226,19 @@ function viewFromRow(row: DbRow): GuestBookingView {
     experienceEnded: row.ended === true,
     refunds: (Array.isArray(row.refunds) ? row.refunds : []).map(refundView),
     cancellationRequest: requestView(row.request),
-    meetingGuide: guide ? {
-      collectionOverview: guide.collectionOverview,
-      address: guide.address,
-      accessInstructions: guide.accessInstructions,
-      entranceInstructions: guide.entranceInstructions,
-      mapUrl: guide.mapUrl,
-      photoAssetId: guide.photoAssetId,
-      itemsToBring: guide.itemsToBring,
-      weatherPlan: guide.weatherPlan,
-      isDayOf,
-      photoUrl: guide.photoAssetId ? `/api/public/bookings/${encodeURIComponent(text(row.public_booking_id, "public_booking_id"))}/meeting-photo` : null,
-    } : null,
+    // What the guest reads is chosen by the booking's language (#887): the English set when there is one, else the host's own words.
+    meetingGuide: guide ? (() => {
+      const chosen = meetingGuideForLanguage(guide, row.guest_language === "JA" ? "JA" : "EN");
+      return {
+        ...chosen.text,
+        mapUrl: guide.mapUrl,
+        photoAssetId: guide.photoAssetId,
+        isDayOf,
+        photoUrl: guide.photoAssetId ? `/api/public/bookings/${encodeURIComponent(text(row.public_booking_id, "public_booking_id"))}/meeting-photo` : null,
+        inHostLanguage: chosen.inHostLanguage,
+        addressJa: chosen.addressJa,
+      };
+    })() : null,
   };
 }
 

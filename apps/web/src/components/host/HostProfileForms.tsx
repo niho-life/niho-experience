@@ -3,37 +3,41 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { HostIcon } from "./HostIcon";
+import { HostContactLink } from "./HostContactLink";
 import { HostProfileDialog, PROFILE_BUTTON } from "./HostProfileDialog";
 import type { SaveResult } from "./host-profile-api";
 import type { Translation } from "./host-profile-api";
-import { needsEnglish, normalizeProfileText, publicNameIssue, remainingLabel, type ProviderKind } from "./host-profile-model";
+import { needsEnglish, normalizeProfileText, publicNameIssue, remainingLabel, reservedNameIssue, type ProviderKind } from "./host-profile-model";
 
 /** Runs a dialog's save: one request at a time, an error line, and a GET-only "check again" after an unknown result. */
 export function useDialogRun(onDone: () => void) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  /** The message ends with the way to ask NIHO (a name only NIHO may give, #911). */
+  const [contact, setContact] = useState(false);
+  const show = (text: string | null, withContact = false) => { setMessage(text); setContact(withContact); };
   const [recheck, setRecheck] = useState<{ run: () => Promise<SaveResult> } | null>(null);
   const running = useRef(false);
   const run = async (task: () => Promise<SaveResult> | SaveResult) => {
     if (running.current) return;
     running.current = true;
     setBusy(true);
-    setMessage(null);
+    show(null);
     setRecheck(null);
     try {
       const result = await task();
       if (result.kind === "saved") onDone();
-      else if (result.kind === "error") { setMessage(result.message); setRecheck(result.recheck ? { run: result.recheck } : null); }
+      else if (result.kind === "error") { show(result.message, result.contact === true); setRecheck(result.recheck ? { run: result.recheck } : null); }
     } finally {
       running.current = false;
       setBusy(false);
     }
   };
-  return { busy, message, setMessage, canRecheck: recheck !== null, run, check: () => { if (recheck) void run(recheck.run); } };
+  return { busy, message, contact, setMessage: show, canRecheck: recheck !== null, run, check: () => { if (recheck) void run(recheck.run); } };
 }
 
-export function DialogMessage({ message }: { message: string | null }) {
-  return message ? <p role="alert" className="mt-3 text-meta text-danger"><HostErrorMessage text={message} /></p> : null;
+export function DialogMessage({ message, contact = false }: { message: string | null; contact?: boolean }) {
+  return message ? <p role="alert" className="mt-3 text-meta text-danger"><HostErrorMessage text={message} />{contact ? <span className="ml-2 inline-block"><HostContactLink /></span> : null}</p> : null;
 }
 
 /** A field with its name inside the top edge (the seller form's look). */
@@ -123,7 +127,8 @@ export function HostProfileTextDialog({ spec, onClose, onSaved }: { spec: TextSp
   };
   const showRetranslate = auto && normalizeProfileText(en).length > 0 && normalizeProfileText(ja).length > 0 && ja !== baseJa;
 
-  return <HostProfileDialog title={spec.title} busy={busy} onClose={onClose} footer={<SaveFooter run={{ ...run, busy }} formId={formId} label={phase === "translating" ? "英語を作っています…" : run.busy ? "保存しています…" : "保存"} />}>
+  const dirty = ja !== spec.initialJa || en !== spec.initialEn;
+  return <HostProfileDialog title={spec.title} busy={busy} dirty={dirty} onClose={onClose} footer={<SaveFooter run={{ ...run, busy }} formId={formId} label={phase === "translating" ? "英語を作っています…" : run.busy ? "保存しています…" : "保存"} />}>
     <form id={formId} onSubmit={submit} noValidate>
       <p className="mt-1.5 text-meta text-muted">{spec.help}</p>
       <fieldset disabled={busy || run.canRecheck} className="min-w-0 border-0 p-0">
@@ -153,7 +158,7 @@ function KindCards({ value, onChange }: { value: ProviderKind | null; onChange: 
     {KIND_CARDS.map((card) => <label key={card.kind} className="relative min-w-0">
       <input type="radio" name="providerKind" value={card.kind} checked={value === card.kind} onChange={() => onChange(card.kind)} className="peer absolute inset-0 z-[1] size-full cursor-pointer opacity-0" />
       <span className="flex h-full flex-col items-start gap-3 rounded-xl border border-line-strong p-4 text-label text-ink peer-checked:border-ink peer-checked:bg-sand peer-checked:ring-1 peer-checked:ring-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss">
-        <HostIcon name={card.icon} className="size-6" />
+        <HostIcon name={card.icon} outline className="size-6" />
         <span>{card.label}<span className="mt-0.5 block text-meta text-muted">{card.detail}</span></span>
       </span>
     </label>)}
@@ -179,11 +184,15 @@ export function HostNameDialog({ focus, first, initial, save, onClose }: {
     event.preventDefault();
     const issue = (showName ? publicNameIssue(ja, en) : null) ?? (showKind && !kind ? "種別を選んでください。" : null);
     if (issue) { run.setMessage(issue); return; }
+    // A name changed to one with a reserved word is told here, under the field, before anything is sent (#911). The server still decides.
+    const reserved = showName ? reservedNameIssue({ ja, en }, initial) : null;
+    if (reserved) { run.setMessage(reserved.message, true); return; }
     // The name's own save leaves the kind as it is.
     void run.run(() => save({ ja, en, kind: showKind ? kind : null }));
   };
   const title = first ? "名前と種別" : focus === "name" ? "名前" : "種別";
-  return <HostProfileDialog title={title} busy={run.busy} onClose={onClose} footer={<SaveFooter run={run} formId={formId} label={run.busy ? "保存しています…" : "保存"} />}>
+  const dirty = (showName && (ja !== initial.ja || en !== initial.en)) || (showKind && kind !== initial.kind);
+  return <HostProfileDialog title={title} busy={run.busy} dirty={dirty} onClose={onClose} footer={<SaveFooter run={run} formId={formId} label={run.busy ? "保存しています…" : "保存"} />}>
     <form id={formId} onSubmit={submit} noValidate>
       <p className="mt-1.5 text-meta text-muted">{showName ? "体験ページと一覧に出る、ホストの名前です。" : "体験ページでの見せ方が変わります。"}</p>
       <fieldset disabled={run.busy || run.canRecheck} className="min-w-0 border-0 p-0">
@@ -193,7 +202,7 @@ export function HostNameDialog({ focus, first, initial, save, onClose }: {
         </> : null}
         {showKind ? <KindCards value={kind} onChange={setKind} /> : null}
       </fieldset>
-      <DialogMessage message={run.message} />
+      <DialogMessage message={run.message} contact={run.contact} />
     </form>
   </HostProfileDialog>;
 }

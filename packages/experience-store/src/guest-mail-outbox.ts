@@ -8,7 +8,7 @@ import { MANAGED_GUEST_MAIL_TOPICS, MANAGED_OPERATIONS_MAIL_TOPICS } from "./man
 import { StoreError, StoreValidationError } from "./errors.ts";
 import { isNihoPlatformApprovalSale, salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import { cancellationTermsOf, freeCancellationDeadlineUtc } from "./cancellation-terms.ts";
-import { validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
+import { meetingGuideForLanguage, validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
 import { productPageFlagsSql } from "./public-publication-scope.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
@@ -181,6 +181,10 @@ export interface BookingMeetingGuideEmail {
   readonly photoAssetId: string;
   readonly itemsToBring: readonly string[];
   readonly weatherPlan: string;
+  /** The words are the host's own language because there is no set in the guest's (#887); the email says so. */
+  readonly inHostLanguage: boolean;
+  /** An English guest also gets the Japanese address (for taxis and maps); null when there is nothing to add. */
+  readonly addressJa: string | null;
 }
 
 export interface ClaimedBookingMeetingGuide {
@@ -541,6 +545,8 @@ function meetingGuideEmailFromRow(row: DbRow): BookingMeetingGuideEmail | null {
   const occurrence = record(row.occurrence_snapshot);
   const guide = validateGuestMeetingGuide(row.meeting_guide);
   if (!guide.photoAssetId) return null;
+  const guestLanguage = guestLanguageOf(row);
+  const chosen = meetingGuideForLanguage(guide, guestLanguage);
   return {
     publicBookingId: text(row.public_booking_id, "public_booking_id"),
     guestEmail: text(row.guest_email, "guest_email"),
@@ -550,14 +556,11 @@ function meetingGuideEmailFromRow(row: DbRow): BookingMeetingGuideEmail | null {
     localDate: text(occurrence.localDate, "occurrence_snapshot.localDate"),
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
-    collectionOverview: guide.collectionOverview,
-    address: guide.address,
-    accessInstructions: guide.accessInstructions,
-    entranceInstructions: guide.entranceInstructions,
+    ...chosen.text,
     mapUrl: guide.mapUrl,
     photoAssetId: guide.photoAssetId,
-    itemsToBring: guide.itemsToBring,
-    weatherPlan: guide.weatherPlan,
+    inHostLanguage: chosen.inHostLanguage,
+    addressJa: chosen.addressJa,
   };
 }
 
@@ -598,8 +601,8 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
   if (row.topic === GUEST_NOTICE_TOPICS.paymentReview) {
     // Says what is so when it is sent: a booking support has since confirmed or cancelled is told by those emails instead.
     if (row.status !== "PAYMENT_REVIEW") return null;
-    const pricing = record(row.pricing_snapshot);
-    return { ...facts, kind: "PAYMENT_REVIEW", totalAmount: count(pricing.totalAmount, "pricing_snapshot.totalAmount"), currency: text(pricing.currency, "pricing_snapshot.currency") };
+    const payment = record(row.outbox_payload);
+    return { ...facts, kind: "PAYMENT_REVIEW", totalAmount: count(payment.capturedAmount, "outbox_messages.payload.capturedAmount"), currency: text(payment.capturedCurrency, "outbox_messages.payload.capturedCurrency") };
   }
   if (row.topic === GUEST_NOTICE_TOPICS.refunded) {
     if (row.refund_status !== "SUCCEEDED") return null;
@@ -1119,7 +1122,7 @@ export class GuestMailOutbox {
             WHERE o.id = due.id
            RETURNING o.id, o.attempts, o.provider_id, o.aggregate_id, o.topic, o.payload, o.mail_delivery_ref
          )
-         SELECT c.id::text AS id, c.attempts, c.topic, c.provider_id, c.mail_delivery_ref, b.id::text AS booking_id,
+         SELECT c.id::text AS id, c.attempts, c.topic, c.provider_id, c.mail_delivery_ref, c.payload AS outbox_payload, b.id::text AS booking_id,
                 ${reviewInvitation ? "a.status" : "NULL::text"} AS attendance_status, b.public_booking_id::text AS public_booking_id, b.status,
                 b.product_id,b.occurrence_snapshot, b.pricing_snapshot, b.seller_snapshot, b.cancelled_by, b.cancellation_reason,
                 b.hold_expires_at,b.hold_expires_at > clock_timestamp() AS hold_active,

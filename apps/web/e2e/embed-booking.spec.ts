@@ -83,7 +83,10 @@ async function fillDetails(page: Page, acceptanceMode: "INSTANT" | "APPROVAL", c
   await expect(widget.getByRole("button", { name: "Sat 12 Dec, unavailable" })).toBeDisabled();
   await expect(widget.getByRole("button", { name: "Sun 6 Dec, not offered" })).toBeDisabled();
   const continueButton = widget.getByRole("button", { name: "Continue", exact: true });
-  await expect(continueButton).toBeDisabled();
+  // The button stays pressable (#884): pressing it with no date says what is missing, under the calendar, and nothing moves on.
+  await continueButton.click();
+  await expect(widget.locator('[id$="-date-error"]')).toHaveText("Choose a date");
+  await expect(widget.locator('[aria-current="step"]')).toHaveText("1 Date");
   await widget.getByRole("button", { name: "Sat 5 Dec, 6 places left" }).click();
   await expect(widget.getByRole("button", { name: "Sat 5 Dec, 6 places left" })).toHaveAttribute("aria-pressed", "true");
   await expect(widget.getByText("6:00 PM JST · 6 places left")).toBeVisible();
@@ -147,7 +150,7 @@ test("a date that filled up brings the traveler back to the calendar, with the r
   const { widget, checkouts } = await fillDetails(page, "INSTANT", STRIPE, { refuseWith: "FULL" });
   await widget.getByRole("button", { name: "Continue to secure checkout" }).click();
   const alert = widget.getByRole("alert");
-  await expect(alert).toHaveText("That date is no longer available. Choose another date.");
+  await expect(alert).toHaveText("That date is full. You haven’t been charged. Please choose another date.");
   await expect(widget.locator('[aria-current="step"]')).toHaveText("1 Date");
   // Above the calendar: the host's page shows the frame from its top after a step changes.
   const [alertBox, calendarBox] = await Promise.all([alert.boundingBox(), widget.getByRole("group", { name: "Date" }).boundingBox()]);
@@ -205,12 +208,14 @@ test("a start that filled up is read again, so its day chooses the start that is
   await widget.getByLabel("Email").fill(EMAIL);
   await widget.getByRole("checkbox").check();
   await widget.getByRole("button", { name: "Continue to secure checkout" }).click();
-  await expect(widget.getByRole("alert")).toHaveText("That date is no longer available. Choose another date.");
+  // What happened, what became of the money, what to do next (#884): that date is full (the refusal says no places are left).
+  await expect(widget.getByRole("alert")).toHaveText("That date is full. You haven’t been charged. Please choose another date.");
   await expect(widget.locator('[aria-current="step"]')).toHaveText("1 Date");
   expect(checkouts[0]).toMatchObject({ offerId: "synthetic-offer-noon", occurrenceDate: "2026-12-05", expectedTotalYen: 4000 });
   // Nothing is chosen any more: the price is "From" again and the next step is closed.
   await expect(widget.getByText("From ¥4,000 per adult")).toBeVisible();
-  await expect(widget.getByRole("button", { name: "Continue", exact: true })).toBeDisabled();
+  await widget.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect(widget.locator('[id$="-date-error"]')).toHaveText("Choose a date");
   // The second read knows the noon start is full: the day stands for the evening one.
   await expect.poll(() => availabilityReads.length).toBe(2);
   await widget.getByRole("button", { name: "Sat 5 Dec, 6 places left" }).click();
@@ -249,7 +254,10 @@ test("the public booking page keeps one screen: a date from the calendar, then c
   const { widget, checkouts } = await openWidget(page, "INSTANT", STRIPE, { layout: "page" });
   await page.route("https://checkout.stripe.com/**", (route) => route.fulfill({ contentType: "text/html", body: "<!doctype html><title>Synthetic Stripe</title>" }));
   const submit = widget.getByRole("button", { name: "Continue to secure checkout" });
-  await expect(submit).toBeDisabled();
+  // The button stays pressable (#884): with nothing chosen it says what is missing and sends nothing.
+  await submit.click();
+  await expect(widget.locator('[id$="-date-error"]')).toHaveText("Choose a date");
+  expect(checkouts).toHaveLength(0);
   await expect(widget.getByText("Powered by NIHO Travel")).toHaveCount(0);
   await widget.getByRole("button", { name: "Sat 5 Dec, 6 places left" }).click();
   await widget.getByLabel("Full name").fill(NAME);

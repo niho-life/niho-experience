@@ -73,11 +73,12 @@ test("booking puts the steps on the left and the summary and sticky total card o
   await expectAsideBar(page, page.getByRole("button", { name: "Continue to mock payment" }));
 });
 
-test("host plans sit in one row", async ({ page }) => {
+test("the two sales plans are compared side by side (#889)", async ({ page }) => {
   await page.goto("/host");
-  const plans = page.locator('section[aria-labelledby="host-plans-heading"] article');
-  await expect(plans).toHaveCount(3);
-  await expect(plans.last()).toBeVisible();
-  const tops = await plans.evaluateAll((items) => items.map((item) => Math.round(item.getBoundingClientRect().top)));
-  expect(new Set(tops).size).toBe(1);
+  const table = page.locator('section[aria-labelledby="host-compare"] table');
+  await expect(table).toBeVisible();
+  // 見出しの列のほか、NIHOサポートと独立販売の2列
+  await expect(table.locator("thead th")).toHaveCount(3);
+  await expect(table).toContainText("You receive ¥8,500");
+  await expect(table).toContainText("You receive ¥9,000");
 });

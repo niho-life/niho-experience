@@ -115,14 +115,14 @@ export function EditorCardGroups({ tab, cards, active, onOpen }: { tab: EditorTa
   );
 }
 
-/** The other language's value, read only, with 「ここから翻訳」 (#841): the language switch is one, above the list, so inside an item the other value is only shown. */
+/** The other language's value, read only, with 「日本語から翻訳する」/「英語から翻訳する」 (#841, #867): the language switch is one, above the list, so inside an item the other value is only shown. */
 export function HostEditorReference({ language, children, translate }: { language: string; children: ReactNode; translate?: { onClick: () => void; disabled: boolean; busy: boolean } }) {
   const id = useId();
   return (
     <section aria-labelledby={id} className="w-full rounded-[20px] bg-sand px-6 py-5 text-left">
       <div className="flex items-center gap-3">
         <h3 id={id} className="text-meta flex-1 text-muted">{language}</h3>
-        {translate ? <button type="button" aria-describedby={id} disabled={translate.disabled} onClick={translate.onClick} className={`${hostActionClass("link")} disabled:opacity-55`}>{translate.busy ? "翻訳中…" : "ここから翻訳"}</button> : null}
+        {translate ? <button type="button" aria-describedby={id} disabled={translate.disabled} onClick={translate.onClick} className={`${hostActionClass("link")} disabled:opacity-55`}>{translate.busy ? "翻訳中…" : `${language}から翻訳する`}</button> : null}
       </div>
       <div className="text-body mt-1 whitespace-pre-line [overflow-wrap:anywhere]">{children}</div>
     </section>

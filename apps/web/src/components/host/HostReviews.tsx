@@ -48,6 +48,7 @@ import { HostSubHeader } from "./HostSubHeader";
 import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { replySignature, reportSignature, reviewAttempt, withRevision, withReviewTranslation, withSavedReview, type ReviewAttempt, type ReviewWrite } from "./live-review-state";
 import { ReplyDraftFields, useReplyDraft } from "./ReplyDraftFields";
+import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { HostPageBody, InitialAvatar, PageHead, RatingStars } from "./ui";
 import { refreshHostBadges } from "./HostBadges";
 
@@ -63,6 +64,9 @@ const SMALL_HEADING = "font-sans text-label";
 /** What a guest wrote: NIHO's translation with their own words under it, or their words alone (and why). */
 function ReviewText({ text, onTranslate, translating = false }: { text: HostReviewText; onTranslate?: () => void; translating?: boolean }) {
   const view = guestMessageView(text);
+  // 英訳が使えない設定では、日本語の訳が無いのは失敗ではない。「日本語で読む」も「翻訳できませんでした」も出さず、原文のまま読んでもらう（#912）。
+  const translation = useHostTranslationAvailable();
+  const canTranslate = Boolean(onTranslate) && translation;
   return (
     <>
       <p lang={view.lang} className="whitespace-pre-wrap [overflow-wrap:anywhere]">
@@ -76,10 +80,10 @@ function ReviewText({ text, onTranslate, translating = false }: { text: HostRevi
           {view.original}
         </p>
       ) : null}
-      {view.note ? (
+      {view.note && (!view.untranslated || translation) ? (
         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-meta ">
-          {!view.untranslated || !onTranslate ? <span className={["text-caption", (`inline-flex items-center rounded-full px-2  ${view.untranslated ? "bg-warn-pale text-warn" : "bg-info-pale text-info"}`)].filter(Boolean).join(" ")}>{view.note}</span> : null}
-          {view.untranslated && onTranslate ? (
+          {!view.untranslated || !canTranslate ? <span className={["text-caption", (`inline-flex items-center rounded-full px-2  ${view.untranslated ? "bg-warn-pale text-warn" : "bg-info-pale text-info"}`)].filter(Boolean).join(" ")}>{view.note}</span> : null}
+          {view.untranslated && canTranslate ? (
             <button type="button" onClick={onTranslate} disabled={translating} className={hostActionClass("outline", { small: true, extra: DISABLED })}>
               {translating ? "日本語にしています…" : "日本語で読む"}
             </button>

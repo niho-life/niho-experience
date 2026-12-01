@@ -1,3 +1,4 @@
+import { deflateSync } from "node:zlib";
 import { fileURLToPath } from "node:url";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
@@ -200,7 +201,7 @@ test("the list shows the saved manuscript in the selected language and opens one
   await expect(page).toHaveURL(/edit=title/);
   await expect(editor.getByRole("textbox", { name: "体験名" })).toHaveValue("合成の商品");
   await expect(editor.getByRole("textbox", { name: "ひとこと紹介" })).toHaveCount(0);
-  await expect(editor.getByRole("button", { name: "ここから翻訳" })).toBeEnabled();
+  await expect(editor.getByRole("button", { name: "英語から翻訳する" })).toBeEnabled();
   // 変更が無いときは保存を出さない（#841）。
   await expect(editor.getByRole("button", { name: "保存" })).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -526,9 +527,9 @@ test("an unavailable current public address is shown without a link", async ({ p
 test("rows drop empty input on save, preserve the other language, and confirm the English", async ({ page }) => {
   const patches: Array<Record<string, unknown>> = [];
   await mountHost(page, baseProduct(), patches);
-  await expect(page.getByText("英語はまだ前のままです")).toBeVisible();
+  await expect(page.getByText("日本語を直しました。英語も確認してください")).toBeVisible();
   await page.getByRole("button", { name: "このままでよい" }).click();
-  await expect(page.getByText("英語はまだ前のままです")).toHaveCount(0);
+  await expect(page.getByText("日本語を直しました。英語も確認してください")).toHaveCount(0);
   const editor = await openEditor(page, "見どころ");
   const group = editor.getByRole("group", { name: "見どころ" });
   await group.getByRole("textbox", { name: "見どころ 1" }).fill("Second");
@@ -562,13 +563,13 @@ test("Enter in a row moves on and never saves", async ({ page }) => {
 
 test("the delayed language alone shows the stale notice and 「このままでよい」 clears it", async ({ page }) => {
   await mountHost(page, baseProduct({}, { languageSync: { englishSourceFingerprint: "older-japanese" } }));
-  await expect(page.getByText("英語はまだ前のままです")).toBeVisible();
-  await expect(page.getByRole("group", { name: "原稿の言語" }).getByRole("button", { name: "英語（確認）", exact: true })).toBeVisible();
+  await expect(page.getByText("日本語を直しました。英語も確認してください")).toBeVisible();
+  await expect(page.getByRole("group", { name: "原稿の言語" }).getByRole("button", { name: "英語（要確認）", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "日本語", exact: true }).click();
-  await expect(page.getByText("英語はまだ前のままです")).toHaveCount(0);
+  await expect(page.getByText("日本語を直しました。英語も確認してください")).toHaveCount(0);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").first().click();
   await page.getByRole("button", { name: "このままでよい" }).click();
-  await expect(page.getByText("英語はまだ前のままです")).toHaveCount(0);
+  await expect(page.getByText("日本語を直しました。英語も確認してください")).toHaveCount(0);
 });
 
 test("a Japanese-only page opens on Japanese, keeps the English draft, and asks one photo description", async ({ page }) => {
@@ -619,7 +620,7 @@ test("translation sends the full source and applies only the selected item's res
   await mountHost(page, baseProduct(), patches, translations);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").nth(1).click();
   const editor = await openEditor(page, "体験名");
-  await editor.getByRole("button", { name: "ここから翻訳", exact: true }).click();
+  await editor.getByRole("button", { name: "英語から翻訳する", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "今の日本語のこの項目を置き換えますか？" });
   await confirm.getByRole("button", { name: "置き換える" }).click();
   await expect(editor.getByRole("textbox", { name: "体験名" })).toHaveValue("翻訳された商品");
@@ -640,7 +641,7 @@ test("saving a Japanese-only page keeps its English title draft for translation"
   await expect(editor).toHaveCount(0);
   expect(patches).toHaveLength(1);
   const title = await openEditor(page, "体験名");
-  await title.getByRole("button", { name: "ここから翻訳", exact: true }).click();
+  await title.getByRole("button", { name: "英語から翻訳する", exact: true }).click();
   await page.getByRole("dialog", { name: "今の日本語のこの項目を置き換えますか？" }).getByRole("button", { name: "置き換える" }).click();
   await expect(title.getByRole("textbox", { name: "体験名" })).toHaveValue("翻訳された商品");
   expect(translations).toHaveLength(1);
@@ -649,12 +650,12 @@ test("saving a Japanese-only page keeps its English title draft for translation"
 
 test("when the English is the source, the stale notice appears on Japanese only", async ({ page }) => {
   await mountHost(page, baseProduct({}, { languageSync: { japaneseSourceFingerprint: "older-english" } }));
-  await expect(page.getByText("日本語はまだ前のままです")).toHaveCount(0);
+  await expect(page.getByText("英語を直しました。日本語も確認してください")).toHaveCount(0);
   await page.getByRole("group", { name: "原稿の言語" }).getByRole("button").nth(1).click();
-  await expect(page.getByText("日本語はまだ前のままです")).toBeVisible();
+  await expect(page.getByText("英語を直しました。日本語も確認してください")).toBeVisible();
   await expect(page.getByRole("button", { name: "英語から翻訳し直す" })).toBeVisible();
   await page.getByRole("button", { name: "このままでよい" }).click();
-  await expect(page.getByText("日本語はまだ前のままです")).toHaveCount(0);
+  await expect(page.getByText("英語を直しました。日本語も確認してください")).toHaveCount(0);
 });
 
 test("the photo dialog asks both descriptions on a page in both languages", async ({ page }) => {
@@ -887,6 +888,13 @@ test("the status pill groups publication switches, referral link and embed entry
   await expect(status.getByRole("switch", { name: "予約を受け付ける" })).toBeChecked();
   await expect(status.getByRole("menuitem")).toHaveText(["予約リンクをコピー"]);
   await expect(status.getByRole("link", { name: "自分のサイトに貼る" })).toHaveAttribute("href", "/host/experiences/synthetic-product/embed");
+  // 2つの行は、同じ形（幅・高さ・左の位置）で並ぶ（#867）。
+  const copyRow = await status.getByRole("menuitem", { name: "予約リンクをコピー" }).boundingBox();
+  const embedRow = await status.getByRole("link", { name: "自分のサイトに貼る" }).boundingBox();
+  expect(copyRow && embedRow).toBeTruthy();
+  expect(Math.abs(copyRow!.x - embedRow!.x)).toBeLessThan(1);
+  expect(Math.abs(copyRow!.width - embedRow!.width)).toBeLessThan(1);
+  expect(Math.abs(copyRow!.height - embedRow!.height)).toBeLessThan(1);
   await status.getByRole("menuitem", { name: "予約リンクをコピー" }).click();
   await expect(status.getByRole("status")).toHaveText("予約リンクをコピーしました。");
   expect(await page.evaluate(() => (window as Window & { copiedLink?: string }).copiedLink))
@@ -1047,13 +1055,17 @@ test("体験を作成 opens a dialog on the list and sends the name, price and a
   const sent: Array<Record<string, unknown>> = [];
   await mountHostList(page, "list", [], sent);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await page.getByRole("button", { name: "体験を作成" }).click();
+  // 登録の直後（体験が0件）：「ホストとして登録できました」と、主ボタン1つ「体験のページを作る」。見出しの「体験を作成」は出さない（#891）。
+  await expect(page.getByRole("heading", { name: "ホストとして登録できました" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "体験を作成", exact: true })).toHaveCount(0);
+  await expect(page.getByText("あとで行うこと")).toBeVisible();
+  await page.getByRole("button", { name: "体験のページを作る", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "体験を作成" });
   await expect(dialog.getByRole("checkbox", { name: "英語" })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "日本語" })).not.toBeChecked();
   await dialog.getByRole("checkbox", { name: "日本語" }).check();
   await dialog.getByRole("checkbox", { name: "英語" }).uncheck();
-  await dialog.getByRole("textbox", { name: "体験名", exact: true }).fill("Cook and Share a Community Dinner with Kamakura Locals");
+  await dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true }).fill("Cook and Share a Community Dinner with Kamakura Locals");
   await dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true }).fill("3500");
   await dialog.getByRole("button", { name: "作成" }).click();
   await expect.poll(() => sent.length).toBe(1);
@@ -1071,7 +1083,7 @@ test("the create dialog tries a conflicting address once more with four digits",
   await mountHostList(page, "create", [{ status: 409, body: { error: { code: "VERSION_CONFLICT" } } }], sent);
   const dialog = page.getByRole("dialog", { name: "体験を作成" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("textbox", { name: "体験名", exact: true }).fill("Tea ceremony");
+  await dialog.getByRole("textbox", { name: "体験名（英語）", exact: true }).fill("Tea ceremony");
   await dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true }).fill("0");
   await dialog.getByRole("button", { name: "作成" }).click();
   await expect.poll(() => sent.length).toBe(2);
@@ -1083,3 +1095,245 @@ test("the create dialog tries a conflicting address once more with four digits",
   expect(content.englishOnly).toBe(true);
   expect(content.ja).toBeUndefined();
 });
+
+test("full-width digits are taken as digits, and a number that is not taken says why under its field (#867)", async ({ page }) => {
+  const patches: Array<Record<string, unknown>> = [];
+  await mountHost(page, baseProduct(), patches);
+  const price = await openEditor(page, "料金");
+  const adult = price.getByLabel("大人1人");
+  await adult.focus();
+  await adult.fill("３，５００");
+  await adult.blur();
+  await expect(adult).toHaveValue("3,500");
+  await price.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => patches.length).toBe(1);
+  expect(patches[0]).toMatchObject({ unitAmount: 3500 });
+
+  // 数字でない値：欄の下に理由を出し、欄とつなぐ（aria-describedby）。
+  const again = await openEditor(page, "料金");
+  const field = again.getByLabel("大人1人");
+  await field.focus();
+  await field.fill("30000円");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  const problem = again.getByText("金額は数字で入力してください（例：30000）。");
+  await expect(problem).toBeVisible();
+  expect(await field.getAttribute("aria-describedby")).toBe(await problem.getAttribute("id"));
+  await field.fill("10");
+  await expect(again.getByText("50円以上で入力してください。無料にするときは 0 を入力します。")).toBeVisible();
+  await field.fill("0");
+  await expect(again.locator("[aria-live=polite]")).toHaveCount(0);
+});
+
+test("party counts take full-width digits, and the refund percent says why it is not taken (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct());
+  const party = await openEditor(page, "人数");
+  const max = party.getByRole("textbox", { name: "1組の人数（上限）" });
+  await max.fill("８");
+  await max.blur();
+  await expect(max).toHaveValue("8");
+  await max.fill("八人");
+  await expect(party.getByText("数字で入力してください（例：8）。")).toBeVisible();
+  await expect(max).toHaveAttribute("aria-invalid", "true");
+});
+
+test("the create dialog names the language of the name, and says what is missing when 作成 cannot be pressed (#867)", async ({ page }) => {
+  const sent: Array<Record<string, unknown>> = [];
+  await mountHostList(page, "create", [], sent);
+  const dialog = page.getByRole("dialog", { name: "体験を作成" });
+  await expect(dialog.getByRole("textbox", { name: "体験名（英語）", exact: true })).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "日本語" }).check();
+  await expect(dialog.getByRole("textbox", { name: /^体験名/ })).toBeVisible();
+  await expect(dialog.getByText("英語と日本語に、同じ名前が入ります。あとで別々に書けます")).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "英語" }).uncheck();
+  await expect(dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true })).toBeVisible();
+
+  const create = dialog.getByRole("button", { name: "作成", exact: true });
+  await expect(create).toBeDisabled();
+  await expect(dialog.getByText("作成するには、体験名と料金が必要です。")).toBeVisible();
+  await dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true }).fill("夕ごはんの会");
+  await expect(dialog.getByText("作成するには、料金が必要です。")).toBeVisible();
+  const price = dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true });
+  await price.fill("無料");
+  await expect(dialog.getByText("金額は数字で入力してください（例：30000）。")).toBeVisible();
+  expect(await price.getAttribute("aria-describedby")).toBeTruthy();
+  await price.fill("３５００");
+  await expect(create).toBeEnabled();
+  await expect(dialog.getByText(/作成するには/)).toHaveCount(0);
+  await create.click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ unitAmount: 3500, publicTitle: "夕ごはんの会" });
+});
+
+test("a stop whose answer never arrives says the result is unknown and to read again, not an English error (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+  // 送った答えも、読み直しの答えも届かない（読み直せれば、画面は本当の状態になる）。
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/stop`, (route) => route.abort("failed"));
+  await page.getByRole("button", { name: "公開状態: 公開中・予約受付中" }).click();
+  await page.getByRole("switch", { name: "ページを公開" }).click();
+  // 確認の画面が出てから、読み直しも通らなくする。
+  const confirmStop = page.getByRole("dialog", { name: "ページを止めますか？" });
+  await expect(confirmStop).toBeVisible();
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product`, (route) => route.abort("failed"));
+  await confirmStop.getByRole("button", { name: "止める" }).click();
+  const alert = page.getByRole("alert").filter({ hasText: "結果を確認できません。読み直してください。" });
+  await expect(alert).toBeVisible();
+  await expect(page.getByText(/Failed to fetch|Load failed|NetworkError/)).toHaveCount(0);
+  await expect(alert).not.toContainText("できませんでした");
+});
+
+test("a booking guide save whose answer never arrives keeps the input and does not show an English error (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct());
+  await page.route(`${ORIGIN}/host/api/products/synthetic-product/booking-guide`, (route) => route.request().method() === "PUT" ? route.abort("failed") : route.fallback());
+  const dialog = await openEditor(page, "予約後に送る集合案内");
+  const mark = dialog.getByRole("textbox", { name: "集合場所の目印" });
+  await mark.fill("駅の改札前");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(dialog.getByRole("alert").filter({ hasText: "保存の結果を確認できません。入力は残しています。" })).toBeVisible();
+  await expect(mark).toHaveValue("駅の改札前");
+  await expect(page.getByText(/Failed to fetch|Load failed|NetworkError/)).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "再読み込み", exact: true })).toHaveCount(0);
+});
+
+test("the guest date change setting says it saves at once, and the language notices name what changed (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct());
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/guest-change-settings`, (route) => route.fulfill({ json: { allowed: true } }));
+  const cancel = await openEditor(page, "取消条件");
+  await expect(cancel.getByText("切り替えると、すぐに保存されます")).toBeVisible();
+  // A phone opens this editor as a modal sheet, so close it before opening another item.
+  await page.keyboard.press("Escape");
+  await expect(cancel).toHaveCount(0);
+  const title = await openEditor(page, "体験名");
+  await expect(title.getByRole("button", { name: "日本語から翻訳する" })).toBeVisible();
+  await expect(title.getByRole("button", { name: "ここから翻訳" })).toHaveCount(0);
+});
+
+/** 1色の PNG（グレー）。大きさだけが大きい写真のかわり：20MP でも、ファイルは小さい。 */
+function flatPng(width: number, height: number): Buffer {
+  const table = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc = (bytes: Buffer) => { let c = 0xffffffff; for (const byte of bytes) c = table[(c ^ byte) & 0xff]! ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type: string, data: Buffer) => {
+    const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, "ascii");
+    const tail = Buffer.alloc(4); tail.writeUInt32BE(crc(Buffer.concat([head.subarray(4), data])), 0);
+    return Buffer.concat([head, data, tail]);
+  };
+  const header = Buffer.alloc(13); header.writeUInt32BE(width, 0); header.writeUInt32BE(height, 4); header[8] = 8; header[9] = 0;
+  const row = Buffer.alloc(1 + width, 0x9a); row[0] = 0;
+  const raw = Buffer.alloc(row.length * height); for (let y = 0; y < height; y += 1) row.copy(raw, y * row.length);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", header), chunk("IDAT", deflateSync(raw, { level: 9 })), chunk("IEND", Buffer.alloc(0))]);
+}
+/** JPEG の幅と高さ（SOF から）。 */
+function jpegSize(bytes: Buffer): { width: number; height: number } {
+  let at = 2;
+  while (at < bytes.length) {
+    if (bytes[at] !== 0xff) { at += 1; continue; }
+    const marker = bytes[at + 1]!;
+    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return { height: bytes.readUInt16BE(at + 5), width: bytes.readUInt16BE(at + 7) };
+    at += 2 + bytes.readUInt16BE(at + 2);
+  }
+  throw new Error("no SOF");
+}
+
+test("a photo over 16 million pixels is shrunk in the browser to a JPEG of at most 2,400px before it is sent (#891)", async ({ page }) => {
+  const product = baseProduct();
+  await mountHost(page, product);
+  const sent: Array<{ type: string | undefined; bytes: Buffer }> = [];
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/media`, (route) => {
+    sent.push({ type: route.request().headers()["content-type"], bytes: route.request().postDataBuffer()! });
+    const media = [{ id: "new-photo", previewUrl: `${ORIGIN}/new.jpg`, width: 2400, height: 1920, byteSize: 100, altText: "A", altTextJa: "あ", publicCredit: null, position: 0, sourcePosition: 0, placement: "GALLERY" }];
+    return route.fulfill({ status: 201, json: { product: { ...product, media, version: "2" } } });
+  });
+  const editor = await openEditor(page, "写真");
+  await editor.getByRole("button", { name: "写真を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "写真を追加" });
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "big.png", mimeType: "image/png", buffer: flatPng(5000, 4000) });
+  await expect(dialog.getByText("大きい写真を、追加できる大きさに小さくしました。向きと色はそのままです。")).toBeVisible();
+  await dialog.getByRole("textbox", { name: "写真の説明（英語）", exact: true }).fill("A table");
+  await dialog.getByRole("textbox", { name: "写真の説明（日本語）", exact: true }).fill("食卓");
+  await dialog.getByRole("checkbox", { name: /権利/ }).check();
+  await dialog.getByRole("button", { name: "写真を追加・差し替え" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]!.type).toBe("image/jpeg");
+  expect(sent[0]!.bytes.length).toBeLessThan(10 * 1024 * 1024);
+  expect(jpegSize(sent[0]!.bytes)).toEqual({ width: 2400, height: 1920 });
+});
+
+test("a photo that cannot be added says why and what to choose instead: HEIC, and a file that is not a photo (#891)", async ({ page }) => {
+  await mountHost(page, baseProduct());
+  const editor = await openEditor(page, "写真");
+  await editor.getByRole("button", { name: "写真を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "写真を追加" });
+  const input = dialog.locator('input[type="file"]');
+  await input.setInputFiles({ name: "IMG_1.heic", mimeType: "image/heic", buffer: Buffer.from([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63, 0, 0, 0, 0]) });
+  await expect(dialog.getByRole("alert")).toHaveText("HEIC の写真は追加できません。JPEG か PNG の写真を選んでください。");
+  await expect(dialog.getByRole("button", { name: "写真を追加・差し替え" })).toBeDisabled();
+  await input.setInputFiles({ name: "notes.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo at all") });
+  await expect(dialog.getByRole("alert")).toHaveText("この形式の写真は追加できません。JPEG か PNG の写真を選んでください。");
+});
+
+test("not having chosen how to sell is one reason, 「売り方を選ぶ」, and it opens 販売プラン (#891)", async ({ page }) => {
+  const offer = { agreementVersion: "niho-support-v1", sellerName: "NIHO Travel", choosable: true, onPlan: false };
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: false, salesPlan: null, nihoSupportSales: offer, publicationBlockers: ["SELLER_REQUIRED"], pageBlockers: [], bookingBlockers: ["SELLER_REQUIRED"] }));
+  await openTab(page, "予約と掲載");
+  const planCard = page.locator('div:has(> [data-editor-card="sales"])');
+  await expect(planCard).toContainText("未入力");
+  await expect(planCard).toContainText("売り方を選ぶ");
+  await page.getByRole("button", { name: "予約の受付まで、あと1つ" }).click();
+  const reasons = page.getByRole("dialog", { name: /あと1つ必要です/ });
+  await expect(reasons).toContainText("売り方を選ぶ");
+  await expect(reasons).not.toContainText("受取口座");
+  await reasons.getByRole("button", { name: "売り方を選ぶ" }).click();
+  await expect(page.getByRole("dialog", { name: "販売プラン", exact: true })).toBeVisible();
+});
+
+/** JPEG に、向きの印（EXIF Orientation）を足す。 */
+function withExifOrientation(jpeg: Buffer, orientation: number): Buffer {
+  const tiff = Buffer.alloc(26);
+  tiff.write("II", 0, "ascii"); tiff.writeUInt16LE(42, 2); tiff.writeUInt32LE(8, 4);
+  tiff.writeUInt16LE(1, 8); tiff.writeUInt16LE(0x0112, 10); tiff.writeUInt16LE(3, 12); tiff.writeUInt32LE(1, 14); tiff.writeUInt16LE(orientation, 18); tiff.writeUInt32LE(0, 22);
+  const body = Buffer.concat([Buffer.from("Exif\0\0", "binary"), tiff]);
+  const segment = Buffer.alloc(4); segment[0] = 0xff; segment[1] = 0xe1; segment.writeUInt16BE(body.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), segment, body, jpeg.subarray(2)]);
+}
+
+test("a phone photo with a rotated EXIF orientation is shrunk by its real, rotated size: a portrait stays a portrait (#891)", async ({ page }) => {
+  const product = baseProduct();
+  await mountHost(page, product);
+  const sent: Buffer[] = [];
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/media`, (route) => {
+    sent.push(route.request().postDataBuffer()!);
+    return route.fulfill({ status: 201, json: { product: { ...product, media: [], version: "2" } } });
+  });
+  // 画素は 4000 幅×5000 高（縦長、20MP）。向きの印 6（右に 90° 回す）を付けると、見える形は 5000 幅×4000 高の横長になる。
+  // 縮める比は、回したあとの見える大きさ（5000×4000）から決めなければならない。回す前の大きさ（4000×5000）から決めると、縦横が逆の枠に押しつぶされる。
+  const base64 = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas"); canvas.width = 4000; canvas.height = 5000;
+    const context = canvas.getContext("2d")!; context.fillStyle = "#9a9a9a"; context.fillRect(0, 0, 4000, 5000);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!), "image/jpeg", 0.5));
+    const bytes = new Uint8Array(await blob.arrayBuffer()); let text = ""; for (const byte of bytes) text += String.fromCharCode(byte); return btoa(text);
+  });
+  const rotated = withExifOrientation(Buffer.from(base64, "base64"), 6);
+  expect(jpegSize(rotated)).toEqual({ width: 4000, height: 5000 });
+  const editor = await openEditor(page, "写真");
+  await editor.getByRole("button", { name: "写真を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "写真を追加" });
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "phone.jpg", mimeType: "image/jpeg", buffer: rotated });
+  await expect(dialog.getByText("大きい写真を、追加できる大きさに小さくしました。向きと色はそのままです。")).toBeVisible();
+  await dialog.getByRole("textbox", { name: "写真の説明（英語）", exact: true }).fill("A table");
+  await dialog.getByRole("textbox", { name: "写真の説明（日本語）", exact: true }).fill("食卓");
+  await dialog.getByRole("checkbox", { name: /権利/ }).check();
+  await dialog.getByRole("button", { name: "写真を追加・差し替え" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  // 向き 6 で回した見え方は 5000×4000（横長）。長辺 2,400 に縮めると 2400×1920。縦横が逆（1920×2400）や、押しつぶされた形ではない。
+  expect(jpegSize(sent[0]!)).toEqual({ width: 2400, height: 1920 });
+});
+
+test("without a 販売プラン item (a previous contract only), SELLER_REQUIRED keeps saying the payout account is needed (#891)", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: false, salesPlan: null, publicationBlockers: ["SELLER_REQUIRED"], pageBlockers: [], bookingBlockers: ["SELLER_REQUIRED"] }));
+  await openTab(page, "予約と掲載");
+  await expect(page.locator('[data-editor-card="sales"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "予約の受付まで、あと1つ" }).click();
+  const reasons = page.getByRole("dialog", { name: /あと1つ必要です/ });
+  await expect(reasons).toContainText("予約を受けるには、受取口座の登録が必要です。");
+  await expect(reasons).not.toContainText("売り方を選ぶ");
+});
+

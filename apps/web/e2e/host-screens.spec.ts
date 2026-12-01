@@ -298,11 +298,9 @@ test("設定の後方互換表示は五つのパネルで、集合案内は体�
   const sent: string[] = [];
   page.on("request", (request) => sent.push(`${request.method()} ${request.url()} ${request.postData() ?? ""}`));
   const save = page.getByRole("button", { name: "保存", exact: true });
-  const saved = page.getByRole("status").filter({ hasText: "保存しました" });
   // The kind comes from the registration: shown, not changed here.
   await expect(provider.getByRole("radio", { name: "団体・お店" })).toBeDisabled();
-  await save.click();
-  await expect(saved).toBeVisible();
+  await expect(save).toBeDisabled();
   await expect(page).toHaveURL(/\/host\/settings\?section=all$/);
   // The old provider-wide meeting setting is gone; nothing is sent by this compatibility view.
   expect(sent.filter((line) => !line.startsWith("GET "))).toEqual([]);
@@ -375,9 +373,7 @@ test("console screens have no WCAG 2.2 AA violations", async ({ page }, testInfo
     await audit(path);
   }
   await page.goto("/host/settings?section=all");
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
-  await audit("/host/settings (saved)");
+  await audit("/host/settings");
   // Open the desktop account menu or the mobile provider sheet.
   if (isDesktop(testInfo.project.name)) {
     await headerMenu(page).click();

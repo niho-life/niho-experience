@@ -454,6 +454,12 @@ describe("Experience owner product API", () => {
       expectedVersion: null, guide: { ...guide, dayOfContactPhone: "+81 90 0000 0000" },
     }), context);
     expect(withPhone.status).toBe(400);
+    // The English set is read and shown, but not accepted for saving at this step of the rollout (#887): refused at the door, nothing reaches the store.
+    mocks.meetingGuides.saveForProduct.mockClear();
+    const english = { collectionOverview: "Blue flag", address: "1-2-3 Kamakura", accessInstructions: "", entranceInstructions: "", itemsToBring: [], weatherPlan: "" };
+    const withEnglish = await saveBookingGuide(request(`/host/api/products/${product.id}/booking-guide`, "PUT", { expectedVersion: null, guide: { ...guide, en: english } }), context);
+    expect(withEnglish.status).toBe(400);
+    expect(mocks.meetingGuides.saveForProduct).not.toHaveBeenCalled();
     mocks.config.experienceHostPublicationApiEnabled = false;
     expect((await readBookingGuide(request(`/host/api/products/${product.id}/booking-guide`), context)).status).toBe(404);
   });

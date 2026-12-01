@@ -4,8 +4,9 @@ export const HELP_QUESTIONS: readonly HelpQuestion[] = [
   { question: "Do I need an account?", answer: "No. You book as a guest with your name and email address." },
   { question: "How do I pay?", answer: "By card at checkout. Payments are processed by Stripe, in Japanese yen, tax included." },
   { question: "What language is an experience held in?", answer: "Each experience shows its languages on its card and on its page." },
-  { question: "Where do we meet?", answer: "The meeting point arrives by email with your booking." },
+  { question: "Where do we meet?", answer: "Your meeting point appears on your booking page as soon as the booking is confirmed. We also email it 24 hours before the start." },
   { question: "How far is Kamakura from Tokyo?", answer: "About one hour by train." },
+  { question: "Who runs this site, and who is the seller?", answer: "NIHO Travel is run by NIHO kamakura. Your booking is a contract with the seller of each experience, named under “Seller information” on its page." },
 ];
 
 /** 日本語のよくある質問（#658）。日本語サイトの文言なので、ここ（apps/web）で持つ。 */
@@ -13,13 +14,14 @@ export const HELP_QUESTIONS_JA: readonly HelpQuestion[] = [
   { question: "アカウントは必要ですか？", answer: "いいえ。お名前とメールアドレスだけで、ゲストとして予約できます。" },
   { question: "支払い方法は？", answer: "カードでお支払いいただきます。決済はStripeで、日本円・税込です。" },
   { question: "体験は何語で行われますか？", answer: "対応している言語は、体験ごとのページに載せています。" },
-  { question: "どこに集合しますか？", answer: "集合場所は、予約の確認メールでお知らせします。" },
+  { question: "どこに集合しますか？", answer: "集合場所は、予約が確定するとすぐ予約ページに出ます。開始の24時間前にも、メールでお届けします。" },
   { question: "東京から鎌倉まではどのくらいですか？", answer: "電車でおよそ1時間です。" },
+  { question: "運営は誰で、契約の相手は誰ですか？", answer: "NIHO Travel は NIHO kamakura が運営しています。ご予約の契約の相手は、体験ごとの販売者で、体験のページの「特定商取引法に基づく表記」に書いてあります。" },
 ];
 
 export const BOOKINGS_CONTACT_QUESTION = {
-  en: { question: "Who do I contact about my booking?", answer: "Use the booking page in your confirmation email. For Independent Sales, the seller handles booking questions, changes, cancellations and refunds. For NIHO Support, the NIHO Travel support team handles them." },
-  ja: { question: "予約についての連絡先は？", answer: "確認メールから予約ページを開いてご連絡ください。独立販売では販売者が、NIHOサポートではNIHO Travel事務局が、ご予約、日程変更、取消・返金に対応します。" },
+  en: { question: "Who do I contact about my booking?", answer: "Open the booking page from your confirmation email. It names who to contact about your booking, changes, cancellations and refunds." },
+  ja: { question: "予約についての連絡先は？", answer: "確認メールから予約ページを開いてください。ご予約、日程変更、取消・返金の連絡先が、そのページに書いてあります。" },
 } satisfies Record<"en" | "ja", HelpQuestion>;
 
 /**

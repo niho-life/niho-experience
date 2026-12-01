@@ -19,6 +19,6 @@ describe("the notification address", () => {
     const none = notificationAddressView({ loginEmail: null, overrideEmail: null, effectiveEmail: null, pendingEmail: null });
     expect([none.effective, none.source, notificationAddressSourceText(none)]).toEqual([null, null, NOTIFICATION_ADDRESS_TEXT.none]);
     expect(previewNotificationAddress("kitchen@example.com")).toEqual({ effective: "kitchen@example.com", source: "login", login: "kitchen@example.com", pending: null, preview: true });
-    expect(NOTIFICATION_ADDRESS_TEXT.pending("new@example.test")).toContain("1 時間有効");
+    expect(NOTIFICATION_ADDRESS_TEXT.pending("new@example.test")).toContain("24 時間有効");
   });
 });

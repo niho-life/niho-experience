@@ -32,6 +32,11 @@ describe("host publication next action", () => {
 });
 
 describe("publication blocker destination", () => {
+  it("sends both reasons for not having chosen how to sell to 編集 › 販売プラン (#891)", () => {
+    expect(publicationBlockerDestination("SELLER_REQUIRED")).toEqual({ kind: "item", item: "sales" });
+    expect(publicationBlockerDestination("SALES_PLAN_REQUIRED")).toEqual({ kind: "item", item: "sales" });
+  });
+
   it("sends each blocker to the place that fixes it", () => {
     expect(publicationBlockerDestination("SCHEDULE_REQUIRED")).toEqual({ kind: "calendar" });
     expect(publicationBlockerDestination("PRICE_REQUIRED")).toEqual({ kind: "item", item: "price" });
@@ -41,7 +46,7 @@ describe("publication blocker destination", () => {
     expect(publicationBlockerDestination("MANUSCRIPT_REQUIRED", { manuscript: "lead" })).toEqual({ kind: "item", item: "lead" });
     expect(publicationBlockerDestination("CANCELLATION_TERMS_REQUIRED", { firstCancellationNeedsParty: true })).toEqual({ kind: "item", item: "party" });
     expect(publicationBlockerDestination("SLUG_IN_USE")).toEqual({ kind: "item", item: "address" });
-    expect(publicationBlockerDestination("NOTIFICATION_ADDRESS_REQUIRED")).toEqual({ kind: "href", href: "/host/settings#settings-notification" });
+    expect(publicationBlockerDestination("NOTIFICATION_ADDRESS_REQUIRED")).toEqual({ kind: "href", href: "/host/account#account-notification" });
     expect(publicationBlockerDestination("SUPPORT_CONSENT_REQUIRED")).toEqual({ kind: "href", href: "/host/settings#settings-support" });
     expect(publicationBlockerDestination("PAYMENT_REUSE_CONSENT_REQUIRED")).toEqual({ kind: "payment-consent" });
   });

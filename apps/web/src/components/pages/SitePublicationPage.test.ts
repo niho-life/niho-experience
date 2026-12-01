@@ -7,6 +7,7 @@ import { SAMPLE_TERMS } from "@/lib/testing/guest-booking-fixtures";
 const state = vi.hoisted(() => ({
   reviews: null as JourneyReviews | null,
   nextDates: [] as unknown[],
+  leadHours: null as number | null,
   guides: { guides: [] as unknown[], draftSlugs: [] as string[] },
   related: [] as unknown[],
 }));
@@ -20,7 +21,7 @@ vi.mock("@/lib/config", () => ({ config: {
   groupInquiryEnabled: true,
 } }));
 vi.mock("@/lib/journey", () => ({ getLiveReviews: vi.fn(async () => state.reviews) }));
-vi.mock("@/lib/guest-booking-source", () => ({ siteNextDates: vi.fn(async () => state.nextDates) }));
+vi.mock("@/lib/guest-booking-source", () => ({ siteNextDates: vi.fn(async () => state.nextDates), siteBookingLeadHours: vi.fn(async () => state.leadHours) }));
 vi.mock("@/lib/guide-registry", () => ({ guidesAboutExperience: vi.fn(async () => state.guides) }));
 vi.mock("@/lib/experience/site-related", () => ({ relatedSiteExperienceCards: vi.fn(async () => state.related) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
@@ -390,7 +391,10 @@ describe("a public page whose bookings are not open yet (#705)", () => {
     expect(html).toContain("¥4,000");
     expect(html).toContain("Bookings are not open yet");
     expect(html).toContain("You will be able to book here as soon as the dates are set.");
-    expect(html).toContain(">Ask the host<");
+    expect(html).toContain(">Ask NIHO<");
+    // 行き先は事務局。ホストに送れるとは言わない（#886）
+    expect(html).toContain("Our team checks with the host and replies by email.");
+    expect(html).not.toContain("message the host");
     expect(html).toContain("/inquiry?from=experience");
     expect(html).not.toMatch(/payout|bank|identity|Stripe/i);
     expect(html).not.toContain("Seller information");
@@ -404,8 +408,8 @@ describe("a public page whose bookings are not open yet (#705)", () => {
     state.reviews = null;
     const html = renderToStaticMarkup(await SitePublicationPage({ item: notOpen, locale: "ja" }));
     expect(html).toContain("予約の受付は準備中です");
-    expect(html).toContain("日にちが決まりしだい、このページから予約できます。日にちや人数の相談は、いまでもホストに送れます。");
-    expect(html).toContain(">ホストに相談する<");
+    expect(html).toContain("日にちが決まりしだい、このページから予約できます。日にちや人数の相談は、いまでもNIHOに送れます。事務局がホストに確かめて、メールで返信します。");
+    expect(html).toContain(">NIHOに相談する<");
     expect(html).not.toMatch(/口座|本人確認/);
     expect(html).toContain("¥4,000");
     expect(html).not.toContain("特定商取引法に基づく表記");

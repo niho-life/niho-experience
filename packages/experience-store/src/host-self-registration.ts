@@ -107,6 +107,6 @@ export async function createSelfRegisteredProviderIn(
     [providerId, hostAccountId, details.hostTermsVersion, at],
   );
   // The memberships' column still holds the host account ID (`hst_`), as for every host; the address is not a sign-in address.
-  const change = await requestHostNotificationAddressChangeIn(client, { hostIdentityId: hostAccountId, providerId, email: details.notificationEmail });
+  const change = await requestHostNotificationAddressChangeIn(client, { hostIdentityId: hostAccountId, providerId, email: details.notificationEmail, purpose: "registration" });
   return { kind: "registered", providerId, notificationAddress: change.kind };
 }

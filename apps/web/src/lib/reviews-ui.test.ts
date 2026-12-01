@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { buildFixtureExperiences, journeyExtrasFor, reviewsResponseFor, toExperienceSummary } from "@niho-experience/api-client/mock";
 import type { JourneyReviews } from "@niho-experience/api-client";
 import { buildCardModel } from "./card-model";
-import { averageLabel, cardReviewLine, countLabel, monthYear, ratingLabel, reviewDisplay, reviewHeadline, summaryDisplay, withReviewLines } from "./reviews-ui";
+import { averageLabel, cardReviewLine, countLabel, monthYear, ratingLabel, reviewDisplay, reviewHeadline, summaryDisplay, tagLabel, withReviewLines } from "./reviews-ui";
+import { GUEST_REVIEW_TAGS } from "@niho-experience/experience-store";
+import { REVIEW_TAGS } from "@/host/reviews";
 import { experienceJsonLd, experienceProductJsonLd, reviewsForJsonLd, serializeJsonLd } from "./structured-data";
 
 const ok = (slug: string): JourneyReviews => journeyExtrasFor(slug).reviews!;
@@ -124,5 +126,29 @@ describe("structured data says only what the page shows", () => {
     const hostile = { ...ok(INDIGO), items: [{ ...(ok(INDIGO) as Extract<JourneyReviews, { status: "ok" }>).items[0]!, body: "</script><script>alert(1)</script>" }] } as JourneyReviews;
     const data = experienceJsonLd(experience, SITE, false, true, reviewsForJsonLd(hostile))!;
     expect(serializeJsonLd(data)).not.toContain("</script>");
+  });
+});
+
+describe("日本語のページでは、口コミの年月・星の読み上げ・よかった点の語も日本語（#886）", () => {
+  it("年月は「2026年11月」、星は「5点満点中4.9点」", () => {
+    expect(monthYear("2026-11-08T03:00:00.000Z", "ja")).toBe("2026年11月");
+    expect(monthYear("2026-11-08T03:00:00.000Z")).toBe("November 2026");
+    expect(monthYear("not a date", "ja")).toBe("");
+    expect(ratingLabel(5, "ja")).toBe("5点満点中5点");
+    expect(ratingLabel(4.92, "ja")).toBe("5点満点中4.9点");
+    expect(ratingLabel(4.92)).toBe("Rated 4.9 out of 5");
+  });
+
+  it("よかった点の語は、ホスト画面（host/reviews.ts）の日本語と同じ", () => {
+    for (const choice of REVIEW_TAGS) {
+      const english = GUEST_REVIEW_TAGS.find((tag) => tag.value === choice.value)!.label;
+      expect(tagLabel(english, "ja"), choice.value).toBe(choice.label);
+    }
+  });
+
+  it("よかった点の語は日本語に。知らない語は、そのまま残す", () => {
+    expect(tagLabel("Calm atmosphere", "ja")).toBe("落ち着いた雰囲気");
+    expect(tagLabel("Great host", "en")).toBe("Great host");
+    expect(tagLabel("A tag from the future", "ja")).toBe("A tag from the future");
   });
 });

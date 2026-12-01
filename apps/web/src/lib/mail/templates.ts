@@ -123,8 +123,12 @@ export function bookingMeetingGuideEmail(
     { kind: "p", text: `Hi ${oneLine(email.guestName)},` },
     { kind: "p", text: `Here are the meeting details for ${experience}.` },
     { kind: "facts", rows: [["Date", calendarDate(email.localDate, DATE_LONG)], ["Time", `${formatClock(email.localStartTime)} ${zoneName(email.timeZone)}`], ["Meeting place", oneLine(email.collectionOverview)]] },
+    // The host's own words, in whatever language they wrote them, when the host wrote no English set: say so, once (#887).
+    ...(email.inHostLanguage ? [{ kind: "p", text: "These details are shown in the language your host wrote them in." } as const] : []),
     { kind: "image", cid, alt: "The outside of the meeting place" },
     { kind: "p", text: oneLine(email.address) },
+    // The Japanese address beside the English one, for taxis and maps.
+    ...(email.addressJa ? [{ kind: "p", text: `Address in Japanese (for taxis and maps): ${oneLine(email.addressJa)}` } as const] : []),
     ...(email.accessInstructions ? [{ kind: "p", text: body(email.accessInstructions) } as const] : []),
     ...(email.entranceInstructions ? [{ kind: "p", text: body(email.entranceInstructions) } as const] : []),
     ...(email.mapUrl ? [{ kind: "link", lead: "Open the meeting place on the map:", label: "Open map", href: email.mapUrl } as const] : []),

@@ -21,7 +21,7 @@ export function LanguageButton({ counterparts, variant = "pill" }: { counterpart
     lang={toEnglish ? "en" : "ja"}
     aria-label={toEnglish ? "English" : "日本語"}
     className={variant === "pill"
-      ? "inline-flex min-h-9 shrink-0 items-center rounded-full border border-line-strong px-2.5 py-1 whitespace-nowrap hover:bg-sand text-action-sm"
+      ? "relative inline-flex min-h-9 shrink-0 items-center rounded-full border border-line-strong px-2.5 py-1 whitespace-nowrap hover:bg-sand text-action-sm "+"after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']"
       : "hover:underline"}
   >{label}</Link>;
   if (variant !== "choices") return link;

@@ -22,7 +22,8 @@ vi.mock("@/lib/host/server", () => ({
   noStoreJson: (body: unknown, status = 200) => Response.json(body, { status, headers: { "cache-control": "private, no-store" } }),
 }));
 vi.mock("@/lib/host/session", () => ({ recentlyAuthenticated: () => mocks.recent }));
-vi.mock("@/lib/host/niho-identity-server", () => ({ reauthenticationHref: async () => "/host/auth/niho-reauth?next=back" }));
+const reauthReturns: string[] = [];
+vi.mock("@/lib/host/niho-identity-server", () => ({ reauthenticationHref: async (_account: string, returnTo: string) => { reauthReturns.push(returnTo); return "/host/auth/niho-reauth?next=back"; } }));
 vi.mock("./publication-host-boundary", () => ({ publicationHostBoundary: mocks.boundary, publicationHostMutationAllowed: () => mocks.mutationAllowed }));
 vi.mock("./provider-context", () => ({
   requestedProviderId: (request: Request) => ({ ok: true, providerId: new URL(request.url).searchParams.get("providerId") }),
@@ -100,6 +101,8 @@ describe("POST /host/api/products/{productId}/agent-sales", () => {
     const stale = await call();
     expect(stale.status).toBe(401);
     expect(await stale.json()).toEqual({ error: { code: "REAUTH_REQUIRED", href: "/host/auth/niho-reauth?next=back" } });
+    // 戻り先は体験の編集の「販売プラン」（同意はまだ記録されていないので、戻ってからもう一度押す。#891）。受取口座には戻さない。
+    expect(reauthReturns.at(-1)).toBe("/host/experiences/product-1?providerId=provider-a&edit=sales");
     mocks.session = null;
     expect((await call()).status).toBe(401);
     expect(mocks.boundary).not.toHaveBeenCalled();

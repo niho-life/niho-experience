@@ -27,6 +27,20 @@ export function detailTokyoRailLine(locale: "en" | "ja"): string {
     : "About 1 hour from Tokyo Station by direct JR Yokosuka Line";
 }
 
+/**
+ * The meeting overview in the page's language (#886). English reads the English manuscript's. Japanese reads the Japanese manuscript's own
+ * `meetingOverview` once that manuscript has the field (the editor's R3 adds it). A Japanese-original product (`japaneseOnly`) has only the Japanese
+ * manuscript, and its `meetingOverview` is already Japanese: it is read as it always was. Otherwise there is none, and the English text is never shown
+ * on a Japanese page.
+ */
+export function localizedMeetingOverview(
+  publication: { readonly meetingOverview: string | null; readonly japaneseOnly?: boolean; readonly japanese: ({ readonly meetingOverview?: string | null } & Readonly<Record<string, unknown>>) | null },
+  locale: "en" | "ja",
+): string | null {
+  const text = locale === "ja" ? publication.japanese?.meetingOverview ?? (publication.japaneseOnly ? publication.meetingOverview : null) : publication.meetingOverview;
+  return text?.trim() ? text : null;
+}
+
 type PublicAccess = Readonly<{ station: string; walkMinutes: number }>;
 
 /**

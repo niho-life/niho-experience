@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { BookingConfirmationEmail, BookingLinkEmail } from "@niho-experience/experience-store";
-import { bookingConfirmationEmail, bookingLinkEmail, bookingMessageEmail, bookingNoticeEmail, managedGuestBookingEmail, managedOperationsBookingEmail, questionReplyEmail, type RenderedMail } from "./templates";
+import type { BookingConfirmationEmail, BookingLinkEmail, BookingMeetingGuideEmail } from "@niho-experience/experience-store";
+import { bookingConfirmationEmail, bookingLinkEmail, bookingMeetingGuideEmail, bookingMessageEmail, bookingNoticeEmail, managedGuestBookingEmail, managedOperationsBookingEmail, questionReplyEmail, type RenderedMail } from "./templates";
 
 /** The guest emails (#285 slice 5) with synthetic data only. */
 const SITE = "https://experience.example";
@@ -93,7 +93,6 @@ describe("questionReplyEmail", () => {
     expect(linesWith(mail, "/questions/reply")).toEqual([`${SITE}/questions/reply#t=a%2Fb%3Fc%23d`]);
   });
 });
-
 describe("bookingConfirmationEmail", () => {
   it("says what was booked, for when, for whom and for how much, with the policy, the host and a link to the experience", () => {
     const mail = bookingConfirmationEmail(confirmation, { siteUrl: SITE, now: NOW });
@@ -400,6 +399,38 @@ describe("the payment-under-review notice and an independent sale; free bookings
     const ja = bookingConfirmationEmail({ ...free, guestLanguage: "JA", guestName: "合成 花子", experienceTitle: "合成の茶道体験" }, { siteUrl: SITE, now: NOW, bookingPageGrant: TOKEN });
     expect(ja.text).not.toContain("24時間前");
     expect(ja.text).toContain("から、開催前に集合場所などのご案内をお送りします。");
+  });
+});
+
+describe("the day-before meeting guide in the guest's language (#887)", () => {
+  const base: BookingMeetingGuideEmail = {
+    publicBookingId: "0f8fad5b-d9cb-469f-a165-708677289501", guestEmail: "guest@example.com", guestName: "Sample Guest", guestLanguage: "EN",
+    experienceTitle: "Synthetic walk", localDate: "2026-11-14", localStartTime: "10:00", timeZone: "Asia/Tokyo",
+    collectionOverview: "Blue flag at the station", address: "1-2-3 Kamakura (east exit)", accessInstructions: "Walk east.", entranceInstructions: "", mapUrl: null,
+    photoAssetId: "00000000-0000-4000-8000-000000000401", itemsToBring: ["Water bottle"], weatherPlan: "Move indoors.", inHostLanguage: false, addressJa: null,
+  };
+  const options = { siteUrl: SITE, bookingPageGrant: TOKEN, photo: new Uint8Array([1, 2, 3]) };
+
+  it("an English email with an English set says nothing about a language, and puts the Japanese address beside the English one", () => {
+    const mail = bookingMeetingGuideEmail({ ...base, addressJa: "鎌倉市1-2-3" }, options);
+    expect(mail.text).toContain("Blue flag at the station");
+    expect(mail.text).toContain("1-2-3 Kamakura (east exit)");
+    expect(mail.text).toContain("Address in Japanese (for taxis and maps): 鎌倉市1-2-3");
+    expect(mail.text).not.toContain("in the language your host wrote them in");
+  });
+
+  it("an English email made from the host's own words says so, once, and has no Japanese address beside it", () => {
+    const mail = bookingMeetingGuideEmail({ ...base, collectionOverview: "青い旗の前", address: "鎌倉市1-2-3", accessInstructions: "東へ歩きます。", inHostLanguage: true, addressJa: null }, options);
+    expect(mail.text.match(/These details are shown in the language your host wrote them in\./g)).toHaveLength(1);
+    expect(mail.text).not.toContain("Address in Japanese");
+    expect(mail.text).toContain("青い旗の前");
+  });
+
+  it("a Japanese email is the Japanese template, with no language note", () => {
+    const mail = bookingMeetingGuideEmail({ ...base, guestLanguage: "JA", collectionOverview: "青い旗の前", address: "鎌倉市1-2-3" }, options);
+    expect(mail.text).toContain("集合場所: 青い旗の前");
+    expect(mail.text).not.toContain("in the language your host wrote them in");
+    expect(mail.text).not.toContain("Address in Japanese");
   });
 });
 
