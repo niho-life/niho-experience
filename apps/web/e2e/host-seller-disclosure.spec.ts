@@ -160,11 +160,17 @@ test("保存結果が不明な間は同じ内容を再送し、競合時には�
   await expect(email.getByRole("button", { name: "メールアドレスの編集をキャンセル" })).toBeDisabled();
   if (!mobile) await evidence(page, testInfo, "seller-unknown-desktop");
   await email.getByRole("button", { name: "もう一度送る" }).click();
-  await expect(email).toContainText("updated-elsewhere@example.test");
-  await expect(email.getByRole("textbox")).toHaveCount(0);
-  await expect(page.getByRole("status").filter({ hasText: "最新の内容を表示しました" })).toBeVisible();
+  // Another change went in first (409): the latest is the saved state now, but what was typed is not overwritten and the row stays open (#868).
+  await expect(page.getByRole("status").filter({ hasText: "入力はそのまま残しています" })).toBeVisible();
+  await expect(field).toHaveValue("updated@example.test");
+  await expect(field).toBeEnabled();
   expect(payloads).toHaveLength(2);
   expect(payloads[1]).toBe(payloads[0]);
+  // Saving again goes against the latest version and takes what was typed.
+  await email.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(email).toContainText("updated@example.test");
+  await expect(email.getByRole("textbox")).toHaveCount(0);
+  expect(payloads).toHaveLength(3);
 });
 
 test("入力途中・結果不明のまま別の項目へ移ろうとすると、先に確認が出る", async ({ page }, testInfo) => {
@@ -200,4 +206,28 @@ test("入力途中・結果不明のまま別の項目へ移ろうとすると�
   await away.click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page).not.toHaveURL(/\/host\/seller/);
+});
+
+test("401・403 でも入力は消えず、保存されていないことと次の手を言う。必須の欄は文でも知らせる", async ({ page }, testInfo) => {
+  await sellerPage(page, testInfo, { sellerDisplayName: SAVED.sellerDisplayName, nameEditable: false, disclosure: SAVED });
+  const email = page.getByRole("region", { name: "メールアドレス", exact: true });
+  await email.getByRole("button", { name: "メールアドレスを編集" }).click();
+  const field = email.getByRole("textbox", { name: "メールアドレス" });
+  // An empty required field is said in words, and points to the field, not only drawn in red.
+  await field.fill("");
+  await email.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "入力されていない項目があります：メールアドレス" })).toBeVisible();
+  await expect(email.getByText("メールアドレスを入力してください。")).toBeVisible();
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+
+  // The sign-in ended while typing: nothing is saved, what was typed stays, and signing in again opens in another tab.
+  // A later route answers first.
+  await page.route((url) => url.pathname === "/host/api/seller", (route) => route.fulfill({ status: 401, json: { error: "signed_out" } }));
+  await field.fill("typed@example.test");
+  await email.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("status").filter({ hasText: "ログインの有効期限が切れました" })).toBeVisible();
+  await expect(field).toHaveValue("typed@example.test");
+  const login = page.getByRole("link", { name: "ログインし直す（新しいタブ）" });
+  await expect(login).toHaveAttribute("href", "/host/auth/login?reauth=1");
+  await expect(login).toHaveAttribute("target", "_blank");
 });

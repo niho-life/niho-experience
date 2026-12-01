@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { HostSellerDisclosure, SellerKind } from "@niho-experience/experience-store";
 import { PROVIDER_REQUIRED_MESSAGE, hostApiPath, isProviderRequired } from "@/lib/host/api-path";
+import { HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
 import { hostActionClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
 import { HostLeaveDialog, useHostLeaveGuard } from "./HostLeaveGuard";
@@ -17,7 +18,7 @@ import {
 } from "./seller-disclosure-command";
 
 type Load = { seller: HostSellerDisclosure; consentVersion: string; publishedHref?: string };
-type ReadResult = { data: Load } | { message: string; unauthorized?: true };
+type ReadResult = { data: Load } | { message: string; unauthorized?: true; signedOut?: true };
 type Draft = {
   sellerKind: SellerKind;
   sellerDisplayName: string;
@@ -42,10 +43,14 @@ const EMPTY: Draft = {
   sellerKind: "PERSON", sellerDisplayName: "", representativeName: "", publicAddress: "", publicPhone: "", publicEmail: "",
 };
 const LOAD_FAILED = "販売者表示を読み込めませんでした。時間をおいて再度お試しください。";
-const AUTH_REQUIRED = "権限を確認できません。もう一度ログインしてください。";
-const CONFLICT = "別の変更が反映されたため、最新の内容を表示しました。";
+/** 401: the sign-in ended. 403: this account is not the owner's. Either way what was typed stays, and nothing was saved (#868). */
+const SIGNED_OUT = "ログインの有効期限が切れました。入力は残しています。別のタブでログインし直してから、もう一度保存してください。";
+const FORBIDDEN = "販売者表示は、このホストのオーナーだけが変えられます。入力は残しています。";
+const CONFLICT = "別の変更が先に反映されました。最新の内容を読み込みましたが、入力はそのまま残しています。内容を確かめて、もう一度保存してください。";
 const UNKNOWN = "通信が切れて、保存できたか確認できませんでした。同じ内容でもう一度送ってください。";
-const SAVED = "保存しました。体験ページに反映されました";
+/** Said by the screen as it is: where this entry shows depends on whether the host has a public experience page yet. */
+const SAVED_SHOWN = "保存しました。体験ページに反映されました";
+const SAVED_WAITING = "保存しました。公開中の体験ができると、体験ページに載ります";
 /** The one leaf button of the screen is the 保存 of the open row (or of the first-time form); the row actions are underlined words. */
 const BUTTON = hostActionClass("primary", { extra: "disabled:opacity-50" });
 const ROW_ACTION = hostActionClass("link", { small: true, extra: "shrink-0 whitespace-nowrap disabled:text-muted disabled:no-underline" });
@@ -66,7 +71,8 @@ function draftFor({ seller }: Load): Draft {
 async function readSeller(api: string, signal?: AbortSignal): Promise<ReadResult> {
   try {
     const response = await fetch(api, { cache: "no-store", signal });
-    if (response.status === 401 || response.status === 403) return { message: AUTH_REQUIRED, unauthorized: true };
+    if (response.status === 401) return { message: SIGNED_OUT, unauthorized: true, signedOut: true };
+    if (response.status === 403) return { message: FORBIDDEN, unauthorized: true };
     if (response.ok) return { data: await response.json() as Load };
     const body: unknown = await response.json().catch(() => null);
     return { message: isProviderRequired(response.status, body) ? PROVIDER_REQUIRED_MESSAGE : LOAD_FAILED };
@@ -100,8 +106,9 @@ function SellerField({ name, value, invalid, disabled, onChange }: {
   onChange: (value: string) => void;
 }) {
   const { label, maxLength } = FIELDS[name];
+  const errorId = `seller-${name}-error`;
   const input = {
-    name, value, maxLength, disabled, required: true, "aria-invalid": invalid || undefined,
+    name, value, maxLength, disabled, required: true, "aria-invalid": invalid || undefined, "aria-describedby": invalid ? errorId : undefined,
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.target.value),
     className: "block min-h-11 w-full min-w-0 bg-transparent text-body text-ink outline-none",
   };
@@ -110,6 +117,7 @@ function SellerField({ name, value, invalid, disabled, onChange }: {
     {name === "publicAddress"
       ? <textarea {...input} rows={3} className={`${input.className} resize-y py-2`} />
       : <input {...input} type={name === "publicEmail" ? "email" : name === "publicPhone" ? "tel" : "text"} />}
+    {invalid ? <span id={errorId} className="block pb-1.5 text-meta text-danger">{label}を入力してください。</span> : null}
   </label>;
 }
 
@@ -130,6 +138,8 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<PendingSellerCommand | null>(null);
   const [message, setMessage] = useState("読み込み中です…");
+  /** The message is "the sign-in ended": it comes with a way to sign in again that keeps this page (and what was typed) open. */
+  const [signedOut, setSignedOut] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const pendingRef = useRef<PendingSellerCommand | null>(null);
   const requestInFlight = useRef(false);
@@ -151,6 +161,7 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
     setDraft(EMPTY);
     setEditing(null);
     setSavedNotice(false);
+    setSignedOut(false);
     setMessage(text);
   };
 
@@ -162,6 +173,7 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
         apply(result.data);
         setMessage("");
       } else {
+        setSignedOut(result.signedOut === true);
         setMessage(result.message);
       }
     });
@@ -185,6 +197,7 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
     requestInFlight.current = true;
     setBusy(true);
     setMessage("");
+    setSignedOut(false);
     setSavedNotice(false);
     try {
       const response = await fetch(api, { method: "PUT", headers: { "content-type": "application/json" }, body: command.serializedBody });
@@ -193,7 +206,12 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
 
       const outcome = sellerCommandOutcome(response.status, value);
       remember(pendingSellerCommandAfter(command, outcome));
-      if (outcome.kind === "AUTH_REJECTED") return clearView(AUTH_REQUIRED);
+      if (outcome.kind === "AUTH_REJECTED") {
+        // Nothing was saved and what was typed stays: the person signs in again in another tab and presses 保存 once more (#868).
+        setSignedOut(response.status === 401);
+        setMessage(response.status === 401 ? SIGNED_OUT : FORBIDDEN);
+        return;
+      }
       if (outcome.kind === "CONFIRMED") {
         apply({ ...loaded, seller: { ...loaded.seller, disclosure: outcome.disclosure } });
         setSavedNotice(true);
@@ -201,16 +219,18 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
           // An item's seller page can become available when its first disclosure is saved.
           const result = await readSeller(api);
           if ("data" in result) apply(result.data);
-          else if (result.unauthorized) clearView(result.message);
+          else if (result.unauthorized) { setSignedOut(result.signedOut === true); setMessage(result.message); }
         }
       } else if (outcome.kind === "REJECTED") {
         if (response.status === 409) {
+          // Another change went in first: take the latest as the saved state (so the next save is against it), keep what was typed and the open row.
           const result = await readSeller(api);
           if ("data" in result) {
-            apply(result.data);
+            setLoaded(result.data);
             setMessage(CONFLICT);
           } else {
-            clearView(result.message);
+            setSignedOut(result.signedOut === true);
+            setMessage(result.message);
           }
         } else {
           setMessage("入力内容を確認してください。");
@@ -232,7 +252,10 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
     ? <HostLeaveDialog mode={leaveMode} requestKey={leaveGuard.requestKey} onStay={leaveGuard.stay} onLeave={leaveGuard.leave} onDiscard={leaveMode === "unknown" ? () => remember(null) : undefined} />
     : null;
 
-  if (!loaded) return <div className="mt-6">{intro}<p role="status" className="mt-4 text-meta text-muted"><HostErrorMessage text={message} /></p></div>;
+  const signIn = signedOut
+    ? <a href={withQuery(HOST_LOGIN_PATH, { reauth: "1" })} target="_blank" rel="noopener noreferrer" className={`${ROW_ACTION} ml-2`}>ログインし直す（新しいタブ）</a>
+    : null;
+  if (!loaded) return <div className="mt-6">{intro}<p role="status" className="mt-4 text-meta text-muted"><HostErrorMessage text={message} />{signIn}</p></div>;
 
   const first = loaded.seller.disclosure?.method !== "NATIVE";
   const registeredName = loaded.seller.nameEditable === undefined;
@@ -337,12 +360,13 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
           </section>;
         })}
       </div>}
-      {message ? <p role="status" className="mt-3 text-meta text-warn"><HostErrorMessage text={message} /></p> : null}
+      {missing.length > 0 && attempted ? <p role="alert" className="mt-3 text-meta text-danger">入力されていない項目があります：{missing.map((name) => FIELDS[name].label).join("、")}。</p> : null}
+      {message ? <p role="status" className="mt-3 text-meta text-warn"><HostErrorMessage text={message} />{signIn}</p> : null}
     </form>
     <p className="text-meta text-muted">公開中の体験がないときは、この表記もどこにも表示されません。</p>
     {leaveDialog}
     <div role="status" className={savedNotice ? "fixed inset-x-4 bottom-24 z-20 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-xl bg-ink px-4 py-3 text-meta text-white shadow-lg md:bottom-8" : "sr-only"}>
-      {savedNotice ? <><HostIcon name="check" className="size-4" />{SAVED}</> : null}
+      {savedNotice ? <><HostIcon name="check" className="size-4" />{loaded.publishedHref ? SAVED_SHOWN : SAVED_WAITING}</> : null}
     </div>
   </div>;
 }
