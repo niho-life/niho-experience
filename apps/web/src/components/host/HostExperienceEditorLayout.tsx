@@ -1,137 +1,178 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import Image from "next/image";
+import Link from "next/link";
+import { useEffect, useId, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { HostIcon } from "./HostIcon";
-import { consoleButtonClass } from "./host-ui";
-import { EDITOR_ITEMS, EDITOR_SECTIONS, type EditorItem, type EditorSection } from "./publication-editor-items";
+import { hostActionClass } from "./host-ui";
+import { EDITOR_GROUPS, type EditorEntry, type EditorTab } from "./publication-editor-layout";
+import type { ExperienceEditorCard } from "./publication-editor-cards";
+import type { EditorItem } from "./publication-editor-items";
+import { ITEM_FLAG_LABEL } from "./publication-item-state";
 
-export type ExperienceEditorCard = {
-  item: EditorItem;
-  summary: ReactNode;
-  empty?: string;
-  need?: "optional" | "required";
+const WIDE = "(min-width: 1024px)";
+function subscribeWide(onChange: () => void) {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+/** From `lg` (1024px) the editor is two columns; below it, the list and a full-screen item. `false` until the browser says (the server). */
+export function useEditorWide(): boolean {
+  return useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false);
+}
+
+/**
+ * 体験の編集の枠（#841、host-airy-v1 Edit.html）。上に72pxの編集の帯、PC（`lg` から）は左に項目の一覧（440px、自分でスクロール）と右に編集の2列、
+ * それより狭い画面は一覧→全画面の編集。編集中は共通ヘッダーを出さない（host-experience-editor.css が隠す）ので、全高から `--host-top` は引かない。
+ */
+export function HostExperienceEditorLayout({ band, rail, editor }: { band: ReactNode; rail: ReactNode; editor: ReactNode }) {
+  return (
+    <div data-host-experience-editor className="flex min-w-0 flex-col [--host-top:0px] lg:h-dvh">
+      {band}
+      <div className="grid min-h-0 min-w-0 flex-1 lg:grid-cols-[440px_minmax(0,1fr)] lg:overflow-hidden">
+        <div className="min-w-0 px-5 pt-5 pb-24 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain lg:border-r lg:border-line lg:px-10 lg:pt-8 lg:pb-24">{rail}</div>
+        {editor}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 編集の帯。PC は1行（‹ と題と ホスト名 ／ 体験ページ・予約と掲載 ／ 状態と操作）で 72px。それより狭い画面は、‹ と「ページを見る」、題、状態、
+ * 区分の順に積む。題は1行で、長いときは省略する。どのホストかは題の下に小さく出す（HCD 決めごと1）。
+ */
+export function HostEditorBand({ back, hostName, tabs, status, action, view }: { back: ReactNode; hostName?: string; tabs: ReactNode; status: ReactNode; action: ReactNode; view: ReactNode }) {
+  return (
+    <header data-host-editor-band className="border-b border-line bg-canvas px-3 pt-2 pb-4 lg:grid lg:h-[72px] lg:grid-cols-[1fr_auto_1fr] lg:items-center lg:gap-6 lg:px-8 lg:py-0">
+      <div className="flex min-w-0 items-center gap-2">
+        {back}
+        <div className="min-w-0 flex-1">
+          <h1 className="text-section truncate">体験の編集</h1>
+          {hostName ? <p className="text-meta truncate text-muted">{hostName}</p> : null}
+        </div>
+        <div className="lg:hidden">{view}</div>
+      </div>
+      <div className="order-3 mt-4 px-2 lg:order-none lg:mt-0 lg:px-0">{tabs}</div>
+      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 px-2 lg:mt-0 lg:flex-nowrap lg:justify-end lg:px-0">
+        {status}
+        <span className="max-lg:hidden">{view}</span>
+        {action}
+      </div>
+    </header>
+  );
+}
+
+const flagClass = "text-meta shrink-0 rounded-full bg-warn-pale px-3 py-0.5 text-warn";
+
+function EditorCard({ card, active, onOpen }: { card: ExperienceEditorCard; active: boolean; onOpen: (item: EditorItem) => void }) {
+  const link = card.entry === "schedule";
+  const stack = card.photos?.length ? card.photos : null;
+  const face = `relative rounded-[20px] border px-6 py-5 text-left ${active ? "border-ink ring-1 ring-ink ring-inset" : "border-line hover:bg-sand/40"}`;
+  const cover = "absolute inset-0 z-[5] rounded-[inherit] focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-moss";
+  return (
+    <div className={face}>
+      {link
+        ? <Link href={card.href ?? "#"} aria-label={card.label} data-editor-link="schedule" className={cover} />
+        : <button type="button" aria-label={card.label} aria-current={active ? "true" : undefined} data-editor-card={card.entry} onClick={() => onOpen(card.entry as EditorItem)} className={cover} />}
+      <div className="flex items-start gap-3">
+        <h3 className="text-label min-w-0 flex-1 [overflow-wrap:anywhere]">{card.label}</h3>
+        {card.flag ? <span className={flagClass}>{ITEM_FLAG_LABEL[card.flag]}</span> : null}
+      </div>
+      <p className={`text-meta mt-1 [overflow-wrap:anywhere] ${card.value === null ? "text-moss" : "line-clamp-2 text-muted"}`}>
+        {card.value ?? (card.empty ? `＋ ${card.empty}` : "")}
+      </p>
+      {card.note ? <p className="text-meta text-muted">{card.note}</p> : null}
+      {stack ? (
+        <span aria-hidden="true" className="mt-5 flex pl-1">
+          {stack.map((url, index) => (
+            <span key={url + index} style={{ zIndex: index === 1 ? 3 : 2 - index, transform: `rotate(${index === 0 ? -3 : index === 2 ? 3 : 0}deg)` }}
+              className={`relative block size-28 overflow-hidden rounded-2xl border-4 border-canvas shadow-[0_4px_16px_rgb(28_28_26/0.12)] ${index ? "-ml-9" : ""}`}>
+              <Image src={url} alt="" fill sizes="112px" unoptimized className="object-cover" />
+            </span>
+          ))}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
+/** The groups of one tab with their cards: 紹介・当日 on the page tab, 料金と予約・掲載 on the other. One card per item, never nested. */
+export function EditorCardGroups({ tab, cards, active, onOpen }: { tab: EditorTab; cards: readonly ExperienceEditorCard[]; active: EditorItem | null; onOpen: (item: EditorItem) => void }) {
+  const byEntry = new Map<EditorEntry, ExperienceEditorCard>(cards.map((card) => [card.entry, card]));
+  return (
+    <div className="space-y-8">
+      {EDITOR_GROUPS.filter((group) => group.tab === tab).map((group) => {
+        const shown = group.entries.map((entry) => byEntry.get(entry)).filter((card): card is ExperienceEditorCard => card !== undefined);
+        if (!shown.length) return null;
+        return (
+          <section key={group.id} data-editor-section={group.id} aria-labelledby={`editor-group-${group.id}`} className="space-y-3">
+            <h2 id={`editor-group-${group.id}`} className="text-meta px-1 text-muted">{group.label}</h2>
+            {shown.map((card) => <EditorCard key={card.entry} card={card} active={card.entry === active} onOpen={onOpen} />)}
+          </section>
+        );
+      })}
+    </div>
+  );
+}
+
+/** The other language's value, read only, with 「ここから翻訳」 (#841): the language switch is one, above the list, so inside an item the other value is only shown. */
+export function HostEditorReference({ language, children, translate }: { language: string; children: ReactNode; translate?: { onClick: () => void; disabled: boolean; busy: boolean } }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="w-full rounded-[20px] bg-sand px-6 py-5 text-left">
+      <div className="flex items-center gap-3">
+        <h3 id={id} className="text-meta flex-1 text-muted">{language}</h3>
+        {translate ? <button type="button" aria-describedby={id} disabled={translate.disabled} onClick={translate.onClick} className={`${hostActionClass("link")} disabled:opacity-55`}>{translate.busy ? "翻訳中…" : "ここから翻訳"}</button> : null}
+      </div>
+      <div className="text-body mt-1 whitespace-pre-line [overflow-wrap:anywhere]">{children}</div>
+    </section>
+  );
+}
+
+export type ItemEditorVariant = "focus" | "price" | "column" | "wide";
+const BODY: Readonly<Record<ItemEditorVariant, string>> = {
+  focus: "mx-auto flex w-full max-w-[800px] flex-col items-center gap-6 px-5 pt-8 pb-12 text-center lg:px-12 lg:pt-16",
+  price: "mx-auto flex w-full max-w-[640px] flex-col items-center gap-6 px-5 pt-8 pb-12 text-center lg:px-12 lg:pt-16",
+  column: "mx-auto w-full max-w-[720px] space-y-6 px-5 pt-4 pb-12 lg:px-12 lg:pt-12",
+  wide: "mx-auto w-full max-w-[880px] space-y-6 px-5 pt-4 pb-12 lg:px-12 lg:pt-12",
 };
 
-const cardClass = "relative flex min-h-12 w-full min-w-0 items-start gap-2 text-start text-ink focus-within:z-10";
-
-function EditorCard({ card, active, row, onOpen }: {
-  card: ExperienceEditorCard; active: boolean; row?: boolean; onOpen: (item: EditorItem) => void;
-}) {
-  const label = EDITOR_ITEMS[card.item].label;
-  return <div className={`${cardClass} ${row ? "px-4 py-3.5 hover:bg-sand" : "rounded-2xl border px-4 py-3.5 shadow-[0_3px_12px_rgb(28_28_26/0.05)] hover:border-line-strong hover:bg-sand/40"} ${active ? (row ? "bg-sand ring-2 ring-inset ring-ink" : "border-ink ring-1 ring-ink") : "border-line bg-canvas"}`}>
-    <button type="button" aria-label={label} aria-current={active ? "true" : undefined} data-editor-card={card.item} onClick={() => onOpen(card.item)} className="absolute inset-0 z-[5] rounded-[inherit] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-moss" />
-    <div className="grid min-w-0 flex-1 gap-1.5 [overflow-wrap:anywhere]">
-      <div className="flex flex-wrap items-baseline gap-x-2">
-        <h3 className="text-heading ">{label}</h3>
-        {card.need ? <small className={["text-caption", (` ${card.need === "required" ? " text-warn" : "text-muted"}`)].filter(Boolean).join(" ")}>{card.need === "required" ? "公開に必要" : "任意"}</small> : null}
-      </div>
-      {card.empty ? <span className="text-meta  text-moss">＋ {card.empty}</span> : <div className="text-body text-muted">{card.summary}</div>}
-    </div>
-    <HostIcon name="chevronRight" className="mt-1 size-4 shrink-0 text-muted" />
-  </div>;
-}
-
-export function HostExperienceEditorLayout({ back, status, language, top, cards, schedule, bottom, floating, marked, active, onOpen, editor }: {
-  back: ReactNode;
-  status: ReactNode;
-  language: ReactNode;
-  top: ReactNode;
-  cards: readonly ExperienceEditorCard[];
-  schedule: ReactNode;
-  bottom: ReactNode;
-  floating: ReactNode;
-  marked: ReadonlySet<EditorSection>;
-  active: EditorItem | null;
-  onOpen: (item: EditorItem) => void;
-  editor: ReactNode;
-}) {
-  const scrollColumn = useRef<HTMLDivElement>(null);
-  const navRef = useRef<HTMLElement>(null);
-  const [section, setSection] = useState<EditorSection>("page");
-  useEffect(() => {
-    const column = scrollColumn.current;
-    if (!column) return;
-    const updateSection = () => {
-      const headings = Array.from(column.querySelectorAll<HTMLElement>("[data-editor-section]"));
-      const threshold = (navRef.current?.getBoundingClientRect().bottom ?? 0) + 24;
-      const scrollContainer = window.matchMedia("(min-width: 1024px)").matches ? column : document.documentElement;
-      const atEnd = scrollContainer.scrollTop > 0 && scrollContainer.scrollTop + scrollContainer.clientHeight >= scrollContainer.scrollHeight - 2;
-      const visible = atEnd ? headings.at(-1) : headings.filter((heading) => heading.getBoundingClientRect().top <= threshold).at(-1);
-      setSection((visible?.dataset.editorSection as EditorSection | undefined) ?? "page");
-    };
-    window.addEventListener("scroll", updateSection, { passive: true });
-    column.addEventListener("scroll", updateSection, { passive: true });
-    updateSection();
-    return () => {
-      window.removeEventListener("scroll", updateSection);
-      column.removeEventListener("scroll", updateSection);
-    };
-  }, []);
-  function jumpTo(id: EditorSection) {
-    setSection(id);
-    scrollColumn.current?.querySelector(`[data-editor-section="${id}"]`)?.scrollIntoView({ block: "start" });
-  }
-  return <div data-host-experience-editor className="mx-auto grid w-full max-w-[1390px] min-w-0 lg:h-[calc(100dvh-var(--host-top,0px))] lg:grid-cols-[minmax(300px,400px)_minmax(0,1fr)] lg:overflow-hidden">
-    <div className="relative min-w-0 lg:flex lg:min-h-0 lg:flex-col lg:border-r lg:border-line">
-      <header className="flex min-h-14 min-w-0 items-center gap-1 bg-canvas px-2 sm:gap-2 sm:px-4 lg:min-h-[72px]">
-        {back}
-        <h1 className="min-w-0 flex-1 text-title   ">体験の編集</h1>
-        {status}
-      </header>
-      <nav ref={navRef} aria-label="このページの項目" className="sticky top-[var(--host-top,0px)] z-10 flex shrink-0 gap-3.5 overflow-x-auto border-b border-line bg-canvas px-3 [scrollbar-width:none] sm:gap-5 sm:px-5 lg:static">
-        {EDITOR_SECTIONS.map(([id, label]) => <button key={id} type="button" aria-current={section === id ? "location" : undefined}
-          className={["text-nav", (`inline-flex min-h-11 shrink-0 items-center gap-1 border-b-2    ${section === id ? "border-ink text-ink" : "border-transparent text-muted"}`)].filter(Boolean).join(" ")}
-          onClick={() => jumpTo(id)}>
-          {label}
-          {marked.has(id) ? <span role="img" aria-label="確認が必要" className="size-1.5 rounded-full bg-warn" /> : null}
-        </button>)}
-      </nav>
-      <div ref={scrollColumn} className="min-w-0 space-y-5 px-3 pt-4 pb-28 sm:px-5 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
-        {language}
-        {top}
-        {EDITOR_SECTIONS.map(([id, label]) => {
-          const rows = id === "pricing" || id === "settings";
-          return <section key={id} id={`editor-${id}`} data-editor-section={id} className="min-w-0 scroll-mt-[calc(3.5rem+var(--host-top,0px))] space-y-2.5 lg:scroll-mt-3" aria-labelledby={`editor-heading-${id}`}>
-            <h2 id={`editor-heading-${id}`} className="text-section ">{label}</h2>
-            {id === "schedule" ? schedule : <div className={rows ? "divide-y divide-line rounded-2xl border border-line bg-canvas" : "grid gap-2.5"}>
-              {cards.filter((card) => EDITOR_ITEMS[card.item].section === id).map((card) =>
-                <EditorCard key={card.item} card={card} active={active === card.item} row={rows} onOpen={onOpen} />)}
-            </div>}
-          </section>;
-        })}
-        {bottom}
-      </div>
-      {floating}
-    </div>
-    {editor}
-  </div>;
-}
-
-/** A single editor surface throughout resizing. The dialog is modal on phones and tablets, and is the right column on PC. */
-export function HostExperienceItemEditor({ item, dirty, busy, onClose, onSave, children, editable, onReturnToCard }: {
+/**
+ * 項目の編集（`<dialog>`）。PC は右の列にいつも何か1つ開く（`show()`）、狭い画面は全画面（`showModal()`）。下の帯は、変更があるときだけ：
+ * 左に「保存すると何が起きるか」を1行、右に「やめる」「保存」。保存中は押せない。
+ * `explicit` は選んだ項目（アドレスの `?edit=`）。選んでいないのに開いている項目（PC の既定）には、フォーカスを奪わない。
+ */
+export function HostExperienceItemEditor({ item, label, explicit, variant, dirty, busy, editable, effect, onClose, onSave, children, headerAction, onReturnToCard }: {
   item: EditorItem | null;
+  label: string;
+  explicit: boolean;
+  variant: ItemEditorVariant;
   dirty: boolean;
   busy: boolean;
+  editable: boolean;
+  /** 「保存すると…」 — one line. */
+  effect: string;
   onClose: () => void;
   onSave: () => void;
   children: ReactNode;
-  editable: boolean;
+  /** To the right of the item's name (写真を追加). */
+  headerAction?: ReactNode;
   onReturnToCard: (item: EditorItem) => void;
 }) {
   const id = useId();
+  const effectId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const previousItem = useRef<EditorItem | null>(null);
+  const previousExplicit = useRef<EditorItem | null>(null);
   const open = item !== null;
   useEffect(() => {
     const element = dialog.current;
     if (!open || !element) return;
-    const desktop = window.matchMedia("(min-width: 1024px)");
+    const desktop = window.matchMedia(WIDE);
     const update = () => {
       if (element.open) element.close();
       if (desktop.matches) element.show();
       else element.showModal();
-      heading.current?.focus();
     };
     update();
     desktop.addEventListener("change", update);
@@ -150,35 +191,49 @@ export function HostExperienceItemEditor({ item, dirty, busy, onClose, onSave, c
       if (element.open) element.close();
     };
   }, [open]);
+  const chosen = explicit ? item : null;
   useEffect(() => {
-    if (item) heading.current?.focus();
-    else if (previousItem.current) onReturnToCard(previousItem.current);
-    previousItem.current = item;
-  }, [item, onReturnToCard]);
-  return <>
-    {!open ? <div className="hidden place-items-center bg-sand/45 px-6 py-12 text-center text-muted lg:grid">項目を選ぶと、ここで編集できます。</div> : null}
+    if (chosen) heading.current?.focus();
+    else if (previousExplicit.current) onReturnToCard(previousExplicit.current);
+    previousExplicit.current = chosen;
+  }, [chosen, onReturnToCard]);
+  const centered = variant === "focus" || variant === "price";
+  const showBar = editable && (dirty || busy);
+  return (
     <dialog ref={dialog} data-host-experience-item-editor aria-labelledby={id}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !event.defaultPrevented && window.matchMedia("(min-width: 1024px)").matches) {
+        if (event.key === "Escape" && !event.defaultPrevented && window.matchMedia(WIDE).matches) {
           event.preventDefault();
           onClose();
         }
       }}
-      className="m-0 h-auto max-h-none w-full max-w-none overflow-hidden border-0 bg-canvas p-0 text-ink backdrop:bg-ink/45 open:flex max-lg:fixed max-lg:inset-x-0 max-lg:top-auto max-lg:bottom-[var(--editor-keyboard,0px)] max-lg:max-h-[calc(var(--editor-viewport,100dvh)-1rem)] max-lg:rounded-t-[26px] max-lg:shadow-[0_-16px_48px_rgb(28_28_26/0.18)] max-lg:motion-safe:animate-[host-editor-sheet_180ms_ease-out] lg:relative lg:min-h-0 lg:self-stretch">
+      className="m-0 h-auto max-h-none w-full max-w-none overflow-hidden border-0 bg-canvas p-0 text-ink backdrop:bg-ink/45 open:flex max-lg:fixed max-lg:inset-0 max-lg:h-dvh max-lg:motion-safe:animate-[host-editor-sheet_180ms_ease-out] lg:relative lg:min-h-0 lg:self-stretch">
       {item ? <div className="flex min-h-0 w-full flex-col">
-        <header className="flex min-h-16 shrink-0 items-center justify-between gap-2 border-b border-line px-4 sm:px-6">
-          <h2 ref={heading} tabIndex={-1} id={id} className="text-section  focus:outline-none">{EDITOR_ITEMS[item].label}</h2>
-          <button type="button" aria-label="編集を閉じる" disabled={busy} onClick={onClose} className={consoleButtonClass("ghost", "md", "size-11")}>×</button>
-        </header>
-        <div key={item} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 lg:px-8">
-          <fieldset disabled={busy} className="min-w-0 space-y-3 border-0 p-0">{children}</fieldset>
+        <div className="flex h-14 shrink-0 items-center px-2 lg:hidden">
+          <button type="button" aria-label="編集を閉じる" disabled={busy} onClick={onClose} className="grid size-11 place-items-center rounded-full hover:bg-sand disabled:opacity-55"><HostIcon name="close" outline className="size-5" /></button>
         </div>
-        <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-line bg-canvas px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6">
-          <button type="button" disabled={busy} onClick={onClose} className={consoleButtonClass("secondary")}>{editable ? "キャンセル" : "閉じる"}</button>
-          {editable ? <button type="button" onClick={onSave} disabled={busy || !dirty} className={consoleButtonClass("primary")}>{busy ? "保存中…" : "保存"}</button> : null}
-        </footer>
+        <div key={item} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          <fieldset disabled={busy} className="min-w-0 border-0 p-0">
+            <div className={BODY[variant]}>
+              <div className={`flex w-full items-center gap-4 ${centered ? "justify-center" : "justify-between"}`}>
+                <h2 ref={heading} tabIndex={-1} id={id} className={`${centered ? "text-section" : "text-title"} min-w-0 focus:outline-none`}>{label}</h2>
+                {headerAction}
+              </div>
+              {children}
+            </div>
+          </fieldset>
+        </div>
+        {showBar ? (
+          <footer className="flex shrink-0 flex-col gap-3 border-t border-line bg-canvas px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] lg:flex-row lg:items-center lg:gap-6 lg:px-12 lg:py-5">
+            <p id={effectId} className="text-meta text-muted lg:mr-auto">{effect}</p>
+            <div className="flex items-center gap-6">
+              <button type="button" disabled={busy} onClick={onClose} className={`${hostActionClass("link")} max-lg:hidden disabled:opacity-55`}>やめる</button>
+              <button type="button" disabled={busy || !dirty} onClick={onSave} aria-describedby={effectId} className={hostActionClass("primary", { extra: "max-lg:w-full disabled:opacity-55" })}>{busy ? "保存中…" : "保存"}</button>
+            </div>
+          </footer>
+        ) : null}
       </div> : null}
     </dialog>
-  </>;
+  );
 }

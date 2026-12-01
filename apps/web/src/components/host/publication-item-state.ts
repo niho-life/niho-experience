@@ -10,10 +10,9 @@ export const ITEM_FLAG_LABEL: Readonly<Record<ItemFlag, string>> = { empty: "未
 /**
  * - 公開に必要で、値が無い → 未入力
  * - 公開に必要だが値はある（形式が合わない・同意が古い・アドレスが使われているなど）→ 確認
- * - 値はあるが、もう一方の言語が先に変わった（言語のずれ）→ 確認
+ * 言語のずれ（もう一方の言語が先に変わった）は項目ごとには出さず、言語の切替と知らせの帯で伝える。
  */
-export function itemFlag(input: { readonly required: boolean; readonly empty: boolean; readonly languageBehind?: boolean }): ItemFlag | null {
-  if (input.required && input.empty) return "empty";
-  if (input.required || input.languageBehind === true) return "check";
-  return null;
+export function itemFlag(input: { readonly required: boolean; readonly empty: boolean }): ItemFlag | null {
+  if (!input.required) return null;
+  return input.empty ? "empty" : "check";
 }
