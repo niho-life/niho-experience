@@ -1,5 +1,6 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
+import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans, japaneseTextOutsideWeightScale } from "./support/japanese-type";
 import type { AvailabilityReason } from "@niho-experience/experience-domain";
 
 const today = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -25,6 +26,12 @@ function calendarData(item = occurrence(), canEdit = true, preview = false) {
   };
 }
 
+const WEEK = "/host/calendar?view=week";
+const isWide = (page: Page) => page.viewportSize()!.width >= 1024;
+/** The occurrence's detail: the column beside the calendar from 1024px (#839), the bottom sheet below it. */
+const detailOf = (page: Page) => isWide(page) ? page.locator("aside[data-host-side-panel]") : page.getByRole("dialog");
+const viewSwitch = (page: Page) => page.getByRole("group", { name: "カレンダーの表示" });
+
 async function signIn(page: Page) {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/bookings/);
@@ -38,7 +45,7 @@ async function stubChannels(page: Page, handler: (route: Route) => Promise<void>
   await page.route("**/host/calendar/channels**", handler);
 }
 
-test("week, day and add dialog work without overflow", async ({ page }, testInfo) => {
+test("the month is the default view; week, day and the add dialog work without overflow", async ({ page }, testInfo) => {
   await signIn(page);
   const selectedDay = addDays(today(), new Date(`${today()}T00:00:00.000Z`).getUTCDay() === 0 ? -1 : 1);
   const posts: Record<string, unknown>[] = [];
@@ -48,17 +55,32 @@ test("week, day and add dialog work without overflow", async ({ page }, testInfo
   });
   await page.goto("/host/calendar");
   await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "日付を選ぶ", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]view=month/);
+  await expect(viewSwitch(page).getByRole("button", { name: "月", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const cells = await page.locator("[data-month-day]:visible").count();
+  expect(cells % 7).toBe(0);
+  expect(cells).toBeGreaterThanOrEqual(28);
+  expect(cells).toBeLessThanOrEqual(42);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  if (testInfo.project.name === "calendar-desktop") {
+    const monthAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(monthAxe.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`)).toEqual([]);
+  }
+  await testInfo.attach("calendar-month", { body: await page.screenshot({ path: testInfo.outputPath("calendar-month.png") }), contentType: "image/png" });
+
+  await viewSwitch(page).getByRole("button", { name: "週", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]view=week/);
   await expect(page.getByRole("region", { name: "週カレンダー" })).toBeVisible();
   await expect(page.locator("[data-calendar-day]:visible")).toHaveCount(7);
   if (testInfo.project.name === "calendar-desktop") {
-    await expect(page.getByRole("region", { name: "週カレンダー" })).toBeVisible();
     const weeklyAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
     expect(weeklyAxe.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`)).toEqual([]);
   }
   await testInfo.attach("calendar", { body: await page.screenshot({ path: testInfo.outputPath("calendar.png") }), contentType: "image/png" });
 
   await page.locator(`[data-calendar-day="${selectedDay}"]:visible`).click();
+  await expect(page).toHaveURL(/[?&]view=day/);
   await expect(page.getByRole("group", { name: "日を選ぶ", exact: true })).toBeVisible();
   await expect(page.locator("[data-calendar-day]:visible")).toHaveCount(7);
   await expect(page.getByRole("region", { name: new RegExp(`${Number(selectedDay.slice(5, 7))}月${Number(selectedDay.slice(8))}日`) })).toBeVisible();
@@ -333,9 +355,9 @@ test("channel labels never turn old observations into a successful reflection", 
     } else await route.fulfill({ status: 200, json: calendarData(occurrence(today(), paused ? "CLOSED" : "OPEN")) });
   });
   await stubChannels(page, (route) => route.fulfill({ status: 200, json: { channels: [{ occurrenceId: occurrence().id, site: "Synthetic OTA", desired: "CLOSED", observed: "CLOSED", label: "PENDING", lastVerifiedAtUtc: "2099-01-01T00:00:00.000Z" }] } }));
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = detailOf(page);
   await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("反映待ち", { exact: true })).toBeVisible();
   await expect(dialog.getByText("反映済み", { exact: true })).toHaveCount(0);
   await dialog.getByText("掲載先", { exact: true }).click();
@@ -354,9 +376,9 @@ test("Airbnb propagation shows checking until the exact occurrence is synced", a
   await stubChannels(page, (route) => route.fulfill({ status: 200, json: { channels: [
     { occurrenceId: occurrence().id, site: "Airbnb", desired: "OPEN", label },
   ] } }));
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = detailOf(page);
   await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("確認中", { exact: true })).toBeVisible();
   await expect(dialog.getByText("反映済み", { exact: true })).toHaveCount(0);
   await dialog.getByText("掲載先", { exact: true }).click();
@@ -383,9 +405,9 @@ test("saving invalidates a previously synced channel until the new read finishes
     if (paused) { readsAfterSave += 1; await gate; }
     await route.fulfill({ status: 200, json: { channels: [{ occurrenceId: occurrence().id, site: "Synthetic OTA", desired: paused ? "CLOSED" : "OPEN", label: paused ? "PENDING" : "SYNCED" }] } });
   });
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = detailOf(page);
   await expect(dialog.getByRole("button", { name: /^掲載先/ }).getByText("反映済み", { exact: true })).toBeVisible();
   await dialog.getByRole("switch", { name: "予約受付" }).click();
   await expect(dialog.getByRole("status")).toContainText("受付を休止しました");
@@ -401,10 +423,10 @@ test("channel read failures are a check-needed state, not an empty success", asy
   await signIn(page);
   await stubCalendar(page, (route) => route.fulfill({ status: 200, json: calendarData() }));
   await stubChannels(page, (route) => route.fulfill({ status: 503, json: { error: "runtime_unavailable" } }));
-  await page.goto("/host/calendar");
-  await expect(page.getByRole("alert").filter({ hasText: "掲載先を確認できません" })).toHaveCount(1);
+  await page.goto(WEEK);
+  await expect(page.getByRole("status").filter({ hasText: "掲載先を確認できません" })).toHaveCount(1);
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  const dialog = page.getByRole("dialog", { name: "合成の料理体験" });
+  const dialog = detailOf(page);
   await expect(dialog.getByText("要確認", { exact: true })).toBeVisible();
   await expect(dialog.getByText("反映済み", { exact: true })).toHaveCount(0);
 });
@@ -416,10 +438,10 @@ test("preview and VIEWER cannot mutate", async ({ page }) => {
     if (route.request().method() === "POST") { posts += 1; await route.fulfill({ status: 403 }); }
     else await route.fulfill({ status: 200, json: calendarData(occurrence(), false, true) });
   });
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   await expect(page.getByRole("button", { name: "開催日を追加", exact: true })).toBeDisabled();
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  const dialog = page.getByRole("dialog", { name: "合成の料理体験" });
+  const dialog = detailOf(page);
   await expect(dialog).toContainText("このカレンダーは変更できません");
   await expect(dialog.getByRole("button", { name: /休止|再開|日時を変更/ })).toHaveCount(0);
   expect(posts).toBe(0);
@@ -432,7 +454,7 @@ test("a failed week read never exposes the previous range for editing", async ({
     if (failRead) await route.fulfill({ status: 503, json: { error: "unavailable" } });
     else await route.fulfill({ status: 200, json: calendarData() });
   });
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   await expect(page.getByRole("button", { name: /合成の料理体験/ })).toBeVisible();
   failRead = true;
   await page.getByRole("button", { name: "次の週" }).press("Enter");
@@ -466,7 +488,7 @@ test("an aborted old week response cannot replace the current week", async ({ pa
     }
     await route.fulfill({ status: 200, json: { ...data, experiences: [{ id: "sample-experience", title: "現在の週の体験" }], occurrences: data.occurrences.map((item) => ({ ...item, experienceTitle: "現在の週の体験" })) } });
   });
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   await expect(page.getByRole("button", { name: /現在の週の体験/ })).toBeVisible();
   await page.getByRole("button", { name: "次の週" }).press("Enter");
   await expect.poll(() => nextRequested).toBe(true);
@@ -483,7 +505,7 @@ test("Google busy continuing into the selected JST day is clipped", async ({ pag
     const data = calendarData();
     await route.fulfill({ status: 200, json: { ...data, busyIntervals: [{ startUtc: `${addDays(today(), -1)}T14:00:00.000Z`, endUtc: `${today()}T02:00:00.000Z` }] } });
   });
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   await expect(page.getByRole("note", { name: /00:00–11:00 予定あり/ })).toBeVisible();
 });
 
@@ -500,10 +522,10 @@ test("a moved occurrence keeps its time through pause and reopen", async ({ page
     if (body.action === "setSalesState") item = occurrence(movedDay, body.desiredState === "CLOSED" ? "CLOSED" : "OPEN");
     await route.fulfill({ status: 200, json: { occurrenceId: item.id, version: 1 } });
   });
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  const dialog = page.getByRole("dialog");
-  await dialog.getByRole("button", { name: "日時を変更" }).click();
+  const dialog = detailOf(page);
+  await dialog.getByRole("button", { name: /^日時/ }).click();
   await dialog.getByLabel("日付").fill(movedDay);
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
@@ -513,7 +535,7 @@ test("a moved occurrence keeps its time through pause and reopen", async ({ page
   await expect(dialog).toContainText("10:00–11:00");
   await dialog.getByRole("switch", { name: "予約受付" }).click();
   await expect(dialog.getByRole("switch", { name: "予約受付" })).toBeChecked();
-  await dialog.getByRole("button", { name: "閉じる" }).click();
+  if (!isWide(page)) await dialog.getByRole("button", { name: "閉じる" }).click();
   await expect(page.getByRole("button", { name: /合成の料理体験.*受付中/ })).toBeVisible();
   expect(actions).toEqual(["rescheduleOccurrence", "setSalesState", "setSalesState"]);
 });
@@ -526,10 +548,10 @@ test("provider route switching unmounts the old dialog and product", async ({ pa
     const title = providerId === "sample-provider-studio" ? "合成の工房体験" : "合成の料理体験";
     await route.fulfill({ status: 200, json: { ...next, experiences: [{ id: "sample-experience", title }], occurrences: next.occurrences.map((item) => ({ ...item, experienceTitle: title })) } });
   });
-  await page.goto("/host/calendar?providerId=sample-provider-kitchen");
+  await page.goto("/host/calendar?providerId=sample-provider-kitchen&view=week");
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  await expect(page.getByRole("dialog", { name: "合成の料理体験" })).toBeVisible();
-  await page.goto("/host/calendar?providerId=sample-provider-studio");
+  await expect(detailOf(page)).toContainText("合成の料理体験");
+  await page.goto("/host/calendar?providerId=sample-provider-studio&view=week");
   await expect(page).toHaveURL(/providerId=sample-provider-studio/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /合成の工房体験/ })).toBeVisible();
@@ -549,14 +571,14 @@ test("operator calendar omits private counts and Google controls while keeping a
     await route.fulfill({ status: 200, json: { ...calendarData(), scope: "OPERATOR",
       occurrences: [{ ...own, canReschedule: false }], google: { connected: false, canManage: false, blockingEnabled: false, syncStatus: "STALE" } } });
   });
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   await expect(page.getByRole("button", { name: /合成の料理体験/ })).toBeVisible();
   await expect(page.getByText("Google カレンダー", { exact: true })).toHaveCount(0);
   await expect(page.getByText("予約あり", { exact: true })).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await testInfo.attach("operator-calendar-synthetic", { body: await page.screenshot({ path: testInfo.outputPath("operator-calendar.png") }), contentType: "image/png" });
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  const dialog = page.getByRole("dialog", { name: "合成の料理体験" });
+  const dialog = detailOf(page);
   await expect(dialog.getByRole("button", { name: "日時を変更" })).toHaveCount(0);
   await expect(dialog.getByText(/定員|名|人/)).toHaveCount(0);
   const toggle = dialog.getByRole("switch", { name: "予約受付" });
@@ -592,7 +614,7 @@ test("short adjacent slots keep separate clickable lanes", async ({ page }, test
       { ...item, id: "short-b", experienceTitle: "短い枠B", durationMinutes: 30, startUtc: new Date(start + 30 * 60_000).toISOString() },
     ] } });
   });
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   const a = page.getByRole("button", { name: /短い枠A/ });
   const b = page.getByRole("button", { name: /短い枠B/ });
   await expect(a).toBeVisible();
@@ -603,7 +625,7 @@ test("short adjacent slots keep separate clickable lanes", async ({ page }, test
   expect(boxB.height).toBeGreaterThanOrEqual(44);
   expect(boxA.x + boxA.width <= boxB.x || boxB.x + boxB.width <= boxA.x || boxA.y + boxA.height <= boxB.y || boxB.y + boxB.height <= boxA.y).toBe(true);
   await a.click();
-  await expect(page.getByRole("dialog", { name: "短い枠A" })).toBeVisible();
+  await expect(detailOf(page)).toContainText("短い枠A");
 });
 
 test("the current week fits on a phone, groups overlaps, and opens add from a free time", async ({ page }, testInfo) => {
@@ -620,7 +642,7 @@ test("the current week fits on a phone, groups overlaps, and opens add from a fr
     const from = new URL(request.url()).searchParams.get("fromDate");
     await route.fulfill({ status: 200, json: { ...calendarData(), experiences, occurrences: from === startOfWeek(today()) ? [own, second] : [] } });
   });
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   await expect(page.getByRole("button", { name: /2件の日表示/ })).toBeVisible();
   const scroll = page.locator("[data-calendar-scroll]");
   await expect.poll(() => scroll.evaluate((element) => element.scrollHeight - element.clientHeight)).toBe(0);
@@ -647,12 +669,12 @@ test("short mobile week states fit inside compact slots and keep their full acce
   await signIn(page);
   const item = occurrence(today(), "OPEN", "EXTERNAL_RESERVATION_READ_UNAVAILABLE");
   await stubCalendar(page, (route) => route.fulfill({ status: 200, json: calendarData(item) }));
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   const slot = page.getByRole("button", { name: /合成の料理体験/ });
-  const compactState = slot.locator("span.text-caption");
+  const compactState = slot.locator("span.md\\:hidden");
   await expect(compactState).toHaveText("確認");
   await expect(slot).toHaveAccessibleName(/確認待ち/);
-  expect(await compactState.evaluate((element) => getComputedStyle(element).fontSize)).toBe("12px");
+  expect(await compactState.evaluate((element) => getComputedStyle(element).fontSize)).toBe("14px");
   const slotBox = (await slot.boundingBox())!;
   const stateBox = (await compactState.boundingBox())!;
   expect(slotBox.height).toBeGreaterThanOrEqual(44);
@@ -672,7 +694,7 @@ test("month dates are read separately and narrow or wide toolbars fit three expe
     dates.push(Math.round((Date.parse(params.get("toDate")!) - Date.parse(params.get("fromDate")!)) / 86_400_000));
     await route.fulfill({ status: 200, json: { ...calendarData(), experiences } });
   });
-  await page.goto("/host/calendar?providerId=sample-provider-kitchen&experience=sample-experience");
+  await page.goto("/host/calendar?providerId=sample-provider-kitchen&experience=sample-experience&view=week");
   const filter = page.getByRole("button", { name: "絞り込み中" });
   await expect(filter).toBeVisible();
   for (const width of [320, 360, 390, 768, 1024, 1280, 1440]) {
@@ -681,7 +703,7 @@ test("month dates are read separately and narrow or wide toolbars fit three expe
     const add = await page.getByRole("button", { name: "開催日を追加", exact: true }).boundingBox();
     const link = await page.getByRole("button", { name: /^Google カレンダー、/ }).boundingBox();
     expect(add!.x + add!.width).toBeLessThanOrEqual(width);
-    expect(add!.y).toBe(link!.y);
+    expect(Math.abs(add!.y + add!.height / 2 - (link!.y + link!.height / 2))).toBeLessThanOrEqual(2);
   }
   expect(dates).toContain(6);
   expect(dates.every((span) => span === 6)).toBe(true);
@@ -719,10 +741,10 @@ test("sales changes keep the current switch until accepted and undo uses the rer
     paused = body.desiredState === "CLOSED";
     await route.fulfill({ status: 200, json: { occurrenceId: occurrence().id, version: 77 } });
   });
-  await page.goto("/host/calendar");
+  await page.goto(WEEK);
   const slot = page.getByRole("button", { name: /合成の料理体験/ });
   await slot.press("Enter");
-  const dialog = page.getByRole("dialog");
+  const dialog = detailOf(page);
   const toggle = dialog.getByRole("switch", { name: "予約受付" });
   await toggle.press("Space");
   await expect(toggle).toBeChecked();
@@ -741,8 +763,10 @@ test("sales changes keep the current switch until accepted and undo uses the rer
     { desiredState: "CLOSED", expectedVersion: null },
     { desiredState: "OPEN", expectedVersion: 1 },
   ]);
-  await page.keyboard.press("Escape");
-  await expect(slot).toBeFocused();
+  if (!isWide(page)) {
+    await page.keyboard.press("Escape");
+    await expect(slot).toBeFocused();
+  }
 });
 
 test("a period beyond Google coverage is marked unconfirmed and stays connected", async ({ page }) => {
@@ -757,4 +781,294 @@ test("a period beyond Google coverage is marked unconfirmed and stays connected"
   await expect(sheet.getByText("要確認")).toBeVisible();
   await expect(sheet.getByText(/切断|未接続/)).toHaveCount(0);
   await expect(sheet.getByRole("button", { name: "いま確認する" })).toHaveCount(0);
+});
+
+// ── 月（#839）: 月が既定、右の列（スマホは下のシート）、保存中は別の日・回へ移れない ─────────────────────────────────────────────
+
+const WEEKDAY_NAMES = "月火水木金土日";
+const dayName = (day: string) => `${Number(day.slice(5, 7))}月${Number(day.slice(8))}日（${WEEKDAY_NAMES[(new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7]}）`;
+/** The days of this week are always in the month grid, whatever today's date is. */
+const weekDay = (index: number) => addDays(startOfWeek(today()), index);
+const occurrenceOn = (day: string, hour: number, over: Record<string, unknown> = {}) => ({
+  ...occurrence(day), id: `occurrence-${day}-${hour}`, localStartTime: `${hour}:00`, startUtc: instant(day, hour), endUtc: instant(day, hour + 1), ...over,
+});
+const calendarWith = (items: readonly Record<string, unknown>[], extras: Record<string, unknown> = {}) => ({ ...calendarData(), occurrences: items, ...extras });
+const monthCell = (page: Page, day: string) => page.locator(`[data-month-day="${day}"]:visible`);
+const isPhone = (page: Page) => page.viewportSize()!.width < 768;
+/** Choose a day (and, on a phone, its first row) so that its detail is in front: the column beside the calendar, or the sheet. */
+async function openDay(page: Page, day: string) {
+  await monthCell(page, day).click();
+  if (isPhone(page)) await page.locator('section[aria-label$="の開催"] li button').first().click();
+  await expect(detailOf(page)).toBeVisible();
+}
+
+test("the view is in the address and remembered: the address wins, the last one used is the next default, back returns", async ({ page }) => {
+  await signIn(page);
+  await stubCalendar(page, (route) => route.fulfill({ status: 200, json: calendarData() }));
+  await page.goto("/host/calendar?view=day");
+  await expect(page.getByRole("region", { name: /日カレンダー/ })).toBeVisible();
+  await viewSwitch(page).getByRole("button", { name: "週", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]view=week/);
+  await expect(page.getByRole("region", { name: "週カレンダー" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/[?&]view=day/);
+  await expect(page.getByRole("region", { name: /日カレンダー/ })).toBeVisible();
+  // No view in the address: the last one used. Something that is not a view: the same.
+  await page.goto("/host/calendar");
+  await expect(page.getByRole("region", { name: "週カレンダー" })).toBeVisible();
+  await expect(page).toHaveURL(/[?&]view=week/);
+  await page.goto("/host/calendar?view=year");
+  await expect(page.getByRole("region", { name: "週カレンダー" })).toBeVisible();
+  await expect(viewSwitch(page).getByRole("button", { name: "週", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.goto("/host/calendar?view=month&providerId=sample-provider-kitchen");
+  await expect(page.getByRole("group", { name: "日付を選ぶ", exact: true })).toBeVisible();
+  await viewSwitch(page).getByRole("button", { name: "日", exact: true }).click();
+  expect(new URL(page.url()).searchParams.get("providerId")).toBe("sample-provider-kitchen");
+});
+
+test("the month shows what each day holds, and the chosen day is in front without a second tap on a wide screen", async ({ page }) => {
+  await signIn(page);
+  const [mon, tue, wed, thu, fri] = [0, 1, 2, 3, 4].map(weekDay) as [string, string, string, string, string];
+  await stubCalendar(page, (route) => route.fulfill({ status: 200, json: calendarWith([
+    ...[10, 12, 14, 16, 18].map((hour) => occurrenceOn(mon, hour)),
+    occurrenceOn(wed, 18, { availabilityReason: "INSUFFICIENT_CAPACITY", availableSeats: 0, confirmedSeats: 4 }),
+    occurrenceOn(thu, 18, { status: "CLOSED", availabilityReason: "MANUALLY_CLOSED", availableSeats: 0, salesStateVersion: 1 }),
+  ], { busyIntervals: [{ startUtc: instant(tue, 10), endUtc: instant(tue, 12) }] }) }));
+  await page.goto("/host/calendar");
+  // A PC day is named by its own text (the figures seen, then what they lack); a phone's day, which shows only a number, by its whole label.
+  if (isPhone(page)) await expect(monthCell(page, mon)).toHaveAccessibleName(/10:00 合成の料理体験 0 \/ 4人、12:00 合成の料理体験 0 \/ 4人.*18:00 合成の料理体験 0 \/ 4人/);
+  else await expect(monthCell(page, mon)).toHaveAccessibleName(/10:00 0 \/ 4人.*12:00 0 \/ 4人.*14:00 0 \/ 4人.*合成の料理体験.*ほかの回 16:00 0 \/ 4人、18:00 0 \/ 4人/);
+  await expect(monthCell(page, tue)).toHaveAccessibleName(/Google の予定あり/);
+  await expect(monthCell(page, wed)).toHaveAccessibleName(/満席/);
+  await expect(monthCell(page, thu)).toHaveAccessibleName(/休止/);
+  await expect(monthCell(page, fri)).toHaveAccessibleName(/開催なし/);
+  if (isPhone(page)) {
+    await expect(monthCell(page, mon)).toHaveAccessibleName(/、受付中$/);
+    await expect(monthCell(page, wed)).toHaveAccessibleName(/、受付していません$/);
+    await monthCell(page, wed).click();
+    await expect(page.getByRole("heading", { name: dayName(wed) })).toBeVisible();
+    await monthCell(page, fri).click();
+    await expect(page.getByText("開催はありません", { exact: true }).locator("visible=true")).toBeVisible();
+  } else {
+    const more = page.getByRole("button", { name: /^ほか2件\s*、日表示で見る$/ });
+    await expect(more).toBeVisible();
+    expect((await more.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await expect(monthCell(page, tue)).toContainText("予定あり");
+    await expect(monthCell(page, wed)).toContainText("満席");
+    await expect(monthCell(page, thu)).toContainText("休止");
+    await monthCell(page, wed).click();
+    await expect(monthCell(page, wed)).toHaveAttribute("aria-pressed", "true");
+    await expect(detailOf(page).getByRole("heading", { name: dayName(wed) })).toBeVisible();
+    await expect(detailOf(page)).toContainText("18:00–19:00");
+    // Arrow keys move the focus; Enter chooses.
+    await monthCell(page, wed).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(monthCell(page, thu)).toBeFocused();
+    await expect(monthCell(page, thu)).toHaveAttribute("aria-pressed", "false");
+    await page.keyboard.press("ArrowDown");
+    await expect(monthCell(page, addDays(thu, 7))).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("Enter");
+    await expect(detailOf(page).getByRole("heading", { name: dayName(thu) })).toBeVisible();
+    await expect(detailOf(page)).toContainText("受付を休止中");
+    // A day with several occurrences: the switch between them is the shared segmented control; the first one is shown.
+    await monthCell(page, mon).click();
+    const picker = detailOf(page).getByRole("group", { name: /の開催$/ });
+    await expect(picker.getByRole("button")).toHaveCount(5);
+    await expect(picker.getByRole("button", { name: "10:00" })).toHaveAttribute("aria-pressed", "true");
+    await picker.getByRole("button", { name: "16:00" }).click();
+    await expect(picker.getByRole("button", { name: "16:00" })).toHaveAttribute("aria-pressed", "true");
+    await expect(detailOf(page)).toContainText("16:00–17:00");
+    // An empty day says so, with the one add action that starts on that day.
+    await monthCell(page, fri).click();
+    await expect(detailOf(page).getByText("開催はありません", { exact: true })).toBeVisible();
+    await detailOf(page).getByRole("button", { name: "この日に開催を追加" }).click();
+    await expect(page.getByRole("dialog", { name: "開催日を追加" }).getByRole("button", { name: /^日付/ })).toContainText(`${Number(fri.slice(5, 7))}月${Number(fri.slice(8))}日`);
+    await page.keyboard.press("Escape");
+    // 「ほか N件」 goes to that day's own view, where all five are.
+    await more.click();
+    await expect(page).toHaveURL(/[?&]view=day/);
+    await expect(page.getByRole("region", { name: new RegExp(`${Number(mon.slice(5, 7))}月${Number(mon.slice(8))}日.*の日カレンダー`) })).toBeVisible();
+    await expect(page.getByRole("button", { name: /合成の料理体験/ })).toHaveCount(5);
+  }
+});
+
+test("at 1403×671 the month's head and four weeks are in view, and the column of the day scrolls by itself", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "calendar-desktop", "The owner's own window; the other widths are checked by their projects");
+  await page.setViewportSize({ width: 1403, height: 671 });
+  await signIn(page);
+  const items = [occurrenceOn(weekDay(2), 18)];
+  await stubCalendar(page, (route) => route.fulfill({ status: 200, json: calendarWith(items) }));
+  await page.goto("/host/calendar?view=month");
+  await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "開催日を追加", exact: true })).toBeInViewport({ ratio: 1 });
+  const first = addDays(startOfWeek(`${today().slice(0, 7)}-01`), 0);
+  // Every day of the first four weeks is fully in the window.
+  for (const offset of [0, 6, 7, 13, 14, 20, 21, 27]) await expect(monthCell(page, addDays(first, offset)), `day ${offset}`).toBeInViewport({ ratio: 1 });
+  const panel = page.locator("aside[data-host-side-panel]");
+  await expect(panel).toBeVisible();
+  const scrolls = await panel.evaluate((element) => ({ overflowY: getComputedStyle(element).overflowY, top: element.getBoundingClientRect().top, height: element.getBoundingClientRect().height }));
+  expect(scrolls.overflowY).toBe("auto");
+  expect(scrolls.top).toBeLessThanOrEqual(72);
+  expect(scrolls.height).toBeLessThanOrEqual(671 - 72 + 1);
+});
+
+test("a day is never called empty while its data is still on the way", async ({ page }) => {
+  await signIn(page);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  await stubCalendar(page, async (route) => { await gate; await route.fulfill({ status: 200, json: calendarWith([]) }); });
+  await page.goto("/host/calendar");
+  await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible();
+  await expect(page.getByText("読み込んでいます…").first()).toBeVisible();
+  await expect(page.getByText("開催はありません")).toHaveCount(0);
+  await expect(monthCell(page, today())).not.toHaveAccessibleName(/開催なし/);
+  release();
+  await expect(page.getByText("開催はありません", { exact: true }).locator("visible=true")).toBeVisible();
+  await expect(monthCell(page, today())).toHaveAccessibleName(/開催なし/);
+});
+
+test("while a save runs, nothing moves to another day, occurrence, period or view; the next day opens once it is done", async ({ page }) => {
+  await signIn(page);
+  const [mon, tue] = [weekDay(0), weekDay(1)] as [string, string];
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => { release = resolve; });
+  let closed = false;
+  const writes: Record<string, unknown>[] = [];
+  await stubCalendar(page, async (route) => {
+    if (route.request().method() === "POST") {
+      writes.push(route.request().postDataJSON());
+      await gate;
+      closed = true;
+      await route.fulfill({ status: 200, json: { occurrenceId: occurrenceOn(mon, 18).id, version: 1 } });
+      return;
+    }
+    await route.fulfill({ status: 200, json: calendarWith([
+      occurrenceOn(mon, 18, closed ? { status: "CLOSED", availabilityReason: "MANUALLY_CLOSED", availableSeats: 0, salesStateVersion: 1 } : {}), occurrenceOn(tue, 18),
+    ]) });
+  });
+  await page.goto("/host/calendar");
+  await openDay(page, mon);
+  await detailOf(page).getByRole("switch", { name: "予約受付" }).click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(page.getByText("保存しています。終わるまで、ほかの日や回へは移れません。")).toBeVisible();
+  if (isPhone(page)) {
+    // The sheet stays: it cannot be closed (button, Escape), and what is behind it does not move.
+    const sheet = page.getByRole("dialog");
+    await expect(sheet.getByRole("button", { name: "閉じる" })).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toBeVisible();
+  } else {
+    await expect(page.getByRole("button", { name: "次の月" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "前の月" })).toBeDisabled();
+    await expect(viewSwitch(page).locator("..")).toHaveAttribute("inert", "");
+    // The cell says it is disabled (aria-disabled), so a real press is forced through: it must still change nothing.
+    await monthCell(page, tue).click({ force: true });
+    await expect(detailOf(page).getByRole("heading", { name: dayName(mon) })).toBeVisible();
+    await expect(monthCell(page, tue)).toHaveAttribute("aria-pressed", "false");
+    await expect(page).toHaveURL(/[?&]view=month/);
+  }
+  release();
+  await expect(detailOf(page).getByRole("status").filter({ hasText: "受付を休止しました" })).toBeVisible();
+  await expect(detailOf(page).getByRole("switch", { name: "予約受付" })).not.toBeChecked();
+  if (isPhone(page)) {
+    await page.getByRole("dialog").getByRole("button", { name: "閉じる" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await monthCell(page, tue).click();
+    await expect(page.getByRole("heading", { name: dayName(tue) })).toBeVisible();
+  } else {
+    await monthCell(page, tue).click();
+    await expect(detailOf(page).getByRole("heading", { name: dayName(tue) })).toBeVisible();
+    await expect(page.getByRole("button", { name: "次の月" })).toBeEnabled();
+  }
+  expect(writes).toHaveLength(1);
+});
+
+test("while the result of a save is unknown, nothing moves either, until the same command is sent again", async ({ page }) => {
+  await signIn(page);
+  const [mon, tue] = [weekDay(0), weekDay(1)] as [string, string];
+  const writes: Record<string, unknown>[] = [];
+  await stubCalendar(page, async (route) => {
+    if (route.request().method() === "POST") {
+      writes.push(route.request().postDataJSON());
+      if (writes.length === 1) await route.abort("connectionreset");
+      else await route.fulfill({ status: 200, json: { occurrenceId: occurrenceOn(mon, 18).id, version: 1 } });
+      return;
+    }
+    await route.fulfill({ status: 200, json: calendarWith([occurrenceOn(mon, 18), occurrenceOn(tue, 18)]) });
+  });
+  await page.goto("/host/calendar");
+  await openDay(page, mon);
+  await detailOf(page).getByRole("switch", { name: "予約受付" }).click();
+  await expect(detailOf(page).getByRole("alert")).toContainText("保存結果を確認できません");
+  await expect(page.getByText("同じ内容で再送するまで、ほかの日や回へは移れません。")).toBeVisible();
+  if (isPhone(page)) {
+    await expect(page.getByRole("dialog").getByRole("button", { name: "閉じる" })).toBeDisabled();
+  } else {
+    // The cell says it is disabled (aria-disabled), so a real press is forced through: it must still change nothing.
+    await monthCell(page, tue).click({ force: true });
+    await expect(detailOf(page).getByRole("heading", { name: dayName(mon) })).toBeVisible();
+    await expect(page.getByRole("button", { name: "次の月" })).toBeDisabled();
+  }
+  await detailOf(page).getByRole("button", { name: "同じ内容で再送" }).click();
+  await expect(detailOf(page).getByRole("status").filter({ hasText: "受付を休止しました" })).toBeVisible();
+  expect(writes).toHaveLength(2);
+  expect(writes[1]).toEqual(writes[0]);
+  if (isPhone(page)) await page.getByRole("dialog").getByRole("button", { name: "閉じる" }).click();
+  await monthCell(page, tue).click();
+  // A wide screen shows the day in its column; a phone, under the dots, in the list of the day.
+  await expect(isPhone(page) ? page.getByRole("heading", { name: dayName(tue) }) : detailOf(page).getByRole("heading", { name: dayName(tue) })).toBeVisible();
+});
+
+test("a failed Google read that stops sales is a band with its two ways out; an unconfirmed period is one quiet line", async ({ page }) => {
+  await signIn(page);
+  let google: Record<string, unknown> = { connected: true, canManage: true, blockingEnabled: true, syncStatus: "FAILED" };
+  let items: Record<string, unknown>[] = [];
+  await stubCalendar(page, (route) => route.fulfill({ status: 200, json: { ...calendarWith(items), google } }));
+  await page.goto("/host/calendar");
+  const band = page.getByRole("alert").filter({ hasText: "Google の予定を確認できません。受付を止めています" });
+  await expect(band).toBeVisible();
+  await expect(band.getByRole("button", { name: "いま確認する" })).toBeVisible();
+  await expect(band.getByRole("link", { name: "つなぎ直す" })).toHaveAttribute("href", /\/host\/calendar\/google\/connect/);
+  google = { ...google, canManage: false };
+  await page.reload();
+  await expect(page.getByRole("alert").filter({ hasText: "受付を止めています" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "いま確認する" })).toHaveCount(0);
+  google = { ...google, syncStatus: "STALE" };
+  await page.reload();
+  await expect(page.getByRole("status").filter({ hasText: "この期間の予定はまだ確認できていません" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "受付を止めています" })).toHaveCount(0);
+  // Unconfirmed and an occurrence really is stopped by it (確認待ち): the same words, as a band.
+  items = [occurrenceOn(weekDay(2), 18, { availabilityReason: "GOOGLE_SYNC_UNAVAILABLE", availableSeats: 0 })];
+  await page.reload();
+  await expect(page.locator('[data-host-notice="warn"]').filter({ hasText: "この期間の予定はまだ確認できていません" })).toBeVisible();
+  await expect(page.locator('[data-host-notice="quiet"]')).toHaveCount(0);
+  items = [];
+  google = { ...google, syncStatus: "FRESH" };
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible();
+  await expect(page.getByText("この期間の予定はまだ確認できていません")).toHaveCount(0);
+  await expect(page.getByText("受付を止めています")).toHaveCount(0);
+});
+
+test("every view keeps its Japanese text in the role faces and weights, and no text under 14px", async ({ page }) => {
+  await signIn(page);
+  const [mon, tue] = [weekDay(0), weekDay(1)] as [string, string];
+  await stubCalendar(page, (route) => route.fulfill({ status: 200, json: calendarWith([
+    occurrenceOn(mon, 18), occurrenceOn(mon, 11, { availabilityReason: "INSUFFICIENT_CAPACITY", confirmedSeats: 4, availableSeats: 0 }), occurrenceOn(tue, 18, { status: "CLOSED", availabilityReason: "MANUALLY_CLOSED", salesStateVersion: 1 }),
+  ], { busyIntervals: [{ startUtc: instant(tue, 9), endUtc: instant(tue, 11) }] }) }));
+  for (const view of ["month", "week", "day"]) {
+    await page.goto(`/host/calendar?view=${view}`);
+    await expect(page.getByRole("heading", { name: "カレンダー" })).toBeVisible();
+    await expect(page.getByText("読み込んでいます…")).toHaveCount(0);
+    if (view === "month") await openDay(page, mon);
+    expect(await japaneseTextOutsideNihoSans(page), view).toEqual([]);
+    expect(await japaneseHeadingsOutsideW6(page), view).toEqual([]);
+    expect(await japaneseTextOutsideWeightScale(page), view).toEqual([]);
+    const small = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("main *")]
+      .filter((element) => element.childNodes.length > 0 && [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent?.trim()) && element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden" && !element.closest("[hidden]"))
+      .filter((element) => parseFloat(getComputedStyle(element).fontSize) < 14)
+      .map((element) => `${element.tagName.toLowerCase()}.${element.className.toString().slice(0, 40)}: ${element.textContent?.trim().slice(0, 20)}`));
+    expect(small, view).toEqual([]);
+  }
 });

@@ -48,10 +48,15 @@ async function baseRoutes(page: Page, canManage = true) {
   }] } }));
 }
 
+/** The occurrence's detail: the column beside the calendar from 1024px (#839), the bottom sheet below it. */
+function detailOf(page: Page) {
+  return page.viewportSize()!.width >= 1024 ? page.locator("aside[data-host-side-panel]") : page.getByRole("dialog");
+}
+
 async function openOccurrence(page: Page) {
-  await page.goto("/host/calendar");
+  await page.goto("/host/calendar?view=week");
   await page.getByRole("button", { name: /合成の料理体験/ }).click();
-  const dialog = page.getByRole("dialog");
+  const dialog = detailOf(page);
   await expect(dialog).toBeVisible();
   return dialog;
 }
@@ -175,13 +180,13 @@ test("recovery uses original versions and a 409 clears confirmation before rerea
   expect(writes[0]).toMatchObject({ commandId: setupCommand, expectedMappingVersion: 3, operation: "cancel_preparing" });
 
   mode = "anchor"; await page.reload();
-  await page.getByRole("button", { name: /合成の料理体験/ }).click(); dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: /合成の料理体験/ }).click(); dialog = detailOf(page);
   await dialog.getByText("Airbnb連携", { exact: true }).click();
   await dialog.getByRole("button", { name: "状態を確認" }).click();
   expect(writes[1]).toMatchObject({ commandId: anchorCommand, expectedMappingVersion: 2, expectedDesiredVersion: 5, operation: "inspect" });
 
   mode = "activate"; await page.reload();
-  await page.getByRole("button", { name: /合成の料理体験/ }).click(); dialog = page.getByRole("dialog");
+  await page.getByRole("button", { name: /合成の料理体験/ }).click(); dialog = detailOf(page);
   await dialog.getByText("Airbnb連携", { exact: true }).click();
   const checkbox = dialog.getByRole("checkbox", { name: /Airbnbで/ });
   await checkbox.check(); await dialog.getByRole("button", { name: "連携を開始" }).click();
@@ -263,12 +268,16 @@ test("a lost acknowledgement releases the dialog and recovers with GET only", as
   await dialog.getByRole("button", { name: "カレンダーを準備" }).click();
   await expect.poll(() => posts).toBe(1);
   await expect(dialog.getByRole("switch", { name: "予約受付" })).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "閉じる" })).toBeDisabled();
+  const sheet = page.viewportSize()!.width < 1024;
+  // The sheet cannot be closed; the column beside the calendar has no close button, and says why nothing else can be chosen.
+  if (sheet) await expect(dialog.getByRole("button", { name: "閉じる" })).toBeDisabled();
+  else await expect(dialog.getByText("Airbnb の連携を処理しています。終わるまで、ほかの日や回へは移れません。")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "詳細へ戻る" })).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "日時を変更" })).toHaveCount(0);
   await page.clock.fastForward(46_000);
   await expect(dialog.getByRole("button", { name: "状態を確認" })).toBeEnabled();
-  await expect(dialog.getByRole("button", { name: "閉じる" })).toBeEnabled();
+  if (sheet) await expect(dialog.getByRole("button", { name: "閉じる" })).toBeEnabled();
+  else await expect(dialog.getByText("Airbnb の連携を処理しています。")).toHaveCount(0);
   await dialog.getByRole("button", { name: "状態を確認" }).click();
   await expect(dialog.getByRole("button", { name: "カレンダーを準備" })).toBeVisible();
   expect(posts).toBe(1);

@@ -21,7 +21,7 @@ const PANE_TITLES = { date: "日時を変更", repeat: "繰り返し", channels:
 const ROW = "flex min-h-12 w-full items-center justify-between gap-2 py-1.5 text-left text-meta";
 const WEEKDAY_IDS = ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"] as const;
 
-function repeatLabel(rule: Rule) {
+export function repeatLabel(rule: Rule) {
   if (rule.endsOn === rule.startsOn) return "1回だけ";
   switch (rule.recurrence.kind) {
     case "DAILY": return "毎日";

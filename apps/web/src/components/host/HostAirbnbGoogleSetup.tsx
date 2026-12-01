@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { withProvider } from "@/lib/host/routes";
-import { consoleButtonClass } from "./host-ui";
+import { hostActionClass } from "./host-ui";
 import { StatusPill } from "./ui";
 import { HostIcon } from "./HostIcon";
 
@@ -318,8 +318,8 @@ export function HostAirbnbGoogleSetup({
   const airbnbUrl = candidate ? `https://www.airbnb.jp/multicalendar/experiences-and-services/${candidate.localDate}/week` : "";
 
   if (!panelOpen) return <button type="button" onClick={onPanelOpen} aria-label="Airbnb連携" data-calendar-pane="airbnb"
-    className="flex min-h-12 w-full items-center justify-between gap-2 border-t border-line text-left text-action-sm ">
-    <span>Airbnb連携</span><span className="flex items-center gap-2"><StatusPill status={{ label, tone }} /><HostIcon name="chevronRight" className="size-4 text-muted" /></span>
+    className="flex min-h-[72px] w-full items-center gap-5 border-t border-line py-4 text-left hover:bg-sand/50">
+    <span className="text-label min-w-0 flex-1">Airbnb連携</span><StatusPill status={{ label, tone }} /><HostIcon name="chevronRight" outline className="size-[18px] shrink-0 text-muted" />
   </button>;
 
   return <div>
@@ -331,19 +331,19 @@ export function HostAirbnbGoogleSetup({
       {error === "forbidden" ? <p role="alert" className="text-body  text-danger">操作権限を確認してください。</p> : null}
       {(error === "unavailable" || error === "conflict") ? <p role="alert" className="text-body  text-danger">状態を確認してください。</p> : null}
       <div className="flex min-w-0 flex-wrap gap-2">
-        {currentOptions && !currentOptions.connected && !error ? <a href={withProvider("/host/calendar/google/connect", providerId)} className={consoleButtonClass("secondary", "lg")}>Google カレンダーをつなぐ</a> : null}
-        {currentOptions?.connected && !active && !reading && !setup && !unknown && !error ? <button type="button" disabled={busy} onClick={prepareCalendar} className={consoleButtonClass("secondary", "lg", "disabled:opacity-50")}>カレンダーを準備</button> : null}
-        {!active && !reading && setup?.state === "PREPARING" && setup.commandId === metadata.setup?.commandId && !unknown && !error ? <button type="button" disabled={busy} onClick={cancelSetup} className={consoleButtonClass("secondary", "lg", "disabled:opacity-50")}>準備を中止</button> : null}
-        {!active && !reading && setup?.state === "FAILED_BEFORE_CREATE" && !unknown && !error ? <button type="button" disabled={busy} onClick={prepareCalendar} className={consoleButtonClass("secondary", "lg", "disabled:opacity-50")}>カレンダーを準備</button> : null}
-        {setup?.state === "READY_FOR_CONNECTION" && !candidate?.desiredVersion && !unknown && !error ? <button type="button" disabled={busy || reading} onClick={reload} className={consoleButtonClass("secondary", "lg", "disabled:opacity-50")}>再読込</button> : null}
-        {!active && !reading && setup?.state === "READY_FOR_CONNECTION" && candidate?.desiredVersion && (!anchor || anchor.state === "FAILED_BEFORE_INITIALIZE") && !unknown && !error ? <button type="button" disabled={busy} onClick={prepareAnchor} className={consoleButtonClass("secondary", "lg", "disabled:opacity-50")}>予約枠を準備</button> : null}
-        {!active && !reading && anchor && ["PREPARING", "INITIALIZING", "UNCERTAIN"].includes(anchor.state) && anchor.commandId === metadata.anchor?.commandId && !unknown && !error ? <button type="button" disabled={busy} onClick={inspectAnchor} className={consoleButtonClass("secondary", "lg", "disabled:opacity-50")}>状態を確認</button> : null}
-        {statusAction ? <button type="button" disabled={busy || reading} onClick={reload} className={consoleButtonClass("secondary", "lg", "disabled:opacity-50")}>{candidate ? "状態を確認" : "再読込"}</button> : null}
+        {currentOptions && !currentOptions.connected && !error ? <a href={withProvider("/host/calendar/google/connect", providerId)} className={hostActionClass("outline")}>Google カレンダーをつなぐ</a> : null}
+        {currentOptions?.connected && !active && !reading && !setup && !unknown && !error ? <button type="button" disabled={busy} onClick={prepareCalendar} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>カレンダーを準備</button> : null}
+        {!active && !reading && setup?.state === "PREPARING" && setup.commandId === metadata.setup?.commandId && !unknown && !error ? <button type="button" disabled={busy} onClick={cancelSetup} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>準備を中止</button> : null}
+        {!active && !reading && setup?.state === "FAILED_BEFORE_CREATE" && !unknown && !error ? <button type="button" disabled={busy} onClick={prepareCalendar} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>カレンダーを準備</button> : null}
+        {setup?.state === "READY_FOR_CONNECTION" && !candidate?.desiredVersion && !unknown && !error ? <button type="button" disabled={busy || reading} onClick={reload} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>再読込</button> : null}
+        {!active && !reading && setup?.state === "READY_FOR_CONNECTION" && candidate?.desiredVersion && (!anchor || anchor.state === "FAILED_BEFORE_INITIALIZE") && !unknown && !error ? <button type="button" disabled={busy} onClick={prepareAnchor} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>予約枠を準備</button> : null}
+        {!active && !reading && anchor && ["PREPARING", "INITIALIZING", "UNCERTAIN"].includes(anchor.state) && anchor.commandId === metadata.anchor?.commandId && !unknown && !error ? <button type="button" disabled={busy} onClick={inspectAnchor} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>状態を確認</button> : null}
+        {statusAction ? <button type="button" disabled={busy || reading} onClick={reload} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>{candidate ? "状態を確認" : "再読込"}</button> : null}
       </div>
       {ready && setup ? <div className="grid gap-3">
-        <a href={airbnbUrl} target="_blank" rel="noreferrer" className={consoleButtonClass("secondary", "lg", "w-fit")}>Airbnbを開く</a>
+        <a href={airbnbUrl} target="_blank" rel="noreferrer" className={hostActionClass("outline", { extra: "w-fit" })}>Airbnbを開く</a>
         <label className="text-label flex min-h-11 items-start gap-2 "><input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.currentTarget.checked)} className="mt-1 size-5" /><span>Airbnbで「{setup.calendarName}」を接続しました</span></label>
-        <button type="button" disabled={busy || !confirmed} onClick={activate} className={consoleButtonClass("primary", "lg", "w-full disabled:opacity-50")}>連携を開始</button>
+        <button type="button" disabled={busy || !confirmed} onClick={activate} className={hostActionClass("outline", { extra: "w-full disabled:opacity-50" })}>連携を開始</button>
       </div> : null}
     </div>
   </div>;
