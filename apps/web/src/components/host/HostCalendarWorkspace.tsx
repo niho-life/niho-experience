@@ -255,7 +255,7 @@ export function HostCalendarWorkspace({
   const addDefaultProduct = data?.experiences.find(({ id }) => selectedProducts === null || selectedProducts.includes(id))?.id
     ?? data?.experiences[0]?.id ?? "";
 
-  return <div className={`flex min-w-0 flex-col overflow-hidden ${draftPreparation ? "h-[calc(100dvh-12rem)] min-h-96 md:h-[calc(100dvh-6rem)]" : "h-[calc(100dvh-53px-var(--host-tabbar))] md:h-dvh"}`}>
+  return <div className={`flex min-w-0 flex-col overflow-hidden ${draftPreparation ? "h-[calc(100dvh-12rem)] min-h-96 md:h-[calc(100dvh-6rem-var(--host-top,0px))]" : "h-[calc(100dvh-53px-var(--host-tabbar))] md:h-[calc(100dvh-var(--host-top,0px))]"}`}>
     <HostCalendarHeader title={draftPreparation ? "代理登録の開催枠" : "カレンダー"} apiPath={apiPath} providerId={providerId}
       data={data} view={view} days={days} day={selectedDate} today={today} google={google} canAdd={canAdd}
       selectedProducts={selectedProducts} onFilter={setSelectedProducts} onView={setView} onMove={move} onDate={selectDate}

@@ -1,16 +1,17 @@
 import type { ReactNode } from "react";
 import type { AddHostState, HostConsoleChoice } from "@/lib/host/providers";
-import { HostAutomaticBackHeader, HostConsoleChoices, HostSidebar, HostTabBar, HostTopHeading } from "./HostNav";
+import { HostAutomaticBackHeader, HostConsoleChoices, HostTabBar, HostTopHeading } from "./HostNav";
+import { HostHeader } from "./HostHeader";
 import { HostBadgesProvider } from "./HostBadges";
 import type { HostAccount } from "./ui";
 
-/** Desktop sidebar and role-based mobile dock for the signed-in host console. */
-export function HostShell({ account, providers, nihoAppUrl, writePath, preview, pwaEnabled, addHost, children }: { account: HostAccount; providers: readonly HostConsoleChoice[]; nihoAppUrl: string; writePath: string; preview: boolean; pwaEnabled: boolean; addHost: { state: AddHostState; limit: number }; children: ReactNode }) {
+/** Desktop header (72px, `--host-top`) and role-based mobile dock for the signed-in host console. */
+export function HostShell({ account, providers, nihoAppUrl, writePath, preview, pwaEnabled, addHost, reviewsUnavailable = false, children }: { account: HostAccount; providers: readonly HostConsoleChoice[]; nihoAppUrl: string; writePath: string; preview: boolean; pwaEnabled: boolean; addHost: { state: AddHostState; limit: number }; reviewsUnavailable?: boolean; children: ReactNode }) {
   return (
     <HostConsoleChoices value={providers}>
       <HostBadgesProvider providers={providers} pwaEnabled={pwaEnabled}>
-        <div className="flex flex-1 flex-col text-body  [--host-tabbar:calc(57px_+_max(14px,env(safe-area-inset-bottom)))] md:grid md:grid-cols-[232px_minmax(0,1fr)] [&:has([data-host-messages-workspace])>header]:border-r-0">
-          <HostSidebar account={account} providers={providers} nihoAppUrl={nihoAppUrl} writePath={writePath} addHost={addHost} />
+        <div className="flex flex-1 flex-col text-body  [--host-tabbar:calc(57px_+_max(14px,env(safe-area-inset-bottom)))] [--host-top:0px] md:[--host-top:72px]">
+          <HostHeader account={account} providers={providers} nihoAppUrl={nihoAppUrl} writePath={writePath} addHost={addHost} reviewsUnavailable={reviewsUnavailable} />
           <div className="flex min-w-0 flex-1 flex-col">
             <HostTopHeading />
             <HostAutomaticBackHeader />

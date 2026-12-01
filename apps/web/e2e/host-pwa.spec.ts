@@ -97,7 +97,7 @@ test("a photo shared from the share sheet is held by the worker, shown in the co
   await expect(page).toHaveURL(/\/host\/experiences$/);
   await expect(notice).toContainText("共有された写真「kitchen.jpg」を受け取りました");
   // It stays while the host moves about the console, and points back to 体験.
-  if (testInfo.project.name === "host-desktop") await page.getByRole("link", { name: /NIHO Travel ホスト/ }).click();
+  if (testInfo.project.name === "host-desktop") await page.getByRole("link", { name: /NIHO Travel/ }).click();
   else await page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "予約" }).click();
   await page.waitForURL(/\/host\/bookings$/);
   await expect(notice).toContainText("kitchen.jpg");

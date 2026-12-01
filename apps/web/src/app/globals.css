@@ -1,6 +1,12 @@
 @import "tailwindcss";
 
 /*
+ * ロゴ（packages/experience-presentation の BrandWordmark）は .nexp-v1 の外（ホスト・管理・入口）でも使う。パッケージの部品は走査の対象外なので、
+ * ロゴのクラスだけをここで出す（#827 の移行で画面側から同じクラスが消え、字間と太さが抜けていた）。
+ */
+@source inline("inline-flex min-w-0 items-center whitespace-nowrap font-sans leading-[1.2] gap-[9px] gap-[7px] text-[1.1875rem] text-base tracking-normal tracking-[0.1em] shrink-0 object-contain size-7 size-6 font-extrabold font-semibold text-ink text-ink-soft max-[480px]:gap-[7px] max-[480px]:text-[1.03125rem] max-[480px]:tracking-[0.08em] max-[480px]:size-6 max-[360px]:sr-only rounded-full bg-sand px-1.5 py-0.5 text-xs font-bold leading-none");
+
+/*
  * NIHO Travel tokens (see docs/design-system.md).
  * White, neutral pages so photos and people lead. NIHO leaf green fills the
  * main button (with ink text); deep moss is for links, focus and the
@@ -302,6 +308,23 @@ html[lang="ja"] h1.experience-title-ja:not(:lang(en)) {
   line-height: 1.4;
   letter-spacing: 0.02em;
   font-feature-settings: "palt";
+}
+
+/*
+ * ホストの画面（#837、Epic #836）。body の data-host-ui の中だけ、本文・補足・注記を W3 から 400 にする（日本語は NIHO Sans の W3 のまま、
+ * 英数字だけ Nunito 400）。公開サイト・管理画面・/write には付けない。lang="ja" の要素が上の html[lang="ja"] の値へ戻さないよう同じ強さで重ねる。
+ */
+html[lang="ja"] body[data-host-ui],
+html[lang="ja"] [data-host-ui] [lang="ja"] {
+  --weight-body: 400;
+  --weight-meta: 400;
+  --weight-caption: 400;
+}
+/* 上部ヘッダー（72px）の下へ飛ぶページ内リンクが隠れない。 */
+@media (min-width: 48rem) {
+  html:has([data-host-header]) {
+    scroll-padding-top: calc(5rem + 72px);
+  }
 }
 
 @layer components {

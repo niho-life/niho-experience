@@ -21,7 +21,7 @@ async function signIn(page: Page, empty = false) {
 
 async function attemptNavigation(page: Page) {
   const logout = page.getByRole("button", { name: "ログアウト" }).filter({ visible: true });
-  const account = page.locator("summary:visible", { hasText: "のアカウント" });
+  const account = page.getByRole("banner").locator("summary:visible");
   if (!(await logout.count()) && await account.count()) await account.click();
   if (await logout.count()) await logout.click();
   else await page.getByRole("link", { name: /^(ホーム|設定)へ戻る$/ }).filter({ visible: true }).click();
@@ -54,7 +54,7 @@ test("providers empty still reaches a normal Spot from menu and PC account; 320/
   await signIn(page, true);
   await expect(page.getByRole("link", { name: "NIHOサポート設定" })).toBeVisible();
   if (testInfo.project.name === "host-desktop") {
-    const accountMenu = page.locator("summary:visible", { hasText: "のアカウント" });
+    const accountMenu = page.getByRole("banner").locator("summary:visible");
     await accountMenu.click();
     await expect(page.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account");
     await accountMenu.click();
@@ -321,7 +321,7 @@ test("browser back and forward stay actions re-arm the single history guard", as
   await page.getByRole("link", { name: /合成の通常拠点/ }).click();
   await expect(page.getByRole("region", { name: /合成の通常拠点/ })).toBeVisible();
   if (testInfo.project.name === "host-desktop") {
-    await page.getByRole("banner").getByRole("link", { name: /NIHO Travel ホスト/ }).click();
+    await page.getByRole("banner").getByRole("link", { name: /NIHO Travel/ }).click();
   } else {
     await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
   }

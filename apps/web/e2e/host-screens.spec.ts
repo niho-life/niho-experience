@@ -9,13 +9,16 @@ import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans, japaneseTextOut
 const CONSOLE_PAGES = ["/host/menu", "/host/experiences", "/host/experiences/community-dinner", "/host/calendar", "/host/bookings", "/host/messages", "/host/reviews", "/host/sales", "/host/members", "/host/settings", "/host/account"];
 const PREVIEW_NOTE = "プレビュー（合成データ）· 体験・予約・売上・口座は架空で、保存されません";
 
-/** The sidebar (PC) and the bottom tabs (phones) share one name; only the one for the width is exposed. */
+/** The header's daily screens (PC) and the bottom tabs (phones) share one name; only the one for the width is exposed. */
 const menu = (page: Page) => page.getByRole("navigation", { name: "ホストのメニュー" });
-/** 設定 is in the sidebar on PC and in the provider chip's menu on phones. */
+/** The header's menu button on PC (#837): the host's name; its panel holds 売上・レビュー・記事・設定 and the person's entries. */
+const headerMenu = (page: Page) => page.getByRole("banner").locator("summary:visible");
+/** 設定 is in the header's menu on PC and on メニュー on phones. */
 async function openSettings(page: Page) {
-  const link = menu(page).getByRole("link", { name: "設定", exact: true });
-  if (await link.count()) await link.click();
-  else {
+  if (await headerMenu(page).count()) {
+    await headerMenu(page).click();
+    await page.getByRole("banner").getByRole("link", { name: "設定", exact: true }).click();
+  } else {
     await menu(page).getByRole("link", { name: "メニュー" }).click();
     await page.getByRole("link", { name: "設定", exact: true }).click();
   }
@@ -39,14 +42,18 @@ test("/host/home redirects to the first screen and menu owns reviews and sales",
   await expect(page.getByRole("note")).toHaveText(PREVIEW_NOTE);
 });
 
-test("ホストのサイドバーとスマホのメニューが画面幅に収まる", async ({ page }, testInfo) => {
+test("ホストの上部ヘッダーとスマホのメニューが画面幅に収まる", async ({ page }, testInfo) => {
   await signIn(page);
   if (isDesktop(testInfo.project.name)) {
     await page.goto("/host/settings");
     const operations = page.getByRole("region", { name: "運営" });
     for (const width of [768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await expect(menu(page).getByRole("link")).toHaveText(["予約", "カレンダー", "体験", "メッセージ", "売上", "レビュー", "記事", "設定"]);
+      await expect(menu(page).getByRole("link")).toHaveText(["予約", "カレンダー", "体験", "メッセージ"]);
+      await expect(page.getByRole("banner").getByRole("link", { name: "メニュー" })).toHaveCount(0);
+      const header = (await page.getByRole("banner").boundingBox())!;
+      expect(header.height, `${width}px header`).toBe(72);
+      expect(await page.getByRole("banner").evaluate((element) => element.scrollWidth - element.clientWidth), `${width}px header row`).toBe(0);
       const cards = await operations.getByRole("link").all();
       const boxes = await Promise.all(cards.map((card) => card.boundingBox()));
       expect(new Set(boxes.map((box) => box?.x)).size, `${width}px`).toBe(3);
@@ -89,12 +96,12 @@ test("console links carry ?providerId=, and each provider has its own data", asy
   await expect(page.getByRole("region", { name: "売上受取口座" })).toHaveCount(0);
 });
 
-test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page }, testInfo) => {
+test("the menu is a header on PC and five bottom tabs on phones", async ({ page }, testInfo) => {
   await signIn(page);
   const nav = menu(page);
   await expect(nav).toHaveCount(1);
   const phoneTabs = ["予約", "カレンダー", "体験", "メッセージ", "メニュー"];
-  const desktopLinks = ["予約", "カレンダー", "体験", "メッセージ", "売上", "レビュー", "記事", "設定"];
+  const desktopLinks = ["予約", "カレンダー", "体験", "メッセージ"];
   await expect(nav.getByRole("link")).toHaveText(isDesktop(testInfo.project.name) ? desktopLinks : phoneTabs);
   const viewport = page.viewportSize()!;
   const navBox = (await nav.boundingBox())!;
@@ -104,41 +111,44 @@ test("the menu is a sidebar on PC and five bottom tabs on phones", async ({ page
   if (isDesktop(testInfo.project.name)) {
     const wordmark = banner.locator("[data-brand-wordmark]:visible").first();
     await expect(wordmark).toContainText("NIHO");
-    // A 232px column the height of the window: the provider and its sections, then the traveler site and the account at its foot.
-    expect(bannerBox).toEqual({ x: 0, y: 0, width: 232, height: viewport.height });
-    expect(navBox.x + navBox.width).toBeLessThanOrEqual(232);
-    await expect(banner.getByRole("link", { name: /NIHO Travel ホスト/ })).toHaveAttribute("href", "/host/home");
+    // A 72px header the width of the window, sticky: the brand, the daily screens, the traveler site and the host's menu.
+    expect(bannerBox).toEqual({ x: 0, y: 0, width: viewport.width, height: 72 });
+    expect(await banner.evaluate((element) => getComputedStyle(element).position)).toBe("sticky");
+    expect(navBox.y + navBox.height).toBeLessThanOrEqual(72);
+    // NIHO is the heavier word of the lockup, as on the public site.
+    expect(await wordmark.locator("span").first().evaluate((element) => getComputedStyle(element).fontWeight)).toBe("800");
+    expect(await wordmark.locator("span").nth(1).evaluate((element) => getComputedStyle(element).fontWeight)).toBe("600");
+    await expect(banner.getByRole("link", { name: /NIHO Travel/ })).toHaveAttribute("href", "/host/home");
     await expect(nav.getByRole("link", { name: "ホーム" })).toHaveCount(0);
-    await expect(banner).not.toContainText("あなたはオーナー");
     await expect(nav.getByRole("link", { name: "メンバー" })).toHaveCount(0);
     await expect(nav.getByRole("link", { name: "メッセージ" })).toHaveAttribute("href", "/host/messages");
-    await expect(nav.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("href", "/host/settings");
-    await expect(nav.getByRole("link", { name: "メニュー", exact: true })).toHaveCount(0);
-    await expect(nav.getByRole("link", { name: "レビュー", exact: true })).toHaveAttribute("href", "/host/reviews");
-    await expect(banner.getByRole("link", { name: "体験サイトを見る" })).toHaveAttribute("href", "/experiences");
-    const accountMenu = banner.locator("summary:visible", { hasText: "のアカウント" });
+    for (const hidden of ["設定", "売上", "レビュー", "メニュー"]) await expect(nav.getByRole("link", { name: hidden, exact: true })).toHaveCount(0);
+    await expect(banner.getByRole("link", { name: "体験サイトへ" })).toHaveAttribute("href", "/experiences");
+    const accountMenu = headerMenu(page);
+    await expect(accountMenu).toHaveAccessibleName(/サンプルの台所\s*のメニュー/);
+    expect((await accountMenu.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await accountMenu.focus();
     await page.keyboard.press("Enter");
     await expect(banner.getByRole("link", { name: "NIHO アカウントを管理" })).toHaveCount(0);
-    // Neither the provider's 設定 nor the provider switch is in the person's menu.
-    await expect(banner.getByRole("link", { name: "設定", exact: true })).toHaveCount(1);
+    // The host's own entries (the role's) and the person's own, in that order.
+    await expect(banner.getByRole("group", { name: "このホスト" }).getByRole("link")).toHaveText(["売上", /レビュー/, "記事", "設定"]);
+    await expect(banner.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("href", "/host/settings");
+    await expect(banner.getByRole("link", { name: /レビュー/ })).toHaveAttribute("href", "/host/reviews");
     for (const consolidated of ["販売者表示", "ホスト紹介", "NIHOサポート"]) await expect(banner.getByRole("link", { name: consolidated, exact: true })).toHaveCount(0);
     await expect(banner.getByRole("link", { name: "NIHO アプリ", exact: true })).toHaveAttribute("href", "https://niho.life");
     await expect(banner.getByRole("link", { name: "ヘルプ・問い合わせ", exact: true })).toHaveAttribute("href", /mailto:info@niho\.life\?subject=/);
     await expect(banner.getByRole("link", { name: "Travel", exact: true })).toHaveCount(0);
     await expect(banner.getByRole("link", { name: "書く", exact: true })).toHaveCount(0);
     await expect(banner.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account");
-    await expect(banner).toContainText("サンプル ホスト");
     await expect(banner.getByRole("button", { name: "ログアウト" })).toBeVisible();
-    await page.keyboard.press("Tab");
-    await expect(banner.getByRole("link", { name: "アカウント", exact: true })).toBeFocused();
+    // Keyboard: Escape closes the menu and returns to its button.
     await page.keyboard.press("Escape");
     await expect(accountMenu).toBeFocused();
     await expect(banner.getByRole("button", { name: "ログアウト" })).toHaveCount(0);
-    // The page sits beside the sidebar, at most 1040px wide.
+    // The page is a centered column, at most 1120px wide, with the airy paddings.
     const title = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
-    expect(title.x).toBeGreaterThanOrEqual(232);
-    expect((await page.locator("main > div").first().boundingBox())!.width).toBeLessThanOrEqual(1040);
+    expect(title.y).toBeGreaterThanOrEqual(72);
+    expect((await page.locator("main > div").first().boundingBox())!.width).toBeLessThanOrEqual(1120);
   } else {
     // A 56px action row and the 57px dock plus the safe-area fallback.
     expect(bannerBox).toMatchObject({ x: 0, y: 0, width: viewport.width, height: 56 });
@@ -268,7 +278,8 @@ test("設定の後方互換表示は五つのパネルで、集合案内は体�
   const saveBox = (await save.boundingBox())!;
   if (isDesktop(testInfo.project.name)) {
     expect(saveBox.height).toBe(44);
-    expect(saveBox.x + saveBox.width).toBeGreaterThan(viewport.width - 80);
+    // Right-aligned in the centered column (at most 1120px, 40px paddings), not in the sidebar's remainder.
+    expect(saveBox.x + saveBox.width).toBeGreaterThan(viewport.width / 2 + 400);
   } else {
     expect(saveBox.height).toBe(48);
     expect(saveBox.width).toBe(viewport.width - 48);
@@ -334,7 +345,7 @@ test("console screens have no WCAG 2.2 AA violations", async ({ page }, testInfo
   await audit("/host/settings (saved)");
   // Open the desktop account menu or the mobile provider sheet.
   if (isDesktop(testInfo.project.name)) {
-    await page.locator("summary:visible", { hasText: "のアカウント" }).click();
+    await headerMenu(page).click();
   } else {
     await page.goto("/host/menu");
     await page.getByRole("button", { name: /ホストを切り替える/ }).click();

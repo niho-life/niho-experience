@@ -17,15 +17,27 @@ export interface HostAccount {
   iconUrl: string | null;
 }
 
-/** Page column: 1040px wide at most, mock v2 paddings. */
-export function HostPageBody({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return <div className={`mx-auto w-full max-w-[1040px] px-6 pt-3.5 pb-6 max-[360px]:px-4 md:px-9 md:pt-7 md:pb-10 ${className}`.trim()}>{children}</div>;
+/** `width` (#837): `page` 1120px, `read` 880px, `form` 720px, each with its paddings inside; without it, the earlier 1040px. */
+export type HostPageWidth = "page" | "read" | "form";
+const PAGE_WIDTHS: Readonly<Record<HostPageWidth | "default", string>> = {
+  default: "max-w-[1040px]",
+  page: "max-w-[1120px]",
+  read: "max-w-[880px]",
+  form: "max-w-[720px]",
+};
+
+/**
+ * Page column: mock v2 paddings. Inside the host console (`data-host-ui`, from md) the airy ones: 40px at the sides,
+ * 48px above and 96px below. Admin has no `data-host-ui` and keeps its own.
+ */
+export function HostPageBody({ children, className = "", width }: { children: ReactNode; className?: string; width?: HostPageWidth }) {
+  return <div className={`mx-auto w-full ${PAGE_WIDTHS[width ?? "default"]} px-6 pt-3.5 pb-6 max-[360px]:px-4 md:px-9 md:pt-7 md:pb-10 md:[[data-host-ui]_&]:px-10 md:[[data-host-ui]_&]:pt-12 md:[[data-host-ui]_&]:pb-24 ${className}`.trim()}>{children}</div>;
 }
 
 /** Page title (the display serif; Japanese falls back to Mincho) and the page's own actions on the right. */
 export function PageHead({ title, children, dock = false, className = "" }: { title: string; children?: ReactNode; dock?: boolean; className?: string }) {
   return (
-    <div className={`relative mb-5 flex items-center justify-between gap-4 md:mb-[18px] md:items-end ${className}`.trim()}>
+    <div className={`relative mb-5 flex items-center justify-between gap-4 md:mb-[18px] md:items-end md:[[data-host-ui]_&]:mb-10 ${className}`.trim()}>
       <h1 data-host-page-title={dock ? "" : undefined} className={["text-title", (dock ? "min-w-0     md:font-display   " : "min-w-0 font-display     ")].filter(Boolean).join(" ")}>{title}</h1>
       {children ? dock ? <HostHeadingActions>{children}</HostHeadingActions> : <div className="flex min-w-0 items-center gap-2">{children}</div> : null}
     </div>

@@ -3,6 +3,7 @@ import type { StatusLabel } from "@/host/status";
 import type { HostProviderKind } from "@/lib/host/providers";
 import { HOST_SURFACE } from "./host-ui";
 import { HostIcon } from "./HostIcon";
+import { HostSwitch } from "./HostSwitch";
 import { SectionTitle, StatusPill } from "./ui";
 
 /*
@@ -127,23 +128,7 @@ export function SwitchRow({ id, label, detail, checked, disabled = false, locked
           </p>
         ) : null}
       </div>
-      <span className="relative inline-flex h-7 w-[46px] shrink-0">
-        <input
-          id={id}
-          type="checkbox"
-          role="switch"
-          checked={checked}
-          disabled={disabled || Boolean(locked)}
-          aria-describedby={describedBy}
-          onChange={(event) => onChange?.(event.currentTarget.checked)}
-          className="peer absolute inset-0 z-[1] m-0 size-full cursor-pointer appearance-none rounded-full opacity-0 focus-visible:outline-none disabled:cursor-not-allowed"
-        />
-        <span
-          aria-hidden="true"
-          className="absolute inset-0 rounded-full border-[1.5px] border-muted bg-canvas transition-colors peer-checked:border-moss peer-checked:bg-moss peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-moss peer-disabled:opacity-55"
-        />
-        <span aria-hidden="true" className="absolute top-1 left-1 size-5 rounded-full bg-muted transition-transform peer-checked:translate-x-[18px] peer-checked:bg-canvas peer-disabled:opacity-55 motion-reduce:transition-none" />
-      </span>
+      <HostSwitch id={id} checked={checked} disabled={disabled || Boolean(locked)} aria-describedby={describedBy} onChange={onChange} />
     </div>
   );
 }

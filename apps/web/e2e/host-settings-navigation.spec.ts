@@ -57,7 +57,10 @@ test("OWNERは設定の運営からメンバーを開き、設定へ戻れる", 
   await page.getByRole("link", { name: /^メンバー/ }).click();
   await expect(page).toHaveURL(/\/host\/members\?providerId=sample-provider-kitchen$/);
   if (testInfo.project.name === "host-desktop") {
-    await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "設定", exact: true })).toHaveAttribute("aria-current", "page");
+    // PC: 設定 is in the header's menu (#837); it says where the person is.
+    const banner = page.getByRole("banner");
+    await banner.locator("summary:visible").click();
+    await expect(banner.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("aria-current", "page");
   } else {
     const back = page.getByRole("link", { name: "設定へ戻る", exact: true });
     await expect(back).toHaveAttribute("href", "/host/settings?providerId=sample-provider-kitchen");

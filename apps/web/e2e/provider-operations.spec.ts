@@ -318,21 +318,25 @@ test("cohost has operational navigation but no sales, Stripe or member controls"
   await expect(page.getByRole("link", { name: "売上", exact: true })).toHaveCount(0);
   if (testInfo.project.name.includes("desktop")) {
     await expect(page.getByRole("link", { name: "予約", exact: true })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "設定", exact: true })).toHaveAttribute("aria-current", "page");
+    // 設定 is in the header's menu (#837).
+    const banner = page.getByRole("banner");
+    await banner.locator("summary:visible").click();
+    await expect(banner.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("aria-current", "page");
+    await banner.locator("summary:visible").click();
   } else {
     await expect(page.getByRole("link", { name: "予約", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "設定へ戻る" })).toHaveAttribute("href", `/host/settings?providerId=${PROVIDER}`);
   }
-  // 設定 is the provider's (the sidebar on PC, the provider chip's menu on phones); メンバー is the owner's.
+  // 設定 is the provider's (the header's menu on PC, the provider chip's menu on phones); メンバー is the owner's.
   await expect(page.getByRole("link", { name: "メンバー", exact: true })).toHaveCount(0);
   if (!testInfo.project.name.includes("desktop")) {
     await page.getByRole("link", { name: "設定へ戻る" }).click();
     await page.waitForURL(new RegExp(`/host/settings\\?providerId=${PROVIDER}$`));
   }
   if (testInfo.project.name.includes("desktop")) {
-    await expect(page.getByRole("link", { name: "設定", exact: true })).toBeVisible();
-    const accountMenu = page.locator("summary:visible", { hasText: "のアカウント" });
+    const accountMenu = page.getByRole("banner").locator("summary:visible");
     await accountMenu.click();
+    await expect(page.getByRole("link", { name: "設定", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "書く", exact: true })).toHaveCount(0);
     await expect(page.getByRole("banner").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", `/host/account?providerId=${PROVIDER}`);
     await accountMenu.click();

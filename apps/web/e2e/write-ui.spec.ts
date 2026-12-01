@@ -427,12 +427,16 @@ test("360px and 320px keep primary actions and rails inside the viewport", async
   }).toBeGreaterThanOrEqual(0);
 });
 
-test("desktop host sidebar shows 記事 only for the currently selected OWNER", async ({ page }, testInfo) => {
+test("desktop host header menu shows 記事 only for the currently selected OWNER", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop host role gating");
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/bookings/);
-  const nav = page.getByRole("navigation", { name: "ホストのメニュー" });
-  await expect(nav.getByRole("link", { name: "記事", exact: true })).toBeVisible();
+  // The console's PC header (#837) holds 記事 in its menu; /write itself keeps its sidebar.
+  const banner = page.getByRole("banner");
+  await banner.locator("summary:visible").click();
+  await expect(banner.getByRole("link", { name: "記事", exact: true })).toBeVisible();
   await page.goto("/host/home?providerId=sample-provider-studio");
-  await expect(nav.getByRole("link", { name: "記事", exact: true })).toHaveCount(0);
+  await banner.locator("summary:visible").click();
+  await expect(banner.getByRole("link", { name: "設定", exact: true })).toBeVisible();
+  await expect(banner.getByRole("link", { name: "記事", exact: true })).toHaveCount(0);
 });

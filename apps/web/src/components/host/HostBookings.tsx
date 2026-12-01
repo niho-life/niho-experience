@@ -405,7 +405,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
             </section>
           </div>
 
-          <div className={`min-w-0 ${sub ? "" : "max-lg:hidden"} lg:sticky lg:top-4 lg:max-h-[calc(100dvh-2rem)] lg:overflow-y-auto`}>
+          <div className={`min-w-0 ${sub ? "" : "max-lg:hidden"} lg:sticky lg:top-[calc(var(--host-top,0px)+1rem)] lg:max-h-[calc(100dvh-var(--host-top,0px)-2rem)] lg:overflow-y-auto`}>
             {sub ? (
               <>
                 {/* The list, with the page's title, is hidden below lg while one booking is open. */}

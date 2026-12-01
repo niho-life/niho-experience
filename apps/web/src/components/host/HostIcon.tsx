@@ -74,6 +74,12 @@ const OUTLINE_PATHS: Partial<Record<HostIconName, ReactNode>> = {
   chevronLeft: <path d="m12.5 3.5-6.5 6.5 6.5 6.5" />,
   external: <><path d="M11 3h6v6M17 3l-8 8" /><path d="M16 12v4a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 3 16V6a1.5 1.5 0 0 1 1.5-1.5h4" /></>,
   providers: <><circle cx="10" cy="7" r="3.5" /><path d="M3 18a7 7 0 0 1 14 0" /></>,
+  sales: <path d="M3 17v-6M10 17V7M17 17V3" />,
+  reviews: <path d="m10 2 2.5 5.1 5.6.8-4 4 1 5.6-5.1-2.7-5.1 2.7 1-5.6-4-4 5.6-.8z" />,
+  article: <path d="M4 2h8l4 4v12H4zM7 10h6M7 14h6" />,
+  home: <path d="M3 8.5 10 3l7 5.5V17H3zM8 17v-5h4v5" />,
+  chevronRight: <path d="m7.5 4 6 6-6 6" />,
+  chevronUp: <path d="m4 12.5 6-6 6 6" />,
 };
 
 export function HostIcon({ name, className = "size-5", outline = false }: { name: HostIconName; className?: string; outline?: boolean }) {

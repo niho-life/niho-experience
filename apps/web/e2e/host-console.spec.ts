@@ -19,18 +19,25 @@ async function noHorizontalScroll(page: Page) {
   return page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 }
 
-/** The provider switch: the sidebar's chip on PC, the header's chip on phones. Only one is visible. */
-const PROVIDER_MENU = /ホストを切り替える|のメニュー/;
-const providerMenu = (page: Page) => page.locator("summary:visible", { hasText: PROVIDER_MENU }).or(page.getByRole("button", { name: PROVIDER_MENU })).first();
+/** The header's menu button on PC (#837): the host's name, and inside it the provider switch and the person's own entries. */
+const pcMenu = (page: Page) => page.getByRole("banner").locator("summary:visible");
+/** The provider switch: a row of the header's menu on PC, the header's chip on phones. Only one is visible. */
+const providerMenu = (page: Page) => pcMenu(page).or(page.getByRole("button", { name: /（ホストを切り替える）/ })).first();
+async function openProviderSwitch(page: Page) {
+  if (await pcMenu(page).count()) {
+    await pcMenu(page).click();
+    await page.getByRole("button", { name: /^ホストを切り替える|ホストを切り替える$/ }).click();
+  } else await providerMenu(page).click();
+}
 
 /** The provider being shown, as the visible switch names it. */
 async function expectProvider(page: Page, name: string) {
   await expect(providerMenu(page)).toHaveAccessibleName(new RegExp(name));
 }
 
-/** The person's own settings and sign-out live in the account menu at both widths. */
+/** The person's own settings and sign-out live in the header's menu on PC and on メニュー on phones. */
 async function openAccountMenu(page: Page) {
-  const menu = page.locator("summary:visible", { hasText: "のアカウント" });
+  const menu = pcMenu(page);
   if (await menu.count()) {
     await menu.click();
     return;
@@ -65,7 +72,7 @@ test("a host signs in from /host, switches provider, opens a section and signs o
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
 
   await expectProvider(page, "サンプルの台所");
-  await providerMenu(page).click();
+  await openProviderSwitch(page);
   const studio = page.getByRole("link", { name: /サンプル工房/ });
   await expect(studio).toContainText("サンプル工房");
   await expect(studio).not.toContainText(/オーナー|スタッフ|編集者|閲覧者/);
@@ -97,7 +104,7 @@ test("an account without providers can ask about listing while registration is c
   await expect(page).toHaveURL(/\/host\/menu$/);
   await expect(page.getByRole("heading", { name: "メニュー" })).toBeVisible();
   await expect(page.getByRole("region", { name: "あなた" }).getByRole("link", { name: /^アカウント/ })).toHaveAttribute("href", "/host/account");
-  await expect(page.locator("summary", { hasText: "提供者" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link")).toHaveCount(0);
   await expect(page.getByRole("link", { name: "記事", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "ホストとして登録" })).toHaveCount(0);
 });
@@ -173,6 +180,11 @@ test("keyboard users can skip to content and switch providers", async ({ page })
   const switcher = providerMenu(page);
   await switcher.focus();
   await page.keyboard.press("Enter");
+  if (await pcMenu(page).count()) {
+    // PC: the switch is the first row of the header's menu.
+    await page.getByRole("button", { name: /ホストを切り替える$/ }).focus();
+    await page.keyboard.press("Enter");
+  }
   const studio = page.getByRole("link", { name: /サンプル工房/ });
   await expect(studio).toBeVisible();
   await studio.focus();
@@ -191,15 +203,13 @@ test("host pages have no serious accessibility violations and fit the screen", a
     expect(await seriousViolations(page), path).toEqual([]);
     expect(await noHorizontalScroll(page), path).toBeLessThanOrEqual(0);
   }
-  for (const [menu, hasText] of [["提供者", PROVIDER_MENU], ["のアカウント", "のアカウント"]] as const) {
-    const summary = page.locator("summary:visible", { hasText });
-    if (!(await summary.count())) continue;
-    const phone = page.viewportSize()!.width < 768;
+  const summary = pcMenu(page);
+  if (await summary.count()) {
     await summary.click();
-    if (phone) await expect(page.locator("#main")).toHaveAttribute("inert", "");
-    expect(await seriousViolations(page), `${menu} open`).toEqual([]);
-    await summary.click();
-    if (phone) await expect(page.locator("#main")).not.toHaveAttribute("inert");
+    expect(await seriousViolations(page), "menu open").toEqual([]);
+    await page.keyboard.press("Escape");
+    await expect(summary).toBeFocused();
+    await expect(page.getByRole("link", { name: "アカウント", exact: true })).toHaveCount(0);
   }
   await page.goto("/host/auth/error?reason=state");
   expect(await seriousViolations(page), "login error").toEqual([]);

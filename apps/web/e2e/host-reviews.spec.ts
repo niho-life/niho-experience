@@ -252,7 +252,9 @@ test("体験 links each experience's average to its reviews; レビュー is a s
     const titleBox = (await page.getByRole("heading", { level: 1 }).boundingBox())!;
     const summaryBox = (await summary.boundingBox())!;
     expect(summaryBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
-    await expect(menu(page).getByRole("link", { name: "レビュー" })).toHaveAttribute("aria-current", "page");
+    // The header's menu says where the person is (#837).
+    await page.getByRole("banner").locator("summary:visible").click();
+    await expect(page.getByRole("banner").getByRole("link", { name: /レビュー/ })).toHaveAttribute("aria-current", "page");
   } else {
     // "‹ メニュー" instead of the top-level header, and no bottom tabs.
     await expect(menu(page)).toHaveCount(0);

@@ -515,7 +515,7 @@ export function HostLiveExperienceEditor({ providerId, pageId, backHref, role, r
         <HostLiveOfferEditor offers={draft.offers} disabled={fieldsLocked} onChange={editOffers} />
           </>}
         </fieldset>
-        <div className="order-first flex min-w-0 flex-col gap-3.5 @3xl:sticky @3xl:top-4 @3xl:order-none">
+        <div className="order-first flex min-w-0 flex-col gap-3.5 @3xl:sticky @3xl:top-[calc(var(--host-top,0px)+1rem)] @3xl:order-none">
           {owner ? listingPanel() : null}
           <LivePagePanel language={draft.language} onLanguage={setLanguage} publicUrl={listingView?.kind === "active" ? listingView.href : null} disabled={fieldsLocked} />
         </div>
