@@ -69,9 +69,11 @@ const whenLabel = (utc: string) => {
  * 別の画面で記事が先に更新されたあと、どちらを使うかの確認（#870）。
  * 「自分の入力を残す」は、別の画面の内容をこのタブの入力で置き換える。「最新にする」は、このタブの入力を捨てる。どちらも先に言う。
  */
-export function WriteConflictDialog({ choice, latest, onConfirm, onClose }: {
+export function WriteConflictDialog({ choice, latest, adopted = [], onConfirm, onClose }: {
   readonly choice: "keep-mine" | "use-latest";
   readonly latest: Pick<WriteGuide, "title" | "updatedAtUtc">;
+  /** 「自分の入力を残す」でも最新に合わせる項目の名前（公開後に変えられないもの。例：「記事のURL」）。 */
+  readonly adopted?: readonly string[];
   readonly onConfirm: () => void;
   readonly onClose: () => void;
 }) {
@@ -81,7 +83,7 @@ export function WriteConflictDialog({ choice, latest, onConfirm, onClose }: {
   return choice === "keep-mine" ? (
     <HostConfirmDialog
       title="このタブの入力で置き換えますか？"
-      description={`${saved}は、このタブの入力に置き換わります。`}
+      description={`${saved}は、このタブの入力に置き換わります。${adopted.length ? `${adopted.join("・")}は、公開済みのものを使います。` : ""}`}
       focusRef={stay}
       stayRef={stay}
       confirm={<button type="submit" className={DANGER}>この入力で置き換える</button>}

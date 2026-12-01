@@ -24,6 +24,7 @@ import { WriteCoverField } from "./WriteCoverField";
 import { WriteConflictDialog, WriteStopDialog } from "./WriteDialogs";
 import { WriteRichTextEditor } from "./WriteRichTextEditor";
 import { WriteWorkspace, type WriteChromeProps } from "./WriteWorkspace";
+import { draftOnLatest } from "./write-conflict";
 import { photoImpact } from "./write-photo-impact";
 
 function draftOf(guide: WriteGuide): WriteDraft {
@@ -299,10 +300,13 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   const keepMine = () => {
     const latest = serverLatest;
     if (!latest) return;
+    // 公開後に変えられない項目（記事のURL）は最新の値にする。そのまま送ると、保存が断られ続けて抜け出せない。
+    const { draft: merged } = draftOnLatest(draftRef.current, latest);
+    draftRef.current = merged; setDraft(merged);
     setGuide(latest);
-    const next = createQueue(latest.id, draftRef.current, latest.revision, setGuide, setAutosave);
+    const next = createQueue(latest.id, merged, latest.revision, setGuide, setAutosave);
     setQueue(next);
-    next.update(draftRef.current);
+    next.update(merged);
     void next.flush();
   };
   const copyLocal = async () => {
@@ -399,7 +403,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
         <div className="write-modal-actions"><button type="button" disabled={actionBusy} onClick={() => setPublishOpen(false)}>閉じる</button><button type="button" className={`${hostActionClass("primary")} disabled:opacity-55`} disabled={Boolean(missingRequirements.length) || actionBusy || mediaBusy} onClick={() => void publish()}>{actionBusy ? "処理中…" : guide.status === "PUBLISHED" ? "変更を公開" : "公開する"}</button></div>
       </dialog>
       {stopAsk ? <WriteStopDialog onConfirm={() => void stop()} onClose={() => setStopAsk(false)} /> : null}
-      {conflictAsk && serverLatest ? <WriteConflictDialog choice={conflictAsk} latest={serverLatest} onConfirm={() => { if (conflictAsk === "keep-mine") keepMine(); else onUseLatest(serverLatest); }} onClose={() => setConflictAsk(null)} /> : null}
+      {conflictAsk && serverLatest ? <WriteConflictDialog choice={conflictAsk} latest={serverLatest} adopted={conflictAsk === "keep-mine" ? draftOnLatest(draft, serverLatest).adopted : []} onConfirm={() => { if (conflictAsk === "keep-mine") keepMine(); else onUseLatest(serverLatest); }} onClose={() => setConflictAsk(null)} /> : null}
     </main>
   </WriteWorkspace>;
 }

@@ -105,8 +105,10 @@
 .write-prosemirror ul { list-style: disc; }
 .write-prosemirror ol { list-style: decimal; }
 .write-prosemirror a { color: var(--color-moss); text-decoration: underline; text-decoration-color: var(--color-leaf); text-decoration-thickness: 3px; }
-.write-prosemirror p:only-child:empty::before { color: #8a8a84; content: "英語で本文を書く"; pointer-events: none; }
-[lang="ja"] .write-prosemirror p:only-child:empty::before { content: "日本語で本文を書く"; }
+/* 空の本文の案内。ProseMirror は空の段落に末尾の <br> を入れるので、`:empty` では合わない。 */
+.write-prosemirror > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before { float: left; height: 0; color: var(--color-muted); content: "英語で本文を書く"; pointer-events: none; }
+/* 本文欄自身の言語で切り替える。`<html lang="ja">` が祖先にあるので、`.write-body-field` 直下の `lang` だけを見る。 */
+.write-body-field > [lang="ja"] .write-prosemirror > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before { content: "日本語で本文を書く"; }
 .write-figure { margin-block: 2rem; }
 .write-figure img { width: 100%; border-radius: 1rem; }
 .write-figure figcaption { margin-top: .4rem; color: var(--color-muted); font-family: var(--font-sans); @apply text-meta; }

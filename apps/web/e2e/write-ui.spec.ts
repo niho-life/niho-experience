@@ -47,7 +47,7 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
   let createAttempts = 0;
   const createIds: string[] = [];
   const events: string[] = [];
-  let nextSave: "ok" | "401" | "409" = "ok";
+  let nextSave: "ok" | "401" | "409" | "409-published" = "ok";
 
   await page.context().route("**/host/auth/write-bridge?**", async (route) => {
     events.push("relogin");
@@ -74,6 +74,12 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
     }
     if (url.pathname === `/write/api/guides/${ID}` && method === "PATCH") {
       if (nextSave === "401") { nextSave = "ok"; await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "unauthenticated" }) }); return; }
+      if (nextSave === "409-published") {
+        nextSave = "ok";
+        // 別のタブが、記事のURLを変えて初回公開した（公開後は、URLを変える保存を store が 409 で断る）
+        guide = { ...guide, slug: "renamed-by-other-tab", title: "Server latest", status: "PUBLISHED", revision: guide.revision + 4, updatedAtUtc: UPDATED, currentPublication: { id: 1, number: 1, sourceRevision: guide.revision + 3, visibility: "PUBLIC", publishedAtUtc: UPDATED } };
+        await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "conflict" }) }); return;
+      }
       if (nextSave === "409") {
         nextSave = "ok";
         // 別の画面が先に保存した、という状態。サーバーの版が進み、題名が変わっている
@@ -83,6 +89,10 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
       const body = request.postDataJSON() as Record<string, unknown> & { expectedRevision: number; content: SyntheticGuide["content"] };
       const { expectedRevision, ...draft } = body;
       expect(expectedRevision).toBe(guide.revision);
+      if (guide.status !== "DRAFT" && draft.slug !== guide.slug) {
+        events.push("slug-rejected");
+        await route.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: "conflict" }) }); return;
+      }
       if (withUnavailableLink && Array.isArray(draft.draftProductLinks) && draft.draftProductLinks.length > 0) {
         await route.fulfill({ status: 422, json: { error: "guide_product_link_unavailable" } });
         return;
@@ -117,7 +127,7 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
     }
     await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not_found" }) });
   });
-  return { get guide() { return guide; }, createIds, events, setNextSave(value: "401" | "409") { nextSave = value; } };
+  return { get guide() { return guide; }, createIds, events, setNextSave(value: "401" | "409" | "409-published") { nextSave = value; } };
 }
 
 test("opening an existing article does not create an unpublished revision", async ({ page }, testInfo) => {
@@ -491,6 +501,41 @@ test("409 then 自分の入力を残す saves the tab's input on top of the late
   await expect(page.getByText(/保存済み/)).toBeVisible();
   expect(api.guide.title).toBe("My input over the latest");
   await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue("My input over the latest");
+});
+
+test("409 after another tab published under a new URL: 自分の入力を残す keeps the tab's input but uses the published URL, and saves (#870)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop states");
+  const api = await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
+  await expect(page.locator(".write-prosemirror")).toBeVisible();
+  await page.getByLabel("記事URL").fill("my-local-slug");
+  await expect(page.getByText(/保存済み/)).toBeVisible();
+  api.setNextSave("409-published");
+  await page.getByLabel("タイトル", { exact: true }).fill("My input over the published one");
+  const conflict = page.getByRole("alert").filter({ hasText: "別の画面で、この記事が先に更新されました。" });
+  await expect(conflict).toBeVisible();
+  await conflict.getByRole("button", { name: "自分の入力を残す" }).click();
+  const dialog = page.getByRole("dialog", { name: "このタブの入力で置き換えますか？" });
+  // 何を最新に合わせるかを、先に言う
+  await expect(dialog).toContainText("記事のURLは、公開済みのものを使います。");
+  await dialog.getByRole("button", { name: "この入力で置き換える" }).click();
+  await expect(conflict).toHaveCount(0);
+  await expect(page.getByText(/保存済み/)).toBeVisible();
+  // 保存は通り（古い URL を送り続けて断られない）、入力は残り、URL は公開済みのもの
+  expect(api.events).not.toContain("slug-rejected");
+  expect(api.guide.title).toBe("My input over the published one");
+  expect(api.guide.slug).toBe("renamed-by-other-tab");
+  await expect(page.getByLabel("記事URL")).toHaveValue("renamed-by-other-tab");
+  await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue("My input over the published one");
+});
+
+test("an empty body asks for the article's own language: English articles say 英語, Japanese articles say 日本語 (#870)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor");
+  await mockWriterApi(page);
+  const placeholder = (url: string) => page.goto(url).then(() => page.locator(".write-prosemirror p").first().evaluate((element) => getComputedStyle(element, "::before").content));
+  // `<html lang="ja">` の下でも、英語の記事は日本語の案内にならない
+  expect(await placeholder(`/write/write-e2e-fixture/edit-blank/${ID}`)).toBe('"英語で本文を書く"');
+  expect(await placeholder(`/write/write-e2e-fixture/edit-blank-ja/${ID}`)).toBe('"日本語で本文を書く"');
 });
 
 test("cover rights revocation waits for the saved revision and completes", async ({ page }, testInfo) => {
