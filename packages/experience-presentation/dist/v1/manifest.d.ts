@@ -4,12 +4,12 @@ export declare const PRESENTATION_MANIFEST_V1: Readonly<{
     readonly renderer: "niho-experience-presentation/v1";
     readonly copy: {
         readonly schemaVersion: 1;
-        readonly sha256: "d7360b29fc9b486d203a81d322f338fcc9cf8b5bc0d2c1126fd2fad184d70da7";
+        readonly sha256: "c1935d8b30356476c0dfd6d7fd3c066dd5afbf58a6861f5b45d6d4afe6e7bc75";
     };
     readonly staticCopy: {
         readonly schemaVersion: 2;
         readonly keyCount: number;
-        readonly sha256: "588bb731b435c3358591386d018532d12fd8c9496f47060c2a261ef31583ca77";
+        readonly sha256: "6a38c138d4032aa88dcf8eee9b38c1e8270d5bbd11d60ef21f8b6a731f6b86d4";
     };
     readonly assets: {
         readonly schemaVersion: 1;

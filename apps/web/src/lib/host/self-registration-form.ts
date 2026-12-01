@@ -102,7 +102,7 @@ export interface RegistrationDraft {
   readonly kind: RegistrationKind;
   readonly name: string;
   readonly email: string;
-  /** 誰の入力か：画面に出している NIHO アカウントの名前。別のアカウントで続けた人に、前の人の入力を見せない。 */
+  /** 誰の入力か：サーバーが渡した登録対象の印（HMAC）。別のアカウントで続けた人に、前の人の入力を見せない。 */
   readonly account: string;
 }
 

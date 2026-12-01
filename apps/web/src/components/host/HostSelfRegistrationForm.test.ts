@@ -76,7 +76,8 @@ describe("登録フォーム（#890、基準モック 11）", () => {
     expect(html).toContain("ホストとして登録");
   });
 
-  it("画面を開いたときは何も書かない（残してあった入力を、初期値で上書きしない）。書くのは書き換えたときだけ（#890）", () => {
+  it("画面を開いたときは何も書かない（残してあった入力を、初期値で上書きしない）。書くのは書き換えたときだけで、その持ち主の印はサーバーが渡したもの（#890）", () => {
+    // 描き出しの時点で、このタブの保存には触れない（開いた直後の描き直しで、残してあった入力に切り替わる前に、初期値を書かない）。
     const writes: string[] = [];
     vi.stubGlobal("window", { sessionStorage: { getItem: () => null, setItem: (_key: string, value: string) => writes.push(value), removeItem: () => writes.push("removed") } });
     try { render(); } finally { vi.unstubAllGlobals(); }

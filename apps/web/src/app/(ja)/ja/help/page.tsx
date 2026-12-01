@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { HelpViewV1 } from "@niho/experience-presentation/v1";
 import { BOOKINGS_CONTACT_QUESTION, HELP_QUESTIONS_JA, HelpFaq } from "@/components/HelpFaq";
-import { JapaneseUnavailable } from "@/components/JapaneseUnavailable";
+import { ErrorState } from "@/components/States";
+import { HelpEntries } from "@/components/HelpEntries";
+import { bookingPagesEnabled } from "@/lib/experience/booking-access-http";
 import { config } from "@/lib/config";
 import { safeNihoHelpUrl } from "@/lib/safe-url";
 import { getJapaneseCopy } from "@/lib/localized-content";
@@ -19,10 +21,10 @@ export default async function JapaneseHelpPage() {
   let data;
   try {
     data = { copy: await getJapaneseCopy() };
-  } catch { return <JapaneseUnavailable />; }
+  } catch { return <ErrorState retryHref="/ja/help" />; }
   const helpUrl = safeNihoHelpUrl(config.nihoBookingHelpUrl, config.nihoWebOrigin);
   return <>
-    <HelpViewV1 copy={data.copy.copy} model={{ primaryHref: helpUrl ?? emailHref, primaryLabelKey: helpUrl ? "help.niho" : "help.email", emailHref, emailLabel: supportEmail }} />
+    <HelpViewV1 copy={data.copy.copy} before={bookingPagesEnabled() ? <HelpEntries locale="ja" /> : null} model={{ primaryHref: helpUrl ?? emailHref, primaryLabelKey: helpUrl ? "help.niho" : "help.email", emailHref, emailLabel: supportEmail }} />
     <HelpFaq questions={config.nihoSupportSalesEnabled ? [BOOKINGS_CONTACT_QUESTION.ja, ...HELP_QUESTIONS_JA] : HELP_QUESTIONS_JA} title="よくある質問" />
   </>;
 }

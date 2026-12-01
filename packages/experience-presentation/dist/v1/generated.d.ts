@@ -1,7 +1,7 @@
 export declare const GENERATED_STYLE_SHA256_V1 = "9514e1133fbb5cfa08cb87012ef3cccacb67ac59aac0c3521ecc8d8134edb82c";
 export declare const GENERATED_ASSET_REGISTRY_SHA256_V1 = "2ba41a362cbd003319506f1b53ae6b910205304adbd000aab49fca4dce55d7fa";
-export declare const GENERATED_COPY_REGISTRY_SHA256_V1 = "d7360b29fc9b486d203a81d322f338fcc9cf8b5bc0d2c1126fd2fad184d70da7";
-export declare const GENERATED_STATIC_COPY_REGISTRY_SHA256_V1 = "588bb731b435c3358591386d018532d12fd8c9496f47060c2a261ef31583ca77";
+export declare const GENERATED_COPY_REGISTRY_SHA256_V1 = "c1935d8b30356476c0dfd6d7fd3c066dd5afbf58a6861f5b45d6d4afe6e7bc75";
+export declare const GENERATED_STATIC_COPY_REGISTRY_SHA256_V1 = "6a38c138d4032aa88dcf8eee9b38c1e8270d5bbd11d60ef21f8b6a731f6b86d4";
 export declare const GENERATED_FONT_DIGESTS_V1: {
     readonly "nunito-latin-wght-normal.woff2": "ba344451eab25b217a165363b1982048a5e5830a0daf36577973955a04cac793";
     readonly "nunito-latin-ext-wght-normal.woff2": "2c8d792869818ecb253a46bc3c63c7013df7aac2f69291c3c85e5cdc94160960";
@@ -293,7 +293,7 @@ export declare const COPY_REGISTRY_GENERATED_V1: {
             readonly placeholders: readonly [];
         };
         readonly "home.pickDateBody": {
-            readonly default: "See the next dates on every card. Times are Japan time.";
+            readonly default: "Open an experience to choose a date. Times are Japan time.";
             readonly placeholders: readonly [];
         };
         readonly "home.payTitle": {
@@ -309,7 +309,7 @@ export declare const COPY_REGISTRY_GENERATED_V1: {
             readonly placeholders: readonly [];
         };
         readonly "home.meetBody": {
-            readonly default: "The meeting point and your booking arrive by email.";
+            readonly default: "Your meeting point appears on your booking page once it's confirmed. We email it again 24 hours before the start.";
             readonly placeholders: readonly [];
         };
         readonly "catalogue.metaTitle": {
@@ -909,7 +909,7 @@ export declare const COPY_REGISTRY_GENERATED_V1: {
             readonly placeholders: readonly [];
         };
         readonly "help.changeBody": {
-            readonly default: "Your confirmation link shows cancellation options for your booking. To request a change or contact your hosts, reply to that email.";
+            readonly default: "Open your booking page from the confirmation email. It shows how to cancel and who to contact about your booking.";
             readonly placeholders: readonly [];
         };
         readonly "help.niho": {
@@ -1255,7 +1255,7 @@ export declare const STATIC_COPY_REGISTRY_GENERATED_V1: {
             readonly placeholders: readonly [];
         };
         readonly "home.pickDateBody": {
-            readonly default: "See the next dates on every card. Times are Japan time.";
+            readonly default: "Open an experience to choose a date. Times are Japan time.";
             readonly placeholders: readonly [];
         };
         readonly "home.payTitle": {
@@ -1271,7 +1271,7 @@ export declare const STATIC_COPY_REGISTRY_GENERATED_V1: {
             readonly placeholders: readonly [];
         };
         readonly "home.meetBody": {
-            readonly default: "The meeting point and your booking arrive by email.";
+            readonly default: "Your meeting point appears on your booking page once it's confirmed. We email it again 24 hours before the start.";
             readonly placeholders: readonly [];
         };
         readonly "catalogue.metaTitle": {
@@ -1871,7 +1871,7 @@ export declare const STATIC_COPY_REGISTRY_GENERATED_V1: {
             readonly placeholders: readonly [];
         };
         readonly "help.changeBody": {
-            readonly default: "Your confirmation link shows cancellation options for your booking. To request a change or contact your hosts, reply to that email.";
+            readonly default: "Open your booking page from the confirmation email. It shows how to cancel and who to contact about your booking.";
             readonly placeholders: readonly [];
         };
         readonly "help.niho": {

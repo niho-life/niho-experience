@@ -4,6 +4,7 @@ import { EN_STATIC_COPY_V1 } from "@niho/experience-presentation/v1";
 import { TrackView } from "@/components/Analytics";
 import { ExperiencesPageView } from "@/components/pages/ExperiencesPageView";
 import { ErrorState, StagingUnavailableState } from "@/components/States";
+import { selfHref } from "@/lib/self-href";
 import { GuideTeasers } from "@/components/GuideBlocks";
 import { getApi, listExperiencesForSite } from "@/lib/api";
 import { buildCardModels } from "@/lib/card-model";
@@ -74,7 +75,7 @@ export default async function ExperiencesPage({ searchParams }: { searchParams: 
   // Pages whose bookings are not open yet come after the ones that can be booked (#706).
   const cardsWithoutReviews = bookableFirst(filterByCategory([...withoutNativeSlugs(legacyCards, nativeCards.map((card) => card.slug)), ...nativeCards], bySlug, category));
   const cards = withReviewLines(cardsWithoutReviews, await getReviewSummaries(cardsWithoutReviews.map((card) => card.slug)));
-  if (!result.ok && result.kind !== "not_found" && cards.length === 0) return <ErrorState title="We couldn't load experiences" />;
+  if (!result.ok && result.kind !== "not_found" && cards.length === 0) return <ErrorState title="We couldn't load experiences" retryHref={selfHref("/experiences", query)} />;
 
   // Where each card's availability is read: NIHO, or this site for an experience sold here (#285).
   const bookingSources = await guestBookingSources(cards.map((card) => card.slug));

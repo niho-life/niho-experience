@@ -11,8 +11,10 @@ export {
   StoreRateLimitedError,
   StoreValidationError,
 } from "./errors.ts";
+export type { StoreConflictDetail } from "./errors.ts";
 export type { GuestCheckoutErrorCode, GuestCheckoutErrorDetails, GuestCheckoutOccurrenceReason } from "./errors.ts";
 export { ExperienceStore } from "./repository.ts";
+export type { CalendarWriteOptions } from "./repository.ts";
 export { ManagedExperienceSalesRepository, validateManagedPlatformSellerConfig } from "./managed-sales.ts";
 export type { CheckoutTransitionOutcome, ManagedCompensation, ManagedPlatformSellerConfig, SalesPlanRevision, SalesPlanState, SalesPlanTransition } from "./managed-sales.ts";
 export { ProviderAgentSales } from "./agent-sales.ts";
@@ -235,8 +237,8 @@ export type {
 } from "./guest-questions.ts";
 export { GuestBookingMessages } from "./booking-messages.ts";
 export type { GuestBookingConversation, GuestBookingMessage, SendGuestBookingMessageInput } from "./booking-messages.ts";
-export { GuestMeetingGuideRepository, snapshotGuestMeetingGuide, validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
-export type { GuestBookingMeetingGuide, GuestMeetingGuide, VersionedGuestMeetingGuide } from "./guest-meeting-guides.ts";
+export { GUIDE_ENGLISH_SAVE_ENABLED, GuestMeetingGuideRepository, meetingGuideForLanguage, snapshotGuestMeetingGuide, validateGuestMeetingGuide, validateGuestMeetingGuideForSave } from "./guest-meeting-guides.ts";
+export type { GuestBookingMeetingGuide, GuestMeetingGuide, GuestMeetingGuideText, GuideForLanguage, VersionedGuestMeetingGuide } from "./guest-meeting-guides.ts";
 export { BOOKING_ATTENDANCE_STATUSES, REVIEW_INVITATION_TOPIC, BookingAttendance } from "./booking-attendance.ts";
 export type { AttendanceRecordOutcome, AttendanceRecordResult, BookingAttendanceMark, BookingAttendanceStatus, HostSessionAttendance } from "./booking-attendance.ts";
 export { GUEST_MAIL_LIMITS, GUEST_MAIL_TOPIC, MEETING_GUIDE_DAY_BEFORE_TOPIC, GuestMailOutbox } from "./guest-mail-outbox.ts";

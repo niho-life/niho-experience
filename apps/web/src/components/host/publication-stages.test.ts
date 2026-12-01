@@ -118,3 +118,13 @@ describe("the confirmations", () => {
     expect(publicationConfirmCopy("stop", "PUBLISHED").description).toContain("新しい予約も止まります");
   });
 });
+
+describe("売り方を選んでいないときの理由は、1つの言葉「売り方を選ぶ」(#891)", () => {
+  it("names SELLER_REQUIRED and SALES_PLAN_REQUIRED the same, once, and never says the payout account is needed", () => {
+    expect(blockerNames(["SELLER_REQUIRED"])).toEqual(["売り方を選ぶ"]);
+    expect(blockerNames(["SALES_PLAN_REQUIRED", "SELLER_REQUIRED", "SCHEDULE_REQUIRED"])).toEqual(["売り方を選ぶ", "開催枠"]);
+    const stages = publicationStages(input({ status: "PUBLISHED", bookingOpen: false, publicationNeedsUpdate: false, publicationBlockers: ["SELLER_REQUIRED"], bookingBlockers: ["SELLER_REQUIRED"], pageBlockers: [] }));
+    expect(stages.booking.reason).toBe("予約の受付には、売り方を選ぶが必要です。");
+    expect(JSON.stringify(stages)).not.toContain("受取口座の登録");
+  });
+});

@@ -143,9 +143,11 @@ export type HelpViewModelV1 = Readonly<{
     emailHref: string;
     emailLabel: string;
 }>;
-export declare function HelpViewV1({ model, copy }: {
+/** `before`: what a guest most often comes for (their booking), placed under the title, above the sections. */
+export declare function HelpViewV1({ model, copy, before }: {
     model: HelpViewModelV1;
     copy?: StaticCopyAccessorV1;
+    before?: ReactNode;
 }): import("react").JSX.Element;
 export type HostViewModelV1 = Readonly<{
     video: DisplayVideoV1;

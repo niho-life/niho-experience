@@ -32,6 +32,11 @@ describe("host publication next action", () => {
 });
 
 describe("publication blocker destination", () => {
+  it("sends both reasons for not having chosen how to sell to 編集 › 販売プラン (#891)", () => {
+    expect(publicationBlockerDestination("SELLER_REQUIRED")).toEqual({ kind: "item", item: "sales" });
+    expect(publicationBlockerDestination("SALES_PLAN_REQUIRED")).toEqual({ kind: "item", item: "sales" });
+  });
+
   it("sends each blocker to the place that fixes it", () => {
     expect(publicationBlockerDestination("SCHEDULE_REQUIRED")).toEqual({ kind: "calendar" });
     expect(publicationBlockerDestination("PRICE_REQUIRED")).toEqual({ kind: "item", item: "price" });

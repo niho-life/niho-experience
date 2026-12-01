@@ -238,13 +238,15 @@ function RegistrationFields({ accountName, accountNamed, nihoDisplayName, nihoNo
         <input
           ref={nameField} id={`${ids}-name`} name="publicDisplayName" value={name} maxLength={REGISTRATION_NAME_MAX} autoComplete="off" required
           placeholder={business ? "例：葉山クラフト" : "例：森 ゆき"}
-          aria-invalid={failure?.field === "name" || nameMissing !== null || undefined} aria-describedby={[nameMissing ? `${ids}-name-missing` : null, describedBy("name", business ? `${ids}-name-help` : undefined)].filter(Boolean).join(" ") || undefined}
+          aria-invalid={failure?.field === "name" || nameMissing !== null || undefined} aria-describedby={[nameMissing ? `${ids}-name-missing` : null, describedBy("name", `${ids}-name-help`)].filter(Boolean).join(" ") || undefined}
           onChange={(event) => { nameEdited.current = true; setName(event.target.value); remember({ name: event.target.value }); }}
           className={INPUT}
         />
         {nameMissing ? <p id={`${ids}-name-missing`} role="alert" className="text-body  text-danger">{nameMissing}</p> : null}
         {under("name")}
-        {business ? <p id={`${ids}-name-help`} className="text-meta text-muted">ふだん呼ばれている名前で。あなたがこのホストのオーナーになります。法人の正式名は、予約の受付を始めるときに入れます。</p> : null}
+        <p id={`${ids}-name-help`} className="text-meta text-muted">
+          {business ? "ふだん呼ばれている名前で。あなたがこのホストのオーナーになります。法人の正式名は、予約の受付を始めるときに入れます。" : "本名でも、活動名でもかまいません。"}
+        </p>
       </div>
 
       <div className="mt-5 grid gap-1.5">
@@ -285,9 +287,9 @@ function RegistrationFields({ accountName, accountNamed, nihoDisplayName, nihoNo
         <div role="alert" className="mt-5 rounded-2xl bg-warn-pale p-4 text-body text-ink">
           <p>{message}</p>
           <p className="mt-2 flex flex-wrap items-center gap-x-5">
-            {failure?.code === "ALREADY_REGISTERED" ? <a href={HOST_LOGIN_PATH} className={`${TEXT_LINK} text-moss`}>ログイン</a> : null}
-            {failure?.code === "REGISTRATION_EXPIRED" ? <a href={`${HOST_REGISTER_LOGIN_PATH}&switch=1`} className={`${TEXT_LINK} text-moss`}>ログインし直す</a> : null}
-            {failure?.code === "TERMS_CHANGED" || failure?.code === "ACCOUNT_CHANGED" ? <button type="button" onClick={() => window.location.reload()} className={`${TEXT_LINK} text-moss`}>画面を読み込み直す</button> : null}
+            {failure?.code === "ALREADY_REGISTERED" ? <a href={HOST_LOGIN_PATH} className="text-action  text-moss underline underline-offset-4">ログイン</a> : null}
+            {failure?.code === "REGISTRATION_EXPIRED" ? <a href={`${HOST_REGISTER_LOGIN_PATH}&switch=1`} className="text-action  text-moss underline underline-offset-4">ログインし直す</a> : null}
+            {failure?.code === "TERMS_CHANGED" || failure?.code === "ACCOUNT_CHANGED" ? <button type="button" onClick={() => window.location.reload()} className="text-action  text-moss underline underline-offset-4">画面を読み込み直す</button> : null}
             <HostContactLink />
           </p>
         </div>
@@ -315,7 +317,7 @@ function RegisteredNotice({ redirect, providerId, email }: Registered) {
       const result = await requestNotificationAddress({ providerId, email });
       // 「送りました」と言うのは、確認の依頼が実際に残ったとき（依頼中のアドレスがあるとき）だけ。すでに確認済みなど、送っていないときは、その理由の文を言う。
       const sent = result.ok && result.address.pending !== null && result.address.pending.toLowerCase() === email.toLowerCase();
-      setResend({ busy: false, text: sent ? "もう一度、確認のメールを送りました。" : result.message, ok: result.ok });
+      setResend({ busy: false, text: sent ? `${email} へ、もう一度確認のメールを送りました。` : result.message, ok: result.ok });
     } catch {
       setResend({ busy: false, text: "いまは送れませんでした。時間をおいて、もう一度お試しください。", ok: false });
     }

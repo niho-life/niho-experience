@@ -20,6 +20,7 @@ export function HostLaunchScreen({
   pwaStart = false,
   emailLogin = false,
   nihoLogin = false,
+  introPath = HOST_INTRO_PATH,
   selfRegistration = false,
 }: {
   hasSession: boolean;
@@ -29,6 +30,8 @@ export function HostLaunchScreen({
   pwaStart?: boolean;
   emailLogin?: boolean;
   nihoLogin?: boolean;
+  /** The host introduction to link to (#889): the Japanese page when the Japanese site is open. */
+  introPath?: string;
   /** 自分でホスト登録を開いている（flag）。「はじめての方」に登録の入口を出す（#890 7）。 */
   selfRegistration?: boolean;
 }) {
@@ -65,7 +68,7 @@ export function HostLaunchScreen({
             別の NIHO アカウントを選ぶ
           </HostLoginLink>
         </div>
-        <a href={HOST_INTRO_PATH} className="mt-6 inline-block text-action-sm  text-muted underline underline-offset-4 hover:text-ink">
+        <a href={introPath} className="mt-6 inline-block text-action-sm  text-muted underline underline-offset-4 hover:text-ink">
           体験の提供について
         </a>
       </main>
@@ -88,7 +91,7 @@ export function HostLaunchScreen({
             別の NIHO アカウントを選ぶ
           </HostLoginLink>
         ) : null}
-        <a href={HOST_INTRO_PATH} className="text-action-sm  text-muted underline underline-offset-4 hover:text-ink">
+        <a href={introPath} className="text-action-sm  text-muted underline underline-offset-4 hover:text-ink">
           体験の提供について
         </a>
       </div>

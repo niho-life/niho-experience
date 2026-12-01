@@ -46,17 +46,17 @@ describe("規約が新しくなったときと、時間切れ（#890）", () => 
 });
 
 describe("入力をこのタブに残す（#890）", () => {
-  const draft = { kind: "PERSON" as const, name: "森 ゆき", email: "yuki@example.test", account: "森 ゆき" };
+  const draft = { kind: "PERSON" as const, name: "森 ゆき", email: "yuki@example.test", account: "n.0123456789abcdef0123456789abcdef" };
 
   it("書いて読み戻すと、同じアカウントのものだけ戻る。規約への同意は残さない", () => {
     const raw = serializeRegistrationDraft(draft);
     expect(raw).not.toBeNull();
     expect(raw).not.toMatch(/agree|terms|同意/i);
-    expect(parseRegistrationDraft(raw, "森 ゆき")).toEqual(draft);
+    expect(parseRegistrationDraft(raw, "n.0123456789abcdef0123456789abcdef")).toEqual(draft);
   });
 
   it("別のアカウントで続けた人に、前の人の入力を見せない", () => {
-    expect(parseRegistrationDraft(serializeRegistrationDraft(draft), "別の人")).toBeNull();
+    expect(parseRegistrationDraft(serializeRegistrationDraft(draft), "n.ffffffffffffffffffffffffffffffff")).toBeNull();
   });
 
   it("何も書いていないものは残さない", () => {

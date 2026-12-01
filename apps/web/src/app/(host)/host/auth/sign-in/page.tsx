@@ -6,7 +6,8 @@ import { hostButtonClass, HOST_HEADING } from "@/components/host/host-ui";
 import { config } from "@/lib/config";
 import { HostLoginLink } from "@/components/host/HostAppWindow";
 import { HostEntranceHeader, NIHO_LOGIN_BUTTON, NihoMark } from "@/components/host/HostEntrance";
-import { HOST_EMAIL_LOGIN_PATH, HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, hostReturnPathOrNull, withQuery } from "@/lib/host/routes";
+import { HOST_EMAIL_LOGIN_PATH, HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, hostReturnPathOrNull, withQuery } from "@/lib/host/routes";
+import { hostIntroPath } from "@/lib/host/intro-path";
 import { bookingLookupHref } from "@/lib/site-nav";
 import { readHostSession, requireHostConsole } from "@/lib/host/server";
 
@@ -107,7 +108,7 @@ export default async function HostEmailSignInPage({ searchParams }: { searchPara
           </ul>
           <div className="mt-8 flex flex-wrap gap-3">
             <a href={again} className={hostButtonClass("secondary")}>もう一度送る</a>
-            <a href={HOST_INTRO_PATH} className={hostButtonClass("secondary")}>体験の提供について</a>
+            <a href={hostIntroPath()} className={hostButtonClass("secondary")}>体験の提供について</a>
           </div>
         </main>
       </>

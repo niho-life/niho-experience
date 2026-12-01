@@ -30,6 +30,8 @@ const TOPIC_LABELS_JA: Record<AskHostTopic, string> = {
   CHILDREN: "お子さまの参加", FOOD: "食事・アレルギー", ACCESS: "行き方・会場", LANGUAGE: "対応言語", OTHER: "その他",
 };
 const FIELD_IDS: Record<Field, string> = { topic: "ask-topic", message: "ask-message", guestName: "ask-name", guestEmail: "ask-email" };
+/** 誤りは、その欄の下に出し、欄から `aria-describedby` で結ぶ（#886）。 */
+const ERROR_IDS: Record<Field, string> = { topic: "ask-topic-error", message: "ask-message-error", guestName: "ask-name-error", guestEmail: "ask-email-error" };
 
 function isField(value: string | null): value is Field {
   return value === "topic" || value === "message" || value === "guestName" || value === "guestEmail";
@@ -86,6 +88,8 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
   const [guestEmail, setGuestEmail] = useState("");
   const [sending, setSending] = useState(false);
   const [sentTo, setSentTo] = useState<string | null>(null);
+  /** 送った内容の控え。この画面の中だけに置く（URL・ログ・計測には出さない）。 */
+  const [sentCopy, setSentCopy] = useState<{ topic: AskHostTopic; message: string } | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [retryUntil, setRetryUntil] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -122,6 +126,7 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
   function closed() {
     if (sentTo) {
       setSentTo(null);
+      setSentCopy(null);
       setTopic("OTHER");
       attempt.current = null;
     }
@@ -153,6 +158,7 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
     setSending(false);
     if (result.ok) {
       setSentTo(draft.guestEmail);
+      setSentCopy({ topic: draft.topic, message: draft.message });
       setMessage("");
       setGuestName("");
       setGuestEmail("");
@@ -196,18 +202,22 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
           </div>
           {sentTo ? (
             <div role="status" className="mt-5">
-              <p className="mt-2">{ja ? <>返信は <b className="break-all text-label">{sentTo}</b> に届きます。</> : <>The reply will come to <b className="break-all text-label">{sentTo}</b>.</>}</p>
-              <p className="mt-2 text-muted text-meta">{ja ? "届かない場合は、迷惑メールもご確認ください。" : "If you don’t see it, look in your spam folder."}</p>
+              {sentCopy ? <div className="rounded-2xl bg-sand p-4 text-meta">
+                <p className="text-muted">{ja ? "送った内容" : "What you sent"}</p>
+                <p className="mt-1 text-label">{(ja ? TOPIC_LABELS_JA : ASK_HOST_TOPIC_LABELS)[sentCopy.topic]}</p>
+                <p className="mt-1 whitespace-pre-line [overflow-wrap:anywhere]">{sentCopy.message}</p>
+              </div> : null}
+              <p className="mt-4">{ja ? <>返信は <b className="break-all text-label">{sentTo}</b> にメールで届きます。迷惑メールも見てください。</> : <>The reply will come to <b className="break-all text-label">{sentTo}</b>. If you don’t see it, check your spam folder too.</>}</p>
               <button ref={doneButton} type="button" onClick={close} className={buttonClass("primary", "mt-6 w-full")}>{ja ? "閉じる" : "Done"}</button>
             </div>
           ) : (
             <form onSubmit={submit} noValidate className="mt-1">
-              {problem ? (
+              {problem && !problem.field ? (
                 <div ref={alertBox} tabIndex={-1} role="alert" className="mt-4 outline-none">
                   <Notice tone={problem.tone} title={problem.title}>{problem.body}</Notice>
                 </div>
               ) : null}
-              <fieldset className="mt-4 min-w-0">
+              <fieldset className="mt-4 min-w-0" aria-describedby={problem?.field === "topic" ? ERROR_IDS.topic : undefined}>
                 <legend className="text-label">{ja ? "ご相談の種類" : "What is it about?"}</legend>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {ASK_HOST_TOPICS.map((value) => (
@@ -220,18 +230,22 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
                   ))}
                 </div>
               </fieldset>
+              {problem?.field === "topic" ? <p id={ERROR_IDS.topic} className="mt-2 text-danger text-meta">{problem.title}</p> : null}
               <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
                 {ja ? "ご相談の内容" : "Your question"}
-                <textarea ref={messageField} id={FIELD_IDS.message} name="message" required rows={4} maxLength={ASK_HOST_INPUT_LIMITS.messageMaxLength} value={message} onChange={(event) => setMessage(event.target.value)} aria-invalid={problem?.field === "message" || undefined} className={`${BOOKING_FIELD_INPUT_CLASS_V1} min-h-[110px] resize-y`} />
+                <textarea ref={messageField} id={FIELD_IDS.message} name="message" required rows={4} maxLength={ASK_HOST_INPUT_LIMITS.messageMaxLength} value={message} onChange={(event) => setMessage(event.target.value)} aria-invalid={problem?.field === "message" || undefined} aria-describedby={problem?.field === "message" ? ERROR_IDS.message : undefined} className={`${BOOKING_FIELD_INPUT_CLASS_V1} min-h-[110px] resize-y`} />
               </label>
+              {problem?.field === "message" ? <p id={ERROR_IDS.message} className="-mt-2 mb-3 text-danger text-meta">{problem.title}</p> : null}
               <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
                 {ja ? "お名前" : "Your name"}
-                <input id={FIELD_IDS.guestName} name="guestName" required autoComplete="name" maxLength={ASK_HOST_INPUT_LIMITS.guestNameMaxLength} value={guestName} onChange={(event) => setGuestName(event.target.value)} aria-invalid={problem?.field === "guestName" || undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
+                <input id={FIELD_IDS.guestName} name="guestName" required autoComplete="name" maxLength={ASK_HOST_INPUT_LIMITS.guestNameMaxLength} value={guestName} onChange={(event) => setGuestName(event.target.value)} aria-invalid={problem?.field === "guestName" || undefined} aria-describedby={problem?.field === "guestName" ? ERROR_IDS.guestName : undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
               </label>
+              {problem?.field === "guestName" ? <p id={ERROR_IDS.guestName} className="-mt-2 mb-3 text-danger text-meta">{problem.title}</p> : null}
               <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
                 {ja ? "メールアドレス" : "Email"} <small className="text-muted text-meta">{ja ? "（返信先）" : "(for the reply)"}</small>
-                <input id={FIELD_IDS.guestEmail} name="guestEmail" required type="email" inputMode="email" autoComplete="email" maxLength={ASK_HOST_INPUT_LIMITS.guestEmailMaxLength} value={guestEmail} onChange={(event) => setGuestEmail(event.target.value)} aria-invalid={problem?.field === "guestEmail" || undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
+                <input id={FIELD_IDS.guestEmail} name="guestEmail" required type="email" inputMode="email" autoComplete="email" maxLength={ASK_HOST_INPUT_LIMITS.guestEmailMaxLength} value={guestEmail} onChange={(event) => setGuestEmail(event.target.value)} aria-invalid={problem?.field === "guestEmail" || undefined} aria-describedby={problem?.field === "guestEmail" ? ERROR_IDS.guestEmail : undefined} className={BOOKING_FIELD_INPUT_CLASS_V1} />
               </label>
+              {problem?.field === "guestEmail" ? <p id={ERROR_IDS.guestEmail} className="-mt-2 mb-3 text-danger text-meta">{problem.title}</p> : null}
               <p className="mt-3.5 flex items-start gap-2.5 text-muted text-meta">
                 <HandIcon name="mail" className="size-6 shrink-0 text-moss" />
                 <span>{replyInstructions}</span>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createMissingText, createNameLabel } from "./publication-workspace-copy";
+import { BLOCKER_COPY, createMissingText, createNameLabel } from "./publication-workspace-copy";
 
 describe("体験の作成の欄（#867）", () => {
   it("says which language the name is written in, from the languages chosen", () => {
@@ -15,5 +15,15 @@ describe("体験の作成の欄（#867）", () => {
     expect(createMissingText("Tea", "10")).toBe("作成するには、料金が必要です。");
     expect(createMissingText("Tea", "３５００")).toBeNull();
     expect(createMissingText("Tea", "0")).toBeNull();
+  });
+});
+
+describe("売り方を選ぶ（#891）", () => {
+  it("says to choose how to sell for both reasons, and does not say the payout account is needed", () => {
+    for (const code of ["SELLER_REQUIRED", "SALES_PLAN_REQUIRED"]) {
+      expect(BLOCKER_COPY[code]).toContain("売り方を選んでください");
+      expect(BLOCKER_COPY[code]).toContain("NIHO に任せるか、自分で売るか");
+      expect(BLOCKER_COPY[code]).not.toContain("受取口座");
+    }
   });
 });
