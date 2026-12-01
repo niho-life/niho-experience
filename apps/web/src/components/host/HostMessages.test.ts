@@ -61,3 +61,18 @@ describe("メッセージ：選ぶまでどの会話も開かない（#842、開
     expect(html).toMatch(/返信待ち<span[^>]*>2<\/span>/);
   });
 });
+
+describe("メッセージの絞り込みと対応済み（#869）", () => {
+  it("絞り込みは、すべて・返信待ち・対応済み・終了の4つ（対応済みを探せる）", () => {
+    const html = render("");
+    for (const label of ["すべて", "返信待ち", "対応済み", "終了"]) expect(html).toContain(label);
+  });
+
+  it("返信せずに閉じた会話の行に「対応済み」と文字で出す", () => {
+    state.query = "";
+    const resolved = { ...threads[1]!, needsReply: false };
+    const html = renderToStaticMarkup(createElement(HostMessages, { ...props, threads: [threads[0]!, resolved] }));
+    expect(html).toContain("対応済み · ");
+    expect(html.match(/対応済み · /g)).toHaveLength(1);
+  });
+});

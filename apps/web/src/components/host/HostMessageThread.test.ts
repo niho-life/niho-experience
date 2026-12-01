@@ -13,7 +13,7 @@ const experience: HostConversationExperience = { id: "walk", title: "Kamakura Co
 const guestMessage = { id: "m1", from: "guest" as const, at: "2026-12-01T13:20", original: "Can I walk from the station?", language: "en", translation: "駅から歩いて行けますか？", viaEmail: false };
 const booked: HostThread = { id: "th-1", experienceId: "walk", guest: "Emma Wilson", topic: null, booking: { id: "00000000-0000-4000-8000-00000000b101", date: "2026-12-05", start: "18:00", guests: 2, site: true }, messages: [guestMessage] };
 
-function render(thread: HostThread, extra: { loading?: { failed: string | null } | null } = {}) {
+function render(thread: HostThread, extra: { loading?: { failed: string | null; onRetry?: () => void } | null } = {}) {
   return renderToStaticMarkup(createElement(HostMessageThread, {
     thread, experience, today: "2026-12-01", headingId: "thread-heading", backHref: "/host/messages", linkProviderId: null, providerId: "sample-provider",
     drafts: createMessageDraftStore(), onSend: async () => null, onResolve: async () => ({ ok: true as const, message: "対応済みにしました", changed: false }), ...extra,
@@ -65,5 +65,35 @@ describe("会話の右の列（#842）", () => {
     const html = render(booked).replaceAll("info@niho.life", "");
     expect(html.includes("tel:")).toBe(false);
     expect(/[\w.+-]+@[\w-]+\.[\w.-]+/.test(html)).toBe(false);
+  });
+});
+
+describe("会話を開けなかったとき・対応済み・相手の言語（#869）", () => {
+  it("開けなかった会話は、理由と「もう一度読み込む」を出す（文だけで終わらせない）。読み込み中・正常なときは出さない", () => {
+    const failed = render(booked, { loading: { failed: "やりとりを読み込めませんでした。時間をおいて、もう一度お試しください。", onRetry: () => undefined } });
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain("もう一度読み込む");
+    expect(render(booked, { loading: { failed: null, onRetry: () => undefined } })).not.toContain("もう一度読み込む");
+    expect(render(booked)).not.toContain("もう一度読み込む");
+  });
+
+  it("対応済みにする：押す前に、返信せず閉じることと、新しいメッセージで返信待ちに戻ることを言う", () => {
+    const html = render(booked);
+    expect(html).toContain("返信せずに閉じます。新しいメッセージが届くと、返信待ちに戻ります。");
+  });
+
+  it("対応済みの会話は、「対応済み」と戻り方を出し、もう一度は押せない。見出しの下にも出す", () => {
+    const resolved: HostThread = { ...booked, needsReply: false, resolvedGuestMessageId: "m1" };
+    const html = render(resolved);
+    expect(html).toContain("対応済み");
+    expect(html).toContain("返信せずに閉じた会話です。新しいメッセージが届くと、返信待ちに戻ります。");
+    expect(html).not.toContain(">対応済みにする<");
+    expect(html).toMatch(/対応済み · [^<]*<\/span>/);
+  });
+
+  it("会話の人の言語：日本語の旅行者は「日本語」、英語は「英語」。「外国語」とは書かない", () => {
+    expect(render({ ...booked, guestLanguage: "ja" })).toContain("予約者 · 日本語");
+    expect(render(booked)).toContain("予約者 · 英語");
+    expect(render({ ...booked, guestLanguage: "ja" })).not.toContain("外国語");
   });
 });

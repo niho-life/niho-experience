@@ -38,6 +38,9 @@ import { TEXTAREA } from "./fields";
 import { CHOICE, CHOICE_INPUT, GROUP_LABEL } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostIcon } from "./HostIcon";
+import { HostLeaveDialog, useHostLeaveGuard } from "./HostLeaveGuard";
+import { hasDraftText, useAnyMessageDraft, useMessageDraftStore, type MessageDraftStore } from "./HostMessageDrafts";
+import { isReplyConflict, ReviewConflictPanel } from "./HostReviewsConflict";
 import { HostNotice } from "./HostNotice";
 import { HostNoticeLine } from "./HostNoticeLine";
 import { HostSegmented } from "./HostSegmented";
@@ -131,11 +134,22 @@ export interface ReplyInput {
  * (not dropped) while another review's reply is open, so the Japanese written so far stays; so
  * does a reply the store could not take (`busy` while it is sent, live).
  */
-function ReviewReplyComposer({ review, providerId, hidden, busy, onPublish, onCancel }: { review: HostReview; providerId: string; hidden: boolean; busy: ReviewBusy | null; onPublish: (reply: ReplyInput) => void; onCancel: () => void }) {
+function ReviewReplyComposer({ review, providerId, hidden, busy, conflict, reloadHref, replyDrafts, onPublish, onCancel }: { review: HostReview; providerId: string; hidden: boolean; busy: ReviewBusy | null; conflict: boolean; reloadHref: string; replyDrafts: MessageDraftStore; onPublish: (reply: ReplyInput) => void; onCancel: () => void }) {
   const japaneseField = useRef<HTMLTextAreaElement>(null);
   const published = review.reply;
   const draft = useReplyDraft((japanese) => draftReviewReplyEnglish({ providerId, reviewId: review.id, japanese }), { initial: published ? replyDraftFrom(published) : undefined });
   const { canSend, unchanged } = reviewReplyDraftState(draft, published);
+  const [discarding, setDiscarding] = useState(false);
+  const stay = useRef<HTMLButtonElement>(null);
+  // 書いた分が失われるのは、公開済みの返信から変えたとき・新しく書いたときだけ（直していない「返信を直す」は失うものが無い）。
+  const written = !unchanged && hasDraftText(draft);
+
+  // 書きかけは、画面を離れるときの確認のため、この画面のメモリにだけ知らせる（保存はしない）。
+  useEffect(() => {
+    if (written) replyDrafts.write(review.id, { japanese: draft.japanese, english: draft.english, madeFrom: null, direct: false, attempt: null });
+    else replyDrafts.clear(review.id);
+  }, [replyDrafts, review.id, written, draft.japanese, draft.english]);
+  useEffect(() => () => replyDrafts.clear(review.id), [replyDrafts, review.id]);
 
   // Opened (again): the Japanese is where the host goes on.
   useEffect(() => {
@@ -149,24 +163,39 @@ function ReviewReplyComposer({ review, providerId, hidden, busy, onPublish, onCa
   };
 
   return (
-    <form onSubmit={submit} hidden={hidden} aria-label={`${review.reviewer.name} さんへの返信`} aria-busy={busy !== null || undefined} className="mt-6 border-t border-line pt-6">
-      <ReplyDraftFields
-        airy
-        draft={draft}
-        japaneseRef={japaneseField}
-        maxLength={REVIEW_REPLY_TEXT_LIMIT}
-        englishLabel="公開される英語"
-        submitLabel={busy === "reply" ? "公開しています…" : "返信を公開する"}
-        canSubmit={canSend && busy === null}
-        disabled={busy !== null}
-        extra={
-          <button type="button" onClick={onCancel} disabled={busy !== null} className={hostActionClass("link", { extra: DISABLED })}>
-            やめる
-          </button>
-        }
-      />
-      <p className="text-meta mt-3 text-muted">{unchanged ? "日本語か英語を直すと公開できます" : "返信は体験のページに英語で公開されます"}</p>
-    </form>
+    <>
+      <form onSubmit={submit} hidden={hidden} aria-label={`${review.reviewer.name} さんへの返信`} aria-busy={busy !== null || undefined} className="mt-6 border-t border-line pt-6">
+        <ReplyDraftFields
+          airy
+          draft={draft}
+          japaneseRef={japaneseField}
+          maxLength={REVIEW_REPLY_TEXT_LIMIT}
+          englishLabel="公開される英語"
+          submitLabel={busy === "reply" ? "公開しています…" : "返信を公開する"}
+          canSubmit={canSend && busy === null}
+          disabled={busy !== null}
+          extra={
+            <button type="button" onClick={() => (written ? setDiscarding(true) : onCancel())} disabled={busy !== null} className={hostActionClass("link", { extra: DISABLED })}>
+              やめる
+            </button>
+          }
+        />
+        <p className="text-meta mt-3 text-muted">{unchanged ? "日本語か英語を直すと公開できます" : "返信は体験のページに英語で公開されます"}</p>
+        {conflict ? <ReviewConflictPanel reply={draft} reloadHref={reloadHref} /> : null}
+      </form>
+      {/* 確認は別の form を持つので、返信の form の外に置く。 */}
+      {discarding ? (
+        <HostConfirmDialog
+          title="書いた返信を消しますか？"
+          description="ここまでに書いた日本語と英語は消えます。公開済みの返信は変わりません。"
+          focusRef={stay}
+          stayRef={stay}
+          confirm={<button type="submit" className={consoleButtonClass("primary")}>返信を消す</button>}
+          onConfirm={onCancel}
+          onClose={() => setDiscarding(false)}
+        />
+      ) : null}
+    </>
   );
 }
 
@@ -246,6 +275,9 @@ interface ReviewRowProps {
   notice: HostNoticeValue | null;
   /** The one 返信する on the screen that is leaf-colored (#843): the first review still without a reply, while no reply is open. */
   primary: boolean;
+  /** 競合の案内の「ページを読み直す」の行き先（開いている絞り込みのまま）。 */
+  reloadHref: string;
+  replyDrafts: MessageDraftStore;
   onReply: () => void;
   onCancel: () => void;
   onPublish: (reply: ReplyInput) => void;
@@ -258,7 +290,7 @@ interface ReviewRowProps {
  * (translated, with the original), the note for the host, the reply and 報告する. Every review is
  * published when written (owner decision 2026-10-31), so each one takes a reply.
  */
-function ReviewRow({ review, hidden, experienceTitle, providerId, kept, composing, busy, notice, primary, onReply, onCancel, onPublish, onTranslate, onReport }: ReviewRowProps) {
+function ReviewRow({ review, hidden, experienceTitle, providerId, kept, composing, busy, notice, primary, reloadHref, replyDrafts, onReply, onCancel, onPublish, onTranslate, onReport }: ReviewRowProps) {
   const stage = reviewReplyStage(review);
   const tags = reviewTagLabels(review.tags);
   return (
@@ -296,7 +328,7 @@ function ReviewRow({ review, hidden, experienceTitle, providerId, kept, composin
       ) : null}
 
       {stage === "replied" && !composing ? <PublishedReply review={review} /> : null}
-      {kept ? <ReviewReplyComposer review={review} providerId={providerId} hidden={!composing} busy={busy} onPublish={onPublish} onCancel={onCancel} /> : null}
+      {kept ? <ReviewReplyComposer review={review} providerId={providerId} hidden={!composing} busy={busy} conflict={isReplyConflict(notice)} reloadHref={reloadHref} replyDrafts={replyDrafts} onPublish={onPublish} onCancel={onCancel} /> : null}
 
       <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2">
         {composing ? null : (
@@ -378,6 +410,10 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
   const sending = useRef<Set<string>>(new Set());
   const attempts = useRef<Map<string, ReviewAttempt>>(new Map());
   const focusLater = useFocusAfterRender();
+  // 書きかけの返信があるまま別の画面へ移ると、確認を出す（メモリだけ。保存はしない）。
+  const replyDrafts = useMessageDraftStore();
+  const anyReplyDraft = useAnyMessageDraft(replyDrafts);
+  const leaveGuard = useHostLeaveGuard(anyReplyDraft ? "dirty" : null);
 
   const requested = searchParams.get("experience");
   const experienceId = experiences.some((experience) => experience.id === requested) ? requested : null;
@@ -607,6 +643,8 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
                   busy={busy[review.id] ?? null}
                   notice={notices[review.id] ?? null}
                   primary={primaryReplyId === review.id}
+                  reloadHref={reviewsHref({ providerId: linkProviderId, experience: experienceId })}
+                  replyDrafts={replyDrafts}
                   onReply={() => reply(review.id)}
                   onCancel={() => cancel(review.id)}
                   onPublish={(input) => publish(review, input)}
@@ -629,6 +667,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
           ) : null}
         </section>
       </HostPageBody>
+      {leaveGuard.asking ? <HostLeaveDialog title="書きかけの返信があります" body="このまま移動すると、書いた返信は失われます。" requestKey={leaveGuard.requestKey} onStay={leaveGuard.stay} onLeave={leaveGuard.leave} /> : null}
       {reporting ? <ReviewReportDialog review={reporting} onConfirm={(reason, note) => report(reporting, reason, note)} onClose={() => setReporting(null)} /> : null}
     </>
   );

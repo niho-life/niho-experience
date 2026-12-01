@@ -18,9 +18,19 @@ export type HostTeamMode = "native" | "legacy" | "off";
 const dayJa = (utc: string) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", year: "numeric", month: "numeric", day: "numeric" }).format(new Date(utc));
 const INVITATION_STATE_LABEL: Record<TeamInvitationView["state"], string> = { QUEUED: "送信待ち", SENT: "送信済み", OPENED: "相手が開きました" };
 
-function TeamError({ error }: { error: string }) {
-  return error ? <p role="alert" className="rounded-xl bg-danger-pale p-3 text-danger">{error}</p> : null;
+/**
+ * 失敗の文。読み込めなかったとき・権限が切れたときは、文だけで終わらせず、押せる「読み直す」を添える（#869）。
+ * 文は alert、ボタンは読み上げの外に置く（押せる範囲は 44px）。
+ */
+export function TeamError({ error, retryLabel = "読み直す", onRetry, retrying = false }: { error: string; retryLabel?: string; onRetry?: () => void; retrying?: boolean }) {
+  return error ? <div className="rounded-xl bg-danger-pale p-3 text-danger">
+    <p role="alert">{error}</p>
+    {onRetry ? <button type="button" disabled={retrying} onClick={onRetry} className={hostActionClass("link", { extra: "disabled:cursor-wait disabled:opacity-60" })}>{retrying ? "読み込んでいます…" : retryLabel}</button> : null}
+  </div> : null;
 }
+
+/** 権限が終わった・ログインが切れたあとの読み直し：このページを開き直すと、ログイン画面か、いまの権限での表示になる。 */
+const reloadPage = () => window.location.reload();
 
 function TeamNotice({ notice }: { notice: string }) {
   return notice ? <p role="status" className="rounded-xl bg-sand p-3 text-ink">{notice}</p> : null;
@@ -58,6 +68,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
   const [revoking, setRevoking] = useState<TeamInvitationView | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const gate = useRef(new HostTeamAsyncGate());
   const controllers = useRef(new Set<AbortController>()); const root = `/host/api/team/${encodeURIComponent(providerId)}/members`; const invitationsRoot = `/host/api/team/${encodeURIComponent(providerId)}/invitations`; const scopeKey = providerId;
 
@@ -101,18 +112,26 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
     } finally { window.clearTimeout(timeout); controllers.current.delete(controller); }
   }, [endAccess, invitationsRoot, scopeKey]);
 
+  /** メンバーと招待中を読む。失敗は文と「読み直す」で出す（読み込めなかった画面を行き止まりにしない）。 */
+  const read = useCallback(() => {
+    const requests = gate.current;
+    void load(scopeKey).catch((reason) => { if (requests.active(scopeKey)) { setError(hostErrorText(reason, "メンバーを読み込めませんでした。時間をおいて、もう一度お試しください。")); setLoadFailed(true); } })
+      .finally(() => { if (requests.active(scopeKey)) setLoading(false); });
+    if (invitationsEnabled) void loadInvitations(scopeKey).catch((reason) => { if (requests.active(scopeKey)) { setError(hostErrorText(reason, "招待中の一覧を読み込めませんでした。時間をおいて、もう一度お試しください。")); setLoadFailed(true); } });
+  }, [invitationsEnabled, load, loadInvitations, scopeKey]);
+
   useEffect(() => {
     const requests = gate.current;
     const activeControllers = controllers.current;
     requests.activate(scopeKey);
-    void load(scopeKey).catch((reason) => { if (requests.active(scopeKey)) setError(hostErrorText(reason, "メンバーを読み込めませんでした。再読込してください。")); })
-      .finally(() => { if (requests.active(scopeKey)) setLoading(false); });
-    if (invitationsEnabled) void loadInvitations(scopeKey).catch((reason) => { if (requests.active(scopeKey)) setError(hostErrorText(reason, "招待中の一覧を読み込めませんでした。再読込してください。")); });
+    read();
     return () => {
       requests.deactivate();
       for (const controller of activeControllers) controller.abort(); activeControllers.clear();
     };
-  }, [invitationsEnabled, load, loadInvitations, scopeKey]);
+  }, [read, scopeKey]);
+
+  const reload = () => { setError(""); setLoadFailed(false); setLoading(true); read(); };
 
   async function resolve(event: React.FormEvent) {
     event.preventDefault(); if (pending) return;
@@ -227,7 +246,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
     setEmail(value); setCandidate(null); setCandidateEmail(""); setError("");
   }
 
-  if (ended) return <HostTeamMembers providerName={providerName}><TeamError error={error || "メンバーを管理する権限が終了しています。"} /></HostTeamMembers>;
+  if (ended) return <HostTeamMembers providerName={providerName}><TeamError error={error || "メンバーを管理する権限が終了しています。"} retryLabel="ページを読み直す" onRetry={reloadPage} /></HostTeamMembers>;
   const blocked = Boolean(busy) || pending !== null;
   const retry = pending && !busy ? <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-warn-pale p-3 text-body">
     <p>結果が不明です。他の操作は行わず、同じ操作だけを再送してください。</p>
@@ -242,7 +261,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
     {addOpen ? <HostTeamAddDialog mode={invitationsEnabled ? "invite" : "native"} email={email} candidate={candidate?.label ?? null}
       busy={busy} blocked={pending !== null} error={error} retry={retry} onEmail={changeEmail} onResolve={resolve}
       onConfirm={invitationsEnabled ? () => void invite() : add} onBack={() => changeEmail(email)}
-      onClose={() => { changeEmail(""); setAddOpen(false); }} /> : <><TeamError error={error} />{retry}</>}
+      onClose={() => { changeEmail(""); setAddOpen(false); }} /> : <><TeamError error={error} onRetry={loadFailed ? reload : undefined} retrying={loading} />{retry}</>}
     <TeamNotice notice={notice} />
     {invitationsEnabled && invitations.length > 0 ? <section aria-label="招待中" className="pt-4">
       <h2 className="text-section">招待中</h2>
@@ -273,6 +292,7 @@ function LegacyTeamPanel({ providerId, providerName, selfId }: { providerId: str
   const [ended, setEnded] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const lookup = useRef(0); const root = `/host/api/provider-operations/${encodeURIComponent(providerId)}/members`;
   const load = useCallback(async () => {
     const response = await fetch(root, { cache: "no-store" });
@@ -286,11 +306,17 @@ function LegacyTeamPanel({ providerId, providerName, selfId }: { providerId: str
     const version = ++lookup.current;
     let active = true;
     queueMicrotask(() => {
-      if (active) void load().catch((reason) => { if (active && version === lookup.current) setError(reason instanceof Error ? reason.message : "メンバーを読み込めませんでした。"); })
+      if (active) void load().catch((reason) => { if (active && version === lookup.current) { setError(reason instanceof Error ? reason.message : "メンバーを読み込めませんでした。"); setLoadFailed(true); } })
         .finally(() => { if (active) setLoading(false); });
     });
     return () => { active = false; lookup.current += 1; };
   }, [load, providerId]);
+  const reload = () => {
+    const version = ++lookup.current;
+    setError(""); setLoadFailed(false); setLoading(true);
+    void load().catch((reason) => { if (version === lookup.current) { setError(reason instanceof Error ? reason.message : "メンバーを読み込めませんでした。"); setLoadFailed(true); } })
+      .finally(() => { if (version === lookup.current) setLoading(false); });
+  };
 
   async function resolve(event: React.FormEvent) {
     event.preventDefault(); const submitted = email.trim(); const version = ++lookup.current; setBusy("resolve"); setError(""); setNotice(""); setCandidate(null); setCandidateEmail("");
@@ -314,7 +340,7 @@ function LegacyTeamPanel({ providerId, providerName, selfId }: { providerId: str
     setEmail(value); setCandidate(null); setCandidateEmail(""); setError("");
   }
 
-  if (ended) return <HostTeamMembers providerName={providerName}><TeamError error={error || "メンバーを管理する権限が終了しています。"} /></HostTeamMembers>;
+  if (ended) return <HostTeamMembers providerName={providerName}><TeamError error={error || "メンバーを管理する権限が終了しています。"} retryLabel="ページを読み直す" onRetry={reloadPage} /></HostTeamMembers>;
   return <HostTeamMembers providerName={providerName} loading={loading} members={members.map(({ userId, displayName, role }) => ({ id: userId, label: displayName, role }))}
     selfId={selfId} blocked={Boolean(busy)} onAdd={() => { setError(""); setNotice(""); setAddOpen(true); }} onRemove={(id) => {
       const member = members.find((item) => item.userId === id);
@@ -322,7 +348,7 @@ function LegacyTeamPanel({ providerId, providerName, selfId }: { providerId: str
     }}>
     {addOpen ? <HostTeamAddDialog mode="legacy" email={email} candidate={candidate?.displayName ?? null} busy={busy} error={error}
       onEmail={changeEmail} onResolve={resolve} onConfirm={() => void add()} onBack={() => changeEmail(email)}
-      onClose={() => { changeEmail(""); setAddOpen(false); }} /> : <TeamError error={error} />}
+      onClose={() => { changeEmail(""); setAddOpen(false); }} /> : <TeamError error={error} onRetry={loadFailed ? reload : undefined} retrying={loading} />}
     <TeamNotice notice={notice} />
   </HostTeamMembers>;
 }

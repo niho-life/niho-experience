@@ -13,6 +13,7 @@ import { useAnyMessageDraft, useMessageDraftStore } from "./HostMessageDrafts";
 import { HostMessageRow } from "./HostMessageRow";
 import { threadToOpen } from "./HostMessageRead";
 import { HostMessageThread, type ReplyInput } from "./HostMessageThread";
+import { emptyListCopy, isResolved, matchesFilter, moreListCopy, type MessageFilter } from "./HostMessageWords";
 import { honorificName } from "./HostMessageUI";
 import { consoleButtonClass } from "./host-ui";
 import { refreshHostBadges } from "./HostBadges";
@@ -35,7 +36,10 @@ function lastAuthor(message: HostThreadMessage | null, viewer: HostConversationP
   return isSelf ? "あなた：" : author ? `${author.name}：` : "ホスト：";
 }
 
-type MessageFilter = "all" | "waiting" | "closed";
+const MORE_FAILED = "続きを読み込めませんでした。時間をおいて、もう一度お試しください。";
+const OPEN_FAILED = "やりとりを読み込めませんでした。時間をおいて、もう一度お試しください。";
+/** 返信待ちを探して続きを自動で読むのは、この数のページまで（1ページは50件）。 */
+const SEEK_PAGES = 5;
 
 export interface HostMessagesProps {
   threads: readonly HostThread[];
@@ -57,10 +61,12 @@ export function HostMessages(props: HostMessagesProps) {
   const [loaded, setLoaded] = useState<ReadonlySet<string>>(() => new Set(live?.loaded ?? []));
   const [loadFailed, setLoadFailed] = useState<Readonly<Record<string, string>>>({});
   const [cursor, setCursor] = useState<string | null>(live?.nextCursor ?? null);
-  const [more, setMore] = useState<{ busy: boolean; failed: string | null }>({ busy: false, failed: null });
+  const [more, setMore] = useState<{ busy: boolean; seeking: boolean; failed: string | null }>({ busy: false, seeking: false, failed: null });
+  const [attempt, setAttempt] = useState(0);
   const [experiences, setExperiences] = useState<readonly HostConversationExperience[]>(initialExperiences);
   const [filter, setFilter] = useState<MessageFilter>("all");
   const requested = useRef<Set<string>>(new Set());
+  const reading = useRef(false);
   const focusDetail = useRef(false);
   const lastOpened = useRef<string | null>(null);
   const drafts = useMessageDraftStore();
@@ -119,24 +125,61 @@ export function HostMessages(props: HostMessagesProps) {
       },
       () => {
         requested.current.delete(toOpen);
-        setLoadFailed((current) => ({ ...current, [toOpen]: "やりとりを読み込めませんでした。時間をおいて、もう一度お試しください。" }));
+        setLoadFailed((current) => ({ ...current, [toOpen]: OPEN_FAILED }));
       },
     );
-  }, [live, shownId, loaded, providerId]);
+  }, [live, shownId, loaded, providerId, attempt]);
 
-  const loadMore = async () => {
-    if (!cursor || more.busy) return;
-    setMore({ busy: true, failed: null });
+  // 開けなかった会話を、もう一度読む：失敗の印を外して、読み込みの effect をやり直させる。
+  const retryOpen = (id: string) => {
+    setLoadFailed((current) => Object.fromEntries(Object.entries(current).filter(([key]) => key !== id)));
+    setAttempt((value) => value + 1);
+  };
+
+  /** 次の1ページを読んで一覧に足す。失敗したら null（理由は more.failed に出る）。 */
+  const readPage = async (from: string): Promise<{ next: string | null; foundWaiting: boolean } | null> => {
     try {
-      const result = await loadMoreGuestQuestionThreads({ providerId, cursor });
-      if (!result.ok) return setMore({ busy: false, failed: result.message });
+      const result = await loadMoreGuestQuestionThreads({ providerId, cursor: from });
+      if (!result.ok) {
+        setMore({ busy: false, seeking: false, failed: result.message });
+        return null;
+      }
       setThreads((current) => [...current, ...result.threads.filter((thread) => !current.some((item) => item.id === thread.id))]);
       setExperiences((current) => [...current, ...result.experiences.filter((experience) => !current.some((item) => item.id === experience.id))]);
       setCursor(result.nextCursor);
-      setMore({ busy: false, failed: null });
+      return { next: result.nextCursor, foundWaiting: result.threads.some((thread) => Boolean(waitingSince(thread))) };
     } catch {
-      setMore({ busy: false, failed: "続きを読み込めませんでした。時間をおいて、もう一度お試しください。" });
+      setMore({ busy: false, seeking: false, failed: MORE_FAILED });
+      return null;
     }
+  };
+
+  /**
+   * 続きを見る。`seek` は返信待ちの絞り込み用で、返信待ちが見つかるか、続きが終わるか、上限のページまで自動で読む
+   * （長く待たせている人ほど後ろのページにいるため）。
+   */
+  const loadMore = async (seek = false) => {
+    if (!cursor || reading.current) return;
+    reading.current = true;
+    setMore({ busy: true, seeking: seek, failed: null });
+    try {
+      let from: string | null = cursor;
+      for (let pages = 0; from && pages < (seek ? SEEK_PAGES : 1); pages += 1) {
+        const page = await readPage(from);
+        if (!page) return;
+        from = page.next;
+        if (seek && page.foundWaiting) break;
+      }
+      setMore({ busy: false, seeking: false, failed: null });
+    } finally {
+      reading.current = false;
+    }
+  };
+
+  const chooseFilter = (key: string) => {
+    const next = key as MessageFilter;
+    setFilter(next);
+    if (next === "waiting" && live && cursor && !threads.some((thread) => waitingSince(thread))) void loadMore(true);
   };
 
   const move = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
@@ -196,12 +239,16 @@ export function HostMessages(props: HostMessagesProps) {
   };
 
   const waitingCount = sorted.filter((thread) => waitingSince(thread)).length;
-  const visible = sorted.filter((thread) => filter === "all" || (filter === "waiting" ? Boolean(waitingSince(thread)) : Boolean(thread.booking?.closed)));
-  const emptyCopy = filter === "waiting" ? "返信を待っている人はいません" : filter === "closed" ? "終了した会話はありません" : "質問や連絡はまだありません";
+  const visible = sorted.filter((thread) => matchesFilter(thread, filter));
+  const hasMore = Boolean(live && cursor);
+  const emptyCopy = emptyListCopy(filter, hasMore);
+  const moreCopy = visible.length ? moreListCopy(filter) : null;
   const filters = [
     { key: "all", label: "すべて" },
     // 未取得のページがある間は、返信待ちの件数を出さない（全件が分からないため）。
     { key: "waiting", label: "返信待ち", ...(cursor === null && waitingCount ? { count: waitingCount } : {}) },
+    // 返信せずに閉じた会話。「終了」は予約が終わった会話で、別のもの。
+    { key: "resolved", label: "対応済み" },
     { key: "closed", label: "終了" },
   ];
 
@@ -212,7 +259,7 @@ export function HostMessages(props: HostMessagesProps) {
           <h1 data-host-page-title className="text-title">メッセージ</h1>
           {pageNotice ? <p role="alert" className="text-body mt-3 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
           <div className="mt-5 pb-3 lg:mt-6">
-            <HostSegmented label="絞り込み" current={filter} items={filters} onSelect={(key) => setFilter(key as MessageFilter)} />
+            <HostSegmented label="絞り込み" current={filter} items={filters} onSelect={chooseFilter} />
           </div>
         </div>
         <section aria-label="メッセージの一覧" className="min-h-0 px-3 pb-6 sm:px-4 lg:flex-1 lg:overflow-y-auto">
@@ -238,17 +285,18 @@ export function HostMessages(props: HostMessagesProps) {
                   preview={last ? `${lastAuthor(last, viewer, !live)}${messagePreview(last)}` : "まだメッセージはありません"}
                   meta={thread.booking?.closed ? `終了 · ${kind}` : kind}
                   waiting={Boolean(waitingSince(thread))}
+                  resolved={isResolved(thread)}
                 />
               </li>
             );
-          })}</ul> : <p className="text-body px-5 py-10 text-center text-muted">{emptyCopy}</p>}
-          {live && cursor ? <div className="p-3">{more.failed ? <p role="alert" className="text-body mb-2 text-muted">{more.failed}</p> : null}<button type="button" disabled={more.busy} onClick={() => void loadMore()} className={consoleButtonClass("secondary", "sm", "min-h-11")}>{more.busy ? "読み込み中…" : "続きを見る"}</button></div> : null}
+          })}</ul> : more.seeking ? <p role="status" className="text-body px-5 py-10 text-center text-muted">返信待ちを探しています…</p> : <p className="text-body px-5 py-10 text-center text-muted">{emptyCopy}</p>}
+          {live && cursor ? <div className="p-3">{moreCopy ? <p className="text-meta mb-2 text-muted">{moreCopy}</p> : null}{more.failed ? <p role="alert" className="text-body mb-2 text-muted">{more.failed}</p> : null}<button type="button" disabled={more.busy} onClick={() => void loadMore()} className={consoleButtonClass("secondary", "sm", "min-h-11")}>{more.busy ? "読み込み中…" : "続きを見る"}</button></div> : null}
         </section>
       </div>
 
       <div className={`min-h-0 min-w-0 ${sub ? "" : "max-lg:hidden"}`}>
         {sub ? <h1 className="sr-only">メッセージ</h1> : null}
-        {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} linkProviderId={linkProviderId} providerId={providerId} drafts={drafts} viewer={viewer} mock={!live} onSend={(reply) => send(shown, reply)} onResolve={(lastGuestMessageId) => resolve(shown, lastGuestMessageId)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null } : null} />
+        {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} linkProviderId={linkProviderId} providerId={providerId} drafts={drafts} viewer={viewer} mock={!live} onSend={(reply) => send(shown, reply)} onResolve={(lastGuestMessageId) => resolve(shown, lastGuestMessageId)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null, onRetry: () => retryOpen(shown.id) } : null} />
           : sub ? <section className="m-4 rounded-2xl border border-line p-5"><a href={listHref} data-messages-move="" onClick={(event) => move(event, listHref)} className="text-body mb-3 inline-block underline lg:hidden">メッセージへ戻る</a><h2 className="text-section">このやりとりは見つかりませんでした</h2><p className="text-body mt-1 text-muted">一覧から選び直してください。</p></section>
             // 開くと既読になるので、選ぶまで右側は空。
             : <div className="flex h-full items-center justify-center">{sorted.length ? <HostEmptyState title="会話を選んでください" text="一覧から選ぶと、やりとりを表示します。" /> : <HostEmptyState title="質問や連絡が届くと、ここに並びます" />}</div>}

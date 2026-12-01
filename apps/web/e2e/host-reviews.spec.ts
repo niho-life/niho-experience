@@ -154,6 +154,8 @@ test("one reply is open at a time and keeps what was written; やめる drops it
   await page.unroute("**/host/reviews**");
 
   await replyForm(oliver, "Oliver").getByRole("button", { name: "やめる" }).click();
+  // 書いた文があるので、消す前に確かめる（#869）。
+  await page.getByRole("dialog", { name: "書いた返信を消しますか？" }).getByRole("button", { name: "返信を消す" }).click();
   await expect(replyForm(oliver, "Oliver")).toHaveCount(0);
   await expect(oliver.getByRole("button", { name: "返信する", exact: true })).toBeFocused();
   await oliver.getByRole("button", { name: "返信する", exact: true }).click();
@@ -197,6 +199,7 @@ test("a review takes a reply from when it is written (nothing is 公開前); a r
   await form.getByRole("button", { name: "英語にする" }).click();
   await expect(form.getByText(YUKI_EN)).toBeVisible();
   await form.getByRole("button", { name: "やめる" }).click();
+  await page.getByRole("dialog", { name: "書いた返信を消しますか？" }).getByRole("button", { name: "返信を消す" }).click();
 
   const sent = recordSent(page);
   const report = yuki.getByRole("button", { name: "報告する" });
@@ -394,4 +397,47 @@ test.describe("320px narrow phone", () => {
     await inside(ask.getByRole("button", { name: "NIHO に報告する" }), "NIHO に報告する");
     expect(await overflowX(page), "report dialog").toBeLessThanOrEqual(0);
   });
+});
+
+test("書きかけの返信は、離れる前と「やめる」の前に確かめる。何も書いていなければ確かめない (#869)", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/host/reviews");
+  const oliver = reviewItem(page, "Oliver さん · イギリス");
+  const form = replyForm(oliver, "Oliver");
+  const japanese = form.getByRole("textbox", { name: "日本語で書く" });
+  // どのレイアウトでも同じに、画面の外へ向かうリンクのクリックを起こす。
+  const clickLinkTo = (href: string) => page.evaluate((to) => { const link = document.createElement("a"); link.href = to; document.body.append(link); link.click(); link.remove(); }, href);
+
+  // 書いていないうちは、やめるも離れるも確かめない。
+  await oliver.getByRole("button", { name: "返信する", exact: true }).click();
+  await form.getByRole("button", { name: "やめる" }).click();
+  await expect(form).toHaveCount(0);
+  await oliver.getByRole("button", { name: "返信する", exact: true }).click();
+  await clickLinkTo("/host/menu");
+  await expect(page).toHaveURL(/\/host\/menu/);
+
+  await page.goto("/host/reviews");
+  await oliver.getByRole("button", { name: "返信する", exact: true }).click();
+  await japanese.fill("ありがとうございました。");
+  // 離れる前：書きかけの返信があると言い、「編集を続ける」で残る。
+  await clickLinkTo("/host/menu");
+  const leave = page.getByRole("dialog", { name: "書きかけの返信があります" });
+  await expect(leave).toContainText("書いた返信は失われます");
+  await leave.getByRole("button", { name: "編集を続ける" }).click();
+  await expect(page).toHaveURL(/\/host\/reviews/);
+  await expect(japanese).toHaveValue("ありがとうございました。");
+
+  // やめる：書いた文があるので確かめる。既定のフォーカスは「やめる」（消さない側）。
+  await form.getByRole("button", { name: "やめる" }).click();
+  const ask = page.getByRole("dialog", { name: "書いた返信を消しますか？" });
+  await expect(ask.getByRole("button", { name: "やめる" })).toBeFocused();
+  await ask.getByRole("button", { name: "やめる" }).click();
+  await expect(japanese).toHaveValue("ありがとうございました。");
+
+  // 消したあとは、離れても確かめない。
+  await form.getByRole("button", { name: "やめる" }).click();
+  await page.getByRole("dialog", { name: "書いた返信を消しますか？" }).getByRole("button", { name: "返信を消す" }).click();
+  await expect(form).toHaveCount(0);
+  await clickLinkTo("/host/menu");
+  await expect(page).toHaveURL(/\/host\/menu/);
 });

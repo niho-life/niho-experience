@@ -32,6 +32,7 @@ vi.mock("@/host/guest-questions-server", () => ({
 }));
 
 import HostMessagesPage from "./page";
+import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostMessages } from "@/components/host/HostMessages";
 import { HostSubHeader } from "@/components/host/HostSubHeader";
 
@@ -89,6 +90,24 @@ describe("Experience messages", () => {
     expect(elements(renderUnavailable(threadError)).find((element) => element.type === HostSubHeader)?.props).toMatchObject({ backLabel: "メッセージ", backHref: "/host/messages?providerId=sample-provider" });
     state.questions = { status: "closed" };
     expect((await page()).props).toMatchObject({ isThread: false, messagesHref: "/host/messages?providerId=sample-provider" });
+  });
+
+  it("読み込めなかったときは「読み直す」を出し、開いていた会話のまま開き直す。準備中は内部の言葉で説明しない（#869）", async () => {
+    const renderUnavailable = (element: ReactElement<Record<string, unknown>>) => (element.type as (props: Record<string, unknown>) => ReactNode)(element.props);
+    const retryLink = (element: ReactElement<Record<string, unknown>>) => {
+      const action = elements(renderUnavailable(element)).find((node) => node.type === HostEmptyState)?.props.action;
+      return isValidElement<Record<string, unknown>>(action) && action.props.children === "読み直す" ? action : undefined;
+    };
+    state.questions = { status: "error" };
+    expect(retryLink(await page())?.props.href).toBe("/host/messages?providerId=sample-provider");
+    expect(retryLink(await page({ thread: "th-3012" }))?.props.href).toBe("/host/messages?providerId=sample-provider&thread=th-3012");
+    expect(retryLink(await page({ booking: BOOKING }))?.props.href).toBe(`/host/messages?providerId=sample-provider&booking=${BOOKING}`);
+    state.questions = { status: "closed" };
+    const closed = await page();
+    expect(retryLink(closed)).toBeUndefined();
+    const texts = JSON.stringify(elements(renderUnavailable(closed)).filter((node) => node.type === HostEmptyState).map((node) => ({ title: node.props.title, text: node.props.text })));
+    expect(texts).toContain("準備ができしだい");
+    expect(texts).not.toMatch(/Experience|接続|有効/);
   });
 
   it("keeps the message page OWNER-only", async () => {

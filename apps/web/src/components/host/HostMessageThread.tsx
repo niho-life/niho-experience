@@ -4,15 +4,17 @@ import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type MouseEventHandler } from "react";
 import { bookingsHref } from "@/host/bookings";
 import { shortDateWithWeekdayJa } from "@/host/format";
-import { BOOKING_THREAD_CLOSED_TEXT, guestMessageView, languageNameJa, REPLY_STATUS, threadContext, threadHeading, waitingSince } from "@/host/messages";
+import { BOOKING_THREAD_CLOSED_TEXT, guestMessageView, REPLY_STATUS, threadContext, threadHeading, waitingSince } from "@/host/messages";
 import type { HostConversationExperience, HostConversationPerson, HostGuestMessage, HostReplyMessage, HostSupportMessage, HostThread, HostThreadMessage } from "@/host/types";
 import { HostContactLink } from "./HostContactLink";
+import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostIcon } from "./HostIcon";
 import { HostSwitch } from "./HostSwitch";
-import { hostActionClass } from "./host-ui";
+import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { HostMessageComposer, type SendReply } from "./HostMessageComposer";
 import type { MessageDraftStore } from "./HostMessageDrafts";
 import { honorificName, MessageAvatar, useLatestMessage, useMessageViewport } from "./HostMessageUI";
+import { guestLanguageLabel, isResolved, RESOLVE_CONFIRM_BODY, RESOLVED_EXPLANATION } from "./HostMessageWords";
 
 export type { ReplyInput } from "./HostMessageComposer";
 
@@ -203,10 +205,13 @@ type ResolutionResult = { ok: true; message: string; changed: boolean } | { ok: 
 function ThreadDetails({ thread, experience, viewer, linkProviderId, showOriginal, onOriginal, onResolve, resolutionBlocked }: { thread: HostThread; experience: HostConversationExperience; viewer: HostConversationPerson | null; linkProviderId: string | null; showOriginal: boolean; onOriginal: () => void; onResolve: (lastGuestMessageId: string) => Promise<ResolutionResult>; resolutionBlocked: boolean }) {
   const resolutionStatus = useRef<HTMLParagraphElement>(null);
   const resolving = useRef(false);
+  const stayButton = useRef<HTMLButtonElement>(null);
+  const [confirming, setConfirming] = useState(false);
   const originalId = useId();
   const [resolution, setResolution] = useState<{ busy: boolean; message: string | null; alert: boolean }>({ busy: false, message: null, alert: false });
   const last = thread.messages.at(-1);
   const canResolve = !resolutionBlocked && Boolean(waitingSince(thread)) && last?.from === "guest";
+  const resolved = isResolved(thread);
   const resolve = async () => {
     if (!canResolve || last?.from !== "guest" || resolving.current) return;
     resolving.current = true;
@@ -222,26 +227,41 @@ function ThreadDetails({ thread, experience, viewer, linkProviderId, showOrigina
       {booking ? <BookingSummary thread={{ ...thread, booking }} experience={experience} linkProviderId={linkProviderId} /> : <ConversationContext thread={thread} experience={experience} />}
       {thread.booking?.closed ? <div className="text-body mt-4 rounded-2xl bg-sand p-4"><b className="text-label block text-ink">この会話は終了しました</b><span className="text-meta text-muted">{BOOKING_THREAD_CLOSED_TEXT}</span></div> : null}
       <div className="mt-4 border-t border-line pt-2">
-        {canResolve || resolution.message ? (
+        {canResolve || resolution.message || resolved ? (
           <div className="mb-1">
             {resolution.message ? (
               <p ref={resolutionStatus} role={resolution.alert ? "alert" : "status"} tabIndex={-1} className={`text-body mb-2 rounded-xl px-4 py-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-moss ${resolution.alert ? "bg-danger-pale text-danger" : "bg-sand text-ink"}`}>
                 {resolution.message}
               </p>
             ) : null}
+            {resolved ? <div className="text-body mb-2 rounded-2xl bg-sand p-4"><b className="text-label block text-ink">対応済み</b><span className="text-meta text-muted">{RESOLVED_EXPLANATION}</span></div> : null}
             {canResolve ? (
-              <button type="button" disabled={resolution.busy} onClick={() => void resolve()} className={hostActionClass("link", { extra: "disabled:cursor-wait disabled:opacity-60" })}>
-                {resolution.busy ? "対応済みにしています…" : "対応済みにする"}
-              </button>
+              <>
+                <button type="button" disabled={resolution.busy} onClick={() => setConfirming(true)} className={hostActionClass("link", { extra: "disabled:cursor-wait disabled:opacity-60" })}>
+                  {resolution.busy ? "対応済みにしています…" : "対応済みにする"}
+                </button>
+                <p className="text-meta text-muted">返信せずに閉じます。新しいメッセージが届くと、返信待ちに戻ります。</p>
+              </>
             ) : null}
           </div>
+        ) : null}
+        {confirming ? (
+          <HostConfirmDialog
+            title="この会話を対応済みにしますか？"
+            description={RESOLVE_CONFIRM_BODY}
+            focusRef={stayButton}
+            stayRef={stayButton}
+            confirm={<button type="submit" className={consoleButtonClass("primary")}>対応済みにする</button>}
+            onConfirm={() => void resolve()}
+            onClose={() => setConfirming(false)}
+          />
         ) : null}
         <label htmlFor={originalId} className="flex min-h-11 w-full cursor-pointer items-center gap-4"><span className="min-w-0 flex-1"><b className="text-label block">原文で表示</b><small className="text-meta text-muted">翻訳の前の文を出します</small></span><HostSwitch id={originalId} checked={showOriginal} onChange={onOriginal} /></label>
         <div><HostContactLink bookingId={thread.booking?.site ? thread.booking.id : null} /></div>
       </div>
       <h4 className="text-heading mt-6 border-t border-line pt-6">この会話の人</h4>
       <div className="mt-2 space-y-3">
-        <div className="flex items-center gap-3"><MessageAvatar name={thread.guest} className="size-10 text-meta" /><span className="min-w-0 [overflow-wrap:anywhere]"><b className="text-label block">{honorificName(thread.guest)}</b><small className="text-meta text-muted">{thread.booking ? "予約者" : isPersonThread(thread) ? "メッセージをくれた人" : "質問した人"} · {languageNameJa(thread.guestLanguage ?? "en")}</small></span></div>
+        <div className="flex items-center gap-3"><MessageAvatar name={thread.guest} className="size-10 text-meta" /><span className="min-w-0 [overflow-wrap:anywhere]"><b className="text-label block">{honorificName(thread.guest)}</b><small className="text-meta text-muted">{[thread.booking ? "予約者" : isPersonThread(thread) ? "メッセージをくれた人" : "質問した人", guestLanguageLabel(thread.guestLanguage)].filter(Boolean).join(" · ")}</small></span></div>
         {thread.person ? <div className="flex items-center gap-3"><MessageAvatar person={thread.person} className="size-10 text-meta" /><span className="min-w-0 [overflow-wrap:anywhere]"><b className="text-label block">{thread.person.name}</b><small className="text-meta text-muted">宛先のホスト</small></span></div> : viewer ? <div className="flex items-center gap-3"><MessageAvatar person={viewer} className="size-10 text-meta" /><span className="min-w-0 [overflow-wrap:anywhere]"><b className="text-label block">{viewer.name}</b><small className="text-meta text-muted">あなた · ホスト</small></span></div> : null}
       </div>
     </div>
@@ -262,7 +282,7 @@ export interface HostMessageThreadProps {
   mock?: boolean;
   onSend: SendReply;
   onResolve: (lastGuestMessageId: string) => Promise<ResolutionResult>;
-  loading?: { failed: string | null } | null;
+  loading?: { failed: string | null; onRetry?: () => void } | null;
 }
 
 const WIDE_COLUMN = "(min-width: 80rem)";
@@ -313,15 +333,16 @@ export function HostMessageThread({ thread, experience, today, headingId, backHr
 
   const details = <ThreadDetails thread={thread} experience={experience} viewer={self} linkProviderId={linkProviderId} showOriginal={showAllOriginal} onOriginal={() => { setShowAllOriginal((show) => !show); setOriginals(new Set()); }} onResolve={onResolve} resolutionBlocked={loading !== null} />;
   const subtitle = isPersonThread(thread) ? (thread.person ? `${honorificName(thread.person.name)}あて` : "人物ページから") : thread.booking ? threadContext(thread) : `予約前の質問${thread.topic ? ` · ${thread.topic}` : ""}`;
+  const subtitleShown = isResolved(thread) ? `対応済み · ${subtitle}` : subtitle;
   return (
     <div className="h-full min-h-0 overflow-hidden bg-canvas xl:grid xl:grid-cols-[minmax(0,1fr)_340px]">
       <section ref={root} aria-label={threadHeading(thread)} className="flex h-[var(--message-viewport-height,100dvh)] min-h-0 min-w-0 flex-col overflow-hidden bg-canvas lg:h-[calc(100dvh-var(--host-top,0px))]">
         <header data-scrolled={feedScrolled || undefined} className="relative z-10 grid shrink-0 grid-cols-[52px_minmax(0,1fr)_auto] items-center bg-canvas px-2 py-2 transition-shadow data-[scrolled]:shadow-[0_6px_12px_-8px_rgb(28_28_26/0.24)] motion-reduce:transition-none lg:min-h-20 lg:grid-cols-[minmax(0,1fr)_auto] lg:gap-3 lg:px-10 xl:grid-cols-[minmax(0,1fr)]">
           <a href={backHref} data-messages-move="" onClick={onBack} aria-label="メッセージへ戻る" className="grid size-11 place-items-center rounded-full hover:bg-sand lg:hidden"><HostIcon name="chevronLeft" className="size-[22px]" /></a>
-          <div className="min-w-0 text-center lg:text-left"><h2 id={headingId} aria-label={threadHeading(thread)} tabIndex={-1} className="text-section truncate focus:outline-none max-lg:text-heading">{honorificName(thread.guest)}</h2><span className="text-meta block truncate! text-muted">{subtitle}</span></div>
+          <div className="min-w-0 text-center lg:text-left"><h2 id={headingId} aria-label={threadHeading(thread)} tabIndex={-1} className="text-section truncate focus:outline-none max-lg:text-heading">{honorificName(thread.guest)}</h2><span className="text-meta block truncate! text-muted">{subtitleShown}</span></div>
           <button type="button" aria-haspopup="dialog" aria-expanded={detailsOpen} onClick={openDetails} className="text-action-sm min-h-11 justify-self-end rounded-full bg-sand px-4 whitespace-nowrap hover:bg-line xl:hidden">詳細</button>
         </header>
-        {loading ? <p role={loading.failed ? "alert" : "status"} className={`text-meta shrink-0 px-5 py-2 lg:px-10 ${loading.failed ? "font-strong text-danger" : "text-muted"}`}>{loading.failed ?? "前のやりとりを読み込んでいます…"}</p> : null}
+        {loading ? <div className="shrink-0 px-5 py-2 lg:px-10"><p role={loading.failed ? "alert" : "status"} className={`text-meta ${loading.failed ? "font-strong text-danger" : "text-muted"}`}>{loading.failed ?? "前のやりとりを読み込んでいます…"}</p>{loading.failed && loading.onRetry ? <button type="button" onClick={loading.onRetry} className={TEXT_BUTTON}>もう一度読み込む</button> : null}</div> : null}
         <div ref={feed} onScroll={(event) => setFeedScrolled(event.currentTarget.scrollTop > 4)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="flex min-h-full flex-col px-4 pb-4 md:px-10">
             <div className="mt-auto"><ThreadIntro thread={thread} experience={experience} today={today} /></div>
