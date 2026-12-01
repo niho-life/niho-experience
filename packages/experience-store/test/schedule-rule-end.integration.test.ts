@@ -84,4 +84,30 @@ describe("ending a repeat on a day", { skip: databaseUrl === undefined }, () => 
       await db.dispose();
     }
   });
+
+  it("also refuses a day after the end that has a payment under review: it holds no seat, but the money is in and support has yet to settle it", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "rule_end_review", { max: 4 });
+    try {
+      const pool = db.pool;
+      await pool.query("INSERT INTO experience_providers (id) VALUES ('provider-a')");
+      await pool.query("INSERT INTO provider_memberships (provider_id, member_identity_id, role) VALUES ('provider-a','owner-a','OWNER')");
+      const store = new ExperienceStore(pool);
+      await store.createProduct(actor, {
+        id: "tea", slug: "tea", status: "PUBLISHED", publicTitle: "Synthetic tea", content: {}, currency: "JPY", unitAmount: 1000, cancellationTermsRef: "terms",
+        sellerNihoAccountRef: "seller", stripeConnectAccountRef: "acct_synthetic", sellerDisplayName: "Synthetic Seller",
+      });
+      await store.saveScheduleRule(actor, "tea", daily, null, command(1));
+      const stored = (await store.listSchedule(actor, "tea")).find((view) => view.rule.rule.id === "daily")!.rule;
+      const review = await store.createBookingHold(actor, { productId: "tea", occurrenceId: occurrenceIdFor("daily", day(15)), seats: 1, idempotencyKey: "review-15" });
+      // A late payment for a released hold leaves the booking under review.
+      await pool.query("UPDATE bookings SET status='PAYMENT_REVIEW' WHERE public_booking_id=$1", [review.publicBookingId]);
+      assert.equal((await pool.query("SELECT status FROM bookings WHERE public_booking_id=$1", [review.publicBookingId])).rows[0].status, "PAYMENT_REVIEW");
+      assert.deepEqual(await detailOf(() => store.shortenScheduleRule(actor, "tea", { ...daily, endsOn: day(10) }, stored.version, command(2))), { reason: "HAS_RESERVATIONS", scope: "AFTER_END", firstLocalDate: day(15) });
+      assert.equal((await store.listSchedule(actor, "tea"))[0]!.rule.rule.endsOn, undefined);
+      // Ending on that day keeps its occurrence, so the review can still be settled against it.
+      assert.equal((await store.shortenScheduleRule(actor, "tea", { ...daily, endsOn: day(15) }, stored.version, command(3))).repeated, false);
+    } finally {
+      await db.dispose();
+    }
+  });
 });

@@ -5,6 +5,7 @@ import { nowMs, nextOpenSlot, occurrenceDates, occurrenceInTheWayOnDates, openIn
 import { addDays, dateLabel, minutesLabel, monthStart, weekDays, WEEKDAY_LABELS } from "./calendar-ui";
 import { CALENDAR_FIELD, CALENDAR_ICON_BUTTON, HostCalendarDialog } from "./HostCalendarDialog";
 import { HostCalendarMonth } from "./HostCalendarMonth";
+import { DANGER_BUTTON } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { consoleButtonClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
@@ -267,6 +268,6 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
     </form>
   </HostCalendarDialog>
   {discarding ? <HostConfirmDialog title="入力を捨てますか？" description="追加の入力は、まだ保存されていません。閉じると、いまの入力は消えます。" focusRef={stayRef} stayRef={stayRef}
-    confirm={<button type="submit" className={consoleButtonClass("primary")}>入力を捨てる</button>} onConfirm={onClose} onClose={() => setDiscarding(false)} /> : null}
+    confirm={<button type="submit" className={DANGER_BUTTON}>入力を捨てる</button>} onConfirm={onClose} onClose={() => setDiscarding(false)} /> : null}
   </>;
 }

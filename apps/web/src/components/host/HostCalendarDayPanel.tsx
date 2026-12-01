@@ -14,8 +14,9 @@ import { HostEmptyState } from "./HostEmptyState";
 import { HostRow } from "./HostRow";
 import { HostSegmented } from "./HostSegmented";
 import { HostSwitch } from "./HostSwitch";
+import { DANGER_BUTTON } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
-import { consoleButtonClass, hostActionClass } from "./host-ui";
+import { hostActionClass } from "./host-ui";
 import { StatusPill } from "./ui";
 
 type Occurrence = HostCalendarData["occurrences"][number];
@@ -188,7 +189,7 @@ export function HostOccurrenceDetail({
     </div> : null}
     {confirmingEnd && occurrenceRule ? <HostConfirmDialog title={`${dateLabel(item.sourceLocalDate)} で終わりにしますか？`}
       description="この日より後の開催はなくなります。この日までの開催と、その予約はそのままです。予約や仮押さえがある日は、終わりにできません。"
-      focusRef={stayEnd} stayRef={stayEnd} confirm={<button type="submit" className={consoleButtonClass("primary")}>この日で終わりにする</button>}
+      focusRef={stayEnd} stayRef={stayEnd} confirm={<button type="submit" className={DANGER_BUTTON}>この日で終わりにする</button>}
       onConfirm={() => onCommand({ action: "setRuleEnd", experienceId: occurrenceRule.experienceId, ruleId: occurrenceRule.id, expectedVersion: occurrenceRule.version, endsOn: item.sourceLocalDate }, item.localDate)}
       onClose={() => setConfirmingEnd(false)} /> : null}
     {pane === "channels" ? <HostCalendarChannelDetails state={channelState} occurrenceId={item.id} /> : null}

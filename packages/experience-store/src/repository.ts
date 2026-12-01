@@ -1676,14 +1676,18 @@ export class ExperienceStore {
     }
   }
 
-  /** A booking, hold or reservation from another site on a day after `endsOn` (by the occurrence's own date): the first such day, named. */
+  /**
+   * A booking, hold or reservation from another site on a day after `endsOn` (by the occurrence's own date): the first such day, named.
+   * A payment under review (PAYMENT_REVIEW) counts too, although it holds no seat: the money is in and support still has to settle it against
+   * its occurrence, so a day that has one is not taken away. (The older whole-rule guard above does not count it; this one leans to refusing.)
+   */
   async #assertNoReservationsAfter(client: PoolClient, providerId: string, ruleId: string, endsOn: string): Promise<void> {
     const result = await client.query<DbRow>(
       `SELECT min(day)::text AS first_day, bool_or(ambiguous) AS ambiguous FROM (
          SELECT o.source_local_date AS day, false AS ambiguous FROM schedule_occurrences o
            JOIN bookings b ON b.provider_id=o.provider_id AND b.occurrence_id=o.occurrence_id
           WHERE o.provider_id=$1 AND o.rule_id=$2 AND o.source_local_date > $4::date AND o.end_at > clock_timestamp()
-            AND (b.status='CONFIRMED' OR (b.status='HOLD' AND b.hold_expires_at > clock_timestamp()))
+            AND (b.status IN ('CONFIRMED','PAYMENT_REVIEW') OR (b.status='HOLD' AND b.hold_expires_at > clock_timestamp()))
          UNION ALL
          SELECT split_part(e.occurrence_id,'@',2)::date AS day, false AS ambiguous FROM external_reservations e
           WHERE e.provider_id=$1 AND split_part(e.occurrence_id,'@',1)=$3 AND split_part(e.occurrence_id,'@',2) > $4::text
