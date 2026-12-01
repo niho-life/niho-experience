@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { HostLoginLink } from "@/components/host/HostAppWindow";
 import { HostContactLink } from "@/components/host/HostContactLink";
+import { HostEntranceHeader } from "@/components/host/HostEntrance";
 import { hostButtonClass, HOST_HEADING } from "@/components/host/host-ui";
 import { HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, LOGIN_ERROR_REASONS, hostInvitationLoginPath, hostPreparationLoginPath, invitationIdOrNull, preparationCaseIdOrNull, withQuery, type LoginErrorReason } from "@/lib/host/routes";
 import { hostIntroPath } from "@/lib/host/intro-path";
@@ -139,29 +140,25 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
   if (known === "unregistered" && config.hostNihoLoginEnabled) {
     // The sign-in worked at NIHO, but no host account is bound to that NIHO account (Epic #591). Nothing of Experience's
     // data was touched. The usual cause is a different method than the one the host was registered with (NIHO does not
-    // join LINE, Google and Apple accounts by address), so it says that first, then how to try again and whom to ask.
+    // join LINE, Google and Apple accounts by address), so it says that first, then how to try again and whom to ask. It says
+    // nothing of any other account (ADR 0004 §5). 基準モック idea/mock/guest-airy-v1 の 12: the wordmark, the sentence, two buttons, the contact.
     return (
-      <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
-        <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>このアカウントは、ホストに登録されていません</h1>
-        <div role="note" className="mt-4 rounded-xl bg-warn-pale p-4 text-ink">
-          <p className="text-body ">いつもと別の方法（LINE・Google など）で入っていませんか？</p>
-          <p className="mt-1 text-muted">ホストの登録に使った方法で、もう一度お試しください。「別の方法でやり直す」を押すと、NIHO の画面でログインの方法を選び直せます。</p>
-        </div>
-        {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. */}
-        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
-          {/* One main button: the way back into the host the person already has (#890). */}
-          <HostLoginLink href={withQuery(loginHref, { switch: switchAccount })} className={hostButtonClass("primary")}>別の方法でやり直す</HostLoginLink>
-          {hasCurrentAccount ? <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>現在のアカウントで続ける</a> : null}
-          <HostContactLink />
-        </div>
-        {/* 「ホストとして登録する」 is the person's own choice (#708, #890), after the question above: with the flag, it signs in again with the intent to register. */}
-        {config.hostSelfRegistrationEnabled ? (
-          <div className="mt-8 border-t border-line pt-6">
-            <p className="text-body text-muted">はじめてホストになるときは、このアカウントで登録できます。登録するまで、何も作られません。</p>
-            <HostLoginLink href={registerHref} className={hostButtonClass("secondary", "mt-3")}>ホストとして登録する</HostLoginLink>
+      <>
+        <HostEntranceHeader />
+        <main id="main" className="mx-auto w-full max-w-[480px] px-6 pt-10 pb-16">
+          <h1 className="text-title">このアカウントは、<br />ホストに登録されていません</h1>
+          <div role="note" className="mt-4 rounded-xl bg-warn-pale p-4 text-ink">
+            <p className="text-body">いつもと別の方法（LINE・Google など）で入っていませんか？</p>
+            <p className="mt-1 text-muted">ホストの登録に使った方法で、もう一度お試しください。「別の方法でやり直す」を押すと、NIHO の画面でログインの方法を選び直せます。</p>
           </div>
-        ) : null}
-      </main>
+          {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. One main button: the way back into the host the person already has (#890). */}
+          <HostLoginLink href={withQuery(loginHref, { switch: switchAccount })} className={hostButtonClass("primary", "min-h-[54px] w-full")}>別の方法でやり直す</HostLoginLink>
+          {/* 「ホストとして登録する」 is the person's own choice (#708, #890), after the question above: with the flag, it signs in again with the intent to register. */}
+          {config.hostSelfRegistrationEnabled ? <HostLoginLink href={registerHref} className={hostButtonClass("secondary", "mt-3 min-h-[54px] w-full")}>はじめてなので、登録する</HostLoginLink> : null}
+          {hasCurrentAccount ? <a href={HOST_HOME_PATH} className={hostButtonClass("secondary", "mt-3 min-h-[54px] w-full")}>現在のアカウントで続ける</a> : null}
+          <p className="mt-6 text-center"><HostContactLink /></p>
+        </main>
+      </>
     );
   }
   return (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { MemberProfileState } from "@niho-experience/experience-store";
 import {
-  hostImage, hostImageAlt, memberEnglishBody, memberMatches, memberMissing, memberRemovePhotoBody, memberSaveBody, missingEnglish, needsEnglish,
+  englishToMake, hostImage, hostImageAlt, memberEnglishBody, memberMatches, memberMissing, memberRemovePhotoBody, memberSaveBody, missingEnglish, needsEnglish, offersRetranslate,
   parseMediaCollection, parsePublicName, placementFor, publicNameBody, publicNameIssue, publicNameMatches, publicNameRefusal, publishBar, publishesOnSave, remainingLabel,
   renamedMediaBody, reservedNameIssue, savedToast, type MediaCollection,
 } from "./host-profile-model";
@@ -167,6 +167,21 @@ describe("toasts and English", () => {
     expect(needsEnglish("紹介", " \n")).toBe(true);
     expect(needsEnglish("紹介", "Intro")).toBe(false);
     expect(needsEnglish("", "")).toBe(false);
+  });
+
+  it("英訳が使えない設定では、「英語を作り直す」を出さず、公開のときも英語を作ろうとしない（#912）", () => {
+    const changed = { ja: "直した日本語", en: "Intro", baseJa: "もとの日本語" };
+    expect(offersRetranslate({ canTranslate: true, ...changed })).toBe(true);
+    expect(offersRetranslate({ canTranslate: false, ...changed })).toBe(false);
+    // 使えるときの条件は今のまま：日本語が変わっていない・英語が無い・日本語が空なら出さない。
+    expect(offersRetranslate({ canTranslate: true, ...changed, baseJa: "直した日本語" })).toBe(false);
+    expect(offersRetranslate({ canTranslate: true, ...changed, en: " " })).toBe(false);
+    expect(offersRetranslate({ canTranslate: true, ...changed, ja: "" })).toBe(false);
+
+    const onlyJapanese = draft({ en: null, ja: { role: "料理家", area: null, quote: null, intro: "紹介" } }) as never;
+    expect(englishToMake(onlyJapanese, true)).toEqual(["role", "intro"]);
+    expect(englishToMake(onlyJapanese, false)).toEqual([]);
+    expect(englishToMake(draft() as never, true)).toEqual([]);
   });
 
   it("counts what is left", () => {

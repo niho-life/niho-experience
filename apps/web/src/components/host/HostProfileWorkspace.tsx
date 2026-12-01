@@ -8,6 +8,7 @@ import { HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
 import { hostBioFieldError, type HostBioDraft } from "./host-bio-form-model";
 import { HOST_BIO_COUNT_LIMITS, PROFILE_LIMITS, hostImage, memberView, missingLine, publishBar, publishesOnSave, type ProviderKind } from "./host-profile-model";
 import { HostLoginLink } from "./HostAppWindow";
+import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { HostIcon, type HostIconName } from "./HostIcon";
 import { HostLegacyMemberProfile } from "./HostLegacyMemberProfile";
 import { HostErrorMessage } from "./HostProviderRequired";
@@ -74,6 +75,8 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
   mediaReadable?: boolean;
 }) {
   const data = useHostProfile({ providerId, owner: editable, live, mediaReadable, hostNames: { name, nameEn }, kindProp });
+  // 英訳が使えない設定のときは、紹介文の英語を自動で作らず、「英語を作り直す」も出さない。英語は自分で書く（#912）。
+  const translationAvailable = useHostTranslationAvailable();
   const { kind } = data;
   const namePiece = data.name.piece;
   const bioPiece = data.bio.piece;
@@ -129,7 +132,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
     title: "紹介文", help: "どんな場所で、何を大切にしているか。200字くらいが目安です。", jaLabel: "日本語", multiline: true,
     jaMax: HOST_BIO_COUNT_LIMITS.ja, enMax: HOST_BIO_COUNT_LIMITS.en, english: "auto", initialJa: bioJa, initialEn: bio?.bioEn ?? bioEn,
     validate: (ja, en) => hostBioFieldError(ja, "ja") ?? (en.trim() ? hostBioFieldError(en, "en") : null),
-    translate: data.host.translateBio, save: data.host.saveBio,
+    translate: translationAvailable ? data.host.translateBio : undefined, save: data.host.saveBio,
   };
   const memberSpec = (field: MemberField, first: boolean): TextSpec => {
     if (field === "name") {
@@ -144,7 +147,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
       title: intro ? "紹介文" : "肩書", help: intro ? "どんな人か、何が好きか。200字くらいが目安です。" : "例：コミュニティマネージャー、染め物職人",
       jaLabel: "日本語", multiline: intro, jaMax: intro ? PROFILE_LIMITS.introJa : PROFILE_LIMITS.role, enMax: intro ? PROFILE_LIMITS.introEn : PROFILE_LIMITS.role,
       english: "auto", initialJa: intro ? view.intro : view.role, initialEn: intro ? view.introEn : view.roleEn,
-      translate: (ja) => data.me.translate(field, ja),
+      translate: translationAvailable ? (ja) => data.me.translate(field, ja) : undefined,
       save: ({ ja, en, englishMade, englishFailed }) => data.me.save({ field, ja, en }, { englishMade, englishFailed }),
     };
   };

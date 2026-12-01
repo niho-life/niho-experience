@@ -11,7 +11,7 @@ const ORIGIN = "https://registration.example.test";
 const KEY = "niho-host-registration-draft";
 const SUBJECT = "n.0123456789abcdef0123456789abcdef";
 const props = { accountName: "合成 花子", nihoDisplayName: "合成 花子", nihoNotificationEmail: "hanako@example.test", termsVersion: "host-registration-test", mode: "niho" as const, quitHref: "/host", subject: SUBJECT };
-const kept = (owner: string) => JSON.stringify({ v: 1, k: "BUSINESS", n: "残してあった屋号", e: "", m: "kept@example.test", a: owner });
+const kept = (owner: string) => JSON.stringify({ v: 2, k: "BUSINESS", n: "残してあった屋号", m: "kept@example.test", a: owner });
 
 let bundle: string;
 
@@ -73,7 +73,7 @@ test("残してあるものが無ければ初期値のまま、開いただけ�
   expect(await page.evaluate((key) => sessionStorage.getItem(key), KEY)).toBeNull();
   await emailField(page).fill("edited@example.test");
   const written = JSON.parse(await page.evaluate((key) => sessionStorage.getItem(key)!, KEY));
-  expect(written).toMatchObject({ v: 1, k: "PERSON", n: "合成 花子", m: "edited@example.test", a: SUBJECT });
+  expect(written).toMatchObject({ v: 2, k: "PERSON", n: "合成 花子", m: "edited@example.test", a: SUBJECT });
   expect(errors).toEqual([]);
 });
 

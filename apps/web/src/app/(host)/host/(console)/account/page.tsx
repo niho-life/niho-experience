@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { AccountPanel, AccountRow, AccountSection } from "@/components/host/HostAccountPanel";
+import { AccountLeaveSection, AccountPanel, AccountRow, AccountSection } from "@/components/host/HostAccountPanel";
 import { HostAppInstall } from "@/components/host/HostAppInstall";
 import { HostNotice } from "@/components/host/HostNotice";
 import { HostNotificationAddress } from "@/components/host/HostNotificationAddress";
@@ -86,6 +86,8 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
           </div>
         </AccountSection>
       ) : null}
+
+      <AccountLeaveSection />
     </HostPageBody>
   );
 }
