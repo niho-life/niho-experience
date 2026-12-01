@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  attemptFor, BOOKING_HOLD_KEPT_MS, BOOKING_HOLD_SHOWN_MS, bookingDraftKey, bookingHeldUntil, bookingStillHeld, clearAllBookingDrafts, clearBookingDraft,
+  attemptFor, BOOKING_HOLD_KEPT_MS, bookingKeptUntil, BOOKING_HOLD_SHOWN_MS, bookingDraftKey, bookingHeldUntil, bookingStillHeld, clearAllBookingDrafts, clearBookingDraft,
   heldUntilLabel, readBookingDraft, writeBookingDraft, type BookingDraft, type DraftStorage,
 } from "./booking-draft";
 
@@ -16,7 +16,7 @@ class MemoryStorage implements DraftStorage {
 const NOW = Date.UTC(2026, 11, 4, 9, 0, 0);
 const KEY = "00000000-0000-4000-8000-000000000884";
 const draft: BookingDraft = {
-  v: 1, slug: "sample-tea", stage: "pay", key: KEY, savedAt: NOW,
+  v: 1, slug: "sample-tea", stage: "pay", key: KEY, savedAt: NOW, locale: "en",
   request: { offerId: "sample-am", occurrenceDate: "2026-12-12", adultCount: 2, childCount: 0, expectedTotalYen: 8000, guestName: "Sample Guest", guestEmail: "guest@example.com" },
   form: { name: "Sample Guest", email: "guest@example.com", note: "", answers: { diet: ["veg"], story: "Hello" } },
   summary: { date: "2026-12-12", startAt: "2026-12-12T01:30:00.000Z", offerId: "sample-am", adults: 2, children: 0, totalYen: 8000 },
@@ -50,7 +50,7 @@ describe("同じタブの記録（#884）", () => {
       "not json", "null", "[]", JSON.stringify({ ...draft, v: 2 }), JSON.stringify({ ...draft, stage: "paid" }), JSON.stringify({ ...draft, key: "short" }),
       JSON.stringify({ ...draft, key: "x".repeat(121) }), JSON.stringify({ ...draft, slug: "another-tea" }), JSON.stringify({ ...draft, savedAt: "soon" }),
       JSON.stringify({ ...draft, form: { ...draft.form, answers: { diet: 5 } } }), JSON.stringify({ ...draft, summary: { ...draft.summary, adults: -1 } }),
-      JSON.stringify({ ...draft, request: "text" }), JSON.stringify({ ...draft, savedAt: NOW + 3_600_000 }),
+      JSON.stringify({ ...draft, request: "text" }), JSON.stringify({ ...draft, savedAt: NOW + 3_600_000 }), JSON.stringify({ ...draft, locale: "fr" }), JSON.stringify({ ...draft, locale: undefined }), JSON.stringify({ ...draft, heldAt: "soon" }),
     ];
     for (const raw of bad) {
       storage.setItem(bookingDraftKey("sample-tea"), raw);
@@ -91,8 +91,33 @@ describe("同じタブの記録（#884）", () => {
   });
 
   it("Stripe の URL・カードの情報など、予約の入力でないものを記録の形に持たない", () => {
-    expect(Object.keys(draft).sort()).toEqual(["form", "key", "request", "savedAt", "slug", "stage", "summary", "v"]);
+    expect(Object.keys(draft).sort()).toEqual(["form", "key", "locale", "request", "savedAt", "slug", "stage", "summary", "v"]);
     expect(JSON.stringify(draft)).not.toMatch(/checkout\.stripe|checkoutUrl|card/i);
+  });
+});
+
+describe("席の時間は、席が取れた答えの時刻から数える（#884）", () => {
+  it("送った時刻ではなく、席を取った答えの時刻（heldAt）から30分。答えが来るまでは、送った時刻", () => {
+    const held = { ...draft, heldAt: NOW + 90_000 };
+    expect(bookingHeldUntil(held)).toBe(NOW + 90_000 + 30 * 60_000);
+    expect(bookingHeldUntil({ savedAt: NOW })).toBe(NOW + 30 * 60_000);
+    // 断られた送信（席を取っていない）の時刻から数えて、短く言わない。
+    expect(bookingHeldUntil({ savedAt: NOW, heldAt: NOW + 5 * 60_000 })).toBeGreaterThan(bookingHeldUntil({ savedAt: NOW }));
+  });
+
+  it("記録は、送った時刻と席が取れた時刻の遅いほうから35分。heldAt を記録に持てる", () => {
+    const storage = new MemoryStorage();
+    const held = { ...draft, heldAt: NOW + 10 * 60_000 };
+    expect(bookingKeptUntil(held)).toBe(NOW + 45 * 60_000);
+    writeBookingDraft(storage, held);
+    expect(readBookingDraft(storage, "sample-tea", NOW + 44 * 60_000)?.heldAt).toBe(NOW + 10 * 60_000);
+    expect(readBookingDraft(storage, "sample-tea", NOW + 45 * 60_000 + 1)).toBeNull();
+  });
+
+  it("言語を持つ（別の言語のページでは、その記録で再開しない）", () => {
+    const storage = new MemoryStorage();
+    writeBookingDraft(storage, { ...draft, locale: "ja" });
+    expect(readBookingDraft(storage, "sample-tea", NOW)?.locale).toBe("ja");
   });
 });
 

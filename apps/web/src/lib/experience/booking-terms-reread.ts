@@ -57,7 +57,7 @@ export async function readSaleTerms(siteOrigin: string, slug: string, fetcher: t
   }
 }
 
-export type TermsChangeKind = "price" | "questions" | "cancellation" | "consent" | "gone";
+export type TermsChangeKind = "price" | "questions" | "cancellation" | "consent" | "seller" | "gone";
 export interface TermsChange {
   readonly kind: TermsChangeKind;
   readonly text: string;
@@ -102,6 +102,21 @@ export function diffSaleTerms(previous: SitePublicSaleTerms, next: SitePublicSal
     if (cancellationSummary(before, locale) !== cancellationSummary(after, locale)) {
       changes.push({ kind: "cancellation", text: ja ? `取消の条件：${cancellationSummary(after, locale)}` : `Cancellation terms: ${cancellationSummary(after, locale)}` });
     }
+  }
+  // Who sells it, who to ask, who takes the money, and the sale plan: what the guest agrees to when they tick the box (#884).
+  if (previous.sellerDisplayName !== next.sellerDisplayName) {
+    changes.push({ kind: "seller", text: ja ? `販売者が変わりました：${previous.sellerDisplayName} → ${next.sellerDisplayName}` : `The seller changed: ${previous.sellerDisplayName} → ${next.sellerDisplayName}` });
+  } else if ((previous.sellerDisclosureUrl ?? null) !== (next.sellerDisclosureUrl ?? null)) {
+    changes.push({ kind: "seller", text: ja ? "販売者の情報が更新されました。" : "The seller’s information was updated." });
+  }
+  if ((previous.bookingContact ?? null) !== (next.bookingContact ?? null)) {
+    changes.push({ kind: "seller", text: ja ? "予約についての連絡先が変わりました。" : "Who to contact about the booking changed." });
+  }
+  if ((previous.paymentCollectedBy ?? null) !== (next.paymentCollectedBy ?? null)) {
+    changes.push({ kind: "seller", text: ja ? "代金を受け取る会社が変わりました。" : "Who receives your payment changed." });
+  }
+  if ((previous.salesPlanRevision ?? null) !== (next.salesPlanRevision ?? null)) {
+    changes.push({ kind: "seller", text: ja ? "販売の条件が更新されました。" : "The sale terms were updated." });
   }
   if ((previous.consentVersion ?? defaultConsentVersion) !== (next.consentVersion ?? defaultConsentVersion)) {
     changes.push({ kind: "consent", text: ja ? "予約の条件が更新されました。" : "The booking terms were updated." });

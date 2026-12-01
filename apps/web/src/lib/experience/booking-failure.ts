@@ -79,8 +79,10 @@ export function checkoutProblem(failure: CheckoutFailure, context: FailureContex
 
   switch (failure.code) {
     case "UNAVAILABLE":
+      // 支払いに戻って返ったなら、席の確保が終わった（支払いは終わっていない）。そうでなくても、同じ key で押し直しても同じ答えなので、
+      // 新しい手続きにする（#884）。受付を止めているとは言わない: 席の確保・決済の残り時間が足りないときも、この答えが返る。
       if (resuming) return make(ja ? `席の確保が終わりました。${paid}もう一度、日にちを選んでください。` : `Your held seats have been released. ${paid} Please choose a date again.`, "reread-dates", true);
-      return make(ja ? `いま、この体験の受付を止めています。${paid}しばらくしてから、もう一度お試しください。` : `This experience isn’t taking bookings right now. ${paid} Please try again later.`, "keep", true);
+      return make(ja ? `この手続きは、いまは受け付けられませんでした。${paid}日にちを読み直したので、もう一度お進みください。進めないときは、しばらくしてからお試しください。` : `We couldn’t take this booking just now. ${paid} We’ve checked the dates again, so please continue. If that doesn’t work, try again in a little while.`, "reread-dates", true);
     case "FULL": {
       const left = failure.seatsLeft ?? 0;
       return make(left > 0
@@ -116,7 +118,8 @@ export function checkoutProblem(failure: CheckoutFailure, context: FailureContex
     case "CONSENT_OUTDATED":
       return make(ja ? `予約の条件が更新されました。${paid}内容を読んで、もう一度同意してください。` : `The booking terms have been updated. ${paid} Please read them and agree again.`, "reread-terms", true);
     case "REQUEST_MISMATCH":
-      return make(ja ? `手続きをはじめからやり直します。${paid}もう一度お試しください。` : `We need to start this booking again. ${paid} Please try again.`, "start-over", false);
+      // この key に別の内容は送れない: 残した記録と key は使えないので消し、入力は残して新しい手続きにする。
+      return make(ja ? `手続きをはじめからやり直します。${paid}入力した内容は残してあります。もう一度お進みください。` : `We need to start this booking again. ${paid} What you entered is still here. Please continue.`, "start-over", true);
     case "INPUT_INVALID":
     case "ANSWERS_INVALID":
     case "VALIDATION_ERROR":

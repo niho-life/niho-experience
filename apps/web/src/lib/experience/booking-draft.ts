@@ -48,8 +48,15 @@ export interface BookingDraft {
   readonly request: Readonly<Record<string, unknown>>;
   readonly form: BookingDraftForm;
   readonly summary: BookingDraftSummary;
-  /** When the request was sent (ms since the epoch): the hold is counted from here. */
+  /** When the request was first sent (ms since the epoch). The record is kept for the server's hold from here. */
   readonly savedAt: number;
+  /**
+   * When the answer came that held the seats (ms since the epoch): the hold the guest is told of is counted from here, not from the send,
+   * because a request that was refused (too many tries, no payment page) held nothing. Absent until the seats are held.
+   */
+  readonly heldAt?: number;
+  /** The language of the page that made it: the way back is offered on that language's page (a request key is not reused across languages). */
+  readonly locale: "en" | "ja";
 }
 
 /** The part of `Storage` this uses, so a test can hand in a map. */
@@ -94,7 +101,8 @@ function parseDraft(value: unknown, slug: string): BookingDraft | null {
   if (!isObject(value) || value.v !== 1 || value.slug !== slug) return null;
   if (value.stage !== "pending" && value.stage !== "pay") return null;
   if (typeof value.key !== "string" || !REQUEST_KEY.test(value.key)) return null;
-  if (!isObject(value.request) || !isEpochMs(value.savedAt)) return null;
+  if (!isObject(value.request) || !isEpochMs(value.savedAt) || (value.heldAt !== undefined && !isEpochMs(value.heldAt))) return null;
+  if (value.locale !== "en" && value.locale !== "ja") return null;
   const { form, summary } = value;
   if (!isObject(form) || !isText(form.name, 400) || !isText(form.email, 400) || !isText(form.note, 4000)) return null;
   const answers = readAnswers(form.answers);
@@ -102,7 +110,7 @@ function parseDraft(value: unknown, slug: string): BookingDraft | null {
   if (!isObject(summary) || !isText(summary.date, 10) || !isText(summary.startAt, 40) || !isText(summary.offerId, 64)
     || !isCount(summary.adults) || !isCount(summary.children) || !isCount(summary.totalYen)) return null;
   return {
-    v: 1, slug, stage: value.stage, key: value.key, request: value.request, savedAt: value.savedAt,
+    v: 1, slug, stage: value.stage, key: value.key, request: value.request, savedAt: value.savedAt, locale: value.locale, ...(value.heldAt === undefined ? {} : { heldAt: value.heldAt }),
     form: { name: form.name, email: form.email, note: form.note, answers },
     summary: { date: summary.date, startAt: summary.startAt, offerId: summary.offerId, adults: summary.adults, children: summary.children, totalYen: summary.totalYen },
   };
@@ -115,7 +123,7 @@ export function readBookingDraft(storage: DraftStorage | null, slug: string, now
     const raw = storage.getItem(bookingDraftKey(slug));
     if (raw === null) return null;
     const draft = raw.length <= 64 * 1024 ? parseDraft(JSON.parse(raw), slug) : null;
-    if (!draft || now - draft.savedAt > BOOKING_HOLD_KEPT_MS || draft.savedAt - now > 60_000) {
+    if (!draft || now > bookingKeptUntil(draft) || draft.savedAt - now > 60_000) {
       storage.removeItem(bookingDraftKey(slug));
       return null;
     }
@@ -154,14 +162,17 @@ export function clearAllBookingDrafts(storage: DraftStorage | null): void {
   } catch { /* nothing to clear */ }
 }
 
-/** When the seats stop being held, as the guest is told (ms since the epoch). */
-export const bookingHeldUntil = (draft: Pick<BookingDraft, "savedAt">): number => draft.savedAt + BOOKING_HOLD_SHOWN_MS;
+/** When the record is no longer worth keeping: the server's hold (35 minutes) from the later of the send and the answer that held the seats. */
+export const bookingKeptUntil = (draft: Pick<BookingDraft, "savedAt" | "heldAt">): number => Math.max(draft.savedAt, draft.heldAt ?? 0) + BOOKING_HOLD_KEPT_MS;
+
+/** When the seats stop being held, as the guest is told (ms since the epoch): 30 minutes from the answer that held them. */
+export const bookingHeldUntil = (draft: Pick<BookingDraft, "savedAt" | "heldAt">): number => (draft.heldAt ?? draft.savedAt) + BOOKING_HOLD_SHOWN_MS;
 
 /** The seats are still held (as far as the guest is told). */
-export const bookingStillHeld = (draft: Pick<BookingDraft, "savedAt">, now = Date.now()): boolean => now < bookingHeldUntil(draft);
+export const bookingStillHeld = (draft: Pick<BookingDraft, "savedAt" | "heldAt">, now = Date.now()): boolean => now < bookingHeldUntil(draft);
 
 /** "18:42": the clock time in the guest's own zone (a hold lasts minutes, so no date and no zone name). */
-export function heldUntilLabel(draft: Pick<BookingDraft, "savedAt">, locale: "en" | "ja", timeZone?: string): string {
+export function heldUntilLabel(draft: Pick<BookingDraft, "savedAt" | "heldAt">, locale: "en" | "ja", timeZone?: string): string {
   return new Intl.DateTimeFormat(locale === "ja" ? "ja-JP" : "en-GB", { hour: "numeric", minute: "2-digit", hour12: false, ...(timeZone ? { timeZone } : {}) }).format(bookingHeldUntil(draft));
 }
 

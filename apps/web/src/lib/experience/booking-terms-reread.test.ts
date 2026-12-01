@@ -68,6 +68,16 @@ describe("販売条件の読み直し（#884）", () => {
     expect(diffSaleTerms(terms([offer()], { consentVersion: "v1" }), terms([offer({ id: "other" })], { consentVersion: "v2" }), "sample-am", "ja")).toEqual([{ kind: "gone", text: "選んでいた開催枠は、なくなりました。" }]);
   });
 
+  it("販売者・販売者の情報・連絡先・代金を受け取る会社・販売の条件が変わったら、それも言う（同意するものが変わるため）", () => {
+    const before = terms([offer()], { sellerDisplayName: "A 社", bookingContact: "PROVIDER", salesPlanRevision: 1 });
+    expect(diffSaleTerms(before, terms([offer()], { sellerDisplayName: "B 社", bookingContact: "PROVIDER", salesPlanRevision: 1 }), "sample-am", "ja")).toEqual([{ kind: "seller", text: "販売者が変わりました：A 社 → B 社" }]);
+    expect(diffSaleTerms(before, terms([offer()], { sellerDisplayName: "A 社", bookingContact: "NIHO_SUPPORT", salesPlanRevision: 1 }), "sample-am", "en")).toEqual([{ kind: "seller", text: "Who to contact about the booking changed." }]);
+    expect(diffSaleTerms(before, terms([offer()], { sellerDisplayName: "A 社", bookingContact: "PROVIDER", salesPlanRevision: 2 }), "sample-am", "ja")).toEqual([{ kind: "seller", text: "販売の条件が更新されました。" }]);
+    expect(diffSaleTerms(before, terms([offer()], { sellerDisplayName: "A 社", bookingContact: "PROVIDER", salesPlanRevision: 1, paymentCollectedBy: "C 社" }), "sample-am", "ja")[0]?.text).toBe("代金を受け取る会社が変わりました。");
+    expect(diffSaleTerms(before, terms([offer()], { sellerDisplayName: "A 社", bookingContact: "PROVIDER", salesPlanRevision: 1, sellerDisclosureUrl: "https://seller.example.test/new" }), "sample-am", "ja")[0]?.text).toBe("販売者の情報が更新されました。");
+    expect(diffSaleTerms(before, before, "sample-am", "ja")).toEqual([]);
+  });
+
   it("入力した回答は、新しい質問にも残るものだけ保ち、答えられなくなったものは外して知らせる", () => {
     const next = [
       question("story", { inputType: "LONG_TEXT" }),
