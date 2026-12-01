@@ -7,7 +7,7 @@ import type { HostNotice } from "@/host/payout";
 import { HostCalendarDialog } from "./HostCalendarDialog";
 import { DISABLED } from "./editor-parts";
 import { INPUT, NARROW } from "./fields";
-import { consoleButtonClass } from "./host-ui";
+import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { HostNoticeLine } from "./HostNoticeLine";
 
 /**
@@ -95,15 +95,15 @@ export function HostNotificationAddress({ providerId, initial, labelId }: { prov
 
   const errorId = `${ids}-error`;
   return (
-    <div role="group" aria-labelledby={labelId} aria-busy={busy} className="flex min-h-10 flex-col justify-center gap-1.5">
-      <div>
+    <div role="group" aria-labelledby={labelId} aria-busy={busy} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+      <div className="min-w-0 flex-1 basis-56">
         {view.effective ? <p className="text-body  [overflow-wrap:anywhere]">{view.effective}</p> : null}
-        {view.pending ? <p className="text-warn">{view.pending} の確認待ち</p> : <p className="text-muted">{notificationAddressSourceText(view)}</p>}
+        {view.pending ? <p className="text-meta text-warn">{view.pending} の確認待ち</p> : <p className="text-meta text-muted">{notificationAddressSourceText(view)}</p>}
       </div>
-      <button ref={opener} type="button" className={consoleButtonClass("secondary", "sm", DISABLED)} disabled={busy} onClick={startEditing}>
+      <button ref={opener} type="button" className={hostActionClass("link", { small: true, extra: "disabled:text-muted disabled:no-underline" })} disabled={busy} onClick={startEditing}>
         通知メールを変更
       </button>
-      {!editing ? <HostNoticeLine notice={notice} /> : null}
+      {!editing ? <div className="basis-full"><HostNoticeLine notice={notice} /></div> : null}
       {editing ? <HostCalendarDialog title="通知メール" onClose={stopEditing} closeDisabled={busy} initialFocusRef={input} positionBesideAnchor={false}>
         <div className="grid gap-3 pb-1">
           {view.pending ? (

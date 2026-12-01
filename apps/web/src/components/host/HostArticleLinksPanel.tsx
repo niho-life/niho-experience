@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FieldRow, FieldSection, INPUT } from "./fields";
-import { consoleButtonClass } from "./host-ui";
+import { hostActionClass } from "./host-ui";
+import { HostNotice } from "./HostNotice";
 
 type Link = { id: string; state: string; providerName: string; writerName: string; writerLabel: string };
 const label: Record<string, string> = { PENDING: "返事待ち", ACCEPTED: "承諾済み", DECLINED: "辞退済み", REVOKED: "取消済み", EXPIRED: "期限切れ" };
@@ -78,15 +79,15 @@ export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
       <FieldRow label="招待" labelId="settings-article-invite">
         <div className="flex w-full flex-wrap gap-2">
           <input aria-labelledby="settings-article-invite" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} className={`${INPUT} min-w-0 flex-1`} placeholder="writer@example.com" />
-          <button type="button" disabled={busy} onClick={() => void invite()} className={consoleButtonClass("secondary", "sm")}>招待する</button>
+          <button type="button" disabled={busy} onClick={() => void invite()} className={hostActionClass("outline", { small: true })}>招待する</button>
         </div>
       </FieldRow>
-      {error ? <p role="alert" className="text-danger">{error}</p> : null}
-      <ul className="grid gap-2">
+      {error ? <div className="my-3"><HostNotice tone="stop">{error}</HostNotice></div> : null}
+      <ul>
         {items.map((item) => (
-          <li key={item.id} className="flex min-h-10 flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
+          <li key={item.id} className="flex min-h-[72px] flex-wrap items-center justify-between gap-x-5 gap-y-1 border-t border-line py-4">
             <span><b>{item.writerName}</b> · {item.writerLabel} · {label[item.state] ?? "状態を確認中"}</span>
-            {item.state === "PENDING" || item.state === "ACCEPTED" ? <button type="button" disabled={busy} onClick={() => void revoke(item.id)} className={consoleButtonClass("ghost", "sm")}>取り消す</button> : null}
+            {item.state === "PENDING" || item.state === "ACCEPTED" ? <button type="button" disabled={busy} onClick={() => void revoke(item.id)} className={hostActionClass("link", { small: true })}>取り消す</button> : null}
           </li>
         ))}
       </ul>

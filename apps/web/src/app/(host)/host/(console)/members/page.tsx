@@ -2,12 +2,11 @@ import type { Metadata } from "next";
 import { HostOperatingTeamPanel } from "@/components/host/HostOperatingTeamPanel";
 import { HostProviderRequiredNotice } from "@/components/host/HostProviderRequired";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
-import { HostSubHeader } from "@/components/host/HostSubHeader";
+import { HostSettingsFrame } from "@/components/host/HostSettingsFrame";
 import { HostPageBody } from "@/components/host/ui";
 import { hostPageContext } from "@/host/data";
 import { config } from "@/lib/config";
 import { hostTeamMode } from "@/lib/host/team-mode-server";
-import { HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
 
 export const metadata: Metadata = { title: "メンバー" };
 
@@ -21,13 +20,12 @@ export default async function HostMembersPage({ searchParams }: { searchParams: 
   if (providerNotFound) return <HostPageBody><HostProviderRequiredNotice /></HostPageBody>;
   if (!provider) return <HostRegisterPrompt title="メンバー" />;
   return (
-    <>
-      <HostSubHeader backHref={withProvider(HOST_SETTINGS_PATH, provider.id)} backLabel="設定" title="" />
+    <HostSettingsFrame providerId={provider.id} providerName={provider.displayName} role={provider.memberRole} current="members">
       <HostPageBody>
         {/* Keyed by provider and role: switching the provider starts from that provider's own team, never from the other one's
             candidate, typed address or ended state. */}
         <HostOperatingTeamPanel key={`${provider.id}:${provider.memberRole ?? "none"}`} providerId={provider.id} providerName={provider.displayName} role={provider.memberRole} mode={hostTeamMode(session)} invitationsEnabled={config.hostTeamInvitationsEnabled} self={{ id: provider.actorId, label: session.displayName }} singleMember={provider.singleMember} />
       </HostPageBody>
-    </>
+    </HostSettingsFrame>
   );
 }

@@ -24,6 +24,10 @@ async function openSettings(page: Page) {
   }
 }
 const isDesktop = (projectName: string) => projectName === "host-desktop";
+/** From lg 設定 moves on to its first item that reads nothing from outside (#844); wait for that before looking at the page. */
+async function settle(page: Page, path: string, projectName: string) {
+  if (path === "/host/settings" && isDesktop(projectName)) await page.waitForURL(/\/host\/profile\?providerId=/);
+}
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 async function signIn(page: Page, query = "") {
@@ -45,19 +49,36 @@ test("/host/home redirects to the first screen and menu owns reviews and sales",
 test("ホストの上部ヘッダーとスマホのメニューが画面幅に収まる", async ({ page }, testInfo) => {
   await signIn(page);
   if (isDesktop(testInfo.project.name)) {
-    await page.goto("/host/settings");
     const operations = page.getByRole("region", { name: "運営" });
     for (const width of [768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
+      await page.goto("/host/settings");
       await expect(menu(page).getByRole("link")).toHaveText(["予約", "カレンダー", "体験", "メッセージ"]);
       await expect(page.getByRole("banner").getByRole("link", { name: "メニュー" })).toHaveCount(0);
       const header = (await page.getByRole("banner").boundingBox())!;
       expect(header.height, `${width}px header`).toBe(72);
       expect(await page.getByRole("banner").evaluate((element) => element.scrollWidth - element.clientWidth), `${width}px header row`).toBe(0);
-      const cards = await operations.getByRole("link").all();
-      const boxes = await Promise.all(cards.map((card) => card.boundingBox()));
-      expect(new Set(boxes.map((box) => box?.x)).size, `${width}px`).toBe(3);
+      if (width < 1024) {
+        const cards = await operations.getByRole("link").all();
+        const boxes = await Promise.all(cards.map((card) => card.boundingBox()));
+        expect(new Set(boxes.map((box) => box?.x)).size, `${width}px`).toBe(3);
+      } else {
+        // From lg (#844) the cards give way to the two panes: the left list is 設定's index, and the overview moves on to the first item that reads nothing from outside.
+        await page.waitForURL(/\/host\/profile\?providerId=sample-provider-kitchen$/);
+        const list = page.getByRole("navigation", { name: "設定の項目", exact: true });
+        await expect(list, `${width}px list`).toBeVisible();
+        await expect(list.getByRole("link").first(), `${width}px first item`).toBeVisible();
+        await expect(list.locator('[aria-current="page"]'), `${width}px chosen once`).toHaveCount(1);
+        await expect(list.getByRole("link", { name: "プロフィール", exact: true }), `${width}px first item chosen`).toHaveAttribute("aria-current", "page");
+      }
       expect(await overflowX(page), `${width}px`).toBe(0);
+    }
+    // Another item is marked once in the list too, and the two panes fit.
+    for (const width of [1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto("/host/settings?section=notifications");
+      await expect(page.getByRole("navigation", { name: "設定の項目", exact: true }).locator('[aria-current="page"]'), `${width}px chosen`).toHaveCount(1);
+      expect(await overflowX(page), `${width}px chosen`).toBe(0);
     }
   } else {
     await page.goto("/host/menu");
@@ -72,7 +93,7 @@ test("ホストの上部ヘッダーとスマホのメニューが画面幅に�
   }
 });
 
-test("console links carry ?providerId=, and each provider has its own data", async ({ page }) => {
+test("console links carry ?providerId=, and each provider has its own data", async ({ page }, testInfo) => {
   await signIn(page, "?providerId=sample-provider-studio");
   await expect(page).toHaveURL(/\/host\/experiences\?providerId=sample-provider-studio/);
   for (const [label, path] of [["体験", "/host/experiences"], ["カレンダー", "/host/calendar"]]) {
@@ -84,10 +105,15 @@ test("console links carry ?providerId=, and each provider has its own data", asy
   // An editor has no メンバー; 設定 is theirs.
   await expect(menu(page).getByRole("link", { name: "メンバー" })).toHaveCount(0);
   await openSettings(page);
-  await page.waitForURL("**/host/settings?providerId=sample-provider-studio");
-  await expect(page.getByRole("heading", { level: 1, name: "設定" })).toBeVisible();
-  await page.locator("main").getByRole("link", { name: /^プロフィール/ }).click();
-  await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
+  if (isDesktop(testInfo.project.name)) {
+    // From lg 設定 opens on its first item that reads nothing from outside (#844), keeping the host.
+    await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
+  } else {
+    await page.waitForURL("**/host/settings?providerId=sample-provider-studio");
+    await expect(page.getByRole("heading", { level: 1, name: "設定" })).toBeVisible();
+    await page.locator("main").getByRole("link", { name: /^プロフィール/ }).click();
+    await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
+  }
   const profile = page.locator("main");
   await expect(profile).toContainText("サンプル工房");
   await expect(profile).toContainText("団体・お店");
@@ -235,8 +261,13 @@ test("体験: the list, one experience, and back", async ({ page }, testInfo) =>
 test("設定の後方互換表示は五つのパネルで、集合案内は体験ごとに設定する", async ({ page }, testInfo) => {
   await signIn(page);
   await openSettings(page);
-  await page.waitForURL(/\/host\/settings$/);
-  await expect(page.getByRole("heading", { level: 1, name: "設定" })).toBeVisible();
+  if (isDesktop(testInfo.project.name)) {
+    // From lg the overview moves on to the first item that reads nothing from outside (#844); the way to アカウント is in the left list.
+    await page.waitForURL(/\/host\/profile\?providerId=sample-provider-kitchen$/);
+  } else {
+    await page.waitForURL(/\/host\/settings$/);
+    await expect(page.getByRole("heading", { level: 1, name: "設定" })).toBeVisible();
+  }
   await expect(page.locator("main").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
   await page.goto("/host/settings?section=all");
   await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText(["掲載情報", "売上受取口座", "カレンダー", "通知設定", "NIHOサポート"]);
@@ -302,7 +333,7 @@ test("アカウント shows the NIHO profile, notification address and this devi
   await expect(account).not.toContainText("ログインのメール");
   await expect(account).not.toContainText("結び付け");
   await expect(page.locator("main")).not.toContainText("メンバーの紹介");
-  await expect(account.getByRole("region", { name: "通知設定", exact: true }).getByRole("group", { name: "通知メールの宛先" })).toBeVisible();
+  await expect(account.getByRole("region", { name: "通知の届け先", exact: true }).getByRole("group", { name: "通知メールの宛先" })).toBeVisible();
   await expect(account.getByRole("link", { name: "通知の種類" })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-studio&section=notifications");
   await expect(account.getByRole("region", { name: "所属しているホスト" })).toHaveCount(0);
   // The old addresses of these sections land here.
@@ -338,6 +369,7 @@ test("console screens have no WCAG 2.2 AA violations", async ({ page }, testInfo
   await signIn(page);
   for (const path of CONSOLE_PAGES) {
     await page.goto(path);
+    await settle(page, path, testInfo.project.name);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await audit(path);
   }
@@ -362,6 +394,7 @@ test("日本語の画面は NIHO Sans の見出し W6・操作 W4 を使う（#7
   await signIn(page);
   for (const path of CONSOLE_PAGES) {
     await page.goto(path);
+    await settle(page, path, testInfo.project.name);
     const heading = page.getByRole("heading", { level: 1 });
     await expect(heading).toBeVisible();
     // 以前は Fraunces から明朝に落ちていた
@@ -396,7 +429,7 @@ test("console screens carry no analytics and stay private", async ({ page }) => 
     expect(html.toLowerCase(), path).not.toContain("umami");
     expect(html, path).not.toContain("__nihoEvents");
   }
-  await page.goto("/host/settings");
+  await page.goto("/host/settings?section=all");
   await expect(page.locator('script[src*="umami"]')).toHaveCount(0);
   expect(await page.evaluate(() => "__nihoEvents" in window)).toBe(false);
   expect(await page.evaluate(() => localStorage.length + sessionStorage.length)).toBe(0);

@@ -14,7 +14,8 @@ import {
 import { hostApiPath } from "@/lib/host/api-path";
 import { HOST_DIRECT_ONBOARDING_PATH, HOST_DIRECT_SELLER_PATH, HOST_PAYOUT_CONSENT_PATH, HOST_PAYOUT_ONBOARDING_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PAYOUT_ANCHOR, withProvider } from "@/lib/host/routes";
 import { FieldRow, FieldSection } from "./fields";
-import { consoleButtonClass } from "./host-ui";
+import { hostActionClass } from "./host-ui";
+import { HostNotice as HostNoticeBand } from "./HostNotice";
 import { HostNoticeLine } from "./HostNoticeLine";
 import { HostStripeLogin } from "./HostStripeLogin";
 
@@ -32,7 +33,7 @@ export function HostPayoutAccountPanel({ providerId, load, notice }: { providerI
   return (
     <FieldSection id={HOST_SETTINGS_PAYOUT_ANCHOR} title="受取口座" status={status}>
       {load.status === "not-owner" ? <p className="flex min-h-10 items-center text-muted">{PAYOUT_ACCOUNT_TEXT.ownerOnly}</p>
-        : load.status === "error" ? <p role="alert" className="flex min-h-10 items-center text-danger">{PAYOUT_ACCOUNT_TEXT.unreadable}</p>
+        : load.status === "error" ? <HostNoticeBand tone="stop">{PAYOUT_ACCOUNT_TEXT.unreadable}</HostNoticeBand>
         : load.status === "setup-required" ? <p className="flex min-h-10 items-center text-muted">{PAYOUT_ACCOUNT_TEXT.setupRequired}</p>
         : load.status === "connect" ? (
           <>
@@ -59,11 +60,11 @@ function ConnectPayout({ providerId, state, label = "受取口座" }: { provider
         <p className={state === "READY" ? "text-muted" : state === "REJECTED" ? "text-danger" : "text-warn"}>{text.line}</p>
         {text.action?.kind === "onboard" ? (
           <form method="post" action={hostApiPath(HOST_PAYOUT_ONBOARDING_PATH, providerId)} data-niho-navigation-form>
-            <button type="submit" className={consoleButtonClass("primary", "sm")}>{text.action.label}</button>
+            <button type="submit" className={hostActionClass("primary")}>{text.action.label}</button>
           </form>
         ) : null}
         {text.action?.kind === "dashboard" ? (
-          <HostStripeLogin providerId={providerId} kind="payout" label={text.action.label} className={consoleButtonClass("secondary", "sm")} />
+          <HostStripeLogin providerId={providerId} kind="payout" label={text.action.label} className={hostActionClass("outline", { small: true })} />
         ) : null}
         {text.action?.kind === "onboard" ? <p className="text-meta text-muted">{PAYOUT_ACCOUNT_TEXT.recentSignInConnect}</p> : null}
       </div>
@@ -86,13 +87,13 @@ function DirectPayout({ providerId, section }: { providerId: string; section: Di
         <p className={ready ? "text-muted" : section.state === "REJECTED" ? "text-danger" : "text-warn"}>{text.line}</p>
         {text.action ? (
           <form method="post" action={hostApiPath(HOST_DIRECT_ONBOARDING_PATH, providerId)} data-niho-navigation-form>
-            <button type="submit" className={consoleButtonClass("primary", "sm")}>{text.action.label}</button>
+            <button type="submit" className={hostActionClass("primary")}>{text.action.label}</button>
           </form>
         ) : null}
         {ready && section.disclosure === "missing" ? (
           <>
             <p className="text-warn">{PAYOUT_ACCOUNT_TEXT.directDisclosureFirst}</p>
-            <div><a href={withProvider(HOST_SELLER_PATH, providerId)} className={consoleButtonClass("primary", "sm")}>販売者表示を入力する</a></div>
+            <div><a href={withProvider(HOST_SELLER_PATH, providerId)} className={hostActionClass("primary")}>販売者表示を入力する</a></div>
           </>
         ) : null}
         {ready && section.disclosure === "ready" && section.accountLast4 && section.consentVersion !== "" ? (
@@ -104,7 +105,7 @@ function DirectPayout({ providerId, section }: { providerId: string; section: Di
               <input type="checkbox" name="accepted" value="yes" required className="mt-1 size-4" />
               上の内容を確認し、この口座で売上を受け取ることに同意します
             </label>
-            <div><button type="submit" className={consoleButtonClass("primary", "sm")}>同意する</button></div>
+            <div><button type="submit" className={hostActionClass("primary")}>同意する</button></div>
           </form>
         ) : null}
         {ready && section.disclosure === "ready" && section.consentVersion === "" ? <p className="text-muted">{PAYOUT_ACCOUNT_TEXT.consentUnavailable}</p> : null}
@@ -132,7 +133,7 @@ function OwnerPayout({ providerId, load }: { providerId: string; load: Extract<E
       </FieldRow>
       {load.standard ? (
         <FieldRow label="ダッシュボード" labelId="settings-payout-dashboard">
-          <div className="py-2"><HostStripeLogin providerId={providerId} kind="direct" label="Stripe で見る" className={consoleButtonClass("secondary", "sm")} /></div>
+          <div className="py-2"><HostStripeLogin providerId={providerId} kind="direct" label="Stripe で見る" className={hostActionClass("outline", { small: true })} /></div>
         </FieldRow>
       ) : null}
       <FieldRow label="Stripe の状態" labelId="settings-payout-stripe">
@@ -148,7 +149,7 @@ function OwnerPayout({ providerId, load }: { providerId: string; load: Extract<E
               <form method="post" action={HOST_PAYOUT_CONSENT_PATH} className="grid gap-2" data-niho-navigation-form>
                 {formFields("withdraw")}
                 <p className="text-body text-muted">{PAYOUT_ACCOUNT_TEXT.withdrawWarning}</p>
-                <div><button type="submit" className={consoleButtonClass("secondary", "sm")}>同意を取り消す</button></div>
+                <div><button type="submit" className={hostActionClass("outline", { small: true })}>同意を取り消す</button></div>
               </form>
             </div>
           )
@@ -164,7 +165,7 @@ function OwnerPayout({ providerId, load }: { providerId: string; load: Extract<E
                 <input type="checkbox" name="accepted" value="yes" required className="mt-1 size-4" />
                 上の内容を確認し、この口座で売上を受け取ることに同意します
               </label>
-              <div><button type="submit" className={consoleButtonClass("primary", "sm")}>同意する</button></div>
+              <div><button type="submit" className={hostActionClass("primary")}>同意する</button></div>
             </form>
           )}
         <p className="text-meta text-muted">{PAYOUT_ACCOUNT_TEXT.recentSignIn}</p>

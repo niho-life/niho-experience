@@ -45,6 +45,7 @@ vi.mock("@/lib/config", () => ({ config: {
   nihoWebOrigin: "https://niho.example",
 } }));
 
+import { HostSettingsDefaultItem } from "@/components/host/HostSettingsDefaultItem";
 import { HostSettingsIndex } from "@/components/host/HostSettingsIndex";
 import { HostStandaloneTranslateSetting } from "@/components/host/HostStandaloneTranslateSetting";
 import HostSettingsPage from "./page";
@@ -98,6 +99,18 @@ describe("host settings server assembly", () => {
     expect(state.loadCalendar).not.toHaveBeenCalled();
     expect(state.loadAddress).not.toHaveBeenCalled();
     expect(state.loadExperiencePayout).not.toHaveBeenCalled();
+  });
+
+  it("moves on from lg to the first item that reads nothing from outside, keeping the host", async () => {
+    const opensOn = async (role: string, query: Record<string, string> = {}) => {
+      state.providerRole = role;
+      return elements(await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one", ...query }) })).find((element) => element.type === HostSettingsDefaultItem)?.props.href;
+    };
+    expect(await opensOn("OWNER")).toBe("/host/profile?providerId=provider-one");
+    expect(await opensOn("EDITOR")).toBe("/host/profile?providerId=provider-one");
+    expect(await opensOn("VIEWER")).toBe("/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=provider-one");
+    // A section screen stays where it is (Stripe's way back and the other sections draw no overview at all).
+    expect(await opensOn("OWNER", { section: "translation" })).toBeUndefined();
   });
 
   it("omits advanced settings for non-owners and when the environment flag is off", async () => {

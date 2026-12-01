@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { HostProfileWorkspace } from "@/components/host/HostProfileWorkspace";
 import { HostProviderRequiredNotice } from "@/components/host/HostProviderRequired";
 import { HostSettingsBackLink } from "@/components/host/HostSettingsBackLink";
+import { HostSettingsFrame } from "@/components/host/HostSettingsFrame";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext } from "@/host/data";
 import { config } from "@/lib/config";
@@ -36,8 +37,8 @@ export default async function HostProfilePage({ searchParams }: { searchParams: 
       initialBio={{ bioJa: overview?.state.bioJa ?? (config.apiMode === "mock" ? provider.bio ?? "" : ""), bioEn: overview?.state.englishConfirmed ? overview.state.bioEn ?? "" : "" }}
       editable={provider.memberRole === "OWNER"} live={live && isMember} mediaReadable={live} />;
   }
-  return <HostPageBody>
-    <HostSettingsBackLink providerId={providerNotFound ? undefined : provider?.id} />
-    {await profile()}
-  </HostPageBody>;
+  // The only change to this page for 設定's two panes (#844): the left list around the screen, which names a host, so none without one.
+  const body = await profile();
+  if (!provider || providerNotFound) return <HostPageBody><HostSettingsBackLink />{body}</HostPageBody>;
+  return <HostSettingsFrame providerId={provider.id} providerName={provider.displayName} role={provider.memberRole} current="profile"><HostPageBody>{body}</HostPageBody></HostSettingsFrame>;
 }

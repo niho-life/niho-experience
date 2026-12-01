@@ -7,7 +7,7 @@ const { lookup } = vi.hoisted(() => ({ lookup: vi.fn() }));
 vi.mock("@/lib/config", () => ({ config: { japaneseSiteEnabled: true } }));
 vi.mock("@/lib/experience/site-publications", () => ({ getSitePublicExperience: lookup }));
 
-import { HostSellerDisclosurePreview } from "@/components/host/HostSellerDisclosurePreview";
+import { SellerDisclosurePanel } from "@/components/host/HostSellerDisclosurePreview";
 import { SiteSellerInformationPage } from "./SiteSellerInformationPage";
 
 const seller: PublicSellerDisclosure = {
@@ -26,7 +26,7 @@ it("renders the preview's contact details in both public locales with the existi
     publication: { slug, publicTitle: "Synthetic experience", japanese: { title: "合成体験" }, unitAmount: 3000 },
     saleTerms: null, sellerDisclosure: seller,
   } });
-  const preview = renderToStaticMarkup(createElement(HostSellerDisclosurePreview, { seller }));
+  const preview = renderToStaticMarkup(createElement(SellerDisclosurePanel, { seller }));
   const japanese = renderToStaticMarkup(await SiteSellerInformationPage({ slug, locale: "ja" }));
   const english = renderToStaticMarkup(await SiteSellerInformationPage({ slug, locale: "en" }));
   const values = [seller.sellerDisplayName, seller.representativeName, seller.publicAddress, seller.publicPhone, seller.publicEmail];

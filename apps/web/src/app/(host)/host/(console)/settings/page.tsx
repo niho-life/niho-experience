@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { FieldRow, FieldSection } from "@/components/host/fields";
 import { AccountPanel } from "@/components/host/HostAccountPanel";
@@ -12,7 +13,10 @@ import { HostSettingsIndex } from "@/components/host/HostSettingsIndex";
 import { HostSupportSettingsPanel } from "@/components/host/HostSupportSettingsPanel";
 import { HostPayoutAccountPanel } from "@/components/host/HostPayoutAccountPanel";
 import { HostArticleLinksPanel } from "@/components/host/HostArticleLinksPanel";
-import { HostIcon } from "@/components/host/HostIcon";
+import { HostEmptyState } from "@/components/host/HostEmptyState";
+import { HostNotice } from "@/components/host/HostNotice";
+import { HostSettingsDefaultItem } from "@/components/host/HostSettingsDefaultItem";
+import { HostSettingsFrame } from "@/components/host/HostSettingsFrame";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { loadHostCalendar } from "@/host/calendar-server";
 import { hostPageContext, loadHostConsoleData, loadHostPayout, type HostPayoutData } from "@/host/data";
@@ -24,6 +28,7 @@ import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYP
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
+import { hostSettingsDefaultItem, hostSettingsFrameGroups, type HostSettingsFrameKey } from "@/lib/host/settings-frame";
 import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSectionOrNull } from "@/lib/host/settings-navigation";
 import type { HostSession } from "@/lib/host/session";
 import { isHostMock } from "@/lib/host/server";
@@ -40,19 +45,15 @@ function connectStep(value: string | string[] | undefined): "return" | "refresh"
   return value === "return" || value === "refresh" ? value : null;
 }
 
-function SettingsDetailHeading({ providerId, title }: { providerId: string; title: string }) {
-  return (
-    <>
-      <nav aria-label="パンくずリスト" className="mb-1">
-        <ol className="flex items-center gap-2 text-nav">
-          <li><Link href={withProvider(HOST_SETTINGS_PATH, providerId)} className="text-nav inline-flex min-h-8 items-center  text-moss underline underline-offset-4">設定</Link></li>
-          <li aria-current="page" className="flex items-center gap-2 text-muted"><HostIcon name="chevronRight" className="size-3" />{title}</li>
-        </ol>
-      </nav>
-      <PageHead title={title} />
-    </>
-  );
-}
+/** The left list's item for a `?section=` screen (the sections that are not in the list, 設定 itself, have none). */
+const FRAME_KEY: Readonly<Partial<Record<HostSettingsSection, HostSettingsFrameKey>>> = {
+  payout: "payout",
+  calendar: "calendar",
+  notifications: "notifications",
+  articles: "articles",
+  support: "support",
+  translation: "translation",
+};
 
 /**
  * 設定 for a product operator (#194, docs/product-operators.md): no provider settings, only where this site's emails go
@@ -117,46 +118,63 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const connect = providerNotFound ? null : connectStep(query.connect);
   const payoutOutcome = providerNotFound ? null : payoutConsentOutcomeOrNull(query.payout);
   const section = connect || payoutOutcome ? "payout" : hostSettingsSectionOrNull(query.section);
-  const missingNotice = providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できる設定を表示しています。</p> : null;
+  const missingNotice = providerNotFound ? <div className="mb-6"><HostNotice tone="warn">指定されたホストを開けませんでした。利用できる設定を表示しています。</HostNotice></div> : null;
+  /** Each screen sits in the two panes (#844): the left list from `lg`, the way back below it. `back="link"`: the shell draws its own header above a settings screen. */
+  const framed = (current: HostSettingsFrameKey | null, body: ReactNode, options: { heading?: "h1" | "p"; back?: "link" | false } = {}) => (
+    <HostSettingsFrame providerId={provider.id} providerName={provider.displayName} role={provider.memberRole} current={current} heading={options.heading} back={options.back ?? "link"}>{body}</HostSettingsFrame>
+  );
   const standaloneTranslation = (!section || section === "translation") && provider.memberRole === "OWNER" && translateRoomsEnabled()
     ? await loadStandaloneTranslationSetting(provider)
     : null;
   if (!section) {
-    return (
-      <HostPageBody>
-        <PageHead title="設定" />
-        <p className="-mt-1.5 mb-3.5 text-muted md:mb-[18px]">
-          <strong>{provider.displayName}</strong>・このホストのメンバー全員に共通です
-        </p>
-        {missingNotice}
-        <HostSettingsIndex
-          key={provider.id}
-          providerId={provider.id}
-          role={provider.memberRole}
-          articlesEnabled={config.hostArticleLinksEnabled || config.nihoWriterEnabled}
-          standaloneTranslation={standaloneTranslation}
-        />
-        <p className="mt-6 border-t border-line pt-4 text-body text-muted">
-          通知の届け先やこの端末など、あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="text-action inline-flex min-h-6 items-center  text-moss underline underline-offset-4">アカウント</Link>」にあります。
-        </p>
-      </HostPageBody>
-    );
+    // From `lg` the left list is the overview and the page moves on to the first item that reads nothing from outside (HostSettingsDefaultItem; a Stripe
+    // or Google screen is never opened by itself, and a host that could not be opened keeps its notice in view). Below `lg` the cards are the overview, as before, and they stay mounted so an old #settings-* hash still forwards.
+    const articlesEnabled = config.hostArticleLinksEnabled || config.nihoWriterEnabled;
+    const firstItem = hostSettingsDefaultItem(hostSettingsFrameGroups({ providerId: provider.id, role: provider.memberRole, articlesEnabled, translationEntry: standaloneTranslation !== null }));
+    return framed(null, <>
+      {firstItem && !providerNotFound ? <HostSettingsDefaultItem href={firstItem.href} /> : null}
+      <div className="lg:hidden">
+        <HostPageBody>
+          <PageHead title="設定" />
+          <p className="-mt-1.5 mb-3.5 text-muted md:mb-[18px]">
+            <strong>{provider.displayName}</strong>・このホストのメンバー全員に共通です
+          </p>
+          {missingNotice}
+          <HostSettingsIndex
+            key={provider.id}
+            providerId={provider.id}
+            role={provider.memberRole}
+            articlesEnabled={articlesEnabled}
+            standaloneTranslation={standaloneTranslation}
+          />
+          <p className="mt-6 border-t border-line pt-4 text-body text-muted">
+            通知の届け先やこの端末など、あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="text-action inline-flex min-h-6 items-center  text-moss underline underline-offset-4">アカウント</Link>」にあります。
+          </p>
+        </HostPageBody>
+      </div>
+      <div className="hidden lg:block">
+        <HostPageBody width="form">
+          {missingNotice}
+          <HostEmptyState title="左から項目を選んでください" text="プロフィール、受取口座、通知など、このホストの設定をここに開きます。" />
+        </HostPageBody>
+      </div>
+    </>, { heading: "h1", back: false });
   }
   if (section === "translation") {
     if (!standaloneTranslation) redirect(withProvider(HOST_SETTINGS_PATH, provider.id));
-    return (
-      <HostPageBody>
-        <SettingsDetailHeading providerId={provider.id} title={HOST_SETTINGS_SECTION_TITLES.translation} />
+    return framed("translation", (
+      <HostPageBody width="form">
+        <PageHead title={HOST_SETTINGS_SECTION_TITLES.translation} />
         {missingNotice}
-        <div id="settings-advanced" className="rounded-xl border border-line p-4">
+        <div id="settings-advanced">
           {standaloneTranslation.status === "live" ? (
             <HostStandaloneTranslateSetting key={provider.id} providerId={provider.id} initialEnabled={standaloneTranslation.enabled} />
           ) : (
-            <p role="alert" className="text-body text-danger">同時通訳の設定を読み込めませんでした。時間をおいて、もう一度お試しください。</p>
+            <HostNotice tone="stop">同時通訳の設定を読み込めませんでした。時間をおいて、もう一度お試しください。</HostNotice>
           )}
         </div>
       </HostPageBody>
-    );
+    ));
   }
   const accountPayout = await loadAccountPayout(session, provider);
   const [{ settings, googleConnection }, payout, liveCalendar, addressLoad] = await Promise.all([
@@ -179,12 +197,12 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const showAccountSection = (part: HostSettingsSection) => section === "all" || section === part;
   const accountContent = <div className="grid gap-3.5">
     {showAccountSection("articles") && provider.memberRole === "OWNER" && (config.hostArticleLinksEnabled || config.nihoWriterEnabled) ? <HostArticleLinksPanel providerId={provider.id} /> : null}
-    {showAccountSection("support") ? <HostSupportSettingsPanel providerId={provider.id} role={provider.memberRole} preview={isHostMock()} /> : null}
+    {showAccountSection("support") ? <HostSupportSettingsPanel providerId={provider.id} role={provider.memberRole} preview={isHostMock()} standalone={section === "support"} /> : null}
   </div>;
 
-  return (
-    <HostPageBody>
-      {section === "all" ? <PageHead title="設定" /> : <SettingsDetailHeading providerId={provider.id} title={HOST_SETTINGS_SECTION_TITLES[section]} />}
+  return framed(FRAME_KEY[section] ?? null, (
+    <HostPageBody width="form">
+      <PageHead title={section === "all" ? "設定" : HOST_SETTINGS_SECTION_TITLES[section]} />
       {/* A confirmed departure starts from that provider and section's saved values. */}
       {missingNotice}
       <HostSettingsForm
@@ -204,5 +222,5 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
         account={accountContent}
       />
     </HostPageBody>
-  );
+  ));
 }
