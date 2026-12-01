@@ -32,7 +32,7 @@ describe("trigger functions pin their search_path (0100)", { skip }, () => {
     await withDb(async (pool) => {
       // The list is read from the migration files, so a function a later edit adds there is checked too.
       const files = ["0092_experience_booking_publication", "0093_host_self_registration", "0094_booking_changes", "0094_host_operations_tools",
-        "0095_host_connect_accounts", "0096_agent_sales", "0097_agent_payouts"];
+        "0095_host_connect_accounts", "0096_agent_sales", "0097_agent_payouts", "0111_guide_article_pairs"];
       const names = new Set<string>();
       for (const file of files) {
         const sql = await readFile(new URL(`../migrations/${file}.sql`, import.meta.url), "utf8");

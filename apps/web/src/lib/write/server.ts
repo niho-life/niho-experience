@@ -41,7 +41,7 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 type JsonObject = Record<string, unknown>;
 type WriteGuideRepository = Pick<GuideRepository,
   "listActiveCategories" | "createArticle" | "listArticles" | "getArticle" | "saveDraft"
-  | "commitPublication" | "stopPublication" | "createMediaAsset" | "markMediaAssetReady"
+  | "createCounterpart" | "commitPublication" | "stopPublication" | "createMediaAsset" | "markMediaAssetReady"
   | "getReadyMediaAsset" | "listReadyMediaAssets" | "confirmMediaAssetWebRights" | "revokeMediaAsset">;
 type WriteProductRepository = Pick<ExperiencePublicationRepository, "listProducts">;
 
@@ -316,6 +316,7 @@ export function privateGuideArticle(article: GuideArticleRecord) {
     content: article.content,
     ...(article.cover === undefined ? {} : { cover: article.cover }),
     draftProductLinks: article.draftProductLinks,
+    ...(article.pair === undefined ? {} : { pair: article.pair }),
     status: article.status,
     ...(article.opsStopReason === undefined ? {} : { opsStopReason: article.opsStopReason }),
     ...(article.opsStopContact === undefined ? {} : { opsStopContact: article.opsStopContact }),

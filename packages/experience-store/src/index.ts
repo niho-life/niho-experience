@@ -534,6 +534,7 @@ export type {
 export type {
   CommitGuidePublicationInput,
   CreateGuideArticleInput,
+  CreateGuideCounterpartInput,
   GuideActorId,
   GuideArticleRecord,
   GuideArticleStatus,
@@ -544,6 +545,7 @@ export type {
   GuideMediaAssetRecord,
   GuideMediaAssetSummary,
   GuideMediaAssetState,
+  GuidePairInfo,
   GuideProductLinkInput,
   GuidePublicationVisibility,
   GuideWriterAuthority,

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildFixtureExperiences, buildPilotExperiences } from "@niho-experience/api-client/mock";
 import { kamakuraAfter4Pm } from "@/content/guides/kamakura-after-4-pm";
 import { PUBLISHED_GUIDES, SAMPLE_GUIDES, guideRegistry, type Guide } from "@/content/guides";
-import { formatGuideDate, guideAlternates, guideCtaInsertAfter, guideOutline, guideProblems, guidePublishProblems, guideReadMinutes, guideRegistryProblems, guidesForExperience, guideSummary, isGuideDate, listedExperienceSlugs, relatedGuidesOf, shareableGuideImage, sortGuides } from "./guides";
+import { formatGuideDate, guideAlternates, guidePairHref, japaneseGuideAlternates, publicGuideArticleToGuide, guideCtaInsertAfter, guideOutline, guideProblems, guidePublishProblems, guideReadMinutes, guideRegistryProblems, guidesForExperience, guideSummary, isGuideDate, listedExperienceSlugs, relatedGuidesOf, shareableGuideImage, sortGuides } from "./guides";
 import { parseGuideMarkdown } from "./guide-markdown";
 import { pickRelatedExperiences } from "./related-experiences";
 import { guideArticleJsonLd } from "./structured-data";
@@ -220,6 +220,35 @@ describe("guide selection", () => {
     expect(guideProblems(translated)).toEqual([]);
     expect(guideAlternates(translated, canonical, null).languages).not.toHaveProperty("ja");
     expect(guideAlternates(translated, canonical, `${SITE}/ja/guides/${sample.slug}`).languages).toEqual({ en: canonical, ja: `${SITE}/ja/guides/${sample.slug}`, "x-default": canonical });
+  });
+});
+
+describe("hreflang of a pair of articles (#928)", () => {
+  const canonical = `${SITE}/guides/${sample.slug}`;
+  const paired = { ...sample, pair: { slug: "rainy-kamakura-ja", language: "ja" as const } };
+  const japanese = { ...sample, slug: "rainy-kamakura-ja", language: "ja" as const, pair: { slug: sample.slug, language: "en" as const } };
+
+  it("says ja on the English article, and en with x-default on the Japanese one, only while the pair is there", () => {
+    expect(guideAlternates(paired, canonical, `${SITE}/ja/guides/rainy-kamakura-ja`)).toEqual({ canonical, languages: { en: canonical, ja: `${SITE}/ja/guides/rainy-kamakura-ja`, "x-default": canonical } });
+    // No pair (unpaired, unlisted, stopped or not public: the store leaves `pair` out): as before.
+    expect(guideAlternates(sample, canonical, null)).toEqual({ canonical, languages: { en: canonical, "x-default": canonical } });
+    const jaCanonical = `${SITE}/ja/guides/rainy-kamakura-ja`;
+    expect(japaneseGuideAlternates(japanese, jaCanonical, SITE)).toEqual({ canonical: jaCanonical, languages: { ja: jaCanonical, en: canonical, "x-default": canonical } });
+    expect(japaneseGuideAlternates({ ...japanese, pair: undefined }, jaCanonical, SITE)).toEqual({ canonical: jaCanonical });
+  });
+
+  it("leads from one article to the other, and nowhere for an article with no pair", () => {
+    expect(guidePairHref(paired)).toBe("/ja/guides/rainy-kamakura-ja");
+    expect(guidePairHref(japanese)).toBe(`/guides/${sample.slug}`);
+    expect(guidePairHref(sample)).toBeNull();
+  });
+
+  it("carries the pair from the store's public article to the page's guide", () => {
+    const article = { articleId: "a", publicationId: 1, publicationNumber: 1, sourceRevision: 1, slug: "x", subject: { kind: "WRITER" }, category: { slug: "walks", labelEn: "Walks", labelJa: "歩く", displayOrder: 1 },
+      title: "T", description: "D", content: { markdown: "## H\n\nB", language: "en", author: sample.author }, visibility: "PUBLIC", indexable: true, productLinks: [], figures: [],
+      firstPublishedAtUtc: "2026-12-01T00:00:00.000Z", publishedAtUtc: "2026-12-01T00:00:00.000Z" } as never;
+    expect(publicGuideArticleToGuide({ ...(article as object), pair: { slug: "x-ja", language: "ja" } } as never).pair).toEqual({ slug: "x-ja", language: "ja" });
+    expect(publicGuideArticleToGuide(article)).not.toHaveProperty("pair");
   });
 });
 
