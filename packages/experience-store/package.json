@@ -38,6 +38,10 @@
       "types": "./src/host-bio-rules.ts",
       "default": "./src/host-bio-rules.ts"
     },
+    "./provider-public-name": {
+      "types": "./src/provider-public-name.ts",
+      "default": "./src/provider-public-name.ts"
+    },
     "./host-seller-provisioning": {
       "types": "./src/host-seller-provisioning.ts",
       "default": "./src/host-seller-provisioning.ts"

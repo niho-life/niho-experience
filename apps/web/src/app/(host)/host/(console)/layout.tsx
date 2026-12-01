@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { HostAppSurfaceGuard, HostLoginLink, HostResumeRefresh } from "@/components/host/HostAppWindow";
+import { HostContactLink } from "@/components/host/HostContactLink";
 import { HostSharedPhotoNotice } from "@/components/host/HostSharedPhoto";
 import { HostRefreshGate, HostSessionKeeper } from "@/components/host/HostSessionKeeper";
 import { HostShell } from "@/components/host/HostShell";
@@ -12,7 +13,8 @@ import { HOST_PROVIDER_OWNER_LIMIT, type ProductOperatorAssignment } from "@niho
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { renderedHostAccessFingerprint } from "@/lib/host/access-fingerprint";
 import { addHostState } from "@/lib/host/providers";
-import { HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LAUNCH_PATH, HOST_LOGIN_PATH, HOST_LOGOUT_PATH } from "@/lib/host/routes";
+import { HOST_HOME_PATH, HOST_LAUNCH_PATH, HOST_LOGIN_PATH, HOST_LOGOUT_PATH } from "@/lib/host/routes";
+import { hostIntroPath } from "@/lib/host/intro-path";
 import { hostLoginLabel, isHostMock, loadHostProviders, readHostSession, requireHostConsole, type ProvidersLoad } from "@/lib/host/server";
 import { sessionKeeperExpiresAt, sessionUsableInApp } from "@/lib/host/session";
 import { productOperatorRepository } from "@/lib/experience/store-server";
@@ -26,11 +28,13 @@ function ProvidersProblem({ status }: { status: Exclude<ProvidersLoad["status"],
       <div role="alert" className="space-y-4">
         <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>もう一度ログインしてください</h1>
         <p className="text-muted">NIHO との接続が終了しています。ほかの端末でログアウトした場合などに起こります。</p>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <HostLoginLink href={HOST_LOGIN_PATH} className={hostButtonClass("primary")}>{hostLoginLabel()}</HostLoginLink>
           <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form>
             <button type="submit" className={hostButtonClass("secondary")}>ログアウト</button>
           </form>
+          {/* Every page that says something went wrong has someone to ask (#890). */}
+          <HostContactLink />
         </div>
       </div>
     );
@@ -39,7 +43,11 @@ function ProvidersProblem({ status }: { status: Exclude<ProvidersLoad["status"],
     <div role="alert" className="space-y-4">
       <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>ホストの情報を読み込めませんでした</h1>
       <p className="text-muted">{config.hostAccountsEnabled ? "読み込めませんでした。" : "NIHO に接続できませんでした。"}時間をおいてもう一度お試しください。</p>
-      <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>もう一度読み込む</a>
+      {/* The one next step is to read again; and someone to ask when that does not help (#890). */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <a href={HOST_HOME_PATH} className={hostButtonClass("primary")}>もう一度読み込む</a>
+        <HostContactLink />
+      </div>
     </div>
   );
 }
@@ -55,7 +63,7 @@ export default async function HostConsoleLayout({ children }: { children: React.
   const session = await readHostSession();
   // A returning host whose session ran out goes to NIHO by itself (#632); after a logout, or anyone else, the usual page:
   // with the app on, a host without a session signs in on the app's start page, inside its window (#177).
-  if (!session) redirect((await returningHostLoginPath()) ?? (config.hostPwaEnabled ? HOST_LAUNCH_PATH : HOST_INTRO_PATH));
+  if (!session) redirect((await returningHostLoginPath()) ?? (config.hostPwaEnabled ? HOST_LAUNCH_PATH : hostIntroPath()));
   const load = await loadHostProviders();
   // Inside the installed app, only a session signed in there is used (#177).
   const appGuard = <HostAppSurfaceGuard enabled={config.hostPwaEnabled} appSurface={sessionUsableInApp(session)} />;
@@ -110,7 +118,7 @@ export default async function HostConsoleLayout({ children }: { children: React.
   return (
     <>
       {appGuard}
-      <HostSessionKeeper accessTokenExpiresAt={sessionKeeperExpiresAt(session)} />
+      <HostSessionKeeper accessTokenExpiresAt={sessionKeeperExpiresAt(session)} introPath={hostIntroPath()} />
       <HostResumeRefresh enabled={config.hostPwaEnabled} />
       {/* The sidebar and the phone menus are client components: they get the id, name and role, not NIHO's internal ids. */}
       {accessFingerprint ? <HostMembershipGuard key={accessFingerprint} initialFingerprint={accessFingerprint}>{shell}</HostMembershipGuard> : shell}

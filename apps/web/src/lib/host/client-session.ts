@@ -24,9 +24,15 @@ export interface HostClientDeps {
   onSignedOut: () => void;
 }
 
+/** The introduction a browser goes to when the session ends. The console sets it (the Japanese page when that site is open, #889); until then, `/host`. */
+let signedOutIntroPath: string = HOST_INTRO_PATH;
+export function setHostSignedOutIntroPath(path: string): void {
+  signedOutIntroPath = path;
+}
+
 /** Where a host goes when the session ends: the app's start page inside the app, the introduction in a browser. */
 export function hostSignedOutPath(standalone = isStandaloneDisplay()): string {
-  return standalone ? HOST_LAUNCH_PATH : HOST_INTRO_PATH;
+  return standalone ? HOST_LAUNCH_PATH : signedOutIntroPath;
 }
 
 function browserDeps(): HostClientDeps {

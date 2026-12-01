@@ -3,37 +3,41 @@
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { HostIcon } from "./HostIcon";
+import { HostContactLink } from "./HostContactLink";
 import { HostProfileDialog, PROFILE_BUTTON } from "./HostProfileDialog";
 import type { SaveResult } from "./host-profile-api";
 import type { Translation } from "./host-profile-api";
-import { needsEnglish, normalizeProfileText, publicNameIssue, remainingLabel, type ProviderKind } from "./host-profile-model";
+import { needsEnglish, normalizeProfileText, publicNameIssue, remainingLabel, reservedNameIssue, type ProviderKind } from "./host-profile-model";
 
 /** Runs a dialog's save: one request at a time, an error line, and a GET-only "check again" after an unknown result. */
 export function useDialogRun(onDone: () => void) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  /** The message ends with the way to ask NIHO (a name only NIHO may give, #911). */
+  const [contact, setContact] = useState(false);
+  const show = (text: string | null, withContact = false) => { setMessage(text); setContact(withContact); };
   const [recheck, setRecheck] = useState<{ run: () => Promise<SaveResult> } | null>(null);
   const running = useRef(false);
   const run = async (task: () => Promise<SaveResult> | SaveResult) => {
     if (running.current) return;
     running.current = true;
     setBusy(true);
-    setMessage(null);
+    show(null);
     setRecheck(null);
     try {
       const result = await task();
       if (result.kind === "saved") onDone();
-      else if (result.kind === "error") { setMessage(result.message); setRecheck(result.recheck ? { run: result.recheck } : null); }
+      else if (result.kind === "error") { show(result.message, result.contact === true); setRecheck(result.recheck ? { run: result.recheck } : null); }
     } finally {
       running.current = false;
       setBusy(false);
     }
   };
-  return { busy, message, setMessage, canRecheck: recheck !== null, run, check: () => { if (recheck) void run(recheck.run); } };
+  return { busy, message, contact, setMessage: show, canRecheck: recheck !== null, run, check: () => { if (recheck) void run(recheck.run); } };
 }
 
-export function DialogMessage({ message }: { message: string | null }) {
-  return message ? <p role="alert" className="mt-3 text-meta text-danger"><HostErrorMessage text={message} /></p> : null;
+export function DialogMessage({ message, contact = false }: { message: string | null; contact?: boolean }) {
+  return message ? <p role="alert" className="mt-3 text-meta text-danger"><HostErrorMessage text={message} />{contact ? <span className="ml-2 inline-block"><HostContactLink /></span> : null}</p> : null;
 }
 
 /** A field with its name inside the top edge (the seller form's look). */
@@ -180,6 +184,9 @@ export function HostNameDialog({ focus, first, initial, save, onClose }: {
     event.preventDefault();
     const issue = (showName ? publicNameIssue(ja, en) : null) ?? (showKind && !kind ? "種別を選んでください。" : null);
     if (issue) { run.setMessage(issue); return; }
+    // A name changed to one with a reserved word is told here, under the field, before anything is sent (#911). The server still decides.
+    const reserved = showName ? reservedNameIssue({ ja, en }, initial) : null;
+    if (reserved) { run.setMessage(reserved.message, true); return; }
     // The name's own save leaves the kind as it is.
     void run.run(() => save({ ja, en, kind: showKind ? kind : null }));
   };
@@ -195,7 +202,7 @@ export function HostNameDialog({ focus, first, initial, save, onClose }: {
         </> : null}
         {showKind ? <KindCards value={kind} onChange={setKind} /> : null}
       </fieldset>
-      <DialogMessage message={run.message} />
+      <DialogMessage message={run.message} contact={run.contact} />
     </form>
   </HostProfileDialog>;
 }
