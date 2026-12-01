@@ -276,6 +276,19 @@ describe("HostBookingDetail operator boundaries", () => {
     expect(html).toContain("メッセージを送る");
   });
 
+  it("says where the guest's phone for the day is, with the session's address, for a booking made here (#885)", () => {
+    const html = renderToStaticMarkup(createElement(HostBookingDetail, {
+      booking: siteBooking(STORED), experienceTitle: STORED.productTitle, today: "2026-11-01", headingId: "booking-heading", notice: "",
+      conversation: null, sessionLink: "/host/bookings/session?date=2026-11-05", providerId: "sample-provider",
+      supportPreview: false, supportHistoryEnabled: false, feeSummaryEnabled: false, translateEnabled: false,
+      onApprove: () => undefined, onDecline: () => undefined, onCancel: () => undefined,
+    })).replace(/<!-- -->/g, "");
+    expect(html).toContain("当日、会えないときに使う電話番号は、予約者が入れたときだけ、この回の画面に出ます。");
+    expect(html).toContain('href="/host/bookings/session?date=2026-11-05"');
+    // The number itself is not on this screen: the rule that only the session shows a phone stays.
+    expect(html).not.toContain("+81 90 0000 0000");
+  });
+
   it("keeps a NIHO-support booking practical and historical, with direct controls owned by the office", () => {
     const html = render({ ...STORED, salesKind: "NIHO_SUPPORT_15", supportHistory: [
       { type: "SUPPORT_ACTION", action: "SUPPORT_CHANGE", outcome: "OK", occurredAtUtc: "2026-11-01T00:00:00.000Z" },

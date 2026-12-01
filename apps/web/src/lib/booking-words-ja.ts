@@ -37,7 +37,8 @@ export function partyJa(adults: number, children: number): string {
 
 /**
  * 予約時に固定した取消条件と、無料取消が終わる時刻。確定メールと予約ページが、同じ事実を同じ言い回しで言う（#885）。
- * `where: "page"` は、結びの文を「このメールに返信」ではなく、予約ページの「キャンセルを依頼する」に向ける。条件が無ければ null。
+ * `where: "page"` は、結びの文を「このメールに返信」ではなく、予約ページの「キャンセルを依頼する」に向ける。
+ * `where: "plain"` は、ボタンも予約ページもまだ無い場所（承認前のメール、ボタンの無い予約ページ）で、窓口を指さずに条件だけを言う。条件が無ければ null。
  */
 export function cancellationTermsWordsJa(
   booking: {
@@ -48,26 +49,29 @@ export function cancellationTermsWordsJa(
     readonly timeZone: string;
   },
   now: Date,
-  where: "email" | "page" = "email",
+  where: "email" | "page" | "plain" = "email",
 ): string | null {
   if (booking.cancellationPolicy === null) return null;
   const page = where === "page";
+  const plain = where === "plain";
   const window = booking.cancellationWindowMinutesBeforeStart;
   const refundBasisPoints = booking.cancellationRefundBasisPoints;
   if (window === null) return "このご予約は返金できません。";
   const deadline = Date.parse(booking.startUtc) - window * 60_000;
-  if (!Number.isFinite(deadline)) return page ? "このご予約の取消・返金の条件を表示できません。下の「キャンセルを依頼する」から、NIHO事務局にご相談ください。" : "このご予約の取消・返金の条件を表示できません。予約ページからキャンセルを依頼してください。NIHO事務局が日本語でご案内します。";
+  if (!Number.isFinite(deadline)) return plain ? "このご予約の取消・返金の条件を表示できません。" : page ? "このご予約の取消・返金の条件を表示できません。下の「キャンセルを依頼する」から、NIHO事務局にご相談ください。" : "このご予約の取消・返金の条件を表示できません。予約ページからキャンセルを依頼してください。NIHO事務局が日本語でご案内します。";
   const period = window % 1_440 === 0 ? `${window / 1_440}日` : window % 60 === 0 ? `${window / 60}時間` : `${window}分`;
   const percent = percentWords(refundBasisPoints);
   if (deadline <= now.getTime()) {
     const label = refundBasisPoints === 10_000 ? "無料キャンセル" : `${percent}返金のキャンセル`;
+    if (plain) return `${label}の受付は、開始の${period}前に終了しました。`;
     return page
       ? `${label}の受付は、開始の${period}前に終了しました。それでも、下の「キャンセルを依頼する」からご相談いただけます。`
       : `${label}の受付は、開始の${period}前に終了しました。キャンセルをご希望の場合は、予約ページから依頼できます。`;
   }
   const moment = `${zonedMomentJa(deadline, booking.timeZone)}（${zoneNameJa(booking.timeZone)}）`;
   if (refundBasisPoints === 10_000) return `${moment}（開始の${period}前）まで無料でキャンセルできます。それ以降は返金できません。`;
-  const after = page ? "それ以降は、下のボタンからキャンセルを依頼できます。" : "それ以降は、予約ページからキャンセルを依頼できます。";
+  // `plain` は、押すボタンも予約ページも指さない：依頼の窓口の文は付けない。
+  const after = plain ? "" : page ? "それ以降は、下のボタンからキャンセルを依頼できます。" : "それ以降は、予約ページからキャンセルを依頼できます。";
   if (refundBasisPoints === 0) return `${moment}（開始の${period}前）までは返金なしでキャンセルできます。${after}`;
   return `${moment}（開始の${period}前）までのキャンセルは${percent}を返金します。${after}`;
 }
