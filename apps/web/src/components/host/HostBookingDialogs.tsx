@@ -31,7 +31,7 @@ import { consoleButtonClass } from "./host-ui";
 
 /** The irreversible actions: danger text on white with the field line (mock v2 `.btn-danger`). */
 export const DANGER_BUTTON =
-  "inline-flex h-[38px] shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line-strong bg-canvas px-4 text-caption   text-danger hover:bg-danger-pale";
+  "inline-flex h-[38px] [[data-host-ui]_&]:h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line-strong bg-canvas px-4 text-action-sm   text-danger hover:bg-danger-pale";
 
 /** A radio group's legend in a dialog. */
 export const GROUP_LABEL = `${FIELD_LABEL} mb-1.5 block`;

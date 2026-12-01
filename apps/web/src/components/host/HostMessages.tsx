@@ -252,7 +252,7 @@ export function HostMessages(props: HostMessagesProps) {
         {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} linkProviderId={linkProviderId} providerId={providerId} drafts={drafts} viewer={viewer} supportHref={supportHref} mock={!live} onSend={(reply) => send(shown, reply)} onResolve={(lastGuestMessageId) => resolve(shown, lastGuestMessageId)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null } : null} />
           : sub ? <section className="m-4 rounded-2xl border border-line p-5"><a href={listHref} data-messages-move="" onClick={(event) => move(event, listHref)} className="text-body mb-3 inline-block underline lg:hidden">メッセージへ戻る</a><h2 className="text-section">このやりとりは見つかりませんでした</h2><p className="text-body mt-1 text-muted">一覧から選び直してください。</p></section>
             // 開くと既読になるので、選ぶまで右側は空。
-            : <div className="flex h-full items-center justify-center"><HostEmptyState title="会話を選んでください" text="一覧から選ぶと、やりとりを表示します。" /></div>}
+            : <div className="flex h-full items-center justify-center">{sorted.length ? <HostEmptyState title="会話を選んでください" text="一覧から選ぶと、やりとりを表示します。" /> : <HostEmptyState title="質問や連絡が届くと、ここに並びます" />}</div>}
       </div>
       {leaveGuard.asking ? <HostLeaveDialog requestKey={leaveGuard.requestKey} onStay={leaveGuard.stay} onLeave={leaveGuard.leave} /> : null}
     </div>

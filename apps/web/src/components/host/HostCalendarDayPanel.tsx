@@ -104,6 +104,8 @@ export function HostOccurrenceDetail({
   const salesMeta = isOpen
     ? !dataFresh ? "確認中" : item.availabilityReason === "AVAILABLE" && hasCounts && item.availableSeats !== undefined ? `あと${item.availableSeats}人` : stateLabel
     : <>新しい予約は入りません{confirmed > 0 ? <span className="block">いまの予約（{confirmed}人）はそのままです</span> : null}</>;
+  // The switch is the host's own setting; what travelers can do may still be stopped (確認待ち・満席・締切), and the words say that, not 受付中.
+  const salesTitle = !isOpen ? "受付を休止中" : !dataFresh || item.availabilityReason === "AVAILABLE" ? "予約を受付中" : "いまは受け付けていません";
   const productTitle = <span className="min-w-0 [overflow-wrap:anywhere]">{item.experienceTitle}</span>;
 
   return <div ref={body} className="space-y-6">
@@ -122,7 +124,7 @@ export function HostOccurrenceDetail({
         </div>
       </div>
       <div>
-        <HostRow title={isOpen ? "予約を受付中" : "受付を休止中"} meta={salesMeta}
+        <HostRow title={salesTitle} meta={salesMeta}
           trailing={canEdit ? <SwitchHit id={`calendar-sales-${item.id}`}><HostSwitch id={`calendar-sales-${item.id}`} aria-label="予約受付" checked={isOpen} disabled={disabled} onChange={(checked) => onSales(checked ? "OPEN" : "CLOSED")} /></SwitchHit> : undefined} />
         {salesChange ? <div className="mb-2 flex flex-wrap items-center gap-x-4 rounded-2xl bg-leaf-pale px-5 text-body text-moss">
           <span role="status" className="py-3">{salesChange.desired === "CLOSED" ? "受付を休止しました" : "受付を再開しました"}</span>

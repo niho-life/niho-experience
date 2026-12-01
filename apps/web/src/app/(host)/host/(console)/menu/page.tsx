@@ -64,12 +64,12 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
       </section> : null}
       {owner ? <div className="grid grid-cols-2 gap-3">
         <Link href={href(HOST_SALES_PATH)} className={TILE}><HostIcon name="sales" outline className="size-8 text-moss" /><span className="mt-auto">売上</span></Link>
-        {hostReviewsUnavailable() ? null : <Link href={href(HOST_REVIEWS_PATH)} className={TILE}><HostIcon name="reviews" className="size-8 text-moss" /><span className="mt-auto flex flex-wrap items-center gap-1">レビュー<HostMenuReviewBadge /></span></Link>}
+        {hostReviewsUnavailable() ? null : <Link href={href(HOST_REVIEWS_PATH)} className={TILE}><HostIcon name="reviews" outline className="size-8 text-moss" /><span className="mt-auto flex flex-wrap items-center gap-1">レビュー<HostMenuReviewBadge /></span></Link>}
       </div> : null}
       {showSettings || showSupportSettings || showWriter ? <nav aria-label="メニューの項目" className="mt-5">
-        {showSettings ? <Link href={href(HOST_SETTINGS_PATH)} className={MENU_ROW}><HostIcon name="settings" outline /><span>設定</span><HostIcon name="chevronRight" /></Link> : null}
-        {showSupportSettings ? <Link href={hostSupportPath()} className={MENU_ROW}><HostIcon name="settings" outline /><span>NIHOサポート設定</span><HostIcon name="chevronRight" /></Link> : null}
-        {showWriter ? <Link href="/write" className={MENU_ROW}><HostIcon name="article" outline /><span>記事</span><HostIcon name="chevronRight" /></Link> : null}
+        {showSettings ? <Link href={href(HOST_SETTINGS_PATH)} className={MENU_ROW}><HostIcon name="settings" outline /><span>設定</span><HostIcon name="chevronRight" outline /></Link> : null}
+        {showSupportSettings ? <Link href={hostSupportPath()} className={MENU_ROW}><HostIcon name="settings" outline /><span>NIHOサポート設定</span><HostIcon name="chevronRight" outline /></Link> : null}
+        {showWriter ? <Link href="/write" className={MENU_ROW}><HostIcon name="article" outline /><span>記事</span><HostIcon name="chevronRight" outline /></Link> : null}
       </nav> : null}
       <section aria-labelledby="menu-account" className="mt-5 border-t border-line pt-4">
         <h2 id="menu-account" className="mb-1 text-section  text-ink">あなた</h2>
@@ -79,11 +79,11 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
             <span className="block">アカウント</span>
             {account.displayName ? <span className="block truncate text-action-sm text-muted">{account.displayName}</span> : null}
           </span>
-          <HostIcon name="chevronRight" />
+          <HostIcon name="chevronRight" outline />
         </Link>
-        {operator ? null : <a href={HOST_TRAVELER_SITE_PATH} className={MENU_ROW}><HostIcon name="experiences" outline /><span>体験サイトを見る</span><HostIcon name="external" /></a>}
-        <a href={config.nihoWebOrigin} className={MENU_ROW}><HostIcon name="home" /><span>NIHO アプリ</span><HostIcon name="external" /></a>
-        <a href={HOST_CONTACT_HREF} className={MENU_ROW}><HostIcon name="messages" outline /><span>ヘルプ・問い合わせ</span><HostIcon name="external" /></a>
+        {operator ? null : <a href={HOST_TRAVELER_SITE_PATH} className={MENU_ROW}><HostIcon name="experiences" outline /><span>体験サイトを見る</span><HostIcon name="external" outline /></a>}
+        <a href={config.nihoWebOrigin} className={MENU_ROW}><HostIcon name="home" outline /><span>NIHO アプリ</span><HostIcon name="external" outline /></a>
+        <a href={HOST_CONTACT_HREF} className={MENU_ROW}><HostIcon name="messages" outline /><span>ヘルプ・問い合わせ</span><HostIcon name="external" outline /></a>
       </section>
       <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form className="mt-2 border-t border-line pt-2">
         <button type="submit" className={MENU_ROW}><HostIcon name="external" outline /><span>ログアウト</span></button>

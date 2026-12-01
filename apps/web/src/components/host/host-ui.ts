@@ -17,13 +17,13 @@ export function hostButtonClass(variant: HostButtonVariant = "primary", extra = 
 
 /**
  * The console's denser buttons (mock v2 of the provider workspace): 38px, 30px inside
- * rows, 48px for a form's one action. `ghost` is text only. hostButtonClass stays for
+ * rows, 48px for a form's one action. In the host screens (`data-host-ui`, #836) both are 44px, the smallest pressable size; admin keeps its own. `ghost` is text only. hostButtonClass stays for
  * the full-page states (sign-in, errors).
  */
 export type HostConsoleButtonVariant = HostButtonVariant | "ghost";
 
 const CONSOLE_BUTTON_BASE = "inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full border   transition-colors";
-const CONSOLE_BUTTON_SIZES = { lg: "h-12 px-6 text-meta", md: "h-[38px] px-4 text-meta", sm: "h-[30px] px-3 text-meta" } as const;
+const CONSOLE_BUTTON_SIZES = { lg: "h-12 px-6 text-meta", md: "h-[38px] px-4 text-meta [[data-host-ui]_&]:h-11", sm: "h-[30px] px-3 text-meta [[data-host-ui]_&]:h-11 [[data-host-ui]_&]:px-4" } as const;
 const CONSOLE_BUTTON_VARIANTS: Record<HostConsoleButtonVariant, string> = {
   primary: "border-transparent bg-leaf text-ink hover:bg-leaf-hover",
   secondary: "border-line-strong bg-canvas text-ink hover:bg-sand",

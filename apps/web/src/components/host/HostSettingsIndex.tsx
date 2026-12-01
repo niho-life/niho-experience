@@ -35,14 +35,14 @@ export function HostSettingsIndex({ providerId, role, articlesEnabled, standalon
             {group.items.map((item) => (
               <li key={item.label}>
                 <Link href={item.href} className="grid h-full min-h-[64px] grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5 rounded-xl border border-line px-3 py-3 hover:bg-sand md:min-h-[108px] md:grid-cols-[minmax(0,1fr)_auto] md:content-start md:items-start md:gap-y-2 md:px-4">
-                  <HostIcon name={item.icon} className="size-6 text-moss" />
+                  <HostIcon name={item.icon} outline className="size-6 text-moss" />
                   <span className="min-w-0 md:col-span-2 md:row-start-2">
                     <span className="text-action block ">{item.label}</span>
                     <span className="block text-action-sm  text-muted">{item.description}</span>
                   </span>
                   <span className="flex items-center justify-end gap-1 md:col-start-2 md:row-start-1">
                     {item.status ? <StatusPill status={item.status} /> : null}
-                    <HostIcon name="chevronRight" className="size-4 text-muted md:hidden" />
+                    <HostIcon name="chevronRight" outline className="size-4 text-muted md:hidden" />
                   </span>
                 </Link>
               </li>

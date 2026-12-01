@@ -116,7 +116,7 @@ export function useHostLeaveGuard(mode: HostLeaveMode): HostLeaveGuard {
   };
 }
 
-const LEAVE_BUTTON = "inline-flex h-[38px] shrink-0 items-center justify-center rounded-full border border-line-strong bg-canvas px-4 text-caption   whitespace-nowrap text-danger hover:bg-danger-pale";
+const LEAVE_BUTTON = "inline-flex h-[38px] [[data-host-ui]_&]:h-11 shrink-0 items-center justify-center rounded-full border border-line-strong bg-canvas px-4 text-action-sm   whitespace-nowrap text-danger hover:bg-danger-pale";
 
 /** `title` and `body` replace the words of `dirty` only (書きかけの返信); saving and unknown always say what they are. */
 export function HostLeaveDialog({ mode = "dirty", title: dirtyTitle, body: dirtyBody, requestKey = 0, onStay, onLeave, onDiscard }: { mode?: Exclude<HostLeaveMode, null>; title?: string; body?: string; requestKey?: number; onStay: () => void; onLeave: () => void; onDiscard?: () => void }) {

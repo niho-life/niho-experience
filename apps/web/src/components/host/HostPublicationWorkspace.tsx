@@ -32,6 +32,7 @@ import { saveEffectLine } from "./publication-save-effect";
 import { HostSegmented } from "./HostSegmented";
 import { HostSwitch } from "./HostSwitch";
 import { HostNotice } from "./HostNotice";
+import { DANGER_BUTTON } from "./HostBookingDialogs";
 import { hostActionClass } from "./host-ui";
 import { copyEditorItem, EDITOR_ITEMS, editorItems, isEditorItemChanged, isManuscriptItem, isTermsItem, parseEditorItem, reapplyEditorItems, withoutPhotoReferences, type EditorForm, type EditorItem } from "./publication-editor-items";
 import { useExperienceEditorNavigation } from "./use-experience-editor-navigation";
@@ -1312,7 +1313,15 @@ export function HostPublicationWorkspace({
     </section>
   </HostPageBody>;
 
-  if (!product) return <HostPageBody><PageHead title="体験を読み込み中" />{error ? <p role="alert" className="rounded-xl bg-rose-50 p-3 text-rose-900"><HostErrorMessage text={error} /></p> : <p>商品を読み込んでいます…</p>}<button type="button" className={consoleButtonClass("secondary")} onClick={() => void refresh().catch((reason) => setError(reason instanceof Error ? reason.message : "読み込みに失敗しました。"))}>再読み込み</button></HostPageBody>;
+  if (!product) {
+    const reread = () => void refresh().catch((reason) => setError(reason instanceof Error ? reason.message : "読み込みに失敗しました。"));
+    return <HostPageBody width="page">
+      <PageHead title="体験の編集" />
+      {error
+        ? <HostNotice tone="stop" action={<button type="button" className={hostActionClass("link")} onClick={reread}>読み込み直す</button>}><HostErrorMessage text={error} /></HostNotice>
+        : <div role="status"><span className="sr-only">体験を読み込んでいます</span><div aria-hidden="true" className="grid gap-10 lg:grid-cols-[24rem_minmax(0,1fr)]"><div className="grid content-start gap-3">{[0, 1, 2].map((row) => <div key={row} className="h-24 rounded-3xl bg-sand motion-safe:animate-pulse" />)}</div><div className="h-80 rounded-3xl bg-sand motion-safe:animate-pulse max-lg:hidden" /></div></div>}
+    </HostPageBody>;
+  }
 
   const textField = (key: string, label: string, value: string, rows = 3) => <Field label={label} value={value} multiline rows={rows} onChange={(next) => updateEnglishContent(key, next)} />;
   const listField = (key: string, label: string) => <Field label={label} value={lines(content[key])} multiline rows={3} onChange={(next) => updateEnglishContent(key, next.split("\n").filter((item) => item.trim().length > 0))} />;
@@ -1895,7 +1904,7 @@ export function HostPublicationWorkspace({
         </HostExperienceItemEditor>}
       />
       {navigation.pending ? <HostConfirmDialog title="変更を捨てますか？" description="この項目の保存していない入力が消えます。" focusRef={stateConfirmStay} stayRef={stateConfirmStay}
-        confirm={<button type="submit" className={consoleButtonClass("primary")}>変更を捨てる</button>} onConfirm={navigation.confirm} onClose={navigation.cancel} /> : null}
+        confirm={<button type="submit" className={DANGER_BUTTON}>変更を捨てる</button>} onConfirm={navigation.confirm} onClose={navigation.cancel} /> : null}
       {discardConfirm ? <HostConfirmDialog title="復元した入力を捨てますか？" description="最後に保存した内容に戻ります。" focusRef={stateConfirmStay} stayRef={stateConfirmStay}
         confirm={<button type="submit" className={consoleButtonClass("primary")}>捨てる</button>} onConfirm={() => void discardToLatest()} onClose={() => setDiscardConfirm(false)} /> : null}
       <EditorDialog open={blockerDialog} onClose={() => setBlockerDialog(false)} title={`${blockerGoal}には、あと${dialogBlockers.length}つ必要です`}>

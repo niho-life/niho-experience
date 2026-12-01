@@ -81,9 +81,17 @@ export function HostExperienceList({ products, loaded, error, pageNotice, owner,
           </ul>
         ) : loaded && !error ? (
           <HostEmptyState title="まだ体験がありません" text="体験を作ると、ここに並びます。名前と料金から始められます。" />
+        ) : !loaded && !error ? (
+          <div role="status">
+            <span className="sr-only">体験を読み込んでいます</span>
+            <div aria-hidden="true" className="grid gap-x-10 gap-y-12 md:grid-cols-2 md:gap-y-14">
+              {[0, 1].map((tile) => <div key={tile} className={tile ? "max-md:hidden" : ""}><div className="aspect-[8/7] rounded-3xl bg-sand motion-safe:animate-pulse md:aspect-[4/3]" /><div className="mt-4 h-5 w-3/5 rounded-full bg-sand motion-safe:animate-pulse" /></div>)}
+            </div>
+          </div>
         ) : null}
       </section>
-      {owner ? <div className="mt-16 empty:hidden"><HostPublishProgress hostName="このホスト" linkProviderId={providerId} providerId={providerId} initialProducts={progressProductsFrom({ products })} /></div> : null}
+      {/* Only once the list is read: before that every step would say まだ, and an owner with experiences would be told to make one. */}
+      {owner && loaded && !error ? <div className="mt-16 empty:hidden"><HostPublishProgress quiet hostName="このホスト" linkProviderId={providerId} providerId={providerId} initialProducts={progressProductsFrom({ products })} /></div> : null}
     </HostPageBody>
   );
 }
