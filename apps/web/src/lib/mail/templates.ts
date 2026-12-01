@@ -192,6 +192,8 @@ export function bookingConfirmationEmail(
     ? "You can cancel this free booking any time before the experience ends."
     : cancellationTermsWords(email, options.now);
   const grant = options.bookingPageGrant;
+  // The one name the booking's questions go to, the same in the meeting details and the closing line.
+  const contact = identity?.bookingContact === "NIHO_SUPPORT" || (!identity && managed) ? "NIHO support" : oneLine(identity?.providerDisplayName ?? host);
   return mail(`Your booking is confirmed: ${experience}, ${calendarDate(email.localDate, DATE_SHORT)} ${email.localStartTime}`, [
     { kind: "p", text: `Hi ${oneLine(email.guestName)},` },
     { kind: "p", text: email.totalAmount === 0 ? "Your free booking is confirmed. No payment is due." : "Your booking is confirmed and paid. Here are the details." },
@@ -217,19 +219,23 @@ export function bookingConfirmationEmail(
     ...(grant
       ? [{
           kind: "link",
-          lead: `See your booking on our site. The link works once and opens the booking on one device, so please don't forward it. You can ask for a new link any time at ${absolute(options.siteUrl, "/bookings")}`,
+          lead: `Your booking page is where you change or cancel your booking and find the meeting details. The link works once and opens the booking on one device, so please don't forward it. You can ask for a new link any time at ${absolute(options.siteUrl, "/bookings")}`,
           label: "View your booking",
           href: bookingPageLink(options.siteUrl, grant),
         } as const]
       : []),
-    { kind: "p", text: `${identity?.bookingContact === "NIHO_SUPPORT" || (!identity && managed) ? "NIHO support" : oneLine(identity?.providerDisplayName ?? host)} will share the meeting details with you before the day.` },
-    { kind: "link", lead: "The experience page:", label: experience, href: absolute(options.siteUrl, `${email.japaneseOnly ? "/ja" : ""}/experiences/${encodeURIComponent(email.experienceSlug)}`) },
+    { kind: "p", text: grant
+      ? `Meeting details appear on your booking page once they are ready, and we email them 24 hours before the start (right away for a booking made closer than that). If they haven't reached you by the day before, ask ${contact} from your booking page.`
+      : `${contact} will share the meeting details with you before the day.` },
+    ...(email.experienceListed === false
+      ? [{ kind: "p", text: grant ? "This experience isn't taking new bookings. Your booking page has everything about your booking." : "This experience isn't taking new bookings." } as const]
+      : [{ kind: "link", lead: "The experience page:", label: experience, href: absolute(options.siteUrl, `${email.japaneseOnly ? "/ja" : ""}/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const]),
     { kind: "p", text: identity?.bookingContact === "PROVIDER"
       ? grant
-        ? `Questions, or need to change or cancel? Open your booking and message ${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)} there. Replying to this email reaches NIHO support, not the host.`
+        ? `Questions? Message ${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)} from your booking page.`
         : "To contact the host, open your booking from your confirmation link. Replying to this email reaches NIHO support, not the host."
       : identity?.bookingContact === "NIHO_SUPPORT"
-        ? "Questions, or need to change or cancel? Open your booking to message NIHO support, or reply to this email."
+        ? grant ? "Questions? Message NIHO support from your booking page, or reply to this email." : "Questions, or need to change or cancel? Reply to this email and NIHO support will help."
         : "Questions, or need to change or cancel? Reply to this email and NIHO support will help." },
   ]);
 }
@@ -386,6 +392,16 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
       { kind: "p", text: `Your booking moved from ${before} to ${after}.` },
       facts,
       { kind: "p", text: deadline ? `${price} ${deadline}` : price },
+      ...page,
+      contact,
+    ]);
+  }
+  if (email.kind === "PAYMENT_REVIEW") {
+    // #885: the payment reached us after the place was released. Money received, place being checked, a full refund if none can be given, nothing to pay again.
+    return mail(`We received your payment: ${experience}, ${when}`, [
+      greeting,
+      { kind: "p", text: `We've received your payment of ${money(email.totalAmount, email.currency)}. Your place isn't confirmed yet: we're checking whether there is still a place for you, and NIHO support will email you. If we can't give you a place, we'll refund the full amount. You don't need to pay again.` },
+      facts,
       ...page,
       contact,
     ]);

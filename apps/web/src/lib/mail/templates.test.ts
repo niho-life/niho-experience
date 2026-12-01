@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BookingConfirmationEmail, BookingLinkEmail } from "@niho-experience/experience-store";
-import { bookingConfirmationEmail, bookingLinkEmail, bookingMessageEmail, managedGuestBookingEmail, managedOperationsBookingEmail, questionReplyEmail, type RenderedMail } from "./templates";
+import { bookingConfirmationEmail, bookingLinkEmail, bookingMessageEmail, bookingNoticeEmail, managedGuestBookingEmail, managedOperationsBookingEmail, questionReplyEmail, type RenderedMail } from "./templates";
 
 /** The guest emails (#285 slice 5) with synthetic data only. */
 const SITE = "https://experience.example";
@@ -133,8 +133,10 @@ describe("bookingConfirmationEmail", () => {
       bookingIdentity: { sellerDisplayName: "Synthetic NIHO Seller", providerDisplayName: "Synthetic Actual Host", bookingContact: "NIHO_SUPPORT" },
     }, { siteUrl: SITE, now: NOW, bookingPageGrant: TOKEN });
     expect(mail.text).toContain("Seller: Synthetic NIHO Seller\nExperience host: Synthetic Actual Host\nBooking contact: NIHO support");
-    expect(mail.text).toContain("NIHO support will share the meeting details");
-    expect(mail.text).toContain("Open your booking to message NIHO support, or reply to this email.");
+    // One window, named the same in the meeting details and the closing line; the page comes first (#885).
+    expect(mail.text).toContain("Meeting details appear on your booking page once they are ready, and we email them 24 hours before the start (right away for a booking made closer than that). If they haven't reached you by the day before, ask NIHO support from your booking page.");
+    expect(mail.text).toContain("Questions? Message NIHO support from your booking page, or reply to this email.");
+    expect(mail.text).not.toContain("Synthetic Actual Host from your booking page");
     expect(mail.text).not.toContain("message Synthetic Actual Host there");
   });
 
@@ -144,8 +146,11 @@ describe("bookingConfirmationEmail", () => {
       bookingIdentity: { sellerDisplayName: "Synthetic Owner Seller", providerDisplayName: "Synthetic Actual Host", bookingContact: "PROVIDER" },
     }, { siteUrl: SITE, now: NOW, bookingPageGrant: TOKEN });
     expect(mail.text).toContain("Seller: Synthetic Owner Seller\nExperience host: Synthetic Actual Host\nBooking contact: Synthetic Actual Host");
-    expect(mail.text).toContain("message Synthetic Actual Host there");
-    expect(mail.text).toContain("Replying to this email reaches NIHO support, not the host.");
+    expect(mail.text).toContain("ask Synthetic Actual Host from your booking page.");
+    expect(mail.text).toContain("Questions? Message Synthetic Actual Host from your booking page.");
+    // A second window is not named: the email's own address is not offered as another way.
+    expect(mail.text).not.toContain("Replying to this email reaches NIHO support");
+    expect(mail.text).not.toContain("ask NIHO support from your booking page");
   });
 
   it("shows the host as the seller and who received the payment for agent sales (#725), not the 20% copy", () => {
@@ -163,7 +168,7 @@ describe("bookingConfirmationEmail", () => {
     const text = (overrides: Partial<BookingConfirmationEmail>, now = NOW) => bookingConfirmationEmail({ ...confirmation, ...overrides }, { siteUrl: SITE, now }).text;
     expect(text({ cancellationPolicy: "FREE_UNTIL_48H", cancellationWindowMinutesBeforeStart: 2_880, cancellationRefundBasisPoints: 10_000 })).toContain("Free cancellation until Thu 12 Nov, 10:00 Japan time (2 days before the start).");
     expect(text({ cancellationPolicy: "NONE", cancellationWindowMinutesBeforeStart: null, cancellationRefundBasisPoints: 0 })).toContain("This booking is non-refundable.");
-    expect(text({}, new Date("2026-11-13T12:00:00.000Z"))).toContain("Free cancellation ended 1 day before the start. Reply to this email and NIHO support can help with a cancellation request.");
+    expect(text({}, new Date("2026-11-13T12:00:00.000Z"))).toContain("Free cancellation ended 1 day before the start. You can still ask to cancel from your booking page.");
     expect(text({ cancellationPolicy: null })).not.toMatch(/refund|cancellation/i);
     expect(text({ adultCount: 1, childCount: 0 })).toContain("Guests: 1 adult\n");
     expect(text({ adultCount: 0, childCount: 2 })).toContain("Guests: 2 children\n");
@@ -176,7 +181,7 @@ describe("bookingConfirmationEmail", () => {
       cancellationRefundBasisPoints: 3_750,
     }, { siteUrl: SITE, now: NOW }).text;
     expect(output).toContain("You can cancel for a 37.5% refund until Sat 14 Nov, 08:30 Japan time (90 minutes before the start).");
-    expect(output).toContain("After that, contact NIHO support to request cancellation.");
+    expect(output).toContain("After that, you can ask to cancel from your booking page.");
   });
 
   it("puts the guest's name in the greeting only, never the address, the meeting point or anything remote", () => {
@@ -229,7 +234,7 @@ describe("the booking page links (#285 slice 6)", () => {
     const mail = bookingConfirmationEmail(confirmation, { siteUrl: SITE, now: NOW, bookingPageGrant: GRANT });
     grantOnlyInFragment(mail);
     expect(mail.text).toContain(`The link works once and opens the booking on one device, so please don't forward it. You can ask for a new link any time at ${SITE}/bookings\n`);
-    expect(linesWith(mail, "https://").filter((line) => !line.startsWith("See your booking"))).toEqual([`${SITE}/bookings/open#g=${GRANT}`, `${SITE}/experiences/sample-tea`]);
+    expect(linesWith(mail, "https://").filter((line) => !line.startsWith("Your booking page is where"))).toEqual([`${SITE}/bookings/open#g=${GRANT}`, `${SITE}/experiences/sample-tea`]);
     for (const grant of [null, undefined]) {
       expect(bookingConfirmationEmail(confirmation, { siteUrl: SITE, now: NOW, bookingPageGrant: grant }).text).not.toContain("/bookings");
     }
@@ -303,5 +308,69 @@ describe("MANAGED_20 booking mail", () => {
     }, SITE);
     expect(mail.subject).toContain("[体験ホスト] 予約確定");
     expect(`${mail.subject}${mail.text}${mail.html}`).not.toMatch(/Synthetic Guest|managed@example\.test|https?:\/\/|支払いへ進む/);
+  });
+});
+
+describe("the emails after booking: meeting details, one contact, an experience no longer listed (#885)", () => {
+  const identity = (bookingContact: "NIHO_SUPPORT" | "PROVIDER") => ({ sellerDisplayName: "Synthetic Seller", providerDisplayName: "Synthetic Actual Host", bookingContact });
+  const email = (patch: Partial<BookingConfirmationEmail>, grant: string | null = TOKEN) => bookingConfirmationEmail({ ...confirmation, ...patch }, { siteUrl: SITE, now: NOW, bookingPageGrant: grant });
+
+  it("opens the contact with the booking page, where a booking is changed or cancelled, and names one window, the same everywhere", () => {
+    const mail = email({ bookingIdentity: identity("PROVIDER") });
+    const lines = mail.text.split("\n");
+    const page = lines.findIndex((line) => line.startsWith("Your booking page is where you change or cancel your booking and find the meeting details."));
+    const meeting = lines.findIndex((line) => line.startsWith("Meeting details appear on your booking page once they are ready"));
+    const questions = lines.findIndex((line) => line.startsWith("Questions? Message Synthetic Actual Host from your booking page."));
+    expect(page).toBeGreaterThan(-1);
+    expect(page).toBeLessThan(meeting);
+    expect(meeting).toBeLessThan(questions);
+    expect(mail.text).not.toMatch(/NIHO support/);
+    expect(mail.html).toContain("Your booking page is where you change or cancel your booking");
+  });
+
+  it("leaves out the page when there is no link: only the host sharing the details", () => {
+    const mail = email({ bookingIdentity: identity("PROVIDER") }, null);
+    expect(mail.text).not.toContain("from your booking page");
+    expect(mail.text).toContain("Synthetic Actual Host will share the meeting details with you before the day.");
+  });
+
+  it("does not link to an experience that is no longer listed, and says where the booking is", () => {
+    const ended = email({ experienceListed: false });
+    expect(ended.text).toContain("This experience isn't taking new bookings. Your booking page has everything about your booking.");
+    expect(ended.text).not.toContain("The experience page:");
+    expect(ended.html).not.toContain("/experiences/sample-tea");
+    expect(email({ experienceListed: false }, null).text).toContain("This experience isn't taking new bookings.");
+    expect(email({ experienceListed: true }).text).toContain("The experience page:");
+    expect(email({}).text).toContain("The experience page:");
+  });
+
+  it("words the cancellation terms for the email without pointing to a reply, and without naming a second window", () => {
+    const partial = email({ cancellationWindowMinutesBeforeStart: 2_880, cancellationRefundBasisPoints: 5_000 });
+    expect(partial.text).toContain("You can cancel for a 50% refund until");
+    expect(partial.text).toContain("After that, you can ask to cancel from your booking page.");
+    expect(partial.text).not.toContain("contact NIHO support");
+  });
+});
+
+describe("the payment-under-review notice (#885)", () => {
+  const facts = { publicBookingId: confirmation.publicBookingId, guestEmail: "guest@example.com", guestName: "Sample Guest", guestLanguage: "EN" as const, experienceTitle: "Synthetic tea ceremony", experienceSlug: "sample-tea", localDate: "2026-11-14", localStartTime: "10:00", timeZone: "Asia/Tokyo", hostDisplayName: "Sample Host" };
+  const notice = { ...facts, kind: "PAYMENT_REVIEW" as const, totalAmount: 10_000, currency: "JPY" };
+
+  it("tells an English guest: payment received, place being checked, a full refund if none, nothing to pay again", () => {
+    const mail = bookingNoticeEmail(notice, { siteUrl: SITE, bookingPageGrant: TOKEN });
+    expect(mail.subject).toBe("We received your payment: Synthetic tea ceremony, Sat 14 Nov 2026 10:00");
+    expect(mail.text).toContain("We've received your payment of ¥10,000. Your place isn't confirmed yet: we're checking whether there is still a place for you, and NIHO support will email you. If we can't give you a place, we'll refund the full amount. You don't need to pay again.");
+    expect(mail.text).toContain(`${SITE}/bookings/open#g=${TOKEN}`);
+    expect(mail.html).toContain("You don&#39;t need to pay again.");
+    expect(mail.html).toContain("¥10,000");
+    expect(bookingNoticeEmail(notice, { siteUrl: SITE }).text).not.toContain("/bookings/open");
+  });
+
+  it("tells a Japanese guest the same, in Japanese only", () => {
+    const mail = bookingNoticeEmail({ ...notice, guestLanguage: "JA", guestName: "合成 花子", experienceTitle: "合成の茶道体験" }, { siteUrl: SITE, bookingPageGrant: TOKEN });
+    expect(mail.subject).toContain("お支払いを受け取りました：合成の茶道体験");
+    expect(mail.text).toContain("お支払い（10,000円）は受け取っています。ご予約はまだ確定していません。席の確認をしています。事務局からメールでご連絡します。席が取れなかった場合は、全額をお返しします。もう一度お支払いいただく必要はありません。");
+    expect(mail.html).toContain("もう一度お支払いいただく必要はありません。");
+    expect(`${mail.subject}\n${mail.text}`).not.toMatch(/\b(Hi|We've received|refund the full amount)\b/);
   });
 });

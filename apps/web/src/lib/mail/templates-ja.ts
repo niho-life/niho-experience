@@ -31,6 +31,8 @@ export function bookingConfirmationEmailJa(
   const free = email.totalAmount === 0;
   const policy = free ? "無料のご予約は、体験が終わるまでいつでもキャンセルできます。" : cancellationTermsWordsJa(email, options.now);
   const grant = options.bookingPageGrant;
+  // 予約の質問の窓口は1つだけ。集合場所のご案内と結びの文で同じ名前を使う。
+  const contact = identity?.bookingContact === "NIHO_SUPPORT" || (!identity && managed) ? "NIHO事務局" : oneLine(identity?.providerDisplayName ?? host);
   return japanMail(`ご予約が確定しました：${experience}（${when(email.localDate, email.localStartTime)}）`, [
     greeting(email.guestName),
     { kind: "p", text: free ? "無料のご予約が確定しました。お支払いは不要です。" : "ご予約が確定し、お支払いが完了しました。内容をご確認ください。" },
@@ -57,20 +59,24 @@ export function bookingConfirmationEmailJa(
       ? [
           {
             kind: "link",
-            lead: `サイトでご予約を確認できます。リンクは1回だけ使え、1つの端末でご予約を開きます。転送しないでください。新しいリンクは ${NEW_LINK_PAGE(options.siteUrl)} からいつでも請求できます。`,
+            lead: `取消と日付の変更、集合場所のご案内は、予約ページでご確認いただけます。リンクは1回だけ使え、1つの端末でご予約を開きます。転送しないでください。新しいリンクは ${NEW_LINK_PAGE(options.siteUrl)} からいつでも請求できます。`,
             label: "ご予約を確認する",
             href: bookingPageLink(options.siteUrl, grant),
           } as const,
         ]
       : []),
-    { kind: "p", text: `${identity?.bookingContact === "NIHO_SUPPORT" || (!identity && managed) ? "NIHO事務局" : oneLine(identity?.providerDisplayName ?? host)}から、開催前に集合場所などのご案内をお送りします。` },
-    { kind: "link", lead: "体験のページ：", label: experience, href: absolute(options.siteUrl, `/ja/experiences/${encodeURIComponent(email.experienceSlug)}`) },
+    { kind: "p", text: grant
+      ? `集合場所などのご案内は、準備ができ次第、予約ページに出ます。開始の24時間前にメールでもお送りします（直前のご予約は、すぐお送りします）。前日までに届かないときは、予約ページから${contact}にお問い合わせください。`
+      : `${contact}から、開催前に集合場所などのご案内をお送りします。` },
+    ...(email.experienceListed === false
+      ? [{ kind: "p", text: grant ? "この体験は、新しいご予約を受け付けていません。ご予約の内容は、予約ページでご確認いただけます。" : "この体験は、新しいご予約を受け付けていません。" } as const]
+      : [{ kind: "link", lead: "体験のページ：", label: experience, href: absolute(options.siteUrl, `/ja/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const]),
     { kind: "p", text: identity?.bookingContact === "PROVIDER"
       ? grant
-        ? `ご不明な点や変更・取消のご希望は、予約ページから${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)}へメッセージをお送りください。このメールへの返信はホストではなくNIHO事務局に届きます。`
+        ? `ご不明な点は、予約ページから${oneLine(identity.providerDisplayName ?? identity.sellerDisplayName)}へメッセージをお送りください。`
         : "ホストへの連絡は、確認メールのリンクから予約ページを開いてお送りください。このメールへの返信はホストではなくNIHO事務局に届きます。"
       : identity?.bookingContact === "NIHO_SUPPORT"
-        ? "ご不明な点や変更・取消のご希望は、予約ページからNIHO事務局へメッセージを送るか、このメールに返信してください。"
+        ? grant ? "ご不明な点は、予約ページからNIHO事務局へメッセージを送るか、このメールに返信してください。" : SUPPORT_REPLY
         : SUPPORT_REPLY },
   ]);
 }
@@ -157,6 +163,16 @@ export function bookingNoticeEmailJa(email: BookingNoticeEmail, options: { reado
       { kind: "p", text: `ご予約を${before}から${after}に変更しました。` },
       facts,
       { kind: "p", text: `${price}${deadline}` },
+      ...page,
+      support,
+    ]);
+  }
+  if (email.kind === "PAYMENT_REVIEW") {
+    // #885：お支払いは席を放したあとに届いた。受け取り済み・席を確認中・席が取れなければ全額返金・もう一度払う必要はない、を言う。
+    return japanMail(`お支払いを受け取りました：${experience}（${day}）`, [
+      greeting(email.guestName),
+      { kind: "p", text: `お支払い（${moneyJa(email.totalAmount, email.currency)}）は受け取っています。ご予約はまだ確定していません。席の確認をしています。事務局からメールでご連絡します。席が取れなかった場合は、全額をお返しします。もう一度お支払いいただく必要はありません。` },
+      facts,
       ...page,
       support,
     ]);

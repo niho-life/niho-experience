@@ -49,6 +49,8 @@ export interface BookingConfirmationEmail {
   readonly guestLanguage: "EN" | "JA";
   readonly experienceTitle: string;
   readonly experienceSlug: string;
+  /** False once the experience is no longer listed: the email does not link to its page (#885). Omitted is listed. */
+  readonly experienceListed?: boolean;
   /**
    * 日本語を原文にした商品（#59）。英語側の詳細ページは無く、商品ページは `/ja/experiences/{slug}` だけにある。
    * 省略は false（英語原文の商品）。並行する変更が作る fixture を壊さないよう、省略できる。
@@ -124,8 +126,8 @@ export interface ClaimedBookingLink {
   readonly deliveryRef: string;
   readonly attempts: number;
   /**
-   * What to send, or null when the page can no longer be opened: the guest's details were erased, the booking
-   * was cancelled, or the experience ended more than 30 days ago. The job completes such a row unsent.
+   * What to send, or null when the page can no longer be opened: the guest's details were erased, or the
+   * experience ended more than 30 days ago (a cancelled booking's page still opens, #885). The job completes such a row unsent.
    */
   readonly email: BookingLinkEmail | null;
 }
@@ -207,7 +209,7 @@ export interface BookingNoticeFacts {
   readonly bookingIdentity?: BookingConfirmationEmail["bookingIdentity"];
 }
 
-/** A cancellation, a refund Stripe finished, or support's answer to "Ask to cancel" (#285 slice 7). */
+/** A cancellation, a refund Stripe finished, support's answer to "Ask to cancel" (#285 slice 7), a date moved, or a payment whose place is being checked (#885). */
 export type BookingNoticeEmail =
   | (BookingNoticeFacts & {
       readonly kind: "CANCELLED";
@@ -220,6 +222,8 @@ export type BookingNoticeEmail =
       readonly currency: string;
     })
   | (BookingNoticeFacts & { readonly kind: "REFUNDED"; readonly amount: number; readonly currency: string })
+  /** The payment is received and the place is being checked (#885): nothing is to be paid again; it is refunded in full when no place can be given. */
+  | (BookingNoticeFacts & { readonly kind: "PAYMENT_REVIEW"; readonly totalAmount: number; readonly currency: string })
   | (BookingNoticeFacts & { readonly kind: "REQUEST_DECLINED"; readonly message: string })
   /**
    * 予約の日時変更 (#720): the guest moved the booking. The facts are its new date and time; `from*` the ones it moved from.
@@ -455,6 +459,7 @@ function emailFromRow(row: DbRow): BookingConfirmationEmail | null {
     guestLanguage: guestLanguageOf(row),
     experienceTitle: experienceTitleFor(row),
     experienceSlug: text(row.slug, "slug"),
+    experienceListed: row.product_status === "PUBLISHED",
     japaneseOnly: row.japanese_only === true,
     localDate: text(occurrence.localDate, "occurrence_snapshot.localDate"),
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
@@ -484,7 +489,7 @@ function emailFromRow(row: DbRow): BookingConfirmationEmail | null {
 }
 
 function linkEmailFromRow(row: DbRow): BookingLinkEmail | null {
-  if ((row.status !== "CONFIRMED" && row.status !== "PAYMENT_REVIEW") || row.link_open !== true || row.guest_email === null || row.guest_name === null) return null;
+  if ((row.status !== "CONFIRMED" && row.status !== "PAYMENT_REVIEW" && row.status !== "CANCELLED") || row.link_open !== true || row.guest_email === null || row.guest_name === null) return null;
   const occurrence = record(row.occurrence_snapshot);
   return {
     publicBookingId: text(row.public_booking_id, "public_booking_id"),
@@ -565,6 +570,12 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
       totalAmount: count(record(row.pricing_snapshot).totalAmount, "pricing_snapshot.totalAmount"),
       currency: text(record(row.pricing_snapshot).currency, "pricing_snapshot.currency"),
     };
+  }
+  if (row.topic === GUEST_NOTICE_TOPICS.paymentReview) {
+    // Says what is so when it is sent: a booking support has since confirmed or cancelled is told by those emails instead.
+    if (row.status !== "PAYMENT_REVIEW") return null;
+    const pricing = record(row.pricing_snapshot);
+    return { ...facts, kind: "PAYMENT_REVIEW", totalAmount: count(pricing.totalAmount, "pricing_snapshot.totalAmount"), currency: text(pricing.currency, "pricing_snapshot.currency") };
   }
   if (row.topic === GUEST_NOTICE_TOPICS.refunded) {
     if (row.refund_status !== "SUCCEEDED") return null;
@@ -1072,7 +1083,7 @@ export class GuestMailOutbox {
                 (b.occurrence_snapshot->>'endUtc')::timestamptz + make_interval(days => $5) > clock_timestamp() AS link_open,
                 (b.occurrence_snapshot->>'startUtc')::timestamptz > clock_timestamp() AS before_start,
                 g.guest_email, g.guest_name, g.guest_language, g.approval_status, g.checkout_session_ref,
-                g.adult_count, g.child_count, p.public_title, p.slug,
+                g.adult_count, g.child_count, p.public_title, p.slug, p.status AS product_status,
                 CASE WHEN g.guest_language='JA' THEN NULLIF(btrim(pub.content->'ja'->>'title'),'') END AS public_title_ja,
                 pub.content->>'japaneseOnly' = 'true' AS japanese_only,
                 provider.public_display_name AS provider_public_name,provider.public_display_name_en AS provider_public_name_en,

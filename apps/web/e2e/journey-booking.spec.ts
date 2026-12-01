@@ -128,7 +128,7 @@ test.describe("/booking/return", () => {
     await expect(page.getByRole("heading", { name: "What happens next" })).toBeVisible();
     await expect(page.locator("ol > li")).toHaveCount(4);
     await page.getByRole("link", { name: "Didn't get the email?" }).click();
-    await expect(page).toHaveURL(/\/help$/);
+    await expect(page).toHaveURL(/\/bookings$/);
   });
 
   test("an instant booking and one that needs approval get their own headings", async ({ page }) => {

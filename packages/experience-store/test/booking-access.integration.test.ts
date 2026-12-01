@@ -142,7 +142,7 @@ describe("PostgreSQL guest booking access (#285 slice 6)", { skip: databaseUrl =
       const view = await access.readBookingSession(opened.sessionId, booking.publicBookingId);
       const snapshot = booking.booking.occurrenceSnapshot;
       assert.deepEqual(view, {
-        publicBookingId: booking.publicBookingId, status: "CONFIRMED", experienceTitle: "Synthetic walk", experienceSlug: "sample-walk",
+        publicBookingId: booking.publicBookingId, status: "CONFIRMED", experienceTitle: "Synthetic walk", experienceSlug: "sample-walk", experienceListed: true,
         localDate: day(2), localStartTime: "10:00", timeZone: "Asia/Tokyo", startUtc: snapshot.startUtc, endUtc: snapshot.endUtc,
         adultCount: 2, childCount: 1, totalAmount: 7500, currency: "JPY", cancellationPolicy: "FREE_UNTIL_48H", cancellationRefundBasisPoints: 10_000,
         freeCancellationUntilUtc: new Date(Date.parse(snapshot.startUtc) - 48 * 3_600_000).toISOString(),
@@ -286,7 +286,8 @@ describe("PostgreSQL guest booking access (#285 slice 6)", { skip: databaseUrl =
       // The same answer whether the address has bookings, has none, or is past its limit.
       assert.equal(await access.requestBookingLink({ email: " guest@EXAMPLE.com " }), undefined);
       const queued = await linkRows(pool);
-      assert.deepEqual(queued.map((row) => row.aggregate_id).sort(), [first.publicBookingId, second.publicBookingId, recent.publicBookingId].sort());
+      // A cancelled booking's page opens too (#885), until 30 days after the experience.
+      assert.deepEqual(queued.map((row) => row.aggregate_id).sort(), [first.publicBookingId, second.publicBookingId, cancelled.publicBookingId, recent.publicBookingId].sort());
       for (const row of queued) {
         assert.equal(row.aggregate_type, "booking");
         assert.deepEqual(row.payload, {});
@@ -294,21 +295,21 @@ describe("PostgreSQL guest booking access (#285 slice 6)", { skip: databaseUrl =
       }
       // Upcoming first, nearest first; then the one that just ended.
       const rawOrder = (await pool.query("SELECT aggregate_id FROM outbox_messages WHERE topic=$1 ORDER BY id", [BOOKING_LINK_TOPIC])).rows.map((row) => row.aggregate_id);
-      assert.deepEqual(rawOrder, [first.publicBookingId, second.publicBookingId, recent.publicBookingId]);
+      assert.deepEqual(rawOrder, [first.publicBookingId, second.publicBookingId, cancelled.publicBookingId, recent.publicBookingId]);
       assert.equal(await access.requestBookingLink({ email: "nobody@example.com" }), undefined);
-      assert.equal((await linkRows(pool)).length, 3);
+      assert.equal((await linkRows(pool)).length, 4);
 
       await access.requestBookingLink({ email: "guest@example.com" });
       await access.requestBookingLink({ email: "guest@example.com" });
-      assert.equal((await linkRows(pool)).length, 9);
+      assert.equal((await linkRows(pool)).length, 12);
       assert.equal(await access.requestBookingLink({ email: "guest@example.com" }), undefined);
-      assert.equal((await linkRows(pool)).length, 9, "3 an hour per booking");
+      assert.equal((await linkRows(pool)).length, 12, "3 an hour per booking");
       await access.requestBookingLink({ email: "someone@example.com" });
-      assert.deepEqual((await linkRows(pool)).slice(9).map((row) => row.aggregate_id), [someoneElse.publicBookingId]);
+      assert.deepEqual((await linkRows(pool)).slice(12).map((row) => row.aggregate_id), [someoneElse.publicBookingId]);
       // An hour later the booking may get another.
       await pool.query("UPDATE outbox_messages SET created_at = created_at - interval '61 minutes' WHERE topic=$1", [BOOKING_LINK_TOPIC]);
       await access.requestBookingLink({ email: "guest@example.com" });
-      assert.equal((await linkRows(pool)).length, 13);
+      assert.equal((await linkRows(pool)).length, 17);
 
       for (const email of ["", "not-an-address", "a@b", `${"x".repeat(250)}@example.com`, "guest@exa\nmple.com"]) {
         await assert.rejects(access.requestBookingLink({ email }), StoreValidationError, JSON.stringify(email));
@@ -324,7 +325,8 @@ describe("PostgreSQL guest booking access (#285 slice 6)", { skip: databaseUrl =
       const booking = await confirmed(context);
       const cancelled = await confirmed(context, { occurrenceDate: day(4) });
       await access.requestBookingLink({ email: "guest@example.com" });
-      await cancel(pool, cancelled.publicBookingId);
+      // Its page has closed since (the experience ended more than 30 days ago); a cancelled booking's page would still open (#885).
+      await endedDaysAgo(pool, cancelled.publicBookingId, 31);
       // A confirmation row is another consumer's and stays as it is.
       const confirmationsBefore = (await pool.query("SELECT id, attempts, processed_at FROM outbox_messages WHERE topic='booking.confirmed' ORDER BY id")).rows;
 

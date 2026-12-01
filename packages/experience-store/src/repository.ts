@@ -31,6 +31,7 @@ import {
   type DbRow,
 } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
+import { GUEST_NOTICE_TOPICS } from "./booking-cancellations.ts";
 import { snapshotGuestMeetingGuide } from "./guest-meeting-guides.ts";
 import { enqueueNewBookingNotification } from "./host-notification-outbox.ts";
 import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
@@ -1393,6 +1394,24 @@ export class ExperienceStore {
           JSON.stringify({ publicBookingId: updatedBooking.publicBookingId, providerId: scope.providerId, outcome }),
         ],
       );
+      if (outcome !== "CONFIRMED") {
+        // The guest paid and holds no seat (#885): one email per booking tells them the money is received, the place is being checked and
+        // nothing is to be paid again. The key is the booking's, so a second event for it never sends a second one; the mail job
+        // takes only a guest booking's row, and sends nothing once support has settled the booking.
+        await client.query(
+          `INSERT INTO outbox_messages
+             (provider_id, aggregate_type, aggregate_id, topic, deduplication_key, payload)
+           VALUES ($1,'booking',$2,$3,$4,$5::jsonb)
+           ON CONFLICT (provider_id, deduplication_key) DO NOTHING`,
+          [
+            scope.providerId,
+            updatedBooking.publicBookingId,
+            GUEST_NOTICE_TOPICS.paymentReview,
+            `guest-mail:payment-review:${updatedBooking.publicBookingId}`,
+            JSON.stringify({ publicBookingId: updatedBooking.publicBookingId }),
+          ],
+        );
+      }
       if (outcome === "CONFIRMED") {
         // A guest booking made on this site (#285): the host's push (NEW_BOOKING, always sent). A payment
         // that lands in PAYMENT_REVIEW has no seat and is not announced as a booking.

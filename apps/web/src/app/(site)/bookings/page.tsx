@@ -29,8 +29,8 @@ export default async function FindBookingPage(props: LangQuery = {}) {
       <h1 className="mt-1 text-title">{ja ? "ご予約を確認する" : "Find your booking"}</h1>
       <p className="mt-3 text-muted">
         {ja
-          ? "お申込みのメールアドレスを入力してください。このサイトでのご予約ごとに、確認用のリンクをメールでお送りします。リンクは1回だけ、開いた端末でご予約を開けます。"
-          : <>Enter the email address you booked with. We&apos;ll email you a link to each booking you made on this site. Each link opens the booking once, on the device you open it on.</>}
+          ? "お申込みのメールアドレスを入力してください。このサイトでのご予約ごとに、確認用のリンクをメールでお送りします。キャンセルしたご予約も、体験の日から30日間は開けます。リンクは1回だけ、開いた端末でご予約を開けます。"
+          : <>Enter the email address you booked with. We&apos;ll email you a link to each booking you made on this site, a cancelled one included for 30 days after the experience. Each link opens the booking once, on the device you open it on.</>}
       </p>
       <FindBookingForm locale={locale} />
     </div>

@@ -40,8 +40,11 @@ export const BOOKING_LINK_TOPIC = "booking.access_link";
 export const GUEST_BOOKING_VIEW_STATUSES = ["CONFIRMED", "PAYMENT_REVIEW", "CANCELLED"] as const;
 export type GuestBookingViewStatus = (typeof GUEST_BOOKING_VIEW_STATUSES)[number];
 
-/** Bookings "Find your booking" sends a link for: paid and not cancelled. */
-const LINK_STATUSES = ["CONFIRMED", "PAYMENT_REVIEW"] as const;
+/**
+ * Bookings "Find your booking" sends a link for: every one whose page opens, a cancelled one included (#885): the guest who
+ * cancelled, or whose host did, can still see what became of the refund until the page closes (30 days after the experience).
+ */
+const LINK_STATUSES = GUEST_BOOKING_VIEW_STATUSES;
 
 export interface BookingAccessGrant {
   /** For `/bookings/open#g=<token>`: in the URL fragment only, never in a path, a query, a log or the outbox. */
@@ -63,6 +66,8 @@ export interface GuestBookingView {
   readonly status: GuestBookingViewStatus;
   readonly experienceTitle: string;
   readonly experienceSlug: string;
+  /** False once the experience is no longer listed (unpublished or archived): its public page is gone, so the booking page does not link to it (#885). */
+  readonly experienceListed?: boolean;
   /** The occurrence as booked (the snapshot), in its own time zone. */
   readonly localDate: string;
   readonly localStartTime: string;
@@ -185,6 +190,7 @@ function viewFromRow(row: DbRow): GuestBookingView {
     status: status as GuestBookingViewStatus,
     experienceTitle: text(row.public_title, "public_title"),
     experienceSlug: text(row.slug, "slug"),
+    experienceListed: row.product_status === "PUBLISHED",
     localDate: text(occurrence.localDate, "occurrence_snapshot.localDate"),
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
@@ -368,7 +374,7 @@ export class GuestBookingAccess {
     if (!isSecret(sessionId) || !isBookingId(publicBookingId)) return null;
     const found = await this.#pool.query<DbRow>(
       `SELECT b.public_booking_id::text AS public_booking_id, b.status, b.occurrence_snapshot, b.pricing_snapshot, b.seller_snapshot,
-              b.created_at, b.cancelled_at, b.cancelled_by, b.cancellation_reason, g.guest_name, g.guest_language, g.adult_count, g.child_count, p.public_title, p.slug,
+              b.created_at, b.cancelled_at, b.cancelled_by, b.cancellation_reason, g.guest_name, g.guest_language, g.adult_count, g.child_count, p.public_title, p.slug, p.status AS product_status,
               s.last_seen_at <= clock_timestamp() - make_interval(secs => $4) AS stale,
               clock_timestamp() AS db_now, ${END} <= clock_timestamp() AS ended,
               guide_snapshot.guide AS meeting_guide,
@@ -448,8 +454,8 @@ export class GuestBookingAccess {
   }
 
   /**
-   * "Find your booking": queues one link email (BOOKING_LINK_TOPIC, IDs only) for each paid, uncancelled
-   * booking with this address whose experience ends in the future or ended within 30 days, nearest first, at
+   * "Find your booking": queues one link email (BOOKING_LINK_TOPIC, IDs only) for each booking (cancelled too, #885)
+   * with this address whose experience ends in the future or ended within 30 days, nearest first, at
    * most 10, and at most 3 an hour per booking. Resolves the same whether anything matched, was limited or
    * not: the caller answers alike. The mail job issues each email's grant when it builds the email.
    * StoreValidationError only for something that is not an address.
