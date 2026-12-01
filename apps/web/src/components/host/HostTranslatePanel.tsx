@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   NOT_JOINED,
   participantStatus,
@@ -58,26 +58,56 @@ const EMPTY_TRANSLATE_PANEL_STATE: TranslatePanelState = {
   ownQr: false,
 };
 
-const TranslatePanelStates = createContext<Map<string, TranslatePanelState> | null>(null);
+interface TranslatePanelStateStore {
+  read(key: string): TranslatePanelState;
+  write(key: string, state: TranslatePanelState): void;
+  subscribe(key: string, listener: () => void): () => void;
+}
+
+function createTranslatePanelStateStore(): TranslatePanelStateStore {
+  const states = new Map<string, TranslatePanelState>();
+  const listeners = new Map<string, Set<() => void>>();
+  return {
+    read: (key) => states.get(key) ?? EMPTY_TRANSLATE_PANEL_STATE,
+    write: (key, state) => {
+      states.set(key, state);
+      listeners.get(key)?.forEach((listener) => listener());
+    },
+    subscribe: (key, listener) => {
+      const subscribers = listeners.get(key) ?? new Set<() => void>();
+      subscribers.add(listener);
+      listeners.set(key, subscribers);
+      return () => {
+        subscribers.delete(listener);
+        if (subscribers.size === 0) listeners.delete(key);
+      };
+    },
+  };
+}
+
+const TranslatePanelStates = createContext<TranslatePanelStateStore | null>(null);
+const emptyTranslatePanelSnapshot = () => EMPTY_TRANSLATE_PANEL_STATE;
 
 /** Keep a booking's in-memory translation session when HostSidePanel changes its mobile/desktop container. */
 export function HostTranslatePanelStateProvider({ children }: { children: ReactNode }) {
-  const [states] = useState(() => new Map<string, TranslatePanelState>());
+  const [states] = useState(createTranslatePanelStateStore);
   return <TranslatePanelStates.Provider value={states}>{children}</TranslatePanelStates.Provider>;
 }
 
 type TranslatePanelStatePatch = Partial<TranslatePanelState> | ((current: TranslatePanelState) => Partial<TranslatePanelState>);
 
 function useTranslatePanelState(providerId: string, bookingId: string) {
-  const states = useContext(TranslatePanelStates);
+  const providedStates = useContext(TranslatePanelStates);
+  const [localStates] = useState(createTranslatePanelStateStore);
+  const states = providedStates ?? localStates;
   const key = JSON.stringify([providerId, bookingId]);
-  const [state, setState] = useState(() => states?.get(key) ?? EMPTY_TRANSLATE_PANEL_STATE);
-  const current = useRef(state);
+  const subscribe = useCallback((listener: () => void) => states.subscribe(key, listener), [key, states]);
+  const getSnapshot = useCallback(() => states.read(key), [key, states]);
+  const state = useSyncExternalStore(subscribe, getSnapshot, emptyTranslatePanelSnapshot);
   const update = useCallback((patch: TranslatePanelStatePatch) => {
-    const next = { ...current.current, ...(typeof patch === "function" ? patch(current.current) : patch) };
-    current.current = next;
-    states?.set(key, next);
-    setState(next);
+    const current = states.read(key);
+    const next = { ...current, ...(typeof patch === "function" ? patch(current) : patch) };
+    states.write(key, next);
   }, [key, states]);
   return [state, update] as const;
 }
