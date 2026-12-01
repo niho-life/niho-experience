@@ -3,12 +3,12 @@ import { BUSINESS_GUIDE, n } from "@/lib/group-inquiry-guide";
 /*
  * 日本語サイトの「ご利用の案内」「体験を載せる（/ja/host）」「相談のページの案内」の文面 (#565, 親 #561)。
  * 日本語サイトは英語の訳ではなく独自の構成を持つ。数字は、すでに確認済みの値だけを使う:
- *  - 現在の販売プラン料率は managed-sales.ts の実装値と揃える。docs/experience-sales-plans.md は #507 の切替後仕様で、実装完了まではこのコピーの料率の根拠にしない。
+ *  - 販売プランは今の2つ（NIHOサポート 15%・独立販売 10%）。事実は docs/experience-sales-plans.md・experience-sales-terms.md と揃える。ホスト募集のページの文面は lib/host-recruit.ts（#889）。
  *  - 相談の料金の考え方は、法人・学校のページと同じ定数（lib/group-inquiry-guide.ts）から読む。
  * 全商品に共通の保証（「必ず実施」「24時間前まで無料」など）は書かない（#538）。実績・事例・利用者の声も書かない。
  */
 
-/** NIHO の手数料率（決済手数料込み）。managed-sales.ts の `feeBasisPoints`（2000 / 1500 / 1000）と同じ値。 */
+/** NIHO の手数料率（決済手数料込み）。docs/experience-sales-plans.md の2プラン。 */
 export const SALES_PLAN_BASIS_POINTS = { support: 1500, independent: 1000 } as const;
 
 export interface TitledText { readonly title: string; readonly body: string }

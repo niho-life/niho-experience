@@ -81,6 +81,29 @@ describe("ホスト募集のページ：疑問に答える順（#889）", () => 
     for (const words of [ja, en]) expect(words).not.toMatch(/営業日|[0-9]+日以内|within \d|business day|guarantee|必ず|収入/);
   });
 
+  it("お金の説明：返金・異議申立てのときの負担も、並べて言う（docs/experience-sales-terms.md の範囲だけ）", async () => {
+    const ja = text(await hostPage("ja"));
+    const en = text(await hostPage("en"));
+    expect(ja).toContain("返金・異議申立てのとき");
+    expect(ja).toContain("それに伴う損失は、あなたが負担します");
+    expect(ja).toContain("売上から引いた額で、報酬を計算します");
+    expect(en).toContain("If there is a refund or a dispute");
+    expect(en).toContain("Any loss from it is yours");
+    expect(en).toContain("It is taken off the sales amount before your earnings are worked out");
+  });
+
+  it("独立販売で公開される物は、名前・所在地・電話・メールアドレス（法人は運営責任者名も）。表も質問も英語も同じ", async () => {
+    for (const [locale, words] of [["ja", ["名前・所在地・電話・メールアドレスの公開", "名前・所在地・電話番号・メールアドレスが公開されます", "運営責任者"]], ["en", ["name, address, phone and email shown publicly", "name, address, phone number and email address to be shown", "responsible person"]]] as const) {
+      const body = text(await hostPage(locale));
+      for (const word of words) expect(body, `${locale}: ${word}`).toContain(word);
+    }
+  });
+
+  it("スタッフの分担は、独立販売の話（NIHOサポートでは事務局が返信する）", async () => {
+    expect(text(await hostPage("ja"))).toContain("独立販売では、スタッフを招いて、予約の確認と返信を分担できます");
+    expect(text(await hostPage("en"))).toContain("With Independent, you can invite staff to share checking bookings and replying to guests");
+  });
+
   it("手伝うことは、翻訳の下書き・Google カレンダー・スタッフ。『その日に動ける人が担当』は無い", async () => {
     const ja = text(await hostPage("ja"));
     expect(ja).toContain("スタッフを招いて、予約の確認と返信を分担できます");
@@ -128,8 +151,29 @@ describe("ホスト募集のページ：疑問に答える順（#889）", () => 
     state.session = { kind: "niho" };
     const signedIn = await hostPage("ja");
     expect(text(signedIn)).toContain("ホスト画面へ");
-    expect(hrefs(signedIn).some((href) => href.startsWith("/host/home") || href === "/host/bookings" || href.startsWith("/host/"))).toBe(true);
+    expect(hrefs(signedIn)).toContain("/host/home");
     expect(text(signedIn)).toContain("好きなことを、 会いに来る人へ。");
+  });
+
+  it("ただし、戻ってきた人（providerId・Stripe からの connect=return|refresh）は、これまでどおり画面へ送る", async () => {
+    state.config = { ...state.config, hostConsoleEnabled: true };
+    state.session = { kind: "niho" };
+    await expect(hostPage("ja", { providerId: "sample-provider-kitchen" })).rejects.toThrow("REDIRECT");
+    await expect(hostPage("en", { connect: "return" })).rejects.toThrow("REDIRECT");
+    await expect(hostPage("ja", { connect: "refresh", providerId: "sample-provider-kitchen" })).rejects.toThrow("REDIRECT");
+    // ログインしていない人は、providerId を引き継いだログインへ
+    state.session = null;
+    expect(hrefs(await hostPage("ja", { providerId: "sample-provider-kitchen" }))).toContain("/host/auth/login?providerId=sample-provider-kitchen");
+  });
+
+  it("NIHO アカウントのログインが開いているときの行き先は、登録は /host/start、ログインは /host/auth/sign-in（日英とも）", async () => {
+    state.config = { ...state.config, hostConsoleEnabled: true, hostNihoLoginEnabled: true, hostSelfRegistrationEnabled: true };
+    for (const locale of ["ja", "en"] as const) {
+      const html = await hostPage(locale);
+      expect(hrefs(html).filter((href) => href === "/host/start")).toHaveLength(2);
+      expect(hrefs(html)).toContain("/host/auth/sign-in");
+      expect(hrefs(html).some((href) => href.includes("inquiry"))).toBe(true);
+    }
   });
 
   it("英語のページだけ、ホスト画面は日本語であることを1度言う", async () => {
@@ -142,10 +186,12 @@ describe("ホスト募集のページ：疑問に答える順（#889）", () => 
     const ja = text(await hostPage("ja"));
     for (const question of ["英語が話せなくてもできますか", "住所や電話番号は公開されますか", "名前や種別はあとで変えられますか", "無料の体験も載せられますか", "やめたくなったら", "確定申告・保険・許可のことは", "困ったときは、誰に聞けますか"]) expect(ja).toContain(question);
     expect(ja).toContain("個別にご相談ください");
-    expect(ja).toContain("独立販売のときだけ、販売者として名前・住所・電話が公開されます");
+    expect(ja).toContain("独立販売のときだけ、販売者として、名前・所在地・電話番号・メールアドレスが公開されます");
   });
 
-  it("規約へのリンク：ホスト規約は常に。販売条件は、売り方が開いているときだけ", async () => {
+  it("規約へのリンク：ホスト規約は、登録が開いているときだけ（閉じていると 404）。販売条件は、売り方が開いているときだけ", async () => {
+    expect(hrefs(await hostPage("ja"))).not.toContain("/host/terms");
+    state.config = { ...state.config, hostSelfRegistrationEnabled: true };
     expect(hrefs(await hostPage("ja"))).toContain("/host/terms");
     expect(hrefs(await hostPage("ja"))).not.toContain("/host/terms/sales/niho-support");
     state.config = { ...state.config, nihoSupportSalesEnabled: true };

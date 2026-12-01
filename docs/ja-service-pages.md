@@ -10,10 +10,10 @@
 
 ## 数字と文面
 
-- 文面は `apps/web/src/lib/ja-service-copy.ts` の1か所にある。販売プランの手数料率（決済手数料込み）は `SALES_PLAN_BASIS_POINTS`（2000／1500／1000。`managed-sales.ts` の `feeBasisPoints` と同じ）で、`docs/experience-sales-plans.md` と突き合わせるテストがある。相談の料金の考え方は、法人・学校のページと同じ定数（`lib/group-inquiry-guide.ts`）から読む。
+- 「ご利用の案内」「相談のページ」の文面は `apps/web/src/lib/ja-service-copy.ts`、ホスト募集のページ（`/host`・`/ja/host`）の文面は日英とも `apps/web/src/lib/host-recruit.ts` にある。販売プランは今の2つ（NIHOサポート 15%・独立販売 10%、決済手数料込み）で、料率は `SALES_PLAN_BASIS_POINTS`、事実は `docs/experience-sales-plans.md`・`experience-sales-terms.md` と突き合わせる。旧3プラン（おまかせ 20% など）の文面は削除した（#889）。相談の料金の考え方は、法人・学校のページと同じ定数（`lib/group-inquiry-guide.ts`）から読む。
 - 全商品に共通の保証（「必ず実施」「24時間前まで無料」など）は書かない（#538）。実績・事例・利用者の声も書かない（テストが禁止語を確かめる）。
 - 「実施できないとき」は、イシューの指定どおり「主催者の都合で実施できないときは、料金をお返しします」と書いている。天気は、中止を判断する時刻と中止のときの扱いを体験のページに載せる、という書き方にとどめた。
-- 入金（おまかせ）は「体験を提供した日の月末で締めて、翌月末にお支払い」（`docs/experience-sales-plans.md`）。
+- 入金は、NIHOサポートは「開催した月の翌月15日」、独立販売は「ホスト自身の Stripe の設定のとおり」（`docs/experience-sales-plans.md`）。
 
 ## まだ無いもの
 

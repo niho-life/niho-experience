@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { hostSignedOutPath, refreshHostSession, type RefreshOutcome } from "@/lib/host/client-session";
+import { hostSignedOutPath, refreshHostSession, setHostSignedOutIntroPath, type RefreshOutcome } from "@/lib/host/client-session";
 import { HOST_LAUNCH_PATH } from "@/lib/host/routes";
 import { REFRESH_WINDOW_MS } from "@/lib/host/timing";
 import { hostButtonClass } from "./host-ui";
@@ -23,7 +23,8 @@ function signInInApp() {
  * before the NIHO Web access token expires, through the cross-tab lock. Pages and the proxy
  * never refresh on their own, so a rotated refresh token is never spent twice.
  */
-export function HostSessionKeeper({ accessTokenExpiresAt }: { accessTokenExpiresAt: number }) {
+export function HostSessionKeeper({ accessTokenExpiresAt, introPath }: { accessTokenExpiresAt: number; introPath?: string }) {
+  useEffect(() => { if (introPath) setHostSignedOutIntroPath(introPath); }, [introPath]);
   useEffect(() => {
     let expiresAt = accessTokenExpiresAt;
     let timer: ReturnType<typeof setTimeout> | undefined;

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { TrackView, TrackedLink } from "@/components/Analytics";
 import { Photo } from "@/components/Photo";
 import { buttonClass } from "@/components/ui";
@@ -19,7 +20,7 @@ import { listSitePublicExperiences, type SitePublicExperience } from "@/lib/expe
 type SearchParams = Record<string, string | string[] | undefined>;
 
 export async function englishHostMetadata(): Promise<Metadata> {
-  return { ...publicMetadata("Host an experience with NIHO", "Share a meal, a craft or a favorite walk with travelers in Kamakura. NIHO helps you prepare, list and take bookings.", `${config.siteUrl}/host`), alternates: await englishAlternates("/host", false) };
+  return { ...publicMetadata("Host an experience with NIHO", "Share a meal, a craft or a favorite walk with travelers in Kamakura. Registering and publishing a page are free. Choose NIHO Support (15%) or Independent (10%) for each experience.", `${config.siteUrl}/host`), alternates: await englishAlternates("/host") };
 }
 
 export async function japaneseHostMetadata(): Promise<Metadata> {
@@ -28,15 +29,20 @@ export async function japaneseHostMetadata(): Promise<Metadata> {
 }
 
 /**
- * The host console's entry for this page (#889): a signed-in person is not sent away (they may want to read the page); the page shows
- * 「ホスト画面へ」 above instead. Everyone else gets a sign-in link. Only a well-formed `providerId` is carried over.
+ * The host console's entry for this page (#889): a signed-in person who just opened the page is not sent away (they may want to read it); the page shows
+ * 「ホスト画面へ」 above instead. A signed-in person coming BACK (a `providerId`, or Stripe's `connect=return|refresh`) is sent on to the screen as before.
+ * Everyone else gets a sign-in link. Only a well-formed `providerId` is carried over.
  */
 export async function hostConsoleEntry(query: SearchParams): Promise<{ loginHref?: string; signedInHref?: string } | null> {
   if (!config.hostConsoleEnabled) return null;
   const providerId = nihoIdOrNull(query.providerId);
   let signedIn = false;
   try { signedIn = (await readHostSession()) !== null; } catch { signedIn = false; }
-  if (signedIn) return { signedInHref: hostLandingPath(providerId, query.connect) };
+  if (signedIn) {
+    const landing = hostLandingPath(providerId, query.connect);
+    if (providerId !== null || query.connect === "return" || query.connect === "refresh") redirect(landing);
+    return { signedInHref: landing };
+  }
   const params = new URLSearchParams();
   if (providerId) params.set("providerId", providerId);
   if (isHostMock() && query.mock === "empty") params.set("mock", "empty");
@@ -214,13 +220,14 @@ export async function HostPageContent({ searchParams, locale }: { searchParams: 
         <h2 id="host-closing" className="text-title">{copy.closing}</h2>
         <div className="mt-6"><Actions copy={copy} locale={locale} startHref={startHref} consultHref={consultHref} signupMode={signupMode} loginHref={loginHref} place="closing" /></div>
       </section>
-      <p className="mt-6 flex flex-wrap gap-x-6 gap-y-1 text-muted text-meta">
-        <Link href={HOST_TERMS_PATH} className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-ink">{copy.legal.hostTerms}</Link>
+      {selfRegistration || salesTerms ? <p className="mt-6 flex flex-wrap gap-x-6 gap-y-1 text-muted text-meta">
+        {/* ホスト規約のページは、ホストの自分での登録が開いていないと 404。開いていないときはリンクを出さない。 */}
+        {selfRegistration ? <Link href={HOST_TERMS_PATH} className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-ink">{copy.legal.hostTerms}</Link> : null}
         {salesTerms ? <>
           <Link href="/host/terms/sales/niho-support" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-ink">{copy.legal.supportTerms}</Link>
           <Link href="/host/terms/sales/independent" className="inline-flex min-h-11 items-center underline underline-offset-4 hover:text-ink">{copy.legal.independentTerms}</Link>
         </> : null}
-      </p>
+      </p> : null}
     </div>
   </>;
 }
