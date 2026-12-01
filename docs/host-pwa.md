@@ -22,7 +22,7 @@
 | `start_url` | `/host/launch?source=pwa` |
 | `display` / `lang` | `standalone` / `ja` |
 | 色 | `background_color`・`theme_color` とも `#ffffff`（layout の themeColor と同じ） |
-| アイコン | `public/host-app/`。サイトの印（`app/icon.svg`）を leaf（`#B2D67C`）の地に置く。192・512・maskable 512（印は中央の安全な円の内側）・apple-touch-icon 180。元の SVG は同じフォルダ |
+| アイコン | `public/host-app/`。サイトの印（`app/icon.svg`）を白地に置き、白い一覧でも紙の形が消えないよう紙の下にだけ薄い影を付ける（オーナー決定 2026-12-02。候補は `idea/mock/travel-app-icon-v1.html` の C。以前は leaf `#B2D67C` の地）。192・512・maskable 512（印は中央の安全な円の内側）・apple-touch-icon 180。サイトの `app/apple-icon.png` も apple-touch-icon と同じ画像。元の SVG は同じフォルダで、PNG は Chromium で書き出す |
 | `share_target`（P3） | `POST /host/share-target`・`multipart/form-data`・画像（`image/jpeg`・`image/png`）の `photos` だけ。title・text・url は受けない。Android（WebAPK）の共有シートに「体験ホスト」が出る。iOS・PC は対象外 |
 | shortcuts | 承認待ち `/host/bookings`（これからの先頭の「要対応」。#838 で承認待ちの絞り込みは無くなった）・今日の回 `/host/bookings`（これからの一覧。ホームの「今日の開催」は開催の無い日に出ない）・メッセージ・カレンダー。Android と PC だけ |
 

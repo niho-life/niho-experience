@@ -4,7 +4,8 @@ import { HOST_APP_SCOPE, HOST_BOOKINGS_PATH, HOST_CALENDAR_PATH, HOST_LAUNCH_PAT
 
 /**
  * The console as an installable app (#177, docs/host-pwa.md). Named apart from NIHO's own
- * "NIHO host" app on niho.life; its icon is the site's mark on leaf green (public/host-app/*.svg).
+ * "NIHO host" app on niho.life; its icon is the site's mark on white, with a soft shadow under the paper
+ * (public/host-app/*.svg).
  */
 export const HOST_APP_NAME = "NIHO Travel ホスト";
 export const HOST_APP_SHORT_NAME = "体験ホスト";
