@@ -37,4 +37,12 @@ describe("calendar-refusal (#866)", () => {
     expect(refusalText("createRule", 400, null)).toEqual({ message: "入力を確認してください。", reread: false });
     expect(refusalText("createRule", 403, null).message).toBe("このカレンダーは変更できません。");
   });
+
+  it("names the first day with a booking or a hold when ending a repeat on a day is refused", async () => {
+    expect(await readRefusal(json({ error: "conflict", reason: "HAS_RESERVATIONS", scope: "AFTER_END", firstLocalDate: "2026-12-20" }))).toEqual({ reason: "HAS_RESERVATIONS", scope: "AFTER_END", firstLocalDate: "2026-12-20" });
+    expect(refusalText("setRuleEnd", 409, { reason: "HAS_RESERVATIONS", scope: "AFTER_END", firstLocalDate: "2026-12-20" })).toEqual({
+      message: "12月20日(日) に予約があるため、この日で終わりにできません。予約のある日より後を終了日にしてください。", reread: false,
+    });
+    expect(refusalText("setRuleEnd", 409, { reason: "HAS_RESERVATIONS", scope: "AFTER_END" }).message).toContain("確認が要る予約があるため");
+  });
 });
