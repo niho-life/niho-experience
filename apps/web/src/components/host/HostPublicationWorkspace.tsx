@@ -1831,14 +1831,15 @@ export function HostPublicationWorkspace({
       {codes.map((code) => {
         const item = blockerItem(code);
         const target = blockerDestination(code);
-        const text = item && (code === "MANUSCRIPT_REQUIRED" || code === "PHOTOS_REQUIRED" || code === "PRICE_REQUIRED" || code === "CANCELLATION_TERMS_REQUIRED")
+        const text = code === "SELLER_REQUIRED" || code === "SALES_PLAN_REQUIRED" ? "売り方を選ぶ"
+          : item && (code === "MANUSCRIPT_REQUIRED" || code === "PHOTOS_REQUIRED" || code === "PRICE_REQUIRED" || code === "CANCELLATION_TERMS_REQUIRED")
           ? EDITOR_ITEMS[item].label
           : BLOCKER_COPY[code] ?? (code.startsWith("READINESS_") ? BLOCKER_COPY.READINESS_MISSING : "公開条件を確認してください。");
         const cls = "text-label flex min-h-11 w-full items-center justify-between gap-2 rounded-md text-left text-moss hover:underline";
         if (item && cards.some((entry) => entry.entry === item)) return <li key={code}><button type="button" className={cls} onClick={() => { setBlockerDialog(false); openItem(item); }}>{text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></button></li>;
         if (target?.kind === "calendar") return <li key={code}><Link href={calendarHref} className={cls}>開催枠を設定<HostIcon name="chevronRight" className="size-4 shrink-0" /></Link></li>;
         if (target?.kind === "href") return <li key={code}><Link href={page(target.href)} className={cls}>{text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></Link></li>;
-        if (paymentConsentHref && (target?.kind === "payment-consent" || ["CONNECT_NOT_READY", "SELLER_REQUIRED", "SELLER_MISMATCH"].includes(code) || code.startsWith("READINESS_"))) {
+        if (paymentConsentHref && (target?.kind === "payment-consent" || ["CONNECT_NOT_READY", "SELLER_MISMATCH"].includes(code) || code.startsWith("READINESS_"))) {
           return <li key={code}><a href={paymentConsentHref} referrerPolicy="no-referrer" className={cls}>{target?.kind === "payment-consent" ? paymentConsentLabel : text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></a></li>;
         }
         return <li key={code} className="py-1">{text}</li>;

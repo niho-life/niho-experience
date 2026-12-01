@@ -1269,3 +1269,19 @@ test("a photo that cannot be added says why and what to choose instead: HEIC, an
   await input.setInputFiles({ name: "notes.jpg", mimeType: "image/jpeg", buffer: Buffer.from("not a photo at all") });
   await expect(dialog.getByRole("alert")).toHaveText("この形式の写真は追加できません。JPEG か PNG の写真を選んでください。");
 });
+
+test("not having chosen how to sell is one reason, 「売り方を選ぶ」, and it opens 販売プラン (#891)", async ({ page }) => {
+  const offer = { agreementVersion: "niho-support-v1", sellerName: "NIHO Travel", choosable: true, onPlan: false };
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: false, salesPlan: null, nihoSupportSales: offer, publicationBlockers: ["SELLER_REQUIRED"], pageBlockers: [], bookingBlockers: ["SELLER_REQUIRED"] }));
+  await openTab(page, "予約と掲載");
+  const planCard = page.locator('div:has(> [data-editor-card="sales"])');
+  await expect(planCard).toContainText("未入力");
+  await expect(planCard).toContainText("売り方を選ぶ");
+  await page.getByRole("button", { name: "予約の受付まで、あと1つ" }).click();
+  const reasons = page.getByRole("dialog", { name: /あと1つ必要です/ });
+  await expect(reasons).toContainText("売り方を選ぶ");
+  await expect(reasons).not.toContainText("受取口座");
+  await reasons.getByRole("button", { name: "売り方を選ぶ" }).click();
+  await expect(page.getByRole("dialog", { name: "販売プラン", exact: true })).toBeVisible();
+});
+

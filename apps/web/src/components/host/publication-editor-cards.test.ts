@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { availableEditorItems, blockerItemFor, buildEditorCards, draftManuscripts, itemRequired, missingManuscriptKeys, offerSummary, requiredEmptyItems, type EditorCardInput } from "./publication-editor-cards";
+import { salesPlanValue, availableEditorItems, blockerItemFor, buildEditorCards, draftManuscripts, itemRequired, missingManuscriptKeys, offerSummary, requiredEmptyItems, type EditorCardInput } from "./publication-editor-cards";
 import type { EditorItem } from "./publication-editor-items";
 import { defaultEditorItem } from "./publication-editor-layout";
 import { publicationTermsForm } from "./publication-terms";
@@ -123,5 +123,19 @@ describe("公開条件から項目へ", () => {
   it("writes a slot in a few words", () => {
     expect(offerSummary({ id: "o", localStartTime: "18:00", durationMinutes: 90, capacity: 4, recurrence: { kind: "DAILY" } })).toBe("毎日 18:00 から90分");
     expect(offerSummary({ id: "o", localStartTime: "10:30", durationMinutes: 180, capacity: 4, recurrence: { kind: "SELECTED_WEEKDAYS" } })).toBe("曜日指定 10:30 から3時間");
+  });
+});
+
+describe("販売プランのカード（#891）", () => {
+  const plan = (value: string) => ({ salesPlan: { current: { plan: value } } }) as unknown as Pick<Product, "salesPlan">;
+  it("names the plan chosen, and has no value (so it says 「売り方を選ぶ」) while none is", () => {
+    expect(salesPlanValue({ salesPlan: null })).toBeNull();
+    expect(salesPlanValue(plan("NIHO_SUPPORT_15"))).toBe("NIHOサポート 15%");
+    expect(salesPlanValue(plan("INDEPENDENT_10"))).toBe("独立販売 10%");
+    expect(salesPlanValue(plan("SUPPORTED_15"))).toBe("選びました");
+    const none = byEntry(buildEditorCards(setup({ savedBlockers: ["SELLER_REQUIRED"] }, {}, { salesPlan: null } as Partial<Product>)));
+    expect(none.sales).toMatchObject({ value: null, empty: "売り方を選ぶ", flag: "empty" });
+    const chosen = byEntry(buildEditorCards(setup({}, {}, { salesPlan: { current: { plan: "NIHO_SUPPORT_15" } } } as unknown as Partial<Product>)));
+    expect(chosen.sales).toMatchObject({ value: "NIHOサポート 15%", flag: null });
   });
 });

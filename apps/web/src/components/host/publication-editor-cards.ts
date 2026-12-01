@@ -79,6 +79,15 @@ const CANCELLATION_LABEL: Record<PublicationTermsForm["cancellationPolicy"], str
   "": "", NONE: "返金なし", FREE_UNTIL_24H: "開始24時間前まで無料", FREE_UNTIL_48H: "開始48時間前まで無料", CUSTOM: "期限と返金割合を設定済み",
 };
 
+const SALES_PLAN_NAME: Readonly<Record<string, string>> = { NIHO_SUPPORT_15: "NIHOサポート 15%", INDEPENDENT_10: "独立販売 10%" };
+
+/** 販売プランのカードの値：選んだ売り方の名前。選んでいなければ null（「売り方を選ぶ」を出す）。前の契約の名前は言わず「選びました」。 */
+export function salesPlanValue(product: Pick<Product, "salesPlan">): string | null {
+  const plan = product.salesPlan;
+  if (!plan) return null;
+  return SALES_PLAN_NAME[plan.current.plan ?? ""] ?? "選びました";
+}
+
 const RECURRENCE_WORD: Record<string, string> = { DAILY: "毎日", WEEKENDS: "土日", SELECTED_WEEKDAYS: "曜日指定" };
 
 /** 「土日 18:00 から2時間」 — one slot in a few words. */
@@ -154,7 +163,7 @@ export function buildEditorCards(input: EditorCardInput): ExperienceEditorCard[]
     make("party", scheduledTerms.minimumParticipants && scheduledTerms.maxPartySize ? `${scheduledTerms.minimumParticipants}〜${scheduledTerms.maxPartySize}人` : null, "人数を設定"),
     make("cancellation", CANCELLATION_LABEL[scheduledTerms.cancellationPolicy], "取消条件を選ぶ"),
     make("questions", questions ? `${questions}件` : "なし", ""),
-    ...(input.saleAvailable ? [make("sales", "手数料・代金の受け取り方", "")] : []),
+    ...(input.saleAvailable ? [make("sales", salesPlanValue(product), "売り方を選ぶ")] : []),
     make("listing", [listing.en ? "英語" : null, listing.ja ? "日本語" : null].filter(Boolean).join("・"), ""),
     make("address", `${content.japaneseOnly === true ? "/ja" : ""}/experiences/${saved.slug}`, "アドレスを入力"),
     ...(input.classification.shown ? [make("classification", input.classification.hasValues ? "カテゴリー・エリアなど" : null, "分類を設定")] : []),
