@@ -410,7 +410,7 @@ test("Airbnb setup does not claim settings are unchanged when a write result is 
   } }));
   await page.route("**/host/calendar/google-output", (route) => route.abort("connectionreset"));
   await page.goto(WEEK);
-  await openDay(page, today());
+  await page.getByRole("button", { name: /合成の料理体験/ }).click();
   const detail = detailOf(page);
   await detail.getByRole("button", { name: "Airbnb連携", exact: true }).click();
   await detail.getByRole("button", { name: "カレンダーを準備", exact: true }).click();
