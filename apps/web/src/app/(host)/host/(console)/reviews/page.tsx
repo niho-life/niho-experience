@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostNotice } from "@/components/host/HostNotice";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
+import { HostReloadAction } from "@/components/host/HostReload";
 import { HostReviews } from "@/components/host/HostReviews";
 import { HostSubHeader } from "@/components/host/HostSubHeader";
-import { hostActionClass } from "@/components/host/host-ui";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext, loadHostReviews } from "@/host/data";
 import { GUEST_REVIEW_LOAD_FAILED_TEXT, GUEST_REVIEW_OWNER_ONLY_TEXT, loadGuestReviews } from "@/host/guest-reviews-server";
@@ -30,7 +30,7 @@ function ReviewsUnavailable({ homeHref, title = UNAVAILABLE.title, body = UNAVAI
       <HostPageBody width="page">
         <PageHead title="レビュー" />
         {pageNotice ? <div className="mb-8"><HostNotice tone="stop">{pageNotice}</HostNotice></div> : null}
-        <HostEmptyState title={title} text={body} action={retryHref ? <a href={retryHref} className={hostActionClass("primary")}>読み直す</a> : undefined} />
+        <HostEmptyState title={title} text={body} action={retryHref ? <HostReloadAction href={retryHref} primary /> : undefined} />
       </HostPageBody>
     </>
   );
