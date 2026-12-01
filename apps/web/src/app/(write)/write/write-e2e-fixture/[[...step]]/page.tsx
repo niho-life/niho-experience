@@ -78,17 +78,19 @@ export default async function WriteE2EFixture({ params }: { readonly params: Pro
     const articles = step[0] === "list-empty" ? [] : step[0] === "list-states" ? [...FULL_ARTICLES, SECOND_HOST_GUIDE] : writer ? [WRITER_GUIDE] : LIST_ARTICLES;
     return <WriteList chrome={chrome} articles={articles} categories={CATEGORIES} experience="tea-walk" autoOpenNew={step[0] === "new-direct"} editPath="/write/write-e2e-fixture/edit" />;
   }
-  if (!["edit", "edit-photo", "edit-ops", "edit-aux", "edit-multi-provider", "edit-revoked-link", "edit-writer", "edit-published"].includes(step[0] ?? "") || step[1] !== ARTICLE_ID) return <main id="main" className="write-state"><h1>Writer browser fixture</h1><Link href="/write/write-e2e-fixture/new">NIHOでログインして記事を書く</Link></main>;
+  if (!["edit", "edit-photo", "edit-ops", "edit-aux", "edit-multi-provider", "edit-revoked-link", "edit-writer", "edit-published", "edit-blank", "edit-blank-ja"].includes(step[0] ?? "") || step[1] !== ARTICLE_ID) return <main id="main" className="write-state"><h1>Writer browser fixture</h1><Link href="/write/write-e2e-fixture/new">NIHOでログインして記事を書く</Link></main>;
   const withCover = step[0] === "edit-photo";
   const multiProvider = step[0] === "edit-multi-provider";
   const writerOnly = step[0] === "edit-writer";
-  const editorGuide = step[0] === "edit-published" ? { ...PUBLISHED_GUIDE, id: ARTICLE_ID } : writerOnly ? WRITER_GUIDE_AT_ARTICLE_ID : step[0] === "edit-revoked-link" ? { ...GUIDE, draftProductLinks: [{ providerId: "provider-revoked", productId: "product-revoked" }] } : multiProvider ? { ...GUIDE, subject: { kind: "PROVIDER" as const, providerId: "provider-two" } } : GUIDE;
+  // 本文が空の記事（空欄の案内を、英語と日本語で確かめる、#870）
+  const blank = step[0] === "edit-blank" || step[0] === "edit-blank-ja";
+  const editorGuide = blank ? { ...GUIDE, title: "", content: { markdown: "", language: step[0] === "edit-blank-ja" ? "ja" as const : "en" as const } } : step[0] === "edit-published" ? { ...PUBLISHED_GUIDE, id: ARTICLE_ID } : writerOnly ? WRITER_GUIDE_AT_ARTICLE_ID : step[0] === "edit-revoked-link" ? { ...GUIDE, draftProductLinks: [{ providerId: "provider-revoked", productId: "product-revoked" }] } : multiProvider ? { ...GUIDE, subject: { kind: "PROVIDER" as const, providerId: "provider-two" } } : GUIDE;
   return <WriteEditor
     guide={step[0] === "edit-ops" ? { ...editorGuide, status: "OPS_STOPPED", opsStopReason: "Synthetic policy review", opsStopContact: "support@example.invalid" } : withCover ? { ...editorGuide, content: { ...editorGuide.content, markdown: `${editorGuide.content.markdown}\n\n![A table at NIHO](niho-guide-asset:${COVER_ID})` }, cover: { assetId: COVER_ID, alt: "A table at NIHO", credit: "NIHO", webConfirmed: true } } : editorGuide}
     categories={CATEGORIES}
     products={[{ id: "product-e2e", providerId: "provider-e2e", slug: "tea-walk", title: "Tea walk" }]}
     assets={withCover ? [{ id: COVER_ID, width: 800, height: 600, publicCredit: "NIHO", webConfirmed: true }] : []}
-    initialDocument={{ type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Start with the market" }] }, { type: "paragraph", content: [{ type: "text", text: "Walk slowly and greet the neighbors." }] }, ...(withCover ? [{ type: "guideFigure", attrs: { assetId: COVER_ID, alt: "A table at NIHO" } }] : [])] }}
+    initialDocument={blank ? { type: "doc", content: [{ type: "paragraph" }] } : { type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Start with the market" }] }, { type: "paragraph", content: [{ type: "text", text: "Walk slowly and greet the neighbors." }] }, ...(withCover ? [{ type: "guideFigure", attrs: { assetId: COVER_ID, alt: "A table at NIHO" } }] : [])] }}
     chrome={writerOnly ? WRITER_CHROME : { ...CHROME, providers: multiProvider ? [...CHROME.providers, SECOND_HOST] : CHROME.providers }}
     categoriesAvailable={step[0] !== "edit-aux"}
     assetsAvailable={step[0] !== "edit-aux"}

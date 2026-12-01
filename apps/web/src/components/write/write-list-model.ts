@@ -73,7 +73,9 @@ export interface ArticleCardModel {
   readonly coverAssetId: string | null;
   readonly status: ArticleStatus;
   readonly updated: string;
-  /** カテゴリ・所属ホスト（複数のときだけ）・関連体験の数。 */
+  /** カテゴリ。設定が無ければ「カテゴリ未設定」。表紙が無いカードでは、表紙の代わりの印に出す（題を2回出さない、#870）。 */
+  readonly category: string;
+  /** 所属ホスト（複数のときだけ）・関連体験の数（1件以上のときだけ）。 */
   readonly details: readonly string[];
 }
 
@@ -105,6 +107,22 @@ export function articleCardModel(
     coverAssetId: guide.cover?.assetId ?? null,
     status: articleStatus(guide),
     updated: articleUpdatedLabel(guide.updatedAtUtc, context.now),
-    details: [categoryLabel(guide, labels), host, guide.draftProductLinks.length ? `関連体験 ${guide.draftProductLinks.length}` : undefined].filter((item): item is string => Boolean(item)),
+    category: categoryLabel(guide, labels),
+    details: [host, guide.draftProductLinks.length ? `関連体験 ${guide.draftProductLinks.length}` : undefined].filter((item): item is string => Boolean(item)),
   };
+}
+
+const QUERY_SHOWN_CHARS = 24;
+
+/**
+ * 検索や絞り込みで0件のときの文（#870）。何が効いているかを言い、解除の道を添える。
+ * 検索語だけ・状態だけ・その両方で、言い方を変える。
+ */
+export function noMatchCopy(query: string, filter: ArticleFilter): { readonly title: string; readonly text: string } {
+  const word = query.trim();
+  const shown = [...word].length > QUERY_SHOWN_CHARS ? `${[...word].slice(0, QUERY_SHOWN_CHARS).join("")}…` : word;
+  const label = ARTICLE_FILTERS.find((item) => item.key === filter)?.label ?? "";
+  if (word && filter !== "ALL") return { title: `「${shown}」に合う${label}の記事はありません`, text: "検索語を変えるか、条件を外してください。" };
+  if (word) return { title: `「${shown}」に合う記事はありません`, text: "題名またはURLの一部で探します。つづりを確かめてください。" };
+  return { title: `${label}の記事はありません`, text: "ほかの状態に切り替えるか、すべての記事を見てください。" };
 }

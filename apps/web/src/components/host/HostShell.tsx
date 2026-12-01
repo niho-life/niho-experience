@@ -6,7 +6,7 @@ import { HostBadgesProvider } from "./HostBadges";
 import type { HostAccount } from "./ui";
 
 /** Desktop header (72px, `--host-top`) and role-based mobile dock for the signed-in host console. */
-export function HostShell({ account, providers, nihoAppUrl, writePath, preview, pwaEnabled, addHost, reviewsUnavailable = false, children }: { account: HostAccount; providers: readonly HostConsoleChoice[]; nihoAppUrl: string; writePath: string; preview: boolean; pwaEnabled: boolean; addHost: { state: AddHostState; limit: number }; reviewsUnavailable?: boolean; children: ReactNode }) {
+export function HostShell({ account, providers, nihoAppUrl, writePath, preview, pwaEnabled, addHost, reviewsUnavailable = false, children }: { account: HostAccount; providers: readonly HostConsoleChoice[]; nihoAppUrl: string; writePath?: string; preview: boolean; pwaEnabled: boolean; addHost: { state: AddHostState; limit: number }; reviewsUnavailable?: boolean; children: ReactNode }) {
   return (
     <HostConsoleChoices value={providers}>
       <HostBadgesProvider providers={providers} pwaEnabled={pwaEnabled}>
