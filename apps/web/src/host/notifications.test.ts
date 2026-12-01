@@ -143,3 +143,15 @@ describe("notificationChangesInput", () => {
     }
   });
 });
+
+describe("the words of 通知設定 when it cannot be shown (#868)", () => {
+  it("says what happened in plain words, with no database or environment in them", () => {
+    for (const source of ["disabled", "unavailable", "error", "expired", "forbidden", "preparing"] as const) {
+      const view = notificationPanelView(SETTINGS, "OWNER", source);
+      if (view.kind === "owner") continue;
+      expect(view.text, source).not.toMatch(/データベース|環境|DB/);
+    }
+    expect(notificationPanelView(SETTINGS, "OWNER", "unavailable")).toMatchObject({ kind: "error", text: "通知設定をいま読み込めません。時間をおいて、ページを読み込み直してください。" });
+    expect(notificationPanelView(SETTINGS, "OWNER", "disabled")).toMatchObject({ text: "通知設定は準備中です。" });
+  });
+});

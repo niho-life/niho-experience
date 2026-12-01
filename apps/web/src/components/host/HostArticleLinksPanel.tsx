@@ -1,7 +1,8 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
-import { FieldRow, FieldSection, INPUT } from "./fields";
+import { FieldRow, INPUT } from "./fields";
+import { HostSettingsSection } from "./HostSettingsSection";
 import { hostActionClass } from "./host-ui";
 import { DANGER_BUTTON } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
@@ -52,7 +53,8 @@ export function articleRevokeText(item: Pick<Link, "state" | "writerName">): { t
 }
 
 /** `accountSwitch`: NIHO's account choice is open here (the same condition as アカウントの「別のアカウント」), so a 403 can lead to the owner's account. */
-export function HostArticleLinksPanel({ providerId, accountSwitch = false }: { providerId: string; accountSwitch?: boolean }) {
+/** `standalone`: the screen is 記事連携 alone (its page has the title): no card, no second title (#868). */
+export function HostArticleLinksPanel({ providerId, accountSwitch = false, standalone = false }: { providerId: string; accountSwitch?: boolean; standalone?: boolean }) {
   const [items, setItems] = useState<Link[]>([]);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState<ArticleLinkProblem | null>(null);
@@ -144,7 +146,7 @@ export function HostArticleLinksPanel({ providerId, accountSwitch = false }: { p
     : null;
   const usable = problem === null || problem === "unavailable";
   return (
-    <FieldSection id="settings-article-links" title="記事ライター">
+    <HostSettingsSection id="settings-article-links" title="記事ライター" standalone={standalone}>
       {usable ? <FieldRow label="招待" labelId="settings-article-invite">
         <div className="flex w-full flex-wrap gap-2">
           <input aria-labelledby="settings-article-invite" type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.currentTarget.value)} className={`${INPUT} min-w-0 flex-1`} placeholder="writer@example.com" />
@@ -169,6 +171,6 @@ export function HostArticleLinksPanel({ providerId, accountSwitch = false }: { p
         const text = articleRevokeText(confirming);
         return <HostConfirmDialog focusRef={stay} stayRef={stay} title={text.title} description={text.description} confirm={<button type="submit" disabled={busy} className={DANGER_BUTTON}>取り消す</button>} onConfirm={() => void revoke(confirming)} onClose={() => setConfirming(null)} />;
       })() : null}
-    </FieldSection>
+    </HostSettingsSection>
   );
 }

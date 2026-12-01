@@ -147,7 +147,10 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
         <HostEntranceHeader />
         <main id="main" className="mx-auto w-full max-w-[480px] px-6 pt-10 pb-16">
           <h1 className="text-title">このアカウントは、<br />ホストに登録されていません</h1>
-          <p className="text-body mt-3 mb-7 text-muted">いつもと別の方法（LINE・Google・メールなど）で入っていませんか。</p>
+          <div role="note" className="mt-4 rounded-xl bg-warn-pale p-4 text-ink">
+            <p className="text-body">いつもと別の方法（LINE・Google など）で入っていませんか？</p>
+            <p className="mt-1 text-muted">ホストの登録に使った方法で、もう一度お試しください。「別の方法でやり直す」を押すと、NIHO の画面でログインの方法を選び直せます。</p>
+          </div>
           {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. One main button: the way back into the host the person already has (#890). */}
           <HostLoginLink href={withQuery(loginHref, { switch: switchAccount })} className={hostButtonClass("primary", "min-h-[54px] w-full")}>別の方法でやり直す</HostLoginLink>
           {/* 「ホストとして登録する」 is the person's own choice (#708, #890), after the question above: with the flag, it signs in again with the intent to register. */}

@@ -13,12 +13,18 @@ export function HostNotificationPanel({
   onToggle,
   providerId,
   standalone = false,
+  status = null,
+  error = null,
 }: {
   view: NotificationPanelView;
-  /** The switches as they are on screen (the form keeps them until 保存). */
+  /** The switches as they are on screen: each one saves when it is pressed (#868), so there is no 保存 here. */
   rows: readonly NotificationRow[];
   onToggle: (key: HostNotificationKey, enabled: boolean) => void;
   providerId: string;
+  /** Saving, saved, or a change shown only in the preview. */
+  status?: "saving" | "saved" | "preview" | null;
+  /** A switch that could not be saved was put back; this says which and why. */
+  error?: string | null;
   /**
    * The screen is the 通知設定 item itself (its page already has that title): no card and no second title, only the rows divided by lines
    * (host-airy-v1 SettingsNotify.html). In the all-in-one view it stays a titled card among the others.
@@ -28,7 +34,8 @@ export function HostNotificationPanel({
   const content = <>
       <FieldRow label={NOTIFICATION_TYPES_LABEL} labelId="settings-notification-items">
         {view.kind === "owner" ? (
-          <div role="group" aria-labelledby="settings-notification-items" className="divide-y divide-line md:max-w-[520px]">
+          <div className="md:max-w-[520px]">
+          <div role="group" aria-labelledby="settings-notification-items" className="divide-y divide-line">
             {rows.map((row) => (
               <SwitchRow
                 key={row.key}
@@ -41,6 +48,9 @@ export function HostNotificationPanel({
                 onChange={(enabled) => onToggle(row.key, enabled)}
               />
             ))}
+          </div>
+          {error ? <p role="alert" className="mt-2 text-danger">{error}</p> : null}
+          <p role="status" className="mt-2 min-h-5 text-meta text-muted">{status === "saving" ? "保存しています…" : status === "saved" ? "保存しました" : status === "preview" ? "この画面に反映しました" : ""}</p>
           </div>
         ) : (
           <p role={view.kind === "error" ? "alert" : undefined} className={`flex min-h-10 items-center ${view.kind === "error" ? "text-danger" : "text-muted"}`}>{view.text}</p>
