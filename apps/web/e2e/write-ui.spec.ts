@@ -120,14 +120,11 @@ test("opening an existing article does not create an unpublished revision", asyn
   const api = await mockWriterApi(page);
   await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
   await expect(page.getByRole("heading", { name: "記事の設定" })).toBeVisible();
-  const nav = page.getByRole("navigation", { name: "ホストのメニュー" });
-  await expect(nav).toBeVisible();
-  await expect(nav.getByRole("link", { name: /A slow Kamakura morning/ })).toHaveAttribute("aria-current", "page");
-  await expect(nav.getByRole("link", { name: /A slow Kamakura morning/ })).toContainText("下書き");
-  await page.getByRole("button", { name: "サイドバーを閉じる" }).click();
-  await expect(nav).toBeHidden();
-  await page.getByRole("button", { name: "サイドバーを開く" }).click();
-  await expect(nav).toBeVisible();
+  // 上部ヘッダー（/host と同じ）の下に、題の左の「‹ 記事」で一覧へ戻る。二重の一覧（サイドバーの記事の並び）は無い（#845）
+  await expect(page.locator("[data-host-header]")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "記事", exact: true })).toHaveCount(0);
+  await expect(page.locator(".write-editor-title").getByRole("link", { name: "記事", exact: true })).toHaveAttribute("href", "/write");
+  await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("下書き");
   await page.waitForTimeout(1200); // Exceeds the editor's 900ms autosave debounce.
   expect(api.events.filter((event) => event.startsWith("save:"))).toEqual([]);
   expect(api.guide.revision).toBe(1);
@@ -195,15 +192,18 @@ test("article list filters and searches, distinguishes empty results, and create
   const api = await mockWriterApi(page);
   await page.goto("/write/write-e2e-fixture/list");
   await expect(page.getByRole("heading", { level: 1, name: "記事" })).toBeVisible();
-  const hostNavigation = page.getByRole("navigation", { name: "ホストのメニュー" });
-  const guideList = page.locator(".write-guide-list");
-  await expect(hostNavigation.getByRole("link", { name: "記事", exact: true })).toHaveAttribute("aria-current", "page");
-  await expect(page.getByText("3件", { exact: true })).toBeVisible();
+  const guideList = page.locator(".write-card-grid");
+  // /host と同じ上部ヘッダー。二重の一覧（サイドバーの記事の並び）は無い
+  await expect(page.locator("[data-host-header]")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "記事", exact: true })).toHaveCount(0);
+  await expect(page.getByText("3件", { exact: true })).toBeAttached();
   await expect(guideList.getByRole("link", { name: /A slow Kamakura morning/ }).locator("img")).toHaveAttribute("src", `/write/api/guides/${ID}/media/${COVER_ID}`);
+  const segments = page.getByRole("group", { name: "状態で絞り込む" });
+  await expect(segments.getByRole("button", { name: /すべて/ })).toHaveAttribute("aria-pressed", "true");
 
-  await page.getByRole("button", { name: /公開停止中/ }).click();
+  await segments.getByRole("button", { name: /停止中/ }).click();
   await expect(guideList.getByRole("link", { name: /Stopped neighborhood story/ })).toBeVisible();
-  await page.getByRole("button", { name: /公開中/ }).click();
+  await segments.getByRole("button", { name: /公開中/ }).click();
   await expect(guideList.getByRole("link", { name: /Published neighborhood story/ })).toBeVisible();
   await expect(guideList.getByRole("link", { name: /A slow Kamakura morning/ })).toHaveCount(0);
   await page.getByPlaceholder("題名・URLで検索").fill("published-neighborhood-story");
@@ -212,16 +212,15 @@ test("article list filters and searches, distinguishes empty results, and create
   await expect(page.getByRole("heading", { name: "条件に合う記事はありません" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "最初の記事を書きましょう" })).toHaveCount(0);
 
-  const sidebarTrigger = hostNavigation.getByRole("button", { name: "新しい記事" });
-  await sidebarTrigger.click();
   const dialog = page.getByRole("dialog", { name: "新しい記事" });
+  const trigger = page.locator(".write-page-head").getByRole("button", { name: /新しい記事/ });
+  await trigger.click();
   await expect(dialog).toBeVisible();
   await page.keyboard.press("Shift+Tab");
   expect(await dialog.evaluate((element) => element.contains(document.activeElement))).toBe(true);
   await page.keyboard.press("Escape");
-  await expect(sidebarTrigger).toBeFocused();
+  await expect(trigger).toBeFocused();
 
-  const trigger = page.locator(".write-page-head").getByRole("button", { name: /新しい記事/ });
   await trigger.click();
   await expect(dialog).toBeVisible();
   expect(await dialog.evaluate((element: HTMLDialogElement) => element.matches(":modal"))).toBe(true);
@@ -257,6 +256,117 @@ test("empty list, multi-provider choice and direct /new dialog keep their distin
   await auditSerious(page);
 });
 
+test("each article card says its state in words, with the date, category and (only when there are several) the host (#845)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop list states");
+  await mockWriterApi(page);
+  await page.goto("/write/write-e2e-fixture/list-states");
+  const card = (name: string | RegExp) => page.locator(".write-card-grid li").filter({ hasText: name });
+  await expect(card(/A slow Kamakura morning/)).toContainText("下書き");
+  await expect(card(/A slow Kamakura morning/)).toContainText("暮らし");
+  await expect(card(/Published neighborhood story/)).toContainText("公開中");
+  await expect(card(/Published neighborhood story/)).not.toContainText("公開していない変更あり");
+  await expect(card(/Published story with unpublished edits/)).toContainText("公開中 ・ 公開していない変更あり ・ 11月27日に更新");
+  await expect(card(/Stopped neighborhood story/)).toContainText("停止中");
+  await expect(card(/Stopped by operations/)).toContainText("運営により停止");
+  await expect(card("無題の記事")).toContainText("下書き");
+  await expect(card("無題の記事")).toContainText("カテゴリ未設定");
+  await expect(card(/Second host story/)).toContainText("Second Owner");
+  await expect(card(/Second host story/)).toContainText("関連体験 1");
+  // 表紙が無い記事は、題名の面
+  await expect(card(/Published neighborhood story/).locator("img")).toHaveCount(0);
+  await expect(card(/A slow Kamakura morning/).locator("img")).toHaveCount(1);
+  const segments = page.getByRole("group", { name: "状態で絞り込む" });
+  await expect(segments.getByRole("button", { name: "すべて 7" })).toBeVisible();
+  await expect(segments.getByRole("button", { name: "公開中 3" })).toBeVisible();
+  await expect(segments.getByRole("button", { name: "下書き 2" })).toBeVisible();
+  await expect(segments.getByRole("button", { name: "停止中 2" })).toBeVisible();
+  await segments.getByRole("button", { name: /停止中/ }).click();
+  await expect(page.locator(".write-card-grid li")).toHaveCount(2);
+  await expect(page.locator(".write-card-grid li").first()).toContainText("停止中");
+  await expect(page.locator(".write-card-grid li").nth(1)).toContainText("運営により停止");
+  // 1つの画面に葉色の主操作は1つ
+  const leaf = await page.locator("main button, main a").evaluateAll((items) => items.filter((item) => item.getClientRects().length > 0 && getComputedStyle(item).backgroundColor === "rgb(178, 214, 124)").length);
+  expect(leaf).toBe(1);
+  await auditSerious(page);
+});
+
+test("1403×671: the title, the filters and the first row of three cards are all visible (#845)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop list layout");
+  await mockWriterApi(page);
+  await page.setViewportSize({ width: 1403, height: 671 });
+  await page.goto("/write/write-e2e-fixture/list-states");
+  await expect(page.getByRole("heading", { level: 1, name: "記事" })).toBeVisible();
+  const cards = page.locator(".write-card-grid li");
+  const boxes = await Promise.all([0, 1, 2].map((index) => cards.nth(index).boundingBox()));
+  for (const box of boxes) {
+    expect(box).not.toBeNull();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(671);
+  }
+  expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(boxes[1]!.y - boxes[2]!.y)).toBeLessThanOrEqual(1);
+  await expect(page.getByRole("group", { name: "状態で絞り込む" })).toBeInViewport();
+  await expect(page.locator(".write-page-head").getByRole("button", { name: /新しい記事/ })).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("a writer with no host keeps 記事 and the account menu, and answers an article-link invitation in the list (#845)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop writer-only");
+  await mockWriterApi(page);
+  let pending = true;
+  const decisions: string[] = [];
+  await page.route("**/write/api/article-links", (route) => route.fulfill({ json: { items: pending ? [{ id: "00000000-0000-4000-8000-000000000490", state: "PENDING", providerName: "Synthetic Host", inviterName: "Synthetic Owner", expiresAt: "2026-12-31T00:00:00.000Z" }] : [] } }));
+  await page.route("**/write/api/article-links/*/*", (route) => {
+    decisions.push(new URL(route.request().url()).pathname.split("/").at(-1)!);
+    pending = false;
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/write/write-e2e-fixture/list-writer");
+  const header = page.locator("[data-host-header]");
+  await expect(header).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "ホストのメニュー" })).toHaveCount(0);
+  await expect(header.getByRole("link", { name: /NIHO/ }).first()).toHaveAttribute("href", /^\/write/);
+  await header.locator("summary").click();
+  await expect(header.getByRole("link", { name: "記事", exact: true })).toHaveAttribute("href", /^\/write/);
+  await expect(header.getByRole("link", { name: "アカウント" })).toBeVisible();
+  await expect(header.getByRole("link", { name: "ホストを始める・サポート設定" })).toBeVisible();
+  await expect(header.getByRole("button", { name: "ログアウト" })).toBeVisible();
+  await header.locator("summary").click();
+
+  const notice = page.getByRole("status").filter({ hasText: "記事連携の招待が1件届いています" });
+  await expect(notice).toBeVisible();
+  await expect(page.getByText("Synthetic Host ・ Synthetic Ownerさんからの招待")).toHaveCount(0);
+  await notice.getByRole("button", { name: "内容を見る" }).click();
+  await expect(page.getByText("Synthetic Host ・ Synthetic Ownerさんからの招待")).toBeVisible();
+  await auditSerious(page);
+  await page.getByRole("button", { name: "承諾する" }).click();
+  await expect.poll(() => decisions).toEqual(["accept"]);
+  await expect(notice).toHaveCount(0);
+});
+
+test("a writer with no host can open an article, and 記事 stays in the header menu (#845)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop writer-only");
+  await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit-writer/${ID}`);
+  await expect(page.getByRole("heading", { name: "記事の設定" })).toBeVisible();
+  const header = page.locator("[data-host-header]");
+  await header.locator("summary").click();
+  await expect(header.getByRole("link", { name: "記事", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".write-editor-title").getByRole("link", { name: "記事", exact: true })).toBeVisible();
+});
+
+test("a failed invitation read and a revoked writer are told in a band, and the list stays usable (#845)", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop writer-only");
+  await mockWriterApi(page);
+  await page.route("**/write/api/article-links", (route) => route.fulfill({ status: 403, json: { error: "forbidden" } }));
+  await page.goto("/write/write-e2e-fixture/list-writer");
+  await expect(page.getByRole("status").filter({ hasText: "記事ライター権限または招待が取り消されています。入力済みの下書きは残っています。" })).toBeVisible();
+  await expect(page.locator(".write-card-grid li")).toHaveCount(1);
+  await page.unroute("**/write/api/article-links");
+  await page.route("**/write/api/article-links", (route) => route.fulfill({ status: 503, json: { error: "unavailable" } }));
+  await page.reload();
+  await expect(page.getByRole("status").filter({ hasText: "招待の状態を確認できません" })).toBeVisible();
+});
+
 test("login entry → idempotent create retry → latest save → private preview → publish → public guide → stop", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop flow");
   const api = await mockWriterApi(page);
@@ -284,7 +394,6 @@ test("login entry → idempotent create retry → latest save → private previe
   await page.getByRole("button", { name: "公開する" }).click();
   await page.getByRole("dialog", { name: "記事を公開" }).getByRole("button", { name: "公開する" }).click();
   await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("公開中");
-  await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: /A slow Kamakura morning/ })).toContainText("公開中");
   await expect(page.getByRole("heading", { name: "記事の設定" })).toBeVisible();
   await expect(page.getByLabel("記事URL")).toHaveAttribute("readonly", "");
   await expect(page.getByRole("status").filter({ hasText: "記事を公開しました。" })).toBeVisible();
@@ -319,7 +428,7 @@ test("401 keeps the editor mounted for a separate-tab relogin, then 409 freezes 
   await expect(loginPage).toHaveTitle("Signed in");
   await page.getByRole("button", { name: "再ログイン後に保存を再試行" }).click();
   await expect(page.getByText(/保存済み/)).toBeVisible();
-  await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: /A title kept through relogin/ })).toBeVisible();
+  await expect(page.locator(".write-editor-title b")).toHaveText("A title kept through relogin");
 
   api.setNextSave("409");
   await page.getByLabel("タイトル", { exact: true }).fill("Conflicting local title");
@@ -351,7 +460,7 @@ test("operations stop remains explicit and cannot publish", async ({ page }, tes
   await expect(page.getByRole("button", { name: "公開する" })).toBeDisabled();
 });
 
-test("secondary list failures keep the authorized article body mounted and preserve settings", async ({ page }, testInfo) => {
+test("secondary setting failures keep the authorized article body mounted, and the header shows the article's host", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop auxiliary failure");
   const api = await mockWriterApi(page);
   await page.goto(`/write/write-e2e-fixture/edit-aux/${ID}`);
@@ -360,14 +469,11 @@ test("secondary list failures keep the authorized article body mounted and prese
   await page.waitForTimeout(1200);
   expect(api.events.filter((event) => event.startsWith("save:"))).toEqual([]);
 
-  await page.goto(`/write/write-e2e-fixture/edit-list-error/${ID}`);
-  await expect(page.getByRole("status").filter({ hasText: "記事一覧を読み込めませんでした" })).toBeVisible();
-  await expect(page.locator(".write-prosemirror")).toBeVisible();
-  await expect(page.getByText("まだ記事はありません")).toHaveCount(0);
-
+  // URL に ?providerId= が無くても、ヘッダーは記事のホストを示し、リンクもそのホストを引き継ぐ
   await page.goto(`/write/write-e2e-fixture/edit-multi-provider/${ID}`);
-  await expect(page.locator(".write-workspace > header > details > summary")).toContainText("Second Owner");
-  await expect(page.getByRole("banner").getByRole("link", { name: /NIHO Travel ホスト/ })).toHaveAttribute("href", /providerId=provider-two/);
+  const header = page.locator("[data-host-header]");
+  await expect(header.locator("summary")).toContainText("Second Owner");
+  await expect(header.getByRole("link", { name: /NIHO/ }).first()).toHaveAttribute("href", /providerId=provider-two/);
 });
 
 test("publish checks open a closed settings section and focus the field to fix", async ({ page }, testInfo) => {
@@ -378,9 +484,6 @@ test("publish checks open a closed settings section and focus the field to fix",
   await page.getByLabel("名前").fill("");
   await page.getByLabel("タイトル", { exact: true }).fill("A title that must remain here");
   await page.getByText("著者", { exact: true }).click();
-  page.once("dialog", (dialog) => void dialog.dismiss());
-  await page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: /Published neighborhood story/ }).click();
-  await expect(page).toHaveURL(new RegExp(`/write/write-e2e-fixture/edit/${ID}$`));
   await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue("A title that must remain here");
   const requirement = page.locator(".write-check-panel li").filter({ hasText: "公開する著者名" });
   await requirement.getByRole("button", { name: "直す" }).click();
@@ -388,9 +491,104 @@ test("publish checks open a closed settings section and focus the field to fix",
   await expect(page.getByLabel("名前")).toBeFocused();
 });
 
+test("未保存のままヘッダー・メニュー・ログアウト・‹ 記事へ移ろうとすると確認が出て、やめると入力が残る（#845）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop header");
+  const api = await mockWriterApi(page);
+  const editUrl = `/write/write-e2e-fixture/edit/${ID}`;
+  await page.goto(editUrl);
+  await expect(page.locator(".write-prosemirror[contenteditable='true']")).toBeVisible();
+  // 保存が 401 で止まっている間は、入力が保存されていない
+  api.setNextSave("401");
+  await page.getByLabel("タイトル", { exact: true }).fill("An unsaved title");
+  await expect(page.getByText("ログインの有効期限が切れました。編集内容はこのタブに残っています。")).toBeVisible();
+
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => { asked.push(dialog.message()); void dialog.dismiss(); });
+  const header = page.locator("[data-host-header]");
+  const openMenu = async () => { if (await header.locator("details[open]").count() === 0) await header.locator("summary").click(); };
+  await header.getByRole("link", { name: /NIHO/ }).first().click();
+  await page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "予約" }).click();
+  await openMenu();
+  await header.getByRole("link", { name: "記事", exact: true }).click();
+  await openMenu();
+  await header.getByRole("link", { name: "アカウント" }).click();
+  await openMenu();
+  await header.getByRole("button", { name: "ログアウト" }).click();
+  await page.locator(".write-editor-title").getByRole("link", { name: "記事", exact: true }).click();
+  expect(asked).toEqual(Array(6).fill("未保存の入力があります。この画面から移動しますか？"));
+  await expect(page).toHaveURL(new RegExp(`${editUrl}$`));
+  await expect(page.getByLabel("タイトル", { exact: true })).toHaveValue("An unsaved title");
+
+  // 別タブで開く・外部へ行くリンクは、この画面に残るので確認しない
+  await page.context().route(/\/experiences$/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>Traveler site</title>" }));
+  await header.getByRole("link", { name: "体験サイトへ" }).evaluate((anchor) => anchor.setAttribute("target", "_blank"));
+  const popupPromise = page.context().waitForEvent("page");
+  await header.getByRole("link", { name: "体験サイトへ" }).click();
+  await (await popupPromise).close();
+  expect(asked).toHaveLength(6);
+
+  // 確認で「移動する」を選ぶと、本当に移動する
+  page.removeAllListeners("dialog");
+  page.once("dialog", (dialog) => { asked.push(dialog.message()); void dialog.accept(); });
+  await page.route(/\/write(\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>List</title><h1>List</h1>" }));
+  await page.locator(".write-editor-title").getByRole("link", { name: "記事", exact: true }).click();
+  await expect(page).toHaveURL(/\/write$/);
+  expect(asked).toHaveLength(7);
+});
+
+test("保存済みなら、ヘッダーから離れるときに確認は出ない（#845）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop header");
+  await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
+  await expect(page.getByRole("heading", { name: "記事の設定" })).toBeVisible();
+  const asked: string[] = [];
+  page.on("dialog", (dialog) => { asked.push(dialog.message()); void dialog.dismiss(); });
+  await page.route(/\/write(\?.*)?$/, (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<title>List</title><h1>List</h1>" }));
+  await page.locator(".write-editor-title").getByRole("link", { name: "記事", exact: true }).click();
+  await expect(page).toHaveURL(/\/write$/);
+  expect(asked).toEqual([]);
+});
+
+test("360px and 320px: the list never scrolls sideways, the filters scroll inside themselves, and メニュー leads back to the host screens", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "write-desktop", "mobile layout");
+  await mockWriterApi(page);
+  await page.goto("/write/write-e2e-fixture/list-states");
+  await expect(page.locator("[data-host-header]")).toBeHidden();
+  await expect(page.getByRole("link", { name: "メニュー", exact: true })).toHaveAttribute("href", "/host/menu");
+  await expect(page.getByRole("heading", { level: 1, name: "記事" })).toBeVisible();
+  const cards = page.locator(".write-card-grid li");
+  const first = await cards.first().boundingBox();
+  expect(first).not.toBeNull();
+  expect(first!.x).toBeGreaterThanOrEqual(0);
+  expect(first!.x + first!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  const metrics = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth }));
+  expect(metrics.scroll).toBeLessThanOrEqual(metrics.width);
+  for (const control of [page.getByRole("button", { name: /新しい記事/ }), page.getByPlaceholder("題名・URLで検索"), page.getByRole("group", { name: "状態で絞り込む" })]) {
+    const box = await control.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(metrics.width);
+  }
+  await auditSerious(page);
+});
+
 test("360px and 320px keep primary actions and rails inside the viewport", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === "write-desktop", "mobile layout");
   await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
+  await expect(page.getByRole("link", { name: "メニュー", exact: true })).toHaveAttribute("href", "/host/menu?providerId=provider-e2e");
+  await expect(page.locator(".write-editor-title").getByRole("link", { name: "記事", exact: true })).toBeVisible();
+  // 公開中の記事は、見出し行に「公開設定」と「…」も並ぶ。それでも画面の幅に収まる
+  await page.goto(`/write/write-e2e-fixture/edit-published/${ID}`);
+  await expect(page.getByRole("button", { name: "公開設定" })).toBeVisible();
+  const width = page.viewportSize()!.width;
+  for (const control of [page.locator(".write-editor-title").getByRole("link", { name: "記事", exact: true }), page.getByRole("button", { name: "プレビュー" }), page.getByRole("button", { name: "公開設定" }), page.getByLabel("記事のその他の操作", { exact: true })]) {
+    const box = await control.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  }
   await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
   const title = page.getByLabel("タイトル", { exact: true });
   await title.fill("A long title about experiencing the slower side of Kamakura and finding beautiful places around the neighborhood");
@@ -431,7 +629,7 @@ test("desktop host header menu shows 記事 only for the currently selected OWNE
   test.skip(testInfo.project.name !== "write-desktop", "desktop host role gating");
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/bookings/);
-  // The console's PC header (#837) holds 記事 in its menu; /write itself keeps its sidebar.
+  // The console's PC header (#837) holds 記事 in its menu; /write uses the same header (#845).
   const banner = page.getByRole("banner");
   await banner.locator("summary:visible").click();
   await expect(banner.getByRole("link", { name: "記事", exact: true })).toBeVisible();

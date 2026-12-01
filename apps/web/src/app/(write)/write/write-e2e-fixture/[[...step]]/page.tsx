@@ -31,7 +31,7 @@ const PUBLISHED_GUIDE: WriteGuide = {
   title: "Published neighborhood story",
   status: "PUBLISHED",
   revision: 4,
-  currentPublication: { id: 1, number: 1, sourceRevision: 2, visibility: "PUBLIC", publishedAtUtc: "2026-11-08T00:00:00.000Z" },
+  currentPublication: { id: 1, number: 1, sourceRevision: 3, visibility: "PUBLIC", publishedAtUtc: "2026-11-08T00:00:00.000Z" },
 };
 const STOPPED_GUIDE: WriteGuide = {
   ...GUIDE,
@@ -44,9 +44,26 @@ const CHROME = {
   account: { displayName: "Synthetic Owner", iconUrl: null },
   providers: [{ id: "provider-e2e", displayName: "Synthetic Owner" }],
   nihoAppUrl: "https://example.invalid",
-  articles: [GUIDE, PUBLISHED_GUIDE, STOPPED_GUIDE],
 };
+/** 公開後に保存した変更がある（revision が公開版の +1 を超える）。 */
+const CHANGED_GUIDE: WriteGuide = {
+  ...PUBLISHED_GUIDE,
+  id: "00000000-0000-4000-8000-000000000482",
+  slug: "changed-neighborhood-story",
+  title: "Published story with unpublished edits",
+  revision: 9,
+  updatedAtUtc: "2026-11-27T01:00:00.000Z",
+};
+const OPS_STOPPED_GUIDE: WriteGuide = { ...GUIDE, id: "00000000-0000-4000-8000-000000000483", slug: "ops-stopped-story", title: "Stopped by operations", status: "OPS_STOPPED" };
+const UNTITLED_GUIDE: WriteGuide = { ...GUIDE, id: "00000000-0000-4000-8000-000000000484", slug: "untitled-draft", title: "", categorySlug: undefined };
+const SECOND_HOST_GUIDE: WriteGuide = { ...PUBLISHED_GUIDE, id: "00000000-0000-4000-8000-000000000485", slug: "second-host-story", title: "Second host story", subject: { kind: "PROVIDER", providerId: "provider-two" }, draftProductLinks: [{ providerId: "provider-two", productId: "product-two" }] };
+const SECOND_HOST = { id: "provider-two", displayName: "Second Owner" };
+/** ホストが0件で、記事ライターだけの人。 */
+const WRITER_CHROME = { ...CHROME, providers: [], writerStatus: "authorized" as const };
+const WRITER_GUIDE: WriteGuide = { ...GUIDE, id: "00000000-0000-4000-8000-000000000486", slug: "my-personal-story", title: "My personal story", subject: { kind: "WRITER" } };
+const WRITER_GUIDE_AT_ARTICLE_ID: WriteGuide = { ...GUIDE, subject: { kind: "WRITER" } };
 const LIST_ARTICLES = [{ ...GUIDE, cover: { assetId: COVER_ID, alt: "Synthetic cover", credit: "Synthetic", webConfirmed: true } }, PUBLISHED_GUIDE, STOPPED_GUIDE];
+const FULL_ARTICLES = [...LIST_ARTICLES, CHANGED_GUIDE, OPS_STOPPED_GUIDE, UNTITLED_GUIDE];
 const CATEGORIES = [{ slug: "local-life", labelEn: "Local life", labelJa: "暮らし", displayOrder: 1 }] as const;
 
 /** Browser-test fixture only. Every normal runtime answers 404. APIs remain browser-intercepted synthetic responses. */
@@ -54,18 +71,25 @@ export default async function WriteE2EFixture({ params }: { readonly params: Pro
   if (process.env.WRITE_UI_E2E_FIXTURE !== "true" || config.apiMode !== "mock") notFound();
   const step = (await params).step ?? [];
   if (step[0] === "new") return <main id="main" className="write-new-page"><h1>新しい記事</h1><NewGuideForm providers={[{ id: "provider-e2e", displayName: "Synthetic Owner" }]} experience="tea-walk" editPath="/write/write-e2e-fixture/edit" /></main>;
-  if (["list", "list-empty", "list-multi", "new-direct"].includes(step[0] ?? "")) return <WriteList chrome={{ ...CHROME, providers: step[0] === "list-multi" ? [...CHROME.providers, { id: "provider-two", displayName: "Second Owner" }] : CHROME.providers, articles: step[0] === "list-empty" ? [] : LIST_ARTICLES }} categories={CATEGORIES} experience="tea-walk" autoOpenNew={step[0] === "new-direct"} editPath="/write/write-e2e-fixture/edit" />;
-  if (!["edit", "edit-photo", "edit-ops", "edit-aux", "edit-list-error", "edit-multi-provider", "edit-revoked-link"].includes(step[0] ?? "") || step[1] !== ARTICLE_ID) return <main id="main" className="write-state"><h1>Writer browser fixture</h1><Link href="/write/write-e2e-fixture/new">NIHOでログインして記事を書く</Link></main>;
+  if (["list", "list-empty", "list-multi", "list-states", "list-writer", "new-direct"].includes(step[0] ?? "")) {
+    const writer = step[0] === "list-writer";
+    const multiple = step[0] === "list-multi" || step[0] === "list-states";
+    const chrome = writer ? WRITER_CHROME : { ...CHROME, providers: multiple ? [...CHROME.providers, SECOND_HOST] : CHROME.providers };
+    const articles = step[0] === "list-empty" ? [] : step[0] === "list-states" ? [...FULL_ARTICLES, SECOND_HOST_GUIDE] : writer ? [WRITER_GUIDE] : LIST_ARTICLES;
+    return <WriteList chrome={chrome} articles={articles} categories={CATEGORIES} experience="tea-walk" autoOpenNew={step[0] === "new-direct"} editPath="/write/write-e2e-fixture/edit" />;
+  }
+  if (!["edit", "edit-photo", "edit-ops", "edit-aux", "edit-multi-provider", "edit-revoked-link", "edit-writer", "edit-published"].includes(step[0] ?? "") || step[1] !== ARTICLE_ID) return <main id="main" className="write-state"><h1>Writer browser fixture</h1><Link href="/write/write-e2e-fixture/new">NIHOでログインして記事を書く</Link></main>;
   const withCover = step[0] === "edit-photo";
   const multiProvider = step[0] === "edit-multi-provider";
-  const editorGuide = step[0] === "edit-revoked-link" ? { ...GUIDE, draftProductLinks: [{ providerId: "provider-revoked", productId: "product-revoked" }] } : multiProvider ? { ...GUIDE, subject: { kind: "PROVIDER" as const, providerId: "provider-two" } } : GUIDE;
+  const writerOnly = step[0] === "edit-writer";
+  const editorGuide = step[0] === "edit-published" ? { ...PUBLISHED_GUIDE, id: ARTICLE_ID } : writerOnly ? WRITER_GUIDE_AT_ARTICLE_ID : step[0] === "edit-revoked-link" ? { ...GUIDE, draftProductLinks: [{ providerId: "provider-revoked", productId: "product-revoked" }] } : multiProvider ? { ...GUIDE, subject: { kind: "PROVIDER" as const, providerId: "provider-two" } } : GUIDE;
   return <WriteEditor
     guide={step[0] === "edit-ops" ? { ...editorGuide, status: "OPS_STOPPED", opsStopReason: "Synthetic policy review", opsStopContact: "support@example.invalid" } : withCover ? { ...editorGuide, content: { ...editorGuide.content, markdown: `${editorGuide.content.markdown}\n\n![A table at NIHO](niho-guide-asset:${COVER_ID})` }, cover: { assetId: COVER_ID, alt: "A table at NIHO", credit: "NIHO", webConfirmed: true } } : editorGuide}
     categories={CATEGORIES}
     products={[{ id: "product-e2e", providerId: "provider-e2e", slug: "tea-walk", title: "Tea walk" }]}
     assets={withCover ? [{ id: COVER_ID, width: 800, height: 600, publicCredit: "NIHO", webConfirmed: true }] : []}
     initialDocument={{ type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Start with the market" }] }, { type: "paragraph", content: [{ type: "text", text: "Walk slowly and greet the neighbors." }] }, ...(withCover ? [{ type: "guideFigure", attrs: { assetId: COVER_ID, alt: "A table at NIHO" } }] : [])] }}
-    chrome={{ ...CHROME, providers: multiProvider ? [...CHROME.providers, { id: "provider-two", displayName: "Second Owner" }] : CHROME.providers, articles: step[0] === "edit-list-error" ? [] : CHROME.articles, articlesAvailable: step[0] !== "edit-list-error" }}
+    chrome={writerOnly ? WRITER_CHROME : { ...CHROME, providers: multiProvider ? [...CHROME.providers, SECOND_HOST] : CHROME.providers }}
     categoriesAvailable={step[0] !== "edit-aux"}
     assetsAvailable={step[0] !== "edit-aux"}
     productsAvailable={step[0] !== "edit-aux"}
