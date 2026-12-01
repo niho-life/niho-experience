@@ -1,4 +1,5 @@
 import type { GuestCancellationPolicy } from "@niho-experience/experience-store";
+import { formatClock } from "./schedule";
 
 /*
  * How a guest booking made on this site reads in English (#285): the confirmation email and the guest's booking
@@ -6,6 +7,8 @@ import type { GuestCancellationPolicy } from "@niho-experience/experience-store"
  */
 
 export const DATE_LONG = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });
+/** "Sat 5 Dec": the day without its year, where the year is plain (the booking page's one line). */
+export const DAY_SHORT = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
 export const DATE_SHORT = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short", year: "numeric" });
 
 /** A calendar date (YYYY-MM-DD) in words; the date itself, whatever the server's zone. */
@@ -20,7 +23,8 @@ export const zoneName = (timeZone: string) => (timeZone === "Asia/Tokyo" ? "Japa
 export function zonedMoment(instant: number, timeZone: string): string {
   const date = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short" }).format(instant).replace(",", "");
   const clock = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(instant);
-  return `${date}, ${clock}`;
+  // The clock as the pages before booking write it ("7:00 AM", #885), so a time reads the same before and after booking.
+  return `${date}, ${formatClock(clock)}`;
 }
 
 export function money(amount: number, currency: string): string {
@@ -72,7 +76,9 @@ export function bookingTermsOf(booking: {
 
 /**
  * Exact configurable refund rule: the confirmation email's words and, with `where: "page"`, the booking page's (the closing
- * clauses point to the page's own "ask to cancel" instead of to a reply to the email). Custom values come from the booking snapshot.
+ * clauses point to the page's own "ask to cancel" instead of to a reply to the email). `where: "plain"` is for where there is no button
+ * and no booking page yet (the email before approval, a page with no cancel button): the terms alone, pointing nowhere.
+ * Custom values come from the booking snapshot.
  */
 export function cancellationTermsWords(
   booking: {
@@ -83,21 +89,23 @@ export function cancellationTermsWords(
     readonly timeZone: string;
   },
   now: Date,
-  where: "email" | "page" = "email",
+  where: "email" | "page" | "plain" = "email",
 ): string | null {
   if (booking.cancellationPolicy === null) return null;
   const page = where === "page";
+  const plain = where === "plain";
   const window = booking.cancellationWindowMinutesBeforeStart;
   const refundBasisPoints = booking.cancellationRefundBasisPoints;
   if (window === null) return "This booking is non-refundable.";
   const deadline = Date.parse(booking.startUtc) - window * 60_000;
-  if (!Number.isFinite(deadline)) return page ? "This booking's cancellation refund terms are unavailable. You can ask to cancel below and NIHO support will help." : "This booking's cancellation refund terms are unavailable. Open your booking page to ask to cancel, and NIHO support will help.";
+  if (!Number.isFinite(deadline)) return plain ? "This booking's cancellation refund terms are unavailable." : page ? "This booking's cancellation refund terms are unavailable. You can ask to cancel below and NIHO support will help." : "This booking's cancellation refund terms are unavailable. Open your booking page to ask to cancel, and NIHO support will help.";
   const period = window % 1_440 === 0 ? `${window / 1_440} day${window / 1_440 === 1 ? "" : "s"}`
     : window % 60 === 0 ? `${window / 60} hour${window / 60 === 1 ? "" : "s"}`
       : `${window} minute${window === 1 ? "" : "s"}`;
   const percent = percentWords(refundBasisPoints);
   if (deadline <= now.getTime()) {
     const label = refundBasisPoints === 10_000 ? "Free cancellation" : `${percent} cancellation refund`;
+    if (plain) return `${label} ended ${period} before the start.`;
     return page
       ? `${label} ended ${period} before the start. You can still ask to cancel below.`
       : `${label} ended ${period} before the start. You can still ask to cancel from your booking page.`;
@@ -106,9 +114,10 @@ export function cancellationTermsWords(
   if (refundBasisPoints === 10_000) {
     return `Free cancellation until ${moment} (${period} before the start). After that, the booking is non-refundable.`;
   }
-  const after = page ? "After that, you can ask to cancel below." : "After that, you can ask to cancel from your booking page.";
-  if (refundBasisPoints === 0) return `You may cancel without a refund until ${moment} (${period} before the start). ${after}`;
-  return `You can cancel for a ${percent} refund until ${moment} (${period} before the start). ${after}`;
+  // `plain` points at nothing (no button, no booking page): the sentence about where to ask is left out.
+  const after = plain ? "" : page ? " After that, you can ask to cancel below." : " After that, you can ask to cancel from your booking page.";
+  if (refundBasisPoints === 0) return `You may cancel without a refund until ${moment} (${period} before the start).${after}`;
+  return `You can cancel for a ${percent} refund until ${moment} (${period} before the start).${after}`;
 }
 
 /** How long a card refund takes to show, as Stripe tells cardholders. */

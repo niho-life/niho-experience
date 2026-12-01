@@ -139,7 +139,7 @@ test("a booking request ends inside the frame without leaving the host's page", 
   const { widget } = await fillDetails(page, "APPROVAL", `${EXPERIENCE}/booking/return?type=managed-request`);
   await expect(widget.getByText("3 Done")).toBeVisible();
   await widget.getByRole("button", { name: "Send booking request" }).click();
-  await expect(widget.getByRole("heading", { name: "NIHO will review your request" })).toBeVisible();
+  await expect(widget.getByRole("heading", { name: "NIHO support will review your request" })).toBeVisible();
   expect(page.url()).toBe(`${HOST_SITE}/`);
   expect(page.frames().some((frame) => frame.url() === `${EXPERIENCE}/frame`)).toBe(true);
   const sent = JSON.stringify(await messagesOf(page));

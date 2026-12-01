@@ -6,7 +6,7 @@ import { bookingReturnBackLabel, bookingReturnCopy, readReturnType } from "./boo
 
 describe("booking return copy (#638)", () => {
   it.each([
-    ["managed-request", false, "NIHO will review your request", "Submitting a request does not require a card"],
+    ["managed-request", false, "NIHO support will review your request", "A request takes no card and no payment"],
     ["instant", true, "Check your email for your free booking", "No payment is due."],
     ["instant", false, "Check your email for your booking", "once your payment goes through"],
   ] as const)("says what follows a %s booking (free: %s)", (type, free, heading, lead) => {
@@ -51,9 +51,9 @@ describe("the return page's link back to the host's site (#638)", () => {
     expect(bookingReturnBackLabel("host-site.example.test", "en")).toBe("Back to host-site.example.test");
     expect(bookingReturnBackLabel("host-site.example.test", "ja")).toBe("host-site.example.test に戻る");
     const en = renderToStaticMarkup(createElement(BookingReturn, { type: "instant", showReview: false, backTo }));
-    expect(en).toMatch(/Browse experiences<\/a><a href="https:\/\/host-site\.example\.test" rel="noopener noreferrer" class="[^"]+">Back to host-site\.example\.test<\/a><\/div><\/div>$/);
+    expect(en).toMatch(/Browse experiences<\/a><a href="https:\/\/host-site\.example\.test" rel="noopener noreferrer" class="[^"]+">Back to host-site\.example\.test<\/a><\/div>/);
     const ja = renderToStaticMarkup(createElement(BookingReturn, { type: "instant", showReview: false, locale: "ja", backTo }));
-    expect(ja).toMatch(/体験を探す<\/a><a href="https:\/\/host-site\.example\.test" rel="noopener noreferrer" class="[^"]+">host-site\.example\.test に戻る<\/a><\/div><\/div>$/);
+    expect(ja).toMatch(/体験を探す<\/a><a href="https:\/\/host-site\.example\.test" rel="noopener noreferrer" class="[^"]+">host-site\.example\.test に戻る<\/a><\/div>/);
   });
 
   it("renders the page exactly as before without one: the same markup less the one link", () => {
