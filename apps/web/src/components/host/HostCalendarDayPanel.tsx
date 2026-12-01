@@ -45,6 +45,7 @@ function seatsText(item: Occurrence, hasCounts: boolean) {
 export interface HostOccurrenceDetailProps {
   item: Occurrence;
   data: HostCalendarData;
+  editResetKey: number;
   providerId: string;
   productEditBase: string;
   canOpenBookings: boolean;
@@ -66,12 +67,17 @@ export interface HostOccurrenceDetailProps {
  * Mount it with `key={item.id}` so another occurrence starts at the top.
  */
 export function HostOccurrenceDetail({
-  item, data, providerId, productEditBase, canOpenBookings, canOpenProduct, dataFresh, saving, pending, anchorsBusy, channelState, salesChange, onCommand, onSales, onAirbnbBusy,
+  item, data, editResetKey, providerId, productEditBase, canOpenBookings, canOpenProduct, dataFresh, saving, pending, anchorsBusy, channelState, salesChange, onCommand, onSales, onAirbnbBusy,
 }: HostOccurrenceDetailProps) {
   const [pane, setPane] = useState<Pane>("occurrence");
   // The host's own edit of the day and time, with the version it was started on. Until there is one the fields show what the occurrence has now
   // (so another screen's change that is read in shows up), and a save is made against the version the edit began on, never a later one.
   const [edit, setEdit] = useState<{ date: string; time: string; version: number | null } | null>(null);
+  useEffect(() => {
+    if (editResetKey === 0) return;
+    setEdit(null);
+    setPane("occurrence");
+  }, [editResetKey]);
   const moveDate = edit?.date ?? item.localDate;
   const moveTime = edit?.time ?? item.localStartTime;
   const setMove = (date: string, time: string) => setEdit((current) => ({ date, time, version: current ? current.version : item.overrideVersion ?? null }));

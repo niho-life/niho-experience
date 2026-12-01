@@ -132,6 +132,7 @@ export function HostCalendarWorkspace({
   const [pendingCommand, setPendingCommand] = useState<PendingCalendarCommand | null>(null);
   const [salesChange, setSalesChange] = useState<(SalesChange & { id: string }) | null>(null);
   const [salesPatch, setSalesPatch] = useState<{ id: string; status: "OPEN" | "CLOSED" } | null>(null);
+  const [occurrenceEditResetKey, setOccurrenceEditResetKey] = useState(0);
   const requestSequence = useRef(0);
   const initialExperiencePending = useRef(true);
   const refreshWasSave = useRef<string | null>(null);
@@ -330,6 +331,7 @@ export function HostCalendarWorkspace({
         refreshAfterSave(change.desired === "CLOSED" ? "受付を休止しました" : "受付を再開しました");
       } else {
         // A change to the date or the repetition ends the sheet's task, as the dialog did; the side column (lg) stays.
+        if (command.request.action === "rescheduleOccurrence") setOccurrenceEditResetKey((value) => value + 1);
         setDialog(null);
         setSheetOpen(false);
         if (command.request.action === "createRule") setSelectedOccurrenceId(null);
@@ -474,7 +476,7 @@ export function HostCalendarWorkspace({
           locked={locked} showAdd={showAdd} addNote={addNote} canAdd={canAdd} feedback={panelFeedback}
           google={gState ? { line: gState.line, dot: gState.dot, disabled: locked, onOpen: openGoogle } : null} onPick={chooseOccurrence} onAdd={(anchor) => openAdd(selectedDate, anchor)}
           detail={{
-            providerId, productEditBase, canOpenBookings, canOpenProduct: canOpenProduct && visibleData?.scope === "MEMBER",
+            editResetKey: occurrenceEditResetKey, providerId, productEditBase, canOpenBookings, canOpenProduct: canOpenProduct && visibleData?.scope === "MEMBER",
             dataFresh: dataFresh && visibleData !== null, saving, pending: pendingCommand !== null, anchorsBusy: airbnbBusy, channelState: channels,
             salesChange: salesChange !== null && salesChange.id === selectedItem?.id ? salesChange : null,
             onCommand: (command, date) => void mutate(command, date),
