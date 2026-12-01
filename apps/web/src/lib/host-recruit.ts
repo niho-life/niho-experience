@@ -175,3 +175,31 @@ export const HOST_RECRUIT: Readonly<Record<"ja" | "en", HostRecruitCopy>> = {
     legal: { hostTerms: "Host terms", supportTerms: "NIHO Support terms", independentTerms: "Independent terms" },
   },
 };
+
+/**
+ * 英訳が使えない設定のときの文（#912）。「英語に翻訳できます」とは書かず、英語の文は自分で書くか、事務局に相談できる、の範囲にする。
+ * 使えるとき（`translation: true`）は `HOST_RECRUIT` のまま。
+ */
+const WITHOUT_TRANSLATION = {
+  ja: {
+    step: { title: "体験のページを作る", body: "写真と文章を入れます。英語の文は、ご自身で書くか、事務局に相談できます。" },
+    firstQuestion: { question: "英語が話せなくてもできますか", answer: "できます。ページは日本語でも書けます。英語の文は、ご自身で書くか、事務局に相談できます。当日に使える言葉は、体験のページに正直に書いてください。" },
+  },
+  en: {
+    step: { title: "Build your experience page", body: "Add photos and a description. You can write the English yourself, or ask us for help." },
+    firstQuestion: { question: "Can I host if I don't speak English?", answer: "Yes. You can write the page in Japanese. For the English text, write it yourself or ask us for help. Say honestly on the page which languages you can use on the day." },
+  },
+} as const;
+
+export function hostRecruitCopy(locale: "ja" | "en", { translation }: { translation: boolean }): HostRecruitCopy {
+  const copy = HOST_RECRUIT[locale];
+  if (translation) return copy;
+  const without = WITHOUT_TRANSLATION[locale];
+  return {
+    ...copy,
+    steps: copy.steps.map((step, index) => (index === 1 ? without.step : step)),
+    // 「英語の下書き」（翻訳の下書き）の項目は出さない
+    help: copy.help.filter((item) => item.title !== (locale === "ja" ? "英語の下書き" : "An English draft")),
+    questions: copy.questions.map((item, index) => (index === 0 ? without.firstQuestion : item)),
+  };
+}

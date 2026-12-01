@@ -15,6 +15,7 @@ import { HostNihoSupportSalesSection, isNihoSupportPlan } from "./HostNihoSuppor
 import { salesPlanConfirmCopy, salesPlanNeedsConfirm, type SalesPlanChange, type SalesPlanChoice } from "./publication-sales-confirm";
 import { HostSharedPhotoOffer } from "./HostSharedPhoto";
 import { HostConfirmDialog } from "./HostConfirmDialog";
+import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { hostErrorText } from "./host-request-error";
 import { withProvider } from "@/lib/host/routes";
@@ -174,6 +175,8 @@ export function HostPublicationWorkspace({
   const [createPrice, setCreatePrice] = useState("");
   /** Which tab's translation waits for its confirmation: the one that would be replaced. */
   const [translateConfirm, setTranslateConfirm] = useState<"en" | "ja" | null>(null);
+  // 英訳が使えない設定のときは、翻訳の操作と案内を出さない（英語の欄は自分で書く、#912）。
+  const translationAvailable = useHostTranslationAvailable();
   const [translationItem, setTranslationItem] = useState<EditorItem | null>(null);
   const [mediaNeedsPublication, setMediaNeedsPublication] = useState(false);
   const [removedPhotoPositions, setRemovedPhotoPositions] = useState<readonly number[]>([]);
@@ -1528,9 +1531,9 @@ export function HostPublicationWorkspace({
         }))} />
     );
     const staleNotice = languageStale && L === staleTab ? <HostNotice tone="warn">
-      <span className="block">{NAME[O]}を直しました。{NAME[L]}も確認してください<HostInfoTip label="言語のずれ">もう一方の言語を変えても、こちらは自動では書き換わりません。翻訳し直すか、このままでよければ知らせを消せます。公開は止まりません。</HostInfoTip></span>
+      <span className="block">{NAME[O]}を直しました。{NAME[L]}も確認してください<HostInfoTip label="言語のずれ">{`もう一方の言語を変えても、こちらは自動では書き換わりません。${translationAvailable ? "翻訳し直すか" : "こちらも書き直すか"}、このままでよければ知らせを消せます。公開は止まりません。`}</HostInfoTip></span>
       <span className="mt-1 flex flex-wrap items-center gap-x-5">
-        <button type="button" disabled={busy || translationBusy || !translateReady} className={`${hostActionClass("link")} disabled:opacity-55`} onClick={() => requestTranslation(L)}>{NAME[O]}から翻訳し直す</button>
+        {translationAvailable ? <button type="button" disabled={busy || translationBusy || !translateReady} className={`${hostActionClass("link")} disabled:opacity-55`} onClick={() => requestTranslation(L)}>{NAME[O]}から翻訳し直す</button> : null}
         <button type="button" disabled={busy || syncCurrent === null} className={`${hostActionClass("link")} disabled:opacity-55`} onClick={() => { if (syncCurrent !== null) void saveAll(undefined, { syncLanguage: { source: sync.source, fingerprint: syncCurrent } }); }}>このままでよい</button>
       </span>
     </HostNotice> : null;
@@ -1903,7 +1906,7 @@ export function HostPublicationWorkspace({
       faq: otherFaq.map((row) => `Q. ${row.question}\nA. ${row.answer}`).join("\n\n"),
     };
     const reference = shownItem && isManuscriptItem(shownItem)
-      ? <HostEditorReference language={NAME[O]} translate={{ onClick: () => requestTranslation(L, shownItem), disabled: busy || translationBusy || !translateReady, busy: translationBusy }}>
+      ? <HostEditorReference language={NAME[O]} translate={translationAvailable ? { onClick: () => requestTranslation(L, shownItem), disabled: busy || translationBusy || !translateReady, busy: translationBusy } : undefined}>
         {referenceText[shownItem]?.trim() ? referenceText[shownItem] : <span className="text-muted">（未入力）</span>}
       </HostEditorReference> : null;
     const VARIANT: Partial<Record<EditorItem, ItemEditorVariant>> = { title: "focus", lead: "focus", language: "focus", price: "price", photos: "wide" };
