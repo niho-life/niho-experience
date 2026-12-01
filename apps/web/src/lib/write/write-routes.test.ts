@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { StoreConflictError } from "@niho-experience/experience-store";
+import { StoreConflictError, StoreGuideProductLinkUnavailableError, StoreValidationError } from "@niho-experience/experience-store";
 
 const state = vi.hoisted(() => ({
   config: { apiMode: "mock", guidePublicSource: "static", siteUrl: "https://experience.example.test", nihoWriterEnabled: false },
@@ -205,6 +205,59 @@ describe("/write API authority and optimistic writes", () => {
 
     const stopped = await stopGuide(jsonRequest(`https://experience.example.test/write/api/guides/${ID}/publication`, { expectedRevision: 2 }, "DELETE"), routeContext);
     expect(await stopped.json()).toMatchObject({ publication: { status: "STOPPED", url: "https://experience.example.test/guides/morning-guide" } });
+  });
+});
+
+describe("/write publish and stop: the URL is the article's own language's page (#922)", () => {
+  it("a Japanese article is at /ja/guides/<slug> (the /guides/<slug> of the English site is a 404 for it)", async () => {
+    owner();
+    const japanese = { ...ARTICLE, slug: "kamakura-calligraphy-first-time-ja", content: { markdown: "", language: "ja" as const }, status: "PUBLISHED" as const, revision: 2 };
+    state.repository.commitPublication.mockResolvedValueOnce({ slug: japanese.slug, visibility: "PUBLIC" });
+    state.repository.getArticle.mockResolvedValueOnce(japanese);
+    const published = await publishGuide(jsonRequest(`https://experience.example.test/write/api/guides/${ID}/publication`, { expectedRevision: 1, visibility: "PUBLIC" }), routeContext);
+    expect(await published.json()).toMatchObject({ publication: { status: "PUBLISHED", url: "https://experience.example.test/ja/guides/kamakura-calligraphy-first-time-ja" } });
+
+    state.repository.stopPublication.mockResolvedValueOnce({ ...japanese, status: "STOPPED" as const });
+    const stopped = await stopGuide(jsonRequest(`https://experience.example.test/write/api/guides/${ID}/publication`, { expectedRevision: 2 }, "DELETE"), routeContext);
+    expect(await stopped.json()).toMatchObject({ publication: { status: "STOPPED", url: "https://experience.example.test/ja/guides/kamakura-calligraphy-first-time-ja" } });
+  });
+
+  it("an English article, and one that declares no language, stay at /guides/<slug>", async () => {
+    owner();
+    const noLanguage = { ...ARTICLE, content: { markdown: "" }, status: "PUBLISHED" as const, revision: 2 };
+    state.repository.getArticle.mockResolvedValueOnce(noLanguage);
+    const published = await publishGuide(jsonRequest(`https://experience.example.test/write/api/guides/${ID}/publication`, { expectedRevision: 1, visibility: "PUBLIC" }), routeContext);
+    expect(await published.json()).toMatchObject({ publication: { url: "https://experience.example.test/guides/morning-guide" } });
+  });
+});
+
+describe("/write publish refusals carry a reason the screen can say (#922)", () => {
+  const publish = () => publishGuide(jsonRequest(`https://experience.example.test/write/api/guides/${ID}/publication`, { expectedRevision: 1, visibility: "PUBLIC" }), routeContext);
+
+  it("adds `reason` to the refusal and keeps the status and `error` as they were", async () => {
+    owner();
+    state.repository.commitPublication.mockRejectedValueOnce(new StoreValidationError("Guide publication still contains a CONFIRM marker."));
+    const confirm = await publish();
+    expect(confirm.status).toBe(400);
+    expect(await confirm.json()).toEqual({ error: "invalid_input", reason: "confirm" });
+
+    state.repository.commitPublication.mockRejectedValueOnce(new StoreConflictError("The selected guide category is no longer active."));
+    const category = await publish();
+    expect(category.status).toBe(409);
+    expect(await category.json()).toEqual({ error: "conflict", reason: "category" });
+
+    state.repository.commitPublication.mockRejectedValueOnce(new StoreGuideProductLinkUnavailableError());
+    const link = await publish();
+    expect(link.status).toBe(422);
+    expect(await link.json()).toEqual({ error: "guide_product_link_unavailable", reason: "links" });
+  });
+
+  it("a real revision conflict has no reason, so the screen still asks which input to keep", async () => {
+    owner();
+    state.repository.commitPublication.mockRejectedValueOnce(new StoreConflictError("Guide draft revision mismatch."));
+    const response = await publish();
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "conflict" });
   });
 });
 

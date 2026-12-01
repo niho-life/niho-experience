@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { HostContactLink } from "./HostContactLink";
 import { StatusPill } from "./ui";
 
 type ChannelLabel = "SYNCED" | "PENDING" | "CHECKING" | "ERROR" | "UNVERIFIED" | "HELD";
@@ -98,27 +99,53 @@ function statusView(label: ChannelLabel): { label: string; tone: "ok" | "wait" |
   return { label: "要確認", tone: "wait" };
 }
 
-export function channelSummary(state: HostChannelState, occurrenceId?: string): { label: string; tone: "ok" | "wait" | "draft" } | null {
+type SummaryKey = ChannelLabel | "LOADING" | "READ_FAILED" | "NONE";
+
+/** The worst of this occurrence's channels (or all of them), as the key both the pill and the explanation come from. */
+function summaryKey(state: HostChannelState, occurrenceId?: string): SummaryKey | null {
   if (state.kind === "disabled") return null;
-  if (state.kind === "loading") return { label: "確認中", tone: "draft" };
-  if (state.kind === "error") return { label: "要確認", tone: "wait" };
+  if (state.kind === "loading") return "LOADING";
+  if (state.kind === "error") return "READ_FAILED";
   const channels = occurrenceId ? state.channels.filter((item) => item.occurrenceId === occurrenceId) : state.channels;
-  if (channels.length === 0) return { label: "未確認", tone: "draft" };
-  if (channels.some((item) => item.label === "ERROR")) return statusView("ERROR");
-  if (channels.some((item) => item.label === "UNVERIFIED")) return statusView("UNVERIFIED");
-  if (channels.some((item) => item.label === "HELD")) return statusView("HELD");
-  if (channels.some((item) => item.label === "CHECKING")) return statusView("CHECKING");
-  if (channels.some((item) => item.label === "PENDING")) return statusView("PENDING");
-  return statusView("SYNCED");
+  if (channels.length === 0) return "NONE";
+  for (const label of ["ERROR", "UNVERIFIED", "HELD", "CHECKING", "PENDING"] as const) if (channels.some((item) => item.label === label)) return label;
+  return "SYNCED";
 }
 
-export function HostCalendarChannelDetails({ state, occurrenceId }: { state: HostChannelState; occurrenceId: string }) {
+export function channelSummary(state: HostChannelState, occurrenceId?: string): { label: string; tone: "ok" | "wait" | "draft" } | null {
+  const key = summaryKey(state, occurrenceId);
+  if (key === null) return null;
+  if (key === "LOADING") return { label: "確認中", tone: "draft" };
+  if (key === "READ_FAILED") return { label: "要確認", tone: "wait" };
+  if (key === "NONE") return { label: "未確認", tone: "draft" };
+  return statusView(key);
+}
+
+/** 札のあとに添える、いまどうなっているか・することの1行（#866）。「することはありません」は、待てばよいとき。 */
+export const CHANNEL_NOTES: Record<ChannelLabel | "READ_FAILED" | "NONE", string> = {
+  SYNCED: "掲載先にも、この回の受付の状態が反映されています。",
+  PENDING: "この回の変更を掲載先へ送る順番を待っています。しばらくすると反映されます。することはありません。",
+  CHECKING: "掲載先に反映されたかを確かめています。終わるまで、することはありません。",
+  UNVERIFIED: "掲載先の状態を、まだ確かめられていません。しばらく待っても変わらないときは、読み直してください。",
+  HELD: "予約サイトの予約を読み直すまで、受付の再開は保留しています。することはありません。",
+  ERROR: "掲載先に反映できていません。読み直しても変わらないときは、お問い合わせください。",
+  READ_FAILED: "掲載先の状態を読めませんでした。この回の受付には影響しません。読み直してください。",
+  NONE: "この回に当てはまる掲載先の状態は、まだありません。しばらく待っても変わらないときは、読み直してください。",
+};
+/** The states in which reading again is what the host can do. */
+const CAN_READ_AGAIN: readonly SummaryKey[] = ["UNVERIFIED", "ERROR", "READ_FAILED", "NONE"];
+
+export function HostCalendarChannelDetails({ state, occurrenceId, onReload }: { state: HostChannelState; occurrenceId: string; onReload?: () => void }) {
   const summary = channelSummary(state, occurrenceId);
-  if (!summary) return null;
+  const key = summaryKey(state, occurrenceId);
+  if (!summary || key === null) return null;
   const channels = state.kind === "ready" ? state.channels.filter((item) => item.occurrenceId === occurrenceId) : [];
   return <div className="space-y-3">
     <StatusPill status={summary} />
-    {state.kind === "loading" ? <p role="status" className="text-body text-muted">確認中…</p> : null}
+    {key === "LOADING" ? <p role="status" className="text-body text-muted">確認中…</p> : <p className="text-body text-muted">
+      {CHANNEL_NOTES[key]}{key === "ERROR" ? <span className="ml-2 inline-block"><HostContactLink /></span> : null}
+    </p>}
+    {CAN_READ_AGAIN.includes(key) && onReload ? <button type="button" onClick={onReload} className="text-action-sm inline-flex min-h-11 items-center underline underline-offset-4">読み直す</button> : null}
     {channels.length ? <ul className="divide-y divide-line">{channels.map((channel, index) => <li key={`${channel.site}:${index}`} className="flex min-h-12 items-center justify-between gap-3 py-2"><strong className="min-w-0 truncate text-meta">{channel.site}</strong><StatusPill status={statusView(channel.label)} /></li>)}</ul> : null}
   </div>;
 }

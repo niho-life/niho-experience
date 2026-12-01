@@ -33,7 +33,7 @@ describe("HostLiveCalendarPanel", () => {
   it("asks to connect again once Google refused it", () => {
     const html = panel(live({ google: { ...GOOGLE_NOT_CONNECTED, status: "revoked" } }));
     expect(html).toMatch(/href="\/host\/calendar\/google\/connect\?providerId=sample-provider"[^>]*>もう一度つなぐ<\/a>/);
-    expect(text(html)).toContain("接続が切れました Google カレンダーの権限が取り消されたため、予定の確認と書き込みを止めています");
+    expect(text(html)).toContain("接続が切れました Google との接続が切れました。新しい予約を止めています。いまの予約はそのままです。もう一度つなぐと、Google の予定を確かめて受付を再開します");
   });
 
   it("shows a connection's state, when busy times were last read or that they cannot be, and 接続を切る", () => {

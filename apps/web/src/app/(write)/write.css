@@ -150,6 +150,7 @@
 label.write-check { @apply text-body; }
 .write-check input { width: 1.1rem !important; min-height: 1.1rem !important; margin-top: .2rem; }
 .write-error { color: var(--color-danger); @apply text-body; }
+.write-fix-link { min-height: 2.75rem; margin-left: .5rem; padding-inline: .5rem; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; @apply text-action-sm; }
 .write-check-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
 .write-check-heading span { color: var(--color-muted); margin-left: auto; @apply text-meta; }
 .write-check-heading button,
@@ -223,7 +224,7 @@ label.write-check { @apply text-body; }
   .write-editor-back { padding-inline: .25rem .5rem; @apply text-action-sm; }
   .write-header-actions { gap: .3rem; }
   .write-header-actions button { min-height: 2.75rem; padding-inline: .7rem; @apply text-action-sm; }
-  .write-publication-status { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .write-publication-status { max-width: 100%; border-radius: 1rem; overflow-wrap: anywhere; text-align: center; }
   .write-editor-grid { gap: 1.25rem; padding: 1.25rem 0 6rem; }
   .write-rail { border-inline: 0; border-radius: 0; }
   .write-settings-rail { padding-inline: 1rem; }

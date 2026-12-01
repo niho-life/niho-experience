@@ -331,7 +331,10 @@ export function HostAirbnbGoogleSetup({
       {setup?.calendarName && setup.state === "READY_FOR_CONNECTION" ? <span className="text-label  [overflow-wrap:anywhere]">{setup.calendarName}</span> : null}
       {error === "reauth" ? <p role="alert" className="text-body  text-danger">再ログインしてください。 <a href="/host" target="_blank" rel="noreferrer" className="underline underline-offset-4">ログイン</a></p> : null}
       {error === "forbidden" ? <p role="alert" className="text-body  text-danger">操作権限を確認してください。</p> : null}
-      {(error === "unavailable" || error === "conflict") ? <p role="alert" className="text-body  text-danger">状態を確認してください。</p> : null}
+      {error === "unavailable" ? <p role="alert" className="text-body  text-danger">{unknown
+        ? "操作の結果を確認できていません。連携設定が変わったかは分かりません。下のボタンで状態を読み直してください。"
+        : "Airbnb連携の状態を読み込めませんでした。下のボタンで読み直してください。"}</p> : null}
+      {error === "conflict" ? <p role="alert" className="text-body  text-danger">別の操作で状態が変わりました。下のボタンで最新の状態を読み直してください。</p> : null}
       <div className="flex min-w-0 flex-wrap gap-2">
         {currentOptions && !currentOptions.connected && !error ? <a href={withProvider("/host/calendar/google/connect", providerId)} className={hostActionClass("outline")}>Google カレンダーをつなぐ</a> : null}
         {currentOptions?.connected && !active && !reading && !setup && !unknown && !error ? <button type="button" disabled={busy} onClick={prepareCalendar} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>カレンダーを準備</button> : null}

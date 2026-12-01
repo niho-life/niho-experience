@@ -1,5 +1,5 @@
 import type { HostCalendarData } from "@/experience/calendar-contract";
-import { GOOGLE_SYNC_FAILING_TEXT } from "@/host/calendar";
+import { googleLostText, GOOGLE_SYNC_FAILING_TEXT } from "@/host/calendar";
 
 /**
  * What the calendar says about Google, decided in one place (#860). The header's button, the line under the day, the band
@@ -71,7 +71,7 @@ export function googleState(google: HostCalendarData["google"], { salesStopped =
     return { kind: "none", word: "未接続", line: owner ? "Google カレンダーとつなぐ" : "Google カレンダーは未接続です", dot: "none", pill: "draft", band: null, canSync: false, canReconnect: false, askOwner: false };
   }
   if (google.needsReconnect) {
-    const line = `Google との接続が切れました。${blocking ? "新しい予約を止めています。" : ""}いまの予約はそのままです`;
+    const line = googleLostText(blocking);
     return { kind: "reconnect", word: "接続が切れています", line, dot: "warn", pill: "wait", band: blocking ? { tone: "stop", text: line } : null, canSync: false, canReconnect: owner, askOwner: !owner };
   }
   if (google.syncStatus === "FAILED") {
