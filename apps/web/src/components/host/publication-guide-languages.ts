@@ -56,7 +56,7 @@ export function guideLanguageNote(locale: "en" | "ja", english: GuideText | unde
   if (locale === "en") {
     return hasEnglishText(english)
       ? "英語の旅行者には、この英語の案内が出ます。住所は、日本語の住所も並べて出します（タクシー・地図用）。"
-      : "英語の旅行者には、日本語のまま出ます（「These details are shown in the language your host wrote them in.」と添えます）。英語で書くと、英語の旅行者にはそれが出ます。";
+      : "英語の旅行者には、日本語のまま出ます。日本語の文字が含まれるときだけ、「These details are shown in the language your host wrote them in.」と添えます。英語で書くと、英語の旅行者にはそれが出ます。";
   }
   return hasEnglishText(english) ? "日本語の旅行者には、この日本語の案内が出ます。" : "英語の旅行者には、この日本語のまま出ます。英語の案内を書くと、英語の旅行者にはそれが出ます。";
 }

@@ -39,6 +39,8 @@ describe("集合案内の日英 (#887)", () => {
     expect(guideLanguageNote("en", undefined)).toContain("日本語のまま出ます");
     // 旅行者のページとメールが実際に添える文と同じ（予約ページ・メールの文を変えるときは、ここも）。
     expect(guideLanguageNote("en", undefined)).toContain("These details are shown in the language your host wrote them in.");
+    // 添えるのは、出す言葉に日本語の文字（かな・漢字）があるときだけ（予約ページとメールの判定。英語で書かれた案内には添えない）。
+    expect(guideLanguageNote("en", undefined)).toContain("日本語の文字が含まれるときだけ");
     expect(guideLanguageNote("en", english)).toContain("日本語の住所も並べて出します");
     expect(guideLanguageNote("ja", undefined)).toContain("英語の旅行者には、この日本語のまま出ます");
     expect(guideLanguageNote("ja", english)).toBe("日本語の旅行者には、この日本語の案内が出ます。");
