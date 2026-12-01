@@ -24,7 +24,7 @@
 | 色 | `background_color`・`theme_color` とも `#ffffff`（layout の themeColor と同じ） |
 | アイコン | `public/host-app/`。サイトの印（`app/icon.svg`）を leaf（`#B2D67C`）の地に置く。192・512・maskable 512（印は中央の安全な円の内側）・apple-touch-icon 180。元の SVG は同じフォルダ |
 | `share_target`（P3） | `POST /host/share-target`・`multipart/form-data`・画像（`image/jpeg`・`image/png`）の `photos` だけ。title・text・url は受けない。Android（WebAPK）の共有シートに「体験ホスト」が出る。iOS・PC は対象外 |
-| shortcuts | 承認待ち `/host/bookings?filter=pending`・今日の回 `/host/bookings`（これからの一覧。ホームの「今日の開催」は開催の無い日に出ない）・メッセージ・カレンダー。Android と PC だけ |
+| shortcuts | 承認待ち `/host/bookings`（これからの先頭の「要対応」。#838 で承認待ちの絞り込みは無くなった）・今日の回 `/host/bookings`（これからの一覧。ホームの「今日の開催」は開催の無い日に出ない）・メッセージ・カレンダー。Android と PC だけ |
 
 ## cookie の複製と surface の印
 

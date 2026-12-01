@@ -66,6 +66,8 @@ test("予約: OTA bookings join the list with their site's badge, and open read 
   // Nothing to do here: no approval, cancellation, refund or message.
   await expect(booking.getByRole("button")).toHaveCount(0);
   await expect(booking.getByRole("link", { name: /メッセージ|取り消/ })).toHaveCount(0);
+  // The row was scrolled to; the page's own top, so the sticky header does not cover part of the list's controls while axe measures them.
+  await page.evaluate(() => window.scrollTo(0, 0));
   await audit(page, "予約 with an OTA booking open");
   expect(sent).toEqual([]);
 });

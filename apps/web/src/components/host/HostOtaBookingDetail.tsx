@@ -12,7 +12,7 @@ import {
 } from "@/host/ota-bookings";
 import { telHref } from "@/host/session";
 import type { HostBooking } from "@/host/types";
-import { InitialAvatar, StatusPill } from "./ui";
+import { StatusPill } from "./ui";
 
 /** Where an OTA booking came from: the site's name as a small badge (予約's rows and the detail, #194). */
 export function OtaSourceBadge({ site }: { site: string }) {
@@ -67,16 +67,11 @@ export function HostOtaBookingDetail({ booking, experienceTitle, today, headingI
     ...(ota.languageTag ? [["言語", <span key="language" lang={ota.languageTag}>{ota.languageTag}</span>] as const] : []),
   ];
   return (
-    <section aria-labelledby={headingId}>
-      <div className="flex items-center gap-5">
-        <InitialAvatar name={booking.guest} className="size-16 text-section" />
-        <div className="min-w-0 flex-1">
-          <h2 id={headingId} tabIndex={-1} className="text-section font-sans [overflow-wrap:anywhere] focus:outline-none">
-            {booking.guest}
-          </h2>
-          <p className="text-meta mt-1 text-muted">{bookingWhen(booking)}</p>
-          <div className="mt-2"><StatusPill status={otaStatusLabel(booking, today)} /></div>
-        </div>
+    // The guest's name is the panel's title; this section carries it as its own name, and takes focus when opened by the page.
+    <section aria-label={booking.guest} id={headingId} tabIndex={-1} className="focus:outline-none">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <StatusPill status={otaStatusLabel(booking, today)} />
+        <p className="text-meta min-w-0 text-muted [overflow-wrap:anywhere]">{bookingWhen(booking)}</p>
       </div>
       <p className="text-body mt-5 rounded-2xl bg-sand px-4 py-3 text-ink">{otaBookingOnSiteText(ota.siteLabel)}</p>
       {ota.pending ? <p className="text-label mt-3 text-warn">{OTA_BOOKING_PENDING_TEXT}</p> : null}

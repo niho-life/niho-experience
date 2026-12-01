@@ -49,6 +49,8 @@ import { refreshHostBadges } from "./HostBadges";
 import { HostPageBody } from "./ui";
 
 const DETAIL_HEADING = "booking-detail-heading";
+/** The history entry that opened a booking from this screen (see keepInPage). */
+const BOOKING_OPEN = "nihoBookingOpen";
 
 /** When an action happens (called from events, never while rendering). */
 function actionNow(today: string): string {
@@ -177,7 +179,11 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
 
   /** Another view of this screen, without loading the page again. */
   const go = (href: string) => window.history.pushState(null, "", href);
-  /** A plain click on a link to a booking of this screen (a row, a 要対応 button) opens it beside the list instead of loading the page. */
+  /**
+   * A plain click on a link to a booking of this screen (a row, a 要対応 button) opens it beside the list instead of loading the page.
+   * The first booking opened is one history entry (marked), so 戻る closes it and stays on the list; choosing another while one is open
+   * replaces that entry instead of stacking a second.
+   */
   const keepInPage = (event: MouseEvent<HTMLElement>) => {
     if (!plainClick(event) || !(event.target instanceof Element)) return;
     const href = event.target.closest("a")?.getAttribute("href");
@@ -185,7 +191,14 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
     const url = new URL(href, window.location.origin);
     if (url.pathname !== HOST_BOOKINGS_PATH || !url.searchParams.has("booking")) return;
     event.preventDefault();
-    go(`${url.pathname}${url.search}`);
+    const target = `${url.pathname}${url.search}`;
+    if (selectedId !== null && window.history.state?.[BOOKING_OPEN]) window.history.replaceState({ [BOOKING_OPEN]: true }, "", target);
+    else window.history.pushState({ [BOOKING_OPEN]: true }, "", target);
+  };
+  /** 閉じる: back to the list entry this screen pushed, or (opened by an address, a reload) a list in place of the booking. */
+  const closeBooking = () => {
+    if (window.history.state?.[BOOKING_OPEN]) window.history.back();
+    else window.history.replaceState(null, "", listHref);
   };
 
   /** Applies an action to one booking. */
@@ -341,7 +354,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
           </HostCalendarDialog> : null}
           {pageNotice ? <p role="alert" className="text-body mb-6 rounded-2xl bg-warn-pale px-5 py-4 text-warn">{pageNotice}</p> : null}
           <div className="mb-8 grid gap-1 empty:hidden">
-            {live ? <HostNotice tone="quiet">{live.readOnly && !live.preview ? "予約は閲覧のみです。通訳の開始・参加状況・終了だけ行えます" : "このサイトで受けた予約です"}</HostNotice> : null}
+            {live?.readOnly && !live.preview ? <HostNotice tone="quiet">予約は閲覧のみです。通訳の開始・参加状況・終了だけ行えます</HostNotice> : null}
             {ota ? <HostNotice tone="quiet">{OTA_BOOKINGS_LIST_TEXT}</HostNotice> : null}
           </div>
 
@@ -369,7 +382,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
         </HostPageBody>
       </div>
 
-      <HostSidePanel title="予約の詳細" open={selectedId !== null} onClose={() => go(listHref)}>
+      <HostSidePanel title={selectedId === null ? "予約の詳細" : (selected?.guest ?? "予約の詳細")} open={selectedId !== null} onClose={closeBooking}>
         {detail}
       </HostSidePanel>
     </div>

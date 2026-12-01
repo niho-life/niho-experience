@@ -25,7 +25,7 @@ import type {
 
 /**
  * 予約's three views (#838). 承認待ち is no view of its own any more: the requests waiting for an answer are 要対応, at the top of
- * これから (booking-needs.ts), so an old `?filter=pending` link (the app's shortcut, a push) lands on これから with them first.
+ * これから (booking-needs.ts), so an old `?filter=pending` link (a push, a bookmark) lands on これから with them first.
  */
 export const BOOKING_FILTERS = [
   { value: "upcoming", label: "これから" },
@@ -33,8 +33,7 @@ export const BOOKING_FILTERS = [
   { value: "cancelled", label: "取消済み" },
 ] as const;
 
-/** `pending` is only what an old link carries (the app's 承認待ち shortcut, lib/host/pwa.ts); the screen reads it as これから. */
-export type BookingFilter = (typeof BOOKING_FILTERS)[number]["value"] | "pending";
+export type BookingFilter = (typeof BOOKING_FILTERS)[number]["value"];
 
 /** `?filter=`: これから unless it names another one (an old `?filter=pending` is これから, where the requests come first). */
 export function bookingFilterOf(value: string | null | undefined): BookingFilter {
@@ -53,7 +52,6 @@ const SEATED: ReadonlySet<HostBookingStatus> = new Set(["pending", "confirmed"])
  * of これから, 過去 and 取消済み.
  */
 export function matchesBookingFilter(booking: Pick<HostBooking, "status" | "date">, filter: BookingFilter, today: string): boolean {
-  // これから (and an old `pending`, which is これから with the requests first).
   const ahead = ONGOING.has(booking.status) && booking.date >= today;
   if (filter === "cancelled") return booking.status === "cancelled";
   if (filter === "past") return booking.status !== "cancelled" && !ahead;

@@ -33,8 +33,10 @@ describe("a booking's detail (#838)", () => {
 
   it("opens with who, when and the state, then the way to the guest, ahead of the facts", () => {
     const html = render(byId("bk-2038"), { conversation: { href: "/host/messages?booking=bk-2038", last: null, lastUnknown: true } });
-    expect(html).toContain('<h2 id="booking-detail-heading"');
-    expect(html.indexOf("Emma Larsson")).toBeLessThan(html.indexOf("メッセージを開く"));
+    // The name is the panel's title, so the section carries it as its name (one line of state and day under it), with no heading of its own.
+    expect(html).toContain('<section aria-label="Emma Larsson" id="booking-detail-heading" tabindex="-1"');
+    expect(html).not.toContain("<h2");
+    expect(html).not.toContain("予約者とのやりとりは、メッセージで読み書きできます。");
     expect(html.indexOf("メッセージを開く")).toBeLessThan(html.indexOf("申込内容"));
     expect(html).toContain('href="/host/messages?booking=bk-2038"');
   });
