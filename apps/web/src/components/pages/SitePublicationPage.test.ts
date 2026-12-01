@@ -7,6 +7,7 @@ import { SAMPLE_TERMS } from "@/lib/testing/guest-booking-fixtures";
 const state = vi.hoisted(() => ({
   reviews: null as JourneyReviews | null,
   nextDates: [] as unknown[],
+  leadHours: null as number | null,
   guides: { guides: [] as unknown[], draftSlugs: [] as string[] },
   related: [] as unknown[],
 }));
@@ -20,7 +21,7 @@ vi.mock("@/lib/config", () => ({ config: {
   groupInquiryEnabled: true,
 } }));
 vi.mock("@/lib/journey", () => ({ getLiveReviews: vi.fn(async () => state.reviews) }));
-vi.mock("@/lib/guest-booking-source", () => ({ siteNextDates: vi.fn(async () => state.nextDates) }));
+vi.mock("@/lib/guest-booking-source", () => ({ siteNextDates: vi.fn(async () => state.nextDates), siteBookingLeadHours: vi.fn(async () => state.leadHours) }));
 vi.mock("@/lib/guide-registry", () => ({ guidesAboutExperience: vi.fn(async () => state.guides) }));
 vi.mock("@/lib/experience/site-related", () => ({ relatedSiteExperienceCards: vi.fn(async () => state.related) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
