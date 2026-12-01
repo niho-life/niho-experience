@@ -212,6 +212,11 @@ export interface BookingNoticeFacts {
   readonly localStartTime: string;
   readonly timeZone: string;
   readonly hostDisplayName: string;
+  /** Whether the experience still has a public page, and whether that page is the Japanese one only (#885): where "see other dates" may lead. */
+  readonly experienceListed?: boolean;
+  /** Whether that page also takes bookings now: "see other dates" is offered only then. */
+  readonly experienceAcceptsBookings?: boolean;
+  readonly japaneseOnly?: boolean;
   /** Exact seller/provider/contact identity for the two active sales plans. */
   readonly bookingIdentity?: BookingConfirmationEmail["bookingIdentity"];
 }
@@ -273,6 +278,18 @@ interface ManagedGuestMailFacts {
   readonly localStartTime: string;
   readonly timeZone: string;
   readonly holdExpiresAtUtc: string;
+  /**
+   * What the request says of itself (#885): the group, the total and the cancellation terms fixed with it, so the first emails of an
+   * approval sale say what the guest agreed to. Optional so existing callers keep working; absent means not said.
+   */
+  readonly adultCount?: number;
+  readonly childCount?: number;
+  readonly totalAmount?: number;
+  readonly currency?: string;
+  readonly startUtc?: string;
+  readonly cancellationPolicy?: GuestCancellationPolicy | null;
+  readonly cancellationWindowMinutesBeforeStart?: number | null;
+  readonly cancellationRefundBasisPoints?: number;
 }
 
 type ManagedCheckoutBooking = Pick<BookingRecord, "publicBookingId" | "sellerSnapshot">;
@@ -563,6 +580,9 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
     hostDisplayName: text(seller.displayName, "seller_snapshot.displayName"),
+    experienceListed: row.page_visible === true,
+    experienceAcceptsBookings: row.booking_open === true,
+    japaneseOnly: row.japanese_only === true,
     ...(identity ? { bookingIdentity: identity } : {}),
   };
   if (row.topic === GUEST_NOTICE_TOPICS.cancelled) {
@@ -614,6 +634,25 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
   return null;
 }
 
+/** The group, total and cancellation terms of an approval request (#885); nothing when the row does not carry them. */
+function managedRequestTerms(row: DbRow): Partial<ManagedGuestMailFacts> {
+  const pricing = record(row.pricing_snapshot);
+  const occurrence = record(row.occurrence_snapshot);
+  if (typeof pricing.totalAmount !== "number" || typeof pricing.currency !== "string" || typeof occurrence.startUtc !== "string") return {};
+  const policy = pricing.cancellationPolicy;
+  const terms = cancellationTermsOf(pricing);
+  return {
+    adultCount: count(row.adult_count, "adult_count"),
+    childCount: count(row.child_count, "child_count"),
+    totalAmount: pricing.totalAmount,
+    currency: pricing.currency,
+    startUtc: occurrence.startUtc,
+    cancellationPolicy: typeof policy === "string" && POLICIES.has(policy) ? policy as GuestCancellationPolicy : null,
+    cancellationWindowMinutesBeforeStart: terms.cancellationWindowMinutesBeforeStart,
+    cancellationRefundBasisPoints: terms.refundBasisPoints,
+  };
+}
+
 function managedGuestMailFromRow(row: DbRow): ManagedGuestMailEmail | null {
   if (row.guest_email === null || row.guest_name === null) return null;
   const seller = record(row.seller_snapshot);
@@ -629,6 +668,7 @@ function managedGuestMailFromRow(row: DbRow): ManagedGuestMailEmail | null {
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
     holdExpiresAtUtc: isoValue(row, "hold_expires_at"),
+    ...managedRequestTerms(row),
   };
   const booking: ManagedCheckoutBooking = { publicBookingId: facts.publicBookingId, sellerSnapshot: seller as unknown as BookingRecord["sellerSnapshot"] };
   if (row.topic === MANAGED_GUEST_MAIL_TOPICS.requestReceived) {

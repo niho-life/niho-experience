@@ -96,17 +96,17 @@ describe("questionReplyEmail", () => {
 describe("bookingConfirmationEmail", () => {
   it("says what was booked, for when, for whom and for how much, with the policy, the host and a link to the experience", () => {
     const mail = bookingConfirmationEmail(confirmation, { siteUrl: SITE, now: NOW });
-    expect(mail.subject).toBe("Your booking is confirmed: Synthetic tea ceremony, Sat 14 Nov 2026 10:00");
+    expect(mail.subject).toBe("Your booking is confirmed: Synthetic tea ceremony, Sat 14 Nov 2026 10:00 AM");
     expect(mail.text).toContain([
       "Experience: Synthetic tea ceremony",
       "Date: Saturday 14 November 2026",
-      "Time: 10:00 Japan time",
+      "Time: 10:00 AM Japan time",
       "Guests: 2 adults, 1 child",
       "Total paid: ¥10,000",
       "Host: Sample Host",
       `Booking reference: ${confirmation.publicBookingId}`,
     ].join("\n"));
-    expect(mail.text).toContain("Free cancellation until Fri 13 Nov, 10:00 Japan time (1 day before the start). After that, the booking is non-refundable.");
+    expect(mail.text).toContain("Free cancellation until Fri 13 Nov, 10:00 AM Japan time (1 day before the start). After that, the booking is non-refundable.");
     expect(mail.text).toContain("Sample Host will share the meeting details with you before the day.");
     expect(mail.text).toContain("Reply to this email and NIHO support will help.");
     expect(linesWith(mail, "https://")).toEqual([`${SITE}/experiences/sample-tea`]);
@@ -165,7 +165,7 @@ describe("bookingConfirmationEmail", () => {
 
   it("states each policy in plain words, and a deadline already passed as non-refundable", () => {
     const text = (overrides: Partial<BookingConfirmationEmail>, now = NOW) => bookingConfirmationEmail({ ...confirmation, ...overrides }, { siteUrl: SITE, now }).text;
-    expect(text({ cancellationPolicy: "FREE_UNTIL_48H", cancellationWindowMinutesBeforeStart: 2_880, cancellationRefundBasisPoints: 10_000 })).toContain("Free cancellation until Thu 12 Nov, 10:00 Japan time (2 days before the start).");
+    expect(text({ cancellationPolicy: "FREE_UNTIL_48H", cancellationWindowMinutesBeforeStart: 2_880, cancellationRefundBasisPoints: 10_000 })).toContain("Free cancellation until Thu 12 Nov, 10:00 AM Japan time (2 days before the start).");
     expect(text({ cancellationPolicy: "NONE", cancellationWindowMinutesBeforeStart: null, cancellationRefundBasisPoints: 0 })).toContain("This booking is non-refundable.");
     expect(text({}, new Date("2026-11-13T12:00:00.000Z"))).toContain("Free cancellation ended 1 day before the start. You can still ask to cancel from your booking page.");
     expect(text({ cancellationPolicy: null })).not.toMatch(/refund|cancellation/i);
@@ -179,7 +179,7 @@ describe("bookingConfirmationEmail", () => {
       cancellationWindowMinutesBeforeStart: 90,
       cancellationRefundBasisPoints: 3_750,
     }, { siteUrl: SITE, now: NOW }).text;
-    expect(output).toContain("You can cancel for a 37.5% refund until Sat 14 Nov, 08:30 Japan time (90 minutes before the start).");
+    expect(output).toContain("You can cancel for a 37.5% refund until Sat 14 Nov, 8:30 AM Japan time (90 minutes before the start).");
     expect(output).toContain("After that, you can ask to cancel from your booking page.");
   });
 
@@ -195,7 +195,7 @@ describe("bookingConfirmationEmail", () => {
 
   it("escapes the stored titles and names and keeps a slug inside the path", () => {
     const mail = bookingConfirmationEmail({ ...confirmation, experienceTitle: "Tea\n<i>ceremony</i>", hostDisplayName: "Host & Co", experienceSlug: "../sample tea?x" }, { siteUrl: SITE, now: NOW });
-    expect(mail.subject).toBe("Your booking is confirmed: Tea <i>ceremony</i>, Sat 14 Nov 2026 10:00");
+    expect(mail.subject).toBe("Your booking is confirmed: Tea <i>ceremony</i>, Sat 14 Nov 2026 10:00 AM");
     expect(mail.html).not.toContain("<i>");
     expect(mail.html).toContain("Host &amp; Co");
     expect(linesWith(mail, "https://")).toEqual([`${SITE}/experiences/..%2Fsample%20tea%3Fx`]);
@@ -241,11 +241,11 @@ describe("the booking page links (#285 slice 6)", () => {
 
   it("emails the link Find your booking asked for: the booking it opens, the grant in the fragment, nothing else personal", () => {
     const mail = bookingLinkEmail(link, { siteUrl: SITE, bookingPageGrant: GRANT });
-    expect(mail.subject).toBe("Your booking link: Synthetic tea ceremony, Sat 14 Nov 2026 10:00");
+    expect(mail.subject).toBe("Your booking link: Synthetic tea ceremony, Sat 14 Nov 2026 10:00 AM");
     expect(mail.text).toContain([
       "Experience: Synthetic tea ceremony",
       "Date: Saturday 14 November 2026",
-      "Time: 10:00 Japan time",
+      "Time: 10:00 AM Japan time",
       `Booking reference: ${confirmation.publicBookingId}`,
     ].join("\n"));
     expect(mail.text).toContain("If you didn't ask for this, you can ignore this email.");
@@ -260,7 +260,7 @@ describe("the booking page links (#285 slice 6)", () => {
       ...link, hostDisplayName: "Sample <Host>", english: "Welcome!\nMeet at the <north> gate.", japanese: null,
     };
     const mail = bookingMessageEmail(message, { siteUrl: SITE, bookingPageGrant: GRANT });
-    expect(mail.subject).toBe("Sample <Host> sent you a message about your booking: Synthetic tea ceremony, Sat 14 Nov 2026 10:00");
+    expect(mail.subject).toBe("Sample <Host> sent you a message about your booking: Synthetic tea ceremony, Sat 14 Nov 2026 10:00 AM");
     expect(mail.text).toContain("Welcome!\nMeet at the <north> gate.");
     expect(mail.html).toContain("Welcome!<br>Meet at the &lt;north&gt; gate.");
     expect(mail.html).not.toContain("<north>");
@@ -357,7 +357,7 @@ describe("the payment-under-review notice (#885)", () => {
 
   it("tells an English guest: payment received, place being checked, a full refund if none, nothing to pay again", () => {
     const mail = bookingNoticeEmail(notice, { siteUrl: SITE, bookingPageGrant: TOKEN });
-    expect(mail.subject).toBe("We received your payment: Synthetic tea ceremony, Sat 14 Nov 2026 10:00");
+    expect(mail.subject).toBe("We received your payment: Synthetic tea ceremony, Sat 14 Nov 2026 10:00 AM");
     expect(mail.text).toContain("We've received your payment of ¥10,000. Your place isn't confirmed yet: we're checking whether there is still a place for you, and NIHO support will email you. If we can't give you a place, we'll refund the full amount. You don't need to pay again.");
     expect(mail.text).toContain(`${SITE}/bookings/open#g=${TOKEN}`);
     expect(mail.html).toContain("You don&#39;t need to pay again.");
@@ -431,5 +431,135 @@ describe("the day-before meeting guide in the guest's language (#887)", () => {
     expect(mail.text).toContain("集合場所: 青い旗の前");
     expect(mail.text).not.toContain("in the language your host wrote them in");
     expect(mail.text).not.toContain("Address in Japanese");
+  });
+});
+
+describe("the first emails of an approval sale say what the guest agreed to (#885)", () => {
+  const managed = {
+    publicBookingId: confirmation.publicBookingId, guestEmail: "managed@example.test", guestName: "Synthetic Guest",
+    guestLanguage: "EN" as const, experienceTitle: "Synthetic managed walk", localDate: "2026-11-14",
+    localStartTime: "10:00", timeZone: "Asia/Tokyo", holdExpiresAtUtc: "2026-11-01T01:00:00.000Z",
+    adultCount: 2, childCount: 1, totalAmount: 10_000, currency: "JPY", startUtc: "2026-11-14T01:00:00.000Z",
+    cancellationPolicy: "NONE" as const, cancellationWindowMinutesBeforeStart: 2_880, cancellationRefundBasisPoints: 5_000,
+  };
+  const booking = { publicBookingId: managed.publicBookingId, sellerSnapshot: { chargeMode: "PLATFORM", salesPlan: "MANAGED_20" } } as never;
+  // The terms are written at the time of sending (13 days before the start here), never at the end of the hold.
+  const NOW_OF_SENDING = new Date("2026-11-01T00:00:00.000Z");
+
+  it("the receipt: the group, the total, the terms, the time the places are held to (not the time to pay), and how to withdraw", () => {
+    const mail = managedGuestBookingEmail({ ...managed, kind: "REQUEST_RECEIVED" }, { now: NOW_OF_SENDING });
+    expect(mail.text).toContain("Guests: 2 adults, 1 child");
+    expect(mail.text).toContain("Total: ¥10,000");
+    expect(mail.text).toContain("Cancellation: You can cancel for a 50% refund until");
+    expect(mail.text).toContain("Your places are held for this request until November 1, 2026 at 10:00 AM (Japan time). If it isn't approved by then, it ends and you aren't charged. If it's approved, we'll email you a payment link and the time to pay by.");
+    expect(mail.text).toContain("To withdraw your request, reply to this email.");
+    // The reply time and the payment time are told apart: no "payment deadline" before an approval.
+    expect(mail.text).not.toMatch(/payment deadline/i);
+    expect(mail.html).toContain("2 adults, 1 child");
+    expect(mail.html).toContain("¥10,000");
+  });
+
+  it("the payment email: the same facts and terms, the deadline to pay, and nothing charged until then", () => {
+    const mail = managedGuestBookingEmail({ ...managed, kind: "PAYMENT_READY", checkoutSessionRef: "cs_test_synthetic", booking }, {
+      checkoutUrl: "https://checkout.stripe.com/c/pay/synthetic", checkoutExpiresAtUtc: "2026-11-01T00:40:00.000Z", now: NOW_OF_SENDING,
+    });
+    expect(mail.text).toContain("Guests: 2 adults, 1 child");
+    expect(mail.text).toContain("Total: ¥10,000");
+    expect(mail.text).toContain("Cancellation: You can cancel for a 50% refund until");
+    expect(mail.text).toContain("Payment deadline: November 1, 2026 at 9:40 AM");
+    expect(mail.text).toContain("Nothing is charged until you pay. If you no longer want to book, or have a question, reply to this email.");
+  });
+
+  it("says the same in Japanese, in Japanese only", () => {
+    const mail = managedGuestBookingEmail({ ...managed, guestLanguage: "JA", kind: "REQUEST_RECEIVED" }, { now: NOW_OF_SENDING });
+    expect(mail.text).toContain("人数: 大人2名、子ども1名");
+    expect(mail.text).toContain("合計: 10,000円");
+    expect(mail.text).toContain("キャンセルの条件：");
+    expect(mail.text).toContain("までのキャンセルは50%を返金します");
+    expect(mail.text).toContain("まで、このリクエストのために確保しています。それまでに承認されなければ、リクエストは終了し、お支払いは発生しません。承認されたときは、お支払いのリンクと、お支払いの期限をメールでお送りします。");
+    expect(mail.text).toContain("リクエストを取り下げるときは、このメールに返信してください。");
+    expect(mail.text).not.toMatch(/Cancellation|Your places|withdraw/);
+  });
+
+  it("writes the terms at the time of sending, and points at no booking page that does not exist yet (before the approval)", () => {
+    const free = { ...managed, cancellationWindowMinutesBeforeStart: 1_440, cancellationRefundBasisPoints: 10_000 };
+    const start = Date.parse(free.startUtc);
+    const hoursBefore = (hours: number) => new Date(start - hours * 3_600_000);
+    // 30 hours before the start: the free window (24 hours) is still ahead, whatever the hold's end is.
+    const open = managedGuestBookingEmail({ ...free, kind: "REQUEST_RECEIVED" }, { now: hoursBefore(30) });
+    expect(open.text).toContain("Cancellation: Free cancellation until Fri 13 Nov, 10:00 AM Japan time (1 day before the start). After that, the booking is non-refundable.");
+    expect(open.text).not.toContain("ended");
+    // 10 hours before the start: it has ended, said without a page to open or a button below.
+    const ended = managedGuestBookingEmail({ ...free, kind: "REQUEST_RECEIVED" }, { now: hoursBefore(10) });
+    expect(ended.text).toContain("Cancellation: Free cancellation ended 1 day before the start.");
+    expect(ended.text).not.toMatch(/booking page|below|until Fri/);
+    // The same in the payment email, and for a partial refund nothing says where to ask.
+    const pay = managedGuestBookingEmail({ ...managed, kind: "PAYMENT_READY", checkoutSessionRef: "cs_test_synthetic", booking }, {
+      checkoutUrl: "https://checkout.stripe.com/c/pay/synthetic", checkoutExpiresAtUtc: "2026-11-01T00:40:00.000Z", now: hoursBefore(80),
+    });
+    expect(pay.text).toContain("Cancellation: You can cancel for a 50% refund until Thu 12 Nov, 10:00 AM Japan time (2 days before the start).");
+    expect(pay.text).not.toMatch(/booking page|ask to cancel/);
+    const japaneseOpen = managedGuestBookingEmail({ ...free, guestLanguage: "JA", kind: "REQUEST_RECEIVED" }, { now: hoursBefore(30) });
+    expect(japaneseOpen.text).toContain("キャンセルの条件：11月13日(金) 10:00（日本時間）（開始の1日前）");
+    expect(japaneseOpen.text).toContain("まで無料でキャンセルできます。それ以降は返金できません。");
+    const japaneseEnded = managedGuestBookingEmail({ ...free, guestLanguage: "JA", kind: "REQUEST_RECEIVED" }, { now: hoursBefore(10) });
+    expect(japaneseEnded.text).toContain("キャンセルの条件：無料キャンセルの受付は、開始の1日前に終了しました。");
+    expect(japaneseEnded.text).not.toContain("予約ページ");
+  });
+
+  it("leaves the extra lines out when the request carries none of it", () => {
+    const bare = { ...managed } as Record<string, unknown>;
+    for (const key of ["adultCount", "childCount", "totalAmount", "currency", "startUtc", "cancellationPolicy", "cancellationWindowMinutesBeforeStart", "cancellationRefundBasisPoints"]) delete bare[key];
+    const mail = managedGuestBookingEmail({ ...bare, kind: "REQUEST_RECEIVED" } as never, { now: NOW_OF_SENDING });
+    expect(mail.text).not.toContain("Guests:");
+    expect(mail.text).not.toContain("Cancellation:");
+    expect(mail.text).toContain("Your places are held for this request until");
+  });
+});
+
+describe("the cancellation notice: the refund's time, and another date after the host cancelled (#885)", () => {
+  const facts = { publicBookingId: confirmation.publicBookingId, guestEmail: "guest@example.com", guestName: "Sample Guest", guestLanguage: "EN" as const, experienceTitle: "Synthetic tea ceremony", experienceSlug: "sample-tea", localDate: "2026-11-14", localStartTime: "10:00", timeZone: "Asia/Tokyo", hostDisplayName: "Sample Host" };
+  const cancelled = (patch: Record<string, unknown> = {}) => ({ ...facts, kind: "CANCELLED" as const, cancelledBy: "HOST" as const, reason: "WEATHER", refundAmount: 10_000, totalAmount: 10_000, currency: "JPY", ...patch }) as never;
+
+  it("says how long a refund takes to show, and leads to the other dates when the host cancelled", () => {
+    const mail = bookingNoticeEmail(cancelled(), { siteUrl: SITE, bookingPageGrant: TOKEN });
+    expect(mail.text).toContain("We've started a refund of ¥10,000 to the card you paid with. We'll email you again when it's done. Banks usually take 5–10 business days to show a refund on your statement.");
+    expect(mail.text).toContain("Would another date suit you?");
+    expect(mail.text).toContain(`${SITE}/experiences/sample-tea`);
+    expect(mail.html).toContain("See other dates");
+    // A Japanese-only experience has its page under /ja; a guest's own cancellation or a page that is gone gets no such link.
+    expect(bookingNoticeEmail(cancelled({ japaneseOnly: true }), { siteUrl: SITE }).text).toContain(`${SITE}/ja/experiences/sample-tea`);
+    expect(bookingNoticeEmail(cancelled({ cancelledBy: "GUEST" }), { siteUrl: SITE }).text).not.toContain("another date");
+    expect(bookingNoticeEmail(cancelled({ experienceListed: false }), { siteUrl: SITE }).text).not.toContain("another date");
+  });
+
+  it("leads to other dates only while the experience is listed and takes bookings; otherwise to the list of experiences", () => {
+    for (const patch of [{ experienceListed: false }, { experienceAcceptsBookings: false }]) {
+      const mail = bookingNoticeEmail(cancelled(patch), { siteUrl: SITE });
+      expect(mail.text).not.toContain("another date");
+      expect(mail.text).not.toContain("See other dates");
+      expect(mail.text).toContain("Would another experience suit you?");
+      expect(mail.text).toContain(`${SITE}/experiences\n`);
+      expect(mail.text).not.toContain("/experiences/sample-tea");
+      expect(mail.html).toContain("Browse other experiences");
+      expect(bookingNoticeEmail(cancelled({ ...patch, japaneseOnly: true }), { siteUrl: SITE }).text).toContain(`${SITE}/ja/experiences`);
+    }
+    expect(bookingNoticeEmail(cancelled({ experienceListed: true, experienceAcceptsBookings: true }), { siteUrl: SITE }).text).toContain("Would another date suit you?");
+  });
+
+  it("says the same in Japanese", () => {
+    const mail = bookingNoticeEmail(cancelled({ guestLanguage: "JA", guestName: "合成 花子", experienceTitle: "合成の茶道体験" }), { siteUrl: SITE, bookingPageGrant: TOKEN });
+    expect(mail.text).toContain("カード会社によっては、明細に反映されるまで5〜10営業日かかることがあります。");
+    expect(mail.text).toContain("別の日はいかがでしょうか。");
+    expect(mail.text).toContain(`${SITE}/ja/experiences/sample-tea`);
+    expect(mail.html).toContain("ほかの日を見る");
+    for (const patch of [{ experienceListed: false }, { experienceAcceptsBookings: false }]) {
+      const closed = bookingNoticeEmail(cancelled({ guestLanguage: "JA", guestName: "合成 花子", experienceTitle: "合成の茶道体験", ...patch }), { siteUrl: SITE });
+      expect(closed.text).not.toContain("別の日はいかがでしょうか。");
+      expect(closed.text).toContain("ほかの体験はいかがでしょうか。");
+      expect(closed.text).toContain(`${SITE}/ja/experiences`);
+      expect(closed.text).not.toContain("/experiences/sample-tea");
+      expect(closed.html).toContain("ほかの体験を見る");
+    }
   });
 });

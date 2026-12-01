@@ -42,7 +42,7 @@ describe("保存すると何が起きるか（1行）", () => {
       expect(saveEffectLine(live({ item, blocked: true }))).toContain("今のままです");
       expect(saveEffectLine(live({ item, bookingOpen: false }))).toBe("保存すると記録されます。予約の受付を始めたときから使われます");
       expect(saveEffectLine(draft({ item }))).toBe("保存すると記録されます。予約の受付を始めたときから使われます");
-      expect(saveEffectLine(live({ item, saleTermsSaved: false }))).toContain("このブラウザーに残ります");
+      expect(saveEffectLine(live({ item, saleTermsSaved: false }))).toContain("このタブを閉じるまで残ります");
     }
   });
 

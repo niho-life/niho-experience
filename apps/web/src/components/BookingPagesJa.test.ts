@@ -71,7 +71,7 @@ describe("日本語の戻りページ（#59）", () => {
     const requested = page({ type: "managed-request" });
     expect(requested).toContain("お申込みを受け付けました");
     expect(requested).toContain("まだ予約は確定していません");
-    expect(requested).toContain("24時間以内にメールでお返事します");
+    expect(requested).toContain("24時間以内に、NIHO事務局の返事か、リクエストが終了したことを、メールでお知らせします");
     expect(page({ type: null })).toContain("メールをご確認ください");
     expect(paid).not.toContain("Check your email");
     expect(page({ type: "instant", locale: "en" })).toContain("Check your email for your booking");

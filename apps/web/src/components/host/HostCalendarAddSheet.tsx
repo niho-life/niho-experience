@@ -5,6 +5,8 @@ import { nowMs, nextOpenSlot, occurrenceDates, occurrenceInTheWayOnDates, openIn
 import { addDays, dateLabel, minutesLabel, monthStart, weekDays, WEEKDAY_LABELS } from "./calendar-ui";
 import { CALENDAR_FIELD, CALENDAR_ICON_BUTTON, HostCalendarDialog } from "./HostCalendarDialog";
 import { HostCalendarMonth } from "./HostCalendarMonth";
+import { DANGER_BUTTON } from "./HostBookingDialogs";
+import { HostConfirmDialog } from "./HostConfirmDialog";
 import { consoleButtonClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
 import { productTone } from "./HostWeekCalendar";
@@ -105,11 +107,13 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
   const [moved, setMoved] = useState(first.moved);
   // Once the host sets the day or the time themselves, switching experience keeps it; until then it follows the experience's own usual time.
   const [touched, setTouched] = useState(false);
+  const [endDate, setEndDate] = useState("");
+  const [discarding, setDiscarding] = useState(false);
+  const stayRef = useRef<HTMLButtonElement>(null);
   const touchSlot = () => { setTouched(true); setMoved(false); };
   const changeDay = (nextDay: string) => { setDay(nextDay); setEndDate((current) => current && current < nextDay ? "" : current); };
   const [recurrence, setRecurrence] = useState<RepeatChoice>("ONCE");
   const [weekdays, setWeekdays] = useState<CalendarWeekday[]>([]);
-  const [endDate, setEndDate] = useState("");
   const [settings, setSettings] = useState(first.settings);
   const [picker, setPicker] = useState<"date" | "time" | null>(null);
   const dateButton = useRef<HTMLButtonElement>(null);
@@ -132,6 +136,10 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
     : inTheWay ? `${inTheWay.localDate === day ? "" : `${dateLabel(inTheWay.localDate)} `}${windowLabel(inTheWay.localStartTime, inTheWay.durationMinutes)} の開催と重なっています。時刻か日付を変えてください。` : null;
   const busyStart = settings.localStartTime && Number.isFinite(durationMinutes) && data.scope === "MEMBER"
     ? data.busyIntervals.some((busy) => Date.parse(busy.startUtc) < startMs(day, settings.localStartTime) + durationMinutes * 60_000 && Date.parse(busy.endUtc) > startMs(day, settings.localStartTime)) : false;
+
+  // A tap outside, Esc or 閉じる would throw the input away: when the host has changed something, ask first (#866).
+  const dirty = touched || experienceId !== initialProduct || recurrence !== "ONCE" || weekdays.length > 0 || endDate !== "" || JSON.stringify(settings) !== JSON.stringify(first.settings);
+  const requestClose = () => { if (dirty && !blocked) setDiscarding(true); else onClose(); };
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -160,7 +168,8 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
     }, focus);
   };
 
-  return <HostCalendarDialog title="開催日を追加" anchor={anchor} positionBesideAnchor={nearSlot} onClose={onClose} closeDisabled={blocked}>
+  return <>
+  <HostCalendarDialog title="開催日を追加" anchor={anchor} positionBesideAnchor={nearSlot} onClose={requestClose} closeDisabled={blocked}>
     {feedback}
     {localError ? <p role="alert" className="mb-3 bg-warn-pale p-2 text-warn">{localError}</p> : null}
     <form onSubmit={submit} onInvalid={(event) => { if (settingsDetails.current?.contains(event.target as Node)) settingsDetails.current.open = true; }} className="space-y-2">
@@ -234,7 +243,10 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
             </label>)}
           </div>
         </fieldset> : null}
-        {repeats ? <label className="grid gap-1 text-label ">終了日（任意）<input name="endsOn" type="date" min={day} value={endDate} onChange={(event) => setEndDate(event.currentTarget.value)} className={CALENDAR_FIELD} /></label> : null}
+        {repeats ? <div className="grid gap-1">
+          <label className="grid gap-1 text-label ">終了日（任意）<input name="endsOn" type="date" min={day} value={endDate} onChange={(event) => setEndDate(event.currentTarget.value)} className={CALENDAR_FIELD} /></label>
+          <p className="text-meta text-muted">{endDate ? `${dateLabel(endDate)} までで終わります。` : "終了日なし（ずっと続きます）。あとから「この日で終わりにする」で終えられます。"}</p>
+        </div> : null}
         <details ref={settingsDetails} className="group rounded-xl bg-sand px-3">
           <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 py-1 text-action-sm  [&::-webkit-details-marker]:hidden">
             <span>{durationLabel(settings.durationMinutes)} ・ 定員{settings.capacity}人 ・ {cutoffLabel}まで受付</span>
@@ -254,5 +266,8 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
         <button type="submit" disabled={blocked || !canEdit || problem !== null || (recurrence === "SELECTED_WEEKDAYS" && weekdays.length === 0)} className={consoleButtonClass("primary", "lg", "w-full disabled:opacity-50")}>{saving ? "保存中…" : addLabel(day, recurrence, weekdays)}</button>
       </div>
     </form>
-  </HostCalendarDialog>;
+  </HostCalendarDialog>
+  {discarding ? <HostConfirmDialog title="入力を捨てますか？" description="追加の入力は、まだ保存されていません。閉じると、いまの入力は消えます。" focusRef={stayRef} stayRef={stayRef}
+    confirm={<button type="submit" className={DANGER_BUTTON}>入力を捨てる</button>} onConfirm={onClose} onClose={() => setDiscarding(false)} /> : null}
+  </>;
 }

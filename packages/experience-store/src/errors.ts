@@ -43,6 +43,8 @@ export type StoreConflictDetail =
   | { readonly reason: "OVERLAP"; readonly with: { readonly localDate: string; readonly localStartTime: string; readonly durationMinutes: number; readonly sameRule: boolean } }
   /** A booking or a hold sits on the rule (`RULE`) or on the occurrence (`OCCURRENCE`), so its time cannot change. */
   | { readonly reason: "HAS_RESERVATIONS"; readonly scope: "RULE" | "OCCURRENCE" }
+  /** Ending the repeat on a day would cut off a booking or a hold after it: the first such day (null when it is a reservation that has to be looked at first). */
+  | { readonly reason: "HAS_RESERVATIONS"; readonly scope: "AFTER_END"; readonly firstLocalDate: string | null }
   /** Someone else saved first: the version the form was opened on is no longer the current one. */
   | { readonly reason: "VERSION" };
 
