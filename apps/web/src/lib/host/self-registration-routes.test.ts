@@ -59,9 +59,10 @@ import { POST as logout } from "@/app/(host)/host/auth/logout/route";
 import HostStartPage from "@/app/(host)/host/start/page";
 import HostTermsPage from "@/app/(host)/host/terms/page";
 import { cookieSealer } from "./cookie-seal";
+import { registrationSubject } from "./self-registration-server";
 import { HOST_TERMS_VERSION } from "./host-terms";
 import { nameAfterKindChange } from "./self-registration-form";
-import { ACCOUNT_SESSION_COOKIE, decodeLoginState, decodeRegistration, encodeRegistration, LOGIN_COOKIE, REGISTRATION_COOKIE, RETURNING_HOST_COOKIE } from "./session";
+import { ACCOUNT_SESSION_COOKIE, decodeLoginState, decodeRegistration, encodeRegistration, LOGIN_COOKIE, REGISTER_HINT_COOKIE, REGISTRATION_COOKIE, RETURNING_HOST_COOKIE } from "./session";
 
 const SITE = state.config.siteUrl as string;
 const SECRET = state.config.hostSessionSecret as string;
@@ -140,7 +141,14 @@ const registrationCookie = (overrides: Partial<{ nihoUserId: string; authTimeMs:
   `${REGISTRATION_COOKIE}=${encodeRegistration(sealer(), { nihoUserId: NIHO_USER, authTimeMs: Date.now() - 60_000, displayName: "森 ゆき", iconUrl: "https://images.example.test/host.png", expiresAt: Date.now() + 20 * 60_000, ...overrides })}`;
 
 const FORM = { providerKind: "PERSON", publicDisplayName: "森 ゆき", publicDisplayNameEn: "Yuki Mori", notificationEmail: "yuki@example.test", hostTermsVersion: HOST_TERMS_VERSION, termsAccepted: true };
-function post(body: unknown, options: { cookie?: string; headers?: Record<string, string> } = {}) {
+/** Who the screen says is registering (#890): the NIHO account of the registration cookie, or the signed-in account. */
+const NIHO_SUBJECT = () => registrationSubject({ kind: "niho", registration: { nihoUserId: NIHO_USER } as never });
+const ACCOUNT_SUBJECT = () => registrationSubject({ kind: "account", session: { hostAccountId: HOST } as never });
+function post(rawBody: unknown, options: { cookie?: string; headers?: Record<string, string> } = {}) {
+  // A screen sends the mark of the person it showed: by default the one the cookies in the request stand for.
+  const body = typeof rawBody === "object" && rawBody !== null && !Array.isArray(rawBody) && !("registrationFor" in rawBody) && !("extra" in rawBody)
+    ? { ...rawBody, registrationFor: options.cookie?.includes(REGISTRATION_COOKIE) ? NIHO_SUBJECT() : ACCOUNT_SUBJECT() }
+    : rawBody;
   return register(new NextRequest(`${SITE}/host/api/registration`, {
     method: "POST",
     headers: { origin: SITE, "sec-fetch-site": "same-origin", "content-type": "application/json", ...(options.cookie ? { cookie: options.cookie } : {}), ...options.headers },
@@ -227,6 +235,29 @@ describe("the NIHO login's continuation into the registration", () => {
     expect(refused.headers.get("location")).toBe("/host/auth/error?reason=denied");
   });
 
+  it("a sign-in for registering leaves a mark with no content, so that one that ran out still offers 「登録を続ける」; any other sign-in takes it away (#890 3)", async () => {
+    const started = await startLogin("?intent=register");
+    const hint = setCookies(started.response).get(REGISTER_HINT_COOKIE)!;
+    expect(hint.value).toBe("1");
+    expect(hint.attributes).toMatch(/Max-Age=1800/);
+    expect(hint.attributes).toMatch(/HttpOnly/);
+    expect(hint.attributes).toMatch(/Secure/);
+    expect(hint.attributes).toMatch(/Path=\/host\/auth(;|$)/);
+    // The ordinary sign-in clears it.
+    expect(setCookies((await startLogin()).response).get(REGISTER_HINT_COOKIE)?.attributes).toMatch(/Max-Age=0/);
+    // The sign-in cookie (10 minutes) is gone but the mark is not: the error page is told it was the registration's.
+    const lapsed = await callback(new NextRequest(`${SITE}/host/auth/callback?code=code-1&state=anything`, { headers: { cookie: `${REGISTER_HINT_COOKIE}=1` } }));
+    expect(lapsed.headers.get("location")).toBe("/host/auth/error?reason=expired&intent=register");
+    // Without the mark, or with the registration closed, it stays the ordinary error.
+    expect((await callback(new NextRequest(`${SITE}/host/auth/callback?code=code-1&state=anything`))).headers.get("location")).toBe("/host/auth/error?reason=expired");
+    state.config.hostSelfRegistrationEnabled = false;
+    expect((await callback(new NextRequest(`${SITE}/host/auth/callback?code=code-1&state=anything`, { headers: { cookie: `${REGISTER_HINT_COOKIE}=1` } }))).headers.get("location")).toBe("/host/auth/error?reason=expired");
+    state.config.hostSelfRegistrationEnabled = true;
+    // The return that goes on to the registration takes the mark away: it did its work.
+    state.identities.startSessionForNihoIdentity.mockResolvedValue({ kind: "not-linked" });
+    expect(setCookies((await signIn("?intent=register")).response).get(REGISTER_HINT_COOKIE)?.attributes).toMatch(/Max-Age=0/);
+  });
+
   it("cuts a long NIHO name, and carries none when NIHO gave none", async () => {
     state.identities.startSessionForNihoIdentity.mockResolvedValue({ kind: "not-linked" });
     displayName = "あ".repeat(200);
@@ -287,7 +318,7 @@ describe("the preview", () => {
     const held = decodeRegistration(sealer(), setCookies(response).get(REGISTRATION_COOKIE)!.value, Date.now());
     expect(held?.displayName).toBe("森 ゆき");
     state.cookies[REGISTRATION_COOKIE] = setCookies(response).get(REGISTRATION_COOKIE)!.value;
-    const done = await post(FORM, { cookie: `${REGISTRATION_COOKIE}=${state.cookies[REGISTRATION_COOKIE]}` });
+    const done = await post({ ...FORM, registrationFor: registrationSubject({ kind: "niho", registration: held! }) }, { cookie: `${REGISTRATION_COOKIE}=${state.cookies[REGISTRATION_COOKIE]}` });
     expect(done.status).toBe(200);
     expect(await done.json()).toEqual({ ok: true, redirect: "/host/auth/mock-login" });
     expect(state.identities.registerHostSelf).not.toHaveBeenCalled();
@@ -401,6 +432,39 @@ describe("POST /host/api/registration", () => {
     expect(state.identities.registerHostSelf).not.toHaveBeenCalled();
   });
 
+  it("registers only the person the screen showed: a screen opened for the NIHO sign-in is not sent as another account's session, and the reverse (#890)", async () => {
+    // The 30 minutes ran out between the screen and the send: the cookie is gone and the browser still holds another account's session.
+    state.accounts.readSession.mockResolvedValue(sessionRow());
+    const fallen = await post({ ...FORM, registrationFor: NIHO_SUBJECT() }, { cookie: `${ACCOUNT_SESSION_COOKIE}=${SESSION_TOKEN}` });
+    expect([fallen.status, (await errorOf(fallen)).code]).toEqual([401, "REGISTRATION_EXPIRED"]);
+    expect(state.identities.registerHostSelfForAccount).not.toHaveBeenCalled();
+    // A screen opened for the signed-in account, sent after another NIHO account came back in another tab.
+    const switched = await post({ ...FORM, registrationFor: ACCOUNT_SUBJECT() }, { cookie: registrationCookie() });
+    expect([switched.status, (await errorOf(switched)).code]).toEqual([409, "ACCOUNT_CHANGED"]);
+    // The same kind, another person.
+    const other = await post({ ...FORM, registrationFor: registrationSubject({ kind: "niho", registration: { nihoUserId: "niho-user-synthetic-2" } as never }) }, { cookie: registrationCookie() });
+    expect([other.status, (await errorOf(other)).code]).toEqual([409, "ACCOUNT_CHANGED"]);
+    // A mark that is not one the server made.
+    for (const forged of ["n." + "0".repeat(32), "x." + "a".repeat(32), "n.short", ""]) {
+      const response = await post({ ...FORM, registrationFor: forged }, { cookie: registrationCookie() });
+      expect([response.status, (await errorOf(response)).code], forged).toEqual([409, "ACCOUNT_CHANGED"]);
+    }
+    expect(state.identities.registerHostSelf).not.toHaveBeenCalled();
+    expect(state.identities.registerHostSelfForAccount).not.toHaveBeenCalled();
+    // Without the mark at all, the body is not the form's.
+    expect((await post({ ...FORM, registrationFor: undefined }, { cookie: registrationCookie() })).status).toBe(400);
+  });
+
+  it("the mark tells nothing: it is the same for the same person and differs between people and between the two kinds, and holds no ID (#890)", () => {
+    const a = NIHO_SUBJECT();
+    expect(a).toMatch(/^n\.[0-9a-f]{32}$/);
+    expect(NIHO_SUBJECT()).toBe(a);
+    expect(ACCOUNT_SUBJECT()).toMatch(/^a\.[0-9a-f]{32}$/);
+    expect(a).not.toContain(NIHO_USER);
+    expect(ACCOUNT_SUBJECT()).not.toContain(HOST);
+    expect(registrationSubject({ kind: "niho", registration: { nihoUserId: "niho-user-synthetic-2" } as never })).not.toBe(a);
+  });
+
   it("says whether a confirmation email is on its way, only for an address nobody has confirmed yet (#890)", async () => {
     state.identities.registerHostSelf.mockResolvedValueOnce({ ...registered(), notificationAddress: "DEFAULT" });
     const cookie = registrationCookie();
@@ -460,6 +524,8 @@ describe("/host/start", () => {
     state.cookies[REGISTRATION_COOKIE] = registrationCookie().slice(REGISTRATION_COOKIE.length + 1);
     const props = find((await HostStartPage()) as Tree, "HostSelfRegistrationForm");
     expect(props).toMatchObject({ mode: "niho", nihoDisplayName: "森 ゆき", termsVersion: HOST_TERMS_VERSION });
+    // The screen holds the mark of the person it shows, to send back (#890).
+    expect((props as { subject?: string }).subject).toBe(NIHO_SUBJECT());
     state.cookies = {};
     expect(await target(() => HostStartPage())).toBe("REDIRECT /host/auth/login?intent=register");
     state.cookies[REGISTRATION_COOKIE] = registrationCookie({ expiresAt: Date.now() - 1 }).slice(REGISTRATION_COOKIE.length + 1);
@@ -471,6 +537,7 @@ describe("/host/start", () => {
     state.accounts.readSession.mockResolvedValue(sessionRow());
     const props = find((await HostStartPage()) as Tree, "HostSelfRegistrationForm");
     expect(props).toMatchObject({ mode: "account", nihoDisplayName: null });
+    expect((props as { subject?: string }).subject).toBe(ACCOUNT_SUBJECT());
     state.accounts.listProviderMemberships.mockResolvedValue([{ providerId: "prv_mine", displayName: "自分のホスト", memberRole: "OWNER", legacyProviderId: null }]);
     expect(find((await HostStartPage()) as Tree, "HostSelfRegistrationForm")).toMatchObject({ mode: "account", nihoDisplayName: null });
   });

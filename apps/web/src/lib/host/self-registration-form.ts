@@ -26,6 +26,8 @@ export type RegistrationErrorCode =
   | "TERMS_REQUIRED"
   /** The host terms were renewed after the screen was opened (#890): read them again. */
   | "TERMS_CHANGED"
+  /** The account that registers is not the one the screen showed (it changed after the screen was opened, #890). */
+  | "ACCOUNT_CHANGED"
   | "OWNER_LIMIT_REACHED"
   | "ACCOUNT_SUSPENDED"
   | "ALREADY_REGISTERED"
@@ -49,6 +51,7 @@ export function registrationErrorMessage(code: RegistrationErrorCode, details: R
     case "EMAIL_INVALID": return "メールアドレスの形を確かめて、もう一度入力してください。";
     case "TERMS_REQUIRED": return "ホスト規約への同意が必要です。";
     case "TERMS_CHANGED": return "ホスト規約が新しくなりました。画面を読み込み直して、新しい規約を読み、もう一度同意してください。入力はこのタブに残っています。";
+    case "ACCOUNT_CHANGED": return "ログインしているアカウントが変わりました。何も登録されていません。画面を読み込み直して、どのアカウントで登録するかを確かめてください。";
     case "OWNER_LIMIT_REACHED": return details.limit === undefined
       ? "このアカウントで登録できるホスト数の上限に達しています。"
       : `登録できるホストは、1 つの NIHO アカウントにつき ${details.limit} つまでです。`;
@@ -64,7 +67,7 @@ export function registrationErrorMessage(code: RegistrationErrorCode, details: R
 
 /** The API's error codes this screen knows; anything else reads as UNAVAILABLE. */
 export function registrationErrorCodeOrNull(value: unknown): RegistrationErrorCode | null {
-  const known: readonly string[] = ["INVALID_INPUT", "PUBLIC_NAME_INVALID", "PUBLIC_NAME_RESERVED", "EMAIL_INVALID", "TERMS_REQUIRED", "TERMS_CHANGED", "OWNER_LIMIT_REACHED", "ACCOUNT_SUSPENDED", "ALREADY_REGISTERED", "REGISTRATION_EXPIRED", "RATE_LIMITED", "FORBIDDEN", "UNAVAILABLE"];
+  const known: readonly string[] = ["INVALID_INPUT", "PUBLIC_NAME_INVALID", "PUBLIC_NAME_RESERVED", "EMAIL_INVALID", "TERMS_REQUIRED", "TERMS_CHANGED", "ACCOUNT_CHANGED", "OWNER_LIMIT_REACHED", "ACCOUNT_SUSPENDED", "ALREADY_REGISTERED", "REGISTRATION_EXPIRED", "RATE_LIMITED", "FORBIDDEN", "UNAVAILABLE"];
   return typeof value === "string" && known.includes(value) ? (value as RegistrationErrorCode) : null;
 }
 

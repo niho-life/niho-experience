@@ -34,7 +34,7 @@ describe("what the editor says about the page and the start of bookings (#706)",
   it("a missing contact address stops the page (not only the bookings), and says what to do (#708)", () => {
     const stages = publicationStages(input({ pageBlockers: ["NOTIFICATION_ADDRESS_REQUIRED"], bookingBlockers: [], publicationBlockers: ["NOTIFICATION_ADDRESS_REQUIRED"] }));
     expect(stages.page.enabled).toBe(false);
-    expect(stages.page.reason).toBe("ページの公開には、連絡用メールアドレスの確認が必要です。");
+    expect(stages.page.reason).toBe("ページの公開には、通知メールの宛先の確認が必要です。");
     expect(stages.page.blockers).toEqual(["NOTIFICATION_ADDRESS_REQUIRED"]);
     // A server that does not send the split still files it under the page.
     expect(splitBlockers({ publicationBlockers: ["NOTIFICATION_ADDRESS_REQUIRED", "SCHEDULE_REQUIRED"] })).toEqual({ page: ["NOTIFICATION_ADDRESS_REQUIRED"], booking: ["SCHEDULE_REQUIRED"] });

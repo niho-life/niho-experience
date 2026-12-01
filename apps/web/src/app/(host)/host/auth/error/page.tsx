@@ -87,6 +87,9 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
   const switchAccount = config.nihoLoginPromptEnabled ? "1" : null;
   // An emailed link that did not open (the migration fallback) is asked for again on the email form, not at NIHO.
   const retryHref = known === "link" && config.hostNihoLoginEnabled ? withQuery(HOST_EMAIL_SIGN_IN_PATH, { method: "email" }) : loginHref;
+  // 「ホストとして登録」 (#890). With a session in this browser, the sign-in always goes to NIHO (`switch=1`): without it the login route takes the
+  // person straight to the registration as the account already signed in, and the host would be made for that account, not the one just chosen.
+  const registerHref = hasCurrentAccount ? withQuery(HOST_REGISTER_LOGIN_PATH, { switch: "1" }) : HOST_REGISTER_LOGIN_PATH;
   // The sign-in was for 「ホストとして登録」 (#890): the way on is 「登録を続ける」, the same sign-in with the same intent.
   const registering = config.hostSelfRegistrationEnabled && config.hostNihoLoginEnabled && intent === "register" && REGISTRATION_RETRY_REASONS.includes(known);
   if (registering) {
@@ -96,7 +99,7 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
         <p role="alert" className="mt-3 text-muted">{MESSAGES[known]}</p>
         <p className="mt-3 text-muted">{REGISTRATION_ACCOUNT_NOTE}</p>
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2">
-          <HostLoginLink href={HOST_REGISTER_LOGIN_PATH} className={hostButtonClass("primary")}>登録を続ける</HostLoginLink>
+          <HostLoginLink href={registerHref} className={hostButtonClass("primary")}>登録を続ける</HostLoginLink>
           <HostContactLink />
         </div>
       </main>
@@ -147,7 +150,7 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
           {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. One main button: the way back into the host the person already has (#890). */}
           <HostLoginLink href={withQuery(loginHref, { switch: switchAccount })} className={hostButtonClass("primary", "min-h-[54px] w-full")}>別の方法でやり直す</HostLoginLink>
           {/* 「ホストとして登録する」 is the person's own choice (#708, #890), after the question above: with the flag, it signs in again with the intent to register. */}
-          {config.hostSelfRegistrationEnabled ? <HostLoginLink href={HOST_REGISTER_LOGIN_PATH} className={hostButtonClass("secondary", "mt-3 min-h-[54px] w-full")}>はじめてなので、登録する</HostLoginLink> : null}
+          {config.hostSelfRegistrationEnabled ? <HostLoginLink href={registerHref} className={hostButtonClass("secondary", "mt-3 min-h-[54px] w-full")}>はじめてなので、登録する</HostLoginLink> : null}
           {hasCurrentAccount ? <a href={HOST_HOME_PATH} className={hostButtonClass("secondary", "mt-3 min-h-[54px] w-full")}>現在のアカウントで続ける</a> : null}
           <p className="mt-6 text-center"><HostContactLink /></p>
         </main>

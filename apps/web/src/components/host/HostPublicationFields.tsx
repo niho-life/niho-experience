@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import type { MapCoordinate } from "@/components/MapboxLocationMap";
 import { consoleButtonClass } from "./host-ui";
-import { groupDigits } from "./HostEditorParts";
+import { FieldProblem, groupDigits } from "./HostEditorParts";
+import { normalizeNumberText } from "./publication-terms";
 
 /* 体験の編集の小さな入力部品。HostPublicationWorkspace から移しただけ (#841)。 */
 
@@ -12,21 +13,26 @@ export function Field({ label, value, onChange, onBlur, multiline = false, rows 
   return <label className="block text-label  text-ink">{label}{multiline ? <textarea value={value} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} rows={rows} placeholder={placeholder} className={["text-body", (`${common} resize-y `)].filter(Boolean).join(" ")} /> : <input value={value} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} placeholder={placeholder} className={["text-body", (`${common} `)].filter(Boolean).join(" ")} />}</label>;
 }
 
-export function ParticipantField({ label, value, onChange, min = 1, max }: {
+export function ParticipantField({ label, value, onChange, min = 1, max, problem = null }: {
   label: string; value: string; onChange: (value: string) => void; min?: number; max: number;
+  /** Why the number is not taken (under the row, tied to the input; #867). */
+  problem?: string | null;
 }) {
-  const numeric = Number(value);
+  const numeric = Number(normalizeNumberText(value));
   const current = Number.isSafeInteger(numeric) ? numeric : 0;
+  const problemId = useId();
   return <div className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-line py-2">
     <span className="text-meta ">{label}</span>
     <div className="flex items-center gap-1.5">
       <button type="button" aria-label={`${label}を減らす`} disabled={!value || current < min} className={consoleButtonClass("secondary", "sm", "size-11 rounded-full")}
         onClick={() => onChange(current <= min ? "" : String(current - 1))}>−</button>
-      <input aria-label={label} inputMode="numeric" value={value} onChange={(event) => onChange(event.target.value)}
-        className="w-16 min-h-11 rounded-lg border border-line text-center text-body tabular-nums focus-visible:outline-moss" />
+      <input aria-label={label} inputMode="numeric" value={value} aria-invalid={problem ? true : undefined} aria-describedby={problem ? problemId : undefined} onChange={(event) => onChange(event.target.value)}
+        onBlur={() => { const next = normalizeNumberText(value); if (next !== value) onChange(next); }}
+        className={`w-16 min-h-11 rounded-lg border text-center text-body tabular-nums focus-visible:outline-moss ${problem ? "border-warn bg-warn-pale" : "border-line"}`} />
       <button type="button" aria-label={`${label}を増やす`} disabled={current >= max} className={consoleButtonClass("secondary", "sm", "size-11 rounded-full")}
         onClick={() => onChange(String(Math.min(max, Math.max(min, current + 1))))}>＋</button>
     </div>
+    {problem ? <div className="w-full text-right"><FieldProblem id={problemId}>{problem}</FieldProblem></div> : null}
   </div>;
 }
 
@@ -75,8 +81,9 @@ export function MeetingCoordinatesEditor({ value, onChange, radius, onRadiusChan
 }
 
 /** The big amount of 料金 (#841): shown as ¥30,000, and as plain digits only while it is being typed in (so the caret never jumps). */
-export function AmountInput({ id, value, onChange, className }: { id: string; value: string; onChange: (value: string) => void; className: string }) {
+export function AmountInput({ id, value, onChange, className, problemId }: { id: string; value: string; onChange: (value: string) => void; className: string; /** The element that says why the amount is not taken (#867). */ problemId?: string }) {
   const [editing, setEditing] = useState(false);
-  return <input id={id} inputMode="numeric" value={editing ? value : groupDigits(value)} onFocus={() => setEditing(true)} onBlur={() => setEditing(false)}
+  return <input id={id} inputMode="numeric" value={editing ? value : groupDigits(value)} aria-invalid={problemId ? true : undefined} aria-describedby={problemId}
+    onFocus={() => setEditing(true)} onBlur={() => { setEditing(false); const next = normalizeNumberText(value); if (next !== value) onChange(next); }}
     onChange={(event) => onChange(event.target.value.replace(/[,，\s]/g, ""))} className={className} />;
 }

@@ -8,7 +8,7 @@ vi.mock("@/host/actions", () => ({ requestNotificationAddress: vi.fn() }));
 import { HostRegistrationBar, HostSelfRegistrationForm } from "./HostSelfRegistrationForm";
 
 const render = (props: Partial<Parameters<typeof HostSelfRegistrationForm>[0]> = {}) => renderToStaticMarkup(createElement(HostSelfRegistrationForm, {
-  accountName: "森 ゆき", accountNamed: true, nihoDisplayName: "森 ゆき", nihoNotificationEmail: "yuki@example.test", termsVersion: "host-registration-test", mode: "niho", quitHref: "/host", ...props,
+  accountName: "森 ゆき", accountNamed: true, nihoDisplayName: "森 ゆき", nihoNotificationEmail: "yuki@example.test", termsVersion: "host-registration-test", mode: "niho", quitHref: "/host", subject: "n.0123456789abcdef0123456789abcdef", ...props,
 }));
 
 describe("登録フォーム（#890、基準モック 11）", () => {
@@ -74,5 +74,12 @@ describe("登録フォーム（#890、基準モック 11）", () => {
     const html = renderToStaticMarkup(createElement(HostRegistrationBar, { quitHref: "/host/home" }));
     expect(html).toMatch(/<a href="\/host\/home"[^>]*aria-label="やめて戻る"/);
     expect(html).toContain("ホストとして登録");
+  });
+
+  it("画面を開いたときは何も書かない（残してあった入力を、初期値で上書きしない）。書くのは書き換えたときだけ（#890）", () => {
+    const writes: string[] = [];
+    vi.stubGlobal("window", { sessionStorage: { getItem: () => null, setItem: (_key: string, value: string) => writes.push(value), removeItem: () => writes.push("removed") } });
+    try { render(); } finally { vi.unstubAllGlobals(); }
+    expect(writes).toEqual([]);
   });
 });

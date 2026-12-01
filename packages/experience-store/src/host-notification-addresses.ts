@@ -119,7 +119,9 @@ export async function requestHostNotificationAddressChangeIn(
   if (member.rows.length === 0) throw new StoreAccessDeniedError();
   const current = await readAddress(client, input.hostIdentityId);
   if (sameEmail(address, current.overrideEmail) || (current.overrideEmail === null && sameEmail(address, current.loginEmail))) {
-    await cancelOpenRequests(client, input.hostIdentityId);
+    // The registration of another host sends the address the account already uses (#890): a change the person asked for in 設定 › 通知 and has not
+    // confirmed yet is theirs to keep; only the person's own request in 設定 › 通知 for the address in use takes it back.
+    if (input.purpose !== "registration") await cancelOpenRequests(client, input.hostIdentityId);
     return { kind: "UNCHANGED", address: await readAddress(client, input.hostIdentityId) };
   }
   if (sameEmail(address, current.loginEmail)) {
