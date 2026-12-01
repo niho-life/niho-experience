@@ -293,6 +293,8 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
         description: "A deliberate public lead.",
         categorySlug: "culture",
         content: afterFirst.content,
+        // 写真の説明が空のまま（保存の形は変えない）。公開のときだけ、記事の題を使う（#926）。
+        cover: { assetId, alt: "", credit: "Photo: Synthetic Host", webConfirmed: true },
       }, afterFirst.revision);
       assert.equal(privateEdit.currentPublication?.sourceRevision, confirmedCover.revision);
       assert.equal((await repository.getPublicArticleBySlug(created.slug))?.title, first.title);
@@ -302,6 +304,13 @@ describe("PostgreSQL OWNER guide writes", { skip: databaseUrl === undefined ? "T
       });
       assert.equal(second.publicationNumber, 2);
       assert.equal(second.title, "A private newer draft");
+      assert.equal(second.cover?.alt, "A private newer draft");
+      assert.equal(first.cover?.alt, "A synthetic cover");
+      assert.equal((await repository.getArticle(actorId, created.id)).cover?.alt, "");
+      assert.equal(
+        (await pool.query<{ alt_text: string }>("SELECT alt_text FROM guide_publication_media WHERE publication_id=$1 AND placement='COVER'", [second.publicationId])).rows[0]?.alt_text,
+        "A private newer draft",
+      );
       assert.equal(second.firstPublishedAtUtc, first.publishedAtUtc);
       assert.deepEqual(
         (await pool.query(

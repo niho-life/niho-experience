@@ -2,6 +2,7 @@ import NextImage from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { guidePhotoAlt } from "@niho-experience/experience-store";
 import { GuideBody } from "@/components/GuideBody";
 import { SiteLocaleProvider } from "@/components/SiteLocale";
 import { Notice } from "@/components/ui";
@@ -78,7 +79,7 @@ export default async function WritePreviewPage({ params }: { readonly params: Pr
           <h1 className="mt-1.5 text-display">{article.title || "無題の記事"}</h1>
           <p className="mt-4 text-muted text-meta">{author ? <><b className="text-ink text-label">{author.name}</b>{author.role ? language === "ja" ? `（${author.role}）` : ` · ${author.role}` : null}</> : <span lang="ja">著者未設定</span>}</p>
         </header>
-        {coverUrl && coverAsset ? <figure className="mt-7"><NextImage src={coverUrl} alt={article.cover?.alt ?? ""} width={coverAsset.width} height={coverAsset.height} priority unoptimized className="h-auto w-full rounded-[var(--radius-card)] bg-sand" />{article.cover?.credit ? <figcaption className="mt-2 text-muted text-meta">{article.cover.credit}</figcaption> : null}</figure> : null}
+        {coverUrl && coverAsset ? <figure className="mt-7"><NextImage src={coverUrl} alt={article.cover ? guidePhotoAlt(article.cover.alt, article.title) : ""} width={coverAsset.width} height={coverAsset.height} priority unoptimized className="h-auto w-full rounded-[var(--radius-card)] bg-sand" /></figure> : null}
         {article.description ? <p className="mt-6 text-muted text-heading">{article.description}</p> : null}
         <div className="pt-8">
           {blocks && !missingFigure ? (
@@ -86,7 +87,6 @@ export default async function WritePreviewPage({ params }: { readonly params: Pr
               blocks={blocks}
               outline={outline}
               figureSrc={(figure) => figure.assetId ? `/write/api/guides/${encodeURIComponent(article.id)}/media/${encodeURIComponent(figure.assetId)}` : null}
-              figureCredit={(assetId) => media.get(assetId.toLowerCase())?.publicCredit}
             />
           ) : <div lang="ja"><Notice tone="warn" title={missingFigure ? "利用できない本文写真があります" : "本文をまだプレビューできません"} /></div>}
         </div>

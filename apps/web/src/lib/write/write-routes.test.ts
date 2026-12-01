@@ -38,6 +38,7 @@ vi.mock("@/lib/guide-cover-image", () => ({
 import { POST as createGuide } from "@/app/(write)/write/api/guides/route";
 import { PATCH as saveGuide } from "@/app/(write)/write/api/guides/[articleId]/route";
 import { POST as uploadPhoto } from "@/app/(write)/write/api/guides/[articleId]/media/route";
+import { PUT as confirmPhoto } from "@/app/(write)/write/api/guides/[articleId]/media/[assetId]/route";
 import { DELETE as stopGuide, POST as publishGuide } from "@/app/(write)/write/api/guides/[articleId]/publication/route";
 import { parseWriteCreate } from "./server";
 
@@ -272,17 +273,53 @@ describe("/write photo route", () => {
     expect(state.repository.createMediaAsset).not.toHaveBeenCalled();
   });
 
-  it("keeps object details private and requires a separate rights confirmation", async () => {
+  it("keeps object details private, and an uploaded photo is usable at once: its rights record and credit are made by the server (#926)", async () => {
     owner();
+    state.repository.getArticle.mockResolvedValue({ ...ARTICLE, content: { markdown: "", language: "en", author: { name: "Hanako Writer", role: "", bio: "" } } });
+    state.repository.markMediaAssetReady.mockResolvedValue({ id: ID, width: 800, height: 600, byteSize: 4, state: "READY", publicCredit: "Hanako Writer", webConfirmedAtUtc: "2026-12-02T00:00:00.000Z" });
     const response = await uploadPhoto(new Request(`https://experience.example.test/write/api/guides/${ID}/media`, {
       method: "POST", headers: { "content-type": "image/jpeg", origin: "https://experience.example.test", "sec-fetch-site": "same-origin" }, body: "bytes",
     }), routeContext);
     expect(response.status).toBe(201);
     const body = await response.json();
-    expect(body).toMatchObject({ asset: { id: ID, width: 800, height: 600, webConfirmed: false } });
+    expect(body).toMatchObject({ asset: { id: ID, width: 800, height: 600, webConfirmed: true, publicCredit: "Hanako Writer" } });
     expect(JSON.stringify(body)).not.toContain("objectKey");
     expect(JSON.stringify(body)).not.toContain("guide-media/");
+    // READY化・許諾記録・クレジットは1 transactionで確定。uploadedByActorIdと記録時刻はstoreが保存する。
+    expect(state.repository.markMediaAssetReady).toHaveBeenCalledWith("niho-user-a", ID, expect.any(String), {
+      width: 800, height: 600, byteSize: 4, publicCredit: "Hanako Writer",
+    });
     expect(state.repository.confirmMediaAssetWebRights).not.toHaveBeenCalled();
+  });
+
+  it("the automatic credit is the author's name, else the host's name, else a fixed one; one line of 1-300 characters without control characters (#926)", async () => {
+    const credits: string[] = [];
+    state.repository.markMediaAssetReady.mockImplementation(async (_actor, _article, _asset, input: { publicCredit?: string }) => {
+      const credit = input.publicCredit ?? "";
+      credits.push(credit);
+      return { id: ID, width: 800, height: 600, byteSize: 4, state: "READY", publicCredit: credit, webConfirmedAtUtc: "2026-12-02T00:00:00.000Z" };
+    });
+    const upload = () => uploadPhoto(new Request(`https://experience.example.test/write/api/guides/${ID}/media`, {
+      method: "POST", headers: { "content-type": "image/jpeg", origin: "https://experience.example.test", "sec-fetch-site": "same-origin" }, body: "bytes",
+    }), routeContext);
+    owner();
+    // No author: the host\'s name (the provider the article belongs to).
+    await upload();
+    // An author\'s name wins; control characters and runs of spaces become one space.
+    state.repository.getArticle.mockResolvedValue({ ...ARTICLE, content: { markdown: "", language: "en", author: { name: "  A\u0000B \n\t C  ", role: "", bio: "" } } });
+    await upload();
+    // Too long: cut at 300 characters, never inside a surrogate pair.
+    state.repository.getArticle.mockResolvedValue({ ...ARTICLE, content: { markdown: "", language: "en", author: { name: "😀".repeat(400), role: "", bio: "" } } });
+    await upload();
+    // Nothing usable: the fixed one.
+    state.repository.getArticle.mockResolvedValue({ ...ARTICLE, subject: { kind: "WRITER" as const }, content: { markdown: "", language: "en", author: { name: " \u0007 ", role: "", bio: "" } } });
+    await upload();
+    expect(credits[0]).toBe("Owner");
+    expect(credits[1]).toBe("A B C");
+    expect(Array.from(credits[2]!)).toHaveLength(300);
+    expect(credits[2]).toBe("😀".repeat(300));
+    expect(credits[3]).toBe("NIHO Travel");
+    for (const credit of credits) expect(credit).toMatch(/^[^\p{Cc}]{1,300}$/u);
   });
 
   it("removes only the fresh private object and revokes its row when upload fails", async () => {
@@ -294,5 +331,105 @@ describe("/write photo route", () => {
     expect(response.status).toBe(503);
     expect(state.storage!.remove).toHaveBeenCalledTimes(1);
     expect(state.repository.revokeMediaAsset).toHaveBeenCalledWith("niho-user-a", ID, expect.any(String));
+    expect(state.repository.revokeMediaAsset.mock.invocationCallOrder[0]).toBeLessThan(state.storage!.remove.mock.invocationCallOrder[0]!);
+  });
+
+  it("when the atomic READY + rights record fails, the UPLOADING row is revoked before its blob is removed (#926)", async () => {
+    owner();
+    state.repository.markMediaAssetReady.mockRejectedValueOnce(new Error("database unavailable"));
+    const response = await uploadPhoto(new Request(`https://experience.example.test/write/api/guides/${ID}/media`, {
+      method: "POST", headers: { "content-type": "image/jpeg", origin: "https://experience.example.test", "sec-fetch-site": "same-origin" }, body: "bytes",
+    }), routeContext);
+    expect(response.status).toBe(503);
+    expect(state.storage!.remove).toHaveBeenCalledTimes(1);
+    expect(state.repository.revokeMediaAsset).toHaveBeenCalledWith("niho-user-a", ID, expect.any(String));
+    expect(state.repository.revokeMediaAsset.mock.invocationCallOrder[0]).toBeLessThan(state.storage!.remove.mock.invocationCallOrder[0]!);
+  });
+});
+
+describe("/write photo: a screen or the CLI that still sends the rights (#926)", () => {
+  const put = (body: unknown) => confirmPhoto(jsonRequest(`https://experience.example.test/write/api/guides/${ID}/media/${ID}`, body, "PUT"), { params: Promise.resolve({ articleId: ID, assetId: ID }) });
+
+  it("an old screen that sends the rights again for a photo the server already recorded is not refused; the first record (who, when, credit) stays", async () => {
+    owner();
+    state.repository.confirmMediaAssetWebRights.mockRejectedValueOnce(new StoreConflictError("Guide media rights were already confirmed with a different public credit."));
+    state.repository.listReadyMediaAssets.mockResolvedValue([{ id: ID, width: 800, height: 600, publicCredit: "Owner", webConfirmed: true }]);
+    const response = await put({ publicCredit: "Photo: Someone else", webConfirmed: true });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ asset: { id: ID, width: 800, height: 600, publicCredit: "Owner", webConfirmed: true } });
+  });
+
+  it("the same credit again is the store's own idempotent answer, and a photo that was not recorded yet is recorded with the credit sent", async () => {
+    owner();
+    state.repository.confirmMediaAssetWebRights.mockResolvedValue({ id: ID, width: 800, height: 600, publicCredit: "Photo: Owner", webConfirmed: true });
+    const response = await put({ publicCredit: "Photo: Owner", webConfirmed: true });
+    expect(response.status).toBe(200);
+    expect(state.repository.confirmMediaAssetWebRights).toHaveBeenCalledWith("niho-user-a", ID, ID, "Photo: Owner");
+  });
+
+  it("another conflict, or a body that is not the old screen's, is still refused", async () => {
+    owner();
+    state.repository.confirmMediaAssetWebRights.mockRejectedValueOnce(new StoreConflictError("synthetic"));
+    state.repository.listReadyMediaAssets.mockResolvedValue([]);
+    expect((await put({ publicCredit: "x", webConfirmed: true })).status).toBe(409);
+    expect((await put({ publicCredit: "x", webConfirmed: false })).status).toBe(400);
+    expect((await put({ publicCredit: "x" })).status).toBe(400);
+  });
+});
+
+describe("/write cover: the server fills the photo's rights and credit from its record (#926)", () => {
+  const patch = (cover: unknown) => saveGuide(jsonRequest(`https://experience.example.test/write/api/guides/${ID}`, { expectedRevision: 1, slug: "morning-guide", title: "Morning guide", description: "", content: { markdown: "", language: "en" }, cover }, "PATCH"), routeContext);
+  const saved = () => state.repository.saveDraft.mock.calls.at(-1)![2].cover;
+
+  it("a cover sent as only the photo and its description is saved with the recorded credit and the rights confirmed", async () => {
+    owner();
+    state.repository.listReadyMediaAssets.mockResolvedValue([{ id: ID, width: 800, height: 600, publicCredit: "Owner", webConfirmed: true }]);
+    const response = await patch({ assetId: ID, alt: "A gate" });
+    expect(response.status).toBe(200);
+    expect(saved()).toEqual({ assetId: ID, alt: "A gate", credit: "Owner", webConfirmed: true });
+    expect(state.repository.confirmMediaAssetWebRights).not.toHaveBeenCalled();
+  });
+
+  it("an empty description is saved as it is (the title stands in only when it is published)", async () => {
+    owner();
+    state.repository.listReadyMediaAssets.mockResolvedValue([{ id: ID, width: 800, height: 600, publicCredit: "Owner", webConfirmed: true }]);
+    expect((await patch({ assetId: ID, alt: "" })).status).toBe(200);
+    expect(saved()).toMatchObject({ alt: "" });
+  });
+
+  it("an old screen's full cover is accepted, and what the record says wins over the credit and the flag it sent", async () => {
+    owner();
+    state.repository.listReadyMediaAssets.mockResolvedValue([{ id: ID, width: 800, height: 600, publicCredit: "Owner", webConfirmed: true }]);
+    expect((await patch({ assetId: ID, alt: "A gate", credit: "Photo: Someone else", webConfirmed: false })).status).toBe(200);
+    expect(saved()).toEqual({ assetId: ID, alt: "A gate", credit: "Owner", webConfirmed: true });
+  });
+
+  it("a photo with no rights record yet (made before this) is recorded here, by the person saving, with the automatic credit", async () => {
+    owner();
+    state.repository.getArticle.mockResolvedValue({ ...ARTICLE, content: { markdown: "", language: "en", author: { name: "Hanako Writer", role: "", bio: "" } } });
+    state.repository.listReadyMediaAssets.mockResolvedValue([{ id: ID, width: 800, height: 600, webConfirmed: false }]);
+    state.repository.confirmMediaAssetWebRights.mockResolvedValue({ id: ID, width: 800, height: 600, publicCredit: "Hanako Writer", webConfirmed: true });
+    expect((await patch({ assetId: ID, alt: "A gate" })).status).toBe(200);
+    expect(state.repository.confirmMediaAssetWebRights).toHaveBeenCalledWith("niho-user-a", ID, ID, "Hanako Writer");
+    expect(saved()).toEqual({ assetId: ID, alt: "A gate", credit: "Hanako Writer", webConfirmed: true });
+  });
+
+  it("a photo that is not there is passed through as sent, so the store decides, and removing the cover or keeping it is untouched", async () => {
+    owner();
+    state.repository.listReadyMediaAssets.mockResolvedValue([]);
+    await patch({ assetId: ID, alt: "A gate" });
+    expect(saved()).toEqual({ assetId: ID, alt: "A gate", credit: "", webConfirmed: false });
+    await patch(null);
+    expect(saved()).toBeNull();
+    state.repository.listReadyMediaAssets.mockClear();
+    await saveGuide(jsonRequest(`https://experience.example.test/write/api/guides/${ID}`, { expectedRevision: 1, slug: "morning-guide", title: "Morning guide", description: "", content: { markdown: "", language: "en" } }, "PATCH"), routeContext);
+    expect(state.repository.listReadyMediaAssets).not.toHaveBeenCalled();
+  });
+
+  it("a cover with other keys is still refused", async () => {
+    owner();
+    expect((await patch({ assetId: ID, alt: "A", extra: 1 })).status).toBe(400);
+    expect((await patch({ assetId: ID })).status).toBe(400);
+    expect((await patch({ assetId: ID, alt: "A", webConfirmed: "yes" })).status).toBe(400);
   });
 });

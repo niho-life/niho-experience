@@ -1,3 +1,4 @@
+import { StoreConflictError } from "@niho-experience/experience-store";
 import { guideCoverStorage } from "@/lib/guide-cover-storage";
 import {
   loadWriteContext,
@@ -52,7 +53,15 @@ export async function PUT(request: Request, context: Context) {
   try {
     const asset = await loaded.value.repository.confirmMediaAssetWebRights(loaded.value.actorId, articleId, assetId, input.publicCredit);
     return writeJson({ asset });
-  } catch (error) { return writeApiError(error); }
+  } catch (error) {
+    // 上げた時にサーバーが許諾を記録済み（#926）で、古い画面・運営の CLI が別のクレジットで改めて送ってきたとき：記録（だれが・いつ・クレジット）は
+    // 最初のまま変えず、いまの記録を返す。クレジットは公開ページに出さないので、送り直しを断らない。
+    if (error instanceof StoreConflictError) {
+      const kept = (await loaded.value.repository.listReadyMediaAssets(loaded.value.actorId, articleId).catch(() => [])).find((asset) => asset.id.toLowerCase() === assetId.toLowerCase());
+      if (kept?.webConfirmed) return writeJson({ asset: kept });
+    }
+    return writeApiError(error);
+  }
 }
 
 export async function DELETE(request: Request, context: Context) {
