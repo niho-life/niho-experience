@@ -93,5 +93,8 @@ describe("Experience publication Japanese sale presentation", () => {
       expect(html).toContain(phrase);
     expect(html).not.toContain("Continue to secure checkout");
     expect(html).not.toContain("I agree to the booking");
+    // The consent text is unchanged; its link goes to the Japanese notice (#892).
+    expect(html).toMatch(/<a[^>]*href="\/ja\/privacy"[^>]*>プライバシーポリシー<\/a>/);
+    expect(html).not.toContain('href="/privacy"');
   });
 });

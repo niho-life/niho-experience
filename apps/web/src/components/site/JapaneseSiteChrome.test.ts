@@ -71,7 +71,8 @@ describe("日本語サイトの共通ヘッダーとフッター（#672）", () 
     expect(html).toContain(">Travel</span>");
     expect(html).toContain("運営：NIHO kamakura");
     expect(html).toContain("© NIHO kamakura");
-    expect(html).toContain('href="/privacy"');
+    expect(html).toContain('href="/ja/privacy"');
+    expect(html).not.toContain('href="/privacy"');
     expect(html).toContain("日本語");
     expect(html).toContain("English");
     expect(html).toContain('href="/ja/experiences?category=food"');

@@ -66,6 +66,9 @@ describe("登録フォーム（#890、基準モック 11）", () => {
     const html = render();
     expect(html).toContain("ホスト規約");
     expect(html).toContain("プライバシーポリシー");
+    // The consent text is unchanged; only the link goes to the Japanese notice (#892).
+    expect(html).toMatch(/<a href="\/ja\/privacy"[^>]*>プライバシーポリシー<\/a>/);
+    expect(html).not.toContain('href="/privacy"');
     expect(html).toContain("に同意します");
     expect(html).not.toContain("host-registration-test");
   });

@@ -134,19 +134,24 @@ describe("language button target", () => {
     expect(languageButtonTarget("/", "", rows)).toBe("/ja");
   });
 
-  it("moves between the two About pages, which this site writes in both languages (#658)", () => {
-    const withAbout = { ...rows, ...Object.fromEntries(SITE_OWNED_PAIRS.map((pair) => [pair.englishPath, pair.japanesePath])) };
-    expect(SITE_OWNED_PAIRS).toEqual([{ englishPath: "/about", japanesePath: "/ja/about" }]);
-    expect(languageButtonTarget("/about", "", withAbout)).toBe("/ja/about");
-    expect(languageButtonTarget("/ja/about", "", withAbout)).toBe("/about");
+  it("moves between the About pages and between the Privacy pages, which this site writes in both languages (#658, #892)", () => {
+    const withOwn = { ...rows, ...Object.fromEntries(SITE_OWNED_PAIRS.map((pair) => [pair.englishPath, pair.japanesePath])) };
+    expect(SITE_OWNED_PAIRS).toEqual([
+      { englishPath: "/about", japanesePath: "/ja/about" },
+      { englishPath: "/privacy", japanesePath: "/ja/privacy" },
+    ]);
+    expect(languageButtonTarget("/about", "", withOwn)).toBe("/ja/about");
+    expect(languageButtonTarget("/ja/about", "", withOwn)).toBe("/about");
+    expect(languageButtonTarget("/privacy", "", withOwn)).toBe("/ja/privacy");
+    expect(languageButtonTarget("/ja/privacy", "", withOwn)).toBe("/privacy");
     expect(siteOwnedPair("/ja/about")).toEqual(siteOwnedPair("/about"));
-    expect(siteOwnedPair("/privacy")).toBeNull();
+    expect(siteOwnedPair("/ja/privacy")).toEqual({ englishPath: "/privacy", japanesePath: "/ja/privacy" });
+    expect(siteOwnedPair("/ja/privacy")).toEqual(siteOwnedPair("/privacy"));
   });
 
   it("goes to the other language's top page where the page has no pair", () => {
     expect(languageButtonTarget("/ja/business", "", rows)).toBe("/");
     expect(languageButtonTarget("/ja/experiences/unlisted", "", rows)).toBe("/");
-    expect(languageButtonTarget("/privacy", "", rows)).toBe("/ja");
     expect(languageButtonTarget("/guides/some", "", rows)).toBe("/ja");
   });
 

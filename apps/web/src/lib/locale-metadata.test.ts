@@ -29,12 +29,12 @@ vi.mock("./localized-content", () => ({
   },
   getPreparedJapaneseStaticRelease: async () => {
     if (!japanese.staticRelease) throw new Error("incomplete static shell");
-    return { releaseId: japanese.staticRelease };
+    return { releaseId: japanese.staticRelease, pages: [] };
   },
 }));
 vi.mock("./experience/store-server", () => ({ experiencePublicationRepository: () => ({ getPublicBySlug: async () => japanese.publication }) }));
 
-import { experienceAlternates, japaneseExperienceAlternates, japanesePublicPageMetadata } from "./locale-metadata";
+import { englishAlternates, experienceAlternates, japaneseExperienceAlternates, japanesePublicPageMetadata, japaneseSiteOwnedAlternates } from "./locale-metadata";
 
 const SITE = "https://experience.example.com";
 const EN = `${SITE}/experiences`;
@@ -147,5 +147,26 @@ describe("independently authored Japanese public page metadata", () => {
     expect(metadata.alternates).toEqual({ canonical });
     expect(metadata.openGraph).toEqual({ title, description, url: canonical, siteName: "NIHO Travel", type: "website", locale: "ja_JP", images: [] });
     expect(metadata.twitter).toEqual({ card: "summary", title, description, images: [] });
+  });
+});
+
+describe("the privacy notice's hreflang pair (#892)", () => {
+  const EN_PRIVACY = `${SITE}/privacy`;
+  const JA_PRIVACY = `${SITE}/ja/privacy`;
+
+  it("points each page at the other and x-default at the English one, as the sitemap does", async () => {
+    const pair = { en: EN_PRIVACY, ja: JA_PRIVACY, "x-default": EN_PRIVACY };
+    expect(await englishAlternates("/privacy", true)).toEqual({ canonical: EN_PRIVACY, languages: pair });
+    expect(await japaneseSiteOwnedAlternates("/ja/privacy")).toEqual({ canonical: JA_PRIVACY, languages: pair });
+    // The sitemap entry of each page carries the same set.
+    const entries = sitemapEntries({ siteUrl: SITE, experiences: [], guides: [], japanese: { pages: [], experiences: new Map() } });
+    expect(entries.find((entry) => entry.url === EN_PRIVACY)?.alternates).toEqual({ languages: pair });
+    expect(entries.find((entry) => entry.url === JA_PRIVACY)?.alternates).toEqual({ languages: pair });
+  });
+
+  it("leaves the pair out while the Japanese site cannot render (no prepared static release): canonical alone, English only", async () => {
+    japanese.staticRelease = null;
+    expect(await englishAlternates("/privacy", true)).toEqual({ canonical: EN_PRIVACY, languages: { en: EN_PRIVACY, "x-default": EN_PRIVACY } });
+    expect(await japaneseSiteOwnedAlternates("/ja/privacy")).toEqual({ canonical: JA_PRIVACY });
   });
 });

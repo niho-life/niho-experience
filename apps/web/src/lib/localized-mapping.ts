@@ -16,7 +16,7 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
  * English static pages that are indexed, in sitemap order. `/help` is noindex (docs/seo.md), so it gets no pair. `/privacy`
- * (the traveler privacy notice, #285) is indexed and English only: it has no Japanese page, so it never pairs.
+ * (the traveler privacy notice, #285) is indexed and pairs with `/ja/privacy` through `SITE_OWNED_PAIRS` (#892).
  */
 export const INDEXED_ENGLISH_STATIC_PATHS = ["/", "/experiences", "/host", "/about", "/privacy"] as const;
 
@@ -38,7 +38,10 @@ type DetailInput = Readonly<{ releaseId: string; experience: Readonly<{ slug: st
  * Pages this site writes in both languages itself, outside the static pages of the Japanese release (#658). The pair holds
  * whenever the Japanese site is on. Like the other pairs, the language switch, the sitemap and hreflang all read this list.
  */
-export const SITE_OWNED_PAIRS: readonly LocalizedPair[] = [{ englishPath: "/about", japanesePath: "/ja/about" }];
+export const SITE_OWNED_PAIRS: readonly LocalizedPair[] = [
+  { englishPath: "/about", japanesePath: "/ja/about" },
+  { englishPath: "/privacy", japanesePath: "/ja/privacy" },
+];
 
 /** The site-owned pair one of whose two paths this is, or null. */
 export function siteOwnedPair(path: string): LocalizedPair | null {

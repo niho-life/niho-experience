@@ -23,6 +23,7 @@ import {
   type RegistrationMissingField,
 } from "@/lib/host/self-registration-form";
 import { HOST_LOGIN_PATH, HOST_REGISTRATION_API_PATH, HOST_REGISTER_LOGIN_PATH, HOST_TERMS_PATH } from "@/lib/host/routes";
+import { privacyPath } from "@/lib/privacy-link";
 
 /*
  * 登録画面 (/host/start, Epic #700, #708, #890; 基準モック idea/mock/guest-airy-v1 の 11): 聞くのは3つ（どんな名前で載せるか、載せる名前、連絡用のメール）。
@@ -88,6 +89,8 @@ interface FormProps {
   mode: "niho" | "account";
   /** 「やめる」の行き先。 */
   quitHref: string;
+  /** 日本語サイトが無効の環境では、本文を開ける英語版へのリンクを出す。 */
+  privacyLocale?: "en" | "ja";
   /** ホストを足すとき、いま確認済みの通知の宛先（あれば初期値にする）。 */
   confirmedEmail?: string | null;
   /**
@@ -104,7 +107,7 @@ export function HostSelfRegistrationForm(props: FormProps) {
   return <RegistrationFields key={draft ? "restored" : "fresh"} {...props} restored={draft} />;
 }
 
-function RegistrationFields({ accountName, accountNamed, nihoDisplayName, nihoNotificationEmail, confirmedEmail = null, termsVersion, mode, quitHref, subject, restored }: FormProps & { restored: RegistrationDraft | null }) {
+function RegistrationFields({ accountName, accountNamed, nihoDisplayName, nihoNotificationEmail, confirmedEmail = null, termsVersion, mode, quitHref, privacyLocale = "ja", subject, restored }: FormProps & { restored: RegistrationDraft | null }) {
   const ids = useId();
   const [kind, setKind] = useState<RegistrationKind>(restored?.kind ?? "PERSON");
   const [name, setName] = useState(restored?.name ?? nihoDisplayName ?? "");
@@ -273,7 +276,7 @@ function RegistrationFields({ accountName, accountNamed, nihoDisplayName, nihoNo
           <span>
             <a href={HOST_TERMS_PATH} target="_blank" rel="noreferrer" className="text-action  text-moss underline underline-offset-4">ホスト規約</a>
             と
-            <a href="/privacy" target="_blank" rel="noreferrer" className="text-action  text-moss underline underline-offset-4">プライバシーポリシー</a>
+            <a href={privacyPath(privacyLocale)} target="_blank" rel="noreferrer" className="text-action  text-moss underline underline-offset-4">プライバシーポリシー{privacyLocale === "en" ? "（英語）" : ""}</a>
             に同意します
           </span>
         </label>

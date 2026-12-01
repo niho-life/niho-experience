@@ -57,6 +57,7 @@ export default async function HostStartPage() {
           nihoDisplayName={source.kind === "niho" ? source.registration.displayName : null}
           nihoNotificationEmail={source.kind === "niho" ? source.registration.notificationEmail ?? null : null}
           confirmedEmail={confirmedEmail}
+          privacyLocale={config.japaneseSiteEnabled ? "ja" : "en"}
           subject={registrationSubject(source)}
           termsVersion={HOST_TERMS_VERSION}
         />
