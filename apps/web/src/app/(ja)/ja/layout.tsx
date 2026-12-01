@@ -12,6 +12,7 @@ import { config, isPreview } from "@/lib/config";
 import { getPreparedJapaneseStaticRelease } from "@/lib/localized-content";
 import { groupInquiryOpen } from "@/lib/group-inquiry-links";
 import { hostSignedIn } from "@/lib/host/signed-in";
+import { guidePairLinksOf } from "@/lib/guide-pairs";
 import { loadJapaneseGuides } from "@/lib/ja-guides";
 import { siteNavigation } from "@/lib/site-nav";
 import { loadSiteCategories } from "@/lib/site-categories";
@@ -40,6 +41,7 @@ export default async function JapaneseRootLayout({ children }: { children: React
     return <html lang="ja"><body><main id="main"><JapaneseUnavailable /></main></body></html>;
   }
   const [guides, signedIn, categories] = await Promise.all([loadJapaneseGuides(), hostSignedIn(), loadSiteCategories("ja")]);
+  const pairs = guidePairLinksOf(guides);
   const navigation = siteNavigation("ja", { guides: guides.length > 0, inquiry: groupInquiryOpen(), categories, signedIn });
   return <html lang="ja"><body className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-white">{data.copy.copy.text("chrome.skipToContent")}</a>
@@ -47,8 +49,8 @@ export default async function JapaneseRootLayout({ children }: { children: React
         <AttributionCapture enabled={attributionEnabled()} />
         <CodeSiteChrome locale="ja" copy={data.copy.copy} preview={isPreview ? config.mockCatalog : null}
           navigation={navigation} signedIn={signedIn}
-          languageSwitch={<LanguageButton counterparts={data.counterparts} />}
-          languageChoices={<LanguageButton counterparts={data.counterparts} variant="choices" />}>
+          languageSwitch={<LanguageButton counterparts={data.counterparts} pairs={pairs} />}
+          languageChoices={<LanguageButton counterparts={data.counterparts} pairs={pairs} variant="choices" />}>
           {children}
         </CodeSiteChrome>
       </SiteLocaleProvider>

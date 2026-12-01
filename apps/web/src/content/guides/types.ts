@@ -84,5 +84,10 @@ export type Guide = Readonly<{
   /** Currently READY snapshot figures that the safe Markdown renderer may resolve. */
   publicFigures?: readonly GuidePublicFigure[];
   translations?: Readonly<{ ja?: GuideTranslation }>;
+  /**
+   * Database publications only (#928): the same article in the other language, present only while both are published for everyone.
+   * The public page then says it with hreflang, and the header's language switch leads to it.
+   */
+  pair?: Readonly<{ slug: string; language: "en" | "ja" }>;
   /** Server-only provenance used to re-check related experiences on every read. */
 }>;

@@ -27,8 +27,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     : [];
   return {
     ...base,
-    // No /ja/guides route yet (#59): en and x-default only, whatever translations a guide carries.
-    alternates: guideAlternates(guide, canonical, null),
+    // ja only while a Japanese article is tied to this one and both are public (#928); otherwise en and x-default only.
+    alternates: guideAlternates(guide, canonical, guide.pair?.language === "ja" ? `${config.siteUrl}/ja/guides/${guide.pair.slug}` : null),
     authors: [{ name: guide.author.name }],
     openGraph: {
       title: guide.title, description, url: canonical, siteName: SITE_NAME, locale: "en_US", type: "article",

@@ -80,6 +80,7 @@ export function publicGuideArticleToGuide(article: PublicGuideArticle): Guide {
             // 写真のクレジットは公開ページに出さない（#926）。記録には残る。
           },
         }),
+    ...(article.pair === undefined ? {} : { pair: article.pair }),
     relatedExperienceSlugs: [...new Set(article.productLinks.map((link) => link.productSlug))],
     relatedGuideSlugs: [],
     faq: [],
@@ -351,8 +352,24 @@ export function listedExperienceSlugs(guide: Guide, listed: readonly { slug: str
  * Japanese translation and a Japanese route really serves it. No `/ja/guides` route exists yet (#59), so callers pass null.
  */
 export function guideAlternates(guide: Guide, canonical: string, japaneseUrl: string | null) {
-  const ja = guide.translations?.ja && japaneseUrl ? { ja: japaneseUrl } : {};
+  const ja = (guide.translations?.ja || guide.pair?.language === "ja") && japaneseUrl ? { ja: japaneseUrl } : {};
   return { canonical, languages: { en: canonical, ...ja, "x-default": canonical } };
+}
+
+/**
+ * hreflang of a Japanese article (#928): itself (`ja`) and, only while its English counterpart is public too, `en` and `x-default`
+ * (the English one, as everywhere else on the site). An article with no public counterpart says nothing more than its canonical.
+ */
+export function japaneseGuideAlternates(guide: Guide, canonical: string, siteUrl: string) {
+  if (guide.pair?.language !== "en") return { canonical };
+  const english = `${siteUrl}/guides/${guide.pair.slug}`;
+  return { canonical, languages: { ja: canonical, en: english, "x-default": english } };
+}
+
+/** Where the other language's article of a pair is on the site, from the one being read (null when it has no public counterpart). */
+export function guidePairHref(guide: Guide): string | null {
+  if (guide.pair === undefined) return null;
+  return guide.pair.language === "ja" ? `/ja/guides/${guide.pair.slug}` : `/guides/${guide.pair.slug}`;
 }
 
 /** An absolute URL for the hero (site paths resolve against the site), or null when it may not be shared. */

@@ -612,6 +612,26 @@ describe("database invariants", () => {
     assert.doesNotMatch(code, /UPDATE |DELETE |INSERT |GRANT |protect_booking_guests/i);
   });
 
+  it("ties guide articles in pairs by three optional columns, with nothing written into content, and keeps the database's own guards (#928)", async () => {
+    const sql = await readFile(new URL("../migrations/0112_guide_article_pairs.sql", import.meta.url), "utf8");
+    assert.match(sql, /^BEGIN;/);
+    assert.match(sql, /COMMIT;\s*$/);
+    const code = sql.replace(/--.*$/gm, "");
+    // Additive: every new column may be NULL and has no default, so the version before this one runs on it unchanged.
+    assert.match(code, /ADD COLUMN pair_id uuid,/);
+    assert.match(code, /ADD COLUMN translated_from_article_id text,/);
+    assert.match(code, /ADD COLUMN translated_from_revision bigint,/);
+    assert.doesNotMatch(code, /ADD COLUMN[^,;]*(NOT NULL|DEFAULT)/i);
+    assert.doesNotMatch(code, /UPDATE\s+guide_articles\s+SET|DELETE FROM|INSERT INTO|DROP |GRANT /i);
+    assert.doesNotMatch(code, /content\s*=|jsonb_set/);
+    // One article of each language per pair, a declared language (a missing one is not a pass), and a trigger that fires only for a tie.
+    assert.match(code, /CREATE UNIQUE INDEX guide_articles_pair_language_unique\s+ON guide_articles \(pair_id, \(content->>'language'\)\)\s+WHERE pair_id IS NOT NULL/);
+    assert.match(code, /COALESCE\(content->>'language', ''\) IN \('en', 'ja'\)/);
+    assert.match(code, /SET search_path = pg_catalog, public, pg_temp/);
+    assert.match(code, /guide_articles_pair_check_insert[\s\S]*WHEN \(NEW\.pair_id IS NOT NULL OR NEW\.translated_from_article_id IS NOT NULL\)/);
+    assert.match(code, /guide_articles_pair_check_update[\s\S]*OLD\.pair_id IS NOT NULL/);
+  });
+
   it("lets only the approval path lengthen a live hold, up to a day on and the start, once the setting names the row, and keeps the function's own search_path (#888)", async () => {
     const sql = await readFile(new URL("../migrations/0111_approval_payment_window.sql", import.meta.url), "utf8");
     assert.match(sql, /^BEGIN;/);
