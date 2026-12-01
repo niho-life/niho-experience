@@ -1,4 +1,4 @@
-import { INDEPENDENT_RATE, NIHO_SUPPORT_PAYOUT_TIMING, NIHO_SUPPORT_RATE } from "./sales-plan-terms";
+import { INDEPENDENT_RATE, NIHO_SUPPORT_PAYOUT_TIMING, NIHO_SUPPORT_RATE } from "@/lib/sales-plan-facts";
 
 /*
  * 販売プランを選ぶ・切り替える前の確認の言葉（#867）。チェックを入れて1回押しただけで確定していたので、押す前に、

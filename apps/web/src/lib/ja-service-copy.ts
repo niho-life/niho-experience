@@ -1,4 +1,5 @@
 import { BUSINESS_GUIDE, n } from "@/lib/group-inquiry-guide";
+import { INDEPENDENT_RATE, NIHO_SUPPORT_PAYOUT_TIMING, NIHO_SUPPORT_RATE, SALES_PLAN_BASIS_POINTS } from "./sales-plan-facts";
 
 /*
  * 日本語サイトの「ご利用の案内」「体験を載せる（/ja/host）」「相談のページの案内」の文面 (#565, 親 #561)。
@@ -8,8 +9,8 @@ import { BUSINESS_GUIDE, n } from "@/lib/group-inquiry-guide";
  * 全商品に共通の保証（「必ず実施」「24時間前まで無料」など）は書かない（#538）。実績・事例・利用者の声も書かない。
  */
 
-/** NIHO の手数料率（決済手数料込み）。docs/experience-sales-plans.md の2プラン。 */
-export const SALES_PLAN_BASIS_POINTS = { support: 1500, independent: 1000 } as const;
+/** NIHO の手数料率（決済手数料込み）。出どころは `./sales-plan-facts`（ここからも読める）。 */
+export { SALES_PLAN_BASIS_POINTS };
 
 export interface TitledText { readonly title: string; readonly body: string }
 
@@ -28,10 +29,10 @@ export const USAGE_PAGE = {
   ] satisfies readonly TitledText[],
   hostsTitle: "体験を提供する方へ",
   hosts: [
-    { title: "売り方は、体験ごとに選べます", body: "独立販売（10%）かNIHOサポート（15%）を、体験ごとに選べます。手数料は決済手数料を含み、予約が入ったときだけかかります。登録と公開は無料です。" },
+    { title: "売り方は、体験ごとに選べます", body: `独立販売（${INDEPENDENT_RATE}）かNIHOサポート（${NIHO_SUPPORT_RATE}）を、体験ごとに選べます。手数料は決済手数料を含み、予約が入ったときだけかかります。登録と公開は無料です。` },
     { title: "窓口は、売り方で決まります", body: "独立販売では、問い合わせ・日程変更・取消・返金をあなたが受け持ちます。NIHOサポートでは、事務局が受け持ちます。" },
     { title: "取消の扱いは、体験ごとに決めます", body: "期限と、期限を過ぎたときの扱いを、体験ごとに決めて載せます。" },
-    { title: "お金が届く日", body: "独立販売は、あなたのStripeの設定のとおりです。NIHOサポートは、開催した月の翌月15日です。" },
+    { title: "お金が届く日", body: `独立販売は、あなたのStripeの設定のとおりです。NIHOサポートは、${NIHO_SUPPORT_PAYOUT_TIMING}です。` },
   ] satisfies readonly TitledText[],
 } as const;
 

@@ -5,9 +5,8 @@ import { HostIndependentSalesSection } from "./HostIndependentSalesSection";
 import { HostNihoSupportSalesSection } from "./HostNihoSupportSalesSection";
 import { HostSalesPlanChooser, type SalesPlanChooserProduct } from "./HostSalesPlanChooser";
 import { salesPlanCards } from "./sales-plan-compare";
-import {
-  independentTermLines, INDEPENDENT_DISCLOSURE_TEXT, INDEPENDENT_EXAMPLE_YEN, nihoSupportTermLines, NIHO_SUPPORT_EXAMPLE_YEN, NIHO_SUPPORT_PAYOUT_TIMING,
-} from "./sales-plan-terms";
+import { INDEPENDENT_DISCLOSURE_TEXT, INDEPENDENT_EXAMPLE_YEN, NIHO_SUPPORT_EXAMPLE_YEN, NIHO_SUPPORT_PAYOUT_TIMING } from "@/lib/sales-plan-facts";
+import { independentTermLines, nihoSupportTermLines } from "./sales-plan-terms";
 
 vi.mock("next/link", async () => {
   const { createElement: h } = await import("react");
