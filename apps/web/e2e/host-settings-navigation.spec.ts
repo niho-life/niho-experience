@@ -145,8 +145,8 @@ test("項目別の設定は必要なパネルだけを開き、通知は押し�
   await expect(page.getByRole("region", { name: "カレンダー", exact: true })).toHaveCount(0);
   await review.uncheck();
   await expect(review).not.toBeChecked();
-  await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
-  // A live notification switch is saved on press, so navigation is safe after that save completes.
+  await expect(page.getByRole("status").filter({ hasText: "この画面に反映しました" })).toBeVisible();
+  // Mock mode shows a local preview, so leaving does not trigger the provider-form unsaved guard.
   await leavingLink(page, testInfo).click();
   await expect(page.getByRole("dialog", { name: "保存していない変更があります", exact: true })).toHaveCount(0);
   if (isDesktop(testInfo)) await expect(page.getByRole("heading", { level: 1, name: "カレンダー連携", exact: true })).toBeVisible();
@@ -161,7 +161,7 @@ test("通知だけを開いた画面でも項目ごとに保存され、他項�
   const review = page.getByRole("switch", { name: "新しいレビュー", exact: true });
   await review.uncheck();
   await expect(review).not.toBeChecked();
-  await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "この画面に反映しました" })).toBeVisible();
   await leavingLink(page, testInfo).click();
   if (isDesktop(testInfo)) await expect(page.getByRole("heading", { level: 1, name: "カレンダー連携", exact: true })).toBeVisible();
   else await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();

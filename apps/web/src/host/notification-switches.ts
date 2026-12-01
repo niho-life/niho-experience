@@ -9,7 +9,7 @@ import { notificationRows, notificationRowsWithPending, notificationSwitchFailed
  * Plain logic with no React in it, so the order of presses and answers can be tested; `useHostNotificationSwitches` gives it a component.
  */
 
-export type NotificationSwitchStatus = "saving" | "saved" | null;
+export type NotificationSwitchStatus = "saving" | "saved" | "preview" | null;
 
 export interface NotificationSwitchState {
   readonly rows: readonly NotificationRow[];
@@ -55,8 +55,8 @@ export function createNotificationSwitches(options: {
     errors.delete(key);
     if (options.source === "preview") {
       confirmed = confirmed.map((candidate) => (candidate.key === key ? { ...candidate, enabled } : candidate));
-      // Mock preview mirrors the live confirmation without sending an API request.
-      status = "saved";
+      // Preview changes stay on this screen; say that clearly without implying they were saved.
+      status = "preview";
       publish();
       return;
     }

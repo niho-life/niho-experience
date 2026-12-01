@@ -42,9 +42,10 @@ export function HostProfileDialog({ title, busy = false, dirty = false, onClose,
     };
   }, []);
   useEffect(() => { if (asking) keep.current?.focus(); }, [asking]);
+  const focusKeep = () => requestAnimationFrame(() => { if (dialog.current?.open) keep.current?.focus(); });
   const close = () => {
     if (busyRef.current) return;
-    if (dirtyRef.current) { setAsking(true); return; }
+    if (dirtyRef.current) { setAsking(true); focusKeep(); return; }
     onClose();
   };
   // A press that starts inside (selecting text) and ends on the backdrop is not a click on the backdrop.
@@ -59,7 +60,7 @@ export function HostProfileDialog({ title, busy = false, dirty = false, onClose,
         if (!busyRef.current) {
           setAsking(true);
           // A second native Escape closes and reopens the dialog while `asking` is already true, so its effect will not run again.
-          requestAnimationFrame(() => { if (dialog.current?.open) keep.current?.focus(); });
+          focusKeep();
         }
       } else onClose();
     }}

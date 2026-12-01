@@ -190,6 +190,6 @@ describe("a notification switch saves when it is pressed (#868)", () => {
     await flush();
     expect(calls).toHaveLength(0);
     expect(enabled(switches.state(), "NEW_REVIEW")).toBe(false);
-    expect(switches.state().status).toBeNull();
+    expect(switches.state().status).toBe("preview");
   });
 });

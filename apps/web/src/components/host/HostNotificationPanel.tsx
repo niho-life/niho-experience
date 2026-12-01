@@ -21,8 +21,8 @@ export function HostNotificationPanel({
   rows: readonly NotificationRow[];
   onToggle: (key: HostNotificationKey, enabled: boolean) => void;
   providerId: string;
-  /** 保存しています… while a press is on its way, 保存しました once they are all saved. */
-  status?: "saving" | "saved" | null;
+  /** Saving, saved, or a change shown only in the preview. */
+  status?: "saving" | "saved" | "preview" | null;
   /** A switch that could not be saved was put back; this says which and why. */
   error?: string | null;
   /**
@@ -50,7 +50,7 @@ export function HostNotificationPanel({
             ))}
           </div>
           {error ? <p role="alert" className="mt-2 text-danger">{error}</p> : null}
-          <p role="status" className="mt-2 min-h-5 text-meta text-muted">{status === "saving" ? "保存しています…" : status === "saved" ? "保存しました" : ""}</p>
+          <p role="status" className="mt-2 min-h-5 text-meta text-muted">{status === "saving" ? "保存しています…" : status === "saved" ? "保存しました" : status === "preview" ? "この画面に反映しました" : ""}</p>
           </div>
         ) : (
           <p role={view.kind === "error" ? "alert" : undefined} className={`flex min-h-10 items-center ${view.kind === "error" ? "text-danger" : "text-muted"}`}>{view.text}</p>
