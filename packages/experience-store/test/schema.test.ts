@@ -613,7 +613,7 @@ describe("database invariants", () => {
   });
 
   it("ties guide articles in pairs by three optional columns, with nothing written into content, and keeps the database's own guards (#928)", async () => {
-    const sql = await readFile(new URL("../migrations/0111_guide_article_pairs.sql", import.meta.url), "utf8");
+    const sql = await readFile(new URL("../migrations/0112_guide_article_pairs.sql", import.meta.url), "utf8");
     assert.match(sql, /^BEGIN;/);
     assert.match(sql, /COMMIT;\s*$/);
     const code = sql.replace(/--.*$/gm, "");

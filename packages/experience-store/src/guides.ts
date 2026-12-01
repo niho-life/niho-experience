@@ -285,7 +285,8 @@ const PUBLIC_PAIR_COLUMN = `
      JOIN guide_publications other_publication
        ON other_publication.id=other_article.current_publication_id AND other_publication.article_id=other_article.id AND other_publication.sealed=true
     WHERE other_article.pair_id=a.pair_id AND other_article.id<>a.id
-      AND other_article.status='PUBLISHED' AND other_publication.visibility='PUBLIC') AS pair_public`;
+      AND other_article.status='PUBLISHED' AND other_publication.visibility='PUBLIC'
+      AND other_publication.content->>'language' <> p.content->>'language') AS pair_public`;
 const FIRST_PUBLICATION_COLUMN = `
   (SELECT min(first_publication.published_at)
      FROM guide_publications first_publication

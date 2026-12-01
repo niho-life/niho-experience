@@ -294,6 +294,34 @@ describe("tying a Japanese and an English article (#928)", { skip }, () => {
     });
   });
 
+  it("does not expose a public pair when both current publications use the same language", async () => {
+    await withDb(async (context) => {
+      const { repository } = context;
+      const source = await japaneseArticle(context);
+      const english = await repository.saveDraft(owner, "ja-article", {
+        slug: source.article.slug, title: "Rainy Kamakura", description: "A rainy day in Kamakura.", categorySlug: "walks",
+        content: { language: "en", markdown: EN_BODY, author }, cover: source.article.cover ?? null,
+      }, source.article.revision);
+      await repository.commitPublication(owner, "ja-article", { expectedRevision: english.revision, visibility: "PUBLIC" });
+
+      // The draft moves to Japanese before it is paired, but its current public version remains English.
+      const japanese = await repository.saveDraft(owner, "ja-article", {
+        slug: english.slug, title: english.title, description: english.description, categorySlug: "walks",
+        content: { language: "ja", markdown: JA_BODY, author }, cover: english.cover ?? null,
+      }, english.revision);
+      const pairedSource = { ...source, article: japanese };
+      const counterpart = await repository.createCounterpart(owner, "ja-article", counterpartOf(pairedSource));
+      await repository.commitPublication(owner, "en-article", { expectedRevision: counterpart.article.revision, visibility: "PUBLIC" });
+
+      const oldPublication = await repository.getPublicArticleBySlug("ja-article-slug");
+      const otherPublication = await repository.getPublicArticleBySlug("rainy-kamakura");
+      assert.equal(oldPublication?.content.language, "en");
+      assert.equal(otherPublication?.content.language, "en");
+      assert.equal(oldPublication?.pair, undefined, "the old English publication has no Japanese counterpart");
+      assert.equal(otherPublication?.pair, undefined, "the other current publication is English too");
+    });
+  });
+
   it("does not say there is a pair for an unlisted article, or when the other is only reachable by its link", async () => {
     await withDb(async (context) => {
       const { repository } = context;
@@ -310,7 +338,7 @@ describe("tying a Japanese and an English article (#928)", { skip }, () => {
   });
 });
 
-describe("the version before this one on a database with 0111 (#928)", { skip }, () => {
+describe("the version before this one on a database with 0112 (#928)", { skip }, () => {
   it("writes and reads articles by the old statements, and a paired article by them as any other", async () => {
     await withDb(async (context) => {
       const { repository, pool } = context;
