@@ -204,6 +204,16 @@ describe("cancelSiteSessionAsOwner (#865)", () => {
     expect(state.cancellations!.cancelSessionAsHost).toHaveBeenCalledOnce();
   });
 
+  it("does not say it failed when the store threw something that is not one of its refusals: the session may be called off and refunded", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    state.cancellations!.cancelSessionAsHost!.mockRejectedValueOnce(new Error("connection terminated unexpectedly"));
+    expect(await cancelSiteSessionAsOwner("sample-provider", QUERY, input)).toEqual({ ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT });
+    expect(state.store!.listGuestBookingsForSession).not.toHaveBeenCalled();
+    state.cancellations!.cancelSessionAsHost!.mockRejectedValueOnce(new StoreValidationError("reason"));
+    expect((await cancelSiteSessionAsOwner("sample-provider", QUERY, input)).message).toBe(HOST_INVALID_INPUT_TEXT);
+    log.mockRestore();
+  });
+
   it("says why nothing was called off, as a caution: the session as it is now has nothing confirmed left", async () => {
     state.cancellations!.cancelSessionAsHost!.mockResolvedValueOnce({ outcome: "NOT_CANCELLABLE", repeated: false, bookingIds: [], refunds: [] });
     state.store!.listGuestBookingsForSession!.mockResolvedValueOnce([cancelledStored]);

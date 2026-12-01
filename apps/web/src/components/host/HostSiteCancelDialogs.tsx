@@ -8,7 +8,7 @@ import { DISABLED, FIELD_LABEL } from "./editor-parts";
 import { TEXTAREA } from "./fields";
 import { CHOICE, CHOICE_INPUT, DANGER_BUTTON, GROUP_LABEL } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
-import { hostActionClass } from "./host-ui";
+import { HostReload } from "./HostReload";
 
 /*
  * 取消 of the bookings made on this site (#285 slice 7): the host refunds paid bookings in full (the host's decision).
@@ -23,13 +23,8 @@ import { hostActionClass } from "./host-ui";
  * 読み直す loads the screen again (the page reads the booking or session from the store).
  */
 export function SiteCancelResultUnknown() {
-  return (
-    // HostNotice's `stop` look (announced at once), but the button goes under the words on a phone: beside them they would be squeezed into a narrow column.
-    <div role="alert" data-host-notice="stop" className="text-body flex items-center justify-between gap-x-4 gap-y-3 rounded-2xl bg-danger-pale px-5 py-4 text-danger max-md:flex-col max-md:items-stretch">
-      <span className="min-w-0 [overflow-wrap:anywhere]">{SITE_CANCEL_RESULT_UNKNOWN_TEXT}</span>
-      <button type="button" onClick={() => window.location.reload()} className={hostActionClass("outline", { small: true, extra: "shrink-0" })}>読み直す</button>
-    </div>
-  );
+  // The shared band (#864): `stop` is announced at once, and the button wraps under the sentence on a phone.
+  return <HostReload tone="stop" onReload={() => window.location.reload()}>{SITE_CANCEL_RESULT_UNKNOWN_TEXT}</HostReload>;
 }
 
 export interface SiteCancelChoice {

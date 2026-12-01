@@ -211,6 +211,48 @@ describe("cancelSiteBookingAsOwner (#285 slice 7)", () => {
     expect(state.cancellations!.cancelAsHost).toHaveBeenCalledTimes(5);
   });
 
+  it("does not say it failed when the store threw something that is not one of its refusals: it may have been cancelled and refunded", async () => {
+    // A connection that broke around the commit: neither "取り消せませんでした" nor the entry again.
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    state.cancellations!.cancelAsHost!.mockRejectedValueOnce(new Error("connection terminated unexpectedly"));
+    expect(await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input)).toEqual({ ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT });
+    expect(state.submit).not.toHaveBeenCalled();
+    expect(state.store!.getGuestBookingForHost).not.toHaveBeenCalled();
+    // The store's refusals, which come before anything is done, keep their own words (and the cancellation is not unknown).
+    for (const error of [new StoreAccessDeniedError(), new StoreValidationError("reason"), new StoreNotFoundError("booking"), new StoreConflictError("command")]) {
+      state.cancellations!.cancelAsHost!.mockRejectedValueOnce(error);
+      const refused = await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input);
+      expect(refused.ok).toBe(false);
+      expect(refused.message).not.toBe(SITE_CANCEL_RESULT_UNKNOWN_TEXT);
+    }
+    log.mockRestore();
+  });
+
+  it("keeps a cancellation that has run when sending its refund goes wrong: the refund stays requested and the host is not told it failed", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    state.store!.getGuestBookingForHost!.mockResolvedValueOnce({ ...STORED, status: "CANCELLED", cancelledAtUtc: "2026-11-01T00:00:00.000Z", cancelledBy: "HOST", cancellationReason: "WEATHER", refundPendingAmount: 4000 });
+    // Stripe cannot be reached, and Stripe's answer cannot be recorded: each is kept inside the refund step.
+    state.submit!.mockRejectedValueOnce(new Error("stripe down"));
+    expect(await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input)).toMatchObject({ ok: true, booking: { status: "cancelled" } });
+    state.submit!.mockResolvedValueOnce({ kind: "accepted", stripeRefundRef: "re_test_Sample1", status: "pending", failureCode: null });
+    state.cancellations!.recordRefundSubmission!.mockRejectedValueOnce(new Error("store down"));
+    state.store!.getGuestBookingForHost!.mockResolvedValueOnce({ ...STORED, status: "CANCELLED", cancelledAtUtc: "2026-11-01T00:00:00.000Z", cancelledBy: "HOST", cancellationReason: "WEATHER", refundPendingAmount: 4000 });
+    expect(await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input)).toMatchObject({ ok: true, booking: { status: "cancelled" } });
+    log.mockRestore();
+  });
+
+  it("answers the result is not known when anything still comes out of the refund step after the cancellation ran", async () => {
+    // The refund step's own log is the only thing left that can throw: make it.
+    const log = vi.spyOn(console, "error").mockImplementationOnce(() => { throw new Error("log sink down"); }).mockImplementation(() => undefined);
+    state.submit!.mockRejectedValueOnce(new Error("stripe down"));
+    const result = await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input);
+    expect(result).toEqual({ ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT });
+    expect(state.cancellations!.cancelAsHost).toHaveBeenCalledOnce();
+    // Nothing read the booking after a refund step that came out wrong: the host reads the state.
+    expect(state.store!.getGuestBookingForHost).not.toHaveBeenCalled();
+    log.mockRestore();
+  });
+
   it("does not say it failed when the cancellation has run and only the booking could not be read back: the result is not known", async () => {
     state.store!.getGuestBookingForHost!.mockRejectedValueOnce(new Error("synthetic outage"));
     const result = await cancelSiteBookingAsOwner("sample-provider", BOOKING_ID, input);

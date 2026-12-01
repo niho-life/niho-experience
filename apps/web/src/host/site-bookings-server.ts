@@ -242,10 +242,19 @@ export async function runOwnerCancellation(
     if (error instanceof StoreValidationError) return { ok: false, message: HOST_INVALID_INPUT_TEXT };
     if (error instanceof StoreNotFoundError) return { ok: false, message: SITE_BOOKING_LOAD_FAILED_TEXT };
     if (error instanceof StoreConflictError) return { ok: false, message: SITE_CANCEL_CONFLICT_TEXT };
+    // Not one of the store's refusals (which all come before anything is done): the connection may have broken before or after
+    // the commit, so whether it was cancelled, and refunded, is not known. Never "取り消せませんでした" with the entry offered again (#865).
     console.error("Experience host cancellation failed", { error: error instanceof Error ? error.name : typeof error });
-    return { ok: false, message: SITE_CANCEL_FAILED_TEXT };
+    return { ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT };
   }
-  await sendRefunds(result.refunds, { cancellations, submit: stripeRefundSubmitter() });
+  // The command has run. sendRefunds keeps every failure of a refund to itself (a refund Stripe cannot take stays requested), but
+  // if anything still comes out of it the cancellation is done and only its refunds are unknown: not a failure to cancel.
+  try {
+    await sendRefunds(result.refunds, { cancellations, submit: stripeRefundSubmitter() });
+  } catch (error) {
+    console.error("Experience host cancellation refund step failed", { error: error instanceof Error ? error.name : typeof error });
+    return { ok: false, message: SITE_CANCEL_RESULT_UNKNOWN_TEXT };
+  }
   return { ok: true, result, bookings: owner.bookings, actor: owner.actor };
 }
 
