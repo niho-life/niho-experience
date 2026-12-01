@@ -2,7 +2,11 @@
 
 import { useState, useTransition } from "react";
 import { saveStandaloneTranslationSetting } from "@/host/standalone-translation-actions";
+import { HostSwitch } from "./HostSwitch";
 
+const LABEL = "予約なしで同時通訳を使う";
+
+/** 同時通訳 (設定): one row, the switch on the right. It saves at once; the result is said under the row, and a failure keeps the old position. */
 export function HostStandaloneTranslateSetting({ providerId, initialEnabled }: { providerId: string; initialEnabled: boolean }) {
   const [enabled, setEnabled] = useState(initialEnabled);
   const [notice, setNotice] = useState<{ tone: "success" | "error"; message: string } | null>(null);
@@ -29,26 +33,19 @@ export function HostStandaloneTranslateSetting({ providerId, initialEnabled }: {
   };
 
   return (
-    <div className="flex min-h-[76px] items-center gap-4 px-2 py-3">
-      <div className="min-w-0 flex-1">
-        <p className="text-body ">予約なしで同時通訳を使う</p>
-        <p id={descriptionId} className="text-meta  text-muted">
-          2人のNIHOアプリをつないで、日英の対面通訳を始められます。オンにすると、予約に「通訳」が出ます。
-        </p>
-        <p role={notice?.tone === "error" ? "alert" : "status"} className={["text-meta", (notice ? `mt-1  ${notice.tone === "error" ? "text-danger" : "text-muted"}` : "sr-only")].filter(Boolean).join(" ")}>
-          {notice?.message ?? ""}
-        </p>
+    <div className="border-y border-line">
+      <div className="flex min-h-[72px] items-center gap-5 py-4">
+        <div className="min-w-0 flex-1">
+          <p className="text-label">{LABEL}</p>
+          <p id={descriptionId} className="text-meta text-muted">
+            2人のNIHOアプリをつないで、日英の対面通訳を始められます。オンにすると、予約に「通訳」が出ます。
+          </p>
+        </div>
+        <HostSwitch id="settings-standalone-translate" aria-label={LABEL} aria-describedby={descriptionId} checked={enabled} disabled={saving} onChange={change} />
       </div>
-      <input
-        type="checkbox"
-        role="switch"
-        aria-label="予約なしで同時通訳を使う"
-        aria-describedby={descriptionId}
-        checked={enabled}
-        disabled={saving}
-        onChange={(event) => change(event.currentTarget.checked)}
-        className="size-5 shrink-0 accent-moss disabled:opacity-60"
-      />
+      <p role={notice?.tone === "error" ? "alert" : "status"} className={["text-meta", (notice ? `pb-4 ${notice.tone === "error" ? "text-danger" : "text-muted"}` : "sr-only")].filter(Boolean).join(" ")}>
+        {notice?.message ?? ""}
+      </p>
     </div>
   );
 }

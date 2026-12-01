@@ -34,13 +34,20 @@ function recordWrites(page: Page): string[] {
   return sent;
 }
 
-test("設定の通常入口は役割に合うカードで、providerId を保って既存機能へ進める", async ({ page }, testInfo) => {
+test("設定の通常入口は役割に合う項目で、providerId を保って既存機能へ進める", async ({ page }, testInfo) => {
   await signIn(page);
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
   const main = page.locator("main");
   await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
-  await expect(main.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営"]);
-  await expect(main).toContainText("サンプルの台所・このホストのメンバー全員に共通です");
+  // From lg (the PC project) the overview is the left list of the two panes (#844); below it, cards (一覧 → 詳細).
+  if (isDesktop(testInfo.project.name)) {
+    await expect(page.getByRole("navigation", { name: "設定の項目", exact: true })).toBeVisible();
+    await expect(main).toContainText("サンプルの台所 のメンバー全員に共通");
+    await expect(main.getByRole("heading", { level: 2 })).toHaveText(["左から項目を選んでください"]);
+  } else {
+    await expect(main.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営"]);
+    await expect(main).toContainText("サンプルの台所・このホストのメンバー全員に共通です");
+  }
   await expect(main.getByRole("link")).toHaveCount(9);
   await expect(main.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
   for (const label of ["プロフィール", "販売者表示", "受取口座", "通知設定", "カレンダー連携", "NIHOサポート", "メンバー", "同時通訳"]) {
@@ -51,17 +58,23 @@ test("設定の通常入口は役割に合うカードで、providerId を保っ
   await expect(main.getByRole("link", { name: /NIHOサポート/ })).toHaveAttribute("href", "/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=sample-provider-kitchen");
   await expect(main.getByRole("link", { name: /^メンバー/ })).toHaveAttribute("href", "/host/members?providerId=sample-provider-kitchen");
   await expect(main.getByRole("switch")).toHaveCount(0);
-  const operations = main.getByRole("region", { name: "運営" });
-  const boxes = await Promise.all(await operations.getByRole("link").all().then((links) => links.map((link) => link.boundingBox())));
-  expect(new Set(boxes.map((box) => box?.x)).size).toBe(isDesktop(testInfo.project.name) ? 3 : 1);
+  if (!isDesktop(testInfo.project.name)) {
+    const operations = main.getByRole("region", { name: "運営" });
+    const boxes = await Promise.all(await operations.getByRole("link").all().then((links) => links.map((link) => link.boundingBox())));
+    expect(new Set(boxes.map((box) => box?.x)).size).toBe(1);
+  }
   await audit(page, "settings index");
 
   await main.getByRole("link", { name: /^通知設定/ }).click();
   await page.waitForURL("**/host/settings?providerId=sample-provider-kitchen&section=notifications");
   await expect(page.getByRole("heading", { level: 1, name: "通知設定" })).toBeVisible();
-  const breadcrumb = page.getByRole("navigation", { name: "パンくずリスト" });
-  await expect(breadcrumb.getByRole("link", { name: "設定" })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-kitchen");
-  await expect(breadcrumb.locator('[aria-current="page"]')).toHaveText("通知設定");
+  // One way back (#844): no breadcrumb. PC: the list stays on the left with this item chosen; below lg, the back link.
+  await expect(page.getByRole("navigation", { name: "パンくずリスト" })).toHaveCount(0);
+  if (isDesktop(testInfo.project.name)) {
+    await expect(page.getByRole("navigation", { name: "設定の項目", exact: true }).getByRole("link", { name: "通知設定", exact: true })).toHaveAttribute("aria-current", "page");
+  } else {
+    await expect(page.getByRole("link", { name: "設定へ戻る", exact: true })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-kitchen");
+  }
 
   await page.goto("/host/settings?providerId=sample-provider-studio");
   await expect(main.getByRole("link")).toHaveCount(5);
@@ -93,7 +106,7 @@ test("予約なしの同時通訳はOWNERが設定でオンにしたときだけ
   await toggle.click();
   await expect(toggle).toBeChecked();
   await expect(page.getByRole("status").filter({ hasText: "予約に「通訳」が出ます" })).toBeVisible();
-  await page.getByRole("navigation", { name: "パンくずリスト" }).getByRole("link", { name: "設定" }).click();
+  await page.getByRole("link", { name: "設定へ戻る", exact: true }).click();
   await expect(page.getByRole("link", { name: /^同時通訳/ })).toContainText("オン");
 
   await page.goto(`/host/bookings?providerId=${providerId}`);

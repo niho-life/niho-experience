@@ -5,6 +5,7 @@ import { PREPARING_STATUS } from "@/host/status";
 import type { HostNotificationKey } from "@/host/types";
 import { HOST_ACCOUNT_PATH, withProvider } from "@/lib/host/routes";
 import { FieldRow, FieldSection, SwitchRow } from "./fields";
+import { hostActionClass } from "./host-ui";
 
 export function HostNotificationPanel({
   view,
@@ -71,7 +72,7 @@ export function HostNotificationPanel({
             <p className="flex min-h-10 items-center text-muted">{pushAvailable ? "端末ごとに設定" : "この環境では設定できません"}</p>
           </FieldRow>
         </div>
-        <Link href={withProvider(HOST_ACCOUNT_PATH, providerId)} className="text-action-sm inline-flex min-h-8 items-center  text-moss underline underline-offset-4">アカウントで変える</Link>
+        <Link href={withProvider(HOST_ACCOUNT_PATH, providerId)} className={hostActionClass("link")}>アカウントで変える</Link>
       </section>
     </FieldSection>
   );

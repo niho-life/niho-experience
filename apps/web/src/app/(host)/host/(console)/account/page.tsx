@@ -1,11 +1,10 @@
 import type { Metadata } from "next";
-import Link from "next/link";
-import { FieldRow, FieldSection } from "@/components/host/fields";
-import { AccountPanel } from "@/components/host/HostAccountPanel";
+import { AccountPanel, AccountRow, AccountSection } from "@/components/host/HostAccountPanel";
 import { HostAppInstall } from "@/components/host/HostAppInstall";
-import { HostIcon } from "@/components/host/HostIcon";
+import { HostNotice } from "@/components/host/HostNotice";
 import { HostNotificationAddress } from "@/components/host/HostNotificationAddress";
 import { HostPushToggle } from "@/components/host/HostPushToggle";
+import { HostRow } from "@/components/host/HostRow";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext, loadHostConsoleData } from "@/host/data";
 import { NOTIFICATION_ADDRESS_TEXT, previewNotificationAddress, type HostNotificationAddressView } from "@/host/notification-address";
@@ -21,7 +20,10 @@ export const metadata: Metadata = { title: "アカウント" };
 type SearchParams = Record<string, string | string[] | undefined>;
 
 /**
- * あなたのアカウント: NIHO account, notification email and this device. Host membership and switching live in メニュー.
+ * あなたのアカウント (#844): one column of 720px. The NIHO account (photo, name, 別のアカウント, 管理), then where this person's own notices
+ * go (the email, its pending confirmation, this device's push) and this device (add to the home screen). What the host's notices are
+ * (the types) is 設定 › 通知設定, reached by the one row here; host membership and switching live in メニュー. Opens for a person with no
+ * host (a product operator, a writer).
  */
 export default async function HostAccountPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
@@ -47,48 +49,42 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
     const load = await loadNotificationAddress(addressProviderId);
     address = load.status === "live" ? load.address : load.status === "error" ? "error" : null;
   }
+  const push = config.hostPwaEnabled && config.hostPushEnabled;
 
   return (
-    <HostPageBody className="max-w-[560px]">
+    <HostPageBody width="form">
       <PageHead title="アカウント" />
-      {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できるアカウント情報を表示しています。</p> : null}
-      <div className="grid gap-3.5">
-        <AccountPanel plain session={session} />
+      {providerNotFound ? <div className="mb-6"><HostNotice tone="warn">指定されたホストを開けませんでした。利用できるアカウント情報を表示しています。</HostNotice></div> : null}
+      <AccountPanel plain session={session} />
 
-        {(addressProviderId && address) || (config.hostPwaEnabled && config.hostPushEnabled) || provider ? (
-          <FieldSection plain id="account-notification" title={NOTIFICATION_SETTINGS_TITLE}>
-            {addressProviderId && address ? <FieldRow label={NOTIFICATION_EMAIL_LABEL} labelId="account-notification-to">
-              {address === "error" ? (
-                <p role="alert" className="flex min-h-10 items-center text-danger">{NOTIFICATION_ADDRESS_TEXT.loadFailed}</p>
-              ) : (
-                <HostNotificationAddress providerId={addressProviderId} initial={address} labelId="account-notification-to" />
-              )}
-            </FieldRow> : null}
-            {config.hostPwaEnabled && config.hostPushEnabled ? (
-              <FieldRow label={NOTIFICATION_PUSH_LABEL} labelId="settings-device-push-label">
-                <HostPushToggle labelId="settings-device-push-label" vapidPublicKey={config.hostPushVapidPublicKey} />
-              </FieldRow>
-            ) : null}
-            {provider ? (
-              <Link href={hostSettingsSectionPath(provider.id, "notifications")} className="flex min-h-12 items-center justify-between gap-2 border-t border-line py-3 text-action-sm  text-muted first:border-t-0 hover:text-moss hover:underline hover:underline-offset-4 focus-visible:underline">
-                {NOTIFICATION_TYPES_LABEL}
-                <HostIcon name="chevronRight" className="size-4" />
-              </Link>
-            ) : null}
-          </FieldSection>
-        ) : null}
+      {(addressProviderId && address) || push || provider ? (
+        <AccountSection id="account-notification" title={NOTIFICATION_SETTINGS_TITLE}>
+          {addressProviderId && address ? <AccountRow label={NOTIFICATION_EMAIL_LABEL} labelId="account-notification-to">
+            {address === "error" ? (
+              <HostNotice tone="stop">{NOTIFICATION_ADDRESS_TEXT.loadFailed}</HostNotice>
+            ) : (
+              <HostNotificationAddress providerId={addressProviderId} initial={address} labelId="account-notification-to" />
+            )}
+          </AccountRow> : null}
+          {push ? (
+            <AccountRow label={NOTIFICATION_PUSH_LABEL} labelId="settings-device-push-label">
+              <HostPushToggle labelId="settings-device-push-label" vapidPublicKey={config.hostPushVapidPublicKey} />
+            </AccountRow>
+          ) : null}
+          {/* The one way to the host's notice types: they are the host's, shared by its members, and live in 設定. */}
+          {provider ? <HostRow href={hostSettingsSectionPath(provider.id, "notifications")} title={NOTIFICATION_TYPES_LABEL} meta="予約・メッセージ・レビューのどれを知らせるかは、ホストの設定で選びます。" /> : null}
+        </AccountSection>
+      ) : null}
 
-        {config.hostPwaEnabled ? (
-          <FieldSection plain id="account-device" title="この端末">
-            <div id="settings-device">
-              <FieldRow label="ホーム画面に追加" labelId="settings-device-app-label">
-                <HostAppInstall labelId="settings-device-app-label" />
-              </FieldRow>
-            </div>
-          </FieldSection>
-        ) : null}
-
-      </div>
+      {config.hostPwaEnabled ? (
+        <AccountSection id="account-device" title="この端末">
+          <div id="settings-device">
+            <AccountRow label="ホーム画面に追加" labelId="settings-device-app-label">
+              <HostAppInstall labelId="settings-device-app-label" />
+            </AccountRow>
+          </div>
+        </AccountSection>
+      ) : null}
     </HostPageBody>
   );
 }

@@ -1,9 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
 import type { HostSellerDisclosure, SellerKind } from "@niho-experience/experience-store";
 import { PROVIDER_REQUIRED_MESSAGE, hostApiPath, isProviderRequired } from "@/lib/host/api-path";
+import { hostActionClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
+import { HostLeaveDialog, useHostLeaveGuard } from "./HostLeaveGuard";
+import { sellerLeaveMode } from "./HostSellerDisclosureLeave";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { HostSellerDisclosurePreview } from "./HostSellerDisclosurePreview";
 import {
@@ -43,8 +46,9 @@ const AUTH_REQUIRED = "権限を確認できません。もう一度ログイン
 const CONFLICT = "別の変更が反映されたため、最新の内容を表示しました。";
 const UNKNOWN = "通信が切れて、保存できたか確認できませんでした。同じ内容でもう一度送ってください。";
 const SAVED = "保存しました。体験ページに反映されました";
-const BUTTON = "inline-flex min-h-12 items-center justify-center rounded-xl bg-ink px-6 text-action text-white hover:bg-black disabled:opacity-50";
-const ROW_ACTION = "min-h-11 shrink-0 whitespace-nowrap text-action underline underline-offset-4 disabled:text-muted disabled:no-underline";
+/** The one leaf button of the screen is the 保存 of the open row (or of the first-time form); the row actions are underlined words. */
+const BUTTON = hostActionClass("primary", { extra: "disabled:opacity-50" });
+const ROW_ACTION = hostActionClass("link", { small: true, extra: "shrink-0 whitespace-nowrap disabled:text-muted disabled:no-underline" });
 
 function draftFor({ seller }: Load): Draft {
   const { disclosure, sellerDisplayName } = seller;
@@ -117,7 +121,7 @@ function SellerNameLock({ registered }: { registered: boolean }) {
 }
 
 /** Every read and save is scoped to the host the owner selected (#709). */
-export function HostSellerDisclosureForm({ providerId = null }: { providerId?: string | null }) {
+export function HostSellerDisclosureForm({ providerId = null, intro }: { providerId?: string | null; /** The one sentence that says the entry is published as written; kept beside 「ページを見る」. */ intro?: ReactNode }) {
   const api = hostApiPath("/host/api/seller", providerId);
   const [loaded, setLoaded] = useState<Load | null>(null);
   const [draft, setDraft] = useState<Draft>(EMPTY);
@@ -220,7 +224,15 @@ export function HostSellerDisclosureForm({ providerId = null }: { providerId?: s
     }
   };
 
-  if (!loaded) return <p role="status" className="mt-6 text-meta text-muted"><HostErrorMessage text={message} /></p>;
+  // Typed and not yet saved, a save in flight, or a save whose result is unknown: leaving asks first (#789, #844).
+  const dirty = loaded !== null && (Object.keys(draft) as Row[]).some((key) => draft[key] !== draftFor(loaded)[key]);
+  const leaveMode = sellerLeaveMode({ busy, pending: pending !== null, dirty });
+  const leaveGuard = useHostLeaveGuard(leaveMode);
+  const leaveDialog = leaveGuard.asking && leaveMode
+    ? <HostLeaveDialog mode={leaveMode} requestKey={leaveGuard.requestKey} onStay={leaveGuard.stay} onLeave={leaveGuard.leave} onDiscard={leaveMode === "unknown" ? () => remember(null) : undefined} />
+    : null;
+
+  if (!loaded) return <div className="mt-6">{intro}<p role="status" className="mt-4 text-meta text-muted"><HostErrorMessage text={message} /></p></div>;
 
   const first = loaded.seller.disclosure?.method !== "NATIVE";
   const registeredName = loaded.seller.nameEditable === undefined;
@@ -276,7 +288,14 @@ export function HostSellerDisclosureForm({ providerId = null }: { providerId?: s
   </div>;
   const rows: Row[] = ["sellerKind", "sellerDisplayName", ...(saved.sellerKind === "BUSINESS" ? ["representativeName" as const] : []), ...CONTACT_FIELDS];
 
-  return <div className="relative mt-7 grid items-start gap-x-10 gap-y-4 lg:grid-cols-[minmax(0,1fr)_minmax(17rem,0.8fr)] xl:grid-cols-[minmax(0,1fr)_22.5rem] xl:gap-x-14">
+  return <div className="relative mt-2 grid gap-y-4">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1">
+      <div className="min-w-0 flex-1 basis-80">{intro}</div>
+      <HostSellerDisclosurePreview
+        seller={{ ...draft, representativeName: draft.sellerKind === "BUSINESS" ? draft.representativeName : null }}
+        publishedHref={loaded.publishedHref}
+      />
+    </div>
     <form noValidate onSubmit={save} className="min-w-0">
       {first ? <div className="grid gap-3">
         <p className="text-label">販売者の種類</p>
@@ -295,7 +314,7 @@ export function HostSellerDisclosureForm({ providerId = null }: { providerId?: s
           const canEdit = row !== "sellerDisplayName" || nameEditable;
           const label = row === "sellerKind" ? "販売者の種類" : FIELDS[row].label;
           const value = row === "sellerKind" ? KINDS[saved.sellerKind] : saved[row];
-          return <section key={row} aria-label={label} className="py-4 sm:py-5">
+          return <section key={row} aria-label={label} className="py-6 sm:py-7">
             <div className="flex items-start justify-between gap-4">
               <div className="min-w-0">
                 <h2 className="text-label">{label}</h2>
@@ -320,11 +339,8 @@ export function HostSellerDisclosureForm({ providerId = null }: { providerId?: s
       </div>}
       {message ? <p role="status" className="mt-3 text-meta text-warn"><HostErrorMessage text={message} /></p> : null}
     </form>
-    <HostSellerDisclosurePreview
-      seller={{ ...draft, representativeName: draft.sellerKind === "BUSINESS" ? draft.representativeName : null }}
-      publishedHref={loaded.publishedHref}
-    />
     <p className="text-meta text-muted">公開中の体験がないときは、この表記もどこにも表示されません。</p>
+    {leaveDialog}
     <div role="status" className={savedNotice ? "fixed inset-x-4 bottom-24 z-20 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-xl bg-ink px-4 py-3 text-meta text-white shadow-lg md:bottom-8" : "sr-only"}>
       {savedNotice ? <><HostIcon name="check" className="size-4" />{SAVED}</> : null}
     </div>
