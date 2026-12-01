@@ -286,13 +286,53 @@ describe("the approval sets the payment window to a day from the approval (#888)
       await assert.rejects(change(mineId, "UPDATE bookings SET hold_expires_at=hold_expires_at+interval '1 hour', seats=seats+1 WHERE id=$1::bigint", mineId), /immutable/);
       // Another row's snapshots stay as they were whatever the setting names.
       await assert.rejects(change(mineId, "UPDATE bookings SET pricing_snapshot=pricing_snapshot || '{}'::jsonb || jsonb_build_object('x',1) WHERE id=$1::bigint", mineId), /immutable/);
+      // Never past a day from now, and never past the start of the occurrence held (the setting names the row and the hold is live).
+      await t.age(mine.publicBookingId, { holdInMs: HOUR_MS, startInMs: 72 * HOUR_MS });
+      await assert.rejects(change(mineId, "UPDATE bookings SET hold_expires_at=clock_timestamp()+interval '25 hours' WHERE id=$1::bigint", mineId), /immutable/);
+      await assert.rejects(change(mineId, "UPDATE bookings SET hold_expires_at=clock_timestamp()+interval '24 hours 5 minutes' WHERE id=$1::bigint", mineId), /immutable/);
+      await change(mineId, "UPDATE bookings SET hold_expires_at=clock_timestamp()+interval '23 hours 59 minutes' WHERE id=$1::bigint", mineId);
+      await t.age(mine.publicBookingId, { holdInMs: HOUR_MS, startInMs: 5 * HOUR_MS });
+      await assert.rejects(change(mineId, "UPDATE bookings SET hold_expires_at=clock_timestamp()+interval '6 hours' WHERE id=$1::bigint", mineId), /immutable/);
+      await change(mineId, "UPDATE bookings SET hold_expires_at=clock_timestamp()+interval '4 hours' WHERE id=$1::bigint", mineId);
       // A hold that has already lapsed is never brought back (its seats may be someone else's now).
       await t.age(other.publicBookingId, { holdInMs: -60_000 });
       await assert.rejects(change(otherId, later, otherId), /immutable/);
-      // The one allowed change.
+      // The one allowed change (a live hold, later, within a day and before the start).
+      await t.age(mine.publicBookingId, { holdInMs: HOUR_MS, startInMs: 72 * HOUR_MS });
+      const before = new Date((await t.state(mine.publicBookingId)).hold_expires_at).getTime();
       await change(mineId, later, mineId);
-      const lengthened = new Date((await t.state(mine.publicBookingId)).hold_expires_at).getTime();
-      assert.ok(lengthened > Date.parse(mine.holdExpiresAt));
+      assert.equal(new Date((await t.state(mine.publicBookingId)).hold_expires_at).getTime() - before, HOUR_MS);
+      // Every other writer, which never sets the setting, is as it was: a booking's status and clock still change, and its hold does not.
+      await change(null, "UPDATE bookings SET updated_at=clock_timestamp() WHERE id=$1::bigint", mineId);
+      await assert.rejects(change(null, later, mineId), /immutable/);
+      await change(null, "UPDATE bookings SET status='EXPIRED', updated_at=clock_timestamp() WHERE id=$1::bigint", mineId);
+      assert.equal((await t.state(mine.publicBookingId)).status, "EXPIRED");
+    } finally { await t.db.dispose(); }
+  });
+
+  it("reads a lengthened hold like any other: the unchanged writers see a later end, and it lapses at the new end as a hold does", async () => {
+    const t = await setup("approval_window_old_readers");
+    try {
+      const requested = await t.guests.startGuestBooking(t.request("readers@example.test", 2));
+      await t.age(requested.publicBookingId, { holdInMs: HOUR_MS });
+      const approved = await t.approvals.approve(ADMIN, requested.publicBookingId);
+      assert.equal(approved.holdExtended, true);
+      // What the version before this one runs on the row (none of it has changed): the pending list, a repeated approval, a decline, the Session.
+      const listed = (await t.approvals.listPending(ADMIN)).requests.find((item) => item.publicBookingId === requested.publicBookingId);
+      assert.equal(listed?.status, "APPROVED");
+      assert.equal(listed?.holdExpiresAtUtc, approved.booking.holdExpiresAtUtc);
+      assert.equal(listed?.holdActive, true);
+      await assert.rejects(t.approvals.decline(ADMIN, requested.publicBookingId), StoreConflictError);
+      await t.guests.attachCheckoutSession(requested.publicBookingId, "cs_test_old_readers");
+      // The new end comes (the time is brought forward, as the other tests do): the hold lapses, is swept, and the guest is told.
+      await t.age(requested.publicBookingId, { holdInMs: 1_000 });
+      await sleep(1_300);
+      const swept = await withTransaction(t.pool, async (client) => { await lockProviderInventory(client, t.providerId); return expireLapsedHolds(client, t.providerId, 100); });
+      assert.equal(swept, 1);
+      assert.equal((await t.state(requested.publicBookingId)).status, "EXPIRED");
+      const claimed = await t.outbox.claimManagedGuestMails({ limit: 25, leaseSeconds: 60 });
+      const expiry = claimed.mails.find((mail) => mail.email?.kind === "REQUEST_EXPIRED" && mail.email.publicBookingId === requested.publicBookingId);
+      assert.ok(expiry, "the request-expired mail is due at the new end");
     } finally { await t.db.dispose(); }
   });
 

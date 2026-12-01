@@ -1,5 +1,6 @@
 import type { BookingConfirmationEmail, BookingLinkEmail, BookingMeetingGuideEmail, BookingNoticeEmail, ClaimedBookingMessage, ClaimedSupportBookingMessage, ManagedGuestMailEmail, ManagedOperationsMailEmail, ReviewInvitationEmail } from "@niho-experience/experience-store";
 import { bookingConfirmationEmailJa, bookingLinkEmailJa, bookingMeetingGuideEmailJa, bookingMessageEmailJa, bookingNoticeEmailJa, questionReplyEmailJa, reviewInvitationEmailJa, supportBookingMessageEmailJa } from "./templates-ja";
+import { APPROVAL_PAYMENT_WINDOW_SECONDS, approvalPaymentWindowHours } from "@niho-experience/experience-domain";
 import { DATE_LONG, DATE_SHORT, REFUND_TIMING, calendarDate, cancellationTermsWords, cancelledBy, money, party, zoneName, zonedMoment } from "@/lib/booking-words";
 
 /**
@@ -417,11 +418,11 @@ function instantInLocale(value: string, locale: "en" | "ja"): string {
   }).format(new Date(value)) + (locale === "ja" ? "（日本時間）" : " (Japan time)");
 }
 
-/** Whether the payment window is shorter than the day an approval gives (#888): the Checkout ends before 23 hours after the approval. */
+/** Whether the payment window is shorter than the day an approval gives (#888): the Checkout ends more than an hour before the window's end. */
 function paymentWindowShort(email: { readonly approvedAtUtc?: string }, checkoutExpiresAtUtc: string): boolean {
   if (email.approvedAtUtc === undefined) return false;
   const window = Date.parse(checkoutExpiresAtUtc) - Date.parse(email.approvedAtUtc);
-  return Number.isFinite(window) && window < 23 * 3_600_000;
+  return Number.isFinite(window) && window < (APPROVAL_PAYMENT_WINDOW_SECONDS - 3_600) * 1_000;
 }
 
 /** MANAGED_20 request lifecycle mail. Checkout URLs exist only in this in-memory render call. */
@@ -445,8 +446,8 @@ export function managedGuestBookingEmail(
       facts,
       // 返事の期限と支払いの期限を言葉の上で分ける (#888): this is the time to be answered by; the time to pay comes with the approval.
       { kind: "p", text: ja
-        ? `お席は、${instantInLocale(email.holdExpiresAtUtc, language)}まで、このリクエストのために確保しています。それまでに承認されなければ、リクエストは終了し、お支払いは発生しません。承認されたときは、お支払いのリンクをお送りします。お支払いの期限は、承認から24時間です。`
-        : `Your places are held for this request until ${instantInLocale(email.holdExpiresAtUtc, language)}. If it isn't approved by then, it ends and you aren't charged. If it's approved, we'll email you a payment link, and you'll have 24 hours from the approval to pay.` },
+        ? `お席は、${instantInLocale(email.holdExpiresAtUtc, language)}まで、このリクエストのために確保しています。それまでに承認されなければ、リクエストは終了し、お支払いは発生しません。承認されたときは、お支払いのリンクをお送りします。お支払いの期限は、承認から${approvalPaymentWindowHours()}時間です（体験の開始が近いときは、その分短くなります）。`
+        : `Your places are held for this request until ${instantInLocale(email.holdExpiresAtUtc, language)}. If it isn't approved by then, it ends and you aren't charged. If it's approved, we'll email you a payment link, and you'll have ${approvalPaymentWindowHours()} hours from the approval to pay (less if the experience starts soon).` },
     ], language);
   }
   if (email.kind === "PAYMENT_READY") {
@@ -456,10 +457,11 @@ export function managedGuestBookingEmail(
       { kind: "p", text: ja ? "予約リクエストが承認されました。下のStripe決済ページから期限までにお支払いください。お支払い完了後に予約が確定します。" : "Your booking request is approved. Please pay on Stripe before the deadline below. Your booking is confirmed after payment succeeds." },
       facts,
       { kind: "p", text: ja ? `支払期限：${instantInLocale(options.checkoutExpiresAtUtc, language)}` : `Payment deadline: ${instantInLocale(options.checkoutExpiresAtUtc, language)}` },
-      // The deadline is a day from the approval (#888); when it is shorter (the experience starts soon) the mail says so and gives the time above.
-      { kind: "p", text: paymentWindowShort(email, options.checkoutExpiresAtUtc)
-        ? (ja ? "体験の開始が近いため、お支払いの期限は承認から24時間より短くなっています。上の時刻までにお支払いください。" : "The experience starts soon, so you have less than 24 hours from the approval to pay. Please pay by the time above.")
-        : (ja ? "お支払いの期限は、承認から24時間です。" : "You have 24 hours from the approval to pay.") },
+      // The deadline above is the real one (Checkout's own end), a day from the approval (#888); when it is shorter than that (the experience
+      // starts soon) the mail says so. It never states a length of its own: the time above is the only value.
+      ...(paymentWindowShort(email, options.checkoutExpiresAtUtc)
+        ? [{ kind: "p", text: ja ? "体験の開始が近いため、お支払いの期限は通常より短くなっています。上の時刻までにお支払いください。" : "The experience starts soon, so this deadline is earlier than usual. Please pay by the time above." } as const]
+        : []),
       { kind: "link", lead: ja ? "安全なStripe決済ページ：" : "Secure Stripe payment page:", label: ja ? "支払いへ進む" : "Pay now", href: options.checkoutUrl },
       { kind: "p", text: ja ? "このリンクを転送しないでください。ご不明点はこのメールへ返信してください。" : "Please do not forward this link. Reply to this email if you need help." },
     ], language);

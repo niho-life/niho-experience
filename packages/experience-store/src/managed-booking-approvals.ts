@@ -1,3 +1,4 @@
+import { APPROVAL_PAYMENT_WINDOW_SECONDS } from "@niho-experience/experience-domain";
 import type { Pool, PoolClient } from "pg";
 import { StoreConflictError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { lockProviderInventory } from "./inventory.ts";
@@ -9,12 +10,7 @@ import { withTransaction } from "./transaction.ts";
 import type { BookingRecord, PublicationAdminDraftActor } from "./types.ts";
 import { assertStoreIdentifier } from "./validation.ts";
 
-/**
- * How long the guest has to pay once an approval request is approved (#888, Epic #883 decision B): a day from the approval, not what is
- * left of the day since the request. The reply deadline (the request's own 24 hours, `GUEST_BOOKING_LIMITS.approvalHoldSeconds`) is
- * unchanged: an approval is still possible only while that hold is live.
- */
-export const APPROVAL_PAYMENT_WINDOW_SECONDS = 24 * 60 * 60;
+export { APPROVAL_PAYMENT_WINDOW_SECONDS };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export type ManagedBookingApprovalPlan = "MANAGED_20" | "NIHO_SUPPORT_15";
