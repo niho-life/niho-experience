@@ -206,14 +206,25 @@ export function hostPayoutSettingsPath(providerId: string | null): string {
   return `${withProvider(HOST_SETTINGS_PATH, providerId)}#${HOST_SETTINGS_PAYOUT_ANCHOR}`;
 }
 
+/**
+ * 体験の編集の「販売プラン」（`/host/experiences/{id}?edit=sales`）：売り方を選ぶ・切り替えるために、もう一度ログインしたあとに戻る所 (#891)。
+ * 同意はログインの前には記録されていないので、戻ってきたその画面で、もう一度押してもらう。
+ */
+export function hostExperienceSalesEditPath(providerId: string | null, productId: string): string {
+  return withQuery(`${HOST_EXPERIENCES_PATH}/${encodeURIComponent(productId)}`, { providerId, edit: "sales" });
+}
+
 const RETURN_PROVIDER_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+/** 体験の id の形（売り方を選ぶ API の `productId` と同じ）。`/`・`%`・`\`・空白を含まない。 */
+const RETURN_PRODUCT_ID = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,255}$/;
 const WRITE_ARTICLE_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const WRITE_EXPERIENCE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 /**
  * A page an emailed or NIHO sign-in may return to: one of the fixed /write
  * routes (with only a validated experience slug), 設定 › 受取口座 or 設定 ›
- * ログイン情報 with at most their providerId, or a product operator invitation. Anything else is null, so
+ * ログイン情報 with at most their providerId, an experience's 販売プラン editor
+ * (`/host/experiences/{id}?edit=sales`, #891), or a product operator invitation. Anything else is null, so
  * the value can never send a host off this site or to an arbitrary local path.
  */
 export function hostReturnPathOrNull(value: unknown): string | null {
@@ -251,6 +262,19 @@ export function hostReturnPathOrNull(value: unknown): string | null {
     const providerId = url.searchParams.get("providerId");
     if (providerId !== null && !RETURN_PROVIDER_ID.test(providerId)) return null;
     return hostAccountSettingsPath(providerId);
+  }
+  // 体験の編集の「販売プラン」（#891）：形を厳しく決める。パスは `/host/experiences/{id}` だけ、問い合わせは `edit=sales` と任意の `providerId` だけ。
+  const experienceMatch = /^\/host\/experiences\/([^/]+)$/.exec(url.pathname);
+  if (experienceMatch) {
+    let productId: string;
+    try { productId = decodeURIComponent(experienceMatch[1]!); }
+    catch { return null; }
+    if (!RETURN_PRODUCT_ID.test(productId) || url.hash !== "" || url.searchParams.get("edit") !== "sales") return null;
+    const keys = [...url.searchParams.keys()];
+    if (keys.length > 2 || keys.some((key) => key !== "edit" && key !== "providerId") || new Set(keys).size !== keys.length) return null;
+    const providerId = url.searchParams.get("providerId");
+    if (providerId !== null && !RETURN_PROVIDER_ID.test(providerId)) return null;
+    return hostExperienceSalesEditPath(providerId, productId);
   }
   if (url.pathname !== HOST_SETTINGS_PATH || url.hash !== `#${HOST_SETTINGS_PAYOUT_ANCHOR}`) return null;
   const keys = [...url.searchParams.keys()];
