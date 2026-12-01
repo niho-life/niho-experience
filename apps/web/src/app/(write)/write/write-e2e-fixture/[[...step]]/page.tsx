@@ -5,6 +5,8 @@ import { WriteList } from "@/components/write/WriteList";
 import { WriteNewArticle } from "@/components/write/WriteNewArticle";
 import { config } from "@/lib/config";
 import type { WriteGuide } from "@/lib/write/client-types";
+import { openWriteBody, photoAltFor } from "@/lib/write/document";
+import { BODY_ONE_TABLE, BODY_ONE_TABLE_ONE_NOTE, BODY_ONE_TABLE_TWO_NOTES, BODY_UNREADABLE, BODY_WITH_LEGACY_PHOTO, SYNTHETIC_PHOTO_ID } from "@/lib/write/fixtures/write-bodies";
 
 export const dynamic = "force-dynamic";
 
@@ -78,6 +80,21 @@ export default async function WriteE2EFixture({ params }: { readonly params: Pro
     const chrome = writer ? WRITER_CHROME : { ...CHROME, providers: multiple ? [...CHROME.providers, SECOND_HOST] : CHROME.providers };
     const articles = step[0] === "list-empty" ? [] : step[0] === "list-states" ? [...FULL_ARTICLES, SECOND_HOST_GUIDE] : writer ? [WRITER_GUIDE] : LIST_ARTICLES;
     return <WriteList chrome={chrome} articles={articles} categories={CATEGORIES} experience="tea-walk" newPath="/write/write-e2e-fixture/new" />;
+  }
+  // 本文の合成の原稿（#923）: 表・囲み・確認の印、開けない本文、旧形式の写真。実際の記事の原稿は使わない。
+  const bodies: Record<string, string> = { "edit-table": BODY_ONE_TABLE, "edit-table-notes": BODY_ONE_TABLE_TWO_NOTES, "edit-table-note": BODY_ONE_TABLE_ONE_NOTE, "edit-unreadable": BODY_UNREADABLE, "edit-legacy-photo": BODY_WITH_LEGACY_PHOTO };
+  const syntheticBody = bodies[step[0] ?? ""];
+  if (syntheticBody !== undefined && step[1] === ARTICLE_ID) {
+    const body = openWriteBody(syntheticBody, { photoAlt: photoAltFor("鎌倉の朝を歩く", "ja") });
+    return <WriteEditor
+      guide={{ ...GUIDE, title: "鎌倉の朝を歩く", description: "朝の鎌倉を、順番に歩く案内。", content: { markdown: syntheticBody, language: "ja", author: GUIDE.content.author! } }}
+      categories={CATEGORIES}
+      products={[{ id: "product-e2e", providerId: "provider-e2e", slug: "tea-walk", title: "Tea walk" }]}
+      assets={[{ id: SYNTHETIC_PHOTO_ID, width: 800, height: 600, publicCredit: "NIHO", webConfirmed: true }]}
+      initialDocument={body.document}
+      bodyProblem={body.problem}
+      chrome={CHROME}
+    />;
   }
   if (!["edit", "edit-photo", "edit-ops", "edit-aux", "edit-multi-provider", "edit-revoked-link", "edit-writer", "edit-published", "edit-blank", "edit-blank-ja"].includes(step[0] ?? "") || step[1] !== ARTICLE_ID) return <main id="main" className="write-state"><h1>Writer browser fixture</h1><Link href="/write/write-e2e-fixture/new">NIHOでログインして記事を書く</Link></main>;
   const withCover = step[0] === "edit-photo";

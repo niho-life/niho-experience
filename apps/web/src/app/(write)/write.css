@@ -99,7 +99,8 @@
 .write-title-input:focus { outline: 0; }
 .write-title-input:focus-visible { border-radius: .2rem; outline: 3px solid var(--color-moss); outline-offset: .35rem; }
 .write-body-field { position: relative; margin-top: 1.75rem; }
-.write-toolbar { position: sticky; z-index: 10; top: calc(var(--host-top, 0px) + var(--write-bar)); display: flex; flex-wrap: wrap; gap: .25rem; border-block: 1px solid var(--color-line); background: rgb(255 255 255 / .96); padding: .4rem clamp(1rem, 4vw, 3rem); }
+.write-toolbars { position: sticky; z-index: 10; top: calc(var(--host-top, 0px) + var(--write-bar)); }
+.write-toolbar { display: flex; flex-wrap: wrap; gap: .25rem; border-block: 1px solid var(--color-line); background: rgb(255 255 255 / .96); padding: .4rem clamp(1rem, 4vw, 3rem); }
 .write-tool { min-width: 2.75rem; min-height: 2.75rem; border-radius: .55rem; padding: .35rem .6rem; white-space: nowrap; color: var(--color-muted); @apply text-action-sm; }
 .write-tool:hover,
 .write-tool[aria-pressed="true"] { background: var(--color-leaf-pale); color: var(--color-moss); }
@@ -118,6 +119,22 @@
 .write-prosemirror > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before { float: left; height: 0; color: var(--color-muted); content: "英語で本文を書く"; pointer-events: none; }
 /* 本文欄自身の言語で切り替える。`<html lang="ja">` が祖先にあるので、`.write-body-field` 直下の `lang` だけを見る。 */
 .write-body-field > [lang="ja"] .write-prosemirror > p:only-child:has(> br.ProseMirror-trailingBreak:only-child)::before { content: "日本語で本文を書く"; }
+/* 表・囲み・確認の印（#923）。公開ページ（GuideBody）と同じ組み方で、書きながら仕上がりが分かる。幅の狭い画面では、表だけが横に動く。 */
+.write-prosemirror .tableWrapper { overflow-x: auto; margin-block: 1.5rem; }
+.write-prosemirror table { width: 100%; border-collapse: collapse; text-align: left; @apply text-meta; }
+.write-prosemirror th,
+.write-prosemirror td { position: relative; border-bottom: 1px solid var(--color-line); padding: .6rem .875rem; vertical-align: top; }
+.write-prosemirror th { background: var(--color-sand); color: var(--color-ink); @apply text-body; }
+.write-prosemirror td { color: var(--color-muted); }
+.write-prosemirror td:first-child { color: var(--color-ink); }
+.write-prosemirror th p,
+.write-prosemirror td p { margin: 0; }
+.write-prosemirror .selectedCell { background: var(--color-leaf-pale); }
+.write-note { margin-block: 1.5rem; border-radius: var(--radius-card); background: var(--color-sand); padding: 1rem 1.25rem; color: var(--color-muted); @apply text-meta; }
+.write-note > * + * { margin-top: .75em; }
+.write-confirm { border-radius: .35rem; background: var(--color-warn-pale); padding: .05rem .4rem; color: var(--color-warn); white-space: normal; cursor: pointer; @apply text-meta; }
+.write-confirm.ProseMirror-selectednode { outline: 3px solid var(--color-moss); }
+.write-table-tools { border-top: 0; }
 .write-figure { margin-block: 2rem; }
 .write-figure img { width: 100%; border-radius: 1rem; }
 .write-figure figcaption { margin-top: .4rem; color: var(--color-muted); font-family: var(--font-sans); @apply text-meta; }

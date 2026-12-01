@@ -34,14 +34,16 @@ const textOf = (blocks: ReturnType<typeof parseGuideMarkdownForReading>["blocks"
 
 describe("ストアが受け付けるが web の厳密な解析が断る本文を、例外にせず読める形で出す（#922 の 8）", () => {
   it.each(Object.entries(CANDIDATES))("%s", async (_name, { markdown, readable }) => {
-    // 再現：ストアは受け付け、厳密な解析は GuideMarkdownError で断る。編集画面の読み込みは「未対応」ではなく別の例外を投げていた。
+    // 再現：ストアは受け付け、厳密な解析は GuideMarkdownError で断る。
     expect(await storeAccepts(markdown)).toBe(true);
     expect(webAccepts(markdown)).toBe(false);
     expect(() => parseGuideMarkdown(markdown)).toThrow(GuideMarkdownError);
+    // 編集画面の読み込みは、生の解析の例外ではなく「開けない本文」として、読めない行と抜粋つきで断る（#923）。画面は例外にしない。
     let thrown: unknown;
     try { markdownToWriteDocument(markdown); } catch (error) { thrown = error; }
-    expect(thrown).toBeInstanceOf(GuideMarkdownError);
-    expect(thrown).not.toBeInstanceOf(UnsupportedWriteContentError);
+    expect(thrown).toBeInstanceOf(UnsupportedWriteContentError);
+    expect(thrown).not.toBeInstanceOf(GuideMarkdownError);
+    expect((thrown as UnsupportedWriteContentError).line).toBeGreaterThan(0);
 
     // 直し：読む側は例外にならず、本文が読める。
     const reading = parseGuideMarkdownForReading(markdown);

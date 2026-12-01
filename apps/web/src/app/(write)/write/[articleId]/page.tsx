@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { WriteEditor } from "@/components/write/WriteEditor";
-import { markdownToWriteDocument, UnsupportedWriteContentError } from "@/lib/write/document";
+import { openWriteBody, photoAltFor } from "@/lib/write/document";
 import { writerProducts } from "@/lib/write/article-products";
 import { loadWritePageAccess } from "@/lib/write/page-access";
 import { privateGuideArticle, validArticleId, writeApiError } from "@/lib/write/server";
@@ -45,15 +45,14 @@ export default async function WriteArticlePage({ params }: { readonly params: Pr
   const loaded = await readArticle(access, articleId);
   if (!loaded.ok && loaded.status === 404) notFound();
   if (!loaded.ok) return <main id="main" className="mx-auto max-w-3xl px-4 py-12"><h1 className="text-title">記事を編集</h1><p className="mt-4">記事を読み込めません。</p></main>;
-  let initialDocument = null;
-  try { initialDocument = markdownToWriteDocument(loaded.article.content.markdown); }
-  catch (error) { if (!(error instanceof UnsupportedWriteContentError)) throw error; }
+  const body = openWriteBody(loaded.article.content.markdown, { photoAlt: photoAltFor(loaded.article.title, loaded.article.content.language ?? "en") });
   return <WriteEditor
     guide={privateGuideArticle(loaded.article)}
     categories={loaded.categories}
     assets={loaded.assets}
     products={loaded.products.filter((product) => product.status === "PUBLISHED").map((product) => ({ id: product.id, providerId: product.providerId, slug: product.slug, title: product.publicTitle }))}
-    initialDocument={initialDocument}
+    initialDocument={body.document}
+    bodyProblem={body.problem}
     chrome={writeChrome(access.context)}
     categoriesAvailable={loaded.categoriesAvailable}
     assetsAvailable={loaded.assetsAvailable}
