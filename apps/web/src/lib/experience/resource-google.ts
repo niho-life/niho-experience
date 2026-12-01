@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from "pg";
 import { listGoogleCalendars, queryGoogleBusyByCalendar, refreshGoogleToken, watchGoogleCalendar } from "@niho-experience/google-calendar";
 import { enqueueCalendarRecalculation, ResourceGoogleRepository, StoreConflictError, type HostActor, type WorkerIdentity } from "@niho-experience/experience-store";
 import { GOOGLE_BUSY_NOTICE_AFTER_MINUTES, googleBusyFailureReason, googleBusyRetryMinutes, noticeGoogleBusyFailure, type GoogleBusyFailureReason } from "./google-busy-failure";
+import { googleBusyWindow } from "./google-busy-window";
 import { openGoogleRefreshToken, sealGoogleRefreshToken } from "./google-token-crypto";
 import { googleRuntimeConfig } from "./google-connection";
 
@@ -332,8 +333,7 @@ async function syncOneDueResource(pool: Pool, claimant: ResourceGoogleClaimant):
   if (!claim) return { processed: false, applied: false };
   const runtime = googleRuntimeConfig();
   const now = Date.now();
-  const fromUtc = new Date(now - 86_400_000).toISOString();
-  const toUtc = new Date(now + 90 * 86_400_000).toISOString();
+  const { fromUtc, toUtc } = googleBusyWindow(now);
   if (!runtime) {
     await finishClaim(pool, claimant, claim, { outcome: "FAILED", reason: "UNAVAILABLE", fromUtc, toUtc });
     return { processed: true, applied: false };

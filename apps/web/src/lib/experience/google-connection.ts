@@ -12,6 +12,7 @@ import {
 } from "@niho-experience/experience-store";
 import { siteOrigin } from "@/lib/host/server";
 import { GOOGLE_BUSY_NOTICE_AFTER_MINUTES, googleBusyFailureReason, googleBusyRetryMinutes, noticeGoogleBusyFailure } from "./google-busy-failure";
+import { googleBusyWindow } from "./google-busy-window";
 import { googleTokenKey, openGoogleRefreshToken, sealGoogleRefreshToken } from "./google-token-crypto";
 
 /** The busy jobs read each input every 15 minutes; a read is trusted for 25, so one late run does not close bookings. */
@@ -121,9 +122,9 @@ async function loadConnection(pool: Pool, providerId: string): Promise<StoredGoo
 }
 
 /**
- * Refreshes the cached 90-day busy window of the provider-wide input. Every failed attempt closes new bookings until a
- * read succeeds; the run of failures is told to the OWNER once (google-busy-failure.ts). The host's calendar screen and
- * the Google busy job (#238) both call this.
+ * Refreshes the provider-wide input from roughly three months ago through one year ahead. Every failed attempt closes
+ * new bookings until a read succeeds; the run of failures is told to the OWNER once (google-busy-failure.ts). The host's
+ * calendar screen and the Google busy job (#238) both call this.
  */
 export async function syncGoogleBusy(pool: Pool, store: ExperienceStore, providerId: string): Promise<void> {
   const runtime = googleRuntimeConfig();
@@ -140,8 +141,7 @@ export async function syncGoogleBusy(pool: Pool, store: ExperienceStore, provide
           WHERE m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER')`,
       [providerId, connection.connection_generation, sealGoogleRefreshToken(runtime.key, providerId, token.refreshToken)]);
     }
-    const fromUtc = new Date(now.getTime() - 86_400_000).toISOString();
-    const toUtc = new Date(now.getTime() + 90 * 86_400_000).toISOString();
+    const { fromUtc, toUtc } = googleBusyWindow(now);
     const busyIntervals = await queryGoogleBusy(runtime.google, token.accessToken, [connection.busy_calendar_id], fromUtc, toUtc);
     const synced = await store.recordGoogleBusySync({ providerId }, {
       connectionGeneration: Number(connection.connection_generation),
