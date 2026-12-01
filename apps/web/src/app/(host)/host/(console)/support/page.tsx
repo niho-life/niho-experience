@@ -16,7 +16,8 @@ export default async function HostSupportPage({ searchParams }: { searchParams: 
     const provider = identity.status === "ok" ? identity.providers.find((item) => item.id === query.hostId) : undefined;
     // The terms and the fee are the OWNER's: another role is taken to 設定 (its list has no such entry) rather than to a screen it cannot use (#868).
     if (provider && provider.memberRole !== "OWNER") redirect(withProvider(HOST_SETTINGS_PATH, provider.id));
-    const settings = <HostExperienceSupportSettings key={query.hostId} providerId={query.hostId} displayName={provider?.displayName ?? query.hostId} framed={Boolean(provider)} />;
+    const targetList = isHostSupportSettingsEnabled() || isHostSupportSettingsPreview();
+    const settings = <HostExperienceSupportSettings key={query.hostId} providerId={query.hostId} displayName={provider?.displayName ?? query.hostId} framed={Boolean(provider)} targetList={targetList} />;
     // A host this person belongs to sits in the two-pane 設定; an unknown id keeps the screen alone (the list would have no host to name).
     return provider ? <HostSettingsFrame providerId={provider.id} providerName={provider.displayName} role={provider.memberRole} current="support">{settings}</HostSettingsFrame> : settings;
   }

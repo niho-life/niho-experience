@@ -57,8 +57,12 @@ export function loadError(status: number): string {
   return "設定を読み込めませんでした。通信が戻ってから、もう一度読み込んでください。";
 }
 
-/** `framed`: inside the two-pane 設定 (#844), whose frame draws the way back and the column; alone, the screen brings its own. */
-export function HostExperienceSupportSettings({ providerId, displayName, framed = false }: { providerId: string; displayName: string; framed?: boolean }) {
+/**
+ * `framed`: inside the two-pane 設定 (#844), whose frame draws the way back and the column; alone, the screen brings its own.
+ * `targetList`: the list of 支援設定's targets is open in this environment (staff, the preview), so it is one way back; where it is not (the host
+ * accounts' environments) that list only says 準備中, and the way back is 設定, keeping the host (#868).
+ */
+export function HostExperienceSupportSettings({ providerId, displayName, framed = false, targetList = false }: { providerId: string; displayName: string; framed?: boolean; targetList?: boolean }) {
   const [saved, setSaved] = useState<SavedSetting | null>(null);
   const [hasSaved, setHasSaved] = useState(false);
   const [choice, setChoice] = useState<boolean | null>(null);
@@ -164,7 +168,9 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
           </div>
         </> : null}
       </FieldSection>
-      {framed ? null : <p className="mt-4 text-body"><Link href={withProvider(HOST_SETTINGS_PATH, providerId)} className="underline">設定へ戻る</Link></p>}
+      {targetList
+        ? <p className="mt-4 text-body"><Link href="/host/support" className="underline">支援設定の対象一覧へ戻る</Link></p>
+        : framed ? null : <p className="mt-4 text-body"><Link href={withProvider(HOST_SETTINGS_PATH, providerId)} className="underline">設定へ戻る</Link></p>}
       {confirming ? <HostConfirmDialog focusRef={stay} stayRef={stay} title={`${displayName}のサポートを${fee ? "ON" : "OFF"}にしますか？`} description={`Experienceサポート規約 ${CONSENT_VERSION} に同意します。新規予約から合計${fee ? "15%" : "10%"}（決済費用込み）が適用されます。`} confirm={<button type="submit" disabled={saving} className={consoleButtonClass("primary")}>同意して保存</button>} onConfirm={() => void save()} onClose={() => setConfirming(false)}><div className="mt-4 space-y-2 rounded-xl bg-sand p-3 text-body text-muted"><p>ONではNIHO事務局と予約情報を共有し、予約前後の問い合わせ・確認・取消返金の連絡を支援します。</p><p>追加の人件費・通訳手配は含まず、個別の対応を保証しません。過去の予約には適用しません。</p><label className="text-label flex items-start gap-2 pt-1  text-ink"><input type="checkbox" required className="mt-1 size-4 shrink-0" />サポート範囲・合計手数料・決済費用・適用時期と規約版を確認し、同意します</label></div></HostConfirmDialog> : null}
       {leaveGuard.asking && leaveMode ? <HostLeaveDialog mode={leaveMode} requestKey={leaveGuard.requestKey} onStay={leaveGuard.stay} onLeave={leaveGuard.leave} /> : null}
     </HostPageBody>

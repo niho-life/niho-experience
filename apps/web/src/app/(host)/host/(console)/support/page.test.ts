@@ -36,7 +36,10 @@ describe("NIHOサポート's page (#868)", () => {
     const nodes = elements(tree);
     expect(nodes[0]!.type).toBe(HostSettingsFrame);
     expect(nodes[0]!.props.current).toBe("support");
-    expect(nodes.find((node) => node.type === HostExperienceSupportSettings)?.props).toMatchObject({ providerId: "provider-one", framed: true });
+    expect(nodes.find((node) => node.type === HostExperienceSupportSettings)?.props).toMatchObject({ providerId: "provider-one", framed: true, targetList: false });
+    // The target list is a way back only where it is open.
+    state.enabled = true;
+    expect(elements(await open({ hostKind: "EXPERIENCE_PROVIDER", hostId: "provider-one" })).find((node) => node.type === HostExperienceSupportSettings)?.props.targetList).toBe(true);
   });
 
   it("sends another role to 設定, keeping the host, instead of a screen it cannot use", async () => {
