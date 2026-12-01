@@ -255,8 +255,17 @@ describe("the detail page in Japanese: the differences that stay", () => {
     const publicMeeting = await render("ja", item({ publication: { meetingPointDisclosure: "PUBLIC", meetingPoint: { name: "Gate", exteriorPhotoIndex: 0 }, photos: [{ src: "/p/gate.jpg", alt: "The gate", altJa: "門の外観", publicCredit: null }] } }));
     expect(publicMeeting).toContain("Gate");
     expect(publicMeeting).toContain("門の外観");
-    expect(publicMeeting).toContain("建物の入り方は、予約の確定メールでお伝えします。");
+    // 確定メールに集合の情報は入らない。予約ページと、開始の24時間前のメールで伝える（docs/guest-booking.md）
+    expect(publicMeeting).toContain("建物の入り方は、予約ページと、開始の24時間前のメールでお伝えします。");
+    expect(publicMeeting).not.toContain("確定メール");
     expect(publicMeeting).not.toContain("Meet at the gate.");
+  });
+
+  it("a Japanese-original product keeps its station walk (the overview is already Japanese) (#886)", async () => {
+    const overview = "鎌倉駅から徒歩5分、赤い門の前です。";
+    const html = await render("ja", item({ publication: { japaneseOnly: true, meetingOverview: overview } }));
+    expect(html).toContain("鎌倉駅から徒歩5分");
+    expect(html).toContain(overview);
   });
 
   it("shows the Japanese meeting overview as soon as the Japanese manuscript has one (the editor's R3), and the station walk from it (#886)", async () => {

@@ -270,7 +270,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                 {stationAccess ? <p>{ja ? `${stationAccess.station}から徒歩${stationAccess.walkMinutes}分` : `${stationAccess.walkMinutes}-minute walk from ${stationAccess.station}`}</p> : null}
                 <p>{detailTokyoRailLine(locale)}</p>
                 {publication.meetingPointDisclosure === "PUBLIC"
-                  ? <p>{ja ? "建物の入り方は、予約の確定メールでお伝えします。" : "Details for entering the building will be in your booking confirmation email."}</p>
+                  ? <p>{ja ? "建物の入り方は、予約ページと、開始の24時間前のメールでお伝えします。" : "Details for entering the building will be on your booking page and in an email 24 hours before the start."}</p>
                   : <p>{ja ? "正確な集合場所は、予約が確定したあとにお伝えします。" : "The exact meeting point is shared after your booking is confirmed."}</p>}
               </div>
             </section> : null}
