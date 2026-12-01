@@ -80,7 +80,9 @@ export function checkoutProblem(failure: CheckoutFailure, context: FailureContex
     case "UNAVAILABLE":
       // 支払いに戻って返ったなら、席の確保が終わった（支払いは終わっていない）。そうでなくても、同じ key で押し直しても同じ答えなので、
       // 新しい手続きにする（#884）。受付を止めているとは言わない: 席の確保・決済の残り時間が足りないときも、この答えが返る。
-      if (resuming) return make(ja ? `席の確保が終わりました。${paid}もう一度、日にちを選んでください。` : `Your held seats have been released. ${paid} Please choose a date again.`, "reread-dates", true);
+      // 支払いに戻って返ったとき、「払っていない」とは言い切れない: 仮押さえの期限の直後で Stripe の webhook がまだ届いていないときも、
+      // 払ったあとにホストが取り消した（CANCELLED）ときも、サーバーはこの答えを返す。払っていれば、確認メールが届く。
+      if (resuming) return make(ja ? "席の確保が終わりました。お支払いが済んでいる場合は、確認メールをお送りします。まだの場合は、もう一度、日にちを選んでください。" : "Your held seats have been released. If you have already paid, we’ll email your confirmation. If not, please choose a date again.", "reread-dates", true);
       return make(ja ? `この手続きは、いまは受け付けられませんでした。${paid}日にちを読み直したので、もう一度お進みください。進めないときは、しばらくしてからお試しください。` : `We couldn’t take this booking just now. ${paid} We’ve checked the dates again, so please continue. If that doesn’t work, try again in a little while.`, "reread-dates", true);
     case "FULL": {
       const left = failure.seatsLeft ?? 0;

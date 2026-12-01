@@ -53,11 +53,20 @@ describe("失敗の文（#884）", () => {
     expect(checkoutProblem({ kind: "not_found" }, base("en")).text).toContain("has ended");
   });
 
-  it("支払いに戻って「受付できない」と返ったら、席の確保が終わった、と言う", () => {
-    const problem = checkoutProblem(rejected("UNAVAILABLE"), base("ja", { resuming: true }));
-    expect(problem.text).toContain("席の確保が終わりました");
-    expect(problem.next).toBe("reread-dates");
-    expect(problem.forgetSaved).toBe(true);
+  it("支払いに戻って「受付できない」と返ったら、席の確保が終わったと言うが、「お支払いは発生していません」とは言わず、払っていれば確認メールが届くと言う", () => {
+    // 仮押さえの期限の直後で webhook がまだ届いていないとき・払ったあとにホストが取り消したときも、サーバーは UNAVAILABLE を返す。
+    const ja = checkoutProblem(rejected("UNAVAILABLE"), base("ja", { resuming: true }));
+    expect(ja.text).toContain("席の確保が終わりました。");
+    expect(ja.text).toContain("お支払いが済んでいる場合は、確認メールをお送りします。");
+    expect(ja.text).not.toContain("お支払いは発生していません");
+    expect(ja.next).toBe("reread-dates");
+    expect(ja.forgetSaved).toBe(true);
+    const en = checkoutProblem(rejected("UNAVAILABLE"), base("en", { resuming: true }));
+    expect(en.text).toContain("If you have already paid, we’ll email your confirmation.");
+    expect(en.text).not.toMatch(/haven’t been charged/);
+    expect(en.text).not.toMatch(/[\u3040-\u30ff\u4e00-\u9fff]/);
+    // 再開でないときは、これまでどおり（何も作っていない新しい申込）。
+    expect(checkoutProblem(rejected("UNAVAILABLE"), base("ja")).text).toContain("お支払いは発生していません");
   });
 
   it("HOLD_LIMIT は、前の手続きの席が残っていることと、いつ空くかを言う", () => {
