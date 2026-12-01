@@ -6,6 +6,8 @@ import { StopBookingFirstNotice, type IndependentSalesProduct } from "./HostInde
 import { nihoSupportChoosable, type NihoSupportSalesProduct } from "./HostNihoSupportSalesSection";
 import { ACCEPTANCE_CHOICES, SALES_PLAN_LEAD, salesPlanCards, type SalesPlanKey } from "./sales-plan-compare";
 import { hostActionClass } from "./host-ui";
+import { SalesPlanTermList } from "./HostSalesPlanTerms";
+import { independentTermLines, nihoSupportTermLines } from "./sales-plan-terms";
 
 /*
  * 売り方を選ぶ（#891、基準モック guest-airy-v1 の「売り方を選ぶ」）。まだ売り方を選んでいない体験に、「NIHO に任せる（NIHOサポート 15%）」と
@@ -99,7 +101,7 @@ export function HostSalesPlanChooser({ product, busy, dirty, nihoAccepted, onNih
                 ))}
               </dl>
               {card.needs ? (
-                <div className="mt-4 space-y-2 rounded-2xl bg-amber-50 p-3 text-body text-amber-950">
+                <div className="mt-4 space-y-2 rounded-2xl bg-warn-pale p-3 text-body text-warn">
                   <p>{card.needs}</p>
                   <Link href={setupHref} className={hostActionClass("outline", { small: true })}>受取口座の画面へ</Link>
                 </div>
@@ -125,6 +127,11 @@ export function HostSalesPlanChooser({ product, busy, dirty, nihoAccepted, onNih
 
       {selected ? (
         <div className="space-y-4">
+          {/* 同意のすぐ上：選んだ売り方の条件。売り方を選んだあとの欄と同じ文（`sales-plan-terms.ts`）。 */}
+          <div className="space-y-2" data-sales-plan-terms-for={selected}>
+            <h3 className="text-label">{cards.find((card) => card.key === selected)?.plan}の内容</h3>
+            <SalesPlanTermList lines={selected === "niho-support" ? nihoSupportTermLines(niho?.sellerName ?? "") : independentTermLines(independent?.sellerName ?? "")} />
+          </div>
           <label className="flex items-start gap-2 text-label">
             <input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => (selected === "niho-support" ? onNihoAccept : onIndependentAccept)(event.target.checked)} className="mt-1" />
             <span>上の内容と<a className="underline" href={terms.href} target="_blank" rel="noreferrer">販売条件</a>（同意版 {terms.version}）を確認し、同意します。</span>

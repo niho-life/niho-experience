@@ -1064,7 +1064,8 @@ test("体験を作成 opens a dialog on the list and sends the name, price and a
   // 掲載言語の初めは、日本語と英語（決定 G、#891）。
   await expect(dialog.getByRole("checkbox", { name: "英語" })).toBeChecked();
   await expect(dialog.getByRole("checkbox", { name: "日本語" })).toBeChecked();
-  await expect(dialog.getByText("日本語で書けば、英語に翻訳できます。")).toBeVisible();
+  // 英訳が使えるかは環境で違う（本番は使えない設定。出し分けは #912）。ここでは「翻訳できます」とは言わない。
+  await expect(dialog.getByText("英語に翻訳できます")).toHaveCount(0);
   await dialog.getByRole("checkbox", { name: "英語" }).uncheck();
   await dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true }).fill("Cook and Share a Community Dinner with Kamakura Locals");
   await dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true }).fill("3500");
@@ -1357,12 +1358,18 @@ test("a product that has not chosen shows the two ways to sell side by side, to 
   await expect(sheet.getByRole("button", { name: "この売り方にする" })).toHaveCount(0);
   await own.getByRole("radio").check();
   await expect(sheet.getByRole("group", { name: "予約の受け方" })).toHaveCount(0);
+  // 同意のすぐ上に、選んだ売り方の条件（売り方を選んだあとの欄と同じ文）。
+  const ownTerms = sheet.locator('[data-sales-plan-terms-for="independent"]');
+  for (const line of ["販売者はあなた（鎌倉の家）です。", "代金は、あなたの Stripe アカウントで直接受け取ります。", "料率は10%です（決済手数料こみ。NIHO が補います）。", "返金・異議申立ての損失は、あなたの負担です。"]) await expect(ownTerms).toContainText(line);
+  await expect(sheet.locator('[data-sales-plan-terms-for="niho-support"]')).toHaveCount(0);
   const choose = sheet.getByRole("button", { name: "この売り方にする" });
   await expect(choose).toBeDisabled();
   await sheet.getByRole("checkbox", { name: /同意します/ }).check();
   await expect(choose).toBeEnabled();
   await niho.getByRole("radio").check();
   await expect(sheet.getByRole("group", { name: "予約の受け方" })).toBeVisible();
+  const nihoTerms = sheet.locator('[data-sales-plan-terms-for="niho-support"]');
+  for (const line of ["販売者はNIHO Travelです。旅行者との契約は NIHO と結ばれます。", "旅行者の決済は NIHO の Stripe で行います。", "体験の作成、日程・在庫、当日の実施はあなたが行います。開催の変更や中止は事務局にも連絡します。", "料率は15%です（決済手数料こみ）。報酬は、体験を開催した月の翌月15日に、ホストごとにまとめて支払います。"]) await expect(nihoTerms).toContainText(line);
   await own.getByRole("radio").check();
   await sheet.getByRole("checkbox", { name: /同意します/ }).check();
   await choose.click();

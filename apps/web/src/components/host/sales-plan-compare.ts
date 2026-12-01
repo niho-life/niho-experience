@@ -4,6 +4,10 @@
  * 料率・規約・同意の文面は変えない。ここは、選ぶ前に違いを見せるための要約だけ。純粋なデータなので、何を言うかを単体で確かめられる。
  */
 
+import { INDEPENDENT_DISCLOSURE_TEXT, INDEPENDENT_EXAMPLE_YEN, INDEPENDENT_RATE, NIHO_SUPPORT_EXAMPLE_YEN, NIHO_SUPPORT_PAYOUT_TIMING, NIHO_SUPPORT_RATE } from "./sales-plan-terms";
+
+export { INDEPENDENT_EXAMPLE_YEN, NIHO_SUPPORT_EXAMPLE_YEN };
+
 export type SalesPlanKey = "niho-support" | "independent";
 
 export interface SalesPlanCard {
@@ -18,12 +22,6 @@ export interface SalesPlanCard {
   readonly needs?: string;
 }
 
-/** 1万円の予約の手取り（決済手数料こみの料率から。返金なし）。 */
-export const EXAMPLE_AMOUNT_YEN = 10_000;
-const share = (basisPoints: number) => Math.floor(EXAMPLE_AMOUNT_YEN * (10_000 - basisPoints) / 10_000);
-export const NIHO_SUPPORT_EXAMPLE_YEN = share(1500);
-export const INDEPENDENT_EXAMPLE_YEN = share(1000);
-
 const yen = (value: number) => `${value.toLocaleString("ja-JP")}円`;
 
 export function salesPlanCards(input: {
@@ -36,21 +34,21 @@ export function salesPlanCards(input: {
 }): readonly SalesPlanCard[] {
   return [
     {
-      key: "niho-support", headline: "NIHO に任せる", plan: "NIHOサポート 15%",
+      key: "niho-support", headline: "NIHO に任せる", plan: `NIHOサポート ${NIHO_SUPPORT_RATE}`,
       facts: [
         ["連絡と返金", "NIHO の事務局"],
         ["契約の相手", input.nihoSellerName],
         ["要る物", "なし。受取口座は、あとで報酬を受け取るときに使います"],
-        ["お金が届く日", "開催した月の翌月15日（ホストごとにまとめて）"],
+        ["お金が届く日", `${NIHO_SUPPORT_PAYOUT_TIMING}（ホストごとにまとめて）`],
         ["1万円なら", `手取り ${yen(NIHO_SUPPORT_EXAMPLE_YEN)}（決済手数料こみ）`],
       ],
     },
     {
-      key: "independent", headline: "自分で売る", plan: "独立販売 10%",
+      key: "independent", headline: "自分で売る", plan: `独立販売 ${INDEPENDENT_RATE}`,
       facts: [
         ["連絡と返金", "あなた（返金や異議申立ての損失も、あなたの負担）"],
         ["契約の相手", input.hostSellerName ? `あなた（${input.hostSellerName}）` : "あなた"],
-        ["要る物", "自分の Stripe（10分ほど）と、販売者の名前・住所・電話の公開"],
+        ["要る物", `自分の Stripe（10分ほど）と、販売者の情報の公開：${INDEPENDENT_DISCLOSURE_TEXT}`],
         ["お金が届く日", "Stripe の設定のとおり"],
         ["1万円なら", `手取り ${yen(INDEPENDENT_EXAMPLE_YEN)}（決済手数料こみ）`],
       ],

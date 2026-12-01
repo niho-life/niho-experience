@@ -1,3 +1,5 @@
+import { INDEPENDENT_RATE, NIHO_SUPPORT_PAYOUT_TIMING, NIHO_SUPPORT_RATE } from "./sales-plan-terms";
+
 /*
  * 販売プランを選ぶ・切り替える前の確認の言葉（#867）。チェックを入れて1回押しただけで確定していたので、押す前に、
  * 販売者・料率・返金などの負担・受付がどうなるかを言う。規約と同意の文面（`/host/terms/sales/*`）は変えない。ここは、押す前の要約だけ。
@@ -32,13 +34,13 @@ export function salesPlanConfirmCopy(plan: SalesPlanChoice, change: SalesPlanCha
   const points = plan === "independent"
     ? [
       `販売者：あなた（${sellerName}）です。旅行者との契約は、あなたと結ばれます。`,
-      "料率：10%（決済手数料こみ）です。代金は、あなたの Stripe アカウントで直接受け取ります。",
+      `料率：${INDEPENDENT_RATE}（決済手数料こみ）です。代金は、あなたの Stripe アカウントで直接受け取ります。`,
       "返金・取消・異議申立て：あなたが判断し、対応します。返金や異議申立ての損失は、あなたの負担です。",
       `受付：${stopped}`,
     ]
     : [
       `販売者：${sellerName}です。旅行者との契約は、NIHO と結ばれます。`,
-      "料率：15%（決済手数料こみ）です。代金は NIHO の Stripe で受けます。報酬は、体験を開催した月の翌月15日に、ホストごとにまとめて支払います。",
+      `料率：${NIHO_SUPPORT_RATE}（決済手数料こみ）です。代金は NIHO の Stripe で受けます。報酬は、体験を${NIHO_SUPPORT_PAYOUT_TIMING}に、ホストごとにまとめて支払います。`,
       "返金・取消・異議申立て：NIHO 事務局が判断し、対応します。返金した分は、報酬から差し引かれます。",
       `受付：${stopped}`,
     ];

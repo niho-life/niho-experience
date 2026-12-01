@@ -1351,7 +1351,6 @@ export function HostPublicationWorkspace({
       <EditorCheckList legend="掲載言語" info="英語ページは海外からの旅行者向け、日本語ページは日本語で探す人向けです。両方作ることも、片方だけにすることもできます。選んだ言語の原稿が必要です。掲載をやめた言語のページは、次の公開から表示されなくなります。"
         onChange={(key, checked) => { const next = { ...createListing, [key]: checked }; if (!next.en && !next.ja) { setListingNotice("掲載言語は1つ以上必要です"); return; } setListingNotice(""); setCreateListing(next); }}
         options={[{ key: "en", label: "英語", checked: createListing.en }, { key: "ja", label: "日本語", checked: createListing.ja }]} />
-      {createListing.en && createListing.ja ? <p className="text-meta text-muted">日本語で書けば、英語に翻訳できます。翻訳は、あなたが確かめてから保存します。</p> : null}
       {listingNotice ? <p role="status" className="text-body  text-warn">{listingNotice}</p> : null}
       <EditorField label={createName.label} small={createName.hint} value={createTitle} onChange={setCreateTitle} autoFocus />
       <EditorField label="大人1人の料金（税込・円）" value={createPrice} onChange={setCreatePrice} inputMode="numeric" problem={numberFieldProblem("price", createPrice)} info="無料の体験は0円にします。有料は50円以上にしてください。" />

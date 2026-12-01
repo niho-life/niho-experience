@@ -24,7 +24,7 @@ describe("売り方を2枚並べて比べる (#891)", () => {
     expect(fact(independent, "連絡と返金")).toContain("損失も、あなたの負担");
     expect(fact(independent, "契約の相手")).toBe("あなた（鎌倉の家）");
     expect(fact(independent, "要る物")).toContain("自分の Stripe");
-    expect(fact(independent, "要る物")).toContain("名前・住所・電話の公開");
+    expect(fact(independent, "要る物")).toContain("名前・所在地・電話番号・メールアドレス（法人・事業者は運営責任者名も）");
     expect(fact(independent, "お金が届く日")).toBe("Stripe の設定のとおり");
     expect(NIHO_SUPPORT_EXAMPLE_YEN).toBe(8500);
     expect(INDEPENDENT_EXAMPLE_YEN).toBe(9000);

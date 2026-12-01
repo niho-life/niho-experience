@@ -1,4 +1,5 @@
 import { travelerCancellationText, type PublicationTermsForm } from "./publication-terms";
+import { INDEPENDENT_RATE, NIHO_SUPPORT_RATE } from "./sales-plan-terms";
 
 /*
  * 「同意して始める」（予約の受付を始める・受付中の変更の公開）の確認に出す、同意する内容の要約（#891）：売り方の名前・料率・取消条件と、規約へのリンク。
@@ -11,8 +12,8 @@ export interface ConsentSummary {
 }
 
 const PLAN: Readonly<Record<string, { name: string; terms: string; feeIncludesPayment: boolean }>> = {
-  NIHO_SUPPORT_15: { name: "NIHOサポート 15%", terms: "/host/terms/sales/niho-support", feeIncludesPayment: true },
-  INDEPENDENT_10: { name: "独立販売 10%", terms: "/host/terms/sales/independent", feeIncludesPayment: true },
+  NIHO_SUPPORT_15: { name: `NIHOサポート ${NIHO_SUPPORT_RATE}`, terms: "/host/terms/sales/niho-support", feeIncludesPayment: true },
+  INDEPENDENT_10: { name: `独立販売 ${INDEPENDENT_RATE}`, terms: "/host/terms/sales/independent", feeIncludesPayment: true },
 };
 
 export function consentSummary(input: {
