@@ -6,7 +6,7 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HOST_SURFACE, consoleButtonClass } from "./host-ui";
-import { MapboxLocationMap, type MapArea, type MapCoordinate } from "@/components/MapboxLocationMap";
+import { MapboxLocationMap } from "@/components/MapboxLocationMap";
 import { HostPageBody, PageHead } from "./ui";
 import { HostIcon } from "./HostIcon";
 import { HostPublishProgress, progressProductsFrom } from "./HostPublishProgress";
@@ -17,7 +17,7 @@ import { HostSharedPhotoOffer } from "./HostSharedPhoto";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { withProvider } from "@/lib/host/routes";
-import { PROVIDER_REQUIRED_CODE, PROVIDER_REQUIRED_MESSAGE, hostApiPath } from "@/lib/host/api-path";
+import { hostApiPath } from "@/lib/host/api-path";
 import {
   asPublicationPrice,
   publicationTermsForm,
@@ -27,7 +27,7 @@ import {
 } from "./publication-terms";
 import { publicationBlockerDestination, publicationCanPublish } from "./publication-workflow";
 import { HostExperienceEditorLayout, HostExperienceItemEditor, type ExperienceEditorCard } from "./HostExperienceEditorLayout";
-import { copyEditorItem, EDITOR_ITEMS, editorItems, isEditorItemChanged, isManuscriptItem, isTermsItem, MANUSCRIPT_FIELDS, reapplyEditorItems, withoutPhotoReferences, type EditorForm, type EditorItem, type EditorSection } from "./publication-editor-items";
+import { copyEditorItem, EDITOR_ITEMS, editorItems, isEditorItemChanged, isManuscriptItem, isTermsItem, reapplyEditorItems, withoutPhotoReferences, type EditorForm, type EditorItem, type EditorSection } from "./publication-editor-items";
 import { useExperienceEditorNavigation } from "./use-experience-editor-navigation";
 import "./host-experience-editor.css";
 import { PUBLICATION_ACTION_NOTICE, PUBLICATION_ACTION_PATH, publicationConfirmCopy, publicationStages, publicationStatusLabel, splitBlockers, type PublicationAction } from "./publication-stages";
@@ -41,68 +41,17 @@ import { EMBED_JAPANESE_ONLY, EMBED_NOT_PUBLISHED, embedIntro } from "@/host/emb
 import { ProductClassificationFields, useProductClassification } from "./ProductClassificationPanel";
 import { HostInfoTip } from "./HostInfoTip";
 import { EDITOR_INPUT, EditorCheckList, EditorChoice, EditorDialog, EditorField, EditorRows, EditorSubheading, EditorSwitch, EditorUnitField } from "./HostEditorParts";
-import { BLANK_JAPANESE_MANUSCRIPT, fillUnlistedAlt, languageSyncFollower, languageSyncOutOfSync, manuscriptHasContent, publicationEnglishTitle, publicationListing, readLanguageSync, savedLanguageSync, withLanguageSync, withPublicationListing, withoutEmptyRows, type PublicationListing } from "./publication-language";
+import { BLANK_JAPANESE_MANUSCRIPT, fillUnlistedAlt, languageSyncFollower, languageSyncOutOfSync, manuscriptHasContent, publicationEnglishTitle, publicationListing, readLanguageSync, savedLanguageSync, withLanguageSync, withPublicationListing, type PublicationListing } from "./publication-language";
 import { publicationSlugFromTitle, publicationSlugRetry } from "./publication-slug";
 import { PUBLICATION_FAQ_LIMITS, publicationContentFaqProblem, publicationFaqProblem, publicationFaqRows, withPublicationFaq, type PublicationFaqRow } from "./publication-faq";
+import { Field, MeetingCoordinatesEditor, ParticipantField } from "./HostPublicationFields";
+import { apiErrorMessage, BLOCKER_COPY, writeOutcomeNeedsReconciliation } from "./publication-workspace-copy";
+import {
+  base64UrlUtf8, blankContent, blankJapanese, clearLocal, contentFrom, emptyTerms, hrefForPublishedDraft, isRecord, japaneseManuscript, lines, mapArea, mapCoordinate,
+  mediaForm, offerLabel, parseBaseline, saveLocal, savedEditorForm, STATUS_COPY, storedMedia, storedTerms, stringRows, timelineItems, withoutEmptyRowsIn,
+  type LocaleManuscript, type Media, type Product, type ProductResponse, type TimelineItem,
+} from "./publication-workspace-model";
 
-type Status = "DRAFT" | "PUBLISHED" | "STOPPED" | "RESTART_REQUIRED" | "SUSPENDED";
-type SaleTerms = {
-  offerPrices?: readonly { offerId: string; adultPriceYen: number }[] | null;
-  childPricing: { priceYen: number; minAge: number; maxAge: number; adultRequired: boolean } | null;
-  minimumParticipants: number;
-  minimumChargeableParticipants: number;
-  maxPartySize: number;
-  cancellationPolicy: "FREE_UNTIL_24H" | "FREE_UNTIL_48H" | "NONE" | "CUSTOM";
-  cancellationWindowMinutesBeforeStart: number | null;
-  cancellationRefundBasisPoints: number;
-  minimumAttendance: number | null;
-  bookingQuestions: readonly unknown[];
-  conditionsVersion: string | null;
-  version: number;
-  updatedAtUtc: string;
-};
-type Media = { id: string; position: number; sourcePosition: number; placement: "GALLERY"; width: number; height: number; byteSize: number; altText: string; altTextJa: string; publicCredit: string | null; previewUrl: string };
-type Product = {
-  id: string;
-  version: string;
-  status: Status;
-  publicationNeedsUpdate: boolean;
-  publicationBlockers: string[];
-  /** The same reasons split in two (#705): what stops the public page, and what only stops bookings from opening. */
-  pageBlockers?: string[];
-  bookingBlockers?: string[];
-  /** Bookings are actually being taken (a booking version, and not stopped or suspended). */
-  bookingOpen?: boolean;
-  acceptanceMode?: "INSTANT" | "APPROVAL";
-  adminEnglishReview?: {
-    reviewed: boolean;
-    reviewedAtUtc: string | null;
-    contentFingerprint: string;
-    japaneseFingerprint: string | null;
-    englishFingerprint: string | null;
-  };
-  draft: { slug: string; publicTitle: string; content: Record<string, unknown>; currency: "JPY"; unitAmount: number };
-  sellerDisplayName: string | null;
-  saleTerms: SaleTerms | null;
-  salesPlan: {
-    current: { revision: number; plan: "MANAGED_20" | "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15"; feeBasisPoints: 1000 | 1500 | 2000; agreementVersion: string; chargeMode?: "PLATFORM" | "CONNECT_DIRECT"; sellerParty?: "NIHO" | "PROVIDER"; acceptanceMode: "INSTANT" | "APPROVAL" };
-    phase: "ACTIVE" | "EXPIRING_OLD_CHECKOUTS" | "RECONCILING";
-    pending: { revision: number; plan: "SUPPORTED_15" | "INDEPENDENT_10" | "NIHO_SUPPORT_15"; feeBasisPoints: 1000 | 1500; agreementVersion: string; acceptanceMode: "INSTANT" | "APPROVAL" } | null;
-    transitionCommandId: string | null;
-    version: number;
-  } | null;
-  ownerSalesPlanAgreementVersion: string | null;
-  /** 代理受領 (#725): present while the flag is on and the host has no seller profile. */
-  agentSales?: import("./HostAgentSalesSection").AgentSalesOffer | null;
-  independentSales?: import("./HostIndependentSalesSection").IndependentSalesOffer | null;
-  /** NIHOサポート 15% (#507): present while the staging-only gate is on. */
-  nihoSupportSales?: import("./HostNihoSupportSalesSection").NihoSupportSalesOffer | null;
-  offers: { id: string; localStartTime: string; durationMinutes: number; capacity: number; recurrence: { kind: string; weekdays?: readonly string[] } }[];
-  media: Media[];
-};
-type ProductResponse = { product: Product; publicationConsentVersion?: string; managedSalesAvailable?: boolean };
-type TimelineItem = { time: string; title: string; text: string; photoIndex: number | null };
-type LocaleManuscript = { title: string; lead: string; description: string; language: string; highlights: string[]; included: string[]; notIncluded: string[]; knowBeforeYouGo: string[]; notSuitableFor: string[]; timeline: TimelineItem[]; faq?: PublicationFaqRow[] };
 type Props = {
   membersProviderId?: string;
   /**
@@ -128,272 +77,6 @@ type Props = {
   pageNotice?: string;
 };
 
-const blankContent = {
-  lead: "", description: "", facts: { language: "" }, highlights: [], included: [], notIncluded: [],
-  knowBeforeYouGo: [], notSuitableFor: [], timeline: [], meetingOverview: null,
-  meetingPointDisclosure: "AFTER_BOOKING", meetingPoint: null, publicMapPoint: null, publicMapArea: null,
-};
-const blankJapanese: LocaleManuscript = { title: "", lead: "", description: "", language: "", highlights: [], included: [], notIncluded: [], knowBeforeYouGo: [], notSuitableFor: [], timeline: [] };
-const emptyTerms = publicationTermsForm(null, []);
-const STATUS_COPY: Record<Status, string> = { DRAFT: "下書き", PUBLISHED: "公開中", STOPPED: "停止中", RESTART_REQUIRED: "再公開が必要", SUSPENDED: "運営停止中" };
-const readError: Record<string, string> = {
-  [PROVIDER_REQUIRED_CODE]: PROVIDER_REQUIRED_MESSAGE,
-  SESSION_ENDED: "ログイン状態が切れました。入力はこのブラウザーに保持しています。再ログインして再読み込みしてください。",
-  SESSION_REFRESH_REQUIRED: "ログイン状態を更新できませんでした。入力を保持しました。再読み込みしてください。",
-  FORBIDDEN: "この商品を操作する権限がありません。入力は保持しています。",
-  SELLER_SETUP_REQUIRED: "販売者または受取口座の設定を完了してから商品を保存してください。入力は保持しています。",
-  SELLER_PROFILE_AMBIGUOUS: "販売者の選択が必要です。NIHO側の本人情報を確認してください。入力は保持しています。",
-  OPERATIONS_SUSPENDED: "運営がこの商品の販売を停止しています。運営停止は本人の操作では解除できません。入力は保持しています。",
-  PUBLICATION_BLOCKED: "公開条件を満たしていません。必要項目と開催枠を確認してください。",
-  VERSION_CONFLICT: "別の更新が先に保存されました。最新状態を確認できます。入力は保持しています。",
-  UNAVAILABLE: "保存結果を確認できませんでした。入力は保持しています。最新状態を読み直してから続けてください。",
-  TRANSLATION_UNAVAILABLE: "英語案を作成できませんでした。入力はそのまま保持しています。",
-  PAYOUT_CHECK_UNAVAILABLE: "Stripeで販売者の受取口座を確認できませんでした。時間をおいて再度お試しください。",
-  READINESS_UNAVAILABLE: "Stripeの状態を確認できませんでした。時間をおいて再度お試しください。",
-  SELLER_EXISTS: "販売者プロフィールがあるホストは、この選択はできません。",
-  CONNECT_NOT_READY: "自分の Stripe アカウントの状態を確認できませんでした。設定の受取口座を確認してください。",
-  DIRECT_SELLER_REQUIRED: "独立 10% に切り替えるには、自分の Standard Stripe アカウントを販売用として登録してください。",
-  LEGACY_BOOKING_HOLD: "旧条件の決済を確認中です。確認が終わってからプランを変更してください。",
-  BOOKINGS_MUST_BE_STOPPED: "販売プランを変える前に、予約受付を停止してください。",
-  APPROVAL_REQUESTS_PENDING: "決済リンクをまだ送っていない申込があります。事務局が申込への対応を終えてから変更してください。",
-  PLAN_NOT_AVAILABLE: "この販売プランは現在選べません。ページを読み込み直し、「独立 10%」か「NIHOサポート 15%」を選んでください。",
-  SELLER_MISMATCH: "この体験の販売者が、登録した販売者と一致しません。",
-  SELLER_DISCLOSURE_REQUIRED: "先に「販売者表示」で、特定商取引法に基づく表記を保存してください。",
-  CONSENT_OUTDATED: "同意の内容が更新されました。ページを読み込み直して、もう一度ご確認ください。",
-  CONSENT_REQUIRED: "同意にチェックを入れてください。",
-};
-
-const BLOCKER_COPY: Record<string, string> = {
-  ACCOUNT_NOT_USABLE: "ログインしているアカウントが利用できる状態か確認してください。",
-  CANCELLATION_TERMS_REQUIRED: "取消期限と返金割合を入力してください。",
-  AGENT_CONSENT_REQUIRED: "「サポート 15%（NIHO が代金を受け取る）」への同意を、もう一度確認してください。",
-  NIHO_SUPPORT_CONSENT_REQUIRED: "「NIHOサポート 15%」への同意を、もう一度確認してください。",
-  SELLER_DISCLOSURE_REQUIRED: "「販売者表示」の保存が必要です。保存した名前と体験の販売者名が一致しているか確認してください。",
-  CONNECT_NOT_READY: "販売者の受取口座を確認してください。",
-  CONSENT_OUTDATED: "掲載条件が更新されました。最新の条件を確認して公開してください。",
-  FEE_SETTINGS_REQUIRED: "運営側の手数料設定が完了するまで公開できません。",
-  SUPPORT_CONSENT_REQUIRED: "NIHOサポートの利用範囲と合計手数料を確認し、現在の条件に同意してください。",
-  MANUSCRIPT_REQUIRED: "日本語原稿と確認済みの英語原稿を完成させてください（日本語のみで公開する場合は、日本語原稿を完成させてください）。",
-  NOTIFICATION_ADDRESS_REQUIRED: "設定の通知で、連絡用メールアドレスを確認してください。確認のメールのリンクを開くと、公開できます。",
-  OPERATIONS_SUSPENDED: "運営停止中のため再開できません。",
-  PROVIDER_SUSPENDED: "運営がこのホストの公開と受付を止めています。運営が解除するまで、公開も再開もできません。",
-  OWNER_NOT_CURRENT: "最新のOWNER権限を確認できません。ログインし直してください。",
-  PAYMENT_REUSE_CONSENT_REQUIRED: "受取口座で売上を受け取ることへの同意を確認してください。",
-  PHOTOS_REQUIRED: "商品写真を追加し、日本語と英語の説明を入力してください。",
-  PRICE_REQUIRED: "有効な商品価格を入力してください。",
-  PUBLIC_CONTENT_INVALID: "公開原稿の入力内容を確認してください。",
-  READINESS_EXPIRED: "販売者と受取口座の確認が期限切れです。販売者本人がHost画面で最新状態を確認した後、再度読み込んでください。",
-  READINESS_MISSING: "販売者の最新状態を確認できません。販売者本人がHost画面で最新状態を確認した後、再度読み込んでください。",
-  SCHEDULE_REQUIRED: "販売できる開催枠をカレンダーに追加してください。",
-  SELLER_MISMATCH: "販売者情報と受取口座が、登録されている販売者と一致しません。",
-  SELLER_REQUIRED: "予約を受けるには、受取口座の登録が必要です。",
-  SALES_PLAN_REQUIRED: "「料金・予約」で、「独立 10%（自分の Stripe で販売）」を選んでください。",
-  SLUG_IN_USE: "この公開URLはすでに使われています。別のURLを入力してください。",
-};
-
-function apiErrorMessage(body: unknown, status: number): string {
-  const error = typeof body === "object" && body !== null && "error" in body ? (body as { error?: unknown }).error : null;
-  const code = typeof error === "object" && error !== null && "code" in error ? String((error as { code: unknown }).code) : "";
-  if (code === "PUBLICATION_BLOCKED" && typeof error === "object" && error !== null && "blockers" in error && Array.isArray((error as { blockers: unknown }).blockers)) {
-    const blockers = ((error as { blockers: unknown[] }).blockers).filter((item): item is string => typeof item === "string");
-    const details = blockers.map((item) => BLOCKER_COPY[item]).filter(Boolean);
-    if (details.length) return details.join(" ");
-  }
-  return readError[code] ?? (status === 404 ? "商品が見つかりません。" : "処理できませんでした。入力を保持しています。時間をおいて再試行してください。");
-}
-function writeOutcomeNeedsReconciliation(status: number): boolean {
-  return status === 408 || status === 409 || status >= 500;
-}
-
-function contentFrom(product: Product): Record<string, unknown> {
-  return {
-    ...blankContent, ...product.draft.content,
-    facts: { ...blankContent.facts, ...(isRecord(product.draft.content.facts) ? product.draft.content.facts : {}) },
-    ja: { ...blankJapanese, ...(isRecord(product.draft.content.ja) ? product.draft.content.ja : {}) },
-    timeline: Array.isArray(product.draft.content.timeline) ? product.draft.content.timeline : [],
-    translation: isRecord(product.draft.content.translation) ? product.draft.content.translation : { sourceFingerprint: null, confirmedSourceFingerprint: null },
-  };
-}
-function savedEditorForm(product: Product): EditorForm<Media> {
-  return {
-    slug: product.draft.slug, title: product.draft.publicTitle, unitAmount: String(product.draft.unitAmount),
-    content: contentFrom(product), terms: publicationTermsForm(product.saleTerms, product.offers), media: product.media,
-  };
-}
-
-function hrefForPublishedDraft(product: Product) {
-  if (product.status !== "PUBLISHED" || product.publicationNeedsUpdate) return null;
-  return `${product.draft.content.japaneseOnly === true ? "/ja" : ""}/experiences/${encodeURIComponent(product.draft.slug)}`;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === "object" && value !== null && !Array.isArray(value); }
-function mapCoordinate(value: unknown): MapCoordinate | null {
-  if (!isRecord(value) || typeof value.lat !== "number" || !Number.isFinite(value.lat) || typeof value.lng !== "number" || !Number.isFinite(value.lng)) return null;
-  return value.lat < -90 || value.lat > 90 || value.lng < -180 || value.lng > 180 ? null : { lat: value.lat, lng: value.lng };
-}
-function mapArea(value: unknown): MapArea | null {
-  const point = mapCoordinate(value);
-  if (!point || !isRecord(value) || !Number.isSafeInteger(value.radiusMeters) || Number(value.radiusMeters) < 50 || Number(value.radiusMeters) > 10_000) return null;
-  return { ...point, radiusMeters: Number(value.radiusMeters) };
-}
-function lines(value: unknown): string { return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string").join("\n") : ""; }
-/** The Japanese manuscript being edited: `content.ja`, or the draft `content.jaDraft` while the page is English-only. */
-function japaneseManuscript(content: Record<string, unknown>): LocaleManuscript {
-  const stored = content.englishOnly === true ? content.jaDraft : content.ja;
-  const source = isRecord(stored) ? stored : {};
-  // FAQ is optional: no key unless rows exist, so a pre-FAQ manuscript keeps its exact shape and fingerprint.
-  const faq = publicationFaqRows(source.faq);
-  return {
-    ...(faq.length ? { faq } : {}),
-    title: typeof source.title === "string" ? source.title : "", lead: typeof source.lead === "string" ? source.lead : "",
-    description: typeof source.description === "string" ? source.description : "", language: typeof source.language === "string" ? source.language : "",
-    highlights: Array.isArray(source.highlights) ? source.highlights.filter((item): item is string => typeof item === "string") : [],
-    included: Array.isArray(source.included) ? source.included.filter((item): item is string => typeof item === "string") : [],
-    notIncluded: Array.isArray(source.notIncluded) ? source.notIncluded.filter((item): item is string => typeof item === "string") : [],
-    knowBeforeYouGo: Array.isArray(source.knowBeforeYouGo) ? source.knowBeforeYouGo.filter((item): item is string => typeof item === "string") : [],
-    notSuitableFor: Array.isArray(source.notSuitableFor) ? source.notSuitableFor.filter((item): item is string => typeof item === "string") : [],
-    timeline: Array.isArray(source.timeline) ? source.timeline.filter((item): item is TimelineItem => isRecord(item)
-      && typeof item.time === "string" && typeof item.title === "string" && typeof item.text === "string"
-      && (item.photoIndex === null || Number.isSafeInteger(item.photoIndex))).map((item) => ({
-        time: item.time, title: item.title, text: item.text, photoIndex: item.photoIndex as number | null,
-      })) : [],
-  };
-}
-function timelineItems(value: unknown): TimelineItem[] {
-  return Array.isArray(value) ? value.filter((item): item is TimelineItem => isRecord(item)
-    && typeof item.time === "string" && typeof item.title === "string" && typeof item.text === "string"
-    && (item.photoIndex === null || Number.isSafeInteger(item.photoIndex))).map((item) => ({
-      time: item.time, title: item.title, text: item.text, photoIndex: item.photoIndex as number | null,
-    })) : [];
-}
-function mediaForm(items: readonly Media[]) {
-  return items.map(({ id, altText, altTextJa, publicCredit }) => ({ id, altText, altTextJa, publicCredit }));
-}
-function storedMedia(value: unknown, fallback: Media[]): Media[] {
-  return Array.isArray(value) && value.every((item) => isRecord(item)
-    && typeof item.id === "string" && item.placement === "GALLERY"
-    && typeof item.altText === "string" && typeof item.altTextJa === "string") ? value as Media[] : fallback;
-}
-function storedTerms(value: unknown, fallback: PublicationTermsForm): PublicationTermsForm {
-  if (!isRecord(value)) return fallback;
-  const restoredPrices = new Map((Array.isArray(value.offerPrices) ? value.offerPrices : []).filter(isRecord)
-    .map((price) => [String(price.offerId ?? ""), typeof price.adultPriceYen === "string" ? price.adultPriceYen : ""]));
-  return {
-    ...fallback,
-    ...value,
-    offerPrices: fallback.offerPrices.map((price) => ({ ...price, adultPriceYen: restoredPrices.get(price.offerId) ?? price.adultPriceYen })),
-  } as PublicationTermsForm;
-}
-function base64UrlUtf8(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let binary = "";
-  for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/g, "");
-}
-function parseBaseline(value: string): Record<string, unknown> | null {
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return isRecord(parsed) ? parsed : null;
-  } catch { return null; }
-}
-
-function saveLocal(namespace: string, productId: string, form: unknown) {
-  try { window.sessionStorage.setItem(`${namespace}:${productId}`, JSON.stringify(form)); } catch { /* Storage may be disabled; live component state still protects input. */ }
-}
-function clearLocal(namespace: string, productId: string) { try { window.sessionStorage.removeItem(`${namespace}:${productId}`); } catch { /* Best effort. */ } }
-
-const ROW_KEYS = ["highlights", "included", "notIncluded", "knowBeforeYouGo", "notSuitableFor"] as const;
-/** The draft content as saved: the rows of both languages without the empty ones the host left while typing. */
-function withoutEmptyRowsIn(source: Record<string, unknown>, item?: EditorItem): Record<string, unknown> {
-  const clean = (record: Record<string, unknown>) => {
-    const next: Record<string, unknown> = { ...record };
-    const keys = item && isManuscriptItem(item) ? ROW_KEYS.filter((key) => (MANUSCRIPT_FIELDS[item] as readonly string[]).includes(key)) : item ? [] : ROW_KEYS;
-    for (const key of keys) {
-      const rows = next[key];
-      if (Array.isArray(rows)) next[key] = withoutEmptyRows(rows.filter((row): row is string => typeof row === "string"));
-    }
-    return next;
-  };
-  const next = clean(source);
-  if (isRecord(next.ja)) next.ja = clean(next.ja);
-  if (isRecord(next.jaDraft)) next.jaDraft = clean(next.jaDraft);
-  return next;
-}
-function stringRows(value: unknown): string[] { return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []; }
-
-function offerLabel(offer: Product["offers"][number]): string {
-  const recurrence = offer.recurrence.kind === "DAILY" ? "毎日"
-    : offer.recurrence.kind === "WEEKENDS" ? "土日"
-      : offer.recurrence.kind === "SELECTED_WEEKDAYS" ? "曜日指定" : "毎週";
-  return `${offer.localStartTime}開始・${offer.durationMinutes}分・定員${offer.capacity}人（${recurrence}）`;
-}
-
-function Field({ label, value, onChange, onBlur, multiline = false, rows = 3, placeholder }: { label: string; value: string; onChange: (value: string) => void; onBlur?: () => void; multiline?: boolean; rows?: number; placeholder?: string }) {
-  const common = "mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20";
-  return <label className="block text-label  text-ink">{label}{multiline ? <textarea value={value} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} rows={rows} placeholder={placeholder} className={["text-body", (`${common} resize-y `)].filter(Boolean).join(" ")} /> : <input value={value} onChange={(event) => onChange(event.target.value)} onBlur={onBlur} placeholder={placeholder} className={["text-body", (`${common} `)].filter(Boolean).join(" ")} />}</label>;
-}
-
-function ParticipantField({ label, value, onChange, min = 1, max }: {
-  label: string; value: string; onChange: (value: string) => void; min?: number; max: number;
-}) {
-  const numeric = Number(value);
-  const current = Number.isSafeInteger(numeric) ? numeric : 0;
-  return <div className="flex min-h-16 flex-wrap items-center justify-between gap-2 border-b border-line py-2">
-    <span className="text-meta ">{label}</span>
-    <div className="flex items-center gap-1.5">
-      <button type="button" aria-label={`${label}を減らす`} disabled={!value || current < min} className={consoleButtonClass("secondary", "sm", "size-11 rounded-full")}
-        onClick={() => onChange(current <= min ? "" : String(current - 1))}>−</button>
-      <input aria-label={label} inputMode="numeric" value={value} onChange={(event) => onChange(event.target.value)}
-        className="w-16 min-h-11 rounded-lg border border-line text-center text-body tabular-nums focus-visible:outline-moss" />
-      <button type="button" aria-label={`${label}を増やす`} disabled={current >= max} className={consoleButtonClass("secondary", "sm", "size-11 rounded-full")}
-        onClick={() => onChange(String(Math.min(max, Math.max(min, current + 1))))}>＋</button>
-    </div>
-  </div>;
-}
-
-function MeetingCoordinatesEditor({ value, onChange, radius, onRadiusChange, approximate }: {
-  value: MapCoordinate | null;
-  onChange: (value: MapCoordinate | null) => void;
-  radius: number;
-  onRadiusChange: (radius: number) => void;
-  approximate: boolean;
-}) {
-  const sourceLat = value?.lat ?? null;
-  const sourceLng = value?.lng ?? null;
-  const [coordinates, setCoordinates] = useState(() => ({
-    sourceLat,
-    sourceLng,
-    lat: sourceLat === null ? "" : String(sourceLat),
-    lng: sourceLng === null ? "" : String(sourceLng),
-  }));
-  if (coordinates.sourceLat !== sourceLat || coordinates.sourceLng !== sourceLng) {
-    setCoordinates({
-      sourceLat,
-      sourceLng,
-      lat: sourceLat === null ? "" : String(sourceLat),
-      lng: sourceLng === null ? "" : String(sourceLng),
-    });
-  }
-  const { lat, lng } = coordinates;
-  const edit = (nextLat: string, nextLng: string) => {
-    const parsedLat = Number(nextLat);
-    const parsedLng = Number(nextLng);
-    if (nextLat.trim() === "" || nextLng.trim() === "") { onChange(null); return; }
-    if (Number.isFinite(parsedLat) && parsedLat >= -90 && parsedLat <= 90 && Number.isFinite(parsedLng) && parsedLng >= -180 && parsedLng <= 180) {
-      onChange({ lat: parsedLat, lng: parsedLng });
-    }
-  };
-  const input = "text-body mt-1 w-full rounded-xl border border-line bg-white px-3 py-2  text-ink outline-none focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/20";
-  return <div className="space-y-3">
-    <div className="grid gap-3 sm:grid-cols-2">
-      <label className="block text-label  text-ink">緯度<input inputMode="decimal" value={lat} onChange={(event) => setCoordinates((current) => ({ ...current, lat: event.target.value }))} onBlur={() => edit(lat, lng)} className={input} /></label>
-      <label className="block text-label  text-ink">経度<input inputMode="decimal" value={lng} onChange={(event) => setCoordinates((current) => ({ ...current, lng: event.target.value }))} onBlur={() => edit(lat, lng)} className={input} /></label>
-    </div>
-    {approximate ? <label className="block text-label  text-ink">公開する半径: {radius} m
-      <input type="range" min={50} max={10_000} step={50} value={radius} disabled={!value} onChange={(event) => onRadiusChange(Number(event.target.value))} className="mt-2 w-full accent-moss disabled:opacity-45" />
-    </label> : null}
-  </div>;
-}
 
 export function HostPublicationWorkspace({
   productId,
