@@ -5,12 +5,13 @@ import { providerRoleLabel, type HostProviderRole } from "@/lib/host/providers";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostIcon } from "./HostIcon";
 import { MessageAvatar } from "./HostMessageUI";
-import { consoleButtonClass } from "./host-ui";
+import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { PageHead } from "./ui";
 
 export type TeamMemberSummary = { id: string; label: string; role: HostProviderRole };
 
-const ADD_BUTTON = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-ink px-5 text-meta  whitespace-nowrap text-white hover:bg-black disabled:opacity-50";
+/** 画面の主ボタンは葉色の1つだけ（追加）。高さは 44px 以上。 */
+const ADD_BUTTON = hostActionClass("primary", { extra: "px-5! disabled:opacity-50" });
 const ICON_BUTTON = "grid size-11 shrink-0 place-items-center rounded-full bg-sand hover:bg-line";
 
 type ConfirmTeamChange = {
@@ -33,7 +34,7 @@ function MemberActions({ label, blocked, onRemove }: { label: string; blocked?: 
     if (details.current) details.current.open = false;
     trigger.current?.focus();
   };
-  return <details ref={details} className="relative shrink-0 self-start sm:absolute sm:top-4 sm:right-4"
+  return <details ref={details} className="relative shrink-0"
     onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }}
     onKeyDown={(event) => {
       if (event.key === "Escape" && details.current?.open) { event.preventDefault(); close(); }
@@ -66,32 +67,23 @@ export function HostTeamMembers({ providerName, members = [], selfId, loading, b
     }
   }, [members]);
   const removing = members.find((member) => member.id === removingId && member.role === "COHOST");
-  return <div data-host-members className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-y-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:gap-x-6 sm:gap-y-7">
-    <div className="min-w-0">
-      <PageHead title="メンバー" />
-      {providerName ? <p className="-mt-2 text-muted [overflow-wrap:anywhere]">{providerName} を一緒に運営する人です。</p> : null}
-    </div>
-    {onAdd ? <button ref={add} data-team-add-trigger type="button" onClick={onAdd} disabled={blocked} aria-haspopup="dialog" className={`${ADD_BUTTON} row-start-3 w-full sm:col-start-2 sm:row-start-1 sm:w-auto sm:self-end`}><HostIcon name="plus" className="size-4" />メンバーを追加</button> : null}
-    <div className="row-start-2 min-w-0 space-y-4 sm:col-span-2">
-      {loading ? <p role="status" className="text-body text-muted">メンバーを読み込んでいます…</p> : null}
-      {members.length > 0 ? <ul role="list" aria-label="メンバー" className="grid grid-cols-[minmax(0,1fr)] gap-3.5 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
-        {members.map((member) => <li key={member.id} className="relative flex min-w-0 items-center gap-3.5 rounded-[22px] bg-canvas p-3.5 shadow-card sm:min-h-[210px] sm:flex-col sm:items-start sm:gap-3 sm:p-5">
-          <MessageAvatar name={member.label} className="size-12 text-heading sm:size-[76px] " />
-          <div className="min-w-0 flex-1 sm:flex-none">
-            <strong className="block  [overflow-wrap:anywhere] text-heading">{member.label}{member.id === selfId ? <span className="ml-2 inline-block rounded-full bg-sand px-2 py-0.5 align-middle text-caption  text-muted">あなた</span> : null}</strong>
-            {members.length > 1 ? <p className="mt-1 text-body text-muted sm:mt-4"><b className="text-ink">{providerRoleLabel(member.role)}</b> · <span className="sr-only">担当：</span>すべての体験</p> : null}
-          </div>
-          {onRemove && member.role === "COHOST" ? <MemberActions label={member.label} blocked={blocked} onRemove={() => setRemovingId(member.id)} /> : null}
-        </li>)}
-        {onAdd && !blocked && members.length === 1 ? <li className="hidden sm:block">
-          <button type="button" onClick={onAdd} aria-haspopup="dialog" className="flex size-full min-h-[210px] flex-col items-start justify-center gap-2 rounded-[22px] bg-sand p-5 text-left hover:bg-line">
-            <span className="mb-2 grid size-12 place-items-center rounded-full bg-canvas shadow-card"><HostIcon name="plus" className="size-5" /></span>
-            <strong>一緒に運営する人を追加</strong>
-          </button>
-        </li> : null}
-      </ul> : null}
-    </div>
-    {children ? <div className="min-w-0 space-y-4 sm:col-span-2">{children}</div> : null}
+  return <div data-host-members className="min-w-0">
+    <PageHead title="メンバー">
+      {onAdd ? <button ref={add} data-team-add-trigger type="button" onClick={onAdd} disabled={blocked} aria-haspopup="dialog" className={ADD_BUTTON}><HostIcon name="plus" className="size-4 max-[360px]:hidden" />メンバーを追加</button> : null}
+    </PageHead>
+    {providerName ? <p className="-mt-2 mb-6 text-meta text-muted [overflow-wrap:anywhere]">{providerName} を一緒に運営する人です。</p> : null}
+    {loading ? <p role="status" className="mb-4 text-body text-muted">メンバーを読み込んでいます…</p> : null}
+    {members.length > 0 ? <ul role="list" aria-label="メンバー" className="divide-y divide-line">
+      {members.map((member) => <li key={member.id} className="flex min-w-0 items-center gap-4 py-5 sm:gap-5 sm:py-6">
+        <MessageAvatar name={member.label} className="size-14 text-heading sm:size-16" />
+        <div className="min-w-0 flex-1">
+          <strong className="block text-heading [overflow-wrap:anywhere]">{member.label}{member.id === selfId ? <span className="ml-1 text-meta text-muted">（あなた）</span> : null}</strong>
+          {members.length > 1 ? <p className="mt-0.5 text-meta text-muted"><b className="font-strong text-ink">{providerRoleLabel(member.role)}</b> · <span className="sr-only">担当：</span>すべての体験</p> : null}
+        </div>
+        {onRemove && member.role === "COHOST" ? <MemberActions label={member.label} blocked={blocked} onRemove={() => setRemovingId(member.id)} /> : null}
+      </li>)}
+    </ul> : null}
+    {children ? <div className="mt-6 min-w-0 space-y-4">{children}</div> : null}
     {removing && onRemove ? <TeamChangeDialog change={{
       title: `${removing.label}さんをスタッフから外しますか？`,
       description: "このホストの体験・予約・予約者情報を見られなくなります。あとでまた追加できます。",

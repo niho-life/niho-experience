@@ -1,13 +1,19 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, type MouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { loadMoreGuestQuestionThreads, openGuestQuestionThread, sendGuestQuestionReply } from "@/host/actions";
 import { resolveGuestQuestionThread } from "@/host/guest-question-resolution-action";
 import { addReply, lastMessage, listTimeLabel, messagePreview, messagesHref, sortThreads, threadWhen, waitingSince } from "@/host/messages";
 import type { HostConversationExperience, HostConversationPerson, HostThread, HostThreadMessage } from "@/host/types";
+import { HostLeaveDialog, useHostLeaveGuard } from "./HostLeaveGuard";
+import { HostEmptyState } from "./HostEmptyState";
+import { HostSegmented } from "./HostSegmented";
+import { useAnyMessageDraft, useMessageDraftStore } from "./HostMessageDrafts";
+import { HostMessageRow } from "./HostMessageRow";
+import { threadToOpen } from "./HostMessageRead";
 import { HostMessageThread, type ReplyInput } from "./HostMessageThread";
-import { honorificName, MessageAvatar } from "./HostMessageUI";
+import { honorificName } from "./HostMessageUI";
 import { consoleButtonClass } from "./host-ui";
 import { refreshHostBadges } from "./HostBadges";
 
@@ -16,7 +22,7 @@ const THREAD_HEADING = "thread-heading";
 const rowId = (id: string) => `thread-row-${id}`;
 const isPersonThread = (thread: HostThread) => Boolean(thread.person) || (thread.booking === null && (thread.experienceId === "person-page" || thread.experienceId.startsWith("person-page:")));
 
-function plainClick(event: MouseEvent): boolean {
+function plainClick(event: Pick<MouseEvent, "button" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">): boolean {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
 }
 
@@ -27,20 +33,6 @@ function lastAuthor(message: HostThreadMessage | null, viewer: HostConversationP
   const author = message.author ?? (mock ? viewer : undefined);
   const isSelf = message.author?.isSelf ?? (mock && viewer !== undefined);
   return isSelf ? "あなた：" : author ? `${author.name}：` : "ホスト：";
-}
-
-function RowArtwork({ thread, experience }: { thread: HostThread; experience: HostConversationExperience }) {
-  const small = thread.person?.photoUrl || experience.coverUrl;
-  return (
-    <span aria-hidden="true" className="relative size-12 shrink-0 sm:size-14">
-      <MessageAvatar name={thread.guest} className="size-12 text-heading sm:size-14 " />
-      {small ? (
-        // Public covers/profile photos are selected by the host response and may use more than one origin.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={small} alt="" referrerPolicy="no-referrer" className="absolute right-[-2px] bottom-[-2px] size-[25px] rounded-full object-cover ring-[2.5px] ring-canvas group-hover:ring-sand lg:group-data-[selected]:ring-sand" />
-      ) : thread.person ? <MessageAvatar person={thread.person} className="absolute right-[-2px] bottom-[-2px] size-[25px] text-meta ring-[2.5px] ring-canvas group-hover:ring-sand lg:group-data-[selected]:ring-sand" /> : <span className="absolute right-[-2px] bottom-[-2px] size-[25px] rounded-full bg-sand ring-[2.5px] ring-canvas group-hover:ring-sand lg:group-data-[selected]:ring-sand" />}
-    </span>
-  );
 }
 
 type MessageFilter = "all" | "waiting" | "closed";
@@ -69,10 +61,23 @@ export function HostMessages(props: HostMessagesProps) {
   const [more, setMore] = useState<{ busy: boolean; failed: string | null }>({ busy: false, failed: null });
   const [experiences, setExperiences] = useState<readonly HostConversationExperience[]>(initialExperiences);
   const [filter, setFilter] = useState<MessageFilter>("all");
-  const [defaultThreadId] = useState<string | null>(() => sortThreads(initialThreads)[0]?.id ?? null);
   const requested = useRef<Set<string>>(new Set());
   const focusDetail = useRef(false);
   const lastOpened = useRef<string | null>(null);
+  const drafts = useMessageDraftStore();
+  const anyDraft = useAnyMessageDraft(drafts);
+  // 会話の移動はこの画面の中の移動で、書きかけはメモリに残る。離脱の確認は、画面を離れるときだけ出す。
+  // 共有の離脱ガードは window の capture で、クエリが違う <a> をすべて止める。先に preventDefault しておくと
+  // ガードは見送り、行の onClick が pushState する。ガードより先に登録するため、useHostLeaveGuard より前に置く。
+  useLayoutEffect(() => {
+    const insideScreen = (event: globalThis.MouseEvent) => {
+      if (event.defaultPrevented || !plainClick(event)) return;
+      if (event.target instanceof Element && event.target.closest("a[data-messages-move]")) event.preventDefault();
+    };
+    window.addEventListener("click", insideScreen, true);
+    return () => window.removeEventListener("click", insideScreen, true);
+  }, []);
+  const leaveGuard = useHostLeaveGuard(anyDraft ? "dirty" : null);
 
   const threadId = searchParams.get("thread") || null;
   const bookingId = threadId ? null : searchParams.get("booking") || null;
@@ -82,7 +87,8 @@ export function HostMessages(props: HostMessagesProps) {
   const sorted = sortThreads(threads);
   const selected = threadId ? (threads.find((thread) => thread.id === threadId) ?? null) : bookingId ? (threads.find((thread) => thread.booking?.id === bookingId) ?? (newThread?.booking?.id === bookingId ? newThread : null)) : null;
   const selectedId = selected?.id ?? null;
-  const shown = sub ? selected : (threads.find((thread) => thread.id === defaultThreadId) ?? sorted[0] ?? null);
+  // 開くと既読になるので、URL か行の選択で会話が決まるまで、どの会話も開かない（#842）。
+  const shown = sub ? selected : null;
   const experienceOf = (id: string): HostConversationExperience => experiences.find((experience) => experience.id === id) ?? { id, title: "" };
 
   useEffect(() => {
@@ -99,25 +105,25 @@ export function HostMessages(props: HostMessagesProps) {
 
   const shownId = shown?.id ?? null;
   useEffect(() => {
-    if (!live || !shownId || loaded.has(shownId) || requested.current.has(shownId)) return;
-    if (!sub && !window.matchMedia(TWO_COLUMNS).matches) return;
-    requested.current.add(shownId);
-    void openGuestQuestionThread({ providerId, threadId: shownId }).then(
+    const toOpen = threadToOpen({ live: live !== null, chosenId: shownId, loaded, requested: requested.current });
+    if (toOpen === null) return;
+    requested.current.add(toOpen);
+    void openGuestQuestionThread({ providerId, threadId: toOpen }).then(
       (result) => {
         if (result.ok) {
           setThreads((current) => current.map((item) => item.id === result.thread.id ? result.thread : item));
           setLoaded((current) => new Set(current).add(result.thread.id));
         } else {
-          requested.current.delete(shownId);
-          setLoadFailed((current) => ({ ...current, [shownId]: result.message }));
+          requested.current.delete(toOpen);
+          setLoadFailed((current) => ({ ...current, [toOpen]: result.message }));
         }
       },
       () => {
-        requested.current.delete(shownId);
-        setLoadFailed((current) => ({ ...current, [shownId]: "やりとりを読み込めませんでした。時間をおいて、もう一度お試しください。" }));
+        requested.current.delete(toOpen);
+        setLoadFailed((current) => ({ ...current, [toOpen]: "やりとりを読み込めませんでした。時間をおいて、もう一度お試しください。" }));
       },
     );
-  }, [live, shownId, loaded, sub, providerId]);
+  }, [live, shownId, loaded, providerId]);
 
   const loadMore = async () => {
     if (!cursor || more.busy) return;
@@ -163,7 +169,6 @@ export function HostMessages(props: HostMessagesProps) {
     } else updated = addReply(thread, reply, now);
     setThreads((current) => current.some((item) => item.id === thread.id) ? current.map((item) => item.id === thread.id ? updated : item) : [...current, updated]);
     refreshHostBadges();
-    if (!sub) window.history.replaceState(null, "", messagesHref({ providerId: linkProviderId, thread: updated.id }));
     return null;
   };
 
@@ -194,65 +199,62 @@ export function HostMessages(props: HostMessagesProps) {
   const waitingCount = sorted.filter((thread) => waitingSince(thread)).length;
   const visible = sorted.filter((thread) => filter === "all" || (filter === "waiting" ? Boolean(waitingSince(thread)) : Boolean(thread.booking?.closed)));
   const emptyCopy = filter === "waiting" ? "返信を待っている人はいません" : filter === "closed" ? "終了した会話はありません" : "質問や連絡はまだありません";
+  const filters = [
+    { key: "all", label: "すべて" },
+    // 未取得のページがある間は、返信待ちの件数を出さない（全件が分からないため）。
+    { key: "waiting", label: "返信待ち", ...(cursor === null && waitingCount ? { count: waitingCount } : {}) },
+    { key: "closed", label: "終了" },
+  ];
 
   return (
-    <div data-host-messages-workspace className={`min-w-0 bg-canvas lg:grid lg:h-[calc(100dvh-var(--host-top,0px))] lg:grid-cols-[320px_minmax(0,1fr)] ${sub ? "h-[calc(100dvh-var(--host-top,0px))] overflow-hidden" : ""}`}>
+    <div data-host-messages-workspace className={`min-w-0 bg-canvas lg:grid lg:h-[calc(100dvh-var(--host-top,0px))] lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] ${sub ? "h-[calc(100dvh-var(--host-top,0px))] overflow-hidden" : ""}`}>
       <div className={`min-w-0 lg:flex lg:min-h-0 lg:flex-col lg:border-r lg:border-line ${sub ? "max-lg:hidden" : ""}`}>
-        <div className="shrink-0 px-6 pt-3.5 max-[360px]:px-4 md:pt-5 lg:px-5 lg:pt-6">
-          <h1 data-host-page-title className="text-title    md:font-display   ">メッセージ</h1>
-          {pageNotice ? <p role="alert" className="mt-3 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
-          <div className="flex gap-2 overflow-x-auto py-3 lg:gap-1.5 lg:py-2.5">
-            {([['all', 'すべて'], ['waiting', '返信待ち'], ['closed', '終了']] as const).map(([key, label]) => <button key={key} type="button" aria-pressed={filter === key} onClick={() => setFilter(key)} className="h-[38px] shrink-0 rounded-full bg-sand px-3.5 text-action-sm  text-muted aria-pressed:bg-ink aria-pressed:text-white lg:h-[34px]">{label}{key === "waiting" && cursor === null && waitingCount ? <span className="ml-1 opacity-80">{waitingCount}</span> : null}</button>)}
+        <div className="shrink-0 px-6 pt-4 max-[360px]:px-4 md:pt-8 lg:px-6 lg:pt-10">
+          <h1 data-host-page-title className="text-title">メッセージ</h1>
+          {pageNotice ? <p role="alert" className="text-body mt-3 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
+          <div className="mt-5 pb-3 lg:mt-6">
+            <HostSegmented label="絞り込み" current={filter} items={filters} onSelect={(key) => setFilter(key as MessageFilter)} />
           </div>
         </div>
-        <section aria-label="メッセージの一覧" className="min-h-0 px-3 pb-3 sm:px-4 lg:flex-1 lg:overflow-y-auto">
-          {visible.length ? <ul>{visible.map((thread) => {
+        <section aria-label="メッセージの一覧" className="min-h-0 px-3 pb-6 sm:px-4 lg:flex-1 lg:overflow-y-auto">
+          {visible.length ? <ul className="flex flex-col gap-1">{visible.map((thread) => {
             const last = lastMessage(thread);
-            const waiting = Boolean(waitingSince(thread));
-            const chosen = thread.id === selectedId;
-            const active = chosen || (!sub && thread.id === shown?.id);
-            const stateLabel = waiting ? "返信待ち" : thread.booking?.closed ? "終了" : thread.booking ? "予約あり" : isPersonThread(thread) ? "メッセージ" : "予約前の質問";
             const experience = experienceOf(thread.experienceId);
-            const context = isPersonThread(thread)
+            const kind = isPersonThread(thread)
               ? (thread.person ? `${honorificName(thread.person.name)}あて` : "人物ページから")
-              : experience.title;
+              : thread.booking
+                ? [experience.title, threadWhen(thread)].filter(Boolean).join(" · ")
+                : ["予約前の質問", thread.topic, experience.title].filter(Boolean).join(" · ");
             return (
               <li key={thread.id}>
-                <a
+                <HostMessageRow
                   id={rowId(thread.id)}
                   href={messagesHref({ providerId: linkProviderId, thread: thread.id })}
-                  aria-current={chosen ? "page" : undefined}
-                  data-selected={active ? "" : undefined}
-                  onClick={(event) => open(event, thread.id)}
-                  className="group my-1 flex min-w-0 items-center gap-3 rounded-2xl px-3 py-3 text-left hover:bg-sand focus-visible:outline-offset-[-3px] lg:data-[selected]:bg-sand"
-                >
-                  <RowArtwork thread={thread} experience={experience} />
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-baseline justify-between gap-2 text-meta text-muted">
-                      <span className={["text-meta", (`inline-flex min-w-0 items-center gap-1.5  ${waiting ? "font-strong text-moss" : ""}`)].filter(Boolean).join(" ")}>
-                        {waiting ? <span aria-hidden="true" className="size-[7px] shrink-0 rounded-full bg-moss" /> : null}
-                        {stateLabel}
-                      </span>
-                      {last ? <time dateTime={`${last.at}+09:00`} className="shrink-0 tabular-nums">{listTimeLabel(last.at, today)}</time> : null}
-                    </span>
-                    <b className={["text-label", (`mt-0.5 block truncate   ${waiting ? "font-strong" : ""}`)].filter(Boolean).join(" ")}>{thread.guest}</b>
-                    <span className={["text-meta", (`block truncate   ${waiting ? " text-ink" : "text-muted"}`)].filter(Boolean).join(" ")}>
-                      {last ? `${lastAuthor(last, viewer, !live)}${messagePreview(last)}` : "まだメッセージはありません"}
-                    </span>
-                    <span className="block truncate text-meta text-muted">{[context, thread.booking ? threadWhen(thread) : ""].filter(Boolean).join(" · ")}</span>
-                  </span>
-                </a>
+                  threadId={thread.id}
+                  drafts={drafts}
+                  chosen={thread.id === selectedId}
+                  onOpen={(event) => open(event, thread.id)}
+                  guest={thread.guest}
+                  time={last ? { at: last.at, label: listTimeLabel(last.at, today) } : null}
+                  preview={last ? `${lastAuthor(last, viewer, !live)}${messagePreview(last)}` : "まだメッセージはありません"}
+                  meta={thread.booking?.closed ? `終了 · ${kind}` : kind}
+                  waiting={Boolean(waitingSince(thread))}
+                />
               </li>
             );
-          })}</ul> : <p className="px-5 py-10 text-center text-muted">{emptyCopy}</p>}
-          {live && cursor ? <div className="p-3">{more.failed ? <p role="alert" className="mb-2 text-body text-muted">{more.failed}</p> : null}<button type="button" disabled={more.busy} onClick={() => void loadMore()} className={consoleButtonClass("secondary", "sm")}>{more.busy ? "読み込み中…" : "続きを見る"}</button></div> : null}
+          })}</ul> : <p className="text-body px-5 py-10 text-center text-muted">{emptyCopy}</p>}
+          {live && cursor ? <div className="p-3">{more.failed ? <p role="alert" className="text-body mb-2 text-muted">{more.failed}</p> : null}<button type="button" disabled={more.busy} onClick={() => void loadMore()} className={consoleButtonClass("secondary", "sm", "min-h-11")}>{more.busy ? "読み込み中…" : "続きを見る"}</button></div> : null}
         </section>
       </div>
 
-      <div className={`min-w-0 min-h-0 ${sub ? "" : "max-lg:hidden"}`}>
+      <div className={`min-h-0 min-w-0 ${sub ? "" : "max-lg:hidden"}`}>
         {sub ? <h1 className="sr-only">メッセージ</h1> : null}
-        {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} linkProviderId={linkProviderId} providerId={providerId} viewer={viewer} supportHref={supportHref} mock={!live} onSend={(reply) => send(shown, reply)} onResolve={(lastGuestMessageId) => resolve(shown, lastGuestMessageId)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null } : null} /> : sub ? <section className="m-4 rounded-2xl border border-line p-5"><a href={listHref} onClick={(event) => move(event, listHref)} className="mb-3 inline-block underline lg:hidden">メッセージへ戻る</a><h2 className="text-section ">このやりとりは見つかりませんでした</h2><p className="mt-1 text-muted">一覧から選び直してください。</p></section> : null}
+        {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} linkProviderId={linkProviderId} providerId={providerId} drafts={drafts} viewer={viewer} supportHref={supportHref} mock={!live} onSend={(reply) => send(shown, reply)} onResolve={(lastGuestMessageId) => resolve(shown, lastGuestMessageId)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null } : null} />
+          : sub ? <section className="m-4 rounded-2xl border border-line p-5"><a href={listHref} data-messages-move="" onClick={(event) => move(event, listHref)} className="text-body mb-3 inline-block underline lg:hidden">メッセージへ戻る</a><h2 className="text-section">このやりとりは見つかりませんでした</h2><p className="text-body mt-1 text-muted">一覧から選び直してください。</p></section>
+            // 開くと既読になるので、選ぶまで右側は空。
+            : <div className="flex h-full items-center justify-center"><HostEmptyState title="会話を選んでください" text="一覧から選ぶと、やりとりを表示します。" /></div>}
       </div>
+      {leaveGuard.asking ? <HostLeaveDialog requestKey={leaveGuard.requestKey} onStay={leaveGuard.stay} onLeave={leaveGuard.leave} /> : null}
     </div>
   );
 }

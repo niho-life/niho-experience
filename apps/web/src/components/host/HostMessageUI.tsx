@@ -42,15 +42,6 @@ export function MessageAvatar({ person, name, className = "size-10 text-meta" }:
   );
 }
 
-export function ConversationFaces({ guest, host, className = "" }: { guest: HostConversationPerson; host: HostConversationPerson | null; className?: string }) {
-  return (
-    <span aria-hidden="true" className={`flex shrink-0 items-center ${className}`.trim()}>
-      <MessageAvatar person={guest} className="size-10 text-body ring-[2.5px] ring-canvas" />
-      {host ? <MessageAvatar person={host} className="-ml-2.5 size-10 text-body ring-[2.5px] ring-canvas" /> : null}
-    </span>
-  );
-}
-
 /** Keeps a thread inside the usable keyboard viewport in iOS Safari/PWA and Android browsers. */
 export function useMessageViewport(root: RefObject<HTMLElement | null>) {
   useLayoutEffect(() => {
@@ -80,13 +71,13 @@ export function useMessageViewport(root: RefObject<HTMLElement | null>) {
   }, [root]);
 }
 
-export function useAutosizeTextarea(ref: RefObject<HTMLTextAreaElement | null>, value: string, maximum = 148) {
+export function useAutosizeTextarea(ref: RefObject<HTMLTextAreaElement | null>, value: string, maximum = 148, minimum = 56) {
   useLayoutEffect(() => {
     const field = ref.current;
     if (!field) return;
     field.style.height = "auto";
-    field.style.height = `${Math.min(maximum, Math.max(47, field.scrollHeight))}px`;
-  }, [maximum, ref, value]);
+    field.style.height = `${Math.min(maximum, Math.max(minimum, field.scrollHeight))}px`;
+  }, [maximum, minimum, ref, value]);
 }
 
 /** Scrolls the latest message into view initially and again when the usable keyboard viewport changes. */
