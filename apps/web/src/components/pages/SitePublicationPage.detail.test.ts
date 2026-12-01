@@ -305,7 +305,8 @@ describe("the detail page in Japanese: the differences that stay", () => {
       expect(html.match(/id="host"/g)).toHaveLength(1);
       expect(hostSection(html)).toContain("NIHO kamakura");
       expect(hostSection(html)).not.toContain("Panasonic");
-      expect(hostSection(html)).toContain(">N</span>");
+      // 顔が無いときは、頭文字だけの大きな枠を置かない（#886）
+      expect(hostSection(html)).not.toContain(">N</span>");
     }
     expect(jaBusiness).toContain("ホストについて");
     expect(jaBusiness).toContain("NIHO kamakura が開催");
@@ -317,7 +318,9 @@ describe("the detail page in Japanese: the differences that stay", () => {
     expect(jaUnknown).not.toContain("が開催");
     const jaPerson = await render("ja", registered("PERSON"));
     expect(jaPerson).toContain("NIHO kamakuraさんと");
-    expect(hostSection(jaPerson)).toContain("rounded-full");
+    // 顔が無い個人のホストも、頭文字の枠は置かず、名前の1行（#886）
+    expect(hostSection(jaPerson)).toContain("NIHO kamakura");
+    expect(hostSection(jaPerson)).not.toContain("rounded-full");
   });
 
   it("labels a business public-profile host in both languages, with its people on the Japanese page", async () => {

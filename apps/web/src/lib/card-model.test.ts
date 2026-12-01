@@ -21,7 +21,7 @@ describe("card display model", () => {
     expect(card.scheduleLabel).toBe("Every day · 1:00 PM / 6:00 PM");
     expect(card.priceLabel).toBe("¥15,000");
     expect(card.priceIsFrom).toBe(true);
-    expect(card.language).toEqual({ short: "EN · JA", full: "English & Japanese" });
+    expect(card.language).toEqual({ short: "English · Japanese", full: "English & Japanese" });
     expect(card.offers).toEqual(
       dinner.offers.map((offer) => ({ id: offer.id, minimumParticipants: offer.minimumParticipants, maxPartySize: offer.maxPartySize })),
     );
@@ -74,10 +74,11 @@ describe("card display model", () => {
 
 describe("display helpers", () => {
   it("shortens the language note for cards", () => {
-    expect(shortLanguageNote("English & Japanese")).toBe("EN · JA");
-    expect(shortLanguageNote("Japanese & basic English")).toBe("JA · basic EN");
-    expect(shortLanguageNote("English (basic) & Japanese")).toBe("basic EN · JA");
-    expect(shortLanguageNote("Japanese with English support")).toBe("JA · EN support");
+    expect(shortLanguageNote("English & Japanese")).toBe("English · Japanese");
+    expect(shortLanguageNote("Japanese / English")).toBe("Japanese · English");
+    expect(shortLanguageNote("Japanese & basic English")).toBe("Japanese · basic English");
+    expect(shortLanguageNote("English (basic) & Japanese")).toBe("basic English · Japanese");
+    expect(shortLanguageNote("Japanese with English support")).toBe("Japanese · English support");
     expect(shortLanguageNote("English, with an English-speaking guide")).toBe("English guide");
     expect(shortLanguageNote("English")).toBe("English");
   });

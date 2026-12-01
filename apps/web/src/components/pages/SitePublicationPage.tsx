@@ -18,8 +18,10 @@ import { loadClassificationOf } from "@/lib/experience-categories-server";
 import { jaYen } from "@/lib/ja-catalog";
 import { inquiryHref } from "@/lib/group-inquiry-entry";
 import { detailGuideHeading, detailTokyoRailLine, localizedMeetingOverview, publicStationAccess } from "@/lib/detail-page";
+import { detailGlanceRows, splitKnowBeforeNotes, type GlanceIcon } from "@/lib/detail-glance";
 import { siteNextDates } from "@/lib/guest-booking-source";
 import { guidesAboutExperience } from "@/lib/guide-registry";
+import { shortLanguageNote } from "@/lib/card-model";
 import { formatDuration, formatYen } from "@/lib/format";
 import { iconForText } from "@/lib/themes";
 import { publicMetadata } from "@/lib/public-metadata";
@@ -75,7 +77,8 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   const durations = durationValues.length === 1
     ? formatDuration(durationValues[0]!, locale)
     : durationValues.length > 1 ? `${formatDuration(durationValues[0]!, locale)}–${formatDuration(durationValues.at(-1)!, locale)}` : null;
-  const language = (content?.language ?? publication.content.facts.language).trim();
+  // 言語の書き方は、カードと同じ形（#886）。日本語の原稿は、書かれたまま。
+  const language = content ? content.language.trim() : shortLanguageNote(publication.content.facts.language);
   // The next dates and when the next one stops taking bookings (#146), read from the experience DB as the booking page reads them.
   // Only where a guest can book: otherwise there is nothing to book by, and a failed read shows none.
   const bookingHref = `${ja ? "/ja" : ""}/experiences/${publication.slug}/book`;
@@ -111,7 +114,8 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   const peopleLinks = ja && config.peoplePagesEnabled;
   const bookable = Boolean(publication.bookingAvailable && config.bookingsEnabled && config.guestBookingEnabled && offers.length);
   // The Japanese site writes yen with the half-width ¥, as its cards do.
-  const yen = (amount: number) => ja ? jaYen(amount) : formatYen(amount, "en");
+  // 0円は「Free／無料」と書く（¥0 とは書かない、#886）。
+  const yen = (amount: number) => amount === 0 ? (ja ? "無料" : "Free") : ja ? jaYen(amount) : formatYen(amount, "en");
   const lowest = offers.length ? Math.min(...offers.map((offer) => offer.pricing.adultPriceYen)) : null;
   // A page whose host has not opened bookings yet (#705) still shows its price (the adult price on the page) and the host;
   // it shows no booking card, no seller line and no offers. The adult price is the page version's, not a sale snapshot's.
@@ -141,8 +145,12 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
     durations ? { label: ja ? "所要時間" : "Duration", value: durations, icon: "clock" as const } : null,
     language ? { label: ja ? "対応言語" : "Language", value: language, icon: "language" as const } : null,
     groupSize ? { label: ja ? "参加人数" : "Group size", value: groupSize, icon: "people" as const } : null,
-    scheduleFacts.length ? { label: ja ? "開催日時" : "When", value: scheduleFacts.join(" · "), icon: "calendar" as const } : null,
+    scheduleFacts.length ? { label: ja ? "開催日時" : "When", value: scheduleFacts.join("\n"), icon: "calendar" as const } : null,
   ].filter((fact): fact is NonNullable<typeof fact> => Boolean(fact));
+  // 予約を決めるのに要ること（お子さま・最低料金・承認制・取消と締切・参加に向かない条件）を、料金の近くに（#886）。
+  const notSuitableFor = content?.notSuitableFor ?? publication.content.notSuitableFor;
+  const glance = detailGlanceRows({ offers, nextDates, notSuitableFor, locale, yen });
+  const knowNotes = splitKnowBeforeNotes(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo);
 
   return <>
     <JsonLd data={structured.touristTrip} />
@@ -178,9 +186,15 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
             <ul className="mt-[18px] grid grid-cols-2 gap-x-3 gap-y-4 border-y border-line py-[18px] lg:gap-x-6">
               {facts.map((fact) => <li key={fact.label} className="flex min-w-0 items-center gap-2.5">
                 <FactIcon kind={fact.icon} />
-                <span className="min-w-0"><span className="sr-only">{fact.label}: </span><span className="block text-body">{fact.value}</span></span>
+                <span className="min-w-0"><span className="sr-only">{fact.label}: </span><span className="block whitespace-pre-line text-body">{fact.value}</span></span>
               </li>)}
             </ul>
+            {glance.length ? <ul aria-label={ja ? "予約の前に、ひと目で分かること" : "Good to know before you book"} className="mt-6 grid gap-5">
+              {glance.map((row) => <li key={row.key} className="flex min-w-0 items-start gap-3.5">
+                <FactIcon kind={row.icon} />
+                <span className="min-w-0"><b className="block text-body font-strong">{row.title}</b>{row.detail ? <span className="mt-0.5 block text-muted text-meta [overflow-wrap:anywhere]">{row.detail}</span> : null}</span>
+              </li>)}
+            </ul> : null}
           </header>
           <aside className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
             {bookable && lowest !== null
@@ -202,7 +216,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                   : null}
               </section>}
           </aside>
-          <main className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             <section className="pt-6" aria-label={ja ? "概要" : "Overview"}>
               <p className="text-heading">{content?.lead ?? publication.content.lead}</p>
               {(content?.highlights ?? publication.content.highlights).length ? <ul className="mt-6 grid gap-3.5">
@@ -234,7 +248,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               </div>
             </section> : null}
             <HostAboutSection locale={locale} kind={providerKind} providerName={providerName} image={providerIdentityPhoto} bio={hostBioText}
-              areaLabel={area ? areaLabel(area, locale) : null} peopleLinks={peopleLinks}
+              areaLabel={area ? areaLabel(area, locale) : null} language={language || null} peopleLinks={peopleLinks}
               people={people.map((entry) => ({ name: entry.name, slug: entry.slug, role: entry.text.role, intro: entry.text.intro, photo: entry.photo }))}>
               {sellerLink}
             </HostAboutSection>
@@ -268,7 +282,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               <h2 className="text-section">{ja ? "参加前にご確認ください" : "Know before you go"}</h2>
               {cancellation.length ? <div className="mt-4"><h3 className="text-heading font-strong">{ja ? "キャンセル" : "Cancellation"}</h3><ul className="mt-2 space-y-2 text-muted">{cancellation.map((line) => <li key={`${line.label}-${line.text}`}>{line.label ? <b className="text-ink">{line.label}{ja ? "：" : ": "}</b> : null}{line.text}</li>)}</ul></div> : null}
               {(content?.notSuitableFor ?? publication.content.notSuitableFor).length ? <div className="mt-5"><h3 className="text-heading font-strong">{ja ? "参加に向かない条件" : "Not suitable for"}</h3><ul className="mt-2 list-disc space-y-2 pl-5 text-muted">{(content?.notSuitableFor ?? publication.content.notSuitableFor).map((value) => <li key={value}>{value}</li>)}</ul></div> : null}
-              {(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length ? <div className="mt-5"><h3 className="text-heading font-strong">{ja ? "参加前の注意" : "Notes"}</h3><ul className="mt-2 list-disc space-y-2 pl-5 text-muted">{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).slice(0, 4).map((value) => <li key={value}>{value}</li>)}</ul>{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length > 4 ? <details className="mt-3"><summary className="min-h-11 cursor-pointer py-2 text-moss underline underline-offset-4 text-body">{ja ? "すべての注意を見る" : "Read all notes"}</summary><ul className="list-disc space-y-2 pl-5 text-muted">{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).slice(4).map((value) => <li key={value}>{value}</li>)}</ul></details> : null}</div> : null}
+              {(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length ? <div className="mt-5"><h3 className="text-heading font-strong">{ja ? "参加前の注意" : "Notes"}</h3><ul className="mt-2 list-disc space-y-2 pl-5 text-muted">{knowNotes.shown.map((value) => <li key={value}>{value}</li>)}</ul>{knowNotes.folded.length ? <details className="mt-3"><summary className="min-h-11 cursor-pointer py-2 text-moss underline underline-offset-4 text-body">{ja ? "すべての注意を見る" : "Read all notes"}</summary><ul className="list-disc space-y-2 pl-5 text-muted">{knowNotes.folded.map((value) => <li key={value}>{value}</li>)}</ul></details> : null}</div> : null}
             </section> : null}
             {faq.length ? <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
               <h2 id="faq-heading" className="text-section">{ja ? "よくある質問" : "Questions before you book"}</h2>
@@ -287,7 +301,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               {hostStoryGuide ? <p className="mb-5"><Link href={`/guides/${hostStoryGuide.slug}`} className="link-leaf">Read the host story</Link></p> : null}
               <GuideTeasers guides={relatedGuides.guides} draftSlugs={relatedGuides.draftSlugs} columns="three" variant="detail" locale={locale} />
             </section> : null}
-          </main>
+          </div>
         </div>
         {relatedCards.length ? <section aria-labelledby="related-experiences-heading" className="pt-14">
           <h2 id="related-experiences-heading" className="mb-6 text-section">{ja ? "ほかの体験" : "More experiences in Kamakura"}</h2>
@@ -298,12 +312,15 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   </>;
 }
 
-function FactIcon({ kind }: { kind: "clock" | "language" | "people" | "calendar" }) {
+function FactIcon({ kind }: { kind: "clock" | "language" | "people" | "calendar" | GlanceIcon }) {
   return <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-sand text-moss">
     <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       {kind === "clock" ? <><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3 2" /></>
         : kind === "language" ? <><path d="M4 6h10M9 4v2m3 0c-.5 4-3 7-7 9m1-6c1 2 3 4 5 5M14 19l3.5-8 3.5 8m-5.7-2.6h4.4" /></>
-          : kind === "people" ? <><circle cx="9" cy="8" r="3" /><path d="M3.5 19v-1a5.5 5.5 0 0 1 11 0v1zM15 5.5a3 3 0 0 1 0 5.8M17 14a4.5 4.5 0 0 1 3.5 4.4v.6H18" /></>
+          : kind === "people" || kind === "children" ? <><circle cx="9" cy="8" r="3" /><path d="M3.5 19v-1a5.5 5.5 0 0 1 11 0v1zM15 5.5a3 3 0 0 1 0 5.8M17 14a4.5 4.5 0 0 1 3.5 4.4v.6H18" /></>
+            : kind === "alert" ? <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5.5M12 16.3v.2" /></>
+              : kind === "check" ? <><circle cx="12" cy="12" r="8.5" /><path d="m8.5 12.3 2.5 2.5 4.5-5" /></>
+                : kind === "money" ? <><circle cx="12" cy="12" r="8.5" /><path d="M9 8.5l3 4 3-4M9.5 13h5M9.5 15.5h5M12 12.5V17" /></>
             : <><rect x="4" y="5.5" width="16" height="15" rx="2" /><path d="M8 3.5v4M16 3.5v4M4 10h16M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 17h.01M12 17h.01" /></>}
     </svg>
   </span>;

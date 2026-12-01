@@ -34,7 +34,7 @@ export type HostAboutPerson = {
 };
 
 export function HostAboutSection({
-  locale, kind, providerName, image, bio, areaLabel = null, people, peopleLinks = false, id = "host", className = "scroll-mt-24 border-b border-line py-8 lg:py-10", children,
+  locale, kind, providerName, image, bio, areaLabel = null, language = null, people, peopleLinks = false, id = "host", className = "scroll-mt-24 border-b border-line py-8 lg:py-10", children,
 }: {
   locale: "en" | "ja";
   kind: "PERSON" | "BUSINESS" | null;
@@ -44,6 +44,8 @@ export function HostAboutSection({
   bio: string | null;
   /** The experience's area, shown under a business's name. */
   areaLabel?: string | null;
+  /** The language the experience is held in (the host's, #886): under the name, before the bio. */
+  language?: string | null;
   people: readonly HostAboutPerson[];
   peopleLinks?: boolean;
   id?: string;
@@ -55,24 +57,42 @@ export function HostAboutSection({
   const isPerson = kind === "PERSON";
   const isBusiness = kind === "BUSINESS";
   const hostNameLabel = providerName ?? (ja ? "ホスト名は未掲載です" : "Host name is unpublished");
+  const languageLine = language?.trim() ? <p className="mt-1 text-muted text-meta">{ja ? "対応言語：" : "Languages: "}{language}</p> : null;
+  // 顔が無いときは、頭文字だけの大きな枠を置かず、名前と場所の1行にする（#886）。
+  if (!image) {
+    const line = [providerName ?? hostNameLabel, !isPerson ? areaLabel : null].filter(Boolean).join(" · ");
+    return <section id={id} aria-labelledby={`${id}-heading`} className={className}>
+      <h2 id={`${id}-heading`} className="text-section">{ja ? "ホストについて" : "About your host"}</h2>
+      <p className="mt-4 text-body">{line}</p>
+      {languageLine}
+      {bio ? <HostBioText text={bio} locale={locale} /> : null}
+      <HostTeam people={people} peopleLinks={peopleLinks} isBusiness={isBusiness} ja={ja} />
+      {children}
+    </section>;
+  }
   return <section id={id} aria-labelledby={`${id}-heading`} className={className}>
     <h2 id={`${id}-heading`} className="text-section">{ja ? "ホストについて" : "About your host"}</h2>
     {!isPerson ? <>
       <div className="mt-4 flex items-start gap-4">
-        {image ? <Photo image={image} alt={image.alt} aspect="" rounded="rounded-2xl" className="size-20 shrink-0" sizes="80px" />
-          : providerName ? <HostMonogram name={providerName} className="size-20 rounded-2xl text-title" /> : null}
-        <div className="min-w-0"><p className="text-body">{hostNameLabel}</p>{areaLabel ? <p className="mt-1 text-muted text-meta">{areaLabel}</p> : null}</div>
+        <Photo image={image} alt={image.alt} aspect="" rounded="rounded-2xl" className="size-20 shrink-0" sizes="80px" />
+        <div className="min-w-0"><p className="text-body">{hostNameLabel}</p>{areaLabel ? <p className="mt-1 text-muted text-meta">{areaLabel}</p> : null}{languageLine}</div>
       </div>
       {bio ? <HostBioText text={bio} locale={locale} /> : null}
     </> : <div className="mt-4 flex items-start gap-4">
-      {image
-        ? <Photo image={image} alt={image.alt} aspect="" rounded="rounded-full" className="size-20 shrink-0" sizes="80px" />
-        : providerName ? <HostMonogram name={providerName} className="size-20 rounded-full text-title" /> : null}
+      <Photo image={image} alt={image.alt} aspect="" rounded="rounded-full" className="size-20 shrink-0" sizes="80px" />
       <div className="min-w-0">
         <p className="text-body">{hostNameLabel}</p>
+        {languageLine}
         {bio ? <HostBioText text={bio} locale={locale} /> : null}
       </div>
     </div>}
+    <HostTeam people={people} peopleLinks={peopleLinks} isBusiness={isBusiness} ja={ja} />
+    {children}
+  </section>;
+}
+
+function HostTeam({ people, peopleLinks, isBusiness, ja }: { people: readonly HostAboutPerson[]; peopleLinks: boolean; isBusiness: boolean; ja: boolean }) {
+  return <>
     {people.length ? <div className="mt-6 border-t border-line pt-5">
       <h3 className="text-heading font-strong">{ja ? "メンバー" : "Team"}</h3>
       <ul className="mt-6 grid gap-5">
@@ -92,6 +112,5 @@ export function HostAboutSection({
       </ul>
       {isBusiness ? <p className="mt-4 text-muted text-meta">{ja ? "当日の担当は、日によって変わることがあります。" : "The person leading your experience may vary by date."}</p> : null}
     </div> : null}
-    {children}
-  </section>;
+  </>;
 }

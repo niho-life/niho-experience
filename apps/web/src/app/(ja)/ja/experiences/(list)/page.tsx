@@ -76,7 +76,7 @@ export default async function JapaneseExperiencesPage({ searchParams }: { search
   return <ExperiencesPageView
     locale="ja" copy={copy} cards={cards} days={days} initialDate={initialDate} initialGuests={initialGuests}
     searchQuery={searchQuery} category={category} categories={categories} bookingSources={bookingSources}
-    empty={inquiryOpen ? <JaListEmpty total={allCards.length} /> : <EmptyResults key="empty-results" clearHref={filtersActive ? "/ja/experiences" : null} searchActive={Boolean(searchQuery)} />}
+    empty={inquiryOpen ? <JaListEmpty total={allCards.length} clearHref={filtersActive ? "/ja/experiences" : null} /> : <EmptyResults key="empty-results" clearHref={filtersActive ? "/ja/experiences" : null} searchActive={Boolean(searchQuery)} />}
     consult={inquiryOpen ? <JaListConsult /> : undefined}
   />;
 }
