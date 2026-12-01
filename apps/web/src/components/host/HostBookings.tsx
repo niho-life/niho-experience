@@ -44,6 +44,7 @@ import { HostOtaBookingDetail } from "./HostOtaBookingDetail";
 import { HostPrimaryAction } from "./HostPrimaryAction";
 import { HostSegmented } from "./HostSegmented";
 import { HostSidePanel } from "./HostSidePanel";
+import { HostTranslatePanelStateProvider } from "./HostTranslatePanel";
 import { refreshHostBadges } from "./HostBadges";
 import { HostPageBody } from "./ui";
 
@@ -309,7 +310,8 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
 
   const emptyText = filter === "upcoming" ? null : rows.length ? "該当する予約はありません" : "まだ予約はありません";
   return (
-    // Nothing chosen: the page column alone (centered). One chosen: from lg the list and a column that reaches the window's edge.
+    <HostTranslatePanelStateProvider>
+    {/* Nothing chosen: the page column alone (centered). One chosen: from lg the list and a column that reaches the window's edge. */}
     <div className={selectedId ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(400px,480px)] lg:items-start" : "mx-auto w-full max-w-[1120px]"}>
       <div className="min-w-0" onClickCapture={keepInPage}>
         <HostPageBody width="read">
@@ -371,5 +373,6 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
         {detail}
       </HostSidePanel>
     </div>
+    </HostTranslatePanelStateProvider>
   );
 }

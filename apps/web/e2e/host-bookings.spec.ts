@@ -143,6 +143,15 @@ test("通訳を始める shows the guest's QR, the host's own way in, who has jo
   await expect(who.nth(0)).toHaveText("接続中", { timeout: 15_000 });
   await expect(room.getByText("通訳中")).toBeVisible();
   await expect(who.nth(1)).toHaveText("接続中", { timeout: 15_000 });
+  const initialViewport = page.viewportSize();
+  for (const width of [1023, 1024]) {
+    await page.setViewportSize({ width, height: initialViewport?.height ?? 900 });
+    await expect(room).toBeVisible();
+    await expect(room.getByRole("img", { name: "ゲスト用の招待 QR コード" })).toBeVisible();
+    await expect(room.getByRole("button", { name: "通訳を終了" })).toBeVisible();
+    await expect(booking.getByRole("button", { name: "通訳を始める" })).toHaveCount(0);
+  }
+  if (initialViewport) await page.setViewportSize(initialViewport);
   // Not fullPage: that resizes the page for a moment, which swaps the column for the sheet and the room with it.
   await page.screenshot({ path: testInfo.outputPath("translate-live.png") });
 
