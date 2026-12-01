@@ -1,13 +1,13 @@
-import { hasSavedChangesSincePublication, type WriteCategory, type WriteGuide, type WriteProviderChoice } from "@/lib/write/client-types";
+import { hasSavedChangesSincePublication, writeStatusLabel, WRITE_STATE_WORDS, type WriteCategory, type WriteGuide, type WriteProviderChoice } from "@/lib/write/client-types";
 
 /** 記事の一覧（#845）。見た目から切り離した判定：絞り込み・件数・カードに出す文字。 */
 export type ArticleFilter = "ALL" | "PUBLISHED" | "DRAFT" | "STOPPED";
 
 export const ARTICLE_FILTERS: readonly { readonly key: ArticleFilter; readonly label: string }[] = [
   { key: "ALL", label: "すべて" },
-  { key: "PUBLISHED", label: "公開中" },
-  { key: "DRAFT", label: "下書き" },
-  { key: "STOPPED", label: "停止中" },
+  { key: "PUBLISHED", label: WRITE_STATE_WORDS.published },
+  { key: "DRAFT", label: WRITE_STATE_WORDS.draft },
+  { key: "STOPPED", label: WRITE_STATE_WORDS.stopped },
 ];
 
 /** 停止中は、自分で止めた記事と、運営により止められた記事の両方。 */
@@ -35,20 +35,18 @@ export function filterArticles<T extends Pick<WriteGuide, "status" | "title" | "
 export type ArticleTone = "live" | "changed" | "draft" | "stopped" | "ops";
 
 export interface ArticleStatus {
-  /** 色を見なくても分かる文字。例：「公開中」「公開中 ・ 公開していない変更あり」。 */
+  /** 色を見なくても分かる文字。例：「公開中」「公開中・まだ公開していない変更があります」。 */
   readonly text: string;
   readonly tone: ArticleTone;
 }
 
-/** 公開中・限定公開・下書き・停止中・運営により停止、と「公開していない変更あり」。取り違えないよう、状態は必ず文字で出す。 */
+/** 状態の言葉は編集画面の帯と同じ（`writeStatusLabel`、#922）。色を見なくても分かるよう、必ず文字で出す。 */
 export function articleStatus(guide: Pick<WriteGuide, "status" | "currentPublication" | "revision">): ArticleStatus {
-  if (guide.status === "OPS_STOPPED") return { text: "運営により停止", tone: "ops" };
-  if (guide.status === "STOPPED") return { text: "停止中", tone: "stopped" };
-  if (guide.status === "DRAFT") return { text: "下書き", tone: "draft" };
-  const published = guide.currentPublication?.visibility === "UNLISTED" ? "限定公開" : "公開中";
-  return hasSavedChangesSincePublication(guide)
-    ? { text: `${published} ・ 公開していない変更あり`, tone: "changed" }
-    : { text: published, tone: "live" };
+  const text = writeStatusLabel(guide);
+  if (guide.status === "OPS_STOPPED") return { text, tone: "ops" };
+  if (guide.status === "STOPPED") return { text, tone: "stopped" };
+  if (guide.status === "DRAFT") return { text, tone: "draft" };
+  return { text, tone: hasSavedChangesSincePublication(guide) ? "changed" : "live" };
 }
 
 const JST = "Asia/Tokyo";

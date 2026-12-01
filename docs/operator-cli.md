@@ -241,9 +241,7 @@ stg（`https://experience-stg.niho.life`、`9332dee3`＝#581・#582 を含む ma
 - 公開の妨げ `MANUSCRIPT_REQUIRED` を消す操作（事務局の原稿の確認）が CLI に無かった → `product review` を足した。
 - 提供者の写真が無いと街の人が表示されない → `provider photo-add` を足した。
 - 公開済みの商品に `product publish` を再実行すると 403 の「許可リストにない」という誤った案内が出た → 公開済みは `unchanged`、下書き用 API の `FORBIDDEN` は別の案内にした。
-
-見つけたが直していないこと：
-- `guide publish` の結果の URL は、日本語の記事でも `/guides/<slug>`（英語側の 404）になる（サーバーの記事 API の既存の挙動。実際の URL は `/ja/guides/<slug>`）。
+- `guide publish` の結果の URL が、日本語の記事でも `/guides/<slug>`（英語側の 404）になっていた → 記事の言語の側（日本語は `/ja/guides/<slug>`）を返すように直した（#922。サーバーの記事 API が決める。`apps/web/src/lib/write/public-path.ts`）。
 
 stg に残したもの（CLI では消せない）：
 - 提供者「NIHO kamakura」（stg の販売者のある提供者）の公開プロフィールと提供者の写真（単色の画像）。
