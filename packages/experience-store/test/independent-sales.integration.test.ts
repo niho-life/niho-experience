@@ -558,4 +558,3 @@ describe("the sales context the settings screens read (#891)", { skip }, () => {
     });
   });
 });
-

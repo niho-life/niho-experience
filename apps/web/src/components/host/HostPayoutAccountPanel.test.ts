@@ -215,4 +215,3 @@ describe("受取口座 leads with the chosen sales plan", () => {
     expect(PAYOUT_ACCOUNT_TEXT.consentOutdated).toContain("予約の受付");
   });
 });
-

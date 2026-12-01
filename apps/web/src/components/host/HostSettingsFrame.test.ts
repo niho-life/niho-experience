@@ -116,4 +116,3 @@ describe("NIHOサポート is listed for the earlier contract only (#891 10)", (
     expect(await frame({ role: "EDITOR" })).not.toContain("NIHOサポート</span>");
   });
 });
-

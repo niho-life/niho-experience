@@ -88,4 +88,3 @@ describe("host settings navigation", () => {
     expect(items(true, "EDITOR")).not.toContain("NIHOサポート");
   });
 });
-
