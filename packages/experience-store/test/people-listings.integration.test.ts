@@ -120,6 +120,72 @@ describe("Member profiles and people listings", { skip: databaseUrl === undefine
     } finally { await db.dispose(); }
   });
 
+  it("saves and republishes in one transaction for a live profile, and keeps a partial English out of the English page (#835)", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "member_profile_save_publish");
+    try {
+      const { profiles, member, photo, product } = await fixture(db.pool);
+      const owner = await member("member-owner", "OWNER");
+      const cohost = await member("member-cohost", "COHOST");
+      await product("public-product", true);
+      const publicationRows = async () => (await db.pool.query<{ draft_version: number; consent_method: string; withdrawn: boolean; english: boolean; photo_asset_id: string }>(
+        `SELECT draft_version::int AS draft_version, consent_method, withdrawn_at IS NOT NULL AS withdrawn, content_en IS NOT NULL AS english, photo_asset_id::text
+           FROM experience_provider_member_profile_publications WHERE provider_id=$1 AND member_id=$2 ORDER BY draft_version`, [cohost.providerId, cohost.memberId])).rows;
+
+      const first = await profiles.save(cohost, draft("名前"));
+      const withPhoto = await photo(cohost, first.draft!.version);
+      const base = withPhoto.draft!;
+      const same = { name: "名前", ja: JA, en: null, photo: base.photo, expectedVersion: base.version };
+
+      // No live publication: nothing is saved, not even the draft.
+      await assert.rejects(profiles.save(cohost, { ...same, ja: { ...JA, intro: "変えた紹介" }, publish: true }), StoreConflictError);
+      assert.equal((await profiles.get(cohost)).draft?.version, base.version);
+      assert.equal((await profiles.get(cohost)).draft?.ja.intro, JA.intro);
+      await assert.rejects(profiles.save(cohost, { ...same, publish: "yes" }), StoreValidationError);
+      await assert.rejects(profiles.save(cohost, { ...same, publish: true }, "adm_synthetic_people"), StoreAccessDeniedError);
+
+      await profiles.publish(cohost, base.version, true);
+      await profiles.saveProductSelection(owner, "public-product", [cohost], []);
+
+      // A save without publish never changes the live version.
+      const draftOnly = await profiles.save(cohost, { ...same, ja: { ...JA, intro: "下書きだけ" } });
+      assert.equal(draftOnly.publication?.version, base.version);
+      assert.equal((await publicationRows()).length, 1);
+
+      // A save with publish replaces the live version at the new draft version, with the member's own consent.
+      const live = await profiles.save(cohost, { name: "新しい名前", ja: JA, en: { role: EN.role, area: null, quote: null, intro: null }, photo: base.photo, expectedVersion: draftOnly.draft!.version, publish: true });
+      assert.equal(live.publication?.version, live.draft?.version);
+      assert.equal(live.publication?.name, "新しい名前");
+      const rows = await publicationRows();
+      assert.deepEqual(rows.map((row) => [row.draft_version, row.withdrawn, row.consent_method, row.english]), [[base.version, true, "SELF", false], [live.draft!.version, false, "SELF", true]]);
+      // English with a title but no introduction is saved, and is not shown on the English page.
+      assert.deepEqual(await profiles.listPublicForExperience("public-product", "en"), []);
+      assert.equal((await profiles.listPublicForExperience("public-product", "ja"))[0]?.name, "新しい名前");
+
+      // An English field needs its Japanese field; all-empty English is "no English".
+      await assert.rejects(profiles.save(cohost, { name: "新しい名前", ja: { ...JA, role: null }, en: EN, photo: live.draft!.photo, expectedVersion: live.draft!.version }), StoreValidationError);
+      const noEnglish = await profiles.save(cohost, { name: "新しい名前", ja: JA, en: { role: null, area: null, quote: null, intro: null }, photo: live.draft!.photo, expectedVersion: live.draft!.version });
+      assert.equal(noEnglish.draft?.en, null);
+      const withEnglish = await profiles.save(cohost, { name: "新しい名前", ja: JA, en: EN, photo: noEnglish.draft!.photo, expectedVersion: noEnglish.draft!.version, publish: true });
+      assert.equal((await profiles.listPublicForExperience("public-product", "en"))[0]?.text.intro, EN.intro);
+
+      // An incomplete draft is refused as a whole: the draft keeps its text and the live version is untouched.
+      await assert.rejects(profiles.save(cohost, { name: "新しい名前", ja: { ...JA, intro: null }, en: null, photo: withEnglish.draft!.photo, expectedVersion: withEnglish.draft!.version, publish: true }), StoreValidationError);
+      const after = await profiles.get(cohost);
+      assert.equal(after.draft?.version, withEnglish.draft?.version);
+      assert.equal(after.draft?.ja.intro, JA.intro);
+      assert.equal(after.publication?.version, withEnglish.publication?.version);
+
+      // A new photo on a live profile goes live with it.
+      const swapped = await (async () => {
+        const id = randomUUID();
+        return profiles.addPhoto(cohost, after.draft!.version, "新しい写真", { id, objectKey: `experience-provider-media/${id}.jpg`, sourceRefHash: "b".repeat(64), width: 800, height: 800, byteSize: 4096 }, undefined, true);
+      })();
+      assert.equal(swapped.publication?.version, swapped.draft?.version);
+      assert.equal((await publicationRows()).at(-1)?.photo_asset_id, swapped.draft?.photo?.assetId);
+      await assert.rejects(profiles.addPhoto(cohost, swapped.draft!.version, "x", { id: randomUUID(), objectKey: "x", sourceRefHash: "c".repeat(64), width: 1, height: 1, byteSize: 1 }, "adm_synthetic_people", true), StoreAccessDeniedError);
+    } finally { await db.dispose(); }
+  });
+
   it("requires active proxy permission plus version-specific consent and separate Admin verification", async () => {
     const db = await createIsolatedDatabase(databaseUrl, "member_profile_proxy");
     try {

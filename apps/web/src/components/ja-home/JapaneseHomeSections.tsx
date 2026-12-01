@@ -18,8 +18,7 @@ export function PeopleBand({ featured, people, facesLimit }: { featured: PublicP
         <span className="hand text-moss">neighbors</span>
         <h2 id="people-band" className="text-section">街の人</h2>
         <p className="mt-3 text-section">{featured.name}</p>
-        <p className="text-muted">{featured.roleJa}・{featured.areaJa}</p>
-        {featured.quoteJa ? <p className="mt-4 text-heading">「{featured.quoteJa}」</p> : null}
+        {featured.roleJa ? <p className="text-muted">{featured.roleJa}</p> : null}
         {featured.introJa ? <p className="mt-3 line-clamp-3 max-w-[40rem] text-muted">{featured.introJa}</p> : null}
         <div className="mt-5"><Link href={`/ja/people/${featured.slug}`} className={buttonClass("primary", "max-sm:w-full")}>この人に会いにいく</Link></div>
         <div className="mt-6 flex flex-wrap items-center gap-3">

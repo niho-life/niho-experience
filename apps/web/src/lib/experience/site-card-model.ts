@@ -1,4 +1,5 @@
 import { japaneseListPublication } from "@/lib/experience-list-catalog";
+import { providerImageFor } from "./provider-image";
 import { providerKindFor, providerNameFor } from "./provider-name";
 import type { SitePublicExperience, SitePublicOffer } from "./site-publications";
 import type { CardModel } from "@/lib/card-model";
@@ -33,7 +34,7 @@ function japaneseSiteCard(item: SitePublicExperience, { people = item.memberProf
   const kind = providerKindFor(publication, item.sellerDisclosure?.sellerKind);
   const withLabel = jaGuideLine(people.map((entry) => entry.name)) ?? (providerName ? (kind === "PERSON" ? `${providerName}さんと` : kind === "BUSINESS" ? `${providerName}が案内` : `ホスト：${providerName}`) : "");
   const faceName = people[0]?.name.trim() || providerName || "";
-  const faceUrl = people[0]?.photo?.src ?? publication.providerPhoto?.src ?? null;
+  const faceUrl = people[0]?.photo?.src ?? providerImageFor(publication, kind)?.src ?? null;
   const durations = offers.map((offer) => offer.durationMinutes).sort((a, b) => a - b);
   const prices = offers.map((offer) => offer.pricing.adultPriceYen);
   const photo = publication.photos[0];
@@ -77,12 +78,7 @@ export function sitePublicationCard(item: SitePublicExperience, locale: "en" | "
   // The English card (the Japanese list has its own): the English public name when the provider has one (#587).
   const providerName = providerNameFor(publication, "en");
   const kind = providerKindFor(publication, sellerDisclosure?.sellerKind);
-  const legacyFaceMedia = kind === "BUSINESS"
-    ? publication.businessLogo
-    : kind === "PERSON" ? publication.providerPhoto : publication.providerPhoto ?? publication.businessLogo;
-  const faceMedia = publication.providerPublicName
-    ? publication.providerPhoto ?? (publication.providerKind === "BUSINESS" ? publication.businessLogo : null)
-    : legacyFaceMedia;
+  const faceMedia = providerImageFor(publication, kind);
   const faceImage = faceMedia ? { url: faceMedia.src, alt: faceMedia.alt } : null;
   return {
     slug: publication.slug,

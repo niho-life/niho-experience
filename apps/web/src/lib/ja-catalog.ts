@@ -2,6 +2,7 @@ import {
   EXPERIENCE_CATEGORIES, EMPTY_EXPERIENCE_CLASSIFICATION,
   type ExperienceCategoryId, type ExperienceClassification,
 } from "@niho-experience/experience-domain";
+import { providerImageFor } from "./experience/provider-image";
 import { providerKindFor, providerNameFor } from "./experience/provider-name";
 import type { SitePublicExperience } from "./experience/site-publications";
 
@@ -51,7 +52,7 @@ export function jaCardOf(item: SitePublicExperience, classification: ExperienceC
   const name = providerNameFor(item.publication, "ja");
   const kind = providerKindFor(item.publication, item.sellerDisclosure?.sellerKind);
   const photo = item.publication.photos[0];
-  const face = item.publication.providerPhoto;
+  const face = providerImageFor(item.publication, kind);
   const durations = offers.map((offer) => offer.durationMinutes);
   const bookable = item.publication.bookingAvailable === true && offers.length > 0;
   return {

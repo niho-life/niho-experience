@@ -24,8 +24,7 @@ export function PeopleListPage({ people }: { people: readonly PublicPerson[] }) 
               <Link href={`/ja/people/${person.slug}`} className="group block">
                 <Photo image={{ url: person.photo.src, alt: person.photo.altJa }} alt={person.photo.altJa} sizes="(min-width: 1024px) 220px, (min-width: 640px) 30vw, 45vw" aspect="aspect-[4/5]" rounded="rounded-[18px]" />
                 <span className="mt-3 block group-hover:underline text-heading">{person.name}</span>
-                <span className="block text-meta">{person.roleJa}</span>
-                <small className="block text-muted">{person.areaJa}</small>
+                {person.roleJa ? <span className="block text-meta">{person.roleJa}</span> : null}
               </Link>
             </li>
           ))}
@@ -58,8 +57,7 @@ export function PersonPage({ person, experiences }: { person: PublicPerson; expe
         <div>
           <p className="hand text-moss">{person.name}</p>
           <h1 className="mt-1 text-display">{person.name}</h1>
-          <p className="mt-2 text-muted">{person.roleJa}・{person.areaJa}</p>
-          {person.quoteJa ? <p className="mt-5 text-section">「{person.quoteJa}」</p> : null}
+          {person.roleJa ? <p className="mt-2 text-muted">{person.roleJa}</p> : null}
           {person.introJa ? <p className="mt-4 max-w-[40rem] whitespace-pre-line text-muted">{person.introJa}</p> : null}
           {person.photo.credit ? <p className="mt-3 text-muted text-caption">写真：{person.photo.credit}</p> : null}
           {config.personMessagesEnabled ? <PersonMessageForm slug={person.slug} name={person.name} /> : null}

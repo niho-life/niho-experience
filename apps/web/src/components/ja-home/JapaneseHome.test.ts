@@ -34,8 +34,10 @@ describe("日本語トップ（#563）", () => {
     const html = renderToStaticMarkup(createElement(PeopleBand, { featured: people[0], people, facesLimit: 2 } as never));
     expect(html).toContain("街の人");
     expect(html).toContain("鎌倉 一郎");
-    expect(html).toContain("料理家・鎌倉");
-    expect(html).toContain("「毎日、鍋を洗う。」");
+    expect(html).toContain("料理家");
+    // The area and the quote are not shown, and no lone "・" is left behind (#835).
+    expect(html).not.toContain("料理家・");
+    expect(html).not.toContain("毎日、鍋を洗う。");
     expect(html).toContain("この人に会いにいく");
     expect(html).toContain('href="/ja/people/a"');
     expect(html).toContain('href="/ja/people/b"');

@@ -4,6 +4,7 @@ import type { PublicExperiencePublication, PublicSellerDisclosure } from "@niho-
 import type { ExperiencePublicationDetailForSite } from "@/lib/experience-types";
 import { experiencePublicationRepository, guestBookingRepository, providerSellerDisclosureRepository } from "./store-server";
 import { config } from "@/lib/config";
+import { providerImageFor } from "./provider-image";
 import { providerKindFor, providerNameFor } from "./provider-name";
 import { projectSitePublicSaleTerms, type SitePublicSaleTerms } from "./site-publications";
 
@@ -90,7 +91,7 @@ function detailOf(publication: PublicExperiencePublication, terms: SitePublicSal
   const businessLogo = publication.businessLogo ? localizedPhoto(publication.businessLogo) : null;
   const providerName = providerNameFor(publication, locale) ?? publication.sellerDisplayName ?? "";
   const providerKind = providerKindFor(publication, disclosure?.sellerKind);
-  const hostAvatar = providerPhoto ?? (publication.providerPublicName && providerKind === "BUSINESS" ? businessLogo : null);
+  const hostAvatar = providerImageFor({ providerPhoto, businessLogo }, providerKind);
   const canonicalUrl = `${config.siteUrl}${locale === "ja" ? "/ja" : ""}/experiences/${encodeURIComponent(publication.slug)}`;
   const sellerLegalUrl = terms?.sellerDisclosureUrl
     ?? (disclosure?.method === "NATIVE" ? `${config.siteUrl}${locale === "ja" ? "/ja" : ""}/experiences/${encodeURIComponent(publication.slug)}/seller` : "");

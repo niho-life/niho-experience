@@ -1,0 +1,452 @@
+<!doctype html>
+<!--
+  ホスト画面：プロフィール（/host/profile）のリファイン v1（モック、2026-12-01）
+  - 名前・文章・画像はすべて合成。画面の文言と配置の参照に使い、コードは写さない。文字は #827 の役割クラスを使う前提。
+  - 参考にした型：Airbnb の「プロフィールを編集」（大きな写真＋「編集」、行をタップしてダイアログで1項目ずつ、保存は1つ）。
+  - 今の画面からなくすもの：エリア、ひとこと、同意のチェック5つ、下書き、クレジット、写真の説明、写真の用途、「見え方」の常設、「ほかのメンバー」、代理入力を許可するボタン、保存・再読込・戻すボタン。
+  - 同意の記録：#828 と同じく、保存・公開のボタンを押すことを同意として扱い、今と同じ値（consentConfirmed／rights-confirmed／profileConsent／photoConsent）を送る。
+  - 作っていないもの：通信が切れたとき（#828 の「もう一度送る」と同じ）、版の競合、読込中、権限切れ、写真の切り抜き。
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ホスト画面：プロフィールのリファイン v1（モック）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:"NIHO Sans";font-weight:100 400;src:local("Hiragino Sans W3"),local("HiraginoSans-W3"),local("Hiragino Kaku Gothic ProN W3"),local("HiraKakuProN-W3")}
+@font-face{font-family:"NIHO Sans";font-weight:500 600;src:local("Hiragino Sans W4"),local("HiraginoSans-W4"),local("Yu Gothic Medium"),local("YuGothic-Medium"),local("Noto Sans CJK JP Medium"),local("NotoSansCJKjp-Medium")}
+@font-face{font-family:"NIHO Sans";font-weight:700 900;src:local("Hiragino Sans W6"),local("HiraginoSans-W6"),local("Hiragino Kaku Gothic ProN W6"),local("HiraKakuProN-W6")}
+:root{
+  --ink:#222;--muted:#6a6a6a;--line:#ebebeb;--field:#b0b0b0;--sand:#f5f5f2;--moss:#355e1f;--leaf-pale:#eef5e3;--danger:#a8321e;
+  --sans:"Nunito","NIHO Sans","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,"Noto Sans JP",system-ui,sans-serif;
+  --t-h1:700 28px/1.25 var(--sans);--t-h2:700 22px/1.3 var(--sans);--t-title:700 20px/1.3 var(--sans);
+  --t-body:400 16px/1.6 var(--sans);--t-label:500 16px/1.35 var(--sans);--t-meta:400 14px/1.43 var(--sans);--t-cap:400 12px/1.33 var(--sans);--t-nav:500 14px/1.3 var(--sans);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:var(--t-body);color:var(--ink);background:#e7e7e3;-webkit-font-smoothing:antialiased;line-break:strict;text-wrap:pretty}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
+a{color:inherit;text-decoration:none}
+[hidden]{display:none!important}
+svg.i{width:24px;height:24px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+/* mock chrome */
+.mockbar{position:sticky;top:0;z-index:200;display:flex;align-items:center;gap:8px;padding:10px 16px;background:#1c1c1a;color:#fff;overflow-x:auto;font:600 13px/1.3 var(--sans)}
+.mockbar strong{margin-right:8px;white-space:nowrap}
+.mockbar .sep{width:1px;height:22px;background:#4a4a46;margin:0 4px;flex:none}
+.mockbar button{padding:6px 12px;border:1px solid #4a4a46;border-radius:999px;color:#d6d6d1;white-space:nowrap}
+.mockbar button[aria-pressed="true"]{background:#fff;color:#1c1c1a;border-color:#fff}
+.stage{padding:20px 20px 48px;overflow-x:auto}
+.caption{max-width:1240px;margin:0 auto 14px;font:400 14px/1.65 var(--sans);color:#4b4b47}
+.caption b{color:#1c1c1a}
+.caption ul{margin:4px 0 0 1.3em}
+
+/* desktop window */
+.win{position:relative;width:1240px;height:840px;margin:0 auto;background:#fff;border-radius:14px;box-shadow:0 24px 70px rgb(0 0 0/.16);overflow:hidden;display:flex;flex-direction:column}
+.urlbar{flex:none;height:38px;display:flex;align-items:center;gap:7px;padding:0 14px;background:#f1f1ee;border-bottom:1px solid var(--line)}
+.urlbar i{width:11px;height:11px;border-radius:50%;background:#d8d8d3}
+.urlbar span{margin-left:14px;padding:3px 14px;border-radius:8px;background:#fff;font:var(--t-cap);color:var(--muted)}
+.app{flex:1;min-height:0;display:grid;grid-template-columns:232px minmax(0,1fr)}
+.sb{display:flex;flex-direction:column;gap:2px;padding:18px 12px 14px;border-right:1px solid var(--line)}
+.brand{display:flex;align-items:baseline;gap:6px;padding:4px 10px 16px;font:800 17px/1.2 var(--sans)}
+.brand small{font:500 13px/1.2 var(--sans);padding:2px 7px;border-radius:999px;background:var(--sand);color:var(--muted)}
+.hostsw{display:flex;align-items:center;gap:10px;margin-bottom:12px;padding:8px 10px;border:1px solid var(--line);border-radius:12px;font:var(--t-nav);white-space:nowrap;overflow:hidden}
+.hostsw .pic{width:28px;height:28px;border-radius:8px}
+.si{display:flex;align-items:center;gap:10px;height:40px;padding:0 10px;border-radius:10px;font:var(--t-nav);color:var(--muted)}
+.si svg.i{width:18px;height:18px}
+.si.on{background:var(--sand);color:var(--ink)}
+.pane{position:relative;min-height:0;display:flex;flex-direction:column}
+.main{flex:1;min-height:0;overflow:auto;padding:32px 56px 64px}
+.inner{max-width:880px;margin:0 auto}
+
+/* page */
+.crumb{display:inline-flex;align-items:center;gap:2px;margin-bottom:12px;font:500 14px/1.3 var(--sans)}
+.crumb svg.i{width:18px;height:18px}
+.crumb:hover{text-decoration:underline;text-underline-offset:4px}
+.ph{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.h1{font:var(--t-h1)}
+.ghost{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 16px;border:1px solid var(--line);border-radius:999px;font:500 14px/1 var(--sans);white-space:nowrap}
+.ghost:hover{background:var(--sand)}
+.ghost svg.i{width:18px;height:18px}
+.tabs{display:flex;gap:28px;margin-top:18px;border-bottom:1px solid var(--line)}
+.tabs button{display:flex;align-items:center;gap:10px;padding:12px 2px 13px;font:var(--t-label);color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
+.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--ink)}
+.tabs .pic{width:28px;height:28px}
+.prof{display:grid;grid-template-columns:200px minmax(0,1fr);gap:72px;padding-top:40px;align-items:start}
+
+/* photo */
+.pic{display:block;flex:none;overflow:hidden;background:var(--sand);color:var(--muted)}
+.pic svg{display:block;width:100%;height:100%}
+.pic.round{border-radius:50%}
+.pic.logo{border-radius:22%}
+.pic.none{display:grid;place-items:center;background:#f2f2f2;font:700 64px/1 var(--sans);color:#b8b8b2}
+.tabs .pic.none,.hostsw .pic.none{font-size:13px}
+.pv .pic.none{font-size:28px}
+.photo{position:sticky;top:0;display:flex;flex-direction:column;align-items:center;gap:26px}
+.photo .wrap{position:relative;width:200px;height:200px}
+.photo .wrap .pic{width:200px;height:200px}
+.photo .wrap .pic.logo{border-radius:36px}
+.pill{position:absolute;left:50%;bottom:-16px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 16px;border-radius:999px;background:#fff;box-shadow:0 2px 12px rgb(0 0 0/.16);font:500 14px/1 var(--sans);white-space:nowrap}
+.pill:hover{box-shadow:0 4px 18px rgb(0 0 0/.22)}
+.pill svg.i{width:18px;height:18px}
+.status{display:flex;flex-direction:column;align-items:center;gap:8px;font:var(--t-meta)}
+.status .dot{display:inline-flex;align-items:center;gap:8px;font:500 14px/1.3 var(--sans)}
+.status .dot::before{content:"";width:8px;height:8px;border-radius:50%;background:#4f9a2a}
+.link{font:500 14px/1.43 var(--sans);text-decoration:underline;text-underline-offset:3px}
+.link.mute{color:var(--muted)}
+
+/* Airbnb-like rows */
+.rows{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:48px}
+.row{display:flex;align-items:center;gap:14px;width:100%;min-height:72px;padding:14px 0;border-bottom:1px solid var(--line)}
+.row .tx{flex:1;min-width:0}
+.row .tx small{display:block;font:var(--t-meta);color:var(--muted)}
+.row .tx span{display:block;font:var(--t-body);line-height:1.4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.empty .tx span{color:var(--muted)}
+.row svg.chev{width:18px;height:18px}
+button.row:hover .tx span{text-decoration:underline;text-underline-offset:4px}
+.about{margin-top:36px}
+.about h2{font:var(--t-h2)}
+.about p{margin-top:12px;max-width:36em;white-space:pre-line}
+.about .link{display:inline-block;margin-top:14px;font-size:16px}
+.addbox{display:block;width:100%;margin-top:14px;padding:22px 20px;border:1px dashed var(--field);border-radius:14px;color:var(--muted)}
+.addbox b{display:block;font:var(--t-label);color:var(--ink);text-decoration:underline;text-underline-offset:4px}
+.addbox:hover{border-color:var(--ink)}
+.proxy{margin-top:40px;padding-top:18px;border-top:1px solid var(--line);font:var(--t-meta);color:var(--muted)}
+.ro{margin-top:8px;font:var(--t-meta);color:var(--muted)}
+
+/* bottom bar (first publish only) */
+.bar{flex:none;display:flex;align-items:center;justify-content:space-between;gap:20px;padding:16px 56px;border-top:1px solid var(--line);background:#fff}
+.bar .tx{font:var(--t-label)}
+.bar .tx small{display:block;margin-top:2px;font:var(--t-meta);color:var(--muted)}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:48px;padding:0 26px;border-radius:10px;background:var(--ink);color:#fff;font:500 16px/1 var(--sans);white-space:nowrap}
+.btn:hover{background:#000}
+.btn:disabled{background:#ddd;cursor:default}
+
+/* dialog */
+.scrim{position:absolute;inset:0;z-index:50;display:grid;place-items:center;background:rgb(0 0 0/.45)}
+.dlg{width:568px;max-height:calc(100% - 64px);display:flex;flex-direction:column;border-radius:28px;background:#fff;box-shadow:0 20px 60px rgb(0 0 0/.28);overflow:hidden}
+.dlg .x{align-self:flex-start;margin:16px 0 0 16px;width:36px;height:36px;display:grid;place-items:center;border-radius:50%}
+.dlg .x:hover{background:var(--sand)}
+.dlg .x svg.i{width:18px;height:18px}
+.dlg .bd{padding:8px 24px 24px;overflow:auto}
+.dlg h3{font:700 22px/1.3 var(--sans)}
+.dlg .help{margin-top:6px;font:var(--t-meta);color:var(--muted)}
+.dlg .ft{flex:none;display:flex;justify-content:flex-end;padding:16px 24px;border-top:1px solid var(--line)}
+.fl{position:relative;display:block;margin-top:18px;border:1px solid var(--field);border-radius:12px;background:#fff}
+.fl:focus-within{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.fl>span{position:absolute;left:14px;top:9px;font:var(--t-cap);color:var(--muted)}
+.fl input,.fl textarea{display:block;width:100%;padding:29px 14px 11px;border:0;border-radius:12px;background:none;font:var(--t-body);color:var(--ink);outline:none;resize:none}
+.fl textarea{min-height:148px}
+.fl textarea.en{min-height:112px}
+.fl ::placeholder{color:#9a9a96}
+.under{display:flex;justify-content:space-between;gap:12px;margin-top:6px;font:var(--t-cap);color:var(--muted);min-height:16px}
+.under .link{font-size:12px;color:var(--ink)}
+.choice{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:18px}
+.choice button{display:flex;flex-direction:column;gap:12px;padding:16px;border:1px solid var(--field);border-radius:12px;font:var(--t-label)}
+.choice button[aria-checked="true"]{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink);background:#fafafa}
+.choice small{display:block;margin-top:2px;font:var(--t-meta);color:var(--muted)}
+.pick{display:grid;gap:12px;margin-top:20px}
+.pick button{height:52px;border-radius:12px;background:#f2f2f2;font:var(--t-label);text-align:center}
+.pick button:hover{background:#eaeaea}
+.pick button.del{color:var(--danger)}
+.fine{margin-top:16px;font:var(--t-cap);color:var(--muted)}
+.bigpic{display:grid;place-items:center;margin-top:18px}
+.bigpic .pic{width:148px;height:148px}
+
+/* preview (public page "ホストについて") */
+.seg{display:inline-flex;gap:2px;margin-top:14px;padding:3px;border-radius:999px;background:var(--sand)}
+.seg button{padding:6px 16px;border-radius:999px;font:500 14px/1.3 var(--sans)}
+.seg button[aria-pressed="true"]{background:#fff;box-shadow:0 1px 3px rgb(0 0 0/.12)}
+.pv{margin-top:18px;padding-top:18px;border-top:1px solid var(--line)}
+.pv h4{font:var(--t-h2)}
+.pv .who{display:flex;gap:16px;align-items:flex-start;margin-top:16px}
+.pv .who .pic{width:80px;height:80px}
+.pv .who small{display:block;color:var(--muted);font:var(--t-meta)}
+.pv p{margin-top:12px;white-space:pre-line}
+.pv .ppl{margin-top:22px;padding-top:18px;border-top:1px solid var(--line)}
+.pv .ppl h5{font:700 18px/1.3 var(--sans)}
+.pv .ppl .who .pic{width:64px;height:64px}
+.pv .ppl .who p{margin-top:6px}
+.pv .ppl .who p.in{color:var(--muted)}
+
+.toast{position:absolute;left:50%;bottom:28px;z-index:80;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:13px 18px;border-radius:12px;background:var(--ink);color:#fff;font:500 14px/1.3 var(--sans);opacity:0;transition:opacity .2s;pointer-events:none;white-space:nowrap}
+.toast.show{opacity:1}
+.toast svg.i{width:16px;height:16px;stroke-width:2.2}
+
+/* phone */
+.phone{position:relative;width:410px;height:864px;margin:0 auto;border:10px solid #1c1c1a;border-radius:48px;background:#fff;overflow:hidden;box-shadow:0 24px 60px rgb(0 0 0/.18)}
+.phone .pane{height:100%}
+.phone .main{padding:44px 22px 40px}
+.phone .h1{font-size:26px}
+.phone .ghost{height:36px;padding:0 12px}
+.phone .tabs{gap:22px}
+.phone .prof{display:block;padding-top:28px}
+.phone .photo{position:static;margin-bottom:36px}
+.phone .rows{grid-template-columns:minmax(0,1fr)}
+.phone .bar{padding:14px 22px 22px}
+.phone .scrim{place-items:end stretch}
+.phone .dlg{width:100%;max-height:92%;border-radius:24px 24px 0 0}
+.phone .dlg .ft .btn{width:100%}
+.phone .toast{bottom:36px}
+
+/* spec */
+.spec{max-width:1240px;margin:0 auto;padding:28px 32px 36px;background:#fff;border-radius:14px;box-shadow:0 24px 70px rgb(0 0 0/.12);font:400 14px/1.6 var(--sans)}
+.spec h2{font:var(--t-h2);margin:0 0 14px}
+.spec h2:not(:first-child){margin-top:34px}
+.spec table{width:100%;border-collapse:collapse}
+.spec th,.spec td{padding:11px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+.spec thead th{font:500 13px/1.3 var(--sans);color:var(--muted)}
+.spec tbody th{font:500 14px/1.5 var(--sans);width:22%}
+.spec td.pro{background:#f6faef}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+  <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="m5 5 14 14M19 5 5 19"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="camera" viewBox="0 0 24 24"><path d="M4 8h3.4l1.5-2.5h6.2L16.6 8H20a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="3.6"/></symbol>
+  <symbol id="eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="person" viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5c1.2-3.6 4-5.5 7.5-5.5s6.3 1.9 7.5 5.5"/></symbol>
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M3.5 11V4.5a1 1 0 0 1 1-1H11l9.5 9.5-7.5 7.5Z"/><circle cx="8" cy="8" r="1.2"/></symbol>
+  <symbol id="shop" viewBox="0 0 24 24"><path d="M4 10v10h16V10M3 9.5 5 4h14l2 5.5c0 1.5-1.2 2.5-2.5 2.5S16 11 16 9.5c0 1.5-1.8 2.5-4 2.5s-4-1-4-2.5C8 11 6.8 12 5.5 12S3 11 3 9.5ZM9.5 20v-5h5v5"/></symbol>
+  <symbol id="bag" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="12" rx="2"/><path d="M8.5 8V5.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1V8M3 13h18"/></symbol>
+  <symbol id="pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.800 12 21 12 21Z"/><circle cx="12" cy="9.500" r="2.500"/></symbol>
+  <symbol id="quote" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.100L4 20.500l1.400-4.600A8 8 0 1 1 21 12Z"/></symbol>
+  <symbol id="experiences" viewBox="0 0 24 24"><path d="M4 20V9l8-5 8 5v11"/><path d="M9 20v-6h6v6"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2.500v3M16 2.500v3"/></symbol>
+  <symbol id="sales" viewBox="0 0 24 24"><path d="M5 20V13M10 20V9M15 20v-5M20 20V5"/></symbol>
+  <symbol id="settings" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.200"/><circle cx="10" cy="17" r="2.200"/></symbol>
+  <symbol id="art-logo" viewBox="0 0 100 100"><rect width="100" height="100" fill="#dfeccb"/><path d="M0 78c16-22 30-30 44-12s28 8 56-14v48H0Z" fill="#7fae4b"/><path d="M0 92c20-14 38-18 54-8s30 4 46-6v22H0Z" fill="#355e1f"/><circle cx="70" cy="30" r="11" fill="#f4c95d"/></symbol>
+  <symbol id="art-face" viewBox="0 0 100 100"><rect width="100" height="100" fill="#cfe0e6"/><rect y="62" width="100" height="38" fill="#b7cfc0"/><path d="M14 100c2-22 18-32 36-32s34 10 36 32Z" fill="#e8ded0"/><path d="M41 60h18v13c0 5-18 5-18 0Z" fill="#e9b896"/><ellipse cx="50" cy="43" rx="19" ry="22" fill="#f2c7a6"/><path d="M28 46c-4-26 8-36 22-36s27 10 22 36c-2-12-8-18-14-21-8 6-20 8-26 8-2 3-3 8-4 13Z" fill="#3a2a22"/><path d="M43 52c3 4 11 4 14 0" fill="none" stroke="#a8593f" stroke-width="2" stroke-linecap="round"/><circle cx="43" cy="43" r="1.800" fill="#3a2a22"/><circle cx="57" cy="43" r="1.800" fill="#3a2a22"/></symbol>
+  <symbol id="art-man" viewBox="0 0 100 100"><rect width="100" height="100" fill="#e9dcc6"/><path d="M12 100c3-22 19-32 38-32s35 10 38 32Z" fill="#41566b"/><path d="M41 60h18v13c0 5-18 5-18 0Z" fill="#d9a781"/><ellipse cx="50" cy="43" rx="19" ry="22" fill="#e6b792"/><path d="M30 38c-1-18 8-27 20-27s21 9 20 27c-4-8-9-12-14-13-8 3-19 4-26 13Z" fill="#8c8780"/><path d="M42 53c4 3 12 3 16 0" fill="none" stroke="#8f4f39" stroke-width="2" stroke-linecap="round"/><circle cx="43" cy="43" r="1.800" fill="#3a2a22"/><circle cx="57" cy="43" r="1.800" fill="#3a2a22"/></symbol>
+</svg>
+
+<nav class="mockbar" aria-label="モックの画面">
+  <strong>プロフィール v1</strong>
+  <button data-state="host">ホスト</button>
+  <button data-state="me">あなた（公開中）</button>
+  <button data-state="ready">あなた（公開前）</button>
+  <button data-state="blank">はじめて（空）</button>
+  <button data-state="solo">個人のホスト</button>
+  <button data-state="staff">スタッフが見るとき</button>
+  <span class="sep"></span>
+  <button data-state="p-host">スマホ：ホスト</button>
+  <button data-state="p-ready">スマホ：あなた</button>
+  <span class="sep"></span>
+  <button data-state="spec">なくすもの・裏の扱い</button>
+</nav>
+<main class="stage"><div id="cap" class="caption"></div><div id="root"></div></main>
+
+<script>
+const HOST = { name: "みどり谷アクティビティ", nameEn: "Midoridani Activities", kind: "BUSINESS", img: "art-logo",
+  bio: "鎌倉の山あいで、里山の手入れと季節の手仕事を案内しています。\n土にさわったことがない方も、お子さま連れも歓迎です。",
+  bioEn: "We look after the hills of Kamakura and share seasonal handcraft with visitors.\nFirst-timers and families are very welcome." };
+const ME = { name: "青葉 みなみ", role: "コミュニティマネージャー", roleEn: "Community manager", img: "art-face",
+  intro: "伊豆と東京の二拠点で暮らしたあと、鎌倉へ。谷の畑と台所で、街の人と一緒に過ごす時間をつくっています。趣味は旅と登山です。",
+  introEn: "After living between Izu and Tokyo, I settled in Kamakura. I host time together with locals in our valley garden and kitchen. I love travel and hiking." };
+const SOLO = { name: "谷口 正一", nameEn: "Shoichi Taniguchi", kind: "PERSON", img: "art-man",
+  bio: "竹細工を四十年続けています。\n竹を割るところから、一緒にゆっくり作りましょう。", bioEn: "I have worked with bamboo for forty years.\nLet's take our time and start from splitting the cane." };
+const blank = (o) => Object.fromEntries(Object.keys(o).map((k) => [k, null]));
+const KIND = { BUSINESS: "団体・お店", PERSON: "個人" };
+const F = {
+  name:  { t: "名前", icon: "person", max: 40, help: "旅行者に見せる、あなたの名前です。" },
+  hname: { t: "名前", icon: "tag", max: 300, en: 1, noauto: 1, help: "体験ページと一覧に出る、ホストの名前です。", key: "name" },
+  kind:  { t: "種別", icon: "shop" },
+  role:  { t: "肩書", icon: "bag", max: 80, en: 1, help: "例：コミュニティマネージャー、染め物職人" },
+  intro: { t: "紹介文", max: 1200, en: 1, long: 1, help: "どんな人か、何が好きか。200字くらいが目安です。" },
+  bio:   { t: "紹介文", max: 600, en: 1, long: 1, help: "どんな場所で、何を大切にしているか。200字くらいが目安です。" },
+};
+const CAP = {
+  host: `<b>ホストのプロフィール（PC）。</b>画面を「ホスト」と「あなた」の2つのタブに分け、1画面で1つだけを見せる。写真・行・紹介文のどれを押しても、その1項目だけのダイアログが開く。<ul><li>同意のチェックも下書きもなし。「保存」を押したらそのまま体験ページに出る。</li><li>「写真・ロゴを追加」の区画はなし。左の大きな画像と「編集」だけ。団体・お店ならロゴ（角丸）、個人なら顔写真（丸）と自動で決まるので、用途は選ばせない。</li><li>「見え方」は右上のボタンで開く。実際の体験ページと同じ欄が出る。</li></ul>`,
+  me: `<b>あなたのプロフィール、公開中（PC）。</b>公開したあとは、各項目の「保存」がそのまま体験ページに反映される。公開の操作は左の「公開中／非公開にする」だけ。`,
+  ready: `<b>あなたのプロフィール、公開前（PC）。</b>最初の1回だけ、下に「公開する」を出す。押すことを、本人の掲載と写真の同意として記録する。事務局が先に用意した内容も、本人はここで見て公開できる。`,
+  blank: `<b>はじめて。</b>空の項目は「追加」と薄い字で出す。写真と紹介文がそろうまで「公開する」は押せず、足りないものを1行で伝える。`,
+  solo: `<b>個人のホスト。</b>ホストと本人が同じなので、タブを出さず1つだけ。顔写真（丸）・名前・種別・紹介文。`,
+  staff: `<b>スタッフが見るとき。</b>ホストのタブは読むだけ（編集の印を出さない）。自分の「あなた」のタブは編集できる。`,
+  "p-host": `<b>スマホ：ホスト。</b>同じ並びを1列に。ダイアログは下から出るシートになる。`,
+  "p-ready": `<b>スマホ：あなた（公開前）。</b>「公開する」は下に固定。公開したら消える。`,
+  spec: `<b>今の画面と案の対応、裏の扱い。</b>`,
+};
+let S = {};
+const root = document.getElementById("root");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const icon = (id, cls = "") => `<svg class="i ${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+const pic = (img, shape, name) => img ? `<span class="pic ${shape}"><svg aria-hidden="true"><use href="#${img}"/></svg></span>` : `<span class="pic ${shape} none">${esc((name || "")[0] || "")}${name ? "" : icon("camera")}</span>`;
+const isHost = () => S.tab === "host";
+const obj = () => isHost() ? S.host : S.me;
+const shape = () => isHost() && S.host.kind !== "PERSON" ? "logo" : "round";
+const canEdit = () => !(isHost() && S.staff);
+
+function row(id) {
+  const f = F[id], key = f.key || id, o = obj(), raw = key === "kind" ? KIND[o.kind] : o[key];
+  const sub = id === "hname" && o.nameEn ? ` <span style="color:var(--muted)">${esc(o.nameEn)}</span>` : "";
+  const tx = `<span class="tx"><small>${f.t}</small><span>${raw ? esc(raw) : "追加"}</span>${sub}</span>`;
+  return canEdit()
+    ? `<button class="row ${raw ? "" : "empty"}" data-edit="${id}" aria-label="${f.t}を編集">${icon(f.icon)}${tx}${icon("right", "chev")}</button>`
+    : `<div class="row">${icon(f.icon)}${tx}</div>`;
+}
+function about(id) {
+  const v = obj()[id];
+  return `<section class="about"><h2>紹介文</h2>${v
+    ? `<p>${esc(v)}</p>${canEdit() ? `<button class="link" data-edit="${id}">編集</button>` : ""}`
+    : `<button class="addbox" data-edit="${id}"><b>紹介文を書く</b>${F[id].help}</button>`}</section>`;
+}
+const missing = () => [!S.me.img && "写真", !S.me.name && "名前", !S.me.intro && "紹介文"].filter(Boolean);
+function page() {
+  const o = obj(), h = isHost(), ed = canEdit();
+  return `<a class="crumb" href="#">${icon("left")}設定</a>
+    <div class="ph"><h1 class="h1">プロフィール</h1><button class="ghost" data-preview>${icon("eye")}見え方</button></div>
+    ${S.solo ? "" : `<div class="tabs" role="tablist">
+      <button role="tab" aria-selected="${h}" data-tab="host">${pic(S.host.img, "logo", S.host.name)}ホスト</button>
+      <button role="tab" aria-selected="${!h}" data-tab="me">${pic(S.me.img, "round", S.me.name)}あなた</button></div>`}
+    <div class="prof">
+      <div class="photo"><div class="wrap">${pic(o.img, shape(), o.name)}${ed ? `<button class="pill" data-photo>${icon("camera")}${o.img ? "編集" : "追加"}</button>` : ""}</div>
+        ${!h && S.pub ? `<div class="status"><span class="dot">公開中</span><button class="link mute" data-unpub>非公開にする</button></div>` : ""}</div>
+      <div><div class="rows">${(h ? ["hname", "kind"] : ["name", "role"]).map(row).join("")}</div>
+        ${!ed ? `<p class="ro">ホストのプロフィールはオーナーが編集します。</p>` : ""}
+        ${about(h ? "bio" : "intro")}
+        ${!h && S.proxy ? `<p class="proxy">NIHO事務局が、あなたの代わりに編集できます。<button class="link mute" data-proxy>やめる</button></p>` : ""}
+      </div></div>`;
+}
+function bar() {
+  if (isHost() || S.pub) return "";
+  const m = missing();
+  return `<div class="bar"><span class="tx">${m.length ? "まだ公開されていません" : "公開の準備ができました"}<small>${m.length ? `${m.join("と")}を入れると公開できます。` : "名前・写真・紹介文が体験ページに出ます。"}</small></span><button class="btn" data-publish ${m.length ? "disabled" : ""}>公開する</button></div>`;
+}
+function dialog() {
+  const d = S.dlg; if (!d) return "";
+  const wrap = (bd, ft = "") => `<div class="scrim" data-scrim><div class="dlg" role="dialog" aria-modal="true"><button class="x" data-close aria-label="閉じる">${icon("x")}</button><div class="bd">${bd}</div>${ft ? `<div class="ft">${ft}</div>` : ""}</div></div>`;
+  if (d.type === "photo") {
+    const o = obj(), logo = shape() === "logo", t = logo ? "ロゴ" : "写真";
+    return wrap(`<h3>${o.img ? `${t}を編集` : `${t}を追加`}</h3>${o.img ? `<div class="bigpic">${pic(o.img, shape(), o.name)}</div>` : `<p class="help">${logo ? "体験ページのホスト欄に出ます。" : "顔がはっきり見える写真がおすすめです。"}</p>`}
+      <div class="pick"><button data-choose>端末から選ぶ</button>${o.img ? `<button class="del" data-delphoto>削除</button>` : ""}</div>
+      <p class="fine">掲載してよい${logo ? "画像" : "写真"}だけを使ってください。選ぶとすぐに${isHost() || S.pub ? "体験ページに" : ""}反映されます。</p>`);
+  }
+  if (d.type === "kind") return wrap(`<h3>種別</h3><p class="help">体験ページでの見せ方が変わります。</p><div class="choice" role="radiogroup">
+      <button role="radio" aria-checked="${d.v === "PERSON"}" data-kind="PERSON">${icon("person")}<span>個人<small>顔写真と名前で紹介</small></span></button>
+      <button role="radio" aria-checked="${d.v === "BUSINESS"}" data-kind="BUSINESS">${icon("shop")}<span>団体・お店<small>ロゴとメンバーで紹介</small></span></button></div>`, `<button class="btn" data-save>保存</button>`);
+  if (d.type === "unpub") return wrap(`<h3>非公開にしますか？</h3><p class="help">体験ページと「街の人」から、あなたの紹介と写真が外れます。入力した内容は残ります。</p>`, `<button class="btn" data-unpub-yes>非公開にする</button>`);
+  if (d.type === "preview") return wrap(preview());
+  const f = F[d.id];
+  const ta = (k, val, label, ph = "") => f.long
+    ? `<label class="fl"><span>${label}</span><textarea class="${k}" data-v="${k}" maxlength="${k === "en" ? 1500 : f.max}" placeholder="${ph}">${esc(val)}</textarea></label>`
+    : `<label class="fl"><span>${label}</span><input data-v="${k}" maxlength="${k === "en" ? 300 : f.max}" placeholder="${ph}" value="${esc(val)}"></label>`;
+  const enHint = f.en && !f.noauto && d.en && d.ja !== d.ja0 ? `<span>日本語が変わりました。</span><button class="link" data-retrans>英語を作り直す</button>` : "<span></span><span></span>";
+  return wrap(`<h3>${f.t}</h3><p class="help">${f.help}</p>
+    ${ta("ja", d.ja, f.en ? "日本語" : f.t)}<div class="under"><span></span><span data-count>あと${f.max - [...(d.ja || "")].length}文字</span></div>
+    ${f.en ? ta("en", d.en, "英語", f.noauto ? "空なら、英語ページにも日本語の名前を出します" : "空なら、保存するときに自動で作ります") + `<div class="under" data-hint>${enHint}</div>` : ""}`,
+    `<button class="btn" data-save>保存</button>`);
+}
+function preview() {
+  const en = S.pv === "en", h = S.host, m = S.me, t = (o, k) => esc(en ? o[k + "En"] : o[k]);
+  const person = h.kind === "PERSON";
+  return `<h3>見え方</h3><div class="seg"><button data-pv="ja" aria-pressed="${!en}">日本語</button><button data-pv="en" aria-pressed="${en}">英語</button></div>
+    <div class="pv" lang="${en ? "en" : "ja"}"><h4>${en ? "About your host" : "ホストについて"}</h4>
+      <div class="who">${pic(h.img, person ? "round" : "logo", h.name)}<div><span>${esc(en ? h.nameEn || h.name : h.name)}</span>${person ? `<p>${t(h, "bio")}</p>` : `<small>${en ? "Kamakura" : "鎌倉"}</small>`}</div></div>
+      ${person ? "" : `<p>${t(h, "bio")}</p>`}
+      ${!S.solo && m.name && m.intro && m.img ? `<div class="ppl"><h5>${en ? "Team" : "メンバー"}</h5><div class="who">${pic(m.img, "round", m.name)}<div><span>${esc(m.name)}</span><small>${t(m, "role")}</small><p class="in">${t(m, "intro")}</p></div></div><p class="fine">${en ? "The person leading your experience may vary by date." : "当日の担当は、日によって変わることがあります。"}</p></div>` : ""}
+    </div>${!S.solo ? `<p class="fine">${S.pub ? "" : "あなたの紹介は、公開すると出ます。"}どのメンバーを出すかは、体験の編集で3人まで選べます。</p>` : ""}`;
+}
+function spec() {
+  const r = (a, b, c) => `<tr><th>${a}</th><td>${b}</td><td class="pro">${c}</td></tr>`;
+  return `<div class="spec"><h2>画面からなくすもの</h2><table><thead><tr><th>今の画面</th><th>今やっていること</th><th>案</th></tr></thead><tbody>
+    ${r("同意のチェック（掲載名・種別／公開／写真）", "チェックしないと保存・公開できない", "なくす。「保存」「公開する」を押すことを同意として記録する（#828 と同じ）。保存先の記録は今のまま")}
+    ${r("写真の権利のチェック", "用途・ファイルごとに毎回チェック", "なくす。写真を選ぶダイアログの1文「掲載してよい写真だけを使ってください」を見せ、選ぶことを確認として記録する")}
+    ${r("下書きを保存する／同意して公開する", "保存と公開が別。公開後の変更は公開し直すまで出ない", "なくす。公開中は「保存」で即反映。最初の1回だけ「公開する」")}
+    ${r("クレジット", "任意で入力、体験ページに小さく出る", "入力欄をなくす（ホスト・あなたの両方）。すでに入っている分は撮影者との約束かもしれないので消さず、写真を差し替えたときに消える")}
+    ${r("写真の説明（日本語・英語）", "手で入力。空だと保存できない", "なくす。読み上げ用に「◯◯の写真」「Photo of ◯◯」を自動で入れる")}
+    ${r("写真・ロゴを追加（用途の選択）", "「ホストの写真」「ホストのロゴ」の2枠を自分で選ぶ", "1枚だけにする。団体・お店＝ロゴ、個人＝顔写真と自動で決める")}
+    ${r("見え方（常に一番上）", "ページの先頭で場所を取る", "右上の「見え方」ボタンで開く。公開ページと同じ部品で、写真も出す")}
+    ${r("エリア・ひとこと（あなた）", "任意で入力。体験ページと「街の人」に小さく出る", "なくす。残すのは名前・肩書・写真・紹介文だけ。場所は体験ごとのエリアが出ていて、ひとことは紹介文と重なる。保存済みの値は消さず、公開ページには出さない")}
+    ${r("体験ページの見出し「会いにいく人」（1人）／「案内する人」（2人以上）、英語 Meet your guides", "人数で見出しが変わる。当日その人が案内するように読める", "日本語「メンバー」、英語「Team」に統一（用語集と同じ）。人数で変えない")}
+    ${r("英語版（任意）／英語を確認しましたのチェック", "まとめて英語案を作り、確認チェック", "各項目のダイアログの中に英語欄を並べる。空なら保存時に自動で作る。チェックはなくす")}
+    ${r("公開の状態、撤回、公開を取り下げる、写真の同意を取り下げる", "4つの言い方", "「公開中／非公開にする」の1つだけ。ホストの紹介文は、空にして保存すると消える")}
+    ${r("ほかのメンバー", "名前と状態だけの一覧", "なくす（メンバーの画面と重なる）")}
+    ${r("代理入力を許可する", "常にボタンを出す", "なくす。許可は今と同じく事務局が口頭・書面で確認して記録する。許可中のときだけ「やめる」を出す")}
+    ${r("保存済みの掲載名に戻す／再読込", "ボタンを常設", "なくす。ダイアログを閉じれば元のまま")}
+  </tbody></table>
+  <h2>裏の扱い</h2><table><thead><tr><th>もの</th><th>今</th><th>案</th></tr></thead><tbody>
+    ${r("DB", "—", "変えない。新しい列・表は作らない")}
+    ${r("掲載名・種別・紹介文・写真の API", "—", "変えない。画面が今と同じ同意の値を送る")}
+    ${r("あなたのプロフィールの API", "下書き保存と公開が別の呼び出し", "公開中の本人の保存は、保存と公開を1回で行う（片方だけ成功する状態を作らない）")}
+    ${r("英語の決まり", "日本語に入れた項目すべての英語が無いと保存できない", "保存時に空の英語を自動で作る（ホストの名前は固有名詞なので作らない）。作れなかった項目は日本語だけ保存し、英語は入っている項目だけ出す")}
+    ${r("事務局の代理入力・代理公開（Admin）", "下書き・本人同意の記録・確認", "変えない。本人が居ない操作なので、Admin の同意記録は残す")}
+    ${r("団体・お店で「ホストの写真」も登録済みのとき", "一覧カードだけ写真、詳細はロゴ", "ロゴが無ければ写真を使い、差し替えたら1枚にそろえる。件数は実装のときに本番を数えて PR に書く")}
+  </tbody></table></div>`;
+}
+function render() {
+  document.getElementById("cap").innerHTML = CAP[S.state];
+  document.querySelectorAll(".mockbar [data-state]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.state === S.state)));
+  if (S.state === "spec") { root.innerHTML = spec(); return; }
+  const scroll = root.querySelector(".main")?.scrollTop ?? 0;
+  const pane = `<div class="pane"><div class="main"><div class="inner">${page()}</div></div>${bar()}</div>`;
+  const toast = `<div class="toast" role="status">${icon("check")}<span></span></div>`;
+  root.innerHTML = S.phone ? `<div class="phone">${pane}${dialog()}${toast}</div>` : `<div class="win"><div class="urlbar"><i></i><i></i><i></i><span>travel.niho.life/host/profile</span></div><div class="app">
+    <aside class="sb"><div class="brand">NIHO Travel <small>ホスト</small></div><div class="hostsw">${pic(S.host.img, S.solo ? "round" : "logo", S.host.name)}${esc(S.host.name || "みどり谷アクティビティ")}</div>
+      ${[["calendar", "予約"], ["calendar", "カレンダー"], ["experiences", "体験"], ["quote", "メッセージ"], ["sales", "売上"], ["settings", "設定"]].map(([i, t]) => `<a class="si ${t === "設定" ? "on" : ""}" href="#">${icon(i)}${t}</a>`).join("")}</aside>
+    ${pane}</div>${dialog()}${toast}</div>`;
+  root.querySelector(".main").scrollTop = scroll;
+  root.querySelector("[data-v]")?.focus({ preventScroll: true });
+}
+let timer;
+function toast(text) { const el = root.querySelector(".toast"); if (!el) return; el.querySelector("span").textContent = text; el.classList.add("show"); clearTimeout(timer); timer = setTimeout(() => el.classList.remove("show"), 2000); }
+function setState(name) {
+  const base = name.replace("p-", ""), solo = base === "solo", empty = base === "blank";
+  S = { state: name, phone: name.startsWith("p-"), tab: ["me", "ready", "blank"].includes(base) ? "me" : "host", solo, staff: base === "staff",
+    host: { ...(solo ? SOLO : HOST) }, me: empty ? { ...blank(ME), name: "青葉 みなみ" } : { ...ME }, pub: !["ready", "blank"].includes(base), proxy: base === "ready", pv: "ja", dlg: null };
+  if (empty) S.host = { ...blank(HOST), name: HOST.name, kind: "BUSINESS" };
+  render();
+}
+const done = (text) => { S.dlg = null; render(); toast(text); };
+document.addEventListener("click", (event) => {
+  const t = event.target.closest("button,a");
+  if (!t) { if (event.target.matches("[data-scrim]")) { S.dlg = null; render(); } return; }
+  if (t.matches("a")) return event.preventDefault();
+  const d = t.dataset, o = S.state === "spec" ? {} : obj();
+  if (d.state) return setState(d.state);
+  if (d.tab) { S.tab = d.tab; return render(); }
+  if ("close" in d) { S.dlg = null; return render(); }
+  if ("preview" in d) { S.dlg = { type: "preview" }; return render(); }
+  if (d.pv) { S.pv = d.pv; return render(); }
+  if ("photo" in d) { S.dlg = { type: "photo" }; return render(); }
+  if ("choose" in d) { o.img = shape() === "logo" ? "art-logo" : S.solo ? "art-man" : "art-face"; return done(isHost() || S.pub ? "保存しました。体験ページに反映されました" : "写真を追加しました"); }
+  if ("delphoto" in d) { o.img = null; if (!isHost() && S.pub) S.pub = false; return done(isHost() ? "削除しました" : "写真を削除し、非公開にしました"); }
+  if (d.edit) {
+    if (d.edit === "kind") S.dlg = { type: "kind", v: o.kind };
+    else { const k = F[d.edit].key || d.edit; S.dlg = { type: "text", id: d.edit, ja: o[k] || "", ja0: o[k] || "", en: o[k + "En"] || "" }; }
+    return render();
+  }
+  if (d.kind) { S.dlg.v = d.kind; return render(); }
+  if ("retrans" in d) { S.dlg.en = ""; S.dlg.ja0 = S.dlg.ja; return render(); }
+  if ("save" in d) {
+    if (S.dlg.type === "kind") o.kind = S.dlg.v;
+    else {
+      const f = F[S.dlg.id], k = f.key || S.dlg.id, src = isHost() ? (S.solo ? SOLO : HOST) : ME;
+      const made = f.en && !f.noauto && S.dlg.ja.trim() && !S.dlg.en.trim();
+      o[k] = S.dlg.ja.trim() || null;
+      if (f.en) o[k + "En"] = S.dlg.ja.trim() ? (S.dlg.en.trim() || (f.noauto ? null : src[k + "En"])) : null;
+      if (made) return done(isHost() || S.pub ? "保存しました。英語も作り、体験ページに反映しました" : "保存しました。英語も作りました");
+    }
+    return done(isHost() || S.pub ? "保存しました。体験ページに反映されました" : "保存しました");
+  }
+  if ("publish" in d) { S.pub = true; S.proxy = false; return done("公開しました"); }
+  if ("unpub" in d) { S.dlg = { type: "unpub" }; return render(); }
+  if ("unpubYes" in d) { S.pub = false; return done("非公開にしました"); }
+  if ("proxy" in d) { S.proxy = false; return done("事務局の編集をやめました"); }
+});
+document.addEventListener("input", (event) => {
+  const k = event.target.dataset?.v; if (!k) return;
+  S.dlg[k] = event.target.value;
+  const f = F[S.dlg.id];
+  const count = root.querySelector("[data-count]"); if (count) count.textContent = `あと${f.max - [...S.dlg.ja].length}文字`;
+  const hint = root.querySelector("[data-hint]"); if (hint) hint.innerHTML = !f.noauto && S.dlg.en && S.dlg.ja !== S.dlg.ja0 ? `<span>日本語が変わりました。</span><button class="link" data-retrans>英語を作り直す</button>` : "<span></span><span></span>";
+});
+document.addEventListener("keydown", (event) => { if (event.key === "Escape" && S.dlg) { S.dlg = null; render(); } });
+setState(location.hash.slice(1) && CAP[location.hash.slice(1)] ? location.hash.slice(1) : "host");
+</script>
+</body>
+</html>

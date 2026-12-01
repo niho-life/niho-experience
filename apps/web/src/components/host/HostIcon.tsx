@@ -61,9 +61,20 @@ const PATHS = {
   ),
 } as const;
 
-export type HostIconName = keyof typeof PATHS;
+/** Icons drawn only as outlines (the profile screen, #835). */
+const OUTLINE_ONLY = {
+  camera: <><path d="M2 6.5h2.8l1.2-2h8l1.2 2H18a.5.5 0 0 1 .5.5v9a.5.5 0 0 1-.5.5H2a.5.5 0 0 1-.5-.5V7a.5.5 0 0 1 .5-.5Z" /><circle cx="10" cy="11" r="3" /></>,
+  eye: <><path d="M1.5 10S4.5 4.5 10 4.5 18.5 10 18.5 10 15.500 15.500 10 15.500 1.500 10 1.500 10Z" /><circle cx="10" cy="10" r="2.500" /></>,
+  person: <><circle cx="10" cy="7" r="3.500" /><path d="M3.500 17.500c1-3 3.300-4.500 6.500-4.500s5.500 1.500 6.500 4.500" /></>,
+  tag: <><path d="M2.500 9.500V3.500a1 1 0 0 1 1-1h6l8 8-7 7Z" /><circle cx="6.500" cy="6.500" r="1" /></>,
+  shop: <><path d="M3.500 9v8.500h13V9M2.500 8.500 4.500 3.500h11l2 5c0 1.300-1 2.300-2.200 2.300S13 9.800 13 8.500c0 1.300-1.300 2.300-3 2.300S7 9.800 7 8.500c0 1.300-1.100 2.300-2.300 2.300S2.500 9.800 2.500 8.500ZM8 17.500v-4h4v4" /></>,
+  bag: <><rect x="2.500" y="7" width="15" height="10" rx="2" /><path d="M7 7V4.500h6V7M2.500 11.500h15" /></>,
+} as const;
+
+export type HostIconName = keyof typeof PATHS | keyof typeof OUTLINE_ONLY;
 
 const OUTLINE_PATHS: Partial<Record<HostIconName, ReactNode>> = {
+  ...OUTLINE_ONLY,
   bookings: <><path d="M2.5 4.5h15a1.5 1.5 0 0 1 1.5 1.5v2.4a2.6 2.6 0 0 0 0 5.2V16a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 1 16v-2.4a2.6 2.6 0 0 0 0-5.2V6a1.5 1.5 0 0 1 1.5-1.5Z" /><path d="M13 7.5V9m0 2v1.5" /></>,
   calendar: <><rect x="1.5" y="3.5" width="17" height="15" rx="2.5" /><path d="M5.5 1.5v4m9-4v4m-13 3h17" /></>,
   experiences: <><rect x="1.5" y="1.5" width="17" height="17" rx="3" /><circle cx="6.5" cy="6.5" r="1.25" /><path d="m2 15 4.5-4 3.8 3.4 3-2.6 5.2 4.5" /></>,
@@ -72,6 +83,7 @@ const OUTLINE_PATHS: Partial<Record<HostIconName, ReactNode>> = {
   settings: <><path d="M2 5h7m5 0h4M2 15h4m5 0h7" /><circle cx="11.5" cy="5" r="2.5" /><circle cx="8.5" cy="15" r="2.5" /></>,
   plus: <path d="M10 3v14M3 10h14" />,
   chevronLeft: <path d="m12.5 3.5-6.5 6.5 6.5 6.5" />,
+  chevronRight: <path d="m7.5 3.5 6.5 6.5-6.5 6.5" />,
   external: <><path d="M11 3h6v6M17 3l-8 8" /><path d="M16 12v4a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 3 16V6a1.5 1.5 0 0 1 1.5-1.5h4" /></>,
   providers: <><circle cx="10" cy="7" r="3.5" /><path d="M3 18a7 7 0 0 1 14 0" /></>,
   sales: <path d="M3 17v-6M10 17V7M17 17V3" />,
@@ -83,7 +95,7 @@ const OUTLINE_PATHS: Partial<Record<HostIconName, ReactNode>> = {
 };
 
 export function HostIcon({ name, className = "size-5", outline = false }: { name: HostIconName; className?: string; outline?: boolean }) {
-  if (outline && OUTLINE_PATHS[name]) {
+  if ((outline || name in OUTLINE_ONLY) && OUTLINE_PATHS[name]) {
     return (
       <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" className={`shrink-0 ${className}`}>
         {OUTLINE_PATHS[name]}
@@ -92,7 +104,7 @@ export function HostIcon({ name, className = "size-5", outline = false }: { name
   }
   return (
     <svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" focusable="false" className={`shrink-0 ${className}`}>
-      {PATHS[name]}
+      {name in PATHS ? PATHS[name as keyof typeof PATHS] : null}
     </svg>
   );
 }

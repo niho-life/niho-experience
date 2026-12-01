@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { AdminPeopleListingRow } from "@niho-experience/experience-store";
-import { MemberProfileEditor } from "@/components/host/MemberProfileEditor";
+import { AdminMemberProfileEditor } from "@/components/admin/AdminMemberProfileEditor";
 import { consoleButtonClass } from "@/components/host/host-ui";
 
 const API = "/admin/api/people";
@@ -94,7 +94,7 @@ function PersonCard({ row, candidates, onChanged, reload }: {
     </form>
     {row.memberId && row.memberRole ? <details className="border-t border-line pt-3" onToggle={(event) => setEditingProfile(event.currentTarget.open)}>
       <summary className="cursor-pointer text-action-sm ">本人プロフィールの代理入力・公開</summary>
-      {editingProfile ? <div className="pt-3"><MemberProfileEditor admin api={`/admin/api/member-profiles/${encodeURIComponent(row.providerId)}/${encodeURIComponent(row.memberId)}`} changed={() => { void reload(); }} /></div> : null}
+      {editingProfile ? <div className="pt-3"><AdminMemberProfileEditor api={`/admin/api/member-profiles/${encodeURIComponent(row.providerId)}/${encodeURIComponent(row.memberId)}`} changed={() => { void reload(); }} /></div> : null}
     </details> : null}
   </li>;
 }
