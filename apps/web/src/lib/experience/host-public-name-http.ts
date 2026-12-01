@@ -1,5 +1,5 @@
 import "server-only";
-import { PROVIDER_PUBLIC_NAME_CONSENT_VERSION, StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "@niho-experience/experience-store";
+import { PROVIDER_PUBLIC_NAME_CONSENT_VERSION, ProviderPublicNameError, StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "@niho-experience/experience-store";
 import { noStoreJson, readHostSession } from "@/lib/host/server";
 import { accessTokenUsable } from "@/lib/host/session";
 import { ResponseBodyTooLarge, readBoundedJson } from "@/lib/read-bounded-json";
@@ -27,6 +27,9 @@ async function bodyOf(request: Request): Promise<JsonObject | Response> {
 function storeError(caught: unknown): Response {
   if (caught instanceof StoreAccessDeniedError) return error("FORBIDDEN", 403);
   if (caught instanceof StoreConflictError) return error("VERSION_CONFLICT", 409);
+  // The reason a name was refused (#911): `error.code` stays INVALID_INPUT for every screen that reads only that; `reason` and `field` say which rule
+  // and which of the two names (a PublicNameError carries the rule's code, never the name itself).
+  if (caught instanceof ProviderPublicNameError) return noStoreJson({ error: { code: "INVALID_INPUT", reason: caught.code, field: caught.field } }, 422);
   if (caught instanceof StoreValidationError) return error("INVALID_INPUT", 422);
   return error("UNAVAILABLE", 503);
 }
