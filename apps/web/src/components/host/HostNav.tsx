@@ -2,17 +2,16 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { BrandWordmark } from "@niho/experience-presentation/v1";
-import { createContext, useContext, useCallback, useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { createContext, useContext, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { hostBackLink, hostTopHeadingTitle, isHostNavActive, providerSwitchPath } from "@/host/nav";
 import { nihoIdOrNull, selectProvider, type AddHostState, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
-import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_CONTACT_HREF, HOST_DAILY_NAV, HOST_HOME_PATH, HOST_LOGOUT_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_DAILY_NAV, HOST_HOME_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
 import { HostIcon, type HostIconName } from "./HostIcon";
 import { HostAddHost } from "./HostAddHost";
 import { HostCalendarDialog } from "./HostCalendarDialog";
 import { HOST_HEADING_ACTIONS_ID } from "./HostHeadingActions";
 import { useHostBadges } from "./HostBadges";
-import { AccountAvatar, InitialAvatar, type HostAccount } from "./ui";
+import { InitialAvatar } from "./ui";
 
 /** The sidebar (PC) and the bottom tabs (phones) share one name; only the one for the screen width is shown. */
 export const NAV_LABEL = "ホストのメニュー";
@@ -29,33 +28,7 @@ export const NAV_ICONS: Record<(typeof HOST_NAV)[number]["href"] | typeof HOST_H
   [HOST_MENU_PATH]: "menu",
 };
 
-const MENU_LINK = "flex min-h-11 items-center gap-2 rounded-[10px] px-2.5 text-nav  text-muted hover:bg-sand hover:text-ink";
 export type HostAddHostOption = { state: AddHostState; limit: number };
-type HostNavItem = (typeof HOST_NAV)[number];
-
-export interface HostChromeProps {
-  account: HostAccount;
-  providers: readonly HostConsoleChoice[];
-  /** NIHO's own app (NEXT_PUBLIC_NIHO_WEB_ORIGIN). */
-  nihoAppUrl: string;
-  /** Same-origin writer path. */
-  writePath?: string;
-}
-
-export interface HostWriterArticle {
-  readonly id: string;
-  readonly title: string;
-  readonly status: "DRAFT" | "PUBLISHED" | "STOPPED" | "OPS_STOPPED";
-  readonly statusLabel: string;
-}
-
-export interface HostWriterNavigation {
-  readonly articles: readonly HostWriterArticle[];
-  readonly activeArticleId?: string;
-  readonly articlesAvailable?: boolean;
-  readonly onNavigate?: (event: ReactMouseEvent<HTMLElement>) => void;
-  readonly onNewArticle?: (event: ReactMouseEvent<HTMLButtonElement>) => void;
-}
 
 /** Tailwind needs to see each possible column class as a complete string. */
 const TAB_COLUMNS: Readonly<Record<number, string>> = { 1: "grid-cols-1", 2: "grid-cols-2", 3: "grid-cols-3", 4: "grid-cols-4", 5: "grid-cols-5" };
@@ -186,175 +159,6 @@ export function ProviderLinks({ providers, currentId, onPick, basePath }: { prov
         );
       })}
     </ul>
-  );
-}
-
-/** The provider being managed and, when available, the list of providers and registration entry. */
-function SidebarProviderSwitcher({ providers, providerIdOverride, basePath, addHost }: { providers: readonly HostConsoleChoice[]; providerIdOverride?: string; basePath?: string; addHost?: HostAddHostOption }) {
-  const routeProviderId = useProviderId();
-  const providerId = providerIdOverride ?? routeProviderId;
-  const { menu, close } = useDetailsMenu();
-  const { provider: current } = selectProvider(providers, providerId);
-  if (!current) return null;
-  const face = (
-    <>
-      <InitialAvatar name={current.displayName} />
-      <span className="text-label min-w-0 flex-1 ">
-        <span className="block truncate text-label ">{current.displayName}</span>
-      </span>
-    </>
-  );
-  const addHostHere = current.kind === "MEMBER" ? addHost : undefined;
-  if (providers.length === 1 && addHostHere?.state !== "available") return <div className="mb-3.5 flex items-center gap-2.5 rounded-xl border border-line px-2.5 py-2">{face}</div>;
-  return (
-    <details ref={menu} className="group mb-3.5">
-      <summary className="flex cursor-pointer list-none items-center gap-2.5 rounded-xl border border-line px-2.5 py-2 hover:bg-sand [&::-webkit-details-marker]:hidden">
-        {face}
-        <span className="sr-only">（ホストを切り替える）</span>
-        <HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" />
-      </summary>
-      <div className="mt-1.5 rounded-xl border border-line p-1">
-        <ProviderLinks providers={providers} currentId={current.id} onPick={close} basePath={basePath} />
-        {addHostHere ? <HostAddHost {...addHostHere} /> : null}
-      </div>
-    </details>
-  );
-}
-
-/**
- * The desktop sidebar groups the current provider's destinations above the travel site and account menu.
- */
-export function HostSidebar({ account, providers, nihoAppUrl, writePath, writerNavigation, providerIdOverride, addHost }: HostChromeProps & { readonly writerNavigation?: HostWriterNavigation; readonly providerIdOverride?: string; addHost?: HostAddHostOption }) {
-  const pathname = usePathname();
-  const routeProviderId = useProviderId();
-  const providerId = providerIdOverride ?? routeProviderId;
-  const { provider: current } = selectProvider(providers, providerId);
-  const writerAllowed = hostWriterNavAllowed(current, writePath, writerNavigation !== undefined && providers.length === 0);
-  const writerActive = pathname === "/write" || pathname.startsWith("/write/");
-  const items = hostNavForChoice(current);
-  const dailyItems = items.filter((item) => HOST_DAILY_NAV.some((tab) => tab.href === item.href));
-  const businessItems = items.filter((item) => item.href === HOST_SALES_PATH || item.href === HOST_REVIEWS_PATH);
-  const settingsItem = items.find((item) => item.href === HOST_SETTINGS_PATH);
-  const renderItem = (item: HostNavItem) => {
-    const active = isHostNavActive(pathname, item.href);
-    return (
-      <li key={item.href}>
-        <Link
-          href={withProvider(item.href, providerId)}
-          aria-current={active ? "page" : undefined}
-          className={["text-action", (`flex h-10 items-center gap-2.5 rounded-[10px] px-2.5  ${active ? "bg-sand text-ink" : "text-muted hover:bg-sand/60 hover:text-ink"}`)].filter(Boolean).join(" ")}
-        >
-          <HostIcon name={NAV_ICONS[item.href]} className="size-[18px]" />
-          <span>{item.label}</span>
-        </Link>
-      </li>
-    );
-  };
-  const captureNavigation = (event: ReactMouseEvent<HTMLElement>) => {
-    if (!(event.target instanceof Element)) return;
-    const anchor = event.target.closest<HTMLAnchorElement>("a[href]");
-    if (anchor) {
-      const href = anchor.getAttribute("href") ?? "";
-      const sameTabInternal = anchor.target !== "_blank"
-        && !anchor.hasAttribute("download")
-        && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
-        && href.startsWith("/") && !href.startsWith("//");
-      if (!sameTabInternal) return;
-    } else if (!event.target.closest("button[type='submit']")) {
-      return;
-    }
-    writerNavigation?.onNavigate?.(event);
-  };
-  const writerItem = writerAllowed ? (
-    <li>
-      <div className={`flex h-10 items-center rounded-[10px] ${writerActive ? "bg-sand text-ink" : "text-muted hover:bg-sand/60 hover:text-ink"}`}>
-        <Link href={writePath!} aria-current={writerActive && !writerNavigation?.activeArticleId ? "page" : undefined} className="text-action flex min-w-0 flex-1 items-center gap-2.5 px-2.5 ">
-          <HostIcon name="article" className="size-[18px]" />
-          <span>記事</span>
-        </Link>
-        {writerNavigation ? <button type="button" onClick={writerNavigation.onNewArticle} aria-label="新しい記事" className="grid size-9 place-items-center rounded-[9px] hover:bg-line"><HostIcon name="plus" className="size-4" /></button> : null}
-      </div>
-      {writerNavigation ? (
-        writerNavigation.articles.length ? <><ul className="mt-1 flex flex-col gap-0.5 pl-7">
-          {writerNavigation.articles.map((article) => {
-            const active = article.id === writerNavigation.activeArticleId;
-            const tone = article.status === "PUBLISHED" ? "bg-moss" : article.status === "DRAFT" ? "bg-muted" : "bg-danger";
-            return <li key={article.id}><Link href={`/write/${encodeURIComponent(article.id)}`} aria-current={active ? "page" : undefined} className={["text-action-sm", (`flex min-h-9 items-start gap-2 rounded-[9px] px-2 py-2   ${active ? "bg-leaf-pale  text-ink" : " text-muted hover:bg-sand"}`)].filter(Boolean).join(" ")}><span aria-hidden="true" className={`mt-1 size-1.5 shrink-0 rounded-full ${tone}`} /><span className="min-w-0"><span className="block truncate">{article.title || "無題の記事"}</span><span className="text-action block  text-muted">{article.statusLabel}</span></span></Link></li>;
-          })}
-        </ul>{writerNavigation.articlesAvailable === false ? <p role="status" className="py-2 pl-9 text-meta text-danger">記事一覧を読み込めませんでした</p> : null}</> : writerNavigation.articlesAvailable === false ? <p role="status" className="py-2 pl-9 text-meta text-danger">記事一覧を読み込めませんでした</p> : <p className="py-2 pl-9 text-meta text-muted">まだ記事はありません</p>
-      ) : null}
-    </li>
-  ) : null;
-  return (
-    <header onClickCapture={captureNavigation} className="sticky top-0 hidden h-dvh flex-col overflow-y-auto border-r border-line bg-canvas px-3 pt-[18px] pb-3.5 md:flex">
-      <p className="px-2.5 pt-1 pb-4">
-        <Link href={writerNavigation && providers.length === 0 ? writePath! : withProvider(current?.kind === "OPERATOR" ? HOST_CALENDAR_PATH : HOST_HOME_PATH, providerId)} className="flex min-w-0 items-center">
-          <BrandWordmark size="compact" badge="host" />
-        </Link>
-      </p>
-      {providers.length > 0 ? (
-        <>
-          <SidebarProviderSwitcher providers={providers} providerIdOverride={providerIdOverride} basePath={writerNavigation ? HOST_HOME_PATH : undefined} addHost={addHost} />
-          <nav aria-label={NAV_LABEL}>
-            <ul className="flex flex-col gap-0.5">{dailyItems.map(renderItem)}</ul>
-            {businessItems.length || writerItem ? <ul className="mt-2 flex flex-col gap-0.5 border-t border-line pt-2">{businessItems.map(renderItem)}{writerItem}</ul> : null}
-            {settingsItem ? <ul className="mt-2 border-t border-line pt-2">{renderItem(settingsItem)}</ul> : null}
-          </nav>
-        </>
-      ) : null}
-      {providers.length === 0 && writerItem ? <nav aria-label={NAV_LABEL}><ul>{writerItem}</ul></nav> : null}
-      {/* The account menu opens above this whole foot (anchored here), so it never half-covers 体験サイトを見る. */}
-      <div className="relative mt-auto pt-3">
-        {current?.kind !== "OPERATOR" ? <a href={HOST_TRAVELER_SITE_PATH} className="text-action mb-2 flex h-10 items-center gap-2.5 rounded-[10px] px-2.5  text-muted hover:bg-sand/60 hover:text-ink">
-          <HostIcon name="external" className="size-[18px]" />
-          <span>体験サイトを見る</span>
-        </a> : null}
-        <AccountMenu account={account} nihoAppUrl={nihoAppUrl} providerId={providerId} />
-      </div>
-    </header>
-  );
-}
-
-/** The desktop menu for the signed-in person. */
-function AccountMenu({ account, nihoAppUrl, providerId }: { account: HostAccount; nihoAppUrl: string; providerId: string | null }) {
-  const { menu, close } = useDetailsMenu();
-  const pathname = usePathname();
-  const name = account.displayName || "アカウント";
-  return (
-    <details ref={menu} className="group">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2.5 border-t border-line px-2.5 pt-3 [&::-webkit-details-marker]:hidden">
-        <AccountAvatar account={account} className="size-[30px] text-meta" />
-        <span className="min-w-0 flex-1 truncate text-left text-label  ">{name}</span>
-        <HostIcon name="chevronDown" className="size-4 text-muted group-open:rotate-180" />
-        <span className="sr-only">のアカウントメニュー</span>
-      </summary>
-      <div className="absolute bottom-[calc(100%+0.5rem)] left-0 z-30 w-[204px] rounded-2xl border border-line bg-canvas p-1.5 shadow-[var(--shadow-card)]">
-        <div className="flex items-center gap-2.5 border-b border-line px-2.5 py-2.5">
-          <AccountAvatar account={account} className="size-10 text-body" />
-          <div className="min-w-0 flex-1">
-            <p className="text-body truncate ">{name}</p>
-            <p className="text-meta text-muted">NIHO アカウント</p>
-          </div>
-        </div>
-        <Link href={withProvider(HOST_ACCOUNT_PATH, providerId)} onClick={close} aria-current={pathname === HOST_ACCOUNT_PATH ? "page" : undefined} className={MENU_LINK}>
-          <span className="flex-1">アカウント</span>
-          <HostIcon name="chevronRight" className="size-3.5" />
-        </Link>
-        <a href={nihoAppUrl} onClick={close} className={MENU_LINK}>
-          <span className="flex-1">NIHO アプリ</span>
-          <HostIcon name="external" className="size-3.5" />
-        </a>
-        <a href={HOST_CONTACT_HREF} onClick={close} className={MENU_LINK}>
-          <span className="flex-1">ヘルプ・問い合わせ</span>
-          <HostIcon name="external" className="size-3.5" />
-        </a>
-        <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form className="border-t border-line pt-1">
-          <button type="submit" className={`${MENU_LINK} w-full`}>
-            ログアウト
-          </button>
-        </form>
-      </div>
-    </details>
   );
 }
 

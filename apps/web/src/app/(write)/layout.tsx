@@ -11,11 +11,11 @@ export const metadata: Metadata = {
 };
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#ffffff" };
 
-/** Isolated private writer shell. It intentionally has no analytics and no HostSessionKeeper. */
+/** Isolated private writer shell. It intentionally has no analytics and no HostSessionKeeper. `data-host-ui` gives it the host screens' body weights (#837, #845). */
 export default function WriteLayout({ children }: { readonly children: React.ReactNode }) {
   return (
     <html lang="ja">
-      <body className="min-h-dvh bg-canvas text-ink">
+      <body data-host-ui className="min-h-dvh bg-canvas text-ink">
         <a href="#main" className="sr-only focus:not-sr-only">本文へ移動</a>
         {children}
       </body>
