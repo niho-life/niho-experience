@@ -115,18 +115,16 @@ export function validateGuestMeetingGuide(value: unknown): GuestMeetingGuide {
 }
 
 /**
- * Whether a host may SAVE an English set yet (#887). Reading and showing one is always allowed. Saving waits until every
- * version that can be running reads it: the version before this one refuses a key it does not know, so an `en` saved too early
- * would break the booking page, the day-before email and the confirmation snapshot if a deploy were switched back.
- * The second step (the host's editor) turns this on, after the first step is live in production.
+ * What a save means for the English set of the guide (#887). `en` in what the host sent is:
+ *  - a set: it replaces the stored one;
+ *  - `null`: the host has none, so the stored one is removed (a screen that knows the English set and shows it empty);
+ *  - absent: the sender does not know the English set (a screen opened before it existed, an older client), so the stored one stays as it is.
+ * Only a screen that knows the English set can change or remove it: a save from an older screen never wipes a language it could not show.
+ * `guide` is the validated input (an `en` of null or absent is already left out of it).
  */
-export const GUIDE_ENGLISH_SAVE_ENABLED = false;
-
-/** The input a host saves: the same shape as a saved guide, except that an English set is not accepted until the switch above is on. */
-export function validateGuestMeetingGuideForSave(value: unknown): GuestMeetingGuide {
-  const guide = validateGuestMeetingGuide(value);
-  if (guide.en && !GUIDE_ENGLISH_SAVE_ENABLED) throw new StoreValidationError("guide.en cannot be saved yet.");
-  return guide;
+export function guideKeepingEnglish(input: unknown, guide: GuestMeetingGuide, stored: GuestMeetingGuide | null): GuestMeetingGuide {
+  if (isRecord(input) && Object.hasOwn(input, "en")) return guide;
+  return stored?.en ? { ...guide, en: stored.en } : guide;
 }
 
 export interface GuideForLanguage {
@@ -200,25 +198,29 @@ export class GuestMeetingGuideRepository {
   async saveForProduct(actor: HostActor, productId: string, expectedVersion: number | null, input: unknown): Promise<VersionedGuestMeetingGuide> {
     assertStoreIdentifier(productId, "productId");
     if (expectedVersion !== null && (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1)) throw new StoreValidationError("expectedVersion is invalid.");
-    const guide = validateGuestMeetingGuideForSave(input);
+    const validated = validateGuestMeetingGuide(input);
     return withTransaction(this.#pool, async (client) => {
       await requireMembership(client, actor, ["OWNER"]);
       const product = await client.query("SELECT 1 FROM experience_products WHERE provider_id=$1 AND id=$2 FOR UPDATE", [actor.providerId, productId]);
       if (!product.rows[0]) throw new StoreNotFoundError("product");
-      if (guide.photoAssetId) {
+      if (validated.photoAssetId) {
         const photo = await client.query(
           `SELECT 1 FROM experience_product_media_assets
             WHERE provider_id=$1 AND product_id=$2 AND id=$3::uuid AND state='READY' AND rights_confirmed_at IS NOT NULL`,
-          [actor.providerId, productId, guide.photoAssetId],
+          [actor.providerId, productId, validated.photoAssetId],
         );
         if (!photo.rows[0]) throw new StoreValidationError("guide.photoAssetId must name a rights-confirmed product photo.");
       }
-      const current = await client.query<{ version: string }>(
-        "SELECT version::text FROM experience_product_booking_guides WHERE provider_id=$1 AND product_id=$2 FOR UPDATE",
+      const current = await client.query<{ version: string; guide: unknown }>(
+        "SELECT version::text,guide FROM experience_product_booking_guides WHERE provider_id=$1 AND product_id=$2 FOR UPDATE",
         [actor.providerId, productId],
       );
       const currentVersion = current.rows[0] ? Number(current.rows[0].version) : null;
       if (currentVersion !== expectedVersion) throw new StoreConflictError("The booking guide changed; reread before saving.");
+      // A stored guide that cannot be read is no reason to refuse the host's new one; there is simply no English set to keep.
+      let stored: GuestMeetingGuide | null = null;
+      try { stored = current.rows[0] ? guideFromJson(current.rows[0].guide) : null; } catch { stored = null; }
+      const guide = guideKeepingEnglish(input, validated, stored);
       const saved = await client.query<{ version: string; updated_at: Date }>(
         `INSERT INTO experience_product_booking_guides (provider_id,product_id,version,guide)
          VALUES ($1,$2,1,$3::jsonb)

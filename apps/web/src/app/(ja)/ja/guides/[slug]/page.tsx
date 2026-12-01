@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { GuideArticle } from "@/components/pages/GuideArticle";
 import { config } from "@/lib/config";
 import { loadJapaneseGuide, loadJapaneseGuides } from "@/lib/ja-guides";
+import { japaneseGuideAlternates } from "@/lib/guides";
 import { sitePublicationCard } from "@/lib/experience/site-card-model";
 import { guestBookingSources } from "@/lib/guest-booking-source";
 import type { CardDatesSource } from "@/components/CardDates";
@@ -19,7 +20,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title: guide.title,
     description: guide.description,
-    alternates: { canonical },
+    alternates: japaneseGuideAlternates(guide, canonical, config.siteUrl),
     authors: [{ name: guide.author.name }],
     openGraph: { title: guide.title, description: guide.description, url: canonical, siteName: "NIHO Travel", locale: "ja_JP", type: "article", publishedTime: guide.publishedAt, modifiedTime: guide.updatedAt },
     ...(guide.unlisted ? { robots: { index: false, follow: false } } : {}),

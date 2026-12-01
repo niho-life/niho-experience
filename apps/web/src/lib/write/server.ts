@@ -43,7 +43,7 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 type JsonObject = Record<string, unknown>;
 type WriteGuideRepository = Pick<GuideRepository,
   "listActiveCategories" | "createArticle" | "listArticles" | "getArticle" | "saveDraft"
-  | "commitPublication" | "stopPublication" | "createMediaAsset" | "markMediaAssetReady"
+  | "createCounterpart" | "commitPublication" | "stopPublication" | "createMediaAsset" | "markMediaAssetReady"
   | "getReadyMediaAsset" | "listReadyMediaAssets" | "confirmMediaAssetWebRights" | "revokeMediaAsset">;
 type WriteProductRepository = Pick<ExperiencePublicationRepository, "listProducts">;
 
@@ -211,12 +211,16 @@ function parseContent(value: unknown): GuideContent | null {
   };
 }
 
+/**
+ * カバー：写真と説明だけを送ればよい（#926）。`credit`・`webConfirmed` は、古い画面が送ってきても受けるが、使わない（上げた写真の記録から、サーバーが
+ * 入れる：coverFromPhotoRecord）。ここでは、送られなかった分を空・未確認にして、store の形にそろえるだけ。
+ */
 function parseCover(value: unknown): GuideDraftCover | null {
-  const cover = exactObject(value, ["assetId", "alt", "credit", "webConfirmed"]);
-  return cover && typeof cover.assetId === "string" && typeof cover.alt === "string"
-    && typeof cover.credit === "string" && typeof cover.webConfirmed === "boolean"
-    ? { assetId: cover.assetId, alt: cover.alt, credit: cover.credit, webConfirmed: cover.webConfirmed }
-    : null;
+  const cover = objectWithOnly(value, ["assetId", "alt", "credit", "webConfirmed"]);
+  if (!cover || typeof cover.assetId !== "string" || typeof cover.alt !== "string") return null;
+  if (cover.credit !== undefined && typeof cover.credit !== "string") return null;
+  if (cover.webConfirmed !== undefined && typeof cover.webConfirmed !== "boolean") return null;
+  return { assetId: cover.assetId, alt: cover.alt, credit: cover.credit ?? "", webConfirmed: cover.webConfirmed ?? false };
 }
 
 function parseLinks(value: unknown): readonly GuideProductLinkInput[] | null {
@@ -319,6 +323,7 @@ export function privateGuideArticle(article: GuideArticleRecord) {
     content: article.content,
     ...(article.cover === undefined ? {} : { cover: article.cover }),
     draftProductLinks: article.draftProductLinks,
+    ...(article.pair === undefined ? {} : { pair: article.pair }),
     status: article.status,
     ...(article.opsStopReason === undefined ? {} : { opsStopReason: article.opsStopReason }),
     ...(article.opsStopContact === undefined ? {} : { opsStopContact: article.opsStopContact }),

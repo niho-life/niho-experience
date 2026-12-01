@@ -26,7 +26,7 @@
 | `publishedAt`・`updatedAt` | 公開日・更新日（`YYYY-MM-DD`） | 画面に出す。内容を直したら `updatedAt` を変える（sitemap の `lastModified`） |
 | `checkedAt` | 事実確認日（`YYYY-MM-DD`、任意） | 一覧カードではあれば `Checked`、なければ `Updated` を表示 |
 | `readMinutes` | 読了分数（1〜60、任意） | 省略時は本文等から自動算出 |
-| `hero` | `{ src, alt, width, height, licensed, caption? }`（任意） | `src` は `public/` 配下のパスか https。`licensed: true` は共有（OG 画像・構造化データ）まで許諾がある写真だけ。`caption` は写真直下の説明・クレジット |
+| `hero` | `{ src, alt, width, height, licensed, caption? }`（任意） | `src` は `public/` 配下のパスか https。`licensed: true` は共有（OG 画像・構造化データ）まで許諾がある写真だけ。`caption` は写真直下の説明・クレジット（静的な記事のもの。experience DB に書いた記事の写真は、クレジットを公開ページに出さない：#926） |
 | `video` | `{ youtubeId, caption }`（任意） | 公開済み動画の 11 文字 ID と確認済みの説明。`hero` をポスターに使う。媒体別同意を得てから追加する（[動画の公開手順](videos.md)） |
 | `relatedExperienceSlugs` | 本文途中の主 CTA と、その後の関連体験 | 2〜3 件。カタログに無い slug は画面で飛ばす |
 | `relatedGuideSlugs` | 関連記事 | 0〜3 件。公開済みの記事だけを指す |

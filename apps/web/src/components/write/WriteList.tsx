@@ -2,14 +2,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostIcon } from "@/components/host/HostIcon";
 import { hostActionClass } from "@/components/host/host-ui";
 import { HostSegmented } from "@/components/host/HostSegmented";
 import type { WriteCategory, WriteGuide } from "@/lib/write/client-types";
 import { ARTICLE_FILTERS, articleCardModel, articleFilterCounts, filterArticles, noMatchCopy, showArticleHosts, type ArticleCardModel, type ArticleFilter, type ArticleTone } from "./write-list-model";
-import { WriteNewGuideDialog, type WriteNewGuideDialogHandle } from "./WriteNewGuideDialog";
+import { WriteNewButton } from "./WriteNewButton";
 import { WriteWorkspace, type WriteChromeProps } from "./WriteWorkspace";
 import { WriterLinkInbox } from "./WriterLinkInbox";
 
@@ -31,25 +31,27 @@ function ArticleCard({ card, href }: { readonly card: ArticleCardModel; readonly
           <span aria-hidden="true" className={`mt-[6px] size-2 shrink-0 rounded-full ${TONE_DOT[card.status.tone]}`} />
           <span className="min-w-0 [overflow-wrap:anywhere]">{card.status.text}{card.updated ? <> ・ <span className="whitespace-nowrap">{card.updated}</span></> : null}</span>
         </span>
-        {(card.coverAssetId ? [card.category, ...card.details] : card.details).length
-          ? <span className="text-meta text-muted [overflow-wrap:anywhere]">{(card.coverAssetId ? [card.category, ...card.details] : card.details).join(" ・ ")}</span>
-          : null}
+        <span className="text-meta flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
+          <span lang={card.language.language} className="text-caption shrink-0 rounded-full border border-line-strong px-2.5 py-px">{card.language.name}</span>
+          {(card.coverAssetId ? [card.category, ...card.details] : card.details).length
+            ? <span className="min-w-0 [overflow-wrap:anywhere]">{(card.coverAssetId ? [card.category, ...card.details] : card.details).join(" ・ ")}</span>
+            : null}
+        </span>
       </span>
     </Link>
   );
 }
 
-export function WriteList({ chrome, articles, categories, experience, autoOpenNew = false, editPath = "/write" }: {
+export function WriteList({ chrome, articles, categories, experience, newPath = "/write/new" }: {
   readonly chrome: WriteChromeProps;
   readonly articles: readonly WriteGuide[];
   readonly categories: readonly WriteCategory[];
   readonly experience: string | null;
-  readonly autoOpenNew?: boolean;
-  readonly editPath?: string;
+  /** 「新しい記事」の行き先（`/write/new`）。 */
+  readonly newPath?: string;
 }) {
   const [filter, setFilter] = useState<ArticleFilter>("ALL");
   const [query, setQuery] = useState("");
-  const newGuideDialog = useRef<WriteNewGuideDialogHandle>(null);
   const visible = filterArticles(articles, filter, query);
   const counts = useMemo(() => articleFilterCounts(articles), [articles]);
   const showHost = showArticleHosts(articles, chrome.providers);
@@ -60,7 +62,7 @@ export function WriteList({ chrome, articles, categories, experience, autoOpenNe
     <main id="main" className="write-list-page mx-auto w-full max-w-[1120px] px-5 pt-10 pb-24 md:px-10 md:pt-12">
       <header className="write-page-head mb-8 flex flex-wrap items-center gap-x-6 gap-y-4 md:mb-10">
         <h1 className="text-title min-w-0 flex-1 xl:flex-none">記事</h1>
-        <WriteNewGuideDialog ref={newGuideDialog} providers={chrome.providers} writerStatus={chrome.writerStatus} experience={experience} autoOpen={autoOpenNew} returnPath={returnPath} editPath={editPath} triggerClassName={articles.length ? "xl:order-3" : "xl:order-3 xl:ml-auto"} />
+        <WriteNewButton providers={chrome.providers} writerStatus={chrome.writerStatus ?? "disabled"} experience={experience} newPath={newPath} triggerClassName={articles.length ? "xl:order-3" : "xl:order-3 xl:ml-auto"} />
         {articles.length ? (
           <div className="order-3 flex w-full min-w-0 flex-wrap items-center gap-x-5 gap-y-4 xl:order-2 xl:w-auto xl:flex-1 xl:justify-end">
             <label className="flex h-12 w-full min-w-0 items-center gap-3 rounded-full border border-line-strong bg-canvas px-5 focus-within:outline focus-within:outline-3 focus-within:outline-moss sm:w-auto">
@@ -81,7 +83,7 @@ export function WriteList({ chrome, articles, categories, experience, autoOpenNe
             </ul>
           : <HostEmptyState {...noMatchCopy(query, filter)} action={<button type="button" className={hostActionClass("outline")} onClick={() => { setQuery(""); setFilter("ALL"); }}>すべての記事を見る</button>} />}
       </> : <section className="write-empty">
-        <HostEmptyState title="最初の記事を書きましょう" text="題名だけで下書きを作れます。公開するまで旅行者には見えません。" />
+        <HostEmptyState title="最初の記事を書きましょう" text="「新しい記事」を押すと、すぐ書けます。公開するまで旅行者には見えません。" />
         <ol className="write-steps mx-auto mt-2 grid max-w-[640px] grid-cols-2 gap-3 sm:grid-cols-4">
           {["下書きを作る", "本文を書く", "公開前チェック", "公開"].map((step, index) => <li key={step} className="text-meta flex items-center gap-3 rounded-2xl bg-sand px-4 py-3"><span aria-hidden="true" className="text-nav grid size-6 shrink-0 place-items-center rounded-full bg-leaf">{index + 1}</span>{step}</li>)}
         </ol>

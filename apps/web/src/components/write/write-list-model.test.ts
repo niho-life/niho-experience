@@ -87,6 +87,9 @@ describe("カードに出す文字", () => {
 
   it("カテゴリは名前、未設定なら「カテゴリ未設定」。設定済みで名前を読み込めないときは未設定と取り違えない", () => {
     expect(articleCardModel(base, { providers, categories, showHost: false, now: NOW }).category).toBe("暮らし");
+    // 書いた言語の小さな印（#927）
+    expect(articleCardModel(base, { providers, categories, showHost: false, now: NOW }).language).toEqual({ language: "en", name: "English" });
+    expect(articleCardModel({ ...base, content: { markdown: "", language: "ja" } }, { providers, categories, showHost: false, now: NOW }).language).toEqual({ language: "ja", name: "日本語" });
     expect(articleCardModel({ ...base, categorySlug: undefined }, { providers, categories, showHost: false, now: NOW }).category).toBe("カテゴリ未設定");
     expect(articleCardModel(base, { providers, categories: [], showHost: false, now: NOW }).category).toBe("local-life");
   });

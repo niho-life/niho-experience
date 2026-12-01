@@ -61,6 +61,17 @@ export async function enqueueManagedRequestDeclined(client: PoolClient, booking:
   await enqueue(client, booking, MANAGED_GUEST_MAIL_TOPICS.requestDeclined);
 }
 
+/** Serialize a late approval with the job that claims its request-expired notice. */
+export async function lockManagedRequestExpiry(client: PoolClient, booking: ManagedBookingMailRef): Promise<void> {
+  await client.query(
+    `SELECT id FROM outbox_messages
+      WHERE provider_id=$1 AND aggregate_type='booking' AND aggregate_id=$2
+        AND topic=$3 AND processed_at IS NULL
+      FOR UPDATE`,
+    [booking.providerId, booking.publicBookingId, MANAGED_GUEST_MAIL_TOPICS.requestExpired],
+  );
+}
+
 /** Same transaction as a MANAGED_20 confirmation. */
 export async function enqueueManagedBookingConfirmed(client: PoolClient, booking: ManagedBookingMailRef): Promise<void> {
   await enqueue(client, booking, MANAGED_OPERATIONS_MAIL_TOPICS.officeConfirmed);
@@ -76,6 +87,21 @@ export async function enqueueManagedBookingCancelled(client: PoolClient, booking
 /** Same transaction as a verified failure of the attached asynchronous payment. */
 export async function enqueueManagedPaymentFailed(client: PoolClient, booking: ManagedBookingMailRef): Promise<void> {
   await enqueue(client, booking, MANAGED_GUEST_MAIL_TOPICS.paymentFailed);
+}
+
+/**
+ * The approval lengthened the hold (#888): the already-durable expiry row moves to the new end, in the same transaction, so the
+ * "request expired" mail is neither sent at the old end (the hold is still live then, and the mail would be dropped as not due)
+ * nor lost. Never earlier than it was.
+ */
+export async function rescheduleManagedRequestExpiry(client: PoolClient, booking: ManagedBookingMailRef, holdExpiresAtUtc: string): Promise<void> {
+  await client.query(
+    `UPDATE outbox_messages
+        SET available_at=GREATEST(available_at,$4::timestamptz)
+      WHERE provider_id=$1 AND aggregate_type='booking' AND aggregate_id=$2
+        AND topic=$3 AND processed_at IS NULL`,
+    [booking.providerId, booking.publicBookingId, MANAGED_GUEST_MAIL_TOPICS.requestExpired, holdExpiresAtUtc],
+  );
 }
 
 /** A verified matching ended Session makes the already-durable expiry row immediately due. */

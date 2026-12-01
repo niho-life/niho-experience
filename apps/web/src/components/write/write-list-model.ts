@@ -1,4 +1,5 @@
 import { hasSavedChangesSincePublication, writeStatusLabel, WRITE_STATE_WORDS, type WriteCategory, type WriteGuide, type WriteProviderChoice } from "@/lib/write/client-types";
+import { languageMark } from "@/lib/write/language";
 
 /** 記事の一覧（#845）。見た目から切り離した判定：絞り込み・件数・カードに出す文字。 */
 export type ArticleFilter = "ALL" | "PUBLISHED" | "DRAFT" | "STOPPED";
@@ -68,6 +69,8 @@ export interface ArticleCardModel {
   readonly title: string;
   /** 題名の言語。題名が無いときの「無題の記事」は日本語。 */
   readonly titleLang: "en" | "ja";
+  /** 書いた言語の小さな印（日本語・English、#927）。 */
+  readonly language: ReturnType<typeof languageMark>;
   readonly coverAssetId: string | null;
   readonly status: ArticleStatus;
   readonly updated: string;
@@ -102,6 +105,7 @@ export function articleCardModel(
     id: guide.id,
     title: guide.title.trim() || UNTITLED_ARTICLE,
     titleLang: guide.title.trim() ? (guide.content.language ?? "en") : "ja",
+    language: languageMark(guide),
     coverAssetId: guide.cover?.assetId ?? null,
     status: articleStatus(guide),
     updated: articleUpdatedLabel(guide.updatedAtUtc, context.now),

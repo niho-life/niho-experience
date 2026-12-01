@@ -37,6 +37,9 @@ describe("writer return allowlist", () => {
   it.each([
     ["/write", "/write"],
     ["/write/new?experience=morning-walk", "/write/new?experience=morning-walk"],
+    // 新しい記事の書く名義（#927）：`writer` かホストの ID。体験といっしょでもよい。
+    ["/write/new?as=writer", "/write/new?as=writer"],
+    ["/write/new?experience=morning-walk&as=prv_1", "/write/new?experience=morning-walk&as=prv_1"],
     ["/write/article_1", "/write/article_1"],
     ["/write/article_1/preview", "/write/article_1/preview"],
   ])("allows %s", (value, expected) => expect(hostReturnPathOrNull(value)).toBe(expected));
@@ -46,6 +49,10 @@ describe("writer return allowlist", () => {
     "//evil.example/write",
     "/write/new?experience=UPPER",
     "/write/new?experience=one&experience=two",
+    "/write/new?as=one&as=two",
+    "/write/new?as=https://evil.example",
+    "/write/new?as=a%2F..%2Fb",
+    "/write?as=writer",
     "/write/article/extra",
     "/write/article_1?next=https://evil.example",
     "/write/article_1/preview#secret",

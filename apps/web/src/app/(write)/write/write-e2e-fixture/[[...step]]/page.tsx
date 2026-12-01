@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { NewGuideForm } from "@/components/write/NewGuideForm";
 import { WriteEditor } from "@/components/write/WriteEditor";
 import { WriteList } from "@/components/write/WriteList";
+import { WriteNewArticle } from "@/components/write/WriteNewArticle";
 import { config } from "@/lib/config";
 import type { WriteGuide } from "@/lib/write/client-types";
 import { openWriteBody, photoAltFor } from "@/lib/write/document";
@@ -72,13 +72,14 @@ const CATEGORIES = [{ slug: "local-life", labelEn: "Local life", labelJa: "暮�
 export default async function WriteE2EFixture({ params }: { readonly params: Promise<{ readonly step?: string[] }> }) {
   if (process.env.WRITE_UI_E2E_FIXTURE !== "true" || config.apiMode !== "mock") notFound();
   const step = (await params).step ?? [];
-  if (step[0] === "new") return <main id="main" className="write-new-page"><h1>新しい記事</h1><NewGuideForm providers={[{ id: "provider-e2e", displayName: "Synthetic Owner" }]} experience="tea-walk" editPath="/write/write-e2e-fixture/edit" /></main>;
-  if (["list", "list-empty", "list-multi", "list-states", "list-writer", "new-direct"].includes(step[0] ?? "")) {
+  // 新しい記事（#927）：空の書く画面。最初に書いたとき、下書きを作る。`new-en` は、直前に書いた言語が英語のホスト。
+  if (step[0] === "new" || step[0] === "new-en") return <WriteNewArticle chrome={CHROME} subject={{ kind: "PROVIDER", providerId: "provider-e2e" }} language={step[0] === "new-en" ? "en" : "ja"} categories={CATEGORIES} products={[{ id: "product-e2e", providerId: "provider-e2e", slug: "tea-walk", title: "Tea walk" }]} experience="tea-walk" editPath="/write/write-e2e-fixture/edit" />;
+  if (["list", "list-empty", "list-multi", "list-states", "list-writer"].includes(step[0] ?? "")) {
     const writer = step[0] === "list-writer";
     const multiple = step[0] === "list-multi" || step[0] === "list-states";
     const chrome = writer ? WRITER_CHROME : { ...CHROME, providers: multiple ? [...CHROME.providers, SECOND_HOST] : CHROME.providers };
     const articles = step[0] === "list-empty" ? [] : step[0] === "list-states" ? [...FULL_ARTICLES, SECOND_HOST_GUIDE] : writer ? [WRITER_GUIDE] : LIST_ARTICLES;
-    return <WriteList chrome={chrome} articles={articles} categories={CATEGORIES} experience="tea-walk" autoOpenNew={step[0] === "new-direct"} editPath="/write/write-e2e-fixture/edit" />;
+    return <WriteList chrome={chrome} articles={articles} categories={CATEGORIES} experience="tea-walk" newPath="/write/write-e2e-fixture/new" />;
   }
   // 本文の合成の原稿（#923）: 表・囲み・確認の印、開けない本文、旧形式の写真。実際の記事の原稿は使わない。
   const bodies: Record<string, string> = { "edit-table": BODY_ONE_TABLE, "edit-table-notes": BODY_ONE_TABLE_TWO_NOTES, "edit-table-note": BODY_ONE_TABLE_ONE_NOTE, "edit-unreadable": BODY_UNREADABLE, "edit-legacy-photo": BODY_WITH_LEGACY_PHOTO };

@@ -235,11 +235,15 @@ export function hostReturnPathOrNull(value: unknown): string | null {
   if (url.origin !== "https://return.invalid") return null;
   if (url.pathname === "/write" || url.pathname === "/write/new") {
     if (url.hash !== "") return null;
+    // 新しい記事は、書く名義（`as`：`writer` かホストの ID、#927）も持てる。一覧は体験だけ。
+    const allowed = url.pathname === "/write/new" ? ["experience", "as"] : ["experience"];
     const keys = [...url.searchParams.keys()];
-    if (keys.length > 1 || (keys.length === 1 && keys[0] !== "experience")) return null;
+    if (keys.some((key) => !allowed.includes(key)) || new Set(keys).size !== keys.length) return null;
     const experience = url.searchParams.get("experience");
     if (experience !== null && (experience.length > 160 || !WRITE_EXPERIENCE_SLUG.test(experience))) return null;
-    return withQuery(url.pathname, { experience });
+    const as = url.searchParams.get("as");
+    if (as !== null && !RETURN_PROVIDER_ID.test(as)) return null;
+    return withQuery(url.pathname, { experience, as });
   }
   const writeMatch = /^\/write\/([^/]+)(\/preview)?$/.exec(url.pathname);
   if (writeMatch) {

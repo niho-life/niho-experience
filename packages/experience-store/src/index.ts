@@ -41,7 +41,7 @@ export { ProductClassificationRepository } from "./product-classifications.ts";
 export type { AdminProductClassificationRow, PublicClassificationBySlug } from "./product-classifications.ts";
 export { OccurrenceAssignmentRepository } from "./occurrence-assignments.ts";
 export type { AdminAssignmentRow, AssignmentAction, AssignmentAdminActor, AssignmentCandidate, AssignmentHistoryItem, AssignmentOccurrence, AssignmentOutcome, AssignmentRecordedBy, AssignmentResult, HostAssignmentList } from "./occurrence-assignments.ts";
-export { ManagedBookingApprovalRepository } from "./managed-booking-approvals.ts";
+export { APPROVAL_PAYMENT_WINDOW_SECONDS, ManagedBookingApprovalRepository } from "./managed-booking-approvals.ts";
 export type { ApprovedManagedBookingRequest, ManagedBookingApprovalPage, ManagedBookingApprovalPlan, ManagedBookingApprovalRequest } from "./managed-booking-approvals.ts";
 export { HOST_TEAM_CONTRACT_VERSION, HOST_TEAM_RESOLVE_LIMIT, HostTeamRepository, hostAccessFingerprint } from "./host-team.ts";
 export type { HostAccessProjection, HostTeamActor, HostTeamCandidate, HostTeamCommandReceipt, HostTeamMember, HostTeamMemberRole, HostTeamMutationResult, HostTeamOperation, HostTeamSnapshot } from "./host-team.ts";
@@ -237,7 +237,7 @@ export type {
 } from "./guest-questions.ts";
 export { GuestBookingMessages } from "./booking-messages.ts";
 export type { GuestBookingConversation, GuestBookingMessage, SendGuestBookingMessageInput } from "./booking-messages.ts";
-export { GUIDE_ENGLISH_SAVE_ENABLED, GuestMeetingGuideRepository, meetingGuideForLanguage, snapshotGuestMeetingGuide, validateGuestMeetingGuide, validateGuestMeetingGuideForSave } from "./guest-meeting-guides.ts";
+export { GuestMeetingGuideRepository, guideKeepingEnglish, meetingGuideForLanguage, snapshotGuestMeetingGuide, validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
 export type { GuestBookingMeetingGuide, GuestMeetingGuide, GuestMeetingGuideText, GuideForLanguage, VersionedGuestMeetingGuide } from "./guest-meeting-guides.ts";
 export { BOOKING_ATTENDANCE_STATUSES, REVIEW_INVITATION_TOPIC, BookingAttendance } from "./booking-attendance.ts";
 export type { AttendanceRecordOutcome, AttendanceRecordResult, BookingAttendanceMark, BookingAttendanceStatus, HostSessionAttendance } from "./booking-attendance.ts";
@@ -450,7 +450,7 @@ export type {
   ReleaseGuestHoldInput,
   StartGuestBookingInput,
 } from "./guest-bookings.ts";
-export { GuideRepository, parseGuideContent } from "./guides.ts";
+export { GuideRepository, guidePhotoAlt, parseGuideContent } from "./guides.ts";
 export { GuideAdminRepository } from "./guide-admin.ts";
 export { ArticleAuthorityRepository } from "./article-authority.ts";
 export type { ArticleAuthorityCandidate, ArticleAuthorityCategory } from "./article-authority.ts";
@@ -534,6 +534,7 @@ export type {
 export type {
   CommitGuidePublicationInput,
   CreateGuideArticleInput,
+  CreateGuideCounterpartInput,
   GuideActorId,
   GuideArticleRecord,
   GuideArticleStatus,
@@ -544,6 +545,7 @@ export type {
   GuideMediaAssetRecord,
   GuideMediaAssetSummary,
   GuideMediaAssetState,
+  GuidePairInfo,
   GuideProductLinkInput,
   GuidePublicationVisibility,
   GuideWriterAuthority,

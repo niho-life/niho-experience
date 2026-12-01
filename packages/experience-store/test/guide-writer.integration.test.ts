@@ -81,7 +81,12 @@ describe("NIHO-authorized personal guide writer", { skip: databaseUrl === undefi
 
       const uploaded = await repository.createMediaAsset(writerActor, created.id, { id: assetId, objectKey: `private/guides/${assetId}.jpg` });
       assert.equal(uploaded.creatorActorId, writerActor);
-      await repository.markMediaAssetReady(writerActor, created.id, assetId, { width: 1200, height: 800, byteSize: 4096 });
+      const readyPhoto = await repository.markMediaAssetReady(writerActor, created.id, assetId, {
+        width: 1200, height: 800, byteSize: 4096, publicCredit: "Writer's photo",
+      });
+      assert.equal(readyPhoto.publicCredit, "Writer's photo");
+      assert.equal(readyPhoto.webConfirmedByActorId, writerActor);
+      assert.ok(readyPhoto.webConfirmedAtUtc);
 
       const saved = await repository.saveDraft(writerActor, created.id, {
         slug: created.slug,

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { parseGuideAssetFigureLine } from "@niho-experience/experience-domain";
 import type { Pool, PoolClient } from "pg";
 import {
@@ -70,6 +71,32 @@ export interface SaveGuideDraftInput {
   readonly draftProductLinks?: readonly GuideProductLinkInput[];
 }
 
+/**
+ * The other language's draft of an article (#928, Epic #924): made from empty, or from a translation the caller has already checked.
+ * The caller has copied the photos (the cover and every figure of the text) to storage under fresh object keys before it asks;
+ * this method records them for the new article in the same transaction that creates it, so it creates everything or nothing.
+ */
+export interface CreateGuideCounterpartInput {
+  /** The new article's id: the caller's idempotency key (the same id again is the same article, or a conflict). */
+  readonly id: string;
+  readonly slug: string;
+  readonly title: string;
+  readonly description: string;
+  /** In the other language than the source's. Its figures name `newAssetId`s of `assets`; the source's own figure ids never appear. */
+  readonly content: GuideContent;
+  /** The text is a translation of the source: the source's revision is kept, so the other screen can say the source changed since. */
+  readonly translated: boolean;
+  /**
+   * The revision of the source that the translation was made from: the one the caller read before it began (a long translation may end
+   * after the source was saved again, and then it says so from the start). Required when `translated`; a real revision of the source,
+   * from 1 up to its current one. Not given for an empty draft.
+   */
+  readonly sourceRevision?: number;
+  /** The cover's alt text in the new language (the source's is kept when absent). */
+  readonly coverAlt?: string;
+  readonly assets: readonly { readonly sourceAssetId: string; readonly newAssetId: string; readonly objectKey: string }[];
+}
+
 export interface GuideDraftCover {
   readonly assetId: string;
   readonly alt: string;
@@ -106,6 +133,21 @@ export interface GuideProductLinkInput {
   readonly productId: string;
 }
 
+/**
+ * The article this one is tied to (#928, Epic #924): its Japanese or English counterpart. Both are ordinary articles, each with its own
+ * status and publications; the tie changes nothing of either.
+ */
+export interface GuidePairInfo {
+  readonly otherArticleId: string;
+  readonly otherLanguage: "en" | "ja";
+  readonly otherStatus: GuideArticleStatus;
+  readonly otherTitle: string;
+  /** This article was made by translating the other one (not written from empty). */
+  readonly translatedFromOther: boolean;
+  /** On a translated article, when the other one was last saved, if that is after the translation (the other screen says so in one line). */
+  readonly sourceChangedAtUtc?: string;
+}
+
 export interface GuideArticleRecord {
   readonly id: string;
   readonly slug: string;
@@ -116,6 +158,7 @@ export interface GuideArticleRecord {
   readonly content: GuideContent;
   readonly cover?: GuideDraftCover;
   readonly draftProductLinks: readonly GuideProductLinkInput[];
+  readonly pair?: GuidePairInfo;
   readonly status: GuideArticleStatus;
   readonly opsStopReason?: string;
   readonly opsStopContact?: string;
@@ -159,6 +202,12 @@ export interface PublicGuideArticle {
   readonly productLinks: readonly PublicGuideProductLink[];
   readonly cover?: PublicGuideCover;
   readonly figures: readonly PublicGuideFigure[];
+  /**
+   * The counterpart in the other language, only while both are published for everyone (PUBLIC, status PUBLISHED): the public page then
+   * says it with hreflang and the language switch leads to it. Absent for an unpaired article, an unlisted or stopped one, and when
+   * the other is not public.
+   */
+  readonly pair?: { readonly slug: string; readonly language: "en" | "ja" };
   /** The first sealed publication time, including an earlier UNLISTED publication. */
   readonly firstPublishedAtUtc: string;
   /** The current publication time; a new publication is an article update. */
@@ -217,13 +266,27 @@ const ARTICLE_COLUMNS = `
        ORDER BY draft_link.display_order
      ),
      '[]'::jsonb
-   ) FROM guide_draft_product_links draft_link WHERE draft_link.article_id=a.id) AS draft_product_links`;
+   ) FROM guide_draft_product_links draft_link WHERE draft_link.article_id=a.id) AS draft_product_links,
+  a.translated_from_revision,
+  (SELECT jsonb_build_object('id', other.id, 'language', other.content->>'language', 'status', other.status,
+                             'title', other.title, 'revision', other.revision, 'updatedAt', other.updated_at)
+     FROM guide_articles other WHERE other.pair_id=a.pair_id AND other.id<>a.id) AS pair_other,
+  (a.translated_from_article_id IS NOT NULL) AS translated`;
 const PUBLICATION_COLUMNS = `
   p.article_id, p.id AS publication_id, p.publication_number, p.source_revision,
   p.slug, p.subject_kind, p.subject_provider_id, p.category_slug,
   p.category_label_en, p.category_label_ja, p.category_display_order,
   p.title, p.description, p.content,
   p.visibility, p.published_at, p.published_by_actor_id`;
+/** The other language's article of a pair, only while both are public (see `PublicGuideArticle.pair`). */
+const PUBLIC_PAIR_COLUMN = `
+  (SELECT jsonb_build_object('slug', other_publication.slug, 'language', other_publication.content->>'language')
+     FROM guide_articles other_article
+     JOIN guide_publications other_publication
+       ON other_publication.id=other_article.current_publication_id AND other_publication.article_id=other_article.id AND other_publication.sealed=true
+    WHERE other_article.pair_id=a.pair_id AND other_article.id<>a.id
+      AND other_article.status='PUBLISHED' AND other_publication.visibility='PUBLIC'
+      AND other_publication.content->>'language' <> p.content->>'language') AS pair_public`;
 const FIRST_PUBLICATION_COLUMN = `
   (SELECT min(first_publication.published_at)
      FROM guide_publications first_publication
@@ -287,6 +350,15 @@ function validateCategorySlug(slug: string): void {
   if (!GUIDE_SLUG.test(slug) || slug.length > 80) {
     throw new StoreValidationError("guide.categorySlug must be a stable 1-80 character slug.");
   }
+}
+
+/**
+ * 写真の説明（代替テキスト）が空のとき、公開で使う文：記事の題（#926、オーナー決定 2026-12-02）。下書きに保存する形は変えない（空のまま保存できる）。
+ * 公開の行（guide_publication_media.alt_text）は 1〜300 字なので、公開のときだけここを通す。使う所はこの1つ。
+ */
+export function guidePhotoAlt(alt: string, title: string): string {
+  const own = alt.trim();
+  return (own === "" ? title.trim() : own).slice(0, 300);
 }
 
 function validateCover(cover: GuideDraftCover): GuideDraftCover {
@@ -404,6 +476,31 @@ function draftProductLinksFromRow(row: DbRow): readonly GuideProductLinkInput[] 
   return links;
 }
 
+/** The tie of an article to its counterpart, from the columns `ARTICLE_COLUMNS` selects (nothing when it is not paired). */
+function pairFromRow(row: DbRow): { readonly pair?: GuidePairInfo } {
+  const other = row.pair_other;
+  if (typeof other !== "object" || other === null || Array.isArray(other)) return {};
+  const value = other as Record<string, unknown>;
+  const language = value.language;
+  const status = value.status;
+  if ((language !== "en" && language !== "ja") || typeof value.id !== "string" || typeof value.title !== "string"
+    || (status !== "DRAFT" && status !== "PUBLISHED" && status !== "STOPPED" && status !== "OPS_STOPPED")) return {};
+  const translated = row.translated === true;
+  const translatedRevision = row.translated_from_revision === null || row.translated_from_revision === undefined ? undefined : Number(row.translated_from_revision);
+  const changed = translated && translatedRevision !== undefined && typeof value.revision === "number" && value.revision > translatedRevision
+    && typeof value.updatedAt === "string" && !Number.isNaN(Date.parse(value.updatedAt));
+  return {
+    pair: {
+      otherArticleId: value.id,
+      otherLanguage: language,
+      otherStatus: status,
+      otherTitle: value.title,
+      translatedFromOther: translated,
+      ...(changed ? { sourceChangedAtUtc: new Date(value.updatedAt as string).toISOString() } : {}),
+    },
+  };
+}
+
 function articleFromRow(row: DbRow): GuideArticleRecord {
   const subjectKind = stringValue(row, "subject_kind");
   if (subjectKind !== "PROVIDER" && subjectKind !== "WRITER") throw new StoreAccessDeniedError();
@@ -432,6 +529,7 @@ function articleFromRow(row: DbRow): GuideArticleRecord {
           },
         }),
     draftProductLinks: draftProductLinksFromRow(row),
+    ...pairFromRow(row),
     status,
     ...(status === "OPS_STOPPED"
       ? {
@@ -731,6 +829,14 @@ function subjectFromRow(row: DbRow): GuideSubject {
   throw new StoreValidationError("Database returned an invalid guide subject.");
 }
 
+function publicPairFromRow(row: DbRow, visibility: GuidePublicationVisibility): { readonly pair?: { readonly slug: string; readonly language: "en" | "ja" } } {
+  const pair = row.pair_public;
+  if (visibility !== "PUBLIC" || typeof pair !== "object" || pair === null || Array.isArray(pair)) return {};
+  const value = pair as Record<string, unknown>;
+  if (typeof value.slug !== "string" || (value.language !== "en" && value.language !== "ja")) return {};
+  return { pair: { slug: value.slug, language: value.language } };
+}
+
 function publicArticleFromRow(
   row: DbRow,
   productLinks: readonly PublicGuideProductLink[],
@@ -760,6 +866,7 @@ function publicArticleFromRow(
     productLinks,
     ...(cover === undefined ? {} : { cover }),
     figures,
+    ...publicPairFromRow(row, visibility),
     firstPublishedAtUtc: optionalIsoValue(row, "first_published_at") ?? publishedAtUtc,
     publishedAtUtc,
   };
@@ -790,6 +897,13 @@ function mediaAssetFromRow(row: DbRow): GuideMediaAssetRecord {
 
 function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "23505";
+}
+
+/** The unique violation is on the address (`guide_articles.slug`, or a code-backed article reserving it), not on another constraint. */
+function isGuideSlugViolation(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { constraint, message } = error as { constraint?: unknown; message?: unknown };
+  return constraint === "guide_articles_slug_key" || (typeof message === "string" && message.includes("guide slug is reserved"));
 }
 
 function isGuideCategoryForeignKeyViolation(error: unknown): boolean {
@@ -1241,14 +1355,22 @@ export class GuideRepository {
           ? await currentWriterAuthority(this.#writerAuthority, actorId, input.draftProductLinks?.map((link) => link.providerId) ?? article.draftProductLinks.map((link) => link.providerId), client)
           : undefined;
         if (article.revision !== expectedRevision) throw new StoreConflictError("Guide draft revision mismatch.");
+        // The two articles of a pair stay in the two languages (the database holds one of each): a paired article keeps its own.
+        if (article.pair !== undefined && input.content.language !== article.content.language) {
+          throw new StoreConflictError("The language of a paired guide article does not change.", { reason: "GUIDE_LANGUAGE_LOCKED" });
+        }
         const cover = input.cover === undefined ? article.cover : input.cover ?? undefined;
         if (input.draftProductLinks !== undefined) {
           for (const link of input.draftProductLinks) await authorizeCurrentProductLink(client, article, link, writerAuthority);
         }
         await lockReadyAssets(client, article, review.figures, "SHARE", false, cover === undefined ? [] : [cover.assetId]);
-        if (article.slug !== input.slug) {
+        // A language the article never declared reads as English; the CMS declares it at creation and publication requires it.
+        const languageChanged = (article.content.language ?? "en") !== (input.content.language ?? "en");
+        if (article.slug !== input.slug || languageChanged) {
           const published = await client.query("SELECT 1 FROM guide_publications WHERE article_id=$1 LIMIT 1", [articleId]);
           if (published.rows[0] !== undefined) {
+            // The language is checked first: it has its own reason code, and a refused language never reaches the slug message.
+            if (languageChanged) throw new StoreConflictError("A guide language cannot change after its first publication.", { reason: "GUIDE_LANGUAGE_LOCKED" });
             throw new StoreConflictError("A guide slug cannot change after its first publication.");
           }
         }
@@ -1284,7 +1406,163 @@ export class GuideRepository {
         return selectOwnedArticle(client, actorId, articleId, this.#office);
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw new StoreConflictError("The global guide slug is already in use.");
+      if (isUniqueViolation(error)) throw new StoreConflictError("The global guide slug is already in use.", isGuideSlugViolation(error) ? { reason: "GUIDE_SLUG_TAKEN" } : undefined);
+      if (isGuideCategoryForeignKeyViolation(error)) throw new StoreValidationError("The guide category does not exist.");
+      throw error;
+    }
+  }
+
+
+  /**
+   * Ties a new draft in the other language to `sourceArticleId` (#928). The new draft keeps the source's subject, category, related
+   * experiences and cover (its photos are copies with their rights records carried over); its URL is the caller's. The source is not
+   * edited, published or stopped by this: only its `pair_id` is set. A source already paired, or with no declared language, is refused.
+   */
+  async createCounterpart(
+    actorId: GuideActorId,
+    sourceArticleId: string,
+    rawInput: CreateGuideCounterpartInput,
+  ): Promise<{ readonly article: GuideArticleRecord; readonly created: boolean }> {
+    validateActorId(actorId);
+    assertStoreIdentifier(sourceArticleId, "articleId");
+    assertStoreIdentifier(rawInput.id, "guide.id");
+    if (rawInput.id === sourceArticleId) throw new StoreValidationError("The counterpart needs an ID of its own.");
+    validateSlug(rawInput.slug);
+    assertDraftText(rawInput.title, "guide.title", 110);
+    if (typeof rawInput.description !== "string" || rawInput.description.length > 160) {
+      throw new StoreValidationError("guide.description must be at most 160 characters.");
+    }
+    const content = parseGuideContent(rawInput.content);
+    if (content.language !== "en" && content.language !== "ja") throw new StoreValidationError("The counterpart must declare its language.");
+    const review = reviewGuideMarkdown(content.markdown);
+    if (rawInput.coverAlt !== undefined) assertDraftText(rawInput.coverAlt, "guide.cover.alt", 300);
+    if (rawInput.translated) validateRevision(rawInput.sourceRevision as number);
+    else if (rawInput.sourceRevision !== undefined) throw new StoreValidationError("An empty counterpart has no source revision.");
+    if (rawInput.assets.length > 40) throw new StoreValidationError("A guide may copy at most 40 photos.");
+    const newIds = new Set<string>();
+    const sourceIds = new Set<string>();
+    const objectKeys = new Set<string>();
+    for (const asset of rawInput.assets) {
+      validateAssetId(asset.sourceAssetId);
+      validateAssetId(asset.newAssetId);
+      assertNonEmptyText(asset.objectKey, "guide media objectKey", 512);
+      if (/[\u0000-\u001f\u007f]/.test(asset.objectKey)) throw new StoreValidationError("guide media objectKey contains control characters.");
+      const newId = asset.newAssetId.toLowerCase();
+      const sourceId = asset.sourceAssetId.toLowerCase();
+      if (newIds.has(newId) || sourceIds.has(sourceId) || objectKeys.has(asset.objectKey)) throw new StoreValidationError("Guide photos are copied once each.");
+      newIds.add(newId);
+      sourceIds.add(sourceId);
+      objectKeys.add(asset.objectKey);
+    }
+    for (const figure of review.figures) {
+      if (!newIds.has(figure.assetId.toLowerCase())) throw new StoreValidationError("A figure of the counterpart names a photo that was not copied.");
+    }
+    try {
+      return await withTransaction(this.#pool, async (client) => {
+        const source = await getOwnedArticleForUpdate(client, actorId, sourceArticleId, this.#office);
+        const writerAuthority = source.subject.kind === "WRITER"
+          ? await currentWriterAuthority(this.#writerAuthority, actorId, source.draftProductLinks.map((link) => link.providerId), client)
+          : undefined;
+        if (source.subject.kind === "PROVIDER") await requireCurrentOwner(client, source.subject.providerId, actorId, this.#office);
+        else if (this.#office) throw new StoreAccessDeniedError();
+        // The same id again: the counterpart already made for this source (a retry after a lost answer), or someone else's id.
+        const existing = await client.query<DbRow>(
+          `SELECT a.id, a.pair_id::text AS pair_id, a.slug, a.title, a.description, a.content, a.subject_kind, a.subject_provider_id
+             FROM guide_articles a WHERE a.id=$1`,
+          [rawInput.id],
+        );
+        if (existing.rows[0] !== undefined) {
+          const row = existing.rows[0];
+          const sourcePair = await client.query<DbRow>("SELECT pair_id::text AS pair_id FROM guide_articles WHERE id=$1", [sourceArticleId]);
+          const samePair = sourcePair.rows[0]?.pair_id !== null && sourcePair.rows[0]?.pair_id === row.pair_id;
+          if (!samePair || row.slug !== rawInput.slug || row.title !== rawInput.title || row.description !== rawInput.description
+            || JSON.stringify(parseGuideContent(row.content)) !== JSON.stringify(content)) {
+            throw new StoreConflictError("The guide ID is already in use.");
+          }
+          return { article: await selectOwnedArticle(client, actorId, rawInput.id, this.#office), created: false };
+        }
+        const sourceLanguage = source.content.language;
+        if (sourceLanguage !== "en" && sourceLanguage !== "ja") throw new StoreConflictError("The article declares no language, so it cannot be paired.");
+        if (content.language === sourceLanguage) throw new StoreValidationError("The counterpart must be in the other language.");
+        if (source.pair !== undefined) throw new StoreConflictError("The article already has a counterpart.");
+        // The revision the text was translated from is one the source has had (never ahead of it).
+        if (rawInput.translated && (rawInput.sourceRevision as number) > source.revision) {
+          throw new StoreValidationError("The source revision is ahead of the source.");
+        }
+        const pairedId = await client.query<DbRow>("SELECT pair_id FROM guide_articles WHERE id=$1", [sourceArticleId]);
+        if (pairedId.rows[0]?.pair_id !== null) throw new StoreConflictError("The article already has a counterpart.");
+
+        // The photos of the source that the counterpart copies must be the source's own, ready ones; its cover and each figure must be among them.
+        const sourceAssets = new Map<string, DbRow>();
+        for (const asset of rawInput.assets) {
+          const found = await client.query<DbRow>(
+            `SELECT width, height, byte_size, public_credit, web_confirmed_at, web_confirmed_by_actor_id
+               FROM guide_media_assets
+              WHERE id=$1::uuid AND article_id=$2 AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$2) AND state='READY'
+              FOR SHARE`,
+            [asset.sourceAssetId, sourceArticleId],
+          );
+          if (found.rows[0] === undefined) throw new StoreAccessDeniedError();
+          sourceAssets.set(asset.sourceAssetId.toLowerCase(), found.rows[0]);
+        }
+        let cover: { readonly assetId: string; readonly alt: string; readonly credit: string; readonly webConfirmed: boolean } | undefined;
+        if (source.cover !== undefined) {
+          const copied = rawInput.assets.find((asset) => asset.sourceAssetId.toLowerCase() === source.cover!.assetId.toLowerCase());
+          if (copied === undefined) throw new StoreValidationError("The cover's photo must be copied with the article.");
+          cover = { assetId: copied.newAssetId, alt: rawInput.coverAlt ?? source.cover.alt, credit: source.cover.credit, webConfirmed: source.cover.webConfirmed };
+        }
+        const used = new Set([...review.figures.map((figure) => figure.assetId.toLowerCase()), ...(cover === undefined ? [] : [cover.assetId.toLowerCase()])]);
+        for (const id of newIds) if (!used.has(id)) throw new StoreValidationError("A copied photo is neither the cover nor a figure.");
+
+        // The source is tied first (no revision or time change: it is not edited), so the counterpart's own row can name it.
+        const pairId = randomUUID();
+        await client.query("UPDATE guide_articles SET pair_id=$2::uuid WHERE id=$1 AND pair_id IS NULL", [sourceArticleId, pairId]);
+        await client.query(
+          `INSERT INTO guide_articles (
+             id, slug, creator_actor_id, subject_kind, subject_provider_id, category_slug, title, description, content,
+             cover_asset_id, cover_alt, cover_credit, cover_web_confirmed,
+             pair_id, translated_from_article_id, translated_from_revision
+           ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::uuid,$11,$12,$13,$14::uuid,$15,$16)`,
+          [
+            rawInput.id, rawInput.slug, actorId, source.subject.kind,
+            source.subject.kind === "PROVIDER" ? source.subject.providerId : null,
+            source.categorySlug ?? null, rawInput.title, rawInput.description, JSON.stringify(content),
+            cover?.assetId ?? null, cover?.alt ?? null, cover?.credit ?? null, cover?.webConfirmed ?? false,
+            pairId, rawInput.translated ? sourceArticleId : null, rawInput.translated ? rawInput.sourceRevision! : null,
+          ],
+        );
+        for (const asset of rawInput.assets) {
+          const row = sourceAssets.get(asset.sourceAssetId.toLowerCase())!;
+          await client.query(
+            `INSERT INTO guide_media_assets (
+               id, article_id, creator_actor_id, uploaded_by_actor_id, object_key, state, width, height, byte_size, ready_at,
+               public_credit, web_confirmed_at, web_confirmed_by_actor_id
+             ) VALUES ($1::uuid,$2,$3,$3,$4,'READY',$5,$6,$7,clock_timestamp(),$8,$9,$10)`,
+            [asset.newAssetId, rawInput.id, actorId, asset.objectKey, row.width, row.height, row.byte_size,
+              row.public_credit, row.web_confirmed_at, row.web_confirmed_by_actor_id],
+          );
+        }
+        // The related experiences carry over (the ones the source's author may still link; a lapsed one is left out).
+        let order = 0;
+        const created = await selectOwnedArticle(client, actorId, rawInput.id, this.#office);
+        for (const link of source.draftProductLinks) {
+          try {
+            await authorizeCurrentProductLink(client, created, link, writerAuthority);
+          } catch (error) {
+            if (error instanceof StoreGuideProductLinkUnavailableError || error instanceof StoreNotFoundError || error instanceof StoreAccessDeniedError) continue;
+            throw error;
+          }
+          order += 1;
+          await client.query(
+            `INSERT INTO guide_draft_product_links (article_id, provider_id, product_id, display_order) VALUES ($1,$2,$3,$4)`,
+            [rawInput.id, link.providerId, link.productId, order],
+          );
+        }
+        await lockReadyAssets(client, created, review.figures, "SHARE", false, cover === undefined ? [] : [cover.assetId]);
+        return { article: await selectOwnedArticle(client, actorId, rawInput.id, this.#office), created: true };
+      });
+    } catch (error) {
+      if (isUniqueViolation(error)) throw new StoreConflictError("The guide ID or global slug is already in use.");
       if (isGuideCategoryForeignKeyViolation(error)) throw new StoreValidationError("The guide category does not exist.");
       throw error;
     }
@@ -1358,8 +1636,10 @@ export class GuideRepository {
       const description = publicationDescription(article.description, review.paragraphs);
       validateProductLinks(article.draftProductLinks);
 
+      // 説明が空なら題を使う（保存の形は変えず、公開のときだけ。guidePhotoAlt）。
+      const coverAlt = article.cover === undefined ? undefined : guidePhotoAlt(article.cover.alt, article.title);
       if (article.cover !== undefined) {
-        assertNonEmptyText(article.cover.alt, "guide.cover.alt", 300);
+        assertNonEmptyText(coverAlt!, "guide.cover.alt", 300);
         assertNonEmptyText(article.cover.credit, "guide.cover.credit", 300);
         if (!article.cover.webConfirmed) {
           throw new StoreValidationError("Guide cover Web publication permission must be confirmed.");
@@ -1442,7 +1722,7 @@ export class GuideRepository {
           `INSERT INTO guide_publication_media (
              article_id, publication_id, slot, placement, asset_id, alt_text, public_credit
            ) VALUES ($1,$2,0,'COVER',$3::uuid,$4,$5)`,
-          [articleId, publicationId, article.cover.assetId, article.cover.alt, article.cover.credit],
+          [articleId, publicationId, article.cover.assetId, coverAlt, article.cover.credit],
         );
       }
       for (const [index, figure] of review.figures.entries()) {
@@ -1454,7 +1734,7 @@ export class GuideRepository {
           `INSERT INTO guide_publication_media (
              article_id, publication_id, slot, placement, asset_id, alt_text, public_credit
            ) VALUES ($1,$2,$3,'FIGURE',$4::uuid,$5,$6)`,
-          [articleId, publicationId, index + 1, figure.assetId, figure.alt, asset.publicCredit],
+          [articleId, publicationId, index + 1, figure.assetId, guidePhotoAlt(figure.alt, article.title), asset.publicCredit],
         );
       }
       await client.query("UPDATE guide_publications SET sealed=true WHERE id=$1", [publicationId]);
@@ -1477,7 +1757,7 @@ export class GuideRepository {
           ? undefined
           : {
               assetId: article.cover.assetId,
-              alt: article.cover.alt,
+              alt: coverAlt!,
               credit: article.cover.credit,
               width: assets.get(article.cover.assetId.toLowerCase())!.width!,
               height: assets.get(article.cover.assetId.toLowerCase())!.height!,
@@ -1485,7 +1765,7 @@ export class GuideRepository {
         review.figures.map((figure, index) => ({
           slot: index + 1,
           assetId: figure.assetId,
-          alt: figure.alt,
+          alt: guidePhotoAlt(figure.alt, article.title),
           credit: assets.get(figure.assetId.toLowerCase())!.publicCredit!,
         })),
       );
@@ -1543,7 +1823,7 @@ export class GuideRepository {
     actorId: GuideActorId,
     articleId: string,
     assetId: string,
-    input: { readonly width: number; readonly height: number; readonly byteSize: number },
+    input: { readonly width: number; readonly height: number; readonly byteSize: number; readonly publicCredit?: string },
   ): Promise<GuideMediaAssetRecord> {
     validateActorId(actorId);
     assertStoreIdentifier(articleId, "articleId");
@@ -1553,17 +1833,22 @@ export class GuideRepository {
       || !Number.isSafeInteger(input.height) || input.height < 1 || input.height > 2400
       || !Number.isSafeInteger(input.byteSize) || input.byteSize < 1 || input.byteSize > 10 * 1024 * 1024
     ) throw new StoreValidationError("guide media output dimensions or size are invalid.");
+    const publicCredit = input.publicCredit?.trim();
+    if (publicCredit !== undefined) assertNonEmptyText(publicCredit, "guide media publicCredit", 300);
     return withTransaction(this.#pool, async (client) => {
       const article = await getOwnedArticleForUpdate(client, actorId, articleId, this.#office);
       if (article.subject.kind === "WRITER") await currentWriterAuthority(this.#writerAuthority, actorId, [], client);
       const result = await client.query<DbRow>(
         `UPDATE guide_media_assets
-            SET state='READY', width=$3, height=$4, byte_size=$5, ready_at=clock_timestamp()
+            SET state='READY', width=$3, height=$4, byte_size=$5, ready_at=clock_timestamp(),
+                public_credit=$6,
+                web_confirmed_at=CASE WHEN $6::text IS NULL THEN NULL ELSE clock_timestamp() END,
+                web_confirmed_by_actor_id=CASE WHEN $6::text IS NULL THEN NULL ELSE $7::text END
           WHERE id=$1::uuid AND article_id=$2
             AND creator_actor_id=(SELECT creator_actor_id FROM guide_articles WHERE id=$2)
             AND state='UPLOADING'
           RETURNING ${MEDIA_ASSET_COLUMNS}`,
-        [assetId, articleId, input.width, input.height, input.byteSize],
+        [assetId, articleId, input.width, input.height, input.byteSize, publicCredit ?? null, actorId],
       );
       if (result.rows[0] === undefined) throw new StoreConflictError("Guide media asset is no longer uploading.");
       return mediaAssetFromRow(result.rows[0]);
@@ -1729,7 +2014,7 @@ export class GuideRepository {
     validateSlug(slug);
     return withTransaction(this.#pool, async (client) => {
       const result = await client.query<DbRow>(
-        `SELECT ${PUBLICATION_COLUMNS}, ${FIRST_PUBLICATION_COLUMN}
+        `SELECT ${PUBLICATION_COLUMNS}, ${FIRST_PUBLICATION_COLUMN}, ${PUBLIC_PAIR_COLUMN}
            FROM guide_articles a
            JOIN guide_publications p ON p.id=a.current_publication_id AND p.article_id=a.id AND p.sealed=true
           WHERE a.status='PUBLISHED' AND p.slug=$1`,
@@ -1755,7 +2040,7 @@ export class GuideRepository {
   async listPublicArticles(): Promise<readonly PublicGuideArticle[]> {
     return withTransaction(this.#pool, async (client) => {
       const result = await client.query<DbRow>(
-        `SELECT ${PUBLICATION_COLUMNS}, ${FIRST_PUBLICATION_COLUMN}
+        `SELECT ${PUBLICATION_COLUMNS}, ${FIRST_PUBLICATION_COLUMN}, ${PUBLIC_PAIR_COLUMN}
            FROM guide_articles a
            JOIN guide_publications p ON p.id=a.current_publication_id AND p.article_id=a.id AND p.sealed=true
           WHERE a.status='PUBLISHED' AND p.visibility='PUBLIC'

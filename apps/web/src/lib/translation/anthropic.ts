@@ -10,7 +10,7 @@ import { translationFromMessage, type TranslationResult } from "./prompts";
  * tracing are off so no text reaches a log or a trace. One attempt per call: the caller decides what
  * happens next (the job tries again later, the host writes the English).
  */
-export type Translator = (request: MessageCreateParamsNonStreaming, options?: { readonly maxLength?: number }) => Promise<TranslationResult>;
+export type Translator = (request: MessageCreateParamsNonStreaming, options?: { readonly maxLength?: number; /** This call only: ends sooner than the translator's own limit (a caller with a deadline of its own). Never longer. */ readonly timeoutMs?: number }) => Promise<TranslationResult>;
 
 type CreateMessage = (body: MessageCreateParamsNonStreaming, options: { timeout: number; maxRetries: number }) => Promise<Pick<BetaMessage, "content" | "stop_reason">>;
 
@@ -19,7 +19,7 @@ export function createTranslator(create: CreateMessage, timeoutMs: number): Tran
   return async (request, options) => {
     let message: Pick<BetaMessage, "content" | "stop_reason">;
     try {
-      message = await create(request, { timeout: timeoutMs, maxRetries: 0 });
+      message = await create(request, { timeout: options?.timeoutMs === undefined ? timeoutMs : Math.min(timeoutMs, Math.max(1, options.timeoutMs)), maxRetries: 0 });
     } catch {
       // Timeout, network, rate limit, overload, a refused key: nothing about the text is kept.
       return { ok: false, failure: "unavailable" };

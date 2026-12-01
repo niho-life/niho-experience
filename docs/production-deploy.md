@@ -82,6 +82,10 @@ Cloud Run側はSecretの数値versionを固定する。鍵を更新するとき�
 
 メッセージの「対応済みにする」（#786）を含むコードの配備前に、公式の migration runner で `0108_guest_question_resolution_boundary.sql` を適用する。ホストの一覧と会話の取得がこの列を読む。
 
+承認制の支払い期限（承認から24時間、#888）を含むコードの配備前に、公式の migration runner で `0111_approval_payment_window.sql` を適用する。承認の処理が仮押さえの期限を延ばすのに、`bookings` の不変トリガー `protect_booking_snapshots` の例外が要る。**先に適用して構わない**：今の版は例外の設定（`experience.hold_extension`）を持たないので、動きは何も変わらない（`bookings` へのほかの書き込みは今までどおり。期限を動かす書き込みは今までどおり拒まれる）。**適用前に新しいコードを配備しない**（承認がトリガーに拒まれ、事務局の承認が 500 になる）。コードだけを前の版へ戻しても壊れない：延ばした期限の予約は、列も形も同じで期限が後ろにあるだけなので、前の版がそのまま読み、期限が来れば今までどおり解放と期限切れのメールが動く。migration を戻す必要はない。権限（`experience-db-grants`）・flag・Secret は変えない。
+
+日本語と英語の記事の対（#928）を含むコードの配備前に、公式の migration runner で `0112_guide_article_pairs.sql` を適用する。記事の一覧・取得が、足した列（NULL 可・既定なし）を読む。**先に適用して構わない**：今の版は新しい列を知らないので、動きは何も変わらない（記事の `INSERT`・`UPDATE`・`SELECT` は今までどおり。`content` に新しいキーは書かないので、前の版の `parseGuideContent` は結んだ記事も読める）。**適用前に新しいコードを配備しない**（記事の取得が列を選ぶので、一覧が読めなくなる）。コードだけを前の版へ戻しても壊れない：結んだ記事は、前の版では普通の記事として読め、編集・公開・停止できる（結んだ記事の言語を変える保存だけは、データベースが断る）。権限（`experience-db-grants`）・flag・Secret は変えない。
+
 mock で出している機能を http mode で開くフラグを、repository variable `PROD_*` で候補 revision に渡す。どれも**未設定か `false` なら OFF**（そのフラグの環境変数・設定・Secret の参照を revision に載せない）で、今の候補は変わらない。
 
 - **表は 1 つ**：`scripts/deploy/runtime-flags.mjs` の `FLAGS`。stg（`STG_*`）と本番（`PROD_*`）の workflow が同じ表を使う。

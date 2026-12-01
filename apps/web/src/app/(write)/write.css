@@ -3,13 +3,10 @@
  * 一覧の枠・カード・絞り込みは共通部品（HostSegmented・HostNotice・HostEmptyState・hostActionClass）と Tailwind で組み、ここには置かない。
  * 文字は `@apply text-*` の役割だけ。英語の本文欄（lang="en"）の書体は変えない。
  */
-.write-state,
-.write-new-page { width: min(100% - 2rem, 68rem); margin-inline: auto; padding-block: clamp(2rem, 6vw, 5rem); }
+.write-state { width: min(100% - 2rem, 68rem); margin-inline: auto; padding-block: clamp(2rem, 6vw, 5rem); }
 .write-state { max-width: 44rem; }
-.write-state h1,
-.write-new-page h1 { @apply text-display; }
-.write-state p,
-.write-new-page header p { margin-top: .75rem; color: var(--color-muted); }
+.write-state h1 { @apply text-display; }
+.write-state p { margin-top: .75rem; color: var(--color-muted); }
 .write-state a + a { margin-left: 1.5rem; }
 .write-state a { display: inline-flex; margin-top: 1.5rem; color: var(--color-moss); text-decoration: underline; text-decoration-color: var(--color-leaf); text-decoration-thickness: 3px; text-underline-offset: 4px; @apply text-action; }
 
@@ -17,15 +14,15 @@
 .write-new-page header { margin-block: 2rem; }
 .write-new-card { display: grid; gap: 1.25rem; border: 1px solid var(--color-line); border-radius: 1.5rem; padding: clamp(1.25rem, 4vw, 2rem); box-shadow: var(--shadow-card); }
 .write-new-card label,
-.write-settings-fields label,
+.write-side-fields label,
 .write-cover-field label,
 .write-modal label,
 .write-popover label { display: grid; gap: .4rem; @apply text-label; }
 .write-new-card input,
 .write-new-card select,
-.write-settings-fields input,
-.write-settings-fields select,
-.write-settings-fields textarea,
+.write-side-fields input,
+.write-side-fields select,
+.write-side-fields textarea,
 .write-cover-field input,
 .write-cover-field select,
 .write-modal input,
@@ -37,29 +34,32 @@
 .write-card-photo { aspect-ratio: 3 / 2; }
 .write-card:focus-visible { outline: 3px solid var(--color-moss); outline-offset: 6px; }
 
-/* 編集画面。上部ヘッダーの下に、見出し行（‹ 記事・題・状態・操作）が付く。 */
-.write-editor-page { --write-bar: 4rem; min-height: calc(100dvh - var(--host-top, 0px)); background: var(--color-canvas); }
-.write-editor-header { position: sticky; z-index: 20; top: var(--host-top, 0px); display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1rem; min-height: var(--write-bar); border-bottom: 1px solid var(--color-line); background: rgb(255 255 255 / .96); padding: .5rem 1.5rem; backdrop-filter: blur(12px); }
-/* 上部ヘッダー（xl で左右 48px）と左右をそろえる */
-@media (min-width: 80rem) { .write-editor-header { padding-inline: 3rem; } }
-.write-status-group { display: flex; align-items: center; gap: .65rem; @apply text-meta; }
-.write-publication-status { border-radius: 999px; background: var(--color-sand); padding: .2rem .75rem; @apply text-meta; }
-.write-save-status { min-width: 6.5rem; color: var(--color-muted); text-align: center; }
+/*
+ * 編集画面（#925）：上の1行・まん中（題・本文）・右の列。書くあいだはホストの画面の共通ヘッダーを出さないので、上の1行が画面の上端に付く。
+ * 状態は色の点に加えて、必ず文字で出す。狭い画面（60rem 未満）は1列で、設定は下から出る1枚、主ボタンは下の1行。
+ */
+.write-editor-page { --write-bar: 4rem; min-height: 100dvh; background: var(--color-canvas); }
+.write-editor-header { position: sticky; z-index: 20; top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 1rem; min-height: var(--write-bar); border-bottom: 1px solid var(--color-line); background: rgb(255 255 255 / .96); padding: .5rem 1.5rem; backdrop-filter: blur(12px); }
+.write-status-group { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; justify-content: center; gap: .15rem .6rem; @apply text-meta; }
+.write-state-dot { flex: none; width: .55rem; height: .55rem; border-radius: 999px; background: var(--color-muted); }
+.write-state-dot[data-tone="live"] { background: var(--color-moss); }
+.write-state-dot[data-tone="changed"] { background: var(--color-warn); }
+.write-state-dot[data-tone="stopped"],
+.write-state-dot[data-tone="ops"] { background: var(--color-danger); }
+.write-publication-status { color: var(--color-ink); @apply text-label; }
+.write-save-status { color: var(--color-muted); }
 .write-save-failed,
 .write-save-signed-out,
 .write-save-conflict { color: var(--color-danger); @apply text-nav; }
 .write-header-actions { display: flex; align-items: center; justify-self: end; gap: .5rem; }
-.write-editor-title { display: flex; min-width: 0; align-items: center; gap: .75rem; }
-.write-editor-back { display: inline-flex; min-height: 2.75rem; flex: none; align-items: center; gap: .25rem; border-radius: 999px; padding-inline: .5rem .85rem; color: var(--color-ink); @apply text-action; }
+.write-editor-back { display: inline-flex; min-height: 2.75rem; flex: none; align-items: center; gap: .25rem; justify-self: start; border-radius: 999px; padding-inline: .5rem .85rem; color: var(--color-ink); @apply text-action; }
 .write-editor-back:hover { background: var(--color-sand); }
-.write-editor-title b { min-width: 0; overflow: hidden; color: var(--color-muted); text-overflow: ellipsis; white-space: nowrap; @apply text-label; }
-.write-public-bar,
+.write-top-settings { display: none; width: 2.75rem; height: 2.75rem; place-items: center; border-radius: 999px; color: var(--color-ink); }
+.write-top-settings:hover { background: var(--color-sand); }
+.write-bottom-bar { display: none; }
 .write-ops-stop,
 .write-alert { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .65rem 1rem; border-bottom: 1px solid var(--color-line); padding: .7rem 1rem; @apply text-meta; }
-.write-public-bar { position: relative; z-index: 1; justify-content: flex-start; background: var(--color-leaf-pale); }
-.write-public-bar a,
 .write-alert a { color: var(--color-moss); text-decoration: underline; @apply text-action; }
-.write-public-bar button,
 .write-alert button { min-height: 2.75rem; text-decoration: underline; @apply text-action; }
 .write-ops-stop,
 .write-alert { background: var(--color-warn-pale); color: var(--color-warn); }
@@ -77,15 +77,24 @@
 .write-more-menu { position: relative; }
 .write-more-menu summary { display: grid; width: 2.75rem; height: 2.75rem; cursor: pointer; list-style: none; place-items: center; border: 1px solid var(--color-line-strong); border-radius: 999px; background: var(--color-canvas); @apply text-action; }
 .write-more-menu summary::-webkit-details-marker { display: none; }
-.write-more-menu > div { position: absolute; z-index: 30; top: calc(100% + .35rem); right: 0; width: 10rem; border: 1px solid var(--color-line); border-radius: .75rem; background: var(--color-canvas); padding: .35rem; box-shadow: var(--shadow-card); }
-.write-more-menu button { width: 100%; min-height: 2.75rem; border-radius: .55rem; padding: .45rem .65rem; color: var(--color-danger); text-align: left; @apply text-action; }
-.write-more-menu button:hover { background: var(--color-danger-pale); }
+.write-more-menu > div { position: absolute; z-index: 30; top: calc(100% + .35rem); right: 0; width: 16rem; border: 1px solid var(--color-line); border-radius: .75rem; background: var(--color-canvas); padding: .35rem; box-shadow: var(--shadow-card); }
+.write-more-menu button { display: flex; width: 100%; min-height: 2.75rem; align-items: center; justify-content: space-between; gap: .75rem; border-radius: .55rem; padding: .45rem .65rem; color: var(--color-ink); text-align: left; @apply text-action; }
+.write-more-menu button:hover { background: var(--color-sand); }
+.write-more-menu button small { color: var(--color-muted); @apply text-meta; }
+.write-more-menu button[data-danger] { color: var(--color-danger); }
+.write-more-menu button[data-danger]:hover { background: var(--color-danger-pale); }
+.write-more-menu button:disabled { opacity: .5; }
+@media (min-width: 60rem) {
+  .write-more-menu [data-mobile-only],
+  .write-more-menu[data-desktop-empty] { display: none; }
+}
 
-.write-editor-grid { display: grid; grid-template-columns: minmax(0, 45rem) minmax(15.5rem, 20rem); justify-content: center; align-items: start; max-width: 68rem; margin-inline: auto; gap: 1.5rem; padding: 1.5rem 1.25rem 7rem; }
-.write-rail { min-width: 0; border: 1px solid var(--color-line); border-radius: .375rem; background: white; box-shadow: 0 1.5rem 4rem rgb(28 28 26 / .06); }
-.write-language-note { margin: 1.5rem 3.5rem 2.5rem; border-left: 4px solid var(--color-leaf); padding-left: .85rem; color: var(--color-muted); @apply text-meta; }
-.write-title-label { display: block; margin: 0 3.5rem .35rem; color: var(--color-muted); @apply text-label; }
-.write-title-input { display: block; width: calc(100% - 7rem); min-height: 5rem; margin-inline: 3.5rem; resize: none; field-sizing: content; border: 0; background: transparent; padding: .25rem 0; color: var(--color-ink); font-family: var(--font-display); overflow-wrap: normal; word-break: normal; @apply text-title; }
+.write-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem); align-items: start; }
+/* まん中は、題・本文・本文の写真だけ。幅 704px。 */
+.write-center { min-width: 0; width: 100%; max-width: 44rem; margin-inline: auto; padding: 3rem 1.5rem 9rem; }
+.write-title-input { display: block; width: 100%; min-height: 5rem; resize: none; field-sizing: content; border: 0; background: transparent; padding: .25rem 0; color: var(--color-ink); font-family: var(--font-display); overflow-wrap: normal; word-break: normal; @apply text-display; }
+.write-language-switch { margin: 0 0 1.5rem; }
+.write-language-fixed { color: var(--color-muted); }
 .write-title-input::placeholder { color: #aaa9a2; }
 .write-title-input:focus { outline: 0; }
 .write-title-input:focus-visible { border-radius: .2rem; outline: 3px solid var(--color-moss); outline-offset: .35rem; }
@@ -96,7 +105,7 @@
 .write-tool:hover,
 .write-tool[aria-pressed="true"] { background: var(--color-leaf-pale); color: var(--color-moss); }
 .write-tool:disabled { opacity: .35; }
-.write-prosemirror { min-height: 46rem; padding: 3rem 3.5rem 7rem; @apply text-body; }
+.write-prosemirror { min-height: 36rem; padding: 1.5rem 0 7rem; @apply text-body; }
 .write-prosemirror:focus-visible { outline: 3px solid var(--color-moss); outline-offset: -.65rem; }
 .write-prosemirror > * + * { margin-top: 1.25em; }
 .write-prosemirror h2 { margin-top: 2em; @apply text-section; }
@@ -139,59 +148,53 @@
 .write-unsupported { margin-top: 2rem; border: 1px solid var(--color-warn); border-radius: 1rem; background: var(--color-warn-pale); padding: 1.25rem; }
 .write-unsupported h2 { @apply text-section; }
 .write-unsupported textarea { width: 100%; min-height: 28rem; margin-top: 1rem; border: 1px solid var(--color-line-strong); border-radius: .75rem; background: white; padding: 1rem; font-family: ui-monospace, monospace; @apply text-body; }
-.write-cover-section { display: grid; gap: .75rem; margin: 1.5rem 3.5rem 2rem; border-top: 1px solid var(--color-line); padding-top: 1.25rem; }
 .write-cover-selected img { width: 100%; max-height: 22rem; border-radius: .375rem; object-fit: cover; }
 .write-cover-selected p { margin-top: .5rem; color: var(--color-muted); overflow-wrap: anywhere; @apply text-meta; }
-.write-cover-details summary { min-height: 2.75rem; cursor: pointer; padding-block: .7rem; color: var(--color-moss); @apply text-action; }
-.write-cover-details fieldset { padding-top: .75rem; }
 .write-cover-field { display: grid; gap: .8rem; }
 .write-cover-field img { max-height: 22rem; object-fit: cover; }
 
-.write-right-rail { position: sticky; top: calc(var(--host-top, 0px) + var(--write-bar) + 1rem); display: flex; min-width: 0; flex-direction: column; gap: 1rem; }
-.write-settings-rail,
-.write-check-rail { position: static; min-width: 0; }
-.write-settings-rail h2 { padding: 0; font-family: var(--font-sans); @apply text-section; }
-.write-check-rail h2 { padding: 0; font-family: var(--font-sans); @apply text-section; }
-.write-settings-panel,
-.write-check-panel { border: 1px solid var(--color-line); border-radius: 1rem; background: var(--color-canvas); padding: 1rem; box-shadow: var(--shadow-card); }
-.write-settings-fields { display: grid; min-width: 0; gap: .5rem; margin-top: .75rem; border-top: 0; padding-top: 0; }
-.write-settings-fields fieldset,
+/* 右の列（#925）：開閉せず、線と余白で分ける。PC は右だけで巻く。狭い画面では、下から出る1枚。 */
+.write-side { position: sticky; top: var(--write-bar); align-self: start; max-height: calc(100dvh - var(--write-bar)); overflow-y: auto; overscroll-behavior: contain; border-left: 1px solid var(--color-line); padding: 1.5rem 1.5rem 4rem; }
+.write-side-head,
+.write-sheet-backdrop { display: none; }
+.write-side-fields { display: grid; min-width: 0; gap: 0; border: 0; padding: 0; }
+.write-side-section { display: grid; min-width: 0; gap: .6rem; border-top: 1px solid var(--color-line); padding-block: 1.25rem; }
+.write-side-section:first-of-type { border-top: 0; padding-top: 0; }
+.write-side-section h3,
+.write-side-label { font-family: var(--font-sans); @apply text-label; }
+.write-side-section:focus-visible { border-radius: .5rem; outline: 3px solid var(--color-moss); outline-offset: 4px; }
+.write-side-section .write-help button { min-height: 2.75rem; text-decoration: underline; text-underline-offset: 3px; @apply text-action-sm; }
+.write-side-fields fieldset,
 .write-publish-sheet fieldset { display: grid; gap: .75rem; border-top: 1px solid var(--color-line); padding-top: 1rem; }
-.write-settings-fields legend,
+.write-side-fields legend,
 .write-publish-sheet legend { padding-right: .5rem; @apply text-label; }
-.write-settings-fields details { border-top: 1px solid var(--color-line); }
-.write-settings-fields summary { cursor: pointer; padding: .75rem 0; @apply text-action; }
-.write-settings-fields details > div { display: grid; gap: .8rem; padding-bottom: 1rem; }
+.write-side-fields details { border-top: 1px solid var(--color-line); }
+.write-side-fields summary { cursor: pointer; padding: .75rem 0; @apply text-action; }
+.write-side-fields details > div { display: grid; gap: .8rem; padding-bottom: 1rem; }
 .write-help { color: var(--color-muted); @apply text-meta; }
 .write-check { display: flex !important; grid-template-columns: none; align-items: flex-start; gap: .55rem !important; }
 label.write-check { @apply text-body; }
 .write-check input { width: 1.1rem !important; min-height: 1.1rem !important; margin-top: .2rem; }
 .write-error { color: var(--color-danger); @apply text-body; }
 .write-fix-link { min-height: 2.75rem; margin-left: .5rem; padding-inline: .5rem; color: inherit; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; @apply text-action-sm; }
-.write-check-heading { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
-.write-check-heading span { color: var(--color-muted); margin-left: auto; @apply text-meta; }
-.write-check-heading button,
-.write-check-done button { min-height: 2.75rem; text-decoration: underline; text-underline-offset: .25rem; @apply text-action-sm; }
-/* 公開前チェックがすべて済んだら、1行に畳む（開ける、#870）。 */
-.write-check-done { display: flex; align-items: center; flex-wrap: wrap; gap: 0 .6rem; padding-block: .35rem; }
-.write-check-done h2 { white-space: nowrap; @apply text-nav; }
-.write-check-done span { margin-right: auto; color: var(--color-moss); @apply text-meta; }
-.write-check-panel progress { width: 100%; height: .4rem; margin-top: .75rem; accent-color: var(--color-moss); }
-.write-check-panel ul { display: grid; gap: .5rem; margin-top: .75rem; }
-.write-check-panel li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-radius: .65rem; padding: .55rem .6rem; @apply text-meta; }
-.write-check-panel li > span { min-width: 0; }
-.write-check-panel li b { display: block; @apply text-meta; }
-.write-requirement-ok { background: var(--color-leaf-pale); color: var(--color-moss); }
-.write-requirement-missing { background: var(--color-warn-pale); color: var(--color-warn); }
-.write-check-panel li button { min-height: 2.75rem; flex: none; border-radius: 999px; background: var(--color-canvas); padding: .3rem .55rem; color: var(--color-moss); @apply text-action-sm; }
-.write-mobile-tabs { display: none; }
-
 .write-modal-backdrop { position: fixed; z-index: 50; inset: 0; display: grid; align-items: end; justify-items: center; overflow-y: auto; background: rgb(28 28 26 / .48); padding: 1rem; }
 .write-modal { display: grid; gap: 1rem; width: min(100%, 38rem); max-height: calc(100dvh - 2rem); overflow-y: auto; border-radius: 1.25rem; background: white; padding: clamp(1rem, 4vw, 1.75rem); box-shadow: 0 20px 60px rgb(0 0 0 / .24); }
 .write-modal h2 { @apply text-section; }
 .write-publish-sheet ul { display: grid; gap: .5rem; }
 .write-publish-sheet li { display: flex; align-items: center; justify-content: space-between; gap: 1rem; border-radius: .75rem; background: var(--color-warn-pale); padding: .65rem .75rem; }
 .write-publish-sheet li button { flex: none; color: var(--color-moss); text-decoration: underline; @apply text-action; }
+.write-publish-card { display: flex; align-items: center; gap: 1rem; border: 1px solid var(--color-line); border-radius: 1rem; padding: .75rem; }
+.write-publish-card img,
+.write-publish-card-empty { flex: none; width: 6.5rem; aspect-ratio: 4 / 3; border-radius: .75rem; background: var(--color-sand); object-fit: cover; }
+.write-publish-card small { display: block; color: var(--color-muted); @apply text-meta; }
+.write-publish-card b { display: block; font-family: var(--font-display); overflow-wrap: anywhere; @apply text-heading; }
+.write-publish-url { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 1rem; border: 1px solid var(--color-line); border-radius: 1rem; padding: .75rem 1rem; }
+.write-publish-url > div { display: grid; min-width: 0; flex: 1 1 14rem; gap: .1rem; }
+.write-publish-url span,
+.write-publish-url small { color: var(--color-muted); @apply text-meta; }
+.write-publish-url b { overflow-wrap: anywhere; word-break: break-all; @apply text-label; }
+.write-publish-url button { min-height: 2.75rem; padding-inline: .5rem; color: var(--color-moss); text-decoration: underline; text-underline-offset: 3px; @apply text-action; }
+.write-check span small { display: block; color: var(--color-muted); @apply text-meta; }
 
 /* 新しい記事のダイアログ */
 .write-new-dialog { width: min(calc(100% - 2rem), 38rem); max-height: calc(100dvh - 2rem); margin: auto; overflow: auto; border: 0; border-radius: 1.25rem; background: var(--color-canvas); padding: 0; color: var(--color-ink); box-shadow: var(--shadow-card); }
@@ -201,7 +204,7 @@ label.write-check { @apply text-body; }
 .write-new-dialog-card h2 { @apply text-section; }
 .write-new-dialog-card header p { margin-top: .35rem; color: var(--color-muted); }
 .write-dialog-close { display: grid; min-width: 2.75rem; min-height: 2.75rem; place-items: center; border-radius: 999px; background: var(--color-sand); @apply text-action; }
-.write-new-dialog .write-new-card { margin-top: 1.25rem; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
+.write-new-choices { display: grid; gap: .75rem; margin-top: 1.25rem; }
 
 /* 一覧が空のとき：説明は文のまとまりで折り返す */
 .write-empty [data-host-empty-state] { max-width: 40rem; }
@@ -210,49 +213,42 @@ label.write-check { @apply text-body; }
 .write-workspace { min-height: 100dvh; background: var(--color-canvas); @apply text-body; }
 .write-workspace-main { min-width: 0; }
 
-/* タブレット・スマホ：見出し行は2段（‹ 記事・操作／状態）、本文・設定・チェックは切り替える。 */
-@media (max-width: 60rem) {
-  .write-editor-page { --write-bar: 6.5rem; }
-  .write-editor-header { grid-template-columns: minmax(0, 1fr) auto; }
-  .write-status-group { grid-column: 1 / -1; grid-row: 2; justify-content: center; }
-  .write-editor-title b { display: none; }
-  .write-editor-grid { display: block; padding: 1rem 0 6rem; }
-  .write-mobile-tabs { position: sticky; z-index: 18; top: calc(var(--host-top, 0px) + var(--write-bar)); display: grid; min-height: 3.5rem; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--color-line); background: var(--color-canvas); padding: .3rem; }
-  .write-toolbars { top: calc(var(--host-top, 0px) + var(--write-bar) + 3.5rem); }
-  .write-mobile-tabs button { min-height: 2.75rem; border-radius: .6rem; @apply text-action-sm; }
-  .write-mobile-tabs button[aria-current="page"] { background: var(--color-sand); color: var(--color-moss); }
-  .write-right-rail { position: static; display: contents; }
-  .write-mobile-pane { display: none; }
-  .write-mobile-pane-active { display: block; }
-  .write-settings-rail,
-  .write-check-rail { position: static; padding-inline: 1rem; }
-  .write-language-note,
-  .write-title-label,
-  .write-cover-section { margin-inline: 1rem; }
-  .write-title-input { width: calc(100% - 2rem); margin-inline: 1rem; }
-  .write-prosemirror { padding: 2rem 1rem 6rem; }
-  .write-prosemirror h2 { @apply text-section; }
-  .write-settings-panel,
-  .write-check-panel { max-width: 42rem; margin-inline: auto; }
+/* 1列（60rem 未満）：上は「‹・状態・設定・…」、設定は下から出る1枚、下の1行に主ボタン（#925）。 */
+@media (max-width: 59.99rem) {
+  .write-editor-page { --write-bar: 3.5rem; }
+  .write-editor-header { grid-template-columns: auto minmax(0, 1fr) auto; gap: .25rem; padding: .25rem .5rem; }
+  .write-editor-back { padding-inline: .5rem; }
+  .write-editor-back span { @apply sr-only; }
+  .write-status-group { justify-content: flex-start; }
+  .write-top-preview,
+  .write-top-primary { display: none; }
+  .write-top-settings { display: grid; }
+  .write-header-actions { gap: .25rem; }
+  .write-editor-grid { display: block; }
+  .write-center { padding: 1.5rem 1rem 9rem; }
+  .write-prosemirror { min-height: 26rem; }
+  .write-side { position: fixed; z-index: 45; inset: auto 0 0 0; display: none; max-height: 88dvh; border-left: 0; border-radius: 1.25rem 1.25rem 0 0; background: var(--color-canvas); padding: 0 1rem 2rem; box-shadow: 0 -12px 40px rgb(0 0 0 / .18); }
+  .write-side[data-sheet="open"] { display: block; }
+  .write-sheet-backdrop { position: fixed; z-index: 44; inset: 0; display: block; background: rgb(28 28 26 / .48); }
+  .write-side-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 1rem; background: var(--color-canvas); padding-block: .75rem; }
+  .write-side-head h2 { font-family: var(--font-sans); @apply text-section; }
+  .write-side-head h2:focus { outline: 0; }
+  .write-side-close { min-height: 2.75rem; padding-inline: .75rem; text-decoration: underline; text-underline-offset: 4px; @apply text-action; }
+  .write-bottom-bar { position: fixed; z-index: 30; right: 0; bottom: var(--write-kb, 0px); left: 0; display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-top: 1px solid var(--color-line); background: rgb(255 255 255 / .97); padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom)); backdrop-filter: blur(12px); }
+  .write-bottom-tools { display: flex; min-width: 0; align-items: center; gap: .25rem; }
+  .write-bottom-preview { min-height: 2.75rem; padding-inline: .75rem; text-decoration: underline; text-underline-offset: 4px; @apply text-action-sm; }
+}
+@media (min-width: 60rem) {
+  .write-side-close { display: none; }
 }
 
 @media (max-width: 35rem) {
-  .write-editor-header { gap: .5rem; padding: .5rem; }
-  .write-editor-back { padding-inline: .25rem .5rem; @apply text-action-sm; }
-  .write-header-actions { gap: .3rem; }
-  .write-header-actions button { min-height: 2.75rem; padding-inline: .7rem; @apply text-action-sm; }
-  .write-publication-status { max-width: 100%; border-radius: 1rem; overflow-wrap: anywhere; text-align: center; }
-  .write-editor-grid { gap: 1.25rem; padding: 1.25rem 0 6rem; }
-  .write-rail { border-inline: 0; border-radius: 0; }
-  .write-settings-rail { padding-inline: 1rem; }
-  .write-prosemirror { min-height: 26rem; padding: 1rem; }
+  .write-publication-status { overflow-wrap: anywhere; }
   .write-modal-backdrop { padding: 0; }
   .write-modal { max-height: 92dvh; border-radius: 1.25rem 1.25rem 0 0; }
   .write-modal-actions { display: grid; grid-template-columns: 1fr; }
   .write-modal-actions > button { width: 100%; }
   .write-new-dialog { width: 100%; max-height: 92dvh; margin: auto 0 0; border-radius: 1.25rem 1.25rem 0 0; }
-  .write-save-status { min-width: 0; }
-  .write-public-bar { overflow-wrap: anywhere; }
 }
 
 dialog.write-modal:not([open]) { display: none; }

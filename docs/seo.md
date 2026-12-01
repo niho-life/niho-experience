@@ -43,6 +43,7 @@ index しない（`noindex, follow`）。ページの中身は、NIHOのヘル�
 - **日本語サイト独自のページ（#561）**：日本語版が公開されている（release が揃う）ときだけ、sitemap の最後に足す。`/ja/usage`・`/ja/business`・`/ja/schools`（いつも）、`/ja/people` と各人のページ（街の人が1人以上のとき）、`/ja/guides` と各記事（`lastmod` は更新日。公開記事が1本以上のとき。リンクだけで公開した記事は載せない）、`/ja/experiences?category=…`（そのカテゴリーに公開中の体験が1件以上あるものだけ）。街の人が0人・記事が0本・体験が0件のカテゴリーは、空のページを検索に出さないので載せない。絞り込み（エリア・だれと・こんな日に・人数・日にち）のURLと `/ja/inquiry` は載せない（`noindex`）。hreflang の組は作らない（英語に対応するページが無い）。`apps/web/src/app/sitemap.ts` が読み、`sitemap-entries.ts` が並べる。
 - 日本語版がオフ・未公開・release 不一致のときは、sitemap も hreflang も英語だけの従来どおり（項目・並びとも同じ。`sitemap-route.test.ts` で固定）。
 - 2026-10-31 時点で `EXPERIENCE_JAPANESE_SITE_ENABLED` はどの環境にも無く、日本語の hreflang・sitemap は出ていない。有効化の前に実機で `/sitemap.xml` と各ページの `<head>` を確かめる（[localization-consumer.md](localization-consumer.md) の「有効化の前に確かめること」）。
+- **読みもの（記事）の対（#928）**：日本語と英語の記事が結ばれていて、**両方とも公開（PUBLIC・公開中）**のときだけ、英語の記事が `ja`、日本語の記事が `en` と `x-default`（英語）を出し、ヘッダーの言語の切替が対の記事へ行く。片方だけ・限定公開・停止中・結んでいない記事は、今までどおり（英語は `en` と `x-default`、日本語は canonical だけ。切替は相手の言語のトップ）。sitemap と canonical は各自のまま。決まりは [ja-guides.md](ja-guides.md)。
 - 検査：`localized-mapping.test.ts`（対応の規則・言語切替）、`sitemap-entries.test.ts`・`sitemap-route.test.ts`（sitemap）、`locale-metadata.test.ts`・`localized-metadata.test.ts`（英日の hreflang と sitemap の一致）。
 
 ## 初期HTMLの `<head>`

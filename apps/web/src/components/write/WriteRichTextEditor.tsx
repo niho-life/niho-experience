@@ -292,8 +292,9 @@ export function WriteRichTextEditor({
     setRetryFile(file); begin(); setPhotoError(""); setProgress(0);
     try {
       const response = await uploadPhoto(articleId, file, setProgress);
-      const next = await loadAssets();
-      setAssetId(response.asset.id); setAssets(next); setCredit(""); setConfirmed(false); setRetryFile(null);
+      setAssetId(response.asset.id);
+      setAssets((items) => [response.asset, ...items.filter((item) => item.id !== response.asset.id)]);
+      setCredit(response.asset.publicCredit ?? ""); setConfirmed(response.asset.webConfirmed); setRetryFile(null);
     } catch { setPhotoError("アップロードできませんでした。通信を確認して再試行してください。"); }
     finally { end(); }
   };

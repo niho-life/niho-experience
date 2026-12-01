@@ -23,6 +23,19 @@ export function writeExperienceQuery(query: Record<string, string | string[] | u
     : { ok: false };
 }
 
+const WRITE_AS = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+/** `/write/new` の query（#927）：`experience`（体験から来たとき）と `as`（書く名義：`writer`、またはホストの ID）。ほかは受け付けない。 */
+export function writeNewQuery(query: Record<string, string | string[] | undefined>):
+  | { readonly ok: true; readonly experience: string | null; readonly as: string | null }
+  | { readonly ok: false } {
+  const { as, ...rest } = query;
+  const experience = writeExperienceQuery(rest);
+  if (!experience.ok) return { ok: false };
+  if (as === undefined) return { ok: true, experience: experience.experience, as: null };
+  return typeof as === "string" && WRITE_AS.test(as) ? { ok: true, experience: experience.experience, as } : { ok: false };
+}
+
 /** Pages cannot rotate cookies while rendering, so auth/migration goes through the fixed /host bridge. */
 export async function loadWritePageAccess(returnPath: string): Promise<WritePageAccess> {
   const safeReturn = hostReturnPathOrNull(returnPath) ?? "/write";

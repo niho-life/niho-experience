@@ -8,10 +8,10 @@ import { languageButtonTarget } from "@/lib/locale-links";
  * 言語を切り替えるボタン（#562）。日本語のページでは「EN」、英語のページでは「日本語」。同じページの相手の言語へ移り、
  * 相手が無いページではその言語のトップへ移る。日本語だけの体験のページでは出さない。ヘッダーには `pill`、フッターには `text`。
  */
-export function LanguageButton({ counterparts, variant = "pill" }: { counterparts: Readonly<Record<string, string>>; variant?: "pill" | "text" | "choices" }) {
+export function LanguageButton({ counterparts, pairs = {}, variant = "pill" }: { counterparts: Readonly<Record<string, string>>; /** Articles with a counterpart (#928): full path to full path, both directions. */ pairs?: Readonly<Record<string, string>>; variant?: "pill" | "text" | "choices" }) {
   const pathname = usePathname();
   const search = useSearchParams().toString();
-  const target = languageButtonTarget(pathname, search, counterparts);
+  const target = languageButtonTarget(pathname, search, counterparts, pairs);
   if (!target) return null;
   const toEnglish = pathname === "/ja" || pathname.startsWith("/ja/");
   const label = toEnglish ? (variant === "pill" ? "EN" : "English") : "日本語";

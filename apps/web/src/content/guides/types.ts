@@ -14,7 +14,7 @@ export type GuidePillar = "evenings" | "zazen" | "hands-on" | "planning" | "host
 /** Admin-managed CMS category. It is intentionally separate from the five code-owned editorial pillars. */
 export type GuideCategory = Readonly<{ slug: string; label: string; labelJa?: string; displayOrder: number; revision?: number }>;
 
-export type GuidePublicFigure = Readonly<{ assetId: string; src: string; credit: string }>;
+export type GuidePublicFigure = Readonly<{ assetId: string; src: string }>;
 
 export type GuideAuthor = Readonly<{
   /** The writer's real name as shown on the page. */
@@ -84,5 +84,10 @@ export type Guide = Readonly<{
   /** Currently READY snapshot figures that the safe Markdown renderer may resolve. */
   publicFigures?: readonly GuidePublicFigure[];
   translations?: Readonly<{ ja?: GuideTranslation }>;
+  /**
+   * Database publications only (#928): the same article in the other language, present only while both are published for everyone.
+   * The public page then says it with hreflang, and the header's language switch leads to it.
+   */
+  pair?: Readonly<{ slug: string; language: "en" | "ja" }>;
   /** Server-only provenance used to re-check related experiences on every read. */
 }>;

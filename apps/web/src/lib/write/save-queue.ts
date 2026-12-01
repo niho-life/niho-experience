@@ -12,6 +12,7 @@ function surelyNotSaved(error: unknown): boolean {
 }
 
 type Request = <T>(path: string, init?: RequestInit) => Promise<T>;
+type SaveDraft = (draft: WriteDraft, expectedRevision: number) => Promise<{ readonly revision: number }>;
 
 /**
  * 保存の待ち行列。別の画面との競合のあとに「自分の入力を残す」を選ぶと、最新の版を起点に作り直す（#870）。
@@ -24,31 +25,36 @@ type Request = <T>(path: string, init?: RequestInit) => Promise<T>;
 export function createWriteSaveQueue(
   articleId: string,
   draft: WriteDraft,
-  saved: WriteDraft,
+  saved: WriteDraft | null,
   revision: number,
   onGuide: (guide: WriteGuide) => void,
   onState: (state: AutosaveState) => void,
   request: Request = writeApi,
+  saveDraft?: SaveDraft,
 ) {
-  let onServer: string | null = canonicalJson(saved);
+  let onServer: string | null = saved ? canonicalJson(saved) : null;
   return new WriteAutosaveQueue(draft, revision, async (latest, expectedRevision) => {
     const next = canonicalJson(latest);
     if (next === onServer) return { revision: expectedRevision };
     const before = onServer;
     onServer = null;
-    let response: GuideResponse;
+    let result: { readonly revision: number };
     try {
-      response = await request<GuideResponse>(`/write/api/guides/${encodeURIComponent(articleId)}`, {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ...latest, expectedRevision }),
-      });
+      if (saveDraft) result = await saveDraft(latest, expectedRevision);
+      else {
+        const response = await request<GuideResponse>(`/write/api/guides/${encodeURIComponent(articleId)}`, {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...latest, expectedRevision }),
+        });
+        onGuide(response.guide);
+        result = { revision: response.guide.revision };
+      }
     } catch (error) {
       if (surelyNotSaved(error)) onServer = before;
       throw error;
     }
     onServer = next;
-    onGuide(response.guide);
-    return { revision: response.guide.revision };
+    return result;
   }, onState);
 }
