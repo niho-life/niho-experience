@@ -103,7 +103,7 @@ export function MapboxLocationMap({ point, area, editable = false, onChoose, lab
 
   return <div ref={wrapper} className="relative overflow-hidden rounded-2xl border border-line bg-sand" aria-label={label}>
     <div ref={mapElement} className="aspect-[3/2] w-full lg:aspect-auto lg:h-[300px]" role="img" aria-label={label} />
-    {!token || failed ? <p className="absolute inset-x-3 bottom-3 rounded-lg bg-white/95 p-2 text-muted text-caption">{label}</p> : !ready ? <p className="sr-only" role="status">Loading map</p> : null}
+    {!token || failed ? <p className="absolute inset-x-3 bottom-3 rounded-lg bg-white/95 p-2 text-muted text-caption">{label}</p> : !ready ? <p className="sr-only" role="status">{locale === "ja" ? "地図を読み込み中" : "Loading map"}</p> : null}
   </div>;
 }
 

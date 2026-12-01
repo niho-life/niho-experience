@@ -34,7 +34,7 @@ export const JA_ABOUT_CONTENT: AboutContent = {
     steps: [
       { icon: "cal", title: "日にちを選ぶ", body: "体験のページで、開催日と人数を選びます。時刻は日本時間です。" },
       { icon: "card", title: "安全に支払う", body: "お支払いはStripeで、日本円・税込です。" },
-      { icon: "mail", title: "ホストに会う", body: "集合場所とご予約の内容は、メールでお届けします。" },
+      { icon: "mail", title: "ホストに会う", body: "集合場所は、予約が確定するとすぐ予約ページに出ます。開始の24時間前にも、メールでお届けします。" },
     ],
     action: { href: "/ja/experiences", label: "体験をさがす" },
   },

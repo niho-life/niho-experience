@@ -24,7 +24,7 @@ export type CardModel = {
   /** "with Takuya, Hasami & わか", the provider name when no hosts are listed, or the editor's words (lib/themes.ts). */
   withLabel: string;
   face: Face;
-  /** "Up to 8 guests" / "Private · 2–4 guests". Null without the detail. */
+  /** "Up to 8 guests" / "2–4 guests" ("Private · 2–4 guests" only when the booking mode says the whole sitting is one party's). Null without the detail. */
   groupLabel: string | null;
   durationLabel: string;
   language: { short: string; full: string } | null;
@@ -67,16 +67,28 @@ export function hostNames(e: Pick<ExperienceDetailForSite, "hosts" | "provider">
   return e.hosts.length ? joinAnd(e.hosts.map((host) => host.displayName)) : e.provider.name;
 }
 
-/** Show the per-party limit; when every option needs more than one guest, label it private. */
-export function groupSizeLabel(offers: Pick<ExperienceOffer, "capacity" | "maxPartySize" | "minimumParticipants">[], locale: "en" | "ja" = "en", copy: StaticCopyAccessorV1 = EN_STATIC_COPY_V1): string | null {
+/** How the places of a sitting are sold: per person (SEAT, shared with other guests) or one party takes the whole sitting (PRIVATE_GROUP). */
+export type GuestBookingMode = "SEAT" | "PRIVATE_GROUP";
+
+/**
+ * The group size on a card and on the detail page (#886).
+ *
+ * 「貸切」は、本当に1組で貸し切る体験（`bookingMode` が PRIVATE_GROUP）だけに付ける。最低人数が2以上だというだけでは、ほかの参加者と
+ * 一緒になる体験もあるので、「貸切」とは言わず人数の幅だけを出す。`bookingMode` は公開の体験の応答にまだ無い（体験ごとの在庫の設定の中）ので、
+ * 渡されないうちは「貸切」を出さない。
+ */
+export function groupSizeLabel(offers: Pick<ExperienceOffer, "capacity" | "maxPartySize" | "minimumParticipants">[], locale: "en" | "ja" = "en", copy: StaticCopyAccessorV1 = EN_STATIC_COPY_V1, bookingMode?: GuestBookingMode): string | null {
   if (!offers.length) return null;
-  if (offers.every((offer) => offer.minimumParticipants > 1)) {
-    const min = Math.min(...offers.map((offer) => offer.minimumParticipants));
-    const max = Math.max(...offers.map((offer) => offer.maxPartySize));
+  const min = Math.min(...offers.map((offer) => offer.minimumParticipants));
+  const max = Math.max(...offers.map((offer) => offer.maxPartySize));
+  if (bookingMode === "PRIVATE_GROUP") {
     return locale === "ja" ? copy.text("card.privateGuests", { min, max }) : min === max ? `Private · ${max} guests` : `Private · ${min}–${max} guests`;
   }
-  const maxPartySize = Math.max(...offers.map((offer) => offer.maxPartySize));
-  return locale === "ja" ? copy.text("card.upToGuests", { count: maxPartySize }) : maxPartySize === 1 ? "1 guest" : `Up to ${maxPartySize} guests`;
+  if (offers.every((offer) => offer.minimumParticipants > 1)) {
+    if (locale === "ja") return min === max ? `${max}名` : `${min}〜${max}名`;
+    return min === max ? `${max} guests` : `${min}–${max} guests`;
+  }
+  return locale === "ja" ? copy.text("card.upToGuests", { count: max }) : max === 1 ? "1 guest" : `Up to ${max} guests`;
 }
 
 const LANGUAGE_CODES: Record<string, string> = { English: "EN", Japanese: "JA" };
