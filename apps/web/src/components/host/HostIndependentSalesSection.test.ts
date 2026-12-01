@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { HostIndependentSalesSection, independentSalesAction, type IndependentSalesProduct } from "./HostIndependentSalesSection";
+import { HostIndependentSalesSection, independentSalesAction, StopBookingFirstNotice, type IndependentSalesProduct } from "./HostIndependentSalesSection";
 
 /* 独立 10% の欄 (3c-2, #726): the choice for a product with no plan, the switch from 代理受領, the current plan. Static markup only. */
 const offer = { agreementVersion: "independent-sales-v2", sellerName: "合成 販売者" };
@@ -34,12 +34,12 @@ describe("the 独立 10% section of 料金・予約", () => {
     expect(html(product({ independentSales: undefined }))).toBe("");
   });
 
-  it("offers the switch for a product sold with 代理受領, also while bookings are open, and says what happens to the bookings taken", () => {
+  it("offers the switch for a product sold with 代理受領 (the button waits until bookings are stopped), and says what happens to the bookings taken", () => {
     const sold = product({ salesPlan: plan() });
     expect(independentSalesAction(sold)).toBe("switch");
     const text = words(html(sold, { accepted: true }));
     expect(text).toContain("独立 10% に切り替える");
-    expect(text).toContain("受付中でも切り替えられます");
+    expect(text).toContain("切り替えるには、先に予約の受付を止めます");
     expect(text).toContain("今までどおり受取口座へ送金されます");
     expect(words(html(sold, { retrying: true }))).toContain("同じ操作の結果を確認");
     // Not while a switch is in progress.
@@ -65,7 +65,8 @@ describe("the 独立 10% section of 料金・予約", () => {
     const managed = product({ independentSales: twoPlan, bookingOpen: true, salesPlan: plan({ plan: "MANAGED_20", chargeMode: "PLATFORM", sellerParty: "NIHO" }) });
     expect(independentSalesAction(managed)).toBe("switch");
     const markup = html(managed, { accepted: true });
-    expect(words(markup)).toContain("予約受付を止める");
+    expect(words(markup)).toContain("予約の受付を止めてください");
+    expect(words(markup)).not.toContain("この画面の");
     expect(markup).toContain("disabled");
     const outdated = product({ independentSales: twoPlan, salesPlan: plan({ plan: "INDEPENDENT_10", chargeMode: "CONNECT_DIRECT", agreementVersion: "independent-sales-v0" }) });
     expect(independentSalesAction(outdated)).toBe("reconsent");
@@ -79,5 +80,19 @@ describe("the 独立 10% section of 料金・予約", () => {
     expect(text).toContain("旧決済の照合を再開");
     expect(text).not.toContain("同意版");
     expect(independentSalesAction(product({ salesPlan: { ...plan({}, "RECONCILING"), pending: { plan: "SUPPORTED_15" }, transitionCommandId: "cmd-1" } }))).toBeNull();
+  });
+
+  it("points at the real place to stop bookings, and offers the stop right there when the screen can (#867)", () => {
+    const markup = (props: { onStopBooking?: () => void; dirty?: boolean }) => words(renderToStaticMarkup(createElement(StopBookingFirstNotice, { busy: false, dirty: props.dirty ?? false, onStopBooking: props.onStopBooking })));
+    const without = markup({});
+    expect(without).toContain("販売プランを変える前に、予約の受付を止めてください");
+    expect(without).toContain("「公開中・予約受付中」を開いて、「予約を受け付ける」をオフにします");
+    expect(without).not.toContain("この画面の");
+    const withButton = renderToStaticMarkup(createElement(StopBookingFirstNotice, { busy: false, dirty: false, onStopBooking: () => undefined }));
+    expect(words(withButton)).toContain("予約の受付を止める");
+    expect(withButton).not.toMatch(/<button[^>]* disabled=""/);
+    const unsaved = renderToStaticMarkup(createElement(StopBookingFirstNotice, { busy: false, dirty: true, onStopBooking: () => undefined }));
+    expect(unsaved).toMatch(/<button[^>]* disabled=""/);
+    expect(words(unsaved)).toContain("入力を保存すると操作できます");
   });
 });
