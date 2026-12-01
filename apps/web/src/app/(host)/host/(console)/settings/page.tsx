@@ -22,7 +22,7 @@ import { loadHostCalendar } from "@/host/calendar-server";
 import { hostPageContext, loadHostConsoleData, loadHostPayout, type HostPayoutData } from "@/host/data";
 import { hostPayoutLoadOf, PAYOUT_CONSENT_OUTCOMES, payoutConsentOutcomeOrNull, type ExperiencePayoutLoad } from "@/host/payout-account";
 import { loadExperiencePayout } from "@/host/payout-account-server";
-import { NOTIFICATION_ADDRESS_TEXT, previewNotificationAddress } from "@/host/notification-address";
+import { NOTIFICATION_ADDRESS_TEXT } from "@/host/notification-address";
 import { loadNotificationAddress } from "@/host/notification-address-server";
 import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYPES_LABEL } from "@/host/notifications";
 import { config } from "@/lib/config";
@@ -33,6 +33,7 @@ import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSect
 import type { HostSession } from "@/lib/host/session";
 import { isHostMock } from "@/lib/host/server";
 import { nihoIdOrNull } from "@/lib/host/providers";
+import { hostTeamMode } from "@/lib/host/team-mode-server";
 import { translateRoomsEnabled } from "@/lib/host/translate-rooms-server";
 import { loadStandaloneTranslationSetting } from "@/host/standalone-translation-settings-server";
 
@@ -130,7 +131,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
     // From `lg` the left list is the overview and the page moves on to the first item that reads nothing from outside (HostSettingsDefaultItem; a Stripe
     // or Google screen is never opened by itself, and a host that could not be opened keeps its notice in view). Below `lg` the cards are the overview, as before, and they stay mounted so an old #settings-* hash still forwards.
     const articlesEnabled = config.hostArticleLinksEnabled || config.nihoWriterEnabled;
-    const firstItem = hostSettingsDefaultItem(hostSettingsFrameGroups({ providerId: provider.id, role: provider.memberRole, articlesEnabled, translationEntry: standaloneTranslation !== null }));
+    const firstItem = hostSettingsDefaultItem(hostSettingsFrameGroups({ providerId: provider.id, role: provider.memberRole, articlesEnabled, translationEntry: standaloneTranslation !== null, membersEnabled: hostTeamMode(session) !== "off" }));
     return framed(null, <>
       {firstItem && !providerNotFound ? <HostSettingsDefaultItem href={firstItem.href} /> : null}
       <div className="lg:hidden">
@@ -146,6 +147,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
             role={provider.memberRole}
             articlesEnabled={articlesEnabled}
             standaloneTranslation={standaloneTranslation}
+            membersEnabled={hostTeamMode(session) !== "off"}
           />
           <p className="mt-6 border-t border-line pt-4 text-body text-muted">
             通知の届け先やこの端末など、あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="text-action inline-flex min-h-6 items-center  text-moss underline underline-offset-4">アカウント</Link>」にあります。
@@ -179,19 +181,13 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   // 記事連携 is the OWNER's, and only while this site offers it: another role or a closed flag lands on the overview, not on an empty page (#868).
   if (section === "articles" && !(provider.memberRole === "OWNER" && (config.hostArticleLinksEnabled || config.nihoWriterEnabled))) redirect(withProvider(HOST_SETTINGS_PATH, provider.id));
   const accountPayout = await loadAccountPayout(session, provider);
-  const [{ settings, googleConnection }, payout, liveCalendar, addressLoad] = await Promise.all([
+  const [{ settings, googleConnection }, payout, liveCalendar] = await Promise.all([
     loadHostConsoleData(provider, { notifications: true }),
     accountPayout ? accountPayout.payout : loadHostPayout(provider, { connect }),
     // カレンダー in http mode (#109): the OWNER's Google connection and bookings feed.
     isHostMock() ? null : loadHostCalendar(provider, { feed: true }),
-    // 宛先 (#194): the person's own address (the session's NIHO user); the preview's stays on screen.
-    isHostMock() ? null : loadNotificationAddress(provider.id),
   ]);
   if (payout.redirectTo) redirect(payout.redirectTo);
-  const notificationAddress = isHostMock()
-    ? previewNotificationAddress(settings.notifications?.email.addresses[0] ?? null)
-    : addressLoad?.status === "live" ? addressLoad.address : addressLoad?.status === "error" ? "error" as const : null;
-
   const payoutPanel = accountPayout
     ? <HostPayoutAccountPanel providerId={provider.id} load={accountPayout.experience} notice={payoutOutcome ? PAYOUT_CONSENT_OUTCOMES[payoutOutcome] : null} />
     : undefined;
@@ -218,8 +214,6 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
         googleConnection={googleConnection}
         liveCalendar={liveCalendar}
         preview={isHostMock()}
-        notificationAddress={notificationAddress}
-        notificationPushAvailable={config.hostPwaEnabled && config.hostPushEnabled}
         payoutPanel={payoutPanel}
         account={accountContent}
       />

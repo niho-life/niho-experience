@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useId, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { saveNotificationSettings, saveProviderProfile, submitProviderReview } from "@/host/actions";
 import { CALENDAR_LOAD_FAILED_TEXT, type HostCalendarLoad } from "@/host/calendar";
-import type { HostNotificationAddressView } from "@/host/notification-address";
 import { notificationChanges, notificationPanelView, notificationRows, toggleNotification } from "@/host/notifications";
 import { reviewRow, saveNeedsReviewConfirm, type HostNotice, type HostPayoutLoad, type ProviderProfile } from "@/host/payout";
 import { PROVIDER_REVIEW_STATUS } from "@/host/status";
@@ -49,8 +48,6 @@ export interface HostSettingsFormProps {
   /** The account panel, passed in because its sign-out form cannot sit inside this form. */
   account: ReactNode;
   /** 設定 › 通知 › 宛先 (#194): this person's address for this site's emails; "error" when unreadable; null while none are sent. */
-  notificationAddress: HostNotificationAddressView | "error" | null;
-  notificationPushAvailable?: boolean;
   /**
    * 受取口座 rendered by the page instead of NIHO's payout panel (Experience host accounts, ADR 0003 slice 3: Stripe's
    * state and the OWNER's consent, with its own forms outside this one). `payout` still feeds the review row.
@@ -70,7 +67,7 @@ export interface HostSettingsFormProps {
  *
  * Only 掲載情報 sits inside the <form>: the other panels own their commands and dialogs.
  */
-export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, notificationAddress, notificationPushAvailable, payoutPanel, section = "all" }: HostSettingsFormProps) {
+export function HostSettingsForm({ providerId, role, settings, payout: initialPayout, connectNotice, googleConnection, liveCalendar, preview, account, payoutPanel, section = "all" }: HostSettingsFormProps) {
   const ids = useId();
   const formId = `${ids}-form`;
   const owner = role === "OWNER";
@@ -286,7 +283,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
             </FieldRow>
           </FieldSection>) : null}
 
-        {show("notifications") ? <HostNotificationPanel view={notificationView} rows={notifications} onToggle={toggle} providerId={providerId} address={notificationAddress} pushAvailable={notificationPushAvailable} standalone={section === "notifications"} /> : null}
+        {show("notifications") ? <HostNotificationPanel view={notificationView} rows={notifications} onToggle={toggle} providerId={providerId} standalone={section === "notifications"} /> : null}
       </div>
 
       {section === "all" || ["articles", "support"].includes(section) ? <div className="mt-3.5">{account}</div> : null}
