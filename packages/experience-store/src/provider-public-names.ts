@@ -66,8 +66,8 @@ function state(row: DbRow | undefined): HostPublicNameState {
 
 /**
  * The name the host is registered under (the host's seller profile), trimmed, as the page shows it while there is no public profile yet; null when it
- * has none. It is written only by NIHO's own registration (Admin and operations scripts: SiteSaleRegistration, provisioning) and, for a host with its own
- * Stripe account, copied from the public profile (direct-sellers.ts: PUBLIC_PROFILE_MISSING without one): a host cannot put a name there that skipped the
+ * has none. It is written only by NIHO's own operations scripts (SiteSaleRegistration, host-seller-provisioning: operator-only, no runtime write grant) and, for a host
+ * with its own Stripe account, copied from the public profile (direct-sellers.ts: PUBLIC_PROFILE_MISSING without one): a host cannot put a name there that skipped the
  * reserved-word check. The host's id, which the page falls back on when there is no name, is not a name and is never compared.
  */
 async function registeredName(client: PoolClient, providerId: string): Promise<string | null> {
