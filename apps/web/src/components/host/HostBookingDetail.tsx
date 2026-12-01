@@ -224,6 +224,8 @@ export interface HostBookingDetailProps {
   translateRequiresOpenConsole?: boolean;
   /** Dedicated Host OWNER change BFF for exact INDEPENDENT_10 bookings. */
   bookingChangeEndpoint?: string;
+  /** この回's address, for the line that says where the guest's phone for the day is (#885). Absent where there is no such screen for the booking. */
+  sessionLink?: string;
   /** 担当 (#535): who is on this booking's occurrence and its history; absent when it has none (not a NIHO-managed request, or the flag is off). */
   assignment?: ReactNode;
   onApprove: () => void;
@@ -245,7 +247,7 @@ export interface HostBookingDetailProps {
  * cancelled, why and where its refund is, and its 料金・精算状況 comes from the experience DB
  * (SiteFeePanel). NIHO's support and fee panels, which know NIHO's bookings only, are left out.
  */
-export function HostBookingDetail({ booking, experienceTitle, today, headingId, notice, noticeWarn = false, conversation, providerId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, translateRequiresOpenConsole, bookingChangeEndpoint, assignment, onApprove, onDecline, onCancel, onSiteCancel, siteCancel, siteCancelUnknown = false }: HostBookingDetailProps) {
+export function HostBookingDetail({ booking, experienceTitle, today, headingId, notice, noticeWarn = false, conversation, sessionLink, providerId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, translateRequiresOpenConsole, bookingChangeEndpoint, assignment, onApprove, onDecline, onCancel, onSiteCancel, siteCancel, siteCancelUnknown = false }: HostBookingDetailProps) {
   const [asking, setAsking] = useState<"approve" | "decline" | "cancel" | "siteCancel" | null>(null);
   const actions = bookingActions(booking.status);
   const siteTerms = booking.site;
@@ -363,6 +365,10 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
 
       <DetailSection title="申込内容">
         <Rows rows={requestRows} />
+        {/* 当日用の電話 (#885): the number a guest gave for the day, if they gave one, is shown with the session only (the rule is unchanged); this says where. */}
+        {site && sessionLink && !nihoSupportBooking && booking.status === "confirmed" ? (
+          <p className="text-meta mt-3 text-muted">当日、会えないときに使う電話番号は、予約者が入れたときだけ、この回の画面に出ます。 <Link href={sessionLink} className={hostActionClass("link", { small: true })}>この回を見る</Link></p>
+        ) : null}
       </DetailSection>
       <DetailSection title="状態">
         <Rows rows={bookingStateRows(booking)} />

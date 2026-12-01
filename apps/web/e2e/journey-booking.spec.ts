@@ -126,8 +126,8 @@ test.describe("/booking/return", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Check your email");
     await expect(page.locator("main")).not.toContainText(/you're booked|booking confirmed|payment (was )?(successful|received|complete)|you have booked/i);
     await expect(page.getByRole("heading", { name: "What happens next" })).toBeVisible();
-    await expect(page.locator("ol > li")).toHaveCount(4);
-    await page.getByRole("link", { name: "Didn't get the email?" }).click();
+    await expect(page.getByRole("main").locator("ul > li")).toHaveCount(4);
+    await page.getByRole("link", { name: "Find your booking" }).click();
     await expect(page).toHaveURL(/\/bookings$/);
   });
 
