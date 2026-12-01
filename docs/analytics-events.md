@@ -19,7 +19,7 @@
 | `booking_unavailable` | 見積が取れず予約入力を出せない | `experience`、`error_code` |
 | `checkout_start` | 画面側の入力確認を通り、Checkout要求を送る | `experience`、`guests`、`total_jpy` |
 | `checkout_error` | 決済へ進めなかった | `experience`、`error_code`（`invalid_contact` / `slot_sold_out` / `unavailable` 等） |
-| `host_view` | 提供者向けページを表示 | `signup_mode`（`pilot` / `open`） |
+| `host_view` | 提供者向けページ（`/host`・`/ja/host`）を表示。日英とも送る（#889） | `signup_mode`（`pilot` / `open`） |
 | `host_start` | 提供者の開始・問い合わせリンクを押した | `signup_mode` |
 
 決済後の確認・復帰はNIHOが担当するため、このサイトでは支払結果のイベントを数えない。

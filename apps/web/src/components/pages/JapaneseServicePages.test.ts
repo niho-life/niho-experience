@@ -4,12 +4,15 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   config: { groupInquiryEnabled: true, groupInquiryPreviewEnabled: false, hostPilotContactUrl: "", hostConsoleEnabled: false, hostAccountsEnabled: false } as Record<string, unknown>,
+  session: null as unknown,
+  catalog: [] as unknown[],
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ get config() { return state.config; } }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NOT_FOUND"); }, redirect: () => { throw new Error("REDIRECT"); }, useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/components/Analytics", () => ({ TrackedLink: ({ href, children }: { href: string; children: unknown }) => createElement("a", { href }, children as never), TrackView: () => null }));
-vi.mock("@/lib/host/server", () => ({ isHostMock: () => false, readHostSession: async () => null }));
+vi.mock("@/lib/host/server", () => ({ isHostMock: () => false, readHostSession: async () => state.session }));
+vi.mock("@/lib/experience/site-publications", () => ({ listSitePublicExperiences: async () => ({ experiences: state.catalog, claimedSlugs: [] }) }));
 
 import { InquiryPage } from "./InquiryPage";
 import { HostPageContent } from "./HostPageContent";
@@ -18,80 +21,143 @@ import { UsagePage } from "./UsagePage";
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/\s+/g, " ");
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((match) => match[1]!.replaceAll("&amp;", "&"));
 
-beforeEach(() => { state.config = { groupInquiryEnabled: true, groupInquiryPreviewEnabled: false, hostPilotContactUrl: "", hostConsoleEnabled: false, hostAccountsEnabled: false }; });
+beforeEach(() => { state.config = { groupInquiryEnabled: true, groupInquiryPreviewEnabled: false, hostPilotContactUrl: "", hostConsoleEnabled: false, hostAccountsEnabled: false }; state.session = null; state.catalog = []; });
 
 describe("ご利用の案内", () => {
   it("has a column for guests and one for hosts, with the four points each", () => {
     const words = text(renderToStaticMarkup(createElement(UsagePage)));
     expect(words).toContain("参加する方へ");
     expect(words).toContain("体験を提供する方へ");
-    for (const title of ["取消について", "実施できないとき", "天気について", "連絡とお支払い", "申込みは断れます", "手取りは、一緒に決めます"]) expect(words).toContain(title);
+    for (const title of ["取消について", "実施できないとき", "天気について", "連絡とお支払い", "売り方は、体験ごとに選べます", "窓口は、売り方で決まります"]) expect(words).toContain(title);
+    // 2つの売り方と合わない約束は書かない（#889）
+    for (const gone of ["申込みは断れます", "手取りは、一緒に決めます", "細かいやりとりは任せられます", "20%"]) expect(words).not.toContain(gone);
     expect(words).toContain("無料で取消できる期限は、体験ごとに違います");
   });
 });
 
-describe("体験を載せる (/ja/host)", () => {
-  const render = async () => renderToStaticMarkup(await HostPageContent({ searchParams: Promise.resolve({}), locale: "ja" }));
+const hostPage = async (locale: "ja" | "en", query: Record<string, string> = {}) => renderToStaticMarkup(await HostPageContent({ searchParams: Promise.resolve(query), locale }));
+const published = (slug: string, title: string, photo = true) => ({
+  publication: { slug, publicTitle: `${title} (en)`, japanese: { title }, photos: photo ? [{ src: `/p/${slug}.jpg`, alt: `${slug} photo`, altJa: `${slug} の写真`, publicCredit: null }] : [] },
+});
 
-  it("opens the inquiry form as 体験を載せたい from 「まず話してみる」, shows the three plans with their rates and what each side does", async () => {
-    const html = await render();
-    const words = text(html);
-    expect(words).toContain("あなたの体験を、街の外の人へ。");
-    expect(hrefs(html)).toContain("/ja/inquiry?type=listing&from=listing");
-    for (const plan of ["おまかせ 20%", "サポート 15%", "自分で販売 10%"]) expect(words.replace(/\s+/g, " ")).toContain(plan.replace(" ", " "));
-    expect(words).toContain("あなた");
-    expect(words).toContain("事務局");
-    expect(words).toContain("載せるまで");
-    expect(words).toContain("申込みを断ることはできますか");
-    expect(words).toContain("入金はいつですか");
+describe("ホスト募集のページ：疑問に答える順（#889）", () => {
+  it.each([
+    { locale: "ja", title: "好きなことを、 会いに来る人へ。", sections: ["はじめるまで", "売り方は、体験ごとに選べます", "NIHO が手伝うこと", "よくある質問"], consult: "/ja/inquiry?type=listing&from=listing" },
+    { locale: "en", title: "Share what you love with travelers.", sections: ["How to get started", "Choose how to sell, experience by experience", "What NIHO helps with", "Common questions"], consult: "/inquiry?type=listing&from=listing" },
+  ] as const)("$locale：写真と見出し → ボタン2つ → 体験 → はじめるまで → 売り方 → 手伝い → 質問 → もう一度ボタン", async ({ locale, title, sections, consult }) => {
+    state.config = { ...state.config, hostSelfRegistrationEnabled: true };
+    state.catalog = [published("tea", "お茶の時間"), published("walk", "朝の散歩")];
+    const html = await hostPage(locale);
+    expect(html).toContain("niho-cd-kitchen-together.jpg");
+    expect(text(html)).toContain(title);
+    // 主ボタンは登録、副ボタンは先に相談する。最後にもう一度（合計2回ずつ）
+    expect(hrefs(html).filter((href) => href === "/host/start")).toHaveLength(2);
+    expect(hrefs(html).filter((href) => href === consult)).toHaveLength(2);
+    const positions = [title, ...(locale === "ja" ? ["こんな体験が載っています"] : ["Experiences on NIHO Travel"]), ...sections, locale === "ja" ? "まずは、話してみませんか" : "Let's talk first"].map((word) => text(html).indexOf(word));
+    expect(positions.every((position) => position >= 0), JSON.stringify(positions)).toBe(true);
+    expect([...positions]).toEqual([...positions].sort((x, y) => x - y));
   });
 
-  it("shows the host login only when the console has a login to offer, and falls back to the pilot contact link without the inquiry feature", async () => {
-    expect(text(await render())).not.toContain("ホスト画面にログイン");
-    state.config = { ...state.config, hostConsoleEnabled: true };
-    const withLogin = await render();
+  it("手数料を最初に出さない：はじめるまでが、売り方の比較より先", async () => {
+    const html = await hostPage("ja");
+    expect(html.indexOf("はじめるまで")).toBeLessThan(html.indexOf("売り方は、体験ごとに選べます"));
+    expect(html.indexOf("NIHOサポート 15%")).toBeGreaterThan(html.indexOf("はじめるまで"));
+  });
+
+  it("売り方の比較は、今の2つだけ（NIHOサポート15%・独立販売10%）。1万円の例は 8,500円・9,000円。旧20%や3つ目の売り方は無い", async () => {
+    const ja = text(await hostPage("ja"));
+    const en = text(await hostPage("en"));
+    for (const words of [ja, en]) { expect(words).not.toMatch(/20%|おまかせ|Full service|Assisted/); expect(words).toMatch(/15%/); expect(words).toMatch(/10%/); }
+    expect(ja).toContain("NIHOサポート 15%");
+    expect(ja).toContain("独立販売 10%");
+    expect(ja).toContain("8,500円を受け取る");
+    expect(ja).toContain("9,000円を受け取る");
+    expect(ja).toContain("翌月15日");
+    expect(en).toContain("NIHO Support 15%");
+    expect(en).toContain("Independent 10%");
+    expect(en).toContain("You receive ¥8,500");
+    expect(en).toContain("The 15th of the month after the experience");
+    // 約束しすぎない：返事の時間・収入・何日で公開
+    for (const words of [ja, en]) expect(words).not.toMatch(/営業日|[0-9]+日以内|within \d|business day|guarantee|必ず|収入/);
+  });
+
+  it("手伝うことは、翻訳の下書き・Google カレンダー・スタッフ。『その日に動ける人が担当』は無い", async () => {
+    const ja = text(await hostPage("ja"));
+    expect(ja).toContain("スタッフを招いて、予約の確認と返信を分担できます");
+    expect(ja).toContain("英語に翻訳した下書き");
+    expect(ja).toContain("予定のある時間は、自動で受付を止めます");
+    expect(ja).not.toContain("その日に動ける人が担当");
+    expect(text(await hostPage("en"))).not.toContain("The person who is available can host each booking");
+  });
+
+  it("体験のカードは、公開中の体験の写真と題名だけ。無いときは、節ごと出さない（仮の写真を出さない）", async () => {
+    state.catalog = [published("tea", "お茶の時間"), published("nophoto", "写真のない体験", false)];
+    const html = await hostPage("ja");
+    expect(html).toContain('href="/ja/experiences/tea"');
+    expect(text(html)).toContain("お茶の時間");
+    expect(html).not.toContain("nophoto");
+    state.catalog = [];
+    expect(text(await hostPage("ja"))).not.toContain("こんな体験が載っています");
+  });
+
+  it("相談の行き先：問い合わせが開いていれば /inquiry、閉じていればパイロットの連絡先、無ければ info@niho.life", async () => {
+    expect(hrefs(await hostPage("ja"))).toContain("/ja/inquiry?type=listing&from=listing");
+    state.config = { ...state.config, groupInquiryEnabled: false, hostPilotContactUrl: "https://contact.example/host" };
+    expect(hrefs(await hostPage("ja"))).toContain("https://contact.example/host");
+    state.config = { ...state.config, groupInquiryEnabled: false, hostPilotContactUrl: "" };
+    expect(hrefs(await hostPage("en")).some((href) => href.startsWith("mailto:info@niho.life"))).toBe(true);
+  });
+
+  it("登録が閉じているときは、相談が主ボタンの1つだけ。登録が開いているときは、相談は副ボタン", async () => {
+    const closed = await hostPage("ja");
+    expect(text(closed)).toContain("体験の掲載を相談する");
+    expect(text(closed)).not.toContain("ホスト登録を始める");
+    state.config = { ...state.config, hostSelfRegistrationEnabled: true };
+    const open = await hostPage("ja");
+    expect(text(open)).toContain("ホスト登録を始める");
+    expect(text(open)).toContain("先に相談する");
+    expect(text(open)).not.toContain("体験の掲載を相談する");
+  });
+
+  it("登録済みの方には、ログインを添える。ログイン済みなら、自動で飛ばさず、上に「ホスト画面へ」", async () => {
+    expect(text(await hostPage("ja"))).not.toContain("登録済みの方は");
+    state.config = { ...state.config, hostConsoleEnabled: true, hostSelfRegistrationEnabled: true };
+    const withLogin = await hostPage("ja");
     expect(hrefs(withLogin)).toContain("/host/auth/login");
-    expect(text(withLogin)).toContain("ホスト画面にログイン");
-    state.config = { ...state.config, groupInquiryEnabled: false, hostPilotContactUrl: "https://contact.example/host" };
-    expect(hrefs(await render())).toContain("https://contact.example/host");
-    state.config = { ...state.config, groupInquiryEnabled: false, hostPilotContactUrl: "" };
-    expect(text(await render())).not.toContain("まず話してみる");
-  });
-});
-
-describe("Host an experience (/host)", () => {
-  const render = async () => renderToStaticMarkup(await HostPageContent({ searchParams: Promise.resolve({}), locale: "en" }));
-  const jaRender = async () => renderToStaticMarkup(await HostPageContent({ searchParams: Promise.resolve({}), locale: "ja" }));
-
-  it("offers Talk with us in the hero and the closing section, linking to the English listing inquiry, while the Japanese page is unchanged (#694)", async () => {
-    const html = await render();
-    expect(hrefs(html).filter((href) => href === "/inquiry?type=listing&from=listing")).toHaveLength(2);
-    expect(text(html).match(/Talk with us/g)).toHaveLength(2);
-    const ja = await jaRender();
-    expect(hrefs(ja).filter((href) => href === "/ja/inquiry?type=listing&from=listing")).toHaveLength(2);
-    expect(hrefs(ja)).not.toContain("/inquiry?type=listing&from=listing");
+    expect(text(withLogin)).toContain("登録済みの方は ホスト画面にログイン");
+    state.session = { kind: "niho" };
+    const signedIn = await hostPage("ja");
+    expect(text(signedIn)).toContain("ホスト画面へ");
+    expect(hrefs(signedIn).some((href) => href.startsWith("/host/home") || href === "/host/bookings" || href.startsWith("/host/"))).toBe(true);
+    expect(text(signedIn)).toContain("好きなことを、 会いに来る人へ。");
   });
 
-  it("uses the pilot contact link only while the inquiry form is closed", async () => {
-    state.config = { ...state.config, groupInquiryEnabled: false, hostPilotContactUrl: "https://contact.example/host" };
-    expect(hrefs(await render())).toContain("https://contact.example/host");
-    state.config = { ...state.config, groupInquiryEnabled: false, hostPilotContactUrl: "" };
-    expect(text(await render())).not.toContain("Talk with us");
+  it("英語のページだけ、ホスト画面は日本語であることを1度言う", async () => {
+    state.config = { ...state.config, hostSelfRegistrationEnabled: true };
+    expect(text(await hostPage("en"))).toContain("The host dashboard is available in Japanese only.");
+    expect(text(await hostPage("ja"))).not.toContain("dashboard");
   });
-});
 
-it("shows only the two new sales plans in both languages when the stg flag is on", async () => {
-  state.config = { ...state.config, nihoSupportSalesEnabled: true };
-  const render = async (locale: "ja" | "en") => renderToStaticMarkup(await HostPageContent({ searchParams: Promise.resolve({}), locale }));
-  const ja = await render("ja");
-  const en = await render("en");
-  for (const html of [ja, en]) expect(html.match(/<article/g)).toHaveLength(2);
-  expect(text(ja)).toContain("独立販売 10%");
-  expect(text(ja)).toContain("NIHOサポート 15%");
-  expect(text(ja)).toContain("翌月15日");
-  expect(text(en)).toContain("Independent 10%");
-  expect(text(en)).toContain("NIHO Support 15%");
-  expect(text(en)).toContain("15th of the following month");
+  it("よくある質問は、疑問に答える。確定申告・保険・許可は『個別にご相談ください』だけ", async () => {
+    const ja = text(await hostPage("ja"));
+    for (const question of ["英語が話せなくてもできますか", "住所や電話番号は公開されますか", "名前や種別はあとで変えられますか", "無料の体験も載せられますか", "やめたくなったら", "確定申告・保険・許可のことは", "困ったときは、誰に聞けますか"]) expect(ja).toContain(question);
+    expect(ja).toContain("個別にご相談ください");
+    expect(ja).toContain("独立販売のときだけ、販売者として名前・住所・電話が公開されます");
+  });
+
+  it("規約へのリンク：ホスト規約は常に。販売条件は、売り方が開いているときだけ", async () => {
+    expect(hrefs(await hostPage("ja"))).toContain("/host/terms");
+    expect(hrefs(await hostPage("ja"))).not.toContain("/host/terms/sales/niho-support");
+    state.config = { ...state.config, nihoSupportSalesEnabled: true };
+    const links = hrefs(await hostPage("en"));
+    expect(links).toContain("/host/terms/sales/niho-support");
+    expect(links).toContain("/host/terms/sales/independent");
+  });
+
+  it("NIHO アカウントの説明は、確かめた方法（メールアドレス）だけを書く", async () => {
+    expect(text(await hostPage("ja"))).toContain("無料のログイン用アカウント");
+    expect(text(await hostPage("ja"))).not.toMatch(/LINE|Apple/);
+  });
 });
 
 describe("相談のページ (/ja/inquiry)", () => {
@@ -121,20 +187,5 @@ describe("相談のページ (/ja/inquiry)", () => {
       expect(words, JSON.stringify(search)).toContain("たとえば、こんな相談");
       expect(words, JSON.stringify(search)).not.toContain("合成 花子");
     }
-  });
-});
-
-describe("self-service host registration (#712)", () => {
-  it.each([
-    { locale: "ja", button: "NIHOアカウントで始める", hint: "登録と体験ページの公開は無料", independent: "独立販売 10%", support: "NIHOサポート 15%", inquiry: "まず話してみる" },
-    { locale: "en", button: "Start with your NIHO account", hint: "The host dashboard is available in Japanese only.", independent: "Independent 10%", support: "NIHO Support 15%", inquiry: "Talk with us" },
-  ] as const)("uses the same registration entry and sales plans in $locale", async ({ locale, button, hint, independent, support, inquiry }) => {
-    state.config = { ...state.config, hostConsoleEnabled: true, hostNihoLoginEnabled: true, hostSelfRegistrationEnabled: true, nihoSupportSalesEnabled: true };
-    const html = renderToStaticMarkup(await HostPageContent({ searchParams: Promise.resolve({}), locale }));
-    expect(hrefs(html).filter((href) => href === "/host/start")).toHaveLength(2);
-    expect(hrefs(html)).toContain("/host/auth/sign-in");
-    for (const word of [button, hint, independent, support]) expect(text(html)).toContain(word);
-    expect(text(html)).not.toContain(inquiry);
-    expect(hrefs(html).some((href) => href.includes("inquiry"))).toBe(false);
   });
 });

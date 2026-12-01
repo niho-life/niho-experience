@@ -334,7 +334,7 @@ export const JA_STATIC_COPY_V1: StaticCopyValuesV1 = {
   "help.email": "NIHOにメールする",
 
   "host.metaTitle": "NIHOで体験を開く",
-  "host.metaDescription": "食事、ものづくり、お気に入りの散歩道を、鎌倉を訪れる人と分かち合いませんか。NIHOが準備・掲載・予約受付をお手伝いします。",
+  "host.metaDescription": "食事、ものづくり、お気に入りの散歩道を、鎌倉を訪れる人と分かち合いませんか。登録とページの公開は無料。売り方は体験ごとに、NIHOサポート15%か独立販売10%から選べます。",
   "host.peopleEyebrow": "鎌倉で暮らす方へ",
   "host.peopleTitle": "好きなことを、旅する人と分かち合う",
   "host.peopleBody": "ツアーガイドである必要はありません。友人に料理をふるまったり、手を動かして何かをつくったり、歩く価値のある道を知っていたら、旅する人はきっとあなたと過ごしたいはずです。",
