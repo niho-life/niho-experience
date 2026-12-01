@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { HOST_LOGIN_PATH } from "@/lib/host/routes";
 import { FieldRow, FieldSection, INPUT } from "./fields";
 import { hostActionClass } from "./host-ui";
+import { DANGER_BUTTON } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostLoginLink } from "./HostAppWindow";
 import { HostNotice } from "./HostNotice";
@@ -150,7 +151,7 @@ export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
       </ul>
       {confirming ? (() => {
         const text = articleRevokeText(confirming);
-        return <HostConfirmDialog focusRef={stay} stayRef={stay} title={text.title} description={text.description} confirm={<button type="submit" disabled={busy} className={hostActionClass("primary")}>取り消す</button>} onConfirm={() => void revoke(confirming)} onClose={() => setConfirming(null)} />;
+        return <HostConfirmDialog focusRef={stay} stayRef={stay} title={text.title} description={text.description} confirm={<button type="submit" disabled={busy} className={DANGER_BUTTON}>取り消す</button>} onConfirm={() => void revoke(confirming)} onClose={() => setConfirming(null)} />;
       })() : null}
     </FieldSection>
   );
