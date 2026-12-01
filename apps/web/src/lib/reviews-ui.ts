@@ -87,9 +87,9 @@ export const ratingLabel = (rating: number, locale: "en" | "ja" = "en") => {
  */
 const TAG_LABELS_JA: Readonly<Record<string, string>> = {
   "Calm atmosphere": "落ち着いた雰囲気",
-  "Good for beginners": "はじめてでも安心",
+  "Good for beginners": "初めてでも安心",
   "Easy to find": "場所が分かりやすい",
   "Great host": "すてきなホスト",
-  "Good value": "お値打ち",
+  "Good value": "値段に見合う",
 };
 export const tagLabel = (label: string, locale: "en" | "ja" = "en") => (locale === "ja" ? TAG_LABELS_JA[label] ?? label : label);

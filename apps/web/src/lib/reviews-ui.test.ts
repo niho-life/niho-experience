@@ -3,6 +3,8 @@ import { buildFixtureExperiences, journeyExtrasFor, reviewsResponseFor, toExperi
 import type { JourneyReviews } from "@niho-experience/api-client";
 import { buildCardModel } from "./card-model";
 import { averageLabel, cardReviewLine, countLabel, monthYear, ratingLabel, reviewDisplay, reviewHeadline, summaryDisplay, tagLabel, withReviewLines } from "./reviews-ui";
+import { GUEST_REVIEW_TAGS } from "@niho-experience/experience-store";
+import { REVIEW_TAGS } from "@/host/reviews";
 import { experienceJsonLd, experienceProductJsonLd, reviewsForJsonLd, serializeJsonLd } from "./structured-data";
 
 const ok = (slug: string): JourneyReviews => journeyExtrasFor(slug).reviews!;
@@ -135,6 +137,13 @@ describe("日本語のページでは、口コミの年月・星の読み上げ�
     expect(ratingLabel(5, "ja")).toBe("5点満点中5点");
     expect(ratingLabel(4.92, "ja")).toBe("5点満点中4.9点");
     expect(ratingLabel(4.92)).toBe("Rated 4.9 out of 5");
+  });
+
+  it("よかった点の語は、ホスト画面（host/reviews.ts）の日本語と同じ", () => {
+    for (const choice of REVIEW_TAGS) {
+      const english = GUEST_REVIEW_TAGS.find((tag) => tag.value === choice.value)!.label;
+      expect(tagLabel(english, "ja"), choice.value).toBe(choice.label);
+    }
   });
 
   it("よかった点の語は日本語に。知らない語は、そのまま残す", () => {

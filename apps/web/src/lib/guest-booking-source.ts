@@ -1,4 +1,5 @@
 import "server-only";
+import { bookingLeadHours } from "@/lib/booking-lead";
 import type { Occurrence, SelectedExperienceDetailResponse } from "@niho-experience/api-client";
 import { legacyDirectConsentVersion, type PublicBookingTerms } from "@niho-experience/experience-store";
 import { nihoBookingSources, type BookingSource, type BookingSources } from "@/lib/booking-source";
@@ -139,6 +140,22 @@ export function detailForSale<T extends ExperienceDetailForSite>(detail: T, sale
 export function detailWithSiteSellerDisplayName<T extends ExperienceDetailForSite>(detail: T, sale: GuestBookingSale): T {
   if (sale.kind !== "site") return detail;
   return { ...detail, seller: { ...detail.seller, displayName: sale.terms.sellerDisplayName } };
+}
+
+/**
+ * 予約の締切が開始の何時間前か（#886）。取れた範囲の開催の全部が同じときだけ答え、揃っていない・取れないときは null（言わない）。
+ * 日ごとの最初の1回だけを見ると、昼と夜で締切が違う商品を言い切ってしまう。
+ */
+export async function siteBookingLeadHours(slug: string): Promise<number | null> {
+  const bookings = guestBookingRepository();
+  if (!bookings) return null;
+  try {
+    const availability = await bookings.listPublicAvailability(slug);
+    return availability ? bookingLeadHours([...availability.occurrences]) : null;
+  } catch (error) {
+    logFailure("availability", error);
+    return null;
+  }
 }
 
 /** The next dates of a product sold here, read from the experience DB as the page reads NIHO's: a failure shows none. */

@@ -207,7 +207,7 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
                 <p className="mt-1 text-label">{(ja ? TOPIC_LABELS_JA : ASK_HOST_TOPIC_LABELS)[sentCopy.topic]}</p>
                 <p className="mt-1 whitespace-pre-line [overflow-wrap:anywhere]">{sentCopy.message}</p>
               </div> : null}
-              <p className="mt-4">{ja ? <>返信はメールで届きます。迷惑メールも見てください。（<b className="break-all text-label">{sentTo}</b>）</> : <>The reply comes by email. Check your spam folder too. (<b className="break-all text-label">{sentTo}</b>)</>}</p>
+              <p className="mt-4">{ja ? <>返信は <b className="break-all text-label">{sentTo}</b> にメールで届きます。迷惑メールも見てください。</> : <>The reply will come to <b className="break-all text-label">{sentTo}</b>. If you don’t see it, check your spam folder too.</>}</p>
               <button ref={doneButton} type="button" onClick={close} className={buttonClass("primary", "mt-6 w-full")}>{ja ? "閉じる" : "Done"}</button>
             </div>
           ) : (
@@ -217,7 +217,7 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
                   <Notice tone={problem.tone} title={problem.title}>{problem.body}</Notice>
                 </div>
               ) : null}
-              <fieldset className="mt-4 min-w-0">
+              <fieldset className="mt-4 min-w-0" aria-describedby={problem?.field === "topic" ? ERROR_IDS.topic : undefined}>
                 <legend className="text-label">{ja ? "ご相談の種類" : "What is it about?"}</legend>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {ASK_HOST_TOPICS.map((value) => (
@@ -230,6 +230,7 @@ export function AskHost({ slug, target, face, preview, nihoWebOrigin, locale = "
                   ))}
                 </div>
               </fieldset>
+              {problem?.field === "topic" ? <p id={ERROR_IDS.topic} className="mt-2 text-danger text-meta">{problem.title}</p> : null}
               <label className={BOOKING_FIELD_LABEL_CLASS_V1}>
                 {ja ? "ご相談の内容" : "Your question"}
                 <textarea ref={messageField} id={FIELD_IDS.message} name="message" required rows={4} maxLength={ASK_HOST_INPUT_LIMITS.messageMaxLength} value={message} onChange={(event) => setMessage(event.target.value)} aria-invalid={problem?.field === "message" || undefined} aria-describedby={problem?.field === "message" ? ERROR_IDS.message : undefined} className={`${BOOKING_FIELD_INPUT_CLASS_V1} min-h-[110px] resize-y`} />

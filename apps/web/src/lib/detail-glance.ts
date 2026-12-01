@@ -1,5 +1,6 @@
 import { cancellationLines } from "@/lib/experience/site-card-model";
 import type { SitePublicOffer } from "@/lib/experience/site-publications";
+import { leadLabel } from "@/lib/booking-lead";
 
 /**
  * 詳細の上部の「ひと目で分かること」（#886）。料金のすぐ近くに、予約を決めるのに要ることを短い行で出す：お子さま、最低料金、承認制、取消と締切、
@@ -10,24 +11,6 @@ export type GlanceIcon = "children" | "money" | "check" | "calendar" | "alert";
 export type GlanceRow = { readonly key: string; readonly icon: GlanceIcon; readonly title: string; readonly detail: string | null };
 
 type GlanceOffer = SitePublicOffer;
-type NextDate = { readonly startAt: string; readonly bookingClosesAt: string | null };
-
-const HOUR = 3_600_000;
-
-/**
- * 予約を締め切るのが開始の何時間前か。次の開催日のどれも同じ時間（提供者の予約締切は商品の設定）で、締切がある（開始と違う）ときだけ。
- * 分からない・揃っていないときは null（言わない）。
- */
-export function bookingLeadHours(dates: readonly NextDate[]): number | null {
-  const leads = dates.map((date) => {
-    if (date.bookingClosesAt === null) return null;
-    const lead = (Date.parse(date.startAt) - Date.parse(date.bookingClosesAt)) / HOUR;
-    return Number.isFinite(lead) && lead > 0 ? Math.round(lead * 100) / 100 : 0;
-  });
-  if (!leads.length || leads.some((lead) => lead === null || lead === 0)) return null;
-  return leads.every((lead) => lead === leads[0]) ? leads[0]! : null;
-}
-
 function childRow(offers: readonly GlanceOffer[], locale: "en" | "ja", yen: (amount: number) => string): GlanceRow | null {
   if (!offers.length) return null;
   const ja = locale === "ja";
@@ -51,9 +34,10 @@ function childRow(offers: readonly GlanceOffer[], locale: "en" | "ja", yen: (amo
   };
 }
 
-export function detailGlanceRows({ offers, nextDates, notSuitableFor, locale, yen }: {
+export function detailGlanceRows({ offers, leadHours, notSuitableFor, locale, yen }: {
   offers: readonly GlanceOffer[];
-  nextDates: readonly NextDate[];
+  /** 予約の締切が開始の何時間前か（`bookingLeadHours`。言えないときは null）。 */
+  leadHours: number | null;
   notSuitableFor: readonly string[];
   locale: "en" | "ja";
   yen: (amount: number) => string;
@@ -68,22 +52,22 @@ export function detailGlanceRows({ offers, nextDates, notSuitableFor, locale, ye
     rows.push({ key: "minimum", icon: "money", title: ja ? `最低請求人数 ${minimums[0]}名` : `Minimum charge: ${minimums[0]} guests`, detail: null });
   }
 
+  // 承認制：承認するのは NIHO の事務局で、確定は支払いのとき（承認されなければ請求しない）。ホストが承認する、とは言わない。
   const approval = offers.filter((offer) => offer.acceptanceMode === "APPROVAL").length;
   if (approval > 0) {
     rows.push({
       key: "approval",
       icon: "check",
       title: approval === offers.length
-        ? (ja ? "ホストの承認のあとに確定します" : "Confirmed after the host approves")
-        : (ja ? "プランによって、ホストの承認のあとに確定します" : "Some options are confirmed after the host approves"),
-      detail: ja ? "承認されなければ、請求はありません。" : "If they don't approve, you aren't charged.",
+        ? (ja ? "お申し込みのあと、確認とお支払いで確定します" : "Confirmed after approval and payment")
+        : (ja ? "プランによって、お申し込みのあと、確認とお支払いで確定します" : "Some options are confirmed after approval and payment"),
+      detail: ja ? "NIHO事務局が確かめて、お支払いのリンクをメールで送ります。承認されなければ、請求はありません。" : "NIHO support checks your request and emails a payment link. If it can’t be approved, you aren’t charged.",
     });
   }
 
   if (offers.length) {
     const lines = cancellationLines(offers, locale);
-    const lead = bookingLeadHours(nextDates);
-    const leadLine = lead === null ? null : ja ? `開始の${lead}時間前まで予約できます。` : `Book at least ${lead} hours ahead.`;
+    const leadLine = leadHours === null ? null : ja ? `開始の${leadLabel(leadHours, locale)}前まで予約できます。` : `Book at least ${leadLabel(leadHours, locale)} ahead.`;
     rows.push({
       key: "cancellation",
       icon: "calendar",

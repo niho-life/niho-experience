@@ -19,9 +19,8 @@ import { jaYen } from "@/lib/ja-catalog";
 import { inquiryHref } from "@/lib/group-inquiry-entry";
 import { detailGuideHeading, detailTokyoRailLine, localizedMeetingOverview, publicStationAccess } from "@/lib/detail-page";
 import { detailGlanceRows, splitKnowBeforeNotes, type GlanceIcon } from "@/lib/detail-glance";
-import { siteNextDates } from "@/lib/guest-booking-source";
+import { siteBookingLeadHours, siteNextDates } from "@/lib/guest-booking-source";
 import { guidesAboutExperience } from "@/lib/guide-registry";
-import { shortLanguageNote } from "@/lib/card-model";
 import { formatDuration, formatYen } from "@/lib/format";
 import { iconForText } from "@/lib/themes";
 import { publicMetadata } from "@/lib/public-metadata";
@@ -77,8 +76,8 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   const durations = durationValues.length === 1
     ? formatDuration(durationValues[0]!, locale)
     : durationValues.length > 1 ? `${formatDuration(durationValues[0]!, locale)}–${formatDuration(durationValues.at(-1)!, locale)}` : null;
-  // 言語の書き方は、カードと同じ形（#886）。日本語の原稿は、書かれたまま。
-  const language = content ? content.language.trim() : shortLanguageNote(publication.content.facts.language);
+  // 詳細の言語は、書かれたまま（略記は一覧のカードだけ）。
+  const language = (content?.language ?? publication.content.facts.language).trim();
   // The next dates and when the next one stops taking bookings (#146), read from the experience DB as the booking page reads them.
   // Only where a guest can book: otherwise there is nothing to book by, and a failed read shows none.
   const bookingHref = `${ja ? "/ja" : ""}/experiences/${publication.slug}/book`;
@@ -149,7 +148,8 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   ].filter((fact): fact is NonNullable<typeof fact> => Boolean(fact));
   // 予約を決めるのに要ること（お子さま・最低料金・承認制・取消と締切・参加に向かない条件）を、料金の近くに（#886）。
   const notSuitableFor = content?.notSuitableFor ?? publication.content.notSuitableFor;
-  const glance = detailGlanceRows({ offers, nextDates, notSuitableFor, locale, yen });
+  const leadHours = nextDates.length ? await siteBookingLeadHours(publication.slug) : null;
+  const glance = detailGlanceRows({ offers, leadHours, notSuitableFor, locale, yen });
   const knowNotes = splitKnowBeforeNotes(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo);
 
   return <>
@@ -201,7 +201,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               ? <SitePublicationDatePicker item={item} locale={locale} siteOrigin={new URL(config.siteUrl).origin} bookingHref={bookingHref} nextDates={nextDates} inquiryHref={!bookingQuestion && config.groupInquiryEnabled ? askHref : null} bookingQuestion={bookingQuestion} enabled={bookable} priceFrom={lowest} ratingLabel={headline?.label ?? null} />
               : <section id="book" className="rounded-[var(--radius-card)] border border-line bg-white p-5">
                 <p className={ja ? "text-muted text-caption" : "eyebrow"}>{ja ? "料金" : "From"}</p>
-                <p className="mt-1 text-title">{shownFrom === null ? (ja ? "料金未設定" : "Price unavailable") : <>{yen(shownFrom)}<small className="ml-1 text-muted text-meta">{ja ? "/ 人" : "per person"}</small></>}</p>
+                <p className="mt-1 text-title">{shownFrom === null ? (ja ? "料金未設定" : "Price unavailable") : shownFrom === 0 ? yen(0) : <>{yen(shownFrom)}<small className="ml-1 text-muted text-meta">{ja ? "/ 人" : "per person"}</small></>}</p>
                 {notOpenYet
                   ? <div data-booking-state="preparing" className="mt-4 rounded-xl bg-sand p-3 text-muted text-meta">
                     <p className="text-ink text-body">{ja ? "予約の受付は準備中です" : "Bookings are not open yet"}</p>
