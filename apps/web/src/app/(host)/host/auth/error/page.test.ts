@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ config: state.config }));
 vi.mock("@/lib/host/server", () => ({ requireHostConsole: () => undefined }));
+vi.mock("@/components/host/HostEntrance", () => ({ HostEntranceHeader: () => null }));
 vi.mock("@/components/host/HostAppWindow", () => ({ HostLoginLink: ({ href, children, className }: { href: string; children: unknown; className?: string }) => ({ type: "a", props: { href, children, className }, key: null, $$typeof: Symbol.for("react.transitional.element") }) }));
 
 import HostLoginErrorPage from "./page";
@@ -34,17 +35,16 @@ describe("the sign-in's error page", () => {
 
   it("an ordinary sign-in with an unregistered account is told so: the way back first, 「ホストとして登録する」 only as the person's own choice (#890 H)", async () => {
     const without = await render({ reason: "unregistered" });
-    expect(without).not.toContain("ホストとして登録");
-    expect(without).toContain("いつもと別の方法（LINE・Google など）で入っていませんか");
+    expect(without).not.toContain("登録する");
+    expect(without).toContain("いつもと別の方法（LINE・Google・メールなど）で入っていませんか");
     expect(without).toContain("NIHOに問い合わせ");
     Object.assign(state.config, { hostSelfRegistrationEnabled: true });
     const html = await render({ reason: "unregistered" });
     expect(html).toContain('href="/host/auth/login?intent=register"');
-    expect(html).toContain("ホストとして登録する</a>");
+    expect(html).toContain("はじめてなので、登録する</a>");
     // 主ボタンは1つ（別の方法でやり直す）。登録は2番目の枠線のボタン。
     expect(html.match(/bg-leaf text-ink/g)).toHaveLength(1);
-    expect(html.indexOf("別の方法でやり直す")).toBeLessThan(html.indexOf("ホストとして登録する"));
-    expect(html).toContain("登録するまで、何も作られません");
+    expect(html.indexOf("別の方法でやり直す")).toBeLessThan(html.indexOf("はじめてなので、登録する"));
     delete (state.config as Record<string, unknown>).hostSelfRegistrationEnabled;
   });
 

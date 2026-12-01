@@ -5,45 +5,74 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 vi.mock("@/host/actions", () => ({ requestNotificationAddress: vi.fn() }));
 
-import { HostSelfRegistrationForm } from "./HostSelfRegistrationForm";
+import { HostRegistrationBar, HostSelfRegistrationForm } from "./HostSelfRegistrationForm";
 
 const render = (props: Partial<Parameters<typeof HostSelfRegistrationForm>[0]> = {}) => renderToStaticMarkup(createElement(HostSelfRegistrationForm, {
-  accountName: "森 ゆき", nihoDisplayName: "森 ゆき", nihoNotificationEmail: "yuki@example.test", termsVersion: "host-registration-test", mode: "niho", quitHref: "/host", ...props,
+  accountName: "森 ゆき", accountNamed: true, nihoDisplayName: "森 ゆき", nihoNotificationEmail: "yuki@example.test", termsVersion: "host-registration-test", mode: "niho", quitHref: "/host", ...props,
 }));
 
-describe("登録フォーム（#890）", () => {
-  it("どのアカウントで入っているかを名前で言い、何も作られないこと・あとで変えられること・30分で切れること・入力が残ることを先に言う", () => {
+describe("登録フォーム（#890、基準モック 11）", () => {
+  it("どのアカウントか（名前・「変える」）、問い（どんな名前で載せますか）、あとで変えられること、30分で切れること・入力が残ることを先に言う", () => {
     const html = render();
-    expect(html).toContain("森 ゆき</b> でログインしています");
-    expect(html).toContain("登録するまで、何も作られません。名前や種別は、あとで変えられます。");
+    expect(html).toContain("森 ゆき</b> さんの NIHO アカウント");
+    expect(html).toMatch(/<a href="\/host\/auth\/login\?intent=register&amp;switch=1"[^>]*>変える<\/a>/);
+    expect(html).toMatch(/<h1[^>]*>どんな名前で載せますか<\/h1>/);
+    expect(html).toContain("名前や種別は、あとで変えられます。");
     expect(html).toContain("登録の手続きは 30 分で切れます。書いた内容は、このタブに残ります。");
-    expect(html).toContain("別のアカウントで続ける");
     // 名前が無いときは「NIHO アカウント」。メールアドレスを、アカウントの名前の代わりに出さない。
-    expect(render({ accountName: "NIHO アカウント" })).toContain("NIHO アカウント</b> でログインしています");
+    const unnamed = render({ accountName: "NIHO アカウント", accountNamed: false });
+    expect(unnamed).toContain("NIHO アカウントでログイン中");
+    expect(unnamed).not.toContain("さんの NIHO アカウント");
   });
 
-  it("ホストを足すときは、どのアカウントに足すかを言い、30分の話はしない（セッションで続くため）", () => {
-    const html = render({ mode: "account" });
-    expect(html).toContain("森 ゆき</b> のアカウントに、ホストをもう 1 つ足します。");
+  it("聞くのは3つ：種別（個人・お店・団体）、載せる名前、連絡用のメール。英語の名前は聞かない", () => {
+    const html = render();
+    expect(html).toContain("個人");
+    expect(html).toContain("お店・団体");
+    expect(html).toContain("載せる名前");
+    expect(html).toContain("連絡用のメール");
+    expect(html).not.toContain("英語の掲載名");
+    expect(html).toContain("確認のメールが届きます（24 時間以内に開いてください）。");
+  });
+
+  it("ホストを足すときは、どのアカウントに足すかを言い、30分の話はしない。確認済みの宛先は、あれば初期値で、すべてのホストで共通だと言う（#890 8）", () => {
+    const html = render({ mode: "account", confirmedEmail: "kept@example.test", nihoNotificationEmail: null });
+    expect(html).toContain("森 ゆき</b> さんのアカウントに、ホストをもう 1 つ足します。");
     expect(html).not.toContain("30 分で切れます");
+    expect(html).toContain('value="kept@example.test"');
+    expect(html).toContain("通知の宛先は、あなたのすべてのホストで共通です。");
+    // 確認済みの宛先が無ければ、共通の話はしない。
+    const none = render({ mode: "account", confirmedEmail: null, nihoNotificationEmail: null });
+    expect(none).not.toContain("すべてのホストで共通");
   });
 
-  it("登録するボタンは押せる（足りないものは、押したときに、欄の下に名指しで言う）。主ボタンは1つ", () => {
-    const html = render({ nihoDisplayName: null, nihoNotificationEmail: null, accountName: "NIHO アカウント" });
+  it("登録するボタンは押せる（足りないものは、押したときに、欄の下に名指しで言う）。主ボタンは1つで、54px", () => {
+    const html = render({ nihoDisplayName: null, nihoNotificationEmail: null, accountName: "NIHO アカウント", accountNamed: false });
     const button = html.match(/<button type="submit"[^>]*>登録する<\/button>/)?.[0] ?? "";
     expect(button).not.toMatch(/\sdisabled(=|\s|>)/);
+    expect(button).toContain("min-h-[54px]");
     expect(html.match(/bg-leaf text-ink/g)).toHaveLength(1);
-    expect(html).not.toContain("掲載名・連絡用メールアドレス・規約への同意が必要です。");
   });
 
-  it("やめて戻る（行き先つき）と問い合わせを出す", () => {
+  it("「登録するまで、何も作られません」の隣に「やめる」（行き先つき）、問い合わせを出す", () => {
     const html = render({ quitHref: "/host/home" });
-    expect(html).toMatch(/<a href="\/host\/home"[^>]*>やめて戻る<\/a>/);
+    expect(html).toContain("登録するまで、何も作られません");
+    expect(html).toMatch(/<a href="\/host\/home"[^>]*>やめる<\/a>/);
     expect(html).toContain("NIHOに問い合わせ");
     expect(html).toContain('href="mailto:info@niho.life');
   });
 
-  it("版の文字列を見せない", () => {
-    expect(render()).not.toContain("host-registration-test");
+  it("規約の同意の文は今のまま、版の文字列は見せない", () => {
+    const html = render();
+    expect(html).toContain("ホスト規約");
+    expect(html).toContain("プライバシーポリシー");
+    expect(html).toContain("に同意します");
+    expect(html).not.toContain("host-registration-test");
+  });
+
+  it("画面の上の帯は、戻る（やめて戻る）と題だけ", () => {
+    const html = renderToStaticMarkup(createElement(HostRegistrationBar, { quitHref: "/host/home" }));
+    expect(html).toMatch(/<a href="\/host\/home"[^>]*aria-label="やめて戻る"/);
+    expect(html).toContain("ホストとして登録");
   });
 });

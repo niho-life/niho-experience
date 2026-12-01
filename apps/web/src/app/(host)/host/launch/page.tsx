@@ -39,6 +39,7 @@ export default async function HostLaunchPage({ searchParams }: { searchParams: P
       pwaStart={pwaStart}
       emailLogin={config.hostAccountsEnabled}
       nihoLogin={config.hostNihoLoginEnabled}
+      selfRegistration={config.hostSelfRegistrationEnabled && config.hostNihoLoginEnabled}
     />
   );
 }

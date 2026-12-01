@@ -477,7 +477,7 @@ describe("/host/start", () => {
 });
 
 describe("/host/terms", () => {
-  it("is a 404 without the flag and shows the approved registration version with it", () => {
+  it("is a 404 without the flag and shows the approved registration terms with it, dated by their revision (the version string stays off the screen, #890)", () => {
     state.config.hostSelfRegistrationEnabled = false;
     expect(() => HostTermsPage()).toThrow("NOT_FOUND");
     state.config.hostSelfRegistrationEnabled = true;
@@ -485,7 +485,8 @@ describe("/host/terms", () => {
     expect(html).toContain("ホスト規約");
     expect(html).toContain("独立販売10%またはNIHOサポート15%");
     expect(html).not.toContain("法務の確認待ち");
-    expect(html).toContain(HOST_TERMS_VERSION);
+    expect(html).toContain("2026年11月30日 改定");
+    expect(html).not.toContain(HOST_TERMS_VERSION);
     expect(html).toContain("公開の前に NIHO の審査はありません");
   });
 });

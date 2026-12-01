@@ -20,7 +20,7 @@ describe("足りないものを名指しする（#890）", () => {
   });
 
   it("文は、何を入れるかを名指しする（「必要です」だけで済ませない）", () => {
-    expect(REGISTRATION_MISSING_TEXT.name).toContain("掲載名");
+    expect(REGISTRATION_MISSING_TEXT.name).toContain("載せる名前");
     expect(REGISTRATION_MISSING_TEXT.email).toContain("連絡用メールアドレス");
     expect(REGISTRATION_MISSING_TEXT.terms).toContain("ホスト規約");
   });
@@ -46,7 +46,7 @@ describe("規約が新しくなったときと、時間切れ（#890）", () => 
 });
 
 describe("入力をこのタブに残す（#890）", () => {
-  const draft = { kind: "PERSON" as const, name: "森 ゆき", nameEn: "Yuki Mori", email: "yuki@example.test", account: "森 ゆき" };
+  const draft = { kind: "PERSON" as const, name: "森 ゆき", email: "yuki@example.test", account: "森 ゆき" };
 
   it("書いて読み戻すと、同じアカウントのものだけ戻る。規約への同意は残さない", () => {
     const raw = serializeRegistrationDraft(draft);
@@ -60,16 +60,16 @@ describe("入力をこのタブに残す（#890）", () => {
   });
 
   it("何も書いていないものは残さない", () => {
-    expect(serializeRegistrationDraft({ ...draft, name: "", nameEn: "  ", email: "" })).toBeNull();
+    expect(serializeRegistrationDraft({ ...draft, name: "  ", email: "" })).toBeNull();
   });
 
   it("壊れたもの・形や長さが違うもの・無いものは使わない", () => {
     expect(parseRegistrationDraft(null, "森 ゆき")).toBeNull();
     expect(parseRegistrationDraft("not json", "森 ゆき")).toBeNull();
     expect(parseRegistrationDraft("[]", "森 ゆき")).toBeNull();
-    expect(parseRegistrationDraft(JSON.stringify({ v: 2, k: "PERSON", n: "a", e: "", m: "", a: "森 ゆき" }), "森 ゆき")).toBeNull();
-    expect(parseRegistrationDraft(JSON.stringify({ v: 1, k: "OTHER", n: "a", e: "", m: "", a: "森 ゆき" }), "森 ゆき")).toBeNull();
-    expect(parseRegistrationDraft(JSON.stringify({ v: 1, k: "PERSON", n: "あ".repeat(REGISTRATION_NAME_MAX + 1), e: "", m: "", a: "森 ゆき" }), "森 ゆき")).toBeNull();
-    expect(parseRegistrationDraft(JSON.stringify({ v: 1, k: "PERSON", n: "a", e: "", m: "m".repeat(REGISTRATION_EMAIL_MAX + 1), a: "森 ゆき" }), "森 ゆき")).toBeNull();
+    expect(parseRegistrationDraft(JSON.stringify({ v: 1, k: "PERSON", n: "a", m: "", a: "森 ゆき" }), "森 ゆき")).toBeNull();
+    expect(parseRegistrationDraft(JSON.stringify({ v: 2, k: "OTHER", n: "a", m: "", a: "森 ゆき" }), "森 ゆき")).toBeNull();
+    expect(parseRegistrationDraft(JSON.stringify({ v: 2, k: "PERSON", n: "あ".repeat(REGISTRATION_NAME_MAX + 1), m: "", a: "森 ゆき" }), "森 ゆき")).toBeNull();
+    expect(parseRegistrationDraft(JSON.stringify({ v: 2, k: "PERSON", n: "a", m: "m".repeat(REGISTRATION_EMAIL_MAX + 1), a: "森 ゆき" }), "森 ゆき")).toBeNull();
   });
 });

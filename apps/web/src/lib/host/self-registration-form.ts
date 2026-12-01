@@ -74,7 +74,7 @@ export function registrationErrorCodeOrNull(value: unknown): RegistrationErrorCo
 export type RegistrationMissingField = "name" | "email" | "terms";
 
 export const REGISTRATION_MISSING_TEXT: Record<RegistrationMissingField, string> = {
-  name: "掲載名を入れてください。",
+  name: "載せる名前を入れてください。",
   email: "連絡用メールアドレスを入れてください。",
   terms: "ホスト規約とプライバシーポリシーへの同意が必要です。",
 };
@@ -90,7 +90,7 @@ export function missingRegistrationFields(input: { readonly name: string; readon
 
 /**
  * 入力を、このタブにだけ残す（sessionStorage。URL・ログ・計測・ほかのタブには出さない）。登録の手続きは 30 分で切れるので、切れたあとにログインし直して
- * 戻ったとき、書いたものを書き直さなくてよいようにする。残すのは種別・掲載名・英語の掲載名・連絡用メールだけで、規約への同意は残さない（戻ったら、
+ * 戻ったとき、書いたものを書き直さなくてよいようにする。残すのは種別・載せる名前・連絡用メールだけで、規約への同意は残さない（戻ったら、
  * あらためて同意する）。登録できたら消す。
  */
 export const REGISTRATION_DRAFT_KEY = "niho-host-registration-draft";
@@ -98,15 +98,14 @@ export const REGISTRATION_DRAFT_KEY = "niho-host-registration-draft";
 export interface RegistrationDraft {
   readonly kind: RegistrationKind;
   readonly name: string;
-  readonly nameEn: string;
   readonly email: string;
   /** 誰の入力か：画面に出している NIHO アカウントの名前。別のアカウントで続けた人に、前の人の入力を見せない。 */
   readonly account: string;
 }
 
 export function serializeRegistrationDraft(draft: RegistrationDraft): string | null {
-  if (draft.name.trim() === "" && draft.nameEn.trim() === "" && draft.email.trim() === "") return null;
-  return JSON.stringify({ v: 1, k: draft.kind, n: draft.name, e: draft.nameEn, m: draft.email, a: draft.account });
+  if (draft.name.trim() === "" && draft.email.trim() === "") return null;
+  return JSON.stringify({ v: 2, k: draft.kind, n: draft.name, m: draft.email, a: draft.account });
 }
 
 /** 残してあった入力。形・長さが違うもの（ほかの版が書いたもの、壊れたもの）と、別のアカウントのものは使わない。 */
@@ -115,10 +114,10 @@ export function parseRegistrationDraft(raw: string | null, account: string): Reg
   try {
     const value: unknown = JSON.parse(raw);
     if (typeof value !== "object" || value === null) return null;
-    const { v, k, n, e, m, a } = value as Record<string, unknown>;
-    if (v !== 1 || (k !== "PERSON" && k !== "BUSINESS") || typeof n !== "string" || typeof e !== "string" || typeof m !== "string" || typeof a !== "string") return null;
-    if (n.length > REGISTRATION_NAME_MAX || e.length > REGISTRATION_NAME_MAX || m.length > REGISTRATION_EMAIL_MAX || a !== account) return null;
-    return { kind: k, name: n, nameEn: e, email: m, account: a };
+    const { v, k, n, m, a } = value as Record<string, unknown>;
+    if (v !== 2 || (k !== "PERSON" && k !== "BUSINESS") || typeof n !== "string" || typeof m !== "string" || typeof a !== "string") return null;
+    if (n.length > REGISTRATION_NAME_MAX || m.length > REGISTRATION_EMAIL_MAX || a !== account) return null;
+    return { kind: k, name: n, email: m, account: a };
   } catch {
     return null;
   }

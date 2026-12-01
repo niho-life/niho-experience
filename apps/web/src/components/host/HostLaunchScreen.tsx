@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import { isStandaloneDisplay } from "@/lib/host/display";
-import { HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
+import { HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, withQuery } from "@/lib/host/routes";
 import { HostLoginLink, useStandaloneDisplay } from "./HostAppWindow";
 import { hostButtonClass, HOST_HEADING } from "./host-ui";
 import { AccountAvatar } from "./ui";
@@ -20,6 +20,7 @@ export function HostLaunchScreen({
   pwaStart = false,
   emailLogin = false,
   nihoLogin = false,
+  selfRegistration = false,
 }: {
   hasSession: boolean;
   accountName?: string | null;
@@ -28,6 +29,8 @@ export function HostLaunchScreen({
   pwaStart?: boolean;
   emailLogin?: boolean;
   nihoLogin?: boolean;
+  /** 自分でホスト登録を開いている（flag）。「はじめての方」に登録の入口を出す（#890 7）。 */
+  selfRegistration?: boolean;
 }) {
   const standalone = useStandaloneDisplay();
 
@@ -89,6 +92,13 @@ export function HostLaunchScreen({
           体験の提供について
         </a>
       </div>
+      {/* ログインと登録の違いが、開いてすぐ分かる（#890 7）：登録済みの人はログイン、はじめての方は登録。主ボタンはログインの1つだけ。 */}
+      {selfRegistration ? (
+        <section aria-label="はじめての方" className="mt-10 border-t border-line pt-6">
+          <p className="text-label">はじめての方</p>
+          <HostLoginLink href={HOST_REGISTER_LOGIN_PATH} className={hostButtonClass("secondary", "mt-3")}>ホストとして登録する</HostLoginLink>
+        </section>
+      ) : null}
     </main>
   );
 }
