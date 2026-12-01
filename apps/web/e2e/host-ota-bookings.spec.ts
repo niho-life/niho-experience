@@ -10,7 +10,7 @@ const GYG = "0b7f3c1e-5a2d-4e8f-9c61-2d4b8a7e1f01";
 const JALAN = "0b7f3c1e-5a2d-4e8f-9c61-2d4b8a7e1f03";
 const list = (page: Page) => page.getByRole("region", { name: "予約の一覧" });
 const row = (page: Page, guest: string) => list(page).getByRole("link", { name: new RegExp(`^${guest}`) });
-const chip = (page: Page, label: string) => page.getByRole("list", { name: "予約の絞り込み" }).getByRole("link", { name: label, exact: true });
+const chip = (page: Page, label: string) => page.getByRole("group", { name: "予約の絞り込み" }).getByRole("button", { name: label, exact: true });
 const detail = (page: Page, guest: string) => page.getByRole("region", { name: guest, exact: true });
 const value = (booking: Locator, label: string) => booking.locator("dl > div").filter({ has: booking.page().locator("dt", { hasText: new RegExp(`^${label}$`) }) }).locator("dd");
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -41,7 +41,9 @@ test("予約: OTA bookings join the list with their site's badge, and open read 
   await expect(page.getByText("予約サイト（Airbnb・GetYourGuide など）で受けた予約も並べています")).toBeVisible();
   // On the preview's own session, beside its guests; no amount for them.
   await expect(row(page, "Sample Traveler")).toContainText("GetYourGuide");
-  await expect(row(page, "Sample Traveler")).toContainText("3名 · GetYourGuide");
+  await expect(row(page, "Sample Traveler")).toContainText("大人2人・子ども1人");
+  // What the guest wrote to the site is on the row, whole (#838).
+  await expect(row(page, "Sample Traveler")).toContainText("メモ：One vegetarian, please.");
   await expect(row(page, "Sample Traveler")).not.toContainText("¥");
   await expect(row(page, "見本 花子")).toContainText("確定待ち");
   await expect(row(page, "Sample Solo")).toContainText("確認中");
@@ -59,7 +61,8 @@ test("予約: OTA bookings join the list with their site's badge, and open read 
   const guest = booking.getByRole("region", { name: "予約者" });
   await expect(guest.getByRole("link", { name: "traveler@example.com" })).toHaveAttribute("href", "mailto:traveler@example.com");
   await expect(guest.getByRole("link", { name: "+44 20 0000 0000" })).toHaveAttribute("href", /^tel:/);
-  await expect(guest).toContainText("One vegetarian, please.");
+  // The note comes before everything else of the booking, in its own box.
+  await expect(booking.getByRole("region", { name: "予約サイトへのメモ" })).toContainText("One vegetarian, please.");
   // Nothing to do here: no approval, cancellation, refund or message.
   await expect(booking.getByRole("button")).toHaveCount(0);
   await expect(booking.getByRole("link", { name: /メッセージ|取り消/ })).toHaveCount(0);
@@ -89,8 +92,9 @@ test("予約: new OTA bookings lead to their detail", async ({ page }) => {
   await expect(bookings).toContainText("10/22（木）18:00 · Kamakura Community Dinner with Locals · Sample Traveler 様 · 3名");
   // Cancelled and older bookings are not new.
   await expect(bookings).not.toContainText("Sample Couple");
-  const open = bookings.getByRole("link", { name: "予約を見る" }).first();
-  await expect(open).toHaveAttribute("href", new RegExp(`ota=${JALAN}`));
+  // Under 要対応, each opening its booking beside the list.
+  const open = bookings.getByRole("region", { name: "要対応" }).getByRole("listitem").filter({ hasText: "じゃらん で新しい予約" }).getByRole("link", { name: "予約を見る" });
+  await expect(open).toHaveAttribute("href", new RegExp(`booking=${JALAN}`));
   await open.click();
   await expect(detail(page, "見本 花子")).toBeVisible();
 });

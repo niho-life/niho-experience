@@ -14,7 +14,7 @@ import {
 import { hostFetch } from "@/lib/host/client-session";
 import { DANGER_BUTTON } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
-import { consoleButtonClass } from "./host-ui";
+import { hostActionClass } from "./host-ui";
 import { QrCode } from "./QrCode";
 import { StatusPill } from "./ui";
 
@@ -208,7 +208,7 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
       {notice ? <p role="status" className="mb-2.5 rounded-xl bg-leaf-pale px-3 py-2 text-body   text-moss">{notice}</p> : null}
       {!live && !authorizationEnded && canStart ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <button type="button" disabled={disabled || busy} onClick={() => void start()} className={consoleButtonClass("primary")}>
+          <button type="button" disabled={disabled || busy} onClick={() => void start()} className={hostActionClass("outline", { small: true })}>
             {busy ? "準備しています…" : "通訳を始める"}
           </button>
           <p className="text-meta  text-muted">
@@ -240,9 +240,9 @@ export function HostTranslatePanel({ providerId, bookingId, canStart = true, req
               {requiresOpenConsole ? <p className="mt-1 text-meta text-muted">通訳中は、この予約画面を開いたままにしてください。</p> : null}
               <div className="mt-2.5 flex flex-wrap gap-2">
                 {onIphone && !requiresOpenConsole ? (
-                  <a href={room.hostInviteUrl} rel="noreferrer" className={consoleButtonClass("primary")}>自分の iPhone で開く</a>
+                  <a href={room.hostInviteUrl} rel="noreferrer" className={hostActionClass("outline", { small: true })}>自分の iPhone で開く</a>
                 ) : (
-                  <button type="button" aria-pressed={ownQr} onClick={() => setOwnQr((value) => !value)} className={consoleButtonClass(ownQr ? "secondary" : "primary")}>
+                  <button type="button" aria-pressed={ownQr} onClick={() => setOwnQr((value) => !value)} className={hostActionClass("outline", { small: true })}>
                     {ownQr ? "ゲスト用 QR に戻す" : requiresOpenConsole ? "自分用の QR を表示" : "自分の iPhone で開く"}
                   </button>
                 )}

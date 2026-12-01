@@ -12,13 +12,12 @@ import {
 } from "@/host/ota-bookings";
 import { telHref } from "@/host/session";
 import type { HostBooking } from "@/host/types";
-import { HOST_SURFACE } from "./host-ui";
-import { StatusPill } from "./ui";
+import { InitialAvatar, StatusPill } from "./ui";
 
 /** Where an OTA booking came from: the site's name as a small badge (予約's rows and the detail, #194). */
 export function OtaSourceBadge({ site }: { site: string }) {
   return (
-    <span className="inline-flex h-5 shrink-0 items-center rounded-full border border-line-strong bg-canvas px-2 text-caption   whitespace-nowrap text-muted">
+    <span className="text-caption inline-flex h-6 shrink-0 items-center rounded-full border border-line-strong bg-canvas px-2.5 whitespace-nowrap text-muted">
       <span className="sr-only">予約サイト </span>
       {site}
     </span>
@@ -28,8 +27,8 @@ export function OtaSourceBadge({ site }: { site: string }) {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="mt-3.5 border-t border-line pt-3.5">
-      <h3 id={id} className="mb-2 font-sans text-heading    text-ink">
+    <section aria-labelledby={id} className="mt-8 border-t border-line pt-6">
+      <h3 id={id} className="text-heading mb-2 font-sans text-ink">
         {title}
       </h3>
       {children}
@@ -37,13 +36,13 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** Label 72px + value, as the bookings' own detail (mock v2 `.dkv`). */
+/** Label + value, as the bookings' own detail. */
 function Rows({ rows }: { rows: readonly (readonly [string, ReactNode])[] }) {
   return (
     <dl>
       {rows.map(([label, value]) => (
-        <div key={label} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2 py-[5px] text-body ">
-          <dt className="text-label  text-muted">{label}</dt>
+        <div key={label} className="text-body grid grid-cols-[88px_minmax(0,1fr)] items-baseline gap-3 border-b border-line py-3 last:border-b-0">
+          <dt className="text-meta text-muted">{label}</dt>
           <dd className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
         </div>
       ))}
@@ -51,7 +50,7 @@ function Rows({ rows }: { rows: readonly (readonly [string, ReactNode])[] }) {
   );
 }
 
-const LINK = "text-label  text-moss underline underline-offset-2";
+const LINK = "text-label text-moss underline underline-offset-2";
 
 /**
  * 予約 › one booking made on a reservation site (#194 PR B, owner decision 2026-11-01): who booked, how many, how to reach
@@ -60,6 +59,7 @@ const LINK = "text-label  text-moss underline underline-offset-2";
  */
 export function HostOtaBookingDetail({ booking, experienceTitle, today, headingId }: { booking: HostBooking; experienceTitle: string; today: string; headingId: string }) {
   const ota = booking.ota!;
+  const notesId = useId();
   const people = ota.party ? `${booking.guests}名（${ota.party}）` : `${booking.guests}名`;
   const contact: (readonly [string, ReactNode])[] = [
     ...(ota.email ? [["メール", <a key="email" href={`mailto:${ota.email}`} className={LINK}>{ota.email}</a>] as const] : []),
@@ -67,19 +67,27 @@ export function HostOtaBookingDetail({ booking, experienceTitle, today, headingI
     ...(ota.languageTag ? [["言語", <span key="language" lang={ota.languageTag}>{ota.languageTag}</span>] as const] : []),
   ];
   return (
-    <section aria-labelledby={headingId} className={`${HOST_SURFACE} p-4 md:px-5 md:py-[18px]`}>
-      <div className="flex items-start justify-between gap-2.5">
-        <div className="min-w-0">
-          <h2 id={headingId} tabIndex={-1} className="font-sans text-section    [overflow-wrap:anywhere] focus:outline-none">
+    <section aria-labelledby={headingId}>
+      <div className="flex items-center gap-5">
+        <InitialAvatar name={booking.guest} className="size-16 text-section" />
+        <div className="min-w-0 flex-1">
+          <h2 id={headingId} tabIndex={-1} className="text-section font-sans [overflow-wrap:anywhere] focus:outline-none">
             {booking.guest}
           </h2>
-          <p className="mt-0.5 text-meta  text-muted">{bookingWhen(booking)}</p>
+          <p className="text-meta mt-1 text-muted">{bookingWhen(booking)}</p>
+          <div className="mt-2"><StatusPill status={otaStatusLabel(booking, today)} /></div>
         </div>
-        <StatusPill status={otaStatusLabel(booking, today)} />
       </div>
-      <p className="mt-3 rounded-xl bg-sand px-3 py-2 text-body  text-ink">{otaBookingOnSiteText(ota.siteLabel)}</p>
-      {ota.pending ? <p className="mt-2 text-body   text-warn">{OTA_BOOKING_PENDING_TEXT}</p> : null}
-      {ota.needsReview ? <p className="mt-2 text-body   text-warn">{OTA_BOOKING_REVIEW_TEXT}</p> : null}
+      <p className="text-body mt-5 rounded-2xl bg-sand px-4 py-3 text-ink">{otaBookingOnSiteText(ota.siteLabel)}</p>
+      {ota.pending ? <p className="text-label mt-3 text-warn">{OTA_BOOKING_PENDING_TEXT}</p> : null}
+      {ota.needsReview ? <p className="text-label mt-3 text-warn">{OTA_BOOKING_REVIEW_TEXT}</p> : null}
+      {/* What the guest wrote to the site, first: 食べものやアレルギーは、ここにしか書かれない (README 4). */}
+      {!ota.erased && ota.hasDetails && ota.notes ? (
+        <section aria-labelledby={notesId} className="mt-6 rounded-2xl bg-warn-pale px-5 py-4">
+          <h3 id={notesId} className="text-heading text-warn">予約サイトへのメモ</h3>
+          <p className="text-body mt-2 whitespace-pre-line text-ink [overflow-wrap:anywhere]" lang={ota.languageTag ?? undefined}>{ota.notes}</p>
+        </section>
+      ) : null}
 
       <Section title="申込内容">
         <Rows
@@ -93,25 +101,17 @@ export function HostOtaBookingDetail({ booking, experienceTitle, today, headingI
       </Section>
       <Section title="予約者">
         {ota.erased ? (
-          <p className="text-body  text-muted">{OTA_BOOKING_ERASED_TEXT}</p>
+          <p className="text-body text-muted">{OTA_BOOKING_ERASED_TEXT}</p>
         ) : !ota.hasDetails ? (
-          <p className="text-body  text-muted">{OTA_BOOKING_NO_DETAILS_TEXT}</p>
+          <p className="text-body text-muted">{OTA_BOOKING_NO_DETAILS_TEXT}</p>
         ) : (
-          <>
-            <Rows rows={[["名前", booking.guest], ...contact]} />
-            {ota.notes ? (
-              <div className="mt-1.5 text-body ">
-                <p className="text-body  text-muted">予約サイトへのメモ</p>
-                <p className="mt-0.5 whitespace-pre-line [overflow-wrap:anywhere]" lang={ota.languageTag ?? undefined}>{ota.notes}</p>
-              </div>
-            ) : null}
-          </>
+          <Rows rows={[["名前", booking.guest], ...contact]} />
         )}
       </Section>
       <Section title="時系列">
         <ol>
           {booking.timeline.map((event, index) => (
-            <li key={index} className="flex gap-2.5 py-1 text-meta ">
+            <li key={index} className="text-meta flex gap-3 py-1">
               <time dateTime={`${event.at}+09:00`} className="w-[92px] shrink-0 text-muted tabular-nums">
                 {shortDateTime(event.at)}
               </time>

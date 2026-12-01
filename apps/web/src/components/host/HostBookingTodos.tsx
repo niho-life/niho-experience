@@ -1,82 +1,65 @@
 "use client";
 
+import { useId, type ReactNode } from "react";
 import Link from "next/link";
-import { useState } from "react";
-import type { HomeApproval, HomeTodo } from "@/host/home";
+import type { BookingNeed } from "@/host/booking-needs";
 import { withProvider } from "@/lib/host/routes";
-import { useFocusAfterRender } from "./editor-parts";
-import { BookingDecisionDialog } from "./HostBookingDialogs";
-import { HostIcon } from "./HostIcon";
-import { consoleButtonClass, HOST_SURFACE, LIST_ROW, LIST_ROW_DETAIL, LIST_ROW_TITLE } from "./host-ui";
-import { SectionTitle, StatusPill } from "./ui";
+import { hostActionClass } from "./host-ui";
+import { InitialAvatar, StatusPill } from "./ui";
 
-const HEADING = "booking-todos";
-
-/** Pending approvals and the payment/OTA notices above upcoming bookings. */
-export function HostBookingTodos({ todos, providerId, onApprove }: {
-  todos: readonly HomeTodo[];
+/**
+ * 要対応 (#838, host-airy-v1): what waits for the host's answer, on top of これから: requests (the nearest deadline first), a
+ * payment under review, a cancellation asked for or a refund to make, what reservation sites sent. One row each; its button
+ * opens the booking beside the list (承認・返金・取消 are answered there, after the host has read it, so none is a button here).
+ * The first row's button is the screen's one leaf button, and only while no booking is open (the open booking has its own).
+ */
+export function HostBookingTodos({ needs, providerId, bookingHref, leaf, count = needs.length, extra }: {
+  needs: readonly BookingNeed[];
   providerId: string | null;
-  onApprove: (bookingId: string) => void;
+  /** The address that opens a booking beside the list (the page moves there without loading again). */
+  bookingHref: (bookingId: string) => string;
+  /** The first row's button is leaf-colored. */
+  leaf: boolean;
+  /** The number beside the title: the rows, and what `extra` adds (the occurrences that need someone, 担当). */
+  count?: number;
+  /** After the rows, still under 要対応: 担当 (#535), which has its own buttons. */
+  extra?: ReactNode;
 }) {
-  const [asking, setAsking] = useState<HomeApproval | null>(null);
-  const [notice, setNotice] = useState("");
-  const focusLater = useFocusAfterRender();
-  const link = (href: string) => withProvider(href, providerId);
-
-  /** The row is gone with its button: focus goes to the panel's title, and the result is said there. */
-  const approve = (approval: HomeApproval) => {
-    onApprove(approval.bookingId);
-    setNotice(`${approval.booking.guest} さんの申込を承認しました`);
-    focusLater(HEADING);
-  };
-
+  const headingId = useId();
+  if (needs.length === 0 && !extra) return null;
   return (
-    <section aria-labelledby={HEADING} className={`${HOST_SURFACE} mb-5 ${todos.length === 0 && !notice ? "hidden" : ""}`}>
-      <div className="flex items-center justify-between gap-2.5 px-4 pt-4 pb-2 md:px-5">
-        <SectionTitle id={HEADING} focusable>
-          次にすること
-        </SectionTitle>
-      </div>
-      <p role="status" className={["text-body", (notice ? "mx-4 mb-2 flex items-start gap-1.5 rounded-xl bg-leaf-pale px-3 py-2    text-moss md:mx-5" : "sr-only")].filter(Boolean).join(" ")}>
-        {notice ? (
-          <>
-            <HostIcon name="check" className="mt-0.5 size-4" />
-            {notice}
-          </>
-        ) : null}
-      </p>
-      {todos.length ? (
-        <ul>
-          {todos.map((todo) => (
-            <li key={todo.key} className={`${LIST_ROW} flex-wrap border-t border-line first:border-t-0 max-md:items-start`}>
-              {todo.status ? <StatusPill status={todo.status} /> : null}
-              {/* 170px keeps the pill and the words on one line down to a 320px phone; the buttons wrap below. */}
-              <div className="min-w-0 flex-[1_1_170px]">
-                {todo.aside ? <p className={["text-meta", (`   ${todo.aside.tone === "warn" ? "text-warn" : "text-muted"}`)].filter(Boolean).join(" ")}>{todo.aside.text}</p> : null}
-                <p id={`todo-${todo.key}`} className={LIST_ROW_TITLE}>
-                  {todo.title}
-                </p>
-                {todo.detail ? <p className={LIST_ROW_DETAIL}>{todo.detail}</p> : null}
-              </div>
-              {todo.approval || todo.action ? (
-                <div className="flex shrink-0 flex-wrap gap-2 max-md:ml-auto">
-                  {todo.approval ? (
-                    <button type="button" aria-describedby={`todo-${todo.key}`} onClick={() => setAsking(todo.approval)} className={consoleButtonClass("primary", "sm")}>
-                      承認する
-                    </button>
-                  ) : null}
-                  {todo.action ? (
-                    <Link href={link(todo.action.href)} aria-describedby={`todo-${todo.key}`} className={consoleButtonClass(todo.action.primary ? "primary" : "secondary", "sm")}>
-                      {todo.action.label}
-                    </Link>
-                  ) : null}
-                </div>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {asking ? <BookingDecisionDialog kind="approve" booking={asking.booking} onConfirm={() => approve(asking)} onClose={() => setAsking(null)} /> : null}
+    <section aria-labelledby={headingId} className="mb-12 md:mb-14">
+      <h2 className="text-section mb-2 font-sans">
+        <span id={headingId}>要対応</span>
+        {count > 0 ? <>{" "}<span className="ml-1 tabular-nums text-muted">{count}</span></> : null}
+      </h2>
+      <ul>
+        {needs.map((need, index) => (
+          <NeedRow key={need.key} need={need} href={need.bookingId ? bookingHref(need.bookingId) : need.action.href ? withProvider(need.action.href, providerId) : null} leaf={leaf && index === 0} />
+        ))}
+      </ul>
+      {extra}
     </section>
+  );
+}
+
+function NeedRow({ need, href, leaf }: { need: BookingNeed; href: string | null; leaf: boolean }) {
+  const nameId = useId();
+  const action = hostActionClass(leaf ? "primary" : "outline", { small: true, extra: "max-md:w-full" });
+  return (
+    <li className="flex flex-wrap items-center gap-x-5 gap-y-3 border-b border-line py-5 last:border-b-0">
+      <InitialAvatar name={need.name} className="size-12 text-heading" />
+      <div className="min-w-[10rem] flex-1">
+        <p id={nameId} className="text-label [overflow-wrap:anywhere]">{need.name}</p>
+        {/* Each part (the people, the day, what waits) stays whole: a day is not split across two lines. */}
+        <p className="text-meta text-muted">{need.meta.split(" ・ ").map((part, index) => <span key={index}>{index ? " ・ " : null}<span className="inline-block [overflow-wrap:anywhere]">{part}</span></span>)}</p>
+      </div>
+      {need.aside ? <p className={`text-label ${need.aside.tone === "warn" ? "text-warn" : "text-muted"}`}>{need.aside.text}</p> : null}
+      {need.state ? <StatusPill status={need.state} /> : null}
+      {href ? (
+        // A plain link, so it can open in a new tab; the page moves a plain click inside the screen (HostBookings).
+        need.bookingId ? <a href={href} aria-describedby={nameId} className={action}>{need.action.label}</a> : <Link href={href} aria-describedby={nameId} className={action}>{need.action.label}</Link>
+      ) : null}
+    </li>
   );
 }
