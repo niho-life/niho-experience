@@ -21,7 +21,7 @@ import {
   type ExperiencePublicationState,
   type JsonValue,
   type ProductSaleTermsInput,
-  validateGuestMeetingGuide,
+  validateGuestMeetingGuideForSave,
   salesKindOf,
   type AgentPublishCheck,
   type NihoSupportPublishCheck,
@@ -472,7 +472,7 @@ export async function publicationRequest(request: Request, context: PublicationP
         || (body.expectedVersion !== null && (!Number.isSafeInteger(body.expectedVersion) || Number(body.expectedVersion) < 1))) {
         return responseError("INVALID_INPUT", 400);
       }
-      try { validateGuestMeetingGuide(body.guide); } catch { return responseError("INVALID_INPUT", 400); }
+      try { validateGuestMeetingGuideForSave(body.guide); } catch { return responseError("INVALID_INPUT", 400); }
     } else {
       revision = validActionBody(action, body);
       if (!revision) return responseError("INVALID_INPUT", 400);

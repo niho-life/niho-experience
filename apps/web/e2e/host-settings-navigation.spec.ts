@@ -134,7 +134,7 @@ test("OWNERはメンバーの画面から設定へ戻れる（この環境の設
   }
 });
 
-test("項目別の設定は必要なパネルだけを開き、未保存の入力を守る", async ({ page }, testInfo) => {
+test("項目別の設定は必要なパネルだけを開き、通知は押した項目ごとに保存する", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   await gotoOverview(page, testInfo, "sample-provider-kitchen");
@@ -144,33 +144,24 @@ test("項目別の設定は必要なパネルだけを開き、未保存の入�
   await expect(page.getByRole("textbox", { name: "掲載名" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "カレンダー", exact: true })).toHaveCount(0);
   await review.uncheck();
-  await leavingLink(page, testInfo).click();
-  const leave = page.getByRole("dialog", { name: "保存していない変更があります", exact: true });
-  await expect(leave).toBeVisible();
-  await leave.getByRole("button", { name: "編集を続ける", exact: true }).click();
   await expect(review).not.toBeChecked();
-  await page.goBack();
-  await expect(leave).toBeVisible();
-  await leave.getByRole("button", { name: "編集を続ける", exact: true }).click();
-  await expect(review).not.toBeChecked();
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "この画面に反映しました" })).toBeVisible();
+  // Mock mode shows a local preview, so leaving does not trigger the provider-form unsaved guard.
   await leavingLink(page, testInfo).click();
-  await expect(leave).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "保存していない変更があります", exact: true })).toHaveCount(0);
   if (isDesktop(testInfo)) await expect(page.getByRole("heading", { level: 1, name: "カレンダー連携", exact: true })).toBeVisible();
   else await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
 });
 
-test("通知だけを開いた画面でも保存でき、他項目の非表示入力に妨げられない", async ({ page }, testInfo) => {
+test("通知だけを開いた画面でも項目ごとに保存され、他項目の非表示入力に妨げられない", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen&section=notifications");
   await expect(page.getByRole("textbox", { name: "掲載名", exact: true })).toHaveCount(0);
   const review = page.getByRole("switch", { name: "新しいレビュー", exact: true });
   await review.uncheck();
-  await page.getByRole("button", { name: "保存", exact: true }).click();
-  await expect(page.getByRole("status").filter({ hasText: "保存しました" })).toBeVisible();
   await expect(review).not.toBeChecked();
+  await expect(page.getByRole("status").filter({ hasText: "この画面に反映しました" })).toBeVisible();
   await leavingLink(page, testInfo).click();
   if (isDesktop(testInfo)) await expect(page.getByRole("heading", { level: 1, name: "カレンダー連携", exact: true })).toBeVisible();
   else await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
@@ -185,7 +176,8 @@ test("個人と団体のホストのプロフィールは設定から開ける",
     await expect(page).toHaveURL(`/host/profile?providerId=${id}`);
     await expect(page.getByRole("heading", { name: "プロフィール", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("button", { name: "見え方" })).toBeVisible();
-    await expect(page.locator("main").getByText(kind, { exact: true }).first()).toBeVisible();
+    const kindLabel = page.locator("main").getByText("種別", { exact: true });
+    await expect(kindLabel.locator("..")).toContainText(kind);
     await expect(page.getByRole("heading", { name: "紹介文", exact: true })).toBeVisible();
   }
 });

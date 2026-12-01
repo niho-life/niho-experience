@@ -18,7 +18,7 @@ test("the entrance links to NIHO login, onboarding, and booking help", async ({ 
   await expect(main.getByRole("link")).toHaveCount(3);
   await expect(main.getByRole("link", { name: "NIHO アカウントでログイン" })).toHaveAttribute("href", "/host/auth/login");
   await expect(main.getByRole("link", { name: "ホストになるには" })).toHaveAttribute("href", "/ja/host");
-  await expect(main.getByRole("link", { name: "ご予約の確認はログイン不要です" })).toHaveAttribute("href", "/ja/help#find-booking");
+  await expect(main.getByRole("link", { name: "ご予約の確認はログイン不要です" })).toHaveAttribute("href", "/bookings?lang=ja");
   await expect(main.getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("textbox")).toHaveCount(0);
   const text = await main.innerText();
@@ -54,10 +54,11 @@ test("a NIHO account nobody registered ends on the not-registered page and signs
   await page.waitForURL(/\/host\/auth\/error\?reason=unregistered/);
   await expect(page.getByRole("heading", { level: 1, name: "このアカウントは、ホストに登録されていません" })).toBeVisible();
   const main = page.getByRole("main");
-  await expect(main).toContainText("別の方法でログインしていませんか？");
-  await expect(main).toContainText("ホストの登録に使った NIHO アカウントで、もう一度お試しください");
+  // ふつうのログインでは登録へ進まず、別の方法で入っていないかを先に聞く（#890 H）。
+  await expect(main).toContainText("いつもと別の方法（LINE・Google など）で入っていませんか？");
+  await expect(main).toContainText("ホストの登録に使った方法で、もう一度お試しください");
   await expect(main.getByRole("link", { name: "別の方法でやり直す" })).toHaveAttribute("href", "/host/auth/login");
-  await expect(main.getByRole("link", { name: "運営に問い合わせる" })).toHaveAttribute("href", /^mailto:info@niho\.life\?/);
+  await expect(main.getByRole("link", { name: "NIHOに問い合わせ" })).toHaveAttribute("href", /^mailto:info@niho\.life\?/);
   await noHorizontalScroll(page);
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   // Nobody is signed in: /host/home returns to the public English host introduction.

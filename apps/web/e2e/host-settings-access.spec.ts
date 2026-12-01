@@ -412,7 +412,11 @@ test("「あなた」：足りないものを伝え、公開し、公開中の�
   await intro.getByRole("button", { name: "保存", exact: true }).click();
   await expect(intro.getByRole("alert")).toContainText("公開中は紹介文を空にできません。");
   expect(mock.bodies["PUT member-profiles"]).toHaveLength(2);
+  // 書きかけ（空にした）がある：閉じる前に確かめる（#868）。
   await intro.getByRole("button", { name: "閉じる" }).click();
+  await expect(intro.getByRole("group", { name: "書きかけの内容" })).toBeVisible();
+  await intro.getByRole("button", { name: "捨てて閉じる" }).click();
+  await expect(intro).toHaveCount(0);
 
   await page.getByRole("button", { name: "非公開にする" }).click();
   await page.getByRole("dialog", { name: "非公開にしますか？" }).getByRole("button", { name: "非公開にする" }).click();
@@ -563,7 +567,38 @@ test("保存できたか分からないときは入力を残して読み直し�
   expect(errors).toEqual([]);
 });
 
-test("権限が切れたら入力を画面から消して知らせる", async ({ page }) => {
+test("書きかけの名前は、Esc・背景のタップ・×では黙って消えず、確かめてから閉じる", async ({ page }) => {
+  const { errors } = await mountProfile(page);
+  await page.getByRole("button", { name: "名前を編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "名前" });
+  const field = dialog.getByRole("textbox", { name: "日本語" });
+  // Nothing typed: Esc just closes.
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await page.getByRole("button", { name: "名前を編集" }).click();
+  await field.fill("途中の名前");
+  const asking = dialog.getByRole("group", { name: "書きかけの内容" });
+  // Esc (twice: the browser may close a second one natively), the backdrop and × each ask first and keep the text.
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(asking).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "編集を続ける" })).toBeFocused();
+  await dialog.getByRole("button", { name: "編集を続ける" }).click();
+  await expect(field).toHaveValue("途中の名前");
+  await page.mouse.click(2, 2);
+  await expect(asking).toBeVisible();
+  await dialog.getByRole("button", { name: "編集を続ける" }).click();
+  await dialog.getByRole("button", { name: "閉じる" }).click();
+  await expect(asking).toBeVisible();
+  await expect(field).toHaveValue("途中の名前");
+  await dialog.getByRole("button", { name: "捨てて閉じる" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("権限が切れたら入力を画面から消して知らせ、ログインし直す入口を出す", async ({ page }) => {
   const { errors, mock } = await mountProfile(page);
   await page.getByRole("button", { name: "名前を編集" }).click();
   const dialog = page.getByRole("dialog", { name: "名前" });
@@ -571,6 +606,7 @@ test("権限が切れたら入力を画面から消して知らせる", async ({
   mock.state.fail["PUT public-name"] = 401;
   await dialog.getByRole("button", { name: "保存", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("権限を確認できません。もう一度ログインしてください。");
+  await expect(page.getByRole("link", { name: "ログインし直す" })).toHaveAttribute("href", "/host/auth/login?reauth=1");
   await expect(page.getByRole("textbox")).toHaveCount(0);
   expect(errors).toEqual([]);
 });

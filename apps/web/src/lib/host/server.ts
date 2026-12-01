@@ -25,6 +25,8 @@ import {
   LOGIN_COOKIE_PATH,
   LOGIN_MAX_AGE_SECONDS,
   LEGACY_SESSION_COOKIE_PATH,
+  REGISTER_HINT_COOKIE,
+  REGISTER_HINT_MAX_AGE_SECONDS,
   REGISTRATION_COOKIE,
   REGISTRATION_COOKIE_PATH,
   REGISTRATION_MAX_AGE_SECONDS,
@@ -331,6 +333,15 @@ export function clearLoginCookie(response: NextResponse) {
 /** 自分でホスト登録する (#708): what NIHO proved, sealed for 30 minutes on /host only (REGISTRATION_COOKIE). Nothing is created yet. */
 export function setRegistrationCookie(response: NextResponse, registration: HostRegistrationState) {
   response.cookies.set(REGISTRATION_COOKIE, encodeRegistration(registrationSealer(), registration), hostCookieOptions(REGISTRATION_COOKIE_PATH, REGISTRATION_MAX_AGE_SECONDS));
+}
+
+/** See REGISTER_HINT_COOKIE: on the auth path, for 30 minutes. */
+export function setRegisterHint(response: NextResponse) {
+  response.cookies.set(REGISTER_HINT_COOKIE, "1", hostCookieOptions("/host/auth", REGISTER_HINT_MAX_AGE_SECONDS));
+}
+
+export function clearRegisterHint(response: NextResponse) {
+  response.cookies.set(REGISTER_HINT_COOKIE, "", hostCookieOptions("/host/auth", 0));
 }
 
 export function clearRegistrationCookie(response: NextResponse) {

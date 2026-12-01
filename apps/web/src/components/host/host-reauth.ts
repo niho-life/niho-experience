@@ -21,6 +21,12 @@ export function localReauthHref(value: unknown): string | null {
 /** 戻ってきたときに言うための印。体験ごとに、1回だけ。 */
 export const reauthKey = (productId: string) => `host-sales-reauth:${productId}`;
 
+/** sessionStorage 自体を取得できない環境でも、再ログインの案内は続けられる。 */
+export function reauthSessionStorage(): Pick<Storage, "getItem" | "removeItem" | "setItem"> | null {
+  try { return typeof window === "undefined" ? null : window.sessionStorage; }
+  catch { return null; }
+}
+
 /** 移る前に印を置く。ストレージが使えなくても、移ること自体は止めない。 */
 export function markReauth(storage: Pick<Storage, "setItem"> | null, productId: string): void {
   try { storage?.setItem(reauthKey(productId), "1"); } catch { /* 印が置けなくても、ログインには進める。 */ }

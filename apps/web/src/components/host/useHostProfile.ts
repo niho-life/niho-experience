@@ -10,7 +10,7 @@ import {
 } from "./host-profile-api";
 import {
   MAX_IMAGE_BYTES, NO_MEDIA, base64UrlUtf8, hostImageAlt, memberEnglishBody, memberMatches, memberRemovePhotoBody, memberSaveBody, missingEnglish,
-  normalizeProfileText, otherPlacementAssets, parseMediaCollection, parseMemberState, parsePublicName, placementFor, publicNameBody, publicNameMatches,
+  normalizeProfileText, otherPlacementAssets, parseMediaCollection, parseMemberState, parsePublicName, placementFor, publicNameBody, publicNameMatches, publicNameRefusal, type PublicNameRefusal,
   publishesOnSave, renamedMediaBody, savedToast,
   type MediaCollection, type MemberEdit, type ProviderKind, type PublicNameState,
 } from "./host-profile-model";
@@ -100,7 +100,7 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
     matches: (value: T) => boolean;
     adopt: (value: T) => void;
     toast: string | null;
-    rejected?: (status: number) => string;
+    rejected?: (status: number, detail: { reason?: string; field?: string }) => string | PublicNameRefusal;
   }): Promise<SaveResult> {
     const verify = async (): Promise<SaveResult> => {
       const read = await o.reread();
@@ -122,7 +122,10 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
         if (read.kind === "ok" && alive.current) o.adopt(read.value);
         return { kind: "error", message: CONFLICT };
       }
-      case "rejected": return { kind: "error", message: o.rejected?.(result.status) ?? "入力内容を確認してください。" };
+      case "rejected": {
+        const text = o.rejected?.(result.status, result) ?? "入力内容を確認してください。";
+        return typeof text === "string" ? { kind: "error", message: text } : { kind: "error", ...text };
+      }
       case "unknown": return verify();
     }
   }
@@ -150,7 +153,8 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
       matches: (value) => publicNameMatches(value, input),
       adopt: (value) => { name.adopt(value); router.refresh(); },
       toast: savedToast({ live: true, englishMade: false, englishFailed: false }),
-      rejected: () => "名前を保存できませんでした。文字数と入力内容を確認してください。",
+      // The server says which rule refused the name and which of the two (#911): a name with a reserved word is said so, with the way to ask NIHO.
+      rejected: (_status, detail) => publicNameRefusal(detail),
     });
     if (result.kind === "saved") void renameImages(namesOf(state), { name: input.ja.trim(), nameEn: input.en.trim() || null });
     return result;

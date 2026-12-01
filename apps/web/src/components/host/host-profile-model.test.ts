@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { MemberProfileState } from "@niho-experience/experience-store";
 import {
   hostImage, hostImageAlt, memberEnglishBody, memberMatches, memberMissing, memberRemovePhotoBody, memberSaveBody, missingEnglish, needsEnglish,
-  parseMediaCollection, parsePublicName, placementFor, publicNameBody, publicNameIssue, publicNameMatches, publishBar, publishesOnSave, remainingLabel,
-  renamedMediaBody, savedToast, type MediaCollection,
+  parseMediaCollection, parsePublicName, placementFor, publicNameBody, publicNameIssue, publicNameMatches, publicNameRefusal, publishBar, publishesOnSave, remainingLabel,
+  renamedMediaBody, reservedNameIssue, savedToast, type MediaCollection,
 } from "./host-profile-model";
 
 const draft = (over: Record<string, unknown> = {}) => ({
@@ -172,5 +172,40 @@ describe("toasts and English", () => {
   it("counts what is left", () => {
     expect(remainingLabel("あいう", 40)).toEqual({ text: "あと37文字", over: false });
     expect(remainingLabel("あ".repeat(42), 40)).toEqual({ text: "2文字超えています", over: true });
+  });
+});
+
+describe("a refused host name, said in words (#911)", () => {
+  it("says which rule and which name, with the way to ask NIHO for a reserved one", () => {
+    const reserved = publicNameRefusal({ reason: "PUBLIC_NAME_RESERVED", field: "publicDisplayName" });
+    expect(reserved.message).toBe("名前に「NIHO」「事務局」を含む名前は、ご自身では付けられません。この名前で載せたいときは、NIHOにお問い合わせください。");
+    expect(reserved.contact).toBe(true);
+    expect(publicNameRefusal({ reason: "PUBLIC_NAME_RESERVED", field: "publicDisplayNameEn" }).message).toContain("英語の名前に「NIHO」");
+    const invalid = publicNameRefusal({ reason: "PUBLIC_NAME_INVALID", field: "publicDisplayName" });
+    expect(invalid.message).toBe("名前は、300文字までで、前後に空白を入れず、改行などの特別な文字を使わずに入れてください。");
+    expect(invalid.contact).toBeUndefined();
+  });
+
+  it("keeps the general sentence for when the reason is not known (an older server, another reason)", () => {
+    for (const detail of [{}, { reason: "SOMETHING_ELSE" }, { field: "publicDisplayName" }]) {
+      expect(publicNameRefusal(detail)).toEqual({ message: "名前を保存できませんでした。文字数と入力内容を確認してください。" });
+    }
+  });
+
+  it("flags a changed name with a reserved word before sending, in either of the two names, and never the name the page already shows", () => {
+    const initial = { ja: "NIHO 鎌倉", en: "" };
+    // The registered name as it is: kept, however it reads.
+    expect(reservedNameIssue({ ja: "NIHO 鎌倉", en: "" }, initial)).toBeNull();
+    expect(reservedNameIssue({ ja: " NIHO 鎌倉 ", en: "NIHO 鎌倉" }, initial)).toBeNull();
+    // Another word added to it is a new name.
+    expect(reservedNameIssue({ ja: "NIHO 鎌倉 工房", en: "" }, initial)?.message).toContain("名前に「NIHO」");
+    expect(reservedNameIssue({ ja: "鎌倉の台所", en: "NIHO Kitchen" }, initial)?.message).toContain("英語の名前に「NIHO」");
+    // The same rule as the server's: full-width letters, capitals and 事務局.
+    expect(reservedNameIssue({ ja: "ＮＩＨＯ公式", en: "" }, { ja: "鎌倉の台所", en: "" })).not.toBeNull();
+    expect(reservedNameIssue({ ja: "Niho Travel", en: "" }, { ja: "鎌倉の台所", en: "" })).not.toBeNull();
+    expect(reservedNameIssue({ ja: "鎌倉事務局", en: "" }, { ja: "鎌倉の台所", en: "" })).not.toBeNull();
+    // Nihonbashi is a place, and an unchanged or empty English name is nothing to flag.
+    expect(reservedNameIssue({ ja: "Nihonbashi Cafe", en: "" }, { ja: "鎌倉の台所", en: "" })).toBeNull();
+    expect(reservedNameIssue({ ja: "鎌倉の台所", en: "" }, { ja: "鎌倉の台所", en: "" })).toBeNull();
   });
 });

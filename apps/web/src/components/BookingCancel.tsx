@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { percentWords } from "@/lib/booking-words";
 import { cancelBooking, type BookingCancelChoice } from "@/lib/guest-booking-page";
 import { Notice, buttonClass } from "./ui";
 
@@ -13,6 +14,8 @@ const TEXT: Record<BookingCancelChoice, { start: string; confirm: string; busy: 
     busy: "Cancelling…",
     question: "Cancel this booking? You can't undo this.",
   },
+  // The words of the owner's own terms depend on the rate: `labelsFor` fills them in.
+  POLICY_CANCEL: { start: "", confirm: "Yes, cancel my booking", busy: "Cancelling…", question: "Cancel this booking? You can't undo this." },
   REQUEST: {
     start: "Ask to cancel",
     confirm: "Send my request",
@@ -22,6 +25,7 @@ const TEXT: Record<BookingCancelChoice, { start: string; confirm: string; busy: 
 };
 const TEXT_JA: Record<BookingCancelChoice, { start: string; confirm: string; busy: string; question: string }> = {
   FULL_REFUND: { start: "キャンセルして全額返金を受ける", confirm: "はい、キャンセルします", busy: "キャンセル中…", question: "このご予約をキャンセルしますか？取り消すことはできません。" },
+  POLICY_CANCEL: { start: "", confirm: "はい、キャンセルします", busy: "キャンセル中…", question: "このご予約をキャンセルしますか？取り消すことはできません。" },
   REQUEST: { start: "キャンセルを依頼する", confirm: "依頼を送る", busy: "送信中…", question: "NIHO事務局にキャンセルを依頼しますか？事務局が返信するまで、ご予約は有効です。" },
 };
 const FREE_BOOKING_TEXT_JA = { start: "この無料のご予約をキャンセルする", confirm: "はい、キャンセルします", busy: "キャンセル中…", question: "この無料のご予約をキャンセルしますか？空きがあれば、あらためてご予約いただけます。" };
@@ -32,25 +36,34 @@ const FREE_BOOKING_TEXT = {
   question: "Cancel this free booking? You can book again if places are available.",
 };
 
+/** The start button of POLICY_CANCEL: the refund the terms give now, in words ("Cancel and get a 50% refund", or none). */
+function policyStart(basisPoints: number, ja: boolean): string {
+  if (basisPoints <= 0) return ja ? "返金なしでキャンセルする" : "Cancel without a refund";
+  return ja ? `キャンセルして${percentWords(basisPoints)}の返金を受ける` : `Cancel and get a ${percentWords(basisPoints)} refund`;
+}
+
 /**
  * 取消 on the guest's booking page (#285 slice 7): one button, a confirmation step, then the page again (the server
  * draws the cancelled booking or the open request). `shownDeadlineUtc` is the deadline the page showed: when it no
  * longer holds, the server changes nothing and the page offers the current options. The command's UUID stays the same
  * for a retry after a lost answer, so a second press never cancels or refunds twice.
  */
-export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refundWords, freeBooking = false, locale = "en" }: {
+export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refundWords, refundBasisPoints = 10_000, freeBooking = false, locale = "en" }: {
   publicBookingId: string;
   choice: BookingCancelChoice;
   shownDeadlineUtc: string | null;
   /** What the confirmation says about the money ("We'll refund ¥7,500 in full …"); null for a request. */
   refundWords: string | null;
+  /** The rate the terms give now (POLICY_CANCEL only): it names the button. */
+  refundBasisPoints?: number;
   freeBooking?: boolean;
   locale?: "en" | "ja";
 }) {
   const ja = locale === "ja";
   const [step, setStep] = useState<Step>("idle");
   const commandId = useRef<string | null>(null);
-  const text = ja ? (freeBooking ? FREE_BOOKING_TEXT_JA : TEXT_JA[choice]) : (freeBooking ? FREE_BOOKING_TEXT : TEXT[choice]);
+  const base = ja ? (freeBooking ? FREE_BOOKING_TEXT_JA : TEXT_JA[choice]) : (freeBooking ? FREE_BOOKING_TEXT : TEXT[choice]);
+  const text = choice === "POLICY_CANCEL" && !freeBooking ? { ...base, start: policyStart(refundBasisPoints, ja) } : base;
 
   async function submit() {
     if (step === "busy") return;
@@ -81,7 +94,7 @@ export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refun
           title={ja ? "このご予約のキャンセル条件が変わりました" : "This booking's cancellation options have changed"}
           action={<button type="button" onClick={() => window.location.reload()} className={buttonClass("secondary")}>{ja ? "現在の選択肢を表示する" : "Show the current options"}</button>}
         >
-          {ja ? "このページを開いている間に無料キャンセルの受付が終了したため、キャンセルは行われていません。現在できることをご確認ください。" : "Free cancellation ended while this page was open, so nothing was cancelled. Here is what you can do now."}
+          {ja ? "このページを開いている間に取消の受付期限が過ぎたため、キャンセルは行われていません。現在できることをご確認ください。" : "The cancellation deadline passed while this page was open, so nothing was cancelled. Here is what you can do now."}
         </Notice>
       </div>
     );

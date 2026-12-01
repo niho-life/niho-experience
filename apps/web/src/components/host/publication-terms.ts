@@ -186,4 +186,3 @@ export function travelerCancellationText(form: Pick<PublicationTermsForm, "cance
     }
   }
 }
-

@@ -36,14 +36,14 @@ export type HostMailTopic = (typeof HOST_MAIL_TOPICS)[keyof typeof HOST_MAIL_TOP
 export type HostBookingMailTopic = Exclude<HostMailTopic, typeof HOST_MAIL_TOPICS.addressConfirmation | typeof HOST_MAIL_TOPICS.payoutAccountAttention | typeof HOST_MAIL_TOPICS.agentPayoutAccountNeeded>;
 
 export const HOST_NOTIFICATION_ADDRESS_LIMITS = {
-  /** A confirmation link works for this long after the host asked for it, and once. */
-  confirmationMinutes: 60,
+  /** A confirmation link works for this long after the host asked for it (24 hours, #890), and once. */
+  confirmationMinutes: 24 * 60,
   /** Confirmation emails one person may ask for in an hour. */
   requestsPerHour: 5,
   /** A sign-in for an invitation keeps the copied address this long before the grant exists. */
   accessGraceHours: 24,
-  /** Spent and cancelled confirmations are deleted after this long. */
-  confirmationKeepHours: 24,
+  /** Spent and cancelled confirmations are deleted after this long: longer than a link works, so an open request is never purged. */
+  confirmationKeepHours: 48,
   purgedPerRunMax: 1_000,
 } as const;
 

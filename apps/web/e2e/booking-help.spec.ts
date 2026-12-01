@@ -13,8 +13,9 @@ test("the footer leads to English booking help without asking for a guest accoun
 
 test("booking return and service failure have a help route without claiming payment success or failure", async ({ page }) => {
   await page.goto("/booking/return");
+  // The way to a new link is the page that sends one (#885), not the help page that explains it.
   await page.getByRole("main").getByRole("link", { name: "Didn't get the email?" }).click();
-  await expect(page).toHaveURL(/\/help$/);
+  await expect(page).toHaveURL(/\/bookings$/);
   await page.goto("/experiences?mock=error");
   const error = page.getByRole("main").getByRole("alert");
   await expect(error).toContainText("If you already paid");

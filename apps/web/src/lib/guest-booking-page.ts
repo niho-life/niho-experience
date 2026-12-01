@@ -81,7 +81,8 @@ export async function signOutOfBooking(publicBookingId: string, fetchImpl: Fetch
   return response?.status === 204;
 }
 
-export type BookingCancelChoice = "FULL_REFUND" | "REQUEST";
+/** FULL_REFUND: the terms refund everything. POLICY_CANCEL: they refund a part (or nothing) until their deadline, and the store applies that rate. REQUEST: after it, support answers. */
+export type BookingCancelChoice = "FULL_REFUND" | "POLICY_CANCEL" | "REQUEST";
 export type BookingCancelOutcome = "CANCELLED" | "REQUESTED" | "CHANGED" | "NOT_CANCELLABLE";
 export type BookingCancelResult =
   | { kind: "done"; outcome: BookingCancelOutcome }
@@ -95,7 +96,7 @@ export type BookingCancelResult =
 const OUTCOMES: ReadonlySet<string> = new Set(["CANCELLED", "REQUESTED", "CHANGED", "NOT_CANCELLABLE"]);
 
 /**
- * 取消 (#285 slice 7): "Cancel and get a full refund" or "Ask to cancel". `commandId` is the page's UUID for this
+ * 取消 (#285 slice 7): "Cancel and get a full refund", "Cancel for the refund the terms give" (#885) or "Ask to cancel". `commandId` is the page's UUID for this
  * attempt, sent again as it is after a lost answer (the same command never cancels or refunds twice).
  * `shownDeadlineUtc` is the free cancellation deadline the page showed: the server refuses when it no longer holds.
  */

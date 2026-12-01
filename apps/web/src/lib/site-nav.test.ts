@@ -21,7 +21,7 @@ describe("日英のサイトナビ（#672）", () => {
   it("掲載中のカテゴリと公開中の読みものに入口を出す", () => {
     const nav = siteNavigation("ja", { categories: ["walk"] });
     expect(nav.mobile.explore.links.map(({ href }) => href)).toEqual(["/ja/experiences", "/ja/experiences?category=walk"]);
-    expect(nav.mobile.visit.links.map(({ href }) => href)).toEqual(["/ja/about", "/ja/help", "/ja/help#find-booking"]);
+    expect(nav.mobile.visit.links.map(({ href }) => href)).toEqual(["/ja/about", "/ja/help", "/bookings?lang=ja"]);
     expect(nav.footer.slice(0, 2)).toEqual([nav.mobile.explore, nav.mobile.visit]);
     expect(siteNavigation("en", { guides: true }).mobile.visit.links.at(-1)).toEqual({ href: "/guides", label: "Kamakura Journal" });
   });

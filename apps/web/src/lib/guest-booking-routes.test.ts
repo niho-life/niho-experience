@@ -225,7 +225,7 @@ describe("POST /api/public/experiences/[slug]/checkout", () => {
     expect(params).toMatchObject({
       mode: "payment",
       success_url: `${ORIGIN}/booking/return?type=instant`,
-      cancel_url: `${ORIGIN}/experiences/sample-tea?checkout=cancelled`,
+      cancel_url: `${ORIGIN}/experiences/sample-tea/book?checkout=cancelled`,
       customer_email: "guest@example.com",
       payment_intent_data: { application_fee_amount: 1200 },
       metadata: { source: "niho-experience", booking_id: BOOKING_ID },
@@ -368,7 +368,7 @@ describe("POST /api/public/experiences/[slug]/checkout", () => {
     const [params] = state.stripeCreate!.mock.calls[0]!;
     expect(params).toMatchObject({
       success_url: `${ORIGIN}/ja/booking/return?type=instant`,
-      cancel_url: `${ORIGIN}/ja/experiences/sample-tea?checkout=cancelled`,
+      cancel_url: `${ORIGIN}/ja/experiences/sample-tea/book?checkout=cancelled`,
       locale: "ja",
     });
   });
@@ -437,7 +437,7 @@ describe("POST /api/public/experiences/[slug]/checkout", () => {
     const [params, options] = state.stripeCreate!.mock.calls[0]!;
     expect(params).toMatchObject({
       success_url: `${ORIGIN}/booking/return?type=instant&cs={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${ORIGIN}/experiences/sample-tea?checkout=cancelled`,
+      cancel_url: `${ORIGIN}/experiences/sample-tea/book?checkout=cancelled`,
       payment_intent_data: { application_fee_amount: 1200 },
     });
     expect(options).toEqual({ stripeAccount: "acct_SampleA0001", idempotencyKey: `experience-checkout:${BOOKING_ID}` });
@@ -625,6 +625,38 @@ describe("POST /api/public/experiences/[slug]/checkout", () => {
     state.repository!.startGuestBooking!.mockResolvedValueOnce(started({ guestEmail: null }));
     await checkout(post(CHECKOUT), slugParams());
     expect("customer_email" in (state.stripeCreate!.mock.calls[0]![0] as object)).toBe(false);
+  });
+
+  it("lets a guest who left Stripe come back to the same request: one hold, one Session, never a second payment (#884)", async () => {
+    // First request: the hold is made and its Checkout Session opens.
+    state.repository!.startGuestBooking!.mockResolvedValueOnce(started({ checkoutSessionRef: null }));
+    const first = await checkout(post(CHECKOUT), slugParams());
+    expect(first.status).toBe(201);
+    const url = (await first.json()).checkoutUrl;
+    expect(url).toBe("https://checkout.stripe.com/c/pay/cs_test_sample1");
+    expect(state.stripeCreate).toHaveBeenCalledTimes(1);
+    expect(state.repository!.attachCheckoutSession).toHaveBeenCalledTimes(1);
+
+    // The guest closed Stripe and came back to the form (the same tab keeps the key and the request): the very same request.
+    // The store answers with the same booking, which already has its Session: that Session again, nothing created, nothing attached.
+    state.repository!.startGuestBooking!.mockResolvedValueOnce(started({ checkoutSessionRef: "cs_test_sample1" }));
+    const again = await checkout(post(CHECKOUT), slugParams());
+    expect(again.status).toBe(201);
+    expect((await again.json()).checkoutUrl).toBe(url);
+    expect(state.stripeCreate).toHaveBeenCalledTimes(1);
+    expect(state.repository!.attachCheckoutSession).toHaveBeenCalledTimes(1);
+
+    // The store is asked with the same key and the same content both times, so it can only ever find the one booking.
+    const [firstCall, secondCall] = state.repository!.startGuestBooking!.mock.calls.map((call) => call[0] as { clientRequestKey: string });
+    expect(firstCall!.clientRequestKey).toBe(KEY);
+    expect(secondCall).toEqual(firstCall);
+
+    // A request with the same key and other content is refused, never a second hold under that key.
+    state.repository!.startGuestBooking!.mockRejectedValueOnce(new GuestCheckoutError("REQUEST_MISMATCH"));
+    const changed = await checkout(post({ ...CHECKOUT, adultCount: 3, expectedTotalYen: 12000 }), slugParams());
+    expect(changed.status).toBe(409);
+    expect((await changed.json()).error).toMatchObject({ code: "REQUEST_MISMATCH", retryable: false });
+    expect(state.stripeCreate).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the hold and answers CHECKOUT_UNAVAILABLE when the store or Stripe fails, logging no personal data", async () => {

@@ -1,4 +1,5 @@
 import type { GuestCancellationPolicy } from "@niho-experience/experience-store";
+import { percentWords } from "./booking-words";
 
 /*
  * 日本語で申し込んだ予約の言葉（#59）。booking-words.ts の日本語版：確定メール・集合案内・取消／返金のお知らせが、
@@ -34,7 +35,10 @@ export function partyJa(adults: number, children: number): string {
   return [...(adults ? [`大人${adults}名`] : []), ...(children ? [`子ども${children}名`] : [])].join("、");
 }
 
-/** 予約時に固定した取消条件と、無料取消が終わる時刻（確定メール用）。条件が無ければ null。 */
+/**
+ * 予約時に固定した取消条件と、無料取消が終わる時刻。確定メールと予約ページが、同じ事実を同じ言い回しで言う（#885）。
+ * `where: "page"` は、結びの文を「このメールに返信」ではなく、予約ページの「キャンセルを依頼する」に向ける。条件が無ければ null。
+ */
 export function cancellationTermsWordsJa(
   booking: {
     readonly cancellationPolicy: GuestCancellationPolicy | null;
@@ -44,40 +48,28 @@ export function cancellationTermsWordsJa(
     readonly timeZone: string;
   },
   now: Date,
+  where: "email" | "page" = "email",
 ): string | null {
   if (booking.cancellationPolicy === null) return null;
+  const page = where === "page";
   const window = booking.cancellationWindowMinutesBeforeStart;
   const refundBasisPoints = booking.cancellationRefundBasisPoints;
   if (window === null) return "このご予約は返金できません。";
   const deadline = Date.parse(booking.startUtc) - window * 60_000;
-  if (!Number.isFinite(deadline)) return "このご予約の取消・返金の条件を表示できません。このメールに返信してください。NIHO事務局が日本語でご案内します。";
+  if (!Number.isFinite(deadline)) return page ? "このご予約の取消・返金の条件を表示できません。下の「キャンセルを依頼する」から、NIHO事務局にご相談ください。" : "このご予約の取消・返金の条件を表示できません。予約ページからキャンセルを依頼してください。NIHO事務局が日本語でご案内します。";
   const period = window % 1_440 === 0 ? `${window / 1_440}日` : window % 60 === 0 ? `${window / 60}時間` : `${window}分`;
-  const percent = refundBasisPoints % 100 === 0
-    ? `${refundBasisPoints / 100}%`
-    : `${(refundBasisPoints / 100).toFixed(2).replace(/0+$/, "").replace(/\.$/, "")}%`;
+  const percent = percentWords(refundBasisPoints);
   if (deadline <= now.getTime()) {
     const label = refundBasisPoints === 10_000 ? "無料キャンセル" : `${percent}返金のキャンセル`;
-    return `${label}の受付は、開始の${period}前に終了しました。キャンセルをご希望の場合は、このメールに返信してください。NIHO事務局が日本語でご案内します。`;
+    return page
+      ? `${label}の受付は、開始の${period}前に終了しました。それでも、下の「キャンセルを依頼する」からご相談いただけます。`
+      : `${label}の受付は、開始の${period}前に終了しました。キャンセルをご希望の場合は、予約ページから依頼できます。`;
   }
   const moment = `${zonedMomentJa(deadline, booking.timeZone)}（${zoneNameJa(booking.timeZone)}）`;
   if (refundBasisPoints === 10_000) return `${moment}（開始の${period}前）まで無料でキャンセルできます。それ以降は返金できません。`;
-  if (refundBasisPoints === 0) return `${moment}（開始の${period}前）までは返金なしでキャンセルできます。それ以降のキャンセルは、NIHO事務局へご連絡ください。`;
-  return `${moment}（開始の${period}前）までのキャンセルは${percent}を返金します。それ以降のキャンセルは、NIHO事務局へご連絡ください。`;
-}
-
-const HOURS: Readonly<Record<string, number>> = { FREE_UNTIL_24H: 24, FREE_UNTIL_48H: 48 };
-
-/** 予約ページ用：予約時に固定した取消方針と、無料キャンセルが終わる時刻。方針が無ければ null。 */
-export function cancellationWordsJa(
-  booking: { readonly cancellationPolicy: GuestCancellationPolicy | null; readonly startUtc: string; readonly timeZone: string },
-  now: Date,
-): string | null {
-  if (booking.cancellationPolicy === null) return null;
-  if (booking.cancellationPolicy === "NONE") return "このご予約は返金できません。";
-  const hours = HOURS[booking.cancellationPolicy]!;
-  const deadline = Date.parse(booking.startUtc) - hours * 3_600_000;
-  if (!Number.isFinite(deadline) || deadline <= now.getTime()) return `無料キャンセルは開始の${hours}時間前に終了したため、このご予約は返金できません。`;
-  return `${zonedMomentJa(deadline, booking.timeZone)}（${zoneNameJa(booking.timeZone)}、開始の${hours}時間前）まで無料でキャンセルできます。それ以降は返金できません。`;
+  const after = page ? "それ以降は、下のボタンからキャンセルを依頼できます。" : "それ以降は、予約ページからキャンセルを依頼できます。";
+  if (refundBasisPoints === 0) return `${moment}（開始の${period}前）までは返金なしでキャンセルできます。${after}`;
+  return `${moment}（開始の${period}前）までのキャンセルは${percent}を返金します。${after}`;
 }
 
 /** カードの返金が明細に出るまでの目安。 */
