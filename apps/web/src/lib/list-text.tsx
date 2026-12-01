@@ -9,8 +9,8 @@ import { categoryLabel, type SiteLocale } from "./experience-categories";
  */
 const TEXT = {
   en: { heading: "All experiences", note: "Prices in yen, tax included · Times in Japan time" },
-  // Japanese readers are told the yen and Japan time in the cards and the booking steps; the list keeps only the count.
-  ja: { heading: "すべての体験", note: null },
+  // 日本語の一覧にも同じ一行を出す（#886：税込と日本時間を、日英とも一覧で一度だけ言う）。
+  ja: { heading: "すべての体験", note: "価格は日本円・税込 · 時刻は日本時間" },
 } as const;
 
 export function listHeading(locale: SiteLocale, category: ExperienceCategoryId | null): string {
@@ -18,8 +18,7 @@ export function listHeading(locale: SiteLocale, category: ExperienceCategoryId |
 }
 
 /**
- * A small note beside the count. The one intended en/ja difference of the list (#698): English readers are told once that prices
- * are in yen with tax and times are Japan time; the Japanese page says only the count.
+ * A small note beside the count (#886): both languages say once that prices are in yen with tax and times are Japan time.
  */
 export function listNote(locale: SiteLocale): string | null {
   return TEXT[locale].note;

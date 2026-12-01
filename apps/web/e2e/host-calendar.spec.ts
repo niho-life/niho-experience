@@ -192,7 +192,7 @@ test("409 keeps input; successful save followed by GET failure is not resubmitte
   await dialog.getByRole("button", { name: "再読込" }).click();
   await expect(dialog.getByRole("button", { name: /に追加$/ })).toBeEnabled();
   await dialog.getByRole("button", { name: /に追加$/ }).click();
-  await expect(page.getByRole("status")).toContainText("保存済み・表示を更新できません");
+  await expect(page.getByRole("status").filter({ hasText: "保存済み・表示を更新できません" })).toBeVisible();
   expect(posts).toHaveLength(2);
   expect(posts[1]?.commandId).not.toBe(posts[0]?.commandId);
   await expect.poll(() => posts.length).toBe(2);
@@ -813,8 +813,8 @@ test("a Google read that stays late after the screen read again says so, offers 
   const readAgainThreeTimes = async () => {
     for (let round = 1; round <= 3; round += 1) {
       const before = reads;
-      await page.clock.runFor(8_500);
-      await expect.poll(() => reads).toBeGreaterThan(before);
+      // The timer is set after the last read is drawn, which can be after this point: keep the clock moving until the next read goes out.
+      await expect.poll(async () => { if (reads === before) await page.clock.runFor(1_000); return reads; }, { intervals: [50], timeout: 10_000 }).toBeGreaterThan(before);
     }
   };
   await readAgainThreeTimes();

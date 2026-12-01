@@ -12,11 +12,11 @@ import { nihoIdOrNull } from "./providers";
 import { forgetHostPushConnection } from "./push/server";
 import { clearReturningHostCookie, setReturningHostCookie } from "./returning-host";
 import { HOST_AUTH_ERROR_PATH, HOST_HOME_PATH, HOST_START_PATH, hostAccountSettingsPath, hostInvitationPath, hostReturnPathOrNull, invitationIdOrNull, withProvider, withQuery, type LoginErrorReason } from "./routes";
-import { clearLoginCookie, hostNotFound, loginSealer, lookupNihoIdentity, nihoAuthDeps, seeOther, setLoginCookie, setRegistrationCookie, siteOrigin } from "./server";
+import { clearLoginCookie, clearRegisterHint, hostNotFound, loginSealer, lookupNihoIdentity, nihoAuthDeps, seeOther, setLoginCookie, setRegisterHint, setRegistrationCookie, siteOrigin } from "./server";
 import { TRAVELER_HOME_PATH, TRAVELER_SIGN_IN_PATH, type TravelerLoginError } from "@/lib/traveler/paths";
 import { TRAVELER_LOGIN_HINT_COOKIE, TRAVELER_SESSION_COOKIE } from "@/lib/traveler/session";
 import { clearTravelerLoginHint, isTravelerSessionToken, setTravelerLoginHint, setTravelerSessionCookie } from "@/lib/traveler/server";
-import { ACCOUNT_SESSION_COOKIE, decodeLoginState, INVITE_BINDING_COOKIE, LOGIN_COOKIE, LOGIN_MAX_AGE_SECONDS, REGISTRATION_MAX_AGE_SECONDS, TEAM_INVITE_BINDING_COOKIE, type HostLoginState } from "./session";
+import { ACCOUNT_SESSION_COOKIE, decodeLoginState, INVITE_BINDING_COOKIE, LOGIN_COOKIE, LOGIN_MAX_AGE_SECONDS, REGISTER_HINT_COOKIE, REGISTRATION_MAX_AGE_SECONDS, TEAM_INVITE_BINDING_COOKIE, type HostLoginState } from "./session";
 import { clearOperatorInvitationIdentityCookie, decodeOperatorInvitationCookie, OPERATOR_INVITATION_COOKIE, setOperatorInvitationIdentityCookie } from "./operator-invitation-cookie";
 
 /*
@@ -47,8 +47,9 @@ import { clearOperatorInvitationIdentityCookie, decodeOperatorInvitationCookie, 
  *   makes their host account, adds it to the team as COHOST and uses the invitation up in one transaction (the invitation
  *   belongs to the browser that opened it), then opens that account's session at the provider's home.
  * - registration (`intent=register`, `purpose: "register"`, #708, EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED): the same sign-in. A NIHO
- *   account no host account is bound to (with the flag on, from any host sign-in, not only this intent) is not turned away:
- *   what NIHO proved goes into a sealed 30-minute cookie and the host goes on to /host/start. Nothing is created until the form is sent.
+ *   account no host account is bound to is not turned away: what NIHO proved goes into a sealed 30-minute cookie and the host goes
+ *   on to /host/start. Nothing is created until the form is sent. Only this intent does that (#890, ADR 0004 §5): an ordinary
+ *   sign-in with an unbound account gets the 「ホストに登録されていません」 page, where 「ホストとして登録する」 is a choice.
  * - traveler (`purpose: "traveler"`, #597): a traveler logs in or signs up with Google, Apple or LINE (`audience=guest`, a
  *   `method`): NIHO goes straight to that provider and makes the NIHO account on the way. The return opens the traveler's
  *   own account and session (another table and cookie than a host's), never a host account's, and failures go to the
@@ -57,9 +58,14 @@ import { clearOperatorInvitationIdentityCookie, decodeOperatorInvitationCookie, 
 
 const MAX_CODE_LENGTH = 2048;
 
-/** Back to the page that tells why, keeping the invitation the sign-in was for so "try again" returns to it. */
-function failed(reason: LoginErrorReason, login: HostLoginState | null = null): NextResponse {
-  const response = seeOther(withQuery(HOST_AUTH_ERROR_PATH, { reason, invitationId: login?.invitationId ?? null }));
+/**
+ * Back to the page that tells why, keeping the invitation the sign-in was for so "try again" returns to it. A sign-in for
+ * registration (`intent=register`) says so, so the page offers 「登録を続ける」 and not the ordinary sign-in (#890).
+ */
+function failed(reason: LoginErrorReason, login: HostLoginState | null = null, registerHint = false): NextResponse {
+  // `registerHint`: the sign-in cookie is gone (it runs out in 10 minutes) but this browser started a sign-in for registering (REGISTER_HINT_COOKIE).
+  const registering = login?.purpose === "register" || (login === null && registerHint);
+  const response = seeOther(withQuery(HOST_AUTH_ERROR_PATH, { reason, invitationId: login?.invitationId ?? null, intent: registering ? "register" : null }));
   clearLoginCookie(response);
   // The next visit shows the entrance instead of going to NIHO by itself again (#632).
   clearReturningHostCookie(response);
@@ -85,7 +91,11 @@ export function startNihoLogin(request: NextRequest): NextResponse {
   const reauth = request.nextUrl.searchParams.get("reauth") === "1";
   // 「ホストとして登録」 (#708): the sign-in is the same; the intent only says where a NIHO account with no host account goes. Without the flag it means nothing.
   const register = config.hostSelfRegistrationEnabled && request.nextUrl.searchParams.get("intent") === "register";
-  return nihoRoundTrip({ providerId, ...(invitationId ? { invitationId } : {}), ...(returnPath ? { returnPath } : {}), ...(register ? { purpose: "register" as const } : {}) }, reauth, hostTarget(request));
+  const response = nihoRoundTrip({ providerId, ...(invitationId ? { invitationId } : {}), ...(returnPath ? { returnPath } : {}), ...(register ? { purpose: "register" as const } : {}) }, reauth, hostTarget(request));
+  // A sign-in for registering leaves a mark with no content, so that it can be told from an ordinary one if it runs out (#890); any other sign-in takes it away.
+  if (register) setRegisterHint(response);
+  else clearRegisterHint(response);
+  return response;
 }
 
 /** The host's audience, with NIHO's account choice asked for when 「別の方法でやり直す」 sent the host here (#632). */
@@ -234,7 +244,7 @@ function travelerFailed(reason: TravelerLoginError): NextResponse {
 export async function completeNihoLogin(request: NextRequest, options: { host: boolean } = { host: true }): Promise<NextResponse> {
   const params = request.nextUrl.searchParams;
   const login = decodeLoginState(loginSealer(), request.cookies.get(LOGIN_COOKIE)?.value, Date.now());
-  if (!login) return config.travelerAccountsEnabled && request.cookies.has(TRAVELER_LOGIN_HINT_COOKIE) ? travelerFailed("expired") : failed("expired");
+  if (!login) return config.travelerAccountsEnabled && request.cookies.has(TRAVELER_LOGIN_HINT_COOKIE) ? travelerFailed("expired") : failed("expired", null, config.hostSelfRegistrationEnabled && request.cookies.has(REGISTER_HINT_COOKIE));
   if (login.purpose === "traveler") return config.travelerAccountsEnabled ? completeTravelerSignIn(request, login) : hostNotFound();
   if (!options.host) return hostNotFound();
   const link = login.purpose === "link";
@@ -295,7 +305,10 @@ async function completeSignIn(request: NextRequest, login: HostLoginState, code:
   if (opened.kind === "not-linked" && login.invitationId) {
     return startProductOperatorInvitationAcceptance(request, login, registration, now);
   }
-  if (opened.kind === "not-linked") return config.hostSelfRegistrationEnabled ? startRegistration(registration, now) : failed("unregistered", login);
+  // 「ホストとして登録」 is the person's own choice (`intent=register`, #890 H). An ordinary sign-in with a NIHO account no host account is
+  // bound to is told so (and where to go), never taken on to register in silence: a person who used another method than the one
+  // they registered with would make a second host account.
+  if (opened.kind === "not-linked") return config.hostSelfRegistrationEnabled && login.purpose === "register" ? startRegistration(registration, now) : failed("unregistered", login);
   if (opened.kind === "account-suspended") return failed("suspended", login);
   return signedIn(request, login, accounts, opened, now);
 }
@@ -348,13 +361,14 @@ async function startProductOperatorInvitationAcceptance(
 }
 
 /**
- * 「ホストとして登録」 (#708): NIHO verified the person and no host account is bound to them. Nothing is created; the verified identity
+ * 「ホストとして登録」 (#708, #890): NIHO verified the person (who chose to register, `intent=register`) and no host account is bound to them. Nothing is created; the verified identity
  * and sign-in time, plus any profile defaults NIHO shared, go into a sealed 30-minute cookie before the host goes to the registration
  * screen. No session is opened and the returning-host mark is not set: only the registration makes them a host.
  */
 function startRegistration(registration: { nihoUserId: string; authTimeMs: number; displayName: string | null; iconUrl: string | null; notificationEmail: string | null }, now: number): NextResponse {
   const response = seeOther(HOST_START_PATH);
   clearLoginCookie(response);
+  clearRegisterHint(response);
   setRegistrationCookie(response, {
     nihoUserId: registration.nihoUserId,
     // Never later than the return: the store reads it as the time of the sign-in.
@@ -376,6 +390,7 @@ async function signedIn(request: NextRequest, login: HostLoginState, accounts: N
   const returnPath = hostReturnPathOrNull(login.returnPath);
   const response = seeOther(login.invitationId ? hostInvitationPath(login.invitationId) : returnPath ?? withProvider(HOST_HOME_PATH, login.providerId));
   clearLoginCookie(response);
+  clearRegisterHint(response);
   clearOperatorInvitationIdentityCookie(response);
   setSignedInCookies(response, opened, now);
   return response;

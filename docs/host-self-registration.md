@@ -10,8 +10,17 @@ NIHO アカウントを持つ人が、事務局を通さずにホストとして
 
 ```
 /host/auth/login?intent=register ──▶ NIHO（本人確認だけ）──▶ /host/auth/callback
+   （ホストのセッションがあるブラウザでは、「ホストとして登録する」「登録を続ける」は `switch=1` を付け、必ず NIHO を通す。付けないと、ログインの経路が
+     「すでにログイン中なら直行」でそのセッションのまま /host/start へ進み、別のアカウントのつもりのホストが、いまのセッションのアカウントのものになる。#890）
      ├ NIHO アカウントに結び付いた hst_ がある ──▶ ふつうのサインイン → /host/home（今と同じ）
-     └ 無い（flag ON なら、ふつうのログインでも）──▶ 登録 cookie を置いて /host/start（DB には何も作らない）
+     └ 無い ─┬ intent=register の人だけ ──▶ 登録 cookie を置いて /host/start（DB には何も作らない）
+             └ ふつうのログイン ──▶ /host/auth/error?reason=unregistered（ADR 0004 §5。登録へは進まない。#890）
+
+/host/auth/error?reason=unregistered（ふつうのログインで未登録）
+     ├ 「別の方法でやり直す」（主。`switch=1` で NIHO のアカウント選択）
+     ├ 「ホストとして登録する」（本人の選択。`intent=register` でもう一度ログイン。flag ON のとき）
+     └ 「NIHOに問い合わせ」
+   別の方法で入った人が、知らないうちに2つ目のホストを作らないための段階（登録するまで何も作られない）。
 
 /host/start（サーバーで状態を決める）
      ├ 有効な登録 cookie ──▶ フォーム（NIHOが共有した表示名・連絡先メールを初期値に。掲載名は個人のときだけ）
@@ -20,6 +29,10 @@ NIHO アカウントを持つ人が、事務局を通さずにホストとして
 
 POST /host/api/registration ──▶ registerHostSelf（cookie）／registerHostSelfForAccount（セッション）──▶ /host/home?providerId=…
 ```
+
+## ログインの印（`__Secure-niho_host_register`、#890）
+
+`intent=register` のログインを始めたブラウザに、**中身の無い**印（値 `1`、`HttpOnly`・`Secure`・`SameSite=Lax`、`Path=/host/auth`、30 分）を置く。ログインの cookie（10 分）が切れたあとに戻ってきた人のエラー画面（`expired`）が、「登録のログインだった」と分かって「登録を続ける」を出せるようにするため（旅行者の `__Secure-niho_traveler_login` と同じ作り）。ふつうのログインを始めたとき、登録の cookie を置いたとき、サインインできたときに消す。アカウントも身元も持たない。
 
 ## 登録 cookie
 
@@ -37,9 +50,9 @@ NIHO Loginでホスト登録へ進むときだけ `openid profile email` を要�
 
 `POST /host/api/registration`（同一 origin のみ・JSON・4 KiB まで・`private, no-store`）
 
-入力：`{ providerKind: "PERSON"|"BUSINESS", publicDisplayName, publicDisplayNameEn: string|null, notificationEmail, hostTermsVersion, termsAccepted: true }`（この 6 つだけ）。誰が登録するかは、body ではなく cookie から決める。
+入力：`{ providerKind: "PERSON"|"BUSINESS", publicDisplayName, publicDisplayNameEn: string|null, notificationEmail, hostTermsVersion, termsAccepted: true, registrationFor }`（この 7 つだけ）。誰が登録するかは、body ではなく cookie から決める。`registrationFor` は、**画面を描いたときにサーバーが渡した「どの身元で登録するか」の印**（`registrationSubject`。登録 cookie の NIHO アカウントなら `n.`、セッションのホストアカウントなら `a.` ＋ サーバーの秘密鍵による HMAC。ID は取り出せず推測もできない）で、サーバーは、いまの身元から作った印と一致するときだけ登録する（#890）。
 
-成功：`200 { ok: true, redirect }`（互換入口 `/host/home?providerId=…`。公開前なので体験へ転送）。cookie の登録では、既存のサインインと同じやり方でセッション cookie を置き、前のセッションを終える。
+成功：`200 { ok: true, redirect, confirmation }`（互換入口 `/host/home?providerId=…`。公開前なので体験へ転送）。`confirmation` は `"sent"`（連絡先の確認メールを送る。初めて確認するアドレス）か `"none"`（NIHO の確認済みアドレスと同じなど、メールは要らない。#890）。cookie の登録では、既存のサインインと同じやり方でセッション cookie を置き、前のセッションを終える。
 
 失敗：`{ error: { code, field?, limit? } }`
 
@@ -52,13 +65,27 @@ NIHO Loginでホスト登録へ進むときだけ `openid profile email` を要�
 | `OWNER_LIMIT_REACHED` | 409 | 30 件まで（`limit`） |
 | `ACCOUNT_SUSPENDED` | 403 | アカウントの停止 |
 | `ALREADY_REGISTERED` | 409 | すでに結び付いている（cookie を消す。ふつうにログインへ） |
-| `REGISTRATION_EXPIRED` | 401 | cookie が無い・期限切れ・改ざん。かつセッションも無い |
+| `REGISTRATION_EXPIRED` | 401 | cookie が無い・期限切れ・改ざん。かつセッションも無い。**画面を開いたのは NIHO のログイン（印が `n.`）なのに、いまは登録 cookie が無いときも**（30 分を過ぎて cookie が切れ、ブラウザに残っていた別のアカウントのセッションに落ちて、黙ってそのアカウントにホストを足さない）。画面は、何も登録されていないこと・ログインし直すと入力が戻ることを言う |
+| `ACCOUNT_CHANGED` | 409 | 画面を開いたときの身元と、いまの身元が違う（別のタブで別のアカウントになった、印が不正など）。何も登録しない。画面は「画面を読み込み直して、どのアカウントで登録するかを確かめてください」 |
 | `RATE_LIMITED` | 429 | 確認のメールの回数（1 時間 5 通）。`retry-after` つき |
 | `FORBIDDEN` | 403 | 同一 origin でない |
-| `INVALID_INPUT` | 400／409／413／415／422 | 形が違う、規約の版が古い など |
+| `TERMS_CHANGED` | 409 | 画面を開いたあとにホスト規約が新しくなった（`hostTermsVersion` が今の版でない。#890）。画面は専用の文で、読み直して同意し直すことを言う |
+| `INVALID_INPUT` | 400／409／413／415／422 | 形が違う など |
 | `UNAVAILABLE` | 503 | store に届かない |
 
 失敗しても入力は画面に残る。
+
+## 登録画面（`/host/start`、#890）
+
+- どのアカウントで入っているか（NIHO アカウントの名前。無ければ「NIHO アカウント」。メールアドレスは名前の代わりにしない）、「登録するまで、何も作られません。名前や種別は、あとで変えられます」、「登録の手続きは 30 分で切れます。書いた内容は、このタブに残ります」を先に言う。「やめて戻る」と「NIHOに問い合わせ」がある。ホストを足すとき（セッション）は、足す先のアカウントの名前を言う。
+- 入力（種別・掲載名・英語の掲載名・連絡用メール）は、このタブの `sessionStorage` にだけ残す（キー `niho-host-registration-draft`、URL・ログ・計測・ほかのタブには出さない）。持ち主の印は、サーバーが画面に渡した「どの身元で登録するか」の印（表示名は同名・名前なしで重なるので使わない）で、別のアカウントで続けた人には戻さない。書くのは入力を書き換えたときだけで、画面を開いたときに初期値で、残してあった入力を上書きしない（ブラウザが画面を引き継ぐ最初の描き出しの前に、初期値を書かない）。規約への同意は残さず、戻ったらあらためて同意する。登録できたとき・「やめて戻る」で消す。30 分で切れてログインし直したあと、`/host/start` に戻ると入力が元に戻る。
+- 足りないものは、押したときに、欄の下に名指しで言い（「掲載名を入れてください」など）、最初の欄へ移る。ボタンを押せなくして黙らない。
+- 規約が新しくなったとき（`TERMS_CHANGED`）は専用の文と「画面を読み込み直す」。版の文字列（`host-registration-…`）は画面に出さない。
+- 登録できたら、「◯◯へ確認のメールを送りました」と「もう一度送る」（設定 › 通知と同じ依頼）を出してから「体験のページをつくる」へ進む。
+
+## 連絡先の確認メール（#890）
+
+登録がつくる確認の依頼は、メールの `payload` に `purpose: "registration"` を持つ（migration は使わない）。メールは「ホスト登録ありがとうございます：連絡先の確認」。「ホスト登録ありがとうございます。下のボタンで連絡先を確認すると、体験のページを公開できます。」で、設定 › 通知で依頼したものは今までの「通知の宛先の確認」のまま。リンクは **24 時間**、1 回だけ（保存は 48 時間）。送信は 1 人 1 時間 5 通まで、他人のアドレスは確認の前には宛先にならない。確認できたら「体験のページへ」進む。
 
 ## ホスト規約
 

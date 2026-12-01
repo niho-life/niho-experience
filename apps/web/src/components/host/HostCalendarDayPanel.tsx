@@ -47,6 +47,7 @@ function seatsText(item: Occurrence, hasCounts: boolean) {
 export interface HostOccurrenceDetailProps {
   item: Occurrence;
   data: HostCalendarData;
+  editResetKey?: number;
   providerId: string;
   productEditBase: string;
   canOpenBookings: boolean;
@@ -136,7 +137,7 @@ export function HostOccurrenceDetail({
 
   return <div ref={body} className="space-y-6">
     {pane !== "occurrence" ? <div className="space-y-4">
-      <button type="button" onClick={() => setPane("occurrence")} disabled={blocked} aria-label="詳細へ戻る" className={hostActionClass("link", { extra: "disabled:opacity-50" })}>‹ 詳細へ戻る</button>
+      <button type="button" onClick={() => { setEdit(null); setPane("occurrence"); }} disabled={blocked} aria-label="詳細へ戻る" className={hostActionClass("link", { extra: "disabled:opacity-50" })}>‹ 詳細へ戻る</button>
       <h3 className="text-heading">{PANE_TITLES[pane]}</h3>
     </div> : null}
     {pane === "occurrence" ? <>
@@ -242,7 +243,7 @@ export function HostCalendarDayPanel({ day, ready, failed, items, selected, warn
           <HostSegmented label={`${dateLabel(day)}の開催`} current={selected?.id ?? ""} onSelect={(id) => { const entry = items.find((candidate) => candidate.id === id); if (entry) onPick(entry); }}
             items={items.map((entry) => ({ key: entry.id, label: `${timeLabel(entry.startUtc)}${items.some((other) => other.experienceId !== entry.experienceId) ? ` ${entry.experienceTitle}` : ""}${warnedIds.has(entry.id) ? " 要確認" : ""}` }))} />
         </div> : null}
-        {selected ? <HostOccurrenceDetail key={selected.id} item={selected} data={data} {...detail} /> : null}
+        {selected ? <HostOccurrenceDetail key={`${selected.id}:${detail.editResetKey ?? 0}`} item={selected} data={data} {...detail} /> : null}
       </>}
     {google ? <button type="button" aria-haspopup="dialog" disabled={google.disabled} onClick={(event) => google.onOpen(event.currentTarget)}
       className="text-meta sticky bottom-0 z-10 flex min-h-11 w-full items-center gap-2 border-t border-line bg-canvas text-left text-muted hover:text-ink disabled:opacity-55">

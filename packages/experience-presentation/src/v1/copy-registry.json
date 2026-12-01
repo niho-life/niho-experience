@@ -216,7 +216,7 @@
       "placeholders": []
     },
     "home.pickDateBody": {
-      "default": "See the next dates on every card. Times are Japan time.",
+      "default": "Open an experience to choose a date. Times are Japan time.",
       "placeholders": []
     },
     "home.payTitle": {
@@ -232,7 +232,7 @@
       "placeholders": []
     },
     "home.meetBody": {
-      "default": "The meeting point and your booking arrive by email.",
+      "default": "Your meeting point appears on your booking page once it's confirmed. We email it again 24 hours before the start.",
       "placeholders": []
     },
     "catalogue.metaTitle": {
@@ -855,7 +855,7 @@
       "placeholders": []
     },
     "help.changeBody": {
-      "default": "Your confirmation link shows cancellation options for your booking. To request a change or contact your hosts, reply to that email.",
+      "default": "Open your booking page from the confirmation email. It shows how to cancel and who to contact about your booking.",
       "placeholders": []
     },
     "help.niho": {

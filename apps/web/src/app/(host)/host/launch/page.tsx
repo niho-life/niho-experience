@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { hostIntroPath } from "@/lib/host/intro-path";
 import { HostLaunchScreen } from "@/components/host/HostLaunchScreen";
 import { HOST_HOME_PATH } from "@/lib/host/routes";
 import { config } from "@/lib/config";
@@ -39,6 +40,7 @@ export default async function HostLaunchPage({ searchParams }: { searchParams: P
       pwaStart={pwaStart}
       emailLogin={config.hostAccountsEnabled}
       nihoLogin={config.hostNihoLoginEnabled}
+      introPath={hostIntroPath()}
     />
   );
 }

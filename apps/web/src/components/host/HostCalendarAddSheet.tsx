@@ -111,6 +111,7 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
   const [discarding, setDiscarding] = useState(false);
   const stayRef = useRef<HTMLButtonElement>(null);
   const touchSlot = () => { setTouched(true); setMoved(false); };
+  const changeDay = (nextDay: string) => { setDay(nextDay); setEndDate((current) => current && current < nextDay ? "" : current); };
   const [recurrence, setRecurrence] = useState<RepeatChoice>("ONCE");
   const [weekdays, setWeekdays] = useState<CalendarWeekday[]>([]);
   const [settings, setSettings] = useState(first.settings);
@@ -127,7 +128,7 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
   // What is wrong with the day and time chosen, said before the host presses 追加 (the server refuses only a start that has begun). A repeat is judged
   // by its own occurrence dates (a weekend rule added on a Tuesday starts on Saturday), not by the day it is added from.
   const durationMinutes = Number(settings.durationMinutes);
-  const datesToCheck = occurrenceDates(day, recurrence, weekdays);
+  const datesToCheck = occurrenceDates(day, recurrence, weekdays).filter((date) => !endDate || date <= endDate);
   const inTheWay = Number.isFinite(durationMinutes) && settings.localStartTime ? occurrenceInTheWayOnDates(datesToCheck, settings.localStartTime, durationMinutes, data.occurrences, experienceId) : null;
   const slot = settings.localStartTime ? ruleSlotStatus(datesToCheck, settings.localStartTime, cutoffMinutes, nowMs()) : "ok";
   const problem = slot === "past" ? "この日時は過ぎています。いまより後の日時にしてください。"
@@ -143,9 +144,8 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canEdit || blocked) return;
-    if (problem || ruleSlotStatus(occurrenceDates(day, recurrence, weekdays), settings.localStartTime, cutoffMinutes, nowMs()) !== "ok") { setLocalError(problem ?? "この日時は受付が終わっています。あとの日時にしてください。"); return; }
-    const values = new FormData(event.currentTarget);
-    const endsOn = repeats ? String(values.get("endsOn") ?? "") : day;
+    if (problem || ruleSlotStatus(datesToCheck, settings.localStartTime, cutoffMinutes, nowMs()) !== "ok") { setLocalError(problem ?? "この日時は受付が終わっています。あとの日時にしてください。"); return; }
+    const endsOn = repeats ? endDate : day;
     const possibleDays = recurrence === "SELECTED_WEEKDAYS" ? weekdays : recurrence === "WEEKENDS" ? ["SATURDAY", "SUNDAY"] : [];
     if (recurrence === "SELECTED_WEEKDAYS" && possibleDays.length === 0) { setLocalError("曜日を選んでください。"); return; }
     const nextDates = Array.from({ length: 7 }, (_, index) => addDays(day, index));
@@ -184,7 +184,7 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
                 setExperienceId(product.id);
                 if (touched) setSettings({ ...next.settings, localStartTime: settings.localStartTime });
                 else {
-                  setDay(next.day);
+                  changeDay(next.day);
                   setMonth(monthStart(next.day));
                   setSettings(next.settings);
                   setMoved(next.moved);
@@ -218,7 +218,7 @@ export function HostCalendarAddSheet({ data, today, startDate, startTime, initia
         </div>
         {picker === "date" ? <div className="rounded-xl border border-line p-1">
           <HostCalendarMonth month={month} onMonth={setMonth} today={today} selectedDate={day} highlightedWeek={weekDays(day)} minDate={today}
-            onSelect={(date) => { setDay(date); touchSlot(); setMonth(monthStart(date)); setPicker(null); dateButton.current?.focus(); }} />
+            onSelect={(date) => { changeDay(date); touchSlot(); setMonth(monthStart(date)); setPicker(null); dateButton.current?.focus(); }} />
         </div> : null}
         {picker === "time" ? <div role="group" aria-label="開始時刻を選ぶ" className="grid max-h-44 grid-cols-4 gap-1 overflow-y-auto rounded-xl border border-line p-1">
           {TIME_CHOICES.map((time) => <button key={time} type="button" aria-pressed={time === settings.localStartTime}

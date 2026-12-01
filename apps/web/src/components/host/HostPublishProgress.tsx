@@ -19,9 +19,18 @@ const HEADING = "home-publish-progress";
 type ApiProduct = {
   id?: unknown; status?: unknown; publicationBlockers?: unknown; pageBlockers?: unknown; bookingBlockers?: unknown; bookingOpen?: unknown;
   draft?: { publicTitle?: unknown };
+  salesPlan?: unknown;
 };
 const STATUSES: readonly string[] = ["DRAFT", "PUBLISHED", "STOPPED", "RESTART_REQUIRED", "SUSPENDED"];
 const strings = (value: unknown): string[] | undefined => Array.isArray(value) && value.every((item) => typeof item === "string") ? value : undefined;
+
+/** 売り方：`null` はまだ選んでいない。形が分からないときは、何も言わない（確かめられない）。 */
+function salesPlanFrom(value: unknown): Pick<ProgressProduct, "salesPlan"> {
+  if (value === null) return { salesPlan: null };
+  if (typeof value !== "object" || value === undefined) return {};
+  const current = (value as { current?: { plan?: unknown } }).current;
+  return { salesPlan: typeof current?.plan === "string" ? { plan: current.plan } : {} };
+}
 
 /** The list API's products, as the checklist reads them; one that does not look right is left out. */
 export function progressProductsFrom(body: unknown): ProgressProduct[] {
@@ -36,6 +45,7 @@ export function progressProductsFrom(body: unknown): ProgressProduct[] {
       id: item.id, title: typeof item.draft?.publicTitle === "string" ? item.draft.publicTitle : "", status: item.status as PublicationStatus, publicationBlockers,
       ...(pageBlockers ? { pageBlockers } : {}), ...(bookingBlockers ? { bookingBlockers } : {}),
       ...(typeof item.bookingOpen === "boolean" ? { bookingOpen: item.bookingOpen } : {}),
+      ...salesPlanFrom(item.salesPlan),
     }];
   });
 }
@@ -54,17 +64,31 @@ function Row({ row, quiet }: { row: ChecklistRow; quiet: boolean }) {
   );
 }
 
+function StageHead({ number, stage }: { number: 1 | 2; stage: ChecklistStage }) {
+  return (
+    <>
+      <span aria-hidden="true" className={["text-caption", (`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full   ${stage.done ? "bg-moss text-white" : "bg-sand text-ink"}`)].filter(Boolean).join(" ")}>{stage.done ? "✓" : number}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-sans text-heading">{stage.title}{stage.done ? <span className="sr-only">（済み）</span> : null}</span>
+        {stage.done ? null : <span className="text-meta block text-muted">{stage.lead}</span>}
+      </span>
+    </>
+  );
+}
+
+/** 今いる段だけを開く（#891）。もう一方は見出しと一言だけで、押すと開く。中身（行）がまだ無い段は、見出しだけ。 */
 function Stage({ number, stage, quiet }: { number: 1 | 2; stage: ChecklistStage; quiet: boolean }) {
+  const head = "flex items-start gap-2.5 px-4 pb-1.5 md:px-5";
   return (
     <div className="border-t border-line pt-3 first:border-t-0 first:pt-0">
-      <div className="flex items-start gap-2.5 px-4 pb-1.5 md:px-5">
-        <span aria-hidden="true" className={["text-caption", (`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full   ${stage.done ? "bg-moss text-white" : "bg-sand text-ink"}`)].filter(Boolean).join(" ")}>{stage.done ? "✓" : number}</span>
-        <div className="min-w-0">
-          <h3 className="font-sans text-heading   ">{stage.title}{stage.done ? <span className="sr-only">（済み）</span> : null}</h3>
-          {stage.done ? null : <p className="text-meta  text-muted">{stage.lead}</p>}
-        </div>
-      </div>
-      <ul>{stage.rows.map((row) => <Row key={row.key} row={row} quiet={quiet} />)}</ul>
+      {stage.rows.length === 0
+        ? <div className={head}><StageHead number={number} stage={stage} /></div>
+        : (
+          <details open={stage.open}>
+            <summary className={`${head} min-h-11 cursor-pointer list-none [&::-webkit-details-marker]:hidden`}><StageHead number={number} stage={stage} /></summary>
+            <ul>{stage.rows.map((row) => <Row key={row.key} row={row} quiet={quiet} />)}</ul>
+          </details>
+        )}
     </div>
   );
 }
