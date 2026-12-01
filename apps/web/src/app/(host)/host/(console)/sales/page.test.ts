@@ -28,13 +28,14 @@ vi.mock("@/host/site-sales-server", () => ({ loadSiteSales: (...args: unknown[])
 vi.mock("@/host/site-sales-payouts-server", () => ({ loadSitePayouts: (...args: unknown[]) => state.loadSitePayouts!(...args) }));
 
 import HostSalesPage from "./page";
-import { SalesLoading, SalesPayoutCard, SalesPayoutLines, SalesPayoutNoticeView, SalesPayoutsMessage, SalesSummaryPanel } from "@/components/host/HostSales";
+import { SalesChart, SalesLoading, SalesPayoutBreakdown, SalesPayoutLines, SalesPayoutNoticeView, SalesPayoutsMessage, SalesSummaryPanel } from "@/components/host/HostSales";
 import { HostSalesLedger } from "@/components/host/HostSalesLedger";
+import { HostSalesWorkspace, SalesPayoutCard } from "@/components/host/HostSalesWorkspace";
 import { SITE_PAYOUTS_FAILED_TEXT, SITE_PAYOUTS_LOADING_TEXT } from "@/host/site-sales-payouts";
 
 const month = { year: 2026, month: 11 };
 const monthlySales = salesOverview([], { first: month, last: month, current: month }, month);
-const stripe = { next: null, balanceYen: 42_500, hasBalance: true, paidYen: 500, notes: [], rows: [] };
+const stripe = { next: { amount: "¥10,000", date: "2026-12-08" }, balanceYen: 42_500, hasBalance: true, paidYen: 500, notes: [], rows: [] };
 
 beforeEach(() => {
   state.role = "OWNER";
@@ -46,10 +47,11 @@ beforeEach(() => {
 async function elements(node: ReactNode): Promise<ReactElement<Record<string, unknown>>[]> {
   if (Array.isArray(node)) return (await Promise.all(node.map(elements))).flat();
   if (!isValidElement<Record<string, unknown>>(node)) return [];
-  if (typeof node.type === "function" && ["HostSalesMonth", "HostSalesNotice", "SalesTop", "HostSalesPayoutCard", "HostSalesPayoutLines"].includes(node.type.name)) {
+  if (typeof node.type === "function" && ["HostSalesMonth", "HostSalesNotice", "SalesTop", "SalesChartBlock", "HostSalesPayoutCard", "HostSalesPayoutDetail", "HostSalesPayoutLines"].includes(node.type.name)) {
     return [node, ...await elements(await (node.type as (props: unknown) => ReactNode | Promise<ReactNode>)(node.props))];
   }
-  const children = node.props.children ?? (node.type === HostSalesLedger ? node.props.payouts : null);
+  // The 内訳 the card opens is a slot of the workspace, not a child.
+  const children = node.type === HostSalesWorkspace ? [node.props.children, node.props.payoutDetail] : node.props.children ?? (node.type === HostSalesLedger ? node.props.payouts : null);
   return [node, ...await elements(children as ReactNode)];
 }
 
@@ -71,13 +73,23 @@ describe("売上", () => {
     expect(find(SalesPayoutNoticeView)).toBeDefined();
     expect(find(SalesSummaryPanel)?.props.page).toBe(monthlySales);
     expect(find(HostSalesLedger)?.props.rows).toBe(monthlySales.rows);
-    expect(find(SalesPayoutCard)?.props.panel).toBe(stripe);
+    expect(find(SalesChart)?.props.page).toBe(monthlySales);
+    expect(find(SalesPayoutCard)?.props.next).toBe(stripe.next);
+    expect(find(SalesPayoutBreakdown)?.props).toEqual({ panel: stripe, received: monthlySales.amounts.received });
     expect(find(SalesPayoutLines)?.props.panel).toBe(stripe);
   });
 
   it("emphasizes the shared-account explanation when the received amount is zero and the account has a balance", () => {
-    expect(renderToStaticMarkup(createElement(SalesPayoutCard, { received: 0, panel: stripe }))).toContain("rounded-xl bg-sand px-3 py-2.5  text-ink");
-    expect(renderToStaticMarkup(createElement(SalesPayoutCard, { received: 500, panel: stripe }))).not.toContain("rounded-xl bg-sand px-3 py-2.5  text-ink");
+    expect(renderToStaticMarkup(createElement(SalesPayoutBreakdown, { received: 0, panel: stripe }))).toContain("rounded-xl bg-sand px-4 py-3 text-ink");
+    expect(renderToStaticMarkup(createElement(SalesPayoutBreakdown, { received: 500, panel: stripe }))).not.toContain("rounded-xl bg-sand px-4 py-3 text-ink");
+    expect(renderToStaticMarkup(createElement(SalesPayoutBreakdown, { received: 500, panel: stripe }))).toContain("NIHO で販売した体験の分も、この口座に入ります。");
+  });
+
+  it("shows — for the next payout when nothing is on its way, and leaves out the Stripe balance when it is unknown", () => {
+    const html = renderToStaticMarkup(createElement(SalesPayoutBreakdown, { received: 500, panel: { ...stripe, next: null, balanceYen: null } }));
+    expect(html).toContain("次の入金");
+    expect(html).toContain("—");
+    expect(html).not.toContain("このあと入金");
   });
 
   it("keeps the reservations when Stripe fails and keeps the account when the reservations fail", async () => {
@@ -92,7 +104,8 @@ describe("売上", () => {
     const failedSales = await page();
     expect(failedSales.find(SalesSummaryPanel)).toBeUndefined();
     expect(failedSales.find(HostSalesLedger)?.props.salesFailed).toBe(true);
-    expect(failedSales.find(SalesPayoutCard)?.props.panel).toBe(stripe);
+    expect(failedSales.find(SalesChart)).toBeUndefined();
+    expect(failedSales.find(SalesPayoutCard)?.props.next).toBe(stripe.next);
   });
 
   it("keeps 準備中 while the ledger is closed to the account", async () => {

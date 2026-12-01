@@ -5,6 +5,7 @@ import type { JSONContent } from "@tiptap/core";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { hostActionClass } from "@/components/host/host-ui";
 import { HostIcon } from "@/components/host/HostIcon";
 import { WriteApiError, writeApi, type GuideResponse } from "@/lib/write/api";
 import { WriteAutosaveQueue, type AutosaveState } from "@/lib/write/autosave";
@@ -19,7 +20,6 @@ import {
   type WriteVisibility,
 } from "@/lib/write/client-types";
 import { WriteCoverField } from "./WriteCoverField";
-import { WriteNewGuideDialog, type WriteNewGuideDialogHandle } from "./WriteNewGuideDialog";
 import { WriteRichTextEditor } from "./WriteRichTextEditor";
 import { WriteWorkspace, type WriteChromeProps } from "./WriteWorkspace";
 
@@ -86,7 +86,6 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
   const [publishOpen, setPublishOpen] = useState(false);
   const publishButton = useRef<HTMLButtonElement>(null);
   const publishDialog = useRef<HTMLDialogElement>(null);
-  const newGuideDialog = useRef<WriteNewGuideDialogHandle>(null);
   const [visibility, setVisibility] = useState<WriteVisibility>(initialGuide.currentPublication?.visibility ?? "PUBLIC");
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState("");
@@ -102,7 +101,6 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
   const coverDetailsRef = useRef<HTMLDetailsElement>(null);
   const basicDetailsRef = useRef<HTMLDetailsElement>(null);
   const authorDetailsRef = useRef<HTMLDetailsElement>(null);
-  const [sidebarClosed, setSidebarClosed] = useState(false);
   const [mobileTab, setMobileTab] = useState<"body" | "settings" | "checks">("body");
 
   const [queue] = useState(() => new WriteAutosaveQueue(draft, initialGuide.revision, async (latest, expectedRevision) => {
@@ -265,10 +263,6 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
   const confirmNavigation = (event: React.MouseEvent) => {
     if (hasPendingInput() && !window.confirm("未保存の入力があります。この画面から移動しますか？")) event.preventDefault();
   };
-  const openNewGuide = (event: React.MouseEvent<HTMLButtonElement>) => {
-    if (hasPendingInput() && !window.confirm("未保存の入力があります。新しい記事の作成画面を開きますか？")) return;
-    newGuideDialog.current?.open(event.currentTarget);
-  };
   const setAuthor = (field: "name" | "role" | "bio", value: string) => {
     const next = { ...authorFields, [field]: value };
     setAuthorFields(next);
@@ -293,12 +287,12 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
   const completedRequirements = requirements.filter((requirement) => requirement.ok).length;
   const listPath = experience ? `/write?experience=${encodeURIComponent(experience)}` : "/write";
   const writerBlocked = guide.subject.kind === "WRITER" && chrome.writerStatus !== "authorized";
-  return <WriteWorkspace chrome={chrome} current={guide} collapsed={sidebarClosed} onNavigate={confirmNavigation} onNewArticle={openNewGuide} writePath={listPath}>
+  return <WriteWorkspace chrome={chrome} current={guide} onNavigate={confirmNavigation} writePath={listPath}>
     <main id="main" className="write-editor-page">
       <header className="write-editor-header">
-        <div className="write-editor-title"><button type="button" className="write-sidebar-toggle" onClick={() => setSidebarClosed((value) => !value)} aria-label={sidebarClosed ? "サイドバーを開く" : "サイドバーを閉じる"}><HostIcon name="menu" className="size-5" /></button><Link href={listPath} onClick={confirmNavigation}>記事</Link><span aria-hidden="true">›</span><b>{draft.title || "無題の記事"}</b></div>
+        <div className="write-editor-title"><Link href={listPath} onClick={confirmNavigation} className="write-editor-back"><HostIcon name="chevronLeft" outline className="size-[18px]" /><span>記事</span></Link><b lang={japanese ? "ja" : "en"}>{draft.title || "無題の記事"}</b></div>
         <div className="write-status-group"><span className="write-publication-status">{writeStatusLabel(guide)}</span><span className={`write-save-status write-save-${autosave.phase}`} role="status" aria-live="polite">{saveLabel(autosave)}</span></div>
-        <div className="write-header-actions"><button type="button" className="write-secondary" disabled={actionBusy || mediaBusy} onClick={() => void preview()}>プレビュー</button><button ref={publishButton} type="button" className="write-primary" disabled={actionBusy || mediaBusy || writerBlocked || guide.status === "OPS_STOPPED"} onClick={() => setPublishOpen(true)}>{guide.status === "PUBLISHED" ? (publishedChanged ? "変更を公開" : "公開設定") : guide.status === "STOPPED" ? "再公開" : "公開する"}</button>{guide.status === "PUBLISHED" ? <details className="write-more-menu"><summary aria-label="記事のその他の操作">…</summary><div><button type="button" disabled={actionBusy || writerBlocked} onClick={() => void stop()}>公開を停止</button></div></details> : null}</div>
+        <div className="write-header-actions"><button type="button" className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`} disabled={actionBusy || mediaBusy} onClick={() => void preview()}>プレビュー</button><button ref={publishButton} type="button" className={`${hostActionClass("primary")} disabled:opacity-55`} disabled={actionBusy || mediaBusy || writerBlocked || guide.status === "OPS_STOPPED"} onClick={() => setPublishOpen(true)}>{guide.status === "PUBLISHED" ? (publishedChanged ? "変更を公開" : "公開設定") : guide.status === "STOPPED" ? "再公開" : "公開する"}</button>{guide.status === "PUBLISHED" ? <details className="write-more-menu"><summary aria-label="記事のその他の操作">…</summary><div><button type="button" disabled={actionBusy || writerBlocked} onClick={() => void stop()}>公開を停止</button></div></details> : null}</div>
       </header>
 
       {guide.status === "PUBLISHED" ? <aside className="write-public-bar"><span>{guide.currentPublication?.visibility === "UNLISTED" ? "限定公開URL" : "公開URL"}</span><a href={publicPath} target="_blank" rel="noreferrer">{publicPath}</a>{publishedChanged ? <b>未公開の変更があります。</b> : <span>公開内容は最新です。</span>}</aside> : null}
@@ -342,13 +336,12 @@ export function WriteEditor({ guide: initialGuide, categories, products, assets,
         </aside>
       </div>
 
-      <WriteNewGuideDialog ref={newGuideDialog} providers={chrome.providers} writerStatus={chrome.writerStatus} experience={experience} returnPath={listPath} showTrigger={false} />
       <dialog ref={publishDialog} className="write-modal write-publish-sheet" aria-labelledby="write-publish-title" onCancel={(event) => { if (actionBusy) event.preventDefault(); else setPublishOpen(false); }} onClose={() => { setPublishOpen(false); publishButton.current?.focus(); }}>
         <h2 id="write-publish-title">記事を公開</h2>
         {missingRequirements.length ? <><p>公開前に次の項目を整えてください。</p><ul>{missingRequirements.map((requirement, index) => <li key={requirement.id}><span>{requirement.label}</span><button autoFocus={index === 0} type="button" onClick={() => fixRequirement(requirement.id)}>直す</button></li>)}</ul></> : <p>保存を完了してから、この記事を公開します。</p>}
         <fieldset><legend>公開範囲</legend><label className="write-check"><input autoFocus={!missingRequirements.length} type="radio" name="visibility" checked={visibility === "PUBLIC"} onChange={() => setVisibility("PUBLIC")} />公開（一覧・検索に表示）</label><label className="write-check"><input type="radio" name="visibility" checked={visibility === "UNLISTED"} onChange={() => setVisibility("UNLISTED")} />限定公開（URLを知る人だけ）</label></fieldset>
         {actionError ? <p className="write-error" role="alert">{actionError}</p> : null}
-        <div className="write-modal-actions"><button type="button" disabled={actionBusy} onClick={() => setPublishOpen(false)}>閉じる</button><button type="button" className="write-primary" disabled={Boolean(missingRequirements.length) || actionBusy || mediaBusy} onClick={() => void publish()}>{actionBusy ? "処理中…" : guide.status === "PUBLISHED" ? "変更を公開" : "公開する"}</button></div>
+        <div className="write-modal-actions"><button type="button" disabled={actionBusy} onClick={() => setPublishOpen(false)}>閉じる</button><button type="button" className={`${hostActionClass("primary")} disabled:opacity-55`} disabled={Boolean(missingRequirements.length) || actionBusy || mediaBusy} onClick={() => void publish()}>{actionBusy ? "処理中…" : guide.status === "PUBLISHED" ? "変更を公開" : "公開する"}</button></div>
       </dialog>
     </main>
   </WriteWorkspace>;

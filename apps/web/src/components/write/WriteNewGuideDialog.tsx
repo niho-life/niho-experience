@@ -2,6 +2,8 @@
 
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef } from "react";
 import { useRouter } from "next/navigation";
+import { hostActionClass } from "@/components/host/host-ui";
+import { HostIcon } from "@/components/host/HostIcon";
 import type { WriteProviderChoice, WriteWriterStatus } from "@/lib/write/client-types";
 import { NewGuideForm } from "./NewGuideForm";
 
@@ -16,8 +18,10 @@ export const WriteNewGuideDialog = forwardRef<WriteNewGuideDialogHandle, {
   readonly returnPath?: string;
   readonly editPath?: string;
   readonly showTrigger?: boolean;
+  /** 並びの調整など、ボタンの外側の指定だけ。見た目（主操作）は共通部品のまま。 */
+  readonly triggerClassName?: string;
   readonly writerStatus?: WriteWriterStatus;
-}>(function WriteNewGuideDialog({ providers, experience, autoOpen = false, returnPath = "/write", editPath = "/write", showTrigger = true, writerStatus = "disabled" }, ref) {
+}>(function WriteNewGuideDialog({ providers, experience, autoOpen = false, returnPath = "/write", editPath = "/write", showTrigger = true, triggerClassName, writerStatus = "disabled" }, ref) {
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -31,7 +35,7 @@ export const WriteNewGuideDialog = forwardRef<WriteNewGuideDialogHandle, {
   useEffect(() => { if (autoOpen && !dialog.current?.open) open(); }, [autoOpen, open]);
   return (
     <>
-      {showTrigger ? <button ref={trigger} type="button" className="write-primary" onClick={(event) => open(event.currentTarget)}>＋ 新しい記事</button> : null}
+      {showTrigger ? <button ref={trigger} type="button" className={hostActionClass("primary", triggerClassName ? { extra: triggerClassName } : {})} onClick={(event) => open(event.currentTarget)}><HostIcon name="plus" outline className="size-4" />新しい記事</button> : null}
       <dialog
         ref={dialog}
         className="write-new-dialog"

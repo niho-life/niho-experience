@@ -6,6 +6,7 @@ import { config } from "@/lib/config";
 import { markdownToWriteDocument, UnsupportedWriteContentError } from "@/lib/write/document";
 import { loadWritePageAccess } from "@/lib/write/page-access";
 import { privateGuideArticle, validArticleId, writeApiError } from "@/lib/write/server";
+import { writeChrome } from "../chrome";
 import { articleAuthorityRepository, hostAccountIdentities } from "@/lib/experience/store-server";
 import { checkNihoArticleAuthority } from "@/lib/article-authority/server";
 
@@ -74,17 +75,13 @@ export default async function WriteArticlePage({ params }: { readonly params: Pr
   let initialDocument = null;
   try { initialDocument = markdownToWriteDocument(loaded.article.content.markdown); }
   catch (error) { if (!(error instanceof UnsupportedWriteContentError)) throw error; }
-  let articles: ReturnType<typeof privateGuideArticle>[] = [];
-  let articlesAvailable = true;
-  try { articles = (await access.context.repository.listArticles(access.context.actorId)).map(privateGuideArticle); }
-  catch { articlesAvailable = false; /* Sidebar list is secondary: never drop an authorized editor. */ }
   return <WriteEditor
     guide={privateGuideArticle(loaded.article)}
     categories={loaded.categories}
     assets={loaded.assets}
     products={loaded.products.filter((product) => product.status === "PUBLISHED").map((product) => ({ id: product.id, providerId: product.providerId, slug: product.slug, title: product.publicTitle }))}
     initialDocument={initialDocument}
-    chrome={{ account: access.context.account, providers: access.context.ownerProviders, writerStatus: access.context.writerStatus, nihoAppUrl: config.nihoWebOrigin, articles, articlesAvailable }}
+    chrome={writeChrome(access.context)}
     categoriesAvailable={loaded.categoriesAvailable}
     assetsAvailable={loaded.assetsAvailable}
     productsAvailable={loaded.productsAvailable}

@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
+import { HostEmptyState } from "@/components/host/HostEmptyState";
+import { HostNotice } from "@/components/host/HostNotice";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { HostReviews } from "@/components/host/HostReviews";
 import { HostSubHeader } from "@/components/host/HostSubHeader";
-import { HOST_SURFACE } from "@/components/host/host-ui";
+import { hostActionClass } from "@/components/host/host-ui";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext, loadHostReviews } from "@/host/data";
 import { GUEST_REVIEW_LOAD_FAILED_TEXT, GUEST_REVIEW_OWNER_ONLY_TEXT, loadGuestReviews } from "@/host/guest-reviews-server";
-import { HOST_MENU_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_MENU_PATH, HOST_REVIEWS_PATH, withProvider } from "@/lib/host/routes";
 
 export const metadata: Metadata = { title: "レビュー" };
 
@@ -17,18 +19,18 @@ const UNAVAILABLE = {
   body: "予約者のレビューは、NIHO との接続ができしだいここで読み、返信できるようになります。",
 };
 
-/** http mode until NIHO's API has the reviews (#87; niho-app#19314): nothing that pretends to work; also the live reviews' read failure. */
-function ReviewsUnavailable({ homeHref, title = UNAVAILABLE.title, body = UNAVAILABLE.body, pageNotice }: { homeHref: string; title?: string; body?: string; pageNotice?: string }) {
+/**
+ * http mode until NIHO's API has the reviews (#87; niho-app#19314): nothing that pretends to work; also the live reviews' read failure.
+ * A read that failed is not hidden: it says so and offers 読み直す (#843); 準備中 and オーナーだけ have nothing to press.
+ */
+function ReviewsUnavailable({ homeHref, title = UNAVAILABLE.title, body = UNAVAILABLE.body, pageNotice, retryHref }: { homeHref: string; title?: string; body?: string; pageNotice?: string; retryHref?: string }) {
   return (
     <>
       <HostSubHeader backHref={homeHref} backLabel="メニュー" title="" />
-      <HostPageBody>
+      <HostPageBody width="page">
         <PageHead title="レビュー" />
-        {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
-        <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
-          <p className="text-body ">{title}</p>
-          <p className="mt-1 text-muted">{body}</p>
-        </section>
+        {pageNotice ? <div className="mb-8"><HostNotice tone="stop">{pageNotice}</HostNotice></div> : null}
+        <HostEmptyState title={title} text={body} action={retryHref ? <a href={retryHref} className={hostActionClass("primary")}>読み直す</a> : undefined} />
       </HostPageBody>
     </>
   );
@@ -63,7 +65,7 @@ export default async function HostReviewsPage({ searchParams }: { searchParams: 
       />
     );
   }
-  if (live.status === "error") return <ReviewsUnavailable homeHref={homeHref} title="レビューを読み込めませんでした" body={GUEST_REVIEW_LOAD_FAILED_TEXT} pageNotice={pageNotice} />;
+  if (live.status === "error") return <ReviewsUnavailable homeHref={homeHref} title="レビューを読み込めませんでした" body={GUEST_REVIEW_LOAD_FAILED_TEXT} pageNotice={pageNotice} retryHref={withProvider(HOST_REVIEWS_PATH, linkProviderId)} />;
   if (live.status === "owner-only") return <ReviewsUnavailable homeHref={homeHref} title={GUEST_REVIEW_OWNER_ONLY_TEXT} body="オーナーのアカウントでログインすると、レビューを読んで返信できます。" pageNotice={pageNotice} />;
   const { list, experiences, now } = loadHostReviews(provider);
   if (list.status === "unavailable") return <ReviewsUnavailable homeHref={homeHref} pageNotice={pageNotice} />;
