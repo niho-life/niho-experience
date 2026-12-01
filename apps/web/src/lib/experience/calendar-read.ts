@@ -88,7 +88,8 @@ export async function readHostCalendar(pool: Pool, store: ExperienceStore, actor
   // The same row and the same rule as a booking's inventory (google-readiness.ts); the view's width does not change the answer.
   const state = google ? googleBusyScreenState(google, untilUtc, nowUtc) : null;
   const syncStatus = state?.status ?? "STALE";
-  const connection = google && scope === "MEMBER" ? await readGoogleConnection(pool, actor.providerId, syncStatus === "FAILED") : null;
+  // An extra word about the connection must never take the calendar down: if it cannot be read, the screen simply says nothing more.
+  const connection = google && scope === "MEMBER" ? await readGoogleConnection(pool, actor.providerId, syncStatus === "FAILED").catch(() => null) : null;
   const busyResult = scope === "MEMBER" && google ? await pool.query<{ start_at: Date; end_at: Date }>(
     `SELECT b.start_at, b.end_at FROM google_busy_intervals b
       WHERE b.provider_id=$1 AND b.opaque_calendar_id=$3 AND b.end_at>$4 AND b.start_at<$5
