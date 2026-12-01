@@ -12,7 +12,7 @@ import { embedParentOrigin, leaveFrameTo, postEmbedTop, useEmbedFrame } from "@/
 import { BookingCalendar } from "@/components/BookingCalendar";
 import { expectedSiteBookingTotalYen } from "@/lib/experience/site-booking-rules";
 import { answersForCheckout } from "@/lib/experience/site-booking-answers";
-import { attemptFor, bookingHeldUntil, bookingStillHeld, clearBookingDraft, readBookingDraft, tabStorage, writeBookingDraft, type BookingDraft } from "@/lib/experience/booking-draft";
+import { attemptFor, bookingHeldUntil, bookingKeptUntil, bookingStillHeld, clearBookingDraft, readBookingDraft, tabStorage, writeBookingDraft, type BookingDraft } from "@/lib/experience/booking-draft";
 import { checkoutProblem, type CheckoutFailure } from "@/lib/experience/booking-failure";
 import {
   BOOKING_INPUT_LIMITS, BOOKING_PHONE_LIMITS, bookingFieldElementId, charactersLeftNote, fieldMessageForCheckoutError, fieldOfCheckoutError, normalizeBookingPhone, partyRuleNote, questionLimit, validateBookingInput,
@@ -73,9 +73,13 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
   const saleTerms = termsOverride ?? item.saleTerms;
   const consentVersion = saleTerms?.consentVersion ?? defaultConsentVersion;
   const ja = locale === "ja";
-  const sellerInformationUrl = siteSellerInformationHref(item, locale);
-  const sellerInformationName = siteSellerDisplayName(item, locale);
-  const providerDisplayName = siteProviderDisplayName(item, locale);
+  // Who sells it follows the terms in view: after they are read again, the seller, the contact and the disclosure are the new ones too (#884).
+  const viewItem = useMemo(() => termsOverride
+    ? { ...item, saleTerms: termsOverride, sellerDisclosure: item.sellerDisclosure && item.sellerDisclosure.sellerDisplayName === termsOverride.sellerDisplayName ? item.sellerDisclosure : null }
+    : item, [item, termsOverride]);
+  const sellerInformationUrl = siteSellerInformationHref(viewItem, locale);
+  const sellerInformationName = siteSellerDisplayName(viewItem, locale);
+  const providerDisplayName = siteProviderDisplayName(viewItem, locale);
   const offers = saleTerms?.offers ?? NO_OFFERS;
   const firstOffer = offers[0];
   const [api] = useState<ExperienceApiClient>(() => getSiteBookingApi(siteOrigin, locale));
@@ -118,6 +122,14 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
   /** This tab's saved booking from before this page loaded: the way back to payment. */
   const [resume, setResume] = useState<BookingDraft | null>(null);
   const [resumeNow, setResumeNow] = useState(0);
+  /** What the server said when the saved request was sent again to find out: nothing yet, asking, or "not paid" with the Session's address. */
+  const [resumeCheck, setResumeCheck] = useState<"unchecked" | "checking" | { readonly unpaid: string }>("unchecked");
+  /** The guest arrived with a new date from the detail page: the new choice comes first, and the way back to the earlier booking is a button. */
+  const [resumeDeferred, setResumeDeferred] = useState(false);
+  /** The saved booking ran out while this page was open: what it held was cleared. */
+  const [recordExpired, setRecordExpired] = useState(false);
+  /** When the record this page wrote or read stops being kept (ms): the page clears it then, even if the screen stays open. */
+  const [draftUntil, setDraftUntil] = useState<number | null>(null);
   const [cancelledNote, setCancelledNote] = useState(false);
   /** When the seats the guest chose to leave are let go: HOLD_LIMIT tells them. */
   const [releasedHoldUntil, setReleasedHoldUntil] = useState<number | null>(null);
@@ -193,16 +205,41 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
   }, [api, publication.slug, sold, availabilityRead, initialSelection, offers]);
 
   // After arriving (#884): this tab's saved booking, if there is one, is the way back to payment. Read once, in the browser only.
+  // The widget keeps none (its storage is the frame's, apart from the page Stripe returns to), and a record of the other language is left alone.
   useEffect(() => {
-    const saved = readBookingDraft(tabStorage(), publication.slug);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only in the browser: it is read once after hydration
-    if (saved) { attempt.current = { signature: JSON.stringify(saved.request), key: saved.key, sentAt: saved.savedAt }; setResume(saved); setResumeNow(nowMs()); }
+    const saved = embed ? null : readBookingDraft(tabStorage(), publication.slug);
+    if (saved && saved.locale === locale) {
+      attempt.current = { signature: JSON.stringify(saved.request), key: saved.key, sentAt: saved.savedAt };
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage exists only in the browser: it is read once after hydration
+      setResume(saved);
+      setResumeNow(nowMs());
+      setDraftUntil(bookingKeptUntil(saved));
+      if (initialSelection) setResumeDeferred(true);
+    }
     if (checkoutCancelled) {
       setCancelledNote(true);
       // The note is for this arrival only: a reload or a link to this page does not repeat it.
       try { const url = new URL(window.location.href); url.searchParams.delete("checkout"); window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`); } catch { /* the address stays as it is */ }
     }
-  }, [publication.slug, checkoutCancelled]);
+  }, [publication.slug, checkoutCancelled, embed, locale, initialSelection]);
+
+  const resumeRef = useRef<BookingDraft | null>(null);
+  useEffect(() => { resumeRef.current = resume; });
+
+  // The record is cleared when its time is up, also on a screen that stays open (a shared device must not keep the last guest's name and email).
+  useEffect(() => {
+    if (draftUntil === null) return;
+    const wait = draftUntil - nowMs();
+    const expire = () => {
+      clearBookingDraft(tabStorage(), publication.slug);
+      if (resumeRef.current) setRecordExpired(true);
+      setResume(null);
+      setDraftUntil(null);
+    };
+    if (wait <= 0) { expire(); return; }
+    const timer = setTimeout(expire, wait + 50);
+    return () => clearTimeout(timer);
+  }, [draftUntil, publication.slug]);
 
   // The held seats run out while the guest is looking at this page: the panel says so at that moment.
   useEffect(() => {
@@ -272,21 +309,35 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     setEmail(saved.form.email);
     setPhone(saved.form.phone ?? "");
     setNote(saved.form.note);
-    setAnswers(Object.fromEntries(Object.entries(saved.form.answers).map(([id, value]) => [id, typeof value === "string" ? value : [...value]])));
+    setAnswers(answersOf(saved));
     setAdults(saved.summary.adults);
     setChildren(saved.summary.children);
     setOfferId(saved.summary.offerId);
     setDate("");
   }
 
+  /** The record of this booking: kept in this tab (never in the widget), and cleared by the page when its time is up. */
+  function remember(saved: BookingDraft) {
+    if (embed) return;
+    if (writeBookingDraft(tabStorage(), saved)) setDraftUntil(bookingKeptUntil(saved));
+  }
+
+  function forget() {
+    clearBookingDraft(tabStorage(), publication.slug);
+    setDraftUntil(null);
+  }
+
+  const answersOf = (saved: BookingDraft): QuestionAnswers => Object.fromEntries(Object.entries(saved.form.answers).map(([id, value]) => [id, typeof value === "string" ? value : [...value]]));
+
   function startOver() {
     if (!resume) return;
     const heldUntil = bookingHeldUntil(resume);
     setReleasedHoldUntil(resume.stage === "pay" && heldUntil > nowMs() ? heldUntil : null);
-    clearBookingDraft(tabStorage(), publication.slug);
+    forget();
     attempt.current = null;
     restoreForm(resume);
     setResume(null);
+    setResumeCheck("unchecked");
     setProblem("");
     setProblemAction(null);
     // What the calendar shows may be from before the seats were held: read it again.
@@ -334,28 +385,44 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     attempt.current = { ...next, sentAt };
     // Kept before it goes out: a reload or a lost connection now finds the key again instead of making a second hold.
     const saved: BookingDraft = {
-      v: 1, slug: publication.slug, stage: "pending", key: next.key, request: body, savedAt: sentAt,
+      v: 1, slug: publication.slug, stage: "pending", key: next.key, request: body, savedAt: sentAt, locale,
       form: { name, email, ...(phone ? { phone } : {}), note, answers },
       summary: { date, startAt: selectedOccurrence.startAt, endAt: selectedOccurrence.endAt, offerId: offer.id, adults, children, totalYen: total },
     };
-    writeBookingDraft(tabStorage(), saved);
+    remember(saved);
     await sendCheckout(body, next.key, saved, false);
   }
 
-  /** Back to payment: the request this tab kept, byte for byte, with its key: the same booking and the same Session. */
+  /**
+   * Back to payment. The server has said the booking is not paid (the Session is open): the guest goes to it. A request that never finished
+   * (`pending`) is sent again, byte for byte, with its key: the same booking.
+   */
   async function payAgain() {
     if (!resume || submitting) return;
     setProblem("");
     setProblemAction(null);
+    if (resume.stage === "pay" && typeof resumeCheck === "object") { window.location.assign(resumeCheck.unpaid); return; }
     await sendCheckout(resume.request as CheckoutBody, resume.key, resume, true);
   }
 
-  async function sendCheckout(body: CheckoutBody, key: string, saved: BookingDraft, resuming: boolean) {
+  /**
+   * Is the saved booking unpaid? The same request again: an open Session answers with its address (not paid yet), a paid booking with this
+   * site's return page (it ends here), and a booking whose seats are gone with a refusal. Nothing is created or charged by asking.
+   */
+  async function verifyResume() {
+    if (!resume || submitting) return;
+    setProblem("");
+    setProblemAction(null);
+    setResumeCheck("checking");
+    await sendCheckout(resume.request as CheckoutBody, resume.key, resume, true, (url) => setResumeCheck({ unpaid: url }));
+  }
+
+  async function sendCheckout(body: CheckoutBody, key: string, saved: BookingDraft, resuming: boolean, onUnpaid?: (checkoutUrl: string) => void) {
     if (!api) return;
     setSubmitting(true);
     try {
       const result = await api.startCheckout(publication.slug, { ...body, clientRequestKey: key } as ExperienceCheckoutRequest & EmbedChannelFields);
-      if (result.ok) { goToCheckout(result.checkoutUrl, saved); return; }
+      if (result.ok) { goToCheckout(result.checkoutUrl, saved, onUnpaid); return; }
       if (result.kind === "rejected") {
         const { error } = result;
         failed({ kind: "rejected", code: error.code, retryAfterSeconds: result.retryAfterSeconds, seatsLeft: error.seatsLeft, currentTotalYen: error.currentTotalYen, occurrenceReason: error.occurrenceReason }, error, saved, resuming);
@@ -369,13 +436,17 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     }
   }
 
-  /** Where checkout answered decides what is kept: Stripe's page keeps the booking for the way back, this site's own page ends it. */
-  function goToCheckout(checkoutUrl: string, saved: BookingDraft) {
+  /**
+   * Where checkout answered decides what is kept: Stripe's page keeps the booking for the way back (counted from this answer, the one that
+   * held the seats), this site's own page ends it. `onUnpaid` is for asking only: it takes Stripe's address and goes nowhere.
+   */
+  function goToCheckout(checkoutUrl: string, saved: BookingDraft, onUnpaid?: (checkoutUrl: string) => void) {
     let target: URL;
     try { target = new URL(checkoutUrl, siteOrigin); } catch { failed({ kind: "unexpected_response" }, null, saved, false); return; }
     const paying = target.origin !== siteOrigin;
-    if (paying) writeBookingDraft(tabStorage(), { ...saved, stage: "pay" });
-    else clearBookingDraft(tabStorage(), publication.slug);
+    if (paying && onUnpaid) { onUnpaid(checkoutUrl); return; }
+    if (paying) remember({ ...saved, stage: "pay", heldAt: saved.heldAt ?? nowMs() });
+    else forget();
     if (embed) { showEmbedOutcome(target); return; }
     window.location.assign(checkoutUrl);
   }
@@ -386,8 +457,12 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     const words = checkoutProblem(failure, { locale, mode, now: nowMs(), resuming, ownHoldUntil: resuming && held > nowMs() ? held : releasedHoldUntil });
     const questions = offer?.bookingQuestions ?? [];
     const field = error ? fieldOfCheckoutError(error, questions.map((question) => question.id)) : null;
-    if (words.forgetSaved) { clearBookingDraft(tabStorage(), publication.slug); if (words.next !== "keep") attempt.current = null; }
-    if (resuming && words.forgetSaved) { restoreForm(saved); setResume(null); }
+    if (words.forgetSaved) { forget(); if (words.next !== "keep") attempt.current = null; }
+    // The same request cannot be sent again (its seats are gone, or the server will not take that key): the next press is a new request.
+    if (words.next === "reread-dates" || words.next === "start-over") attempt.current = null;
+    if (resuming) setResumeCheck("unchecked");
+    const restored = resuming && words.forgetSaved;
+    if (restored) { restoreForm(saved); setResume(null); }
     if (words.next === "field" && field) {
       const question = field.startsWith("question:") ? questions.find((candidate) => `question:${candidate.id}` === field) : undefined;
       setFieldProblems({ [field]: fieldMessageForCheckoutError(field, locale, question ? questionLimit(question.inputType) : undefined) });
@@ -401,14 +476,15 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       reloadDates();
       if (embed) setStep(1);
     } else if (words.next === "reread-terms") {
-      void rereadTerms();
+      // After the form was filled again from the record, the terms are read against what was restored, not the (empty) screen it replaced.
+      void rereadTerms(restored ? { answers: answersOf(saved), offerId: saved.summary.offerId } : undefined);
     } else if (words.next === "start-over") {
       attempt.current = null;
     }
   }
 
   /** The price, the questions or the terms changed: read them again here, say what changed, keep what was typed (the agreement is given again). */
-  async function rereadTerms() {
+  async function rereadTerms(current: { answers: QuestionAnswers; offerId: string } = { answers, offerId }) {
     const before = saleTerms;
     const fresh = await readSaleTerms(siteOrigin, publication.slug);
     if (!fresh || !before) {
@@ -416,13 +492,13 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       setProblemAction("terms");
       return;
     }
-    const changes = diffSaleTerms(before, fresh, offerId, locale, defaultConsentVersion);
+    const changes = diffSaleTerms(before, fresh, current.offerId, locale, defaultConsentVersion);
     setTermsOverride(fresh);
     setProblemAction(null);
     setAgreed(false);
-    const nextOffer = fresh.offers.find((candidate) => candidate.id === offerId);
+    const nextOffer = fresh.offers.find((candidate) => candidate.id === current.offerId);
     if (nextOffer) {
-      const carried = carryAnswers(answers, nextOffer.bookingQuestions);
+      const carried = carryAnswers(current.answers, nextOffer.bookingQuestions);
       setAnswers(carried.answers);
       setTermsChanges({ changes, answersReset: carried.reset.flatMap((id) => nextOffer.bookingQuestions.filter((question) => question.id === id).map((question) => question.prompt)) });
     } else {
@@ -461,6 +537,16 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     setFieldProblems({});
     setStep(2);
   }
+
+  // Back from Stripe's cancel: ask the server at once whether this booking is unpaid (the same request again). Only then are "back to payment"
+  // and "choose another date" both offered. A page opened any other way asks when the guest presses the button.
+  const autoChecked = useRef(false);
+  useEffect(() => {
+    if (!resume || resume.stage !== "pay" || !checkoutCancelled || autoChecked.current || resumeDeferred) return;
+    autoChecked.current = true;
+    void verifyResume();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for the record read on arrival
+  }, [resume, checkoutCancelled, resumeDeferred]);
 
   if (!bookingsEnabled || !saleTerms || !firstOffer) {
     const unavailable = <p role="status" className={UNAVAILABLE}>{ja ? "現在、この体験はオンライン予約できません。" : "Online booking is temporarily unavailable for this experience."}</p>;
@@ -615,7 +701,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     <p>{problem}</p>
     {problemAction === "terms" ? <p><button type="button" onClick={() => void rereadTerms()} className="min-h-11 underline underline-offset-4 text-action-sm">{ja ? "もう一度読み込む" : "Try again"}</button></p> : null}
   </div> : null;
-  const cancelledNotice = cancelledNote && !resume ? <p role="status" className="rounded-xl bg-sand p-3 text-meta">{ja ? "お支払いはキャンセルされました。お支払いは発生していません。日にちと人数を選び直して、もう一度お進みください。" : "Payment was cancelled. You haven’t been charged. Choose your date and guests again to continue."}</p> : null;
+  const cancelledNotice = cancelledNote && !resume ? <p role="status" className="rounded-xl bg-sand p-3 text-meta">{ja ? "お支払いはキャンセルされました。お支払いは発生していません。前の席は、最長35分で自動的に空きます。日にちと人数を選び直して、もう一度お進みください。" : "Payment was cancelled. You haven’t been charged. Earlier seats are released automatically within 35 minutes. Choose your date and guests again to continue."}</p> : null;
   const submitButton = <button type="submit" disabled={!api || submitting} className={embed ? PRIMARY_BUTTON : buttonClass("primary", "min-h-[54px] w-full")}>{submitLabel}</button>;
   // What the privacy notice says is done with the details (/privacy): the host gets the name, answers and note, not the email; a phone shows only on the day.
   const dataNote = ja
@@ -628,7 +714,17 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
           : (ja ? "お支払いは、Stripeの安全な画面で行います。" : "Secure payment by Stripe.")} {dataNote}</p>;
 
   // Back from Stripe without paying, or a request that did not finish: the way back to payment, not an empty form (#884).
-  const resumePanel = resume ? <ResumePanel draft={resume} now={resumeNow} locale={locale} submitting={submitting} onPay={() => void payAgain()} onStartOver={startOver}>{problemAlert}</ResumePanel> : null;
+  const resumePanel = resume && !resumeDeferred
+    ? <ResumePanel draft={resume} now={resumeNow} locale={locale} submitting={submitting} status={resumeCheck === "unchecked" ? "unchecked" : resumeCheck === "checking" ? "checking" : "unpaid"} cancelMark={checkoutCancelled}
+      onPay={() => void payAgain()} onVerify={() => void verifyResume()} onStartOver={startOver}>{problemAlert}</ResumePanel>
+    : null;
+  // A new date came from the detail page: it comes first, and the earlier booking is one button away (#884).
+  const resumeNotice = resume && resumeDeferred
+    ? <p role="status" className="grid gap-1 rounded-xl bg-sand p-3 text-meta">{ja ? "前の手続きが途中です。" : "You have an earlier booking that isn’t finished."}
+      <button type="button" onClick={() => setResumeDeferred(false)} className="min-h-11 justify-self-start underline underline-offset-4 text-action-sm">{ja ? "前の手続きに戻る" : "Go back to it"}</button></p>
+    : recordExpired
+      ? <p role="status" className="rounded-xl bg-sand p-3 text-meta">{ja ? "前の手続きの席の確保時間が過ぎたため、入力した内容を消しました。" : "The time we hold seats has passed, so what you had entered was cleared."}</p>
+      : null;
 
   if (!embed) {
     const tripChosen = Boolean(selectedOccurrence?.bookable);
@@ -702,6 +798,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
       {heading}
       {resumePanel ?? <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_25rem] lg:gap-16">
         <div className="grid min-w-0 content-start gap-12">
+          {resumeNotice}
           {cancelledNotice}
           {tripSection}
           {aboutSection}
@@ -774,44 +871,78 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
 }
 
 /**
- * 払わずに戻ったとき（#884、モック 4）。入力は、同じタブに残してある。「お支払いは発生していません」と、席をいつまで確保しているかを先に言い、
- * 日時・人数・連絡先を並べて、「支払いに戻る」（同じ内容・同じ key で送り直す = 同じ予約・同じ決済のページ）と「別の日時にする」を出す。
- * 「変更」はどれも、入力を残したまま日にちを選び直す（別の日時にする）。
+ * 払わずに戻ったとき（#884、モック 4）。入力は、同じタブに残してある。
+ * 「お支払いは発生していません」と言い切るのは、次のときだけ: 途中で止まった手続き（決済のページを受け取っていないので払えない）、
+ * サーバーが「まだ払われていない」と答えたとき（`status: "unpaid"`）、Stripe の取りやめから戻った直後（`cancelMark`）。
+ * それ以外（再読み込み・別のタブで払ったかもしれない）は「途中です。続きを確かめてください」とし、サーバーに確かめてから「支払いに戻る」と
+ * 「別の日時にする」を出す。確かめる = 同じ内容・同じ key で送り直す（同じ予約の答えが返るだけで、新しい席も請求も作らない）。
+ * 日時・人数・あなたの「変更」は、押したあとに「席を取り直します」と確かめる（お名前やメールを変えると、同じ key では送れないため）。
+ * 確かめるまで、残した記録と key は消さない。
  */
-export function ResumePanel({ draft, now, locale, submitting, onPay, onStartOver, children }: { draft: BookingDraft; now: number; locale: "en" | "ja"; submitting: boolean; onPay: () => void; onStartOver: () => void; children?: React.ReactNode }) {
+export function ResumePanel({ draft, now, locale, submitting, status = "unchecked", cancelMark = false, onPay, onVerify, onStartOver, children }: {
+  draft: BookingDraft; now: number; locale: "en" | "ja"; submitting: boolean;
+  /** `unchecked`: the server has not been asked; `checking`: it is being asked; `unpaid`: it said the booking is not paid. */
+  status?: "unchecked" | "checking" | "unpaid";
+  /** The guest has just come back from Stripe's cancel link. */
+  cancelMark?: boolean;
+  onPay: () => void; onVerify?: () => void; onStartOver: () => void; children?: React.ReactNode;
+}) {
   const ja = locale === "ja";
+  const [confirming, setConfirming] = useState<"trip" | "you" | null>(null);
   const pending = draft.stage === "pending";
-  const held = !pending && bookingStillHeld(draft, now);
+  const unpaid = status === "unpaid";
+  const held = bookingStillHeld(draft, now);
+  const until = japanClockLabel(bookingHeldUntil(draft), locale);
   const { summary } = draft;
   const places = summary.adults + summary.children;
-  const lead = pending ? (ja ? "手続きが途中で止まりました。" : "Your booking stopped part-way.") : held ? (ja ? "お支払いは発生していません。" : "You haven’t been charged.") : (ja ? "席の確保が終わりました。" : "Your held seats have been released.");
-  const text = pending
-    ? (ja ? "お支払いは発生していません。同じ内容でもう一度送っても、席が二重に取られることはありません。" : "You haven’t been charged. Sending the same details again won’t hold seats twice.")
-    : held
-      ? (ja ? `${places}人分の席を、${japanClockLabel(bookingHeldUntil(draft), "ja")}まで確保しています。` : `Your ${places} ${places === 1 ? "place is" : "places are"} saved until ${japanClockLabel(bookingHeldUntil(draft), "en")}.`)
-      : (ja ? "お支払いは発生していません。もう一度、日にちを選んでください。" : "You haven’t been charged. Please choose a date again.");
+  // May the page say the guest has not been charged?
+  const claim = pending || unpaid || (cancelMark && held);
+  const [lead, text] = pending
+    ? [ja ? "手続きが途中で止まりました。" : "Your booking stopped part-way.", ja ? "お支払いは発生していません。同じ内容でもう一度送っても、席が二重に取られることはありません。" : "You haven’t been charged. Sending the same details again won’t hold seats twice."]
+    : claim
+      ? [ja ? "お支払いは発生していません。" : "You haven’t been charged.", held
+        ? (ja ? `${places}人分の席を、${until}まで確保しています。` : `Your ${places} ${places === 1 ? "place is" : "places are"} saved until ${until}.`)
+        : (ja ? "席の確保が終わる時刻が近づいています。" : "The time we hold your seats is almost up.")]
+      : status === "checking"
+        ? [ja ? "前の手続きを確かめています…" : "Checking your earlier booking…", ""]
+        : held
+          ? [ja ? "前の手続きが途中です。" : "Your earlier booking isn’t finished.", ja ? "続きを確かめてください。" : "Please check where it stands."]
+          : [ja ? "席の確保が終わる時刻になりました。" : "The time we hold seats has passed.", ja ? "続きを確かめてください。" : "Please check where your booking stands."];
   const payLabel = submitting ? (ja ? "決済を開いています…" : "Opening secure checkout…") : pending ? (ja ? "もう一度送る" : "Send again") : (ja ? "支払いに戻る" : "Back to payment");
-  const canChange = held || pending;
-  const change = (label: string) => canChange ? <button type="button" aria-label={label} onClick={onStartOver} disabled={submitting} className="min-h-11 shrink-0 self-center underline underline-offset-4 disabled:opacity-45 text-action">{ja ? "変更" : "Change"}</button> : null;
-  const row = (label: string, value: React.ReactNode, changeLabel: string) => <div className="flex items-start justify-between gap-4 py-4"><div className="min-w-0 [overflow-wrap:anywhere]"><dt className="text-label">{label}</dt><dd className="text-body text-muted">{value}</dd></div>{change(changeLabel)}</div>;
+  const verifying = status === "checking" || (submitting && !unpaid);
+  const canChange = pending || unpaid;
+  const change = (label: string, kind: "trip" | "you") => canChange ? <button type="button" aria-label={label} onClick={() => setConfirming(kind)} disabled={submitting} className="min-h-11 shrink-0 self-center underline underline-offset-4 disabled:opacity-45 text-action">{ja ? "変更" : "Change"}</button> : null;
+  const row = (label: string, value: React.ReactNode, changeLabel: string, kind: "trip" | "you") => <div className="flex items-start justify-between gap-4 py-4"><div className="min-w-0 [overflow-wrap:anywhere]"><dt className="text-label">{label}</dt><dd className="text-body text-muted">{value}</dd></div>{change(changeLabel, kind)}</div>;
+  // Changing the date, the party, the name or the email asks for new seats: the earlier ones stay until their time (and the earlier request is let go).
+  const confirm = confirming ? <div role="group" aria-label={ja ? "変更の確認" : "Confirm the change"} className="grid gap-3 rounded-2xl bg-sand p-5">
+    <p className="text-body">{confirming === "trip"
+      ? (ja ? "日時や人数を変えるには、席を取り直します。" : "To change the date or guests, we hold new seats.")
+      : (ja ? "お名前やメールアドレスを変えるときも、席を取り直します。" : "Changing your name or email also means holding new seats.")}
+      {" "}{held && !pending ? (ja ? `いまの席は ${until} まで残ります。お支払いはまだ発生していません。` : `Your current seats stay until ${until}. You haven’t been charged.`) : (ja ? "お支払いはまだ発生していません。" : "You haven’t been charged.")}</p>
+    <div className="flex flex-wrap gap-x-6 gap-y-2">
+      <button type="button" onClick={onStartOver} className={buttonClass("secondary", "min-h-11")}>{ja ? "席を取り直して変える" : "Hold new seats and change"}</button>
+      <button type="button" onClick={() => setConfirming(null)} className="min-h-11 underline underline-offset-4 text-action">{ja ? "やめる" : "Keep as it is"}</button>
+    </div>
+  </div> : null;
   return <div className="mt-8 grid max-w-xl gap-8">
-    <p role="status" className={`rounded-2xl p-6 text-body ${held ? "bg-leaf-pale" : "bg-sand"}`}><b className="block text-label">{lead}</b>{text}</p>
+    <p role="status" className={`rounded-2xl p-6 text-body ${claim && held ? "bg-leaf-pale" : "bg-sand"}`}><b className="block text-label">{lead}</b>{text}</p>
     <section className="grid gap-3">
       <h2 className="text-section">{ja ? "日時と人数" : "Your booking"}</h2>
       <dl className="divide-y divide-line border-y border-line">
-        {row(ja ? "日時" : "When", bookingWhenLabel({ date: summary.date, startAt: summary.startAt, endAt: summary.endAt }, locale), ja ? "日時を変更" : "Change date and time")}
-        {row(ja ? "人数" : "Who", guestCountLabel(summary.adults, summary.children, locale), ja ? "人数を変更" : "Change guests")}
-        {row(ja ? "あなた" : "You", <>{draft.form.name}<br />{draft.form.email}</>, ja ? "入力を変更" : "Change your details")}
+        {row(ja ? "日時" : "When", bookingWhenLabel({ date: summary.date, startAt: summary.startAt, endAt: summary.endAt }, locale), ja ? "日時を変更" : "Change date and time", "trip")}
+        {row(ja ? "人数" : "Who", guestCountLabel(summary.adults, summary.children, locale), ja ? "人数を変更" : "Change guests", "trip")}
+        {row(ja ? "あなた" : "You", <>{draft.form.name}<br />{draft.form.email}</>, ja ? "入力を変更" : "Change your details", "you")}
       </dl>
       <p className="flex justify-between gap-4 text-body"><span className="text-label">{ja ? "合計" : "Total"}</span><b className="tabular-nums">{bookingMoney(summary.totalYen, locale)}</b></p>
     </section>
+    {confirm}
     {children}
     {canChange
       ? <div className="grid gap-3">
         <button type="button" onClick={onPay} disabled={submitting} className={buttonClass("primary", "min-h-[54px] w-full")}>{payLabel}</button>
-        <button type="button" onClick={onStartOver} disabled={submitting} className="min-h-11 justify-self-center underline underline-offset-4 disabled:opacity-45 text-action">{ja ? "別の日時にする" : "Choose another date"}</button>
+        <button type="button" onClick={() => setConfirming("trip")} disabled={submitting} className="min-h-11 justify-self-center underline underline-offset-4 disabled:opacity-45 text-action">{ja ? "別の日時にする" : "Choose another date"}</button>
       </div>
-      : <button type="button" onClick={onStartOver} className={buttonClass("primary", "min-h-[54px] w-full")}>{ja ? "日にちを選び直す" : "Choose a date"}</button>}
+      : <button type="button" onClick={onVerify} disabled={verifying} className={buttonClass("primary", "min-h-[54px] w-full")}>{verifying ? (ja ? "確かめています…" : "Checking…") : (ja ? "続きを確かめる" : "Check where it stands")}</button>}
   </div>;
 }
 

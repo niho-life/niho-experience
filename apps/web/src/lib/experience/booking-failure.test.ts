@@ -40,10 +40,16 @@ describe("失敗の文（#884）", () => {
     for (const text of texts) expect(text).not.toMatch(/再読み込み|ページを読み込み/);
   });
 
-  it("UNAVAILABLE は「いま受付を止めている」、404 は「受付が終わった」", () => {
-    expect(checkoutProblem(rejected("UNAVAILABLE"), base("ja")).text).toContain("いま、この体験の受付を止めています");
+  it("UNAVAILABLE は、「受付を止めている」とは言わず、新しい手続きにして日程を読み直す。404 は「受付が終わった」", () => {
+    const ja = checkoutProblem(rejected("UNAVAILABLE"), base("ja"));
+    expect(ja.text).toContain("この手続きは、いまは受け付けられませんでした");
+    expect(ja.text).not.toContain("止め");
+    expect(ja).toMatchObject({ next: "reread-dates", forgetSaved: true });
+    const en = checkoutProblem(rejected("UNAVAILABLE"), base("en"));
+    expect(en.text).toContain("We couldn’t take this booking just now");
+    expect(en.text).not.toMatch(/paused|isn’t taking bookings/);
+    expect(en.next).toBe("reread-dates");
     expect(checkoutProblem({ kind: "not_found" }, base("ja")).text).toContain("予約受付は、終わりました");
-    expect(checkoutProblem(rejected("UNAVAILABLE"), base("en")).text).toContain("isn’t taking bookings right now");
     expect(checkoutProblem({ kind: "not_found" }, base("en")).text).toContain("has ended");
   });
 
@@ -112,6 +118,8 @@ describe("失敗の文（#884）", () => {
     for (const code of ["FULL", "HOLD_LIMIT", "OCCURRENCE_INVALID", "PRICE_CHANGED", "QUESTIONS_CHANGED", "CONSENT_OUTDATED", "UNAVAILABLE"] as const) {
       expect(checkoutProblem(rejected(code), base("ja")).forgetSaved, code).toBe(true);
     }
-    for (const code of ["RATE_LIMITED", "CHECKOUT_UNAVAILABLE", "REQUEST_MISMATCH"] as const) expect(checkoutProblem(rejected(code), base("ja")).forgetSaved, code).toBe(false);
+    for (const code of ["RATE_LIMITED", "CHECKOUT_UNAVAILABLE"] as const) expect(checkoutProblem(rejected(code), base("ja")).forgetSaved, code).toBe(false);
+    // この key は別の内容には使えない: 記録も消し、入力は残して新しい手続きにする。
+    expect(checkoutProblem(rejected("REQUEST_MISMATCH"), base("ja"))).toMatchObject({ forgetSaved: true, next: "start-over" });
   });
 });

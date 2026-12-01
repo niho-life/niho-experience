@@ -262,34 +262,58 @@ describe("予約入力の入力欄（#884）", () => {
 describe("払わずに戻ったときの画面（#884）", () => {
   const NOW = Date.UTC(2026, 11, 4, 9, 0, 0);
   const draft = (patch: Partial<BookingDraft> = {}): BookingDraft => ({
-    v: 1, slug: "paid-one", stage: "pay", key: "00000000-0000-4000-8000-000000000884", savedAt: NOW, request: {},
+    v: 1, slug: "paid-one", stage: "pay", key: "00000000-0000-4000-8000-000000000884", savedAt: NOW, locale: "ja", request: {},
     form: { name: "Sample Guest", email: "guest@example.test", note: "", answers: {} },
-    summary: { date: "2026-12-12", startAt: "2026-12-12T09:00:00.000Z", offerId: "synthetic-offer", adults: 2, children: 1, totalYen: 13000 },
+    summary: { date: "2026-12-12", startAt: "2026-12-12T09:00:00.000Z", endAt: "2026-12-12T11:00:00.000Z", offerId: "synthetic-offer", adults: 2, children: 1, totalYen: 13000 },
     ...patch,
   });
-  const panel = (locale: "en" | "ja", saved: BookingDraft, now: number) => renderToStaticMarkup(createElement(ResumePanel, { draft: saved, now, locale, submitting: false, onPay: () => undefined, onStartOver: () => undefined }));
+  type Props = { status?: "unchecked" | "checking" | "unpaid"; cancelMark?: boolean };
+  const panel = (locale: "en" | "ja", saved: BookingDraft, now: number, props: Props = {}) => renderToStaticMarkup(createElement(ResumePanel, { draft: saved, now, locale, submitting: false, onPay: () => undefined, onVerify: () => undefined, onStartOver: () => undefined, ...props }));
 
-  it("席を確保している間は、お支払いが発生していないこと・席の数・日本時間の時刻を言い、「支払いに戻る」と「別の日時にする」を出す", () => {
-    const ja = panel("ja", draft(), NOW + 60_000);
+  it("サーバーが「まだ払われていない」と答えたときだけ、お支払いが発生していないこと・席の数・日本時間の時刻を言い、「支払いに戻る」と「別の日時にする」を出す", () => {
+    const ja = panel("ja", draft(), NOW + 60_000, { status: "unpaid" });
     expect(ja).toContain("お支払いは発生していません。");
     expect(ja).toContain("3人分の席を、18:30（日本時間）まで確保しています。");
     expect(ja).toContain("支払いに戻る");
     expect(ja).toContain("別の日時にする");
     expect(ja).toContain("大人2人、子ども1人");
-    expect(ja).toContain("12月12日(土) 18:00");
-    const en = panel("en", draft(), NOW + 60_000);
+    expect(ja).toContain("12月12日(土) 18:00–20:00");
+    const en = panel("en", draft(), NOW + 60_000, { status: "unpaid" });
     expect(en).toContain("You haven’t been charged.");
     expect(en).toContain("Your 3 places are saved until 6:30 PM (Japan time).");
     expect(en).toContain("Back to payment");
     expect(en).toContain("Choose another date");
-    expect(en).toContain("Sat 12 Dec, 6 PM Japan time");
+    expect(en).toContain("Sat 12 Dec, 6–8 PM Japan time");
   });
 
-  it("席の確保が終わったら、そう言い、支払いには戻らせず、日にちを選び直させる", () => {
+  it("確かめていないとき（再読み込み・別のタブで払ったかもしれない）は、「発生していません」と言わず、「別の日時にする」も「変更」も出さず、確かめる", () => {
+    for (const locale of ["ja", "en"] as const) {
+      const html = panel(locale, draft(), NOW + 60_000);
+      expect(html, locale).not.toMatch(/お支払いは発生していません|haven’t been charged/);
+      expect(html, locale).not.toMatch(/別の日時にする|Choose another date|支払いに戻る|Back to payment|>変更<|>Change</);
+      expect(html, locale).toContain(locale === "ja" ? "前の手続きが途中です。" : "Your earlier booking isn’t finished.");
+      expect(html, locale).toContain(locale === "ja" ? "続きを確かめてください。" : "Please check where it stands.");
+      expect(html, locale).toContain(locale === "ja" ? "続きを確かめる" : "Check where it stands");
+    }
+  });
+
+  it("Stripe の取りやめから戻った直後は、確かめている間も「発生していません」と席の時刻を言う（ボタンは確かめるだけ）", () => {
+    const html = panel("ja", draft(), NOW + 60_000, { status: "checking", cancelMark: true });
+    expect(html).toContain("お支払いは発生していません。");
+    expect(html).toContain("3人分の席を、18:30（日本時間）まで確保しています。");
+    expect(html).not.toContain("別の日時にする");
+    expect(html).toContain("確かめています…");
+    // 印だけでは、席の時刻を過ぎたあとは言い切らない。
+    expect(panel("ja", draft(), NOW + BOOKING_HOLD_SHOWN_MS + 1, { cancelMark: true })).not.toContain("お支払いは発生していません");
+  });
+
+  it("30分を過ぎても、サーバーに確かめるまでは「席の確保が終わりました」と言い切らない", () => {
     const html = panel("ja", draft(), NOW + BOOKING_HOLD_SHOWN_MS + 1);
-    expect(html).toContain("席の確保が終わりました");
-    expect(html).toContain("日にちを選び直す");
-    expect(html).not.toContain("支払いに戻る");
+    expect(html).toContain("席の確保が終わる時刻になりました。");
+    expect(html).toContain("続きを確かめてください。");
+    expect(html).not.toContain("席の確保が終わりました");
+    expect(html).not.toContain("お支払いは発生していません");
+    expect(html).toContain("続きを確かめる");
   });
 
   it("送ったかどうか分からない記録（pending）は、席を確保したとは言わず、同じ内容を送り直せると言う", () => {
@@ -297,14 +321,16 @@ describe("払わずに戻ったときの画面（#884）", () => {
     expect(html).toContain("Sending the same details again won’t hold seats twice");
     expect(html).toContain("Send again");
     expect(html).not.toContain("Your seats are held");
+    expect(html).not.toContain("saved until");
   });
 
-  it("入力したお名前とメールアドレスを並べ、そこから「変更」で入力を残したまま選び直せる（モック 4）", () => {
-    const html = panel("ja", draft(), NOW);
+  it("入力したお名前とメールアドレスを並べ、「変更」は3つ（モック 4）。押すまで記録は消えない（押すと「席を取り直します」と確かめる）", () => {
+    const html = panel("ja", draft(), NOW, { status: "unpaid" });
     expect(html).toContain("Sample Guest");
     expect(html).toContain("guest@example.test");
     expect((html.match(/>変更</g) ?? [])).toHaveLength(3);
-    // 席の確保が終わったあとは、変更のボタンは出さない（日にちを選び直す1つだけ）。
-    expect(panel("ja", draft(), NOW + BOOKING_HOLD_SHOWN_MS + 1)).not.toContain(">変更<");
+    // 確かめの文は、押したあとにだけ出る（静的な描画には出ない）。
+    expect(html).not.toContain("席を取り直します");
+    expect(html).not.toContain("席を取り直して変える");
   });
 });
