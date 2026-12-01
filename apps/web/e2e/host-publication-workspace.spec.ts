@@ -1194,6 +1194,9 @@ test("the guest date change setting says it saves at once, and the language noti
   await page.route(`${ORIGIN}/synthetic/products/synthetic-product/guest-change-settings`, (route) => route.fulfill({ json: { allowed: true } }));
   const cancel = await openEditor(page, "取消条件");
   await expect(cancel.getByText("切り替えると、すぐに保存されます")).toBeVisible();
+  // A phone opens this editor as a modal sheet, so close it before opening another item.
+  await page.keyboard.press("Escape");
+  await expect(cancel).toHaveCount(0);
   const title = await openEditor(page, "体験名");
   await expect(title.getByRole("button", { name: "日本語から翻訳する" })).toBeVisible();
   await expect(title.getByRole("button", { name: "ここから翻訳" })).toHaveCount(0);
