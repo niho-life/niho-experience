@@ -6,7 +6,8 @@ import { deleteConnection } from "@/lib/host/niho-auth";
 import { forgetHostPushConnection } from "@/lib/host/push/server";
 import { mutationFromSameOrigin } from "@/lib/host/relay";
 import { clearReturningHostCookie } from "@/lib/host/returning-host";
-import { HOST_INTRO_PATH, HOST_LAUNCH_PATH } from "@/lib/host/routes";
+import { HOST_LAUNCH_PATH } from "@/lib/host/routes";
+import { hostIntroPath } from "@/lib/host/intro-path";
 import { clearLoginCookie, clearRegistrationCookie, clearSessionCookie, hostNotFound, isHostMock, nihoAuthDeps, noStoreJson, renewSession, seeOther, sessionSealer, siteOrigin } from "@/lib/host/server";
 import { accessTokenUsable, ACCOUNT_SESSION_COOKIE, decodeSession, SESSION_COOKIE } from "@/lib/host/session";
 
@@ -28,7 +29,7 @@ async function logoutExperienceSession(request: NextRequest) {
       // The cookie is cleared below; an unreachable DB leaves a session nobody holds, which ends on its own.
     }
   }
-  const response = seeOther(config.hostPwaEnabled ? HOST_LAUNCH_PATH : HOST_INTRO_PATH);
+  const response = seeOther(config.hostPwaEnabled ? HOST_LAUNCH_PATH : hostIntroPath());
   clearAccountSessionCookie(response);
   // After a logout the entrance waits for the button: the console does not sign the host in again by itself (#632).
   clearReturningHostCookie(response);
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
   if (session) await forgetHostPushConnection(session.connectionId);
 
   // The installed app stays inside its own pages (#177).
-  const response = seeOther(session?.surface === "app" ? HOST_LAUNCH_PATH : HOST_INTRO_PATH);
+  const response = seeOther(session?.surface === "app" ? HOST_LAUNCH_PATH : hostIntroPath());
   clearLoginCookie(response);
   clearSessionCookie(response);
   return response;

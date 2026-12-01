@@ -3,8 +3,8 @@ export const EXPERIENCE_PRESENTATION_IDENTITY = Object.freeze({
   renderer: "niho-experience-presentation/v1",
   sourceCommit: "0b6f1d77c1496282eae8cab1eabf516f5b8a0da7",
   tgzSha256: "c4d4d066f767c525d2d1b8455f8b9b9793d1ce6610997f9c41a7a01fc3c65bd6",
-  copy: { schemaVersion: 2, keyCount: 341, sha256: "588bb731b435c3358591386d018532d12fd8c9496f47060c2a261ef31583ca77" },
-  legacyCopy: { schemaVersion: 1, keyCount: 239, sha256: "d7360b29fc9b486d203a81d322f338fcc9cf8b5bc0d2c1126fd2fad184d70da7" },
+  copy: { schemaVersion: 2, keyCount: 341, sha256: "6a38c138d4032aa88dcf8eee9b38c1e8270d5bbd11d60ef21f8b6a731f6b86d4" },
+  legacyCopy: { schemaVersion: 1, keyCount: 239, sha256: "c1935d8b30356476c0dfd6d7fd3c066dd5afbf58a6861f5b45d6d4afe6e7bc75" },
   // style/copy/assets follow this repo's package (a test pins them to the manifest); sourceCommit and tgzSha256 name the tgz NIHO reviewed and pinned.
   style: { id: "niho-experience-presentation/v1/scoped-css", sha256: "9514e1133fbb5cfa08cb87012ef3cccacb67ac59aac0c3521ecc8d8134edb82c" },
   assets: { schemaVersion: 1, sha256: "2ba41a362cbd003319506f1b53ae6b910205304adbd000aab49fca4dce55d7fa" },

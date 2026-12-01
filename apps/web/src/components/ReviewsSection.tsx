@@ -5,17 +5,17 @@ import { useRouter } from "next/navigation";
 import { REVIEW_LIMITS, type ExperienceReview, type JourneyReviews } from "@niho-experience/api-client";
 import { getBrowserApi, getSiteReviewsApi } from "@/lib/browser-api";
 import { initialOf } from "@/lib/card-model";
-import { averageLabel, countLabel, monthYear, ratingLabel, reviewDisplay } from "@/lib/reviews-ui";
+import { averageLabel, countLabel, monthYear, ratingLabel, reviewDisplay, tagLabel } from "@/lib/reviews-ui";
 import { HandIcon } from "./HandIcon";
 import { Notice, buttonClass } from "./ui";
 
 /** Filled stars out of five for a rating or an average. The meaning is in the spoken label; the glyphs are decoration. */
-function Stars({ rating }: { rating: number }) {
+function Stars({ rating, locale = "en" }: { rating: number; locale?: "en" | "ja" }) {
   const filled = Math.max(0, Math.min(5, Math.round(rating)));
   return (
     <span className="inline-flex items-center">
       <span aria-hidden className="text-moss text-meta">{"★".repeat(filled)}<span className="text-line-strong">{"★".repeat(5 - filled)}</span></span>
-      <span className="sr-only">{ratingLabel(rating)}</span>
+      <span className="sr-only">{ratingLabel(rating, locale)}</span>
     </span>
   );
 }
@@ -29,7 +29,7 @@ const COPY = {
 
 function ReviewItem({ item, showStars, locale }: { item: ExperienceReview; showStars: boolean; locale: ReviewLocale }) {
   const copy = COPY[locale];
-  const where = [item.originLabel, monthYear(item.publishedAt)].filter(Boolean).join(" · ");
+  const where = [item.originLabel, monthYear(item.publishedAt, locale)].filter(Boolean).join(" · ");
   return (
     <article className="py-5">
       <header className="flex items-center gap-3">
@@ -41,7 +41,7 @@ function ReviewItem({ item, showStars, locale }: { item: ExperienceReview; showS
       </header>
       {showStars || item.fromBooking ? (
         <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-          {showStars ? <Stars rating={item.rating} /> : null}
+          {showStars ? <Stars rating={item.rating} locale={locale} /> : null}
           {item.fromBooking ? (
             <span className="inline-flex items-center gap-1 text-moss text-caption">
               <HandIcon name="check" className="size-4" />
@@ -148,13 +148,13 @@ export function ReviewsSection({ slug, reviews, preview, nihoWebOrigin, locale =
           <div className="flex items-end gap-3">
             <span className="font-display text-display">{averageLabel(display.average)}</span>
             <div>
-              <Stars rating={display.average} />
+              <Stars rating={display.average} locale={locale} />
               <p className="text-muted text-caption">{copy.fromGuests(display.count)}</p>
             </div>
           </div>
           {summary.tags.length ? (
             <ul className="mt-3.5 flex flex-wrap gap-2" aria-label={copy.liked}>
-              {summary.tags.map((tag) => <li key={tag.label} className="rounded-full bg-sand px-3 py-1 text-muted text-caption">{tag.label} · {tag.count}</li>)}
+              {summary.tags.map((tag) => <li key={tag.label} className="rounded-full bg-sand px-3 py-1 text-muted text-caption">{tagLabel(tag.label, locale)} · {tag.count}</li>)}
             </ul>
           ) : null}
         </div>

@@ -813,8 +813,8 @@ test("a Google read that stays late after the screen read again says so, offers 
   const readAgainThreeTimes = async () => {
     for (let round = 1; round <= 3; round += 1) {
       const before = reads;
-      await page.clock.runFor(8_500);
-      await expect.poll(() => reads).toBeGreaterThan(before);
+      // The timer is set after the last read is drawn, which can be after this point: keep the clock moving until the next read goes out.
+      await expect.poll(async () => { if (reads === before) await page.clock.runFor(1_000); return reads; }, { intervals: [50], timeout: 10_000 }).toBeGreaterThan(before);
     }
   };
   await readAgainThreeTimes();

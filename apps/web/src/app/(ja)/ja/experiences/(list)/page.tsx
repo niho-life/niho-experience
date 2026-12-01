@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import type { StaticCopyAccessorV1 } from "@niho/experience-presentation/v1";
 import { JaListConsult, JaListEmpty } from "@/components/ja/JaListConsult";
 import { ExperiencesPageView } from "@/components/pages/ExperiencesPageView";
-import { EmptyResults, StagingUnavailableState } from "@/components/States";
-import { JapaneseUnavailable } from "@/components/JapaneseUnavailable";
+import { EmptyResults, ErrorState, StagingUnavailableState } from "@/components/States";
+import { selfHref } from "@/lib/self-href";
 import { config, isExperienceStaging } from "@/lib/config";
 import type { CardModel } from "@/lib/card-model";
 import { parseDateParam, parseGuestsParam, SEARCH_DAYS, upcomingDays } from "@/lib/date-filter";
@@ -59,7 +59,8 @@ export default async function JapaneseExperiencesPage({ searchParams }: { search
     });
     // Pages whose bookings are not open yet are listed after the ones that can be booked (#706).
     allCards = bookableFirst(allCards);
-  } catch { return isExperienceStaging ? <StagingUnavailableState /> : <JapaneseUnavailable />; }
+  } // 読み込めなかったのは一時的な失敗。「日本語版は未公開」とは言わない（未公開はレイアウトが言う、#886）。
+  catch { return isExperienceStaging ? <StagingUnavailableState /> : <ErrorState title="体験一覧を読み込めませんでした" retryHref={selfHref("/ja/experiences", query)} />; }
 
   const searchQuery = normalizeExperienceQuery(query.q);
   const bySlug = await loadCategoryBySlug();
@@ -76,7 +77,7 @@ export default async function JapaneseExperiencesPage({ searchParams }: { search
   return <ExperiencesPageView
     locale="ja" copy={copy} cards={cards} days={days} initialDate={initialDate} initialGuests={initialGuests}
     searchQuery={searchQuery} category={category} categories={categories} bookingSources={bookingSources}
-    empty={inquiryOpen ? <JaListEmpty total={allCards.length} /> : <EmptyResults key="empty-results" clearHref={filtersActive ? "/ja/experiences" : null} searchActive={Boolean(searchQuery)} />}
+    empty={inquiryOpen ? <JaListEmpty total={allCards.length} clearHref={filtersActive ? "/ja/experiences" : null} /> : <EmptyResults key="empty-results" clearHref={filtersActive ? "/ja/experiences" : null} searchActive={Boolean(searchQuery)} />}
     consult={inquiryOpen ? <JaListConsult /> : undefined}
   />;
 }

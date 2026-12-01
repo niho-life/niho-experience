@@ -56,7 +56,7 @@ export function SiteMenu({ navigation, language }: { navigation: SiteNavigation[
         <section className="py-4">
           <h2 className="font-sans text-section">{explore.label}</h2>
           <ul className="mt-2 flex flex-wrap gap-2">
-            {explore.links.map((link) => <li key={link.href}><MenuLink href={link.href} className="inline-flex min-h-9 items-center rounded-full border border-line-strong px-3 hover:bg-sand text-meta">{link.label}</MenuLink></li>)}
+            {explore.links.map((link) => <li key={link.href}><MenuLink href={link.href} className="relative inline-flex min-h-9 items-center rounded-full border border-line-strong px-3 hover:bg-sand text-meta after:absolute after:inset-x-0 after:-inset-y-1 after:content-['']">{link.label}</MenuLink></li>)}
           </ul>
         </section>
         {[visit, ...(groups ? [groups] : [])].map((group) => <section key={group.label} className="py-3">
