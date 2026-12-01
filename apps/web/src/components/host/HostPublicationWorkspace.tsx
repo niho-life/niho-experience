@@ -33,7 +33,7 @@ import { HostSegmented } from "./HostSegmented";
 import { HostSwitch } from "./HostSwitch";
 import { HostNotice } from "./HostNotice";
 import { hostActionClass } from "./host-ui";
-import { copyEditorItem, EDITOR_ITEMS, editorItems, isEditorItemChanged, isManuscriptItem, isTermsItem, reapplyEditorItems, withoutPhotoReferences, type EditorForm, type EditorItem } from "./publication-editor-items";
+import { copyEditorItem, EDITOR_ITEMS, editorItems, isEditorItemChanged, isManuscriptItem, isTermsItem, parseEditorItem, reapplyEditorItems, withoutPhotoReferences, type EditorForm, type EditorItem } from "./publication-editor-items";
 import { useExperienceEditorNavigation } from "./use-experience-editor-navigation";
 import "./host-experience-editor.css";
 import { PUBLICATION_ACTION_NOTICE, PUBLICATION_ACTION_PATH, publicationConfirmCopy, publicationStages, splitBlockers, type PublicationAction } from "./publication-stages";
@@ -242,7 +242,11 @@ export function HostPublicationWorkspace({
   };
   // 体験の編集の左の一覧（#841）。保存済みの内容と公開条件から決まる。PC で何も選んでいないときに開く項目（既定）もここで決める。
   const wide = useEditorWide();
-  const [manualTab, setManualTab] = useState<EditorTab>("page");
+  // The tab of an item the address already names (`?edit=price`), else the page's. Only the browser knows the address.
+  const [manualTab, setManualTab] = useState<EditorTab>(() => {
+    const named = typeof window === "undefined" ? null : parseEditorItem(new URLSearchParams(window.location.search).get("edit"));
+    return named ? editorItemTab(named) : "page";
+  });
   const savedBlockers = product?.publicationBlockers ?? [];
   const draftText = draftManuscripts(content, title);
   const draftMissing = missingManuscriptKeys(listing, draftText.english, draftText.japanese);
@@ -1861,6 +1865,7 @@ export function HostPublicationWorkspace({
           action={nextAction("max-lg:hidden")} />}
         rail={<div className="space-y-6">
           {product.status === "SUSPENDED" ? <HostNotice tone="stop">運営停止中です。入力と下書きは保存できます。再開は運営の停止解除後に行えます。</HostNotice> : null}
+          {pagePublished && pagePending ? <HostNotice tone="warn">保存した変更は、まだ公開ページに反映されていません。</HostNotice> : null}
           {restoredInput && restoredItem ? <HostNotice tone="warn">
             <span className="block">保存していない入力があります</span>
             <span className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1">

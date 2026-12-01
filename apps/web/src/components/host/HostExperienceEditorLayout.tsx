@@ -165,6 +165,8 @@ export function HostExperienceItemEditor({ item, label, explicit, variant, dirty
   const heading = useRef<HTMLHeadingElement>(null);
   const previousExplicit = useRef<EditorItem | null>(null);
   const open = item !== null;
+  const explicitNow = useRef(explicit);
+  useEffect(() => { explicitNow.current = explicit; }, [explicit]);
   useEffect(() => {
     const element = dialog.current;
     if (!open || !element) return;
@@ -173,6 +175,8 @@ export function HostExperienceItemEditor({ item, label, explicit, variant, dirty
       if (element.open) element.close();
       if (desktop.matches) element.show();
       else element.showModal();
+      // An item nobody chose (the wide screen's default) must not take the focus the browser gives a dialog that opens.
+      if (!explicitNow.current && document.activeElement instanceof HTMLElement && element.contains(document.activeElement)) document.activeElement.blur();
     };
     update();
     desktop.addEventListener("change", update);
