@@ -135,6 +135,13 @@ describe("HostCalendarMonthView (#839)", () => {
     expect(halves(render({ canAdd: false })).phone).toMatch(/disabled=""[^>]*>この日に開催を追加|この日に開催を追加/);
   });
 
+  it("tells why a day cannot be added to where the add action would be (#866)", () => {
+    const phone = halves(render({ showAdd: false, addNote: "過ぎた日には開催日を追加できません" })).phone;
+    expect(phone).toContain("開催はありません");
+    expect(phone).toContain("過ぎた日には開催日を追加できません");
+    expect(phone).not.toContain("この日に開催を追加");
+  });
+
   it("writes a closed occurrence's seats and its state, and never an OPERATOR's seats", () => {
     const closed = occurrence("2026-12-05", 18, { status: "CLOSED", availabilityReason: "MANUALLY_CLOSED", confirmedSeats: 2 });
     expect(halves(render({ occurrences: [closed] })).phone).toContain("2 / 8人 ・ 休止");

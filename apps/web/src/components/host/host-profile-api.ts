@@ -12,7 +12,7 @@ export type Mutation<T> =
   | { kind: "auth" }
   | { kind: "provider-required" }
   | { kind: "conflict" }
-  | { kind: "rejected"; code: string; status: number }
+  | { kind: "rejected"; code: string; status: number; /** The rule and the field a refused public name names (#911); absent from an older server. */ reason?: string; field?: string }
   /** Network failure, 5xx or an unreadable body: the change may or may not have happened. */
   | { kind: "unknown" };
 
@@ -32,6 +32,14 @@ export async function readResource<T>(url: string, parse: (body: unknown) => T |
   }
 }
 
+/** `error.reason` and `error.field` of a refusal, when the server named them. */
+function rejectionDetail(body: unknown): { reason?: string; field?: string } {
+  const error = typeof body === "object" && body !== null && "error" in body ? (body as { error?: unknown }).error : null;
+  if (typeof error !== "object" || error === null) return {};
+  const { reason, field } = error as { reason?: unknown; field?: unknown };
+  return { ...(typeof reason === "string" ? { reason } : {}), ...(typeof field === "string" ? { field } : {}) };
+}
+
 export async function mutate<T>(url: string, init: RequestInit, parse: (body: unknown) => T | null): Promise<Mutation<T>> {
   try {
     const response = await fetch(url, { cache: "no-store", credentials: "same-origin", ...init });
@@ -40,7 +48,7 @@ export async function mutate<T>(url: string, init: RequestInit, parse: (body: un
     if (isProviderRequired(response.status, body)) return { kind: "provider-required" };
     if (response.status === 409) return { kind: "conflict" };
     if (response.status === 400 || response.status === 413 || response.status === 415 || response.status === 422) {
-      return { kind: "rejected", code: apiErrorCode(body), status: response.status };
+      return { kind: "rejected", code: apiErrorCode(body), status: response.status, ...rejectionDetail(body) };
     }
     if (response.status !== 200 && response.status !== 201) return { kind: "unknown" };
     const value = parse(body);
@@ -85,5 +93,5 @@ export function profileApi(providerId: string) {
 /** What a dialog's save came to. `recheck` is a GET-only retry for "could not tell if it was saved". */
 export type SaveResult =
   | { kind: "saved" }
-  | { kind: "error"; message: string; recheck?: () => Promise<SaveResult> }
+  | { kind: "error"; message: string; recheck?: () => Promise<SaveResult>; /** The words end with the way to ask NIHO (a name only NIHO may give). */ contact?: true }
   | { kind: "auth" };

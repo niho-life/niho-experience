@@ -145,7 +145,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
       booking: started.booking,
       returnOrigin: siteOrigin,
       returnPath: stripeReturnPath(returnPath, started.embedOrigin),
-      cancelPath: `${guestLanguage === "JA" ? "/ja" : ""}/experiences/${encodeURIComponent(slug)}?checkout=cancelled`,
+      // Back to the booking form, not the detail page (#884): the guest pays nothing, the seats stay held, and the form
+      // reads this tab's saved booking and offers 支払いに戻る (the same request again, which returns the same Session).
+      cancelPath: `${guestLanguage === "JA" ? "/ja" : ""}/experiences/${encodeURIComponent(slug)}/book?checkout=cancelled`,
       locale: guestLanguage === "JA" ? "ja" : "auto",
       ...(started.guestEmail === null ? {} : { customerEmail: started.guestEmail }),
       platformStripeKey: stripeKey,

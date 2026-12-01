@@ -1,5 +1,6 @@
 import type { MemberProfileDraft, MemberProfileState, MemberProfileText } from "@niho-experience/experience-store";
 import { HOST_BIO_LIMITS } from "@niho-experience/experience-store/host-bio-rules";
+import { isReservedProviderPublicName } from "@niho-experience/experience-store/provider-public-name";
 import { providerImageFor } from "@/lib/experience/provider-image";
 
 /*
@@ -45,6 +46,43 @@ export function publicNameIssue(ja: string, en: string): string | null {
   if (!name) return "名前を入れてください。";
   if (name.length > PROFILE_LIMITS.hostName || en.trim().length > PROFILE_LIMITS.hostName) return `${PROFILE_LIMITS.hostName}文字以内にしてください。`;
   if (/[\u0000-\u001f\u007f]/.test(ja + en)) return "使えない文字が含まれています。";
+  return null;
+}
+
+/** A refusal of a name, in words, with the way to ask NIHO when the name is one only NIHO may give (#911). */
+export type PublicNameRefusal = { message: string; contact?: true };
+
+const NAME_FIELD_LABEL = { publicDisplayName: "名前", publicDisplayNameEn: "英語の名前" } as const;
+const nameFieldLabel = (field: unknown): string => (field === "publicDisplayNameEn" ? NAME_FIELD_LABEL.publicDisplayNameEn : NAME_FIELD_LABEL.publicDisplayName);
+
+/** 「NIHO」「事務局」 are for NIHO and its staff: the same words the server refuses by (`isReservedProviderPublicName`), never a copy of the rule. */
+const reservedNameText = (field: unknown): PublicNameRefusal => ({
+  message: `${nameFieldLabel(field)}に「NIHO」「事務局」を含む名前は、ご自身では付けられません。この名前で載せたいときは、NIHOにお問い合わせください。`,
+  contact: true,
+});
+
+/**
+ * What the server said when it refused the name (`error.reason` and `error.field` of a 422): which rule, and which of the two names. A reason this screen
+ * does not know, or none (an older server), gets the general sentence, which is only for when the reason is not known.
+ */
+export function publicNameRefusal(detail: { reason?: string; field?: string }): PublicNameRefusal {
+  if (detail.reason === "PUBLIC_NAME_RESERVED") return reservedNameText(detail.field);
+  if (detail.reason === "PUBLIC_NAME_INVALID") {
+    return { message: `${nameFieldLabel(detail.field)}は、${PROFILE_LIMITS.hostName}文字までで、前後に空白を入れず、改行などの特別な文字を使わずに入れてください。` };
+  }
+  return { message: "名前を保存できませんでした。文字数と入力内容を確認してください。" };
+}
+
+/**
+ * Before sending: a name that was changed to one with a reserved word. Each name is compared with what the dialog opened with, so the name the page
+ * already shows (the registered one, kept as it is) is never flagged. The server decides; this only says it sooner.
+ */
+export function reservedNameIssue(input: { ja: string; en: string }, initial: { ja: string; en: string }): PublicNameRefusal | null {
+  const changed = (value: string, before: string) => value !== "" && value !== before.trim() && value !== initial.ja.trim();
+  const ja = input.ja.trim();
+  const en = input.en.trim();
+  if (changed(ja, initial.ja) && isReservedProviderPublicName(ja)) return reservedNameText("publicDisplayName");
+  if (changed(en, initial.en) && isReservedProviderPublicName(en)) return reservedNameText("publicDisplayNameEn");
   return null;
 }
 

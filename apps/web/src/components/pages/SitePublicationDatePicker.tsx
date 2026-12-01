@@ -39,6 +39,8 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
   const [dialogStyle, setDialogStyle] = useState<CSSProperties>({});
   const [availability, setAvailability] = useState<{ state: "idle" | "loading" | "failed" | "ready"; occurrences: Occurrence[] }>({ state: "idle", occurrences: [] });
   const [selected, setSelected] = useState<Occurrence | null>(null);
+  /** Counts the reads asked for again after the dates could not be loaded (#884). */
+  const [reads, setReads] = useState(0);
   const pendingDate = useRef<{ readonly date: string; readonly offerId: string } | null>(null);
   const [adults, setAdults] = useState(1);
   const [children, setChildren] = useState(0);
@@ -151,7 +153,7 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
       }
     });
     return () => { active = false; };
-  }, [api, chooseOccurrence, item.publication.slug, offers, open]);
+  }, [api, chooseOccurrence, item.publication.slug, offers, open, reads]);
 
   const setPartyCount = (kind: "adults" | "children", nextValue: number) => {
     if (!offer || !selectedOccurrence) return;
@@ -231,7 +233,13 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
       <div className="grid gap-5 p-5 sm:p-7">
         <div role="group" aria-label={ja ? "開催日" : "Available dates"}>
           <BookingCalendar occurrences={availability.occurrences} value={selectedOccurrence?.date ?? ""} offerId={selectedOccurrence?.offerId ?? ""} onChange={chooseOccurrence} locale={locale} loading={availability.state === "idle" || availability.state === "loading"} failed={availability.state === "failed"} />
-          {availability.state === "failed" ? <p role="alert" className="rounded-xl bg-amber-50 p-3 text-amber-950 text-meta">{ja ? "開催日を読み込めませんでした。ページを再読み込みしてください。" : "We couldn’t load available dates. Reload the page to try again."}</p> : null}
+          {availability.state === "failed" ? <div role="alert" className="grid gap-1 rounded-xl bg-amber-50 p-3 text-amber-950 text-meta">
+            <p>{ja ? "開催日を読み込めませんでした。" : "We couldn’t load the available dates."}</p>
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              <button type="button" onClick={() => { setAvailability({ state: "loading", occurrences: [] }); setReads((count) => count + 1); }} className="min-h-11 underline underline-offset-4 text-action-sm">{ja ? "もう一度読み込む" : "Try again"}</button>
+              <a href={`${siteOrigin}${ja ? "/ja/help" : "/help"}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center underline underline-offset-4 text-action-sm">{ja ? "NIHOに問い合わせ" : "Contact NIHO"}</a>
+            </p>
+          </div> : null}
         </div>
         {selectedOccurrence && offer ? <>
           <div className="grid gap-3 rounded-2xl bg-sand p-4">

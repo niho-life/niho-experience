@@ -1,17 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { CONCIERGE_INTRO, HOST_PAGE, HOST_PLANS, SALES_PLAN_BASIS_POINTS, USAGE_PAGE } from "./ja-service-copy";
+import { CONCIERGE_INTRO, SALES_PLAN_BASIS_POINTS, USAGE_PAGE } from "./ja-service-copy";
+import { HOST_RECRUIT } from "./host-recruit";
 import { BUSINESS_GUIDE } from "./group-inquiry-guide";
 
 /** The Japanese site's usage, host and inquiry-intro copy (#565): the figures are the confirmed ones, and nothing is promised for every experience. */
-const ALL = JSON.stringify({ HOST_PAGE, HOST_PLANS, USAGE_PAGE, CONCIERGE_INTRO });
+const ALL = JSON.stringify({ HOST_RECRUIT: HOST_RECRUIT.ja, USAGE_PAGE, CONCIERGE_INTRO });
 
 describe("the sales plan rates", () => {
-  it("match the current runtime plans until the #507 cutover is implemented", () => {
-    // docs/experience-sales-plans.md records the target after the #507 cutover, not the current runtime state.
-    expect(SALES_PLAN_BASIS_POINTS).toEqual({ omakase: 2000, support: 1500, independent: 1000 });
-    expect(HOST_PLANS.map((plan) => [plan.name, plan.rate])).toEqual([["おまかせ", "20%"], ["サポート", "15%"], ["自分で販売", "10%"]]);
+  it("are the two plans of docs/experience-sales-plans.md, and nothing else is stated (#889)", () => {
+    expect(SALES_PLAN_BASIS_POINTS).toEqual({ support: 1500, independent: 1000 });
     const stated = ALL.match(/\d+(?:\.\d+)?%/g) ?? [];
-    expect([...new Set(stated)].sort()).toEqual(["10%", "15%", "20%"]);
+    expect([...new Set(stated)].sort()).toEqual(["10%", "15%"]);
+    // 1万円の例は、料率から出す（独立 9,000円・サポート 8,500円）
+    expect(HOST_RECRUIT.ja.compare.exampleIndependent).toBe("9,000円を受け取る");
+    expect(HOST_RECRUIT.ja.compare.exampleSupport).toBe("8,500円を受け取る");
+    expect(HOST_RECRUIT.en.compare.exampleIndependent).toBe("You receive ¥9,000");
+    expect(HOST_RECRUIT.en.compare.exampleSupport).toBe("You receive ¥8,500");
   });
 });
 
@@ -22,12 +26,7 @@ describe("the copy", () => {
 
   it("has the pieces the issue lists", () => {
     expect(USAGE_PAGE.guests.map((item) => item.title)).toEqual(["取消について", "実施できないとき", "天気について", "連絡とお支払い"]);
-    expect(USAGE_PAGE.hosts.map((item) => item.title)).toEqual(["申込みは断れます", "手取りは、一緒に決めます", "取消の扱いは、体験ごとに決めます", "細かいやりとりは任せられます"]);
-    expect(HOST_PAGE.title).toBe("あなたの体験を、街の外の人へ。");
-    expect(HOST_PAGE.talk).toBe("まず話してみる");
-    expect(HOST_PAGE.steps).toHaveLength(4);
-    expect(HOST_PAGE.questions.map((item) => item.question)).toHaveLength(5);
-    expect(HOST_PLANS.every((plan) => plan.you.length > 0 && plan.niho.length > 0)).toBe(true);
+    expect(USAGE_PAGE.hosts.map((item) => item.title)).toEqual(["売り方は、体験ごとに選べます", "窓口は、売り方で決まります", "取消の扱いは、体験ごとに決めます", "お金が届く日"]);
     expect(CONCIERGE_INTRO.examples).toHaveLength(6);
     expect(CONCIERGE_INTRO.steps).toHaveLength(4);
   });

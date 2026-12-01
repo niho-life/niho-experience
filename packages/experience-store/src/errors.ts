@@ -34,10 +34,25 @@ export class StoreNotFoundError extends StoreError {
   }
 }
 
+/**
+ * Why a calendar change was refused (#866), so the host's screen can say what to fix instead of one line for everything. The message stays
+ * for logs; this carries nothing about other people or other products.
+ */
+export type StoreConflictDetail =
+  /** Another open occurrence of the same product is in the way (`with`), or the repeat overlaps itself. */
+  | { readonly reason: "OVERLAP"; readonly with: { readonly localDate: string; readonly localStartTime: string; readonly durationMinutes: number; readonly sameRule: boolean } }
+  /** A booking or a hold sits on the rule (`RULE`) or on the occurrence (`OCCURRENCE`), so its time cannot change. */
+  | { readonly reason: "HAS_RESERVATIONS"; readonly scope: "RULE" | "OCCURRENCE" }
+  /** Someone else saved first: the version the form was opened on is no longer the current one. */
+  | { readonly reason: "VERSION" };
+
 export class StoreConflictError extends StoreError {
-  constructor(message: string) {
+  readonly detail: StoreConflictDetail | undefined;
+
+  constructor(message: string, detail?: StoreConflictDetail) {
     super(message);
     this.name = "StoreConflictError";
+    this.detail = detail;
   }
 }
 

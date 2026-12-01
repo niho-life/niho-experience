@@ -203,8 +203,10 @@ export function GuestBookingDetails({ booking, now, conversation = null, transla
         <section aria-labelledby="booking-meeting-guide" className="mt-10 border-t border-line pt-6">
           <h2 id="booking-meeting-guide" className="font-sans text-muted uppercase text-section">{ja ? "集合場所のご案内" : "Meeting details"}</h2>
           <h3 className="mt-3 text-heading">{booking.meetingGuide.collectionOverview}</h3>
+          {booking.meetingGuide.inHostLanguage ? <p className="mt-1 text-meta text-muted" data-guide-language-note>{ja ? "ホストが書いた言語のまま表示しています。" : "These details are shown in the language your host wrote them in."}</p> : null}
           {booking.meetingGuide.photoUrl ? <Image src={booking.meetingGuide.photoUrl} width={1200} height={800} unoptimized alt={ja ? "集合場所の外観" : "The outside of the meeting place"} className="mt-4 max-h-80 w-full rounded-xl object-cover" referrerPolicy="no-referrer" /> : null}
           <p className="mt-4 whitespace-pre-line [overflow-wrap:anywhere] text-meta">{booking.meetingGuide.address}</p>
+          {booking.meetingGuide.addressJa ? <p className="mt-2 whitespace-pre-line [overflow-wrap:anywhere] text-meta" lang="ja"><span className="text-muted">{ja ? "住所（日本語）：" : "Address in Japanese (for taxis and maps): "}</span>{booking.meetingGuide.addressJa}</p> : null}
           {booking.meetingGuide.mapUrl ? <p className="mt-3"><a href={booking.meetingGuide.mapUrl} target="_blank" rel="noreferrer" className="text-moss underline text-action">{ja ? "地図を開く" : "Open map"}</a></p> : null}
           {booking.meetingGuide.accessInstructions ? <p className="mt-4 whitespace-pre-line [overflow-wrap:anywhere] text-meta">{booking.meetingGuide.accessInstructions}</p> : null}
           {booking.meetingGuide.entranceInstructions ? <p className="mt-3 whitespace-pre-line [overflow-wrap:anywhere] text-meta">{booking.meetingGuide.entranceInstructions}</p> : null}

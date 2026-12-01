@@ -91,22 +91,21 @@ export function groupSizeLabel(offers: Pick<ExperienceOffer, "capacity" | "maxPa
   return locale === "ja" ? copy.text("card.upToGuests", { count: max }) : max === 1 ? "1 guest" : `Up to ${max} guests`;
 }
 
-const LANGUAGE_CODES: Record<string, string> = { English: "EN", Japanese: "JA" };
-
 /**
- * Shortens the host's language note for cards: "English & Japanese" → "EN · JA",
- * "Japanese & basic English" → "JA · basic EN". The full note stays on the detail page.
+ * The host's language note in one form, on the card and on the detail page alike (#886): the language names, joined with " · ".
+ * "English & Japanese" and "Japanese / English" → "English · Japanese"; "Japanese & basic English" → "Japanese · basic English".
+ * No codes ("EN · JA") and no mixed separators. A note that is not a list of languages is kept as written.
  */
 export function shortLanguageNote(note: string): string {
   const text = note.trim();
   if (/english-speaking guide/i.test(text)) return "English guide";
   const parts = text
     .replace(/\b(\w+) \(basic\)/gi, "basic $1")
-    .split(/\s*(?:&|,|\band\b|\bwith\b)\s*/i)
+    .split(/\s*(?:&|,|\/|\band\b|\bwith\b)\s*/i)
     .map((part) => part.trim())
     .filter(Boolean);
   if (parts.length <= 1) return text;
-  return parts.map((part) => part.replace(/\b(English|Japanese)\b/g, (word) => LANGUAGE_CODES[word] ?? word)).join(" · ");
+  return parts.join(" · ");
 }
 
 function durationLabel(summary: ExperienceSummaryForSite, locale: "en" | "ja"): string {

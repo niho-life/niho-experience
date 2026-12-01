@@ -6,6 +6,7 @@ export const HELP_QUESTIONS: readonly HelpQuestion[] = [
   { question: "What language is an experience held in?", answer: "Each experience shows its languages on its card and on its page." },
   { question: "Where do we meet?", answer: "Your meeting point appears on your booking page as soon as the booking is confirmed. We also email it 24 hours before the start." },
   { question: "How far is Kamakura from Tokyo?", answer: "About one hour by train." },
+  { question: "Who runs this site, and who is the seller?", answer: "NIHO Travel is run by NIHO kamakura. Your booking is a contract with the seller of each experience, named under “Seller information” on its page." },
 ];
 
 /** 日本語のよくある質問（#658）。日本語サイトの文言なので、ここ（apps/web）で持つ。 */
@@ -15,6 +16,7 @@ export const HELP_QUESTIONS_JA: readonly HelpQuestion[] = [
   { question: "体験は何語で行われますか？", answer: "対応している言語は、体験ごとのページに載せています。" },
   { question: "どこに集合しますか？", answer: "集合場所は、予約が確定するとすぐ予約ページに出ます。開始の24時間前にも、メールでお届けします。" },
   { question: "東京から鎌倉まではどのくらいですか？", answer: "電車でおよそ1時間です。" },
+  { question: "運営は誰で、契約の相手は誰ですか？", answer: "NIHO Travel は NIHO kamakura が運営しています。ご予約の契約の相手は、体験ごとの販売者で、体験のページの「特定商取引法に基づく表記」に書いてあります。" },
 ];
 
 export const BOOKINGS_CONTACT_QUESTION = {

@@ -35,7 +35,7 @@ export default async function HostExperiencesPage({ searchParams }: { searchPara
   const { provider, linkProviderId, providerNotFound } = context;
   if (!provider) return <HostRegisterPrompt title="体験" providerNotFound={providerNotFound} />;
   if (config.experienceHostPublicationApiEnabled) {
-    return <HostPublicationWorkspace key={provider.id} providerId={screenProviderId(context)} owner={provider.memberRole === "OWNER"} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
+    return <HostPublicationWorkspace key={provider.id} providerId={screenProviderId(context)} owner={provider.memberRole === "OWNER"} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} hostName={provider.displayName} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
   }
   if (providerPagesEnabled()) {
     return <HostLiveExperiences providerId={provider.id} linkProviderId={linkProviderId} ratings={await loadExperienceRatings(provider)} providerNotFound={providerNotFound} />;

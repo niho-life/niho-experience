@@ -21,7 +21,7 @@ const DOT: Readonly<Record<ListTone, string>> = { live: "bg-moss", draft: "bg-mu
  * 主操作は「体験を作成」1つ。体験が無いときは HostEmptyState。OWNER には、公開までの道のりを一覧の下に残す（上に置くと、
  * 1403×671 で最初の2件が見えなくなる。HCD 決めごと12）。
  */
-export function HostExperienceList({ products, loaded, error, pageNotice, owner, providerId, hrefFor, onCreate, onReload }: {
+export function HostExperienceList({ products, loaded, error, pageNotice, owner, providerId, hostName, hrefFor, onCreate, onReload }: {
   products: readonly Product[];
   /** The list has been read (or failed): until then it says nothing, rather than 「まだ体験がありません」. */
   loaded: boolean;
@@ -29,11 +29,15 @@ export function HostExperienceList({ products, loaded, error, pageNotice, owner,
   pageNotice?: string;
   owner: boolean;
   providerId: string | null;
+  /** The name the host is registered under (掲載名): said on the first screen, so the host sees what was registered. */
+  hostName?: string;
   hrefFor: (id: string) => string;
   onCreate: () => void;
   onReload: () => void;
 }) {
-  const create = (
+  // 体験がまだ無いときは、空の画面の主ボタン「体験のページを作る」だけを葉色にする（主ボタンは1つ、#891）。
+  const empty = loaded && !error && products.length === 0;
+  const create = empty ? null : (
     <button type="button" aria-label="体験を作成" onClick={onCreate} className={hostActionClass("primary", { extra: "max-md:w-12 max-md:px-0" })}>
       <HostIcon name="plus" outline className="size-4" /><span className="max-md:sr-only">体験を作成</span>
     </button>
@@ -80,7 +84,11 @@ export function HostExperienceList({ products, loaded, error, pageNotice, owner,
             })}
           </ul>
         ) : loaded && !error ? (
-          <HostEmptyState title="まだ体験がありません" text="体験を作ると、ここに並びます。名前と料金から始められます。" />
+          <HostEmptyState
+            title="ホストとして登録できました"
+            text={`${hostName ? `「${hostName}」で登録しました。` : ""}次は、体験のページを作ります。写真と、伝えたいことがあれば始められます。`}
+            action={<button type="button" onClick={onCreate} className={hostActionClass("primary")}>体験のページを作る</button>}
+          />
         ) : !loaded && !error ? (
           <div role="status">
             <span className="sr-only">体験を読み込んでいます</span>
@@ -91,7 +99,7 @@ export function HostExperienceList({ products, loaded, error, pageNotice, owner,
         ) : null}
       </section>
       {/* Only once the list is read: before that every step would say まだ, and an owner with experiences would be told to make one. */}
-      {owner && loaded && !error ? <div className="mt-16 empty:hidden"><HostPublishProgress quiet hostName="このホスト" linkProviderId={providerId} providerId={providerId} initialProducts={progressProductsFrom({ products })} /></div> : null}
+      {owner && loaded && !error ? <div className="mt-16 empty:hidden"><HostPublishProgress quiet hostName={hostName ?? "このホスト"} linkProviderId={providerId} providerId={providerId} initialProducts={progressProductsFrom({ products })} /></div> : null}
     </HostPageBody>
   );
 }

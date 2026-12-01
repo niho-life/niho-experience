@@ -117,6 +117,7 @@
 - ヘッダー：`SiteHeader` 1つ。タブとメニューは `apps/web/src/lib/site-nav.ts` が言語ごとに返す。英語は Experiences · Journal · About · Help、日本語は 体験をさがす · 読みもの · はじめての方へ · 企業・学校 · ヘルプ。ログアウト中は言語切替の左に For hosts／ホストの方を置き、ログイン中はホスト画面を出す。md 未満のメニューは見出しつきで「体験をさがす」「ご利用ガイド」「団体・ご相談（日本語のみ）」「ホストの方」「言語」に分け、掲載中のカテゴリとすべての体験を置く。
 - フッター：`SiteFooter` はブランド説明と、Explore／Plan your visit／For hosts（日本語で相談受付中は4つ目の団体・ご相談）に分ける。掲載のあるカテゴリだけ表示し、見出しを太字、リンクを通常の太さにする。最下段に著作権・プライバシー・言語切替、プレビュー注記はその下に表示する。
 - 共通のページ部品：`HomePageView`（トップ）、`ExperiencesPageView`（一覧）、`SitePublicationPage`（詳細と予約要約）、`GuidesListPage`（読みもの一覧）、`GuideArticle`（記事）、`HomeJournal`（トップの記事）、`HostPageContent`（ホスト募集）。文言は各 `lib/*-text` に置き、route はデータと locale を渡す。
+- 詳細の上部（#886）：事実の行（所要時間・言語・人数・開催日時）の下に、予約を決めるのに要ること（お子さま・最低請求人数・承認制・取消と予約の締切・参加に向かない条件）を、短い行で出す（`lib/detail-glance.ts`）。登録された条件を言い換えず写し、値が無いものは出さない。貸切か相席かは、予約の方式が公開の応答に来るまで出さない。参加前の注意のうち遅刻・返金に関わる行は畳まず先に出す。言語は「English · Japanese」の1形（カードと詳細で同じ）、開催日時は曜日と時刻の組ごとに1行、0円は「Free／無料」。顔が無いホストは、頭文字の大きな枠を置かず、名前と場所の1行。
 - 日本語だけの差：トップの団体・相談カード、一覧の相談案内と相談用の空状態、企業・学校・ご相談・ご利用の案内。`/ja/about` はナビを「はじめての方へ」とし、h1 で予約サイトの役割を説明する。記事には日本語の体験 CTA と相談帯を出し、FAQ・関連記事・目次・著者欄は共通部品で表示する。英語だけの差は For writers。
 - `apps/web/src/lib/japanese-route-components.test.ts` が日本語専用部品の route import を検査する。例外は相談・街の人・日本語一覧の相談内容に限り、ページの構造を別実装へ戻さない。
 - 和文は欧文より大きく見えるので、見出しの大きさと行間だけ日本語用の値を持つ（About の `titleClassName` など）。
@@ -143,7 +144,7 @@
 | 記事 | 手書き "then, wander the town"、英語の h2 "Kamakura Journal"／日本語の h2 "鎌倉の読みもの"、説明・カテゴリー・操作は locale の文言。両方とも `/guides` または `/ja/guides` があれば一覧へ進む。1本目を大きく、右に次の3本（PC。スマホは縦に並ぶ行）、その下に3列のサムネイル（タブレット2列、スマホは左に正方形のサムネイルの行）。最大10本、複数カテゴリーがあれば絞り込みチップを出す。カードは題名、説明、読了分数、確認・更新日。英日とも `components/HomeJournal.tsx`・`lib/home-journal.ts`。 |
 | 予約の流れ | Pick a date（"Open an experience to choose a date. Times are Japan time."。カードに次の開催日は出さない）/ Pay securely（"Checkout by Stripe in Japanese yen, tax included."）/ Meet your hosts（"Your meeting point appears on your booking page once it's confirmed. We email it again 24 hours before the start."）、手書き "no account needed — book as a guest" |
 | 絵はがき | "Kamakura is small. Walk it."。切手の縁で少し傾け、手書きの地名。リンクなし |
-| ホスト募集 | 英語・日本語で `HostPageContent` を共有。ヒーローでは初回相談の CTA の隣に登録済みホストのログインカードを置き、スマホではその下に並べる。トップの募集帯にもホストログインを添える。 |
+| ホスト募集 | 英語・日本語で `HostPageContent`（言葉は `lib/host-recruit.ts`）を共有（#889）。順は、写真と見出し → ボタン2つ（主「ホスト登録を始める」・副「先に相談する」。登録が閉じていれば相談だけが主）と「登録済みの方はログイン」 → NIHO アカウントの一行 → 公開中の体験（無いときは節ごと出さない） → はじめるまで → 売り方の比較（今の2プランだけ。PC は表、スマホは縦） → NIHO が手伝うこと → よくある質問 → もう一度ボタン2つと規約。手数料を最初に出さない。返事の時間・収入・何日で公開、は書かない。ログイン済みでも自動で飛ばさず、上に「ホスト画面へ」（`providerId` 付き・Stripe からの `connect=return|refresh` で戻った人は、これまでどおり画面へ送る）。日本語のホスト画面からの戻り先は、日本語サイトが開いていれば `/ja/host`（`hostIntroPath()`）。`host_view` は日英とも送る。 |
 | フッター | ブランド説明・運営・丸スタンプの隣に、掲載中カテゴリを含む3グループ（日本語で相談受付中は4グループ）を表示。英語は Explore／Plan your visit／For hosts、日本語は 体験をさがす／ご利用ガイド／団体・ご相談／ホストの方。最下段に著作権・プライバシー・言語切替を置く。 |
 | About（`/about`、英語のみ。#645） | 全幅の写真のヒーロー（NIHO 自前の写真・動かさない）と h1 "It starts in the town’s living room" → 導入の1段落（明朝の大きな文字）→ 写真3枚と手書きのひとこと（local / deep / small）→ 予約の流れ（トップと同じ3ステップ）と "See the experiences" → 運営の紹介（アーチ形の外観写真・"Help and contact"）→ 地元の人向けの淡い緑の帯（`/host`）。体験の写真は使わない |
 | Help の "Common questions"（`/help`。#645） | 既存の Help の下に、同じ幅で手書きのひとこと "good to know" と `<details>` の質問5つ（アカウント・支払い・言語・集合場所・東京からの距離）。矢印は開くと180°回る。JS なしでもキーボードでも開閉できる |

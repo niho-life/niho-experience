@@ -22,7 +22,7 @@ export const NOTIFICATION_ADDRESS_TEXT = {
   login: "ログインで確認したメールアドレスです。",
   chosen: "あなたが設定したメールです。",
   none: "まだ宛先がありません。メールアドレスを入力して確認すると、予約などの通知を受け取れます。",
-  pending: (address: string) => `${address} に確認のメールを送りました。メールのリンクを開くと、宛先がこのアドレスに変わります（1 時間有効）。`,
+  pending: (address: string) => `${address} に確認のメールを送りました。メールのリンクを開くと、宛先がこのアドレスに変わります（24 時間有効）。`,
   previewPending: (address: string) => `${address} に確認のメールを送ります（プレビューでは送りません）。`,
   sent: "確認のメールを送りました。",
   cancelled: "確認を取り消しました。",

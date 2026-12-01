@@ -41,7 +41,7 @@ export const JA_ABOUT_CONTENT: AboutContent = {
   who: {
     eyebrow: "who runs it",
     title: "街のリビング、NIHO",
-    body: "NIHO Travel は、鎌倉駅西口から歩いて2分の街のリビング、NIHO kamakura が運営しています。",
+    body: "NIHO Travel は、鎌倉駅西口から歩いて2分の街のリビング、NIHO kamakura が運営しています。ご予約の契約の相手は、体験ごとの販売者です。体験のページの「特定商取引法に基づく表記」に書いてあります。",
     link: { href: "/ja/help", label: "ヘルプとお問い合わせ" },
     photo: { ...ABOUT_EXTERIOR, alt: "NIHO kamakura の入口" },
   },
