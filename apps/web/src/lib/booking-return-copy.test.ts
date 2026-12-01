@@ -6,7 +6,7 @@ import { bookingReturnBackLabel, bookingReturnCopy, readReturnType } from "./boo
 
 describe("booking return copy (#638)", () => {
   it.each([
-    ["managed-request", false, "NIHO will review your request", "A request takes no card and no payment"],
+    ["managed-request", false, "NIHO support will review your request", "A request takes no card and no payment"],
     ["instant", true, "Check your email for your free booking", "No payment is due."],
     ["instant", false, "Check your email for your booking", "once your payment goes through"],
   ] as const)("says what follows a %s booking (free: %s)", (type, free, heading, lead) => {

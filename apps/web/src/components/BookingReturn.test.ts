@@ -47,10 +47,33 @@ describe("the page after payment (#885, guest-airy-v1 7)", () => {
   it("says an approval request is not confirmed yet, and what the guest gets within 24 hours without promising an answer", () => {
     const managed = render({ type: "managed-request", showReview: false });
     expect(managed).toContain("Your booking isn’t confirmed yet.");
-    expect(managed).toContain("within 24 hours another email: NIHO’s answer, or that the request has ended.");
+    expect(managed).toContain("within 24 hours another email: NIHO support’s answer, or that the request has ended.");
     expect(render({ type: "approval", showReview: false })).toContain("Your booking isn’t confirmed yet. You are charged only if the host accepts.");
-    expect(render({ type: "managed-request", showReview: false, locale: "ja" })).toContain("24時間以内に、事務局の返事か、リクエストが終了したことを、メールでお知らせします。");
+    expect(render({ type: "managed-request", showReview: false, locale: "ja" })).toContain("24時間以内に、NIHO事務局の返事か、リクエストが終了したことを、メールでお知らせします。");
     expect(render({ type: "approval", showReview: false, locale: "ja" })).toContain("ご予約は、まだ確定していません。");
+  });
+
+  it("before an approval there is no booking to find: no button for it, one main button to browse, and one name for NIHO's side", () => {
+    for (const type of ["approval", "managed-request"] as const) {
+      for (const locale of ["en", "ja"] as const) {
+        const html = render({ type, showReview: false, locale });
+        expect(html).not.toContain("Find your booking");
+        expect(html).not.toContain("ご予約を確認する");
+        expect(html).not.toContain(locale === "ja" ? 'href="/bookings?lang=ja"' : 'href="/bookings"');
+        // The one button left is the main one.
+        expect(html.match(/bg-leaf /g)).toHaveLength(1);
+      }
+    }
+    // A booking that is paid keeps its two buttons: find it (main) and browse.
+    expect(render({ type: "instant", showReview: false })).toContain("Find your booking");
+    // NIHO's side is "NIHO support" / "NIHO事務局" and nothing else: no bare "NIHO" actor, no bare "事務局".
+    const en = render({ type: "managed-request", showReview: false });
+    expect(en).toContain("NIHO support will review your request");
+    expect(en).toContain("Wait for an email from NIHO support");
+    expect(en).not.toMatch(/NIHO(’s| will| approves)/);
+    const ja = render({ type: "managed-request", showReview: false, locale: "ja" });
+    expect(ja).toContain("NIHO事務局からのメールをお待ちください");
+    expect(ja.replace(/NIHO事務局/g, "")).not.toContain("事務局");
   });
 });
 
@@ -64,6 +87,17 @@ describe("the answer when a booking cannot be cancelled from the page (#885)", (
     const ja = notCancellableWords(true);
     expect(ja.body).toContain("この操作では、キャンセルも返金もされていません。");
     expect(ja.title).toBe("ここからはキャンセルできない状態です");
+  });
+});
+
+describe("the cancel box where the answer was lost (#885)", () => {
+  it("looks again as its main button, retries with the same command, and never says the booking is kept", async () => {
+    const { boxButtonWords } = await import("./BookingCancel");
+    expect(boxButtonWords(false, false)).toEqual({ main: "Keep my booking", retry: null });
+    expect(boxButtonWords(false, true)).toEqual({ main: "Check again", retry: "Try again" });
+    expect(boxButtonWords(true, false)).toEqual({ main: "予約を残す", retry: null });
+    expect(boxButtonWords(true, true)).toEqual({ main: "もう一度確かめる", retry: "もう一度送る" });
+    for (const ja of [false, true]) expect(JSON.stringify(boxButtonWords(ja, true))).not.toMatch(/Keep|残す/);
   });
 });
 

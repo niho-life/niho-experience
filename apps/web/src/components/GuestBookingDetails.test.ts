@@ -152,6 +152,9 @@ describe("a payment under review for an independent sale (#885)", () => {
     expect(ja).not.toContain("返金");
     // A booking NIHO sells keeps its words, with the full refund.
     expect(render(view({ status: "PAYMENT_REVIEW", freeCancellationOpen: false, bookingContact: "NIHO_SUPPORT", sellerDisplayName: "Synthetic Seller" } as never))).toContain("we'll refund the full amount");
+  });
+});
+
 describe("the booking page in the mock's order (#885, guest-airy-v1 8)", () => {
   const open = (booking: GuestBookingView) => renderToStaticMarkup(createElement(GuestBookingDetails, { booking, now: NOW, conversation: { open: true, messages: [] } as never })).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
   const at = (html: string, text: string) => html.indexOf(text);
@@ -186,6 +189,17 @@ describe("the booking page in the mock's order (#885, guest-airy-v1 8)", () => {
     const office = open(view({ bookingContact: "NIHO_SUPPORT", sellerDisplayName: "Synthetic Seller" } as never));
     expect(office).toContain("You can also write by email");
     expect(office).not.toContain("doesn't answer");
+    // An independent sale's window is its seller's: NIHO is not shown as a second one (the message row stays while the conversation is open).
+    const independent = open(view({ bookingContact: "INDEPENDENT", sellerDisplayName: "Synthetic Seller" } as never));
+    expect(independent).toContain("Can't find us?");
+    expect(independent).toContain("Opens your conversation on this page");
+    expect(independent).not.toContain("Email NIHO");
+    expect(independent).not.toContain("mailto:");
+    const independentJa = open(view({ bookingContact: "INDEPENDENT", sellerDisplayName: "Synthetic Seller", guestLanguage: "JA" } as never));
+    expect(independentJa).toContain("会えないときは");
+    expect(independentJa).not.toContain("NIHOにメール");
+    // With the conversation closed it has no row at all, so no empty section either.
+    expect(render(view({ bookingContact: "INDEPENDENT", sellerDisplayName: "Synthetic Seller" } as never))).not.toContain("Can't find us?");
     // Not offered once the experience is over, or when the booking is not confirmed.
     expect(open(view({ experienceEnded: true }))).not.toContain("Can't find us?");
     expect(open(view({ status: "CANCELLED", freeCancellationOpen: false }))).not.toContain("Can't find us?");
@@ -216,5 +230,70 @@ describe("cancelling: the refund's time and a way on after the host cancels (#88
     expect(render(cancelled({ guestLanguage: "JA" }))).toContain('href="/ja/experiences/synthetic-tea"');
     expect(render(cancelled({ cancelledBy: "GUEST" }))).not.toContain("See other dates");
     expect(render(cancelled({ experienceListed: false }))).not.toContain("See other dates");
+  });
+
+  it("offers other dates only while the experience is listed and takes bookings; otherwise the list of experiences, in both languages", () => {
+    for (const patch of [{ experienceListed: false }, { experienceAcceptsBookings: false }, { experienceListed: false, experienceAcceptsBookings: false }] as Partial<GuestBookingView>[]) {
+      const html = render(cancelled(patch));
+      expect(html).not.toContain("See other dates");
+      // (The receipt's own "See the experience" link stays; what is checked is the cancelled notice's way on.)
+      expect(html.slice(0, html.indexOf('id="booking-messages"'))).not.toContain('href="/experiences/synthetic-tea"');
+      expect(html).toContain("Browse other experiences");
+      expect(html).toContain('href="/experiences"');
+      const ja = render(cancelled({ ...patch, guestLanguage: "JA" }));
+      expect(ja).not.toContain("ほかの日を見る");
+      expect(ja).toContain("ほかの体験を見る");
+      expect(ja).toContain('href="/ja/experiences"');
+    }
+    const open = render(cancelled({ experienceListed: true, experienceAcceptsBookings: true }));
+    expect(open).toContain("See other dates");
+    expect(open).not.toContain("Browse other experiences");
+  });
+});
+
+describe("a confirmed booking always shows the terms it was made on, and points only at what is there (#885)", () => {
+  const renderWith = (booking: GuestBookingView, independentRequestsToHost = false) => renderToStaticMarkup(createElement(GuestBookingDetails, { booking, now: NOW, independentRequestsToHost })).replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
+  // The deadline (2026-12-19 10:00 Japan) is ahead of NOW, but the database says the window is closed: the case of every state after it.
+  const closed = (patch: Partial<GuestBookingView> = {}) => view({ freeCancellationOpen: false, ...patch });
+  const request = (status: "OPEN" | "DECLINED") => ({ status, requestedAtUtc: "2026-12-12T00:00:00.000Z", declineMessage: null, ...(status === "DECLINED" ? { declinedAtUtc: "2026-12-13T00:00:00.000Z" } : {}) }) as never;
+
+  it("while the guest's request to cancel is open, after it was declined, once the experience has ended and when the host answers (independent sale)", () => {
+    const states: [string, GuestBookingView, boolean][] = [
+      ["an open request", closed({ cancellationRequest: request("OPEN") }), false],
+      ["a declined request", closed({ cancellationRequest: request("DECLINED") }), false],
+      ["an ended experience", closed({ experienceEnded: true }), false],
+      ["an independent sale after its deadline", closed({ bookingContact: "INDEPENDENT" } as never), true],
+    ];
+    for (const [name, booking, independent] of states) {
+      const html = renderWith(booking, independent);
+      expect(html, name).toContain("Free cancellation ended 1 day before the start.");
+      // No button is below, so nothing says "below" or "your booking page" for asking: no promise of what is not there (#898).
+      const section = html.slice(html.indexOf('id="booking-changes"'), html.indexOf("booking-receipt"));
+      expect(section, name).not.toMatch(/ask to cancel below|from your booking page|button/i);
+      const ja = renderWith({ ...booking, guestLanguage: "JA" } as GuestBookingView, independent);
+      expect(ja, name).toContain("無料キャンセルの受付は、開始の1日前に終了しました。");
+      const jaSection = ja.slice(ja.indexOf('id="booking-changes"'), ja.indexOf("booking-receipt"));
+      expect(jaSection, name).not.toMatch(/下の「キャンセルを依頼する」|下のボタン|予約ページから/);
+    }
+  });
+
+  it("a partial-refund rule keeps its rate in those states too, without a closing line that points nowhere", () => {
+    const html = renderWith(custom(5_000, { freeCancellationOpen: false, cancellationRequest: request("OPEN") }));
+    expect(html).toContain("50% cancellation refund ended 2 days before the start.");
+    expect(html).not.toMatch(/After that, you can ask to cancel|ask to cancel below/);
+    const ja = renderWith(custom(5_000, { freeCancellationOpen: false, cancellationRequest: request("OPEN"), guestLanguage: "JA" }));
+    expect(ja).toContain("50%返金のキャンセルの受付は、開始の2日前に終了しました。");
+    expect(ja).not.toMatch(/それ以降は、下のボタン|下の「キャンセルを依頼する」/);
+  });
+
+  it("still points at its button where there is one (the deadline passed and the guest may ask)", () => {
+    const html = renderWith(closed({ freeCancellationUntilUtc: "2026-12-05T01:00:00.000Z" }));
+    expect(html).toContain("You can still ask to cancel below.");
+    expect(html).toContain("Ask to cancel");
+  });
+
+  it("not on a cancelled booking or one whose place is being checked (it has no terms yet or any more)", () => {
+    expect(renderWith(view({ status: "CANCELLED", freeCancellationOpen: false, cancelledAtUtc: "2026-12-05T00:00:00.000Z", cancelledBy: "GUEST" }))).not.toContain("Free cancellation");
+    expect(renderWith(view({ status: "PAYMENT_REVIEW", freeCancellationOpen: false }))).not.toContain("Free cancellation");
   });
 });

@@ -210,6 +210,8 @@ export interface BookingNoticeFacts {
   readonly hostDisplayName: string;
   /** Whether the experience still has a public page, and whether that page is the Japanese one only (#885): where "see other dates" may lead. */
   readonly experienceListed?: boolean;
+  /** Whether that page also takes bookings now: "see other dates" is offered only then. */
+  readonly experienceAcceptsBookings?: boolean;
   readonly japaneseOnly?: boolean;
   /** Exact seller/provider/contact identity for the two active sales plans. */
   readonly bookingIdentity?: BookingConfirmationEmail["bookingIdentity"];
@@ -575,7 +577,8 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
     hostDisplayName: text(seller.displayName, "seller_snapshot.displayName"),
-    experienceListed: row.product_status === "PUBLISHED",
+    experienceListed: row.page_visible === true,
+    experienceAcceptsBookings: row.booking_open === true,
     japaneseOnly: row.japanese_only === true,
     ...(identity ? { bookingIdentity: identity } : {}),
   };

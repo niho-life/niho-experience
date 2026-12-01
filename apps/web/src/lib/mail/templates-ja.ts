@@ -147,8 +147,11 @@ export function bookingNoticeEmailJa(email: BookingNoticeEmail, options: { reado
       facts,
       { kind: "p", text: refund },
       // ホストの都合の中止：体験のページが残っているときは、別の日へのリンク（#885）。
-      ...(email.cancelledBy === "HOST" && email.experienceListed !== false
-        ? [{ kind: "link", lead: "別の日はいかがでしょうか。", label: "ほかの日を見る", href: absolute(options.siteUrl, `/ja/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const]
+      // 公開中で、いま予約を受け付けているときだけ。そうでなければ体験のページに日は無いので、体験の一覧へ。
+      ...(email.cancelledBy === "HOST"
+        ? [email.experienceListed !== false && email.experienceAcceptsBookings !== false
+          ? { kind: "link", lead: "別の日はいかがでしょうか。", label: "ほかの日を見る", href: absolute(options.siteUrl, `/ja/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const
+          : { kind: "link", lead: "ほかの体験はいかがでしょうか。", label: "ほかの体験を見る", href: absolute(options.siteUrl, "/ja/experiences") } as const]
         : []),
       ...page,
       support,

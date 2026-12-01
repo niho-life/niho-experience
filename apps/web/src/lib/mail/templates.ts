@@ -378,8 +378,11 @@ export function bookingNoticeEmail(email: BookingNoticeEmail, options: { readonl
       facts,
       { kind: "p", text: refund },
       // The host called it off: the way to another date, when the experience still has a page (#885).
-      ...(email.cancelledBy === "HOST" && email.experienceListed !== false
-        ? [{ kind: "link", lead: "Would another date suit you?", label: "See other dates", href: absolute(options.siteUrl, `${email.japaneseOnly ? "/ja" : ""}/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const]
+      // Only while the experience is listed and still takes bookings; otherwise its page has no dates, so the way is to the list of experiences.
+      ...(email.cancelledBy === "HOST"
+        ? [email.experienceListed !== false && email.experienceAcceptsBookings !== false
+          ? { kind: "link", lead: "Would another date suit you?", label: "See other dates", href: absolute(options.siteUrl, `${email.japaneseOnly ? "/ja" : ""}/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const
+          : { kind: "link", lead: "Would another experience suit you?", label: "Browse other experiences", href: absolute(options.siteUrl, `${email.japaneseOnly ? "/ja" : ""}/experiences`) } as const]
         : []),
       ...page,
       contact,
@@ -445,7 +448,7 @@ function instantInLocale(value: string, locale: "en" | "ja"): string {
 /** MANAGED_20 request lifecycle mail. Checkout URLs exist only in this in-memory render call. */
 export function managedGuestBookingEmail(
   email: ManagedGuestMailEmail,
-  options: { readonly checkoutUrl?: string; readonly checkoutExpiresAtUtc?: string },
+  options: { readonly checkoutUrl?: string; readonly checkoutExpiresAtUtc?: string; /** The time this mail is written (sent), for the cancellation terms; the clock when not given. */ readonly now?: Date },
 ): RenderedMail {
   const experience = oneLine(email.experienceTitle);
   const ja = email.guestLanguage === "JA";
@@ -461,18 +464,20 @@ export function managedGuestBookingEmail(
       : [["Experience", experience], ["Date", calendarDate(email.localDate, DATE_LONG)], ["Time", `${formatClock(email.localStartTime)} ${zoneName(email.timeZone)}`],
         ...(group ? [["Guests", group] as const] : []), ...(total ? [["Total", total] as const] : []), ["Booking reference", email.publicBookingId]],
   };
-  // The cancellation terms fixed with the request, in the words of the confirmation email and the booking page (#885).
+  // The cancellation terms fixed with the request, in the words of the confirmation email and the booking page (#885). Judged at the time
+  // of writing (the moment of sending), never at the hold's end, and said plain: there is no booking page to open until the booking is confirmed.
+  const writtenAt = options.now ?? new Date();
   const terms = email.startUtc !== undefined && email.cancellationRefundBasisPoints !== undefined && email.cancellationWindowMinutesBeforeStart !== undefined
     ? (ja ? cancellationTermsWordsJa : cancellationTermsWords)({
         cancellationPolicy: email.cancellationPolicy ?? "NONE", cancellationWindowMinutesBeforeStart: email.cancellationWindowMinutesBeforeStart,
         cancellationRefundBasisPoints: email.cancellationRefundBasisPoints, startUtc: email.startUtc, timeZone: email.timeZone,
-      }, new Date(email.holdExpiresAtUtc))
+      }, writtenAt, "plain")
     : null;
   const termsBlock: MailBlock[] = terms ? [{ kind: "p", text: ja ? `キャンセルの条件：${terms}` : `Cancellation: ${terms}` }] : [];
   if (email.kind === "REQUEST_RECEIVED") {
     return mail(ja ? `予約リクエストを受け付けました：${experience}` : `We received your booking request: ${experience}`, [
       { kind: "p", text: ja ? `${oneLine(email.guestName)} 様` : `Hi ${oneLine(email.guestName)},` },
-      { kind: "p", text: ja ? "予約リクエストを受け付けました。この時点ではお支払いは発生していません。NIHO事務局が確認後、結果をメールでお知らせします。" : "We received your booking request. No payment has been taken. NIHO will review it and email you with the result." },
+      { kind: "p", text: ja ? "予約リクエストを受け付けました。この時点ではお支払いは発生していません。NIHO事務局が確認後、結果をメールでお知らせします。" : "We received your booking request. No payment has been taken. NIHO support will review it and email you with the result." },
       facts,
       ...termsBlock,
       // 返事の期限と支払いの期限を言葉の上で分ける (#885, B): this is the time to be answered by; the time to pay comes with the approval.
