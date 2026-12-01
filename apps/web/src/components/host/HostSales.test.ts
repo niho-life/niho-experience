@@ -26,10 +26,10 @@ const chartHtml = (values: (number | null)[]) => renderToStaticMarkup(createElem
 const heightOf = (html: string) => Number(html.match(/relative grid grid-cols-6[^>]*style="height:(\d+(?:\.\d+)?)px"/)?.[1]);
 
 describe("売上のグラフ（#864）", () => {
-  it("6か月とも 0 円のときは、上の空白を残さず、高さを詰めて1文を言う", () => {
+  it("6か月とも受取額が 0 円のときは、上の空白を残さず、高さを詰めて1文を言う（全額返金した月も 0 円なので「売上がない」とは言わない）", () => {
     const html = chartHtml([0, 0, 0, 0, 0, 0]);
     expect(html).toContain(SALES_CHART_EMPTY_TEXT);
-    expect(SALES_CHART_EMPTY_TEXT).toBe("この6か月の売上はまだありません");
+    expect(SALES_CHART_EMPTY_TEXT).toBe("この6か月の受取額は0円です");
     expect(heightOf(html)).toBeLessThan(80);
     // どの月も選べる（リンクは残る）。
     expect(html.match(/<a /g)).toHaveLength(6);

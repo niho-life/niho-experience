@@ -59,8 +59,8 @@ function compactAmount(value: number | null): string {
   return `${sign}${size.toLocaleString("ja-JP")}`;
 }
 
-/** 6か月とも 0 円のとき、グラフの代わりに言う 1 文（#864）。 */
-export const SALES_CHART_EMPTY_TEXT = "この6か月の売上はまだありません";
+/** 6か月とも受取額が 0 円のとき、グラフの代わりに言う 1 文（#864）。売上があって全額を返金した月も 0 円なので、「売上がない」とは言わない。 */
+export const SALES_CHART_EMPTY_TEXT = "この6か月の受取額は0円です";
 
 const PLOT = 112;
 const ABOVE = 30;
