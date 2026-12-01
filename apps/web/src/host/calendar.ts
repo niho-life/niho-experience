@@ -26,6 +26,24 @@ export const GOOGLE_DISCONNECTED_TEXT = "Google カレンダーの接続を切�
 export const GOOGLE_DISCONNECT_FAILED_TEXT = "接続を切れませんでした。時間をおいて、もう一度お試しください。";
 /** 空きの確認 while the busy reads fail: the experience site closes new bookings until one succeeds (#238). */
 export const GOOGLE_SYNC_FAILING_TEXT = "Google の予定を読めないため、新しい予約を止めています";
+/**
+ * Google との接続が切れた（Google が許可を取り消した・接続を読める人がいない）とき、いま受付がどうなっているか（#866）。
+ * カレンダー・設定・ホームが同じ文を使う。`blocking` は「予定がある時間は予約を受け付けない」設定のとき。
+ */
+export function googleLostText(blocking: boolean): string {
+  return `Google との接続が切れました。${blocking ? "新しい予約を止めています。" : ""}いまの予約はそのままです`;
+}
+/** ...のあと、あなたがすること。 */
+export const GOOGLE_RECONNECT_ACTION_TEXT = "もう一度つなぐと、Google の予定を確かめて受付を再開します";
+/**
+ * 接続を切る前の確認：切ったあと、受付と予約がどうなるか。カレンダーの Google の画面と設定が同じ文を使う。会場・講師の Google を使っている
+ * ときは、その確認が保留になり、その体験の新しい予約が止まる（`RESOURCE_GOOGLE_UNAVAILABLE`）ことも言う。
+ */
+export function googleDisconnectEffectText(resourceBlocking: boolean): string {
+  return resourceBlocking
+    ? "予約は消えません。会場・講師の Google を使っている体験は、つなぎ直すか「使わない」に変えるまで、新しい予約を止めます。ほかの体験は、Google に予定がある時間にも予約が入るようになります。"
+    : "予約は消えません。書き込んだ予定は残ります。Google に予定がある時間にも、予約が入るようになります。";
+}
 export const CALENDAR_FEED_ISSUED_TEXT = "URL を作りました";
 export const CALENDAR_FEED_RENEWED_TEXT = "URL を作り直しました。登録したカレンダーで、新しい URL を登録し直してください";
 export const CALENDAR_FEED_REVOKED_TEXT = "URL を止めました。登録したカレンダーには予約が届かなくなります";
@@ -48,7 +66,7 @@ export interface GoogleCalendarView {
 export function googleCalendarView(google: HostGoogleCalendar): GoogleCalendarView {
   const status = GOOGLE_CALENDAR_STATUS[google.status];
   if (google.status === "connected") return { status, text: google.account ?? "Google アカウント", connect: null, settings: true };
-  if (google.status === "revoked") return { status, text: "Google カレンダーの権限が取り消されたため、予定の確認と書き込みを止めています", connect: "もう一度つなぐ", settings: false };
+  if (google.status === "revoked") return { status, text: `${googleLostText(google.blockBusy)}。${GOOGLE_RECONNECT_ACTION_TEXT}`, connect: "もう一度つなぐ", settings: false };
   return { status, text: "つなぐと、予定がある時間は予約を受け付けません", connect: "つなぐ", settings: false };
 }
 
@@ -179,7 +197,7 @@ export interface HomeCalendarPrompt {
  * sign-in configured (HostCalendarLoad).
  */
 export function homeCalendarPrompt(google: HostGoogleCalendar | null): HomeCalendarPrompt | null {
-  if (google?.status === "revoked") return { title: "Google カレンダーの接続が切れました", text: "もう一度つなぐまで、予定の確認と書き込みを止めています", action: "もう一度つなぐ" };
+  if (google?.status === "revoked") return { title: "Google カレンダーの接続が切れました", text: `${googleLostText(google.blockBusy).replace("Google との接続が切れました。", "")}。${GOOGLE_RECONNECT_ACTION_TEXT}`, action: "もう一度つなぐ" };
   if (google?.status === "disconnected") return { title: "Google カレンダーをつなぐ", text: "予定がある時間は予約を受け付けません", action: "つなぐ" };
   return null;
 }

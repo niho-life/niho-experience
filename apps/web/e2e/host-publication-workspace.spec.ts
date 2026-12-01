@@ -1469,3 +1469,91 @@ test("the wording about input that waits for the first sale terms says it stays 
   await expect(party).not.toContainText("このブラウザーに残ります");
 });
 
+test("the booking guide has an English set beside the Japanese one: switch the language, write each, and the English one is saved as `en` (#887)", async ({ page }) => {
+  const saves: Array<Record<string, unknown>> = [];
+  const media = [{ id: "cover-one", previewUrl: `${ORIGIN}/cover-one.jpg`, width: 960, height: 720, byteSize: 100, altText: "Cover", altTextJa: "表紙", publicCredit: null, position: 0, sourcePosition: 0, placement: "GALLERY" }];
+  await mountHost(page, baseProduct({ media }), [], [], { guideSaves: saves });
+  const dialog = await openEditor(page, "予約後に送る集合案内");
+  const language = dialog.getByRole("group", { name: "案内の言語" });
+  await expect(language.getByRole("button", { name: "日本語" })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.locator("[data-guide-language-note]")).toContainText("英語の旅行者には、この日本語のまま出ます");
+  await dialog.getByRole("textbox", { name: "集合場所の目印", exact: true }).fill("青い旗の前");
+  await dialog.getByRole("textbox", { name: "住所", exact: true }).fill("鎌倉市1-2-3");
+  await language.getByRole("button", { name: /^英語/ }).click();
+  await expect(dialog.locator("[data-guide-language-note]")).toContainText("英語の旅行者には、日本語のまま出ます");
+  await dialog.getByRole("textbox", { name: "集合場所の目印（英語）" }).fill("Blue flag at the station");
+  await dialog.getByRole("textbox", { name: "住所（英語）" }).fill("1-2-3 Kamakura (east exit)");
+  await dialog.getByRole("textbox", { name: "持ち物（英語・1行に1つ）" }).fill("Water bottle\n");
+  await expect(dialog.locator("[data-guide-language-note]")).toContainText("日本語の住所も並べて出します");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0]).toMatchObject({ guide: { collectionOverview: "青い旗の前", address: "鎌倉市1-2-3", en: { collectionOverview: "Blue flag at the station", address: "1-2-3 Kamakura (east exit)", itemsToBring: ["Water bottle"], accessInstructions: "", entranceInstructions: "", weatherPlan: "" } } });
+});
+
+test("a guide with no English written is saved with `en: null`, and writing then clearing English is not a change (#887)", async ({ page }) => {
+  const saves: Array<Record<string, unknown>> = [];
+  await mountHost(page, baseProduct(), [], [], { guideSaves: saves });
+  const dialog = await openEditor(page, "予約後に送る集合案内");
+  const language = dialog.getByRole("group", { name: "案内の言語" });
+  await language.getByRole("button", { name: /^英語/ }).click();
+  await dialog.getByRole("textbox", { name: "住所（英語）" }).fill("temporary");
+  await expect(dialog.getByRole("button", { name: "保存", exact: true })).toBeEnabled();
+  await dialog.getByRole("textbox", { name: "住所（英語）" }).fill("");
+  await expect(dialog.getByRole("button", { name: "保存", exact: true })).toHaveCount(0);
+  await language.getByRole("button", { name: "日本語" }).click();
+  await dialog.getByRole("textbox", { name: "集合場所の目印", exact: true }).fill("青い旗の前");
+  await dialog.getByRole("textbox", { name: "住所", exact: true }).fill("鎌倉市1-2-3");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  // The screen knows the English set, so it says there is none (`null`); an older screen would send no `en` at all, and the server would keep what it has.
+  expect((saves[0]!.guide as Record<string, unknown>).en).toBeNull();
+});
+
+test("with an English set already saved, a Japanese-only edit sends it along, and emptying it sends `en: null` so it is removed (#887)", async ({ page }) => {
+  const saves: Array<Record<string, unknown>> = [];
+  const english = { collectionOverview: "Blue flag", address: "1-2-3 Kamakura", accessInstructions: "", entranceInstructions: "", itemsToBring: [], weatherPlan: "" };
+  const stored = { collectionOverview: "青い旗の前", address: "鎌倉市1-2-3", accessInstructions: "", entranceInstructions: "", mapUrl: null, photoAssetId: null, itemsToBring: [], weatherPlan: "", en: english };
+  await mountHost(page, baseProduct(), [], [], { guideSaves: saves, guideResponse: { bookingGuide: { version: 3, guide: stored, updatedAtUtc: "2026-11-29T00:00:00.000Z" } } });
+  const dialog = await openEditor(page, "予約後に送る集合案内");
+  const language = dialog.getByRole("group", { name: "案内の言語" });
+  await expect(language.getByRole("button", { name: /^英語$/ })).toBeVisible();
+  await dialog.getByRole("textbox", { name: "集合場所の目印", exact: true }).fill("改札の前");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => saves.length).toBe(1);
+  expect(saves[0]).toMatchObject({ expectedVersion: 3, guide: { collectionOverview: "改札の前", en: { collectionOverview: "Blue flag", address: "1-2-3 Kamakura" } } });
+  // The editor closes after a save; open it again to empty the English set.
+  const again = await openEditor(page, "予約後に送る集合案内");
+  await again.getByRole("group", { name: "案内の言語" }).getByRole("button", { name: /^英語/ }).click();
+  await again.getByRole("textbox", { name: "集合場所の目印（英語）" }).fill("");
+  await again.getByRole("textbox", { name: "住所（英語）" }).fill("");
+  await again.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => saves.length).toBe(2);
+  expect(saves[1]).toMatchObject({ expectedVersion: 4, guide: { collectionOverview: "改札の前", en: null } });
+});
+
+test("English words with no English meeting-place name are refused where they are written, nothing is sent, and nothing typed is lost (#887)", async ({ page }) => {
+  const saves: Array<Record<string, unknown>> = [];
+  await mountHost(page, baseProduct(), [], [], { guideSaves: saves });
+  const dialog = await openEditor(page, "予約後に送る集合案内");
+  await dialog.getByRole("textbox", { name: "集合場所の目印", exact: true }).fill("青い旗の前");
+  await dialog.getByRole("group", { name: "案内の言語" }).getByRole("button", { name: /^英語/ }).click();
+  const address = dialog.getByRole("textbox", { name: "住所（英語）" });
+  await address.fill("1-2-3 Kamakura");
+  await expect(dialog.getByText("英語の「集合場所の目印」を入れてください。").first()).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "集合場所の目印（英語）" })).toHaveAttribute("aria-invalid", "true");
+  await dialog.getByRole("button", { name: "保存", exact: true }).click();
+  await page.waitForTimeout(400);
+  expect(saves).toHaveLength(0);
+  await expect(address).toHaveValue("1-2-3 Kamakura");
+});
+
+test("a product taking bookings with no guide says it is not there yet, that it shows at once for the confirmed, and that it is not a condition to start (#887)", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }));
+  const dialog = await openEditor(page, "予約後に送る集合案内");
+  await expect(dialog).toContainText("まだ入れていません。入れると、確定した人にすぐ見えます。");
+  await expect(dialog).toContainText("受付を始める条件ではありません");
+  await mountHost(page, baseProduct());
+  const closed = await openEditor(page, "予約後に送る集合案内");
+  await expect(closed).not.toContainText("まだ入れていません");
+});
+

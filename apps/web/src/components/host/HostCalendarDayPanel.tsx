@@ -61,6 +61,8 @@ export interface HostOccurrenceDetailProps {
   onCommand: (body: Record<string, unknown>, focusDate: string) => void;
   onSales: (desired: "OPEN" | "CLOSED", undo?: boolean) => void;
   onAirbnbBusy: (busy: boolean) => void;
+  /** 掲載先の状態を読み直す（読んでいるだけで、保存しているものの版は動かさない）。 */
+  onReloadChannels?: () => void;
 }
 
 /**
@@ -69,7 +71,7 @@ export interface HostOccurrenceDetailProps {
  * Mount it with `key={item.id}` so another occurrence starts at the top.
  */
 export function HostOccurrenceDetail({
-  item, data, providerId, productEditBase, canOpenBookings, canOpenProduct, dataFresh, saving, pending, anchorsBusy, channelState, salesChange, onCommand, onSales, onAirbnbBusy,
+  item, data, providerId, productEditBase, canOpenBookings, canOpenProduct, dataFresh, saving, pending, anchorsBusy, channelState, salesChange, onCommand, onSales, onAirbnbBusy, onReloadChannels,
 }: HostOccurrenceDetailProps) {
   const [pane, setPane] = useState<Pane>("occurrence");
   const [confirmingEnd, setConfirmingEnd] = useState(false);
@@ -193,7 +195,7 @@ export function HostOccurrenceDetail({
       focusRef={stayEnd} stayRef={stayEnd} confirm={<button type="submit" className={DANGER_BUTTON}>この日で終わりにする</button>}
       onConfirm={() => onCommand({ action: "setRuleEnd", experienceId: occurrenceRule.experienceId, ruleId: occurrenceRule.id, expectedVersion: occurrenceRule.version, endsOn: item.sourceLocalDate }, item.localDate)}
       onClose={() => setConfirmingEnd(false)} /> : null}
-    {pane === "channels" ? <HostCalendarChannelDetails state={channelState} occurrenceId={item.id} /> : null}
+    {pane === "channels" ? <HostCalendarChannelDetails state={channelState} occurrenceId={item.id} onReload={onReloadChannels} /> : null}
     <div hidden={pane !== "occurrence" && pane !== "airbnb"}>
       <HostAirbnbGoogleSetup key={`${providerId}:${item.experienceId}:${item.id}`} providerId={providerId} productId={item.experienceId} occurrenceId={item.id}
         canManage={data.scope === "MEMBER" && data.google.canManage} onBusyChange={onAirbnbBusy} panelOpen={pane === "airbnb"} locked={blocked}
@@ -230,6 +232,36 @@ export interface HostCalendarDayPanelProps {
   detail: Omit<HostOccurrenceDetailProps, "item" | "data">;
 }
 
+/**
+ * A switch that scrolls sideways (the day's occurrences, with four or more on a phone) says so (#866): a fade over the edge where more is, and one
+ * line with the count. It looks at the scroller inside (`data-host-segmented`); the chosen item is brought into view when the choice changes.
+ */
+function ScrollHint({ count, chosenKey, children }: { count: number; chosenKey: string; children: ReactNode }) {
+  const root = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const scroller = root.current?.querySelector<HTMLElement>("[data-host-segmented]");
+    if (!scroller) return;
+    const update = () => setEdges({ left: scroller.scrollLeft > 2, right: scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 2 });
+    const observer = new ResizeObserver(update);
+    observer.observe(scroller);
+    scroller.addEventListener("scroll", update, { passive: true });
+    return () => { observer.disconnect(); scroller.removeEventListener("scroll", update); };
+  }, [count]);
+  useEffect(() => {
+    root.current?.querySelector<HTMLElement>('[data-host-segmented] [aria-pressed="true"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [chosenKey]);
+  const fade = "pointer-events-none absolute inset-y-0 z-10 w-12 from-sand to-transparent";
+  return <div ref={root} className="space-y-1">
+    <div className="relative">
+      {children}
+      {edges.left ? <span aria-hidden="true" data-scroll-more="left" className={`${fade} left-0 rounded-l-full bg-gradient-to-r`} /> : null}
+      {edges.right ? <span aria-hidden="true" data-scroll-more="right" className={`${fade} right-0 rounded-r-full bg-gradient-to-l`} /> : null}
+    </div>
+    {edges.left || edges.right ? <p className="text-meta text-muted">この日の開催は{count}件あります。横にすべらせると、続きが見えます。</p> : null}
+  </div>;
+}
+
 /** The body of the side column / sheet (#839): the day's occurrences (a list when there are several), the chosen one's detail, or 「開催はありません」. */
 export function HostCalendarDayPanel({ day, ready, failed, items, selected, warnedIds, data, locked, showAdd, addNote = null, canAdd, feedback, google, onPick, onAdd, detail }: HostCalendarDayPanelProps) {
   return <div className="space-y-6">
@@ -239,10 +271,10 @@ export function HostCalendarDayPanel({ day, ready, failed, items, selected, warn
         action={showAdd ? <button type="button" aria-haspopup="dialog" disabled={!canAdd} onClick={(event) => onAdd(event.currentTarget)}
           className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>この日に開催を追加</button> : undefined} />
       : <>
-        {items.length > 1 ? <div inert={locked} className={locked ? "opacity-55" : undefined}>
+        {items.length > 1 ? <div inert={locked} className={locked ? "opacity-55" : undefined}><ScrollHint count={items.length} chosenKey={selected?.id ?? ""}>
           <HostSegmented label={`${dateLabel(day)}の開催`} current={selected?.id ?? ""} onSelect={(id) => { const entry = items.find((candidate) => candidate.id === id); if (entry) onPick(entry); }}
             items={items.map((entry) => ({ key: entry.id, label: `${timeLabel(entry.startUtc)}${items.some((other) => other.experienceId !== entry.experienceId) ? ` ${entry.experienceTitle}` : ""}${warnedIds.has(entry.id) ? " 要確認" : ""}` }))} />
-        </div> : null}
+        </ScrollHint></div> : null}
         {selected ? <HostOccurrenceDetail key={`${selected.id}:${detail.editResetKey ?? 0}`} item={selected} data={data} {...detail} /> : null}
       </>}
     {google ? <button type="button" aria-haspopup="dialog" disabled={google.disabled} onClick={(event) => google.onOpen(event.currentTarget)}

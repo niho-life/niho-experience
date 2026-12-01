@@ -23,6 +23,8 @@ import { adminEmailAllowed } from "@/lib/admin/google-login";
 import { experiencePublicationRepository, guideOfficeRepository, guideRepository, hostAccountIdentities } from "@/lib/experience/store-server";
 import { checkNihoArticleAuthority } from "@/lib/article-authority/server";
 import { writeFeatureReady } from "@/lib/write/entry";
+import { guidePublicPath, type GuideLanguage } from "@/lib/write/public-path";
+import type { WritePublishReason } from "@/lib/write/publish-reason";
 import { clearSessionCookie, loadHostProvidersFresh, siteOrigin } from "@/lib/host/server";
 import { mutationFromSameOrigin } from "@/lib/host/relay";
 import { readBoundedJson, ResponseBodyTooLarge } from "@/lib/read-bounded-json";
@@ -148,11 +150,12 @@ export async function loadWriteContext(providerId?: string): Promise<
   };
 }
 
-export function writeApiError(error: unknown): NextResponse {
-  if (error instanceof StoreValidationError) return writeJson({ error: "invalid_input" }, 400);
-  if (error instanceof StoreConflictError) return writeJson({ error: "conflict" }, 409);
+export function writeApiError(error: unknown, reason: WritePublishReason | null = null): NextResponse {
+  const why = reason ? { reason } : {};
+  if (error instanceof StoreValidationError) return writeJson({ error: "invalid_input", ...why }, 400);
+  if (error instanceof StoreConflictError) return writeJson({ error: "conflict", ...why }, 409);
   if (error instanceof StorePermissionDeniedError) return writeJson({ error: "forbidden" }, 403);
-  if (error instanceof StoreGuideProductLinkUnavailableError) return writeJson({ error: "guide_product_link_unavailable" }, 422);
+  if (error instanceof StoreGuideProductLinkUnavailableError) return writeJson({ error: "guide_product_link_unavailable", ...why }, 422);
   // An article outside this actor's current OWNER scope is indistinguishable
   // from a missing one. Provider selection is rejected earlier with 403.
   if (error instanceof StoreAccessDeniedError || error instanceof StoreNotFoundError) return writeJson({ error: "not_found" }, 404);
@@ -208,12 +211,16 @@ function parseContent(value: unknown): GuideContent | null {
   };
 }
 
+/**
+ * カバー：写真と説明だけを送ればよい（#926）。`credit`・`webConfirmed` は、古い画面が送ってきても受けるが、使わない（上げた写真の記録から、サーバーが
+ * 入れる：coverFromPhotoRecord）。ここでは、送られなかった分を空・未確認にして、store の形にそろえるだけ。
+ */
 function parseCover(value: unknown): GuideDraftCover | null {
-  const cover = exactObject(value, ["assetId", "alt", "credit", "webConfirmed"]);
-  return cover && typeof cover.assetId === "string" && typeof cover.alt === "string"
-    && typeof cover.credit === "string" && typeof cover.webConfirmed === "boolean"
-    ? { assetId: cover.assetId, alt: cover.alt, credit: cover.credit, webConfirmed: cover.webConfirmed }
-    : null;
+  const cover = objectWithOnly(value, ["assetId", "alt", "credit", "webConfirmed"]);
+  if (!cover || typeof cover.assetId !== "string" || typeof cover.alt !== "string") return null;
+  if (cover.credit !== undefined && typeof cover.credit !== "string") return null;
+  if (cover.webConfirmed !== undefined && typeof cover.webConfirmed !== "boolean") return null;
+  return { assetId: cover.assetId, alt: cover.alt, credit: cover.credit ?? "", webConfirmed: cover.webConfirmed ?? false };
 }
 
 function parseLinks(value: unknown): readonly GuideProductLinkInput[] | null {
@@ -400,6 +407,7 @@ export async function createGuideIdempotently(
   return { article, created, experienceLinked: link !== null };
 }
 
-export function guidePublicUrl(slug: string): string {
-  return new URL(`/guides/${encodeURIComponent(slug)}`, config.siteUrl).toString();
+/** The absolute URL of a published article, on the site of its own language (#922). */
+export function guidePublicUrl(slug: string, language: GuideLanguage | undefined): string {
+  return new URL(guidePublicPath(slug, language), config.siteUrl).toString();
 }

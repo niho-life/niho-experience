@@ -1,7 +1,9 @@
 import { useState, type ReactNode } from "react";
 import type { HostCalendarData } from "@/experience/calendar-contract";
+import { GOOGLE_RECONNECT_ACTION_TEXT, googleDisconnectEffectText } from "@/host/calendar";
 import { withProvider } from "@/lib/host/routes";
 import { hostSettingsSectionPath } from "@/lib/host/settings-navigation";
+import { DANGER_BUTTON } from "./HostBookingDialogs";
 import { HostCalendarDialog } from "./HostCalendarDialog";
 import { HostGoogleBusyCalendarPicker } from "./HostGoogleBusyCalendarPicker";
 import { HostIcon } from "./HostIcon";
@@ -65,17 +67,18 @@ export function HostCalendarGoogleSheet({ google, state, providerId, anchor, dis
     <div className="space-y-3">
       {feedback}
       {confirming ? <div className="space-y-3">
-        <p className="text-body text-muted">{google.resourceBlockingEnabled ? "予約は消えません。会場・講師のGoogle確認は、再接続または「使わない」への変更まで保留になります。" : "予約は消えません。Google の予定による受付停止は終わります。"}</p>
+        <p className="text-body text-muted">{googleDisconnectEffectText(Boolean(google.resourceBlockingEnabled))}</p>
         <div className="flex justify-end gap-2">
           <button type="button" disabled={saving} onClick={() => setConfirming(false)} className={consoleButtonClass("secondary", "lg")}>やめる</button>
           <button type="button" disabled={disabled} onClick={async () => { if (await onDisconnect()) setConfirming(false); }}
-            className={consoleButtonClass("primary", "lg", "disabled:opacity-50")}>接続を切る</button>
+            className={`${DANGER_BUTTON} h-12 px-6 disabled:opacity-50`}>接続を切る</button>
         </div>
       </div> : null}
       <div hidden={confirming} className="space-y-3">
         <StatusPill status={status} />
         {google.connected || !google.canManage ? <p className="text-body">{state.line}{state.askOwner ? `。${ASK_OWNER_TEXT}` : !google.connected ? "。つなげるのはオーナーです" : ""}</p> : null}
         {google.connected && google.lastCheckedAt ? <p className="text-meta text-muted">最後に確かめた時刻 {googleCheckedLabel(google.lastCheckedAt)}</p> : null}
+        {state.kind === "reconnect" && state.canReconnect ? <p className="text-meta text-muted">{GOOGLE_RECONNECT_ACTION_TEXT}</p> : null}
         {state.kind === "reconnect" && state.canReconnect ? <a href={withProvider("/host/calendar/google/connect", providerId)} className={consoleButtonClass("primary", "lg", "w-full")}>Google でつなぎ直す</a> : null}
         {google.canManage ? <>
           {google.connected ? <fieldset disabled={disabled} className="grid min-w-0 gap-2">

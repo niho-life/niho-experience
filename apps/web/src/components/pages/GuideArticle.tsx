@@ -13,7 +13,7 @@ import type { SiteLocale } from "@/lib/experience-categories";
 import { guestBookingSources } from "@/lib/guest-booking-source";
 import { cardsFor, readListedExperiences } from "@/lib/experience-cards";
 import { guideText } from "@/lib/guide-text";
-import { guideLinkHref, parseGuideMarkdown } from "@/lib/guide-markdown";
+import { guideLinkHref, parseGuideMarkdownForReading } from "@/lib/guide-markdown";
 import { guideCatalogForSite } from "@/lib/guide-registry";
 import { formatGuideDate, guideCtaInsertAfter, guideOutline, guidePillarDetails, guideReadMinutes, listedExperienceSlugs, relatedGuidesOf } from "@/lib/guides";
 import { inquiryHref } from "@/lib/group-inquiry-entry";
@@ -44,7 +44,8 @@ export async function GuideArticle({
   const text = guideText(locale);
   const prefix = locale === "ja" ? "/ja" : "";
   const structuredData = variant === "published" || variant === "draft";
-  const blocks = parseGuideMarkdown(guide.body);
+  // 保存された本文が厳密な解析に通らなくても、読者には読める形で出す（#922）。
+  const { blocks } = parseGuideMarkdownForReading(guide.body);
   const outline = guideOutline(blocks);
   const toc = outline.filter((item) => item.level === 2);
   const catalog = locale === "en" ? await guideCatalogForSite() : { guides: japaneseGuides ?? [], draftSlugs: [] as readonly string[] };
@@ -107,8 +108,7 @@ export async function GuideArticle({
         </nav> : null}
         <div className="pt-8">
           <GuideBody blocks={blocks} outline={outline} insertAfter={inlineCta} insertion={ctaCard ? <GuideExperienceCta card={ctaCard} dates={cardDates} locale={locale} /> : null}
-            figureSrc={(figure) => figure.assetId ? publicFigures.get(figure.assetId.toLowerCase())?.src ?? null : null}
-            figureCredit={(assetId) => publicFigures.get(assetId.toLowerCase())?.credit} />
+            figureSrc={(figure) => figure.assetId ? publicFigures.get(figure.assetId.toLowerCase())?.src ?? null : null} />
         </div>
         {sectionCards.length ? <section aria-labelledby="guide-more-experiences-heading" className="pt-12">
           <p className="hand text-moss">{locale === "ja" ? "go with someone" : "plan a day here"}</p>

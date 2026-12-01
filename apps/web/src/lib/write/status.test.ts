@@ -7,13 +7,13 @@ describe("writer publication status", () => {
     expect(hasSavedChangesSincePublication(clean)).toBe(false);
     expect(writeStatusLabel(clean)).toBe("公開中");
     expect(hasSavedChangesSincePublication({ ...clean, revision: 7 })).toBe(true);
-    expect(writeStatusLabel({ ...clean, revision: 7 })).toBe("公開中・未公開の変更あり");
-    expect(writeStatusLabel({ ...clean, currentPublication: { ...clean.currentPublication, visibility: "UNLISTED" } })).toBe("限定公開");
+    expect(writeStatusLabel({ ...clean, revision: 7 })).toBe("公開中・まだ公開していない変更があります");
+    expect(writeStatusLabel({ ...clean, currentPublication: { ...clean.currentPublication, visibility: "UNLISTED" } })).toBe("URL を知っている人だけ");
   });
 
   it("keeps draft, owner stop, and operations stop distinct", () => {
     expect(writeStatusLabel({ status: "DRAFT", revision: 1 })).toBe("下書き");
-    expect(writeStatusLabel({ status: "STOPPED", revision: 2 })).toBe("公開停止中");
+    expect(writeStatusLabel({ status: "STOPPED", revision: 2 })).toBe("停止中");
     expect(writeStatusLabel({ status: "OPS_STOPPED", revision: 3 })).toBe("運営により停止");
   });
 });

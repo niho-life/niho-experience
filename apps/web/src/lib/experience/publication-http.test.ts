@@ -454,11 +454,20 @@ describe("Experience owner product API", () => {
       expectedVersion: null, guide: { ...guide, dayOfContactPhone: "+81 90 0000 0000" },
     }), context);
     expect(withPhone.status).toBe(400);
-    // The English set is read and shown, but not accepted for saving at this step of the rollout (#887): refused at the door, nothing reaches the store.
+    // The English set is saved with the rest (#887); without a meeting-place name, or in a shape the store does not know, it is refused at the door.
     mocks.meetingGuides.saveForProduct.mockClear();
     const english = { collectionOverview: "Blue flag", address: "1-2-3 Kamakura", accessInstructions: "", entranceInstructions: "", itemsToBring: [], weatherPlan: "" };
     const withEnglish = await saveBookingGuide(request(`/host/api/products/${product.id}/booking-guide`, "PUT", { expectedVersion: null, guide: { ...guide, en: english } }), context);
-    expect(withEnglish.status).toBe(400);
+    expect(withEnglish.status).toBe(200);
+    expect(mocks.meetingGuides.saveForProduct).toHaveBeenCalledWith(actor, product.id, null, { ...guide, en: english });
+    // `en: null` is a screen that knows the English set saying it has none (the store removes the stored one); an absent `en` is passed as it is (the store keeps it).
+    mocks.meetingGuides.saveForProduct.mockClear();
+    const clearsEnglish = await saveBookingGuide(request(`/host/api/products/${product.id}/booking-guide`, "PUT", { expectedVersion: null, guide: { ...guide, en: null } }), context);
+    expect(clearsEnglish.status).toBe(200);
+    expect(mocks.meetingGuides.saveForProduct).toHaveBeenCalledWith(actor, product.id, null, { ...guide, en: null });
+    mocks.meetingGuides.saveForProduct.mockClear();
+    const noName = await saveBookingGuide(request(`/host/api/products/${product.id}/booking-guide`, "PUT", { expectedVersion: null, guide: { ...guide, en: { ...english, collectionOverview: "" } } }), context);
+    expect(noName.status).toBe(400);
     expect(mocks.meetingGuides.saveForProduct).not.toHaveBeenCalled();
     mocks.config.experienceHostPublicationApiEnabled = false;
     expect((await readBookingGuide(request(`/host/api/products/${product.id}/booking-guide`), context)).status).toBe(404);

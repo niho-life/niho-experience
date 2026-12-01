@@ -4,6 +4,7 @@ import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans, japaneseTextOut
 
 const ID = "00000000-0000-4000-8000-000000000478";
 const COVER_ID = "00000000-0000-4000-8000-000000000479";
+const UPLOADED_PHOTO_ID = "00000000-0000-4000-8000-000000000480";
 const UPDATED = "2026-11-08T01:00:00.000Z";
 const auditSerious = async (page: Page) => {
   const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
@@ -47,6 +48,7 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
   let createAttempts = 0;
   const createIds: string[] = [];
   const events: string[] = [];
+  let mediaAssets = withCover ? [{ id: COVER_ID, width: 800, height: 600, publicCredit: "NIHO", webConfirmed: true }] : [];
   let nextSave: "ok" | "401" | "409" | "409-published" = "ok";
 
   await page.context().route("**/host/auth/write-bridge?**", async (route) => {
@@ -71,6 +73,18 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
       if (createAttempts === 1) { await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) }); return; }
       events.push("create");
       await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ guide: { id: ID }, created: true, experienceLinked: true }) }); return;
+    }
+    if (url.pathname === `/write/api/guides/${ID}/media` && method === "GET") {
+      await route.fulfill({ status: 200, json: { assets: mediaAssets } }); return;
+    }
+    if (url.pathname === `/write/api/guides/${ID}/media` && method === "POST") {
+      const asset = { id: UPLOADED_PHOTO_ID, width: 800, height: 600, publicCredit: "Sample Writer", webConfirmed: true, previewUrl: `/write/api/guides/${ID}/media/${UPLOADED_PHOTO_ID}` };
+      mediaAssets = [asset, ...mediaAssets.filter((item) => item.id !== asset.id)];
+      events.push("upload-photo");
+      await route.fulfill({ status: 201, json: { asset } }); return;
+    }
+    if (url.pathname === `/write/api/guides/${ID}/media/${UPLOADED_PHOTO_ID}` && method === "PUT") {
+      await route.fulfill({ status: 200, json: { asset: mediaAssets.find((item) => item.id === UPLOADED_PHOTO_ID) } }); return;
     }
     if (url.pathname === `/write/api/guides/${ID}` && method === "PATCH") {
       if (nextSave === "401") { nextSave = "ok"; await route.fulfill({ status: 401, contentType: "application/json", body: JSON.stringify({ error: "unauthenticated" }) }); return; }
@@ -284,8 +298,8 @@ test("each article card says its state in words, with the date, category and (on
   await expect(card(/A slow Kamakura morning/)).toContainText("下書き");
   await expect(card(/A slow Kamakura morning/)).toContainText("暮らし");
   await expect(card(/Published neighborhood story/)).toContainText("公開中");
-  await expect(card(/Published neighborhood story/)).not.toContainText("公開していない変更あり");
-  await expect(card(/Published story with unpublished edits/)).toContainText("公開中 ・ 公開していない変更あり ・ 11月27日に更新");
+  await expect(card(/Published neighborhood story/)).not.toContainText("まだ公開していない変更があります");
+  await expect(card(/Published story with unpublished edits/)).toContainText("公開中・まだ公開していない変更があります ・ 11月27日に更新");
   await expect(card(/Stopped neighborhood story/)).toContainText("停止中");
   await expect(card(/Stopped by operations/)).toContainText("運営により停止");
   await expect(card("無題の記事")).toContainText("下書き");
@@ -425,7 +439,7 @@ test("login entry → idempotent create retry → latest save → private previe
   await expect(publicPage).toHaveTitle("Public guide");
 
   await body.click(); await page.keyboard.press("End"); await page.keyboard.type(" Unpublished edit.");
-  await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("公開中・未公開の変更あり");
+  await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("公開中・まだ公開していない変更があります");
   await page.getByLabel("記事のその他の操作", { exact: true }).click();
   await page.getByRole("button", { name: "公開を停止", exact: true }).click();
   // ブラウザの確認ではなく、ページの確認。既定のフォーカスは「やめる」。ボタンは結果の言葉（#870）
@@ -557,6 +571,34 @@ test("cover rights revocation waits for the saved revision and completes", async
   await expect(page.locator(`.write-figure[data-asset-id="${COVER_ID}"]`)).toHaveCount(0);
 });
 
+test("「…」のメニューは、ほかの所を押す・Esc・項目を押す、のどれでも閉じる（#922）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor");
+  await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit-published/${ID}`);
+  const more = page.getByLabel("記事のその他の操作", { exact: true });
+  const stop = page.getByRole("button", { name: "公開を停止", exact: true });
+  await expect(stop).toBeHidden();
+
+  await more.click();
+  await expect(stop).toBeVisible();
+  // ほかの所を押す
+  await page.locator(".write-public-bar").click({ position: { x: 4, y: 4 } });
+  await expect(stop).toBeHidden();
+
+  // Esc：閉じて、フォーカスは「…」へ戻る
+  await more.click();
+  await expect(stop).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(stop).toBeHidden();
+  await expect(more).toBeFocused();
+
+  // 項目を押す：メニューは閉じて、確認が出る
+  await more.click();
+  await stop.click();
+  await expect(page.getByRole("dialog", { name: "公開を停止しますか？" })).toBeVisible();
+  await expect(stop).toBeHidden();
+});
+
 test("公開中で変更が無ければ公開設定は静かで、公開前チェックは済んだら1行に畳まれ、足りなくなれば開く（#870）", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop editor");
   await mockWriterApi(page);
@@ -591,6 +633,21 @@ test("the formatting toolbar names every tool in words and each is at least 44px
   }
   await expect(toolbar).not.toContainText(/H2|H3|alt/);
   await expect(page.getByText(/英語alt|H2見出し|revision/)).toHaveCount(0);
+});
+
+test("写真のアップロード後、サーバーが返したクレジットと掲載許諾をそのまま選ぶ（#926）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop photo upload");
+  const api = await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
+  await page.getByRole("toolbar", { name: "本文の書式" }).getByRole("button", { name: "写真", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "本文写真" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByLabel("JPEG / PNGを追加").setInputFiles({ name: "sample.jpg", mimeType: "image/jpeg", buffer: Buffer.from("synthetic image") });
+  await expect.poll(() => api.events.includes("upload-photo")).toBe(true);
+  await expect(dialog.getByLabel("公開クレジット")).toHaveValue("Sample Writer");
+  await expect(dialog.getByLabel("Webサイトへの掲載許諾を確認済み")).toBeChecked();
+  await expect(dialog.getByLabel("公開クレジット")).toBeDisabled();
+  await expect(dialog.getByLabel("Webサイトへの掲載許諾を確認済み")).toBeDisabled();
 });
 
 test("operations stop remains explicit and cannot publish", async ({ page }, testInfo) => {
