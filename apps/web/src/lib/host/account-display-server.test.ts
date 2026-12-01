@@ -34,6 +34,27 @@ describe("the account's name and photo, with the person's own profile behind the
     expect(state.get).not.toHaveBeenCalled();
   });
 
+  it("reads the profile, to keep its photo behind NIHO's, when the session's photo is a signed URL that will expire (#859)", async () => {
+    const signed = "https://storage.example.test/icon.webp?X-Goog-Expires=900&X-Goog-Signature=abc";
+    state.get.mockResolvedValue(draft("Own Name", "asset-1"));
+    expect(await resolveHostAccountDisplay({ displayName: "Aki Mori", iconUrl: signed }, providers)).toEqual({
+      displayName: "Aki Mori",
+      iconUrl: signed,
+      fallbackIconUrl: "/host/api/member-profiles/provider-a/photo?assetId=asset-1",
+    });
+    expect(state.get).toHaveBeenCalled();
+    // The person has no profile photo: NIHO's alone, and the screen falls to the initial when it cannot be read.
+    state.get.mockResolvedValue(draft("Own Name", null));
+    expect(await resolveHostAccountDisplay({ displayName: "Aki Mori", iconUrl: signed }, providers)).toEqual({ displayName: "Aki Mori", iconUrl: signed });
+    // The profile cannot be read: the session's photo stays, nothing else is lost.
+    state.get.mockRejectedValue(new Error("down"));
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await resolveHostAccountDisplay({ displayName: "Aki Mori", iconUrl: signed }, providers)).toEqual({ displayName: "Aki Mori", iconUrl: signed });
+    // The signed URL itself is never written to a log.
+    expect(error.mock.calls.flat().join("\n")).not.toContain("X-Goog-Signature");
+    error.mockRestore();
+  });
+
   it("reads the person's own profile (their own id at each host) when the session lacks a name or a photo", async () => {
     state.get.mockImplementation(async ({ providerId }: { providerId: string }) => providerId === "provider-a" ? draft("Own Name", "asset-1") : draft("Other Host Name", null));
     expect(await resolveHostAccountDisplay({ displayName: "", iconUrl: null }, providers)).toEqual({

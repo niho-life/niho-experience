@@ -16,6 +16,8 @@ import { HostIcon } from "./HostIcon";
 export interface HostAccount {
   displayName: string;
   iconUrl: string | null;
+  /** The photo behind `iconUrl`, tried when that one cannot be read (a NIHO photo that expired): the person's own profile photo. */
+  fallbackIconUrl?: string | null;
 }
 
 /** `width` (#837): `page` 1120px, `read` 880px, `form` 720px, each with its paddings inside; without it, the earlier 1040px. */
@@ -133,10 +135,10 @@ export function PersonAvatar({ className = "size-7" }: { className?: string }) {
 }
 
 /**
- * The NIHO account's face (#859): its photo when there is one (a photo that cannot be read becomes the next), else the initial of
- * its name, else a person's glyph. The name is written next to it, or in the control's label.
+ * The NIHO account's face (#859): its photo when there is one (a photo that cannot be read gives way to the next: NIHO's to the person's own),
+ * else the initial of its name, else a person's glyph. The name is written next to it, or in the control's label.
  */
 export function AccountAvatar({ account, className = "size-7 text-meta" }: { account: HostAccount; className?: string }) {
   const fallback = account.displayName ? <InitialAvatar name={account.displayName} className={className} /> : <PersonAvatar className={className} />;
-  return account.iconUrl ? <AccountPhoto src={account.iconUrl} className={className} fallback={fallback} /> : fallback;
+  return account.iconUrl ? <AccountPhoto sources={account.fallbackIconUrl ? [account.iconUrl, account.fallbackIconUrl] : [account.iconUrl]} className={className} fallback={fallback} /> : fallback;
 }

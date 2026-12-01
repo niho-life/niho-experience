@@ -5,7 +5,7 @@ import { hostReturnPathOrNull, withQuery } from "@/lib/host/routes";
 import { readHostSession } from "@/lib/host/server";
 import { loadWriteContext, type WriteContext } from "./server";
 
-type WritePageContext = WriteContext & { readonly account: { readonly displayName: string; readonly iconUrl: string | null } };
+type WritePageContext = WriteContext & { readonly account: { readonly displayName: string; readonly iconUrl: string | null; readonly fallbackIconUrl?: string | null } };
 export type WritePageAccess =
   | { readonly ok: true; readonly context: WritePageContext }
   | { readonly ok: false; readonly reason: "forbidden" | "preparing" | "unavailable" };

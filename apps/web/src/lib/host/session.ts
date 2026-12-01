@@ -229,7 +229,8 @@ export function cleanIconUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > ICON_URL_MAX) return null;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && !url.username && !url.password ? url.href : null;
+    // The normalized form is what is stored, and it can be longer than what came in (percent-encoding): it must fit the column too (#859).
+    return url.protocol === "https:" && !url.username && !url.password && url.href.length <= ICON_URL_MAX ? url.href : null;
   } catch {
     return null;
   }

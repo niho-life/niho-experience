@@ -430,6 +430,18 @@ describe("the callback", () => {
     }
   });
 
+  it("signs in without a photo when the signed URL is longer than the stored column, and never carries it into an error or a log (#859)", async () => {
+    const long = `https://images.example.test/icon.webp?X-Goog-Signature=${"a".repeat(1500)}`;
+    handler = niho({ exchange: () => json(200, exchangeBody({ user: { displayName: "合成 ホスト", iconImage: { signedUrl: long, expiresAt: "2099-01-01T00:00:00.000Z" } } })) });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { response } = await signIn();
+    expect(response.headers.get("location")).toBe("/host/home");
+    expect(setCookies(response).get(ACCOUNT_SESSION_COOKIE)?.value).toBe(SESSION_TOKEN);
+    expect(state.identities!.startSessionForNihoIdentity).toHaveBeenCalledWith(expect.objectContaining({ profile: { displayName: "合成 ホスト", iconUrl: null } }));
+    expect([response.headers.get("location"), ...response.headers.getSetCookie(), ...log.mock.calls.flat().map(String)].join("\n")).not.toContain("X-Goog-Signature");
+    log.mockRestore();
+  });
+
   it("does not put a value that is not plain HTTPS on the session as a photo", async () => {
     for (const iconImage of [{ signedUrl: "http://images.example.test/a.png" }, { signedUrl: "https://user:pass@images.example.test/a.png" }, { objectKey: "no-url" }, "javascript:alert(1)", 42, []]) {
       handler = niho({ exchange: () => json(200, exchangeBody({ user: { displayName: "合成 ホスト", iconImage } })) });
