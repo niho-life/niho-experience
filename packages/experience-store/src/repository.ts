@@ -1408,7 +1408,7 @@ export class ExperienceStore {
             updatedBooking.publicBookingId,
             GUEST_NOTICE_TOPICS.paymentReview,
             `guest-mail:payment-review:${updatedBooking.publicBookingId}`,
-            JSON.stringify({ publicBookingId: updatedBooking.publicBookingId }),
+            JSON.stringify({ publicBookingId: updatedBooking.publicBookingId, capturedAmount: input.amount, capturedCurrency: currency }),
           ],
         );
       }

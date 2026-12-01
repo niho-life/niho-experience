@@ -578,8 +578,8 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
   if (row.topic === GUEST_NOTICE_TOPICS.paymentReview) {
     // Says what is so when it is sent: a booking support has since confirmed or cancelled is told by those emails instead.
     if (row.status !== "PAYMENT_REVIEW") return null;
-    const pricing = record(row.pricing_snapshot);
-    return { ...facts, kind: "PAYMENT_REVIEW", totalAmount: count(pricing.totalAmount, "pricing_snapshot.totalAmount"), currency: text(pricing.currency, "pricing_snapshot.currency") };
+    const payment = record(row.outbox_payload);
+    return { ...facts, kind: "PAYMENT_REVIEW", totalAmount: count(payment.capturedAmount, "outbox_messages.payload.capturedAmount"), currency: text(payment.capturedCurrency, "outbox_messages.payload.capturedCurrency") };
   }
   if (row.topic === GUEST_NOTICE_TOPICS.refunded) {
     if (row.refund_status !== "SUCCEEDED") return null;
@@ -1079,7 +1079,7 @@ export class GuestMailOutbox {
             WHERE o.id = due.id
            RETURNING o.id, o.attempts, o.provider_id, o.aggregate_id, o.topic, o.payload, o.mail_delivery_ref
          )
-         SELECT c.id::text AS id, c.attempts, c.topic, c.provider_id, c.mail_delivery_ref, b.id::text AS booking_id,
+         SELECT c.id::text AS id, c.attempts, c.topic, c.provider_id, c.mail_delivery_ref, c.payload AS outbox_payload, b.id::text AS booking_id,
                 ${reviewInvitation ? "a.status" : "NULL::text"} AS attendance_status, b.public_booking_id::text AS public_booking_id, b.status,
                 b.product_id,b.occurrence_snapshot, b.pricing_snapshot, b.seller_snapshot, b.cancelled_by, b.cancellation_reason,
                 b.hold_expires_at,b.hold_expires_at > clock_timestamp() AS hold_active,

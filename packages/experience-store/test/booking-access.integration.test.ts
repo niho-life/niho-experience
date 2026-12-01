@@ -323,10 +323,18 @@ describe("PostgreSQL guest booking access (#285 slice 6)", { skip: databaseUrl =
   it("counts live bookings first against the limit of 10, and a cancelled one only in the places left (#885)", async () => {
     await withSchema(async (context) => {
       const { pool, access } = context;
-      const live: string[] = [];
-      for (let offset = 8; offset < 18; offset += 1) live.push((await confirmed(context, { occurrenceDate: day(offset) })).publicBookingId);
       const cancelled = await confirmed(context, { occurrenceDate: day(2) });
       await cancel(pool, cancelled.publicBookingId);
+      // Keep this old booking in the lookup set, but outside the one-hour checkout rate limit for the ten live bookings.
+      await pool.query("ALTER TABLE booking_guests DISABLE TRIGGER booking_guests_protect");
+      await pool.query(
+        `UPDATE booking_guests g SET created_at=clock_timestamp() - interval '61 minutes'
+           FROM bookings b WHERE b.provider_id=g.provider_id AND b.id=g.booking_id AND b.public_booking_id=$1`,
+        [cancelled.publicBookingId],
+      );
+      await pool.query("ALTER TABLE booking_guests ENABLE TRIGGER booking_guests_protect");
+      const live: string[] = [];
+      for (let offset = 8; offset < 18; offset += 1) live.push((await confirmed(context, { occurrenceDate: day(offset) })).publicBookingId);
       await access.requestBookingLink({ email: "guest@example.com" });
       const queued = (await linkRows(pool)).map((row) => row.aggregate_id);
       assert.equal(queued.length, 10);
@@ -355,20 +363,34 @@ describe("PostgreSQL guest booking access (#285 slice 6)", { skip: databaseUrl =
         return [view?.experienceListed, view?.experienceAcceptsBookings];
       };
       const state = (await pool.query("SELECT current_publication_id::text AS current, booking_publication_id::text AS booking FROM experience_product_publication_states WHERE provider_id='provider-a' AND product_id='walk'")).rows[0]!;
-      const restore = () => pool.query(
-        `UPDATE experience_product_publication_states SET self_stopped_at=NULL, operations_suspended_at=NULL, owner_resume_required=false, booking_publication_id=$1::bigint
-          WHERE provider_id='provider-a' AND product_id='walk'`, [state.booking],
-      );
+      const setBookable = async (bookable: boolean) => {
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          await client.query("UPDATE experience_products SET status=$1 WHERE provider_id='provider-a' AND id='walk'", [bookable ? "PUBLISHED" : "DRAFT"]);
+          await client.query(
+            `UPDATE experience_product_publication_states SET self_stopped_at=NULL, operations_suspended_at=NULL, owner_resume_required=false, booking_publication_id=$1::bigint
+              WHERE provider_id='provider-a' AND product_id='walk'`, [bookable ? state.booking : null],
+          );
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        } finally {
+          client.release();
+        }
+      };
+      const restore = () => setBookable(true);
       assert.deepEqual(await read(), [true, true]);
 
       // Bookings stopped only: the page still opens (the link stays), but nothing can be booked.
-      await pool.query("UPDATE experience_product_publication_states SET booking_publication_id=NULL WHERE provider_id='provider-a' AND product_id='walk'");
+      await setBookable(false);
       assert.deepEqual(await read(), [true, false]);
       await restore();
 
       // The host stopped the page, operations suspended it, or the owner must resume it: the page is gone.
       for (const stop of ["self_stopped_at=clock_timestamp()", "operations_suspended_at=clock_timestamp()", "owner_resume_required=true"]) {
-        await pool.query(`UPDATE experience_product_publication_states SET ${stop}, booking_publication_id=NULL WHERE provider_id='provider-a' AND product_id='walk'`);
+        await pool.query(`UPDATE experience_product_publication_states SET ${stop} WHERE provider_id='provider-a' AND product_id='walk'`);
         assert.deepEqual(await read(), [false, false], stop);
         await restore();
         assert.deepEqual(await read(), [true, true], `restored after ${stop}`);
