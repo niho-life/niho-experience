@@ -107,17 +107,21 @@ describe("the guide in two languages (#887)", () => {
   });
 });
 
-describe("saving an English set waits for the second step of the rollout (#887)", () => {
+describe("saving an English set (#887, the second step of the rollout)", () => {
   const english = { collectionOverview: "Blue flag", address: "1-2-3 Kamakura", accessInstructions: "", entranceInstructions: "", itemsToBring: [], weatherPlan: "" };
 
-  it("reads an English set (a guide that already has one) but does not accept one for saving while the switch is off", () => {
-    assert.equal(GUIDE_ENGLISH_SAVE_ENABLED, false);
-    assert.deepEqual(validateGuestMeetingGuide({ ...guide, en: english }).en, english);
-    assert.throws(() => validateGuestMeetingGuideForSave({ ...guide, en: english }), StoreValidationError);
+  it("accepts an English set for saving, and keeps it whole", () => {
+    assert.equal(GUIDE_ENGLISH_SAVE_ENABLED, true);
+    assert.deepEqual(validateGuestMeetingGuideForSave({ ...guide, en: english }).en, english);
   });
 
   it("still saves a guide with no English set: absent or null, in the shape it always had", () => {
     assert.deepEqual(validateGuestMeetingGuideForSave(guide), validateGuestMeetingGuide(guide));
     assert.equal("en" in validateGuestMeetingGuideForSave({ ...guide, en: null }), false);
+  });
+
+  it("refuses an English set without a meeting-place name, and a shape it does not know", () => {
+    assert.throws(() => validateGuestMeetingGuideForSave({ ...guide, en: { ...english, collectionOverview: "" } }), StoreValidationError);
+    assert.throws(() => validateGuestMeetingGuideForSave({ ...guide, en: { ...english, extra: "x" } }), StoreValidationError);
   });
 });

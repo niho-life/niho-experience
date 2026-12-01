@@ -118,9 +118,9 @@ export function validateGuestMeetingGuide(value: unknown): GuestMeetingGuide {
  * Whether a host may SAVE an English set yet (#887). Reading and showing one is always allowed. Saving waits until every
  * version that can be running reads it: the version before this one refuses a key it does not know, so an `en` saved too early
  * would break the booking page, the day-before email and the confirmation snapshot if a deploy were switched back.
- * The second step (the host's editor) turns this on, after the first step is live in production.
+ * This is the second step (the host's editor), which turns it on; it is merged only after the first step is live in production.
  */
-export const GUIDE_ENGLISH_SAVE_ENABLED = false;
+export const GUIDE_ENGLISH_SAVE_ENABLED = true;
 
 /** The input a host saves: the same shape as a saved guide, except that an English set is not accepted until the switch above is on. */
 export function validateGuestMeetingGuideForSave(value: unknown): GuestMeetingGuide {

@@ -222,15 +222,8 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
       assert.equal(enOld?.inHostLanguage, true);
       assert.equal(enOld?.addressJa, null);
 
-      // 2. A guide with an English set: a booking confirmed from now on takes it into its copy and reads it. The copies already taken do not change.
-      // This step does not accept an English set for saving (the host's editor comes in the second step, once this one is live), so the guide is
-      // written the way the second step will write it: the same jsonb, version 2.
-      await assert.rejects(() => guides.saveForProduct(ownerA, "walk", 1, { ...japanese, en: english }), StoreValidationError);
-      assert.equal((await guides.readForProduct(ownerA, "walk")).version, 1);
-      await pool.query(
-        "UPDATE experience_product_booking_guides SET version=2, guide=$1::jsonb WHERE provider_id='provider-a' AND product_id='walk'",
-        [JSON.stringify({ ...japanese, en: english })],
-      );
+      // 2. The host adds the English set: a booking confirmed from now on takes it into its copy and reads it. The copies already taken do not change.
+      assert.equal((await guides.saveForProduct(ownerA, "walk", 1, { ...japanese, en: english })).version, 2);
       assert.deepEqual((await guides.readForProduct(ownerA, "walk")).guide?.en, english);
       const enLater = await confirmedGuest(context, "guide-en-later", { occurrenceDate: targetDate, guestEmail: "en-later@example.com", guestLanguage: "EN", clientRequestKey: randomUUID() });
       const jaLater = await confirmedGuest(context, "guide-ja-later", { occurrenceDate: targetDate, guestEmail: "ja-later@example.com", guestName: "合成 次郎", guestLanguage: "JA", clientRequestKey: randomUUID() });
