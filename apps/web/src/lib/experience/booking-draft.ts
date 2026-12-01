@@ -7,7 +7,7 @@
  * 支払いが済んだ（/booking/return）・席の確保が終わった・「別の日時にする」を押したときに消す。
  */
 
-/** 旅行者に見せる、席を確保している時間。サーバーの確保は 35 分、Stripe の Session は 30 分以上なので、短いほうを言う。 */
+/** 旅行者に見せる、席を確保している時間。サーバーの確保は 35 分、Stripe の Session は 30〜34 分なので、短いほうを言う。 */
 export const BOOKING_HOLD_SHOWN_MS = 30 * 60_000;
 /** サーバーの確保の長さ（GUEST_BOOKING_LIMITS.defaultHoldSeconds）。これを過ぎた記録は、読むときに消す。 */
 export const BOOKING_HOLD_KEPT_MS = 35 * 60_000;
@@ -20,6 +20,8 @@ const REQUEST_KEY = /^[A-Za-z0-9._:-]{8,120}$/;
 export interface BookingDraftForm {
   readonly name: string;
   readonly email: string;
+  /** Optional; a record kept before the phone field existed has none. */
+  readonly phone?: string;
   readonly note: string;
   readonly answers: Readonly<Record<string, string | readonly string[]>>;
 }
@@ -28,6 +30,8 @@ export interface BookingDraftForm {
 export interface BookingDraftSummary {
   readonly date: string;
   readonly startAt: string;
+  /** Optional: a record kept before the end time was kept has none. */
+  readonly endAt?: string;
   readonly offerId: string;
   readonly adults: number;
   readonly children: number;
@@ -105,14 +109,15 @@ function parseDraft(value: unknown, slug: string): BookingDraft | null {
   if (value.locale !== "en" && value.locale !== "ja") return null;
   const { form, summary } = value;
   if (!isObject(form) || !isText(form.name, 400) || !isText(form.email, 400) || !isText(form.note, 4000)) return null;
+  if (form.phone !== undefined && !isText(form.phone, 100)) return null;
   const answers = readAnswers(form.answers);
   if (!answers) return null;
-  if (!isObject(summary) || !isText(summary.date, 10) || !isText(summary.startAt, 40) || !isText(summary.offerId, 64)
+  if (!isObject(summary) || !isText(summary.date, 10) || !isText(summary.startAt, 40) || (summary.endAt !== undefined && !isText(summary.endAt, 40)) || !isText(summary.offerId, 64)
     || !isCount(summary.adults) || !isCount(summary.children) || !isCount(summary.totalYen)) return null;
   return {
     v: 1, slug, stage: value.stage, key: value.key, request: value.request, savedAt: value.savedAt, locale: value.locale, ...(value.heldAt === undefined ? {} : { heldAt: value.heldAt }),
-    form: { name: form.name, email: form.email, note: form.note, answers },
-    summary: { date: summary.date, startAt: summary.startAt, offerId: summary.offerId, adults: summary.adults, children: summary.children, totalYen: summary.totalYen },
+    form: { name: form.name, email: form.email, ...(form.phone ? { phone: form.phone } : {}), note: form.note, answers },
+    summary: { date: summary.date, startAt: summary.startAt, ...(summary.endAt ? { endAt: summary.endAt } : {}), offerId: summary.offerId, adults: summary.adults, children: summary.children, totalYen: summary.totalYen },
   };
 }
 
@@ -170,11 +175,6 @@ export const bookingHeldUntil = (draft: Pick<BookingDraft, "savedAt" | "heldAt">
 
 /** The seats are still held (as far as the guest is told). */
 export const bookingStillHeld = (draft: Pick<BookingDraft, "savedAt" | "heldAt">, now = Date.now()): boolean => now < bookingHeldUntil(draft);
-
-/** "18:42": the clock time in the guest's own zone (a hold lasts minutes, so no date and no zone name). */
-export function heldUntilLabel(draft: Pick<BookingDraft, "savedAt" | "heldAt">, locale: "en" | "ja", timeZone?: string): string {
-  return new Intl.DateTimeFormat(locale === "ja" ? "ja-JP" : "en-GB", { hour: "numeric", minute: "2-digit", hour12: false, ...(timeZone ? { timeZone } : {}) }).format(bookingHeldUntil(draft));
-}
 
 /**
  * One request key per exact request: the same content sends the same key (a retry, "back from Stripe"), changed content a new one

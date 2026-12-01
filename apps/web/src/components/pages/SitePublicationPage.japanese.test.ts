@@ -89,7 +89,7 @@ describe("Experience publication Japanese sale presentation", () => {
 
   it("shows Japanese booking conditions, consent, total, and action labels", () => {
     const html = renderToStaticMarkup(createElement(SitePublicationBooking, { item, siteOrigin: "https://experience.example.test", consentVersion: "synthetic-consent", bookingsEnabled: true, locale: "ja" }));
-    for (const phrase of ["合成茶道体験を予約", "開始24時間前までキャンセル無料", "合計", "プライバシーポリシー", "安全な決済へ進む", "日時を読み込み中"])
+    for (const phrase of ["予約を確かめて、支払いへ", "開始24時間前までキャンセル無料", "合計", "プライバシーポリシー", "安全な決済へ進む", "日時を読み込み中"])
       expect(html).toContain(phrase);
     expect(html).not.toContain("Continue to secure checkout");
     expect(html).not.toContain("I agree to the booking");

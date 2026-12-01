@@ -35,7 +35,6 @@ export interface ManagedBookingApprovalRequest {
   readonly currency: string;
   readonly guestName: string | null;
   readonly guestEmail: string | null;
-  readonly guestPhone: string | null;
   readonly createdAtUtc: string;
 }
 
@@ -92,7 +91,7 @@ export class ManagedBookingApprovalRepository {
     const rows = await this.#pool.query<DbRow>(
       `SELECT b.public_booking_id::text AS public_booking_id,b.status AS booking_status,b.hold_expires_at,g.approval_status,
               b.hold_expires_at > clock_timestamp() AS hold_active,b.occurrence_snapshot,b.pricing_snapshot,
-              b.created_at,p.public_title,g.guest_name,g.guest_email,g.guest_phone,g.adult_count,g.child_count
+              b.created_at,p.public_title,g.guest_name,g.guest_email,g.adult_count,g.child_count
          FROM booking_guests g
          JOIN bookings b ON b.provider_id=g.provider_id AND b.id=g.booking_id
          JOIN experience_products p ON p.provider_id=b.provider_id AND p.id=b.product_id
@@ -114,7 +113,6 @@ export class ManagedBookingApprovalRepository {
         totalAmount: Number(pricing.totalAmount), currency: String(pricing.currency),
         guestName: row.guest_name === null ? null : String(row.guest_name),
         guestEmail: row.guest_email === null ? null : String(row.guest_email),
-        guestPhone: row.guest_phone === null ? null : String(row.guest_phone),
         createdAtUtc: isoValue(row, "created_at"),
       };
     });
