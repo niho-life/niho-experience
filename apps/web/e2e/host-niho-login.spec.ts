@@ -52,7 +52,7 @@ test("the public host introduction uses its English sign-in label, and the auth 
 test("a NIHO account nobody registered ends on the not-registered page and signs nobody in", async ({ page }) => {
   await page.goto("/host/auth/login?mock=unregistered");
   await page.waitForURL(/\/host\/auth\/error\?reason=unregistered/);
-  await expect(page.getByRole("heading", { level: 1, name: "このアカウントは、ホストに登録されていません" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(/このアカウントは、\s*ホストに登録されていません/);
   const main = page.getByRole("main");
   // ふつうのログインでは登録へ進まず、別の方法で入っていないかを先に聞く（#890 H）。
   await expect(main).toContainText("いつもと別の方法（LINE・Google など）で入っていませんか？");

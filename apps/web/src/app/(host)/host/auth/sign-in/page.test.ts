@@ -37,6 +37,18 @@ describe("sign-in page", () => {
     for (const absent of ["メール", "<form", "<input", "体験の提供について"]) expect(html, absent).not.toContain(absent);
   });
 
+  it("tells a first-time host from a returning one at a glance, with the registration open: one main button, the registration below it (#890 7)", async () => {
+    Object.assign(state.config, { hostSelfRegistrationEnabled: true });
+    const html = await render({});
+    expect(html).toContain("はじめての方");
+    expect(html).toContain('href="/host/auth/login?intent=register"');
+    expect(html).toContain("ホストとして登録する</a>");
+    // The old 「ホストになるには」 is the closed registration's: not shown beside it.
+    expect(html).not.toContain('href="/ja/host"');
+    expect(html.indexOf("NIHO アカウントでログイン")).toBeLessThan(html.indexOf("はじめての方"));
+    delete (state.config as Record<string, unknown>).hostSelfRegistrationEnabled;
+  });
+
   it("puts the site's wordmark above the page, outside main, and NIHO's mark on the button without a name of its own", async () => {
     const html = await render({});
     const [header, main] = html.split('<main id="main"');

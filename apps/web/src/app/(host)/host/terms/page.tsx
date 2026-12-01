@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { HostEntranceHeader } from "@/components/host/HostEntrance";
 import { HOST_HEADING } from "@/components/host/host-ui";
 import { config } from "@/lib/config";
-import { HOST_TERMS_SECTIONS, HOST_TERMS_VERSION } from "@/lib/host/host-terms";
+import { HOST_TERMS_SECTIONS, hostTermsRevisedLabel } from "@/lib/host/host-terms";
 import { requireHostConsole } from "@/lib/host/server";
 
 export const metadata: Metadata = { title: "ホスト規約", robots: { index: false, follow: false } };
@@ -20,7 +20,8 @@ export default function HostTermsPage() {
       <HostEntranceHeader />
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-10 sm:py-14">
         <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>ホスト規約</h1>
-        <p className="mt-2 text-body text-muted">版：{HOST_TERMS_VERSION}</p>
+        {/* 版の文字列は見せず、改定日で言う（#890 10）。 */}
+        {hostTermsRevisedLabel() ? <p className="mt-2 text-body text-muted">{hostTermsRevisedLabel()} 改定</p> : null}
         <div className="mt-8 grid gap-8">
           {HOST_TERMS_SECTIONS.map((section, index) => (
             <section key={section.id} aria-labelledby={`terms-${section.id}`}>

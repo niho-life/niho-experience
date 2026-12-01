@@ -41,6 +41,7 @@ export default async function HostLaunchPage({ searchParams }: { searchParams: P
       emailLogin={config.hostAccountsEnabled}
       nihoLogin={config.hostNihoLoginEnabled}
       introPath={hostIntroPath()}
+      selfRegistration={config.hostSelfRegistrationEnabled && config.hostNihoLoginEnabled}
     />
   );
 }
