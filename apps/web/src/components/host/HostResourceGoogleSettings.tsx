@@ -1,5 +1,6 @@
 "use client";
 
+import { hostErrorText } from "./host-request-error";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { consoleButtonClass } from "./host-ui";
@@ -52,7 +53,7 @@ export function HostResourceGoogleSettings({ providerId, connected, onPendingCha
     } catch (error) {
       if (!mounted.current || generation !== requestGeneration.current) return false;
       const status = error && typeof error === "object" && "status" in error ? Number(error.status) : 0;
-      setFeedback({ message: error instanceof Error ? error.message : "設定を読み込めませんでした。", action: "reload", login: status === 401 });
+      setFeedback({ message: hostErrorText(error, "設定を読み込めませんでした。時間をおいて、もう一度お試しください。"), action: "reload", login: status === 401 });
       return false;
     } finally {
       if (mounted.current && generation === requestGeneration.current) setLoading(false);

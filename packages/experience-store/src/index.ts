@@ -11,6 +11,7 @@ export {
   StoreRateLimitedError,
   StoreValidationError,
 } from "./errors.ts";
+export type { StoreConflictDetail } from "./errors.ts";
 export type { GuestCheckoutErrorCode, GuestCheckoutErrorDetails, GuestCheckoutOccurrenceReason } from "./errors.ts";
 export { ExperienceStore } from "./repository.ts";
 export { ManagedExperienceSalesRepository, validateManagedPlatformSellerConfig } from "./managed-sales.ts";

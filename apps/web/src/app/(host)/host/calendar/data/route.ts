@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { DomainValidationError, assertLocalDate, expandOccurrences, localDateDistance, parseScheduleRule, type ScheduleRule } from "@niho-experience/experience-domain";
+import { DomainValidationError, assertLocalDate, expandOccurrences, localDateDistance, parseScheduleRule, tokyoLocalToUtc, type ScheduleRule } from "@niho-experience/experience-domain";
 import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError } from "@niho-experience/experience-store";
 import type { HostCalendarData } from "@/experience/calendar-contract";
 import { readHostCalendar } from "@/lib/experience/calendar-read";
@@ -17,9 +17,19 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 function failure(error: unknown): Response {
   if (error instanceof StoreAccessDeniedError) return noStoreJson({ error: "forbidden" }, 403);
   if (error instanceof StoreNotFoundError) return noStoreJson({ error: "not_found" }, 404);
-  if (error instanceof StoreConflictError) return noStoreJson({ error: "conflict" }, 409);
+  // `error` stays as it was (an older screen reads only that); `reason` and what goes with it say why, for the host's screen (#866).
+  if (error instanceof StoreConflictError) return noStoreJson({ error: "conflict", ...(error.detail ?? {}) }, 409);
   if (error instanceof StoreValidationError || error instanceof DomainValidationError || error instanceof RangeError || error instanceof URIError) return noStoreJson({ error: "invalid_input" }, 400);
   return noStoreJson({ error: "calendar_unavailable" }, 503);
+}
+
+/**
+ * A start that has already begun cannot be created or moved to (#866). Kept here, at the host's own entrance, not in the store: the store's
+ * schedule save also serves the admin's draft preparation, the operator CLI and every fixture, which may legitimately hold past dates.
+ */
+const PAST_START = { error: "invalid_input", reason: "PAST_START" } as const;
+function startedAlready(localDate: string, localStartTime: string): boolean {
+  return tokyoLocalToUtc(localDate, localStartTime) <= new Date().toISOString();
 }
 
 function preview(providerId: string, fromDate: string, toDate: string): HostCalendarData {
@@ -87,6 +97,7 @@ export async function POST(request: NextRequest) {
     if (body.action === "createRule") {
       if (typeof body.experienceId !== "string" || !body.rule || typeof body.rule !== "object" || Array.isArray(body.rule)) return noStoreJson({ error: "invalid_body" }, 400);
       const rule = parseScheduleRule({ ...body.rule, id: body.commandId });
+      if (startedAlready(rule.startsOn, rule.localStartTime)) return noStoreJson(PAST_START, 400);
       const saved = await store.saveScheduleRule(result.actor, body.experienceId, rule, null, body.commandId);
       return noStoreJson({ id: saved.aggregateId, version: saved.version }, saved.repeated ? 200 : 201);
     }
@@ -110,6 +121,7 @@ export async function POST(request: NextRequest) {
       if (body.action === "rescheduleOccurrence" && (typeof body.localDate !== "string" || typeof body.localStartTime !== "string")) return noStoreJson({ error: "invalid_body" }, 400);
       const separator = body.occurrenceId.lastIndexOf("@");
       if (separator < 1) return noStoreJson({ error: "invalid_body" }, 400);
+      if (body.action === "rescheduleOccurrence" && startedAlready(body.localDate as string, body.localStartTime as string)) return noStoreJson(PAST_START, 400);
       const ruleId = decodeURIComponent(body.occurrenceId.slice(0, separator));
       const productId = await store.resolveScheduleRuleProduct(result.actor, ruleId, true);
       if (body.action === "setSalesState") {

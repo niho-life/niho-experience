@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { StoreConflictError } from "@niho-experience/experience-store";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -106,5 +107,48 @@ describe("host calendar mutation route", () => {
     expect((await POST(request({ action: "createRule", experienceId: "experience-1", rule: {} }))).status).toBe(400);
     expect((await POST(request({ action: "createRule", commandId: "not-a-uuid", experienceId: "experience-1", rule: {} }))).status).toBe(400);
     expect(mocks.saveRule).not.toHaveBeenCalled();
+  });
+
+  it("refuses a start that has already begun, when adding and when moving, before the store is asked (#866)", async () => {
+    const jst = (offsetMinutes: number) => { const at = new Date(Date.now() + 9 * 3_600_000 + offsetMinutes * 60_000).toISOString(); return { date: at.slice(0, 10), time: at.slice(11, 16) }; };
+    const past = jst(-30);
+    const create = (when: { date: string; time: string }) => ({ action: "createRule", commandId: COMMAND, experienceId: "experience-1",
+      rule: { timeZone: "Asia/Tokyo", startsOn: when.date, endsOn: when.date, localStartTime: when.time, durationMinutes: 60, capacity: 4, bookingCutoffMinutes: 0, busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0, recurrence: { kind: "WEEKLY" } } });
+    const refused = await POST(request(create(past)));
+    expect(refused.status).toBe(400);
+    // The same shape as every other 400 (an older screen reads `error`), with the reason beside it.
+    expect(await refused.json()).toEqual({ error: "invalid_input", reason: "PAST_START" });
+    expect(mocks.saveRule).not.toHaveBeenCalled();
+    expect((await POST(request(create(jst(90))))).status).toBe(201);
+    expect(mocks.saveRule).toHaveBeenCalledTimes(1);
+
+    const move = (when: { date: string; time: string }) => ({ action: "rescheduleOccurrence", commandId: COMMAND, occurrenceId: "rule-1@2099-01-01", expectedVersion: null, localDate: when.date, localStartTime: when.time });
+    const movedBack = await POST(request(move(past)));
+    expect(movedBack.status).toBe(400);
+    expect(await movedBack.json()).toEqual({ error: "invalid_input", reason: "PAST_START" });
+    expect(mocks.reschedule).not.toHaveBeenCalled();
+    expect((await POST(request(move(jst(90))))).status).toBe(200);
+    expect(mocks.reschedule).toHaveBeenCalledTimes(1);
+    // Only the host's own entrance asks: the end date can still be taken off a rule that started long ago.
+    mocks.listSchedule.mockResolvedValue([{ rule: { rule: { ...recurringRule, startsOn: "2020-01-01", endsOn: "2099-02-01" }, version: 7 } }]);
+    expect((await POST(request({ action: "removeRuleEnd", commandId: COMMAND, experienceId: "experience-1", ruleId: "rule-1", expectedVersion: 7 }))).status).toBe(200);
+  });
+
+  it("says why a change was refused, keeping `error` as it was for older screens (#866)", async () => {
+    const body = { action: "createRule", commandId: COMMAND, experienceId: "experience-1", rule: { timeZone: "Asia/Tokyo", startsOn: "2099-01-01", endsOn: "2099-01-01", localStartTime: "18:00", durationMinutes: 120, capacity: 4, bookingCutoffMinutes: 0, busyBufferBeforeMinutes: 0, busyBufferAfterMinutes: 0, recurrence: { kind: "WEEKLY" } } };
+    const overlap = { reason: "OVERLAP" as const, with: { localDate: "2099-01-01", localStartTime: "19:00", durationMinutes: 60, sameRule: false } };
+    mocks.saveRule.mockRejectedValueOnce(new StoreConflictError("overlaps", overlap));
+    const overlapped = await POST(request(body));
+    expect(overlapped.status).toBe(409);
+    expect(await overlapped.json()).toEqual({ error: "conflict", ...overlap });
+    mocks.reschedule.mockRejectedValueOnce(new StoreConflictError("held", { reason: "HAS_RESERVATIONS", scope: "OCCURRENCE" }));
+    const held = await POST(request({ action: "rescheduleOccurrence", commandId: COMMAND, occurrenceId: "rule-1@2099-01-01", expectedVersion: 1, localDate: "2099-01-02", localStartTime: "10:00" }));
+    expect(held.status).toBe(409);
+    expect(await held.json()).toEqual({ error: "conflict", reason: "HAS_RESERVATIONS", scope: "OCCURRENCE" });
+    // A conflict that carries no reason answers exactly as before.
+    mocks.saveRule.mockRejectedValueOnce(new StoreConflictError("other"));
+    const plain = await POST(request(body));
+    expect(plain.status).toBe(409);
+    expect(await plain.json()).toEqual({ error: "conflict" });
   });
 });

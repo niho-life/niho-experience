@@ -1,5 +1,6 @@
 "use client";
 
+import { hostErrorText } from "./host-request-error";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HostGoogleSync } from "@/host/calendar";
 import { SELECT, FIELD_DISABLED } from "./fields";
@@ -18,7 +19,7 @@ interface SaveCommand {
 }
 
 function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : "カレンダーの設定を読み込めませんでした。時間をおいて、もう一度お試しください。";
+  return hostErrorText(error, "カレンダーの設定を読み込めませんでした。時間をおいて、もう一度お試しください。");
 }
 
 async function requestSnapshot(providerId: string): Promise<BusyCalendarSnapshot> {

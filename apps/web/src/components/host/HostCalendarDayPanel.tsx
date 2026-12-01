@@ -3,7 +3,8 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { HostCalendarData } from "@/experience/calendar-contract";
 import { withProvider } from "@/lib/host/routes";
-import { availabilityLabel, dateLabel, timeLabel } from "./calendar-ui";
+import { bookingDeadlineLabel, minutesPhrase, nowMs, occurrenceInTheWay, slotStatus, windowLabel } from "./add-slot";
+import { availabilityLabel, dateLabel, timeLabel, todayInTokyo } from "./calendar-ui";
 import { HostAirbnbGoogleSetup } from "./HostAirbnbGoogleSetup";
 import { channelSummary, HostCalendarChannelDetails, type HostChannelState } from "./HostCalendarChannels";
 import { CALENDAR_FIELD } from "./HostCalendarDialog";
@@ -68,6 +69,8 @@ export function HostOccurrenceDetail({
   item, data, providerId, productEditBase, canOpenBookings, canOpenProduct, dataFresh, saving, pending, anchorsBusy, channelState, salesChange, onCommand, onSales, onAirbnbBusy,
 }: HostOccurrenceDetailProps) {
   const [pane, setPane] = useState<Pane>("occurrence");
+  const [moveDate, setMoveDate] = useState(item.localDate);
+  const [moveTime, setMoveTime] = useState(item.localStartTime);
   const previousPane = useRef<Pane | null>(null);
   const body = useRef<HTMLDivElement>(null);
   const occurrenceRule = data.rules.find(({ id }) => id === item.ruleId);
@@ -95,15 +98,25 @@ export function HostOccurrenceDetail({
   }, [pane]);
 
   const openPane = (next: Pane) => { previousPane.current = next; setPane(next); };
+  // The new day and time, checked before 保存 the way 追加 is (#866): not a start that has begun, not past the booking deadline, not on another open occurrence of the product.
+  const moved = moveDate !== item.localDate || moveTime !== item.localStartTime;
+  const moveStatus = moved && moveDate && moveTime ? slotStatus(moveDate, moveTime, item.bookingCutoffMinutes, nowMs()) : "ok";
+  const moveInTheWay = moved && moveDate && moveTime
+    ? occurrenceInTheWay(moveDate, moveTime, item.durationMinutes, data.occurrences.filter((other) => other.id !== item.id), item.experienceId) : null;
+  const moveProblem = moveStatus === "past" ? "この日時は過ぎています。いまより後の日時にしてください。"
+    : moveStatus === "closed" ? `この日時は受付が終わっています（開始の${minutesPhrase(item.bookingCutoffMinutes)}前までの受付です）。あとの日時にしてください。`
+    : moveInTheWay ? `${moveInTheWay.localDate === moveDate ? "" : `${dateLabel(moveInTheWay.localDate)} `}${windowLabel(moveInTheWay.localStartTime, moveInTheWay.durationMinutes)} の開催と重なっています。日時を変えてください。` : null;
   const submitTime = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (disabled || !canReschedule) return;
-    const form = new FormData(event.currentTarget);
-    const localDate = String(form.get("localDate"));
-    onCommand({ action: "rescheduleOccurrence", occurrenceId: item.id, expectedVersion: item.overrideVersion ?? null, localDate, localStartTime: String(form.get("localStartTime")) }, localDate);
+    if (disabled || !canReschedule || moveProblem) return;
+    // The version is the one this occurrence was opened with: nothing that reads again may move it (#875).
+    onCommand({ action: "rescheduleOccurrence", occurrenceId: item.id, expectedVersion: item.overrideVersion ?? null, localDate: moveDate, localStartTime: moveTime }, moveDate);
   };
+  // 受付は ここまで (#866): the booking deadline of an open occurrence that has not begun, in the words of the bookings screen.
+  const deadlineLine = isOpen && dataFresh && slotStatus(item.localDate, item.localStartTime, item.bookingCutoffMinutes, nowMs()) === "ok"
+    ? <span className="block">受付は {bookingDeadlineLabel(item)} まで</span> : null;
   const salesMeta = isOpen
-    ? !dataFresh ? "確認中" : item.availabilityReason === "AVAILABLE" && hasCounts && item.availableSeats !== undefined ? `あと${item.availableSeats}人` : stateLabel
+    ? <>{!dataFresh ? "確認中" : item.availabilityReason === "AVAILABLE" && hasCounts && item.availableSeats !== undefined ? `あと${item.availableSeats}人` : stateLabel}{deadlineLine}</>
     : <>新しい予約は入りません{confirmed > 0 ? <span className="block">いまの予約（{confirmed}人）はそのままです</span> : null}</>;
   // The switch is the host's own setting; what travelers can do may still be stopped (確認待ち・満席・締切), and the words say that, not 受付中.
   const salesTitle = !isOpen ? "受付を休止中" : !dataFresh || item.availabilityReason === "AVAILABLE" ? "予約を受付中" : "いまは受け付けていません";
@@ -141,9 +154,10 @@ export function HostOccurrenceDetail({
     </> : null}
     {pane === "date" ? <form onSubmit={submitTime} className="grid min-w-0 gap-2">
       <fieldset disabled={disabled || !canReschedule} className="grid min-w-0 gap-4 rounded-2xl bg-sand p-5">
-        <label className="text-label grid gap-1">日付<input name="localDate" type="date" defaultValue={item.localDate} required className={CALENDAR_FIELD} /></label>
-        <label className="text-label grid gap-1">開始<input name="localStartTime" type="time" defaultValue={item.localStartTime} required className={CALENDAR_FIELD} /></label>
-        <button type="submit" className={hostActionClass("outline", { extra: "w-full disabled:opacity-50" })}>保存</button>
+        <label className="text-label grid gap-1">日付<input name="localDate" type="date" value={moveDate} min={todayInTokyo()} onChange={(event) => setMoveDate(event.currentTarget.value)} required className={CALENDAR_FIELD} /></label>
+        <label className="text-label grid gap-1">開始<input name="localStartTime" type="time" value={moveTime} onChange={(event) => setMoveTime(event.currentTarget.value)} required className={CALENDAR_FIELD} /></label>
+        {moveProblem ? <p role="alert" className="text-body rounded-xl bg-warn-pale px-3 py-2 text-warn">{moveProblem}</p> : null}
+        <button type="submit" disabled={moveProblem !== null} className={hostActionClass("outline", { extra: "w-full disabled:opacity-50" })}>保存</button>
       </fieldset>
     </form> : null}
     {pane === "repeat" && occurrenceRule ? <div className="space-y-3">
@@ -151,7 +165,7 @@ export function HostOccurrenceDetail({
       {occurrenceRule.endsOn !== occurrenceRule.startsOn ? <p className="text-body">終了日 {occurrenceRule.endsOn ? dateLabel(occurrenceRule.endsOn) : "なし"}</p> : null}
       {canEdit && occurrenceRule.endsOn && occurrenceRule.endsOn !== occurrenceRule.startsOn && occurrenceRule.version !== undefined ? <details>
         <summary className="text-action flex min-h-11 cursor-pointer items-center">終了日を外す</summary>
-        <p className="text-body mb-3 text-muted">現在の終了日より先も、同じ曜日と時刻で開催枠を作ります。</p>
+        <p className="text-body mb-3 text-muted">現在の終了日より先も、同じ曜日と時刻で開催を続けます。</p>
         <button type="button" disabled={disabled} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}
           onClick={() => onCommand({ action: "removeRuleEnd", experienceId: occurrenceRule.experienceId, ruleId: occurrenceRule.id, expectedVersion: occurrenceRule.version }, item.localDate)}>終了日なしにする</button>
       </details> : null}
@@ -179,6 +193,8 @@ export interface HostCalendarDayPanelProps {
   /** The list of the day's occurrences stays pressable only while nothing is being saved. */
   locked: boolean;
   showAdd: boolean;
+  /** Why the day cannot be added to (a past day, or no start left before its deadline). */
+  addNote?: string | null;
   canAdd: boolean;
   feedback: ReactNode;
   /**
@@ -192,11 +208,11 @@ export interface HostCalendarDayPanelProps {
 }
 
 /** The body of the side column / sheet (#839): the day's occurrences (a list when there are several), the chosen one's detail, or 「開催はありません」. */
-export function HostCalendarDayPanel({ day, ready, failed, items, selected, warnedIds, data, locked, showAdd, canAdd, feedback, google, onPick, onAdd, detail }: HostCalendarDayPanelProps) {
+export function HostCalendarDayPanel({ day, ready, failed, items, selected, warnedIds, data, locked, showAdd, addNote = null, canAdd, feedback, google, onPick, onAdd, detail }: HostCalendarDayPanelProps) {
   return <div className="space-y-6">
     {feedback}
     {!ready || !data ? failed ? null : <p role="status" className="text-body text-muted">読み込んでいます…</p>
-      : items.length === 0 ? <HostEmptyState title="開催はありません" text={showAdd ? undefined : "このカレンダーは変更できません"}
+      : items.length === 0 ? <HostEmptyState title="開催はありません" text={showAdd ? undefined : addNote ?? "このカレンダーは変更できません"}
         action={showAdd ? <button type="button" aria-haspopup="dialog" disabled={!canAdd} onClick={(event) => onAdd(event.currentTarget)}
           className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>この日に開催を追加</button> : undefined} />
       : <>
