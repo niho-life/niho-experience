@@ -82,6 +82,10 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
   const member = usePiece<MemberProfileState>(live && kind !== "PERSON", (signal) => readResource(api.member, parseMemberState, signal), null, lost);
   const latest = useRef({ name: stateOf(name.piece), bio: stateOf(bio.piece), media: stateOf(media.piece), member: stateOf(member.piece), kind });
   useEffect(() => { latest.current = { name: stateOf(name.piece), bio: stateOf(bio.piece), media: stateOf(media.piece), member: stateOf(member.piece), kind }; });
+  const adoptMember = (value: MemberProfileState) => {
+    latest.current.member = value;
+    member.adopt(value);
+  };
 
   useEffect(() => {
     if (!toast) return;
@@ -248,7 +252,7 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
     commit<MemberProfileState>({
       run: () => mutate(api.member, jsonInit("POST", body), parseMemberState),
       reread: () => readResource(api.member, parseMemberState),
-      adopt: member.adopt, ...o,
+      adopt: adoptMember, ...o,
     });
 
   const saveMember = (edit: MemberEdit, extras: { englishMade: boolean; englishFailed: boolean }): Promise<SaveResult> | SaveResult => {
@@ -259,7 +263,7 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
     return commit({
       run: () => mutate(api.member, jsonInit("PUT", memberSaveBody(state.draft, edit, published)), parseMemberState),
       reread: () => readResource(api.member, parseMemberState),
-      matches: (value) => memberMatches(value, edit), adopt: member.adopt,
+      matches: (value) => memberMatches(value, edit), adopt: adoptMember,
       toast: savedToast({ live: published, ...extras }),
       rejected: () => "入力内容を確認してください。",
     });
@@ -289,7 +293,7 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
       }, parseMemberState),
       reread: () => readResource(api.member, parseMemberState),
       matches: (value) => value.draft?.photo?.assetId !== draft.photo?.assetId && Boolean(value.draft?.photo),
-      adopt: member.adopt,
+      adopt: adoptMember,
       toast: published ? "保存しました。体験ページに反映されました" : "写真を追加しました",
       rejected: (status) => status === 415 ? "JPEG または PNG の写真を選んでください。" : status === 413 ? "10MB までの写真を選んでください。" : "写真を保存できませんでした。別の写真を選んでください。",
     });
@@ -304,18 +308,42 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
   const removeMemberPhoto = async (): Promise<SaveResult> => {
     const state = latest.current.member;
     if (!state?.draft) return { kind: "error", message: NOT_LOADED };
+    const removeFromDraft = (draft: NonNullable<MemberProfileState["draft"]>, wasPublished: boolean): Promise<SaveResult> => commit({
+      run: () => mutate(api.member, jsonInit("PUT", memberRemovePhotoBody(draft)), parseMemberState),
+      reread: () => readResource(api.member, parseMemberState),
+      matches: (value) => value.draft !== null && value.draft.photo === null,
+      adopt: adoptMember,
+      toast: wasPublished ? "写真を削除し、非公開にしました" : "削除しました",
+    });
+    const removeAfterWithdrawal = async (): Promise<SaveResult> => {
+      // 非公開化で更新された版を使い、古い version のまま写真削除を送らない。
+      const read = await readResource(api.member, parseMemberState);
+      if (!alive.current) return { kind: "saved" };
+      if (read.kind === "auth") { lost(); return { kind: "auth" }; }
+      if (read.kind !== "ok") return { kind: "error", message: UNKNOWN, recheck: removeAfterWithdrawal };
+      adoptMember(read.value);
+      if (read.value.publication) return { kind: "error", message: CONFLICT };
+      if (!read.value.draft) return { kind: "error", message: NOT_LOADED };
+      return removeFromDraft(read.value.draft, true);
+    };
+    // 非公開化の再確認が済んだら、写真削除まで続ける。
+    const continueAfterWithdrawal = async (result: SaveResult): Promise<SaveResult> => {
+      if (result.kind === "saved") return removeAfterWithdrawal();
+      if (result.kind === "error" && result.recheck) {
+        return {
+          ...result,
+          recheck: async () => continueAfterWithdrawal(await result.recheck!()),
+        };
+      }
+      return result;
+    };
     // A photo is required to be shown, so taking it away takes the profile down first.
     if (state.publication) {
       const withdrawn = await withdrawMember(null);
-      if (withdrawn.kind !== "saved") return withdrawn;
+      if (withdrawn.kind !== "saved") return continueAfterWithdrawal(withdrawn);
+      return removeAfterWithdrawal();
     }
-    const draft = latest.current.member?.draft ?? state.draft;
-    return commit({
-      run: () => mutate(api.member, jsonInit("PUT", memberRemovePhotoBody(draft)), parseMemberState),
-      reread: () => readResource(api.member, parseMemberState),
-      matches: (value) => value.draft !== null && value.draft.photo === null, adopt: member.adopt,
-      toast: state.publication ? "写真を削除し、非公開にしました" : "削除しました",
-    });
+    return removeFromDraft(state.draft, false);
   };
 
   /** English that is still empty is made first, as on a save; without it the profile would be missing from the English page. */
@@ -338,7 +366,7 @@ export function useHostProfile({ providerId, owner, live, mediaReadable, hostNam
           run: () => mutate(api.member, jsonInit("PUT", body), parseMemberState),
           reread: () => readResource(api.member, parseMemberState),
           matches: (value) => fields.every((field) => !english[field] || value.draft?.en?.[field] === normalizeProfileText(english[field])),
-          adopt: (value) => { draft = value.draft; member.adopt(value); },
+          adopt: (value) => { draft = value.draft; adoptMember(value); },
           toast: null,
         });
         if (saved.kind !== "saved" || !draft) return saved;

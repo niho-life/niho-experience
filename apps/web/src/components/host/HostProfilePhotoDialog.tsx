@@ -43,7 +43,9 @@ export function HostProfilePhotoDialog({ noun, imageUrl, imageAlt, round, note, 
     {confirming ? <div className="mt-5">
       <p className="text-body">{confirmRemove}</p>
       <div className="mt-3 grid gap-3">
-        <button type="button" disabled={run.busy} onClick={() => void run.run(remove)} className={PROFILE_BUTTON}>{run.busy ? "処理しています…" : "写真を外す"}</button>
+        {run.canRecheck
+          ? <button type="button" disabled={run.busy} onClick={run.check} className={PICK}>もう一度確認する</button>
+          : <button type="button" disabled={run.busy} onClick={() => void run.run(remove)} className={PROFILE_BUTTON}>{run.busy ? "処理しています…" : "写真を外す"}</button>}
         <button type="button" disabled={run.busy} onClick={() => setConfirming(false)} className={PICK}>やめる</button>
       </div>
     </div> : <div className="mt-5 grid gap-3">
