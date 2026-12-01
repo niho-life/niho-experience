@@ -38,11 +38,12 @@ import {
   type SessionCancelResult,
 } from "@/host/session";
 import { cancelSiteSession, recordOtaAttendance, recordSiteAttendance } from "@/host/actions";
-import { isSiteCancelNotDone, isSiteCancelResultUnknown, SITE_BOOKING_PAYMENT_REVIEW_TEXT, SITE_SESSION_SUPPORT_TEXT, siteCancellationLines, siteOtaStayLines } from "@/host/site-bookings";
+import { asksToContact, isSiteCancelNotDone, isSiteCancelResultUnknown, SITE_BOOKING_PAYMENT_REVIEW_TEXT, SITE_CONTACT_ASK, SITE_SESSION_SUPPORT_TEXT, siteCancellationLines, siteOtaStayLines } from "@/host/site-bookings";
 import { SITE_ATTENDANCE_FAILED_TEXT, siteSessionCountLines } from "@/host/site-sessions";
 import type { HostAttendance, HostBooking } from "@/host/types";
 import { DISABLED, useFocusAfterRender } from "./editor-parts";
 import { DANGER_BUTTON } from "./HostBookingDialogs";
+import { HostContactLink } from "./HostContactLink";
 import { HostIcon } from "./HostIcon";
 import { OtaSourceBadge } from "./HostOtaBookingDetail";
 import { OTA_BOOKING_PENDING_TEXT, otaStatusLabel } from "@/host/ota-bookings";
@@ -283,7 +284,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
   };
   const contacts: SessionContact[] = [...participants, ...requests].flatMap((booking) => {
     const href = messageHref(booking);
-    return href ? [{ id: booking.id, guest: booking.guest, people: `${booking.guests}名`, status: booking.status === "confirmed" ? null : bookingStatusLabel(booking, today), href }] : [];
+    return href ? [{ id: booking.id, guest: booking.guest, people: `${booking.guests}人`, status: booking.status === "confirmed" ? null : bookingStatusLabel(booking, today), href }] : [];
   });
   // OTA bookings are cancelled on their site (#194): calling the session off here leaves them as they are.
   const own = bookings.filter((booking) => !booking.ota);
@@ -386,12 +387,13 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
       <HostPageBody>
         <SubPageHead backHref={backHref} backLabel="予約" title={heading} />
         {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
-        {site ? (
+        {/* Said only where it tells the host something: reservation sites' guests are cancelled on their sites, and where they are not read at all, that they do not appear (#865). */}
+        {otaGuests ? (
           <p className="mb-2.5 text-body  text-muted">
-            {!otaGuests ? "このサイトで受けた予約です" : own.length ? "このサイトと予約サイトで受けた予約です。予約サイトの予約の取消・連絡は、その予約サイトで行ってください" : "予約サイトで受けた予約です。取消・返金・予約者とのやりとりは、その予約サイトで行ってください"}
+            {site && !own.length ? "予約サイトで受けた予約です。取消・返金・予約者とのやりとりは、その予約サイトで行ってください" : "予約サイトの予約の取消・連絡は、その予約サイトで行ってください"}
           </p>
-        ) : otaGuests ? (
-          <p className="mb-2.5 text-body  text-muted">予約サイトの予約の取消・連絡は、その予約サイトで行ってください</p>
+        ) : site && !ota ? (
+          <p className="mb-2.5 text-body  text-muted">ほかの予約サイトの予約は、ここには出ません</p>
         ) : null}
 
         {/* 中止 and its result for each booking. The status line stays in place so the result is announced. */}
@@ -461,7 +463,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
           </div>
           {attendanceError ? <p role="alert" className="mx-4 mb-2 text-body   text-danger md:mx-5">{attendanceError}</p> : null}
           {notice && noticeWarn ? (
-            <p role="alert" className={`${NOTICE_WARN} mx-4 mb-2 md:mx-5`}>{notice}</p>
+            <p role="alert" className={`${NOTICE_WARN} mx-4 mb-2 md:mx-5`}>{notice}{asksToContact(notice) ? <> <HostContactLink /></> : null}</p>
           ) : (
             <p role="status" className={notice ? `${NOTICE} mx-4 mb-2 md:mx-5` : "sr-only"}>
               {notice ? (
@@ -575,7 +577,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
                 ) : null}
               </>
             )}
-            <p className="text-body  text-muted">{hasOfficeBooking ? "開催中止を検討する場合は、NIHO事務局にご相談ください。" : SITE_SESSION_SUPPORT_TEXT}</p>
+            <p className="text-body  text-muted">{hasOfficeBooking ? `開催中止を検討する場合は、${SITE_CONTACT_ASK}。` : SITE_SESSION_SUPPORT_TEXT} <HostContactLink /></p>
           </div>
         ) : null}
         {contacts.length || cancellable ? (

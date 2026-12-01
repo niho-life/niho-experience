@@ -141,16 +141,16 @@ describe("host home", () => {
     const rows = (sessions: readonly HomeUpcoming[]) => sessions.map(({ dateLabel, detail, seats, bookings, dietary, phase }) => [dateLabel, detail, seats, bookings, dietary, phase?.text ?? null]);
     const sessions = homeSessions(MOCK_KITCHEN_EXPERIENCES, MOCK_KITCHEN_BOOKINGS, MOCK_NOW);
     // Today's tea time is over by 15:30 and nobody's attendance is recorded yet (#107).
-    expect(rows(sessions.today)).toEqual([["10月21日（水）", "13:00 開始 · 2時間", "4 / 8名", "2件", "ナッツなし 1 名", "終了 · 出欠が未記録"]]);
+    expect(rows(sessions.today)).toEqual([["10月21日（水）", "13:00 開始 · 2時間", "4 / 8人", "2件", "ナッツなし 1 人", "終了 · 出欠が未記録"]]);
     expect(sessions.today[0]).toMatchObject({ phase: { tone: "warn" }, href: "/host/bookings/session?date=2026-10-21&start=13%3A00&experience=community-dinner&offer=offer-tea" });
-    // The food wishes count everyone who keeps a seat, as "4 / 8名" does: the vegetarian is still a request.
-    expect(rows(sessions.tomorrow)).toEqual([["10月22日（木）", "18:00 開始 · 2時間", "4 / 8名", "2件", "ベジタリアン 1 名", null]]);
+    // The food wishes count everyone who keeps a seat, as "4 / 8人" does: the vegetarian is still a request.
+    expect(rows(sessions.tomorrow)).toEqual([["10月22日（木）", "18:00 開始 · 2時間", "4 / 8人", "2件", "ベジタリアン 1 人", null]]);
     expect(sessions.tomorrow[0]!.href).toBe("/host/bookings/session?date=2026-10-22&start=18%3A00&experience=community-dinner&offer=offer-dinner");
     // The tea time on the 25th only has a booking the traveler asked to cancel: no session to prepare.
     expect(rows(sessions.later)).toEqual([
-      ["10月24日（土）", "18:00 開始 · 2時間", "1 / 8名", "1件", "甲殻類なし 1 名", null],
-      ["10月27日（火）", "18:00 開始 · 2時間", "3 / 8名", "1件", "", null],
-      ["10月29日（木）", "18:00 開始 · 2時間", "3 / 8名", "1件", "生魚なし 1 名", null],
+      ["10月24日（土）", "18:00 開始 · 2時間", "1 / 8人", "1件", "甲殻類なし 1 人", null],
+      ["10月27日（火）", "18:00 開始 · 2時間", "3 / 8人", "1件", "", null],
+      ["10月29日（木）", "18:00 開始 · 2時間", "3 / 8人", "1件", "生魚なし 1 人", null],
     ]);
     expect(homeSessions(MOCK_KITCHEN_EXPERIENCES, MOCK_KITCHEN_BOOKINGS, MOCK_NOW, 1).later).toHaveLength(1);
     // Today: before, during and after the start, each offer its own session with its own time, length and capacity.

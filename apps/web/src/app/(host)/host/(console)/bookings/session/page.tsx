@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { HostContactLink } from "@/components/host/HostContactLink";
+import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
+import { HostReloadAction } from "@/components/host/HostReload";
 import { HostSession } from "@/components/host/HostSession";
 import { HostSubHeader } from "@/components/host/HostSubHeader";
-import { HOST_SURFACE } from "@/components/host/host-ui";
 import { HostPageBody, SubPageHead } from "@/components/host/ui";
 import { bookingsHref } from "@/host/bookings";
 import { hostPageContext } from "@/host/data";
@@ -11,6 +13,7 @@ import { OTA_BOOKING_LOAD_FAILED_TEXT, withOtaGuests } from "@/host/ota-bookings
 import { loadOtaSession, otaBookingsShown, type HostOtaSessionLoad } from "@/host/ota-bookings-server";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { sessionQueryOf } from "@/host/session";
+import { HOST_BOOKING_SESSION_PATH } from "@/lib/host/routes";
 import { SITE_SESSION_LOAD_FAILED_TEXT } from "@/host/site-sessions";
 import { loadSiteSession } from "@/host/site-sessions-server";
 
@@ -20,21 +23,31 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 const UNAVAILABLE = {
   title: "この画面は準備中です",
-  body: "Experience の予約管理を有効にすると、当日の参加者をここで確認できます。",
+  body: "予約の管理が使えるようになると、当日の参加者をここで確認できます。いつから使えるかは、NIHO にお問い合わせください。",
 };
 
-/** The way back and a clear message while Experience's bookings are unavailable. */
-function SessionUnavailable({ backHref, title = UNAVAILABLE.title, body = UNAVAILABLE.body, pageNotice }: { backHref: string; title?: string; body?: string; pageNotice?: string }) {
+/** This page's own address with its query, so 読み直す opens the same session again. */
+function selfHref(query: SearchParams): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    const first = [value].flat()[0];
+    if (first) params.set(key, first);
+  }
+  return `${HOST_BOOKING_SESSION_PATH}?${params.toString()}`;
+}
+
+/**
+ * The way back and a clear message where there is nothing to show. A failed read has 読み直す (the page opens again, #865); the rollout
+ * gate, which reading again would not change, has the way to ask NIHO.
+ */
+function SessionUnavailable({ backHref, title = UNAVAILABLE.title, body = UNAVAILABLE.body, pageNotice, retryHref }: { backHref: string; title?: string; body?: string; pageNotice?: string; retryHref?: string }) {
   return (
     <>
       <HostSubHeader backHref={backHref} backLabel="予約" title="参加者と出欠" />
       <HostPageBody>
         <SubPageHead backHref={backHref} backLabel="予約" title="参加者と出欠" />
         {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
-        <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
-          <p className="text-body ">{title}</p>
-          <p className="mt-1 text-muted">{body}</p>
-        </section>
+        <HostEmptyState title={title} text={body} action={retryHref ? <HostReloadAction href={retryHref} primary /> : <HostContactLink />} />
       </HostPageBody>
     </>
   );
@@ -72,7 +85,7 @@ export default async function HostSessionPage({ searchParams }: { searchParams: 
     if (!session) notFound();
     const ota = await loadOtaSession(calendar.choice.id, null, session, mockScenario);
     const backHref = bookingsHref({ providerId: linkProviderId });
-    if (ota.status === "error") return <SessionUnavailable backHref={backHref} title="参加者を読み込めませんでした" body={OTA_BOOKING_LOAD_FAILED_TEXT} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined} />;
+    if (ota.status === "error") return <SessionUnavailable backHref={backHref} title="参加者を読み込めませんでした" body={OTA_BOOKING_LOAD_FAILED_TEXT} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined} retryHref={selfHref(query)} />;
     const view = ota.status === "live" ? withOtaGuests(null, ota.bookings, session) : null;
     if (!view || ota.status !== "live") notFound();
     return <HostSession key={key(calendar.choice.id)} session={view} now={ota.now} providerId={linkProviderId} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined} site={{ providerId: calendar.choice.id, messages: false, attendance: false }} ota={{ attendance: ota.attendance }} />;
@@ -86,7 +99,7 @@ export default async function HostSessionPage({ searchParams }: { searchParams: 
   const site = await loadSiteSession(provider, session);
   const backHref = bookingsHref({ providerId: linkProviderId });
   const pageNotice = providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined;
-  if (site.status === "error") return <SessionUnavailable backHref={backHref} title="参加者を読み込めませんでした" body={SITE_SESSION_LOAD_FAILED_TEXT} pageNotice={pageNotice} />;
+  if (site.status === "error") return <SessionUnavailable backHref={backHref} title="参加者を読み込めませんでした" body={SITE_SESSION_LOAD_FAILED_TEXT} pageNotice={pageNotice} retryHref={selfHref(query)} />;
   if (site.status === "closed" && !otaGuests.length) return <SessionUnavailable backHref={backHref} pageNotice={pageNotice} />;
   const view = withOtaGuests(site.status === "live" ? site.session : null, otaGuests, session);
   if (!view) notFound();
