@@ -38,6 +38,7 @@ import { nihoIdOrNull } from "@/lib/host/providers";
 import { hostTeamMode } from "@/lib/host/team-mode-server";
 import { translateRoomsEnabled } from "@/lib/host/translate-rooms-server";
 import { loadStandaloneTranslationSetting } from "@/host/standalone-translation-settings-server";
+import { loadHostSalesContext } from "@/host/sales-context-server";
 
 export const metadata: Metadata = { title: "設定" };
 
@@ -139,7 +140,10 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
     // From `lg` the left list is the overview and the page moves on to the first item that reads nothing from outside (HostSettingsDefaultItem; a Stripe
     // or Google screen is never opened by itself, and a host that could not be opened keeps its notice in view). Below `lg` the cards are the overview, as before, and they stay mounted so an old #settings-* hash still forwards.
     const articlesEnabled = config.hostArticleLinksEnabled || config.nihoWriterEnabled;
-    const firstItem = hostSettingsDefaultItem(hostSettingsFrameGroups({ providerId: provider.id, role: provider.memberRole, articlesEnabled, translationEntry: standaloneTranslation !== null, membersEnabled: hostTeamMode(session) !== "off" }));
+    // NIHOサポート is the earlier contract's agreement: a host on the two current plans is not offered it (#891 10). Unknown: it stays.
+    const salesContext = provider.memberRole === "OWNER" && !providerNotFound ? await loadHostSalesContext(provider.id) : null;
+    const supportEntry = salesContext ? salesContext.legacySupportContract : undefined;
+    const firstItem = hostSettingsDefaultItem(hostSettingsFrameGroups({ providerId: provider.id, role: provider.memberRole, articlesEnabled, translationEntry: standaloneTranslation !== null, membersEnabled: hostTeamMode(session) !== "off", ...(supportEntry === undefined ? {} : { supportEntry }) }));
     return framed(null, <>
       {firstItem && !providerNotFound ? <HostSettingsDefaultItem href={firstItem.href} /> : null}
       <div className="lg:hidden">
@@ -156,6 +160,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
             articlesEnabled={articlesEnabled}
             standaloneTranslation={standaloneTranslation}
             membersEnabled={hostTeamMode(session) !== "off"}
+            {...(supportEntry === undefined ? {} : { supportEntry })}
           />
           <p className="mt-6 border-t border-line pt-4 text-body text-muted">
             通知の届け先やこの端末など、あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="text-action inline-flex min-h-6 items-center  text-moss underline underline-offset-4">アカウント</Link>」にあります。
@@ -196,8 +201,10 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
     isHostMock() ? null : loadHostCalendar(provider, { feed: true }),
   ]);
   if (payout.redirectTo) redirect(payout.redirectTo);
+  // 受取口座 leads with the block of the sales plan the host chose (#891 9); not known keeps both open.
+  const payoutSales = accountPayout && provider.memberRole === "OWNER" && (section === "payout" || section === "all") ? await loadHostSalesContext(provider.id) : null;
   const payoutPanel = accountPayout
-    ? <HostPayoutAccountPanel providerId={provider.id} load={accountPayout.experience} notice={payoutOutcome ? PAYOUT_CONSENT_OUTCOMES[payoutOutcome] : null} standalone={section === "payout"} />
+    ? <HostPayoutAccountPanel providerId={provider.id} load={accountPayout.experience} notice={payoutOutcome ? PAYOUT_CONSENT_OUTCOMES[payoutOutcome] : null} standalone={section === "payout"} plans={payoutSales?.plans ?? null} />
     : undefined;
   // Provider-wide only: the person's own settings (login, device, address) are at /host/account, the team at /host/members.
   const showAccountSection = (part: HostSettingsSection) => section === "all" || section === part;

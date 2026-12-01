@@ -21,6 +21,7 @@ export default async function HostSellerPage({ searchParams }: { searchParams: P
     {providerNotFound ? <div className="mt-6"><HostProviderRequiredNotice /></div> : <HostSellerDisclosureForm
       key={providerId ?? "none"}
       providerId={providerId}
+      listingName={provider?.displayName ?? null}
       intro={<p className="text-body text-muted">入力した内容は、そのまま体験ページの「特定商取引法に基づく表記」に公開されます。</p>}
     />}
   </HostPageBody>;

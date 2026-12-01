@@ -41,6 +41,8 @@ export function hostSettingsFrameGroups(input: {
   translationEntry: boolean;
   /** `hostSettingsIndexGroups`' `membersEnabled`. */
   membersEnabled?: boolean;
+  /** `hostSettingsIndexGroups`' `supportEntry`. */
+  supportEntry?: boolean;
 }): readonly HostSettingsFrameGroup[] {
   const groups = hostSettingsIndexGroups({
     providerId: input.providerId,
@@ -48,6 +50,7 @@ export function hostSettingsFrameGroups(input: {
     articlesEnabled: input.articlesEnabled,
     standaloneTranslation: input.translationEntry ? { status: "error" } : null,
     ...(input.membersEnabled === undefined ? {} : { membersEnabled: input.membersEnabled }),
+    ...(input.supportEntry === undefined ? {} : { supportEntry: input.supportEntry }),
   });
   return groups.map((group) => ({
     label: group.label,
