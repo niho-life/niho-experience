@@ -578,11 +578,12 @@ test("a URL the writer fixed is never changed at publication; a Japanese title k
   expect(generated).not.toContain("draft");
   expect(api.events.filter((event) => event.startsWith("slug-taken"))).toHaveLength(0);
 
-  // 書き手が「記事URL」を自分で直したら、言語と題を英語に替えても、公開で URL は変えない
+  // 書き手が「記事URL」を自分で直したら、言語・題・紹介文を英語に替えても、公開で URL は変えない
   await dialog.getByRole("button", { name: "やめる" }).click();
   await articleUrl.fill("rainy-kamakura-days");
   await language.getByRole("button", { name: "English" }).click();
   await expect(language.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByLabel("短い紹介（任意）").fill("A rainy day in Kamakura.");
   await title.fill("A rainy day in Kamakura");
   await expect(page.getByText(/保存済み/)).toBeVisible();
   await page.getByRole("button", { name: "公開する" }).click();
