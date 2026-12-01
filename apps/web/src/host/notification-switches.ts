@@ -34,6 +34,9 @@ export function createNotificationSwitches(options: {
   let confirmed: readonly NotificationRow[] = options.initialRows;
   /** What the person pressed and has not seen saved yet, by notification. */
   const pending = new Map<HostNotificationKey, boolean>();
+  /** The newest press per switch; equal values can still be different operations. */
+  const pendingOperation = new Map<HostNotificationKey, number>();
+  let nextOperationId = 0;
   let queue: Promise<void> = Promise.resolve();
   let inFlight = 0;
   /** Why a switch was put back, by notification: a later save of the same switch that goes through clears it (the last press is what is saved). */
@@ -55,7 +58,9 @@ export function createNotificationSwitches(options: {
       publish();
       return;
     }
+    const operationId = ++nextOperationId;
     pending.set(key, enabled);
+    pendingOperation.set(key, operationId);
     inFlight += 1;
     status = "saving";
     publish();
@@ -75,10 +80,13 @@ export function createNotificationSwitches(options: {
       let failure: string | null = null;
       if (result?.ok) confirmed = notificationRows(result.items);
       else failure = unknown ? notificationSwitchUnknownText(row.label) : notificationSwitchFailedText(row.label, result?.ok === false ? result.message : "");
-      // A later press of the same switch is still to be saved: its value is the one on screen. Otherwise this answer settles it.
-      if (pending.get(key) === enabled) pending.delete(key);
-      if (failure !== null) errors.set(key, failure);
-      else errors.delete(key);
+      // Values can repeat (off → on → off), so only this switch's newest operation may settle its pending value or error.
+      if (pendingOperation.get(key) === operationId) {
+        pending.delete(key);
+        pendingOperation.delete(key);
+        if (failure !== null) errors.set(key, failure);
+        else errors.delete(key);
+      }
       inFlight -= 1;
       if (inFlight === 0) status = errors.size === 0 ? "saved" : null;
       publish();

@@ -54,8 +54,14 @@ export function HostProfileDialog({ title, busy = false, dirty = false, onClose,
     // A browser may close it natively on a second Esc without asking. While a request runs it comes back.
     onClose={() => {
       // The dialog is back while a request runs, and while something typed has not been answered for.
-      if (busyRef.current || dirtyRef.current) { dialog.current?.showModal(); if (!busyRef.current) setAsking(true); }
-      else onClose();
+      if (busyRef.current || dirtyRef.current) {
+        if (dialog.current && !dialog.current.open) dialog.current.showModal();
+        if (!busyRef.current) {
+          setAsking(true);
+          // A second native Escape closes and reopens the dialog while `asking` is already true, so its effect will not run again.
+          requestAnimationFrame(() => { if (dialog.current?.open) keep.current?.focus(); });
+        }
+      } else onClose();
     }}
     onPointerDown={(event) => { pressedBackdrop.current = event.target === dialog.current; }}
     onClick={(event) => { if (event.target === dialog.current && pressedBackdrop.current) close(); }}

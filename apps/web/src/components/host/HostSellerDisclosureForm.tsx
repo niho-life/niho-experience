@@ -360,6 +360,7 @@ export function HostSellerDisclosureForm({ providerId = null, intro }: { provide
     setDraft(saved);
     setAttempted(false);
     setMessage("");
+    if (row === null) { setConflicts([]); setTheirs(null); }
     setEditing(row);
   };
 
