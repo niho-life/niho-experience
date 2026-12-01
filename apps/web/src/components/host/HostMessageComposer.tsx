@@ -6,7 +6,7 @@ import { MESSAGE_TEXT_LIMIT, replyDraftState } from "@/host/messages";
 import type { HostThread } from "@/host/types";
 import { HostIcon } from "./HostIcon";
 import { useReplyDraft } from "./ReplyDraftFields";
-import { EMPTY_MESSAGE_DRAFT, type MessageDraftStore, type ReplyAttempt, useMessageSendState } from "./HostMessageDrafts";
+import { EMPTY_MESSAGE_DRAFT, type MessageDraftStore, type ReplyAttempt, useMessageSendState, useMessageSentCount } from "./HostMessageDrafts";
 import { honorificName, useAutosizeTextarea } from "./HostMessageUI";
 
 export interface ReplyInput {
@@ -44,34 +44,33 @@ function ComposerStatus({ problem, sent }: { problem: string | null; sent: boole
 
 /**
  * 書きかけは会話ごとに `drafts`（この画面のメモリ）へ残す。会話を移って戻っても消えず、送れたときだけ消える。
+ * 送信中・失敗・送れたも `drafts` が持つので、送っている間に会話を移って戻っても、その結果が入力欄に出る。
  * 失敗や結果不明のあとの再送が同じ返信になるよう、同じ内容の `commandId` も一緒に残す。
+ *
+ * 送れたら `drafts` の下書きは消え、送れた数が増える。それを `key` にして入力欄を下書きの無い状態から作り直す
+ * （effect で入力を写し直さない。送った文は、描画のうえで残らない）。
  */
 export function HostMessageComposer({ thread, providerId, drafts, onSend }: { thread: HostThread; providerId: string; drafts: MessageDraftStore; onSend: SendReply }) {
-  return thread.guestLanguage === "ja" ? <JapaneseComposer thread={thread} drafts={drafts} onSend={onSend} /> : <EnglishComposer thread={thread} providerId={providerId} drafts={drafts} onSend={onSend} />;
+  const sentCount = useMessageSentCount(drafts, thread.id);
+  // この画面を開いた時点の数。増えていれば、見ている間に返信が送れた（「送りました」と、欄へのフォーカスを出す）。
+  const [openedAt] = useState(sentCount);
+  const justSent = sentCount !== openedAt;
+  return thread.guestLanguage === "ja"
+    ? <JapaneseComposer key={sentCount} thread={thread} drafts={drafts} onSend={onSend} justSent={justSent} />
+    : <EnglishComposer key={sentCount} thread={thread} providerId={providerId} drafts={drafts} onSend={onSend} justSent={justSent} />;
 }
 
-function JapaneseComposer({ thread, drafts, onSend }: { thread: HostThread; drafts: MessageDraftStore; onSend: SendReply }) {
+function JapaneseComposer({ thread, drafts, onSend, justSent }: { thread: HostThread; drafts: MessageDraftStore; onSend: SendReply; justSent: boolean }) {
   const [text, setText] = useState(() => drafts.read(thread.id)?.japanese ?? "");
-  const [sent, setSent] = useState(false);
   const sendState = useMessageSendState(drafts, thread.id);
   const sending = sendState.status === "sending";
   const problem = sendState.status === "failed" ? sendState.problem : null;
+  const sent = justSent && sendState.status === "sent";
   const attempt = useRef<ReplyAttempt | null>(drafts.read(thread.id)?.attempt ?? null);
   const field = useRef<HTMLTextAreaElement>(null);
   const id = useId();
   useAutosizeTextarea(field, text);
   useEffect(() => { drafts.write(thread.id, { ...EMPTY_MESSAGE_DRAFT, japanese: text, attempt: attempt.current }); }, [drafts, thread.id, text]);
-  const handledSend = useRef(sendState.status === "sent" ? sendState.attempt.commandId : null);
-  useEffect(() => {
-    if (sendState.status !== "sent" || handledSend.current === sendState.attempt.commandId) return;
-    handledSend.current = sendState.attempt.commandId;
-    if (text.trim() === sendState.attempt.payload) {
-      attempt.current = null;
-      setText("");
-      field.current?.focus();
-    }
-    setSent(true);
-  }, [sendState, text]);
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -82,6 +81,7 @@ function JapaneseComposer({ thread, drafts, onSend }: { thread: HostThread; draf
     drafts.write(thread.id, { ...EMPTY_MESSAGE_DRAFT, japanese: text, attempt: current });
     if (!drafts.beginSend(thread.id, current)) return;
     const failed = await onSend({ japanese: payload, english: "", commandId: current.commandId });
+    // 送れたら下書きが消えて、入力欄は作り直される。失敗なら書きかけは残る。
     drafts.finishSend(thread.id, current.commandId, failed);
   };
 
@@ -89,7 +89,7 @@ function JapaneseComposer({ thread, drafts, onSend }: { thread: HostThread; draf
     <form onSubmit={(event) => void submit(event)} aria-label="返信" aria-busy={sending || undefined} className="shrink-0 bg-canvas px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] md:px-10 md:pb-6">
       <div className={FIELD_SHELL}>
         <label htmlFor={id} className="sr-only">{honorificName(thread.guest)}へ返信</label>
-        <textarea ref={field} id={id} rows={1} maxLength={MESSAGE_TEXT_LIMIT} value={text} readOnly={sending} placeholder="返信を書く" onChange={(event) => { setText(event.currentTarget.value); setSent(false); }} className={FIELD_TEXTAREA} />
+        <textarea ref={field} id={id} rows={1} maxLength={MESSAGE_TEXT_LIMIT} value={text} readOnly={sending} autoFocus={justSent} placeholder="返信を書く" onChange={(event) => setText(event.currentTarget.value)} className={FIELD_TEXTAREA} />
         <SendArrow disabled={!text.trim()} busy={sending} />
       </div>
       {text.trim() ? <p className="px-6 pt-2 text-meta text-muted">メールで届きます</p> : null}
@@ -98,34 +98,23 @@ function JapaneseComposer({ thread, drafts, onSend }: { thread: HostThread; draf
   );
 }
 
-function EnglishComposer({ thread, providerId, drafts, onSend }: { thread: HostThread; providerId: string; drafts: MessageDraftStore; onSend: SendReply }) {
+function EnglishComposer({ thread, providerId, drafts, onSend, justSent }: { thread: HostThread; providerId: string; drafts: MessageDraftStore; onSend: SendReply; justSent: boolean }) {
   const [stored] = useState(() => drafts.read(thread.id));
   const [direct, setDirect] = useState(stored?.direct ?? false);
-  const [sent, setSent] = useState(false);
   const sendState = useMessageSendState(drafts, thread.id);
   const sending = sendState.status === "sending";
   const problem = sendState.status === "failed" ? sendState.problem : null;
+  const sent = justSent && sendState.status === "sent";
   const attempt = useRef<ReplyAttempt | null>(stored?.attempt ?? null);
   const japaneseField = useRef<HTMLTextAreaElement>(null);
   const englishField = useRef<HTMLTextAreaElement>(null);
-  const draft = useReplyDraft((japanese) => draftReplyEnglish({ providerId, threadId: thread.id, japanese }), { initial: stored ? { japanese: stored.japanese, english: stored.english, madeFrom: stored.madeFrom } : undefined, onChange: () => setSent(false), preserveSourceUntilEdited: true });
+  const draft = useReplyDraft((japanese) => draftReplyEnglish({ providerId, threadId: thread.id, japanese }), { initial: stored ? { japanese: stored.japanese, english: stored.english, madeFrom: stored.madeFrom } : undefined, preserveSourceUntilEdited: true });
   const { canSend } = replyDraftState(draft);
   useAutosizeTextarea(japaneseField, draft.japanese);
   useAutosizeTextarea(englishField, draft.english, direct ? 148 : 132);
   useEffect(() => {
     drafts.write(thread.id, { japanese: draft.japanese, english: draft.english, madeFrom: draft.madeFrom, direct, attempt: attempt.current });
   }, [drafts, thread.id, draft.japanese, draft.english, draft.madeFrom, direct]);
-  const handledSend = useRef(sendState.status === "sent" ? sendState.attempt.commandId : null);
-  useEffect(() => {
-    if (sendState.status !== "sent" || handledSend.current === sendState.attempt.commandId) return;
-    handledSend.current = sendState.attempt.commandId;
-    if (JSON.stringify([draft.japanese.trim(), draft.english.trim()]) === sendState.attempt.payload) {
-      attempt.current = null;
-      draft.clear();
-      setDirect(false);
-    }
-    setSent(true);
-  }, [sendState, draft.japanese, draft.english, draft.clear]);
 
   const startDirect = () => {
     setDirect(true);
@@ -144,6 +133,7 @@ function EnglishComposer({ thread, providerId, drafts, onSend }: { thread: HostT
     drafts.write(thread.id, { japanese: draft.japanese, english: draft.english, madeFrom: draft.madeFrom, direct, attempt: current });
     if (!drafts.beginSend(thread.id, current)) return;
     const failed = await onSend({ japanese: draft.japanese, english: draft.english, commandId: current.commandId });
+    // 送れたら下書きが消えて、入力欄は作り直される。失敗なら書きかけは残る。
     drafts.finishSend(thread.id, current.commandId, failed);
   };
 
@@ -161,7 +151,7 @@ function EnglishComposer({ thread, providerId, drafts, onSend }: { thread: HostT
         ) : (
           <>
             <label htmlFor={draft.ids.japanese} className="sr-only">日本語で書く</label>
-            <textarea ref={japaneseField} id={draft.ids.japanese} lang="ja" rows={1} maxLength={MESSAGE_TEXT_LIMIT} value={draft.japanese} readOnly={sending} placeholder="日本語で書く" onChange={(event) => draft.setJapanese(event.currentTarget.value)} className={FIELD_TEXTAREA} />
+            <textarea ref={japaneseField} id={draft.ids.japanese} lang="ja" rows={1} maxLength={MESSAGE_TEXT_LIMIT} value={draft.japanese} readOnly={sending} autoFocus={justSent} placeholder="日本語で書く" onChange={(event) => draft.setJapanese(event.currentTarget.value)} className={FIELD_TEXTAREA} />
             {draft.hasEnglish && !draft.stale ? <SendArrow disabled={!canSend || draft.drafting} busy={sending} /> : <button type="button" disabled={!draft.japanese.trim() || draft.drafting || sending} onClick={() => void draft.makeEnglish()} className={TRANSLATE_BUTTON}>{draft.drafting ? <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-none" /> : null}{makeLabel}</button>}
             {draft.hasEnglish ? (
               <div className="mx-3 mb-2 basis-full rounded-[22px] bg-sand px-4 py-3">

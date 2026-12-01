@@ -66,6 +66,29 @@ describe("返信の書きかけ（#842）", () => {
     expect(store.sendState("th-1")).toEqual({ status: "idle" });
   });
 
+  it("送れた数は成功のときだけ増え、会話ごとに数える（入力欄を作り直す印）", () => {
+    const store = createMessageDraftStore();
+    const first = { payload: "一つ目", commandId: "33333333-3333-4333-8333-333333333333" };
+    const second = { payload: "二つ目", commandId: "44444444-4444-4444-8444-444444444444" };
+    expect(store.sentCount("th-1")).toBe(0);
+    store.write("th-1", draft({ japanese: "一つ目", attempt: first }));
+    store.beginSend("th-1", first);
+    expect(store.sentCount("th-1")).toBe(0);
+    store.finishSend("th-1", first.commandId, "送れませんでした");
+    expect(store.sentCount("th-1")).toBe(0);
+    store.beginSend("th-1", first);
+    store.finishSend("th-1", first.commandId, null);
+    expect(store.sentCount("th-1")).toBe(1);
+    expect(store.sentCount("th-2")).toBe(0);
+    // 古い送信の結果は数えない。
+    store.finishSend("th-1", first.commandId, null);
+    expect(store.sentCount("th-1")).toBe(1);
+    store.write("th-1", draft({ japanese: "二つ目", attempt: second }));
+    store.beginSend("th-1", second);
+    store.finishSend("th-1", second.commandId, null);
+    expect(store.sentCount("th-1")).toBe(2);
+  });
+
   it("送信中は再マウントされた入力欄からも下書きを変更・消去できない", () => {
     const store = createMessageDraftStore();
     const attempt = { payload: "送信する文", commandId: "22222222-2222-4222-8222-222222222222" };

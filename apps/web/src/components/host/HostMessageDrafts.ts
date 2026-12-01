@@ -47,6 +47,8 @@ const same = (a: MessageDraft, b: MessageDraft) =>
 export interface MessageDraftStore {
   read: (threadId: string) => MessageDraft | null;
   sendState: (threadId: string) => MessageSendState | typeof IDLE_MESSAGE_SEND_STATE;
+  /** その会話で送れた返信の数。増えたら入力欄を作り直す（送った文を持ち越さない）。 */
+  sentCount: (threadId: string) => number;
   beginSend: (threadId: string, attempt: ReplyAttempt) => boolean;
   finishSend: (threadId: string, commandId: string, problem: string | null) => void;
   /** 文字が無い下書きは持たない（消す）。内容が同じなら何も通知しない。 */
@@ -60,11 +62,13 @@ export interface MessageDraftStore {
 export function createMessageDraftStore(): MessageDraftStore {
   const drafts = new Map<string, MessageDraft>();
   const sends = new Map<string, MessageSendState>();
+  const sentCounts = new Map<string, number>();
   const listeners = new Set<() => void>();
   const notify = () => { for (const listener of [...listeners]) listener(); };
   return {
     read: (threadId) => drafts.get(threadId) ?? null,
     sendState: (threadId) => sends.get(threadId) ?? IDLE_MESSAGE_SEND_STATE,
+    sentCount: (threadId) => sentCounts.get(threadId) ?? 0,
     beginSend: (threadId, attempt) => {
       if (sends.get(threadId)?.status === "sending") return false;
       sends.set(threadId, { status: "sending", attempt: { ...attempt } });
@@ -79,6 +83,7 @@ export function createMessageDraftStore(): MessageDraftStore {
       } else {
         if (drafts.get(threadId)?.attempt?.commandId === commandId) drafts.delete(threadId);
         sends.set(threadId, { status: "sent", attempt: sending.attempt });
+        sentCounts.set(threadId, (sentCounts.get(threadId) ?? 0) + 1);
       }
       notify();
     },
@@ -120,9 +125,17 @@ export function useMessageDraftStore(): MessageDraftStore {
   return store;
 }
 
-/** A composer remounted on the same conversation observes its in-flight send and result. */
+/**
+ * 送信中・失敗・送れた、を会話ごとにストアが持つ。入力欄が作り直されても（会話を移って戻っても）、描画のたびにここから決まる。
+ * サーバー描画の値もストアのまま（ストアはこの画面のメモリで、初めは空）。
+ */
 export function useMessageSendState(store: MessageDraftStore, threadId: string): MessageSendState | typeof IDLE_MESSAGE_SEND_STATE {
-  return useSyncExternalStore(store.subscribe, () => store.sendState(threadId), () => IDLE_MESSAGE_SEND_STATE);
+  return useSyncExternalStore(store.subscribe, () => store.sendState(threadId), () => store.sendState(threadId));
+}
+
+/** 送れた返信の数。入力欄の `key` にして、送れたら入力欄を空から作り直す。 */
+export function useMessageSentCount(store: MessageDraftStore, threadId: string): number {
+  return useSyncExternalStore(store.subscribe, () => store.sentCount(threadId), () => store.sentCount(threadId));
 }
 
 /** 会話の行の「下書き」。その会話の有無が変わったときだけ描き直す。 */
