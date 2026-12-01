@@ -100,6 +100,23 @@ describe.skipIf(!databaseUrl)("the host calendar's Google state against PostgreS
     expect(open.every((item) => item.localDate <= through!)).toBe(true);
   });
 
+  it("opens the screen of the new version on the narrow window the old version wrote: current now, the days it did not reach named, and gone after the next read (#860)", async () => {
+    // The old version's last read (a day back, 90 ahead) is what the database holds when the screen is opened.
+    await read(5, 1, 90);
+    const today = jstToday();
+    const week = await view(jstMonday(today), addLocalDays(jstMonday(today), 6));
+    expect(googleOf(week)).toMatchObject({ syncStatus: "FRESH" });
+    expect(googleOf(week).coveredThrough).toBeUndefined();
+    const later = await view(addLocalDays(today, 100), addLocalDays(today, 130));
+    expect(googleOf(later)).toMatchObject({ syncStatus: "FRESH", coveredThrough: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
+    expect(later.occurrences.every((item) => item.availabilityReason === "GOOGLE_SYNC_UNAVAILABLE")).toBe(true);
+    // The read that follows (any version with the wider window) takes the naming away, and those days open.
+    await read(1, 92, 366);
+    const after = await view(addLocalDays(today, 100), addLocalDays(today, 130));
+    expect(googleOf(after).coveredThrough).toBeUndefined();
+    expect(after.occurrences.every((item) => item.availabilityReason === "AVAILABLE")).toBe(true);
+  });
+
   it("agrees with the booking path on every occurrence, over the windows, ages and views a read can leave", async () => {
     const today = jstToday();
     const views = [
