@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { ProductOperatorInvitation } from "@/components/host/ProductOperatorInvitation";
+import { ProductOperatorInvitationUnusableError, type ProductOperatorInvitationProblem } from "@niho-experience/experience-store";
 import { productOperatorRepository } from "@/lib/experience/store-server";
 import { decodeOperatorInvitationCookie, decodeOperatorInvitationIdentityCookie, OPERATOR_INVITATION_COOKIE, OPERATOR_INVITATION_IDENTITY_COOKIE } from "@/lib/host/operator-invitation-cookie";
-import { hostInvitationLoginPath, invitationIdOrNull } from "@/lib/host/routes";
+import { hostInvitationLoginPath, invitationIdOrNull, withQuery } from "@/lib/host/routes";
 import { config } from "@/lib/config";
 import { loadHostProviders, readHostSession, requireHostConsole } from "@/lib/host/server";
 
@@ -18,15 +19,21 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
   const prepared = decodeOperatorInvitationCookie(raw);
   const matches = prepared?.invitationId === invitationId;
   if (!matches) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared={false} loginHref={null} detail={null} />;
+  // 「別のアカウントでログインする」 asks NIHO for its account choice too (#632), as the other invitations' do.
+  const switchHref = withQuery(hostInvitationLoginPath(invitationId), { switch: config.nihoLoginPromptEnabled ? "1" : null });
   const pendingIdentity = decodeOperatorInvitationIdentityCookie(cookieJar.get(OPERATOR_INVITATION_IDENTITY_COOKIE)?.value);
   if (pendingIdentity?.invitationId === invitationId) {
     const repository = productOperatorRepository();
     let detail = null;
+    let problem: ProductOperatorInvitationProblem | null = null;
     try {
       const record = repository ? await repository.inspectForNihoIdentity(invitationId, prepared.token, pendingIdentity.nihoUserId) : null;
       if (record) detail = { productTitle: record.productTitle, sellerDisplayName: record.sellerDisplayName, assignmentLabel: record.assignmentLabel };
-    } catch { /* The client renders the safe unavailable state without private product data. */ }
-    return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={detail} accountName="NIHO アカウント" />;
+    } catch (error) {
+      // The client renders the safe unavailable state without private product data; only which problem it was (an old link, or another account's) is passed on (#890).
+      problem = error instanceof ProductOperatorInvitationUnusableError ? error.problem : null;
+    }
+    return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={detail} accountName="NIHO アカウント" problem={problem} switchHref={switchHref} />;
   }
   const session = await readHostSession();
   if (!session) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={hostInvitationLoginPath(invitationId)} detail={null} />;
@@ -36,9 +43,12 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
   if (!actorId) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={null} accountName={session.displayName} />;
   const repository = productOperatorRepository();
   let detail = null;
+  let problem: ProductOperatorInvitationProblem | null = null;
   try {
     const record = repository ? await repository.inspectForIdentity(invitationId, prepared.token, actorId) : null;
     if (record) detail = { productTitle: record.productTitle, sellerDisplayName: record.sellerDisplayName, assignmentLabel: record.assignmentLabel };
-  } catch { /* The client renders the safe unavailable state without private product data. */ }
-  return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={detail} accountName={session.displayName} />;
+  } catch (error) {
+    problem = error instanceof ProductOperatorInvitationUnusableError ? error.problem : null;
+  }
+  return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={detail} accountName={session.displayName} problem={problem} switchHref={switchHref} />;
 }

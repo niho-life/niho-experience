@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { HostAppSurfaceGuard, HostLoginLink, HostResumeRefresh } from "@/components/host/HostAppWindow";
+import { HostContactLink } from "@/components/host/HostContactLink";
 import { HostSharedPhotoNotice } from "@/components/host/HostSharedPhoto";
 import { HostRefreshGate, HostSessionKeeper } from "@/components/host/HostSessionKeeper";
 import { HostShell } from "@/components/host/HostShell";
@@ -26,11 +27,13 @@ function ProvidersProblem({ status }: { status: Exclude<ProvidersLoad["status"],
       <div role="alert" className="space-y-4">
         <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>もう一度ログインしてください</h1>
         <p className="text-muted">NIHO との接続が終了しています。ほかの端末でログアウトした場合などに起こります。</p>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <HostLoginLink href={HOST_LOGIN_PATH} className={hostButtonClass("primary")}>{hostLoginLabel()}</HostLoginLink>
           <form method="post" action={HOST_LOGOUT_PATH} data-niho-navigation-form>
             <button type="submit" className={hostButtonClass("secondary")}>ログアウト</button>
           </form>
+          {/* Every page that says something went wrong has someone to ask (#890). */}
+          <HostContactLink />
         </div>
       </div>
     );
@@ -39,7 +42,11 @@ function ProvidersProblem({ status }: { status: Exclude<ProvidersLoad["status"],
     <div role="alert" className="space-y-4">
       <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>ホストの情報を読み込めませんでした</h1>
       <p className="text-muted">{config.hostAccountsEnabled ? "読み込めませんでした。" : "NIHO に接続できませんでした。"}時間をおいてもう一度お試しください。</p>
-      <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>もう一度読み込む</a>
+      {/* The one next step is to read again; and someone to ask when that does not help (#890). */}
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        <a href={HOST_HOME_PATH} className={hostButtonClass("primary")}>もう一度読み込む</a>
+        <HostContactLink />
+      </div>
     </div>
   );
 }

@@ -76,6 +76,8 @@ describe("host self-registration", { skip: databaseUrl === undefined }, () => {
       const pending = (await pool.query("SELECT host_identity_id, email FROM host_notification_address_confirmations")).rows;
       assert.deepEqual(pending.map((row) => [row.host_identity_id, row.email]), [[result.hostAccountId, "Tea@Example.com"]]);
       assert.equal((await pool.query("SELECT 1 FROM outbox_messages WHERE topic = 'host.mail.address_confirmation' AND provider_id = $1", [result.providerId])).rowCount, 1);
+      // The request the registration made is marked, so its email says so (#890); the mail job reads the mark from the payload.
+      assert.equal((await pool.query("SELECT payload->>'purpose' AS purpose FROM outbox_messages WHERE topic = 'host.mail.address_confirmation' AND provider_id = $1", [result.providerId])).rows[0]?.purpose, 'registration');
       assert.equal(await count(pool, "host_notification_addresses"), 0);
 
       const session = await accounts.readSession({ sessionToken: result.sessionToken, nowUtc: at(2 * MINUTE) });

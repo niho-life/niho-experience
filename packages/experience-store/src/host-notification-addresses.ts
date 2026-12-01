@@ -39,7 +39,7 @@ export type HostLoginEmailOutcome = "stored" | "cleared" | "skipped";
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
 const tokenHash = (token: string) => createHash("sha256").update(token, "utf8").digest();
 
-/** Only the person's open request: not used, not cancelled, asked for within the hour. */
+/** Only the person's open request: not used, not cancelled, asked for within the link's lifetime (HOST_NOTIFICATION_ADDRESS_LIMITS.confirmationMinutes). */
 const OPEN_REQUEST = (row: string) =>
   `${row}.used_at IS NULL AND ${row}.cancelled_at IS NULL
    AND ${row}.created_at > clock_timestamp() - make_interval(mins => ${HOST_NOTIFICATION_ADDRESS_LIMITS.confirmationMinutes})`;
@@ -100,7 +100,11 @@ async function clearOverride(client: PoolClient, hostIdentityId: string): Promis
  */
 export async function requestHostNotificationAddressChangeIn(
   client: PoolClient,
-  input: { readonly hostIdentityId: string; readonly providerId: string; readonly email: string },
+  input: {
+    readonly hostIdentityId: string; readonly providerId: string; readonly email: string;
+    /** `registration`: the first request, made by the registration itself, which the mail words as the registration's (#890). Nothing else differs. */
+    readonly purpose?: "registration";
+  },
 ): Promise<HostNotificationAddressChange> {
   assertStoreIdentifier(input.hostIdentityId, "hostIdentityId");
   assertStoreIdentifier(input.providerId, "providerId");
@@ -141,7 +145,7 @@ export async function requestHostNotificationAddressChangeIn(
   await client.query(
     `INSERT INTO outbox_messages (provider_id, aggregate_type, aggregate_id, topic, deduplication_key, payload)
      VALUES ($1, 'host_notification_address', $2, $3, $4, $5::jsonb)`,
-    [input.providerId, id, HOST_MAIL_TOPICS.addressConfirmation, `host-mail:address-confirmation:${id}`, JSON.stringify({ v: 1 })],
+    [input.providerId, id, HOST_MAIL_TOPICS.addressConfirmation, `host-mail:address-confirmation:${id}`, JSON.stringify({ v: 1, ...(input.purpose === "registration" ? { purpose: "registration" } : {}) })],
   );
   return { kind: "PENDING", address: await readAddress(client, input.hostIdentityId) };
 }
@@ -195,7 +199,7 @@ export class HostNotificationAddresses {
 
   /**
    * 「確認のメールを送る」 in 設定 › 通知 of `providerId`, which the person must belong to (a membership or a product-operator
-   * grant). The sign-in's own address needs no link: the choice is cleared. Another address waits for its link (an hour,
+   * grant). The sign-in's own address needs no link: the choice is cleared. Another address waits for its link (24 hours,
    * once); the mail job sends it through the outbox. A newer request cancels the older ones. At most
    * HOST_NOTIFICATION_ADDRESS_LIMITS.requestsPerHour requests an hour.
    */
@@ -225,7 +229,7 @@ export class HostNotificationAddresses {
   }
 
   /**
-   * The link was opened: the token of an open request (an hour, once) for someone who still has access makes its address
+   * The link was opened: the token of an open request (24 hours, once) for someone who still has access makes its address
    * the one in use. Null for anything else (unknown, used, cancelled, expired, access ended); the page does not say which.
    */
   async confirm(token: string): Promise<{ readonly email: string } | null> {
@@ -283,7 +287,7 @@ export class HostNotificationAddresses {
        ), addresses AS (
          DELETE FROM host_notification_addresses a USING gone WHERE a.host_identity_id = gone.host_identity_id RETURNING a.host_identity_id
        ), requests AS (
-         -- A request is good for an hour, so one a day old is spent, cancelled or expired whatever its columns say.
+         -- A request is good for 24 hours, so one older than the keep time is spent, cancelled or expired whatever its columns say.
          DELETE FROM host_notification_address_confirmations c
           WHERE c.host_identity_id IN (SELECT host_identity_id FROM gone)
              OR c.created_at < clock_timestamp() - make_interval(hours => $2)
