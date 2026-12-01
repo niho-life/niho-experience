@@ -90,7 +90,7 @@ export function useHostBookingGuide({ productId, providerId, owner, firstPhotoId
     // 英語の組に書いたのに目印が空：サーバーに送る前に、その欄の下で言う（入力は残る）。
     if (englishProblem(draft.en)) { setError(englishProblem(draft.en)!); return null; }
     setBusy(true); setError(""); setNotice("");
-    const guide: Guide = guideForSave(draft);
+    const guide = guideForSave(draft);
     try {
       const response = await fetch(endpoint, {
         method: "PUT", headers: { "content-type": "application/json" },
@@ -99,7 +99,7 @@ export function useHostBookingGuide({ productId, providerId, owner, firstPhotoId
       if (response.status === 409) { setConflict(true); return null; }
       if (!response.ok) throw new Error(await failureMessage(response));
       const value = await response.json() as { bookingGuide: VersionedGuide };
-      setSaved(value.bookingGuide); setDraft(value.bookingGuide.guide ?? guide);
+      setSaved(value.bookingGuide); setDraft(value.bookingGuide.guide ?? draft);
       const words = guideSavedNotice(firstSave);
       setNotice(words);
       return words;

@@ -44,11 +44,18 @@ export function comparableGuide<T extends GuideWithEnglish>(guide: T): T {
 
 const trimmedItems = (items: readonly string[]) => items.map((item) => item.trim()).filter(Boolean);
 
-/** 保存する形：持ち物の空行を除き、英語の組が空なら `en` を付けない。 */
-export function guideForSave<T extends GuideWithEnglish>(guide: T): T {
+/** 保存する形：`en` は、英語の組があれば組、無ければ null。 */
+export type GuideForSave<T extends GuideWithEnglish> = Omit<T, "en"> & { en: GuideText | null };
+
+/**
+ * 保存する形：持ち物の空行を除き、英語の組が空なら `en: null`（「英語の組は持たない」と言う）。
+ * サーバーは、`en` が無い保存（英語の組を知らない古い画面）では、いまの英語の組をそのまま残す。この画面は英語の組を知っているので、
+ * 空にしたときは `null` を送って消す。送らないと、消したつもりで残る。
+ */
+export function guideForSave<T extends GuideWithEnglish>(guide: T): GuideForSave<T> {
   const { en, ...rest } = guide;
-  const base = { ...rest, mapUrl: guide.mapUrl?.trim() || null, itemsToBring: trimmedItems(guide.itemsToBring) } as T;
-  return hasEnglishText(en) ? { ...base, en: { ...en!, itemsToBring: trimmedItems(en!.itemsToBring) } } : base;
+  const base = { ...rest, mapUrl: guide.mapUrl?.trim() || null, itemsToBring: trimmedItems(guide.itemsToBring) };
+  return { ...base, en: hasEnglishText(en) ? { ...en!, itemsToBring: trimmedItems(en!.itemsToBring) } : null } as GuideForSave<T>;
 }
 
 /** 言語ごとの、旅行者への一言（編集の中に出す）。 */

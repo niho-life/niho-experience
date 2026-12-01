@@ -1,5 +1,7 @@
 import { StopBookingFirstNotice } from "./HostIndependentSalesSection";
 import { HOST_SURFACE, consoleButtonClass } from "./host-ui";
+import { SalesPlanTermList } from "./HostSalesPlanTerms";
+import { nihoSupportTermLines } from "./sales-plan-terms";
 
 /*
  * 「NIHOサポート 15%」(#507, docs/experience-sales-plans.md) の欄。料金・予約のタブに出す。feature flag が ON のとき商品の `nihoSupportSales` が
@@ -81,13 +83,7 @@ export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, on
     {choosable ? <section className={`${HOST_SURFACE} space-y-3 p-4 md:p-5`} aria-labelledby="niho-support-title">
       <h2 id="niho-support-title" className="text-section ">NIHOサポート 15%</h2>
       <p className="text-body text-muted">Stripe の販売用アカウントを用意しなくても、予約を受け付けられます。</p>
-      <ul className="list-disc space-y-1 pl-5 text-body">
-        <li>販売者は{offer.sellerName}です。旅行者との契約は NIHO と結ばれます。</li>
-        <li>旅行者の決済は NIHO の Stripe で行います。</li>
-        <li>予約前の相談、予約後のメッセージ、日程変更・取消・返金・異議申立ては、NIHO 事務局が対応します。</li>
-        <li>体験の作成、日程・在庫、当日の実施はあなたが行います。開催の変更や中止は事務局にも連絡します。</li>
-        <li>料率は15%です（決済手数料こみ）。報酬は、体験を開催した月の翌月15日に、ホストごとにまとめて支払います。</li>
-      </ul>
+      <SalesPlanTermList lines={nihoSupportTermLines(offer.sellerName)} />
       {!isNihoSupportPlan(product) ? modeSelect : null}
       {product.bookingOpen === true ? <StopBookingFirstNotice onStopBooking={onStopBooking} busy={busy} dirty={dirty} /> : null}
       <label className="flex items-start gap-2 text-label"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms/sales/niho-support" target="_blank" rel="noreferrer">販売条件</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>

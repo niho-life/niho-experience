@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { fullDateJa } from "@/host/format";
 import type { HostNotice } from "@/host/payout";
 import {
@@ -13,7 +14,8 @@ import {
 } from "@/host/payout-account";
 import { hostApiPath } from "@/lib/host/api-path";
 import { HOST_DIRECT_ONBOARDING_PATH, HOST_DIRECT_SELLER_PATH, HOST_PAYOUT_CONSENT_PATH, HOST_PAYOUT_ONBOARDING_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PAYOUT_ANCHOR, withProvider } from "@/lib/host/routes";
-import { FieldRow, FieldSection } from "./fields";
+import { FieldRow } from "./fields";
+import { HostSettingsSection } from "./HostSettingsSection";
 import { hostActionClass } from "./host-ui";
 import { HostNotice as HostNoticeBand } from "./HostNotice";
 import { HostNoticeLine } from "./HostNoticeLine";
@@ -29,23 +31,57 @@ const japanDate = (at: string) => fullDateJa(new Date(Date.parse(at) + 9 * 3_600
  * Experience sales in it, given with the versioned text and an explicit checkbox, or withdrawn. Plain forms (no
  * JavaScript): they post to the consent route, which asks for a sign-in within 30 minutes first and comes back here.
  */
-export function HostPayoutAccountPanel({ providerId, load, notice }: { providerId: string; load: ExperiencePayoutLoad; notice: HostNotice | null }) {
+/** `standalone`: the screen is 受取口座 alone (its page has the title): no card, no second title (#868). */
+export function HostPayoutAccountPanel({ providerId, load, notice, standalone = false, plans = null }: {
+  providerId: string;
+  load: ExperiencePayoutLoad;
+  notice: HostNotice | null;
+  standalone?: boolean;
+  /** The sales plans the host's experiences are on, from the server's facts (null: not known, so both blocks stay as they were) (#891 9). */
+  plans?: SalesPlansInUse | null;
+}) {
   const status = experiencePayoutStatus(load);
   return (
-    <FieldSection id={HOST_SETTINGS_PAYOUT_ANCHOR} title="受取口座" status={status}>
+    <HostSettingsSection id={HOST_SETTINGS_PAYOUT_ANCHOR} title="受取口座" status={status} standalone={standalone}>
       {load.status === "not-owner" ? <p className="flex min-h-10 items-center text-muted">{PAYOUT_ACCOUNT_TEXT.ownerOnly}</p>
         : load.status === "error" ? <HostNoticeBand tone="stop">{PAYOUT_ACCOUNT_TEXT.unreadable}</HostNoticeBand>
         : load.status === "setup-required" ? <p className="flex min-h-10 items-center text-muted">{PAYOUT_ACCOUNT_TEXT.setupRequired}</p>
-        : load.status === "connect" ? (
-          <>
-            {load.payout !== null ? <ConnectPayout providerId={providerId} state={load.payout} label="サポート 15% の受取口座" /> : null}
-            {load.direct ? <DirectPayout providerId={providerId} section={load.direct} /> : null}
-          </>
-        )
+        : load.status === "connect" ? <ConnectBlocks providerId={providerId} load={load} plans={plans} />
         : <OwnerPayout providerId={providerId} load={load} />}
       <HostNoticeLine notice={notice} className="pt-1" />
-    </FieldSection>
+    </HostSettingsSection>
   );
+}
+
+/** The sales plans a host's experiences are on (`ProviderSalesContext["plans"]`). */
+export interface SalesPlansInUse { readonly independent: boolean; readonly nihoSupport: boolean; readonly agent: boolean }
+
+/**
+ * Which block of 受取口座 is the host's own: the one for the sales plan it chose. With only 独立 10% chosen, its own Stripe account leads; with only
+ * the support plans (NIHOサポート 15%, 代理受領), the support account leads. The other one is still there, folded under 「別の売り方のとき」.
+ * With no plan chosen yet, or both, or not known, both stand open as before: nothing is hidden that the host may need.
+ */
+export function payoutLead(plans: SalesPlansInUse | null): "direct" | "support" | null {
+  if (plans === null) return null;
+  const support = plans.nihoSupport || plans.agent;
+  if (plans.independent && !support) return "direct";
+  if (support && !plans.independent) return "support";
+  return null;
+}
+
+function ConnectBlocks({ providerId, load, plans }: { providerId: string; load: Extract<ExperiencePayoutLoad, { status: "connect" }>; plans: SalesPlansInUse | null }) {
+  const support = load.payout !== null ? <ConnectPayout providerId={providerId} state={load.payout} label="サポート 15% の受取口座" /> : null;
+  const direct = load.direct ? <DirectPayout providerId={providerId} section={load.direct} /> : null;
+  const lead = payoutLead(plans);
+  const folded = (name: string, block: ReactNode) => block === null ? null : (
+    <details data-payout-other className="mt-2 rounded-xl border border-line px-4">
+      <summary className="min-h-11 cursor-pointer py-3 text-label">別の売り方のとき：{name}</summary>
+      {block}
+    </details>
+  );
+  if (lead === "direct") return <>{direct}{folded("サポート 15% の受取口座", support)}</>;
+  if (lead === "support") return <>{support}{folded("独立 10%：自分の Stripe アカウント", direct)}</>;
+  return <>{support}{direct}</>;
 }
 
 /**

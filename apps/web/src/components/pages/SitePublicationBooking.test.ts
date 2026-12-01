@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@/lib/browser-api", () => ({ getSiteBookingApi: () => ({ getAvailability: vi.fn(), startCheckout: vi.fn() }) }));
 
 import { BOOKING_TERMS_VERSION, bookingTermsPath } from "@/lib/sales-terms";
-import { EmbedBookingUnavailable, SitePublicationBooking } from "./SitePublicationBooking";
+import { BOOKING_HOLD_SHOWN_MS, type BookingDraft } from "@/lib/experience/booking-draft";
+import { EmbedBookingUnavailable, ResumePanel, SitePublicationBooking } from "./SitePublicationBooking";
 
 const offer = {
   id: "synthetic-offer", name: "Synthetic morning", shortDescription: null,
@@ -74,8 +75,10 @@ describe("site publication booking seller terms", () => {
     expect(html).toContain("No payment is taken when you request");
     expect(html).not.toContain("Continue to secure checkout");
     expect(html).toContain("Sold by NIHO");
-    expect(html.indexOf("Sold by NIHO")).toBeGreaterThan(html.indexOf("Total"));
-    expect(html.indexOf("Sold by NIHO")).toBeLessThan(html.indexOf('type="submit"'));
+    // 決定 A（#884）: 条件 → 販売者 → 同意 → ボタンの順（キーボードで、同意より先にボタンへ着かない）。合計は、スマホでは条件の前に見える。
+    expect(html.indexOf("Good to know")).toBeLessThan(html.indexOf("Sold by NIHO"));
+    expect(html.indexOf("Sold by NIHO")).toBeLessThan(html.indexOf('type="checkbox"'));
+    expect(html.indexOf('type="checkbox"')).toBeLessThan(html.indexOf('type="submit"'));
   });
 
   it.each([
@@ -119,7 +122,7 @@ describe("site publication booking seller terms", () => {
       siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true,
     }));
     expect(html).toContain("Continue to secure checkout");
-    expect(html).toContain("Stripe Checkout");
+    expect(html).toContain("Secure payment by Stripe");
   });
 
   // ホストのサイトへの埋め込み (#638): the page keeps its one screen; only the date became a calendar.
@@ -128,7 +131,7 @@ describe("site publication booking seller terms", () => {
       item: { publication: { slug: "paid-one", publicTitle: "Paid one", sellerDisplayName: "NIHO" }, saleTerms: { sellerDisplayName: "NIHO", offers: [offer] }, sellerDisclosure: null } as never,
       siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true,
     }));
-    for (const field of ["Adults", "Full name", "Email", "Note for your host", "Total", 'type="checkbox"', 'type="submit"', "Continue to secure checkout"]) expect(html, field).toContain(field);
+    for (const field of ["Adults", "Full name", "Email", "Anything your host should know?", "Total", 'type="checkbox"', 'type="submit"', "Continue to secure checkout"]) expect(html, field).toContain(field);
     expect(html).not.toContain("<select");
     expect(html).toMatch(/<div role="group" aria-labelledby="([^"]+)"[^>]*><p id="\1">Date<\/p>/);
     expect(html).toContain("Loading dates…");
@@ -153,13 +156,13 @@ describe("site publication booking seller terms", () => {
     expect(samePrice).toContain("Duration: 1 hr 30 min");
     expect(samePrice).not.toContain("10:00 AM JST");
     expect(samePrice).toContain("50% refund when cancelled at least 24 hours before the start");
-    expect(samePrice).toContain("<b>¥5,000</b>");
+    expect(samePrice).toMatch(/<b[^>]*>¥5,000<\/b>/);
 
     const otherPrice = render([offer, { ...evening, durationMinutes: 120, pricing: { ...offer.pricing, adultPriceYen: 4000 } }]);
     expect(otherPrice).toContain("From ¥4,000 per adult");
     expect(otherPrice).not.toContain("Duration:");
-    expect(otherPrice).toContain("<b>Choose a date</b>");
-    expect(otherPrice).not.toContain("<b>¥5,000</b>");
+    expect(otherPrice).toMatch(/<b[^>]*>Choose a date<\/b>/);
+    expect(otherPrice).not.toMatch(/<b[^>]*>¥5,000<\/b>/);
   });
 
   it("says the same in Japanese when several offers are priced differently", () => {
@@ -172,10 +175,11 @@ describe("site publication booking seller terms", () => {
       siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, locale: "ja",
     }));
     expect(html).not.toContain("<select");
-    // 日本語の金額は既存の表記（全角の円記号）のまま。
-    expect(html).toContain("￥4,000〜 / 大人1名");
+    // 日本語の金額は、一覧・詳細と同じ半角の円記号（#884）。
+    expect(html).toContain("¥4,000〜 / 大人1名");
+    expect(html).not.toContain("￥");
     expect(html).toContain("所要時間：1時間 30分");
-    expect(html).toContain("<b>日にちを選んでください</b>");
+    expect(html).toMatch(/<b[^>]*>日にちを選んでください<\/b>/);
     expect(html).not.toMatch(/From |Duration|Choose a date/);
   });
 
@@ -226,5 +230,152 @@ describe("site publication booking seller terms", () => {
     expect(html).toContain("data-embed-root");
     expect(html).toContain('<p role="status" class="rounded-2xl bg-sand p-5 text-muted">Online booking is temporarily unavailable for this experience.</p>');
     expect(renderToStaticMarkup(createElement(EmbedBookingUnavailable, { siteOrigin: "https://experience.example.test" }))).toContain('<p role="status" class="rounded-2xl bg-sand p-5 text-muted">Online booking is temporarily unavailable for this experience.</p>');
+  });
+});
+
+describe("予約入力の入力欄（#884）", () => {
+  const render = (locale: "en" | "ja", offers: readonly unknown[] = [offer]) => renderToStaticMarkup(createElement(SitePublicationBooking, {
+    item: { publication: { slug: "paid-one", publicTitle: "Paid one", japanese: { title: "有料の体験" }, sellerDisplayName: "NIHO" }, saleTerms: { sellerDisplayName: "NIHO", offers }, sellerDisclosure: null } as never,
+    siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, locale,
+  }));
+
+  it.each(["en", "ja"] as const)("文字数の上限はサーバーと同じ（氏名100・メール254・メモ500）で、ブラウザーの吹き出しに頼らない（%s）", (locale) => {
+    const html = render(locale);
+    expect(html).toMatch(/<form noValidate=""/);
+    expect(html).not.toMatch(/ required=""/);
+    expect(html).toMatch(/autoComplete="name"[^>]*maxLength="100"|maxLength="100"[^>]*autoComplete="name"/);
+    expect(html).toMatch(/type="email"[^>]*maxLength="254"|maxLength="254"[^>]*type="email"/);
+    expect(html).toMatch(/<textarea[^>]*maxLength="500"/);
+    expect(html).not.toMatch(/maxLength="(200|320|2000)"/);
+  });
+
+  it.each([["en", "Book for 1–6 guests."], ["ja", "1〜6人で予約できます。"]] as const)("人数の決まりを、欄の下にいつも出す（%s）", (locale, rule) => {
+    expect(render(locale)).toContain(rule);
+  });
+
+  it("支払いの前は、何も保存していない（再開の記録は、送信したあとにだけ作る）", () => {
+    // サーバーの描画は sessionStorage を読まず、再開の画面も出さない。
+    const html = render("ja");
+    expect(html).not.toContain("お支払いは発生していません。席は");
+    expect(html).toContain("安全な決済へ進む");
+  });
+});
+
+describe("払わずに戻ったときの画面（#884）", () => {
+  const NOW = Date.UTC(2026, 11, 4, 9, 0, 0);
+  const draft = (patch: Partial<BookingDraft> = {}): BookingDraft => ({
+    v: 1, slug: "paid-one", stage: "pay", key: "00000000-0000-4000-8000-000000000884", savedAt: NOW, locale: "ja", request: {},
+    form: { name: "Sample Guest", email: "guest@example.test", note: "", answers: {} },
+    summary: { date: "2026-12-12", startAt: "2026-12-12T09:00:00.000Z", endAt: "2026-12-12T11:00:00.000Z", offerId: "synthetic-offer", adults: 2, children: 1, totalYen: 13000 },
+    ...patch,
+  });
+  type Props = { status?: "unchecked" | "checking" | "unpaid"; cancelMark?: boolean };
+  const panel = (locale: "en" | "ja", saved: BookingDraft, now: number, props: Props = {}) => renderToStaticMarkup(createElement(ResumePanel, { draft: saved, now, locale, submitting: false, onPay: () => undefined, onVerify: () => undefined, onStartOver: () => undefined, ...props }));
+
+  it("サーバーが「まだ払われていない」と答えたときだけ、お支払いが発生していないこと・席の数・日本時間の時刻を言い、「支払いに戻る」と「別の日時にする」を出す", () => {
+    const ja = panel("ja", draft(), NOW + 60_000, { status: "unpaid" });
+    expect(ja).toContain("お支払いは発生していません。");
+    expect(ja).toContain("3人分の席を、18:30（日本時間）まで確保しています。");
+    expect(ja).toContain("支払いに戻る");
+    expect(ja).toContain("別の日時にする");
+    expect(ja).toContain("大人2人、子ども1人");
+    expect(ja).toContain("12月12日(土) 18:00–20:00");
+    const en = panel("en", draft(), NOW + 60_000, { status: "unpaid" });
+    expect(en).toContain("You haven’t been charged.");
+    expect(en).toContain("Your 3 places are saved until 6:30 PM (Japan time).");
+    expect(en).toContain("Back to payment");
+    expect(en).toContain("Choose another date");
+    expect(en).toContain("Sat 12 Dec, 6–8 PM Japan time");
+  });
+
+  it("確かめていないとき（再読み込み・別のタブで払ったかもしれない）は、「発生していません」と言わず、「別の日時にする」も「変更」も出さず、確かめる", () => {
+    for (const locale of ["ja", "en"] as const) {
+      const html = panel(locale, draft(), NOW + 60_000);
+      expect(html, locale).not.toMatch(/お支払いは発生していません|haven’t been charged/);
+      expect(html, locale).not.toMatch(/別の日時にする|Choose another date|支払いに戻る|Back to payment|>変更<|>Change</);
+      expect(html, locale).toContain(locale === "ja" ? "前の手続きが途中です。" : "Your earlier booking isn’t finished.");
+      expect(html, locale).toContain(locale === "ja" ? "続きを確かめてください。" : "Please check where it stands.");
+      expect(html, locale).toContain(locale === "ja" ? "続きを確かめる" : "Check where it stands");
+    }
+  });
+
+  it("Stripe の取りやめから戻った直後は、確かめている間も「発生していません」と席の時刻を言う（ボタンは確かめるだけ）", () => {
+    const html = panel("ja", draft(), NOW + 60_000, { status: "checking", cancelMark: true });
+    expect(html).toContain("お支払いは発生していません。");
+    expect(html).toContain("3人分の席を、18:30（日本時間）まで確保しています。");
+    expect(html).not.toContain("別の日時にする");
+    expect(html).toContain("確かめています…");
+    // 印だけでは、席の時刻を過ぎたあとは言い切らない。
+    expect(panel("ja", draft(), NOW + BOOKING_HOLD_SHOWN_MS + 1, { cancelMark: true })).not.toContain("お支払いは発生していません");
+  });
+
+  it("30分を過ぎても、サーバーに確かめるまでは「席の確保が終わりました」と言い切らない", () => {
+    const html = panel("ja", draft(), NOW + BOOKING_HOLD_SHOWN_MS + 1);
+    expect(html).toContain("席の確保が終わる時刻になりました。");
+    expect(html).toContain("続きを確かめてください。");
+    expect(html).not.toContain("席の確保が終わりました");
+    expect(html).not.toContain("お支払いは発生していません");
+    expect(html).toContain("続きを確かめる");
+  });
+
+  it("送ったかどうか分からない記録（pending）は、席を確保したとは言わず、同じ内容を送り直せると言う", () => {
+    const html = panel("en", draft({ stage: "pending" }), NOW + 60_000);
+    expect(html).toContain("Sending the same details again won’t hold seats twice");
+    expect(html).toContain("Send again");
+    expect(html).not.toContain("Your seats are held");
+    expect(html).not.toContain("saved until");
+  });
+
+  it("入力したお名前とメールアドレスを並べ、「変更」は3つ（モック 4）。押すまで記録は消えない（押すと「席を取り直します」と確かめる）", () => {
+    const html = panel("ja", draft(), NOW, { status: "unpaid" });
+    expect(html).toContain("Sample Guest");
+    expect(html).toContain("guest@example.test");
+    expect((html.match(/>変更</g) ?? [])).toHaveLength(3);
+    // 確かめの文は、押したあとにだけ出る（静的な描画には出ない）。
+    expect(html).not.toContain("席を取り直します");
+    expect(html).not.toContain("席を取り直して変える");
+  });
+});
+
+describe("同意の置き場所（決定 A、#884）", () => {
+  const html = (layout: "page" | "embed" = "page") => renderToStaticMarkup(createElement(SitePublicationBooking, {
+    item: { publication: { slug: "paid-one", publicTitle: "Paid one", sellerDisplayName: "NIHO", content: { notSuitableFor: ["No food allergies, sorry", "Stairs only"], knowBeforeYouGo: ["a", "b", "c", "d", "e"] } }, saleTerms: { sellerDisplayName: "NIHO", offers: [offer] }, sellerDisclosure: null } as never,
+    siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, layout,
+  }));
+
+  it("ページ: 左の欄の最後に、条件 → 販売者 → 同意を続けて置き、右の固定欄は、まとめ・合計・主ボタンだけ（同意は入れない）", () => {
+    const page = html();
+    const left = page.slice(0, page.indexOf("<aside"));
+    const aside = page.slice(page.indexOf("<aside"));
+    for (const text of ["Good to know", "Sold by NIHO", 'type="checkbox"']) expect(left, text).toContain(text);
+    expect(aside).not.toContain('type="checkbox"');
+    expect(aside).not.toContain("Sold by");
+    expect(aside).toContain("Total");
+    expect(aside).toContain('type="submit"');
+    expect(left.indexOf("Good to know")).toBeLessThan(left.indexOf("Sold by NIHO"));
+    expect(left.indexOf("Sold by NIHO")).toBeLessThan(left.indexOf('type="checkbox"'));
+  });
+
+  it("スマホでは、合計を条件の前に見せ（order）、条件のすぐ下に同意と主ボタン。広い画面ではボタンは右の欄", () => {
+    const page = html();
+    expect(page).toMatch(/class="order-3[^"]*"[^>]*>.*Good to know/s);
+    expect(page).toMatch(/<aside[^>]*class="order-2[^"]*lg:sticky/);
+    // 主ボタンは2つ（スマホ用は lg:hidden、広い画面用は hidden lg:grid の中）。どちらも submit。
+    expect(page.match(/type="submit"/g)).toHaveLength(2);
+    expect(page).toContain("lg:hidden");
+  });
+
+  it("参加できない条件は全部出し、注意は3つまで出して、残りは同じ画面で開く（別のページへ送らない）", () => {
+    const page = html();
+    expect(page).toContain("No food allergies, sorry");
+    expect(page).toContain("Stairs only");
+    expect(page).toContain("<details");
+    expect(page).toContain("See 2 more notes");
+    expect(page).not.toContain("know-before-you-go");
+  });
+
+  it("埋め込みの2段目にも、同意の直前に「知っておいてください」を出す（支払いの前に、条件を畳まない）", () => {
+    // 1段目だけの静的な描画には出ない。2段目の部品は同じ `knowSection` を使う。
+    expect(html("embed")).not.toContain("Good to know");
   });
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { StoreValidationError } from "../src/errors.ts";
-import { GUIDE_ENGLISH_SAVE_ENABLED, guideTextHasJapanese, meetingGuideForLanguage, validateGuestMeetingGuide, validateGuestMeetingGuideForSave } from "../src/guest-meeting-guides.ts";
+import { guideKeepingEnglish, guideTextHasJapanese, meetingGuideForLanguage, validateGuestMeetingGuide } from "../src/guest-meeting-guides.ts";
 
 const guide = {
   collectionOverview: "Blue flag",
@@ -132,18 +132,40 @@ describe("the guide in two languages (#887)", () => {
 describe("saving an English set (#887, the second step of the rollout)", () => {
   const english = { collectionOverview: "Blue flag", address: "1-2-3 Kamakura", accessInstructions: "", entranceInstructions: "", itemsToBring: [], weatherPlan: "" };
 
-  it("accepts an English set for saving, and keeps it whole", () => {
-    assert.equal(GUIDE_ENGLISH_SAVE_ENABLED, true);
-    assert.deepEqual(validateGuestMeetingGuideForSave({ ...guide, en: english }).en, english);
+  it("accepts an English set, and keeps it whole; refuses one without a meeting-place name or in a shape it does not know", () => {
+    assert.deepEqual(validateGuestMeetingGuide({ ...guide, en: english }).en, english);
+    assert.throws(() => validateGuestMeetingGuide({ ...guide, en: { ...english, collectionOverview: "" } }), StoreValidationError);
+    assert.throws(() => validateGuestMeetingGuide({ ...guide, en: { ...english, extra: "x" } }), StoreValidationError);
   });
 
-  it("still saves a guide with no English set: absent or null, in the shape it always had", () => {
-    assert.deepEqual(validateGuestMeetingGuideForSave(guide), validateGuestMeetingGuide(guide));
-    assert.equal("en" in validateGuestMeetingGuideForSave({ ...guide, en: null }), false);
+  it("a guide with no English set is the shape it always had: absent or null leaves `en` out", () => {
+    assert.equal("en" in validateGuestMeetingGuide(guide), false);
+    assert.equal("en" in validateGuestMeetingGuide({ ...guide, en: null }), false);
   });
 
-  it("refuses an English set without a meeting-place name, and a shape it does not know", () => {
-    assert.throws(() => validateGuestMeetingGuideForSave({ ...guide, en: { ...english, collectionOverview: "" } }), StoreValidationError);
-    assert.throws(() => validateGuestMeetingGuideForSave({ ...guide, en: { ...english, extra: "x" } }), StoreValidationError);
+  describe("what a save does to the stored English set", () => {
+    const stored = validateGuestMeetingGuide({ ...japanese, en: english });
+    const keep = (input: Record<string, unknown>, current = stored) => guideKeepingEnglish(input, validateGuestMeetingGuide(input), current);
+
+    it("keeps it when the sender does not know it (an older screen sends no `en`): the other language is never wiped", () => {
+      const fromOlderScreen = { ...japanese, collectionOverview: "改札の前" };
+      assert.deepEqual(keep(fromOlderScreen).en, english);
+      assert.equal(keep(fromOlderScreen).collectionOverview, "改札の前");
+    });
+
+    it("removes it when the sender says it has none (`en: null`): a screen that knows the English set and shows it empty", () => {
+      assert.equal("en" in keep({ ...japanese, en: null }), false);
+    });
+
+    it("replaces it when the sender sends one, and sets it when none was stored", () => {
+      const next = { ...english, collectionOverview: "Blue flag, east exit" };
+      assert.deepEqual(keep({ ...japanese, en: next }).en, next);
+      assert.deepEqual(keep({ ...japanese, en: english }, validateGuestMeetingGuide(japanese)).en, english);
+    });
+
+    it("has nothing to keep when none is stored, or when nothing could be read", () => {
+      assert.equal("en" in keep(japanese, validateGuestMeetingGuide(japanese)), false);
+      assert.equal("en" in guideKeepingEnglish(japanese, validateGuestMeetingGuide(japanese), null), false);
+    });
   });
 });

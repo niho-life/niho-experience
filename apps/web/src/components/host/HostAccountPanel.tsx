@@ -3,6 +3,7 @@ import { config } from "@/lib/config";
 import { HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
 import { accountLabel, type HostAccountDisplay } from "@/lib/host/account-display";
 import { HostLoginLink } from "./HostAppWindow";
+import { HostContactLink } from "./HostContactLink";
 import { hostActionClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
 import { AccountAvatar } from "./ui";
@@ -51,5 +52,17 @@ export function AccountRow({ label, labelId, children }: { label: string; labelI
       <span id={labelId} className="text-label">{label}</span>
       <div className="min-w-0">{children}</div>
     </div>
+  );
+}
+
+/**
+ * やめ方（決定 K、#890 9）：ページと受付は、いつでも自分で止められる。登録の取り消しは事務局へ連絡する。保存の期間は書かない。
+ */
+export function AccountLeaveSection() {
+  return (
+    <AccountSection id="account-leave" title="やめたいとき">
+      <p className="text-body py-6 text-muted">ページと受付は、いつでも止められます。登録の取り消しは、事務局へ連絡してください。</p>
+      <div className="-mt-3 pb-6"><HostContactLink /></div>
+    </AccountSection>
   );
 }

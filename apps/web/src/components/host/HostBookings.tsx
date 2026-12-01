@@ -16,6 +16,8 @@ import {
   bookingGroups,
   bookingsEmptyTitle,
   bookingsHref,
+  sessionHref,
+  sessionOfBooking,
   cancelBooking,
   declineBooking,
   type BookingCancellation,
@@ -307,6 +309,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
       notice={notice?.bookingId === selected.id ? notice.text : ""}
       noticeWarn={notice?.bookingId === selected.id && notice.warn}
       conversation={conversationOf(selected)}
+      sessionLink={selected.site ? sessionHref({ providerId, ...sessionOfBooking(selected) }) : undefined}
       providerId={providerDataId}
       supportPreview={supportPreview}
       supportHistoryEnabled={supportHistoryEnabled}

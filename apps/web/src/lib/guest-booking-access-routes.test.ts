@@ -261,7 +261,9 @@ describe("the guest's booking pages", () => {
     state.config = { ...state.config, guestMailEnabled: false };
     await expect(bookingPage(BOOKING)).rejects.toThrow("NOT_FOUND");
     await expect(BookingOpenPage()).rejects.toThrow("NOT_FOUND");
-    await expect(FindBookingPage()).rejects.toThrow("NOT_FOUND");
+    // The find page is the entrance of every "manage your booking" link: with the pages off it opens the help page, not a 404 (#885).
+    await expect(FindBookingPage()).rejects.toMatchObject({ digest: expect.stringContaining("/help#find-booking") });
+    await expect(FindBookingPage({ searchParams: Promise.resolve({ lang: "ja" }) })).rejects.toMatchObject({ digest: expect.stringContaining("/ja/help#find-booking") });
     state.config = { ...state.config, guestMailEnabled: true, guestBookingEnabled: false };
     await expect(BookingOpenPage()).rejects.toThrow("NOT_FOUND");
     state.config = { ...state.config, guestBookingEnabled: true };

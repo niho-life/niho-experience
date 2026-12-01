@@ -31,6 +31,7 @@ import {
   type DbRow,
 } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
+import { GUEST_NOTICE_TOPICS } from "./booking-cancellations.ts";
 import { snapshotGuestMeetingGuide } from "./guest-meeting-guides.ts";
 import { enqueueNewBookingNotification } from "./host-notification-outbox.ts";
 import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
@@ -324,9 +325,25 @@ async function productScheduleOccurrences(
 
 function assertNoOverlappingOpenOccurrences(occurrences: readonly Occurrence[], targetRuleId: string): void {
   const conflicted = findOverlappingOpenOccurrenceIds(occurrences);
-  if (occurrences.some((item) => item.ruleId === targetRuleId && conflicted.has(item.id))) {
-    throw new StoreConflictError("This schedule overlaps another open occurrence for the same product.");
-  }
+  const target = occurrences.filter((item) => item.ruleId === targetRuleId && conflicted.has(item.id))
+    .sort((left, right) => left.startUtc.localeCompare(right.startUtc) || left.id.localeCompare(right.id))[0];
+  if (target === undefined) return;
+  // The first thing in the way, for the host to see: an open occurrence of the same product (never another product's or a booking's details).
+  const other = occurrences.filter((item) => item.status === "OPEN" && item.id !== target.id && item.startUtc < target.endUtc && item.endUtc > target.startUtc)
+    .sort((left, right) => left.startUtc.localeCompare(right.startUtc) || left.id.localeCompare(right.id))[0];
+  throw new StoreConflictError("This schedule overlaps another open occurrence for the same product.", other === undefined ? undefined : {
+    reason: "OVERLAP",
+    with: { localDate: other.localDate, localStartTime: other.localStartTime, durationMinutes: other.durationMinutes, sameRule: other.ruleId === targetRuleId },
+  });
+}
+
+/**
+ * A caller's check on a calendar write that is new (#866): run inside the transaction once the command is known not to be a resend of one
+ * already saved, so a saved command's resend still answers with its receipt after the thing the check looks at (the clock, say) has moved on.
+ * It throws to refuse. The store itself holds no opinion about it.
+ */
+export interface CalendarWriteOptions {
+  readonly beforeWrite?: () => void;
 }
 
 export class ExperienceStore {
@@ -679,6 +696,7 @@ export class ExperienceStore {
     rawRule: ScheduleRule,
     expectedVersion: number | null,
     commandId: string,
+    options: CalendarWriteOptions = {},
   ): Promise<CalendarCommandReceipt> {
     validateActor(actor, true);
     assertStoreIdentifier(productId, "productId");
@@ -689,7 +707,32 @@ export class ExperienceStore {
     }
     const requestFingerprint = JSON.stringify({ productId, rule, expectedVersion });
     return this.#saveScheduleRule(actor.providerId, productId, rule, expectedVersion, commandId, requestFingerprint,
-      (client) => requireProductCalendarAccess(client, actor, productId, ["OWNER", "COHOST", "EDITOR"]));
+      (client) => requireProductCalendarAccess(client, actor, productId, ["OWNER", "COHOST", "EDITOR"]), undefined, options.beforeWrite);
+  }
+
+  /**
+   * 「この日で終わりにする」(#866): sets an earlier end date on a repeat. A booking or a hold on a day after it refuses (the first such day is named);
+   * bookings on or before it do not, since those occurrences stay. `rule` is the stored rule with only `endsOn` changed.
+   */
+  async shortenScheduleRule(
+    actor: HostActor,
+    productId: string,
+    rawRule: ScheduleRule,
+    expectedVersion: number,
+    commandId: string,
+    options: CalendarWriteOptions = {},
+  ): Promise<CalendarCommandReceipt> {
+    validateActor(actor, true);
+    assertStoreIdentifier(productId, "productId");
+    const rule = parseScheduleRule(rawRule);
+    if (rule.endsOn === undefined) throw new StoreValidationError("An end date is required.");
+    validateCommandId(commandId);
+    if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+      throw new StoreValidationError("expectedVersion must be a positive integer.");
+    }
+    const requestFingerprint = JSON.stringify({ productId, rule, expectedVersion, shorten: true });
+    return this.#saveScheduleRule(actor.providerId, productId, rule, expectedVersion, commandId, requestFingerprint,
+      (client) => requireProductCalendarAccess(client, actor, productId, ["OWNER", "COHOST", "EDITOR"]), undefined, options.beforeWrite, true);
   }
 
   /** Admin-only draft calendar write; it cannot address a published or formerly-published product. */
@@ -777,12 +820,16 @@ export class ExperienceStore {
     requestFingerprint: string,
     authorize: (client: PoolClient) => Promise<unknown>,
     afterWrite?: (client: PoolClient) => Promise<void>,
+    beforeWrite?: () => void,
+    /** Only the end date moves earlier (「この日で終わりにする」): the occurrences up to it stay as they are, so only what lies after it is looked at. */
+    shorten = false,
   ): Promise<CalendarCommandReceipt> {
     return withTransaction(this.#pool, async (client) => {
       await lockProviderInventory(client, providerId);
       await authorize(client);
       const previous = await previousCalendarCommand(client, providerId, commandId, "schedule_rule.save", requestFingerprint);
       if (previous) return previous;
+      beforeWrite?.();
       const product = await client.query<DbRow>(
         "SELECT id FROM experience_products WHERE provider_id = $1 AND id = $2 FOR SHARE",
         [providerId, productId],
@@ -790,20 +837,29 @@ export class ExperienceStore {
       if (product.rows[0] === undefined) throw new StoreNotFoundError("product");
 
       const existing = await client.query<DbRow>(
-        "SELECT product_id, version FROM schedule_rules WHERE provider_id = $1 AND id = $2 FOR UPDATE",
+        `SELECT ${RULE_COLUMNS} FROM schedule_rules WHERE provider_id = $1 AND id = $2 FOR UPDATE`,
         [providerId, rule.id],
       );
       const existingRow = existing.rows[0];
       if (existingRow === undefined && expectedVersion !== null) {
-        throw new StoreConflictError("Schedule rule does not exist at the expected version.");
+        throw new StoreConflictError("Schedule rule does not exist at the expected version.", { reason: "VERSION" });
       }
       if (existingRow !== undefined && Number(existingRow.version) !== expectedVersion) {
-        throw new StoreConflictError("Schedule rule version mismatch.");
+        throw new StoreConflictError("Schedule rule version mismatch.", { reason: "VERSION" });
       }
       if (existingRow !== undefined && existingRow.product_id !== productId) {
         throw new StoreConflictError("A schedule rule cannot be moved between products.");
       }
-      if (existingRow !== undefined) await this.#assertScheduleHasNoFutureReservations(client, providerId, rule.id);
+      if (shorten) {
+        // Safe to look only after the new end because nothing else may change: the stored rule is the same but for an earlier end date.
+        if (existingRow === undefined) throw new StoreNotFoundError("schedule rule");
+        const stored = scheduleRuleFromRow(existingRow).rule;
+        if (rule.endsOn === undefined || rule.endsOn < stored.startsOn || (stored.endsOn !== undefined && rule.endsOn >= stored.endsOn)
+          || JSON.stringify({ ...stored, endsOn: undefined }) !== JSON.stringify({ ...rule, endsOn: undefined })) {
+          throw new StoreValidationError("Only an earlier end date may be set on an existing schedule rule this way.");
+        }
+        await this.#assertNoReservationsAfter(client, providerId, rule.id, rule.endsOn);
+      } else if (existingRow !== undefined) await this.#assertScheduleHasNoFutureReservations(client, providerId, rule.id);
 
       const todayResult = await client.query<DbRow>(
         "SELECT (clock_timestamp() AT TIME ZONE 'Asia/Tokyo')::date::text AS today",
@@ -906,6 +962,7 @@ export class ExperienceStore {
     rawOverride: OccurrenceOverride,
     expectedVersion: number | null,
     commandId: string,
+    options: CalendarWriteOptions = {},
   ): Promise<CalendarCommandReceipt> {
     validateActor(actor, true);
     assertStoreIdentifier(productId, "productId");
@@ -923,6 +980,7 @@ export class ExperienceStore {
       await requireProductCalendarAccess(client, actor, productId, ["OWNER", "COHOST", "EDITOR"]);
       const previous = await previousCalendarCommand(client, actor.providerId, commandId, "occurrence.reschedule", requestFingerprint);
       if (previous) return previous;
+      options.beforeWrite?.();
       const ruleResult = await client.query<DbRow>(
         `SELECT ${RULE_COLUMNS} FROM schedule_rules WHERE provider_id=$1 AND product_id=$2 AND id=$3 FOR UPDATE`,
         [actor.providerId, productId, ruleId],
@@ -936,9 +994,9 @@ export class ExperienceStore {
         [actor.providerId, ruleId, override.occurrenceId],
       );
       const currentRow = current.rows[0];
-      if (currentRow === undefined && expectedVersion !== null) throw new StoreConflictError("Occurrence override was not found.");
+      if (currentRow === undefined && expectedVersion !== null) throw new StoreConflictError("Occurrence override was not found.", { reason: "VERSION" });
       if (currentRow !== undefined && Number(currentRow.version) !== expectedVersion) {
-        throw new StoreConflictError("Occurrence override version mismatch.");
+        throw new StoreConflictError("Occurrence override version mismatch.", { reason: "VERSION" });
       }
       const localDate = override.localDate;
       const localStartTime = override.localStartTime;
@@ -1007,8 +1065,8 @@ export class ExperienceStore {
         [actor.providerId, ruleId, rawState.occurrenceId],
       );
       const currentRow = current.rows[0];
-      if (currentRow === undefined && expectedVersion !== null) throw new StoreConflictError("Occurrence sales state was not found.");
-      if (currentRow !== undefined && Number(currentRow.version) !== expectedVersion) throw new StoreConflictError("Occurrence sales state version mismatch.");
+      if (currentRow === undefined && expectedVersion !== null) throw new StoreConflictError("Occurrence sales state was not found.", { reason: "VERSION" });
+      if (currentRow !== undefined && Number(currentRow.version) !== expectedVersion) throw new StoreConflictError("Occurrence sales state version mismatch.", { reason: "VERSION" });
       if (rawState.desiredState === "OPEN") {
         const conflicting = await productScheduleOccurrences(
           client,
@@ -1393,6 +1451,24 @@ export class ExperienceStore {
           JSON.stringify({ publicBookingId: updatedBooking.publicBookingId, providerId: scope.providerId, outcome }),
         ],
       );
+      if (outcome !== "CONFIRMED") {
+        // The guest paid and holds no seat (#885): one email per booking tells them the money is received, the place is being checked and
+        // nothing is to be paid again. The key is the booking's, so a second event for it never sends a second one; the mail job
+        // takes only a guest booking's row, and sends nothing once support has settled the booking.
+        await client.query(
+          `INSERT INTO outbox_messages
+             (provider_id, aggregate_type, aggregate_id, topic, deduplication_key, payload)
+           VALUES ($1,'booking',$2,$3,$4,$5::jsonb)
+           ON CONFLICT (provider_id, deduplication_key) DO NOTHING`,
+          [
+            scope.providerId,
+            updatedBooking.publicBookingId,
+            GUEST_NOTICE_TOPICS.paymentReview,
+            `guest-mail:payment-review:${updatedBooking.publicBookingId}`,
+            JSON.stringify({ publicBookingId: updatedBooking.publicBookingId, capturedAmount: input.amount, capturedCurrency: currency }),
+          ],
+        );
+      }
       if (outcome === "CONFIRMED") {
         // A guest booking made on this site (#285): the host's push (NEW_BOOKING, always sent). A payment
         // that lands in PAYMENT_REVIEW has no seat and is not announced as a booking.
@@ -1615,7 +1691,36 @@ export class ExperienceStore {
       [providerId, ruleId, encodeURIComponent(ruleId)],
     );
     if (result.rows[0] !== undefined) {
-      throw new StoreConflictError("A schedule with active holds or future confirmed bookings cannot be changed.");
+      throw new StoreConflictError("A schedule with active holds or future confirmed bookings cannot be changed.", { reason: "HAS_RESERVATIONS", scope: "RULE" });
+    }
+  }
+
+  /**
+   * A booking, hold or reservation from another site on a day after `endsOn` (by the occurrence's own date): the first such day, named.
+   * A payment under review (PAYMENT_REVIEW) counts too, although it holds no seat: the money is in and support still has to settle it against
+   * its occurrence, so a day that has one is not taken away. (The older whole-rule guard above does not count it; this one leans to refusing.)
+   */
+  async #assertNoReservationsAfter(client: PoolClient, providerId: string, ruleId: string, endsOn: string): Promise<void> {
+    const result = await client.query<DbRow>(
+      `SELECT min(day)::text AS first_day, bool_or(ambiguous) AS ambiguous FROM (
+         SELECT o.source_local_date AS day, false AS ambiguous FROM schedule_occurrences o
+           JOIN bookings b ON b.provider_id=o.provider_id AND b.occurrence_id=o.occurrence_id
+          WHERE o.provider_id=$1 AND o.rule_id=$2 AND o.source_local_date > $4::date AND o.end_at > clock_timestamp()
+            AND (b.status IN ('CONFIRMED','PAYMENT_REVIEW') OR (b.status='HOLD' AND b.hold_expires_at > clock_timestamp()))
+         UNION ALL
+         SELECT split_part(e.occurrence_id,'@',2)::date AS day, false AS ambiguous FROM external_reservations e
+          WHERE e.provider_id=$1 AND split_part(e.occurrence_id,'@',1)=$3 AND split_part(e.occurrence_id,'@',2) > $4::text
+            AND e.source_end_at > clock_timestamp() AND e.status IN ('PENDING','CONFIRMED')
+         UNION ALL
+         SELECT NULL::date AS day, true AS ambiguous FROM external_reservations e
+          WHERE e.provider_id=$1 AND e.needs_review=true AND e.review_reason IN ('TARGET_MISMATCH','CONFLICTING_SOURCE_VERSION')
+       ) found`,
+      [providerId, ruleId, encodeURIComponent(ruleId), endsOn],
+    );
+    const row = result.rows[0];
+    const firstDay = row?.first_day === null || row?.first_day === undefined ? null : String(row.first_day);
+    if (firstDay !== null || row?.ambiguous === true) {
+      throw new StoreConflictError("The days after the new end date have active holds, bookings or reservations to look at.", { reason: "HAS_RESERVATIONS", scope: "AFTER_END", firstLocalDate: firstDay });
     }
   }
 
@@ -1632,7 +1737,7 @@ export class ExperienceStore {
       [providerId, occurrenceId],
     );
     if (result.rows[0] !== undefined) {
-      throw new StoreConflictError("An occurrence with an active hold or confirmed booking cannot be changed.");
+      throw new StoreConflictError("An occurrence with an active hold or confirmed booking cannot be changed.", { reason: "HAS_RESERVATIONS", scope: "OCCURRENCE" });
     }
   }
 

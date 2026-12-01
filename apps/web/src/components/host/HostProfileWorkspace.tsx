@@ -4,8 +4,11 @@ import Image from "next/image";
 import { useState, type ReactNode } from "react";
 import { PROVIDER_REVIEW_STATUS } from "@/host/status";
 import type { HostProviderReviewStatus } from "@/lib/host/providers";
+import { HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
 import { hostBioFieldError, type HostBioDraft } from "./host-bio-form-model";
 import { HOST_BIO_COUNT_LIMITS, PROFILE_LIMITS, hostImage, memberView, missingLine, publishBar, publishesOnSave, type ProviderKind } from "./host-profile-model";
+import { HostLoginLink } from "./HostAppWindow";
+import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { HostIcon, type HostIconName } from "./HostIcon";
 import { HostLegacyMemberProfile } from "./HostLegacyMemberProfile";
 import { HostErrorMessage } from "./HostProviderRequired";
@@ -48,13 +51,13 @@ function Picture({ url, alt, round, initial }: { url: string | null; alt: string
   const shape = round ? "rounded-full" : "rounded-[36px]";
   return url ? <Image src={url} alt={alt} width={200} height={200} unoptimized className={`size-[200px] object-cover ${shape}`} />
     : <span aria-hidden className={`grid size-[200px] place-items-center bg-sand text-muted ${shape}`}>
-      {initial ? <span className="text-title">{initial}</span> : <HostIcon name="camera" className="size-10" />}
+      {initial ? <span className="text-title">{initial}</span> : <HostIcon name="camera" outline className="size-10" />}
     </span>;
 }
 
 function TabImage({ url, shape, name }: { url: string | null; shape: string; name: string }) {
   return url ? <Image src={url} alt="" width={28} height={28} unoptimized className={`size-7 object-cover ${shape}`} />
-    : <span aria-hidden className={`grid size-7 place-items-center bg-sand text-caption text-muted ${shape}`}>{[...name][0] ?? <HostIcon name="person" className="size-4" />}</span>;
+    : <span aria-hidden className={`grid size-7 place-items-center bg-sand text-caption text-muted ${shape}`}>{[...name][0] ?? <HostIcon name="person" outline className="size-4" />}</span>;
 }
 
 export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp, reviewStatus, initialBio, editable, live, mediaReadable = live }: {
@@ -72,6 +75,8 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
   mediaReadable?: boolean;
 }) {
   const data = useHostProfile({ providerId, owner: editable, live, mediaReadable, hostNames: { name, nameEn }, kindProp });
+  // 英訳が使えない設定のときは、紹介文の英語を自動で作らず、「英語を作り直す」も出さない。英語は自分で書く（#912）。
+  const translationAvailable = useHostTranslationAvailable();
   const { kind } = data;
   const namePiece = data.name.piece;
   const bioPiece = data.bio.piece;
@@ -102,7 +107,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
   const barMissing = bar.kind === "missing" || bar.kind === "updated" ? bar.missing : [];
   const savesToPage = memberState !== null && publishesOnSave(memberState);
 
-  if (data.authLost) return <p role="alert" className="rounded-xl bg-danger-pale p-3 text-danger">権限を確認できません。もう一度ログインしてください。</p>;
+  if (data.authLost) return <p role="alert" className="rounded-xl bg-danger-pale p-3 text-danger">権限を確認できません。もう一度ログインしてください。<HostLoginLink href={withQuery(HOST_LOGIN_PATH, { reauth: "1" })} className={`${LINK} ml-2`}>ログインし直す</HostLoginLink></p>;
 
   const close = () => setDialog(null);
   const hostReady = namePiece.status === "ready";
@@ -127,7 +132,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
     title: "紹介文", help: "どんな場所で、何を大切にしているか。200字くらいが目安です。", jaLabel: "日本語", multiline: true,
     jaMax: HOST_BIO_COUNT_LIMITS.ja, enMax: HOST_BIO_COUNT_LIMITS.en, english: "auto", initialJa: bioJa, initialEn: bio?.bioEn ?? bioEn,
     validate: (ja, en) => hostBioFieldError(ja, "ja") ?? (en.trim() ? hostBioFieldError(en, "en") : null),
-    translate: data.host.translateBio, save: data.host.saveBio,
+    translate: translationAvailable ? data.host.translateBio : undefined, save: data.host.saveBio,
   };
   const memberSpec = (field: MemberField, first: boolean): TextSpec => {
     if (field === "name") {
@@ -142,7 +147,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
       title: intro ? "紹介文" : "肩書", help: intro ? "どんな人か、何が好きか。200字くらいが目安です。" : "例：コミュニティマネージャー、染め物職人",
       jaLabel: "日本語", multiline: intro, jaMax: intro ? PROFILE_LIMITS.introJa : PROFILE_LIMITS.role, enMax: intro ? PROFILE_LIMITS.introEn : PROFILE_LIMITS.role,
       english: "auto", initialJa: intro ? view.intro : view.role, initialEn: intro ? view.introEn : view.roleEn,
-      translate: (ja) => data.me.translate(field, ja),
+      translate: translationAvailable ? (ja) => data.me.translate(field, ja) : undefined,
       save: ({ ja, en, englishMade, englishFailed }) => data.me.save({ field, ja, en }, { englishMade, englishFailed }),
     };
   };
@@ -205,7 +210,8 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
     <div className="grid gap-x-12 sm:grid-cols-2">
       <Row icon="tag" label="名前" empty={false} value={<>{hostName}{hostNameEn ? <span lang="en" className="block truncate text-meta text-muted">{hostNameEn}</span> : null}</>}
         onClick={hostEditable && hostReady ? () => setDialog({ type: "host-name" }) : undefined} />
-      <Row icon="shop" label="種別" empty={!kind} value={kind === "BUSINESS" ? "団体・お店" : kind === "PERSON" ? "個人" : "未設定"}
+      <Row icon="shop" label="種別" empty={!kind} value={kind ? <>{kind === "BUSINESS" ? "団体・お店" : "個人"}<span className="block truncate text-meta text-muted">{kind === "BUSINESS" ? "ロゴとメンバーで紹介" : "顔写真と名前で紹介"}</span></>
+        : <>まだ選んでいません<span className="block truncate text-meta text-muted">個人か団体・お店かで、体験ページでの紹介の仕方が変わります</span></>}
         onClick={hostEditable && hostReady ? () => setDialog({ type: "host-kind" }) : undefined} />
     </div>
     {!hostEditable ? <p className="mt-2 text-meta text-muted">ホストのプロフィールはオーナーが編集します。</p> : null}
@@ -249,7 +255,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
   const noun = hostSide && kind !== "PERSON" ? "ロゴ" : "写真";
 
   return <div>
-    <PageHead title="プロフィール"><button type="button" onClick={() => setDialog({ type: "preview" })} className={GHOST}><HostIcon name="eye" className="size-[18px]" />見え方</button></PageHead>
+    <PageHead title="プロフィール"><button type="button" onClick={() => setDialog({ type: "preview" })} className={GHOST}><HostIcon name="eye" outline className="size-[18px]" />見え方</button></PageHead>
     {reviewStatus ? <div className="mb-3"><StatusPill status={PROVIDER_REVIEW_STATUS[reviewStatus]} /></div> : null}
     {hasMe ? <div role="tablist" aria-label="プロフィールの種類" onKeyDown={onKey} className="mb-8 flex gap-7 border-b border-line">
       {tabs.map((item) => <button key={item.id} id={`profile-tab-${item.id}`} type="button" role="tab" aria-selected={tab === item.id} aria-controls="profile-panel" tabIndex={tab === item.id ? 0 : -1}
@@ -262,7 +268,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
           <Picture url={pictureUrl} alt={pictureAlt} round={hostSide ? kind === "PERSON" : true} initial={hostSide ? [...hostName][0] ?? "" : [...view.name][0] ?? ""} />
           {canEditPicture ? <button type="button" onClick={() => hostSide ? setDialog({ type: "host-photo" }) : editMember("photo")} aria-label={`${noun}を${pictureUrl ? "編集" : "追加"}`}
             className="absolute bottom-[-16px] left-1/2 inline-flex h-9 -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-canvas px-4 text-action-sm shadow-[0_2px_12px_rgb(0_0_0/0.16)]">
-            <HostIcon name="camera" className="size-[18px]" />{pictureUrl ? "編集" : "追加"}</button> : null}
+            <HostIcon name="camera" outline className="size-[18px]" />{pictureUrl ? "編集" : "追加"}</button> : null}
         </div>
         {!hostSide && published ? <div className="flex flex-col items-center gap-2 text-meta">
           <span className="inline-flex items-center gap-2 text-action-sm"><span aria-hidden className={`size-2 rounded-full ${published.visible ? "bg-moss" : "bg-muted"}`} />{published.visible ? "公開中" : "いまは表示されていません"}</span>
@@ -279,7 +285,7 @@ export function HostProfileWorkspace({ providerId, name, nameEn, kind: kindProp,
     </div> : null}
     {dialogs}
     <div role="status" className={data.toast ? "fixed inset-x-4 bottom-24 z-30 mx-auto flex w-fit max-w-[calc(100%-2rem)] items-center gap-2 rounded-xl bg-ink px-4 py-3 text-meta text-white shadow-lg md:bottom-8" : "sr-only"}>
-      {data.toast ? <><HostIcon name="check" className="size-4" />{data.toast}</> : null}
+      {data.toast ? <><HostIcon name="check" outline className="size-4" />{data.toast}</> : null}
     </div>
   </div>;
 }

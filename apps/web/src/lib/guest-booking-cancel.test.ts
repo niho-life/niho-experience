@@ -159,7 +159,9 @@ describe("the booking page's cancellation section", () => {
   it("offers a full refund before the deadline, with the deadline in Japan time", () => {
     const html = page({});
     expect(html).toContain("Cancel and get a full refund");
-    expect(html).toContain("You can cancel for free until Thu 12 Nov, 10:00 Japan time. We&#x27;ll refund ¥7,500 in full to the card you paid with.");
+    // The terms are worded once, as the confirmation email words them (#885); the section says only what the button returns.
+    expect(html).toContain("Free cancellation until Thu 12 Nov, 10:00 AM Japan time (2 days before the start). After that, the booking is non-refundable.");
+    expect(html).toContain("We&#x27;ll refund ¥7,500 in full to the card you paid with.");
     expect(html).not.toContain("Ask to cancel");
     expect(html).not.toContain("Coming soon on this page");
   });
@@ -167,11 +169,11 @@ describe("the booking page's cancellation section", () => {
   it("offers asking support after the deadline or with no free cancellation, and says the booking stays confirmed", () => {
     const late = page({ freeCancellationOpen: false });
     expect(late).toContain("Ask to cancel");
-    expect(late).toContain("Free cancellation has ended. You can still ask to cancel");
+    expect(late).toContain("Free cancellation ended 2 days before the start. You can still ask to cancel below.");
     expect(late).not.toContain("Cancel and get a full refund");
     expect(page({ freeCancellationOpen: false, cancellationPolicy: "NONE", freeCancellationUntilUtc: null })).toContain("This booking is non-refundable. You can still ask to cancel");
     const open = page({ freeCancellationOpen: false, cancellationRequest: { status: "OPEN", requestedAtUtc: "2026-11-13T00:00:00.000Z", declineMessage: null } });
-    expect(open).toContain("You asked to cancel on Fri 13 Nov, 09:00 Japan time. NIHO support will reply by email. Your booking stays confirmed until then.");
+    expect(open).toContain("You asked to cancel on Fri 13 Nov, 9:00 AM Japan time. NIHO support will reply by email. Your booking stays confirmed until then.");
     expect(open).not.toContain("Ask to cancel<");
     const declined = page({ freeCancellationOpen: false, cancellationRequest: { status: "DECLINED", requestedAtUtc: "2026-11-13T00:00:00.000Z", declineMessage: "Sample answer from support." } });
     expect(declined).toContain("Sample answer from support.");
@@ -187,7 +189,7 @@ describe("the booking page's cancellation section", () => {
     expect(processing).not.toContain("was refunded");
     const done = page({ ...base, cancelledBy: "GUEST", cancellationReason: "GUEST_REQUEST", refunds: [{ status: "REFUNDED", amount: 7500, currency: "JPY", refundedAtUtc: "2026-11-02T03:00:00.000Z" }] });
     expect(done).toContain("You cancelled this booking.");
-    expect(done).toContain("¥7,500 was refunded to the card you paid with on Mon 2 Nov, 12:00 Japan time.");
+    expect(done).toContain("¥7,500 was refunded to the card you paid with on Mon 2 Nov, 12:00 PM Japan time.");
     expect(page({ ...base, refunds: [{ status: "FAILED", amount: 7500, currency: "JPY", refundedAtUtc: null }] })).toContain("We couldn&#x27;t refund ¥7,500 to your card. NIHO support will email you about it.");
     expect(page({ ...base, cancelledBy: "SUPPORT", cancellationReason: "LATE_PAYMENT", refunds: [] })).toContain("Your payment reached us after your hold on the place ended");
     for (const html of [processing, done]) expect(html).not.toContain("Cancel and get a full refund");

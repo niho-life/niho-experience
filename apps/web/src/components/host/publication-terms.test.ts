@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asPublicationPrice, normalizeNumberText, numberFieldProblem, publicationTermsForm, publicationTermsPayload, type ExistingPublicationTerms, type PublicationTermsForm, withBlankOfferPricesFilled } from "./publication-terms";
+import { asPublicationPrice, normalizeNumberText, numberFieldProblem, publicationTermsForm, travelerCancellationText, publicationTermsPayload, type ExistingPublicationTerms, type PublicationTermsForm, withBlankOfferPricesFilled } from "./publication-terms";
 
 const existing: NonNullable<ExistingPublicationTerms> = {
   offerPrices: [{ offerId: "dinner-evening", adultPriceYen: 3_500 }],
@@ -133,5 +133,29 @@ describe("全角の数字の受け取り（#867）", () => {
     expect(numberFieldProblem("percent", "５０．５")).toBeNull();
     expect(numberFieldProblem("percent", "101")).toBe("0〜100 の数字で入力してください（小数点以下は2桁まで）。");
     expect(numberFieldProblem("percent", "50%")).toBe("0〜100 の数字で入力してください（小数点以下は2桁まで）。");
+  });
+});
+
+describe("取消条件が、旅行者の画面に出る言葉 (#891)", () => {
+  const base = { cancellationPolicy: "" as const, cancellationWindowValue: "", cancellationWindowUnit: "HOURS" as const, cancellationRefundPercent: "" };
+  it("says the same words as the public page and the booking form, in Japanese and English", () => {
+    expect(travelerCancellationText({ ...base, cancellationPolicy: "FREE_UNTIL_24H" })).toBe("開始24時間前までキャンセル無料");
+    expect(travelerCancellationText({ ...base, cancellationPolicy: "FREE_UNTIL_48H" }, "en")).toBe("Free cancellation until 48 hours before the start");
+    expect(travelerCancellationText({ ...base, cancellationPolicy: "NONE" })).toBe("返金不可");
+    expect(travelerCancellationText({ ...base, cancellationPolicy: "NONE" }, "en")).toBe("Non-refundable");
+  });
+
+  it("turns a custom rule into minutes and a percent, as the traveler reads it, also from full-width digits", () => {
+    const custom = { ...base, cancellationPolicy: "CUSTOM" as const, cancellationWindowValue: "2", cancellationWindowUnit: "DAYS" as const, cancellationRefundPercent: "50" };
+    expect(travelerCancellationText(custom)).toBe("2880分前までの取消で50％返金");
+    expect(travelerCancellationText(custom, "en")).toBe("50% refund for cancellations up to 2880 minutes before start");
+    expect(travelerCancellationText({ ...custom, cancellationWindowValue: "３", cancellationWindowUnit: "HOURS", cancellationRefundPercent: "７５．５" })).toBe("180分前までの取消で75.5％返金");
+  });
+
+  it("says nothing while the rule is not decided or not valid", () => {
+    expect(travelerCancellationText(base)).toBeNull();
+    expect(travelerCancellationText({ ...base, cancellationPolicy: "CUSTOM" })).toBeNull();
+    expect(travelerCancellationText({ ...base, cancellationPolicy: "CUSTOM", cancellationWindowValue: "x", cancellationRefundPercent: "50" })).toBeNull();
+    expect(travelerCancellationText({ ...base, cancellationPolicy: "CUSTOM", cancellationWindowValue: "2", cancellationRefundPercent: "101" })).toBeNull();
   });
 });

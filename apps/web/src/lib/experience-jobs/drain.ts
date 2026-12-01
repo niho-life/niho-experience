@@ -540,8 +540,8 @@ async function sendManagedBookingMails(
       await source.outbox.completeManagedGuestMail(row.id); counts.skipped += 1; continue;
     }
     const rendered = managedGuestBookingEmail(row.email, checkout?.status === "open"
-      ? { checkoutUrl: checkout.checkoutUrl, checkoutExpiresAtUtc: checkout.expiresAtUtc }
-      : {});
+      ? { checkoutUrl: checkout.checkoutUrl, checkoutExpiresAtUtc: checkout.expiresAtUtc, now: deps.now() }
+      : { now: deps.now() });
     const result = await deps.mailer.sendMail({ to: row.email.guestEmail, ...rendered, deliveryRef: row.deliveryRef });
     if (result.ok || result.failure === "permanent") {
       await source.outbox.completeManagedGuestMail(row.id);
@@ -782,7 +782,7 @@ async function sendHostAddressConfirmations(deps: ExperienceJobDeps, hostMail: H
       counts.skipped += 1;
       continue;
     }
-    const email = hostAddressConfirmationEmail({ siteUrl: deps.siteUrl, token, expiresAt: row.confirmation.expiresAt });
+    const email = hostAddressConfirmationEmail({ siteUrl: deps.siteUrl, token, expiresAt: row.confirmation.expiresAt, ...(row.confirmation.purpose === "registration" ? { purpose: "registration" as const } : {}) });
     const result = await deps.mailer.sendMail({ to: row.confirmation.email, ...email });
     if (result.ok || result.failure === "permanent") {
       await hostMail.outbox.completeAddressConfirmation(row.id);

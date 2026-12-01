@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { DomainValidationError, assertLocalDate, expandOccurrences, localDateDistance, parseScheduleRule, type ScheduleRule } from "@niho-experience/experience-domain";
+import { DomainValidationError, addLocalDays, assertLocalDate, expandOccurrences, localDateDistance, parseScheduleRule, tokyoLocalToUtc, type ScheduleRule } from "@niho-experience/experience-domain";
 import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError } from "@niho-experience/experience-store";
 import type { HostCalendarData } from "@/experience/calendar-contract";
 import { readHostCalendar } from "@/lib/experience/calendar-read";
@@ -17,9 +17,39 @@ const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f
 function failure(error: unknown): Response {
   if (error instanceof StoreAccessDeniedError) return noStoreJson({ error: "forbidden" }, 403);
   if (error instanceof StoreNotFoundError) return noStoreJson({ error: "not_found" }, 404);
-  if (error instanceof StoreConflictError) return noStoreJson({ error: "conflict" }, 409);
+  // `error` stays as it was (an older screen reads only that); `reason` and what goes with it say why, for the host's screen (#866).
+  if (error instanceof PastStartError) return noStoreJson(PAST_START, 400);
+  if (error instanceof StoreConflictError) return noStoreJson({ error: "conflict", ...(error.detail ?? {}) }, 409);
   if (error instanceof StoreValidationError || error instanceof DomainValidationError || error instanceof RangeError || error instanceof URIError) return noStoreJson({ error: "invalid_input" }, 400);
   return noStoreJson({ error: "calendar_unavailable" }, 503);
+}
+
+/**
+ * A start that has already begun cannot be created or moved to (#866). Kept here, at the host's own entrance, not in the store: the store's
+ * schedule save also serves the admin's draft preparation and every fixture, which may legitimately hold past dates. It runs through the
+ * store's `beforeWrite`, so a resend of a command that was already saved still answers with its receipt.
+ */
+const PAST_START = { error: "invalid_input", reason: "PAST_START" } as const;
+class PastStartError extends StoreValidationError {
+  constructor() {
+    super("The start has already begun.");
+    this.name = "PastStartError";
+  }
+}
+function startedAlready(localDate: string, localStartTime: string): boolean {
+  return tokyoLocalToUtc(localDate, localStartTime) <= new Date().toISOString();
+}
+/**
+ * A new repeat is refused only when none of its first occurrences is still to come: it starts on the first matching day, not on `startsOn`
+ * (a weekend rule added on a Tuesday starts on Saturday), and a matching day whose time has passed is skipped for the next one.
+ */
+function hasUpcomingStart(rule: ScheduleRule): boolean {
+  const horizon = addLocalDays(rule.startsOn, 14);
+  const toDate = rule.endsOn !== undefined && rule.endsOn < horizon ? rule.endsOn : horizon;
+  const starts = expandOccurrences({ rule, fromDate: rule.startsOn, toDate });
+  const now = new Date().toISOString();
+  // No occurrence at all is not this check's to say (the rule's own validation and the store's already do).
+  return starts.length === 0 || starts.some((item) => item.startUtc > now);
 }
 
 function preview(providerId: string, fromDate: string, toDate: string): HostCalendarData {
@@ -87,7 +117,9 @@ export async function POST(request: NextRequest) {
     if (body.action === "createRule") {
       if (typeof body.experienceId !== "string" || !body.rule || typeof body.rule !== "object" || Array.isArray(body.rule)) return noStoreJson({ error: "invalid_body" }, 400);
       const rule = parseScheduleRule({ ...body.rule, id: body.commandId });
-      const saved = await store.saveScheduleRule(result.actor, body.experienceId, rule, null, body.commandId);
+      const saved = await store.saveScheduleRule(result.actor, body.experienceId, rule, null, body.commandId, {
+        beforeWrite: () => { if (!hasUpcomingStart(rule)) throw new PastStartError(); },
+      });
       return noStoreJson({ id: saved.aggregateId, version: saved.version }, saved.repeated ? 200 : 201);
     }
     if (body.action === "removeRuleEnd") {
@@ -102,6 +134,19 @@ export async function POST(request: NextRequest) {
       const rule = { ...stored.rule };
       delete rule.endsOn;
       const saved = await store.saveScheduleRule(result.actor, experienceId, rule, expectedVersion, body.commandId);
+      return noStoreJson({ id: saved.aggregateId, version: saved.version });
+    }
+    if (body.action === "setRuleEnd") {
+      // 「この日で終わりにする」(#866): an earlier end date on the repeat. The store refuses it, naming the first day, when a booking or a hold lies after it.
+      const { experienceId, ruleId, expectedVersion, endsOn } = body;
+      if (typeof experienceId !== "string" || typeof ruleId !== "string" || typeof endsOn !== "string" ||
+        typeof expectedVersion !== "number" || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1) {
+        return noStoreJson({ error: "invalid_body" }, 400);
+      }
+      assertLocalDate(endsOn, "endsOn");
+      const stored = (await store.listSchedule(result.actor, experienceId)).find(({ rule }) => rule.rule.id === ruleId)?.rule;
+      if (!stored) return noStoreJson({ error: "not_found" }, 404);
+      const saved = await store.shortenScheduleRule(result.actor, experienceId, { ...stored.rule, endsOn }, expectedVersion, body.commandId);
       return noStoreJson({ id: saved.aggregateId, version: saved.version });
     }
     if (body.action === "setSalesState" || body.action === "rescheduleOccurrence") {
@@ -131,6 +176,7 @@ export async function POST(request: NextRequest) {
         { kind: "RESCHEDULE", occurrenceId: body.occurrenceId, localDate: body.localDate as string, localStartTime: body.localStartTime as string },
         body.expectedVersion as number | null,
         body.commandId,
+        { beforeWrite: () => { if (startedAlready(body.localDate as string, body.localStartTime as string)) throw new PastStartError(); } },
       );
       return noStoreJson({ occurrenceId: saved.aggregateId, version: saved.version });
     }

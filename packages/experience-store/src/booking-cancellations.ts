@@ -87,6 +87,12 @@ export const GUEST_NOTICE_TOPICS = {
   refunded: "booking.refunded",
   requestDeclined: "booking.cancellation_declined",
   changed: "booking.changed",
+  /**
+   * A payment arrived and no seat could be kept for it (PAYMENT_REVIEW, #885): the guest is told once that the money is received, the
+   * place is being checked and nothing is to be paid again. Its own topic, written only for a new event: the older
+   * `booking.payment_review_required` rows (no consumer) are never mailed.
+   */
+  paymentReview: "booking.payment_review_notice",
 } as const;
 export type GuestNoticeTopic = (typeof GUEST_NOTICE_TOPICS)[keyof typeof GUEST_NOTICE_TOPICS];
 

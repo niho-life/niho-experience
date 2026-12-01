@@ -288,7 +288,7 @@ describe("runExperienceJobs", () => {
     expect(s.confirmations.retryBookingConfirmation.mock.calls).toEqual([["5", 8]]);
     // Nothing goes to a booking whose guest data is gone.
     expect(s.sent.map((message) => message.to)).toEqual(["booker1@example.com", "booker2@example.com", "booker5@example.com"]);
-    expect(s.sent[0]!.subject).toBe("Your booking is confirmed: Synthetic walk, Sat 14 Nov 2026 10:00");
+    expect(s.sent[0]!.subject).toBe("Your booking is confirmed: Synthetic walk, Sat 14 Nov 2026 10:00 AM");
     expect(s.sent[0]!.text).toContain(`${SITE}/experiences/sample-walk`);
     expect(experienceJobActivity(counts)).toEqual({ failed: false, active: true });
   });
@@ -486,7 +486,7 @@ describe("runExperienceJobs › the guest's booking page (#285 slice 6)", () => 
     expect(counts.questionReplies).toEqual({ claimed: 2, sent: 2, retried: 0, failed: 0 });
     expect(access.issueBookingAccessGrant).toHaveBeenCalledWith(bookingMessageFor(1).publicBookingId);
     expect(s.sent[0]!.to).toBe("booker1@example.com");
-    expect(s.sent[0]!.subject).toBe("Sample Host sent you a message about your booking: Synthetic walk, Sat 14 Nov 2026 10:00");
+    expect(s.sent[0]!.subject).toBe("Sample Host sent you a message about your booking: Synthetic walk, Sat 14 Nov 2026 10:00 AM");
     expect(s.sent[0]!.text).toContain("See you at the station.");
     expect(s.sent[0]!.text).toContain(`${SITE}/bookings/open#g=${GRANT}`);
     expect(s.sent[0]!.text).not.toContain("/questions/reply");
@@ -526,7 +526,7 @@ describe("runExperienceJobs › the guest's booking page (#285 slice 6)", () => 
     s.confirmations.claimBookingConfirmations.mockResolvedValueOnce({ confirmations: [confirmationFor(2)], abandoned: 0 });
     await runExperienceJobs(s.deps);
     expect(s.sent[1]!.text).not.toContain("/bookings/open");
-    expect(s.sent[1]!.subject).toBe("Your booking is confirmed: Synthetic walk, Sat 14 Nov 2026 10:00");
+    expect(s.sent[1]!.subject).toBe("Your booking is confirmed: Synthetic walk, Sat 14 Nov 2026 10:00 AM");
   });
 
   it("emails the links Find your booking asked for, skips what can no longer be opened, and backs off the rest", async () => {
@@ -541,7 +541,7 @@ describe("runExperienceJobs › the guest's booking page (#285 slice 6)", () => 
     // A grant per email; none for a booking the store says can no longer be opened.
     expect(access.issueBookingAccessGrant.mock.calls).toEqual([[linkFacts(1).publicBookingId], [linkFacts(2).publicBookingId], [linkFacts(4).publicBookingId]]);
     expect(s.sent.map((message) => message.to)).toEqual(["booker1@example.com", "booker4@example.com"]);
-    expect(s.sent[0]!.subject).toBe("Your booking link: Synthetic walk, Sat 14 Nov 2026 10:00");
+    expect(s.sent[0]!.subject).toBe("Your booking link: Synthetic walk, Sat 14 Nov 2026 10:00 AM");
     expect(s.sent[0]!.text).toContain(`${SITE}/bookings/open#g=${GRANT}`);
     expect(s.sent[0]!.text).toContain("Hi Sample Booker 1,");
     expect(JSON.stringify(counts)).not.toMatch(/example\.com|Sample|sampleGrant/);
@@ -719,11 +719,11 @@ describe("the notices of cancellations and refunds (#285 slice 7)", () => {
     expect(s.notices.completeBookingNotice.mock.calls).toEqual([["301"], ["302"], ["303"]]);
     expect(s.notices.retryBookingNotice.mock.calls).toEqual([["304", 1]]);
     const cancelled = s.sent.find((message) => message.to === "notice1@example.com")!;
-    expect(cancelled.subject).toBe("Your booking is cancelled: Synthetic walk, Sat 14 Nov 2026 10:00");
+    expect(cancelled.subject).toBe("Your booking is cancelled: Synthetic walk, Sat 14 Nov 2026 10:00 AM");
     expect(cancelled.text).toContain("Sample Host cancelled this booking because of the weather.");
     expect(cancelled.text).toContain("We've started a refund of ¥3,000 to the card you paid with.");
     expect(cancelled.text).toContain(`${SITE}/bookings/open#g=${TOKEN}`);
-    expect(s.sent.find((message) => message.to === "notice3@example.com")!.subject).toBe("Your refund is done: Synthetic walk, Sat 14 Nov 2026 10:00");
+    expect(s.sent.find((message) => message.to === "notice3@example.com")!.subject).toBe("Your refund is done: Synthetic walk, Sat 14 Nov 2026 10:00 AM");
     expect(s.sent.find((message) => message.to === "notice4@example.com")!.text).toContain("Sample reply from support.");
     expect(JSON.stringify(counts)).not.toMatch(/example\.com|Sample/);
   });
@@ -951,6 +951,16 @@ describe("host emails (#194)", () => {
     expect(mail!.text).toContain("心当たりがなければ、このメールは無視してください。");
     // The token is in the fragment only.
     expect(mail!.text).not.toContain(`?t=${HOST_TOKEN}`);
+  });
+
+  it("sends the registration's own wording for the request the registration made (#890), and the ordinary one otherwise", async () => {
+    const rows = [
+      { id: "701", attempts: 1, confirmation: { confirmationId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", email: "new@example.test", expiresAt: "2026-11-02T01:00:00.000Z", purpose: "registration" as const } },
+      { id: "702", attempts: 1, confirmation: { confirmationId: "16fd2706-8baf-433b-82eb-8c7fada847da", email: "desk@example.test", expiresAt: "2026-11-02T01:00:00.000Z" } },
+    ];
+    s.hostOutbox.claimAddressConfirmations.mockImplementation(async () => ({ confirmations: rows.splice(0, 1), abandoned: 0 }));
+    await runExperienceJobs(withHostMail());
+    expect(s.sent.map((mail) => mail.subject)).toEqual(["ホスト登録ありがとうございます：連絡先の確認", "通知の宛先の確認"]);
   });
 });
 

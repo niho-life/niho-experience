@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
 import type { HostConsoleChoice } from "@/lib/host/providers";
 
-const mocks = vi.hoisted(() => ({ assignments: vi.fn(), selfRegistration: false, sessionKind: "niho", reviewStore: null as object | null, mock: false, apiMode: "mock", guideSource: "static" }));
+const mocks = vi.hoisted(() => ({ assignments: vi.fn(), selfRegistration: false, sessionKind: "niho", reviewStore: null as object | null, mock: false, apiMode: "mock", guideSource: "static", translation: false }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ usePathname: () => "/host/bookings", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/config", () => ({ config: {
@@ -12,6 +12,7 @@ vi.mock("@/lib/config", () => ({ config: {
   nihoWebOrigin: "https://niho.example",
   get hostSelfRegistrationEnabled() { return mocks.selfRegistration; },
   get apiMode() { return mocks.apiMode; },
+  get translationEnabled() { return mocks.translation; },
   get guidePublicSource() { return mocks.guideSource; },
 } }));
 vi.mock("@/lib/experience/store-server", () => ({ productOperatorRepository: () => ({ listAssignments: mocks.assignments }), guestReviewRepository: () => mocks.reviewStore }));
@@ -36,6 +37,7 @@ beforeEach(() => {
   mocks.mock = false;
   mocks.apiMode = "mock";
   mocks.guideSource = "static";
+  mocks.translation = false;
   mocks.assignments.mockResolvedValue([{ providerId: "provider-a", productId: "tea-a", productTitle: "Synthetic tea", sellerDisplayName: "Synthetic seller", assignmentLabel: "Teacher", grantVersion: 1 }]);
 });
 
@@ -43,7 +45,7 @@ async function shellProps() {
   const tree = await HostConsoleLayout({ children: createElement("div", null, "Calendar") });
   const shell = Children.toArray(tree.props.children).find((node) => isValidElement(node) && node.type === HostShell);
   expect(shell).toBeDefined();
-  return (shell as ReactElement<{ providers: readonly HostConsoleChoice[]; reviewsUnavailable?: boolean; writePath?: string; addHost: { state: string; limit: number } }>).props;
+  return (shell as ReactElement<{ providers: readonly HostConsoleChoice[]; reviewsUnavailable?: boolean; translationAvailable?: boolean; writePath?: string; addHost: { state: string; limit: number } }>).props;
 }
 
 const shellChoices = async () => (await shellProps()).providers;
@@ -113,4 +115,15 @@ it("opens the PC header's host list for a single member choice when host registr
   expect(eligible).toContain("レビュー");
   for (const ineligible of [render(member, "hidden"), render(operator, "available")]) expect(ineligible).not.toContain("ホストを切り替える");
   expect(render(member, "hidden", true)).not.toContain("レビュー");
+});
+
+it("tells the screens whether English translation can be offered (#912): in http mode only while the translation flag is on; mock mode keeps the screens as they are", async () => {
+  mocks.apiMode = "mock";
+  expect((await shellProps()).translationAvailable).toBe(true);
+  mocks.apiMode = "http";
+  mocks.guideSource = "database";
+  mocks.translation = false;
+  expect((await shellProps()).translationAvailable).toBe(false);
+  mocks.translation = true;
+  expect((await shellProps()).translationAvailable).toBe(true);
 });

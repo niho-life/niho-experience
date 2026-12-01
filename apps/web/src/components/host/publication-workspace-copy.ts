@@ -6,7 +6,7 @@ import { asPublicationPrice } from "./publication-terms";
  */
 export const readError: Record<string, string> = {
   [PROVIDER_REQUIRED_CODE]: PROVIDER_REQUIRED_MESSAGE,
-  SESSION_ENDED: "ログイン状態が切れました。入力はこのブラウザーに保持しています。再ログインして再読み込みしてください。",
+  SESSION_ENDED: "ログイン状態が切れました。入力は、このタブを閉じるまで残しています。再ログインして再読み込みしてください。",
   SESSION_REFRESH_REQUIRED: "ログイン状態を更新できませんでした。入力を保持しました。再読み込みしてください。",
   FORBIDDEN: "この体験を操作する権限がありません。入力は保持しています。",
   SELLER_SETUP_REQUIRED: "販売者または受取口座の設定を完了してから体験を保存してください。入力は保持しています。",
@@ -54,8 +54,8 @@ export const BLOCKER_COPY: Record<string, string> = {
   READINESS_MISSING: "販売者の最新の状態を確認できません。オーナーが受取口座の画面で最新の状態を確認してから、読み込み直してください。",
   SCHEDULE_REQUIRED: "販売できる開催枠をカレンダーに追加してください。",
   SELLER_MISMATCH: "販売者表示と受取口座が、登録されている販売者と一致しません。",
-  SELLER_REQUIRED: "予約を受けるには、受取口座の登録が必要です。",
-  SALES_PLAN_REQUIRED: "「料金・予約」で、「独立 10%（自分の Stripe で販売）」を選んでください。",
+  SELLER_REQUIRED: "売り方を選んでください。NIHO に任せるか、自分で売るかを選ぶと、予約を受け始められます。",
+  SALES_PLAN_REQUIRED: "売り方を選んでください。NIHO に任せるか、自分で売るかを選ぶと、予約を受け始められます。",
   SLUG_IN_USE: "この公開URLはすでに使われています。別のURLを入力してください。",
 };
 

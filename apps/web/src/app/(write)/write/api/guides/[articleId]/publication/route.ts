@@ -8,6 +8,7 @@ import {
   writeJson,
   writeMutationAllowed,
 } from "@/lib/write/server";
+import { publishRefusalReason } from "@/lib/write/publish-refusal";
 
 type Context = { readonly params: Promise<{ readonly articleId: string }> };
 export const dynamic = "force-dynamic";
@@ -47,9 +48,9 @@ export async function POST(request: Request, context: Context) {
     const article = await loaded.value.repository.getArticle(loaded.value.actorId, articleId);
     return writeJson({
       guide: privateGuideArticle(article),
-      publication: { status: article.status, visibility: publication.visibility, url: guidePublicUrl(publication.slug) },
+      publication: { status: article.status, visibility: publication.visibility, url: guidePublicUrl(publication.slug, article.content.language) },
     });
-  } catch (error) { return writeApiError(error); }
+  } catch (error) { return writeApiError(error, publishRefusalReason(error)); }
 }
 
 export async function DELETE(request: Request, context: Context) {
@@ -64,7 +65,7 @@ export async function DELETE(request: Request, context: Context) {
     const article = await loaded.value.repository.stopPublication(loaded.value.actorId, articleId, parsed.value.expectedRevision);
     return writeJson({
       guide: privateGuideArticle(article),
-      publication: { status: article.status, url: guidePublicUrl(article.slug) },
+      publication: { status: article.status, url: guidePublicUrl(article.slug, article.content.language) },
     });
   } catch (error) { return writeApiError(error); }
 }

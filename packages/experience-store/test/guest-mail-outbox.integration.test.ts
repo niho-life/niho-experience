@@ -225,6 +225,11 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
       // 2. The host adds the English set: a booking confirmed from now on takes it into its copy and reads it. The copies already taken do not change.
       assert.equal((await guides.saveForProduct(ownerA, "walk", 1, { ...japanese, en: english })).version, 2);
       assert.deepEqual((await guides.readForProduct(ownerA, "walk")).guide?.en, english);
+      // An older screen (it does not know the English set, so it sends none) saves the guide again: the English set stays.
+      const fromOlderScreen = await guides.saveForProduct(ownerA, "walk", 2, { ...japanese });
+      assert.equal(fromOlderScreen.version, 3);
+      assert.deepEqual(fromOlderScreen.guide?.en, english);
+      assert.deepEqual((await guides.readForProduct(ownerA, "walk")).guide?.en, english);
       const enLater = await confirmedGuest(context, "guide-en-later", { occurrenceDate: targetDate, guestEmail: "en-later@example.com", guestLanguage: "EN", clientRequestKey: randomUUID() });
       const jaLater = await confirmedGuest(context, "guide-ja-later", { occurrenceDate: targetDate, guestEmail: "ja-later@example.com", guestName: "合成 次郎", guestLanguage: "JA", clientRequestKey: randomUUID() });
       const enNew = await readView(enLater.publicBookingId);
@@ -276,6 +281,14 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
       const writtenEmail = claimWritten.guides.find((row) => row.email?.publicBookingId === enWritten.publicBookingId)?.email;
       assert.equal(writtenEmail?.collectionOverview, "Blue flag");
       assert.equal(writtenEmail?.inHostLanguage, false);
+
+      // 5. A screen that knows the English set and shows it empty removes it (`en: null`); the guide then reads as it did before there was an English set.
+      const current = await guides.readForProduct(ownerA, "walk");
+      const withEnglish = await guides.saveForProduct(ownerA, "walk", current.version, { ...japanese, en: english });
+      assert.deepEqual(withEnglish.guide?.en, english);
+      const cleared = await guides.saveForProduct(ownerA, "walk", withEnglish.version, { ...japanese, en: null });
+      assert.equal(Object.hasOwn(cleared.guide ?? {}, "en"), false);
+      assert.equal(Object.hasOwn((await guides.readForProduct(ownerA, "walk")).guide ?? {}, "en"), false);
     });
   });
 
@@ -368,8 +381,11 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
          VALUES ('provider-a','booking','not-a-uuid','booking.confirmed','sample-foreign','{}'::jsonb)`,
       );
       const before = await outboxRows(pool);
-      // The family's confirmation also wrote the host's push (host.notify.new_booking), another consumer's row.
-      assert.equal(before.length, 5);
+      // The family's confirmation also wrote the host's push (host.notify.new_booking), another consumer's row. The payment under
+      // review wrote two: the old booking.payment_review_required (nobody reads it) and, since #885, the guest's notice, which the
+      // confirmation consumer does not take.
+      assert.equal(before.length, 6);
+      assert.deepEqual(before.filter((row) => row.aggregate_id === review.publicBookingId).map((row) => row.topic).sort(), ["booking.payment_review_notice", "booking.payment_review_required"]);
 
       const claim = await outbox.claimBookingConfirmations({ limit: 10, leaseSeconds: 120 });
       assert.equal(claim.abandoned, 0);
@@ -379,7 +395,7 @@ describe("PostgreSQL guest mail outbox (#285 slice 5)", { skip: databaseUrl === 
       const snapshot = family.booking.occurrenceSnapshot;
       assert.deepEqual(confirmation!.email, {
         publicBookingId: family.publicBookingId, guestEmail: "Parent@Example.com", guestName: "Sample Parent", guestLanguage: "EN",
-        experienceTitle: "Synthetic walk", experienceSlug: "sample-walk", japaneseOnly: false, localDate: day(2), localStartTime: "10:00", timeZone: "Asia/Tokyo",
+        experienceTitle: "Synthetic walk", experienceSlug: "sample-walk", experienceListed: true, experienceAcceptsBookings: true, japaneseOnly: false, localDate: day(2), localStartTime: "10:00", timeZone: "Asia/Tokyo",
         startUtc: snapshot.startUtc, adultCount: 2, childCount: 1, totalAmount: 7500, currency: "JPY", cancellationPolicy: "FREE_UNTIL_48H",
         cancellationWindowMinutesBeforeStart: 2880, cancellationRefundBasisPoints: 10000,
         hostDisplayName: "Sample Seller A",

@@ -64,9 +64,11 @@ export function ReplyWritingNote({ hostDisplayName, translationNotice }: { hostD
  * site's own routes. The page shows the guest's words and the host's English and takes one reply per link. Nothing typed
  * goes to analytics, a URL or storage.
  */
-export function GuestReply({ translationNotice = false }: {
+export function GuestReply({ translationNotice = false, locale = "en" }: {
   /** The server says whether the answer is translated into Japanese for the host (lib/translation-notice.ts); then one sentence says so. */
   translationNotice?: boolean;
+  /** Until a conversation is open the page knows no language of its own: the link says it (`?lang=ja`, #885). */
+  locale?: "en" | "ja";
 } = {}) {
   const token = useRef<string | null>(null);
   const attempt = useRef<{ signature: string; key: string } | null>(null);
@@ -127,30 +129,31 @@ export function GuestReply({ translationNotice = false }: {
 
   if (view.kind === "loading") {
     return (
-      <div className="container-page max-w-2xl py-12" aria-busy="true">
-        <p role="status" className="text-muted">Opening your conversation…</p>
+      <div className="container-page max-w-2xl py-12" aria-busy="true" lang={locale === "ja" ? "ja" : undefined}>
+        <p role="status" className="text-muted">{locale === "ja" ? "やりとりを開いています…" : "Opening your conversation…"}</p>
       </div>
     );
   }
 
   if (view.kind === "closed" || view.kind === "failed") {
     const closed = view.kind === "closed";
+    const ja = locale === "ja";
     return (
-      <div className="container-page max-w-2xl py-12">
-        <p className="hand">{closed ? "this link has closed" : "something went wrong"}</p>
-        <h1 className="mt-1 text-title">{closed ? "This reply link can't be used any more" : "We couldn't open your conversation"}</h1>
+      <div className="container-page max-w-2xl py-12" lang={ja ? "ja" : undefined}>
+        <p className="hand">{closed ? (ja ? "このリンクは終了しました" : "this link has closed") : (ja ? "うまくいきませんでした" : "something went wrong")}</p>
+        <h1 className="mt-1 text-title">{closed ? (ja ? "この返信リンクは、もう使えません" : "This reply link can't be used any more") : (ja ? "やりとりを開けませんでした" : "We couldn't open your conversation")}</h1>
         <p className="mt-3 text-muted">
           {closed
-            ? "Each link in the host's email works for one reply, for a limited time. If you still have a question, ask the host again from the experience page."
-            : "Please try again in a moment. Your link still works."}
+            ? (ja ? "ホストからのメールのリンクは、期限内に1回だけ返信できます。まだご質問がある場合は、体験のページからあらためてホストにおたずねください。" : "Each link in the host's email works for one reply, for a limited time. If you still have a question, ask the host again from the experience page.")
+            : (ja ? "しばらくしてから、もう一度お試しください。リンクはまだ使えます。" : "Please try again in a moment. Your link still works.")}
         </p>
         <div className="mt-6 flex flex-wrap gap-3">
           {closed ? null : (
             <button type="button" onClick={() => void load()} className={buttonClass("primary")}>
-              Try again
+              {ja ? "もう一度試す" : "Try again"}
             </button>
           )}
-          <ButtonLink href="/experiences" variant={closed ? "primary" : "secondary"}>Browse experiences</ButtonLink>
+          <ButtonLink href={ja ? "/ja/experiences" : "/experiences"} variant={closed ? "primary" : "secondary"}>{ja ? "体験を探す" : "Browse experiences"}</ButtonLink>
         </div>
       </div>
     );

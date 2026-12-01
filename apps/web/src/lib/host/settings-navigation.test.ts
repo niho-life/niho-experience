@@ -75,4 +75,16 @@ describe("host settings navigation", () => {
     expect(hostSettingsForwardPath({ section: "meeting" })).toBe("/host/experiences");
     for (const section of [undefined, "provider", "notifications", "all", "unknown", ["account"]]) expect(hostSettingsForwardPath({ section, providerId: "provider-one" }), String(section)).toBeNull();
   });
+
+  it("lists NIHOサポート to the OWNER unless the server's facts say the host has no earlier-contract sale (#891 10)", () => {
+    const items = (supportEntry?: boolean, role: "OWNER" | "EDITOR" = "OWNER") => hostSettingsIndexGroups({
+      providerId: "provider-one", role, articlesEnabled: false, ...(supportEntry === undefined ? {} : { supportEntry }),
+    }).flatMap((group) => group.items.map((item) => item.label));
+    expect(items()).toContain("NIHOサポート");
+    expect(items(true)).toContain("NIHOサポート");
+    expect(items(false)).not.toContain("NIHOサポート");
+    // Only that entry goes: the rest of the money group, and the screen itself (a bookmark or a blocker's link still reaches it).
+    expect(items(false)).toEqual(expect.arrayContaining(["受取口座", "販売者表示"]));
+    expect(items(true, "EDITOR")).not.toContain("NIHOサポート");
+  });
 });

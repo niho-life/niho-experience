@@ -26,13 +26,17 @@ describe("集合案内の日英 (#887)", () => {
     expect(comparableGuide({ ...japanese, en: english })).toEqual({ ...japanese, en: english });
   });
 
-  it("saves without an `en` key while the English set is empty, so the saved shape stays the old one, and trims the lists", () => {
-    const old = guideForSave({ ...japanese, en: blankGuideText() });
-    expect(Object.hasOwn(old, "en")).toBe(false);
-    expect(old).toMatchObject({ mapUrl: null, itemsToBring: ["水筒"] });
+  it("saves `en: null` while the English set is empty (it says it has none, so a cleared set is removed), and trims the lists", () => {
+    const none = guideForSave({ ...japanese, en: blankGuideText() });
+    expect(none.en).toBeNull();
+    expect(none).toMatchObject({ mapUrl: null, itemsToBring: ["水筒"] });
+    // A guide that never had one says so too: the server keeps nothing it does not have.
+    expect(guideForSave(japanese).en).toBeNull();
     const both = guideForSave({ ...japanese, en: english });
     expect(both.en).toEqual({ ...english, itemsToBring: ["Water bottle"] });
     expect(Object.keys(both.en!).sort()).toEqual(["accessInstructions", "address", "collectionOverview", "entranceInstructions", "itemsToBring", "weatherPlan"]);
+    // Only the English set can be sent apart from the Japanese one: the Japanese words stay as they were.
+    expect(both.collectionOverview).toBe(japanese.collectionOverview);
   });
 
   it("tells the host what each language's guest will read", () => {

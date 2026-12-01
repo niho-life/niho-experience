@@ -6,7 +6,8 @@ import { hostButtonClass, HOST_HEADING } from "@/components/host/host-ui";
 import { config } from "@/lib/config";
 import { HostLoginLink } from "@/components/host/HostAppWindow";
 import { HostEntranceHeader, NIHO_LOGIN_BUTTON, NihoMark } from "@/components/host/HostEntrance";
-import { HOST_EMAIL_LOGIN_PATH, HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LOGIN_PATH, hostReturnPathOrNull, withQuery } from "@/lib/host/routes";
+import { HOST_EMAIL_LOGIN_PATH, HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, hostReturnPathOrNull, withQuery } from "@/lib/host/routes";
+import { hostIntroPath } from "@/lib/host/intro-path";
 import { bookingLookupHref } from "@/lib/site-nav";
 import { readHostSession, requireHostConsole } from "@/lib/host/server";
 
@@ -17,11 +18,24 @@ const ERRORS = {
   unavailable: "いまはリンクを送れません。時間をおいて、もう一度お試しください。",
 } as const;
 
-function SignInHelpLinks() {
-  return <ul className="mt-6 grid gap-3 text-body text-muted">
-    <li>はじめての方は <Link href="/ja/host" className="text-action  underline underline-offset-4">ホストになるには</Link></li>
-    <li>旅行者の方は <a href={bookingLookupHref("ja")} className="text-action  underline underline-offset-4">ご予約の確認はログイン不要です</a></li>
-  </ul>;
+/**
+ * ログインと登録の違いが、開いてすぐ分かるように（#890 7）：登録済みの人のログインと、「はじめての方」の登録を、別々の場所に置く。
+ * 登録を開いている（flag ON）ときは、「はじめての方」の下に登録のボタン（枠線。主ボタンはログインの1つだけ）。閉じているときは、今までの「ホストになるには」。
+ */
+function SignInHelpLinks({ selfRegistration = false }: { selfRegistration?: boolean }) {
+  return <>
+    {selfRegistration ? (
+      <div className="mt-8 w-full border-t border-line pt-6">
+        <p className="text-label">はじめての方</p>
+        {/* A plain link: login is a route handler. The same NIHO sign-in, with the intent to register (nothing is made until the form is sent). */}
+        <HostLoginLink href={HOST_REGISTER_LOGIN_PATH} className={hostButtonClass("secondary", "mt-3 min-h-[54px] w-full")}>ホストとして登録する</HostLoginLink>
+      </div>
+    ) : null}
+    <ul className="mt-6 grid gap-3 text-body text-muted">
+      {selfRegistration ? null : <li>はじめての方は <Link href="/ja/host" className="text-action  underline underline-offset-4">ホストになるには</Link></li>}
+      <li>旅行者の方は <a href={bookingLookupHref("ja")} className="text-action  underline underline-offset-4">ご予約の確認はログイン不要です</a></li>
+    </ul>
+  </>;
 }
 
 /**
@@ -63,7 +77,7 @@ export default async function HostEmailSignInPage({ searchParams }: { searchPara
               <NihoMark />
               NIHO アカウントでログイン
             </HostLoginLink>
-            <SignInHelpLinks />
+            <SignInHelpLinks selfRegistration={config.hostSelfRegistrationEnabled} />
           </div>
         </main>
       </>
@@ -94,7 +108,7 @@ export default async function HostEmailSignInPage({ searchParams }: { searchPara
           </ul>
           <div className="mt-8 flex flex-wrap gap-3">
             <a href={again} className={hostButtonClass("secondary")}>もう一度送る</a>
-            <a href={HOST_INTRO_PATH} className={hostButtonClass("secondary")}>体験の提供について</a>
+            <a href={hostIntroPath()} className={hostButtonClass("secondary")}>体験の提供について</a>
           </div>
         </main>
       </>
@@ -135,7 +149,7 @@ export default async function HostEmailSignInPage({ searchParams }: { searchPara
           <button type="submit" className={hostButtonClass("primary", "w-full justify-center sm:w-auto")}>ログインのリンクを送る</button>
         </form>
         <p className="mt-4 text-body text-muted">リンクは {minutes} 分間、このブラウザでだけ使えます。</p>
-        <SignInHelpLinks />
+        <SignInHelpLinks selfRegistration={config.hostSelfRegistrationEnabled} />
       </main>
     </>
   );

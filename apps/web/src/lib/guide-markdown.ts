@@ -489,3 +489,61 @@ export function guideInlineText(children: readonly GuideInline[]): string {
 export function guideFigureSources(blocks: readonly GuideBlock[]): string[] {
   return blocks.flatMap((block) => (block.type === "figure" ? [block.src] : []));
 }
+
+const plainText = (value: string): GuideInline[] => [{ type: "text", value }];
+
+/**
+ * The body as plain text, line by line, for a body the strict parser refuses (#922). Headings, `-` and `1.` lists and paragraphs
+ * keep their shape; bold, links, tables, photos and `:::note` marks are not interpreted (a photo line is left out, the other
+ * lines are shown as they were typed). Never throws.
+ */
+function plainGuideBlocks(source: string): GuideBlock[] {
+  const blocks: GuideBlock[] = [];
+  let paragraph: string[] = [];
+  let list: { ordered: boolean; items: GuideInline[][] } | null = null;
+  const closeParagraph = () => {
+    if (paragraph.length) blocks.push({ type: "paragraph", children: plainText(paragraph.join(" ")) });
+    paragraph = [];
+  };
+  const closeList = () => {
+    if (list) blocks.push({ type: "list", ordered: list.ordered, items: list.items });
+    list = null;
+  };
+  for (const raw of source.replace(/\r\n?/g, "\n").split("\n")) {
+    const line = raw.trim();
+    if (!line) { closeParagraph(); closeList(); continue; }
+    if (line.startsWith("![") || line === ":::note" || line === ":::") continue;
+    const heading = /^(#{2,3})\s+(.+?)(?:\s+#+)?$/.exec(line);
+    if (heading) { closeParagraph(); closeList(); blocks.push({ type: "heading", level: heading[1]!.length === 2 ? 2 : 3, children: plainText(heading[2]!.trim()) }); continue; }
+    const bullet = BULLET.exec(line);
+    const numbered = bullet ? null : NUMBERED.exec(line);
+    if (bullet || numbered) {
+      const ordered = Boolean(numbered);
+      closeParagraph();
+      if (list && list.ordered !== ordered) closeList();
+      list = list ?? { ordered, items: [] };
+      list.items.push(plainText((bullet ? bullet[1] : numbered![2])!.trim()));
+      continue;
+    }
+    closeList();
+    paragraph.push(line);
+  }
+  closeParagraph();
+  closeList();
+  return blocks;
+}
+
+/**
+ * Parse a body to read it: the strict parser's result, or, when the body is outside the subset, the same text as plain blocks
+ * (`plain: true`) instead of an exception. The Experience store accepts some bodies this parser refuses (a paragraph right after a
+ * list, a numbered list that starts at 3, an indented line, …), and a page that throws on them would be a 500 for the reader.
+ * Writing still goes through {@link parseGuideMarkdown}: only reading is forgiving.
+ */
+export function parseGuideMarkdownForReading(source: string): { blocks: GuideBlock[]; plain: boolean } {
+  try {
+    return { blocks: parseGuideMarkdown(source), plain: false };
+  } catch (error) {
+    if (!(error instanceof GuideMarkdownError)) throw error;
+    return { blocks: plainGuideBlocks(source), plain: true };
+  }
+}

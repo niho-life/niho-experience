@@ -11,7 +11,7 @@ type View =
   | { kind: "ready" }
   | { kind: "confirming" }
   | { kind: "done"; email: string }
-  /** Unknown, used, cancelled or an hour old: the page does not say which. */
+  /** Unknown, used, cancelled or a day old: the page does not say which. */
   | { kind: "closed" }
   | { kind: "failed" };
 
@@ -25,7 +25,7 @@ export function notificationEmailToken(hash: string): string | null {
 
 /**
  * 通知の宛先の確認 (#194): the token is taken out of the address bar at once and kept in memory only. 「このアドレスに切り替える」
- * posts it (a server action); the experience DB makes the address the one in use if the link is still good (an hour, once).
+ * posts it (a server action); the experience DB makes the address the one in use if the link is still good (24 hours, once).
  */
 export function HostNotificationEmailConfirm() {
   const token = useRef<string | null>(null);
@@ -81,7 +81,7 @@ export function HostNotificationEmailConfirm() {
         ) : null}
         {view.kind === "closed" ? (
           <p role="alert" className="mt-4 rounded-xl bg-warn-pale p-3 text-warn">
-            このリンクはもう使えません。リンクは確認のメールを送ってから 1 時間、1 回だけ使えます。アカウントの「通知メールの宛先」から、もう一度確認のメールを送ってください。
+            このリンクはもう使えません。リンクは確認のメールを送ってから 24 時間、1 回だけ使えます。アカウントの「通知メールの宛先」から、もう一度確認のメールを送ってください。
           </p>
         ) : null}
         {view.kind === "failed" ? (

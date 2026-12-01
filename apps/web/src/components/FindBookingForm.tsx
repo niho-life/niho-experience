@@ -9,6 +9,23 @@ import { Notice, buttonClass } from "./ui";
 export const FIND_BOOKING_SENT = "If we have a booking for this address, we've emailed you a link.";
 
 /**
+ * After sending (#885): the address the link went to, so a typo is seen (kept on this screen only, never stored), and what to do when
+ * nothing comes. The words are the same whatever the address: nothing says a booking exists, that a limit was reached, or when.
+ * One link per booking an hour at most (3), so "wait an hour" is true of anyone who asked a few times, and tells no one anything.
+ */
+export function findBookingSentWords(address: string, locale: "en" | "ja"): { title: string; body: string } {
+  return locale === "ja"
+    ? {
+      title: `${address} のご予約がある場合は、リンクをメールでお送りしました。`,
+      body: "届くまで数分かかることがあります。見当たらない場合は、迷惑メールのフォルダーをご確認ください。リンクは1回だけ、ご予約を開けます。ホストの返事を待っているお申込みには、まだ予約ページがありません。お申込みのときにお送りした受付メールをご覧ください。同じご予約へのリンクは1時間に3回までお送りします。何度か送った場合は、1時間ほどあけてから、もう一度お試しください。",
+    }
+    : {
+      title: `If we have a booking for ${address}, we've emailed you a link.`,
+      body: "It can take a few minutes. If you don't see it, look in your spam folder. Each link opens your booking once. A request still waiting for the host's answer has no booking page yet: look for the email we sent when you made it. We send up to 3 links an hour for one booking, so if you've asked a few times, wait an hour and try again.",
+    };
+}
+
+/**
  * "Find your booking" (#285 slice 6): the address the guest booked with, and a new link to each of its open bookings
  * by email. The page says the same whether or not anything matched. What is typed goes to this site only.
  */
@@ -19,7 +36,8 @@ export function FindBookingForm({ submitLabel, locale = "en" }: { submitLabel?: 
   const alertBox = useRef<HTMLDivElement>(null);
   const [email, setEmail] = useState("");
   const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
+  /** The address a link was just asked for: shown, never stored. */
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
@@ -38,17 +56,17 @@ export function FindBookingForm({ submitLabel, locale = "en" }: { submitLabel?: 
     setSending(true);
     const result = await requestBookingLinkEmail(address);
     setSending(false);
-    if (result.kind === "sent") setSent(true);
+    if (result.kind === "sent") setSentTo(address);
     else if (result.kind === "invalid") setProblem(invalid);
     else setProblem(ja ? "リンクを送れませんでした。しばらくしてから、もう一度お試しください。" : "We couldn't send the link. Please try again in a moment.");
   }
 
-  if (sent) {
+  if (sentTo !== null) {
+    const words = findBookingSentWords(sentTo, locale);
     return (
       <div className="mt-6">
-        <Notice tone="success" role="status" title={ja ? "このメールアドレスのご予約がある場合は、リンクをメールでお送りしました。" : FIND_BOOKING_SENT}>
-          {ja ? "届くまで数分かかることがあります。見当たらない場合は、迷惑メールのフォルダーをご確認ください。リンクは1回だけ、ご予約を開けます。" : "It can take a few minutes. If you don't see it, look in your spam folder. Each link opens your booking once."}
-        </Notice>
+        <Notice tone="success" role="status" title={words.title}>{words.body}</Notice>
+        <button type="button" onClick={() => { setSentTo(null); setEmail(""); }} className={buttonClass("secondary", "mt-4")}>{ja ? "別のアドレスで送る" : "Use a different address"}</button>
       </div>
     );
   }

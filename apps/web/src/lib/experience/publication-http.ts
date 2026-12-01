@@ -21,7 +21,7 @@ import {
   type ExperiencePublicationState,
   type JsonValue,
   type ProductSaleTermsInput,
-  validateGuestMeetingGuideForSave,
+  validateGuestMeetingGuide,
   salesKindOf,
   type AgentPublishCheck,
   type NihoSupportPublishCheck,
@@ -286,6 +286,8 @@ async function productDto(repository: NonNullable<ReturnType<typeof experiencePu
     agentSales,
     // 独立 10% (3c-2, #726): the choice for a host whose seller is its own Stripe account. Null with the flag off and for any other host.
     independentSales,
+    // 独立販売を選べる環境か（#891）。自分の Stripe をまだ登録していないホスト（independentSales が null）にも、「先に自分の Stripe と販売者表示が要ります」と手順を見せるため。互換の追加。
+    independentSalesAvailable: config.hostStandardOnboardingEnabled && config.hostAccountsEnabled,
     // NIHOサポート 15% (#507): the choice for any host. Null while the staging-only gate is off.
     nihoSupportSales,
     offers,
@@ -470,7 +472,7 @@ export async function publicationRequest(request: Request, context: PublicationP
         || (body.expectedVersion !== null && (!Number.isSafeInteger(body.expectedVersion) || Number(body.expectedVersion) < 1))) {
         return responseError("INVALID_INPUT", 400);
       }
-      try { validateGuestMeetingGuideForSave(body.guide); } catch { return responseError("INVALID_INPUT", 400); }
+      try { validateGuestMeetingGuide(body.guide); } catch { return responseError("INVALID_INPUT", 400); }
     } else {
       revision = validActionBody(action, body);
       if (!revision) return responseError("INVALID_INPUT", 400);

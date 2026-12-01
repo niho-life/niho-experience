@@ -9,6 +9,7 @@ import { StoreError, StoreValidationError } from "./errors.ts";
 import { isNihoPlatformApprovalSale, salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import { cancellationTermsOf, freeCancellationDeadlineUtc } from "./cancellation-terms.ts";
 import { meetingGuideForLanguage, validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
+import { productPageFlagsSql } from "./public-publication-scope.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
 import type { BookingRecord, GuestCancellationPolicy } from "./types.ts";
@@ -49,6 +50,10 @@ export interface BookingConfirmationEmail {
   readonly guestLanguage: "EN" | "JA";
   readonly experienceTitle: string;
   readonly experienceSlug: string;
+  /** False once the experience's public page is gone (the page readers' own conditions): the email does not link to it (#885). Omitted is listed. */
+  readonly experienceListed?: boolean;
+  /** Whether that page also takes bookings now. Omitted is open. */
+  readonly experienceAcceptsBookings?: boolean;
   /**
    * 日本語を原文にした商品（#59）。英語側の詳細ページは無く、商品ページは `/ja/experiences/{slug}` だけにある。
    * 省略は false（英語原文の商品）。並行する変更が作る fixture を壊さないよう、省略できる。
@@ -124,8 +129,8 @@ export interface ClaimedBookingLink {
   readonly deliveryRef: string;
   readonly attempts: number;
   /**
-   * What to send, or null when the page can no longer be opened: the guest's details were erased, the booking
-   * was cancelled, or the experience ended more than 30 days ago. The job completes such a row unsent.
+   * What to send, or null when the page can no longer be opened: the guest's details were erased, or the
+   * experience ended more than 30 days ago (a cancelled booking's page still opens, #885). The job completes such a row unsent.
    */
   readonly email: BookingLinkEmail | null;
 }
@@ -207,11 +212,16 @@ export interface BookingNoticeFacts {
   readonly localStartTime: string;
   readonly timeZone: string;
   readonly hostDisplayName: string;
+  /** Whether the experience still has a public page, and whether that page is the Japanese one only (#885): where "see other dates" may lead. */
+  readonly experienceListed?: boolean;
+  /** Whether that page also takes bookings now: "see other dates" is offered only then. */
+  readonly experienceAcceptsBookings?: boolean;
+  readonly japaneseOnly?: boolean;
   /** Exact seller/provider/contact identity for the two active sales plans. */
   readonly bookingIdentity?: BookingConfirmationEmail["bookingIdentity"];
 }
 
-/** A cancellation, a refund Stripe finished, or support's answer to "Ask to cancel" (#285 slice 7). */
+/** A cancellation, a refund Stripe finished, support's answer to "Ask to cancel" (#285 slice 7), a date moved, or a payment whose place is being checked (#885). */
 export type BookingNoticeEmail =
   | (BookingNoticeFacts & {
       readonly kind: "CANCELLED";
@@ -224,6 +234,8 @@ export type BookingNoticeEmail =
       readonly currency: string;
     })
   | (BookingNoticeFacts & { readonly kind: "REFUNDED"; readonly amount: number; readonly currency: string })
+  /** The payment is received and the place is being checked (#885): nothing is to be paid again; it is refunded in full when no place can be given. */
+  | (BookingNoticeFacts & { readonly kind: "PAYMENT_REVIEW"; readonly totalAmount: number; readonly currency: string })
   | (BookingNoticeFacts & { readonly kind: "REQUEST_DECLINED"; readonly message: string })
   /**
    * 予約の日時変更 (#720): the guest moved the booking. The facts are its new date and time; `from*` the ones it moved from.
@@ -266,6 +278,18 @@ interface ManagedGuestMailFacts {
   readonly localStartTime: string;
   readonly timeZone: string;
   readonly holdExpiresAtUtc: string;
+  /**
+   * What the request says of itself (#885): the group, the total and the cancellation terms fixed with it, so the first emails of an
+   * approval sale say what the guest agreed to. Optional so existing callers keep working; absent means not said.
+   */
+  readonly adultCount?: number;
+  readonly childCount?: number;
+  readonly totalAmount?: number;
+  readonly currency?: string;
+  readonly startUtc?: string;
+  readonly cancellationPolicy?: GuestCancellationPolicy | null;
+  readonly cancellationWindowMinutesBeforeStart?: number | null;
+  readonly cancellationRefundBasisPoints?: number;
 }
 
 type ManagedCheckoutBooking = Pick<BookingRecord, "publicBookingId" | "sellerSnapshot">;
@@ -459,6 +483,8 @@ function emailFromRow(row: DbRow): BookingConfirmationEmail | null {
     guestLanguage: guestLanguageOf(row),
     experienceTitle: experienceTitleFor(row),
     experienceSlug: text(row.slug, "slug"),
+    experienceListed: row.page_visible === true,
+    experienceAcceptsBookings: row.booking_open === true,
     japaneseOnly: row.japanese_only === true,
     localDate: text(occurrence.localDate, "occurrence_snapshot.localDate"),
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
@@ -488,7 +514,7 @@ function emailFromRow(row: DbRow): BookingConfirmationEmail | null {
 }
 
 function linkEmailFromRow(row: DbRow): BookingLinkEmail | null {
-  if ((row.status !== "CONFIRMED" && row.status !== "PAYMENT_REVIEW") || row.link_open !== true || row.guest_email === null || row.guest_name === null) return null;
+  if ((row.status !== "CONFIRMED" && row.status !== "PAYMENT_REVIEW" && row.status !== "CANCELLED") || row.link_open !== true || row.guest_email === null || row.guest_name === null) return null;
   const occurrence = record(row.occurrence_snapshot);
   return {
     publicBookingId: text(row.public_booking_id, "public_booking_id"),
@@ -554,6 +580,9 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
     hostDisplayName: text(seller.displayName, "seller_snapshot.displayName"),
+    experienceListed: row.page_visible === true,
+    experienceAcceptsBookings: row.booking_open === true,
+    japaneseOnly: row.japanese_only === true,
     ...(identity ? { bookingIdentity: identity } : {}),
   };
   if (row.topic === GUEST_NOTICE_TOPICS.cancelled) {
@@ -568,6 +597,12 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
       totalAmount: count(record(row.pricing_snapshot).totalAmount, "pricing_snapshot.totalAmount"),
       currency: text(record(row.pricing_snapshot).currency, "pricing_snapshot.currency"),
     };
+  }
+  if (row.topic === GUEST_NOTICE_TOPICS.paymentReview) {
+    // Says what is so when it is sent: a booking support has since confirmed or cancelled is told by those emails instead.
+    if (row.status !== "PAYMENT_REVIEW") return null;
+    const payment = record(row.outbox_payload);
+    return { ...facts, kind: "PAYMENT_REVIEW", totalAmount: count(payment.capturedAmount, "outbox_messages.payload.capturedAmount"), currency: text(payment.capturedCurrency, "outbox_messages.payload.capturedCurrency") };
   }
   if (row.topic === GUEST_NOTICE_TOPICS.refunded) {
     if (row.refund_status !== "SUCCEEDED") return null;
@@ -599,6 +634,25 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
   return null;
 }
 
+/** The group, total and cancellation terms of an approval request (#885); nothing when the row does not carry them. */
+function managedRequestTerms(row: DbRow): Partial<ManagedGuestMailFacts> {
+  const pricing = record(row.pricing_snapshot);
+  const occurrence = record(row.occurrence_snapshot);
+  if (typeof pricing.totalAmount !== "number" || typeof pricing.currency !== "string" || typeof occurrence.startUtc !== "string") return {};
+  const policy = pricing.cancellationPolicy;
+  const terms = cancellationTermsOf(pricing);
+  return {
+    adultCount: count(row.adult_count, "adult_count"),
+    childCount: count(row.child_count, "child_count"),
+    totalAmount: pricing.totalAmount,
+    currency: pricing.currency,
+    startUtc: occurrence.startUtc,
+    cancellationPolicy: typeof policy === "string" && POLICIES.has(policy) ? policy as GuestCancellationPolicy : null,
+    cancellationWindowMinutesBeforeStart: terms.cancellationWindowMinutesBeforeStart,
+    cancellationRefundBasisPoints: terms.refundBasisPoints,
+  };
+}
+
 function managedGuestMailFromRow(row: DbRow): ManagedGuestMailEmail | null {
   if (row.guest_email === null || row.guest_name === null) return null;
   const seller = record(row.seller_snapshot);
@@ -614,6 +668,7 @@ function managedGuestMailFromRow(row: DbRow): ManagedGuestMailEmail | null {
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
     holdExpiresAtUtc: isoValue(row, "hold_expires_at"),
+    ...managedRequestTerms(row),
   };
   const booking: ManagedCheckoutBooking = { publicBookingId: facts.publicBookingId, sellerSnapshot: seller as unknown as BookingRecord["sellerSnapshot"] };
   if (row.topic === MANAGED_GUEST_MAIL_TOPICS.requestReceived) {
@@ -1067,7 +1122,7 @@ export class GuestMailOutbox {
             WHERE o.id = due.id
            RETURNING o.id, o.attempts, o.provider_id, o.aggregate_id, o.topic, o.payload, o.mail_delivery_ref
          )
-         SELECT c.id::text AS id, c.attempts, c.topic, c.provider_id, c.mail_delivery_ref, b.id::text AS booking_id,
+         SELECT c.id::text AS id, c.attempts, c.topic, c.provider_id, c.mail_delivery_ref, c.payload AS outbox_payload, b.id::text AS booking_id,
                 ${reviewInvitation ? "a.status" : "NULL::text"} AS attendance_status, b.public_booking_id::text AS public_booking_id, b.status,
                 b.product_id,b.occurrence_snapshot, b.pricing_snapshot, b.seller_snapshot, b.cancelled_by, b.cancellation_reason,
                 b.hold_expires_at,b.hold_expires_at > clock_timestamp() AS hold_active,
@@ -1075,7 +1130,7 @@ export class GuestMailOutbox {
                 (b.occurrence_snapshot->>'endUtc')::timestamptz + make_interval(days => $5) > clock_timestamp() AS link_open,
                 (b.occurrence_snapshot->>'startUtc')::timestamptz > clock_timestamp() AS before_start,
                 g.guest_email, g.guest_name, g.guest_language, g.approval_status, g.checkout_session_ref,
-                g.adult_count, g.child_count, p.public_title, p.slug,
+                g.adult_count, g.child_count, p.public_title, p.slug, ${productPageFlagsSql("b.provider_id", "b.product_id")},
                 CASE WHEN g.guest_language='JA' THEN NULLIF(btrim(pub.content->'ja'->>'title'),'') END AS public_title_ja,
                 pub.content->>'japaneseOnly' = 'true' AS japanese_only,
                 provider.public_display_name AS provider_public_name,provider.public_display_name_en AS provider_public_name_en,

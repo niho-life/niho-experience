@@ -1,4 +1,3 @@
-import { BOOKING_LOOKUP_SECTION_ID } from "@niho/experience-presentation/v1";
 import type { ExperienceCategoryId } from "@niho-experience/experience-domain";
 import { categoryLabel } from "./experience-categories";
 import { HOST_HOME_PATH, HOST_LOGIN_PATH } from "./host/routes";
@@ -38,8 +37,12 @@ export function experienceNavLinks(locale: SiteLocale, categories: readonly Expe
   };
 }
 
+/**
+ * 予約の確認・変更 (#885): the page that sends a new link to a booking, not the help page that only explains it. The pages that know no
+ * booking yet speak Japanese with `?lang=ja` (the link in a Japanese booking's email does the same); `/bookings` has no `/ja` twin.
+ */
 export function bookingLookupHref(locale: SiteLocale): string {
-  return `${locale === "ja" ? "/ja" : ""}/help#${BOOKING_LOOKUP_SECTION_ID}`;
+  return locale === "ja" ? "/bookings?lang=ja" : "/bookings";
 }
 
 export function siteNavigation(locale: SiteLocale, {

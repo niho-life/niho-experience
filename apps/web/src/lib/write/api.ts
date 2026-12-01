@@ -1,9 +1,11 @@
 import type { WriteGuide } from "./client-types";
+import { isWritePublishReason, type WritePublishReason } from "./publish-reason";
 
 export type WriteApiErrorKind = "unauthenticated" | "forbidden" | "guide-link-unavailable" | "conflict" | "invalid" | "not-found" | "unavailable";
 
 export class WriteApiError extends Error {
-  constructor(readonly kind: WriteApiErrorKind, readonly status: number) {
+  /** 公開の拒否には、サーバーが理由の語を足す（#922）。無ければ、画面は理由を言わない。 */
+  constructor(readonly kind: WriteApiErrorKind, readonly status: number, readonly reason?: WritePublishReason) {
     super(kind);
     this.name = "WriteApiError";
   }
@@ -26,7 +28,10 @@ export async function writeApi<T>(path: string, init?: RequestInit): Promise<T> 
   } catch {
     throw new WriteApiError("unavailable", 0);
   }
-  if (!response.ok) throw new WriteApiError(kindForStatus(response.status), response.status);
+  if (!response.ok) {
+    const body = await response.json().catch(() => null) as { reason?: unknown } | null;
+    throw new WriteApiError(kindForStatus(response.status), response.status, isWritePublishReason(body?.reason) ? body.reason : undefined);
+  }
   return response.json() as Promise<T>;
 }
 

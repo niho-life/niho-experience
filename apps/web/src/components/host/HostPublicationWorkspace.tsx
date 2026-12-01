@@ -11,18 +11,24 @@ import { HostPageBody, PageHead } from "./ui";
 import { HostIcon } from "./HostIcon";
 import { HostAgentSalesSection } from "./HostAgentSalesSection";
 import { HostIndependentSalesSection, independentSalesAction } from "./HostIndependentSalesSection";
+import { HostSalesPlanChooser, salesPlanChooserShown } from "./HostSalesPlanChooser";
+import { consentSummary } from "./publication-consent-summary";
+import { localReauthHref, markReauth, REAUTH_AFTER, REAUTH_BEFORE, reauthSessionStorage, takeReauthMark } from "./host-reauth";
 import { HostNihoSupportSalesSection, isNihoSupportPlan } from "./HostNihoSupportSalesSection";
 import { salesPlanConfirmCopy, salesPlanNeedsConfirm, type SalesPlanChange, type SalesPlanChoice } from "./publication-sales-confirm";
 import { HostSharedPhotoOffer } from "./HostSharedPhoto";
 import { HostConfirmDialog } from "./HostConfirmDialog";
+import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { hostErrorText } from "./host-request-error";
-import { withProvider } from "@/lib/host/routes";
+import { hostPayoutSettingsPath, withProvider } from "@/lib/host/routes";
 import { hostApiPath } from "@/lib/host/api-path";
+import { PHOTO_COPY, preparePhoto } from "./host-photo-prepare";
 import {
   asPublicationPrice,
   normalizeNumberText,
   numberFieldProblem,
+  travelerCancellationText,
   publicationTermsForm,
   publicationTermsPayload,
   withBlankOfferPricesFilled,
@@ -147,6 +153,10 @@ export function HostPublicationWorkspace({
   const [mediaDraft, setMediaDraft] = useState<Media[]>([]);
   const [photoRights, setPhotoRights] = useState<PhotoRightsConfirmation<File> | null>(null);
   const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
+  /** 選んだ写真を、送れる大きさに整えている間（#891）。 */
+  const [photoPreparing, setPhotoPreparing] = useState<"resizing" | "resized" | null>(null);
+  /** 写真を選んだ回数。縮めている間に選び直したとき、あとから古い方の結果が選択に戻らないようにする。 */
+  const photoChoice = useRef(0);
   // The photo came from Android's share sheet (#177 P3): the file input cannot show it, so its name is shown beside it.
   const [sharedPhotoName, setSharedPhotoName] = useState<string | null>(null);
   const rightsConfirmed = photoRightsConfirmed(photoRights, selectedPhoto, product?.id ?? null, "GALLERY");
@@ -163,12 +173,15 @@ export function HostPublicationWorkspace({
   const [activePhotoId, setActivePhotoId] = useState<string | null>(null);
   const [photoDialog, setPhotoDialog] = useState<null | "gallery">(null);
   const [createOpen, setCreateOpen] = useState(create && !adminDraft);
-  const [createListing, setCreateListing] = useState<PublicationListing>({ en: true, ja: false });
+  // 掲載言語の初めは、日本語と英語（決定 G、#891）。日本語で書けば、英語には翻訳できる。
+  const [createListing, setCreateListing] = useState<PublicationListing>({ en: true, ja: true });
   const [listingNotice, setListingNotice] = useState("");
   const [createTitle, setCreateTitle] = useState("");
   const [createPrice, setCreatePrice] = useState("");
   /** Which tab's translation waits for its confirmation: the one that would be replaced. */
   const [translateConfirm, setTranslateConfirm] = useState<"en" | "ja" | null>(null);
+  // 英訳が使えない設定のときは、翻訳の操作と案内を出さない（英語の欄は自分で書く、#912）。
+  const translationAvailable = useHostTranslationAvailable();
   const [translationItem, setTranslationItem] = useState<EditorItem | null>(null);
   const [mediaNeedsPublication, setMediaNeedsPublication] = useState(false);
   const [removedPhotoPositions, setRemovedPhotoPositions] = useState<readonly number[]>([]);
@@ -202,6 +215,8 @@ export function HostPublicationWorkspace({
   const stateConfirmStay = useRef<HTMLButtonElement>(null);
   /** 販売プランを選ぶ・切り替える前の確認（#867）。チェックと1回押しだけで確定させない。 */
   const [salesConfirm, setSalesConfirm] = useState<{ plan: SalesPlanChoice; change: SalesPlanChange } | null>(null);
+  /** 売り方を選ぶときに、ログインが古くて、もう一度ログインが要る（#891）。移る前に理由を言う。行き先は、このサイトの中のパスだけ。 */
+  const [reauthHref, setReauthHref] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const japaneseSourceRef = useRef<LocaleManuscript>(blankJapanese);
   const englishDraftRef = useRef<{ title: string; content: Record<string, unknown> }>({ title: "", content: blankContent });
@@ -449,7 +464,10 @@ export function HostPublicationWorkspace({
     if (create) return;
     if (!productId) return;
     let active = true;
-    queueMicrotask(() => { if (active) void refresh().catch((reason) => { if (active) setError(hostErrorText(reason, "体験を読み込めませんでした。読み直してください。")); }); });
+    queueMicrotask(() => { if (active) void refresh().then(() => {
+      // 売り方を選ぶ途中の再ログインから戻ってきた：同意はまだ記録されていないので、もう一度押してもらう（#891）。
+      if (active && takeReauthMark(reauthSessionStorage(), productId)) setNotice(REAUTH_AFTER);
+    }).catch((reason) => { if (active) setError(hostErrorText(reason, "体験を読み込めませんでした。読み直してください。")); }); });
     return () => { active = false; };
   }, [create, productId, refresh]);
 
@@ -624,13 +642,13 @@ export function HostPublicationWorkspace({
       || (item === "photos" && product.status === "PUBLISHED" && (mediaDirty || mediaNeedsPublication));
     if (saveDraft && amount === null) { setError("料金は無料なら0円、有料なら50円以上の整数で入力してください。"); return null; }
     const faqProblem = saveDraft ? publicationContentFaqProblem(content) : null;
-    if (faqProblem) { setError(`${faqProblem}入力はこのブラウザーに保持しています。`); return null; }
+    if (faqProblem) { setError(`${faqProblem}入力は、このタブを閉じるまで残しています。`); return null; }
     // The first sale terms PUT needs both the party and cancellation fields. Store each accepted input
     // locally until the whole required payload can be sent, without setting a policy the host has not chosen.
     const stageInitialTerms = initial && termsDirty && !saleTerms && (!terms.minimumParticipants || !terms.minimumChargeableParticipants || !terms.maxPartySize || !terms.cancellationPolicy);
     if (!saveDraft && !mediaDirty && !termsDirty && !classificationDirty && !memberSelectionDirty) return product;
     if (!stageInitialTerms && termsDirty && !saleTerms && !saveDraft && !mediaDirty && !classificationDirty && !memberSelectionDirty) {
-      setError("料金・取消条件はまだ保存できません。人数と、確定した取消期限・返金割合を入力してください。入力はこのブラウザーに保持しています。");
+      setError("料金・取消条件はまだ保存できません。人数と、確定した取消期限・返金割合を入力してください。入力は、このタブを閉じるまで残しています。");
       return null;
     }
     if (adminDraft) {
@@ -762,7 +780,7 @@ export function HostPublicationWorkspace({
       if (classificationFailed) setError("分類を保存できませんでした。ほかの変更は保存しています。時間をおいて、もう一度保存してください。");
       else if (memberSelectionFailed) setError("体験に出すメンバー以外の変更は保存しました。メンバーの選択は保持しています。内容を確かめて、もう一度保存してください。");
       else if (stageInitialTerms) {
-        setNotice("このブラウザーに入力を保存しました。人数と取消条件がそろうと、販売条件を保存できます。");
+        setNotice("入力を、このタブを閉じるまで残しています。人数と取消条件がそろうと、販売条件を保存できます。");
         setNextItemNotice(!terms.minimumParticipants || !terms.minimumChargeableParticipants || !terms.maxPartySize ? "party" : "cancellation");
       }
       else if (termsDirty && !saleTerms) {
@@ -1105,6 +1123,21 @@ export function HostPublicationWorkspace({
     setTranslateConfirm(into);
   }
 
+  /**
+   * 写真を選んだとき（端末・共有のどちらも）：範囲を超える大きい写真は、ブラウザーで長辺 2,400px に縮めてから受け取る。使えない写真は、理由と次にすることを言う（#891）。
+   * 向き・色は変えない（`host-photo-prepare.ts`）。
+   */
+  async function choosePhoto(file: File | null, sharedName: string | null) {
+    const mine = photoChoice.current += 1;
+    setSharedPhotoName(null); setPhotoRights(null); setPhotoPreparing(null);
+    if (!file) { setSelectedPhoto(null); return; }
+    setSelectedPhoto(null); setError(""); setPhotoPreparing("resizing");
+    const prepared = await preparePhoto(file);
+    if (photoChoice.current !== mine) return;
+    if (!prepared.ok) { setPhotoPreparing(null); setError(prepared.message); return; }
+    setSelectedPhoto(prepared.file); setSharedPhotoName(sharedName); setPhotoPreparing(prepared.resized ? "resized" : null);
+  }
+
   async function switchManagedSalesPlan() {
     const state = product?.salesPlan;
     if (!product || !state || busy) return;
@@ -1137,6 +1170,15 @@ export function HostPublicationWorkspace({
     } finally { setBusy(false); }
   }
 
+  /** 再ログインが要るとき：行き先が安全なら、理由を言う画面を出して true。移るのは、その画面のボタンを押したときだけ。 */
+  function askReauth(href: unknown): boolean {
+    const safe = localReauthHref(href);
+    if (safe === null) return false;
+    if (product) markReauth(reauthSessionStorage(), product.id);
+    setReauthHref(safe);
+    return true;
+  }
+
   /** 「独立 10%」の欄の主ボタン。プランが変わる押し方は、販売者・料率・返金の負担・受付を言う確認を先に出す（#867）。 */
   function requestIndependentSales() {
     if (!product) return;
@@ -1166,7 +1208,8 @@ export function HostPublicationWorkspace({
       const body: unknown = await response.json().catch(() => null);
       if (response.status === 401 && typeof body === "object" && body !== null && (body as { error?: { code?: unknown; href?: unknown } }).error?.code === "REAUTH_REQUIRED") {
         const href = (body as { error: { href?: unknown } }).error.href;
-        if (typeof href === "string" && href.startsWith("/")) { window.location.assign(href); return; }
+        // 再ログインを求められただけで、何も受け付けていない：同じ操作の結果の確認（再試行）にはしない。
+        if (askReauth(href)) { setAgentCommandId(null); return; }
       }
       if (!response.ok) { if (response.status !== 408 && response.status < 500) setAgentCommandId(null); throw new Error(apiErrorMessage(body, response.status)); }
       setAgentCommandId(null); setAgentConsentAccepted(false);
@@ -1194,7 +1237,8 @@ export function HostPublicationWorkspace({
       const body: unknown = await response.json().catch(() => null);
       if (response.status === 401 && typeof body === "object" && body !== null && (body as { error?: { code?: unknown; href?: unknown } }).error?.code === "REAUTH_REQUIRED") {
         const href = (body as { error: { href?: unknown } }).error.href;
-        if (typeof href === "string" && href.startsWith("/")) { window.location.assign(href); return; }
+        // 再ログインを求められただけで、何も受け付けていない：同じ操作の結果の確認（再試行）にはしない。
+        if (askReauth(href)) { setNihoSupportCommandId(null); return; }
       }
       if (!response.ok) { if (response.status !== 408 && response.status < 500) setNihoSupportCommandId(null); throw new Error(apiErrorMessage(body, response.status)); }
       setNihoSupportCommandId(null); setNihoSupportConsentAccepted(false);
@@ -1222,7 +1266,8 @@ export function HostPublicationWorkspace({
       const body: unknown = await response.json().catch(() => null);
       if (response.status === 401 && typeof body === "object" && body !== null && (body as { error?: { code?: unknown; href?: unknown } }).error?.code === "REAUTH_REQUIRED") {
         const href = (body as { error: { href?: unknown } }).error.href;
-        if (typeof href === "string" && href.startsWith("/")) { window.location.assign(href); return; }
+        // 再ログインを求められただけで、何も受け付けていない：同じ操作の結果の確認（再試行）にはしない。
+        if (askReauth(href)) { setIndependentCommandId(null); return; }
       }
       if (!response.ok) { if (response.status !== 408 && response.status < 500) setIndependentCommandId(null); throw new Error(apiErrorMessage(body, response.status)); }
       setIndependentCommandId(null); setIndependentConsentAccepted(false);
@@ -1322,7 +1367,7 @@ export function HostPublicationWorkspace({
   </EditorDialog> : null;
 
   if (!productId && !adminDraft) return <>
-    <HostExperienceList products={products} loaded={listLoaded} error={createOpen ? "" : error} pageNotice={pageNotice} owner={owner} providerId={providerId}
+    <HostExperienceList products={products} loaded={listLoaded} error={createOpen ? "" : error} pageNotice={pageNotice} owner={owner} providerId={providerId} hostName={hostName}
       hrefFor={(id) => page(`${experiencesBase}/${encodeURIComponent(id)}`)} onCreate={() => setCreateOpen(true)} onReload={() => { setError(""); setListAttempt((value) => value + 1); }} />
     {createDialog}
   </>;
@@ -1390,7 +1435,7 @@ export function HostPublicationWorkspace({
     const change = (index: number, key: keyof PublicationFaqRow, value: string) => updateFaq(locale, rows.map((row, at) => at === index ? { ...row, [key]: value } : row));
     return <section className="space-y-3 rounded-xl border border-line p-3" aria-labelledby={`publication-faq-${locale}`}>
       <div className="flex flex-wrap items-center justify-between gap-3"><h3 id={`publication-faq-${locale}`} className="text-heading ">よくある質問（{language}・任意）</h3><button type="button" disabled={busy || full} className={consoleButtonClass("secondary", "md", "min-h-11")} onClick={() => updateFaq(locale, [...rows, { question: "", answer: "" }])}>質問を追加</button></div>
-      <p className="text-meta text-muted">{locale === "ja" ? "予約前によく聞かれることを質問と答えの組で書きます。書かなければ公開ページに表示しません。" : "英語ページに表示する質問と答えです。日本語から英語案を作成すると翻訳案が入ります。"}最大{PUBLICATION_FAQ_LIMITS.maxItems}件、質問{PUBLICATION_FAQ_LIMITS.questionMaxLength}文字・答え{PUBLICATION_FAQ_LIMITS.answerMaxLength}文字まで。</p>
+      <p className="text-meta text-muted">{locale === "ja" ? "予約前によく聞かれることを質問と答えの組で書きます。書かなければ公開ページに表示しません。" : `英語ページに表示する質問と答えです。${translationAvailable ? "日本語から英語案を作成すると翻訳案が入ります。" : ""}`}最大{PUBLICATION_FAQ_LIMITS.maxItems}件、質問{PUBLICATION_FAQ_LIMITS.questionMaxLength}文字・答え{PUBLICATION_FAQ_LIMITS.answerMaxLength}文字まで。</p>
       {rows.map((row, index) => <div key={`${locale}-faq-${index}`} className="grid gap-2 rounded-xl bg-sand/40 p-3">
         <Field label={`質問${index + 1}（${language}）`} value={row.question} onChange={(next) => change(index, "question", next)} />
         <p className={["text-meta", (`text-right  ${row.question.length > PUBLICATION_FAQ_LIMITS.questionMaxLength ? " text-danger" : "text-muted"}`)].filter(Boolean).join(" ")}>{row.question.length}/{PUBLICATION_FAQ_LIMITS.questionMaxLength}文字</p>
@@ -1508,9 +1553,9 @@ export function HostPublicationWorkspace({
         }))} />
     );
     const staleNotice = languageStale && L === staleTab ? <HostNotice tone="warn">
-      <span className="block">{NAME[O]}を直しました。{NAME[L]}も確認してください<HostInfoTip label="言語のずれ">もう一方の言語を変えても、こちらは自動では書き換わりません。翻訳し直すか、このままでよければ知らせを消せます。公開は止まりません。</HostInfoTip></span>
+      <span className="block">{NAME[O]}を直しました。{NAME[L]}も確認してください<HostInfoTip label="言語のずれ">{`もう一方の言語を変えても、こちらは自動では書き換わりません。${translationAvailable ? "翻訳し直すか" : "こちらも書き直すか"}、このままでよければ知らせを消せます。公開は止まりません。`}</HostInfoTip></span>
       <span className="mt-1 flex flex-wrap items-center gap-x-5">
-        <button type="button" disabled={busy || translationBusy || !translateReady} className={`${hostActionClass("link")} disabled:opacity-55`} onClick={() => requestTranslation(L)}>{NAME[O]}から翻訳し直す</button>
+        {translationAvailable ? <button type="button" disabled={busy || translationBusy || !translateReady} className={`${hostActionClass("link")} disabled:opacity-55`} onClick={() => requestTranslation(L)}>{NAME[O]}から翻訳し直す</button> : null}
         <button type="button" disabled={busy || syncCurrent === null} className={`${hostActionClass("link")} disabled:opacity-55`} onClick={() => { if (syncCurrent !== null) void saveAll(undefined, { syncLanguage: { source: sync.source, fingerprint: syncCurrent } }); }}>このままでよい</button>
       </span>
     </HostNotice> : null;
@@ -1663,6 +1708,15 @@ export function HostPublicationWorkspace({
             {windowProblem ? <FieldProblem id="host-editor-cancel-window-problem">{windowProblem}</FieldProblem> : null}
           </div>
           <EditorUnitField label="期限内の返金割合" suffix="%" inputMode="decimal" placeholder="100" value={terms.cancellationRefundPercent} problem={numberFieldProblem("percent", terms.cancellationRefundPercent)} onChange={(next) => setTermsField("cancellationRefundPercent", next)} />
+          {(() => {
+            // 旅行者にどう見えるか（公開ページ・予約フォームと同じ言葉。#891）。
+            const ja = travelerCancellationText(terms, "ja");
+            const en = travelerCancellationText(terms, "en");
+            return <div className="mt-4 space-y-1 rounded-2xl bg-sand p-4 text-body" data-cancellation-example>
+              <p className="text-meta text-muted">旅行者には、こう見えます</p>
+              {ja && en ? <><p>日本語のページ：{ja}</p><p lang="en">英語のページ：{en}</p></> : <p className="text-muted">期限と返金割合を入れると、旅行者に見える文がここに出ます。</p>}
+            </div>;
+          })()}
         </div> : null}
         {owner ? <HostGuestChangeSetting endpoint={api(`${apiBase}/${encodeURIComponent(product.id)}/guest-change-settings`)} /> : null}
     </>;
@@ -1689,10 +1743,21 @@ export function HostPublicationWorkspace({
 
     const saleEditor = <>
       <HostAgentSalesSection product={product} busy={busy} dirty={dirty} accepted={agentConsentAccepted} onAccept={setAgentConsentAccepted} retrying={agentCommandId !== null} onChoose={() => void chooseAgentSales()} sellerHref={api("/host/seller")} />
-      <HostIndependentSalesSection product={product} busy={busy} dirty={dirty} accepted={independentConsentAccepted} onAccept={setIndependentConsentAccepted} retrying={independentCommandId !== null} onChoose={requestIndependentSales} onStopBooking={() => void changeState("stop-booking")} />
-      <HostNihoSupportSalesSection product={product} busy={busy} dirty={dirty} accepted={nihoSupportConsentAccepted} onAccept={setNihoSupportConsentAccepted}
-        acceptanceMode={nihoSupportAcceptanceMode} onAcceptanceMode={setNihoSupportAcceptanceMode}
-        retrying={nihoSupportCommandId !== null} onChoose={requestNihoSupportSales} onStopBooking={() => void changeState("stop-booking")} />
+      {salesPlanChooserShown(product)
+        // まだ売り方を選んでいない体験：2枚を並べて、違いを比べて選ぶ（#891）。
+        ? <HostSalesPlanChooser product={product} busy={busy} dirty={dirty}
+          nihoAccepted={nihoSupportConsentAccepted} onNihoAccept={setNihoSupportConsentAccepted}
+          independentAccepted={independentConsentAccepted} onIndependentAccept={setIndependentConsentAccepted}
+          acceptanceMode={nihoSupportAcceptanceMode} onAcceptanceMode={setNihoSupportAcceptanceMode}
+          nihoRetrying={nihoSupportCommandId !== null} independentRetrying={independentCommandId !== null}
+          onChoose={(plan) => { if (plan === "niho-support") requestNihoSupportSales(); else requestIndependentSales(); }}
+          onStopBooking={() => void changeState("stop-booking")} setupHref={hostPayoutSettingsPath(providerId)} />
+        : <>
+          <HostIndependentSalesSection product={product} busy={busy} dirty={dirty} accepted={independentConsentAccepted} onAccept={setIndependentConsentAccepted} retrying={independentCommandId !== null} onChoose={requestIndependentSales} onStopBooking={() => void changeState("stop-booking")} />
+          <HostNihoSupportSalesSection product={product} busy={busy} dirty={dirty} accepted={nihoSupportConsentAccepted} onAccept={setNihoSupportConsentAccepted}
+            acceptanceMode={nihoSupportAcceptanceMode} onAcceptanceMode={setNihoSupportAcceptanceMode}
+            retrying={nihoSupportCommandId !== null} onChoose={requestNihoSupportSales} onStopBooking={() => void changeState("stop-booking")} />
+        </>}
     </>;
 
     const switchRow = (id: string, label: string, hint: string | null, checked: boolean, disabled: boolean, onChange: (on: boolean) => void) => (
@@ -1815,14 +1880,18 @@ export function HostPublicationWorkspace({
       {codes.map((code) => {
         const item = blockerItem(code);
         const target = blockerDestination(code);
-        const text = item && (code === "MANUSCRIPT_REQUIRED" || code === "PHOTOS_REQUIRED" || code === "PRICE_REQUIRED" || code === "CANCELLATION_TERMS_REQUIRED")
+        // 販売プランの項目がある環境では、売り方を選ぶ。無い環境（前の契約だけ）では、SELLER_REQUIRED は今までどおり受取口座の登録（#891）。
+        const planChoice = (code === "SELLER_REQUIRED" || code === "SALES_PLAN_REQUIRED") && cards.some((entry) => entry.entry === "sales");
+        const text = planChoice ? "売り方を選ぶ"
+          : code === "SELLER_REQUIRED" ? "予約を受けるには、受取口座の登録が必要です。"
+          : item && (code === "MANUSCRIPT_REQUIRED" || code === "PHOTOS_REQUIRED" || code === "PRICE_REQUIRED" || code === "CANCELLATION_TERMS_REQUIRED")
           ? EDITOR_ITEMS[item].label
           : BLOCKER_COPY[code] ?? (code.startsWith("READINESS_") ? BLOCKER_COPY.READINESS_MISSING : "公開条件を確認してください。");
         const cls = "text-label flex min-h-11 w-full items-center justify-between gap-2 rounded-md text-left text-moss hover:underline";
         if (item && cards.some((entry) => entry.entry === item)) return <li key={code}><button type="button" className={cls} onClick={() => { setBlockerDialog(false); openItem(item); }}>{text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></button></li>;
         if (target?.kind === "calendar") return <li key={code}><Link href={calendarHref} className={cls}>開催枠を設定<HostIcon name="chevronRight" className="size-4 shrink-0" /></Link></li>;
         if (target?.kind === "href") return <li key={code}><Link href={page(target.href)} className={cls}>{text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></Link></li>;
-        if (paymentConsentHref && (target?.kind === "payment-consent" || ["CONNECT_NOT_READY", "SELLER_REQUIRED", "SELLER_MISMATCH"].includes(code) || code.startsWith("READINESS_"))) {
+        if (paymentConsentHref && (target?.kind === "payment-consent" || ["CONNECT_NOT_READY", "SELLER_MISMATCH"].includes(code) || (code === "SELLER_REQUIRED" && !planChoice) || code.startsWith("READINESS_"))) {
           return <li key={code}><a href={paymentConsentHref} referrerPolicy="no-referrer" className={cls}>{target?.kind === "payment-consent" ? paymentConsentLabel : text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></a></li>;
         }
         return <li key={code} className="py-1">{text}</li>;
@@ -1879,7 +1948,7 @@ export function HostPublicationWorkspace({
       faq: otherFaq.map((row) => `Q. ${row.question}\nA. ${row.answer}`).join("\n\n"),
     };
     const reference = shownItem && isManuscriptItem(shownItem)
-      ? <HostEditorReference language={NAME[O]} translate={{ onClick: () => requestTranslation(L, shownItem), disabled: busy || translationBusy || !translateReady, busy: translationBusy }}>
+      ? <HostEditorReference language={NAME[O]} translate={translationAvailable ? { onClick: () => requestTranslation(L, shownItem), disabled: busy || translationBusy || !translateReady, busy: translationBusy } : undefined}>
         {referenceText[shownItem]?.trim() ? referenceText[shownItem] : <span className="text-muted">（未入力）</span>}
       </HostEditorReference> : null;
     const VARIANT: Partial<Record<EditorItem, ItemEditorVariant>> = { title: "focus", lead: "focus", language: "focus", price: "price", photos: "wide" };
@@ -1951,8 +2020,9 @@ export function HostPublicationWorkspace({
           {listing.en ? <EditorField label="写真の説明（英語）" value={photoAlt} onChange={setPhotoAlt} /> : null}
           {listing.ja ? <EditorField label="写真の説明（日本語）" value={photoAltJa} onChange={setPhotoAltJa} /> : null}
           <EditorField label="クレジット" small="任意" value={photoCredit} onChange={setPhotoCredit} />
-          <div className="pt-3"><HostSharedPhotoOffer disabled={busy || !!conflictProduct} onUse={(photo) => { setSelectedPhoto(photo); setSharedPhotoName(photo.name); setPhotoRights(null); }} /></div>
-          <label className="block pt-3 text-label  text-ink">端末から選ぶ<input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(event) => { setSelectedPhoto(event.target.files?.[0] ?? null); setSharedPhotoName(null); setPhotoRights(null); }} className="text-body mt-1 block max-w-full " /></label>
+          <div className="pt-3"><HostSharedPhotoOffer disabled={busy || !!conflictProduct} onUse={(photo) => void choosePhoto(photo, photo.name)} /></div>
+          <label className="block pt-3 text-label  text-ink">端末から選ぶ<input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(event) => void choosePhoto(event.target.files?.[0] ?? null, null)} className="text-body mt-1 block max-w-full " /></label>
+          {photoPreparing === "resizing" || (photoPreparing === "resized" && selectedPhoto) ? <p role="status" className="text-body text-muted">{photoPreparing === "resizing" ? PHOTO_COPY.resizing : "大きい写真を、追加できる大きさに小さくしました。向きと色はそのままです。"}</p> : null}
           {sharedPhotoName && selectedPhoto ? <p className="text-body text-muted">共有された写真を選択中: <span className="[overflow-wrap:anywhere]">{sharedPhotoName}</span></p> : null}
           <label className="flex items-start gap-2 pt-3 text-label"><input type="checkbox" className="mt-1 accent-moss" checked={rightsConfirmed} disabled={busy || !selectedPhoto} onChange={(event) => setPhotoRights(event.target.checked && selectedPhoto ? { file: selectedPhoto, productId: product.id, placement: "GALLERY" } : null)} /><span>この写真をこの体験に公開する権利があり、権利者と写っている方から明示的な許諾を得ています。</span></label>
         </div>
@@ -1963,7 +2033,19 @@ export function HostPublicationWorkspace({
         </div>
       </EditorDialog>
 
-      {stateConfirm && stateConfirm !== "publish" ? <HostConfirmDialog title={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).title} description={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).description} focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>{publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).confirm}</button>} onConfirm={() => { const action = stateConfirm; void runStateChange(action); }} onClose={() => setStateConfirm(null)} /> : null}
+      {stateConfirm && stateConfirm !== "publish" ? <HostConfirmDialog title={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).title} description={publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).description} focusRef={stateConfirmStay} stayRef={stateConfirmStay} confirm={<button type="submit" className={consoleButtonClass("primary")}>{publicationConfirmCopy(stateConfirm, product.status, bookingIsOpen).confirm}</button>} onConfirm={() => { const action = stateConfirm; void runStateChange(action); }} onClose={() => setStateConfirm(null)}>
+        {/* 同意を求める操作（受付を始める・受付中の変更の公開）は、何に同意するかを、押す前に見せる（#891）。 */}
+        {stateConfirm === "open-booking" || (stateConfirm === "publish-page" && bookingIsOpen) ? (() => {
+          const summary = consentSummary({ plan: product.salesPlan ? { plan: product.salesPlan.current.plan, feeBasisPoints: product.salesPlan.current.feeBasisPoints } : null, terms: scheduledTerms });
+          return <div className="mt-3 space-y-2" data-consent-summary>
+            {summary.lines.length ? <ul className="list-disc space-y-1 pl-5 text-body">{summary.lines.map((line) => <li key={line}>{line}</li>)}</ul> : null}
+            <p className="text-body"><a className="underline" href={summary.termsHref} target="_blank" rel="noreferrer">販売条件を読む</a></p>
+          </div>;
+        })() : null}
+      </HostConfirmDialog> : null}
+      {reauthHref ? <HostConfirmDialog title="もう一度ログインします" description={REAUTH_BEFORE} focusRef={stateConfirmStay} stayRef={stateConfirmStay}
+        confirm={<button type="submit" className={consoleButtonClass("primary")}>ログインへ進む</button>}
+        onConfirm={() => window.location.assign(reauthHref)} onClose={() => setReauthHref(null)} /> : null}
       {salesConfirm && product ? (() => {
         const offerSeller = (salesConfirm.plan === "independent" ? product.independentSales?.sellerName : product.nihoSupportSales?.sellerName) ?? "";
         const copy = salesPlanConfirmCopy(salesConfirm.plan, salesConfirm.change, offerSeller);
@@ -2077,8 +2159,8 @@ export function HostPublicationWorkspace({
         <label className="block text-label  text-ink">写真の説明（英語）<input value={photoAlt} onChange={(event) => setPhotoAlt(event.target.value)} className="text-body mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 " /></label>
         <label className="block text-label  text-ink">写真の説明（日本語）<input value={photoAltJa} onChange={(event) => setPhotoAltJa(event.target.value)} className="text-body mt-1 w-full rounded-xl border border-line bg-white px-3 py-2 " /></label>
         <Field label="写真クレジット（任意）" value={photoCredit} onChange={setPhotoCredit} />
-        {!adminDraft ? <HostSharedPhotoOffer disabled={busy || !!conflictProduct} onUse={(photo) => { setSelectedPhoto(photo); setSharedPhotoName(photo.name); setPhotoRights(null); }} /> : null}
-        <label className="block text-label"><input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(event) => { setSelectedPhoto(event.target.files?.[0] ?? null); setSharedPhotoName(null); setPhotoRights(null); }} className="block" /></label>
+        {!adminDraft ? <HostSharedPhotoOffer disabled={busy || !!conflictProduct} onUse={(photo) => void choosePhoto(photo, photo.name)} /> : null}
+        <label className="block text-label"><input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(event) => void choosePhoto(event.target.files?.[0] ?? null, null)} className="block" /></label>
         {sharedPhotoName && selectedPhoto ? <p className="text-body text-muted">共有された写真を選択中: <span className="[overflow-wrap:anywhere]">{sharedPhotoName}</span>。写真の説明と権利の確認はこの下の入力で行います。</p> : null}
         <label className="flex items-start gap-2 text-label"><input type="checkbox" checked={rightsConfirmed} disabled={busy || !selectedPhoto} onChange={(event) => setPhotoRights(event.target.checked && selectedPhoto ? { file: selectedPhoto, productId: product.id, placement: "GALLERY" } : null)} /><span>この写真をこの体験に公開する権利があり、権利者と写っている方から明示的な許諾を得ています。</span></label>
         <button type="button" disabled={busy || !!conflictProduct || !selectedPhoto || !rightsConfirmed || !photoAlt.trim() || !photoAltJa.trim()} className={consoleButtonClass("secondary")} onClick={() => void uploadPhoto()}>写真を追加・差し替え</button>

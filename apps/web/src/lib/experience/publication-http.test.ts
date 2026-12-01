@@ -460,6 +460,11 @@ describe("Experience owner product API", () => {
     const withEnglish = await saveBookingGuide(request(`/host/api/products/${product.id}/booking-guide`, "PUT", { expectedVersion: null, guide: { ...guide, en: english } }), context);
     expect(withEnglish.status).toBe(200);
     expect(mocks.meetingGuides.saveForProduct).toHaveBeenCalledWith(actor, product.id, null, { ...guide, en: english });
+    // `en: null` is a screen that knows the English set saying it has none (the store removes the stored one); an absent `en` is passed as it is (the store keeps it).
+    mocks.meetingGuides.saveForProduct.mockClear();
+    const clearsEnglish = await saveBookingGuide(request(`/host/api/products/${product.id}/booking-guide`, "PUT", { expectedVersion: null, guide: { ...guide, en: null } }), context);
+    expect(clearsEnglish.status).toBe(200);
+    expect(mocks.meetingGuides.saveForProduct).toHaveBeenCalledWith(actor, product.id, null, { ...guide, en: null });
     mocks.meetingGuides.saveForProduct.mockClear();
     const noName = await saveBookingGuide(request(`/host/api/products/${product.id}/booking-guide`, "PUT", { expectedVersion: null, guide: { ...guide, en: { ...english, collectionOverview: "" } } }), context);
     expect(noName.status).toBe(400);
@@ -829,6 +834,17 @@ describe("Experience owner product API", () => {
         mocks.ownStripe.mockResolvedValue("Sample Host");
         mocks.config.hostStandardOnboardingEnabled = false;
         expect(await read()).toBeNull();
+      });
+
+      it("says whether choosing 独立販売 is possible at all, also for a host with no Stripe account of its own yet (#891)", async () => {
+        const available = async () => (await (await readProduct(request(`/host/api/products/${product.id}`), context)).json()).product.independentSalesAvailable;
+        Object.assign(mocks.config, { hostStandardOnboardingEnabled: true, hostAccountsEnabled: true });
+        mocks.ownStripe.mockResolvedValue(null);
+        expect(await available()).toBe(true);
+        mocks.config.hostStandardOnboardingEnabled = false;
+        expect(await available()).toBe(false);
+        Object.assign(mocks.config, { hostStandardOnboardingEnabled: true, hostAccountsEnabled: false });
+        expect(await available()).toBe(false);
       });
 
       it("shows the choice (and the plan's kind) to a host with no seller profile, and nothing to one that has it or with the flag off", async () => {

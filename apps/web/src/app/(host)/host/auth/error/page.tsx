@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { HostLoginLink } from "@/components/host/HostAppWindow";
 import { HostContactLink } from "@/components/host/HostContactLink";
+import { HostEntranceHeader } from "@/components/host/HostEntrance";
 import { hostButtonClass, HOST_HEADING } from "@/components/host/host-ui";
-import { HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, LOGIN_ERROR_REASONS, hostInvitationLoginPath, hostPreparationLoginPath, invitationIdOrNull, preparationCaseIdOrNull, withQuery, type LoginErrorReason } from "@/lib/host/routes";
+import { HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, LOGIN_ERROR_REASONS, hostInvitationLoginPath, hostPreparationLoginPath, invitationIdOrNull, preparationCaseIdOrNull, withQuery, type LoginErrorReason } from "@/lib/host/routes";
+import { hostIntroPath } from "@/lib/host/intro-path";
 import { config } from "@/lib/config";
 import { readHostSession, requireHostConsole } from "@/lib/host/server";
 
@@ -60,12 +62,16 @@ const TEAM_INVITE_NEXT: Partial<Record<LoginErrorReason, string>> = {
   "team-invite-invalid": "メールのリンクを、途中で切れないようにそのまま開き直してみてください。それでも開けないときは、招待した人にもう一度招待してもらってください。",
 };
 
-/** NIHO's public support address (the help page uses it too). No account or NIHO user ID is put in the link. */
-const SUPPORT_HREF = "mailto:info@niho.life?subject=NIHO%20Travel%20%E3%83%9B%E3%82%B9%E3%83%88";
+/**
+ * The sign-in for registration that went wrong on the way (#890): the person has not registered anything (nothing is made until the form is sent)
+ * and their NIHO account exists, so the one thing to do is go on again. Not for a stopped account.
+ */
+const REGISTRATION_RETRY_REASONS: readonly LoginErrorReason[] = ["expired", "state", "denied", "rejected", "unavailable", "unverified"];
+const REGISTRATION_ACCOUNT_NOTE = "NIHO アカウントはもうできています。もう一度進んでください。登録を押すまで、ホストは作られません。";
 
 export default async function HostLoginErrorPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   requireHostConsole();
-  const { reason, preparationCaseId: rawPreparationCaseId, invitationId: rawInvitationId } = await searchParams;
+  const { reason, preparationCaseId: rawPreparationCaseId, invitationId: rawInvitationId, intent } = await searchParams;
   const known = LOGIN_ERROR_REASONS.find((candidate) => candidate === reason) ?? "unavailable";
   let hasCurrentAccount = false;
   if (config.hostAccountsEnabled && config.hostNihoLoginEnabled) {
@@ -82,8 +88,28 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
   const switchAccount = config.nihoLoginPromptEnabled ? "1" : null;
   // An emailed link that did not open (the migration fallback) is asked for again on the email form, not at NIHO.
   const retryHref = known === "link" && config.hostNihoLoginEnabled ? withQuery(HOST_EMAIL_SIGN_IN_PATH, { method: "email" }) : loginHref;
+  // 「ホストとして登録」 (#890). With a session in this browser, the sign-in always goes to NIHO (`switch=1`): without it the login route takes the
+  // person straight to the registration as the account already signed in, and the host would be made for that account, not the one just chosen.
+  const registerHref = hasCurrentAccount ? withQuery(HOST_REGISTER_LOGIN_PATH, { switch: "1" }) : HOST_REGISTER_LOGIN_PATH;
+  // The sign-in was for 「ホストとして登録」 (#890): the way on is 「登録を続ける」, the same sign-in with the same intent.
+  const registering = config.hostSelfRegistrationEnabled && config.hostNihoLoginEnabled && intent === "register" && REGISTRATION_RETRY_REASONS.includes(known);
+  if (registering) {
+    return (
+      <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
+        <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>登録を続けられませんでした</h1>
+        <p role="alert" className="mt-3 text-muted">{MESSAGES[known]}</p>
+        <p className="mt-3 text-muted">{REGISTRATION_ACCOUNT_NOTE}</p>
+        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2">
+          <HostLoginLink href={registerHref} className={hostButtonClass("primary")}>登録を続ける</HostLoginLink>
+          <HostContactLink />
+        </div>
+      </main>
+    );
+  }
   if (known.startsWith("team-invite-")) {
-    const retry = TEAM_INVITE_RETRY[known];
+    const listed = TEAM_INVITE_RETRY[known];
+    // 「別の NIHO アカウントでやり直す」 asks NIHO for its account choice too (#890), as the other invitation's does.
+    const retry = listed && known === "team-invite-mismatch" ? { ...listed, href: withQuery(listed.href, { switch: switchAccount }) } : listed;
     return (
       <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
         <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>招待を使えませんでした</h1>
@@ -106,7 +132,7 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
         <p role="alert" className="mt-3 text-muted">{MESSAGES[known]}</p>
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
           {retry ? <HostLoginLink href={retry.href} className={hostButtonClass("primary")}>{retry.label}</HostLoginLink> : null}
-          <a href={SUPPORT_HREF} className="text-action-sm  text-muted underline underline-offset-4 hover:text-ink">運営に問い合わせる</a>
+          <HostContactLink />
         </div>
       </main>
     );
@@ -114,23 +140,25 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
   if (known === "unregistered" && config.hostNihoLoginEnabled) {
     // The sign-in worked at NIHO, but no host account is bound to that NIHO account (Epic #591). Nothing of Experience's
     // data was touched. The usual cause is a different method than the one the host was registered with (NIHO does not
-    // join LINE, Google and Apple accounts by address), so it says that first, then how to try again and whom to ask.
+    // join LINE, Google and Apple accounts by address), so it says that first, then how to try again and whom to ask. It says
+    // nothing of any other account (ADR 0004 §5). 基準モック idea/mock/guest-airy-v1 の 12: the wordmark, the sentence, two buttons, the contact.
     return (
-      <main id="main" className="mx-auto w-full max-w-xl px-4 py-16">
-        <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>このアカウントは、ホストに登録されていません</h1>
-        <div role="note" className="mt-4 rounded-xl bg-warn-pale p-4 text-ink">
-          <p className="text-body ">別の方法でログインしていませんか？</p>
-          <p className="mt-1 text-muted">ホストの登録に使った NIHO アカウントで、もう一度お試しください。NIHO の画面で「別のアカウントで続ける」を選ぶと、ログインの方法を選び直せます。</p>
-        </div>
-        {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. */}
-        <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-4">
-          {/* 「ホストとして登録」 (#708): with the flag, the NIHO account that came back is taken on to register. */}
-          {config.hostSelfRegistrationEnabled ? <HostLoginLink href={HOST_REGISTER_LOGIN_PATH} className={hostButtonClass("primary")}>ホストとして登録</HostLoginLink> : null}
-          <HostLoginLink href={withQuery(loginHref, { switch: switchAccount })} className={hostButtonClass(config.hostSelfRegistrationEnabled ? "secondary" : "primary")}>別の方法でやり直す</HostLoginLink>
-          {hasCurrentAccount ? <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>現在のアカウントで続ける</a> : null}
-          <a href={SUPPORT_HREF} className="text-action-sm  text-muted underline underline-offset-4 hover:text-ink">運営に問い合わせる</a>
-        </div>
-      </main>
+      <>
+        <HostEntranceHeader />
+        <main id="main" className="mx-auto w-full max-w-[480px] px-6 pt-10 pb-16">
+          <h1 className="text-title">このアカウントは、<br />ホストに登録されていません</h1>
+          <div role="note" className="mt-4 rounded-xl bg-warn-pale p-4 text-ink">
+            <p className="text-body">いつもと別の方法（LINE・Google など）で入っていませんか？</p>
+            <p className="mt-1 text-muted">ホストの登録に使った方法で、もう一度お試しください。「別の方法でやり直す」を押すと、NIHO の画面でログインの方法を選び直せます。</p>
+          </div>
+          {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. One main button: the way back into the host the person already has (#890). */}
+          <HostLoginLink href={withQuery(loginHref, { switch: switchAccount })} className={hostButtonClass("primary", "min-h-[54px] w-full")}>別の方法でやり直す</HostLoginLink>
+          {/* 「ホストとして登録する」 is the person's own choice (#708, #890), after the question above: with the flag, it signs in again with the intent to register. */}
+          {config.hostSelfRegistrationEnabled ? <HostLoginLink href={registerHref} className={hostButtonClass("secondary", "mt-3 min-h-[54px] w-full")}>はじめてなので、登録する</HostLoginLink> : null}
+          {hasCurrentAccount ? <a href={HOST_HOME_PATH} className={hostButtonClass("secondary", "mt-3 min-h-[54px] w-full")}>現在のアカウントで続ける</a> : null}
+          <p className="mt-6 text-center"><HostContactLink /></p>
+        </main>
+      </>
     );
   }
   return (
@@ -138,10 +166,12 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
       <h1 className={["text-title", (`${HOST_HEADING} `)].filter(Boolean).join(" ")}>ログインできませんでした</h1>
       <p role="alert" className="mt-3 text-muted">{message}</p>
       {/* Plain links: login is a route handler, and /host belongs to the traveler site's root. */}
-      <div className="mt-8 flex flex-wrap gap-3">
+      <div className="mt-8 flex flex-wrap items-center gap-3">
         <HostLoginLink href={retryHref} className={hostButtonClass("primary")}>{known === "link" ? "新しいリンクを送る" : "もう一度ログイン"}</HostLoginLink>
         {hasCurrentAccount ? <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>現在のアカウントで続ける</a> : null}
-        <a href={HOST_INTRO_PATH} className={hostButtonClass("secondary")}>体験の提供について</a>
+        <a href={hostIntroPath()} className={hostButtonClass("secondary")}>体験の提供について</a>
+        {/* The page that says something went wrong always has someone to ask (#890). */}
+        <HostContactLink />
       </div>
     </main>
   );

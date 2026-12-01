@@ -31,10 +31,10 @@ export function projectSitePublicSaleTerms(terms: PublicBookingTerms | null): Si
   // A versioned condition cannot be agreed to until its text is part of this read model.
   if (!terms || terms.conditionsVersion !== null) return null;
   // #712: the already published Dinner stays on its existing Direct sale and consent when the new plans open.
-  const consentVersion = legacyDirectConsentVersion(terms, config.legacyDirectProductHash);
-  if (config.nihoSupportSalesEnabled && !consentVersion && terms.salesPlan !== "INDEPENDENT_10" && terms.salesPlan !== "NIHO_SUPPORT_15") return null;
+  const legacyConsentVersion = legacyDirectConsentVersion(terms, config.legacyDirectProductHash);
+  if (config.nihoSupportSalesEnabled && !legacyConsentVersion && terms.salesPlan !== "INDEPENDENT_10" && terms.salesPlan !== "NIHO_SUPPORT_15") return null;
   return {
-    ...(consentVersion ? { consentVersion } : {}),
+    consentVersion: legacyConsentVersion ?? config.guestBookingConsentVersion,
     title: terms.title,
     currency: terms.currency,
     sellerDisplayName: terms.sellerDisplayName,

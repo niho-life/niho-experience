@@ -9,7 +9,7 @@ import { withTransaction } from "./transaction.ts";
 import type { BookingAcceptanceMode, ExperienceChargeMode, ExperienceSalesPlan, HostActor, ManagedPaymentDuePolicy, PublicationAdminDraftActor } from "./types.ts";
 import { assertCanonicalInstant, assertStoreIdentifier } from "./validation.ts";
 import { tokyoDate } from "./guest-bookings.ts";
-import { hasOwnStripeSeller, salesKindOf } from "./sales-kind.ts";
+import { hasOwnStripeSeller, ownStripeSellerSql, salesKindOf } from "./sales-kind.ts";
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ACCOUNT = /^acct_[A-Za-z0-9]{8,}$/;
@@ -242,9 +242,47 @@ function validateAgreement(version: string, confirmedAtUtc: string): void {
   if (Date.parse(confirmedAtUtc) > Date.now() + 1000) throw new StoreValidationError("The agreement confirmation cannot be in the future.");
 }
 
+/**
+ * What the host's settings screens need to know about how this provider sells (#891 9・10), read from the server's own facts.
+ * `plans`: which sales plans the provider's experiences are on now. `legacySupportContract`: the provider is on the earlier contract,
+ * where the OWNER agrees to NIHOサポート in 設定 (`SUPPORT_CONSENT_REQUIRED`) and the fee is set per provider: it already has fee settings,
+ * or it has an experience with no sales plan whose seller is a registered Direct seller (not its own Stripe account). A host on the two
+ * current plans has neither, so its settings do not offer an agreement it can never be asked for.
+ */
+export interface ProviderSalesContext {
+  readonly plans: { readonly independent: boolean; readonly nihoSupport: boolean; readonly agent: boolean };
+  readonly legacySupportContract: boolean;
+}
+
 export class ManagedExperienceSalesRepository {
   readonly #pool: Pool;
   constructor(pool: Pool) { this.#pool = pool; }
+
+  /** See `ProviderSalesContext`. Read-only; one query. */
+  async salesContext(providerId: string): Promise<ProviderSalesContext> {
+    assertStoreIdentifier(providerId, "providerId");
+    const planOn = (plan: string) => `EXISTS (SELECT 1 FROM experience_product_sales_plan_states state
+        JOIN experience_product_sales_plan_versions version
+          ON version.provider_id=state.provider_id AND version.product_id=state.product_id AND version.revision=state.current_revision
+       WHERE state.provider_id=$1 AND version.plan='${plan}')`;
+    const result = await this.#pool.query<{ independent: boolean; niho_support: boolean; agent: boolean; legacy: boolean }>(
+      `SELECT ${planOn("INDEPENDENT_10")} AS independent,
+              ${planOn("NIHO_SUPPORT_15")} AS niho_support,
+              ${planOn("SUPPORTED_15")} AS agent,
+              (EXISTS (SELECT 1 FROM provider_sale_settings WHERE provider_id=$1)
+               OR (EXISTS (SELECT 1 FROM experience_host_seller_profiles seller WHERE seller.provider_id=$1)
+                   AND NOT ${ownStripeSellerSql("$1")}
+                   AND EXISTS (SELECT 1 FROM experience_products product WHERE product.provider_id=$1
+                                AND NOT EXISTS (SELECT 1 FROM experience_product_sales_plan_states state
+                                                 WHERE state.provider_id=product.provider_id AND state.product_id=product.id)))) AS legacy`,
+      [providerId],
+    );
+    const row = result.rows[0];
+    return {
+      plans: { independent: row?.independent === true, nihoSupport: row?.niho_support === true, agent: row?.agent === true },
+      legacySupportContract: row?.legacy === true,
+    };
+  }
 
   /** Whether the provider's seller is its own Stripe account (3c): such a host switches plans only through the 独立 10% route. */
   async hasOwnStripeSeller(providerId: string): Promise<boolean> {
