@@ -9,6 +9,15 @@ import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
 
 export const HOST_TERMS_VERSION = "host-registration-2026-11-30-v2";
 
+/**
+ * 規約の「改定日」の言い方（#890 10）：版の文字列（`host-registration-…`）は画面に出さず、日付で言う。版は同意の記録とAPIの照合にだけ使う。
+ * 版が日付を含まなければ（読めなければ）null。
+ */
+export function hostTermsRevisedLabel(version: string = HOST_TERMS_VERSION): string | null {
+  const found = /(\d{4})-(\d{2})-(\d{2})/.exec(version);
+  return found ? `${found[1]}年${Number(found[2])}月${Number(found[3])}日` : null;
+}
+
 export interface HostTermsSection {
   readonly id: string;
   readonly title: string;
