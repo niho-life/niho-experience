@@ -26,14 +26,15 @@ describe("sitePublicationCard actual provider face", () => {
   it("preserves existing cards for a publication without a public profile", () => {
     const base = item("PERSON");
     const publication = { ...base.publication, providerPublicName: null, providerKind: null };
-    // The legal seller name is never the host's name (#691); the media follows the seller's kind as before.
+    // The legal seller name is never the host's name (#691); the one image follows the seller's kind (#835: business, logo first).
     expect(sitePublicationCard({ ...base, publication }).face).toMatchObject({ name: "", image: { url: businessLogo.src } });
     expect(sitePublicationCard({ ...base, publication }).withLabel).toBe("");
     const registered = { ...publication, providerRegisteredName: "Synthetic Registered Host" };
     expect(sitePublicationCard({ ...base, publication: registered })).toMatchObject({
       withLabel: "with Synthetic Registered Host", face: { name: "Synthetic Registered Host", initial: "S" },
     });
-    expect(sitePublicationCard({ ...base, publication, sellerDisclosure: null }).face.image).toMatchObject({ url: providerPhoto.src });
+    // An unknown kind shows the logo, else the photo.
+    expect(sitePublicationCard({ ...base, publication, sellerDisclosure: null }).face.image).toMatchObject({ url: businessLogo.src });
   });
 
   it("uses the provider public name and photo while leaving the legal seller separate", () => {
@@ -41,17 +42,20 @@ describe("sitePublicationCard actual provider face", () => {
       withLabel: "with Synthetic Actual Host",
       face: { name: "Synthetic Actual Host", image: { url: providerPhoto.src } },
     });
-    expect(sitePublicationCard(item("PERSON", { providerPhoto: null })).face.image).toBeNull();
+    // A person without a photo shows the logo (#835).
+    expect(sitePublicationCard(item("PERSON", { providerPhoto: null })).face.image).toMatchObject({ url: businessLogo.src });
+    expect(sitePublicationCard(item("PERSON", { providerPhoto: null, businessLogo: null })).face.image).toBeNull();
   });
 
-  it("prefers the actual provider photo and uses the business logo only as its fallback", () => {
-    expect(sitePublicationCard(item("BUSINESS")).face.image).toMatchObject({ url: providerPhoto.src });
-    expect(sitePublicationCard(item("BUSINESS", { providerPhoto: null })).face.image).toMatchObject({ url: businessLogo.src });
+  it("shows a business's logo and falls back to the photo only when there is no logo (#835)", () => {
+    expect(sitePublicationCard(item("BUSINESS")).face.image).toMatchObject({ url: businessLogo.src });
+    expect(sitePublicationCard(item("BUSINESS", { businessLogo: null })).face.image).toMatchObject({ url: providerPhoto.src });
   });
 
-  it("does not replace an actual person with the legal seller or business logo", () => {
-    expect(sitePublicationCard(item(null)).face.image).toMatchObject({ url: providerPhoto.src });
-    expect(sitePublicationCard(item(null, { providerPhoto: null })).face.image).toBeNull();
+  it("uses the logo, else the photo, when the host's kind is not known (#835)", () => {
+    expect(sitePublicationCard(item(null)).face.image).toMatchObject({ url: businessLogo.src });
+    expect(sitePublicationCard(item(null, { businessLogo: null })).face.image).toMatchObject({ url: providerPhoto.src });
+    expect(sitePublicationCard(item(null, { providerPhoto: null })).face.image).toMatchObject({ url: businessLogo.src });
     expect(sitePublicationCard(item(null, { providerPhoto: null, businessLogo: null })).face).toMatchObject({ initial: "S", image: null });
   });
 });

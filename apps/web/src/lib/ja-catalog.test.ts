@@ -37,6 +37,13 @@ describe("jaCardOf", () => {
     expect(JSON.stringify(value)).not.toContain("NIHO 販売");
   });
 
+  it("shows the host's one image (#835): a business's logo, else its photo", () => {
+    const base = item({ providerKind: "BUSINESS" });
+    const withLogo = { ...base, publication: { ...base.publication, businessLogo: { src: "/media/logo.jpg", alt: "", altJa: "", publicCredit: null } } } as SitePublicExperience;
+    expect(jaCardOf(withLogo, undefined)?.face).toEqual({ url: "/media/logo.jpg", alt: "" });
+    expect(jaCardOf(base, undefined)?.face).toEqual({ url: "/media/p.jpg", alt: "" });
+  });
+
   it("says 「が案内」 for a business, and nothing when no public name is confirmed (the seller is not the person)", () => {
     expect(jaCardOf(item({ providerKind: "BUSINESS", providerPublicName: "鎌倉の会社" }), undefined)?.withLine).toBe("鎌倉の会社が案内");
     expect(jaCardOf(item({ providerPublicName: null }), undefined)?.withLine).toBeNull();

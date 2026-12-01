@@ -1,108 +1,119 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { build } from "vite";
+import { ORIGIN, createMock, mediaAsset } from "./fixtures/host-profile-mock";
 
-const ORIGIN = "https://profile.example.test";
+// The host's one image (#835): the logo for a business, the face for a person, chosen from the kind, uploaded as soon as it is picked.
 let bundle: string;
 test.beforeAll(async () => {
   const result = await build({
     configFile: false, envDir: false, logLevel: "error",
     root: fileURLToPath(new URL("..", import.meta.url)),
-    resolve: { alias: { "@": fileURLToPath(new URL("../src", import.meta.url)), "next/image": fileURLToPath(new URL("./fixtures/next-image.tsx", import.meta.url)) } },
+    resolve: { alias: {
+      "@": fileURLToPath(new URL("../src", import.meta.url)),
+      "next/image": fileURLToPath(new URL("./fixtures/host-settings-image.ts", import.meta.url)),
+      "next/navigation": fileURLToPath(new URL("./fixtures/host-settings-navigation.ts", import.meta.url)),
+    } },
     define: { "process.env.NODE_ENV": JSON.stringify("development") },
     build: {
-      lib: { entry: fileURLToPath(new URL("./fixtures/host-provider-media-client.tsx", import.meta.url)), name: "HostProviderMediaTest", formats: ["iife"] },
+      lib: { entry: fileURLToPath(new URL("./fixtures/host-settings-client.tsx", import.meta.url)), name: "HostProfileMediaTest", formats: ["iife"] },
       write: false, minify: false,
     },
   });
   const outputs = Array.isArray(result) ? result : "output" in result ? [result] : [];
   const chunk = outputs.flatMap((output) => output.output).find((output) => output.type === "chunk");
-  if (!chunk) throw new Error("Host profile media client was not built");
+  if (!chunk) throw new Error("Host profile client was not built");
   bundle = chunk.code;
 });
 
-type Asset = { id: string; placement: "PROVIDER_PHOTO" | "BUSINESS_LOGO"; width: number; height: number; byteSize: number; altText: string; altTextJa: string; publicCredit: string | null; previewUrl: string };
-type Collection = { version: number; assets: Asset[] };
-const providerId = "synthetic-provider";
-const asset = (version: number, altText = "Synthetic logo", altTextJa = "合成のロゴ"): Asset => ({
-  id: "asset-synthetic", placement: "BUSINESS_LOGO", width: 240, height: 120, byteSize: 42,
-  altText, altTextJa, publicCredit: null, previewUrl: `/host/api/provider-media/asset-synthetic?providerId=${providerId}`,
-});
+const FILE = { name: "logo.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") };
+const decode = (value: string) => Buffer.from(value.replaceAll("-", "+").replaceAll("_", "/"), "base64").toString("utf8");
 
-async function mount(page: Page, initial: Collection) {
-  const collectionUrl = `${ORIGIN}/host/api/provider-media?providerId=${providerId}`;
-  const uploadUrl = `${ORIGIN}/host/api/provider-media/upload?providerId=${providerId}`;
-  let current = structuredClone(initial);
-  const saves: Array<Record<string, unknown>> = [];
-  const uploads: Array<{ headers: Record<string, string>; body: string }> = [];
-  const deletes: Array<Record<string, unknown>> = [];
+async function mount(page: Page, kind: "PERSON" | "BUSINESS", assets: Parameters<typeof createMock>[1]) {
+  const errors: string[] = [];
+  const messages: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => { if (message.type() === "error" && !message.text().includes("Failed to load resource")) messages.push(message.text()); });
+  const mock = createMock(page, { ...assets, name: { providerKind: kind, publicDisplayNameEn: "Midoridani" } });
   await page.route(`${ORIGIN}/`, (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><div id="root"></div>' }));
-  await page.route(collectionUrl, async (route) => {
-    const method = route.request().method();
-    if (method === "GET") return route.fulfill({ json: { providerMedia: current } });
-    if (method === "PUT") {
-      const body = route.request().postDataJSON() as { version: number; media: Array<Pick<Asset, "id" | "placement" | "altText" | "altTextJa" | "publicCredit">> };
-      saves.push(body);
-      current = { version: current.version + 1, assets: body.media.map((item) => ({ ...asset(current.version, item.altText, item.altTextJa), ...item })) };
-      return route.fulfill({ json: { providerMedia: current } });
-    }
-    return route.fulfill({ status: 404, json: { error: "not_found" } });
-  });
-  await page.route(uploadUrl, async (route) => {
-    const request = route.request();
-    uploads.push({ headers: request.headers(), body: request.postDataBuffer()?.toString("base64") ?? "" });
-    const headers = request.headers();
-    const decode = (value: string) => Buffer.from(value.replaceAll("-", "+").replaceAll("_", "/"), "base64").toString("utf8");
-    current = { version: current.version + 1, assets: [asset(current.version + 1, decode(headers["x-experience-photo-alt-text-utf8-base64url"] ?? ""), decode(headers["x-experience-photo-alt-text-ja-utf8-base64url"] ?? ""))] };
-    return route.fulfill({ status: 201, json: { providerMedia: current } });
-  });
-  await page.route(`${ORIGIN}/host/api/provider-media/asset-synthetic?providerId=${providerId}`, async (route) => {
-    if (route.request().method() !== "DELETE") return route.fulfill({ status: 404, json: {} });
-    deletes.push(route.request().postDataJSON() as Record<string, unknown>);
-    current = { version: current.version + 1, assets: [] };
-    return route.fulfill({ json: { providerMedia: current } });
-  });
+  await mock.install();
   await page.goto(`${ORIGIN}/`);
   await page.evaluate(() => Object.defineProperty(globalThis, "process", { value: { env: { NODE_ENV: "development" } } }));
   await page.addScriptTag({ content: bundle });
-  await page.evaluate((selectedProviderId) => window.mountHostProviderMedia(selectedProviderId), providerId);
-  return { saves, uploads, deletes };
+  await page.evaluate((selected) => window.mountHostProfile({ editable: true, kind: selected }), kind);
+  return { mock, errors, messages };
 }
 
-test("ホストのプロフィールから共通写真・ロゴを権利確認つきで追加し、説明を編集して削除できる", async ({ page }) => {
-  const { saves, uploads, deletes } = await mount(page, { version: 1, assets: [] });
-  await expect(page.getByRole("heading", { name: "ホストの写真・ロゴ" })).toBeVisible();
-  await expect(page.getByText("このホストの公開中のすべての体験に共通で反映されます")).toBeVisible();
+test("団体はロゴを選ぶとすぐ追加され、権利の確認・説明・クレジットの入力は無く、もう一方の画像は外れる", async ({ page }) => {
+  const { mock, errors, messages } = await mount(page, "BUSINESS", { assets: [mediaAsset("old-face", "PROVIDER_PHOTO")] });
+  await expect(page.getByRole("checkbox")).toHaveCount(0);
+  // The only image there is, the face, is shown until a logo is chosen.
+  await expect(page.getByRole("img", { name: "説明" })).toBeVisible();
+  await page.getByRole("button", { name: "ロゴを編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "ロゴを編集" });
+  await expect(dialog.getByText("掲載してよい画像だけを使ってください。選ぶとすぐに体験ページに反映されます。")).toBeVisible();
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  await expect(dialog.getByRole("checkbox")).toHaveCount(0);
+  await page.locator('input[type="file"]').setInputFiles(FILE);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("status").filter({ hasText: "保存しました。体験ページに反映されました" })).toBeVisible();
 
-  const upload = page.getByRole("button", { name: "ホストのロゴを追加・差し替え" });
-  await expect(upload).toBeDisabled();
-  await page.getByRole("textbox", { name: "英語の説明", exact: true }).fill("NIHO community logo");
-  await page.getByRole("textbox", { name: "日本語の説明", exact: true }).fill("NIHOコミュニティのロゴ");
-  await page.getByLabel("端末から選ぶ").setInputFiles({ name: "logo.png", mimeType: "image/png", buffer: Buffer.from("synthetic image") });
-  const rights = page.getByRole("checkbox", { name: /この画像を「ホストのロゴ」/ });
-  await expect(rights).toBeEnabled();
-  await expect(upload).toBeDisabled();
-  await rights.check();
-  await expect(upload).toBeEnabled();
-  await upload.click();
-  await expect(page.getByText("ホストのロゴを保存しました。公開中のすべての体験に反映されます。")).toBeVisible();
-  expect(uploads).toHaveLength(1);
-  expect(uploads[0]!.headers).toMatchObject({
-    "x-experience-photo-rights-confirmed": "true",
-    "x-experience-media-placement": "BUSINESS_LOGO",
-    "x-experience-provider-media-version": "1",
-    "x-experience-photo-alt-text-utf8-base64url": "TklITyBjb21tdW5pdHkgbG9nbw",
+  const [headers] = mock.uploads;
+  expect(headers).toMatchObject({
+    "content-type": "image/png", "x-experience-photo-rights-confirmed": "true", "x-experience-media-placement": "BUSINESS_LOGO", "x-experience-provider-media-version": "1",
   });
-  await expect(page.getByRole("img", { name: "NIHOコミュニティのロゴ" })).toBeVisible();
+  expect(headers).not.toHaveProperty("x-experience-photo-credit-utf8-base64url");
+  expect(decode(headers!["x-experience-photo-alt-text-ja-utf8-base64url"]!)).toBe("合成のホストのロゴ");
+  expect(decode(headers!["x-experience-photo-alt-text-utf8-base64url"]!)).toBe("Logo of Midoridani");
+  // The face goes, with the version the upload made.
+  expect(mock.bodies["DELETE provider-media/old-face"]).toEqual([{ version: 2 }]);
+  expect(mock.state.media.assets.map((asset) => asset.placement)).toEqual(["BUSINESS_LOGO"]);
+  expect(errors).toEqual([]);
+  expect(messages).toEqual([]);
+});
 
-  await page.getByRole("textbox", { name: "日本語の説明", exact: true }).first().fill("NIHOのロゴ");
-  await page.getByRole("button", { name: "説明を保存" }).click();
-  await expect(page.getByRole("status").filter({ hasText: "プロフィール画像の説明を保存しました" })).toBeVisible();
-  expect(saves).toEqual([{ version: 2, media: [{ id: "asset-synthetic", placement: "BUSINESS_LOGO", altText: "NIHO community logo", altTextJa: "NIHOのロゴ", publicCredit: null }] }]);
+test("掲載名が未登録でもロゴを選べて、失敗したら同じ画像をもう一度送れる。名前を変えると読み上げ用の文も変わる", async ({ page }) => {
+  const { mock, errors } = await mount(page, "BUSINESS", {});
+  mock.state.name = { version: 0, publicDisplayName: null, publicDisplayNameEn: null, providerKind: null };
+  mock.state.fail["POST provider-media/upload"] = 409;
+  await page.evaluate(() => window.mountHostProfile({ editable: true, kind: null }));
+  await page.getByRole("button", { name: "ロゴを追加" }).click();
+  const dialog = page.getByRole("dialog", { name: "ロゴを追加" });
+  await page.locator('input[type="file"]').setInputFiles(FILE);
+  await expect(dialog.getByRole("alert")).toContainText("別の画面で内容が変わりました");
+  await dialog.getByRole("button", { name: "同じ画像をもう一度送る" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(decode(mock.uploads.at(-1)!["x-experience-photo-alt-text-ja-utf8-base64url"]!)).toBe("合成のホストのロゴ");
 
-  page.on("dialog", (dialog) => dialog.accept());
-  await page.getByRole("button", { name: "すべての体験から削除" }).click();
-  await expect(page.getByText("プロフィール画像を削除しました")).toBeVisible();
-  expect(deletes).toEqual([{ version: 3 }]);
-  await expect(page.getByText("ホストの写真・ロゴはまだ設定されていません。", { exact: true })).toBeVisible();
+  mock.state.media.assets = mock.state.media.assets.map((asset) => ({ ...asset, altTextJa: "合成のホストのロゴ", altText: "Logo of 合成のホスト" }));
+  await page.evaluate(() => window.mountHostProfile({ editable: true, kind: "BUSINESS" }));
+  await page.getByRole("button", { name: "名前を編集" }).click();
+  const name = page.getByRole("dialog", { name: "名前と種別" });
+  await name.getByRole("textbox", { name: "日本語" }).fill("新しい名前");
+  await name.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => mock.bodies["PUT provider-media"]?.length).toBe(1);
+  expect(mock.bodies["PUT provider-media"]?.[0]).toMatchObject({ media: [{ altTextJa: "新しい名前のロゴ", altText: "Logo of 新しい名前" }] });
+  expect(errors).toEqual([]);
+});
+
+test("個人は顔写真を選ぶ。削除は登録済みの画像をすべて外す。10MBを超える写真は送らない", async ({ page }) => {
+  const { mock, errors } = await mount(page, "PERSON", { assets: [mediaAsset("face", "PROVIDER_PHOTO"), mediaAsset("logo", "BUSINESS_LOGO")] });
+  await page.getByRole("button", { name: "写真を編集" }).click();
+  const dialog = page.getByRole("dialog", { name: "写真を編集" });
+  await page.locator('input[type="file"]').setInputFiles({ name: "big.png", mimeType: "image/png", buffer: Buffer.alloc(10 * 1024 * 1024 + 1) });
+  await expect(dialog.getByRole("alert")).toContainText("10MB までの写真を選んでください。");
+  expect(mock.uploads).toHaveLength(0);
+  await page.locator('input[type="file"]').setInputFiles(FILE);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(mock.uploads[0]).toMatchObject({ "x-experience-media-placement": "PROVIDER_PHOTO" });
+  expect(mock.state.media.assets.map((asset) => asset.placement)).toEqual(["PROVIDER_PHOTO"]);
+
+  await page.getByRole("button", { name: "写真を編集" }).click();
+  await page.getByRole("dialog", { name: "写真を編集" }).getByRole("button", { name: "削除", exact: true }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(mock.state.media.assets).toEqual([]);
+  await expect(page.getByRole("status").filter({ hasText: "削除しました" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "写真を追加" })).toBeVisible();
+  expect(errors).toEqual([]);
 });

@@ -67,6 +67,8 @@ type DraftInput = {
   readonly en: unknown;
   readonly photo: unknown;
   readonly expectedVersion: unknown;
+  /** Save and replace the live publication in the same transaction (the member only; needs a live publication). */
+  readonly publish?: unknown;
 };
 
 interface ProfileUpload {
@@ -112,11 +114,21 @@ export function validateMemberProfileText(value: unknown, locale: "ja" | "en"): 
 const TEXT_FIELDS = ["role", "area", "quote", "intro"] as const;
 const fingerprint = (value: MemberProfileText) => createHash("sha256").update(JSON.stringify(TEXT_FIELDS.map((key) => value[key]))).digest("hex");
 
+/** Saving: an English field needs its Japanese field. A Japanese field may have no English yet. */
 export function matchMemberProfileTranslation(ja: MemberProfileText, en: MemberProfileText): void {
-  if (!ja.intro || TEXT_FIELDS.some((key) => Boolean(ja[key]) !== Boolean(en[key]))) {
+  if (TEXT_FIELDS.some((key) => Boolean(en[key]) && !ja[key])) {
+    throw new StoreValidationError("English needs the Japanese field it translates.");
+  }
+}
+
+/** A translation suggestion fills exactly the fields the request had, and at least one. */
+export function matchMemberProfileTranslationSuggestion(ja: MemberProfileText, en: MemberProfileText): void {
+  if (!TEXT_FIELDS.some((key) => Boolean(ja[key])) || TEXT_FIELDS.some((key) => Boolean(ja[key]) !== Boolean(en[key]))) {
     throw new StoreValidationError("English must include each populated Japanese field.");
   }
 }
+
+const hasText = (value: MemberProfileText) => TEXT_FIELDS.some((key) => Boolean(value[key]));
 
 const content = (value: unknown): MemberProfileText => value as MemberProfileText;
 
@@ -256,6 +268,59 @@ async function readSelection(client: PoolClient, providerId: string, productId: 
   };
 }
 
+/**
+ * Replaces the live publication with `row` (the locked draft row). Shared by `publish` and a save with `publish: true`,
+ * so both create the same publication. The member's own publication records SELF consent.
+ */
+async function publishDraftRow(client: PoolClient, ref: MemberProfileRef, row: DbRow | null, adminId?: string): Promise<void> {
+  if (!row || !content(row.content_ja).intro || !row.photo_asset_id) throw new StoreValidationError("A complete draft with a photo is required.");
+  const photo = await client.query(
+    `SELECT 1 FROM experience_provider_media_assets
+      WHERE id=$1 AND provider_id=$2 AND state='READY' AND rights_confirmed_at IS NOT NULL FOR SHARE`, [row.photo_asset_id, row.photo_provider_id],
+  );
+  if (!photo.rowCount) throw new StoreValidationError("The profile needs a rights-confirmed photo.");
+  if (adminId !== undefined && !row.pending_consent_method) throw new StoreValidationError("Record the member's consent before verification.");
+  await client.query(
+    `UPDATE experience_provider_member_profile_publications SET withdrawn_at=clock_timestamp()
+      WHERE provider_id=$1 AND member_id=$2 AND withdrawn_at IS NULL`, keys(ref),
+  );
+  await client.query(
+    `INSERT INTO experience_provider_member_profile_publications
+       (id,provider_id,member_id,draft_version,name_ja,content_ja,content_en,photo_provider_id,photo_asset_id,photo_alt_ja,photo_credit,
+        consent_method,consent_at,photo_consented_at,consent_recorded_by,verified_by_admin,verified_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
+             COALESCE($13::timestamptz,clock_timestamp()),COALESCE($13::timestamptz,clock_timestamp()),$14,$15,
+             CASE WHEN $15::text IS NOT NULL THEN clock_timestamp() END)`,
+    [randomUUID(), ...keys(ref), Number(row.version), row.name_ja, JSON.stringify(row.content_ja),
+      row.english_source_fingerprint === fingerprint(content(row.content_ja)) ? JSON.stringify(row.content_en) : null,
+      row.photo_provider_id, row.photo_asset_id, row.photo_alt_ja, row.photo_credit,
+      adminId === undefined ? "SELF" : row.pending_consent_method, adminId === undefined ? null : row.pending_consent_at,
+      adminId === undefined ? ref.memberId : row.pending_consent_by, adminId ?? null],
+  );
+  // A new proxy publication always requires freshly recorded consent, even for an unchanged draft.
+  await client.query(
+    `UPDATE experience_provider_member_profiles SET pending_consent_method=NULL,pending_consent_at=NULL,pending_consent_by=NULL
+      WHERE provider_id=$1 AND member_id=$2 AND pending_consent_method IS NOT NULL`, keys(ref),
+  );
+}
+
+/** For `publish: true` on a save: the member only, and only while a live publication exists. */
+async function republishAfterSave(client: PoolClient, ref: MemberProfileRef, adminId?: string): Promise<void> {
+  if (adminId !== undefined) throw new StoreAccessDeniedError();
+  const live = await client.query(
+    "SELECT 1 FROM experience_provider_member_profile_publications WHERE provider_id=$1 AND member_id=$2 AND withdrawn_at IS NULL FOR UPDATE", keys(ref),
+  );
+  if (!live.rowCount) throw new StoreConflictError("The profile is not published.");
+  const current = await client.query<DbRow>("SELECT * FROM experience_provider_member_profiles WHERE provider_id=$1 AND member_id=$2 FOR UPDATE", keys(ref));
+  await publishDraftRow(client, ref, current.rows[0] ?? null);
+}
+
+function publishFlag(value: unknown): boolean {
+  if (value === undefined || value === false) return false;
+  if (value !== true) throw new StoreValidationError("publish must be a boolean.");
+  return true;
+}
+
 export class MemberProfileRepository {
   readonly #pool: Pool;
 
@@ -340,9 +405,13 @@ export class MemberProfileRepository {
     const name = text(input.name, MEMBER_PROFILE_LIMITS.name, "name");
     if (!name) throw new StoreValidationError("Name is required.");
     const ja = validateMemberProfileText(input.ja, "ja");
-    const en = input.en == null ? null : validateMemberProfileText(input.en, "en");
+    const validatedEn = input.en == null ? null : validateMemberProfileText(input.en, "en");
+    // English with no field at all is "no English".
+    const en = validatedEn && hasText(validatedEn) ? validatedEn : null;
     if (en) matchMemberProfileTranslation(ja, en);
     if (adminId !== undefined && en) throw new StoreAccessDeniedError();
+    const publish = publishFlag(input.publish);
+    if (publish && adminId !== undefined) throw new StoreAccessDeniedError();
     return withTransaction(this.#pool, async (client) => {
       if (adminId === undefined) await lockMember(client, ref, "MEMBER");
       else await requireProxy(client, ref, adminId);
@@ -376,11 +445,14 @@ export class MemberProfileRepository {
         );
         if (!inserted.rowCount) throw new StoreConflictError("The draft changed.");
       }
+      if (publish) await republishAfterSave(client, ref, adminId);
       return readState(client, ref);
     });
   }
 
-  async addPhoto(ref: MemberProfileRef, version: unknown, altText: unknown, asset: ProfileUpload, adminId?: string): Promise<MemberProfileState> {
+  async addPhoto(ref: MemberProfileRef, version: unknown, altText: unknown, asset: ProfileUpload, adminId?: string, publishInput?: unknown): Promise<MemberProfileState> {
+    const publish = publishFlag(publishInput);
+    if (publish && adminId !== undefined) throw new StoreAccessDeniedError();
     const alt = text(altText, MEMBER_PROFILE_LIMITS.alt, "photo.alt");
     if (!alt || !MEMBER_PROFILE_UUID.test(asset.id) || asset.objectKey !== `experience-provider-media/${asset.id}.jpg`
       || !/^[0-9a-f]{64}$/.test(asset.sourceRefHash) || !Number.isInteger(asset.width) || !Number.isInteger(asset.height)
@@ -403,6 +475,7 @@ export class MemberProfileRepository {
                 pending_consent_method=NULL,pending_consent_at=NULL,pending_consent_by=NULL
           WHERE provider_id=$1 AND member_id=$2`, [...keys(ref), asset.id, alt, adminId ?? ref.memberId, adminId === undefined ? "MEMBER" : "ADMIN"],
       );
+      if (publish) await republishAfterSave(client, ref, adminId);
       return readState(client, ref);
     });
   }
@@ -479,35 +552,7 @@ export class MemberProfileRepository {
       if (adminId === undefined) await lockMember(client, ref, "MEMBER");
       else await requireProxy(client, ref, adminId);
       const row = await draftForUpdate(client, ref, version);
-      if (!row || !content(row.content_ja).intro || !row.photo_asset_id) throw new StoreValidationError("A complete draft with a photo is required.");
-      const photo = await client.query(
-        `SELECT 1 FROM experience_provider_media_assets
-          WHERE id=$1 AND provider_id=$2 AND state='READY' AND rights_confirmed_at IS NOT NULL FOR SHARE`, [row.photo_asset_id, row.photo_provider_id],
-      );
-      if (!photo.rowCount) throw new StoreValidationError("The profile needs a rights-confirmed photo.");
-      if (adminId !== undefined && !row.pending_consent_method) throw new StoreValidationError("Record the member's consent before verification.");
-      await client.query(
-        `UPDATE experience_provider_member_profile_publications SET withdrawn_at=clock_timestamp()
-          WHERE provider_id=$1 AND member_id=$2 AND withdrawn_at IS NULL`, keys(ref),
-      );
-      await client.query(
-        `INSERT INTO experience_provider_member_profile_publications
-           (id,provider_id,member_id,draft_version,name_ja,content_ja,content_en,photo_provider_id,photo_asset_id,photo_alt_ja,photo_credit,
-            consent_method,consent_at,photo_consented_at,consent_recorded_by,verified_by_admin,verified_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,
-                 COALESCE($13::timestamptz,clock_timestamp()),COALESCE($13::timestamptz,clock_timestamp()),$14,$15,
-                 CASE WHEN $15::text IS NOT NULL THEN clock_timestamp() END)`,
-        [randomUUID(), ...keys(ref), version, row.name_ja, JSON.stringify(row.content_ja),
-          row.english_source_fingerprint === fingerprint(content(row.content_ja)) ? JSON.stringify(row.content_en) : null,
-          row.photo_provider_id, row.photo_asset_id, row.photo_alt_ja, row.photo_credit,
-          adminId === undefined ? "SELF" : row.pending_consent_method, adminId === undefined ? null : row.pending_consent_at,
-          adminId === undefined ? ref.memberId : row.pending_consent_by, adminId ?? null],
-      );
-      // A new proxy publication always requires freshly recorded consent, even for an unchanged draft.
-      await client.query(
-        `UPDATE experience_provider_member_profiles SET pending_consent_method=NULL,pending_consent_at=NULL,pending_consent_by=NULL
-          WHERE provider_id=$1 AND member_id=$2 AND pending_consent_method IS NOT NULL`, keys(ref),
-      );
+      await publishDraftRow(client, ref, row, adminId);
       return readState(client, ref);
     });
   }
@@ -578,7 +623,7 @@ export class MemberProfileRepository {
          JOIN experience_product_member_profiles link ON link.product_provider_id=visible.provider_id AND link.product_id=visible.product_id
          JOIN experience_provider_member_profile_publications published ON published.provider_id=link.profile_provider_id AND published.member_id=link.member_id
          LEFT JOIN experience_people_listings listing ON listing.provider_id=published.provider_id AND listing.member_id=published.member_id
-        WHERE visible.slug=ANY($1::text[]) AND ${VISIBLE_MEMBER_PROFILE} AND published.${column} IS NOT NULL
+        WHERE visible.slug=ANY($1::text[]) AND ${VISIBLE_MEMBER_PROFILE} AND published.${column} IS NOT NULL${locale === "en" ? " AND published.content_en->>'intro' IS NOT NULL" : ""}
         ORDER BY visible.slug,link.sort_order`, [slugs],
     );
     const profiles = new Map<string, PublicMemberProfile[]>();

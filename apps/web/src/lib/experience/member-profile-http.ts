@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import {
   StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError,
-  matchMemberProfileTranslation, memberProxyMethod, validateMemberProfileText,
+  matchMemberProfileTranslationSuggestion, memberProxyMethod, validateMemberProfileText,
   type MemberProfileRef,
 } from "@niho-experience/experience-store";
 import { adminMutationAllowed, isAdminHttp, loadAdminHttpSession } from "@/lib/admin/server";
@@ -65,13 +65,16 @@ async function profileRequest(request: Request, repository: Repository, ref: Mem
     const body = await bodyOf(request);
     if (body instanceof Response) return body;
     if (request.method === "PUT") {
-      const { name, ja, en, photo, expectedVersion } = body;
+      const { name, ja, en, photo, expectedVersion, publish } = body;
       if (photo === undefined || en === undefined) return failure("INVALID_INPUT", 400);
-      return noStoreJson(await repository.save(ref, { name, ja, en, photo, expectedVersion }, adminId));
+      if (publish !== undefined && typeof publish !== "boolean") return failure("INVALID_INPUT", 400);
+      // Saving and publishing in one step is the member's own action; the admin's proxy draft never publishes.
+      if (publish !== undefined && adminId !== undefined) return failure("INVALID_INPUT", 400);
+      return noStoreJson(await repository.save(ref, { name, ja, en, photo, expectedVersion, publish }, adminId));
     }
     if (body.action === "translation" && adminId === undefined) {
       const ja = validateMemberProfileText(body.ja, "ja");
-      if (!ja.intro) return failure("INVALID_INPUT", 422);
+      if (!(ja.role || ja.area || ja.quote || ja.intro)) return failure("INVALID_INPUT", 422);
       await repository.get(ref);
       const translator = anthropicTranslator({ timeoutMs: 45_000 });
       if (!translator) return failure("TRANSLATION_UNAVAILABLE", 503);
@@ -79,7 +82,7 @@ async function profileRequest(request: Request, repository: Repository, ref: Mem
       if (!result.ok) return failure("TRANSLATION_UNAVAILABLE", 503);
       try {
         const en = validateMemberProfileText(JSON.parse(result.text), "en");
-        matchMemberProfileTranslation(ja, en);
+        matchMemberProfileTranslationSuggestion(ja, en);
         return noStoreJson({ en });
       } catch { return failure("TRANSLATION_UNAVAILABLE", 503); }
     }
@@ -132,6 +135,9 @@ async function photoRequest(request: Request, repository: Repository, ref: Membe
     if (type !== "image/jpeg" && type !== "image/png") return failure("UNSUPPORTED_FORMAT", 415);
     const saved = adminId === undefined ? await repository.get(ref) : await repository.getAsAdmin(ref);
     if (adminId !== undefined && !saved.proxyPermission) return failure("FORBIDDEN", 403);
+    const publishHeader = request.headers.get("x-experience-profile-publish");
+    if (publishHeader !== null && publishHeader !== "true") return failure("INVALID_INPUT", 400);
+    if (publishHeader !== null && adminId !== undefined) return failure("INVALID_INPUT", 400);
     const version = Number(request.headers.get("x-experience-profile-version"));
     if (!saved.draft || saved.draft.version !== version) return failure("VERSION_CONFLICT", 409);
     const original = await readGuideCoverInput(request);
@@ -143,7 +149,7 @@ async function photoRequest(request: Request, repository: Repository, ref: Membe
       return noStoreJson(await repository.addPhoto(ref, version, `${saved.draft.name}の写真`, {
         id, objectKey, sourceRefHash: createHash("sha256").update(original).digest("hex"),
         width: processed.width, height: processed.height, byteSize: processed.bytes.byteLength,
-      }, adminId), 201);
+      }, adminId, publishHeader === "true"), 201);
     } catch (error) {
       await storage.remove(objectKey).catch(() => undefined);
       throw error;

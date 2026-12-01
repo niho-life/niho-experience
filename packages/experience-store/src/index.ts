@@ -608,5 +608,5 @@ export type {
   StoredScheduleRule,
 } from "./types.ts";
 
-export { MEMBER_PROFILE_LIMITS, MemberProfileRepository, PRODUCT_MEMBER_MAX, matchMemberProfileTranslation, memberProxyMethod, validateMemberProfileText } from "./member-profiles.ts";
+export { MEMBER_PROFILE_LIMITS, MemberProfileRepository, PRODUCT_MEMBER_MAX, matchMemberProfileTranslation, matchMemberProfileTranslationSuggestion, memberProxyMethod, validateMemberProfileText } from "./member-profiles.ts";
 export type { MemberProfileDraft, MemberProfilePhoto, MemberProfileRef, MemberProfileState, MemberProfileText, MemberProxyMethod, ProductMemberSelection, PublicMemberProfile } from "./member-profiles.ts";

@@ -21,8 +21,7 @@ window.mountHostGuard = (fingerprint) => mount(
 );
 window.mountHostTeam = (providerId, invitationsEnabled) => mount(<HostOperatingTeamPanel providerId={providerId} role="OWNER" mode="native" invitationsEnabled={invitationsEnabled} />);
 
-window.mountHostProfile = (editable, kind) => mount(
-  <HostProfileWorkspace key={kind} providerId="provider-a" name="合成のホスト" nameEn={null} kind={kind} editable={editable} live
-    initialBio={{ bioJa: "公開中の合成紹介", bioEn: "Published synthetic bio" }}
-    summaries={[{ name: "公開済みのメンバー", visible: true }, { name: "公開前のメンバー", visible: false }]} />,
+window.mountHostProfile = ({ editable, kind, live = true, reviewStatus }) => mount(
+  <HostProfileWorkspace key={kind} providerId="provider-a" name="合成のホスト" nameEn={null} kind={kind} editable={editable} live={live} reviewStatus={reviewStatus}
+    initialBio={{ bioJa: "公開中の合成紹介", bioEn: "Published synthetic bio" }} />,
 );

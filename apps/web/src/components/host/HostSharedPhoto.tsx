@@ -47,7 +47,7 @@ export function HostSharedPhotoNotice() {
   return (
     <div role="status" className={BOX}>
       {photo ? (
-        <p>共有された写真「<span className="[overflow-wrap:anywhere]">{photo.name}</span>」を受け取りました。体験の写真に使う場合は体験の編集画面で、ホストの写真・ロゴに使う場合はプロフィールで「この写真を使う」を押してください。</p>
+        <p>共有された写真「<span className="[overflow-wrap:anywhere]">{photo.name}</span>」を受け取りました。体験の写真に使う場合は体験の編集画面で、プロフィールの写真に使う場合はプロフィールで「この写真を使う」を押してください。</p>
       ) : (
         <p>共有された写真を受け取れませんでした。もう一度、写真アプリの共有から「体験ホスト」を選んでください。</p>
       )}
