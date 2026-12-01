@@ -40,6 +40,8 @@ export interface HostCalendarMonthViewProps {
   canEditSales: boolean;
   salesDisabled: boolean;
   showAdd: boolean;
+  /** Why the day cannot be added to (a past day, or no start left before its deadline), where the entrance would be. */
+  addNote?: string | null;
   canAdd: boolean;
   /** `open`: the day was chosen on a grid that has no always-open side column to show it in (a tablet), so the day sheet opens too. */
   onSelectDay: (day: string, options: { open: boolean }) => void;
@@ -86,7 +88,7 @@ function dayDetail(day: string, items: readonly Occurrence[], busy: boolean, war
  * Moving the focus is by arrow keys; choosing is by Enter or Space. The side column (lg) or sheet shows the chosen day.
  */
 export function HostCalendarMonthView({
-  month, today, selectedDay, occurrences, busyIntervals, warnedIds, cover, multiProduct, ready, locked, canEditSales, salesDisabled, showAdd, canAdd, onSelectDay, onOpenOccurrence, onSales, onAdd, onOpenDayView, onMove,
+  month, today, selectedDay, occurrences, busyIntervals, warnedIds, cover, multiProduct, ready, locked, canEditSales, salesDisabled, showAdd, addNote = null, canAdd, onSelectDay, onOpenOccurrence, onSales, onAdd, onOpenDayView, onMove,
 }: HostCalendarMonthViewProps) {
   const weeks = monthWeeks(month);
   const days = weeks.flat();
@@ -179,6 +181,7 @@ export function HostCalendarMonthView({
         {!ready ? <p role="status" className="text-body mt-5 text-muted">読み込んでいます…</p>
           : dayItems.length === 0 ? <div className="mt-5 space-y-4">
             <p className="text-body text-muted">開催はありません</p>
+            {!showAdd && addNote ? <p className="text-meta text-muted">{addNote}</p> : null}
             {showAdd ? <button type="button" aria-haspopup="dialog" disabled={!canAdd} onClick={(event) => onAdd(selectedDay, event.currentTarget)}
               className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>この日に開催を追加</button> : null}
           </div>
