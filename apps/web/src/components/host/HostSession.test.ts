@@ -47,6 +47,8 @@ describe("HostSession for this site's bookings", () => {
     expect(html).toContain('href="tel:+819000000000"');
     expect(html).toContain("Sample note");
     expect(html).toContain("Kamakura");
+    // What a guest wrote is never cut to a few lines (#838): 食べものやアレルギーは、ここにしか書かれない。
+    expect(html).not.toContain("line-clamp");
     expect(html).toContain("Review Guest");
     expect(html).toContain("仮押さえの期限のあとに支払いが届きました。席は確保されていません");
     expect(html).toContain("保存期間を過ぎたため表示できません");

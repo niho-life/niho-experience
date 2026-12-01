@@ -23,16 +23,19 @@ import type {
  * TODO(#87): send the actions to the provider API and show the booking NIHO reads back.
  */
 
+/**
+ * 予約's three views (#838). 承認待ち is no view of its own any more: the requests waiting for an answer are 要対応, at the top of
+ * これから (booking-needs.ts), so an old `?filter=pending` link (a push, a bookmark) lands on これから with them first.
+ */
 export const BOOKING_FILTERS = [
   { value: "upcoming", label: "これから" },
-  { value: "pending", label: "承認待ち" },
   { value: "past", label: "過去" },
   { value: "cancelled", label: "取消済み" },
 ] as const;
 
 export type BookingFilter = (typeof BOOKING_FILTERS)[number]["value"];
 
-/** `?filter=`: これから unless it names another one. */
+/** `?filter=`: これから unless it names another one (an old `?filter=pending` is これから, where the requests come first). */
 export function bookingFilterOf(value: string | null | undefined): BookingFilter {
   return BOOKING_FILTERS.find((filter) => filter.value === value)?.value ?? "upcoming";
 }
@@ -43,14 +46,13 @@ const ONGOING: ReadonlySet<HostBookingStatus> = new Set(["pending", "confirmed",
 const SEATED: ReadonlySet<HostBookingStatus> = new Set(["pending", "confirmed"]);
 
 /**
- * これから: what is still ahead. 承認待ち: the requests to answer. 取消済み: the cancelled
+ * これから: what is still ahead (the requests waiting for an answer too). 取消済み: the cancelled
  * bookings. 過去: the rest, i.e. the sessions that have passed and the requests that ended
  * without a booking (お断り・期限切れ), whatever their day. Every booking is in exactly one
  * of これから, 過去 and 取消済み.
  */
 export function matchesBookingFilter(booking: Pick<HostBooking, "status" | "date">, filter: BookingFilter, today: string): boolean {
   const ahead = ONGOING.has(booking.status) && booking.date >= today;
-  if (filter === "pending") return booking.status === "pending";
   if (filter === "cancelled") return booking.status === "cancelled";
   if (filter === "past") return booking.status !== "cancelled" && !ahead;
   return ahead;
@@ -179,6 +181,23 @@ export function bookingGroups<T extends BookingListItem>(bookings: readonly T[],
   }
   const latestFirst = query.filter === "past" || query.filter === "cancelled";
   return [...groups.values()].sort((a, b) => (latestFirst ? byKey(b, a) : byKey(a, b)));
+}
+
+/** One day of the list (#838): its sessions, each with the bookings under it. */
+export interface BookingDay<T extends BookingListItem = HostBooking> {
+  date: string;
+  groups: BookingGroup<T>[];
+}
+
+/** The list's sessions under their day, in the order they came (the filter's: nearest first, or latest first). */
+export function bookingDays<T extends BookingListItem>(groups: readonly BookingGroup<T>[]): BookingDay<T>[] {
+  const days: BookingDay<T>[] = [];
+  for (const group of groups) {
+    const last = days[days.length - 1];
+    if (last && last.date === group.date) last.groups.push(group);
+    else days.push({ date: group.date, groups: [group] });
+  }
+  return days;
 }
 
 export interface BookingActions {

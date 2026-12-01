@@ -107,15 +107,15 @@ function Tags({ booking }: { booking: HostBooking }) {
   );
 }
 
-/** 申込メモ and the answers, in the guest's own words, two lines each at most. */
+/** 申込メモ and the answers, in the guest's own words, in full: nothing a guest wrote about food or health is cut (#838). */
 function Words({ booking }: { booking: HostBooking }) {
   const { note, answers } = guestWords(booking);
   if (!note && !answers.length) return null;
   return (
     <div lang={booking.language} className="mt-2 flex flex-col gap-1 rounded-xl bg-sand/60 px-3 py-2 text-body ">
-      {note ? <p className="line-clamp-2 [overflow-wrap:anywhere]">{note}</p> : null}
+      {note ? <p className="whitespace-pre-line [overflow-wrap:anywhere]">{note}</p> : null}
       {answers.map((answer, index) => (
-        <p key={index} className="line-clamp-2 [overflow-wrap:anywhere]">
+        <p key={index} className="whitespace-pre-line [overflow-wrap:anywhere]">
           <span className="text-meta text-muted">{answer.question} </span>
           {answer.answer}
         </p>

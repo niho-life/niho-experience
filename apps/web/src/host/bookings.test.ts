@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import {
   actionTime,
   approveBooking,
+  BOOKING_FILTERS,
   bookingActions,
+  bookingDays,
   bookingFilterOf,
   bookingGroups,
   bookingRequestRows,
@@ -57,11 +59,29 @@ describe("the bookings list", () => {
     expect(upcoming[0]).toMatchObject({ date: "2026-10-21", start: "13:00", experience: "community-dinner", offer: "offer-tea" });
   });
 
-  it("counts the whole session in a narrowed list", () => {
-    expect(shape(list("pending"))).toEqual([
-      ["10月22日（木）18:00", "4 / 8名", ["Lucas & Mia Chen"]],
-      ["10月29日（木）18:00", "3 / 8名", ["Ana Souza"]],
+  it("has no 承認待ち view: an old ?filter=pending link is これから, where the requests come first (#838)", () => {
+    expect(BOOKING_FILTERS.map((filter) => filter.label)).toEqual(["これから", "過去", "取消済み"]);
+    expect(bookingFilterOf("pending")).toBe("upcoming");
+    // The requests waiting for an answer are still among the upcoming bookings, with the seats they keep.
+    expect(list("upcoming").flatMap((group) => group.bookings).filter((booking) => booking.status === "pending").map((booking) => booking.guest)).toEqual(["Lucas & Mia Chen", "Ana Souza"]);
+  });
+
+  it("puts the sessions under their day, in the order the filter gave them", () => {
+    expect(bookingDays(list("upcoming")).map((day) => [day.date, day.groups.map((group) => group.start)])).toEqual([
+      ["2026-10-21", ["13:00"]],
+      ["2026-10-22", ["18:00"]],
+      ["2026-10-24", ["18:00"]],
+      ["2026-10-25", ["13:00"]],
+      ["2026-10-27", ["18:00"]],
+      ["2026-10-29", ["18:00"]],
     ]);
+    const twoOnADay = [
+      ...MOCK_KITCHEN_BOOKINGS.filter((booking) => booking.id === "bk-2041"),
+      { ...byId("bk-2041"), id: "bk-late", start: "20:30", end: "21:30" },
+    ];
+    const [day, ...rest] = bookingDays(bookingGroups(twoOnADay, MOCK_KITCHEN_EXPERIENCES, { filter: "upcoming", experienceId: null }, "2026-01-01"));
+    expect(rest).toEqual([]);
+    expect(day?.groups.map((group) => group.start)).toEqual(["18:00", "20:30"]);
   });
 
   it("starts 過去 and 取消済み from the latest day, and puts every booking in one of これから, 過去 and 取消済み", () => {
@@ -86,22 +106,21 @@ describe("the bookings list", () => {
   it("moves a request that ended without a booking to 過去, whatever its day", () => {
     const declined = { ...byId("bk-2044"), status: "declined" as const };
     expect(matchesBookingFilter(declined, "upcoming", MOCK_TODAY)).toBe(false);
-    expect(matchesBookingFilter(declined, "pending", MOCK_TODAY)).toBe(false);
     expect(matchesBookingFilter(declined, "past", MOCK_TODAY)).toBe(true);
   });
 
   it("narrows to one experience, and reads ?filter= safely", () => {
     expect(list("upcoming", "kintsugi")).toEqual([]);
     expect(list("upcoming", "community-dinner")).toHaveLength(6);
-    expect([null, "", "pending", "past", "cancelled", "everything"].map(bookingFilterOf)).toEqual(["upcoming", "upcoming", "pending", "past", "cancelled", "upcoming"]);
+    expect([null, "", "pending", "past", "cancelled", "everything"].map(bookingFilterOf)).toEqual(["upcoming", "upcoming", "upcoming", "past", "cancelled", "upcoming"]);
   });
 
   it("writes the screen's address with ?providerId= first and leaves the default filter out", () => {
     expect(bookingsHref()).toBe("/host/bookings");
     expect(bookingsHref({ filter: "upcoming", experience: null })).toBe("/host/bookings");
     expect(bookingsHref({ booking: "bk-2041" })).toBe("/host/bookings?booking=bk-2041");
-    expect(bookingsHref({ providerId: "sample-provider-kitchen", filter: "pending", experience: "community-dinner", booking: "bk-2041" })).toBe(
-      "/host/bookings?providerId=sample-provider-kitchen&filter=pending&experience=community-dinner&booking=bk-2041",
+    expect(bookingsHref({ providerId: "sample-provider-kitchen", filter: "past", experience: "community-dinner", booking: "bk-2041" })).toBe(
+      "/host/bookings?providerId=sample-provider-kitchen&filter=past&experience=community-dinner&booking=bk-2041",
     );
   });
 

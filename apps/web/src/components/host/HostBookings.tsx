@@ -1,52 +1,55 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
-import { HostBookingTodos } from "./HostBookingTodos";
-import { HostCalendarDialog } from "./HostCalendarDialog";
-import { requestTodos, type HomeTodo } from "@/host/home";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { useMemo, useState, type MouseEvent } from "react";
 import type { HostAssignmentList } from "@niho-experience/experience-store";
 import { cancelSiteBooking, loadMoreSiteBookingList } from "@/host/actions";
 import { assignmentFor } from "@/host/assignments";
+import { bookingNeeds } from "@/host/booking-needs";
 import {
   actionTime,
   approveBooking,
   BOOKING_FILTERS,
+  bookingDays,
   bookingFilterOf,
   bookingGroups,
-  bookingRowDetail,
   bookingsHref,
-  bookingStatusLabel,
   cancelBooking,
   declineBooking,
-  sessionHref,
   type BookingCancellation,
   type BookingExperience,
-  type BookingGroup,
+  type BookingFilter,
 } from "@/host/bookings";
-import { addDays, dateWithWeekdayJa, yen } from "@/host/format";
+import type { HomeTodo } from "@/host/home";
+import { yen } from "@/host/format";
 import { messagesHref } from "@/host/messages";
-import { OTA_BOOKINGS_LIST_TEXT, otaStatusLabel } from "@/host/ota-bookings";
+import { OTA_BOOKINGS_LIST_TEXT } from "@/host/ota-bookings";
 import { mergeSiteBookings, mergeSiteExperiences, SITE_BOOKING_LOAD_FAILED_TEXT } from "@/host/site-bookings";
 import type { HostBooking } from "@/host/types";
+import { HOST_BOOKINGS_PATH } from "@/lib/host/routes";
 import { useFocusAfterRender } from "./editor-parts";
 import type { SiteCancelChoice } from "./HostSiteCancelDialogs";
 import { HostAssignmentDetail, HostAssignments } from "./HostAssignments";
 import { HostBookingDetail, type BookingConversationLink } from "./HostBookingDetail";
+import { HostBookingsDays } from "./HostBookingsDays";
+import { HostBookingsEmpty } from "./HostBookingsEmpty";
+import { HostBookingTodos } from "./HostBookingTodos";
+import { HostCalendarDialog } from "./HostCalendarDialog";
+import { HostEmptyState } from "./HostEmptyState";
+import { HostHeadingActions } from "./HostHeadingActions";
 import { HostIcon } from "./HostIcon";
-import { HostOtaBookingDetail, OtaSourceBadge } from "./HostOtaBookingDetail";
-import { HostSubHeader } from "./HostSubHeader";
+import { HostNotice } from "./HostNotice";
+import { HostOtaBookingDetail } from "./HostOtaBookingDetail";
+import { HostPrimaryAction } from "./HostPrimaryAction";
+import { HostSegmented } from "./HostSegmented";
+import { HostSidePanel } from "./HostSidePanel";
 import { refreshHostBadges } from "./HostBadges";
-import { consoleButtonClass, HOST_SURFACE } from "./host-ui";
-import { HostPageBody, PageHead, StatusPill } from "./ui";
-import { HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, withProvider } from "@/lib/host/routes";
+import { HostPageBody } from "./ui";
 
-/** The list and one booking side by side from lg (64rem); below it, one of them at a time. */
-const TWO_COLUMNS = "(min-width: 64rem)";
 const DETAIL_HEADING = "booking-detail-heading";
-const rowId = (id: string) => `booking-row-${id}`;
+/** The history entry that opened a booking from this screen (see keepInPage). */
+const BOOKING_OPEN = "nihoBookingOpen";
 
 /** When an action happens (called from events, never while rendering). */
 function actionNow(today: string): string {
@@ -62,19 +65,6 @@ function experienceChoices(experiences: readonly BookingExperience[]): BookingEx
 /** A plain left click moves inside the screen; a click meant for a new tab or window follows the link as usual. */
 function plainClick(event: MouseEvent): boolean {
   return event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey;
-}
-
-/** A session heading's words: its day and time, the experience and the seats. */
-function SessionWords({ group }: { group: BookingGroup }) {
-  return (
-    <>
-      <span className="shrink-0">{group.label}</span>
-      <span className="sr-only"> · </span>
-      <span className="min-w-0 flex-1 truncate text-muted">{group.title}</span>
-      <span className="sr-only"> · </span>
-      <span className="shrink-0 tabular-nums">{group.seats}</span>
-    </>
-  );
 }
 
 export interface HostBookingsProps {
@@ -125,14 +115,15 @@ export interface HostBookingsProps {
 }
 
 /**
- * 予約 (#90, mock v2 `screenBookings`): the list on the left with its filter chips and the
- * experience select, one booking on the right (PC, 400px, sticky). On phones the booking is a
- * sub screen of its own (`?booking=`): "‹ 予約" instead of the header and the tabs.
+ * 予約 (#90, #838, host-airy-v1 `Bookings`): これから・過去・取消済み, and on これから the 要対応 first (the requests, the payments and
+ * refunds, what reservation sites sent, the 担当 to take), then the days with the guests who are coming and what they wrote.
+ * A booking is chosen by the host and opens beside the list from lg (a column), or over it as a sheet below; nothing opens
+ * on its own (#786), so 承認・返金・取消 are not on the screen until a booking is chosen.
  *
- * The filter, the experience and the booking live in the URL and change with pushState, so
- * the page is not loaded again and the bookings keep what happened to them on this screen
- * (mock mode: 承認・お断り・取消 change them here only; the preview note says nothing is kept).
- * メッセージ leads to the booking's thread (#106). A session's heading opens its own screen (この回, #107).
+ * The filter, the experience and the booking live in the URL and change with pushState, so the page is not loaded again
+ * and the bookings keep what happened to them on this screen (mock mode: 承認・お断り・取消 change them here only; the
+ * preview note says nothing is kept). メッセージ leads to the booking's thread (#106). A session's heading opens its own
+ * screen (この回, #107).
  */
 export function HostBookings({ bookings: initialBookings, experiences: initialExperiences, today, now, providerId, providerDataId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, standaloneTranslateHref, ownerPublishedExperience = null, upcomingTodos = [], pageNotice, translateRequiresOpenConsole, operatorBookingChangesAvailable = false, live = null, ota = null, assignments: initialAssignments = null }: HostBookingsProps) {
   const searchParams = useSearchParams();
@@ -148,14 +139,13 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
   /** 取り消して全額を返金する on a booking made here (#285 slice 7): the one being sent, and what failed. */
   const [siteCancel, setSiteCancel] = useState<{ bookingId: string; busy: boolean; error: string | null } | null>(null);
   const focusLater = useFocusAfterRender();
-  const focusDetail = useRef(false);
-  const lastOpened = useRef<string | null>(null);
   const listExperiences = useMemo(() => {
     return ota ? mergeSiteExperiences(experiences, ota.experiences) : experiences;
   }, [ota, experiences]);
   const otaRows = ota?.bookings ?? [];
   const rows: readonly HostBooking[] = [...bookings, ...otaRows];
-  const pendingCount = cursor === null && !(live?.readOnly && live.hasMore) ? bookings.filter((booking) => booking.status === "pending").length : null;
+  /** Every booking of this site is here: no page is left to read. */
+  const complete = cursor === null && !(live?.readOnly && live.hasMore);
 
   const filter = bookingFilterOf(searchParams.get("filter"));
   const choices = experienceChoices(listExperiences);
@@ -165,23 +155,19 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
   const sameExperience = requestedExperience ? new Set(listExperiences.filter((experience) => experience.title === requestedExperience.title).map((experience) => experience.id)) : null;
   // `?ota=` is the push's link to an OTA booking (#194); `?booking=` names any booking of the list.
   const selectedId = searchParams.get("booking") || searchParams.get("ota") || null;
-  const sub = selectedId !== null;
   const query = { providerId, filter, experience: experienceId } as const;
   const listHref = bookingsHref(query);
+  const bookingHref = (id: string) => bookingsHref({ ...query, booking: id });
 
-  const filteredRows = sameExperience ? rows.filter((row) => sameExperience.has(row.experienceId)) : rows;
-  const groups = bookingGroups(filteredRows, listExperiences, { filter, experienceId: null }, today);
-  const tomorrow = addDays(today, 1);
-  const daySection = (date: string) => date === today ? "今日" : date === tomorrow ? "明日" : "これから";
-  const todos = filter === "upcoming" && !sub ? [
-    ...requestTodos(listExperiences, filteredRows, today, now ?? actionNow(today)),
-    ...upcomingTodos,
-  ] : [];
+  const inExperience = (row: HostBooking) => !sameExperience || sameExperience.has(row.experienceId);
+  const filteredRows = sameExperience ? rows.filter(inExperience) : rows;
+  const days = bookingDays(bookingGroups(filteredRows, listExperiences, { filter, experienceId: null }, today));
+  const needs = filter === "upcoming"
+    ? bookingNeeds({ bookings: bookings.filter(inExperience), ota: otaRows.filter(inExperience), todos: upcomingTodos, experiences: listExperiences, today, now: now ?? actionNow(today), complete })
+    : [];
+  const openAssignments = assignments?.open.length ?? 0;
+  const hasAssignments = Boolean(assignments && openAssignments + assignments.mine.length > 0);
   const selected = selectedId ? (bookings.find((booking) => booking.id === selectedId) ?? otaRows.find((booking) => booking.id === selectedId.toLowerCase()) ?? null) : null;
-  const first = groups[0]?.bookings[0] ?? null;
-  /** From lg the first booking shows until one is chosen; below lg the list does. */
-  const shown = sub ? selected : first;
-  const shownId = shown?.id ?? null;
   const titleOf = (id: string) => listExperiences.find((experience) => experience.id === id)?.title ?? "";
   /** The booking's thread, or the way to start one while the guest can still be written to. */
   const conversationOf = (booking: HostBooking): BookingConversationLink | null => {
@@ -190,44 +176,37 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
     return null;
   };
 
-  // Below lg, opening a booking replaces the list: focus its name. Coming back puts focus on its row again.
-  useEffect(() => {
-    if (selectedId) {
-      lastOpened.current = selectedId;
-      if (focusDetail.current) document.getElementById(DETAIL_HEADING)?.focus();
-      focusDetail.current = false;
-      return;
-    }
-    const back = lastOpened.current;
-    lastOpened.current = null;
-    if (back && !window.matchMedia(TWO_COLUMNS).matches) document.getElementById(rowId(back))?.focus();
-  }, [selectedId]);
-
   /** Another view of this screen, without loading the page again. */
-  const move = (event: MouseEvent<HTMLAnchorElement>, href: string) => {
-    if (!plainClick(event)) return;
+  const go = (href: string) => window.history.pushState(null, "", href);
+  /**
+   * A plain click on a link to a booking of this screen (a row, a 要対応 button) opens it beside the list instead of loading the page.
+   * The first booking opened is one history entry (marked), so 戻る closes it and stays on the list; choosing another while one is open
+   * replaces that entry instead of stacking a second.
+   */
+  const keepInPage = (event: MouseEvent<HTMLElement>) => {
+    if (!plainClick(event) || !(event.target instanceof Element)) return;
+    const href = event.target.closest("a")?.getAttribute("href");
+    if (!href) return;
+    const url = new URL(href, window.location.origin);
+    if (url.pathname !== HOST_BOOKINGS_PATH || !url.searchParams.has("booking")) return;
     event.preventDefault();
-    window.history.pushState(null, "", href);
+    const target = `${url.pathname}${url.search}`;
+    if (selectedId !== null && window.history.state?.[BOOKING_OPEN]) window.history.replaceState({ [BOOKING_OPEN]: true }, "", target);
+    else window.history.pushState({ [BOOKING_OPEN]: true }, "", target);
+  };
+  /** 閉じる: back to the list entry this screen pushed, or (opened by an address, a reload) a list in place of the booking. */
+  const closeBooking = () => {
+    if (window.history.state?.[BOOKING_OPEN]) window.history.back();
+    else window.history.replaceState(null, "", listHref);
   };
 
-  const open = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
-    if (!plainClick(event)) return;
-    event.preventDefault();
-    window.history.pushState(null, "", bookingsHref({ ...query, booking: id }));
-    if (!window.matchMedia(TWO_COLUMNS).matches) {
-      window.scrollTo(0, 0);
-      focusDetail.current = true;
-    }
-  };
-
-  /** Applies an action to one booking. One shown without being chosen (the first of the list) becomes the chosen one, so it stays on screen. */
+  /** Applies an action to one booking. */
   const change = (id: string, apply: (booking: HostBooking, at: string) => HostBooking): { before: HostBooking; after: HostBooking } | null => {
     const before = bookings.find((booking) => booking.id === id);
     if (!before) return null;
     const after = apply(before, now ?? actionNow(today));
     setBookings(bookings.map((booking) => (booking.id === id ? after : booking)));
     refreshHostBadges();
-    if (selectedId !== id) window.history.replaceState(null, "", bookingsHref({ ...query, booking: id }));
     return { before, after };
   };
 
@@ -274,7 +253,6 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
     const updated = result.booking;
     setBookings((current) => current.map((booking) => (booking.id === id ? updated : booking)));
     refreshHostBadges();
-    if (selectedId !== id) window.history.replaceState(null, "", bookingsHref({ ...query, booking: id }));
     setSiteCancel(null);
     report(id, result.message);
   };
@@ -285,201 +263,126 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
     focusLater(DETAIL_HEADING);
   };
 
-  return (
-    <>
-      {sub ? <HostSubHeader backHref={listHref} backLabel="予約" title={rows.find((row) => row.id === selectedId)?.guest ?? "予約"} onBack={(event) => move(event, listHref)} /> : null}
-      <HostPageBody>
-        <div data-sub={sub ? "detail" : undefined} className="lg:grid lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start lg:gap-5">
-          <div className={`min-w-0 ${sub ? "max-lg:hidden" : ""}`}>
-            <PageHead title="予約" dock={!sub}>
-              {standaloneTranslateHref ? <Link href={standaloneTranslateHref} aria-label="通訳" className="grid size-11 place-items-center rounded-full bg-[#f2f2ef] text-action-sm  hover:bg-line">通訳</Link> : null}
-              {choices.length > 1 ? <button type="button" aria-label="絞り込み" aria-haspopup="dialog" aria-expanded={Boolean(filterAnchor)} onClick={(event) => setFilterAnchor(event.currentTarget)} className="grid size-11 place-items-center rounded-full bg-[#f2f2ef] hover:bg-line"><HostIcon name="settings" outline className="size-[22px]" /></button> : null}
-            </PageHead>
-            {filterAnchor ? <HostCalendarDialog title="絞り込み" anchor={filterAnchor} onClose={() => setFilterAnchor(undefined)}>
-              <label className="text-label grid gap-2 ">体験
-                <select aria-label="体験" value={experienceId ?? ""}
-                  onChange={(event) => {
-                    window.history.pushState(null, "", bookingsHref({ providerId, filter, experience: event.currentTarget.value || null }));
-                    setFilterAnchor(undefined);
-                  }}
-                  className="block min-h-11 w-full min-w-0 rounded-[10px] border border-line-strong bg-canvas px-3 text-body text-ink">
-                  <option value="">すべての体験</option>
-                  {choices.map((experience) => <option key={experience.id} value={experience.id}>{experience.title}</option>)}
-                </select>
-              </label>
-            </HostCalendarDialog> : null}
-            {pageNotice ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
-            {live ? (
-              <p className="mb-2.5 text-body  text-muted">
-                {live.readOnly && !live.preview ? "予約は閲覧のみです。通訳の開始・参加状況・終了だけ行えます" : "このサイトで受けた予約です"}
-              </p>
-            ) : null}
-            {ota ? <p className="mb-2.5 text-body  text-muted">{OTA_BOOKINGS_LIST_TEXT}</p> : null}
-            {assignments ? <HostAssignments providerId={providerDataId} list={assignments} onList={setAssignments} /> : null}
-
-            <ul aria-label="予約の絞り込み" className="-mx-1.5 mb-1.5 flex gap-2 overflow-x-auto p-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {BOOKING_FILTERS.map((item) => {
-                const current = item.value === filter;
-                const href = bookingsHref({ providerId, filter: item.value, experience: experienceId });
-                return (
-                  <li key={item.value} className="shrink-0">
-                    <a
-                      href={href}
-                      aria-current={current ? "page" : undefined}
-                      onClick={(event) => move(event, href)}
-                      className={["text-action-sm", (`inline-flex h-9 items-center rounded-full border px-3.5   whitespace-nowrap ${current ? "border-ink bg-ink text-white" : "border-line-strong bg-canvas text-muted hover:bg-sand"}`)].filter(Boolean).join(" ")}
-                    >
-                      {item.label}{item.value === "pending" && pendingCount ? ` ${pendingCount}` : ""}
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-
-            {filter === "upcoming" && !sub ? <HostBookingTodos todos={todos} providerId={providerId} onApprove={(id) => {
-              setBookings((current) => current.map((booking) => booking.id === id ? approveBooking(booking, now ?? actionNow(today)) : booking));
-              refreshHostBadges();
-            }} /> : null}
-            <section aria-label="予約の一覧" className={`${HOST_SURFACE} overflow-hidden`}>
-              {groups.length ? (
-                groups.map((group, index) => (
-                  <div key={group.key} className="border-t border-line first:border-t-0">
-                    {filter === "upcoming" && (index === 0 || daySection(groups[index - 1]!.date) !== daySection(group.date)) ? <h2 className="px-3.5 pt-4 pb-2 text-section  md:px-4">{daySection(group.date)}</h2> : null}
-                    {/* One session: its day and time, the experience and the seats its requests and bookings keep. It opens the session (この回), apart from the rows' bookings. */}
-                    <h3 className="font-sans text-heading    text-ink">
-                      {group.bookings.every((row) => row.ota && !row.offerId) ? (
-                        // An OTA booking waiting for staff has no session: the heading names it only.
-                        <span className="flex min-h-9 items-center gap-2 bg-sand/60 px-3.5 py-2 md:px-4">
-                          <SessionWords group={group} />
-                        </span>
-                      ) : (
-                        <Link href={sessionHref({ providerId, ...group })} className="block bg-sand/60 hover:bg-sand focus-visible:outline-offset-[-3px]">
-                          {filter === "upcoming" && group.date <= tomorrow ? <BookingSessionCard group={group} cover={listExperiences.find((experience) => experience.id === group.experience)?.coverUrl} /> : <span className="flex min-h-11 items-center gap-2 px-3.5 py-2 md:px-4"><SessionWords group={group} /><HostIcon name="chevronRight" className="size-3.5 text-muted" /></span>}
-                        </Link>
-                      )}
-                    </h3>
-                    <ul>
-                      {group.bookings.map((booking) => {
-                        const chosen = booking.id === selectedId;
-                        // From lg, the booking shown on the right without being chosen is marked the same way.
-                        const marked = chosen ? "bg-sand" : booking.id === shownId ? "hover:bg-sand/60 lg:bg-sand" : "hover:bg-sand/60";
-                        return (
-                          <li key={booking.id} className="border-t border-line">
-                            <a
-                              id={rowId(booking.id)}
-                              href={bookingsHref({ ...query, booking: booking.id })}
-                              aria-current={chosen ? "true" : undefined}
-                              onClick={(event) => open(event, booking.id)}
-                              className={`flex min-h-[52px] items-center gap-3 px-3.5 py-3 focus-visible:outline-offset-[-3px] md:px-4 ${marked}`}
-                            >
-                              <span className="min-w-0 flex-1">
-                                <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                  <span className="text-action-sm   [overflow-wrap:anywhere]">{booking.guest}</span>
-                                  {booking.ota ? <OtaSourceBadge site={booking.ota.siteLabel} /> : null}
-                                </span>
-                                <span className="block text-action-sm  text-muted">{bookingRowDetail(booking)}</span>
-                              </span>
-                              <StatusPill status={booking.ota ? otaStatusLabel(booking, today) : bookingStatusLabel(booking, today)} />
-                              <HostIcon name="chevronRight" className="size-4 text-line-strong max-md:hidden" />
-                            </a>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  </div>
-                ))
-              ) : (
-                <div className="px-4 py-10 text-center md:px-5">
-                  <p className="text-body ">{filter === "upcoming" ? "これからの予約はまだありません" : rows.length ? "該当する予約はありません" : "まだ予約はありません"}</p>
-                  {filter === "upcoming" && ownerPublishedExperience !== null ? <Link href={withProvider(ownerPublishedExperience ? HOST_CALENDAR_PATH : HOST_EXPERIENCES_PATH, providerId)} className={`${consoleButtonClass("primary", "sm")} mt-5`}>{ownerPublishedExperience ? "開催日を追加" : "体験を仕上げる"}</Link> : null}
-                </div>
-              )}
-              {live && cursor ? (
-                <div className="border-t border-line p-3">
-                  {more.failed ? <p role="alert" className="mb-2 text-body text-muted">{more.failed}</p> : null}
-                  <button type="button" disabled={more.busy} onClick={() => void loadMore()} className={consoleButtonClass("secondary", "sm")}>
-                    {more.busy ? "読み込み中…" : "続きを見る"}
-                  </button>
-                </div>
-              ) : null}
-            </section>
-          </div>
-
-          <div className={`min-w-0 ${sub ? "" : "max-lg:hidden"} lg:sticky lg:top-[calc(var(--host-top,0px)+1rem)] lg:max-h-[calc(100dvh-var(--host-top,0px)-2rem)] lg:overflow-y-auto`}>
-            {sub ? (
-              <>
-                {/* The list, with the page's title, is hidden below lg while one booking is open. */}
-                <h1 className="sr-only lg:hidden">予約</h1>
-                <a href={listHref} onClick={(event) => move(event, listHref)} className="mb-3 hidden h-9 items-center pr-1.5 text-action-sm  md:inline-flex lg:hidden">
-                  <HostIcon name="chevronLeft" className="size-5" />
-                  予約<span className="sr-only">へ戻る</span>
-                </a>
-              </>
-            ) : null}
-            {shown?.ota ? (
-              <HostOtaBookingDetail key={shown.id} booking={shown} experienceTitle={titleOf(shown.experienceId)} today={today} headingId={DETAIL_HEADING} />
-            ) : shown ? (
-              <HostBookingDetail
-                // Each booking starts with its dialogs closed.
-                key={shown.id}
-                booking={shown}
-                experienceTitle={titleOf(shown.experienceId)}
-                today={today}
-                headingId={DETAIL_HEADING}
-                notice={notice?.bookingId === shown.id ? notice.text : ""}
-                conversation={conversationOf(shown)}
-                providerId={providerDataId}
-                supportPreview={supportPreview}
-                supportHistoryEnabled={supportHistoryEnabled}
-                feeSummaryEnabled={feeSummaryEnabled}
-                translateEnabled={translateEnabled}
-                translateRequiresOpenConsole={translateRequiresOpenConsole}
-                bookingChangeEndpoint={operatorBookingChangesAvailable && shown.site?.salesKind === "INDEPENDENT_10" ? `/host/api/bookings/change?providerId=${encodeURIComponent(providerDataId)}` : undefined}
-                assignment={(() => {
-                  const found = assignmentFor(assignments, shown);
-                  return found ? <HostAssignmentDetail providerId={providerDataId} found={found} onList={setAssignments} /> : null;
-                })()}
-                onApprove={() => {
-                  if (change(shown.id, approveBooking)) report(shown.id, "申込を承認しました。予約が確定しました");
-                }}
-                onDecline={() => {
-                  if (change(shown.id, declineBooking)) report(shown.id, "申込をお断りしました");
-                }}
-                onSiteCancel={live?.canCancel && shown.site && shown.site.salesKind !== "NIHO_SUPPORT_15" ? (choice) => void cancelSite(shown.id, choice) : undefined}
-                siteCancel={siteCancel?.bookingId === shown.id ? siteCancel : undefined}
-                onCancel={(cancellation: BookingCancellation) => {
-                  const done = change(shown.id, (booking, at) => cancelBooking(booking, cancellation, at));
-                  if (!done) return;
-                  const refunded = done.after.refundedYen - done.before.refundedYen;
-                  report(shown.id, refunded > 0 ? `予約を取り消し、${yen(refunded)} を返金しました` : "予約を取り消しました");
-                }}
-              />
-            ) : sub ? (
-              <section className={`${HOST_SURFACE} px-5 py-8`}>
-                <h2 className="font-sans text-section   ">この予約は見つかりませんでした</h2>
-                <p className="mt-1 text-muted">一覧から選び直してください。</p>
-              </section>
-            ) : null}
-          </div>
-        </div>
-      </HostPageBody>
-    </>
+  const filterSegmented = (
+    // Below md the three share the width (the list's own look on a phone); from md they sit at the right of the title.
+    <div className="max-md:[&_[data-host-segmented]]:flex max-md:[&_[data-host-segmented]]:w-full max-md:[&_[data-host-segmented]>*]:flex-1 max-md:[&_[data-host-segmented]>*]:px-3">
+      <HostSegmented
+        label="予約の絞り込み"
+        current={filter}
+        items={BOOKING_FILTERS.map((item) => ({ key: item.value, label: item.label }))}
+        onSelect={(value) => go(bookingsHref({ providerId, filter: value as BookingFilter, experience: experienceId }))}
+      />
+    </div>
   );
-}
 
+  const detail = selected?.ota ? (
+    <HostOtaBookingDetail key={selected.id} booking={selected} experienceTitle={titleOf(selected.experienceId)} today={today} headingId={DETAIL_HEADING} />
+  ) : selected ? (
+    <HostBookingDetail
+      // Each booking starts with its dialogs closed.
+      key={selected.id}
+      booking={selected}
+      experienceTitle={titleOf(selected.experienceId)}
+      today={today}
+      headingId={DETAIL_HEADING}
+      notice={notice?.bookingId === selected.id ? notice.text : ""}
+      conversation={conversationOf(selected)}
+      providerId={providerDataId}
+      supportPreview={supportPreview}
+      supportHistoryEnabled={supportHistoryEnabled}
+      feeSummaryEnabled={feeSummaryEnabled}
+      translateEnabled={translateEnabled}
+      translateRequiresOpenConsole={translateRequiresOpenConsole}
+      bookingChangeEndpoint={operatorBookingChangesAvailable && selected.site?.salesKind === "INDEPENDENT_10" ? `/host/api/bookings/change?providerId=${encodeURIComponent(providerDataId)}` : undefined}
+      assignment={(() => {
+        const found = assignmentFor(assignments, selected);
+        return found ? <HostAssignmentDetail providerId={providerDataId} found={found} onList={setAssignments} /> : null;
+      })()}
+      onApprove={() => {
+        if (change(selected.id, approveBooking)) report(selected.id, "申込を承認しました。予約が確定しました");
+      }}
+      onDecline={() => {
+        if (change(selected.id, declineBooking)) report(selected.id, "申込をお断りしました");
+      }}
+      onSiteCancel={live?.canCancel && selected.site && selected.site.salesKind !== "NIHO_SUPPORT_15" ? (choice) => void cancelSite(selected.id, choice) : undefined}
+      siteCancel={siteCancel?.bookingId === selected.id ? siteCancel : undefined}
+      onCancel={(cancellation: BookingCancellation) => {
+        const done = change(selected.id, (booking, at) => cancelBooking(booking, cancellation, at));
+        if (!done) return;
+        const refunded = done.after.refundedYen - done.before.refundedYen;
+        report(selected.id, refunded > 0 ? `予約を取り消し、${yen(refunded)} を返金しました` : "予約を取り消しました");
+      }}
+    />
+  ) : (
+    <section className="py-8">
+      <h2 className="text-section font-sans">この予約は見つかりませんでした</h2>
+      <p className="text-body mt-1 text-muted">一覧から選び直してください。</p>
+    </section>
+  );
 
-function BookingSessionCard({ group, cover }: { group: BookingGroup; cover?: string | null }) {
-  const capacity = group.capacity && group.capacity <= 12 ? group.capacity : null;
-  return <span className="flex items-center gap-3.5 px-3.5 py-3.5 md:px-4">
-    <span className="min-w-0 flex-1">
-      <span className="block text-meta ">{dateWithWeekdayJa(group.date)}</span>
-      <span className="block text-heading  text-ink tabular-nums">{group.start}{group.bookings[0]?.end ? `–${group.bookings[0].end}` : ""}</span>
-      <span className="block text-meta ">{group.title}</span>
-      <span className="inline-flex flex-wrap items-center gap-2 text-meta ">
-        {capacity ? <span aria-hidden="true" className="flex flex-wrap gap-1">{Array.from({ length: capacity }, (_, index) => <span key={index} className={`size-2 rounded-full border border-moss ${index < group.guests ? "bg-moss" : ""}`} />)}</span> : null}
-        {capacity ? group.seats : `${group.guests}名`}
-      </span>
-    </span>
-    {cover ? <Image src={cover} alt="" width={76} height={76} className="size-[76px] shrink-0 rounded-2xl object-cover" unoptimized /> : null}
-  </span>;
+  const emptyText = filter === "upcoming" ? null : rows.length ? "該当する予約はありません" : "まだ予約はありません";
+  return (
+    // Nothing chosen: the page column alone (centered). One chosen: from lg the list and a column that reaches the window's edge.
+    <div className={selectedId ? "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(400px,480px)] lg:items-start" : "mx-auto w-full max-w-[1120px]"}>
+      <div className="min-w-0" onClickCapture={keepInPage}>
+        <HostPageBody width="read">
+          {/* The title and its entries, and the three views at the right of them (below md, under them): one row, so the 要対応 is high on a low screen. */}
+          <div className="mb-8 md:mb-10 md:flex md:items-center md:justify-between md:gap-6">
+            <div className="mb-5 flex items-center justify-between gap-4 md:mb-0 md:justify-start">
+              <h1 data-host-page-title="" className="text-title min-w-0 md:font-display">予約</h1>
+              <HostHeadingActions>
+                {standaloneTranslateHref ? <Link href={standaloneTranslateHref} aria-label="通訳" className="text-action-sm grid size-11 place-items-center rounded-full bg-sand hover:bg-line">通訳</Link> : null}
+                {choices.length > 1 ? <button type="button" aria-label="絞り込み" aria-haspopup="dialog" aria-expanded={Boolean(filterAnchor)} onClick={(event) => setFilterAnchor(event.currentTarget)} className="grid size-11 place-items-center rounded-full bg-sand hover:bg-line"><HostIcon name="settings" outline className="size-[22px]" /></button> : null}
+              </HostHeadingActions>
+            </div>
+            {filterSegmented}
+          </div>
+          {filterAnchor ? <HostCalendarDialog title="絞り込み" anchor={filterAnchor} onClose={() => setFilterAnchor(undefined)}>
+            <label className="text-label grid gap-2">体験
+              <select aria-label="体験" value={experienceId ?? ""}
+                onChange={(event) => {
+                  go(bookingsHref({ providerId, filter, experience: event.currentTarget.value || null }));
+                  setFilterAnchor(undefined);
+                }}
+                className="block min-h-11 w-full min-w-0 rounded-[10px] border border-line-strong bg-canvas px-3 text-body text-ink">
+                <option value="">すべての体験</option>
+                {choices.map((experience) => <option key={experience.id} value={experience.id}>{experience.title}</option>)}
+              </select>
+            </label>
+          </HostCalendarDialog> : null}
+          {pageNotice ? <p role="alert" className="text-body mb-6 rounded-2xl bg-warn-pale px-5 py-4 text-warn">{pageNotice}</p> : null}
+          <div className="mb-8 grid gap-1 empty:hidden">
+            {live?.readOnly && !live.preview ? <HostNotice tone="quiet">予約は閲覧のみです。通訳の開始・参加状況・終了だけ行えます</HostNotice> : null}
+            {ota ? <HostNotice tone="quiet">{OTA_BOOKINGS_LIST_TEXT}</HostNotice> : null}
+          </div>
+
+          {filter === "upcoming" ? (
+            <HostBookingTodos needs={needs} providerId={providerId} bookingHref={bookingHref} leaf={selectedId === null} count={needs.length + openAssignments} extra={hasAssignments && assignments ? <HostAssignments providerId={providerDataId} list={assignments} onList={setAssignments} /> : null} />
+          ) : null}
+
+          <section aria-label="予約の一覧">
+            {days.length ? (
+              <HostBookingsDays days={days} filter={filter} today={today} experiences={listExperiences} providerId={providerId} selectedId={selectedId} bookingHref={bookingHref} />
+            ) : emptyText ? (
+              <HostEmptyState title={emptyText} />
+            ) : needs.length === 0 && !hasAssignments ? (
+              <HostBookingsEmpty providerId={providerId} providerDataId={providerDataId} today={today} cover={listExperiences.find((experience) => experience.coverUrl)?.coverUrl ?? null} ownerPublishedExperience={ownerPublishedExperience} />
+            ) : null}
+            {live && cursor ? (
+              <div className="mt-2">
+                {more.failed ? <p role="alert" className="text-body mb-2 text-muted">{more.failed}</p> : null}
+                <HostPrimaryAction variant="outline" small disabled={more.busy} aria-busy={more.busy || undefined} onClick={() => void loadMore()}>
+                  {more.busy ? "読み込み中…" : "続きを見る"}
+                </HostPrimaryAction>
+              </div>
+            ) : null}
+          </section>
+        </HostPageBody>
+      </div>
+
+      <HostSidePanel title={selectedId === null ? "予約の詳細" : (selected?.guest ?? "予約の詳細")} open={selectedId !== null} onClose={closeBooking}>
+        {detail}
+      </HostSidePanel>
+    </div>
+  );
 }

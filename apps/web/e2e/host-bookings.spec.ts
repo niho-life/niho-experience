@@ -4,7 +4,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 // The ordinary preview uses the same synthetic Experience reservations as explicit ?mock=site-bookings.
 const list = (page: Page) => page.getByRole("region", { name: "予約の一覧" });
 const row = (page: Page, guest: string) => list(page).getByRole("link", { name: new RegExp(`^${guest}`) });
-const chip = (page: Page, label: string) => page.getByRole("list", { name: "予約の絞り込み" }).getByRole("link", { name: label, exact: true });
+const chip = (page: Page, label: string) => page.getByRole("group", { name: "予約の絞り込み" }).getByRole("button", { name: label, exact: true });
 const detail = (page: Page, guest: string) => page.getByRole("region", { name: guest, exact: true });
 const value = (booking: Locator, label: string) => booking.locator("dl > div").filter({ has: booking.page().locator("dt", { hasText: new RegExp(`^${label}$`) }) }).locator("dd");
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -30,19 +30,103 @@ test("ordinary sign-in shows Experience bookings and filters without reading a l
   expect(legacy).toEqual([]);
 });
 
+test("nothing opens on its own: no 承認・返金・取消 is on the screen until a booking is chosen (#838)", async ({ page }) => {
+  await signIn(page, "?providerId=sample-provider-kitchen");
+  await page.goto("/host/bookings?providerId=sample-provider-kitchen");
+  await expect(row(page, "Hannah Kim")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Hannah Kim", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("complementary")).toHaveCount(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /承認|返金|取り消/ })).toHaveCount(0);
+});
+
+test("要対応 is first on これから, nearest first, and opens the booking instead of answering it (#838)", async ({ page }) => {
+  await signIn(page, "?mock=site-bookings");
+  await page.goto("/host/bookings");
+  const needs = page.getByRole("region", { name: "要対応" });
+  // The payment that arrived after the hold: no seat is kept, so it waits for the host.
+  await expect(needs.getByRole("heading", { name: "要対応 1" })).toBeVisible();
+  await expect(needs).toContainText("Léa Dubois");
+  await expect(needs).toContainText("席はまだ確保されていません");
+  const open = needs.getByRole("link", { name: "確認" });
+  await expect(open).toHaveAttribute("href", /booking=00000000-0000-4000-8000-00000000b105$/);
+  // It sits above the day sections.
+  const [needsBox, listBox] = [await needs.boundingBox(), await list(page).boundingBox()];
+  expect(needsBox!.y).toBeLessThan(listBox!.y);
+  await expect(page.getByRole("button", { name: /承認|返金|取り消/ })).toHaveCount(0);
+  await open.click();
+  await expect(page).toHaveURL(/booking=00000000-0000-4000-8000-00000000b105/);
+  await expect(detail(page, "Léa Dubois")).toContainText("仮押さえの期限のあとに支払いが届きました");
+  // The filters are three: 承認待ち is no view of its own, and an old link still lands on これから.
+  await expect(page.getByRole("group", { name: "予約の絞り込み" }).getByRole("button")).toHaveText(["これから", "過去", "取消済み"]);
+  await page.goto("/host/bookings?filter=pending");
+  await expect(chip(page, "これから")).toHaveAttribute("aria-pressed", "true");
+  await expect(needs).toBeVisible();
+});
+
+test.describe("a low PC screen (1403×671)", () => {
+  test.use({ viewport: { width: 1403, height: 671 } });
+  test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== "host-desktop"));
+
+  test("the title, the 要対応 and the next session's heading are all in view", async ({ page }) => {
+    await signIn(page, "?mock=site-bookings");
+    await page.goto("/host/bookings");
+    const inView = async (locator: Locator, label: string) => {
+      const box = await locator.boundingBox();
+      expect(box && box.y >= 0 && box.y + box.height <= 671, label).toBe(true);
+    };
+    await inView(page.getByRole("heading", { level: 1, name: "予約" }), "title");
+    await inView(page.getByRole("region", { name: "要対応" }).getByRole("link", { name: "確認" }), "first need");
+    await inView(list(page).getByRole("heading", { level: 3 }).first(), "next session");
+  });
+});
+
 test("desktop and phone open the same native detail and retain the provider on its message link", async ({ page }, testInfo) => {
   await signIn(page, "?providerId=sample-provider-kitchen");
   await page.goto("/host/bookings?providerId=sample-provider-kitchen");
-  if (testInfo.project.name === "host-desktop") await expect(detail(page, "Hannah Kim")).toBeVisible();
-  else await expect(detail(page, "Hannah Kim")).not.toBeVisible();
   await row(page, "Noah Park").click();
   const booking = detail(page, "Noah Park");
   await expect(booking).toBeVisible();
   await expect(page).toHaveURL(/booking=00000000-0000-4000-8000-00000000b103/);
+  // From lg a column beside the list, below it a sheet; the list stays under it either way.
+  // The panel's title is the guest's name (and the heading takes focus on PC).
+  if (testInfo.project.name === "host-desktop") {
+    const column = page.getByRole("complementary", { name: "Noah Park" });
+    await expect(column).toBeVisible();
+    await expect(column.getByRole("heading", { level: 2, name: "Noah Park" })).toBeFocused();
+  } else await expect(page.getByRole("dialog", { name: "Noah Park" })).toBeVisible();
   await expect(booking.getByRole("button", { name: /承認する|お断り|取り消して/ })).toHaveCount(0);
   await expect(booking.getByRole("link", { name: "メッセージを開く" })).toHaveAttribute("href", "/host/messages?providerId=sample-provider-kitchen&booking=00000000-0000-4000-8000-00000000b103");
   await booking.getByRole("link", { name: "メッセージを開く" }).click();
   await expect(page.getByRole("heading", { name: "Noah Park さんとの連絡" })).toBeVisible();
+});
+
+test("戻る closes the opened booking and stays on the list, as the X does (#838)", async ({ page }, testInfo) => {
+  await signIn(page);
+  await page.goto("/host/bookings");
+  const panel = testInfo.project.name === "host-desktop" ? page.getByRole("complementary") : page.getByRole("dialog");
+  await row(page, "Hannah Kim").click();
+  await expect(page).toHaveURL(/booking=00000000-0000-4000-8000-00000000b101/);
+  await expect(panel).toBeVisible();
+  // The device's back: one step to the list, the panel gone, the list still there.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/host\/bookings$/);
+  await expect(panel).toHaveCount(0);
+  await expect(row(page, "Hannah Kim")).toBeVisible();
+  // Forward opens it again; another booking chosen while one is open replaces it instead of stacking a second.
+  await page.goForward();
+  await expect(detail(page, "Hannah Kim")).toBeVisible();
+  if (testInfo.project.name === "host-desktop") {
+    await row(page, "Noah Park").click();
+    await expect(detail(page, "Noah Park")).toBeVisible();
+    await expect(detail(page, "Hannah Kim")).toHaveCount(0);
+  }
+  // X closes to the list as well, without leaving a second list entry behind: 戻る then leaves 予約, not reopens the booking.
+  await panel.getByRole("button", { name: "閉じる" }).click();
+  await expect(page).toHaveURL(/\/host\/bookings$/);
+  await expect(panel).toHaveCount(0);
+  await page.goBack();
+  await expect(page).not.toHaveURL(/booking=/);
 });
 
 test("another provider and unknown booking stay isolated", async ({ page }) => {
@@ -92,7 +176,8 @@ test("通訳を始める shows the guest's QR, the host's own way in, who has jo
   await expect(who.nth(0)).toHaveText("接続中", { timeout: 15_000 });
   await expect(room.getByText("通訳中")).toBeVisible();
   await expect(who.nth(1)).toHaveText("接続中", { timeout: 15_000 });
-  await page.screenshot({ path: testInfo.outputPath("translate-live.png"), fullPage: true });
+  // Not fullPage: that resizes the page for a moment, which swaps the column for the sheet and the room with it.
+  await page.screenshot({ path: testInfo.outputPath("translate-live.png") });
 
   // ② Not on an iPhone here: 自分の iPhone で開く switches to the host's own QR.
   const own = room.getByRole("button", { name: "自分の iPhone で開く" });
@@ -153,8 +238,8 @@ test.describe("this site's bookings (?mock=site-bookings)", () => {
     await signIn(page, "?mock=site-bookings");
     const sent = recordSent(page);
     await page.goto("/host/bookings");
-    await expect(page.getByText("このサイトで受けた予約です")).toBeVisible();
-    await expect(row(page, "Hannah Kim")).toContainText("2名 · ¥60,000 · 体験サイト");
+    await expect(page.getByText("このサイトで受けた予約です")).toHaveCount(0);
+    await expect(row(page, "Hannah Kim")).toContainText("大人2人 ・ 英語");
     await expect(row(page, "Léa Dubois")).toContainText("確認待ち");
     await chip(page, "取消済み").click();
     for (const guest of ["Kenji Sato", "Maya Cohen", "Oscar Lind"]) await expect(row(page, guest)).toContainText("取消済み");
