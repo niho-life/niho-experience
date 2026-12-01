@@ -51,15 +51,16 @@ test("設定の通常入口は役割に合う項目で、providerId を保って
     await expect(main).toContainText("サンプルの台所・このホストのメンバー全員に共通です");
   }
   const index = desktop ? page.getByRole("navigation", { name: "設定の項目", exact: true }) : main;
-  await expect(index.getByRole("link")).toHaveCount(desktop ? 8 : 9);
+  await expect(index.getByRole("link")).toHaveCount(desktop ? 7 : 8);
   await expect(main.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
-  for (const label of ["プロフィール", "販売者表示", "受取口座", "通知設定", "カレンダー連携", "NIHOサポート", "メンバー", "同時通訳"]) {
+  for (const label of ["プロフィール", "販売者表示", "受取口座", "通知設定", "カレンダー連携", "NIHOサポート", "同時通訳"]) {
     await expect(index.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
   }
   await expect(index.getByRole("link", { name: /^プロフィール/ })).toHaveAttribute("href", "/host/profile?providerId=sample-provider-kitchen");
   await expect(index.getByRole("link", { name: /販売者表示/ })).toHaveAttribute("href", "/host/seller?providerId=sample-provider-kitchen");
   await expect(index.getByRole("link", { name: /NIHOサポート/ })).toHaveAttribute("href", "/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=sample-provider-kitchen");
-  await expect(index.getByRole("link", { name: /^メンバー/ })).toHaveAttribute("href", "/host/members?providerId=sample-provider-kitchen");
+  // This preview has no way to manage members, so 設定 does not offer it (#868); the screen itself is still at its address.
+  await expect(index.getByRole("link", { name: /^メンバー/ })).toHaveCount(0);
   if (!desktop) await expect(main.getByRole("switch")).toHaveCount(0);
   if (!desktop) {
     const operations = main.getByRole("region", { name: "運営" });
@@ -82,11 +83,11 @@ test("設定の通常入口は役割に合う項目で、providerId を保って
   await page.goto("/host/settings?providerId=sample-provider-studio");
   if (desktop) await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
   const studioIndex = desktop ? page.getByRole("navigation", { name: "設定の項目", exact: true }) : main;
-  await expect(studioIndex.getByRole("link")).toHaveCount(desktop ? 4 : 5);
-  for (const label of ["プロフィール", "通知設定", "カレンダー連携", "NIHOサポート"]) {
+  await expect(studioIndex.getByRole("link")).toHaveCount(desktop ? 3 : 4);
+  for (const label of ["プロフィール", "通知設定", "カレンダー連携"]) {
     await expect(studioIndex.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
   }
-  for (const ownerOnly of ["提供者情報", "ホスト紹介", "販売者表示", "受取口座", "メンバー", "ログイン情報", "この端末"]) {
+  for (const ownerOnly of ["提供者情報", "ホスト紹介", "販売者表示", "受取口座", "NIHOサポート", "メンバー", "ログイン情報", "この端末"]) {
     await expect(studioIndex.getByRole("link", { name: new RegExp(ownerOnly) }), ownerOnly).toHaveCount(0);
   }
   await studioIndex.getByRole("link", { name: /^通知設定/ }).click();
@@ -291,8 +292,9 @@ test("通知設定: 通知の種類の順序と固定条件を保ち、保存で
   const panel = notificationPanel(page);
   // Where the mail goes (#194) is the person's own address: told here, changed in あなたのアカウント.
   const destinations = panel.getByRole("region", { name: "通知の届け先" });
-  await expect(destinations).toContainText("通知メールの宛先");
-  await expect(destinations).toContainText("この端末のプッシュ通知");
+  // One line (#868): no row that says "not available here", no address; the way to アカウント only.
+  await expect(destinations).toContainText("あなた個人の設定です");
+  await expect(destinations).not.toContainText("この環境では設定できません");
   await expect(destinations.getByRole("link", { name: "アカウントで変える" })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
   await expect(panel.getByRole("textbox")).toHaveCount(0);
   await expect(panel.getByRole("button")).toHaveCount(0);

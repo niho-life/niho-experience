@@ -37,11 +37,16 @@ export interface HostSettingsFrameProps {
  */
 export async function HostSettingsFrame({ providerId, providerName, role, current, heading = "p", back = "header", children }: HostSettingsFrameProps) {
   const { translateRoomsEnabled } = await import("@/lib/host/translate-rooms-server");
+  const { readHostSession } = await import("@/lib/host/server");
+  const { hostTeamMode } = await import("@/lib/host/team-mode-server");
+  // メンバー is listed only where members can be managed here at all (the screen would otherwise only say it is not available, #868).
+  const session = await readHostSession().catch(() => null);
   const groups = hostSettingsFrameGroups({
     providerId,
     role,
     articlesEnabled: config.hostArticleLinksEnabled || config.nihoWriterEnabled,
     translationEntry: role === "OWNER" && translateRoomsEnabled(),
+    ...(session ? { membersEnabled: hostTeamMode(session) !== "off" } : {}),
   });
   const title = heading === "h1" ? <h1 className="text-title">設定</h1> : <p className="text-title">設定</p>;
   const overview = withProvider(HOST_SETTINGS_PATH, providerId);

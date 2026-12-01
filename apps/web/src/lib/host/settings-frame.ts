@@ -39,12 +39,15 @@ export function hostSettingsFrameGroups(input: {
   role: HostProviderRole | null;
   articlesEnabled: boolean;
   translationEntry: boolean;
+  /** `hostSettingsIndexGroups`' `membersEnabled`. */
+  membersEnabled?: boolean;
 }): readonly HostSettingsFrameGroup[] {
   const groups = hostSettingsIndexGroups({
     providerId: input.providerId,
     role: input.role,
     articlesEnabled: input.articlesEnabled,
     standaloneTranslation: input.translationEntry ? { status: "error" } : null,
+    ...(input.membersEnabled === undefined ? {} : { membersEnabled: input.membersEnabled }),
   });
   return groups.map((group) => ({
     label: group.label,

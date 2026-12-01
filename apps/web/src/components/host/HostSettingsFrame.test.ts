@@ -2,11 +2,13 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ articles: true, translate: true }));
+const state = vi.hoisted(() => ({ articles: true, translate: true, team: "native" as "native" | "off" }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(), usePathname: () => "/host/seller", useRouter: () => ({ replace: () => {} }) }));
 vi.mock("@/lib/config", () => ({ config: { get hostArticleLinksEnabled() { return state.articles; }, nihoWriterEnabled: false } }));
 vi.mock("@/lib/host/translate-rooms-server", () => ({ translateRoomsEnabled: () => state.translate }));
+vi.mock("@/lib/host/server", () => ({ readHostSession: async () => ({ kind: "experience" }) }));
+vi.mock("@/lib/host/team-mode-server", () => ({ hostTeamMode: () => state.team }));
 
 import { HostSettingsFrame } from "./HostSettingsFrame";
 
@@ -16,7 +18,7 @@ async function frame(props: Partial<Parameters<typeof HostSettingsFrame>[0]> = {
   }));
 }
 
-beforeEach(() => { state.articles = true; state.translate = true; });
+beforeEach(() => { state.articles = true; state.translate = true; state.team = "native"; });
 
 describe("設定 in two panes (#844)", () => {
   it("lists the groups for the role on the left and marks only the screen it is", async () => {
@@ -28,6 +30,14 @@ describe("設定 in two panes (#844)", () => {
     expect(html).toMatch(/aria-current="page"[^>]*>(?:<svg.*?<\/svg>)?<span[^>]*>販売者表示/);
     expect(html).toContain("合成の台所 のメンバー全員に共通");
     expect(html).toContain("右の中身");
+  });
+
+  it("does not list メンバー where this environment cannot manage members (#868)", async () => {
+    expect(await frame()).toContain("メンバー");
+    state.team = "off";
+    const html = await frame();
+    expect(html).not.toContain("メンバー</span>");
+    expect(html).toContain("通知設定");
   });
 
   it("marks nothing on the overview and names 設定 as the page's only h1 there", async () => {
