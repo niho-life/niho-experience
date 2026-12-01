@@ -97,7 +97,7 @@ export function BookingCancelDialog({ booking, onConfirm, onClose }: { booking: 
   const [message, setMessage] = useState(() => defaultCancelMessage(booking));
   const first = useRef<HTMLInputElement>(null);
   const refundNow = refundNowYen(booking, refund);
-  const waiting = !reason ? "取消理由を選ぶと取り消せます" : !message.trim() ? "旅行者へのメッセージを入れてください" : null;
+  const waiting = !reason ? "取消理由を選ぶと取り消せます" : !message.trim() ? "予約者へのメッセージを入れてください" : null;
   const hintId = `${baseId}-waiting`;
 
   return (
@@ -142,7 +142,7 @@ export function BookingCancelDialog({ booking, onConfirm, onClose }: { booking: 
           <p className={GROUP_LABEL}>返金</p>
           <p className="text-body">
             <span className="text-label ">全額 {yen(refundNow)}</span>
-            <span className="text-ink"> · 旅行者からの取消依頼は全額を返金します</span>
+            <span className="text-ink"> · 予約者からの取消依頼は全額を返金します</span>
           </p>
         </div>
       )}
@@ -172,7 +172,7 @@ export function BookingCancelDialog({ booking, onConfirm, onClose }: { booking: 
 
       <div className="mt-4 flex flex-col gap-1.5">
         <label htmlFor={`${baseId}-message`} className={FIELD_LABEL}>
-          旅行者へのメッセージ
+          予約者へのメッセージ
         </label>
         <textarea id={`${baseId}-message`} required maxLength={BOOKING_TEXT_LIMITS.cancelMessage} rows={4} value={message} onChange={(event) => setMessage(event.currentTarget.value)} className={TEXTAREA} />
         <p className="text-meta text-muted">取消のお知らせと一緒に、NIHO からメールで届きます。</p>

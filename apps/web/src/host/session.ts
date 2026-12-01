@@ -60,11 +60,11 @@ export function sessionPhaseLine(session: { date: string; start: string; end: st
 const seated = (status: HostBookingStatus) => status === "pending" || status === "confirmed";
 const guestsOf = (bookings: readonly Pick<HostBooking, "guests">[]) => bookings.reduce((sum, booking) => sum + booking.guests, 0);
 
-/** The guests: "参加 2 名 · 定員 8" counts the bookings (確定); the requests (承認待ち) follow apart, or null when there are none. */
+/** The guests: "参加 2 人 · 定員 8" counts the bookings (確定); the requests (承認待ち) follow apart, or null when there are none. */
 export function sessionCountLines(bookings: readonly Pick<HostBooking, "status" | "guests">[], capacity: number | null): { main: string; pending: string | null } {
   const confirmed = guestsOf(bookings.filter((booking) => booking.status === "confirmed"));
   const pending = guestsOf(bookings.filter((booking) => booking.status === "pending"));
-  return { main: capacity ? `参加 ${confirmed} 名 · 定員 ${capacity}` : `参加 ${confirmed} 名`, pending: pending ? `ほかに承認待ち ${pending} 名` : null };
+  return { main: capacity ? `参加 ${confirmed} 人 · 定員 ${capacity}` : `参加 ${confirmed} 人`, pending: pending ? `ほかに承認待ち ${pending} 人` : null };
 }
 
 /** Each word once, with how many times it comes, in the order first met. */
@@ -80,7 +80,7 @@ function tally(words: readonly string[]): [string, number][] {
  */
 export function dietarySummary(bookings: readonly Pick<HostBooking, "status" | "dietary">[]): string {
   return tally(bookings.filter((booking) => seated(booking.status)).flatMap((booking) => booking.dietary))
-    .map(([word, count]) => `${word} ${count} 名`)
+    .map(([word, count]) => `${word} ${count} 人`)
     .join(" · ");
 }
 
@@ -124,9 +124,9 @@ export interface GuestTag {
   tone: "food" | "paid";
 }
 
-/** The row's tags: each food wish once ("ベジタリアン", or "ベジタリアン 2 名" for two), then 支払い済み for a booking paid and not refunded. */
+/** The row's tags: each food wish once ("ベジタリアン", or "ベジタリアン 2 人" for two), then 支払い済み for a booking paid and not refunded. */
 export function guestTags(booking: Pick<HostBooking, "dietary" | "status" | "paidAt" | "refundedYen">): GuestTag[] {
-  const food = tally(booking.dietary).map(([word, count]): GuestTag => ({ label: count > 1 ? `${word} ${count} 名` : word, tone: "food" }));
+  const food = tally(booking.dietary).map(([word, count]): GuestTag => ({ label: count > 1 ? `${word} ${count} 人` : word, tone: "food" }));
   const paid = booking.status === "confirmed" && booking.paidAt !== null && booking.refundedYen === 0;
   return paid ? [...food, { label: "支払い済み", tone: "paid" }] : food;
 }

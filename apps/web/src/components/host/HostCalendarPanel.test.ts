@@ -76,7 +76,7 @@ describe("HostSettingsForm's カレンダー", () => {
     calendar: { google: GOOGLE_NOT_CONNECTED, icsUrl: null }, notifications: null, notificationSource: "preparing",
   } as const;
   const form = (liveCalendar: HostCalendarLoad | null) => renderToStaticMarkup(createElement(HostSettingsForm, {
-    providerId: "sample-provider", role: "OWNER", settings, payout: { status: "error" } as never, connectNotice: null, googleConnection: null, liveCalendar, preview: false, account: null, notificationAddress: null,
+    providerId: "sample-provider", role: "OWNER", settings, payout: { status: "error" } as never, connectNotice: null, googleConnection: null, liveCalendar, preview: false, account: null,
   }));
 
   it("is the live panel for the OWNER, and today's link otherwise, saying when it could not be read", () => {
@@ -101,7 +101,6 @@ describe("HostSettingsForm's カレンダー", () => {
       liveCalendar: null,
       preview: true,
       account: null,
-      notificationAddress: null,
     }));
     const shown = text(html);
     expect(shown).toContain("販売者表示");

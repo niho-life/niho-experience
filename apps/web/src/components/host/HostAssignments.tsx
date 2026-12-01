@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { AssignmentHistoryItem, AssignmentOccurrence, HostAssignmentList } from "@niho-experience/experience-store";
 import { claimAssignment, declineAssignment, loadAssignmentHistory, releaseAssignment } from "@/host/actions";
 import {
-  ASSIGNMENT_ACTION_FAILED_TEXT, ASSIGNMENT_ACTION_LABEL, ASSIGNMENT_NOTE, type assignmentFor,
+  ASSIGNMENT_ACTION_FAILED_TEXT, ASSIGNMENT_ACTION_LABEL, ASSIGNMENT_NOTE, ASSIGNMENT_ROLE, type assignmentFor,
 } from "@/host/assignments";
 import { monthDayJa, yen } from "@/host/format";
+import { HostConfirmDialog } from "./HostConfirmDialog";
 import { hostActionClass } from "./host-ui";
 
 const jst = (utc: string) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asia/Tokyo", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(utc));
@@ -36,7 +37,7 @@ function History({ providerId, occurrenceId }: { providerId: string; occurrenceI
       {state.status === "failed" ? <p role="alert" className="text-meta mt-1 text-danger">{state.message}</p> : null}
       {state.status === "open" ? (
         state.items.length === 0 ? <p className="text-meta mt-1 text-muted">まだありません。</p> : (
-          <ol aria-label="担当の履歴" className="mt-1">
+          <ol aria-label="案内役の履歴" className="mt-1">
             {state.items.map((item) => (
               <li key={item.id} className="text-meta flex gap-2.5 py-0.5">
                 <time dateTime={item.atUtc} className="w-[84px] shrink-0 text-muted tabular-nums">{jst(item.atUtc)}</time>
@@ -50,11 +51,31 @@ function History({ providerId, occurrenceId }: { providerId: string; occurrenceI
   );
 }
 
-/** One occurrence's controls: 対応する / 行けません while open, 担当を外れる for the assignee. */
+/**
+ * 案内役を外れる (#865): which session it is (the day, the time and the experience), what happens, and that the booking does not change.
+ * Focus starts on やめる; nothing is sent until the other button is pressed.
+ */
+export function ReleaseDialog({ item, onConfirm, onClose }: { item: AssignmentOccurrence; onConfirm: () => void; onClose: () => void }) {
+  const stay = useRef<HTMLButtonElement>(null);
+  return (
+    <HostConfirmDialog
+      title="案内役を外れますか？"
+      description={`${when(item)} ${item.experienceTitle} の案内役を外れて、募集中に戻します。予約者の予約は変わりません。`}
+      focusRef={stay}
+      stayRef={stay}
+      confirm={<button type="submit" className={hostActionClass("outline", { small: true })}>案内役を外れる</button>}
+      onConfirm={onConfirm}
+      onClose={onClose}
+    />
+  );
+}
+
+/** One occurrence's controls: 対応する / 行けません while open, 案内役を外れる for the assignee. */
 function Controls({ providerId, item, onList }: { providerId: string; item: AssignmentOccurrence; onList: (list: HostAssignmentList) => void }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ tone: "ok" | "alert"; text: string } | null>(null);
   const [declining, setDeclining] = useState(false);
+  const [releasing, setReleasing] = useState(false);
   const [reason, setReason] = useState("");
 
   async function send(run: () => ReturnType<typeof claimAssignment>) {
@@ -85,8 +106,8 @@ function Controls({ providerId, item, onList }: { providerId: string; item: Assi
             )}
           </>
         ) : item.assignedToMe ? (
-          <button type="button" disabled={busy} onClick={() => { if (window.confirm("担当を外れて、募集中に戻しますか？予約者の予約は変わりません。")) void send(() => releaseAssignment({ providerId, occurrenceId: item.occurrenceId, commandId: commandId() })); }} className={hostActionClass("outline", { small: true })}>
-            担当を外れる
+          <button type="button" disabled={busy} onClick={() => setReleasing(true)} className={hostActionClass("outline", { small: true })}>
+            案内役を外れる
           </button>
         ) : null}
       </div>
@@ -98,6 +119,9 @@ function Controls({ providerId, item, onList }: { providerId: string; item: Assi
           <button type="button" disabled={busy} onClick={() => void send(() => declineAssignment({ providerId, occurrenceId: item.occurrenceId, commandId: commandId(), reason }))} className={hostActionClass("outline", { small: true })}>行けないと伝える</button>
         </div>
       ) : null}
+      {releasing ? (
+        <ReleaseDialog item={item} onConfirm={() => void send(() => releaseAssignment({ providerId, occurrenceId: item.occurrenceId, commandId: commandId() }))} onClose={() => setReleasing(false)} />
+      ) : null}
       {message ? <p role={message.tone === "alert" ? "alert" : "status"} className={`text-body mt-2 ${message.tone === "alert" ? "text-danger" : "text-moss"}`}>{message.text}</p> : null}
     </div>
   );
@@ -108,7 +132,7 @@ function Fee({ item }: { item: AssignmentOccurrence }) {
 }
 
 /**
- * 担当 (#535 v0): the occurrences of NIHO-managed requests that need someone, and the ones you are on. The first to press
+ * この回の案内役 (#535 v0): the occurrences of NIHO-managed requests that need someone, and the ones you are on. The first to press
  * 対応する becomes the assignee (one per occurrence); 行けません is optional input. It is an internal record: the guest sees
  * nothing of it, and it does not approve, charge or confirm a booking.
  */
@@ -116,7 +140,7 @@ export function HostAssignments({ providerId, list, onList }: { providerId: stri
   if (list.open.length === 0 && list.mine.length === 0) return null;
   return (
     <section aria-labelledby="host-assignments-heading" className="mt-8 border-t border-line pt-6">
-      <h3 id="host-assignments-heading" className="text-heading font-sans">担当</h3>
+      <h3 id="host-assignments-heading" className="text-heading font-sans">{ASSIGNMENT_ROLE}</h3>
       <p className="text-meta mt-1 text-muted">{ASSIGNMENT_NOTE}</p>
       {list.open.length ? (
         <div className="mt-5">
@@ -134,7 +158,7 @@ export function HostAssignments({ providerId, list, onList }: { providerId: stri
       ) : null}
       {list.mine.length ? (
         <div className="mt-5">
-          <h4 className="text-label">あなたが担当（{list.mine.length}）</h4>
+          <h4 className="text-label">あなたが案内役（{list.mine.length}）</h4>
           <ul>
             {list.mine.map((item) => (
               <li key={`${item.providerId}-${item.occurrenceId}`} className="border-b border-line py-4 last:border-b-0">
@@ -152,13 +176,13 @@ export function HostAssignments({ providerId, list, onList }: { providerId: stri
   );
 }
 
-/** 予約の詳細 › 担当: who is on this booking's occurrence (you, someone else, or nobody yet) and its history. */
+/** 予約の詳細 › この回の案内役: who is on this booking's occurrence (you, someone else, or nobody yet) and its history. */
 export function HostAssignmentDetail({ providerId, found, onList }: { providerId: string; found: NonNullable<ReturnType<typeof assignmentFor>>; onList: (list: HostAssignmentList) => void }) {
   const { kind, occurrence } = found;
   return (
     <div>
       <p className="text-body">
-        {kind === "MINE" ? <span className="text-label text-moss">あなたが担当です</span> : kind === "TAKEN" ? <span className="text-label">担当が決まっています（別のメンバー）</span> : <span className="text-label text-warn">担当を募集中です</span>}
+        {kind === "MINE" ? <span className="text-label text-moss">あなたが案内役です</span> : kind === "TAKEN" ? <span className="text-label">案内役が決まっています（別のメンバー）</span> : <span className="text-label text-warn">案内役を募集中です</span>}
       </p>
       {kind === "MINE" ? <Fee item={occurrence} /> : null}
       {kind !== "TAKEN" ? <Controls providerId={providerId} item={occurrence} onList={onList} /> : null}

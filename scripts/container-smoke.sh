@@ -42,7 +42,7 @@ printf '%s\n' "$connect_sources" | grep -Fx -- "$expected_api_origin" >/dev/null
 echo "ok   CSP permits the approved API origin"
 check /experiences/home-cooked-dinner-with-locals "Home-cooked dinner with locals in a shared living room"
 check /robots.txt "Disallow: /"
-check /host "Share what you love about Kamakura"
+check /host "Share what you love"
 check /host 'href="/host/auth/login"'
 test "$(docker exec "$name" id -u)" != "0" && echo "ok   runs as a non-root user"
 
@@ -51,7 +51,7 @@ start -e SITE_INDEXING=allow -e HOST_CONSOLE_ENABLED=true -e EXPERIENCE_HOST_NIH
   -e NEXT_PUBLIC_NIHO_WEB_ORIGIN=https://niho.example.com \
   -e EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED=true \
   -e BOOKINGS_ENABLED=false
-check /host "Start with your NIHO account"
+check /host "Start as a host"
 check /host 'href="/host/start"'
 check /booking/terms "travel-booking-2026-11-30-v2"
 check /ja/booking/terms "travel-booking-2026-11-30-v2"

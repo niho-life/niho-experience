@@ -4,8 +4,10 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HostBookings, type HostBookingsProps } from "@/components/host/HostBookings";
 import { ASSIGNMENT_LOAD_FAILED_TEXT } from "@/host/assignments";
+import { HostContactLink } from "@/components/host/HostContactLink";
+import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
-import { HOST_SURFACE } from "@/components/host/host-ui";
+import { HostReloadAction } from "@/components/host/HostReload";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import type { BookingExperience } from "@/host/bookings";
 import { hostPageContext } from "@/host/data";
@@ -21,7 +23,7 @@ import { siteTranslateRoomsEnabled, translateRoomsEnabled } from "@/lib/host/tra
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { operatorBookingChangesEnabled } from "@/lib/experience/operator-booking-change";
 import { loadStandaloneTranslationSetting } from "@/host/standalone-translation-settings-server";
-import { HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_BOOKINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
 import { ownerHasPublishedExperience } from "@/host/landing-server";
 import { loadSiteHome } from "@/host/site-sessions-server";
 import { SITE_HOME_LOAD_FAILED_TEXT } from "@/host/site-sessions";
@@ -33,20 +35,31 @@ type SearchParams = Record<string, string | string[] | undefined>;
 
 const UNAVAILABLE = {
   title: "この画面は準備中です",
-  body: "Experience の予約管理を有効にすると、ここで予約を確認できます。",
+  body: "予約の管理が使えるようになると、ここで予約を確認できます。いつから使えるかは、NIHO にお問い合わせください。",
 };
 
-/** Rollout gate while Experience booking reads are unavailable. */
-function BookingsUnavailable({ title = UNAVAILABLE.title, body = UNAVAILABLE.body, standaloneTranslateHref }: { title?: string; body?: string; standaloneTranslateHref?: string }) {
+/** This page's own address with its query, so 読み直す opens the same view (the filter, the booking) again. */
+function selfHref(query: SearchParams): string {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    const first = [value].flat()[0];
+    if (first) params.set(key, first);
+  }
+  const text = params.toString();
+  return text ? `${HOST_BOOKINGS_PATH}?${text}` : HOST_BOOKINGS_PATH;
+}
+
+/**
+ * Where there is nothing to show yet. A failed read has 読み直す (the page opens again, #865; the console layout owns the sign-in
+ * states, so none of these is a signed-out one); the rollout gate, which reading again would not change, has the way to ask NIHO.
+ */
+function BookingsUnavailable({ title = UNAVAILABLE.title, body = UNAVAILABLE.body, standaloneTranslateHref, retryHref }: { title?: string; body?: string; standaloneTranslateHref?: string; retryHref?: string }) {
   return (
     <HostPageBody>
       <PageHead title="予約" dock>
         {standaloneTranslateHref ? <Link href={standaloneTranslateHref} aria-label="通訳" className="grid size-11 place-items-center rounded-full bg-[#f2f2ef] text-action-sm  hover:bg-line">通訳</Link> : null}
       </PageHead>
-      <section className={`${HOST_SURFACE} px-5 py-8 md:px-6 md:py-10`}>
-        <p className="text-body ">{title}</p>
-        <p className="mt-1 text-muted">{body}</p>
-      </section>
+      <HostEmptyState title={title} text={body} action={retryHref ? <HostReloadAction href={retryHref} primary /> : <HostContactLink />} />
     </HostPageBody>
   );
 }
@@ -109,8 +122,8 @@ function OtaOnlyBookings({ ota, providerDataId, linkProviderId, today, standalon
   );
 }
 
-function SiteBookings({ site, provider, linkProviderId, requested, ota, assignments, standaloneTranslateHref, ownerPublishedExperience, upcomingTodos, pageNotice }: { site: Exclude<HostSiteBookingsLoad, { status: "closed" }>; provider: HostProvider; linkProviderId: string | null; requested: string | null; ota: OtaRows; assignments: HostAssignmentsLoad; standaloneTranslateHref?: string; ownerPublishedExperience?: boolean | null; upcomingTodos?: HostBookingsProps["upcomingTodos"]; pageNotice?: string }) {
-  if (site.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={SITE_BOOKING_LOAD_FAILED_TEXT} standaloneTranslateHref={standaloneTranslateHref} />;
+function SiteBookings({ site, provider, linkProviderId, requested, ota, assignments, standaloneTranslateHref, ownerPublishedExperience, upcomingTodos, pageNotice, retryHref }: { site: Exclude<HostSiteBookingsLoad, { status: "closed" }>; provider: HostProvider; linkProviderId: string | null; requested: string | null; ota: OtaRows; assignments: HostAssignmentsLoad; standaloneTranslateHref?: string; ownerPublishedExperience?: boolean | null; upcomingTodos?: HostBookingsProps["upcomingTodos"]; pageNotice?: string; retryHref: string }) {
+  if (site.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={SITE_BOOKING_LOAD_FAILED_TEXT} standaloneTranslateHref={standaloneTranslateHref} retryHref={retryHref} />;
   if (site.requestedMissing && !ota?.bookings.some((booking) => booking.id === requested?.toLowerCase())) notFound();
   return (
     // Keyed by provider: another provider's bookings start from their own list.
@@ -166,7 +179,7 @@ export default async function HostBookingsPage({ searchParams }: { searchParams:
     // The OTA bookings of their products, read only.
     if (calendar?.choice?.kind !== "OPERATOR") return <HostRegisterPrompt title="予約" providerNotFound={providerNotFound} />;
     const load = await loadOtaBookings(calendar.choice.id, null, requested, mockScenario);
-    if (load.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={OTA_BOOKING_LOAD_FAILED_TEXT} />;
+    if (load.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={OTA_BOOKING_LOAD_FAILED_TEXT} retryHref={selfHref(query)} />;
     if (load.status !== "live") return <HostRegisterPrompt title="予約" />;
     const home = await loadOtaHomeTodos(calendar.choice.id, null, mockScenario);
     return withNotice(home.failed ? <OtaBookingsFailed /> : null, <OtaOnlyBookings ota={otaRows(load)!} providerDataId={calendar.choice.id} linkProviderId={linkProviderId} today={load.today} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined} upcomingTodos={home.todos} />);
@@ -191,8 +204,8 @@ export default async function HostBookingsPage({ searchParams }: { searchParams:
   const standaloneTranslateHref = standaloneTranslation?.status === "live" && standaloneTranslation.enabled ? withProvider(HOST_TRANSLATE_PATH, linkProviderId) : undefined;
   const pageNotice = providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined;
   const upcomingTodos = [...(siteHome.status === "live" ? siteHome.todos : []), ...otaHome.todos];
-  if (site.status === "live") return withNotice(notice, <SiteBookings site={site} provider={provider} linkProviderId={linkProviderId} requested={requested} ota={ota} assignments={assignments} standaloneTranslateHref={standaloneTranslateHref} ownerPublishedExperience={ownerPublishedExperience} upcomingTodos={upcomingTodos} pageNotice={pageNotice} />);
+  if (site.status === "live") return withNotice(notice, <SiteBookings site={site} provider={provider} linkProviderId={linkProviderId} requested={requested} ota={ota} assignments={assignments} standaloneTranslateHref={standaloneTranslateHref} ownerPublishedExperience={ownerPublishedExperience} upcomingTodos={upcomingTodos} pageNotice={pageNotice} retryHref={selfHref(query)} />);
   if (site.status === "closed" && ota && otaLoad.status === "live") return withNotice(notice, <OtaOnlyBookings ota={ota} providerDataId={provider.id} linkProviderId={linkProviderId} today={otaLoad.today} standaloneTranslateHref={standaloneTranslateHref} pageNotice={pageNotice} upcomingTodos={upcomingTodos} />);
-  if (site.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={SITE_BOOKING_LOAD_FAILED_TEXT} standaloneTranslateHref={standaloneTranslateHref} />;
+  if (site.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={SITE_BOOKING_LOAD_FAILED_TEXT} standaloneTranslateHref={standaloneTranslateHref} retryHref={selfHref(query)} />;
   return withNotice(otaFailed, <BookingsUnavailable standaloneTranslateHref={standaloneTranslateHref} />);
 }

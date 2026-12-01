@@ -89,7 +89,7 @@ describe("PostgreSQL host notification addresses (#194)", { skip: databaseUrl ==
     });
   });
 
-  it("changes the address only once the link is opened, once and within the hour, and goes back to the sign-in's", async () => {
+  it("changes the address only once the link is opened, once and within 24 hours, and goes back to the sign-in's", async () => {
     await withSchema("host_addresses_override", async (pool) => {
       const addresses = new HostNotificationAddresses(pool);
       const outbox = new HostMailOutbox(pool);
@@ -136,9 +136,9 @@ describe("PostgreSQL host notification addresses (#194)", { skip: databaseUrl ==
       const back = await addresses.requestChange({ hostIdentityId: "owner-a", providerId: "provider-a", email: "owner-a@example.test" });
       assert.deepEqual([back.kind, back.address.effectiveEmail, back.address.overrideEmail], ["DEFAULT", "owner-a@example.test", null]);
 
-      // Expired: an hour after the request, the email is not sent and the link no longer works.
+      // Expired: a day after the request (24 hours), the email is not sent and the link no longer works.
       await addresses.requestChange({ hostIdentityId: "owner-a", providerId: "provider-a", email: "late@example.test" });
-      await pool.query("UPDATE host_notification_address_confirmations SET created_at = clock_timestamp() - interval '61 minutes' WHERE email='late@example.test'");
+      await pool.query("UPDATE host_notification_address_confirmations SET created_at = clock_timestamp() - interval '25 hours' WHERE email='late@example.test'");
       assert.equal((await addresses.get("owner-a")).pendingEmail, null);
       const late = await outbox.claimAddressConfirmations({ limit: 1, leaseSeconds: 60 });
       assert.equal(late.confirmations[0]?.confirmation, null);

@@ -96,14 +96,14 @@ describe("siteHomeSessions", () => {
         day: 1,
         title: "Synthetic tea ceremony",
         detail: "10:00 開始 · 1時間30分",
-        seats: "4名",
+        seats: "4人",
         bookings: "2件",
         dietary: "",
         // No attendance is kept here: never "出欠が未記録".
         phase: { text: "開催中", tone: "muted" },
       },
     ]);
-    expect(sessions.tomorrow.map((row) => [row.title, row.seats, row.phase])).toEqual([["Synthetic walk", "1名", null]]);
+    expect(sessions.tomorrow.map((row) => [row.title, row.seats, row.phase])).toEqual([["Synthetic walk", "1人", null]]);
     expect(sessions.later.map((row) => row.dateLabel)).toEqual(["11月3日（火）", "11月4日（水）", "11月5日（木）"]);
     expect(siteHomeSessions([TODAY], "2026-11-01T12:00").today[0]?.phase).toEqual({ text: "終了", tone: "muted" });
     expect(siteHomeSessions([TODAY], "2026-11-01T09:00").today[0]?.phase).toEqual({ text: "開始前", tone: "muted" });
@@ -172,8 +172,8 @@ describe("この回 of this site's bookings", () => {
   it("lists the confirmed guests and the payments under review, not the cancelled, and counts them as ホーム does", () => {
     const bookings = siteSessionView([STORED, REVIEW, CANCELLED], QUERY)!.bookings;
     expect(sessionSections(bookings, bookings)).toEqual({ participants: [bookings[0], bookings[1]], requests: [] });
-    expect(siteSessionCountLines(bookings)).toEqual({ main: "参加 4 名", pending: "うち確認待ち 1 名（席は確保されていません）" });
-    expect(siteSessionCountLines(bookings.slice(0, 1))).toEqual({ main: "参加 3 名", pending: null });
+    expect(siteSessionCountLines(bookings)).toEqual({ main: "参加 4 人", pending: "うち確認待ち 1 人（席は確保されていません）" });
+    expect(siteSessionCountLines(bookings.slice(0, 1))).toEqual({ main: "参加 3 人", pending: null });
   });
 
   it("carries each booking's 出欠 and the occurrence's capacity where attendance is kept (#107)", () => {
@@ -184,7 +184,7 @@ describe("この回 of this site's bookings", () => {
     const view = siteSessionView([STORED, REVIEW, ERASED], QUERY, attendance)!;
     expect(view.capacity).toBe(8);
     expect(view.bookings.map((booking) => booking.attendance)).toEqual(["no_show", null, null]);
-    expect(siteSessionCountLines(view.bookings, view.capacity)).toEqual({ main: "参加 7 名 · 定員 8", pending: "うち確認待ち 1 名（席は確保されていません）" });
+    expect(siteSessionCountLines(view.bookings, view.capacity)).toEqual({ main: "参加 7 人 · 定員 8", pending: "うち確認待ち 1 人（席は確保されていません）" });
     // A capacity the store could not tell (bookings on more than one occurrence) is left out, as before.
     expect(siteSessionView([STORED], QUERY, { capacity: null, marks: [] })!.capacity).toBeNull();
     expect([siteAttendance("ATTENDED"), siteAttendance("NO_SHOW"), storedAttendance("attended"), storedAttendance("no_show")]).toEqual(["attended", "no_show", "ATTENDED", "NO_SHOW"]);

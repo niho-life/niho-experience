@@ -782,7 +782,7 @@ async function sendHostAddressConfirmations(deps: ExperienceJobDeps, hostMail: H
       counts.skipped += 1;
       continue;
     }
-    const email = hostAddressConfirmationEmail({ siteUrl: deps.siteUrl, token, expiresAt: row.confirmation.expiresAt });
+    const email = hostAddressConfirmationEmail({ siteUrl: deps.siteUrl, token, expiresAt: row.confirmation.expiresAt, ...(row.confirmation.purpose === "registration" ? { purpose: "registration" as const } : {}) });
     const result = await deps.mailer.sendMail({ to: row.confirmation.email, ...email });
     if (result.ok || result.failure === "permanent") {
       await hostMail.outbox.completeAddressConfirmation(row.id);

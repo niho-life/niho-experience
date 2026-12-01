@@ -1,4 +1,5 @@
 import { PROVIDER_REQUIRED_CODE, PROVIDER_REQUIRED_MESSAGE } from "@/lib/host/api-path";
+import { asPublicationPrice } from "./publication-terms";
 
 /*
  * 体験の編集の、保存や公開が返すエラーの言葉。HostPublicationWorkspace から移しただけ (#841)。
@@ -7,10 +8,10 @@ export const readError: Record<string, string> = {
   [PROVIDER_REQUIRED_CODE]: PROVIDER_REQUIRED_MESSAGE,
   SESSION_ENDED: "ログイン状態が切れました。入力はこのブラウザーに保持しています。再ログインして再読み込みしてください。",
   SESSION_REFRESH_REQUIRED: "ログイン状態を更新できませんでした。入力を保持しました。再読み込みしてください。",
-  FORBIDDEN: "この商品を操作する権限がありません。入力は保持しています。",
-  SELLER_SETUP_REQUIRED: "販売者または受取口座の設定を完了してから商品を保存してください。入力は保持しています。",
-  SELLER_PROFILE_AMBIGUOUS: "販売者の選択が必要です。NIHO側の本人情報を確認してください。入力は保持しています。",
-  OPERATIONS_SUSPENDED: "運営がこの商品の販売を停止しています。運営停止は本人の操作では解除できません。入力は保持しています。",
+  FORBIDDEN: "この体験を操作する権限がありません。入力は保持しています。",
+  SELLER_SETUP_REQUIRED: "販売者または受取口座の設定を完了してから体験を保存してください。入力は保持しています。",
+  SELLER_PROFILE_AMBIGUOUS: "販売者の選択が必要です。NIHO アカウントの情報を確認してください。入力は保持しています。",
+  OPERATIONS_SUSPENDED: "運営がこの体験の販売を止めています。運営が解除するまで、公開も受付もできません。入力は保持しています。",
   PUBLICATION_BLOCKED: "公開条件を満たしていません。必要項目と開催枠を確認してください。",
   VERSION_CONFLICT: "別の更新が先に保存されました。最新状態を確認できます。入力は保持しています。",
   UNAVAILABLE: "保存結果を確認できませんでした。入力は保持しています。最新状態を読み直してから続けてください。",
@@ -41,20 +42,20 @@ export const BLOCKER_COPY: Record<string, string> = {
   FEE_SETTINGS_REQUIRED: "運営側の手数料設定が完了するまで公開できません。",
   SUPPORT_CONSENT_REQUIRED: "NIHOサポートの利用範囲と合計手数料を確認し、現在の条件に同意してください。",
   MANUSCRIPT_REQUIRED: "日本語原稿と確認済みの英語原稿を完成させてください（日本語のみで公開する場合は、日本語原稿を完成させてください）。",
-  NOTIFICATION_ADDRESS_REQUIRED: "設定の通知で、連絡用メールアドレスを確認してください。確認のメールのリンクを開くと、公開できます。",
+  NOTIFICATION_ADDRESS_REQUIRED: "アカウントの「通知メールの宛先」で、メールアドレスを確認してください。確認のメールのリンクを開くと、公開できます。",
   OPERATIONS_SUSPENDED: "運営停止中のため再開できません。",
   PROVIDER_SUSPENDED: "運営がこのホストの公開と受付を止めています。運営が解除するまで、公開も再開もできません。",
-  OWNER_NOT_CURRENT: "最新のOWNER権限を確認できません。ログインし直してください。",
+  OWNER_NOT_CURRENT: "オーナーの権限を確認できません。ログインし直してください。",
   PAYMENT_REUSE_CONSENT_REQUIRED: "受取口座で売上を受け取ることへの同意を確認してください。",
-  PHOTOS_REQUIRED: "商品写真を追加し、日本語と英語の説明を入力してください。",
-  PRICE_REQUIRED: "有効な商品価格を入力してください。",
+  PHOTOS_REQUIRED: "写真を追加し、日本語と英語の説明を入力してください。",
+  PRICE_REQUIRED: "料金を入力してください。無料は0円、有料は50円以上です。",
   PUBLIC_CONTENT_INVALID: "公開原稿の入力内容を確認してください。",
-  READINESS_EXPIRED: "販売者と受取口座の確認が期限切れです。販売者本人がHost画面で最新状態を確認した後、再度読み込んでください。",
-  READINESS_MISSING: "販売者の最新状態を確認できません。販売者本人がHost画面で最新状態を確認した後、再度読み込んでください。",
+  READINESS_EXPIRED: "販売者と受取口座の確認が期限切れです。オーナーが受取口座の画面で最新の状態を確認してから、読み込み直してください。",
+  READINESS_MISSING: "販売者の最新の状態を確認できません。オーナーが受取口座の画面で最新の状態を確認してから、読み込み直してください。",
   SCHEDULE_REQUIRED: "販売できる開催枠をカレンダーに追加してください。",
-  SELLER_MISMATCH: "販売者情報と受取口座が、登録されている販売者と一致しません。",
-  SELLER_REQUIRED: "予約を受けるには、受取口座の登録が必要です。",
-  SALES_PLAN_REQUIRED: "「料金・予約」で、「独立 10%（自分の Stripe で販売）」を選んでください。",
+  SELLER_MISMATCH: "販売者表示と受取口座が、登録されている販売者と一致しません。",
+  SELLER_REQUIRED: "売り方を選んでください。NIHO に任せるか、自分で売るかを選ぶと、予約を受け始められます。",
+  SALES_PLAN_REQUIRED: "売り方を選んでください。NIHO に任せるか、自分で売るかを選ぶと、予約を受け始められます。",
   SLUG_IN_USE: "この公開URLはすでに使われています。別のURLを入力してください。",
 };
 
@@ -66,8 +67,20 @@ export function apiErrorMessage(body: unknown, status: number): string {
     const details = blockers.map((item) => BLOCKER_COPY[item]).filter(Boolean);
     if (details.length) return details.join(" ");
   }
-  return readError[code] ?? (status === 404 ? "商品が見つかりません。" : "処理できませんでした。入力を保持しています。時間をおいて再試行してください。");
+  return readError[code] ?? (status === 404 ? "体験が見つかりません。" : "処理できませんでした。入力を保持しています。時間をおいて再試行してください。");
 }
 export function writeOutcomeNeedsReconciliation(status: number): boolean {
   return status === 408 || status === 409 || status >= 500;
+}
+
+/** 作成の「体験名」の欄の名前：選んだ言語で、どの言語の名前かを言う（#867）。両方のときは、同じ名前が入ることを言う。 */
+export function createNameLabel(listing: { readonly en: boolean; readonly ja: boolean }): { label: string; hint?: string } {
+  if (listing.en && listing.ja) return { label: "体験名", hint: "英語と日本語に、同じ名前が入ります。あとで別々に書けます" };
+  return { label: listing.ja ? "体験名（日本語）" : "体験名（英語）" };
+}
+
+/** 作成が押せないとき、足りないことを1行で。そろっていれば null。 */
+export function createMissingText(name: string, price: string): string | null {
+  const missing = [name.trim() ? null : "体験名", asPublicationPrice(price) === null ? "料金" : null].filter((part): part is string => part !== null);
+  return missing.length ? `作成するには、${missing.join("と")}が必要です。` : null;
 }

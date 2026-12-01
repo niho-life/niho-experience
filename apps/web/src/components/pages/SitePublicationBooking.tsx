@@ -445,7 +445,7 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     try { target = new URL(checkoutUrl, siteOrigin); } catch { failed({ kind: "unexpected_response" }, null, saved, false); return; }
     const paying = target.origin !== siteOrigin;
     if (paying && onUnpaid) { onUnpaid(checkoutUrl); return; }
-    if (paying) remember({ ...saved, stage: "pay", heldAt: saved.heldAt ?? nowMs() });
+    if (paying) remember({ ...saved, stage: "pay", heldAt: saved.heldAt ?? saved.savedAt });
     else forget();
     if (embed) { showEmbedOutcome(target); return; }
     window.location.assign(checkoutUrl);

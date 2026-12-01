@@ -11,8 +11,10 @@ export {
   StoreRateLimitedError,
   StoreValidationError,
 } from "./errors.ts";
+export type { StoreConflictDetail } from "./errors.ts";
 export type { GuestCheckoutErrorCode, GuestCheckoutErrorDetails, GuestCheckoutOccurrenceReason } from "./errors.ts";
 export { ExperienceStore } from "./repository.ts";
+export type { CalendarWriteOptions } from "./repository.ts";
 export { ManagedExperienceSalesRepository, validateManagedPlatformSellerConfig } from "./managed-sales.ts";
 export type { CheckoutTransitionOutcome, ManagedCompensation, ManagedPlatformSellerConfig, SalesPlanRevision, SalesPlanState, SalesPlanTransition } from "./managed-sales.ts";
 export { ProviderAgentSales } from "./agent-sales.ts";
@@ -138,8 +140,8 @@ export { ResourceGoogleRepository } from "./resource-google.ts";
 export { GoogleBookingCalendarEvents } from "./google-booking-calendar.ts";
 export type { BookingCalendarOutcome, BookingCalendarWork } from "./google-booking-calendar.ts";
 export type { ProviderGoogleBusyCalendarSnapshot, ResourceGoogleOwnerSnapshot, ResourceGoogleSetting } from "./resource-google.ts";
-export { ProductOperatorRepository } from "./product-operators.ts";
-export type { AcceptedProductOperatorIdentity, CreatedProductOperatorInvitation, CreateProductOperatorInvitationInput, PreparedProductOperatorInvitation, ProductOperatorAdminActor, ProductOperatorAdminSnapshot } from "./product-operators.ts";
+export { ProductOperatorInvitationUnusableError, ProductOperatorRepository } from "./product-operators.ts";
+export type { AcceptedProductOperatorIdentity, CreatedProductOperatorInvitation, CreateProductOperatorInvitationInput, PreparedProductOperatorInvitation, ProductOperatorAdminActor, ProductOperatorAdminSnapshot, ProductOperatorInvitationProblem } from "./product-operators.ts";
 export type { InventoryAvailability, InventoryEvaluationRequest, InventoryOccupancySnapshot } from "./inventory.ts";
 export { HostPushSubscriptions } from "./push-subscriptions.ts";
 export {
@@ -235,8 +237,8 @@ export type {
 } from "./guest-questions.ts";
 export { GuestBookingMessages } from "./booking-messages.ts";
 export type { GuestBookingConversation, GuestBookingMessage, SendGuestBookingMessageInput } from "./booking-messages.ts";
-export { GuestMeetingGuideRepository, snapshotGuestMeetingGuide, validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
-export type { GuestBookingMeetingGuide, GuestMeetingGuide, VersionedGuestMeetingGuide } from "./guest-meeting-guides.ts";
+export { GUIDE_ENGLISH_SAVE_ENABLED, GuestMeetingGuideRepository, meetingGuideForLanguage, snapshotGuestMeetingGuide, validateGuestMeetingGuide, validateGuestMeetingGuideForSave } from "./guest-meeting-guides.ts";
+export type { GuestBookingMeetingGuide, GuestMeetingGuide, GuestMeetingGuideText, GuideForLanguage, VersionedGuestMeetingGuide } from "./guest-meeting-guides.ts";
 export { BOOKING_ATTENDANCE_STATUSES, REVIEW_INVITATION_TOPIC, BookingAttendance } from "./booking-attendance.ts";
 export type { AttendanceRecordOutcome, AttendanceRecordResult, BookingAttendanceMark, BookingAttendanceStatus, HostSessionAttendance } from "./booking-attendance.ts";
 export { GUEST_MAIL_LIMITS, GUEST_MAIL_TOPIC, MEETING_GUIDE_DAY_BEFORE_TOPIC, GuestMailOutbox } from "./guest-mail-outbox.ts";
@@ -344,7 +346,7 @@ export { isHostSellerRef } from "./host-sellers.ts";
 export { ProviderPayoutAccountConsents } from "./payout-account-consents.ts";
 export { DIRECT_ACCOUNT_READ_MAX_AGE_MS, ProviderDirectSellers } from "./direct-sellers.ts";
 export type { DirectSellerRegistration, IndependentSalesChoice, IndependentSalesChoiceInput } from "./direct-sellers.ts";
-export type { PayoutAccountConsent, PayoutAccountConsentRecord, PayoutAccountConsentWithdrawal } from "./payout-account-consents.ts";
+export type { PayoutAccountConsent, PayoutAccountConsentRecord, PayoutAccountConsentWithdrawal, PayoutWithdrawalListing, PayoutWithdrawalPreview } from "./payout-account-consents.ts";
 export type {
   GrantProviderOwnerResult,
   HostAccountChange,

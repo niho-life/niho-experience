@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { JapaneseUnavailable } from "@/components/JapaneseUnavailable";
+import { ErrorState } from "@/components/States";
 import { PeopleBand } from "@/components/ja-home/JapaneseHomeSections";
 import { HomeJournal } from "@/components/HomeJournal";
 import { buttonClass } from "@/components/ui";
@@ -52,7 +52,7 @@ export default async function JapaneseHome() {
       const card = sitePublicationCard(item, "ja", { copy });
       return card ? [card] : [];
     });
-  } catch { return <JapaneseUnavailable />; }
+  } catch { return <ErrorState title="体験を読み込めませんでした" retryHref="/ja" />; }
   const [peopleOnPages, allGuides, categories] = await Promise.all([loadPeoplePages(), loadJapaneseGuides(), loadSiteCategories("ja")]);
   cards = withReviewLines(cards, await getReviewSummaries(cards.map((card) => card.slug)), "ja");
   const searchDays = searchWindow(new Date());

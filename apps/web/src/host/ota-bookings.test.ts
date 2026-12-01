@@ -17,7 +17,7 @@ describe("an OTA booking on the console", () => {
       ota: { ref: gyg.ref, siteLabel: "GetYourGuide", bookingReference: "GYG-SAMPLE-1042", email: "traveler@example.com", phone: "+44 20 0000 0000", party: "大人 2・子ども 1", pending: false, needsReview: false, erased: false, hasDetails: true },
     });
     // The row says where it came from, never an amount.
-    expect(bookingRowDetail(booking)).toBe("3名 · GetYourGuide");
+    expect(bookingRowDetail(booking)).toBe("3人 · GetYourGuide");
     expect(booking.timeline).toEqual([{ at: "2026-10-20T18:15", text: "GetYourGuide から取り込み" }]);
   });
 
@@ -40,9 +40,9 @@ describe("an OTA booking on the console", () => {
     expect(experiences).toEqual([{ id: "community-dinner", title: "Kamakura Community Dinner with Locals", offers: [{ id: "offer-dinner", capacity: null, durationMinutes: 120 }] }]);
     const upcoming = bookingGroups(rows, experiences, { filter: "upcoming", experienceId: null }, "2026-10-21");
     expect(upcoming.map((group) => [group.label, group.seats, group.bookings.map((booking) => booking.guest)])).toEqual([
-      ["10月22日（木）18:00", "3名", ["Sample Traveler"]],
-      ["10月27日（火）18:00", "2名", ["見本 花子"]],
-      ["10月29日（木）16:30", "1名", ["Sample Solo"]],
+      ["10月22日（木）18:00", "3人", ["Sample Traveler"]],
+      ["10月27日（火）18:00", "2人", ["見本 花子"]],
+      ["10月29日（木）16:30", "1人", ["Sample Solo"]],
     ]);
     expect(bookingGroups(rows, experiences, { filter: "cancelled", experienceId: null }, "2026-10-21").flatMap((group) => group.bookings.map((booking) => booking.guest))).toEqual(["Sample Couple"]);
   });

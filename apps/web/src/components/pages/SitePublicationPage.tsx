@@ -18,8 +18,9 @@ import { areaLabel, categoryHand, categoryLabel } from "@/lib/experience-categor
 import { loadClassificationOf } from "@/lib/experience-categories-server";
 import { jaYen } from "@/lib/ja-catalog";
 import { inquiryHref } from "@/lib/group-inquiry-entry";
-import { detailGuideHeading, detailTokyoRailLine, publicStationAccess } from "@/lib/detail-page";
-import { siteNextDates } from "@/lib/guest-booking-source";
+import { detailGuideHeading, detailTokyoRailLine, localizedMeetingOverview, publicStationAccess } from "@/lib/detail-page";
+import { detailGlanceRows, splitKnowBeforeNotes, type GlanceIcon } from "@/lib/detail-glance";
+import { siteBookingLeadHours, siteNextDates } from "@/lib/guest-booking-source";
 import { guidesAboutExperience } from "@/lib/guide-registry";
 import { formatDuration, formatYen } from "@/lib/format";
 import { iconForText } from "@/lib/themes";
@@ -76,6 +77,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   const durations = durationValues.length === 1
     ? formatDuration(durationValues[0]!, locale)
     : durationValues.length > 1 ? `${formatDuration(durationValues[0]!, locale)}–${formatDuration(durationValues.at(-1)!, locale)}` : null;
+  // 詳細の言語は、書かれたまま（略記は一覧のカードだけ）。
   const language = (content?.language ?? publication.content.facts.language).trim();
   // The next dates and when the next one stops taking bookings (#146), read from the experience DB as the booking page reads them.
   // Only where a guest can book: otherwise there is nothing to book by, and a failed read shows none.
@@ -112,7 +114,8 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   const peopleLinks = ja && config.peoplePagesEnabled;
   const bookable = Boolean(publication.bookingAvailable && config.bookingsEnabled && config.guestBookingEnabled && offers.length);
   // The Japanese site writes yen with the half-width ¥, as its cards do.
-  const yen = (amount: number) => ja ? jaYen(amount) : formatYen(amount, "en");
+  // 0円は「Free／無料」と書く（¥0 とは書かない、#886）。
+  const yen = (amount: number) => amount === 0 ? (ja ? "無料" : "Free") : ja ? jaYen(amount) : formatYen(amount, "en");
   const lowest = offers.length ? Math.min(...offers.map((offer) => offer.pricing.adultPriceYen)) : null;
   // A page whose host has not opened bookings yet (#705) still shows its price (the adult price on the page) and the host;
   // it shows no booking card, no seller line and no offers. The adult price is the page version's, not a sale snapshot's.
@@ -129,7 +132,8 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
     : null;
   const cancellation = cancellationLines(offers, locale);
   const hostStoryGuide = relatedGuides.guides.find((guide) => "pillar" in guide && guide.pillar === "hosts" && !relatedGuides.draftSlugs.includes(guide.slug));
-  const stationAccess = publicStationAccess(publication.meetingOverview, locale);
+  const meetingOverview = localizedMeetingOverview(publication, locale);
+  const stationAccess = publicStationAccess(meetingOverview, locale);
   const placeHeadline = stationAccess
     ? ja ? `${stationAccess.station}から徒歩${stationAccess.walkMinutes}分` : `${stationAccess.walkMinutes}-minute walk from ${stationAccess.station}`
     : area ? areaLabel(area, locale) : ja ? "鎌倉" : "Kamakura";
@@ -141,8 +145,13 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
     durations ? { label: ja ? "所要時間" : "Duration", value: durations, icon: "clock" as const } : null,
     language ? { label: ja ? "対応言語" : "Language", value: language, icon: "language" as const } : null,
     groupSize ? { label: ja ? "参加人数" : "Group size", value: groupSize, icon: "people" as const } : null,
-    scheduleFacts.length ? { label: ja ? "開催日時" : "When", value: scheduleFacts.join(" · "), icon: "calendar" as const } : null,
+    scheduleFacts.length ? { label: ja ? "開催日時" : "When", value: scheduleFacts.join("\n"), icon: "calendar" as const } : null,
   ].filter((fact): fact is NonNullable<typeof fact> => Boolean(fact));
+  // 予約を決めるのに要ること（お子さま・最低料金・承認制・取消と締切・参加に向かない条件）を、料金の近くに（#886）。
+  const notSuitableFor = content?.notSuitableFor ?? publication.content.notSuitableFor;
+  const leadHours = nextDates.length ? await siteBookingLeadHours(publication.slug) : null;
+  const glance = detailGlanceRows({ offers, leadHours, notSuitableFor, locale, yen });
+  const knowNotes = splitKnowBeforeNotes(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo);
 
   return <>
     <JsonLd data={structured.touristTrip} />
@@ -178,31 +187,37 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
             <ul className="mt-[18px] grid grid-cols-2 gap-x-3 gap-y-4 border-y border-line py-[18px] lg:gap-x-6">
               {facts.map((fact) => <li key={fact.label} className="flex min-w-0 items-center gap-2.5">
                 <FactIcon kind={fact.icon} />
-                <span className="min-w-0"><span className="sr-only">{fact.label}: </span><span className="block text-body">{fact.value}</span></span>
+                <span className="min-w-0"><span className="sr-only">{fact.label}: </span><span className="block whitespace-pre-line text-body">{fact.value}</span></span>
               </li>)}
             </ul>
+            {glance.length ? <ul aria-label={ja ? "予約の前に、ひと目で分かること" : "Good to know before you book"} className="mt-6 grid gap-5">
+              {glance.map((row) => <li key={row.key} className="flex min-w-0 items-start gap-3.5">
+                <FactIcon kind={row.icon} />
+                <span className="min-w-0"><b className="block text-body font-strong">{row.title}</b>{row.detail ? <span className="mt-0.5 block text-muted text-meta [overflow-wrap:anywhere]">{row.detail}</span> : null}</span>
+              </li>)}
+            </ul> : null}
           </header>
           <aside className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
             {bookable && lowest !== null
               ? <SitePublicationDatePicker item={item} locale={locale} siteOrigin={new URL(config.siteUrl).origin} bookingHref={bookingHref} nextDates={nextDates} inquiryHref={!bookingQuestion && config.groupInquiryEnabled ? askHref : null} bookingQuestion={bookingQuestion} enabled={bookable} priceFrom={lowest} ratingLabel={headline?.label ?? null} initial={initialSelection} />
               : <section id="book" className="rounded-[var(--radius-card)] border border-line bg-white p-5">
                 <p className={ja ? "text-muted text-caption" : "eyebrow"}>{ja ? "料金" : "From"}</p>
-                <p className="mt-1 text-title">{shownFrom === null ? (ja ? "料金未設定" : "Price unavailable") : <>{yen(shownFrom)}<small className="ml-1 text-muted text-meta">{ja ? "/ 人" : "per person"}</small></>}</p>
+                <p className="mt-1 text-title">{shownFrom === null ? (ja ? "料金未設定" : "Price unavailable") : shownFrom === 0 ? yen(0) : <>{yen(shownFrom)}<small className="ml-1 text-muted text-meta">{ja ? "/ 人" : "per person"}</small></>}</p>
                 {notOpenYet
                   ? <div data-booking-state="preparing" className="mt-4 rounded-xl bg-sand p-3 text-muted text-meta">
                     <p className="text-ink text-body">{ja ? "予約の受付は準備中です" : "Bookings are not open yet"}</p>
-                    <p className="mt-1">{ja ? "日にちが決まりしだい、このページから予約できます。日にちや人数の相談は、いまでもホストに送れます。" : "You will be able to book here as soon as the dates are set. In the meantime, you can still message the host about dates or group size."}</p>
+                    <p className="mt-1">{ja ? "日にちが決まりしだい、このページから予約できます。日にちや人数の相談は、いまでもNIHOに送れます。事務局がホストに確かめて、メールで返信します。" : "You will be able to book here as soon as the dates are set. In the meantime, you can still ask NIHO about dates or group size. Our team checks with the host and replies by email."}</p>
                   </div>
                   : <p className="mt-4 rounded-xl bg-sand p-3 text-muted text-meta">{ja ? "現在、オンライン予約はご利用いただけません。" : "Online booking is temporarily unavailable."}</p>}
                 {bookingQuestion ? <div className="mt-3">{bookingQuestion}</div>
                   : config.groupInquiryEnabled
                   ? notOpenYet
-                    ? <a href={askHref} className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-moss px-5 text-white text-action">{ja ? "ホストに相談する" : "Ask the host"}</a>
+                    ? <a href={askHref} className="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-full bg-moss px-5 text-white text-action">{ja ? "NIHOに相談する" : "Ask NIHO"}</a>
                     : <a href={askHref} className="mt-3 inline-flex min-h-11 items-center text-moss underline underline-offset-4 text-action">{ja ? "ほかの日・グループの相談" : "Ask about other dates or a group"}</a>
                   : null}
               </section>}
           </aside>
-          <main className="min-w-0 lg:col-start-1 lg:row-start-2">
+          <div className="min-w-0 lg:col-start-1 lg:row-start-2">
             <section className="pt-6" aria-label={ja ? "概要" : "Overview"}>
               <p className="text-heading">{content?.lead ?? publication.content.lead}</p>
               {(content?.highlights ?? publication.content.highlights).length ? <ul className="mt-6 grid gap-3.5">
@@ -234,16 +249,16 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               </div>
             </section> : null}
             <HostAboutSection locale={locale} kind={providerKind} providerName={providerName} image={providerIdentityPhoto} bio={hostBioText}
-              areaLabel={area ? areaLabel(area, locale) : null} peopleLinks={peopleLinks}
+              areaLabel={area ? areaLabel(area, locale) : null} language={language || null} peopleLinks={peopleLinks}
               people={people.map((entry) => ({ name: entry.name, slug: entry.slug, role: entry.text.role, intro: entry.text.intro, photo: entry.photo }))}>
               {sellerLink}
             </HostAboutSection>
             {publication.meetingOverview || publication.meetingPointDisclosure === "PUBLIC" || publication.meetingPointDisclosure === "AFTER_BOOKING" ? <section id="place" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
               <h2 className="text-section">{ja ? "場所" : "Getting there"}</h2>
-              {publication.meetingOverview && !ja ? <p className="mt-4 whitespace-pre-line text-muted">{publication.meetingOverview}</p> : null}
-              {publication.meetingPointDisclosure === "PUBLIC" && publication.meetingPoint && !ja ? <div className="mt-4">
+              {meetingOverview ? <p className="mt-4 whitespace-pre-line text-muted">{meetingOverview}</p> : null}
+              {publication.meetingPointDisclosure === "PUBLIC" && publication.meetingPoint ? <div className="mt-4">
                 <p className="text-body">{publication.meetingPoint.name}</p>
-                {publication.meetingPoint.exteriorPhotoIndex !== null && photos[publication.meetingPoint.exteriorPhotoIndex] ? <Photo image={photos[publication.meetingPoint.exteriorPhotoIndex]!} alt={photos[publication.meetingPoint.exteriorPhotoIndex]!.alt || `${publication.meetingPoint.name} exterior`} aspect="" rounded="rounded-xl" className="mt-4 h-52 w-64" sizes="256px" /> : null}
+                {publication.meetingPoint.exteriorPhotoIndex !== null && photos[publication.meetingPoint.exteriorPhotoIndex] ? <Photo image={photos[publication.meetingPoint.exteriorPhotoIndex]!} alt={photos[publication.meetingPoint.exteriorPhotoIndex]!.alt || (ja ? `${publication.meetingPoint.name}の外観` : `${publication.meetingPoint.name} exterior`)} aspect="" rounded="rounded-xl" className="mt-4 h-52 w-64" sizes="256px" /> : null}
               </div> : null}
               {publication.meetingPointDisclosure === "PUBLIC" && publication.publicMapPoint ? <div className="relative mt-4">
                 {process.env.NEXT_PUBLIC_MAPBOX_ACCESS_TOKEN ? <>
@@ -256,7 +271,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                 {stationAccess ? <p>{ja ? `${stationAccess.station}から徒歩${stationAccess.walkMinutes}分` : `${stationAccess.walkMinutes}-minute walk from ${stationAccess.station}`}</p> : null}
                 <p>{detailTokyoRailLine(locale)}</p>
                 {publication.meetingPointDisclosure === "PUBLIC"
-                  ? <p>{ja ? "建物の入り方は、予約の確定メールでお伝えします。" : "Details for entering the building will be in your booking confirmation email."}</p>
+                  ? <p>{ja ? "建物の入り方は、予約ページと、開始の24時間前のメールでお伝えします。" : "Details for entering the building will be on your booking page and in an email 24 hours before the start."}</p>
                   : <p>{ja ? "正確な集合場所は、予約が確定したあとにお伝えします。" : "The exact meeting point is shared after your booking is confirmed."}</p>}
               </div>
             </section> : null}
@@ -268,7 +283,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               <h2 className="text-section">{ja ? "参加前にご確認ください" : "Know before you go"}</h2>
               {cancellation.length ? <div className="mt-4"><h3 className="text-heading font-strong">{ja ? "キャンセル" : "Cancellation"}</h3><ul className="mt-2 space-y-2 text-muted">{cancellation.map((line) => <li key={`${line.label}-${line.text}`}>{line.label ? <b className="text-ink">{line.label}{ja ? "：" : ": "}</b> : null}{line.text}</li>)}</ul></div> : null}
               {(content?.notSuitableFor ?? publication.content.notSuitableFor).length ? <div className="mt-5"><h3 className="text-heading font-strong">{ja ? "参加に向かない条件" : "Not suitable for"}</h3><ul className="mt-2 list-disc space-y-2 pl-5 text-muted">{(content?.notSuitableFor ?? publication.content.notSuitableFor).map((value) => <li key={value}>{value}</li>)}</ul></div> : null}
-              {(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length ? <div className="mt-5"><h3 className="text-heading font-strong">{ja ? "参加前の注意" : "Notes"}</h3><ul className="mt-2 list-disc space-y-2 pl-5 text-muted">{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).slice(0, 4).map((value) => <li key={value}>{value}</li>)}</ul>{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length > 4 ? <details className="mt-3"><summary className="min-h-11 cursor-pointer py-2 text-moss underline underline-offset-4 text-body">{ja ? "すべての注意を見る" : "Read all notes"}</summary><ul className="list-disc space-y-2 pl-5 text-muted">{(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).slice(4).map((value) => <li key={value}>{value}</li>)}</ul></details> : null}</div> : null}
+              {(content?.knowBeforeYouGo ?? publication.content.knowBeforeYouGo).length ? <div className="mt-5"><h3 className="text-heading font-strong">{ja ? "参加前の注意" : "Notes"}</h3><ul className="mt-2 list-disc space-y-2 pl-5 text-muted">{knowNotes.shown.map((value) => <li key={value}>{value}</li>)}</ul>{knowNotes.folded.length ? <details className="mt-3"><summary className="min-h-11 cursor-pointer py-2 text-moss underline underline-offset-4 text-body">{ja ? "すべての注意を見る" : "Read all notes"}</summary><ul className="list-disc space-y-2 pl-5 text-muted">{knowNotes.folded.map((value) => <li key={value}>{value}</li>)}</ul></details> : null}</div> : null}
             </section> : null}
             {faq.length ? <section id="faq" aria-labelledby="faq-heading" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
               <h2 id="faq-heading" className="text-section">{ja ? "よくある質問" : "Questions before you book"}</h2>
@@ -287,7 +302,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               {hostStoryGuide ? <p className="mb-5"><Link href={`/guides/${hostStoryGuide.slug}`} className="link-leaf">Read the host story</Link></p> : null}
               <GuideTeasers guides={relatedGuides.guides} draftSlugs={relatedGuides.draftSlugs} columns="three" variant="detail" locale={locale} />
             </section> : null}
-          </main>
+          </div>
         </div>
         {relatedCards.length ? <section aria-labelledby="related-experiences-heading" className="pt-14">
           <h2 id="related-experiences-heading" className="mb-6 text-section">{ja ? "ほかの体験" : "More experiences in Kamakura"}</h2>
@@ -298,12 +313,15 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
   </>;
 }
 
-function FactIcon({ kind }: { kind: "clock" | "language" | "people" | "calendar" }) {
+function FactIcon({ kind }: { kind: "clock" | "language" | "people" | "calendar" | GlanceIcon }) {
   return <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-sand text-moss">
     <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
       {kind === "clock" ? <><circle cx="12" cy="12" r="8.5" /><path d="M12 7v5l3 2" /></>
         : kind === "language" ? <><path d="M4 6h10M9 4v2m3 0c-.5 4-3 7-7 9m1-6c1 2 3 4 5 5M14 19l3.5-8 3.5 8m-5.7-2.6h4.4" /></>
-          : kind === "people" ? <><circle cx="9" cy="8" r="3" /><path d="M3.5 19v-1a5.5 5.5 0 0 1 11 0v1zM15 5.5a3 3 0 0 1 0 5.8M17 14a4.5 4.5 0 0 1 3.5 4.4v.6H18" /></>
+          : kind === "people" || kind === "children" ? <><circle cx="9" cy="8" r="3" /><path d="M3.5 19v-1a5.5 5.5 0 0 1 11 0v1zM15 5.5a3 3 0 0 1 0 5.8M17 14a4.5 4.5 0 0 1 3.5 4.4v.6H18" /></>
+            : kind === "alert" ? <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5v5.5M12 16.3v.2" /></>
+              : kind === "check" ? <><circle cx="12" cy="12" r="8.5" /><path d="m8.5 12.3 2.5 2.5 4.5-5" /></>
+                : kind === "money" ? <><circle cx="12" cy="12" r="8.5" /><path d="M9 8.5l3 4 3-4M9.5 13h5M9.5 15.5h5M12 12.5V17" /></>
             : <><rect x="4" y="5.5" width="16" height="15" rx="2" /><path d="M8 3.5v4M16 3.5v4M4 10h16M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 17h.01M12 17h.01" /></>}
     </svg>
   </span>;

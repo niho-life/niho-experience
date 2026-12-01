@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { asPublicationPrice, publicationTermsForm, publicationTermsPayload, type ExistingPublicationTerms, type PublicationTermsForm, withBlankOfferPricesFilled } from "./publication-terms";
+import { asPublicationPrice, normalizeNumberText, numberFieldProblem, publicationTermsForm, publicationTermsPayload, type ExistingPublicationTerms, type PublicationTermsForm, withBlankOfferPricesFilled } from "./publication-terms";
 
 const existing: NonNullable<ExistingPublicationTerms> = {
   offerPrices: [{ offerId: "dinner-evening", adultPriceYen: 3_500 }],
@@ -94,5 +94,44 @@ describe("枠別料金 priced for some slots only", () => {
     expect(withBlankOfferPricesFilled(every, "4500")).toBe(every);
     expect(withBlankOfferPricesFilled(some, "30")).toBe(some);
     expect(withBlankOfferPricesFilled(some, "")).toBe(some);
+  });
+});
+
+describe("全角の数字の受け取り（#867）", () => {
+  it("makes full-width digits, commas, periods and spaces half-width, and drops commas and spaces", () => {
+    expect(normalizeNumberText("３５００")).toBe("3500");
+    expect(normalizeNumberText("３，５００")).toBe("3500");
+    expect(normalizeNumberText("3,500")).toBe("3500");
+    expect(normalizeNumberText(" ３５　００ ")).toBe("3500");
+    expect(normalizeNumberText("５０．５")).toBe("50.5");
+  });
+
+  it("judges after making it half-width, and keeps the accepted range and the saved form as they were", () => {
+    expect(asPublicationPrice("３５００")).toBe(3500);
+    expect(asPublicationPrice("０")).toBe(0);
+    expect(asPublicationPrice("４９")).toBeNull();
+    expect(asPublicationPrice("５０")).toBe(50);
+    expect(asPublicationPrice("-1")).toBeNull();
+    expect(asPublicationPrice("3500円")).toBeNull();
+    const form: PublicationTermsForm = { ...publicationTermsForm(null, []), minimumParticipants: "１", minimumChargeableParticipants: "１", maxPartySize: "８", cancellationPolicy: "CUSTOM", cancellationWindowValue: "２", cancellationWindowUnit: "DAYS", cancellationRefundPercent: "５０．５", childPricingEnabled: true, childPriceYen: "１２，０００", childMinAge: "３", childMaxAge: "１２" };
+    expect(publicationTermsPayload(form, null)).toMatchObject({
+      minimumParticipants: 1, minimumChargeableParticipants: 1, maxPartySize: 8,
+      cancellationWindowMinutesBeforeStart: 2880, cancellationRefundBasisPoints: 5050,
+      childPricing: { priceYen: 12000, minAge: 3, maxAge: 12 },
+    });
+  });
+
+  it("says why a number is not taken, under its own field, and says nothing for an empty or a good one", () => {
+    expect(numberFieldProblem("price", "")).toBeNull();
+    expect(numberFieldProblem("price", "３５００")).toBeNull();
+    expect(numberFieldProblem("price", "30000円")).toBe("金額は数字で入力してください（例：30000）。");
+    expect(numberFieldProblem("price", "10")).toBe("50円以上で入力してください。無料にするときは 0 を入力します。");
+    expect(numberFieldProblem("price", "0")).toBeNull();
+    expect(numberFieldProblem("count", "８")).toBeNull();
+    expect(numberFieldProblem("count", "八")).toBe("数字で入力してください（例：8）。");
+    expect(numberFieldProblem("count", "1.5")).toBe("数字で入力してください（例：8）。");
+    expect(numberFieldProblem("percent", "５０．５")).toBeNull();
+    expect(numberFieldProblem("percent", "101")).toBe("0〜100 の数字で入力してください（小数点以下は2桁まで）。");
+    expect(numberFieldProblem("percent", "50%")).toBe("0〜100 の数字で入力してください（小数点以下は2桁まで）。");
   });
 });

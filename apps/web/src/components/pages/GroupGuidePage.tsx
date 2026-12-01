@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { buttonClass } from "@/components/ui";
 import { config } from "@/lib/config";
@@ -107,6 +108,9 @@ export function GroupGuidePage({ guide }: { guide: GroupGuide }) {
         <p className="mt-2 text-muted">{guide.closing.body}</p>
         <a href={ask} className={buttonClass("primary", "mt-5 w-full sm:w-auto")}>{guide.cta}</a>
       </section>
+
+      {/* 体験を載せたい人への、小さな入口（#889）。団体・学校の相談とは別の道。 */}
+      <p className="mt-8 text-muted text-meta">体験を載せたい方は、<Link href="/ja/host" className="inline-flex min-h-11 items-center text-ink underline underline-offset-4 hover:text-moss">ホスト募集のページ</Link>へ。</p>
     </div>
   );
 }

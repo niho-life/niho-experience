@@ -2,7 +2,7 @@ import "server-only";
 import { HOST_ACCOUNT_LIMITS, StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError, type SalesPlanState } from "@niho-experience/experience-store";
 import { config } from "@/lib/config";
 import { reauthenticationHref } from "@/lib/host/niho-identity-server";
-import { HOST_EMAIL_SIGN_IN_PATH, hostPayoutSettingsPath, withQuery } from "@/lib/host/routes";
+import { HOST_EMAIL_SIGN_IN_PATH, hostExperienceSalesEditPath, withQuery } from "@/lib/host/routes";
 import { noStoreJson, readHostSession } from "@/lib/host/server";
 import { recentlyAuthenticated } from "@/lib/host/session";
 import { readBoundedJson } from "@/lib/read-bounded-json";
@@ -63,7 +63,7 @@ export async function agentSalesRequest(request: Request, context: Context): Pro
   if (!session || session.kind !== "experience") return error("SESSION_ENDED", 401);
   if (!recentlyAuthenticated(session, Date.now(), HOST_ACCOUNT_LIMITS.recentAuthenticationMinutes)) {
     // The page to sign in again at (NIHO's re-login for a bound account, else the emailed link); it comes back to 設定.
-    const returnTo = hostPayoutSettingsPath(requested.providerId);
+    const returnTo = hostExperienceSalesEditPath(requested.providerId, productId);
     const fallback = withQuery(HOST_EMAIL_SIGN_IN_PATH, { reauth: "1", next: returnTo });
     const href = await reauthenticationHref(session.hostAccountId, returnTo).catch(() => fallback);
     return noStoreJson({ error: { code: "REAUTH_REQUIRED", href } }, 401);

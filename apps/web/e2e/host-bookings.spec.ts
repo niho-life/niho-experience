@@ -40,19 +40,22 @@ test("nothing opens on its own: no 承認・返金・取消 is on the screen unt
   await expect(page.getByRole("button", { name: /承認|返金|取り消/ })).toHaveCount(0);
 });
 
-test("要対応 is first on これから, nearest first, and opens the booking instead of answering it (#838)", async ({ page }) => {
+test("a payment under review is a quiet 進行中 line, not a 要対応: nothing is asked of the host (#865)", async ({ page }) => {
   await signIn(page, "?mock=site-bookings");
   await page.goto("/host/bookings");
-  const needs = page.getByRole("region", { name: "要対応" });
-  // The payment that arrived after the hold: no seat is kept, so it waits for the host.
-  await expect(needs.getByRole("heading", { name: "要対応 1" })).toBeVisible();
-  await expect(needs).toContainText("Léa Dubois");
-  await expect(needs).toContainText("席はまだ確保されていません");
-  const open = needs.getByRole("link", { name: "確認" });
+  // The payment that arrived after the hold: no seat is kept, and NIHO support settles it. The host has nothing to answer.
+  await expect(page.getByRole("region", { name: "要対応" })).toHaveCount(0);
+  const waiting = page.getByRole("region", { name: "進行中" });
+  await expect(waiting.getByRole("heading", { name: "進行中 1" })).toBeVisible();
+  await expect(waiting).toContainText("Léa Dubois");
+  await expect(waiting).toContainText("席はまだ確保されていません");
+  await expect(waiting).toContainText("ここですることはありません");
+  const open = waiting.getByRole("link", { name: "内容を見る" });
   await expect(open).toHaveAttribute("href", /booking=00000000-0000-4000-8000-00000000b105$/);
-  // It sits above the day sections.
-  const [needsBox, listBox] = [await needs.boundingBox(), await list(page).boundingBox()];
-  expect(needsBox!.y).toBeLessThan(listBox!.y);
+  // It is still on the screen twice over: here, and under its day with its pill. It sits above the day sections.
+  await expect(row(page, "Léa Dubois")).toContainText("確認待ち");
+  const [waitingBox, listBox] = [await waiting.boundingBox(), await list(page).boundingBox()];
+  expect(waitingBox!.y).toBeLessThan(listBox!.y);
   await expect(page.getByRole("button", { name: /承認|返金|取り消/ })).toHaveCount(0);
   await open.click();
   await expect(page).toHaveURL(/booking=00000000-0000-4000-8000-00000000b105/);
@@ -61,14 +64,14 @@ test("要対応 is first on これから, nearest first, and opens the booking i
   await expect(page.getByRole("group", { name: "予約の絞り込み" }).getByRole("button")).toHaveText(["これから", "過去", "取消済み"]);
   await page.goto("/host/bookings?filter=pending");
   await expect(chip(page, "これから")).toHaveAttribute("aria-pressed", "true");
-  await expect(needs).toBeVisible();
+  await expect(waiting).toBeVisible();
 });
 
 test.describe("a low PC screen (1403×671)", () => {
   test.use({ viewport: { width: 1403, height: 671 } });
   test.beforeEach(({}, testInfo) => test.skip(testInfo.project.name !== "host-desktop"));
 
-  test("the title, the 要対応 and the next session's heading are all in view", async ({ page }) => {
+  test("the title, the 進行中 line and the next session's heading are all in view", async ({ page }) => {
     await signIn(page, "?mock=site-bookings");
     await page.goto("/host/bookings");
     const inView = async (locator: Locator, label: string) => {
@@ -76,7 +79,7 @@ test.describe("a low PC screen (1403×671)", () => {
       expect(box && box.y >= 0 && box.y + box.height <= 671, label).toBe(true);
     };
     await inView(page.getByRole("heading", { level: 1, name: "予約" }), "title");
-    await inView(page.getByRole("region", { name: "要対応" }).getByRole("link", { name: "確認" }), "first need");
+    await inView(page.getByRole("region", { name: "進行中" }).getByRole("link", { name: "内容を見る" }), "first line");
     await inView(list(page).getByRole("heading", { level: 3 }).first(), "next session");
   });
 });
@@ -300,7 +303,7 @@ test.describe("this site's bookings (?mock=site-bookings)", () => {
     await expectAmounts(hannah, { 予約者の支払い: "¥60,000", "NIHO の手数料": "¥6,000", 受取額: "¥54,000" });
     await expect(fees(hannah)).toContainText("通訳・お手伝いの人件費は含みません");
     const request = hannah.getByRole("region", { name: "申込内容" });
-    await expect(value(request, "取消条件")).toHaveText("48時間前まで無料");
+    await expect(value(request, "取消条件")).toHaveText("開始48時間前まで無料");
     await expect(request).not.toContainText("手数料");
     // NIHO's own panels know NIHO's bookings only; the preview cancels nothing.
     await expect(hannah).not.toContainText("料金・精算状況は現在確認できません");

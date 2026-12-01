@@ -10,6 +10,7 @@ const state = vi.hoisted(() => ({
   config: {} as Record<string, unknown>,
   classification: null as { category: string | null; area: string | null } | null,
   nextDates: [] as unknown[],
+  leadHours: null as number | null,
   related: [] as unknown[],
   reviews: null as JourneyReviews | null,
 }));
@@ -17,14 +18,14 @@ vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
 vi.mock("@/lib/config", () => ({ get config() { return state.config; } }));
 vi.mock("@/lib/journey", () => ({ getLiveReviews: vi.fn(async () => state.reviews) }));
-vi.mock("@/lib/guest-booking-source", () => ({ siteNextDates: vi.fn(async () => state.nextDates) }));
+vi.mock("@/lib/guest-booking-source", () => ({ siteNextDates: vi.fn(async () => state.nextDates), siteBookingLeadHours: vi.fn(async () => state.leadHours) }));
 vi.mock("@/lib/guide-registry", () => ({ guidesAboutExperience: vi.fn(async () => ({ guides: [], draftSlugs: [] })) }));
 vi.mock("@/lib/experience/site-related", () => ({ relatedSiteExperienceCards: vi.fn(async () => state.related) }));
 vi.mock("@/lib/experience-categories-server", () => ({ loadClassificationOf: vi.fn(async () => state.classification) }));
 vi.mock("@/components/Analytics", () => ({ TrackView: () => createElement("span", { "data-track": "experience_view" }) }));
 vi.mock("@/components/DetailGallery", () => ({ DesktopGallery: () => null, MobileGallery: () => null }));
 vi.mock("@/components/MapboxLocationMap", () => ({ MapboxLocationMap: () => createElement("div") }));
-vi.mock("@/components/Photo", () => ({ Photo: () => createElement("img", { alt: "" }) }));
+vi.mock("@/components/Photo", () => ({ Photo: (props: { alt?: string }) => createElement("img", { alt: props.alt ?? "" }) }));
 
 import { sitePublicationCard } from "@/lib/experience/site-card-model";
 import { SitePublicationPage } from "./SitePublicationPage";
@@ -55,6 +56,7 @@ beforeEach(() => {
   state.config = { siteUrl: "https://experience.example.test", indexingAllowed: true, japaneseSiteEnabled: true, bookingsEnabled: true, guestBookingEnabled: true, groupInquiryEnabled: true, peoplePagesEnabled: true, nihoWebOrigin: "https://niho.example.test" };
   state.classification = { category: "food", area: "kita" };
   state.nextDates = [];
+  state.leadHours = null;
   state.related = [];
   state.reviews = null;
 });
@@ -246,13 +248,37 @@ describe.each([["en"], ["ja"]] as const)("the detail page in %s: the same sectio
 });
 
 describe("the detail page in Japanese: the differences that stay", () => {
-  it("says only that the meeting point is shared after booking: there is no Japanese manuscript for it", async () => {
+  it("says that the meeting point is shared after booking, and never shows the English overview (the Japanese manuscript has no field for it yet) (#886)", async () => {
     const html = await render("ja");
-    expect(html).toContain("集合場所は、予約が確定したあとにお伝えします。");
+    expect(html).toContain("正確な集合場所は、予約が確定したあとにお伝えします。");
     expect(html).not.toContain("Meet at the gate.");
-    const publicMeeting = await render("ja", item({ publication: { meetingPointDisclosure: "PUBLIC", meetingPoint: { name: "Gate", exteriorPhotoIndex: null } } }));
-    expect(publicMeeting).not.toContain("集合場所");
-    expect(publicMeeting).not.toContain("Gate");
+  });
+
+  it("shows the published meeting place's name in Japanese too, and its exterior photo with a Japanese description (#886)", async () => {
+    const publicMeeting = await render("ja", item({ publication: { meetingPointDisclosure: "PUBLIC", meetingPoint: { name: "Gate", exteriorPhotoIndex: 0 }, photos: [{ src: "/p/gate.jpg", alt: "The gate", altJa: "門の外観", publicCredit: null }] } }));
+    expect(publicMeeting).toContain("Gate");
+    expect(publicMeeting).toContain("門の外観");
+    // 確定メールに集合の情報は入らない。予約ページと、開始の24時間前のメールで伝える（docs/guest-booking.md）
+    expect(publicMeeting).toContain("建物の入り方は、予約ページと、開始の24時間前のメールでお伝えします。");
+    expect(publicMeeting).not.toContain("確定メール");
+    expect(publicMeeting).not.toContain("Meet at the gate.");
+  });
+
+  it("a Japanese-original product keeps its station walk (the overview is already Japanese) (#886)", async () => {
+    const overview = "鎌倉駅から徒歩5分、赤い門の前です。";
+    const html = await render("ja", item({ publication: { japaneseOnly: true, meetingOverview: overview } }));
+    expect(html).toContain("鎌倉駅から徒歩5分");
+    expect(html).toContain(overview);
+  });
+
+  it("shows the Japanese meeting overview as soon as the Japanese manuscript has one (the editor's R3), and the station walk from it (#886)", async () => {
+    const overview = "鎌倉駅から徒歩5分、赤い門の前です。";
+    const html = await render("ja", item({ ja: { meetingOverview: overview } }));
+    expect(html).toContain(overview);
+    expect(html).toContain("鎌倉駅から徒歩5分");
+    expect(html).not.toContain("Meet at the gate.");
+    // English is unchanged: its own overview.
+    expect(await render("en")).toContain("Meet at the gate.");
   });
 
   it("keeps the provider section and nests Japanese people details beneath it", async () => {
@@ -291,7 +317,8 @@ describe("the detail page in Japanese: the differences that stay", () => {
       expect(html.match(/id="host"/g)).toHaveLength(1);
       expect(hostSection(html)).toContain("NIHO kamakura");
       expect(hostSection(html)).not.toContain("Panasonic");
-      expect(hostSection(html)).toContain(">N</span>");
+      // 顔が無いときは、頭文字だけの大きな枠を置かない（#886）
+      expect(hostSection(html)).not.toContain(">N</span>");
     }
     expect(jaBusiness).toContain("ホストについて");
     expect(jaBusiness).toContain("NIHO kamakura が開催");
@@ -303,7 +330,9 @@ describe("the detail page in Japanese: the differences that stay", () => {
     expect(jaUnknown).not.toContain("が開催");
     const jaPerson = await render("ja", registered("PERSON"));
     expect(jaPerson).toContain("NIHO kamakuraさんと");
-    expect(hostSection(jaPerson)).toContain("rounded-full");
+    // 顔が無い個人のホストも、頭文字の枠は置かず、名前の1行（#886）
+    expect(hostSection(jaPerson)).toContain("NIHO kamakura");
+    expect(hostSection(jaPerson)).not.toContain("rounded-full");
   });
 
   it("labels a business public-profile host in both languages, with its people on the Japanese page", async () => {
@@ -345,5 +374,20 @@ describe("the detail page in Japanese: the differences that stay", () => {
 
   it("does not show the English-only meeting overview or guides section, and the English page keeps its overview", async () => {
     expect(await render("en")).toContain("Meet at the gate.");
+  });
+});
+
+describe("the glance on the detail page: the booking lead (#886)", () => {
+  it("says when bookings close only if the sittings agree, in hours or minutes", async () => {
+    state.nextDates = [{ offerId: "offer-a", date: "2026-11-20", startAt: "2026-11-20T01:00:00.000Z", endAt: "2026-11-20T02:30:00.000Z", bookingClosesAt: "2026-11-19T01:00:00.000Z", seatsLeft: 4, bookable: true, reason: null }];
+    state.leadHours = 24;
+    expect(await render("en")).toContain("Book at least 24 hours ahead.");
+    state.leadHours = 1;
+    expect(await render("en")).toContain("Book at least 1 hour ahead.");
+    state.leadHours = 0.5;
+    expect(await render("ja")).toContain("開始の30分前まで予約できます。");
+    state.leadHours = null;
+    expect(await render("en")).not.toContain("Book at least");
+    expect(await render("ja")).not.toContain("まで予約できます。");
   });
 });

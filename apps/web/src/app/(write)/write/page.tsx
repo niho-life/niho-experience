@@ -1,3 +1,4 @@
+import { HOST_HOME_PATH } from "@/lib/host/routes";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { WriteList } from "@/components/write/WriteList";
@@ -9,7 +10,7 @@ export const metadata: Metadata = { title: "記事" };
 
 /** 読み込めないときは、隠さず「もう一度読み込む」を出す（#845、決めごと8）。 */
 function State({ message, retry }: { readonly message: string; readonly retry?: string }) {
-  return <main id="main" className="write-state"><h1>記事を書く</h1><p>{message}</p>{retry ? <a href={retry}>もう一度読み込む</a> : null}<Link href="/host">ホスト画面へ戻る</Link></main>;
+  return <main id="main" className="write-state"><h1>記事を書く</h1><p>{message}</p>{retry ? <a href={retry}>もう一度読み込む</a> : null}<Link href={HOST_HOME_PATH}>ホスト画面へ戻る</Link></main>;
 }
 
 export default async function WriteIndexPage({ searchParams }: { readonly searchParams: Promise<Record<string, string | string[] | undefined>> }) {

@@ -37,7 +37,7 @@ describe("ホストを追加", () => {
 
 describe("「ホストを選んでください」", () => {
   it("comes with the way to choose a host, other errors do not", () => {
-    expect(renderToStaticMarkup(createElement(HostErrorMessage, { text: PROVIDER_REQUIRED_MESSAGE }))).toContain('href="/host/account#account-providers"');
+    expect(renderToStaticMarkup(createElement(HostErrorMessage, { text: PROVIDER_REQUIRED_MESSAGE }))).toContain('href="/host/menu"');
     expect(renderToStaticMarkup(createElement(HostErrorMessage, { text: "保存できませんでした。" }))).not.toContain("href");
   });
 });
