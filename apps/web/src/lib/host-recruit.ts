@@ -1,4 +1,4 @@
-import { SALES_PLAN_BASIS_POINTS } from "./ja-service-copy";
+import { INDEPENDENT_RATE, NIHO_SUPPORT_PAYOUT_TIMING, NIHO_SUPPORT_RATE, receivedYen, SALES_PLAN_BASIS_POINTS } from "./sales-plan-facts";
 
 /**
  * ホスト募集のページ（`/host`・`/ja/host`、#889）の言葉。日英で同じ部品・同じ順（#658）で、言葉だけを変える。
@@ -43,11 +43,9 @@ export interface HostRecruitCopy {
   readonly legal: { readonly hostTerms: string; readonly supportTerms: string; readonly independentTerms: string };
 }
 
-const percent = (basisPoints: number) => `${basisPoints / 100}%`;
-const SUPPORT_RATE = percent(SALES_PLAN_BASIS_POINTS.support);
-const INDEPENDENT_RATE = percent(SALES_PLAN_BASIS_POINTS.independent);
+const SUPPORT_RATE = NIHO_SUPPORT_RATE;
 /** 1万円の例（決済手数料込みの料率を引いた残り）。料率から出し、別の数字を書かない。 */
-const received = (basisPoints: number) => (10_000 * (10_000 - basisPoints) / 10_000).toLocaleString("en-US");
+const received = (basisPoints: number) => receivedYen(basisPoints).toLocaleString("en-US");
 
 export const HOST_RECRUIT: Readonly<Record<"ja" | "en", HostRecruitCopy>> = {
   ja: {
@@ -85,7 +83,7 @@ export const HOST_RECRUIT: Readonly<Record<"ja" | "en", HostRecruitCopy>> = {
         { label: "契約の相手（販売者）", support: "NIHO Travel の運営法人", independent: "あなた" },
         { label: "始めるのに要る物", support: "なし（受取口座はあとで）", independent: "自分の Stripe と、販売者の名前・所在地・電話・メールアドレスの公開（法人は運営責任者名も）" },
         { label: "返金・異議申立てのとき", support: "売上から引いた額で、報酬を計算します", independent: "それに伴う損失は、あなたが負担します" },
-        { label: "お金が届く日", support: "開催した月の翌月15日", independent: "あなたの Stripe の設定のとおり" },
+        { label: "お金が届く日", support: NIHO_SUPPORT_PAYOUT_TIMING, independent: "あなたの Stripe の設定のとおり" },
       ],
       exampleLabel: "1万円の予約で",
       exampleSupport: `${received(SALES_PLAN_BASIS_POINTS.support)}円を受け取る`,

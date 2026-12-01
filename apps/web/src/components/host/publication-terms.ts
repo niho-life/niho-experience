@@ -165,3 +165,24 @@ export function publicationTermsPayload(value: PublicationTermsForm, existing: E
   }
   return payload;
 }
+
+/**
+ * 取消条件が、旅行者の画面に出る言葉（#891）。公開ページ・予約フォームの文（`Policy.tsx`、`BookingForm.tsx`、`ExperiencePageContent.tsx`）と同じ。
+ * 期限と返金割合を決めた条件（CUSTOM）は、分に直して「N分前までの取消でP％返金」（英語は「P% refund for cancellations up to N minutes before start」）。
+ * 決まっていない・正しくないときは null。ホストの「旅行者にどう見えるか」の例と、「同意して始める」の確認の要約に使う。
+ */
+export function travelerCancellationText(form: Pick<PublicationTermsForm, "cancellationPolicy" | "cancellationWindowValue" | "cancellationWindowUnit" | "cancellationRefundPercent">, locale: "ja" | "en" = "ja"): string | null {
+  switch (form.cancellationPolicy) {
+    case "": return null;
+    case "NONE": return locale === "ja" ? "返金不可" : "Non-refundable";
+    case "FREE_UNTIL_24H": return locale === "ja" ? "開始24時間前までキャンセル無料" : "Free cancellation until 24 hours before the start";
+    case "FREE_UNTIL_48H": return locale === "ja" ? "開始48時間前までキャンセル無料" : "Free cancellation until 48 hours before the start";
+    case "CUSTOM": {
+      const minutes = cancellationMinutes(form.cancellationWindowValue, form.cancellationWindowUnit);
+      const basisPoints = refundBasisPoints(form.cancellationRefundPercent);
+      if (minutes === null || basisPoints === null) return null;
+      const percent = (basisPoints / 100).toLocaleString(locale === "ja" ? "ja-JP" : "en-US");
+      return locale === "ja" ? `${minutes}分前までの取消で${percent}％返金` : `${percent}% refund for cancellations up to ${minutes} minutes before start`;
+    }
+  }
+}
