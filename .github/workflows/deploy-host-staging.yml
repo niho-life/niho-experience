@@ -428,12 +428,11 @@ jobs:
           host_page="$(curl -fsS --max-time 30 "${URL}/host")"
           grep -qF 'href="/host/auth/login"' <<< "$host_page"
           if jq -e '.EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED == "true"' <<< "$FLAG_EXPECTED_ENV" >/dev/null; then
+            # The entrance is the contract, not its wording: the copy changes with the page (#889).
             grep -qF 'href="/host/start"' <<< "$host_page"
-            grep -qF 'Start with your NIHO account' <<< "$host_page"
             if jq -e '.EXPERIENCE_JAPANESE_SITE_ENABLED == "true"' <<< "$FLAG_EXPECTED_ENV" >/dev/null; then
               ja_host_page="$(curl -fsS --max-time 30 "${URL}/ja/host")"
               grep -qF 'href="/host/start"' <<< "$ja_host_page"
-              grep -qF 'NIHOアカウントで始める' <<< "$ja_host_page"
             fi
           fi
           # Authentication/Google acceptance uses the stable origin only, after promotion.
