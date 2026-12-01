@@ -52,8 +52,8 @@ export default async function HostExperiencePage({ params, searchParams }: { par
     const owner = context?.provider?.memberRole === "OWNER";
     // With Experience host accounts the OWNER consents in 設定 › 受取口座 (ADR 0003 slice 3), not on NIHO.
     return config.hostAccountsEnabled
-      ? <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={hostPayoutSettingsPath(providerId)} paymentConsentLabel="受取口座の同意へ" publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} pageNotice={context?.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />
-      : <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={new URL("/connect/experience-payments", config.nihoWebOrigin).href} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} pageNotice={context?.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
+      ? <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={hostPayoutSettingsPath(providerId)} paymentConsentLabel="受取口座の同意へ" publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} hostName={context?.provider?.displayName} pageNotice={context?.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />
+      : <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={new URL("/connect/experience-payments", config.nihoWebOrigin).href} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} hostName={context?.provider?.displayName} pageNotice={context?.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
   }
   const context = await hostPageContext(query);
   if (!context) return null;
