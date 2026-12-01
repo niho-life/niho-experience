@@ -65,7 +65,7 @@ export function bookingConfirmationEmailJa(
           } as const,
         ]
       : []),
-    { kind: "p", text: grant
+    { kind: "p", text: grant && !free
       ? `集合場所などのご案内は、準備ができ次第、予約ページに出ます。開始の24時間前にメールでもお送りします（直前のご予約は、すぐお送りします）。前日までに届かないときは、予約ページから${contact}にお問い合わせください。`
       : `${contact}から、開催前に集合場所などのご案内をお送りします。` },
     ...(email.experienceListed === false
@@ -147,8 +147,11 @@ export function bookingNoticeEmailJa(email: BookingNoticeEmail, options: { reado
       facts,
       { kind: "p", text: refund },
       // ホストの都合の中止：体験のページが残っているときは、別の日へのリンク（#885）。
-      ...(email.cancelledBy === "HOST" && email.experienceListed !== false
-        ? [{ kind: "link", lead: "別の日はいかがでしょうか。", label: "ほかの日を見る", href: absolute(options.siteUrl, `/ja/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const]
+      // 公開中で、いま予約を受け付けているときだけ。そうでなければ体験のページに日は無いので、体験の一覧へ。
+      ...(email.cancelledBy === "HOST"
+        ? [email.experienceListed !== false && email.experienceAcceptsBookings !== false
+          ? { kind: "link", lead: "別の日はいかがでしょうか。", label: "ほかの日を見る", href: absolute(options.siteUrl, `/ja/experiences/${encodeURIComponent(email.experienceSlug)}`) } as const
+          : { kind: "link", lead: "ほかの体験はいかがでしょうか。", label: "ほかの体験を見る", href: absolute(options.siteUrl, "/ja/experiences") } as const]
         : []),
       ...page,
       support,
@@ -175,7 +178,10 @@ export function bookingNoticeEmailJa(email: BookingNoticeEmail, options: { reado
     // #885：お支払いは席を放したあとに届いた。受け取り済み・席を確認中・席が取れなければ全額返金・もう一度払う必要はない、を言う。
     return japanMail(`お支払いを受け取りました：${experience}（${day}）`, [
       greeting(email.guestName),
-      { kind: "p", text: `お支払い（${moneyJa(email.totalAmount, email.currency)}）は受け取っています。ご予約はまだ確定していません。席の確認をしています。事務局からメールでご連絡します。席が取れなかった場合は、全額をお返しします。もう一度お支払いいただく必要はありません。` },
+      // 独立販売はホスト自身の販売で、NIHO はアプリの中で返金できない。返金は約束しない（#885）。
+      { kind: "p", text: identity?.bookingContact === "PROVIDER"
+        ? `お支払い（${moneyJa(email.totalAmount, email.currency)}）は受け取っています。お席をご用意できるか確認しています。もう一度お支払いにならないでください。結果はメールでお知らせします。`
+        : `お支払い（${moneyJa(email.totalAmount, email.currency)}）は受け取っています。ご予約はまだ確定していません。席の確認をしています。事務局からメールでご連絡します。席が取れなかった場合は、全額をお返しします。もう一度お支払いいただく必要はありません。` },
       facts,
       ...page,
       support,

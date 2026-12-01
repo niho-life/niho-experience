@@ -137,14 +137,14 @@ test.describe("/booking/return", () => {
     await expect(page.locator("main")).toContainText("Your confirmation comes by email once your payment goes through.");
     await page.goto("/booking/return?type=approval");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("The host will review your request");
-    await expect(page.locator("main")).toContainText("You are charged only if they accept");
+    await expect(page.locator("main")).toContainText("You are charged only if the host accepts");
     await expect(page.locator("main")).not.toContainText(/you're booked|booking confirmed|payment (was )?(successful|received|complete)/i);
   });
 
   test("the managed request explains the payment link separately from legacy approval", async ({ page }) => {
     await page.goto("/booking/return?type=managed-request");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("NIHO will review your request");
-    await expect(page.locator("main")).toContainText("does not require a card or take payment");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("NIHO support will review your request");
+    await expect(page.locator("main")).toContainText("A request takes no card and no payment");
     await expect(page.locator("main")).toContainText("Stripe payment link");
   });
 

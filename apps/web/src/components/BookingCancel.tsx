@@ -14,6 +14,15 @@ export function notCancellableWords(ja: boolean): { title: string; body: string;
     : { title: "This booking can't be cancelled from here", body: "It may already be cancelled, or it may already be with NIHO support. Nothing was cancelled or refunded by this. Reload to see where it stands.", action: "Show the current state" };
 }
 
+/**
+ * The two answers beside the confirm button. Where the last answer was lost (`unsure`), whether the booking is cancelled is not known:
+ * the main button looks again, and the other sends the same command again. It never says "keep my booking" there (#885).
+ */
+export function boxButtonWords(ja: boolean, unsure: boolean): { main: string; retry: string | null } {
+  if (unsure) return ja ? { main: "もう一度確かめる", retry: "もう一度送る" } : { main: "Check again", retry: "Try again" };
+  return ja ? { main: "予約を残す", retry: null } : { main: "Keep my booking", retry: null };
+}
+
 const TEXT: Record<BookingCancelChoice, { start: string; confirm: string; busy: string; question: string }> = {
   FULL_REFUND: {
     start: "Cancel and get a full refund",
@@ -69,6 +78,8 @@ export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refun
   const ja = locale === "ja";
   const [step, setStep] = useState<Step>("idle");
   const commandId = useRef<string | null>(null);
+  // The last answer was lost: whether the booking is cancelled is not known, so nothing on the box says it is kept (#885).
+  const [unsure, setUnsure] = useState(false);
   // Focus follows the box (#885): into the confirmation when it opens, and back to the button that opened it when it is dismissed.
   const box = useRef<HTMLDivElement>(null);
   const start = useRef<HTMLButtonElement>(null);
@@ -102,9 +113,11 @@ export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refun
     }
     if (result.kind === "conflict") {
       commandId.current = null;
+      setUnsure(false);
       setStep("conflict");
       return;
     }
+    setUnsure(true);
     setStep("failed");
   }
 
@@ -131,12 +144,15 @@ export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refun
     );
   }
 
+  const failed = step === "failed" || (step === "busy" && unsure);
   return (
     <div className="mt-4">
       {step === "failed" ? (
         <div role="alert" className="mb-4">
-          <Notice tone="danger" title={ja ? "確認できませんでした。もう一度お試しください。" : "We couldn't confirm that. Please try again."}>
-            {ja ? "もう一度送っても、二重にキャンセルや返金されることはありません。" : "Trying again is safe: it won't cancel or refund twice."}
+          <Notice tone="danger" title={ja ? "結果を確認できませんでした" : "We couldn't confirm the result"}>
+            {ja
+              ? "キャンセルされたかどうか、まだ分かりません。「もう一度確かめる」で、現在の状態をご覧ください。もう一度送っても、二重にキャンセルや返金されることはありません。"
+              : "We can't tell yet whether it was cancelled. Check again to see where your booking stands. Sending it again is safe: it won't cancel or refund twice."}
           </Notice>
         </div>
       ) : null}
@@ -154,9 +170,12 @@ export function BookingCancel({ publicBookingId, choice, shownDeadlineUtc, refun
           <div className="mt-4 flex flex-wrap gap-3">
             {/* Cancelling is never the leaf-colored button (guest-airy-v1): the main one keeps the booking; the cancel is outlined, in the danger color. */}
             <button type="button" onClick={() => void submit()} disabled={step === "busy"} aria-busy={step === "busy" || undefined} className={buttonClass("secondary", choice === "REQUEST" ? "" : "border-danger text-danger")}>
-              {step === "busy" ? text.busy : text.confirm}
+              {step === "busy" ? text.busy : boxButtonWords(ja, failed).retry ?? text.confirm}
             </button>
-            <button type="button" onClick={() => { returnFocus.current = true; setStep("idle"); }} disabled={step === "busy"} className={buttonClass("primary")}>{ja ? "予約を残す" : "Keep my booking"}</button>
+            {/* Where the answer is not known the booking may be cancelled already: the main button looks again; it never says the booking is kept. */}
+            {failed
+              ? <button type="button" onClick={() => window.location.reload()} disabled={step === "busy"} className={buttonClass("primary")}>{boxButtonWords(ja, true).main}</button>
+              : <button type="button" onClick={() => { returnFocus.current = true; setStep("idle"); }} disabled={step === "busy"} className={buttonClass("primary")}>{boxButtonWords(ja, false).main}</button>}
           </div>
         </div>
       )}

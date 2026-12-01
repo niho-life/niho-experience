@@ -28,13 +28,14 @@ export function BookingReturn({ type, showReview, freeBooking = false, locale = 
   // A request still waiting for an answer has no booking page yet: no link to ask for one.
   const asked = approval || managedRequest;
   const items: Item[] = ja ? [
-    { icon: "mail", title: managedRequest ? "事務局からのメールをお待ちください" : approval ? "お申込みについてのメール" : "確認メールをご確認ください", text: managedRequest ? "承認された場合は、期限内にお支払いリンクからお支払いください。お支払い後にご予約が確定します。" : approval ? "お申込みがホストに届いたことをお知らせします。ホストが答えたら、あらためてお送りします。" : freeBooking ? "体験、日時、人数と、ご予約のページへのリンクをお知らせします。お支払いは不要です。" : "体験、日時、人数、お支払い額と、ご予約のページへのリンクをお知らせします。", ...(asked ? {} : { link: { label: "数分たっても届かないときは、リンクをもう一度送る", href: lookup } }) },
-    { icon: "pin", title: "集合場所のご案内", text: "ご予約が確定すると、集合場所のご案内が予約ページに出ます。開始の24時間前にメールでもお送りします（直前のご予約は、すぐお送りします）。" },
+    { icon: "mail", title: managedRequest ? "NIHO事務局からのメールをお待ちください" : approval ? "お申込みについてのメール" : "確認メールをご確認ください", text: managedRequest ? "承認された場合は、期限内にお支払いリンクからお支払いください。お支払い後にご予約が確定します。" : approval ? "お申込みがホストに届いたことをお知らせします。ホストが答えたら、あらためてお送りします。" : freeBooking ? "体験、日時、人数と、ご予約のページへのリンクをお知らせします。お支払いは不要です。" : "体験、日時、人数、お支払い額と、ご予約のページへのリンクをお知らせします。", ...(asked ? {} : { link: { label: "数分たっても届かないときは、リンクをもう一度送る", href: lookup } }) },
+    // A free booking makes no meeting-details snapshot and no day-before email: only the host's own message, so nothing is promised of either (#885).
+    { icon: "pin", title: "集合場所のご案内", text: freeBooking ? "集合場所のご案内は、ホストから開催前にお届けします。" : "ご予約が確定すると、集合場所のご案内が予約ページに出ます。開始の24時間前にメールでもお送りします（直前のご予約は、すぐお送りします）。" },
     { icon: "chat", title: "ご質問は", text: "ご予約の確定後、予約ページからホストにメッセージを送れます。" },
     ...(showReview ? [{ icon: "chat" as const, title: "感想を聞かせてください", text: "体験のあとで、いかがでしたかとおたずねします。" }] : []),
   ] : [
-    { icon: "mail", title: managedRequest ? "Wait for NIHO’s email" : approval ? "Watch for an email about your request" : "Check your email", text: managedRequest ? "If approved, use the payment link before it expires. Your booking is confirmed after payment." : approval ? "It tells you the request is with the host. Another follows when they answer." : freeBooking ? "The experience, date and time, your group and a link to your booking. No payment is due." : "The experience, the date and time, your group, what you paid and a link to your booking.", ...(asked ? {} : { link: { label: "Nothing after a few minutes? Send a link again", href: lookup } }) },
-    { icon: "pin", title: "Where to meet", text: "Once your booking is confirmed, the meeting details are on your booking page. We also email them 24 hours before the start (right away for a booking made closer than that)." },
+    { icon: "mail", title: managedRequest ? "Wait for an email from NIHO support" : approval ? "Watch for an email about your request" : "Check your email", text: managedRequest ? "If approved, use the payment link before it expires. Your booking is confirmed after payment." : approval ? "It tells you the request is with the host. Another follows when they answer." : freeBooking ? "The experience, date and time, your group and a link to your booking. No payment is due." : "The experience, the date and time, your group, what you paid and a link to your booking.", ...(asked ? {} : { link: { label: "Nothing after a few minutes? Send a link again", href: lookup } }) },
+    { icon: "pin", title: "Where to meet", text: freeBooking ? "Your host will send you the meeting details before the day." : "Once your booking is confirmed, the meeting details are on your booking page. We also email them 24 hours before the start (right away for a booking made closer than that)." },
     { icon: "chat", title: "A question?", text: "Once your booking is confirmed, write to your host from your booking page." },
     ...(showReview ? [{ icon: "chat" as const, title: "Share how it went", text: "After the experience, we ask how it was." }] : []),
   ];
@@ -60,8 +61,9 @@ export function BookingReturn({ type, showReview, freeBooking = false, locale = 
         ))}
       </ul>
       <div className="mt-10 flex flex-wrap gap-3">
-        <ButtonLink href={lookup}>{ja ? "ご予約を確認する" : "Find your booking"}</ButtonLink>
-        <ButtonLink href={ja ? "/ja/experiences" : "/experiences"} variant="secondary">{ja ? "体験を探す" : "Browse experiences"}</ButtonLink>
+        {/* A request still waiting for an answer has no booking to find: its one main button is the way on (#885, one main button per screen). */}
+        {asked ? null : <ButtonLink href={lookup}>{ja ? "ご予約を確認する" : "Find your booking"}</ButtonLink>}
+        <ButtonLink href={ja ? "/ja/experiences" : "/experiences"} variant={asked ? "primary" : "secondary"}>{ja ? "体験を探す" : "Browse experiences"}</ButtonLink>
         {backTo ? <BackToHostSite backTo={backTo} locale={locale} /> : null}
       </div>
       <p className="mt-8 text-muted text-meta">{ja ? "このページには、ご予約の状況は表示されません。状況は、お送りするメールでご確認ください。" : "This page can’t show your booking status. The email you get from us does."}</p>

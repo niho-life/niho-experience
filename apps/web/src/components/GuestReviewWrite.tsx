@@ -22,6 +22,20 @@ const JAPAN_TIME_JA = new Intl.DateTimeFormat("ja", {
   timeZone: "Asia/Tokyo", year: "numeric", month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit",
 });
 
+/** The words of the "what stood out" choices on the Japanese page: by the identifier the store keeps (the English `label` stays what the public review shows). */
+export const TAG_LABEL_JA: Readonly<Record<string, string>> = {
+  CALM_ATMOSPHERE: "落ち着いた雰囲気",
+  GOOD_FOR_BEGINNERS: "初めてでも安心",
+  EASY_TO_FIND: "場所が分かりやすい",
+  GREAT_HOST: "すてきなホスト",
+  GOOD_VALUE: "満足できる価格",
+};
+
+/** A choice's words on the page: Japanese where the page is Japanese, the store's own label otherwise. */
+export function reviewTagLabel(tag: { value: string; label: string }, ja: boolean): string {
+  return ja ? TAG_LABEL_JA[tag.value] ?? tag.label : tag.label;
+}
+
 /** The token never leaves memory except in same-origin POST bodies. No review text is placed in analytics or storage. */
 export function GuestReviewWrite({ tags, locale = "en" }: { tags: readonly { value: string; label: string }[]; /** The page's language (`?lang=ja` in a Japanese guest's email, #885). The review's own language is chosen below. */ locale?: "en" | "ja" }) {
   const ja = locale === "ja";
@@ -170,7 +184,7 @@ export function GuestReviewWrite({ tags, locale = "en" }: { tags: readonly { val
             {tags.map((tag) => (
               <label key={tag.value} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-2">
                 <input type="checkbox" checked={selectedTags.includes(tag.value)} onChange={(event) => setSelectedTags((current) => event.target.checked ? [...current, tag.value] : current.filter((value) => value !== tag.value))} disabled={sending} />
-                {tag.label}
+                {reviewTagLabel(tag, ja)}
               </label>
             ))}
           </div>

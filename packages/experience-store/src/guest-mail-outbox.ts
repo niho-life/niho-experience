@@ -9,6 +9,7 @@ import { StoreError, StoreValidationError } from "./errors.ts";
 import { isNihoPlatformApprovalSale, salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import { cancellationTermsOf, freeCancellationDeadlineUtc } from "./cancellation-terms.ts";
 import { validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
+import { productPageFlagsSql } from "./public-publication-scope.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
 import type { BookingRecord, GuestCancellationPolicy } from "./types.ts";
@@ -49,8 +50,10 @@ export interface BookingConfirmationEmail {
   readonly guestLanguage: "EN" | "JA";
   readonly experienceTitle: string;
   readonly experienceSlug: string;
-  /** False once the experience is no longer listed: the email does not link to its page (#885). Omitted is listed. */
+  /** False once the experience's public page is gone (the page readers' own conditions): the email does not link to it (#885). Omitted is listed. */
   readonly experienceListed?: boolean;
+  /** Whether that page also takes bookings now. Omitted is open. */
+  readonly experienceAcceptsBookings?: boolean;
   /**
    * 日本語を原文にした商品（#59）。英語側の詳細ページは無く、商品ページは `/ja/experiences/{slug}` だけにある。
    * 省略は false（英語原文の商品）。並行する変更が作る fixture を壊さないよう、省略できる。
@@ -207,6 +210,8 @@ export interface BookingNoticeFacts {
   readonly hostDisplayName: string;
   /** Whether the experience still has a public page, and whether that page is the Japanese one only (#885): where "see other dates" may lead. */
   readonly experienceListed?: boolean;
+  /** Whether that page also takes bookings now: "see other dates" is offered only then. */
+  readonly experienceAcceptsBookings?: boolean;
   readonly japaneseOnly?: boolean;
   /** Exact seller/provider/contact identity for the two active sales plans. */
   readonly bookingIdentity?: BookingConfirmationEmail["bookingIdentity"];
@@ -474,7 +479,8 @@ function emailFromRow(row: DbRow): BookingConfirmationEmail | null {
     guestLanguage: guestLanguageOf(row),
     experienceTitle: experienceTitleFor(row),
     experienceSlug: text(row.slug, "slug"),
-    experienceListed: row.product_status === "PUBLISHED",
+    experienceListed: row.page_visible === true,
+    experienceAcceptsBookings: row.booking_open === true,
     japaneseOnly: row.japanese_only === true,
     localDate: text(occurrence.localDate, "occurrence_snapshot.localDate"),
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
@@ -571,7 +577,8 @@ function noticeFromRow(row: DbRow): BookingNoticeEmail | null {
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
     hostDisplayName: text(seller.displayName, "seller_snapshot.displayName"),
-    experienceListed: row.product_status === "PUBLISHED",
+    experienceListed: row.page_visible === true,
+    experienceAcceptsBookings: row.booking_open === true,
     japaneseOnly: row.japanese_only === true,
     ...(identity ? { bookingIdentity: identity } : {}),
   };
@@ -1120,7 +1127,7 @@ export class GuestMailOutbox {
                 (b.occurrence_snapshot->>'endUtc')::timestamptz + make_interval(days => $5) > clock_timestamp() AS link_open,
                 (b.occurrence_snapshot->>'startUtc')::timestamptz > clock_timestamp() AS before_start,
                 g.guest_email, g.guest_name, g.guest_language, g.approval_status, g.checkout_session_ref,
-                g.adult_count, g.child_count, p.public_title, p.slug, p.status AS product_status,
+                g.adult_count, g.child_count, p.public_title, p.slug, ${productPageFlagsSql("b.provider_id", "b.product_id")},
                 CASE WHEN g.guest_language='JA' THEN NULLIF(btrim(pub.content->'ja'->>'title'),'') END AS public_title_ja,
                 pub.content->>'japaneseOnly' = 'true' AS japanese_only,
                 provider.public_display_name AS provider_public_name,provider.public_display_name_en AS provider_public_name_en,
