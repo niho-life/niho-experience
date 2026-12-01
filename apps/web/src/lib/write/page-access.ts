@@ -1,6 +1,6 @@
 import "server-only";
 import { redirect } from "next/navigation";
-import { resolveHostAccountDisplay } from "@/lib/host/account-display-server";
+import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { hostReturnPathOrNull, withQuery } from "@/lib/host/routes";
 import { readHostSession } from "@/lib/host/server";
 import { loadWriteContext, type WriteContext } from "./server";
@@ -30,13 +30,13 @@ export async function loadWritePageAccess(returnPath: string): Promise<WritePage
   if (loaded.ok) {
     let session: Awaited<ReturnType<typeof readHostSession>> = null;
     try { session = await readHostSession(); } catch { /* current OWNER resolution above remains authoritative */ }
-    // The same name and photo as the host console shows (#859): NIHO's at sign-in, else the person's own profile, else the neutral
-    // 「NIHO アカウント」. A writer with no host has no profile to read, so only what the session has.
+    // The same name and photo as the host console shows (#859), and by the same call: NIHO's at sign-in, else the person's own profile at their hosts in the
+    // order of the console's list (all of them, whatever the role: not the OWNER-only list the article operations are checked against), else the neutral
+    // 「NIHO アカウント」. What is allowed to write is still `loaded.value`'s; this only names the person.
     let account: WritePageContext["account"] = { displayName: "", iconUrl: null };
     if (session) {
-      try {
-        account = await resolveHostAccountDisplay(session, loaded.value.ownerProviders.map((provider) => ({ id: provider.id, actorId: loaded.value.actorId })));
-      } catch { account = { displayName: session.displayName, iconUrl: session.iconUrl }; }
+      try { account = await hostAccountDisplay(session); }
+      catch { account = { displayName: session.displayName, iconUrl: session.iconUrl }; }
     }
     return { ok: true, context: { ...loaded.value, account } };
   }
