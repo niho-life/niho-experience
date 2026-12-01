@@ -18,6 +18,7 @@ import {
   GOOGLE_DISCONNECTED_TEXT,
   GOOGLE_NOT_CONNECTED,
   googleCalendarView,
+  googleDisconnectEffectText,
   liveGoogleSyncLines,
   liveGoogleText,
   renewIcsUrl,
@@ -51,7 +52,7 @@ const URL_FIELD = "block min-h-10 w-full rounded-[10px] border border-line-stron
 const STOP_BUTTON =
   "inline-flex h-[38px] [[data-host-ui]_&]:h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-full border border-line-strong bg-canvas px-4 text-action-sm   text-danger hover:bg-danger-pale";
 const DISCONNECT_TITLE = "Google カレンダーの接続を切りますか？";
-const DISCONNECT_TEXT = "切っても予約は消えません。書き込んだ予定は残ります。予定がある時間の判定は止まります。";
+const DISCONNECT_TEXT = googleDisconnectEffectText(false);
 const RENEW_TITLE = "URL を作り直しますか？";
 const RENEW_TEXT = "今の URL は使えなくなります。登録したカレンダーで、新しい URL を登録し直してください。";
 
