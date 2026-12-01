@@ -2,12 +2,13 @@
 
 import { useId, useRef, useState } from "react";
 import { yen } from "@/host/format";
-import { SITE_CANCEL_NOTE_MAX, SITE_CANCEL_REASONS, SITE_CANCEL_RESULT_UNKNOWN_TEXT, SITE_SESSION_CANCEL_REASONS } from "@/host/site-bookings";
+import { SITE_CANCEL_NOTE_MAX, SITE_CANCEL_REASONS, SITE_CANCEL_RESULT_UNKNOWN_TEXT, SITE_CONTACT_ASK, SITE_SESSION_CANCEL_REASONS } from "@/host/site-bookings";
 import type { CancellationReason } from "@niho-experience/experience-store";
 import { DISABLED, FIELD_LABEL } from "./editor-parts";
 import { TEXTAREA } from "./fields";
 import { CHOICE, CHOICE_INPUT, DANGER_BUTTON, GROUP_LABEL } from "./HostBookingDialogs";
 import { HostConfirmDialog } from "./HostConfirmDialog";
+import { HostContactLink } from "./HostContactLink";
 import { HostReload } from "./HostReload";
 
 /*
@@ -74,8 +75,10 @@ function CancelFields({ reasons, reason, setReason, note, setNote, first }: {
 }
 
 /** One booking: 取り消して全額を返金する. */
-export function SiteBookingCancelDialog({ guest, when, amountYen, onConfirm, onClose }: {
+export function SiteBookingCancelDialog({ guest, bookingId, when, amountYen, onConfirm, onClose }: {
   guest: string;
+  /** The booking's number, for the way to ask NIHO (nothing else of the guest goes into it). */
+  bookingId?: string | null;
   when: string;
   amountYen: number;
   onConfirm: (choice: SiteCancelChoice) => void;
@@ -103,7 +106,9 @@ export function SiteBookingCancelDialog({ guest, when, amountYen, onConfirm, onC
       }}
       onClose={onClose}
     >
-      <p className="mt-3 text-body text-muted">{amountYen === 0 ? "予約者には取消のお知らせがメールで届きます。" : "予約者には取消と返金のお知らせがメールで届きます。一部だけの返金は NIHO サポートへご連絡ください。"}</p>
+      <p className="mt-3 text-body text-muted">
+        {amountYen === 0 ? "予約者には取消のお知らせがメールで届きます。" : <>予約者には取消と返金のお知らせがメールで届きます。一部だけの返金は、{SITE_CONTACT_ASK}。 <HostContactLink bookingId={bookingId} /></>}
+      </p>
       <CancelFields reasons={SITE_CANCEL_REASONS} reason={reason} setReason={setReason} note={note} setNote={setNote} first={first} />
     </HostConfirmDialog>
   );

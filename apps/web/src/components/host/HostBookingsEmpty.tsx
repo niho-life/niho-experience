@@ -12,7 +12,7 @@ import { HostRow } from "./HostRow";
 const LOOK_AHEAD_DAYS = 60;
 const SHOWN = 2;
 
-export type Session = { id: string; date: string; start: string; durationMinutes: number; title: string; seatsLeft: number | null };
+export type Session = { id: string; date: string; start: string; durationMinutes: number; title: string; seatsLeft: number | null; cutoffMinutes: number };
 export type Next = { status: "loading" } | { status: "failed" } | { status: "done"; sessions: readonly Session[] };
 
 function endTime(start: string, minutes: number): string {
@@ -27,13 +27,24 @@ function shortDate(date: string): string {
   return `${Number(month)}/${Number(day)}`;
 }
 
+/**
+ * "受付は 12/4 18:00 まで" (#865): when the session stops taking bookings, the start less the cutoff, as the day and time on the clock
+ * of the session's own place. A cutoff of 0 is the start itself.
+ */
+export function cutoffText(date: string, start: string, cutoffMinutes: number): string {
+  if (cutoffMinutes <= 0) return "受付は開始まで";
+  const at = new Date(Date.parse(`${date}T${start}:00Z`) - cutoffMinutes * 60_000);
+  const part = (value: number) => String(value).padStart(2, "0");
+  return `受付は ${at.getUTCMonth() + 1}/${at.getUTCDate()} ${part(at.getUTCHours())}:${part(at.getUTCMinutes())} まで`;
+}
+
 /** The sessions that are open and still ahead, from the calendar's own data, nearest first. */
 export function nextSessions(data: Pick<HostCalendarData, "occurrences">, today: string, limit = SHOWN): Session[] {
   return data.occurrences
     .filter((item) => item.status === "OPEN" && item.localDate >= today && item.availabilityReason === "AVAILABLE")
     .sort((a, b) => `${a.localDate}T${a.localStartTime}`.localeCompare(`${b.localDate}T${b.localStartTime}`) || a.id.localeCompare(b.id))
     .slice(0, limit)
-    .map((item) => ({ id: item.id, date: item.localDate, start: item.localStartTime, durationMinutes: item.durationMinutes, title: item.experienceTitle, seatsLeft: item.availableSeats ?? null }));
+    .map((item) => ({ id: item.id, date: item.localDate, start: item.localStartTime, durationMinutes: item.durationMinutes, title: item.experienceTitle, seatsLeft: item.availableSeats ?? null, cutoffMinutes: item.bookingCutoffMinutes }));
 }
 
 /**
@@ -85,7 +96,7 @@ export function HostBookingsEmptyView({ next, providerId, cover, ownerPublishedE
               <HostRow
                 leading={<span className="block w-[72px]"><span className="text-section block tabular-nums">{shortDate(session.date)}</span><span className="text-meta text-muted">{weekdayJa(session.date)}曜</span></span>}
                 title={session.title}
-                meta={<span className="tabular-nums">{session.start} – {endTime(session.start, session.durationMinutes)}</span>}
+                meta={<span className="tabular-nums">{session.start} – {endTime(session.start, session.durationMinutes)} ・ {cutoffText(session.date, session.start, session.cutoffMinutes)}</span>}
                 trailing={session.seatsLeft === null ? undefined : <span className="text-meta text-muted">あと{session.seatsLeft}人</span>}
                 href={calendar}
               />

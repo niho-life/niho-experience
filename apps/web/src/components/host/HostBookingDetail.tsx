@@ -17,18 +17,22 @@ import {
 } from "@/host/bookings";
 import { monthDayJa, yen } from "@/host/format";
 import {
+  asksToContact,
   SITE_BOOKING_PAYMENT_REVIEW_TEXT,
   SITE_BOOKING_REQUESTED_TEXT,
   SITE_BOOKING_SUPPORT_HANDLES_TEXT,
   SITE_BOOKING_SUPPORT_TEXT,
+  SITE_CONTACT_ASK,
   siteCancellationLines,
 } from "@/host/site-bookings";
+import { ASSIGNMENT_ROLE } from "@/host/assignments";
 import { translationOffered } from "@/host/translate";
 import type { HostBooking } from "@/host/types";
 import { BookingCancelDialog, BookingDecisionDialog } from "./HostBookingDialogs";
 import { SiteBookingCancelDialog, SiteCancelResultUnknown, type SiteCancelChoice } from "./HostSiteCancelDialogs";
 import { guestWords } from "@/host/session";
 import { hostActionClass } from "./host-ui";
+import { HostContactLink } from "./HostContactLink";
 import { HostIcon } from "./HostIcon";
 import { HostBookingSupportPanel } from "./HostBookingSupportPanel";
 import { HostTranslatePanel } from "./HostTranslatePanel";
@@ -106,7 +110,7 @@ const DANGER_ENTRY = "text-action inline-flex h-11 shrink-0 items-center justify
 
 /** The guest's mail server refused the address (#375): the booking's emails are not sent, so the host is told to reach the guest another way. */
 export const GUEST_EMAIL_UNDELIVERABLE_NOTE =
-  "予約者のメールアドレスにメールが届かない状態です。この予約者へのメールは送られていません。必要な連絡は、予約者の電話番号（ある場合）など別の方法で行うか、NIHOサポートへ相談してください。";
+  `予約者のメールアドレスにメールが届かない状態です。この予約者へのメールは送られていません。必要な連絡は、予約者の電話番号（ある場合）など別の方法で行うか、${SITE_CONTACT_ASK}。`;
 
 /** Label and amount, the fee panel's rows (FeeSummaryPanel's look). */
 function AmountRows({ rows }: { rows: readonly (readonly [label: string, value: string])[] }) {
@@ -260,19 +264,19 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
       <>
         {nihoSupportBooking ? (
           <p className="text-body rounded-2xl bg-sand p-4 text-muted">
-            この予約のメッセージ、日付変更、取消・返金はNIHO事務局が対応します。予約者への連絡や変更が必要な場合は、事務局へご相談ください。
+            この予約のメッセージ、日付変更、取消・返金は NIHO サポートが対応します。予約者への連絡や変更が必要な場合は、{SITE_CONTACT_ASK}。 <HostContactLink bookingId={booking.id} />
           </p>
         ) : null}
         {booking.status === "payment_review" ? (
           <>
             <p className={WAIT_LINE}>{SITE_BOOKING_PAYMENT_REVIEW_TEXT}</p>
-            <p className={note}>{SITE_BOOKING_SUPPORT_HANDLES_TEXT}</p>
+            <p className={note}>{SITE_BOOKING_SUPPORT_HANDLES_TEXT} <HostContactLink bookingId={booking.id} /></p>
           </>
         ) : null}
         {booking.status === "confirmed" && cancellation?.requested ? (
           <>
             <p className={WAIT_LINE}>{SITE_BOOKING_REQUESTED_TEXT}</p>
-            <p className={`${note} mb-3`}>{SITE_BOOKING_SUPPORT_HANDLES_TEXT}</p>
+            <p className={`${note} mb-3`}>{SITE_BOOKING_SUPPORT_HANDLES_TEXT} <HostContactLink bookingId={booking.id} /></p>
           </>
         ) : null}
         {siteCancellationLines(booking).map((line) => <p key={line} className={note}>{line}</p>)}
@@ -287,7 +291,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
               <button type="button" disabled={siteCancel?.busy} aria-busy={siteCancel?.busy || undefined} onClick={() => setAsking("siteCancel")} className={DANGER_ENTRY}>
                 {siteCancel?.busy ? "取り消しています…" : booking.amountYen === 0 ? "無料予約を取り消す" : "取り消して全額を返金する"}
               </button>
-              <p className={`${note} mt-2`}>{SITE_BOOKING_SUPPORT_TEXT}</p>
+              <p className={`${note} mt-2`}>{SITE_BOOKING_SUPPORT_TEXT} <HostContactLink bookingId={booking.id} /></p>
             </>
           )
         ) : null}
@@ -310,7 +314,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
   } else if (actions.cancel) {
     next = (
       <>
-        {booking.status === "refund_needed" ? <p className={WAIT_LINE}>旅行者が取消を依頼しています</p> : null}
+        {booking.status === "refund_needed" ? <p className={WAIT_LINE}>予約者が取消を依頼しています</p> : null}
         <button type="button" onClick={() => setAsking("cancel")} className={DANGER_ENTRY}>
           取り消して返金する
         </button>
@@ -335,7 +339,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
       </div>
       {notice && noticeWarn ? (
         // It did not happen: a caution with the reason and what to do next, never the green check of a success (#865).
-        <p role="alert" className="text-body mt-5 rounded-2xl bg-warn-pale px-4 py-3 text-warn [overflow-wrap:anywhere]">{notice}</p>
+        <p role="alert" className="text-body mt-5 rounded-2xl bg-warn-pale px-4 py-3 text-warn [overflow-wrap:anywhere]">{notice}{asksToContact(notice) ? <> <HostContactLink bookingId={booking.id} /></> : null}</p>
       ) : (
         <p role="status" className={notice ? "text-body mt-5 flex items-start gap-2 rounded-2xl bg-leaf-pale px-4 py-3 text-moss" : "sr-only"}>
           {notice ? (
@@ -349,7 +353,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
 
       {siteTerms?.guestEmailUndeliverable ? (
         <p role="note" className="text-body mt-5 rounded-2xl border border-line-strong px-4 py-3 text-warn">
-          {GUEST_EMAIL_UNDELIVERABLE_NOTE}
+          {GUEST_EMAIL_UNDELIVERABLE_NOTE} <HostContactLink bookingId={booking.id} />
         </p>
       ) : null}
 
@@ -364,7 +368,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
         <Rows rows={bookingStateRows(booking)} />
       </DetailSection>
       {next ? <div className="mt-8 border-t border-line pt-6">{next}</div> : null}
-      {assignment ? <DetailSection title="担当">{assignment}</DetailSection> : null}
+      {assignment ? <DetailSection title={ASSIGNMENT_ROLE}>{assignment}</DetailSection> : null}
       {siteTerms?.supportHistory?.length ? <DetailSection title="NIHOサポートの対応履歴">
         <ol aria-label="NIHOサポートの対応履歴">
           {siteTerms.supportHistory.map((event, index) => <li key={`${event.at}-${index}`} className="text-meta flex gap-3 py-1">
@@ -411,7 +415,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
       ) : null}
       {asking === "cancel" ? <BookingCancelDialog booking={booking} onConfirm={onCancel} onClose={() => setAsking(null)} /> : null}
       {asking === "siteCancel" && onSiteCancel ? (
-        <SiteBookingCancelDialog guest={booking.guest} when={bookingWhen(booking)} amountYen={booking.amountYen} onConfirm={onSiteCancel} onClose={() => setAsking(null)} />
+        <SiteBookingCancelDialog guest={booking.guest} bookingId={booking.id} when={bookingWhen(booking)} amountYen={booking.amountYen} onConfirm={onSiteCancel} onClose={() => setAsking(null)} />
       ) : null}
     </section>
   );
