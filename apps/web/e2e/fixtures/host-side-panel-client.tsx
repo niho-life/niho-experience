@@ -22,8 +22,4 @@ function Screen({ persistent }: { persistent: boolean }) {
   );
 }
 
-declare global {
-  interface Window { mountHostSidePanel: (persistent?: boolean) => void }
-}
-
 window.mountHostSidePanel = (persistent = false) => createRoot(document.getElementById("root")!).render(<Screen persistent={persistent} />);
