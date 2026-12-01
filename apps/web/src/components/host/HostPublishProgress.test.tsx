@@ -10,7 +10,7 @@ describe("HostPublishProgress (#706)", () => {
     expect(html).toContain("公開までの道のり");
     expect(html).toContain("体験のページを公開する");
     expect(html).toContain("予約の受付を始める");
-    for (const title of ["ホストの情報", "体験のページを作る", "ページを公開する", "売上の受け取り方", "受取口座", "販売者情報", "開催枠"]) expect(html).toContain(title);
+    for (const title of ["ホストの情報", "体験のページを作る", "ページを公開する", "売上の受け取り方", "受取口座", "販売者表示", "開催枠"]) expect(html).toContain(title);
     expect(html).not.toContain("連絡用メール");
     expect(html).toContain('href="/host/experiences/p1"');
     expect(html).toContain("残り：受取口座");
