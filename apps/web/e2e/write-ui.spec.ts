@@ -156,7 +156,7 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
     }
     await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not_found" }) });
   });
-  return { get guide() { return guide; }, uploads, releaseUploads() { uploadsReleased = true; release(); }, createIds, events, setNextSave(value: "401" | "409" | "409-published") { nextSave = value; } };
+  return { get guide() { return guide; }, uploads, releaseUploads() { uploadsReleased = true; release(); }, createIds, createBodies, events, setNextSave(value: "401" | "409" | "409-published") { nextSave = value; } };
 }
 
 test("opening an existing article does not create an unpublished revision", async ({ page }, testInfo) => {
@@ -1271,7 +1271,11 @@ test("囲みを入れる・はずす、確認の印を入れる・直す・は�
   await expect(page.locator(`${BODY} .write-confirm`)).toHaveText("要確認：冬の営業時間");
   await expect.poll(() => saves(api).length).toBe(3);
   expect(api.guide.content.markdown).toContain("[CONFIRM: 冬の営業時間]");
-  await expect(page.getByText("確認の印を、本文からはずす").first()).toBeVisible();
+  // #925 では確認項目は常時表示せず、公開を押したときに出す。
+  await page.getByRole("button", { name: "公開する" }).click();
+  const publishDialog = page.getByRole("dialog");
+  await expect(publishDialog.getByText("確認の印を、本文からはずす")).toBeVisible();
+  await publishDialog.getByRole("button", { name: "閉じる" }).click();
   await page.locator(`${BODY} .write-confirm`).click();
   await page.getByRole("button", { name: "確認の印" }).click();
   await page.getByRole("button", { name: "印をはずす" }).click();
