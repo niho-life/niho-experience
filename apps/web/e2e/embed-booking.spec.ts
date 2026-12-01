@@ -150,7 +150,7 @@ test("a date that filled up brings the traveler back to the calendar, with the r
   const { widget, checkouts } = await fillDetails(page, "INSTANT", STRIPE, { refuseWith: "FULL" });
   await widget.getByRole("button", { name: "Continue to secure checkout" }).click();
   const alert = widget.getByRole("alert");
-  await expect(alert).toHaveText("That date is no longer available. Choose another date.");
+  await expect(alert).toHaveText("That date is full. You haven’t been charged. Please choose another date.");
   await expect(widget.locator('[aria-current="step"]')).toHaveText("1 Date");
   // Above the calendar: the host's page shows the frame from its top after a step changes.
   const [alertBox, calendarBox] = await Promise.all([alert.boundingBox(), widget.getByRole("group", { name: "Date" }).boundingBox()]);
