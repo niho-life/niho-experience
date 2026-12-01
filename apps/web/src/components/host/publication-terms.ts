@@ -33,10 +33,32 @@ export type ExistingPublicationTerms = {
   conditionsVersion: string | null;
 } | null;
 
+/**
+ * 数字の欄の受け取り方（#867）：全角の数字・カンマ・空白・小数点を半角にして、カンマと空白を除く。
+ * 受け付ける値の範囲（料金は0円か50円以上、人数・年齢は整数、返金割合は0〜100）と、保存する形は変えない。
+ */
+export function normalizeNumberText(value: string): string {
+  return value.normalize("NFKC").replace(/[,\s]/g, "");
+}
+
 function asNumber(value: string): number | null {
-  if (!/^\d+$/.test(value)) return null;
-  const parsed = Number(value);
+  const text = normalizeNumberText(value);
+  if (!/^\d+$/.test(text)) return null;
+  const parsed = Number(text);
   return Number.isSafeInteger(parsed) ? parsed : null;
+}
+
+export type NumberFieldKind = "price" | "count" | "percent";
+
+/** 数字の欄が受け付けない理由を、欄の下に出す言葉で。空欄・正しい値は null（空欄は「足りない」で扱う）。 */
+export function numberFieldProblem(kind: NumberFieldKind, raw: string): string | null {
+  const text = normalizeNumberText(raw);
+  if (text === "") return null;
+  if (kind === "percent") return refundBasisPoints(raw) === null ? "0〜100 の数字で入力してください（小数点以下は2桁まで）。" : null;
+  if (!/^\d+$/.test(text)) return kind === "price" ? "金額は数字で入力してください（例：30000）。" : "数字で入力してください（例：8）。";
+  if (!Number.isSafeInteger(Number(text))) return "大きすぎます。もっと小さい数字にしてください。";
+  if (kind === "price" && asPublicationPrice(raw) === null) return "50円以上で入力してください。無料にするときは 0 を入力します。";
+  return null;
 }
 
 /** ¥0 is an explicit free price. Stripe-backed paid prices start at ¥50. */
@@ -56,7 +78,8 @@ export function withBlankOfferPricesFilled(value: PublicationTermsForm, basePric
   return { ...value, offerPrices: value.offerPrices.map((price) => (price.adultPriceYen === "" ? { ...price, adultPriceYen: String(base) } : price)) };
 }
 
-function refundBasisPoints(value: string): number | null {
+function refundBasisPoints(raw: string): number | null {
+  const value = normalizeNumberText(raw);
   if (!/^(?:0|[1-9]\d{0,2})(?:\.\d{1,2})?$/.test(value)) return null;
   const [whole, fraction = ""] = value.split(".");
   const basisPoints = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));

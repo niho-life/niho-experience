@@ -5,6 +5,7 @@ import { draftReplyEnglish } from "@/host/actions";
 import { MESSAGE_TEXT_LIMIT, replyDraftState } from "@/host/messages";
 import type { HostThread } from "@/host/types";
 import { HostIcon } from "./HostIcon";
+import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { useReplyDraft } from "./ReplyDraftFields";
 import { EMPTY_MESSAGE_DRAFT, type MessageDraftStore, type ReplyAttempt, useMessageSendState, useMessageSentCount } from "./HostMessageDrafts";
 import { honorificName, useAutosizeTextarea } from "./HostMessageUI";
@@ -100,7 +101,10 @@ function JapaneseComposer({ thread, drafts, onSend, justSent }: { thread: HostTh
 
 function EnglishComposer({ thread, providerId, drafts, onSend, justSent }: { thread: HostThread; providerId: string; drafts: MessageDraftStore; onSend: SendReply; justSent: boolean }) {
   const [stored] = useState(() => drafts.read(thread.id));
-  const [direct, setDirect] = useState(stored?.direct ?? false);
+  // 英訳が使えない設定のときは、日本語から英語を作れないので、最初から英語で書く（日本語で書く道は出さない、#912）。
+  const translation = useHostTranslationAvailable();
+  const [directChosen, setDirect] = useState(stored?.direct ?? false);
+  const direct = !translation || directChosen;
   const sendState = useMessageSendState(drafts, thread.id);
   const sending = sendState.status === "sending";
   const problem = sendState.status === "failed" ? sendState.problem : null;
@@ -166,9 +170,11 @@ function EnglishComposer({ thread, providerId, drafts, onSend, justSent }: { thr
       {draft.stale ? <p role="status" className="px-6 pt-2 text-meta font-strong text-warn">日本語が変わりました</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-x-4 px-6 pt-1">
         <p className="text-meta text-muted">{honorificName(thread.guest)}にはメールで届きます</p>
-        {direct
-          ? <button type="button" onClick={backToJapanese} disabled={sending} className={TEXT_BUTTON}>日本語で書く</button>
-          : <button type="button" onClick={startDirect} disabled={draft.drafting || sending} className={TEXT_BUTTON}>英語で書く</button>}
+        {!translation
+          ? null
+          : direct
+            ? <button type="button" onClick={backToJapanese} disabled={sending} className={TEXT_BUTTON}>日本語で書く</button>
+            : <button type="button" onClick={startDirect} disabled={draft.drafting || sending} className={TEXT_BUTTON}>英語で書く</button>}
       </div>
       <ComposerStatus problem={problem} sent={sent} />
     </form>

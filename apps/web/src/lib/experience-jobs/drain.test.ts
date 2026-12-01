@@ -568,7 +568,7 @@ describe("runExperienceJobs › private meeting guide email (#376)", () => {
     collectionOverview: "Blue flag by the synthetic station", address: "1-2-3 Sample, Kamakura",
     accessInstructions: "Walk east.", entranceInstructions: "Use the garden gate.",
     mapUrl: "https://maps.example.test/synthetic", photoAssetId: "00000000-0000-4000-8000-000000000401",
-    itemsToBring: ["Water bottle"], weatherPlan: "Move indoors in heavy rain.",
+    itemsToBring: ["Water bottle"], weatherPlan: "Move indoors in heavy rain.", inHostLanguage: false, addressJa: null,
   };
   const row: ClaimedBookingMeetingGuide = { id: "701", deliveryRef: deliveryRefFor(701), attempts: 1, email };
 
@@ -951,6 +951,16 @@ describe("host emails (#194)", () => {
     expect(mail!.text).toContain("心当たりがなければ、このメールは無視してください。");
     // The token is in the fragment only.
     expect(mail!.text).not.toContain(`?t=${HOST_TOKEN}`);
+  });
+
+  it("sends the registration's own wording for the request the registration made (#890), and the ordinary one otherwise", async () => {
+    const rows = [
+      { id: "701", attempts: 1, confirmation: { confirmationId: "7c9e6679-7425-40de-944b-e07fc1f90ae7", email: "new@example.test", expiresAt: "2026-11-02T01:00:00.000Z", purpose: "registration" as const } },
+      { id: "702", attempts: 1, confirmation: { confirmationId: "16fd2706-8baf-433b-82eb-8c7fada847da", email: "desk@example.test", expiresAt: "2026-11-02T01:00:00.000Z" } },
+    ];
+    s.hostOutbox.claimAddressConfirmations.mockImplementation(async () => ({ confirmations: rows.splice(0, 1), abandoned: 0 }));
+    await runExperienceJobs(withHostMail());
+    expect(s.sent.map((mail) => mail.subject)).toEqual(["ホスト登録ありがとうございます：連絡先の確認", "通知の宛先の確認"]);
   });
 });
 

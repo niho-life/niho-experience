@@ -66,11 +66,30 @@ export function withReviewLines(cards: CardModel[], summaries: ReadonlyMap<strin
   });
 }
 
-/** "November 2026" for a publication time, in Japan time like every other date on the site. */
-export function monthYear(iso: string): string {
+/** "November 2026" / "2026年11月" for a publication time, in Japan time like every other date on the site. */
+export function monthYear(iso: string, locale: "en" | "ja" = "en"): string {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? "" : new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "Asia/Tokyo" }).format(date);
+  if (Number.isNaN(date.getTime())) return "";
+  return locale === "ja"
+    ? new Intl.DateTimeFormat("ja-JP", { year: "numeric", month: "long", timeZone: "Asia/Tokyo" }).format(date)
+    : new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "Asia/Tokyo" }).format(date);
 }
 
-/** Spoken form of a rating: "Rated 5 out of 5", "Rated 4.9 out of 5". */
-export const ratingLabel = (rating: number) => `Rated ${Number.isInteger(rating) ? rating : averageLabel(rating)} out of 5`;
+/** Spoken form of a rating: "Rated 5 out of 5", "Rated 4.9 out of 5" / 「5点満点中4.9点」 (#886: a Japanese page reads it in Japanese). */
+export const ratingLabel = (rating: number, locale: "en" | "ja" = "en") => {
+  const value = Number.isInteger(rating) ? rating : averageLabel(rating);
+  return locale === "ja" ? `5点満点中${value}点` : `Rated ${value} out of 5`;
+};
+
+/**
+ * The words of "よかった点" (the public wording is English: `GUEST_REVIEW_TAGS`). The Japanese pages say them in Japanese; a word this site does not know is
+ * kept as it is, never dropped.
+ */
+const TAG_LABELS_JA: Readonly<Record<string, string>> = {
+  "Calm atmosphere": "落ち着いた雰囲気",
+  "Good for beginners": "初めてでも安心",
+  "Easy to find": "場所が分かりやすい",
+  "Great host": "すてきなホスト",
+  "Good value": "値段に見合う",
+};
+export const tagLabel = (label: string, locale: "en" | "ja" = "en") => (locale === "ja" ? TAG_LABELS_JA[label] ?? label : label);

@@ -83,13 +83,16 @@ test("a question that is too short or has a bad email is fixed in place without 
   await dialog.getByRole("textbox", { name: "Your name" }).fill("Emma");
   await dialog.getByRole("textbox", { name: /^Email/ }).fill("emma@example.com");
   await dialog.getByRole("button", { name: "Send question" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Write your question in at least 5 characters.");
+  const messageError = dialog.getByText("Write your question in at least 5 characters.");
+  await expect(messageError).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "Your question" })).toHaveAttribute("aria-describedby", "ask-message-error");
   await expect(dialog.getByRole("textbox", { name: "Your question" })).toBeFocused();
   await expect(dialog.getByRole("textbox", { name: "Your question" })).toHaveAttribute("aria-invalid", "true");
   await dialog.getByRole("textbox", { name: "Your question" }).fill("Is there a place to leave a stroller?");
   await dialog.getByRole("textbox", { name: /^Email/ }).fill("not-an-email");
   await dialog.getByRole("button", { name: "Send question" }).click();
-  await expect(dialog.getByRole("alert")).toContainText("Please check your email address.");
+  await expect(dialog.getByText("Please check your email address.")).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: /^Email/ })).toHaveAttribute("aria-describedby", "ask-email-error");
   await expect(dialog.getByRole("textbox", { name: /^Email/ })).toBeFocused();
   await expect(dialog.getByRole("textbox", { name: "Your name" })).toHaveValue("Emma");
 });

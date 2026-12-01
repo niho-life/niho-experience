@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { BookingReturn, readReturnType } from "@/components/BookingReturn";
+import { ForgetBookingDrafts } from "@/components/ForgetBookingDrafts";
 import { config } from "@/lib/config";
 import { embedReturnLink } from "@/lib/experience/embed-return";
 import type { SearchParams } from "@/lib/filters";
@@ -14,5 +15,5 @@ export default async function JapaneseBookingReturnPage({ searchParams }: { sear
   const { type, payment, cs } = await searchParams;
   // Back to the host's site (#638): only the origin kept with the booking of this Checkout Session.
   const backTo = await embedReturnLink(cs);
-  return <BookingReturn type={readReturnType(type)} showReview={config.journeyApi === "mock"} freeBooking={payment === "free"} locale="ja" backTo={backTo} />;
+  return <><ForgetBookingDrafts /><BookingReturn type={readReturnType(type)} showReview={config.journeyApi === "mock"} freeBooking={payment === "free"} locale="ja" backTo={backTo} /></>;
 }

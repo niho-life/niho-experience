@@ -77,6 +77,8 @@ export interface ClaimedHostAddressConfirmation {
     readonly email: string;
     /** The link stops working at this instant. */
     readonly expiresAt: string;
+    /** `registration` for the request the host's own registration made (its mail says so); absent for one asked for in 設定 › 通知. */
+    readonly purpose?: "registration";
   } | null;
 }
 
@@ -231,6 +233,7 @@ export class HostMailOutbox {
       CONFIRMATION_TOPICS,
       options,
       `SELECT c.id::text AS id, c.attempts, k.id::text AS confirmation_id, k.email,
+              c.payload->>'purpose' AS purpose,
               (k.created_at + make_interval(mins => ${HOST_NOTIFICATION_ADDRESS_LIMITS.confirmationMinutes})) AS expires_at,
               (k.used_at IS NULL AND k.cancelled_at IS NULL
                AND k.created_at > clock_timestamp() - make_interval(mins => ${HOST_NOTIFICATION_ADDRESS_LIMITS.confirmationMinutes})
@@ -243,7 +246,7 @@ export class HostMailOutbox {
       id: String(row.id),
       attempts: count(row.attempts, "attempts"),
       confirmation: row.open === true && typeof row.confirmation_id === "string" && typeof row.email === "string"
-        ? { confirmationId: row.confirmation_id, email: row.email, expiresAt: isoValue(row, "expires_at") }
+        ? { confirmationId: row.confirmation_id, email: row.email, expiresAt: isoValue(row, "expires_at"), ...(row.purpose === "registration" ? { purpose: "registration" as const } : {}) }
         : null,
     })).sort(byId);
     return { confirmations, abandoned };

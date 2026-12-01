@@ -8,7 +8,7 @@ import { MANAGED_GUEST_MAIL_TOPICS, MANAGED_OPERATIONS_MAIL_TOPICS } from "./man
 import { StoreError, StoreValidationError } from "./errors.ts";
 import { isNihoPlatformApprovalSale, salesKindOf, type SalesKindInput } from "./sales-kind.ts";
 import { cancellationTermsOf, freeCancellationDeadlineUtc } from "./cancellation-terms.ts";
-import { validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
+import { meetingGuideForLanguage, validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
 import { productPageFlagsSql } from "./public-publication-scope.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
@@ -181,6 +181,10 @@ export interface BookingMeetingGuideEmail {
   readonly photoAssetId: string;
   readonly itemsToBring: readonly string[];
   readonly weatherPlan: string;
+  /** The words are the host's own language because there is no set in the guest's (#887); the email says so. */
+  readonly inHostLanguage: boolean;
+  /** An English guest also gets the Japanese address (for taxis and maps); null when there is nothing to add. */
+  readonly addressJa: string | null;
 }
 
 export interface ClaimedBookingMeetingGuide {
@@ -524,6 +528,8 @@ function meetingGuideEmailFromRow(row: DbRow): BookingMeetingGuideEmail | null {
   const occurrence = record(row.occurrence_snapshot);
   const guide = validateGuestMeetingGuide(row.meeting_guide);
   if (!guide.photoAssetId) return null;
+  const guestLanguage = guestLanguageOf(row);
+  const chosen = meetingGuideForLanguage(guide, guestLanguage);
   return {
     publicBookingId: text(row.public_booking_id, "public_booking_id"),
     guestEmail: text(row.guest_email, "guest_email"),
@@ -533,14 +539,11 @@ function meetingGuideEmailFromRow(row: DbRow): BookingMeetingGuideEmail | null {
     localDate: text(occurrence.localDate, "occurrence_snapshot.localDate"),
     localStartTime: text(occurrence.localStartTime, "occurrence_snapshot.localStartTime"),
     timeZone: text(occurrence.timeZone, "occurrence_snapshot.timeZone"),
-    collectionOverview: guide.collectionOverview,
-    address: guide.address,
-    accessInstructions: guide.accessInstructions,
-    entranceInstructions: guide.entranceInstructions,
+    ...chosen.text,
     mapUrl: guide.mapUrl,
     photoAssetId: guide.photoAssetId,
-    itemsToBring: guide.itemsToBring,
-    weatherPlan: guide.weatherPlan,
+    inHostLanguage: chosen.inHostLanguage,
+    addressJa: chosen.addressJa,
   };
 }
 

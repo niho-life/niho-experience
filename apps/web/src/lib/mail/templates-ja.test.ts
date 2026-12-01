@@ -129,7 +129,7 @@ describe("日本語のゲストへのメール（#59）", () => {
       publicBookingId: confirmation.publicBookingId, guestEmail: "guest@example.com", guestName: "合成 花子", guestLanguage: "JA",
       experienceTitle: "合成の茶道体験", localDate: "2026-11-14", localStartTime: "10:00", timeZone: "Asia/Tokyo",
       collectionOverview: "合成駅の東口", address: "合成県合成市1-2-3", accessInstructions: "", entranceInstructions: "", mapUrl: "https://maps.example/x",
-      photoAssetId: "00000000-0000-4000-8000-000000000001", itemsToBring: ["タオル", "飲み物"], weatherPlan: "雨でも開催します",
+      photoAssetId: "00000000-0000-4000-8000-000000000001", itemsToBring: ["タオル", "飲み物"], weatherPlan: "雨でも開催します", inHostLanguage: false, addressJa: null,
     };
     const mail = bookingMeetingGuideEmail(guide, { siteUrl: SITE, bookingPageGrant: GRANT, photo: new Uint8Array([1, 2, 3]) });
     expect(mail.subject).toBe("集合場所のご案内：合成の茶道体験（2026年11月14日(土) 10:00）");

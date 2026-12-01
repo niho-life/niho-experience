@@ -19,17 +19,17 @@ test("empty, unavailable, and unknown catalog states have a way forward", async 
 test("host page offers the listing contact while self-registration is closed", async ({ page }) => {
   await page.goto("/host");
 
-  await expect(page.getByRole("heading", { name: "Share what you love about Kamakura" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Choose how to list each experience" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "From first conversation to your page" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Start with your NIHO account" })).toHaveCount(0);
-  await expect(page.getByRole("link", { name: "Talk with us" }).first()).toHaveAttribute("href", "https://example.test/host-contact");
+  await expect(page.getByRole("heading", { name: "Share what you love with travelers." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Choose how to sell, experience by experience" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "How to get started" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Start as a host" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Ask about listing an experience" }).first()).toHaveAttribute("href", "https://example.test/host-contact");
 });
 
 test("the host listing entry fits a 320px phone", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 780 });
   await page.goto("/host");
-  const listing = page.getByRole("link", { name: "Talk with us" }).first();
+  const listing = page.getByRole("link", { name: "Ask about listing an experience" }).first();
   await listing.scrollIntoViewIfNeeded();
   await expect(listing).toBeInViewport();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

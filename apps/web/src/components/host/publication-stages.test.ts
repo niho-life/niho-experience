@@ -34,7 +34,7 @@ describe("what the editor says about the page and the start of bookings (#706)",
   it("a missing contact address stops the page (not only the bookings), and says what to do (#708)", () => {
     const stages = publicationStages(input({ pageBlockers: ["NOTIFICATION_ADDRESS_REQUIRED"], bookingBlockers: [], publicationBlockers: ["NOTIFICATION_ADDRESS_REQUIRED"] }));
     expect(stages.page.enabled).toBe(false);
-    expect(stages.page.reason).toBe("ページの公開には、連絡用メールアドレスの確認が必要です。");
+    expect(stages.page.reason).toBe("ページの公開には、通知メールの宛先の確認が必要です。");
     expect(stages.page.blockers).toEqual(["NOTIFICATION_ADDRESS_REQUIRED"]);
     // A server that does not send the split still files it under the page.
     expect(splitBlockers({ publicationBlockers: ["NOTIFICATION_ADDRESS_REQUIRED", "SCHEDULE_REQUIRED"] })).toEqual({ page: ["NOTIFICATION_ADDRESS_REQUIRED"], booking: ["SCHEDULE_REQUIRED"] });
@@ -116,5 +116,15 @@ describe("the confirmations", () => {
     expect(publicationConfirmCopy("open-booking", "DRAFT").description).toContain("同時に公開します");
     expect(publicationConfirmCopy("open-booking", "STOPPED").title).toBe("予約の受付を再開しますか？");
     expect(publicationConfirmCopy("stop", "PUBLISHED").description).toContain("新しい予約も止まります");
+  });
+});
+
+describe("売り方を選んでいないときの理由は、1つの言葉「売り方を選ぶ」(#891)", () => {
+  it("names SELLER_REQUIRED and SALES_PLAN_REQUIRED the same, once, and never says the payout account is needed", () => {
+    expect(blockerNames(["SELLER_REQUIRED"])).toEqual(["売り方を選ぶ"]);
+    expect(blockerNames(["SALES_PLAN_REQUIRED", "SELLER_REQUIRED", "SCHEDULE_REQUIRED"])).toEqual(["売り方を選ぶ", "開催枠"]);
+    const stages = publicationStages(input({ status: "PUBLISHED", bookingOpen: false, publicationNeedsUpdate: false, publicationBlockers: ["SELLER_REQUIRED"], bookingBlockers: ["SELLER_REQUIRED"], pageBlockers: [] }));
+    expect(stages.booking.reason).toBe("予約の受付には、売り方を選ぶが必要です。");
+    expect(JSON.stringify(stages)).not.toContain("受取口座の登録");
   });
 });

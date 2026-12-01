@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent, type MouseEventHandler } from "react";
 import { bookingsHref } from "@/host/bookings";
 import { shortDateWithWeekdayJa } from "@/host/format";
@@ -85,6 +86,8 @@ function timeline(messages: readonly HostThreadMessage[], viewer: HostConversati
 
 function GuestMessage({ message, guest, groupStart, groupEnd, original, onToggle }: { message: HostGuestMessage; guest: string; groupStart: boolean; groupEnd: boolean; original: boolean; onToggle: () => void }) {
   const view = guestMessageView(message);
+  // 英訳が使えない設定では、訳が無いのは失敗ではない。原文（英語）のまま出し、「翻訳できませんでした」とは言わない（#912）。
+  const translation = useHostTranslationAvailable();
   const canToggle = view.original !== null;
   return (
     <li data-message className={`flex items-end gap-3 ${groupStart ? "mt-4" : "mt-1"}`}>
@@ -92,10 +95,10 @@ function GuestMessage({ message, guest, groupStart, groupEnd, original, onToggle
       <div className={MESSAGE_WIDTH}>
         {groupStart ? <p className="text-meta px-1 pb-1 text-muted">{firstName(guest)} · <time dateTime={`${message.at}+09:00`}>{messageTime(message.at)}</time>{message.viaEmail ? <span> · メールで返信</span> : null}</p> : message.viaEmail ? <p className="text-meta px-1 pb-1 text-muted"><time dateTime={`${message.at}+09:00`}>{messageTime(message.at)}</time> · メールで返信</p> : null}
         <p lang={original && view.original ? message.language : view.lang} className={`${BUBBLE} bg-sand`}>{original && view.original ? view.original : view.text}</p>
-        {canToggle || view.untranslated ? (
+        {canToggle || (view.untranslated && translation) ? (
           <p className="text-meta flex min-h-11 flex-wrap items-center gap-x-3 px-1 text-muted">
             {canToggle ? <><span>{original ? "原文" : view.note}</span><button type="button" onClick={onToggle} className={TEXT_BUTTON}>{original ? "訳を見る" : "原文を見る"}</button></> : null}
-            {view.untranslated ? <span className="font-strong text-warn">翻訳できませんでした</span> : null}
+            {view.untranslated && translation ? <span className="font-strong text-warn">翻訳できませんでした</span> : null}
           </p>
         ) : null}
       </div>

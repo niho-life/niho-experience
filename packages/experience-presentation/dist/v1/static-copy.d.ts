@@ -213,7 +213,7 @@ export declare const STATIC_COPY_REGISTRY_V1: {
         readonly placeholders: readonly [];
     };
     readonly "home.pickDateBody": {
-        readonly default: "See the next dates on every card. Times are Japan time.";
+        readonly default: "Open an experience to choose a date. Times are Japan time.";
         readonly placeholders: readonly [];
     };
     readonly "home.payTitle": {
@@ -229,7 +229,7 @@ export declare const STATIC_COPY_REGISTRY_V1: {
         readonly placeholders: readonly [];
     };
     readonly "home.meetBody": {
-        readonly default: "The meeting point and your booking arrive by email.";
+        readonly default: "Your meeting point appears on your booking page once it's confirmed. We email it again 24 hours before the start.";
         readonly placeholders: readonly [];
     };
     readonly "catalogue.metaTitle": {
@@ -829,7 +829,7 @@ export declare const STATIC_COPY_REGISTRY_V1: {
         readonly placeholders: readonly [];
     };
     readonly "help.changeBody": {
-        readonly default: "Your confirmation link shows cancellation options for your booking. To request a change or contact your hosts, reply to that email.";
+        readonly default: "Open your booking page from the confirmation email. It shows how to cancel and who to contact about your booking.";
         readonly placeholders: readonly [];
     };
     readonly "help.niho": {

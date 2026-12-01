@@ -138,8 +138,8 @@ export { ResourceGoogleRepository } from "./resource-google.ts";
 export { GoogleBookingCalendarEvents } from "./google-booking-calendar.ts";
 export type { BookingCalendarOutcome, BookingCalendarWork } from "./google-booking-calendar.ts";
 export type { ProviderGoogleBusyCalendarSnapshot, ResourceGoogleOwnerSnapshot, ResourceGoogleSetting } from "./resource-google.ts";
-export { ProductOperatorRepository } from "./product-operators.ts";
-export type { AcceptedProductOperatorIdentity, CreatedProductOperatorInvitation, CreateProductOperatorInvitationInput, PreparedProductOperatorInvitation, ProductOperatorAdminActor, ProductOperatorAdminSnapshot } from "./product-operators.ts";
+export { ProductOperatorInvitationUnusableError, ProductOperatorRepository } from "./product-operators.ts";
+export type { AcceptedProductOperatorIdentity, CreatedProductOperatorInvitation, CreateProductOperatorInvitationInput, PreparedProductOperatorInvitation, ProductOperatorAdminActor, ProductOperatorAdminSnapshot, ProductOperatorInvitationProblem } from "./product-operators.ts";
 export type { InventoryAvailability, InventoryEvaluationRequest, InventoryOccupancySnapshot } from "./inventory.ts";
 export { HostPushSubscriptions } from "./push-subscriptions.ts";
 export {
@@ -235,8 +235,8 @@ export type {
 } from "./guest-questions.ts";
 export { GuestBookingMessages } from "./booking-messages.ts";
 export type { GuestBookingConversation, GuestBookingMessage, SendGuestBookingMessageInput } from "./booking-messages.ts";
-export { GuestMeetingGuideRepository, snapshotGuestMeetingGuide, validateGuestMeetingGuide } from "./guest-meeting-guides.ts";
-export type { GuestBookingMeetingGuide, GuestMeetingGuide, VersionedGuestMeetingGuide } from "./guest-meeting-guides.ts";
+export { GUIDE_ENGLISH_SAVE_ENABLED, GuestMeetingGuideRepository, meetingGuideForLanguage, snapshotGuestMeetingGuide, validateGuestMeetingGuide, validateGuestMeetingGuideForSave } from "./guest-meeting-guides.ts";
+export type { GuestBookingMeetingGuide, GuestMeetingGuide, GuestMeetingGuideText, GuideForLanguage, VersionedGuestMeetingGuide } from "./guest-meeting-guides.ts";
 export { BOOKING_ATTENDANCE_STATUSES, REVIEW_INVITATION_TOPIC, BookingAttendance } from "./booking-attendance.ts";
 export type { AttendanceRecordOutcome, AttendanceRecordResult, BookingAttendanceMark, BookingAttendanceStatus, HostSessionAttendance } from "./booking-attendance.ts";
 export { GUEST_MAIL_LIMITS, GUEST_MAIL_TOPIC, MEETING_GUIDE_DAY_BEFORE_TOPIC, GuestMailOutbox } from "./guest-mail-outbox.ts";

@@ -74,6 +74,9 @@ describe("PostgreSQL product operators", { skip: databaseUrl === undefined }, ()
       assert.equal(provisioned.session.hostAccountId, provisioned.grant.operatorIdentityId);
       assert.equal((await operators.inspectForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, freshNihoUserId)).state, "ACCEPTED");
       await assert.rejects(() => operators.inspectForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, "synthetic-niho-other-operator-789"), StoreAccessDeniedError);
+      // The same denial says which problem it was (#890): a link another account already used is not an old link.
+      await assert.rejects(() => operators.inspectForNihoIdentity(freshInvite.invitation.id, freshInvite.token!, "synthetic-niho-other-operator-789"), (error: unknown) => error instanceof StoreAccessDeniedError && (error as { problem?: string }).problem === "other-account");
+      await assert.rejects(() => operators.inspectForNihoIdentity(freshInvite.invitation.id, "wrong-secret", freshNihoUserId), (error: unknown) => error instanceof StoreAccessDeniedError && (error as { problem?: string }).problem === "invalid");
       assert.deepEqual((await pool.query("SELECT email,email_key,email_verified_at FROM host_accounts WHERE id=$1", [provisioned.session.hostAccountId])).rows, [
         { email: null, email_key: null, email_verified_at: null },
       ]);

@@ -24,7 +24,7 @@ export type CardModel = {
   /** "with Takuya, Hasami & わか", the provider name when no hosts are listed, or the editor's words (lib/themes.ts). */
   withLabel: string;
   face: Face;
-  /** "Up to 8 guests" / "Private · 2–4 guests". Null without the detail. */
+  /** "Up to 8 guests" / "2–4 guests" ("Private · 2–4 guests" only when the booking mode says the whole sitting is one party's). Null without the detail. */
   groupLabel: string | null;
   durationLabel: string;
   language: { short: string; full: string } | null;
@@ -67,34 +67,45 @@ export function hostNames(e: Pick<ExperienceDetailForSite, "hosts" | "provider">
   return e.hosts.length ? joinAnd(e.hosts.map((host) => host.displayName)) : e.provider.name;
 }
 
-/** Show the per-party limit; when every option needs more than one guest, label it private. */
-export function groupSizeLabel(offers: Pick<ExperienceOffer, "capacity" | "maxPartySize" | "minimumParticipants">[], locale: "en" | "ja" = "en", copy: StaticCopyAccessorV1 = EN_STATIC_COPY_V1): string | null {
-  if (!offers.length) return null;
-  if (offers.every((offer) => offer.minimumParticipants > 1)) {
-    const min = Math.min(...offers.map((offer) => offer.minimumParticipants));
-    const max = Math.max(...offers.map((offer) => offer.maxPartySize));
-    return locale === "ja" ? copy.text("card.privateGuests", { min, max }) : min === max ? `Private · ${max} guests` : `Private · ${min}–${max} guests`;
-  }
-  const maxPartySize = Math.max(...offers.map((offer) => offer.maxPartySize));
-  return locale === "ja" ? copy.text("card.upToGuests", { count: maxPartySize }) : maxPartySize === 1 ? "1 guest" : `Up to ${maxPartySize} guests`;
-}
-
-const LANGUAGE_CODES: Record<string, string> = { English: "EN", Japanese: "JA" };
+/** How the places of a sitting are sold: per person (SEAT, shared with other guests) or one party takes the whole sitting (PRIVATE_GROUP). */
+export type GuestBookingMode = "SEAT" | "PRIVATE_GROUP";
 
 /**
- * Shortens the host's language note for cards: "English & Japanese" → "EN · JA",
- * "Japanese & basic English" → "JA · basic EN". The full note stays on the detail page.
+ * The group size on a card and on the detail page (#886).
+ *
+ * 「貸切」は、本当に1組で貸し切る体験（`bookingMode` が PRIVATE_GROUP）だけに付ける。最低人数が2以上だというだけでは、ほかの参加者と
+ * 一緒になる体験もあるので、「貸切」とは言わず人数の幅だけを出す。`bookingMode` は公開の体験の応答にまだ無い（体験ごとの在庫の設定の中）ので、
+ * 渡されないうちは「貸切」を出さない。
+ */
+export function groupSizeLabel(offers: Pick<ExperienceOffer, "capacity" | "maxPartySize" | "minimumParticipants">[], locale: "en" | "ja" = "en", copy: StaticCopyAccessorV1 = EN_STATIC_COPY_V1, bookingMode?: GuestBookingMode): string | null {
+  if (!offers.length) return null;
+  const min = Math.min(...offers.map((offer) => offer.minimumParticipants));
+  const max = Math.max(...offers.map((offer) => offer.maxPartySize));
+  if (bookingMode === "PRIVATE_GROUP") {
+    return locale === "ja" ? copy.text("card.privateGuests", { min, max }) : min === max ? `Private · ${max} guests` : `Private · ${min}–${max} guests`;
+  }
+  if (offers.every((offer) => offer.minimumParticipants > 1)) {
+    if (locale === "ja") return min === max ? `${max}名` : `${min}〜${max}名`;
+    return min === max ? `${max} guests` : `${min}–${max} guests`;
+  }
+  return locale === "ja" ? copy.text("card.upToGuests", { count: max }) : max === 1 ? "1 guest" : `Up to ${max} guests`;
+}
+
+/**
+ * The host's language note in one form, on the card and on the detail page alike (#886): the language names, joined with " · ".
+ * "English & Japanese" and "Japanese / English" → "English · Japanese"; "Japanese & basic English" → "Japanese · basic English".
+ * No codes ("EN · JA") and no mixed separators. A note that is not a list of languages is kept as written.
  */
 export function shortLanguageNote(note: string): string {
   const text = note.trim();
   if (/english-speaking guide/i.test(text)) return "English guide";
   const parts = text
     .replace(/\b(\w+) \(basic\)/gi, "basic $1")
-    .split(/\s*(?:&|,|\band\b|\bwith\b)\s*/i)
+    .split(/\s*(?:&|,|\/|\band\b|\bwith\b)\s*/i)
     .map((part) => part.trim())
     .filter(Boolean);
   if (parts.length <= 1) return text;
-  return parts.map((part) => part.replace(/\b(English|Japanese)\b/g, (word) => LANGUAGE_CODES[word] ?? word)).join(" · ");
+  return parts.join(" · ");
 }
 
 function durationLabel(summary: ExperienceSummaryForSite, locale: "en" | "ja"): string {
