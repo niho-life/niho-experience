@@ -14,7 +14,8 @@ import { HostEmptyState } from "./HostEmptyState";
 import { HostRow } from "./HostRow";
 import { HostSegmented } from "./HostSegmented";
 import { HostSwitch } from "./HostSwitch";
-import { hostActionClass } from "./host-ui";
+import { HostConfirmDialog } from "./HostConfirmDialog";
+import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { StatusPill } from "./ui";
 
 type Occurrence = HostCalendarData["occurrences"][number];
@@ -69,6 +70,8 @@ export function HostOccurrenceDetail({
   item, data, providerId, productEditBase, canOpenBookings, canOpenProduct, dataFresh, saving, pending, anchorsBusy, channelState, salesChange, onCommand, onSales, onAirbnbBusy,
 }: HostOccurrenceDetailProps) {
   const [pane, setPane] = useState<Pane>("occurrence");
+  const [confirmingEnd, setConfirmingEnd] = useState(false);
+  const stayEnd = useRef<HTMLButtonElement>(null);
   // The host's own edit of the day and time, with the version it was started on. Until there is one the fields show what the occurrence has now
   // (so another screen's change that is read in shows up), and a save is made against the version the edit began on, never a later one.
   const [edit, setEdit] = useState<{ date: string; time: string; version: number | null } | null>(null);
@@ -87,6 +90,10 @@ export function HostOccurrenceDetail({
   const held = item.heldSeats ?? 0;
   const hasBookings = hasCounts && (confirmed > 0 || held > 0);
   const canReschedule = canEdit && item.canReschedule;
+  // 繰り返しの回だけ：日時の変更も受付のスイッチも「この回だけ」に効く（繰り返しの設定とほかの回はそのまま）。
+  const repeats = occurrenceRule !== undefined && occurrenceRule.endsOn !== occurrenceRule.startsOn;
+  // 「この日で終わりにする」：終了日がまだ無いか、この日より後にある繰り返しだけ。
+  const canEndHere = canEdit && repeats && occurrenceRule?.version !== undefined && (occurrenceRule.endsOn === undefined || occurrenceRule.endsOn > item.sourceLocalDate);
   const isOpen = item.status !== "CLOSED";
   const channel = channelSummary(channelState, item.id);
   const stateLabel = availabilityLabel(item.availabilityReason);
@@ -120,7 +127,7 @@ export function HostOccurrenceDetail({
   const deadlineLine = isOpen && dataFresh && slotStatus(item.localDate, item.localStartTime, item.bookingCutoffMinutes, nowMs()) === "ok"
     ? <span className="block">受付は {bookingDeadlineLabel(item)} まで</span> : null;
   const salesMeta = isOpen
-    ? <>{!dataFresh ? "確認中" : item.availabilityReason === "AVAILABLE" && hasCounts && item.availableSeats !== undefined ? `あと${item.availableSeats}人` : stateLabel}{deadlineLine}</>
+    ? <>{!dataFresh ? "確認中" : item.availabilityReason === "AVAILABLE" && hasCounts && item.availableSeats !== undefined ? `あと${item.availableSeats}人` : stateLabel}{deadlineLine}{repeats ? <span className="block">この回だけの設定です</span> : null}</>
     : <>新しい予約は入りません{confirmed > 0 ? <span className="block">いまの予約（{confirmed}人）はそのままです</span> : null}</>;
   // The switch is the host's own setting; what travelers can do may still be stopped (確認待ち・満席・締切), and the words say that, not 受付中.
   const salesTitle = !isOpen ? "受付を休止中" : !dataFresh || item.availabilityReason === "AVAILABLE" ? "予約を受付中" : "いまは受け付けていません";
@@ -157,6 +164,7 @@ export function HostOccurrenceDetail({
       </div>
     </> : null}
     {pane === "date" ? <form onSubmit={submitTime} className="grid min-w-0 gap-2">
+      {repeats ? <p className="text-body text-muted">この回だけ変わります。繰り返しの設定と、ほかの回はそのままです。</p> : null}
       <fieldset disabled={disabled || !canReschedule} className="grid min-w-0 gap-4 rounded-2xl bg-sand p-5">
         <label className="text-label grid gap-1">日付<input name="localDate" type="date" value={moveDate} min={todayInTokyo()} onChange={(event) => setMove(event.currentTarget.value, moveTime)} required className={CALENDAR_FIELD} /></label>
         <label className="text-label grid gap-1">開始<input name="localStartTime" type="time" value={moveTime} onChange={(event) => setMove(moveDate, event.currentTarget.value)} required className={CALENDAR_FIELD} /></label>
@@ -173,7 +181,16 @@ export function HostOccurrenceDetail({
         <button type="button" disabled={disabled} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}
           onClick={() => onCommand({ action: "removeRuleEnd", experienceId: occurrenceRule.experienceId, ruleId: occurrenceRule.id, expectedVersion: occurrenceRule.version }, item.localDate)}>終了日なしにする</button>
       </details> : null}
+      {canEndHere ? <div className="space-y-2">
+        <button type="button" disabled={disabled} onClick={() => setConfirmingEnd(true)} className={hostActionClass("outline", { extra: "disabled:opacity-50" })}>この日で終わりにする</button>
+        <p className="text-meta text-muted">{dateLabel(item.sourceLocalDate)} までで終わり、それより後の開催はなくなります。予約や仮押さえがある日は終わりにできません。</p>
+      </div> : null}
     </div> : null}
+    {confirmingEnd && occurrenceRule ? <HostConfirmDialog title={`${dateLabel(item.sourceLocalDate)} で終わりにしますか？`}
+      description="この日より後の開催はなくなります。この日までの開催と、その予約はそのままです。予約や仮押さえがある日は、終わりにできません。"
+      focusRef={stayEnd} stayRef={stayEnd} confirm={<button type="submit" className={consoleButtonClass("primary")}>この日で終わりにする</button>}
+      onConfirm={() => onCommand({ action: "setRuleEnd", experienceId: occurrenceRule.experienceId, ruleId: occurrenceRule.id, expectedVersion: occurrenceRule.version, endsOn: item.sourceLocalDate }, item.localDate)}
+      onClose={() => setConfirmingEnd(false)} /> : null}
     {pane === "channels" ? <HostCalendarChannelDetails state={channelState} occurrenceId={item.id} /> : null}
     <div hidden={pane !== "occurrence" && pane !== "airbnb"}>
       <HostAirbnbGoogleSetup key={`${providerId}:${item.experienceId}:${item.id}`} providerId={providerId} productId={item.experienceId} occurrenceId={item.id}

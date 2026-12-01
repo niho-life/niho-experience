@@ -7,6 +7,7 @@ import type { HostCalendarData } from "@/experience/calendar-contract";
 import { canAddOnDay, nowMs } from "./add-slot";
 import { readRefusal, refusalText } from "./calendar-refusal";
 import { hostErrorText } from "./host-request-error";
+import { HostLeaveDialog, useHostLeaveGuard } from "./HostLeaveGuard";
 import { dayHeading, dayOccurrences, movedDate, parseCalendarView, rangeKey, todayInTokyo, viewRange, weekDays, type CalendarView } from "./calendar-ui";
 import { HostCalendarAddSheet } from "./HostCalendarAddSheet";
 import { useHostChannelStatuses } from "./HostCalendarChannels";
@@ -77,11 +78,12 @@ function useWide(): boolean {
   );
 }
 
-function ErrorMessage({ error, onRetry, onReread }: { error: MutationError; onRetry: () => void; onReread: () => void }) {
+function ErrorMessage({ error, onRetry, onReread, onRelease }: { error: MutationError; onRetry: () => void; onReread: () => void; onRelease: () => void }) {
   const link = "text-action-sm inline-flex min-h-11 items-center underline underline-offset-4";
   return <HostNotice tone="stop" action={error.reauth || error.retryCommand || error.reread ? <span className="flex flex-wrap gap-x-4">
     {error.reauth ? <a href="/host" target="_blank" rel="noreferrer" className={link}>ログイン</a> : null}
     {error.retryCommand ? <button type="button" onClick={onRetry} className={link}>同じ内容で再送</button> : null}
+    {error.retryCommand ? <button type="button" onClick={onRelease} className={link}>最新の状態を読み直す</button> : null}
     {error.reread ? <button type="button" onClick={onReread} className={link}>再読込</button> : null}
   </span> : undefined}>{error.message}</HostNotice>;
 }
@@ -263,6 +265,17 @@ export function HostCalendarWorkspace({
   };
   // Nothing may clear the message of a save whose result is unknown (it carries 「同じ内容で再送」): every entrance that did is stopped while one runs.
   const reread = () => { if (savingRef.current || pendingCommand !== null) return; setMutationError(null); refresh(); };
+  // 結果不明から抜ける (#866): the same command can no longer be sent, and the screen reads what the server holds now, which is how the host sees whether it was saved.
+  const releaseUnknown = () => {
+    if (savingRef.current) return;
+    setPendingCommand(null);
+    setMutationError(null);
+    setNotice(null);
+    refresh();
+  };
+  // Leaving while a save runs or its result is unknown asks first (a form that is not saved yet is the add sheet's own to ask about).
+  const leaveMode = saving ? "saving" as const : pendingCommand !== null ? "unknown" as const : null;
+  const leaveGuard = useHostLeaveGuard(leaveMode);
   const editable = dataFresh && Boolean(data?.canEdit && !data.preview);
   const blocked = saving || pendingCommand !== null;
   const canAdd = !locked && editable && Boolean(data?.experiences.length);
@@ -309,7 +322,10 @@ export function HostCalendarWorkspace({
         body: JSON.stringify(command.request),
       });
       if (!response.ok) {
-        if (retrying && response.status >= 400 && response.status < 500) {
+        // A resend that is refused for what the input is (400, 404, 409, 410, 422) is an answer, not a lost one: the command was not saved, so the screen is let go
+        // and says why. Only what stands between the host and the server (login, permission, a limit) leaves the same command to be sent again (#866).
+        const answered = [400, 404, 409, 410, 422].includes(response.status);
+        if (retrying && response.status >= 400 && response.status < 500 && !answered) {
           setMutationError({ message: "保存結果を確認できません。ログインと権限を確認してください。", retryCommand: true, reauth: response.status === 401 || response.status === 403 });
         } else if (response.status >= 400 && response.status < 500) {
           // 断られた理由を、直すところが分かる文にする（#866）。入力は残る。重なり・予約は画面のデータが古いわけではないので、読み直さない。
@@ -401,8 +417,8 @@ export function HostCalendarWorkspace({
   const noticeBlock = notice ? notice.includes("更新できません")
     ? <HostNotice tone="warn" action={<button type="button" onClick={reread} className="text-action-sm inline-flex min-h-11 items-center underline underline-offset-4">再読込</button>}>{notice}</HostNotice>
     : <p role="status" className="text-body flex flex-wrap items-center gap-2 rounded-2xl bg-leaf-pale px-5 py-3 text-moss">{notice}</p> : null;
-  const errorBlock = mutationError ? <ErrorMessage error={mutationError} onRetry={() => void mutate()} onReread={reread} />
-    : readError ? <ErrorMessage error={{ message: readError, reread: true }} onRetry={() => undefined} onReread={reread} /> : null;
+  const errorBlock = mutationError ? <ErrorMessage error={mutationError} onRetry={() => void mutate()} onReread={reread} onRelease={releaseUnknown} />
+    : readError ? <ErrorMessage error={{ message: readError, reread: true }} onRetry={() => undefined} onReread={reread} onRelease={releaseUnknown} /> : null;
   const sheet = sheetOpen && !wide;
   const visibleData = snapshot !== null && snapshot.key === activeKey && (dataFresh || readError === null || selectedOccurrenceId !== null || dialog !== null) ? snapshot.data : null;
   const occurrences = useMemo(() => (visibleData?.occurrences ?? [])
@@ -496,5 +512,6 @@ export function HostCalendarWorkspace({
     {dialog?.kind === "google" && google && gState ? <HostCalendarGoogleSheet google={google} state={gState} providerId={providerId} anchor={dialog.anchor} disabled={blocked || !dataFresh}
       saving={saving} feedback={<>{noticeBlock}{errorBlock}</>} onClose={closeDialog} onSync={() => void mutateGoogle("sync")}
       onDisconnect={() => mutateGoogle("disconnect")} onPickerSync={refresh} /> : null}
+    {leaveGuard.asking ? <HostLeaveDialog mode={leaveMode ?? "unknown"} requestKey={leaveGuard.requestKey} onStay={leaveGuard.stay} onLeave={leaveGuard.leave} /> : null}
   </div>;
 }
