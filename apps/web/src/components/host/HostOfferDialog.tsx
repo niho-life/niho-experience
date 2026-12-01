@@ -23,7 +23,7 @@ function Field({ label, htmlFor, children }: { label: string; htmlFor: string; c
 const GROUP_LABEL = `${FIELD_LABEL} mb-1.5 block`;
 
 /** A text-only button in the danger color (the ghost button's shape). */
-const DANGER_BUTTON = "-ml-2 mr-auto inline-flex h-[38px] shrink-0 items-center rounded-full px-4 text-caption   whitespace-nowrap text-danger hover:bg-danger-pale";
+const DANGER_BUTTON = "-ml-2 mr-auto inline-flex h-[38px] [[data-host-ui]_&]:h-11 shrink-0 items-center rounded-full px-4 text-action-sm   whitespace-nowrap text-danger hover:bg-danger-pale";
 
 /** "12月31日（木）", with the year when it is not this year's ("2027年1月1日（金）"). */
 function dayOffLabel(date: string, today: string): string {

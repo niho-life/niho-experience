@@ -40,7 +40,7 @@ export function progressProductsFrom(body: unknown): ProgressProduct[] {
   });
 }
 
-function Row({ row }: { row: ChecklistRow }) {
+function Row({ row, quiet }: { row: ChecklistRow; quiet: boolean }) {
   return (
     <li className="flex min-h-11 items-center gap-3 border-t border-line px-4 py-2.5 first:border-t-0 md:px-5">
       <span aria-hidden="true" className={["text-caption", (`grid size-[22px] shrink-0 place-items-center rounded-full   ${row.done ? "bg-leaf-pale text-moss" : "border border-line-strong text-transparent"}`)].filter(Boolean).join(" ")}>{row.done ? "✓" : "·"}</span>
@@ -49,12 +49,12 @@ function Row({ row }: { row: ChecklistRow }) {
         <p className={`${LIST_ROW_TITLE} ${row.done ? "text-muted" : ""}`}>{row.title}</p>
         <p className={`${LIST_ROW_DETAIL} ${row.done ? "max-md:hidden" : ""}`}>{row.detail}</p>
       </div>
-      <Link href={row.href} className={consoleButtonClass(row.next ? "primary" : "secondary", "sm", "shrink-0")}>{row.action}</Link>
+      <Link href={row.href} className={consoleButtonClass(row.next && !quiet ? "primary" : "secondary", "sm", "shrink-0")}>{row.action}</Link>
     </li>
   );
 }
 
-function Stage({ number, stage }: { number: 1 | 2; stage: ChecklistStage }) {
+function Stage({ number, stage, quiet }: { number: 1 | 2; stage: ChecklistStage; quiet: boolean }) {
   return (
     <div className="border-t border-line pt-3 first:border-t-0 first:pt-0">
       <div className="flex items-start gap-2.5 px-4 pb-1.5 md:px-5">
@@ -64,13 +64,13 @@ function Stage({ number, stage }: { number: 1 | 2; stage: ChecklistStage }) {
           {stage.done ? null : <p className="text-meta  text-muted">{stage.lead}</p>}
         </div>
       </div>
-      <ul>{stage.rows.map((row) => <Row key={row.key} row={row} />)}</ul>
+      <ul>{stage.rows.map((row) => <Row key={row.key} row={row} quiet={quiet} />)}</ul>
     </div>
   );
 }
 
 /** The card, from products already in hand (the preview's, tests) or read from the list API. Nothing while loading, on failure, or when every experience takes bookings. */
-export function HostPublishProgress({ hostName, linkProviderId, providerId, initialProducts }: { hostName: string; linkProviderId: string | null; /** The host the card is for: the list API is asked for it (#709). The URL's own `?providerId=` is only `linkProviderId`. */ providerId?: string | null; initialProducts?: readonly ProgressProduct[] }) {
+export function HostPublishProgress({ hostName, linkProviderId, providerId, initialProducts, quiet = false }: { /** The screen already has its one leaf action (体験を作成), so the next step stays outlined. */ quiet?: boolean; hostName: string; linkProviderId: string | null; /** The host the card is for: the list API is asked for it (#709). The URL's own `?providerId=` is only `linkProviderId`. */ providerId?: string | null; initialProducts?: readonly ProgressProduct[] }) {
   const [loadedProducts, setLoadedProducts] = useState<readonly ProgressProduct[] | null>(null);
   useEffect(() => {
     if (initialProducts) return;
@@ -91,8 +91,8 @@ export function HostPublishProgress({ hostName, linkProviderId, providerId, init
         <SectionTitle id={HEADING}>公開までの道のり</SectionTitle>
         {checklist.experienceTitle ? <p className="mt-0.5 text-meta  text-muted [overflow-wrap:anywhere]">{checklist.experienceTitle}</p> : null}
       </div>
-      <Stage number={1} stage={checklist.stage1} />
-      <Stage number={2} stage={checklist.stage2} />
+      <Stage number={1} stage={checklist.stage1} quiet={quiet} />
+      <Stage number={2} stage={checklist.stage2} quiet={quiet} />
     </section>
   );
 }

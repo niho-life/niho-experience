@@ -74,6 +74,14 @@ describe("HostCalendarDayPanel (#839)", () => {
     expect(html).not.toContain('role="group"');
   });
 
+  it("does not say 受付中 while travelers cannot book: the switch stays on, the words say why not", () => {
+    const item = occurrence(18, { availabilityReason: "GOOGLE_SYNC_UNAVAILABLE" });
+    const html = render({ items: [item], selected: item });
+    expect(html).toContain("いまは受け付けていません");
+    expect(html).not.toContain("予約を受付中");
+    expect(html).toMatch(/role="switch"[^>]*checked=""|checked=""[^>]*role="switch"/);
+  });
+
   it("switches between a day's occurrences with the shared segmented control, the chosen one pressed, and does not move while locked", () => {
     const a = occurrence(11);
     const b = occurrence(18, { experienceId: "tea", experienceTitle: "合成の茶会体験" });
