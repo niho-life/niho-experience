@@ -46,10 +46,15 @@ async function readState(providerId: string, signal?: AbortSignal): Promise<{ ok
   return isState(value, providerId) ? { ok: true, state: value } : { ok: false, status: 502 };
 }
 
-function loadError(status: number): string {
+/** The radio that is on: what the person picked, else the setting that stands now (a current consent), so an ON setting does not look unchosen (#868). */
+export function shownSupportChoice(choice: boolean | null, saved: Pick<SavedSetting, "supportEnabled"> | null, currentConsent: boolean): boolean | null {
+  return choice ?? (currentConsent ? saved?.supportEnabled ?? null : null);
+}
+
+export function loadError(status: number): string {
   if (status === 401) return "ログインの有効期限が切れました。NIHOにログインし直してください。";
   if (status === 403) return "現在のオーナーだけがこの設定を確認・変更できます。";
-  return "設定を読み込めませんでした。入力は残しています。通信が戻ってから再読み込みしてください。";
+  return "設定を読み込めませんでした。通信が戻ってから、もう一度読み込んでください。";
 }
 
 /** `framed`: inside the two-pane 設定 (#844), whose frame draws the way back and the column; alone, the screen brings its own. */
@@ -86,6 +91,7 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
 
   const currentConsent = saved?.supportConsentVersion === CONSENT_VERSION && (saved.supportAgreementRevision ?? 0) > 0;
   const dirty = choice !== null && (saved === null || !currentConsent || choice !== saved.supportEnabled);
+  const shownChoice = shownSupportChoice(choice, saved, currentConsent);
   const leaveMode: HostLeaveMode = saving ? "saving" : dirty ? "dirty" : null;
   const leaveGuard = useHostLeaveGuard(leaveMode);
   const save = async () => {
@@ -105,7 +111,7 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
     const result = await readState(providerId);
     setSaving(false);
     if (!result.ok) {
-      setNotice({ tone: "warning", text: "保存結果を確認できませんでした。選択は残しています。再読み込みして現在値を確認してください。" });
+      setNotice({ tone: "warning", text: "保存結果を確認できませんでした。選択は残しています。最新の状態を読み込んで確認してください。" });
       return;
     }
     const state = result.state.setting;
@@ -118,13 +124,13 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
       setNotice({ tone: "success", text: "同意を保存しました。これから受け付ける新しい予約に適用されます。すでにある予約の設定は変わりません。" });
     } else if (accepted) {
       setChoice(null);
-      setNotice({ tone: "success", text: "設定は保存されています。通信応答は失われましたが、現在値で保存を確認しました。" });
+      setNotice({ tone: "success", text: "設定は保存されています。通信応答は失われましたが、最新の状態で保存を確認しました。" });
     } else if (response?.status === 401) {
       setNotice({ tone: "warning", text: loadError(401) });
     } else if (response?.status === 403 || response?.status === 404) {
       setNotice({ tone: "warning", text: loadError(response.status) });
     } else {
-      setNotice({ tone: "warning", text: "ほかの更新が先に反映されたか、保存結果を確認できませんでした。入力は残しています。現在値を確認してから、もう一度同意してください。" });
+      setNotice({ tone: "warning", text: "ほかの更新が先に反映されたか、保存結果を確認できませんでした。入力は残しています。最新の状態を確認してから、もう一度同意してください。" });
     }
   };
 
@@ -133,7 +139,7 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
     {framed ? null : <HostSubHeader backHref={withProvider(HOST_SETTINGS_PATH, providerId)} backLabel="設定" title="NIHOサポート" />}
     <HostPageBody width={framed ? "form" : undefined}>
       {framed ? null : <HostSettingsBackLink providerId={providerId} desktopOnly />}
-      <PageHead title="ExperienceのNIHOサポート" />
+      <PageHead title="NIHOサポート" />
       <p className="mb-4 max-w-3xl text-muted">{displayName}で新しく受け付ける予約の支援範囲と手数料を設定します。</p>
       <FieldSection id="experience-support-setting" title={displayName} status={currentConsent ? { label: saved?.supportEnabled ? "サポートON" : "サポートOFF", tone: saved?.supportEnabled ? "ok" : "draft" } : { label: "同意が必要", tone: "wait" }}>
         {loading ? <p role="status">現在の設定を読み込んでいます…</p> : null}
@@ -142,23 +148,23 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
           {!currentConsent ? <p className="mb-3 rounded-xl bg-warn-pale p-3 text-body  text-warn">このホストのExperience予約には現在の同意がありません。以前の設定や過去の予約には同意を補いません。ONまたはOFFを選び、現在の条件を確認してください。</p> : null}
           <FieldRow label="利用設定" labelId="experience-support-choice">
             <div role="radiogroup" aria-labelledby="experience-support-choice" className="grid gap-2 sm:grid-cols-2">
-              {[false, true].map((value) => <label key={String(value)} className={["text-label", (`relative flex min-h-12 items-center rounded-xl border px-3 py-2  ${choice === value ? "border-ink bg-sand" : "border-line-strong bg-canvas"}`)].filter(Boolean).join(" ")}>
-                <input type="radio" name="experience-support" checked={choice === value} disabled={saving || loading} onChange={() => { setChoice(value); setNotice(null); }} className="absolute inset-0 size-full cursor-pointer appearance-none rounded-xl disabled:cursor-not-allowed" />
+              {[false, true].map((value) => <label key={String(value)} className={["text-label", (`relative flex min-h-12 items-center rounded-xl border px-3 py-2  ${shownChoice === value ? "border-ink bg-sand" : "border-line-strong bg-canvas"}`)].filter(Boolean).join(" ")}>
+                <input type="radio" name="experience-support" checked={shownChoice === value} disabled={saving || loading} onChange={() => { setChoice(value); setNotice(null); }} className="absolute inset-0 size-full cursor-pointer appearance-none rounded-xl disabled:cursor-not-allowed" />
                 <span>サポート{value ? "ON" : "OFF"} · 合計手数料 {value ? "15%" : "10%"}</span>
               </label>)}
             </div>
           </FieldRow>
           <FieldRow label="支援内容" labelId="experience-support-scope"><div id="experience-support-scope" className="space-y-1 text-body text-muted"><p>ONでは、予約情報をNIHO事務局と共有し、予約前後の問い合わせ、予約の確認、取消・返金の連絡を支援します。</p><p>追加の人件費や通訳手配はこの設定に含みません。個別の担当・対応を保証するものではありません。</p></div></FieldRow>
           <FieldRow label="費用と適用" labelId="experience-support-fee"><div id="experience-support-fee" className="space-y-1 text-body text-muted"><p>サポートOFFは合計10%、ONは合計15%です。いずれも決済費用込みです。</p><p>取消・返金後に返らない決済費用はNIHOが負担します。過去予約の同意や手数料は変更しません。</p><p>変更は保存後に受け付ける予約だけに適用し、各予約に選択・料金・同意版を固定します。</p></div></FieldRow>
-          <FieldRow label="同意版" labelId="experience-support-consent"><p id="experience-support-consent" className="text-body text-muted">Experienceサポート規約 {CONSENT_VERSION}{saved?.supportAgreementRevision ? ` · 現在の同意改訂 ${saved.supportAgreementRevision}` : " · 未同意"}</p></FieldRow>
+          <FieldRow label="同意版" labelId="experience-support-consent"><p id="experience-support-consent" className="text-body text-muted">Experienceサポート規約 {CONSENT_VERSION}{currentConsent ? " · 同意済み" : " · 未同意"}</p></FieldRow>
           <div className="border-t border-line pt-3 md:pl-[184px]">
             <button type="button" disabled={!dirty || choice === null || saving || loading} onClick={() => setConfirming(true)} className={consoleButtonClass("primary", "md", "disabled:cursor-not-allowed disabled:opacity-50")}>{saving ? "保存中…" : "選択内容を確認"}</button>
-            <button type="button" disabled={saving || loading} onClick={refresh} className={`${consoleButtonClass("secondary")} ml-2`}>現在値を再読み込み</button>
+            <button type="button" disabled={saving || loading} onClick={refresh} className={`${consoleButtonClass("secondary")} ml-2`}>最新の状態を読み込む</button>
             {notice ? <p role={notice.tone === "error" ? "alert" : "status"} className={["text-body", (`mt-2   ${notice.tone === "success" ? "text-moss" : notice.tone === "warning" ? "text-warn" : "text-danger"}`)].filter(Boolean).join(" ")}>{notice.text}</p> : null}
           </div>
         </> : null}
       </FieldSection>
-      <p className="mt-4 text-body"><Link href="/host/support" className="underline">支援設定の対象一覧へ戻る</Link></p>
+      {framed ? null : <p className="mt-4 text-body"><Link href={withProvider(HOST_SETTINGS_PATH, providerId)} className="underline">設定へ戻る</Link></p>}
       {confirming ? <HostConfirmDialog focusRef={stay} stayRef={stay} title={`${displayName}のサポートを${fee ? "ON" : "OFF"}にしますか？`} description={`Experienceサポート規約 ${CONSENT_VERSION} に同意します。新規予約から合計${fee ? "15%" : "10%"}（決済費用込み）が適用されます。`} confirm={<button type="submit" disabled={saving} className={consoleButtonClass("primary")}>同意して保存</button>} onConfirm={() => void save()} onClose={() => setConfirming(false)}><div className="mt-4 space-y-2 rounded-xl bg-sand p-3 text-body text-muted"><p>ONではNIHO事務局と予約情報を共有し、予約前後の問い合わせ・確認・取消返金の連絡を支援します。</p><p>追加の人件費・通訳手配は含まず、個別の対応を保証しません。過去の予約には適用しません。</p><label className="text-label flex items-start gap-2 pt-1  text-ink"><input type="checkbox" required className="mt-1 size-4 shrink-0" />サポート範囲・合計手数料・決済費用・適用時期と規約版を確認し、同意します</label></div></HostConfirmDialog> : null}
       {leaveGuard.asking && leaveMode ? <HostLeaveDialog mode={leaveMode} requestKey={leaveGuard.requestKey} onStay={leaveGuard.stay} onLeave={leaveGuard.leave} /> : null}
     </HostPageBody>
