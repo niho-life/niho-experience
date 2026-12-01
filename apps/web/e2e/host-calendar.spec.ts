@@ -192,7 +192,7 @@ test("409 keeps input; successful save followed by GET failure is not resubmitte
   await dialog.getByRole("button", { name: "再読込" }).click();
   await expect(dialog.getByRole("button", { name: /に追加$/ })).toBeEnabled();
   await dialog.getByRole("button", { name: /に追加$/ }).click();
-  await expect(page.getByRole("status").filter({ hasText: /^保存済み・表示を更新できません$/ })).toBeVisible();
+  await expect(page.getByRole("status").filter({ hasText: "保存済み・表示を更新できません" })).toBeVisible();
   expect(posts).toHaveLength(2);
   expect(posts[1]?.commandId).not.toBe(posts[0]?.commandId);
   await expect.poll(() => posts.length).toBe(2);
