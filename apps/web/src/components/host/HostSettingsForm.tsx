@@ -286,7 +286,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
             </FieldRow>
           </FieldSection>) : null}
 
-        {show("notifications") ? <HostNotificationPanel view={notificationView} rows={notifications} onToggle={toggle} providerId={providerId} address={notificationAddress} pushAvailable={notificationPushAvailable} /> : null}
+        {show("notifications") ? <HostNotificationPanel view={notificationView} rows={notifications} onToggle={toggle} providerId={providerId} address={notificationAddress} pushAvailable={notificationPushAvailable} standalone={section === "notifications"} /> : null}
       </div>
 
       {section === "all" || ["articles", "support"].includes(section) ? <div className="mt-3.5">{account}</div> : null}

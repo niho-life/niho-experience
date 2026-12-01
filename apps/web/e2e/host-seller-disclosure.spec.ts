@@ -67,20 +67,29 @@ test("保存済みの販売者表示は1行ずつ編集でき、入力が旅行�
   await expect(page.getByRole("button", { name: "販売者名を編集" })).toHaveCount(0);
   await expect(page.getByRole("checkbox")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /撤回|再読込/ })).toHaveCount(0);
-  const preview = mobile ? page.locator("main details").filter({ hasText: "旅行者の見え方" }) : page.getByRole("complementary", { name: "旅行者の見え方" });
-  if (mobile) await expect(preview).not.toHaveAttribute("open", "");
   await evidence(page, testInfo, mobile ? "seller-saved-390px" : "seller-saved-desktop");
-  if (mobile) await preview.locator("summary").click();
+  // 「ページを見る」(#844): the traveler's view opens in a dialog, from what is typed at that moment.
+  const preview = page.getByRole("dialog", { name: "旅行者の見え方" });
+  await expect(preview).toHaveCount(0);
+  const openPreview = page.getByRole("button", { name: "ページを見る", exact: true });
+  await openPreview.click();
   await expect(preview.getByRole("link", { name: "実際のページを見る" })).toHaveAttribute("href", PUBLIC_PATH);
   await expect(preview.locator("dd")).toHaveText([SAVED.sellerDisplayName, SAVED.representativeName!, SAVED.publicAddress!, SAVED.publicPhone!, SAVED.publicEmail!]);
   if (mobile) await evidence(page, testInfo, "seller-preview-390px");
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await expect(openPreview).toBeFocused();
 
   await editAddress.click();
   await expect(page.getByRole("button", { name: "電話番号を編集" })).toBeDisabled();
   await address.getByRole("textbox", { name: "所在地" }).fill("鎌倉市 合成町 0-0-1\n新しいビル 3F");
+  await openPreview.click();
   await expect(preview.locator("dd")).toContainText(["鎌倉市 合成町 0-0-1\n新しいビル 3F"]);
+  await page.keyboard.press("Escape");
   await address.getByRole("button", { name: "所在地の編集をキャンセル" }).click();
+  await openPreview.click();
   await expect(preview.locator("dd")).toContainText([SAVED.publicAddress!]);
+  await page.keyboard.press("Escape");
   expect(payloads).toHaveLength(0);
 
   await editAddress.click();
@@ -102,7 +111,10 @@ test("WITHDRAWN行は空の初回フォームで開き、版を引き継いで�
   const { mobile, payloads } = await sellerPage(page, testInfo, { sellerDisplayName: "", nameEditable: true, disclosure: withdrawn });
   const publish = page.getByRole("button", { name: "保存して公開する" });
   await expect(publish).toBeVisible();
+  await page.getByRole("button", { name: "ページを見る", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "旅行者の見え方" })).toBeVisible();
   await expect(page.getByRole("link", { name: "実際のページを見る" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   if (!mobile) await evidence(page, testInfo, "seller-first-desktop");
   await publish.click();
   const name = page.getByRole("textbox", { name: "販売者名" });
@@ -153,4 +165,39 @@ test("保存結果が不明な間は同じ内容を再送し、競合時には�
   await expect(page.getByRole("status").filter({ hasText: "最新の内容を表示しました" })).toBeVisible();
   expect(payloads).toHaveLength(2);
   expect(payloads[1]).toBe(payloads[0]);
+});
+
+test("入力途中・結果不明のまま別の項目へ移ろうとすると、先に確認が出る", async ({ page }, testInfo) => {
+  const { mobile, payloads } = await sellerPage(page, testInfo, { sellerDisplayName: SAVED.sellerDisplayName, nameEditable: false, disclosure: SAVED }, ["abort"]);
+  // PC: the left list of 設定; phones: the back link. Both are plain links, so the global leave guard answers.
+  const away = mobile ? page.getByRole("link", { name: "設定へ戻る", exact: true }) : page.getByRole("navigation", { name: "設定の項目", exact: true }).getByRole("link", { name: "カレンダー連携", exact: true });
+  const email = page.getByRole("region", { name: "メールアドレス", exact: true });
+
+  // Nothing typed: it just goes.
+  // Typed and not saved: ask, and keep the text when staying.
+  await email.getByRole("button", { name: "メールアドレスを編集" }).click();
+  const field = email.getByRole("textbox", { name: "メールアドレス" });
+  await field.fill("typed@example.test");
+  await away.click();
+  const dirty = page.getByRole("dialog", { name: "保存していない変更があります", exact: true });
+  await expect(dirty).toBeVisible();
+  await dirty.getByRole("button", { name: "編集を続ける", exact: true }).click();
+  await expect(field).toHaveValue("typed@example.test");
+
+  // The save's answer is lost: ask about the unknown result, and the same body can still be re-sent.
+  await email.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(email.getByRole("alert")).toContainText("保存できたか確認できませんでした");
+  await away.click();
+  const unknown = page.getByRole("dialog", { name: "保存結果を確認できていません", exact: true });
+  await expect(unknown).toBeVisible();
+  await unknown.getByRole("button", { name: "確認を続ける", exact: true }).click();
+  await email.getByRole("button", { name: "もう一度送る" }).click();
+  await expect(email).toContainText("typed@example.test");
+  expect(payloads).toHaveLength(2);
+  expect(payloads[1]).toBe(payloads[0]);
+
+  // Saved: nothing to ask.
+  await away.click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page).not.toHaveURL(/\/host\/seller/);
 });

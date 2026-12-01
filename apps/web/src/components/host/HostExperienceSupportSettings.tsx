@@ -52,7 +52,8 @@ function loadError(status: number): string {
   return "設定を読み込めませんでした。入力は残しています。通信が戻ってから再読み込みしてください。";
 }
 
-export function HostExperienceSupportSettings({ providerId, displayName }: { providerId: string; displayName: string }) {
+/** `framed`: inside the two-pane 設定 (#844), whose frame draws the way back and the column; alone, the screen brings its own. */
+export function HostExperienceSupportSettings({ providerId, displayName, framed = false }: { providerId: string; displayName: string; framed?: boolean }) {
   const [saved, setSaved] = useState<SavedSetting | null>(null);
   const [hasSaved, setHasSaved] = useState(false);
   const [choice, setChoice] = useState<boolean | null>(null);
@@ -129,9 +130,9 @@ export function HostExperienceSupportSettings({ providerId, displayName }: { pro
 
   const fee = choice ?? saved?.supportEnabled ?? false;
   return <>
-    <HostSubHeader backHref={withProvider(HOST_SETTINGS_PATH, providerId)} backLabel="設定" title="NIHOサポート" />
-    <HostPageBody>
-      <HostSettingsBackLink providerId={providerId} desktopOnly />
+    {framed ? null : <HostSubHeader backHref={withProvider(HOST_SETTINGS_PATH, providerId)} backLabel="設定" title="NIHOサポート" />}
+    <HostPageBody width={framed ? "form" : undefined}>
+      {framed ? null : <HostSettingsBackLink providerId={providerId} desktopOnly />}
       <PageHead title="ExperienceのNIHOサポート" />
       <p className="mb-4 max-w-3xl text-muted">{displayName}で新しく受け付ける予約の支援範囲と手数料を設定します。</p>
       <FieldSection id="experience-support-setting" title={displayName} status={currentConsent ? { label: saved?.supportEnabled ? "サポートON" : "サポートOFF", tone: saved?.supportEnabled ? "ok" : "draft" } : { label: "同意が必要", tone: "wait" }}>

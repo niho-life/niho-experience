@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { HostSellerDisclosureForm } from "@/components/host/HostSellerDisclosureForm";
+import { HostSettingsFrame } from "@/components/host/HostSettingsFrame";
 import { HostSettingsBackLink } from "@/components/host/HostSettingsBackLink";
-import { HostPageBody } from "@/components/host/ui";
+import { HostPageBody, PageHead } from "@/components/host/ui";
 import { HostProviderRequiredNotice } from "@/components/host/HostProviderRequired";
 import { hostPageContext } from "@/host/data";
 import { screenProviderId } from "@/lib/host/api-path";
@@ -12,10 +13,19 @@ export default async function HostSellerPage({ searchParams }: { searchParams: P
   const context = await hostPageContext(await searchParams);
   if (!context) return null;
   const providerId = screenProviderId(context);
-  return <HostPageBody>
-    <HostSettingsBackLink providerId={providerId ?? undefined} />
-    <h1 className="text-title">販売者表示</h1>
-    <p className="mt-2 text-body text-muted">入力した内容は、そのまま体験ページの「特定商取引法に基づく表記」に公開されます。</p>
-    {context.providerNotFound ? <div className="mt-6"><HostProviderRequiredNotice /></div> : <HostSellerDisclosureForm key={providerId ?? "none"} providerId={providerId} />}
+  const { provider, providerNotFound } = context;
+  const framed = Boolean(provider) && !providerNotFound;
+  const body = <HostPageBody width="form">
+    {framed ? null : <HostSettingsBackLink providerId={providerId ?? undefined} />}
+    <PageHead title="販売者表示" />
+    {providerNotFound ? <div className="mt-6"><HostProviderRequiredNotice /></div> : <HostSellerDisclosureForm
+      key={providerId ?? "none"}
+      providerId={providerId}
+      intro={<p className="text-body text-muted">入力した内容は、そのまま体験ページの「特定商取引法に基づく表記」に公開されます。</p>}
+    />}
   </HostPageBody>;
+  // The left list names a host; without one (a person with none, or a host that could not be opened) the screen stands alone as before.
+  return provider && framed
+    ? <HostSettingsFrame providerId={provider.id} providerName={provider.displayName} role={provider.memberRole} current="seller">{body}</HostSettingsFrame>
+    : body;
 }

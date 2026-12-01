@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -12,6 +12,7 @@ vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_
 vi.mock("@/host/data", () => ({ hostPageContext: async () => state.context }));
 vi.mock("@/lib/host/translate-rooms-server", () => ({ translateRoomsEnabled: () => state.enabled }));
 vi.mock("@/host/standalone-translation-settings-server", () => ({ loadStandaloneTranslationSetting: async () => state.setting }));
+vi.mock("@/components/host/HostSettingsFrame", () => ({ HostSettingsFrame: ({ children, current, back }: { children: ReactNode; current: string; back: unknown }) => createElement("div", { "data-frame": current, "data-back": String(back) }, children) }));
 vi.mock("@/components/host/HostStandaloneTranslate", () => ({ HostStandaloneTranslate: ({ providerId, providerName }: { providerId: string; providerName: string }) => createElement("div", { "data-provider-id": providerId }, providerName) }));
 
 import HostStandaloneTranslatePage from "./page";
@@ -28,6 +29,9 @@ describe("standalone translate page authorization", () => {
     expect(html).toContain("対面通訳");
     expect(html).toContain('data-provider-id="local_provider_1"');
     expect(html).toContain("合成の提供者");
+    // It sits in 設定's two panes as 同時通訳; the shell already leads back to 予約 on phones, so the frame adds no way back.
+    expect(html).toContain('data-frame="translation"');
+    expect(html).toContain('data-back="false"');
   });
 
   it.each(["COHOST", "EDITOR", "VIEWER"])("returns not found for %s", async (memberRole) => {

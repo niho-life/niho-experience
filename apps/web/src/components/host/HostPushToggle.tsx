@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { NOTIFICATION_PUSH_LABEL } from "@/host/notifications";
 import { hostFetch } from "@/lib/host/client-session";
 import { hostPushAvailability, type HostPushAvailability } from "@/lib/host/pwa";
 import { hostPushEnableFailureDetails, hostPushEnableFailureNotice, type HostPushEnableFailureStage } from "@/lib/host/push/enable-diagnostics";
 import { HOST_APP_SCOPE } from "@/lib/host/routes";
 import { useStandaloneDisplay } from "./HostAppWindow";
-import { consoleButtonClass } from "./host-ui";
+import { hostActionClass } from "./host-ui";
+import { HostSwitch } from "./HostSwitch";
 
 const noSubscription = () => () => {};
 const READY_TIMEOUT_MS = 10_000;
@@ -211,12 +213,8 @@ export function HostPushToggle({ labelId, vapidPublicKey }: { labelId: string; v
     const checked = state === "on";
     content = (
       <>
-        <button type="button" role="switch" aria-checked={checked} aria-labelledby={labelId} disabled={busy}
-          onClick={() => void (checked ? turnOff() : turnOn())}
-          className="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border border-line-strong bg-line p-0.5 transition-colors aria-checked:border-moss aria-checked:bg-moss disabled:opacity-50">
-          <span aria-hidden className={`size-[18px] rounded-full bg-canvas shadow-sm transition-transform ${checked ? "translate-x-[18px]" : ""}`} />
-        </button>
-        {checked ? <button type="button" className={consoleButtonClass("secondary", "sm")} disabled={busy} onClick={() => void sendTest()}>
+        <HostSwitch id={`${labelId}-switch`} aria-label={NOTIFICATION_PUSH_LABEL} checked={checked} disabled={busy} onChange={(next) => void (next ? turnOn() : turnOff())} />
+        {checked ? <button type="button" className={hostActionClass("link", { small: true })} disabled={busy} onClick={() => void sendTest()}>
           テスト通知を送る
         </button> : null}
       </>
