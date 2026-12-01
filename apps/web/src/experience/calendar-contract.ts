@@ -22,7 +22,17 @@ export interface HostCalendarData {
     connected: boolean;
     canManage: boolean;
     blockingEnabled: boolean;
+    /**
+     * The busy read as of now (#860): FRESH when it is recent, FAILED when the last read failed, STALE when it has not
+     * been read yet or is older than the freshness. It does not depend on which week or month is on screen.
+     */
     syncStatus: "FRESH" | "STALE" | "FAILED";
+    /** When the busy read last succeeded (UTC). Absent until it has. */
+    lastCheckedAt?: string;
+    /** Only while FRESH, and only when the view reaches past what is read: the last day read (Japan date). Days after it cannot be booked yet. */
+    coveredThrough?: string;
+    /** The connection cannot be read: Google took the permission back, or whoever made it is no longer an OWNER. Reconnecting is the way out. */
+    needsReconnect?: boolean;
     resourceSettingsEnabled?: boolean;
     resourceBlockingEnabled?: boolean;
   };

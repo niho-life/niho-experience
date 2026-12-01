@@ -143,10 +143,17 @@ describe("HostCalendarDayPanel (#839)", () => {
     expect(render({}, { channelState: { kind: "disabled" } })).not.toContain("掲載先");
   });
 
-  it("says Google's state in words at the foot, only when the host may see it", () => {
+  it("says Google's state in a sentence at the foot, as a 44px button to the Google sheet that stops while a save runs", () => {
     expect(render()).not.toContain("Google カレンダー");
-    expect(render({ google: { label: "接続中です", ok: true } })).toContain("Google カレンダーは接続中です");
-    expect(render({ google: { label: "要確認です", ok: false } })).toContain("bg-warn");
+    const open = () => undefined;
+    const ok = render({ google: { line: "Google カレンダーと接続中", dot: "ok", disabled: false, onOpen: open } });
+    expect(ok).toMatch(/<button[^>]*aria-haspopup="dialog"[^>]*min-h-11[^>]*>(?:(?!<\/button>).)*Google カレンダーと接続中/);
+    expect(ok).toContain("bg-moss");
+    expect(ok).not.toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*Google カレンダーと接続中/);
+    const warn = render({ google: { line: "Google の予定を読めないため、新しい予約を止めています", dot: "warn", disabled: true, onOpen: open } });
+    expect(warn).toContain("bg-warn");
+    expect(warn).toMatch(/<button[^>]*disabled=""[^>]*>(?:(?!<\/button>).)*新しい予約を止めています/);
+    expect(render({ google: { line: "Google の予定を確認しています", dot: "none", disabled: false, onOpen: open } })).not.toContain("bg-warn");
   });
 
   it("makes the press area of the switch 44px or more with the label around it", () => {

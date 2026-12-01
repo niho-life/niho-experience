@@ -8,6 +8,7 @@ import { HostAirbnbGoogleSetup } from "./HostAirbnbGoogleSetup";
 import { channelSummary, HostCalendarChannelDetails, type HostChannelState } from "./HostCalendarChannels";
 import { CALENDAR_FIELD } from "./HostCalendarDialog";
 import { repeatLabel, type SalesChange } from "./HostCalendarOccurrenceSheet";
+import { HostIcon } from "./HostIcon";
 import { HostEmptyState } from "./HostEmptyState";
 import { HostRow } from "./HostRow";
 import { HostSegmented } from "./HostSegmented";
@@ -180,8 +181,11 @@ export interface HostCalendarDayPanelProps {
   showAdd: boolean;
   canAdd: boolean;
   feedback: ReactNode;
-  /** Google's state in a word, at the foot: where the host looks for it beside the calendar (the header button opens its settings). */
-  google: { readonly label: string; readonly ok: boolean } | null;
+  /**
+   * Google's state in a sentence, at the foot (#860): where the host looks for it beside the calendar. It is a button to the
+   * Google sheet (44px), the same one the header opens, and it stops while a save runs like every other way out of the day.
+   */
+  google: { readonly line: string; readonly dot: "none" | "ok" | "warn"; readonly disabled: boolean; readonly onOpen: (anchor: HTMLElement) => void } | null;
   onPick: (item: Occurrence) => void;
   onAdd: (anchor: HTMLElement) => void;
   detail: Omit<HostOccurrenceDetailProps, "item" | "data">;
@@ -202,6 +206,11 @@ export function HostCalendarDayPanel({ day, ready, failed, items, selected, warn
         </div> : null}
         {selected ? <HostOccurrenceDetail key={selected.id} item={selected} data={data} {...detail} /> : null}
       </>}
-    {google ? <p className="text-meta flex items-center gap-2 pt-4 text-muted"><span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${google.ok ? "bg-moss" : "bg-warn"}`} />Google カレンダーは{google.label}</p> : null}
+    {google ? <button type="button" aria-haspopup="dialog" disabled={google.disabled} onClick={(event) => google.onOpen(event.currentTarget)}
+      className="text-meta sticky bottom-0 z-10 flex min-h-11 w-full items-center gap-2 border-t border-line bg-canvas text-left text-muted hover:text-ink disabled:opacity-55">
+      <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${google.dot === "ok" ? "bg-moss" : google.dot === "warn" ? "bg-warn" : "bg-line"}`} />
+      <span className="min-w-0 flex-1">{google.line}</span>
+      <HostIcon name="chevronRight" className="size-4 shrink-0" />
+    </button> : null}
   </div>;
 }

@@ -5,14 +5,26 @@ import { CALENDAR_ICON_BUTTON, HostCalendarDialog } from "./HostCalendarDialog";
 import { HostCalendarMonth, useHostCalendarMonthDates } from "./HostCalendarMonth";
 import { CompactProviderMenu } from "./HostNav";
 import { HostIcon } from "./HostIcon";
+import type { GoogleState } from "./google-state";
 import { HostSegmented } from "./HostSegmented";
 import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { productTone } from "./HostWeekCalendar";
 import styles from "./host-calendar.module.css";
 
-export function googleCalendarLabel(google: HostCalendarData["google"]): string {
-  if (!google.connected) return "未接続";
-  return google.syncStatus === "FRESH" ? "接続中" : "要確認";
+/**
+ * The way into the Google sheet (#860). A calendar, not a chain (a chain read as 「リンクをコピー」), and from `xl` its name
+ * beside it; below that the icon alone, named for the reader as 「Google カレンダー、接続中」 (the visible words are inside
+ * the name). The dot is the state: green connected, the attention colour when something needs doing, none while waiting.
+ */
+function GoogleCalendarButton({ google, disabled, onOpen }: { google: GoogleState; disabled: boolean; onOpen: (anchor: HTMLElement) => void }) {
+  return <button type="button" aria-haspopup="dialog" aria-label={`Google カレンダー、${google.word}`} title="Google カレンダー" disabled={disabled} onClick={(event) => onOpen(event.currentTarget)}
+    className={`${CALENDAR_ICON_BUTTON} xl:flex xl:w-auto xl:items-center xl:gap-2 xl:px-4`}>
+    <span aria-hidden="true" className="relative grid place-items-center">
+      <HostIcon name="calendar" outline className="size-6" />
+      {google.dot !== "none" ? <span className={`absolute -top-0.5 -right-0.5 size-2 rounded-full ring-2 ring-canvas ${google.dot === "ok" ? "bg-moss" : "bg-warn"}`} /> : null}
+    </span>
+    <span aria-hidden="true" className="text-action-sm hidden whitespace-nowrap xl:inline">Google カレンダー</span>
+  </button>;
 }
 
 function MonthPicker({ apiPath, providerId, anchor, initialMonth, today, selectedDate, days, selectedProducts, onSelect, onClose }: {
@@ -70,7 +82,8 @@ interface HeaderProps {
   day: string;
   today: string;
   selectedProducts: readonly string[] | null;
-  google: HostCalendarData["google"] | null;
+  /** What the calendar says about Google (google-state.ts): the button's name and its dot. */
+  google: GoogleState | null;
   canAdd: boolean;
   /** A save is running or its result is unknown: the date, the view and the filter do not move. */
   navLocked: boolean;
@@ -117,13 +130,7 @@ function AiryCalendarHeader({ title, apiPath, providerId, data, view, days, day,
         <HostIcon name="settings" />
         {selectedProducts !== null ? <span aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full bg-moss ring-2 ring-canvas" /> : null}
       </button> : null}
-      {google ? <button type="button" aria-haspopup="dialog" aria-label={`Google カレンダー、${googleCalendarLabel(google)}`} disabled={navLocked} onClick={(event) => onGoogle(event.currentTarget)}
-        className={CALENDAR_ICON_BUTTON}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-5">
-          <path d="M10 13.5a4 4 0 0 0 6 .4l4-4a4 4 0 0 0-5.7-5.7l-2 2m1.7 4.3a4 4 0 0 0-6-.4l-4 4a4 4 0 0 0 5.7 5.7l2-2" />
-        </svg>
-        {google.connected ? <span aria-hidden="true" className={`absolute top-1.5 right-1.5 size-2 rounded-full ring-2 ring-canvas ${google.syncStatus === "FRESH" ? "bg-moss" : "bg-warn"}`} /> : null}
-      </button> : null}
+      {google ? <GoogleCalendarButton google={google} disabled={navLocked} onOpen={onGoogle} /> : null}
       <button type="button" aria-haspopup="dialog" disabled={!canAdd} onClick={(event) => onAdd(event.currentTarget)}
         className={hostActionClass("primary", { extra: "max-md:size-11 max-md:px-0 disabled:opacity-40" })}>
         <HostIcon name="plus" className="size-5" /><span className="max-md:sr-only">開催日を追加</span>
@@ -171,12 +178,7 @@ function LegacyCalendarHeader({ title, apiPath, providerId, data, view, days, da
         <HostIcon name="settings" />
         {selectedProducts !== null ? <span aria-hidden="true" className="absolute top-1.5 right-1.5 size-2 rounded-full bg-moss ring-2 ring-canvas" /> : null}
       </button> : null}
-      {google ? <button type="button" aria-haspopup="dialog" aria-label={`Google カレンダー、${googleCalendarLabel(google)}`} onClick={(event) => onGoogle(event.currentTarget)} className={CALENDAR_ICON_BUTTON}>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-5">
-          <path d="M10 13.5a4 4 0 0 0 6 .4l4-4a4 4 0 0 0-5.7-5.7l-2 2m1.7 4.3a4 4 0 0 0-6-.4l-4 4a4 4 0 0 0 5.7 5.7l2-2" />
-        </svg>
-        {google.connected ? <span aria-hidden="true" className={`absolute top-1.5 right-1.5 size-2 rounded-full ring-2 ring-canvas ${google.syncStatus === "FRESH" ? "bg-moss" : "bg-warn"}`} /> : null}
-      </button> : null}
+      {google ? <GoogleCalendarButton google={google} disabled={false} onOpen={onGoogle} /> : null}
       <button type="button" aria-haspopup="dialog" aria-label="開催日を追加" disabled={!canAdd} onClick={(event) => onAdd(event.currentTarget)}
         className="grid size-11 shrink-0 place-items-center rounded-full bg-leaf text-ink hover:bg-leaf/80 disabled:opacity-40"><HostIcon name="plus" className="size-6" /></button>
       {title === "カレンダー" ? <div className="md:hidden [&:empty]:hidden"><CompactProviderMenu /></div> : null}

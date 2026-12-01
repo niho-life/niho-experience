@@ -3,9 +3,9 @@ import type { HostCalendarData } from "@/experience/calendar-contract";
 import { withProvider } from "@/lib/host/routes";
 import { hostSettingsSectionPath } from "@/lib/host/settings-navigation";
 import { HostCalendarDialog } from "./HostCalendarDialog";
-import { googleCalendarLabel } from "./HostCalendarHeader";
 import { HostGoogleBusyCalendarPicker } from "./HostGoogleBusyCalendarPicker";
 import { HostIcon } from "./HostIcon";
+import { ASK_OWNER_TEXT, googleCheckedLabel, type GoogleState } from "./google-state";
 import { HostNotice } from "./HostNotice";
 import { HostResourceGoogleSettings } from "./HostResourceGoogleSettings";
 import { consoleButtonClass } from "./host-ui";
@@ -18,30 +18,32 @@ const BENEFITS = [
 ] as const;
 
 /**
- * Google の予定が確かめられないときの帯（#839）。出す条件は従来のまま（受付を止める設定で、同期が FRESH でない間）。強さだけを分ける:
- * 取得に失敗して受付を止めている（FAILED）は上の帯（stop）。まだ確かめていない（STALE）は、見えている回が「確認待ち」で実際に受付できない
- * （`salesStopped`）なら帯（warn）、単に未確認なら静かな1行（quiet）。
+ * Google の予定のことを上に出す帯（#839・#860）。何を出すかは `googleState` が決める（受付を止める設定のときだけ。ヘッダー・右の列・連携の画面と同じ関数）。
+ * 強さは受付への影響で分ける: 止まっている（読めない・接続が切れた）は上の帯（stop）、確認を待っている・一部だけ読んでいない
+ * は静かな1行（quiet）。見えている回が「確認待ち」で実際に受付できないときだけ帯（warn）。確認中は押すものがない。
  */
-export function HostCalendarGoogleBanner({ google, providerId, disabled, salesStopped = false, onSync }: {
-  google: HostCalendarData["google"];
+export function HostCalendarGoogleBanner({ state, providerId, disabled, onSync }: {
+  state: GoogleState;
   providerId: string;
   disabled: boolean;
-  /** Some occurrence in view is not open because Google has not been confirmed (確認待ち). */
-  salesStopped?: boolean;
   onSync: () => void;
 }) {
-  if (!google.blockingEnabled || google.syncStatus === "FRESH") return null;
-  if (google.syncStatus !== "FAILED") return <HostNotice tone={salesStopped ? "warn" : "quiet"}>この期間の予定はまだ確認できていません</HostNotice>;
+  if (!state.band) return null;
   const link = "text-action-sm inline-flex min-h-11 items-center underline underline-offset-4";
-  return <HostNotice tone="stop" action={google.canManage ? <span className="flex flex-wrap gap-x-4">
-    <button type="button" disabled={disabled} className={`${link} disabled:opacity-50`} onClick={onSync}>いま確認する</button>
-    <a href={withProvider("/host/calendar/google/connect", providerId)} className={`${link} aria-disabled:opacity-50`} aria-disabled={disabled || undefined} tabIndex={disabled ? -1 : undefined}
-      onClick={(event) => { if (disabled) event.preventDefault(); }}>つなぎ直す</a>
-  </span> : undefined}>Google の予定を確認できません。受付を止めています</HostNotice>;
+  const actions = state.canSync || state.canReconnect ? <span className="flex flex-wrap gap-x-4">
+    {state.canSync ? <button type="button" disabled={disabled} className={`${link} disabled:opacity-50`} onClick={onSync}>いま確認する</button> : null}
+    {state.canReconnect ? <a href={withProvider("/host/calendar/google/connect", providerId)} className={`${link} aria-disabled:opacity-50`} aria-disabled={disabled || undefined} tabIndex={disabled ? -1 : undefined}
+      onClick={(event) => { if (disabled) event.preventDefault(); }}>つなぎ直す</a> : null}
+  </span> : null;
+  // The sentence first and the way out under it on a phone (a band's text must not be squeezed between buttons); side by side from `sm`.
+  return <HostNotice tone={state.band.tone}><span className="flex flex-col gap-1 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4">
+    <span className="min-w-0">{state.band.text}{state.askOwner ? `。${ASK_OWNER_TEXT}` : ""}</span>{actions}
+  </span></HostNotice>;
 }
 
-export function HostCalendarGoogleSheet({ google, providerId, anchor, disabled, saving, feedback, onSync, onDisconnect, onPickerSync, onClose }: {
+export function HostCalendarGoogleSheet({ google, state, providerId, anchor, disabled, saving, feedback, onSync, onDisconnect, onPickerSync, onClose }: {
   google: HostCalendarData["google"];
+  state: GoogleState;
   providerId: string;
   anchor: HTMLElement;
   disabled: boolean;
@@ -56,8 +58,7 @@ export function HostCalendarGoogleSheet({ google, providerId, anchor, disabled, 
   const [pickerPending, setPickerPending] = useState(false);
   const [resourcePending, setResourcePending] = useState(false);
   const controlsPending = google.canManage && ((google.connected && pickerPending) || (google.resourceSettingsEnabled && resourcePending));
-  const label = googleCalendarLabel(google);
-  const status = { label, tone: label === "接続中" ? "ok" as const : label === "要確認" ? "wait" as const : "draft" as const };
+  const status = { label: state.word, tone: state.pill };
 
   return <HostCalendarDialog title={confirming ? "接続を切りますか？" : "Google カレンダー"} anchor={anchor} positionBesideAnchor={false} onClose={onClose} closeDisabled={saving || controlsPending}
     onBack={confirming ? () => setConfirming(false) : undefined} backDisabled={saving}>
@@ -73,6 +74,9 @@ export function HostCalendarGoogleSheet({ google, providerId, anchor, disabled, 
       </div> : null}
       <div hidden={confirming} className="space-y-3">
         <StatusPill status={status} />
+        {google.connected || !google.canManage ? <p className="text-body">{state.line}{state.askOwner ? `。${ASK_OWNER_TEXT}` : !google.connected ? "。つなげるのはオーナーです" : ""}</p> : null}
+        {google.connected && google.lastCheckedAt ? <p className="text-meta text-muted">最後に確かめた時刻 {googleCheckedLabel(google.lastCheckedAt)}</p> : null}
+        {state.kind === "reconnect" && state.canReconnect ? <a href={withProvider("/host/calendar/google/connect", providerId)} className={consoleButtonClass("primary", "lg", "w-full")}>Google でつなぎ直す</a> : null}
         {google.canManage ? <>
           {google.connected ? <fieldset disabled={disabled} className="grid min-w-0 gap-2">
             <label htmlFor="settings-calendar-busy-calendar" className="text-label ">空き確認に使うカレンダー</label>
@@ -91,8 +95,8 @@ export function HostCalendarGoogleSheet({ google, providerId, anchor, disabled, 
             <HostResourceGoogleSettings key={providerId} providerId={providerId} connected={google.connected} onPendingChange={setResourcePending} />
           </fieldset> : null}
           {google.connected ? <div className="divide-y divide-line border-y border-line">
-            <button type="button" disabled={disabled || controlsPending} onClick={onSync} className="flex min-h-11 w-full items-center text-left text-action-sm  disabled:opacity-50">いま確認する</button>
-            {google.syncStatus === "FAILED" ? <a href={withProvider("/host/calendar/google/connect", providerId)} className="flex min-h-11 items-center text-action-sm ">つなぎ直す</a> : null}
+            {state.kind === "reconnect" ? null : <button type="button" disabled={disabled || controlsPending} onClick={onSync} className="flex min-h-11 w-full items-center text-left text-action-sm  disabled:opacity-50">いま確認する</button>}
+            {state.canReconnect && state.kind !== "reconnect" ? <a href={withProvider("/host/calendar/google/connect", providerId)} className="flex min-h-11 items-center text-action-sm ">つなぎ直す</a> : null}
             <a href={hostSettingsSectionPath(providerId, "calendar")} className="flex min-h-11 items-center justify-between gap-2 text-action-sm ">ほかのカレンダーで見る<HostIcon name="chevronRight" className="size-4 text-muted" /></a>
             <button type="button" disabled={disabled || controlsPending} onClick={() => setConfirming(true)} className="text-action min-h-11  text-danger disabled:opacity-50">接続を切る</button>
           </div> : null}
