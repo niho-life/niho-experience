@@ -13,9 +13,14 @@ test("the footer leads to English booking help without asking for a guest accoun
 
 test("booking return and service failure have a help route without claiming payment success or failure", async ({ page }) => {
   await page.goto("/booking/return");
-  // The way to a new link is the page that sends one (#885), not the help page that explains it.
+  // With guest bookings enabled this is the link-request page; otherwise that route explains where to find a booking (#885).
   await page.getByRole("main").getByRole("link", { name: "Find your booking" }).click();
-  await expect(page).toHaveURL(/\/bookings$/);
+  await expect(page).toHaveURL(/\/(?:bookings|help#find-booking)$/);
+  if (new URL(page.url()).pathname === "/bookings") {
+    await expect(page.getByRole("heading", { name: "Find your booking", exact: true })).toBeVisible();
+  } else {
+    await expect(page.getByRole("heading", { name: "Booking help", exact: true })).toBeVisible();
+  }
   await page.goto("/experiences?mock=error");
   const error = page.getByRole("main").getByRole("alert");
   await expect(error).toContainText("If you already paid");
