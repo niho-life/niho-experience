@@ -3,7 +3,7 @@
 import { BrandWordmark } from "@niho/experience-presentation/v1";
 import { useEffect, useRef, useState } from "react";
 import { confirmNotificationAddress } from "@/host/actions";
-import { HOST_EXPERIENCES_PATH, HOST_SETTINGS_PATH } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH } from "@/lib/host/routes";
 import { hostButtonClass, HOST_SURFACE } from "./host-ui";
 
 type View =
@@ -74,18 +74,14 @@ export function HostNotificationEmailConfirm() {
             <p role="status" className="mt-4 [overflow-wrap:anywhere]">
               通知の宛先を <strong>{view.email}</strong> に切り替えました。
             </p>
-            {/* 確認できたら、体験のページへ戻る（ページを公開できるのは、この確認のあと。#890）。設定は、その下に。 */}
-            <a href={HOST_EXPERIENCES_PATH} className={`${hostButtonClass("primary")} mt-6 w-full justify-center`}>
-              体験のページへ
-            </a>
-            <a href={`${HOST_SETTINGS_PATH}#settings-notification`} className="text-action mt-2 inline-flex min-h-11 w-full items-center justify-center underline underline-offset-4">
-              設定を開く
+            <a href={`${HOST_ACCOUNT_PATH}#account-notification`} className={`${hostButtonClass("secondary")} mt-6 w-full justify-center`}>
+              アカウントを開く
             </a>
           </>
         ) : null}
         {view.kind === "closed" ? (
           <p role="alert" className="mt-4 rounded-xl bg-warn-pale p-3 text-warn">
-            このリンクはもう使えません。リンクは確認のメールを送ってから 24 時間、1 回だけ使えます。設定 › 通知 から、もう一度確認のメールを送ってください。
+            このリンクはもう使えません。リンクは確認のメールを送ってから 1 時間、1 回だけ使えます。アカウントの「通知メールの宛先」から、もう一度確認のメールを送ってください。
           </p>
         ) : null}
         {view.kind === "failed" ? (

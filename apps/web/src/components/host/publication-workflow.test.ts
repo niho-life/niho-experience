@@ -41,7 +41,7 @@ describe("publication blocker destination", () => {
     expect(publicationBlockerDestination("MANUSCRIPT_REQUIRED", { manuscript: "lead" })).toEqual({ kind: "item", item: "lead" });
     expect(publicationBlockerDestination("CANCELLATION_TERMS_REQUIRED", { firstCancellationNeedsParty: true })).toEqual({ kind: "item", item: "party" });
     expect(publicationBlockerDestination("SLUG_IN_USE")).toEqual({ kind: "item", item: "address" });
-    expect(publicationBlockerDestination("NOTIFICATION_ADDRESS_REQUIRED")).toEqual({ kind: "href", href: "/host/settings#settings-notification" });
+    expect(publicationBlockerDestination("NOTIFICATION_ADDRESS_REQUIRED")).toEqual({ kind: "href", href: "/host/account#account-notification" });
     expect(publicationBlockerDestination("SUPPORT_CONSENT_REQUIRED")).toEqual({ kind: "href", href: "/host/settings#settings-support" });
     expect(publicationBlockerDestination("PAYMENT_REUSE_CONSENT_REQUIRED")).toEqual({ kind: "payment-consent" });
   });
