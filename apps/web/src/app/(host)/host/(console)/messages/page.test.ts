@@ -34,6 +34,7 @@ vi.mock("@/host/guest-questions-server", () => ({
 import HostMessagesPage from "./page";
 import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostMessages } from "@/components/host/HostMessages";
+import { HostReloadAction } from "@/components/host/HostReload";
 import { HostSubHeader } from "@/components/host/HostSubHeader";
 
 const BOOKING = "0f8fad5b-d9cb-469f-a165-708677289501";
@@ -96,7 +97,7 @@ describe("Experience messages", () => {
     const renderUnavailable = (element: ReactElement<Record<string, unknown>>) => (element.type as (props: Record<string, unknown>) => ReactNode)(element.props);
     const retryLink = (element: ReactElement<Record<string, unknown>>) => {
       const action = elements(renderUnavailable(element)).find((node) => node.type === HostEmptyState)?.props.action;
-      return isValidElement<Record<string, unknown>>(action) && action.props.children === "読み直す" ? action : undefined;
+      return isValidElement<Record<string, unknown>>(action) && action.type === HostReloadAction ? action : undefined;
     };
     state.questions = { status: "error" };
     expect(retryLink(await page())?.props.href).toBe("/host/messages?providerId=sample-provider");

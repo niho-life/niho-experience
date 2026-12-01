@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostMessages } from "@/components/host/HostMessages";
+import { HostReloadAction } from "@/components/host/HostReload";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { HostSubHeader } from "@/components/host/HostSubHeader";
-import { hostActionClass } from "@/components/host/host-ui";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext } from "@/host/data";
 import { GUEST_QUESTION_LOAD_FAILED_TEXT, loadGuestQuestions, type HostGuestQuestionsLoad } from "@/host/guest-questions-server";
@@ -31,7 +31,7 @@ function MessagesUnavailable({ isThread, messagesHref, title = UNAVAILABLE.title
       {isThread ? <HostSubHeader backHref={messagesHref} backLabel="メッセージ" title="" /> : null}
       <HostPageBody>
         <PageHead title="メッセージ" dock={!isThread} />
-        <HostEmptyState title={title} text={body} action={retryHref ? <a href={retryHref} className={hostActionClass("primary")}>読み直す</a> : undefined} />
+        <HostEmptyState title={title} text={body} action={retryHref ? <HostReloadAction href={retryHref} primary /> : undefined} />
       </HostPageBody>
     </>
   );

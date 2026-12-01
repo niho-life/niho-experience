@@ -70,12 +70,12 @@ describe("会話の右の列（#842）", () => {
 });
 
 describe("会話を開けなかったとき・対応済み・相手の言語（#869）", () => {
-  it("開けなかった会話は、理由と「もう一度読み込む」を出す（文だけで終わらせない）。読み込み中・正常なときは出さない", () => {
+  it("開けなかった会話は、理由と「読み直す」（共有の読み直し）を出す（文だけで終わらせない）。読み込み中・正常なときは出さない", () => {
     const failed = render(booked, { loading: { failed: "やりとりを読み込めませんでした。時間をおいて、もう一度お試しください。", onRetry: () => undefined } });
     expect(failed).toContain('role="alert"');
-    expect(failed).toContain("もう一度読み込む");
-    expect(render(booked, { loading: { failed: null, onRetry: () => undefined } })).not.toContain("もう一度読み込む");
-    expect(render(booked)).not.toContain("もう一度読み込む");
+    expect(failed).toMatch(/<button type="button"[^>]*>読み直す<\/button>/);
+    expect(render(booked, { loading: { failed: null, onRetry: () => undefined } })).not.toContain("読み直す");
+    expect(render(booked)).not.toContain("読み直す");
   });
 
   it("対応済みにする：押す前に、返信せず閉じることと、新しいメッセージで返信待ちに戻ることを言う", () => {

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { HostLoginLink } from "@/components/host/HostAppWindow";
+import { HostContactLink } from "@/components/host/HostContactLink";
 import { hostButtonClass, HOST_HEADING } from "@/components/host/host-ui";
 import { HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, LOGIN_ERROR_REASONS, hostInvitationLoginPath, hostPreparationLoginPath, invitationIdOrNull, preparationCaseIdOrNull, withQuery, type LoginErrorReason } from "@/lib/host/routes";
 import { config } from "@/lib/config";
@@ -91,7 +92,7 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
         <div className="mt-8 flex flex-wrap items-center gap-x-6 gap-y-2">
           {retry ? <HostLoginLink href={retry.href} className={hostButtonClass("primary")}>{retry.label}</HostLoginLink> : null}
           {/* 招待した人に頼み直すのが先。連絡がつかないとき・うまく進まないときの問い合わせ先。 */}
-          <a href={SUPPORT_HREF} className="text-action-sm inline-flex min-h-11 items-center text-muted underline underline-offset-4 hover:text-ink">NIHOに問い合わせ</a>
+          <HostContactLink />
         </div>
       </main>
     );

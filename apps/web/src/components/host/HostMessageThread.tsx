@@ -9,6 +9,7 @@ import type { HostConversationExperience, HostConversationPerson, HostGuestMessa
 import { HostContactLink } from "./HostContactLink";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostIcon } from "./HostIcon";
+import { HostReloadAction } from "./HostReload";
 import { HostSwitch } from "./HostSwitch";
 import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { HostMessageComposer, type SendReply } from "./HostMessageComposer";
@@ -342,7 +343,7 @@ export function HostMessageThread({ thread, experience, today, headingId, backHr
           <div className="min-w-0 text-center lg:text-left"><h2 id={headingId} aria-label={threadHeading(thread)} tabIndex={-1} className="text-section truncate focus:outline-none max-lg:text-heading">{honorificName(thread.guest)}</h2><span className="text-meta block truncate! text-muted">{subtitleShown}</span></div>
           <button type="button" aria-haspopup="dialog" aria-expanded={detailsOpen} onClick={openDetails} className="text-action-sm min-h-11 justify-self-end rounded-full bg-sand px-4 whitespace-nowrap hover:bg-line xl:hidden">詳細</button>
         </header>
-        {loading ? <div className="shrink-0 px-5 py-2 lg:px-10"><p role={loading.failed ? "alert" : "status"} className={`text-meta ${loading.failed ? "font-strong text-danger" : "text-muted"}`}>{loading.failed ?? "前のやりとりを読み込んでいます…"}</p>{loading.failed && loading.onRetry ? <button type="button" onClick={loading.onRetry} className={TEXT_BUTTON}>もう一度読み込む</button> : null}</div> : null}
+        {loading ? <div className="shrink-0 px-5 py-2 lg:px-10"><p role={loading.failed ? "alert" : "status"} className={`text-meta ${loading.failed ? "font-strong text-danger" : "text-muted"}`}>{loading.failed ?? "前のやりとりを読み込んでいます…"}</p>{loading.failed && loading.onRetry ? <HostReloadAction onReload={loading.onRetry} /> : null}</div> : null}
         <div ref={feed} onScroll={(event) => setFeedScrolled(event.currentTarget.scrollTop > 4)} className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
           <div className="flex min-h-full flex-col px-4 pb-4 md:px-10">
             <div className="mt-auto"><ThreadIntro thread={thread} experience={experience} today={today} /></div>

@@ -288,6 +288,7 @@ describe("the error page for a team invitation", () => {
       expect(html, reason).not.toMatch(/hst_|niho-user/);
       // 行き止まりにしない（#869）：連絡がつかないときの問い合わせ先は、どの理由にもある。宛先は NIHO の公開の窓口だけで、個人の情報は入れない。
       expect(html, reason).toContain("NIHOに問い合わせ");
+      // 氏名・連絡先・予約番号は入れない（共有の問い合わせリンク）。
       expect(html, reason).toContain('href="mailto:info@niho.life?subject=NIHO%20Travel%20%E3%83%9B%E3%82%B9%E3%83%88"');
     }
     // 期限切れ・別のブラウザ・無効は、次に何をするかまで言う。

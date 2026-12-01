@@ -8,6 +8,7 @@ import { MessageAvatar } from "./HostMessageUI";
 import { HostTeamAddDialog, HostTeamMembers, TeamChangeDialog } from "./HostTeamMembers";
 import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { HostTeamAsyncGate } from "./host-team-async";
+import { HostReloadAction, HOST_RELOAD_SIGNED_OUT_TEXT } from "./HostReload";
 import { hostErrorText } from "./host-request-error";
 
 const REQUEST_TIMEOUT_MS = 15_000;
@@ -19,13 +20,13 @@ const dayJa = (utc: string) => new Intl.DateTimeFormat("ja-JP", { timeZone: "Asi
 const INVITATION_STATE_LABEL: Record<TeamInvitationView["state"], string> = { QUEUED: "送信待ち", SENT: "送信済み", OPENED: "相手が開きました" };
 
 /**
- * 失敗の文。読み込めなかったとき・権限が切れたときは、文だけで終わらせず、押せる「読み直す」を添える（#869）。
- * 文は alert、ボタンは読み上げの外に置く（押せる範囲は 44px）。
+ * 失敗の文。読み込めなかったとき・権限が切れたときは、文だけで終わらせず、共有の読み直し（HostReloadAction）を添える（#869・#864）。
+ * ログインが切れたときは「ログインし直す」。文は alert、押すものは読み上げの外に置く。
  */
-export function TeamError({ error, retryLabel = "読み直す", onRetry, retrying = false }: { error: string; retryLabel?: string; onRetry?: () => void; retrying?: boolean }) {
+export function TeamError({ error, onRetry, retrying = false, signedOut = false }: { error: string; onRetry?: () => void; retrying?: boolean; signedOut?: boolean }) {
   return error ? <div className="rounded-xl bg-danger-pale p-3 text-danger">
     <p role="alert">{error}</p>
-    {onRetry ? <button type="button" disabled={retrying} onClick={onRetry} className={hostActionClass("link", { extra: "disabled:cursor-wait disabled:opacity-60" })}>{retrying ? "読み込んでいます…" : retryLabel}</button> : null}
+    {onRetry || signedOut ? <div className="mt-2"><HostReloadAction onReload={onRetry} busy={retrying} signedOut={signedOut} /></div> : null}
   </div> : null;
 }
 
@@ -246,7 +247,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
     setEmail(value); setCandidate(null); setCandidateEmail(""); setError("");
   }
 
-  if (ended) return <HostTeamMembers providerName={providerName}><TeamError error={error || "メンバーを管理する権限が終了しています。"} retryLabel="ページを読み直す" onRetry={reloadPage} /></HostTeamMembers>;
+  if (ended) return <HostTeamMembers providerName={providerName}><TeamError error={error || "メンバーを管理する権限が終了しています。"} onRetry={reloadPage} signedOut={error === HOST_RELOAD_SIGNED_OUT_TEXT} /></HostTeamMembers>;
   const blocked = Boolean(busy) || pending !== null;
   const retry = pending && !busy ? <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-warn-pale p-3 text-body">
     <p>結果が不明です。他の操作は行わず、同じ操作だけを再送してください。</p>
@@ -340,7 +341,7 @@ function LegacyTeamPanel({ providerId, providerName, selfId }: { providerId: str
     setEmail(value); setCandidate(null); setCandidateEmail(""); setError("");
   }
 
-  if (ended) return <HostTeamMembers providerName={providerName}><TeamError error={error || "メンバーを管理する権限が終了しています。"} retryLabel="ページを読み直す" onRetry={reloadPage} /></HostTeamMembers>;
+  if (ended) return <HostTeamMembers providerName={providerName}><TeamError error={error || "メンバーを管理する権限が終了しています。"} onRetry={reloadPage} signedOut={error === HOST_RELOAD_SIGNED_OUT_TEXT} /></HostTeamMembers>;
   return <HostTeamMembers providerName={providerName} loading={loading} members={members.map(({ userId, displayName, role }) => ({ id: userId, label: displayName, role }))}
     selfId={selfId} blocked={Boolean(busy)} onAdd={() => { setError(""); setNotice(""); setAddOpen(true); }} onRemove={(id) => {
       const member = members.find((item) => item.userId === id);
