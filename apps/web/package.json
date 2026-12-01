@@ -35,6 +35,7 @@
     "@niho/web": "git+https://github.com/niho-coliving/niho-web.git#ac98e3068a5c13d817c390ff164fb37eab42f6ee",
     "@tiptap/core": "3.31.3",
     "@tiptap/extension-list": "3.31.3",
+    "@tiptap/extension-table": "3.31.3",
     "@tiptap/pm": "3.31.3",
     "@tiptap/react": "3.31.3",
     "@tiptap/starter-kit": "3.31.3",

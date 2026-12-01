@@ -5,6 +5,7 @@ import type { JSONContent } from "@tiptap/core";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { HostContactLink } from "@/components/host/HostContactLink";
 import { hostActionClass } from "@/components/host/host-ui";
 import { HostIcon } from "@/components/host/HostIcon";
 import { WriteApiError, writeApi, type GuideResponse } from "@/lib/write/api";
@@ -19,7 +20,7 @@ import {
   type WriteProductChoice,
   type WriteVisibility,
 } from "@/lib/write/client-types";
-import { markdownToWriteDocument, UnsupportedWriteContentError } from "@/lib/write/document";
+import { openWriteBody } from "@/lib/write/document";
 import { WriteCoverField } from "./WriteCoverField";
 import { WriteConflictDialog, WriteStopDialog } from "./WriteDialogs";
 import { WriteRichTextEditor } from "./WriteRichTextEditor";
@@ -47,22 +48,27 @@ function withoutRevokedFigure(markdown: string, assetId: string): string {
   }).join("\n");
 }
 
-/** 保存の待ち行列。別の画面との競合のあとに「自分の入力を残す」を選ぶと、最新の版を起点に作り直す（#870）。 */
-function createQueue(articleId: string, draft: WriteDraft, revision: number, onGuide: (guide: WriteGuide) => void, onState: (state: AutosaveState) => void) {
+const canonicalJson = (value: unknown) => JSON.stringify(value, (_key, item: unknown) => item && typeof item === "object" && !Array.isArray(item)
+  ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)))
+  : item);
+
+/**
+ * 保存の待ち行列。別の画面との競合のあとに「自分の入力を残す」を選ぶと、最新の版を起点に作り直す（#870）。
+ * `saved` は、サーバーにある内容。書いて消して元に戻したときのように、保存済みと同じ内容は送らない（版を進めない、#923）。
+ */
+function createQueue(articleId: string, draft: WriteDraft, saved: WriteDraft, revision: number, onGuide: (guide: WriteGuide) => void, onState: (state: AutosaveState) => void) {
+  let onServer = canonicalJson(saved);
   return new WriteAutosaveQueue(draft, revision, async (latest, expectedRevision) => {
+    if (canonicalJson(latest) === onServer) return { revision: expectedRevision };
     const response = await writeApi<GuideResponse>(`/write/api/guides/${encodeURIComponent(articleId)}`, {
       method: "PATCH",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ ...latest, expectedRevision }),
     });
+    onServer = canonicalJson(latest);
     onGuide(response.guide);
     return { revision: response.guide.revision };
   }, onState);
-}
-
-function documentOf(guide: WriteGuide): JSONContent | null {
-  try { return markdownToWriteDocument(guide.content.markdown); }
-  catch (error) { if (error instanceof UnsupportedWriteContentError) return null; throw error; }
 }
 
 function saveLabel(state: AutosaveState): string {
@@ -76,7 +82,8 @@ function saveLabel(state: AutosaveState): string {
   return state.savedAt ? `保存済み ${state.savedAt.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}` : "保存済み";
 }
 
-type Requirement = { readonly id: "title" | "slug" | "category" | "description" | "author" | "body" | "cover"; readonly label: string; readonly ok: boolean };
+type Requirement = { readonly id: "title" | "slug" | "category" | "description" | "author" | "body" | "cover" | "figures" | "confirm"; readonly label: string; readonly ok: boolean };
+const GUIDE_ASSET_REFERENCE = /niho-guide-asset:([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})/gi;
 const NON_LATIN_LETTER = /(?!\p{Script=Latin})\p{Letter}/u;
 const JAPANESE_LETTER = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 
@@ -86,6 +93,8 @@ type WriteEditorProps = {
   readonly products: readonly WriteProductChoice[];
   readonly assets: readonly WriteMediaAsset[];
   readonly initialDocument: JSONContent | null;
+  /** 本文を編集器で開けないとき、何が読めないか。本文は変えない。 */
+  readonly bodyProblem?: string | null;
   readonly chrome: WriteChromeProps;
   readonly categoriesAvailable?: boolean;
   readonly assetsAvailable?: boolean;
@@ -97,17 +106,18 @@ type WriteEditorProps = {
  * 画面の状態（本文の編集器・保存の待ち行列）は作り直すので、`key` を替えて入れ直す。
  */
 export function WriteEditor(props: WriteEditorProps) {
-  const [session, setSession] = useState({ guide: props.guide, document: props.initialDocument, generation: 0 });
+  const [session, setSession] = useState({ guide: props.guide, document: props.initialDocument, problem: props.bodyProblem ?? null, generation: 0 });
   return <WriteEditorBody
     key={session.generation}
     {...props}
     guide={session.guide}
     initialDocument={session.document}
-    onUseLatest={(latest) => setSession((current) => ({ guide: latest, document: documentOf(latest), generation: current.generation + 1 }))}
+    bodyProblem={session.problem}
+    onUseLatest={(latest) => setSession((current) => { const body = openWriteBody(latest.content.markdown); return { guide: latest, document: body.document, problem: body.problem, generation: current.generation + 1 }; })}
   />;
 }
 
-function WriteEditorBody({ guide: initialGuide, categories, products, assets, initialDocument, chrome, categoriesAvailable = true, assetsAvailable = true, productsAvailable = true, onUseLatest }: WriteEditorProps & { readonly onUseLatest: (latest: WriteGuide) => void }) {
+function WriteEditorBody({ guide: initialGuide, categories, products, assets, initialDocument, bodyProblem = null, chrome, categoriesAvailable = true, assetsAvailable = true, productsAvailable = true, onUseLatest }: WriteEditorProps & { readonly onUseLatest: (latest: WriteGuide) => void }) {
   const [guide, setGuide] = useState(initialGuide);
   const router = useRouter();
   const experience = useSearchParams().get("experience");
@@ -118,6 +128,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   const [autosave, setAutosave] = useState<AutosaveState>({ phase: "saved", dirty: false, revision: initialGuide.revision });
   const [mediaBusy, setMediaBusy] = useState(false);
   const [bodyInvalid, setBodyInvalid] = useState<string | null>(null);
+  const [bodyAssets, setBodyAssets] = useState(assets);
   const mediaCount = useRef(0);
   const mediaWaiters = useRef<Array<() => void>>([]);
   const composing = useRef(false);
@@ -146,7 +157,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   const authorDetailsRef = useRef<HTMLDetailsElement>(null);
   const [mobileTab, setMobileTab] = useState<"body" | "settings" | "checks">("body");
 
-  const [queue, setQueue] = useState(() => createQueue(initialGuide.id, draft, initialGuide.revision, setGuide, setAutosave));
+  const [queue, setQueue] = useState(() => createQueue(initialGuide.id, draft, draft, initialGuide.revision, setGuide, setAutosave));
 
   useEffect(() => () => queue.dispose(), [queue]);
   useEffect(() => {
@@ -218,6 +229,11 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   };
   const japanese = draft.content.language === "ja";
   const requirements = useMemo<Requirement[]>(() => {
+    const figuresOk = !assetsAvailable || [...draft.content.markdown.matchAll(GUIDE_ASSET_REFERENCE)].every((match) => {
+      const asset = bodyAssets.find((item) => item.id.toLowerCase() === match[1]!.toLowerCase());
+      return Boolean(asset?.publicCredit?.trim() && asset.webConfirmed);
+    });
+    const confirmOk = !/\[CONFIRM:/i.test(`${draft.title}\n${draft.description}\n${draft.content.markdown}`);
     return [
       { id: "title", label: japanese ? "日本語の記事タイトル" : "英語の記事タイトル", ok: Boolean(draft.title.trim() && (japanese ? JAPANESE_LETTER.test(draft.title) : /[A-Za-z]/.test(draft.title) && !NON_LATIN_LETTER.test(draft.title))) },
       { id: "slug", label: "半角英数字とハイフンのURL", ok: /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(draft.slug) },
@@ -226,13 +242,16 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
       { id: "author", label: "公開する著者名・肩書き・紹介", ok: Boolean(authorFields.name.trim() && authorFields.role.trim() && authorFields.bio.trim()) },
       { id: "body", label: japanese ? "日本語の本文と見出し" : "英語の本文と見出し", ok: Boolean(!bodyInvalid && /^##\s+\S/m.test(draft.content.markdown) && (japanese ? JAPANESE_LETTER.test(draft.content.markdown) : /[A-Za-z]/.test(draft.content.markdown) && !NON_LATIN_LETTER.test(draft.content.markdown))) },
       { id: "cover", label: "カバー写真の説明・クレジット・掲載許諾", ok: !draft.cover || Boolean(draft.cover.alt.trim() && draft.cover.credit.trim() && draft.cover.webConfirmed) },
+      // 足りないときだけ並ぶ（写真も確認の印も無い記事の公開前チェックは、いままでと同じ）。
+      ...(figuresOk ? [] : [{ id: "figures" as const, label: "本文の写真の公開クレジットと掲載許諾（写真を選んで「写真」から）", ok: false }]),
+      ...(confirmOk ? [] : [{ id: "confirm" as const, label: "確認の印を、本文からはずす", ok: false }]),
     ];
-  }, [authorFields, bodyInvalid, draft, japanese]);
+  }, [assetsAvailable, authorFields, bodyAssets, bodyInvalid, draft, japanese]);
   const missingRequirements = requirements.filter((requirement) => !requirement.ok);
   const fixRequirement = (id: Requirement["id"]) => {
-    if (id === "title" || id === "body" || id === "cover") setMobileTab("body");
+    if (id === "title" || id === "body" || id === "cover" || id === "figures" || id === "confirm") setMobileTab("body");
     if (id === "title") { setPublishOpen(false); afterPaneChange(() => { titleRef.current?.scrollIntoView({ block: "center" }); titleRef.current?.focus(); }); return; }
-    if (id === "body") { setPublishOpen(false); afterPaneChange(() => { const target = document.querySelector<HTMLElement>(".write-prosemirror"); target?.scrollIntoView({ block: "center" }); target?.focus(); }); return; }
+    if (id === "body" || id === "figures" || id === "confirm") { setPublishOpen(false); afterPaneChange(() => { const target = document.querySelector<HTMLElement>(".write-prosemirror"); target?.scrollIntoView({ block: "center" }); target?.focus(); }); return; }
     if (id === "cover") {
       setPublishOpen(false);
       coverDetailsRef.current?.setAttribute("open", "");
@@ -304,7 +323,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
     const { draft: merged } = draftOnLatest(draftRef.current, latest);
     draftRef.current = merged; setDraft(merged);
     setGuide(latest);
-    const next = createQueue(latest.id, merged, latest.revision, setGuide, setAutosave);
+    const next = createQueue(latest.id, merged, draftOf(latest), latest.revision, setGuide, setAutosave);
     setQueue(next);
     next.update(merged);
     void next.flush();
@@ -374,7 +393,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
             {draft.cover ? <div className="write-cover-selected"><img src={`/write/api/guides/${encodeURIComponent(guide.id)}/media/${encodeURIComponent(draft.cover.assetId)}`} alt={draft.cover.alt} /><p>{draft.cover.alt.trim() ? "写真の説明あり" : "写真の説明なし"} · {draft.cover.credit || "クレジット未設定"} · {draft.cover.webConfirmed ? "掲載許諾確認済み" : "掲載許諾未確認"}</p></div> : null}
             <details ref={coverDetailsRef} className="write-cover-details"><summary>{draft.cover ? "カバー写真を編集" : "カバー写真を追加"}</summary><fieldset ref={coverRef} disabled={actionBusy || !assetsAvailable}><legend className="sr-only">カバー写真（任意）</legend>{assetsAvailable ? <WriteCoverField articleId={guide.id} cover={draft.cover} language={japanese ? "ja" : "en"} impactOf={impactOf} initialAssets={assets} onChange={(cover) => patchDraft({ cover })} onBusy={media} beforeRevisionMutation={flush} onRevoked={adoptGuide} onConflict={() => queue.freezeConflict()} hidePreview /> : <p className="write-help">写真を読み込めないため、現在のカバーを保持して操作を停止しています。</p>}</fieldset></details>
           </section>
-          {initialDocument ? <><WriteRichTextEditor articleId={guide.id} language={japanese ? "ja" : "en"} initialContent={initialDocument} impactOf={impactOf} revokedAssetId={revokedAssetId} disabled={autosave.phase === "conflict" || actionBusy} onCompositionChange={composition} onChange={(markdown) => patchDraft({ content: { ...draftRef.current.content, markdown } })} onMediaBusyChange={media} onValidationError={setBodyInvalid} beforeRevisionMutation={flush} onRevoked={adoptGuide} onConflict={() => queue.freezeConflict()} />{bodyInvalid ? <p className="write-error" role="alert">{bodyInvalid} 入力はこのタブに残っています。</p> : null}</> : <section className="write-unsupported" role="note"><h2>本文は読み取り専用です</h2><p>表・note・未対応の装飾が含まれるため、壊さないよう本文の編集を止めています。設定だけ保存しても、本文は変わりません。</p><textarea readOnly value={draft.content.markdown} aria-label="読み取り専用の記事本文" /></section>}
+          {initialDocument ? <><WriteRichTextEditor articleId={guide.id} language={japanese ? "ja" : "en"} initialContent={initialDocument} initialMarkdown={initialGuide.content.markdown} initialAssets={assets} onAssetsChange={setBodyAssets} impactOf={impactOf} revokedAssetId={revokedAssetId} disabled={autosave.phase === "conflict" || actionBusy} onCompositionChange={composition} onChange={(markdown) => { if (markdown !== draftRef.current.content.markdown) patchDraft({ content: { ...draftRef.current.content, markdown } }); }} onMediaBusyChange={media} onValidationError={setBodyInvalid} beforeRevisionMutation={flush} onRevoked={adoptGuide} onConflict={() => queue.freezeConflict()} />{bodyInvalid ? <p className="write-error" role="alert">{bodyInvalid} 入力はこのタブに残っています。</p> : null}</> : <section className="write-unsupported" role="note"><h2>この本文は、この画面では開けません</h2><p>{bodyProblem ?? "この本文には、この画面で安全に扱えない書き方があります。"}本文はそのまま残っています。設定だけ保存しても、本文は変わりません。直したいときは、<HostContactLink />から、この記事の名前を添えてお知らせください。</p><textarea readOnly value={draft.content.markdown} aria-label="記事本文（そのまま）" /></section>}
         </article>
 
         <aside className="write-right-rail">

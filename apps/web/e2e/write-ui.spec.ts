@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { BODY_ONE_TABLE, BODY_ONE_TABLE_ONE_NOTE, BODY_ONE_TABLE_TWO_NOTES } from "../src/lib/write/fixtures/write-bodies";
 import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans, japaneseTextOutsideWeightScale } from "./support/japanese-type";
 
 const ID = "00000000-0000-4000-8000-000000000478";
@@ -47,6 +48,7 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
   let createAttempts = 0;
   const createIds: string[] = [];
   const events: string[] = [];
+  const uploads: Array<{ id: string; width: number; height: number; webConfirmed: boolean }> = [];
   let nextSave: "ok" | "401" | "409" | "409-published" = "ok";
 
   await page.context().route("**/host/auth/write-bridge?**", async (route) => {
@@ -125,9 +127,17 @@ async function mockWriterApi(page: Page, withCover = false, withUnavailableLink 
       events.push("stop");
       await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ guide, publication: { status: "STOPPED", url: `/guides/${guide.slug}` } }) }); return;
     }
+    if (url.pathname === `/write/api/guides/${ID}/media` && method === "POST") {
+      const asset = { id: `00000000-0000-4000-8000-00000000092${uploads.length}`, width: 640, height: 480, webConfirmed: false };
+      uploads.push(asset); events.push(`upload:${request.headers()["content-type"]}`);
+      await route.fulfill({ status: 201, contentType: "application/json", body: JSON.stringify({ asset }) }); return;
+    }
+    if (url.pathname === `/write/api/guides/${ID}/media` && method === "GET") {
+      await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ assets: uploads }) }); return;
+    }
     await route.fulfill({ status: 404, contentType: "application/json", body: JSON.stringify({ error: "not_found" }) });
   });
-  return { get guide() { return guide; }, createIds, events, setNextSave(value: "401" | "409" | "409-published") { nextSave = value; } };
+  return { get guide() { return guide; }, uploads, createIds, events, setNextSave(value: "401" | "409" | "409-published") { nextSave = value; } };
 }
 
 test("opening an existing article does not create an unpublished revision", async ({ page }, testInfo) => {
@@ -584,7 +594,7 @@ test("the formatting toolbar names every tool in words and each is at least 44px
   await mockWriterApi(page);
   await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
   const toolbar = page.getByRole("toolbar", { name: "本文の書式" });
-  for (const name of ["本文", "見出し", "小見出し", "太字", "斜体", "リンク", "箇条書き", "番号リスト", "写真"]) {
+  for (const name of ["本文", "見出し", "小見出し", "太字", "斜体", "リンク", "箇条書き", "番号リスト", "写真", "表", "囲み", "確認の印", "戻す", "やり直す"]) {
     const button = toolbar.getByRole("button", { name, exact: true });
     await expect(button).toBeVisible();
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
@@ -778,4 +788,258 @@ test("desktop host header menu shows 記事 only for the currently selected OWNE
   await banner.locator("summary:visible").click();
   await expect(banner.getByRole("link", { name: "設定", exact: true })).toBeVisible();
   await expect(banner.getByRole("link", { name: "記事", exact: true })).toHaveCount(0);
+});
+
+// ---- 本文をいつでも編集できる（#923）。合成の原稿だけを使う ----
+
+const BODY = ".write-prosemirror";
+const saves = (api: { events: string[] }) => api.events.filter((event) => event.startsWith("save:"));
+const openBody = async (page: Page, step: string) => {
+  await page.goto(`/write/write-e2e-fixture/${step}/${ID}`);
+  await expect(page.locator(BODY)).toBeVisible();
+};
+const caretAtEnd = async (page: Page, locator: ReturnType<Page["locator"]>) => {
+  await locator.click();
+  await page.keyboard.press("End");
+};
+/** 本文の終わりへ。クリックの位置にたよらず、キーで動く。 */
+const caretAtDocumentEnd = async (page: Page) => {
+  await page.locator(BODY).locator("p").last().click();
+  await page.keyboard.press("ControlOrMeta+End");
+};
+/** 貼り付け・ドラッグを、ファイルつきのイベントで起こす。 */
+const dropFiles = (page: Page, kind: "paste" | "drop", files: Array<{ name: string; mimeType: string; size?: number }>) => page.evaluate(({ kind: eventKind, files: list }) => {
+  const transfer = new DataTransfer();
+  for (const file of list) transfer.items.add(new File([new Uint8Array(file.size ?? 8)], file.name, { type: file.mimeType }));
+  const target = document.querySelector(".write-prosemirror")!;
+  const box = target.getBoundingClientRect();
+  const event = eventKind === "paste"
+    ? new ClipboardEvent("paste", { clipboardData: transfer, bubbles: true, cancelable: true })
+    : new DragEvent("drop", { dataTransfer: transfer, bubbles: true, cancelable: true, clientX: box.left + 60, clientY: box.top + 60 });
+  target.dispatchEvent(event);
+}, { kind, files });
+
+for (const [name, source, step] of [["表1つ", BODY_ONE_TABLE, "edit-table"], ["表1つ＋囲み2つ", BODY_ONE_TABLE_TWO_NOTES, "edit-table-notes"], ["表1つ＋囲み1つ", BODY_ONE_TABLE_ONE_NOTE, "edit-table-note"]] as const) {
+  test(`${name}の本文は、読み取り専用にならず、開いて何も変えなければ保存も変更ありも起きない（#923）`, async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+    const api = await mockWriterApi(page);
+    await openBody(page, step);
+    await expect(page.getByText("読み取り専用")).toHaveCount(0);
+    await expect(page.locator(`${BODY} table`)).toHaveCount(1);
+    await expect(page.locator(`${BODY} [role="note"]`)).toHaveCount(source.split(":::note").length - 1);
+    // 触れて、押して、戻しても、書き方の違いだけでは保存しない。
+    await page.locator(BODY).locator("p").first().click();
+    await page.locator(`${BODY} table td`).first().click();
+    await page.waitForTimeout(1300);
+    expect(saves(api)).toEqual([]);
+    await expect(page.locator(".write-editor-header .write-publication-status")).toHaveText("下書き");
+    expect(api.guide.revision).toBe(1);
+  });
+}
+
+test("表のそばの段落を直すと、表・囲み・列揃え・確認の印はそのままで、本文がひとつの版で保存される（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await openBody(page, "edit-table");
+  await caretAtEnd(page, page.locator(`${BODY} p`).first());
+  await page.keyboard.type("追記");
+  await expect.poll(() => saves(api).length).toBe(1);
+  const saved = api.guide.content.markdown;
+  expect(saved).toContain("追記");
+  expect(saved).toContain("| :--- | :---: | ---: |");
+  expect(saved).toContain("風の日は \\| に注意");
+  expect(saved).toContain("[**鎌倉の案内** ページ](/guides/synthetic-guide)");
+  expect(saved).toContain("***歩きやすい***靴");
+  // 書き直した形は、開き直しても同じ。
+  expect(saved.split("\n| ").length).toBe(BODY_ONE_TABLE.split("\n| ").length);
+});
+
+test("表を編集する: 行・列を足す・消す、表を消す。保存で断られる形は、先に理由を言う（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await openBody(page, "edit-table");
+  const cells = page.locator(`${BODY} table tr:last-child td`);
+  await cells.first().click();
+  const tools = page.getByRole("toolbar", { name: "表の操作" });
+  await expect(tools).toBeVisible();
+  // 行の先頭が空のまま保存することはできない。何が足りないかが出て、入力はこのタブに残る。
+  await tools.getByRole("button", { name: "下に行を足す" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "行の見出し" })).toBeVisible();
+  await page.waitForTimeout(1300);
+  expect(saves(api)).toEqual([]);
+  await page.locator(`${BODY} table tr:last-child td`).first().click();
+  await page.keyboard.type("新しい場所");
+  await expect(page.getByRole("alert").filter({ hasText: "行の見出し" })).toHaveCount(0);
+  await expect.poll(() => saves(api).length).toBe(1);
+  expect(api.guide.content.markdown).toContain("| 新しい場所 |  |  |");
+  // 列を足すと、見出しの行の新しい列が空で、文字が要る。
+  await tools.getByRole("button", { name: "右に列を足す" }).click();
+  await expect(page.getByRole("alert").filter({ hasText: "見出しの行に、空の列" })).toBeVisible();
+  // 列は、選んでいるセルの右（先頭の列の右）に入る。ほかの列の揃えは、そのまま。
+  await page.locator(`${BODY} table tr:first-child th`).nth(1).click();
+  await page.keyboard.type("備考");
+  await expect.poll(() => saves(api).length).toBe(2);
+  expect(api.guide.content.markdown).toContain("| 場所 | 備考 | 着く時間 | 一言 |");
+  expect(api.guide.content.markdown).toContain("| :--- | --- | :---: | ---: |");
+  // 見出しの行は消せない。表そのものは消せる。
+  await page.locator(`${BODY} table tr:first-child th`).first().click();
+  await expect(tools.getByRole("button", { name: "行を消す" })).toBeDisabled();
+  await expect(tools.getByRole("button", { name: "上に行を足す" })).toBeDisabled();
+  await tools.getByRole("button", { name: "表を消す" }).click();
+  await expect(page.locator(`${BODY} table`)).toHaveCount(0);
+  await expect.poll(() => saves(api).length).toBe(3);
+  expect(api.guide.content.markdown).not.toContain("| 場所 |");
+});
+
+test("囲みを入れる・はずす、確認の印を入れる・直す・はずす。確認の印が残っているあいだは、公開前の確認に出る（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await openBody(page, "edit-table-note");
+  await caretAtDocumentEnd(page);
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("囲みにする文");
+  await page.getByRole("button", { name: "囲み", exact: true }).click();
+  await expect.poll(() => saves(api).length).toBe(1);
+  expect(api.guide.content.markdown).toContain(":::note\n囲みにする文\n:::");
+  await page.getByRole("button", { name: "囲み", exact: true }).click();
+  await expect.poll(() => saves(api).length).toBe(2);
+  expect(api.guide.content.markdown).not.toContain("囲みにする文\n:::");
+  // 確認の印
+  await page.getByRole("button", { name: "確認の印" }).click();
+  await page.getByLabel("あとで確かめること").fill("冬の営業時間");
+  await page.getByRole("button", { name: "設定", exact: true }).click();
+  await expect(page.locator(`${BODY} .write-confirm`)).toHaveText("要確認：冬の営業時間");
+  await expect.poll(() => saves(api).length).toBe(3);
+  expect(api.guide.content.markdown).toContain("[CONFIRM: 冬の営業時間]");
+  await expect(page.getByText("確認の印を、本文からはずす").first()).toBeVisible();
+  await page.locator(`${BODY} .write-confirm`).click();
+  await page.getByRole("button", { name: "確認の印" }).click();
+  await page.getByRole("button", { name: "印をはずす" }).click();
+  await expect(page.locator(`${BODY} .write-confirm`)).toHaveCount(0);
+  await expect.poll(() => saves(api).length).toBe(4);
+  expect(api.guide.content.markdown).not.toContain("CONFIRM");
+});
+
+test("太字と斜体は、同じ文字に重ねられる（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await openBody(page, "edit-table-note");
+  const paragraph = page.locator(`${BODY} > p`).last();
+  await paragraph.click({ clickCount: 3 });
+  await page.keyboard.press("ControlOrMeta+b");
+  await page.keyboard.press("ControlOrMeta+i");
+  await expect(page.getByRole("button", { name: "太字" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "斜体" })).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => saves(api).length).toBe(1);
+  expect(api.guide.content.markdown).toContain("***最後に、ゆっくり 歩きましょう。***");
+});
+
+test("Shift+Enter は段落を分け、戻す・やり直すのボタンで、書いた文字が戻る（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await openBody(page, "edit-table-note");
+  await caretAtDocumentEnd(page);
+  await page.keyboard.type("一行め");
+  await page.keyboard.press("Shift+Enter");
+  await page.keyboard.type("二行め");
+  await expect.poll(() => saves(api).length).toBe(1);
+  expect(api.guide.content.markdown).toContain("一行め\n\n二行め");
+  await page.getByRole("button", { name: "戻す", exact: true }).click();
+  await expect(page.locator(BODY)).not.toContainText("二行め");
+  await page.getByRole("button", { name: "やり直す", exact: true }).click();
+  await expect(page.locator(BODY)).toContainText("二行め");
+});
+
+test("書いてすぐ消して元に戻しても、保存し直さない（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await openBody(page, "edit-table");
+  await caretAtEnd(page, page.locator(`${BODY} p`).first());
+  await page.keyboard.type("あ");
+  await page.keyboard.press("Backspace");
+  await page.waitForTimeout(1300);
+  expect(saves(api)).toEqual([]);
+});
+
+test("日本語の変換中は、保存も表示の入れ替えも起きず、確定したあとに保存される。表のセルでも同じ（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await openBody(page, "edit-table");
+  await page.locator(`${BODY} table tr:last-child td`).nth(2).click();
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.imeSetComposition", { text: "かまくら", selectionStart: 4, selectionEnd: 4 });
+  await page.waitForTimeout(1300);
+  expect(saves(api)).toEqual([]);
+  await expect(page.locator(`${BODY} table`)).toHaveCount(1);
+  await session.send("Input.insertText", { text: "鎌倉" });
+  await expect.poll(() => saves(api).length).toBe(1);
+  expect(api.guide.content.markdown).toContain("鎌倉");
+});
+
+test("開けない本文は、「読み取り専用」とは言わず、何行目の何が読めないかと問い合わせの入口を出し、本文はそのまま残る（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit-unreadable/${ID}`);
+  await expect(page.getByRole("heading", { name: "この本文は、この画面では開けません" })).toBeVisible();
+  await expect(page.getByText("読み取り専用")).toHaveCount(0);
+  await expect(page.getByText("5 行目「<div class=\"embed\">地図の埋め込み</div>」の書き方を、この画面では扱えません。")).toBeVisible();
+  await expect(page.getByRole("link", { name: /NIHOに問い合わせ/ })).toHaveAttribute("href", /^mailto:/);
+  await expect(page.getByLabel("記事本文（そのまま）")).toHaveValue(/地図の埋め込み/);
+  await page.waitForTimeout(1300);
+  expect(saves(api)).toEqual([]);
+});
+
+test("旧形式（URL）の写真は、開けて、残せて、はずせる。残っているあいだは、保存できない理由を言う（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await openBody(page, "edit-legacy-photo");
+  await expect(page.getByText("旧形式の写真です")).toBeVisible();
+  await caretAtDocumentEnd(page);
+  await page.keyboard.type("追記");
+  await expect(page.getByRole("alert").filter({ hasText: "旧形式（URL）の写真が残っています" })).toBeVisible();
+  await page.waitForTimeout(1300);
+  expect(saves(api)).toEqual([]);
+  await page.locator(`${BODY} figure`).click();
+  await page.getByRole("button", { name: "写真", exact: true }).click();
+  await page.getByRole("button", { name: /記事から外す/ }).click();
+  await expect(page.locator(`${BODY} figure`)).toHaveCount(0);
+  await expect.poll(() => saves(api).length).toBe(1);
+  expect(api.guide.content.markdown).toContain("追記");
+  expect(api.guide.content.markdown).not.toContain("synthetic-old-bridge");
+});
+
+test("画像を貼り付ける・ドラッグする（複数枚も）と本文に入り、入れられない画像は理由を言う。公開前の確認に、写真のクレジットと許諾が出る（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await openBody(page, "edit-table-note");
+  await page.locator(BODY).locator("> p").last().click();
+  await dropFiles(page, "paste", [{ name: "kamakura_market.png", mimeType: "image/png" }]);
+  await expect(page.locator(`${BODY} figure`)).toHaveCount(1);
+  await expect.poll(() => saves(api).length).toBe(1);
+  expect(api.guide.content.markdown).toContain(`![kamakura market](niho-guide-asset:${api.uploads[0]!.id})`);
+  expect(api.events).toContain("upload:image/png");
+  await dropFiles(page, "drop", [{ name: "a.png", mimeType: "image/png" }, { name: "b.jpg", mimeType: "image/jpeg" }, { name: "c.gif", mimeType: "image/gif" }, { name: "huge.png", mimeType: "image/png", size: 11 * 1024 * 1024 }]);
+  await expect(page.locator(`${BODY} figure`)).toHaveCount(3);
+  await expect(page.getByRole("alert").filter({ hasText: "「c.gif」は入れられません。JPEG か PNG にしてください。" })).toBeVisible();
+  await expect(page.getByRole("alert").filter({ hasText: "「huge.png」は大きすぎます。10MB以下にしてください。" })).toBeVisible();
+  expect(api.uploads).toHaveLength(3);
+  await expect(page.getByText("本文の写真の公開クレジットと掲載許諾").first()).toBeVisible();
+});
+
+test("360px: 表は表の中だけが横に動き、ページは横に動かない。ツールバーの道具は44px以上（#923）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "write-desktop", "narrow screens");
+  await mockWriterApi(page);
+  await openBody(page, "edit-table");
+  const wrapper = page.locator(`${BODY} .tableWrapper`).first();
+  await expect(wrapper).toBeVisible();
+  const sizes = await wrapper.evaluate((element) => ({ scroll: element.scrollWidth, client: element.clientWidth }));
+  expect(sizes.scroll).toBeGreaterThan(sizes.client);
+  const overflowing = await page.evaluate(() => [...document.querySelectorAll("body *")].filter((element) => !element.closest(".tableWrapper") && element.getBoundingClientRect().right > window.innerWidth + 1).slice(0, 8).map((element) => `${element.tagName.toLowerCase()}.${String(element.className).slice(0, 60)}`));
+  expect(overflowing, "画面の右にはみ出す要素").toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.locator(`${BODY} table td`).first().click();
+  for (const tool of await page.locator(".write-toolbars .write-tool:visible").all()) {
+    const box = await tool.boundingBox();
+    expect(box!.height).toBeGreaterThanOrEqual(43.5);
+  }
 });
