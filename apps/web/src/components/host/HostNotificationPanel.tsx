@@ -6,6 +6,7 @@ import type { HostNotificationKey } from "@/host/types";
 import { HOST_ACCOUNT_PATH, withProvider } from "@/lib/host/routes";
 import { FieldRow, FieldSection, SwitchRow } from "./fields";
 import { hostActionClass } from "./host-ui";
+import { StatusPill } from "./ui";
 
 export function HostNotificationPanel({
   view,
@@ -14,6 +15,7 @@ export function HostNotificationPanel({
   providerId,
   address,
   pushAvailable = false,
+  standalone = false,
 }: {
   view: NotificationPanelView;
   /** The switches as they are on screen (the form keeps them until 保存). */
@@ -23,9 +25,13 @@ export function HostNotificationPanel({
   /** This person's address for this site's emails; "error" when it could not be read; null while this site sends none. */
   address: HostNotificationAddressView | "error" | null;
   pushAvailable?: boolean;
+  /**
+   * The screen is the 通知設定 item itself (its page already has that title): no card and no second title, only the rows divided by lines
+   * (host-airy-v1 SettingsNotify.html). In the all-in-one view it stays a titled card among the others.
+   */
+  standalone?: boolean;
 }) {
-  return (
-    <FieldSection id="settings-notification" title={NOTIFICATION_SETTINGS_TITLE} status={view.preparing ? PREPARING_STATUS : null}>
+  const content = <>
       <FieldRow label={NOTIFICATION_TYPES_LABEL} labelId="settings-notification-items">
         {view.kind === "owner" ? (
           <div role="group" aria-labelledby="settings-notification-items" className="divide-y divide-line md:max-w-[520px]">
@@ -74,6 +80,13 @@ export function HostNotificationPanel({
         </div>
         <Link href={withProvider(HOST_ACCOUNT_PATH, providerId)} className={hostActionClass("link")}>アカウントで変える</Link>
       </section>
-    </FieldSection>
+  </>;
+  if (!standalone) return <FieldSection id="settings-notification" title={NOTIFICATION_SETTINGS_TITLE} status={view.preparing ? PREPARING_STATUS : null}>{content}</FieldSection>;
+  return (
+    <section id="settings-notification" aria-label={NOTIFICATION_SETTINGS_TITLE}>
+      {view.preparing ? <div className="mb-3"><StatusPill status={PREPARING_STATUS} /></div> : null}
+      <p className="mb-4 text-body text-muted">このホストで、何を知らせるかを決めます。</p>
+      <div className="border-t border-line">{content}</div>
+    </section>
   );
 }

@@ -1,6 +1,6 @@
 import type { HostIconName } from "@/components/host/HostIcon";
 import type { HostProviderRole } from "./providers";
-import { hostSettingsIndexGroups } from "./settings-navigation";
+import { hostSettingsIndexGroups, hostSettingsSectionFromHash } from "./settings-navigation";
 
 /** The destinations of 設定's left list (#844). One key per item; a screen names the one it is. */
 export type HostSettingsFrameKey = "profile" | "seller" | "payout" | "support" | "members" | "calendar" | "notifications" | "articles" | "translation";
@@ -53,4 +53,27 @@ export function hostSettingsFrameGroups(input: {
       return key ? [{ key, label: item.label, href: item.href, icon: item.icon }] : [];
     }),
   }));
+}
+
+/** Screens that read from Stripe or Google as soon as they open: the overview never opens one of them by itself. */
+const READS_OUTSIDE: ReadonlySet<HostSettingsFrameKey> = new Set(["payout", "calendar"]);
+
+/**
+ * The item 設定 opens on from `lg` (#844): the first one in the list whose screen does not read from outside. For most roles that is
+ * プロフィール; for a role without it, the first of what it has (a viewer: NIHOサポート). Null when there is none.
+ */
+export function hostSettingsDefaultItem(groups: readonly HostSettingsFrameGroup[]): HostSettingsFrameItem | null {
+  for (const group of groups) {
+    const item = group.items.find((entry) => !READS_OUTSIDE.has(entry.key));
+    if (item) return item;
+  }
+  return null;
+}
+
+/**
+ * Whether the overview moves on to its default item: only on a wide screen, and not for an old `#settings-*` bookmark (the overview's cards
+ * forward that one to its section; below `lg` the cards are the overview).
+ */
+export function hostSettingsDefaultItemApplies(input: { wide: boolean; hash: string }): boolean {
+  return input.wide && hostSettingsSectionFromHash(input.hash) === null;
 }

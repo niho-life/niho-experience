@@ -15,6 +15,7 @@ import { HostPayoutAccountPanel } from "@/components/host/HostPayoutAccountPanel
 import { HostArticleLinksPanel } from "@/components/host/HostArticleLinksPanel";
 import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostNotice } from "@/components/host/HostNotice";
+import { HostSettingsDefaultItem } from "@/components/host/HostSettingsDefaultItem";
 import { HostSettingsFrame } from "@/components/host/HostSettingsFrame";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { loadHostCalendar } from "@/host/calendar-server";
@@ -27,7 +28,7 @@ import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYP
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
-import type { HostSettingsFrameKey } from "@/lib/host/settings-frame";
+import { hostSettingsDefaultItem, hostSettingsFrameGroups, type HostSettingsFrameKey } from "@/lib/host/settings-frame";
 import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSectionOrNull } from "@/lib/host/settings-navigation";
 import type { HostSession } from "@/lib/host/session";
 import { isHostMock } from "@/lib/host/server";
@@ -126,9 +127,12 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
     ? await loadStandaloneTranslationSetting(provider)
     : null;
   if (!section) {
-    // From `lg` the left list is the overview and the right pane waits for a choice (no item opens by itself: the first ones read from Stripe or Google
-    // and a redirect would move the address); below `lg` the cards are the overview, as before. The cards stay mounted so an old #settings-* hash still forwards.
+    // From `lg` the left list is the overview and the page moves on to the first item that reads nothing from outside (HostSettingsDefaultItem; a Stripe
+    // or Google screen is never opened by itself, and a host that could not be opened keeps its notice in view). Below `lg` the cards are the overview, as before, and they stay mounted so an old #settings-* hash still forwards.
+    const articlesEnabled = config.hostArticleLinksEnabled || config.nihoWriterEnabled;
+    const firstItem = hostSettingsDefaultItem(hostSettingsFrameGroups({ providerId: provider.id, role: provider.memberRole, articlesEnabled, translationEntry: standaloneTranslation !== null }));
     return framed(null, <>
+      {firstItem && !providerNotFound ? <HostSettingsDefaultItem href={firstItem.href} /> : null}
       <div className="lg:hidden">
         <HostPageBody>
           <PageHead title="設定" />
@@ -140,7 +144,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
             key={provider.id}
             providerId={provider.id}
             role={provider.memberRole}
-            articlesEnabled={config.hostArticleLinksEnabled || config.nihoWriterEnabled}
+            articlesEnabled={articlesEnabled}
             standaloneTranslation={standaloneTranslation}
           />
           <p className="mt-6 border-t border-line pt-4 text-body text-muted">
@@ -193,7 +197,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const showAccountSection = (part: HostSettingsSection) => section === "all" || section === part;
   const accountContent = <div className="grid gap-3.5">
     {showAccountSection("articles") && provider.memberRole === "OWNER" && (config.hostArticleLinksEnabled || config.nihoWriterEnabled) ? <HostArticleLinksPanel providerId={provider.id} /> : null}
-    {showAccountSection("support") ? <HostSupportSettingsPanel providerId={provider.id} role={provider.memberRole} preview={isHostMock()} /> : null}
+    {showAccountSection("support") ? <HostSupportSettingsPanel providerId={provider.id} role={provider.memberRole} preview={isHostMock()} standalone={section === "support"} /> : null}
   </div>;
 
   return framed(FRAME_KEY[section] ?? null, (

@@ -38,34 +38,37 @@ test("設定の通常入口は役割に合う項目で、providerId を保って
   await signIn(page);
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
   const main = page.locator("main");
-  await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
-  // From lg (the PC project) the overview is the left list of the two panes (#844); below it, cards (一覧 → 詳細).
-  if (isDesktop(testInfo.project.name)) {
+  const desktop = isDesktop(testInfo.project.name);
+  // From lg (the PC project) the overview is the left list of the two panes, and 設定 opens on the first item that reads nothing from outside (#844);
+  // below it, the cards (一覧 → 詳細).
+  if (desktop) {
+    await page.waitForURL("**/host/profile?providerId=sample-provider-kitchen");
     await expect(page.getByRole("navigation", { name: "設定の項目", exact: true })).toBeVisible();
     await expect(main).toContainText("サンプルの台所 のメンバー全員に共通");
-    await expect(main.getByRole("heading", { level: 2 })).toHaveText(["左から項目を選んでください"]);
   } else {
+    await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
     await expect(main.getByRole("heading", { level: 2 })).toHaveText(["旅行者に見せる", "お金", "運営"]);
     await expect(main).toContainText("サンプルの台所・このホストのメンバー全員に共通です");
   }
-  await expect(main.getByRole("link")).toHaveCount(9);
+  const index = desktop ? page.getByRole("navigation", { name: "設定の項目", exact: true }) : main;
+  await expect(index.getByRole("link")).toHaveCount(desktop ? 8 : 9);
   await expect(main.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
   for (const label of ["プロフィール", "販売者表示", "受取口座", "通知設定", "カレンダー連携", "NIHOサポート", "メンバー", "同時通訳"]) {
-    await expect(main.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
+    await expect(index.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
   }
-  await expect(main.getByRole("link", { name: /^プロフィール/ })).toHaveAttribute("href", "/host/profile?providerId=sample-provider-kitchen");
-  await expect(main.getByRole("link", { name: /販売者表示/ })).toHaveAttribute("href", "/host/seller?providerId=sample-provider-kitchen");
-  await expect(main.getByRole("link", { name: /NIHOサポート/ })).toHaveAttribute("href", "/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=sample-provider-kitchen");
-  await expect(main.getByRole("link", { name: /^メンバー/ })).toHaveAttribute("href", "/host/members?providerId=sample-provider-kitchen");
-  await expect(main.getByRole("switch")).toHaveCount(0);
-  if (!isDesktop(testInfo.project.name)) {
+  await expect(index.getByRole("link", { name: /^プロフィール/ })).toHaveAttribute("href", "/host/profile?providerId=sample-provider-kitchen");
+  await expect(index.getByRole("link", { name: /販売者表示/ })).toHaveAttribute("href", "/host/seller?providerId=sample-provider-kitchen");
+  await expect(index.getByRole("link", { name: /NIHOサポート/ })).toHaveAttribute("href", "/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=sample-provider-kitchen");
+  await expect(index.getByRole("link", { name: /^メンバー/ })).toHaveAttribute("href", "/host/members?providerId=sample-provider-kitchen");
+  if (!desktop) await expect(main.getByRole("switch")).toHaveCount(0);
+  if (!desktop) {
     const operations = main.getByRole("region", { name: "運営" });
     const boxes = await Promise.all(await operations.getByRole("link").all().then((links) => links.map((link) => link.boundingBox())));
     expect(new Set(boxes.map((box) => box?.x)).size).toBe(1);
   }
   await audit(page, "settings index");
 
-  await main.getByRole("link", { name: /^通知設定/ }).click();
+  await index.getByRole("link", { name: /^通知設定/ }).click();
   await page.waitForURL("**/host/settings?providerId=sample-provider-kitchen&section=notifications");
   await expect(page.getByRole("heading", { level: 1, name: "通知設定" })).toBeVisible();
   // One way back (#844): no breadcrumb. PC: the list stays on the left with this item chosen; below lg, the back link.
@@ -77,14 +80,16 @@ test("設定の通常入口は役割に合う項目で、providerId を保って
   }
 
   await page.goto("/host/settings?providerId=sample-provider-studio");
-  await expect(main.getByRole("link")).toHaveCount(5);
+  if (desktop) await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
+  const studioIndex = desktop ? page.getByRole("navigation", { name: "設定の項目", exact: true }) : main;
+  await expect(studioIndex.getByRole("link")).toHaveCount(desktop ? 4 : 5);
   for (const label of ["プロフィール", "通知設定", "カレンダー連携", "NIHOサポート"]) {
-    await expect(main.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
+    await expect(studioIndex.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
   }
   for (const ownerOnly of ["提供者情報", "ホスト紹介", "販売者表示", "受取口座", "メンバー", "ログイン情報", "この端末"]) {
-    await expect(main.getByRole("link", { name: new RegExp(ownerOnly) }), ownerOnly).toHaveCount(0);
+    await expect(studioIndex.getByRole("link", { name: new RegExp(ownerOnly) }), ownerOnly).toHaveCount(0);
   }
-  await main.getByRole("link", { name: /^通知設定/ }).click();
+  await studioIndex.getByRole("link", { name: /^通知設定/ }).click();
   await expect(page.getByRole("region", { name: "通知設定", exact: true })).toContainText("オーナーが変えられます");
   // The address is the person's own: changed in their account, not here.
   await expect(page.getByRole("button", { name: "通知メールを変更", exact: true })).toHaveCount(0);
@@ -327,7 +332,7 @@ test("通知設定: 通知の種類の順序と固定条件を保ち、保存で
 test("通知メール: a new address waits for the link sent to it; the sheet can cancel; the preview sends nothing (#194)", async ({ page }) => {
   await signIn(page);
   await page.goto("/host/account");
-  const panel = page.getByRole("region", { name: "通知設定", exact: true }).getByRole("group", { name: "通知メールの宛先" });
+  const panel = page.getByRole("region", { name: "通知の届け先", exact: true }).getByRole("group", { name: "通知メールの宛先" });
   const to = panel;
   const sent = recordWrites(page);
   await panel.getByRole("button", { name: "通知メールを変更" }).click();
@@ -441,7 +446,7 @@ test.describe("320px narrow phone", () => {
     for (const name of NOTIFICATIONS) await inside(notificationPanel(page).getByRole("switch", { name }), name);
     // 通知メール (#194), now in アカウント: the field, its buttons and the waiting line fit too.
     await page.goto("/host/account");
-    const notification = page.getByRole("region", { name: "通知設定", exact: true }).getByRole("group", { name: "通知メールの宛先" });
+    const notification = page.getByRole("region", { name: "通知の届け先", exact: true }).getByRole("group", { name: "通知メールの宛先" });
     await notification.getByRole("button", { name: "通知メールを変更" }).click();
     await inside(notification.getByRole("textbox", { name: "新しい通知メール" }), "新しい通知メール");
     await inside(notification.getByRole("button", { name: "確認のメールを送る" }), "確認のメールを送る");

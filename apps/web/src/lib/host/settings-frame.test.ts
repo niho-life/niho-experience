@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { hostSettingsFrameGroups } from "./settings-frame";
+import { hostSettingsDefaultItem, hostSettingsDefaultItemApplies, hostSettingsFrameGroups } from "./settings-frame";
 import { hostSettingsIndexGroups } from "./settings-navigation";
 import type { HostProviderRole } from "./providers";
 
@@ -47,5 +47,36 @@ describe("設定's left list (#844)", () => {
     const keys = hostSettingsFrameGroups({ providerId: "provider-one", role: "OWNER", articlesEnabled: true, translationEntry: true }).flatMap((group) => group.items.map((item) => item.key));
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toEqual(["profile", "seller", "payout", "support", "members", "calendar", "notifications", "articles", "translation"]);
+  });
+});
+
+describe("the item 設定 opens on from lg (#844)", () => {
+  const first = (role: HostProviderRole | null, options: { articlesEnabled?: boolean; translationEntry?: boolean } = {}) =>
+    hostSettingsDefaultItem(hostSettingsFrameGroups({ providerId: "provider-one", role, articlesEnabled: options.articlesEnabled ?? true, translationEntry: options.translationEntry ?? true }))?.href;
+
+  it("is プロフィール for the roles that have it", () => {
+    for (const role of ["OWNER", "COHOST", "EDITOR"] as const) expect(first(role)).toBe("/host/profile?providerId=provider-one");
+  });
+
+  it("is the first item that reads nothing from outside for a role without プロフィール: never 受取口座 or カレンダー連携", () => {
+    expect(first("VIEWER")).toBe("/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=provider-one");
+    expect(first(null)).toBe("/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=provider-one");
+    for (const role of ["OWNER", "COHOST", "EDITOR", "VIEWER", null] as const) {
+      const href = first(role) ?? "";
+      expect(href).not.toContain("section=payout");
+      expect(href).not.toContain("section=calendar");
+    }
+  });
+
+  it("is none when only Stripe or Google screens are left", () => {
+    expect(hostSettingsDefaultItem([{ label: "お金", items: [{ key: "payout", label: "受取口座", href: "/x", icon: "sales" }] }])).toBeNull();
+    expect(hostSettingsDefaultItem([])).toBeNull();
+  });
+
+  it("moves on only on a wide screen, and leaves an old #settings-* bookmark to the cards", () => {
+    expect(hostSettingsDefaultItemApplies({ wide: true, hash: "" })).toBe(true);
+    expect(hostSettingsDefaultItemApplies({ wide: false, hash: "" })).toBe(false);
+    expect(hostSettingsDefaultItemApplies({ wide: true, hash: "#settings-notification" })).toBe(false);
+    expect(hostSettingsDefaultItemApplies({ wide: true, hash: "#something-else" })).toBe(true);
   });
 });

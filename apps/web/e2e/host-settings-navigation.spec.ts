@@ -3,6 +3,11 @@ import { expect, test, type Page, type TestInfo } from "@playwright/test";
 /** From lg (the PC project) 設定's list is the left pane; below it, one back link leads to the overview (#844). */
 const isDesktop = (testInfo: TestInfo) => testInfo.project.name === "host-desktop";
 const settingsList = (page: Page) => page.getByRole("navigation", { name: "設定の項目", exact: true });
+/** The overview of 設定 for a host: from lg it moves on to the first item that reads nothing from outside (#844), so PC waits for that before it acts. */
+async function gotoOverview(page: Page, testInfo: TestInfo, providerId: string) {
+  await page.goto(`/host/settings?providerId=${providerId}`);
+  if (isDesktop(testInfo)) await page.waitForURL(`**/host/profile?providerId=${providerId}`);
+}
 /** A link that leaves the current screen for another of 設定 (the left list on PC, the back link below it): the way the leave guard is asked. */
 const leavingLink = (page: Page, testInfo: TestInfo) => isDesktop(testInfo)
   ? settingsList(page).getByRole("link", { name: "カレンダー連携", exact: true })
@@ -38,29 +43,44 @@ test("設定の独立した画面から同じ提供者の一覧へ戻れる", as
   }
 });
 
-test("PCの設定は左の一覧が見出しになり、先頭の項目へ勝手に移らない", async ({ page }, testInfo) => {
+test("PCの設定を開くと、外部を読まない先頭の項目が右に開き、戻るで元の画面へ帰れる", async ({ page }, testInfo) => {
   test.skip(!isDesktop(testInfo), "2ペインはlg以上");
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
+  await page.goto("/host/bookings?providerId=sample-provider-kitchen");
+  await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
+
+  const reads: string[] = [];
+  page.on("request", (request) => { if (/^\/host\/api\/.*(stripe|payout|google|calendar)/i.test(new URL(request.url()).pathname)) reads.push(request.url()); });
   await page.goto("/host/settings?providerId=sample-provider-kitchen");
-  await expect(page).toHaveURL(/\/host\/settings\?providerId=sample-provider-kitchen$/);
-  await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
+  await page.waitForURL("**/host/profile?providerId=sample-provider-kitchen");
+  await expect(page.getByRole("heading", { level: 1, name: "プロフィール", exact: true })).toBeVisible();
   const list = settingsList(page);
   await expect(list.getByRole("link")).toHaveText(["プロフィール", "販売者表示", "受取口座", "NIHOサポート", "メンバー", "カレンダー連携", "通知設定", "同時通訳"]);
-  await expect(list.locator("[aria-current=page]")).toHaveCount(0);
-  await expect(page.getByText("sample-provider-kitchen").first()).toHaveCount(0);
+  await expect(list.getByRole("link", { name: "プロフィール", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(list.locator("[aria-current=page]")).toHaveCount(1);
   await expect(page.locator("main").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
-  // 1403×671: both panes keep their own scroll and both titles stay in view.
+  // Stripe and Google are read only when the host opens 受取口座 or カレンダー連携: no such API is called on the way (the header's page prefetches are not reads).
+  expect(reads).toEqual([]);
+  // replace: Back leaves 設定 for where the host came from, not for the overview that moved on.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/host\/bookings\?providerId=sample-provider-kitchen$/);
+
+  // An editor has no 販売者表示: the same first item. 1403×671: both panes keep their own scroll and both titles stay in view.
   await page.setViewportSize({ width: 1403, height: 671 });
-  const frame = page.locator("[data-host-settings-frame]");
-  const heights = await frame.evaluate((element) => ({
+  await page.goto("/host/settings?providerId=sample-provider-studio");
+  await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
+  await expect(list.getByRole("link")).toHaveText(["プロフィール", "NIHOサポート", "カレンダー連携", "通知設定"]);
+  await page.goto("/host/settings?providerId=sample-provider-kitchen");
+  await page.waitForURL("**/host/profile?providerId=sample-provider-kitchen");
+  const heights = await page.locator("[data-host-settings-frame]").evaluate((element) => ({
     list: element.querySelector("[data-host-settings-list]")!.getBoundingClientRect().height,
     pane: element.querySelector("[data-host-settings-pane]")!.getBoundingClientRect().height,
-    page: document.documentElement.scrollHeight - document.documentElement.clientHeight,
   }));
   expect(heights.list).toBe(heights.pane);
   expect(heights.list).toBeLessThanOrEqual(671 - 72);
-  await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeInViewport();
+  await expect(page.getByRole("heading", { level: 1, name: "プロフィール", exact: true })).toBeInViewport();
+  await expect(page.locator("[data-host-settings-list] p.text-title")).toBeInViewport();
 });
 
 test("旧設定のブックマークは提供者・追加query・hashを保って項目を開く", async ({ page }) => {
@@ -97,7 +117,7 @@ test("旧設定の「ログイン情報」「この端末」「チーム」「�
 test("OWNERは設定の運営からメンバーを開き、設定へ戻れる", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
-  await page.goto("/host/settings?providerId=sample-provider-kitchen");
+  await gotoOverview(page, testInfo, "sample-provider-kitchen");
   await page.getByRole("link", { name: /^メンバー/ }).click();
   await expect(page).toHaveURL(/\/host\/members\?providerId=sample-provider-kitchen$/);
   if (testInfo.project.name === "host-desktop") {
@@ -116,7 +136,7 @@ test("OWNERは設定の運営からメンバーを開き、設定へ戻れる", 
 test("項目別の設定は必要なパネルだけを開き、未保存の入力を守る", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
-  await page.goto("/host/settings?providerId=sample-provider-kitchen");
+  await gotoOverview(page, testInfo, "sample-provider-kitchen");
   await page.getByRole("link", { name: /^通知設定/ }).click();
   const review = page.getByRole("switch", { name: "新しいレビュー", exact: true });
   await expect(review).toBeVisible();
@@ -155,11 +175,11 @@ test("通知だけを開いた画面でも保存でき、他項目の非表示�
   else await expect(page.getByRole("heading", { level: 1, name: "設定", exact: true })).toBeVisible();
 });
 
-test("個人と団体のホストのプロフィールは設定から開ける", async ({ page }) => {
+test("個人と団体のホストのプロフィールは設定から開ける", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login");
   await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)/);
   for (const [id, kind] of [["sample-provider-kitchen", "個人"], ["sample-provider-studio", "団体・お店"]] as const) {
-    await page.goto(`/host/settings?providerId=${id}`);
+    await gotoOverview(page, testInfo, id);
     await page.getByRole("link", { name: /^プロフィール/ }).click();
     await expect(page).toHaveURL(`/host/profile?providerId=${id}`);
     await expect(page.getByRole("heading", { name: "プロフィール", exact: true, level: 1 })).toBeVisible();
@@ -184,7 +204,7 @@ test("アカウントは幅720pxの1列で、本人の行と届け先の行を�
   const column = await main.locator("> div").first().boundingBox();
   expect(column!.width).toBeLessThanOrEqual(720);
   // Where this person's own notices go; the host's types are one row away in 設定, never mixed in here.
-  const notices = main.getByRole("region", { name: "通知設定", exact: true });
+  const notices = main.getByRole("region", { name: "通知の届け先", exact: true });
   await expect(notices.getByRole("group", { name: "通知メールの宛先" })).toBeVisible();
   await expect(notices.getByRole("button", { name: "通知メールを変更", exact: true })).toBeVisible();
   await expect(notices.getByRole("switch", { name: "新しいレビュー" })).toHaveCount(0);

@@ -9,7 +9,7 @@ import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext, loadHostConsoleData } from "@/host/data";
 import { NOTIFICATION_ADDRESS_TEXT, previewNotificationAddress, type HostNotificationAddressView } from "@/host/notification-address";
 import { loadNotificationAddress } from "@/host/notification-address-server";
-import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_PUSH_LABEL, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYPES_LABEL } from "@/host/notifications";
+import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_PUSH_LABEL, NOTIFICATION_TYPES_LABEL } from "@/host/notifications";
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { isHostMock } from "@/lib/host/server";
@@ -22,7 +22,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
 /**
  * あなたのアカウント (#844): one column of 720px. The NIHO account (photo, name, 別のアカウント, 管理), then where this person's own notices
  * go (the email, its pending confirmation, this device's push) and this device (add to the home screen). What the host's notices are
- * (the types) is 設定 › 通知設定, reached by the one row here; host membership and switching live in メニュー. Opens for a person with no
+ * (the types) is 設定 › 通知設定, reached by the one row here (this group is titled 通知の届け先 so it is not taken for that one); host membership and switching live in メニュー. Opens for a person with no
  * host (a product operator, a writer).
  */
 export default async function HostAccountPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -58,7 +58,7 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
       <AccountPanel plain session={session} />
 
       {(addressProviderId && address) || push || provider ? (
-        <AccountSection id="account-notification" title={NOTIFICATION_SETTINGS_TITLE}>
+        <AccountSection id="account-notification" title="通知の届け先">
           {addressProviderId && address ? <AccountRow label={NOTIFICATION_EMAIL_LABEL} labelId="account-notification-to">
             {address === "error" ? (
               <HostNotice tone="stop">{NOTIFICATION_ADDRESS_TEXT.loadFailed}</HostNotice>
