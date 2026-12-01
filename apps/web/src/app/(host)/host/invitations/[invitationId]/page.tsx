@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { ProductOperatorInvitation } from "@/components/host/ProductOperatorInvitation";
 import { ProductOperatorInvitationUnusableError, type ProductOperatorInvitationProblem } from "@niho-experience/experience-store";
+
+type InvitationProblem = ProductOperatorInvitationProblem | "unavailable";
 import { productOperatorRepository } from "@/lib/experience/store-server";
 import { decodeOperatorInvitationCookie, decodeOperatorInvitationIdentityCookie, OPERATOR_INVITATION_COOKIE, OPERATOR_INVITATION_IDENTITY_COOKIE } from "@/lib/host/operator-invitation-cookie";
 import { hostInvitationLoginPath, invitationIdOrNull, withQuery } from "@/lib/host/routes";
@@ -38,17 +40,17 @@ export default async function InvitationPage({ params }: { params: Promise<{ inv
   const session = await readHostSession();
   if (!session) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={hostInvitationLoginPath(invitationId)} detail={null} />;
   const identity = await loadHostProviders();
-  if (identity.status !== "ok") return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={identity.status === "refresh" || identity.status === "rejected" || identity.status === "signed-out" ? hostInvitationLoginPath(invitationId) : null} detail={null} />;
+  if (identity.status !== "ok") return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={identity.status === "refresh" || identity.status === "rejected" || identity.status === "signed-out" ? hostInvitationLoginPath(invitationId) : null} detail={null} problem="unavailable" />;
   const actorId = identity.actorId;
-  if (!actorId) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={null} accountName={session.displayName} />;
+  if (!actorId) return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={null} accountName={session.displayName} problem="unavailable" />;
   const repository = productOperatorRepository();
   let detail = null;
-  let problem: ProductOperatorInvitationProblem | null = null;
+  let problem: InvitationProblem | null = repository ? null : "unavailable";
   try {
     const record = repository ? await repository.inspectForIdentity(invitationId, prepared.token, actorId) : null;
     if (record) detail = { productTitle: record.productTitle, sellerDisplayName: record.sellerDisplayName, assignmentLabel: record.assignmentLabel };
   } catch (error) {
-    problem = error instanceof ProductOperatorInvitationUnusableError ? error.problem : null;
+    problem = error instanceof ProductOperatorInvitationUnusableError ? error.problem : "unavailable";
   }
   return <ProductOperatorInvitation emailLogin={config.hostAccountsEnabled} nihoLogin={config.hostNihoLoginEnabled} invitationId={invitationId} prepared loginHref={null} detail={detail} accountName={session.displayName} problem={problem} switchHref={switchHref} />;
 }

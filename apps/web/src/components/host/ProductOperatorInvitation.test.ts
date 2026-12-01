@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("@niho/experience-presentation/v1", () => ({ BrandWordmark: () => null }));
 vi.mock("./HostAppWindow", () => ({ HostLoginLink: ({ href, children, className }: { href: string; children: unknown; className?: string }) => ({ type: "a", props: { href, children, className }, key: null, $$typeof: Symbol.for("react.transitional.element") }) }));
 
-import { OPERATOR_INVITATION_OLD_TEXT, OPERATOR_INVITATION_OTHER_ACCOUNT_TEXT, ProductOperatorInvitation } from "./ProductOperatorInvitation";
+import { OPERATOR_INVITATION_CHECK_FAILED_TEXT, OPERATOR_INVITATION_OLD_TEXT, OPERATOR_INVITATION_OTHER_ACCOUNT_TEXT, ProductOperatorInvitation } from "./ProductOperatorInvitation";
 
 const ID = "0f8fad5b-d9cb-469f-a165-708677289501";
 const render = (props: Partial<Parameters<typeof ProductOperatorInvitation>[0]> = {}) => renderToStaticMarkup(createElement(ProductOperatorInvitation, {
@@ -28,6 +28,15 @@ describe("商品の招待が使えないとき（#890）", () => {
     expect(html).toContain(OPERATOR_INVITATION_OTHER_ACCOUNT_TEXT);
     expect(html).not.toContain("期限が切れたか");
     expect(html).toMatch(/<a href="\/host\/auth\/login\?invitationId=[^"]*&amp;switch=1"[^>]*>別のアカウントでログインする<\/a>/);
+    expect(html).toContain("NIHOに問い合わせ");
+  });
+
+  it("確かめられなかった（一時的な失敗）ときは、期限切れと決めつけず、開き直してもらう（問い合わせつき）", () => {
+    const html = render({ problem: "unavailable" });
+    expect(html).toContain(OPERATOR_INVITATION_CHECK_FAILED_TEXT);
+    expect(html).not.toContain(OPERATOR_INVITATION_OLD_TEXT);
+    expect(html).not.toContain("期限が切れた");
+    expect(html).toMatch(/<a href="\/host\/invitations\/[^"]*"[^>]*>もう一度開く<\/a>/);
     expect(html).toContain("NIHOに問い合わせ");
   });
 

@@ -18,13 +18,15 @@ export const OPERATOR_INVITATION_OTHER_ACCOUNT_TEXT = "この招待は、別の�
 export const OPERATOR_INVITATION_USED_TEXT = "この招待は、すでに使われています。参加したアカウントでログインして、カレンダーを開いてください。";
 export const OPERATOR_INVITATION_SIGNED_OUT_TEXT = "ログインの有効期限が切れました。もう一度ログインしてから、参加してください。";
 export const OPERATOR_INVITATION_UNAVAILABLE_TEXT = "いまは参加できませんでした。時間をおいて、もう一度お試しください。";
+/** 招待を確かめられなかった（データベースなどの一時的な失敗）。期限切れと決めつけず、開き直してもらう。 */
+export const OPERATOR_INVITATION_CHECK_FAILED_TEXT = "いまは招待を確かめられませんでした。時間をおいて、もう一度開いてください。";
 
 type AcceptProblem = "used" | "old" | "signed-out" | "unavailable";
 const ACCEPT_PROBLEM: Record<string, AcceptProblem> = { already_accepted: "used", invalid_invitation: "old", unauthenticated: "signed-out" };
 
 export function ProductOperatorInvitation({ invitationId, prepared, loginHref, detail, accountName, emailLogin = false, nihoLogin = false, problem = null, switchHref = null }: {
-  /** Which problem the invitation had for this account, when the page could tell (#890). */
-  problem?: ProductOperatorInvitationProblem | null;
+  /** Which problem the invitation had for this account, when the page could tell (#890). `unavailable`: the page could not check (a failure that is not the invitation\'s: try again). */
+  problem?: ProductOperatorInvitationProblem | "unavailable" | null;
   /** 「別のアカウントでログインする」's way (the invitation's sign-in, asking NIHO for its account choice). */
   switchHref?: string | null;
   accountName?: string | null;
@@ -74,7 +76,8 @@ export function ProductOperatorInvitation({ invitationId, prepared, loginHref, d
       <p><BrandWordmark size="compact" badge="host" /></p>
       <h1 className="mt-2 font-display text-title ">体験への招待</h1>
       {status === "preparing" ? <p role="status" className="mt-4 text-muted">招待を確認しています…</p> : null}
-      {status === "invalid" ? <p role="alert" className="mt-4 rounded-xl bg-warn-pale p-3 text-warn">{problem === "other-account" ? OPERATOR_INVITATION_OTHER_ACCOUNT_TEXT : OPERATOR_INVITATION_OLD_TEXT}</p> : null}
+      {status === "invalid" ? <p role="alert" className="mt-4 rounded-xl bg-warn-pale p-3 text-warn">{problem === "other-account" ? OPERATOR_INVITATION_OTHER_ACCOUNT_TEXT : problem === "unavailable" ? OPERATOR_INVITATION_CHECK_FAILED_TEXT : OPERATOR_INVITATION_OLD_TEXT}</p> : null}
+      {status === "invalid" && problem === "unavailable" ? <a href={`/host/invitations/${invitationId}`} className={`${hostButtonClass("primary")} mt-4 w-full justify-center`}>もう一度開く</a> : null}
       {status === "invalid" && problem === "other-account" && switchHref ? <HostLoginLink href={switchHref} className={`${hostButtonClass("primary")} mt-4 w-full justify-center`}>別のアカウントでログインする</HostLoginLink> : null}
       {prepared && loginHref ? <><p className="mt-4 text-muted">{nihoLogin ? "参加する NIHO アカウントでログインしてください。" : emailLogin ? "参加するアカウントのメールアドレスでログインしてください。" : "参加するNIHOアカウントでログインしてください。"}</p><HostLoginLink href={loginHref} className={`${hostButtonClass("primary")} mt-6 w-full justify-center`}>{nihoLogin ? "NIHO アカウントでログイン" : emailLogin ? "メールでログイン" : "NIHOでログイン"}</HostLoginLink></> : null}
       {detail ? <div className="mt-5 space-y-4"><div className="rounded-xl bg-sand p-4"><p className="text-meta  text-muted">担当する体験</p><p className="text-body mt-1 ">{detail.productTitle}</p><p className="text-body text-muted">{detail.sellerDisplayName}</p><p className="mt-2 text-body">担当名: {detail.assignmentLabel}</p></div><p className="text-body text-muted">この体験のカレンダーを管理します。</p>{accountName ? <p className="break-words text-body text-muted">{emailLogin || nihoLogin ? "ログイン中" : "NIHOアカウント"}: <strong>{accountName}</strong></p> : null}<button type="button" disabled={saving} onClick={() => void accept()} className={`${hostButtonClass("primary")} w-full justify-center disabled:opacity-50`}>{saving ? "参加しています…" : "参加する"}</button></div> : null}

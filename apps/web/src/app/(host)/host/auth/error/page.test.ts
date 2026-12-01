@@ -7,10 +7,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  */
 const state = vi.hoisted(() => ({
   config: { hostConsoleEnabled: true, hostAccountsEnabled: true, hostNihoLoginEnabled: true, nihoLoginPromptEnabled: false },
+  session: null as object | null,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ config: state.config }));
-vi.mock("@/lib/host/server", () => ({ requireHostConsole: () => undefined }));
+vi.mock("@/lib/host/server", () => ({ requireHostConsole: () => undefined, readHostSession: async () => state.session }));
 vi.mock("@/components/host/HostAppWindow", () => ({ HostLoginLink: ({ href, children, className }: { href: string; children: unknown; className?: string }) => ({ type: "a", props: { href, children, className }, key: null, $$typeof: Symbol.for("react.transitional.element") }) }));
 
 import HostLoginErrorPage from "./page";
@@ -21,6 +22,7 @@ async function render(query: Record<string, string>): Promise<string> {
 
 beforeEach(() => {
   Object.assign(state.config, { hostConsoleEnabled: true, hostAccountsEnabled: true, hostNihoLoginEnabled: true, nihoLoginPromptEnabled: false });
+  state.session = null;
 });
 
 describe("the sign-in's error page", () => {
@@ -63,6 +65,22 @@ describe("the sign-in's error page", () => {
     // flag が無ければ、intent は何も意味しない。
     delete (state.config as Record<string, unknown>).hostSelfRegistrationEnabled;
     expect(await render({ reason: "expired", intent: "register" })).not.toContain("登録を続ける");
+  });
+
+  it("with a session in this browser, 「ホストとして登録する」 and 「登録を続ける」 always go through NIHO (switch=1), so the host is never made for the account already signed in (#890)", async () => {
+    Object.assign(state.config, { hostSelfRegistrationEnabled: true });
+    // No session: the plain registration sign-in.
+    expect(await render({ reason: "unregistered" })).toContain('href="/host/auth/login?intent=register"');
+    expect(await render({ reason: "expired", intent: "register" })).toContain('href="/host/auth/login?intent=register"');
+    // A session: switch=1 (the login route takes a signed-in host straight to the registration otherwise).
+    state.session = { hostAccountId: "hst_a" };
+    const unregistered = await render({ reason: "unregistered" });
+    expect(unregistered).toContain('href="/host/auth/login?intent=register&amp;switch=1"');
+    expect(unregistered).not.toContain('href="/host/auth/login?intent=register"');
+    const continuing = await render({ reason: "expired", intent: "register" });
+    expect(continuing).toContain('href="/host/auth/login?intent=register&amp;switch=1"');
+    expect(continuing).not.toContain('href="/host/auth/login?intent=register"');
+    delete (state.config as Record<string, unknown>).hostSelfRegistrationEnabled;
   });
 
   it("the plain failure page always has someone to ask (#890 6)", async () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useId, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { requestNotificationAddress } from "@/host/actions";
 import { HostContactLink } from "./HostContactLink";
 import { hostButtonClass } from "./host-ui";
@@ -73,16 +73,21 @@ interface FormProps {
   mode: "niho" | "account";
   /** 「やめて戻る」の行き先。 */
   quitHref: string;
+  /**
+   * 「どの身元で登録するか」の印（サーバーが画面を描くときに渡す HMAC。registrationSubject）。送るときに返し、サーバーは、いまの身元の印と一致するときだけ登録する。
+   * 入力をこのタブに残すときの持ち主の印でもある（表示名は同名・名前なしで重なるので使わない）。
+   */
+  subject: string;
 }
 
 export function HostSelfRegistrationForm(props: FormProps) {
   // サーバーで描いた最初の画面は空の入力。ブラウザで、このタブに残してあった入力があれば、フォームをそれで作り直す。
   const raw = useSyncExternalStore(noSubscription, rememberedRaw, () => null);
-  const draft = parseRegistrationDraft(raw, props.accountName);
+  const draft = parseRegistrationDraft(raw, props.subject);
   return <RegistrationFields key={draft ? "restored" : "fresh"} {...props} restored={draft} />;
 }
 
-function RegistrationFields({ accountName, nihoDisplayName, nihoNotificationEmail, termsVersion, mode, quitHref, restored }: FormProps & { restored: RegistrationDraft | null }) {
+function RegistrationFields({ accountName, nihoDisplayName, nihoNotificationEmail, termsVersion, mode, quitHref, subject, restored }: FormProps & { restored: RegistrationDraft | null }) {
   const ids = useId();
   const [kind, setKind] = useState<RegistrationKind>(restored?.kind ?? "PERSON");
   const [name, setName] = useState(restored?.name ?? nihoDisplayName ?? "");
@@ -99,15 +104,17 @@ function RegistrationFields({ accountName, nihoDisplayName, nihoNotificationEmai
   const emailField = useRef<HTMLInputElement>(null);
   const termsField = useRef<HTMLInputElement>(null);
 
-  // 入力は、このタブにだけ残す。
-  useEffect(() => {
-    if (registered) return;
-    writeDraft({ kind, name, nameEn, email, account: accountName });
-  }, [kind, name, nameEn, email, accountName, registered]);
+  // 入力は、このタブにだけ残す。書くのは、書き換えたときだけ（開いたときに初期値で、残してあった入力を上書きしない：画面を開いた直後の描き直しで
+  // 残してあった入力に切り替わる前に、子が先に動くため）。
+  const remember = (next: Partial<{ kind: RegistrationKind; name: string; nameEn: string; email: string }>) => {
+    writeDraft({ kind: next.kind ?? kind, name: next.name ?? name, nameEn: next.nameEn ?? nameEn, email: next.email ?? email, account: subject });
+  };
 
   const chooseKind = (next: RegistrationKind) => {
+    const nextName = nameAfterKindChange(next, nihoDisplayName, { name, edited: nameEdited.current });
     setKind(next);
-    setName((current) => nameAfterKindChange(next, nihoDisplayName, { name: current, edited: nameEdited.current }));
+    setName(nextName);
+    remember({ kind: next, name: nextName });
   };
 
   const missing = missingRegistrationFields({ name, email, agreed });
@@ -138,6 +145,7 @@ function RegistrationFields({ accountName, nihoDisplayName, nihoNotificationEmai
           notificationEmail: email.trim(),
           hostTermsVersion: termsVersion,
           termsAccepted: agreed,
+          registrationFor: subject,
         }),
       });
       const body: unknown = await response.json().catch(() => null);
@@ -215,7 +223,7 @@ function RegistrationFields({ accountName, nihoDisplayName, nihoNotificationEmai
           ref={nameField} id={`${ids}-name`} name="publicDisplayName" value={name} maxLength={REGISTRATION_NAME_MAX} autoComplete="off" required
           placeholder={business ? "例：葉山クラフト" : "例：森 ゆき"}
           aria-invalid={failure?.field === "name" || nameMissing !== null || undefined} aria-describedby={[nameMissing ? `${ids}-name-missing` : null, describedBy("name", `${ids}-name-help`)].filter(Boolean).join(" ") || undefined}
-          onChange={(event) => { nameEdited.current = true; setName(event.target.value); }}
+          onChange={(event) => { nameEdited.current = true; setName(event.target.value); remember({ name: event.target.value }); }}
           className={INPUT}
         />
         {nameMissing ? <p id={`${ids}-name-missing`} role="alert" className="text-body  text-danger">{nameMissing}</p> : null}
@@ -231,7 +239,7 @@ function RegistrationFields({ accountName, nihoDisplayName, nihoNotificationEmai
           id={`${ids}-name-en`} name="publicDisplayNameEn" value={nameEn} maxLength={REGISTRATION_NAME_MAX} autoComplete="off" lang="en"
           placeholder={business ? "例：Hayama Craft" : "例：Yuki Mori"}
           aria-invalid={failure?.field === "nameEn" || undefined} aria-describedby={describedBy("nameEn", `${ids}-name-en-help`)}
-          onChange={(event) => setNameEn(event.target.value)}
+          onChange={(event) => { setNameEn(event.target.value); remember({ nameEn: event.target.value }); }}
           className={INPUT}
         />
         {under("nameEn")}
@@ -246,7 +254,7 @@ function RegistrationFields({ accountName, nihoDisplayName, nihoNotificationEmai
           ref={emailField} id={`${ids}-email`} name="notificationEmail" type="email" value={email} maxLength={REGISTRATION_EMAIL_MAX} autoComplete="email" inputMode="email" spellCheck={false} required
           placeholder="you@example.com"
           aria-invalid={failure?.field === "email" || emailMissing !== null || undefined} aria-describedby={[emailMissing ? `${ids}-email-missing` : null, describedBy("email", `${ids}-email-help`)].filter(Boolean).join(" ") || undefined}
-          onChange={(event) => { setEmailEdited(true); setEmail(event.target.value); }}
+          onChange={(event) => { setEmailEdited(true); setEmail(event.target.value); remember({ email: event.target.value }); }}
           className={INPUT}
         />
         {emailMissing ? <p id={`${ids}-email-missing`} role="alert" className="text-body  text-danger">{emailMissing}</p> : null}
@@ -275,8 +283,8 @@ function RegistrationFields({ accountName, nihoDisplayName, nihoNotificationEmai
           <p>{message}</p>
           <p className="mt-2 flex flex-wrap items-center gap-x-5">
             {failure?.code === "ALREADY_REGISTERED" ? <a href={HOST_LOGIN_PATH} className="text-action  text-moss underline underline-offset-4">ログイン</a> : null}
-            {failure?.code === "REGISTRATION_EXPIRED" ? <a href={HOST_REGISTER_LOGIN_PATH} className="text-action  text-moss underline underline-offset-4">ログインし直す</a> : null}
-            {failure?.code === "TERMS_CHANGED" ? <button type="button" onClick={() => window.location.reload()} className="text-action  text-moss underline underline-offset-4">画面を読み込み直す</button> : null}
+            {failure?.code === "REGISTRATION_EXPIRED" ? <a href={`${HOST_REGISTER_LOGIN_PATH}&switch=1`} className="text-action  text-moss underline underline-offset-4">ログインし直す</a> : null}
+            {failure?.code === "TERMS_CHANGED" || failure?.code === "ACCOUNT_CHANGED" ? <button type="button" onClick={() => window.location.reload()} className="text-action  text-moss underline underline-offset-4">画面を読み込み直す</button> : null}
             <HostContactLink />
           </p>
         </div>
@@ -301,7 +309,9 @@ function RegisteredNotice({ redirect, providerId, email }: Registered) {
     setResend({ busy: true, text: null, ok: true });
     try {
       const result = await requestNotificationAddress({ providerId, email });
-      setResend({ busy: false, text: result.ok ? `${email} へ、もう一度確認のメールを送りました。` : result.message, ok: result.ok });
+      // 「送りました」と言うのは、確認の依頼が実際に残ったとき（依頼中のアドレスがあるとき）だけ。すでに確認済みなど、送っていないときは、その理由の文を言う。
+      const sent = result.ok && result.address.pending !== null && result.address.pending.toLowerCase() === email.toLowerCase();
+      setResend({ busy: false, text: sent ? `${email} へ、もう一度確認のメールを送りました。` : result.message, ok: result.ok });
     } catch {
       setResend({ busy: false, text: "いまは送れませんでした。時間をおいて、もう一度お試しください。", ok: false });
     }

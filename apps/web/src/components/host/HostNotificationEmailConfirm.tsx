@@ -81,7 +81,7 @@ export function HostNotificationEmailConfirm() {
         ) : null}
         {view.kind === "closed" ? (
           <p role="alert" className="mt-4 rounded-xl bg-warn-pale p-3 text-warn">
-            このリンクはもう使えません。リンクは確認のメールを送ってから 1 時間、1 回だけ使えます。アカウントの「通知メールの宛先」から、もう一度確認のメールを送ってください。
+            このリンクはもう使えません。リンクは確認のメールを送ってから 24 時間、1 回だけ使えます。アカウントの「通知メールの宛先」から、もう一度確認のメールを送ってください。
           </p>
         ) : null}
         {view.kind === "failed" ? (

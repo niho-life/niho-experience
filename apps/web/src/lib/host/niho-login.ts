@@ -12,11 +12,11 @@ import { nihoIdOrNull } from "./providers";
 import { forgetHostPushConnection } from "./push/server";
 import { clearReturningHostCookie, setReturningHostCookie } from "./returning-host";
 import { HOST_AUTH_ERROR_PATH, HOST_HOME_PATH, HOST_START_PATH, hostAccountSettingsPath, hostInvitationPath, hostReturnPathOrNull, invitationIdOrNull, withProvider, withQuery, type LoginErrorReason } from "./routes";
-import { clearLoginCookie, hostNotFound, loginSealer, lookupNihoIdentity, nihoAuthDeps, seeOther, setLoginCookie, setRegistrationCookie, siteOrigin } from "./server";
+import { clearLoginCookie, clearRegisterHint, hostNotFound, loginSealer, lookupNihoIdentity, nihoAuthDeps, seeOther, setLoginCookie, setRegisterHint, setRegistrationCookie, siteOrigin } from "./server";
 import { TRAVELER_HOME_PATH, TRAVELER_SIGN_IN_PATH, type TravelerLoginError } from "@/lib/traveler/paths";
 import { TRAVELER_LOGIN_HINT_COOKIE, TRAVELER_SESSION_COOKIE } from "@/lib/traveler/session";
 import { clearTravelerLoginHint, isTravelerSessionToken, setTravelerLoginHint, setTravelerSessionCookie } from "@/lib/traveler/server";
-import { ACCOUNT_SESSION_COOKIE, decodeLoginState, INVITE_BINDING_COOKIE, LOGIN_COOKIE, LOGIN_MAX_AGE_SECONDS, REGISTRATION_MAX_AGE_SECONDS, TEAM_INVITE_BINDING_COOKIE, type HostLoginState } from "./session";
+import { ACCOUNT_SESSION_COOKIE, decodeLoginState, INVITE_BINDING_COOKIE, LOGIN_COOKIE, LOGIN_MAX_AGE_SECONDS, REGISTER_HINT_COOKIE, REGISTRATION_MAX_AGE_SECONDS, TEAM_INVITE_BINDING_COOKIE, type HostLoginState } from "./session";
 import { clearOperatorInvitationIdentityCookie, decodeOperatorInvitationCookie, OPERATOR_INVITATION_COOKIE, setOperatorInvitationIdentityCookie } from "./operator-invitation-cookie";
 
 /*
@@ -62,8 +62,10 @@ const MAX_CODE_LENGTH = 2048;
  * Back to the page that tells why, keeping the invitation the sign-in was for so "try again" returns to it. A sign-in for
  * registration (`intent=register`) says so, so the page offers 「登録を続ける」 and not the ordinary sign-in (#890).
  */
-function failed(reason: LoginErrorReason, login: HostLoginState | null = null): NextResponse {
-  const response = seeOther(withQuery(HOST_AUTH_ERROR_PATH, { reason, invitationId: login?.invitationId ?? null, intent: login?.purpose === "register" ? "register" : null }));
+function failed(reason: LoginErrorReason, login: HostLoginState | null = null, registerHint = false): NextResponse {
+  // `registerHint`: the sign-in cookie is gone (it runs out in 10 minutes) but this browser started a sign-in for registering (REGISTER_HINT_COOKIE).
+  const registering = login?.purpose === "register" || (login === null && registerHint);
+  const response = seeOther(withQuery(HOST_AUTH_ERROR_PATH, { reason, invitationId: login?.invitationId ?? null, intent: registering ? "register" : null }));
   clearLoginCookie(response);
   // The next visit shows the entrance instead of going to NIHO by itself again (#632).
   clearReturningHostCookie(response);
@@ -89,7 +91,11 @@ export function startNihoLogin(request: NextRequest): NextResponse {
   const reauth = request.nextUrl.searchParams.get("reauth") === "1";
   // 「ホストとして登録」 (#708): the sign-in is the same; the intent only says where a NIHO account with no host account goes. Without the flag it means nothing.
   const register = config.hostSelfRegistrationEnabled && request.nextUrl.searchParams.get("intent") === "register";
-  return nihoRoundTrip({ providerId, ...(invitationId ? { invitationId } : {}), ...(returnPath ? { returnPath } : {}), ...(register ? { purpose: "register" as const } : {}) }, reauth, hostTarget(request));
+  const response = nihoRoundTrip({ providerId, ...(invitationId ? { invitationId } : {}), ...(returnPath ? { returnPath } : {}), ...(register ? { purpose: "register" as const } : {}) }, reauth, hostTarget(request));
+  // A sign-in for registering leaves a mark with no content, so that it can be told from an ordinary one if it runs out (#890); any other sign-in takes it away.
+  if (register) setRegisterHint(response);
+  else clearRegisterHint(response);
+  return response;
 }
 
 /** The host's audience, with NIHO's account choice asked for when 「別の方法でやり直す」 sent the host here (#632). */
@@ -238,7 +244,7 @@ function travelerFailed(reason: TravelerLoginError): NextResponse {
 export async function completeNihoLogin(request: NextRequest, options: { host: boolean } = { host: true }): Promise<NextResponse> {
   const params = request.nextUrl.searchParams;
   const login = decodeLoginState(loginSealer(), request.cookies.get(LOGIN_COOKIE)?.value, Date.now());
-  if (!login) return config.travelerAccountsEnabled && request.cookies.has(TRAVELER_LOGIN_HINT_COOKIE) ? travelerFailed("expired") : failed("expired");
+  if (!login) return config.travelerAccountsEnabled && request.cookies.has(TRAVELER_LOGIN_HINT_COOKIE) ? travelerFailed("expired") : failed("expired", null, config.hostSelfRegistrationEnabled && request.cookies.has(REGISTER_HINT_COOKIE));
   if (login.purpose === "traveler") return config.travelerAccountsEnabled ? completeTravelerSignIn(request, login) : hostNotFound();
   if (!options.host) return hostNotFound();
   const link = login.purpose === "link";
@@ -362,6 +368,7 @@ async function startProductOperatorInvitationAcceptance(
 function startRegistration(registration: { nihoUserId: string; authTimeMs: number; displayName: string | null; iconUrl: string | null; notificationEmail: string | null }, now: number): NextResponse {
   const response = seeOther(HOST_START_PATH);
   clearLoginCookie(response);
+  clearRegisterHint(response);
   setRegistrationCookie(response, {
     nihoUserId: registration.nihoUserId,
     // Never later than the return: the store reads it as the time of the sign-in.
@@ -383,6 +390,7 @@ async function signedIn(request: NextRequest, login: HostLoginState, accounts: N
   const returnPath = hostReturnPathOrNull(login.returnPath);
   const response = seeOther(login.invitationId ? hostInvitationPath(login.invitationId) : returnPath ?? withProvider(HOST_HOME_PATH, login.providerId));
   clearLoginCookie(response);
+  clearRegisterHint(response);
   clearOperatorInvitationIdentityCookie(response);
   setSignedInCookies(response, opened, now);
   return response;

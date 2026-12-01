@@ -9,7 +9,7 @@ import { HOST_TERMS_VERSION } from "@/lib/host/host-terms";
 import { accountLabel, accountNameOrEmpty } from "@/lib/host/account-display";
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { HOST_HOME_PATH, HOST_INTRO_PATH, HOST_REGISTER_LOGIN_PATH } from "@/lib/host/routes";
-import { readRegistrationSource } from "@/lib/host/self-registration-server";
+import { readRegistrationSource, registrationSubject } from "@/lib/host/self-registration-server";
 import { readHostSession, requireHostConsole } from "@/lib/host/server";
 import { ACCOUNT_SESSION_COOKIE, REGISTRATION_COOKIE } from "@/lib/host/session";
 
@@ -72,6 +72,7 @@ export default async function HostStartPage() {
               mode={source.kind === "niho" ? "niho" : "account"}
               nihoDisplayName={source.kind === "niho" ? source.registration.displayName : null}
               nihoNotificationEmail={source.kind === "niho" ? source.registration.notificationEmail ?? null : null}
+              subject={registrationSubject(source)}
               termsVersion={HOST_TERMS_VERSION}
             />
           </div>
