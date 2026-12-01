@@ -148,13 +148,22 @@ async function saveDraft(context: Context, id: string, seed: readonly string[], 
 
 const draft: Action = {
   tier: "edit",
-  summary: 'Changes an article draft (--id, --file {"slug"?,"title"?,"description"?,"categorySlug"?,"content"?:{"markdown"?,"language"?,"author"?,"checkedOn"?}}). Only what is given changes; `content` is merged by key.',
+  summary: 'Changes an article draft (--id, --file {"slug"?,"title"?,"description"?,"categorySlug"?,"content"?:{"markdown"?,"language"?,"author"?,"checkedOn"?}}). Only what is given changes; `content` is merged by key. The language can change until the first publication, not after (guide_language_locked).',
   async run(context) {
     const id = need(context, "id");
     const given = readJsonFile(context);
     const extra = Object.keys(given).filter((key) => !["slug", "title", "description", "categorySlug", "content"].includes(key));
     if (extra.length > 0 || Object.keys(given).length === 0) throw new OpsError("invalid_file", "The file takes slug, title, description, categorySlug and/or content.");
     if (given.content !== undefined && !isRecord(given.content)) throw new OpsError("invalid_file", "content must be an object.");
+    // 一度でも公開した記事の言語は変えられない（#927）。サーバーも同じ決めで断る（`GUIDE_LANGUAGE_LOCKED`）が、送る前に、理由を言って止める。
+    const language = (given.content as Record<string, unknown> | undefined)?.language;
+    if (language !== undefined) {
+      const found = await readGuide(context, id);
+      const current = found.content.language ?? "en";
+      if (found.status !== "DRAFT" && language !== current) {
+        throw new OpsError("guide_language_locked", `A guide's language cannot change after its first publication (its address would move between /guides and /ja/guides). This article is ${String(current)}; write a new article in the other language.`, EXIT.conflict, { id, language: current });
+      }
+    }
     const seed = createHash("sha256").update(JSON.stringify(given)).digest("hex").slice(0, 16);
     const result = await saveDraft(context, id, ["guide-draft", id, seed], (current) => ({
       slug: (given.slug as string | undefined) ?? current.slug,
@@ -164,7 +173,7 @@ const draft: Action = {
       content: { ...current.content, ...(given.content as Record<string, unknown> | undefined) },
       cover: current.cover,
     }));
-    if (result.status === "failed") throw new OpsError(result.error ?? "failed", "The draft was not changed.", result.error === "conflict" ? EXIT.conflict : EXIT.failed, { result });
+    if (result.status === "failed") throw new OpsError(result.error ?? "failed", "The draft was not changed.", result.error === "conflict" || result.error === "guide_language_locked" ? EXIT.conflict : EXIT.failed, { result });
     return result;
   },
 };

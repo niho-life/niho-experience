@@ -270,7 +270,7 @@ describe("tying a Japanese and an English article (#928)", { skip }, () => {
       const english = made.article;
       await assert.rejects(
         () => repository.saveDraft(owner, "en-article", { slug: english.slug, title: english.title, description: english.description, categorySlug: "walks", content: { language: "ja", markdown: JA_BODY, author } }, english.revision),
-        StoreConflictError,
+        (error: unknown) => error instanceof StoreConflictError && error.detail?.reason === "GUIDE_LANGUAGE_LOCKED",
       );
       // Publish the Japanese one only: the pair is not public (one side is a draft).
       const japanese = await repository.getArticle(owner, "ja-article");
@@ -296,7 +296,7 @@ describe("tying a Japanese and an English article (#928)", { skip }, () => {
 
   it("does not expose a public pair when both current publications use the same language", async () => {
     await withDb(async (context) => {
-      const { repository } = context;
+      const { repository, pool } = context;
       const source = await japaneseArticle(context);
       const english = await repository.saveDraft(owner, "ja-article", {
         slug: source.article.slug, title: "Rainy Kamakura", description: "A rainy day in Kamakura.", categorySlug: "walks",
@@ -304,12 +304,9 @@ describe("tying a Japanese and an English article (#928)", { skip }, () => {
       }, source.article.revision);
       await repository.commitPublication(owner, "ja-article", { expectedRevision: english.revision, visibility: "PUBLIC" });
 
-      // The draft moves to Japanese before it is paired, but its current public version remains English.
-      const publishedEnglish = await repository.getArticle(owner, "ja-article");
-      const japanese = await repository.saveDraft(owner, "ja-article", {
-        slug: publishedEnglish.slug, title: publishedEnglish.title, description: publishedEnglish.description, categorySlug: "walks",
-        content: { language: "ja", markdown: JA_BODY, author }, cover: publishedEnglish.cover ?? null,
-      }, publishedEnglish.revision);
+      // A pre-#927 article can already have an English publication and a Japanese draft; language changes are locked now.
+      await pool.query("UPDATE guide_articles SET content=content || '{\"language\":\"ja\"}'::jsonb, revision=revision+1, updated_at=clock_timestamp() WHERE id='ja-article'");
+      const japanese = await repository.getArticle(owner, "ja-article");
       const pairedSource = { ...source, article: japanese };
       const counterpart = await repository.createCounterpart(owner, "ja-article", counterpartOf(pairedSource));
       await repository.commitPublication(owner, "en-article", { expectedRevision: counterpart.article.revision, visibility: "PUBLIC" });

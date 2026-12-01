@@ -3,13 +3,10 @@
  * 一覧の枠・カード・絞り込みは共通部品（HostSegmented・HostNotice・HostEmptyState・hostActionClass）と Tailwind で組み、ここには置かない。
  * 文字は `@apply text-*` の役割だけ。英語の本文欄（lang="en"）の書体は変えない。
  */
-.write-state,
-.write-new-page { width: min(100% - 2rem, 68rem); margin-inline: auto; padding-block: clamp(2rem, 6vw, 5rem); }
+.write-state { width: min(100% - 2rem, 68rem); margin-inline: auto; padding-block: clamp(2rem, 6vw, 5rem); }
 .write-state { max-width: 44rem; }
-.write-state h1,
-.write-new-page h1 { @apply text-display; }
-.write-state p,
-.write-new-page header p { margin-top: .75rem; color: var(--color-muted); }
+.write-state h1 { @apply text-display; }
+.write-state p { margin-top: .75rem; color: var(--color-muted); }
 .write-state a + a { margin-left: 1.5rem; }
 .write-state a { display: inline-flex; margin-top: 1.5rem; color: var(--color-moss); text-decoration: underline; text-decoration-color: var(--color-leaf); text-decoration-thickness: 3px; text-underline-offset: 4px; @apply text-action; }
 
@@ -96,6 +93,8 @@
 /* まん中は、題・本文・本文の写真だけ。幅 704px。 */
 .write-center { min-width: 0; width: 100%; max-width: 44rem; margin-inline: auto; padding: 3rem 1.5rem 9rem; }
 .write-title-input { display: block; width: 100%; min-height: 5rem; resize: none; field-sizing: content; border: 0; background: transparent; padding: .25rem 0; color: var(--color-ink); font-family: var(--font-display); overflow-wrap: normal; word-break: normal; @apply text-display; }
+.write-language-switch { margin: 0 0 1.5rem; }
+.write-language-fixed { color: var(--color-muted); }
 .write-title-input::placeholder { color: #aaa9a2; }
 .write-title-input:focus { outline: 0; }
 .write-title-input:focus-visible { border-radius: .2rem; outline: 3px solid var(--color-moss); outline-offset: .35rem; }
@@ -188,7 +187,7 @@ label.write-check { @apply text-body; }
 .write-new-dialog-card h2 { @apply text-section; }
 .write-new-dialog-card header p { margin-top: .35rem; color: var(--color-muted); }
 .write-dialog-close { display: grid; min-width: 2.75rem; min-height: 2.75rem; place-items: center; border-radius: 999px; background: var(--color-sand); @apply text-action; }
-.write-new-dialog .write-new-card { margin-top: 1.25rem; border: 0; border-radius: 0; padding: 0; box-shadow: none; }
+.write-new-choices { display: grid; gap: .75rem; margin-top: 1.25rem; }
 
 /* 一覧が空のとき：説明は文のまとまりで折り返す */
 .write-empty [data-host-empty-state] { max-width: 40rem; }

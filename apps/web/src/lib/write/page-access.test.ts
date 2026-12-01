@@ -18,7 +18,7 @@ vi.mock("@/lib/host/server", () => ({ readHostSession: async () => state.session
 vi.mock("./server", () => ({ loadWriteContext: async () => ({ ok: true, value: state.context }) }));
 
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
-import { loadWritePageAccess } from "./page-access";
+import { loadWritePageAccess, writeNewQuery } from "./page-access";
 
 const experienceSession = (displayName: string, iconUrl: string | null) => ({ kind: "experience", displayName, iconUrl });
 const draft = (name: string, asset: string | null) => ({ draft: { name, photoReady: asset !== null, photo: asset ? { assetId: asset } : null } });
@@ -82,5 +82,19 @@ describe("the writer's header shows the same name and photo as the host console 
     // The console's own call, on the same session, gives the same result.
     expect(await hostAccountDisplay(state.session as { displayName: string; iconUrl: string | null })).toEqual(written);
     expect(state.get.mock.calls.map(([ref]) => (ref as { providerId: string }).providerId)).toContain("provider-cohost");
+  });
+});
+
+describe("/write/new の query（#927）", () => {
+  it("体験（任意）と書く名義（writer かホストの ID、任意）だけを受け付ける", () => {
+    expect(writeNewQuery({})).toEqual({ ok: true, experience: null, as: null });
+    expect(writeNewQuery({ experience: "tea-walk" })).toEqual({ ok: true, experience: "tea-walk", as: null });
+    expect(writeNewQuery({ as: "writer" })).toEqual({ ok: true, experience: null, as: "writer" });
+    expect(writeNewQuery({ experience: "tea-walk", as: "prv_1" })).toEqual({ ok: true, experience: "tea-walk", as: "prv_1" });
+  });
+
+  it("ほかの項目・重ねた指定・形の違う値は受け付けない", () => {
+    const rejected: Record<string, string | string[]>[] = [{ returnTo: "https://evil.example" }, { as: ["a", "b"] }, { as: "a/b" }, { as: "" }, { as: "x".repeat(129) }, { experience: "UPPER" }, { experience: ["a", "b"] }];
+    for (const query of rejected) expect(writeNewQuery(query)).toEqual({ ok: false });
   });
 });

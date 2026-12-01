@@ -15,6 +15,14 @@ export type WriteGuide = {
   readonly content: { readonly markdown: string; readonly language?: "en" | "ja"; readonly author?: WriteAuthor; readonly checkedOn?: string };
   readonly cover?: WriteCover;
   readonly draftProductLinks: readonly WriteProductLink[];
+  readonly pair?: {
+    readonly otherArticleId: string;
+    readonly otherLanguage: "en" | "ja";
+    readonly otherStatus: WriteGuideStatus;
+    readonly otherTitle: string;
+    readonly translatedFromOther: boolean;
+    readonly sourceChangedAtUtc?: string;
+  };
   readonly status: WriteGuideStatus;
   readonly opsStopReason?: string;
   readonly opsStopContact?: string;

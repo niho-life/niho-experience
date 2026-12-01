@@ -139,9 +139,13 @@ export function writeDocumentToMarkdown(document: JSONContent): string {
   return markdown;
 }
 
+/** 題の ASCII の部分から作る URL の語。ASCII が無ければ空（日本語の題など）。 */
+export function asciiSlugOf(title: string): string {
+  return title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 160).replace(/-+$/g, "");
+}
+
 export function slugFromTitle(title: string, fallback: string): string {
-  const ascii = title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 160).replace(/-+$/g, "");
-  return ascii || `draft-${fallback.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "article"}`;
+  return asciiSlugOf(title) || `draft-${fallback.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "article"}`;
 }
 
 export function createSlugFallback(id: string, now = new Date()): string {

@@ -899,6 +899,13 @@ function isUniqueViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "23505";
 }
 
+/** The unique violation is on the address (`guide_articles.slug`, or a code-backed article reserving it), not on another constraint. */
+function isGuideSlugViolation(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  const { constraint, message } = error as { constraint?: unknown; message?: unknown };
+  return constraint === "guide_articles_slug_key" || (typeof message === "string" && message.includes("guide slug is reserved"));
+}
+
 function isGuideCategoryForeignKeyViolation(error: unknown): boolean {
   return typeof error === "object" && error !== null
     && "code" in error && error.code === "23503"
@@ -1350,16 +1357,20 @@ export class GuideRepository {
         if (article.revision !== expectedRevision) throw new StoreConflictError("Guide draft revision mismatch.");
         // The two articles of a pair stay in the two languages (the database holds one of each): a paired article keeps its own.
         if (article.pair !== undefined && input.content.language !== article.content.language) {
-          throw new StoreConflictError("The language of a paired guide article does not change.");
+          throw new StoreConflictError("The language of a paired guide article does not change.", { reason: "GUIDE_LANGUAGE_LOCKED" });
         }
         const cover = input.cover === undefined ? article.cover : input.cover ?? undefined;
         if (input.draftProductLinks !== undefined) {
           for (const link of input.draftProductLinks) await authorizeCurrentProductLink(client, article, link, writerAuthority);
         }
         await lockReadyAssets(client, article, review.figures, "SHARE", false, cover === undefined ? [] : [cover.assetId]);
-        if (article.slug !== input.slug) {
+        // A language the article never declared reads as English; the CMS declares it at creation and publication requires it.
+        const languageChanged = (article.content.language ?? "en") !== (input.content.language ?? "en");
+        if (article.slug !== input.slug || languageChanged) {
           const published = await client.query("SELECT 1 FROM guide_publications WHERE article_id=$1 LIMIT 1", [articleId]);
           if (published.rows[0] !== undefined) {
+            // The language is checked first: it has its own reason code, and a refused language never reaches the slug message.
+            if (languageChanged) throw new StoreConflictError("A guide language cannot change after its first publication.", { reason: "GUIDE_LANGUAGE_LOCKED" });
             throw new StoreConflictError("A guide slug cannot change after its first publication.");
           }
         }
@@ -1395,7 +1406,7 @@ export class GuideRepository {
         return selectOwnedArticle(client, actorId, articleId, this.#office);
       });
     } catch (error) {
-      if (isUniqueViolation(error)) throw new StoreConflictError("The global guide slug is already in use.");
+      if (isUniqueViolation(error)) throw new StoreConflictError("The global guide slug is already in use.", isGuideSlugViolation(error) ? { reason: "GUIDE_SLUG_TAKEN" } : undefined);
       if (isGuideCategoryForeignKeyViolation(error)) throw new StoreValidationError("The guide category does not exist.");
       throw error;
     }

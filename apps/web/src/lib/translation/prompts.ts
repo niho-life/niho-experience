@@ -196,4 +196,3 @@ export function guideChunkToOtherLanguage(fields: GuideTranslationFields, from: 
     markdown: fields.markdown,
   }));
 }
-

@@ -1,8 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { NewGuideForm } from "@/components/write/NewGuideForm";
 import { WriteEditor } from "@/components/write/WriteEditor";
 import { WriteList } from "@/components/write/WriteList";
+import { WriteNewArticle } from "@/components/write/WriteNewArticle";
 import { config } from "@/lib/config";
 import type { WriteGuide } from "@/lib/write/client-types";
 
@@ -70,13 +70,14 @@ const CATEGORIES = [{ slug: "local-life", labelEn: "Local life", labelJa: "暮�
 export default async function WriteE2EFixture({ params }: { readonly params: Promise<{ readonly step?: string[] }> }) {
   if (process.env.WRITE_UI_E2E_FIXTURE !== "true" || config.apiMode !== "mock") notFound();
   const step = (await params).step ?? [];
-  if (step[0] === "new") return <main id="main" className="write-new-page"><h1>新しい記事</h1><NewGuideForm providers={[{ id: "provider-e2e", displayName: "Synthetic Owner" }]} experience="tea-walk" editPath="/write/write-e2e-fixture/edit" /></main>;
-  if (["list", "list-empty", "list-multi", "list-states", "list-writer", "new-direct"].includes(step[0] ?? "")) {
+  // 新しい記事（#927）：空の書く画面。最初に書いたとき、下書きを作る。`new-en` は、直前に書いた言語が英語のホスト。
+  if (step[0] === "new" || step[0] === "new-en") return <WriteNewArticle chrome={CHROME} subject={{ kind: "PROVIDER", providerId: "provider-e2e" }} language={step[0] === "new-en" ? "en" : "ja"} categories={CATEGORIES} products={[{ id: "product-e2e", providerId: "provider-e2e", slug: "tea-walk", title: "Tea walk" }]} experience="tea-walk" editPath="/write/write-e2e-fixture/edit" />;
+  if (["list", "list-empty", "list-multi", "list-states", "list-writer"].includes(step[0] ?? "")) {
     const writer = step[0] === "list-writer";
     const multiple = step[0] === "list-multi" || step[0] === "list-states";
     const chrome = writer ? WRITER_CHROME : { ...CHROME, providers: multiple ? [...CHROME.providers, SECOND_HOST] : CHROME.providers };
     const articles = step[0] === "list-empty" ? [] : step[0] === "list-states" ? [...FULL_ARTICLES, SECOND_HOST_GUIDE] : writer ? [WRITER_GUIDE] : LIST_ARTICLES;
-    return <WriteList chrome={chrome} articles={articles} categories={CATEGORIES} experience="tea-walk" autoOpenNew={step[0] === "new-direct"} editPath="/write/write-e2e-fixture/edit" />;
+    return <WriteList chrome={chrome} articles={articles} categories={CATEGORIES} experience="tea-walk" newPath="/write/write-e2e-fixture/new" />;
   }
   if (!["edit", "edit-photo", "edit-ops", "edit-aux", "edit-multi-provider", "edit-revoked-link", "edit-writer", "edit-published", "edit-blank", "edit-blank-ja"].includes(step[0] ?? "") || step[1] !== ARTICLE_ID) return <main id="main" className="write-state"><h1>Writer browser fixture</h1><Link href="/write/write-e2e-fixture/new">NIHOでログインして記事を書く</Link></main>;
   const withCover = step[0] === "edit-photo";
