@@ -176,6 +176,8 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
       </HostPageBody>
     ));
   }
+  // 記事連携 is the OWNER's, and only while this site offers it: another role or a closed flag lands on the overview, not on an empty page (#868).
+  if (section === "articles" && !(provider.memberRole === "OWNER" && (config.hostArticleLinksEnabled || config.nihoWriterEnabled))) redirect(withProvider(HOST_SETTINGS_PATH, provider.id));
   const accountPayout = await loadAccountPayout(session, provider);
   const [{ settings, googleConnection }, payout, liveCalendar, addressLoad] = await Promise.all([
     loadHostConsoleData(provider, { notifications: true }),
