@@ -49,30 +49,32 @@ export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
   const busyRef = useRef(false);
   const stay = useRef<HTMLButtonElement>(null);
   const path = `/host/api/guide-link-invitations/providers/${encodeURIComponent(providerId)}`;
-  /** The list, as the screen shows it; `quiet` keeps what is on screen while it is read again after a change. */
-  const load = useCallback(async (signal?: AbortSignal, quiet = false) => {
-    if (!quiet) setLoading(true);
+  /** One read of the list: its items, or what went wrong. */
+  const read = useCallback(async (signal?: AbortSignal): Promise<{ items: Link[] } | { problem: ArticleLinkProblem }> => {
     let status = 0;
     try {
       const response = await fetch(path, { cache: "no-store", signal });
       status = response.status;
       if (!response.ok) throw new Error();
-      const body = (await response.json()) as { items: Link[] };
-      if (signal?.aborted) return;
-      setItems(body.items);
-      setProblem(null);
+      return { items: ((await response.json()) as { items: Link[] }).items };
     } catch {
-      if (signal?.aborted) return;
-      setProblem(articleLinkProblem(status));
-    } finally {
-      if (!signal?.aborted) setLoading(false);
+      return { problem: articleLinkProblem(status) };
     }
   }, [path]);
+  const show = useCallback((result: { items: Link[] } | { problem: ArticleLinkProblem }) => {
+    if ("items" in result) { setItems(result.items); setProblem(null); } else setProblem(result.problem);
+    setLoading(false);
+  }, []);
   useEffect(() => {
     const abort = new AbortController();
-    void load(abort.signal);
+    void read(abort.signal).then((result) => { if (!abort.signal.aborted) show(result); });
     return () => abort.abort();
-  }, [load]);
+  }, [read, show]);
+  /** Read it again: `quiet` keeps what is on screen while it is read after a change; otherwise 「読み込んでいます」 shows meanwhile. */
+  const reload = useCallback(async (quiet = false) => {
+    if (!quiet) setLoading(true);
+    show(await read());
+  }, [read, show]);
   async function invite() {
     const address = email.trim();
     if (busyRef.current || !address) return;
@@ -87,7 +89,7 @@ export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
       if (!response.ok) throw new Error();
       setEmail("");
       setDone(articleInvitedText(address));
-      await load(undefined, true);
+      await reload(true);
     } catch {
       setError(status === 401 || status === 403 ? articleLinkProblem(status) : "invite");
     } finally {
@@ -107,7 +109,7 @@ export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
       status = response.status;
       if (!response.ok) throw new Error();
       setDone(`${item.writerName}さんとのつながりを取り消しました。`);
-      await load(undefined, true);
+      await reload(true);
     } catch {
       setError(status === 401 || status === 403 ? articleLinkProblem(status) : "revoke");
     } finally {
@@ -120,7 +122,7 @@ export function HostArticleLinksPanel({ providerId }: { providerId: string }) {
     ? <div className="my-3"><HostNotice tone={shown === "no-experience" ? "warn" : "stop"}>
       {PROBLEM_TEXT[shown]}
       {shown === "signed-out" || shown === "forbidden" ? <HostLoginLink href={HOST_LOGIN_PATH} className={`${hostActionClass("link")} ml-2`}>NIHO アカウントでログインし直す</HostLoginLink> : null}
-      {shown === "unavailable" ? <button type="button" onClick={() => void load()} className={`${hostActionClass("link")} ml-2`}>もう一度読み込む</button> : null}
+      {shown === "unavailable" ? <button type="button" onClick={() => void reload()} className={`${hostActionClass("link")} ml-2`}>もう一度読み込む</button> : null}
     </HostNotice></div>
     : null;
   const usable = problem === null || problem === "unavailable";
