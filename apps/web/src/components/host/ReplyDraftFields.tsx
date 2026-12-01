@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState, type ReactNode, type RefObject } from "react";
+import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { REPLY_DRAFT_FAILED_TEXT, replyDraftState, type ReplyDraft } from "@/host/messages";
 import type { HostActionResult } from "@/host/payout";
 import { DISABLED, FIELD_LABEL, useFocusAfterRender } from "./editor-parts";
@@ -140,6 +141,8 @@ export interface ReplyDraftFieldsProps {
 
 /** The Japanese, the English to check, what stops the English, and the buttons. The form around it is the screen's. */
 export function ReplyDraftFields({ draft, japaneseRef, maxLength, englishLabel, submitLabel, canSubmit, extra, disabled = false, airy = false }: ReplyDraftFieldsProps) {
+  // 英訳が使えない設定のときは、「英語にする」を出さない（押しても必ず失敗する）。英語は自分で書く（#912）。
+  const translation = useHostTranslationAvailable();
   const submitClass = airy ? hostActionClass("primary", { extra: `${extra ? "" : "ml-auto "}${DISABLED}` }) : consoleButtonClass("primary", "md", `${extra ? "" : "ml-auto "}${DISABLED}`);
   const sideClass = (quiet: boolean) => airy ? hostActionClass(quiet ? "link" : "outline", { small: true, extra: DISABLED }) : consoleButtonClass(quiet ? "ghost" : "secondary", "sm", DISABLED);
   const submit = (
@@ -191,7 +194,7 @@ export function ReplyDraftFields({ draft, japaneseRef, maxLength, englishLabel, 
       ) : null}
 
       <p role="status" className={["text-meta", (draft.stale ? "mt-2    text-warn" : "sr-only")].filter(Boolean).join(" ")}>
-        {draft.stale ? "日本語を変えました。英語を作り直してください" : ""}
+        {draft.stale ? (translation ? "日本語を変えました。英語を作り直してください" : "日本語を変えました。英語も直してください") : ""}
       </p>
       {draft.error ? (
         <p role="alert" className="mt-2 text-meta   text-danger">
@@ -200,11 +203,11 @@ export function ReplyDraftFields({ draft, japaneseRef, maxLength, englishLabel, 
       ) : null}
 
       <div className={`flex flex-wrap items-center ${airy ? "mt-4 gap-x-4 gap-y-3" : "mt-2.5 gap-2"}`}>
-        <button type="button" onClick={draft.makeEnglish} disabled={!draft.japanese.trim() || draft.drafting || disabled} className={sideClass(false)}>
+        {translation ? <button type="button" onClick={draft.makeEnglish} disabled={!draft.japanese.trim() || draft.drafting || disabled} className={sideClass(false)}>
           {draft.drafting ? "英語にしています…" : draft.hasEnglish ? "英語を作り直す" : "英語にする"}
-        </button>
+        </button> : null}
         {draft.editing ? null : (
-          <button type="button" onClick={draft.writeEnglish} disabled={disabled} className={sideClass(!draft.hasEnglish)}>
+          <button type="button" onClick={draft.writeEnglish} disabled={disabled} className={sideClass(translation && !draft.hasEnglish)}>
             {draft.hasEnglish ? "英語を直す" : "英語を直接書く"}
           </button>
         )}

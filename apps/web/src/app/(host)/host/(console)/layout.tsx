@@ -19,6 +19,7 @@ import { sessionKeeperExpiresAt, sessionUsableInApp } from "@/lib/host/session";
 import { productOperatorRepository } from "@/lib/experience/store-server";
 import { returningHostLoginPath } from "@/lib/host/returning-host";
 import { hostReviewsUnavailable } from "@/host/reviews-availability";
+import { translationAvailable } from "@/lib/translation/availability";
 import { writeEntryPath } from "@/lib/write/entry";
 
 function ProvidersProblem({ status }: { status: Exclude<ProvidersLoad["status"], "ok" | "refresh" | "signed-out"> }) {
@@ -95,7 +96,7 @@ export default async function HostConsoleLayout({ children }: { children: React.
     if (!accessFingerprint) return <main className={HOST_PAGE}>{appGuard}<HostPageBody><ProvidersProblem status="error" /></HostPageBody></main>;
   }
   const shell = (
-    <HostShell account={account} providers={choices} nihoAppUrl={config.nihoWebOrigin} writePath={writeEntryPath(config)} preview={isHostMock()} pwaEnabled={config.hostPwaEnabled} addHost={addHost} reviewsUnavailable={hostReviewsUnavailable()}>
+    <HostShell account={account} providers={choices} nihoAppUrl={config.nihoWebOrigin} writePath={writeEntryPath(config)} preview={isHostMock()} pwaEnabled={config.hostPwaEnabled} addHost={addHost} reviewsUnavailable={hostReviewsUnavailable()} translationAvailable={translationAvailable()}>
       {load.status === "ok" ? (
         <>
           {config.hostPwaEnabled ? <HostSharedPhotoNotice /> : null}

@@ -14,7 +14,8 @@ import type { SiteLocale } from "@/lib/localized-content";
 import { englishAlternates, japaneseStaticMetadata } from "@/lib/locale-metadata";
 import { groupInquiryOpen } from "@/lib/group-inquiry-links";
 import { inquiryHref } from "@/lib/group-inquiry-entry";
-import { HOST_RECRUIT, type HostRecruitCopy } from "@/lib/host-recruit";
+import { hostRecruitCopy, type HostRecruitCopy } from "@/lib/host-recruit";
+import { translationAvailable } from "@/lib/translation/availability";
 import { listSitePublicExperiences, type SitePublicExperience } from "@/lib/experience/site-publications";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -145,7 +146,8 @@ function Compare({ copy }: { copy: HostRecruitCopy["compare"] }) {
  * docs/experience-sales-plans.md. No promise of reply time, income or days to publish.
  */
 export async function HostPageContent({ searchParams, locale }: { searchParams: Promise<SearchParams>; locale: SiteLocale }) {
-  const copy = HOST_RECRUIT[locale];
+  // 英訳が使えない設定のときは、「英語に翻訳できます」と書かない（#912）。
+  const copy = hostRecruitCopy(locale, { translation: translationAvailable() });
   const selfRegistration = config.hostSelfRegistrationEnabled === true;
   const consoleEntry = await hostConsoleEntry(await searchParams);
   const examples = await publishedExamples(locale);

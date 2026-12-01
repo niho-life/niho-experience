@@ -176,6 +176,30 @@ describe("ホスト募集のページ：疑問に答える順（#889）", () => 
     }
   });
 
+  it("英訳が使えない設定では、「英語に翻訳できます」と書かない。英語の文は自分で書くか事務局に相談、の範囲（#912）", async () => {
+    state.config = { ...state.config, apiMode: "http", translationEnabled: false };
+    const ja = text(await hostPage("ja"));
+    const en = text(await hostPage("en"));
+    expect(ja).not.toMatch(/翻訳|英語の下書き/);
+    expect(en).not.toMatch(/translate|translation|English draft/i);
+    expect(ja).toContain("英語の文は、ご自身で書くか、事務局に相談できます");
+    expect(en).toContain("You can write the English yourself, or ask us for help");
+    expect(ja).toContain("英語が話せなくてもできますか");
+  });
+
+  it("設定を変えて英訳を使えるようにすれば、今のページと文のまま戻る（#912）", async () => {
+    state.config = { ...state.config, apiMode: "http", translationEnabled: true };
+    const ja = text(await hostPage("ja"));
+    const en = text(await hostPage("en"));
+    expect(ja).toContain("日本語で書けば、英語に翻訳できます");
+    expect(ja).toContain("英語の下書き");
+    expect(en).toContain("Write in Japanese and we can translate it into English");
+    expect(en).toContain("An English draft");
+    // mock の接続（開発・ブラウザのテスト）も、今のまま
+    state.config = { ...state.config, apiMode: "mock", translationEnabled: false };
+    expect(text(await hostPage("ja"))).toContain("日本語で書けば、英語に翻訳できます");
+  });
+
   it("英語のページだけ、ホスト画面は日本語であることを1度言う", async () => {
     state.config = { ...state.config, hostSelfRegistrationEnabled: true };
     expect(text(await hostPage("en"))).toContain("The host dashboard is available in Japanese only.");
