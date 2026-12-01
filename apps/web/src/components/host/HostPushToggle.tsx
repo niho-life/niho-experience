@@ -92,7 +92,7 @@ export function HostPushToggle({ labelId, vapidPublicKey }: { labelId: string; v
       .then(({ on, keyChanged }) => {
         if (stopped) return;
         setState(on ? "on" : "off");
-        if (keyChanged) setNotice("通知の鍵が更新されました。もう一度オンにしてください。");
+        if (keyChanged) setNotice("通知の設定が新しくなりました。もう一度オンにしてください。");
       })
       .catch(() => {
         if (stopped) return;

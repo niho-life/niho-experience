@@ -3,10 +3,10 @@ import { notFound } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
 import { HostNotice } from "@/components/host/HostNotice";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
+import { HostReload } from "@/components/host/HostReload";
 import { SalesChart, SalesLoading, SalesPayoutBreakdown, SalesPayoutLines, SalesPayoutNoticeView, SalesPayoutsMessage, SalesSummaryPanel } from "@/components/host/HostSales";
 import { HostSalesLedger } from "@/components/host/HostSalesLedger";
 import { HostSalesWorkspace, SalesPayoutCard } from "@/components/host/HostSalesWorkspace";
-import { hostActionClass } from "@/components/host/host-ui";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext, loadHostPayout, loadHostSales } from "@/host/data";
 import { salesPayoutNotice } from "@/host/payout";
@@ -82,7 +82,7 @@ async function HostSalesMonth({ provider, reader, month, linkProviderId }: Month
   const received = site.status === "live" ? site.page.amounts.received : null;
   const retry = withQuery(HOST_SALES_PATH, { providerId: linkProviderId, month: monthKey(selected) });
   const summary = site.status === "live" ? <SalesSummaryPanel page={site.page} />
-    : <div className="min-w-0 flex-1"><HostNotice tone="stop" action={<a href={retry} className={hostActionClass("outline", { small: true })}>読み直す</a>}>{SITE_SALES_LOAD_FAILED_TEXT}</HostNotice></div>;
+    : <div className="min-w-0 flex-1"><HostReload href={retry}>{SITE_SALES_LOAD_FAILED_TEXT}</HostReload></div>;
   return (
     <HostSalesWorkspace payoutDetail={
       <Suspense fallback={<p role="status" className="text-body mt-6 text-muted">{SITE_PAYOUTS_LOADING_TEXT}</p>}>
