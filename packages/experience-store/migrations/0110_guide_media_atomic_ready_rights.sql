@@ -37,7 +37,8 @@ BEGIN
        OR NEW.web_confirmed_by_actor_id IS DISTINCT FROM OLD.web_confirmed_by_actor_id
      ))
      OR (OLD.public_credit IS NULL AND NEW.public_credit IS NOT NULL AND NOT (
-       OLD.state = 'UPLOADING' AND NEW.state = 'READY'
+       (OLD.state = 'UPLOADING' AND NEW.state = 'READY')
+       OR (OLD.state = 'READY' AND NEW.state = 'READY')
      ))
      OR (OLD.public_credit IS NULL AND NEW.public_credit IS NULL AND (
        NEW.web_confirmed_at IS NOT NULL OR NEW.web_confirmed_by_actor_id IS NOT NULL

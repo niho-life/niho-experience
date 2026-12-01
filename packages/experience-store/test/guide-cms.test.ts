@@ -6,12 +6,12 @@ import { StoreValidationError } from "../src/errors.ts";
 import { GuideRepository, parseGuideContent } from "../src/guides.ts";
 
 describe("guide CMS schema", () => {
-  it("allows rights to be recorded only with the UPLOADING to READY transition", async () => {
+  it("allows first-time rights confirmation during upload or on a READY asset", async () => {
     const sql = await readFile(new URL("../migrations/0110_guide_media_atomic_ready_rights.sql", import.meta.url), "utf8");
     assert.match(sql, /^BEGIN;/);
     assert.match(sql, /COMMIT;\s*$/);
     assert.match(sql, /CREATE OR REPLACE FUNCTION protect_guide_media_asset\(\)/);
-    assert.match(sql, /OLD\.state = 'UPLOADING' AND NEW\.state = 'READY'/);
+    assert.match(sql, /OLD\.public_credit IS NULL AND NEW\.public_credit IS NOT NULL AND NOT \([\s\S]*OLD\.state = 'UPLOADING' AND NEW\.state = 'READY'[\s\S]*OLD\.state = 'READY' AND NEW\.state = 'READY'[\s\S]*\)/);
     assert.match(sql, /OLD\.public_credit IS NOT NULL[\s\S]*NEW\.public_credit IS DISTINCT FROM OLD\.public_credit/);
   });
 
