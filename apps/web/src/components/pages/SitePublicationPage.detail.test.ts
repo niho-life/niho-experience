@@ -97,7 +97,8 @@ describe.each([["en"], ["ja"]] as const)("the detail page in %s: the same sectio
     expect(jaHtml).not.toContain('<p class="eyebrow">料金</p>');
     const enHtml = await render("en");
     expect(enHtml).toContain('<p class="eyebrow">From</p>');
-    expect(enHtml).toContain('<h2 id="experience-date-picker-title" class="font-sans text-section">Choose a date and party size</h2>');
+    // The dialog asks one thing, in the mock's words (#884).
+    expect(enHtml).toContain('<h2 id="experience-date-picker-title" class="font-sans text-section">When, and how many?</h2>');
   });
 
   it("leaves out the category and the area when the product has none", async () => {

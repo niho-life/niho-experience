@@ -120,7 +120,7 @@ describe("site publication booking seller terms", () => {
       siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true,
     }));
     expect(html).toContain("Continue to secure checkout");
-    expect(html).toContain("Stripe Checkout");
+    expect(html).toContain("Secure payment by Stripe");
   });
 
   // ホストのサイトへの埋め込み (#638): the page keeps its one screen; only the date became a calendar.
@@ -129,7 +129,7 @@ describe("site publication booking seller terms", () => {
       item: { publication: { slug: "paid-one", publicTitle: "Paid one", sellerDisplayName: "NIHO" }, saleTerms: { sellerDisplayName: "NIHO", offers: [offer] }, sellerDisclosure: null } as never,
       siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true,
     }));
-    for (const field of ["Adults", "Full name", "Email", "Note for your host", "Total", 'type="checkbox"', 'type="submit"', "Continue to secure checkout"]) expect(html, field).toContain(field);
+    for (const field of ["Adults", "Full name", "Email", "Anything your host should know?", "Total", 'type="checkbox"', 'type="submit"', "Continue to secure checkout"]) expect(html, field).toContain(field);
     expect(html).not.toContain("<select");
     expect(html).toMatch(/<div role="group" aria-labelledby="([^"]+)"[^>]*><p id="\1">Date<\/p>/);
     expect(html).toContain("Loading dates…");
@@ -154,13 +154,13 @@ describe("site publication booking seller terms", () => {
     expect(samePrice).toContain("Duration: 1 hr 30 min");
     expect(samePrice).not.toContain("10:00 AM JST");
     expect(samePrice).toContain("50% refund when cancelled at least 24 hours before the start");
-    expect(samePrice).toContain("<b>¥5,000</b>");
+    expect(samePrice).toMatch(/<b[^>]*>¥5,000<\/b>/);
 
     const otherPrice = render([offer, { ...evening, durationMinutes: 120, pricing: { ...offer.pricing, adultPriceYen: 4000 } }]);
     expect(otherPrice).toContain("From ¥4,000 per adult");
     expect(otherPrice).not.toContain("Duration:");
-    expect(otherPrice).toContain("<b>Choose a date</b>");
-    expect(otherPrice).not.toContain("<b>¥5,000</b>");
+    expect(otherPrice).toMatch(/<b[^>]*>Choose a date<\/b>/);
+    expect(otherPrice).not.toMatch(/<b[^>]*>¥5,000<\/b>/);
   });
 
   it("says the same in Japanese when several offers are priced differently", () => {
@@ -173,10 +173,11 @@ describe("site publication booking seller terms", () => {
       siteOrigin: "https://experience.example.test", consentVersion: "terms-v1", bookingsEnabled: true, locale: "ja",
     }));
     expect(html).not.toContain("<select");
-    // 日本語の金額は既存の表記（全角の円記号）のまま。
-    expect(html).toContain("￥4,000〜 / 大人1名");
+    // 日本語の金額は、一覧・詳細と同じ半角の円記号（#884）。
+    expect(html).toContain("¥4,000〜 / 大人1名");
+    expect(html).not.toContain("￥");
     expect(html).toContain("所要時間：1時間 30分");
-    expect(html).toContain("<b>日にちを選んでください</b>");
+    expect(html).toMatch(/<b[^>]*>日にちを選んでください<\/b>/);
     expect(html).not.toMatch(/From |Duration|Choose a date/);
   });
 
@@ -268,17 +269,20 @@ describe("払わずに戻ったときの画面（#884）", () => {
   });
   const panel = (locale: "en" | "ja", saved: BookingDraft, now: number) => renderToStaticMarkup(createElement(ResumePanel, { draft: saved, now, locale, submitting: false, onPay: () => undefined, onStartOver: () => undefined }));
 
-  it("席を確保している間は、お支払いが発生していないことと時刻を言い、「支払いに戻る」と「別の日時にする」を出す", () => {
+  it("席を確保している間は、お支払いが発生していないこと・席の数・日本時間の時刻を言い、「支払いに戻る」と「別の日時にする」を出す", () => {
     const ja = panel("ja", draft(), NOW + 60_000);
-    expect(ja).toContain("お支払いは発生していません。席は ");
-    expect(ja).toContain("まで確保しています");
+    expect(ja).toContain("お支払いは発生していません。");
+    expect(ja).toContain("3人分の席を、18:30（日本時間）まで確保しています。");
     expect(ja).toContain("支払いに戻る");
     expect(ja).toContain("別の日時にする");
-    expect(ja).toContain("大人2名・子ども1名");
+    expect(ja).toContain("大人2人、子ども1人");
+    expect(ja).toContain("12月12日(土) 18:00");
     const en = panel("en", draft(), NOW + 60_000);
-    expect(en).toContain("You haven’t been charged. Your seats are held until ");
+    expect(en).toContain("You haven’t been charged.");
+    expect(en).toContain("Your 3 places are saved until 6:30 PM (Japan time).");
     expect(en).toContain("Back to payment");
     expect(en).toContain("Choose another date");
+    expect(en).toContain("Sat 12 Dec, 6 PM Japan time");
   });
 
   it("席の確保が終わったら、そう言い、支払いには戻らせず、日にちを選び直させる", () => {
@@ -295,9 +299,12 @@ describe("払わずに戻ったときの画面（#884）", () => {
     expect(html).not.toContain("Your seats are held");
   });
 
-  it("氏名・メールアドレスは、この画面に出さない", () => {
+  it("入力したお名前とメールアドレスを並べ、そこから「変更」で入力を残したまま選び直せる（モック 4）", () => {
     const html = panel("ja", draft(), NOW);
-    expect(html).not.toContain("Sample Guest");
-    expect(html).not.toContain("guest@example.test");
+    expect(html).toContain("Sample Guest");
+    expect(html).toContain("guest@example.test");
+    expect((html.match(/>変更</g) ?? [])).toHaveLength(3);
+    // 席の確保が終わったあとは、変更のボタンは出さない（日にちを選び直す1つだけ）。
+    expect(panel("ja", draft(), NOW + BOOKING_HOLD_SHOWN_MS + 1)).not.toContain(">変更<");
   });
 });

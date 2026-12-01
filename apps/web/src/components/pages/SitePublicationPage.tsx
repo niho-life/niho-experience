@@ -10,6 +10,7 @@ import { HandIcon } from "@/components/HandIcon";
 import { JsonLd } from "@/components/JsonLd";
 import { MapboxLocationMap } from "@/components/MapboxLocationMap";
 import { SitePublicationDatePicker } from "@/components/pages/SitePublicationDatePicker";
+import type { SiteDetailSelection } from "@/lib/experience/site-booking-selection";
 import { Photo } from "@/components/Photo";
 import { ReviewsSection } from "@/components/ReviewsSection";
 import { config } from "@/lib/config";
@@ -59,7 +60,7 @@ export function sitePublicationMetadata(item: SitePublicExperience, locale: "en"
 
 const NO_GUIDES: Awaited<ReturnType<typeof guidesAboutExperience>> = { guides: [], draftSlugs: [] };
 
-export async function SitePublicationPage({ item, cancelled = false, locale = "en" }: { item: SitePublicExperience; cancelled?: boolean; locale?: "en" | "ja" }) {
+export async function SitePublicationPage({ item, cancelled = false, locale = "en", initialSelection = null }: { item: SitePublicExperience; cancelled?: boolean; locale?: "en" | "ja"; initialSelection?: SiteDetailSelection | null }) {
   const { publication, saleTerms, hostBio } = item;
   const ja = locale === "ja";
   // No seller line while bookings are not open (#705): the legal seller belongs to the sale, not to the page.
@@ -183,7 +184,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
           </header>
           <aside className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
             {bookable && lowest !== null
-              ? <SitePublicationDatePicker item={item} locale={locale} siteOrigin={new URL(config.siteUrl).origin} bookingHref={bookingHref} nextDates={nextDates} inquiryHref={!bookingQuestion && config.groupInquiryEnabled ? askHref : null} bookingQuestion={bookingQuestion} enabled={bookable} priceFrom={lowest} ratingLabel={headline?.label ?? null} />
+              ? <SitePublicationDatePicker item={item} locale={locale} siteOrigin={new URL(config.siteUrl).origin} bookingHref={bookingHref} nextDates={nextDates} inquiryHref={!bookingQuestion && config.groupInquiryEnabled ? askHref : null} bookingQuestion={bookingQuestion} enabled={bookable} priceFrom={lowest} ratingLabel={headline?.label ?? null} initial={initialSelection} />
               : <section id="book" className="rounded-[var(--radius-card)] border border-line bg-white p-5">
                 <p className={ja ? "text-muted text-caption" : "eyebrow"}>{ja ? "料金" : "From"}</p>
                 <p className="mt-1 text-title">{shownFrom === null ? (ja ? "料金未設定" : "Price unavailable") : <>{yen(shownFrom)}<small className="ml-1 text-muted text-meta">{ja ? "/ 人" : "per person"}</small></>}</p>

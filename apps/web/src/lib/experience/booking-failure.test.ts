@@ -3,7 +3,7 @@ import type { CheckoutErrorCode } from "@niho-experience/api-client";
 import { checkoutProblem, waitLabel, type CheckoutFailure, type FailureContext } from "./booking-failure";
 
 const NOW = Date.UTC(2026, 11, 4, 9, 0, 0);
-const base = (locale: "en" | "ja", extra: Partial<FailureContext> = {}): FailureContext => ({ locale, mode: "pay", now: NOW, timeZone: "Asia/Tokyo", ...extra });
+const base = (locale: "en" | "ja", extra: Partial<FailureContext> = {}): FailureContext => ({ locale, mode: "pay", now: NOW, ...extra });
 const rejected = (code: CheckoutErrorCode, extra: Partial<Extract<CheckoutFailure, { kind: "rejected" }>> = {}): CheckoutFailure => ({ kind: "rejected", code, ...extra });
 
 const ALL_CODES: CheckoutErrorCode[] = [
@@ -59,7 +59,7 @@ describe("失敗の文（#884）", () => {
     expect(withOwn).toContain("前の手続きの席が、まだ残っています");
     expect(withOwn).toContain("18:12ごろ");
     expect(checkoutProblem(rejected("HOLD_LIMIT"), base("ja")).text).toContain("最長35分で");
-    expect(checkoutProblem(rejected("HOLD_LIMIT"), base("en", { ownHoldUntil: NOW + 12 * 60_000 })).text).toContain("around 18:12");
+    expect(checkoutProblem(rejected("HOLD_LIMIT"), base("en", { ownHoldUntil: NOW + 12 * 60_000 })).text).toContain("around 6:12 PM Japan time");
     // もう過ぎた時刻は言わない。
     expect(checkoutProblem(rejected("HOLD_LIMIT"), base("ja", { ownHoldUntil: NOW - 1000 })).text).toContain("最長35分で");
   });
@@ -67,7 +67,7 @@ describe("失敗の文（#884）", () => {
   it("RATE_LIMITED は、何分後か（retryAfterSeconds）を言う", () => {
     expect(checkoutProblem(rejected("RATE_LIMITED", { retryAfterSeconds: 540 }), base("ja")).text).toContain("約9分後（18:09ごろ）に");
     expect(checkoutProblem(rejected("RATE_LIMITED", { retryAfterSeconds: 30 }), base("ja")).text).toContain("約1分後（18:00ごろ）に");
-    expect(checkoutProblem(rejected("RATE_LIMITED", { retryAfterSeconds: 61 }), base("en")).text).toContain("in about 2 minutes (around 18:01)");
+    expect(checkoutProblem(rejected("RATE_LIMITED", { retryAfterSeconds: 61 }), base("en")).text).toContain("in about 2 minutes (around 6:01 PM Japan time)");
     expect(checkoutProblem(rejected("RATE_LIMITED", { retryAfterSeconds: null }), base("ja")).text).toContain("少し時間をおいてから");
     expect(waitLabel(0, "ja", NOW)).toBe("少し時間をおいてから");
     expect(waitLabel(Number.NaN, "en", NOW)).toBe("in a little while");

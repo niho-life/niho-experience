@@ -64,3 +64,12 @@ describe("the Privacy footer link", () => {
     expect(rows.some(([href]) => href === "/ja/privacy")).toBe(false);
   });
 });
+
+describe("privacyPath", () => {
+  it("日本語のプライバシーが無いあいだは、日英とも同じページ（#884: できたら JAPANESE_PRIVACY_PATH の1か所で切り替わる）", async () => {
+    const { JAPANESE_PRIVACY_PATH, PRIVACY_PATH, privacyPath } = await import("./privacy-link");
+    expect(JAPANESE_PRIVACY_PATH).toBeNull();
+    expect(privacyPath("en")).toBe(PRIVACY_PATH);
+    expect(privacyPath("ja")).toBe(PRIVACY_PATH);
+  });
+});

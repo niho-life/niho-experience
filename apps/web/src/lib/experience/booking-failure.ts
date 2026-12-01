@@ -1,6 +1,7 @@
 import type { CheckoutErrorCode } from "@niho-experience/api-client";
 import { formatYen } from "@/lib/format";
 import { jaYen } from "@/lib/ja-catalog";
+import { japanClockLabel } from "@/lib/experience/booking-time";
 
 /*
  * 予約の送信が止まったときの文 (#884)。コードごとに書き分け、どれにも「お支払いは発生していません」を入れる。
@@ -34,7 +35,6 @@ export interface FailureContext {
   readonly resuming?: boolean;
   /** When this tab's own held seats are let go, if it has any (ms since the epoch): HOLD_LIMIT says when they free up. */
   readonly ownHoldUntil?: number | null;
-  readonly timeZone?: string;
 }
 
 /**
@@ -50,22 +50,21 @@ export interface CheckoutProblem {
   readonly forgetSaved: boolean;
 }
 
-function clock(ms: number, locale: Locale, timeZone?: string): string {
-  return new Intl.DateTimeFormat(locale === "ja" ? "ja-JP" : "en-GB", { hour: "numeric", minute: "2-digit", hour12: false, ...(timeZone ? { timeZone } : {}) }).format(ms);
-}
+/** The time of day in Japan, where the experience is. Japanese readers need no zone name; English readers are told it is Japan time. */
+const clock = (ms: number, locale: Locale): string => locale === "en" ? `${japanClockLabel(ms, "en", { zone: false })} Japan time` : japanClockLabel(ms, "ja", { zone: false });
 
 /** "約3分後（18:42ごろ）" / "in about 3 minutes (around 18:42)". Never "0 minutes". */
-export function waitLabel(seconds: number | null | undefined, locale: Locale, now: number, timeZone?: string): string {
+export function waitLabel(seconds: number | null | undefined, locale: Locale, now: number): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds) || seconds <= 0) return locale === "ja" ? "少し時間をおいてから" : "in a little while";
   const minutes = Math.max(1, Math.ceil(seconds / 60));
-  const at = clock(now + seconds * 1000, locale, timeZone);
+  const at = clock(now + seconds * 1000, locale);
   return locale === "ja" ? `約${minutes}分後（${at}ごろ）に` : `in about ${minutes} ${minutes === 1 ? "minute" : "minutes"} (around ${at})`;
 }
 
 const NOT_CHARGED = { ja: "お支払いは発生していません。", en: "You haven’t been charged." } as const;
 
 export function checkoutProblem(failure: CheckoutFailure, context: FailureContext): CheckoutProblem {
-  const { locale, mode, now, resuming = false, ownHoldUntil = null, timeZone } = context;
+  const { locale, mode, now, resuming = false, ownHoldUntil = null } = context;
   const ja = locale === "ja";
   const paid = NOT_CHARGED[locale];
   const make = (text: string, next: CheckoutNext, forgetSaved: boolean): CheckoutProblem => ({ text, next, forgetSaved });
@@ -94,13 +93,13 @@ export function checkoutProblem(failure: CheckoutFailure, context: FailureContex
       return make(`${what}${ja ? "" : " "}${paid}${ja ? "別の日時を選んでください。" : " Please choose another date."}`, "reread-dates", true);
     }
     case "HOLD_LIMIT": {
-      const when = ownHoldUntil !== null && ownHoldUntil > now ? (ja ? `${clock(ownHoldUntil, locale, timeZone)}ごろ` : `around ${clock(ownHoldUntil, locale, timeZone)}`) : (ja ? "最長35分で" : "within 35 minutes");
+      const when = ownHoldUntil !== null && ownHoldUntil > now ? (ja ? `${clock(ownHoldUntil, locale)}ごろ` : `around ${clock(ownHoldUntil, locale)}`) : (ja ? "最長35分で" : "within 35 minutes");
       return make(ja
         ? `前の手続きの席が、まだ残っています。お支払いが済んでいない席は、${when}自動的に空きます。${paid}それまでお待ちください。`
         : `Seats from an earlier booking are still held. Seats that aren’t paid for are released automatically ${when}. ${paid} Please wait until then.`, "keep", true);
     }
     case "RATE_LIMITED": {
-      const wait = waitLabel(failure.retryAfterSeconds, locale, now, timeZone);
+      const wait = waitLabel(failure.retryAfterSeconds, locale, now);
       return make(ja ? `予約の操作が続いたため、いったん止めています。${paid}${wait}、もう一度お試しください。入力した内容はそのままです。` : `We’ve paused new bookings from this device for a short while. ${paid} Try again ${wait}. Your details are still here.`, "keep", false);
     }
     case "CHECKOUT_UNAVAILABLE":
