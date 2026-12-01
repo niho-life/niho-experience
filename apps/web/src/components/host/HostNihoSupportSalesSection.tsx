@@ -86,7 +86,7 @@ export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, on
         <li>旅行者の決済は NIHO の Stripe で行います。</li>
         <li>予約前の相談、予約後のメッセージ、日程変更・取消・返金・異議申立ては、NIHO 事務局が対応します。</li>
         <li>体験の作成、日程・在庫、当日の実施はあなたが行います。開催の変更や中止は事務局にも連絡します。</li>
-        <li>料率は15%です（決済手数料こみ）。前月に終了した体験の報酬を、ホストごとにまとめて翌月15日に支払います。</li>
+        <li>料率は15%です（決済手数料こみ）。報酬は、体験を開催した月の翌月15日に、ホストごとにまとめて支払います。</li>
       </ul>
       {!isNihoSupportPlan(product) ? modeSelect : null}
       {product.bookingOpen === true ? <StopBookingFirstNotice onStopBooking={onStopBooking} busy={busy} dirty={dirty} /> : null}

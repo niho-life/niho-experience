@@ -38,7 +38,7 @@ export function salesPlanConfirmCopy(plan: SalesPlanChoice, change: SalesPlanCha
     ]
     : [
       `販売者：${sellerName}です。旅行者との契約は、NIHO と結ばれます。`,
-      "料率：15%（決済手数料こみ）です。代金は NIHO の Stripe で受け、前月に終了した体験の報酬を、翌月15日にまとめて支払います。",
+      "料率：15%（決済手数料こみ）です。代金は NIHO の Stripe で受けます。報酬は、体験を開催した月の翌月15日に、ホストごとにまとめて支払います。",
       "返金・取消・異議申立て：NIHO 事務局が判断し、対応します。返金した分は、報酬から差し引かれます。",
       `受付：${stopped}`,
     ];

@@ -32,7 +32,8 @@ describe("販売プランの切替の前の確認（#867）", () => {
     expect(text).toContain("15%");
     expect(text).toContain("NIHO 事務局が判断し、対応します");
     expect(text).toContain("返金した分は、報酬から差し引かれます");
-    expect(text).toContain("翌月15日");
+    expect(text).toContain("体験を開催した月の翌月15日に、ホストごとにまとめて支払います");
+    expect(text).not.toContain("前月");
     expect(text).toContain("予約の受付は止まったまま");
   });
 
