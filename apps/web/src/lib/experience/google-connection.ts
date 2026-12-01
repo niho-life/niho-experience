@@ -1,6 +1,6 @@
 import "server-only";
 import type { Pool } from "pg";
-import { createBookingCalendar, queryGoogleBusy, refreshGoogleToken, type GoogleConfig, type GoogleTokenSet } from "@niho-experience/google-calendar";
+import { createBookingCalendar, queryGoogleBusyCoverage, refreshGoogleToken, type GoogleConfig, type GoogleTokenSet } from "@niho-experience/google-calendar";
 import {
   enqueueCalendarRecalculation,
   ExperienceStore,
@@ -11,7 +11,7 @@ import {
   type HostActor,
 } from "@niho-experience/experience-store";
 import { siteOrigin } from "@/lib/host/server";
-import { GOOGLE_BUSY_NOTICE_AFTER_MINUTES, googleBusyFailureReason, googleBusyRetryMinutes, noticeGoogleBusyFailure } from "./google-busy-failure";
+import { GOOGLE_BUSY_NOTICE_AFTER_MINUTES, googleBusyFailureReason, googleBusyRetryMinutes, logGoogleBusyFailure, logGoogleBusyShortfall, noticeGoogleBusyFailure } from "./google-busy-failure";
 import { googleBusyWindow } from "./google-busy-window";
 import { googleTokenKey, openGoogleRefreshToken, sealGoogleRefreshToken } from "./google-token-crypto";
 
@@ -122,8 +122,8 @@ async function loadConnection(pool: Pool, providerId: string): Promise<StoredGoo
 }
 
 /**
- * Refreshes the provider-wide input from roughly three months ago through one year ahead. Every failed attempt closes
- * new bookings until a read succeeds; the run of failures is told to the OWNER once (google-busy-failure.ts). The host's
+ * Refreshes the provider-wide input: yesterday to 90 days ahead, and as much of three months ago to one year ahead as Google
+ * answers (the range read is recorded as it is). Every failed attempt closes new bookings until a read succeeds; the run of failures is told to the OWNER once (google-busy-failure.ts). The host's
  * calendar screen and the Google busy job (#238) both call this.
  */
 export async function syncGoogleBusy(pool: Pool, store: ExperienceStore, providerId: string): Promise<void> {
@@ -141,8 +141,10 @@ export async function syncGoogleBusy(pool: Pool, store: ExperienceStore, provide
           WHERE m.provider_id=c.provider_id AND m.member_identity_id=c.connected_by_actor_id AND m.active=true AND m.role='OWNER')`,
       [providerId, connection.connection_generation, sealGoogleRefreshToken(runtime.key, providerId, token.refreshToken)]);
     }
-    const { fromUtc, toUtc } = googleBusyWindow(now);
-    const busyIntervals = await queryGoogleBusy(runtime.google, token.accessToken, [connection.busy_calendar_id], fromUtc, toUtc);
+    const { fromUtc, toUtc, calendars } = await queryGoogleBusyCoverage(
+      runtime.google, token.accessToken, [connection.busy_calendar_id], googleBusyWindow(now), logGoogleBusyShortfall,
+    );
+    const busyIntervals = calendars.flatMap((calendar) => calendar.busyIntervals);
     const synced = await store.recordGoogleBusySync({ providerId }, {
       connectionGeneration: Number(connection.connection_generation),
       opaqueCalendarId: connection.busy_calendar_id, attemptedAtUtc,
@@ -158,6 +160,7 @@ export async function syncGoogleBusy(pool: Pool, store: ExperienceStore, provide
       );
     }
   } catch (error) {
+    logGoogleBusyFailure(error);
     await store.recordGoogleSyncFailure({ providerId }, { connectionGeneration: Number(connection.connection_generation), opaqueCalendarId: connection.busy_calendar_id, attemptedAtUtc });
     await recordProviderBusyFailure(pool, providerId, connection, googleBusyFailureReason(error), attemptedAtUtc);
     throw error;

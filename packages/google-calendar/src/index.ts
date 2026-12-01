@@ -2,6 +2,7 @@
 import { asRecord, boundedJson, GOOGLE_API, GoogleCalendarError, googleRequest as request, nonEmpty } from "./http.ts";
 import { sha256Base32Hex } from "./ids.ts";
 export { GoogleCalendarError } from "./http.ts";
+export * from "./busy-coverage.ts";
 export * from "./managed-block.ts";
 export * from "./sign-in.ts";
 export interface GoogleConfig {
@@ -70,7 +71,7 @@ export async function refreshGoogleToken(config: GoogleConfig, refreshToken: str
 
 async function apiJson(config: GoogleConfig, accessToken: string, path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
   const response = await request(config, `${GOOGLE_API}${path}`, { ...init, headers: { authorization: `Bearer ${accessToken}`, accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}) } });
-  if (!response.ok) throw new GoogleCalendarError(response.status === 401 || response.status === 403 ? "REVOKED" : "UNAVAILABLE");
+  if (!response.ok) throw new GoogleCalendarError(response.status === 401 || response.status === 403 ? "REVOKED" : "UNAVAILABLE", response.status);
   return boundedJson(response);
 }
 
