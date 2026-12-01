@@ -61,5 +61,5 @@ test("未公開・エラー・不正文書は現行ページへ戻り、業務�
   await expect(page.locator("main")).toContainText("Choose a date");
   await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   await page.goto("/host");
-  await expect(page.getByRole("link", { name: /Tell us.*interested/ })).toHaveAttribute("href", "https://niho.example/contact");
+  await expect(page.getByRole("link", { name: /Ask about listing an experience/ })).toHaveAttribute("href", "https://niho.example/contact");
 });
