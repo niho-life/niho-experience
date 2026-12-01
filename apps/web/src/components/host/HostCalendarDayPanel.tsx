@@ -134,7 +134,7 @@ export function HostOccurrenceDetail({
 
   return <div ref={body} className="space-y-6">
     {pane !== "occurrence" ? <div className="space-y-4">
-      <button type="button" onClick={() => setPane("occurrence")} disabled={blocked} aria-label="詳細へ戻る" className={hostActionClass("link", { extra: "disabled:opacity-50" })}>‹ 詳細へ戻る</button>
+      <button type="button" onClick={() => { setEdit(null); setPane("occurrence"); }} disabled={blocked} aria-label="詳細へ戻る" className={hostActionClass("link", { extra: "disabled:opacity-50" })}>‹ 詳細へ戻る</button>
       <h3 className="text-heading">{PANE_TITLES[pane]}</h3>
     </div> : null}
     {pane === "occurrence" ? <>
