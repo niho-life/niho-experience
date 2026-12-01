@@ -15,7 +15,9 @@ describe("HostSidePanel on the server", () => {
   it("keeps a persistent column in place without a close button", () => {
     const html = render({ persistent: true });
     expect(html).toContain("12月5日（土）");
-    expect(html).toContain("中身");
+    // The children come with the width: they live in one element that moves between the column and the sheet.
+    expect(html).not.toContain("中身");
+    expect(html).toContain("data-host-side-panel-slot");
     expect(html).toContain("max-lg:hidden");
     expect(html).not.toContain('aria-label="閉じる"');
   });

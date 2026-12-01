@@ -118,7 +118,8 @@ export function useHostLeaveGuard(mode: HostLeaveMode): HostLeaveGuard {
 
 const LEAVE_BUTTON = "inline-flex h-[38px] shrink-0 items-center justify-center rounded-full border border-line-strong bg-canvas px-4 text-caption   whitespace-nowrap text-danger hover:bg-danger-pale";
 
-export function HostLeaveDialog({ mode = "dirty", requestKey = 0, onStay, onLeave, onDiscard }: { mode?: Exclude<HostLeaveMode, null>; requestKey?: number; onStay: () => void; onLeave: () => void; onDiscard?: () => void }) {
+/** `title` and `body` replace the words of `dirty` only (書きかけの返信); saving and unknown always say what they are. */
+export function HostLeaveDialog({ mode = "dirty", title: dirtyTitle, body: dirtyBody, requestKey = 0, onStay, onLeave, onDiscard }: { mode?: Exclude<HostLeaveMode, null>; title?: string; body?: string; requestKey?: number; onStay: () => void; onLeave: () => void; onDiscard?: () => void }) {
   const baseId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const stay = useRef<HTMLButtonElement>(null);
@@ -138,12 +139,12 @@ export function HostLeaveDialog({ mode = "dirty", requestKey = 0, onStay, onLeav
     };
   }, [requestKey]);
   const saving = mode === "saving";
-  const title = saving ? "保存の通信中です" : mode === "unknown" ? "保存結果を確認できていません" : "保存していない変更があります";
+  const title = saving ? "保存の通信中です" : mode === "unknown" ? "保存結果を確認できていません" : dirtyTitle ?? "保存していない変更があります";
   const body = saving
     ? "結果が戻るまでこの画面でお待ちください。通信中は別の画面へ移動できません。"
     : mode === "unknown"
       ? "移動すると再確認と同じ内容の再送ができなくなります。受付済みの処理があっても取り消されません。"
-      : "保存せずに移動すると、この画面での変更は失われます。";
+      : dirtyBody ?? "保存せずに移動すると、この画面での変更は失われます。";
   return (
     <dialog ref={dialog} aria-labelledby={`${baseId}-title`} aria-describedby={`${baseId}-body`} onCancel={(event) => { event.preventDefault(); if (!saving) onStay(); }} onClose={onStay} className="m-auto w-[calc(100%-2rem)] max-w-[420px] rounded-2xl border-0 bg-canvas p-0 text-body  text-ink shadow-[0_20px_60px_rgb(0_0_0/0.2)] backdrop:bg-ink/40">
       <div className="px-4 pt-4 pb-3 md:px-5 md:pt-5">
