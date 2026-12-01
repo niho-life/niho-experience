@@ -1,5 +1,5 @@
 import { blockerNames, publicationStatusLabel, splitBlockers, type PublicationStatus } from "@/components/host/publication-stages";
-import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostPayoutSettingsPath, withProvider, withQuery } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostExperienceSalesEditPath, hostPayoutSettingsPath, withProvider, withQuery } from "@/lib/host/routes";
 
 /*
  * ホームの「公開までの道のり」(#706, epic #700): two stages, ① 体験のページを公開する (no payout account needed) and
@@ -128,6 +128,9 @@ export function publishChecklist(products: readonly ProgressProduct[], hostName:
   const sellerNeeded = plan?.plan === "INDEPENDENT_10" || left(SELLER_DISCLOSURE);
   const sellerLeft = left(SELLER_DISCLOSURE);
   const verifiedAfterPlan = "売り方を選ぶと、はっきりします";
+  // 受取口座をサーバーが見るのは、独立販売（自分の Stripe）と、前の契約の直接販売だけ。NIHOサポート・代理受領の受付では、受取口座を見ない。
+  // 理由が1つも無い＝確かめた、ではないので、見ていない売り方では「済み」と言わない。
+  const payoutChecked = plan?.plan === "INDEPENDENT_10" || legacyVerified;
 
   const stage2Rows: ChecklistRow[] = product === null ? [] : [
     ...(supportLeft && !planChosen ? [{
@@ -137,12 +140,14 @@ export function publishChecklist(products: readonly ProgressProduct[], hostName:
     }] : [{
       key: "sales-plan", title: "売り方を選ぶ", done: planDone,
       detail: planName ? `選んだ売り方：${planName}` : planDone ? "選びました" : "NIHO に任せるか、自分で売るかを選びます",
-      href: `${editor}?edit=sales`, action: planDone ? "見る" : "選ぶ", next: false,
+      href: hostExperienceSalesEditPath(linkProviderId, product.id), action: planDone ? "見る" : "選ぶ", next: false,
     }]),
     {
-      key: "payout", title: "受取口座", done: planDone && !payoutLeft,
-      detail: !planDone ? verifiedAfterPlan : !payoutLeft ? "準備ができました" : "本人確認と口座の登録は Stripe の画面で行います（10分ほど）",
-      href: hostPayoutSettingsPath(linkProviderId), action: planDone && !payoutLeft ? "見る" : planDone ? "つなぐ" : "見る", next: false,
+      key: "payout", title: "受取口座", done: payoutChecked && !payoutLeft,
+      detail: !planDone ? verifiedAfterPlan
+        : !payoutChecked ? "まだ確かめていません。報酬を受け取るのに必要です"
+          : !payoutLeft ? "準備ができました" : "本人確認と口座の登録は Stripe の画面で行います（10分ほど）",
+      href: hostPayoutSettingsPath(linkProviderId), action: payoutChecked && payoutLeft ? "つなぐ" : "見る", next: false,
     },
     ...(sellerNeeded ? [{
       key: "seller", title: "販売者表示", done: !sellerLeft,

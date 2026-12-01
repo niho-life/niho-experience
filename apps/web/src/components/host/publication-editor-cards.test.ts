@@ -129,12 +129,18 @@ describe("公開条件から項目へ", () => {
 describe("販売プランのカード（#891）", () => {
   const plan = (value: string) => ({ salesPlan: { current: { plan: value } } }) as unknown as Pick<Product, "salesPlan">;
   it("names the plan chosen, and has no value (so it says 「売り方を選ぶ」) while none is", () => {
-    expect(salesPlanValue({ salesPlan: null })).toBeNull();
+    expect(salesPlanValue({ salesPlan: null, publicationBlockers: ["SELLER_REQUIRED"] })).toBeNull();
+    expect(salesPlanValue({ salesPlan: null, publicationBlockers: ["SALES_PLAN_REQUIRED"] })).toBeNull();
+    expect(salesPlanValue({ salesPlan: null, bookingBlockers: ["SUPPORT_CONSENT_REQUIRED"] })).toBeNull();
+    // 前の契約で、理由が1つも無い：サーバーが売れると確かめたので、「売り方を選ぶ」とは言わない。
+    expect(salesPlanValue({ salesPlan: null, publicationBlockers: ["SCHEDULE_REQUIRED"] })).toBe("前の契約のまま");
     expect(salesPlanValue(plan("NIHO_SUPPORT_15"))).toBe("NIHOサポート 15%");
     expect(salesPlanValue(plan("INDEPENDENT_10"))).toBe("独立販売 10%");
     expect(salesPlanValue(plan("SUPPORTED_15"))).toBe("選びました");
-    const none = byEntry(buildEditorCards(setup({ savedBlockers: ["SELLER_REQUIRED"] }, {}, { salesPlan: null } as Partial<Product>)));
+    const none = byEntry(buildEditorCards(setup({ savedBlockers: ["SELLER_REQUIRED"] }, {}, { salesPlan: null, publicationBlockers: ["SELLER_REQUIRED"] } as Partial<Product>)));
     expect(none.sales).toMatchObject({ value: null, empty: "売り方を選ぶ", flag: "empty" });
+    const legacy = byEntry(buildEditorCards(setup({}, {}, { salesPlan: null, publicationBlockers: [] } as Partial<Product>)));
+    expect(legacy.sales).toMatchObject({ value: "前の契約のまま", flag: null });
     const chosen = byEntry(buildEditorCards(setup({}, {}, { salesPlan: { current: { plan: "NIHO_SUPPORT_15" } } } as unknown as Partial<Product>)));
     expect(chosen.sales).toMatchObject({ value: "NIHOサポート 15%", flag: null });
   });

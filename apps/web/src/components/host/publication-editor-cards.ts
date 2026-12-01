@@ -81,11 +81,17 @@ const CANCELLATION_LABEL: Record<PublicationTermsForm["cancellationPolicy"], str
 
 const SALES_PLAN_NAME: Readonly<Record<string, string>> = { NIHO_SUPPORT_15: "NIHOサポート 15%", INDEPENDENT_10: "独立販売 10%" };
 
-/** 販売プランのカードの値：選んだ売り方の名前。選んでいなければ null（「売り方を選ぶ」を出す）。前の契約の名前は言わず「選びました」。 */
-export function salesPlanValue(product: Pick<Product, "salesPlan">): string | null {
+const PLAN_REASONS = ["SALES_PLAN_REQUIRED", "SELLER_REQUIRED", "SUPPORT_CONSENT_REQUIRED", "FEE_SETTINGS_REQUIRED"];
+
+/**
+ * 販売プランのカードの値：選んだ売り方の名前。前の契約の名前は言わず「選びました」。選んでいなければ null（「売り方を選ぶ」を出す）。
+ * ただし、前の契約（販売プランが無い）で、売り方・サポート・手数料の理由が1つも無い体験は、サーバーが売れると確かめたもの：「前の契約のまま」。
+ */
+export function salesPlanValue(product: Pick<Product, "salesPlan"> & Partial<Pick<Product, "publicationBlockers" | "pageBlockers" | "bookingBlockers">>): string | null {
   const plan = product.salesPlan;
-  if (!plan) return null;
-  return SALES_PLAN_NAME[plan.current.plan ?? ""] ?? "選びました";
+  if (plan) return SALES_PLAN_NAME[plan.current.plan ?? ""] ?? "選びました";
+  const reasons = [...(product.publicationBlockers ?? []), ...(product.pageBlockers ?? []), ...(product.bookingBlockers ?? [])];
+  return reasons.some((code) => PLAN_REASONS.includes(code)) ? null : "前の契約のまま";
 }
 
 const RECURRENCE_WORD: Record<string, string> = { DAILY: "毎日", WEEKENDS: "土日", SELECTED_WEEKDAYS: "曜日指定" };

@@ -70,7 +70,7 @@ describe("写真を送る前に整える：preparePhoto (#891)", () => {
     const file = fileOf(pngHead(4000, 3000), "big photo.png", PHOTO_MAX_BYTES);
     const env = environment(1_500_000);
     const result = await preparePhoto(file, env);
-    expect(env.toJpeg).toHaveBeenCalledWith(file, 2400, 1800, 0.9);
+    expect(env.toJpeg).toHaveBeenCalledWith(file, 2400, 0.9);
     expect(result.ok && result.resized).toBe(true);
     if (result.ok) {
       expect(result.file.name).toBe("big photo.jpg");
@@ -82,7 +82,7 @@ describe("写真を送る前に整える：preparePhoto (#891)", () => {
   it("shrinks one over 16 million pixels even when its file is small", async () => {
     const env = environment(900_000);
     const result = await preparePhoto(fileOf(pngHead(5000, 4000), "wide.png", 100), env);
-    expect(env.toJpeg).toHaveBeenCalledWith(expect.anything(), 2400, 1920, 0.9);
+    expect(env.toJpeg).toHaveBeenCalledWith(expect.anything(), 2400, 0.9);
     expect(result.ok).toBe(true);
   });
 
@@ -91,18 +91,42 @@ describe("写真を送る前に整える：preparePhoto (#891)", () => {
     const sizes = [PHOTO_MAX_BYTES + 1, 1_000_000];
     const stepped: PhotoEnvironment & { toJpeg: ReturnType<typeof vi.fn> } = { toJpeg: vi.fn(async () => new Blob([new Uint8Array(sizes.shift() ?? 1)])) };
     expect((await preparePhoto(file, stepped)).ok).toBe(true);
-    expect(stepped.toJpeg.mock.calls.map((call) => call[3])).toEqual([0.9, 0.8]);
+    expect(stepped.toJpeg.mock.calls.map((call) => call[2])).toEqual([0.9, 0.8]);
     const never: PhotoEnvironment = { toJpeg: async () => new Blob([new Uint8Array(PHOTO_MAX_BYTES + 1)]) };
     expect(await preparePhoto(file, never)).toEqual({ ok: false, message: PHOTO_COPY.tooHeavy });
   });
 
-  it("says why, and what to choose instead, for HEIC, for another format, for an unreadable one and for a failing decode", async () => {
+  it("says why, and what to choose instead, for HEIC, for another format and for a failing decode", async () => {
     const env = environment(1);
     expect(await preparePhoto(new File([heicHead()], "IMG_2.heic", { type: "image/heic" }), env)).toEqual({ ok: false, message: PHOTO_COPY.unsupportedHeic });
     expect(PHOTO_COPY.unsupportedHeic).toContain("JPEG か PNG");
     expect(await preparePhoto(new File([new TextEncoder().encode("GIF89a........")], "a.gif", { type: "image/gif" }), env)).toEqual({ ok: false, message: PHOTO_COPY.unsupported });
-    expect(await preparePhoto(new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "cut.jpg", { type: "image/jpeg" }), env)).toEqual({ ok: false, message: PHOTO_COPY.unreadable });
+    // 縦横が読めない（切れている）JPEG は、範囲内なら断らずにサーバーへ送る。サーバーが理由を返す（INVALID_IMAGE → 「読み込めませんでした」）。
+    const cut = new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0])], "cut.jpg", { type: "image/jpeg" });
+    expect(await preparePhoto(cut, env)).toEqual({ ok: true, file: cut, resized: false });
     const broken: PhotoEnvironment = { toJpeg: async () => { throw new Error("decode"); } };
     expect(await preparePhoto(fileOf(pngHead(5000, 4000), "x.png", 10), broken)).toEqual({ ok: false, message: PHOTO_COPY.unreadable });
+  });
+
+  it("does not refuse a JPEG only because its size cannot be read from the head: inside the limits it goes to the server as it is, over 10MB it is shrunk by what the browser reads (#891)", async () => {
+    // 先頭の1MB に縦横の印（SOF）が無い JPEG：印の前に長い付属の情報がある。
+    const longHead = new Uint8Array(1024 * 1024 + 16);
+    longHead.set([0xff, 0xd8, 0xff, 0xe1, 0xff, 0xff]);
+    const env = environment(1_000_000);
+    const small = new File([longHead], "long-exif.jpg", { type: "image/jpeg" });
+    expect(await preparePhoto(small, env)).toEqual({ ok: true, file: small, resized: false });
+    expect(env.toJpeg).not.toHaveBeenCalled();
+    const big = new File([longHead, new Uint8Array(PHOTO_MAX_BYTES)], "long-exif-big.jpg", { type: "image/jpeg" });
+    const shrunk = await preparePhoto(big, env);
+    expect(shrunk.ok && shrunk.resized).toBe(true);
+    expect(env.toJpeg).toHaveBeenCalledWith(big, 2400, 0.9);
+  });
+
+  it("asks the browser to fit the long edge, leaving the size to the oriented picture it reads: the environment gets only the edge, never a width and a height (#891)", async () => {
+    const env = environment(500_000);
+    await preparePhoto(fileOf(jpegHead(5000, 4000), "phone.jpg", 10), env);
+    const call = env.toJpeg.mock.calls[0]!;
+    expect(call).toHaveLength(3);
+    expect(call.slice(1)).toEqual([2400, 0.9]);
   });
 });

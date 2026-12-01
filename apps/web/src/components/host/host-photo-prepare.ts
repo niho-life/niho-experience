@@ -3,6 +3,8 @@
  * それを超えると理由を言わずに失敗していた（`guide-cover-image.ts`）。大きい写真は、ここで長辺 2,400px（サーバーが保存する大きさ）に縮めてから送る。
  *
  * - 向きは、ブラウザーが読み込むときに写真の向きどおりに直し（`imageOrientation: "from-image"`）、できあがりの JPEG には向きの印を残さない。
+ *   縮める大きさは、向きを直したあとの実際の縦横（読み込んだ画像の大きさ）から決める。ファイルの先頭から読む縦横は回す前のもので、
+ *   向きが 5〜8（スマホで縦に撮った写真）だと縦と横が逆になるため、縮める比にも、描く枠にも使わない（使うのは、縮めるかどうかの判定だけ。画素数と長辺は、回しても変わらない）。
  *   色は、キャンバスの sRGB へ変換される（サーバーも sRGB の JPEG にそろえる）。向きも色も変わらない。
  * - 範囲に収まっている写真は、そのまま送る（触らない）。
  * - 使えない形式（HEIC など）と、読めない写真は、理由と次にすることを言う。
@@ -96,17 +98,20 @@ export type PhotoPrepared =
 
 /** ブラウザーの画像の道具。テストでは差し替える。 */
 export interface PhotoEnvironment {
-  /** 向きどおりに、`width`×`height` の JPEG にして返す。 */
-  readonly toJpeg: (file: File, width: number, height: number, quality: number) => Promise<Blob>;
+  /** 写真の向きどおりに直し、長辺が `maxEdge` に収まる（広げない）JPEG にして返す。大きさは、向きを直したあとの実際の縦横から決める。 */
+  readonly toJpeg: (file: File, maxEdge: number, quality: number) => Promise<Blob>;
 }
 
 const browserEnvironment: PhotoEnvironment = {
-  async toJpeg(file, width, height, quality) {
-    // 向きは写真の印どおりに直した状態で読み込む（できあがりには向きの印を残さない）。大きい写真は、読み込みの段階で縮める。
+  async toJpeg(file, maxEdge, quality) {
+    // 向きは写真の印どおりに直した状態で、縮めずに読み込む。縮める比は、その実際の縦横（`bitmap.width`・`bitmap.height`）から求める。
     let bitmap: ImageBitmap;
-    try { bitmap = await createImageBitmap(file, { imageOrientation: "from-image", resizeWidth: width, resizeHeight: height, resizeQuality: "high" }); }
-    catch { bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    try { bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); }
+    catch { bitmap = await createImageBitmap(file); }
     try {
+      const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
       const canvas = document.createElement("canvas");
       canvas.width = width; canvas.height = height;
       const context = canvas.getContext("2d");
@@ -131,13 +136,14 @@ export async function preparePhoto(file: File, environment: PhotoEnvironment = b
   const kind = photoKind(head);
   if (kind === "heic") return { ok: false, message: PHOTO_COPY.unsupportedHeic };
   if (kind === "other") return { ok: false, message: PHOTO_COPY.unsupported };
+  // 先頭に縦横の印が無い（長い付属の情報のあとにある）写真は、確かめられないだけで断らない：範囲内の大きさなら、そのままサーバーへ送る（サーバーが決める）。
   const size = imageSizeFrom(head);
-  if (!size || size.width < 1 || size.height < 1) return { ok: false, message: PHOTO_COPY.unreadable };
-  const plan = photoPlan({ size: file.size, width: size.width, height: size.height });
+  const known = size !== null && size.width >= 1 && size.height >= 1;
+  const plan: PhotoPlan = known ? photoPlan({ size: file.size, width: size.width, height: size.height }) : file.size > PHOTO_MAX_BYTES ? { action: "resize", width: 0, height: 0 } : { action: "keep" };
   if (plan.action === "keep") return { ok: true, file, resized: false };
   try {
     for (const quality of [0.9, 0.8, 0.7]) {
-      const blob = await environment.toJpeg(file, plan.width, plan.height, quality);
+      const blob = await environment.toJpeg(file, PHOTO_TARGET_EDGE, quality);
       if (blob.size <= PHOTO_MAX_BYTES) return { ok: true, file: new File([blob], jpegName(file.name), { type: "image/jpeg", lastModified: Date.now() }), resized: true };
     }
     return { ok: false, message: PHOTO_COPY.tooHeavy };

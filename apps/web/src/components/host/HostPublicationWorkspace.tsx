@@ -150,6 +150,8 @@ export function HostPublicationWorkspace({
   const [selectedPhoto, setSelectedPhoto] = useState<File | null>(null);
   /** 選んだ写真を、送れる大きさに整えている間（#891）。 */
   const [photoPreparing, setPhotoPreparing] = useState<"resizing" | "resized" | null>(null);
+  /** 写真を選んだ回数。縮めている間に選び直したとき、あとから古い方の結果が選択に戻らないようにする。 */
+  const photoChoice = useRef(0);
   // The photo came from Android's share sheet (#177 P3): the file input cannot show it, so its name is shown beside it.
   const [sharedPhotoName, setSharedPhotoName] = useState<string | null>(null);
   const rightsConfirmed = photoRightsConfirmed(photoRights, selectedPhoto, product?.id ?? null, "GALLERY");
@@ -1113,10 +1115,12 @@ export function HostPublicationWorkspace({
    * 向き・色は変えない（`host-photo-prepare.ts`）。
    */
   async function choosePhoto(file: File | null, sharedName: string | null) {
+    const mine = photoChoice.current += 1;
     setSharedPhotoName(null); setPhotoRights(null); setPhotoPreparing(null);
     if (!file) { setSelectedPhoto(null); return; }
     setSelectedPhoto(null); setError(""); setPhotoPreparing("resizing");
     const prepared = await preparePhoto(file);
+    if (photoChoice.current !== mine) return;
     if (!prepared.ok) { setPhotoPreparing(null); setError(prepared.message); return; }
     setSelectedPhoto(prepared.file); setSharedPhotoName(sharedName); setPhotoPreparing(prepared.resized ? "resized" : null);
   }
@@ -1831,7 +1835,10 @@ export function HostPublicationWorkspace({
       {codes.map((code) => {
         const item = blockerItem(code);
         const target = blockerDestination(code);
-        const text = code === "SELLER_REQUIRED" || code === "SALES_PLAN_REQUIRED" ? "売り方を選ぶ"
+        // 販売プランの項目がある環境では、売り方を選ぶ。無い環境（前の契約だけ）では、SELLER_REQUIRED は今までどおり受取口座の登録（#891）。
+        const planChoice = (code === "SELLER_REQUIRED" || code === "SALES_PLAN_REQUIRED") && cards.some((entry) => entry.entry === "sales");
+        const text = planChoice ? "売り方を選ぶ"
+          : code === "SELLER_REQUIRED" ? "予約を受けるには、受取口座の登録が必要です。"
           : item && (code === "MANUSCRIPT_REQUIRED" || code === "PHOTOS_REQUIRED" || code === "PRICE_REQUIRED" || code === "CANCELLATION_TERMS_REQUIRED")
           ? EDITOR_ITEMS[item].label
           : BLOCKER_COPY[code] ?? (code.startsWith("READINESS_") ? BLOCKER_COPY.READINESS_MISSING : "公開条件を確認してください。");
@@ -1839,7 +1846,7 @@ export function HostPublicationWorkspace({
         if (item && cards.some((entry) => entry.entry === item)) return <li key={code}><button type="button" className={cls} onClick={() => { setBlockerDialog(false); openItem(item); }}>{text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></button></li>;
         if (target?.kind === "calendar") return <li key={code}><Link href={calendarHref} className={cls}>開催枠を設定<HostIcon name="chevronRight" className="size-4 shrink-0" /></Link></li>;
         if (target?.kind === "href") return <li key={code}><Link href={page(target.href)} className={cls}>{text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></Link></li>;
-        if (paymentConsentHref && (target?.kind === "payment-consent" || ["CONNECT_NOT_READY", "SELLER_MISMATCH"].includes(code) || code.startsWith("READINESS_"))) {
+        if (paymentConsentHref && (target?.kind === "payment-consent" || ["CONNECT_NOT_READY", "SELLER_MISMATCH"].includes(code) || (code === "SELLER_REQUIRED" && !planChoice) || code.startsWith("READINESS_"))) {
           return <li key={code}><a href={paymentConsentHref} referrerPolicy="no-referrer" className={cls}>{target?.kind === "payment-consent" ? paymentConsentLabel : text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></a></li>;
         }
         return <li key={code} className="py-1">{text}</li>;

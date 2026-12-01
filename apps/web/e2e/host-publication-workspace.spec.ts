@@ -1285,3 +1285,55 @@ test("not having chosen how to sell is one reason, 「売り方を選ぶ」, and
   await expect(page.getByRole("dialog", { name: "販売プラン", exact: true })).toBeVisible();
 });
 
+/** JPEG に、向きの印（EXIF Orientation）を足す。 */
+function withExifOrientation(jpeg: Buffer, orientation: number): Buffer {
+  const tiff = Buffer.alloc(26);
+  tiff.write("II", 0, "ascii"); tiff.writeUInt16LE(42, 2); tiff.writeUInt32LE(8, 4);
+  tiff.writeUInt16LE(1, 8); tiff.writeUInt16LE(0x0112, 10); tiff.writeUInt16LE(3, 12); tiff.writeUInt32LE(1, 14); tiff.writeUInt16LE(orientation, 18); tiff.writeUInt32LE(0, 22);
+  const body = Buffer.concat([Buffer.from("Exif\0\0", "binary"), tiff]);
+  const segment = Buffer.alloc(4); segment[0] = 0xff; segment[1] = 0xe1; segment.writeUInt16BE(body.length + 2, 2);
+  return Buffer.concat([jpeg.subarray(0, 2), segment, body, jpeg.subarray(2)]);
+}
+
+test("a phone photo with a rotated EXIF orientation is shrunk by its real, rotated size: a portrait stays a portrait (#891)", async ({ page }) => {
+  const product = baseProduct();
+  await mountHost(page, product);
+  const sent: Buffer[] = [];
+  await page.route(`${ORIGIN}/synthetic/products/synthetic-product/media`, (route) => {
+    sent.push(route.request().postDataBuffer()!);
+    return route.fulfill({ status: 201, json: { product: { ...product, media: [], version: "2" } } });
+  });
+  // 画素は 4000 幅×5000 高（縦長、20MP）。向きの印 6（右に 90° 回す）を付けると、見える形は 5000 幅×4000 高の横長になる。
+  // 縮める比は、回したあとの見える大きさ（5000×4000）から決めなければならない。回す前の大きさ（4000×5000）から決めると、縦横が逆の枠に押しつぶされる。
+  const base64 = await page.evaluate(async () => {
+    const canvas = document.createElement("canvas"); canvas.width = 4000; canvas.height = 5000;
+    const context = canvas.getContext("2d")!; context.fillStyle = "#9a9a9a"; context.fillRect(0, 0, 4000, 5000);
+    const blob = await new Promise<Blob>((resolve) => canvas.toBlob((value) => resolve(value!), "image/jpeg", 0.5));
+    const bytes = new Uint8Array(await blob.arrayBuffer()); let text = ""; for (const byte of bytes) text += String.fromCharCode(byte); return btoa(text);
+  });
+  const rotated = withExifOrientation(Buffer.from(base64, "base64"), 6);
+  expect(jpegSize(rotated)).toEqual({ width: 4000, height: 5000 });
+  const editor = await openEditor(page, "写真");
+  await editor.getByRole("button", { name: "写真を追加", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "写真を追加" });
+  await dialog.locator('input[type="file"]').setInputFiles({ name: "phone.jpg", mimeType: "image/jpeg", buffer: rotated });
+  await expect(dialog.getByText("大きい写真を、追加できる大きさに小さくしました。向きと色はそのままです。")).toBeVisible();
+  await dialog.getByRole("textbox", { name: "写真の説明（英語）", exact: true }).fill("A table");
+  await dialog.getByRole("textbox", { name: "写真の説明（日本語）", exact: true }).fill("食卓");
+  await dialog.getByRole("checkbox", { name: /権利/ }).check();
+  await dialog.getByRole("button", { name: "写真を追加・差し替え" }).click();
+  await expect.poll(() => sent.length).toBe(1);
+  // 向き 6 で回した見え方は 5000×4000（横長）。長辺 2,400 に縮めると 2400×1920。縦横が逆（1920×2400）や、押しつぶされた形ではない。
+  expect(jpegSize(sent[0]!)).toEqual({ width: 2400, height: 1920 });
+});
+
+test("without a 販売プラン item (a previous contract only), SELLER_REQUIRED keeps saying the payout account is needed (#891)", async ({ page }) => {
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: false, salesPlan: null, publicationBlockers: ["SELLER_REQUIRED"], pageBlockers: [], bookingBlockers: ["SELLER_REQUIRED"] }));
+  await openTab(page, "予約と掲載");
+  await expect(page.locator('[data-editor-card="sales"]')).toHaveCount(0);
+  await page.getByRole("button", { name: "予約の受付まで、あと1つ" }).click();
+  const reasons = page.getByRole("dialog", { name: /あと1つ必要です/ });
+  await expect(reasons).toContainText("予約を受けるには、受取口座の登録が必要です。");
+  await expect(reasons).not.toContainText("売り方を選ぶ");
+});
+
