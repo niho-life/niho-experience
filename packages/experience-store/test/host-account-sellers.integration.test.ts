@@ -405,12 +405,20 @@ describe("the OWNER's payout-account consent", { skip }, () => {
         observedAtUtc: observed.toISOString(), validUntilUtc: new Date(observed.getTime() + 5 * 60_000).toISOString(),
       });
 
-      assert.deepEqual(await consents.revoke(owner, { nowUtc: at(2) }), { outcome: "REVOKED", stoppedPublications: 1 });
+      // The OWNER is told before: the listings the withdrawal will stop, by name (the one stopped already is not among them) (#868).
+      const preview = await consents.previewWithdrawal(owner);
+      assert.deepEqual(preview.map((listing) => listing.productId), ["synthetic-supper-a"]);
+      assert.equal(typeof preview[0]!.title, "string");
+      assert.notEqual(preview[0]!.title, "");
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM experience_product_publication_states WHERE self_stopped_at IS NULL AND provider_id='provider-supper'")).rows[0]!.n, 1);
+      assert.deepEqual(await consents.revoke(owner, { nowUtc: at(2) }), { outcome: "REVOKED", stoppedPublications: preview.length });
       const states = await pool.query("SELECT product_id,self_stopped_at IS NOT NULL AS stopped FROM experience_product_publication_states WHERE provider_id='provider-supper' ORDER BY product_id");
       assert.deepEqual(states.rows, [{ product_id: "synthetic-supper-a", stopped: true }, { product_id: "synthetic-supper-b", stopped: true }]);
       const snapshot = (await pool.query("SELECT payment_reuse_consent_accepted,payment_reuse_consent_version FROM provider_publication_readiness WHERE provider_id='provider-supper'")).rows[0]!;
       assert.deepEqual(snapshot, { payment_reuse_consent_accepted: false, payment_reuse_consent_version: null });
       assert.equal(await consents.current(owner), null);
+      // Nothing to withdraw, nothing to stop.
+      assert.deepEqual(await consents.previewWithdrawal(owner), []);
       assert.deepEqual(await consents.revoke(owner, { nowUtc: at(3) }), { outcome: "NONE", stoppedPublications: 0 });
 
       // OWNER change: the consent of an OWNER who left no longer counts; the new OWNER consents again.

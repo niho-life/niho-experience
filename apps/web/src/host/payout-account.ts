@@ -40,6 +40,11 @@ export type ExperiencePayoutLoad =
     readonly payout?: ConnectPayoutState;
     /** The registered account is the host's OWN full-dashboard Stripe account (3c-1): 「Stripe で見る」 opens its dashboard. */
     readonly standard?: boolean;
+    /**
+     * With a current consent: the listings its withdrawal would stop, by name (#868), so the confirmation can say what will happen.
+     * `unknown`: they could not be read; the confirmation then says that the listings sold in this account stop, without naming them.
+     */
+    readonly withdrawal?: { readonly listings: readonly { readonly id: string; readonly title: string }[] } | "unknown";
   };
 
 /**
@@ -108,6 +113,38 @@ export const PAYOUT_ACCOUNT_TEXT = {
   directDisclosureFirst: "同意の前に、特定商取引法に基づく表記（販売者表示）を保存してください。",
   withdrawWarning: "取り消すと、この口座で売上を受け取る公開中の体験は止まり、新しい公開と販売はできなくなります。サポート 15%（NIHO が代金を受け取る）の体験は止まりません。すでに入った予約はそのままです。",
 } as const;
+
+/** At most this many names are written out in the confirmation of a withdrawal; the rest are counted. */
+export const PAYOUT_WITHDRAWAL_NAMES_SHOWN = 8;
+
+/**
+ * The confirmation of 「同意を取り消す」 (#868): what the withdrawal stops, by count and name, before the button does anything. The button says
+ * how many it stops. `unknown` (the listings could not be read) still says that the listings sold in this account stop.
+ */
+export function payoutWithdrawalConfirmation(withdrawal: NonNullable<Extract<ExperiencePayoutLoad, { status: "owner" }>["withdrawal"]>): {
+  readonly title: string;
+  readonly summary: string;
+  readonly names: readonly string[];
+  readonly more: number;
+  readonly confirmLabel: string;
+} {
+  const title = "同意を取り消しますか？";
+  if (withdrawal === "unknown") {
+    return { title, summary: "この口座で売っている公開中の体験が止まります（体験の数と名前は読み込めませんでした）。", names: [], more: 0, confirmLabel: "同意を取り消して体験を止める" };
+  }
+  const count = withdrawal.listings.length;
+  if (count === 0) {
+    return { title, summary: "いま止まる体験はありません。同意を取り消すと、新しい公開と販売はできなくなります。", names: [], more: 0, confirmLabel: "同意を取り消す" };
+  }
+  const names = withdrawal.listings.slice(0, PAYOUT_WITHDRAWAL_NAMES_SHOWN).map((listing) => listing.title.trim() || "題名のない体験");
+  return {
+    title,
+    summary: `この口座で売っている公開中の体験 ${count} 件が止まります。`,
+    names,
+    more: count - names.length,
+    confirmLabel: `同意を取り消して ${count} 件を止める`,
+  };
+}
 
 /**
  * The consent the OWNER gives, at the configured version (EXPERIENCE_PAYOUT_ACCOUNT_CONSENT_VERSION). Draft wording in

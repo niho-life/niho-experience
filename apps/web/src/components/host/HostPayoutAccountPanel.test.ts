@@ -141,7 +141,10 @@ describe("受取口座 with the host's own Stripe account", () => {
       status: "owner", providerName: "合成の主催者", accountLast4: "0001", stripe: "ready", problems: [], consent: { state: "current", consentedAtUtc: "2026-11-28T00:00:00.000Z" }, consentVersion: "consent-v1",
     };
     const plain = renderLoad(owner);
-    expect(plain).toContain("サポート 15%（NIHO が代金を受け取る）の体験は止まりません");
+    // The long explanation is in the confirmation that the small link opens, not on the page (#868).
+    expect(plain).toContain("同意を取り消す");
+    expect(plain).not.toContain("サポート 15%（NIHO が代金を受け取る）の体験は止まりません");
+    expect(plain).not.toContain("30 分以内のログインが必要です");
     expect(plain).not.toContain("/host/api/stripe-login");
     expect(plain).not.toContain("サポート 15% の受取口座");
     const standard = renderLoad({ ...owner, standard: true, payout: "NOT_STARTED" });

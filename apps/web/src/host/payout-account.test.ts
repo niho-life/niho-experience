@@ -7,6 +7,7 @@ vi.mock("@/lib/experience/store-server", () => ({ experiencePublicationRepositor
 import type { HostPayoutAccountRead } from "@/lib/experience/host-payout-account";
 import {
   experiencePayoutLines,
+  payoutWithdrawalConfirmation,
   experiencePayoutStatus,
   hostPayoutLoadOf,
   PAYOUT_ACCOUNT_PROBLEM_TEXT,
@@ -87,5 +88,33 @@ describe("受取口座 from Stripe and the OWNER's consent", () => {
     expect(payoutConsentOutcomeOrNull("consented")).toBe("consented");
     expect(payoutConsentOutcomeOrNull("toString")).toBeNull();
     expect(payoutConsentOutcomeOrNull(["consented"])).toBeNull();
+  });
+});
+
+describe("the confirmation of 「同意を取り消す」 (#868)", () => {
+  const listing = (n: number) => ({ id: `p${n}`, title: `体験 ${n}` });
+  it("names the listings that stop and says how many on the button", () => {
+    const text = payoutWithdrawalConfirmation({ listings: [listing(1), listing(2)] });
+    expect(text.summary).toBe("この口座で売っている公開中の体験 2 件が止まります。");
+    expect(text.names).toEqual(["体験 1", "体験 2"]);
+    expect(text.more).toBe(0);
+    expect(text.confirmLabel).toBe("同意を取り消して 2 件を止める");
+  });
+
+  it("writes out at most eight names and counts the rest", () => {
+    const text = payoutWithdrawalConfirmation({ listings: Array.from({ length: 11 }, (_, index) => listing(index + 1)) });
+    expect(text.names).toHaveLength(8);
+    expect(text.more).toBe(3);
+    expect(text.confirmLabel).toBe("同意を取り消して 11 件を止める");
+  });
+
+  it("says so when nothing stops, and when the listings could not be read", () => {
+    const none = payoutWithdrawalConfirmation({ listings: [] });
+    expect(none.summary).toContain("いま止まる体験はありません");
+    expect(none.confirmLabel).toBe("同意を取り消す");
+    const unknown = payoutWithdrawalConfirmation("unknown");
+    expect(unknown.summary).toContain("読み込めませんでした");
+    expect(unknown.names).toEqual([]);
+    expect(unknown.confirmLabel).toBe("同意を取り消して体験を止める");
   });
 });
