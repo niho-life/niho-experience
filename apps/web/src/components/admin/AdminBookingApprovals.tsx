@@ -89,7 +89,7 @@ export function AdminBookingApprovals({ initial }: { initial: ManagedBookingAppr
           <div className="min-w-0 flex-1 basis-56">
             <p className={LIST_ROW_TITLE}>{request.experienceTitle}</p>
             <p className={LIST_ROW_DETAIL}>{request.localDate} {request.localStartTime} · 大人{request.adultCount}人{request.childCount ? `・子ども${request.childCount}人` : ""} · {yen(request.totalAmount)}</p>
-            <p className={LIST_ROW_DETAIL}>{request.guestName ?? "（連絡先消去済み）"} · <span className="break-all">{request.guestEmail ?? "メールなし"}</span>{request.guestPhone ? ` · ${request.guestPhone}` : ""}</p>
+            <p className={LIST_ROW_DETAIL}>{request.guestName ?? "（連絡先消去済み）"} · <span className="break-all">{request.guestEmail ?? "メールなし"}</span></p>
             <p className={LIST_ROW_DETAIL}>申込 {jst(request.createdAtUtc)} · 支払期限上限 {jst(request.holdExpiresAtUtc)} · 予約番号 {request.publicBookingId}</p>
             {!request.holdActive ? <p className="text-meta  text-danger">在庫確保の期限が切れています。承認できません。</p> : null}
             {url ? <div className="mt-2"><label className="text-label  text-ink">問い合わせ対応用のStripe支払URL（予約者へは自動メール）<input readOnly value={url} onFocus={(event) => event.currentTarget.select()} className={`${INPUT} mt-1 font-mono`} /></label><button type="button" className={`${BUTTON} mt-2`} onClick={() => void copy(url)}>予備URLをコピー</button></div> : null}

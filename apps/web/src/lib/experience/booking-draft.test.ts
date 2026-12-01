@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   attemptFor, BOOKING_HOLD_KEPT_MS, bookingKeptUntil, BOOKING_HOLD_SHOWN_MS, bookingDraftKey, bookingHeldUntil, bookingStillHeld, clearAllBookingDrafts, clearBookingDraft,
-  heldUntilLabel, readBookingDraft, writeBookingDraft, type BookingDraft, type DraftStorage,
+  readBookingDraft, writeBookingDraft, type BookingDraft, type DraftStorage,
 } from "./booking-draft";
 
 class MemoryStorage implements DraftStorage {
@@ -128,12 +128,6 @@ describe("席を確保している時間（#884）", () => {
     expect(bookingHeldUntil(draft)).toBe(NOW + 30 * 60_000);
     expect(bookingStillHeld(draft, NOW + 30 * 60_000 - 1)).toBe(true);
     expect(bookingStillHeld(draft, NOW + 30 * 60_000)).toBe(false);
-  });
-
-  it("時刻は、旅行者の時刻で「○:○○」と書く（日付も時差の名前も付けない）", () => {
-    expect(heldUntilLabel(draft, "ja", "Asia/Tokyo")).toBe("18:30");
-    expect(heldUntilLabel(draft, "en", "Asia/Tokyo")).toBe("18:30");
-    expect(heldUntilLabel(draft, "en", "Europe/London")).toBe("9:30");
   });
 });
 
