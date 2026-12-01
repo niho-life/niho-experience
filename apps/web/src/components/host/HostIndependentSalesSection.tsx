@@ -64,19 +64,19 @@ export function HostIndependentSalesSection({ product, busy, dirty, accepted, on
   if (action === "resume") {
     return <section className={`${HOST_SURFACE} space-y-3 p-4 md:p-5`} aria-labelledby="independent-sales-resume-title">
       <h2 id="independent-sales-resume-title" className="text-section ">独立 10% への切り替えが途中です</h2>
-      <p className="text-body text-muted">旧決済の照合が終わっていません。新しい予約は、終わるまで受け付けられません。</p>
-      <button type="button" disabled={busy} className={consoleButtonClass("primary")} onClick={onChoose}>旧決済の照合を再開</button>
+      <p className="text-body text-muted">これまでの決済の確認が、まだ終わっていません。新しい予約は、終わるまで受け付けられません。</p>
+      <button type="button" disabled={busy} className={consoleButtonClass("primary")} onClick={onChoose}>決済の確認を再開</button>
     </section>;
   }
   return <>
     {isIndependentSalesPlan(product) ? <section className={`${HOST_SURFACE} space-y-2 p-4 md:p-5`} aria-labelledby="independent-sales-current-title">
       <h2 id="independent-sales-current-title" className="text-section ">独立 10%（自分の Stripe で販売）</h2>
-      <p className="text-body text-muted">販売者はあなた（{offer.sellerName}）です。旅行者の代金は、あなたの Stripe アカウントで直接受け取ります（版 {product.salesPlan!.current.revision}）。</p>
+      <p className="text-body text-muted">販売者はあなた（{offer.sellerName}）です。旅行者の代金は、あなたの Stripe アカウントで直接受け取ります。</p>
     </section> : null}
     {action !== null ? <section className={`${HOST_SURFACE} space-y-3 p-4 md:p-5`} aria-labelledby="independent-sales-title">
       <h2 id="independent-sales-title" className="text-section ">独立 10%（自分の Stripe で販売）</h2>
       {action === "switch" ? <p className="text-body text-muted">{offer.twoPlanMode
-        ? "現在のプランの新規受付を止め、開いている旧決済を照合してから切り替えます。過去の予約と決済記録は元の条件のまま残ります。"
+        ? "現在のプランの新規受付を止め、これまでの決済を確認してから切り替えます。過去の予約と決済記録は元の条件のまま残ります。"
         : "いまは「サポート 15%（NIHO が代金を受け取る）」です。受付中でも切り替えられます。切り替え前に受けた予約は、今までどおり受取口座へ送金されます。"}</p> : null}
       <ul className="list-disc space-y-1 pl-5 text-body">
         <li>販売者はあなた（{offer.sellerName}）です。</li>

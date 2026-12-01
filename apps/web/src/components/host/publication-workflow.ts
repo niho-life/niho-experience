@@ -51,7 +51,7 @@ export function publicationBlockerDestination(blocker: string, hints?: {
     case "SLUG_IN_USE": return { kind: "item", item: "address" };
     case "SUPPORT_CONSENT_REQUIRED": return { kind: "href", href: "/host/settings#settings-support" };
     case "SELLER_DISCLOSURE_REQUIRED": return { kind: "href", href: "/host/seller" };
-    case "NOTIFICATION_ADDRESS_REQUIRED": return { kind: "href", href: "/host/settings#settings-notification" };
+    case "NOTIFICATION_ADDRESS_REQUIRED": return { kind: "href", href: "/host/account#account-notification" };
     case "PAYMENT_REUSE_CONSENT_REQUIRED": return { kind: "payment-consent" };
     default: return null;
   }

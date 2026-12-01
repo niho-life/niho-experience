@@ -25,7 +25,7 @@ const blankGuide = (): Guide => ({ collectionOverview: "", address: "", accessIn
 function guideMessage(status: number): string {
   if (status === 401) return "ログインの有効期限が切れました。再読み込みしてください。";
   if (status === 403) return "集合案内の編集はオーナーだけが行えます。";
-  if (status === 404) return "Experienceの公開APIが利用できません。";
+  if (status === 404) return "この体験の集合案内が見つかりません。読み込み直してください。";
   if (status === 409) return "別の編集が先に保存されました。最新の内容を読み直してください。";
   return "読み込みまたは保存に失敗しました。時間をおいてもう一度お試しください。";
 }

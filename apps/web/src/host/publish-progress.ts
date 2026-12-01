@@ -1,5 +1,5 @@
 import { blockerNames, publicationStatusLabel, splitBlockers, type PublicationStatus } from "@/components/host/publication-stages";
-import { HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostPayoutSettingsPath, withProvider, withQuery } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostPayoutSettingsPath, withProvider, withQuery } from "@/lib/host/routes";
 
 /*
  * ホームの「公開までの道のり」(#706, epic #700): two stages, ① 体験のページを公開する (no payout account needed) and
@@ -7,7 +7,7 @@ import { HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, HOST_SETTI
  * `bookingBlockers` and `bookingOpen` (the list API the 体験 screen reads). A row is done when none of its reasons is
  * left; each row links to the screen that does it. Nothing here asks the server anything new.
  *
- * 「連絡用メールの確認」 (#708) is a row only while the server still lists NOTIFICATION_ADDRESS_REQUIRED for the page: a host whose
+ * 「通知メールの宛先の確認」 (#708; アカウントの「通知メールの宛先」で行う。設定 › 通知は見るだけ。#867) is a row only while the server still lists NOTIFICATION_ADDRESS_REQUIRED for the page: a host whose
  * address works sees no row (the list says nothing about it before the first experience exists, so there is none then either).
  */
 
@@ -83,8 +83,8 @@ export function publishChecklist(products: readonly ProgressProduct[], hostName:
   const stage1Rows: ChecklistRow[] = [
     { key: "host", title: "ホストの情報", detail: hostName ? `${hostName} として登録しました` : "登録しました", done: true, href: link(HOST_SETTINGS_PATH), action: "見る", next: false },
     ...(addressLeft ? [{
-      key: "notification", title: "連絡用メールアドレスの確認", detail: "確認のメールのリンクを開くと、ページを公開できます",
-      done: false, href: `${link(HOST_SETTINGS_PATH)}#settings-notification`, action: "確認する", next: false,
+      key: "notification", title: "通知メールの宛先の確認", detail: "確認のメールのリンクを開くと、ページを公開できます",
+      done: false, href: `${link(HOST_ACCOUNT_PATH)}#account-notification`, action: "確認する", next: false,
     }] : []),
     {
       key: "page", title: "体験のページを作る",
@@ -118,7 +118,7 @@ export function publishChecklist(products: readonly ProgressProduct[], hostName:
       href: hostPayoutSettingsPath(linkProviderId), action: payoutLeft ? "つなぐ" : "見る", next: false,
     },
     {
-      key: "seller", title: "販売者情報", done: product !== null && !sellerLeft,
+      key: "seller", title: "販売者表示", done: product !== null && !sellerLeft,
       detail: !sellerLeft ? "登録しました" : "予約の画面とページの末尾に出る、販売者の情報です",
       href: link(HOST_SELLER_PATH), action: sellerLeft ? "入れる" : "見る", next: false,
     },

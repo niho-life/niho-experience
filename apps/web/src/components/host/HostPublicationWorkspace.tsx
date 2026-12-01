@@ -19,6 +19,8 @@ import { withProvider } from "@/lib/host/routes";
 import { hostApiPath } from "@/lib/host/api-path";
 import {
   asPublicationPrice,
+  normalizeNumberText,
+  numberFieldProblem,
   publicationTermsForm,
   publicationTermsPayload,
   withBlankOfferPricesFilled,
@@ -40,20 +42,20 @@ import "./host-experience-editor.css";
 import { PUBLICATION_ACTION_NOTICE, PUBLICATION_ACTION_PATH, publicationConfirmCopy, publicationStages, splitBlockers, type PublicationAction } from "./publication-stages";
 import { canonicalPublicationJson as canonicalJson, confirmPublicationEnglish, englishIsConfirmed, englishPublicationManuscript, liveEnglishStaleNote, publicationManuscriptFingerprint } from "./publication-confirmation";
 import { photoRightsConfirmed, type PhotoRightsConfirmation } from "./photo-rights";
-import { HostBookingLinkCopy } from "./HostBookingLinkCopy";
+import { HOST_MENU_ROW, HostBookingLinkCopy } from "./HostBookingLinkCopy";
 import { HostBookingGuideFields, useHostBookingGuide } from "./HostBookingGuides";
 import { HostGuestChangeSetting } from "./HostGuestChangeSetting";
 import { providerBookingLinkAvailable } from "@/lib/provider-booking-link";
 import { EMBED_JAPANESE_ONLY, EMBED_NOT_PUBLISHED, embedIntro } from "@/host/embed-copy";
 import { ProductClassificationFields, useProductClassification } from "./ProductClassificationPanel";
 import { HostInfoTip } from "./HostInfoTip";
-import { EDITOR_INPUT, EditorCheckList, EditorChoice, EditorDialog, EditorField, EditorRows, EditorSubheading, EditorSwitch, EditorUnitField } from "./HostEditorParts";
+import { EDITOR_INPUT, EditorCheckList, EditorChoice, EditorDialog, EditorField, EditorRows, EditorSubheading, EditorSwitch, EditorUnitField, FieldProblem } from "./HostEditorParts";
 import { BLANK_JAPANESE_MANUSCRIPT, fillUnlistedAlt, languageSyncFollower, languageSyncOutOfSync, manuscriptHasContent, publicationEnglishTitle, publicationListing, readLanguageSync, savedLanguageSync, withLanguageSync, withPublicationListing, type PublicationListing } from "./publication-language";
 import { publicationSlugFromTitle, publicationSlugRetry } from "./publication-slug";
 import { PUBLICATION_FAQ_LIMITS, publicationContentFaqProblem, publicationFaqProblem, publicationFaqRows, withPublicationFaq, type PublicationFaqRow } from "./publication-faq";
 import { HostExperienceList } from "./HostExperienceList";
 import { AmountInput, Field, MeetingCoordinatesEditor, ParticipantField } from "./HostPublicationFields";
-import { apiErrorMessage, BLOCKER_COPY, writeOutcomeNeedsReconciliation } from "./publication-workspace-copy";
+import { apiErrorMessage, BLOCKER_COPY, createMissingText, createNameLabel, writeOutcomeNeedsReconciliation } from "./publication-workspace-copy";
 import {
   base64UrlUtf8, blankContent, blankJapanese, clearLocal, contentFrom, emptyTerms, hrefForPublishedDraft, isRecord, japaneseManuscript, lines, mapArea, mapCoordinate,
   mediaForm, offerLabel, parseBaseline, saveLocal, savedEditorForm, STATUS_COPY, storedMedia, storedTerms, stringRows, timelineItems, withoutEmptyRowsIn,
@@ -257,7 +259,7 @@ export function HostPublicationWorkspace({
   const cardLocale: "en" | "ja" = editorLocale ?? (listing.en ? "en" : "ja");
   const cardInput = product && editorSaved && !adminDraft ? {
     product, saved: editorSaved, locale: cardLocale, listing, savedBlockers, blockerContext, scheduledTerms,
-    memberNames: memberSelection.data?.selected.map((member) => member.name ?? "公開プロフィールなし") ?? [],
+    memberNames: [...new Set(memberSelection.data?.selected.map((member) => member.name ?? "プロフィールを公開すると選べます") ?? [])],
     membersEditable: !!membersProviderId,
     guide: { state: (bookingGuide.loading ? "loading" : bookingGuide.error ? "error" : bookingGuide.hasGuide ? "filled" : "empty") as "loading" | "error" | "filled" | "empty",
       summary: bookingGuide.saved?.guide?.collectionOverview || bookingGuide.guideEntries.filter(([, present]) => present).map(([label]) => label).join("・") },
@@ -487,7 +489,7 @@ export function HostPublicationWorkspace({
           if (typeof body.publicationConsentVersion === "string") setConsentVersion(body.publicationConsentVersion);
           setManagedSalesAvailable(body.managedSalesAvailable === true);
         }
-      }).catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "販売者情報を読み込めませんでした。"); }); });
+      }).catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : "販売者表示を読み込めませんでした。"); }); });
       return () => { active = false; };
     }
     if (productId) return;
@@ -1279,18 +1281,21 @@ export function HostPublicationWorkspace({
     <button disabled={busy || !slug.trim() || !title.trim() || asPublicationPrice(unitAmount) === null || (createManagedSales && !managedDraftReady)} className={consoleButtonClass("primary")}>{busy ? "作成中…" : "下書きを作成"}</button>
   </form></HostPageBody>;
 
+  const createName = createNameLabel(createListing);
+  const createMissing = createMissingText(createTitle, createPrice);
   const createDialog = !adminDraft ? <EditorDialog open={createOpen} onClose={closeCreateDialog} title="体験を作成">
     <form onSubmit={(event) => void createHostProduct(event)} className="space-y-1">
       <EditorCheckList legend="掲載言語" info="英語ページは海外からの旅行者向け、日本語ページは日本語で探す人向けです。両方作ることも、片方だけにすることもできます。選んだ言語の原稿が必要です。掲載をやめた言語のページは、次の公開から表示されなくなります。"
         onChange={(key, checked) => { const next = { ...createListing, [key]: checked }; if (!next.en && !next.ja) { setListingNotice("掲載言語は1つ以上必要です"); return; } setListingNotice(""); setCreateListing(next); }}
         options={[{ key: "en", label: "英語", checked: createListing.en }, { key: "ja", label: "日本語", checked: createListing.ja }]} />
       {listingNotice ? <p role="status" className="text-body  text-warn">{listingNotice}</p> : null}
-      <EditorField label="体験名" value={createTitle} onChange={setCreateTitle} autoFocus />
-      <EditorField label="大人1人の料金（税込・円）" value={createPrice} onChange={setCreatePrice} inputMode="numeric" info="無料の体験は0円にします。有料は50円以上にしてください。" />
+      <EditorField label={createName.label} small={createName.hint} value={createTitle} onChange={setCreateTitle} autoFocus />
+      <EditorField label="大人1人の料金（税込・円）" value={createPrice} onChange={setCreatePrice} inputMode="numeric" problem={numberFieldProblem("price", createPrice)} info="無料の体験は0円にします。有料は50円以上にしてください。" />
       {error ? <p role="alert" className="rounded-xl bg-danger-pale p-3 text-danger"><HostErrorMessage text={error} /></p> : null}
-      <div className="flex justify-end gap-2 pt-4">
+      <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2 pt-4">
+        {createMissing && !busy ? <p id="host-create-missing" className="text-meta w-full text-right text-muted">{createMissing}</p> : null}
         <button type="button" className={consoleButtonClass("secondary")} onClick={closeCreateDialog}>やめる</button>
-        <button type="submit" disabled={busy || !createTitle.trim() || asPublicationPrice(createPrice) === null} className={consoleButtonClass("primary")}>{busy ? "作成中…" : "作成"}</button>
+        <button type="submit" disabled={busy || !createTitle.trim() || asPublicationPrice(createPrice) === null} aria-describedby={createMissing ? "host-create-missing" : undefined} className={consoleButtonClass("primary")}>{busy ? "作成中…" : "作成"}</button>
       </div>
     </form>
   </EditorDialog> : null;
@@ -1434,7 +1439,7 @@ export function HostPublicationWorkspace({
     const manuscriptField = (label: string, key: TextKey, rows: number, size: string) =>
       <textarea aria-label={label} lang={L} placeholder={`${label}を入力`} rows={rows} value={manuscriptOf(L)[key]}
         onChange={(event) => setText(key, event.target.value)}
-        className={`block w-full field-sizing-content text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-moss ${size}`} />;
+        className={`block w-full field-sizing-content border-b border-line-strong text-ink placeholder:text-muted hover:border-ink focus-visible:border-moss focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-moss ${size}`} />;
     const rowsEditor = (label: string, key: RowKey, small?: string) => (
       <EditorRows label={label} small={small} values={manuscriptOf(L)[key]} onChange={(next) => setRows(key, next)} disabled={busy} />
     );
@@ -1505,7 +1510,7 @@ export function HostPublicationWorkspace({
           onClick={() => setActivePhotoId(photo.id)} className={`relative block aspect-[4/3] w-full overflow-hidden rounded-[20px] bg-sand ${index === 0 ? "col-span-2 row-span-2 aspect-auto min-h-48" : ""} ${photo.id === activePhotoId ? "ring-2 ring-ink" : ""}`}>
           <Image src={photo.previewUrl} alt="" fill sizes="(max-width: 1023px) 50vw, 400px" unoptimized className="object-cover" />
           {missingAltMark && !(L === "ja" ? photo.altTextJa : photo.altText).trim() ? <span className="text-meta absolute right-3 bottom-3 rounded-full bg-warn-pale px-3 py-0.5 text-warn">説明なし</span> : null}
-          {index === 0 ? <span className="text-nav absolute top-3 left-3 rounded-full bg-canvas px-4 py-1.5">表紙</span> : <span className="text-meta absolute top-3 right-4 text-canvas [text-shadow:0_1px_2px_rgb(0_0_0/0.35)]">{index + 1}</span>}
+          {index === 0 ? <span className="text-nav absolute top-3 left-3 rounded-full bg-canvas px-4 py-1.5">表紙</span> : <span className="text-meta absolute top-3 right-3 grid min-w-7 place-items-center rounded-full bg-canvas px-2 py-0.5 tabular-nums text-ink">{index + 1}</span>}
         </button>)}
       </div> : null}
       {!mediaDraft.length ? <p className="text-body text-muted">表紙の写真がありません。公開するには、掲載許諾を確認した写真を追加してください。</p> : null}
@@ -1590,20 +1595,22 @@ export function HostPublicationWorkspace({
             </div>
     </>;
 
+    const priceProblem = numberFieldProblem("price", unitAmount);
+    const windowProblem = numberFieldProblem("count", terms.cancellationWindowValue);
     const priceEditor = <>
       <div className="flex w-full flex-col items-center gap-2">
         <label htmlFor="host-editor-adult-price" className="text-title">大人1人<small className="text-meta ml-2 text-muted">税込</small></label>
         <div className="flex items-baseline justify-center gap-1 text-display tabular-nums">
           <span aria-hidden="true">¥</span>
-          <AmountInput id="host-editor-adult-price" value={unitAmount} onChange={setUnitAmount} className="text-display field-sizing-content min-w-[3ch] max-w-full rounded-xl border-0 bg-transparent p-0 text-center tabular-nums text-ink outline-none focus-visible:ring-2 focus-visible:ring-moss/40" />
+          <AmountInput id="host-editor-adult-price" value={unitAmount} onChange={setUnitAmount} problemId={priceProblem ? "host-editor-adult-price-problem" : undefined} className="text-display field-sizing-content min-w-[3ch] max-w-full rounded-none border-0 border-b border-line-strong bg-transparent p-0 text-center tabular-nums text-ink outline-none hover:border-ink focus-visible:border-moss focus-visible:ring-2 focus-visible:ring-moss/40" />
         </div>
-        <p className="text-meta text-muted">無料の体験は0円にします。有料は50円以上にしてください。</p>
+        {priceProblem ? <FieldProblem id="host-editor-adult-price-problem">{priceProblem}</FieldProblem> : <p className="text-meta text-muted">無料の体験は0円にします。有料は50円以上にしてください。</p>}
       </div>
       <div className="w-full text-left">
         <EditorSwitch label="子ども料金を設定する" checked={terms.childPricingEnabled} onChange={(on) => setTermsField("childPricingEnabled", on)} />
         {terms.childPricingEnabled ? <div className="mt-4 pl-6">
-          <EditorUnitField label="子ども1人" small="税込" prefix="¥" grouped value={terms.childPriceYen} onChange={(next) => setTermsField("childPriceYen", next)} />
-          <EditorUnitField label="対象の年齢" suffix="歳" value={terms.childMinAge} onChange={(next) => setTermsField("childMinAge", next)} to={{ label: "対象の年齢（上限）", value: terms.childMaxAge, onChange: (next) => setTermsField("childMaxAge", next) }} />
+          <EditorUnitField label="子ども1人" small="税込" prefix="¥" grouped value={terms.childPriceYen} problem={numberFieldProblem("price", terms.childPriceYen)} onChange={(next) => setTermsField("childPriceYen", next)} />
+          <EditorUnitField label="対象の年齢" suffix="歳" value={terms.childMinAge} problem={numberFieldProblem("count", terms.childMinAge)} onChange={(next) => setTermsField("childMinAge", next)} to={{ label: "対象の年齢（上限）", value: terms.childMaxAge, problem: numberFieldProblem("count", terms.childMaxAge), onChange: (next) => setTermsField("childMaxAge", next) }} />
           <label className="mt-3.5 flex items-center gap-2 text-label "><input type="checkbox" checked={terms.childAdultRequired} onChange={(event) => setTermsField("childAdultRequired", event.target.checked)} className="accent-moss" />大人の同伴を必須にする</label>
         </div> : null}
         <EditorSwitch label="開催枠ごとに料金を変える" checked={perOffer} info="枠ごとに大人1人の料金を変えられます。空欄の枠には、保存するときに上の大人1人の料金が入ります。"
@@ -1611,7 +1618,7 @@ export function HostPublicationWorkspace({
         {perOffer ? <div className="mt-4 pl-6">
           {product.offers.length ? product.offers.map((offer) => {
             const price = terms.offerPrices.find((item) => item.offerId === offer.id)?.adultPriceYen ?? "";
-            return <EditorUnitField key={offer.id} label={offerLabel(offer)} prefix="¥" grouped placeholder={unitAmount} value={price}
+            return <EditorUnitField key={offer.id} label={offerLabel(offer)} prefix="¥" grouped placeholder={unitAmount} value={price} problem={numberFieldProblem("price", price)}
               onChange={(next) => setTerms((current) => ({ ...current, offerPrices: current.offerPrices.map((item) => item.offerId === offer.id ? { ...item, adultPriceYen: next } : item) }))} />;
           }) : <p className="text-body  text-warn">先にカレンダーで開催日を追加すると、枠別料金を入力できます。</p>}
         </div> : null}
@@ -1627,12 +1634,14 @@ export function HostPublicationWorkspace({
             <p className="mb-1 text-body  text-muted">無料で取り消せる期限</p>
             <div className="flex items-center gap-2 text-body text-muted">
               <span>開始の</span>
-              <input aria-label="無料で取り消せる期限の数" inputMode="numeric" value={terms.cancellationWindowValue} onChange={(event) => setTermsField("cancellationWindowValue", event.target.value)} className={`${EDITOR_INPUT} w-[72px] text-right`} />
+              <input aria-label="無料で取り消せる期限の数" inputMode="numeric" value={terms.cancellationWindowValue} aria-invalid={windowProblem ? true : undefined} aria-describedby={windowProblem ? "host-editor-cancel-window-problem" : undefined}
+                onChange={(event) => setTermsField("cancellationWindowValue", event.target.value)} onBlur={() => { const next = normalizeNumberText(terms.cancellationWindowValue); if (next !== terms.cancellationWindowValue) setTermsField("cancellationWindowValue", next); }} className={`${EDITOR_INPUT} w-[72px] text-right`} />
               <select aria-label="無料で取り消せる期限の単位" value={terms.cancellationWindowUnit} onChange={(event) => setTermsField("cancellationWindowUnit", event.target.value as PublicationTermsForm["cancellationWindowUnit"])} className={`${EDITOR_INPUT} w-auto`}><option value="DAYS">日前</option><option value="HOURS">時間前</option><option value="MINUTES">分前</option></select>
               <span>まで</span>
             </div>
+            {windowProblem ? <FieldProblem id="host-editor-cancel-window-problem">{windowProblem}</FieldProblem> : null}
           </div>
-          <EditorUnitField label="期限内の返金割合" suffix="%" inputMode="decimal" placeholder="100" value={terms.cancellationRefundPercent} onChange={(next) => setTermsField("cancellationRefundPercent", next)} />
+          <EditorUnitField label="期限内の返金割合" suffix="%" inputMode="decimal" placeholder="100" value={terms.cancellationRefundPercent} problem={numberFieldProblem("percent", terms.cancellationRefundPercent)} onChange={(next) => setTermsField("cancellationRefundPercent", next)} />
         </div> : null}
         {owner ? <HostGuestChangeSetting endpoint={api(`${apiBase}/${encodeURIComponent(product.id)}/guest-change-settings`)} /> : null}
     </>;
@@ -1681,15 +1690,17 @@ export function HostPublicationWorkspace({
               {switchRow("host-editor-switch-booking", "予約を受け付ける", !pagePublished ? "ページを公開すると選べます" : bookingIsOpen && dirty ? "入力を保存すると操作できます" : null, bookingIsOpen, busy || !!conflictProduct || !pagePublished || (bookingIsOpen && dirty),
                 (on) => { setMenuOpen(false); if (on) void requestPublish("open-booking"); else void changeState("stop-booking"); })}
             </div>}
-            {publicSiteOrigin && providerBookingLinkAvailable(product) ? <HostBookingLinkCopy slug={product.draft.slug} origin={publicSiteOrigin} japaneseOnly={japaneseOnly} /> : null}
-            {embedEnabled && providerBookingLinkAvailable(product) && !japaneseOnly ? <Link href={page(`${experiencesBase}/${encodeURIComponent(product.id)}/embed`)} onClick={() => setMenuOpen(false)} className={`${hostActionClass("link")} mt-2`}>自分のサイトに貼る</Link> : null}
+            {(publicSiteOrigin && providerBookingLinkAvailable(product)) || (embedEnabled && providerBookingLinkAvailable(product) && !japaneseOnly) ? <div className="mt-2 border-t border-line pt-2">
+              {publicSiteOrigin && providerBookingLinkAvailable(product) ? <HostBookingLinkCopy slug={product.draft.slug} origin={publicSiteOrigin} japaneseOnly={japaneseOnly} /> : null}
+              {embedEnabled && providerBookingLinkAvailable(product) && !japaneseOnly ? <Link href={page(`${experiencesBase}/${encodeURIComponent(product.id)}/embed`)} onClick={() => setMenuOpen(false)} className={HOST_MENU_ROW}>自分のサイトに貼る</Link> : null}
+            </div> : null}
           </div> : null}
         </div>;
 
     const feedback = (error && !photoDialog) || conflictProduct ? <div className="grid w-full gap-3 text-left">
       {error && !photoDialog ? <HostNotice tone="stop"><HostErrorMessage text={error} /></HostNotice> : null}
       {conflictProduct ? <HostNotice tone="stop">
-        <span className="block">サーバーの最新状態: {conflictProduct.draft.publicTitle}（{STATUS_COPY[conflictProduct.status]}・version {conflictProduct.version}）</span>
+        <span className="block">最新の内容：{conflictProduct.draft.publicTitle}（{STATUS_COPY[conflictProduct.status]}）。別の更新が先に保存されました。</span>
         <span className="mt-3 flex flex-wrap items-center gap-3">
           <button type="button" disabled={busy} className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`} onClick={() => void replaceDraftWithLatest()}>入力を破棄して最新を読み込む</button>
           <button type="button" disabled={busy} className={`${hostActionClass("outline", { small: true })} disabled:opacity-55`} onClick={() => void reapplyDraftOnLatest()}>自分の入力を残して続ける</button>
@@ -1740,11 +1751,11 @@ export function HostPublicationWorkspace({
       members: memberEditor,
       price: priceEditor,
       party: <>
-        <ParticipantField label="1組の人数（下限）" value={terms.minimumParticipants} onChange={(next) => setTermsField("minimumParticipants", next)} max={Number(terms.maxPartySize) || 500} />
-        <ParticipantField label="1組の人数（上限）" value={terms.maxPartySize} onChange={(next) => setTermsField("maxPartySize", next)} min={Math.max(1, Number(terms.minimumParticipants), Number(terms.minimumChargeableParticipants))} max={500} />
-        <ParticipantField label="最少課金人数" value={terms.minimumChargeableParticipants} onChange={(next) => setTermsField("minimumChargeableParticipants", next)} max={Number(terms.maxPartySize) || 500} />
+        <ParticipantField label="1組の人数（下限）" value={terms.minimumParticipants} problem={numberFieldProblem("count", terms.minimumParticipants)} onChange={(next) => setTermsField("minimumParticipants", next)} max={Number(normalizeNumberText(terms.maxPartySize)) || 500} />
+        <ParticipantField label="1組の人数（上限）" value={terms.maxPartySize} problem={numberFieldProblem("count", terms.maxPartySize)} onChange={(next) => setTermsField("maxPartySize", next)} min={Math.max(1, Number(normalizeNumberText(terms.minimumParticipants)), Number(normalizeNumberText(terms.minimumChargeableParticipants)))} max={500} />
+        <ParticipantField label="最少課金人数" value={terms.minimumChargeableParticipants} problem={numberFieldProblem("count", terms.minimumChargeableParticipants)} onChange={(next) => setTermsField("minimumChargeableParticipants", next)} max={Number(normalizeNumberText(terms.maxPartySize)) || 500} />
         <p className="text-meta text-muted">少ない人数の予約でも、この人数分の料金をいただく場合に入れます。</p>
-        <ParticipantField label="最少催行人数（任意）" value={terms.minimumAttendance} onChange={(next) => setTermsField("minimumAttendance", next)} max={2_147_483_647} />
+        <ParticipantField label="最少催行人数（任意）" value={terms.minimumAttendance} problem={numberFieldProblem("count", terms.minimumAttendance)} onChange={(next) => setTermsField("minimumAttendance", next)} max={2_147_483_647} />
         <p className="text-meta text-muted">管理用の記録です。旅行者には表示せず、自動の中止・返金は行いません。</p>
       </>,
       cancellation: cancelEditor,
@@ -1966,17 +1977,17 @@ export function HostPublicationWorkspace({
     {!adminDraft && !product.nihoSupportSales && product.salesPlan && !(product.salesPlan.current.chargeMode === "PLATFORM" && product.salesPlan.current.sellerParty === "PROVIDER") && product.salesPlan.current.plan !== "NIHO_SUPPORT_15" && !(product.independentSales && product.salesPlan.current.plan === "INDEPENDENT_10") ? <section className={`${HOST_SURFACE} mb-4 space-y-3 p-4 md:p-5`} aria-labelledby="owner-sales-plan-title">
       <h2 id="owner-sales-plan-title" className="text-section ">{product.salesPlan.current.plan === "MANAGED_20" ? "NIHO完全代行から本人販売へ切り替える" : "本人販売のプランを変更する"}</h2>
       <p className="text-body text-muted">この体験だけを切り替えます。公開URL・商品・開催枠・在庫は変わりません。切替中は新しい受付を止め、残っている旧条件の決済を元のStripeアカウントで失効または照合してから新条件へ切り替えます。</p>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-meta"><dt>現在</dt><dd>{product.salesPlan.current.plan === "MANAGED_20" ? "完全代行 20%" : product.salesPlan.current.plan === "SUPPORTED_15" ? "本人販売＋サポート 15%" : "本人販売 10%"}（版 {product.salesPlan.current.revision}）</dd><dt>切替状態</dt><dd>{product.salesPlan.phase === "ACTIVE" ? "受付中" : "旧決済の照合中（新規受付停止）"}</dd></dl>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-meta"><dt>現在</dt><dd>{product.salesPlan.current.plan === "MANAGED_20" ? "完全代行 20%" : product.salesPlan.current.plan === "SUPPORTED_15" ? "本人販売＋サポート 15%" : "本人販売 10%"}</dd><dt>切替状態</dt><dd>{product.salesPlan.phase === "ACTIVE" ? "受付中" : "決済の確認中（新規受付停止）"}</dd></dl>
       <fieldset disabled={busy || product.salesPlan.phase !== "ACTIVE" || !product.ownerSalesPlanAgreementVersion} className="space-y-2"><legend className="text-label ">切替後の条件</legend><label className="flex items-start gap-2 text-label"><input type="radio" checked={ownerSalesPlan === "SUPPORTED_15"} onChange={() => setOwnerSalesPlan("SUPPORTED_15")} className="mt-1" /><span><strong>本人販売＋サポート 15%</strong><br />本人の同じ販売者プロフィール・同意済み受取口座で直接決済します。</span></label><label className="flex items-start gap-2 text-label"><input type="radio" checked={ownerSalesPlan === "INDEPENDENT_10"} onChange={() => setOwnerSalesPlan("INDEPENDENT_10")} className="mt-1" /><span><strong>本人販売 10%</strong><br />本人の同じ販売者プロフィール・同意済み受取口座で直接決済します。</span></label></fieldset>
       <label className="flex items-start gap-2 text-label"><input type="checkbox" checked={ownerSalesPlanAccepted} disabled={busy || product.salesPlan.phase !== "ACTIVE" || !product.ownerSalesPlanAgreementVersion} onChange={(event) => setOwnerSalesPlanAccepted(event.target.checked)} className="mt-1" /><span>現在のOWNERとして、選択した料率・販売者・決済経路と同意版（{product.ownerSalesPlanAgreementVersion ?? "未設定"}）を確認し、この体験だけを切り替えます。</span></label>
       {product.salesPlan.pending ? <div className="space-y-2">
         <p className="text-body">切替先は{product.salesPlan.pending.plan === "SUPPORTED_15" ? "本人販売＋サポート 15%" : "本人販売 10%"}です。</p>
-        <button type="button" disabled={busy || !product.salesPlan.transitionCommandId} className={consoleButtonClass("primary")} onClick={() => void switchManagedSalesPlan()}>旧決済の照合を再開</button>
+        <button type="button" disabled={busy || !product.salesPlan.transitionCommandId} className={consoleButtonClass("primary")} onClick={() => void switchManagedSalesPlan()}>決済の確認を再開</button>
       </div> : <button type="button" disabled={busy || dirty || product.salesPlan.phase !== "ACTIVE" || !ownerSalesPlanAccepted || ownerSalesPlan === product.salesPlan.current.plan || !product.ownerSalesPlanAgreementVersion} className={consoleButtonClass("primary")} onClick={() => void switchManagedSalesPlan()}>{salesPlanCommandId ? "同じ切替結果を確認" : "新規受付を止めて切り替える"}</button>}
     </section> : null}
     {dirty ? <p className="mb-3 rounded-xl bg-amber-50 p-3 text-amber-950" role="status">未保存の変更があります。公開・停止は保存後に実行できます。</p> : null}
     {product.publicationNeedsUpdate ? <p className="mb-3 rounded-xl bg-amber-50 p-3 text-amber-950" role="status">現在の掲載版を維持しています。公開条件を満たす変更を反映すると、確認後に新しい掲載版へ切り替わります。</p> : null}
-    {error || conflictProduct ? <div role="alert" className="mb-3 rounded-xl bg-rose-50 p-3 text-rose-900">{error ? <p><HostErrorMessage text={error} /></p> : null}{conflictProduct ? <><p className="mt-2 text-body">サーバーの最新状態: {conflictProduct.draft.publicTitle}（{STATUS_COPY[conflictProduct.status]}・version {conflictProduct.version}）</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={busy} className={consoleButtonClass("secondary")} onClick={() => void replaceDraftWithLatest()}>入力を破棄して最新を読み込む</button><button type="button" disabled={busy} className={consoleButtonClass("primary")} onClick={() => void reapplyDraftOnLatest()}>自分の入力を残して続ける</button></div></> : null}</div> : null}
+    {error || conflictProduct ? <div role="alert" className="mb-3 rounded-xl bg-rose-50 p-3 text-rose-900">{error ? <p><HostErrorMessage text={error} /></p> : null}{conflictProduct ? <><p className="mt-2 text-body">最新の内容：{conflictProduct.draft.publicTitle}（{STATUS_COPY[conflictProduct.status]}）。別の更新が先に保存されました。</p><div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={busy} className={consoleButtonClass("secondary")} onClick={() => void replaceDraftWithLatest()}>入力を破棄して最新を読み込む</button><button type="button" disabled={busy} className={consoleButtonClass("primary")} onClick={() => void reapplyDraftOnLatest()}>自分の入力を残して続ける</button></div></> : null}</div> : null}
     {notice ? <p role="status" className="mb-3 rounded-xl bg-green-50 p-3 text-green-900">{notice}</p> : null}
     {product.status === "SUSPENDED" ? <p className="mb-3 rounded-xl bg-amber-50 p-3 text-amber-950">運営停止中です。入力と下書きは保存できますが、再開は運営の停止解除後に行えます。</p> : null}
     <form id="product-editor" aria-busy={busy} onSubmit={(event) => void saveAll(event)} className="scroll-mt-[calc(6rem+var(--host-top,0px))] space-y-4">

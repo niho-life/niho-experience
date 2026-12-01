@@ -72,7 +72,7 @@ export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, on
   return <>
     {isNihoSupportPlan(product) ? <section className={`${HOST_SURFACE} space-y-2 p-4 md:p-5`} aria-labelledby="niho-support-current-title">
       <h2 id="niho-support-current-title" className="text-section ">NIHOサポート 15%</h2>
-      <p className="text-body text-muted">販売者は{offer.sellerName}です。旅行者の代金は NIHO の Stripe で受け、相談・変更・取消・返金は事務局が対応します（版 {product.salesPlan!.current.revision}）。</p>
+      <p className="text-body text-muted">販売者は{offer.sellerName}です。旅行者の代金は NIHO の Stripe で受け、相談・変更・取消・返金は事務局が対応します。</p>
       {modeSelect}
     </section> : null}
     {choosable ? <section className={`${HOST_SURFACE} space-y-3 p-4 md:p-5`} aria-labelledby="niho-support-title">
@@ -88,7 +88,7 @@ export function HostNihoSupportSalesSection({ product, busy, dirty, accepted, on
       {!isNihoSupportPlan(product) ? modeSelect : null}
       {product.bookingOpen === true ? <p className="rounded-xl bg-amber-50 p-3 text-body  text-amber-950">販売プランを変える前に、この画面の「予約受付を止める」で受付を停止してください。切替後は新しい条件を確認して、明示的に受付を再開します。</p> : null}
       <label className="flex items-start gap-2 text-label"><input type="checkbox" checked={accepted} disabled={busy} onChange={(event) => onAccept(event.target.checked)} className="mt-1" /><span>上の内容と<a className="underline" href="/host/terms/sales/niho-support" target="_blank" rel="noreferrer">販売条件</a>（同意版 {offer.agreementVersion}）を確認し、同意します。</span></label>
-      <button type="button" disabled={busy || dirty || (!resuming && (!accepted || product.bookingOpen === true))} className={consoleButtonClass("primary")} onClick={onChoose}>{resuming ? "旧決済の照合を再開" : retrying ? "同じ操作の結果を確認" : isNihoSupportPlan(product) ? "新しい条件に同意する" : "NIHOサポート 15% に切り替える"}</button>
+      <button type="button" disabled={busy || dirty || (!resuming && (!accepted || product.bookingOpen === true))} className={consoleButtonClass("primary")} onClick={onChoose}>{resuming ? "決済の確認を再開" : retrying ? "同じ操作の結果を確認" : isNihoSupportPlan(product) ? "新しい条件に同意する" : "NIHOサポート 15% に切り替える"}</button>
     </section> : null}
   </>;
 }

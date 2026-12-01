@@ -887,6 +887,13 @@ test("the status pill groups publication switches, referral link and embed entry
   await expect(status.getByRole("switch", { name: "予約を受け付ける" })).toBeChecked();
   await expect(status.getByRole("menuitem")).toHaveText(["予約リンクをコピー"]);
   await expect(status.getByRole("link", { name: "自分のサイトに貼る" })).toHaveAttribute("href", "/host/experiences/synthetic-product/embed");
+  // 2つの行は、同じ形（幅・高さ・左の位置）で並ぶ（#867）。
+  const copyRow = await status.getByRole("menuitem", { name: "予約リンクをコピー" }).boundingBox();
+  const embedRow = await status.getByRole("link", { name: "自分のサイトに貼る" }).boundingBox();
+  expect(copyRow && embedRow).toBeTruthy();
+  expect(Math.abs(copyRow!.x - embedRow!.x)).toBeLessThan(1);
+  expect(Math.abs(copyRow!.width - embedRow!.width)).toBeLessThan(1);
+  expect(Math.abs(copyRow!.height - embedRow!.height)).toBeLessThan(1);
   await status.getByRole("menuitem", { name: "予約リンクをコピー" }).click();
   await expect(status.getByRole("status")).toHaveText("予約リンクをコピーしました。");
   expect(await page.evaluate(() => (window as Window & { copiedLink?: string }).copiedLink))
@@ -968,7 +975,7 @@ test("体験を作成 opens a dialog on the list and sends the name, price and a
   await expect(dialog.getByRole("checkbox", { name: "日本語" })).not.toBeChecked();
   await dialog.getByRole("checkbox", { name: "日本語" }).check();
   await dialog.getByRole("checkbox", { name: "英語" }).uncheck();
-  await dialog.getByRole("textbox", { name: "体験名", exact: true }).fill("Cook and Share a Community Dinner with Kamakura Locals");
+  await dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true }).fill("Cook and Share a Community Dinner with Kamakura Locals");
   await dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true }).fill("3500");
   await dialog.getByRole("button", { name: "作成" }).click();
   await expect.poll(() => sent.length).toBe(1);
@@ -986,7 +993,7 @@ test("the create dialog tries a conflicting address once more with four digits",
   await mountHostList(page, "create", [{ status: 409, body: { error: { code: "VERSION_CONFLICT" } } }], sent);
   const dialog = page.getByRole("dialog", { name: "体験を作成" });
   await expect(dialog).toBeVisible();
-  await dialog.getByRole("textbox", { name: "体験名", exact: true }).fill("Tea ceremony");
+  await dialog.getByRole("textbox", { name: "体験名（英語）", exact: true }).fill("Tea ceremony");
   await dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true }).fill("0");
   await dialog.getByRole("button", { name: "作成" }).click();
   await expect.poll(() => sent.length).toBe(2);
@@ -997,4 +1004,72 @@ test("the create dialog tries a conflicting address once more with four digits",
   expect(content.japaneseOnly).toBeUndefined();
   expect(content.englishOnly).toBe(true);
   expect(content.ja).toBeUndefined();
+});
+
+test("full-width digits are taken as digits, and a number that is not taken says why under its field (#867)", async ({ page }) => {
+  const patches: Array<Record<string, unknown>> = [];
+  await mountHost(page, baseProduct(), patches);
+  const price = await openEditor(page, "料金");
+  const adult = price.getByLabel("大人1人");
+  await adult.focus();
+  await adult.fill("３，５００");
+  await adult.blur();
+  await expect(adult).toHaveValue("3,500");
+  await price.getByRole("button", { name: "保存", exact: true }).click();
+  await expect.poll(() => patches.length).toBe(1);
+  expect(patches[0]).toMatchObject({ unitAmount: 3500 });
+
+  // 数字でない値：欄の下に理由を出し、欄とつなぐ（aria-describedby）。
+  const again = await openEditor(page, "料金");
+  const field = again.getByLabel("大人1人");
+  await field.focus();
+  await field.fill("30000円");
+  await expect(field).toHaveAttribute("aria-invalid", "true");
+  const problem = again.getByText("金額は数字で入力してください（例：30000）。");
+  await expect(problem).toBeVisible();
+  expect(await field.getAttribute("aria-describedby")).toBe(await problem.getAttribute("id"));
+  await field.fill("10");
+  await expect(again.getByText("50円以上で入力してください。無料にするときは 0 を入力します。")).toBeVisible();
+  await field.fill("0");
+  await expect(again.locator("[aria-live=polite]")).toHaveCount(0);
+});
+
+test("party counts take full-width digits, and the refund percent says why it is not taken (#867)", async ({ page }) => {
+  await mountHost(page, baseProduct());
+  const party = await openEditor(page, "人数");
+  const max = party.getByRole("textbox", { name: "1組の人数（上限）" });
+  await max.fill("８");
+  await max.blur();
+  await expect(max).toHaveValue("8");
+  await max.fill("八人");
+  await expect(party.getByText("数字で入力してください（例：8）。")).toBeVisible();
+  await expect(max).toHaveAttribute("aria-invalid", "true");
+});
+
+test("the create dialog names the language of the name, and says what is missing when 作成 cannot be pressed (#867)", async ({ page }) => {
+  const sent: Array<Record<string, unknown>> = [];
+  await mountHostList(page, "create", [], sent);
+  const dialog = page.getByRole("dialog", { name: "体験を作成" });
+  await expect(dialog.getByRole("textbox", { name: "体験名（英語）", exact: true })).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "日本語" }).check();
+  await expect(dialog.getByRole("textbox", { name: /^体験名/ })).toBeVisible();
+  await expect(dialog.getByText("英語と日本語に、同じ名前が入ります。あとで別々に書けます")).toBeVisible();
+  await dialog.getByRole("checkbox", { name: "英語" }).uncheck();
+  await expect(dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true })).toBeVisible();
+
+  const create = dialog.getByRole("button", { name: "作成", exact: true });
+  await expect(create).toBeDisabled();
+  await expect(dialog.getByText("作成するには、体験名と料金が必要です。")).toBeVisible();
+  await dialog.getByRole("textbox", { name: "体験名（日本語）", exact: true }).fill("夕ごはんの会");
+  await expect(dialog.getByText("作成するには、料金が必要です。")).toBeVisible();
+  const price = dialog.getByRole("textbox", { name: "大人1人の料金（税込・円）", exact: true });
+  await price.fill("無料");
+  await expect(dialog.getByText("金額は数字で入力してください（例：30000）。")).toBeVisible();
+  expect(await price.getAttribute("aria-describedby")).toBeTruthy();
+  await price.fill("３５００");
+  await expect(create).toBeEnabled();
+  await expect(dialog.getByText(/作成するには/)).toHaveCount(0);
+  await create.click();
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]).toMatchObject({ unitAmount: 3500, publicTitle: "夕ごはんの会" });
 });

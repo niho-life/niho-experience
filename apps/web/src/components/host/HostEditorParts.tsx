@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { HostInfoTip } from "./HostInfoTip";
+import { normalizeNumberText } from "./publication-terms";
 
 /* Small inputs of the host editor (体験の編集): fields that put their explanation behind an 「i」, rows, switches, and a plain dialog. */
 
@@ -22,17 +23,26 @@ export function EditorLabel({ htmlFor, label, small, info }: { htmlFor?: string;
   );
 }
 
-export function EditorField({ label, small, info, value, onChange, rows, placeholder, inputMode, reference, invalid = false, autoFocus = false, className = "" }: {
+/** The reason a field does not take what was typed, under the field and tied to it (#867). */
+export function FieldProblem({ id, children }: { id: string; children: ReactNode }) {
+  return <p id={id} aria-live="polite" className="mt-1 text-body text-danger">{children}</p>;
+}
+
+export function EditorField({ label, small, info, value, onChange, rows, placeholder, inputMode, reference, invalid = false, problem = null, autoFocus = false, className = "" }: {
   label: string; small?: string; info?: string; value: string; onChange: (value: string) => void; rows?: number; placeholder?: string;
-  inputMode?: "numeric" | "decimal"; reference?: ReactNode; invalid?: boolean; /** In a <dialog>: the field focus starts on. */ autoFocus?: boolean; className?: string;
+  /** A number: full-width digits are made half-width when the field is left. */
+  inputMode?: "numeric" | "decimal"; reference?: ReactNode; invalid?: boolean; /** Why the value is not taken (shown under the field). */ problem?: string | null; /** In a <dialog>: the field focus starts on. */ autoFocus?: boolean; className?: string;
 }) {
   const id = useId();
-  const tone = invalid ? " border-warn bg-warn-pale" : "";
+  const problemId = `${id}-problem`;
+  const tone = invalid || problem ? " border-warn bg-warn-pale" : "";
   return (
     <div className={`mt-3.5 first:mt-0 ${className}`.trim()}>
       <EditorLabel htmlFor={id} label={label} small={small} info={info} />
       {rows ? <textarea id={id} rows={rows} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} className={`${EDITOR_INPUT} resize-y${tone}`} />
-        : <input id={id} value={value} placeholder={placeholder} inputMode={inputMode} autoFocus={autoFocus} onChange={(event) => onChange(event.target.value)} className={`${EDITOR_INPUT}${tone}`} />}
+        : <input id={id} value={value} placeholder={placeholder} inputMode={inputMode} autoFocus={autoFocus} aria-invalid={problem ? true : undefined} aria-describedby={problem ? problemId : undefined}
+          onChange={(event) => onChange(event.target.value)} onBlur={inputMode ? () => { const next = normalizeNumberText(value); if (next !== value) onChange(next); } : undefined} className={`${EDITOR_INPUT}${tone}`} />}
+      {problem ? <FieldProblem id={problemId}>{problem}</FieldProblem> : null}
       {reference}
     </div>
   );
@@ -149,24 +159,31 @@ export function groupDigits(value: string): string {
 }
 
 /** A number with its unit beside it (¥, 人, 歳, %). `to` makes a range: two inputs joined by 〜. */
-export function EditorUnitField({ label, small, info, prefix, suffix, value, onChange, to, inputMode = "numeric", width = "w-[120px]", placeholder, large = false, grouped = false }: {
+export function EditorUnitField({ label, small, info, prefix, suffix, value, onChange, to, inputMode = "numeric", width = "w-[120px]", placeholder, large = false, grouped = false, problem = null }: {
   label: string; small?: string; info?: string; prefix?: string; suffix?: string; value: string; onChange: (value: string) => void;
-  to?: { label: string; value: string; onChange: (value: string) => void }; inputMode?: "numeric" | "decimal"; width?: string; placeholder?: string; large?: boolean;
+  to?: { label: string; value: string; onChange: (value: string) => void; problem?: string | null }; inputMode?: "numeric" | "decimal"; width?: string; placeholder?: string; large?: boolean;
+  /** Why the value is not taken (shown under the fields, and tied to them). */
+  problem?: string | null;
   /** An amount: shown with 桁区切り (30,000) except while it is being typed in. */
   grouped?: boolean;
 }) {
   const id = useId();
   const [editing, setEditing] = useState(false);
   const half = to ? "w-[72px]" : width;
+  const shown = problem ?? to?.problem ?? null;
+  const problemId = `${id}-problem`;
+  const tied = shown ? { "aria-invalid": true as const, "aria-describedby": problemId } : {};
+  const toNumbers = (current: string, change: (next: string) => void) => () => { const next = normalizeNumberText(current); if (next !== current) change(next); };
   return (
     <div className="mt-3.5 first:mt-0">
       <EditorLabel htmlFor={id} label={label} small={small} info={info} />
       <div className="flex items-center gap-2 text-body text-muted">
         {prefix ? <span>{prefix}</span> : null}
-        <input id={id} value={grouped && !editing ? groupDigits(value) : value} inputMode={inputMode} placeholder={placeholder} onFocus={grouped ? () => setEditing(true) : undefined} onBlur={grouped ? () => setEditing(false) : undefined} onChange={(event) => onChange(grouped ? event.target.value.replace(/[,，\s]/g, "") : event.target.value)} className={["text-body", (large ? "min-w-0 flex-1 rounded-xl border border-line-strong px-3 py-2   tabular-nums focus-visible:outline-moss" : `${UNIT_INPUT} ${half}`)].filter(Boolean).join(" ")} />
-        {to ? <><span>〜</span><input aria-label={to.label} value={to.value} inputMode={inputMode} onChange={(event) => to.onChange(event.target.value)} className={`${UNIT_INPUT} ${half}`} /></> : null}
+        <input id={id} value={grouped && !editing ? groupDigits(value) : value} inputMode={inputMode} placeholder={placeholder} {...tied} onFocus={grouped ? () => setEditing(true) : undefined} onBlur={() => { if (grouped) setEditing(false); toNumbers(value, onChange)(); }} onChange={(event) => onChange(grouped ? event.target.value.replace(/[,，\s]/g, "") : event.target.value)} className={["text-body", (large ? "min-w-0 flex-1 rounded-xl border border-line-strong px-3 py-2   tabular-nums focus-visible:outline-moss" : `${UNIT_INPUT} ${half}`)].filter(Boolean).join(" ")} />
+        {to ? <><span>〜</span><input aria-label={to.label} value={to.value} inputMode={inputMode} {...tied} onChange={(event) => to.onChange(event.target.value)} onBlur={toNumbers(to.value, to.onChange)} className={`${UNIT_INPUT} ${half}`} /></> : null}
         {suffix ? <span>{suffix}</span> : null}
       </div>
+      {shown ? <FieldProblem id={problemId}>{shown}</FieldProblem> : null}
     </div>
   );
 }
