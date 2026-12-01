@@ -166,6 +166,11 @@ const ConsoleChoices = createContext<readonly HostConsoleChoice[]>([]);
 
 export const HostConsoleChoices = ConsoleChoices.Provider;
 
+/** The hosts this person can open: what a screen that cannot tell which host it is for offers to pick from (#868). Empty outside the console. */
+export function useHostConsoleChoices(): readonly HostConsoleChoice[] {
+  return useContext(ConsoleChoices);
+}
+
 function ProviderSwitchSheet({ provider, providers, anchor, onClose, addHost }: {
   provider: HostConsoleChoice;
   providers: readonly HostConsoleChoice[];
