@@ -176,7 +176,8 @@ test("個人と団体のホストのプロフィールは設定から開ける",
     await expect(page).toHaveURL(`/host/profile?providerId=${id}`);
     await expect(page.getByRole("heading", { name: "プロフィール", exact: true, level: 1 })).toBeVisible();
     await expect(page.getByRole("button", { name: "見え方" })).toBeVisible();
-    await expect(page.locator("main").getByText(kind, { exact: true }).first()).toBeVisible();
+    const kindLabel = page.locator("main").getByText("種別", { exact: true });
+    await expect(kindLabel.locator("..")).toContainText(kind);
     await expect(page.getByRole("heading", { name: "紹介文", exact: true })).toBeVisible();
   }
 });
