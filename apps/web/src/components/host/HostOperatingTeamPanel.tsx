@@ -8,9 +8,9 @@ import { MessageAvatar } from "./HostMessageUI";
 import { HostTeamAddDialog, HostTeamMembers, TeamChangeDialog } from "./HostTeamMembers";
 import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { HostTeamAsyncGate } from "./host-team-async";
+import { hostErrorText } from "./host-request-error";
 
 const REQUEST_TIMEOUT_MS = 15_000;
-const teamError = (reason: unknown, fallback: string) => reason instanceof Error && reason.name === "Error" ? reason.message : fallback;
 
 export type HostTeamMode = "native" | "legacy" | "off";
 
@@ -105,9 +105,9 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
     const requests = gate.current;
     const activeControllers = controllers.current;
     requests.activate(scopeKey);
-    void load(scopeKey).catch((reason) => { if (requests.active(scopeKey)) setError(teamError(reason, "メンバーを読み込めませんでした。再読込してください。")); })
+    void load(scopeKey).catch((reason) => { if (requests.active(scopeKey)) setError(hostErrorText(reason, "メンバーを読み込めませんでした。再読込してください。")); })
       .finally(() => { if (requests.active(scopeKey)) setLoading(false); });
-    if (invitationsEnabled) void loadInvitations(scopeKey).catch((reason) => { if (requests.active(scopeKey)) setError(teamError(reason, "招待中の一覧を読み込めませんでした。再読込してください。")); });
+    if (invitationsEnabled) void loadInvitations(scopeKey).catch((reason) => { if (requests.active(scopeKey)) setError(hostErrorText(reason, "招待中の一覧を読み込めませんでした。再読込してください。")); });
     return () => {
       requests.deactivate();
       for (const controller of activeControllers) controller.abort(); activeControllers.clear();
@@ -131,7 +131,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
       if (!parsed) throw new Error("確認結果の応答を確認できませんでした。");
       setRevision(parsed.teamRevision); setCandidate(parsed.candidate); setCandidateEmail(submitted);
       if (!parsed.candidate) setError("この宛先の人は、まだ登録されていません。NIHO に登録を依頼してください。");
-    } catch (reason) { if (gate.current.current(token)) setError(teamError(reason, "アカウントを確認できませんでした。もう一度お試しください。")); }
+    } catch (reason) { if (gate.current.current(token)) setError(hostErrorText(reason, "アカウントを確認できませんでした。もう一度お試しください。")); }
     finally { window.clearTimeout(timeout); controllers.current.delete(controller); if (gate.current.current(token)) setBusy((value) => value === "resolve" ? "" : value); }
   }
 
@@ -162,7 +162,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
       gate.current.invalidate("list"); gate.current.invalidate("resolve");
       setMembers(parsed.members); setRevision(parsed.teamRevision); setPending(null); setCandidate(null); setCandidateEmail(""); setEmail(""); setLoading(false); setAddOpen(false);
       setNotice(command.operation === "add" ? "スタッフを追加しました。" : "スタッフを外しました。");
-    } catch (reason) { if (gate.current.current(token)) setError(teamError(reason, "変更結果を確認できません。同じ操作を再送してください。")); }
+    } catch (reason) { if (gate.current.current(token)) setError(hostErrorText(reason, "変更結果を確認できません。同じ操作を再送してください。")); }
     finally { window.clearTimeout(timeout); controllers.current.delete(controller); if (gate.current.current(token)) setBusy(""); }
   }
 
@@ -200,7 +200,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
       // The same address again replaces the earlier invitation, so the list shows one for it.
       setInvitations((current) => [...current.filter((item) => item.email.toLowerCase() !== created.invitation.email.toLowerCase()), created.invitation]);
       setEmail(""); setAddOpen(false); setNotice("招待を送りました。相手が NIHO アカウントでログインすると参加します。");
-    } catch (reason) { if (gate.current.current(token)) setError(teamError(reason, "招待を送れませんでした。もう一度お試しください。")); }
+    } catch (reason) { if (gate.current.current(token)) setError(hostErrorText(reason, "招待を送れませんでした。もう一度お試しください。")); }
     finally { window.clearTimeout(timeout); controllers.current.delete(controller); if (gate.current.current(token)) setBusy((value) => value === "invite" ? "" : value); }
   }
   async function revokeInvitation(item: TeamInvitationView) {
@@ -218,7 +218,7 @@ function NativeTeamPanel({ providerId, providerName, invitationsEnabled, selfId 
       }
       if (response.status !== 204) throw new Error("招待を取り消せませんでした。もう一度お試しください。");
       setInvitations((current) => current.filter((candidate) => candidate.id !== item.id)); setNotice("招待を取り消しました。");
-    } catch (reason) { setError(teamError(reason, "招待を取り消せませんでした。もう一度お試しください。")); }
+    } catch (reason) { setError(hostErrorText(reason, "招待を取り消せませんでした。もう一度お試しください。")); }
     finally { window.clearTimeout(timeout); controllers.current.delete(controller); setBusy((value) => value === `revoke:${item.id}` ? "" : value); }
   }
   function changeEmail(value: string) {

@@ -13,10 +13,10 @@ const experience: HostConversationExperience = { id: "walk", title: "Kamakura Co
 const guestMessage = { id: "m1", from: "guest" as const, at: "2026-12-01T13:20", original: "Can I walk from the station?", language: "en", translation: "駅から歩いて行けますか？", viaEmail: false };
 const booked: HostThread = { id: "th-1", experienceId: "walk", guest: "Emma Wilson", topic: null, booking: { id: "00000000-0000-4000-8000-00000000b101", date: "2026-12-05", start: "18:00", guests: 2, site: true }, messages: [guestMessage] };
 
-function render(thread: HostThread, extra: { supportHref?: string; loading?: { failed: string | null } | null } = {}) {
+function render(thread: HostThread, extra: { loading?: { failed: string | null } | null } = {}) {
   return renderToStaticMarkup(createElement(HostMessageThread, {
     thread, experience, today: "2026-12-01", headingId: "thread-heading", backHref: "/host/messages", linkProviderId: null, providerId: "sample-provider",
-    drafts: createMessageDraftStore(), supportHref: "mailto:support@example.test", onSend: async () => null, onResolve: async () => ({ ok: true as const, message: "対応済みにしました", changed: false }), ...extra,
+    drafts: createMessageDraftStore(), onSend: async () => null, onResolve: async () => ({ ok: true as const, message: "対応済みにしました", changed: false }), ...extra,
   }));
 }
 
@@ -34,7 +34,9 @@ describe("会話の右の列（#842）", () => {
     expect(html).toContain("対応済みにする");
     expect(html).toContain("原文で表示");
     expect(html).toMatch(/role="switch"/);
-    expect(html).toMatch(/<a [^>]*href="mailto:support@example\.test"[^>]*>NIHOに問い合わせ/);
+    expect(html).toMatch(/<a [^>]*href="mailto:info@niho\.life\?subject=[^"]*"[^>]*>NIHOに問い合わせ/);
+    // 予約の会話は、予約番号だけを本文に入れる（#864）。
+    expect(decodeURIComponent(html.match(/href="(mailto:[^"]+)"/)?.[1] ?? "")).toContain("body=予約番号: 00000000-0000-4000-8000-00000000b101");
   });
 
   it("対応済みにするは、返信待ちでないとき・読み込み中は出さない", () => {
@@ -59,8 +61,8 @@ describe("会話の右の列（#842）", () => {
   });
 
   it("旅行者のメールアドレス・電話番号を出さない", () => {
-    // NIHO への問い合わせ先（mailto）は旅行者のものではないので、渡さずに確かめる。
-    const html = render(booked, { supportHref: "" });
+    // NIHO への問い合わせ先（info@niho.life）は旅行者のものではないので、除いて確かめる。
+    const html = render(booked).replaceAll("info@niho.life", "");
     expect(html.includes("tel:")).toBe(false);
     expect(/[\w.+-]+@[\w-]+\.[\w.-]+/.test(html)).toBe(false);
   });
