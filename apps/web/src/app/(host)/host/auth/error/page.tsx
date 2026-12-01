@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { HostLoginLink } from "@/components/host/HostAppWindow";
 import { HostContactLink } from "@/components/host/HostContactLink";
 import { hostButtonClass, HOST_HEADING } from "@/components/host/host-ui";
-import { HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_INTRO_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, LOGIN_ERROR_REASONS, hostInvitationLoginPath, hostPreparationLoginPath, invitationIdOrNull, preparationCaseIdOrNull, withQuery, type LoginErrorReason } from "@/lib/host/routes";
+import { HOST_EMAIL_SIGN_IN_PATH, HOST_HOME_PATH, HOST_LOGIN_PATH, HOST_REGISTER_LOGIN_PATH, LOGIN_ERROR_REASONS, hostInvitationLoginPath, hostPreparationLoginPath, invitationIdOrNull, preparationCaseIdOrNull, withQuery, type LoginErrorReason } from "@/lib/host/routes";
+import { hostIntroPath } from "@/lib/host/intro-path";
 import { config } from "@/lib/config";
 import { readHostSession, requireHostConsole } from "@/lib/host/server";
 
@@ -171,7 +172,7 @@ export default async function HostLoginErrorPage({ searchParams }: { searchParam
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <HostLoginLink href={retryHref} className={hostButtonClass("primary")}>{known === "link" ? "新しいリンクを送る" : "もう一度ログイン"}</HostLoginLink>
         {hasCurrentAccount ? <a href={HOST_HOME_PATH} className={hostButtonClass("secondary")}>現在のアカウントで続ける</a> : null}
-        <a href={HOST_INTRO_PATH} className={hostButtonClass("secondary")}>体験の提供について</a>
+        <a href={hostIntroPath()} className={hostButtonClass("secondary")}>体験の提供について</a>
         {/* The page that says something went wrong always has someone to ask (#890). */}
         <HostContactLink />
       </div>

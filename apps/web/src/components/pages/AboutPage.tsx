@@ -42,7 +42,7 @@ export const ABOUT_CONTENT_EN: AboutContent = {
     steps: STEPS.map(([icon, title, body]) => ({ icon, title: copy.text(title), body: copy.text(body) })),
     action: { href: "/experiences", label: "See the experiences" },
   },
-  who: { eyebrow: "who runs it", title: "NIHO, the town\u2019s living room", body: "NIHO Travel is made by NIHO, the town\u2019s living room, two minutes from Kamakura Station.", link: { href: "/help", label: "Help and contact" }, photo: ABOUT_EXTERIOR },
+  who: { eyebrow: "who runs it", title: "NIHO, the town\u2019s living room", body: "NIHO Travel is made by NIHO, the town\u2019s living room, two minutes from Kamakura Station. Your booking is a contract with the seller of each experience, named under \u201cSeller information\u201d on its page.", link: { href: "/help", label: "Help and contact" }, photo: ABOUT_EXTERIOR },
   locals: { title: "Live in Kamakura?", body: copy.text("home.localBody"), action: { href: "/host", label: copy.text("home.learnHosting") } },
 };
 

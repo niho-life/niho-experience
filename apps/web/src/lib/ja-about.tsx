@@ -34,14 +34,14 @@ export const JA_ABOUT_CONTENT: AboutContent = {
     steps: [
       { icon: "cal", title: "日にちを選ぶ", body: "体験のページで、開催日と人数を選びます。時刻は日本時間です。" },
       { icon: "card", title: "安全に支払う", body: "お支払いはStripeで、日本円・税込です。" },
-      { icon: "mail", title: "ホストに会う", body: "集合場所とご予約の内容は、メールでお届けします。" },
+      { icon: "mail", title: "ホストに会う", body: "集合場所は、予約が確定するとすぐ予約ページに出ます。開始の24時間前にも、メールでお届けします。" },
     ],
     action: { href: "/ja/experiences", label: "体験をさがす" },
   },
   who: {
     eyebrow: "who runs it",
     title: "街のリビング、NIHO",
-    body: "NIHO Travel は、鎌倉駅西口から歩いて2分の街のリビング、NIHO kamakura が運営しています。",
+    body: "NIHO Travel は、鎌倉駅西口から歩いて2分の街のリビング、NIHO kamakura が運営しています。ご予約の契約の相手は、体験ごとの販売者です。体験のページの「特定商取引法に基づく表記」に書いてあります。",
     link: { href: "/ja/help", label: "ヘルプとお問い合わせ" },
     photo: { ...ABOUT_EXTERIOR, alt: "NIHO kamakura の入口" },
   },
