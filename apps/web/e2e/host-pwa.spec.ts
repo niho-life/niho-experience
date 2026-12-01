@@ -286,7 +286,7 @@ test("VAPID 鍵が変わった端末はオンと表示せず、再登録でき�
   await page.evaluate(() => sessionStorage.setItem("e2e-push-subscription", JSON.stringify([1, 2, 3])));
   await page.reload();
   await expect(row.getByRole("switch", { checked: false })).toBeVisible();
-  await expect(page.getByText("通知の鍵が更新されました。もう一度オンにしてください。")).toBeVisible();
+  await expect(page.getByText("通知の設定が新しくなりました。もう一度オンにしてください。")).toBeVisible();
   await expect(row).not.toContainText("この端末に通知が届きます");
 
   await row.getByRole("switch", { checked: false }).click();

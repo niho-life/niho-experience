@@ -84,7 +84,6 @@ export const HOST_MESSAGES_PATH = "/host/messages";
 export const HOST_REVIEWS_PATH = "/host/reviews";
 /** The traveler site has its own root layout. Use a plain link to load it. */
 export const HOST_TRAVELER_SITE_PATH = "/experiences";
-export const HOST_CONTACT_HREF = `mailto:info@niho.life?subject=${encodeURIComponent("NIHO Travel ホスト")}`;
 /** 予約に紐づかないOWNER専用の対面通訳。予約の下位画面で、下端タブは増やさない。 */
 export const HOST_TRANSLATE_PATH = "/host/translate";
 export const HOST_PREPARATIONS_PATH = "/host/preparations";

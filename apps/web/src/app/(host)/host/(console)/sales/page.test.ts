@@ -29,6 +29,7 @@ vi.mock("@/host/site-sales-payouts-server", () => ({ loadSitePayouts: (...args: 
 
 import HostSalesPage from "./page";
 import { SalesChart, SalesLoading, SalesPayoutBreakdown, SalesPayoutLines, SalesPayoutNoticeView, SalesPayoutsMessage, SalesSummaryPanel } from "@/components/host/HostSales";
+import { HostReload } from "@/components/host/HostReload";
 import { HostSalesLedger } from "@/components/host/HostSalesLedger";
 import { HostSalesWorkspace, SalesPayoutCard } from "@/components/host/HostSalesWorkspace";
 import { SITE_PAYOUTS_FAILED_TEXT, SITE_PAYOUTS_LOADING_TEXT } from "@/host/site-sales-payouts";
@@ -105,6 +106,8 @@ describe("売上", () => {
     expect(failedSales.find(SalesSummaryPanel)).toBeUndefined();
     expect(failedSales.find(HostSalesLedger)?.props.salesFailed).toBe(true);
     expect(failedSales.find(SalesChart)).toBeUndefined();
+    // 失敗は隠さず、同じ月をもう一度開く「読み直す」を共通の部品で出す（#864）。
+    expect(String(failedSales.find(HostReload)?.props.href)).toMatch(/^\/host\/sales\?.*month=2026-11/);
     expect(failedSales.find(SalesPayoutCard)?.props.next).toBe(stripe.next);
   });
 
