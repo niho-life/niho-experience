@@ -26,7 +26,7 @@ import {
 import { translationOffered } from "@/host/translate";
 import type { HostBooking } from "@/host/types";
 import { BookingCancelDialog, BookingDecisionDialog } from "./HostBookingDialogs";
-import { SiteBookingCancelDialog, type SiteCancelChoice } from "./HostSiteCancelDialogs";
+import { SiteBookingCancelDialog, SiteCancelResultUnknown, type SiteCancelChoice } from "./HostSiteCancelDialogs";
 import { guestWords } from "@/host/session";
 import { hostActionClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
@@ -207,6 +207,8 @@ export interface HostBookingDetailProps {
   headingId: string;
   /** What the last action did (role=status); empty until then. */
   notice: string;
+  /** The action did not happen (a cancellation the store did not carry out): the notice is a caution (role=alert), not a success. */
+  noticeWarn?: boolean;
   /** The booking's thread, or the way to start one; null when the guest cannot be written to (お断り・期限切れ). */
   conversation: BookingConversationLink | null;
   providerId: string;
@@ -227,6 +229,8 @@ export interface HostBookingDetailProps {
   onSiteCancel?: (choice: SiteCancelChoice) => void;
   /** While the page sends it, and what failed. */
   siteCancel?: { busy: boolean; error: string | null };
+  /** The cancellation was sent and its result is not known (#865): it is not offered again; the host reads the state first. */
+  siteCancelUnknown?: boolean;
 }
 
 /**
@@ -237,7 +241,7 @@ export interface HostBookingDetailProps {
  * cancelled, why and where its refund is, and its 料金・精算状況 comes from the experience DB
  * (SiteFeePanel). NIHO's support and fee panels, which know NIHO's bookings only, are left out.
  */
-export function HostBookingDetail({ booking, experienceTitle, today, headingId, notice, conversation, providerId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, translateRequiresOpenConsole, bookingChangeEndpoint, assignment, onApprove, onDecline, onCancel, onSiteCancel, siteCancel }: HostBookingDetailProps) {
+export function HostBookingDetail({ booking, experienceTitle, today, headingId, notice, noticeWarn = false, conversation, providerId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, translateRequiresOpenConsole, bookingChangeEndpoint, assignment, onApprove, onDecline, onCancel, onSiteCancel, siteCancel, siteCancelUnknown = false }: HostBookingDetailProps) {
   const [asking, setAsking] = useState<"approve" | "decline" | "cancel" | "siteCancel" | null>(null);
   const actions = bookingActions(booking.status);
   const siteTerms = booking.site;
@@ -274,13 +278,18 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
         {siteCancellationLines(booking).map((line) => <p key={line} className={note}>{line}</p>)}
         {cancellation?.note ? <p className={`${note} [overflow-wrap:anywhere]`}>メモ：{cancellation.note}</p> : null}
         {!nihoSupportBooking && booking.status === "confirmed" && onSiteCancel ? (
-          <>
-            {siteCancel?.error ? <p role="alert" className="text-body mb-2 text-danger">{siteCancel.error}</p> : null}
-            <button type="button" disabled={siteCancel?.busy} aria-busy={siteCancel?.busy || undefined} onClick={() => setAsking("siteCancel")} className={DANGER_ENTRY}>
-              {siteCancel?.busy ? "取り消しています…" : booking.amountYen === 0 ? "無料予約を取り消す" : "取り消して全額を返金する"}
-            </button>
-            <p className={`${note} mt-2`}>{SITE_BOOKING_SUPPORT_TEXT}</p>
-          </>
+          siteCancelUnknown ? (
+            // Sent, result not known: the same cancellation is not offered again until the state is read (#865).
+            <SiteCancelResultUnknown />
+          ) : (
+            <>
+              {siteCancel?.error ? <p role="alert" className="text-body mb-2 text-danger">{siteCancel.error}</p> : null}
+              <button type="button" disabled={siteCancel?.busy} aria-busy={siteCancel?.busy || undefined} onClick={() => setAsking("siteCancel")} className={DANGER_ENTRY}>
+                {siteCancel?.busy ? "取り消しています…" : booking.amountYen === 0 ? "無料予約を取り消す" : "取り消して全額を返金する"}
+              </button>
+              <p className={`${note} mt-2`}>{SITE_BOOKING_SUPPORT_TEXT}</p>
+            </>
+          )
         ) : null}
       </>
     );
@@ -324,14 +333,19 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
         <StatusPill status={bookingStatusLabel(booking, today)} />
         <p className="text-meta min-w-0 text-muted [overflow-wrap:anywhere]">{bookingWhen(booking)}</p>
       </div>
-      <p role="status" className={notice ? "text-body mt-5 flex items-start gap-2 rounded-2xl bg-leaf-pale px-4 py-3 text-moss" : "sr-only"}>
-        {notice ? (
-          <>
-            <HostIcon name="check" className="mt-0.5 size-4" />
-            {notice}
-          </>
-        ) : null}
-      </p>
+      {notice && noticeWarn ? (
+        // It did not happen: a caution with the reason and what to do next, never the green check of a success (#865).
+        <p role="alert" className="text-body mt-5 rounded-2xl bg-warn-pale px-4 py-3 text-warn [overflow-wrap:anywhere]">{notice}</p>
+      ) : (
+        <p role="status" className={notice ? "text-body mt-5 flex items-start gap-2 rounded-2xl bg-leaf-pale px-4 py-3 text-moss" : "sr-only"}>
+          {notice ? (
+            <>
+              <HostIcon name="check" className="mt-0.5 size-4" />
+              {notice}
+            </>
+          ) : null}
+        </p>
+      )}
 
       {siteTerms?.guestEmailUndeliverable ? (
         <p role="note" className="text-body mt-5 rounded-2xl border border-line-strong px-4 py-3 text-warn">
@@ -367,6 +381,7 @@ export function HostBookingDetail({ booking, experienceTitle, today, headingId, 
             timeZone={siteTerms?.timeZone ?? "Asia/Tokyo"}
             locale="ja"
             transport={{ endpoint: bookingChangeEndpoint, operator: true }}
+            hostWords={{ guest: booking.guest, mailUndeliverable: Boolean(siteTerms?.guestEmailUndeliverable) }}
           />
         </DetailSection>
       ) : null}

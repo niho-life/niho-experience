@@ -25,7 +25,7 @@ import type { HomeTodo } from "@/host/home";
 import { yen } from "@/host/format";
 import { messagesHref } from "@/host/messages";
 import { OTA_BOOKINGS_LIST_TEXT } from "@/host/ota-bookings";
-import { mergeSiteBookings, mergeSiteExperiences, SITE_BOOKING_LOAD_FAILED_TEXT } from "@/host/site-bookings";
+import { isSiteCancelNotDone, isSiteCancelResultUnknown, mergeSiteBookings, mergeSiteExperiences, SITE_BOOKING_LOAD_FAILED_TEXT } from "@/host/site-bookings";
 import type { HostBooking } from "@/host/types";
 import { HOST_BOOKINGS_PATH } from "@/lib/host/routes";
 import { useFocusAfterRender } from "./editor-parts";
@@ -134,11 +134,16 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
   const [filterAnchor, setFilterAnchor] = useState<HTMLElement>();
   const [cursor, setCursor] = useState<string | null>(live?.nextCursor ?? null);
   const [more, setMore] = useState<{ busy: boolean; failed: string | null }>({ busy: false, failed: null });
-  const [notice, setNotice] = useState<{ bookingId: string; text: string } | null>(null);
+  const [notice, setNotice] = useState<{ bookingId: string; text: string; warn: boolean } | null>(null);
   /** 担当 (#535): changed by 対応する / 行けません / 担当を外れる, which answer with the list as it is now. */
   const [assignments, setAssignments] = useState<HostAssignmentList | null>(initialAssignments);
   /** 取り消して全額を返金する on a booking made here (#285 slice 7): the one being sent, and what failed. */
   const [siteCancel, setSiteCancel] = useState<{ bookingId: string; busy: boolean; error: string | null } | null>(null);
+  /**
+   * The bookings whose cancellation was sent and whose result is not known (#865): each is not offered for cancelling again
+   * on this screen (any attempt would be a new command beside one that may have gone through); reading the page again settles it.
+   */
+  const [unknownCancels, setUnknownCancels] = useState<ReadonlySet<string>>(() => new Set());
   const focusLater = useFocusAfterRender();
   const listExperiences = useMemo(() => {
     return ota ? mergeSiteExperiences(experiences, ota.experiences) : experiences;
@@ -235,32 +240,40 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
   /**
    * Live: the OWNER cancels a booking made here with a full refund. The store answers the booking as it is now, which
    * replaces the one on the list. The command's UUID is new for each confirmation: a second confirmation of a booking
-   * already cancelled changes nothing and says so.
+   * already cancelled changes nothing and says so (as a caution, with the reason). A result that is not known (the answer
+   * was lost on the way, or the booking could not be read back) may have gone through with its refund: the booking is not
+   * offered for cancelling again, and the host is asked to read the state (#865).
    */
   const cancelSite = async (id: string, choice: SiteCancelChoice) => {
-    if (siteCancel?.busy) return;
+    if (siteCancel?.busy || unknownCancels.has(id)) return;
     setSiteCancel({ bookingId: id, busy: true, error: null });
+    const unknown = () => {
+      setUnknownCancels((current) => new Set(current).add(id));
+      setSiteCancel(null);
+      focusLater(DETAIL_HEADING);
+    };
     let result: Awaited<ReturnType<typeof cancelSiteBooking>>;
     try {
       result = await cancelSiteBooking({ providerId: providerDataId, bookingId: id, commandId: crypto.randomUUID(), reason: choice.reason, note: choice.note });
     } catch {
-      setSiteCancel({ bookingId: id, busy: false, error: SITE_BOOKING_LOAD_FAILED_TEXT });
+      unknown();
       return;
     }
     if (!result.ok) {
-      setSiteCancel({ bookingId: id, busy: false, error: result.message });
+      if (isSiteCancelResultUnknown(result.message)) unknown();
+      else setSiteCancel({ bookingId: id, busy: false, error: result.message });
       return;
     }
     const updated = result.booking;
     setBookings((current) => current.map((booking) => (booking.id === id ? updated : booking)));
     refreshHostBadges();
     setSiteCancel(null);
-    report(id, result.message);
+    report(id, result.message, isSiteCancelNotDone(result.message));
   };
 
-  /** After 承認・お断り・取消: the result in words, and focus on the booking's name (the button pressed is gone). */
-  const report = (id: string, text: string) => {
-    setNotice({ bookingId: id, text });
+  /** After 承認・お断り・取消: the result in words, and focus on the booking's name (the button pressed is gone). `warn`: it did not happen. */
+  const report = (id: string, text: string, warn = false) => {
+    setNotice({ bookingId: id, text, warn });
     focusLater(DETAIL_HEADING);
   };
 
@@ -287,6 +300,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
       today={today}
       headingId={DETAIL_HEADING}
       notice={notice?.bookingId === selected.id ? notice.text : ""}
+      noticeWarn={notice?.bookingId === selected.id && notice.warn}
       conversation={conversationOf(selected)}
       providerId={providerDataId}
       supportPreview={supportPreview}
@@ -307,6 +321,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
       }}
       onSiteCancel={live?.canCancel && selected.site && selected.site.salesKind !== "NIHO_SUPPORT_15" ? (choice) => void cancelSite(selected.id, choice) : undefined}
       siteCancel={siteCancel?.bookingId === selected.id ? siteCancel : undefined}
+      siteCancelUnknown={unknownCancels.has(selected.id)}
       onCancel={(cancellation: BookingCancellation) => {
         const done = change(selected.id, (booking, at) => cancelBooking(booking, cancellation, at));
         if (!done) return;

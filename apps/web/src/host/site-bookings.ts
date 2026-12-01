@@ -74,6 +74,61 @@ export function siteCancellationLines(booking: Pick<HostBooking, "amountYen" | "
 /** A payment under review (確認待ち): it arrived after the hold was released. */
 export const SITE_BOOKING_PAYMENT_REVIEW_TEXT = "仮押さえの期限のあとに支払いが届きました。席は確保されていません";
 export const SITE_BOOKING_LOAD_FAILED_TEXT = "予約を読み込めませんでした。時間をおいて、もう一度お試しください。";
+
+/*
+ * 取消 (#865): what the host is told when a cancellation did not go as asked. The two cases are told apart by the
+ * message (the actions answer the same shapes as before), so the screen shows each in its own way.
+ */
+
+/**
+ * The cancellation was sent, and what became of it is not known: the answer was lost on the way, or the booking could not
+ * be read back afterwards. It may have gone through, refund included, so the screen asks the host to read the state again
+ * and never offers the same cancellation a second time.
+ */
+export const SITE_CANCEL_RESULT_UNKNOWN_TEXT = "取消の結果を確認できません。返金されている場合があります。状態を読み直してください。";
+export function isSiteCancelResultUnknown(message: string): boolean {
+  return message === SITE_CANCEL_RESULT_UNKNOWN_TEXT;
+}
+
+/** Starts every message of a cancellation the store did not carry out (a booking or session that cannot be cancelled): shown as a caution, not as a success. */
+export const SITE_CANCEL_NOT_DONE_LEAD = "取り消しは行われていません。";
+export function isSiteCancelNotDone(message: string): boolean {
+  return message.startsWith(SITE_CANCEL_NOT_DONE_LEAD);
+}
+
+/** Why one booking was not cancelled, and what to do next, from the booking as the store has it now. */
+export function siteBookingNotCancelledText(booking: Pick<HostBooking, "status" | "site">): string {
+  const reason =
+    booking.status === "cancelled" ? "この予約は、すでに取り消されています。返金の状況は、この下の記録で確かめられます。"
+      : booking.status === "payment_review" ? "この予約は支払いの確認待ちです。確認と取消は NIHO サポートが行うため、ここですることはありません。"
+        : booking.site?.salesKind === "NIHO_SUPPORT_15" ? "この予約の取消と返金は NIHO サポートが行います。ここですることはありません。"
+          : "この予約は、いまの状態ではここから取り消せません。状態を確かめて、NIHO サポートへご連絡ください。";
+  return `${SITE_CANCEL_NOT_DONE_LEAD}${reason}`;
+}
+
+/** Why a whole session was not called off, and what to do next, from its bookings as the store has them now (null: it has none here). */
+export function siteSessionNotCancelledText(session: { readonly bookings: readonly Pick<HostBooking, "status" | "site" | "ota">[] } | null): string {
+  const own = (session?.bookings ?? []).filter((booking) => !booking.ota);
+  const reason =
+    own.some((booking) => booking.status === "confirmed" && booking.site?.salesKind === "NIHO_SUPPORT_15")
+      ? "この回には、取消と返金を NIHO サポートが行う予約があるため、まとめては中止できません。NIHO サポートへご連絡ください。"
+      : !own.some((booking) => booking.status === "confirmed")
+        ? "この回には、確定している予約がありません。すでに取り消されているか、支払いの確認待ちです。表示を最新にしました。"
+        : "この回は、いまの状態ではここから中止できません。状態を確かめて、NIHO サポートへご連絡ください。";
+  return `${SITE_CANCEL_NOT_DONE_LEAD}${reason}`;
+}
+
+/**
+ * この回を中止 cancels the bookings made here only: a reservation site's guests stay booked there. One line for each site,
+ * with its name and how many, so the host cancels them where they were made. Cancelled ones are not counted.
+ */
+export function siteOtaStayLines(bookings: readonly Pick<HostBooking, "status" | "ota">[]): string[] {
+  const counts = new Map<string, number>();
+  for (const booking of bookings) {
+    if (booking.ota && booking.status !== "cancelled") counts.set(booking.ota.siteLabel, (counts.get(booking.ota.siteLabel) ?? 0) + 1);
+  }
+  return [...counts].map(([site, count]) => `${site} の ${count} 件は取り消されません。${site} で取り消してください。`);
+}
 /** 申込経路 of a booking made on this site's own pages. */
 export const SITE_BOOKING_CHANNEL = "体験サイト";
 /** 申込経路 of a booking made from the widget on the host's own site (#638). The site's address is not shown. */

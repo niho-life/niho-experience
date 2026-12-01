@@ -38,7 +38,7 @@ import {
   type SessionCancelResult,
 } from "@/host/session";
 import { cancelSiteSession, recordOtaAttendance, recordSiteAttendance } from "@/host/actions";
-import { SITE_BOOKING_LOAD_FAILED_TEXT, SITE_BOOKING_PAYMENT_REVIEW_TEXT, SITE_SESSION_SUPPORT_TEXT, siteCancellationLines } from "@/host/site-bookings";
+import { isSiteCancelNotDone, isSiteCancelResultUnknown, SITE_BOOKING_PAYMENT_REVIEW_TEXT, SITE_SESSION_SUPPORT_TEXT, siteCancellationLines, siteOtaStayLines } from "@/host/site-bookings";
 import { SITE_ATTENDANCE_FAILED_TEXT, siteSessionCountLines } from "@/host/site-sessions";
 import type { HostAttendance, HostBooking } from "@/host/types";
 import { DISABLED, useFocusAfterRender } from "./editor-parts";
@@ -47,7 +47,7 @@ import { HostIcon } from "./HostIcon";
 import { OtaSourceBadge } from "./HostOtaBookingDetail";
 import { OTA_BOOKING_PENDING_TEXT, otaStatusLabel } from "@/host/ota-bookings";
 import { SessionCancelDialog, SessionContactDialog, type SessionContact } from "./HostSessionDialogs";
-import { SiteSessionCancelDialog, type SiteCancelChoice } from "./HostSiteCancelDialogs";
+import { SiteCancelResultUnknown, SiteSessionCancelDialog, type SiteCancelChoice } from "./HostSiteCancelDialogs";
 import { HostSubHeader } from "./HostSubHeader";
 import { consoleButtonClass, HOST_SURFACE } from "./host-ui";
 import { HostPageBody, InitialAvatar, SectionTitle, StatusPill, SubPageHead } from "./ui";
@@ -56,6 +56,8 @@ const CANCELLED_HEADING = "session-cancelled";
 /** This site's bookings: how often the screen's clock moves on, so 出欠 opens at the start without a reload. */
 const CLOCK_MS = 30_000;
 const NOTICE = "flex items-start gap-1.5 rounded-xl bg-leaf-pale px-3 py-2 text-meta   text-moss";
+/** What did not happen (a cancellation the store did not carry out), and the guests a cancellation leaves booked elsewhere: a caution, not a success. */
+const NOTICE_WARN = "rounded-xl bg-warn-pale px-3 py-2 text-meta text-warn [overflow-wrap:anywhere]";
 
 export interface HostSessionProps {
   session: HostSessionView;
@@ -230,10 +232,17 @@ function GuestRow({ booking, messageHref, aside, children }: { booking: HostBook
 export function HostSession({ session, now, providerId, site = null, ota = null, pageNotice }: HostSessionProps) {
   const [bookings, setBookings] = useState<readonly HostBooking[]>(session.bookings);
   const [notice, setNotice] = useState("");
+  /** The notice is a caution (the action did not happen), not a success. */
+  const [noticeWarn, setNoticeWarn] = useState(false);
+  /** After この回を中止: the reservation sites' guests who stay booked there, one line for each site (#865). */
+  const [otaStay, setOtaStay] = useState<readonly string[]>([]);
   const [cancellation, setCancellation] = useState<{ reason: SessionCancelReason; results: SessionCancelResult[] } | null>(null);
   const [asking, setAsking] = useState<"contact" | "cancel" | "siteCancel" | null>(null);
-  /** この回を中止 of this site's bookings (#285 slice 7): while it is sent, and what failed. */
-  const [siteCancel, setSiteCancel] = useState<{ busy: boolean; error: string | null }>({ busy: false, error: null });
+  /**
+   * この回を中止 of this site's bookings (#285 slice 7): while it is sent, and what failed. `unknown`: it was sent and its
+   * result is not known (#865), so it is not offered again until the host reads the state.
+   */
+  const [siteCancel, setSiteCancel] = useState<{ busy: boolean; error: string | null; unknown: boolean }>({ busy: false, error: null, unknown: false });
   /** 出欠 of this site's bookings (#107): the bookings whose mark is being kept, and the last failure. */
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
   const [attendanceError, setAttendanceError] = useState("");
@@ -291,10 +300,15 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
       ? "この回を中止する（有料予約は全額返金）"
       : "この回を中止する（全員に全額返金）";
 
+  const showNotice = (text: string, warn = false) => {
+    setNotice(text);
+    setNoticeWarn(warn);
+  };
+
   /** Live: the OWNER calls the session off; the store answers the session as it is now. */
   const cancelSite = async (choice: SiteCancelChoice) => {
-    if (!site?.providerId || siteCancel.busy) return;
-    setSiteCancel({ busy: true, error: null });
+    if (!site?.providerId || siteCancel.busy || siteCancel.unknown) return;
+    setSiteCancel({ busy: true, error: null, unknown: false });
     let result: Awaited<ReturnType<typeof cancelSiteSession>>;
     try {
       result = await cancelSiteSession({
@@ -302,17 +316,21 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
         commandId: crypto.randomUUID(), reason: choice.reason, note: choice.note,
       });
     } catch {
-      setSiteCancel({ busy: false, error: SITE_BOOKING_LOAD_FAILED_TEXT });
+      // Sent, and the answer was lost: it may have gone through with its refunds (#865).
+      setSiteCancel({ busy: false, error: null, unknown: true });
       return;
     }
     if (!result.ok) {
-      setSiteCancel({ busy: false, error: result.message });
+      setSiteCancel({ busy: false, ...(isSiteCancelResultUnknown(result.message) ? { error: null, unknown: true } : { error: result.message, unknown: false }) });
       return;
     }
     // The store answers this site's bookings; the OTA ones stay as they were.
     if (result.session) setBookings([...result.session.bookings, ...bookings.filter((booking) => booking.ota)]);
-    setSiteCancel({ busy: false, error: null });
-    setNotice(result.message);
+    setSiteCancel({ busy: false, error: null, unknown: false });
+    const notDone = isSiteCancelNotDone(result.message);
+    showNotice(result.message, notDone);
+    // What this cancels is this site's bookings only: say which guests stay booked on their reservation sites.
+    setOtaStay(notDone ? [] : siteOtaStayLines(bookings));
   };
 
   const mark = (id: string, value: HostAttendance) => {
@@ -323,7 +341,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
       return;
     }
     setBookings(bookings.map((item) => (item.id === id ? recordAttendance(item, value, phase) : item)));
-    setNotice(attendanceNotice(booking, value));
+    showNotice(attendanceNotice(booking, value));
   };
 
   /** Live (#107): the store keeps the mark once the session has started by its clock; the row shows what it kept. */
@@ -350,7 +368,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
     }
     const kept = result.attendance;
     setBookings((current) => current.map((item) => (item.id === booking.id ? { ...item, attendance: kept } : item)));
-    setNotice(kept ? attendanceNotice(booking, kept) : "");
+    showNotice(kept ? attendanceNotice(booking, kept) : "");
   };
 
   /** 中止, or 失敗した予約をもう一度: only what is still to cancel is tried, and each booking's latest result is kept. */
@@ -442,14 +460,23 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
             {phase === "before" && recordsAttendance && participants.some((booking) => booking.status === "confirmed") ? <p className="mt-0.5 text-meta text-muted">出欠は{ATTENDANCE_LOCKED_TEXT}</p> : null}
           </div>
           {attendanceError ? <p role="alert" className="mx-4 mb-2 text-body   text-danger md:mx-5">{attendanceError}</p> : null}
-          <p role="status" className={notice ? `${NOTICE} mx-4 mb-2 md:mx-5` : "sr-only"}>
-            {notice ? (
-              <>
-                <HostIcon name="check" className="mt-0.5 size-4" />
-                {notice}
-              </>
-            ) : null}
-          </p>
+          {notice && noticeWarn ? (
+            <p role="alert" className={`${NOTICE_WARN} mx-4 mb-2 md:mx-5`}>{notice}</p>
+          ) : (
+            <p role="status" className={notice ? `${NOTICE} mx-4 mb-2 md:mx-5` : "sr-only"}>
+              {notice ? (
+                <>
+                  <HostIcon name="check" className="mt-0.5 size-4" />
+                  {notice}
+                </>
+              ) : null}
+            </p>
+          )}
+          {otaStay.length ? (
+            <ul aria-label="予約サイトの予約はそのままです" className={`${NOTICE_WARN} mx-4 mb-2 md:mx-5`}>
+              {otaStay.map((line) => <li key={line}>{line}</li>)}
+            </ul>
+          ) : null}
           {participants.length ? (
             <ul>
               {participants.map((booking) => (
@@ -535,12 +562,19 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
 
         {site && own.length ? (
           <div className="mt-5">
-            {siteCancel.error ? <p role="alert" className="mb-2 text-body   text-danger">{siteCancel.error}</p> : null}
-            {siteCancellable ? (
-              <button type="button" disabled={siteCancel.busy} aria-busy={siteCancel.busy || undefined} onClick={() => setAsking("siteCancel")} className={`${DANGER_BUTTON} mb-2 max-md:w-full`}>
-                {siteCancel.busy ? "中止しています…" : siteCancellationLabel}
-              </button>
-            ) : null}
+            {siteCancel.unknown ? (
+              // Sent, result not known: the same cancellation is not offered again until the state is read (#865).
+              <div className="mb-2"><SiteCancelResultUnknown /></div>
+            ) : (
+              <>
+                {siteCancel.error ? <p role="alert" className="mb-2 text-body   text-danger">{siteCancel.error}</p> : null}
+                {siteCancellable ? (
+                  <button type="button" disabled={siteCancel.busy} aria-busy={siteCancel.busy || undefined} onClick={() => setAsking("siteCancel")} className={`${DANGER_BUTTON} mb-2 max-md:w-full`}>
+                    {siteCancel.busy ? "中止しています…" : siteCancellationLabel}
+                  </button>
+                ) : null}
+              </>
+            )}
             <p className="text-body  text-muted">{hasOfficeBooking ? "開催中止を検討する場合は、NIHO事務局にご相談ください。" : SITE_SESSION_SUPPORT_TEXT}</p>
           </div>
         ) : null}
@@ -566,6 +600,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
           when={`${shortDateWithWeekdayJa(session.date)}${session.start}`}
           bookings={siteConfirmed.length}
           refundYen={siteRefundYen}
+          otaStay={siteOtaStayLines(bookings)}
           onConfirm={(choice) => void cancelSite(choice)}
           onClose={() => setAsking(null)}
         />
