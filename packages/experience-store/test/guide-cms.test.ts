@@ -6,6 +6,15 @@ import { StoreValidationError } from "../src/errors.ts";
 import { GuideRepository, parseGuideContent } from "../src/guides.ts";
 
 describe("guide CMS schema", () => {
+  it("allows rights to be recorded only with the UPLOADING to READY transition", async () => {
+    const sql = await readFile(new URL("../migrations/0110_guide_media_atomic_ready_rights.sql", import.meta.url), "utf8");
+    assert.match(sql, /^BEGIN;/);
+    assert.match(sql, /COMMIT;\s*$/);
+    assert.match(sql, /CREATE OR REPLACE FUNCTION protect_guide_media_asset\(\)/);
+    assert.match(sql, /OLD\.state = 'UPLOADING' AND NEW\.state = 'READY'/);
+    assert.match(sql, /OLD\.public_credit IS NOT NULL[\s\S]*NEW\.public_credit IS DISTINCT FROM OLD\.public_credit/);
+  });
+
   it("adds provider-owned draft flexibility, immutable upload actors, and operations stop state", async () => {
     const sql = await readFile(new URL("../migrations/0067_guide_provider_ownership.sql", import.meta.url), "utf8");
     assert.match(sql, /^BEGIN;/);
