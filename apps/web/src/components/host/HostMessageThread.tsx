@@ -14,7 +14,7 @@ import { consoleButtonClass, hostActionClass } from "./host-ui";
 import { HostMessageComposer, type SendReply } from "./HostMessageComposer";
 import type { MessageDraftStore } from "./HostMessageDrafts";
 import { honorificName, MessageAvatar, useLatestMessage, useMessageViewport } from "./HostMessageUI";
-import { guestLanguageLabel, isResolved, RESOLVE_CONFIRM_BODY, RESOLVED_EXPLANATION } from "./HostMessageWords";
+import { bookingTimingLabel, guestLanguageLabel, isResolved, RESOLVE_CONFIRM_BODY, RESOLVED_EXPLANATION } from "./HostMessageWords";
 
 export type { ReplyInput } from "./HostMessageComposer";
 
@@ -155,13 +155,13 @@ function ThreadIntro({ thread, experience, today }: { thread: HostThread; experi
 
 const PAGE_LINK = "text-meta mt-1 inline-flex min-h-11 items-center gap-1 text-ink underline underline-offset-4 hover:text-moss";
 
-/** 予約の会話の右列（#842）：写真つきの要約（日時・人数・状態）と「予約を見る」。状態は予約が受け付けているか（`closed`）だけが分かる。 */
-function BookingSummary({ thread, experience, linkProviderId }: { thread: HostThread & { booking: NonNullable<HostThread["booking"]> }; experience: HostConversationExperience; linkProviderId: string | null }) {
+/** 予約の会話の右列（#842）：写真つきの要約（日時・人数・予約）と「予約を見る」。予約は日付と受け付けているか（`closed`）だけが分かる（#869：予約の画面の区分と同じ言葉）。 */
+function BookingSummary({ thread, experience, linkProviderId, today }: { thread: HostThread & { booking: NonNullable<HostThread["booking"]> }; experience: HostConversationExperience; linkProviderId: string | null; today: string }) {
   const { booking } = thread;
   const rows = [
     ["日時", `${shortDateWithWeekdayJa(booking.date)}${booking.start}`],
     ["人数", `${booking.guests}名`],
-    ["状態", booking.closed ? "終了" : "予約あり"],
+    ["予約", bookingTimingLabel(booking, today)],
   ] as const;
   return (
     <section aria-label="予約の内容">
@@ -202,7 +202,7 @@ type ResolutionResult = { ok: true; message: string; changed: boolean } | { ok: 
  * 会話の右列の中身（`xl` 以上は常設の列、それより狭い幅は「詳細」のダイアログ）。
  * 予約の要約のほか、対応済みにする・原文で表示・NIHOに問い合わせ・終了の理由を、ここに必ず残す。旅行者のメールアドレス・電話は出さない。
  */
-function ThreadDetails({ thread, experience, viewer, linkProviderId, showOriginal, onOriginal, onResolve, resolutionBlocked }: { thread: HostThread; experience: HostConversationExperience; viewer: HostConversationPerson | null; linkProviderId: string | null; showOriginal: boolean; onOriginal: () => void; onResolve: (lastGuestMessageId: string) => Promise<ResolutionResult>; resolutionBlocked: boolean }) {
+function ThreadDetails({ thread, experience, today, viewer, linkProviderId, showOriginal, onOriginal, onResolve, resolutionBlocked }: { thread: HostThread; experience: HostConversationExperience; today: string; viewer: HostConversationPerson | null; linkProviderId: string | null; showOriginal: boolean; onOriginal: () => void; onResolve: (lastGuestMessageId: string) => Promise<ResolutionResult>; resolutionBlocked: boolean }) {
   const resolutionStatus = useRef<HTMLParagraphElement>(null);
   const resolving = useRef(false);
   const stayButton = useRef<HTMLButtonElement>(null);
@@ -224,7 +224,7 @@ function ThreadDetails({ thread, experience, viewer, linkProviderId, showOrigina
   const booking = thread.booking;
   return (
     <div className="pb-4">
-      {booking ? <BookingSummary thread={{ ...thread, booking }} experience={experience} linkProviderId={linkProviderId} /> : <ConversationContext thread={thread} experience={experience} />}
+      {booking ? <BookingSummary thread={{ ...thread, booking }} experience={experience} linkProviderId={linkProviderId} today={today} /> : <ConversationContext thread={thread} experience={experience} />}
       {thread.booking?.closed ? <div className="text-body mt-4 rounded-2xl bg-sand p-4"><b className="text-label block text-ink">この会話は終了しました</b><span className="text-meta text-muted">{BOOKING_THREAD_CLOSED_TEXT}</span></div> : null}
       <div className="mt-4 border-t border-line pt-2">
         {canResolve || resolution.message || resolved ? (
@@ -240,7 +240,7 @@ function ThreadDetails({ thread, experience, viewer, linkProviderId, showOrigina
                 <button type="button" disabled={resolution.busy} onClick={() => setConfirming(true)} className={hostActionClass("link", { extra: "disabled:cursor-wait disabled:opacity-60" })}>
                   {resolution.busy ? "対応済みにしています…" : "対応済みにする"}
                 </button>
-                <p className="text-meta text-muted">返信せずに閉じます。新しいメッセージが届くと、返信待ちに戻ります。</p>
+                <p className="text-meta mb-2 text-muted">返信せずに閉じます。新しいメッセージが届くと、返信待ちに戻ります。</p>
               </>
             ) : null}
           </div>
@@ -331,7 +331,7 @@ export function HostMessageThread({ thread, experience, today, headingId, backHr
     return () => media.removeEventListener("change", widen);
   }, [detailsOpen]);
 
-  const details = <ThreadDetails thread={thread} experience={experience} viewer={self} linkProviderId={linkProviderId} showOriginal={showAllOriginal} onOriginal={() => { setShowAllOriginal((show) => !show); setOriginals(new Set()); }} onResolve={onResolve} resolutionBlocked={loading !== null} />;
+  const details = <ThreadDetails thread={thread} experience={experience} today={today} viewer={self} linkProviderId={linkProviderId} showOriginal={showAllOriginal} onOriginal={() => { setShowAllOriginal((show) => !show); setOriginals(new Set()); }} onResolve={onResolve} resolutionBlocked={loading !== null} />;
   const subtitle = isPersonThread(thread) ? (thread.person ? `${honorificName(thread.person.name)}あて` : "人物ページから") : thread.booking ? threadContext(thread) : `予約前の質問${thread.topic ? ` · ${thread.topic}` : ""}`;
   const subtitleShown = isResolved(thread) ? `対応済み · ${subtitle}` : subtitle;
   return (
@@ -374,7 +374,7 @@ export function HostMessageThread({ thread, experience, today, headingId, backHr
         </div>
         {thread.booking?.closed ? <div className="text-meta shrink-0 px-5 py-4 text-center text-muted"><p>この予約の会話は終了しました。</p><button type="button" onClick={openDetails} className={`${TEXT_BUTTON} xl:hidden`}>詳細を見る</button></div> : <HostMessageComposer thread={thread} providerId={providerId} drafts={drafts} onSend={onSend} />}
       </section>
-      <aside aria-label="会話の内容" className="hidden min-h-0 overflow-y-auto overscroll-contain border-l border-line bg-canvas px-8 py-6 xl:block xl:h-[calc(100dvh-var(--host-top,0px))]">
+      <aside aria-label="会話の内容" className="hidden min-h-0 overflow-y-auto overscroll-contain border-l border-line bg-canvas px-8 pt-[18px] pb-6 xl:block xl:h-[calc(100dvh-var(--host-top,0px))]">
         {details}
       </aside>
       <dialog ref={dialog} aria-label="詳細" className="fixed inset-x-0 top-auto bottom-0 m-0 max-h-[92dvh] w-full max-w-none rounded-t-[24px] bg-canvas px-5 pt-2 pb-[max(1.5rem,env(safe-area-inset-bottom))] text-ink backdrop:bg-ink/40 lg:inset-y-0 lg:right-0 lg:left-auto lg:h-dvh lg:max-h-none lg:w-[360px] lg:rounded-none lg:shadow-[-12px_0_30px_rgb(0_0_0/0.08)] xl:hidden">

@@ -238,6 +238,27 @@ test("招待が有効なら、権限を確認してから送り、同じ画面�
   expect(errors).toEqual([]);
 });
 
+test("メンバーを読み込めなかったときは、文だけで終わらず「読み直す」で読み直せる (#869)", async ({ page }) => {
+  const errors = await mountHarness(page);
+  const owner = { hostAccountId: `hst_${"1".repeat(32)}`, role: "OWNER", label: "合成のオーナー" };
+  let failing = true;
+  await page.route(`${ORIGIN}/host/api/team/**`, (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/members")) return failing ? route.fulfill({ status: 500, json: {} }) : route.fulfill({ json: { contractVersion: 1, teamRevision: 0, members: [owner] } });
+    if (path.endsWith("/invitations")) return route.fulfill({ json: { contractVersion: 1, invitations: [] } });
+    return route.fulfill({ status: 405 });
+  });
+  await page.evaluate(() => window.mountHostTeam("provider-a", true));
+  await expect(page.getByRole("alert")).toContainText("メンバーを読み込めませんでした");
+  const retry = page.getByRole("button", { name: "読み直す", exact: true });
+  await expect(retry).toBeVisible();
+  failing = false;
+  await retry.click();
+  await expect(page.getByText("合成のオーナー")).toBeVisible();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
 const PNG_FILE = { name: "face.png", mimeType: "image/png", buffer: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") };
 
 async function mountProfile(page: Page, options: Parameters<typeof createMock>[1] & { editable?: boolean; kind?: "PERSON" | "BUSINESS" | null; live?: boolean } = {}) {

@@ -54,3 +54,13 @@ export function guestLanguageLabel(guestLanguage: HostThread["guestLanguage"]): 
   const name = languageNameJa(code);
   return name === "外国語" ? null : name;
 }
+
+/**
+ * 予約の要約の「予約」の言葉（#869）。予約の画面の区分と同じ言葉で言い、会話の応答にある事実だけから決める：
+ * 受け付けている予約は、日付でこれから／過去、受け付けを終えた予約（取消済み・体験から30日を過ぎた）は「終了」（絞り込みの「終了」と同じ）。
+ * 応答に予約の状態（確定・承認待ち…）が無いので、それは書かない。
+ */
+export function bookingTimingLabel(booking: { date: string; closed?: boolean }, today: string): "これから" | "過去" | "終了" {
+  if (booking.closed) return "終了";
+  return booking.date < today ? "過去" : "これから";
+}

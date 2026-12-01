@@ -25,7 +25,8 @@ describe("会話の右の列（#842）", () => {
     const html = render(booked);
     expect(html).toContain('aria-label="予約の内容"');
     expect(html).toContain('src="/pilot/community-dinner/01-long-table.webp"');
-    for (const text of ["日時", "12/5（土）18:00", "人数", "2名", "状態", "予約あり"]) expect(html).toContain(text);
+    for (const text of ["日時", "12/5（土）18:00", "人数", "2名", "予約", "これから"]) expect(html).toContain(text);
+    expect(html).not.toContain("予約あり");
     expect(html).toMatch(/<a [^>]*href="\/host\/bookings\?booking=00000000-0000-4000-8000-00000000b101"[^>]*>予約を見る<\/a>/);
   });
 

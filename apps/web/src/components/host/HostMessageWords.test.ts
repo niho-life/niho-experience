@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HostThread, HostThreadMessage } from "@/host/types";
-import { emptyListCopy, guestLanguageLabel, isResolved, matchesFilter, moreListCopy, RESOLVE_CONFIRM_BODY, RESOLVED_EXPLANATION } from "./HostMessageWords";
+import { bookingTimingLabel, emptyListCopy, guestLanguageLabel, isResolved, matchesFilter, moreListCopy, RESOLVE_CONFIRM_BODY, RESOLVED_EXPLANATION } from "./HostMessageWords";
 
 const guestMessage = (id: string, at = "2026-12-01T09:00"): HostThreadMessage => ({ id, from: "guest", at, original: "Hello", language: "en", translation: "こんにちは", viaEmail: false });
 const hostMessage = (id: string, at = "2026-12-01T10:00"): HostThreadMessage => ({ id, from: "host", at, japanese: "はい", english: "Yes", status: "sent" });
@@ -67,5 +67,14 @@ describe("言葉の決まり", () => {
     expect(guestLanguageLabel("en")).toBe("英語");
     expect(guestLanguageLabel(undefined)).toBe("英語");
     expect(guestLanguageLabel("xx" as never)).toBeNull();
+  });
+});
+
+describe("予約の要約の言葉（#869）", () => {
+  it("受け付けている予約は日付でこれから／過去、受け付けを終えた予約は「終了」（予約の画面の区分と同じ言葉）", () => {
+    expect(bookingTimingLabel({ date: "2026-12-05" }, "2026-12-01")).toBe("これから");
+    expect(bookingTimingLabel({ date: "2026-12-01" }, "2026-12-01")).toBe("これから");
+    expect(bookingTimingLabel({ date: "2026-11-30" }, "2026-12-01")).toBe("過去");
+    expect(bookingTimingLabel({ date: "2026-12-05", closed: true }, "2026-12-01")).toBe("終了");
   });
 });

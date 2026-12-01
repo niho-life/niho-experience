@@ -11,7 +11,7 @@ import { HostEmptyState } from "./HostEmptyState";
 import { HostSegmented } from "./HostSegmented";
 import { useAnyMessageDraft, useMessageDraftStore } from "./HostMessageDrafts";
 import { HostMessageRow } from "./HostMessageRow";
-import { threadToOpen } from "./HostMessageRead";
+import { readPages, threadToOpen, type MessagePage } from "./HostMessageRead";
 import { HostMessageThread, type ReplyInput } from "./HostMessageThread";
 import { emptyListCopy, isResolved, matchesFilter, moreListCopy, type MessageFilter } from "./HostMessageWords";
 import { honorificName } from "./HostMessageUI";
@@ -137,7 +137,7 @@ export function HostMessages(props: HostMessagesProps) {
   };
 
   /** 次の1ページを読んで一覧に足す。失敗したら null（理由は more.failed に出る）。 */
-  const readPage = async (from: string): Promise<{ next: string | null; foundWaiting: boolean } | null> => {
+  const readPage = async (from: string): Promise<MessagePage | null> => {
     try {
       const result = await loadMoreGuestQuestionThreads({ providerId, cursor: from });
       if (!result.ok) {
@@ -147,7 +147,7 @@ export function HostMessages(props: HostMessagesProps) {
       setThreads((current) => [...current, ...result.threads.filter((thread) => !current.some((item) => item.id === thread.id))]);
       setExperiences((current) => [...current, ...result.experiences.filter((experience) => !current.some((item) => item.id === experience.id))]);
       setCursor(result.nextCursor);
-      return { next: result.nextCursor, foundWaiting: result.threads.some((thread) => Boolean(waitingSince(thread))) };
+      return { next: result.nextCursor, found: result.threads.some((thread) => Boolean(waitingSince(thread))) };
     } catch {
       setMore({ busy: false, seeking: false, failed: MORE_FAILED });
       return null;
@@ -163,14 +163,9 @@ export function HostMessages(props: HostMessagesProps) {
     reading.current = true;
     setMore({ busy: true, seeking: seek, failed: null });
     try {
-      let from: string | null = cursor;
-      for (let pages = 0; from && pages < (seek ? SEEK_PAGES : 1); pages += 1) {
-        const page = await readPage(from);
-        if (!page) return;
-        from = page.next;
-        if (seek && page.foundWaiting) break;
-      }
-      setMore({ busy: false, seeking: false, failed: null });
+      const result = await readPages({ from: cursor, pages: seek ? SEEK_PAGES : 1, stopWhenFound: seek, read: readPage });
+      // 失敗の理由は readPage が more.failed に出している。
+      if (result.ok) setMore({ busy: false, seeking: false, failed: null });
     } finally {
       reading.current = false;
     }
@@ -253,16 +248,18 @@ export function HostMessages(props: HostMessagesProps) {
   ];
 
   return (
-    <div data-host-messages-workspace className={`min-w-0 bg-canvas lg:grid lg:h-[calc(100dvh-var(--host-top,0px))] lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] ${sub ? "h-[calc(100dvh-var(--host-top,0px))] overflow-hidden" : ""}`}>
+    <div data-host-messages-workspace className={`min-w-0 bg-canvas lg:grid lg:h-[calc(100dvh-var(--host-top,0px))] lg:grid-cols-[360px_minmax(0,1fr)] xl:grid-cols-[420px_minmax(0,1fr)] ${sub ? "h-[calc(100dvh-var(--host-top,0px))] overflow-hidden" : ""}`}>
       <div className={`min-w-0 lg:flex lg:min-h-0 lg:flex-col lg:border-r lg:border-line ${sub ? "max-lg:hidden" : ""}`}>
-        <div className="shrink-0 px-6 pt-4 max-[360px]:px-4 md:pt-8 lg:px-6 lg:pt-10">
+        <div className="shrink-0 px-6 pt-4 max-[360px]:px-4 md:pt-8 lg:px-6 lg:pt-10 xl:px-12">
           <h1 data-host-page-title className="text-title">メッセージ</h1>
           {pageNotice ? <p role="alert" className="text-body mt-3 rounded-2xl bg-warn-pale px-4 py-3 text-warn">{pageNotice}</p> : null}
-          <div className="mt-5 pb-3 lg:mt-6">
+          {/* 左端は、ヘッダーのロゴ・ほかの画面と同じ（xl で 48px、それ未満は 24px、360px 以下は 16px）。行の頭文字も同じ左端に置く。 */}
+          {/* 4つ（すべて・返信待ち・対応済み・終了）が左の列に収まるよう、このボタンの横の余白だけ詰める（共通部品は変えない）。 */}
+          <div className="mt-5 pb-3 lg:mt-6 [&_button]:px-2.5! [&_button]:text-meta!">
             <HostSegmented label="絞り込み" current={filter} items={filters} onSelect={chooseFilter} />
           </div>
         </div>
-        <section aria-label="メッセージの一覧" className="min-h-0 px-3 pb-6 sm:px-4 lg:flex-1 lg:overflow-y-auto">
+        <section aria-label="メッセージの一覧" className="min-h-0 px-2 pb-6 max-[360px]:px-0 lg:flex-1 lg:overflow-y-auto xl:px-8">
           {visible.length ? <ul className="flex flex-col gap-1">{visible.map((thread) => {
             const last = lastMessage(thread);
             const experience = experienceOf(thread.experienceId);
