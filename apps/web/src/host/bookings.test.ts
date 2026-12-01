@@ -3,6 +3,7 @@ import {
   actionTime,
   approveBooking,
   BOOKING_FILTERS,
+  bookingsEmptyTitle,
   bookingActions,
   bookingDays,
   bookingFilterOf,
@@ -46,13 +47,13 @@ describe("the bookings list", () => {
     const upcoming = list("upcoming");
     expect(shape(upcoming)).toEqual([
       // Today's tea time is over by the preview's 15:30, but still today's: attendance is recorded on the day (#107).
-      ["10月21日（水）13:00", "4 / 8名", ["Aiko Tanaka", "Tom Becker"]],
-      ["10月22日（木）18:00", "4 / 8名", ["Lucas & Mia Chen", "Emma Larsson"]],
-      ["10月24日（土）18:00", "1 / 8名", ["Noah Williams"]],
+      ["10月21日（水）13:00", "4 / 8人", ["Aiko Tanaka", "Tom Becker"]],
+      ["10月22日（木）18:00", "4 / 8人", ["Lucas & Mia Chen", "Emma Larsson"]],
+      ["10月24日（土）18:00", "1 / 8人", ["Noah Williams"]],
       // The traveler asked to cancel: still to be handled, but it keeps no seat.
-      ["10月25日（日）13:00", "0 / 8名", ["Mateo García"]],
-      ["10月27日（火）18:00", "3 / 8名", ["Sofia Rossi"]],
-      ["10月29日（木）18:00", "3 / 8名", ["Ana Souza"]],
+      ["10月25日（日）13:00", "0 / 8人", ["Mateo García"]],
+      ["10月27日（火）18:00", "3 / 8人", ["Sofia Rossi"]],
+      ["10月29日（木）18:00", "3 / 8人", ["Ana Souza"]],
     ]);
     expect(upcoming.map((group) => group.title)).toEqual(Array(6).fill("Kamakura Community Dinner with Locals"));
     // Each heading names its session for この回 (#107).
@@ -86,17 +87,17 @@ describe("the bookings list", () => {
 
   it("starts 過去 and 取消済み from the latest day, and puts every booking in one of これから, 過去 and 取消済み", () => {
     expect(shape(list("past"))).toEqual([
-      ["10月17日（土）18:00", "2 / 8名", ["Oliver Brown", "Chloé Dubois"]],
-      ["10月13日（火）18:00", "2 / 8名", ["佐藤 由紀"]],
+      ["10月17日（土）18:00", "2 / 8人", ["Oliver Brown", "Chloé Dubois"]],
+      ["10月13日（火）18:00", "2 / 8人", ["佐藤 由紀"]],
       // A booking the guest did not come to stays a booking (確定): its seat counts.
-      ["10月10日（土）18:00", "1 / 8名", ["森 健二", "Liam Walker"]],
+      ["10月10日（土）18:00", "1 / 8人", ["森 健二", "Liam Walker"]],
       // Older dinners whose guests wrote a review (#108).
-      ["9月26日（土）18:00", "3 / 8名", ["Lena Novak"]],
-      ["9月12日（土）18:00", "2 / 8名", ["Grace Lee"]],
-      ["9月5日（土）18:00", "1 / 8名", ["Ella Martin"]],
-      ["9月1日（火）18:00", "2 / 8名", ["Jonas Weber"]],
+      ["9月26日（土）18:00", "3 / 8人", ["Lena Novak"]],
+      ["9月12日（土）18:00", "2 / 8人", ["Grace Lee"]],
+      ["9月5日（土）18:00", "1 / 8人", ["Ella Martin"]],
+      ["9月1日（火）18:00", "2 / 8人", ["Jonas Weber"]],
     ]);
-    expect(shape(list("cancelled"))).toEqual([["10月15日（木）18:00", "0 / 8名", ["Hannah Kim"]]]);
+    expect(shape(list("cancelled"))).toEqual([["10月15日（木）18:00", "0 / 8人", ["Hannah Kim"]]]);
     for (const booking of MOCK_KITCHEN_BOOKINGS) {
       const views = (["upcoming", "past", "cancelled"] as const).filter((filter) => matchesBookingFilter(booking, filter, MOCK_TODAY));
       expect(views, booking.id).toHaveLength(1);
@@ -224,7 +225,7 @@ describe("the booking's rows", () => {
     expect(bookingRequestRows(byId("bk-2044"), "Kamakura Community Dinner with Locals")).toEqual([
       { label: "体験", value: "Kamakura Community Dinner with Locals" },
       { label: "商品", value: "Dinner" },
-      { label: "人数", value: "3名（大人 2・子ども 1）" },
+      { label: "人数", value: "3人（大人 2・子ども 1）" },
       { label: "金額", value: "¥72,000" },
       { label: "内訳", value: "大人 ¥30,000 × 2 ＋ 子ども ¥12,000 × 1" },
       { label: "言語", value: "英語" },
@@ -252,14 +253,14 @@ describe("the booking's rows", () => {
       { label: "支払い", value: "10月5日（月）12:00" },
       { label: "取消依頼", value: "10月12日（月）09:14" },
       { label: "取消", value: "10月12日（月）09:30" },
-      { label: "取消理由", value: "旅行者からの依頼" },
+      { label: "取消理由", value: "予約者からの依頼" },
       { label: "取消連絡", value: "As you asked, we have cancelled your booking. The full amount will go back to your card.", multiline: true },
       { label: "累計返金", value: "¥60,000" },
     ]);
   });
 
   it("writes the row, the day and the times the Japanese way", () => {
-    expect(bookingRowDetail(byId("bk-2041"))).toBe("2名 · ¥60,000 · 体験サイト");
+    expect(bookingRowDetail(byId("bk-2041"))).toBe("2人 · ¥60,000 · 体験サイト");
     expect(bookingWhen(byId("bk-2033"))).toBe("10月25日（日）13:00–15:00 · tea time");
     expect(shortDateTime("2026-10-05T09:04")).toBe("10/5 09:04");
     expect(respondByLabel("2026-10-21T22:00", MOCK_TODAY)).toBe("今日 22:00");
@@ -275,5 +276,20 @@ describe("the booking's rows", () => {
       ["期限切れ", "draft"],
       ["取消済み", "stop"],
     ]);
+  });
+});
+
+describe("what an empty list says (#865)", () => {
+  it("names the view that is empty, so past and cancelled are not both \"no bookings yet\"", () => {
+    expect(bookingsEmptyTitle("upcoming", false)).toBe("予約が入ると、ここに並びます");
+    expect(bookingsEmptyTitle("past", false)).toBe("過去の予約はまだありません");
+    expect(bookingsEmptyTitle("cancelled", false)).toBe("取り消された予約はありません");
+  });
+
+  it("says the experience it is narrowed to has none, not that there are no bookings at all", () => {
+    expect(bookingsEmptyTitle("upcoming", true)).toBe("この体験の予約はまだありません");
+    expect(bookingsEmptyTitle("past", true)).toBe("この体験の過去の予約はまだありません");
+    expect(bookingsEmptyTitle("cancelled", true)).toBe("この体験の取り消された予約はありません");
+    for (const filter of BOOKING_FILTERS) expect(bookingsEmptyTitle(filter.value, true)).not.toBe(bookingsEmptyTitle(filter.value, false));
   });
 });

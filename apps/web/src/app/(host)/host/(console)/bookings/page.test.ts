@@ -94,6 +94,11 @@ describe("Experience bookings", () => {
     expect((await page()).props).toEqual({});
     state.site = { status: "error" };
     expect((await page()).props).toMatchObject({ title: "予約を読み込めませんでした" });
+    // 読み直す opens the same view again (#865): the page's own address with its query. The closed gate has none (reading again changes nothing).
+    expect((await page({ filter: "past", booking: "b-1" })).props).toMatchObject({ retryHref: "/host/bookings?filter=past&booking=b-1" });
+    expect((await page()).props).toMatchObject({ retryHref: "/host/bookings" });
+    state.site = { status: "closed" };
+    expect((await page()).props).not.toHaveProperty("retryHref");
   });
 
   it("keeps the reservation-free interpreter reachable when booking reads are closed", async () => {

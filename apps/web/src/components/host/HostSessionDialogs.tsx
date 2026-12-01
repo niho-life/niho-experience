@@ -20,7 +20,7 @@ import { StatusPill } from "./ui";
 export interface SessionContact {
   id: string;
   guest: string;
-  /** "2名" */
+  /** "2人" */
   people: string;
   /** The booking's state when it is not 確定 (承認待ち, 取消済み); null for a booking. */
   status: StatusLabel | null;

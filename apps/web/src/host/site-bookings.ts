@@ -13,12 +13,21 @@ import type { HostBooking, HostBookingAnswer, HostBookingEvent, HostBookingStatu
 
 /** In place of the guest's name, note and answers once they were erased (a year after the experience). */
 export const SITE_BOOKING_ERASED_TEXT = "保存期間を過ぎたため表示できません";
-/** Beside the cancel action: the host refunds in full; anything else goes through NIHO support. */
-export const SITE_BOOKING_SUPPORT_TEXT = "取り消すと予約者に全額を返金します。一部だけの返金や返金の相談は NIHO サポートへご連絡ください";
-/** この回: calling it off refunds everyone in full; anything else goes through NIHO support. */
-export const SITE_SESSION_SUPPORT_TEXT = "この回を中止すると、確定している予約者全員に全額を返金します。1 件だけの取消は予約の詳細から、一部だけの返金は NIHO サポートへご連絡ください";
+/*
+ * Where a text sends the host to NIHO, it says この言葉 (SITE_CONTACT_ASK) and the screen puts the way to ask beside it (#865): HostContactLink,
+ * with the booking's number where there is one. A text that asks to contact never leaves the host without it: `asksToContact` tells.
+ */
+export const SITE_CONTACT_ASK = "お問い合わせください";
+export function asksToContact(text: string): boolean {
+  return text.includes(SITE_CONTACT_ASK);
+}
+
+/** Beside the cancel action: the host refunds in full; anything else goes through NIHO. */
+export const SITE_BOOKING_SUPPORT_TEXT = `取り消すと予約者に全額を返金します。一部だけの返金や返金の相談は、${SITE_CONTACT_ASK}。`;
+/** この回: calling it off refunds everyone in full; anything else goes through NIHO. */
+export const SITE_SESSION_SUPPORT_TEXT = `この回を中止すると、確定している予約者全員に全額を返金します。1 件だけの取消は予約の詳細から、一部だけの返金は${SITE_CONTACT_ASK}。`;
 /** A payment under review, or a booking the guest asked support to cancel: support handles it. */
-export const SITE_BOOKING_SUPPORT_HANDLES_TEXT = "NIHO サポートが対応します。ご不明な点は NIHO サポートへご連絡ください";
+export const SITE_BOOKING_SUPPORT_HANDLES_TEXT = `NIHO サポートが対応します。ご不明な点は${SITE_CONTACT_ASK}。`;
 /** The guest asked after free cancellation ended. */
 export const SITE_BOOKING_REQUESTED_TEXT = "予約者が NIHO サポートに取消を依頼しています（無料取消の期限後）";
 
@@ -102,7 +111,7 @@ export function siteBookingNotCancelledText(booking: Pick<HostBooking, "status" 
     booking.status === "cancelled" ? "この予約は、すでに取り消されています。返金の状況は、この下の記録で確かめられます。"
       : booking.status === "payment_review" ? "この予約は支払いの確認待ちです。確認と取消は NIHO サポートが行うため、ここですることはありません。"
         : booking.site?.salesKind === "NIHO_SUPPORT_15" ? "この予約の取消と返金は NIHO サポートが行います。ここですることはありません。"
-          : "この予約は、いまの状態ではここから取り消せません。状態を確かめて、NIHO サポートへご連絡ください。";
+          : `この予約は、いまの状態ではここから取り消せません。状態を確かめて、${SITE_CONTACT_ASK}。`;
   return `${SITE_CANCEL_NOT_DONE_LEAD}${reason}`;
 }
 
@@ -111,10 +120,10 @@ export function siteSessionNotCancelledText(session: { readonly bookings: readon
   const own = (session?.bookings ?? []).filter((booking) => !booking.ota);
   const reason =
     own.some((booking) => booking.status === "confirmed" && booking.site?.salesKind === "NIHO_SUPPORT_15")
-      ? "この回には、取消と返金を NIHO サポートが行う予約があるため、まとめては中止できません。NIHO サポートへご連絡ください。"
+      ? `この回には、取消と返金を NIHO サポートが行う予約があるため、まとめては中止できません。${SITE_CONTACT_ASK}。`
       : !own.some((booking) => booking.status === "confirmed")
         ? "この回には、確定している予約がありません。すでに取り消されているか、支払いの確認待ちです。表示を最新にしました。"
-        : "この回は、いまの状態ではここから中止できません。状態を確かめて、NIHO サポートへご連絡ください。";
+        : `この回は、いまの状態ではここから中止できません。状態を確かめて、${SITE_CONTACT_ASK}。`;
   return `${SITE_CANCEL_NOT_DONE_LEAD}${reason}`;
 }
 
