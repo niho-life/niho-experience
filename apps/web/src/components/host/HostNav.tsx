@@ -6,6 +6,7 @@ import { createContext, useContext, useCallback, useEffect, useRef, useState, ty
 import { hostBackLink, hostTopHeadingTitle, isHostNavActive, providerSwitchPath } from "@/host/nav";
 import { nihoIdOrNull, selectProvider, type AddHostState, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
 import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_DAILY_NAV, HOST_HOME_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
+import { writeEntryRoleAllowed } from "@/lib/write/entry";
 import { HostIcon, type HostIconName } from "./HostIcon";
 import { HostAddHost } from "./HostAddHost";
 import { HostCalendarDialog } from "./HostCalendarDialog";
@@ -82,7 +83,7 @@ export function hostHeaderMenuForChoice(choice: HostConsoleChoice | null | undef
 }
 
 export function hostWriterNavAllowed(choice: HostConsoleChoice | null | undefined, writePath?: string, articleOnly = false) {
-  return Boolean(writePath) && (choice?.kind === "MEMBER" && choice.memberRole === "OWNER" || articleOnly);
+  return Boolean(writePath) && (choice?.kind === "MEMBER" && writeEntryRoleAllowed(choice.memberRole) || articleOnly);
 }
 
 /** The chosen provider lives in `?providerId=`; every console link carries it. */
@@ -165,6 +166,11 @@ export function ProviderLinks({ providers, currentId, onPick, basePath }: { prov
 const ConsoleChoices = createContext<readonly HostConsoleChoice[]>([]);
 
 export const HostConsoleChoices = ConsoleChoices.Provider;
+
+/** The hosts this person can open: what a screen that cannot tell which host it is for offers to pick from (#868). Empty outside the console. */
+export function useHostConsoleChoices(): readonly HostConsoleChoice[] {
+  return useContext(ConsoleChoices);
+}
 
 function ProviderSwitchSheet({ provider, providers, anchor, onClose, addHost }: {
   provider: HostConsoleChoice;

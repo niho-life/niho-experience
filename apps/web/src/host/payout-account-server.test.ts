@@ -11,17 +11,21 @@ const state = vi.hoisted(() => ({
   history: false,
   disclosure: null as null | { method: string },
   readKind: "setup-required" as string,
+  consentCurrent: false,
+  preview: vi.fn(async (): Promise<{ total: number; listings: readonly { productId: string; title: string }[] }> => ({ total: 0, listings: [] })),
+  consents: true,
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ get config() { return state.config; } }));
 vi.mock("@/lib/experience/host-payout-account", () => ({
   readHostPayoutAccount: async () => state.readKind === "setup-required"
     ? { kind: "setup-required", providerId: "provider-a" }
-    : { kind: "read", profile: { providerId: "provider-a", providerDisplayName: "主催者", stripeConnectAccountRef: "acct_SyntheticOwn0001" }, consent: null, stripe: { kind: "ready" } },
-  payoutConsentCurrent: () => false,
+    : { kind: "read", profile: { providerId: "provider-a", providerDisplayName: "主催者", stripeConnectAccountRef: "acct_SyntheticOwn0001" }, consent: state.consentCurrent ? { consentedAtUtc: "2026-11-28T00:00:00.000Z" } : null, stripe: { kind: "ready" } },
+  payoutConsentCurrent: () => state.consentCurrent,
 }));
 vi.mock("@/lib/experience/host-direct-account", () => ({ loadDirectScreenState: (...args: unknown[]) => state.loadDirect(...(args as [])) }));
 vi.mock("@/lib/experience/store-server", () => ({
+  payoutAccountConsents: () => (state.consents ? { previewWithdrawal: state.preview } : null),
   providerSellerDisclosureRepository: () => ({ getForOwner: async () => ({ disclosure: state.disclosure }) }),
 }));
 vi.mock("@/lib/experience/host-connect-onboarding", () => ({ loadPayoutScreenState: (...args: unknown[]) => state.load(...(args as [])) }));
@@ -46,6 +50,7 @@ beforeEach(() => {
   state.config.hostConnectOnboardingEnabled = true;
   state.config.hostStandardOnboardingEnabled = false;
   state.own = null; state.expressRow = false; state.history = false; state.disclosure = null; state.readKind = "setup-required";
+  state.consentCurrent = false; state.consents = true; state.preview.mockReset().mockResolvedValue({ total: 0, listings: [] });
 });
 
 describe("loadExperiencePayout without a Direct charge seller", () => {
@@ -107,5 +112,33 @@ describe("loadExperiencePayout with the host's own Stripe account (3c-1)", () =>
     state.load.mockClear();
     expect(await loadExperiencePayout(session, provider, { readConnect: false })).not.toHaveProperty("payout");
     expect(state.load).not.toHaveBeenCalled();
+  });
+});
+
+describe("the listings a withdrawal of the consent would stop (#868)", () => {
+  const asOwner = () => {
+    state.readKind = "read";
+    state.consentCurrent = true;
+  };
+  it("names them with a current consent, for the confirmation", async () => {
+    asOwner();
+    // The store counts every listing it stops and names the first few: the total is carried as it is, not as the number of names.
+    state.preview.mockResolvedValue({ total: 101, listings: [{ productId: "tea-walk", title: "お茶の散歩" }, { productId: "supper", title: "夕食会" }] });
+    const load = await loadExperiencePayout(session, provider);
+    expect(load).toMatchObject({ status: "owner", withdrawal: { total: 101, listings: [{ id: "tea-walk", title: "お茶の散歩" }, { id: "supper", title: "夕食会" }] } });
+    expect(state.preview).toHaveBeenCalledWith({ providerId: "provider-a", actorId: session.hostAccountId });
+  });
+
+  it("is unknown when they cannot be read or there is no repository, and is not read at all without a current consent or for a page that needs only the status", async () => {
+    asOwner();
+    state.preview.mockRejectedValue(new Error("down"));
+    expect(await loadExperiencePayout(session, provider)).toMatchObject({ withdrawal: "unknown" });
+    state.consents = false;
+    expect(await loadExperiencePayout(session, provider)).toMatchObject({ withdrawal: "unknown" });
+    state.consents = true; state.preview.mockClear();
+    expect(await loadExperiencePayout(session, provider, { readConnect: false })).not.toHaveProperty("withdrawal");
+    state.consentCurrent = false;
+    expect(await loadExperiencePayout(session, provider)).not.toHaveProperty("withdrawal");
+    expect(state.preview).not.toHaveBeenCalled();
   });
 });

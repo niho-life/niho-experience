@@ -5,9 +5,10 @@ import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { HostEmptyState } from "@/components/host/HostEmptyState";
 import { HostIcon } from "@/components/host/HostIcon";
+import { hostActionClass } from "@/components/host/host-ui";
 import { HostSegmented } from "@/components/host/HostSegmented";
 import type { WriteCategory, WriteGuide } from "@/lib/write/client-types";
-import { ARTICLE_FILTERS, articleCardModel, articleFilterCounts, filterArticles, showArticleHosts, type ArticleCardModel, type ArticleFilter, type ArticleTone } from "./write-list-model";
+import { ARTICLE_FILTERS, articleCardModel, articleFilterCounts, filterArticles, noMatchCopy, showArticleHosts, type ArticleCardModel, type ArticleFilter, type ArticleTone } from "./write-list-model";
 import { WriteNewGuideDialog, type WriteNewGuideDialogHandle } from "./WriteNewGuideDialog";
 import { WriteWorkspace, type WriteChromeProps } from "./WriteWorkspace";
 import { WriterLinkInbox } from "./WriterLinkInbox";
@@ -22,7 +23,7 @@ function ArticleCard({ card, href }: { readonly card: ArticleCardModel; readonly
       <span className="write-card-photo block overflow-hidden rounded-[20px] bg-sand">
         {card.coverAssetId
           ? <img src={`/write/api/guides/${encodeURIComponent(card.id)}/media/${encodeURIComponent(card.coverAssetId)}`} alt="" loading="lazy" className="size-full object-cover transition-transform duration-300 group-hover:scale-[1.02]" />
-          : <span aria-hidden="true" lang={card.titleLang} className="text-heading flex size-full items-center justify-center p-6 text-center text-muted"><span className="line-clamp-4 [overflow-wrap:anywhere]">{card.title}</span></span>}
+          : <span aria-hidden="true" className="text-meta flex size-full flex-col items-center justify-center gap-3 p-6 text-center text-muted"><HostIcon name="article" outline className="size-9" /><span className="line-clamp-2 [overflow-wrap:anywhere]">{card.category}</span></span>}
       </span>
       <span className="flex min-w-0 flex-col gap-2">
         <span lang={card.titleLang} className="text-heading line-clamp-2 [overflow-wrap:anywhere]">{card.title}</span>
@@ -30,7 +31,9 @@ function ArticleCard({ card, href }: { readonly card: ArticleCardModel; readonly
           <span aria-hidden="true" className={`mt-[6px] size-2 shrink-0 rounded-full ${TONE_DOT[card.status.tone]}`} />
           <span className="min-w-0 [overflow-wrap:anywhere]">{card.status.text}{card.updated ? <> ・ <span className="whitespace-nowrap">{card.updated}</span></> : null}</span>
         </span>
-        <span className="text-meta text-muted [overflow-wrap:anywhere]">{card.details.join(" ・ ")}</span>
+        {(card.coverAssetId ? [card.category, ...card.details] : card.details).length
+          ? <span className="text-meta text-muted [overflow-wrap:anywhere]">{(card.coverAssetId ? [card.category, ...card.details] : card.details).join(" ・ ")}</span>
+          : null}
       </span>
     </Link>
   );
@@ -76,11 +79,11 @@ export function WriteList({ chrome, articles, categories, experience, autoOpenNe
           ? <ul className="write-card-grid grid gap-x-10 gap-y-14">
               {visible.map((guide) => <li key={guide.id} className="min-w-0"><ArticleCard card={articleCardModel(guide, { providers: chrome.providers, categories, showHost, now })} href={`/write/${encodeURIComponent(guide.id)}${experienceQuery}`} /></li>)}
             </ul>
-          : <HostEmptyState title="条件に合う記事はありません" text="検索語または状態の絞り込みを変えてください。" />}
+          : <HostEmptyState {...noMatchCopy(query, filter)} action={<button type="button" className={hostActionClass("outline")} onClick={() => { setQuery(""); setFilter("ALL"); }}>すべての記事を見る</button>} />}
       </> : <section className="write-empty">
         <HostEmptyState title="最初の記事を書きましょう" text="題名だけで下書きを作れます。公開するまで旅行者には見えません。" />
         <ol className="write-steps mx-auto mt-2 grid max-w-[640px] grid-cols-2 gap-3 sm:grid-cols-4">
-          {["下書きを作る", "英語で本文を書く", "公開前チェック", "公開"].map((step, index) => <li key={step} className="text-meta flex items-center gap-3 rounded-2xl bg-sand px-4 py-3"><span aria-hidden="true" className="text-nav grid size-6 shrink-0 place-items-center rounded-full bg-leaf">{index + 1}</span>{step}</li>)}
+          {["下書きを作る", "本文を書く", "公開前チェック", "公開"].map((step, index) => <li key={step} className="text-meta flex items-center gap-3 rounded-2xl bg-sand px-4 py-3"><span aria-hidden="true" className="text-nav grid size-6 shrink-0 place-items-center rounded-full bg-leaf">{index + 1}</span>{step}</li>)}
         </ol>
       </section>}
     </main>

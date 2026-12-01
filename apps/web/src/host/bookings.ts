@@ -40,9 +40,21 @@ export function bookingFilterOf(value: string | null | undefined): BookingFilter
   return BOOKING_FILTERS.find((filter) => filter.value === value)?.value ?? "upcoming";
 }
 
+/**
+ * What an empty list says (#865): which view has nothing, and whether it is narrowed to one experience (then the booking may
+ * well be under another). `これから` with nothing at all has its own screen (the open sessions, HostBookingsEmpty), so the
+ * title for it is only for the narrowed view.
+ */
+export function bookingsEmptyTitle(filter: BookingFilter, experienceOnly: boolean): string {
+  if (experienceOnly) {
+    return filter === "upcoming" ? "この体験の予約はまだありません" : filter === "past" ? "この体験の過去の予約はまだありません" : "この体験の取り消された予約はありません";
+  }
+  return filter === "upcoming" ? "予約が入ると、ここに並びます" : filter === "past" ? "過去の予約はまだありません" : "取り消された予約はありません";
+}
+
 /** Bookings that still lead to their session. A payment under review (this site's, #285) keeps no seat but is not over. */
 const ONGOING: ReadonlySet<HostBookingStatus> = new Set(["pending", "confirmed", "refund_needed", "payment_review"]);
-/** Bookings that keep seats on their session: the 4 of "4 / 8名". */
+/** Bookings that keep seats on their session: the 4 of "4 / 8人". */
 const SEATED: ReadonlySet<HostBookingStatus> = new Set(["pending", "confirmed"]);
 
 /**
@@ -127,9 +139,9 @@ export function bookingSessions(bookings: readonly BookingListItem[], experience
   return [...sessions.values()].sort(byKey);
 }
 
-/** "4 / 8名", or "4名" when the offer has no capacity. */
+/** "4 / 8人", or "4人" when the offer has no capacity (the unit the calendar uses, #865). */
 export function seatsLabel(session: Pick<BookingSession, "guests" | "capacity">): string {
-  return session.capacity ? `${session.guests} / ${session.capacity}名` : `${session.guests}名`;
+  return session.capacity ? `${session.guests} / ${session.capacity}人` : `${session.guests}人`;
 }
 
 /** A heading of the list and the bookings under it. The heading opens the session (この回, #107). */
@@ -138,7 +150,7 @@ export interface BookingGroup<T extends BookingListItem = HostBooking> extends S
   /** "10月22日（木）18:00" */
   label: string;
   title: string;
-  /** "4 / 8名": every 承認待ち and 確定 booking of the session, whatever the filter shows. */
+  /** "4 / 8人": every 承認待ち and 確定 booking of the session, whatever the filter shows. */
   seats: string;
   guests: number;
   capacity: number | null;
@@ -251,7 +263,7 @@ export function cancelConfirmLabel(refundYen: number): string {
 
 export const CANCEL_REASONS: readonly { value: HostCancelReason; label: string }[] = [
   { value: "host", label: "運営者の都合" },
-  { value: "guest", label: "旅行者からの依頼" },
+  { value: "guest", label: "予約者からの依頼" },
   { value: "other", label: "その他" },
 ];
 
@@ -355,9 +367,9 @@ export function bookingStatusLabel(booking: Pick<HostBooking, "status" | "date">
   return booking.status === "confirmed" && booking.date < today ? PAST_CONFIRMED_BOOKING : BOOKING_STATUS[booking.status];
 }
 
-/** A row's second line: "2名 · ¥60,000 · 体験サイト". A booking made on a reservation site has no amount here (#194): "2名 · GetYourGuide". */
+/** A row's second line: "2人 · ¥60,000 · 体験サイト". A booking made on a reservation site has no amount here (#194): "2人 · GetYourGuide". */
 export function bookingRowDetail(booking: Pick<HostBooking, "guests" | "amountYen" | "channel"> & { ota?: unknown }): string {
-  return (booking.ota ? [`${booking.guests}名`, booking.channel] : [`${booking.guests}名`, booking.amountYen === 0 ? "無料" : yen(booking.amountYen), booking.channel]).join(" · ");
+  return (booking.ota ? [`${booking.guests}人`, booking.channel] : [`${booking.guests}人`, booking.amountYen === 0 ? "無料" : yen(booking.amountYen), booking.channel]).join(" · ");
 }
 
 /** What the approval and cancel dialogs show of a booking (ホーム approves from its row too). */
@@ -368,9 +380,9 @@ export function bookingWhen(booking: Pick<HostBooking, "date" | "start" | "end" 
   return `${dateWithWeekdayJa(booking.date)}${booking.start}–${booking.end} · ${booking.offer}`;
 }
 
-/** "3名（大人 2・子ども 1）" */
+/** "3人（大人 2・子ども 1）" */
 export function peopleLabel(booking: Pick<HostBooking, "guests" | "adults" | "children">): string {
-  return `${booking.guests}名（大人 ${booking.adults}${booking.children ? `・子ども ${booking.children}` : ""}）`;
+  return `${booking.guests}人（大人 ${booking.adults}${booking.children ? `・子ども ${booking.children}` : ""}）`;
 }
 
 /** 内訳: "大人 ¥30,000 × 2 ＋ 子ども ¥12,000 × 1". */
@@ -401,9 +413,9 @@ function rows(items: readonly (BookingRow | false | "" | null | undefined)[]): B
 }
 
 const CANCELLATION_POLICY_LABELS: Record<NonNullable<HostSiteBookingTerms["cancellationPolicy"]>, string> = {
-  FREE_UNTIL_24H: "24時間前まで無料",
-  FREE_UNTIL_48H: "48時間前まで無料",
-  NONE: "無料取消なし",
+  FREE_UNTIL_24H: "開始24時間前まで無料",
+  FREE_UNTIL_48H: "開始48時間前まで無料",
+  NONE: "返金なし",
 };
 
 /**

@@ -69,7 +69,7 @@ describe("loadSiteHome", () => {
     expect(state.store?.listGuestSessionsForHost).toHaveBeenCalledWith(ACTOR, { from: "2026-10-31T15:00:00.000Z", limit: 100 });
     expect(load.status).toBe("live");
     if (load.status !== "live") return;
-    expect(load.sessions.today.map((row) => [row.title, row.seats, row.bookings, row.phase?.text])).toEqual([["Synthetic tea ceremony", "3名", "2件", "開始前"]]);
+    expect(load.sessions.today.map((row) => [row.title, row.seats, row.bookings, row.phase?.text])).toEqual([["Synthetic tea ceremony", "3人", "2件", "開始前"]]);
     expect(load.sessions.tomorrow).toEqual([]);
     expect(load.todos.map((todo) => [todo.title, todo.action?.href])).toEqual([["確認待ちの支払いがあります", "/host/bookings/session?date=2026-11-01&start=10%3A00&experience=tea&offer=sample-am"]]);
     expect(JSON.stringify(load)).not.toMatch(/@|\+81|Sample Guest/);

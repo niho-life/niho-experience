@@ -164,13 +164,13 @@ export function siteSessionView(stored: readonly HostGuestBooking[], query: Sess
 }
 
 /**
- * この回's count of this site's guests: "参加 4 名" counts the confirmed bookings and the payments under review, as
- * ホーム does ("参加 4 名 · 定員 8" when the capacity is known, #107), and "うち確認待ち 1 名（席は確保されていません）"
+ * この回's count of this site's guests: "参加 4 人" counts the confirmed bookings and the payments under review, as
+ * ホーム does ("参加 4 人 · 定員 8" when the capacity is known, #107), and "うち確認待ち 1 人（席は確保されていません）"
  * says how many of them keep no seat.
  */
 export function siteSessionCountLines(bookings: readonly Pick<HostBooking, "status" | "guests">[], capacity: number | null = null): { main: string; pending: string | null } {
   const sum = (status: HostBooking["status"]) => bookings.filter((booking) => booking.status === status).reduce((total, booking) => total + booking.guests, 0);
   const review = sum("payment_review");
-  const main = `参加 ${sum("confirmed") + review} 名`;
-  return { main: capacity ? `${main} · 定員 ${capacity}` : main, pending: review ? `うち確認待ち ${review} 名（席は確保されていません）` : null };
+  const main = `参加 ${sum("confirmed") + review} 人`;
+  return { main: capacity ? `${main} · 定員 ${capacity}` : main, pending: review ? `うち確認待ち ${review} 人（席は確保されていません）` : null };
 }

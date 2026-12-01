@@ -5,6 +5,7 @@ import { refundedFeeShare, type HostGuestBooking } from "@niho-experience/experi
 import { HostBookingDetail } from "@/components/host/HostBookingDetail";
 import { bookingActions, bookingGroups, bookingRequestRows, bookingsHref, bookingStateRows, bookingStatusLabel, matchesBookingFilter, refundedFeeShareYen, siteFeeBreakdown } from "./bookings";
 import {
+  asksToContact,
   isSiteCancelNotDone,
   isSiteCancelResultUnknown,
   mergeSiteBookings,
@@ -15,6 +16,10 @@ import {
   SITE_CANCEL_RESULT_UNKNOWN_TEXT,
   siteBooking,
   siteBookingExperiences,
+  SITE_CONTACT_ASK,
+  SITE_BOOKING_SUPPORT_HANDLES_TEXT,
+  SITE_BOOKING_SUPPORT_TEXT,
+  SITE_SESSION_SUPPORT_TEXT,
   siteBookingNotCancelledText,
   siteCancellationLines,
   siteOtaStayLines,
@@ -196,17 +201,17 @@ describe("siteBooking", () => {
     const booking = siteBooking(STORED);
     expect(bookingRequestRows(booking, "Synthetic tea ceremony")).toEqual([
       { label: "体験", value: "Synthetic tea ceremony" },
-      { label: "人数", value: "3名（大人 2・子ども 1）" },
+      { label: "人数", value: "3人（大人 2・子ども 1）" },
       { label: "金額", value: "¥10,000" },
       { label: "内訳", value: "大人 ¥4,000 × 2 ＋ 子ども ¥2,000 × 1" },
       { label: "言語", value: "英語" },
       { label: "申込経路", value: "体験サイト" },
-      { label: "取消条件", value: "24時間前まで無料" },
+      { label: "取消条件", value: "開始24時間前まで無料" },
       { label: "申込メモ", value: "Sample note", multiline: true },
       { label: "回答", answers: booking.answers },
     ]);
     const support = siteBooking({ ...STORED, platformFee: { supportEnabled: true, basisPoints: 1500, amount: 1500 }, providerAmount: 8500, cancellationPolicy: "NONE" });
-    expect(bookingRequestRows(support, "").filter((row) => ["手数料", "受取額", "取消条件"].includes(row.label))).toEqual([{ label: "取消条件", value: "無料取消なし" }]);
+    expect(bookingRequestRows(support, "").filter((row) => ["手数料", "受取額", "取消条件"].includes(row.label))).toEqual([{ label: "取消条件", value: "返金なし" }]);
     const cancelled = siteBooking({ ...STORED, status: "CANCELLED", cancelledAtUtc: "2026-11-01T00:00:00.000Z" });
     expect(bookingStateRows(cancelled).map((row) => row.label)).toEqual(["予約", "支払い", "取消"]);
   });
@@ -250,7 +255,7 @@ describe("siteBooking", () => {
     expect(matchesBookingFilter(review, "upcoming", "2026-11-01")).toBe(true);
     expect(matchesBookingFilter(review, "past", "2026-11-06")).toBe(true);
     const [group] = bookingGroups([confirmed, review], siteBookingExperiences([STORED]), { filter: "upcoming", experienceId: null }, "2026-11-01");
-    expect({ seats: group?.seats, bookings: group?.bookings.length }).toEqual({ seats: "3名", bookings: 2 });
+    expect({ seats: group?.seats, bookings: group?.bookings.length }).toEqual({ seats: "3人", bookings: 2 });
   });
 });
 
@@ -275,7 +280,7 @@ describe("HostBookingDetail operator boundaries", () => {
     const html = render({ ...STORED, salesKind: "NIHO_SUPPORT_15", supportHistory: [
       { type: "SUPPORT_ACTION", action: "SUPPORT_CHANGE", outcome: "OK", occurredAtUtc: "2026-11-01T00:00:00.000Z" },
     ] }, "/host/api/bookings/change?providerId=sample-provider");
-    expect(html).toContain("この予約のメッセージ、日付変更、取消・返金はNIHO事務局が対応します");
+    expect(html).toContain("この予約のメッセージ、日付変更、取消・返金は NIHO サポートが対応します");
     expect(html).toContain("予約日の変更 · 変更しました");
     expect(html).toContain("申込内容");
     expect(html).not.toContain("予約日を変更する");
@@ -303,7 +308,7 @@ describe("取消が行われなかったとき・結果が分からないとき 
     expect(texts[1]).toContain("支払いの確認待ちです");
     expect(texts[1]).toContain("ここですることはありません");
     expect(texts[2]).toContain("NIHO サポートが行います");
-    expect(texts[3]).toContain("NIHO サポートへご連絡ください");
+    expect(texts[3]).toContain("お問い合わせください");
     for (const text of texts) {
       expect(text.startsWith(SITE_CANCEL_NOT_DONE_LEAD)).toBe(true);
       expect(isSiteCancelNotDone(text)).toBe(true);
@@ -367,6 +372,55 @@ describe("HostBookingDetail after a cancellation (#865)", () => {
     const ok = render({ notice: "予約を取り消しました。予約者に ¥10,000 を全額返金します" });
     expect(ok).toContain('role="status" class="text-body mt-5 flex items-start gap-2 rounded-2xl bg-leaf-pale');
     expect(ok).not.toContain("mt-5 rounded-2xl bg-warn-pale px-4 py-3 text-warn");
+  });
+});
+
+describe("where the host is sent to NIHO (#865)", () => {
+  const BOOKING_NUMBER = "00000000-0000-4000-8000-000000000285";
+  const render = (stored: HostGuestBooking, patch: Record<string, unknown> = {}) => renderToStaticMarkup(createElement(HostBookingDetail, {
+    booking: siteBooking(stored), experienceTitle: stored.productTitle, today: "2026-11-01", headingId: "booking-heading", notice: "",
+    conversation: null, providerId: "sample-provider", supportPreview: false, supportHistoryEnabled: false, feeSummaryEnabled: false, translateEnabled: false,
+    onApprove: () => undefined, onDecline: () => undefined, onCancel: () => undefined, onSiteCancel: () => undefined, ...patch,
+  })).replace(/<!-- -->/g, "");
+  const links = (html: string) => [...html.matchAll(/href="(mailto:[^"]+)"/g)].map((match) => decodeURIComponent(match[1]!.replaceAll("&amp;", "&")));
+
+  it("never says to contact NIHO without the way to do it: each such text carries the link, with the booking's number", () => {
+    for (const text of [SITE_BOOKING_SUPPORT_TEXT, SITE_SESSION_SUPPORT_TEXT, SITE_BOOKING_SUPPORT_HANDLES_TEXT]) {
+      expect(asksToContact(text)).toBe(true);
+      expect(text).not.toContain("NIHO サポートへご連絡ください");
+    }
+    expect(SITE_CONTACT_ASK).toBe("お問い合わせください");
+    const html = render(STORED);
+    expect(html).toContain("一部だけの返金や返金の相談は、お問い合わせください。");
+    expect(links(html)).toHaveLength(1);
+    expect(links(html)[0]).toContain(`予約番号: ${BOOKING_NUMBER}`);
+  });
+
+  it("puts the link by a payment under review and by a cancellation asked of NIHO, and by an office-handled booking", () => {
+    expect(links(render({ ...STORED, status: "PAYMENT_REVIEW" })).length).toBeGreaterThanOrEqual(1);
+    expect(render({ ...STORED, status: "PAYMENT_REVIEW" })).toContain("ご不明な点はお問い合わせください。");
+    expect(links(render({ ...STORED, cancellationRequested: true }))).toHaveLength(2);
+    const office = render({ ...STORED, salesKind: "NIHO_SUPPORT_15" });
+    expect(office).toContain("NIHO サポートが対応します");
+    expect(office).not.toContain("事務局");
+    expect(links(office).length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("keeps the guest's name, address and phone out of the link", () => {
+    for (const link of links(render({ ...STORED, salesKind: "NIHO_SUPPORT_15" }))) {
+      expect(link).not.toContain("Sample Guest");
+      expect(link).not.toContain("+81");
+      expect(link.replace("info@niho.life", "")).not.toContain("@");
+    }
+  });
+
+  it("adds the link to a caution that asks to contact, and to none that does not", () => {
+    const contact = siteBookingNotCancelledText(siteBooking(STORED));
+    expect(asksToContact(contact)).toBe(true);
+    expect(links(render(STORED, { notice: contact, noticeWarn: true }))).toHaveLength(2);
+    const already = siteBookingNotCancelledText(siteBooking({ ...STORED, status: "CANCELLED", cancelledAtUtc: "2026-11-01T00:00:00.000Z", cancelledBy: "GUEST" }));
+    expect(asksToContact(already)).toBe(false);
+    expect(links(render({ ...STORED, status: "CANCELLED", cancelledAtUtc: "2026-11-01T00:00:00.000Z", cancelledBy: "GUEST" }, { notice: already, noticeWarn: true }))).toHaveLength(0);
   });
 });
 

@@ -72,10 +72,10 @@ describe("the session", () => {
   });
 
   it("counts the guests of the bookings, the requests apart, and the food wishes of everyone who keeps a seat", () => {
-    expect(sessionCountLines(DINNER, 8)).toEqual({ main: "参加 2 名 · 定員 8", pending: "ほかに承認待ち 2 名" });
-    expect(sessionCountLines(TEA, null)).toEqual({ main: "参加 4 名", pending: null });
-    expect(dietarySummary(DINNER)).toBe("ベジタリアン 1 名");
-    expect(dietarySummary([...DINNER, byId("bk-2035"), { status: "confirmed", dietary: ["甲殻類なし", "ベジタリアン"] }])).toBe("ベジタリアン 2 名 · 甲殻類なし 2 名");
+    expect(sessionCountLines(DINNER, 8)).toEqual({ main: "参加 2 人 · 定員 8", pending: "ほかに承認待ち 2 人" });
+    expect(sessionCountLines(TEA, null)).toEqual({ main: "参加 4 人", pending: null });
+    expect(dietarySummary(DINNER)).toBe("ベジタリアン 1 人");
+    expect(dietarySummary([...DINNER, byId("bk-2035"), { status: "confirmed", dietary: ["甲殻類なし", "ベジタリアン"] }])).toBe("ベジタリアン 2 人 · 甲殻類なし 2 人");
     // A cancelled booking keeps no seat and asks for nothing.
     expect(dietarySummary([byId("bk-2012")])).toBe("");
   });
@@ -92,7 +92,7 @@ describe("the session", () => {
     expect(labels(byId("bk-2038"))).toEqual(["paid:支払い済み"]);
     expect(labels(byId("bk-2041"))).toEqual(["food:ベジタリアン"]);
     expect(labels(byId("bk-2003"))).toEqual(["food:ナッツなし", "paid:支払い済み"]);
-    expect(labels(byId("bk-2012"))).toEqual(["food:豚肉なし 2 名"]);
+    expect(labels(byId("bk-2012"))).toEqual(["food:豚肉なし 2 人"]);
     expect(guestWords({ note: "  ", answers: [{ question: "Q", answer: " " }, { question: "Q2", answer: "A" }] })).toEqual({ note: "", answers: [{ question: "Q2", answer: "A" }] });
   });
 
