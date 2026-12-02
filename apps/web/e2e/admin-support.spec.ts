@@ -222,13 +222,29 @@ test("an idempotency key converges only for the same booking and payload", async
   expect(statuses).toEqual([200, 200, 409]);
 });
 
-test("host settings link to the independent support page and booking history stays non-retroactive", async ({ page }) => {
+test("host settings lead to 売り方, where an earlier-contract host reaches its agreement, and booking history stays non-retroactive (#940)", async ({ page }) => {
+  // A host with one earlier-contract experience (no sales plan) waiting for the agreement. The list API is answered here with a synthetic product,
+  // and the agreement's read with the host's current agreement (ON, 15%), as the other 売り方 tests do.
+  const products = [{ id: "p-old", status: "PUBLISHED", draft: { publicTitle: "合成の古い体験" }, publicationBlockers: [], bookingBlockers: ["SUPPORT_CONSENT_REQUIRED"], salesPlan: null }];
+  await page.route("**/host/api/products?**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ products }) }));
+  await page.route("**/host/api/experience-support-settings/**", (route) => {
+    const providerId = decodeURIComponent(new URL(route.request().url()).pathname.split("/").pop() ?? "");
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ setting: { providerId, supportEnabled: true, platformFeeBasisPoints: 1500, supportConsentVersion: "2026-10-23", supportAgreementRevision: 1, version: 1 } }) });
+  });
   await hostSignIn(page);
   await page.goto("/host/settings");
-  const support = page.locator("main").getByRole("link", { name: /NIHOサポート/ });
-  await expect(support).toHaveAttribute("href", /\/host\/support\?hostKind=EXPERIENCE_PROVIDER&hostId=/);
-  await support.click();
-  await expect(page.getByRole("heading", { name: "NIHOサポート" })).toBeVisible();
+  // 設定's entry is 売り方 now (NIHOサポート, the earlier contract's own screen, is folded inside it).
+  const sales = page.locator("main").getByRole("link", { name: /^売り方/ });
+  await expect(sales).toHaveAttribute("href", /\/host\/settings\?providerId=[^&]+&section=sales$/);
+  await expect(page.locator("main").getByRole("link", { name: /NIHOサポート/ })).toHaveCount(0);
+  await sales.click();
+  await expect(page.getByRole("heading", { level: 1, name: "売り方", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "体験ごとの売り方" })).toContainText("前の契約（15%）");
+  // The earlier contract's agreement: open while its experience is waiting for it, with the host's current choice in it.
+  const terms = page.locator("details[data-legacy-terms]");
+  await expect(terms).toHaveAttribute("open", "");
+  await expect(terms).toContainText("サポートON");
+  await expect(terms.getByRole("radio", { name: /サポートON/ })).toBeChecked();
   await page.goto("/host/bookings?booking=00000000-0000-4000-8000-00000000b103");
   await expect(page.getByRole("region", { name: "料金・精算状況" })).toContainText("15%（決済費用込み）");
   await expect(page.getByRole("region", { name: "料金・精算状況" })).toContainText("受付時 サポートON");
