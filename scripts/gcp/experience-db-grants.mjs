@@ -56,6 +56,10 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   channel_worker_accounts: { write: IU },
   channel_workers: { write: IU },
   experience_offer_prices: { write: IUD },
+  // 検索での見つかり方 (#950): the daily job replaces the last days (DELETE then INSERT) and deletes days older than two years.
+  experience_search_daily: { write: ID },
+  experience_search_ingestion: { write: IU },
+  experience_search_queries_daily: { write: ID },
   experience_product_sale_terms: { write: IU },
   experience_product_sales_plan_versions: { write: I },
   experience_product_sales_plan_states: { write: IU },

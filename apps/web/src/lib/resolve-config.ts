@@ -8,6 +8,7 @@ import {
   supportPayoutJobAudience,
   type NihoSupportStripeMode,
 } from "./niho-support-runtime";
+import { SEARCH_CONSOLE_JOB_PATH, searchConsoleJobAudience } from "./search-console-runtime";
 
 type Env = Record<string, string | undefined>;
 
@@ -543,6 +544,25 @@ function nihoSupportPayoutJobSetting(apiMode: "mock" | "http", env: Env, sales: 
     throw new Error("The support payout job needs its canonical OIDC audience.");
   }
   return { enabled: true, audience: expectedAudience, serviceAccountEmail };
+}
+
+/**
+ * 検索での見つかり方の取り込み (#950, docs/host-analytics.md): Cloud Scheduler calls POST /internal/search-console/v1/run once a day with the
+ * Experience jobs service account's OIDC token, whose audience is the canonical origin and this fixed path. The job reads Google Search Console as
+ * the Cloud Run service's own account (no key) and writes the experience DB. HTTP only, off by default; turned on without the database, a service
+ * account or the canonical audience, the server stops at start-up.
+ */
+function searchConsoleJobSetting(apiMode: "mock" | "http", env: Env): { readonly enabled: boolean; readonly audience: string; readonly serviceAccountEmail: string } {
+  const off = { enabled: false, audience: "", serviceAccountEmail: "" } as const;
+  const name = "EXPERIENCE_SEARCH_CONSOLE_JOB_ENABLED";
+  if (apiMode !== "http" || env[name] !== "true") return off;
+  if (!env.EXPERIENCE_DATABASE_URL?.trim()) throw new Error(`${name}=true needs EXPERIENCE_DATABASE_URL in http mode`);
+  const serviceAccountEmail = env.EXPERIENCE_SEARCH_CONSOLE_JOB_SERVICE_ACCOUNT_EMAIL?.trim() ?? "";
+  if (!SERVICE_ACCOUNT_EMAIL.test(serviceAccountEmail)) throw new Error(`${name}=true needs EXPERIENCE_SEARCH_CONSOLE_JOB_SERVICE_ACCOUNT_EMAIL (a service account) in http mode`);
+  const siteOrigin = (() => { try { return new URL(env.SITE_URL ?? "").origin; } catch { return ""; } })();
+  const audience = searchConsoleJobAudience(siteOrigin);
+  if (!siteOrigin || env.EXPERIENCE_SEARCH_CONSOLE_JOB_AUDIENCE?.trim() !== audience) throw new Error(`${name}=true needs EXPERIENCE_SEARCH_CONSOLE_JOB_AUDIENCE (the canonical origin and ${SEARCH_CONSOLE_JOB_PATH})`);
+  return { enabled: true, audience, serviceAccountEmail };
 }
 
 /**
@@ -1160,6 +1180,7 @@ export function resolveConfig(env: Env) {
   const hostAgentSales = hostAgentSalesSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled, hostMailEnabled });
   const nihoSupportSales = nihoSupportSalesSetting(apiMode, env, { hostConsoleEnabled, hostAccountsEnabled });
   const nihoSupportPayoutJob = nihoSupportPayoutJobSetting(apiMode, env, nihoSupportSales, hostConnectOnboardingEnabled);
+  const searchConsoleJob = searchConsoleJobSetting(apiMode, env);
   const travelerAccountsEnabled = travelerAccountsSetting(apiMode, env, hostConsoleEnabled, hostAccountsEnabled);
   const nihoLoginPromptEnabled = nihoLoginPromptSetting(env, hostNihoLoginEnabled);
   const nihoAccountStatusCheckEnabled = nihoAccountStatusCheckSetting(apiMode, env, hostConsoleEnabled, hostAccountsEnabled);
@@ -1388,6 +1409,10 @@ export function resolveConfig(env: Env) {
     nihoSupportPayoutJobEnabled: nihoSupportPayoutJob.enabled,
     nihoSupportPayoutJobAudience: nihoSupportPayoutJob.audience,
     nihoSupportPayoutJobServiceAccountEmail: nihoSupportPayoutJob.serviceAccountEmail,
+    // 検索での見つかり方の取り込み (#950): the daily job's switch and its caller.
+    searchConsoleJobEnabled: searchConsoleJob.enabled,
+    searchConsoleJobAudience: searchConsoleJob.audience,
+    searchConsoleJobServiceAccountEmail: searchConsoleJob.serviceAccountEmail,
     nihoSupportAgreementVersion: nihoSupportSales.agreementVersion,
     nihoSupportSellerLegalName: nihoSupportSales.sellerLegalName,
     nihoSupportSellerPageUrl: nihoSupportSales.sellerPageUrl,
