@@ -12,12 +12,13 @@ export type WritePrimary =
   | { readonly kind: "publish"; readonly label: string; readonly tone: "primary" | "quiet"; readonly disabled: boolean; readonly onPress: () => void }
   | { readonly kind: "view"; readonly href: string };
 
-export function WritePrimaryButton({ primary, buttonRef, className = "" }: { primary: WritePrimary; buttonRef?: Ref<HTMLButtonElement>; className?: string }) {
+/** 下の1行（スマホ）は幅が足りないので、見えている文字を短くする（名前は `aria-label` に全部入れる：「公開」「見る」は、名前の一部）。 */
+export function WritePrimaryButton({ primary, buttonRef, className = "", compact = false }: { primary: WritePrimary; buttonRef?: Ref<HTMLButtonElement>; className?: string; compact?: boolean }) {
   if (primary.kind === "view") {
-    return <a href={primary.href} target="_blank" rel="noreferrer" className={`${hostActionClass("outline", { small: true })} ${className}`}>公開ページを見る<HostIcon name="external" outline className="size-4" /></a>;
+    return <a href={primary.href} target="_blank" rel="noreferrer" aria-label={compact ? "公開ページを見る" : undefined} className={`${hostActionClass("outline", { small: true })} ${className}`}>{compact ? "見る" : "公開ページを見る"}<HostIcon name="external" outline className="size-4" /></a>;
   }
   const look = primary.tone === "primary" ? hostActionClass("primary") : hostActionClass("outline", { small: true });
-  return <button ref={buttonRef} type="button" className={`${look} disabled:opacity-55 ${className}`} disabled={primary.disabled} onClick={primary.onPress}>{primary.label}</button>;
+  return <button ref={buttonRef} type="button" aria-label={compact ? primary.label : undefined} className={`${look} disabled:opacity-55 ${className}`} disabled={primary.disabled} onClick={primary.onPress}>{compact ? "公開" : primary.label}</button>;
 }
 
 /**

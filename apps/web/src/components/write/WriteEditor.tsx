@@ -1,4 +1,3 @@
-/* eslint-disable @next/next/no-img-element -- private authenticated cover preview */
 "use client";
 
 import type { JSONContent } from "@tiptap/core";
@@ -22,10 +21,10 @@ import {
 import { guidePublicPath } from "@/lib/write/public-path";
 import { WRITE_PUBLISH_REASONS, type WritePublishField } from "@/lib/write/publish-reason";
 import { openWriteBody, photoAltFor } from "@/lib/write/document";
-import { writeCategoryLabel, writeLanguageLocked, type WriteLanguage } from "@/lib/write/language";
+import { writeLanguageLocked, type WriteLanguage } from "@/lib/write/language";
 import { assignPublicationSlug, publicationSlug } from "@/lib/write/guide-slug";
 import { draftHasInput, guideSaver, isUnsavedGuide } from "@/lib/write/new-article";
-import { WriteCoverField } from "./WriteCoverField";
+import { WriteCoverPanel } from "./WriteCoverPanel";
 import { WriteConflictDialog, WriteStopDialog } from "./WriteDialogs";
 import { WriteLanguageSwitch } from "./WriteLanguageSwitch";
 import { WriteBottomBar } from "./WriteBottomBar";
@@ -39,7 +38,6 @@ import { useIsNarrow } from "./use-narrow";
 import { articleStatus } from "./write-list-model";
 import { WriteWorkspace, type WriteChromeProps } from "./WriteWorkspace";
 import { draftOnLatest } from "./write-conflict";
-import { photoImpact } from "./write-photo-impact";
 
 function draftOf(guide: WriteGuide): WriteDraft {
   return {
@@ -51,14 +49,6 @@ function draftOf(guide: WriteGuide): WriteDraft {
     cover: guide.cover ?? null,
     draftProductLinks: guide.draftProductLinks,
   };
-}
-
-function withoutRevokedFigure(markdown: string, assetId: string): string {
-  const uri = `niho-guide-asset:${assetId.toLowerCase()}`;
-  return markdown.split("\n").filter((line) => {
-    const trimmed = line.trim();
-    return !(trimmed.startsWith("![") && trimmed.toLowerCase().includes(uri));
-  }).join("\n");
 }
 
 /** 保存の待ち行列。別の画面との競合のあとに「自分の入力を残す」を選ぶと、最新の版を起点に作り直す（#870）。新しい記事は、最初の保存だけ作成（#927）。 */
@@ -80,7 +70,7 @@ function saveLabel(state: AutosaveState): string {
   return state.savedAt ? `保存済み ${state.savedAt.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" })}` : "保存済み";
 }
 
-type Requirement = { readonly id: "title" | "slug" | "category" | "description" | "author" | "body" | "cover" | "confirm"; readonly label: string; readonly ok: boolean };
+type Requirement = { readonly id: "title" | "slug" | "category" | "description" | "author" | "body" | "confirm"; readonly label: string; readonly ok: boolean };
 const NON_LATIN_LETTER = /(?!\p{Script=Latin})\p{Letter}/u;
 const JAPANESE_LETTER = /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u;
 
@@ -147,7 +137,6 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   /** 公開できなかった理由で、直す欄が分かるとき（#922）。ボタンは、その文が出ている間だけ出す。 */
   const [actionFix, setActionFix] = useState<{ readonly field: WritePublishField; readonly forError: string } | null>(null);
   const [actionNotice, setActionNotice] = useState<{ message: string; url?: string } | null>(null);
-  const [revokedAssetId, setRevokedAssetId] = useState<string | null>(null);
   const [serverLatest, setServerLatest] = useState<WriteGuide | null>(null);
   const [conflictAsk, setConflictAsk] = useState<"keep-mine" | "use-latest" | null>(null);
   const [copyNotice, setCopyNotice] = useState<{ readonly ok: boolean; readonly message: string } | null>(null);
@@ -157,7 +146,9 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
   const descriptionRef = useRef<HTMLTextAreaElement>(null);
   const authorRef = useRef<HTMLInputElement>(null);
   const slugRef = useRef<HTMLInputElement>(null);
-  const coverRef = useRef<HTMLFieldSetElement>(null);
+  const coverRef = useRef<HTMLDivElement>(null);
+  /** スマホの下の1行の、道具を置く所（本文の編集器が、ここへ描く）。 */
+  const [mobileToolsHost, setMobileToolsHost] = useState<HTMLElement | null>(null);
   const relatedRef = useRef<HTMLElement>(null);
 
   /** 最初の入力があった（新しい記事の作成の送信を始めた）。以後の変更は、空に戻っても、そのまま保存に回す。 */
@@ -211,18 +202,8 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
     const ok = await queue.flush();
     return ok ? queue.revision : null;
   };
-  const adoptGuide = (next: WriteGuide, revokedAssetId?: string) => {
+  const adoptGuide = (next: WriteGuide) => {
     setGuide(next); queue.adoptRevision(next.revision);
-    if (revokedAssetId) {
-      const current = draftRef.current;
-      const markdown = withoutRevokedFigure(current.content.markdown, revokedAssetId);
-      const coverRevoked = current.cover?.assetId.toLowerCase() === revokedAssetId.toLowerCase();
-      if (coverRevoked || markdown !== current.content.markdown) patchDraft({
-        ...(coverRevoked ? { cover: null } : {}),
-        content: { ...current.content, markdown },
-      });
-      setRevokedAssetId(revokedAssetId);
-    }
   };
 
   const afterPaneChange = (work: () => void) => requestAnimationFrame(() => requestAnimationFrame(work));
@@ -247,16 +228,15 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
       { id: "description", label: japanese ? "短い紹介（または空欄）" : "英語の短い紹介（または空欄）", ok: japanese || !draft.description || !NON_LATIN_LETTER.test(draft.description) },
       { id: "author", label: "公開する著者名・肩書き・紹介", ok: Boolean(authorFields.name.trim() && authorFields.role.trim() && authorFields.bio.trim()) },
       { id: "body", label: japanese ? "日本語の本文と見出し" : "英語の本文と見出し", ok: Boolean(!bodyInvalid && /^##\s+\S/m.test(draft.content.markdown) && (japanese ? JAPANESE_LETTER.test(draft.content.markdown) : /[A-Za-z]/.test(draft.content.markdown) && !NON_LATIN_LETTER.test(draft.content.markdown))) },
-      { id: "cover", label: "カバー写真の説明・クレジット・掲載許諾", ok: !draft.cover || Boolean(draft.cover.alt.trim() && draft.cover.credit.trim() && draft.cover.webConfirmed) },
       ...(confirmOk ? [] : [{ id: "confirm" as const, label: "確認の印を、本文からはずす", ok: false }]),
     ];
   }, [authorFields, bodyInvalid, draft, japanese]);
   const missingRequirements = requirements.filter((requirement) => !requirement.ok);
-  const fixRequirement = (id: Requirement["id"]) => {
+  const fixRequirement = (id: Requirement["id"] | "cover") => {
     if (id === "title") { setPublishOpen(false); setSettingsOpen(false); afterPaneChange(() => { titleRef.current?.scrollIntoView({ block: "center" }); titleRef.current?.focus(); }); return; }
     if (id === "body" || id === "confirm") { setPublishOpen(false); setSettingsOpen(false); afterPaneChange(() => { const target = document.querySelector<HTMLElement>(".write-prosemirror"); target?.scrollIntoView({ block: "center" }); target?.focus(); }); return; }
     if (id === "cover") {
-      goToSettings(() => { coverRef.current?.scrollIntoView({ block: "center" }); coverRef.current?.querySelector<HTMLElement>("select, input, button")?.focus(); });
+      goToSettings(() => { coverRef.current?.scrollIntoView({ block: "center" }); coverRef.current?.querySelector<HTMLElement>("button, input")?.focus(); });
       return;
     }
     focusSetting(id);
@@ -398,8 +378,6 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
     patchDraft({ draftProductLinks: draftRef.current.draftProductLinks.filter((current) => current.productId !== link.productId || current.providerId !== link.providerId) });
   };
 
-  /** 取り消しの確認に出す、この写真の使われ方（#870）。 */
-  const impactOf = (assetId: string) => photoImpact({ markdown: draftRef.current.content.markdown, cover: draftRef.current.cover, assetId, published: guide.status === "PUBLISHED" });
   const listPath = experience ? `/write?experience=${encodeURIComponent(experience)}` : "/write";
   const writerBlocked = guide.subject.kind === "WRITER" && chrome.writerStatus !== "authorized";
   const sheetOpen = narrow && settingsOpen;
@@ -453,15 +431,12 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
           <label className="sr-only" htmlFor="write-title">タイトル</label>
 
           <textarea ref={titleRef} id="write-title" lang={japanese ? "ja" : "en"} className="write-title-input" rows={2} maxLength={110} disabled={actionBusy} value={draft.title} placeholder={japanese ? "読んでほしい話を、ひとつ" : "A story worth sharing"} onCompositionStart={() => composition(true)} onCompositionEnd={() => composition(false)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault(); }} onChange={(event) => patchDraft({ title: event.target.value.replace(/\s*[\r\n]+\s*/g, " ") })} />
-          {initialDocument ? <><WriteRichTextEditor articleId={guide.id} language={japanese ? "ja" : "en"} initialContent={initialDocument} initialMarkdown={initialGuide.content.markdown} photoAlt={photoAltFor(draft.title, draft.content.language ?? "en")} impactOf={impactOf} revokedAssetId={revokedAssetId} disabled={autosave.phase === "conflict" || actionBusy} onCompositionChange={composition} onChange={(markdown) => { if (markdown !== draftRef.current.content.markdown) patchDraft({ content: { ...draftRef.current.content, markdown } }); }} onMediaBusyChange={media} onValidationError={setBodyInvalid} beforeRevisionMutation={flush} onRevoked={adoptGuide} onConflict={() => queue.freezeConflict()} />{bodyInvalid ? <p className="write-error" role="alert">{bodyInvalid} 入力はこのタブに残っています。</p> : null}</> : <section className="write-unsupported" role="note"><h2>この本文は、この画面では開けません</h2><p>{bodyProblem ?? "この本文には、この画面で安全に扱えない書き方があります。"}本文はそのまま残っています。設定だけ保存しても、本文は変わりません。直したいときは、<HostContactLink />から、この記事の名前を添えてお知らせください。</p><textarea readOnly value={draft.content.markdown} aria-label="記事本文（そのまま）" /></section>}
+          {initialDocument ? <><WriteRichTextEditor articleId={guide.id} language={japanese ? "ja" : "en"} initialContent={initialDocument} initialMarkdown={initialGuide.content.markdown} photoAlt={photoAltFor(draft.title, draft.content.language ?? "en")} assets={assets} narrow={narrow} mobileToolsHost={mobileToolsHost} disabled={autosave.phase === "conflict" || actionBusy} onCompositionChange={composition} onChange={(markdown) => { if (markdown !== draftRef.current.content.markdown) patchDraft({ content: { ...draftRef.current.content, markdown } }); }} onMediaBusyChange={media} onValidationError={setBodyInvalid} />{bodyInvalid ? <p className="write-error" role="alert">{bodyInvalid} 入力はこのタブに残っています。</p> : null}</> : <section className="write-unsupported" role="note"><h2>この本文は、この画面では開けません</h2><p>{bodyProblem ?? "この本文には、この画面で安全に扱えない書き方があります。"}本文はそのまま残っています。設定だけ保存しても、本文は変わりません。直したいときは、<HostContactLink />から、この記事の名前を添えてお知らせください。</p><textarea readOnly value={draft.content.markdown} aria-label="記事本文（そのまま）" /></section>}
         </article>
 
         <WriteSettingsPanel
           open={settingsOpen} onClose={closeSettings} busy={actionBusy} draft={draft} categories={categories} categoriesAvailable={categoriesAvailable}
-          cover={<>
-            {draft.cover ? <div className="write-cover-selected"><img src={coverUrl ?? ""} alt={draft.cover.alt} /><p>{draft.cover.alt.trim() ? "写真の説明あり" : "写真の説明なし"} · {draft.cover.credit || "クレジット未設定"} · {draft.cover.webConfirmed ? "掲載許諾確認済み" : "掲載許諾未確認"}</p></div> : null}
-            <fieldset ref={coverRef} disabled={actionBusy || !assetsAvailable}><legend className="sr-only">カバー写真（任意）</legend>{assetsAvailable ? <WriteCoverField articleId={guide.id} cover={draft.cover} language={japanese ? "ja" : "en"} impactOf={impactOf} initialAssets={assets} onChange={(cover) => patchDraft({ cover })} onBusy={media} beforeRevisionMutation={flush} onRevoked={adoptGuide} onConflict={() => queue.freezeConflict()} hidePreview /> : <p className="write-help">写真を読み込めないため、現在のカバーを保持して操作を停止しています。</p>}</fieldset>
-          </>}
+          cover={<WriteCoverPanel articleId={guide.id} cover={draft.cover} initialAssets={assets} assetsAvailable={assetsAvailable} disabled={actionBusy} sectionRef={coverRef} onChange={(cover) => patchDraft({ cover })} onBusyChange={media} />}
           categoryRef={categoryRef} onCategory={(categorySlug) => patchDraft({ categorySlug })} descriptionRef={descriptionRef} onDescription={(description) => patchDraft({ description })}
           author={authorFields} authorRef={authorRef} authorInvalid={authorInvalid} onAuthor={setAuthor}
           products={products} productsAvailable={productsAvailable} onToggleProduct={toggleProduct} unavailableLinks={unavailableProductLinks} onRemoveLink={removeUnavailableProductLink} relatedRef={relatedRef}
@@ -469,7 +444,7 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
         />
       </div>
 
-      <WriteBottomBar primary={primary} primaryRef={bottomPrimary} onPreview={() => void preview()} previewDisabled={previewDisabled} inert={sheetOpen} />
+      <WriteBottomBar primary={primary} primaryRef={bottomPrimary} toolsRef={setMobileToolsHost} inert={sheetOpen} />
 
       <WritePublishDialog
         open={publishOpen} onClose={() => setPublishOpen(false)} onClosed={focusPrimary} busy={actionBusy} publishing={mediaBusy} published={guide.status === "PUBLISHED"}

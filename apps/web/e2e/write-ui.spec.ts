@@ -229,7 +229,8 @@ test("1403×671, 1280px and 1024px: the center (704px) and the right column sit 
     expect(Math.abs(centerBox!.y - sideBox!.y)).toBeLessThanOrEqual(2);
     expect(sideBox!.x).toBeGreaterThanOrEqual(centerBox!.x + centerBox!.width - 1);
     expect(headerBox!.y).toBe(0);
-    if (width >= 1280) expect(Math.round(centerBox!.width)).toBeLessThanOrEqual(704);
+    const bodyBox = await page.locator(".write-body-field").boundingBox();
+    if (width >= 1280) expect(Math.round(bodyBox!.width)).toBeLessThanOrEqual(704);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     // 右だけで巻く：中身が高ければ、右の列の中で巻き、画面の高さに収まる
     expect(sideBox!.height).toBeLessThanOrEqual(height);
@@ -512,6 +513,7 @@ test("publishing a new article: its URL follows its title; a URL the writer fixe
     await page.getByLabel("肩書き").fill("Local host");
     await page.getByLabel("紹介", { exact: true }).fill("Writes about Kamakura.");
     await page.locator(".write-prosemirror").click();
+    await page.getByRole("button", { name: "入れるものを選ぶ" }).click();
     await page.getByRole("button", { name: "見出し", exact: true }).click();
     await page.keyboard.type(heading);
     await page.keyboard.press("Enter");
@@ -570,6 +572,7 @@ test("a URL the writer fixed is never changed at publication; a Japanese title k
   await page.getByLabel("肩書き").fill("ホスト");
   await page.getByLabel("紹介", { exact: true }).fill("鎌倉のことを書きます。");
   await page.locator(".write-prosemirror").click();
+  await page.getByRole("button", { name: "入れるものを選ぶ" }).click();
   await page.getByRole("button", { name: "見出し", exact: true }).click();
   await page.keyboard.type("屋根の下で");
   await page.keyboard.press("Enter");
@@ -596,6 +599,7 @@ test("a URL the writer fixed is never changed at publication; a Japanese title k
   await body.click();
   await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.press("Backspace");
+  await page.getByRole("button", { name: "入れるものを選ぶ" }).click();
   await page.getByRole("button", { name: "見出し", exact: true }).click();
   await page.keyboard.type("Rainy days in Kamakura");
   await page.keyboard.press("Enter");
@@ -776,23 +780,53 @@ test("an empty body asks for the article's own language: English articles say �
   expect(await placeholder(`/write/write-e2e-fixture/edit-blank-ja/${ID}`)).toBe('"日本語で本文を書く"');
 });
 
-test("cover rights revocation waits for the saved revision and completes", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "write-desktop", "desktop rights flow");
+test("カバー写真：大きな写真に「入れ替える・はずす」。説明は任意。許諾・クレジット・権利の取り消しは出さない。無いときは「写真を選ぶ」から（#925）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop cover");
   const api = await mockWriterApi(page, true);
   await page.goto(`/write/write-e2e-fixture/edit-photo/${ID}`);
-  await expect(page.locator("#write-settings")).toBeVisible();
-  // 右の列は開閉しない：カバー写真の欄は、最初から開いている（#925）
-  await page.getByRole("button", { name: "掲載権利を取り消す" }).click();
-  // どの写真か・どこで使われているかを出し、既定のフォーカスは「やめる」。ボタンは結果の言葉（#870）
-  const revokeDialog = page.getByRole("dialog", { name: "この写真の掲載権利を取り消しますか？" });
-  await expect(revokeDialog).toContainText("NIHO");
-  await expect(revokeDialog).toContainText("使われている場所：カバー写真");
-  await expect(revokeDialog.getByRole("button", { name: "やめる" })).toBeFocused();
-  await revokeDialog.getByRole("button", { name: "権利を取り消して外す" }).click();
-  await expect.poll(() => api.events.includes("revoke-cover")).toBe(true);
-  await expect(page.getByRole("button", { name: "掲載権利を取り消す" })).toHaveCount(0);
-  await expect.poll(() => api.guide.content.markdown.includes(`niho-guide-asset:${COVER_ID}`)).toBe(false);
-  await expect(page.locator(`.write-figure[data-asset-id="${COVER_ID}"]`)).toHaveCount(0);
+  const side = page.locator(".write-side");
+  const photo = side.locator(".write-cover-photo");
+  await expect(photo.locator("img")).toBeVisible();
+  // 右の列の上に、大きな写真（列の幅いっぱい）
+  expect((await photo.locator("img").boundingBox())!.width).toBeGreaterThan(250);
+  await expect(photo.getByRole("button", { name: "入れ替える" })).toBeVisible();
+  await expect(photo.getByRole("button", { name: "はずす" })).toBeVisible();
+  // 許諾・クレジット・権利の取り消しは、画面のどこにも出さない
+  await expect(page.getByText(/掲載権利を取り消す|公開クレジット|掲載許諾|クレジット/)).toHaveCount(0);
+  // 説明は任意。空のままでも公開の条件に入らない
+  const alt = side.getByLabel("写真の説明（任意）");
+  await expect(alt).toHaveValue("A table at NIHO");
+  await alt.fill("");
+  await expect(side.getByText("空なら、題を使います。")).toBeVisible();
+  await page.getByRole("button", { name: "公開する" }).click();
+  await expect(page.getByRole("dialog", { name: "この記事を公開しますか" })).toBeVisible();
+  await page.keyboard.press("Escape");
+
+  // はずす → 「写真を選ぶ」
+  await photo.getByRole("button", { name: "はずす" }).click();
+  const empty = side.getByRole("button", { name: /写真を選ぶ/ });
+  await expect(empty).toBeVisible();
+  await expect(empty).toContainText("ここに置いても入ります");
+  await expect.poll(() => api.guide.cover).toBeUndefined();
+
+  // 写真選び：上げた写真を小さな画像で並べる。押すと、その写真がカバーになる
+  await empty.click();
+  const picker = page.getByRole("dialog", { name: "カバー写真を選ぶ" });
+  await expect(picker.locator("img")).toHaveCount(1);
+  expect((await picker.getByRole("button", { name: "写真 1" }).boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  await expect(picker.getByText(/クレジット|許諾/)).toHaveCount(0);
+  await picker.getByRole("button", { name: "写真 1" }).click();
+  await expect(picker).toBeHidden();
+  await expect(photo.locator("img")).toBeVisible();
+  await expect.poll(() => api.guide.cover?.assetId).toBe(COVER_ID);
+  await expect(page.getByRole("button", { name: "入れ替える" })).toBeFocused();
+
+  // 入れ替える：新しい写真を上げると、そのままカバーになる
+  await photo.getByRole("button", { name: "入れ替える" }).click();
+  await picker.getByLabel("新しい写真を入れる").setInputFiles({ name: "sample.jpg", mimeType: "image/jpeg", buffer: Buffer.from("synthetic image") });
+  await expect(picker).toBeHidden();
+  await expect.poll(() => api.guide.cover?.assetId).toBe(api.uploads[0]!.id);
+  expect(api.events).toContain("upload:image/jpeg");
 });
 
 test("「…」のメニューは、ほかの所を押す・Esc・項目を押す、のどれでも閉じる（#922）", async ({ page }, testInfo) => {
@@ -903,33 +937,112 @@ test("公開の確認は、外側を押す・Esc・「やめる」のどれで�
   await expect(publish).toBeFocused();
 });
 
-test("the formatting toolbar names every tool in words and each is at least 44px tall (#870)", async ({ page }, testInfo) => {
+test("本文の道具は、選んだ所にだけ出る：空の行の「＋」、選んだ文字の上。どれも名前で言い、44px 以上（#870、#925）", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop editor");
   await mockWriterApi(page);
   await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
-  const toolbar = page.getByRole("toolbar", { name: "本文の書式" });
-  for (const name of ["本文", "見出し", "小見出し", "太字", "斜体", "リンク", "箇条書き", "番号リスト", "写真", "表", "囲み", "確認の印", "戻す", "やり直す"]) {
-    const button = toolbar.getByRole("button", { name, exact: true });
-    await expect(button).toBeVisible();
-    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  await expect(page.locator(".write-prosemirror[contenteditable='true']")).toBeVisible();
+  // いつも出ている道具の帯は無い。本文にフォーカスが無いあいだは、何も出ない
+  await expect(page.locator(".write-float")).toHaveCount(0);
+  await expect(page.getByRole("toolbar", { name: "本文の書式" })).toHaveCount(0);
+  const tall = async (button: ReturnType<Page["locator"]>) => expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+
+  // 空の行：左の「＋」。押すと、入れるものが並ぶ
+  await page.locator(".write-prosemirror p").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  const plus = page.getByRole("button", { name: "入れるものを選ぶ" });
+  await expect(plus).toBeVisible();
+  await tall(plus);
+  const plusBox = (await plus.boundingBox())!;
+  const lineBox = (await page.locator(".write-prosemirror p").last().boundingBox())!;
+  expect(plusBox.x + plusBox.width).toBeLessThanOrEqual(lineBox.x); // 行の左（本文の外）に出る
+  await plus.click();
+  const row = page.getByRole("group", { name: "入れるものの一覧" });
+  for (const name of ["写真", "見出し", "小見出し", "箇条書き", "番号リスト", "表", "囲み"]) {
+    await expect(row.getByRole("button", { name, exact: true })).toBeVisible();
+    await tall(row.getByRole("button", { name, exact: true }));
   }
-  await expect(toolbar).not.toContainText(/H2|H3|alt/);
+  // キーボードだけで：Esc で本文へ戻り、Ctrl/⌘ + / で道具へ行き、矢印で動く
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".write-prosemirror")).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+/");
+  await expect(plus).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("button", { name: "写真", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(row.getByRole("button", { name: "見出し", exact: true })).toBeFocused();
+
+  // 文字を選ぶ：その上に、文字の道具だけ（「＋」は出ない）
+  await page.keyboard.press("Escape");
+  await page.locator(".write-prosemirror p").first().click({ clickCount: 3 });
+  const bar = page.getByRole("toolbar", { name: "文字の書式" });
+  await expect(bar).toBeVisible();
+  await expect(plus).toHaveCount(0);
+  for (const name of ["太字", "斜体", "リンク", "見出し", "小見出し", "箇条書き", "囲み", "確認の印"]) {
+    await expect(bar.getByRole("button", { name, exact: true })).toBeVisible();
+    await tall(bar.getByRole("button", { name, exact: true }));
+  }
+  await expect(bar).not.toContainText(/H2|H3|alt/);
   await expect(page.getByText(/英語alt|H2見出し|revision/)).toHaveCount(0);
+  // 選んだ文字の上に出る（文字より上）
+  expect((await bar.boundingBox())!.y + (await bar.boundingBox())!.height).toBeLessThanOrEqual((await page.locator(".write-prosemirror p").first().boundingBox())!.y + 1);
+  // 本文の外を押すと消える
+  await page.getByLabel("タイトル", { exact: true }).click();
+  await expect(page.locator(".write-float")).toHaveCount(0);
 });
 
-test("写真のアップロード後、サーバーが返したクレジットと掲載許諾をそのまま選ぶ（#926）", async ({ page }, testInfo) => {
-  test.skip(testInfo.project.name !== "write-desktop", "desktop photo upload");
-  const api = await mockWriterApi(page);
-  await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
-  await page.getByRole("toolbar", { name: "本文の書式" }).getByRole("button", { name: "写真", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "本文写真" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByLabel("JPEG / PNGを追加").setInputFiles({ name: "sample.jpg", mimeType: "image/jpeg", buffer: Buffer.from("synthetic image") });
+test("本文の写真：「＋」から写真選びを開き、写真を押すと入る。写真を押すと小さな道具（入れ替える・説明・上へ・下へ・はずす）。許諾・クレジットは出ない（#925）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop photo");
+  const api = await mockWriterApi(page, true);
+  // 写真の画像は、小さな画像を返す（本文の写真が、画面に出る大きさを持つように）
+  await page.route(/\/write\/api\/guides\/[^/]+\/media\/[0-9a-f-]{36}$/, (route) => route.request().method() === "GET"
+    ? route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") })
+    : route.fallback());
+  await page.goto(`/write/write-e2e-fixture/edit-photo/${ID}`);
+  await expect(page.locator(".write-prosemirror[contenteditable='true']")).toBeVisible();
+  await page.locator(".write-prosemirror p").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "入れるものを選ぶ" }).click();
+  await page.getByRole("group", { name: "入れるものの一覧" }).getByRole("button", { name: "写真", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "本文に写真を入れる" });
+  await expect(picker).toBeVisible();
+  await expect(picker.getByText(/公開クレジット|掲載許諾|権利/)).toHaveCount(0);
+  // 新しい写真は、上げると、そのまま入る
+  await picker.getByLabel("新しい写真を入れる").setInputFiles({ name: "sample.jpg", mimeType: "image/jpeg", buffer: Buffer.from("synthetic image") });
+  await expect(picker).toBeHidden();
   await expect.poll(() => api.events.includes("upload-photo")).toBe(true);
-  await expect(dialog.getByLabel("公開クレジット")).toHaveValue("Sample Writer");
-  await expect(dialog.getByLabel("Webサイトへの掲載許諾を確認済み")).toBeChecked();
-  await expect(dialog.getByLabel("公開クレジット")).toBeDisabled();
-  await expect(dialog.getByLabel("Webサイトへの掲載許諾を確認済み")).toBeDisabled();
+  const figures = page.locator(`${BODY} figure`);
+  await expect.poll(() => figures.count()).toBeGreaterThanOrEqual(1);
+  await expect.poll(() => api.guide.content.markdown).toContain(`niho-guide-asset:${api.uploads[0]!.id}`);
+
+  // 写真を押す：小さな道具
+  await figures.last().click();
+  const tools = page.getByRole("toolbar", { name: "写真の操作" });
+  await expect(tools).toBeVisible();
+  for (const name of ["入れ替える", "説明", "上へ", "下へ", "はずす"]) {
+    await expect(tools.getByRole("button", { name, exact: true })).toBeVisible();
+    expect((await tools.getByRole("button", { name, exact: true }).boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  }
+  // 説明（任意）：書くと、写真の下に出る。空なら記事の題を使う
+  await tools.getByRole("button", { name: "説明", exact: true }).click();
+  await page.getByLabel("写真の説明（英語・任意）").fill("The market at dawn");
+  await page.keyboard.press("Enter");
+  await expect.poll(() => api.guide.content.markdown).toContain("![The market at dawn](niho-guide-asset:");
+  // 入れ替える：別の写真に
+  await figures.last().click();
+  await page.getByRole("toolbar", { name: "写真の操作" }).getByRole("button", { name: "入れ替える" }).click();
+  const replace = page.getByRole("dialog", { name: "写真を入れ替える" });
+  await replace.getByRole("button", { name: "写真 1" }).click();
+  await expect(replace).toBeHidden();
+  await expect.poll(() => api.guide.content.markdown).toContain(`niho-guide-asset:${COVER_ID}`);
+  // はずす：本文から外す（写真そのものは残る）
+  await figures.last().click();
+  const before = await figures.count();
+  await page.getByRole("toolbar", { name: "写真の操作" }).getByRole("button", { name: "はずす" }).click();
+  await expect(figures).toHaveCount(before - 1);
 });
 
 test("operations stop remains explicit and cannot publish", async ({ page }, testInfo) => {
@@ -1059,7 +1172,8 @@ test("360px and 320px: the top line, the bottom line and the settings sheet stay
   await inside(top.getByRole("link", { name: "記事", exact: true }), "back");
   await inside(top.getByRole("button", { name: "記事の設定" }), "settings");
   await inside(top.getByLabel("記事のその他の操作", { exact: true }), "more");
-  await inside(bottom.getByRole("button", { name: "プレビュー" }), "bottom preview");
+  // 下の1行：道具（＋・写真・太字・箇条書き・戻す）と、主ボタン（見えている文字は「公開」。名前は「公開する」）
+  for (const name of ["入れるものを選ぶ", "写真", "太字", "箇条書き", "戻す"]) await inside(bottom.getByRole("button", { name, exact: true }), `bottom ${name}`);
   await inside(bottom.getByRole("button", { name: "公開する" }), "bottom publish");
   await expect(top.getByRole("button", { name: "公開する" })).toBeHidden();
   // 公開の確認の URL の行：長い URL でも横にはみ出さず、「変える」で設定の1枚が開いて記事の URL の欄へ行く
@@ -1126,6 +1240,50 @@ test("360px and 320px: the top line, the bottom line and the settings sheet stay
   await auditSerious(page);
 });
 
+test("スマホの下の1行の道具：＋で入れるものと文字の道具、写真、太字、箇条書き、戻す。キーボードの上に持ち上がる（#925）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === "write-desktop", "mobile layout");
+  const api = await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit/${ID}`);
+  await expect(page.locator(".write-prosemirror[contenteditable='true']")).toBeVisible();
+  // 開発用の表示（Next の丸い印）が、下の1行の左端に重なって押せなくなるので、隠す
+  await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
+  const bottom = page.getByRole("navigation", { name: "記事の操作" });
+  // 本文の上には、道具の帯も、「＋」も、文字の上の道具も出ない（下の1行だけ）
+  await page.locator(".write-prosemirror p").last().click();
+  await page.keyboard.press("End");
+  await page.keyboard.type(" 追記");
+  await page.locator(".write-prosemirror p").last().click({ clickCount: 3 });
+  await expect(page.locator(".write-float")).toHaveCount(0);
+  // 太字：選んだ文字に。押しても、選びは外れない
+  await bottom.getByRole("button", { name: "太字", exact: true }).click();
+  await expect.poll(() => api.guide.content.markdown).toContain("**");
+  // 戻す
+  await bottom.getByRole("button", { name: "戻す", exact: true }).click();
+  await expect.poll(() => api.guide.content.markdown).not.toContain("**");
+  // ＋：入れるもの（見出し・写真・表…）と、選んだ文字の道具（斜体・リンク・確認の印）
+  await bottom.getByRole("button", { name: "入れるものを選ぶ" }).click();
+  const sheet = page.getByRole("group", { name: "入れるものの一覧" });
+  for (const name of ["写真", "見出し", "小見出し", "箇条書き", "番号リスト", "表", "囲み", "斜体", "リンク", "確認の印"]) {
+    const button = sheet.getByRole("button", { name, exact: true });
+    await expect(button).toBeVisible();
+    expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(sheet).toBeHidden();
+  // 写真：写真選びが開く（許諾・クレジットは出ない）
+  await bottom.getByRole("button", { name: "写真", exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "本文に写真を入れる" });
+  await expect(picker).toBeVisible();
+  await expect(picker.getByText(/公開クレジット|掲載許諾|権利/)).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(picker).toBeHidden();
+  // 箇条書き
+  await bottom.getByRole("button", { name: "箇条書き", exact: true }).click();
+  await expect.poll(() => api.guide.content.markdown).toContain("- ");
+  await auditSerious(page);
+});
+
 test("desktop host header menu shows 記事 only for the currently selected OWNER", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop host role gating");
   await page.goto("/host/auth/mock-login");
@@ -1151,6 +1309,11 @@ const openBody = async (page: Page, step: string) => {
 const caretAtEnd = async (page: Page, locator: ReturnType<Page["locator"]>) => {
   await locator.click();
   await page.keyboard.press("End");
+};
+/** 段落の終わりの数文字を選ぶ（三回クリックは、次の段落の頭まで選んでしまうので使わない）。 */
+const selectLastChars = async (page: Page, locator: ReturnType<Page["locator"]>, count = 3) => {
+  await caretAtEnd(page, locator);
+  for (let index = 0; index < count; index++) await page.keyboard.press("Shift+ArrowLeft");
 };
 /** 本文の終わりへ。クリックの位置にたよらず、キーで動く。 */
 const caretAtDocumentEnd = async (page: Page) => {
@@ -1258,14 +1421,18 @@ test("囲みを入れる・はずす、確認の印を入れる・直す・は�
   await caretAtDocumentEnd(page);
   await page.keyboard.press("Enter");
   await page.keyboard.type("囲みにする文");
-  await page.getByRole("button", { name: "囲み", exact: true }).click();
+  // 文字を選ぶと、その上に文字の道具が出る（囲みもそこから）
+  await selectLastChars(page, page.locator(BODY).locator("> p").last());
+  const bar = page.getByRole("toolbar", { name: "文字の書式" });
+  await bar.getByRole("button", { name: "囲み", exact: true }).click();
   await expect.poll(() => saves(api).length).toBe(1);
   expect(api.guide.content.markdown).toContain(":::note\n囲みにする文\n:::");
-  await page.getByRole("button", { name: "囲み", exact: true }).click();
+  await selectLastChars(page, page.locator(`${BODY} [role="note"] p`).last());
+  await bar.getByRole("button", { name: "囲み", exact: true }).click();
   await expect.poll(() => saves(api).length).toBe(2);
   expect(api.guide.content.markdown).not.toContain("囲みにする文\n:::");
   // 確認の印
-  await page.getByRole("button", { name: "確認の印" }).click();
+  await bar.getByRole("button", { name: "確認の印" }).click();
   await page.getByLabel("あとで確かめること").fill("冬の営業時間");
   await page.getByRole("button", { name: "設定", exact: true }).click();
   await expect(page.locator(`${BODY} .write-confirm`)).toHaveText("要確認：冬の営業時間");
@@ -1276,8 +1443,9 @@ test("囲みを入れる・はずす、確認の印を入れる・直す・は�
   const publishDialog = page.getByRole("dialog");
   await expect(publishDialog.getByText("確認の印を、本文からはずす")).toBeVisible();
   await publishDialog.getByRole("button", { name: "閉じる" }).click();
+  // 印を押すと、文字の道具が出て、そこから直す・はずすができる
   await page.locator(`${BODY} .write-confirm`).click();
-  await page.getByRole("button", { name: "確認の印" }).click();
+  await bar.getByRole("button", { name: "確認の印" }).click();
   await page.getByRole("button", { name: "印をはずす" }).click();
   await expect(page.locator(`${BODY} .write-confirm`)).toHaveCount(0);
   await expect.poll(() => saves(api).length).toBe(4);
@@ -1298,7 +1466,7 @@ test("太字と斜体は、同じ文字に重ねられる（#923）", async ({ p
   expect(api.guide.content.markdown).toContain("***最後に、ゆっくり 歩きましょう。***");
 });
 
-test("Shift+Enter は段落を分け、戻す・やり直すのボタンで、書いた文字が戻る（#923）", async ({ page }, testInfo) => {
+test("Shift+Enter は段落を分け、戻す・やり直すで、書いた文字が戻る（#923、#925）", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
   const api = await mockWriterApi(page);
   await openBody(page, "edit-table-note");
@@ -1308,9 +1476,10 @@ test("Shift+Enter は段落を分け、戻す・やり直すのボタンで、�
   await page.keyboard.type("二行め");
   await expect.poll(() => saves(api).length).toBe(1);
   expect(api.guide.content.markdown).toContain("一行め\n\n二行め");
-  await page.getByRole("button", { name: "戻す", exact: true }).click();
+  // 戻す・やり直すは、キーボードで（スマホは下の1行の「戻す」）
+  await page.keyboard.press("ControlOrMeta+z");
   await expect(page.locator(BODY)).not.toContainText("二行め");
-  await page.getByRole("button", { name: "やり直す", exact: true }).click();
+  await page.keyboard.press("ControlOrMeta+Shift+z");
   await expect(page.locator(BODY)).toContainText("二行め");
 });
 
@@ -1340,6 +1509,28 @@ test("日本語の変換中は、保存も表示の入れ替えも起きず、�
   expect(api.guide.content.markdown).toContain("鎌倉");
 });
 
+test("日本語の変換中は、道具を出さず・消さない。確定したあとで、いまの場所に合わせる（#925）", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
+  const api = await mockWriterApi(page);
+  await page.goto(`/write/write-e2e-fixture/edit-blank-ja/${ID}`);
+  await expect(page.locator(BODY)).toBeVisible();
+  await page.locator(BODY).click();
+  const plus = page.getByRole("button", { name: "入れるものを選ぶ" });
+  await expect(plus).toBeVisible();
+  const session = await page.context().newCDPSession(page);
+  // 変換中（確定前）：文字が入っても、出ている「＋」は消えず、文字の道具も増えない。保存もしない
+  await session.send("Input.imeSetComposition", { text: "かまくら", selectionStart: 4, selectionEnd: 4 });
+  await page.waitForTimeout(1300);
+  await expect(plus).toBeVisible();
+  await expect(page.getByRole("toolbar", { name: "文字の書式" })).toHaveCount(0);
+  expect(saves(api)).toEqual([]);
+  // 確定すると、行に文字があるので、「＋」は消える。保存される
+  await session.send("Input.insertText", { text: "鎌倉" });
+  await expect(plus).toHaveCount(0);
+  await expect.poll(() => saves(api).length).toBe(1);
+  expect(api.guide.content.markdown).toContain("鎌倉");
+});
+
 test("開けない本文は、「読み取り専用」とは言わず、何行目の何が読めないかと問い合わせの入口を出し、本文はそのまま残る（#923）", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
   const api = await mockWriterApi(page);
@@ -1364,8 +1555,7 @@ test("旧形式（URL）の写真は、開けて、残せて、はずせる。�
   await page.waitForTimeout(1300);
   expect(saves(api)).toEqual([]);
   await page.locator(`${BODY} figure`).click();
-  await page.getByRole("button", { name: "写真", exact: true }).click();
-  await page.getByRole("button", { name: /記事から外す/ }).click();
+  await page.getByRole("toolbar", { name: "写真の操作" }).getByRole("button", { name: "はずす" }).click();
   await expect(page.locator(`${BODY} figure`)).toHaveCount(0);
   await expect.poll(() => saves(api).length).toBe(1);
   expect(api.guide.content.markdown).toContain("追記");

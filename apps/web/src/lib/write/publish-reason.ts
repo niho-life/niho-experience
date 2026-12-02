@@ -17,7 +17,7 @@ export const WRITE_PUBLISH_REASONS: Readonly<Record<WritePublishReason, { readon
   confirm: { field: "body", message: () => "題名・短い紹介・本文のどこかに、確認待ちの印 [CONFIRM: …] が残っています。消してから公開してください。" },
   lead: { field: "description", message: () => "短い紹介が空で、本文にも段落が無いため、検索に出る紹介文を作れません。短い紹介を書くか、本文に段落を足してください。" },
   figures: { field: "body", message: () => "本文の写真に、掲載の許諾かクレジットが足りないものがあります。本文の写真を確かめてください。" },
-  cover: { field: "cover", message: () => "カバー写真の説明・クレジット・掲載許諾を確かめてください。" },
+  cover: { field: "cover", message: () => "カバー写真を確かめてください。選び直すと、公開できることがあります。" },
   photo: { field: "cover", message: () => "選んだ写真が、今は使えなくなっています。カバー写真と本文の写真を選び直してください。" },
   category: { field: "category", message: () => "選んだカテゴリが、今は使えません。別のカテゴリを選んでください。" },
   links: { field: "links", message: () => "関連する体験のうち、今は紹介できないものがあります（公開が終わった、または権限が変わりました）。関連する体験を確かめてください。" },

@@ -15,7 +15,7 @@
 .write-new-card { display: grid; gap: 1.25rem; border: 1px solid var(--color-line); border-radius: 1.5rem; padding: clamp(1.25rem, 4vw, 2rem); box-shadow: var(--shadow-card); }
 .write-new-card label,
 .write-side-fields label,
-.write-cover-field label,
+.write-cover-alt,
 .write-modal label,
 .write-popover label { display: grid; gap: .4rem; @apply text-label; }
 .write-new-card input,
@@ -23,8 +23,7 @@
 .write-side-fields input,
 .write-side-fields select,
 .write-side-fields textarea,
-.write-cover-field input,
-.write-cover-field select,
+.write-cover-alt input,
 .write-modal input,
 .write-modal select,
 .write-popover input { width: 100%; min-height: 2.75rem; border: 1px solid var(--color-line-strong); border-radius: .75rem; background: white; padding: .65rem .75rem; font: inherit; @apply text-body; }
@@ -92,6 +91,7 @@
 .write-editor-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(17rem, 21rem); align-items: start; }
 /* まん中は、題・本文・本文の写真だけ。幅 704px。 */
 .write-center { min-width: 0; width: 100%; max-width: 44rem; margin-inline: auto; padding: 3rem 1.5rem 9rem; }
+@media (min-width: 60rem) { .write-center { max-width: calc(44rem + 7rem); padding-inline: 3.5rem; } }
 .write-title-input { display: block; width: 100%; min-height: 5rem; resize: none; field-sizing: content; border: 0; background: transparent; padding: .25rem 0; color: var(--color-ink); font-family: var(--font-display); overflow-wrap: normal; word-break: normal; @apply text-display; }
 .write-language-switch { margin: 0 0 1.5rem; }
 .write-language-fixed { color: var(--color-muted); }
@@ -99,14 +99,26 @@
 .write-title-input:focus { outline: 0; }
 .write-title-input:focus-visible { border-radius: .2rem; outline: 3px solid var(--color-moss); outline-offset: .35rem; }
 .write-body-field { position: relative; margin-top: 1.75rem; }
-.write-toolbars { position: sticky; z-index: 10; top: calc(var(--host-top, 0px) + var(--write-bar)); }
-.write-toolbar { display: flex; flex-wrap: wrap; gap: .25rem; border-block: 1px solid var(--color-line); background: rgb(255 255 255 / .96); padding: .4rem clamp(1rem, 4vw, 3rem); }
-.write-tool { min-width: 2.75rem; min-height: 2.75rem; border-radius: .55rem; padding: .35rem .6rem; white-space: nowrap; color: var(--color-muted); @apply text-action-sm; }
-.write-tool:hover,
+/* 本文の道具（#925）：道具の帯は常には出さない。選んだ所に合わせて、小さな道具を1つだけ出す（空の行の「＋」・選んだ文字の上・表の上・写真の上）。 */
+.write-float { position: absolute; z-index: 15; display: grid; max-width: 100%; gap: .5rem; }
+.write-float-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; border: 1px solid var(--color-line); border-radius: 1rem; background: var(--color-canvas); padding: .25rem; box-shadow: var(--shadow-card); }
+.write-float[data-kind="plus"] .write-float-bar { flex-wrap: nowrap; border: 0; background: transparent; padding: 0; box-shadow: none; }
+.write-tool { min-width: 2.75rem; min-height: 2.75rem; border-radius: .75rem; padding: .35rem .6rem; white-space: nowrap; color: var(--color-ink); @apply text-action-sm; }
+.write-tool:hover { background: var(--color-sand); }
 .write-tool[aria-pressed="true"] { background: var(--color-leaf-pale); color: var(--color-moss); }
 .write-tool:disabled { opacity: .35; }
+.write-plus { display: grid; width: 2.75rem; height: 2.75rem; flex: none; place-items: center; border: 1px solid var(--color-line-strong); border-radius: 999px; background: var(--color-canvas); color: var(--color-ink); @apply text-action; }
+.write-plus:hover,
+.write-plus[aria-expanded="true"] { background: var(--color-sand); }
+.write-plus-row { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem; border: 1px solid var(--color-line); border-radius: 1rem; background: var(--color-canvas); padding: .25rem; box-shadow: var(--shadow-card); }
+.write-float[data-kind="plus"] .write-plus-row { position: absolute; top: 0; left: 3.25rem; width: max-content; max-width: min(36rem, calc(100vw - 6rem)); }
+.write-float .write-popover { position: static; width: min(100%, 24rem); }
+.write-mobile-tools { position: relative; }
+.write-mobile-bar { display: flex; align-items: center; gap: 0; }
+.write-mobile-bar .write-tool { padding-inline: .5rem; }
+.write-plus-sheet { position: fixed; z-index: 35; bottom: calc(4.75rem + var(--write-kb, 0px)); left: .75rem; width: max-content; max-width: calc(100vw - 1.5rem); }
 .write-prosemirror { min-height: 36rem; padding: 1.5rem 0 7rem; @apply text-body; }
-.write-prosemirror:focus-visible { outline: 3px solid var(--color-moss); outline-offset: -.65rem; }
+.write-prosemirror:focus-visible { border-radius: .5rem; outline: 2px solid var(--color-moss); outline-offset: .4rem; }
 .write-prosemirror > * + * { margin-top: 1.25em; }
 .write-prosemirror h2 { margin-top: 2em; @apply text-section; }
 .write-prosemirror h3 { margin-top: 1.7em; @apply text-heading; }
@@ -148,10 +160,34 @@
 .write-unsupported { margin-top: 2rem; border: 1px solid var(--color-warn); border-radius: 1rem; background: var(--color-warn-pale); padding: 1.25rem; }
 .write-unsupported h2 { @apply text-section; }
 .write-unsupported textarea { width: 100%; min-height: 28rem; margin-top: 1rem; border: 1px solid var(--color-line-strong); border-radius: .75rem; background: white; padding: 1rem; font-family: ui-monospace, monospace; @apply text-body; }
-.write-cover-selected img { width: 100%; max-height: 22rem; border-radius: .375rem; object-fit: cover; }
-.write-cover-selected p { margin-top: .5rem; color: var(--color-muted); overflow-wrap: anywhere; @apply text-meta; }
-.write-cover-field { display: grid; gap: .8rem; }
-.write-cover-field img { max-height: 22rem; object-fit: cover; }
+/* カバー写真（右の列の上、#925）：大きな写真に「入れ替える・はずす」。無いときは「写真を選ぶ」（押す・置く）。 */
+.write-cover { display: grid; gap: .6rem; border-radius: 1rem; }
+.write-cover:focus-visible { outline: 3px solid var(--color-moss); outline-offset: 4px; }
+.write-cover[data-dragging] { outline: 3px dashed var(--color-moss); outline-offset: 4px; }
+.write-cover-photo { position: relative; overflow: hidden; border-radius: 1rem; background: var(--color-sand); }
+.write-cover-photo img { display: block; width: 100%; aspect-ratio: 3 / 2; object-fit: cover; }
+.write-cover-photo-actions { position: absolute; right: .6rem; bottom: .6rem; left: .6rem; display: flex; justify-content: flex-end; gap: .5rem; }
+.write-cover-photo-actions button { min-height: 2.75rem; border-radius: 999px; background: rgb(255 255 255 / .95); padding-inline: 1rem; color: var(--color-ink); box-shadow: 0 1px 6px rgb(0 0 0 / .18); @apply text-action-sm; }
+.write-cover-photo-actions button:hover { background: var(--color-canvas); }
+.write-cover-empty { display: grid; min-height: 9rem; place-content: center; gap: .25rem; border: 2px dashed var(--color-line-strong); border-radius: 1rem; background: var(--color-canvas); padding: 1rem; text-align: center; color: var(--color-ink); }
+.write-cover-empty b { @apply text-action; }
+.write-cover-empty small { color: var(--color-muted); @apply text-meta; }
+.write-cover-empty:hover { background: var(--color-sand); }
+.write-cover-empty:disabled { opacity: .55; }
+
+/* 写真選び（#925）：上げた写真を、小さな画像で並べる。 */
+.write-picker { width: min(100% - 2rem, 44rem); }
+.write-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.5rem), 1fr)); gap: .6rem; list-style: none; }
+.write-picker-item { display: block; width: 100%; overflow: hidden; border: 2px solid transparent; border-radius: .75rem; background: var(--color-sand); }
+.write-picker-item:hover { border-color: var(--color-line-strong); }
+.write-picker-item:focus-visible { outline: 3px solid var(--color-moss); outline-offset: 2px; }
+.write-picker-item img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.write-picker-upload { position: relative; display: grid !important; place-items: center; gap: .15rem !important; border: 2px dashed var(--color-line-strong); border-radius: 1rem; padding: 1rem; text-align: center; cursor: pointer; }
+.write-picker-upload small { color: var(--color-muted); @apply text-meta; }
+.write-picker-upload:hover,
+.write-picker-upload[data-dragging] { background: var(--color-sand); }
+.write-picker-upload:focus-within { outline: 3px solid var(--color-moss); outline-offset: 2px; }
+.write-picker .write-picker-upload input { position: absolute; width: 1px; min-height: 0; height: 1px; padding: 0; margin: -1px; border: 0; opacity: 0; overflow: hidden; }
 
 /* 右の列（#925）：開閉せず、線と余白で分ける。PC は右だけで巻く。狭い画面では、下から出る1枚。 */
 .write-side { position: sticky; top: var(--write-bar); align-self: start; max-height: calc(100dvh - var(--write-bar)); overflow-y: auto; overscroll-behavior: contain; border-left: 1px solid var(--color-line); padding: 1.5rem 1.5rem 4rem; }
@@ -235,8 +271,12 @@ label.write-check { @apply text-body; }
   .write-side-head h2:focus { outline: 0; }
   .write-side-close { min-height: 2.75rem; padding-inline: .75rem; text-decoration: underline; text-underline-offset: 4px; @apply text-action; }
   .write-bottom-bar { position: fixed; z-index: 30; right: 0; bottom: var(--write-kb, 0px); left: 0; display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-top: 1px solid var(--color-line); background: rgb(255 255 255 / .97); padding: .5rem .75rem calc(.5rem + env(safe-area-inset-bottom)); backdrop-filter: blur(12px); }
-  .write-bottom-tools { display: flex; min-width: 0; align-items: center; gap: .25rem; }
-  .write-bottom-preview { min-height: 2.75rem; padding-inline: .75rem; text-decoration: underline; text-underline-offset: 4px; @apply text-action-sm; }
+  .write-bottom-tools { min-width: 0; flex: 1; overflow-x: auto; }
+  .write-bottom-tools-host { display: flex; min-width: 0; }
+  .write-bottom-bar > :last-child { flex: none; }
+  .write-bottom-bar > :last-child.text-action { padding-inline: 1rem; }
+  /* 小窓（リンク・確認の印・写真の説明）は、下の1行の上に出す */
+  .write-body-field > .write-popover { position: fixed; z-index: 40; top: auto; right: 1rem; bottom: calc(4.75rem + var(--write-kb, 0px)); left: 1rem; width: auto; }
 }
 @media (min-width: 60rem) {
   .write-side-close { display: none; }
