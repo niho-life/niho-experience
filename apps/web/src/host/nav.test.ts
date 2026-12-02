@@ -6,6 +6,12 @@ import { hostDailyNavForChoice, hostHeaderMenuForChoice, hostHeaderNavForChoice,
 const selected = (location: string) => HOST_NAV.filter((item) => isHostNavActive(location, item.href)).map((item) => item.label);
 
 describe("host navigation", () => {
+  it("puts 分析 (#946) under メニュー on phones: ‹ メニュー back, メニュー stays selected", () => {
+    expect(hostBackLink("/host/analytics?period=7")).toEqual({ href: "/host/menu", label: "メニュー" });
+    expect(isHostNavActive("/host/analytics", "/host/menu")).toBe(true);
+    expect(isHostNavActive("/host/analytics?experience=a", "/host/analytics")).toBe(true);
+    expect(hostTopHeadingTitle("/host/analytics")).toBeNull();
+  });
   it("keeps seller, host bio and support under settings", () => {
     for (const path of ["/host/profile", "/host/seller", "/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=synthetic-provider"]) {
       expect(selected(path)).toEqual(["設定"]);
@@ -13,16 +19,16 @@ describe("host navigation", () => {
     }
   });
   it("keeps permissioned desktop sections and the five owner phone tabs", () => {
-    expect(HOST_NAV.map((item) => item.label)).toEqual(["予約", "カレンダー", "体験", "メッセージ", "売上", "レビュー", "設定"]);
+    expect(HOST_NAV.map((item) => item.label)).toEqual(["予約", "カレンダー", "体験", "メッセージ", "分析", "売上", "レビュー", "設定"]);
     expect(hostDailyNavForChoice({ kind: "MEMBER", id: "provider-a", displayName: "Synthetic seller", memberRole: "OWNER" }).map((item) => item.label)).toEqual(["予約", "カレンダー", "体験", "メッセージ", "メニュー"]);
   });
 
   it("shows the desktop sidebar by role, with messages only for OWNER and COHOST", () => {
     const hrefs = (role: "OWNER" | "EDITOR" | "COHOST" | "VIEWER" | null) => hostNavForRole(role).map((item) => item.href);
-    expect(hrefs("OWNER")).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/messages", "/host/sales", "/host/reviews", "/host/settings"]);
-    expect(hrefs("EDITOR")).toEqual(["/host/calendar", "/host/experiences", "/host/settings"]);
-    expect(hrefs("COHOST")).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/messages", "/host/settings"]);
-    expect(hrefs("VIEWER")).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/settings"]);
+    expect(hrefs("OWNER")).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/messages", "/host/analytics", "/host/sales", "/host/reviews", "/host/settings"]);
+    expect(hrefs("EDITOR")).toEqual(["/host/calendar", "/host/experiences", "/host/analytics", "/host/settings"]);
+    expect(hrefs("COHOST")).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/messages", "/host/analytics", "/host/settings"]);
+    expect(hrefs("VIEWER")).toEqual(["/host/bookings", "/host/calendar", "/host/experiences", "/host/analytics", "/host/settings"]);
     expect(hrefs(null)).toEqual(hrefs("VIEWER"));
     const member = (memberRole: "OWNER" | "EDITOR" | "COHOST") => ({ kind: "MEMBER", id: "provider-a", displayName: "Synthetic seller", memberRole }) as const;
     expect(hostNavForChoice(member("OWNER")).map((item) => item.label)).not.toContain("ホーム");
@@ -184,11 +190,11 @@ describe("host navigation", () => {
       return [items.sales && "売上", items.reviews && "レビュー", items.writer && "記事", items.settings && "設定"].filter(Boolean);
     };
 
-    it("lists the daily screens a role may open, in the dock's order: OWNER 4, COHOST 4, VIEWER 3, EDITOR 2, operator 1, no host 0", () => {
-      expect(nav(member("OWNER"))).toEqual(["予約", "カレンダー", "体験", "メッセージ"]);
-      expect(nav(member("COHOST"))).toEqual(["予約", "カレンダー", "体験", "メッセージ"]);
-      expect(nav(member("VIEWER"))).toEqual(["予約", "カレンダー", "体験"]);
-      expect(nav(member("EDITOR"))).toEqual(["カレンダー", "体験"]);
+    it("lists the daily screens a role may open, in the dock's order, then 分析 for members (#946): OWNER 5, COHOST 5, VIEWER 4, EDITOR 3, operator 1, no host 0", () => {
+      expect(nav(member("OWNER"))).toEqual(["予約", "カレンダー", "体験", "メッセージ", "分析"]);
+      expect(nav(member("COHOST"))).toEqual(["予約", "カレンダー", "体験", "メッセージ", "分析"]);
+      expect(nav(member("VIEWER"))).toEqual(["予約", "カレンダー", "体験", "分析"]);
+      expect(nav(member("EDITOR"))).toEqual(["カレンダー", "体験", "分析"]);
       expect(nav({ kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null })).toEqual(["カレンダー"]);
       expect(nav({ kind: "OPERATOR", id: "provider-a", displayName: "Synthetic seller", memberRole: null, screens: ["/host/calendar", "/host/bookings", "/host/settings"] })).toEqual(["予約", "カレンダー"]);
       expect(nav(undefined)).toEqual([]);

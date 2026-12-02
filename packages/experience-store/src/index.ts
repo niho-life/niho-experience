@@ -42,6 +42,8 @@ export {
   TRAVELER_METRIC_BATCH_LIMIT, TRAVELER_METRIC_EVENTS, TRAVELER_METRIC_GROUPS_PER_RUN, TRAVELER_METRIC_RAW_DAYS, TRAVELER_METRIC_RETENTION_YEARS, TRAVELER_METRIC_SOURCES, TravelerMetricsRepository,
 } from "./traveler-metrics.ts";
 export type { TravelerMetricAggregation, TravelerMetricEvent, TravelerMetricRecord, TravelerMetricSource, TravelerMetricTargets } from "./traveler-metrics.ts";
+export { HOST_ANALYTICS_EVENTS, HOST_SHARE_LINK_LIMIT, HOST_SHARE_LINK_PLACEMENT_MAX, HostAnalyticsRepository, shareLinkPlacement } from "./host-analytics.ts";
+export type { HostAnalyticsBookingRow, HostAnalyticsData, HostAnalyticsEvent, HostAnalyticsMetricRow, HostAnalyticsPeriodKey, HostAnalyticsProduct, HostShareLink, HostShareLinkCreate } from "./host-analytics.ts";
 export type { AdminProductClassificationRow, PublicClassificationBySlug } from "./product-classifications.ts";
 export { OccurrenceAssignmentRepository } from "./occurrence-assignments.ts";
 export type { AdminAssignmentRow, AssignmentAction, AssignmentAdminActor, AssignmentCandidate, AssignmentHistoryItem, AssignmentOccurrence, AssignmentOutcome, AssignmentRecordedBy, AssignmentResult, HostAssignmentList } from "./occurrence-assignments.ts";

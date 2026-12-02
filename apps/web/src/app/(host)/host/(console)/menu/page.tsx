@@ -14,7 +14,7 @@ import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { providerHostBioRepository } from "@/lib/experience/store-server";
 import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
-import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
+import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_ANALYTICS_PATH, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
 import { hostReviewsUnavailable } from "@/host/reviews-availability";
 import { WRITE_PATH, writeEntryPath, writeEntryRoleAllowed } from "@/lib/write/entry";
 import { isHostSupportSettingsEnabled, isHostSupportSettingsPreview } from "@/lib/host/support-settings-server";
@@ -44,6 +44,8 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
   const showSettings = Boolean(provider || operator?.screens?.includes(HOST_SETTINGS_PATH));
   const showWriter = Boolean(writeEntryPath(config)) && !operator && writeEntryRoleAllowed(provider?.memberRole);
   const showSupportSettings = !provider && (isHostSupportSettingsEnabled() || isHostSupportSettingsPreview());
+  const showReviews = owner && !hostReviewsUnavailable();
+  const tiles = (owner ? 1 : 0) + (showReviews ? 1 : 0) + 1;
 
   return (
     <HostPageBody>
@@ -66,9 +68,11 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
         </div>
         <Link href={`${href(HOST_PROFILE_PATH)}#host-bio`} className={consoleButtonClass("secondary", "sm")}>紹介文を書く</Link>
       </section> : null}
-      {owner ? <div className="grid grid-cols-2 gap-3">
-        <Link href={href(HOST_SALES_PATH)} className={TILE}><HostIcon name="sales" outline className="size-8 text-moss" /><span className="mt-auto">売上</span></Link>
-        {hostReviewsUnavailable() ? null : <Link href={href(HOST_REVIEWS_PATH)} className={TILE}><HostIcon name="reviews" outline className="size-8 text-moss" /><span className="mt-auto flex flex-wrap items-center gap-1">レビュー<HostMenuReviewBadge /></span></Link>}
+      {provider ? <div className={`grid gap-3 ${tiles === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+        {owner ? <Link href={href(HOST_SALES_PATH)} className={TILE}><HostIcon name="sales" outline className="size-8 text-moss" /><span className="mt-auto">売上</span></Link> : null}
+        {showReviews ? <Link href={href(HOST_REVIEWS_PATH)} className={TILE}><HostIcon name="reviews" outline className="size-8 text-moss" /><span className="mt-auto flex flex-wrap items-center gap-1">レビュー<HostMenuReviewBadge /></span></Link> : null}
+        {/* 分析 (#946): the OWNER and every member; the PC header has it after メッセージ. */}
+        <Link href={href(HOST_ANALYTICS_PATH)} className={TILE}><HostIcon name="analytics" outline className="size-8 text-moss" /><span className="mt-auto">分析</span></Link>
       </div> : null}
       {showSettings || showSupportSettings || showWriter ? <nav aria-label="メニューの項目" className="mt-5">
         {showSettings ? <Link href={href(HOST_SETTINGS_PATH)} className={MENU_ROW}><HostIcon name="settings" outline /><span>設定</span><HostIcon name="chevronRight" outline /></Link> : null}
