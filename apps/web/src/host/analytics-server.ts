@@ -3,6 +3,7 @@ import { StoreAccessDeniedError, type HostActor, type HostAnalyticsData, type Ho
 import { hostAnalyticsRepository } from "@/lib/experience/store-server";
 import type { HostProvider } from "@/lib/host/providers";
 import { isHostMock } from "@/lib/host/server";
+import { ANALYTICS_PRODUCT_ID } from "./analytics";
 import { todayInJapan } from "./format";
 import { MOCK_ANALYTICS_TODAY, mockCreateShareLink, mockDeleteShareLink, mockHostAnalytics } from "./mock/analytics";
 
@@ -28,9 +29,14 @@ export function analyticsToday(): string {
   return isHostMock() ? MOCK_ANALYTICS_TODAY : todayInJapan(Date.now());
 }
 
-export async function loadHostAnalytics(provider: AnalyticsProvider, period: { readonly from: string; readonly to: string; readonly previousFrom: string }): Promise<HostAnalyticsLoad> {
+/** `productId`（`?experience=`）は、形が合うときだけ store に渡す（このホストの体験でなければ、store がすべての体験として読む）。 */
+export async function loadHostAnalytics(provider: AnalyticsProvider, input: { readonly from: string; readonly to: string; readonly previousFrom: string; readonly productId?: string | null }): Promise<HostAnalyticsLoad> {
   if (!provider.memberRole) return { status: "forbidden" };
   const today = analyticsToday();
+  const period = {
+    from: input.from, to: input.to, previousFrom: input.previousFrom,
+    ...(input.productId && ANALYTICS_PRODUCT_ID.test(input.productId) ? { productId: input.productId } : {}),
+  };
   if (isHostMock()) return { status: "ok", data: mockHostAnalytics(provider.id, period), today };
   const repository = hostAnalyticsRepository();
   if (!repository) return { status: "unavailable" };

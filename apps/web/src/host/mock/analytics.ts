@@ -74,9 +74,11 @@ function countedDays(from: string, to: string): number {
   return Math.max(0, dayNumber(to) - start + 1);
 }
 
-export function mockHostAnalytics(providerId: string, period: { readonly from: string; readonly to: string; readonly previousFrom: string }): HostAnalyticsData {
+export function mockHostAnalytics(providerId: string, period: { readonly from: string; readonly to: string; readonly previousFrom: string; readonly productId?: string }): HostAnalyticsData {
   const products = PRODUCTS[providerId] ?? [];
-  const known = new Set(products.map((product) => product.id));
+  // store と同じ：このホストの体験を選んでいれば、その体験の数だけ。
+  const ids = products.map((product) => product.id);
+  const known = new Set(period.productId !== undefined && ids.includes(period.productId) ? [period.productId] : ids);
   const previousTo = new Date(Date.parse(`${period.from}T00:00:00Z`) - DAY_MS).toISOString().slice(0, 10);
   const metrics: HostAnalyticsMetricRow[] = [];
   const add = (row: HostAnalyticsMetricRow) => {

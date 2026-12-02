@@ -36,10 +36,14 @@ export function AnalyticsSection({ id, title, aside, children }: { id: string; t
 
 /** 数え始める前・途中から：0 と読ませない。 */
 export function AnalyticsCountingNotice({ view }: { view: AnalyticsView }) {
-  const { counting } = view;
-  if (counting.kind === "full") return null;
+  const { counting, previousCounting } = view;
+  if (counting.kind === "full") {
+    // 今の期間は全部数えていて、前の期間は途中から：比べない理由を、今の期間が途中からのときと同じ言い方で。
+    if (previousCounting.kind !== "partial") return null;
+    return <div className="mt-6"><HostNotice tone="warn">{japaneseDay(previousCounting.since)}から数えています。前の期間は途中からしか数えていないので、前の期間とは比べません。</HostNotice></div>;
+  }
   if (counting.kind === "partial") {
-    return <div className="mt-6"><HostNotice tone="warn">{japaneseDay(counting.since)}から数えています。それより前の日は、まだ数えていません（ファネルと予約率は、数えている日だけの数です。前の期間とは比べません）。</HostNotice></div>;
+    return <div className="mt-6"><HostNotice tone="warn">{japaneseDay(counting.since)}から数えています。それより前の日は、まだ数えていません（ファネルと予約率は、数えている日だけの数です）。前の期間とは比べません。</HostNotice></div>;
   }
   return (
     <div className="mt-6">
@@ -89,7 +93,10 @@ export function AnalyticsFunnel({ steps }: { steps: readonly AnalyticsFunnelStep
   );
 }
 
-export function AnalyticsSources({ rows, unattributedBookings, shareLinksHref }: { rows: readonly AnalyticsSourceRow[]; unattributedBookings: number; shareLinksHref: string }) {
+export function AnalyticsSources({ rows, unattributedBookings, shareLinksHref, notCounted }: { rows: readonly AnalyticsSourceRow[]; unattributedBookings: number | null; shareLinksHref: string; notCounted: boolean }) {
+  if (notCounted) {
+    return <AnalyticsSection id="analytics-sources" title="流入経路"><p className="text-body text-muted">{ANALYTICS_NOT_COUNTED}</p></AnalyticsSection>;
+  }
   return (
     <AnalyticsSection id="analytics-sources" title="流入経路" aside={<a href={shareLinksHref} className="text-action-sm min-h-11 inline-flex items-center underline decoration-1 underline-offset-4 hover:text-moss">共有リンク</a>}>
       {rows.length ? (
@@ -133,7 +140,9 @@ export function AnalyticsSources({ rows, unattributedBookings, shareLinksHref }:
       ) : <p className="text-body text-muted">この期間に見た人は、まだいません。</p>}
       <p className="text-meta mt-3 text-muted">
         予約の経路は、予約に印が残るもの（共有リンク・SNS の utm・埋め込み）だけ分かります。ほかの予約は「—」
-        {unattributedBookings > 0 ? `（経路の分からない予約：${unattributedBookings.toLocaleString("ja-JP")}件）` : ""}。5人未満の経路は「少ない経路」にまとめています。
+        {unattributedBookings === null ? "（経路の分からない予約の件数は、伏せた数が分からないように出していません）"
+          : unattributedBookings > 0 ? `（経路の分からない予約：${unattributedBookings.toLocaleString("ja-JP")}件）` : ""}
+        {"。経路ごとの数は 1〜4 を「5未満」と書き、5人未満の経路は「少ない経路」にまとめています。"}
       </p>
     </AnalyticsSection>
   );
@@ -156,7 +165,10 @@ function ExperienceRow({ row, href }: { row: AnalyticsExperienceRow; href: strin
   );
 }
 
-export function AnalyticsByExperience({ rows, hrefOf }: { rows: readonly AnalyticsExperienceRow[]; hrefOf: (id: string) => string }) {
+export function AnalyticsByExperience({ rows, hrefOf, notCounted }: { rows: readonly AnalyticsExperienceRow[]; hrefOf: (id: string) => string; notCounted: boolean }) {
+  if (notCounted) {
+    return <AnalyticsSection id="analytics-experiences" title="体験別"><p className="text-body text-muted">{ANALYTICS_NOT_COUNTED}</p></AnalyticsSection>;
+  }
   return (
     <AnalyticsSection id="analytics-experiences" title="体験別">
       {rows.length

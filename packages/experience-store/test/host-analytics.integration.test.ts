@@ -198,6 +198,18 @@ describe("host analytics (#946)", { skip }, () => {
       { providerId: PROVIDER, actorId: owner.actorId, calendarScope: "OPERATOR" as const },
     ]) await assert.rejects(analytics.read(actor, PERIOD), StoreAccessDeniedError);
     await assert.rejects(analytics.read(owner, { ...PERIOD, from: "2026-12-02" }), StoreValidationError);
+
+    // 体験を選べば、その体験の数だけ。ほかのホストの体験・知らない体験は、すべての体験として読む（ほかのホストの数は読まない）
+    await daily(pool, [{ day: "2026-11-02", productId: "draft-walk", event: "view", visitors: 7 }]);
+    const one = await analytics.read(owner, { ...PERIOD, productId: "draft-walk" });
+    assert.deepEqual(one.metrics.map((row) => `${row.productId}/${row.event}=${row.visitors}`), ["draft-walk/view=7"]);
+    assert.deepEqual(one.bookings, []);
+    assert.equal(one.products.length, 2);
+    for (const requested of ["other-walk", "no-such-walk"]) {
+      const all = await analytics.read(owner, { ...PERIOD, productId: requested });
+      assert.deepEqual(new Set(all.metrics.map((row) => row.productId)), new Set(["draft-walk", productId]));
+      assert.equal(all.bookings.length, data.bookings.length);
+    }
   }));
 
   it("counts bookings before counting started as not counted, and starts counting at the oldest raw or daily day", async () => withDb(async (pool) => {
@@ -226,6 +238,12 @@ describe("host analytics (#946)", { skip }, () => {
     const analytics = new HostAnalyticsRepository(pool);
     const cohost = { providerId: PROVIDER, actorId: "cohost-a" };
 
+    // 改行・向きを変える文字は空白に。ZWJ でつないだ絵文字と異体字セレクターは割らない
+    const emoji = await analytics.createShareLink(owner, { productId, placement: "家族\u{1F468}\u200D\u{1F469}\u200D\u{1F467}と\u2764\uFE0F\u202Eテスト", locale: "en" });
+    assert.ok(emoji.status === "created");
+    assert.equal(emoji.link.placement, "家族\u{1F468}\u200D\u{1F469}\u200D\u{1F467}と\u2764\uFE0F テスト");
+    assert.equal(await analytics.deleteShareLink(owner, emoji.link.id), true);
+
     const created = await analytics.createShareLink(owner, { productId, placement: "  店頭の\nチラシ  ", locale: "ja" });
     assert.equal(created.status, "created");
     assert.ok(created.status === "created");
@@ -241,6 +259,10 @@ describe("host analytics (#946)", { skip }, () => {
 
     await assert.rejects(analytics.deleteShareLink(cohost, created.link.id), StoreAccessDeniedError);
     assert.equal(await analytics.deleteShareLink({ providerId: OTHER, actorId: owner.actorId }, created.link.id).catch(() => "denied"), "denied");
+    // ほかのホストの OWNER は、自分のホストとしては通るが、こちらのリンクは消せない（provider_id で絞る）
+    await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,'owner-b','OWNER',true)", [OTHER]);
+    assert.equal(await analytics.deleteShareLink({ providerId: OTHER, actorId: "owner-b" }, created.link.id), false);
+    assert.deepEqual((await analytics.read(owner, PERIOD)).shareLinks.map((link) => link.id), [created.link.id]);
     assert.equal(await analytics.deleteShareLink(owner, created.link.id), true);
     assert.equal(await analytics.deleteShareLink(owner, created.link.id), false);
     assert.equal(await analytics.deleteShareLink(owner, "NOT-AN-ID"), false);

@@ -99,10 +99,13 @@ const day = (value: unknown): string | null => {
   return DAY.test(text.slice(0, 10)) ? text.slice(0, 10) : null;
 };
 
-/** 置き場所の名前：前後の空白を落とし、改行などの制御文字は空白に。1〜60字。 */
+/**
+ * 置き場所の名前：前後の空白を落とし、改行などの制御文字と、向きを変える文字（双方向の上書き・埋め込み・分離、BOM）は空白に。1〜60字。
+ * ZWJ でつないだ絵文字や異体字セレクター（ほかの書式文字）は、そのまま残す（割らない）。
+ */
 export function shareLinkPlacement(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const text = value.replace(/[\p{Cc}\p{Cf}\u2028\u2029]+/gu, " ").replace(/\s+/g, " ").trim();
+  const text = value.replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]+/gu, " ").replace(/\s+/g, " ").trim();
   return text.length >= 1 && [...text].length <= HOST_SHARE_LINK_PLACEMENT_MAX ? text : null;
 }
 
@@ -140,15 +143,19 @@ export class HostAnalyticsRepository {
   /**
    * 期間（`from`〜`to`、両端を含む）と、前の期間（`previousFrom`〜`from` の前日）の数を読む。日は日本時間。
    * 日ごとの数は、まとめの行（`locale='all'`・`detail=''`）だけ：体験ごとのすべての流入（`source='all'`）と、流入ごと（共有リンクは印ごと）。
-   * 前の期間は、体験ごとのすべての流入だけ（比べるのは、まとめとファネルだけ）。予約は確定したもの（あとで取り消した予約は含まない）を、作った日で数える。
+   * 前の期間は、体験ごとのすべての流入だけ（比べるのは、まとめとファネルだけ）。
+   * 予約は確定したもの（あとで取り消した予約は含まない）を、申込の日（`created_at`、日本時間）で数える：閲覧と同じ日のファネルに入るように。
+   * 承認制の予約も、承認された日ではなく申込の日に入る。
+   * 日ごとの数と予約は、このホストの体験の id で絞る（`productId` が、このホストの体験なら、その体験だけ）。
    */
-  async read(actor: HostActor, input: { readonly from: string; readonly to: string; readonly previousFrom: string }): Promise<HostAnalyticsData> {
+  async read(actor: HostActor, input: { readonly from: string; readonly to: string; readonly previousFrom: string; readonly productId?: string }): Promise<HostAnalyticsData> {
     assertStoreIdentifier(actor.providerId, "actor.providerId");
     assertStoreIdentifier(actor.actorId, "actor.actorId");
     assertDay(input.from, "from");
     assertDay(input.to, "to");
     assertDay(input.previousFrom, "previousFrom");
     if (!(input.previousFrom <= input.from && input.from <= input.to)) throw new StoreValidationError("The analytics period is out of order.");
+    if (input.productId !== undefined) assertStoreIdentifier(input.productId, "productId");
     return withTransaction(this.#pool, async (client) => {
       if (!(await calendarMembershipRole(client, actor))) throw new StoreAccessDeniedError();
       const products = await client.query<DbRow>(
@@ -160,15 +167,18 @@ export class HostAnalyticsRepository {
           LIMIT ${PRODUCT_LIMIT}`,
         [actor.providerId],
       );
+      const ids = products.rows.map((row) => String(row.id));
+      const productIds = input.productId !== undefined && ids.includes(input.productId) ? [input.productId] : ids;
       const metrics = await client.query<DbRow>(
         `SELECT CASE WHEN day >= $3::date THEN 'current' ELSE 'previous' END AS period,
                 product_id, source, share_link, event, sum(visitors)::bigint AS visitors
            FROM traveler_metric_daily
           WHERE provider_id=$1 AND day BETWEEN $2::date AND $4::date
+            AND product_id = ANY($6::text[])
             AND locale='all' AND detail='' AND event = ANY($5::text[])
             AND (source='all' OR day >= $3::date)
           GROUP BY 1, product_id, source, share_link, event`,
-        [actor.providerId, input.previousFrom, input.from, input.to, HOST_ANALYTICS_EVENTS],
+        [actor.providerId, input.previousFrom, input.from, input.to, HOST_ANALYTICS_EVENTS, productIds],
       );
       // 数え始めた日：日ごとの数（日の索引）と、まだ集計していない今日の生の行（日の索引）の最も古い日。提供者によらない（計測を入れた日）。
       const since = await client.query<DbRow>(
@@ -182,11 +192,11 @@ export class HostAnalyticsRepository {
                 count(*)::bigint AS bookings
            FROM bookings b
            LEFT JOIN booking_guests g ON g.provider_id=b.provider_id AND g.booking_id=b.id
-          WHERE b.provider_id=$1 AND b.status='CONFIRMED'
+          WHERE b.provider_id=$1 AND b.status='CONFIRMED' AND b.product_id = ANY($6::text[])
             AND b.created_at >= ($2::date::timestamp AT TIME ZONE 'Asia/Tokyo')
             AND b.created_at < (($4::date + 1)::timestamp AT TIME ZONE 'Asia/Tokyo')
           GROUP BY 1, b.product_id, g.utm, g.sales_channel, 5`,
-        [actor.providerId, input.previousFrom, input.from, input.to, countingSince],
+        [actor.providerId, input.previousFrom, input.from, input.to, countingSince, productIds],
       );
       const links = await client.query<DbRow>(
         `SELECT id, product_id, placement, locale, created_at FROM traveler_share_links

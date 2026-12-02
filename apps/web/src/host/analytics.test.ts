@@ -122,8 +122,48 @@ describe("分析の表示（#946）", () => {
       ["少ない経路", "9", "0", "5未満"],
     ]);
     expect(view.sources[2]!.detail).toBe("4つの経路（それぞれ5人未満）");
-    // 一覧・直接などから来た予約は、予約に経路が残らない
-    expect(view.unattributedBookings).toBe(6);
+    // 伏せた経路の予約（5未満）があるので、経路の分からない予約（一覧・直接など）の件数は出さない：
+    // まとめの予約 10 から引くと、伏せた数が戻ってしまうため
+    expect(view.unattributedBookings).toBeNull();
+  });
+
+  it("経路の分からない予約の件数は、伏せた経路の予約が無いときだけ出す。予約を数える経路は 0 も「0」", () => {
+    const clear = data({
+      shareLinks: links,
+      metrics: [
+        ...funnel("tea", [500, 100, 30, 10], { source: "niho_list" }),
+        ...funnel("tea", [60, 20, 5, 2], { source: "share_link", shareLink: "igprofile7k" }),
+        ...funnel("tea", [40, 10, 2, 1], { source: "instagram" }),
+      ],
+      bookings: [
+        booking({ productId: "tea", utm: { utmSource: "share", utmMedium: "share_link", utmContent: "igprofile7k" }, bookings: 6 }),
+        booking({ productId: "tea", bookings: 4 }),
+      ],
+    });
+    const view = analyticsView(clear, { period: PERIOD, productId: null, origin: ORIGIN });
+    expect(view.sources.map((row) => [row.name, row.bookingsText])).toEqual([
+      ["NIHO Travel", "—"],
+      ["共有リンク：Instagram のプロフィール", "6"],
+      ["Instagram", "0"],
+    ]);
+    expect(view.unattributedBookings).toBe(4);
+    // 表に出ない（5人未満の経路の合計も5人未満）経路の予約があっても、件数は出さない
+    const hidden = analyticsView(data({
+      metrics: [...funnel("tea", [500, 100, 30, 10], { source: "niho_list" }), metric({ productId: "tea", source: "line", event: "view", visitors: 2 })],
+      bookings: [booking({ productId: "tea", utm: { utmSource: "line", utmMedium: "social" }, bookings: 1 }), booking({ productId: "tea", bookings: 4 })],
+    }), { period: PERIOD, productId: null, origin: ORIGIN });
+    expect(hidden.sources.map((row) => row.name)).toEqual(["NIHO Travel"]);
+    expect(hidden.unattributedBookings).toBeNull();
+  });
+
+  it("体験の名前が引けない共有リンクは「消した体験」（流入経路も一覧も同じ）", () => {
+    const gone = data({
+      shareLinks: [{ id: "oldlink123", productId: "gone", placement: "昔のチラシ", locale: "ja", createdAt: "2026-11-01T00:00:00.000Z" }],
+      metrics: funnel("gone", [40, 10, 2, 1], { source: "share_link", shareLink: "oldlink123" }),
+    });
+    const view = analyticsView(gone, { period: PERIOD, productId: null, origin: ORIGIN });
+    expect(view.sources.map((row) => [row.name, row.detail])).toEqual([["共有リンク：昔のチラシ", "消した体験"]]);
+    expect(view.shareLinks.map((link) => [link.target, link.url])).toEqual([["消した体験", null]]);
   });
 
   it("共有リンク：URL（英語・日本語）、閲覧と予約は内訳の決まりで", () => {
@@ -136,11 +176,11 @@ describe("分析の表示（#946）", () => {
     expect(shareLinkUrl("https://a.test/", "x y", { id: "abcdef", locale: "en" })).toBe("https://a.test/experiences/x%20y?l=abcdef");
   });
 
-  it("体験別：すべての体験のときだけ、閲覧の多い順。公開中か数のある体験。押すとその体験だけ", () => {
+  it("体験別：すべての体験のときだけ、閲覧の多い順。体験ごとの合計はまとめなので正確な数（5未満と伏せない）。押すとその体験だけ", () => {
     const view = analyticsView(full, { period: PERIOD, productId: null, origin: ORIGIN });
     expect(view.byExperience.map((row) => [row.title, row.viewsText, row.bookingsText, row.rateText])).toEqual([
       ["茶道の体験", "1,000", "7", "0.7%"],
-      ["坐禅の朝", "249", "5未満", "1.2%"],
+      ["坐禅の朝", "249", "3", "1.2%"],
     ]);
     expect(view.experiences.map((option) => [option.id, option.shareable])).toEqual([["tea", true], ["zen", true], ["draft", false]]);
     const one = analyticsView(full, { period: PERIOD, productId: "zen", origin: ORIGIN });
@@ -171,6 +211,15 @@ describe("分析の表示（#946）", () => {
     expect(view.funnel).toEqual([]);
     expect(view.sources).toEqual([]);
     expect(view.byExperience).toEqual([]);
+  });
+
+  it("前の期間を途中から数えているときは比べず、そう書く", () => {
+    const view = analyticsView(data({ countingSince: "2026-10-20", metrics: funnel("tea", [300, 100, 30, 30]) }), { period: PERIOD, productId: null, origin: ORIGIN });
+    expect(view.counting.kind).toBe("full");
+    expect(view.previousCounting).toEqual({ kind: "partial", since: "2026-10-20" });
+    expect(view.comparisonLabel).toBeNull();
+    expect(view.kpis.find((kpi) => kpi.key === "views")?.delta).toBe("前：途中から数えています");
+    expect(view.kpis.find((kpi) => kpi.key === "rate")?.delta).toBe("前：途中から数えています");
   });
 
   it("途中から数えているときは、数えている日の予約だけでファネルと予約率を出し、前の期間と比べない", () => {

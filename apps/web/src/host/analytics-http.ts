@@ -6,6 +6,7 @@ import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { mutationFromSameOrigin } from "@/lib/host/relay";
 import { noStoreJson, siteOrigin } from "@/lib/host/server";
 import { readBoundedJson } from "@/lib/read-bounded-json";
+import { ANALYTICS_PRODUCT_ID } from "./analytics";
 import { createHostShareLink, deleteHostShareLink } from "./analytics-server";
 import { hostPageContext } from "./data";
 
@@ -16,7 +17,7 @@ import { hostPageContext } from "./data";
  */
 
 const BODY_LIMIT = 2_048;
-const PRODUCT_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+const PRODUCT_ID = ANALYTICS_PRODUCT_ID;
 const LINK_ID = /^[a-z0-9]{6,16}$/;
 
 /** このサイトからの、そのホストの OWNER の操作か。だめなら答え。 */
@@ -63,10 +64,11 @@ export async function createShareLinkRequest(request: Request): Promise<NextResp
 export async function deleteShareLinkRequest(request: Request, linkId: string): Promise<NextResponse> {
   const owner = await ownerProvider(request);
   if (!owner.provider) return owner.response;
-  if (!LINK_ID.test(linkId)) return noStoreJson({ error: "not_found" }, 404);
+  // リンクが無い 404（`link_not_found`）は、ホストを開けない 404（`not_found`）と分ける：画面は前者だけ「もうありません」と読む。
+  if (!LINK_ID.test(linkId)) return noStoreJson({ error: "link_not_found" }, 404);
   const result = await deleteHostShareLink(owner.provider, linkId);
   if (result === "deleted") return noStoreJson({ deleted: true });
-  if (result === "not_found") return noStoreJson({ error: "not_found" }, 404);
+  if (result === "not_found") return noStoreJson({ error: "link_not_found" }, 404);
   if (result === "forbidden") return noStoreJson({ error: "forbidden" }, 403);
   return noStoreJson({ error: "unavailable" }, 503);
 }

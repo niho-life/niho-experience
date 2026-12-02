@@ -128,6 +128,14 @@ test("the OWNER makes a share link, copies it, sees its QR code and deletes it",
   await confirm.getByRole("button", { name: "消す" }).click();
   await expect(links.getByRole("status").filter({ hasText: `「${placement}」のリンクを消しました。` })).toBeVisible();
   await expect(row).toHaveCount(0);
+  // もう無いリンクの 404 は、ホストを開けない 404 と分けて答える
+  const gone = await page.evaluate(async (id) => {
+    const response = await fetch(`/host/api/analytics/share-links/${id}?providerId=sample-provider-kitchen`, { method: "DELETE" });
+    return { status: response.status, body: await response.json() };
+  }, new URL(url).searchParams.get("l")!);
+  expect(gone).toEqual({ status: 404, body: { error: "link_not_found" } });
+  const unknownHost = await page.evaluate(async () => (await fetch("/host/api/analytics/share-links/abcdef1234?providerId=sample-provider-nowhere", { method: "DELETE" })).json());
+  expect(unknownHost).toEqual({ error: "not_found" });
 });
 
 test("a COHOST reads 分析 and copies links, but cannot make or delete them", async ({ page }, testInfo) => {

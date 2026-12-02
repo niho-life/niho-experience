@@ -22,7 +22,8 @@ const API = "/host/api/analytics/share-links";
 const PLACEMENT_MAX = 60;
 const BUTTON = consoleButtonClass("secondary", "sm");
 
-type Created = { readonly url: string; readonly placement: string };
+/** 作ったリンク。`url` は、体験の公開ページの slug がこの画面に無いとき null（作れてはいるので、一覧を読み直して出す）。 */
+type Created = { readonly url: string | null; readonly placement: string };
 
 /** QR を PNG にして保存する（白地・4マスの余白つき、約1000px）。 */
 function saveQrPng(value: string, fileName: string) {
@@ -106,8 +107,10 @@ function CreateDialog({ experiences, initialProductId, providerId, origin, slugs
         body: JSON.stringify({ placement: name, productId: product, locale }),
       });
       const body = await response.json().catch(() => null) as { link?: { id: string; productId: string; locale: "en" | "ja"; placement: string } ; error?: string } | null;
-      if (response.status === 201 && body?.link && slugs[body.link.productId]) {
-        setCreated({ id: body.link.id, placement: body.link.placement, url: shareLinkUrl(origin, slugs[body.link.productId]!, body.link) });
+      if (response.status === 201 && body?.link) {
+        // 作れている（201）。slug がこの画面に無くても成功として一覧を読み直す（エラーにすると、作り直して同じリンクが2本になる）。
+        const slug = slugs[body.link.productId];
+        setCreated({ id: body.link.id, placement: body.link.placement, url: slug ? shareLinkUrl(origin, slug, body.link) : null });
         onCreated();
         return;
       }
@@ -126,9 +129,11 @@ function CreateDialog({ experiences, initialProductId, providerId, origin, slugs
     return (
       <HostProfileDialog title="リンクを作りました" onClose={onClose} footer={<button type="button" onClick={onClose} className={PROFILE_BUTTON}>閉じる</button>}>
         <p className="text-body mt-3">「{created.placement}」に置くリンクです。ここから来た人は、流入経路で分かれて見えます。</p>
-        <p className="text-meta mt-4 rounded-[10px] bg-sand px-3 py-2.5 font-mono [overflow-wrap:anywhere]" data-share-link-url>{created.url}</p>
-        <div className="mt-3 flex flex-wrap gap-2"><CopyButton url={created.url} /></div>
-        <div className="mt-5"><QrPanel url={created.url} id={created.id} placement={created.placement} /></div>
+        {created.url ? <>
+          <p className="text-meta mt-4 rounded-[10px] bg-sand px-3 py-2.5 font-mono [overflow-wrap:anywhere]" data-share-link-url>{created.url}</p>
+          <div className="mt-3 flex flex-wrap gap-2"><CopyButton url={created.url} /></div>
+          <div className="mt-5"><QrPanel url={created.url} id={created.id} placement={created.placement} /></div>
+        </> : <p className="text-body mt-4 text-muted">リンクの URL と QR コードは、下の一覧から開けます。</p>}
       </HostProfileDialog>
     );
   }
@@ -208,12 +213,19 @@ export function HostShareLinks({ links, canManage, experiences, selectedId, prov
     setMessage(null);
     try {
       const response = await fetch(withQuery(`${API}/${link.id}`, { providerId }), { method: "DELETE" });
-      if (response.ok || response.status === 404) {
+      const body = await response.json().catch(() => null) as { error?: string } | null;
+      if (response.ok) {
         setMessage({ tone: "quiet", text: `「${link.placement}」のリンクを消しました。` });
         router.refresh();
         return;
       }
-      setMessage({ tone: "stop", text: response.status === 403 ? "共有リンクを消せるのは、オーナーだけです。" : "リンクを消せませんでした。時間をおいて、もう一度お試しください。" });
+      // リンクが無い 404 だけ「もうありません」。ホストを開けない・止まっている 404 は、消せなかったと言う。
+      if (response.status === 404 && body?.error === "link_not_found") {
+        setMessage({ tone: "quiet", text: `「${link.placement}」のリンクは、もうありませんでした。` });
+        router.refresh();
+        return;
+      }
+      setMessage({ tone: "stop", text: response.status === 403 ? "共有リンクを消せるのは、オーナーだけです。" : "リンクを消せませんでした。画面を読み直して、もう一度お試しください。" });
     } catch {
       setMessage({ tone: "stop", text: "リンクを消せませんでした。通信を確かめて、もう一度お試しください。" });
     }
@@ -237,7 +249,7 @@ export function HostShareLinks({ links, canManage, experiences, selectedId, prov
       {deleting ? (
         <HostConfirmDialog
           title="このリンクを消しますか"
-          description={`「${deleting.placement}」のリンクを消すと、配ったリンクや QR から来た人は、共有リンクとして数えられなくなります（体験のページは開けます）。これまでの数は残ります。`}
+          description={`「${deleting.placement}」のリンクを消すと、配ったリンクや QR から来た人は、共有リンクとして数えられなくなります（体験のページは開けます。消したあと最大10分ほどは、まだ数えることがあります）。これまでの数は残ります。`}
           focusRef={stay}
           stayRef={stay}
           confirm={<button type="submit" className={consoleButtonClass("primary")}>消す</button>}

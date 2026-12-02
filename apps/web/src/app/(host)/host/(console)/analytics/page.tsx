@@ -45,7 +45,7 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
     experience: values.experience === undefined ? requestedExperience : values.experience,
   });
   const menuHref = withProvider(HOST_MENU_PATH, linkProviderId);
-  const load = await loadHostAnalytics(provider, period);
+  const load = await loadHostAnalytics(provider, { ...period, productId: requestedExperience });
 
   const head = (controls?: ReactNode, subtitle?: string) => (
     <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
@@ -97,8 +97,8 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
         <AnalyticsCountingNotice view={view} />
         <AnalyticsKpis kpis={view.kpis} />
         <AnalyticsFunnel steps={view.funnel} />
-        <AnalyticsSources rows={view.sources} unattributedBookings={view.unattributedBookings} shareLinksHref={shareLinksHref} />
-        {view.selected === null ? <AnalyticsByExperience rows={view.byExperience} hrefOf={(id) => href({ experience: id })} /> : null}
+        <AnalyticsSources rows={view.sources} unattributedBookings={view.unattributedBookings} shareLinksHref={shareLinksHref} notCounted={view.counting.kind === "none"} />
+        {view.selected === null ? <AnalyticsByExperience rows={view.byExperience} hrefOf={(id) => href({ experience: id })} notCounted={view.counting.kind === "none"} /> : null}
         <HostShareLinks
           links={view.shareLinks}
           canManage={provider.memberRole === "OWNER"}

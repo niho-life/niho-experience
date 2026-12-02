@@ -5,10 +5,12 @@ import { bookingTrafficSource, type MetricSource } from "@/lib/traveler-metrics/
  * 分析タブ（#946、docs/host-analytics.md「分析タブ」）：store が返す数（日ごとの数のまとめの行・確定した予約・共有リンク）から、
  * 画面に出すもの（まとめ・ファネル・流入経路・共有リンク・体験別）を作る。ここは数を作るだけで、読み書きはしない（ブラウザーでもテストでも同じ）。
  *
- * 少ない数の決まり（Epic #944）：
+ * 少ない数の決まり（Epic #944、監督の推奨でオーナー了承 2026-12-02）：
+ * - 体験ごと・期間ごとの合計（まとめ・ファネルの各段・体験別）は、まとめとして正確な数を出す（新しいホストほど数が小さく、伏せると何も分からない）。
+ * - 経路と組み合わせた数（流入経路の各行・共有リンクの一覧の閲覧と予約）は、1〜4 を「5未満」と書く（だれがどのリンクから来たかを、
+ *   予約の一覧と照らせないように）。5人未満の流入は「少ない経路」にまとめる。伏せた数が引き算で戻らないように、伏せた経路の予約があるときは
+ *   「経路の分からない予約」の件数も出さない。
  * - 割合は、元の人数が 30 人未満なら出さない（「データ不足」）。
- * - 内訳（流入経路・共有リンク・体験別の1行の数）は、1〜4 を「5未満」と書く（数を出さない）。5 未満の流入は「少ない経路」にまとめる。
- *   まとめとファネルは、選んだ範囲の合計なので、そのまま出す。
  * - 数え始める前の日は「まだ数えていません」：0 と書かず、前の期間と比べない。
  */
 
@@ -22,6 +24,8 @@ export const ANALYTICS_MIN_CELL = 5;
 export const ANALYTICS_DATA_SHORT = "データ不足";
 export const ANALYTICS_NOT_COUNTED = "まだ数えていません";
 export const ANALYTICS_SMALL = "5未満";
+/** 体験の id の形（store・ほかの host API と同じ）。 */
+export const ANALYTICS_PRODUCT_ID = /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,255}$/;
 
 export interface AnalyticsPeriod {
   readonly days: AnalyticsPeriodDays;
@@ -170,8 +174,13 @@ export interface AnalyticsView {
   readonly kpis: readonly AnalyticsKpi[];
   readonly funnel: readonly AnalyticsFunnelStep[];
   readonly sources: readonly AnalyticsSourceRow[];
-  /** 予約に経路が残っていない予約の数（一覧・検索・直接などから来た予約。流入経路の表には入らない）。 */
-  readonly unattributedBookings: number;
+  /**
+   * 予約に経路が残っていない予約の数（一覧・検索・直接などから来た予約。流入経路の表には入らない）。
+   * 伏せた経路（5未満・少ない経路）の予約があるときは null（件数を出すと、まとめの予約から引き算で戻るため）。
+   */
+  readonly unattributedBookings: number | null;
+  /** 前の期間の数え方（途中からなら、比べない理由を書く）。 */
+  readonly previousCounting: CountingState;
   readonly shareLinks: readonly AnalyticsShareLinkRow[];
   /** すべての体験のときだけ。 */
   readonly byExperience: readonly AnalyticsExperienceRow[];
@@ -231,7 +240,7 @@ export function analyticsView(data: HostAnalyticsData, input: {
 }): AnalyticsView {
   const { period } = input;
   const counting = countingState(data.countingSince, period);
-  const previousCounted = Boolean(data.countingSince && data.countingSince <= period.previousFrom);
+  const previousCounting = countingState(data.countingSince, { from: period.previousFrom, to: period.previousTo });
   const titles = new Map(data.products.map((product) => [product.id, product.title]));
   const metricProducts = new Set(data.metrics.filter((row) => row.period === "current").map((row) => row.productId));
   const bookingProducts = new Set(data.bookings.filter((row) => row.period === "current").map((row) => row.productId));
@@ -255,8 +264,9 @@ export function analyticsView(data: HostAnalyticsData, input: {
   const previousDates = total("dates_open", "previous");
   const previousBookings = bookingsIn("previous");
   const counted = counting.kind !== "none";
-  const comparable = counting.kind === "full" && previousCounted;
-  const notCountedPrevious = "前：まだ数えていません";
+  // 前の期間を全部数えているときだけ比べる（そのとき今の期間も全部数えている）。
+  const comparable = previousCounting.kind === "full";
+  const notCountedPrevious = previousCounting.kind === "partial" ? "前：途中から数えています" : "前：まだ数えていません";
 
   const percentDelta = (now: number, before: number): Pick<AnalyticsKpi, "delta" | "compared"> => {
     if (!comparable) return { delta: notCountedPrevious, compared: false };
@@ -305,41 +315,51 @@ export function analyticsView(data: HostAnalyticsData, input: {
     if (row.event === "view") target.views += row.visitors;
     else target.dates += row.visitors;
   }
-  let unattributedBookings = 0;
+  let unattributed = 0;
   const linkBookings = new Map<string, number>();
   for (const row of countedBookings) {
     if (!inScope(row.productId)) continue;
     const source = bookingSource(row);
     if (source.source === "share_link" && source.shareLink) linkBookings.set(source.shareLink, (linkBookings.get(source.shareLink) ?? 0) + row.bookings);
     if (!SOURCE_LABELS[source.source].bookings) {
-      unattributedBookings += row.bookings;
+      unattributed += row.bookings;
       continue;
     }
     entry(sourceKey(source.source, source.shareLink ?? "")).bookings += row.bookings;
   }
   const named = [...rows.entries()].map(([key, value]) => {
     const link = key.startsWith("share_link:") ? links.get(key.slice("share_link:".length)) : undefined;
-    const label = link ? { name: `共有リンク：${link.placement}`, detail: titles.get(link.productId ?? "") ?? "ホストのページ", bookings: true } : SOURCE_LABELS[key as MetricSource];
-    return { key, ...label, ...value };
+    const label = link
+      ? { name: `共有リンク：${link.placement}`, detail: link.productId === null ? "ホストのページ" : titles.get(link.productId) ?? "消した体験", bookings: true }
+      : SOURCE_LABELS[key as MetricSource];
+    return { key, name: label.name, detail: label.detail, countable: label.bookings, views: value.views, dates: value.dates, bookings: value.bookings };
   });
   const shown = named.filter((row) => row.views >= ANALYTICS_MIN_CELL).sort((a, b) => b.views - a.views || a.name.localeCompare(b.name, "ja"));
   const small = named.filter((row) => row.views < ANALYTICS_MIN_CELL);
   const smallSum = small.reduce((sum, row) => ({ views: sum.views + row.views, dates: sum.dates + row.dates, bookings: sum.bookings + row.bookings }), { views: 0, dates: 0, bookings: 0 });
+  const smallCountable = small.some((row) => row.countable);
+  const smallShown = smallSum.views >= ANALYTICS_MIN_CELL;
   const topViews = shown[0]?.views ?? 0;
+  // 予約を数える経路（共有リンク・utm・埋め込み）は 0 も「0」。「—」は、予約に経路が残らない流入だけ。
+  const bookingsCell = (countable: boolean, value: number) => (countable ? cellCount(value) : "—");
   const sources: AnalyticsSourceRow[] = counted
     ? [
       ...shown.map((row) => ({
         key: row.key, name: row.name, detail: row.detail, views: row.views, viewsText: cellCount(row.views), datesText: cellCount(row.dates),
-        bookingsText: row.bookings ? cellCount(row.bookings) : "—", width: width(row.views, topViews),
+        bookingsText: bookingsCell(row.countable, row.bookings), width: width(row.views, topViews),
       })),
-      ...(smallSum.views >= ANALYTICS_MIN_CELL
+      ...(smallShown
         ? [{
           key: "small", name: "少ない経路", detail: `${small.length}つの経路（それぞれ5人未満）`, views: smallSum.views, viewsText: cellCount(smallSum.views),
-          datesText: cellCount(smallSum.dates), bookingsText: smallSum.bookings ? cellCount(smallSum.bookings) : "—", width: width(smallSum.views, Math.max(topViews, smallSum.views)),
+          datesText: cellCount(smallSum.dates), bookingsText: bookingsCell(smallCountable, smallSum.bookings), width: width(smallSum.views, Math.max(topViews, smallSum.views)),
         }]
         : []),
     ]
     : [];
+  // 伏せた予約の数（1〜4 の行・少ない経路・出さない行）があれば、経路の分からない予約の件数は出さない（引き算で戻るため）。
+  const masked = (value: number) => value > 0 && value < ANALYTICS_MIN_CELL;
+  const bookingsHidden = shown.some((row) => masked(row.bookings)) || (smallShown ? masked(smallSum.bookings) : smallSum.bookings > 0);
+  const unattributedBookings = bookingsHidden ? null : unattributed;
 
   // 共有リンク：選んだ体験のリンク（すべてなら全部）。閲覧は印の数、予約は予約に残った印の数。
   const slugs = new Map(data.products.map((product) => [product.id, product.slug]));
@@ -372,7 +392,8 @@ export function analyticsView(data: HostAnalyticsData, input: {
       .filter(({ product, productViews, productBookings }) => product.shareable || productViews > 0 || productBookings > 0)
       .sort((a, b) => b.productViews - a.productViews || a.product.title.localeCompare(b.product.title, "ja"))
       .map(({ product, productViews, productBookings }) => ({
-        id: product.id, title: product.title, views: productViews, viewsText: cellCount(productViews), bookingsText: cellCount(productBookings),
+        // 体験ごとの合計はまとめなので、正確な数（5未満と伏せない）。
+        id: product.id, title: product.title, views: productViews, viewsText: number(productViews), bookingsText: number(productBookings),
         rateText: rateText(rateOf(productBookings, productViews)),
       }))
     : [];
@@ -381,6 +402,6 @@ export function analyticsView(data: HostAnalyticsData, input: {
     period,
     periodLabel: `${japaneseDay(period.from)}〜${japaneseDay(period.to)}（${period.days}日）`,
     comparisonLabel: comparable ? `前の${period.days}日と比べています` : null,
-    counting, experiences, selected, kpis, funnel, sources, unattributedBookings, shareLinks, byExperience,
+    counting, previousCounting, experiences, selected, kpis, funnel, sources, unattributedBookings, shareLinks, byExperience,
   };
 }
