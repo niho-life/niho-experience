@@ -21,7 +21,7 @@ const currentLocation = () => `${window.location.pathname}${window.location.sear
 const unknownLocation = () => null;
 
 /** 「ログインし直す」のリンク。インストールしたアプリの印（`HostLoginLink`）と、戻り先（`hostSignInAgainPath`）を付ける。 */
-export function HostSignInAgainLink({ className, children }: { className?: string; children: ReactNode }) {
+export function HostSignInAgainLink({ className, newTab = false, children }: { className?: string; newTab?: boolean; children: ReactNode }) {
   const here = useSyncExternalStore(subscribeNever, currentLocation, unknownLocation);
-  return <HostLoginLink href={hostSignInAgainPath(here)} className={className}>{children}</HostLoginLink>;
+  return <HostLoginLink href={hostSignInAgainPath(here)} className={className} newTab={newTab}>{children}</HostLoginLink>;
 }

@@ -28,9 +28,10 @@ test.beforeAll(async () => {
   bundle = chunk.code;
 });
 
-async function mountHarness(page: Page) {
+async function mountHarness(page: Page, { clock = false }: { clock?: boolean } = {}) {
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  if (clock) await page.clock.install();
   await page.route(`${ORIGIN}/`, (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><meta charset="utf-8"><div id="root"></div>' }));
   await page.goto(`${ORIGIN}/`);
   await page.evaluate(() => Object.defineProperty(globalThis, "process", { value: { env: { NODE_ENV: "development" } } }));
@@ -38,25 +39,150 @@ async function mountHarness(page: Page) {
   return errors;
 }
 
-test("StrictMode revalidates after remount and unmounts a revoked private view", async ({ page }) => {
-  const errors = await mountHarness(page);
-  let calls = 0;
-  let revoked = false;
+/*
+ * The access check of a host page left open (#954): only a clear answer acts, and the page and what is typed on it always stay.
+ * The access route answers as set in `reply`; the page's clock is fake, so a minute passes at once.
+ */
+type AccessReply = "same" | "changed" | "abort" | 503 | 401;
+async function mountGuard(page: Page) {
+  const errors = await mountHarness(page, { clock: true });
+  const access = { reply: "same" as AccessReply, calls: 0 };
   await page.route(`${ORIGIN}/host/api/team/access`, (route) => {
-    calls += 1;
-    return route.fulfill({ json: { contractVersion: 1, fingerprint: (revoked ? "b" : "a").repeat(64) } });
+    access.calls += 1;
+    const reply = access.reply;
+    if (reply === "abort") return route.abort("failed");
+    if (typeof reply === "number") return route.fulfill({ status: reply, json: { error: reply === 401 ? "unauthenticated" : "access_unavailable" } });
+    return route.fulfill({ json: { contractVersion: 1, fingerprint: (reply === "changed" ? "b" : "a").repeat(64) } });
   });
   await page.evaluate(() => window.mountHostGuard("a".repeat(64)));
-  await expect(page.getByTestId("private")).toBeVisible();
-  await expect.poll(() => calls).toBeGreaterThan(0);
-  // Finish the first verification before changing the response; the next check comes from focus.
-  await page.waitForTimeout(75);
-  const before = calls;
-  revoked = true;
-  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-  await expect.poll(() => calls).toBeGreaterThan(before);
-  await expect(page.getByTestId("private")).toHaveCount(0);
-  await expect(page.getByRole("alert")).toContainText("アクセス権が変更");
+  const typed = page.getByLabel("合成の入力");
+  await typed.fill("書きかけの合成の文");
+  // Let an answer reach the page before the clock moves on (the request itself is real, only the timers are fake).
+  const settle = async (calls: number) => { await expect.poll(() => access.calls).toBe(calls); await page.waitForTimeout(100); };
+  const returnToTab = () => page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  const band = page.locator("[data-host-access-notice]");
+  const pageAndInputStay = async () => {
+    await expect(page.getByTestId("private")).toBeVisible();
+    await expect(typed).toHaveValue("書きかけの合成の文");
+  };
+  return { errors, access, settle, returnToTab, band, pageAndInputStay };
+}
+
+test("a failed, 5xx or slow check never closes the page or what is typed; after a minute it says it is checking, and that goes when the check answers (#954)", async ({ page }) => {
+  const { errors, access, settle, returnToTab, band, pageAndInputStay } = await mountGuard(page);
+  access.reply = "abort";
+  await returnToTab();
+  await settle(1);
+  access.reply = 503;
+  await page.clock.runFor(5_000);
+  await settle(2);
+  await page.clock.runFor(15_000);
+  await settle(3);
+  // Twenty seconds of not knowing: nothing on screen changes.
+  await expect(band).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await pageAndInputStay();
+  // A minute: a small band says it is checking. The page is still there.
+  await page.clock.runFor(40_000);
+  await settle(4);
+  await expect(band).toHaveText("接続を確認しています");
+  await expect(band).toHaveAttribute("data-host-access-notice", "checking");
+  await pageAndInputStay();
+  // The check answers again: the band goes by itself.
+  access.reply = "same";
+  await page.clock.runFor(60_000);
+  await settle(5);
+  await expect(band).toHaveCount(0);
+  await pageAndInputStay();
+  expect(errors).toEqual([]);
+});
+
+test("offline, a band says so, and back online it goes and the access is checked at once (#954)", async ({ page }) => {
+  const { errors, access, band, pageAndInputStay } = await mountGuard(page);
+  await page.context().setOffline(true);
+  await expect(band).toHaveText("オフラインです");
+  await pageAndInputStay();
+  await page.context().setOffline(false);
+  await expect(band).toHaveCount(0);
+  await expect.poll(() => access.calls).toBe(1);
+  await pageAndInputStay();
+  expect(errors).toEqual([]);
+});
+
+test("an ended login keeps the page and offers to sign in again in another tab; back from it, the band goes (#954)", async ({ page }) => {
+  const { errors, access, settle, returnToTab, band, pageAndInputStay } = await mountGuard(page);
+  access.reply = 401;
+  await returnToTab();
+  await settle(1);
+  await expect(band).toContainText("ログインの有効期限が切れました。入力はそのままです。");
+  const signIn = band.getByRole("link", { name: /もう一度ログイン/ });
+  await expect(signIn).toHaveAttribute("target", "_blank");
+  await expect(signIn).toHaveAttribute("href", /^\/host\/auth\/login/);
+  await pageAndInputStay();
+  access.reply = "same";
+  await returnToTab();
+  await settle(2);
+  await expect(band).toHaveCount(0);
+  await pageAndInputStay();
+  expect(errors).toEqual([]);
+});
+
+test("changed access says so and opens the page again after a few seconds, or at once with the button (#954)", async ({ page }) => {
+  const { errors, access, settle, returnToTab, band, pageAndInputStay } = await mountGuard(page);
+  let loads = 0;
+  page.on("request", (request) => { if (request.url() === `${ORIGIN}/` && request.resourceType() === "document") loads += 1; });
+  access.reply = "changed";
+  await returnToTab();
+  await settle(1);
+  await expect(band).toContainText("ホストや役割が変わりました。開き直します。");
+  await expect(band.getByRole("button", { name: "すぐ開き直す" })).toBeVisible();
+  // Until it opens again, the page is there; no further checks.
+  await pageAndInputStay();
+  await page.clock.runFor(4_000);
+  expect(loads).toBe(0);
+  await page.clock.runFor(1_000);
+  await expect.poll(() => loads).toBe(1);
+  expect(access.calls).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test("changed access with something not saved waits for the host, and says the input is not saved (#954)", async ({ page }) => {
+  const { errors, access, settle, returnToTab, band, pageAndInputStay } = await mountGuard(page);
+  let loads = 0;
+  page.on("request", (request) => { if (request.url() === `${ORIGIN}/` && request.resourceType() === "document") loads += 1; });
+  // What an editor's leave guard says while something is not saved.
+  await page.evaluate(() => Object.assign(window, { __nihoHostHistoryGuard: { dirty: true } }));
+  access.reply = "changed";
+  await returnToTab();
+  await settle(1);
+  await expect(band).toContainText("ホストや役割が変わりました。入力は保存されていません。");
+  await page.clock.runFor(60_000);
+  expect(loads).toBe(0);
+  await pageAndInputStay();
+  await band.getByRole("button", { name: "開き直す", exact: true }).click();
+  await expect.poll(() => loads).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test("a tab out of view is not checked; in view it is checked every minute, and at once on coming back (#954)", async ({ page }) => {
+  const { errors, access, settle } = await mountGuard(page);
+  const setVisibility = (state: "visible" | "hidden") => page.evaluate((value) => {
+    Object.defineProperty(document, "visibilityState", { configurable: true, get: () => value });
+    document.dispatchEvent(new Event("visibilitychange"));
+  }, state);
+  // In view: the first check a minute after the page was drawn (it was drawn with this access).
+  await page.clock.runFor(59_000);
+  expect(access.calls).toBe(0);
+  await page.clock.runFor(1_000);
+  await settle(1);
+  await setVisibility("hidden");
+  await page.clock.runFor(10 * 60_000);
+  await page.waitForTimeout(100);
+  expect(access.calls).toBe(1);
+  await setVisibility("visible");
+  await settle(2);
+  await page.clock.runFor(60_000);
+  await settle(3);
   expect(errors).toEqual([]);
 });
 

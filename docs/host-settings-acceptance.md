@@ -41,7 +41,7 @@ GitHub 変数は必要な boolean 名だけを読み取った。`PROD_HOST_ACCOU
 
 - 通知: `HostNotificationPanel` / `notificationPanelView`、既存 `saveNotificationSettings`。3項目の変更だけを送る。状態は `live` / `disabled` / `unavailable` / `forbidden` / `expired` / `error`。保存成功は server の結果だけで判断する（明示的 mock preview は別）。
 - チーム: `HostOperatingTeamPanel` の `mode="native"`。`/host/api/team/{providerId}/members` の GET、`/resolve` の POST、`/{hostAccountId}` の PUT/DELETE。`team-contract.ts` の厳密 decoder と、`commandId` + `expectedRevision` を使う。同意前に開催枠・予約者情報・返信へのアクセス範囲を示す。
-- 失効: console layout の `HostMembershipGuard` と `renderedHostAccessFingerprint`。部品を配置し直す場合も、私的な画面全体を guard の children に置き、provider/role をまたぐ古い応答を再使用しない。
+- 失効: console layout の `HostMembershipGuard` と `renderedHostAccessFingerprint`。部品を配置し直す場合も、私的な画面全体を guard の children に置き、provider/role をまたぐ古い応答を再使用しない。guard は children を外さず、権限の変化では開き直し、ログイン切れでは再ログインを案内し、分からないときは閉じない（#954、[host-team.md](host-team.md)）。
 - 販売者表示: provider を維持した `/host/seller` へのリンク。既存専用フォームの公開同意・version・結果不明 command を使う。設定のプロフィール保存から URL を更新しない。
 
 ## 配備時に残る条件

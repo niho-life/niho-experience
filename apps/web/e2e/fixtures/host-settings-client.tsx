@@ -15,7 +15,7 @@ const mount = (element: React.ReactNode) => {
 window.mountHostGuard = (fingerprint) => mount(
   <React.StrictMode>
     <HostMembershipGuard key={fingerprint} initialFingerprint={fingerprint}>
-      <div data-testid="private">Synthetic private view</div>
+      <div data-testid="private">Synthetic private view <label>合成の入力 <input /></label></div>
     </HostMembershipGuard>
   </React.StrictMode>,
 );
