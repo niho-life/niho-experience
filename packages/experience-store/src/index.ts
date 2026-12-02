@@ -616,3 +616,7 @@ export type {
 
 export { MEMBER_PROFILE_LIMITS, MemberProfileRepository, PRODUCT_MEMBER_MAX, matchMemberProfileTranslation, matchMemberProfileTranslationSuggestion, memberProxyMethod, validateMemberProfileText } from "./member-profiles.ts";
 export type { MemberProfileDraft, MemberProfilePhoto, MemberProfileRef, MemberProfileState, MemberProfileText, MemberProxyMethod, ProductMemberSelection, PublicMemberProfile } from "./member-profiles.ts";
+export {
+  experiencePageOf, SEARCH_MIN_IMPRESSIONS_FOR_RATES, SEARCH_MIN_QUERY_IMPRESSIONS, SEARCH_RETENTION_DAYS, SEARCH_TOP_QUERIES, SearchConsoleRepository, searchQueryText,
+  type HostSearchSummary, type SearchIngestionDetail, type SearchIngestionStatus, type SearchLocale, type SearchPageRow, type SearchQueryRow, type SearchTotals,
+} from "./search-console.ts";
