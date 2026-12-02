@@ -1045,13 +1045,13 @@ async function sendOfficeNotices(deps: ExperienceJobDeps, source: NonNullable<Ex
     counts.claimed += 1;
     const result = await deps.mailer.sendMail({ to: source.officeRecipient, ...officeNoticeEmail(notice, { siteUrl: deps.siteUrl }) });
     if (result.ok) {
-      await source.notices.recordNotice(notice.providerId, notice.kind, "SENT", notice.claimToken);
+      await source.notices.recordNotice(notice.providerId, notice.kind, "SENT", notice.claimToken, notice.dedupeKey);
       counts.sent += 1;
     } else if (result.failure === "permanent") {
-      await source.notices.recordNotice(notice.providerId, notice.kind, "FAILED", notice.claimToken);
+      await source.notices.recordNotice(notice.providerId, notice.kind, "FAILED", notice.claimToken, notice.dedupeKey);
       counts.failed += 1;
     } else {
-      if (await source.notices.recordNotice(notice.providerId, notice.kind, "RETRY", notice.claimToken) === "FAILED") counts.failed += 1;
+      if (await source.notices.recordNotice(notice.providerId, notice.kind, "RETRY", notice.claimToken, notice.dedupeKey) === "FAILED") counts.failed += 1;
       else counts.retried += 1;
       break;
     }

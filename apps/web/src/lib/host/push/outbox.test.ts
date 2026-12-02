@@ -7,6 +7,7 @@ vi.mock("@/lib/experience/store-server", () => ({ providerNotificationSettings: 
 
 import type { HostPushDeps, HostPushReport } from "./notify";
 import { drainHostNotifications, hostNotificationAllowed, hostPushEventFromOutbox, type HostNotificationDrainDeps } from "./outbox";
+import { hostNotificationEmail } from "@/lib/mail/host-templates";
 import { hostPushPayload, type HostPushEvent } from "./payload";
 
 /** The notification job (#177 P2) against a fake outbox and a fake sender; all data is synthetic. */
@@ -212,6 +213,20 @@ describe("hostPushEventFromOutbox", () => {
     expect(hostPushEventFromOutbox(row("host.notify.assignment_request", { ...payload, guestName: "x" }), NOW)).toEqual({ ok: false, reason: "invalid" });
     expect(hostPushEventFromOutbox(row("host.notify.assignment_request", { ...payload, occurrenceId: undefined }), NOW)).toEqual({ ok: false, reason: "invalid" });
     expect(hostPushEventFromOutbox(row("host.notify.assignment_request", payload, { createdAt: new Date(NOW - 25 * 60 * MINUTE).toISOString() }), NOW).ok).toBe(false);
+  });
+
+  it("tells only the OWNER which future occurrence became vacant (#962)", () => {
+    const payload = { v: 1, occurrenceId: "occ-1", productId: "tea", experienceTitle: "Synthetic Tea Ceremony", startsAt: "2026-11-20T01:00:00.000Z" };
+    const notice = row("host.notify.assignment_vacated", payload);
+    const parsed = hostPushEventFromOutbox(notice, NOW);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.event).toMatchObject({ kind: "ASSIGNMENT_VACATED", ownerOnly: true, url: "/host/calendar?providerId=provider-a&experience=tea" });
+    expect(JSON.parse(hostPushPayload(parsed.event))).toMatchObject({ title: "この回の担当が空きました", body: "Synthetic Tea Ceremony · 11/20（金）10:00" });
+    const email = hostNotificationEmail(parsed.event, { siteUrl: "https://travel.example.test" });
+    expect(email.subject).toBe("この回の担当が空きました");
+    expect(email.text).toContain("11/20（金）10:00");
+    expect(hostPushEventFromOutbox(notice, Date.parse(payload.startsAt))).toEqual({ ok: false, reason: "stale" });
   });
 
   it("turns a guest booking confirmed on this site into a NEW_BOOKING push that opens it among this site's bookings", () => {

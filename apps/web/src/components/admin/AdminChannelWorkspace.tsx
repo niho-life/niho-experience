@@ -116,13 +116,16 @@ function WorkspaceDialog({ title, busy, submitLabel, onClose, onSubmit, feedback
   </dialog>;
 }
 
-export function AdminChannelWorkspace({ initialProviders }: { initialProviders: readonly InventoryAdminProvider[] }) {
+export function AdminChannelWorkspace({ initialProviders, initialProviderId }: {
+  initialProviders: readonly InventoryAdminProvider[];
+  initialProviderId?: string;
+}) {
   const [providers, setProviders] = useState(initialProviders);
-  const [providerId, setProviderId] = useState(initialProviders[0]?.id ?? "");
+  const [providerId, setProviderId] = useState(initialProviderId ?? initialProviders[0]?.id ?? "");
   const [snapshot, setSnapshot] = useState<InventoryAdminSnapshot | null>(null);
   const [accounts, setAccounts] = useState<readonly ExternalAccountDto[]>([]);
   const [listings, setListings] = useState<readonly ChannelListingDto[]>([]);
-  const [loading, setLoading] = useState(Boolean(initialProviders[0]));
+  const [loading, setLoading] = useState(Boolean(providerId));
   const [loadError, setLoadError] = useState(false);
   const [editor, setEditor] = useState<Editor | null>(null);
   const [busy, setBusy] = useState(false);
@@ -221,6 +224,7 @@ export function AdminChannelWorkspace({ initialProviders }: { initialProviders: 
       <div><h1 className="font-display text-title ">掲載先</h1></div>
       <label className={`${LABEL} w-full sm:w-72`}>ホスト
         <select value={providerId} disabled={locked} onChange={(event) => { request.current.controller?.abort(); request.current.sequence += 1; setSnapshot(null); setAccounts([]); setListings([]); setLoading(true); setEditor(null); setConflict(false); setMessage(null); setProviderId(event.currentTarget.value); }} className={FIELD}>
+          {providerId === "" ? <option value="">ホストを選ぶ</option> : null}
           {providers.map((provider) => <option key={provider.id} value={provider.id}>{provider.displayName}</option>)}
         </select>
       </label>

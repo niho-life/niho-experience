@@ -8,7 +8,7 @@ import { experienceStore } from "@/lib/experience/store-server";
 
 export const metadata: Metadata = { title: "掲載先 | NIHO 管理" };
 
-export default async function AdminChannelsPage() {
+export default async function AdminChannelsPage({ searchParams }: { searchParams: Promise<{ providerId?: string | string[] }> }) {
   if (channelWorkspacePreviewEnabled()) {
     if (!await readAdminSession()) notFound();
     return <AdminLeaveGuardProvider><p role="note" className="px-4 pt-4 text-meta text-muted">プレビュー（合成データ）</p><AdminChannelWorkspace initialProviders={[{ id: "synthetic-a", displayName: "サンプルの台所" }, { id: "synthetic-b", displayName: "サンプル工房" }]} /></AdminLeaveGuardProvider>;
@@ -23,5 +23,7 @@ export default async function AdminChannelsPage() {
   catch {
     return <div className="mx-auto max-w-3xl px-4 py-10"><p role="alert">掲載先の設定を読み込めませんでした。</p></div>;
   }
-  return <AdminLeaveGuardProvider><AdminChannelWorkspace initialProviders={providers} /></AdminLeaveGuardProvider>;
+  const { providerId } = await searchParams;
+  const initialProviderId = providerId === undefined ? undefined : providers.find((provider) => provider.id === providerId)?.id ?? "";
+  return <AdminLeaveGuardProvider><AdminChannelWorkspace initialProviders={providers} initialProviderId={initialProviderId} /></AdminLeaveGuardProvider>;
 }

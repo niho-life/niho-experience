@@ -5,6 +5,7 @@ import { expandOccurrences, occurrenceIdFor, type ScheduleRule } from "@niho-exp
 import { ChannelRuntime, type ClaimedChannelJob, type ExternalReservationObservation } from "../src/channels.ts";
 import { StoreAccessDeniedError, StoreConflictError } from "../src/errors.ts";
 import { evaluateStoredInventory } from "../src/inventory.ts";
+import { OfficeNotices } from "../src/office-notices.ts";
 import { ExperienceStore } from "../src/repository.ts";
 import { createIsolatedDatabase } from "./helpers/isolated-database.ts";
 
@@ -726,6 +727,29 @@ describe("PostgreSQL external reservation ledger", { skip: databaseUrl === undef
       await assert.rejects(() => runtime.beginReservationWindowRead(worker, deniedJob.id, deniedJob.leaseToken), StoreConflictError);
       await pool.query("UPDATE channel_listings SET can_read_reservations=true WHERE id='listing-tea'");
       await finish(deniedJob);
+
+      // A real reservation read can first see a booking after the host has closed, even with host notices off.
+      await pool.query("UPDATE experience_providers SET closed_at=$1,closed_by_actor_id='owner-a' WHERE id='provider-a'", [now]);
+      const lateReservation = confirmed("late-after-close", "2099-01-09", 1, now.toISOString());
+      for (const expected of [{ applied: 1, duplicates: 0 }, { applied: 0, duplicates: 1 }]) {
+        const lateJob = await claim("2099-01-09");
+        const { receipt, payload } = await submit(lateJob, lateReservation);
+        assert.equal(receipt.applied, expected.applied);
+        assert.equal(receipt.duplicates, expected.duplicates);
+        assert.equal((await runtime.submitReservationRead(worker, lateJob.id, payload)).repeated, true);
+        await runtime.submitResult(worker, lateJob.id, {
+          resultId: randomUUID(), leaseToken: lateJob.leaseToken, outcome: "SUPERSEDED", stopped: true, target: lateJob.target,
+        });
+      }
+      const office = new OfficeNotices(pool);
+      const lateNotices = await office.claimNotices({ limit: 10, leaseSeconds: 30 });
+      assert.equal(lateNotices.length, 1);
+      const lateNotice = lateNotices[0]!;
+      assert.equal(lateNotice.kind, "CLOSED_PROVIDER_EXTERNAL_RESERVATION");
+      assert.equal(lateNotice.externalReservation?.sourceStartAtUtc, lateReservation.sourceStartAtUtc);
+      assert.equal(lateNotice.externalReservation?.site, target.site);
+      assert.equal(await office.recordNotice(lateNotice.providerId, lateNotice.kind, "SENT", lateNotice.claimToken, lateNotice.dedupeKey), "SENT");
+
       const deniedWindowJob = await claimWindow("2099-01-05");
       const expiredWindow = await runtime.beginReservationWindowRead(worker, deniedWindowJob.id, deniedWindowJob.leaseToken);
       await pool.query("UPDATE channel_listings SET can_read_reservations=false WHERE id='listing-tea'");

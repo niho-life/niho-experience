@@ -13,6 +13,7 @@ import {
 } from "./external-reservation-attention.ts";
 import { externalReservationGuestName, upsertExternalReservationGuest } from "./external-reservation-guests.ts";
 import { enqueueOtaBookingNotification, type OtaBookingChange } from "./host-notification-outbox.ts";
+import { enqueueClosedProviderExternalReservationNotice } from "./office-notices.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 
 export interface ExternalReservationReadAuthority {
@@ -92,6 +93,23 @@ export async function applyExternalReservationObservations(
   let needsReview = 0;
   const pendingMeasurements: PendingPropagationMeasurement[] = [];
   const notifier = options.notifications ? otaBookingNotifier(client, authority) : null;
+
+  const notifyOfficeIfClosed = async (observation: ExternalReservationObservation): Promise<void> => {
+    if (observation.status !== "PENDING" && observation.status !== "CONFIRMED") return;
+    await enqueueClosedProviderExternalReservationNotice(client, {
+      providerId: authority.providerId,
+      accountRef: authority.accountId,
+      site: authority.targetSite,
+      externalAccountId: authority.targetExternalAccountId,
+      externalReservationId: observation.externalReservationId,
+      productId: authority.productId,
+      externalProductId: observation.externalProductId,
+      externalOptionId: observation.externalOptionId ?? "",
+      sourceStartAtUtc: observation.sourceStartAtUtc,
+      sourceEndAtUtc: observation.sourceEndAtUtc,
+      status: observation.status,
+    });
+  };
 
   for (const observation of observations) {
     const externalOptionId = observation.externalOptionId ?? "";
@@ -187,6 +205,7 @@ export async function applyExternalReservationObservations(
           observation.sourceEndAtUtc, observation.seats, observation.status, observation.sourceUpdatedAtUtc ?? null,
           observation.sourceRevision ?? null, observationFingerprint, reviewReason],
       );
+      await notifyOfficeIfClosed(observation);
       needsReview += 1;
       continue;
     }
@@ -299,6 +318,7 @@ export async function applyExternalReservationObservations(
       );
     }
     const writtenAtUtc = nowIso();
+    await notifyOfficeIfClosed(observation);
     await client.query(
       `INSERT INTO external_reservation_revisions
         (source_site,source_external_account_id,external_reservation_id,read_id,read_generation,local_revision,

@@ -17,7 +17,7 @@ import { HOST_APP_SCOPE } from "../routes";
  * What a push is about: one of 設定 › 通知's notifications, or a Google calendar this site cannot read (#238), which
  * always comes and has no switch there.
  */
-export type HostPushKind = HostNotificationKey | "GOOGLE_CALENDAR_ATTENTION";
+export type HostPushKind = HostNotificationKey | "GOOGLE_CALENDAR_ATTENTION" | "ASSIGNMENT_VACATED";
 
 export interface HostPushEvent {
   providerId: string;
@@ -126,6 +126,7 @@ export const HOST_PUSH_TITLES: Record<HostPushKind, string> = {
   EMAIL_DELIVERY_FAILED: "予約者へのメールが届きませんでした",
   LISTING_SUSPENSION: "運営が掲載を停止しました",
   GOOGLE_CALENDAR_ATTENTION: "Googleカレンダーを確認してください",
+  ASSIGNMENT_VACATED: "この回の担当が空きました",
 };
 
 /** A booking made on this site that its guest moved to another date (#720). */
@@ -264,7 +265,7 @@ export function hostPushTestPayload(origin?: string): string {
 export function hostPushDelivery(kind: HostPushKind): { urgency: "high" | "normal"; ttlSeconds: number } {
   // A calendar that cannot be read keeps new bookings closed until the host acts.
   const urgent = kind === "NEW_BOOKING" || kind === "GUEST_MESSAGE" || kind === "CANCELLATION"
-    || kind === "GOOGLE_CALENDAR_ATTENTION";
+    || kind === "GOOGLE_CALENDAR_ATTENTION" || kind === "ASSIGNMENT_VACATED";
   const ttlSeconds = kind === "DAY_BEFORE_SUMMARY" ? 12 * 60 * 60 : 24 * 60 * 60;
   return { urgency: urgent ? "high" : "normal", ttlSeconds };
 }

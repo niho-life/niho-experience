@@ -718,8 +718,10 @@ export class ChannelRuntime {
     validateAccount(input);
     const request = fingerprint(input);
     return withTransaction(this.#pool, async (client) => {
+      await lockProviderInventory(client, input.providerId);
       const previous = await this.#previousCommand(client, actor, commandId, "account.create", request);
       if (previous) return this.#account(client, String(previous.id));
+      await this.#requireOpenProviderForMapping(client, input.providerId);
       const row = await client.query<DbRow>(
         `INSERT INTO channel_external_accounts
           (id,provider_id,site,external_account_id,display_name,operating_model,active,delegated_until,revoked_at,private_profile_ref)
@@ -744,6 +746,7 @@ export class ChannelRuntime {
       await lockProviderInventory(client, text(scope.rows[0], "provider_id"));
       const previous = await this.#previousCommand(client, actor, commandId, "account.update", request);
       if (previous) return this.#account(client, String(previous.id));
+      await this.#requireOpenProviderForMapping(client, text(scope.rows[0], "provider_id"));
       const existing = await client.query<DbRow>("SELECT * FROM channel_external_accounts WHERE id=$1 FOR UPDATE", [accountId]);
       const current = existing.rows[0];
       if (!current) throw new StoreNotFoundError("external account");
@@ -804,8 +807,10 @@ export class ChannelRuntime {
     this.#validateListing(input);
     const request = fingerprint(input);
     return withTransaction(this.#pool, async (client) => {
+      await lockProviderInventory(client, input.providerId);
       const previous = await this.#previousCommand(client, actor, commandId, "listing.create", request);
       if (previous) return this.#listing(client, String(previous.id));
+      await this.#requireOpenProviderForMapping(client, input.providerId);
       const account = await client.query<DbRow>("SELECT site FROM channel_external_accounts WHERE id=$1 AND provider_id=$2 FOR SHARE", [input.accountId, input.providerId]);
       if (!account.rows[0]) throw new StoreNotFoundError("external account");
       const capabilities = this.#capabilities(text(account.rows[0], "site"), input);
@@ -830,8 +835,12 @@ export class ChannelRuntime {
     if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new StoreValidationError("expectedVersion is required.");
     const request = fingerprint({ listingId, input, expectedVersion });
     return withTransaction(this.#pool, async (client) => {
+      const scope = await client.query<DbRow>("SELECT provider_id FROM channel_listings WHERE id=$1", [listingId]);
+      if (!scope.rows[0]) throw new StoreNotFoundError("channel listing");
+      await lockProviderInventory(client, text(scope.rows[0], "provider_id"));
       const previous = await this.#previousCommand(client, actor, commandId, "listing.update", request);
       if (previous) return this.#listing(client, String(previous.id));
+      await this.#requireOpenProviderForMapping(client, text(scope.rows[0], "provider_id"));
       const currentResult = await client.query<DbRow>(
         `SELECT l.*,a.site FROM channel_listings l JOIN channel_external_accounts a ON a.id=l.account_id WHERE l.id=$1 FOR UPDATE OF l`, [listingId],
       );
@@ -860,6 +869,12 @@ export class ChannelRuntime {
       await this.#completeCommand(client, actor, commandId, "listing.update", request, { id: dto.id, version: dto.mappingVersion }, dto.providerId, "listing", dto.id);
       return dto;
     });
+  }
+
+  async #requireOpenProviderForMapping(client: PoolClient, providerId: string): Promise<void> {
+    const provider = await client.query<{ closed_at: Date | null }>("SELECT closed_at FROM experience_providers WHERE id=$1", [providerId]);
+    if (!provider.rows[0]) throw new StoreNotFoundError("provider");
+    if (provider.rows[0].closed_at !== null) throw new StoreConflictError("Channel mappings are locked for a closed provider.");
   }
 
   #validateListing(input: ChannelListingInput): void {
@@ -1468,12 +1483,14 @@ export class ChannelRuntime {
   async #liveAvailability(client: PoolClient, providerId: string, productId: string, occurrence: Occurrence, nowUtc: string) {
     const availability = (await evaluateStoredInventory(client, providerId, productId, occurrence, nowUtc, 1)).availability;
     const open = await client.query<{ open: boolean }>(
-      `SELECT (p.status='PUBLISHED' AND NOT EXISTS (
+      `SELECT (provider.closed_at IS NULL AND p.status='PUBLISHED' AND NOT EXISTS (
                 SELECT 1 FROM experience_product_publication_states s
                  WHERE s.provider_id=p.provider_id AND s.product_id=p.id
                    AND (s.booking_publication_id IS NULL OR s.self_stopped_at IS NOT NULL
                      OR s.operations_suspended_at IS NOT NULL OR s.owner_resume_required))) AS open
-         FROM experience_products p WHERE p.provider_id=$1 AND p.id=$2`,
+         FROM experience_products p
+         JOIN experience_providers provider ON provider.id=p.provider_id
+        WHERE p.provider_id=$1 AND p.id=$2`,
       [providerId, productId],
     );
     if (open.rows[0]?.open === true) return { ...availability, productClosed: false };
@@ -3537,6 +3554,9 @@ export class ChannelRuntime {
     client: PoolClient, actor: ChannelAdminActor, commandId: string, action: "account.recover" | "account.reauth", request: string,
     accountId: string, reasonAllowed?: (reason: string | null) => boolean,
   ): Promise<{ readonly observeJobId: string }> {
+    const scope = await client.query<DbRow>("SELECT provider_id FROM channel_external_accounts WHERE id=$1", [accountId]);
+    if (!scope.rows[0]) throw new StoreNotFoundError("external account");
+    await lockProviderInventory(client, text(scope.rows[0], "provider_id"));
     const previous = await this.#previousCommand(client, actor, commandId, action, request);
     if (previous) return { observeJobId: String(previous.observeJobId) };
     const leased = await client.query<DbRow>(
@@ -3605,6 +3625,9 @@ export class ChannelRuntime {
     if (!Number.isSafeInteger(expectedVersion) || expectedVersion < 1) throw new StoreValidationError("expectedVersion is required.");
     const request = fingerprint({ accountId, expectedVersion });
     return withTransaction(this.#pool, async (client) => {
+      const scope = await client.query<DbRow>("SELECT provider_id FROM channel_external_accounts WHERE id=$1", [accountId]);
+      if (!scope.rows[0]) throw new StoreNotFoundError("external account");
+      await lockProviderInventory(client, text(scope.rows[0], "provider_id"));
       const previous = await this.#previousCommand(client, actor, commandId, "account.pause", request);
       if (previous) return { accountId, quarantineReason: "MANUAL_HANDLING" as const };
       const current = await client.query<DbRow>("SELECT provider_id,version FROM channel_external_accounts WHERE id=$1 FOR UPDATE", [accountId]);
@@ -3614,6 +3637,90 @@ export class ChannelRuntime {
       await this.#quarantineByStaff(client, accountId, "MANUAL_HANDLING");
       await this.#completeCommand(client, actor, commandId, "account.pause", request, { accountId }, text(row, "provider_id"), "external_account", accountId);
       return { accountId, quarantineReason: "MANUAL_HANDLING" as const };
+    });
+  }
+
+  /**
+   * Final staff hand-off for a closed host. Finite reconciliation is evidence only: staff explicitly confirms both the external
+   * slot closure and the future reservation-mail route. Any leased executor conflicts, so neither a browser nor Google write can
+   * complete after this transaction. The account quarantine and every listing's inactive state commit together.
+   */
+  async confirmProviderClosure(
+    actor: ChannelAdminActor,
+    providerId: string,
+    slotsClosedConfirmed: true,
+    reservationRoutingConfirmed: true,
+    commandId: string,
+  ): Promise<{ readonly providerId: string; readonly accounts: number; readonly listings: number; readonly confirmedAtUtc: string }> {
+    this.#validateActor(actor);
+    assertStoreIdentifier(providerId, "providerId");
+    if (slotsClosedConfirmed !== true || reservationRoutingConfirmed !== true) {
+      throw new StoreValidationError("Explicit external slot closure and reservation routing confirmations are required.");
+    }
+    const request = fingerprint({ providerId, slotsClosedConfirmed, reservationRoutingConfirmed });
+    return withTransaction(this.#pool, async (client) => {
+      await lockProviderInventory(client, providerId);
+      const previous = await this.#previousCommand(client, actor, commandId, "provider.closureConfirm", request);
+      if (previous) return {
+        providerId,
+        accounts: Number(previous.accounts),
+        listings: Number(previous.listings),
+        confirmedAtUtc: String(previous.confirmedAtUtc),
+      };
+      const provider = await client.query<DbRow>(
+        `SELECT provider.closed_at,confirmation.confirmed_at
+           FROM experience_providers provider
+           LEFT JOIN channel_provider_closure_confirmations confirmation ON confirmation.provider_id=provider.id
+          WHERE provider.id=$1 FOR UPDATE OF provider`,
+        [providerId],
+      );
+      const state = provider.rows[0];
+      if (!state) throw new StoreNotFoundError("provider");
+      if (state.closed_at === null) throw new StoreConflictError("The provider is not closed.");
+      if (state.confirmed_at !== null) throw new StoreConflictError("The provider channel closure was already confirmed.");
+      // Claims use SKIP LOCKED on the job without taking inventory. Lock queued jobs too, then inspect the latest state
+      // so a claim that already holds a job cannot become a new lease between this check and superseding its queue.
+      const jobs = await client.query<{ status: string }>(
+        "SELECT status FROM channel_jobs WHERE provider_id=$1 AND status IN ('QUEUED','LEASED') ORDER BY id FOR UPDATE",
+        [providerId],
+      );
+      if (jobs.rows.some((job) => job.status === "LEASED")) throw new StoreConflictError("A channel executor lease is still active.");
+      const nowUtc = this.#nowIso();
+      const accounts = await client.query(
+        `UPDATE channel_external_accounts
+            SET active=false,quarantined_at=COALESCE(quarantined_at,$2),quarantine_reason='MANUAL_HANDLING',updated_at=$2
+          WHERE provider_id=$1`,
+        [providerId, nowUtc],
+      );
+      const listings = await client.query(
+        `UPDATE channel_listings SET active=false,mapping_version=mapping_version+1,updated_at=$2
+          WHERE provider_id=$1 AND active=true`,
+        [providerId, nowUtc],
+      );
+      await client.query("UPDATE google_channel_output_bindings SET active=false,binding_version=binding_version+1,updated_at=$2 WHERE provider_id=$1 AND active=true", [providerId, nowUtc]);
+      await client.query(
+        "UPDATE channel_jobs SET status='FINISHED',outcome='SUPERSEDED',updated_at=$2 WHERE provider_id=$1 AND status='QUEUED'",
+        [providerId, nowUtc],
+      );
+      await client.query(
+        `UPDATE external_reservation_read_dispatch_states state
+            SET pending_job_id=NULL,halted_at=$2,last_error='PROVIDER_CLOSED_CONFIRMED',updated_at=$2
+          WHERE state.provider_id=$1`,
+        [providerId, nowUtc],
+      );
+      const result = {
+        providerId,
+        accounts: accounts.rowCount ?? 0,
+        listings: listings.rowCount ?? 0,
+        confirmedAtUtc: nowUtc,
+      };
+      await this.#completeCommand(client, actor, commandId, "provider.closureConfirm", request, result, providerId, "provider", providerId);
+      await client.query(
+        `INSERT INTO channel_provider_closure_confirmations (provider_id,command_id,confirmed_by_actor_id,confirmed_at)
+         VALUES ($1,$2::uuid,$3,$4)`,
+        [providerId, commandId, actor.actorId, nowUtc],
+      );
+      return result;
     });
   }
 

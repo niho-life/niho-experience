@@ -43,7 +43,9 @@ export function decodeRuntimeOverview(value: unknown, providerId: string): Chann
   if (!overview || typeof overview !== "object") return null;
   const item = overview as Partial<ChannelRuntimeOverview>;
   if (item.providerId !== providerId || !Array.isArray(item.workers) || !Array.isArray(item.accounts) || !Array.isArray(item.incidents)
-    || typeof item.watchdogStale !== "boolean" || typeof item.openHold !== "boolean" || typeof item.unclosedOccurrences !== "number") return null;
+    || typeof item.watchdogStale !== "boolean" || typeof item.openHold !== "boolean" || typeof item.unclosedOccurrences !== "number"
+    || (item.providerClosedAtUtc !== undefined && typeof item.providerClosedAtUtc !== "string")
+    || (item.closureConfirmedAtUtc !== undefined && typeof item.closureConfirmedAtUtc !== "string")) return null;
   return item as ChannelRuntimeOverview;
 }
 
@@ -160,6 +162,34 @@ function ConfirmDialog({ kind, account, busy, onClose, onConfirm }: {
   </dialog>;
 }
 
+function ClosureConfirmDialog({ busy, onClose, onConfirm }: { busy: boolean; onClose: () => void; onConfirm: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const cancel = useRef<HTMLButtonElement>(null);
+  const [slotsClosed, setSlotsClosed] = useState(false);
+  const [reservationRouting, setReservationRouting] = useState(false);
+  useEffect(() => {
+    const element = dialog.current;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    queueMicrotask(() => { if (element?.isConnected && !element.open) { element.showModal(); cancel.current?.focus(); } });
+    return () => { if (previous?.isConnected) previous.focus(); };
+  }, []);
+  const ready = slotsClosed && reservationRouting;
+  return <dialog ref={dialog} aria-labelledby="provider-channel-closure-title" onCancel={(event) => { event.preventDefault(); if (!busy) onClose(); }} onClose={onClose} className={HOST_DIALOG}>
+    <form className="flex flex-col" onSubmit={(event) => { event.preventDefault(); if (!busy && ready) onConfirm(); }}>
+      <div className="space-y-3 px-4 pt-4 pb-4 md:px-5 md:pt-5">
+        <h2 id="provider-channel-closure-title" className="text-section ">閉鎖ホストの外部受付を確定</h2>
+        <p className="text-body text-muted">各掲載先を開き、次の2点を確認してください。確定後は外部サイトから事務局が直接、予約通知を受け取ります。</p>
+        <label className="text-label flex min-h-11 items-start gap-2 "><input type="checkbox" checked={slotsClosed} disabled={busy} onChange={(event) => setSlotsClosed(event.currentTarget.checked)} />各掲載先で、今後の枠をすべて受付停止した</label>
+        <label className="text-label flex min-h-11 items-start gap-2 "><input type="checkbox" checked={reservationRouting} disabled={busy} onChange={(event) => setReservationRouting(event.currentTarget.checked)} />今後の予約通知が事務局へ届く設定を確認した</label>
+      </div>
+      <div className="flex flex-wrap justify-end gap-2 border-t border-line px-4 py-3 md:px-5">
+        <button ref={cancel} type="button" disabled={busy} onClick={onClose} className={consoleButtonClass("secondary", "md", "min-h-11")}>やめる</button>
+        <button type="submit" disabled={busy || !ready} className={consoleButtonClass("primary", "md", "min-h-11 disabled:opacity-50")}>{busy ? "送信中…" : "停止を確定する"}</button>
+      </div>
+    </form>
+  </dialog>;
+}
+
 function IncidentRow({ incident, label, locked, onAcknowledge }: { incident: ChannelRuntimeIncidentView; label: string; locked: boolean; onAcknowledge: () => void }) {
   const owner = incident.assignedToMe ? "担当: 自分" : incident.acknowledged ? "担当: 他のスタッフ" : "担当なし";
   return <li className="flex min-w-0 flex-wrap items-center gap-3 px-4 py-3">
@@ -179,6 +209,7 @@ export function AdminChannelRuntimePanel({ providerId, onChanged }: { providerId
   const [pending, setPending] = useState<RuntimeMutation | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<{ kind: ConfirmKind; account: ChannelRuntimeAccountView } | null>(null);
+  const [closureConfirm, setClosureConfirm] = useState(false);
   const busyRef = useRef(false);
 
   const mutate = useCallback(async (next: RuntimeMutation) => {
@@ -217,7 +248,7 @@ export function AdminChannelRuntimePanel({ providerId, onChanged }: { providerId
     {message ? <div role="status" className="mx-4 mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-sand px-3 py-2 text-body "><span className="min-w-0 flex-1">{message}</span>{pending && !busy ? <button type="button" onClick={() => void mutate(pending)} className={consoleButtonClass("secondary", "md", "min-h-11")}>結果を確認</button> : null}</div> : null}
     {state.kind === "loading" ? <p role="status" className="px-4 pb-4 text-body text-muted">確認中…</p> : null}
     {state.kind === "error" ? <p role="alert" className="px-4 pb-4 text-body  text-warn">稼働状況を確認できません。</p> : null}
-    {state.kind === "ready" ? <RuntimeOverviewBody overview={state.overview} locked={locked} onConfirm={(kind, account) => setConfirm({ kind, account })} send={send} /> : null}
+    {state.kind === "ready" ? <RuntimeOverviewBody overview={state.overview} locked={locked} onConfirm={(kind, account) => setConfirm({ kind, account })} onClosureConfirm={() => setClosureConfirm(true)} send={send} /> : null}
     {confirm ? <ConfirmDialog kind={confirm.kind} account={confirm.account} busy={locked} onClose={() => { if (!locked) setConfirm(null); }} onConfirm={() => {
       // The result (and a same-command retry) is shown in the section, so the modal never traps a pending command.
       const { kind, account } = confirm;
@@ -226,14 +257,19 @@ export function AdminChannelRuntimePanel({ providerId, onChanged }: { providerId
       else if (kind === "recover") send({ action: "recover", accountId: account.id, stopConfirmed: true }, "照合を受け付けました。確認できるまで停止したままです。");
       else send({ action: "confirmReauth", accountId: account.id, stopConfirmed: true, reauthConfirmed: true }, "照合を受け付けました。確認できるまで停止したままです。");
     }} /> : null}
+    {closureConfirm ? <ClosureConfirmDialog busy={locked} onClose={() => { if (!locked) setClosureConfirm(false); }} onConfirm={() => {
+      setClosureConfirm(false);
+      send({ action: "confirmProviderClosure", providerId, slotsClosedConfirmed: true, reservationRoutingConfirmed: true }, "外部受付の停止と事務局への引き継ぎを確定しました。");
+    }} /> : null}
   </section>;
 }
 
 /** Exported for static-render tests. */
-export function RuntimeOverviewBody({ overview, locked, onConfirm, send }: {
+export function RuntimeOverviewBody({ overview, locked, onConfirm, onClosureConfirm, send }: {
   overview: ChannelRuntimeOverview;
   locked: boolean;
   onConfirm: (kind: ConfirmKind, account: ChannelRuntimeAccountView) => void;
+  onClosureConfirm: () => void;
   send: (body: Record<string, unknown>, notice: string) => void;
 }) {
   const stopped = studioStopped(overview);
@@ -242,6 +278,10 @@ export function RuntimeOverviewBody({ overview, locked, onConfirm, send }: {
     : incident.subjectType === "conflict_case" ? "外部予約の要対応"
     : (() => { const account = overview.accounts.find((item) => item.id === incident.subjectId); return account ? `${account.site} · ${account.displayName}` : "外部アカウント"; })();
   return <div className="space-y-0">
+    {overview.providerClosedAtUtc ? <div role="status" className="mx-4 mb-3 rounded-xl bg-warn-pale px-3 py-2 text-body ">
+      <p>{overview.closureConfirmedAtUtc ? "閉鎖ホストの外部受付は停止確定済みです。" : "閉鎖ホストです。外部サイトの停止確認が必要です。"}</p>
+      {!overview.closureConfirmedAtUtc ? <button type="button" disabled={locked} onClick={onClosureConfirm} className={consoleButtonClass("primary", "md", "mt-2 min-h-11")}>外部受付の停止を確認</button> : null}
+    </div> : null}
     {stopped ? <div role="alert" className="mx-4 mb-3 rounded-xl bg-danger-pale px-3 py-2 text-body">
       <p className="text-body ">Studio 停止中。外部で受付中の回は自動では閉じません</p>
       <p>閉じられていない回: {overview.unclosedOccurrences}件</p>

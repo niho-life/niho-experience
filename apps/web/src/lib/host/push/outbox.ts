@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
   HOST_NOTIFICATION_TOPICS,
   parseAssignmentRequestPayload,
+  parseAssignmentVacatedPayload,
   parseBookingChangedPayload,
   parseBookingMessagePayload,
   parseCancellationPayload,
@@ -22,7 +23,7 @@ import {
   type StoppableHostNotificationKey,
 } from "@niho-experience/experience-store";
 import { providerNotificationSettings } from "@/lib/experience/store-server";
-import { HOST_BOOKINGS_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_MESSAGES_PATH, HOST_REVIEWS_PATH, withQuery } from "../routes";
+import { HOST_BOOKINGS_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_MESSAGES_PATH, HOST_REVIEWS_PATH, hostCalendarExperiencePath, withQuery } from "../routes";
 import { notifyHostDevices, type HostPushDeps, type HostPushReport } from "./notify";
 import type { HostPushEvent, HostPushKind } from "./payload";
 
@@ -161,6 +162,23 @@ export function hostPushEventFromOutbox(message: ClaimedHostNotification, now: n
         url: withQuery(HOST_BOOKINGS_PATH, { booking: payload.bookingId, providerId }),
         // One notification per occurrence: a later request in it replaces the earlier one.
         tag: `assign-${createHash("sha256").update(`${payload.occurrenceId}`).digest("hex").slice(0, 32)}`,
+      },
+    };
+  }
+  if (message.topic === HOST_NOTIFICATION_TOPICS.assignmentVacated) {
+    const payload = parseAssignmentVacatedPayload(message.payload);
+    if (!payload) return { ok: false, reason: "invalid" };
+    if (Date.parse(payload.startsAt) <= now) return { ok: false, reason: "stale" };
+    return {
+      ok: true,
+      event: {
+        providerId,
+        kind: "ASSIGNMENT_VACATED",
+        ownerOnly: true,
+        experienceTitle: payload.experienceTitle,
+        startsAt: payload.startsAt,
+        url: hostCalendarExperiencePath(providerId, payload.productId),
+        tag: `vacant-${createHash("sha256").update(`${providerId}\0${payload.occurrenceId}`).digest("hex").slice(0, 32)}`,
       },
     };
   }

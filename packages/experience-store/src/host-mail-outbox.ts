@@ -20,6 +20,7 @@ export const HOST_MAIL_NOTIFICATION_TOPICS: Readonly<Record<HostBookingMailTopic
   [HOST_MAIL_TOPICS.bookingChanged]: HOST_NOTIFICATION_TOPICS.bookingChanged,
   [HOST_MAIL_TOPICS.otaBooking]: HOST_NOTIFICATION_TOPICS.otaBooking,
   [HOST_MAIL_TOPICS.assignmentRequest]: HOST_NOTIFICATION_TOPICS.assignmentRequest,
+  [HOST_MAIL_TOPICS.assignmentVacated]: HOST_NOTIFICATION_TOPICS.assignmentVacated,
   [HOST_MAIL_TOPICS.guestMessage]: HOST_NOTIFICATION_TOPICS.guestMessage,
   [HOST_MAIL_TOPICS.guestQuestion]: HOST_NOTIFICATION_TOPICS.guestQuestion,
   [HOST_MAIL_TOPICS.bookingMessage]: HOST_NOTIFICATION_TOPICS.bookingMessage,

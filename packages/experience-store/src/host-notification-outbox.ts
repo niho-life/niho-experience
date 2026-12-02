@@ -17,6 +17,7 @@ export const HOST_NOTIFICATION_TOPICS = {
   guestQuestion: "host.notify.guest_question",
   newBooking: "host.notify.new_booking",
   assignmentRequest: "host.notify.assignment_request",
+  assignmentVacated: "host.notify.assignment_vacated",
   cancellation: "host.notify.cancellation",
   bookingChanged: "host.notify.booking_changed",
   bookingMessage: "host.notify.booking_message",
@@ -92,6 +93,15 @@ export interface AssignmentRequestPayload {
   readonly experienceTitle: string;
   readonly startsAt: string;
   readonly seats: number;
+}
+
+/** What the OWNER needs to identify the vacated occurrence. */
+interface AssignmentVacatedPayload {
+  readonly v: 1;
+  readonly occurrenceId: string;
+  readonly productId: string;
+  readonly experienceTitle: string;
+  readonly startsAt: string;
 }
 
 /**
@@ -209,6 +219,7 @@ const PERSON_NAME_MAX = 40;
 const NEW_BOOKING_KEYS = ["bookingId", "experienceTitle", "seats", "startsAt", "v"];
 const BOOKING_CHANGED_KEYS = ["bookingId", "experienceTitle", "previousStartsAt", "seats", "startsAt", "v"];
 const ASSIGNMENT_REQUEST_KEYS = ["bookingId", "experienceTitle", "occurrenceId", "productId", "seats", "startsAt", "v"];
+const ASSIGNMENT_VACATED_KEYS = ["experienceTitle", "occurrenceId", "productId", "startsAt", "v"];
 const BOOKING_MESSAGE_KEYS = ["experienceTitle", "messageId", "seats", "startsAt", "threadId", "v"];
 const GOOGLE_ATTENTION_KEYS = ["input", "reason", "v"];
 const NEW_REVIEW_KEYS = ["experienceTitle", "reviewId", "v"];
@@ -290,6 +301,14 @@ export function parseAssignmentRequestPayload(value: unknown): AssignmentRequest
   if (!publicId(value.bookingId) || !title(value.experienceTitle) || !seats(value.seats) || !storedInstant(value.startsAt)) return null;
   if (typeof value.occurrenceId !== "string" || !PRODUCT_ID.test(value.occurrenceId) || typeof value.productId !== "string" || !PRODUCT_ID.test(value.productId)) return null;
   return { v: 1, bookingId: value.bookingId, occurrenceId: value.occurrenceId, productId: value.productId, experienceTitle: value.experienceTitle, startsAt: value.startsAt, seats: value.seats };
+}
+
+export function parseAssignmentVacatedPayload(value: unknown): AssignmentVacatedPayload | null {
+  if (!isRecord(value) || !hasExactKeys(value, ASSIGNMENT_VACATED_KEYS) || value.v !== 1) return null;
+  const { occurrenceId, productId, experienceTitle, startsAt } = value;
+  if (typeof occurrenceId !== "string" || !PRODUCT_ID.test(occurrenceId)
+    || typeof productId !== "string" || !PRODUCT_ID.test(productId) || !title(experienceTitle) || !storedInstant(startsAt)) return null;
+  return { v: 1, occurrenceId, productId, experienceTitle, startsAt };
 }
 
 export function parseCancellationPayload(value: unknown): CancellationPayload | null {
@@ -412,6 +431,27 @@ async function insertRow(
     [row.providerId, row.aggregateType ?? AGGREGATE_TYPE, row.bookingId, row.topic, row.deduplicationKey, JSON.stringify(row.payload), row.availableAt],
   );
   return result.rowCount ?? 0;
+}
+
+/** Once per released term, with an email for each current OWNER and an OWNER-only push. */
+export async function enqueueAssignmentVacatedNotification(
+  client: PoolClient,
+  input: Omit<AssignmentVacatedPayload, "v"> & { readonly providerId: string; readonly termId: string },
+): Promise<void> {
+  const payload: AssignmentVacatedPayload = {
+    v: 1, occurrenceId: input.occurrenceId, productId: input.productId, startsAt: input.startsAt,
+    experienceTitle: clippedTitle(input.experienceTitle) || "体験",
+  };
+  const aggregateType = "occurrence_assignment";
+  const key = `assignment-vacated:${input.termId}`;
+  await insertRow(client, {
+    providerId: input.providerId, aggregateType, bookingId: input.termId,
+    topic: HOST_NOTIFICATION_TOPICS.assignmentVacated, deduplicationKey: `host-push:${key}`, payload, availableAt: null,
+  });
+  await enqueueHostBookingMails(client, {
+    providerId: input.providerId, aggregateType, aggregateId: input.termId,
+    topic: HOST_MAIL_TOPICS.assignmentVacated, deduplicationKey: key, payload,
+  });
 }
 
 /** Written in the review transaction; retries of the same one-time link cannot produce another push. */

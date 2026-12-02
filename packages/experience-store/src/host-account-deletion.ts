@@ -3,6 +3,8 @@ import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from
 import { lockAccountBindingsIn, unlinkForAccountDeletionIn } from "./host-account-identities.ts";
 import { FORGET_ACCOUNT_PUSH, isHostAccountId, lockHostOwnerIn, REVOKE_ACCOUNT_SESSIONS } from "./host-accounts.ts";
 import { lockTeam } from "./host-team.ts";
+import { lockProviderInventory } from "./inventory.ts";
+import { releaseFutureAssignmentsIn } from "./occurrence-assignments.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
 
@@ -97,7 +99,24 @@ async function activeTeams(client: PoolClient, account: string): Promise<readonl
   return found.rows.map((row) => row.provider_id);
 }
 
-/** A host the person joined while the deletion waited for its locks: its team is not held, so the deletion starts again. */
+/** Hosts whose inventory or membership this deletion can change, including operator-only and older unreleased assignments. */
+async function affectedProviders(client: PoolClient, account: string): Promise<readonly string[]> {
+  const { rows } = await client.query<{ provider_id: string }>(
+    `SELECT provider_id FROM (
+       SELECT provider_id FROM provider_memberships WHERE member_identity_id=$1 AND active
+       UNION
+       SELECT provider_id FROM product_operator_grants WHERE operator_identity_id=$1 AND active
+       UNION
+       SELECT a.provider_id FROM occurrence_assignments a
+         JOIN schedule_occurrences o ON o.provider_id=a.provider_id AND o.occurrence_id=a.occurrence_id
+        WHERE a.assignee_identity_id=$1 AND a.released_at IS NULL AND o.start_at > statement_timestamp()
+     ) affected ORDER BY provider_id COLLATE "C"`,
+    [account],
+  );
+  return rows.map((row) => row.provider_id);
+}
+
+/** A host became affected while the deletion waited for its locks, so the deletion starts again. */
 class TeamsChangedError extends Error {}
 
 /** A deadlock or a serialization failure, which a fresh attempt of the whole (idempotent) deletion settles. */
@@ -143,12 +162,12 @@ export class HostAccountDeletionRepository {
 
   async #deleteOnce(account: string, commandId: string): Promise<HostAccountDeletionResult> {
     return withTransaction(this.#pool, async (client) => {
-      // The order the person's other writers take, so no two wait on each other: each host's team first (a co-host's removal and an
-      // invitation's acceptance lock the team, then the account), then the OWNER and NIHO bindings, the binding rows (a NIHO sign-in locks
-      // its binding, then the account), and the account row last.
-      const teams = await activeTeams(client, account);
+      // Closure and assignment writers take inventory first. Team writers take the team before the account, and NIHO sign-in
+      // locks its binding before the account. Acquire inventory and teams in provider order before the account locks.
+      const providers = await affectedProviders(client, account);
+      for (const providerId of providers) await lockProviderInventory(client, providerId);
       const revisions = new Map<string, number>();
-      for (const team of teams) revisions.set(team, await lockTeam(client, team));
+      for (const providerId of providers) revisions.set(providerId, await lockTeam(client, providerId));
       await lockHostOwnerIn(client, account);
       await lockAccountBindingsIn(client, account);
       const bindings = await client.query<{ subject: string }>(
@@ -160,9 +179,9 @@ export class HostAccountDeletionRepository {
       if (!row) throw new StoreAccessDeniedError();
       if (row.deleted_at !== null) return { outcome: "ALREADY_DELETED", deletedAtUtc: isoValue(row, "deleted_at") };
       if (row.status !== "ACTIVE") throw new StoreAccessDeniedError();
-      // A host joined while the locks were taken (its team is not held): start again with it.
-      const now = await activeTeams(client, account);
-      if (now.some((team) => !revisions.has(team))) throw new TeamsChangedError();
+      // A membership or grant may have appeared before the account was locked. Restart if its provider was not locked.
+      const affected = await affectedProviders(client, account);
+      if (affected.some((providerId) => !revisions.has(providerId))) throw new TeamsChangedError();
 
       const owned = await client.query<{ provider_id: string }>(
         `SELECT m.provider_id FROM provider_memberships m JOIN experience_providers p ON p.id=m.provider_id
@@ -175,7 +194,7 @@ export class HostAccountDeletionRepository {
 
       // Every other host: the person leaves it, as 「抜ける」 does, under its team lock.
       let memberships = 0;
-      for (const team of now) {
+      for (const team of await activeTeams(client, account)) {
         memberships += await rowCount(client,
           `UPDATE provider_memberships SET active=false,ended_reason='LEFT',updated_at=clock_timestamp()
             WHERE provider_id=$1 AND member_identity_id=$2 AND active`,
@@ -207,6 +226,7 @@ export class HostAccountDeletionRepository {
           WHERE operator_identity_id=$1 AND active`,
         [account]);
 
+      for (const providerId of affected) await releaseFutureAssignmentsIn(client, providerId, account);
       const nihoBindings = await unlinkForAccountDeletionIn(client, account, at);
       const sessions = await rowCount(client, REVOKE_ACCOUNT_SESSIONS, [account, at]);
       const pushSubscriptions = await rowCount(client, FORGET_ACCOUNT_PUSH, [account]);

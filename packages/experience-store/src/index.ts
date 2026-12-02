@@ -172,6 +172,7 @@ export {
   HostNotificationOutbox,
   OTA_BOOKING_CHANGES,
   parseAssignmentRequestPayload,
+  parseAssignmentVacatedPayload,
   parseBookingMessagePayload,
   parseBookingChangedPayload,
   parseCancellationPayload,
