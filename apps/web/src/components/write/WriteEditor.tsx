@@ -27,7 +27,7 @@ import { assignPublicationSlug, publicationSlug } from "@/lib/write/guide-slug";
 import { draftHasInput, guideSaver, isUnsavedGuide } from "@/lib/write/new-article";
 import { WriteCoverField } from "./WriteCoverField";
 import { WriteConflictDialog, WriteStopDialog } from "./WriteDialogs";
-import { WriteLanguageSwitch } from "./WriteLanguageSwitch";
+import { WriteLanguageBar } from "./WriteLanguageBar";
 import { WriteBottomBar } from "./WriteBottomBar";
 
 import { WriteRichTextEditor } from "./WriteRichTextEditor";
@@ -449,7 +449,9 @@ function WriteEditorBody({ guide: initialGuide, categories, products, assets, in
 
       <div className="write-editor-grid">
         <article className="write-center" inert={sheetOpen}>
-          <WriteLanguageSwitch language={draft.content.language} locked={writeLanguageLocked(guide)} disabled={actionBusy} onChange={changeLanguage} />
+          <WriteLanguageBar guide={guide} language={draft.content.language} locked={writeLanguageLocked(guide)} disabled={actionBusy} onChange={changeLanguage}
+            canCreate={guide.revision > 0 && !writerBlocked && autosave.phase !== "conflict"} translationAvailable={chrome.translationAvailable ?? false}
+            beforeCreate={async () => (await flush()) !== null} onNavigate={confirmNavigation} />
           <label className="sr-only" htmlFor="write-title">タイトル</label>
 
           <textarea ref={titleRef} id="write-title" lang={japanese ? "ja" : "en"} className="write-title-input" rows={2} maxLength={110} disabled={actionBusy} value={draft.title} placeholder={japanese ? "読んでほしい話を、ひとつ" : "A story worth sharing"} onCompositionStart={() => composition(true)} onCompositionEnd={() => composition(false)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) event.preventDefault(); }} onChange={(event) => patchDraft({ title: event.target.value.replace(/\s*[\r\n]+\s*/g, " ") })} />

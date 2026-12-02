@@ -82,6 +82,13 @@ describe("カードに出す文字", () => {
   it("題が無い下書きは「無題の記事」（日本語）。題があれば記事の言語", () => {
     expect(articleCardModel({ ...base, title: "  " }, { providers, categories, showHost: false, now: NOW })).toMatchObject({ title: "無題の記事", titleLang: "ja" });
     expect(articleCardModel(base, { providers, categories, showHost: false, now: NOW })).toMatchObject({ title: "A slow Kamakura morning", titleLang: "en" });
+  });
+
+  it("対の記事は、対の相手の言語の小さな印を添える。対にまとめず、それぞれ別の1行（#928）", () => {
+    const paired = { ...base, pair: { otherArticleId: "ja-one", otherLanguage: "ja" as const, otherStatus: "DRAFT" as const, otherTitle: "鎌倉の朝", translatedFromOther: true } };
+    expect(articleCardModel(paired, { providers, categories, showHost: false, now: NOW }).pair).toEqual({ language: "ja", name: "日本語" });
+    expect(articleCardModel(base, { providers, categories, showHost: false, now: NOW }).pair).toBeNull();
+    expect(articleCardModel(paired, { providers, categories, showHost: false, now: NOW }).id).toBe(base.id);
     expect(articleCardModel({ ...base, content: { markdown: "", language: "ja" }, title: "鎌倉の朝" }, { providers, categories, showHost: false, now: NOW }).titleLang).toBe("ja");
   });
 
