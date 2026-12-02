@@ -4,7 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { METRIC_DWELL_SECONDS, METRIC_SECTIONS, type MetricSection } from "@/lib/traveler-metrics/events";
 import {
-  experienceSlugOfHref, experienceSource, isMetricPlace, noteTravelerPath, placeSource, sendTravelerMetric, TRAVELER_METRICS_MARK, travelerMetricsOn,
+  experienceSlugOfHref, experienceSource, isMetricPlace, noteTravelerPath, placeSource, SectionTracker, sendTravelerMetric, TRAVELER_METRICS_MARK, travelerMetricsOn,
 } from "@/lib/traveler-metrics/client";
 
 /*
@@ -91,20 +91,32 @@ export function TravelerMetricsView({ slug, locale }: { readonly slug: string; r
     const source = experienceSource(slug, true);
     sendTravelerMetric({ event: "view", slug, locale, source });
 
-    const sections = new Set<MetricSection>();
+    // 節が見えたか（各1回）。IntersectionObserver の閾値は節の高さに対する割合なので、長い節では割合が閾値に届かない。だから、画面に
+    // 入っている節だけを覚えておき、そのあいだはスクロールのたびに（1コマに1回）位置から判定する（`sectionSeen`、節の大きさによらない）。
+    const tracker = new SectionTracker<MetricSection>((name) => sendTravelerMetric({ event: "section", slug, locale, detail: name, source }));
+    const nameOf = (element: Element): MetricSection | null => {
+      const name = (element as HTMLElement).dataset.metricsSection ?? (element.matches(MOBILE_PHOTOS) ? "photos" : undefined);
+      return name && (METRIC_SECTIONS as readonly string[]).includes(name) ? name as MetricSection : null;
+    };
+    const inView = new Set<Element>();
+    const checkAll = () => {
+      for (const element of inView) {
+        const name = nameOf(element);
+        if (name) tracker.check(name, element.getBoundingClientRect(), window.innerHeight);
+      }
+    };
+    let frame = 0;
+    const onScroll = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; checkAll(); }); };
     const sectionObserver = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        const name = (entry.target as HTMLElement).dataset.metricsSection ?? (entry.target.matches(MOBILE_PHOTOS) ? "photos" : undefined);
-        if (!entry.isIntersecting || !name || !(METRIC_SECTIONS as readonly string[]).includes(name) || sections.has(name as MetricSection)) continue;
-        // 節の3割、または画面の半分が見えたら「見えた」。
-        const enough = entry.intersectionRect.height >= Math.min(entry.boundingClientRect.height * 0.3, window.innerHeight * 0.5);
-        if (!enough) continue;
-        sections.add(name as MetricSection);
-        sendTravelerMetric({ event: "section", slug, locale, detail: name, source });
+        if (entry.isIntersecting) inView.add(entry.target); else inView.delete(entry.target);
       }
-    }, { threshold: [0, 0.3, 0.6, 1] });
+      checkAll();
+    }, { threshold: [0] });
     // スマホの写真は、表示の部品（presentation、固定）に手を入れず、その写真の帯（carousel）を写真の節として見る。
     for (const element of document.querySelectorAll(`[data-metrics-section], ${MOBILE_PHOTOS}`)) sectionObserver?.observe(element);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
 
     let visibleMs = 0;
     let last = Date.now();
@@ -124,7 +136,11 @@ export function TravelerMetricsView({ slug, locale }: { readonly slug: string; r
     const interval = setInterval(tick, 1_000);
     const visibility = () => { last = Date.now(); };
     document.addEventListener("visibilitychange", visibility);
-    return () => { sectionObserver?.disconnect(); clearInterval(interval); document.removeEventListener("visibilitychange", visibility); };
+    return () => {
+      sectionObserver?.disconnect(); if (frame) cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll); window.removeEventListener("resize", onScroll);
+      clearInterval(interval); document.removeEventListener("visibilitychange", visibility);
+    };
   }, [slug, locale]);
   return null;
 }

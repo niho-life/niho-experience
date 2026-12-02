@@ -165,6 +165,31 @@ export function sendTravelerMetric(input: { readonly event: MetricEventName; rea
   } catch { /* 数えられなくても、画面は何も変わらない */ }
 }
 
+/**
+ * 節が「見えた」か：画面に入っている高さが、画面の高さの半分以上、または節の高さの半分以上（短い方）。
+ * 節の大きさによらない（画面の何倍も長い説明やレビューでも、画面の半分を占めれば見えた）。
+ */
+export function sectionSeen(rect: { readonly top: number; readonly bottom: number; readonly height: number }, viewportHeight: number): boolean {
+  const visible = Math.max(0, Math.min(rect.bottom, viewportHeight) - Math.max(rect.top, 0));
+  return visible > 0 && visible >= Math.min(viewportHeight, rect.height) / 2;
+}
+
+/** 節ごとに1回だけ「見えた」と知らせる。 */
+export class SectionTracker<Name extends string> {
+  readonly #seen = new Set<Name>();
+  constructor(private readonly onSeen: (name: Name) => void) {}
+
+  /** いまの位置で見えていれば、まだなら1回だけ知らせる。知らせたら true。 */
+  check(name: Name, rect: { readonly top: number; readonly bottom: number; readonly height: number }, viewportHeight: number): boolean {
+    if (this.#seen.has(name) || !sectionSeen(rect, viewportHeight)) return false;
+    this.#seen.add(name);
+    this.onSeen(name);
+    return true;
+  }
+
+  get done(): number { return this.#seen.size; }
+}
+
 /** 体験カードの置き場所から、その場の流入（一覧・記事・ホストのページ）。 */
 export function placeSource(place: MetricPlace): ClassifiedSource {
   return { source: place === "article" ? "niho_article" : place === "host" ? "niho_host" : "niho_list" };

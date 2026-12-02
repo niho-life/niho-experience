@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { experienceSlugOfHref, experienceSource, noteTravelerPath, resetTravelerMetricsForTest, sendTravelerMetric } from "./client";
+import { experienceSlugOfHref, experienceSource, noteTravelerPath, resetTravelerMetricsForTest, sectionSeen, SectionTracker, sendTravelerMetric } from "./client";
 
 class MemoryStorage {
   readonly items = new Map<string, string>();
@@ -108,5 +108,39 @@ describe("送る側（#945）", () => {
     expect(experienceSlugOfHref("/experiences/tea-walk/book", "https://travel.niho.life")).toBeNull();
     expect(experienceSlugOfHref("/guides/a", "https://travel.niho.life")).toBeNull();
     expect(experienceSlugOfHref("https://evil.example/experiences/tea-walk", "https://travel.niho.life")).toBeNull();
+  });
+});
+
+describe("節が見えたか（#945）：節の大きさによらない", () => {
+  const VH = 800;
+  const at = (top: number, height: number) => ({ top, bottom: top + height, height });
+
+  it("画面の3倍以上長い節でも、画面の半分が入れば見えた（割合では届かない長さ）", () => {
+    const tall = 3_000; // 画面の 3.75 倍：割合の最大は 0.267
+    expect(sectionSeen(at(VH - 400, tall), VH)).toBe(true); // 400px 入った
+    expect(sectionSeen(at(VH - 399, tall), VH)).toBe(false);
+    expect(sectionSeen(at(-1_000, tall), VH)).toBe(true); // 画面いっぱい
+    expect(sectionSeen(at(-(tall - 400), tall), VH)).toBe(true); // 終わりの 400px
+    expect(sectionSeen(at(-20_000, 40_000), VH)).toBe(true); // とても長い節
+  });
+
+  it("短い節は、節の半分が入れば見えた。画面の外は見えていない", () => {
+    expect(sectionSeen(at(VH - 100, 200), VH)).toBe(true);
+    expect(sectionSeen(at(VH - 99, 200), VH)).toBe(false);
+    expect(sectionSeen(at(-100, 200), VH)).toBe(true);
+    expect(sectionSeen(at(VH + 10, 200), VH)).toBe(false);
+    expect(sectionSeen(at(-300, 200), VH)).toBe(false);
+  });
+
+  it("節ごとに1回だけ知らせる（スクロールで何度判定しても）", () => {
+    const seen: string[] = [];
+    const tracker = new SectionTracker<"description" | "reviews">((name) => seen.push(name));
+    const tall = 3_000;
+    for (let top = VH; top > -tall; top -= 50) tracker.check("description", at(top, tall), VH);
+    tracker.check("reviews", at(VH - 50, 600), VH);
+    tracker.check("reviews", at(VH - 400, 600), VH);
+    tracker.check("reviews", at(0, 600), VH);
+    expect(seen).toEqual(["description", "reviews"]);
+    expect(tracker.done).toBe(2);
   });
 });
