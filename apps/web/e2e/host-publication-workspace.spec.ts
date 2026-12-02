@@ -1606,7 +1606,7 @@ test("with no item chosen, the page beside the list says which page it is, and �
   // Pressing a part opens its item; closing it brings the page back.
   await preview.locator('[data-edit-part="title"]').click();
   await expect(page.getByRole("dialog", { name: "体験名", exact: true })).toBeVisible();
-  await expect(preview).toHaveCount(0);
+  await expect(preview).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-host-publication-preview]")).toBeVisible();
   // The keyboard reaches the same entries, by name: 「ひとこと紹介を編集」, Enter opens it.
@@ -1615,6 +1615,35 @@ test("with no item chosen, the page beside the list says which page it is, and �
   await expect(lead).toBeVisible();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog", { name: "ひとこと紹介", exact: true })).toBeVisible();
+});
+
+test("the page keeps 下書きの見え方 while an item is open, and reads again only after a save (#840)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const asked: string[] = [];
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }), [], [], {
+    pageView: (query) => { asked.push(String(query.get("source"))); return { json: previewView(query.get("source") === "draft" ? `Draft read ${asked.length}` : "Preview walk") }; },
+  });
+  const preview = page.locator("[data-host-publication-preview]");
+  const draft = preview.getByRole("group", { name: "見え方" }).getByRole("button", { name: "下書きの見え方" });
+  await draft.click();
+  await expect(preview.locator("[data-preview-page] h1")).toHaveText("Draft read 2");
+  // An item opened and closed with no change: still the draft, nothing read again.
+  await preview.locator('[data-edit-part="title"]').click();
+  const title = page.getByRole("dialog", { name: "体験名", exact: true });
+  await expect(title).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(title).toHaveCount(0);
+  await expect(draft).toHaveAttribute("aria-pressed", "true");
+  await expect(preview.locator("[data-preview-page] h1")).toHaveText("Draft read 2");
+  expect(asked).toEqual(["published", "draft"]);
+  // A saved change: closing shows the draft still, read again with what was saved.
+  await preview.locator('[data-edit-part="title"]').click();
+  await title.getByLabel("体験名").fill("Renamed walk");
+  await title.getByRole("button", { name: "保存", exact: true }).click();
+  await expect(title).toHaveCount(0);
+  await expect(draft).toHaveAttribute("aria-pressed", "true");
+  await expect(preview.locator("[data-preview-page] h1")).toHaveText("Draft read 3");
+  expect(asked).toEqual(["published", "draft", "draft"]);
 });
 
 test("the page beside the list moves nothing: its links, booking and questions cannot be pressed or reached; only the edit entries can (#840)", async ({ page }) => {

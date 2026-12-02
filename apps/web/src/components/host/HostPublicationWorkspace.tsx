@@ -2001,8 +2001,9 @@ export function HostPublicationWorkspace({
           </div> : null}
         </div>}
         // The item editor stays mounted (it returns the focus to the item's card when the item closes); the page shows in its place while no item is open.
+        // The page stays mounted too, hidden while an item is open, so what it shows (公開中／下書き) and what it read are kept until something is saved.
         editor={<div className="grid min-h-0 min-w-0">
-          {pagePreview && !shownItem ? <HostPublicationPreview productId={product.id} providerId={providerId} locale={L} published={pagePublished} pending={pagePending}
+          {pagePreview ? <HostPublicationPreview hidden={!!shownItem} productId={product.id} providerId={providerId} locale={L} published={pagePublished} pending={pagePending}
             revision={String(product.version)} targets={previewEditTargets(new Set(cards.flatMap((card) => (card.entry === "schedule" ? [] : [card.entry as EditorItem]))), openItem)} /> : null}
           <HostExperienceItemEditor item={shownItem} label={shownItem ? EDITOR_ITEMS[shownItem].label : ""} explicit={navigation.item !== null} variant={shownItem ? VARIANT[shownItem] ?? "column" : "column"}
           editable={!!canEditItem} busy={busy || bookingGuide.busy || translationBusy} effect={effect}

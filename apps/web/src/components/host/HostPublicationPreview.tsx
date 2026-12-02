@@ -31,7 +31,9 @@ const STILL_PARTS: Partial<SitePublicationParts> = {
 /** Everything the page lets a traveller press, except the editor's own entries: not focusable, not pressable. */
 const PRESSABLE = "a, button, input, select, textarea, summary, iframe, video, audio, [tabindex], [contenteditable]";
 
-export function HostPublicationPreview({ productId, providerId, locale, published, pending, revision, targets }: {
+export function HostPublicationPreview({ hidden = false, productId, providerId, locale, published, pending, revision, targets }: {
+  /** An item is open in its place: the page keeps what it shows and what it read, and reads nothing while hidden. */
+  hidden?: boolean;
   productId: string;
   providerId: string | null;
   locale: "en" | "ja";
@@ -52,6 +54,8 @@ export function HostPublicationPreview({ productId, providerId, locale, publishe
   const current = loaded[key];
 
   useEffect(() => {
+    // Read when shown: the first time, after a save (a new revision), or when asked again after a failure. Never while an item is open.
+    if (hidden) return;
     if (current && current.kind !== "error") return;
     if (current?.kind === "error" && reloads === 0) return;
     const controller = new AbortController();
@@ -70,12 +74,12 @@ export function HostPublicationPreview({ productId, providerId, locale, publishe
     })();
     return () => controller.abort();
     // `reloads` asks again after a failure; nothing else reads a page that is already here.
-  }, [key, productId, providerId, locale, source, reloads]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [hidden, key, productId, providerId, locale, source, reloads]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const reload = useCallback(() => { setLoaded((all) => { const next = { ...all }; delete next[key]; return next; }); setReloads((count) => count + 1); }, [key]);
 
   return (
-    <section data-host-publication-preview aria-labelledby="host-preview-title" className="flex min-h-0 min-w-0 flex-col">
+    <section data-host-publication-preview aria-labelledby="host-preview-title" hidden={hidden} className={`${hidden ? "hidden" : "flex"} min-h-0 min-w-0 flex-col`}>
       <header className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-8 py-3">
         {/* The words of what is shown are always on screen: in the switch when there are two, as the title when there is one. */}
         <h2 id="host-preview-title" className={sources.length > 1 ? "sr-only" : "text-label mr-auto"}>{PREVIEW_TEXT[source]}</h2>
