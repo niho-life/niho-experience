@@ -274,7 +274,7 @@ export function travelerSections(s: PrivacySettings): PrivacySection[] {
       ホストが自分の体験のページの見られ方を知るために、NIHO Travel は体験のページ（日本語・英語、ホストのサイトに埋め込んだ予約を含む）で、
       次のことを自分で数えています：ページを開いた、日程を開いた、日付を選んだ（その日・空きがあるか・人数）、支払いへ進んだ、写真・説明・料金・レビューが
       画面に入った、ページを見ていた時間（10秒・30秒・1分・3分を越えたか）。一覧・トップ・記事では、体験のカードが表示された・押されたことも数えます。
-      体験の一覧で日付を選んだときは、一覧の体験ごとに、その日と空きがあるか（人数を選んでいれば人数も）を数えます。
+      体験の一覧で日付を選んだときは、絞り込みにかけた体験ごとに（表示されなかったものも）、その日と空きがあるか（人数を選んでいれば人数も）を数えます。
       どこから来たかは、検索・Instagram などの種類、ホストの共有リンクの印、キャンペーンの印（utm）から、種類だけを数えます。
     </p>
     <p>
@@ -293,8 +293,8 @@ export function travelerSections(s: PrivacySettings): PrivacySection[] {
       Japanese, including the booking widget on hosts’ own sites): a page being opened, the dates being opened, a date being chosen (the date,
       whether it has places, and the party size), checkout being started, the photos, description, price or reviews coming into view, and how
       long the page stays in view (past 10 seconds, 30 seconds, 1 minute and 3 minutes). On our lists, home page and guides we also count an
-      experience card being shown or tapped. When you choose a date on our experience list, we count that date for each experience on the list,
-      with whether it has places (and the party size, if you chose one). For where you came from, we count only the kind of place: a search
+      experience card being shown or tapped. When you choose a date on our experience list, we count that date for each experience the filter was
+      applied to (including those not shown), with whether it has places (and the party size, if you chose one). For where you came from, we count only the kind of place: a search
       engine, Instagram and the like, a host’s share link, or campaign tags (utm).
     </p>
     <p>

@@ -41,6 +41,12 @@ describe("一覧で日付を絞り込んだときに数えるもの（#965）", 
     ]);
   });
 
+  it("開催をまだ読んでいない体験（カテゴリーを替えた直後で、前の読み込みに無い体験）は数えない：読み込みのあとで数える", () => {
+    const before = new Map([...bySlug].filter(([slug]) => slug !== "dinner"));
+    expect(listDateSearches({ cards, bySlug: before, sold, date: "2026-12-12", guests: null }).map((search) => search.slug)).toEqual(["tea-walk", "full-day", "big-group"]);
+    expect(listDateSearches({ cards, bySlug, sold, date: "2026-12-12", guests: null }).find((search) => search.slug === "dinner")).toEqual({ slug: "dinner", detail: "2026-12-12:none" });
+  });
+
   it("この画面で予約を受けない体験（受け口が知らない体験）は送らない", () => {
     expect(listDateSearches({ cards, bySlug, sold: new Set(), date: "2026-12-12", guests: null })).toEqual([]);
   });

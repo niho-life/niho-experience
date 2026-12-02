@@ -8,7 +8,7 @@ import { getSiteBookingApi } from "@/lib/browser-api";
 import { BookingCalendar } from "@/components/BookingCalendar";
 import { buttonClass } from "@/components/ui";
 import { formatTime, jstDateKey } from "@/lib/format";
-import { calendarDayLabel } from "@/lib/experience/booking-calendar";
+import { availabilityDays, calendarDayLabel } from "@/lib/experience/booking-calendar";
 import { canEditSitePartyCounts, expectedSiteBookingTotalYen } from "@/lib/experience/site-booking-rules";
 import { cancellationSummary } from "@/lib/experience/site-card-model";
 import { bookingCloseOf } from "@/components/NextDateBand";
@@ -43,7 +43,7 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
   const opener = useRef<HTMLElement | null>(null);
   const [open, setOpen] = useState(false);
   const [dialogStyle, setDialogStyle] = useState<CSSProperties>({});
-  const [availability, setAvailability] = useState<{ state: "idle" | "loading" | "failed" | "ready"; occurrences: Occurrence[] }>({ state: "idle", occurrences: [] });
+  const [availability, setAvailability] = useState<{ state: "idle" | "loading" | "failed" | "ready"; occurrences: Occurrence[]; days?: { readonly first: string; readonly last: string } | null }>({ state: "idle", occurrences: [] });
   const [selected, setSelected] = useState<Occurrence | null>(null);
   /** Counts the reads asked for again after the dates could not be loaded (#884). */
   const [reads, setReads] = useState(0);
@@ -134,12 +134,15 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
     if (counted) sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${occurrence.date}:open`, guests: Math.min(99, Math.max(1, fitted.adults + fitted.children)) });
   }, [item.publication.slug, locale, offersById]);
 
-  /** 開催の無い日を押した (#965)：予約へは進めないまま、その日と近い開催日を案内する。押したことは「開催なし」の日付の選択として数える。 */
+  /**
+   * 開催の無い日を押した (#965)：予約へは進めないまま、その日と前後の開催日を案内する。押したことは「開催なし」の日付の選択として
+   * 数える。人数は付けない（人数は日を選んでから選ぶので、ここでは初期値の1でしかない）。
+   */
   const pressEmptyDay = (date: string) => {
     setSelected(null);
     setRequestedGone(false);
     setEmptyDay(date);
-    sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${date}:none`, guests: Math.min(99, Math.max(1, party.current.adults + party.current.children)) });
+    sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${date}:none` });
   };
 
   useEffect(() => { party.current = { adults, children }; });
@@ -171,7 +174,9 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
       }
       const offerIds = new Set(offers.map((candidate) => candidate.id));
       const fresh = result.data.occurrences.filter((occurrence) => offerIds.has(occurrence.offerId));
-      setAvailability({ state: "ready", occurrences: fresh });
+      // The days this read speaks for (#965): only there does a day with no occurrence have nothing on.
+      const days = availabilityDays(result.data.generatedAt, result.data.windowDays);
+      setAvailability({ state: "ready", occurrences: fresh, days });
       const requestedDate = pendingDate.current;
       const automatic = pendingAuto.current;
       pendingDate.current = null;
@@ -180,14 +185,17 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
         const occurrence = fresh.find((candidate) => candidate.bookable && candidate.date === requestedDate.date && (requestedDate.offerId === "" || candidate.offerId === requestedDate.offerId)) ?? null;
         if (occurrence) chooseOccurrence(occurrence, !automatic);
         else {
-          // 満席になった日は「埋まりました」、開催の無い日は暦の案内（その日と近い開催日、#965）。
+          // 満席になった日は「埋まりました」。開催の無い日は暦の案内（その日と前後の開催日、#965）：読んだ範囲の中の日だけ
+          // （範囲の外の日は、開催が無いとは言えない）。
           const sameDay = fresh.some((candidate) => candidate.date === requestedDate.date);
+          const known = days !== null && requestedDate.date >= days.first && requestedDate.date <= days.last;
           setSelected(null);
           if (sameDay) setRequestedGone(true);
-          else setEmptyDay(requestedDate.date);
+          else if (known) setEmptyDay(requestedDate.date);
           // 分析 (#945)：押した近い日が、満席か、開催の無い日だった。一覧から持ってきた日（`?date=`）の自動の選択は数えない
-          // （一覧で絞り込んだことは、一覧が `date_search` として数える）。
-          if (!automatic) sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${requestedDate.date}:${sameDay ? "full" : "none"}`, guests: Math.min(99, Math.max(1, party.current.adults + party.current.children)) });
+          // （一覧で絞り込んだことは、一覧が `date_search` として数える）。開催の無い日には人数を付けない（選ぶ前の初期値のため）。
+          if (!automatic && sameDay) sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${requestedDate.date}:full`, guests: Math.min(99, Math.max(1, party.current.adults + party.current.children)) });
+          if (!automatic && !sameDay && known) sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${requestedDate.date}:none` });
         }
       } else {
         setSelected((current) => current
@@ -281,8 +289,8 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
       </div>
       <div className="grid gap-6 p-6">
         {requestedGone ? <p role="status" className="rounded-xl bg-sand p-4 text-body">{ja ? "選んだ日時は埋まりました。別の日を選んでください。" : "The date you chose is full. Please choose another."}</p> : null}
-        <div role="group" aria-label={ja ? "開催日" : "Available dates"}>
-          <BookingCalendar occurrences={availability.occurrences} value={selectedOccurrence?.date ?? ""} offerId={selectedOccurrence?.offerId ?? ""} onChange={chooseOccurrence} locale={locale} loading={availability.state === "idle" || availability.state === "loading"} failed={availability.state === "failed"} emptyDay={emptyDay} onEmptyDay={pressEmptyDay} />
+        <div role="group" aria-label={ja ? "日にち" : "Dates"}>
+          <BookingCalendar occurrences={availability.occurrences} value={selectedOccurrence?.date ?? ""} offerId={selectedOccurrence?.offerId ?? ""} onChange={chooseOccurrence} locale={locale} loading={availability.state === "idle" || availability.state === "loading"} failed={availability.state === "failed"} emptyDay={emptyDay} onEmptyDay={pressEmptyDay} emptyDays={availability.days ?? null} />
           {availability.state === "failed" ? <div role="alert" className="grid gap-1 rounded-xl bg-amber-50 p-3 text-amber-950 text-meta">
             <p>{ja ? "開催日を読み込めませんでした。" : "We couldn’t load the available dates."}</p>
             <p className="flex flex-wrap gap-x-4 gap-y-1">

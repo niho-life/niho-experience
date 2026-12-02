@@ -7,7 +7,7 @@ vi.mock("@/lib/config", () => ({ config: state.config }));
 vi.mock("@/lib/experience/store-server", () => ({ experiencePool: () => null }));
 
 import {
-  CachedTargetResolver, datePickInRange, doNotCount, isRobotUserAgent, MetricGate, MetricRateLimiter, metricSenderDigest, travelerMetricsResponse,
+  CachedTargetResolver, metricDateInRange, doNotCount, isRobotUserAgent, MetricGate, MetricRateLimiter, metricSenderDigest, travelerMetricsResponse,
   type MetricsDependencies, type MetricTargetResolver,
 } from "./server";
 
@@ -87,10 +87,10 @@ describe("POST /api/public/metrics（#945）", () => {
   });
 
   it("date_pick・date_search の日付は、日本時間の今日 −1日〜+400日だけ", async () => {
-    expect(datePickInRange("2026-12-01:open", NOW)).toBe(true);
-    expect(datePickInRange("2026-11-30:open", NOW)).toBe(false);
-    expect(datePickInRange("2028-01-06:open", NOW)).toBe(true);
-    expect(datePickInRange("2028-01-07:open", NOW)).toBe(false);
+    expect(metricDateInRange("2026-12-01:open", NOW)).toBe(true);
+    expect(metricDateInRange("2026-11-30:open", NOW)).toBe(false);
+    expect(metricDateInRange("2028-01-06:open", NOW)).toBe(true);
+    expect(metricDateInRange("2028-01-07:open", NOW)).toBe(false);
     const d = deps();
     await travelerMetricsResponse(request(batch([
       { e: "date_pick", x: "tea-walk", lg: "en", s: "direct", d: "2099-12-31:open" },

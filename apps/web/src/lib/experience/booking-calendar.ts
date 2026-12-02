@@ -106,6 +106,30 @@ export function nearestBookableDays<T extends CalendarOccurrence>(occurrences: r
     .map(({ day }) => occurrenceOn(occurrences.filter((occurrence) => occurrence.bookable), day)!);
 }
 
+/** `date` moved by `days` calendar days (`YYYY-MM-DD`). */
+export function shiftDay(date: string, days: number): string {
+  return new Date(calendarDayDate(date).getTime() + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** `date` moved by `months` months, on the same day or the month's last day when it has fewer (`YYYY-MM-DD`). */
+export function shiftMonth(date: string, months: number): string {
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  const first = new Date(Date.UTC(year, month - 1 + months, 1, 12));
+  const last = daysInMonth(first.getUTCFullYear(), first.getUTCMonth() + 1);
+  return `${String(first.getUTCFullYear()).padStart(4, "0")}-${String(first.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
+}
+
+/**
+ * The days an availability read speaks for (#965): from the Tokyo day it was counted (`generatedAt`) through `windowDays` days.
+ * Outside them, a day with no occurrence is not known to have nothing on. Null when the read does not say.
+ */
+export function availabilityDays(generatedAt: string | undefined, windowDays: number | undefined): { readonly first: string; readonly last: string } | null {
+  const at = generatedAt ? Date.parse(generatedAt) : Number.NaN;
+  if (Number.isNaN(at) || !Number.isSafeInteger(windowDays) || windowDays! < 1) return null;
+  const first = new Date(at + 9 * 3_600_000).toISOString().slice(0, 10);
+  return { first, last: shiftDay(first, windowDays! - 1) };
+}
+
 /** The `Date` of a calendar day for formatting with `timeZone: "UTC"` (noon, so no time zone moves it). */
 export function calendarDayDate(date: string): Date {
   return new Date(`${date}T12:00:00Z`);
