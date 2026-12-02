@@ -15,13 +15,21 @@ export function useStandaloneDisplay(): boolean {
  * 「NIHO でログイン」links: inside the installed app the sign-in is marked as the app's own (#177), so
  * the console does not send the host to sign in a second time. The server renders the browser's link.
  */
-export function HostLoginLink({ href, className, children }: { href: string; className?: string; children: ReactNode }) {
+export function HostLoginLink({ href, className, newTab = false, children }: { href: string; className?: string; newTab?: boolean; children: ReactNode }) {
   const standalone = useStandaloneDisplay();
+  // `newTab` keeps this page (and what is typed on it) open. The installed app has no tabs: a new one would open the browser,
+  // signed in apart from the app, so there the link opens in place (the leave guard asks first when something is not saved).
+  const apart = newTab && !standalone;
   return (
-    <a href={standalone ? withQuery(href, { surface: "app" }) : href} className={className}>
+    <a href={standalone ? withQuery(href, { surface: "app" }) : href} className={className} target={apart ? "_blank" : undefined} rel={apart ? "noopener" : undefined}>
       {children}
     </a>
   );
+}
+
+/** Something on this page is not saved yet: the leave guard's state, or a shared photo waiting for its form (#177 P3, in this page's memory only). */
+export function hostPageHasUnsavedInput(): boolean {
+  return window.__nihoHostHistoryGuard?.dirty === true || sharedPhotoState().photo !== null;
 }
 
 /**
@@ -53,7 +61,7 @@ export function HostResumeRefresh({ enabled }: { enabled: boolean }) {
   useEffect(() => {
     if (!enabled || !standalone) return;
     // A shared photo waiting for the form (P3) lives only in this page's memory: a reload would drop it.
-    const unsaved = () => window.__nihoHostHistoryGuard?.dirty === true || sharedPhotoState().photo !== null;
+    const unsaved = hostPageHasUnsavedInput;
     let hiddenAt = document.visibilityState === "hidden" ? Date.now() : null;
     let pushedWhileAway = false;
     const onVisibility = () => {

@@ -7,7 +7,10 @@
 - OWNER だけが一覧、完全一致のアカウント確認、追加、解除を行う。候補は ops が事前登録した ACTIVE の `hst_` アカウントだけで、この追加では招待メールは送らない。NIHO アカウントでログインできるようにするのは、ops の招待リンク（`provision-host-account.mjs invite`、[host-accounts.md](host-accounts.md)「招待リンク」）で、追加の前でも後でもよい。確認は provider+OWNER ごとに1時間12回まで。入力メールは command receipt、監査、rate-limit 行へ保存しない。
 - COHOST は当該 provider の開催枠を編集し、予約を参照して予約者へ返信できる。本文・料金、販売者情報、受取口座、売上、手数料同意、公開・停止、チーム、通知、取消・返金は OWNER 専用のまま。EDITOR と商品限定 OPERATOR の権限は広げない。
 - 追加・解除は team revision と UUID command ID の CAS。結果不明時は同一 command/payload だけを再送する。後続変更後の古い receipt は `409` で、解除後の古い追加は復活させない。毎回 fresh OWNER/ACTIVE を receipt より先に検証する。
-- API は各要求で fresh membership を確認するため、解除は次の API 要求から反映する。開いた画面は `/host/api/team/access` の role/grant fingerprint を初回・20秒ごと・focus/visibility/pageshow 復帰時に確認する。前面での定期確認は応答待ち7秒を含め最大27秒を目安とし、背景から復帰したら再確認する。変更、`401`/`403`、応答不正、タイムアウトでは private shell/children を unmount し、「再読込して確認」を表示する。自動 reload の繰り返しや、古い画面の再表示はしない。
+- API は各要求で fresh membership を確認するため、解除は次の API 要求から反映する（本当の守りはこちら）。開いた画面は、表示を追いつかせるために `/host/api/team/access` の role/grant fingerprint を確かめる（#954、`host-access-monitor.ts`）。表示中は60秒ごと、画面に戻ったとき（focus・visibilitychange・bfcache からの pageshow）とオンラインに戻ったとき（online）にすぐ。裏のタブ・オフラインでは確かめない。応答待ちは15秒。
+  - はっきりした答えのときだけ動く。fingerprint の変化・`403` は「ホストや役割が変わりました」と知らせて、5秒後に開き直す（ボタンでもすぐ）。保存していない入力があれば自動では開き直さず、ボタンを押したときに離れるときの確認が出る。`401` は画面を残し、「ログインの有効期限が切れました。入力はそのままです。」と別タブの「もう一度ログイン」を出す。戻って確かめ直し、通れば消す。
+  - 分からないとき（時間切れ・通信の失敗・5xx・応答の形が違う）は閉じない。5秒・15秒・30秒・60秒と間を空けて確かめ直し、表示中に1分続いたら小さな帯「接続を確認しています」、`navigator.onLine === false` なら「オフラインです」。答えが戻れば消える。
+  - どの状態でも children（private shell）は外さない。書きかけの入力は消さない。
 - fingerprint は、描画に使用した現在の提供者一覧と、有効な商品限定運営者の一覧から作る。API も同じ読取・環境設定を使って現在値を生成する。画面を描いた後に別の DB snapshot へ基準を差し替えたり、画面で無効な権限を独自SQLで加えたりしない。氏名・メール・ゲスト情報は fingerprint の入力や応答に含めない。
 
 体験本文・料金・公開は今回のチーム権限に含めない。これらの編集画面は別作業で整理中であり、既存の OWNER 境界を保持する。旧 NIHO の COHOST consumer 契約は別の legacy mode のまま維持する。
