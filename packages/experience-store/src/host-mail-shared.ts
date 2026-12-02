@@ -19,6 +19,7 @@ export const HOST_MAIL_TOPICS = {
   bookingChanged: "host.mail.booking_changed",
   otaBooking: "host.mail.ota_booking",
   assignmentRequest: "host.mail.assignment_request",
+  assignmentVacated: "host.mail.assignment_vacated",
   guestMessage: "host.mail.guest_message",
   guestQuestion: "host.mail.guest_question",
   bookingMessage: "host.mail.booking_message",

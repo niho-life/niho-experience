@@ -166,6 +166,24 @@ describe("Admin channel runtime operations", () => {
     expect(mocks.runtime!.acknowledgeIncident).toHaveBeenCalledTimes(1);
   });
 
+  it("accepts the closed-host hand-off only with both explicit confirmations", async () => {
+    mocks.runtime!.confirmProviderClosure = vi.fn().mockResolvedValue({
+      providerId: "provider-a", accounts: 1, listings: 2, confirmedAtUtc: "2099-01-01T00:00:00.000Z",
+    });
+    const body = {
+      action: "confirmProviderClosure", commandId, providerId: "provider-a",
+      slotsClosedConfirmed: true, reservationRoutingConfirmed: true,
+    };
+    expect((await POST(request(body))).status).toBe(200);
+    expect(mocks.runtime!.confirmProviderClosure).toHaveBeenCalledWith(actor, "provider-a", true, true, commandId);
+    for (const invalid of [
+      { ...body, slotsClosedConfirmed: false },
+      { ...body, reservationRoutingConfirmed: false },
+      { ...body, externalAccountId: "untrusted" },
+    ]) expect((await POST(request(invalid))).status).toBe(400);
+    expect(mocks.runtime!.confirmProviderClosure).toHaveBeenCalledTimes(1);
+  });
+
   it("maps a store conflict on a guarded action to 409", async () => {
     const { StoreConflictError } = await import("@niho-experience/experience-store");
     mocks.runtime!.confirmReauth = vi.fn().mockRejectedValue(new StoreConflictError("This account is not waiting for re-authentication."));

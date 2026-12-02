@@ -16,7 +16,7 @@ const overview = (patch: Partial<ChannelRuntimeOverview> = {}): ChannelRuntimeOv
   incidents: [],
   ...patch,
 });
-const render = (value: ChannelRuntimeOverview) => renderToStaticMarkup(createElement(RuntimeOverviewBody, { overview: value, locked: false, onConfirm: () => undefined, send: () => undefined }));
+const render = (value: ChannelRuntimeOverview) => renderToStaticMarkup(createElement(RuntimeOverviewBody, { overview: value, locked: false, onConfirm: () => undefined, onClosureConfirm: () => undefined, send: () => undefined }));
 
 describe("admin channel runtime panel", () => {
   it("decodes only the selected provider's overview", () => {
@@ -69,5 +69,14 @@ describe("admin channel runtime panel", () => {
     expect(html.match(/担当する/g)).toHaveLength(1);
     expect(html).toContain("担当: 自分");
     expect(html).toContain("監視が止まっています");
+  });
+
+  it("requires a dedicated staff confirmation for a closed host and shows the final hand-off", () => {
+    const waiting = render(overview({ providerClosedAtUtc: stamp }));
+    expect(waiting).toContain("閉鎖ホストです。外部サイトの停止確認が必要です。");
+    expect(waiting).toContain("外部受付の停止を確認");
+    const done = render(overview({ providerClosedAtUtc: stamp, closureConfirmedAtUtc: stamp }));
+    expect(done).toContain("閉鎖ホストの外部受付は停止確定済みです。");
+    expect(done).not.toContain("外部受付の停止を確認</button>");
   });
 });

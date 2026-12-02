@@ -6,6 +6,7 @@ import { HAS_HOST_ACCESS } from "./host-mail-shared.ts";
 import { lockTeam, requireCurrentOwner, type HostTeamActor } from "./host-team.ts";
 import { lockProviderInventory } from "./inventory.ts";
 import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
+import { enqueueProviderClosedOfficeNotice } from "./office-notices.ts";
 import { lockConsents } from "./payout-account-consents.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { nihoSupportSnapshotSql } from "./sales-kind.ts";
@@ -454,6 +455,7 @@ export class ProviderClosureRepository {
 
       const sellerDisclosure = await withdrawSellerDisclosure(client, providerId, actorId);
       const listings = await stopListings(client, providerId, actorId);
+      await enqueueProviderClosedOfficeNotice(client, providerId);
 
       const payoutConsents = await rowCount(client,
         `UPDATE provider_payout_account_consents SET revoked_at=GREATEST(clock_timestamp(),consented_at),revoked_by_actor_id=$2

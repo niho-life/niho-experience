@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
-import { enqueueAssignmentRequestNotification } from "./host-notification-outbox.ts";
+import { enqueueAssignmentRequestNotification, enqueueAssignmentVacatedNotification } from "./host-notification-outbox.ts";
+import { lockProviderInventory } from "./inventory.ts";
 import { StoreAccessDeniedError, StoreConflictError, StoreError, StoreValidationError } from "./errors.ts";
 import { calendarMembershipRole } from "./product-calendar-authorization.ts";
 import { isoValue, type DbRow } from "./rows.ts";
@@ -173,6 +174,31 @@ function occurrenceFromRow(row: DbRow, me: string): AssignmentOccurrence {
   };
 }
 
+/** Caller holds provider inventory before changing team membership or operator grants. */
+export async function releaseFutureAssignmentsIn(client: PoolClient, providerId: string, identityId: string): Promise<void> {
+  const released = await client.query<{ id: string; occurrence_id: string; product_id: string; start_at: Date; public_title: string }>(
+    `UPDATE occurrence_assignments a SET released_at=clock_timestamp()
+       FROM schedule_occurrences o
+       JOIN experience_products p ON p.provider_id=o.provider_id AND p.id=o.product_id
+      WHERE a.provider_id=$1 AND a.assignee_identity_id=$2 AND a.released_at IS NULL
+        AND o.provider_id=a.provider_id AND o.occurrence_id=a.occurrence_id AND o.start_at > statement_timestamp()
+      RETURNING a.id::text,o.occurrence_id,o.product_id,o.start_at,p.public_title`,
+    [providerId, identityId],
+  );
+  for (const row of released.rows) {
+    await client.query(
+      `INSERT INTO occurrence_assignment_events
+         (command_id,provider_id,occurrence_id,assignment_id,action,recorded_by,subject_identity_id,actor_id)
+       VALUES (gen_random_uuid(),$1,$2,$3::uuid,'RELEASE','SELF',$4,$4)`,
+      [providerId, row.occurrence_id, row.id, identityId],
+    );
+    await enqueueAssignmentVacatedNotification(client, {
+      providerId, termId: row.id, occurrenceId: row.occurrence_id, productId: row.product_id,
+      startsAt: row.start_at.toISOString(), experienceTitle: row.public_title,
+    });
+  }
+}
+
 export class OccurrenceAssignmentRepository {
   readonly #pool: Pool;
   /** 担当を募る (#535): an occurrence that goes back to 募集中 tells the people who can take it again. Off unless the flag is on. */
@@ -196,6 +222,7 @@ export class OccurrenceAssignmentRepository {
   }
 
   async #lock(client: PoolClient, providerId: string, occurrenceId: string): Promise<void> {
+    await lockProviderInventory(client, providerId);
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, $2))", [`occurrence-assignment:${providerId}:${occurrenceId}`, LOCK_SEED]);
   }
 

@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import type { Pool, PoolClient } from "pg";
 import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "../src/errors.ts";
+import { HostAccountDeletionRepository } from "../src/host-account-deletion.ts";
+import { HostTeamRepository } from "../src/host-team.ts";
 import { HostMailOutbox } from "../src/host-mail-outbox.ts";
 import { enqueueAssignmentRequestNotification } from "../src/host-notification-outbox.ts";
 import { OccurrenceAssignmentRepository } from "../src/occurrence-assignments.ts";
@@ -74,6 +76,68 @@ async function seedBooking(pool: Pool, providerId: string, productId: string, oc
 }
 
 describe("occurrence assignee (#535 v0)", { skip: databaseUrl === undefined ? "TEST_DATABASE_URL is not set" : false }, () => {
+  it("frees future assignments on departure and deletion and alerts only each OWNER (#962)", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "occurrence_assignments_departure", { max: 6 });
+    const { pool } = db;
+    const leaving = `hst_${"a2".repeat(16)}`;
+    const staffOnly = "provider-assignment-operator-only";
+    try {
+      await seedProvider(pool, PROVIDER, "product-a");
+      await seedProvider(pool, OTHER_PROVIDER, "product-z");
+      await seedProvider(pool, staffOnly, "product-operator");
+      await pool.query("INSERT INTO host_accounts (id,email,email_key,status,created_at,updated_at) VALUES ($1,'leaving@example.test','leaving@example.test','ACTIVE',now(),now())", [leaving]);
+      for (const providerId of [PROVIDER, OTHER_PROVIDER, staffOnly]) {
+        await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'OWNER',true),($1,$3,'COHOST',true)", [providerId, OWNER, COHOST]);
+      }
+      for (const providerId of [PROVIDER, OTHER_PROVIDER]) {
+        await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'COHOST',true)", [providerId, leaving]);
+      }
+      await seedOperatorGrant(pool, cmd(), staffOnly, "product-operator", leaving);
+      for (const recipient of [OWNER, COHOST, leaving]) {
+        await pool.query("INSERT INTO host_notification_addresses (host_identity_id,login_email,login_email_at) VALUES ($1,$2,clock_timestamp())", [recipient, `${recipient}@example.test`]);
+      }
+      const assignments = new OccurrenceAssignmentRepository(pool);
+      for (const [providerId, productId, occurrenceId, daysAhead] of [
+        [PROVIDER, "product-a", "occ-leave", 5],
+        [PROVIDER, "product-a", "occ-other-person", 6],
+        [PROVIDER, "product-a", "occ-past", -5],
+        [OTHER_PROVIDER, "product-z", "occ-delete", 5],
+        [staffOnly, "product-operator", "occ-operator-only", 5],
+      ] as const) {
+        await seedOccurrence(pool, providerId, productId, occurrenceId, daysAhead);
+        await pool.query("INSERT INTO occurrence_assignments (provider_id,occurrence_id,assignee_identity_id) VALUES ($1,$2,$3)",
+          [providerId, occurrenceId, occurrenceId === "occ-other-person" ? COHOST : leaving]);
+      }
+
+      const teams = new HostTeamRepository(pool);
+      const membership = { providerId: PROVIDER, hostAccountId: leaving };
+      assert.equal((await teams.leave(membership)).outcome, "LEFT");
+      assert.equal((await teams.leave(membership)).outcome, "ALREADY_LEFT");
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM occurrence_assignments WHERE released_at IS NOT NULL")).rows[0].n, 1);
+      await assert.rejects(assignments.claim(actor(leaving), { occurrenceId: "occ-leave", commandId: cmd() }), StoreAccessDeniedError);
+
+      const deletion = new HostAccountDeletionRepository(pool);
+      assert.equal((await deletion.delete({ hostAccountId: leaving, commandId: cmd() })).outcome, "DELETED");
+      assert.equal((await deletion.delete({ hostAccountId: leaving, commandId: cmd() })).outcome, "ALREADY_DELETED");
+      const { rows } = await pool.query("SELECT occurrence_id,released_at IS NOT NULL AS released FROM occurrence_assignments ORDER BY occurrence_id");
+      assert.deepEqual(rows, [
+        { occurrence_id: "occ-delete", released: true },
+        { occurrence_id: "occ-leave", released: true },
+        { occurrence_id: "occ-operator-only", released: true },
+        { occurrence_id: "occ-other-person", released: false },
+        { occurrence_id: "occ-past", released: false },
+      ]);
+      assert.equal((await pool.query("SELECT count(*)::int AS n FROM occurrence_assignment_events WHERE action='RELEASE' AND subject_identity_id=$1", [leaving])).rows[0].n, 3);
+      const push = await pool.query("SELECT payload->>'occurrenceId' AS id FROM outbox_messages WHERE topic='host.notify.assignment_vacated' ORDER BY 1");
+      assert.deepEqual(push.rows.map((item) => item.id), ["occ-delete", "occ-leave", "occ-operator-only"]);
+      const { mails } = await new HostMailOutbox(pool).claimBookingMails({ limit: 10, leaseSeconds: 30 });
+      assert.equal(mails.length, 3);
+      assert.ok(mails.every((mail) => mail.to === `${OWNER}@example.test` && mail.notificationTopic === "host.notify.assignment_vacated"));
+    } finally {
+      await db.dispose();
+    }
+  });
+
   it("lets exactly one eligible person take an occurrence, keeps an append-only history and never touches the booking", async () => {
     const db = await createIsolatedDatabase(databaseUrl, "occurrence_assignments", { max: 8 });
     try {

@@ -196,6 +196,18 @@ describe("Closing a host (#942)", { skip: databaseUrl === undefined ? "TEST_DATA
          VALUES ($1,$2,$3,'occ-past','CONFIRMED',1,$4,clock_timestamp()-interval '4 days','{}','{}','{"chargeMode":"CONNECT_DIRECT"}','pi_closing_past',clock_timestamp()-interval '4 days',clock_timestamp()-interval '5 days')`,
         [past, providerId, PRODUCT, `key-${past}`],
       );
+      await pool.query(
+        `INSERT INTO channel_external_accounts
+          (id,provider_id,site,external_account_id,display_name,operating_model,active)
+         VALUES ('closing-account',$1,'Airbnb','external-closing-account','Synthetic external account',2,true)`,
+        [providerId],
+      );
+      await pool.query(
+        `INSERT INTO channel_listings
+          (id,provider_id,account_id,product_id,external_product_id,external_option_id,adapter,adapter_version,connection_mode,active)
+         VALUES ('closing-listing',$1,'closing-account',$2,'external-closing-product','morning','browser-v1','1','BROWSER',true)`,
+        [providerId, PRODUCT],
+      );
 
       const closure = new ProviderClosureRepository(pool);
       await assert.rejects(closure.close({ providerId, hostAccountId: COHOST, commandId: randomUUID(), confirmName: HOST_NAME }), StoreAccessDeniedError);
@@ -258,6 +270,12 @@ describe("Closing a host (#942)", { skip: databaseUrl === undefined ? "TEST_DATA
       assert.deepEqual(closed, { closed: true, closed_by_actor_id: OWNER });
       const record = await single(pool, "SELECT command_id::text,closed_by_actor_id,summary FROM experience_provider_closures WHERE provider_id=$1", [providerId]);
       assert.deepEqual(record, { command_id: commandId, closed_by_actor_id: OWNER, summary: result.summary });
+      const notice = await single(pool, "SELECT dedupe_key,payload FROM experience_channel_office_notices WHERE provider_id=$1 AND kind='PROVIDER_CLOSED'", [providerId]);
+      assert.equal(notice?.dedupe_key, "PROVIDER_CLOSED");
+      assert.deepEqual((notice?.payload as { channelListings: unknown }).channelListings, [{
+        site: "Airbnb", accountRef: "closing-account", productId: PRODUCT,
+        externalProductId: "external-closing-product", externalOptionId: "morning",
+      }]);
 
       // A second press, the same command or another: nothing changes. Someone else is refused.
       for (const again of [commandId, randomUUID()]) {
@@ -266,6 +284,7 @@ describe("Closing a host (#942)", { skip: databaseUrl === undefined ? "TEST_DATA
       }
       await assert.rejects(closure.close({ providerId, hostAccountId: COHOST, commandId: randomUUID(), confirmName: HOST_NAME }), StoreAccessDeniedError);
       assert.equal(await total(pool, "SELECT count(*) AS n FROM experience_provider_closures", []), 1);
+      assert.equal(await total(pool, "SELECT count(*) AS n FROM experience_channel_office_notices WHERE provider_id=$1 AND kind='PROVIDER_CLOSED'", [providerId]), 1);
       assert.equal(await total(pool, "SELECT count(*) AS n FROM provider_seller_disclosure_snapshots", []), 1);
 
       // Closed for good: no one joins, nothing is published again, the office's suspension does not apply, the records do not change.

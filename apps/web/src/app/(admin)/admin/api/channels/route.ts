@@ -71,6 +71,8 @@ function listingDto(value: Awaited<ReturnType<NonNullable<ReturnType<typeof chan
 function runtimeOverviewDto(value: ChannelRuntimeOverview) {
   return {
     providerId: value.providerId, generatedAtUtc: value.generatedAtUtc,
+    ...(value.providerClosedAtUtc === undefined ? {} : { providerClosedAtUtc: value.providerClosedAtUtc }),
+    ...(value.closureConfirmedAtUtc === undefined ? {} : { closureConfirmedAtUtc: value.closureConfirmedAtUtc }),
     ...(value.watchdogLastRunAtUtc === undefined ? {} : { watchdogLastRunAtUtc: value.watchdogLastRunAtUtc }),
     watchdogStale: value.watchdogStale, openHold: value.openHold, unclosedOccurrences: value.unclosedOccurrences,
     workers: value.workers.map(({ id, displayName, lastHeartbeatAtUtc, health, openHold, openHoldSinceUtc, assignedAccounts }) => ({
@@ -217,6 +219,12 @@ export async function POST(request: Request) {
     if (body.action === "pauseAccount" && exactKeys(body, ["action", "commandId", "accountId", "expectedVersion"])
       && typeof body.accountId === "string" && Number.isSafeInteger(body.expectedVersion) && (body.expectedVersion as number) >= 1 && command(body)) {
       return channelJson(await runtime.pauseAccount(actor, body.accountId, body.expectedVersion as number, command(body)!));
+    }
+    if (body.action === "confirmProviderClosure"
+      && exactKeys(body, ["action", "commandId", "providerId", "slotsClosedConfirmed", "reservationRoutingConfirmed"])
+      && typeof body.providerId === "string" && body.slotsClosedConfirmed === true
+      && body.reservationRoutingConfirmed === true && command(body)) {
+      return channelJson(await runtime.confirmProviderClosure(actor, body.providerId, true, true, command(body)!));
     }
     if (body.action === "confirmReauth" && exactKeys(body, ["action", "commandId", "accountId", "stopConfirmed", "reauthConfirmed"])
       && typeof body.accountId === "string" && body.stopConfirmed === true && body.reauthConfirmed === true && command(body)) {

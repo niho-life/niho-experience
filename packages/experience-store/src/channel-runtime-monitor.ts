@@ -96,6 +96,8 @@ export interface ChannelRuntimeIncidentView {
 
 export interface ChannelRuntimeOverview {
   readonly providerId: string;
+  readonly providerClosedAtUtc?: string;
+  readonly closureConfirmedAtUtc?: string;
   readonly generatedAtUtc: string;
   readonly watchdogLastRunAtUtc?: string;
   readonly watchdogStale: boolean;
@@ -403,7 +405,14 @@ export async function loadChannelRuntimeOverview(db: Pool, providerId: string, v
   const nowMs = now.getTime();
   const nowUtc = now.toISOString();
   const overdueBefore = new Date(nowMs - OVERDUE_MS).toISOString();
-  const [watchdog, workerRows, accountRows, listingRows] = await Promise.all([
+  const [providerState, watchdog, workerRows, accountRows, listingRows] = await Promise.all([
+    db.query<DbRow>(
+      `SELECT provider.closed_at,confirmation.confirmed_at
+         FROM experience_providers provider
+         LEFT JOIN channel_provider_closure_confirmations confirmation ON confirmation.provider_id=provider.id
+        WHERE provider.id=$1`,
+      [providerId],
+    ),
     db.query<DbRow>("SELECT last_run_at FROM channel_watchdog_state WHERE id=1"),
     db.query<DbRow>(
       `SELECT w.id,w.display_name,w.last_heartbeat_at,w.open_hold_since,count(DISTINCT a.id)::int AS assigned_accounts,
@@ -506,8 +515,12 @@ export async function loadChannelRuntimeOverview(db: Pool, providerId: string, v
     [providerId, workers.map((worker) => worker.id)],
   );
   const lastRunAtUtc = watchdog.rows[0] ? isoValue(watchdog.rows[0], "last_run_at") : undefined;
+  const providerClosedAtUtc = optionalIsoValue(providerState.rows[0] ?? {}, "closed_at");
+  const closureConfirmedAtUtc = optionalIsoValue(providerState.rows[0] ?? {}, "confirmed_at");
   return {
     providerId, generatedAtUtc: nowUtc,
+    ...(providerClosedAtUtc === undefined ? {} : { providerClosedAtUtc }),
+    ...(closureConfirmedAtUtc === undefined ? {} : { closureConfirmedAtUtc }),
     ...(lastRunAtUtc === undefined ? {} : { watchdogLastRunAtUtc: lastRunAtUtc }),
     watchdogStale: lastRunAtUtc === undefined || nowMs - Date.parse(lastRunAtUtc) > WATCHDOG_STALE_MS,
     openHold, unclosedOccurrences, workers, accounts,

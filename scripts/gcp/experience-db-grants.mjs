@@ -48,6 +48,7 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   channel_job_results: { write: I },
   channel_jobs: { write: IU },
   channel_listings: { write: IU },
+  channel_provider_closure_confirmations: { write: I },
   channel_propagation_measurements: { write: IU },
   channel_propagation_targets: { write: IU },
   channel_runtime_incidents: { write: IU },
@@ -124,6 +125,7 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   experience_agent_payout_events: { write: I },
   // Notices to the office's mailbox (#711): one row per host and kind, claimed and reported by the mail job.
   experience_office_notices: { write: IU },
+  experience_channel_office_notices: { write: IU },
   // 出欠 of OTA bookings (#194 PR B, 0039): one row per reservation, its mark replaced when the host corrects it.
   external_reservation_attendance: { write: IU },
   external_reservation_conflict_cases: { write: IU },

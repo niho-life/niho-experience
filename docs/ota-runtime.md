@@ -135,6 +135,7 @@ Cloud Run 側の値は配備 workflow だけが入れる。watchdog は公式配
 - `recover`（停止を確認して照合）: 既存の observe-first 復旧。手動対応中で一度も実行していない account は、いちばん新しい待機中の job の listing・回から復旧用の OBSERVE を作り、その job は外部に触れていないので `SUPERSEDED` で閉じる。
 - `confirmReauth`（再認証を確認して照合）: Studio 停止と掲載先への再ログインの両方の確認を必須とし、`AUTH_REQUIRED` の隔離だけを受ける。処理は `recover` と同じ observe-first で、`account.reauth` として別に監査する。password・cookie・session の入力欄は置かない。
 - `retryReservationReads`（予約照合を再開）: halted かつ実行中 job のない listing だけ。account が active・未失効・委任期限内・未隔離で、listing が予約読取可能な場合に限り、停止を解いて即時 due にする。読取の健全性は更新しない。
+- `confirmProviderClosure`（閉鎖ホストの外部受付を確定）: ホストが閉じたあと、各siteの今後の全枠が停止し予約通知が事務局へ届くことをスタッフが明示確認したときだけ使う。有限のreconcile結果から自動では確定しない。provider inventory lockの下で実行中leaseが無いことを確認し、accountの手動隔離・inactive化、listingとGoogle出力のinactive化、待機jobの失効を1 transactionで行う。確定後の再有効化と通常のrecoveryはDBでも拒否する。確定までは外部予約取込を続け、閉鎖後に共通ledgerへ初めて入った有効予約は、ホスト向け通知flagと独立したdedupe済み事務局通知になる。確定後は外部site自身の通知を事務局が引き継ぐ。
 - `acknowledgeIncident`（担当する）: 未解決 incident の担当を自分にする。incident を手動で閉じる操作は置かない。
 
 ### Viator の一時アクセス制限 hold

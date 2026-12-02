@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { StoreAccessDeniedError, StoreConflictError, StoreError, StoreNotFoundError, StoreRateLimitedError, StoreValidationError } from "./errors.ts";
 import { isHostAccountId, normalizeHostEmail } from "./host-accounts.ts";
+import { lockProviderInventory } from "./inventory.ts";
+import { releaseFutureAssignmentsIn } from "./occurrence-assignments.ts";
 import type { DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
 import { assertStoreIdentifier } from "./validation.ts";
@@ -223,7 +225,8 @@ export class HostTeamRepository {
   async leave(input: HostTeamActor): Promise<HostTeamLeaveResult> {
     const actor = actorOf(input);
     return withTransaction(this.#pool, async (client) => {
-      // The team lock first, then the member's own row: the OWNER's commands lock their row, the team, then the target's row.
+      // As in provider closure: inventory before the team, then lock the departing member.
+      await lockProviderInventory(client, actor.providerId);
       const current = await lockTeam(client, actor.providerId);
       const found = await client.query<DbRow>(
         `SELECT m.role,m.active FROM provider_memberships m
@@ -240,6 +243,7 @@ export class HostTeamRepository {
           WHERE provider_id=$1 AND member_identity_id=$2 AND role<>'OWNER'`,
         [actor.providerId, actor.hostAccountId],
       );
+      await releaseFutureAssignmentsIn(client, actor.providerId, actor.hostAccountId);
       const version = current + 1;
       await client.query("UPDATE provider_team_revisions SET version=$2,updated_at=clock_timestamp() WHERE provider_id=$1", [actor.providerId, version]);
       return { outcome: "LEFT", teamRevision: version };
