@@ -48,6 +48,8 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
   /** Counts the reads asked for again after the dates could not be loaded (#884). */
   const [reads, setReads] = useState(0);
   const pendingDate = useRef<{ readonly date: string; readonly offerId: string } | null>(null);
+  /** いま開いた日が、一覧から持ってきた日（`?date=`）の自動の選択か。自動の選択は「日付を選んだ」と数えない（#945）。 */
+  const pendingAuto = useRef(false);
   // The party the guest chose on the list (`guests`) is where the dialog starts; a date that cannot take it brings it down to fit.
   const [adults, setAdults] = useState(() => Math.max(1, Math.min(initial?.guests ?? 1, 500)));
   const [children, setChildren] = useState(0);
@@ -103,6 +105,7 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
     const fromList = !date && !initialUsed.current && initial?.date ? { date: initial.date, offerId: initial.offerId ?? "" } : null;
     initialUsed.current = true;
     pendingDate.current = date ?? fromList;
+    pendingAuto.current = !date && fromList !== null;
     setRequestedGone(false);
     setAvailability({ state: "loading", occurrences: [] });
     positionDialog();
@@ -115,7 +118,7 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
     dialog.current?.close();
   }
 
-  const chooseOccurrence = useCallback((occurrence: Occurrence) => {
+  const chooseOccurrence = useCallback((occurrence: Occurrence, counted = true) => {
     const nextOffer = offersById.get(occurrence.offerId);
     if (!nextOffer || !occurrence.bookable) return;
     setSelected(occurrence);
@@ -123,8 +126,8 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
     const fitted = fitSiteParty(nextOffer, occurrence.seatsLeft, party.current.adults, party.current.children);
     setAdults(fitted.adults);
     setChildren(fitted.children);
-    // 分析 (#945)：空きのある日を選んだ（その日と人数）。
-    sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${occurrence.date}:open`, guests: Math.min(99, Math.max(1, fitted.adults + fitted.children)) });
+    // 分析 (#945)：空きのある日を選んだ（その日と人数）。一覧から持ってきた日の自動の選択は数えない。
+    if (counted) sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${occurrence.date}:open`, guests: Math.min(99, Math.max(1, fitted.adults + fitted.children)) });
   }, [item.publication.slug, locale, offersById]);
 
   useEffect(() => { party.current = { adults, children }; });
@@ -158,15 +161,18 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
       const fresh = result.data.occurrences.filter((occurrence) => offerIds.has(occurrence.offerId));
       setAvailability({ state: "ready", occurrences: fresh });
       const requestedDate = pendingDate.current;
+      const automatic = pendingAuto.current;
       pendingDate.current = null;
+      pendingAuto.current = false;
       if (requestedDate) {
         const occurrence = fresh.find((candidate) => candidate.bookable && candidate.date === requestedDate.date && (requestedDate.offerId === "" || candidate.offerId === requestedDate.offerId)) ?? null;
-        if (occurrence) chooseOccurrence(occurrence);
+        if (occurrence) chooseOccurrence(occurrence, !automatic);
         else {
           setSelected(null); setRequestedGone(true);
-          // 分析 (#945)：一覧から持ってきた日が、満席か、開催の無い日だった（暦では空きのある日しか押せないので、ここで数える）。
+          // 分析 (#945)：押した近い日が、満席か、開催の無い日だった（暦では空きのある日しか押せないので、ここで数える）。
+          // 一覧から持ってきた日（`?date=`）の自動の選択は数えない。
           const sameDay = fresh.some((candidate) => candidate.date === requestedDate.date);
-          sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${requestedDate.date}:${sameDay ? "full" : "none"}`, guests: Math.min(99, Math.max(1, party.current.adults + party.current.children)) });
+          if (!automatic) sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${requestedDate.date}:${sameDay ? "full" : "none"}`, guests: Math.min(99, Math.max(1, party.current.adults + party.current.children)) });
         }
       } else {
         setSelected((current) => current

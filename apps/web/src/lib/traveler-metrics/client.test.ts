@@ -46,7 +46,7 @@ describe("送る側（#945）", () => {
     await vi.advanceTimersByTimeAsync(1_500);
     const [call] = sent();
     expect(call!.url).toBe("/api/public/metrics");
-    expect(call!.init).toMatchObject({ method: "POST", keepalive: true, credentials: "omit", referrerPolicy: "same-origin" });
+    expect(call!.init).toMatchObject({ method: "POST", keepalive: true, credentials: "omit", referrerPolicy: "strict-origin" });
     expect(call!.body.v).toMatch(/^[0-9a-f]{16}$/);
     expect(call!.body.events).toEqual([
       { e: "view", x: "tea-walk", lg: "en", s: "share_link", l: "ig7k2abc" },

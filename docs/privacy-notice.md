@@ -34,7 +34,7 @@ Issue #892（Epic #883）。英語と日本語は**同じ部品**（`apps/web/sr
 | 書いてあること | 根拠 |
 | --- | --- |
 | 予約者の情報を体験の1年後（取消は取消の1年後）に消す。予約前の質問は最後のメッセージの1年後。パートナー（OTA）の予約者は体験の1年後 | `lib/experience-jobs/drain.ts` の `retentionDays: 365`、[guest-booking.md](guest-booking.md) の「保存期間」。**2年への変更（オーナー決定 2026-11-28）はコードがまだ1年のため書かない** |
-| 広告などの目印は4つ（utm_source・medium・campaign・content）。「トラッキングしない」のときは保存しない | `lib/booking-attribution.ts`、`AttributionCapture`。共有リンクの印（`?l=`、#945）も、この4つと同じ形（share / share_link / 印）で残す（キーは増やさない） |
+| 広告などの目印は4つ（utm_source・medium・campaign・content）。「トラッキングしない」（DNT。#945 から GPC も）のときは保存しない | `lib/booking-attribution.ts`、`AttributionCapture`。共有リンクの印（`?l=`、#945）も、この4つと同じ形（share / share_link / 印）で残す（キーは増やさない） |
 | 電話番号は任意 | `BookingForm.tsx`（#904）。パートナーの予約は電話番号も受け取る |
 | 問い合わせの入り口・体験とホストの名前・目印3つ・確認メールが事務局にも届く | [group-inquiry.md](group-inquiry.md) |
 | 問い合わせは「完了」の1年後に消す。事務局が月に1回、手で確かめて消す。本人の依頼にはすぐ手で消す | [group-inquiry.md](group-inquiry.md) の「保持・削除の方針」（オーナー確認済み 2026-11-13） |

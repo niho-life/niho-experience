@@ -224,6 +224,11 @@ export function travelerSections(s: PrivacySettings): PrivacySection[] {
           ? "問い合わせは、対応が終わった（「完了」にした）1年後に消します。事務局が月に1回、手で確かめて消します。ご本人からの削除のお願いには、すぐ手で消します。対応が終わっていないものは、終わるまで残ります。"
           : "An inquiry is deleted one year after we mark it done. The office checks once a month and deletes them by hand; if you ask us to delete yours, we do it right away. One we have not finished with stays until we do."}
       </li> : null}
+      {s.trafficCounts ? <li>
+        {ja
+          ? "アクセスの計測で数えたできごと（タブの中だけの印を含む）は、2日以内に日ごとの数にまとめて消します。日ごとの数（人の情報を持たない数）は、2年残します。"
+          : "The events counted for visit counts (with the tab-only mark) are folded into daily counts and deleted within two days. The daily counts, which hold nothing about a person, are kept for two years."}
+      </li> : null}
       {s.reviews ? <li>
         {ja
           ? "レビューは、自動では消えません。"
@@ -273,8 +278,9 @@ export function travelerSections(s: PrivacySettings): PrivacySection[] {
     </p>
     <p>
       クッキーは使いません。IP アドレス、ページの URL、検索した言葉、お名前やメールアドレスは残しません。人数を数えるために、ブラウザーのタブの中だけで使う
-      使い捨ての印（sessionStorage の乱数）を使い、その日のうちに数えます。日をまたいで同じ人だとは分かりません。速すぎる送信を除くために IP アドレスを
-      その場で使いますが、保存しません。ブラウザーが「トラッキングしない」（Do Not Track・Global Privacy Control）を送っているときは数えません。
+      使い捨ての印（sessionStorage の乱数）を使い、その日のうちに数えます。印は同じタブの中では同じで、タブを閉じると使われなくなります。数えたあと（最長2日）は
+      印も消すので、日ごとの数から人をたどることはできません。速すぎる送信を除くために IP アドレスをその場で使いますが、保存しません。
+      ブラウザーが「トラッキングしない」（Do Not Track・Global Privacy Control）を送っているときは数えません。
     </p>
     <p>
       数えたできごとは、2日以内に日ごとの数（体験・言語・どこから来たか・できごとごと）にまとめて消し、日ごとの数を2年残します。ホストが見られるのは、
@@ -291,9 +297,10 @@ export function travelerSections(s: PrivacySettings): PrivacySection[] {
     </p>
     <p>
       This uses no cookies. We don’t keep your IP address, page addresses, search terms, name or email address. To count people, your browser
-      keeps a random mark for this tab only (in session storage), and we count it within the day: it can’t tell us it’s you on another day. We use
-      your IP address only in the moment to filter out floods of requests, and don’t keep it. If your browser sends Do Not Track or Global Privacy
-      Control, nothing is counted.
+      keeps a random mark for this tab only (in session storage), and we count it within the day. The mark stays the same within the tab and is
+      no longer used once you close it; after counting (within two days) the marks are deleted too, so the daily counts can’t be traced back to
+      anyone. We use your IP address only in the moment to filter out floods of requests, and don’t keep it. If your browser sends Do Not Track
+      or Global Privacy Control, nothing is counted.
     </p>
     <p>
       Within two days the counted events are folded into daily counts (per experience, language, kind of source and event) and deleted; the daily

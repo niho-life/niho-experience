@@ -274,7 +274,8 @@ export const FLAGS = Object.freeze([
   // the host console's revision. Booking inside the frame follows the booking flags.
   { env: "EXPERIENCE_EMBED_ENABLED", variable: "EMBED_ENABLED", needs: ["HOST_CONSOLE"] },
   // 分析の数え始め (#945): the counts are kept in the experience DB and the mail job folds them into daily counts (and deletes the raw ones).
-  { env: "EXPERIENCE_TRAVELER_METRICS_ENABLED", variable: "TRAVELER_METRICS_ENABLED", needs: ["DATABASE", "EXPERIENCE_GUEST_MAIL_ENABLED"] },
+  // The endpoint limits each sender by the keyed digest of its Cloudflare address: the key (EXPERIENCE_CHECKOUT_IP_HMAC_KEY) comes with booking.
+  { env: "EXPERIENCE_TRAVELER_METRICS_ENABLED", variable: "TRAVELER_METRICS_ENABLED", needs: ["DATABASE", "EXPERIENCE_GUEST_MAIL_ENABLED", "EXPERIENCE_GUEST_BOOKING_ENABLED"] },
   { env: "EXPERIENCE_HOST_ATTENDANCE_ENABLED", variable: "HOST_ATTENDANCE_ENABLED", needs: ["EXPERIENCE_GUEST_BOOKING_ENABLED"] },
   { env: "HOST_SALES_LEDGER_ENABLED", variable: "HOST_SALES_LEDGER_ENABLED", needs: ["HOST_CONSOLE", "DATABASE"] },
   {

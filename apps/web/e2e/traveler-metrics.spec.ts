@@ -28,7 +28,7 @@ test.beforeEach(({}, testInfo) => {
 
 test("the list counts the cards shown and the card pressed, with no address, path or referrer, and a tab-only mark", async ({ page, context }) => {
   const sent = await watchMetrics(page);
-  await page.goto("/experiences");
+  await page.goto("/experiences?utm_source=newsletter&utm_campaign=private-words");
   const firstCard = page.locator('[data-metrics-place="list"] article').first();
   await expect(firstCard).toBeVisible();
   await expect.poll(() => events(sent.bodies).filter((event) => event.e === "impression").length, { timeout: 10_000 }).toBeGreaterThan(0);
@@ -39,8 +39,13 @@ test("the list counts the cards shown and the card pressed, with no address, pat
   const request = sent.requests[0]!;
   expect(request.method()).toBe("POST");
   expect(request.headers()["content-type"]).toContain("application/json");
+  // Referer は origin だけ（ページの URL・?l=・utm・検索語を、要求のログに残さない）。Origin はこのサイト。
+  const headers = await request.allHeaders();
+  const origin = new URL(page.url()).origin;
+  expect(headers.referer).toBe(`${origin}/`);
+  expect(headers.origin).toBe(origin);
   // Nothing but the counted words: no URL, path or the page's referrer.
-  expect(JSON.stringify(sent.bodies)).not.toMatch(/https?:|\/experiences|127\.0\.0\.1/);
+  expect(JSON.stringify(sent.bodies)).not.toMatch(/https?:|\/experiences|127\.0\.0\.1|private-words/);
 
   // The mark lives in this tab's sessionStorage only: no cookie, nothing in localStorage.
   expect(await page.evaluate(() => sessionStorage.getItem("niho.metrics.v"))).toBe(sent.bodies[0]!.v);

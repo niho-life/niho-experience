@@ -18,6 +18,14 @@ export const SHARE_LINK_UTM = Object.freeze({ source: "share", medium: "share_li
 
 export type BookingAttribution = Partial<Pick<ExperienceCheckoutRequest, "utmSource" | "utmMedium" | "utmCampaign" | "utmContent">>;
 
+/**
+ * ブラウザーの「トラッキングしない」：DNT に加えて GPC（Global Privacy Control）も、DNT と同じ値にして渡す（#945）。
+ * 予約の流入（utm・共有リンクの印）は、どちらかがオンなら残さない。
+ */
+export function doNotTrackSignal(navigator: { readonly doNotTrack?: string | null; readonly globalPrivacyControl?: boolean }): string | null {
+  return navigator.globalPrivacyControl === true ? "1" : navigator.doNotTrack ?? null;
+}
+
 /** An in-memory first-touch store. It never writes to a URL, cookie, or device storage. */
 export function createBookingAttributionStore() {
   let captured: BookingAttribution = {};

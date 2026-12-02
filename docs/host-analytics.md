@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | `view` | 体験の詳細を開いた（`TravelerMetricsView`） | — |
 | `dates_open` | 日程（日にちと人数）を開いた（`SitePublicationDatePicker`） | — |
-| `date_pick` | 日付を選んだ。暦で押せるのは空きのある日だけなので `open`。一覧から持ってきた日（`?date=`）が満席なら `full`、開催が無ければ `none` | `YYYY-MM-DD:open\|full\|none`、人数（`guests`） |
+| `date_pick` | 日付を選んだ。暦で押せるのは空きのある日だけなので `open`。押した近い日（日程の帯のボタン）が満席なら `full`、開催が無ければ `none`。一覧から持ってきた日（`?date=`）の自動の選択は数えない | `YYYY-MM-DD:open\|full\|none`、人数（`guests`） |
 | `checkout_start` | 予約入力がそろって、支払い（申込み）へ進んだ（`SitePublicationBooking`。ページと埋め込み） | — |
 | `section` | 写真・説明・料金・レビューが画面に入った（節の3割、または画面の半分。各1回） | `photos`・`description`・`price`・`reviews` |
 | `dwell` | ページを見ていた時間（見えている間だけ数える）が 10秒・30秒・1分・3分を越えた（各1回） | `10`・`30`・`60`・`180` |
@@ -44,11 +44,13 @@
 
 ## 受け口：`POST /api/public/metrics`
 
-- 本文 `{ v: 印, events: [{ e, x: slug, lg: en|ja, s: 流入, l?: 共有リンクの印, d?: 区切り, g?: 人数 }] }`、8 KB・30件まで。形の違うできごとは、その1件だけ捨てる。
-- このサイトのページからだけ（`fromThisSite`：Origin と Sec-Fetch-Site）。ブラウザーは `fetch` の `keepalive`・`referrerPolicy: "same-origin"`・`credentials: "omit"` で送る（`sendBeacon` は、サイトの `no-referrer` のもとで Origin を `null` で送るため使わない）。
+- 本文 `{ v: 印, events: [{ e, x: slug, lg: en|ja, s: 流入, l?: 共有リンクの印, d?: 区切り, g?: 人数 }] }`、8 KB・30件まで。形の違うできごとは、その1件だけ捨てる。`date_pick` の日付は日本時間の今日 −1日〜+400日だけ。
+- このサイトのページからだけ（`fromThisSite`：Origin と Sec-Fetch-Site）。ブラウザーは `fetch` の `keepalive`・`referrerPolicy: "strict-origin"`（Origin は送り、Referer は origin だけ。ページの URL・`?l=`・utm を要求のログに残さない）・`credentials: "omit"` で送る（`sendBeacon` は、サイトの `no-referrer` のもとで Origin を `null` で送るため使わない）。
+- **共有リンクの印は照らす**：印が、その体験の提供者の印で、体験が同じ（またはホストのページへの印）ときだけ残す。無い印・ほかの提供者の印は、印だけを落とす（2年残る日ごとの表を、外から増やさせない）。
 - 答えは本文なしの 204（数えなかったときも）。off は 404、ほかのサイトは 403、大きすぎる 413、形の違う 400。DB に残せないときは 503（ログには種類だけ、中身は書かない）。
-- 送り元の判定は、Cloudflare の `cf-connecting-ip` を鍵つき（`EXPERIENCE_CHECKOUT_IP_HMAC_KEY`、目的の違う接頭辞）の digest にして、この処理のメモリの中だけで1分ごとに数える。保存しない。IP が無ければタブの印で数える。
-- 体験は、公開中の体験のページの slug から（`TravelerMetricsRepository.publicProductBySlug`、`VISIBLE_PUBLICATIONS_CTE`）。知らない slug（NIHO の旧い体験・止めた体験）は数えない。slug と体験の対応は処理のメモリに 10 分覚える。
+- 送り元の判定は、Cloudflare の `cf-connecting-ip` を、予約の `checkoutIpDigest` と同じく `cf-ray` があるときだけ、鍵つき（`EXPERIENCE_CHECKOUT_IP_HMAC_KEY`、目的の違う接頭辞）の digest にして、この処理のメモリの中だけで1分ごとに数える（1分に120件）。保存しない。digest が取れない送信（Cloudflare を通っていない）は、全員で1つの低い上限（1分に30件）。送る側が決める値（タブの印）では数えない。鍵が要るので、フラグの前提に予約（`EXPERIENCE_GUEST_BOOKING_ENABLED`）を入れた。
+- 体験と共有リンクの印は、1回の送信につき1回でまとめて引く（`TravelerMetricsRepository.resolveTargets`：slug は `VISIBLE_PUBLICATIONS_CTE` の `slug = ANY($1)`、印は `traveler_share_links`）。知らない slug（NIHO の旧い体験・止めた体験）は数えない。引いたもの（知らない slug・無い印も）は処理のメモリに 10 分覚える（古い順に捨てる LRU、2000件）。
+- **予約の接続を奪わない**：DB は予約と同じ pool（`max: 5`）なので、計測の読み書きは1つの処理で同時に2つまで。越えた送信は待たずに捨てる（数えない）。
 - mock mode は受けて何も残さない（ブラウザーのテストは送信だけを見る）。
 
 ## 保存と集計（migration 0113）
@@ -56,14 +58,26 @@
 | 表 | 中身 | runtime の権限 |
 | --- | --- | --- |
 | `traveler_metric_events` | 生のできごと：届いた日（日本時間）・提供者・体験・言語・流入・共有リンクの印・できごと・区切り・人数・印。最大2日 | INSERT・DELETE |
-| `traveler_metric_daily` | 日ごとの数：日・提供者・体験・言語・流入・共有リンクの印・できごと・区切りごとに、人数（その日の中の印の数）・回数・人数の合計（`date_pick`）。2年 | INSERT・UPDATE・DELETE |
+| `traveler_metric_daily` | 日ごとの数：日・提供者・体験・言語・流入・共有リンクの印・できごと・区切りごとに、人数（その日の中の印の数）・回数・人数の合計（`date_pick`）。**まとめの行も持つ**（下）。2年 | INSERT・UPDATE・DELETE |
 | `traveler_share_links` | 共有リンクの印：提供者・体験（無ければホストのページ）・置き場所の名前・言語・印（推測しにくい短い乱数）。作る画面は2本目 | SELECT だけ |
 
-集計は**メールの job（`/internal/experience-jobs/v1/drain`、毎分）の1段**（`travelerMetrics`、`TravelerMetricsRepository.aggregate`）：日本時間で終わった日の生の行を、1つの文で日ごとの数に足して消す（数えたものだけが消える）。今日の行は、その日のうちの人数を数えるために残す。同じ日の行があとから届いたときは足す（その分の人数は重なることがある）。あわせて、集計し損ねた2日越えの生の行と、2年を越えた日ごとの数を消す。ふだんは何もせずすぐ終わり、重い仕事は日が変わった直後の1回だけ。フラグが OFF でも、DB があれば動く（ON の間に入った生の行も2日以内に消える）。
+**まとめの行**：人数は足し合わせられない（同じ人が2つの流入・2つの言語に入る）ので、同じ集計の文で（`GROUPING SETS`）まとめの行を作る。`'all'` は「すべて」。分析タブ（2本目）はこの行をそのまま読む。
+
+| 読みたいもの | 行 |
+| --- | --- |
+| 体験・日・できごとの人数（まとめ・ファネル） | `locale='all'`・`source='all'`・`share_link=''`・`detail=''` |
+| 流入ごと（共有リンクは印ごと） | `locale='all'`・`source=<流入>`・`share_link=<印>`・`detail=''` |
+| 言語ごと | `locale=<言語>`・`source='all'`・`share_link=''`・`detail=''` |
+| 区切りごと（節・時間・日付・置き場所） | `locale='all'`・`source='all'`・`share_link=''`・`detail=<区切り>` |
+| いちばん細かい行 | `locale=<言語>`・`source=<流入>`・`share_link=<印>`・`detail=<区切り>` |
+
+日をまたいだ人数は、日ごとの人数の和（同じ人が別の日にも来れば2と数える）。
+
+集計は**メールの job（`/internal/experience-jobs/v1/drain`、毎分）の1段**（`travelerMetrics`、`TravelerMetricsRepository.aggregate`）。①集計し損ねて2日を越えた生の行を、到着の時刻（索引あり）で先に、別の文で消す。②日本時間で終わった日の（日・体験）を1回に50まで選び、1つずつ、1つの文で「数えて足して消す」（数えたものだけが消える。2つの集計が同時に走っても、消すときに行を取り合うので、同じ行を2回数えない）。残りは次の回。③2年を越えた日ごとの数を消す。今日の行は、その日のうちの人数を数えるために残す。同じ日の行があとから届いたときは足す（その分の人数は重なることがある）。ふだんは何もせずすぐ終わる。フラグが OFF でも、DB があれば動く（ON の間に入った生の行も2日以内に消える）。
 
 ## フラグ
 
-`EXPERIENCE_TRAVELER_METRICS_ENABLED`（既定 OFF、repo variable `TRAVELER_METRICS_ENABLED`、前提は DB と `EXPERIENCE_GUEST_MAIL_ENABLED`）。ON の間だけ、旅行者の画面が送り、受け口が受け、プライバシーのページに自前の計測の段落が出る。**本番で ON にした日から数え始める。**
+`EXPERIENCE_TRAVELER_METRICS_ENABLED`（既定 OFF、repo variable `TRAVELER_METRICS_ENABLED`、前提は DB・`EXPERIENCE_GUEST_MAIL_ENABLED`・`EXPERIENCE_GUEST_BOOKING_ENABLED`）。migration 0113 を先に当てる。ON の間だけ、旅行者の画面が送り、受け口が受け、プライバシーのページに自前の計測の段落が出る。**本番で ON にした日から数え始める。**
 
 ## 予約の流入（予約の表は変えない）
 

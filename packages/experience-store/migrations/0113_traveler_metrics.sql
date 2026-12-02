@@ -29,17 +29,25 @@ CREATE TABLE traveler_metric_events (
   guests smallint CHECK (guests BETWEEN 1 AND 99),
   visitor text NOT NULL CHECK (visitor ~ '^[0-9a-f]{16,32}$')
 );
-CREATE INDEX traveler_metric_events_day ON traveler_metric_events (day);
+CREATE INDEX traveler_metric_events_day ON traveler_metric_events (day, provider_id, product_id);
+-- 集計し損ねた古い行を、到着の時刻で消すため。
+CREATE INDEX traveler_metric_events_received ON traveler_metric_events (received_at);
 
 -- 日ごとの数（2年）。人数（visitors）は、その日の中で印が違うものの数。
+-- 人数は足し合わせられない（同じ人が2つの流入に入る）ので、まとめの行も持つ：locale・source の 'all' は「すべて」。
+--   体験・日・できごとの人数（まとめ・ファネル）    locale='all', source='all', share_link='', detail=''
+--   流入ごと（共有リンクは印ごと）                 locale='all', source=<流入>, share_link=<印>, detail=''
+--   言語ごと                                       locale=<言語>, source='all', share_link='', detail=''
+--   区切りごと（節・時間・日付・置き場所）           locale='all', source='all', share_link='', detail=<区切り>
+--   いちばん細かい行                               locale=<言語>, source=<流入>, share_link=<印>, detail=<区切り>
 CREATE TABLE traveler_metric_daily (
   day date NOT NULL,
   provider_id text NOT NULL CHECK (length(provider_id) BETWEEN 1 AND 256),
   product_id text NOT NULL CHECK (length(product_id) BETWEEN 1 AND 256),
-  locale text NOT NULL CHECK (locale IN ('en', 'ja')),
+  locale text NOT NULL CHECK (locale IN ('en', 'ja', 'all')),
   source text NOT NULL CHECK (source IN (
     'niho_list', 'niho_article', 'niho_host', 'search', 'instagram', 'x', 'facebook', 'line', 'tiktok',
-    'other_social', 'share_link', 'partner', 'direct', 'other'
+    'other_social', 'share_link', 'partner', 'direct', 'other', 'all'
   )),
   share_link text NOT NULL DEFAULT '' CHECK (share_link = '' OR share_link ~ '^[a-z0-9]{6,16}$'),
   event text NOT NULL CHECK (event IN (
@@ -52,6 +60,7 @@ CREATE TABLE traveler_metric_daily (
   guests integer NOT NULL DEFAULT 0 CHECK (guests >= 0),
   PRIMARY KEY (provider_id, product_id, day, locale, source, share_link, event, detail)
 );
+-- 2年を越えた行を日で消すため（ホストの分析タブは、主キーの頭の提供者・体験・日で読む）。
 CREATE INDEX traveler_metric_daily_day ON traveler_metric_daily (day);
 
 -- 共有リンクの印（置き場所ごとのリンク。作る画面は #944 の2本目）。印は推測しにくい短い乱数。

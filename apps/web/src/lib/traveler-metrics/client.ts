@@ -6,7 +6,8 @@ import { classifySource, METRIC_BATCH_LIMIT, METRIC_PLACES, type ClassifiedSourc
  * 印も作らず何も送らない。cookie・localStorage は使わない。印と、体験ごとの流入の分類は、このタブの sessionStorage だけ。
  *
  * `navigator.sendBeacon` ではなく keepalive の fetch：サイト全体の `Referrer-Policy: no-referrer` のもとで sendBeacon は Origin を
- * `null` で送り、受け口の「このサイトからの送信か」が確かめられないため（fetch は referrerPolicy を same-origin にできる）。
+ * `null` で送り、受け口の「このサイトからの送信か」が確かめられないため。fetch は referrerPolicy を `strict-origin` にでき、Origin は送り、
+ * Referer は origin だけになる（ページの URL や検索語は送らない）。
  */
 
 const ENDPOINT = "/api/public/metrics";
@@ -132,7 +133,8 @@ function flush(): void {
       body: JSON.stringify({ v: visitor(), events }),
       keepalive: true,
       credentials: "omit",
-      referrerPolicy: "same-origin",
+      // Origin は送り（受け口が「このサイトから」を確かめる）、Referer は origin だけ（ページの URL・?l=・utm を要求のログに残さない）。
+      referrerPolicy: "strict-origin",
       cache: "no-store",
     }).catch(() => undefined);
   } catch { /* 送れなくても何もしない */ }

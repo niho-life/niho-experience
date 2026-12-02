@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attributionWithDefault, createBookingAttributionStore } from "./booking-attribution";
+import { attributionWithDefault, createBookingAttributionStore, doNotTrackSignal } from "./booking-attribution";
 
 describe("booking UTM attribution", () => {
   it("keeps only the four safe UTM fields in volatile first-touch state", () => {
@@ -51,6 +51,15 @@ describe("共有リンクの印を予約の流入に残す（#945）", () => {
     const dnt = createBookingAttributionStore();
     dnt.capture("?l=ig7k2abc", "1");
     expect(dnt.read("0")).toEqual({});
+  });
+
+  it("GPC も DNT と同じ（どちらかがオンなら残さない）", () => {
+    expect(doNotTrackSignal({ doNotTrack: null, globalPrivacyControl: true })).toBe("1");
+    expect(doNotTrackSignal({ doNotTrack: "1" })).toBe("1");
+    expect(doNotTrackSignal({ doNotTrack: null, globalPrivacyControl: false })).toBeNull();
+    const store = createBookingAttributionStore();
+    store.capture("?l=ig7k2abc&utm_source=instagram", doNotTrackSignal({ doNotTrack: null, globalPrivacyControl: true }));
+    expect(store.read(null)).toEqual({});
   });
 
   it("埋め込みの既定（provider / embed）より、来たときの印が先", () => {

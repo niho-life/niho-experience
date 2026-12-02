@@ -163,8 +163,10 @@ describe("the Japanese notice says what the code does (#892)", () => {
     expect(words).toContain("パートナーサイトから受け取った情報は、体験の1年後（取り消した予約は、取消の1年後）に消します");
     expect(words).not.toMatch(/2年|二年|730|two years/);
     expect(text(html("en", { ...ALL, trafficCounts: false }))).not.toMatch(/2 years|two years|730/);
-    // The one two-year period is the daily counts of our own visit counts (#945): numbers with nothing about a person.
-    expect(text(html("en", ALL)).match(/two years/g)).toEqual(["two years"]);
+    // The one two-year period is the daily counts of our own visit counts (#945): numbers with nothing about a person (said twice: in the
+    // visit counts and in how long we keep it).
+    expect(text(html("en", ALL)).match(/two years/g)).toEqual(["two years", "two years"]);
+    expect(text(html("en", ALL))).toContain("The daily counts, which hold nothing about a person, are kept for two years.");
     expect(text(html("en", ALL))).toContain("the daily counts are kept for two years");
   });
 
@@ -343,6 +345,8 @@ describe("visit counts: NIHO Travel's own cookie-less counts, the same in both l
       "クッキーは使いません",
       "IP アドレス、ページの URL、検索した言葉、お名前やメールアドレスは残しません",
       "ブラウザーのタブの中だけで使う 使い捨ての印（sessionStorage の乱数）",
+      "印も消すので、日ごとの数から人をたどることはできません",
+      "2日以内に日ごとの数にまとめて消します。日ごとの数（人の情報を持たない数）は、2年残します",
       "Do Not Track・Global Privacy Control",
       "2日以内に日ごとの数",
       "日ごとの数を2年残します",
@@ -360,6 +364,7 @@ describe("visit counts: NIHO Travel's own cookie-less counts, the same in both l
       "This uses no cookies",
       "We don’t keep your IP address, page addresses, search terms, name or email address",
       "a random mark for this tab only (in session storage)",
+      "the marks are deleted too, so the daily counts can’t be traced back to anyone",
       "If your browser sends Do Not Track or Global Privacy Control, nothing is counted",
       "Within two days the counted events are folded into daily counts",
       "the daily counts are kept for two years",

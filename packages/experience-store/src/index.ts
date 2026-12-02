@@ -39,9 +39,9 @@ export { agentPlanSql, countedAgentConsentSql, isAgentSellerRef, isNihoPlatformA
 export type { NihoPlatformApprovalInput, SalesKind, SalesKindInput } from "./sales-kind.ts";
 export { ProductClassificationRepository } from "./product-classifications.ts";
 export {
-  TRAVELER_METRIC_BATCH_LIMIT, TRAVELER_METRIC_EVENTS, TRAVELER_METRIC_RAW_DAYS, TRAVELER_METRIC_RETENTION_YEARS, TRAVELER_METRIC_SOURCES, TravelerMetricsRepository,
+  TRAVELER_METRIC_BATCH_LIMIT, TRAVELER_METRIC_EVENTS, TRAVELER_METRIC_GROUPS_PER_RUN, TRAVELER_METRIC_RAW_DAYS, TRAVELER_METRIC_RETENTION_YEARS, TRAVELER_METRIC_SOURCES, TravelerMetricsRepository,
 } from "./traveler-metrics.ts";
-export type { TravelerMetricAggregation, TravelerMetricEvent, TravelerMetricRecord, TravelerMetricSource } from "./traveler-metrics.ts";
+export type { TravelerMetricAggregation, TravelerMetricEvent, TravelerMetricRecord, TravelerMetricSource, TravelerMetricTargets } from "./traveler-metrics.ts";
 export type { AdminProductClassificationRow, PublicClassificationBySlug } from "./product-classifications.ts";
 export { OccurrenceAssignmentRepository } from "./occurrence-assignments.ts";
 export type { AdminAssignmentRow, AssignmentAction, AssignmentAdminActor, AssignmentCandidate, AssignmentHistoryItem, AssignmentOccurrence, AssignmentOutcome, AssignmentRecordedBy, AssignmentResult, HostAssignmentList } from "./occurrence-assignments.ts";
