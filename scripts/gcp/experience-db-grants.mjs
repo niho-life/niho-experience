@@ -95,9 +95,15 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   // A host workspace is created only after the BFF verifies the current NIHO OWNER.
   // A seller mapping is operator-provisioned; the BFF binds OWNER after the current NIHO identity matches it.
   // 運営停止 (#711): the three columns move together, by the store's suspend / clear only.
-  experience_providers: { write: I, updateColumns: ["created_at", "operations_suspended_at", "operations_suspension_code", "operations_suspended_by_actor_id"] },
+  // 閉じる (#942, 0116): closed_at and closed_by_actor_id are written once, by the store's close only (a trigger refuses changing them).
+  experience_providers: {
+    write: I,
+    updateColumns: ["created_at", "operations_suspended_at", "operations_suspension_code", "operations_suspended_by_actor_id", "closed_at", "closed_by_actor_id"],
+  },
   // The log of those suspensions and lifts (#711): append-only.
   experience_provider_operations_events: { write: I },
+  // ホストを閉じた記録 (#942, 0116): one row per closed host, written with the close; a trigger refuses any change.
+  experience_provider_closures: { write: I },
   // The office's suspension and reactivation of a host account (#711): append-only.
   host_account_operation_events: { write: I },
   // 受取口座 (#710, 0095): a row is reserved before Stripe is asked and its account ID written once (a trigger refuses any other
@@ -242,6 +248,8 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   // (actor, request fingerprint, action and applied version) and never duplicate disclosure/contact bodies.
   provider_seller_disclosures: { write: IU },
   provider_seller_disclosure_commands: { write: I },
+  // 販売者表示の写し (#942, 0116): written by the close before the disclosure's personal fields are erased; kept 7 years, never changed.
+  provider_seller_disclosure_snapshots: { write: I },
   // ホスト紹介文 (#146): the current OWNER saves and withdraws (DELETE) the provider's one public bio. No history.
   provider_host_bios: { write: IUD },
   // Member profile drafts, current public snapshots and proxy-input permissions (#680).

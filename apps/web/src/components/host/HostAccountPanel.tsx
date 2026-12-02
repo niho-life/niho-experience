@@ -8,6 +8,7 @@ import { HostLoginLink } from "./HostAppWindow";
 import { HostContactLink } from "./HostContactLink";
 import { hostActionClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
+import { HostCloseButton } from "./HostClose";
 import { HostLeaveButton } from "./HostLeave";
 import { AccountAvatar } from "./ui";
 
@@ -69,7 +70,10 @@ export interface AccountLeaveItem {
   readonly closure: HostClosureView | null;
 }
 
-/** The OWNER's part: what is left to clear, each with the screen that settles it, and what closing does. Closing itself is not open yet. */
+/**
+ * The OWNER's part: what is left to clear, each with the screen that settles it, what closing does, and the button. The button can be
+ * pressed once nothing is left (the server checks again when it is pressed); a check that could not be read keeps it shut.
+ */
 function ClosePanel({ item }: { item: AccountLeaveItem }) {
   const closure = item.closure!;
   const rows = closure.status === "live" ? closureBlockerRows(item.providerId, closure.blockers) : [];
@@ -95,24 +99,21 @@ function ClosePanel({ item }: { item: AccountLeaveItem }) {
         )}
       </div>
       <p className="text-body text-muted">{LEAVE_TEXT.closeSummary}</p>
-      {/* Closing comes with its own change (#942, the second part): until then the button is there but cannot be pressed. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
-        <button type="button" disabled aria-describedby={`close-soon-${item.providerId}`} className={hostActionClass("outline", { small: true, extra: "cursor-not-allowed opacity-50" })}>{LEAVE_TEXT.close}</button>
-        <span id={`close-soon-${item.providerId}`} className="text-meta text-muted">{LEAVE_TEXT.closeSoon}</span>
-      </div>
+      <HostCloseButton providerId={item.providerId} providerName={item.providerName} ready={closure.status === "live" && rows.length === 0} />
     </div>
   );
 }
 
 /**
  * やめたいとき (#942; before it 決定 K, #890 9). For each host the person belongs to: a member leaves it here at once; its OWNER sees what is
- * left to clear before closing it, each thing with the screen that settles it. Deleting the account is still a request to the office (the
- * third part of #942).
+ * left to clear before closing it, each thing with the screen that settles it, and closes it. Deleting the account is still a request to the
+ * office (the third part of #942). `closed`: a host was just closed (it is no longer among the items).
  */
-export function AccountLeaveSection({ items = [] }: { items?: readonly AccountLeaveItem[] }) {
+export function AccountLeaveSection({ items = [], closed = false }: { items?: readonly AccountLeaveItem[]; closed?: boolean }) {
   const shown = items.filter((item) => (item.role === "OWNER" ? item.closure !== null : item.leave));
   return (
     <AccountSection id="account-leave" title={LEAVE_TEXT.title}>
+      {closed ? <p role="status" className="text-body border-b border-line py-6">{LEAVE_TEXT.closed}</p> : null}
       {shown.map((item) => (
         <AccountRow key={item.providerId} label={item.providerName}>
           {item.role === "OWNER" ? <ClosePanel item={item} /> : (

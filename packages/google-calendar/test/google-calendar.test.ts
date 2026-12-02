@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { createAirbnbOutputCalendar, GOOGLE_SCOPES, GoogleCalendarError, googleAuthorizationUrl, queryGoogleBusy, queryGoogleBusyByCalendar, refreshGoogleToken, removeBookingEvent, watchGoogleCalendar, writeConfirmedBooking, type GoogleConfig } from "../src/index.ts";
+import { createAirbnbOutputCalendar, GOOGLE_SCOPES, GoogleCalendarError, googleAuthorizationUrl, queryGoogleBusy, queryGoogleBusyByCalendar, refreshGoogleToken, removeBookingEvent, revokeGoogleToken, watchGoogleCalendar, writeConfirmedBooking, type GoogleConfig } from "../src/index.ts";
 
 const base = { clientId: "synthetic-client", clientSecret: "synthetic-secret", redirectUri: "https://experience.example.test/host/calendar/google/callback" };
 
@@ -21,6 +21,17 @@ describe("Google Calendar boundary", () => {
     const result = await refreshGoogleToken(config(response), "synthetic-refresh", GOOGLE_SCOPES);
     assert.deepEqual(result.scopes, [...GOOGLE_SCOPES]);
     assert.equal(result.accessToken, "synthetic-access");
+  });
+
+  it("revokes a grant at Google's revoke endpoint, treats an already ended token as done, and throws otherwise (#942)", async () => {
+    const seen: { url: string; body: string }[] = [];
+    await revokeGoogleToken(config((url, init) => {
+      seen.push({ url, body: String(init.body) });
+      return new Response(null, { status: 200 });
+    }), "synthetic-refresh");
+    assert.deepEqual(seen, [{ url: "https://oauth2.googleapis.com/revoke", body: "token=synthetic-refresh" }]);
+    await revokeGoogleToken(config(() => Response.json({ error: "invalid_token" }, { status: 400 })), "synthetic-refresh");
+    await assert.rejects(() => revokeGoogleToken(config(() => new Response(null, { status: 503 })), "synthetic-refresh"), GoogleCalendarError);
   });
 
   it("returns busy intervals only and rejects a per-calendar error", async () => {

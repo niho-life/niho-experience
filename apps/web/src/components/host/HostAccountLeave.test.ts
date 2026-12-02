@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ config: { nihoWebOrigin: "https://niho.example.test" } }));
 vi.mock("./HostAppWindow", () => ({ HostLoginLink: () => null }));
 
-import { closureBlockerRows } from "@/host/closure";
+import { closureBlockerRows, sameHostName } from "@/host/closure";
 import { AccountLeaveSection, type AccountLeaveItem } from "./HostAccountPanel";
 
 const OWNER: AccountLeaveItem = { providerId: "synthetic-host", providerName: "合成のホスト", role: "OWNER", leave: false, closure: { status: "live", blockers: [] } };
@@ -48,17 +48,27 @@ describe("アカウント画面の「やめたいとき」（#942）", () => {
     expect(html.match(/href="mailto:info@niho\.life/g)?.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("片付けるものが無いとき・確かめられなかったときを分けて言い、閉じるボタンは押せない（2本目まで）", () => {
+  it("片付けるものが無いとき・確かめられなかったときを分けて言い、閉じるボタンは片付いたときだけ押せる", () => {
     expect(text(render([OWNER]))).toContain("片付けるものはありません。");
-    const failed = text(render([{ ...OWNER, closure: { status: "error" } }]));
-    expect(failed).toContain("確かめられませんでした。");
-    expect(failed).not.toContain("片付けるものはありません。");
-    const html = render([OWNER]);
-    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>ホストを閉じる<\/button>/);
-    expect(html).toContain("準備中です。");
+    const failed = render([{ ...OWNER, closure: { status: "error" } }]);
+    expect(text(failed)).toContain("確かめられませんでした。");
+    expect(text(failed)).not.toContain("片付けるものはありません。");
+    expect(failed).toMatch(/<button[^>]*disabled=""[^>]*>ホストを閉じる<\/button>/);
+    const open = render([OWNER]);
+    expect(open).toMatch(/<button type="button"(?![^>]*disabled)[^>]*>ホストを閉じる<\/button>/);
+    expect(open).not.toContain("上の一覧が片付くと、閉じられます。");
+    const blocked = render([{ ...OWNER, closure: { status: "live", blockers: [{ kind: "HOLDS", count: 1 }] } }]);
+    expect(blocked).toMatch(/<button[^>]*disabled=""[^>]*>ホストを閉じる<\/button>/);
+    expect(text(blocked)).toContain("上の一覧が片付くと、閉じられます。");
     // What closing does, and that it cannot be undone, comes before the button.
-    expect(text(html)).toContain("閉じると、ページと受付を止め、紹介文・写真・メンバーを外します。予約と精算の記録は残ります。閉じたホストは元に戻せません。");
-    expect(html.indexOf("元に戻せません")).toBeLessThan(html.indexOf("ホストを閉じる"));
+    expect(text(open)).toContain("閉じると、ページと受付を止め、紹介文・写真・メンバーを外します。予約と精算の記録は残ります。閉じたホストは元に戻せません。");
+    expect(open.indexOf("元に戻せません")).toBeLessThan(open.indexOf("ホストを閉じる"));
+    expect(text(open)).not.toContain("準備中");
+  });
+
+  it("閉じたあとは、そのことを一行で言う", () => {
+    expect(text(renderToStaticMarkup(createElement(AccountLeaveSection, { items: [], closed: true })))).toContain("ホストを閉じました。");
+    expect(text(render([]))).not.toContain("ホストを閉じました。");
   });
 
   it("オーナーの確認が読めない（Experience のアカウントではない）ときは、そのホストの行を出さない", () => {
@@ -76,5 +86,15 @@ describe("閉じる前に片付けるものの行（#942）", () => {
       ["DISPUTES", null, true, false],
       ["HOLDS", null, false, true],
     ]);
+  });
+});
+
+describe("閉じる前の名前の確かめ（#942）", () => {
+  it("幅・前後と続く空白を揃えて比べ、空の名前とは一致させない", () => {
+    expect(sameHostName("合成のホスト", "合成のホスト")).toBe(true);
+    expect(sameHostName("  Ｓｙｎｔｈｅｔｉｃ   Host ", "Synthetic Host")).toBe(true);
+    expect(sameHostName("合成のホス", "合成のホスト")).toBe(false);
+    expect(sameHostName("", "")).toBe(false);
+    expect(sameHostName(" ", " ")).toBe(false);
   });
 });

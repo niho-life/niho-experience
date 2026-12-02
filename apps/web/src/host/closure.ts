@@ -70,6 +70,27 @@ export const LEAVE_TEXT = {
   waits: "しばらくすると片付きます",
   closeSummary: "閉じると、ページと受付を止め、紹介文・写真・メンバーを外します。予約と精算の記録は残ります。閉じたホストは元に戻せません。",
   close: "ホストを閉じる",
-  closeSoon: "準備中です。",
+  closeAfterClearing: "上の一覧が片付くと、閉じられます。",
+  closeTitle: (name: string) => `${name}を閉じますか？`,
+  closeLead: "閉じると、次のようになります。",
+  closeStops: "体験のページと予約の受付（パートナーサイトの枠も）、カレンダーの連携、通知",
+  closeErases: "紹介文・写真・メンバーのプロフィール・街の人・このホストの記事、メンバーと招待、受取口座の利用の同意、販売者の表示（住所・電話・メール）",
+  closeKeeps: "これまでの予約・売上・精算の記録。販売者の表示は、過去の予約のお客さまのために写しを残します。閉じたあとに届いた返金や異議申立ては、事務局が扱います。",
+  closeBody: "取り消せません。閉じたホストは元に戻せず、もう一度始めるときは新しく登録します。",
+  closeNameLabel: (name: string) => `確かめのため、ホストの名前「${name}」を入力してください。`,
+  closeConfirm: "閉じる",
+  closeBlocked: "片付けるものが残っていました。画面を開き直して、一覧を確かめてください。",
+  closeNameMismatch: "ホストの名前が違います。",
+  closeFailed: "閉じられませんでした。時間をおいて、もう一度お試しください。",
+  closed: "ホストを閉じました。",
   account: "アカウントを消すときは、事務局へ連絡してください。",
 } as const;
+
+/**
+ * The typed name matches the host's when they read the same: width and composed forms folded (NFKC), spaces at either end and runs of
+ * spaces ignored. The server checks again with this very function; the button waits for it on the screen.
+ */
+export function sameHostName(typed: string, name: string): boolean {
+  const fold = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ");
+  return fold(name).length > 0 && fold(typed) === fold(name);
+}

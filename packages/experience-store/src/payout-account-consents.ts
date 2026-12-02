@@ -114,7 +114,7 @@ export const validPayoutConsentVersion = consentVersion;
 export const validPayoutConsentInstant = now;
 
 /** Takes turns with the provider's other consent changes. */
-async function lockConsents(client: PoolClient, providerId: string): Promise<void> {
+export async function lockConsents(client: PoolClient, providerId: string): Promise<void> {
   await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, ${CONSENT_LOCK_SEED}))`, [`provider-payout-consent:${providerId}`]);
 }
 

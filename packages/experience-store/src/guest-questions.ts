@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { BookingMessagesClosedError, StoreAccessDeniedError, StoreConflictError, StoreError, StoreNotFoundError, StoreRateLimitedError, StoreValidationError } from "./errors.ts";
 import { enqueueBookingMessageNotification, enqueueGuestQuestionNotification } from "./host-notification-outbox.ts";
 import { LISTED_PUBLIC_MEMBER_JOIN } from "./people-listings.ts";
-import { VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
+import { providerOpenSql, VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
 import { calendarMembershipRole } from "./product-calendar-authorization.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { nihoSupportPlanSql, nihoSupportSnapshotSql, salesKindOf, type SalesKindInput } from "./sales-kind.ts";
@@ -690,7 +690,8 @@ export class GuestQuestionRepository {
     return withTransaction(this.#pool, async (client) => {
       // A slug is unique per provider only: two published experiences with it answer neither.
       const products = await client.query<DbRow>(
-        `SELECT provider_id, id, public_title FROM experience_products WHERE slug = $1 AND status = 'PUBLISHED'
+        `SELECT provider_id, id, public_title FROM experience_products
+          WHERE slug = $1 AND status = 'PUBLISHED' AND ${providerOpenSql("experience_products.provider_id")}
           ORDER BY provider_id, id LIMIT 2 FOR SHARE`,
         [question.productSlug],
       );

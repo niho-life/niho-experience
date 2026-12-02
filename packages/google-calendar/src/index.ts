@@ -69,6 +69,19 @@ export async function refreshGoogleToken(config: GoogleConfig, refreshToken: str
   return tokenRequest(config, { grant_type: "refresh_token", refresh_token: refreshToken }, grantedScopes);
 }
 
+const GOOGLE_REVOKE = "https://oauth2.googleapis.com/revoke";
+
+/**
+ * Ends the host's grant at Google (#942: closing a host). Google answers 400 for a token that is already revoked or expired: nothing is
+ * left to end, so that counts as done. Anything else that is not 200 throws, for the caller to log; the token is never logged.
+ */
+export async function revokeGoogleToken(config: GoogleConfig, refreshToken: string): Promise<void> {
+  if (!refreshToken) throw new TypeError("A token is required");
+  const response = await request(config, GOOGLE_REVOKE, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ token: refreshToken }) });
+  if (response.ok || response.status === 400) return;
+  throw new GoogleCalendarError(response.status >= 500 ? "UNAVAILABLE" : "INVALID_RESPONSE", response.status);
+}
+
 async function apiJson(config: GoogleConfig, accessToken: string, path: string, init: RequestInit = {}): Promise<Record<string, unknown>> {
   const response = await request(config, `${GOOGLE_API}${path}`, { ...init, headers: { authorization: `Bearer ${accessToken}`, accept: "application/json", ...(init.body ? { "content-type": "application/json" } : {}) } });
   if (!response.ok) throw new GoogleCalendarError(response.status === 401 || response.status === 403 ? "REVOKED" : "UNAVAILABLE", response.status);

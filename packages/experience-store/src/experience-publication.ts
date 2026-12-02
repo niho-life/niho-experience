@@ -962,6 +962,8 @@ export interface ExperienceAdminHost {
   readonly firstBookingOpenedAtUtc: string | null;
   readonly operationsSuspendedAtUtc: string | null;
   readonly operationsSuspensionCode: string | null;
+  /** When its OWNER closed the host (#942), or null. A closed host is never suspended, cleared or opened again. */
+  readonly closedAtUtc: string | null;
 }
 
 /** The one place that asks whether a whole host is suspended by operations (#711). */
@@ -3302,8 +3304,10 @@ export class ExperiencePublicationRepository {
     if (!/^[A-Z0-9_]{1,80}$/.test(reasonCode)) throw new StoreValidationError("reasonCode must be an uppercase machine code.");
     return withTransaction(this.#pool, async (client) => {
       await lockProviderInventory(client, providerId);
-      const provider = await client.query<DbRow>("SELECT operations_suspended_at FROM experience_providers WHERE id=$1 FOR UPDATE", [providerId]);
+      const provider = await client.query<DbRow>("SELECT operations_suspended_at,closed_at FROM experience_providers WHERE id=$1 FOR UPDATE", [providerId]);
       if (!provider.rows[0]) throw new StoreNotFoundError("provider");
+      // A closed host (#942) has nothing left to suspend, and its pages stay stopped for good.
+      if (provider.rows[0].closed_at !== null) throw new StoreConflictError("The host is closed.");
       if (provider.rows[0].operations_suspended_at !== null) return { changed: false, suspendedProducts: 0 };
       await client.query(
         `UPDATE experience_providers
@@ -3335,8 +3339,10 @@ export class ExperiencePublicationRepository {
     assertStoreIdentifier(providerId, "providerId");
     return withTransaction(this.#pool, async (client) => {
       await lockProviderInventory(client, providerId);
-      const provider = await client.query<DbRow>("SELECT operations_suspended_at,operations_suspension_code FROM experience_providers WHERE id=$1 FOR UPDATE", [providerId]);
+      const provider = await client.query<DbRow>("SELECT operations_suspended_at,operations_suspension_code,closed_at FROM experience_providers WHERE id=$1 FOR UPDATE", [providerId]);
       if (!provider.rows[0]) throw new StoreNotFoundError("provider");
+      // Lifting a closed host's suspension would open nothing (#942): say so rather than seem to.
+      if (provider.rows[0].closed_at !== null) throw new StoreConflictError("The host is closed.");
       if (provider.rows[0].operations_suspended_at === null) return { changed: false, suspendedProducts: 0 };
       await client.query(
         `UPDATE experience_providers
@@ -3377,7 +3383,7 @@ export class ExperiencePublicationRepository {
 
   async #adminHosts(providerId: string | null): Promise<readonly ExperienceAdminHost[]> {
     const result = await this.#pool.query<DbRow>(
-      `SELECT provider.id AS provider_id,provider.created_at,provider.operations_suspended_at,provider.operations_suspension_code,
+      `SELECT provider.id AS provider_id,provider.created_at,provider.operations_suspended_at,provider.operations_suspension_code,provider.closed_at,
               profile.public_display_name,profile.public_display_name_en,profile.provider_kind,profile.consent_source,
               (registration.provider_id IS NOT NULL) AS self_registered,
               COALESCE((
@@ -3433,6 +3439,7 @@ export class ExperiencePublicationRepository {
         firstBookingOpenedAtUtc: nullableIso(row.first_booking_opened_at, "first_booking_opened_at"),
         operationsSuspendedAtUtc: nullableIso(row.operations_suspended_at, "operations_suspended_at"),
         operationsSuspensionCode: row.operations_suspension_code === null ? null : String(row.operations_suspension_code),
+        closedAtUtc: nullableIso(row.closed_at, "closed_at"),
       };
     });
   }

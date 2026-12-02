@@ -4,7 +4,7 @@ import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from
 import { sellerOwnerSql } from "./host-sellers.ts";
 import { agentPlanSql, countedAgentConsentSql } from "./sales-kind.ts";
 import { lockProviderInventory } from "./inventory.ts";
-import { VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
+import { providerOpenSql, VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
 import type { HostActor } from "./types.ts";
 import { withTransaction } from "./transaction.ts";
 import { assertStoreIdentifier } from "./validation.ts";
@@ -352,6 +352,7 @@ export class ProviderSellerDisclosureRepository {
          JOIN provider_seller_disclosures disclosure ON disclosure.provider_id=publication.provider_id
         WHERE publication.slug=$1
           AND state.self_stopped_at IS NULL AND state.operations_suspended_at IS NULL AND state.owner_resume_required=false
+          AND ${providerOpenSql("publication.provider_id")}
           AND disclosure.method='NATIVE'
           AND (plan.charge_mode IS NULL OR plan.charge_mode='CONNECT_DIRECT')
           AND disclosure.seller_display_name=COALESCE(plan.seller_display_name,publication.seller_display_name)
@@ -393,6 +394,7 @@ export class ProviderSellerDisclosureRepository {
          JOIN provider_seller_disclosures disclosure ON disclosure.provider_id=publication.provider_id
         WHERE publication.slug=$1
           AND state.self_stopped_at IS NULL AND state.operations_suspended_at IS NULL AND state.owner_resume_required=false
+          AND ${providerOpenSql("publication.provider_id")}
           AND disclosure.method='NATIVE'
           AND ${agentPlanSql("plan")}
           AND disclosure.seller_display_name=plan.seller_display_name

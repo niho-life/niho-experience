@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { calendarMembershipRole } from "./product-calendar-authorization.ts";
-import { VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
+import { providerOpenSql, VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
 import { withTransaction } from "./transaction.ts";
 import type { HostActor } from "./types.ts";
 import { assertStoreIdentifier } from "./validation.ts";
@@ -145,6 +145,7 @@ export function readyProfilePhoto(asset: string, provider: string): string {
 }
 
 export const VISIBLE_MEMBER_PROFILE = `published.withdrawn_at IS NULL AND published.photo_consent_withdrawn_at IS NULL
+  AND ${providerOpenSql("published.provider_id")}
   AND ${activeProfileMember("published.provider_id", "published.member_id")}
   AND ${readyProfilePhoto("published.photo_asset_id", "published.photo_provider_id")}`;
 

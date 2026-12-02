@@ -25,8 +25,17 @@ export const VISIBLE_PUBLICATION_COLUMNS = `
   ) AS admin_proxy_review`;
 
 /**
+ * The host is not closed (#942): a closed host shows nothing on the public site, whatever its rows still say. Closing already takes each
+ * thing down; this is the second guard, for every public reader of something a host owns. `providerId` is a column reference, never input.
+ */
+export function providerOpenSql(providerId: string): string {
+  return `NOT EXISTS (SELECT 1 FROM experience_providers closed_provider
+          WHERE closed_provider.id=${providerId} AND closed_provider.closed_at IS NOT NULL)`;
+}
+
+/**
  * The conditions under which a product's current publication is a public page: not self-stopped, not suspended by operations, no
- * restart required of the owner, not archived, and all its media ready. One definition for the page readers (the CTE below) and
+ * restart required of the owner, not archived, its host not closed, and all its media ready. One definition for the page readers (the CTE below) and
  * for whoever asks the same question of one product (`productPageFlagsSql`), so "the page is gone" never means two things (#885).
  */
 export function visiblePageConditions(alias: { readonly state: string; readonly product: string; readonly publication: string }): string {
@@ -34,6 +43,7 @@ export function visiblePageConditions(alias: { readonly state: string; readonly 
        AND ${alias.state}.operations_suspended_at IS NULL
        AND ${alias.state}.owner_resume_required=false
        AND ${alias.product}.status<>'ARCHIVED'
+       AND ${providerOpenSql(`${alias.state}.provider_id`)}
        AND NOT EXISTS (
          SELECT 1 FROM experience_product_publication_media media
          JOIN experience_product_media_assets asset ON asset.id=media.asset_id
