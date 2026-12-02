@@ -36,18 +36,36 @@ describe("Search Console days", { skip: databaseUrl === undefined ? "TEST_DATABA
         `INSERT INTO experience_products
            (provider_id,id,slug,status,public_title,content,currency,unit_amount,cancellation_terms_ref,seller_niho_account_ref,stripe_connect_account_ref,seller_display_name)
          VALUES ${[
-           product("provider-a", "tea", "tea-walk", "PUBLISHED"),
-           product("provider-a", "sea", "sea-walk", "ARCHIVED"),
+           // Only its page is public: the product stays DRAFT (publishPage), and its search numbers are still its own.
+           product("provider-a", "tea", "tea-walk", "DRAFT"),
+           // Taking bookings now; later stopped and back to DRAFT below: what it was found for stays.
+           product("provider-a", "sea", "sea-walk", "PUBLISHED"),
+           // Never published: nothing is taken, whatever its status.
            product("provider-a", "draft", "draft-walk", "DRAFT"),
+           product("provider-a", "never", "never-walk", "PUBLISHED"),
            product("provider-b", "other", "other-walk", "PUBLISHED"),
            // The same public slug at two hosts: whose numbers they are is not known, so neither gets them.
            product("provider-a", "twin-a", "twin", "PUBLISHED"),
            product("provider-b", "twin-b", "twin", "PUBLISHED"),
          ].join(",")}`,
       );
+      // The public copies (what the public page reads). A page-only copy has no seller or sale terms. tea was first public as tea-old.
+      let version = 0;
+      const publish = (provider: string, productId: string, slug: string, actor: string) => pool.query(
+        `INSERT INTO experience_product_publications (provider_id,product_id,draft_version,slug,public_title,content,currency,unit_amount,cancellation_terms_ref,published_by_actor_id)
+         VALUES ($1,$2,$3,$4,'Synthetic','{}','JPY',1000,'terms',$5)`,
+        [provider, productId, ++version, slug, actor],
+      );
+      await publish("provider-a", "tea", "tea-old", "owner-a");
+      await publish("provider-a", "tea", "tea-walk", "owner-a");
+      await publish("provider-a", "sea", "sea-walk", "owner-a");
+      await publish("provider-b", "other", "other-walk", "owner-b");
+      await publish("provider-a", "twin-a", "twin", "owner-a");
+      await publish("provider-b", "twin-b", "twin", "owner-b");
       const repository = new SearchConsoleRepository(pool);
       const slugs = await repository.experienceSlugs();
-      assert.deepEqual([...slugs.keys()].sort(), ["other-walk", "sea-walk", "tea-walk"]);
+      assert.deepEqual([...slugs.keys()].sort(), ["other-walk", "sea-walk", "tea-old", "tea-walk"]);
+      assert.deepEqual(slugs.get("tea-old"), { providerId: "provider-a", productId: "tea" });
 
       const days = { property: PROPERTY, from: "2026-11-20", to: "2026-11-22", nowUtc: "2026-11-25T03:00:00.000Z" };
       await repository.replaceDays({
@@ -60,6 +78,7 @@ describe("Search Console days", { skip: databaseUrl === undefined ? "TEST_DATABA
           row("2026-11-21", "/experiences/sea-walk", 10, 0, 20),
           row("2026-11-21", "/experiences/other-walk", 50, 10, 3),
           row("2026-11-21", "/experiences/draft-walk", 99, 9, 1),
+          row("2026-11-21", "/experiences/never-walk", 99, 9, 1),
           row("2026-11-21", "/experiences/twin", 99, 9, 1),
           row("2026-11-21", "/experiences/unknown", 99, 9, 1),
           row("2026-11-21", "/guides/tea-walk", 99, 9, 1),
@@ -78,6 +97,24 @@ describe("Search Console days", { skip: databaseUrl === undefined ? "TEST_DATABA
         { provider_id: "provider-a", product_id: "sea", locale: "en", day: "2026-11-21", impressions: 10, clicks: 0, position_sum: 200 },
         { provider_id: "provider-a", product_id: "tea", locale: "en", day: "2026-11-20", impressions: 120, clicks: 6, position_sum: 580 },
         { provider_id: "provider-a", product_id: "tea", locale: "ja", day: "2026-11-21", impressions: 30, clicks: 3, position_sum: 60 },
+      ]);
+
+      // sea stops taking bookings and goes back to DRAFT: what it was found for is still taken (it was public once).
+      await pool.query("UPDATE experience_products SET status='DRAFT' WHERE provider_id='provider-a' AND id='sea'");
+      await repository.replaceDays({
+        ...days,
+        dataThrough: "2026-11-22",
+        pages: [row("2026-11-20", "/experiences/tea-walk", 100, 5, 4), row("2026-11-20", "/experiences/tea-walk/", 20, 1, 9), row("2026-11-21", "/ja/experiences/tea-walk", 30, 3, 2),
+          row("2026-11-21", "/experiences/sea-walk", 10, 0, 20), row("2026-11-21", "/experiences/other-walk", 50, 10, 3), row("2026-11-21", "/experiences/tea-old", 4, 0, 30)],
+        queries: [],
+      });
+      const kept = await pool.query("SELECT product_id,locale,day::text,impressions FROM experience_search_daily WHERE provider_id='provider-a' ORDER BY product_id,locale,day");
+      assert.deepEqual(kept.rows, [
+        { product_id: "sea", locale: "en", day: "2026-11-21", impressions: 10 },
+        { product_id: "tea", locale: "en", day: "2026-11-20", impressions: 120 },
+        // The old name's page counts for the same experience.
+        { product_id: "tea", locale: "en", day: "2026-11-21", impressions: 4 },
+        { product_id: "tea", locale: "ja", day: "2026-11-21", impressions: 30 },
       ]);
 
       // Taking the same days again (GSC finishes the last days later): the days are replaced, never added to.

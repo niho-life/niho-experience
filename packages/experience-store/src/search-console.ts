@@ -114,13 +114,15 @@ export class SearchConsoleRepository {
   constructor(pool: Pool) { this.#pool = pool; }
 
   /**
-   * 公開されたことのある体験（下書きのままのものは除く）の slug → 体験。公開ページは slug だけで体験を開くので、同じ slug の体験が2つ以上あるときは、
-   * どちらの数か分からないので入れない（ほかのホストに数を見せない）。
+   * 一度でも公開したことのある体験の slug → 体験。根拠は公開ページの読み取りと同じ公開版（`experience_product_publications`）で、商品の状態
+   * （予約の受付）ではない：ページだけを公開した体験（商品は DRAFT のまま）も、受付を止めた・公開を止めた体験も、検索結果に残っていることがあるので
+   * 取り込む。名前を変えた体験は、前の slug も同じ体験。まだ一度も公開していない体験は入れない。公開ページは slug だけで体験を開くので、同じ slug の
+   * 公開版を持つ体験が2つ以上あるときは、どちらの数か分からないので入れない（ほかのホストに数を見せない）。
    */
   async experienceSlugs(): Promise<ReadonlyMap<string, { readonly providerId: string; readonly productId: string }>> {
     const result = await this.#pool.query<DbRow>(
-      `SELECT slug, min(provider_id) AS provider_id, min(id) AS product_id
-         FROM experience_products WHERE status <> 'DRAFT'
+      `SELECT slug, min(provider_id) AS provider_id, min(product_id) AS product_id
+         FROM (SELECT DISTINCT slug, provider_id, product_id FROM experience_product_publications) published
         GROUP BY slug HAVING count(*) = 1`,
     );
     return new Map(result.rows.map((row) => [String(row.slug), { providerId: String(row.provider_id), productId: String(row.product_id) }]));
