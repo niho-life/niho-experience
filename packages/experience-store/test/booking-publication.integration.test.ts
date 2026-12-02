@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import type { Pool } from "pg";
 import type { ScheduleRule } from "@niho-experience/experience-domain";
-import { StoreConflictError, StoreNotFoundError } from "../src/errors.ts";
+import { StoreAccessDeniedError, StoreConflictError, StoreNotFoundError } from "../src/errors.ts";
 import { ExperiencePublicationBlockedError, ExperiencePublicationRepository, isSelling } from "../src/experience-publication.ts";
 import { ProviderPayoutAccountConsents } from "../src/payout-account-consents.ts";
 import { EXPERIENCE_SUPPORT_CONSENT_VERSION, GuestBookingRepository } from "../src/guest-bookings.ts";
@@ -431,3 +431,45 @@ describe("page and bookings are separate states (#705)", { skip }, () => {
     });
   });
 });
+
+describe("the page the host's editor shows (#840)", { skip }, () => {
+  it("draws the public version exactly as the public reader does, and the saved draft the same way; only for the provider's members", async () => {
+    await withDb(async (pool) => {
+      const owner = await sellerlessOwner(pool);
+      const { publications, draft } = await pageReadyDraft(pool, owner, "host-view-walk");
+
+      // Before any page is public: nothing published, and the saved draft drawn as a page (its photo, no booking).
+      assert.equal(await publications.getHostPageView(owner, draft.id, "published"), null);
+      const before = await publications.getHostPageView(owner, draft.id, "draft");
+      assert.equal(before?.publicTitle, "Synthetic page walk");
+      assert.equal(before?.photos.length, 1);
+      assert.equal(before?.bookingAvailable, false);
+      assert.equal(before?.sellerDisplayName, null);
+
+      // The public version: the same projection, the same values, as the public page reads.
+      const page = await publications.publishPage(owner, draft.id, { expectedDraftVersion: draft.version, expectedStateVersion: null, checks: CHECKS });
+      assert.deepEqual(await publications.getHostPageView(owner, draft.id, "published"), await publications.getPublicBySlug("host-view-walk"));
+
+      // A saved change the public page does not show yet (the save cannot republish): the draft shows it, the public version does not.
+      const current = await publications.getProduct(owner, draft.id);
+      const saved = await publications.saveDraft(owner, {
+        id: current.id, slug: current.slug, publicTitle: "Synthetic page walk, revised", content: manuscript,
+        currency: "JPY", unitAmount: 4_000, cancellationTermsRef: current.cancellationTermsRef,
+      }, current.version, page.version, { manuscriptReady: false, photosReady: true });
+      assert.equal(saved.publicationUpdated, false);
+      assert.equal((await publications.getHostPageView(owner, draft.id, "draft"))?.publicTitle, "Synthetic page walk, revised");
+      assert.equal((await publications.getHostPageView(owner, draft.id, "published"))?.publicTitle, "Synthetic page walk");
+
+      // A stopped page is not public: there is no public version to show.
+      const state = await publications.getState(owner, draft.id);
+      await publications.stop(owner, draft.id, state!.version);
+      assert.equal(await publications.getHostPageView(owner, draft.id, "published"), null);
+      assert.ok(await publications.getHostPageView(owner, draft.id, "draft"));
+
+      // Not a member of the provider: refused. A missing product: not found.
+      await assert.rejects(publications.getHostPageView({ providerId: PROVIDER, actorId: "hst_" + "0".repeat(32) }, draft.id, "draft"), StoreAccessDeniedError);
+      await assert.rejects(publications.getHostPageView(owner, "missing-product", "draft"), StoreNotFoundError);
+    });
+  });
+});
+

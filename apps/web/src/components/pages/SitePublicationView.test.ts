@@ -47,13 +47,16 @@ describe("SitePublicationView, drawn from props only (#840)", () => {
     const html = render({ editTargets: targets });
     // Every target whose part the page draws (photos is drawn as a part too; the rest have their section in this sample).
     for (const target of SITE_PUBLICATION_EDIT_TARGETS) expect(html, target).toContain(`<button type="button" data-edit-target="${target}"`);
-    expect(html).toContain(">titleを編集</button><h1");
-    expect(html).toContain('>leadを編集</button><p class="text-heading">A lead.</p>');
-    expect(html).toContain('>faqを編集</button><h2 id="faq-heading"');
+    // Each part is wrapped with its entries over it (the part itself unchanged inside).
+    expect(html).toMatch(/<div data-edit-part="title"[^>]*><h1 /);
+    expect(html).toMatch(/<div data-edit-part="lead"[^>]*><p class="text-heading">A lead\.<\/p>/);
+    expect(html).toMatch(/<div data-edit-part="faq"[^>]*><h2 id="faq-heading"/);
+    expect(html).toMatch(/<div data-edit-part="price"[^>]*>[\s\S]*data-edit-target="price"[\s\S]*data-edit-target="party"[\s\S]*data-edit-target="cancellation"/);
     // Only what is passed.
     const one = render({ editTargets: { faq: { label: "よくある質問を編集", onEdit: () => undefined } } });
     expect(one.match(/data-edit-target=/g)).toHaveLength(1);
     expect(one).toContain(">よくある質問を編集</button>");
+    expect(one.match(/data-edit-part=/g)).toHaveLength(1);
   });
 
   it("lets the parts that book, link and count be replaced; the public page's own are used when none are passed", () => {

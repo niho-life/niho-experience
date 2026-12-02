@@ -44,7 +44,9 @@ export type { AdminAssignmentRow, AssignmentAction, AssignmentAdminActor, Assign
 export { APPROVAL_PAYMENT_WINDOW_SECONDS, ManagedBookingApprovalRepository } from "./managed-booking-approvals.ts";
 export type { ApprovedManagedBookingRequest, ManagedBookingApprovalPage, ManagedBookingApprovalPlan, ManagedBookingApprovalRequest } from "./managed-booking-approvals.ts";
 export { HOST_TEAM_CONTRACT_VERSION, HOST_TEAM_RESOLVE_LIMIT, HostTeamRepository, hostAccessFingerprint } from "./host-team.ts";
-export type { HostAccessProjection, HostTeamActor, HostTeamCandidate, HostTeamCommandReceipt, HostTeamMember, HostTeamMemberRole, HostTeamMutationResult, HostTeamOperation, HostTeamSnapshot } from "./host-team.ts";
+export type { HostAccessProjection, HostTeamActor, HostTeamCandidate, HostTeamCommandReceipt, HostTeamLeaveResult, HostTeamMember, HostTeamMemberRole, HostTeamMutationResult, HostTeamOperation, HostTeamSnapshot } from "./host-team.ts";
+export { LATE_PAYMENT_GRACE_HOURS, PROVIDER_CLOSURE_BLOCKERS, ProviderClosureRepository, QUEUED_WINDOW_HOURS } from "./provider-closure.ts";
+export type { ProviderClosureBlocker, ProviderClosureBlockerKind, ProviderClosureCheck } from "./provider-closure.ts";
 export { ExperiencePublicationBlockedError, ExperiencePublicationRepository, PROVIDER_SUSPENDED_CODE, isSelling, publicationManuscriptReview } from "./experience-publication.ts";
 export { OFFICE_NOTICE_KINDS, OfficeNotices } from "./office-notices.ts";
 export type { ClaimedOfficeNotice, OfficeNoticeKind, OfficeNoticeOutcome, OfficeNoticeStatus } from "./office-notices.ts";

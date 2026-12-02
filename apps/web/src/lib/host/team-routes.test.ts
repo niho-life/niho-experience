@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { StoreAccessDeniedError, StoreRateLimitedError } from "@niho-experience/experience-store";
+import { StoreAccessDeniedError, StoreConflictError, StoreRateLimitedError } from "@niho-experience/experience-store";
 
 const state = vi.hoisted(() => ({
   config: { hostTeamEnabled: true, hostAccountsEnabled: true, apiMode: "http", siteUrl: "https://experience.example.test" },
@@ -19,6 +19,7 @@ vi.mock("@/lib/host/server", () => ({
 import { GET as listMembers } from "@/app/(host)/host/api/team/[providerId]/members/route";
 import { POST as resolveMember } from "@/app/(host)/host/api/team/[providerId]/members/resolve/route";
 import { DELETE as removeMember, PUT as addMember } from "@/app/(host)/host/api/team/[providerId]/members/[hostAccountId]/route";
+import { POST as leaveHost } from "@/app/(host)/host/api/team/[providerId]/leave/route";
 
 const OWNER = `hst_${"01".repeat(16)}`;
 const TARGET = `hst_${"02".repeat(16)}`;
@@ -39,7 +40,35 @@ beforeEach(() => {
     resolve: vi.fn(async () => ({ contractVersion: 1, teamRevision: 0, candidate: null })),
     addCohost: vi.fn(async () => ({ ok: true })),
     removeCohost: vi.fn(async () => ({ ok: true })),
+    leave: vi.fn(async () => ({ outcome: "LEFT", teamRevision: 3 })),
   };
+});
+
+describe("leaving a host (#942)", () => {
+  it("lets the signed-in member leave: who leaves is the session, never a field, and an OWNER is told so", async () => {
+    const leave = () => leaveHost(request("/host/api/team/provider-a/leave", "POST"), context);
+    const response = await leave();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ outcome: "LEFT", teamRevision: 3 });
+    expect(state.repository?.leave).toHaveBeenCalledWith({ providerId: "provider-a", hostAccountId: OWNER });
+    state.repository!.leave!.mockRejectedValueOnce(new StoreConflictError("owner"));
+    const owner = await leave();
+    expect(owner.status).toBe(409);
+    expect(await owner.json()).toEqual({ error: "owner" });
+    state.repository!.leave!.mockRejectedValueOnce(new StoreAccessDeniedError());
+    expect((await leave()).status).toBe(403);
+  });
+
+  it("refuses a cross-site request, a query, a NIHO-login session and the flag off", async () => {
+    expect((await leaveHost(request("/host/api/team/provider-a/leave", "POST", undefined, { ...headers, origin: "https://evil.example", "sec-fetch-site": "cross-site" }), context)).status).toBe(403);
+    expect((await leaveHost(request("/host/api/team/provider-a/leave?as=someone", "POST"), context)).status).toBe(400);
+    state.session = { kind: "niho" };
+    expect((await leaveHost(request("/host/api/team/provider-a/leave", "POST"), context)).status).toBe(401);
+    state.session = { kind: "experience", hostAccountId: OWNER };
+    state.config.hostTeamEnabled = false;
+    expect((await leaveHost(request("/host/api/team/provider-a/leave", "POST"), context)).status).toBe(404);
+    expect(state.repository?.leave).not.toHaveBeenCalled();
+  });
 });
 
 describe("Experience-native host team routes", () => {

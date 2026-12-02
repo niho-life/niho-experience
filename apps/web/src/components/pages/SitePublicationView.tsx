@@ -85,7 +85,10 @@ export type SitePublicationEditTarget = typeof SITE_PUBLICATION_EDIT_TARGETS[num
 /** `label` is the whole name of the button (for example 「体験名を編集」); `onEdit` opens that item. */
 export type SitePublicationEditTargets = Partial<Record<SitePublicationEditTarget, { readonly label: string; readonly onEdit: () => void }>>;
 
-const EDIT_BUTTON = "inline-flex min-h-11 items-center rounded-full border border-line bg-white px-4 text-ink text-action-sm hover:border-ink";
+const EDIT_PART = "group/edit relative cursor-pointer";
+const EDIT_OUTLINE = "pointer-events-none absolute -inset-2 rounded-2xl ring-2 ring-moss opacity-0 group-hover/edit:opacity-100 group-focus-within/edit:opacity-100";
+const EDIT_BUTTONS = "absolute -top-4 right-0 z-10 flex gap-2 opacity-0 group-hover/edit:opacity-100 group-focus-within/edit:opacity-100";
+const EDIT_BUTTON = "inline-flex min-h-11 items-center rounded-full bg-moss px-4 text-white shadow-[0_2px_8px_rgb(0_0_0/0.15)] text-action-sm focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ink";
 
 export interface SitePublicationViewProps extends SitePublicationReads {
   readonly item: SitePublicExperience;
@@ -110,9 +113,18 @@ export function SitePublicationView({
   const withEdit = (targets: SitePublicationEditTarget | readonly SitePublicationEditTarget[], part: ReactNode): ReactNode => {
     const entries = (typeof targets === "string" ? [targets] : targets).flatMap((target) => {
       const entry = editTargets?.[target];
-      return entry ? [<button key={target} type="button" data-edit-target={target} onClick={entry.onEdit} className={EDIT_BUTTON}>{entry.label}</button>] : [];
+      return entry ? [{ target, ...entry }] : [];
     });
-    return entries.length ? <>{entries}{part}</> : part;
+    if (!entries.length) return part;
+    // The part, as it is, with its entries over it: an outline and 「◯◯を編集」 show on hover and on focus (the button is a real button, in the
+    // page's order, for the keyboard). A click anywhere on the part opens its first item. Nothing moves the page's own layout.
+    return <div data-edit-part={entries[0]!.target} className={EDIT_PART} onClick={entries[0]!.onEdit}>
+      {part}
+      <span aria-hidden className={EDIT_OUTLINE} />
+      <span className={EDIT_BUTTONS}>
+        {entries.map((entry) => <button key={entry.target} type="button" data-edit-target={entry.target} onClick={(event) => { event.stopPropagation(); entry.onEdit(); }} className={EDIT_BUTTON}>{entry.label}</button>)}
+      </span>
+    </div>;
   };
   // No seller line while bookings are not open (#705): the legal seller belongs to the sale, not to the page.
   const sellerInformationHref = publication.bookingAvailable ? siteSellerInformationHref(item, locale) : null;

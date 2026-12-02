@@ -45,6 +45,12 @@ export interface HostTeamMutationResult extends HostTeamSnapshot {
   readonly receipt: HostTeamCommandReceipt;
 }
 
+/** Leaving a host (#942). `ALREADY_LEFT`: the membership had already ended, so nothing changed (a second press is harmless). */
+export interface HostTeamLeaveResult {
+  readonly outcome: "LEFT" | "ALREADY_LEFT";
+  readonly teamRevision: number;
+}
+
 export interface HostAccessProjection {
   readonly memberships: readonly { readonly providerId: string; readonly role: HostTeamMemberRole }[];
   readonly grants: readonly { readonly providerId: string; readonly productId: string; readonly version: number; readonly expiresAtUtc?: string }[];
@@ -204,6 +210,39 @@ export class HostTeamRepository {
 
   async removeCohost(input: HostTeamActor & { readonly targetHostAccountId: string; readonly commandId: string; readonly expectedRevision: number }): Promise<HostTeamMutationResult> {
     return this.#mutate("REMOVE_COHOST", input);
+  }
+
+  /**
+   * The signed-in member leaves this host (#942): any role but OWNER. The membership is ended (`active=false`, never deleted: other tables
+   * point at it), so the host's screens close to them at once and their member profile stops showing (member-profiles.ts reads active members
+   * only). Their notice address goes with the next job run once they belong to no host (host-notification-addresses.ts).
+   *
+   * An OWNER cannot leave: a host has one Experience OWNER and there is no handing over yet, so the OWNER closes the host instead. A repeat
+   * is harmless by state, without a command row (provider_team_commands only records the OWNER's commands).
+   */
+  async leave(input: HostTeamActor): Promise<HostTeamLeaveResult> {
+    const actor = actorOf(input);
+    return withTransaction(this.#pool, async (client) => {
+      // The team lock first, then the member's own row: the OWNER's commands lock their row, the team, then the target's row.
+      const current = await lockTeam(client, actor.providerId);
+      const found = await client.query<DbRow>(
+        `SELECT m.role,m.active FROM provider_memberships m
+           JOIN host_accounts a ON a.id=m.member_identity_id AND a.status='ACTIVE'
+          WHERE m.provider_id=$1 AND m.member_identity_id=$2 FOR UPDATE OF m`,
+        [actor.providerId, actor.hostAccountId],
+      );
+      const row = found.rows[0];
+      if (!row) throw new StoreAccessDeniedError();
+      if (row.role === "OWNER") throw new StoreConflictError("An OWNER cannot leave the host; close it instead.");
+      if (row.active !== true) return { outcome: "ALREADY_LEFT", teamRevision: current };
+      await client.query(
+        "UPDATE provider_memberships SET active=false,updated_at=clock_timestamp() WHERE provider_id=$1 AND member_identity_id=$2 AND role<>'OWNER'",
+        [actor.providerId, actor.hostAccountId],
+      );
+      const version = current + 1;
+      await client.query("UPDATE provider_team_revisions SET version=$2,updated_at=clock_timestamp() WHERE provider_id=$1", [actor.providerId, version]);
+      return { outcome: "LEFT", teamRevision: version };
+    });
   }
 
   async #mutate(operation: HostTeamOperation, input: HostTeamActor & { readonly targetHostAccountId: string; readonly commandId: string; readonly expectedRevision: number }): Promise<HostTeamMutationResult> {
