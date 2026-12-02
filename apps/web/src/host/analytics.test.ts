@@ -190,6 +190,19 @@ describe("分析の表示（#946）", () => {
     expect(analyticsView(full, { period: PERIOD, productId: "someone-else", origin: ORIGIN }).selected).toBeNull();
   });
 
+  it("アーカイブ済みの体験を選んだまま、数の無い期間に替えても選んだまま：その体験の 0 を出す（「すべて」に戻らない）", () => {
+    // store は、このホストの体験を選んでいれば、その体験だけを読む（ここでは数も予約も無い）
+    const archived = data({ metrics: [], bookings: [booking({ productId: "old", period: "previous", bookings: 1 })] });
+    const view = analyticsView(archived, { period: PERIOD, productId: "old", origin: ORIGIN });
+    expect(view.selected).toEqual({ id: "old", title: "やめた体験", shareable: false });
+    expect(view.experiences.map((option) => option.id)).toEqual(["tea", "zen", "draft", "old"]);
+    expect(view.kpis.map(({ key, value }) => [key, value])).toEqual([["views", "0"], ["dates", "0"], ["bookings", "0"], ["rate", "データ不足"]]);
+    expect(view.funnel.map((step) => step.countText)).toEqual(["0", "0", "0", "0", "0"]);
+    expect(view.byExperience).toEqual([]);
+    // 選んでいないアーカイブ済みの体験は、数が無ければ選択肢に出さない
+    expect(analyticsView(archived, { period: PERIOD, productId: null, origin: ORIGIN }).experiences.map((option) => option.id)).toEqual(["tea", "zen", "draft"]);
+  });
+
   it("人数が少ないと割合を出さない。最大の離脱は割合が2つ以上出るときだけ", () => {
     const view = analyticsView(data({ metrics: funnel("tea", [40, 12, 3, 1]), bookings: [booking({ productId: "tea", bookings: 1 })] }), { period: PERIOD, productId: null, origin: ORIGIN });
     expect(view.funnel.map((step) => step.rateText)).toEqual(["", "30%", "データ不足", "データ不足", "データ不足"]);

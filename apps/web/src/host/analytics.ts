@@ -244,10 +244,14 @@ export function analyticsView(data: HostAnalyticsData, input: {
   const titles = new Map(data.products.map((product) => [product.id, product.title]));
   const metricProducts = new Set(data.metrics.filter((row) => row.period === "current").map((row) => row.productId));
   const bookingProducts = new Set(data.bookings.filter((row) => row.period === "current").map((row) => row.productId));
+  // 選んだ体験は、このホストの体験なら（アーカイブ済みで、この期間に数が無くても）選んだまま：store も、このホストの体験なら
+  // その体験だけを読むので、画面が「すべての体験」と出しながら1つの体験の数を出すことがないように、同じ一覧（`data.products`）で決める。
+  // このホストの体験でない id だけ「すべて」に戻す（そのとき store は絞らずに読んでいる）。
+  const chosen = data.products.find((product) => product.id === input.productId) ?? null;
   const experiences: AnalyticsExperienceOption[] = data.products
-    .filter((product) => product.status !== "ARCHIVED" || metricProducts.has(product.id) || bookingProducts.has(product.id))
+    .filter((product) => product.status !== "ARCHIVED" || product.id === chosen?.id || metricProducts.has(product.id) || bookingProducts.has(product.id))
     .map((product) => ({ id: product.id, title: product.title, shareable: product.slug !== null }));
-  const selected = experiences.find((product) => product.id === input.productId) ?? null;
+  const selected = chosen ? experiences.find((product) => product.id === chosen.id) ?? null : null;
   const inScope = (productId: string) => selected === null || productId === selected.id;
 
   const total = (event: HostAnalyticsEvent, when: "current" | "previous") =>
