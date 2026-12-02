@@ -13,6 +13,8 @@ import { HostSettingsBackLink } from "./HostSettingsBackLink";
 import { HostPageBody, PageHead } from "./ui";
 
 const CONSENT_VERSION = "2026-10-23";
+/** 前の契約（ホスト全体のサポート ON/OFF）の同意版。設定の「売り方」が、前の契約の手数料を言うときに使う（#940）。 */
+export const EXPERIENCE_SUPPORT_CONSENT_VERSION = CONSENT_VERSION;
 type SavedSetting = {
   providerId: string;
   supportEnabled: boolean;
@@ -61,8 +63,10 @@ export function loadError(status: number): string {
  * `framed`: inside the two-pane 設定 (#844), whose frame draws the way back and the column; alone, the screen brings its own.
  * `targetList`: the list of 支援設定's targets is open in this environment (staff, the preview), so it is one way back; where it is not (the host
  * accounts' environments) that list only says 準備中, and the way back is 設定, keeping the host (#868).
+ * `embedded`: inside 設定 › 売り方, folded under 「前の契約の条件」 (#940): only the agreement itself, without the page's own title, lead and ways back.
+ * The agreement (its words, version, API and saving) is the same.
  */
-export function HostExperienceSupportSettings({ providerId, displayName, framed = false, targetList = false }: { providerId: string; displayName: string; framed?: boolean; targetList?: boolean }) {
+export function HostExperienceSupportSettings({ providerId, displayName, framed = false, targetList = false, embedded = false }: { providerId: string; displayName: string; framed?: boolean; targetList?: boolean; embedded?: boolean }) {
   const [saved, setSaved] = useState<SavedSetting | null>(null);
   const [hasSaved, setHasSaved] = useState(false);
   const [choice, setChoice] = useState<boolean | null>(null);
@@ -139,12 +143,7 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
   };
 
   const fee = choice ?? saved?.supportEnabled ?? false;
-  return <>
-    {framed ? null : <HostSubHeader backHref={withProvider(HOST_SETTINGS_PATH, providerId)} backLabel="設定" title="NIHOサポート" />}
-    <HostPageBody width={framed ? "form" : undefined}>
-      {framed ? null : <HostSettingsBackLink providerId={providerId} desktopOnly />}
-      <PageHead title="NIHOサポート" />
-      <p className="mb-4 max-w-3xl text-muted">{displayName}で新しく受け付ける予約の支援範囲と手数料を設定します。</p>
+  const agreement = (
       <FieldSection id="experience-support-setting" title={displayName} status={currentConsent ? { label: saved?.supportEnabled ? "サポートON" : "サポートOFF", tone: saved?.supportEnabled ? "ok" : "draft" } : { label: "同意が必要", tone: "wait" }}>
         {loading ? <p role="status">現在の設定を読み込んでいます…</p> : null}
         {!loading && !hasSaved ? <div role="alert" className="rounded-xl bg-warn-pale p-3 text-body text-warn"><p>{notice?.text ?? "現在の設定を確認できませんでした。未設定とは扱わず、保存は行いません。"}</p><button type="button" className={`${consoleButtonClass("secondary")} mt-3`} onClick={refresh}>もう一度読み込む</button></div> : null}
@@ -168,11 +167,23 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
           </div>
         </> : null}
       </FieldSection>
+  );
+  const dialogs = <>
+      {confirming ? <HostConfirmDialog focusRef={stay} stayRef={stay} title={`${displayName}のサポートを${fee ? "ON" : "OFF"}にしますか？`} description={`Experienceサポート規約 ${CONSENT_VERSION} に同意します。新規予約から合計${fee ? "15%" : "10%"}（決済費用込み）が適用されます。`} confirm={<button type="submit" disabled={saving} className={consoleButtonClass("primary")}>同意して保存</button>} onConfirm={() => void save()} onClose={() => setConfirming(false)}><div className="mt-4 space-y-2 rounded-xl bg-sand p-3 text-body text-muted"><p>ONではNIHO事務局と予約情報を共有し、予約前後の問い合わせ・確認・取消返金の連絡を支援します。</p><p>追加の人件費・通訳手配は含まず、個別の対応を保証しません。過去の予約には適用しません。</p><label className="text-label flex items-start gap-2 pt-1  text-ink"><input type="checkbox" required className="mt-1 size-4 shrink-0" />サポート範囲・合計手数料・決済費用・適用時期と規約版を確認し、同意します</label></div></HostConfirmDialog> : null}
+      {leaveGuard.asking && leaveMode ? <HostLeaveDialog mode={leaveMode} requestKey={leaveGuard.requestKey} onStay={leaveGuard.stay} onLeave={leaveGuard.leave} /> : null}
+  </>;
+  if (embedded) return <>{agreement}{dialogs}</>;
+  return <>
+    {framed ? null : <HostSubHeader backHref={withProvider(HOST_SETTINGS_PATH, providerId)} backLabel="設定" title="NIHOサポート" />}
+    <HostPageBody width={framed ? "form" : undefined}>
+      {framed ? null : <HostSettingsBackLink providerId={providerId} desktopOnly />}
+      <PageHead title="NIHOサポート" />
+      <p className="mb-4 max-w-3xl text-muted">{displayName}で新しく受け付ける予約の支援範囲と手数料を設定します。</p>
+      {agreement}
       {targetList
         ? <p className="mt-4 text-body"><Link href="/host/support" className="underline">支援設定の対象一覧へ戻る</Link></p>
         : framed ? null : <p className="mt-4 text-body"><Link href={withProvider(HOST_SETTINGS_PATH, providerId)} className="underline">設定へ戻る</Link></p>}
-      {confirming ? <HostConfirmDialog focusRef={stay} stayRef={stay} title={`${displayName}のサポートを${fee ? "ON" : "OFF"}にしますか？`} description={`Experienceサポート規約 ${CONSENT_VERSION} に同意します。新規予約から合計${fee ? "15%" : "10%"}（決済費用込み）が適用されます。`} confirm={<button type="submit" disabled={saving} className={consoleButtonClass("primary")}>同意して保存</button>} onConfirm={() => void save()} onClose={() => setConfirming(false)}><div className="mt-4 space-y-2 rounded-xl bg-sand p-3 text-body text-muted"><p>ONではNIHO事務局と予約情報を共有し、予約前後の問い合わせ・確認・取消返金の連絡を支援します。</p><p>追加の人件費・通訳手配は含まず、個別の対応を保証しません。過去の予約には適用しません。</p><label className="text-label flex items-start gap-2 pt-1  text-ink"><input type="checkbox" required className="mt-1 size-4 shrink-0" />サポート範囲・合計手数料・決済費用・適用時期と規約版を確認し、同意します</label></div></HostConfirmDialog> : null}
-      {leaveGuard.asking && leaveMode ? <HostLeaveDialog mode={leaveMode} requestKey={leaveGuard.requestKey} onStay={leaveGuard.stay} onLeave={leaveGuard.leave} /> : null}
+      {dialogs}
     </HostPageBody>
   </>;
 }

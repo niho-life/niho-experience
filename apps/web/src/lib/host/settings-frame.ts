@@ -3,7 +3,7 @@ import type { HostProviderRole } from "./providers";
 import { hostSettingsIndexGroups, hostSettingsSectionFromHash } from "./settings-navigation";
 
 /** The destinations of 設定's left list (#844). One key per item; a screen names the one it is. */
-export type HostSettingsFrameKey = "profile" | "seller" | "payout" | "support" | "members" | "calendar" | "notifications" | "articles" | "translation";
+export type HostSettingsFrameKey = "profile" | "seller" | "payout" | "sales" | "members" | "calendar" | "notifications" | "articles" | "translation";
 
 export interface HostSettingsFrameItem {
   readonly key: HostSettingsFrameKey;
@@ -21,7 +21,7 @@ const KEY_BY_LABEL: Readonly<Record<string, HostSettingsFrameKey>> = {
   "プロフィール": "profile",
   "販売者表示": "seller",
   "受取口座": "payout",
-  "NIHOサポート": "support",
+  "売り方": "sales",
   "メンバー": "members",
   "カレンダー連携": "calendar",
   "通知設定": "notifications",
@@ -41,8 +41,6 @@ export function hostSettingsFrameGroups(input: {
   translationEntry: boolean;
   /** `hostSettingsIndexGroups`' `membersEnabled`. */
   membersEnabled?: boolean;
-  /** `hostSettingsIndexGroups`' `supportEntry`. */
-  supportEntry?: boolean;
 }): readonly HostSettingsFrameGroup[] {
   const groups = hostSettingsIndexGroups({
     providerId: input.providerId,
@@ -50,7 +48,6 @@ export function hostSettingsFrameGroups(input: {
     articlesEnabled: input.articlesEnabled,
     standaloneTranslation: input.translationEntry ? { status: "error" } : null,
     ...(input.membersEnabled === undefined ? {} : { membersEnabled: input.membersEnabled }),
-    ...(input.supportEntry === undefined ? {} : { supportEntry: input.supportEntry }),
   });
   return groups.map((group) => ({
     label: group.label,
@@ -66,7 +63,7 @@ const READS_OUTSIDE: ReadonlySet<HostSettingsFrameKey> = new Set(["payout", "cal
 
 /**
  * The item 設定 opens on from `lg` (#844): the first one in the list whose screen does not read from outside. For most roles that is
- * プロフィール; for a role without it, the first of what it has (a viewer: NIHOサポート). Null when there is none.
+ * プロフィール; for a role without it, the first of what it has (a role without プロフィール: the first item it has). Null when there is none.
  */
 export function hostSettingsDefaultItem(groups: readonly HostSettingsFrameGroup[]): HostSettingsFrameItem | null {
   for (const group of groups) {

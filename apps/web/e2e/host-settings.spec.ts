@@ -53,12 +53,13 @@ test("設定の通常入口は役割に合う項目で、providerId を保って
   const index = desktop ? page.getByRole("navigation", { name: "設定の項目", exact: true }) : main;
   await expect(index.getByRole("link")).toHaveCount(desktop ? 7 : 8);
   await expect(main.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
-  for (const label of ["プロフィール", "販売者表示", "受取口座", "通知設定", "カレンダー連携", "NIHOサポート", "同時通訳"]) {
+  for (const label of ["プロフィール", "販売者表示", "受取口座", "通知設定", "カレンダー連携", "売り方", "同時通訳"]) {
     await expect(index.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
   }
   await expect(index.getByRole("link", { name: /^プロフィール/ })).toHaveAttribute("href", "/host/profile?providerId=sample-provider-kitchen");
   await expect(index.getByRole("link", { name: /販売者表示/ })).toHaveAttribute("href", "/host/seller?providerId=sample-provider-kitchen");
-  await expect(index.getByRole("link", { name: /NIHOサポート/ })).toHaveAttribute("href", "/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=sample-provider-kitchen");
+  await expect(index.getByRole("link", { name: /^売り方/ })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-kitchen&section=sales");
+  await expect(index.getByRole("link", { name: /NIHOサポート/ })).toHaveCount(0);
   // This preview has no way to manage members, so 設定 does not offer it (#868); the screen itself is still at its address.
   await expect(index.getByRole("link", { name: /^メンバー/ })).toHaveCount(0);
   if (!desktop) await expect(main.getByRole("switch")).toHaveCount(0);
@@ -87,7 +88,7 @@ test("設定の通常入口は役割に合う項目で、providerId を保って
   for (const label of ["プロフィール", "通知設定", "カレンダー連携"]) {
     await expect(studioIndex.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
   }
-  for (const ownerOnly of ["提供者情報", "ホスト紹介", "販売者表示", "受取口座", "NIHOサポート", "メンバー", "ログイン情報", "この端末"]) {
+  for (const ownerOnly of ["提供者情報", "ホスト紹介", "販売者表示", "受取口座", "売り方", "NIHOサポート", "メンバー", "ログイン情報", "この端末"]) {
     await expect(studioIndex.getByRole("link", { name: new RegExp(ownerOnly) }), ownerOnly).toHaveCount(0);
   }
   await studioIndex.getByRole("link", { name: /^通知設定/ }).click();
@@ -469,4 +470,60 @@ test.describe("320px narrow phone", () => {
     expect(await overflowX(page), "settings (revoked)").toBeLessThanOrEqual(0);
     await inside(calendarPanel(page).getByRole("button", { name: "もう一度つなぐ" }), "もう一度つなぐ");
   });
+});
+
+// 設定 › 売り方 (#940): each experience's sales plan, and the way to its 販売プラン. The list API (`/host/api/products`) is the one the 体験 screen reads;
+// in this preview it is answered here with synthetic products. The earlier contract's agreement is folded under it while such an experience is there.
+test("売り方は体験ごとの売り方を並べ、「変える」でその体験の販売プランへ。前の契約の条件は、たたんで下に（#940）", async ({ page }, testInfo) => {
+  const plan = (current: Record<string, unknown>, phase = "ACTIVE", pending: Record<string, unknown> | null = null) => ({ current, phase, pending, transitionCommandId: null, version: 1 });
+  const products = [
+    { id: "p-niho", status: "PUBLISHED", draft: { publicTitle: "合成の茶の湯" }, publicationBlockers: [], bookingBlockers: [], salesPlan: plan({ revision: 1, plan: "NIHO_SUPPORT_15", feeBasisPoints: 1500, chargeMode: "PLATFORM", sellerParty: "NIHO", acceptanceMode: "INSTANT" }) },
+    { id: "p-own", status: "PUBLISHED", draft: { publicTitle: "合成の海辺の散歩" }, publicationBlockers: [], bookingBlockers: [], salesPlan: plan({ revision: 2, plan: "INDEPENDENT_10", feeBasisPoints: 1000, chargeMode: "CONNECT_DIRECT", sellerParty: "PROVIDER", acceptanceMode: "INSTANT" }) },
+    { id: "p-new", status: "DRAFT", draft: { publicTitle: "合成の新しい体験" }, publicationBlockers: ["SALES_PLAN_REQUIRED"], bookingBlockers: ["SALES_PLAN_REQUIRED"], salesPlan: null },
+    { id: "p-old", status: "PUBLISHED", draft: { publicTitle: "合成の古い体験" }, publicationBlockers: [], bookingBlockers: ["SUPPORT_CONSENT_REQUIRED"], salesPlan: null },
+  ];
+  await page.route("**/host/api/products?**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ products }) }));
+  await page.route("**/host/api/experience-support-settings/**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ setting: { providerId: "sample-provider-kitchen", supportEnabled: true, platformFeeBasisPoints: 1500, supportConsentVersion: "2026-10-23", supportAgreementRevision: 1, version: 1 } }) }));
+  await signIn(page);
+  for (const viewport of isDesktop(testInfo.project.name) ? [{ width: 1403, height: 800 }, { width: 1024, height: 768 }] : [{ width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/host/settings?providerId=sample-provider-kitchen&section=sales");
+    await expect(page.getByRole("heading", { level: 1, name: "売り方", exact: true })).toBeVisible();
+    if (isDesktop(testInfo.project.name)) await expect(page.getByRole("navigation", { name: "設定の項目", exact: true }).getByRole("link", { name: "売り方", exact: true })).toHaveAttribute("aria-current", "page");
+    const list = page.getByRole("region", { name: "体験ごとの売り方" });
+    const row = (title: string) => list.getByRole("listitem").filter({ hasText: title });
+    await expect(row("合成の茶の湯")).toContainText("NIHOサポート 15%");
+    await expect(row("合成の茶の湯")).toContainText("NIHO の事務局");
+    await expect(row("合成の海辺の散歩")).toContainText("独立販売 10%");
+    await expect(row("合成の新しい体験")).toContainText("まだ選んでいません");
+    await expect(row("合成の古い体験")).toContainText("前の契約（15%）");
+    await expect(row("合成の茶の湯").getByRole("link", { name: /変える/ })).toHaveAttribute("href", "/host/experiences/p-niho?providerId=sample-provider-kitchen&edit=sales");
+    await expect(row("合成の新しい体験").getByRole("link", { name: /選ぶ/ })).toHaveAttribute("href", "/host/experiences/p-new?providerId=sample-provider-kitchen&edit=sales");
+    // 前の契約の体験が同意を待っているので、前の契約の条件は開いている。今の同意（サポート ON・15%）が、そのまま中にある。
+    const legacy = page.locator("details[data-legacy-terms]");
+    await expect(legacy).toHaveAttribute("open", "");
+    await expect(legacy.getByRole("region", { name: /サンプルの台所/ })).toContainText("サポートON");
+    await expect(page.getByText(/NIHO_SUPPORT_15|INDEPENDENT_10|legacy/)).toHaveCount(0);
+    expect(await overflowX(page)).toBeLessThanOrEqual(0);
+  }
+  await audit(page, "sales plans");
+  // キーボードでも、「変える」で、その体験の販売プランの欄へ行く。
+  const change = page.getByRole("region", { name: "体験ごとの売り方" }).getByRole("listitem").filter({ hasText: "合成の海辺の散歩" }).getByRole("link", { name: /変える/ });
+  await change.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForURL("**/host/experiences/p-own?providerId=sample-provider-kitchen&edit=sales");
+
+  // オーナーのほかは、売り方を変えられない：設定の最初へ戻す（NIHOサポートのときと同じ）。
+  await page.goto("/host/settings?providerId=sample-provider-studio&section=sales");
+  await expect(page).not.toHaveURL(/section=sales/);
+});
+
+test("前の契約の体験が無いホストには、前の契約の条件を出さない（#940）", async ({ page }) => {
+  const products = [{ id: "p-new", status: "DRAFT", draft: { publicTitle: "合成の新しい体験" }, publicationBlockers: ["SALES_PLAN_REQUIRED"], bookingBlockers: ["SALES_PLAN_REQUIRED"], salesPlan: null }];
+  await page.route("**/host/api/products?**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ products }) }));
+  await signIn(page);
+  await page.goto("/host/settings?providerId=sample-provider-kitchen&section=sales");
+  await expect(page.getByRole("region", { name: "体験ごとの売り方" })).toContainText("まだ選んでいません");
+  await expect(page.locator("details[data-legacy-terms]")).toHaveCount(0);
+  await expect(page.getByText("前の契約の条件")).toHaveCount(0);
 });

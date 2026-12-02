@@ -37,4 +37,6 @@ NIHOアカウントでホスト登録し、ページ公開と予約受付を別�
 
 NIHOサポートへ切り替える画面には現在の受付方法を初期表示する。受付方法は体験ごとに選び、受付の再開から新しい選択を適用する。承認制では、旅行者はカードの入力なしで申し込み、事務局が承認した場合に決済リンクを受け取る。
 
+ホストの画面では、体験ごとの売り方を設定 › 売り方（`/host/settings?section=sales`、#940）で一覧にし、「変える」で体験の「販売プラン」の欄へ行く。前の契約（ホスト全体の NIHOサポート ON／OFF の同意）は、前の契約の体験があるあいだだけ、その下にたたんで残す。
+
 実装メモと stg の手順、未実装の境界は [NIHOサポート 15% の実装メモ](niho-support-sales.md)。実装前の旧仕様・PR経緯は [受取口座の実装記録](host-payouts.md) と [#725](https://github.com/niho-life/niho-experience/issues/725)。正式な文言と同意版は[予約・販売・委託条件](experience-sales-terms.md)を参照する。本番の公開文言・設定の照合と開放は [#712](https://github.com/niho-life/niho-experience/issues/712) で行う。

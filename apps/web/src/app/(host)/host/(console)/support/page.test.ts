@@ -31,15 +31,18 @@ beforeEach(() => {
 });
 
 describe("NIHOサポート's page (#868)", () => {
-  it("opens the host's screen in the two panes for its owner", async () => {
-    const tree = await open({ hostKind: "EXPERIENCE_PROVIDER", hostId: "provider-one" });
-    const nodes = elements(tree);
-    expect(nodes[0]!.type).toBe(HostSettingsFrame);
-    expect(nodes[0]!.props.current).toBe("support");
-    expect(nodes.find((node) => node.type === HostExperienceSupportSettings)?.props).toMatchObject({ providerId: "provider-one", framed: true, targetList: false });
-    // The target list is a way back only where it is open.
+  it("sends the owner's own old link to 売り方 (#940), where the agreement sits folded while the host still has an earlier-contract sale", async () => {
+    await expect(open({ hostKind: "EXPERIENCE_PROVIDER", hostId: "provider-one" })).rejects.toThrow("redirect:");
+    expect(state.redirected).toBe("/host/settings?providerId=provider-one&section=sales");
+  });
+
+  it("keeps the office's list its own screen, in the two panes under 売り方, where that list is open (staff, the preview)", async () => {
     state.enabled = true;
-    expect(elements(await open({ hostKind: "EXPERIENCE_PROVIDER", hostId: "provider-one" })).find((node) => node.type === HostExperienceSupportSettings)?.props.targetList).toBe(true);
+    const nodes = elements(await open({ hostKind: "EXPERIENCE_PROVIDER", hostId: "provider-one" }));
+    expect(nodes[0]!.type).toBe(HostSettingsFrame);
+    expect(nodes[0]!.props.current).toBe("sales");
+    expect(nodes.find((node) => node.type === HostExperienceSupportSettings)?.props).toMatchObject({ providerId: "provider-one", framed: true, targetList: true });
+    expect(state.redirected).toBeNull();
   });
 
   it("sends another role to 設定, keeping the host, instead of a screen it cannot use", async () => {
