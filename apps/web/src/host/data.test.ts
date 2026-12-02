@@ -17,7 +17,9 @@ const state = vi.hoisted(() => ({
   previous: undefined as string | undefined,
   asked: undefined as string | undefined,
   assignments: [] as { providerId: string }[],
+  adopted: [] as (string | null)[],
 }));
+vi.mock("./adopted-host-server", () => ({ adoptHost: (id: string | null) => { state.adopted.push(id); } }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => {
   const value = { niho_host_provider: state.chosen, niho_host_provider_prev: state.previous, niho_host_provider_asked: state.asked }[name];
@@ -279,7 +281,13 @@ describe("hostPageContext", () => {
   it("names a chosen host whose products this person runs apart, without calling it a host that could not be opened (#964, #194)", async () => {
     state.chosen = "sample-provider-elsewhere";
     state.assignments = [{ providerId: "sample-provider-elsewhere" }];
+    state.adopted = [];
     expect(await hostPageContext({})).toMatchObject({ provider: KITCHEN, providerNotFound: false, chosenOperator: "sample-provider-elsewhere", chosenIgnored: false });
+    // The page shows the member host: that is the host its frame names (withShownHost), not the operator's.
+    expect(state.adopted).toEqual([KITCHEN.id]);
+    // A host API names its own host and opens nothing for a frame.
+    await hostPageContext({ providerId: STUDIO.id }, { chosen: false });
+    expect(state.adopted).toEqual([KITCHEN.id]);
     state.chosen = STUDIO.id;
     expect(await hostPageContext({})).toMatchObject({ provider: STUDIO, chosenOperator: null });
   });

@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { HOST_CHOSEN_PROVIDER_API_PATH } from "@/lib/host/routes";
 
 const SelectedProvider = createContext<string | null>(null);
 const SaySelectedProvider = createContext<(providerId: string | null) => void>(() => undefined);
@@ -22,6 +23,20 @@ export function HostFrameHost({ initial, children }: { initial: string | null; c
 export function HostShownHost({ providerId }: { providerId: string | null }) {
   const say = useContext(SaySelectedProvider);
   useEffect(() => say(providerId), [say, providerId]);
+  return null;
+}
+
+/**
+ * After a link, the host this page opened is written back as the chosen one (#964): the server checks it again and keeps it, also as
+ * the one chosen before (what a later link to a host this person cannot open falls back to). Draws nothing; a failure changes nothing.
+ */
+export function HostChoiceWriteBack({ providerId }: { providerId: string }) {
+  useEffect(() => {
+    void fetch(HOST_CHOSEN_PROVIDER_API_PATH, {
+      method: "POST", credentials: "same-origin", keepalive: true, cache: "no-store",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ providerId }),
+    }).catch(() => undefined);
+  }, [providerId]);
   return null;
 }
 

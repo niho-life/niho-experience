@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ chosen: null as string | null, session: null as Record<string, unknown> | null, load: { status: "ok", actorId: "operator-a", providers: [] } as Record<string, unknown>, assignments: vi.fn(), config: { hostMailEnabled: false, otaGuestDetailsEnabled: false } }));
+const mocks = vi.hoisted(() => ({ adopted: [] as (string | null)[], chosen: null as string | null, session: null as Record<string, unknown> | null, load: { status: "ok", actorId: "operator-a", providers: [] } as Record<string, unknown>, assignments: vi.fn(), config: { hostMailEnabled: false, otaGuestDetailsEnabled: false } }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ get config() { return mocks.config; } }));
 vi.mock("@/lib/host/server", async () => {
@@ -10,6 +10,7 @@ vi.mock("@/lib/host/server", async () => {
 });
 vi.mock("@/lib/experience/store-server", () => ({ productOperatorRepository: () => ({ listAssignments: mocks.assignments }) }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (name === "niho_host_provider" && mocks.chosen !== null ? { name, value: mocks.chosen } : undefined) }) }));
+vi.mock("@/host/adopted-host-server", () => ({ adoptHost: (id: string | null) => { mocks.adopted.push(id); } }));
 
 import { calendarActor, resolveCalendarContext } from "./calendar-actor";
 
@@ -49,7 +50,10 @@ describe("calendar actor", () => {
     // A product's entry opens the chosen host too.
     expect(await resolveCalendarContext({ experience: "product-synthetic" })).toMatchObject({ choice: { id: "owner-b" }, providerNotFound: false });
     mocks.chosen = "provider-a";
+    mocks.adopted = [];
     expect(await resolveCalendarContext({})).toMatchObject({ choice: { kind: "OPERATOR", id: "provider-a" }, providerNotFound: false });
+    // The screen opens the operator's host: its frame names it (withShownHost).
+    expect(mocks.adopted).toEqual(["provider-a"]);
     expect(await resolveCalendarContext({ providerId: "owner-a" })).toMatchObject({ choice: { id: "owner-a" } });
     expect(await resolveCalendarContext({}, { chosen: false })).toMatchObject({ choice: { id: "owner-a" }, providerNotFound: false });
     // A host this person cannot open is ignored, without a word.

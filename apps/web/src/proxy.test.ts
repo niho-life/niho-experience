@@ -30,6 +30,8 @@ const state = vi.hoisted(() => ({
   requests: { record: vi.fn() },
   repository: { adminList: vi.fn(), adminRead: vi.fn(), adminSave: vi.fn() },
   incoming: new Headers(),
+  /** The cookies `next/headers` gives a page (#964): what the proxy's answers left in the browser. */
+  jar: new Map<string, string>(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ config: state.config, isPreview: false }));
@@ -41,7 +43,7 @@ vi.mock("google-auth-library", () => ({
     }
   },
 }));
-vi.mock("next/headers", () => ({ headers: async () => state.incoming, cookies: async () => ({ get: () => undefined }) }));
+vi.mock("next/headers", () => ({ headers: async () => state.incoming, cookies: async () => ({ get: (name: string) => (state.jar.has(name) ? { name, value: state.jar.get(name)! } : undefined) }) }));
 vi.mock("@/lib/experience/store-server", () => ({
   adminSessions: () => null,
   operatorCliRequests: () => state.requests,
@@ -54,6 +56,7 @@ import { OPERATOR_ASSERTION_HEADER, OPERATOR_BODY_LIMIT, OPERATOR_PHOTO_BODY_LIM
 import { adminActorIdForGoogleSubject } from "@niho-experience/experience-store";
 import { config as proxyConfig, proxy } from "./proxy";
 import { HOST_CONSOLE_SECTIONS } from "@/lib/host/chosen-provider";
+import { chosenHost } from "@/lib/host/chosen-provider-server";
 
 const TOKEN = `${"a".repeat(20)}.${"b".repeat(20)}.${"c".repeat(20)}`;
 const goodPayload = () => ({ iss: "https://accounts.google.com", aud: AUDIENCE, sub: SUBJECT, email: "Admin.Sample@niho.life", email_verified: true, hd: "niho.life", exp: Math.floor(Date.now() / 1000) + 3600 });
@@ -166,12 +169,23 @@ describe("the host console's ?providerId= (#964)", () => {
     expect(cookiesOf(other).get("niho_host_provider")?.value).toBe("provider-b");
   });
 
-  it("keeps the choice so far as the one before, so a link to a host this person cannot open does not lose it", async () => {
-    const response = await proxy(request("/host/bookings?providerId=provider-b", { headers: { cookie: "niho_host_provider=provider-a" } }));
-    expect(cookiesOf(response).get("niho_host_provider")?.value).toBe("provider-b");
-    expect(cookiesOf(response).get("niho_host_provider_prev")?.value).toBe("provider-a");
-    const same = await proxy(request("/host/bookings?providerId=provider-a", { headers: { cookie: "niho_host_provider=provider-a" } }));
-    expect(cookiesOf(same).has("niho_host_provider_prev")).toBe(false);
+  it("leaves the one chosen before as it is: only a host the server checked is kept there, so links to hosts this person cannot open never lose it", async () => {
+    // The browser's cookies after the page that opened provider-b wrote it back (checked).
+    state.jar = new Map([["niho_host_provider", "provider-b"], ["niho_host_provider_prev", "provider-b"]]);
+    const follow = async (path: string) => {
+      const header = [...state.jar].map(([name, value]) => `${name}=${value}`).join("; ");
+      const response = await proxy(request(path, { headers: { cookie: header } }));
+      expect(cookiesOf(response).has("niho_host_provider_prev"), path).toBe(false);
+      for (const [name, { value }] of cookiesOf(response)) state.jar.set(name, value);
+    };
+    // Two links in a row to hosts this person cannot open (X, then Y before the page wrote anything back).
+    await follow("/host/bookings?providerId=host-x");
+    await follow("/host/menu?providerId=host-y");
+    expect(state.jar.get("niho_host_provider")).toBe("host-y");
+    expect(state.jar.get("niho_host_provider_prev")).toBe("provider-b");
+    const host = await chosenHost((id) => (id === "provider-b" ? "MEMBER" : null));
+    expect(host).toMatchObject({ id: "provider-b", askedMissing: true, ignored: true });
+    state.jar = new Map();
   });
 
   it("takes out an empty or doubled value without a word, and marks a value that is not a host without choosing it", async () => {

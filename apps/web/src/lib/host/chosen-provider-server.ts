@@ -47,6 +47,18 @@ export async function chosenHost(kindOf: (id: string) => ChosenHostKind | Promis
 }
 
 /**
+ * The host to write back as the chosen one after a page opened `providerId` (#964), or null when the cookies already say it. A link
+ * leaves only its ask (the chosen value, unchecked, and its mark); the page that opens a host then has it written back, checked, as the
+ * chosen one and as the one before it. Nothing is written while nothing was ever chosen (the first host opens).
+ */
+export async function choiceToWriteBack(providerId: string | null): Promise<string | null> {
+  if (!providerId) return null;
+  const { chosen, previous, asked } = await readChosenCookies();
+  if (asked === null && chosen === null) return null;
+  return asked !== null || chosen !== providerId || previous !== providerId ? providerId : null;
+}
+
+/**
  * Empties the chosen host (a logout: nothing is chosen for whoever uses this browser next). Appended as headers, as clearSessionCookie
  * does: `response.cookies.set` would write its own list over the Set-Cookie headers appended before it.
  */

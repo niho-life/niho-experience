@@ -1,8 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { config as appConfig } from "@/lib/config";
 import { OPERATOR_ASSERTION_HEADER, gateOperatorRequest, operatorApiPath } from "@/lib/admin/operator-cli";
-import { HOST_PROVIDER_ASKED_COOKIE, HOST_PROVIDER_ASKED_MAX_AGE, HOST_PROVIDER_COOKIE, HOST_PROVIDER_PREVIOUS_COOKIE, hostProviderCookieOptions, hostProviderLinkRedirect } from "@/lib/host/chosen-provider";
-import { nihoIdOrNull } from "@/lib/host/providers";
+import { HOST_PROVIDER_ASKED_COOKIE, HOST_PROVIDER_ASKED_MAX_AGE, HOST_PROVIDER_COOKIE, hostProviderCookieOptions, hostProviderLinkRedirect } from "@/lib/host/chosen-provider";
 
 const CANDIDATE_HOST = "(?:travel-candidate|experience(?:-stg)?-candidate)\\.niho\\.life";
 const CANDIDATE_BOOKING_FORM = /^\/(?:ja\/|embed\/)?experiences\/[^/]+\/book(?:\/|$)/;
@@ -46,12 +45,10 @@ function hostProviderLinkResponse(request: NextRequest): NextResponse | null {
   if (fetchMode !== null && fetchMode !== "navigate") return new NextResponse(null, { status: 204, headers: NO_STORE });
   // The proxy takes an absolute address only; it is this request's own (`nextUrl`), with `providerId` taken out.
   const response = NextResponse.redirect(redirect.location, { status: 303, headers: NO_STORE });
-  if (redirect.providerId) {
-    // The choice so far stays as the one before: a link to a host this person cannot open does not lose it (the page opens it instead).
-    const current = nihoIdOrNull(request.cookies.get(HOST_PROVIDER_COOKIE)?.value);
-    if (current && current !== redirect.providerId) response.cookies.set(HOST_PROVIDER_PREVIOUS_COOKIE, current, hostProviderCookieOptions());
-    response.cookies.set(HOST_PROVIDER_COOKIE, redirect.providerId, hostProviderCookieOptions());
-  }
+  // Only the ask: the link's host (unchecked) and its mark. The one chosen before is left as it is: only a host the server has checked is
+  // ever kept there (the page that opens a host writes it back, /host/api/chosen-provider), so a link to a host this person cannot open,
+  // or two of them, never loses the choice.
+  if (redirect.providerId) response.cookies.set(HOST_PROVIDER_COOKIE, redirect.providerId, hostProviderCookieOptions());
   if (redirect.asked) response.cookies.set(HOST_PROVIDER_ASKED_COOKIE, redirect.asked, hostProviderCookieOptions(HOST_PROVIDER_ASKED_MAX_AGE));
   return response;
 }

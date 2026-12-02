@@ -5,6 +5,7 @@ import { nihoIdOrNull, selectProvider, toProviderChoice, type HostConsoleChoice,
 import { HOST_BOOKINGS_PATH, HOST_CALENDAR_PATH, HOST_SETTINGS_PATH } from "@/lib/host/routes";
 import { cache } from "react";
 import { chosenHost, type ChosenHostKind } from "@/lib/host/chosen-provider-server";
+import { adoptHost } from "@/host/adopted-host-server";
 import { loadHostProviders, noStoreJson, readHostSession } from "@/lib/host/server";
 import { accessTokenUsable } from "@/lib/host/session";
 import { productOperatorRepository } from "./store-server";
@@ -79,7 +80,10 @@ const calendarContext = cache(async (named: string | null, useChosen: boolean): 
  * API passes `{ chosen: false }` and names its host. Shared within a request (the page and the frame ask the same).
  */
 export async function resolveCalendarContext(query: Record<string, string | string[] | undefined>, options: { readonly chosen?: boolean } = {}): Promise<CalendarPageContext | null> {
-  return calendarContext(typeof query.providerId === "string" ? query.providerId : null, options.chosen !== false);
+  const context = await calendarContext(typeof query.providerId === "string" ? query.providerId : null, options.chosen !== false);
+  // The page opens this choice (an operator's host on the screens they have): the frame follows it (withShownHost).
+  if (context && options.chosen !== false) adoptHost(context.choice?.id ?? null);
+  return context;
 }
 
 /** The page selector and HostShell must use the same product authority projection. */

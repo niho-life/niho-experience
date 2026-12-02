@@ -4,6 +4,7 @@ import type { ExperienceHostApiClient as LegacyExperienceHostApiClient } from "@
 import { nihoIdOrNull, selectProvider, type HostProvider } from "@/lib/host/providers";
 import { cache } from "react";
 import { chosenHost } from "@/lib/host/chosen-provider-server";
+import { adoptHost } from "./adopted-host-server";
 import { hostApiClient, isHostMock, loadHostProviders, readHostSession, selectedHostApiClient } from "@/lib/host/server";
 import { accessTokenUsable, nihoSessionOrNull, type HostSession, type NihoHostSession } from "@/lib/host/session";
 import { experiencePublicationRepository, productOperatorRepository } from "@/lib/experience/store-server";
@@ -87,7 +88,10 @@ async function productOperatorHosts(actorId: string): Promise<ReadonlySet<string
  * screen shows, which the screen names, never on a choice made in another tab. Shared within a request.
  */
 export async function hostPageContext(query: SearchParams, options: { readonly chosen?: boolean } = {}): Promise<HostPageContext | null> {
-  return pageContext(typeof query.providerId === "string" ? query.providerId : null, options.chosen !== false);
+  const context = await pageContext(typeof query.providerId === "string" ? query.providerId : null, options.chosen !== false);
+  // The page shows this host (the frame follows it, withShownHost); a screen that then opens an operator's host says so after.
+  if (context && options.chosen !== false) adoptHost(context.provider?.id ?? null);
+  return context;
 }
 
 export interface HostConsoleData {

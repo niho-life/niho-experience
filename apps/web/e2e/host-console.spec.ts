@@ -311,17 +311,24 @@ test.describe("the host stays chosen, out of the address (#964)", () => {
     await expectProvider(page, "サンプル工房");
   });
 
-  test("a link to a host this account cannot open does not lose the host chosen so far, and says so only there", async ({ page }) => {
+  test("links to hosts this account cannot open, one after another, do not lose the host chosen so far, and say so only there", async ({ page }) => {
+    const writtenBack = () => page.waitForResponse((response) => response.url().endsWith("/host/api/chosen-provider") && response.request().method() === "POST");
     await signIn(page);
+    let wrote = writtenBack();
     await page.goto("/host/menu?providerId=sample-provider-studio");
+    expect((await wrote).status()).toBe(204);
     await expectProvider(page, "サンプル工房");
-    await page.goto("/host/menu?providerId=someone-else");
-    await expect(page).toHaveURL(/\/host\/menu$/);
-    await expectProvider(page, "サンプル工房");
-    await expect(page.locator("main")).toContainText("指定されたホストを開けませんでした");
-    await expect(page.locator("main")).not.toContainText("someone-else");
-    // Once the link's short mark is gone (15 seconds), the pages stay on the studio without the notice.
-    await page.context().clearCookies({ name: "niho_host_provider_asked" });
+    for (const stranger of ["someone-else", "someone-else-too"]) {
+      wrote = writtenBack();
+      await page.goto(`/host/menu?providerId=${stranger}`);
+      await expect(page).toHaveURL(/\/host\/menu$/);
+      await expectProvider(page, "サンプル工房");
+      await expect(page.locator("main"), stranger).toContainText("指定されたホストを開けませんでした");
+      await expect(page.locator("main")).not.toContainText(stranger);
+      // The page wrote the host it opened back, checked: the studio stays chosen.
+      expect((await wrote).status()).toBe(204);
+    }
+    // The next page stays on the studio, without the notice.
     await page.goto("/host/menu");
     await expectProvider(page, "サンプル工房");
     await expect(page.locator("main")).not.toContainText("指定されたホストを開けませんでした");

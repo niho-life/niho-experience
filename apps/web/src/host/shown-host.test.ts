@@ -4,9 +4,12 @@ import { isValidElement, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+const state = vi.hoisted(() => ({ adopted: undefined as string | null | undefined, writeBack: null as string | null }));
 vi.mock("./console-frame-server", () => ({ consoleShownHostId: async () => "provider-b" }));
+vi.mock("./adopted-host-server", () => ({ adoptedHost: () => state.adopted }));
+vi.mock("@/lib/host/chosen-provider-server", () => ({ choiceToWriteBack: async (id: string | null) => (state.writeBack === id ? id : null) }));
 
-import { HostShownHost } from "@/components/host/HostSelectedProvider";
+import { HostChoiceWriteBack, HostShownHost } from "@/components/host/HostSelectedProvider";
 import { restoredFromBackForwardCache } from "@/components/host/HostChosenProviderSync";
 import { withShownHost } from "./shown-host";
 
@@ -23,14 +26,32 @@ function pages(dir: string): string[] {
 }
 
 describe("the console's pages say which host they are for (#964)", () => {
-  it("draws the page with the host the console shows for this browser's choice, before the page itself", async () => {
-    const Page = withShownHost(async ({ name }: { name: string }) => `page ${name}`);
-    const tree = await Page({ name: "bookings" });
+  const parts = (tree: unknown) => (tree as ReactElement<{ children: [ReactElement<{ providerId: string | null }>, ReactElement<{ providerId: string }> | null, string] }>).props.children;
+
+  it("tells the frame the host the page itself opened: a member screen reached with an operator's host chosen has the member host's frame", async () => {
+    state.adopted = "provider-a";
+    state.writeBack = null;
+    const tree = await withShownHost(async ({ name }: { name: string }) => `page ${name}`)({ name: "experiences" });
     expect(isValidElement(tree)).toBe(true);
-    const [shown, page] = (tree as ReactElement<{ children: [ReactElement<{ providerId: string | null }>, string] }>).props.children;
+    const [shown, writeBack, page] = parts(tree);
     expect(shown.type).toBe(HostShownHost);
+    expect(shown.props.providerId).toBe("provider-a");
+    expect(writeBack).toBeNull();
+    expect(page).toBe("page experiences");
+  });
+
+  it("falls back to the host the console shows for this browser's choice when the page opened none through the helpers", async () => {
+    state.adopted = undefined;
+    const [shown] = parts(await withShownHost(async () => "page")({}));
     expect(shown.props.providerId).toBe("provider-b");
-    expect(page).toBe("page bookings");
+  });
+
+  it("writes the opened host back as the chosen one when the cookies do not say it yet (after a link)", async () => {
+    state.adopted = "provider-a";
+    state.writeBack = "provider-a";
+    const [, writeBack] = parts(await withShownHost(async () => "page")({}));
+    expect(writeBack?.type).toBe(HostChoiceWriteBack);
+    expect(writeBack?.props.providerId).toBe("provider-a");
   });
 
   it("lets a page's own redirect or not-found through", async () => {

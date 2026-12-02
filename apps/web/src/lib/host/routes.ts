@@ -38,6 +38,8 @@ export const HOST_INVITE_PATH = "/host/auth/invite";
 export const HOST_TEAM_INVITE_PATH = "/host/auth/team-invite";
 export const HOST_INVITATIONS_PATH = "/host/invitations";
 export const HOST_API_PREFIX = "/host/api/";
+/** The host a console page opened, written back as the chosen one (#964, chosen-provider.ts). */
+export const HOST_CHOSEN_PROVIDER_API_PATH = "/host/api/chosen-provider";
 /** Creates a short-lived Express dashboard login link after server-side OWNER checks. */
 export const HOST_STRIPE_LOGIN_PATH = "/host/api/stripe-login";
 /**
