@@ -82,7 +82,7 @@ async function mountHost(
   product: ReturnType<typeof baseProduct>,
   patches: Array<Record<string, unknown>> = [],
   translations: Array<Record<string, unknown>> = [],
-  options: { owner?: boolean; embedEnabled?: boolean; host?: "members"; guideResponse?: Record<string, unknown>; guidePutResponse?: Record<string, unknown>; guideSaves?: Array<Record<string, unknown>>; guideSaveStatus?: number; localDraft?: Record<string, unknown>; url?: string } = {},
+  options: { owner?: boolean; embedEnabled?: boolean; host?: "members"; guideResponse?: Record<string, unknown>; guidePutResponse?: Record<string, unknown>; guideSaves?: Array<Record<string, unknown>>; guideSaveStatus?: number; localDraft?: Record<string, unknown>; url?: string; pageView?: (query: URLSearchParams) => { status?: number; json: unknown } } = {},
 ) {
   let providerMediaReads = 0;
   await page.route(`${ORIGIN}/`, (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div>' }));
@@ -109,15 +109,22 @@ async function mountHost(
     return route.fulfill({ status: options.guideSaveStatus ?? 200, json: options.guidePutResponse ?? { bookingGuide: { version: 4, guide: posted.guide, updatedAtUtc: "2026-11-29T00:00:00.000Z" } } });
   });
   await page.route(`${ORIGIN}/host/api/products/synthetic-product/classification`, (route) => route.fulfill({ status: 404, json: {} }));
+  if (options.pageView) {
+    const answer = options.pageView;
+    await page.route(`${ORIGIN}/host/api/products/synthetic-product/page-view*`, (route) => {
+      const { status, json } = answer(new URL(route.request().url()).searchParams);
+      return route.fulfill({ status: status ?? 200, json });
+    });
+  }
   await page.goto(`${ORIGIN}/`);
   await page.evaluate((value) => {
     Object.defineProperty(globalThis, "process", { value: { env: { NODE_ENV: "development" } } });
     if (value.localDraft) sessionStorage.setItem("experience-product-draft:synthetic-product", JSON.stringify(value.localDraft));
     if (value.url) window.history.replaceState(null, "", value.url);
-  }, options);
+  }, { localDraft: options.localDraft, url: options.url });
   await page.addStyleTag({ content: style });
   await page.addScriptTag({ content: bundle });
-  await page.evaluate((value) => window.mountHostPublication(false, value.host, value.owner ?? true, value.embedEnabled ?? true), options);
+  await page.evaluate((value) => window.mountHostPublication(false, value.host, value.owner ?? true, value.embedEnabled ?? true), { host: options.host, owner: options.owner, embedEnabled: options.embedEnabled });
   return { providerMediaReads: () => providerMediaReads };
 }
 
@@ -346,22 +353,21 @@ test("the editor fits narrow phones, tablets, and desktop with long text", async
   }
 });
 
-test("on a wide screen the first needed item opens by itself, without an address or a history entry", async ({ page }) => {
+test("on a wide screen, with no item chosen, the page beside the list is what a traveller sees; no item opens by itself, and no address or history entry is made (#840)", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  // 公開に必要で未入力の項目があれば、それを開く（無ければ写真）。
   const product = baseProduct({ publicationBlockers: ["MANUSCRIPT_REQUIRED"] }, { lead: "" });
   await mountHost(page, product);
-  await expect(page.getByRole("dialog", { name: "ひとこと紹介", exact: true })).toBeVisible();
+  await expect(page.locator("[data-host-publication-preview]")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "ひとこと紹介", exact: true })).toHaveCount(0);
   await expect(page).not.toHaveURL(/edit=/);
   await expect(page.locator('div:has(> [data-editor-card="lead"])')).toContainText("未入力");
-  await expect(page.locator('[data-editor-card="lead"]')).toHaveAttribute("aria-current", "true");
-  await expect(page.getByRole("dialog", { name: "ひとこと紹介", exact: true }).getByRole("heading", { name: "ひとこと紹介" })).not.toBeFocused();
+  await expect(page.locator('[data-editor-card="lead"]')).not.toHaveAttribute("aria-current", "true");
 });
 
-test("leaving the item that is open by itself asks first when it has unsaved input", async ({ page }) => {
+test("leaving an item with unsaved input asks first", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mountHost(page, baseProduct({ publicationBlockers: ["MANUSCRIPT_REQUIRED"] }, { lead: "" }));
-  const lead = page.getByRole("dialog", { name: "ひとこと紹介", exact: true });
+  const lead = await openEditor(page, "ひとこと紹介");
   await lead.getByRole("textbox", { name: "ひとこと紹介" }).fill("Typed here");
   await page.locator('[data-editor-card="title"]').click();
   const ask = page.getByRole("dialog", { name: "変更を捨てますか？" });
@@ -422,15 +428,15 @@ test("on a wide screen switching to 予約と掲載 opens 料金 and back opens 
   await expect(page.getByRole("dialog", { name: "写真", exact: true })).toBeVisible();
 });
 
-test("switching tabs with unsaved input in the item that opened by itself asks first, and drops only that item", async ({ page }) => {
+test("switching tabs with unsaved input in the open item asks first, and drops only that item", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   const product = baseProduct({ publicationBlockers: ["MANUSCRIPT_REQUIRED"] }, { lead: "" });
-  // 体験名とひとこと紹介の両方に、保存していない入力がある。ひとこと紹介が「何も選んでいないとき」に開く項目。
+  // 体験名とひとこと紹介の両方に、保存していない入力がある。開いているのは、ひとこと紹介。
   await mountHost(page, product, [], [], { localDraft: {
     slug: product.draft.slug, title: "Restored title", unitAmount: "5000",
     content: { ...product.draft.content, lead: "Restored lead" }, terms: {}, media: [],
   } });
-  const lead = page.getByRole("dialog", { name: "ひとこと紹介", exact: true });
+  const lead = await openEditor(page, "ひとこと紹介");
   await expect(lead.getByRole("textbox", { name: "ひとこと紹介" })).toHaveValue("Restored lead");
   await openTab(page, "予約と掲載");
   // 確認より先に何も動かない：区分も、開いている項目も、入力も、そのまま。
@@ -1555,5 +1561,107 @@ test("a product taking bookings with no guide says it is not there yet, that it 
   await mountHost(page, baseProduct());
   const closed = await openEditor(page, "予約後に送る集合案内");
   await expect(closed).not.toContainText("まだ入れていません");
+});
+
+/** A synthetic page for the preview beside the editor (#840): what `/host/api/products/{id}/page-view` answers. */
+function previewView(title = "Preview walk") {
+  const offer = {
+    id: "o1", name: title, shortDescription: null, pricing: { currency: "JPY", taxIncluded: true, adultPriceYen: 8000, child: null }, capacity: 6, maxPartySize: 6,
+    minimumParticipants: 1, minimumChargeableParticipants: 1, cancellationTerms: { cancellationWindowMinutesBeforeStart: 1440, refundBasisPoints: 10000 }, durationMinutes: 90,
+    startTime: "10:00", weekdays: [0, 6], cancellationPolicy: { code: "FREE_UNTIL_24H", freeCancellationHoursBefore: 24 }, acceptanceMode: "INSTANT", bookingQuestions: [], bookingQuestionsFingerprint: "b".repeat(64),
+  };
+  const publication = {
+    slug: "preview-walk", publicTitle: title, sellerDisplayName: "Synthetic Seller", bookingAvailable: true, providerPublicName: "Synthetic Host", providerKind: "PERSON",
+    content: { lead: "A walk to preview.", description: "What a traveller reads.", facts: { language: "English" }, highlights: ["One"], included: ["Tea"], notIncluded: [],
+      knowBeforeYouGo: ["Arrive on time."], notSuitableFor: [], timeline: [], faq: [{ question: "Is it far?", answer: "No." }] },
+    japanese: { title: "見え方の散歩", lead: "見え方を確かめる散歩。", description: "旅行者が読むこと。", language: "英語", highlights: [], included: ["お茶"], notIncluded: [], knowBeforeYouGo: [], notSuitableFor: [], timeline: [], faq: [] },
+    photos: [], providerPhoto: null, businessLogo: null, meetingOverview: "Near the station", meetingPointDisclosure: "AFTER_BOOKING", meetingPoint: null, publicMapPoint: null, publicMapArea: null,
+    japaneseOnly: false, publishedAtUtc: "2026-11-01T00:00:00.000Z", currency: "JPY", unitAmount: 8000,
+  };
+  return { view: {
+    item: { publication, saleTerms: { title, currency: "JPY", sellerDisplayName: "Synthetic Seller", offers: [offer], conditionsVersion: null }, sellerDisclosure: null, hostBio: null, memberProfiles: [] },
+    reads: { reviews: null, nextDates: [], leadHours: null, relatedGuides: { guides: [], draftSlugs: [] }, relatedCards: [], classification: { category: "food", area: "kamakura", companions: [], occasions: [] } },
+    settings: { siteUrl: "https://experience.example", bookingsEnabled: true, guestBookingEnabled: true, guestQuestionsEnabled: false, groupInquiryEnabled: true, peoplePagesEnabled: false, nihoWebOrigin: "https://niho.example", translationNotice: false },
+  } };
+}
+
+test("with no item chosen, the page beside the list says which page it is, and 「◯◯を編集」 opens that item, by mouse and by keyboard (#840)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const asked: string[] = [];
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true, publicationNeedsUpdate: true }), [], [], {
+    pageView: (query) => { asked.push(`${query.get("source")}:${query.get("locale")}`); return { json: previewView(query.get("source") === "draft" ? "Preview walk, draft" : "Preview walk") }; },
+  });
+  const preview = page.locator("[data-host-publication-preview]");
+  const shown = preview.getByRole("group", { name: "見え方" });
+  await expect(shown.getByRole("button", { name: "公開中のページ" })).toHaveAttribute("aria-pressed", "true");
+  await expect(preview).toContainText("保存した変更は、まだページに出ていません");
+  await expect(preview.locator("[data-preview-page] h1")).toHaveText("Preview walk");
+  // The saved draft, read once when first shown.
+  await shown.getByRole("button", { name: "下書きの見え方" }).click();
+  await expect(preview.locator("[data-preview-page] h1")).toHaveText("Preview walk, draft");
+  await expect(preview).not.toContainText("保存した変更は、まだページに出ていません");
+  await shown.getByRole("button", { name: "公開中のページ" }).click();
+  await expect(preview.locator("[data-preview-page] h1")).toHaveText("Preview walk");
+  expect(asked).toEqual(["published:en", "draft:en"]);
+  // Pressing a part opens its item; closing it brings the page back.
+  await preview.locator('[data-edit-part="title"]').click();
+  await expect(page.getByRole("dialog", { name: "体験名", exact: true })).toBeVisible();
+  await expect(preview).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-host-publication-preview]")).toBeVisible();
+  // The keyboard reaches the same entries, by name: 「ひとこと紹介を編集」, Enter opens it.
+  const lead = page.locator("[data-host-publication-preview]").getByRole("button", { name: "ひとこと紹介を編集" });
+  await lead.focus();
+  await expect(lead).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("dialog", { name: "ひとこと紹介", exact: true })).toBeVisible();
+});
+
+test("the page beside the list moves nothing: its links, booking and questions cannot be pressed or reached; only the edit entries can (#840)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mountHost(page, baseProduct({ status: "PUBLISHED", bookingOpen: true }), [], [], { pageView: () => ({ json: previewView() }) });
+  const shown = page.locator("[data-preview-page]");
+  await expect(shown.locator("h1")).toHaveText("Preview walk");
+  const url = page.url();
+  // Every link and every control of the page is inert; the editor's entries are not.
+  const live = await shown.evaluate((root) => [...root.querySelectorAll("a, button, input, select, textarea, summary")]
+    .filter((element) => !element.closest("[inert]")).map((element) => element.getAttribute("data-edit-target") ?? element.outerHTML.slice(0, 60)));
+  expect(live.length).toBeGreaterThan(0);
+  for (const entry of live) expect(entry).toMatch(/^(photos|title|language|price|party|cancellation|lead|highlights|description|timeline|included|members|meeting|notes|faq)$/);
+  await shown.getByText("A walk to preview.").click({ force: true });
+  await page.keyboard.press("Escape");
+  await shown.getByRole("heading", { name: "Is it far?" }).click({ force: true }).catch(() => undefined);
+  expect(page.url()).toBe(url);
+});
+
+test("the page beside the list follows the language on the left, says when that language has no page, and can be read again after a failure, while editing goes on (#840)", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  let fail = true;
+  await mountHost(page, baseProduct(), [], [], {
+    pageView: (query) => {
+      if (fail) return { status: 503, json: {} };
+      return query.get("locale") === "ja" ? { json: { view: null, reason: "LANGUAGE" } } : { json: previewView() };
+    },
+  });
+  const preview = page.locator("[data-host-publication-preview]");
+  // Not public: only the saved draft, named in words.
+  await expect(preview.getByRole("heading", { name: "下書きの見え方" })).toBeVisible();
+  await expect(preview.getByRole("group", { name: "見え方" })).toHaveCount(0);
+  await expect(preview).toContainText("ページを読み込めませんでした。編集は続けられます。");
+  // The list still opens an item.
+  await openEditor(page, "体験名");
+  await page.keyboard.press("Escape");
+  fail = false;
+  await page.locator("[data-host-publication-preview]").getByRole("button", { name: "読み込み直す" }).click();
+  await expect(page.locator("[data-preview-page] h1")).toHaveText("Preview walk");
+  await page.getByRole("group", { name: "原稿の言語" }).getByRole("button", { name: /日本語/ }).click();
+  await expect(page.locator("[data-host-publication-preview]")).toContainText("この言語のページはまだありません");
+});
+
+test("below lg there is no page beside the list (#840)", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mountHost(page, baseProduct(), [], [], { pageView: () => ({ json: previewView() }) });
+  await expect(page.locator('[data-editor-card="title"]')).toBeVisible();
+  await expect(page.locator("[data-host-publication-preview]")).toHaveCount(0);
 });
 

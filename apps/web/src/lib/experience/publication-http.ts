@@ -39,6 +39,8 @@ import {
   type PublicationHostOperation,
 } from "./publication-host-boundary";
 import { requestedProviderId } from "./provider-context";
+import { loadSitePublicationReads, NO_GUIDES, sitePublicationSettings } from "./site-publication-reads";
+import { sitePublicationHasLocale, sitePublicExperienceFor } from "./site-publications";
 import { experiencePublicMediaStorage } from "./public-media-storage";
 import { GuideCoverImageError, processGuideCoverImage, readGuideCoverInput } from "@/lib/guide-cover-image";
 import { anthropicTranslator } from "@/lib/translation/anthropic";
@@ -449,6 +451,52 @@ export async function publicationCollectionRequest(request: Request, action: "li
     const product = await prepared.repository.createDraft(prepared.context.actor, body as ExperiencePublicationDraftCreateInput);
     return noStoreJson({ product: await productDto(prepared.repository, prepared.context.actor, product.id) }, 201);
   } catch (error) { return mapStoreError(error); }
+}
+
+/**
+ * `GET /host/api/products/{id}/page-view?locale=en|ja&source=published|draft` (#840): the page a traveller sees, for the host's editor. Read only, for any
+ * member of the provider. Assembled by the public page's own functions (the same projection, sale terms, seller line, bio, members and reads), so it is
+ * the page as it is (`published`) or as the last saved draft would be (`draft`). A draft's photos are served by the host's media routes (they are not
+ * public yet). Guides are left out (they are long, and never part of what the host edits). `view: null` with a reason: no such page, or not in this language.
+ */
+export async function publicationPageViewRequest(request: Request, context: PublicationProductContext): Promise<Response> {
+  if (!config.experienceHostPublicationApiEnabled) return responseError("NOT_FOUND", 404);
+  const productId = (await context.params).productId;
+  if (!PRODUCT_ID.test(productId)) return responseError("NOT_FOUND", 404);
+  const url = new URL(request.url);
+  const one = (key: string) => (url.searchParams.getAll(key).length === 1 ? url.searchParams.get(key) : null);
+  const locale = one("locale");
+  const source = one("source");
+  if ((locale !== "en" && locale !== "ja") || (source !== "published" && source !== "draft")
+    || [...url.searchParams.keys()].some((key) => key !== "providerId" && key !== "locale" && key !== "source")) return responseError("INVALID_INPUT", 400);
+  const scoped = new URL(url);
+  scoped.searchParams.delete("locale");
+  scoped.searchParams.delete("source");
+  const requested = requestedProviderId(new Request(scoped), NOT_FOUND); if (!requested.ok) return requested.response;
+  if (!publicationHostMutationAllowed(request)) return responseError("FORBIDDEN", 403);
+  const prepared = await prepareHost("READ", requested.providerId, "none");
+  if (!prepared.ok) return prepared.response;
+  const actor = prepared.context.actor;
+  try {
+    const found = await prepared.repository.getHostPageView(actor, productId, source);
+    if (!found) return noStoreJson({ view: null, reason: "NONE" });
+    if (!sitePublicationHasLocale(found, locale)) return noStoreJson({ view: null, reason: "LANGUAGE" });
+    const publication = source === "draft" ? {
+      ...found,
+      photos: found.photos.map((photo) => ({ ...photo, src: hostMediaSrc(photo.src, (id) => hostProductMediaPath(actor.providerId, productId, id)) })),
+      providerPhoto: found.providerPhoto ? { ...found.providerPhoto, src: hostMediaSrc(found.providerPhoto.src, (id) => providerMediaUrl(actor.providerId, id)) } : null,
+      businessLogo: found.businessLogo ? { ...found.businessLogo, src: hostMediaSrc(found.businessLogo.src, (id) => providerMediaUrl(actor.providerId, id)) } : null,
+    } : found;
+    const item = await sitePublicExperienceFor(publication, locale);
+    const reads = await loadSitePublicationReads(item, locale);
+    return noStoreJson({ view: { item, reads: { ...reads, relatedGuides: NO_GUIDES }, settings: sitePublicationSettings() } });
+  } catch (error) { return mapStoreError(error); }
+}
+
+/** A public media URL (`/api/public/experience-media/{id}`, `/api/public/experience-provider-media/{id}`) as the host's own route for the same asset. */
+function hostMediaSrc(src: string, host: (assetId: string) => string): string {
+  const match = /^\/api\/public\/experience-(?:provider-)?media\/([^/?#]+)$/.exec(src);
+  return match ? host(decodeURIComponent(match[1]!)) : src;
 }
 
 /** Host product operations. One opaque version covers draft, sale terms and publication state. */

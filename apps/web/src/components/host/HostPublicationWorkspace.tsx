@@ -52,6 +52,8 @@ import { canonicalPublicationJson as canonicalJson, confirmPublicationEnglish, e
 import { photoRightsConfirmed, type PhotoRightsConfirmation } from "./photo-rights";
 import { HOST_MENU_ROW, HostBookingLinkCopy } from "./HostBookingLinkCopy";
 import { HostBookingGuideFields, useHostBookingGuide } from "./HostBookingGuides";
+import { HostPublicationPreview } from "./HostPublicationPreview";
+import { previewEditTargets } from "./publication-preview";
 import { HostGuestChangeSetting } from "./HostGuestChangeSetting";
 import { providerBookingLinkAvailable } from "@/lib/provider-booking-link";
 import { EMBED_JAPANESE_ONLY, EMBED_NOT_PUBLISHED, embedIntro } from "@/host/embed-copy";
@@ -297,7 +299,10 @@ export function HostPublicationWorkspace({
   const defaultCards = cardInput && savedText && editorSaved
     ? buildEditorCards({ ...cardInput, blockerContext: { missingKeys: missingManuscriptKeys(publicationListing(editorSaved.content), savedText.english, savedText.japanese), cancellationNeedsParty } })
     : [];
-  const defaultItem = wide && defaultCards.length
+  // From `lg`, an experience's editor shows the page a traveller sees when no item is chosen (#840): nothing opens by itself. The Admin's draft
+  // and a new experience have no page yet, and keep opening the item that needs filling first.
+  const pagePreview = wide && !adminDraft && !create && !!productId;
+  const defaultItem = wide && defaultCards.length && !pagePreview
     ? defaultEditorItem({ requiredEmpty: requiredEmptyItems(defaultCards), available: availableEditorItems(defaultCards), tab: manualTab })
     : null;
   const navigation = useExperienceEditorNavigation({
@@ -1995,7 +2000,11 @@ export function HostPublicationWorkspace({
             {nextStage.reason ? <p id="host-editor-next-reason" className="text-meta text-muted">{nextStage.reason}</p> : null}
           </div> : null}
         </div>}
-        editor={<HostExperienceItemEditor item={shownItem} label={shownItem ? EDITOR_ITEMS[shownItem].label : ""} explicit={navigation.item !== null} variant={shownItem ? VARIANT[shownItem] ?? "column" : "column"}
+        // The item editor stays mounted (it returns the focus to the item's card when the item closes); the page shows in its place while no item is open.
+        editor={<div className="grid min-h-0 min-w-0">
+          {pagePreview && !shownItem ? <HostPublicationPreview productId={product.id} providerId={providerId} locale={L} published={pagePublished} pending={pagePending}
+            revision={String(product.version)} targets={previewEditTargets(new Set(cards.flatMap((card) => (card.entry === "schedule" ? [] : [card.entry as EditorItem]))), openItem)} /> : null}
+          <HostExperienceItemEditor item={shownItem} label={shownItem ? EDITOR_ITEMS[shownItem].label : ""} explicit={navigation.item !== null} variant={shownItem ? VARIANT[shownItem] ?? "column" : "column"}
           editable={!!canEditItem} busy={busy || bookingGuide.busy || translationBusy} effect={effect}
           note={nextStageAvailable && unsavedInput && !conflictProduct ? (needsSave && nextStage.reason ? nextStage.reason : "入力を保存すると、公開や受付の操作ができます。") : null}
           dirty={!conflictProduct && !!shownItem && (draftItemChanged(shownItem) || (shownItem === "photos" && mediaNeedsPublication))}
@@ -2005,7 +2014,8 @@ export function HostPublicationWorkspace({
           {shownItem && editorInfo[shownItem] ? <p className="text-body text-muted">{editorInfo[shownItem]}</p> : null}
           {shownItem ? editor[shownItem] : null}
           {reference}
-        </HostExperienceItemEditor>}
+        </HostExperienceItemEditor>
+        </div>}
       />
       {navigation.pending ? <HostConfirmDialog title="変更を捨てますか？" description="この項目の保存していない入力が消えます。" focusRef={stateConfirmStay} stayRef={stateConfirmStay}
         confirm={<button type="submit" className={DANGER_BUTTON}>変更を捨てる</button>} onConfirm={navigation.confirm} onClose={navigation.cancel} /> : null}
