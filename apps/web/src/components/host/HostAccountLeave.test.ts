@@ -6,16 +6,75 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ config: { nihoWebOrigin: "https://niho.example.test" } }));
 vi.mock("./HostAppWindow", () => ({ HostLoginLink: () => null }));
 
-import { AccountLeaveSection } from "./HostAccountPanel";
+import { closureBlockerRows } from "@/host/closure";
+import { AccountLeaveSection, type AccountLeaveItem } from "./HostAccountPanel";
 
-describe("アカウント画面の「やめたいとき」（決定 K、#890 9）", () => {
-  it("ページと受付はいつでも止められること、登録の取り消しは事務局へ、問い合わせを言う。保存の期間は書かない", () => {
-    const html = renderToStaticMarkup(createElement(AccountLeaveSection));
-    expect(html).toContain("やめたいとき");
-    expect(html).toContain("ページと受付は、いつでも止められます。登録の取り消しは、事務局へ連絡してください。");
-    expect(html).toContain("NIHOに問い合わせ");
+const OWNER: AccountLeaveItem = { providerId: "synthetic-host", providerName: "合成のホスト", role: "OWNER", leave: false, closure: { status: "live", blockers: [] } };
+const MEMBER: AccountLeaveItem = { providerId: "other-host", providerName: "別の合成ホスト", role: "COHOST", leave: true, closure: null };
+const render = (items?: AccountLeaveItem[]) => renderToStaticMarkup(createElement(AccountLeaveSection, items ? { items } : {}));
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+describe("アカウント画面の「やめたいとき」（#942）", () => {
+  it("見出しは短い名詞。アカウントを消すのは、まだ事務局へ。保存の期間は書かない", () => {
+    const html = render();
+    expect(html).toMatch(/<h2[^>]*>やめたいとき<\/h2>/);
+    expect(html).toContain("アカウントを消すときは、事務局へ連絡してください。");
     expect(html).toContain('href="mailto:info@niho.life');
-    // 保存の期間（年・日・か月）には触れない。
-    expect(html).not.toMatch(/保存|\d+\s*(年|か月|ヶ月|日間)/);
+    expect(text(render([OWNER, MEMBER]))).not.toMatch(/保存|\d+\s*(年|か月|ヶ月|日間)/);
+  });
+
+  it("メンバー（オーナー以外）は、役割と「抜ける」。抜けられない設定のときは出さない", () => {
+    const html = render([MEMBER]);
+    expect(html).toContain("別の合成ホスト");
+    expect(html).toContain("スタッフ");
+    expect(html).toMatch(/<button[^>]*type="button"[^>]*>抜ける<\/button>/);
+    expect(render([{ ...MEMBER, leave: false }])).not.toContain("抜ける");
+  });
+
+  it("オーナーには、閉じる前に片付けるものを、それぞれの画面へのリンクと一緒に出す", () => {
+    const html = render([{ ...OWNER, closure: { status: "live", blockers: [
+      { kind: "UPCOMING_BOOKINGS", count: 2 }, { kind: "APPROVALS", count: 1 }, { kind: "PAYOUTS", count: 3 }, { kind: "QUEUED", count: 1 },
+    ] } }]);
+    const words = text(html);
+    expect(words).toContain("閉じる前に");
+    expect(words).toContain("これからの予約 2件");
+    expect(words).toContain("承認待ちの申込 1件");
+    expect(words).toContain("精算の済んでいない売上 3件");
+    expect(words).toContain("送信待ちのお知らせ 1件");
+    // Each to the screen that settles it, for this host; the office's own things to the contact; what settles itself says so.
+    expect(html).toMatch(/<a href="\/host\/bookings\?providerId=synthetic-host"[^>]*>開く<\/a>/);
+    expect(html).toMatch(/<a href="\/host\/sales\?providerId=synthetic-host"[^>]*>開く<\/a>/);
+    expect(words).toContain("しばらくすると片付きます");
+    expect(html.match(/href="mailto:info@niho\.life/g)?.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("片付けるものが無いとき・確かめられなかったときを分けて言い、閉じるボタンは押せない（2本目まで）", () => {
+    expect(text(render([OWNER]))).toContain("片付けるものはありません。");
+    const failed = text(render([{ ...OWNER, closure: { status: "error" } }]));
+    expect(failed).toContain("確かめられませんでした。");
+    expect(failed).not.toContain("片付けるものはありません。");
+    const html = render([OWNER]);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>ホストを閉じる<\/button>/);
+    expect(html).toContain("準備中です。");
+    // What closing does, and that it cannot be undone, comes before the button.
+    expect(text(html)).toContain("閉じると、ページと受付を止め、紹介文・写真・メンバーを外します。予約と精算の記録は残ります。閉じたホストは元に戻せません。");
+    expect(html.indexOf("元に戻せません")).toBeLessThan(html.indexOf("ホストを閉じる"));
+  });
+
+  it("オーナーの確認が読めない（Experience のアカウントではない）ときは、そのホストの行を出さない", () => {
+    expect(render([{ ...OWNER, closure: null }])).not.toContain("合成のホスト");
+  });
+});
+
+describe("閉じる前に片付けるものの行（#942）", () => {
+  it("並びはそのまま、行き先はホストを付けた画面か、事務局か、待てば済むか", () => {
+    const rows = closureBlockerRows("synthetic-host", [
+      { kind: "MESSAGES", count: 1 }, { kind: "DISPUTES", count: 1 }, { kind: "HOLDS", count: 2 },
+    ]);
+    expect(rows.map(({ kind, href, office, waits }) => [kind, href, office, waits])).toEqual([
+      ["MESSAGES", "/host/messages?providerId=synthetic-host", false, false],
+      ["DISPUTES", null, true, false],
+      ["HOLDS", null, false, true],
+    ]);
   });
 });

@@ -12,6 +12,13 @@
 
 体験本文・料金・公開は今回のチーム権限に含めない。これらの編集画面は別作業で整理中であり、既存の OWNER 境界を保持する。旧 NIHO の COHOST consumer 契約は別の legacy mode のまま維持する。
 
+## メンバーが自分で抜ける（#942）
+
+- アカウント画面の「やめたいとき」で、OWNER 以外（COHOST・EDITOR・VIEWER）が自分でそのホストから抜けられる。`POST /host/api/team/{providerId}/leave`（本文なし。誰が抜けるかはセッションで決め、欄では受けない）→ `HostTeamRepository.leave`。チームの flag（`EXPERIENCE_HOST_TEAM_ENABLED`）と同じ条件で開く。
+- 抜けると、その行は `active=false` になる（行は消さない。ほかの表が参照している）。team revision を 1 上げるので、OWNER の古い追加・解除は `409` になる。ホストの画面・予約・メッセージ・通知はすぐ閉じ、メンバーのプロフィールは公開に出なくなる（`member-profiles.ts` は現役のメンバーだけを読む）。通知の宛先は、どのホストにも属さなくなった次の job で消える。
+- 2 回押しても害はない（2 回目は `ALREADY_LEFT`）。command の行は作らない（`provider_team_commands` は OWNER の操作の記録で、migration を足さないため）。
+- OWNER は抜けられない（`409 {"error":"owner"}`）。ホストの OWNER は 1 人だけで、引き継ぎはまだ無いので、OWNER は閉じる（[host-closure.md](host-closure.md)）。
+
 ## 招待（#636）
 
 `EXPERIENCE_HOST_TEAM_INVITATIONS_ENABLED`（既定 `false`、配備変数 `HOST_TEAM_INVITATIONS_ENABLED`）が `true` のとき、OWNER は相手のメールアドレスへ COHOST の招待を出せる。相手は招待メールのリンクから NIHO アカウントでログインして参加する。前提は `EXPERIENCE_HOST_TEAM_ENABLED`・`EXPERIENCE_HOST_NIHO_LOGIN_ENABLED`・`EXPERIENCE_HOST_MAIL_ENABLED`（mail job）・`HOST_CONSOLE_ENABLED`・`EXPERIENCE_HOST_ACCOUNTS_ENABLED`・DB で、どれかが欠けると起動時に止まる。migration `0088_provider_team_invitations.sql` と runtime grants（`provider_team_invitations`: SELECT / INSERT / UPDATE、DELETE なし）を先に適用する。OFF の間は、画面・API・job・ログインの挙動は今までと変わらない（`/host/api/team/{providerId}/invitations*` と `/host/auth/team-invite` は 404、`/host/auth/login?teaminvite=1` は無視される）。
