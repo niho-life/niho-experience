@@ -83,36 +83,20 @@ describe("設定 in two panes (#844)", () => {
   });
 });
 
-describe("NIHOサポート is listed for the earlier contract only (#891 10)", () => {
+describe("売り方 replaces NIHOサポート in the list (#940)", () => {
   const plans = { independent: false, nihoSupport: false, agent: false };
 
-  it("is not listed for a host on the two current plans, whatever it has chosen", async () => {
-    state.sales = { plans: { ...plans, independent: true }, legacySupportContract: false };
-    expect(await frame()).not.toContain("NIHOサポート</span>");
-    state.sales = { plans: { ...plans, nihoSupport: true }, legacySupportContract: false };
-    expect(await frame()).not.toContain("NIHOサポート</span>");
-    state.sales = { plans, legacySupportContract: false };
-    const html = await frame();
-    expect(html).not.toContain("NIHOサポート</span>");
-    // The rest of 設定 is as it was.
-    expect(html).toContain("受取口座");
-    expect(html).toContain("販売者表示");
+  it("lists 売り方 to the owner whatever the host sells with, and never NIHOサポート; the frame reads no sales facts for it", async () => {
+    for (const sales of [{ plans: { ...plans, independent: true }, legacySupportContract: false }, { plans, legacySupportContract: true }, null]) {
+      state.sales = sales;
+      const html = await frame();
+      expect(html).toContain("売り方</span>");
+      expect(html).not.toContain("NIHOサポート</span>");
+      expect(html).toContain("受取口座");
+    }
   });
 
-  it("stays listed for a host on the earlier contract, so it can still agree and withdraw", async () => {
-    state.sales = { plans, legacySupportContract: true };
-    expect(await frame()).toContain("NIHOサポート</span>");
-    state.sales = { plans: { ...plans, independent: true }, legacySupportContract: true };
-    expect(await frame()).toContain("NIHOサポート</span>");
-  });
-
-  it("stays listed when the facts cannot be read: a host that may still need the agreement is never shut out", async () => {
-    state.sales = null;
-    expect(await frame()).toContain("NIHOサポート</span>");
-  });
-
-  it("is never read for a role without the entry", async () => {
-    state.sales = { plans, legacySupportContract: false };
-    expect(await frame({ role: "EDITOR" })).not.toContain("NIHOサポート</span>");
+  it("is not listed for a role that cannot choose a plan", async () => {
+    expect(await frame({ role: "EDITOR" })).not.toContain("売り方</span>");
   });
 });

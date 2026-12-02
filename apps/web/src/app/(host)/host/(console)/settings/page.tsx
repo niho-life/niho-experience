@@ -11,6 +11,7 @@ import { HostStandaloneTranslateSetting } from "@/components/host/HostStandalone
 import type { HostSettingsSection } from "@/lib/host/settings-navigation";
 import { HostSettingsIndex } from "@/components/host/HostSettingsIndex";
 import { HostSupportSettingsPanel } from "@/components/host/HostSupportSettingsPanel";
+import { HostSalesPlans } from "@/components/host/HostSalesPlans";
 import { HostPayoutAccountPanel } from "@/components/host/HostPayoutAccountPanel";
 import { HostArticleLinksPanel } from "@/components/host/HostArticleLinksPanel";
 import { HostEmptyState } from "@/components/host/HostEmptyState";
@@ -29,9 +30,9 @@ import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYP
 import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
-import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, hostSupportPath, withProvider, withQuery } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_PROFILE_PATH, HOST_SETTINGS_PATH, withProvider, withQuery } from "@/lib/host/routes";
 import { hostSettingsDefaultItem, hostSettingsFrameGroups, type HostSettingsFrameKey } from "@/lib/host/settings-frame";
-import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSectionOrNull } from "@/lib/host/settings-navigation";
+import { HOST_SETTINGS_SECTION_TITLES, hostSettingsForwardPath, hostSettingsSectionOrNull, hostSettingsSectionPath } from "@/lib/host/settings-navigation";
 import type { HostSession } from "@/lib/host/session";
 import { isHostMock } from "@/lib/host/server";
 import { nihoIdOrNull } from "@/lib/host/providers";
@@ -55,7 +56,7 @@ const FRAME_KEY: Readonly<Partial<Record<HostSettingsSection, HostSettingsFrameK
   calendar: "calendar",
   notifications: "notifications",
   articles: "articles",
-  support: "support",
+  sales: "sales",
   translation: "translation",
 };
 
@@ -122,12 +123,12 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const connect = providerNotFound ? null : connectStep(query.connect);
   const payoutOutcome = providerNotFound ? null : payoutConsentOutcomeOrNull(query.payout);
   const requestedSection = connect || payoutOutcome ? "payout" : hostSettingsSectionOrNull(query.section);
-  // A host that could not be opened (the address names one the person does not have) must not lead, by way of ?section=support, to another host's
-  // consent screen without a word: the overview and its notice instead (#868).
-  const section = providerNotFound && requestedSection === "support" ? null : requestedSection;
-  // `?section=support` used to be a hop: one 「NIHOサポート設定を開く」 and nothing else. The screen is NIHOサポート itself, in the same two panes; the owner goes straight to
-  // it and another role (which has no such entry) to the overview, keeping the host (#868).
-  if (section === "support") redirect(provider.memberRole === "OWNER" ? hostSupportPath("EXPERIENCE_PROVIDER", provider.id) : withProvider(HOST_SETTINGS_PATH, provider.id));
+  // A host that could not be opened (the address names one the person does not have) must not lead, by way of ?section=support or ?section=sales, to
+  // another host's sales plans and agreement without a word: the overview and its notice instead (#868).
+  const section = providerNotFound && (requestedSection === "support" || requestedSection === "sales") ? null : requestedSection;
+  // `?section=support` was NIHOサポート (the earlier contract's agreement, #868): it is 売り方 now (#940), where that agreement sits folded while the host
+  // still has such a sale. The owner goes there, another role (which has no such entry) to the overview, keeping the host.
+  if (section === "support") redirect(provider.memberRole === "OWNER" ? hostSettingsSectionPath(provider.id, "sales") : withProvider(HOST_SETTINGS_PATH, provider.id));
   const missingNotice = providerNotFound ? <div className="mb-6"><HostNotice tone="warn">指定されたホストを開けませんでした。利用できる設定を表示しています。</HostNotice></div> : null;
   /** Each screen sits in the two panes (#844): the left list from `lg`, the way back below it. `back="link"`: the shell draws its own header above a settings screen. */
   const framed = (current: HostSettingsFrameKey | null, body: ReactNode, options: { heading?: "h1" | "p"; back?: "link" | false } = {}) => (
@@ -140,10 +141,7 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
     // From `lg` the left list is the overview and the page moves on to the first item that reads nothing from outside (HostSettingsDefaultItem; a Stripe
     // or Google screen is never opened by itself, and a host that could not be opened keeps its notice in view). Below `lg` the cards are the overview, as before, and they stay mounted so an old #settings-* hash still forwards.
     const articlesEnabled = config.hostArticleLinksEnabled || config.nihoWriterEnabled;
-    // NIHOサポート is the earlier contract's agreement: a host on the two current plans is not offered it (#891 10). Unknown: it stays.
-    const salesContext = provider.memberRole === "OWNER" && !providerNotFound ? await loadHostSalesContext(provider.id) : null;
-    const supportEntry = salesContext ? salesContext.legacySupportContract : undefined;
-    const firstItem = hostSettingsDefaultItem(hostSettingsFrameGroups({ providerId: provider.id, role: provider.memberRole, articlesEnabled, translationEntry: standaloneTranslation !== null, membersEnabled: hostTeamMode(session) !== "off", ...(supportEntry === undefined ? {} : { supportEntry }) }));
+    const firstItem = hostSettingsDefaultItem(hostSettingsFrameGroups({ providerId: provider.id, role: provider.memberRole, articlesEnabled, translationEntry: standaloneTranslation !== null, membersEnabled: hostTeamMode(session) !== "off" }));
     return framed(null, <>
       {firstItem && !providerNotFound ? <HostSettingsDefaultItem href={firstItem.href} /> : null}
       <div className="lg:hidden">
@@ -160,7 +158,6 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
             articlesEnabled={articlesEnabled}
             standaloneTranslation={standaloneTranslation}
             membersEnabled={hostTeamMode(session) !== "off"}
-            {...(supportEntry === undefined ? {} : { supportEntry })}
           />
           <p className="mt-6 border-t border-line pt-4 text-body text-muted">
             通知の届け先やこの端末など、あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, provider.id)} className="text-action inline-flex min-h-6 items-center  text-moss underline underline-offset-4">アカウント</Link>」にあります。
@@ -174,6 +171,18 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
         </HostPageBody>
       </div>
     </>, { heading: "h1", back: false });
+  }
+  if (section === "sales") {
+    // 売り方 (#940): which sales plan each experience is on, and the way to its 販売プラン. Changing a plan is the OWNER's (as NIHOサポート was): another
+    // role goes to the overview, as it did from NIHOサポート.
+    if (provider.memberRole !== "OWNER") redirect(withProvider(HOST_SETTINGS_PATH, provider.id));
+    const salesContext = await loadHostSalesContext(provider.id);
+    return framed("sales", (
+      <HostPageBody width="form">
+        <PageHead title={HOST_SETTINGS_SECTION_TITLES.sales} />
+        <HostSalesPlans key={provider.id} providerId={provider.id} displayName={provider.displayName} legacy={salesContext ? salesContext.legacySupportContract : null} />
+      </HostPageBody>
+    ));
   }
   if (section === "translation") {
     if (!standaloneTranslation) redirect(withProvider(HOST_SETTINGS_PATH, provider.id));

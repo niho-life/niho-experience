@@ -85,13 +85,13 @@ describe("host settings server assembly", () => {
     expect(state.loadConsole).not.toHaveBeenCalled();
   });
 
-  it("sends ?section=support straight to NIHOサポート for the owner, and to the overview for another role (#868)", async () => {
+  it("sends ?section=support (NIHOサポート) to 売り方 for the owner, and to the overview for another role (#868, #940)", async () => {
     const redirected = async (role: string) => {
       state.providerRole = role;
       try { await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one", section: "support" }) }); } catch (error) { return (error as { digest?: string }).digest ?? String(error); }
       return null;
     };
-    expect(await redirected("OWNER")).toContain("/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=provider-one");
+    expect(await redirected("OWNER")).toContain("/host/settings?providerId=provider-one&section=sales");
     expect(await redirected("EDITOR")).toContain("/host/settings?providerId=provider-one");
     expect(state.loadConsole).not.toHaveBeenCalled();
   });

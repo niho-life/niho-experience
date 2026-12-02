@@ -271,7 +271,7 @@ test("設定の後方互換表示は五つのパネルで、集合案内は体�
   }
   await expect(page.locator("main").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
   await page.goto("/host/settings?section=all");
-  await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText(["掲載情報", "売上受取口座", "カレンダー", "通知設定", "NIHOサポート"]);
+  await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText(["掲載情報", "売上受取口座", "カレンダー", "通知設定", "売り方"]);
 
   const provider = page.getByRole("region", { name: "掲載情報" });
   await expect(provider).not.toContainText("審査");

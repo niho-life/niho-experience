@@ -14,6 +14,8 @@ import {
  */
 
 const CARD_PLACE = "[data-metrics-place]";
+/** 体験の詳細のスマホの写真の帯（`MobileGalleryViewV1`）。 */
+const MOBILE_PHOTOS = '[aria-roledescription="carousel"]';
 /** 体験カード：置き場所の印の中の `article`、またはそれ自体が印の付いたカード（記事の中の体験の案内）。 */
 const CARD = `${CARD_PLACE} article, [data-metrics-card]`;
 
@@ -92,7 +94,7 @@ export function TravelerMetricsView({ slug, locale }: { readonly slug: string; r
     const sections = new Set<MetricSection>();
     const sectionObserver = typeof IntersectionObserver === "undefined" ? null : new IntersectionObserver((entries) => {
       for (const entry of entries) {
-        const name = (entry.target as HTMLElement).dataset.metricsSection;
+        const name = (entry.target as HTMLElement).dataset.metricsSection ?? (entry.target.matches(MOBILE_PHOTOS) ? "photos" : undefined);
         if (!entry.isIntersecting || !name || !(METRIC_SECTIONS as readonly string[]).includes(name) || sections.has(name as MetricSection)) continue;
         // 節の3割、または画面の半分が見えたら「見えた」。
         const enough = entry.intersectionRect.height >= Math.min(entry.boundingClientRect.height * 0.3, window.innerHeight * 0.5);
@@ -101,7 +103,8 @@ export function TravelerMetricsView({ slug, locale }: { readonly slug: string; r
         sendTravelerMetric({ event: "section", slug, locale, detail: name, source });
       }
     }, { threshold: [0, 0.3, 0.6, 1] });
-    for (const element of document.querySelectorAll("[data-metrics-section]")) sectionObserver?.observe(element);
+    // スマホの写真は、表示の部品（presentation、固定）に手を入れず、その写真の帯（carousel）を写真の節として見る。
+    for (const element of document.querySelectorAll(`[data-metrics-section], ${MOBILE_PHOTOS}`)) sectionObserver?.observe(element);
 
     let visibleMs = 0;
     let last = Date.now();

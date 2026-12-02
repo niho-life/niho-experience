@@ -2,6 +2,8 @@
 
 決定日：2026-10-23。Host本人が、現在OWNERである通常Spotまたは外部Providerについて、NIHO事務局の通常サポートを確認・変更する。既存のProvider設定だけに置くと通常Spotのホストへ不要なProvider登録を強いるため、`/host/support`を独立画面にした。
 
+体験の提供者（`EXPERIENCE_PROVIDER`）のホスト自身の入口は、設定 › 売り方（`/host/settings?section=sales`、#940、オーナー決定 2026-12-02）に移した。売り方は体験ごとに体験の「販売プラン」で選び、ここ（ホスト全体の ON／OFF）は前の契約の体験があるあいだだけ、売り方の画面に「前の契約の条件」としてたたんで出す（同意の文面・版・API は変えない）。ホスト自身の古い `/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=…` は、事務局向けの対象一覧が開いていない環境では売り方へ送る。対象一覧（`hostKind` なしの `/host/support`）と、それが開いている環境の流れは変えない。
+
 ## 正本と配備境界
 
 - 正本はNIHO側の選別済み`experience-host-support-settings-api.openapi.json` v1.0.1。sourceCommit `4787c3b34b2c30d51a9f0f523c34f865c20e4230`、JSON SHA256 `9cff926462fe388b8ff5a8c82a582eb26d6aafc8eba49f5468ea064021c07a75`、状態は`agreed-not-deployed`。
