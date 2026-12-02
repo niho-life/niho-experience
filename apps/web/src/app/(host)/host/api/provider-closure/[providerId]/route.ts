@@ -1,15 +1,21 @@
-import { StoreAccessDeniedError, StoreValidationError } from "@niho-experience/experience-store";
+import { HOST_ACCOUNT_LIMITS, StoreAccessDeniedError, StoreValidationError } from "@niho-experience/experience-store";
 import { revokeClosedHostGoogle } from "@/host/closure-server";
 import { config } from "@/lib/config";
 import { providerClosureRepository } from "@/lib/experience/store-server";
 import { readBoundedJson } from "@/lib/host/bounded-json";
+import { reauthenticationHref } from "@/lib/host/niho-identity-server";
 import { nihoIdOrNull } from "@/lib/host/providers";
 import { mutationFromSameOrigin } from "@/lib/host/relay";
+import { HOST_ACCOUNT_PATH, HOST_EMAIL_SIGN_IN_PATH, withQuery } from "@/lib/host/routes";
 import { isHostMock, noStoreJson, readHostSession } from "@/lib/host/server";
+import { recentlyAuthenticated } from "@/lib/host/session";
 
 type Context = { params: Promise<{ providerId: string }> };
 
 const COMMAND_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Where a sign-in made again for closing comes back to: やめたいとき on the account screen. */
+const CLOSE_RETURN = `${HOST_ACCOUNT_PATH}#account-leave`;
 
 function closeInput(value: unknown): { readonly commandId: string; readonly confirmName: string } | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -25,6 +31,10 @@ function closeInput(value: unknown): { readonly commandId: string; readonly conf
  * the session. The store checks again, in the closing transaction, that nothing is left (409 `blocked` with what it found) and that the name
  * is the host's (400 `name`). After the commit, the Google grant is ended at Google (a failure there is logged and changes nothing).
  * A second press answers 200 ALREADY_CLOSED. In the mock preview nothing changes.
+ *
+ * It cannot be undone and the name to type is on the screen, so a session left open is not enough: as for withdrawing the payout
+ * consent, the last sign-in must be within 30 minutes. Otherwise 401 `reauth` with where to sign in again (at NIHO for a bound NIHO
+ * account, else by the emailed link), which comes back to やめたいとき; the screen goes there.
  */
 export async function POST(request: Request, context: Context) {
   if (!mutationFromSameOrigin(request.method, request.headers, new URL(config.siteUrl).origin)) return noStoreJson({ error: "forbidden" }, 403);
@@ -43,6 +53,10 @@ export async function POST(request: Request, context: Context) {
   try { session = await readHostSession(); }
   catch { return noStoreJson({ error: "closure_unavailable" }, 503); }
   if (!session || session.kind !== "experience") return noStoreJson({ error: "unauthenticated" }, 401);
+  if (!recentlyAuthenticated(session, Date.now(), HOST_ACCOUNT_LIMITS.recentAuthenticationMinutes)) {
+    const emailed = withQuery(HOST_EMAIL_SIGN_IN_PATH, { reauth: "1", next: CLOSE_RETURN });
+    return noStoreJson({ error: "reauth", href: await reauthenticationHref(session.hostAccountId, CLOSE_RETURN).catch(() => emailed) }, 401);
+  }
 
   try {
     const result = await repository.close({ providerId, hostAccountId: session.hostAccountId, ...input });

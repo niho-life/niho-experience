@@ -23,7 +23,7 @@ describe("予約ページまわりの日本語（#59）", () => {
   });
 
   it("ホストとのメッセージ：日本語の枠、ホストの日本語、日本語の送信欄とクイック返信", () => {
-    const conversation = { open: true, messages: [
+    const conversation = { open: true, hostClosed: false, messages: [
       { id: "1", from: "guest" as const, atUtc: "2026-11-14T00:00:00.000Z", body: "こんにちは" },
       { id: "2", from: "host" as const, atUtc: "2026-11-14T01:00:00.000Z", body: "お待ちしています" },
       { id: "3", from: "support" as const, atUtc: "2026-11-14T02:00:00.000Z", body: "ご連絡ありがとうございます" },
@@ -40,6 +40,17 @@ describe("予約ページまわりの日本語（#59）", () => {
     expect(markup).toContain("遅れそうです");
     expect(markup).not.toContain("Send message");
     expect(html(createElement(BookingMessages, { publicBookingId: "x", hostDisplayName: "合成ホスト", timeZone: "Asia/Tokyo", conversation: null, locale: "ja" }))).toContain("読み込めませんでした");
+  });
+
+  it("閉じたホストの予約は、メッセージを閉じ、NIHO への連絡を案内する（#942）", () => {
+    const props = { publicBookingId: "0f8fad5b-d9cb-469f-a165-70867728950e", hostDisplayName: "合成ホスト", timeZone: "Asia/Tokyo" };
+    const closed = { open: false, hostClosed: true, messages: [] };
+    const ja = html(createElement(BookingMessages, { ...props, conversation: closed, locale: "ja" }));
+    expect(ja).toContain("合成ホストは受付を終えました。");
+    expect(ja).toContain("mailto:info@niho.life");
+    expect(ja).not.toContain("メッセージを送る");
+    expect(html(createElement(BookingMessages, { ...props, conversation: closed }))).toContain("has closed. For anything about this booking");
+    expect(html(createElement(BookingMessages, { ...props, conversation: { open: false, hostClosed: false, messages: [] }, locale: "ja" }))).not.toContain("受付を終えました");
   });
 
   it("送信の失敗は日本語の文言になる", () => {

@@ -36,7 +36,7 @@ import { PRODUCT_COLUMNS, requireMembership } from "./repository.ts";
 import { lockProviderInventory } from "./inventory.ts";
 import { recordBookingEvent, requestChannelReconciliation } from "./booking-status.ts";
 import { enqueueOfficeNotices, readHostFirsts } from "./office-notices.ts";
-import { CLAIMED_PUBLICATION_SLUGS_CTE, VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
+import { CLAIMED_PUBLICATION_SLUGS_CTE, providerOpenSql, VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
 import { withTransaction } from "./transaction.ts";
 import {
   JAPANESE_ONLY_ENGLISH_FINGERPRINT,
@@ -2169,7 +2169,7 @@ export class ExperiencePublicationRepository {
                   AND team_member.niho_user_id !~ '^hst_[0-9a-f]{32}$') AS single_member
          FROM provider_memberships m
          JOIN experience_host_seller_profiles p ON p.provider_id=m.provider_id AND p.legacy_provider_id IS NOT NULL
-        WHERE m.member_identity_id=$1 AND m.active=true AND m.role IN ('OWNER','EDITOR')
+        WHERE m.member_identity_id=$1 AND m.active=true AND m.role IN ('OWNER','EDITOR') AND ${providerOpenSql("m.provider_id")}
         ORDER BY p.provider_display_name COLLATE "C",p.provider_id COLLATE "C"`,
       [nihoUserId],
     );

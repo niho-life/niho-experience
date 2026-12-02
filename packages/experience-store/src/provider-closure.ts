@@ -230,6 +230,8 @@ export interface ProviderClosureSummary {
   readonly operatorGrants: number;
   /** The Google calendar connection and the bookings feed (each 0 or 1). */
   readonly googleCalendar: number;
+  /** 1 when the Google grant is left in place at Google because another host's connection is plainly the same person's. */
+  readonly googleGrantKept: number;
   readonly calendarFeed: number;
   /** Mail addresses and push subscriptions of people who have no host left. */
   readonly notificationAddresses: number;
@@ -337,16 +339,30 @@ async function stopListings(client: PoolClient, providerId: string, actorId: str
   return stopped.rowCount ?? 0;
 }
 
-/** The host's Google calendar (its rows; the token itself is revoked by the caller after the commit) and the bookings feed. */
-async function disconnectCalendars(client: PoolClient, providerId: string): Promise<{ readonly sealed: string | null; readonly google: number; readonly feed: number }> {
-  const connection = await client.query<{ encrypted_refresh_token: string }>(
-    "DELETE FROM provider_google_connections WHERE provider_id=$1 RETURNING encrypted_refresh_token",
+/**
+ * The host's Google calendar (its rows; the grant itself is revoked by the caller after the commit) and the bookings feed.
+ *
+ * Revoking at Google ends the grant of that Google account to NIHO as a whole, so it would also cut another host connected with the same
+ * Google account (its busy reads turn REVOKED and its bookings close). The grant is kept (not handed back to revoke) when another host's
+ * connection is plainly the same person's: connected by the same host account, or reading or writing one of the same calendars. A
+ * different host account on the same Google account with other calendars cannot be told apart here (no Google identity is stored).
+ */
+async function disconnectCalendars(client: PoolClient, providerId: string): Promise<{ readonly sealed: string | null; readonly google: number; readonly googleShared: number; readonly feed: number }> {
+  const connection = await client.query<{ encrypted_refresh_token: string; shared: boolean }>(
+    `DELETE FROM provider_google_connections c WHERE c.provider_id=$1
+      RETURNING c.encrypted_refresh_token,
+        EXISTS (SELECT 1 FROM provider_google_connections other
+                 WHERE other.provider_id<>c.provider_id
+                   AND (other.connected_by_actor_id=c.connected_by_actor_id
+                        OR other.busy_calendar_id IN (c.busy_calendar_id,c.booking_calendar_id)
+                        OR other.booking_calendar_id IN (c.busy_calendar_id,c.booking_calendar_id))) AS shared`,
     [providerId],
   );
-  const sealed = connection.rows[0]?.encrypted_refresh_token ?? null;
+  const deleted = connection.rows[0];
+  const sealed = deleted && !deleted.shared ? deleted.encrypted_refresh_token : null;
   await client.query("DELETE FROM provider_google_calendars WHERE provider_id=$1", [providerId]);
   await client.query("DELETE FROM provider_google_calendar_inventory WHERE provider_id=$1", [providerId]);
-  if (sealed !== null) {
+  if (deleted) {
     // As 「接続を解除」 does: the resource calendars wait for a connection that will not come, and availability is recalculated.
     await client.query(
       `UPDATE resource_google_calendars SET sync_status='STALE',fresh_until=NULL,sync_dirty=true,
@@ -357,7 +373,7 @@ async function disconnectCalendars(client: PoolClient, providerId: string): Prom
     await enqueueCalendarRecalculation(client, { providerId, aggregateType: "google_calendar", aggregateId: providerId, cause: "provider_closed" });
   }
   const feed = await rowCount(client, "DELETE FROM provider_calendar_feeds WHERE provider_id=$1", [providerId]);
-  return { sealed, google: sealed === null ? 0 : 1, feed };
+  return { sealed, google: deleted ? 1 : 0, googleShared: deleted?.shared === true ? 1 : 0, feed };
 }
 
 /** Reads what a host's OWNER would have to clear before closing it, and closes it. */
@@ -407,9 +423,11 @@ export class ProviderClosureRepository {
     if (typeof input.confirmName !== "string" || input.confirmName.length > 400) throw new StoreValidationError("confirmName must be the host's name.");
     const { providerId, hostAccountId: actorId, commandId } = input;
     return withTransaction(this.#pool, async (client) => {
-      // The order every other writer of these takes: the inventory (bookings, stops), the OWNER's row, the team, the consents.
+      // The order every other writer of these takes: the inventory (bookings, stops, the office's suspension), the OWNER's row, the open
+      // invitations, the team, the provider's row, the consents. Two presses of close take turns on the inventory lock, so the closed mark
+      // is read here without a row lock.
       await lockProviderInventory(client, providerId);
-      const provider = await client.query<DbRow>("SELECT closed_at,closed_by_actor_id FROM experience_providers WHERE id=$1 FOR UPDATE", [providerId]);
+      const provider = await client.query<DbRow>("SELECT closed_at,closed_by_actor_id FROM experience_providers WHERE id=$1", [providerId]);
       const closed = provider.rows[0];
       if (!closed) throw new StoreAccessDeniedError();
       if (closed.closed_at !== null) {
@@ -420,7 +438,14 @@ export class ProviderClosureRepository {
       await requireCurrentOwner(client, input, "FOR UPDATE");
       const named = await client.query<{ name: string }>(HOST_NAME_SQL, [providerId]);
       if (!sameProviderName(input.confirmName, named.rows[0]?.name ?? "")) return { outcome: "NAME_MISMATCH" };
+      // An invitation's acceptance locks its row and then the team (host-team-invitations.ts): the open ones are taken before the team.
+      await client.query(
+        "SELECT 1 FROM provider_team_invitations WHERE provider_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL ORDER BY id FOR UPDATE",
+        [providerId]);
       const teamRevision = await lockTeam(client, providerId);
+      // The provider's row after the team, FOR NO KEY UPDATE: a membership's foreign-key check (KEY SHARE) never waits for it, while the
+      // membership trigger's FOR SHARE does (0116), so a member added at this moment waits for the close and is then refused.
+      await client.query("SELECT 1 FROM experience_providers WHERE id=$1 FOR NO KEY UPDATE", [providerId]);
       await lockConsents(client, providerId);
 
       const check = await client.query<DbRow>(CHECK_SQL, [providerId, LATE_PAYMENT_GRACE_HOURS, QUEUED_WINDOW_HOURS]);
@@ -507,6 +532,7 @@ export class ProviderClosureRepository {
         invitations: teamInvitations + operatorInvitations,
         operatorGrants: operators.rowCount ?? 0,
         googleCalendar: calendars.google,
+        googleGrantKept: calendars.googleShared,
         calendarFeed: calendars.feed,
         notificationAddresses, pushSubscriptions, payoutConsents, sellerDisclosure,
       };

@@ -145,7 +145,7 @@ describe("PostgreSQL booking messages (#285 slice 6b)", { skip: databaseUrl === 
       const sessionId = await session(context, booking.publicBookingId);
       const otherSession = await session(context, other.publicBookingId);
 
-      assert.deepEqual(await messages.readConversation(sessionId, booking.publicBookingId), { open: true, messages: [] });
+      assert.deepEqual(await messages.readConversation(sessionId, booking.publicBookingId), { open: true, hostClosed: false, messages: [] });
       const key = randomUUID();
       assert.deepEqual(await messages.sendMessage(sessionId, booking.publicBookingId, { message: "  Is there parking nearby?  ", clientRequestKey: key }), { status: "received", repeated: false });
       // A lost answer sent again is the same message; the same key with other words is refused.
@@ -172,7 +172,7 @@ describe("PostgreSQL booking messages (#285 slice 6b)", { skip: databaseUrl === 
       assert.equal(await messages.sendMessage(otherSession, booking.publicBookingId, { message: "hello", clientRequestKey: randomUUID() }), null);
       assert.equal(await messages.readConversation("x".repeat(43), booking.publicBookingId), null);
       assert.equal(await messages.readConversation(sessionId, "not-a-booking"), null);
-      assert.deepEqual(await messages.readConversation(otherSession, other.publicBookingId), { open: true, messages: [] });
+      assert.deepEqual(await messages.readConversation(otherSession, other.publicBookingId), { open: true, hostClosed: false, messages: [] });
 
       // Each message: the translation row and the host's push, ids, the experience, its time and the party only.
       const outbox = await pool.query("SELECT topic, aggregate_type, payload FROM outbox_messages WHERE topic IN ('guest_question.received', $1) ORDER BY id", [HOST_NOTIFICATION_TOPICS.bookingMessage]);

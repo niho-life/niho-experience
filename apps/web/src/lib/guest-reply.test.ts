@@ -12,6 +12,7 @@ const LINK = {
     { from: "host", atUtc: "2026-10-31T02:00:00.000Z", body: "Yes, we can." },
   ],
   expiresAtUtc: "2026-11-14T02:00:00.000Z",
+  hostClosed: false,
 };
 
 describe("the reply page's link", () => {
@@ -29,6 +30,13 @@ describe("the reply page's link", () => {
     expect(parseReplyLink({ link: { ...LINK, messages: [{ from: "admin", atUtc: LINK.expiresAtUtc, body: "x" }] } })).toBeNull();
     expect(parseReplyLink({ link: { ...LINK, guestName: "" } })).toBeNull();
     expect(parseReplyLink(null)).toBeNull();
+  });
+
+  it("reads whether the host has closed (#942), and refuses anything but a boolean there", () => {
+    expect(parseReplyLink({ link: { ...LINK, hostClosed: true } })?.hostClosed).toBe(true);
+    const older = Object.fromEntries(Object.entries(LINK).filter(([key]) => key !== "hostClosed"));
+    expect(parseReplyLink({ link: older })?.hostClosed).toBe(false);
+    expect(parseReplyLink({ link: { ...LINK, hostClosed: "yes" } })).toBeNull();
   });
 
   it("reads a message to a person (#589): about no experience, written in Japanese; and refuses a language it does not know", () => {

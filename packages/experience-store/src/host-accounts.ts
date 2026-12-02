@@ -5,6 +5,7 @@ import { isHostEmail } from "./host-mail-shared.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
 import { assertCanonicalInstant, assertStoreIdentifier } from "./validation.ts";
+import { providerOpenSql } from "./public-publication-scope.ts";
 
 /*
  * ホストのアカウント (ADR 0003, owner policy 2026-11-07, migration 0064): Experience's own host accounts. A host signs in
@@ -432,6 +433,8 @@ export class HostAccounts {
          LEFT JOIN experience_host_seller_profiles p ON p.provider_id = m.provider_id
          LEFT JOIN experience_provider_public_profiles public_profile ON public_profile.provider_id = m.provider_id
         WHERE m.member_identity_id = $1 AND m.active AND m.role IN ('OWNER', 'COHOST', 'EDITOR')
+          -- A closed host (#942) has no members left; this keeps it off the console even if a row were active.
+          AND ${providerOpenSql("m.provider_id")}
         ORDER BY provider_display_name, m.provider_id COLLATE "C"`,
       [account],
     );

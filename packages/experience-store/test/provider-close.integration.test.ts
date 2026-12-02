@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import type { Pool, PoolClient } from "pg";
 import { StoreAccessDeniedError, StoreConflictError } from "../src/errors.ts";
 import { ExperiencePublicationRepository } from "../src/experience-publication.ts";
+import { GuestQuestionRepository, bookingMessagesOpenSql } from "../src/guest-questions.ts";
 import { GuideRepository } from "../src/guides.ts";
 import { HostTeamRepository } from "../src/host-team.ts";
 import { lockProviderInventory } from "../src/inventory.ts";
@@ -208,7 +209,7 @@ describe("Closing a host (#942)", { skip: databaseUrl === undefined ? "TEST_DATA
       assert.equal(result.sealedGoogleRefreshToken, GOOGLE_TOKEN);
       assert.deepEqual(result.summary, {
         listings: 1, articles: 1, peopleListings: 1, memberProfiles: 1, hostBio: 1, photos: 2, members: 2, invitations: 2, operatorGrants: 1,
-        googleCalendar: 1, calendarFeed: 1, notificationAddresses: 2, pushSubscriptions: 2, payoutConsents: 1, sellerDisclosure: 1,
+        googleCalendar: 1, googleGrantKept: 0, calendarFeed: 1, notificationAddresses: 2, pushSubscriptions: 2, payoutConsents: 1, sellerDisclosure: 1,
       });
 
       // Pages and bookings stopped, with the reason.
@@ -411,6 +412,127 @@ describe("Closing a host (#942)", { skip: databaseUrl === undefined ? "TEST_DATA
 
       await pool.query("DROP TRIGGER synthetic_closure_fault ON experience_provider_closures");
       assert.equal((await closure.close({ providerId, hostAccountId: OWNER, commandId: randomUUID(), confirmName: HOST_NAME })).outcome, "CLOSED");
+    } finally {
+      await db.dispose();
+    }
+  });
+
+  it("keeps the Google grant when another host's connection is plainly the same person's, and revokes it otherwise", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "provider_close_google");
+    const { pool } = db;
+    try {
+      const providerId = await host(pool);
+      await account(pool, COHOST);
+      const connect = (provider: string, actor: string, busy: string, booking: string) => pool.query(
+        `INSERT INTO provider_google_connections (provider_id,connected_by_actor_id,encrypted_refresh_token,granted_scopes,busy_calendar_id,booking_calendar_id)
+         VALUES ($1,$2,$3,ARRAY['https://www.googleapis.com/auth/calendar.freebusy'],$4,$5)`,
+        [provider, actor, GOOGLE_TOKEN, busy, booking],
+      );
+      const other = async (name: string, owner: string) => {
+        const { providerId: id } = await new ExperiencePublicationRepository(pool).createAdminProvider(ADMIN, { publicDisplayName: name, providerKind: "PERSON", consentVersion: "public-profile-v1" });
+        await member(pool, id, owner, "OWNER");
+        return id;
+      };
+      // The same host account connected another host (whatever its calendars): the grant may be the same, so it stays at Google.
+      const mine = await other("Synthetic Second Host", OWNER);
+      await connect(providerId, OWNER, "busy-a", "booking-a");
+      await connect(mine, OWNER, "busy-b", "booking-b");
+      const closure = new ProviderClosureRepository(pool);
+      const kept = await closure.close({ providerId, hostAccountId: OWNER, commandId: randomUUID(), confirmName: HOST_NAME });
+      assert.equal(kept.outcome, "CLOSED");
+      if (kept.outcome !== "CLOSED") return;
+      assert.equal(kept.sealedGoogleRefreshToken, null);
+      assert.deepEqual([kept.summary.googleCalendar, kept.summary.googleGrantKept], [1, 1]);
+      assert.equal(await total(pool, "SELECT count(*) AS n FROM provider_google_connections WHERE provider_id=$1", [mine]), 1);
+
+      // Someone else, but one of the same calendars: kept too. Nothing in common: revoked.
+      const shared = await other("Synthetic Shared Calendar", COHOST);
+      await account(pool, ELSEWHERE_OWNER);
+      const apart = await other("Synthetic Apart Host", ELSEWHERE_OWNER);
+      await connect(shared, COHOST, "busy-c", "booking-shared");
+      await connect(apart, ELSEWHERE_OWNER, "busy-d", "booking-d");
+      await pool.query("DELETE FROM provider_google_connections WHERE provider_id=$1", [mine]);
+      await connect(mine, OWNER, "busy-e", "booking-shared");
+      assert.equal((await closure.close({ providerId: shared, hostAccountId: COHOST, commandId: randomUUID(), confirmName: "Synthetic Shared Calendar" }) as { sealedGoogleRefreshToken: string | null }).sealedGoogleRefreshToken, null);
+      const revoked = await closure.close({ providerId: apart, hostAccountId: ELSEWHERE_OWNER, commandId: randomUUID(), confirmName: "Synthetic Apart Host" });
+      assert.equal((revoked as { sealedGoogleRefreshToken: string | null }).sealedGoogleRefreshToken, GOOGLE_TOKEN);
+      assert.equal((revoked as { summary: { googleGrantKept: number } }).summary.googleGrantKept, 0);
+    } finally {
+      await db.dispose();
+    }
+  });
+
+  it("makes a member added while a close is under way wait for it and then refuses them; a foreign-key check does not wait", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "provider_close_member_race", { max: 4 });
+    const { pool } = db;
+    try {
+      const providerId = await host(pool);
+      await account(pool, COHOST);
+      await account(pool, OPERATOR);
+      const closing = await db.extraPool().connect();
+      try {
+        // What the close holds on the provider's row, and its closed mark not yet committed.
+        await closing.query("BEGIN");
+        await closing.query("SELECT 1 FROM experience_providers WHERE id=$1 FOR NO KEY UPDATE", [providerId]);
+        await closing.query("UPDATE experience_providers SET closed_at=clock_timestamp(),closed_by_actor_id=$2 WHERE id=$1", [providerId, OWNER]);
+        // A membership row that is not active (no trigger lock) only takes the foreign key's KEY SHARE: it does not wait.
+        await pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'VIEWER',false)", [providerId, OPERATOR]);
+        // An active member (as an OWNER added by the office, which takes no team lock) waits for the close, then is refused.
+        const joining = pool.query("INSERT INTO provider_memberships (provider_id,member_identity_id,role,active) VALUES ($1,$2,'OWNER',true)", [providerId, COHOST]);
+        const outcome = joining.then(() => "joined", (error: { code?: string }) => error.code ?? "error");
+        for (let tries = 0; ; tries += 1) {
+          const waiting = await total(pool, "SELECT count(*) AS n FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'", []);
+          if (waiting > 0) break;
+          if (tries > 200) throw new Error("The new member never waited for the close.");
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
+        await closing.query("COMMIT");
+        assert.equal(await outcome, "23514");
+      } finally {
+        closing.release();
+      }
+      assert.equal(await total(pool, "SELECT count(*) AS n FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2", [providerId, COHOST]), 0);
+    } finally {
+      await db.dispose();
+    }
+  });
+
+  it("closes the booking messages and the reply links of a closed host, so nothing waits for a reply nobody reads", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "provider_close_messages");
+    const { pool } = db;
+    try {
+      const providerId = await host(pool);
+      await hold(pool, providerId);
+      await pool.query("UPDATE bookings SET status='CONFIRMED',confirmed_at=clock_timestamp(),stripe_payment_ref='pi_closing_messages' WHERE provider_id=$1", [providerId]);
+      const open = async () => (await pool.query<{ open: boolean }>(`SELECT ${bookingMessagesOpenSql("b")} AS open FROM bookings b WHERE b.provider_id=$1`, [providerId])).rows[0]!.open;
+      // A question thread with the host's answer, and the guest's one-time reply link.
+      const thread = randomUUID();
+      const answer = randomUUID();
+      const token = "r".repeat(43);
+      await pool.query(
+        `INSERT INTO guest_question_threads (id,provider_id,product_id,topic,guest_language,needs_reply,guest_name,guest_email,guest_email_key,client_request_key)
+         VALUES ($1,$2,$3,'OTHER','EN',false,'Synthetic Guest','guest@example.test','guest@example.test',$4)`,
+        [thread, providerId, PRODUCT, `question-${thread}`],
+      );
+      await pool.query(
+        `INSERT INTO guest_question_messages (id,provider_id,thread_id,author,source,body,command_id,author_niho_user_id,delivery_status,delivered_at)
+         VALUES ($1,$2,$3,'HOST','HOST_CONSOLE','Synthetic answer',$4,$5,'SENT',clock_timestamp())`,
+        [answer, providerId, thread, randomUUID(), OWNER],
+      );
+      await pool.query(
+        "INSERT INTO guest_question_reply_tokens (token_hash,provider_id,thread_id,host_message_id,expires_at,created_at) VALUES ($1,$2,$3,$4,clock_timestamp()+interval '7 days',clock_timestamp())",
+        [createHash("sha256").update(token, "utf8").digest(), providerId, thread, answer],
+      );
+      const questions = new GuestQuestionRepository(pool);
+      assert.equal(await open(), true);
+      assert.equal((await questions.openReplyLink(token))?.hostClosed, false);
+
+      await pool.query("UPDATE experience_providers SET closed_at=clock_timestamp(),closed_by_actor_id=$2 WHERE id=$1", [providerId, OWNER]);
+      assert.equal(await open(), false);
+      const link = await questions.openReplyLink(token);
+      assert.equal(link?.hostClosed, true);
+      await assert.rejects(questions.submitGuestReply(token, { message: "Still there?", clientRequestKey: "synthetic-reply-key" }), { name: "StoreNotFoundError" });
+      assert.equal(await total(pool, "SELECT count(*) AS n FROM guest_question_threads WHERE provider_id=$1 AND needs_reply", [providerId]), 0);
     } finally {
       await db.dispose();
     }

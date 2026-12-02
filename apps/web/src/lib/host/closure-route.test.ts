@@ -4,7 +4,8 @@ import { StoreAccessDeniedError } from "@niho-experience/experience-store";
 const state = vi.hoisted(() => ({
   config: { siteUrl: "https://experience.example.test" },
   mock: false,
-  session: null as null | { kind: "experience"; hostAccountId: string } | { kind: "niho" },
+  session: null as null | { kind: "experience"; hostAccountId: string; authenticatedAtUtc: string } | { kind: "niho" },
+  reauthFails: false,
   repository: null as null | { close: ReturnType<typeof vi.fn> },
   revoked: [] as Array<[string, string | null]>,
 }));
@@ -12,6 +13,12 @@ const state = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ config: state.config }));
 vi.mock("@/lib/experience/store-server", () => ({ providerClosureRepository: () => state.repository }));
+vi.mock("@/lib/host/niho-identity-server", () => ({
+  reauthenticationHref: async (_account: string, returnTo: string) => {
+    if (state.reauthFails) throw new Error("synthetic");
+    return `/host/auth/login?reauth=1&returnTo=${encodeURIComponent(returnTo)}`;
+  },
+}));
 vi.mock("@/host/closure-server", () => ({ revokeClosedHostGoogle: async (providerId: string, sealed: string | null) => { state.revoked.push([providerId, sealed]); } }));
 vi.mock("@/lib/host/server", () => ({
   isHostMock: () => state.mock,
@@ -28,9 +35,12 @@ const headers = { origin: state.config.siteUrl, "sec-fetch-site": "same-origin",
 const press = (body: unknown = { commandId: COMMAND, confirmName: "合成のホスト" }, url = "/host/api/provider-closure/provider-a", custom = headers) =>
   closeHost(new Request(`${state.config.siteUrl}${url}`, { method: "POST", headers: custom, body: JSON.stringify(body) }), context);
 
+const signedIn = (minutesAgo: number) => ({ kind: "experience" as const, hostAccountId: OWNER, authenticatedAtUtc: new Date(Date.now() - minutesAgo * 60_000).toISOString() });
+
 beforeEach(() => {
   state.mock = false;
-  state.session = { kind: "experience", hostAccountId: OWNER };
+  state.reauthFails = false;
+  state.session = signedIn(5);
   state.revoked = [];
   state.repository = {
     close: vi.fn(async () => ({ outcome: "CLOSED", closedAtUtc: "2026-12-02T00:00:00.000Z", summary: {}, sealedGoogleRefreshToken: "v1.sealed" })),
@@ -64,6 +74,18 @@ describe("closing a host (#942)", () => {
     expect(state.revoked).toEqual([]);
   });
 
+  it("asks for a sign-in within 30 minutes first, and brings the host back to やめたいとき; nothing is closed meanwhile", async () => {
+    state.session = signedIn(31);
+    const stale = await press();
+    expect(stale.status).toBe(401);
+    expect(await stale.json()).toEqual({ error: "reauth", href: `/host/auth/login?reauth=1&returnTo=${encodeURIComponent("/host/account#account-leave")}` });
+    state.reauthFails = true;
+    expect(await (await press()).json()).toEqual({ error: "reauth", href: `/host/auth/sign-in?reauth=1&next=${encodeURIComponent("/host/account#account-leave")}` });
+    expect(state.repository?.close).not.toHaveBeenCalled();
+    state.session = signedIn(29);
+    expect((await press()).status).toBe(200);
+  });
+
   it("refuses a cross-site request, a query, a malformed body, a NIHO-login session and a closed feature; the preview changes nothing", async () => {
     expect((await press(undefined, undefined, { ...headers, origin: "https://evil.example", "sec-fetch-site": "cross-site" })).status).toBe(403);
     expect((await press(undefined, "/host/api/provider-closure/provider-a?as=someone")).status).toBe(400);
@@ -72,7 +94,7 @@ describe("closing a host (#942)", () => {
     }
     state.session = { kind: "niho" };
     expect((await press()).status).toBe(401);
-    state.session = { kind: "experience", hostAccountId: OWNER };
+    state.session = signedIn(5);
     state.repository = null;
     expect((await press()).status).toBe(404);
     state.mock = true;

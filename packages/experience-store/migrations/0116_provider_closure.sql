@@ -93,11 +93,17 @@ ALTER TABLE provider_memberships
 
 -- 外す経路ごとに列を書かなくて済むように、トリガーが埋める：外れるときは時刻と理由（書いていなければ REMOVED）、
 -- 入り直すときは空に戻す。閉じたホストには、だれも入れない（招待・追加・登録のどの経路でも）。
+-- ホストの行は FOR SHARE で読む：閉じる処理はホストの行を FOR NO KEY UPDATE で持つので、閉じている最中に入ろうとする書き込みは
+-- その確定を待ち、確定した閉じた印を読んで断られる（FOR KEY SHARE や素の読み取りでは待たずに古い値を読み、入れてしまう）。
+-- 外部キーの確かめ（KEY SHARE）は閉じる処理を待たないので、招待の承諾と閉じる処理が互いを待つことはない。
 CREATE FUNCTION provider_membership_lifecycle() RETURNS trigger
 LANGUAGE plpgsql AS $$
+DECLARE
+  closed timestamptz;
 BEGIN
   IF NEW.active THEN
-    IF EXISTS (SELECT 1 FROM experience_providers WHERE id = NEW.provider_id AND closed_at IS NOT NULL) THEN
+    SELECT closed_at INTO closed FROM experience_providers WHERE id = NEW.provider_id FOR SHARE;
+    IF closed IS NOT NULL THEN
       RAISE EXCEPTION 'a closed provider takes no members' USING ERRCODE = 'check_violation';
     END IF;
     NEW.ended_at := NULL;
@@ -116,7 +122,8 @@ FOR EACH ROW EXECUTE FUNCTION provider_membership_lifecycle();
 
 -- 5. 閉じたホストのものを、もう一度公開しない（守りを二重に）。公開側の読み取りも閉じたホストを読まないが、
 -- 事務局の代理の操作などで公開の状態に戻す書き込みは、ここで断る。外す書き込み（止める・取り下げる）は通す。
--- TG_ARGV[0] は、その表でホストを指す列の名前。
+-- TG_ARGV[0] は、その表でホストを指す列の名前。ここではホストの行をロックしない：閉じる処理はこれらの行を消す・止めるので、
+-- ロックを待つと互いを待つことがある。閉じている最中に書かれた行が残っても、公開側の読み取りが閉じたホストを読まない。
 CREATE FUNCTION refuse_closed_provider_publication() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE

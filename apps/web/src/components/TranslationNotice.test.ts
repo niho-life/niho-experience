@@ -17,8 +17,8 @@ import { TRANSLATION_NOTICE_TEXT, TranslationNotice } from "./TranslationNotice"
 
 const SENTENCE = "Your message is translated into Japanese for the host with an AI service.";
 const FACE = { initial: "S", image: null } as never;
-const OPEN: GuestBookingConversation = { open: true, messages: [] };
-const CLOSED: GuestBookingConversation = { open: false, messages: [] };
+const OPEN: GuestBookingConversation = { open: true, hostClosed: false, messages: [] };
+const CLOSED: GuestBookingConversation = { open: false, hostClosed: false, messages: [] };
 
 const askHost = (translationNotice?: boolean) => renderToStaticMarkup(createElement(AskHost, { slug: "sample-walk", target: "Sample Host", face: FACE, preview: false, nihoWebOrigin: "https://niho.example", ...(translationNotice === undefined ? {} : { translationNotice }) }));
 const bookingMessages = (conversation: GuestBookingConversation, translationNotice?: boolean) =>

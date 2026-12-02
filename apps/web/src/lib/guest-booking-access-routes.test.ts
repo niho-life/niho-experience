@@ -38,7 +38,7 @@ const SESSION = "sampleSessionAbcdefghijklmnopqrstuvwxyz0123";
 const BOOKING = "0f8fad5b-d9cb-469f-a165-708677289501";
 const OTHER = "1f8fad5b-d9cb-469f-a165-708677289502";
 const EXPIRES = "2026-12-31T00:00:00.000Z";
-const CONVERSATION = { open: true, messages: [{ id: "m-1", from: "host" as const, atUtc: "2026-11-01T02:30:00.000Z", body: "Welcome!" }] };
+const CONVERSATION = { open: true, hostClosed: false, messages: [{ id: "m-1", from: "host" as const, atUtc: "2026-11-01T02:30:00.000Z", body: "Welcome!" }] };
 const COOKIE = `__Host-nb_${createHash("sha256").update(BOOKING).digest("hex").slice(0, 8)}`;
 const VIEW = {
   publicBookingId: BOOKING, status: "CONFIRMED", experienceTitle: "Synthetic walk", experienceSlug: "sample-walk",

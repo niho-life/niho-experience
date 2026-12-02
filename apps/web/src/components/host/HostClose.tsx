@@ -12,7 +12,7 @@ import { hostActionClass } from "./host-ui";
  * ホストを閉じる (#942): the OWNER closes the host for good. The dialog says first what stops, what is erased and what stays, then that it
  * cannot be undone; the button waits until the host's name is typed. One command per opening of the dialog, so a second press of the same
  * confirmation is the same close (the server answers ALREADY_CLOSED). The server checks again that nothing is left; if a booking came in
- * meanwhile, nothing closes and the screen says to look again.
+ * meanwhile, nothing closes and the screen says to look again. A sign-in older than 30 minutes is sent to sign in again first.
  */
 export function HostCloseButton({ providerId, providerName, ready }: { providerId: string; providerName: string; ready: boolean }) {
   const [open, setOpen] = useState(false);
@@ -42,6 +42,12 @@ export function HostCloseButton({ providerId, providerName, ready }: { providerI
       }
       const body: unknown = await response.json().catch(() => null);
       const error = typeof body === "object" && body !== null ? (body as { error?: unknown }).error : null;
+      const href = typeof body === "object" && body !== null ? (body as { href?: unknown }).href : null;
+      // The last sign-in is too old for this: sign in again, and come back here (the server says where; only a path of this site).
+      if (response.status === 401 && error === "reauth" && typeof href === "string" && href.startsWith("/") && !href.startsWith("//")) {
+        window.location.assign(href);
+        return;
+      }
       setProblem(error === "blocked" ? LEAVE_TEXT.closeBlocked : error === "name" ? LEAVE_TEXT.closeNameMismatch : LEAVE_TEXT.closeFailed);
     } catch {
       setProblem(LEAVE_TEXT.closeFailed);

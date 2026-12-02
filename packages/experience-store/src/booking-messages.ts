@@ -16,6 +16,7 @@ import {
 } from "./guest-questions.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
+import { providerOpenSql } from "./public-publication-scope.ts";
 
 /*
  * 予約ごとのメッセージ (#285 slice 6b, migration 0032, docs/guest-booking.md): the guest's side of the messages of one
@@ -40,6 +41,8 @@ export interface GuestBookingConversation {
    * days ago. A cancelled booking, or one long over, shows its history only.
    */
   readonly open: boolean;
+  /** The host has closed (#942): the messages are closed, and the page sends the guest to NIHO for this booking. */
+  readonly hostClosed: boolean;
   /** Oldest first; none before anyone wrote. */
   readonly messages: readonly GuestBookingMessage[];
 }
@@ -74,7 +77,8 @@ async function sessionBooking(client: PoolClient, sessionId: string, publicBooki
   if (!ref) return null;
   const found = await client.query<DbRow>(
     `SELECT b.product_id, p.public_title, g.guest_language, g.adult_count + g.child_count AS seats,
-            b.occurrence_snapshot->>'startUtc' AS start_utc, b.seller_snapshot, ${bookingMessagesOpenSql("b")} AS open
+            b.occurrence_snapshot->>'startUtc' AS start_utc, b.seller_snapshot, ${bookingMessagesOpenSql("b")} AS open,
+            NOT ${providerOpenSql("b.provider_id")} AS host_closed
        FROM bookings b
        JOIN booking_guests g ON g.provider_id = b.provider_id AND g.booking_id = b.id
        JOIN experience_products p ON p.provider_id = b.provider_id AND p.id = b.product_id
@@ -92,6 +96,7 @@ async function sessionBooking(client: PoolClient, sessionId: string, publicBooki
     seats: Number(row.seats),
     startsAt: new Date(String(row.start_utc)).toISOString(),
     open: row.open === true,
+    hostClosed: row.host_closed === true,
     // Who answers this booking's messages: from the booking's own snapshot (NIHOサポート 15% is the office's, #507).
     handler: bookingThreadHandler(row.seller_snapshot),
   };
@@ -123,6 +128,7 @@ export class GuestBookingMessages {
       );
       return {
         open: booking.open,
+        hostClosed: booking.hostClosed,
         // The host's English only: the Japanese they wrote is for the host console. A booking made in Japanese (#59) reads
         // the host's own Japanese instead (the English when they wrote none), as the host and NIHO support wrote it.
         messages: messages.rows.map((row) => ({
