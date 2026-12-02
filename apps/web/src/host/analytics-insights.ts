@@ -177,8 +177,10 @@ function aggregate(data: HostAnalyticsData, inScope: (productId: string) => bool
     if (!inScope(row.productId)) continue;
     if (row.event === "section") sections[row.detail] = (sections[row.detail] ?? 0) + row.visitors;
     else if (row.event === "dwell") dwell[row.detail] = (dwell[row.detail] ?? 0) + row.visitors;
-    else if (row.event === "impression") impressions += row.visitors;
-    else if (row.event === "card_click") clicks += row.visitors;
+    // カードの表示・クリックは回数（events）：画面は「表示 N回・クリック N」と書き、クリック率もこの回数で割る（人数で割ると、
+    // 同じタブで5回表示・1回クリックが「表示1回・100%」になる）。節・見ていた時間・選ばれた日は人数（visitors）のまま。
+    else if (row.event === "impression") impressions += row.events;
+    else if (row.event === "card_click") clicks += row.events;
     else if (row.event === "date_pick") {
       const match = PICK.exec(row.detail);
       if (!match) continue;

@@ -73,13 +73,13 @@ async function product(pool: Pool, providerId: string, id: string): Promise<void
   );
 }
 
-type DailyRow = { day: string; providerId?: string; productId: string; locale?: string; source?: string; shareLink?: string; event: string; detail?: string; visitors: number };
+type DailyRow = { day: string; providerId?: string; productId: string; locale?: string; source?: string; shareLink?: string; event: string; detail?: string; visitors: number; events?: number };
 async function daily(pool: Pool, rows: readonly DailyRow[]): Promise<void> {
   for (const row of rows) {
     await pool.query(
       `INSERT INTO traveler_metric_daily (day,provider_id,product_id,locale,source,share_link,event,detail,visitors,events)
-       VALUES ($1::date,$2,$3,$4,$5,$6,$7,$8,$9,$9)`,
-      [row.day, row.providerId ?? PROVIDER, row.productId, row.locale ?? "all", row.source ?? "all", row.shareLink ?? "", row.event, row.detail ?? "", row.visitors],
+       VALUES ($1::date,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+      [row.day, row.providerId ?? PROVIDER, row.productId, row.locale ?? "all", row.source ?? "all", row.shareLink ?? "", row.event, row.detail ?? "", row.visitors, row.events ?? row.visitors],
     );
   }
 }
@@ -195,7 +195,8 @@ describe("host analytics (#946)", { skip }, () => {
       { day: "2026-11-05", productId, event: "section", detail: "price", visitors: 12 },
       { day: "2026-11-06", productId, event: "section", detail: "price", visitors: 3 },
       { day: "2026-11-05", productId, event: "date_pick", detail: "2026-12-12:none", visitors: 4 },
-      { day: "2026-11-05", productId, event: "impression", detail: "list", visitors: 90 },
+      // カードの表示は回数も読む（90人が 300 回見た）
+      { day: "2026-11-05", productId, event: "impression", detail: "list", visitors: 90, events: 300 },
       { day: "2026-11-05", productId, locale: "en", event: "view", visitors: 31 },
       { day: "2026-11-06", productId, locale: "ja", event: "view", visitors: 9 },
       // 読まない：前の期間・流入ごとの区切り・言語ごとの区切り・ほかのホスト・閲覧でない言語の行
@@ -206,8 +207,8 @@ describe("host analytics (#946)", { skip }, () => {
       { day: "2026-11-05", productId, locale: "en", event: "dates_open", visitors: 999 },
     ]);
     const detailed = await analytics.read(owner, PERIOD);
-    assert.deepEqual(detailed.details.map((row) => `${row.productId === productId}/${row.event}/${row.detail}=${row.visitors}`).sort(), [
-      "true/date_pick/2026-12-12:none=4", "true/date_pick/2026-12-12:open=999", "true/dwell/10=999", "true/impression/list=90", "true/section/price=15",
+    assert.deepEqual(detailed.details.map((row) => `${row.productId === productId}/${row.event}/${row.detail}=${row.visitors}/${row.events}`).sort(), [
+      "true/date_pick/2026-12-12:none=4/4", "true/date_pick/2026-12-12:open=999/999", "true/dwell/10=999/999", "true/impression/list=90/300", "true/section/price=15/15",
     ]);
     assert.deepEqual(detailed.locales.map((row) => `${row.locale}=${row.visitors}`).sort(), ["en=1030", "ja=9"]); // 上の「言語の行」999 も、言語ごとの閲覧としては読む
     assert.deepEqual((await analytics.read(owner, { ...PERIOD, productId: "draft-walk" })).details, []);

@@ -76,12 +76,15 @@ export interface HostShareLink {
 export const HOST_ANALYTICS_DETAIL_EVENTS = ["section", "dwell", "impression", "card_click", "date_pick"] as const;
 export type HostAnalyticsDetailEvent = (typeof HOST_ANALYTICS_DETAIL_EVENTS)[number];
 
-/** 期間（今の期間だけ）の、区切りごとの人数の和（まとめの行：`locale='all'`・`source='all'`・`share_link=''`・`detail<>''`）。 */
+/** 期間（今の期間だけ）の、区切りごとの数（まとめの行：`locale='all'`・`source='all'`・`share_link=''`・`detail<>''`）。 */
 export interface HostAnalyticsDetailRow {
   readonly productId: string;
   readonly event: HostAnalyticsDetailEvent;
   readonly detail: string;
+  /** 日ごとの人数の和（節・見ていた時間・選ばれた日は、こちらを読む）。 */
   readonly visitors: number;
+  /** 回数の和（カードの表示・クリックは「回」なので、こちらを読む。同じタブで5回表示されれば5）。 */
+  readonly events: number;
 }
 
 /** 期間（今の期間だけ）の、ページの言語ごとの閲覧の人数の和。 */
@@ -228,7 +231,7 @@ export class HostAnalyticsRepository {
       );
       // 診断・日程の需要・エンゲージメント（#947）：今の期間の、区切りごとのまとめの行と、言語ごとの閲覧。
       const details = await client.query<DbRow>(
-        `SELECT product_id, event, detail, sum(visitors)::bigint AS visitors
+        `SELECT product_id, event, detail, sum(visitors)::bigint AS visitors, sum(events)::bigint AS events
            FROM traveler_metric_daily
           WHERE provider_id=$1 AND day BETWEEN $2::date AND $3::date AND product_id = ANY($4::text[])
             AND locale='all' AND source='all' AND share_link='' AND detail<>'' AND event = ANY($5::text[])
@@ -273,6 +276,7 @@ export class HostAnalyticsRepository {
           event: String(row.event) as HostAnalyticsDetailEvent,
           detail: String(row.detail),
           visitors: Number(row.visitors),
+          events: Number(row.events),
         })),
         locales: locales.rows.map((row) => ({
           productId: String(row.product_id),

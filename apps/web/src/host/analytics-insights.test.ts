@@ -15,7 +15,7 @@ const all = (productId: string, event: HostAnalyticsMetricRow["event"], visitors
 /** 体験の4段（閲覧・日程の確認・日付の選択・支払いへ）。 */
 const funnel = (productId: string, [views, dates, picks, checkouts]: readonly [number, number, number, number], period: "current" | "previous" = "current") =>
   [all(productId, "view", views, period), all(productId, "dates_open", dates, period), all(productId, "date_pick", picks, period), all(productId, "checkout_start", checkouts, period)];
-const detail = (productId: string, event: HostAnalyticsDetailRow["event"], value: string, visitors: number): HostAnalyticsDetailRow => ({ productId, event, detail: value, visitors });
+const detail = (productId: string, event: HostAnalyticsDetailRow["event"], value: string, visitors: number, events = visitors): HostAnalyticsDetailRow => ({ productId, event, detail: value, visitors, events });
 /** 読んだ節・見ていた時間（閲覧に対する割合）。 */
 const reading = (productId: string, views: number, { photos = 0.9, description = 0.7, price = 0.5, reviews = 0.2, d10 = 0.7, d30 = 0.6, d60 = 0.45, d180 = 0.1 } = {}) => [
   detail(productId, "section", "photos", Math.round(views * photos)), detail(productId, "section", "description", Math.round(views * description)),
@@ -118,6 +118,19 @@ describe("インサイト（#947、末尾の NIHO の読み取り。docs/host-an
 
   it("数え始める前は、インサイト・日程の需要・エンゲージメント・見つかり方を出さない", () => {
     expect(insights(data({ countingSince: null, metrics: funnel("tea", [400, 200, 100, 20]) }))).toEqual({ insights: null, demand: null, engagement: null, discovery: null });
+  });
+
+  it("カードの表示・クリックは回数（events）で読む：人数（visitors）で割らない", () => {
+    // 同じタブで5回表示・1回クリック：表示5回・クリック1回（人数で読むと「表示1回・100%」になってしまう）
+    const once = insights(data({ metrics: funnel("tea", [100, 40, 20, 10]), details: [detail("tea", "impression", "list", 1, 5), detail("tea", "card_click", "list", 1, 1)] }));
+    expect(once.discovery?.cards).toEqual({ impressions: 5, clicks: 1, rate: null });
+    // クリック率もインサイトも回数で：人数では 40 人中 3 人（7.5%）でも、回数では 200 回中 3 回（1.5%）
+    const many = insights(data({
+      metrics: [...funnel("tea", [100, 40, 20, 10]), ...funnel("tea", [100, 40, 20, 10], "previous")],
+      details: [detail("tea", "impression", "list", 40, 200), detail("tea", "card_click", "list", 3, 3)],
+    }));
+    expect(many.discovery?.cards).toEqual({ impressions: 200, clicks: 3, rate: "1.5%" });
+    expect(insight(many, "card_ctr")?.fact).toBe("カードの表示 200回のうち、クリックは 1.5%でした。");
   });
 
   it("見つかり方（ファクト）：カードの表示とクリック、検索の表示とクリック（つながっていなければ null）", () => {

@@ -143,10 +143,15 @@ export function mockHostAnalytics(providerId: string, period: { readonly from: s
     const shape = ENGAGEMENT[productId];
     const views = metrics.find((row) => row.period === "current" && row.source === "all" && row.event === "view" && row.productId === productId)?.visitors ?? 0;
     if (!shape || views === 0) continue;
-    for (const [section, ratio] of Object.entries(shape.sections)) details.push({ productId, event: "section", detail: section, visitors: Math.floor(views * ratio) });
-    for (const [seconds, ratio] of Object.entries(shape.dwell)) details.push({ productId, event: "dwell", detail: seconds, visitors: Math.floor(views * ratio) });
+    const people = (value: number) => ({ visitors: value, events: value });
+    for (const [section, ratio] of Object.entries(shape.sections)) details.push({ productId, event: "section", detail: section, ...people(Math.floor(views * ratio)) });
+    for (const [seconds, ratio] of Object.entries(shape.dwell)) details.push({ productId, event: "dwell", detail: seconds, ...people(Math.floor(views * ratio)) });
     const impressions = Math.floor(views * shape.impressionsPerView);
-    details.push({ productId, event: "impression", detail: "list", visitors: impressions }, { productId, event: "card_click", detail: "list", visitors: Math.floor(impressions * shape.ctr) });
+    // カードは回数（events）で数える：1人が何度か見る（人数は回数の3分の1ほど）
+    details.push(
+      { productId, event: "impression", detail: "list", visitors: Math.floor(impressions / 3), events: impressions },
+      { productId, event: "card_click", detail: "list", visitors: Math.floor((impressions * shape.ctr) / 1.2), events: Math.floor(impressions * shape.ctr) },
+    );
     locales.push({ productId, locale: "en", visitors: Math.round(views * shape.english) }, { productId, locale: "ja", visitors: views - Math.round(views * shape.english) });
     // 選ばれた日：明日から5週間、土日が多い
     const picks = metrics.find((row) => row.period === "current" && row.source === "all" && row.event === "date_pick" && row.productId === productId)?.visitors ?? 0;
@@ -156,7 +161,7 @@ export function mockHostAnalytics(providerId: string, period: { readonly from: s
     for (const date of dates) {
       const state = states.get(productId)?.get(date) ?? "none";
       const visitors = state === "open" ? Math.round((picks * 1.1 * weight(date)) / sum) : productId === "community-dinner" ? UNAVAILABLE_PICKS[date] ?? 0 : 0;
-      if (visitors > 0) details.push({ productId, event: "date_pick", detail: `${date}:${state === "open" ? "open" : state}`, visitors });
+      if (visitors > 0) details.push({ productId, event: "date_pick", detail: `${date}:${state === "open" ? "open" : state}`, visitors, events: visitors });
     }
   }
   return { countingSince: COUNTING_SINCE, products, metrics, bookings, shareLinks: [...links(providerId)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), details, locales };
