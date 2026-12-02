@@ -14,7 +14,7 @@ import { SAMPLE_TERMS } from "@/lib/testing/guest-booking-fixtures";
 
 const state = vi.hoisted(() => ({
   config: {} as Record<string, unknown>,
-  classification: null as { category: string | null; area: string | null } | null,
+  classification: null as { category: string | null; area: string | null; companions: string[]; occasions: string[] } | null,
   nextDates: [] as unknown[],
   leadHours: null as number | null,
   related: [] as unknown[],
@@ -128,7 +128,7 @@ afterAll(() => { vi.useRealTimers(); });
 beforeEach(() => {
   vi.clearAllMocks();
   state.config = { ...CONFIG };
-  state.classification = { category: "food", area: "kita" };
+  state.classification = { category: "food", area: "kita", companions: [], occasions: [] };
   state.nextDates = [];
   state.leadHours = null;
   state.related = [];

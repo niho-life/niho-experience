@@ -16,7 +16,7 @@ const settings: SitePublicationSettings = {
   siteUrl: "https://experience.example.test", bookingsEnabled: true, guestBookingEnabled: true, guestQuestionsEnabled: false, groupInquiryEnabled: true,
   peoplePagesEnabled: true, nihoWebOrigin: "https://niho.example.test", translationNotice: false,
 };
-const reads: SitePublicationReads = { reviews: null, nextDates: [], leadHours: null, relatedGuides: { guides: [], draftSlugs: [] }, relatedCards: [], classification: { category: "food", area: "kita" } };
+const reads: SitePublicationReads = { reviews: null, nextDates: [], leadHours: null, relatedGuides: { guides: [], draftSlugs: [] }, relatedCards: [], classification: { category: "food", area: "kita", companions: [], occasions: [] } };
 const item = {
   sellerDisclosure: null, hostBio: null, memberProfiles: [],
   publication: {
