@@ -1134,6 +1134,10 @@ export function resolveConfig(env: Env) {
   // ホストのサイトへの埋め込み (#638, docs/embed.md): /embed/* and the host's 自分のサイトに貼る. Off by default; the same in
   // mock and http mode (the mock host console shows the code with synthetic data). Booking itself still follows the booking flags.
   const embedEnabled = env.EXPERIENCE_EMBED_ENABLED === "true";
+  // 分析の数え始め (#945, docs/host-analytics.md): the traveler pages send cookie-less counts to /api/public/metrics, kept in the
+  // experience DB and folded into daily counts by the mail job. Off by default. In mock mode the pages send and the route keeps
+  // nothing (the browser tests watch the sending); http stores them once migration 0115 is in.
+  const travelerMetricsEnabled = env.EXPERIENCE_TRAVELER_METRICS_ENABLED === "true";
   // 旅行者の予約 (#285) on this site instead of NIHO: availability and checkout from the experience DB. The mock keeps
   // NIHO's contract served by the api-client mock; http opens per environment after migrations 0023/0024 are accepted,
   // and only with the host console that shows the OWNER these bookings.
@@ -1340,6 +1344,7 @@ export function resolveConfig(env: Env) {
     groupInquiryPreviewEnabled,
     guestReviewsEnabled,
     embedEnabled,
+    travelerMetricsEnabled,
     guestBookingEnabled: guestBooking.enabled,
     managedSalesEnabled: apiMode === "http" && env.EXPERIENCE_MANAGED_SALES_ENABLED === "true",
     managedSalesWebhooksEnabled: apiMode === "http" && env.EXPERIENCE_MANAGED_SALES_WEBHOOKS_ENABLED === "true",

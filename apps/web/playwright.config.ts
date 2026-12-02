@@ -21,7 +21,8 @@ const ADMIN_CASE_SPEC = /admin-(support-case|operations|site-bookings|operators|
 const ADMIN_SITE_BOOKINGS_SPEC = /admin-(site-bookings|operators|providers)\.spec\.ts/;
 const FEE_SUMMARY_SPEC = /(admin|host)-fee-summary\.spec\.ts/;
 const NIHO_LOGIN_SPEC = /host-niho-login\.spec\.ts/;
-const TRAVELER_SPEC = /traveler-account\.spec\.ts/;
+// 分析の数え始め (#945) shares that server: it runs with EXPERIENCE_TRAVELER_METRICS_ENABLED too.
+const TRAVELER_SPEC = /traveler-(account|metrics)\.spec\.ts/;
 // Synthetic guide drafts (docs/content/guides.md), shown on the first server only. An absolute path, as the setting requires.
 const GUIDE_DRAFTS_DIR = fileURLToPath(new URL("./e2e/fixtures/guide-drafts", import.meta.url));
 // Cloud sandboxes ship a pre-installed Chromium; CI installs the matching one.
@@ -123,7 +124,7 @@ export default defineConfig({
       url: `${travelerBaseURL}/account/sign-in`,
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
-      env: { ...serverEnv, PORT: String(TRAVELER_PORT), EXPERIENCE_TRAVELER_ACCOUNTS_ENABLED: "true", SITE_URL: travelerBaseURL, MOCK_CATALOG: "pilot" },
+      env: { ...serverEnv, PORT: String(TRAVELER_PORT), EXPERIENCE_TRAVELER_ACCOUNTS_ENABLED: "true", EXPERIENCE_TRAVELER_METRICS_ENABLED: "true", SITE_URL: travelerBaseURL, MOCK_CATALOG: "pilot" },
     },
   ],
 });

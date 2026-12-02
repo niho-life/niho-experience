@@ -33,8 +33,9 @@ function ja(extra: Extra = {}) {
   return renderToStaticMarkup(createElement(SiteLocaleProvider, { locale: "ja", values: copy.values } as never, createElement(ExperiencesPageView, { ...base("ja", extra), copy } as never)));
 }
 
-const ORDER = ['role="search"', "<nav", "<h1", "<ul class=\"grid", "How booking works", 'id="readings-x"'];
-const JA_ORDER = ['role="search"', "<nav", "<h1", "<ul class=\"grid", "予約のしくみ", 'id="readings-x"', 'id="consult-x"'];
+// 一覧の ul は、分析の置き場所の印を持つ（#945）。
+const ORDER = ['role="search"', "<nav", "<h1", '<ul data-metrics-place="list" class="grid', "How booking works", 'id="readings-x"'];
+const JA_ORDER = ['role="search"', "<nav", "<h1", '<ul data-metrics-place="list" class="grid', "予約のしくみ", 'id="readings-x"', 'id="consult-x"'];
 const inOrder = (html: string, needles: string[]) => {
   const at = needles.map((needle) => html.indexOf(needle));
   expect(at.every((index) => index >= 0)).toBe(true);

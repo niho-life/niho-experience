@@ -4,6 +4,7 @@ import type { Metadata, Viewport } from "next";
 import { AnalyticsSetup } from "@/components/Analytics";
 import { ExperienceGa4Analytics } from "@/components/ExperienceGa4Analytics";
 import { AttributionCapture } from "@/components/AttributionCapture";
+import { TravelerMetricsSetup } from "@/components/TravelerMetrics";
 import { analyticsModeForRuntime } from "@/lib/analytics";
 import { CodeSiteChrome } from "@/components/SiteChrome";
 import { config, isPreview } from "@/lib/config";
@@ -61,6 +62,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <AnalyticsSetup mode={analyticsMode} websiteId={config.umamiWebsiteId} />
           <ExperienceGa4Analytics measurementId={publicAnalytics?.ga4MeasurementId ?? null} />
           <AttributionCapture enabled={attributionEnabled()} />
+          <TravelerMetricsSetup enabled={config.travelerMetricsEnabled} />
           <CodeSiteChrome preview={isPreview ? config.mockCatalog : null} copy={EN_STATIC_COPY_V1} languageSwitch={hasCounterparts ? <LanguageButton counterparts={counterparts} pairs={pairs} /> : undefined} languageChoices={hasCounterparts ? <LanguageButton counterparts={counterparts} pairs={pairs} variant="choices" /> : undefined} navigation={navigation} signedIn={signedIn}>
             {children}
           </CodeSiteChrome>

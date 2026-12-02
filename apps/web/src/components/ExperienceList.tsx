@@ -202,7 +202,7 @@ export function ExperienceList({
           <>
           {/* The page's h1 is followed by the cards' h3: this keeps h1 → h2 → h3 (#139). */}
           <h2 className="sr-only">{copy.text("chrome.experiences")}</h2>
-          <ul className={`grid gap-x-6 gap-y-10 sm:grid-cols-2 sm:gap-y-11 ${columns === "two" ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}>
+          <ul data-metrics-place="list" className={`grid gap-x-6 gap-y-10 sm:grid-cols-2 sm:gap-y-11 ${columns === "two" ? "lg:grid-cols-2" : "lg:grid-cols-3"}`}>
             {visible.map((card, index) => {
               const occurrence = matches?.get(card.slug);
               return (

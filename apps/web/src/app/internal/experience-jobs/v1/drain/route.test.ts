@@ -376,11 +376,13 @@ describe("experienceJobsDrainResponse dependencies", () => {
       hostBookingMails: { off: true },
       hostAddressPurge: { error: "unavailable" },
       providerMediaCleanup: { off: true },
+      travelerMetrics: { error: "unavailable" },
       meetingGuideSnapshotPurge: { error: "unavailable" },
     });
     expect(pool.connect).toHaveBeenCalledTimes(7);
     // The five steps that query directly, the claim of refunds to send again, and snapshot purge. The office notices (#711) claim through a connection.
-    expect(pool.query).toHaveBeenCalledTimes(7);
+    // 分析の数え始め (#945): one more, its first statement (the expired raw rows), after which the step stops.
+    expect(pool.query).toHaveBeenCalledTimes(8);
     expect(mailer.sendMail).not.toHaveBeenCalled();
     expect(translator).not.toHaveBeenCalled();
     expect(mailer.close).toHaveBeenCalledOnce();

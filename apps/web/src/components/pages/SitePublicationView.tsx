@@ -4,6 +4,7 @@ import type { ExperienceClassification } from "@niho-experience/experience-domai
 import type { JourneyReviews, Occurrence } from "@niho-experience/api-client";
 import type { Guide } from "@/content/guides";
 import { TrackView as AnalyticsTrackView } from "@/components/Analytics";
+import { TravelerMetricsView } from "@/components/TravelerMetrics";
 import { AskHost as SiteAskHost } from "@/components/AskHost";
 import { HostAboutSection, HostMonogram } from "@/components/HostAboutSection";
 import { DesktopGallery, MobileGallery } from "@/components/DetailGallery";
@@ -67,6 +68,8 @@ export interface SitePublicationReads {
 export interface SitePublicationParts {
   readonly Link: ComponentType<{ href: string; className?: string; "aria-label"?: string; children?: ReactNode }>;
   readonly TrackView: typeof AnalyticsTrackView;
+  /** 分析の数え始め (#945)：開いた・見えた節・見えている時間。ホストの編集のプレビューは、何もしないものに替える。 */
+  readonly Metrics: typeof TravelerMetricsView;
   readonly DatePicker: typeof SitePublicationDatePicker;
   readonly AskHost: typeof SiteAskHost;
   readonly ReviewsSection: typeof SiteReviewsSection;
@@ -74,7 +77,7 @@ export interface SitePublicationParts {
 }
 
 const DEFAULT_PARTS: SitePublicationParts = {
-  Link: NextLink, TrackView: AnalyticsTrackView, DatePicker: SitePublicationDatePicker, AskHost: SiteAskHost, ReviewsSection: SiteReviewsSection, Map: SiteMap,
+  Link: NextLink, TrackView: AnalyticsTrackView, Metrics: TravelerMetricsView, DatePicker: SitePublicationDatePicker, AskHost: SiteAskHost, ReviewsSection: SiteReviewsSection, Map: SiteMap,
 };
 
 /** The parts of the page an editor can open (#840). */
@@ -103,7 +106,7 @@ export interface SitePublicationViewProps extends SitePublicationReads {
 export function SitePublicationView({
   item, cancelled = false, locale = "en", initialSelection = null, reviews, nextDates, leadHours, relatedGuides, relatedCards, classification, settings, parts, editTargets,
 }: SitePublicationViewProps) {
-  const { Link, TrackView, DatePicker, AskHost, ReviewsSection, Map: MapboxLocationMap } = { ...DEFAULT_PARTS, ...parts };
+  const { Link, TrackView, Metrics, DatePicker, AskHost, ReviewsSection, Map: MapboxLocationMap } = { ...DEFAULT_PARTS, ...parts };
   const { publication, saleTerms, hostBio } = item;
   const ja = locale === "ja";
   /*
@@ -215,7 +218,7 @@ export function SitePublicationView({
           {category ? <><span aria-hidden> / </span><Link href={`${ja ? "/ja" : ""}/experiences?category=${category}`} className="text-ink hover:underline text-action">{categoryLabel(category, locale)}</Link></> : null}
         </nav>
         {cancelled ? <p role="status" className="mt-5 rounded-2xl bg-sand p-4">{ja ? "決済がキャンセルされました。予約は完了していません。" : "Checkout was cancelled. Your booking was not completed."}</p> : null}
-        {withEdit("photos", <div className="hidden pt-6 lg:block"><DesktopGallery photos={photos} title={title} /></div>)}
+        {withEdit("photos", <div data-metrics-section="photos" className="hidden pt-6 lg:block"><DesktopGallery photos={photos} title={title} /></div>)}
         <div className="grid gap-x-8 gap-y-8 pt-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-[72px] lg:pt-7">
           <header className="min-w-0 lg:col-start-1 lg:row-start-1">
             {category ? <span className="hand inline-flex items-center gap-1.5"><CategoryIcon id={category} className="size-5" />{categoryHand(category)}</span> : null}
@@ -247,7 +250,7 @@ export function SitePublicationView({
               </li>)}
             </ul> : null}
           </header>
-          <aside className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <aside data-metrics-section="price" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
             {withEdit(["price", "party", "cancellation"], bookable && lowest !== null
               ? <DatePicker item={item} locale={locale} siteOrigin={new URL(settings.siteUrl).origin} bookingHref={bookingHref} nextDates={nextDates} inquiryHref={!bookingQuestion && settings.groupInquiryEnabled ? askHref : null} bookingQuestion={bookingQuestion} enabled={bookable} priceFrom={lowest} ratingLabel={headline?.label ?? null} initial={initialSelection} />
               : <section id="book" className="rounded-[var(--radius-card)] border border-line bg-white p-5">
@@ -275,7 +278,7 @@ export function SitePublicationView({
               </ul> : null)}
             </section>
 
-            <section className="border-b border-line py-8 lg:py-10">
+            <section data-metrics-section="description" className="border-b border-line py-8 lg:py-10">
               {withEdit("description", <h2 className="text-section">{ja ? "体験内容" : "What you’ll do"}</h2>)}
               <div className="mt-4 space-y-3.5 whitespace-pre-line text-muted">{content?.description ?? publication.content.description}</div>
             </section>
@@ -325,7 +328,7 @@ export function SitePublicationView({
                   : <p>{ja ? "正確な集合場所は、予約が確定したあとにお伝えします。" : "The exact meeting point is shared after your booking is confirmed."}</p>}
               </div>
             </section> : null}
-            {reviews ? <section id="reviews" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
+            {reviews ? <section id="reviews" data-metrics-section="reviews" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
               <h2 className="text-section">{ja ? "レビュー" : "Reviews"}</h2>
               <div className="mt-4"><ReviewsSection slug={publication.slug} reviews={reviews} locale={locale} preview={false} nihoWebOrigin={settings.nihoWebOrigin} /></div>
             </section> : null}
@@ -354,12 +357,14 @@ export function SitePublicationView({
             </section> : null}
           </div>
         </div>
-        {relatedCards.length ? <section aria-labelledby="related-experiences-heading" className="pt-14">
+        {relatedCards.length ? <section data-metrics-place="related" aria-labelledby="related-experiences-heading" className="pt-14">
           <h2 id="related-experiences-heading" className="mb-6 text-section">{ja ? "ほかの体験" : "More experiences in Kamakura"}</h2>
           <ExperienceCardGrid cards={relatedCards} />
         </section> : null}
       </div>
     </div>
+    {/* 分析 (#945)：最後に置く（前に置くと、ほかの部品の useId がずれる）。 */}
+    <Metrics slug={publication.slug} locale={locale} />
   </>;
 }
 

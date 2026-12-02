@@ -12,12 +12,13 @@ export type { PrivacyHostSettings, PrivacySettings } from "./privacy/parts";
  * the host terms and the NIHO sign-in ask people to agree to it. It says what the code does and nothing more. The owner confirmed the
  * Japanese wording (#892); the facts behind it, and where to change them, are in docs/privacy-notice.md.
  *
- * The only difference between the languages is intended: the Japanese pages load no analytics (`app/(ja)/ja/layout.tsx`), so its "Visit counts"
- * section says that and points to the English page, where the English page describes Google Analytics and holds its off switch.
+ * The only difference between the languages is intended: the Japanese pages load no Google Analytics (`app/(ja)/ja/layout.tsx`), so its
+ * "Visit counts" section says that and points to the English page, where the English page describes Google Analytics and holds its off switch.
+ * NIHO Travel's own cookie-less counts (#945) run on both, and both describe them the same way.
  */
 export function PrivacyNotice(props: Partial<PrivacySettings> & { policyUrl: string }) {
   const settings: PrivacySettings = {
-    locale: "en", analytics: false, inquiry: false, twoSalesPlans: false, reviews: false, travelerAccounts: false, people: false, host: null,
+    locale: "en", analytics: false, trafficCounts: false, inquiry: false, twoSalesPlans: false, reviews: false, travelerAccounts: false, people: false, host: null,
     ...props,
   };
   const ja = settings.locale === "ja";

@@ -265,7 +265,13 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   stripe_webhook_events: { write: I },
   // 旅行者のアカウント (#597, 0085): made at the first sign-in, then its last sign-in and suspension are marked; its sessions end and are cleaned up.
   traveler_accounts: { write: IU },
+  // 分析の数え始め (#945): 日ごとの数は、集計の job が足し（INSERT … ON CONFLICT DO UPDATE）、2年を越えたら消す。
+  traveler_metric_daily: { write: IUD },
+  // 生のできごと：公開の受け口が足し、集計の job が日ごとの数にしてから消す（最大2日）。IP・URL・個人情報は持たない。
+  traveler_metric_events: { write: ID },
   traveler_sessions: { write: IUD },
+  // 共有リンクの印 (#945)：作る画面は #944 の2本目。それまでは読むだけ。
+  traveler_share_links: { write: [] },
 });
 
 /** Owned by the migration role; the runtime may read only migration names for deployment preflight. */

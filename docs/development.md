@@ -82,6 +82,7 @@ packages/api-client/      NIHO選別公開APIのOpenAPI・型・クライアン�
 | `BOOKINGS_ENABLED` | `true` | `false` で新規予約を止める（障害時。#15の手順） |
 | `EXPERIENCE_HOST_SELF_REGISTRATION_ENABLED` | `false` | `true` のとき、日英の公開入口から Experience のホスト登録に進める |
 | `HOST_PILOT_CONTACT_URL` / `NIHO_BOOKING_HELP_URL` | なし | NIHO側の遷移先。固定URLのみ。利用者入力で戻り先を変えない |
+| `EXPERIENCE_TRAVELER_METRICS_ENABLED` | `false` | `true` で旅行者の画面（体験の詳細・予約入力・埋め込み・体験カード）が、cookie を使わない計測を `POST /api/public/metrics` へ送る（#945、[host-analytics.md](host-analytics.md)）。http mode は experience DB（migration 0115）に入れ、メールの job が日本時間の日が終わったら日ごとの数にして消す。mock mode は送るが、受け口は何も残さない。off の間は送らず、受け口は 404 |
 | `EXPERIENCE_EMBED_ENABLED` | `false` | `true` で予約ウィジェットの `/embed/experiences/{slug}/book` と、ホストの「自分のサイトに貼る」（`/host/experiences/{id}/embed`）を開く（#638、#751、[embed.md](embed.md)）。Experience API 版の詳細では「掲載設定」の最後が入口。mock でも http でも同じ。off の間はどちらも 404 で入口も出ない |
 | `HOST_CONSOLE_ENABLED` | `false` | `true` でホストの画面（`/host/*`）とログインを開く（#84）。off の間は今の紹介ページのまま。mock のプレビュー（`deploy-preview.yml`）は `true` で、合成のログインで見られる |
 | `HOST_PWA_ENABLED` | `false` | `true` でホストの画面をホーム画面・Dock に追加できるようにする（manifest・Service Worker・設定「この端末」。#177）。`HOST_CONSOLE_ENABLED=true` のときだけ効く。`false` に戻すと自分を解除する Service Worker を返す（[host-pwa.md](host-pwa.md)）。mock のプレビューと stg は `true` |

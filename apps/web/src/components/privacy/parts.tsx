@@ -27,6 +27,8 @@ export type PrivacySettings = Readonly<{
   policyUrl: string;
   /** The GA4 tag can load (a measurement ID from NIHO's public settings). */
   analytics: boolean;
+  /** NIHO Travel's own cookie-less counts on the experience pages (#945, EXPERIENCE_TRAVELER_METRICS_ENABLED). */
+  trafficCounts: boolean;
   /** The inquiry form is open. */
   inquiry: boolean;
   /** Two sales plans (NIHO Support and independent sales) are open. */

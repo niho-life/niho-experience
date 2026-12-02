@@ -1,5 +1,5 @@
 import "server-only";
-import { BOOKING_ACCESS_LIMITS, GUEST_REVIEW_LIMITS, HOST_ACCOUNT_LIMITS, StoreConflictError, StoreNotFoundError, type AdminSessions, type BookingCancellations, type BookingRecord, type ExternalReservationGuests, type GuestBookingAccess, type GuestBookingRepository, type GuestMailOutbox, type GuestMeetingGuideRepository, type GuestQuestionRepository, type GuestQuestionTranslations, type GroupInquiryRepository, type GuestReviewRepository, type HostAccounts, type HostInvitations, type HostTeamInvitations, type HostMailOutbox, type HostNotificationAddresses, type HostNotificationOutbox, type OfficeNotices } from "@niho-experience/experience-store";
+import { BOOKING_ACCESS_LIMITS, GUEST_REVIEW_LIMITS, HOST_ACCOUNT_LIMITS, StoreConflictError, StoreNotFoundError, type AdminSessions, type BookingCancellations, type BookingRecord, type ExternalReservationGuests, type GuestBookingAccess, type GuestBookingRepository, type GuestMailOutbox, type GuestMeetingGuideRepository, type GuestQuestionRepository, type GuestQuestionTranslations, type GroupInquiryRepository, type GuestReviewRepository, type HostAccounts, type HostInvitations, type HostTeamInvitations, type HostMailOutbox, type HostNotificationAddresses, type HostNotificationOutbox, type OfficeNotices, type TravelerMetricAggregation, type TravelerMetricsRepository } from "@niho-experience/experience-store";
 import type { RetrievedPlatformCheckout } from "@niho-experience/experience-payments";
 import { sendRefunds, type RefundSendDeps } from "@/lib/experience/booking-refunds";
 import { cleanupProviderMedia, type ProviderMediaCleanupCounts, type ProviderMediaCleanupDeps } from "@/lib/experience/provider-media-cleanup";
@@ -243,6 +243,12 @@ export interface ExperienceJobCounts {
   readonly agentPayouts?: AgentPayoutCounts | StepOff | FailedStep;
   /** Only with Experience host accounts (EXPERIENCE_HOST_ACCOUNTS_ENABLED): their sign-in links, then the purge. */
   readonly hostLoginLinks?: HostLoginLinkCounts | FailedStep;
+  /**
+   * 分析の数え始め (#945): the finished Japan days of the traveler counts folded into daily counts, their raw rows deleted, and the
+   * daily counts past two years deleted. Present whenever the DB is (whatever EXPERIENCE_TRAVELER_METRICS_ENABLED says), so raw
+   * rows kept while it was on still go within two days.
+   */
+  readonly travelerMetrics?: TravelerMetricAggregation | FailedStep;
   /** Only with the NIHO account login (EXPERIENCE_HOST_NIHO_LOGIN_ENABLED, #596): the invitation emails. */
   readonly hostInvitations?: HostLoginLinkCounts | FailedStep;
   /** Only with the team invitations (EXPERIENCE_HOST_TEAM_INVITATIONS_ENABLED, #636): the invitation emails. */
@@ -319,6 +325,8 @@ export interface ExperienceJobDeps {
   readonly hostAddresses: Pick<HostNotificationAddresses, "purge">;
   /** Present only when public media storage is configured. */
   readonly providerMediaCleanup?: ProviderMediaCleanupDeps | null;
+  /** 分析の数え始め (#945): folds the raw traveler counts of finished days, see `ExperienceJobCounts.travelerMetrics`. */
+  readonly travelerMetrics?: Pick<TravelerMetricsRepository, "aggregate"> | null;
   readonly mailer: Mailer;
   /** SITE_URL: the origin of every link in the emails. */
   readonly siteUrl: string;
@@ -1155,7 +1163,12 @@ export async function runExperienceJobs(deps: ExperienceJobDeps): Promise<Experi
       purged: await adminSessions.purgeExpired({ nowUtc: deps.now().toISOString(), limit: EXPERIENCE_JOB_LIMITS.adminSessionsPurgedPerStep }),
     }))
     : undefined;
+  const metrics = deps.travelerMetrics ?? null;
+  const travelerMetrics = metrics
+    ? await step(deps, "travelerMetrics", () => metrics.aggregate(deps.now()))
+    : undefined;
   return {
+    ...(travelerMetrics ? { travelerMetrics } : {}),
     questionReplies, bookingConfirmations, bookingNotices, bookingLinks, bookingRefunds, guestTranslations, guestErasure, otaGuestErasure, questionErasure,
     bookingAccessPurge, hostAddressConfirmations, hostBookingMails, hostAddressPurge, providerMediaCleanup,
     ...(deps.settlementReconciliation ? { settlementReconciliation } : {}),

@@ -82,5 +82,6 @@ export function HomePageView({ locale, copy, cards, search, rest, journal, peopl
     </>,
     layout: "journal",
   };
-  return <HomeViewV1 model={model} primitives={PRESENTATION_PRIMITIVES_V1} copy={copy} />;
+  // 分析 (#945)：トップの体験カードの表示とクリック。箱を作らない（display: contents）。
+  return <div data-metrics-place="top" className="contents"><HomeViewV1 model={model} primitives={PRESENTATION_PRIMITIVES_V1} copy={copy} /></div>;
 }

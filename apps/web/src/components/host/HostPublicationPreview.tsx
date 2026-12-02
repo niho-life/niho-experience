@@ -21,10 +21,12 @@ type Loaded = { readonly kind: "view"; readonly view: View } | { readonly kind: 
 /** The width the page is drawn at before it is scaled to the column: a traveller's laptop. */
 const PAGE_WIDTH = 1280;
 
-/** Links and the booking parts draw as they look, and do nothing. */
-const STILL_PARTS: Partial<SitePublicationParts> = {
+/** Links and the booking parts draw as they look, and do nothing. Exported for the test that fixes "the host screen counts nothing" (#945). */
+export const STILL_PARTS: Partial<SitePublicationParts> = {
   Link: ({ className, children, "aria-label": label }: { href: string; className?: string; "aria-label"?: string; children?: ReactNode }) => <span className={className} aria-label={label}>{children}</span>,
   TrackView: () => null,
+  // 分析の数え始め (#945)：ホストの画面からは何も数えない（/host には計測の印も無いので、二重に止めている）。
+  Metrics: () => null,
   AskHost: () => <></>,
 };
 

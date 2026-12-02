@@ -84,6 +84,8 @@ Cloud Run側はSecretの数値versionを固定する。鍵を更新するとき�
 
 承認制の支払い期限（承認から24時間、#888）を含むコードの配備前に、公式の migration runner で `0111_approval_payment_window.sql` を適用する。承認の処理が仮押さえの期限を延ばすのに、`bookings` の不変トリガー `protect_booking_snapshots` の例外が要る。**先に適用して構わない**：今の版は例外の設定（`experience.hold_extension`）を持たないので、動きは何も変わらない（`bookings` へのほかの書き込みは今までどおり。期限を動かす書き込みは今までどおり拒まれる）。**適用前に新しいコードを配備しない**（承認がトリガーに拒まれ、事務局の承認が 500 になる）。コードだけを前の版へ戻しても壊れない：延ばした期限の予約は、列も形も同じで期限が後ろにあるだけなので、前の版がそのまま読み、期限が来れば今までどおり解放と期限切れのメールが動く。migration を戻す必要はない。権限（`experience-db-grants`）・flag・Secret は変えない。
 
+分析の数え始め（#945、[host-analytics.md](host-analytics.md)）を含むコードの配備前に、公式の migration runner で `0115_traveler_metrics.sql` を適用する。新しい表を3つ足すだけ（`traveler_metric_events`・`traveler_metric_daily`・`traveler_share_links`）で、既存の表は変えない。runtime の権限は `experience-db-grants.mjs` の宣言どおり（生のできごと：INSERT・DELETE、日ごとの数：INSERT・UPDATE・DELETE、共有リンク：SELECT だけ）。**適用前に新しいコードを配備しない**：メールの job の集計の1段が表を読めず、その段だけ毎分失敗する（ほかの段は動く）。フラグ `TRAVELER_METRICS_ENABLED` は既定 OFF で、OFF の間は旅行者の画面は何も送らない。ON にした日から数え始める。コードだけを前の版へ戻しても、表が残るだけで壊れない（前の版は表を読まない。残った生の行は、戻す前に集計されなかった分が最長2日を越えて残るので、戻すときは `DELETE FROM traveler_metric_events` を運用の手順で行う）。
+
 日本語と英語の記事の対（#928）を含むコードの配備前に、公式の migration runner で `0112_guide_article_pairs.sql` を適用する。記事の一覧・取得が、足した列（NULL 可・既定なし）を読む。**先に適用して構わない**：今の版は新しい列を知らないので、動きは何も変わらない（記事の `INSERT`・`UPDATE`・`SELECT` は今までどおり。`content` に新しいキーは書かないので、前の版の `parseGuideContent` は結んだ記事も読める）。**適用前に新しいコードを配備しない**（記事の取得が列を選ぶので、一覧が読めなくなる）。コードだけを前の版へ戻しても壊れない：結んだ記事は、前の版では普通の記事として読め、編集・公開・停止できる（結んだ記事の言語を変える保存だけは、データベースが断る）。権限（`experience-db-grants`）・flag・Secret は変えない。
 
 mock で出している機能を http mode で開くフラグを、repository variable `PROD_*` で候補 revision に渡す。どれも**未設定か `false` なら OFF**（そのフラグの環境変数・設定・Secret の参照を revision に載せない）で、今の候補は変わらない。
@@ -119,6 +121,7 @@ mock で出している機能を http mode で開くフラグを、repository va
 | `EXPERIENCE_TRANSLATION_ENABLED` | `TRANSLATION_ENABLED` | メールか質問 | — | `ANTHROPIC_API_KEY_REF` → `EXPERIENCE_ANTHROPIC_API_KEY` | — |
 | `EXPERIENCE_GUEST_REVIEWS_ENABLED` | `GUEST_REVIEWS_ENABLED` | DB | — | — | — |
 | `EXPERIENCE_EMBED_ENABLED` | `EMBED_ENABLED` | ホストの画面（枠の中の予約は予約のフラグに従う） | — | — | — |
+| `EXPERIENCE_TRAVELER_METRICS_ENABLED` | `TRAVELER_METRICS_ENABLED` | DB・`EXPERIENCE_GUEST_MAIL_ENABLED`（集計はメールの job の1段）・`EXPERIENCE_GUEST_BOOKING_ENABLED`（送り元の制限の鍵 `EXPERIENCE_CHECKOUT_IP_HMAC_KEY`）。migration 0115 を先に当てる（[host-analytics.md](host-analytics.md)） | — | — | — |
 | `EXPERIENCE_HOST_ATTENDANCE_ENABLED` | `HOST_ATTENDANCE_ENABLED` | 予約 | — | — | — |
 | `HOST_SALES_LEDGER_ENABLED` | `HOST_SALES_LEDGER_ENABLED` | ホストの画面・DB | — | — | — |
 | `HOST_SALES_PAYOUTS_ENABLED` | `HOST_SALES_PAYOUTS_ENABLED` | 売上（台帳） | — | `STRIPE_PLATFORM_SECRET_KEY_REF` → `EXPERIENCE_STRIPE_PLATFORM_SECRET_KEY` | — |
