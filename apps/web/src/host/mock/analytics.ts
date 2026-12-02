@@ -60,6 +60,8 @@ const ENGAGEMENT: Readonly<Record<string, { sections: Readonly<Record<string, nu
 /** 選ばれる日の重み（月〜日。開催のある火・木・金）。開催なし・満席の日は、下の数だけ（少し）。 */
 const PICK_WEIGHTS = [0, 1, 0, 1.2, 1.6, 0, 0] as const;
 const UNAVAILABLE_PICKS: Readonly<Record<string, number>> = { "2026-10-24": 1, "2026-10-31": 1, [`2026-10-30`]: 2 };
+/** 一覧で日付を探した人（#965）の曜日の重み（月〜日）：一覧ではどの日も探され、土日が多い。 */
+const SEARCH_WEIGHTS = [1, 0.8, 0.8, 1, 1.4, 3, 2.4] as const;
 const FULL_DAY = "2026-10-30";
 
 /** 合成の開催枠：夕食だけ公開中。火・木・金に開催、10月30日は満席、ほかは開催なし（今日から 90 日）。 */
@@ -162,6 +164,15 @@ export function mockHostAnalytics(providerId: string, period: { readonly from: s
       const state = states.get(productId)?.get(date) ?? "none";
       const visitors = state === "open" ? Math.round((picks * 1.1 * weight(date)) / sum) : productId === "community-dinner" ? UNAVAILABLE_PICKS[date] ?? 0 : 0;
       if (visitors > 0) details.push({ productId, event: "date_pick", detail: `${date}:${state === "open" ? "open" : state}`, visitors, events: visitors });
+    }
+    // 一覧で探された日（#965）：夕食だけ（開催の有無が分かる体験）。探したときの空きのまま：土日は開催が無いが、よく探される。
+    if (productId === "community-dinner") {
+      const searchWeight = (date: string) => SEARCH_WEIGHTS[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]!;
+      for (const date of dates) {
+        const state = states.get(productId)?.get(date);
+        const visitors = Math.round(searchWeight(date) * 3);
+        if (state && state !== "unknown" && visitors > 0) details.push({ productId, event: "date_search", detail: `${date}:${state}`, visitors, events: visitors });
+      }
     }
   }
   return { countingSince: COUNTING_SINCE, products, metrics, bookings, shareLinks: [...links(providerId)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), details, locales };

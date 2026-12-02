@@ -195,6 +195,8 @@ describe("host analytics (#946)", { skip }, () => {
       { day: "2026-11-05", productId, event: "section", detail: "price", visitors: 12 },
       { day: "2026-11-06", productId, event: "section", detail: "price", visitors: 3 },
       { day: "2026-11-05", productId, event: "date_pick", detail: "2026-12-12:none", visitors: 4 },
+      // 一覧で探された日（#965、migration 0118）も区切りとして読む
+      { day: "2026-11-05", productId, event: "date_search", detail: "2026-12-12:none", visitors: 6 },
       // カードの表示は回数も読む（90人が 300 回見た）
       { day: "2026-11-05", productId, event: "impression", detail: "list", visitors: 90, events: 300 },
       { day: "2026-11-05", productId, locale: "en", event: "view", visitors: 31 },
@@ -208,7 +210,7 @@ describe("host analytics (#946)", { skip }, () => {
     ]);
     const detailed = await analytics.read(owner, PERIOD);
     assert.deepEqual(detailed.details.map((row) => `${row.productId === productId}/${row.event}/${row.detail}=${row.visitors}/${row.events}`).sort(), [
-      "true/date_pick/2026-12-12:none=4/4", "true/date_pick/2026-12-12:open=999/999", "true/dwell/10=999/999", "true/impression/list=90/300", "true/section/price=15/15",
+      "true/date_pick/2026-12-12:none=4/4", "true/date_pick/2026-12-12:open=999/999", "true/date_search/2026-12-12:none=6/6", "true/dwell/10=999/999", "true/impression/list=90/300", "true/section/price=15/15",
     ]);
     assert.deepEqual(detailed.locales.map((row) => `${row.locale}=${row.visitors}`).sort(), ["en=1030", "ja=9"]); // 上の「言語の行」999 も、言語ごとの閲覧としては読む
     assert.deepEqual((await analytics.read(owner, { ...PERIOD, productId: "draft-walk" })).details, []);

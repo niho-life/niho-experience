@@ -4,8 +4,10 @@
  * 名前やメールは、送る形に入れる場所が無い。store の表（migration 0115）と同じ語（テストで揃っていることを確かめる）。
  */
 
-export const METRIC_EVENTS = ["view", "dates_open", "date_pick", "checkout_start", "section", "dwell", "impression", "card_click"] as const;
+export const METRIC_EVENTS = ["view", "dates_open", "date_pick", "checkout_start", "section", "dwell", "impression", "card_click", "date_search"] as const;
 export type MetricEventName = (typeof METRIC_EVENTS)[number];
+/** 区切りが「日付:空き具合」のできごと：体験のページで日付を選んだ（`date_pick`）、体験の一覧で日付を絞り込んだ（`date_search`、#965）。 */
+export const METRIC_DATE_EVENTS = ["date_pick", "date_search"] as const satisfies readonly MetricEventName[];
 
 export const METRIC_SOURCES = [
   "niho_list", "niho_article", "niho_host", "search", "instagram", "x", "facebook", "line", "tiktok",
@@ -47,9 +49,9 @@ export interface MetricEvent {
   readonly s: MetricSource;
   /** 共有リンクの印（s が share_link のときだけ）。 */
   readonly l?: string;
-  /** 区切り（date_pick：日付:空き具合、section：節、dwell：秒、impression・card_click：置き場所）。 */
+  /** 区切り（date_pick・date_search：日付:空き具合、section：節、dwell：秒、impression・card_click：置き場所）。 */
   readonly d?: string;
-  /** date_pick の人数。 */
+  /** date_pick・date_search の人数。 */
   readonly g?: number;
 }
 
@@ -69,7 +71,7 @@ function validDay(value: string): boolean {
 
 /** できごとごとの区切りの形。これ以外は受け取らない。 */
 export function metricDetailValid(event: MetricEventName, detail: string | undefined, guests: number | undefined): boolean {
-  if (event === "date_pick") {
+  if (isOneOf(METRIC_DATE_EVENTS, event)) {
     if (typeof detail !== "string") return false;
     const [day, result, extra] = detail.split(":");
     return extra === undefined && typeof day === "string" && validDay(day) && isOneOf(METRIC_DATE_RESULTS, result)

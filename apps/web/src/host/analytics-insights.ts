@@ -100,6 +100,22 @@ export interface AnalyticsDemand {
   readonly weekdays: readonly { readonly label: string; readonly count: number; readonly unavailable: number }[];
   /** 選ばれた日のうち、選んだときに開催なし・満席だった割合（選ばれた日が 30 未満なら null）。 */
   readonly unavailableShare: string | null;
+  /** 一覧で日付を探した人（`date_search`、#965。ファクト）。範囲の体験が一覧で探されていなければ null。 */
+  readonly listSearch: AnalyticsListSearch | null;
+}
+
+/**
+ * 一覧で日付を探した人（#965）：一覧で日付を絞り込んだ人を、絞り込みにかけた体験ごとに、探したときのその日の空きと一緒に数えたもの。
+ * 1回の絞り込みは体験の数だけ数えるので、体験をまたいで人数を足さない。
+ */
+export interface AnalyticsListSearch {
+  /** 期間に一覧で日付を探した人（日ごとの人数の和）と、そのうち探した日に開催が無かった人・満席だった人。数えた体験が1つのときだけ（ほかは null）。 */
+  readonly total: { readonly count: number; readonly none: number; readonly full: number } | null;
+  /**
+   * 「開催の無い日を一覧で探した人」「満席の日を一覧で探した人」と、その（体験, 日）：「12月6日（土）8人」。今日から、2人以上の（体験, 日）を
+   * 日付の順に5つまで。無ければ空。画面は日と日のあいだで折り返す。
+   */
+  readonly lines: readonly { readonly label: string; readonly days: readonly string[] }[];
 }
 
 export interface AnalyticsEngagement {
@@ -142,6 +158,8 @@ const addDays = (day: string, days: number) => new Date(Date.parse(`${day}T00:00
 /** 0=月 … 6=日 */
 const weekdayIndex = (day: string) => (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
 
+interface SearchedDay { readonly count: number; readonly none: number; readonly full: number }
+
 /** 範囲（体験の集まり）の数。 */
 interface Aggregate {
   readonly views: number;
@@ -159,6 +177,8 @@ interface Aggregate {
   readonly picked: ReadonlyMap<string, { readonly count: number; readonly unavailable: number }>;
   /** 体験 → 選ばれた日 → 人数（開催の有無は体験ごとに照らす）。 */
   readonly pickedByProduct: ReadonlyMap<string, ReadonlyMap<string, number>>;
+  /** 体験 → 一覧で探された日 → 人数と、そのうち探したときに開催なし・満席だった人数（#965）。 */
+  readonly searched: ReadonlyMap<string, ReadonlyMap<string, SearchedDay>>;
   readonly english: number;
   readonly japanese: number;
 }
@@ -171,6 +191,7 @@ function aggregate(data: HostAnalyticsData, inScope: (productId: string) => bool
   const pickResults = { open: 0, full: 0, none: 0 };
   const picked = new Map<string, { count: number; unavailable: number }>();
   const pickedByProduct = new Map<string, Map<string, number>>();
+  const searched = new Map<string, Map<string, SearchedDay>>();
   let impressions = 0;
   let clicks = 0;
   for (const row of data.details) {
@@ -190,6 +211,14 @@ function aggregate(data: HostAnalyticsData, inScope: (productId: string) => bool
       picked.set(date, { count: entry.count + row.visitors, unavailable: entry.unavailable + (result === "open" ? 0 : row.visitors) });
       const product = pickedByProduct.get(row.productId) ?? pickedByProduct.set(row.productId, new Map()).get(row.productId)!;
       product.set(date, (product.get(date) ?? 0) + row.visitors);
+    } else if (row.event === "date_search") {
+      // 一覧で探された日（#965）：探したときの空き（開催なし・満席）は、記録した区切りのまま（いまの開催では照らし直さない）。
+      const match = PICK.exec(row.detail);
+      if (!match) continue;
+      const [, date, result] = match as unknown as [string, string, "open" | "full" | "none"];
+      const product = searched.get(row.productId) ?? searched.set(row.productId, new Map()).get(row.productId)!;
+      const entry = product.get(date) ?? { count: 0, none: 0, full: 0 };
+      product.set(date, { count: entry.count + row.visitors, none: entry.none + (result === "none" ? row.visitors : 0), full: entry.full + (result === "full" ? row.visitors : 0) });
     }
   }
   const locale = (code: "en" | "ja") => data.locales.reduce((sum, row) => row.locale === code && inScope(row.productId) ? sum + row.visitors : sum, 0);
@@ -197,7 +226,7 @@ function aggregate(data: HostAnalyticsData, inScope: (productId: string) => bool
     views: total("view", "current"), previousViews: total("view", "previous"), dates: total("dates_open", "current"), picks: total("date_pick", "current"),
     checkouts: total("checkout_start", "current"),
     bookings: data.bookings.reduce((sum, row) => row.period === "current" && row.counted && inScope(row.productId) ? sum + row.bookings : sum, 0),
-    sections, dwell, impressions, clicks, pickResults, picked, pickedByProduct, english: locale("en"), japanese: locale("ja"),
+    sections, dwell, impressions, clicks, pickResults, picked, pickedByProduct, searched, english: locale("en"), japanese: locale("ja"),
   };
 }
 
@@ -272,7 +301,24 @@ function demandOf(agg: Aggregate, input: { today: string; scopeIds: readonly str
   // 選ばれた日のうち、選んだときに開催なし・満席だった割合（選ばれた日が 30 未満なら出さない）
   const pickTotal = agg.pickResults.open + agg.pickResults.full + agg.pickResults.none;
   const unavailableShare = pickTotal >= ANALYTICS_MIN_BASE ? rateText((agg.pickResults.full + agg.pickResults.none) / pickTotal) : null;
-  return { total, shownTotal, months, unmet: unmetLines, weekdays, unavailableShare };
+  return { total, shownTotal, months, unmet: unmetLines, weekdays, unavailableShare, listSearch: listSearchOf(agg, input) };
+}
+
+/** 一覧で日付を探した人（#965、ファクト）。体験をまたいで人数を足さない（1回の絞り込みは体験の数だけ数える）。 */
+function listSearchOf(agg: Aggregate, input: { today: string; titleOf: (productId: string) => string | null }): AnalyticsListSearch | null {
+  const products = [...agg.searched.entries()];
+  if (!products.length) return null;
+  const only = products.length === 1 ? products[0]![1] : null;
+  const total = only ? [...only.values()].reduce((sum, day) => ({ count: sum.count + day.count, none: sum.none + day.none, full: sum.full + day.full }), { count: 0, none: 0, full: 0 }) : null;
+  const days = products.flatMap(([productId, byDate]) => [...byDate.entries()].filter(([date]) => date >= input.today).map(([date, day]) => ({ productId, date, day })))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.productId.localeCompare(b.productId));
+  const list = (kind: "none" | "full") => days.filter((entry) => entry.day[kind] >= DEMAND_MIN).slice(0, 5)
+    .map((entry) => {
+      const title = products.length >= 2 ? input.titleOf(entry.productId) : null;
+      return `${japaneseDay(entry.date)}（${WEEKDAYS[weekdayIndex(entry.date)]}${title ? `・${title}` : ""}）${number(entry.day[kind])}人`;
+    });
+  const lines = [{ label: "開催の無い日を一覧で探した人", days: list("none") }, { label: "満席の日を一覧で探した人", days: list("full") }].filter((line) => line.days.length > 0);
+  return { total, lines };
 }
 
 function addMonth(firstOfMonth: string): string {

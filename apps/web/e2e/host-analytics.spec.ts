@@ -99,8 +99,14 @@ test("ファクトとインサイト（#947）：ページはファクトだけ�
   await expect(discovery.locator("[data-analytics-search]")).toHaveText("検索のデータはまだつながっていません");
 
   const demand = section(page, "日程の需要");
-  // 暦で選べるのは空きのある日だけ：開催の無い日はほとんど数えられない。満席になった日（10月30日に2人）だけ
+  // mock の選ばれた日は、開催のある日と、満席になった日（10月30日に2人）だけ
   await expect(demand.locator("[data-analytics-unmet]")).toHaveText("満席の日に選ばれた日：10月30日（金）");
+  // 一覧で日付を探した人（#965、ファクトの数だけ）：mock では夕食だけが一覧で探されている（1つなので合計も）。探したときの空きのまま
+  const listSearch = demand.locator("[data-analytics-list-search]");
+  await expect(listSearch).toContainText("一覧で日付を探した人");
+  await expect(listSearch).toContainText("150人（うち開催なし 105人・満席 4人）");
+  await expect(listSearch).toContainText("開催の無い日を一覧で探した人：10月24日（土）9人・10月25日（日）7人・10月26日（月）3人・10月28日（水）2人・10月31日（土）9人");
+  await expect(listSearch).toContainText("満席の日を一覧で探した人：10月30日（金）4人");
   if (isDesktop(testInfo.project.name)) {
     const months = demand.getByRole("group", { name: "表示する月" });
     await expect(months.getByRole("button", { name: "11月" })).toHaveAttribute("aria-pressed", "true");

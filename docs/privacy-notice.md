@@ -42,7 +42,7 @@ Issue #892（Epic #883）。英語と日本語は**同じ部品**（`apps/web/sr
 | Stripe に渡すのはメールアドレス・体験名・金額・予約番号（お名前は渡さない）。お支払いはホストの Stripe アカウント | [guest-booking.md](guest-booking.md) |
 | Anthropic に渡すのは英語のメッセージの文章（と、ホストの返信、ホストが頼んだときのレビュー）だけ | [guest-questions.md](guest-questions.md)、[guest-reviews.md](guest-reviews.md) |
 | 日本語のページ（`/ja`）は Google アナリティクスも Umami も読み込まない | `app/(ja)/ja/layout.tsx`（`AnalyticsSetup`・`ExperienceGa4Analytics` が無い）。英語は `app/(site)/layout.tsx` |
-| 自前の計測：数えるできごと・流入は種類だけ・クッキーなし・IP・URL・検索語・名前やメールを残さない・タブの中だけの印（sessionStorage）でその日のうちに人数・IP はその場で速すぎる送信の判定にだけ使う・DNT／GPC で数えない・2日以内に日ごとの数にして消す・日ごとの数は2年・ホストは自分の体験の数だけ・予約のあとのページと会員・ホスト・管理のページでは数えない | [host-analytics.md](host-analytics.md)、`lib/traveler-metrics/*`、`components/TravelerMetrics.tsx`、`packages/experience-store/src/traveler-metrics.ts`（migration 0115）。2年は日ごとの数（人の情報を持たない）だけ |
+| 自前の計測：数えるできごと・流入は種類だけ・クッキーなし・IP・URL・検索語・名前やメールを残さない・タブの中だけの印（sessionStorage）でその日のうちに人数・IP はその場で速すぎる送信の判定にだけ使う・DNT／GPC で数えない・2日以内に日ごとの数にして消す・日ごとの数は2年・ホストは自分の体験の数だけ・予約のあとのページと会員・ホスト・管理のページでは数えない | [host-analytics.md](host-analytics.md)、`lib/traveler-metrics/*`、`components/TravelerMetrics.tsx`、`packages/experience-store/src/traveler-metrics.ts`（migration 0115。一覧の日付の絞り込み `date_search` は 0118、#965）。2年は日ごとの数（人の情報を持たない）だけ |
 | 予約ページのクッキー（HttpOnly、体験の30日後まで） | [guest-booking.md](guest-booking.md) の「予約ページ」 |
 | 地図は Mapbox、動画は YouTube（`youtube-nocookie.com`、再生ボタンを押したときだけ） | `components/MapboxLocationMap.tsx`、`components/YouTubeVideo.tsx` |
 | Cloudflare を通し、Google Cloud で動く（写真は Google Cloud Storage） | `lib/experience/checkout-ip-limit.ts` の注記、`lib/experience/public-media-storage.ts` |

@@ -40,9 +40,13 @@ function nextMonth(key: string): string {
   return month === 12 ? `${String(year + 1).padStart(4, "0")}-01` : `${String(year).padStart(4, "0")}-${String(month + 1).padStart(2, "0")}`;
 }
 
-/** The months from the first occurrence's month to the last one's, in order. Empty without occurrences. */
-export function calendarMonths(occurrences: readonly CalendarOccurrence[]): string[] {
-  const keys = occurrences.map((occurrence) => monthOf(occurrence.date)).filter((key): key is string => key !== null).sort();
+/**
+ * The months from the first occurrence's month to the last one's, in order. Empty without occurrences. With `days` (the days an
+ * availability read speaks for, #965), every month of those days too: a month with nothing on can still be opened and its days pressed.
+ */
+export function calendarMonths(occurrences: readonly CalendarOccurrence[], days: { readonly first: string; readonly last: string } | null = null): string[] {
+  const keys = [...occurrences.map((occurrence) => occurrence.date), ...(days ? [days.first, days.last] : [])]
+    .map((date) => monthOf(date)).filter((key): key is string => key !== null).sort();
   if (keys.length === 0) return [];
   const last = keys[keys.length - 1]!;
   const months: string[] = [];
@@ -88,6 +92,46 @@ export function monthWeeks<T extends CalendarOccurrence>(month: string, occurren
 export function initialCalendarMonth(occurrences: readonly CalendarOccurrence[]): string | null {
   const bookable = occurrences.filter((occurrence) => occurrence.bookable).map((occurrence) => monthOf(occurrence.date)).filter((key): key is string => key !== null).sort();
   return bookable[0] ?? calendarMonths(occurrences)[0] ?? null;
+}
+
+/**
+ * The bookable days nearest a day with nothing on (#965), before or after it: at most `limit`, each the day's earliest
+ * bookable start, in date order. The nearer day wins; between two as near, the earlier one.
+ */
+export function nearestBookableDays<T extends CalendarOccurrence>(occurrences: readonly T[], date: string, limit = 3): T[] {
+  const at = calendarDayDate(date).getTime();
+  const days = [...new Set(occurrences.filter((occurrence) => occurrence.bookable).map((occurrence) => occurrence.date))]
+    .filter((day) => day !== date && monthOf(day) !== null);
+  return days
+    .map((day) => ({ day, distance: Math.abs(calendarDayDate(day).getTime() - at) }))
+    .sort((a, b) => a.distance - b.distance || a.day.localeCompare(b.day))
+    .slice(0, limit)
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .map(({ day }) => occurrenceOn(occurrences.filter((occurrence) => occurrence.bookable), day)!);
+}
+
+/** `date` moved by `days` calendar days (`YYYY-MM-DD`). */
+export function shiftDay(date: string, days: number): string {
+  return new Date(calendarDayDate(date).getTime() + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** `date` moved by `months` months, on the same day or the month's last day when it has fewer (`YYYY-MM-DD`). */
+export function shiftMonth(date: string, months: number): string {
+  const [year, month, day] = date.split("-").map(Number) as [number, number, number];
+  const first = new Date(Date.UTC(year, month - 1 + months, 1, 12));
+  const last = daysInMonth(first.getUTCFullYear(), first.getUTCMonth() + 1);
+  return `${String(first.getUTCFullYear()).padStart(4, "0")}-${String(first.getUTCMonth() + 1).padStart(2, "0")}-${String(Math.min(day, last)).padStart(2, "0")}`;
+}
+
+/**
+ * The days an availability read speaks for (#965): from the Tokyo day it was counted (`generatedAt`) through `windowDays` days.
+ * Outside them, a day with no occurrence is not known to have nothing on. Null when the read does not say.
+ */
+export function availabilityDays(generatedAt: string | undefined, windowDays: number | undefined): { readonly first: string; readonly last: string } | null {
+  const at = generatedAt ? Date.parse(generatedAt) : Number.NaN;
+  if (Number.isNaN(at) || !Number.isSafeInteger(windowDays) || windowDays! < 1) return null;
+  const first = new Date(at + 9 * 3_600_000).toISOString().slice(0, 10);
+  return { first, last: shiftDay(first, windowDays! - 1) };
 }
 
 /** The `Date` of a calendar day for formatting with `timeZone: "UTC"` (noon, so no time zone moves it). */

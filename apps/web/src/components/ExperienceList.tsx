@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { Occurrence } from "@niho-experience/api-client";
 import type { BookingSources } from "@/lib/booking-source";
@@ -9,12 +9,17 @@ import type { CardModel } from "@/lib/card-model";
 import { dayOption, fitsPartySize, matchingOccurrence } from "@/lib/date-filter";
 import { formatTime, pluralize } from "@/lib/format";
 import { chosenDayLabel } from "@/lib/search-text";
+import { sendDateSearch } from "@/lib/traveler-metrics/client";
+import { listDateSearches } from "@/lib/traveler-metrics/date-search";
 import { useCardAvailability } from "@/lib/use-card-availability";
 import { ExperienceCard } from "./ExperienceCard";
 import { ExperienceSearchBar, type SearchThemeFilter } from "./ExperienceSearchBar";
 import { HandIcon } from "./HandIcon";
 import { buttonClass } from "./ui";
 import { useSiteCopy, useSiteLocale } from "./SiteLocale";
+
+/** How long the day, the party and the category stay unchanged before the list's date search is counted (#965). */
+const DATE_SEARCH_SETTLE_MS = 1_500;
 
 /**
  * The list under its search bar (#698). Cards are server-rendered for every experience; the browser reads each experience's
@@ -103,6 +108,20 @@ export function ExperienceList({
   }, [ready, date, guests, cards]);
 
   const visible = cards.filter((card) => fitsPartySize(card.offers, guests) && (failed || !matches || matches.has(card.slug)));
+
+  // 分析 (#965)：一覧で日付を絞り込んだことを、その日を探した需要として、絞り込みにかけた体験ごとに数える（`listDateSearches`）。
+  // 日・人数・カテゴリーが落ち着いてから（選び直している途中は送らない）。開催が読めないときは数えない。体験と日ごとに、このタブで
+  // 1回だけ（`sendDateSearch`）。
+  useEffect(() => {
+    if (!date || availability.state !== "ready") return;
+    const timer = window.setTimeout(() => {
+      const sold = new Set(bookingSources.siteOrigin === null ? [] : bookingSources.siteSlugs);
+      for (const search of listDateSearches({ cards: bookableCards, bySlug: availability.bySlug, sold, date, guests })) {
+        sendDateSearch({ slug: search.slug, date, detail: search.detail, locale, guests });
+      }
+    }, DATE_SEARCH_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [availability, bookableCards, bookingSources, date, guests, locale]);
   const chosenLabel = date ? chosenDayLabel(date, locale) : null;
 
   function syncUrl(nextDate: string | null, nextGuests: number | null) {

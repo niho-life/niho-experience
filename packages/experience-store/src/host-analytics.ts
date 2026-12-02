@@ -72,8 +72,11 @@ export interface HostShareLink {
   readonly createdAt: string;
 }
 
-/** 分析タブの診断・日程の需要・エンゲージメント（#947）が読む区切り。`date_pick` の区切りは「選ばれた日:空き具合」。 */
-export const HOST_ANALYTICS_DETAIL_EVENTS = ["section", "dwell", "impression", "card_click", "date_pick"] as const;
+/**
+ * 分析タブの診断・日程の需要・エンゲージメント（#947）が読む区切り。`date_pick`（体験のページで選ばれた日）と `date_search`（一覧で探された日、
+ * #965）の区切りは「日:空き具合」。
+ */
+export const HOST_ANALYTICS_DETAIL_EVENTS = ["section", "dwell", "impression", "card_click", "date_pick", "date_search"] as const;
 export type HostAnalyticsDetailEvent = (typeof HOST_ANALYTICS_DETAIL_EVENTS)[number];
 
 /** 期間（今の期間だけ）の、区切りごとの数（まとめの行：`locale='all'`・`source='all'`・`share_link=''`・`detail<>''`）。 */
@@ -101,7 +104,7 @@ export interface HostAnalyticsData {
   readonly metrics: readonly HostAnalyticsMetricRow[];
   readonly bookings: readonly HostAnalyticsBookingRow[];
   readonly shareLinks: readonly HostShareLink[];
-  /** 節・見ていた時間・カードの表示とクリック・選ばれた日（#947）。 */
+  /** 節・見ていた時間・カードの表示とクリック・選ばれた日（#947）・一覧で探された日（#965）。 */
   readonly details: readonly HostAnalyticsDetailRow[];
   /** 言語ごとの閲覧（#947）。 */
   readonly locales: readonly HostAnalyticsLocaleRow[];

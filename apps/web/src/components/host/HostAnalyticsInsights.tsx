@@ -34,9 +34,31 @@ export function AnalyticsDiscoveryFacts({ discovery }: { discovery: AnalyticsDis
   );
 }
 
+/** 一覧で日付を探した人（#965、ファクト）：数だけ。判定・目安・色は付けない。 */
+function ListSearch({ listSearch }: { listSearch: AnalyticsDemand["listSearch"] }) {
+  if (!listSearch) return null;
+  const { total, lines } = listSearch;
+  const people = (value: number) => `${value.toLocaleString("ja-JP")}人`;
+  const within = total ? [total.none ? `開催なし ${people(total.none)}` : "", total.full ? `満席 ${people(total.full)}` : ""].filter(Boolean).join("・") : "";
+  return (
+    <div data-analytics-list-search className={`mt-3 space-y-1 ${FACT_BOX}`}>
+      <p className="text-meta text-muted">一覧で日付を探した人</p>
+      {/* 折り返すのは、合計と内訳のあいだ、日と日のあいだだけ（日の中では割らない） */}
+      {total ? <p className="text-label tabular-nums"><span className="inline-block">{people(total.count)}</span>{within ? <span className="inline-block">（うち{within}）</span> : null}</p> : null}
+      {lines.map((line) => (
+        <p key={line.label} className="text-body [overflow-wrap:anywhere]">
+          <span className="inline-block">{line.label}：</span>
+          {line.days.map((day, index) => <span key={day} className="inline-block">{day}{index < line.days.length - 1 ? "・" : ""}</span>)}
+        </p>
+      ))}
+      {!total && !lines.length ? <p className="text-meta text-muted">体験を選ぶと、人数が出ます。</p> : null}
+    </div>
+  );
+}
+
 function Demand({ demand }: { demand: AnalyticsDemand | null }) {
   if (!demand) return <p className="text-body text-muted">{ANALYTICS_NOT_COUNTED}</p>;
-  if (demand.total === 0) return <p className="text-body text-muted">この期間に選ばれた日は、まだありません。</p>;
+  if (demand.total === 0) return <><p className="text-body text-muted">この期間に選ばれた日は、まだありません。</p><ListSearch listSearch={demand.listSearch} /></>;
   return (
     <>
       {demand.shownTotal === 0 ? <p className="text-meta mb-3 text-muted">今月と来月に選ばれた日は、まだありません（選ばれた日は、もっと先の月です）。</p> : null}
@@ -55,6 +77,7 @@ function Demand({ demand }: { demand: AnalyticsDemand | null }) {
           {demand.unmet.map((line) => <p key={line} className="text-body [overflow-wrap:anywhere]">{line}</p>)}
         </div>
       ) : null}
+      <ListSearch listSearch={demand.listSearch} />
     </>
   );
 }
