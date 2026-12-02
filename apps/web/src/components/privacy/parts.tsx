@@ -19,6 +19,8 @@ export type PrivacyHostSettings = Readonly<{
   translation: boolean;
   /** Article writers sign in at /write. */
   writers: boolean;
+  /** Closing a host and deleting one's account are done in the host screens (Experience host accounts and the DB, #942). */
+  leaving: boolean;
 }>;
 
 export type PrivacySettings = Readonly<{

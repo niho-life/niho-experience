@@ -131,11 +131,34 @@ function hostSection(s: PrivacySettings, host: PrivacyHostSettings): PrivacySect
       </PrivacyList>
 
       <SubHeading>{ja ? "保存する期間" : "How long we keep it"}</SubHeading>
-      <p>
+      {host.leaving ? <>
+        <p>
+          {ja
+            ? "登録の情報（NIHO アカウントとの結び付け、掲載名、連絡用メールアドレス、同意の記録）、販売者の情報、受取口座の同意、ホストとメンバーのプロフィールは、ホストを閉じるか、アカウントを消すまで保存します。どちらも、ホストの画面の「やめたいとき」からできます。"
+            : <>We keep your registration details (the link to your NIHO account, listing name, contact email address and record of agreement), seller information, payout consent and host and member profiles until you close your host or delete your account. You can do either in the host screens, under <span lang="ja">「やめたいとき」</span> (if you want to stop).</>}
+        </p>
+        <PrivacyList>
+          <li>
+            {ja
+              ? <><B>ホストを閉じると（オーナー）：</B>体験のページと予約の受付を止め、紹介文・写真・メンバーのプロフィール・街の人の掲載・ホストについての記事を公開から外します。メンバーと招待、Google カレンダーとの接続、通知とプッシュの宛先、受取口座の利用の同意も外します。販売者の表示の代表者・住所・電話・メールは、写しを残してから消します。閉じられるのは、これからの予約や精算などが片付いてからです。</>
+              : <><B>When you close your host (owner):</B> we stop its experience pages and bookings, and take its introduction, photos, member profiles, people listings and articles about the host off the site. Members and invitations, the Google Calendar connection, mail and push destinations and the payout-account consent end too. The representative, address, phone and email of the seller information are deleted after a copy is kept. A host can be closed once its upcoming bookings, payouts and the like are settled.</>}
+          </li>
+          <li>
+            {ja
+              ? <><B>アカウントを消すと：</B>NIHO アカウントとの結び付け、メールアドレス、ログイン、通知とプッシュの宛先、すべてのホストでのあなたのプロフィール（名前・紹介・写真）を消し、ほかのホストのメンバーから外れます。書いた記事は公開を止め、著者の欄を消します。オーナーのホストが残っているときは、先に閉じます。</>
+              : <><B>When you delete your account:</B> we delete the link to your NIHO account, your email address, your sign-ins, your mail and push destinations and your profile in every host (name, introduction, photo), and you leave the other hosts you belong to. Articles you wrote stop being published and lose their author line. If you are still the owner of a host, you close it first.</>}
+          </li>
+          <li>
+            {ja
+              ? <><B>残すもの：</B>予約・売上・精算・返金・同意の記録、販売者の表示の写し、公開した版の記録は、お客様への対応と会計のために、少なくとも7年保存します。閉じたり消したりしたあとは、名前や連絡先を付けずに残ります（予約したお客様の情報は、上の旅行者の節のとおり消します）。閉じたあとに届いた返金や異議申立ては、NIHO が扱います。</>
+              : <><B>What we keep:</B> records of bookings, sales, payouts, refunds and agreements, the copy of the seller information and the record of published versions are kept for at least 7 years, to answer guests and for our accounts. After closing or deleting they are kept without your name or contact details (guests’ details are deleted as the traveller section above says). Refunds or disputes that arrive after a host is closed are handled by NIHO.</>}
+          </li>
+        </PrivacyList>
+      </> : <p>
         {ja
-          ? <>登録の情報（NIHO アカウントとの結び付け、掲載名、連絡用メールアドレス、同意の記録）、販売者の情報、受取口座の同意、ホストとメンバーのプロフィールを、自動で消す仕組みは、まだありません。退会や削除の手続きも、まだ決まっていません。消したいときは、このページの最後の窓口（<ContactMail />）へご連絡ください。</>
-          : <>There is no automatic deletion yet for your registration details (the link to your NIHO account, listing name, contact email address and record of agreement), seller information, payout consent or host and member profiles, and no withdrawal procedure yet. To have something deleted, contact us at the address at the end of this page (<ContactMail />).</>}
-      </p>
+          ? <>登録の情報（NIHO アカウントとの結び付け、掲載名、連絡用メールアドレス、同意の記録）、販売者の情報、受取口座の同意、ホストとメンバーのプロフィールを、自動で消す仕組みはありません。消したいときは、このページの最後の窓口（<ContactMail />）へご連絡ください。</>
+          : <>There is no automatic deletion of your registration details (the link to your NIHO account, listing name, contact email address and record of agreement), seller information, payout consent or host and member profiles. To have something deleted, contact us at the address at the end of this page (<ContactMail />).</>}
+      </p>}
       <p>
         {ja
           ? "公開した紹介文と写真は、ホストの画面からいつでも消せます（写真は外すと、保存先からも消えます）。次のものは決まっています。"
@@ -151,8 +174,8 @@ function hostSection(s: PrivacySettings, host: PrivacyHostSettings): PrivacySect
       <SubHeading>{ja ? "お問い合わせ" : "Questions"}</SubHeading>
       <p>
         {ja
-          ? <>登録した情報についての質問、訂正・削除・開示のお願いは、このページの最後の窓口（<ContactMail />）へご連絡ください。ホストの画面の「NIHOに問い合わせ」からも連絡できます。</>
-          : <>To ask about the details you registered, or to ask us to correct, delete or disclose them, contact us at the address at the end of this page (<ContactMail />). You can also use <span lang="ja">「NIHOに問い合わせ」</span> (contact NIHO) in the host screens.</>}
+          ? <>登録した情報についての質問、訂正・削除・開示のお願いは、このページの最後の窓口（<ContactMail />）へご連絡ください。ホストの画面の「NIHOに問い合わせ」からも連絡できます。{host.leaving ? "ホストを閉じることと、アカウントを消すことは、ホストの画面の「やめたいとき」から、ご自身でできます。画面に入れないときは、窓口へご連絡ください。" : ""}</>
+          : <>To ask about the details you registered, or to ask us to correct, delete or disclose them, contact us at the address at the end of this page (<ContactMail />). You can also use <span lang="ja">「NIHOに問い合わせ」</span> (contact NIHO) in the host screens.{host.leaving ? <> You can close your host or delete your account yourself in the host screens, under <span lang="ja">「やめたいとき」</span>. If you can’t get into the host screens, contact us at the same address.</> : null}</>}
       </p>
     </>,
   };
@@ -180,9 +203,13 @@ function writerSection(s: PrivacySettings): PrivacySection {
           : "When a host invites a writer, the email address they enter is passed to NIHO and is not kept here."}
       </p>
       <p>
-        {ja
-          ? <>公開した記事は、止めると見えなくなりますが、公開した版の記録は残ります。書き手の記録を自動で消す仕組みと、削除の手続きは、まだありません。お願いは、このページの最後の窓口（<ContactMail />）へご連絡ください。</>
-          : <>A published article you stop is no longer shown, but the record of the published version is kept. There is no automatic deletion of a writer’s records and no deletion procedure yet; to ask for something, contact us at the address at the end of this page (<ContactMail />).</>}
+        {s.host?.leaving
+          ? (ja
+            ? <>公開した記事は、止めると見えなくなりますが、公開した版の記録は残ります。アカウントを消すと（ホストの画面の「やめたいとき」から）、あなたの記事は公開を止め、著者の名前・肩書き・紹介を消します。公開した版の記録は残ります。ほかのお願いは、このページの最後の窓口（<ContactMail />）へご連絡ください。</>
+            : <>A published article you stop is no longer shown, but the record of the published version is kept. If you delete your account (in the host screens, under <span lang="ja">「やめたいとき」</span>), your articles stop being published and their author name, role and introduction are deleted; the record of the published versions is kept. For anything else, contact us at the address at the end of this page (<ContactMail />).</>)
+          : (ja
+            ? <>公開した記事は、止めると見えなくなりますが、公開した版の記録は残ります。書き手の記録を自動で消す仕組みはありません。お願いは、このページの最後の窓口（<ContactMail />）へご連絡ください。</>
+            : <>A published article you stop is no longer shown, but the record of the published version is kept. There is no automatic deletion of a writer’s records; to ask for something, contact us at the address at the end of this page (<ContactMail />).</>)}
       </p>
     </>,
   };

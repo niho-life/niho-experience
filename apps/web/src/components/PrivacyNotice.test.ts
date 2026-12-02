@@ -26,7 +26,7 @@ import PrivacyPage, { generateMetadata } from "@/app/(site)/privacy/page";
 import { PrivacyNotice, type PrivacySettings } from "./PrivacyNotice";
 
 const POLICY = "https://policy.example/legal/privacy";
-const HOST_ALL = { registration: true, team: true, calendar: true, push: true, translation: true, writers: true } as const;
+const HOST_ALL = { registration: true, team: true, calendar: true, push: true, translation: true, writers: true, leaving: true } as const;
 /** Every optional feature on. */
 const ALL: Partial<PrivacySettings> = { analytics: true, trafficCounts: true, inquiry: true, twoSalesPlans: true, reviews: true, travelerAccounts: true, people: true, host: HOST_ALL };
 
@@ -48,8 +48,8 @@ describe("the notice, one component for both languages (#658, #892)", () => {
     const cases: Partial<PrivacySettings>[] = [
       {}, ALL,
       { analytics: true }, { trafficCounts: true }, { analytics: true, trafficCounts: true }, { inquiry: true }, { twoSalesPlans: true }, { reviews: true }, { travelerAccounts: true }, { people: true },
-      { host: { ...HOST_ALL, writers: false } }, { host: { registration: false, team: false, calendar: false, push: false, translation: false, writers: false } },
-      { host: { registration: false, team: false, calendar: false, push: false, translation: false, writers: true } },
+      { host: { ...HOST_ALL, writers: false } }, { host: { registration: false, team: false, calendar: false, push: false, translation: false, writers: false, leaving: false } },
+      { host: { registration: false, team: false, calendar: false, push: false, translation: false, writers: true, leaving: false } },
     ];
     for (const settings of cases) {
       const en = html("en", settings);
@@ -235,8 +235,8 @@ describe("the business and the contact (owner decision 2026-12-02, #892)", () =>
     for (const locale of ["en", "ja"] as const) {
       const markup = html(locale, ALL);
       expect(contact(markup)).toMatch(/<a[^>]*href="mailto:info@niho\.life"[^>]*>info@niho\.life<\/a>/);
-      // The review, account, host (deletion and questions) and writer lines all name the same address.
-      expect([...markup.matchAll(/href="mailto:([^"]+)"/g)].map((match) => match[1])).toEqual(Array(6).fill("info@niho.life"));
+      // The review, account, host questions and writer lines all name the same address (a host deletes in the host screens, #942).
+      expect([...markup.matchAll(/href="mailto:([^"]+)"/g)].map((match) => match[1])).toEqual(Array(5).fill("info@niho.life"));
       expect(markup).not.toMatch(/href="mailto:(?!info@niho\.life")/);
     }
     expect(text(html("ja", { travelerAccounts: true }))).toContain("消したいときは、このページの最後の窓口（info@niho.life）へご連絡ください");
@@ -442,14 +442,31 @@ describe("the host and writer sections (#892)", () => {
     expect(words).toContain("NIHO の事務局：ホストの一覧、登録の内容、連絡用のメールアドレスを見ます");
     expect(words).toContain("所在地・電話番号・メールアドレスは、体験のページの販売者情報に、書いたとおり載ります");
     expect(words).toContain("FCM・Mozilla・Apple・Windows");
-    expect(words).toContain("自動で消す仕組みは、まだありません。退会や削除の手続きも、まだ決まっていません");
+    // やめたいとき (#942): closing and deleting are in the host screens; what goes, what stays and for how long.
+    expect(words).toContain("ホストを閉じるか、アカウントを消すまで保存します。どちらも、ホストの画面の「やめたいとき」からできます");
+    expect(words).toContain("ホストを閉じると（オーナー）：体験のページと予約の受付を止め");
+    expect(words).toContain("販売者の表示の代表者・住所・電話・メールは、写しを残してから消します");
+    expect(words).toContain("アカウントを消すと：NIHO アカウントとの結び付け、メールアドレス、ログイン、通知とプッシュの宛先、すべてのホストでのあなたのプロフィール（名前・紹介・写真）を消し");
+    expect(words).toContain("少なくとも7年保存します");
+    expect(words).toContain("閉じたあとに届いた返金や異議申立ては、NIHO が扱います");
+    expect(words).toContain("アカウントを消すと（ホストの画面の「やめたいとき」から）、あなたの記事は公開を止め、著者の名前・肩書き・紹介を消します");
+    expect(words).not.toContain("まだ決まっていません");
     expect(words).toContain("ログインの記録は、使わなければ14日、最長30日で切れます");
     expect(words).toContain("メールアドレスの確認の依頼は、使ったあと24時間で消えます");
     expect(words).toContain("訂正・削除・開示のお願いは、このページの最後の窓口（info@niho.life）へご連絡ください。ホストの画面の「NIHOに問い合わせ」からも連絡できます");
+    expect(words).toContain("ホストを閉じることと、アカウントを消すことは、ホストの画面の「やめたいとき」から、ご自身でできます。画面に入れないときは、窓口へご連絡ください");
+    // The same in English, and without the host screens' leaving the office is still the way.
+    const en = text(html("en", { host: HOST_ALL }));
+    expect(en).toContain("until you close your host or delete your account");
+    expect(en).toContain("kept for at least 7 years");
+    expect(en).toContain("You can close your host or delete your account yourself in the host screens");
+    const office = text(html("ja", { host: { ...HOST_ALL, leaving: false } }));
+    expect(office).toContain("自動で消す仕組みはありません。消したいときは、このページの最後の窓口");
+    expect(office).not.toContain("やめたいとき");
   });
 
   it("describe a feature only while it is on", () => {
-    const off = { registration: false, team: false, calendar: false, push: false, translation: false, writers: false } as const;
+    const off = { registration: false, team: false, calendar: false, push: false, translation: false, writers: false, leaving: false } as const;
     const words = text(html("ja", { host: off }));
     for (const gone of ["登録のとき：", "招待したメールアドレス", "Google カレンダーをつなぐとき", "プッシュ通知を受ける端末の情報", "FCM", "紹介文やメンバーのプロフィールの日本語を英語の案にするとき", "メンバーの招待のメールアドレスは"]) expect(words).not.toContain(gone);
     expect(words).toContain("NIHO アカウントでログインするとき");

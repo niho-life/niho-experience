@@ -193,6 +193,27 @@ async function lockBindings(client: PoolClient, hostAccountId: string, subject: 
   await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, ${ACCOUNT_LOCK_SEED}))`, [`niho-identity-account:${hostAccountId}`]);
 }
 
+/**
+ * Deleting the account (#942, ADR 0004 §12): ends its active NIHO binding in the caller's transaction, recorded as UNLINKED (the NIHO
+ * user ID stays in the audit trail only). The same NIHO account can then sign in again as a new account. The number ended (0 or 1).
+ */
+export async function unlinkForAccountDeletionIn(client: PoolClient, hostAccountId: string, at: string): Promise<number> {
+  await lockBindings(client, hostAccountId, null);
+  const ended = await client.query<DbRow>(
+    `UPDATE host_account_identities SET unlinked_at = GREATEST($2::timestamptz, linked_at)
+      WHERE host_account_id = $1 AND provider = 'NIHO' AND unlinked_at IS NULL
+      RETURNING subject`,
+    [hostAccountId, at],
+  );
+  for (const row of ended.rows) await recordEvent(client, { hostAccountId, kind: "UNLINKED", subject: text(row, "subject"), via: "SETTINGS", at });
+  return ended.rowCount ?? 0;
+}
+
+/** Takes the account's binding lock (as linking and unlinking do), for a caller that changes the account itself. */
+export async function lockAccountBindingsIn(client: PoolClient, hostAccountId: string): Promise<void> {
+  await lockBindings(client, hostAccountId, null);
+}
+
 async function activeAccount(client: PoolClient, hostAccountId: string): Promise<boolean> {
   const host = await client.query<DbRow>("SELECT status FROM host_accounts WHERE id = $1 FOR SHARE", [hostAccountId]);
   return host.rows[0]?.status === "ACTIVE";

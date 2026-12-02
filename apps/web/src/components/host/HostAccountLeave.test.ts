@@ -76,6 +76,29 @@ describe("アカウント画面の「やめたいとき」（#942）", () => {
   });
 });
 
+describe("アカウントを消す（#942 の3本目）", () => {
+  const withDeletion = (ownerOf: string[]) => renderToStaticMarkup(createElement(AccountLeaveSection, { items: [], deletion: { ownerOf } }));
+
+  it("オーナーのホストが無ければ押せ、消すと何が起きるかを先に言う。事務局への連絡の文は出さない", () => {
+    const html = withDeletion([]);
+    expect(html).toContain("アカウント");
+    expect(text(html)).toContain("アカウントを消すと、NIHO アカウントとの結び付けと、名前・メールアドレスなどの連絡先を消します。");
+    expect(html).toMatch(/<button type="button"(?![^>]*disabled)[^>]*>アカウントを消す<\/button>/);
+    expect(html).not.toContain("事務局へ連絡してください");
+  });
+
+  it("オーナーのホストが残っていれば、その名前を出して、先に閉じるように言い、押せない", () => {
+    const html = withDeletion(["合成のホスト", "別の合成ホスト"]);
+    expect(text(html)).toContain("先に、オーナーのホスト（合成のホスト、別の合成ホスト）を閉じてください。");
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>アカウントを消す<\/button>/);
+  });
+
+  it("ここで消せないとき（NIHO のログインなど）は、事務局への連絡のまま", () => {
+    expect(text(render())).toContain("アカウントを消すときは、事務局へ連絡してください。");
+    expect(render()).not.toContain(">アカウントを消す</button>");
+  });
+});
+
 describe("閉じる前に片付けるものの行（#942）", () => {
   it("並びはそのまま、行き先はホストを付けた画面か、事務局か、待てば済むか", () => {
     const rows = closureBlockerRows("synthetic-host", [

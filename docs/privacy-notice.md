@@ -28,6 +28,7 @@ Issue #892（Epic #883）。英語と日本語は**同じ部品**（`apps/web/sr
 | アクセスの計測（Google アナリティクスの段落） | GA4 の測定 ID（NIHO の公開設定）が返るとき。どちらかが ON なら節を出す |
 | ホストの節 | `hostConsoleEnabled`。登録の行は `hostSelfRegistrationEnabled`、メンバーは `hostTeamInvitationsEnabled`、カレンダーは `resourceGoogleEnabled`・`googleBusySyncEnabled`・`googleBookingEventsEnabled` のどれか、通知・プッシュは `hostNotificationSettingsEnabled`、英語の案（Anthropic）は `translationEnabled` |
 | 記事を書く方の節 | ホストの節が出ていて、`hostArticleLinksEnabled` か `nihoWriterEnabled` |
+| ホストの「保存する期間」の閉じる・消すの段落、「お問い合わせ」の「やめたいとき」の1文、記事を書く方の「アカウントを消すと」 | `hostAccountsEnabled` かつ http mode（`leaving`。閉じる・消すがホストの画面でできるとき）。OFF のときは窓口への連絡の文 |
 
 ## 事実の根拠（変えるときはここから）
 
@@ -48,8 +49,8 @@ Issue #892（Epic #883）。英語と日本語は**同じ部品**（`apps/web/sr
 | レビューは送ると同時に公開。本人の編集・削除は無い。自動では消えない | [guest-reviews.md](guest-reviews.md) |
 | 旅行者のアカウントは NIHO の識別番号だけ。ログインの記録は14日使わなければ・最長30日で切れる | `packages/experience-store/src/traveler-accounts.ts` |
 | ホストの情報（登録・NIHO アカウント・受取口座・通知・メンバー・カレンダー） | [adr/0003-experience-independence.md](adr/0003-experience-independence.md)、[adr/0004-niho-account-login.md](adr/0004-niho-account-login.md) |
-| ホストの登録情報を自動で消す仕組みと、退会・削除の手続きは無い | コードに無い。決まっているのは、ログインの記録（14日・最長30日）・メールの確認の依頼（使って24時間）・メンバーの招待・プッシュの宛先だけ |
-| 記事の著者の名前・肩書き・紹介は公開。書き手の招待のメールアドレスは NIHO に渡し、ここでは保存しない | `components/write/WriteEditor.tsx`、`lib/host/guide-link-api-server.ts` |
+| ホストの登録情報は、ホストを閉じるか、アカウントを消すまで保存する。閉じると外すもの・消すもの、消すと消すもの、残すもの（少なくとも7年）、閉じたあとの返金・異議申立ては NIHO | [host-closure.md](host-closure.md)、[adr/0004-niho-account-login.md](adr/0004-niho-account-login.md) §12、`packages/experience-store/src/provider-closure.ts`（`close`）・`host-account-deletion.ts`（`delete`）。7年はオーナー了承（会計の記録の保存期間）。7年を過ぎたものを消す job は無いので「少なくとも」と書く。ほかに決まっているのは、ログインの記録（14日・最長30日）・メールの確認の依頼（使って24時間）・メンバーの招待・プッシュの宛先 |
+| 記事の著者の名前・肩書き・紹介は公開。書き手の招待のメールアドレスは NIHO に渡し、ここでは保存しない。アカウントを消すと、記事は止まり著者の欄が消え、公開版の記録は残る（決定 B） | `components/write/WriteEditor.tsx`、`lib/host/guide-link-api-server.ts`、`host-account-deletion.ts` |
 
 ## 事業者と窓口（オーナー決定 2026-12-02）
 
