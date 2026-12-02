@@ -45,6 +45,16 @@ export type PrivacySection = Readonly<{ id: string; title: string; body: ReactNo
 
 export const PRIVACY_LINK = "text-moss underline underline-offset-4 text-body";
 
+/**
+ * The contact for questions about personal information (owner decision 2026-12-02, #892). The notice names it in one place, so every
+ * "contact us" in it (the contact section, the host section, the writer paragraph, the account) points to the same address.
+ */
+export const PRIVACY_CONTACT_EMAIL = "info@niho.life";
+
+export function ContactMail() {
+  return <a href={`mailto:${PRIVACY_CONTACT_EMAIL}`} className={PRIVACY_LINK}>{PRIVACY_CONTACT_EMAIL}</a>;
+}
+
 /** The lead-in of a list item or a paragraph: who or what the sentence is about. */
 export function B({ children }: { children: ReactNode }) {
   return <b className="text-ink">{children}</b>;
