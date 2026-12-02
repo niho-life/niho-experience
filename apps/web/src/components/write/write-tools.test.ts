@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextToolIndex, writeToolKind, type WriteToolInput } from "./write-tools";
+import { fitToolTop, nextToolIndex, writeToolKind, type WriteToolInput } from "./write-tools";
 
 const input = (over: Partial<WriteToolInput> = {}): WriteToolInput => ({
   disabled: false, narrow: false, selection: "text", empty: true, nodeName: null, ancestors: [], emptyTopParagraph: false, ...over,
@@ -57,5 +57,24 @@ describe("道具の中を、矢印で動く", () => {
     expect(nextToolIndex("a", 0, enabled)).toBeNull();
     expect(nextToolIndex("ArrowRight", 0, [false, false])).toBeNull();
     expect(nextToolIndex("ArrowRight", 0, [])).toBeNull();
+  });
+});
+
+describe("道具を、見えている範囲に収める（縦に長い表・写真）", () => {
+  const view = { visibleTop: 68, visibleBottom: 640, toolHeight: 52 };
+  it("選んだ所の上に収まれば、その上。収まらなければ、その下", () => {
+    expect(fitToolTop({ ...view, anchorTop: 300, anchorBottom: 340 })).toBe(240);
+    expect(fitToolTop({ ...view, anchorTop: 90, anchorBottom: 130 })).toBe(138);
+  });
+  it("選んだ所が画面より大きくても、見えている範囲に残る（上が画面の外・下も画面の外）", () => {
+    // 表の上が行の下より上、下が画面の下より下：上にも下にも収まらない
+    expect(fitToolTop({ ...view, anchorTop: -400, anchorBottom: 1400 })).toBe(588);
+    // 下に置くと画面の下を超えるときは、下の端まで戻す
+    expect(fitToolTop({ ...view, anchorTop: 80, anchorBottom: 630 })).toBe(588);
+    // 上が画面の外で、下が見えているとき
+    expect(fitToolTop({ ...view, anchorTop: -200, anchorBottom: 300 })).toBe(308);
+  });
+  it("見えている範囲が道具より小さいときは、上の端に置く", () => {
+    expect(fitToolTop({ visibleTop: 68, visibleBottom: 100, toolHeight: 52, anchorTop: 500, anchorBottom: 600 })).toBe(68);
   });
 });

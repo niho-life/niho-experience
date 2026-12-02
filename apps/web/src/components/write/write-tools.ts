@@ -53,3 +53,20 @@ export function nextToolIndex(key: string, current: number, enabled: readonly bo
   }
   return null;
 }
+
+/**
+ * 道具の上端（画面の座標）。選んだ所の上に置き、上に収まらなければ下に置き、最後に、見えている範囲（上の行の下〜下の端。スマホは下の1行・
+ * キーボードの上）に収める。選んだ所が画面より大きい（縦に長い表・写真）ときも、道具は見えている範囲に残る。
+ */
+export function fitToolTop({ anchorTop, anchorBottom, toolHeight, visibleTop, visibleBottom, gap = 8 }: {
+  readonly anchorTop: number;
+  readonly anchorBottom: number;
+  readonly toolHeight: number;
+  readonly visibleTop: number;
+  readonly visibleBottom: number;
+  readonly gap?: number;
+}): number {
+  const above = anchorTop - toolHeight - gap;
+  const wanted = above >= visibleTop ? above : anchorBottom + gap;
+  return Math.max(visibleTop, Math.min(wanted, visibleBottom - toolHeight));
+}

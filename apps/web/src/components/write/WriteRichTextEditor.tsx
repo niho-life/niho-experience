@@ -12,7 +12,7 @@ import type { WriteMediaAsset } from "@/lib/write/client-types";
 import { hasEmptyPhotoAlt, legacyPhotoCount, UnsupportedWriteContentError, writeDocumentToMarkdown, writeLinkHref } from "@/lib/write/document";
 import { toggleTextMark, WriteKeyboard } from "@/lib/write/keyboard";
 import { guidePhotoSrc, PHOTO_MAX_COUNT, photoFileProblem, uploadGuidePhoto } from "@/lib/write/photo-upload";
-import { nextToolIndex, writeToolKind, type WriteToolInput, type WriteToolKind } from "./write-tools";
+import { fitToolTop, nextToolIndex, writeToolKind, type WriteToolInput, type WriteToolKind } from "./write-tools";
 import { GuideConfirm, GuideNote, WriteTable, WriteTableCell, WriteTableHeader, WriteTableRow, WriteTrailingParagraph } from "./write-nodes";
 import { WritePhotoPicker } from "./WritePhotoPicker";
 
@@ -137,12 +137,22 @@ function placement(editor: Editor, body: HTMLElement, tool: HTMLElement, kind: W
     return { top: Math.round((caret.top + caret.bottom) / 2 - box.top - 22), left: -50 };
   }
   let anchor: { left: number; right: number; top: number; bottom: number };
+  /** 左右の基準（表は、表の左端にそろえる）。 */
+  let across: { left: number; right: number } | null = null;
   if (kind === "table" || kind === "figure") {
     let dom: globalThis.Node | null = null;
     if (kind === "figure") dom = view.nodeDOM(selection.from);
     else {
-      for (let depth = $from.depth; depth > 0; depth--) if ($from.node(depth).type.name === "table") { dom = view.nodeDOM($from.before(depth)); break; }
+      // 縦に長い表は、選んでいるセルを基準にする（表全体は、画面より大きいことがある）
+      let cell: globalThis.Node | null = null;
+      for (let depth = $from.depth; depth > 0; depth--) {
+        const name = $from.node(depth).type.name;
+        if (!cell && (name === "tableCell" || name === "tableHeader")) cell = view.nodeDOM($from.before(depth));
+        if (name === "table") { dom = view.nodeDOM($from.before(depth)); break; }
+      }
       if (!dom && selection instanceof NodeSelection) dom = view.nodeDOM(selection.from);
+      if (dom instanceof HTMLElement) across = dom.getBoundingClientRect();
+      if (cell instanceof HTMLElement) dom = cell;
     }
     if (!(dom instanceof HTMLElement)) return null;
     anchor = dom.getBoundingClientRect();
@@ -152,9 +162,14 @@ function placement(editor: Editor, body: HTMLElement, tool: HTMLElement, kind: W
     anchor = { left: Math.min(start.left, end.left), right: Math.max(start.right, end.right), top: Math.min(start.top, end.top), bottom: Math.max(start.bottom, end.bottom) };
   }
   const header = document.querySelector(".write-editor-header")?.getBoundingClientRect().bottom ?? 64;
-  const above = anchor.top - tool.offsetHeight - 8;
-  const top = above >= header + 4 ? above : anchor.bottom + 8;
-  const wanted = kind === "table" ? anchor.left - box.left : (anchor.left + anchor.right) / 2 - tool.offsetWidth / 2 - box.left;
+  // 見えている範囲：上の行の下〜画面の下端（キーボードがあれば、その上）。スマホは、下の1行の上まで。
+  const viewport = window.visualViewport;
+  let visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+  const bar = document.querySelector<HTMLElement>(".write-bottom-bar")?.getBoundingClientRect();
+  if (bar && bar.height > 0) visibleBottom = Math.min(visibleBottom, bar.top);
+  const top = fitToolTop({ anchorTop: anchor.top, anchorBottom: anchor.bottom, toolHeight: tool.offsetHeight, visibleTop: header + 4, visibleBottom: visibleBottom - 4 });
+  const base = across ?? anchor;
+  const wanted = kind === "table" ? base.left - box.left : (anchor.left + anchor.right) / 2 - tool.offsetWidth / 2 - box.left;
   const left = Math.max(0, Math.min(Math.max(0, box.width - tool.offsetWidth), wanted));
   return { top: Math.round(top - box.top), left: Math.round(left) };
 }
@@ -336,9 +351,18 @@ export function WriteRichTextEditor({
     setFloatAt((previous) => (previous && next && previous.top === next.top && previous.left === next.left) || (!previous && !next) ? previous : next);
   }, [editor, shown, version, narrow, plusOpen, linkOpen, confirmOpen, altOpen]);
   useEffect(() => {
+    // 画面を巻いても、道具は見えている範囲に残す（巻くたびに、置き直す）
+    let frame = 0;
     const update = () => redraw((value) => value + 1);
+    const later = () => { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; update(); }); };
     window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
+    window.addEventListener("scroll", later, { passive: true });
+    window.visualViewport?.addEventListener("resize", later);
+    return () => {
+      window.removeEventListener("resize", update); window.removeEventListener("scroll", later);
+      window.visualViewport?.removeEventListener("resize", later);
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, []);
   useEffect(() => {
     closeToolsRef.current = () => {

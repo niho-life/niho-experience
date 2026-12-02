@@ -1420,6 +1420,68 @@ test("表を編集する: 行・列を足す・消す、表を消す。保存で
   expect(api.guide.content.markdown).not.toContain("| 場所 |");
 });
 
+/** 道具が、見えている範囲（上の行の下〜画面の下端。スマホは下の1行の上まで）にあるか。 */
+const toolInView = async (page: Page, tools: ReturnType<Page["locator"]>) => {
+  const box = (await tools.boundingBox())!;
+  const header = (await page.locator(".write-editor-header").boundingBox())!;
+  const barBox = await page.locator(".write-bottom-bar").boundingBox();
+  const bottom = Math.min(page.viewportSize()!.height, barBox ? barBox.y : Infinity);
+  expect(box.y, "道具の上").toBeGreaterThanOrEqual(header.y + header.height - 1);
+  expect(box.y + box.height, "道具の下").toBeLessThanOrEqual(bottom + 1);
+};
+
+test("縦に長い表の中ほどのセルを選んでも、表の道具は、見えている範囲にあり、巻いても残る（desktop と 360、#925）", async ({ page }) => {
+  await mockWriterApi(page);
+  await openBody(page, "edit-table");
+  // 画面より縦に長い表を、本文の終わりに足す（40行）
+  await page.locator(BODY).evaluate((element) => {
+    const editor = (element as unknown as { editor: { state: { doc: { content: { size: number } } }; commands: { insertContentAt(position: number, content: object): boolean } } }).editor;
+    const cell = (type: string, text: string) => ({ type, content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
+    const rows = Array.from({ length: 40 }, (_, row) => ({ type: "tableRow", content: ["場所", "時間", "一言"].map((name, column) => cell(row === 0 ? "tableHeader" : "tableCell", `${name}${row}-${column}`)) }));
+    editor.commands.insertContentAt(editor.state.doc.content.size, { type: "table", content: rows });
+  });
+  const tall = page.locator(`${BODY} table`).last();
+  expect((await tall.boundingBox())!.height).toBeGreaterThan(page.viewportSize()!.height);
+  const middle = page.locator(`${BODY} table`).last().locator("tr").nth(20).locator("td").first();
+  await middle.scrollIntoViewIfNeeded();
+  await middle.click();
+  const tools = page.getByRole("toolbar", { name: "表の操作" });
+  await expect(tools).toBeVisible();
+  await toolInView(page, tools);
+  // 巻いても（表の上も下も画面の外になっても）、道具は見えている範囲に残る
+  for (const distance of [350, -700, 900]) {
+    await page.evaluate((by) => window.scrollBy(0, by), distance);
+    await page.waitForTimeout(150);
+    await toolInView(page, tools);
+  }
+  await tools.getByRole("button", { name: "下に行を足す" }).click();
+  await expect(tools).toBeVisible();
+  await toolInView(page, tools);
+});
+
+test("画面より縦に長い写真を選んでも、写真の道具は、見えている範囲にある（desktop と 360、#925）", async ({ page }) => {
+  await mockWriterApi(page, true);
+  await page.route(/\/write\/api\/guides\/[^/]+\/media\/[0-9a-f-]{36}$/, (route) => route.request().method() === "GET"
+    ? route.fulfill({ status: 200, contentType: "image/png", body: Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64") })
+    : route.fallback());
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: size.width, height: 460 });
+  await page.goto(`/write/write-e2e-fixture/edit-photo/${ID}`);
+  await expect(page.locator(BODY)).toBeVisible();
+  const figure = page.locator(`${BODY} figure`).first();
+  await expect(figure).toBeVisible();
+  await figure.scrollIntoViewIfNeeded();
+  await figure.click();
+  const tools = page.getByRole("toolbar", { name: "写真の操作" });
+  await expect(tools).toBeVisible();
+  await toolInView(page, tools);
+  for (const distance of [120, 220, -300]) {
+    await page.evaluate((by) => window.scrollBy(0, by), distance);
+    await page.waitForTimeout(150);
+    await toolInView(page, tools);
+  }
+});
+
 test("囲みを入れる・はずす、確認の印を入れる・直す・はずす。確認の印が残っているあいだは、公開前の確認に出る（#923）", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "write-desktop", "desktop editor lifecycle");
   const api = await mockWriterApi(page);
