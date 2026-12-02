@@ -6,7 +6,7 @@ import { japaneseHeadingsOutsideW6, japaneseTextOutsideNihoSans, japaneseTextOut
 // (HOST_CONSOLE_ENABLED=true, mock mode; see playwright.config.ts): the mock sign-in
 // makes a session for the synthetic NIHO, and nothing here talks to NIHO.
 
-const CONSOLE_PAGES = ["/host/menu", "/host/experiences", "/host/experiences/community-dinner", "/host/calendar", "/host/bookings", "/host/messages", "/host/reviews", "/host/sales", "/host/members", "/host/settings", "/host/account"];
+const CONSOLE_PAGES = ["/host/menu", "/host/experiences", "/host/experiences/community-dinner", "/host/calendar", "/host/bookings", "/host/messages", "/host/analytics", "/host/reviews", "/host/sales", "/host/members", "/host/settings", "/host/account"];
 const PREVIEW_NOTE = "プレビュー（合成データ）· 体験・予約・売上・口座は架空で、保存されません";
 
 /** The header's daily screens (PC) and the bottom tabs (phones) share one name; only the one for the width is exposed. */
@@ -53,7 +53,7 @@ test("ホストの上部ヘッダーとスマホのメニューが画面幅に�
     for (const width of [768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.goto("/host/settings");
-      await expect(menu(page).getByRole("link")).toHaveText(["予約", "カレンダー", "体験", "メッセージ"]);
+      await expect(menu(page).getByRole("link")).toHaveText(["予約", "カレンダー", "体験", "メッセージ", "分析"]);
       await expect(page.getByRole("banner").getByRole("link", { name: "メニュー" })).toHaveCount(0);
       const header = (await page.getByRole("banner").boundingBox())!;
       expect(header.height, `${width}px header`).toBe(72);
@@ -129,7 +129,7 @@ test("the menu is a header on PC and five bottom tabs on phones", async ({ page 
   const nav = menu(page);
   await expect(nav).toHaveCount(1);
   const phoneTabs = ["予約", "カレンダー", "体験", "メッセージ", "メニュー"];
-  const desktopLinks = ["予約", "カレンダー", "体験", "メッセージ"];
+  const desktopLinks = ["予約", "カレンダー", "体験", "メッセージ", "分析"];
   await expect(nav.getByRole("link")).toHaveText(isDesktop(testInfo.project.name) ? desktopLinks : phoneTabs);
   const viewport = page.viewportSize()!;
   const navBox = (await nav.boundingBox())!;

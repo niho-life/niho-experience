@@ -1,0 +1,173 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test, type Page } from "@playwright/test";
+
+// 分析 (#946) on synthetic data (mock mode, src/host/mock/analytics.ts): today is 2026-10-21 and counting started on 2026-08-01, so
+// 30日 is compared with the 30 days before and 90日 starts part way. Share links live in the server's memory: each test makes and
+// deletes its own, named after the project, and never touches the seeded two.
+
+const isDesktop = (projectName: string) => projectName === "host-desktop";
+const menu = (page: Page) => page.getByRole("navigation", { name: "ホストのメニュー" });
+const section = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
+const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+async function signIn(page: Page, query = "") {
+  await page.goto(`/host/auth/mock-login${query}`);
+  await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)(\?|$)/);
+}
+
+async function openAnalytics(page: Page, projectName: string) {
+  if (isDesktop(projectName)) {
+    await menu(page).getByRole("link", { name: "分析" }).click();
+  } else {
+    await expect(menu(page).getByRole("link", { name: "分析" })).toHaveCount(0);
+    await menu(page).getByRole("link", { name: "メニュー" }).click();
+    await page.getByRole("main").getByRole("link", { name: "分析", exact: true }).click();
+  }
+  await expect(page).toHaveURL(/\/host\/analytics(\?|$)/);
+  await expect(page.getByRole("heading", { level: 1, name: "分析" })).toBeVisible();
+}
+
+test("the OWNER reads まとめ, ファネル, 流入経路 and 体験別 for a period and one experience", async ({ page }, testInfo) => {
+  await signIn(page);
+  await openAnalytics(page, testInfo.project.name);
+  if (!isDesktop(testInfo.project.name)) {
+    // Phones go back to メニュー; メニュー stays the selected tab's place.
+    await expect(page.getByRole("link", { name: "メニューへ戻る" })).toBeVisible();
+  }
+  await expect(page.locator("[data-analytics-period]")).toHaveText("9月21日〜10月20日（30日）・前の30日と比べています");
+  await expect(page.getByRole("navigation", { name: "期間" }).getByRole("link", { name: "30日" })).toHaveAttribute("aria-current", "page");
+
+  const kpis = page.getByRole("region", { name: "まとめ" });
+  await expect(kpis.locator("[data-analytics-kpi]")).toHaveCount(4);
+  await expect(kpis.locator('[data-analytics-kpi="views"]')).toContainText("閲覧");
+  await expect(kpis.locator('[data-analytics-kpi="views"]')).toContainText("%");
+  await expect(kpis.locator('[data-analytics-kpi="bookings"]')).toContainText("前 ");
+
+  const funnel = section(page, "ファネル");
+  await expect(funnel.getByRole("listitem")).toHaveCount(5);
+  await expect(funnel.getByRole("listitem").first()).toContainText("閲覧");
+  // The biggest drop is said in words, not only by its colour.
+  await expect(funnel.locator("[data-worst]")).toHaveCount(1);
+  await expect(funnel.locator("[data-worst]")).toContainText("最大の離脱");
+
+  const sources = section(page, "流入経路");
+  await expect(sources.locator('[data-analytics-source="niho_list"]').getByRole("rowheader")).toHaveText("NIHO Travel一覧・カテゴリ・ほかの体験");
+  await expect(sources.getByRole("rowheader", { name: /共有リンク：Instagram のプロフィール/ })).toBeVisible();
+  // Fewer than 5 people: folded together, never shown alone.
+  await expect(sources.getByRole("rowheader", { name: /少ない経路/ })).toBeVisible();
+  await expect(sources.getByRole("rowheader", { name: /^LINE/ })).toHaveCount(0);
+
+  const experiences = section(page, "体験別");
+  const dinner = experiences.getByRole("link", { name: /コミュニティディナー/ });
+  await expect(dinner).toBeVisible();
+  await expect(experiences.getByRole("link")).toHaveCount(2);
+  await dinner.click();
+  await expect(page).toHaveURL(/experience=community-dinner/);
+  await expect(page.getByRole("combobox", { name: "体験" })).toHaveValue("community-dinner");
+  await expect(section(page, "体験別")).toHaveCount(0);
+
+  // Back to every experience from the select, and the period kept.
+  await page.getByRole("navigation", { name: "期間" }).getByRole("link", { name: "7日" }).click();
+  await expect(page.locator("[data-analytics-period]")).toHaveText("10月14日〜10月20日（7日）・前の7日と比べています");
+  await expect(page).toHaveURL(/period=7/);
+  await expect(page).toHaveURL(/experience=community-dinner/);
+  await page.getByRole("combobox", { name: "体験" }).selectOption("");
+  await expect(page).not.toHaveURL(/experience=/);
+  await expect(page).toHaveURL(/period=7/);
+  await expect(section(page, "体験別")).toBeVisible();
+
+  // 90日 reaches back before counting started: said so, and nothing compared.
+  await page.getByRole("navigation", { name: "期間" }).getByRole("link", { name: "90日" }).click();
+  await expect(page.locator("[data-analytics-period]")).toHaveText("7月23日〜10月20日（90日）");
+  await expect(page.getByRole("status").filter({ hasText: "8月1日から数えています" })).toBeVisible();
+  await expect(kpis.locator('[data-analytics-kpi="views"]')).toContainText("前：まだ数えていません");
+  expect(await overflowX(page)).toBeLessThanOrEqual(0);
+});
+
+test("the OWNER makes a share link, copies it, sees its QR code and deletes it", async ({ page, context }, testInfo) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
+  await signIn(page);
+  await page.goto("/host/analytics?providerId=sample-provider-kitchen");
+  const links = section(page, "共有リンク");
+  const placement = `e2e ${testInfo.project.name} ${Date.now()}`;
+
+  await links.getByRole("button", { name: "リンクを作る" }).click();
+  const dialog = page.getByRole("dialog", { name: "共有リンクを作る" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "リンクを作る" }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("置き場所を書いてください。");
+  await dialog.getByLabel("置き場所").fill(placement);
+  await expect(dialog.getByRole("combobox", { name: "体験" })).toHaveValue("community-dinner");
+  // Drafts have no public page to link to.
+  await expect(dialog.getByRole("option")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "日本語のページ" }).click();
+  await dialog.getByRole("button", { name: "リンクを作る" }).click();
+
+  const created = page.getByRole("dialog", { name: "リンクを作りました" });
+  await expect(created.locator("[data-share-link-url]")).toHaveText(/\/ja\/experiences\/kamakura-community-dinner\?l=[a-z0-9]{10}$/);
+  const url = (await created.locator("[data-share-link-url]").textContent())!;
+  await expect(created.getByRole("img", { name: `「${placement}」のリンクの QR コード` })).toBeVisible();
+  await created.getByRole("button", { name: "コピー" }).click();
+  await expect(created.getByText(/コピーしました|自動でコピーできませんでした/)).toBeVisible();
+  const download = page.waitForEvent("download");
+  await created.getByRole("button", { name: "画像を保存" }).click();
+  expect((await download).suggestedFilename()).toMatch(/^niho-travel-qr-[a-z0-9]{10}\.png$/);
+  await created.getByRole("button", { name: "閉じる" }).last().click();
+  await expect(created).toHaveCount(0);
+
+  const row = links.locator("[data-share-link]").filter({ hasText: placement });
+  await expect(row).toContainText("鎌倉の地元の人と囲むコミュニティディナー・日本語");
+  await expect(row).toContainText("閲覧 0");
+  await row.getByRole("button", { name: "QR コード" }).click();
+  await expect(row.getByRole("img", { name: `「${placement}」のリンクの QR コード` })).toBeVisible();
+  expect(url).toContain("/ja/experiences/");
+
+  await row.getByRole("button", { name: "消す" }).click();
+  const confirm = page.getByRole("dialog", { name: "このリンクを消しますか" });
+  await expect(confirm).toContainText(placement);
+  await confirm.getByRole("button", { name: "消す" }).click();
+  await expect(links.getByRole("status").filter({ hasText: `「${placement}」のリンクを消しました。` })).toBeVisible();
+  await expect(row).toHaveCount(0);
+  // もう無いリンクの 404 は、ホストを開けない 404 と分けて答える
+  const gone = await page.evaluate(async (id) => {
+    const response = await fetch(`/host/api/analytics/share-links/${id}?providerId=sample-provider-kitchen`, { method: "DELETE" });
+    return { status: response.status, body: await response.json() };
+  }, new URL(url).searchParams.get("l")!);
+  expect(gone).toEqual({ status: 404, body: { error: "link_not_found" } });
+  const unknownHost = await page.evaluate(async () => (await fetch("/host/api/analytics/share-links/abcdef1234?providerId=sample-provider-nowhere", { method: "DELETE" })).json());
+  expect(unknownHost).toEqual({ error: "not_found" });
+});
+
+test("a COHOST reads 分析 and copies links, but cannot make or delete them", async ({ page }, testInfo) => {
+  await signIn(page, "?mock=cohost");
+  await openAnalytics(page, testInfo.project.name);
+  const links = section(page, "共有リンク");
+  await expect(links).toContainText("作る・消すのは、オーナーだけです。");
+  await expect(links.getByRole("button", { name: "リンクを作る" })).toHaveCount(0);
+  await expect(links.getByRole("button", { name: "消す" })).toHaveCount(0);
+  await expect(links.locator("[data-share-link]").filter({ hasText: "Instagram のプロフィール" }).getByRole("button", { name: "コピー" })).toBeVisible();
+  // The API says no as well (same origin, signed in).
+  const status = await page.evaluate(async () => (await fetch("/host/api/analytics/share-links?providerId=sample-provider-kitchen", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ placement: "x", productId: "community-dinner", locale: "en" }),
+  })).status);
+  expect(status).toBe(403);
+  const removed = await page.evaluate(async () => (await fetch("/host/api/analytics/share-links/igprofile7k?providerId=sample-provider-kitchen", { method: "DELETE" })).status);
+  expect(removed).toBe(403);
+});
+
+test("an editor sees 分析 too; the screen and the share link dialog have no WCAG 2.2 AA violations", async ({ page }, testInfo) => {
+  await signIn(page);
+  await page.goto("/host/analytics?providerId=sample-provider-studio");
+  await expect(page.getByRole("heading", { level: 1, name: "分析" })).toBeVisible();
+  if (isDesktop(testInfo.project.name)) await expect(menu(page).getByRole("link", { name: "分析" })).toHaveAttribute("aria-current", "page");
+  await expect(section(page, "共有リンク").getByRole("button", { name: "リンクを作る" })).toHaveCount(0);
+  const audit = async (label: string) => {
+    const results = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"]).analyze();
+    expect(results.violations.map((v) => `${v.id} (${v.impact}): ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`), label).toEqual([]);
+  };
+  await page.goto("/host/analytics?providerId=sample-provider-kitchen");
+  await audit("analytics");
+  await section(page, "共有リンク").getByRole("button", { name: "リンクを作る" }).click();
+  await expect(page.getByRole("dialog", { name: "共有リンクを作る" })).toBeVisible();
+  await audit("share link dialog");
+});

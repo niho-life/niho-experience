@@ -1,4 +1,4 @@
-import { HOST_ACCOUNT_PATH, HOST_BOOKINGS_PATH, HOST_EXPERIENCES_PATH, HOST_MEMBERS_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, HOST_SUPPORT_PATH, HOST_TRANSLATE_PATH } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_ANALYTICS_PATH, HOST_BOOKINGS_PATH, HOST_EXPERIENCES_PATH, HOST_MEMBERS_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, HOST_SUPPORT_PATH, HOST_TRANSLATE_PATH } from "@/lib/host/routes";
 
 /** Path only: `?providerId=` (and any other query or hash) never changes which item is selected. */
 function pathOf(location: string): string {
@@ -6,8 +6,8 @@ function pathOf(location: string): string {
   return path.length > 1 ? path.replace(/\/+$/, "") : path;
 }
 
-/** Reviews return to メニュー on phones. */
-const MENU_SUB_SCREENS: readonly string[] = [HOST_REVIEWS_PATH];
+/** Reviews and 分析 (#946) return to メニュー on phones. */
+const MENU_SUB_SCREENS: readonly string[] = [HOST_REVIEWS_PATH, HOST_ANALYTICS_PATH];
 const SETTINGS_SUB_SCREENS: readonly string[] = [HOST_MEMBERS_PATH, HOST_PROFILE_PATH, HOST_SELLER_PATH, HOST_SUPPORT_PATH];
 
 const isUnder = (path: string, target: string) => path === target || path.startsWith(`${target}/`);

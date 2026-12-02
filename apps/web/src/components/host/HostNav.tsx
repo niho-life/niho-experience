@@ -5,7 +5,7 @@ import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useContext, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { hostBackLink, hostTopHeadingTitle, isHostNavActive, providerSwitchPath } from "@/host/nav";
 import { nihoIdOrNull, selectProvider, type AddHostState, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
-import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_DAILY_NAV, HOST_HOME_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_ANALYTICS_PATH, HOST_CALENDAR_PATH, HOST_DAILY_NAV, HOST_HEADER_NAV, HOST_HOME_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
 import { writeEntryRoleAllowed } from "@/lib/write/entry";
 import { HostIcon, type HostIconName } from "./HostIcon";
 import { HostAddHost } from "./HostAddHost";
@@ -23,6 +23,7 @@ export const NAV_ICONS: Record<(typeof HOST_NAV)[number]["href"] | typeof HOST_H
   "/host/calendar": "calendar",
   "/host/bookings": "bookings",
   [HOST_MESSAGES_PATH]: "messages",
+  [HOST_ANALYTICS_PATH]: "analytics",
   "/host/sales": "sales",
   [HOST_REVIEWS_PATH]: "reviews",
   "/host/settings": "settings",
@@ -60,11 +61,11 @@ export function hostDailyNavForChoice(choice: HostConsoleChoice | null | undefin
   return HOST_DAILY_NAV.filter((daily) => daily.href === HOST_MENU_PATH || allowed.some((item) => item.href === daily.href));
 }
 
-/** The PC header's centre row: the daily screens this choice may open, in the phone dock's order (no メニュー). */
+/** The PC header's centre row: the daily screens this choice may open, in the phone dock's order (no メニュー), then 分析. */
 export function hostHeaderNavForChoice(choice: HostConsoleChoice | null | undefined) {
   if (!choice) return [];
   const allowed = hostNavForChoice(choice);
-  return HOST_DAILY_NAV.filter((daily) => daily.href !== HOST_MENU_PATH && allowed.some((item) => item.href === daily.href));
+  return HOST_HEADER_NAV.filter((entry) => allowed.some((item) => item.href === entry.href));
 }
 
 /**
