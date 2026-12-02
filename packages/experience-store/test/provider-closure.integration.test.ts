@@ -91,6 +91,30 @@ async function capture(pool: Pool, providerId: string, bookingId: string, paymen
   );
 }
 
+const MANAGED_SELLER = { chargeMode: "PLATFORM", salesPlan: "MANAGED_20", sellerParty: "NIHO", feeBasisPoints: 2000 };
+
+async function setUpHost(pool: Pool) {
+  await pool.query("INSERT INTO host_accounts (id,email,email_key,status,created_at,updated_at) VALUES ($1,$2,$2,'ACTIVE',clock_timestamp(),clock_timestamp())", [OWNER, `${OWNER}@example.test`]);
+  await seedProvider(pool, PROVIDER, OWNER);
+  await seedOccurrence(pool, PROVIDER, "occ-past", -3);
+}
+
+async function refundInFull(pool: Pool, providerId: string, bookingId: string, paymentRef: string) {
+  await pool.query(
+    `INSERT INTO booking_refunds (id,provider_id,booking_id,command_id,kind,amount,currency,refund_application_fee,requested_by,stripe_payment_ref,status,stripe_refund_ref,settled_at)
+     VALUES ($1,$2,$3::bigint,$4,'FULL',10000,'JPY',true,'SUPPORT',$5,'SUCCEEDED',$6,clock_timestamp())`,
+    [randomUUID(), providerId, bookingId, randomUUID(), paymentRef, `re_${bookingId}`],
+  );
+}
+
+async function settlementCommand(pool: Pool, bookingId: string, status: string, createdAgo: string) {
+  await pool.query(
+    `INSERT INTO experience_settlement_commands (command_id,provider_id,booking_id,action,request_fingerprint,amount,currency,destination_account_ref,transfer_group,status,created_at)
+     VALUES ($1,$2,$3::bigint,'PROCESSING_COST_COMPENSATION',$4,120,'JPY','acct_synthetic01',$5,$6,clock_timestamp()-$7::interval)`,
+    [randomUUID(), PROVIDER, bookingId, "c".repeat(64), `niho-experience-settlement:${bookingId}`, status, createdAgo],
+  );
+}
+
 describe("What stands in the way of closing a host (#942)", { skip: databaseUrl === undefined ? "TEST_DATABASE_URL is not set" : false }, () => {
   it("is empty for a host with nothing open, and only its current OWNER may read it", async () => {
     const db = await createIsolatedDatabase(databaseUrl, "provider_closure_empty");
@@ -182,6 +206,91 @@ describe("What stands in the way of closing a host (#942)", { skip: databaseUrl 
       // A session that is under way still counts as upcoming: it ends later.
       await db.pool.query("UPDATE schedule_occurrences SET start_at=clock_timestamp()-interval '30 minutes',end_at=clock_timestamp()+interval '1 hour' WHERE provider_id=$1 AND occurrence_id='occ-future'", [PROVIDER]);
       assert.deepEqual((await kinds())[0], ["UPCOMING_BOOKINGS", 1]);
+    } finally {
+      await db.dispose();
+    }
+  });
+
+  it("counts only the latest transfer command of a booking: a retry that succeeded leaves the earlier failure behind (#948 review)", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "provider_closure_command_retry");
+    try {
+      await setUpHost(db.pool);
+      const repository = new ProviderClosureRepository(db.pool);
+      const kinds = async () => (await repository.closureBlockers({ providerId: PROVIDER, hostAccountId: OWNER })).blockers.map(({ kind, count }) => [kind, count]);
+      const booking = await seedBooking(db.pool, PROVIDER, { status: "CONFIRMED", occurrenceId: "occ-past", paymentRef: "pi_settled01" });
+      await db.pool.query(
+        `INSERT INTO experience_booking_settlements (provider_id,booking_id,snapshot_hash,stripe_account_ref,stripe_payment_ref,currency,gross_amount,
+           fee_rate_basis_points,support_enabled,status,compensation_status)
+         VALUES ($1,$2::bigint,$3,'acct_synthetic01','pi_settled01','JPY',10000,1500,true,'SETTLED','TRANSFERRED')`,
+        [PROVIDER, booking, "d".repeat(64)],
+      );
+      // prepareCompensation makes a new command for each retry; markCompensation updates only that one.
+      await settlementCommand(db.pool, booking, "RETRYABLE_FAILED", "2 hours");
+      await settlementCommand(db.pool, booking, "TRANSFERRED", "1 hour");
+      assert.deepEqual(await kinds(), []);
+      // The latest one failing again is open.
+      await settlementCommand(db.pool, booking, "RETRYABLE_FAILED", "1 minute");
+      assert.deepEqual(await kinds(), [["PAYOUTS", 1]]);
+    } finally {
+      await db.dispose();
+    }
+  });
+
+  it("keeps counting a MANAGED_20 sale refunded in full while its compensation needs an adjustment, and leaves it out once nothing is open (#948 review)", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "provider_closure_managed_refund");
+    try {
+      await setUpHost(db.pool);
+      const repository = new ProviderClosureRepository(db.pool);
+      const kinds = async () => (await repository.closureBlockers({ providerId: PROVIDER, hostAccountId: OWNER })).blockers.map(({ kind, count }) => [kind, count]);
+      const booking = await seedBooking(db.pool, PROVIDER, { status: "CANCELLED", occurrenceId: "occ-past", paymentRef: "pi_managed01", seller: MANAGED_SELLER });
+      await capture(db.pool, PROVIDER, booking, "pi_managed01");
+      await refundInFull(db.pool, PROVIDER, booking, "pi_managed01");
+      // Refunded in full and never prepared: nothing to pay.
+      assert.deepEqual(await kinds(), []);
+
+      // Paid to the provider, then refunded in full: the recalculation leaves the difference as ADJUSTMENT_REQUIRED.
+      await db.pool.query(
+        `INSERT INTO managed_provider_compensations (provider_id,booking_id,currency,captured_amount,refunded_amount,disputed_amount,fee_basis_points,
+           niho_fee_amount,provider_amount,due_on,status,preparation_id,prepared_amount,prepared_by_admin_niho_user_id,statement_reference,
+           paid_amount,paid_by_admin_niho_user_id,paid_at)
+         VALUES ($1,$2::bigint,'JPY',10000,10000,0,2000,0,0,current_date,'ADJUSTMENT_REQUIRED',$3,8000,'admin-synthetic','statement-synthetic',
+           8000,'admin-synthetic',clock_timestamp())`,
+        [PROVIDER, booking, randomUUID()],
+      );
+      assert.deepEqual(await kinds(), [["PAYOUTS", 1]]);
+      await db.pool.query("UPDATE managed_provider_compensations SET status='PAID' WHERE provider_id=$1 AND booking_id=$2::bigint", [PROVIDER, booking]);
+      assert.deepEqual(await kinds(), []);
+    } finally {
+      await db.dispose();
+    }
+  });
+
+  it("does not count an old row of history: a failed reply answered later, or a notice queued long ago", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "provider_closure_history");
+    try {
+      await setUpHost(db.pool);
+      const repository = new ProviderClosureRepository(db.pool);
+      const kinds = async () => (await repository.closureBlockers({ providerId: PROVIDER, hostAccountId: OWNER })).blockers.map(({ kind, count }) => [kind, count]);
+      const thread = randomUUID();
+      await db.pool.query(
+        `INSERT INTO guest_question_threads (id,provider_id,guest_language,needs_reply,guest_name,guest_email,guest_email_key,client_request_key)
+         VALUES ($1,$2,'EN',false,'Synthetic Guest','guest@example.test','guest@example.test',$3)`,
+        [thread, PROVIDER, `question-${thread}`],
+      );
+      const reply = async (status: string, ago: string) => db.pool.query(
+        `INSERT INTO guest_question_messages (id,provider_id,thread_id,author,source,body,command_id,author_niho_user_id,delivery_status,delivered_at,created_at)
+         VALUES ($1,$2,$3,'HOST','HOST_CONSOLE','Synthetic reply',$4,$5,$6,CASE WHEN $6='SENT' THEN clock_timestamp() END,clock_timestamp()-$7::interval)`,
+        [randomUUID(), PROVIDER, thread, randomUUID(), OWNER, status, ago],
+      );
+      await reply("FAILED", "2 hours");
+      assert.deepEqual(await kinds(), [["MESSAGES", 1]]);
+      await reply("SENT", "1 hour");
+      assert.deepEqual(await kinds(), []);
+
+      await db.pool.query("INSERT INTO experience_office_notices (provider_id,kind,payload,status,created_at) VALUES ($1,'FIRST_PAGE_PUBLISHED','{}','PENDING',clock_timestamp()-interval '10 days')", [PROVIDER]);
+      assert.deepEqual(await kinds(), []);
+      await db.pool.query("INSERT INTO experience_office_notices (provider_id,kind,payload,status) VALUES ($1,'FIRST_BOOKING_OPENED','{}','PENDING')", [PROVIDER]);
+      assert.deepEqual(await kinds(), [["QUEUED", 1]]);
     } finally {
       await db.dispose();
     }
