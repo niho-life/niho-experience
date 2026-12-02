@@ -17,7 +17,7 @@ PostgreSQL is the source of truth for provider-scoped experience products, recur
 
 Apply `migrations/*.sql` in lexical order with the deployment migration identity. `0001_experience_store.sql` is transactional and does not require a PostgreSQL extension. Provider and first OWNER membership provisioning is intentionally outside the host repository API; onboarding must insert those rows from a separately authorized server workflow (for experiences sold on this site: the operator registration below, #285 slice 9).
 
-`0113_traveler_metrics.sql` (#945, docs/host-analytics.md) adds the traveler counts: the raw events (kept at most two days), the daily counts with their summary rows (two years) and the share-link marks. Apply it before the code that writes them (the mail job's fold step reads it); it changes no existing table. `TravelerMetricsRepository` writes the raw events from `/api/public/metrics` and folds finished Japan days in bounded (day, experience) groups.
+`0115_traveler_metrics.sql` (#945, docs/host-analytics.md) adds the traveler counts: the raw events (kept at most two days), the daily counts with their summary rows (two years) and the share-link marks. Apply it before the code that writes them (the mail job's fold step reads it); it changes no existing table. `TravelerMetricsRepository` writes the raw events from `/api/public/metrics` and folds finished Japan days in bounded (day, experience) groups.
 
 Both `0010_guide_body_media.sql` and `0010_shared_inventory.sql` exist. Apply both filenames in lexical order before `0011_guide_draft_product_links.sql`; the numeric prefix alone is not a unique migration identifier.
 

@@ -1,7 +1,7 @@
 /*
  * 旅行者の画面のできごと（#945、docs/host-analytics.md）：送る側（ブラウザー）と受け取る側（/api/public/metrics）が同じ決まりを使う。
  * 送るのは、できごとの名前・体験の slug・ページの言語・流入の分類・決まった形の区切りだけ。URL のパス・検索語・referrer のホスト名・
- * 名前やメールは、送る形に入れる場所が無い。store の表（migration 0113）と同じ語（テストで揃っていることを確かめる）。
+ * 名前やメールは、送る形に入れる場所が無い。store の表（migration 0115）と同じ語（テストで揃っていることを確かめる）。
  */
 
 export const METRIC_EVENTS = ["view", "dates_open", "date_pick", "checkout_start", "section", "dwell", "impression", "card_click"] as const;

@@ -1,10 +1,10 @@
 # 分析：数え方（#945、Epic #944）
 
-ホストが「予約が少ないのは、認知・魅力・日程・金額のどれが足りないからか」を見られるように、NIHO Travel が旅行者の画面のできごとを**自分で**数える。この文書は数え方（1本目、#945）。画面（分析タブ `/host/analytics`）は #944 の2本目以降。
+ホストが「予約が少ないのは、認知・魅力・日程・金額のどれが足りないからか」を見られるように、NIHO Travel が旅行者の画面のできごとを**自分で**数える。この文書は数え方（1本目、#945）。画面（分析タブ `/host/analytics`）は #944 の2本目以降。検索の表示とクリック（Google Search Console の取り込み）は [search-console.md](search-console.md)。
 
 ## 決まり（Epic #944）
 
-- **cookie を使わない。IP アドレスを保存しない。人を特定しない。** URL のパス・検索語・referrer のホスト名・名前やメールは、送る形にも表にも入れる場所が無い（`lib/traveler-metrics/events.ts` の形、migration 0113 の列、テストで固定）。
+- **cookie を使わない。IP アドレスを保存しない。人を特定しない。** URL のパス・検索語・referrer のホスト名・名前やメールは、送る形にも表にも入れる場所が無い（`lib/traveler-metrics/events.ts` の形、migration 0115 の列、テストで固定）。
 - ブラウザーが「トラッキングしない」（DNT・GPC）なら、印も作らず送らない。受け口も、その送信は中身を読まずに捨てる。
 - 人数は、**ブラウザーのタブの中だけで使う使い捨ての印**（sessionStorage の 16 桁の乱数、`niho.metrics.v`）で、**その日のうちに**数える。日をまたいでは同じ人と分からない。localStorage・cookie は使わない。
 - 生のできごとは**最大2日**で日ごとの数にまとめて消し、**日ごとの数だけを2年**残す。
@@ -53,7 +53,7 @@
 - **予約の接続を奪わない**：DB は予約と同じ pool（`max: 5`）なので、計測の読み書きは1つの処理で同時に2つまで。越えた送信は待たずに捨てる（数えない）。
 - mock mode は受けて何も残さない（ブラウザーのテストは送信だけを見る）。
 
-## 保存と集計（migration 0113）
+## 保存と集計（migration 0115）
 
 | 表 | 中身 | runtime の権限 |
 | --- | --- | --- |
@@ -77,7 +77,7 @@
 
 ## フラグ
 
-`EXPERIENCE_TRAVELER_METRICS_ENABLED`（既定 OFF、repo variable `TRAVELER_METRICS_ENABLED`、前提は DB・`EXPERIENCE_GUEST_MAIL_ENABLED`・`EXPERIENCE_GUEST_BOOKING_ENABLED`）。migration 0113 を先に当てる。ON の間だけ、旅行者の画面が送り、受け口が受け、プライバシーのページに自前の計測の段落が出る。**本番で ON にした日から数え始める。**
+`EXPERIENCE_TRAVELER_METRICS_ENABLED`（既定 OFF、repo variable `TRAVELER_METRICS_ENABLED`、前提は DB・`EXPERIENCE_GUEST_MAIL_ENABLED`・`EXPERIENCE_GUEST_BOOKING_ENABLED`）。migration 0115 を先に当てる。ON の間だけ、旅行者の画面が送り、受け口が受け、プライバシーのページに自前の計測の段落が出る。**本番で ON にした日から数え始める。**
 
 ## 予約の流入（予約の表は変えない）
 

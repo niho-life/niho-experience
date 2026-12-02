@@ -1116,7 +1116,7 @@ export function resolveConfig(env: Env) {
   const embedEnabled = env.EXPERIENCE_EMBED_ENABLED === "true";
   // 分析の数え始め (#945, docs/host-analytics.md): the traveler pages send cookie-less counts to /api/public/metrics, kept in the
   // experience DB and folded into daily counts by the mail job. Off by default. In mock mode the pages send and the route keeps
-  // nothing (the browser tests watch the sending); http stores them once migration 0113 is in.
+  // nothing (the browser tests watch the sending); http stores them once migration 0115 is in.
   const travelerMetricsEnabled = env.EXPERIENCE_TRAVELER_METRICS_ENABLED === "true";
   // 旅行者の予約 (#285) on this site instead of NIHO: availability and checkout from the experience DB. The mock keeps
   // NIHO's contract served by the api-client mock; http opens per environment after migrations 0023/0024 are accepted,
