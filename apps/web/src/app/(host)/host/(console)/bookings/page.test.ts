@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   hostAccountsEnabled: false,
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("next/navigation", async (importActual) => ({
   ...(await importActual<typeof import("next/navigation")>()),
   notFound: () => { throw new Error("NOT_FOUND"); },

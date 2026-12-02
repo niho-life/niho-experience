@@ -32,6 +32,11 @@ describe("ホームの「公開までの道のり」 (#706)", () => {
     // 売り方がまだ（SELLER_REQUIRED）：受取口座の登録が必要、とは言わず、売り方の行も販売者の行も「売り方を選ぶ」の側に寄せる。
     expect(list.stage2.rows.map((entry) => entry.key)).not.toContain("seller");
     expect(row(list, "stage2", "schedule")).toMatchObject({ done: false, href: expect.stringContaining("/host/calendar?") });
+    // カレンダー is named the checklist's host (#964): the calendar does not guess it. Every other link names none.
+    expect(row(list, "stage2", "schedule").href).toBe("/host/calendar?experience=p1");
+    const named = publishChecklist([product({ pageBlockers: ["PHOTOS_REQUIRED"], bookingBlockers: ["SCHEDULE_REQUIRED"] })], "ホスト", "prov-1")!;
+    expect(row(named, "stage2", "schedule").href).toBe("/host/calendar?providerId=prov-1&experience=p1");
+    expect(row(named, "stage1", "page").href).toBe("/host/experiences/p1");
     expect(row(list, "stage2", "open-booking").detail).toContain("残り：");
     expect(row(list, "stage2", "open-booking").next).toBe(false);
   });

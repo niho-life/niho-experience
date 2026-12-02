@@ -12,12 +12,17 @@ const state = vi.hoisted(() => ({
   notificationLoad: { status: "preparing" } as import("./notification-settings-server").HostNotificationSettingsLoad,
   notificationCalls: [] as { providerId: string; actorId: string }[],
   sessionMode: "niho" as "niho" | "experience" | "none",
-  /** The host this browser chose (#964): the `niho_host_provider` cookie. */
+  /** The host this browser chose (#964): the `niho_host_provider` cookie, the one before it and what a link just asked for. */
   chosen: undefined as string | undefined,
+  previous: undefined as string | undefined,
+  asked: undefined as string | undefined,
   assignments: [] as { providerId: string }[],
 }));
 vi.mock("server-only", () => ({}));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (name === "niho_host_provider" && state.chosen !== undefined ? { name, value: state.chosen } : undefined) }) }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => {
+  const value = { niho_host_provider: state.chosen, niho_host_provider_prev: state.previous, niho_host_provider_asked: state.asked }[name];
+  return value === undefined ? undefined : { name, value };
+} }) }));
 // The experience DB's 通知 (#109) is its own module; here only what it answers.
 vi.mock("./notification-settings-server", () => ({
   loadNotificationSettings: async (provider: HostProvider) => {
@@ -241,7 +246,7 @@ describe("loadHostReviews", () => {
 });
 
 describe("hostPageContext", () => {
-  beforeEach(() => { state.chosen = undefined; state.assignments = []; });
+  beforeEach(() => { state.chosen = undefined; state.previous = undefined; state.asked = undefined; state.assignments = []; });
 
   it("opens the provider a host API names in ?providerId=, else the first", async () => {
     expect(await hostPageContext({ providerId: STUDIO.id })).toMatchObject({ provider: STUDIO, providerNotFound: false });
@@ -271,10 +276,28 @@ describe("hostPageContext", () => {
     expect(await hostPageContext({})).toMatchObject({ chosenIgnored: false });
   });
 
-  it("treats a chosen host whose products this person runs as asked for, so the page opens it as the operator's (#964)", async () => {
+  it("names a chosen host whose products this person runs apart, without calling it a host that could not be opened (#964, #194)", async () => {
     state.chosen = "sample-provider-elsewhere";
     state.assignments = [{ providerId: "sample-provider-elsewhere" }];
-    expect(await hostPageContext({})).toMatchObject({ provider: KITCHEN, providerNotFound: true });
+    expect(await hostPageContext({})).toMatchObject({ provider: KITCHEN, providerNotFound: false, chosenOperator: "sample-provider-elsewhere", chosenIgnored: false });
+    state.chosen = STUDIO.id;
+    expect(await hostPageContext({})).toMatchObject({ provider: STUDIO, chosenOperator: null });
+  });
+
+  it("opens the host chosen before when the chosen one cannot be opened, and says so only right after a link named it (#964)", async () => {
+    state.previous = STUDIO.id;
+    state.chosen = "someone-else";
+    expect(await hostPageContext({})).toMatchObject({ provider: STUDIO, providerNotFound: false, chosenIgnored: true });
+    state.asked = "someone-else";
+    expect(await hostPageContext({})).toMatchObject({ provider: STUDIO, providerNotFound: true });
+    // A link with a value that is not a host id: the choice is kept, and the page says the link's host could not be opened.
+    state.chosen = STUDIO.id;
+    state.previous = undefined;
+    state.asked = "!";
+    expect(await hostPageContext({})).toMatchObject({ provider: STUDIO, providerNotFound: true });
+    // A link that named a host this person can open says nothing.
+    state.asked = STUDIO.id;
+    expect(await hostPageContext({})).toMatchObject({ provider: STUDIO, providerNotFound: false });
   });
 
   it("has no provider for an account that has not registered one", async () => {

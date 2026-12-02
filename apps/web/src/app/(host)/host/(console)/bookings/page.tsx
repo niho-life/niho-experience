@@ -28,6 +28,7 @@ import { ownerHasPublishedExperience } from "@/host/landing-server";
 import { loadSiteHome } from "@/host/site-sessions-server";
 import { SITE_HOME_LOAD_FAILED_TEXT } from "@/host/site-sessions";
 import type { HomeTodo } from "@/host/home";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "予約" };
 
@@ -162,17 +163,18 @@ function SiteBookings({ site, provider, requested, ota, assignments, standaloneT
  * with their site's badge and a read-only detail (`?ota=` is the push's link); a product operator sees those of their
  * products only, as the whole screen. The preview shows synthetic ones with `?mock=ota-bookings`.
  */
-export default async function HostBookingsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostBookingsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
-  const { provider, providerNotFound } = context;
+  const { provider, providerNotFound, chosenOperator } = context;
   // The first `?booking=`, as the screen reads it, or the push's `?ota=` (#194).
   const requested = [query.booking].flat()[0] || [query.ota].flat()[0] || null;
   const { mockScenario } = context.session;
   // A product operator (#194 PR B): with no provider membership, or naming one only their product grant gives.
-  const calendar = (!provider || providerNotFound) && otaBookingsShown(mockScenario) ? await resolveCalendarContext(query) : null;
+  // A product operator's host (#194 PR B): chosen (#964), or named by a host API, or the only kind of host this person has.
+  const calendar = (!provider || providerNotFound || chosenOperator) && otaBookingsShown(mockScenario) ? await resolveCalendarContext(query) : null;
   if (calendar?.choice?.kind === "OPERATOR" || !provider) {
     // The OTA bookings of their products, read only.
     if (calendar?.choice?.kind !== "OPERATOR") return <HostRegisterPrompt title="予約" providerNotFound={providerNotFound} />;
@@ -207,3 +209,6 @@ export default async function HostBookingsPage({ searchParams }: { searchParams:
   if (site.status === "error") return <BookingsUnavailable title="予約を読み込めませんでした" body={SITE_BOOKING_LOAD_FAILED_TEXT} standaloneTranslateHref={standaloneTranslateHref} retryHref={selfHref(query)} />;
   return withNotice(otaFailed, <BookingsUnavailable standaloneTranslateHref={standaloneTranslateHref} />);
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostBookingsPage);

@@ -321,6 +321,11 @@ describe("logout (http mode)", () => {
     expect(calls[0]!.url.href).toBe(`${NIHO}/api/auth/app-connections/conn_1?reason=logout`);
     expect(calls[0]!.init.method).toBe("DELETE");
     expect(setCookies(response).get(SESSION_COOKIE)?.attributes).toMatch(/Max-Age=0/);
+    // The host chosen in the console (#964) is not for whoever uses this browser next.
+    for (const name of ["niho_host_provider", "niho_host_provider_prev", "niho_host_provider_asked"]) {
+      expect(setCookies(response).get(name), name).toMatchObject({ value: "" });
+      expect(setCookies(response).get(name)?.attributes, name).toMatch(/Path=\/host;.*Max-Age=0/);
+    }
   });
 
   it("keeps the installed app inside its own pages (#177)", async () => {

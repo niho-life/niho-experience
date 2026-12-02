@@ -9,6 +9,7 @@ import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext, loadHostReviews } from "@/host/data";
 import { GUEST_REVIEW_LOAD_FAILED_TEXT, GUEST_REVIEW_OWNER_ONLY_TEXT, loadGuestReviews } from "@/host/guest-reviews-server";
 import { HOST_MENU_PATH, HOST_REVIEWS_PATH } from "@/lib/host/routes";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "レビュー" };
 
@@ -41,7 +42,7 @@ function ReviewsUnavailable({ homeHref, title = UNAVAILABLE.title, body = UNAVAI
  * replies and reports. A screen under メニュー, phones go back with "‹ メニュー".
  * The client screen reads `?experience=` and `#review-{id}` itself.
  */
-export default async function HostReviewsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostReviewsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const context = await hostPageContext(await searchParams);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
@@ -73,3 +74,6 @@ export default async function HostReviewsPage({ searchParams }: { searchParams: 
     <HostReviews key={provider.id} reviews={list.reviews} experiences={experiences} now={now} providerId={provider.id} pageNotice={pageNotice} />
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostReviewsPage);

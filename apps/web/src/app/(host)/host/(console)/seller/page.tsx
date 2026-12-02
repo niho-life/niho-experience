@@ -6,10 +6,11 @@ import { HostPageBody, PageHead } from "@/components/host/ui";
 import { HostProviderRequiredNotice } from "@/components/host/HostProviderRequired";
 import { hostPageContext } from "@/host/data";
 import { screenProviderId } from "@/lib/host/api-path";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "販売者表示" };
 
-export default async function HostSellerPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function HostSellerPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const context = await hostPageContext(await searchParams);
   if (!context) return null;
   const providerId = screenProviderId(context);
@@ -30,3 +31,6 @@ export default async function HostSellerPage({ searchParams }: { searchParams: P
     ? <HostSettingsFrame providerName={provider.displayName} role={provider.memberRole} current="seller">{body}</HostSettingsFrame>
     : body;
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostSellerPage);

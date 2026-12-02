@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ sessionKind: "niho", hostTeamEnabled: false, hostTeamInvitationsEnabled: false, provider: null as null | { id: string; displayName: string; memberRole: string } }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("@/host/data", () => ({
   hostPageContext: async () => ({
     session: { kind: state.sessionKind, displayName: "Synthetic host", iconUrl: null },

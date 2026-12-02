@@ -8,10 +8,11 @@ import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext } from "@/host/data";
 import { config } from "@/lib/config";
 import { providerHostBioRepository } from "@/lib/experience/store-server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "プロフィール" };
 
-export default async function HostProfilePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function HostProfilePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const context = await hostPageContext(await searchParams);
   if (!context) return null;
   const { provider, providerNotFound } = context;
@@ -42,3 +43,6 @@ export default async function HostProfilePage({ searchParams }: { searchParams: 
   if (!provider || providerNotFound) return <HostPageBody><HostSettingsBackLink />{body}</HostPageBody>;
   return <HostSettingsFrame providerName={provider.displayName} role={provider.memberRole} current="profile"><HostPageBody width="form">{body}</HostPageBody></HostSettingsFrame>;
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostProfilePage);

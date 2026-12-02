@@ -8,6 +8,7 @@ import { hostPageContext, loadHostExperienceEditor } from "@/host/data";
 import { experiencePath } from "@/host/home";
 import { config } from "@/lib/config";
 import { screenProviderId } from "@/lib/host/api-path";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "自分のサイトに貼る" };
 
@@ -17,7 +18,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
  * 自分のサイトに貼る (#638, docs/embed.md「ホストの画面」): the booking widget's code for one published experience. Whoever can
  * open the experience's editor can open this. Off (EXPERIENCE_EMBED_ENABLED) it does not exist.
  */
-export default async function HostExperienceEmbedPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
+async function HostExperienceEmbedPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
   if (!config.embedEnabled) notFound();
   const [{ id }, query] = await Promise.all([params, searchParams]);
   const siteOrigin = new URL(config.siteUrl).origin;
@@ -57,3 +58,6 @@ export default async function HostExperienceEmbedPage({ params, searchParams }: 
     </HostEmbedPage>
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostExperienceEmbedPage);

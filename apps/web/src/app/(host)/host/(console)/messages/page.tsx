@@ -10,6 +10,7 @@ import { hostPageContext } from "@/host/data";
 import { GUEST_QUESTION_LOAD_FAILED_TEXT, loadGuestQuestions, type HostGuestQuestionsLoad } from "@/host/guest-questions-server";
 import type { HostProvider } from "@/lib/host/providers";
 import { HOST_MESSAGES_PATH, withQuery } from "@/lib/host/routes";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "メッセージ" };
 
@@ -65,7 +66,7 @@ function SiteThreads({ questions, provider, pageNotice }: { questions: Extract<H
  * Bookings made on this site (#285 slice 6b) have their threads among the questions (`?booking=` opens one from 予約
  * or この回, empty until the host's first message).
  */
-export default async function HostMessagesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostMessagesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
@@ -85,3 +86,6 @@ export default async function HostMessagesPage({ searchParams }: { searchParams:
   if (questions.status === "closed") return <MessagesUnavailable isThread={isThread} messagesHref={messagesHref} />;
   return <SiteThreads questions={questions} provider={provider} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できるメッセージを表示しています。" : undefined} />;
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostMessagesPage);

@@ -1,7 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { config as appConfig } from "@/lib/config";
 import { OPERATOR_ASSERTION_HEADER, gateOperatorRequest, operatorApiPath } from "@/lib/admin/operator-cli";
-import { HOST_PROVIDER_COOKIE, hostProviderCookieOptions, hostProviderLinkRedirect } from "@/lib/host/chosen-provider";
+import { HOST_PROVIDER_ASKED_COOKIE, HOST_PROVIDER_ASKED_MAX_AGE, HOST_PROVIDER_COOKIE, HOST_PROVIDER_PREVIOUS_COOKIE, hostProviderCookieOptions, hostProviderLinkRedirect } from "@/lib/host/chosen-provider";
+import { nihoIdOrNull } from "@/lib/host/providers";
 
 const CANDIDATE_HOST = "(?:travel-candidate|experience(?:-stg)?-candidate)\\.niho\\.life";
 const CANDIDATE_BOOKING_FORM = /^\/(?:ja\/|embed\/)?experiences\/[^/]+\/book(?:\/|$)/;
@@ -45,7 +46,13 @@ function hostProviderLinkResponse(request: NextRequest): NextResponse | null {
   if (fetchMode !== null && fetchMode !== "navigate") return new NextResponse(null, { status: 204, headers: NO_STORE });
   // The proxy takes an absolute address only; it is this request's own (`nextUrl`), with `providerId` taken out.
   const response = NextResponse.redirect(redirect.location, { status: 303, headers: NO_STORE });
-  if (redirect.providerId) response.cookies.set(HOST_PROVIDER_COOKIE, redirect.providerId, hostProviderCookieOptions());
+  if (redirect.providerId) {
+    // The choice so far stays as the one before: a link to a host this person cannot open does not lose it (the page opens it instead).
+    const current = nihoIdOrNull(request.cookies.get(HOST_PROVIDER_COOKIE)?.value);
+    if (current && current !== redirect.providerId) response.cookies.set(HOST_PROVIDER_PREVIOUS_COOKIE, current, hostProviderCookieOptions());
+    response.cookies.set(HOST_PROVIDER_COOKIE, redirect.providerId, hostProviderCookieOptions());
+  }
+  if (redirect.asked) response.cookies.set(HOST_PROVIDER_ASKED_COOKIE, redirect.asked, hostProviderCookieOptions(HOST_PROVIDER_ASKED_MAX_AGE));
   return response;
 }
 
@@ -77,9 +84,10 @@ export const config = {
   matcher: [
     "/admin/:path*",
     "/write/api/:path*",
-    // The console's pages opened with `?providerId=` (#964); the host APIs (which name their host on every call) and every other
-    // console request pass by.
-    { source: "/host/:path((?!api/).*)", has: [{ type: "query", key: "providerId" }] },
+    // The console's pages (#964: an old `?providerId=`, even an empty one, is taken out on the way): HOST_CONSOLE_SECTIONS and
+    // カレンダー itself. The host APIs and the route handlers (/host/calendar/data, the sign-in, ...) pass by. A test keeps the list the same.
+    "/host/:section(account|analytics|booking-guides|bookings|experiences|home|members|menu|messages|preparations|profile|reviews|sales|seller|settings|support|translate)/:path*",
+    "/host/calendar",
     // Next.js analyzes matcher values statically.
     { source: "/:path*", has: [{ type: "host", value: "(?:travel-candidate|experience(?:-stg)?-candidate)\\.niho\\.life" }] },
   ],

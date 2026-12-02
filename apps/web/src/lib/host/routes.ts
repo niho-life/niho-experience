@@ -218,6 +218,14 @@ export function hostPayoutSettingsPath(providerId: string | null): string {
 }
 
 /**
+ * カレンダーで、ある体験の開催日を見る・入れる（`/host/calendar?experience=`）。体験の編集・公開までの道のりからのリンクは、その画面の
+ * ホストを名前で渡す（#964：カレンダーは推測しない。proxy が選んでいるホストに入れて、URL から外す）。
+ */
+export function hostCalendarExperiencePath(providerId: string | null, productId: string): string {
+  return withQuery(HOST_CALENDAR_PATH, { providerId, experience: productId });
+}
+
+/**
  * 体験の編集の「販売プラン」（`/host/experiences/{id}?edit=sales`）：売り方を選ぶ・切り替えるために、もう一度ログインしたあとに戻る所 (#891)。
  * 同意はログインの前には記録されていないので、戻ってきたその画面で、もう一度押してもらう。
  */

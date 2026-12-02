@@ -310,7 +310,8 @@ test("owner saves a page-only meeting point, applies for the listing, withdraws 
 test("cohost has operational navigation but no sales, Stripe or member controls", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login?mock=cohost");
   await page.goto(`/host/home?providerId=${PROVIDER}`);
-  await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "メッセージ", exact: true })).toBeVisible();
+  // Its name says 「、未対応あり」 once the badges arrive.
+  await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: /^メッセージ/ })).toBeVisible();
   await page.goto(`/host/members?providerId=${PROVIDER}`);
   await expect(page.getByText(/スタッフとして、すべての体験/)).toBeVisible();
   await expect(page.getByLabel("登録済みNIHOアカウントのメールアドレス")).toHaveCount(0);

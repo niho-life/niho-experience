@@ -1,5 +1,5 @@
 import { blockerNames, publicationStatusLabel, splitBlockers, type PublicationStatus } from "@/components/host/publication-stages";
-import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostExperienceSalesEditPath, hostPayoutSettingsPath, withQuery } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostCalendarExperiencePath, hostExperienceSalesEditPath, hostPayoutSettingsPath } from "@/lib/host/routes";
 
 /*
  * ホームの「公開までの道のり」(#706, epic #700): two stages, ① 体験のページを公開する (no payout account needed) and
@@ -78,8 +78,11 @@ export function checklistFinished(products: readonly ProgressProduct[]): boolean
   return products.length > 0 && nextExperience(products) === null;
 }
 
-/** The checklist's links name no host: the console keeps the one chosen (#964). */
-export function publishChecklist(products: readonly ProgressProduct[], hostName: string): PublishChecklist | null {
+/**
+ * The checklist's links name no host (the console keeps the one chosen, #964), but カレンダー's: it is named, as the editor's link to it is
+ * (`providerId`, the host the checklist is for), so the calendar opens that host's experience and never guesses.
+ */
+export function publishChecklist(products: readonly ProgressProduct[], hostName: string, providerId: string | null = null): PublishChecklist | null {
   if (checklistFinished(products)) return null;
   const product = nextExperience(products);
   const editor = product ? `${HOST_EXPERIENCES_PATH}/${encodeURIComponent(product.id)}` : `${HOST_EXPERIENCES_PATH}/new`;
@@ -157,7 +160,7 @@ export function publishChecklist(products: readonly ProgressProduct[], hostName:
     {
       key: "schedule", title: "開催枠", done: !scheduleLeft,
       detail: !scheduleLeft ? "入っています" : "予約を受ける日にちと時間を入れます",
-      href: withQuery(HOST_CALENDAR_PATH, { experience: product.id }),
+      href: hostCalendarExperiencePath(providerId, product.id),
       action: scheduleLeft ? "入れる" : "見る", next: false,
     },
     {

@@ -107,7 +107,7 @@ export function HostPublishProgress({ hostName, providerId, initialProducts, qui
     return () => { active = false; };
   }, [initialProducts, providerId]);
   const products = initialProducts ?? loadedProducts;
-  const checklist = products ? publishChecklist(products, hostName) : null;
+  const checklist = products ? publishChecklist(products, hostName, providerId) : null;
   if (!checklist) return null;
   return (
     <section aria-labelledby={HEADING} className={`${HOST_SURFACE} mb-3.5 py-4`}>

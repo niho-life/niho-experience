@@ -122,11 +122,11 @@ test("/host?providerId= is carried through sign-in into the chosen host, and onl
   await page.waitForURL(/\/host\/bookings$/);
   await expectProvider(page, "サンプルの台所");
 
-  // A host this account cannot open is not shown: the console stays on one of its own, without a word (#964).
+  // A host this account cannot open is not shown: the console stays on the host chosen so far, and says so (#964).
   await page.goto("/host/home?providerId=someone-else");
   await page.waitForURL(/\/host\/bookings$/);
   await expectProvider(page, "サンプルの台所");
-  await expect(page.locator("main").getByRole("alert")).toHaveCount(0);
+  await expect(page.locator("main").getByRole("alert")).toContainText("指定されたホストを開けませんでした");
 });
 
 test("an unusable providerId is not passed to the login", async ({ page }) => {
@@ -248,10 +248,13 @@ test.describe("320px narrow phone", () => {
  */
 test.describe("the host stays chosen, out of the address (#964)", () => {
   const dock = (page: Page) => page.getByRole("navigation", { name: "ホストのメニュー" });
-  /** The console's own page links on screen that name a host (the host switch, shut, has none on screen). */
+  /**
+   * The console's own page links on screen that name a host (the host switch, shut, has none on screen). A link to カレンダー for an
+   * experience names its host on purpose (the calendar never guesses it); the address it opens does not.
+   */
   const pageLinksNamingHost = (page: Page) => page.locator("a[href^='/host/']").evaluateAll((links) => links
     .map((link) => link.getAttribute("href") ?? "")
-    .filter((href) => href.includes("providerId=") && !/^\/host\/(api|auth|calendar\/)/.test(href)));
+    .filter((href) => href.includes("providerId=") && !/^\/host\/(api|auth|calendar\/)/.test(href) && !/^\/host\/calendar\?providerId=[^&]+&experience=/.test(href)));
   const named = (page: Page) => new URL(page.url()).searchParams.has("providerId");
 
   test("one host: no page's address or link names it, wherever the host goes", async ({ page }) => {
@@ -296,17 +299,86 @@ test.describe("the host stays chosen, out of the address (#964)", () => {
     await expectProvider(page, "サンプルの台所");
   });
 
-  test("an old link with ?providerId= opens that host and leaves only the rest of the address; another account's host is not shown", async ({ page, context }) => {
+  test("an old link with ?providerId= opens that host and leaves only the rest of the address", async ({ page, context }) => {
     await signIn(page);
     await page.goto("/host/calendar?providerId=sample-provider-studio&view=month");
     await expect(page).toHaveURL(/\/host\/calendar\?view=month$/);
     await expectProvider(page, "サンプル工房");
     expect((await context.cookies()).find((cookie) => cookie.name === "niho_host_provider")?.value).toBe("sample-provider-studio");
-    await page.goto("/host/messages?providerId=someone-else&thread=th-none");
-    await expect(page).toHaveURL(/\/host\/messages\?thread=th-none$/);
-    await page.goto("/host/menu");
-    await expectProvider(page, "サンプルの台所");
+    // An empty one is only taken out.
+    await page.goto("/host/calendar?providerId=&view=week");
+    await expect(page).toHaveURL(/\/host\/calendar\?view=week$/);
+    await expectProvider(page, "サンプル工房");
+  });
+
+  test("a link to a host this account cannot open does not lose the host chosen so far, and says so only there", async ({ page }) => {
+    await signIn(page);
+    await page.goto("/host/menu?providerId=sample-provider-studio");
+    await expectProvider(page, "サンプル工房");
+    await page.goto("/host/menu?providerId=someone-else");
+    await expect(page).toHaveURL(/\/host\/menu$/);
+    await expectProvider(page, "サンプル工房");
+    await expect(page.locator("main")).toContainText("指定されたホストを開けませんでした");
     await expect(page.locator("main")).not.toContainText("someone-else");
+    // Once the link's short mark is gone (15 seconds), the pages stay on the studio without the notice.
+    await page.context().clearCookies({ name: "niho_host_provider_asked" });
+    await page.goto("/host/menu");
+    await expectProvider(page, "サンプル工房");
+    await expect(page.locator("main")).not.toContainText("指定されたホストを開けませんでした");
+  });
+
+  test("a sign-in as another account does not open the host the last one chose, and a logout forgets it", async ({ page, context }) => {
+    await signIn(page);
+    await page.goto("/host/menu?providerId=sample-provider-studio");
+    await expectProvider(page, "サンプル工房");
+    // Another account on this browser (one host, the garden): the studio is not theirs, so their own host opens.
+    await page.goto("/host/auth/mock-login?mock=payments-pending");
+    await page.waitForURL(/\/host\/(bookings|experiences|calendar|menu)(\?|$)/);
+    await page.goto("/host/menu");
+    await expect(page.locator("main")).toContainText("サンプルの庭");
+    await expect(page.locator("main")).not.toContainText("サンプル工房");
+    await page.locator("main").getByRole("button", { name: "ログアウト" }).click();
+    await page.waitForURL(/\/host(\/launch)?$/);
+    expect((await context.cookies()).filter((cookie) => cookie.name.startsWith("niho_host_provider"))).toEqual([]);
+  });
+
+  test("a tab that was not drawn again: its next page has the frame of the host that page is for (#964)", async ({ page, context }) => {
+    await signIn(page);
+    await expectProvider(page, "サンプルの台所");
+    // Another tab chooses the studio and is closed at once (before it has said anything to this one).
+    const other = await context.newPage();
+    await other.goto("/host/menu?providerId=sample-provider-studio");
+    await other.close();
+    await expectProvider(page, "サンプルの台所");
+    await dock(page).getByRole("link", { name: "体験", exact: true }).click();
+    await page.waitForURL(/\/host\/experiences$/);
+    await expectProvider(page, "サンプル工房");
+    await expect(dock(page).getByRole("link", { name: "予約", exact: true })).toHaveCount(0);
+    // Back: the page this tab drew before (the kitchen's), with the kitchen's frame; forward: the studio's again.
+    await page.goBack();
+    await page.waitForURL(/\/host\/bookings$/);
+    await expectProvider(page, "サンプルの台所");
+    await page.goForward();
+    await page.waitForURL(/\/host\/experiences$/);
+    await expectProvider(page, "サンプル工房");
+  });
+
+  test("a link inside the console that names a host opens that host, frame and all (a client navigation to ?providerId=)", async ({ page, context }) => {
+    // The office's list of 支援設定 (open in this preview) links each host; the studio's role (an editor) goes on to 設定, naming the studio.
+    await page.route("**/host/api/support-settings**", async (route) => {
+      const url = new URL(route.request().url());
+      if (url.pathname === "/host/api/support-settings") return route.fulfill({ json: { hosts: [{ kind: "EXPERIENCE_PROVIDER", id: "sample-provider-studio", displayName: "サンプル工房" }], limit: 100, truncated: false } });
+      return route.fulfill({ status: 404, json: { error: "not_found" } });
+    });
+    await signIn(page);
+    await expectProvider(page, "サンプルの台所");
+    await page.goto("/host/support");
+    await page.getByRole("link", { name: /サンプル工房/ }).click();
+    await page.waitForURL(/\/host\/(settings|profile)$/);
+    await expect(page.locator("main")).toContainText("サンプル工房");
+    expect((await context.cookies()).find((cookie) => cookie.name === "niho_host_provider")?.value).toBe("sample-provider-studio");
+    await page.goto("/host/menu");
+    await expectProvider(page, "サンプル工房");
   });
 
   test("two tabs: each names the host it shows to the API, and its next page follows the other tab's choice", async ({ page, context }) => {

@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({ resolveContext: vi.fn() }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("@/lib/experience/calendar-actor", () => ({ resolveCalendarContext: state.resolveContext }));
 vi.mock("@/lib/config", () => ({ config: {} }));
 vi.mock("@/components/host/HostRegisterPrompt", () => ({ HostRegisterPrompt: () => createElement("div") }));

@@ -3,7 +3,8 @@ import type { HostActor, ProductOperatorAssignment } from "@niho-experience/expe
 import { config } from "@/lib/config";
 import { nihoIdOrNull, selectProvider, toProviderChoice, type HostConsoleChoice, type HostProvider, type HostProviderRole } from "@/lib/host/providers";
 import { HOST_BOOKINGS_PATH, HOST_CALENDAR_PATH, HOST_SETTINGS_PATH } from "@/lib/host/routes";
-import { readChosenProviderId } from "@/lib/host/chosen-provider-server";
+import { cache } from "react";
+import { chosenHost, type ChosenHostKind } from "@/lib/host/chosen-provider-server";
 import { loadHostProviders, noStoreJson, readHostSession } from "@/lib/host/server";
 import { accessTokenUsable } from "@/lib/host/session";
 import { productOperatorRepository } from "./store-server";
@@ -45,8 +46,15 @@ export interface CalendarPageContext {
   readonly providerNotFound: boolean;
 }
 
-/** As hostPageContext: a host API passes `{ chosen: false }` and names its host; a page also takes the host this browser chose. */
-export async function resolveCalendarContext(query: Record<string, string | string[] | undefined>, options: { readonly chosen?: boolean } = {}): Promise<CalendarPageContext | null> {
+/** How this person may open a console choice, for the host this browser chose (#964, chosenHost). */
+export function choiceKindOf(choices: readonly HostConsoleChoice[]): (id: string) => ChosenHostKind {
+  return (id) => {
+    const choice = choices.find((entry) => entry.id === id);
+    return choice ? (choice.kind === "OPERATOR" ? "OPERATOR" : "MEMBER") : null;
+  };
+}
+
+const calendarContext = cache(async (named: string | null, useChosen: boolean): Promise<CalendarPageContext | null> => {
   const session = await readHostSession();
   if (!session || !accessTokenUsable(session, Date.now())) return null;
   const load = await loadHostProviders();
@@ -55,20 +63,23 @@ export async function resolveCalendarContext(query: Record<string, string | stri
   const repository = productOperatorRepository();
   const assignments = identity && repository ? await repository.listAssignments(identity) : [];
   const choices = calendarConsoleChoices(load.providers, assignments);
-  // The host this browser chose (#964) counts as asked for when it is one of these choices; any other value is ignored.
-  const chosen = typeof query.providerId === "string" || options.chosen === false ? null : await readChosenProviderId();
-  const raw = typeof query.providerId === "string" ? query.providerId : chosen && choices.some((choice) => choice.id === chosen) ? chosen : null;
-  const explicitRequested = nihoIdOrNull(raw);
-  const productEntry = nihoIdOrNull(typeof query.experience === "string" ? query.experience : null);
-  const ownerChoices = choices.filter((choice) => choice.kind === "MEMBER" && choice.memberRole === "OWNER");
-  // Product creation is OWNER-only. When the editor sends a product, select the one exact current
-  // OWNER workspace instead of falling back to an unrelated editor/operator workspace.
-  if (raw === null && productEntry && ownerChoices.length !== 1) {
-    return { choices, choice: null, providerNotFound: true };
+  if (named !== null) {
+    const requested = nihoIdOrNull(named);
+    const selected = selectProvider(choices, requested);
+    return { choices, choice: selected.provider, providerNotFound: !requested || selected.requestedMissing };
   }
-  const requested = raw === null && productEntry ? ownerChoices[0]!.id : explicitRequested;
-  const selected = selectProvider(choices, requested);
-  return { choices, choice: selected.provider, providerNotFound: raw !== null && (!explicitRequested || selected.requestedMissing) };
+  // A page: the host this browser chose (#964) when it is one of these choices, else the first, as every other console screen.
+  // (A product's entry, `?experience=`, does not guess a host: the screen that links here names its own.)
+  const host = useChosen ? await chosenHost(choiceKindOf(choices)) : null;
+  return { choices, choice: selectProvider(choices, host?.id ?? null).provider, providerNotFound: host?.askedMissing ?? false };
+});
+
+/**
+ * The console choice a page opens: the one the request names (`providerId`), else, on a page, the one this browser chose (#964). A host
+ * API passes `{ chosen: false }` and names its host. Shared within a request (the page and the frame ask the same).
+ */
+export async function resolveCalendarContext(query: Record<string, string | string[] | undefined>, options: { readonly chosen?: boolean } = {}): Promise<CalendarPageContext | null> {
+  return calendarContext(typeof query.providerId === "string" ? query.providerId : null, options.chosen !== false);
 }
 
 /** The page selector and HostShell must use the same product authority projection. */

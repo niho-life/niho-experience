@@ -51,7 +51,8 @@ describe("記事の枠は /host と同じ上部ヘッダー（#845）", () => {
   it("スマホは、ホストの画面（メニュー）へ戻る1行だけ（ヘッダーは md 以上）", () => {
     const html = render({ chrome: chrome({ providers: [{ id: "provider-one", displayName: "Synthetic host" }] }), writePath: "/write" });
     expect(html).toContain('aria-label="ホストの画面へ戻る"');
-    expect(html).toContain('href="/host/menu"');
+    // `/write` does not see the host the console keeps chosen (#964): the way back names the host the header shows.
+    expect(html).toContain('href="/host/menu?providerId=provider-one"');
     expect(html).toContain("md:hidden");
   });
 });
@@ -73,7 +74,7 @@ describe("ホストが0件の記事ライター（#845）", () => {
 
   it("ホストがあるときは、記事のメニューの行とロゴは今までどおり（ホーム）", () => {
     const html = render({ chrome: chrome({ providers: [{ id: "provider-one", displayName: "Synthetic host" }] }), writePath: "/write" });
-    expect(html).toContain('href="/host/home"');
+    expect(html).toContain('href="/host/home?providerId=provider-one"');
     expect(html).not.toContain("ホストを始める・サポート設定");
   });
 });

@@ -7,11 +7,12 @@ import { hostPageContext } from "@/host/data";
 import { loadStandaloneTranslationSetting } from "@/host/standalone-translation-settings-server";
 import { translateRoomsEnabled } from "@/lib/host/translate-rooms-server";
 import { HOST_SETTINGS_PATH } from "@/lib/host/routes";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "対面通訳" };
 type SearchParams = Record<string, string | string[] | undefined>;
 
-export default async function HostStandaloneTranslatePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostStandaloneTranslatePage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const context = await hostPageContext(await searchParams);
   if (!context) return null;
   if (!translateRoomsEnabled() || context.providerNotFound || context.provider?.memberRole !== "OWNER") notFound();
@@ -28,3 +29,6 @@ export default async function HostStandaloneTranslatePage({ searchParams }: { se
     </HostSettingsFrame>
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostStandaloneTranslatePage);

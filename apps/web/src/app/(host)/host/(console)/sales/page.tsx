@@ -19,6 +19,7 @@ import { loadSiteSales } from "@/host/site-sales-server";
 import type { HostProvider } from "@/lib/host/providers";
 import { HOST_SALES_PATH, HOST_SETTINGS_PATH, withQuery } from "@/lib/host/routes";
 import type { HostSession } from "@/lib/host/session";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "売上" };
 
@@ -31,7 +32,7 @@ interface MonthProps {
   month: SearchParams["month"];
 }
 
-export default async function HostSalesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostSalesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await hostPageContext(query);
   if (!context) return null;
@@ -132,3 +133,6 @@ async function HostSalesPayoutLines({ read, providerId }: { read: PayoutsRead; p
   if (payouts.status === "error") return <SalesPayoutLines providerId={providerId} failed message={payouts.text} />;
   return <SalesPayoutLines panel={payouts.panel} providerId={providerId} />;
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostSalesPage);

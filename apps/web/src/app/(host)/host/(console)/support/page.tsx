@@ -2,16 +2,16 @@ import { redirect } from "next/navigation";
 import { HostSupportSettings } from "@/components/host/HostSupportSettings";
 import { HostExperienceSupportSettings } from "@/components/host/HostExperienceSupportSettings";
 import { HostSettingsFrame } from "@/components/host/HostSettingsFrame";
-import { readChosenProviderId } from "@/lib/host/chosen-provider-server";
-import { selectProvider } from "@/lib/host/providers";
+import { consoleShownHostId } from "@/host/console-frame-server";
 import { HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
 import { hostSettingsSectionPath } from "@/lib/host/settings-navigation";
 import { loadHostProviders } from "@/lib/host/server";
 import { isHostSupportSettingsEnabled, isHostSupportSettingsPreview } from "@/lib/host/support-settings-server";
+import { withShownHost } from "@/host/shown-host";
 
 type SearchParams = Promise<{ hostKind?: string | string[]; hostId?: string | string[] }>;
 
-export default async function HostSupportPage({ searchParams }: { searchParams: SearchParams }) {
+async function HostSupportPage({ searchParams }: { searchParams: SearchParams }) {
   const query = await searchParams;
   const malformedQuery = Array.isArray(query.hostKind) || Array.isArray(query.hostId);
   if (!malformedQuery && query.hostKind === "EXPERIENCE_PROVIDER" && typeof query.hostId === "string") {
@@ -26,7 +26,7 @@ export default async function HostSupportPage({ searchParams }: { searchParams: 
     if (provider && !targetList) redirect(withProvider(hostSettingsSectionPath("sales"), provider.id));
     // The host the console shows (#964): the two-pane 設定's left list is that host's, so only that host's screen sits in it. Another host of
     // this person, as an unknown id, keeps the screen alone (the list would lead to the other host's settings).
-    const shown = identity.status === "ok" ? selectProvider(identity.providers, await readChosenProviderId()).provider?.id : undefined;
+    const shown = await consoleShownHostId();
     const framed = provider !== undefined && provider.id === shown;
     const settings = <HostExperienceSupportSettings key={query.hostId} providerId={query.hostId} displayName={provider?.displayName ?? query.hostId} framed={framed} targetList={targetList} />;
     return framed ? <HostSettingsFrame providerName={provider.displayName} role={provider.memberRole} current="sales">{settings}</HostSettingsFrame> : settings;
@@ -42,3 +42,6 @@ export default async function HostSupportPage({ searchParams }: { searchParams: 
     malformedQuery={malformedQuery}
   />;
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostSupportPage);

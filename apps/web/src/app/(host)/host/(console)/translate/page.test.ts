@@ -8,6 +8,7 @@ const state = vi.hoisted(() => ({
   context: { provider: { id: "local_provider_1", displayName: "合成の提供者", memberRole: "OWNER" }, providerNotFound: false } as Record<string, unknown> | null,
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND"); }, redirect: (url: string) => { throw new Error(`NEXT_REDIRECT:${url}`); } }));
 vi.mock("@/host/data", () => ({ hostPageContext: async () => state.context }));
 vi.mock("@/lib/host/translate-rooms-server", () => ({ translateRoomsEnabled: () => state.enabled }));

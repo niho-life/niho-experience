@@ -18,13 +18,14 @@ import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_ANALYTICS_PATH, HOST_LOGOUT_PA
 import { hostReviewsUnavailable } from "@/host/reviews-availability";
 import { WRITE_PATH, writeEntryPath, writeEntryRoleAllowed } from "@/lib/write/entry";
 import { isHostSupportSettingsEnabled, isHostSupportSettingsPreview } from "@/lib/host/support-settings-server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "メニュー" };
 type SearchParams = Record<string, string | string[] | undefined>;
 const MENU_ROW = "grid min-h-14 w-full grid-cols-[24px_minmax(0,1fr)_18px] items-center gap-4 rounded-md text-left text-nav  hover:bg-sand";
 const TILE = "flex min-h-28 flex-col rounded-[22px] border border-line p-4 text-body  shadow-sm hover:bg-sand";
 
-export default async function HostMenuPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostMenuPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await hostPageContext(query);
   if (!context) return null;
@@ -98,3 +99,6 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
     </HostPageBody>
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostMenuPage);

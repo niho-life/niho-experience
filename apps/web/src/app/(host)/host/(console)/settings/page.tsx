@@ -39,6 +39,7 @@ import { hostTeamMode } from "@/lib/host/team-mode-server";
 import { translateRoomsEnabled } from "@/lib/host/translate-rooms-server";
 import { loadStandaloneTranslationSetting } from "@/host/standalone-translation-settings-server";
 import { loadHostSalesContext } from "@/host/sales-context-server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "設定" };
 
@@ -102,7 +103,7 @@ async function loadAccountPayout(session: HostSession, provider: Parameters<type
  * accounts 受取口座 is the account Admin/ops registered, read from Stripe, with the OWNER's consent (`?payout=` after its
  * form says what happened).
  */
-export default async function HostSettingsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostSettingsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   // 設定 › チーム / この端末 / ログイン情報 moved (old bookmarks, and the fragments of the old sections, land here first).
   const forwardTo = query.section === "provider" && !isHostMock()
@@ -112,11 +113,11 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
   const context = await hostPageContext(query);
   if (!context) return null;
   const { session, provider, providerNotFound } = context;
-  if (!provider) {
-    // A product operator (#194): their own address for this site's emails, while it sends them.
+  if (!provider || context.chosenOperator) {
+    // A product operator (#194; their host chosen, #964, or the only kind they have): their own address for this site's emails, while it sends them.
     const calendar = config.hostMailEnabled ? await resolveCalendarContext(query) : null;
     if (calendar?.choice?.kind === "OPERATOR") return <OperatorSettings providerId={calendar.choice.id} session={session} />;
-    return <HostRegisterPrompt title="設定" providerNotFound={context.providerNotFound} />;
+    if (!provider) return <HostRegisterPrompt title="設定" providerNotFound={context.providerNotFound} />;
   }
   // Stripe's way back belongs to the provider it names, never to the one shown in its place (also when the host it named, kept
   // chosen on the way here, #964, is not one this person can open).
@@ -244,3 +245,6 @@ export default async function HostSettingsPage({ searchParams }: { searchParams:
     </HostPageBody>
   ));
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostSettingsPage);

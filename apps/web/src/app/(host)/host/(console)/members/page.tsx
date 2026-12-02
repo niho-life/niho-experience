@@ -9,13 +9,14 @@ import { config } from "@/lib/config";
 import { accountLabel } from "@/lib/host/account-display";
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { hostTeamMode } from "@/lib/host/team-mode-server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "メンバー" };
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
 /** メンバー: who runs this provider with the OWNER (it was 設定 › チーム). The panel decides what each role sees. */
-export default async function HostMembersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostMembersPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const context = await hostPageContext(await searchParams);
   if (!context) return null;
   const { session, provider, providerNotFound } = context;
@@ -32,3 +33,6 @@ export default async function HostMembersPage({ searchParams }: { searchParams: 
     </HostSettingsFrame>
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostMembersPage);

@@ -15,6 +15,7 @@ import { config } from "@/lib/config";
 import { screenProviderId } from "@/lib/host/api-path";
 import { HOST_EXPERIENCES_PATH, HOST_SETTINGS_PATH, hostPayoutSettingsPath } from "@/lib/host/routes";
 import { providerPagesEnabled } from "@/lib/host/provider-pages-server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "体験の編集" };
 
@@ -43,7 +44,7 @@ function EditorUnavailable({ backHref, pageNotice }: { backHref: string; pageNot
 }
 
 /** 体験の編集 (#89): the page, its photos and offers, and its one listing state. */
-export default async function HostExperiencePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
+async function HostExperiencePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (config.experienceHostPublicationApiEnabled) {
     const context = await hostPageContext(query);
@@ -86,3 +87,6 @@ export default async function HostExperiencePage({ params, searchParams }: { par
     />
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostExperiencePage);

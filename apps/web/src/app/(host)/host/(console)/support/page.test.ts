@@ -9,8 +9,9 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { state.redirected = to; throw new Error(`redirect:${to}`); } }));
-vi.mock("@/lib/host/chosen-provider-server", () => ({ readChosenProviderId: async () => state.chosen }));
+vi.mock("@/host/console-frame-server", () => ({ consoleShownHostId: async () => state.chosen ?? state.providers[0]?.id ?? null }));
 vi.mock("@/lib/host/server", () => ({ loadHostProviders: async () => ({ status: "ok", providers: state.providers }) }));
 vi.mock("@/lib/host/support-settings-server", () => ({ isHostSupportSettingsEnabled: () => state.enabled, isHostSupportSettingsPreview: () => false }));
 

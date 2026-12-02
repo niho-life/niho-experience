@@ -6,6 +6,7 @@ const state = vi.hoisted(() => ({
   list: { status: "unavailable" } as { status: string; reviews?: unknown[] },
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/host/data", () => ({
   hostPageContext: async () => ({

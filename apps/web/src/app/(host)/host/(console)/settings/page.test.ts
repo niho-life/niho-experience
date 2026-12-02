@@ -17,6 +17,7 @@ const state = vi.hoisted(() => ({
 }));
 
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("@/host/data", () => ({
   hostPageContext: async () => ({
     session: { kind: state.sessionKind, displayName: "Synthetic host", iconUrl: null },

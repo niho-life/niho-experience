@@ -29,11 +29,13 @@ export interface HostHeaderProps {
   addHost?: HostAddHostOption;
   /** The server says レビュー is not ready (準備中): the entry is not shown at all. */
   reviewsUnavailable?: boolean;
-  /**
-   * `/write` (#845): the host the page is about (an article's host). `/write` is outside the console and does not see the host
-   * the console keeps chosen (#964), so its links to the console carry this host (`?providerId=`, which the console keeps).
-   */
+    /** `/write` (#845): the host the page is about (an article's host); else the first host. */
   providerIdOverride?: string;
+  /**
+   * `/write` (#845, #964): the page is outside the console, which keeps its chosen host in a cookie `/write` does not see. The links
+   * into the console name the host this header shows (`?providerId=`, which the console keeps chosen), so they open that host.
+   */
+  outsideConsole?: boolean;
   /** `/write` (#845): a person with no host who may write articles. 記事 joins the menu and the brand leads to `writePath`. */
   articleOnly?: boolean;
   /** `/write` (#845): sees every click inside the header before it acts, so an editor can ask before leaving unsaved input. */
@@ -44,14 +46,14 @@ export interface HostHeaderProps {
  * The PC header (md and up, 72px, #837): the brand on the left, the daily screens in the middle, the traveler site and the
  * host's menu on the right. Phones keep the dock; this stays out of the way below md.
  */
-export function HostHeader({ account, providers, nihoAppUrl, writePath, addHost, reviewsUnavailable = false, providerIdOverride, articleOnly = false, onClickCapture }: HostHeaderProps) {
+export function HostHeader({ account, providers, nihoAppUrl, writePath, addHost, reviewsUnavailable = false, providerIdOverride, outsideConsole = false, articleOnly = false, onClickCapture }: HostHeaderProps) {
   const pathname = usePathname();
   const routeProviderId = useProviderId();
   const providerId = providerIdOverride ?? routeProviderId;
   const badges = useHostBadges();
   const { provider: current } = selectProvider(providers, providerId);
-  // Inside the console the host stays chosen without the URL (#964); only `/write` names it on the way back.
-  const href = (path: string) => withProvider(path, providerIdOverride);
+  // Inside the console the host stays chosen without the URL (#964); only `/write` names it, the one this header shows, on the way back.
+  const href = (path: string) => outsideConsole ? withProvider(path, current?.id) : path;
   const daily = hostHeaderNavForChoice(current);
   const writerOnly = articleOnly && !current && Boolean(writePath);
   const attention = (href: string) => href === "/host/bookings" ? badges?.bookings.attention === true : href === HOST_MESSAGES_PATH ? badges?.messages.attention === true : false;

@@ -9,16 +9,15 @@ import { hostButtonClass, HOST_HEADING, HOST_PAGE } from "@/components/host/host
 import { HostPageBody } from "@/components/host/ui";
 import { config } from "@/lib/config";
 import { calendarConsoleChoices } from "@/lib/experience/calendar-actor";
-import { HOST_PROVIDER_OWNER_LIMIT, type ProductOperatorAssignment } from "@niho-experience/experience-store";
+import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { renderedHostAccessFingerprint } from "@/lib/host/access-fingerprint";
-import { readChosenProviderId } from "@/lib/host/chosen-provider-server";
-import { addHostState, selectProvider } from "@/lib/host/providers";
+import { consoleChoices, consoleShownHostId } from "@/host/console-frame-server";
+import { addHostState } from "@/lib/host/providers";
 import { HOST_HOME_PATH, HOST_LAUNCH_PATH, HOST_LOGIN_PATH, HOST_LOGOUT_PATH } from "@/lib/host/routes";
 import { hostIntroPath } from "@/lib/host/intro-path";
 import { hostLoginLabel, isHostMock, loadHostProviders, readHostSession, requireHostConsole, type ProvidersLoad } from "@/lib/host/server";
 import { sessionKeeperExpiresAt, sessionUsableInApp } from "@/lib/host/session";
-import { productOperatorRepository } from "@/lib/experience/store-server";
 import { returningHostLoginPath } from "@/lib/host/returning-host";
 import { hostReviewsUnavailable } from "@/host/reviews-availability";
 import { translationAvailable } from "@/lib/translation/availability";
@@ -80,21 +79,14 @@ export default async function HostConsoleLayout({ children }: { children: React.
   }
 
   const account = await hostAccountDisplay(session);
-  let assignments: readonly ProductOperatorAssignment[] = [];
-  let assignmentsAvailable = true;
-  if (load.status === "ok" && !isHostMock()) {
-    const repository = productOperatorRepository();
-    if (!repository) assignmentsAvailable = false;
-    else {
-      try { assignments = await repository.listAssignments(load.actorId); }
-      catch { assignmentsAvailable = false; }
-    }
-  }
+  const frame = load.status === "ok" ? await consoleChoices() : null;
+  const assignments = frame?.assignments ?? [];
+  const assignmentsAvailable = frame?.assignmentsAvailable ?? true;
   const providers = load.status === "ok" ? load.providers : [];
-  const choices = calendarConsoleChoices(providers, assignments);
+  const choices = frame?.choices ?? calendarConsoleChoices(providers, assignments);
   // The host the header, the dock and the menus show (#964): the one this browser chose, when it is one of these, else the first.
-  // Each page picks its host the same way (hostPageContext, resolveCalendarContext).
-  const selectedProviderId = selectProvider(choices, await readChosenProviderId()).provider?.id ?? null;
+  // Each page picks its host the same way (hostPageContext, resolveCalendarContext) and says it again as it is drawn (withShownHost).
+  const selectedProviderId = frame ? await consoleShownHostId() : null;
   const addHost = {
     state: addHostState(providers, { enabled: config.hostSelfRegistrationEnabled && session.kind === "experience", limit: HOST_PROVIDER_OWNER_LIMIT }),
     limit: HOST_PROVIDER_OWNER_LIMIT,

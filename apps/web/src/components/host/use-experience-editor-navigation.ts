@@ -62,7 +62,7 @@ export function useExperienceEditorNavigation({ enabled, locked, hasDraft, itemD
     const onPop = (event: PopStateEvent) => {
       if (reverting.current) { reverting.current = false; return; }
       const url = new URL(window.location.href);
-      const samePage = url.pathname === initialUrl.pathname && url.searchParams.get("providerId") === initialUrl.searchParams.get("providerId");
+      const samePage = url.pathname === initialUrl.pathname;
       const nextItem = samePage ? parseEditorItem(url.searchParams.get("edit")) : null;
       const nextIndex = Number(event.state?.[EDIT_HISTORY_KEY]) || 0;
       const { item: chosen, implicitItem: implicit, locked: busy, hasDraft: dirty, itemDirty: changed, discardItem: discard, leave: leaving } = current.current;

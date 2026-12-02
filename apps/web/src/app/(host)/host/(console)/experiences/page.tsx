@@ -16,6 +16,7 @@ import { LISTING_STATUS } from "@/host/status";
 import { providerPagesEnabled } from "@/lib/host/provider-pages-server";
 import { config } from "@/lib/config";
 import { screenProviderId } from "@/lib/host/api-path";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "体験" };
 
@@ -28,7 +29,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
  * top of it, never inside it. With provider operations on, the list is NIHO's pages (HostLiveExperiences) in the same
  * rows, with the ★ of the reviews kept in the experience DB for the OWNER (experience-ratings-server.ts).
  */
-export default async function HostExperiencesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostExperiencesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const context = await hostPageContext(await searchParams);
   if (!context) return null;
   const { provider, providerNotFound } = context;
@@ -90,3 +91,6 @@ export default async function HostExperiencesPage({ searchParams }: { searchPara
     </HostPageBody>
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostExperiencesPage);

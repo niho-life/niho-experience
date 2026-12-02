@@ -9,7 +9,7 @@ vi.mock("@/lib/host/server", async () => {
     noStoreJson: (body: unknown, status = 200) => NextResponse.json(body, { status }) };
 });
 vi.mock("@/lib/experience/store-server", () => ({ productOperatorRepository: () => ({ listAssignments: mocks.assignments }) }));
-vi.mock("@/lib/host/chosen-provider-server", () => ({ readChosenProviderId: async () => mocks.chosen }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (name === "niho_host_provider" && mocks.chosen !== null ? { name, value: mocks.chosen } : undefined) }) }));
 
 import { calendarActor, resolveCalendarContext } from "./calendar-actor";
 
@@ -28,15 +28,15 @@ describe("calendar actor", () => {
     expect(await resolveCalendarContext({ providerId: "provider-a" })).toMatchObject({ choice: { kind: "OPERATOR", id: "provider-a", memberRole: null } });
   });
 
-  it("opens an editor product in its one exact OWNER workspace instead of the first unrelated choice", async () => {
+  it("does not guess a host for a product's entry (#964): with nothing chosen, the first host, as the editor that links here opens", async () => {
+    // One OWNER host, and the first is an EDITOR's: the editor (and so its product) is the first's, not the OWNER host's.
     mocks.load = { status: "ok", actorId: "operator-a", providers: [
       { id: "editor-first", actorId: "operator-a", displayName: "A editor workspace", memberRole: "EDITOR" },
       { id: "owned-provider", actorId: "operator-a", displayName: "Z owner workspace", memberRole: "OWNER" },
     ] };
-    expect(await resolveCalendarContext({ experience: "product-synthetic" })).toMatchObject({
-      choice: { kind: "MEMBER", id: "owned-provider", memberRole: "OWNER" },
-      providerNotFound: false,
-    });
+    expect(await resolveCalendarContext({ experience: "product-synthetic" })).toMatchObject({ choice: { kind: "MEMBER", id: "editor-first" }, providerNotFound: false });
+    // The editor's link names its host: that one.
+    expect(await resolveCalendarContext({ experience: "product-synthetic", providerId: "owned-provider" })).toMatchObject({ choice: { id: "owned-provider" }, providerNotFound: false });
   });
 
   it("opens, on a page, the host this browser chose when it is one of the choices; a host API names its own (#964)", async () => {
@@ -46,7 +46,7 @@ describe("calendar actor", () => {
     ] };
     mocks.chosen = "owner-b";
     expect(await resolveCalendarContext({})).toMatchObject({ choice: { kind: "MEMBER", id: "owner-b" }, providerNotFound: false });
-    // As a host asked for: the product entry does not guess past it.
+    // A product's entry opens the chosen host too.
     expect(await resolveCalendarContext({ experience: "product-synthetic" })).toMatchObject({ choice: { id: "owner-b" }, providerNotFound: false });
     mocks.chosen = "provider-a";
     expect(await resolveCalendarContext({})).toMatchObject({ choice: { kind: "OPERATOR", id: "provider-a" }, providerNotFound: false });
@@ -57,12 +57,15 @@ describe("calendar actor", () => {
     expect(await resolveCalendarContext({})).toMatchObject({ choice: { id: "owner-a" }, providerNotFound: false });
   });
 
-  it("does not guess a workspace when a product entry has no unique OWNER", async () => {
+  it("opens the first host for a product's entry when two OWNER hosts and nothing is chosen, without saying a host could not be opened (#964)", async () => {
     mocks.load = { status: "ok", actorId: "operator-a", providers: [
       { id: "owner-a", actorId: "operator-a", displayName: "Owner A", memberRole: "OWNER" },
       { id: "owner-b", actorId: "operator-a", displayName: "Owner B", memberRole: "OWNER" },
     ] };
-    expect(await resolveCalendarContext({ experience: "product-synthetic" })).toMatchObject({ choice: null, providerNotFound: true });
+    expect(await resolveCalendarContext({ experience: "product-synthetic" })).toMatchObject({ choice: { id: "owner-a" }, providerNotFound: false });
+    // An OWNER of none (an operator only): the first choice, with no word either.
+    mocks.load = { status: "ok", actorId: "operator-a", providers: [] };
+    expect(await resolveCalendarContext({ experience: "product-synthetic" })).toMatchObject({ choice: { kind: "OPERATOR", id: "provider-a" }, providerNotFound: false });
   });
 
   it("uses the Host v1 identity when no seller membership is returned", async () => {

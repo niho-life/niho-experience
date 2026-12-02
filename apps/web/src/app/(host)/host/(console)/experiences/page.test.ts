@@ -2,6 +2,7 @@ import { createElement, isValidElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ hostPageContext: vi.fn(), config: { experienceHostPublicationApiEnabled: true, nihoWebOrigin: "https://niho.example", siteUrl: "https://experience.example/", hostAccountsEnabled: false, embedEnabled: true } }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("@/host/data", () => ({ hostPageContext: mocks.hostPageContext }));
 vi.mock("@/lib/config", () => ({ config: mocks.config }));
 vi.mock("@/components/host/HostPublicationWorkspace", () => ({ HostPublicationWorkspace: (props: Record<string, unknown>) => createElement("div", props) }));

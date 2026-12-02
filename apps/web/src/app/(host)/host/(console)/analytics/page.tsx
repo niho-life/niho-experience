@@ -15,6 +15,7 @@ import { analyticsToday, loadHostAnalytics } from "@/host/analytics-server";
 import { hostPageContext } from "@/host/data";
 import { HOST_ANALYTICS_PATH, HOST_MENU_PATH, withQuery } from "@/lib/host/routes";
 import { siteOrigin } from "@/lib/host/server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "分析" };
 
@@ -27,7 +28,7 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
  * OWNER とメンバーが見られる（体験の担当者 operator は見ない）。共有リンクを作る・消すのは OWNER。PC はヘッダーの「メッセージ」の右、
  * スマホは「メニュー」から（‹ メニュー で戻る）。数え方は docs/host-analytics.md。
  */
-export default async function HostAnalyticsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostAnalyticsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
@@ -112,3 +113,6 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
     </>
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostAnalyticsPage);

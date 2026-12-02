@@ -16,7 +16,7 @@ vi.mock("@/lib/config", () => ({ config: {
   get guidePublicSource() { return mocks.guideSource; },
 } }));
 vi.mock("@/lib/experience/store-server", () => ({ productOperatorRepository: () => ({ listAssignments: mocks.assignments }), guestReviewRepository: () => mocks.reviewStore }));
-vi.mock("@/lib/host/chosen-provider-server", () => ({ readChosenProviderId: async () => mocks.chosen }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (name === "niho_host_provider" && mocks.chosen !== null ? { name, value: mocks.chosen } : undefined) }) }));
 vi.mock("@/lib/host/server", () => ({
   requireHostConsole: vi.fn(), isHostMock: () => mocks.mock,
   readHostSession: async () => ({ kind: mocks.sessionKind, accessToken: "synthetic-access-token", displayName: "Synthetic teacher", iconUrl: null, accessTokenExpiresAt: Date.now() + 3600_000 }),

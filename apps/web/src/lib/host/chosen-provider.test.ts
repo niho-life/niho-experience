@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { HOST_CONSOLE_SECTIONS, hostProviderCookieOptions, hostProviderLinkRedirect, isHostConsolePage } from "./chosen-provider";
+import { hostCalendarExperiencePath } from "./routes";
 
 describe("the host this browser chose (#964)", () => {
   it("covers every console screen, and no route handler that reads ?providerId= itself", () => {
@@ -23,11 +24,23 @@ describe("the host this browser chose (#964)", () => {
     expect(`${redirect?.location.pathname}${redirect?.location.search}`).toBe("/host/calendar?view=month");
     expect(hostProviderLinkRedirect(new URL("https://site.test/host/calendar?view=month"))).toBeNull();
     expect(hostProviderLinkRedirect(new URL("https://site.test/host/api/badges?providerId=provider-a"))).toBeNull();
-    expect(hostProviderLinkRedirect(new URL("https://site.test/host/menu?providerId=%2E%2E%2F"))?.providerId).toBeNull();
-    expect(hostProviderLinkRedirect(new URL("https://site.test/host/menu?providerId=a&providerId=b"))?.providerId).toBeNull();
+    expect(redirect?.asked).toBe("provider-a");
+    // A value that is not a host id chooses nothing and is marked as asked for (the page says it could not be opened).
+    expect(hostProviderLinkRedirect(new URL("https://site.test/host/menu?providerId=%2E%2E%2F"))).toMatchObject({ providerId: null, asked: "!" });
+    // An empty or doubled value is only taken out.
+    expect(hostProviderLinkRedirect(new URL("https://site.test/host/menu?providerId=a&providerId=b"))).toMatchObject({ providerId: null, asked: null });
+    const empty = hostProviderLinkRedirect(new URL("https://site.test/host/menu?providerId=&x=1"));
+    expect(empty).toMatchObject({ providerId: null, asked: null });
+    expect(empty?.location.search).toBe("?x=1");
   });
 
   it("is a long-lived preference the browser's scripts cannot read, sent only to the console", () => {
     expect(hostProviderCookieOptions()).toEqual({ httpOnly: true, secure: true, sameSite: "lax", path: "/host", maxAge: 365 * 24 * 60 * 60 });
+    expect(hostProviderCookieOptions(15)).toMatchObject({ path: "/host", maxAge: 15 });
+  });
+
+  it("names the host on a link to カレンダー for an experience, so the calendar never guesses it (#964)", () => {
+    expect(hostCalendarExperiencePath("provider-a", "p/1")).toBe("/host/calendar?providerId=provider-a&experience=p%2F1");
+    expect(hostCalendarExperiencePath(null, "p1")).toBe("/host/calendar?experience=p1");
   });
 });

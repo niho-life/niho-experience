@@ -21,7 +21,7 @@ import { HostConfirmDialog } from "./HostConfirmDialog";
 import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { hostErrorText } from "./host-request-error";
-import { hostPayoutSettingsPath } from "@/lib/host/routes";
+import { hostCalendarExperiencePath, hostPayoutSettingsPath } from "@/lib/host/routes";
 import { hostApiPath } from "@/lib/host/api-path";
 import { PHOTO_COPY, preparePhoto } from "./host-photo-prepare";
 import {
@@ -289,7 +289,7 @@ export function HostPublicationWorkspace({
     classification: { shown: listing.ja && !classification.hidden && classification.value !== null,
       hasValues: !!(classification.value?.category || classification.value?.area || classification.value?.companions.length || classification.value?.occasions.length) },
     embed: { enabled: embedEnabled, available: providerBookingLinkAvailable(product) && content.japaneseOnly !== true },
-    calendarHref: `/host/calendar?experience=${encodeURIComponent(product.id)}`,
+    calendarHref: hostCalendarExperiencePath(providerId, product.id),
   } : null;
   const editorCards = cardInput ? buildEditorCards(cardInput) : [];
   // The default item follows what is saved, not what is being typed: it must not move away from the field the host is writing in.
@@ -1400,7 +1400,7 @@ export function HostPublicationWorkspace({
   const textField = (key: string, label: string, value: string, rows = 3) => <Field label={label} value={value} multiline rows={rows} onChange={(next) => updateEnglishContent(key, next)} />;
   const listField = (key: string, label: string) => <Field label={label} value={lines(content[key])} multiline rows={3} onChange={(next) => updateEnglishContent(key, next.split("\n").filter((item) => item.trim().length > 0))} />;
   const galleryMedia = mediaDraft.filter((item) => item.placement === "GALLERY");
-  const calendarHref = adminDraft ? `${experiencesBase}/${encodeURIComponent(product.id)}/calendar` : `/host/calendar?experience=${encodeURIComponent(product.id)}`;
+  const calendarHref = adminDraft ? `${experiencesBase}/${encodeURIComponent(product.id)}/calendar` : hostCalendarExperiencePath(providerId, product.id);
   /** The shared publication rules behind the one next-action band and the status popover (#706, #749). */
   const stages = publicationStages({
     status: product.status, publicationBlockers: savedBlockers, pageBlockers: product.pageBlockers, bookingBlockers: product.bookingBlockers,

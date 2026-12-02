@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   loadOtaSession: null as null | Load,
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("next/navigation", async (importActual) => ({
   ...(await importActual<typeof import("next/navigation")>()),
   notFound: () => { throw new Error("NOT_FOUND"); },

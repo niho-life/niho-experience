@@ -16,6 +16,7 @@ import { sessionQueryOf } from "@/host/session";
 import { HOST_BOOKING_SESSION_PATH } from "@/lib/host/routes";
 import { SITE_SESSION_LOAD_FAILED_TEXT } from "@/host/site-sessions";
 import { loadSiteSession } from "@/host/site-sessions-server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "参加者と出欠" };
 
@@ -66,19 +67,19 @@ function SessionUnavailable({ backHref, title = UNAVAILABLE.title, body = UNAVAI
  * with their site's badge and phone, and 出欠 where it is kept (0039); a product operator sees them for their products only.
  * The preview shows synthetic ones with `?mock=ota-bookings`.
  */
-export default async function HostSessionPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostSessionPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
-  const { provider, providerNotFound } = context;
+  const { provider, providerNotFound, chosenOperator } = context;
   const { mockScenario } = context.session;
   const otaShown = otaBookingsShown(mockScenario);
   const session = sessionQueryOf(query);
   const key = (providerId: string) => `${providerId}/${session?.date}/${session?.start}/${session?.experience}/${session?.offer}`;
   // A product operator (#194 PR B): with no provider of NIHO's, or naming one only their grant gives (NIHO's list would
   // fall back to another provider of theirs). The same choice as the console's frame.
-  const calendar = (!provider || providerNotFound) && otaShown ? await resolveCalendarContext(query) : null;
+  const calendar = (!provider || providerNotFound || chosenOperator) && otaShown ? await resolveCalendarContext(query) : null;
   if (calendar?.choice?.kind === "OPERATOR" || !provider) {
     // The session's OTA bookings of their products, read only (出欠 where it is kept).
     if (calendar?.choice?.kind !== "OPERATOR") return <HostRegisterPrompt title="予約" providerNotFound={providerNotFound} />;
@@ -114,3 +115,6 @@ export default async function HostSessionPage({ searchParams }: { searchParams: 
     />
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostSessionPage);
