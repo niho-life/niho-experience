@@ -37,10 +37,10 @@ describe("host settings navigation", () => {
     const rows = (role: "OWNER" | "EDITOR" | "COHOST" | "VIEWER") => hostSettingsIndexGroups({ ...options, role }).map((group) => [group.label, group.items.map((item) => item.label)]);
     expect(rows("OWNER")).toEqual([
       ["旅行者に見せる", ["プロフィール", "販売者表示"]],
-      ["お金", ["受取口座", "NIHOサポート"]],
+      ["お金", ["受取口座", "売り方"]],
       ["運営", ["メンバー", "カレンダー連携", "通知設定", "記事連携"]],
     ]);
-    // NIHOサポート is the OWNER's to agree to: no other role is offered a screen it cannot use (#868).
+    // 売り方 (and choosing a plan) is the OWNER's: no other role is offered a screen it cannot use (#868, #940).
     expect(rows("EDITOR")).toEqual([
       ["旅行者に見せる", ["プロフィール"]],
       ["運営", ["カレンダー連携", "通知設定"]],
@@ -53,7 +53,7 @@ describe("host settings navigation", () => {
     // Members are listed only where this environment can manage them.
     const noTeam = hostSettingsIndexGroups({ ...options, role: "OWNER", membersEnabled: false }).flatMap((group) => group.items.map((item) => item.label));
     expect(noTeam).not.toContain("メンバー");
-    expect(noTeam).toContain("NIHOサポート");
+    expect(noTeam).toContain("売り方");
     expect(hostSettingsIndexGroups({ ...options, role: "OWNER", articlesEnabled: false }).flatMap((group) => group.items.map((item) => item.label))).not.toContain("記事連携");
     // The person's own settings and the team are not in the provider's list.
     const all = hostSettingsIndexGroups({ ...options, role: "OWNER" }).flatMap((group) => group.items.map((item) => item.label));
@@ -76,15 +76,14 @@ describe("host settings navigation", () => {
     for (const section of [undefined, "provider", "notifications", "all", "unknown", ["account"]]) expect(hostSettingsForwardPath({ section, providerId: "provider-one" }), String(section)).toBeNull();
   });
 
-  it("lists NIHOサポート to the OWNER unless the server's facts say the host has no earlier-contract sale (#891 10)", () => {
-    const items = (supportEntry?: boolean, role: "OWNER" | "EDITOR" = "OWNER") => hostSettingsIndexGroups({
-      providerId: "provider-one", role, articlesEnabled: false, ...(supportEntry === undefined ? {} : { supportEntry }),
-    }).flatMap((group) => group.items.map((item) => item.label));
-    expect(items()).toContain("NIHOサポート");
-    expect(items(true)).toContain("NIHOサポート");
-    expect(items(false)).not.toContain("NIHOサポート");
-    // Only that entry goes: the rest of the money group, and the screen itself (a bookmark or a blocker's link still reaches it).
-    expect(items(false)).toEqual(expect.arrayContaining(["受取口座", "販売者表示"]));
-    expect(items(true, "EDITOR")).not.toContain("NIHOサポート");
+  it("lists 売り方 to the OWNER, always, at its section of 設定 (#940; NIHOサポート was listed for the earlier contract only)", () => {
+    const items = (role: "OWNER" | "EDITOR" | "COHOST") => hostSettingsIndexGroups({ providerId: "provider-one", role, articlesEnabled: false }).flatMap((group) => group.items);
+    expect(items("OWNER").find((item) => item.label === "売り方")).toMatchObject({ href: "/host/settings?providerId=provider-one&section=sales", icon: "tag" });
+    expect(items("OWNER").map((item) => item.label)).not.toContain("NIHOサポート");
+    for (const role of ["EDITOR", "COHOST"] as const) expect(items(role).map((item) => item.label)).not.toContain("売り方");
+    // The old section and its fragment are still bookmarks: they lead to 売り方 (the page forwards ?section=support).
+    expect(hostSettingsSectionOrNull("sales")).toBe("sales");
+    expect(hostSettingsSectionFromHash("#settings-sales")).toBe("sales");
+    expect(hostSettingsSectionFromHash("#settings-support")).toBe("support");
   });
 });

@@ -4,12 +4,13 @@ import type { StandaloneTranslationSettingsLoad } from "@/host/standalone-transl
 import type { StatusLabel } from "@/host/status";
 import { nihoIdentityOutcomeOrNull } from "./niho-identity";
 import { nihoIdOrNull, type HostProviderRole } from "./providers";
-import { HOST_ACCOUNT_PATH, HOST_MEMBERS_PATH, HOST_PROFILE_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostSupportPath, withProvider, withQuery } from "./routes";
+import { HOST_ACCOUNT_PATH, HOST_MEMBERS_PATH, HOST_PROFILE_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, withProvider, withQuery } from "./routes";
 
-/** `meeting`, `team`, `device` and `account` are legacy URLs that forward to their current destination. */
+/** `meeting`, `team`, `device`, `account` and `support` (NIHOサポート, now 売り方: #940) are legacy URLs that forward to their current destination. */
 export const HOST_SETTINGS_SECTIONS = [
   "provider",
   "payout",
+  "sales",
   "calendar",
   "meeting",
   "notifications",
@@ -27,11 +28,12 @@ export type HostSettingsSection = (typeof HOST_SETTINGS_SECTIONS)[number];
 export const HOST_SETTINGS_SECTION_TITLES: Readonly<Record<HostSettingsSection, string>> = {
   provider: "プロフィール",
   payout: "受取口座",
+  sales: "売り方",
   calendar: "カレンダー連携",
   meeting: "集合案内",
   notifications: NOTIFICATION_SETTINGS_TITLE,
   team: "メンバー",
-  support: "NIHOサポート",
+  support: "売り方",
   device: "この端末",
   account: "あなたのアカウント",
   articles: "記事連携",
@@ -47,6 +49,7 @@ const HASH_SECTIONS: Readonly<Record<string, HostSettingsSection>> = {
   "#settings-notification": "notifications",
   "#settings-team": "team",
   "#settings-support": "support",
+  "#settings-sales": "sales",
   "#settings-device": "device",
   "#settings-account": "account",
   "#settings-article-links": "articles",
@@ -111,11 +114,6 @@ export function hostSettingsIndexGroups(input: {
   standaloneTranslation?: StandaloneTranslationSettingsLoad | null;
   /** False while this environment has no way to manage members at all (the members screen would only say so): the entry is not offered (#868). */
   membersEnabled?: boolean;
-  /**
-   * False when the server's facts say this host has no earlier-contract sale: NIHOサポート is an agreement only that contract asks for, so a host on
-   * the two current plans is not offered it (#891 10). Not known (undefined) keeps the entry: a host that may still need it is never shut out.
-   */
-  supportEntry?: boolean;
 }): readonly HostSettingsIndexGroup[] {
   const { providerId, role } = input;
   const section = (value: HostSettingsSection) => hostSettingsSectionPath(providerId, value);
@@ -129,8 +127,9 @@ export function hostSettingsIndexGroups(input: {
   if (role === "OWNER") {
     listing.push({ label: "販売者表示", description: "特定商取引法にもとづく表示", href: withProvider(HOST_SELLER_PATH, providerId), icon: "article" });
     selling.push({ label: "受取口座", description: "売上を受け取る口座", href: section("payout"), icon: "sales" });
-    // The terms and the fee are the OWNER's to agree to: only the OWNER's list has the entry (#868; the others opened it to a screen they could not use).
-    if (input.supportEntry !== false) selling.push({ label: "NIHOサポート", description: "サポートの利用条件・手数料", href: hostSupportPath("EXPERIENCE_PROVIDER", providerId), icon: "messages" });
+    // 売り方 (#940): each experience's sales plan, and where to change it (the experience's 販売プラン). Changing a plan is the OWNER's, as the old NIHOサポート
+    // was (#868): only the OWNER's list has the entry; the earlier contract's agreement sits folded inside it while that host still has such a sale.
+    selling.push({ label: "売り方", description: "体験ごとの売り方と、変える所", href: section("sales"), icon: "tag" });
     if (input.membersEnabled !== false) operations.push({ label: "メンバー", description: "一緒に運営する人と、その役割・担当", href: withProvider(HOST_MEMBERS_PATH, providerId), icon: "members" });
   }
   operations.push({ label: "カレンダー連携", description: "Google の予定を空き状況に反映", href: section("calendar"), icon: "calendar" });

@@ -11,7 +11,7 @@ describe("設定's left list (#844)", () => {
   it("shows an owner everything the overview shows, in the same groups", () => {
     expect(labels("OWNER", { articlesEnabled: true, translationEntry: true })).toEqual([
       ["旅行者に見せる", ["プロフィール", "販売者表示"]],
-      ["お金", ["受取口座", "NIHOサポート"]],
+      ["お金", ["受取口座", "売り方"]],
       ["運営", ["メンバー", "カレンダー連携", "通知設定", "記事連携", "同時通訳"]],
     ]);
   });
@@ -19,14 +19,14 @@ describe("設定's left list (#844)", () => {
   it("shows no 記事連携 or 同時通訳 when their environments are off, and none of them to anyone but an owner", () => {
     expect(labels("OWNER")).toEqual([
       ["旅行者に見せる", ["プロフィール", "販売者表示"]],
-      ["お金", ["受取口座", "NIHOサポート"]],
+      ["お金", ["受取口座", "売り方"]],
       ["運営", ["メンバー", "カレンダー連携", "通知設定"]],
     ]);
     expect(labels("COHOST", { articlesEnabled: true, translationEntry: true }).flatMap(([, items]) => items)).not.toContain("記事連携");
     expect(labels("COHOST", { articlesEnabled: true, translationEntry: true }).flatMap(([, items]) => items)).not.toContain("同時通訳");
   });
 
-  it("gives staff the profile but not the seller disclosure, payout or members; a viewer only calendar and notices (NIHOサポート is the owner's)", () => {
+  it("gives staff the profile but not the seller disclosure, payout or members; a viewer only calendar and notices (売り方 is the owner's)", () => {
     expect(labels("EDITOR")).toEqual([["旅行者に見せる", ["プロフィール"]], ["運営", ["カレンダー連携", "通知設定"]]]);
     expect(labels("COHOST")).toEqual(labels("EDITOR"));
     expect(labels("VIEWER")).toEqual([["運営", ["カレンダー連携", "通知設定"]]]);
@@ -53,7 +53,7 @@ describe("設定's left list (#844)", () => {
   it("names each item once, so a screen can say which one it is", () => {
     const keys = hostSettingsFrameGroups({ providerId: "provider-one", role: "OWNER", articlesEnabled: true, translationEntry: true }).flatMap((group) => group.items.map((item) => item.key));
     expect(new Set(keys).size).toBe(keys.length);
-    expect(keys).toEqual(["profile", "seller", "payout", "support", "members", "calendar", "notifications", "articles", "translation"]);
+    expect(keys).toEqual(["profile", "seller", "payout", "sales", "members", "calendar", "notifications", "articles", "translation"]);
   });
 });
 
@@ -66,7 +66,7 @@ describe("the item 設定 opens on from lg (#844)", () => {
   });
 
   it("is the first item that reads nothing from outside for a role without プロフィール: never 受取口座 or カレンダー連携", () => {
-    // A viewer has no プロフィール and no NIHOサポート (the owner's): 通知設定 is what is left that reads nothing from outside.
+    // A viewer has no プロフィール and no 売り方 (the owner's): 通知設定 is what is left that reads nothing from outside.
     expect(first("VIEWER")).toBe("/host/settings?providerId=provider-one&section=notifications");
     expect(first(null)).toBe("/host/settings?providerId=provider-one&section=notifications");
     for (const role of ["OWNER", "COHOST", "EDITOR", "VIEWER", null] as const) {

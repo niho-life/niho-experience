@@ -20,7 +20,9 @@ test("設定の独立した画面から同じ提供者の一覧へ戻れる", as
   for (const [path, item] of [
     [`/host/profile?providerId=${providerId}`, "プロフィール"],
     [`/host/seller?providerId=${providerId}`, "販売者表示"],
-    [`/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=${providerId}`, "NIHOサポート"],
+    [`/host/settings?providerId=${providerId}&section=sales`, "売り方"],
+    // Where the office's list of 支援設定's targets is open (this preview), the old address keeps the earlier agreement's screen, under 売り方 (#940).
+    [`/host/support?hostKind=EXPERIENCE_PROVIDER&hostId=${providerId}`, "売り方"],
   ] as const) {
     await page.goto(path);
     if (isDesktop(testInfo)) {
@@ -55,7 +57,7 @@ test("PCの設定を開くと、外部を読まない先頭の項目が右に開
   await page.waitForURL("**/host/profile?providerId=sample-provider-kitchen");
   await expect(page.getByRole("heading", { level: 1, name: "プロフィール", exact: true })).toBeVisible();
   const list = settingsList(page);
-  await expect(list.getByRole("link")).toHaveText(["プロフィール", "販売者表示", "受取口座", "NIHOサポート", "カレンダー連携", "通知設定", "同時通訳"]);
+  await expect(list.getByRole("link")).toHaveText(["プロフィール", "販売者表示", "受取口座", "売り方", "カレンダー連携", "通知設定", "同時通訳"]);
   await expect(list.getByRole("link", { name: "プロフィール", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(list.locator("[aria-current=page]")).toHaveCount(1);
   await expect(page.locator("main").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");

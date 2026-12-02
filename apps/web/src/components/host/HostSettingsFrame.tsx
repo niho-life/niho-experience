@@ -21,7 +21,7 @@ export interface HostSettingsFrameProps {
   heading?: "h1" | "p";
   /**
    * The one way back below `lg`: `"header"` is the sticky "‹ 設定" header (phones) plus the same link on tablets, for screens that have none of their
-   * own (プロフィール・販売者表示・メンバー・NIHOサポート); `"link"` is only the link, for `/host/settings?section=…`, where the shell already draws its own
+   * own (プロフィール・販売者表示・メンバー); `"link"` is only the link, for `/host/settings?section=…`, where the shell already draws its own
    * sticky header (to メニュー); `false` for the overview (the top) and 同時通訳の画面 (the shell leads back to 予約).
    */
   back?: "header" | "link" | false;
@@ -41,11 +41,7 @@ export async function HostSettingsFrame({ providerId, providerName, role, curren
   const { hostTeamMode } = await import("@/lib/host/team-mode-server");
   // メンバー is listed only where members can be managed here at all (the screen would otherwise only say it is not available, #868).
   const session = await readHostSession().catch(() => null);
-  // NIHOサポート is listed for a host on the earlier contract only; where the server's facts cannot be read, it stays listed (#891 10).
-  const { loadHostSalesContext } = await import("@/host/sales-context-server");
-  const salesContext = role === "OWNER" ? await loadHostSalesContext(providerId) : null;
   const groups = hostSettingsFrameGroups({
-    ...(salesContext ? { supportEntry: salesContext.legacySupportContract } : {}),
     providerId,
     role,
     articlesEnabled: config.hostArticleLinksEnabled || config.nihoWriterEnabled,
