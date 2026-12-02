@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   hostAccountsEnabled: false,
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("next/navigation", async (importActual) => ({
   ...(await importActual<typeof import("next/navigation")>()),
   notFound: () => { throw new Error("NOT_FOUND"); },
@@ -29,7 +30,6 @@ vi.mock("@/host/data", () => ({
     providers: [],
     provider: { id: "sample-provider", displayName: "Synthetic provider", memberRole: state.memberRole },
     providerNotFound: state.providerNotFound,
-    linkProviderId: "sample-provider",
   }),
 }));
 vi.mock("@/host/site-bookings-server", () => ({ loadSiteBookings: (...args: unknown[]) => state.loadSiteBookings!(...args) }));
@@ -85,7 +85,7 @@ describe("Experience bookings", () => {
     state.translateEnabled = true;
     const view = await page({ booking: "b-1" });
     expect(view.type).toBe(HostBookings);
-    expect(view.props).toMatchObject({ bookings: LIVE.bookings, providerId: "sample-provider", providerDataId: "sample-provider", live: { nextCursor: "sample-cursor", messages: true } });
+    expect(view.props).toMatchObject({ bookings: LIVE.bookings, providerDataId: "sample-provider", live: { nextCursor: "sample-cursor", messages: true } });
     expect(view.props).not.toHaveProperty("niho");
     expect(state.loadSiteBookings).toHaveBeenCalledWith(expect.objectContaining({ id: "sample-provider" }), "b-1", { covers: true });
   });
@@ -103,11 +103,11 @@ describe("Experience bookings", () => {
 
   it("keeps the reservation-free interpreter reachable when booking reads are closed", async () => {
     state.standaloneTranslationEnabled = true;
-    expect((await page()).props).toMatchObject({ standaloneTranslateHref: "/host/translate?providerId=sample-provider" });
+    expect((await page()).props).toMatchObject({ standaloneTranslateHref: "/host/translate" });
 
     state.otaShown = true;
     state.ota = { status: "live", bookings: [{ id: "ota-1" }], experiences: [], today: "2026-10-31" };
-    expect((await page()).props).toMatchObject({ standaloneTranslateHref: "/host/translate?providerId=sample-provider" });
+    expect((await page()).props).toMatchObject({ standaloneTranslateHref: "/host/translate" });
   });
 
   it("shows the booking interpreter only to the current OWNER and keeps the Host Account console open", async () => {

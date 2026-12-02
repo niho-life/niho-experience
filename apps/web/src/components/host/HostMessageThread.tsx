@@ -160,7 +160,7 @@ function ThreadIntro({ thread, experience, today }: { thread: HostThread; experi
 const PAGE_LINK = "text-meta mt-1 inline-flex min-h-11 items-center gap-1 text-ink underline underline-offset-4 hover:text-moss";
 
 /** 予約の会話の右列（#842）：写真つきの要約（日時・人数・予約）と「予約を見る」。予約は日付と受け付けているか（`closed`）だけが分かる（#869：予約の画面の区分と同じ言葉）。 */
-function BookingSummary({ thread, experience, linkProviderId, today }: { thread: HostThread & { booking: NonNullable<HostThread["booking"]> }; experience: HostConversationExperience; linkProviderId: string | null; today: string }) {
+function BookingSummary({ thread, experience, today }: { thread: HostThread & { booking: NonNullable<HostThread["booking"]> }; experience: HostConversationExperience; today: string }) {
   const { booking } = thread;
   const rows = [
     ["日時", `${shortDateWithWeekdayJa(booking.date)}${booking.start}`],
@@ -174,7 +174,7 @@ function BookingSummary({ thread, experience, linkProviderId, today }: { thread:
       <dl className="mt-2">
         {rows.map(([name, value]) => <div key={name} className="flex items-center gap-4 border-b border-line py-2.5 last:border-b-0"><dt className="text-meta flex-1 text-muted">{name}</dt><dd className="text-label tabular-nums">{value}</dd></div>)}
       </dl>
-      <Link href={bookingsHref({ providerId: linkProviderId, booking: booking.id })} className={hostActionClass("outline", { extra: "mt-3 w-full" })}>予約を見る</Link>
+      <Link href={bookingsHref({ booking: booking.id })} className={hostActionClass("outline", { extra: "mt-3 w-full" })}>予約を見る</Link>
       {experience.href ? <a href={experience.href} className={PAGE_LINK}>体験ページを見る<HostIcon name="chevronRight" className="size-4" /></a> : null}
     </section>
   );
@@ -206,7 +206,7 @@ type ResolutionResult = { ok: true; message: string; changed: boolean } | { ok: 
  * 会話の右列の中身（`xl` 以上は常設の列、それより狭い幅は「詳細」のダイアログ）。
  * 予約の要約のほか、対応済みにする・原文で表示・NIHOに問い合わせ・終了の理由を、ここに必ず残す。旅行者のメールアドレス・電話は出さない。
  */
-function ThreadDetails({ thread, experience, today, viewer, linkProviderId, showOriginal, onOriginal, onResolve, resolutionBlocked }: { thread: HostThread; experience: HostConversationExperience; today: string; viewer: HostConversationPerson | null; linkProviderId: string | null; showOriginal: boolean; onOriginal: () => void; onResolve: (lastGuestMessageId: string) => Promise<ResolutionResult>; resolutionBlocked: boolean }) {
+function ThreadDetails({ thread, experience, today, viewer, showOriginal, onOriginal, onResolve, resolutionBlocked }: { thread: HostThread; experience: HostConversationExperience; today: string; viewer: HostConversationPerson | null; showOriginal: boolean; onOriginal: () => void; onResolve: (lastGuestMessageId: string) => Promise<ResolutionResult>; resolutionBlocked: boolean }) {
   const resolutionStatus = useRef<HTMLParagraphElement>(null);
   const resolving = useRef(false);
   const stayButton = useRef<HTMLButtonElement>(null);
@@ -228,7 +228,7 @@ function ThreadDetails({ thread, experience, today, viewer, linkProviderId, show
   const booking = thread.booking;
   return (
     <div className="pb-4">
-      {booking ? <BookingSummary thread={{ ...thread, booking }} experience={experience} linkProviderId={linkProviderId} today={today} /> : <ConversationContext thread={thread} experience={experience} />}
+      {booking ? <BookingSummary thread={{ ...thread, booking }} experience={experience} today={today} /> : <ConversationContext thread={thread} experience={experience} />}
       {thread.booking?.closed ? <div className="text-body mt-4 rounded-2xl bg-sand p-4"><b className="text-label block text-ink">この会話は終了しました</b><span className="text-meta text-muted">{BOOKING_THREAD_CLOSED_TEXT}</span></div> : null}
       <div className="mt-4 border-t border-line pt-2">
         {canResolve || resolution.message || resolved ? (
@@ -279,7 +279,6 @@ export interface HostMessageThreadProps {
   headingId: string;
   backHref: string;
   onBack?: MouseEventHandler<HTMLAnchorElement>;
-  linkProviderId: string | null;
   providerId: string;
   drafts: MessageDraftStore;
   viewer?: HostConversationPerson;
@@ -291,7 +290,7 @@ export interface HostMessageThreadProps {
 
 const WIDE_COLUMN = "(min-width: 80rem)";
 
-export function HostMessageThread({ thread, experience, today, headingId, backHref, onBack, linkProviderId, providerId, drafts, viewer, mock = false, onSend, onResolve, loading = null }: HostMessageThreadProps) {
+export function HostMessageThread({ thread, experience, today, headingId, backHref, onBack, providerId, drafts, viewer, mock = false, onSend, onResolve, loading = null }: HostMessageThreadProps) {
   const root = useRef<HTMLElement>(null);
   const feed = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -335,7 +334,7 @@ export function HostMessageThread({ thread, experience, today, headingId, backHr
     return () => media.removeEventListener("change", widen);
   }, [detailsOpen]);
 
-  const details = <ThreadDetails thread={thread} experience={experience} today={today} viewer={self} linkProviderId={linkProviderId} showOriginal={showAllOriginal} onOriginal={() => { setShowAllOriginal((show) => !show); setOriginals(new Set()); }} onResolve={onResolve} resolutionBlocked={loading !== null} />;
+  const details = <ThreadDetails thread={thread} experience={experience} today={today} viewer={self} showOriginal={showAllOriginal} onOriginal={() => { setShowAllOriginal((show) => !show); setOriginals(new Set()); }} onResolve={onResolve} resolutionBlocked={loading !== null} />;
   const subtitle = isPersonThread(thread) ? (thread.person ? `${honorificName(thread.person.name)}あて` : "人物ページから") : thread.booking ? threadContext(thread) : `予約前の質問${thread.topic ? ` · ${thread.topic}` : ""}`;
   const subtitleShown = isResolved(thread) ? `対応済み · ${subtitle}` : subtitle;
   return (

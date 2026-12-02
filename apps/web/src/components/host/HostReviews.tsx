@@ -32,7 +32,7 @@ import {
   type ReviewCount,
 } from "@/host/reviews";
 import type { HostReview, HostReviewReportReason, HostReviewText } from "@/host/types";
-import { HOST_MENU_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_MENU_PATH } from "@/lib/host/routes";
 import { DISABLED, FIELD_LABEL, useFocusAfterRender } from "./editor-parts";
 import { TEXTAREA } from "./fields";
 import { CHOICE, CHOICE_INPUT, GROUP_LABEL } from "./HostBookingDialogs";
@@ -363,8 +363,6 @@ export interface HostReviewsProps {
   experiences: readonly { id: string; title: string }[];
   /** The moment a reply or a report is dated with (YYYY-MM-DDTHH:MM, JST; the preview's fixed one in mock mode). */
   now: string;
-  /** The URL's own `?providerId=` (when well formed), carried on every link. */
-  linkProviderId: string | null;
   /** The provider shown: 英語にする asks NIHO for its reviews. */
   providerId: string;
   /** A requested provider could not be opened; the selected fallback stays usable. */
@@ -397,7 +395,7 @@ const MORE_FAILED = "レビューを読み込めませんでした。時間を�
  * reads back; one that fails keeps what the host wrote and says why. They come a page at a time
  * (続きを見る), while the average and the select count all of them.
  */
-export function HostReviews({ reviews: initialReviews, experiences, now, linkProviderId, providerId, live = null, pageNotice }: HostReviewsProps) {
+export function HostReviews({ reviews: initialReviews, experiences, now, providerId, live = null, pageNotice }: HostReviewsProps) {
   const searchParams = useSearchParams();
   const [reviews, setReviews] = useState<readonly HostReview[]>(initialReviews);
   /** The reviews whose reply was opened and is kept, and the one shown: one at a time. */
@@ -595,7 +593,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
 
   return (
     <>
-      <HostSubHeader backHref={withProvider(HOST_MENU_PATH, linkProviderId)} backLabel="メニュー" title="" />
+      <HostSubHeader backHref={HOST_MENU_PATH} backLabel="メニュー" title="" />
       <HostPageBody width="page">
         <PageHead title="レビュー" />
         {pageNotice ? <div className="mb-8"><HostNotice tone="stop">{pageNotice}</HostNotice></div> : null}
@@ -627,7 +625,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
               label="体験で絞り込む"
               current={experienceId ?? ""}
               items={[{ key: "", label: "すべての体験" }, ...experiences.map((experience) => ({ key: experience.id, label: experience.title }))]}
-              onSelect={(key) => window.history.pushState(null, "", reviewsHref({ providerId: linkProviderId, experience: key || null }))}
+              onSelect={(key) => window.history.pushState(null, "", reviewsHref({ experience: key || null }))}
             />
           </div>
         ) : null}
@@ -647,7 +645,7 @@ export function HostReviews({ reviews: initialReviews, experiences, now, linkPro
                   busy={busy[review.id] ?? null}
                   notice={notices[review.id] ?? null}
                   primary={primaryReplyId === review.id}
-                  reloadHref={reviewsHref({ providerId: linkProviderId, experience: experienceId })}
+                  reloadHref={reviewsHref({ experience: experienceId })}
                   replyDrafts={replyDrafts}
                   onReply={() => reply(review.id)}
                   onCancel={() => cancel(review.id)}

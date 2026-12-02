@@ -12,7 +12,8 @@ import { HostAddHost } from "./HostAddHost";
 import { useHostBadges, HostMenuReviewBadge } from "./HostBadges";
 import { HostContactLink } from "./HostContactLink";
 import { HostIcon, type HostIconName } from "./HostIcon";
-import { hostHeaderMenuForChoice, hostHeaderNavForChoice, NAV_ICONS, NAV_LABEL, ProviderLinks, useDetailsMenu, useProviderId, type HostAddHostOption } from "./HostNav";
+import { hostHeaderMenuForChoice, hostHeaderNavForChoice, NAV_ICONS, NAV_LABEL, ProviderLinks, useDetailsMenu, type HostAddHostOption } from "./HostNav";
+import { useProviderId } from "./HostSelectedProvider";
 import { AccountAvatar, InitialAvatar, type HostAccount } from "./ui";
 
 /** The header menu's rows (mock host-airy-v1 Menu.html): 48px (the whole menu fits a 671px window), a 22px icon, one label. */
@@ -28,8 +29,13 @@ export interface HostHeaderProps {
   addHost?: HostAddHostOption;
   /** The server says レビュー is not ready (準備中): the entry is not shown at all. */
   reviewsUnavailable?: boolean;
-  /** `/write` (#845): the host the page is about when the URL has no `?providerId=` (an article's host). */
+    /** `/write` (#845): the host the page is about (an article's host); else the first host. */
   providerIdOverride?: string;
+  /**
+   * `/write` (#845, #964): the page is outside the console, which keeps its chosen host in a cookie `/write` does not see. The links
+   * into the console name the host this header shows (`?providerId=`, which the console keeps chosen), so they open that host.
+   */
+  outsideConsole?: boolean;
   /** `/write` (#845): a person with no host who may write articles. 記事 joins the menu and the brand leads to `writePath`. */
   articleOnly?: boolean;
   /** `/write` (#845): sees every click inside the header before it acts, so an editor can ask before leaving unsaved input. */
@@ -40,19 +46,21 @@ export interface HostHeaderProps {
  * The PC header (md and up, 72px, #837): the brand on the left, the daily screens in the middle, the traveler site and the
  * host's menu on the right. Phones keep the dock; this stays out of the way below md.
  */
-export function HostHeader({ account, providers, nihoAppUrl, writePath, addHost, reviewsUnavailable = false, providerIdOverride, articleOnly = false, onClickCapture }: HostHeaderProps) {
+export function HostHeader({ account, providers, nihoAppUrl, writePath, addHost, reviewsUnavailable = false, providerIdOverride, outsideConsole = false, articleOnly = false, onClickCapture }: HostHeaderProps) {
   const pathname = usePathname();
   const routeProviderId = useProviderId();
   const providerId = providerIdOverride ?? routeProviderId;
   const badges = useHostBadges();
   const { provider: current } = selectProvider(providers, providerId);
+  // Inside the console the host stays chosen without the URL (#964); only `/write` names it, the one this header shows, on the way back.
+  const href = (path: string) => outsideConsole ? withProvider(path, current?.id) : path;
   const daily = hostHeaderNavForChoice(current);
   const writerOnly = articleOnly && !current && Boolean(writePath);
   const attention = (href: string) => href === "/host/bookings" ? badges?.bookings.attention === true : href === HOST_MESSAGES_PATH ? badges?.messages.attention === true : false;
   return (
     <header data-host-header onClickCapture={onClickCapture} className="sticky top-0 z-30 hidden h-[72px] shrink-0 border-b border-line bg-canvas md:block">
       <div className="mx-auto flex h-full items-center gap-6 px-6 xl:grid xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:gap-10 xl:px-12">
-        <Link href={writerOnly ? writePath! : withProvider(current?.kind === "OPERATOR" ? HOST_CALENDAR_PATH : HOST_HOME_PATH, providerId)} className="flex shrink-0 items-center rounded-lg xl:justify-self-start">
+        <Link href={writerOnly ? writePath! : href(current?.kind === "OPERATOR" ? HOST_CALENDAR_PATH : HOST_HOME_PATH)} className="flex shrink-0 items-center rounded-lg xl:justify-self-start">
           <BrandWordmark size="header" />
         </Link>
         {daily.length > 0 ? (
@@ -63,7 +71,7 @@ export function HostHeader({ account, providers, nihoAppUrl, writePath, addHost,
               return (
                 <Link
                   key={item.href}
-                  href={withProvider(item.href, providerId)}
+                  href={href(item.href)}
                   aria-current={active ? "page" : undefined}
                   aria-label={dot ? `${item.label}、未対応あり` : undefined}
                   className={`relative flex h-full items-center whitespace-nowrap text-label hover:text-ink ${active ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-0.5 after:rounded-full after:bg-ink" : "text-muted"}`}
@@ -79,7 +87,7 @@ export function HostHeader({ account, providers, nihoAppUrl, writePath, addHost,
         ) : <span className="flex-1" />}
         <div className="flex min-w-0 items-center justify-end gap-6 xl:justify-self-end">
           {current?.kind !== "OPERATOR" ? <a href={HOST_TRAVELER_SITE_PATH} className="hidden shrink-0 items-center text-label text-ink hover:underline lg:flex">体験サイトへ</a> : null}
-          <HeaderMenu account={account} providers={providers} current={current} providerId={providerId} nihoAppUrl={nihoAppUrl} writePath={writePath} addHost={addHost} reviewsUnavailable={reviewsUnavailable} articleOnly={articleOnly} />
+          <HeaderMenu account={account} providers={providers} current={current} href={href} nihoAppUrl={nihoAppUrl} writePath={writePath} addHost={addHost} reviewsUnavailable={reviewsUnavailable} articleOnly={articleOnly} />
         </div>
       </div>
     </header>
@@ -90,11 +98,12 @@ function MenuIcon({ name }: { name: HostIconName }) {
   return <HostIcon name={name} outline className="size-[22px] text-ink" />;
 }
 
-function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, writePath, addHost, reviewsUnavailable, articleOnly }: {
+function HeaderMenu({ account, providers, current, href, nihoAppUrl, writePath, addHost, reviewsUnavailable, articleOnly }: {
   account: HostAccount;
   providers: readonly HostConsoleChoice[];
   current: HostConsoleChoice | null | undefined;
-  providerId: string | null;
+  /** A console page's link from this header (HostHeader's `href`). */
+  href: (path: string) => string;
   nihoAppUrl: string;
   writePath?: string;
   addHost?: HostAddHostOption;
@@ -111,7 +120,6 @@ function HeaderMenu({ account, providers, current, providerId, nihoAppUrl, write
   const attention = badges?.menu.attention === true;
   const addHostHere = current?.kind === "MEMBER" ? addHost : undefined;
   const switchable = Boolean(current) && !(providers.length === 1 && addHostHere?.state !== "available");
-  const href = (path: string) => withProvider(path, providerId);
   const pageAt = (path: string) => isHostNavActive(pathname, path) ? "page" as const : undefined;
   const writerActive = pathname === "/write" || pathname.startsWith("/write/");
   const hasHostItems = Boolean(here.sales || here.reviews || here.writer || here.settings);

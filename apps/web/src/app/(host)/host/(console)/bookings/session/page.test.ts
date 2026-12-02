@@ -13,6 +13,7 @@ const state = vi.hoisted(() => ({
   loadOtaSession: null as null | Load,
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("next/navigation", async (importActual) => ({
   ...(await importActual<typeof import("next/navigation")>()),
   notFound: () => { throw new Error("NOT_FOUND"); },
@@ -23,7 +24,6 @@ vi.mock("@/host/data", () => ({
     providers: [],
     provider: { id: "sample-provider", displayName: "Synthetic provider", memberRole: state.memberRole },
     providerNotFound: false,
-    linkProviderId: "sample-provider",
   }),
 }));
 vi.mock("@/host/site-sessions-server", () => ({ loadSiteSession: (...args: unknown[]) => state.loadSiteSession!(...args) }));
@@ -60,12 +60,12 @@ describe("Experience session", () => {
     state.site = LIVE;
     const view = await page();
     expect(view.type).toBe(HostSession);
-    expect(view.props).toEqual({ session: VIEW, now: "2026-11-01T09:00", providerId: "sample-provider", site: { providerId: "sample-provider", messages: true, attendance: true }, ota: null });
+    expect(view.props).toEqual({ session: VIEW, now: "2026-11-01T09:00", site: { providerId: "sample-provider", messages: true, attendance: true }, ota: null });
     expect(state.loadSiteSession).toHaveBeenCalledWith(expect.objectContaining({ id: "sample-provider" }), QUERY);
   });
 
   it("says when Experience session data is unavailable and rejects unknown sessions", async () => {
-    expect((await page()).props).toEqual({ backHref: "/host/bookings?providerId=sample-provider" });
+    expect((await page()).props).toEqual({ backHref: "/host/bookings" });
     state.site = { status: "error" };
     expect((await page()).props).toMatchObject({ title: "参加者を読み込めませんでした" });
     state.site = { ...LIVE, session: null };

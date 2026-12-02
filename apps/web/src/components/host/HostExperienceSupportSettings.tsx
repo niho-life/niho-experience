@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { hostFetch } from "@/lib/host/client-session";
-import { HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_SETTINGS_PATH } from "@/lib/host/routes";
 import { FieldRow, FieldSection } from "./fields";
 import { HostConfirmDialog } from "./HostConfirmDialog";
 import { HostLeaveDialog, useHostLeaveGuard, type HostLeaveMode } from "./HostLeaveGuard";
@@ -189,15 +189,15 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
   </>;
   if (embedded) return <>{agreement}{dialogs}</>;
   return <>
-    {framed ? null : <HostSubHeader backHref={withProvider(HOST_SETTINGS_PATH, providerId)} backLabel="設定" title="NIHOサポート" />}
+    {framed ? null : <HostSubHeader backHref={HOST_SETTINGS_PATH} backLabel="設定" title="NIHOサポート" />}
     <HostPageBody width={framed ? "form" : undefined}>
-      {framed ? null : <HostSettingsBackLink providerId={providerId} desktopOnly />}
+      {framed ? null : <HostSettingsBackLink desktopOnly />}
       <PageHead title="NIHOサポート" />
       <p className="mb-4 max-w-3xl text-muted">{displayName}で新しく受け付ける予約の支援範囲と手数料を設定します。</p>
       {agreement}
       {targetList
         ? <p className="mt-4 text-body"><Link href="/host/support" className="underline">支援設定の対象一覧へ戻る</Link></p>
-        : framed ? null : <p className="mt-4 text-body"><Link href={withProvider(HOST_SETTINGS_PATH, providerId)} className="underline">設定へ戻る</Link></p>}
+        : framed ? null : <p className="mt-4 text-body"><Link href={HOST_SETTINGS_PATH} className="underline">設定へ戻る</Link></p>}
       {dialogs}
     </HostPageBody>
   </>;

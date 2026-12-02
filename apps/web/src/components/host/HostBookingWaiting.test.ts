@@ -8,7 +8,7 @@ vi.mock("next/link", () => ({ default: ({ href, children, className, ...rest }: 
 
 const item = (patch: Partial<BookingWaiting> = {}): BookingWaiting => ({ key: "k", bookingId: "bk-1", name: "Léa Dubois", meta: "10月28日（水）18:00 ・ 大人1人", text: PAYMENT_REVIEW_WAITING_TEXT, href: null, ...patch });
 const render = (waiting: readonly BookingWaiting[]) =>
-  renderToStaticMarkup(createElement(HostBookingWaiting, { waiting, providerId: "sample-provider", bookingHref: (id) => `/host/bookings?booking=${id}` })).replace(/<!-- -->/g, "");
+  renderToStaticMarkup(createElement(HostBookingWaiting, { waiting, bookingHref: (id) => `/host/bookings?booking=${id}` })).replace(/<!-- -->/g, "");
 
 describe("進行中 (#865)", () => {
   it("is not drawn when nothing waits", () => {
@@ -31,7 +31,8 @@ describe("進行中 (#865)", () => {
 
   it("leads a session-wide line to its session, with the provider added", () => {
     const html = render([item({ bookingId: null, name: "確認待ちの支払いがあります", href: "/host/bookings/session?date=2026-11-30" })]);
-    expect(html).toContain("/host/bookings/session?date=2026-11-30&amp;providerId=sample-provider");
+    expect(html).toContain("/host/bookings/session?date=2026-11-30");
+    expect(html).not.toContain("providerId");
   });
 
   it("counts the lines", () => {

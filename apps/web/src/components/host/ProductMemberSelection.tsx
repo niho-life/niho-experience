@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { MemberProfileRef, ProductMemberSelection as Selection } from "@niho-experience/experience-store";
-import { HOST_PROFILE_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_PROFILE_PATH } from "@/lib/host/routes";
 import { consoleButtonClass } from "./host-ui";
 
 const MAX_MEMBERS = 3;
@@ -125,9 +125,8 @@ export function useProductMemberSelection(input: { providerId: string; productId
   };
 }
 
-export function ProductMemberSelection({ model, providerId, disabled = false }: {
+export function ProductMemberSelection({ model, disabled = false }: {
   model: ProductMemberSelectionModel;
-  providerId: string;
   disabled?: boolean;
 }) {
   const { data, selected, options, busy, error, status } = model;
@@ -162,7 +161,7 @@ export function ProductMemberSelection({ model, providerId, disabled = false }: 
         })}
       </div>
     </fieldset>
-    {data && options.length === 0 ? <p className="text-body text-muted">公開中のメンバーのプロフィールはありません。プロフィールの「あなた」で公開すると、ここで選べます。<Link className="text-action  text-moss underline" href={withProvider(HOST_PROFILE_PATH, providerId)}>あなたのプロフィールを編集</Link></p> : null}
+    {data && options.length === 0 ? <p className="text-body text-muted">公開中のメンバーのプロフィールはありません。プロフィールの「あなた」で公開すると、ここで選べます。<Link className="text-action  text-moss underline" href={HOST_PROFILE_PATH}>あなたのプロフィールを編集</Link></p> : null}
     {busy && !data ? <p role="status" className="text-body text-muted">読み込み中です…</p> : null}
     {error ? <p role="alert" className="text-body text-danger">{error}</p> : null}
     {status ? <p role="status" className="text-body text-moss">{status}</p> : null}

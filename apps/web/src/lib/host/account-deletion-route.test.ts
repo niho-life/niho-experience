@@ -58,6 +58,8 @@ describe("deleting one's host account (#942)", () => {
     expect(state.repository?.delete).toHaveBeenCalledWith({ hostAccountId: PERSON, commandId: COMMAND });
     const cleared = response.headers.getSetCookie().map((cookie) => cookie.split("=")[0]);
     expect(cleared).toEqual(expect.arrayContaining(["synthetic-account-session", "synthetic-returning", "synthetic-link-binding", "synthetic-login", "synthetic-registration", "synthetic-niho-session"]));
+    // The host chosen in the console (#964) goes with the account.
+    expect(cleared).toEqual(expect.arrayContaining(["niho_host_provider", "niho_host_provider_prev", "niho_host_provider_asked"]));
     // A second press is done too, and signs out as well.
     state.repository!.delete.mockResolvedValueOnce({ outcome: "ALREADY_DELETED", deletedAtUtc: "2026-12-02T00:00:00.000Z" });
     expect(await (await press()).json()).toEqual({ outcome: "ALREADY_DELETED", next: "/ja/host" });

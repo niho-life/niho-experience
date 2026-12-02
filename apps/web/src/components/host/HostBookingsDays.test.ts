@@ -13,7 +13,7 @@ const base = MOCK_KITCHEN_BOOKINGS.find((booking) => booking.id === "bk-2038")!;
 const render = (bookings: readonly HostBooking[], props: { filter?: "upcoming" | "past"; selectedId?: string | null } = {}) => {
   const filter = props.filter ?? "upcoming";
   const days = bookingDays(bookingGroups(bookings, MOCK_KITCHEN_EXPERIENCES, { filter, experienceId: null }, MOCK_TODAY));
-  return renderToStaticMarkup(createElement(HostBookingsDays, { days, filter, today: MOCK_TODAY, experiences: MOCK_KITCHEN_EXPERIENCES, providerId: "sample-provider", selectedId: props.selectedId ?? null, bookingHref: (id) => `/host/bookings?booking=${id}` })).replace(/<!-- -->/g, "");
+  return renderToStaticMarkup(createElement(HostBookingsDays, { days, filter, today: MOCK_TODAY, experiences: MOCK_KITCHEN_EXPERIENCES, selectedId: props.selectedId ?? null, bookingHref: (id) => `/host/bookings?booking=${id}` })).replace(/<!-- -->/g, "");
 };
 
 describe("これから by day (#838)", () => {
@@ -23,7 +23,8 @@ describe("これから by day (#838)", () => {
     expect(html).toContain("18:00 – 20:00");
     expect(html).toContain("Kamakura Community Dinner with Locals");
     expect(html).toContain("この回を見る");
-    expect(html).toContain("/host/bookings/session?providerId=sample-provider&amp;date=2026-10-22");
+    expect(html).toContain("/host/bookings/session?date=2026-10-22");
+    expect(html).not.toContain("providerId");
     expect(html).toContain('href="/host/bookings?booking=bk-2038"');
     expect(html).toContain("大人2人 ・ 英語");
     expect(html.indexOf("Emma Larsson")).toBeGreaterThan(html.indexOf("10月22日（木）"));

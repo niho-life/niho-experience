@@ -80,9 +80,7 @@ export interface HostBookingsProps {
   today: string;
   /** The moment actions are dated with: the preview's fixed one (mock mode), or null for the clock. */
   now: string | null;
-  /** The URL's own `?providerId=` (when well formed), carried on every link. */
-  providerId: string | null;
-  /** The provider actually shown (not only the optional URL query). */
+  /** The provider shown: the one its calls name (its links do not carry it, #964). */
   providerDataId: string;
   supportPreview: boolean;
   supportHistoryEnabled: boolean;
@@ -131,7 +129,7 @@ export interface HostBookingsProps {
  * preview note says nothing is kept). メッセージ leads to the booking's thread (#106). A session's heading opens its own
  * screen (この回, #107).
  */
-export function HostBookings({ bookings: initialBookings, experiences: initialExperiences, today, now, providerId, providerDataId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, standaloneTranslateHref, ownerPublishedExperience = null, upcomingTodos = [], pageNotice, translateRequiresOpenConsole, operatorBookingChangesAvailable = false, live = null, ota = null, assignments: initialAssignments = null }: HostBookingsProps) {
+export function HostBookings({ bookings: initialBookings, experiences: initialExperiences, today, now, providerDataId, supportPreview, supportHistoryEnabled, feeSummaryEnabled, translateEnabled, standaloneTranslateHref, ownerPublishedExperience = null, upcomingTodos = [], pageNotice, translateRequiresOpenConsole, operatorBookingChangesAvailable = false, live = null, ota = null, assignments: initialAssignments = null }: HostBookingsProps) {
   const searchParams = useSearchParams();
   const [bookings, setBookings] = useState<readonly HostBooking[]>(initialBookings);
   /** Live: the experiences the loaded bookings name, and where the rest of the list starts (null once all are here). */
@@ -166,7 +164,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
   const sameExperience = requestedExperience ? new Set(listExperiences.filter((experience) => experience.title === requestedExperience.title).map((experience) => experience.id)) : null;
   // `?ota=` is the push's link to an OTA booking (#194); `?booking=` names any booking of the list.
   const selectedId = searchParams.get("booking") || searchParams.get("ota") || null;
-  const query = { providerId, filter, experience: experienceId } as const;
+  const query = { filter, experience: experienceId } as const;
   const listHref = bookingsHref(query);
   const bookingHref = (id: string) => bookingsHref({ ...query, booking: id });
 
@@ -185,7 +183,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
   /** The booking's thread, or the way to start one while the guest can still be written to. */
   const conversationOf = (booking: HostBooking): BookingConversationLink | null => {
     // This site's bookings (#285 slice 6b): メッセージ opens the booking's thread, or its empty one.
-    if (booking.site) return live?.messages && booking.site.salesKind !== "NIHO_SUPPORT_15" ? { href: messagesHref({ providerId, booking: booking.id }), last: null, lastUnknown: true } : null;
+    if (booking.site) return live?.messages && booking.site.salesKind !== "NIHO_SUPPORT_15" ? { href: messagesHref({ booking: booking.id }), last: null, lastUnknown: true } : null;
     return null;
   };
 
@@ -291,7 +289,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
         label="予約の絞り込み"
         current={filter}
         items={BOOKING_FILTERS.map((item) => ({ key: item.value, label: item.label }))}
-        onSelect={(value) => go(bookingsHref({ providerId, filter: value as BookingFilter, experience: experienceId }))}
+        onSelect={(value) => go(bookingsHref({ filter: value as BookingFilter, experience: experienceId }))}
       />
     </div>
   );
@@ -309,7 +307,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
       notice={notice?.bookingId === selected.id ? notice.text : ""}
       noticeWarn={notice?.bookingId === selected.id && notice.warn}
       conversation={conversationOf(selected)}
-      sessionLink={selected.site ? sessionHref({ providerId, ...sessionOfBooking(selected) }) : undefined}
+      sessionLink={selected.site ? sessionHref(sessionOfBooking(selected)) : undefined}
       providerId={providerDataId}
       supportPreview={supportPreview}
       supportHistoryEnabled={supportHistoryEnabled}
@@ -346,7 +344,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
 
   // Narrowed to one experience (the 絞り込み): said on the screen, with the way back, so an empty list is not read as "no bookings at all".
   const experienceOnly = sameExperience !== null;
-  const showAllExperiences = () => go(bookingsHref({ providerId, filter, experience: null }));
+  const showAllExperiences = () => go(bookingsHref({ filter, experience: null }));
   // Nothing to list in this view: past and cancelled say so; これから says so only when narrowed (without it, it shows the open sessions).
   const showEmptyState = days.length === 0 && (filter !== "upcoming" || (experienceOnly && needs.length === 0 && !hasAssignments));
   return (
@@ -370,7 +368,7 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
             <label className="text-label grid gap-2">体験
               <select aria-label="体験" value={experienceId ?? ""}
                 onChange={(event) => {
-                  go(bookingsHref({ providerId, filter, experience: event.currentTarget.value || null }));
+                  go(bookingsHref({ filter, experience: event.currentTarget.value || null }));
                   setFilterAnchor(undefined);
                 }}
                 className="block min-h-11 w-full min-w-0 rounded-[10px] border border-line-strong bg-canvas px-3 text-body text-ink">
@@ -392,18 +390,18 @@ export function HostBookings({ bookings: initialBookings, experiences: initialEx
           </div>
 
           {filter === "upcoming" ? (
-            <HostBookingTodos needs={needs} providerId={providerId} bookingHref={bookingHref} leaf={selectedId === null} count={needs.length + openAssignments} extra={hasAssignments && assignments ? <HostAssignments providerId={providerDataId} list={assignments} onList={setAssignments} /> : null} />
+            <HostBookingTodos needs={needs} bookingHref={bookingHref} leaf={selectedId === null} count={needs.length + openAssignments} extra={hasAssignments && assignments ? <HostAssignments providerId={providerDataId} list={assignments} onList={setAssignments} /> : null} />
           ) : null}
 
-          {filter === "upcoming" ? <HostBookingWaiting waiting={waiting} providerId={providerId} bookingHref={bookingHref} /> : null}
+          {filter === "upcoming" ? <HostBookingWaiting waiting={waiting} bookingHref={bookingHref} /> : null}
 
           <section aria-label="予約の一覧">
             {days.length ? (
-              <HostBookingsDays days={days} filter={filter} today={today} experiences={listExperiences} providerId={providerId} selectedId={selectedId} bookingHref={bookingHref} />
+              <HostBookingsDays days={days} filter={filter} today={today} experiences={listExperiences} selectedId={selectedId} bookingHref={bookingHref} />
             ) : showEmptyState ? (
               <HostEmptyState title={bookingsEmptyTitle(filter, experienceOnly)} action={experienceOnly ? <HostPrimaryAction variant="outline" small onClick={showAllExperiences}>すべての体験を見る</HostPrimaryAction> : undefined} />
             ) : needs.length === 0 && !hasAssignments ? (
-              <HostBookingsEmpty providerId={providerId} providerDataId={providerDataId} today={today} cover={listExperiences.find((experience) => experience.coverUrl)?.coverUrl ?? null} ownerPublishedExperience={ownerPublishedExperience} />
+              <HostBookingsEmpty providerDataId={providerDataId} today={today} cover={listExperiences.find((experience) => experience.coverUrl)?.coverUrl ?? null} ownerPublishedExperience={ownerPublishedExperience} />
             ) : null}
             {live && cursor ? (
               <div className="mt-2">

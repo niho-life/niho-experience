@@ -38,6 +38,8 @@ export const HOST_INVITE_PATH = "/host/auth/invite";
 export const HOST_TEAM_INVITE_PATH = "/host/auth/team-invite";
 export const HOST_INVITATIONS_PATH = "/host/invitations";
 export const HOST_API_PREFIX = "/host/api/";
+/** The host a console page opened, written back as the chosen one (#964, chosen-provider.ts). */
+export const HOST_CHOSEN_PROVIDER_API_PATH = "/host/api/chosen-provider";
 /** Creates a short-lived Express dashboard login link after server-side OWNER checks. */
 export const HOST_STRIPE_LOGIN_PATH = "/host/api/stripe-login";
 /**
@@ -139,8 +141,10 @@ export function withQuery(href: string, values: Record<string, string | null | u
 }
 
 /**
- * `path?providerId=…` when a provider is chosen: the query every console link carries between
- * pages. A page's own query (the bookings screen's `?filter=`) stays in front of it.
+ * `path?providerId=…` when a provider is named. A page's own query (the bookings screen's `?filter=`) stays in front of it.
+ * The console's own links between its pages do not name the host: it stays chosen in a cookie (#964, chosen-provider.ts).
+ * A link names it only where it chooses a host: the host switch, a link from outside the console (`/write`, a push, an email,
+ * a sign-in's way back), and the calls of the host APIs (hostApiPath), which act on the host their screen shows.
  */
 export function withProvider(path: string, providerId: string | null | undefined): string {
   return withQuery(path, { providerId });
@@ -213,6 +217,14 @@ export function hostNihoReauthPath(returnTo: string): string {
 /** 設定 › 受取口座 of a provider: where the consent form returns, and where a sign-in for it comes back to. */
 export function hostPayoutSettingsPath(providerId: string | null): string {
   return `${withProvider(HOST_SETTINGS_PATH, providerId)}#${HOST_SETTINGS_PAYOUT_ANCHOR}`;
+}
+
+/**
+ * カレンダーで、ある体験の開催日を見る・入れる（`/host/calendar?experience=`）。体験の編集・公開までの道のりからのリンクは、その画面の
+ * ホストを名前で渡す（#964：カレンダーは推測しない。proxy が選んでいるホストに入れて、URL から外す）。
+ */
+export function hostCalendarExperiencePath(providerId: string | null, productId: string): string {
+  return withQuery(HOST_CALENDAR_PATH, { providerId, experience: productId });
 }
 
 /**

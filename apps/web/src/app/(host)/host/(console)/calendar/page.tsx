@@ -4,12 +4,13 @@ import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { HOST_BOOKINGS_PATH } from "@/lib/host/routes";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { nihoIdOrNull } from "@/lib/host/providers";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "カレンダー" };
 
 type SearchParams = Record<string, string | string[] | undefined>;
 
-export default async function HostCalendarPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostCalendarPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await resolveCalendarContext(query);
   if (!context) return null;
@@ -30,3 +31,6 @@ export default async function HostCalendarPage({ searchParams }: { searchParams:
     pageNotices={notices}
   />;
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostCalendarPage);

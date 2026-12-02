@@ -26,7 +26,7 @@ export interface MessagesQuery {
   booking?: string | null;
 }
 
-/** The messages screen's address: `?providerId=`, then the thread or the booking. */
+/** The messages screen's address: the thread or the booking (and the host, from outside the console only: see bookingsHref). */
 export function messagesHref({ providerId, thread, booking }: MessagesQuery = {}): string {
   return withQuery(HOST_MESSAGES_PATH, { providerId, thread, booking });
 }

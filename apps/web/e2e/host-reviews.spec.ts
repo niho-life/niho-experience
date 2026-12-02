@@ -308,7 +308,7 @@ test("体験 links each experience's average to its reviews; レビュー is a s
   const ella = reviewItem(page, "Ella さん · オーストラリア").getByRole("heading", { level: 2 });
   await expect(ella).toBeFocused();
   await expect(ella).toBeInViewport();
-  if (!isDesktop(testInfo.project.name)) await expect(page.getByRole("link", { name: "メニューへ戻る" })).toHaveAttribute("href", "/host/menu?providerId=sample-provider-kitchen");
+  if (!isDesktop(testInfo.project.name)) await expect(page.getByRole("link", { name: "メニューへ戻る" })).toHaveAttribute("href", "/host/menu");
 });
 
 test("a provider without reviews says so, and 体験 shows none", async ({ page }) => {

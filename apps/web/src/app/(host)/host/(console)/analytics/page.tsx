@@ -15,8 +15,9 @@ import { ANALYTICS_DEFAULT_PERIOD, ANALYTICS_PERIODS, analyticsPeriod, analytics
 import { analyticsInsights } from "@/host/analytics-insights";
 import { analyticsToday, loadHostAnalytics, loadHostAnalyticsAvailability, loadHostAnalyticsSearch } from "@/host/analytics-server";
 import { hostPageContext } from "@/host/data";
-import { HOST_ANALYTICS_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_MENU_PATH, withProvider, withQuery } from "@/lib/host/routes";
+import { HOST_ANALYTICS_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_MENU_PATH, hostCalendarExperiencePath, withQuery } from "@/lib/host/routes";
 import { siteOrigin } from "@/lib/host/server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "分析" };
 
@@ -29,12 +30,12 @@ const first = (value: string | string[] | undefined) => (Array.isArray(value) ? 
  * OWNER とメンバーが見られる（体験の担当者 operator は見ない）。共有リンクを作る・消すのは OWNER。PC はヘッダーの「メッセージ」の右、
  * スマホは「メニュー」から（‹ メニュー で戻る）。数え方は docs/host-analytics.md。
  */
-export default async function HostAnalyticsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostAnalyticsPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
-  const { provider, linkProviderId, providerNotFound } = context;
+  const { provider, providerNotFound } = context;
   if (!provider) return <HostRegisterPrompt title="分析" providerNotFound={providerNotFound} />;
   if (!provider.memberRole) notFound();
 
@@ -42,11 +43,10 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
   const requestedExperience = first(query.experience);
   const period = analyticsPeriod(days, analyticsToday());
   const href = (values: { period?: AnalyticsPeriodDays; experience?: string | null }) => withQuery(HOST_ANALYTICS_PATH, {
-    providerId: linkProviderId,
     period: (values.period ?? days) === ANALYTICS_DEFAULT_PERIOD ? null : String(values.period ?? days),
     experience: values.experience === undefined ? requestedExperience : values.experience,
   });
-  const menuHref = withProvider(HOST_MENU_PATH, linkProviderId);
+  const menuHref = HOST_MENU_PATH;
   const load = await loadHostAnalytics(provider, { ...period, productId: requestedExperience });
 
   const head = (controls?: ReactNode, subtitle?: string) => (
@@ -89,12 +89,13 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
     view.counting.kind === "none" ? Promise.resolve(new Map()) : loadHostAnalyticsAvailability(provider, load.data, { productId: view.selected?.id ?? null, today: load.today }),
     loadHostAnalyticsSearch(provider, { from: period.from, to: period.to, productId: view.selected?.id ?? null, mockScenario: context.session.mockScenario }),
   ]);
-  const experienceHref = (id: string, edit?: string) => withQuery(`${HOST_EXPERIENCES_PATH}/${encodeURIComponent(id)}`, { providerId: linkProviderId, edit });
+  // The console keeps the host chosen (#964): links to its pages name none, but カレンダー's for an experience (it never guesses the host).
+  const experienceHref = (id: string, edit?: string) => withQuery(`${HOST_EXPERIENCES_PATH}/${encodeURIComponent(id)}`, { edit });
   const insights = analyticsInsights(load.data, view, {
     today: load.today, availability, search,
     links: {
-      calendar: (id) => withQuery(HOST_CALENDAR_PATH, { providerId: linkProviderId, experience: id }),
-      experiences: withProvider(HOST_EXPERIENCES_PATH, linkProviderId),
+      calendar: (id) => id ? hostCalendarExperiencePath(provider.id, id) : HOST_CALENDAR_PATH,
+      experiences: HOST_EXPERIENCES_PATH,
       experience: (id) => experienceHref(id),
       price: (id) => experienceHref(id, "price"),
       shareLinks: shareLinksHref,
@@ -137,3 +138,6 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
     </>
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostAnalyticsPage);

@@ -10,7 +10,7 @@ export const HOST_RELOAD_SIGNED_OUT_TEXT = "ログインの有効期限が切れ
 export interface HostReloadActionProps {
   /** 画面の中で読み直す（クライアントの部品）: 押すとこの関数を呼ぶボタンになる。 */
   onReload?: () => void;
-  /** ページを読み直す（サーバーのページ）: 同じ URL へのリンクになる。`withQuery(PATH, { providerId, month })` など。 */
+  /** ページを読み直す（サーバーのページ）: 同じ URL へのリンクになる。`withQuery(PATH, { month })` など（ホストは URL に出さない、#964）。 */
   href?: string;
   /** 読み直している間。ボタンは押せず、文字は「読み直しています…」になる。`onReload` のときだけ。 */
   busy?: boolean;
@@ -45,7 +45,7 @@ export function HostReloadAction({ onReload, href, busy = false, signedOut = fal
  *
  * ```tsx
  * // サーバーのページ: 同じ URL を開き直す
- * <HostReload href={withQuery(HOST_SALES_PATH, { providerId, month })}>売上を読み込めませんでした。</HostReload>
+ * <HostReload href={withQuery(HOST_SALES_PATH, { month })}>売上を読み込めませんでした。</HostReload>
  * // クライアントの部品: 画面の中で読み直す
  * <HostReload onReload={() => void load()} busy={loading} signedOut={status === 401}>{hostErrorText(reason, "メンバーを読み込めませんでした。")}</HostReload>
  * ```

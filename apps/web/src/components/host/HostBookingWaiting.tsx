@@ -3,7 +3,6 @@
 import { useId } from "react";
 import Link from "next/link";
 import type { BookingWaiting } from "@/host/booking-needs";
-import { withProvider } from "@/lib/host/routes";
 import { hostActionClass } from "./host-ui";
 
 /**
@@ -11,9 +10,8 @@ import { hostActionClass } from "./host-ui";
  * Quiet on purpose, under 要対応 and above the days: a line that says what is awaited, and a link to the booking. It is not
  * counted as 要対応, and it is not hidden: the host who sees a guest's name here knows the guest paid and holds no seat.
  */
-export function HostBookingWaiting({ waiting, providerId, bookingHref }: {
+export function HostBookingWaiting({ waiting, bookingHref }: {
   waiting: readonly BookingWaiting[];
-  providerId: string | null;
   /** The address that opens a booking beside the list (the page moves there without loading again). */
   bookingHref: (bookingId: string) => string;
 }) {
@@ -26,7 +24,7 @@ export function HostBookingWaiting({ waiting, providerId, bookingHref }: {
       </h2>
       <ul>
         {waiting.map((item) => {
-          const href = item.bookingId ? bookingHref(item.bookingId) : item.href ? withProvider(item.href, providerId) : null;
+          const href = item.bookingId ? bookingHref(item.bookingId) : item.href ?? null;
           const link = hostActionClass("link", { small: true });
           return (
             <li key={item.key} className="flex flex-col items-start gap-x-5 gap-y-1 border-b border-line py-3 last:border-b-0 md:flex-row md:items-center md:justify-between">

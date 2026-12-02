@@ -28,9 +28,9 @@ async function ownerProvider(request: Request) {
   const ids = url.searchParams.getAll("providerId");
   if (ids.length !== 1) return { response: noStoreJson({ error: "invalid_input" }, 400) };
   const providerId = ids[0]!;
-  const context = await hostPageContext({ providerId });
+  const context = await hostPageContext({ providerId }, { chosen: false });
   if (!context) return { response: noStoreJson({ error: "signed_out" }, 401) };
-  const choice = await resolveCalendarContext({ providerId });
+  const choice = await resolveCalendarContext({ providerId }, { chosen: false });
   if (context.providerNotFound || !context.provider || choice?.choice?.kind !== "MEMBER" || choice.choice.id !== context.provider.id) {
     return { response: noStoreJson({ error: "not_found" }, 404) };
   }

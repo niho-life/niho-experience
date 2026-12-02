@@ -94,20 +94,20 @@ function Stage({ number, stage, quiet }: { number: 1 | 2; stage: ChecklistStage;
 }
 
 /** The card, from products already in hand (the preview's, tests) or read from the list API. Nothing while loading, on failure, or when every experience takes bookings. */
-export function HostPublishProgress({ hostName, linkProviderId, providerId, initialProducts, quiet = false }: { /** The screen already has its one leaf action (体験を作成), so the next step stays outlined. */ quiet?: boolean; hostName: string; linkProviderId: string | null; /** The host the card is for: the list API is asked for it (#709). The URL's own `?providerId=` is only `linkProviderId`. */ providerId?: string | null; initialProducts?: readonly ProgressProduct[] }) {
+export function HostPublishProgress({ hostName, providerId, initialProducts, quiet = false }: { /** The screen already has its one leaf action (体験を作成), so the next step stays outlined. */ quiet?: boolean; hostName: string; /** The host the card is for: the list API is asked for it (#709). */ providerId: string | null; initialProducts?: readonly ProgressProduct[] }) {
   const [loadedProducts, setLoadedProducts] = useState<readonly ProgressProduct[] | null>(null);
   useEffect(() => {
     if (initialProducts) return;
     let active = true;
-    const url = hostApiPath("/host/api/products", providerId ?? linkProviderId);
+    const url = hostApiPath("/host/api/products", providerId);
     void fetch(url, { cache: "no-store", credentials: "same-origin" })
       .then(async (response) => (response.ok ? progressProductsFrom(await response.json().catch(() => null)) : null))
       .then((read) => { if (active) setLoadedProducts(read); })
       .catch(() => { if (active) setLoadedProducts(null); });
     return () => { active = false; };
-  }, [initialProducts, linkProviderId, providerId]);
+  }, [initialProducts, providerId]);
   const products = initialProducts ?? loadedProducts;
-  const checklist = products ? publishChecklist(products, hostName, linkProviderId) : null;
+  const checklist = products ? publishChecklist(products, hostName, providerId) : null;
   if (!checklist) return null;
   return (
     <section aria-labelledby={HEADING} className={`${HOST_SURFACE} mb-3.5 py-4`}>

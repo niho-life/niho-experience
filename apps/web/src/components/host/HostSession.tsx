@@ -67,8 +67,6 @@ export interface HostSessionProps {
    * started, and when an action is dated. This site's bookings move on from it with the time in Japan.
    */
   now: string;
-  /** The URL's own `?providerId=` (when well formed), carried on every link. */
-  providerId: string | null;
   pageNotice?: string;
   /**
    * Bookings made on this site (#285 slice 8b, experience DB, http mode): calling the session off cancels every
@@ -230,7 +228,7 @@ function GuestRow({ booking, messageHref, aside, children }: { booking: HostBook
  * (#107) the capacity and 来た / 来なかった, kept in the experience DB one booking at a time: the screen shows what the
  * store kept, and a failure leaves the mark as it was.
  */
-export function HostSession({ session, now, providerId, site = null, ota = null, pageNotice }: HostSessionProps) {
+export function HostSession({ session, now, site = null, ota = null, pageNotice }: HostSessionProps) {
   const [bookings, setBookings] = useState<readonly HostBooking[]>(session.bookings);
   const [notice, setNotice] = useState("");
   /** The notice is a caution (the action did not happen), not a success. */
@@ -263,7 +261,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
   }, [live]);
 
   const heading = sessionHeading(session);
-  const backHref = bookingsHref({ providerId });
+  const backHref = bookingsHref();
   const phase = sessionPhase(session, clock);
   const today = clock.slice(0, 10);
   const { participants, requests } = sessionSections(session.bookings, bookings);
@@ -280,7 +278,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
     // An OTA booking's guest is written to on its site (#194).
     if (booking.ota || booking.site?.salesKind === "NIHO_SUPPORT_15") return null;
     // This site's bookings (#285 slice 6b): the booking's thread, or its empty one, among this site's threads.
-    return site?.messages ? messagesHref({ providerId, booking: booking.id }) : null;
+    return site?.messages ? messagesHref({ booking: booking.id }) : null;
   };
   const contacts: SessionContact[] = [...participants, ...requests].flatMap((booking) => {
     const href = messageHref(booking);
@@ -547,7 +545,7 @@ export function HostSession({ session, now, providerId, site = null, ota = null,
                 >
                   {(nameId) =>
                     booking.status === "pending" ? (
-                      <Link href={bookingsHref({ providerId, booking: booking.id })} aria-describedby={nameId} className={consoleButtonClass("secondary", "sm", "mt-2.5")}>
+                      <Link href={bookingsHref({ booking: booking.id })} aria-describedby={nameId} className={consoleButtonClass("secondary", "sm", "mt-2.5")}>
                         予約の詳細で承認する
                       </Link>
                     ) : (

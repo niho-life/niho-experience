@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { hostApiPath } from "@/lib/host/api-path";
-import { HOST_EXPERIENCES_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_EXPERIENCES_PATH } from "@/lib/host/routes";
 import { legacyConsentNeeded, legacyFeeOf, salesPlanProductsFrom, salesPlanRow, SALES_PLAN_LEAD, SALES_PLAN_SUMMARY, type SalesPlanProduct, type SalesPlanRow } from "@/host/sales-plan-rows";
 import { EXPERIENCE_SUPPORT_CONSENT_VERSION, HostExperienceSupportSettings } from "./HostExperienceSupportSettings";
 import { HostReload } from "./HostReload";
@@ -60,9 +60,9 @@ export function HostSalesPlans({ providerId, displayName, legacy }: {
   }, [providerId, attempt]);
 
   const products = load.status === "ready" ? load.products : [];
-  const hasLegacyRow = products.some((product) => salesPlanRow(product, { providerId, legacy, legacyFeeBasisPoints: null }).kind === "legacy");
+  const hasLegacyRow = products.some((product) => salesPlanRow(product, { legacy, legacyFeeBasisPoints: null }).kind === "legacy");
 
-  const rows = products.map((product) => salesPlanRow(product, { providerId, legacy, legacyFeeBasisPoints: fee }));
+  const rows = products.map((product) => salesPlanRow(product, { legacy, legacyFeeBasisPoints: fee }));
   const showLegacy = legacy !== false && (legacy === true || hasLegacyRow);
   const retry = () => { setLoad({ status: "loading" }); setAttempt((value) => value + 1); };
 
@@ -84,7 +84,7 @@ export function HostSalesPlans({ providerId, displayName, legacy }: {
         {load.status === "ready" && rows.length === 0 ? (
           <div className={`${HOST_SURFACE} p-4 md:p-5`}>
             <p className="text-body">まだ体験がありません。体験を作ると、ここに売り方が並びます。</p>
-            <Link href={withProvider(`${HOST_EXPERIENCES_PATH}/new`, providerId)} className={hostActionClass("outline", { small: true, extra: "mt-3" })}>体験を作る</Link>
+            <Link href={`${HOST_EXPERIENCES_PATH}/new`} className={hostActionClass("outline", { small: true, extra: "mt-3" })}>体験を作る</Link>
           </div>
         ) : null}
         {rows.length ? <ul className={HOST_SURFACE}>{rows.map((row) => <Row key={row.id} row={row} />)}</ul> : null}

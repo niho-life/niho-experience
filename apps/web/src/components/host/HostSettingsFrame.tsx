@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { config } from "@/lib/config";
 import type { HostProviderRole } from "@/lib/host/providers";
-import { HOST_ACCOUNT_PATH, HOST_SETTINGS_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_SETTINGS_PATH } from "@/lib/host/routes";
 import { hostSettingsFrameGroups, type HostSettingsFrameKey } from "@/lib/host/settings-frame";
 import { HostIcon } from "./HostIcon";
 import { HostSettingsBackLink } from "./HostSettingsBackLink";
@@ -12,7 +12,6 @@ import { HostSubHeader } from "./HostSubHeader";
 const ITEM = "flex min-h-12 w-full items-center gap-4 rounded-2xl px-4 text-left text-label text-ink hover:bg-sand aria-[current=page]:bg-sand";
 
 export interface HostSettingsFrameProps {
-  providerId: string;
   providerName: string;
   role: HostProviderRole | null;
   /** The item this screen is, or null for the overview and the old all-in-one view. */
@@ -35,21 +34,20 @@ export interface HostSettingsFrameProps {
  * The left list is made from the same groups as the overview (`hostSettingsFrameGroups`), so what a role sees does not change, and
  * its links are plain links: the global leave guard (HostLeaveGuard) asks before any of them leaves unsaved or unconfirmed work.
  */
-export async function HostSettingsFrame({ providerId, providerName, role, current, heading = "p", back = "header", children }: HostSettingsFrameProps) {
+export async function HostSettingsFrame({ providerName, role, current, heading = "p", back = "header", children }: HostSettingsFrameProps) {
   const { translateRoomsEnabled } = await import("@/lib/host/translate-rooms-server");
   const { readHostSession } = await import("@/lib/host/server");
   const { hostTeamMode } = await import("@/lib/host/team-mode-server");
   // メンバー is listed only where members can be managed here at all (the screen would otherwise only say it is not available, #868).
   const session = await readHostSession().catch(() => null);
   const groups = hostSettingsFrameGroups({
-    providerId,
     role,
     articlesEnabled: config.hostArticleLinksEnabled || config.nihoWriterEnabled,
     translationEntry: role === "OWNER" && translateRoomsEnabled(),
     ...(session ? { membersEnabled: hostTeamMode(session) !== "off" } : {}),
   });
   const title = heading === "h1" ? <h1 className="text-title">設定</h1> : <p className="text-title">設定</p>;
-  const overview = withProvider(HOST_SETTINGS_PATH, providerId);
+  const overview = HOST_SETTINGS_PATH;
   return (
     <div data-host-settings-frame className="lg:grid lg:h-[calc(100dvh-var(--host-top,0px))] lg:grid-cols-[400px_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)]">
       <div data-host-settings-list className="hidden min-h-0 overflow-y-auto overscroll-contain border-r border-line lg:block">
@@ -76,14 +74,14 @@ export async function HostSettingsFrame({ providerId, providerName, role, curren
             ))}
           </nav>
           <p className="mt-8 border-t border-line px-4 pt-6 text-meta text-muted [overflow-wrap:anywhere]">
-            通知の届け先やこの端末など、あなた個人の設定は「<Link href={withProvider(HOST_ACCOUNT_PATH, providerId)} className="text-ink underline underline-offset-4">アカウント</Link>」にあります。
+            通知の届け先やこの端末など、あなた個人の設定は「<Link href={HOST_ACCOUNT_PATH} className="text-ink underline underline-offset-4">アカウント</Link>」にあります。
           </p>
         </div>
       </div>
       <div data-host-settings-pane className="min-w-0 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain">
         {/* One way back below lg: phones get the sticky header (md:hidden itself), tablets the same link in the page. */}
         {back === "header" ? <HostSubHeader backHref={overview} backLabel="設定" title="" /> : null}
-        {back ? <div className={`px-6 pt-4 md:px-10 md:pt-6 lg:hidden ${back === "header" ? "hidden md:block" : ""}`}><HostSettingsBackLink providerId={providerId} /></div> : null}
+        {back ? <div className={`px-6 pt-4 md:px-10 md:pt-6 lg:hidden ${back === "header" ? "hidden md:block" : ""}`}><HostSettingsBackLink /></div> : null}
         {children}
       </div>
     </div>

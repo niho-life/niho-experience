@@ -29,7 +29,7 @@ const QUERY = { date: "2026-11-01", start: "10:00", experience: "tea", offer: "s
 function render(now: string, providerId?: string, attendance = false): string {
   const marks = attendance ? { capacity: 8, marks: [{ publicBookingId: CONFIRMED.publicBookingId, status: "ATTENDED" as const, recordedAtUtc: "2026-11-01T01:20:00.000Z" }] } : null;
   const session = siteSessionView([CONFIRMED, REVIEW, CANCELLED, ERASED], QUERY, marks)!;
-  return renderToStaticMarkup(createElement(HostSession, { session, now, providerId: "sample-provider", site: { providerId, attendance } }));
+  return renderToStaticMarkup(createElement(HostSession, { session, now, site: { providerId, attendance } }));
 }
 
 /** The buttons of a guest's 出欠, as rendered: [label, pressed, disabled]. */
@@ -63,7 +63,7 @@ describe("HostSession for this site's bookings", () => {
       expect(withoutNihoContact, absent).not.toContain(absent);
     }
     expect(html).toContain("mailto:info@niho.life?subject=");
-    expect(html).toContain('href="/host/bookings?providerId=sample-provider"');
+    expect(html).toContain('href="/host/bookings"');
   });
 
   it("offers calling the session off with full refunds before the start only (#285 slice 7)", () => {
@@ -76,7 +76,7 @@ describe("HostSession for this site's bookings", () => {
     expect(html).toContain("終了しました");
     expect(html).not.toContain("来なかった");
     expect(html).not.toContain("出欠");
-    expect(html).toContain('href="/host/bookings?providerId=sample-provider"');
+    expect(html).toContain('href="/host/bookings"');
   });
 
   it("records 出欠 where it is kept (#107): locked before the start, open after it, with the capacity", () => {
@@ -112,7 +112,7 @@ describe("HostSession with OTA bookings (#194 PR B)", () => {
   const renderWith = (now: string, extra: ReturnType<typeof ota>[], attendance: boolean) => {
     const session = { ...siteSessionView([CONFIRMED], QUERY, attendance ? { capacity: 8, marks: [] } : null)! };
     return renderToStaticMarkup(createElement(HostSession, {
-      session: { ...session, bookings: [...session.bookings, ...extra] }, now, providerId: "sample-provider",
+      session: { ...session, bookings: [...session.bookings, ...extra] }, now,
       site: { providerId: "sample-provider", attendance }, ota: { attendance },
     }));
   };
@@ -141,7 +141,7 @@ describe("HostSession with OTA bookings (#194 PR B)", () => {
 
   it("is a session of OTA guests alone, with nothing of this site's to call off", () => {
     const session = { date: QUERY.date, start: QUERY.start, end: "20:00", experienceId: QUERY.experience, offerId: QUERY.offer, title: "Dinner", offer: "Dinner", capacity: null, meetingArea: "", bookings: [ota(0)] };
-    const html = renderToStaticMarkup(createElement(HostSession, { session, now: "2026-11-01T09:00", providerId: "sample-provider", site: { providerId: "sample-provider" }, ota: { attendance: false } }));
+    const html = renderToStaticMarkup(createElement(HostSession, { session, now: "2026-11-01T09:00", site: { providerId: "sample-provider" }, ota: { attendance: false } }));
     expect(html).toContain("予約サイトで受けた予約です。取消・返金・予約者とのやりとりは、その予約サイトで行ってください");
     expect(html).not.toContain("この回を中止する");
     expect(html).not.toContain("一部だけの返金はお問い合わせください。");

@@ -1131,7 +1131,8 @@ test("360px and 320px: the list never scrolls sideways, the filters scroll insid
   await mockWriterApi(page);
   await page.goto("/write/write-e2e-fixture/list-states");
   await expect(page.locator("[data-host-header]")).toBeHidden();
-  await expect(page.getByRole("link", { name: "メニュー", exact: true })).toHaveAttribute("href", "/host/menu");
+  // `/write` does not see the host the console keeps chosen (#964): the way back names the host its header shows.
+  await expect(page.getByRole("link", { name: "メニュー", exact: true })).toHaveAttribute("href", "/host/menu?providerId=provider-e2e");
   await expect(page.getByRole("heading", { level: 1, name: "記事" })).toBeVisible();
   const cards = page.locator(".write-card-grid li");
   const first = await cards.first().boundingBox();

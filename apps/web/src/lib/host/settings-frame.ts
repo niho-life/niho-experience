@@ -35,7 +35,6 @@ const KEY_BY_LABEL: Readonly<Record<string, HostSettingsFrameKey>> = {
  * environment flag alone (`translationEntry`); its on/off state is read only by its own screen, so no page loads it for the list.
  */
 export function hostSettingsFrameGroups(input: {
-  providerId: string;
   role: HostProviderRole | null;
   articlesEnabled: boolean;
   translationEntry: boolean;
@@ -43,7 +42,6 @@ export function hostSettingsFrameGroups(input: {
   membersEnabled?: boolean;
 }): readonly HostSettingsFrameGroup[] {
   const groups = hostSettingsIndexGroups({
-    providerId: input.providerId,
     role: input.role,
     articlesEnabled: input.articlesEnabled,
     standaloneTranslation: input.translationEntry ? { status: "error" } : null,

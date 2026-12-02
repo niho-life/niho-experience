@@ -6,13 +6,13 @@ const state = vi.hoisted(() => ({
   list: { status: "unavailable" } as { status: string; reviews?: unknown[] },
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/host/shown-host", () => ({ withShownHost: <Page,>(page: Page) => page }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/host/data", () => ({
   hostPageContext: async () => ({
     session: {},
     provider: { id: "sample-provider", displayName: "Synthetic provider", memberRole: "OWNER" },
     providerNotFound: false,
-    linkProviderId: "sample-provider",
   }),
   loadHostReviews: () => ({ list: state.list, experiences: [], now: "2026-12-01T09:00" }),
 }));
@@ -38,7 +38,7 @@ describe("レビュー when it cannot be shown (#843)", () => {
     const page = await html();
     expect(page).toContain("レビューを読み込めませんでした");
     expect(page).toContain("時間をおいて、ページを読み込み直してください。");
-    expect(page).toContain('href="/host/reviews?providerId=sample-provider"');
+    expect(page).toContain('href="/host/reviews"');
     expect(page).toContain("読み直す");
   });
 

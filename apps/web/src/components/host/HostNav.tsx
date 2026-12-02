@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useContext, useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { hostBackLink, hostTopHeadingTitle, isHostNavActive, providerSwitchPath } from "@/host/nav";
-import { nihoIdOrNull, selectProvider, type AddHostState, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
+import { selectProvider, type AddHostState, type HostConsoleChoice, type HostProviderRole } from "@/lib/host/providers";
 import { HOST_ACCOUNT_PATH, HOST_ANALYTICS_PATH, HOST_CALENDAR_PATH, HOST_DAILY_NAV, HOST_HEADER_NAV, HOST_HOME_PATH, HOST_MENU_PATH, HOST_MESSAGES_PATH, HOST_NAV, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_TRANSLATE_PATH, withProvider } from "@/lib/host/routes";
 import { writeEntryRoleAllowed } from "@/lib/write/entry";
 import { HostIcon, type HostIconName } from "./HostIcon";
@@ -12,6 +12,7 @@ import { HostAddHost } from "./HostAddHost";
 import { HostCalendarDialog } from "./HostCalendarDialog";
 import { HOST_HEADING_ACTIONS_ID } from "./HostHeadingActions";
 import { useHostBadges } from "./HostBadges";
+import { useProviderId } from "./HostSelectedProvider";
 import { InitialAvatar } from "./ui";
 
 /** The sidebar (PC) and the bottom tabs (phones) share one name; only the one for the screen width is shown. */
@@ -87,10 +88,6 @@ export function hostWriterNavAllowed(choice: HostConsoleChoice | null | undefine
   return Boolean(writePath) && (choice?.kind === "MEMBER" && writeEntryRoleAllowed(choice.memberRole) || articleOnly);
 }
 
-/** The chosen provider lives in `?providerId=`; every console link carries it. */
-export function useProviderId(): string | null {
-  return nihoIdOrNull(useSearchParams().get("providerId"));
-}
 
 /** Fired when a header/sidebar menu opens, so the other one closes. */
 const MENU_OPENED_EVENT = "host-menu-opened";
@@ -133,6 +130,11 @@ export function useDetailsMenu(): { menu: RefObject<HTMLDetailsElement | null>; 
   return { menu, close };
 }
 
+/**
+ * The host switch (#964): each host is a link to the same section with `?providerId=`, opened as a new page (not a client
+ * navigation): the proxy keeps the choice in the cookie and opens the section without it, so the whole console (header
+ * included) is drawn again for that host.
+ */
 export function ProviderLinks({ providers, currentId, onPick, basePath }: { providers: readonly HostConsoleChoice[]; currentId: string; onPick: () => void; basePath?: string }) {
   const pathname = usePathname();
   // A page under a section (one experience) may not exist for the other provider: switch to the section itself.
@@ -145,7 +147,7 @@ export function ProviderLinks({ providers, currentId, onPick, basePath }: { prov
         const target = allowedHere ? base : provider.kind === "OPERATOR" ? "/host/calendar" : provider.memberRole === "EDITOR" ? "/host/experiences" : "/host/bookings";
         return (
           <li key={provider.id}>
-            <Link
+            <a
               href={withProvider(target, provider.id)}
               aria-current={selected ? "true" : undefined}
               onClick={onPick}
@@ -156,7 +158,7 @@ export function ProviderLinks({ providers, currentId, onPick, basePath }: { prov
                 <span className="block truncate text-label ">{provider.displayName}</span>
               </span>
               {selected ? <HostIcon name="check" className="size-4 text-ink" /> : null}
-            </Link>
+            </a>
           </li>
         );
       })}
@@ -260,11 +262,10 @@ export function HostTopHeading() {
 export function HostAutomaticBackHeader() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const providerId = useProviderId();
   if (![HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_ACCOUNT_PATH, HOST_TRANSLATE_PATH].includes(pathname)) return null;
   const back = hostBackLink(pathname, searchParams);
   if (!back) return null;
-  return <header className="sticky top-0 z-30 h-14 border-b border-line bg-canvas md:hidden"><div className="flex h-14 items-center px-4"><Link href={withProvider(back.href, providerId)} aria-label={`${back.label}へ戻る`} className="grid size-11 place-items-center rounded-full hover:bg-sand"><HostIcon name="chevronLeft" outline className="size-[22px]" /></Link><span className="ml-1 text-heading ">{pathname === HOST_TRANSLATE_PATH ? "対面通訳" : pathname === HOST_SALES_PATH ? "売上" : pathname === HOST_SETTINGS_PATH ? "設定" : "アカウント"}</span></div></header>;
+  return <header className="sticky top-0 z-30 h-14 border-b border-line bg-canvas md:hidden"><div className="flex h-14 items-center px-4"><Link href={back.href} aria-label={`${back.label}へ戻る`} className="grid size-11 place-items-center rounded-full hover:bg-sand"><HostIcon name="chevronLeft" outline className="size-[22px]" /></Link><span className="ml-1 text-heading ">{pathname === HOST_TRANSLATE_PATH ? "対面通訳" : pathname === HOST_SALES_PATH ? "売上" : pathname === HOST_SETTINGS_PATH ? "設定" : "アカウント"}</span></div></header>;
 }
 
 /** Phones: the role-appropriate sections and menu. */
@@ -289,7 +290,7 @@ export function HostTabBar({ providers }: { providers: readonly HostConsoleChoic
             return (
               <li key={item.href}>
                 <Link
-                  href={withProvider(item.href, providerId)}
+                  href={item.href}
                   aria-current={active ? "page" : undefined}
                   aria-label={hasAttention ? `${item.label}、未対応あり` : item.label}
                   className={["text-nav", (`flex h-14 flex-col items-center justify-center gap-[3px] rounded-[10px]   whitespace-nowrap ${active ? " text-moss" : " text-muted hover:text-ink"}`)].filter(Boolean).join(" ")}

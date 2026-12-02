@@ -14,17 +14,18 @@ import { config } from "@/lib/config";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { providerHostBioRepository } from "@/lib/experience/store-server";
 import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
-import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_ANALYTICS_PATH, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, HOST_TRAVELER_SITE_PATH, withProvider } from "@/lib/host/routes";
+import { hostSupportPath, HOST_ACCOUNT_PATH, HOST_ANALYTICS_PATH, HOST_LOGOUT_PATH, HOST_PROFILE_PATH, HOST_REVIEWS_PATH, HOST_SALES_PATH, HOST_SETTINGS_PATH, HOST_START_PATH, HOST_TRAVELER_SITE_PATH } from "@/lib/host/routes";
 import { hostReviewsUnavailable } from "@/host/reviews-availability";
 import { WRITE_PATH, writeEntryPath, writeEntryRoleAllowed } from "@/lib/write/entry";
 import { isHostSupportSettingsEnabled, isHostSupportSettingsPreview } from "@/lib/host/support-settings-server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "メニュー" };
 type SearchParams = Record<string, string | string[] | undefined>;
 const MENU_ROW = "grid min-h-14 w-full grid-cols-[24px_minmax(0,1fr)_18px] items-center gap-4 rounded-md text-left text-nav  hover:bg-sand";
 const TILE = "flex min-h-28 flex-col rounded-[22px] border border-line p-4 text-body  shadow-sm hover:bg-sand";
 
-export default async function HostMenuPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostMenuPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await hostPageContext(query);
   if (!context) return null;
@@ -40,7 +41,6 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
   const addHost = addHostState(providers, { enabled: config.hostSelfRegistrationEnabled && session.kind === "experience", limit: HOST_PROVIDER_OWNER_LIMIT });
   const canReadProfile = owner && !missing && config.experienceHostPublicationApiEnabled && config.apiMode === "http";
   const bio = canReadProfile ? await providerHostBioRepository()?.getConsoleOverview({ providerId: provider.id, actorId: provider.actorId }).catch(() => null) : null;
-  const href = (path: string) => withProvider(path, context.linkProviderId);
   const showSettings = Boolean(provider || operator?.screens?.includes(HOST_SETTINGS_PATH));
   const showWriter = Boolean(writeEntryPath(config)) && !operator && writeEntryRoleAllowed(provider?.memberRole);
   const showSupportSettings = !provider && (isHostSupportSettingsEnabled() || isHostSupportSettingsPreview());
@@ -66,22 +66,22 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
           <h2 id="menu-profile" className="text-section ">ホストの紹介文を書きませんか</h2>
           <p className="mt-1 text-body text-muted">体験ページで、どんな人が迎えてくれるか伝えられます。</p>
         </div>
-        <Link href={`${href(HOST_PROFILE_PATH)}#host-bio`} className={consoleButtonClass("secondary", "sm")}>紹介文を書く</Link>
+        <Link href={`${HOST_PROFILE_PATH}#host-bio`} className={consoleButtonClass("secondary", "sm")}>紹介文を書く</Link>
       </section> : null}
       {provider ? <div className={`grid gap-3 ${tiles === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
-        {owner ? <Link href={href(HOST_SALES_PATH)} className={TILE}><HostIcon name="sales" outline className="size-8 text-moss" /><span className="mt-auto">売上</span></Link> : null}
-        {showReviews ? <Link href={href(HOST_REVIEWS_PATH)} className={TILE}><HostIcon name="reviews" outline className="size-8 text-moss" /><span className="mt-auto flex flex-wrap items-center gap-1">レビュー<HostMenuReviewBadge /></span></Link> : null}
+        {owner ? <Link href={HOST_SALES_PATH} className={TILE}><HostIcon name="sales" outline className="size-8 text-moss" /><span className="mt-auto">売上</span></Link> : null}
+        {showReviews ? <Link href={HOST_REVIEWS_PATH} className={TILE}><HostIcon name="reviews" outline className="size-8 text-moss" /><span className="mt-auto flex flex-wrap items-center gap-1">レビュー<HostMenuReviewBadge /></span></Link> : null}
         {/* 分析 (#946): the OWNER and every member; the PC header has it after メッセージ. */}
-        <Link href={href(HOST_ANALYTICS_PATH)} className={TILE}><HostIcon name="analytics" outline className="size-8 text-moss" /><span className="mt-auto">分析</span></Link>
+        <Link href={HOST_ANALYTICS_PATH} className={TILE}><HostIcon name="analytics" outline className="size-8 text-moss" /><span className="mt-auto">分析</span></Link>
       </div> : null}
       {showSettings || showSupportSettings || showWriter ? <nav aria-label="メニューの項目" className="mt-5">
-        {showSettings ? <Link href={href(HOST_SETTINGS_PATH)} className={MENU_ROW}><HostIcon name="settings" outline /><span>設定</span><HostIcon name="chevronRight" outline /></Link> : null}
+        {showSettings ? <Link href={HOST_SETTINGS_PATH} className={MENU_ROW}><HostIcon name="settings" outline /><span>設定</span><HostIcon name="chevronRight" outline /></Link> : null}
         {showSupportSettings ? <Link href={hostSupportPath()} className={MENU_ROW}><HostIcon name="settings" outline /><span>NIHOサポート設定</span><HostIcon name="chevronRight" outline /></Link> : null}
         {showWriter ? <Link href={WRITE_PATH} className={MENU_ROW}><HostIcon name="article" outline /><span>記事</span><HostIcon name="chevronRight" outline /></Link> : null}
       </nav> : null}
       <section aria-labelledby="menu-account" className="mt-5 border-t border-line pt-4">
         <h2 id="menu-account" className="mb-1 text-section  text-ink">あなた</h2>
-        <Link href={href(HOST_ACCOUNT_PATH)} className={MENU_ROW}>
+        <Link href={HOST_ACCOUNT_PATH} className={MENU_ROW}>
           <AccountAvatar account={account} className="size-7 text-action-sm" />
           <span className="text-action min-w-0 ">
             <span className="block truncate">{accountLabel(account)}</span>
@@ -99,3 +99,6 @@ export default async function HostMenuPage({ searchParams }: { searchParams: Pro
     </HostPageBody>
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostMenuPage);

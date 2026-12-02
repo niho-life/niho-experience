@@ -30,6 +30,8 @@ const state = vi.hoisted(() => ({
   requests: { record: vi.fn() },
   repository: { adminList: vi.fn(), adminRead: vi.fn(), adminSave: vi.fn() },
   incoming: new Headers(),
+  /** The cookies `next/headers` gives a page (#964): what the proxy's answers left in the browser. */
+  jar: new Map<string, string>(),
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ config: state.config, isPreview: false }));
@@ -41,7 +43,7 @@ vi.mock("google-auth-library", () => ({
     }
   },
 }));
-vi.mock("next/headers", () => ({ headers: async () => state.incoming, cookies: async () => ({ get: () => undefined }) }));
+vi.mock("next/headers", () => ({ headers: async () => state.incoming, cookies: async () => ({ get: (name: string) => (state.jar.has(name) ? { name, value: state.jar.get(name)! } : undefined) }) }));
 vi.mock("@/lib/experience/store-server", () => ({
   adminSessions: () => null,
   operatorCliRequests: () => state.requests,
@@ -53,6 +55,8 @@ import { adminMutationAllowed } from "@/lib/admin/server";
 import { OPERATOR_ASSERTION_HEADER, OPERATOR_BODY_LIMIT, OPERATOR_PHOTO_BODY_LIMIT, operatorApiAllowed, operatorBodyLimit, operatorIdentity } from "@/lib/admin/operator-cli";
 import { adminActorIdForGoogleSubject } from "@niho-experience/experience-store";
 import { config as proxyConfig, proxy } from "./proxy";
+import { HOST_CONSOLE_SECTIONS } from "@/lib/host/chosen-provider";
+import { chosenHost } from "@/lib/host/chosen-provider-server";
 
 const TOKEN = `${"a".repeat(20)}.${"b".repeat(20)}.${"c".repeat(20)}`;
 const goodPayload = () => ({ iss: "https://accounts.google.com", aud: AUDIENCE, sub: SUBJECT, email: "Admin.Sample@niho.life", email_verified: true, hd: "niho.life", exp: Math.floor(Date.now() / 1000) + 3600 });
@@ -122,6 +126,98 @@ describe("deployment candidate hosts", () => {
     expect(result.status).toBe(405);
     expect(result.headers.get("allow")).toBe("GET, HEAD");
     expect(state.requests.record).not.toHaveBeenCalled();
+  });
+});
+
+describe("the host console's ?providerId= (#964)", () => {
+  const request = (path: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
+    new NextRequest(`${SITE}${path}`, { method: init.method ?? "GET", headers: { host: "experience.example.test", ...init.headers } });
+  const cookiesOf = (response: Response) => new Map(response.headers.getSetCookie().map((header) => {
+    const [pair = ""] = header.split("; ");
+    return [pair.slice(0, pair.indexOf("=")), { value: pair.slice(pair.indexOf("=") + 1), header }] as const;
+  }));
+
+  it("runs for the console's pages only, the same list as HOST_CONSOLE_SECTIONS, and never for a host API or a route handler", () => {
+    const matcher = proxyConfig.matcher.filter((entry): entry is string => typeof entry === "string" && entry.startsWith("/host/"));
+    const sections = /\(([^)]+)\)/.exec(matcher.find((entry) => entry.includes(":section("))!)![1]!.split("|");
+    expect(sections).toEqual([...HOST_CONSOLE_SECTIONS]);
+    for (const section of [...HOST_CONSOLE_SECTIONS, "calendar"]) {
+      expect(unstable_doesMiddlewareMatch({ config: proxyConfig, url: `/host/${section}?providerId=provider-a` }), section).toBe(true);
+    }
+    expect(unstable_doesMiddlewareMatch({ config: proxyConfig, url: "/host/experiences/p-1/embed?providerId=" })).toBe(true);
+    for (const url of ["/host/api/badges?providerId=provider-a", "/host/calendar/data?providerId=provider-a", "/host/calendar/google/connect?providerId=provider-a", "/host/auth/login?providerId=provider-a", "/host?providerId=provider-a", "/host/launch", "/experiences/x?providerId=provider-a"]) {
+      expect(unstable_doesMiddlewareMatch({ config: proxyConfig, url }), url).toBe(false);
+    }
+  });
+
+  it("keeps the host chosen in a cookie and opens the same page without it, keeping the other query", async () => {
+    const response = await proxy(request("/host/calendar?providerId=provider-a&view=month"));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`${SITE}/host/calendar?view=month`);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    const chosen = cookiesOf(response).get("niho_host_provider")!;
+    expect(chosen.value).toBe("provider-a");
+    expect(chosen.header).toMatch(/Path=\/host;/);
+    expect(chosen.header).toMatch(/HttpOnly/i);
+    expect(chosen.header).toMatch(/Secure/i);
+    expect(chosen.header).toMatch(/SameSite=lax/i);
+    // What the link asked for is marked, briefly: the page says so if that host cannot be opened.
+    expect(cookiesOf(response).get("niho_host_provider_asked")).toMatchObject({ value: "provider-a" });
+    expect(cookiesOf(response).get("niho_host_provider_asked")!.header).toMatch(/Max-Age=15/);
+    const other = await proxy(request("/host/experiences/p-1?edit=sales&providerId=provider-b"));
+    expect(other.headers.get("location")).toBe(`${SITE}/host/experiences/p-1?edit=sales`);
+    expect(cookiesOf(other).get("niho_host_provider")?.value).toBe("provider-b");
+  });
+
+  it("leaves the one chosen before as it is: only a host the server checked is kept there, so links to hosts this person cannot open never lose it", async () => {
+    // The browser's cookies after the page that opened provider-b wrote it back (checked).
+    state.jar = new Map([["niho_host_provider", "provider-b"], ["niho_host_provider_prev", "provider-b"]]);
+    const follow = async (path: string) => {
+      const header = [...state.jar].map(([name, value]) => `${name}=${value}`).join("; ");
+      const response = await proxy(request(path, { headers: { cookie: header } }));
+      expect(cookiesOf(response).has("niho_host_provider_prev"), path).toBe(false);
+      for (const [name, { value }] of cookiesOf(response)) state.jar.set(name, value);
+    };
+    // Two links in a row to hosts this person cannot open (X, then Y before the page wrote anything back).
+    await follow("/host/bookings?providerId=host-x");
+    await follow("/host/menu?providerId=host-y");
+    expect(state.jar.get("niho_host_provider")).toBe("host-y");
+    expect(state.jar.get("niho_host_provider_prev")).toBe("provider-b");
+    const host = await chosenHost((id) => (id === "provider-b" ? "MEMBER" : null));
+    expect(host).toMatchObject({ id: "provider-b", askedMissing: true, ignored: true });
+    state.jar = new Map();
+  });
+
+  it("takes out an empty or doubled value without a word, and marks a value that is not a host without choosing it", async () => {
+    for (const path of ["/host/bookings?providerId=&filter=past", "/host/bookings?providerId=a&providerId=b&filter=past"]) {
+      const response = await proxy(request(path));
+      expect(response.status, path).toBe(303);
+      expect(response.headers.get("location"), path).toBe(`${SITE}/host/bookings?filter=past`);
+      expect(response.headers.get("set-cookie"), path).toBeNull();
+    }
+    const malformed = await proxy(request("/host/bookings?providerId=..%2Fadmin&filter=past", { headers: { cookie: "niho_host_provider=provider-a" } }));
+    expect(malformed.headers.get("location")).toBe(`${SITE}/host/bookings?filter=past`);
+    expect(cookiesOf(malformed).has("niho_host_provider")).toBe(false);
+    expect(cookiesOf(malformed).get("niho_host_provider_asked")?.value).toBe("!");
+  });
+
+  it("asks the router to open the page anew rather than follow a redirect in a client navigation's fetch", async () => {
+    for (const mode of ["cors", "same-origin", "no-cors"]) {
+      const response = await proxy(request("/host/bookings?providerId=provider-a", { headers: { "sec-fetch-mode": mode } }));
+      expect(response.status, mode).toBe(204);
+      expect(response.headers.get("set-cookie"), mode).toBeNull();
+      expect(response.headers.get("location"), mode).toBeNull();
+    }
+    // Opening the page (and a browser that sends no Fetch Metadata) is redirected.
+    expect((await proxy(request("/host/bookings?providerId=provider-a", { headers: { "sec-fetch-mode": "navigate" } }))).status).toBe(303);
+  });
+
+  it("passes a console page without ?providerId=, and any other method, on unchanged", async () => {
+    for (const init of [{}, { method: "POST" }]) {
+      const response = await proxy(request(init.method ? "/host/bookings?providerId=provider-a" : "/host/bookings?filter=past", init));
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      expect(response.headers.get("set-cookie")).toBeNull();
+    }
   });
 });
 

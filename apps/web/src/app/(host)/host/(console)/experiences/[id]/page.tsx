@@ -13,8 +13,9 @@ import { hostPageContext, loadHostExperienceEditor } from "@/host/data";
 import { experiencePath } from "@/host/home";
 import { config } from "@/lib/config";
 import { screenProviderId } from "@/lib/host/api-path";
-import { HOST_EXPERIENCES_PATH, HOST_SETTINGS_PATH, hostPayoutSettingsPath, withProvider } from "@/lib/host/routes";
+import { HOST_EXPERIENCES_PATH, HOST_SETTINGS_PATH, hostPayoutSettingsPath } from "@/lib/host/routes";
 import { providerPagesEnabled } from "@/lib/host/provider-pages-server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "体験の編集" };
 
@@ -43,7 +44,7 @@ function EditorUnavailable({ backHref, pageNotice }: { backHref: string; pageNot
 }
 
 /** 体験の編集 (#89): the page, its photos and offers, and its one listing state. */
-export default async function HostExperiencePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
+async function HostExperiencePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<SearchParams> }) {
   const [{ id }, query] = await Promise.all([params, searchParams]);
   if (config.experienceHostPublicationApiEnabled) {
     const context = await hostPageContext(query);
@@ -52,15 +53,15 @@ export default async function HostExperiencePage({ params, searchParams }: { par
     const owner = context?.provider?.memberRole === "OWNER";
     // With Experience host accounts the OWNER consents in 設定 › 受取口座 (ADR 0003 slice 3), not on NIHO.
     return config.hostAccountsEnabled
-      ? <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={hostPayoutSettingsPath(providerId)} paymentConsentLabel="受取口座の同意へ" publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} hostName={context?.provider?.displayName} pageNotice={context?.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />
+      ? <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={hostPayoutSettingsPath(null)} paymentConsentLabel="受取口座の同意へ" publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} hostName={context?.provider?.displayName} pageNotice={context?.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />
       : <HostPublicationWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} owner={owner} membersProviderId={membersProviderId} paymentConsentHref={new URL("/connect/experience-payments", config.nihoWebOrigin).href} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} hostName={context?.provider?.displayName} pageNotice={context?.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
   }
   const context = await hostPageContext(query);
   if (!context) return null;
-  const { provider, linkProviderId, providerNotFound } = context;
+  const { provider, providerNotFound } = context;
   if (!provider) return <HostRegisterPrompt title="体験" providerNotFound={providerNotFound} />;
-  const backHref = withProvider(HOST_EXPERIENCES_PATH, linkProviderId);
-  const settingsHref = withProvider(HOST_SETTINGS_PATH, linkProviderId);
+  const backHref = HOST_EXPERIENCES_PATH;
+  const settingsHref = HOST_SETTINGS_PATH;
   if (providerPagesEnabled()) {
     return <HostLiveExperienceEditor key={`${provider.id}/${id}`} providerId={provider.id} pageId={id} backHref={backHref} role={provider.memberRole} reviewStatus={provider.reviewStatus ?? null} settingsHref={settingsHref} siteUrl={config.siteUrl} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
   }
@@ -81,8 +82,11 @@ export default async function HostExperiencePage({ params, searchParams }: { par
       siteUrl={config.siteUrl}
       backHref={backHref}
       settingsHref={settingsHref}
-      embedHref={config.embedEnabled ? withProvider(`${experiencePath(editor.experience.id)}/embed`, linkProviderId) : null}
+      embedHref={config.embedEnabled ? `${experiencePath(editor.experience.id)}/embed` : null}
       pageNotice={pageNotice}
     />
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostExperiencePage);

@@ -34,7 +34,7 @@ describe("when an open session stops taking bookings (#865)", () => {
 
   it("is on each open session the empty list shows, beside its time", () => {
     const sessions = nextSessions({ occurrences: [occurrence({ id: "a" })] }, "2026-12-01");
-    const html = renderToStaticMarkup(createElement(HostBookingsEmptyView, { next: { status: "done", sessions }, providerId: null, cover: null, ownerPublishedExperience: null })).replace(/<!-- -->/g, "");
+    const html = renderToStaticMarkup(createElement(HostBookingsEmptyView, { next: { status: "done", sessions }, cover: null, ownerPublishedExperience: null })).replace(/<!-- -->/g, "");
     expect(html).toContain("18:00 – 20:00 ・ 受付は 12/5 16:00 まで");
     expect(html).toContain("あと8人");
   });

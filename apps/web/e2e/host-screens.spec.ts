@@ -26,7 +26,7 @@ async function openSettings(page: Page) {
 const isDesktop = (projectName: string) => projectName === "host-desktop";
 /** From lg 設定 moves on to its first item that reads nothing from outside (#844); wait for that before looking at the page. */
 async function settle(page: Page, path: string, projectName: string) {
-  if (path === "/host/settings" && isDesktop(projectName)) await page.waitForURL(/\/host\/profile\?providerId=/);
+  if (path === "/host/settings" && isDesktop(projectName)) await page.waitForURL(/\/host\/profile$/);
 }
 const overflowX = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
@@ -64,7 +64,7 @@ test("ホストの上部ヘッダーとスマホのメニューが画面幅に�
         expect(new Set(boxes.map((box) => box?.x)).size, `${width}px`).toBe(3);
       } else {
         // From lg (#844) the cards give way to the two panes: the left list is 設定's index, and the overview moves on to the first item that reads nothing from outside.
-        await page.waitForURL(/\/host\/profile\?providerId=sample-provider-kitchen$/);
+        await page.waitForURL(/\/host\/profile$/);
         const list = page.getByRole("navigation", { name: "設定の項目", exact: true });
         await expect(list, `${width}px list`).toBeVisible();
         await expect(list.getByRole("link").first(), `${width}px first item`).toBeVisible();
@@ -95,9 +95,9 @@ test("ホストの上部ヘッダーとスマホのメニューが画面幅に�
 
 test("console links carry ?providerId=, and each provider has its own data", async ({ page }, testInfo) => {
   await signIn(page, "?providerId=sample-provider-studio");
-  await expect(page).toHaveURL(/\/host\/experiences\?providerId=sample-provider-studio/);
+  await expect(page).toHaveURL(/\/host\/experiences/);
   for (const [label, path] of [["体験", "/host/experiences"], ["カレンダー", "/host/calendar"]]) {
-    await expect(menu(page).getByRole("link", { name: label }), label).toHaveAttribute("href", `${path}?providerId=sample-provider-studio`);
+    await expect(menu(page).getByRole("link", { name: label }), label).toHaveAttribute("href", `${path}`);
   }
   await expect(menu(page).getByRole("link", { name: "予約" })).toHaveCount(0);
   await expect(menu(page).getByRole("link", { name: "売上" })).toHaveCount(0);
@@ -107,12 +107,12 @@ test("console links carry ?providerId=, and each provider has its own data", asy
   await openSettings(page);
   if (isDesktop(testInfo.project.name)) {
     // From lg 設定 opens on its first item that reads nothing from outside (#844), keeping the host.
-    await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
+    await page.waitForURL("**/host/profile");
   } else {
-    await page.waitForURL("**/host/settings?providerId=sample-provider-studio");
+    await page.waitForURL("**/host/settings");
     await expect(page.getByRole("heading", { level: 1, name: "設定" })).toBeVisible();
     await page.locator("main").getByRole("link", { name: /^プロフィール/ }).click();
-    await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
+    await page.waitForURL("**/host/profile");
   }
   const profile = page.locator("main");
   await expect(profile).toContainText("サンプル工房");
@@ -264,12 +264,12 @@ test("設定の後方互換表示は五つのパネルで、集合案内は体�
   await openSettings(page);
   if (isDesktop(testInfo.project.name)) {
     // From lg the overview moves on to the first item that reads nothing from outside (#844); the way to アカウント is in the left list.
-    await page.waitForURL(/\/host\/profile\?providerId=sample-provider-kitchen$/);
+    await page.waitForURL(/\/host\/profile$/);
   } else {
     await page.waitForURL(/\/host\/settings$/);
     await expect(page.getByRole("heading", { level: 1, name: "設定" })).toBeVisible();
   }
-  await expect(page.locator("main").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
+  await expect(page.locator("main").getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account");
   await page.goto("/host/settings?section=all");
   await expect(page.locator("main").getByRole("heading", { level: 2 })).toHaveText(["掲載情報", "売上受取口座", "カレンダー", "通知設定", "売り方"]);
 
@@ -280,7 +280,7 @@ test("設定の後方互換表示は五つのパネルで、集合案内は体�
   await expect(provider.getByRole("textbox", { name: "紹介", exact: true })).toHaveCount(0);
   await expect(provider.getByRole("group", { name: "ホスト紹介" })).toHaveCount(0);
   await expect(provider.getByRole("textbox", { name: "特商法表示 URL" })).toHaveCount(0);
-  await expect(provider.getByRole("link", { name: "販売者情報を確認・編集" })).toHaveAttribute("href", "/host/seller?providerId=sample-provider-kitchen");
+  await expect(provider.getByRole("link", { name: "販売者情報を確認・編集" })).toHaveAttribute("href", "/host/seller");
   const payout = page.getByRole("region", { name: "売上受取口座" });
   await expect(payout).toContainText("準備済み");
   await expect(payout).toContainText("サンプルの台所の口座");
@@ -333,15 +333,15 @@ test("アカウント shows the NIHO profile, notification address and this devi
   await expect(account).not.toContainText("結び付け");
   await expect(page.locator("main")).not.toContainText("メンバーの紹介");
   await expect(account.getByRole("region", { name: "通知の届け先", exact: true }).getByRole("group", { name: "通知メールの宛先" })).toBeVisible();
-  await expect(account.getByRole("link", { name: "通知の種類" })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-studio&section=notifications");
+  await expect(account.getByRole("link", { name: "通知の種類" })).toHaveAttribute("href", "/host/settings?section=notifications");
   await expect(account.getByRole("region", { name: "所属しているホスト" })).toHaveCount(0);
   // The old addresses of these sections land here.
   await page.goto("/host/settings?providerId=sample-provider-kitchen&section=account");
-  await expect(page).toHaveURL(/\/host\/account\?providerId=sample-provider-kitchen$/);
+  await expect(page).toHaveURL(/\/host\/account$/);
   await page.goto("/host/settings?section=device");
   await expect(page).toHaveURL(/\/host\/account#account-device$/);
   await page.goto("/host/settings?providerId=sample-provider-kitchen&section=team");
-  await expect(page).toHaveURL(/\/host\/members\?providerId=sample-provider-kitchen$/);
+  await expect(page).toHaveURL(/\/host\/members$/);
   await expect(page.getByRole("heading", { level: 1, name: "メンバー" })).toBeVisible();
   // No provider (a writer, an operator): still there.
   await signIn(page, "?mock=empty");

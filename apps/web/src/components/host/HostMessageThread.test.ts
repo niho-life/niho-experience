@@ -15,7 +15,7 @@ const booked: HostThread = { id: "th-1", experienceId: "walk", guest: "Emma Wils
 
 function render(thread: HostThread, extra: { loading?: { failed: string | null; onRetry?: () => void } | null } = {}) {
   return renderToStaticMarkup(createElement(HostMessageThread, {
-    thread, experience, today: "2026-12-01", headingId: "thread-heading", backHref: "/host/messages", linkProviderId: null, providerId: "sample-provider",
+    thread, experience, today: "2026-12-01", headingId: "thread-heading", backHref: "/host/messages", providerId: "sample-provider",
     drafts: createMessageDraftStore(), onSend: async () => null, onResolve: async () => ({ ok: true as const, message: "対応済みにしました", changed: false }), ...extra,
   }));
 }

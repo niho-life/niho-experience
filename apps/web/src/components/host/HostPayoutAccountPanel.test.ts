@@ -121,7 +121,7 @@ describe("受取口座 with the host's own Stripe account", () => {
   it("READY with no seller disclosure asks for it first, with no consent form", () => {
     const html = renderLoad({ status: "connect", payout: null, direct: section("READY", { disclosure: "missing" }) });
     expect(html).toContain("特定商取引法に基づく表記");
-    expect(html).toContain('href="/host/seller?providerId=provider-a"');
+    expect(html).toContain('href="/host/seller"');
     expect(html).not.toContain(DIRECT_SELLER);
   });
 

@@ -54,7 +54,7 @@ describe("HostLiveCalendarPanel", () => {
   it("has no Google row without Google's sign-in, and keeps the link to the sessions", () => {
     const html = panel(live({ google: null, feed: null }));
     expect(html).not.toContain("Google カレンダー<");
-    expect(html).toContain('href="/host/calendar?providerId=sample-provider"');
+    expect(html).toContain('href="/host/calendar"');
     expect(html).not.toContain("ほかのカレンダーで見る");
   });
 
@@ -87,7 +87,7 @@ describe("HostSettingsForm's カレンダー", () => {
     const failed = form({ status: "error" });
     expect(failed).toContain(`role="alert"`);
     expect(failed).toContain(CALENDAR_LOAD_FAILED_TEXT);
-    expect(failed).toContain('href="/host/calendar?providerId=sample-provider"');
+    expect(failed).toContain('href="/host/calendar"');
   });
 
   it("removes provider review UI only in preview while retaining seller, consent and payout readiness", () => {

@@ -16,6 +16,7 @@ import { sessionQueryOf } from "@/host/session";
 import { HOST_BOOKING_SESSION_PATH } from "@/lib/host/routes";
 import { SITE_SESSION_LOAD_FAILED_TEXT } from "@/host/site-sessions";
 import { loadSiteSession } from "@/host/site-sessions-server";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "参加者と出欠" };
 
@@ -66,29 +67,29 @@ function SessionUnavailable({ backHref, title = UNAVAILABLE.title, body = UNAVAI
  * with their site's badge and phone, and 出欠 where it is kept (0039); a product operator sees them for their products only.
  * The preview shows synthetic ones with `?mock=ota-bookings`.
  */
-export default async function HostSessionPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostSessionPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
-  const { provider, linkProviderId, providerNotFound } = context;
+  const { provider, providerNotFound, chosenOperator } = context;
   const { mockScenario } = context.session;
   const otaShown = otaBookingsShown(mockScenario);
   const session = sessionQueryOf(query);
   const key = (providerId: string) => `${providerId}/${session?.date}/${session?.start}/${session?.experience}/${session?.offer}`;
   // A product operator (#194 PR B): with no provider of NIHO's, or naming one only their grant gives (NIHO's list would
   // fall back to another provider of theirs). The same choice as the console's frame.
-  const calendar = (!provider || providerNotFound) && otaShown ? await resolveCalendarContext(query) : null;
+  const calendar = (!provider || providerNotFound || chosenOperator) && otaShown ? await resolveCalendarContext(query) : null;
   if (calendar?.choice?.kind === "OPERATOR" || !provider) {
     // The session's OTA bookings of their products, read only (出欠 where it is kept).
     if (calendar?.choice?.kind !== "OPERATOR") return <HostRegisterPrompt title="予約" providerNotFound={providerNotFound} />;
     if (!session) notFound();
     const ota = await loadOtaSession(calendar.choice.id, null, session, mockScenario);
-    const backHref = bookingsHref({ providerId: linkProviderId });
+    const backHref = bookingsHref();
     if (ota.status === "error") return <SessionUnavailable backHref={backHref} title="参加者を読み込めませんでした" body={OTA_BOOKING_LOAD_FAILED_TEXT} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined} retryHref={selfHref(query)} />;
     const view = ota.status === "live" ? withOtaGuests(null, ota.bookings, session) : null;
     if (!view || ota.status !== "live") notFound();
-    return <HostSession key={key(calendar.choice.id)} session={view} now={ota.now} providerId={linkProviderId} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined} site={{ providerId: calendar.choice.id, messages: false, attendance: false }} ota={{ attendance: ota.attendance }} />;
+    return <HostSession key={key(calendar.choice.id)} session={view} now={ota.now} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined} site={{ providerId: calendar.choice.id, messages: false, attendance: false }} ota={{ attendance: ota.attendance }} />;
   }
   if (provider.memberRole === "EDITOR") notFound();
   if (!session) notFound();
@@ -97,7 +98,7 @@ export default async function HostSessionPage({ searchParams }: { searchParams: 
   const ota = otaLoad.status === "live" ? { attendance: otaLoad.attendance } : null;
   const otaNow = otaLoad.status === "live" ? otaLoad.now : "";
   const site = await loadSiteSession(provider, session);
-  const backHref = bookingsHref({ providerId: linkProviderId });
+  const backHref = bookingsHref();
   const pageNotice = providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined;
   if (site.status === "error") return <SessionUnavailable backHref={backHref} title="参加者を読み込めませんでした" body={SITE_SESSION_LOAD_FAILED_TEXT} pageNotice={pageNotice} retryHref={selfHref(query)} />;
   if (site.status === "closed" && !otaGuests.length) return <SessionUnavailable backHref={backHref} pageNotice={pageNotice} />;
@@ -108,10 +109,12 @@ export default async function HostSessionPage({ searchParams }: { searchParams: 
       key={key(provider.id)}
       session={view}
       now={site.status === "live" ? site.now : otaNow}
-      providerId={linkProviderId}
       pageNotice={pageNotice}
       site={{ providerId: provider.id, messages: site.status === "live" && site.messages, attendance: site.status === "live" && site.attendance, preview: site.status === "live" ? site.preview : undefined }}
       ota={ota}
     />
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostSessionPage);

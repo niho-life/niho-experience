@@ -310,7 +310,8 @@ test("owner saves a page-only meeting point, applies for the listing, withdraws 
 test("cohost has operational navigation but no sales, Stripe or member controls", async ({ page }, testInfo) => {
   await page.goto("/host/auth/mock-login?mock=cohost");
   await page.goto(`/host/home?providerId=${PROVIDER}`);
-  await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: "メッセージ", exact: true })).toBeVisible();
+  // Its name says 「、未対応あり」 once the badges arrive.
+  await expect(page.getByRole("navigation", { name: "ホストのメニュー" }).getByRole("link", { name: /^メッセージ/ })).toBeVisible();
   await page.goto(`/host/members?providerId=${PROVIDER}`);
   await expect(page.getByText(/スタッフとして、すべての体験/)).toBeVisible();
   await expect(page.getByLabel("登録済みNIHOアカウントのメールアドレス")).toHaveCount(0);
@@ -325,25 +326,25 @@ test("cohost has operational navigation but no sales, Stripe or member controls"
     await banner.locator("summary:visible").click();
   } else {
     await expect(page.getByRole("link", { name: "予約", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "設定へ戻る" })).toHaveAttribute("href", `/host/settings?providerId=${PROVIDER}`);
+    await expect(page.getByRole("link", { name: "設定へ戻る" })).toHaveAttribute("href", `/host/settings`);
   }
   // 設定 is the provider's (the header's menu on PC, the provider chip's menu on phones); メンバー is the owner's.
   await expect(page.getByRole("link", { name: "メンバー", exact: true })).toHaveCount(0);
   if (!testInfo.project.name.includes("desktop")) {
     await page.getByRole("link", { name: "設定へ戻る" }).click();
-    await page.waitForURL(new RegExp(`/host/settings\\?providerId=${PROVIDER}$`));
+    await page.waitForURL(new RegExp(`/host/settings\$`));
   }
   if (testInfo.project.name.includes("desktop")) {
     const accountMenu = page.getByRole("banner").locator("summary:visible");
     await accountMenu.click();
     await expect(page.getByRole("link", { name: "設定", exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "書く", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("banner").getByRole("link", { name: /アカウント$/ })).toHaveAttribute("href", `/host/account?providerId=${PROVIDER}`);
+    await expect(page.getByRole("banner").getByRole("link", { name: /アカウント$/ })).toHaveAttribute("href", `/host/account`);
     await accountMenu.click();
   } else {
     await page.getByRole("link", { name: "メニューへ戻る" }).click();
-    await expect(page).toHaveURL(new RegExp(`/host/menu\\?providerId=${PROVIDER}$`));
-    await expect(page.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("href", `/host/settings?providerId=${PROVIDER}`);
+    await expect(page).toHaveURL(new RegExp(`/host/menu\$`));
+    await expect(page.getByRole("link", { name: "設定", exact: true })).toHaveAttribute("href", `/host/settings`);
     await expect(page.getByRole("region", { name: "あなた" }).getByRole("link", { name: /アカウント$/ })).toBeVisible();
     await expect(page.getByRole("link", { name: "記事", exact: true })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "売上", exact: true })).toHaveCount(0);

@@ -3,8 +3,8 @@ import { NOTIFICATION_SETTINGS_TITLE } from "@/host/notifications";
 import type { StandaloneTranslationSettingsLoad } from "@/host/standalone-translation-settings-server";
 import type { StatusLabel } from "@/host/status";
 import { nihoIdentityOutcomeOrNull } from "./niho-identity";
-import { nihoIdOrNull, type HostProviderRole } from "./providers";
-import { HOST_ACCOUNT_PATH, HOST_MEMBERS_PATH, HOST_PROFILE_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, withProvider, withQuery } from "./routes";
+import type { HostProviderRole } from "./providers";
+import { HOST_ACCOUNT_PATH, HOST_MEMBERS_PATH, HOST_PROFILE_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, withQuery } from "./routes";
 
 /** `meeting`, `team`, `device`, `account` and `support` (NIHOサポート, now 売り方: #940) are legacy URLs that forward to their current destination. */
 export const HOST_SETTINGS_SECTIONS = [
@@ -67,8 +67,9 @@ export function hostSettingsSectionFromHash(value: unknown): HostSettingsSection
   return HASH_SECTIONS[hash] ?? null;
 }
 
-export function hostSettingsSectionPath(providerId: string, section: HostSettingsSection): string {
-  return withQuery(HOST_SETTINGS_PATH, { providerId, section });
+/** A section of 設定. The console keeps the host chosen (#964): the address does not name it. */
+export function hostSettingsSectionPath(section: HostSettingsSection): string {
+  return withQuery(HOST_SETTINGS_PATH, { section });
 }
 
 export interface HostSettingsIndexItem {
@@ -91,46 +92,44 @@ const firstValue = (value: unknown): unknown => Array.isArray(value) ? value[0] 
 
 /**
  * Where an old settings URL now lives: `section=account|device` → あなたのアカウント (`device` at its #account-device),
- * `section=team` → メンバー. Only `providerId` (and `niho` for the account, the sign-in outcome) are carried; null for
+ * `section=team` → メンバー. Only `niho` for the account (the sign-in outcome) is carried (the host stays chosen, #964); null for
  * every other section.
  */
 export function hostSettingsForwardPath(query: Readonly<Record<string, unknown>>): string | null {
   const section = hostSettingsSectionOrNull(query.section);
   if (!section || !FORWARDED_SECTIONS.includes(section)) return null;
-  const providerId = nihoIdOrNull(firstValue(query.providerId));
-  if (section === "team") return withProvider(HOST_MEMBERS_PATH, providerId);
-  if (section === "meeting") return withProvider("/host/experiences", providerId);
-  if (section === "device") return `${withProvider(HOST_ACCOUNT_PATH, providerId)}#account-device`;
-  return withQuery(HOST_ACCOUNT_PATH, { providerId, niho: nihoIdentityOutcomeOrNull(firstValue(query.niho)) });
+  if (section === "team") return HOST_MEMBERS_PATH;
+  if (section === "meeting") return "/host/experiences";
+  if (section === "device") return `${HOST_ACCOUNT_PATH}#account-device`;
+  return withQuery(HOST_ACCOUNT_PATH, { niho: nihoIdentityOutcomeOrNull(firstValue(query.niho)) });
 }
 
 /**
  * The overview exposes settings for the current provider and role. Every destination keeps its own checks.
  */
 export function hostSettingsIndexGroups(input: {
-  providerId: string;
   role: HostProviderRole | null;
   articlesEnabled: boolean;
   standaloneTranslation?: StandaloneTranslationSettingsLoad | null;
   /** False while this environment has no way to manage members at all (the members screen would only say so): the entry is not offered (#868). */
   membersEnabled?: boolean;
 }): readonly HostSettingsIndexGroup[] {
-  const { providerId, role } = input;
-  const section = (value: HostSettingsSection) => hostSettingsSectionPath(providerId, value);
+  const { role } = input;
+  const section = hostSettingsSectionPath;
   const listing: HostSettingsIndexItem[] = [];
   const selling: HostSettingsIndexItem[] = [];
   const operations: HostSettingsIndexItem[] = [];
 
   if (role === "OWNER" || role === "COHOST" || role === "EDITOR") {
-    listing.push({ label: "プロフィール", description: "体験ページの「ホスト」欄に出る紹介と写真", href: withProvider(HOST_PROFILE_PATH, providerId), icon: "providers" });
+    listing.push({ label: "プロフィール", description: "体験ページの「ホスト」欄に出る紹介と写真", href: HOST_PROFILE_PATH, icon: "providers" });
   }
   if (role === "OWNER") {
-    listing.push({ label: "販売者表示", description: "特定商取引法にもとづく表示", href: withProvider(HOST_SELLER_PATH, providerId), icon: "article" });
+    listing.push({ label: "販売者表示", description: "特定商取引法にもとづく表示", href: HOST_SELLER_PATH, icon: "article" });
     selling.push({ label: "受取口座", description: "売上を受け取る口座", href: section("payout"), icon: "sales" });
     // 売り方 (#940): each experience's sales plan, and where to change it (the experience's 販売プラン). Changing a plan is the OWNER's, as the old NIHOサポート
     // was (#868): only the OWNER's list has the entry; the earlier contract's agreement sits folded inside it while that host still has such a sale.
     selling.push({ label: "売り方", description: "体験ごとの売り方と、変える所", href: section("sales"), icon: "tag" });
-    if (input.membersEnabled !== false) operations.push({ label: "メンバー", description: "一緒に運営する人と、その役割・担当", href: withProvider(HOST_MEMBERS_PATH, providerId), icon: "members" });
+    if (input.membersEnabled !== false) operations.push({ label: "メンバー", description: "一緒に運営する人と、その役割・担当", href: HOST_MEMBERS_PATH, icon: "members" });
   }
   operations.push({ label: "カレンダー連携", description: "Google の予定を空き状況に反映", href: section("calendar"), icon: "calendar" });
   // Every signed-in provider role gets the notification switches; the panel keeps provider-wide ones permissioned.

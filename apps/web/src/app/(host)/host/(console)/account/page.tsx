@@ -17,6 +17,7 @@ import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
 import { hostAccountDeletionRepository, hostTeamRepository } from "@/lib/experience/store-server";
 import { isHostMock } from "@/lib/host/server";
 import { hostSettingsSectionPath } from "@/lib/host/settings-navigation";
+import { withShownHost } from "@/host/shown-host";
 
 export const metadata: Metadata = { title: "アカウント" };
 
@@ -28,7 +29,7 @@ type SearchParams = Record<string, string | string[] | undefined>;
  * (the types) is 設定 › 通知設定, reached by the one row here (this group is titled 通知の届け先 so it is not taken for that one); host membership and switching live in メニュー. Opens for a person with no
  * host (a product operator, a writer).
  */
-export default async function HostAccountPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
+async function HostAccountPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const query = await searchParams;
   const context = await hostPageContext(query);
   if (!context) return null;
@@ -89,7 +90,7 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
             </AccountRow>
           ) : null}
           {/* The one way to the host's notice types: they are the host's, shared by its members, and live in 設定. */}
-          {provider ? <HostRow href={hostSettingsSectionPath(provider.id, "notifications")} title={NOTIFICATION_TYPES_LABEL} meta="予約・メッセージ・レビューのどれを知らせるかは、ホストの設定で選びます。" /> : null}
+          {provider ? <HostRow href={hostSettingsSectionPath("notifications")} title={NOTIFICATION_TYPES_LABEL} meta="予約・メッセージ・レビューのどれを知らせるかは、ホストの設定で選びます。" /> : null}
         </AccountSection>
       ) : null}
 
@@ -107,3 +108,6 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
     </HostPageBody>
   );
 }
+
+// The frame takes its host from the page it is around (#964).
+export default withShownHost(HostAccountPage);

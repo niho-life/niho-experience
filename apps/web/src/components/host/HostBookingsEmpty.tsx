@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import type { HostCalendarData } from "@/experience/calendar-contract";
 import { addDays, weekdayJa } from "@/host/format";
-import { HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH } from "@/lib/host/routes";
 import { HostEmptyState } from "./HostEmptyState";
 import { HostPrimaryAction } from "./HostPrimaryAction";
 import { HostRow } from "./HostRow";
@@ -52,8 +52,7 @@ export function nextSessions(data: Pick<HostCalendarData, "occurrences">, today:
  * list is empty because nobody has booked yet, not because nothing is for sale) and the way to the calendar.
  * The photo is the host's own cover when there is one; nothing else is shown in its place.
  */
-export function HostBookingsEmpty({ providerId, providerDataId, today, cover, ownerPublishedExperience }: {
-  providerId: string | null;
+export function HostBookingsEmpty({ providerDataId, today, cover, ownerPublishedExperience }: {
   providerDataId: string;
   today: string;
   cover: string | null;
@@ -74,16 +73,16 @@ export function HostBookingsEmpty({ providerId, providerDataId, today, cover, ow
       .catch((error: unknown) => { if (!(error instanceof DOMException && error.name === "AbortError")) setNext({ status: "failed" }); });
     return () => controller.abort();
   }, [providerDataId, today]);
-  return <HostBookingsEmptyView next={next} providerId={providerId} cover={cover} ownerPublishedExperience={ownerPublishedExperience} />;
+  return <HostBookingsEmptyView next={next} cover={cover} ownerPublishedExperience={ownerPublishedExperience} />;
 }
 
 /** What the empty list shows for what the calendar answered (apart from reading it, so it can be looked at and tested). */
-export function HostBookingsEmptyView({ next, providerId, cover, ownerPublishedExperience }: { next: Next; providerId: string | null; cover: string | null; ownerPublishedExperience: boolean | null }) {
+export function HostBookingsEmptyView({ next, cover, ownerPublishedExperience }: { next: Next; cover: string | null; ownerPublishedExperience: boolean | null }) {
   const sessions = next.status === "done" ? next.sessions : [];
-  const calendar = withProvider(HOST_CALENDAR_PATH, providerId);
+  const calendar = HOST_CALENDAR_PATH;
   // Someone who may edit has one thing to do when nothing is open: add dates, or finish the experience first.
   const action = ownerPublishedExperience === false
-    ? { label: "体験を仕上げる", href: withProvider(HOST_EXPERIENCES_PATH, providerId) }
+    ? { label: "体験を仕上げる", href: HOST_EXPERIENCES_PATH }
     : { label: ownerPublishedExperience && sessions.length === 0 && next.status === "done" ? "開催日を追加" : "カレンダーを見る", href: calendar };
   return (
     <div>

@@ -10,6 +10,7 @@ import { HOST_LAUNCH_PATH } from "@/lib/host/routes";
 import { hostIntroPath } from "@/lib/host/intro-path";
 import { clearLoginCookie, clearRegistrationCookie, clearSessionCookie, hostNotFound, isHostMock, nihoAuthDeps, noStoreJson, renewSession, seeOther, sessionSealer, siteOrigin } from "@/lib/host/server";
 import { accessTokenUsable, ACCOUNT_SESSION_COOKIE, decodeSession, SESSION_COOKIE } from "@/lib/host/session";
+import { clearChosenHostCookies } from "@/lib/host/chosen-provider-server";
 
 /**
  * Experience host accounts (ADR 0003): the session ends in the experience DB and its devices stop receiving push. Best
@@ -39,6 +40,8 @@ async function logoutExperienceSession(request: NextRequest) {
   clearRegistrationCookie(response);
   // A NIHO login's cookies from before the switch go too.
   clearSessionCookie(response);
+  // The host chosen in the console (#964) is not for whoever uses this browser next.
+  clearChosenHostCookies(response);
   return response;
 }
 
@@ -65,5 +68,6 @@ export async function POST(request: NextRequest) {
   const response = seeOther(session?.surface === "app" ? HOST_LAUNCH_PATH : hostIntroPath());
   clearLoginCookie(response);
   clearSessionCookie(response);
+  clearChosenHostCookies(response);
   return response;
 }

@@ -8,6 +8,7 @@ import { readBoundedJson } from "@/lib/host/bounded-json";
 import { hostIntroPath } from "@/lib/host/intro-path";
 import { reauthenticationHref } from "@/lib/host/niho-identity-server";
 import { mutationFromSameOrigin } from "@/lib/host/relay";
+import { clearChosenHostCookies } from "@/lib/host/chosen-provider-server";
 import { clearReturningHostCookie } from "@/lib/host/returning-host";
 import { HOST_ACCOUNT_PATH, HOST_EMAIL_SIGN_IN_PATH, withQuery } from "@/lib/host/routes";
 import { clearLoginCookie, clearRegistrationCookie, clearSessionCookie, isHostMock, noStoreJson, readHostSession } from "@/lib/host/server";
@@ -36,6 +37,8 @@ function signedOut(outcome: "DELETED" | "ALREADY_DELETED"): NextResponse {
   clearLoginCookie(response);
   clearRegistrationCookie(response);
   clearSessionCookie(response);
+  // The host chosen in the console (#964) goes with the account.
+  clearChosenHostCookies(response);
   return response;
 }
 

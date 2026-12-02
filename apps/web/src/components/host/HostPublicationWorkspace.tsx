@@ -21,7 +21,7 @@ import { HostConfirmDialog } from "./HostConfirmDialog";
 import { useHostTranslationAvailable } from "./HostTranslationContext";
 import { HostErrorMessage } from "./HostProviderRequired";
 import { hostErrorText } from "./host-request-error";
-import { hostPayoutSettingsPath, withProvider } from "@/lib/host/routes";
+import { hostCalendarExperiencePath, hostPayoutSettingsPath } from "@/lib/host/routes";
 import { hostApiPath } from "@/lib/host/api-path";
 import { PHOTO_COPY, preparePhoto } from "./host-photo-prepare";
 import {
@@ -119,8 +119,6 @@ export function HostPublicationWorkspace({
 }: Props) {
   const router = useRouter();
   const api = useCallback((path: string) => hostApiPath(path, providerId), [providerId]);
-  /** A link to another host screen keeps the host this one is for (the address carries `?providerId=`). */
-  const page = useCallback((path: string) => withProvider(path, providerId), [providerId]);
   const adminDraft = mode === "admin-draft";
   /** The 代理登録 form. A host creates from the dialog on the list instead. */
   const adminCreate = create && adminDraft;
@@ -291,7 +289,7 @@ export function HostPublicationWorkspace({
     classification: { shown: listing.ja && !classification.hidden && classification.value !== null,
       hasValues: !!(classification.value?.category || classification.value?.area || classification.value?.companions.length || classification.value?.occasions.length) },
     embed: { enabled: embedEnabled, available: providerBookingLinkAvailable(product) && content.japaneseOnly !== true },
-    calendarHref: page(`/host/calendar?experience=${encodeURIComponent(product.id)}`),
+    calendarHref: hostCalendarExperiencePath(providerId, product.id),
   } : null;
   const editorCards = cardInput ? buildEditorCards(cardInput) : [];
   // The default item follows what is saved, not what is being typed: it must not move away from the field the host is writing in.
@@ -589,7 +587,7 @@ export function HostPublicationWorkspace({
       const created = (body as ProductResponse).product;
       saveLocal(storageNamespace, created.id, { slug, title, unitAmount, content: draftContent, terms, media: [] });
       try { window.sessionStorage.removeItem(`${storageNamespace}:new`); } catch { /* Best effort. */ }
-      router.replace(page(`${experiencesBase}/${encodeURIComponent(created.id)}`));
+      router.replace(`${experiencesBase}/${encodeURIComponent(created.id)}`);
     } catch (reason) {
       setError(hostErrorText(reason, "作成の結果を確認できません。入力は残しています。一覧を読み直してください。"));
       // A lost response can still have created the product. Reconcile by the unique seller slug before retry.
@@ -600,7 +598,7 @@ export function HostPublicationWorkspace({
         if (found) {
           saveLocal(storageNamespace, found.id, { slug, title, unitAmount, content: draftContent, terms, media: found.media });
           try { window.sessionStorage.removeItem(`${storageNamespace}:new`); } catch { /* Best effort. */ }
-          router.replace(page(`${experiencesBase}/${encodeURIComponent(found.id)}`));
+          router.replace(`${experiencesBase}/${encodeURIComponent(found.id)}`);
         }
       } catch { /* Keep the entered form; an explicit retry can reconcile again. */ }
     } finally { setBusy(false); }
@@ -933,7 +931,7 @@ export function HostPublicationWorkspace({
       if (!response.ok) throw new Error(apiErrorMessage(body, response.status));
       if (adminDraft) {
         setNotice("事務局の代理公開として公開しました。");
-        router.push(page(experiencesBase));
+        router.push(experiencesBase);
         router.refresh();
         return;
       }
@@ -1079,7 +1077,7 @@ export function HostPublicationWorkspace({
       if (response.status === 409) { address = publicationSlugRetry(address); response = await post(address); }
       const body: unknown = await response.json().catch(() => null);
       if (!response.ok) throw new Error(apiErrorMessage(body, response.status));
-      router.replace(page(`${experiencesBase}/${encodeURIComponent((body as ProductResponse).product.id)}`));
+      router.replace(`${experiencesBase}/${encodeURIComponent((body as ProductResponse).product.id)}`);
     } catch (reason) {
       setError(hostErrorText(reason, "作成の結果を確認できません。入力は残しています。一覧を読み直してください。"));
       // A lost response can still have created the product. Reconcile by the unique seller slug before retry.
@@ -1087,7 +1085,7 @@ export function HostPublicationWorkspace({
         const listResponse = await fetch(api(apiBase), { cache: "no-store", credentials: "same-origin" });
         const listBody = await listResponse.json().catch(() => null);
         const found = isRecord(listBody) && Array.isArray(listBody.products) ? (listBody.products as Product[]).find((item) => item.draft.slug === address) : undefined;
-        if (found) router.replace(page(`${experiencesBase}/${encodeURIComponent(found.id)}`));
+        if (found) router.replace(`${experiencesBase}/${encodeURIComponent(found.id)}`);
       } catch { /* Keep the entered form; an explicit retry can reconcile again. */ }
     } finally { setBusy(false); }
   }
@@ -1095,7 +1093,7 @@ export function HostPublicationWorkspace({
   function closeCreateDialog() {
     if (!createOpen) return;
     setCreateOpen(false);
-    if (hostCreate) router.replace(page(experiencesBase));
+    if (hostCreate) router.replace(experiencesBase);
   }
 
   /**
@@ -1373,7 +1371,7 @@ export function HostPublicationWorkspace({
 
   if (!productId && !adminDraft) return <>
     <HostExperienceList products={products} loaded={listLoaded} error={createOpen ? "" : error} pageNotice={pageNotice} owner={owner} providerId={providerId} hostName={hostName}
-      hrefFor={(id) => page(`${experiencesBase}/${encodeURIComponent(id)}`)} onCreate={() => setCreateOpen(true)} onReload={() => { setError(""); setListAttempt((value) => value + 1); }} />
+      hrefFor={(id) => `${experiencesBase}/${encodeURIComponent(id)}`} onCreate={() => setCreateOpen(true)} onReload={() => { setError(""); setListAttempt((value) => value + 1); }} />
     {createDialog}
   </>;
 
@@ -1384,7 +1382,7 @@ export function HostPublicationWorkspace({
       <div className="mb-4 flex items-center justify-between gap-3"><p className="text-muted">事務局が作成した、一度も公開していない下書き</p><Link className={consoleButtonClass("primary")} href={createHref}>商品を代理登録</Link></div>
       {error ? <p role="alert" className="mb-3 rounded-xl bg-rose-50 p-3 text-rose-900"><HostErrorMessage text={error} /></p> : null}
       {products.length ? <ul className="divide-y divide-line">
-        {products.map((item) => <li key={item.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><Link className="text-action  underline-offset-2 hover:underline" href={page(`${experiencesBase}/${encodeURIComponent(item.id)}`)}>{item.draft.publicTitle || "題名なし"}</Link><p className="text-body text-muted">{item.draft.slug}</p></div><span className="rounded-full bg-sand px-2.5 py-1 text-caption ">{STATUS_COPY[item.status]}</span></li>)}
+        {products.map((item) => <li key={item.id} className="flex items-center justify-between gap-3 py-3"><div className="min-w-0"><Link className="text-action  underline-offset-2 hover:underline" href={`${experiencesBase}/${encodeURIComponent(item.id)}`}>{item.draft.publicTitle || "題名なし"}</Link><p className="text-body text-muted">{item.draft.slug}</p></div><span className="rounded-full bg-sand px-2.5 py-1 text-caption ">{STATUS_COPY[item.status]}</span></li>)}
       </ul> : <p className="py-6 text-center text-muted">{error ? "商品を読み込めませんでした。" : "まだ体験がありません。"}</p>}
     </section>
   </HostPageBody>;
@@ -1402,7 +1400,7 @@ export function HostPublicationWorkspace({
   const textField = (key: string, label: string, value: string, rows = 3) => <Field label={label} value={value} multiline rows={rows} onChange={(next) => updateEnglishContent(key, next)} />;
   const listField = (key: string, label: string) => <Field label={label} value={lines(content[key])} multiline rows={3} onChange={(next) => updateEnglishContent(key, next.split("\n").filter((item) => item.trim().length > 0))} />;
   const galleryMedia = mediaDraft.filter((item) => item.placement === "GALLERY");
-  const calendarHref = adminDraft ? `${experiencesBase}/${encodeURIComponent(product.id)}/calendar` : page(`/host/calendar?experience=${encodeURIComponent(product.id)}`);
+  const calendarHref = adminDraft ? `${experiencesBase}/${encodeURIComponent(product.id)}/calendar` : hostCalendarExperiencePath(providerId, product.id);
   /** The shared publication rules behind the one next-action band and the status popover (#706, #749). */
   const stages = publicationStages({
     status: product.status, publicationBlockers: savedBlockers, pageBlockers: product.pageBlockers, bookingBlockers: product.bookingBlockers,
@@ -1628,9 +1626,9 @@ export function HostPublicationWorkspace({
 
     const memberEditor = <>
       <p className="text-body text-muted">販売者表示: <span className="text-label  text-ink">{product.sellerDisplayName || "未設定"}</span></p>
-      {membersProviderId ? <div className="mt-4"><ProductMemberSelection model={memberSelection} providerId={membersProviderId} disabled={busy || !!conflictProduct} /></div> : null}
+      {membersProviderId ? <div className="mt-4"><ProductMemberSelection model={memberSelection} disabled={busy || !!conflictProduct} /></div> : null}
       <p className="mt-3 text-body text-muted">ホストのプロフィールは設定で編集できます。</p>
-      <Link href={page("/host/profile")} className={`${consoleButtonClass("secondary", "sm")} mt-2 inline-flex`}>ホストのプロフィールを編集</Link>
+      <Link href={"/host/profile"} className={`${consoleButtonClass("secondary", "sm")} mt-2 inline-flex`}>ホストのプロフィールを編集</Link>
     </>;
 
 
@@ -1756,7 +1754,7 @@ export function HostPublicationWorkspace({
           acceptanceMode={nihoSupportAcceptanceMode} onAcceptanceMode={setNihoSupportAcceptanceMode}
           nihoRetrying={nihoSupportCommandId !== null} independentRetrying={independentCommandId !== null}
           onChoose={(plan) => { if (plan === "niho-support") requestNihoSupportSales(); else requestIndependentSales(); }}
-          onStopBooking={() => void changeState("stop-booking")} setupHref={hostPayoutSettingsPath(providerId)} />
+          onStopBooking={() => void changeState("stop-booking")} setupHref={hostPayoutSettingsPath(null)} />
         : <>
           <HostIndependentSalesSection product={product} busy={busy} dirty={dirty} accepted={independentConsentAccepted} onAccept={setIndependentConsentAccepted} retrying={independentCommandId !== null} onChoose={requestIndependentSales} onStopBooking={() => void changeState("stop-booking")} />
           <HostNihoSupportSalesSection product={product} busy={busy} dirty={dirty} accepted={nihoSupportConsentAccepted} onAccept={setNihoSupportConsentAccepted}
@@ -1783,7 +1781,7 @@ export function HostPublicationWorkspace({
             </div>}
             {(publicSiteOrigin && providerBookingLinkAvailable(product)) || (embedEnabled && providerBookingLinkAvailable(product) && !japaneseOnly) ? <div className="mt-2 border-t border-line pt-2">
               {publicSiteOrigin && providerBookingLinkAvailable(product) ? <HostBookingLinkCopy slug={product.draft.slug} origin={publicSiteOrigin} japaneseOnly={japaneseOnly} /> : null}
-              {embedEnabled && providerBookingLinkAvailable(product) && !japaneseOnly ? <Link href={page(`${experiencesBase}/${encodeURIComponent(product.id)}/embed`)} onClick={() => setMenuOpen(false)} className={HOST_MENU_ROW}>自分のサイトに貼る</Link> : null}
+              {embedEnabled && providerBookingLinkAvailable(product) && !japaneseOnly ? <Link href={`${experiencesBase}/${encodeURIComponent(product.id)}/embed`} onClick={() => setMenuOpen(false)} className={HOST_MENU_ROW}>自分のサイトに貼る</Link> : null}
             </div> : null}
           </div> : null}
         </div>;
@@ -1862,7 +1860,7 @@ export function HostPublicationWorkspace({
         <p className="text-body text-muted">{embedIntro(embedTitle || product.draft.publicTitle)}</p>
         {embedReason ? <p className="text-body text-muted">{embedReason}</p> : null}
         {embedReason ? <button type="button" disabled className={consoleButtonClass("secondary")}>埋め込みコードを見る ›</button>
-          : <Link className={consoleButtonClass("secondary")} href={page(`${experiencesBase}/${encodeURIComponent(product.id)}/embed`)}>埋め込みコードを見る ›</Link>}
+          : <Link className={consoleButtonClass("secondary")} href={`${experiencesBase}/${encodeURIComponent(product.id)}/embed`}>埋め込みコードを見る ›</Link>}
       </>,
     };
     const editorInfo: Partial<Record<EditorItem, string>> = {
@@ -1895,7 +1893,7 @@ export function HostPublicationWorkspace({
         const cls = "text-label flex min-h-11 w-full items-center justify-between gap-2 rounded-md text-left text-moss hover:underline";
         if (item && cards.some((entry) => entry.entry === item)) return <li key={code}><button type="button" className={cls} onClick={() => { setBlockerDialog(false); openItem(item); }}>{text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></button></li>;
         if (target?.kind === "calendar") return <li key={code}><Link href={calendarHref} className={cls}>開催枠を設定<HostIcon name="chevronRight" className="size-4 shrink-0" /></Link></li>;
-        if (target?.kind === "href") return <li key={code}><Link href={page(target.href)} className={cls}>{text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></Link></li>;
+        if (target?.kind === "href") return <li key={code}><Link href={target.href} className={cls}>{text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></Link></li>;
         if (paymentConsentHref && (target?.kind === "payment-consent" || ["CONNECT_NOT_READY", "SELLER_MISMATCH"].includes(code) || (code === "SELLER_REQUIRED" && !planChoice) || code.startsWith("READINESS_"))) {
           return <li key={code}><a href={paymentConsentHref} referrerPolicy="no-referrer" className={cls}>{target?.kind === "payment-consent" ? paymentConsentLabel : text}<HostIcon name="chevronRight" className="size-4 shrink-0" /></a></li>;
         }
@@ -1976,7 +1974,7 @@ export function HostPublicationWorkspace({
     return <>
       <HostExperienceEditorLayout
         band={<HostEditorBand
-          back={<Link href={page(experiencesBase)} aria-label="体験へ戻る" className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-sand"><HostIcon name="chevronLeft" outline className="size-5" /></Link>}
+          back={<Link href={experiencesBase} aria-label="体験へ戻る" className="grid size-11 shrink-0 place-items-center rounded-full hover:bg-sand"><HostIcon name="chevronLeft" outline className="size-5" /></Link>}
           hostName={hostName}
           tabs={<HostSegmented label="編集する内容" current={tab} onSelect={onTab} items={EDITOR_TABS.map(([key, label]) => ({ key, label }))} />}
           status={status}
@@ -2151,7 +2149,7 @@ export function HostPublicationWorkspace({
       <section className={`${HOST_SURFACE} space-y-4 p-4 md:p-6`}>
         <h2 className="text-section ">{adminDraft ? "商品写真" : "体験の写真"}</h2>
         <p className="text-body text-muted">{adminDraft ? "代理登録ではこの商品の写真だけを準備できます。" : "ここで設定する写真はこの体験にだけ反映されます。ホスト共通の写真・ロゴはプロフィールで設定できます。"}</p>
-        {!adminDraft ? <Link href={page("/host/profile")} className={`${consoleButtonClass("secondary", "sm")} inline-flex`}>ホストの写真・ロゴをプロフィールで編集</Link> : null}
+        {!adminDraft ? <Link href={"/host/profile"} className={`${consoleButtonClass("secondary", "sm")} inline-flex`}>ホストの写真・ロゴをプロフィールで編集</Link> : null}
         <h3 className="text-heading ">この体験の写真</h3>
         {mediaDraft.map((photo) => <div key={photo.id} className="grid gap-3 rounded-xl border border-line p-3 md:grid-cols-[5rem_1fr]">
           <Image src={photo.previewUrl} alt={photo.altText} width={80} height={80} unoptimized className="size-20 rounded-lg object-cover" />

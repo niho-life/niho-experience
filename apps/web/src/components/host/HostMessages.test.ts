@@ -19,7 +19,7 @@ const threads: HostThread[] = [
 ];
 const props: HostMessagesProps = {
   threads, newThread: null, experiences: [{ id: "walk", title: "Kamakura Community Dinner with Locals" }], today: "2026-12-01", now: "2026-12-01T12:00",
-  linkProviderId: null, providerId: "sample-provider", live: { loaded: [], nextCursor: null },
+  providerId: "sample-provider", live: { loaded: [], nextCursor: null },
 };
 const render = (query: string) => {
   state.query = query;

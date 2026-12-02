@@ -142,7 +142,7 @@ test("提供者情報: preview saves an ordinary change without review", async (
   // One seller-disclosure source: the dedicated screen keeps its own consent and version contract.
   await expect(provider.getByRole("radio", { name: "自分のサイトに表示する" })).toHaveCount(0);
   await expect(provider.getByRole("textbox", { name: "特商法表示 URL" })).toHaveCount(0);
-  await expect(provider.getByRole("link", { name: "販売者情報を確認・編集" })).toHaveAttribute("href", "/host/seller?providerId=sample-provider-kitchen");
+  await expect(provider.getByRole("link", { name: "販売者情報を確認・編集" })).toHaveAttribute("href", "/host/seller");
   await expect(provider.getByRole("group", { name: "販売者表示" })).not.toContainText("準備中");
   await expect(provider).toContainText("掲載に関する規約");
   await expect(provider).toContainText("同意済み");
@@ -181,7 +181,7 @@ test("the payout account: Stripe's page in the preview, and the way back from St
   // The kitchen's account is connected: back from Stripe reads it again. /host passes the way back on to 設定.
   await signIn(page);
   await page.goto("/host?providerId=sample-provider-kitchen&connect=return");
-  await page.waitForURL("**/host/settings?providerId=sample-provider-kitchen");
+  await page.waitForURL("**/host/settings");
   await expect(payoutPanel(page).getByRole("status")).toHaveText("口座の状態を Stripe から読み直しました。");
   await expect(payoutPanel(page)).toContainText("準備済み");
   await expect(payoutPanel(page)).toBeInViewport();
@@ -292,7 +292,7 @@ test.describe("this site's ledger (?mock=site-sales)", () => {
     const september = monthNav(page).getByRole("link", { name: "2026年9月 受取額 ¥32,400" });
     await september.focus();
     await september.press("Enter");
-    await expect(page).toHaveURL(/providerId=sample-provider-kitchen&month=2026-09$/);
+    await expect(page).toHaveURL(/\/host\/sales\?month=2026-09$/);
     await expect(summary(page, "2026年9月")).toContainText("無料予約 1件");
     await expect(summary(page, "2026年9月")).not.toContainText("返金");
     await monthNav(page).getByRole("link", { name: /^2026年8月 / }).click();

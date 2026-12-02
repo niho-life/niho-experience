@@ -1,12 +1,13 @@
 "use client";
 
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { hostBadgesFrom, type HostBadges } from "@/host/badges";
 import { hostApiPath } from "@/lib/host/api-path";
 import { HOST_PUSH_MESSAGE } from "@/lib/host/display";
-import { nihoIdOrNull, selectProvider, type HostConsoleChoice } from "@/lib/host/providers";
+import { selectProvider, type HostConsoleChoice } from "@/lib/host/providers";
 import { HostAppBadge } from "./HostAppWindow";
+import { useProviderId } from "./HostSelectedProvider";
 
 const HOST_BADGES_REFRESH_EVENT = "host-badges-refresh";
 const Badges = createContext<HostBadges | null>(null);
@@ -17,8 +18,8 @@ export function refreshHostBadges(): void {
 
 export function HostBadgesProvider({ providers, pwaEnabled, children }: { providers: readonly HostConsoleChoice[]; pwaEnabled: boolean; children: ReactNode }) {
   const pathname = usePathname();
-  const requested = nihoIdOrNull(useSearchParams().get("providerId"));
-  const { provider } = selectProvider(providers, requested);
+  // The host the frame shows (#964); the badge call names it.
+  const { provider } = selectProvider(providers, useProviderId());
   const providerId = provider?.kind === "MEMBER" ? provider.id : null;
   return <HostBadgeScope key={providerId} pathname={pathname} providerId={providerId} pwaEnabled={pwaEnabled}>{children}</HostBadgeScope>;
 }

@@ -2,9 +2,12 @@ import "server-only";
 import type { ExperienceHostApiClient as SelectedExperienceHostApiClient } from "@niho-experience/api-client/host";
 import type { ExperienceHostApiClient as LegacyExperienceHostApiClient } from "@niho-experience/api-client/legacy-host";
 import { nihoIdOrNull, selectProvider, type HostProvider } from "@/lib/host/providers";
+import { cache } from "react";
+import { chosenHost } from "@/lib/host/chosen-provider-server";
+import { adoptHost } from "./adopted-host-server";
 import { hostApiClient, isHostMock, loadHostProviders, readHostSession, selectedHostApiClient } from "@/lib/host/server";
 import { accessTokenUsable, nihoSessionOrNull, type HostSession, type NihoHostSession } from "@/lib/host/session";
-import { experiencePublicationRepository } from "@/lib/experience/store-server";
+import { experiencePublicationRepository, productOperatorRepository } from "@/lib/experience/store-server";
 import { openStripe, stepNotice, syncStripe } from "./connect";
 import {
   editorExperience,
@@ -33,23 +36,62 @@ export interface HostPageContext {
   providers: HostProvider[];
   /** The provider this page shows; null when the account has none yet. */
   provider: HostProvider | null;
-  /** `?providerId=` named a provider this account cannot open; `provider` is the first one instead. */
+  /**
+   * The host asked for is not one of this account's hosts; `provider` is another one instead. Asked for: a host API's `providerId`
+   * (a product operator's host is one of these there), or a link that just named a host (#964). A page's links never carry the host:
+   * it stays chosen in a cookie.
+   */
   providerNotFound: boolean;
-  /** The URL's own `?providerId=` (when well formed), carried on every link of the page. */
-  linkProviderId: string | null;
+  /**
+   * The chosen host is one whose products this person runs (a product operator's, #194): the screens that have such a host open it
+   * (resolveCalendarContext); `provider` is the first of their own hosts, for the others. Not a host that could not be opened.
+   */
+  chosenOperator: string | null;
+  /**
+   * This browser chose a host (#964) that this person cannot open (a host they left, another account's choice): it was ignored
+   * and the one chosen before it, or the first host, is shown. What came back for the chosen one (Stripe's way back) is not acted on here.
+   */
+  chosenIgnored: boolean;
+}
+
+const pageContext = cache(async (named: string | null, useChosen: boolean): Promise<HostPageContext | null> => {
+  const [load, session] = await Promise.all([loadHostProviders(), readHostSession()]);
+  if (load.status !== "ok" || !session) return null;
+  const base = { session, providers: load.providers };
+  if (named !== null) {
+    const requested = nihoIdOrNull(named);
+    const { provider, requestedMissing } = selectProvider(load.providers, requested);
+    return { ...base, provider, providerNotFound: !requested || requestedMissing, chosenOperator: null, chosenIgnored: false };
+  }
+  if (!useChosen) return { ...base, provider: selectProvider(load.providers, null).provider, providerNotFound: false, chosenOperator: null, chosenIgnored: false };
+  let operatorIds: Promise<ReadonlySet<string>> | null = null;
+  const assignedHosts = () => operatorIds ??= productOperatorHosts(load.actorId);
+  const host = await chosenHost(async (id) => load.providers.some((provider) => provider.id === id) ? "MEMBER" : (await assignedHosts()).has(id) ? "OPERATOR" : null);
+  const { provider } = selectProvider(load.providers, host.kind === "MEMBER" ? host.id : null);
+  return { ...base, provider, providerNotFound: host.askedMissing, chosenOperator: host.kind === "OPERATOR" ? host.id : null, chosenIgnored: host.ignored };
+});
+
+/** The hosts whose products this person runs (product operators, #194); none when they cannot be read. */
+async function productOperatorHosts(actorId: string): Promise<ReadonlySet<string>> {
+  const repository = productOperatorRepository();
+  if (!repository) return new Set();
+  try { return new Set((await repository.listAssignments(actorId)).map((assignment) => assignment.providerId)); }
+  catch { return new Set(); }
 }
 
 /**
  * The signed-in host and the provider a console page shows. Null while the console
  * layout shows sign-in, refresh or error instead (it reads the same cached list).
+ *
+ * The host is the one the request names (`providerId`: a host API's explicit id) or, on a page, the one this browser chose
+ * (#964, chosen-provider.ts) when this person may open it. A host API passes `{ chosen: false }`: it acts on the host its
+ * screen shows, which the screen names, never on a choice made in another tab. Shared within a request.
  */
-export async function hostPageContext(query: SearchParams): Promise<HostPageContext | null> {
-  const [load, session] = await Promise.all([loadHostProviders(), readHostSession()]);
-  if (load.status !== "ok" || !session) return null;
-  const requested = typeof query.providerId === "string" ? query.providerId : null;
-  const linkProviderId = nihoIdOrNull(requested);
-  const { provider, requestedMissing } = selectProvider(load.providers, linkProviderId);
-  return { session, providers: load.providers, provider, providerNotFound: requested !== null && (requestedMissing || !linkProviderId), linkProviderId };
+export async function hostPageContext(query: SearchParams, options: { readonly chosen?: boolean } = {}): Promise<HostPageContext | null> {
+  const context = await pageContext(typeof query.providerId === "string" ? query.providerId : null, options.chosen !== false);
+  // The page shows this host (the frame follows it, withShownHost); a screen that then opens an operator's host says so after.
+  if (context && options.chosen !== false) adoptHost(context.provider?.id ?? null);
+  return context;
 }
 
 export interface HostConsoleData {

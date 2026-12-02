@@ -2,7 +2,7 @@ import Link from "next/link";
 import { NOTIFICATION_LOCKED_TEXT, NOTIFICATION_SETTINGS_TITLE, NOTIFICATION_TYPES_LABEL, type NotificationPanelView, type NotificationRow } from "@/host/notifications";
 import { PREPARING_STATUS } from "@/host/status";
 import type { HostNotificationKey } from "@/host/types";
-import { HOST_ACCOUNT_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH } from "@/lib/host/routes";
 import { FieldRow, FieldSection, SwitchRow } from "./fields";
 import { hostActionClass } from "./host-ui";
 import { StatusPill } from "./ui";
@@ -11,7 +11,6 @@ export function HostNotificationPanel({
   view,
   rows,
   onToggle,
-  providerId,
   standalone = false,
   status = null,
   error = null,
@@ -20,7 +19,6 @@ export function HostNotificationPanel({
   /** The switches as they are on screen: each one saves when it is pressed (#868), so there is no 保存 here. */
   rows: readonly NotificationRow[];
   onToggle: (key: HostNotificationKey, enabled: boolean) => void;
-  providerId: string;
   /** Saving, saved, or a change shown only in the preview. */
   status?: "saving" | "saved" | "preview" | null;
   /** A switch that could not be saved was put back; this says which and why. */
@@ -59,7 +57,7 @@ export function HostNotificationPanel({
       {/* The destinations are the person's own, not the host's: one line leads to アカウント, where they are changed (#868: the rows that said "not available here" are gone). */}
       <section aria-label="通知の届け先" className="mt-2 flex flex-wrap items-center justify-between gap-x-6 gap-y-1 border-t border-line pt-4">
         <p className="text-muted">通知の届け先（メールと、この端末の通知）は、あなた個人の設定です。</p>
-        <Link href={withProvider(HOST_ACCOUNT_PATH, providerId)} className={hostActionClass("link")}>アカウントで変える</Link>
+        <Link href={HOST_ACCOUNT_PATH} className={hostActionClass("link")}>アカウントで変える</Link>
       </section>
   </>;
   if (!standalone) return <FieldSection id="settings-notification" title={NOTIFICATION_SETTINGS_TITLE} status={view.preparing ? PREPARING_STATUS : null}>{content}</FieldSection>;

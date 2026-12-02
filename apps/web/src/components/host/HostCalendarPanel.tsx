@@ -383,7 +383,7 @@ export function HostLiveCalendarPanel({ providerId, load }: { providerId: string
 
       <FieldRow label="開催枠" labelId="settings-calendar-link">
         <div className="flex min-h-10 items-center">
-          <a href={withProvider(HOST_CALENDAR_PATH, providerId)} className="text-action  text-moss underline underline-offset-4">
+          <a href={HOST_CALENDAR_PATH} className="text-action  text-moss underline underline-offset-4">
             カレンダーを開く
           </a>
         </div>

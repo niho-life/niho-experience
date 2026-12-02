@@ -14,7 +14,7 @@ export interface HomeApproval {
   booking: BookingDialogSubject;
 }
 
-/** A row of 次にすること. `href` may carry the target screen's own query (and a hash); the page adds `?providerId=`. */
+/** A row of 次にすること. `href` may carry the target screen's own query (and a hash); it names no host (the console keeps it chosen, #964). */
 export interface HomeTodo {
   key: string;
   /** null for the line after the reviews (ほかに N 件のレビュー). */
@@ -34,7 +34,7 @@ export interface HomeTodo {
 /** A row of the sessions: one date, start time and experience. */
 export interface HomeUpcoming {
   key: string;
-  /** この回 (#107): the session's own screen. The page adds `?providerId=`. */
+  /** この回 (#107): the session's own screen. */
   href: string;
   /** "10月22日（木）" for screen readers; the row shows weekday and day. */
   dateLabel: string;
