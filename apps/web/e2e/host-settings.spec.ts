@@ -527,3 +527,50 @@ test("前の契約の体験が無いホストには、前の契約の条件を�
   await expect(page.locator("details[data-legacy-terms]")).toHaveCount(0);
   await expect(page.getByText("前の契約の条件")).toHaveCount(0);
 });
+
+test("前の契約の条件でサポートを ON→OFF に保存すると、一覧の手数料も 15%→10% に変わる。結果が分からないときは確認中と言う（#940）", async ({ page }, testInfo) => {
+  test.skip(!isDesktop(testInfo.project.name), "保存の流れは画面の幅によらない");
+  const products = [{ id: "p-old", status: "PUBLISHED", draft: { publicTitle: "合成の古い体験" }, publicationBlockers: [], bookingBlockers: [], salesPlan: null }];
+  await page.route("**/host/api/products?**", (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ products }) }));
+  let setting = { providerId: "sample-provider-kitchen", supportEnabled: true, platformFeeBasisPoints: 1500, supportConsentVersion: "2026-10-23", supportAgreementRevision: 1, version: 1 };
+  let failing = false;
+  await page.route("**/host/api/experience-support-settings/**", async (route) => {
+    if (failing) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable" }) });
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON() as { supportEnabled: boolean; expectedVersion: number };
+      expect(body.expectedVersion).toBe(setting.version);
+      setting = { ...setting, supportEnabled: body.supportEnabled, platformFeeBasisPoints: body.supportEnabled ? 1500 : 1000, supportAgreementRevision: setting.supportAgreementRevision + 1, version: setting.version + 1 };
+    }
+    return route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ setting }) });
+  });
+  await signIn(page);
+  await page.goto("/host/settings?providerId=sample-provider-kitchen&section=sales");
+  const row = page.getByRole("region", { name: "体験ごとの売り方" }).getByRole("listitem").filter({ hasText: "合成の古い体験" });
+  await expect(row).toContainText("前の契約（15%）");
+  const terms = page.locator("details[data-legacy-terms]");
+  await terms.locator("summary").click();
+  const save = async () => {
+    await terms.getByRole("radio", { name: /サポートOFF/ }).check();
+    await terms.getByRole("button", { name: "選択内容を確認" }).click();
+    const confirm = page.getByRole("dialog", { name: /サポートをOFFにしますか/ });
+    await confirm.getByRole("checkbox").check();
+    await confirm.getByRole("button", { name: "同意して保存" }).click();
+  };
+  await save();
+  await expect(terms.getByRole("status")).toContainText("同意を保存しました");
+  await expect(row).toContainText("前の契約（10%）");
+  await expect(row).not.toContainText("15%");
+
+  // 保存の結果が分からない（送れたかも、読み直しも失敗）ときは、古い手数料を言い切らない。読み直せたら、その値に戻る。
+  await terms.getByRole("radio", { name: /サポートON/ }).check();
+  failing = true;
+  await terms.getByRole("button", { name: "選択内容を確認" }).click();
+  const confirm = page.getByRole("dialog", { name: /サポートをONにしますか/ });
+  await confirm.getByRole("checkbox").check();
+  await confirm.getByRole("button", { name: "同意して保存" }).click();
+  await expect(terms.getByRole("status")).toContainText("保存結果を確認できませんでした");
+  await expect(row).toContainText("前の契約（手数料を確認中）");
+  failing = false;
+  await terms.getByRole("button", { name: "最新の状態を読み込む" }).click();
+  await expect(row).toContainText("前の契約（10%）");
+});

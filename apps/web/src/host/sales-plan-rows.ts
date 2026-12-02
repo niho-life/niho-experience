@@ -89,9 +89,10 @@ function planLabel(plan: NonNullable<SalesPlanProduct["salesPlan"]>, kind: Sales
 
 /**
  * 体験ごとの1行。`legacy`：サーバーの事実の「前の契約のホストか」（null：確かめられない）。`legacyFeeBasisPoints`：前の契約の手数料（設定の同意から。
- * 分からないときは null）。販売プランが無い体験は、売り方を選ぶ理由がサーバーにあれば「まだ選んでいません」、前の契約のホストなら「前の契約」。
+ * 分からないときは null。保存したが結果を確かめられないときは "checking"：古い手数料を言い切らない）。販売プランが無い体験は、売り方を選ぶ理由が
+ * サーバーにあれば「まだ選んでいません」、前の契約のホストなら「前の契約」。
  */
-export function salesPlanRow(product: SalesPlanProduct, context: { readonly providerId: string | null; readonly legacy: boolean | null; readonly legacyFeeBasisPoints: number | null }): SalesPlanRow {
+export function salesPlanRow(product: SalesPlanProduct, context: { readonly providerId: string | null; readonly legacy: boolean | null; readonly legacyFeeBasisPoints: number | null | "checking" }): SalesPlanRow {
   const href = hostExperienceSalesEditPath(context.providerId, product.id);
   const base = { id: product.id, title: product.title || "（題のない体験）", href };
   const plan = product.salesPlan;
@@ -99,7 +100,8 @@ export function salesPlanRow(product: SalesPlanProduct, context: { readonly prov
     const choiceLeft = product.blockers.some((code) => (PLAN_CHOICE as readonly string[]).includes(code));
     if (choiceLeft || context.legacy === false) return { ...base, kind: "unchosen", label: "まだ選んでいません", facts: [], switchingTo: null, action: "選ぶ" };
     const fee = context.legacyFeeBasisPoints;
-    return { ...base, kind: "legacy", label: fee === null ? "前の契約" : `前の契約（${ratePercent(fee)}）`, facts: [], switchingTo: null, action: "新しい売り方にする" };
+    const label = fee === null ? "前の契約" : fee === "checking" ? "前の契約（手数料を確認中）" : `前の契約（${ratePercent(fee)}）`;
+    return { ...base, kind: "legacy", label, facts: [], switchingTo: null, action: "新しい売り方にする" };
   }
   const kind = planKind(plan);
   const switching = plan.phase !== undefined && plan.phase !== "ACTIVE";
@@ -142,6 +144,14 @@ export function salesPlanProductsFrom(body: unknown): SalesPlanProduct[] | null 
       },
     }];
   });
+}
+
+/**
+ * 前の契約の手数料：ホスト全体の同意が、今の版（`consentVersion`）で記録されているときだけ。それ以外（同意が無い・古い版）は言わない（null）。
+ */
+export function legacyFeeOf(setting: { readonly platformFeeBasisPoints?: unknown; readonly supportConsentVersion?: unknown; readonly supportAgreementRevision?: unknown } | null, consentVersion: string): number | null {
+  if (!setting || setting.supportConsentVersion !== consentVersion || !(Number(setting.supportAgreementRevision) > 0)) return null;
+  return setting.platformFeeBasisPoints === 1000 || setting.platformFeeBasisPoints === 1500 ? setting.platformFeeBasisPoints : null;
 }
 
 /** 前の契約の条件（設定での同意）が要るか：前の契約の体験に、同意が足りないとサーバーが言っているとき。 */

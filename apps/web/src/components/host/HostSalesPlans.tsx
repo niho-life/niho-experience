@@ -3,9 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { hostApiPath } from "@/lib/host/api-path";
-import { hostFetch } from "@/lib/host/client-session";
 import { HOST_EXPERIENCES_PATH, withProvider } from "@/lib/host/routes";
-import { legacyConsentNeeded, salesPlanProductsFrom, salesPlanRow, SALES_PLAN_LEAD, SALES_PLAN_SUMMARY, type SalesPlanProduct, type SalesPlanRow } from "@/host/sales-plan-rows";
+import { legacyConsentNeeded, legacyFeeOf, salesPlanProductsFrom, salesPlanRow, SALES_PLAN_LEAD, SALES_PLAN_SUMMARY, type SalesPlanProduct, type SalesPlanRow } from "@/host/sales-plan-rows";
 import { EXPERIENCE_SUPPORT_CONSENT_VERSION, HostExperienceSupportSettings } from "./HostExperienceSupportSettings";
 import { HostReload } from "./HostReload";
 import { HOST_SURFACE, hostActionClass } from "./host-ui";
@@ -18,20 +17,6 @@ import { StatusPill } from "./ui";
  */
 
 type Load = { status: "loading" } | { status: "error" } | { status: "ready"; products: readonly SalesPlanProduct[] };
-
-/** 前の契約の手数料：ホスト全体の同意が、今の版で記録されているときだけ（それ以外は、手数料を言わない）。 */
-async function legacyFee(providerId: string): Promise<number | null> {
-  try {
-    const response = await hostFetch(`/experience-support-settings/${encodeURIComponent(providerId)}`);
-    if (!response.ok) return null;
-    const body = await response.json().catch(() => null) as { setting?: { platformFeeBasisPoints?: unknown; supportConsentVersion?: unknown; supportAgreementRevision?: unknown } | null } | null;
-    const setting = body?.setting;
-    if (!setting || setting.supportConsentVersion !== EXPERIENCE_SUPPORT_CONSENT_VERSION || !(Number(setting.supportAgreementRevision) > 0)) return null;
-    return setting.platformFeeBasisPoints === 1000 || setting.platformFeeBasisPoints === 1500 ? setting.platformFeeBasisPoints : null;
-  } catch {
-    return null;
-  }
-}
 
 function Row({ row }: { row: SalesPlanRow }) {
   const waiting = row.kind === "unchosen" || row.kind === "legacy";
@@ -61,7 +46,8 @@ export function HostSalesPlans({ providerId, displayName, legacy }: {
   legacy: boolean | null;
 }) {
   const [load, setLoad] = useState<Load>({ status: "loading" });
-  const [fee, setFee] = useState<number | null>(null);
+  /** 前の契約の手数料。下の「前の契約の条件」が同意を読むたび（開いたとき・保存のあと・読み直し）に、その値に合わせる。 */
+  const [fee, setFee] = useState<number | null | "checking">(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -75,12 +61,6 @@ export function HostSalesPlans({ providerId, displayName, legacy }: {
 
   const products = load.status === "ready" ? load.products : [];
   const hasLegacyRow = products.some((product) => salesPlanRow(product, { providerId, legacy, legacyFeeBasisPoints: null }).kind === "legacy");
-  useEffect(() => {
-    if (!hasLegacyRow) return;
-    let active = true;
-    void legacyFee(providerId).then((value) => { if (active) setFee(value); });
-    return () => { active = false; };
-  }, [hasLegacyRow, providerId]);
 
   const rows = products.map((product) => salesPlanRow(product, { providerId, legacy, legacyFeeBasisPoints: fee }));
   const showLegacy = legacy !== false && (legacy === true || hasLegacyRow);
@@ -115,7 +95,7 @@ export function HostSalesPlans({ providerId, displayName, legacy }: {
           <summary className="min-h-12 cursor-pointer py-3 text-label">前の契約の条件</summary>
           <div className="grid gap-3 pb-4">
             <p className="text-body text-muted">「前の契約」の体験は、このホスト全体で同意した条件（サポートの ON／OFF と手数料）で売っています。新しい売り方に切り替えた体験には、この条件は使いません。</p>
-            <HostExperienceSupportSettings embedded providerId={providerId} displayName={displayName} />
+            <HostExperienceSupportSettings embedded providerId={providerId} displayName={displayName} onSetting={(setting) => setFee(setting === "unknown" ? "checking" : legacyFeeOf(setting, EXPERIENCE_SUPPORT_CONSENT_VERSION))} />
           </div>
         </details>
       ) : null}

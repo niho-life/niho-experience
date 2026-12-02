@@ -15,6 +15,7 @@ import { HostPageBody, PageHead } from "./ui";
 const CONSENT_VERSION = "2026-10-23";
 /** 前の契約（ホスト全体のサポート ON/OFF）の同意版。設定の「売り方」が、前の契約の手数料を言うときに使う（#940）。 */
 export const EXPERIENCE_SUPPORT_CONSENT_VERSION = CONSENT_VERSION;
+export type ExperienceSupportSetting = SavedSetting;
 type SavedSetting = {
   providerId: string;
   supportEnabled: boolean;
@@ -64,9 +65,18 @@ export function loadError(status: number): string {
  * `targetList`: the list of 支援設定's targets is open in this environment (staff, the preview), so it is one way back; where it is not (the host
  * accounts' environments) that list only says 準備中, and the way back is 設定, keeping the host (#868).
  * `embedded`: inside 設定 › 売り方, folded under 「前の契約の条件」 (#940): only the agreement itself, without the page's own title, lead and ways back.
- * The agreement (its words, version, API and saving) is the same.
+ * The agreement (its words, version, API and saving) is the same. `onSetting` tells the list above what the agreement now is, each time it is read
+ * (on opening, after a save, on 最新の状態を読み込む): the setting, or `"unknown"` when a save's result could not be confirmed (the list then does not
+ * keep saying the old fee).
  */
-export function HostExperienceSupportSettings({ providerId, displayName, framed = false, targetList = false, embedded = false }: { providerId: string; displayName: string; framed?: boolean; targetList?: boolean; embedded?: boolean }) {
+export function HostExperienceSupportSettings({ providerId, displayName, framed = false, targetList = false, embedded = false, onSetting }: {
+  providerId: string;
+  displayName: string;
+  framed?: boolean;
+  targetList?: boolean;
+  embedded?: boolean;
+  onSetting?: (setting: ExperienceSupportSetting | null | "unknown") => void;
+}) {
   const [saved, setSaved] = useState<SavedSetting | null>(null);
   const [hasSaved, setHasSaved] = useState(false);
   const [choice, setChoice] = useState<boolean | null>(null);
@@ -76,6 +86,8 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
   const [notice, setNotice] = useState<Notice>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const stay = useRef<HTMLButtonElement>(null);
+  const onSettingRef = useRef(onSetting);
+  useEffect(() => { onSettingRef.current = onSetting; });
 
   useEffect(() => {
     const abort = new AbortController();
@@ -88,6 +100,7 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
       setSaved(result.state.setting);
       setHasSaved(true);
       setNotice(null);
+      onSettingRef.current?.(result.state.setting);
     }).finally(() => { if (!abort.signal.aborted) setLoading(false); });
     return () => abort.abort();
   }, [providerId, refreshKey]);
@@ -120,6 +133,7 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
     setSaving(false);
     if (!result.ok) {
       setNotice({ tone: "warning", text: "保存結果を確認できませんでした。選択は残しています。最新の状態を読み込んで確認してください。" });
+      onSettingRef.current?.("unknown");
       return;
     }
     const state = result.state.setting;
@@ -127,6 +141,7 @@ export function HostExperienceSupportSettings({ providerId, displayName, framed 
       && state.version === expectedVersion + 1;
     setSaved(state);
     setHasSaved(true);
+    onSettingRef.current?.(state);
     if (accepted && response?.ok) {
       setChoice(null);
       setNotice({ tone: "success", text: "同意を保存しました。これから受け付ける新しい予約に適用されます。すでにある予約の設定は変わりません。" });

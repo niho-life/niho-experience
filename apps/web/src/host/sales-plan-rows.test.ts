@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { legacyConsentNeeded, salesPlanProductsFrom, salesPlanRow, SALES_PLAN_SUMMARY, type SalesPlanProduct } from "./sales-plan-rows";
+import { legacyConsentNeeded, legacyFeeOf, salesPlanProductsFrom, salesPlanRow, SALES_PLAN_SUMMARY, type SalesPlanProduct } from "./sales-plan-rows";
 
 const product = (salesPlan: SalesPlanProduct["salesPlan"], blockers: string[] = [], title = "合成の茶の体験"): SalesPlanProduct => ({ id: "product-1", title, salesPlan, blockers });
 const niho = { plan: "NIHO_SUPPORT_15", feeBasisPoints: 1500, chargeMode: "PLATFORM", sellerParty: "NIHO", phase: "ACTIVE", pendingPlan: null };
@@ -40,6 +40,21 @@ describe("設定 › 売り方: one row per experience (#940)", () => {
     expect(salesPlanRow(product(null), { ...context, legacy: true })).toMatchObject({ kind: "legacy", label: "前の契約", action: "新しい売り方にする" });
     expect(salesPlanRow(product(null), { ...context, legacy: true, legacyFeeBasisPoints: 1500 }).label).toBe("前の契約（15%）");
     expect(salesPlanRow(product(null, ["SUPPORT_CONSENT_REQUIRED"]), { ...context, legacyFeeBasisPoints: 1000 }).label).toBe("前の契約（10%）");
+  });
+
+  it("follows the earlier contract's agreement as it is read: its fee at the current version, nothing otherwise, and 確認中 while a save is unconfirmed", () => {
+    const setting = (fee: number, version = "2026-10-23", revision: number | null = 1) => ({ platformFeeBasisPoints: fee, supportConsentVersion: version, supportAgreementRevision: revision });
+    expect(legacyFeeOf(setting(1500), "2026-10-23")).toBe(1500);
+    expect(legacyFeeOf(setting(1000), "2026-10-23")).toBe(1000);
+    expect(legacyFeeOf(setting(1500, "2026-01-01"), "2026-10-23")).toBeNull();
+    expect(legacyFeeOf(setting(1500, "2026-10-23", null), "2026-10-23")).toBeNull();
+    expect(legacyFeeOf(setting(1200), "2026-10-23")).toBeNull();
+    expect(legacyFeeOf(null, "2026-10-23")).toBeNull();
+    // ON → OFF を保存すると、一覧の手数料も変わる。結果が分からないあいだは、古い手数料を言い切らない。
+    const legacyRow = (fee: number | null | "checking") => salesPlanRow(product(null), { ...context, legacy: true, legacyFeeBasisPoints: fee }).label;
+    expect(legacyRow(legacyFeeOf(setting(1500), "2026-10-23"))).toBe("前の契約（15%）");
+    expect(legacyRow(legacyFeeOf(setting(1000), "2026-10-23"))).toBe("前の契約（10%）");
+    expect(legacyRow("checking")).toBe("前の契約（手数料を確認中）");
   });
 
   it("opens the earlier contract's agreement when an earlier-contract experience is waiting for it", () => {
