@@ -292,7 +292,8 @@ export function analyticsView(data: HostAnalyticsData, input: {
     },
   ];
 
-  // ファネル：閲覧 → 日程の確認 → 日付の選択 → 支払いへ → 予約。前の段から割合（元が 30 未満は「データ不足」）、いちばん低い段に印。
+  // ファネル：閲覧 → 日程の確認 → 日付の選択 → 支払いへ → 予約。前の段から割合（元が 30 未満は「データ不足」）。
+  // いちばん低い段（`worst`）は、画面には印を付けず（ファクトに判定を付けない、#947）、末尾のインサイトの順を決めるのに使う。
   const counts = [...FUNNEL.map((step) => total(step.key, "current")), funnelBookings];
   const labels = [...FUNNEL.map((step) => step.label), "予約"];
   const keys: AnalyticsFunnelStep["key"][] = [...FUNNEL.map((step) => step.key), "booking"];

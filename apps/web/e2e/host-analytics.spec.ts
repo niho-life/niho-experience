@@ -46,9 +46,9 @@ test("the OWNER reads まとめ, ファネル, 流入経路 and 体験別 for a 
   const funnel = section(page, "ファネル");
   await expect(funnel.getByRole("listitem")).toHaveCount(5);
   await expect(funnel.getByRole("listitem").first()).toContainText("閲覧");
-  // The biggest drop is said in words, not only by its colour.
-  await expect(funnel.locator("[data-worst]")).toHaveCount(1);
-  await expect(funnel.locator("[data-worst]")).toContainText("最大の離脱");
+  // Facts only (#947): each step's count and rate from the step before, no "biggest drop" mark.
+  await expect(funnel).not.toContainText("最大の離脱");
+  await expect(funnel.getByRole("listitem").nth(1)).toContainText("%");
 
   const sources = section(page, "流入経路");
   await expect(sources.locator('[data-analytics-source="niho_list"]').getByRole("rowheader")).toHaveText("NIHO Travel一覧・カテゴリ・ほかの体験");
@@ -81,6 +81,50 @@ test("the OWNER reads まとめ, ファネル, 流入経路 and 体験別 for a 
   await expect(page.locator("[data-analytics-period]")).toHaveText("7月23日〜10月20日（90日）");
   await expect(page.getByRole("status").filter({ hasText: "8月1日から数えています" })).toBeVisible();
   await expect(kpis.locator('[data-analytics-kpi="views"]')).toContainText("前：まだ数えていません");
+  expect(await overflowX(page)).toBeLessThanOrEqual(0);
+});
+
+test("ファクトとインサイト（#947）：ページはファクトだけ、NIHO の読み取りは末尾の「インサイト」にだけ", async ({ page }, testInfo) => {
+  await signIn(page);
+  await page.goto("/host/analytics?providerId=sample-provider-kitchen");
+  await expect(page.locator("[data-analytics-period]")).toBeVisible();
+  // 判定（良好・要改善）・ヒント・診断・体験別の一言は、どこにも無い
+  await expect(page.getByRole("main")).not.toContainText(/良好|要改善|最大の離脱/);
+  await expect(page.getByRole("region", { name: "ヒント" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "診断" })).toHaveCount(0);
+
+  // 見つかり方のファクト（流入経路の下）：カードの表示とクリック、検索はつながっていない（mock）
+  const discovery = section(page, "流入経路").locator("[data-analytics-discovery]");
+  await expect(discovery).toContainText("カードの表示");
+  await expect(discovery.locator("[data-analytics-search]")).toHaveText("検索のデータはまだつながっていません");
+
+  const demand = section(page, "日程の需要");
+  // 暦で選べるのは空きのある日だけ：開催の無い日はほとんど数えられない。満席になった日（10月30日に2人）だけ
+  await expect(demand.locator("[data-analytics-unmet]")).toHaveText("満席の日に選ばれた日：10月30日（金）");
+  if (isDesktop(testInfo.project.name)) {
+    const months = demand.getByRole("group", { name: "表示する月" });
+    await expect(months.getByRole("button", { name: "11月" })).toHaveAttribute("aria-pressed", "true");
+    await expect(demand.getByRole("cell", { name: /11月7日（土）：\d+人・開催なし/ })).toBeVisible();
+    await months.getByRole("button", { name: "10月" }).click();
+    await expect(demand.getByRole("cell", { name: /10月30日（金）：\d+人・満席/ })).toBeVisible();
+  } else {
+    await expect(demand.getByRole("list", { name: "よく選ばれた曜日" }).getByRole("listitem").first()).toContainText("金曜");
+  }
+
+  const engagement = section(page, "エンゲージメント");
+  await expect(engagement.locator('[data-analytics-read="price"]')).toContainText("%");
+  await expect(engagement).toContainText("滞在時間（中央値）");
+
+  // 末尾の「インサイト」：NIHO の読み取りだと書き、事実 → 読み取り → 見てみる先
+  const insights = section(page, "インサイト");
+  await expect(insights).toContainText("数から読み取れることを、NIHO がまとめたものです。");
+  const pickRate = insights.locator('[data-analytics-insight="pick_rate"]');
+  await expect(pickRate).toContainText("日程を開いた人のうち、日付を選んだのは");
+  await expect(pickRate).toContainText("かもしれません");
+  await expect(pickRate.getByRole("link", { name: "カレンダーを見てみる" })).toHaveAttribute("href", /\/host\/calendar\?.*experience=community-dinner/);
+  // インサイトはページの最後の節（ファクトのあと）
+  const sections = await page.getByRole("main").locator("section[aria-labelledby] > div > h2, section[aria-labelledby] > h2").allTextContents();
+  expect(sections.at(-1)).toBe("インサイト");
   expect(await overflowX(page)).toBeLessThanOrEqual(0);
 });
 
