@@ -209,6 +209,52 @@ describe("日程の需要とエンゲージメント（#947）", () => {
     expect(demand.unmet).toEqual([]);
   });
 
+  // 一覧で日付を探した人 (#965)：探したときの空きのまま（いまの開催で照らし直さない）。ファクトの数だけ。
+  const searched = (productId: string, date: string, result: "open" | "full" | "none", visitors: number) => detail(productId, "date_search", `${date}:${result}`, visitors);
+
+  it("一覧で日付を探した人（#965）：1つの体験なら合計と、そのうち開催なし・満席。今日から2人以上の日を、探したときの空きで", () => {
+    const withSearches = data({
+      metrics: funnel("tea", [100, 50, 30, 10]),
+      details: [
+        pick("tea", "2026-12-10", "open", 4),
+        searched("tea", "2026-12-12", "none", 8), searched("tea", "2026-12-11", "full", 3), searched("tea", "2026-12-11", "open", 2),
+        searched("tea", "2026-12-10", "open", 4), searched("tea", "2026-11-28", "none", 5), searched("tea", "2026-12-19", "none", 1),
+        detail("tea", "date_search", "garbage", 9),
+      ],
+    });
+    const demand = insights(withSearches).demand!;
+    expect(demand.listSearch).toEqual({
+      total: { count: 23, none: 14, full: 3 },
+      lines: [{ label: "開催の無い日を一覧で探した人", days: ["12月12日（土）8人"] }, { label: "満席の日を一覧で探した人", days: ["12月11日（金）3人"] }],
+    });
+    // 体験のページで選ばれた日（濃淡・開催の無い日に選ばれた日）には入れない
+    expect(demand.total).toBe(4);
+    expect(demand.unmet).toEqual([]);
+    expect(demand.months[0]!.cells.find((cell) => cell?.date === "2026-12-12")?.count).toBe(0);
+    // 選ばれた日が無くても、一覧で探した人は出す
+    expect(insights(data({ metrics: funnel("tea", [100, 50, 30, 10]), details: [searched("tea", "2026-12-12", "none", 3)] })).demand).toMatchObject({
+      total: 0, listSearch: { total: { count: 3, none: 3, full: 0 }, lines: [{ label: "開催の無い日を一覧で探した人", days: ["12月12日（土）3人"] }] },
+    });
+    // 一覧で探されていなければ出さない
+    expect(insights(data({ metrics: funnel("tea", [100, 50, 30, 10]) })).demand!.listSearch).toBeNull();
+  });
+
+  it("一覧で日付を探した人：体験が2つ以上なら人数を足さず（1回の絞り込みは体験の数だけ数える）、（体験, 日）ごとに体験の名前を添える", () => {
+    const both = data({
+      metrics: [...funnel("tea", [100, 50, 30, 10]), ...funnel("zen", [100, 50, 30, 10])],
+      details: [searched("tea", "2026-12-12", "none", 8), searched("zen", "2026-12-12", "none", 8), searched("zen", "2026-12-13", "open", 4)],
+    });
+    expect(insights(both).demand!.listSearch).toEqual({
+      total: null,
+      lines: [{ label: "開催の無い日を一覧で探した人", days: ["12月12日（土・茶道の体験）8人", "12月12日（土・坐禅の朝）8人"] }],
+    });
+    // 体験を選べば、その体験の合計
+    expect(insights(both, { productId: "zen" }).demand!.listSearch).toEqual({ total: { count: 12, none: 8, full: 0 }, lines: [{ label: "開催の無い日を一覧で探した人", days: ["12月12日（土）8人"] }] });
+    // 足せる行が無ければ、合計も行も無い（画面は「体験を選ぶと、人数が出ます。」）
+    expect(insights(data({ metrics: [...funnel("tea", [100, 50, 30, 10]), ...funnel("zen", [100, 50, 30, 10])], details: [searched("tea", "2026-12-12", "open", 8), searched("zen", "2026-12-12", "open", 3)] })).demand!.listSearch)
+      .toEqual({ total: null, lines: [] });
+  });
+
   it("エンゲージメント：節まで読んだ割合・滞在の中央値・直帰・言語。閲覧30人未満は割合を出さない", () => {
     expect(insights(source).engagement).toEqual({
       reads: [
