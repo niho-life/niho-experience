@@ -1,27 +1,23 @@
-/* eslint-disable @next/next/no-img-element -- authenticated private media cannot use the public image optimizer */
 "use client";
 
-import { hostActionClass } from "@/components/host/host-ui";
 import { Fragment, Slice } from "@tiptap/pm/model";
-import type { Transaction } from "@tiptap/pm/state";
+import { NodeSelection, TextSelection, type Transaction } from "@tiptap/pm/state";
 import { Node, type Editor, type JSONContent } from "@tiptap/core";
 import { ListItem } from "@tiptap/extension-list";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
-import { useEffect, useRef, useState } from "react";
-import { WriteApiError, writeApi, type GuideResponse } from "@/lib/write/api";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { WriteMediaAsset } from "@/lib/write/client-types";
 import { hasEmptyPhotoAlt, legacyPhotoCount, UnsupportedWriteContentError, writeDocumentToMarkdown, writeLinkHref } from "@/lib/write/document";
 import { toggleTextMark, WriteKeyboard } from "@/lib/write/keyboard";
-import { WriteRevokePhotoDialog } from "./WriteDialogs";
-import type { PhotoImpact } from "./write-photo-impact";
+import { guidePhotoSrc, PHOTO_MAX_COUNT, photoFileProblem, uploadGuidePhoto } from "@/lib/write/photo-upload";
+import { fitToolTop, nextToolIndex, writeToolKind, type WriteToolInput, type WriteToolKind } from "./write-tools";
 import { GuideConfirm, GuideNote, WriteTable, WriteTableCell, WriteTableHeader, WriteTableRow, WriteTrailingParagraph } from "./write-nodes";
+import { WritePhotoPicker } from "./WritePhotoPicker";
 
 /** store は、記事専用の写真だけを受け付ける（旧形式＝URL の写真がある下書きは保存を断る）。何が足りないかを先に言う。 */
-const LEGACY_PHOTO_MESSAGE = "旧形式（URL）の写真が残っています。この写真が本文にある間は、保存できません。写真を選んで「写真」から記事専用の写真に入れ替えるか、写真をはずしてください。";
-const PHOTO_TYPES = ["image/jpeg", "image/png"];
-const PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-const PHOTO_MAX_COUNT = 10;
+const LEGACY_PHOTO_MESSAGE = "旧形式（URL）の写真が残っています。この写真が本文にある間は、保存できません。写真を押して「入れ替える」で記事専用の写真に入れ替えるか、「はずす」で外してください。";
 
 function bodyProblemMessage(error: unknown): string {
   return error instanceof UnsupportedWriteContentError ? error.message : "本文を保存できる形に直してください。";
@@ -78,42 +74,104 @@ const GuideFigure = (articleId: string) => Node.create({
     const assetId = typeof HTMLAttributes.assetId === "string" ? HTMLAttributes.assetId : null;
     const alt = typeof HTMLAttributes.alt === "string" ? HTMLAttributes.alt : "";
     if (!assetId) return ["figure", { class: "write-figure write-figure-unresolved" }, ["p", {}, "旧形式の写真です。本文を保存するには差し替えてください。"]];
-    const image = ["img", { src: `/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(assetId)}`, alt, draggable: "false" }];
+    const image = ["img", { src: guidePhotoSrc(articleId, assetId), alt, draggable: "false" }];
     return alt.trim()
       ? ["figure", { class: "write-figure", "data-asset-id": assetId }, image, ["figcaption", {}, alt]]
       : ["figure", { class: "write-figure", "data-asset-id": assetId }, image];
   },
 });
 
+type ToolSpec = { label: string; hint?: string; active?: boolean; disabled?: boolean; onClick: () => void };
+
 /** 道具は、記号ではなく名前を見せる（#870）。見えている文字が、そのまま読み上げの名前になる。`hint` は hover で出す補い。 */
-function Tool({ label, hint, active, disabled, onClick }: { label: string; hint?: string; active?: boolean; disabled?: boolean; onClick: () => void }) {
+function Tool({ label, hint, active, disabled, onClick }: ToolSpec) {
   return <button type="button" className="write-tool" title={hint ?? label} aria-pressed={active} disabled={disabled} onClick={onClick}>{label}</button>;
 }
 
-function uploadPhoto(articleId: string, file: File, onProgress: (value: number) => void): Promise<{ asset: WriteMediaAsset }> {
-  return new Promise((resolve, reject) => {
-    const request = new XMLHttpRequest();
-    request.open("POST", `/write/api/guides/${encodeURIComponent(articleId)}/media`);
-    request.setRequestHeader("content-type", file.type);
-    request.upload.onprogress = (event) => { if (event.lengthComputable) onProgress(Math.round(event.loaded / event.total * 100)); };
-    request.onerror = () => reject(new Error("network"));
-    request.onload = () => {
-      if (request.status < 200 || request.status >= 300) { reject(new Error(String(request.status))); return; }
-      try { resolve(JSON.parse(request.responseText) as { asset: WriteMediaAsset }); }
-      catch { reject(new Error("invalid response")); }
-    };
-    request.send(file);
-  });
+/** 写真を、いまの段落の切れ目の上下で動かす（いちばん外側の並びの中だけ）。動かしたら、写真を選んだままにする。 */
+function moveFigure(editor: Editor, direction: -1 | 1): boolean {
+  const { selection, doc } = editor.state;
+  if (!(selection instanceof NodeSelection) || selection.node.type.name !== "guideFigure") return false;
+  const $pos = doc.resolve(selection.from);
+  if ($pos.depth !== 0) return false;
+  const index = $pos.index(0);
+  const target = index + direction;
+  if (target < 0 || target >= doc.childCount) return false;
+  const offsets: number[] = [];
+  doc.forEach((_node, offset) => offsets.push(offset));
+  const node = selection.node;
+  const targetNode = doc.child(target);
+  let transaction = editor.state.tr.delete(selection.from, selection.from + node.nodeSize);
+  const insertAt = direction === -1 ? offsets[target]! : offsets[target]! + targetNode.nodeSize - node.nodeSize;
+  transaction = transaction.insert(insertAt, node);
+  transaction = transaction.setSelection(NodeSelection.create(transaction.doc, insertAt));
+  editor.view.dispatch(transaction.scrollIntoView());
+  return true;
 }
 
-function removeAssetFigures(editor: Editor, assetId: string) {
-  const positions: number[] = [];
-  editor.state.doc.descendants((node, position) => {
-    if (node.type.name === "guideFigure" && String(node.attrs.assetId).toLowerCase() === assetId.toLowerCase()) positions.push(position);
-  });
-  let transaction = editor.state.tr;
-  for (const position of positions.reverse()) transaction = transaction.delete(position, position + editor.state.doc.nodeAt(position)!.nodeSize);
-  if (transaction.docChanged) editor.view.dispatch(transaction);
+/** 選んでいる所から、道具が何を出すかを決める入力を作る。 */
+function toolInputOf(editor: Editor, flags: { disabled: boolean; narrow: boolean }): WriteToolInput {
+  const { selection } = editor.state;
+  const { $from } = selection;
+  const ancestors: string[] = [];
+  for (let depth = $from.depth; depth > 0; depth--) ancestors.push($from.node(depth).type.name);
+  const node = selection instanceof NodeSelection;
+  return {
+    ...flags,
+    selection: node ? "node" : selection instanceof TextSelection ? "text" : "other",
+    empty: selection.empty,
+    nodeName: node ? selection.node.type.name : null,
+    ancestors,
+    emptyTopParagraph: selection.empty && $from.depth === 1 && $from.parent.type.name === "paragraph" && $from.parent.content.size === 0,
+  };
+}
+
+/** 道具の置き場所（本文の欄の左上から）。「＋」は空の行の左、文字の道具は選んだ文字の上、表・写真の道具はその上。上に収まらなければ下。 */
+function placement(editor: Editor, body: HTMLElement, tool: HTMLElement, kind: WriteToolKind): { top: number; left: number } | null {
+  const box = body.getBoundingClientRect();
+  const view = editor.view;
+  const { selection } = editor.state;
+  const { $from } = selection;
+  if (kind === "plus") {
+    const caret = view.coordsAtPos(selection.from);
+    return { top: Math.round((caret.top + caret.bottom) / 2 - box.top - 22), left: -50 };
+  }
+  let anchor: { left: number; right: number; top: number; bottom: number };
+  /** 左右の基準（表は、表の左端にそろえる）。 */
+  let across: { left: number; right: number } | null = null;
+  if (kind === "table" || kind === "figure") {
+    let dom: globalThis.Node | null = null;
+    if (kind === "figure") dom = view.nodeDOM(selection.from);
+    else {
+      // 縦に長い表は、選んでいるセルを基準にする（表全体は、画面より大きいことがある）
+      let cell: globalThis.Node | null = null;
+      for (let depth = $from.depth; depth > 0; depth--) {
+        const name = $from.node(depth).type.name;
+        if (!cell && (name === "tableCell" || name === "tableHeader")) cell = view.nodeDOM($from.before(depth));
+        if (name === "table") { dom = view.nodeDOM($from.before(depth)); break; }
+      }
+      if (!dom && selection instanceof NodeSelection) dom = view.nodeDOM(selection.from);
+      if (dom instanceof HTMLElement) across = dom.getBoundingClientRect();
+      if (cell instanceof HTMLElement) dom = cell;
+    }
+    if (!(dom instanceof HTMLElement)) return null;
+    anchor = dom.getBoundingClientRect();
+  } else {
+    const start = view.coordsAtPos(selection.from);
+    const end = view.coordsAtPos(selection.to);
+    anchor = { left: Math.min(start.left, end.left), right: Math.max(start.right, end.right), top: Math.min(start.top, end.top), bottom: Math.max(start.bottom, end.bottom) };
+  }
+  const header = document.querySelector(".write-editor-header")?.getBoundingClientRect().bottom ?? 64;
+  // 見えている範囲：上の行の下〜画面の下端（キーボードがあれば、その上）。スマホは、下の1行の上まで。
+  const viewport = window.visualViewport;
+  let visibleBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+  const bar = document.querySelector<HTMLElement>(".write-bottom-bar")?.getBoundingClientRect();
+  if (bar && bar.height > 0) visibleBottom = Math.min(visibleBottom, bar.top);
+  const top = fitToolTop({ anchorTop: anchor.top, anchorBottom: anchor.bottom, toolHeight: tool.offsetHeight, visibleTop: header + 4, visibleBottom: visibleBottom - 4 });
+  const base = across ?? anchor;
+  const wanted = kind === "table" ? base.left - box.left : (anchor.left + anchor.right) / 2 - tool.offsetWidth / 2 - box.left;
+  const left = Math.max(0, Math.min(Math.max(0, box.width - tool.offsetWidth), wanted));
+  return { top: Math.round(top - box.top), left: Math.round(left) };
 }
 
 export function WriteRichTextEditor({
@@ -122,16 +180,14 @@ export function WriteRichTextEditor({
   initialContent,
   initialMarkdown,
   photoAlt,
-  impactOf,
-  revokedAssetId,
+  assets,
+  narrow,
+  mobileToolsHost,
   disabled,
   onChange,
   onCompositionChange,
   onMediaBusyChange,
   onValidationError,
-  beforeRevisionMutation,
-  onRevoked,
-  onConflict,
 }: {
   readonly articleId: string;
   /** The article's language. The body carries it as `lang`, so an English article is shown in the English site's type (#615). */
@@ -141,42 +197,44 @@ export function WriteRichTextEditor({
   readonly initialMarkdown: string;
   /** 説明が空の本文の写真に入れる説明（記事の題。題が無ければ「写真」）。保存する形が、空の説明を持てないため。 */
   readonly photoAlt: string;
-  /** 取り消しの確認に出す、この写真の使われ方。 */
-  readonly impactOf: (assetId: string) => PhotoImpact;
-  readonly revokedAssetId?: string | null;
+  /** 上げてある写真（写真選びの、最初の並び）。 */
+  readonly assets: readonly WriteMediaAsset[];
+  /** 1列の画面。「＋」と文字の道具は、下の1行（`mobileToolsHost`）に置く。 */
+  readonly narrow: boolean;
+  readonly mobileToolsHost: HTMLElement | null;
   readonly disabled?: boolean;
   readonly onChange: (markdown: string) => void;
   readonly onCompositionChange: (composing: boolean) => void;
   readonly onMediaBusyChange: (busy: boolean) => void;
   readonly onValidationError: (message: string | null) => void;
-  readonly beforeRevisionMutation: () => Promise<number | null>;
-  readonly onRevoked: (guide: GuideResponse["guide"], assetId: string) => void;
-  readonly onConflict: () => void;
 }) {
-  const [, redraw] = useState(0);
+  const [version, redraw] = useState(0);
+  const body = useRef<HTMLElement>(null);
+  const tools = useRef<HTMLDivElement>(null);
+  const [floatAt, setFloatAt] = useState<{ top: number; left: number } | null>(null);
+  /** 本文か、道具のどちらかにフォーカスがあるあいだだけ、道具を出す。 */
+  const [focused, setFocused] = useState(false);
+  /** 日本語入力の確定前か。確定前は、出ている道具を変えない（出さない・消さない）。 */
+  const [composing, setComposing] = useState(false);
+  const [heldKind, setHeldKind] = useState<WriteToolKind | null>(null);
+  const [plusOpen, setPlusOpen] = useState(false);
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkValue, setLinkValue] = useState("");
   const [linkError, setLinkError] = useState("");
-  const [photoOpen, setPhotoOpen] = useState(false);
-  const photoOpener = useRef<HTMLButtonElement>(null);
-  const [assets, setAssets] = useState<readonly WriteMediaAsset[]>([]);
-  const [assetId, setAssetId] = useState("");
-  const [alt, setAlt] = useState("");
-  const [credit, setCredit] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<number | null>(null);
-  const [photoError, setPhotoError] = useState("");
-  const [retryFile, setRetryFile] = useState<File | null>(null);
-  const [revokeAsk, setRevokeAsk] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [confirmValue, setConfirmValue] = useState("");
   const [confirmError, setConfirmError] = useState("");
+  const [altOpen, setAltOpen] = useState(false);
+  const [altValue, setAltValue] = useState("");
+  const [picker, setPicker] = useState<"insert" | "replace" | null>(null);
   /** 貼り付け・ドラッグで写真を入れているあいだの進み具合と、入れられなかった理由。 */
   const [pasteStatus, setPasteStatus] = useState("");
   const [pasteProblems, setPasteProblems] = useState<readonly string[]>([]);
   const insertPhotosRef = useRef<(files: readonly File[], at: number) => void>(() => {});
   const insertingRef = useRef(false);
+  const focusToolsRef = useRef<() => void>(() => {});
+  /** Esc：開いている「＋」の一覧・小窓を閉じる（開いていなければ、何もしない）。 */
+  const closeToolsRef = useRef<() => boolean>(() => false);
   const [baseline] = useState<string | null>(() => {
     try { return writeDocumentToMarkdown(initialContent, { photoAlt }); } catch { return null; }
   });
@@ -209,6 +267,12 @@ export function WriteRichTextEditor({
     ],
     editorProps: {
       attributes: { class: "write-prosemirror", "aria-label": "記事本文" },
+      handleKeyDown(_view, event) {
+        // Ctrl/⌘ + / ：いま出ている道具へ行く（Tab でも、本文の次に道具へ行ける）
+        if ((event.metaKey || event.ctrlKey) && event.key === "/") { event.preventDefault(); focusToolsRef.current(); return true; }
+        if (event.key === "Escape" && closeToolsRef.current()) { event.preventDefault(); return true; }
+        return false;
+      },
       handlePaste(view, event) {
         const plain = event.clipboardData?.getData("text/plain");
         // 画像だけ（スクリーンショット・コピーした写真）のときは、本文の写真として入れる。黙って捨てない（#923）。
@@ -236,8 +300,8 @@ export function WriteRichTextEditor({
         return true;
       },
       handleDOMEvents: {
-        compositionstart: () => { onCompositionChange(true); return false; },
-        compositionend: () => { onCompositionChange(false); return false; },
+        compositionstart: () => { setComposing(true); onCompositionChange(true); return false; },
+        compositionend: () => { setComposing(false); onCompositionChange(false); return false; },
       },
     },
     onUpdate: ({ editor: current }) => {
@@ -251,12 +315,17 @@ export function WriteRichTextEditor({
         onChange(markdown === baseline ? initialMarkdown : markdown);
       } catch (error) { onValidationError(bodyProblemMessage(error)); }
     },
-    onSelectionUpdate: () => redraw((value) => value + 1),
+    onSelectionUpdate: () => { setPlusOpen(false); redraw((value) => value + 1); },
+    onFocus: () => setFocused(true),
+    onBlur: ({ event }) => {
+      const next = event.relatedTarget;
+      if (next instanceof globalThis.Node && (tools.current?.contains(next) || mobileToolsHost?.contains(next))) return;
+      setFocused(false);
+    },
   });
 
   // setEditable emits an update by default, which would save an untouched article.
   useEffect(() => { editor?.setEditable(!disabled, false); }, [editor, disabled]);
-  useEffect(() => { if (editor && revokedAssetId) removeAssetFigures(editor, revokedAssetId); }, [editor, revokedAssetId]);
   useEffect(() => { onChangeRef.current = onChange; });
   // 題を直したら、説明が空の写真は、新しい題を使う（本文を書き直さなくても、保存する Markdown が追いつく）。
   useEffect(() => {
@@ -267,88 +336,61 @@ export function WriteRichTextEditor({
     try { onChangeRef.current(writeDocumentToMarkdown(document, { photoAlt })); } catch { /* 本文に直すところがあるときは、書き換えるときに知らせる */ }
   }, [editor, photoAlt]);
 
-  const closePhoto = () => { if (busy) return; setPhotoOpen(false); queueMicrotask(() => photoOpener.current?.focus()); };
-  const begin = () => { setBusy(true); onMediaBusyChange(true); };
-  const end = () => { setBusy(false); setProgress(null); onMediaBusyChange(false); };
-  const loadAssets = async () => {
-    const response = await writeApi<{ assets: WriteMediaAsset[] }>(`/write/api/guides/${encodeURIComponent(articleId)}/media`);
-    setAssets(response.assets);
-    return response.assets;
-  };
-  const openPhoto = async () => {
-    if (!editor || disabled || editor.isActive("listItem")) return;
-    const attrs = editor.isActive("guideFigure") ? editor.getAttributes("guideFigure") : {};
-    const selected = typeof attrs.assetId === "string" ? attrs.assetId : "";
-    setAssetId(selected); setAlt(typeof attrs.alt === "string" ? attrs.alt : ""); setPhotoError(""); setPhotoOpen(true);
-    try {
-      const next = await loadAssets();
-      const asset = next.find((item) => item.id === selected);
-      setCredit(asset?.publicCredit ?? ""); setConfirmed(asset?.webConfirmed ?? false);
-    } catch { setPhotoError("写真一覧を読み込めませんでした。"); }
-  };
-  const upload = async (file: File | null) => {
-    if (!file || busy) return;
-    if (!["image/jpeg", "image/png"].includes(file.type) || file.size > 10 * 1024 * 1024) { setPhotoError("JPEG / PNG（10MB以下）を選んでください。"); return; }
-    setRetryFile(file); begin(); setPhotoError(""); setProgress(0);
-    try {
-      const response = await uploadPhoto(articleId, file, setProgress);
-      setAssetId(response.asset.id);
-      setAssets((items) => [response.asset, ...items.filter((item) => item.id !== response.asset.id)]);
-      setCredit(response.asset.publicCredit ?? ""); setConfirmed(response.asset.webConfirmed); setRetryFile(null);
-    } catch { setPhotoError("アップロードできませんでした。通信を確認して再試行してください。"); }
-    finally { end(); }
-  };
-  const selectAsset = (value: string) => {
-    const asset = assets.find((item) => item.id === value);
-    setAssetId(value); setCredit(asset?.publicCredit ?? ""); setConfirmed(asset?.webConfirmed ?? false); setPhotoError("");
-  };
-  const applyPhoto = async () => {
-    if (!editor || !assetId || !credit.trim() || !confirmed || busy) { setPhotoError("写真、公開クレジット、Web掲載許諾を確認してください。"); return; }
-    begin(); setPhotoError("");
-    try {
-      await writeApi(`/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(assetId)}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ publicCredit: credit.trim(), webConfirmed: true }) });
-      const attrs = { assetId, alt: alt.trim(), originalMarkdown: null };
-      if (editor.isActive("guideFigure")) editor.chain().focus().updateAttributes("guideFigure", attrs).run();
-      else editor.chain().focus().insertContent({ type: "guideFigure", attrs }).run();
-      setPhotoOpen(false); queueMicrotask(() => photoOpener.current?.focus());
-    } catch { setPhotoError("写真を配置できませんでした。もう一度お試しください。"); }
-    finally { end(); }
-  };
-  const detach = () => {
-    editor?.chain().focus().deleteSelection().run();
-    setPhotoOpen(false); queueMicrotask(() => photoOpener.current?.focus());
-  };
-  const revoke = async () => {
-    if (!editor || !assetId || busy) return;
-    setBusy(true); setPhotoError("");
-    let registered = false;
-    try {
-      const expectedRevision = await beforeRevisionMutation();
-      if (expectedRevision === null) { setPhotoError("保存を完了できないため、権利を取り消せません。"); return; }
-      onMediaBusyChange(true); registered = true;
-      const response = await writeApi<GuideResponse>(`/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(assetId)}`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ expectedRevision }) });
-      removeAssetFigures(editor, assetId);
-      onRevoked(response.guide, assetId);
-      setAssets((items) => items.filter((item) => item.id !== assetId)); setAssetId("");
-      setPhotoError("掲載権利を取り消しました。");
-    } catch (error) {
-      if (error instanceof WriteApiError && error.kind === "conflict") onConflict();
-      setPhotoError("掲載権利を取り消せませんでした。最新版を確認してください。");
-    }
-    finally { setBusy(false); setProgress(null); if (registered) onMediaBusyChange(false); }
-  };
+  // ---- 道具：どこに何を出すか（日本語入力の確定前は、出すもの・消すものを変えない） ----
+  const computed = editor && !editor.isDestroyed ? writeToolKind(toolInputOf(editor, { disabled: Boolean(disabled), narrow })) : null;
+  // 確定前でないときの値を覚えておく（描いている最中に、同じ部品の状態として直す）
+  if (!composing && heldKind !== computed) setHeldKind(computed);
+  const kind = composing ? heldKind : computed;
+  const open = Boolean(picker || linkOpen || confirmOpen || altOpen);
+  // フォーカスは、本文の DOM が持っているかを、描くたびに見る（`focus` の知らせの順番にたよらない）
+  const editorFocused = Boolean(editor && !editor.isDestroyed && editor.view.hasFocus());
+  const shown = kind && (focused || editorFocused || open) ? kind : null;
+  useLayoutEffect(() => {
+    if (!editor || !shown || !body.current || !tools.current) return;
+    const next = placement(editor, body.current, tools.current, shown);
+    setFloatAt((previous) => (previous && next && previous.top === next.top && previous.left === next.left) || (!previous && !next) ? previous : next);
+  }, [editor, shown, version, narrow, plusOpen, linkOpen, confirmOpen, altOpen]);
+  useEffect(() => {
+    // 画面を巻いても、道具は見えている範囲に残す（巻くたびに、置き直す）
+    let frame = 0;
+    const update = () => redraw((value) => value + 1);
+    const later = () => { if (frame) return; frame = requestAnimationFrame(() => { frame = 0; update(); }); };
+    window.addEventListener("resize", update);
+    window.addEventListener("scroll", later, { passive: true });
+    window.visualViewport?.addEventListener("resize", later);
+    return () => {
+      window.removeEventListener("resize", update); window.removeEventListener("scroll", later);
+      window.visualViewport?.removeEventListener("resize", later);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
+  useEffect(() => {
+    closeToolsRef.current = () => {
+      if (!plusOpen && !linkOpen && !confirmOpen && !altOpen) return false;
+      setPlusOpen(false); setLinkOpen(false); setConfirmOpen(false); setAltOpen(false);
+      return true;
+    };
+    focusToolsRef.current = () => {
+      const root = narrow ? mobileToolsHost : tools.current;
+      root?.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+    };
+  });
 
-  // ---- 表・囲み・確認の印・写真の貼り付け（#923） ----
   const inTable = Boolean(editor?.isActive("table"));
   const inNote = Boolean(editor?.isActive("guideNote"));
   const inList = Boolean(editor?.isActive("listItem"));
   const table = editor && inTable ? tableAt(editor) : null;
   /** 表・囲み・写真は、段落と同じ高さにしか入れない（リストの中・表の中・囲みの中には入れない）。 */
   const blockOk = Boolean(editor) && !disabled && !inList && !inTable && !inNote;
+  const photoCount = (() => { let count = 0; editor?.state.doc.descendants((node) => { if (node.type.name === "guideFigure") count++; }); return count; })();
+  const photoRoom = photoCount < PHOTO_MAX_COUNT;
+  const backToEditor = () => { requestAnimationFrame(() => editor?.commands.focus()); };
+
+  const openLink = () => { if (!editor) return; setLinkValue(String(editor.getAttributes("link").href ?? "")); setLinkError(""); setPlusOpen(false); setLinkOpen(true); };
   const openConfirm = () => {
     if (!editor || disabled) return;
     setConfirmValue(editor.isActive("guideConfirm") ? String(editor.getAttributes("guideConfirm").value ?? "") : "");
-    setConfirmError(""); setConfirmOpen(true);
+    setConfirmError(""); setPlusOpen(false); setConfirmOpen(true);
   };
   const applyConfirm = () => {
     if (!editor) return;
@@ -360,6 +402,33 @@ export function WriteRichTextEditor({
     setConfirmOpen(false);
   };
   const removeConfirm = () => { editor?.chain().focus().deleteSelection().run(); setConfirmOpen(false); };
+  const applyLink = () => {
+    const href = writeLinkHref(linkValue.trim());
+    if (!href) { setLinkError("https:// または / で始まる安全なURLを入力してください。"); return; }
+    editor?.chain().focus().extendMarkRange("link").setLink({ href }).run();
+    setLinkOpen(false);
+  };
+  const openAlt = () => {
+    if (!editor) return;
+    setAltValue(String(editor.getAttributes("guideFigure").alt ?? "")); setAltOpen(true);
+  };
+  const applyAlt = () => { editor?.chain().focus().updateAttributes("guideFigure", { alt: altValue.trim() }).run(); setAltOpen(false); };
+  const closePopovers = () => { setLinkOpen(false); setConfirmOpen(false); setAltOpen(false); setPlusOpen(false); backToEditor(); };
+
+  const openPicker = (mode: "insert" | "replace") => {
+    if (!editor || disabled) return;
+    if (mode === "insert" && !photoRoom) { setPasteProblems([`写真は、1つの記事に${PHOTO_MAX_COUNT}枚までです。`]); return; }
+    setPlusOpen(false); setPasteProblems([]); setPicker(mode);
+  };
+  const choosePhoto = (asset: WriteMediaAsset) => {
+    const mode = picker;
+    setPicker(null);
+    if (!editor || !mode) return;
+    if (mode === "replace") editor.chain().updateAttributes("guideFigure", { assetId: asset.id, alt: "", originalMarkdown: null }).run();
+    else placePhoto(editor, editor.state.selection.from, { type: "guideFigure", attrs: { assetId: asset.id, alt: "", originalMarkdown: null } });
+    backToEditor();
+  };
+  const closePicker = () => { setPicker(null); backToEditor(); };
 
   const insertPhotos = async (files: readonly File[], at: number) => {
     if (!editor || disabled) return;
@@ -368,9 +437,8 @@ export function WriteRichTextEditor({
     insertingRef.current = true;
     const problems: string[] = [];
     const accepted = files.filter((file) => {
-      if (!file.type.startsWith("image/")) { problems.push(`「${file.name || "ファイル"}」は写真ではありません。JPEG / PNG（10MB以下）を選んでください。`); return false; }
-      if (!PHOTO_TYPES.includes(file.type)) { problems.push(`「${file.name || "画像"}」は入れられません。JPEG か PNG にしてください。`); return false; }
-      if (file.size > PHOTO_MAX_BYTES) { problems.push(`「${file.name || "画像"}」は大きすぎます。10MB以下にしてください。`); return false; }
+      const problem = photoFileProblem(file);
+      if (problem) { problems.push(problem); return false; }
       return true;
     });
     // 1つの記事に入れられる写真の数には上限がある（store が、これを超える本文の保存を断る）。
@@ -387,82 +455,144 @@ export function WriteRichTextEditor({
     const place = { at };
     const follow = ({ transaction }: { transaction: Transaction }) => { if (transaction.docChanged) place.at = transaction.mapping.map(place.at); };
     editor.on("transaction", follow);
-    begin();
+    onMediaBusyChange(true);
     try {
       for (const [index, file] of accepted.entries()) {
         const label = `${index + 1}/${accepted.length}`;
         setPasteStatus(`写真を入れています（${label}）… 0%`);
         try {
-          const response = await uploadPhoto(articleId, file, (value) => setPasteStatus(`写真を入れています（${label}）… ${value}%`));
+          const response = await uploadGuidePhoto(articleId, file, (value) => setPasteStatus(`写真を入れています（${label}）… ${value}%`));
           if (editor.isDestroyed) return;
           // 説明は付けない（任意。空のときは、記事の題を使う）。
           place.at = placePhoto(editor, place.at, { type: "guideFigure", attrs: { assetId: response.asset.id, alt: "", originalMarkdown: null } });
-          setAssets((items) => [...items.filter((item) => item.id !== response.asset.id), response.asset]);
         } catch { problems.push(`「${file.name || "画像"}」を送れませんでした。通信を確認して、もう一度入れてください。`); setPasteProblems([...problems]); }
       }
-    } finally { editor.off("transaction", follow); setPasteStatus(""); insertingRef.current = false; end(); }
+    } finally { editor.off("transaction", follow); setPasteStatus(""); insertingRef.current = false; onMediaBusyChange(false); }
   };
   useEffect(() => { insertPhotosRef.current = (files, at) => { void insertPhotos(files, at); }; });
 
-  return (
-    <section className="write-body-field" aria-labelledby="write-body-label">
-      <div className="write-toolbars">
-      <div className="write-toolbar" role="toolbar" aria-label="本文の書式">
-        <Tool label="本文" hint="ふつうの文にする" active={editor?.isActive("paragraph")} disabled={!editor || disabled} onClick={() => editor?.chain().focus().setParagraph().run()} />
-        <Tool label="見出し" hint="大きな見出し" active={editor?.isActive("heading", { level: 2 })} disabled={!editor || disabled || inTable || inNote} onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()} />
-        <Tool label="小見出し" hint="見出しの下の、小さな見出し" active={editor?.isActive("heading", { level: 3 })} disabled={!editor || disabled || inTable || inNote} onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()} />
-        <Tool label="太字" active={editor?.isActive("bold")} disabled={!editor || disabled} onClick={() => { if (editor) toggleTextMark(editor, "bold"); }} />
-        <Tool label="斜体" active={editor?.isActive("italic")} disabled={!editor || disabled} onClick={() => { if (editor) toggleTextMark(editor, "italic"); }} />
-        <Tool label="リンク" hint="選んだ文字にリンクを付ける（先に文字を選びます）" active={editor?.isActive("link")} disabled={!editor || disabled || editor.state.selection.empty} onClick={() => { if (!editor) return; setLinkValue(String(editor.getAttributes("link").href ?? "")); setLinkError(""); setLinkOpen(true); }} />
-        <Tool label="箇条書き" active={editor?.isActive("bulletList")} disabled={!editor || disabled || inTable} onClick={() => editor?.chain().focus().toggleBulletList().run()} />
-        <Tool label="番号リスト" hint="番号つきの一覧" active={editor?.isActive("orderedList")} disabled={!editor || disabled || inTable} onClick={() => editor?.chain().focus().toggleOrderedList().run()} />
-        <button ref={photoOpener} type="button" className="write-tool" title="写真を本文に入れる（写真は、貼り付けやドラッグでも入れられます）" disabled={!editor || disabled || inList || inTable || inNote} onClick={() => void openPhoto()}>写真</button>
-        <Tool label="表" hint="表を入れる（見出しの行と2行、3列）" disabled={!blockOk || !editor?.can().insertTable({ rows: 3, cols: 3, withHeaderRow: true })} onClick={() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()} />
-        <Tool label="囲み" hint="選んだ段落を、囲みにする（もう一度押すと、囲みをはずす）" active={inNote} disabled={!editor || disabled || inList || inTable || (!inNote && !editor.can().wrapIn("guideNote"))} onClick={() => { if (inNote) editor?.chain().focus().lift("guideNote").run(); else editor?.chain().focus().wrapIn("guideNote").run(); }} />
-        <Tool label="確認の印" hint="あとで事実を確かめる印を、文の中に入れる（公開の前にはずします）" active={editor?.isActive("guideConfirm")} disabled={!editor || disabled} onClick={openConfirm} />
-        <Tool label="戻す" hint="ひとつ前の状態に戻す" disabled={!editor || disabled || !editor.can().undo()} onClick={() => editor?.chain().focus().undo().run()} />
-        <Tool label="やり直す" hint="戻した操作をやり直す" disabled={!editor || disabled || !editor.can().redo()} onClick={() => editor?.chain().focus().redo().run()} />
-      </div>
-      {table ? <div className="write-toolbar write-table-tools" role="toolbar" aria-label="表の操作">
-        <Tool label="下に行を足す" disabled={disabled} onClick={() => editor?.chain().focus().addRowAfter().run()} />
-        <Tool label="上に行を足す" hint="見出しの行の上には足せません" disabled={disabled || table.row === 0} onClick={() => editor?.chain().focus().addRowBefore().run()} />
-        <Tool label="行を消す" hint="見出しの行と、最後の1行は消せません" disabled={disabled || table.row === 0 || table.rows <= 2} onClick={() => editor?.chain().focus().deleteRow().run()} />
-        <Tool label="右に列を足す" disabled={disabled} onClick={() => editor?.chain().focus().addColumnAfter().run()} />
-        <Tool label="左に列を足す" disabled={disabled} onClick={() => editor?.chain().focus().addColumnBefore().run()} />
-        <Tool label="列を消す" hint="最後の1列は消せません" disabled={disabled || table.columns <= 1} onClick={() => editor?.chain().focus().deleteColumn().run()} />
-        <Tool label="表を消す" disabled={disabled} onClick={() => editor?.chain().focus().deleteTable().run()} />
-      </div> : null}
-      </div>
-      <span id="write-body-label" className="sr-only">記事本文</span>
-      <EditorContent editor={editor} lang={language} />
+  // ---- 道具の中身 ----
+  const run = (action: () => void) => { setPlusOpen(false); action(); };
+  const photoItem: ToolSpec = { label: "写真", hint: photoRoom ? "写真を入れる（貼り付けやドラッグでも入ります）" : `写真は1つの記事に${PHOTO_MAX_COUNT}枚までです`, disabled: !blockOk || !photoRoom, onClick: () => openPicker("insert") };
+  const headingItem: ToolSpec = { label: "見出し", hint: "大きな見出し", disabled: !editor || disabled || inTable || inNote, active: editor?.isActive("heading", { level: 2 }), onClick: () => run(() => editor?.chain().focus().toggleHeading({ level: 2 }).run()) };
+  const subheadingItem: ToolSpec = { label: "小見出し", hint: "見出しの下の、小さな見出し", disabled: !editor || disabled || inTable || inNote, active: editor?.isActive("heading", { level: 3 }), onClick: () => run(() => editor?.chain().focus().toggleHeading({ level: 3 }).run()) };
+  const bulletItem: ToolSpec = { label: "箇条書き", disabled: !editor || disabled || inTable, active: editor?.isActive("bulletList"), onClick: () => run(() => editor?.chain().focus().toggleBulletList().run()) };
+  const numberedItem: ToolSpec = { label: "番号リスト", hint: "番号つきの一覧", disabled: !editor || disabled || inTable, active: editor?.isActive("orderedList"), onClick: () => run(() => editor?.chain().focus().toggleOrderedList().run()) };
+  const tableItem: ToolSpec = { label: "表", hint: "表を入れる（見出しの行と2行、3列）", disabled: !blockOk || !editor?.can().insertTable({ rows: 3, cols: 3, withHeaderRow: true }), onClick: () => run(() => editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run()) };
+  const noteItem: ToolSpec = { label: "囲み", hint: "段落を、囲みにする（もう一度押すと、囲みをはずす）", disabled: !editor || disabled || inList || inTable || (!inNote && !editor.can().wrapIn("guideNote")), active: inNote, onClick: () => run(() => { if (inNote) editor?.chain().focus().lift("guideNote").run(); else editor?.chain().focus().wrapIn("guideNote").run(); }) };
+  const bold: ToolSpec = { label: "太字", disabled: !editor || disabled, active: editor?.isActive("bold"), onClick: () => { if (editor) toggleTextMark(editor, "bold"); } };
+  const italic: ToolSpec = { label: "斜体", disabled: !editor || disabled, active: editor?.isActive("italic"), onClick: () => { if (editor) toggleTextMark(editor, "italic"); } };
+  const link: ToolSpec = { label: "リンク", hint: "選んだ文字にリンクを付ける（先に文字を選びます）", disabled: !editor || disabled || editor.state.selection.empty, active: editor?.isActive("link"), onClick: openLink };
+  const confirmMark: ToolSpec = { label: "確認の印", hint: "あとで事実を確かめる印を、文の中に入れる（公開の前にはずします）", disabled: !editor || disabled, active: editor?.isActive("guideConfirm"), onClick: openConfirm };
+
+  /** 道具の中を、左右の矢印・Home・End で動く。Esc で本文へ戻る。 */
+  const toolKeys = (event: React.KeyboardEvent<HTMLElement>) => {
+    if (event.key === "Escape") { event.preventDefault(); if (plusOpen || linkOpen || confirmOpen || altOpen) closePopovers(); else backToEditor(); return; }
+    if (event.target instanceof HTMLInputElement) return;
+    const bar = (event.target as HTMLElement).closest<HTMLElement>("[role='toolbar'], [role='group']");
+    if (!bar) return;
+    const buttons = [...bar.querySelectorAll<HTMLButtonElement>("button")];
+    const index = buttons.indexOf(event.target as HTMLButtonElement);
+    const next = nextToolIndex(event.key, index < 0 ? 0 : index, buttons.map((button) => !button.disabled));
+    if (next === null) return;
+    event.preventDefault();
+    buttons[next]?.focus();
+  };
+  const keepSelection = (event: React.MouseEvent) => { if (!(event.target instanceof HTMLInputElement)) event.preventDefault(); };
+
+  const popovers = (
+    <>
       {linkOpen ? <div className="write-popover" role="dialog" aria-label="リンクを設定">
-        <label>URL<input autoFocus value={linkValue} onChange={(event) => setLinkValue(event.target.value)} /></label>
+        <label>URL<input autoFocus value={linkValue} onChange={(event) => setLinkValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); applyLink(); } }} /></label>
         {linkError ? <p role="alert">{linkError}</p> : null}
-        <div className="write-popover-actions"><button type="button" onClick={() => setLinkOpen(false)}>キャンセル</button>{editor?.isActive("link") ? <button type="button" onClick={() => { editor.chain().focus().unsetLink().run(); setLinkOpen(false); }}>外す</button> : null}<button type="button" onClick={() => { const href = writeLinkHref(linkValue.trim()); if (!href) { setLinkError("https:// または / で始まる安全なURLを入力してください。"); return; } editor?.chain().focus().extendMarkRange("link").setLink({ href }).run(); setLinkOpen(false); }}>設定</button></div>
+        <div className="write-popover-actions"><button type="button" onClick={closePopovers}>キャンセル</button>{editor?.isActive("link") ? <button type="button" onClick={() => { editor.chain().focus().unsetLink().run(); setLinkOpen(false); }}>外す</button> : null}<button type="button" onClick={applyLink}>設定</button></div>
       </div> : null}
       {confirmOpen ? <div className="write-popover" role="dialog" aria-label="確認の印を設定">
-        <label>あとで確かめること<input autoFocus value={confirmValue} onChange={(event) => setConfirmValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); applyConfirm(); } if (event.key === "Escape") setConfirmOpen(false); }} /></label>
+        <label>あとで確かめること<input autoFocus value={confirmValue} onChange={(event) => setConfirmValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); applyConfirm(); } }} /></label>
         <p className="write-help">公開する前には、この印をはずします。</p>
         {confirmError ? <p role="alert">{confirmError}</p> : null}
-        <div className="write-popover-actions"><button type="button" onClick={() => setConfirmOpen(false)}>キャンセル</button>{editor?.isActive("guideConfirm") ? <button type="button" onClick={removeConfirm}>印をはずす</button> : null}<button type="button" onClick={applyConfirm}>設定</button></div>
+        <div className="write-popover-actions"><button type="button" onClick={closePopovers}>キャンセル</button>{editor?.isActive("guideConfirm") ? <button type="button" onClick={removeConfirm}>印をはずす</button> : null}<button type="button" onClick={applyConfirm}>設定</button></div>
       </div> : null}
+      {altOpen ? <div className="write-popover" role="dialog" aria-label="写真の説明を設定">
+        <label>{altLabel}<input autoFocus maxLength={300} value={altValue} onChange={(event) => setAltValue(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) { event.preventDefault(); applyAlt(); } }} /></label>
+        <p className="write-help">空のときは、記事の題を使います。</p>
+        <div className="write-popover-actions"><button type="button" onClick={closePopovers}>キャンセル</button><button type="button" onClick={applyAlt}>決める</button></div>
+      </div> : null}
+    </>
+  );
+
+  const plusItems = (
+    <>
+      {[photoItem, headingItem, subheadingItem, bulletItem, numberedItem, tableItem, noteItem, ...(narrow ? [] : [confirmMark])].map((item) => <Tool key={item.label} {...item} />)}
+    </>
+  );
+
+  const floating = shown ? (
+    <div ref={tools} className="write-float" data-kind={shown} style={floatAt ? { top: floatAt.top, left: floatAt.left } : { visibility: "hidden" }} onMouseDown={keepSelection} onKeyDown={toolKeys}
+      onBlur={(event) => { const next = event.relatedTarget; if (!(next instanceof globalThis.Node) || (!tools.current?.contains(next) && !editor?.view.dom.contains(next))) setFocused(false); }}>
+      {shown === "plus" ? (
+        <div role="toolbar" aria-label="入れるもの" className="write-float-bar">
+          <button type="button" className="write-plus" aria-expanded={plusOpen} aria-label="入れるものを選ぶ" onClick={() => setPlusOpen((value) => !value)}>＋</button>
+          {plusOpen ? <div role="group" aria-label="入れるものの一覧" className="write-plus-row">{plusItems}</div> : null}
+        </div>
+      ) : null}
+      {shown === "selection" ? (
+        <div role="toolbar" aria-label="文字の書式" className="write-float-bar">
+          <Tool {...bold} /><Tool {...italic} /><Tool {...link} />
+          <Tool {...headingItem} /><Tool {...subheadingItem} /><Tool {...bulletItem} /><Tool {...noteItem} />
+          <Tool {...confirmMark} />
+        </div>
+      ) : null}
+      {shown === "table" && table ? (
+        <div role="toolbar" aria-label="表の操作" className="write-float-bar write-table-tools">
+          <Tool label="下に行を足す" disabled={disabled} onClick={() => editor?.chain().focus().addRowAfter().run()} />
+          <Tool label="上に行を足す" hint="見出しの行の上には足せません" disabled={disabled || table.row === 0} onClick={() => editor?.chain().focus().addRowBefore().run()} />
+          <Tool label="行を消す" hint="見出しの行と、最後の1行は消せません" disabled={disabled || table.row === 0 || table.rows <= 2} onClick={() => editor?.chain().focus().deleteRow().run()} />
+          <Tool label="右に列を足す" disabled={disabled} onClick={() => editor?.chain().focus().addColumnAfter().run()} />
+          <Tool label="左に列を足す" disabled={disabled} onClick={() => editor?.chain().focus().addColumnBefore().run()} />
+          <Tool label="列を消す" hint="最後の1列は消せません" disabled={disabled || table.columns <= 1} onClick={() => editor?.chain().focus().deleteColumn().run()} />
+          <Tool label="表を消す" disabled={disabled} onClick={() => editor?.chain().focus().deleteTable().run()} />
+        </div>
+      ) : null}
+      {shown === "figure" ? (
+        <div role="toolbar" aria-label="写真の操作" className="write-float-bar">
+          <Tool label="入れ替える" hint="別の写真に入れ替える" disabled={disabled} onClick={() => openPicker("replace")} />
+          <Tool label="説明" hint="写真の説明（任意。空のときは、記事の題を使います）" disabled={disabled} onClick={openAlt} />
+          <Tool label="上へ" hint="ひとつ上へ動かす" disabled={disabled} onClick={() => { if (editor) moveFigure(editor, -1); }} />
+          <Tool label="下へ" hint="ひとつ下へ動かす" disabled={disabled} onClick={() => { if (editor) moveFigure(editor, 1); }} />
+          <Tool label="はずす" hint="写真を、本文から外す" disabled={disabled} onClick={() => { editor?.chain().focus().deleteSelection().run(); }} />
+        </div>
+      ) : null}
+      {!narrow ? popovers : null}
+    </div>
+  ) : null;
+
+  // スマホ：下の1行に、＋・写真・太字・箇条書き・戻す。＋には、ほかの入れるものと、文字の道具が入る。
+  const mobile = narrow && mobileToolsHost ? createPortal(
+    <div className="write-mobile-tools" onMouseDown={keepSelection} onKeyDown={toolKeys}>
+      <div role="toolbar" aria-label="本文の道具" className="write-mobile-bar">
+        <button type="button" className="write-tool write-plus" aria-expanded={plusOpen} aria-label="入れるものを選ぶ" disabled={!editor || disabled} onClick={() => setPlusOpen((value) => !value)}>＋</button>
+        <Tool {...photoItem} /><Tool {...bold} /><Tool {...bulletItem} />
+        <Tool label="戻す" hint="ひとつ前の状態に戻す" disabled={!editor || disabled || !editor.can().undo()} onClick={() => editor?.chain().focus().undo().run()} />
+      </div>
+    </div>, mobileToolsHost) : null;
+
+  return (
+    <section ref={body} className="write-body-field" aria-labelledby="write-body-label">
+      <span id="write-body-label" className="sr-only">記事本文</span>
+      <EditorContent editor={editor} lang={language} />
+      {floating}
+      {narrow ? popovers : null}
+      {narrow && plusOpen ? (
+        <div role="group" aria-label="入れるものの一覧" className="write-plus-row write-plus-sheet" onMouseDown={keepSelection} onKeyDown={toolKeys}>
+          {plusItems}
+          <Tool {...italic} /><Tool {...link} /><Tool {...confirmMark} />
+        </div>
+      ) : null}
+      {mobile}
       {pasteStatus ? <p className="write-help" role="status">{pasteStatus}</p> : null}
       {pasteProblems.length ? <ul className="write-error" role="alert">{pasteProblems.map((problem) => <li key={problem}>{problem}</li>)}</ul> : null}
-      {photoOpen ? <div className="write-modal-backdrop"><section className="write-modal" role="dialog" aria-modal="true" aria-labelledby="write-photo-title" onKeyDown={(event) => { if (event.key === "Escape") closePhoto(); }}>
-        <h2 id="write-photo-title">本文写真</h2>
-        <label>記事専用の写真<select autoFocus value={assetId} disabled={busy} onChange={(event) => selectAsset(event.target.value)}><option value="">選択してください</option>{assets.map((asset) => <option key={asset.id} value={asset.id}>{asset.publicCredit ?? `未確認 ${asset.id.slice(0, 8)}`}</option>)}</select></label>
-        <label>JPEG / PNGを追加（10MBまで）<input type="file" accept="image/jpeg,image/png" disabled={busy} onChange={(event) => { const file = event.currentTarget.files?.[0] ?? null; event.currentTarget.value = ""; void upload(file); }} /></label>
-        {progress !== null ? <p role="status">アップロード中 {progress}%</p> : null}
-        {assetId ? <img src={`/write/api/guides/${encodeURIComponent(articleId)}/media/${encodeURIComponent(assetId)}`} alt="選択中の本文写真" /> : null}
-        <label>{altLabel}<input maxLength={300} value={alt} disabled={busy} onChange={(event) => setAlt(event.target.value)} /></label>
-        <p className="write-help">説明は書かなくても入れられます。空のときは、記事の題を使います。</p>
-        <label>公開クレジット<input maxLength={300} value={credit} disabled={busy || Boolean(assets.find((item) => item.id === assetId)?.webConfirmed)} onChange={(event) => setCredit(event.target.value)} /></label>
-        <label className="write-check"><input type="checkbox" checked={confirmed} disabled={busy || Boolean(assets.find((item) => item.id === assetId)?.webConfirmed)} onChange={(event) => setConfirmed(event.target.checked)} />Webサイトへの掲載許諾を確認済み</label>
-        <p className="write-help">この同意はWeb記事への掲載だけです。SNS・OG画像への利用許諾とは別です。</p>
-        {photoError ? <p className="write-error" role="alert">{photoError} {retryFile ? <button type="button" onClick={() => void upload(retryFile)}>再試行</button> : null}</p> : null}
-        <div className="write-modal-actions">{editor?.isActive("guideFigure") ? <button type="button" disabled={busy} onClick={detach}>記事から外す（権利は保持）</button> : null}{assetId ? <button type="button" disabled={busy} onClick={() => setRevokeAsk(true)}>掲載権利を取り消す</button> : null}<button type="button" disabled={busy} onClick={closePhoto}>キャンセル</button><button type="button" className={hostActionClass("primary")} disabled={busy} onClick={() => void applyPhoto()}>配置</button></div>
-      </section></div> : null}
-      {revokeAsk && assetId ? <WriteRevokePhotoDialog articleId={articleId} assetId={assetId} label={assets.find((item) => item.id === assetId)?.publicCredit?.trim() || "クレジット未設定の写真"} impact={impactOf(assetId)} onConfirm={() => void revoke()} onClose={() => setRevokeAsk(false)} /> : null}
+      <WritePhotoPicker articleId={articleId} open={picker !== null} heading={picker === "replace" ? "写真を入れ替える" : "本文に写真を入れる"} initialAssets={assets} onClose={closePicker} onPick={choosePhoto} onBusyChange={onMediaBusyChange} />
     </section>
   );
 }

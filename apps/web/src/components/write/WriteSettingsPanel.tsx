@@ -18,7 +18,7 @@ export function WriteSettingsPanel({
   readonly open: boolean;
   readonly onClose: () => void;
   readonly busy: boolean;
-  /** カバー写真の欄（写真を選ぶ・説明・入れ替える）。中身は `WriteCoverField`。 */
+  /** カバー写真の欄（写真を選ぶ・説明・入れ替える）。中身は `WriteCoverPanel`。 */
   readonly cover: ReactNode;
   readonly draft: WriteDraft;
   readonly categories: readonly WriteCategory[];
