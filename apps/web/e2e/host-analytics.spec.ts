@@ -84,6 +84,43 @@ test("the OWNER reads まとめ, ファネル, 流入経路 and 体験別 for a 
   expect(await overflowX(page)).toBeLessThanOrEqual(0);
 });
 
+test("ヒント・診断・日程の需要・エンゲージメント（#947）：段に合う事実と次の一手、判定は字でも、開催なしで需要のある日", async ({ page }, testInfo) => {
+  await signIn(page);
+  await page.goto("/host/analytics?providerId=sample-provider-kitchen");
+  // 合成データ：日付を選んだ人の多くが開催なしの土日 → 日程のヒント（カレンダーへ）
+  const hint = page.getByRole("region", { name: "ヒント" });
+  await expect(hint).toContainText("日にちを選んだ人の8割が、支払いへ進まずに離れています");
+  await expect(hint).toContainText("開催なし・満席の日でした。");
+  await expect(hint.getByRole("link", { name: "カレンダーで開催を足す" })).toHaveAttribute("href", /\/host\/calendar/);
+
+  const lenses = section(page, "診断");
+  await expect(lenses.locator("[data-analytics-lens]")).toHaveCount(4);
+  await expect(lenses.locator('[data-analytics-lens="schedule"]')).toContainText("要改善");
+  await expect(lenses.locator('[data-analytics-lens="awareness"]')).toContainText("一覧での表示");
+  // 検索がつながっていない（mock）：小さな一言だけ、ほかの診断は出す
+  await expect(lenses.locator("[data-analytics-search-note]")).toHaveText("検索のデータはまだつながっていません");
+
+  const demand = section(page, "日程の需要");
+  await expect(demand.locator("[data-analytics-unmet]")).toContainText("開催なしで需要あり：");
+  if (isDesktop(testInfo.project.name)) {
+    const months = demand.getByRole("group", { name: "表示する月" });
+    await expect(months.getByRole("button", { name: "11月" })).toHaveAttribute("aria-pressed", "true");
+    await expect(demand.getByRole("cell", { name: /11月7日（土）：\d+人・開催なし/ })).toBeVisible();
+    await months.getByRole("button", { name: "10月" }).click();
+    await expect(demand.getByRole("cell", { name: /10月30日（金）：\d+人・満席/ })).toBeVisible();
+  } else {
+    await expect(demand.getByRole("list", { name: "よく選ばれた曜日" }).getByRole("listitem").first()).toContainText("土曜");
+  }
+
+  const engagement = section(page, "エンゲージメント");
+  await expect(engagement.locator('[data-analytics-read="price"]')).toContainText("%");
+  await expect(engagement).toContainText("滞在時間（中央値）");
+
+  const experiences = section(page, "体験別");
+  await expect(experiences.locator("[data-analytics-experience-note]")).toHaveText(["日程 要改善", "魅力 要改善"]);
+  expect(await overflowX(page)).toBeLessThanOrEqual(0);
+});
+
 test("the OWNER makes a share link, copies it, sees its QR code and deletes it", async ({ page, context }, testInfo) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]).catch(() => undefined);
   await signIn(page);

@@ -1,11 +1,13 @@
 import "server-only";
 import { StoreAccessDeniedError, type HostActor, type HostAnalyticsData, type HostShareLinkCreate } from "@niho-experience/experience-store";
-import { hostAnalyticsRepository } from "@/lib/experience/store-server";
+import { guestBookingRepository, hostAnalyticsRepository } from "@/lib/experience/store-server";
 import type { HostProvider } from "@/lib/host/providers";
 import { isHostMock } from "@/lib/host/server";
 import { ANALYTICS_PRODUCT_ID } from "./analytics";
+import type { AnalyticsSearchInput, DayState } from "./analytics-insights";
 import { todayInJapan } from "./format";
-import { MOCK_ANALYTICS_TODAY, mockCreateShareLink, mockDeleteShareLink, mockHostAnalytics } from "./mock/analytics";
+import { MOCK_ANALYTICS_TODAY, mockAvailability, mockCreateShareLink, mockDeleteShareLink, mockHostAnalytics } from "./mock/analytics";
+import { loadHostSearchSummary } from "./search-console-server";
 
 /*
  * 分析タブ（#946）の読み取りと、共有リンクの作成・削除。読めるのは、このホストの OWNER とメンバー（store が provider_memberships で
@@ -77,4 +79,62 @@ export async function deleteHostShareLink(provider: AnalyticsProvider, id: strin
     console.error("Host share link delete failed", { error: error instanceof Error ? error.name : typeof error });
     return "unavailable";
   }
+}
+
+/** 開催の有無を読む体験の数の上限（日程の需要。選ばれた日の多い順）。 */
+const AVAILABILITY_PRODUCTS = 10;
+
+/**
+ * 診断・日程の需要（#947）が、日ごとの数のほかに読むもの：
+ * - 検索（Search Console、#950 の表）。つながっていない（取り込んだことが無い・失敗している）・読めないときは `connected: false`。
+ * - 開催の有無：体験ページの日程と同じ読み方（`listPublicAvailability`、開催枠の正本。今日から 90 日）。公開中で予約を受けている体験だけ。
+ *   外部の予約サイトの枠だけで決まる日は、ここでは区別しない。読めない体験は「分からない」（印を付けない）。
+ */
+export async function loadHostAnalyticsInsightInputs(
+  provider: AnalyticsProvider,
+  data: HostAnalyticsData,
+  input: { readonly from: string; readonly to: string; readonly productId: string | null; readonly today: string },
+): Promise<{ readonly availability: ReadonlyMap<string, ReadonlyMap<string, DayState>>; readonly search: AnalyticsSearchInput }> {
+  if (isHostMock()) return { availability: mockAvailability(provider.id, input.today), search: { connected: false } };
+  const [search, availability] = await Promise.all([searchInput(provider, input), availabilityOf(data, input)]);
+  return { availability, search };
+}
+
+async function searchInput(provider: AnalyticsProvider, input: { readonly from: string; readonly to: string; readonly productId: string | null }): Promise<AnalyticsSearchInput> {
+  const load = await loadHostSearchSummary(provider, { from: input.from, to: input.to, ...(input.productId ? { productId: input.productId } : {}) });
+  if (load.status !== "ok" || load.summary.connection.status !== "CONNECTED") return { connected: false };
+  const pick = (totals: { readonly impressions: number; readonly clicks: number }) => ({ impressions: totals.impressions, clicks: totals.clicks });
+  return { connected: true, totals: pick(load.summary.totals), byProduct: new Map(load.summary.products.map((product) => [product.productId, pick(product)])) };
+}
+
+async function availabilityOf(data: HostAnalyticsData, input: { readonly productId: string | null; readonly today: string }): Promise<ReadonlyMap<string, ReadonlyMap<string, DayState>>> {
+  const repository = guestBookingRepository();
+  if (!repository) return new Map();
+  const picks = new Map<string, number>();
+  for (const row of data.details) {
+    if (row.event === "date_pick" && row.detail.slice(0, 10) >= input.today) picks.set(row.productId, (picks.get(row.productId) ?? 0) + row.visitors);
+  }
+  const products = data.products
+    .filter((product) => product.slug !== null && product.status !== "ARCHIVED" && (input.productId === null || product.id === input.productId))
+    .sort((a, b) => (picks.get(b.id) ?? 0) - (picks.get(a.id) ?? 0))
+    .slice(0, AVAILABILITY_PRODUCTS);
+  const result = new Map<string, ReadonlyMap<string, DayState>>();
+  // 1つずつ（予約と同じ pool を取り合わない）
+  for (const product of products) {
+    try {
+      const availability = await repository.listPublicAvailability(product.slug!, { windowDays: 90 });
+      if (!availability) continue;
+      const days = new Map<string, DayState>();
+      for (const occurrence of availability.occurrences) {
+        const state: DayState = occurrence.bookable ? "open" : occurrence.reason === "FULL" ? "full" : "none";
+        const before = days.get(occurrence.date);
+        if (before === "open" || (before === "full" && state === "none")) continue;
+        days.set(occurrence.date, state);
+      }
+      result.set(product.id, days);
+    } catch (error) {
+      console.error("Host analytics availability read failed", { error: error instanceof Error ? error.name : typeof error });
+    }
+  }
+  return result;
 }

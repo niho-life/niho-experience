@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { AnalyticsByExperience, AnalyticsCountingNotice, AnalyticsFootnote, AnalyticsFunnel, AnalyticsKpis, AnalyticsSources } from "@/components/host/HostAnalytics";
 import { HostAnalyticsExperienceSelect } from "@/components/host/HostAnalyticsExperienceSelect";
+import { AnalyticsDemandAndEngagement, AnalyticsHintPanel, AnalyticsLenses } from "@/components/host/HostAnalyticsInsights";
 import { HostNotice } from "@/components/host/HostNotice";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { HostReload } from "@/components/host/HostReload";
@@ -11,9 +12,10 @@ import { HostShareLinks } from "@/components/host/HostShareLinks";
 import { HostSubHeader } from "@/components/host/HostSubHeader";
 import { HostPageBody } from "@/components/host/ui";
 import { ANALYTICS_DEFAULT_PERIOD, ANALYTICS_PERIODS, analyticsPeriod, analyticsPeriodDays, analyticsView, type AnalyticsPeriodDays } from "@/host/analytics";
-import { analyticsToday, loadHostAnalytics } from "@/host/analytics-server";
+import { analyticsInsights } from "@/host/analytics-insights";
+import { analyticsToday, loadHostAnalytics, loadHostAnalyticsInsightInputs } from "@/host/analytics-server";
 import { hostPageContext } from "@/host/data";
-import { HOST_ANALYTICS_PATH, HOST_MENU_PATH, withProvider, withQuery } from "@/lib/host/routes";
+import { HOST_ANALYTICS_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_MENU_PATH, withProvider, withQuery } from "@/lib/host/routes";
 import { siteOrigin } from "@/lib/host/server";
 
 export const metadata: Metadata = { title: "分析" };
@@ -81,6 +83,20 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
   const subtitle = [view.periodLabel, view.comparisonLabel].filter(Boolean).join("・");
   const slugs = Object.fromEntries(load.data.products.flatMap((product) => (product.slug ? [[product.id, product.slug] as const] : [])));
   const shareLinksHref = "#share-links";
+  // ヒント・診断・日程の需要・エンゲージメント（#947）
+  const inputs = await loadHostAnalyticsInsightInputs(provider, load.data, { from: period.from, to: period.to, productId: view.selected?.id ?? null, today: load.today });
+  const experienceHref = (id: string, edit?: string) => withQuery(`${HOST_EXPERIENCES_PATH}/${encodeURIComponent(id)}`, { providerId: linkProviderId, edit });
+  const insights = analyticsInsights(load.data, view, {
+    today: load.today, availability: inputs.availability, search: inputs.search,
+    links: {
+      calendar: withProvider(HOST_CALENDAR_PATH, linkProviderId),
+      experiences: withProvider(HOST_EXPERIENCES_PATH, linkProviderId),
+      experience: (id) => experienceHref(id),
+      price: (id) => experienceHref(id, "price"),
+      shareLinks: shareLinksHref,
+      demand: "#analytics-demand",
+    },
+  });
 
   return (
     <>
@@ -95,10 +111,13 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
         )}
         {pageNotice}
         <AnalyticsCountingNotice view={view} />
+        {insights.hint ? <AnalyticsHintPanel hint={insights.hint} /> : null}
         <AnalyticsKpis kpis={view.kpis} />
         <AnalyticsFunnel steps={view.funnel} />
+        <AnalyticsLenses lenses={insights.lenses} searchNote={insights.searchNote} />
         <AnalyticsSources rows={view.sources} unattributedBookings={view.unattributedBookings} shareLinksHref={shareLinksHref} notCounted={view.counting.kind === "none"} />
-        {view.selected === null ? <AnalyticsByExperience rows={view.byExperience} hrefOf={(id) => href({ experience: id })} notCounted={view.counting.kind === "none"} /> : null}
+        <AnalyticsDemandAndEngagement demand={insights.demand} engagement={insights.engagement} />
+        {view.selected === null ? <AnalyticsByExperience rows={view.byExperience} hrefOf={(id) => href({ experience: id })} notCounted={view.counting.kind === "none"} notes={insights.experienceNotes} /> : null}
         <HostShareLinks
           links={view.shareLinks}
           canManage={provider.memberRole === "OWNER"}

@@ -148,14 +148,20 @@ export function AnalyticsSources({ rows, unattributedBookings, shareLinksHref, n
   );
 }
 
-function ExperienceRow({ row, href }: { row: AnalyticsExperienceRow; href: string }) {
+type ExperienceNote = { readonly text: string; readonly tone: "warn" | "moss" };
+
+function ExperienceRow({ row, href, note }: { row: AnalyticsExperienceRow; href: string; note: ExperienceNote | undefined }) {
   const stat = (label: string, value: string) => (
     <span className="text-right tabular-nums"><span className="text-meta block text-muted">{label}</span><span className="text-label">{value}</span></span>
   );
   return (
     <li className="border-t border-line first:border-t-0">
       <Link href={href} data-analytics-experience={row.id} className="grid grid-cols-[repeat(3,minmax(0,1fr))_20px] items-center gap-x-3 gap-y-2 px-4 py-4 hover:bg-sand md:grid-cols-[minmax(0,1fr)_repeat(3,110px)_24px] md:gap-x-4 md:px-6 md:py-5">
-        <span className="text-label col-span-4 [overflow-wrap:anywhere] md:col-span-1">{row.title}</span>
+        <span className="col-span-4 min-w-0 md:col-span-1">
+          <span className="text-label block [overflow-wrap:anywhere]">{row.title}</span>
+          {/* 体験別の一言（#947）：要改善の見方1つ、またはみな良好 */}
+          {note ? <span data-analytics-experience-note className={`text-nav ${note.tone === "warn" ? "text-warn" : "text-moss"}`}>{note.text}</span> : null}
+        </span>
         {stat("閲覧", row.viewsText)}
         {stat("予約", row.bookingsText)}
         {stat("予約率", row.rateText)}
@@ -165,14 +171,14 @@ function ExperienceRow({ row, href }: { row: AnalyticsExperienceRow; href: strin
   );
 }
 
-export function AnalyticsByExperience({ rows, hrefOf, notCounted }: { rows: readonly AnalyticsExperienceRow[]; hrefOf: (id: string) => string; notCounted: boolean }) {
+export function AnalyticsByExperience({ rows, hrefOf, notCounted, notes = new Map() }: { rows: readonly AnalyticsExperienceRow[]; hrefOf: (id: string) => string; notCounted: boolean; notes?: ReadonlyMap<string, ExperienceNote> }) {
   if (notCounted) {
     return <AnalyticsSection id="analytics-experiences" title="体験別"><p className="text-body text-muted">{ANALYTICS_NOT_COUNTED}</p></AnalyticsSection>;
   }
   return (
     <AnalyticsSection id="analytics-experiences" title="体験別">
       {rows.length
-        ? <ul className={`${HOST_SURFACE} overflow-hidden`}>{rows.map((row) => <ExperienceRow key={row.id} row={row} href={hrefOf(row.id)} />)}</ul>
+        ? <ul className={`${HOST_SURFACE} overflow-hidden`}>{rows.map((row) => <ExperienceRow key={row.id} row={row} href={hrefOf(row.id)} note={notes.get(row.id)} />)}</ul>
         : <p className="text-body text-muted">公開中の体験は、まだありません。</p>}
     </AnalyticsSection>
   );

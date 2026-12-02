@@ -189,6 +189,28 @@ describe("host analytics (#946)", { skip }, () => {
       "previous/SITE/{}/true=1",
     ]);
     assert.deepEqual(data.shareLinks.map((link) => [link.id, link.productId, link.placement, link.locale]), [["abcdef1234", productId, "Instagram", "en"]]);
+    // 区切り（#947）：今の期間の、まとめの行（言語・流入・印が「すべて」）の区切りだけ。言語は閲覧の言語ごとの行だけ
+    // （上の「読まない」の date_pick・dwell の区切りの行は、ここでは読む）
+    await daily(pool, [
+      { day: "2026-11-05", productId, event: "section", detail: "price", visitors: 12 },
+      { day: "2026-11-06", productId, event: "section", detail: "price", visitors: 3 },
+      { day: "2026-11-05", productId, event: "date_pick", detail: "2026-12-12:none", visitors: 4 },
+      { day: "2026-11-05", productId, event: "impression", detail: "list", visitors: 90 },
+      { day: "2026-11-05", productId, locale: "en", event: "view", visitors: 31 },
+      { day: "2026-11-06", productId, locale: "ja", event: "view", visitors: 9 },
+      // 読まない：前の期間・流入ごとの区切り・言語ごとの区切り・ほかのホスト・閲覧でない言語の行
+      { day: "2026-10-20", productId, event: "section", detail: "price", visitors: 999 },
+      { day: "2026-11-05", productId, source: "search", event: "section", detail: "price", visitors: 999 },
+      { day: "2026-11-05", productId, locale: "en", event: "section", detail: "price", visitors: 999 },
+      { day: "2026-11-05", providerId: OTHER, productId: "other-walk", event: "section", detail: "price", visitors: 999 },
+      { day: "2026-11-05", productId, locale: "en", event: "dates_open", visitors: 999 },
+    ]);
+    const detailed = await analytics.read(owner, PERIOD);
+    assert.deepEqual(detailed.details.map((row) => `${row.productId === productId}/${row.event}/${row.detail}=${row.visitors}`).sort(), [
+      "true/date_pick/2026-12-12:none=4", "true/date_pick/2026-12-12:open=999", "true/dwell/10=999", "true/impression/list=90", "true/section/price=15",
+    ]);
+    assert.deepEqual(detailed.locales.map((row) => `${row.locale}=${row.visitors}`).sort(), ["en=1030", "ja=9"]); // 上の「言語の行」999 も、言語ごとの閲覧としては読む
+    assert.deepEqual((await analytics.read(owner, { ...PERIOD, productId: "draft-walk" })).details, []);
 
     // メンバーも読める。ほかのホストの人・やめた人・体験の担当者（operator）は読めない
     assert.equal((await analytics.read({ providerId: PROVIDER, actorId: "cohost-a" }, PERIOD)).metrics.length, data.metrics.length);

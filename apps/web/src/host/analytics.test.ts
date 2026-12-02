@@ -29,6 +29,8 @@ function data(overrides: Partial<HostAnalyticsData> = {}): HostAnalyticsData {
     metrics: [],
     bookings: [],
     shareLinks: [],
+    details: [],
+    locales: [],
     ...overrides,
   };
 }

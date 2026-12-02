@@ -1,4 +1,5 @@
-import type { HostAnalyticsBookingRow, HostAnalyticsData, HostAnalyticsMetricRow, HostAnalyticsProduct, HostShareLink, HostShareLinkCreate } from "@niho-experience/experience-store";
+import type { HostAnalyticsBookingRow, HostAnalyticsData, HostAnalyticsDetailRow, HostAnalyticsLocaleRow, HostAnalyticsMetricRow, HostAnalyticsProduct, HostShareLink, HostShareLinkCreate } from "@niho-experience/experience-store";
+import type { DayState } from "../analytics-insights";
 import type { MetricSource } from "@/lib/traveler-metrics/events";
 import { MOCK_TODAY } from "./bookings";
 
@@ -6,6 +7,7 @@ import { MOCK_TODAY } from "./bookings";
  * 分析タブ（#946）の合成データ（mock mode の画面と e2e だけ。実データではない）。今日は MOCK_TODAY（2026-10-21）。
  * 数え始めた日は 2026-08-01：30日は前の期間と比べられ、90日は途中から数えている表示になる。
  * 共有リンクは、この処理のメモリにだけ置く（作る・消すを画面で試せる。再起動で戻る）。
+ * 診断・日程の需要（#947）：夕食は火・木・金に開催（10月30日は満席）、土日は開催なしで、土曜がよく選ばれる。金継ぎは、すぐ離れる人が多い。
  */
 
 export const MOCK_ANALYTICS_TODAY = MOCK_TODAY;
@@ -47,6 +49,27 @@ const STEPS: readonly { event: HostAnalyticsMetricRow["event"]; ratio: number }[
   { event: "date_pick", ratio: 0.3 },
   { event: "checkout_start", ratio: 0.25 },
 ];
+
+/** 閲覧に対する、節を読んだ人・見ていた時間を越えた人の割合、一覧での表示（閲覧あたり）とクリック率、英語のページの割合。 */
+const ENGAGEMENT: Readonly<Record<string, { sections: Readonly<Record<string, number>>; dwell: Readonly<Record<string, number>>; impressionsPerView: number; ctr: number; english: number }>> = {
+  "community-dinner": { sections: { photos: 0.96, description: 0.74, price: 0.55, reviews: 0.29 }, dwell: { 10: 0.72, 30: 0.6, 60: 0.53, 180: 0.2 }, impressionsPerView: 6, ctr: 0.09, english: 0.78 },
+  kintsugi: { sections: { photos: 0.9, description: 0.41, price: 0.22, reviews: 0.08 }, dwell: { 10: 0.35, 30: 0.22, 60: 0.15, 180: 0.05 }, impressionsPerView: 9, ctr: 0.04, english: 0.64 },
+};
+/** 選ばれる日の重み（月〜日）。 */
+const PICK_WEIGHTS = [0.6, 0.6, 0.6, 0.8, 1.5, 3, 2] as const;
+const FULL_DAY = "2026-10-30";
+
+/** 合成の開催枠：夕食だけ公開中。火・木・金に開催、10月30日は満席、ほかは開催なし（今日から 90 日）。 */
+export function mockAvailability(providerId: string, today: string = MOCK_TODAY): ReadonlyMap<string, ReadonlyMap<string, DayState>> {
+  if (providerId !== "sample-provider-kitchen") return new Map();
+  const days = new Map<string, DayState>();
+  for (let index = 0; index < 90; index += 1) {
+    const date = new Date(Date.parse(`${today}T00:00:00Z`) + index * DAY_MS).toISOString().slice(0, 10);
+    const weekday = (new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7;
+    days.set(date, date === FULL_DAY ? "full" : [1, 3, 4].includes(weekday) ? "open" : "none");
+  }
+  return new Map([["community-dinner", days]]);
+}
 
 const SEEDED_LINKS: Readonly<Record<string, readonly HostShareLink[]>> = {
   "sample-provider-kitchen": [
@@ -109,7 +132,31 @@ export function mockHostAnalytics(providerId: string, period: { readonly from: s
       { period: "previous", productId: "community-dinner", utm: null, salesChannel: "SITE", counted: true, bookings: Math.max(1, Math.round(countedDays(period.previousFrom, previousTo) / 4)) },
     ]
     : [];
-  return { countingSince: COUNTING_SINCE, products, metrics, bookings, shareLinks: [...links(providerId)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
+  // 診断・日程の需要・エンゲージメント（#947）：今の期間の閲覧・日付の選択から
+  const details: HostAnalyticsDetailRow[] = [];
+  const locales: HostAnalyticsLocaleRow[] = [];
+  const states = mockAvailability(providerId);
+  for (const productId of known) {
+    const shape = ENGAGEMENT[productId];
+    const views = metrics.find((row) => row.period === "current" && row.source === "all" && row.event === "view" && row.productId === productId)?.visitors ?? 0;
+    if (!shape || views === 0) continue;
+    for (const [section, ratio] of Object.entries(shape.sections)) details.push({ productId, event: "section", detail: section, visitors: Math.floor(views * ratio) });
+    for (const [seconds, ratio] of Object.entries(shape.dwell)) details.push({ productId, event: "dwell", detail: seconds, visitors: Math.floor(views * ratio) });
+    const impressions = Math.floor(views * shape.impressionsPerView);
+    details.push({ productId, event: "impression", detail: "list", visitors: impressions }, { productId, event: "card_click", detail: "list", visitors: Math.floor(impressions * shape.ctr) });
+    locales.push({ productId, locale: "en", visitors: Math.round(views * shape.english) }, { productId, locale: "ja", visitors: views - Math.round(views * shape.english) });
+    // 選ばれた日：明日から5週間、土日が多い
+    const picks = metrics.find((row) => row.period === "current" && row.source === "all" && row.event === "date_pick" && row.productId === productId)?.visitors ?? 0;
+    const dates = Array.from({ length: 35 }, (_, index) => new Date(Date.parse(`${MOCK_TODAY}T00:00:00Z`) + (index + 1) * DAY_MS).toISOString().slice(0, 10));
+    const weight = (date: string) => PICK_WEIGHTS[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]!;
+    const sum = dates.reduce((total, date) => total + weight(date), 0);
+    for (const date of dates) {
+      const visitors = Math.round((picks * 1.2 * weight(date)) / sum);
+      const state = states.get(productId)?.get(date) ?? "none";
+      if (visitors > 0) details.push({ productId, event: "date_pick", detail: `${date}:${state}`, visitors });
+    }
+  }
+  return { countingSince: COUNTING_SINCE, products, metrics, bookings, shareLinks: [...links(providerId)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), details, locales };
 }
 
 export function mockCreateShareLink(providerId: string, input: { readonly productId: string; readonly placement: string; readonly locale: "en" | "ja" }): HostShareLinkCreate {
