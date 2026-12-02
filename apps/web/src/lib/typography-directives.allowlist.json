@@ -29,7 +29,7 @@
       "reason": "#765 の体験詳細題名は W5・専用行間・palt を維持する。"
     },
     {
-      "path": "apps/web/src/components/pages/SitePublicationPage.tsx",
+      "path": "apps/web/src/components/pages/SitePublicationView.tsx",
       "marker": "experience-title-ja",
       "reason": "#765 の体験詳細題名は日本語29/44px、英語34/52pxの専用サイズを維持する。"
     },
@@ -45,7 +45,7 @@
     }
   ],
   "source": {
-    "apps/web/src/components/pages/SitePublicationPage.tsx": {
+    "apps/web/src/components/pages/SitePublicationView.tsx": {
       "text-size": 4,
       "line-height": 1
     },
