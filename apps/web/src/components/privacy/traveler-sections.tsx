@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { AnalyticsPrivacyControl } from "../AnalyticsPrivacyControl";
-import { B, joinItems, PRIVACY_LINK, PrivacyList, type PrivacySection, type PrivacySettings } from "./parts";
+import { B, ContactMail, joinItems, PRIVACY_LINK, PrivacyList, type PrivacySection, type PrivacySettings } from "./parts";
 
 /**
  * The traveler's part of the privacy notice (#285, owner decision 2026-10-31; the Japanese text #892): bookings made on this site, questions
@@ -93,8 +93,8 @@ export function travelerSections(s: PrivacySettings): PrivacySection[] {
       </p>
       <p>
         {ja
-          ? "いまは、送ったレビューを自分で直したり消したりはできません。お願いは、このページの最後の窓口へどうぞ。"
-          : "For now you can’t edit or delete a review yourself. To ask about one, use the contact at the end of this page."}
+          ? <>いまは、送ったレビューを自分で直したり消したりはできません。お願いは、このページの最後の窓口（<ContactMail />）へどうぞ。</>
+          : <>For now you can’t edit or delete a review yourself. To ask about one, use the contact at the end of this page (<ContactMail />).</>}
       </p>
     </>,
   } : null;
@@ -231,8 +231,8 @@ export function travelerSections(s: PrivacySettings): PrivacySection[] {
       </li> : null}
       {s.travelerAccounts ? <li>
         {ja
-          ? "アカウントのログインの記録は、使わないまま14日（最長30日）で切れます。アカウントそのものを消す決まった期限は、まだありません。消したいときは、窓口へご連絡ください。"
-          : "A login ends after 14 days without use (30 days at most). There is no set period for deleting the account itself yet; to have it deleted, contact us."}
+          ? <>アカウントのログインの記録は、使わないまま14日（最長30日）で切れます。アカウントそのものを消す決まった期限は、まだありません。消したいときは、このページの最後の窓口（<ContactMail />）へご連絡ください。</>
+          : <>A login ends after 14 days without use (30 days at most). There is no set period for deleting the account itself yet; to have it deleted, contact us at the address at the end of this page (<ContactMail />).</>}
       </li> : null}
     </PrivacyList>,
   };
@@ -297,9 +297,9 @@ export function travelerSections(s: PrivacySettings): PrivacySection[] {
 }
 
 /**
- * The last section: where to ask. It follows the host and writer sections because it answers for all of them.
- * Questions go to the booking email or the help page, as before (owner decision, #892); the notice names no company, address or person in
- * charge, because none is published on the site yet.
+ * The last section: who handles the details and where to ask. It follows the host and writer sections because it answers for all of them.
+ * The business, its address, the person in charge and the contact are the owner's (decision 2026-12-02, #892). The four lines come in the
+ * same order in both languages. The company's name is Japanese in the English page too (`lang="ja"`): there is no English name.
  */
 export function contactSection(s: PrivacySettings): PrivacySection {
   const ja = s.locale === "ja";
@@ -308,11 +308,31 @@ export function contactSection(s: PrivacySettings): PrivacySection {
     id: "privacy-contact",
     title: ja ? "質問・請求の窓口" : "Questions or requests",
     body: <>
+      <PrivacyList>
+        <li>
+          {ja
+            ? <><B>個人情報を取り扱う事業者：</B><span className="whitespace-nowrap">NIHO株式会社</span></>
+            : <><B>Business that handles your details:</B> <span lang="ja" className="whitespace-nowrap">NIHO株式会社</span></>}
+        </li>
+        <li>
+          {ja
+            ? <><B>所在地：</B>神奈川県鎌倉市御成町11-12 2F</>
+            : <><B>Address:</B> 2F, 11-12 Onarimachi, Kamakura, Kanagawa, Japan</>}
+        </li>
+        <li>
+          {ja ? <><B>責任者：</B>高浜拓也</> : <><B>Person in charge:</B> Takuya Takahama</>}
+        </li>
+        <li>
+          {ja
+            ? <><B>窓口：</B><ContactMail />（情報についての質問、訂正・削除・開示のお願い）</>
+            : <><B>Contact:</B> <ContactMail /> (questions about your details, and requests to correct, delete or disclose them)</>}
+        </li>
+      </PrivacyList>
       <p>
         {ja ? <>
-          情報についての質問、訂正・削除のお願いは、予約のメールに返信するか、<Link href={helpHref} className={PRIVACY_LINK}>予約のヘルプ</Link>からご連絡ください。
+          予約についてなら、予約のメールに返信するか、<Link href={helpHref} className={PRIVACY_LINK}>予約のヘルプ</Link>からもご連絡いただけます。
         </> : <>
-          To ask about your details, or to ask us to correct or delete them, reply to any booking email or go to{" "}
+          About a booking, you can also reply to any booking email or go to{" "}
           <Link href={helpHref} className={PRIVACY_LINK}>Booking help</Link>.
         </>}
       </p>
