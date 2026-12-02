@@ -1,4 +1,5 @@
 import { hasSavedChangesSincePublication, writeStatusLabel, WRITE_STATE_WORDS, type WriteCategory, type WriteGuide, type WriteProviderChoice } from "@/lib/write/client-types";
+import { pairMark } from "@/lib/write/counterpart-words";
 import { languageMark } from "@/lib/write/language";
 
 /** 記事の一覧（#845）。見た目から切り離した判定：絞り込み・件数・カードに出す文字。 */
@@ -71,6 +72,8 @@ export interface ArticleCardModel {
   readonly titleLang: "en" | "ja";
   /** 書いた言語の小さな印（日本語・English、#927）。 */
   readonly language: ReturnType<typeof languageMark>;
+  /** 対の相手の言語の小さな印（日本語と英語の記事を結んでいるときだけ、#928）。一覧は対を1つにまとめず、2行のまま。 */
+  readonly pair: ReturnType<typeof pairMark>;
   readonly coverAssetId: string | null;
   readonly status: ArticleStatus;
   readonly updated: string;
@@ -106,6 +109,7 @@ export function articleCardModel(
     title: guide.title.trim() || UNTITLED_ARTICLE,
     titleLang: guide.title.trim() ? (guide.content.language ?? "en") : "ja",
     language: languageMark(guide),
+    pair: pairMark(guide),
     coverAssetId: guide.cover?.assetId ?? null,
     status: articleStatus(guide),
     updated: articleUpdatedLabel(guide.updatedAtUtc, context.now),

@@ -95,6 +95,25 @@
 .write-title-input { display: block; width: 100%; min-height: 5rem; resize: none; field-sizing: content; border: 0; background: transparent; padding: .25rem 0; color: var(--color-ink); font-family: var(--font-display); overflow-wrap: normal; word-break: normal; @apply text-display; }
 .write-language-switch { margin: 0 0 1.5rem; }
 .write-language-fixed { color: var(--color-muted); }
+/* 言語の切替の周り（#928）：対が無いときは切替と「English ＋」、対があるときは「日本語｜English」と、元が変わったときの1行。 */
+.write-language-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin: 0 0 1.5rem; }
+.write-language-bar .write-language-switch { margin: 0; }
+.write-language-add { display: inline-flex; min-height: 2.75rem; align-items: center; border: 1px solid var(--color-line-strong); border-radius: 999px; background: var(--color-canvas); padding: 0 1.25rem; color: var(--color-ink); @apply text-label; }
+.write-language-add:hover:not(:disabled) { background: var(--color-sand); }
+.write-language-add:disabled { opacity: .55; }
+.write-source-changed { display: inline-flex; min-height: 2.75rem; align-items: center; gap: .4rem; color: var(--color-warn); text-decoration: underline; @apply text-meta; }
+.write-counterpart-dialog form, .write-counterpart-dialog { max-width: 30rem; }
+.write-counterpart-rows { display: grid; gap: .5rem; margin-top: 1rem; }
+.write-counterpart-row { display: flex; width: 100%; min-height: 3.5rem; align-items: flex-start; gap: .85rem; border: 1px solid var(--color-line); border-radius: 1rem; background: var(--color-canvas); padding: .9rem 1rem; text-align: left; color: var(--color-ink); }
+.write-counterpart-row:hover { background: var(--color-sand); }
+.write-counterpart-row b { display: block; @apply text-label; }
+.write-counterpart-row small { display: block; margin-top: .15rem; color: var(--color-muted); @apply text-meta; }
+.write-counterpart-progress { margin-top: 1.25rem; display: grid; gap: .35rem; }
+.write-counterpart-failure { margin-top: 1rem; display: grid; justify-items: start; gap: .75rem; color: var(--color-danger); }
+.write-progress { height: .3rem; overflow: hidden; border-radius: 999px; background: var(--color-sand); }
+.write-progress > span { display: block; height: 100%; width: 40%; border-radius: 999px; background: var(--color-moss); animation: write-progress 1.4s ease-in-out infinite; }
+@keyframes write-progress { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .write-progress > span { width: 100%; animation: none; opacity: .5; } }
 .write-title-input::placeholder { color: #aaa9a2; }
 .write-title-input:focus { outline: 0; }
 .write-title-input:focus-visible { border-radius: .2rem; outline: 3px solid var(--color-moss); outline-offset: .35rem; }
