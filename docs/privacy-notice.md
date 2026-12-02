@@ -49,7 +49,7 @@ Issue #892（Epic #883）。英語と日本語は**同じ部品**（`apps/web/sr
 | レビューは送ると同時に公開。本人の編集・削除は無い。自動では消えない | [guest-reviews.md](guest-reviews.md) |
 | 旅行者のアカウントは NIHO の識別番号だけ。ログインの記録は14日使わなければ・最長30日で切れる | `packages/experience-store/src/traveler-accounts.ts` |
 | ホストの情報（登録・NIHO アカウント・受取口座・通知・メンバー・カレンダー） | [adr/0003-experience-independence.md](adr/0003-experience-independence.md)、[adr/0004-niho-account-login.md](adr/0004-niho-account-login.md) |
-| ホストの登録情報は、ホストを閉じるか、アカウントを消すまで保存する。閉じると外すもの・消すもの、消すと消すもの、残すもの（少なくとも7年）、閉じたあとの返金・異議申立ては NIHO | [host-closure.md](host-closure.md)、[adr/0004-niho-account-login.md](adr/0004-niho-account-login.md) §12、`packages/experience-store/src/provider-closure.ts`（`close`）・`host-account-deletion.ts`（`delete`）。7年はオーナー了承（会計の記録の保存期間）。7年を過ぎたものを消す job は無いので「少なくとも」と書く。ほかに決まっているのは、ログインの記録（14日・最長30日）・メールの確認の依頼（使って24時間）・メンバーの招待・プッシュの宛先 |
+| ホストの登録情報は、ホストを閉じるか、アカウントを消すまで保存する。閉じると公開から外すもの・消すもの（メンバーのプロフィールの名前と紹介は、本人がアカウントを消すときに消す）、消すと消すもの（NIHO の結び付けは外し、識別番号は外した結び付けと監査に残る）、残すもの（掲載名・同意の記録を含め少なくとも7年。そのときの名前・連絡先が残るのは、販売者表示の写し・予約の記録の販売者名・記事の公開版・人あてのメッセージの宛名）、閉じたあとの返金・異議申立ては NIHO | [host-closure.md](host-closure.md)、[adr/0004-niho-account-login.md](adr/0004-niho-account-login.md) §12、`packages/experience-store/src/provider-closure.ts`（`close`）・`host-account-deletion.ts`（`delete`）。7年はオーナー了承（会計の記録の保存期間）。7年を過ぎたものを消す job は無いので「少なくとも」と書く。ほかに決まっているのは、ログインの記録（14日・最長30日）・メールの確認の依頼（使って24時間）・メンバーの招待・プッシュの宛先 |
 | 記事の著者の名前・肩書き・紹介は公開。書き手の招待のメールアドレスは NIHO に渡し、ここでは保存しない。アカウントを消すと、記事は止まり著者の欄が消え、公開版の記録は残る（決定 B） | `components/write/WriteEditor.tsx`、`lib/host/guide-link-api-server.ts`、`host-account-deletion.ts` |
 
 ## 事業者と窓口（オーナー決定 2026-12-02）

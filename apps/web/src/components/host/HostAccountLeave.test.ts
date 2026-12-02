@@ -82,7 +82,7 @@ describe("アカウントを消す（#942 の3本目）", () => {
   it("オーナーのホストが無ければ押せ、消すと何が起きるかを先に言う。事務局への連絡の文は出さない", () => {
     const html = withDeletion([]);
     expect(html).toContain("アカウント");
-    expect(text(html)).toContain("アカウントを消すと、NIHO アカウントとの結び付けと、名前・メールアドレスなどの連絡先を消します。");
+    expect(text(html)).toContain("アカウントを消すと、NIHO アカウントとの結び付けを外し、名前・メールアドレスなどの連絡先を消します。");
     expect(html).toMatch(/<button type="button"(?![^>]*disabled)[^>]*>アカウントを消す<\/button>/);
     expect(html).not.toContain("事務局へ連絡してください");
   });

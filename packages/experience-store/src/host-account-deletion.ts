@@ -1,5 +1,5 @@
 import type { Pool, PoolClient } from "pg";
-import { StoreAccessDeniedError, StoreValidationError } from "./errors.ts";
+import { StoreAccessDeniedError, StoreConflictError, StoreValidationError } from "./errors.ts";
 import { lockAccountBindingsIn, unlinkForAccountDeletionIn } from "./host-account-identities.ts";
 import { FORGET_ACCOUNT_PUSH, isHostAccountId, lockHostOwnerIn, REVOKE_ACCOUNT_SESSIONS } from "./host-accounts.ts";
 import { lockTeam } from "./host-team.ts";
@@ -10,7 +10,9 @@ import { withTransaction } from "./transaction.ts";
  * 本人がホストのアカウントを消す (#942, the third part; ADR 0004 §12; owner decisions A and B, 2026-12-02). Possible once the person is the
  * OWNER of no host that is still open: a host is closed first (ProviderClosureRepository.close), so its bookings and money are settled.
  * Everything below happens in one transaction, or (on any failure) nothing. The account row and its ID (hst_) stay, for the records that
- * name it (bookings, consents, published versions, audit trails); what identifies the person goes.
+ * name it (bookings, consents, published versions, audit trails); what identifies the person goes, except where a record keeps what it
+ * showed then: the seller disclosure copy, the published versions of articles, a guest's message addressed to the person by name, and the
+ * NIHO ID on the unlinked binding and in its audit trail.
  */
 
 /** What deleting took away, by count only (no names, contacts or NIHO IDs). Written to the deletion record. */
@@ -25,10 +27,11 @@ export interface HostAccountDeletionSummary {
   /** The person's published articles stopped, and the articles whose author lines (name, role, introduction) were erased (decision B). */
   readonly articlesStopped: number;
   readonly authorsErased: number;
-  /** Writer and product-operator grants ended. */
+  /** Writer grants, article-link permissions (keyed by the NIHO user ID) and product-operator grants ended. */
   readonly writerGrants: number;
+  readonly articleLinks: number;
   readonly operatorGrants: number;
-  /** The NIHO binding ended (0 or 1). */
+  /** The NIHO binding unlinked (0 or 1): its NIHO ID stays on the unlinked binding and in the audit trail. */
   readonly nihoBindings: number;
   /** Sign-ins ended, unused sign-in links and invitation links ended. */
   readonly sessions: number;
@@ -55,11 +58,14 @@ async function rowCount(client: PoolClient, sql: string, params: readonly unknow
 
 /** The person's member profiles in every host: erased (drafts and published copies), their listings and their photos with them. */
 async function eraseMemberProfiles(client: PoolClient, account: string): Promise<{ readonly profiles: number; readonly listings: number; readonly photos: number }> {
+  // Every photo of theirs: the profile's draft and published copies, and a listing's own photo (kept from before profiles, 0090).
   const photos = await client.query<{ provider_id: string; asset_id: string }>(
     `SELECT photo_provider_id AS provider_id, photo_asset_id::text AS asset_id FROM experience_provider_member_profiles
       WHERE member_id=$1 AND photo_asset_id IS NOT NULL
      UNION
-     SELECT photo_provider_id, photo_asset_id::text FROM experience_provider_member_profile_publications WHERE member_id=$1`,
+     SELECT photo_provider_id, photo_asset_id::text FROM experience_provider_member_profile_publications WHERE member_id=$1
+     UNION
+     SELECT photo_provider_id, photo_asset_id::text FROM experience_people_listings WHERE member_id=$1 AND photo_asset_id IS NOT NULL`,
     [account],
   );
   await client.query("DELETE FROM experience_product_member_profiles WHERE member_id=$1", [account]);
@@ -69,17 +75,34 @@ async function eraseMemberProfiles(client: PoolClient, account: string): Promise
   const profiles = await rowCount(client, "DELETE FROM experience_provider_member_profiles WHERE member_id=$1", [account]);
   let revoked = 0;
   for (const photo of photos.rows) {
-    // Only a photo no other profile still shows (a profile shares no photo today; this keeps it so if one ever does).
+    // Only a photo nothing else still shows (a profile shares no photo today; this keeps it so if one ever does).
     revoked += await rowCount(client,
       `UPDATE experience_provider_media_assets asset SET state='REVOKED'
         WHERE asset.id=$1::uuid AND asset.provider_id=$2 AND asset.state='READY'
           AND NOT EXISTS (SELECT 1 FROM experience_provider_media_selection selection WHERE selection.asset_id=asset.id)
           AND NOT EXISTS (SELECT 1 FROM experience_provider_member_profiles other WHERE other.photo_asset_id=asset.id)
-          AND NOT EXISTS (SELECT 1 FROM experience_provider_member_profile_publications other WHERE other.photo_asset_id=asset.id AND other.withdrawn_at IS NULL)`,
+          AND NOT EXISTS (SELECT 1 FROM experience_provider_member_profile_publications other WHERE other.photo_asset_id=asset.id AND other.withdrawn_at IS NULL)
+          AND NOT EXISTS (SELECT 1 FROM experience_people_listings other WHERE other.photo_asset_id=asset.id)`,
       [photo.asset_id, photo.provider_id]);
   }
   return { profiles, listings, photos: revoked };
 }
+
+/** The hosts the person is an active member of now, in the one order their team locks are taken. */
+async function activeTeams(client: PoolClient, account: string): Promise<readonly string[]> {
+  const found = await client.query<{ provider_id: string }>(
+    `SELECT provider_id FROM provider_memberships WHERE member_identity_id=$1 AND active ORDER BY provider_id COLLATE "C"`,
+    [account],
+  );
+  return found.rows.map((row) => row.provider_id);
+}
+
+/** A host the person joined while the deletion waited for its locks: its team is not held, so the deletion starts again. */
+class TeamsChangedError extends Error {}
+
+/** A deadlock or a serialization failure, which a fresh attempt of the whole (idempotent) deletion settles. */
+const retryable = (error: unknown) => error instanceof TeamsChangedError
+  || ["40P01", "40001"].includes(String((error as { code?: unknown })?.code));
 
 /** Deletes a host account at its own person's request (#942). */
 export class HostAccountDeletionRepository {
@@ -93,27 +116,53 @@ export class HostAccountDeletionRepository {
    * Deletes `hostAccountId`, by its own session (the caller has checked a sign-in within 30 minutes), in one transaction:
    *
    * - Refused (BLOCKED, nothing changed) while the person is the OWNER of a host that is not closed: closing it is how its bookings and
-   *   money are settled first.
+   *   money are settled first. (A host that also has an OWNER by the former NIHO login is refused too: the person is still its OWNER.)
    * - The person leaves every other host (`ended_reason='LEFT'`); their member profiles in every host are erased with their photos and
    *   listings; their published articles stop and every article of theirs loses its author lines, while the published versions stay as
-   *   records (decision B); writer and product-operator grants end.
-   * - The NIHO binding ends (recorded as UNLINKED); every sign-in, unused sign-in link and invitation link ends; mail addresses and push
-   *   subscriptions are deleted; the email address goes from the account, which stays SUSPENDED with its deletion mark for good.
+   *   records (decision B); writer, article-link and product-operator grants end.
+   * - The NIHO binding ends (marked unlinked; the NIHO ID stays on that binding and in the audit trail, as ACCOUNT_DELETION); every
+   *   sign-in, unused sign-in link and invitation link ends; mail addresses and push subscriptions are deleted; the email address goes
+   *   from the account, which stays SUSPENDED with its deletion mark for good.
    * - Idempotent: deleted already gives ALREADY_DELETED. A later sign-in with the same NIHO account makes a new account.
+   *
+   * One deadlock or serialization failure, or a host joined while the locks were being taken, is retried once from the start.
    */
   async delete(input: { readonly hostAccountId: string; readonly commandId: string }): Promise<HostAccountDeletionResult> {
     if (!isHostAccountId(input?.hostAccountId)) throw new StoreValidationError("hostAccountId must be an Experience host account ID.");
     if (typeof input.commandId !== "string" || !COMMAND_ID.test(input.commandId)) throw new StoreValidationError("commandId must be a lowercase UUID.");
-    const { hostAccountId: account, commandId } = input;
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return await this.#deleteOnce(input.hostAccountId, input.commandId);
+      } catch (error) {
+        if (attempt === 1 && retryable(error)) continue;
+        if (error instanceof TeamsChangedError) throw new StoreConflictError("The account joined a host while it was being deleted; try again.");
+        throw error;
+      }
+    }
+  }
+
+  async #deleteOnce(account: string, commandId: string): Promise<HostAccountDeletionResult> {
     return withTransaction(this.#pool, async (client) => {
-      // The order the account's other writers take: its OWNER bindings, its NIHO binding, the account row, then each host's team.
+      // The order the person's other writers take, so no two wait on each other: each host's team first (a co-host's removal and an
+      // invitation's acceptance lock the team, then the account), then the OWNER and NIHO bindings, the binding rows (a NIHO sign-in locks
+      // its binding, then the account), and the account row last.
+      const teams = await activeTeams(client, account);
+      const revisions = new Map<string, number>();
+      for (const team of teams) revisions.set(team, await lockTeam(client, team));
       await lockHostOwnerIn(client, account);
       await lockAccountBindingsIn(client, account);
+      const bindings = await client.query<{ subject: string }>(
+        "SELECT subject FROM host_account_identities WHERE host_account_id=$1 AND provider='NIHO' AND unlinked_at IS NULL FOR UPDATE",
+        [account],
+      );
       const found = await client.query<DbRow>("SELECT status,deleted_at FROM host_accounts WHERE id=$1 FOR UPDATE", [account]);
       const row = found.rows[0];
       if (!row) throw new StoreAccessDeniedError();
       if (row.deleted_at !== null) return { outcome: "ALREADY_DELETED", deletedAtUtc: isoValue(row, "deleted_at") };
       if (row.status !== "ACTIVE") throw new StoreAccessDeniedError();
+      // A host joined while the locks were taken (its team is not held): start again with it.
+      const now = await activeTeams(client, account);
+      if (now.some((team) => !revisions.has(team))) throw new TeamsChangedError();
 
       const owned = await client.query<{ provider_id: string }>(
         `SELECT m.provider_id FROM provider_memberships m JOIN experience_providers p ON p.id=m.provider_id
@@ -124,19 +173,14 @@ export class HostAccountDeletionRepository {
       if (owned.rows.length > 0) return { outcome: "BLOCKED", ownerOf: owned.rows.map((owner) => owner.provider_id) };
       const at = isoValue((await client.query<DbRow>("SELECT clock_timestamp() AS at")).rows[0]!, "at");
 
-      // Every other host: the person leaves it, as 「抜ける」 does, each under its team lock (in a fixed order).
-      const teams = await client.query<{ provider_id: string }>(
-        `SELECT provider_id FROM provider_memberships WHERE member_identity_id=$1 AND active ORDER BY provider_id COLLATE "C"`,
-        [account],
-      );
+      // Every other host: the person leaves it, as 「抜ける」 does, under its team lock.
       let memberships = 0;
-      for (const team of teams.rows) {
-        const revision = await lockTeam(client, team.provider_id);
+      for (const team of now) {
         memberships += await rowCount(client,
           `UPDATE provider_memberships SET active=false,ended_reason='LEFT',updated_at=clock_timestamp()
             WHERE provider_id=$1 AND member_identity_id=$2 AND active`,
-          [team.provider_id, account]);
-        await client.query("UPDATE provider_team_revisions SET version=$2,updated_at=clock_timestamp() WHERE provider_id=$1", [team.provider_id, revision + 1]);
+          [team, account]);
+        await client.query("UPDATE provider_team_revisions SET version=$2,updated_at=clock_timestamp() WHERE provider_id=$1", [team, revisions.get(team)! + 1]);
       }
 
       const profiles = await eraseMemberProfiles(client, account);
@@ -150,9 +194,14 @@ export class HostAccountDeletionRepository {
         `UPDATE guide_articles SET content=content-'author',revision=revision+1,updated_at=clock_timestamp()
           WHERE creator_actor_id=$1 AND content ? 'author'`,
         [account]);
+      // A writer's grants are keyed by the NIHO user ID (the binding's subject, read before it is unlinked), and the account's own ID.
+      const writerKeys = [account, ...bindings.rows.map((binding) => binding.subject)];
       const writerGrants = await rowCount(client,
-        "UPDATE guide_writer_grants SET active=false,updated_at=clock_timestamp() WHERE niho_user_id=$1 AND active",
-        [account]);
+        "UPDATE guide_writer_grants SET active=false,updated_at=clock_timestamp() WHERE niho_user_id=ANY($1::text[]) AND active",
+        [writerKeys]);
+      const articleLinks = await rowCount(client,
+        "UPDATE guide_product_link_memberships SET active=false,updated_at=clock_timestamp() WHERE niho_user_id=ANY($1::text[]) AND active",
+        [writerKeys]);
       const operatorGrants = await rowCount(client,
         `UPDATE product_operator_grants SET active=false,revoked_at=clock_timestamp(),version=version+1,updated_at=clock_timestamp()
           WHERE operator_identity_id=$1 AND active`,
@@ -171,7 +220,7 @@ export class HostAccountDeletionRepository {
 
       const summary: HostAccountDeletionSummary = {
         memberships, memberProfiles: profiles.profiles, peopleListings: profiles.listings, photos: profiles.photos,
-        articlesStopped: stopped, authorsErased: authors, writerGrants, operatorGrants, nihoBindings,
+        articlesStopped: stopped, authorsErased: authors, writerGrants, articleLinks, operatorGrants, nihoBindings,
         sessions, signInLinks, accountInvitations, notificationAddresses, pushSubscriptions,
       };
       const deleted = await client.query<DbRow>(

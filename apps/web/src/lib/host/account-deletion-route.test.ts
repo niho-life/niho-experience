@@ -92,6 +92,11 @@ describe("deleting one's host account (#942)", () => {
     }
     state.session = { kind: "niho" };
     expect((await press()).status).toBe(401);
+    // No session (an earlier press deleted the account and its answer was lost): the screen goes to the introduction, not to an error.
+    state.session = null;
+    const gone = await press();
+    expect(gone.status).toBe(401);
+    expect(await gone.json()).toEqual({ error: "unauthenticated", next: "/ja/host" });
     state.session = signedIn(5);
     state.repository = null;
     expect((await press()).status).toBe(404);

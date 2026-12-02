@@ -61,7 +61,8 @@ export async function POST(request: Request) {
   let session: Awaited<ReturnType<typeof readHostSession>>;
   try { session = await readHostSession(); }
   catch { return noStoreJson({ error: "deletion_unavailable" }, 503); }
-  if (!session || session.kind !== "experience") return noStoreJson({ error: "unauthenticated" }, 401);
+  // Signed out (or deleted by a press whose answer never arrived): the screen goes to the host introduction rather than saying it failed.
+  if (!session || session.kind !== "experience") return noStoreJson({ error: "unauthenticated", next: hostIntroPath() }, 401);
   if (!recentlyAuthenticated(session, Date.now(), HOST_ACCOUNT_LIMITS.recentAuthenticationMinutes)) {
     const emailed = withQuery(HOST_EMAIL_SIGN_IN_PATH, { reauth: "1", next: DELETE_RETURN });
     return noStoreJson({ error: "reauth", href: await reauthenticationHref(session.hostAccountId, DELETE_RETURN).catch(() => emailed) }, 401);

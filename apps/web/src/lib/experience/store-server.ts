@@ -255,11 +255,6 @@ export function nihoAccountStatusStore(): NihoAccountStatusStore | null {
   return pool ? new NihoAccountStatusStore(pool) : null;
 }
 
-/** Native provider team and access-fingerprint repository. Closed unless every native boundary is enabled. */
-/**
- * What stands in the way of closing a host (#942). Read only; its OWNER is an Experience host account, so it needs the host accounts and
- * the experience DB.
- */
 /** 本人がホストのアカウントを消す (#942): with Experience host accounts and the DB, as closing a host. */
 export function hostAccountDeletionRepository(): HostAccountDeletionRepository | null {
   if (!config.hostAccountsEnabled || config.apiMode !== "http") return null;
@@ -267,12 +262,17 @@ export function hostAccountDeletionRepository(): HostAccountDeletionRepository |
   return pool ? new HostAccountDeletionRepository(pool) : null;
 }
 
+/**
+ * What stands in the way of closing a host, and closing it (#942). Its OWNER is an Experience host account, so it needs the host accounts and
+ * the experience DB.
+ */
 export function providerClosureRepository(): ProviderClosureRepository | null {
   if (!config.hostAccountsEnabled || config.apiMode !== "http") return null;
   const pool = experiencePool();
   return pool ? new ProviderClosureRepository(pool) : null;
 }
 
+/** Native provider team and access-fingerprint repository. Closed unless every native boundary is enabled. */
 export function hostTeamRepository(): HostTeamRepository | null {
   if (!config.hostTeamEnabled || !config.hostAccountsEnabled || config.apiMode !== "http") return null;
   const pool = experiencePool();

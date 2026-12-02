@@ -151,7 +151,7 @@ type RefusalReason = "IDENTITY_IN_USE" | "ACCOUNT_HAS_IDENTITY" | "RECENT_AUTHEN
 
 async function recordEvent(
   client: PoolClient,
-  input: { readonly hostAccountId: string; readonly kind: "LINKED" | "UNLINKED" | "LINK_REFUSED" | "UNLINK_REFUSED"; readonly subject: string; readonly via: NihoIdentityRoute; readonly reason?: RefusalReason; readonly at: string },
+  input: { readonly hostAccountId: string; readonly kind: "LINKED" | "UNLINKED" | "LINK_REFUSED" | "UNLINK_REFUSED"; readonly subject: string; readonly via: NihoIdentityRoute | "ACCOUNT_DELETION"; readonly reason?: RefusalReason; readonly at: string },
 ): Promise<void> {
   await client.query(
     `INSERT INTO host_account_identity_events (host_account_id, event_kind, provider, subject, via, reason, occurred_at)
@@ -194,8 +194,9 @@ async function lockBindings(client: PoolClient, hostAccountId: string, subject: 
 }
 
 /**
- * Deleting the account (#942, ADR 0004 §12): ends its active NIHO binding in the caller's transaction, recorded as UNLINKED (the NIHO
- * user ID stays in the audit trail only). The same NIHO account can then sign in again as a new account. The number ended (0 or 1).
+ * Deleting the account (#942, ADR 0004 §12): unlinks its active NIHO binding in the caller's transaction, recorded as UNLINKED via
+ * ACCOUNT_DELETION (told apart from an unlinking in 設定). The binding row is not deleted: its NIHO user ID stays on the unlinked row and in
+ * the audit trail, and is shown nowhere else. The same NIHO account can then sign in again as a new account. The number unlinked (0 or 1).
  */
 export async function unlinkForAccountDeletionIn(client: PoolClient, hostAccountId: string, at: string): Promise<number> {
   await lockBindings(client, hostAccountId, null);
@@ -205,7 +206,7 @@ export async function unlinkForAccountDeletionIn(client: PoolClient, hostAccount
       RETURNING subject`,
     [hostAccountId, at],
   );
-  for (const row of ended.rows) await recordEvent(client, { hostAccountId, kind: "UNLINKED", subject: text(row, "subject"), via: "SETTINGS", at });
+  for (const row of ended.rows) await recordEvent(client, { hostAccountId, kind: "UNLINKED", subject: text(row, "subject"), via: "ACCOUNT_DELETION", at });
   return ended.rowCount ?? 0;
 }
 

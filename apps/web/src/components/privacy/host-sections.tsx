@@ -134,24 +134,24 @@ function hostSection(s: PrivacySettings, host: PrivacyHostSettings): PrivacySect
       {host.leaving ? <>
         <p>
           {ja
-            ? "登録の情報（NIHO アカウントとの結び付け、掲載名、連絡用メールアドレス、同意の記録）、販売者の情報、受取口座の同意、ホストとメンバーのプロフィールは、ホストを閉じるか、アカウントを消すまで保存します。どちらも、ホストの画面の「やめたいとき」からできます。"
-            : <>We keep your registration details (the link to your NIHO account, listing name, contact email address and record of agreement), seller information, payout consent and host and member profiles until you close your host or delete your account. You can do either in the host screens, under <span lang="ja">「やめたいとき」</span> (if you want to stop).</>}
+            ? "登録の情報（NIHO アカウントとの結び付け、掲載名、連絡用メールアドレス、同意の記録）、販売者の情報、受取口座の同意、ホストとメンバーのプロフィールは、ホストを閉じるか、アカウントを消すまで、そのまま保存します。どちらも、ホストの画面の「やめたいとき」からできます。"
+            : <>We keep your registration details (the link to your NIHO account, listing name, contact email address and record of agreement), seller information, payout consent and host and member profiles as they are until you close your host or delete your account. You can do either in the host screens, under <span lang="ja">「やめたいとき」</span> (if you want to stop).</>}
         </p>
         <PrivacyList>
           <li>
             {ja
-              ? <><B>ホストを閉じると（オーナー）：</B>体験のページと予約の受付を止め、紹介文・写真・メンバーのプロフィール・街の人の掲載・ホストについての記事を公開から外します。メンバーと招待、Google カレンダーとの接続、通知とプッシュの宛先、受取口座の利用の同意も外します。販売者の表示の代表者・住所・電話・メールは、写しを残してから消します。閉じられるのは、これからの予約や精算などが片付いてからです。</>
-              : <><B>When you close your host (owner):</B> we stop its experience pages and bookings, and take its introduction, photos, member profiles, people listings and articles about the host off the site. Members and invitations, the Google Calendar connection, mail and push destinations and the payout-account consent end too. The representative, address, phone and email of the seller information are deleted after a copy is kept. A host can be closed once its upcoming bookings, payouts and the like are settled.</>}
+              ? <><B>ホストを閉じると（オーナー）：</B>体験のページと予約の受付を止め、紹介文・写真・メンバーのプロフィール・街の人の掲載・ホストについての記事を公開から外します（紹介文と街の人の掲載は消し、写真は保存先からも消します。メンバーのプロフィールの名前と紹介は、その人がアカウントを消すときに消します）。メンバーと招待、Google カレンダーとの接続、ほかのホストにいない人の通知とプッシュの宛先も外し、受取口座の利用の同意は取り消します。販売者の表示の代表者・住所・電話・メールは、写しを残してから消します。閉じられるのは、これからの予約や精算などが片付いてからです。</>
+              : <><B>When you close your host (owner):</B> we stop its experience pages and bookings, and take its introduction, photos, member profiles, people listings and articles about the host off the site (the introduction and listings are deleted, and photos are removed from storage too; a member’s profile name and introduction are deleted when that member deletes their account). Members and invitations, the Google Calendar connection and the mail and push destinations of people with no other host end too, and the payout-account consent is withdrawn. The representative, address, phone and email of the seller information are deleted after a copy is kept. A host can be closed once its upcoming bookings, payouts and the like are settled.</>}
           </li>
           <li>
             {ja
-              ? <><B>アカウントを消すと：</B>NIHO アカウントとの結び付け、メールアドレス、ログイン、通知とプッシュの宛先、すべてのホストでのあなたのプロフィール（名前・紹介・写真）を消し、ほかのホストのメンバーから外れます。書いた記事は公開を止め、著者の欄を消します。オーナーのホストが残っているときは、先に閉じます。</>
-              : <><B>When you delete your account:</B> we delete the link to your NIHO account, your email address, your sign-ins, your mail and push destinations and your profile in every host (name, introduction, photo), and you leave the other hosts you belong to. Articles you wrote stop being published and lose their author line. If you are still the owner of a host, you close it first.</>}
+              ? <><B>アカウントを消すと：</B>NIHO アカウントとの結び付けを外し（NIHO の識別番号は、外した結び付けと監査の記録に残ります）、メールアドレス、ログイン、通知とプッシュの宛先、すべてのホストでのあなたのプロフィール（名前・紹介・写真）を消して、ほかのホストのメンバーから外れます。書いた記事は公開を止め、著者の欄を消します。オーナーのホストが残っているときは、先に閉じます。</>
+              : <><B>When you delete your account:</B> we unlink your NIHO account (its identifier stays on the unlinked record and in our audit record), delete your email address, your sign-ins, your mail and push destinations and your profile in every host (name, introduction, photo), and you leave the other hosts you belong to. Articles you wrote stop being published and lose their author line. If you are still the owner of a host, you close it first.</>}
           </li>
           <li>
             {ja
-              ? <><B>残すもの：</B>予約・売上・精算・返金・同意の記録、販売者の表示の写し、公開した版の記録は、お客様への対応と会計のために、少なくとも7年保存します。閉じたり消したりしたあとは、名前や連絡先を付けずに残ります（予約したお客様の情報は、上の旅行者の節のとおり消します）。閉じたあとに届いた返金や異議申立ては、NIHO が扱います。</>
-              : <><B>What we keep:</B> records of bookings, sales, payouts, refunds and agreements, the copy of the seller information and the record of published versions are kept for at least 7 years, to answer guests and for our accounts. After closing or deleting they are kept without your name or contact details (guests’ details are deleted as the traveller section above says). Refunds or disputes that arrive after a host is closed are handled by NIHO.</>}
+              ? <><B>残すもの：</B>予約・売上・精算・返金の記録、掲載名、規約・販売条件・受取口座の同意の記録（取り消したものは、取り消しの印を付けて）、販売者の表示の写し、公開した版の記録は、お客様への対応と会計のために、少なくとも7年保存します。販売者の表示の写し、予約の記録の販売者名、記事の公開版、旅行者からあなたあてのメッセージの記録には、そのときの名前・連絡先が残ります。そのほかの記録は、名前や連絡先を付けずに ID だけで残ります（予約したお客様の情報は、上の旅行者の節のとおり消します）。閉じたあとに届いた返金や異議申立ては、NIHO が扱います。</>
+              : <><B>What we keep:</B> records of bookings, sales, payouts and refunds, the listing name, the records of agreement to the terms, sales conditions and payout account (a withdrawn one marked as withdrawn), the copy of the seller information and the record of published versions are kept for at least 7 years, to answer guests and for our accounts. The copy of the seller information, the seller name on booking records, the published versions of articles and records of messages a traveller addressed to you keep the name and contact details they had then; everything else is kept by ID only, without your name or contact details (guests’ details are deleted as the traveller section above says). Refunds or disputes that arrive after a host is closed are handled by NIHO.</>}
           </li>
         </PrivacyList>
       </> : <p>

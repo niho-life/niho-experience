@@ -443,10 +443,15 @@ describe("the host and writer sections (#892)", () => {
     expect(words).toContain("所在地・電話番号・メールアドレスは、体験のページの販売者情報に、書いたとおり載ります");
     expect(words).toContain("FCM・Mozilla・Apple・Windows");
     // やめたいとき (#942): closing and deleting are in the host screens; what goes, what stays and for how long.
-    expect(words).toContain("ホストを閉じるか、アカウントを消すまで保存します。どちらも、ホストの画面の「やめたいとき」からできます");
+    expect(words).toContain("ホストを閉じるか、アカウントを消すまで、そのまま保存します。どちらも、ホストの画面の「やめたいとき」からできます");
     expect(words).toContain("ホストを閉じると（オーナー）：体験のページと予約の受付を止め");
     expect(words).toContain("販売者の表示の代表者・住所・電話・メールは、写しを残してから消します");
-    expect(words).toContain("アカウントを消すと：NIHO アカウントとの結び付け、メールアドレス、ログイン、通知とプッシュの宛先、すべてのホストでのあなたのプロフィール（名前・紹介・写真）を消し");
+    expect(words).toContain("アカウントを消すと：NIHO アカウントとの結び付けを外し（NIHO の識別番号は、外した結び付けと監査の記録に残ります）、メールアドレス、ログイン、通知とプッシュの宛先、すべてのホストでのあなたのプロフィール（名前・紹介・写真）を消して");
+    // What closing takes off the site is not deleted until its person deletes their account; what keeps a name says so.
+    expect(words).toContain("メンバーのプロフィールの名前と紹介は、その人がアカウントを消すときに消します");
+    expect(words).toContain("掲載名、規約・販売条件・受取口座の同意の記録（取り消したものは、取り消しの印を付けて）");
+    expect(words).toContain("販売者の表示の写し、予約の記録の販売者名、記事の公開版、旅行者からあなたあてのメッセージの記録には、そのときの名前・連絡先が残ります。そのほかの記録は、名前や連絡先を付けずに ID だけで残ります");
+    expect(words).not.toContain("名前や連絡先は付けずに、アカウントの番号だけで残ります");
     expect(words).toContain("少なくとも7年保存します");
     expect(words).toContain("閉じたあとに届いた返金や異議申立ては、NIHO が扱います");
     expect(words).toContain("アカウントを消すと（ホストの画面の「やめたいとき」から）、あなたの記事は公開を止め、著者の名前・肩書き・紹介を消します");

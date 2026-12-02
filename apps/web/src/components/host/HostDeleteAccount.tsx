@@ -48,6 +48,11 @@ export function HostDeleteAccountButton({ ownerOf }: { ownerOf: readonly string[
         window.location.assign(field("href") as string);
         return;
       }
+      // No session any more: most likely an earlier press deleted the account and its answer was lost. Nothing is left to do here.
+      if (response.status === 401 && field("error") === "unauthenticated" && sitePath(field("next"))) {
+        window.location.assign(field("next") as string);
+        return;
+      }
       setProblem(field("error") === "owner" ? DELETE_TEXT.blocked : DELETE_TEXT.failed);
     } catch {
       setProblem(DELETE_TEXT.failed);
