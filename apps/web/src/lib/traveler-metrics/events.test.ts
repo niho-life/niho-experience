@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TRAVELER_METRIC_BATCH_LIMIT, TRAVELER_METRIC_EVENTS, TRAVELER_METRIC_SOURCES } from "@niho-experience/experience-store";
-import { classifySource, METRIC_BATCH_LIMIT, METRIC_EVENTS, METRIC_SOURCES, metricDetailValid, parseMetricBatch, sourceOfInternalPath, sourceOfReferrerHost, sourceOfUtm } from "./events";
+import { bookingTrafficSource, classifySource, METRIC_BATCH_LIMIT, METRIC_EVENTS, METRIC_SOURCES, metricDetailValid, parseMetricBatch, sourceOfInternalPath, sourceOfReferrerHost, sourceOfUtm } from "./events";
 
 const V = "0123456789abcdef";
 const view = { e: "view", x: "tea-walk", lg: "en", s: "direct" };
@@ -108,5 +108,22 @@ describe("流入の分類（#945）：ホスト名と utm・共有リンクの�
     expect(sourceOfInternalPath("/ja/guides")).toBe("niho_article");
     expect(sourceOfInternalPath("/ja/people/someone")).toBe("niho_host");
     for (const path of ["/", "/ja", "/experiences", "/ja/experiences", "/experiences/other-walk"]) expect(sourceOfInternalPath(path), path).toBe("niho_list");
+  });
+});
+
+describe("予約の流入を、同じ分類で読む（#945。読み取りだけ）", () => {
+  it("共有リンクの印・utm・埋め込み・どれも無ければ直接", () => {
+    expect(bookingTrafficSource({ utm: { utm_source: "share", utm_medium: "share_link", utm_content: "ig7k2abc" }, salesChannel: "SITE" })).toEqual({ source: "share_link", shareLink: "ig7k2abc" });
+    expect(bookingTrafficSource({ utm: { utm_source: "instagram", utm_medium: "social" }, salesChannel: "SITE" })).toEqual({ source: "instagram" });
+    expect(bookingTrafficSource({ utm: { utm_source: "provider", utm_medium: "referral" }, salesChannel: "SITE" })).toEqual({ source: "share_link" });
+    expect(bookingTrafficSource({ utm: { utm_source: "provider", utm_medium: "embed" }, salesChannel: "EMBED" })).toEqual({ source: "partner" });
+    expect(bookingTrafficSource({ utm: null, salesChannel: "EMBED" })).toEqual({ source: "partner" });
+    expect(bookingTrafficSource({ utm: null, salesChannel: "SITE" })).toEqual({ source: "direct" });
+    expect(bookingTrafficSource({ utm: {}, salesChannel: null })).toEqual({ source: "direct" });
+  });
+
+  it("形の違う印は共有リンクとして読まない", () => {
+    expect(bookingTrafficSource({ utm: { utm_source: "share", utm_medium: "share_link", utm_content: "x" }, salesChannel: "SITE" })).toEqual({ source: "share_link" });
+    expect(bookingTrafficSource({ utm: { utm_source: "Bad Value" }, salesChannel: "SITE" })).toEqual({ source: "direct" });
   });
 });

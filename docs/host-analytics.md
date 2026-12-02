@@ -65,6 +65,7 @@
 
 `EXPERIENCE_TRAVELER_METRICS_ENABLED`（既定 OFF、repo variable `TRAVELER_METRICS_ENABLED`、前提は DB と `EXPERIENCE_GUEST_MAIL_ENABLED`）。ON の間だけ、旅行者の画面が送り、受け口が受け、プライバシーのページに自前の計測の段落が出る。**本番で ON にした日から数え始める。**
 
-## 予約の流入
+## 予約の流入（予約の表は変えない）
 
-予約に既に記録している流入（utm の4つ・埋め込み元・パートナー）を、同じ分類で読めるようにすることと、共有リンクの印を予約に残すことは、#945 の2本目（予約の表は変えない）。
+- **共有リンクの印を予約に残す**：`?l=<印>` で来た人の予約は、印を utm と同じ形で予約の流入に残す（`utm_source=share`・`utm_medium=share_link`・`utm_content=<印>`、`lib/booking-attribution.ts`）。utm が付いていれば utm が先。DNT なら残さない（ほかの utm と同じ）。予約の表（`booking_guests.utm` の4つのキー）は変えない。
+- **予約の流入を同じ分類で読む**：`bookingTrafficSource`（`lib/traveler-metrics/events.ts`）。共有リンクの印 → `share_link`（その印）、utm → その分類（ホストの予約リンク `provider/referral` は `share_link`、埋め込み `provider/embed` は `partner`）、販売経路 EMBED → `partner`、どれも無ければ `direct`。予約は「この画面の中の前のページ」や referrer を持たないので、`niho_list`・`search` などには分けられない（過去の予約も、この形で読める）。分析タブの画面（2本目）が使う。

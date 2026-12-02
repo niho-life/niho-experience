@@ -8,6 +8,13 @@ const UTM_FIELDS = [
   ["utm_content", "utmContent"],
 ] as const;
 export const SAFE_UTM_VALUE = /^[a-z0-9_-]{1,64}$/;
+/** 共有リンクの印（`?l=`、#945）：ホストが置き場所ごとに配るリンク。推測しにくい短い乱数。 */
+export const SHARE_LINK_MARK = /^[a-z0-9]{6,16}$/;
+/**
+ * 共有リンクの印は、予約の流入に utm と同じ形で残す（予約の表は変えない）：`utm_source=share`・`utm_medium=share_link`・`utm_content=<印>`。
+ * 分析は、この組を共有リンク（その印）として読む（`bookingTrafficSource`）。
+ */
+export const SHARE_LINK_UTM = Object.freeze({ source: "share", medium: "share_link" });
 
 export type BookingAttribution = Partial<Pick<ExperienceCheckoutRequest, "utmSource" | "utmMedium" | "utmCampaign" | "utmContent">>;
 
@@ -27,6 +34,11 @@ export function createBookingAttributionStore() {
       for (const [urlField, bodyField] of UTM_FIELDS) {
         const value = params.get(urlField);
         if (value && SAFE_UTM_VALUE.test(value)) next[bodyField] = value;
+      }
+      // 共有リンクの印（#945）は、utm が無いときだけ、utm と同じ形で（utm が付いていれば、そちらを先に）。
+      const mark = params.get("l");
+      if (Object.keys(next).length === 0 && mark && SHARE_LINK_MARK.test(mark)) {
+        next.utmSource = SHARE_LINK_UTM.source; next.utmMedium = SHARE_LINK_UTM.medium; next.utmContent = mark;
       }
       captured = next;
     },

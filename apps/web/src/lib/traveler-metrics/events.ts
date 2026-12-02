@@ -148,8 +148,9 @@ export function sourceOfUtm(utm: { readonly source?: string | null; readonly med
   const source = utm.source?.toLowerCase() ?? "";
   const medium = utm.medium?.toLowerCase() ?? "";
   if (!source && !medium) return null;
-  // ホストの予約リンク（provider/referral）と、ホストのサイトへの埋め込み（provider/embed）。
+  // ホストの予約リンク（provider/referral）と、ホストのサイトへの埋め込み（provider/embed）。共有リンクの印を予約に残した形（share/share_link）。
   if (source === "provider") return medium === "embed" ? "partner" : "share_link";
+  if (medium === "share_link") return "share_link";
   if (medium === "partner" || medium === "affiliate") return "partner";
   for (const [pattern, mapped] of UTM_SOURCES) if (pattern.test(source)) return mapped;
   return "other";
@@ -195,5 +196,28 @@ export function classifySource(input: {
       if (fromReferrer) return { source: fromReferrer };
     } catch { /* 読めない referrer は無いものとして */ }
   }
+  return { source: "direct" };
+}
+
+/* ───────────── 予約の流入（読み取りだけ） ───────────── */
+
+/**
+ * 予約に記録している流入（utm の4つ・販売経路）を、計測と同じ分類で読む（#945。予約の表は変えない）。
+ * 予約は「この画面の中の前のページ」や referrer を持たないので、それらの分類（niho_list・search など）にはならない：
+ * 共有リンクの印（`utm_medium=share_link`・`utm_content`）→ 共有リンク、utm → その分類、埋め込み（販売経路 EMBED）→ パートナー、
+ * どれも無ければ直接。
+ */
+export function bookingTrafficSource(booking: {
+  readonly utm: Readonly<Partial<Record<"utm_source" | "utm_medium" | "utm_campaign" | "utm_content", string>>> | null;
+  readonly salesChannel: "SITE" | "EMBED" | null;
+}): ClassifiedSource {
+  const utm = booking.utm ?? {};
+  const safe = (value: string | undefined) => (value && /^[a-z0-9_-]{1,64}$/.test(value) ? value : null);
+  const medium = safe(utm.utm_medium);
+  const content = safe(utm.utm_content);
+  if (medium === "share_link" && content && SHARE_LINK.test(content)) return { source: "share_link", shareLink: content };
+  const fromUtm = sourceOfUtm({ source: safe(utm.utm_source), medium });
+  if (fromUtm) return { source: fromUtm };
+  if (booking.salesChannel === "EMBED") return { source: "partner" };
   return { source: "direct" };
 }

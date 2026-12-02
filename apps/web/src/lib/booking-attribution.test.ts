@@ -32,6 +32,34 @@ describe("booking UTM attribution", () => {
   });
 });
 
+describe("共有リンクの印を予約の流入に残す（#945）", () => {
+  it("`?l=` の印は、utm と同じ形（share / share_link / 印）で残す。予約の表は変えない", () => {
+    const store = createBookingAttributionStore();
+    store.capture("?l=ig7k2abc", "0");
+    expect(store.read("0")).toEqual({ utmSource: "share", utmMedium: "share_link", utmContent: "ig7k2abc" });
+  });
+
+  it("utm が付いていれば utm が先。形の違う印は残さない。DNT なら何も残さない", () => {
+    const withUtm = createBookingAttributionStore();
+    withUtm.capture("?l=ig7k2abc&utm_source=instagram", "0");
+    expect(withUtm.read("0")).toEqual({ utmSource: "instagram" });
+    for (const mark of ["UPPER123", "short", "x".repeat(17), "ig7k2abc/../x"]) {
+      const store = createBookingAttributionStore();
+      store.capture(`?l=${encodeURIComponent(mark)}`, "0");
+      expect(store.read("0"), mark).toEqual({});
+    }
+    const dnt = createBookingAttributionStore();
+    dnt.capture("?l=ig7k2abc", "1");
+    expect(dnt.read("0")).toEqual({});
+  });
+
+  it("埋め込みの既定（provider / embed）より、来たときの印が先", () => {
+    const store = createBookingAttributionStore();
+    store.capture("?l=ig7k2abc", "0");
+    expect(attributionWithDefault({ utmSource: "provider", utmMedium: "embed" }, store.read("0"), "0")).toEqual({ utmSource: "share", utmMedium: "share_link", utmContent: "ig7k2abc" });
+  });
+});
+
 describe("attributionWithDefault", () => {
   const widget = { utmSource: "provider", utmMedium: "embed" };
 
