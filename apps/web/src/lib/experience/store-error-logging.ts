@@ -3,7 +3,7 @@ import "server-only";
 const SAFE_NAME = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
 const POSTGRES_SQLSTATE = /^[0-9A-Z]{5}$/;
 
-export type ExperienceReadOperation = "pool_idle_client" | "migration_ledger_check" | "guest_questions_load" | "guest_reviews_load";
+export type ExperienceReadOperation = "pool_idle_client" | "migration_ledger_check" | "guest_questions_load" | "guest_reviews_load" | "host_closure_check";
 
 /** Logs only a stable operation label, exception name, and PostgreSQL SQLSTATE. Never log the message or query. */
 export function logExperienceReadFailure(operation: ExperienceReadOperation, error: unknown): void {

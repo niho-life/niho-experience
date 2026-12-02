@@ -31,6 +31,7 @@ const NIHO_SUPPORT_PRODUCTION = Object.freeze({
   sellerPageUrl: "https://travel.niho.life/seller/niho-support",
 });
 const SUPPORT_PAYOUT_JOB_PATH = "/internal/experience-support-payouts/v1/run";
+const SEARCH_CONSOLE_JOB_PATH = "/internal/search-console/v1/run";
 
 /** What a flag may need besides other flags: the host console, and the experience DB (both workflows wire them together). */
 export const CAPABILITIES = Object.freeze(["HOST_CONSOLE", "DATABASE"]);
@@ -483,6 +484,17 @@ export const FLAGS = Object.freeze([
     fixed: {
       EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_AUDIENCE: ({ siteUrl: url }) => `${url}${SUPPORT_PAYOUT_JOB_PATH}`,
       EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_SERVICE_ACCOUNT_EMAIL: serviceAccount("experience-jobs"),
+    },
+  },
+  // 検索での見つかり方の取り込み (#950, docs/host-analytics.md): Cloud Scheduler が毎日1回、job 用サービスアカウントの OIDC で呼ぶ。
+  // Search Console へは Cloud Run の実行用アカウント（鍵なし）として読む。正規originの固定pathをOIDC audienceにする。
+  {
+    env: "EXPERIENCE_SEARCH_CONSOLE_JOB_ENABLED",
+    variable: "SEARCH_CONSOLE_JOB_ENABLED",
+    needs: ["DATABASE"],
+    fixed: {
+      EXPERIENCE_SEARCH_CONSOLE_JOB_AUDIENCE: ({ siteUrl: url }) => `${url}${SEARCH_CONSOLE_JOB_PATH}`,
+      EXPERIENCE_SEARCH_CONSOLE_JOB_SERVICE_ACCOUNT_EMAIL: serviceAccount("experience-jobs"),
     },
   },
   // 開催回の担当 (#535 v0, docs/occurrence-assignments.md): 承認後決済の開催回に1人の内部担当。報酬の計算・送金はしない。

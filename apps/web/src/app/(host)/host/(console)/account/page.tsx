@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
-import { AccountLeaveSection, AccountPanel, AccountRow, AccountSection } from "@/components/host/HostAccountPanel";
+import { AccountLeaveSection, AccountPanel, AccountRow, AccountSection, type AccountLeaveItem } from "@/components/host/HostAccountPanel";
 import { HostAppInstall } from "@/components/host/HostAppInstall";
 import { HostNotice } from "@/components/host/HostNotice";
 import { HostNotificationAddress } from "@/components/host/HostNotificationAddress";
 import { HostPushToggle } from "@/components/host/HostPushToggle";
 import { HostRow } from "@/components/host/HostRow";
 import { HostPageBody, PageHead } from "@/components/host/ui";
+import { loadClosureView } from "@/host/closure-server";
 import { hostPageContext, loadHostConsoleData } from "@/host/data";
 import { NOTIFICATION_ADDRESS_TEXT, previewNotificationAddress, type HostNotificationAddressView } from "@/host/notification-address";
 import { loadNotificationAddress } from "@/host/notification-address-server";
@@ -13,6 +14,7 @@ import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_PUSH_LABEL, NOTIFICATION_TYPES_L
 import { config } from "@/lib/config";
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
+import { hostTeamRepository } from "@/lib/experience/store-server";
 import { isHostMock } from "@/lib/host/server";
 import { hostSettingsSectionPath } from "@/lib/host/settings-navigation";
 
@@ -51,6 +53,16 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
     address = load.status === "live" ? load.address : load.status === "error" ? "error" : null;
   }
   const push = config.hostPwaEnabled && config.hostPushEnabled;
+  // やめたいとき (#942): leaving needs the Experience team; the OWNER's closure check reads money, on the server, per host.
+  const hostAccountId = session.kind === "experience" ? session.hostAccountId : null;
+  const leaveOpen = isHostMock() || hostTeamRepository() !== null;
+  const leaveItems: AccountLeaveItem[] = await Promise.all(providers.map(async (item) => ({
+    providerId: item.id,
+    providerName: item.displayName,
+    role: item.memberRole,
+    leave: leaveOpen && item.memberRole !== null && item.memberRole !== "OWNER",
+    closure: item.memberRole === "OWNER" ? await loadClosureView(item.id, hostAccountId) : null,
+  })));
 
   return (
     <HostPageBody width="form">
@@ -87,7 +99,7 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
         </AccountSection>
       ) : null}
 
-      <AccountLeaveSection />
+      <AccountLeaveSection items={leaveItems} />
     </HostPageBody>
   );
 }

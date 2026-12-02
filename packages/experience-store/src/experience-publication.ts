@@ -3466,6 +3466,68 @@ export class ExperiencePublicationRepository {
     });
   }
 
+  /**
+   * The page a traveller sees, for the host's editor (#840): read only, for any member of the provider. `published` is the version on the public
+   * page now (the same reader and projection as the public page; null when no page is public). `draft` is the last saved draft drawn the same way:
+   * the same projection over the draft's manuscript and its selected rights-confirmed photos, with the booking state of the public version (a draft is
+   * not a sale of its own). Null when the draft cannot be drawn as a page yet. Nothing being typed is read; nothing private is projected.
+   */
+  async getHostPageView(actor: HostActor, productId: string, source: "published" | "draft"): Promise<PublicExperiencePublication | null> {
+    assertStoreIdentifier(productId, "productId");
+    return withTransaction(this.#pool, async (client) => {
+      await requireMembership(client, actor, ["OWNER", "EDITOR", "VIEWER"]);
+      if (source === "published") {
+        const published = await client.query<DbRow>(
+          `WITH ${VISIBLE_PUBLICATIONS_CTE}
+           SELECT ${PUBLIC_READER_COLUMNS} FROM visible_publications WHERE provider_id=$1 AND product_id=$2 ORDER BY publication_id DESC LIMIT 1`,
+          [actor.providerId, productId],
+        );
+        return published.rows[0] ? projectPublicExperiencePublication(published.rows[0]) : null;
+      }
+      const draft = await client.query<DbRow>(
+        `WITH ${VISIBLE_PUBLICATIONS_CTE}
+         SELECT product.version AS draft_version,'OWNER' AS publisher_kind,NULL::jsonb AS admin_proxy_review,
+                product.slug,product.public_title,product.content,product.currency,product.unit_amount,
+                live.seller_display_name,COALESCE(live.booking_available,false) AS booking_available,clock_timestamp() AS published_at,
+                (SELECT profile.public_display_name FROM experience_provider_public_profiles profile WHERE profile.provider_id=product.provider_id) AS provider_public_name,
+                (SELECT profile.public_display_name_en FROM experience_provider_public_profiles profile WHERE profile.provider_id=product.provider_id) AS provider_public_name_en,
+                (SELECT profile.provider_kind FROM experience_provider_public_profiles profile WHERE profile.provider_id=product.provider_id) AS provider_kind,
+                (SELECT seller.provider_display_name FROM experience_host_seller_profiles seller WHERE seller.provider_id=product.provider_id) AS provider_registered_name,
+                COALESCE((
+                  SELECT jsonb_agg(jsonb_build_object(
+                    'asset_id',asset.id::text,'alt_text',selection.alt_text,'alt_text_ja',selection.alt_text_ja,
+                    'public_credit',selection.public_credit,'placement',selection.placement,'source_position',asset.source_position
+                  ) ORDER BY CASE selection.placement WHEN 'GALLERY' THEN 0 WHEN 'PROVIDER_PHOTO' THEN 1 ELSE 2 END,selection.position)
+                    FROM experience_product_media_selection selection
+                    JOIN experience_product_media_assets asset
+                      ON asset.id=selection.asset_id AND asset.provider_id=selection.provider_id AND asset.product_id=selection.product_id
+                   WHERE selection.provider_id=product.provider_id AND selection.product_id=product.id
+                     AND asset.state='READY' AND asset.rights_confirmed_at IS NOT NULL
+                ),'[]'::jsonb) AS photos,
+                COALESCE((
+                  SELECT jsonb_agg(jsonb_build_object(
+                    'asset_id',selection.asset_id::text,'placement',selection.placement,
+                    'alt_text',selection.alt_text,'alt_text_ja',selection.alt_text_ja,'public_credit',selection.public_credit
+                  ) ORDER BY selection.placement)
+                    FROM experience_provider_media_selection selection
+                    JOIN experience_provider_media_assets asset
+                      ON asset.id=selection.asset_id AND asset.provider_id=selection.provider_id
+                     AND asset.state='READY' AND asset.rights_confirmed_at IS NOT NULL
+                   WHERE selection.provider_id=product.provider_id
+                ),'[]'::jsonb) AS provider_media
+           FROM experience_products product
+           LEFT JOIN LATERAL (
+             SELECT visible.seller_display_name,visible.booking_available FROM visible_publications visible
+              WHERE visible.provider_id=product.provider_id AND visible.product_id=product.id ORDER BY visible.publication_id DESC LIMIT 1
+           ) live ON true
+          WHERE product.provider_id=$1 AND product.id=$2`,
+        [actor.providerId, productId],
+      );
+      if (!draft.rows[0]) throw new StoreNotFoundError("product");
+      return projectPublicExperiencePublication(draft.rows[0]);
+    });
+  }
+
   /** The one source for catalog, detail, metadata, sitemap and new-checkout admission. */
   async getPublicBySlug(slug: string): Promise<PublicExperiencePublication | null> {
     assertNonEmptyText(slug, "slug", 160);

@@ -140,6 +140,7 @@ const CONFIG_KEY: Record<string, keyof ReturnType<typeof resolveConfig>> = {
   EXPERIENCE_HOST_AGENT_PAYOUTS_PAUSED: "hostAgentPayoutsPaused",
   EXPERIENCE_NIHO_SUPPORT_SALES_ENABLED: "nihoSupportSalesEnabled",
   EXPERIENCE_NIHO_SUPPORT_PAYOUT_JOB_ENABLED: "nihoSupportPayoutJobEnabled",
+  EXPERIENCE_SEARCH_CONSOLE_JOB_ENABLED: "searchConsoleJobEnabled",
   EXPERIENCE_OCCURRENCE_ASSIGNMENT_ENABLED: "occurrenceAssignmentEnabled",
   EXPERIENCE_JAPANESE_SITE_ENABLED: "japaneseSiteEnabled",
   EXPERIENCE_CHANNEL_WATCHDOG_ENABLED: "channelWatchdogEnabled",
@@ -648,6 +649,24 @@ describe("the deploy workflows' feature flags", () => {
     // The platform account must be the one the platform webhook uses.
     expect(() => resolveConfig({ ...revision("stg", stg), EXPERIENCE_NIHO_SUPPORT_PLATFORM_ACCOUNT_ID: "acct_SomeOtherAccount1" })).toThrow("to be EXPERIENCE_MANAGED_PLATFORM_ACCOUNT_ID");
     expect(resolveConfig(revision("stg", resolve("stg", {}))).nihoSupportSalesEnabled).toBe(false);
+  });
+
+  it("enables the daily Search Console import with the jobs account and its canonical audience in each environment (#950)", () => {
+    const id = "EXPERIENCE_SEARCH_CONSOLE_JOB_ENABLED";
+    for (const target of ["stg", "prod"] as const) {
+      const resolved = resolve(target, closure(target, id));
+      expect(resolved.problems).toEqual([]);
+      const env = revision(target, resolved);
+      expect(resolveConfig(env)).toMatchObject({
+        searchConsoleJobEnabled: true,
+        searchConsoleJobAudience: `${SITE[target]}/internal/search-console/v1/run`,
+        searchConsoleJobServiceAccountEmail: `experience-jobs@${target === "prod" ? "niho-app-prd" : "niho-app-stg"}.iam.gserviceaccount.com`,
+      });
+      expect(resolveConfig({ ...env, [id]: "false" }).searchConsoleJobEnabled).toBe(false);
+      expect(() => resolveConfig({ ...env, EXPERIENCE_SEARCH_CONSOLE_JOB_SERVICE_ACCOUNT_EMAIL: "" })).toThrow("a service account");
+      expect(() => resolveConfig({ ...env, EXPERIENCE_SEARCH_CONSOLE_JOB_AUDIENCE: `${SITE[target]}/wrong` })).toThrow("EXPERIENCE_SEARCH_CONSOLE_JOB_AUDIENCE");
+      expect(() => resolveConfig({ ...env, EXPERIENCE_DATABASE_URL: "" })).toThrow("EXPERIENCE_DATABASE_URL");
+    }
   });
 
   it("enables the separate NIHO support payout job with its canonical actor and audience in each environment", () => {

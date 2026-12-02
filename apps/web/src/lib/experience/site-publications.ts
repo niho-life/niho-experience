@@ -71,19 +71,35 @@ export async function getSitePublicExperience(slug: string, locale: SitePublicLo
   if (!publications) throw new Error("Experience public publication store is unavailable.");
   const publication = await publications.getPublicBySlug(slug);
   if (!publication || !visibleInLocale(publication, locale)) return { kind: "reserved" };
+  return { kind: "published", item: await sitePublicExperienceFor(publication, locale) };
+}
+
+/**
+ * Whether the page has this language (#840 uses it for the host's view): Japanese needs the Japanese manuscript; a Japanese-only experience has no English page.
+ */
+export function sitePublicationHasLocale(publication: PublicExperiencePublication, locale: SitePublicLocale): boolean {
+  return visibleInLocale(publication, locale);
+}
+
+/**
+ * The page's experience around one publication: its current sale terms, the seller line, the host's bio and members, read by its slug as the public
+ * page reads them. The public page and the host's view of it (#840) assemble it here, the same way.
+ */
+export async function sitePublicExperienceFor(publication: PublicExperiencePublication, locale: SitePublicLocale): Promise<SitePublicExperience> {
+  const slug = publication.slug;
   const bookings = guestBookingRepository();
   const terms = bookings ? await bookings.publicBookingTerms(slug) : null;
   const disclosures = providerSellerDisclosureRepository();
   const disclosure = disclosures ? await disclosures.getPublicBySlug(slug) : null;
   const saleTerms = projectSitePublicSaleTerms(terms);
   const [hostBio, profiles] = await Promise.all([readHostBio(slug), readMemberProfiles([slug], locale)]);
-  return { kind: "published", item: {
+  return {
     publication,
     saleTerms,
     sellerDisclosure: publication.bookingAvailable && disclosure && (!saleTerms || saleTerms.sellerDisplayName === disclosure.sellerDisplayName) ? disclosure : null,
     hostBio,
     memberProfiles: profiles.get(slug) ?? [],
-  } };
+  };
 }
 
 async function readMemberProfiles(slugs: readonly string[], locale: SitePublicLocale): Promise<ReadonlyMap<string, readonly PublicMemberProfile[]>> {
