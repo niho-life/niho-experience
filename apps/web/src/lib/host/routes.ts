@@ -82,6 +82,8 @@ export const HOST_SELLER_PATH = "/host/seller";
 export const HOST_PROFILE_PATH = "/host/profile";
 /** メッセージ (#106): owner/cohost console section. */
 export const HOST_MESSAGES_PATH = "/host/messages";
+/** 分析 (#946): the OWNER and the members (not product operators). PC header after メッセージ; phones open it from メニュー. */
+export const HOST_ANALYTICS_PATH = "/host/analytics";
 /** レビュー (#108): an OWNER screen reached from the desktop sidebar or phone menu. */
 export const HOST_REVIEWS_PATH = "/host/reviews";
 /** The traveler site has its own root layout. Use a plain link to load it. */
@@ -96,6 +98,7 @@ export const HOST_NAV = [
   { href: HOST_CALENDAR_PATH, label: "カレンダー" },
   { href: HOST_EXPERIENCES_PATH, label: "体験" },
   { href: HOST_MESSAGES_PATH, label: "メッセージ" },
+  { href: HOST_ANALYTICS_PATH, label: "分析" },
   { href: HOST_SALES_PATH, label: "売上" },
   { href: HOST_REVIEWS_PATH, label: "レビュー" },
   { href: HOST_SETTINGS_PATH, label: "設定" },
@@ -110,6 +113,12 @@ export const HOST_DAILY_NAV = [
   { href: HOST_EXPERIENCES_PATH, label: "体験" },
   { href: HOST_MESSAGES_PATH, label: "メッセージ" },
   { href: HOST_MENU_PATH, label: "メニュー" },
+] as const;
+
+/** The PC header's centre row: the phone dock's screens without メニュー, then 分析 (#946; on phones it is in メニュー). */
+export const HOST_HEADER_NAV = [
+  ...HOST_DAILY_NAV.filter((item) => item.href !== HOST_MENU_PATH),
+  { href: HOST_ANALYTICS_PATH, label: "分析" },
 ] as const;
 
 /**

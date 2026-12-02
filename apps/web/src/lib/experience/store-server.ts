@@ -3,7 +3,7 @@ import { config } from "@/lib/config";
 import { logExperienceReadFailure } from "./store-error-logging";
 import { parseChannelAdapters } from "./channel-adapters";
 import { Pool } from "pg";
-import { AdminSessions, AgentPayoutRepository, ExperienceConnectAccounts, OperatorCliRequests, ArticleAuthorityRepository, BookingAttendance, BookingCancellations, BookingChanges, ChannelRuntime, ExperiencePublicationRepository, ExperienceStore, ExperienceSupportRepository, GuestBookingAccess, GuestBookingMessages, GuestBookingRepository, GuestMeetingGuideRepository, GuestQuestionRepository, GuestReviewRatings, GuestReviewRepository, GuideAdminRepository, GroupInquiryRepository, PeopleListingRepository, MemberProfileRepository, GuideRepository, HostAccountIdentities, HostAccounts, HostInvitations, HostTeamInvitations, NihoAccountStatusStore, TravelerAccounts, HostCalendarSettings, HostNotificationAddresses, HostOtaBookings, HostTeamRepository, ManagedBookingApprovalRepository, HostAccountDeletionRepository, ProviderClosureRepository, ManagedExperienceSalesRepository, ProviderAgentSales, ProviderNihoSupportSales, SupportPayoutStatements, OfficeThreads, OccurrenceAssignmentRepository, ProductClassificationRepository, ProductOperatorRepository, ProviderHostBioRepository, ProviderPublicNameRepository, ProviderNotificationSettings, ProviderStandaloneTranslationSettings, ProviderDirectSellers, ProviderPayoutAccountConsents, ProviderSellerDisclosureRepository, SearchConsoleRepository, isHostAccountId, type ChannelCapabilities, type GuestThreadKind } from "@niho-experience/experience-store";
+import { AdminSessions, AgentPayoutRepository, ExperienceConnectAccounts, OperatorCliRequests, ArticleAuthorityRepository, BookingAttendance, BookingCancellations, BookingChanges, ChannelRuntime, ExperiencePublicationRepository, ExperienceStore, ExperienceSupportRepository, GuestBookingAccess, HostAnalyticsRepository, GuestBookingMessages, GuestBookingRepository, GuestMeetingGuideRepository, GuestQuestionRepository, GuestReviewRatings, GuestReviewRepository, GuideAdminRepository, GroupInquiryRepository, PeopleListingRepository, MemberProfileRepository, GuideRepository, HostAccountIdentities, HostAccounts, HostInvitations, HostTeamInvitations, NihoAccountStatusStore, TravelerAccounts, HostCalendarSettings, HostNotificationAddresses, HostOtaBookings, HostTeamRepository, ManagedBookingApprovalRepository, HostAccountDeletionRepository, ProviderClosureRepository, ManagedExperienceSalesRepository, ProviderAgentSales, ProviderNihoSupportSales, SupportPayoutStatements, OfficeThreads, OccurrenceAssignmentRepository, ProductClassificationRepository, ProductOperatorRepository, ProviderHostBioRepository, ProviderPublicNameRepository, ProviderNotificationSettings, ProviderStandaloneTranslationSettings, ProviderDirectSellers, ProviderPayoutAccountConsents, ProviderSellerDisclosureRepository, SearchConsoleRepository, isHostAccountId, type ChannelCapabilities, type GuestThreadKind } from "@niho-experience/experience-store";
 
 const globalPool = globalThis as typeof globalThis & { __nihoExperiencePool?: Pool };
 
@@ -517,4 +517,10 @@ export function memberProfileRepository(): MemberProfileRepository | null {
 export function searchConsoleRepository(): SearchConsoleRepository | null {
   const pool = experiencePool();
   return pool ? new SearchConsoleRepository(pool) : null;
+}
+
+/** 分析タブ（#946）：日ごとの数・確定した予約の読み取りと、共有リンクの作成・削除。 */
+export function hostAnalyticsRepository(): HostAnalyticsRepository | null {
+  const pool = experiencePool();
+  return pool ? new HostAnalyticsRepository(pool) : null;
 }

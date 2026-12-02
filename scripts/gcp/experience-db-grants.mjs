@@ -281,8 +281,8 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   // 生のできごと：公開の受け口が足し、集計の job が日ごとの数にしてから消す（最大2日）。IP・URL・個人情報は持たない。
   traveler_metric_events: { write: ID },
   traveler_sessions: { write: IUD },
-  // 共有リンクの印 (#945)：作る画面は #944 の2本目。それまでは読むだけ。
-  traveler_share_links: { write: [] },
+  // 共有リンクの印 (#945)：分析タブ（#946）で OWNER が作り・消す。置き場所の名前は変えない（作り直す）。
+  traveler_share_links: { write: ID },
 });
 
 /** Owned by the migration role; the runtime may read only migration names for deployment preflight. */

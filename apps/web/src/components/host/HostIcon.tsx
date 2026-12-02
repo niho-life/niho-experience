@@ -69,6 +69,8 @@ const OUTLINE_ONLY = {
   tag: <><path d="M2.500 9.500V3.500a1 1 0 0 1 1-1h6l8 8-7 7Z" /><circle cx="6.500" cy="6.500" r="1" /></>,
   shop: <><path d="M3.500 9v8.500h13V9M2.500 8.500 4.500 3.500h11l2 5c0 1.300-1 2.300-2.200 2.300S13 9.800 13 8.500c0 1.300-1.300 2.300-3 2.300S7 9.800 7 8.500c0 1.300-1.100 2.300-2.300 2.300S2.500 9.800 2.500 8.500ZM8 17.500v-4h4v4" /></>,
   bag: <><rect x="2.500" y="7" width="15" height="10" rx="2" /><path d="M7 7V4.500h6V7M2.500 11.500h15" /></>,
+  // 分析 (#946): horizontal bars, as the screen's charts.
+  analytics: <path d="M3 3v14h14M6 7h8M6 10.500h5M6 14h9" />,
 } as const;
 
 export type HostIconName = keyof typeof PATHS | keyof typeof OUTLINE_ONLY;
