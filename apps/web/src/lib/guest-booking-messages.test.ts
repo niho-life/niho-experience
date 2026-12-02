@@ -129,6 +129,7 @@ describe("sendBookingMessage (the browser's call)", () => {
 describe("the booking page's messages", () => {
   const conversation = (open: boolean): GuestBookingConversation => ({
     open,
+    hostClosed: false,
     messages: [
       { id: "m-1", from: "guest", atUtc: "2026-11-01T01:00:00.000Z", body: "Is there parking nearby?" },
       { id: "m-2", from: "host", atUtc: "2026-11-01T02:30:00.000Z", body: "Yes, right next to the station." },
@@ -152,7 +153,7 @@ describe("the booking page's messages", () => {
     expect(closed).toContain("Yes, right next to the station.");
     expect(closed).not.toContain("<textarea");
     expect(closed).toContain("This booking no longer takes messages.");
-    expect(render({ open: true, messages: [] })).toContain("No messages yet. Write to Sample Host about this booking");
+    expect(render({ open: true, hostClosed: false, messages: [] })).toContain("No messages yet. Write to Sample Host about this booking");
     const failed = render(null);
     expect(failed).toContain("We couldn&#x27;t load your messages with Sample Host.");
     expect(failed).not.toContain("<textarea");

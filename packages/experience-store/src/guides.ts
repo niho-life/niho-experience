@@ -10,6 +10,7 @@ import {
   StoreValidationError,
 } from "./errors.ts";
 import { isAdminActorId } from "./admin-sessions.ts";
+import { providerOpenSql } from "./public-publication-scope.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
 import { assertNonEmptyText, assertStoreIdentifier } from "./validation.ts";
@@ -244,6 +245,9 @@ export type GuideWriterAuthorityCheck = (
   providerIds: readonly string[],
   queryable: Pool | PoolClient,
 ) => Promise<GuideWriterAuthority>;
+
+/** An article about a host shows only while the host is open (#942); a writer's own article is not about a host. */
+const OPEN_SUBJECT = (article: string) => `(${article}.subject_kind<>'PROVIDER' OR ${providerOpenSql(`${article}.subject_provider_id`)})`;
 
 const GUIDE_SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -1090,6 +1094,8 @@ async function activePublicLinksByPublication(
        JOIN experience_products product
          ON product.provider_id=l.provider_id AND product.id=l.product_id AND product.status='PUBLISHED'
       WHERE l.publication_id=ANY($1::bigint[])
+        -- A closed host's experiences are gone from the site (#942): no link to them.
+        AND ${providerOpenSql("l.provider_id")}
         -- The public experience API exposes only a slug. If another product can
         -- resolve to that slug, the caller cannot prove which product its card
         -- represents. Hide the link until the slug identifies this exact product.
@@ -2017,7 +2023,7 @@ export class GuideRepository {
         `SELECT ${PUBLICATION_COLUMNS}, ${FIRST_PUBLICATION_COLUMN}, ${PUBLIC_PAIR_COLUMN}
            FROM guide_articles a
            JOIN guide_publications p ON p.id=a.current_publication_id AND p.article_id=a.id AND p.sealed=true
-          WHERE a.status='PUBLISHED' AND p.slug=$1`,
+          WHERE a.status='PUBLISHED' AND p.slug=$1 AND ${OPEN_SUBJECT("a")}`,
         [slug],
       );
       const row = result.rows[0];
@@ -2043,7 +2049,7 @@ export class GuideRepository {
         `SELECT ${PUBLICATION_COLUMNS}, ${FIRST_PUBLICATION_COLUMN}, ${PUBLIC_PAIR_COLUMN}
            FROM guide_articles a
            JOIN guide_publications p ON p.id=a.current_publication_id AND p.article_id=a.id AND p.sealed=true
-          WHERE a.status='PUBLISHED' AND p.visibility='PUBLIC'
+          WHERE a.status='PUBLISHED' AND p.visibility='PUBLIC' AND ${OPEN_SUBJECT("a")}
           ORDER BY p.published_at DESC, p.id DESC`,
       );
       const publicationIds = result.rows.map((row) => integerValue(row, "publication_id"));
@@ -2085,6 +2091,7 @@ export class GuideRepository {
              WHERE article.id=guide_media_assets.article_id
                AND guide_media_assets.creator_actor_id=article.creator_actor_id
                AND article.status='PUBLISHED'
+               AND ${OPEN_SUBJECT("article")}
           )
         LIMIT 1`,
       [assetId],

@@ -236,7 +236,8 @@ export class HostTeamRepository {
       if (row.role === "OWNER") throw new StoreConflictError("An OWNER cannot leave the host; close it instead.");
       if (row.active !== true) return { outcome: "ALREADY_LEFT", teamRevision: current };
       await client.query(
-        "UPDATE provider_memberships SET active=false,updated_at=clock_timestamp() WHERE provider_id=$1 AND member_identity_id=$2 AND role<>'OWNER'",
+        `UPDATE provider_memberships SET active=false,ended_reason='LEFT',updated_at=clock_timestamp()
+          WHERE provider_id=$1 AND member_identity_id=$2 AND role<>'OWNER'`,
         [actor.providerId, actor.hostAccountId],
       );
       const version = current + 1;

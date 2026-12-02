@@ -1,8 +1,13 @@
-import type { Pool } from "pg";
-import { StoreError, StoreValidationError } from "./errors.ts";
+import type { Pool, PoolClient } from "pg";
+import { recordBookingEvent, requestChannelReconciliation } from "./booking-status.ts";
+import { StoreAccessDeniedError, StoreError, StoreValidationError } from "./errors.ts";
 import { isHostAccountId } from "./host-accounts.ts";
-import { requireCurrentOwner, type HostTeamActor } from "./host-team.ts";
-import type { DbRow } from "./rows.ts";
+import { HAS_HOST_ACCESS } from "./host-mail-shared.ts";
+import { lockTeam, requireCurrentOwner, type HostTeamActor } from "./host-team.ts";
+import { lockProviderInventory } from "./inventory.ts";
+import { enqueueCalendarRecalculation } from "./inventory-outbox.ts";
+import { lockConsents } from "./payout-account-consents.ts";
+import { isoValue, type DbRow } from "./rows.ts";
 import { nihoSupportSnapshotSql } from "./sales-kind.ts";
 import { withTransaction } from "./transaction.ts";
 import { assertStoreIdentifier } from "./validation.ts";
@@ -192,7 +197,186 @@ function count(row: DbRow, column: string): number {
   return value;
 }
 
-/** Reads what a host's OWNER would have to clear before closing it. */
+/** The blockers the check found, in the screen's order, from one row of CHECK_SQL. */
+function blockersOf(row: DbRow | undefined): readonly ProviderClosureBlocker[] {
+  if (!row || typeof row.checked_at !== "string") throw new StoreError("The closure check returned no row.");
+  return PROVIDER_CLOSURE_BLOCKERS
+    .map((kind) => ({ kind, count: count(row, COLUMN[kind]) }))
+    .filter((blocker) => blocker.count > 0);
+}
+
+/**
+ * What closing took down, by count only (no names, contacts or amounts). Written to the closure record and shown nowhere else: the host
+ * screen says what closing does before it happens, not afterwards.
+ */
+export interface ProviderClosureSummary {
+  /** Pages and bookings stopped (self-stopped; the external channel slots close by the usual reconciliation). */
+  readonly listings: number;
+  /** Articles about the host taken off the site. */
+  readonly articles: number;
+  /** 街の人 listings removed. */
+  readonly peopleListings: number;
+  /** Member profiles taken off the site (their photos with them). */
+  readonly memberProfiles: number;
+  /** The host's bio (0 or 1). */
+  readonly hostBio: number;
+  /** Host photos revoked: their files are deleted by the media cleanup job. */
+  readonly photos: number;
+  /** Memberships ended, the OWNER's included. */
+  readonly members: number;
+  /** Open team and product-operator invitations ended. */
+  readonly invitations: number;
+  /** Product-operator grants ended. */
+  readonly operatorGrants: number;
+  /** The Google calendar connection and the bookings feed (each 0 or 1). */
+  readonly googleCalendar: number;
+  /** 1 when the Google grant is left in place at Google because another host's connection is plainly the same person's. */
+  readonly googleGrantKept: number;
+  readonly calendarFeed: number;
+  /** Mail addresses and push subscriptions of people who have no host left. */
+  readonly notificationAddresses: number;
+  readonly pushSubscriptions: number;
+  /** Payout-account consents withdrawn. */
+  readonly payoutConsents: number;
+  /** Seller disclosure copied and erased (0 or 1). */
+  readonly sellerDisclosure: number;
+}
+
+export type ProviderCloseResult =
+  | {
+    readonly outcome: "CLOSED";
+    readonly closedAtUtc: string;
+    readonly summary: ProviderClosureSummary;
+    /**
+     * The sealed Google refresh token whose connection the close deleted, so the caller can revoke it at Google after the commit (a failure
+     * there changes nothing here). Null when the host had no Google calendar. Server only: never logged, never sent to a browser.
+     */
+    readonly sealedGoogleRefreshToken: string | null;
+  }
+  /** It was closed already, by this very OWNER (a second press, another tab): nothing changed. */
+  | { readonly outcome: "ALREADY_CLOSED"; readonly closedAtUtc: string }
+  /** Something is still open: nothing changed. The same kinds `closureBlockers` reports. */
+  | { readonly outcome: "BLOCKED"; readonly blockers: readonly ProviderClosureBlocker[] }
+  /** The name typed to confirm is not the host's: nothing changed. */
+  | { readonly outcome: "NAME_MISMATCH" };
+
+/** The host's name as the /host console shows it (HostAccountRepository.listProviderMemberships): the one the OWNER types to confirm. */
+const HOST_NAME_SQL = `SELECT coalesce(nullif(btrim(public_profile.public_display_name), ''), nullif(btrim(seller.provider_display_name), ''), provider.id) AS name
+   FROM experience_providers provider
+   LEFT JOIN experience_provider_public_profiles public_profile ON public_profile.provider_id=provider.id
+   LEFT JOIN experience_host_seller_profiles seller ON seller.provider_id=provider.id
+  WHERE provider.id=$1`;
+
+/**
+ * The typed name is the host's when they read the same: width and composed forms folded (NFKC), spaces at either end and runs of spaces
+ * ignored. The account screen folds the same way before it lets the button be pressed (apps/web/src/host/closure.ts).
+ */
+export function sameProviderName(typed: string, name: string): boolean {
+  const fold = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ");
+  return fold(name).length > 0 && fold(typed) === fold(name);
+}
+
+const COMMAND_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** People whose last host this was: no active membership left anywhere, no product-operator grant, no invitation's grace. */
+const LOST_ALL_ACCESS = (user: string) => `NOT ${HAS_HOST_ACCESS(user)}`;
+
+async function rowCount(client: PoolClient, sql: string, params: readonly unknown[]): Promise<number> {
+  const result = await client.query(sql, params as unknown[]);
+  return result.rowCount ?? 0;
+}
+
+/**
+ * Takes the closed host's seller disclosure down (#942): first a copy of what was shown (特定商取引法の表示), kept seven years for the guests
+ * of past bookings, whose own snapshot holds only the seller's name and the page's address; then the row keeps no personal field (WITHDRAWN).
+ * 0 when there was nothing shown.
+ */
+async function withdrawSellerDisclosure(client: PoolClient, providerId: string, actorId: string): Promise<number> {
+  const found = await client.query<DbRow>(
+    `SELECT method,seller_kind,seller_display_name,representative_name,public_address,public_phone,public_email,external_url,
+            consent_version,consented_at,consented_by_actor_id,version
+       FROM provider_seller_disclosures WHERE provider_id=$1 FOR UPDATE`,
+    [providerId],
+  );
+  const row = found.rows[0];
+  if (!row || (row.method !== "NATIVE" && row.method !== "EXTERNAL")) return 0;
+  await client.query(
+    `INSERT INTO provider_seller_disclosure_snapshots
+       (provider_id,reason,disclosure_version,method,seller_kind,seller_display_name,representative_name,public_address,public_phone,
+        public_email,external_url,consent_version,consented_at,consented_by_actor_id,captured_by_actor_id)
+     VALUES ($1,'PROVIDER_CLOSED',$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+    [providerId, row.version, row.method, row.seller_kind, row.seller_display_name, row.representative_name, row.public_address,
+      row.public_phone, row.public_email, row.external_url, row.consent_version, row.consented_at, row.consented_by_actor_id, actorId],
+  );
+  await client.query(
+    `UPDATE provider_seller_disclosures
+        SET method='WITHDRAWN',representative_name=NULL,public_address=NULL,public_phone=NULL,public_email=NULL,external_url=NULL,
+            withdrawn_at=clock_timestamp(),withdrawn_by_actor_id=$2,version=version+1,updated_at=clock_timestamp()
+      WHERE provider_id=$1`,
+    [providerId, actorId],
+  );
+  return 1;
+}
+
+/** Stops every page and its bookings, as 「公開を止める」 does on each, with the reason PROVIDER_CLOSED. */
+async function stopListings(client: PoolClient, providerId: string, actorId: string): Promise<number> {
+  const stopped = await client.query<{ product_id: string; booking_publication_id: string | number | null; version: string | number; selling: boolean }>(
+    `UPDATE experience_product_publication_states
+        SET self_stopped_at=clock_timestamp(),version=version+1,updated_at=clock_timestamp()
+      WHERE provider_id=$1 AND current_publication_id IS NOT NULL AND self_stopped_at IS NULL
+      RETURNING product_id,booking_publication_id,version,
+                (booking_publication_id IS NOT NULL AND operations_suspended_at IS NULL AND owner_resume_required=false) AS selling`,
+    [providerId],
+  );
+  for (const row of stopped.rows) {
+    if (row.selling) {
+      await recordBookingEvent(client, { providerId, productId: row.product_id, version: Number(row.version) },
+        Number(row.booking_publication_id), "STOPPED", "PROVIDER_CLOSED", actorId);
+    }
+  }
+  // The partner sites' slots close too (a no-op without an active channel listing).
+  await requestChannelReconciliation(client, providerId, "provider_closed");
+  return stopped.rowCount ?? 0;
+}
+
+/**
+ * The host's Google calendar (its rows; the grant itself is revoked by the caller after the commit) and the bookings feed.
+ *
+ * Revoking at Google ends the grant of that Google account to NIHO as a whole, so it would also cut another host connected with the same
+ * Google account (its busy reads turn REVOKED and its bookings close). The grant is kept (not handed back to revoke) when another host's
+ * connection is plainly the same person's: connected by the same host account, or reading or writing one of the same calendars. A
+ * different host account on the same Google account with other calendars cannot be told apart here (no Google identity is stored).
+ */
+async function disconnectCalendars(client: PoolClient, providerId: string): Promise<{ readonly sealed: string | null; readonly google: number; readonly googleShared: number; readonly feed: number }> {
+  const connection = await client.query<{ encrypted_refresh_token: string; shared: boolean }>(
+    `DELETE FROM provider_google_connections c WHERE c.provider_id=$1
+      RETURNING c.encrypted_refresh_token,
+        EXISTS (SELECT 1 FROM provider_google_connections other
+                 WHERE other.provider_id<>c.provider_id
+                   AND (other.connected_by_actor_id=c.connected_by_actor_id
+                        OR other.busy_calendar_id IN (c.busy_calendar_id,c.booking_calendar_id)
+                        OR other.booking_calendar_id IN (c.busy_calendar_id,c.booking_calendar_id))) AS shared`,
+    [providerId],
+  );
+  const deleted = connection.rows[0];
+  const sealed = deleted && !deleted.shared ? deleted.encrypted_refresh_token : null;
+  await client.query("DELETE FROM provider_google_calendars WHERE provider_id=$1", [providerId]);
+  await client.query("DELETE FROM provider_google_calendar_inventory WHERE provider_id=$1", [providerId]);
+  if (deleted) {
+    // As 「接続を解除」 does: the resource calendars wait for a connection that will not come, and availability is recalculated.
+    await client.query(
+      `UPDATE resource_google_calendars SET sync_status='STALE',fresh_until=NULL,sync_dirty=true,
+         next_sync_due_at=clock_timestamp(),sync_claim_id=NULL,sync_claimed_by=NULL,sync_lease_expires_at=NULL,failing_since=NULL,updated_at=clock_timestamp()
+        WHERE provider_id=$1 AND enabled=true`,
+      [providerId],
+    );
+    await enqueueCalendarRecalculation(client, { providerId, aggregateType: "google_calendar", aggregateId: providerId, cause: "provider_closed" });
+  }
+  const feed = await rowCount(client, "DELETE FROM provider_calendar_feeds WHERE provider_id=$1", [providerId]);
+  return { sealed, google: deleted ? 1 : 0, googleShared: deleted?.shared === true ? 1 : 0, feed };
+}
+
+/** Reads what a host's OWNER would have to clear before closing it, and closes it. */
 export class ProviderClosureRepository {
   readonly #pool: Pool;
 
@@ -212,12 +396,154 @@ export class ProviderClosureRepository {
       await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
       await requireCurrentOwner(client, input);
       const result = await client.query<DbRow>(CHECK_SQL, [input.providerId, LATE_PAYMENT_GRACE_HOURS, QUEUED_WINDOW_HOURS]);
-      const row = result.rows[0];
-      if (!row || typeof row.checked_at !== "string") throw new StoreError("The closure check returned no row.");
-      const blockers = PROVIDER_CLOSURE_BLOCKERS
-        .map((kind) => ({ kind, count: count(row, COLUMN[kind]) }))
-        .filter((blocker) => blocker.count > 0);
-      return { providerId: input.providerId, blockers, checkedAtUtc: row.checked_at };
+      const blockers = blockersOf(result.rows[0]);
+      return { providerId: input.providerId, blockers, checkedAtUtc: String(result.rows[0]!.checked_at) };
+    });
+  }
+
+  /**
+   * Closes `providerId` for good (#942), by its current OWNER, in one transaction: everything below happens, or (on any failure) nothing.
+   *
+   * - The same check as `closureBlockers`, again, after the locks a booking takes (the provider's inventory) and the team's: a booking that
+   *   came in between the screen's read and this press is seen here, and the host does not close (BLOCKED, nothing changed).
+   * - Pages and bookings stop; the seller disclosure is copied, then erased; the bio, the photos, the member profiles, the 街の人 listings and
+   *   the articles about the host come off the site; every membership (the OWNER's too) and open invitation ends; the Google calendar and the
+   *   bookings feed are cut; the mail addresses and push subscriptions of people with no host left are deleted; the payout-account consent is
+   *   withdrawn. Bookings, payments, refunds, payouts, consents and published versions stay (owner decision A: what comes in after closing,
+   *   a refund or a dispute, is the NIHO office's).
+   * - The OWNER confirms by typing the host's name (NAME_MISMATCH otherwise, nothing changed).
+ * - Idempotent: once closed, the same OWNER pressing again (any command, any name) gets ALREADY_CLOSED; anyone else is refused.
+   *
+   * The caller revokes `sealedGoogleRefreshToken` at Google after this returns.
+   */
+  async close(input: HostTeamActor & { readonly commandId: string; readonly confirmName: string }): Promise<ProviderCloseResult> {
+    assertStoreIdentifier(input?.providerId, "providerId");
+    if (!isHostAccountId(input?.hostAccountId)) throw new StoreValidationError("hostAccountId must be an Experience host account ID.");
+    if (typeof input.commandId !== "string" || !COMMAND_ID.test(input.commandId)) throw new StoreValidationError("commandId must be a lowercase UUID.");
+    if (typeof input.confirmName !== "string" || input.confirmName.length > 400) throw new StoreValidationError("confirmName must be the host's name.");
+    const { providerId, hostAccountId: actorId, commandId } = input;
+    return withTransaction(this.#pool, async (client) => {
+      // The order every other writer of these takes: the inventory (bookings, stops, the office's suspension), the OWNER's row, the open
+      // invitations, the team, the provider's row, the consents. Two presses of close take turns on the inventory lock, so the closed mark
+      // is read here without a row lock.
+      await lockProviderInventory(client, providerId);
+      const provider = await client.query<DbRow>("SELECT closed_at,closed_by_actor_id FROM experience_providers WHERE id=$1", [providerId]);
+      const closed = provider.rows[0];
+      if (!closed) throw new StoreAccessDeniedError();
+      if (closed.closed_at !== null) {
+        // Asked before the OWNER check: closing ended that OWNER's membership.
+        if (closed.closed_by_actor_id !== actorId) throw new StoreAccessDeniedError();
+        return { outcome: "ALREADY_CLOSED", closedAtUtc: isoValue(closed, "closed_at") };
+      }
+      await requireCurrentOwner(client, input, "FOR UPDATE");
+      const named = await client.query<{ name: string }>(HOST_NAME_SQL, [providerId]);
+      if (!sameProviderName(input.confirmName, named.rows[0]?.name ?? "")) return { outcome: "NAME_MISMATCH" };
+      // An invitation's acceptance locks its row and then the team (host-team-invitations.ts): the open ones are taken before the team.
+      await client.query(
+        "SELECT 1 FROM provider_team_invitations WHERE provider_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL ORDER BY id FOR UPDATE",
+        [providerId]);
+      const teamRevision = await lockTeam(client, providerId);
+      // The provider's row after the team, FOR NO KEY UPDATE: a membership's foreign-key check (KEY SHARE) never waits for it, while the
+      // membership trigger's FOR SHARE does (0116), so a member added at this moment waits for the close and is then refused.
+      await client.query("SELECT 1 FROM experience_providers WHERE id=$1 FOR NO KEY UPDATE", [providerId]);
+      await lockConsents(client, providerId);
+
+      const check = await client.query<DbRow>(CHECK_SQL, [providerId, LATE_PAYMENT_GRACE_HOURS, QUEUED_WINDOW_HOURS]);
+      const blockers = blockersOf(check.rows[0]);
+      if (blockers.length > 0) return { outcome: "BLOCKED", blockers };
+
+      const sellerDisclosure = await withdrawSellerDisclosure(client, providerId, actorId);
+      const listings = await stopListings(client, providerId, actorId);
+
+      const payoutConsents = await rowCount(client,
+        `UPDATE provider_payout_account_consents SET revoked_at=GREATEST(clock_timestamp(),consented_at),revoked_by_actor_id=$2
+          WHERE provider_id=$1 AND revoked_at IS NULL`,
+        [providerId, actorId]);
+      await client.query(
+        `UPDATE provider_publication_readiness
+            SET payment_reuse_consent_accepted=false,payment_reuse_consent_version=NULL,payment_reuse_consented_at=NULL,
+                version=version+1,updated_at=clock_timestamp()
+          WHERE provider_id=$1 AND payment_reuse_consent_accepted`,
+        [providerId]);
+
+      const hostBio = await rowCount(client, "DELETE FROM provider_host_bios WHERE provider_id=$1", [providerId]);
+      const memberProfiles = await rowCount(client,
+        `UPDATE experience_provider_member_profile_publications
+            SET withdrawn_at=clock_timestamp(),photo_consent_withdrawn_at=clock_timestamp()
+          WHERE provider_id=$1 AND withdrawn_at IS NULL`,
+        [providerId]);
+      await client.query(
+        "UPDATE experience_provider_member_proxy_permissions SET revoked_at=clock_timestamp() WHERE provider_id=$1 AND revoked_at IS NULL",
+        [providerId]);
+      await client.query(
+        `UPDATE experience_provider_member_profiles SET pending_consent_method=NULL,pending_consent_at=NULL,pending_consent_by=NULL
+          WHERE provider_id=$1 AND pending_consent_method IS NOT NULL`,
+        [providerId]);
+      // The photos (the host's and its members'): unselected and revoked, so the media cleanup job deletes their files.
+      await client.query("DELETE FROM experience_provider_media_selection WHERE provider_id=$1", [providerId]);
+      const photos = await rowCount(client,
+        "UPDATE experience_provider_media_assets SET state='REVOKED' WHERE provider_id=$1 AND state='READY'",
+        [providerId]);
+      await client.query("UPDATE experience_provider_media_state SET version=version+1,updated_at=clock_timestamp() WHERE provider_id=$1", [providerId]);
+      const peopleListings = await rowCount(client, "DELETE FROM experience_people_listings WHERE provider_id=$1", [providerId]);
+      const articles = await rowCount(client,
+        `UPDATE guide_articles SET status='STOPPED',current_publication_id=NULL,revision=revision+1,updated_at=clock_timestamp()
+          WHERE subject_kind='PROVIDER' AND subject_provider_id=$1 AND status='PUBLISHED'`,
+        [providerId]);
+
+      // The team: every membership ends (the trigger dates it), and nobody can join a closed host again (also the trigger).
+      const ended = await client.query<{ member_identity_id: string }>(
+        `UPDATE provider_memberships SET active=false,ended_reason='PROVIDER_CLOSED',updated_at=clock_timestamp()
+          WHERE provider_id=$1 AND active RETURNING member_identity_id`,
+        [providerId]);
+      await client.query("UPDATE provider_team_revisions SET version=$2,updated_at=clock_timestamp() WHERE provider_id=$1", [providerId, teamRevision + 1]);
+      const teamInvitations = await rowCount(client,
+        `UPDATE provider_team_invitations SET revoked_at=GREATEST(clock_timestamp(),created_at),email=NULL,email_key=NULL
+          WHERE provider_id=$1 AND accepted_at IS NULL AND revoked_at IS NULL`,
+        [providerId]);
+      const operatorInvitations = await rowCount(client,
+        `UPDATE product_operator_invitations SET state='REVOKED',revoked_at=clock_timestamp(),revision=revision+1,updated_at=clock_timestamp()
+          WHERE provider_id=$1 AND state='PENDING'`,
+        [providerId]);
+      const operators = await client.query<{ operator_identity_id: string }>(
+        `UPDATE product_operator_grants SET active=false,revoked_at=clock_timestamp(),version=version+1,updated_at=clock_timestamp()
+          WHERE provider_id=$1 AND active RETURNING operator_identity_id`,
+        [providerId]);
+
+      const calendars = await disconnectCalendars(client, providerId);
+
+      // Mail and push go to people; only those who have no host left lose theirs (someone still in another host keeps them).
+      const people = [...new Set([...ended.rows.map((row) => row.member_identity_id), ...operators.rows.map((row) => row.operator_identity_id)])];
+      const notificationAddresses = people.length === 0 ? 0 : await rowCount(client,
+        `DELETE FROM host_notification_addresses a WHERE a.host_identity_id=ANY($1::text[]) AND ${LOST_ALL_ACCESS("a.host_identity_id")}`,
+        [people]);
+      if (people.length > 0) {
+        await client.query(
+          `DELETE FROM host_notification_address_confirmations c WHERE c.host_identity_id=ANY($1::text[]) AND ${LOST_ALL_ACCESS("c.host_identity_id")}`,
+          [people]);
+      }
+      const pushSubscriptions = people.length === 0 ? 0 : await rowCount(client,
+        `DELETE FROM host_push_subscriptions s WHERE s.host_identity_id=ANY($1::text[]) AND ${LOST_ALL_ACCESS("s.host_identity_id")}`,
+        [people]);
+
+      const summary: ProviderClosureSummary = {
+        listings, articles, peopleListings, memberProfiles, hostBio, photos,
+        members: ended.rowCount ?? 0,
+        invitations: teamInvitations + operatorInvitations,
+        operatorGrants: operators.rowCount ?? 0,
+        googleCalendar: calendars.google,
+        googleGrantKept: calendars.googleShared,
+        calendarFeed: calendars.feed,
+        notificationAddresses, pushSubscriptions, payoutConsents, sellerDisclosure,
+      };
+      const marked = await client.query<DbRow>(
+        "UPDATE experience_providers SET closed_at=clock_timestamp(),closed_by_actor_id=$2 WHERE id=$1 RETURNING closed_at",
+        [providerId, actorId]);
+      await client.query(
+        `INSERT INTO experience_provider_closures (provider_id,command_id,closed_by_actor_id,closed_at,summary)
+         VALUES ($1,$2::uuid,$3,$4,$5::jsonb)`,
+        [providerId, commandId, actorId, marked.rows[0]!.closed_at, JSON.stringify(summary)]);
+      return { outcome: "CLOSED", closedAtUtc: isoValue(marked.rows[0]!, "closed_at"), summary, sealedGoogleRefreshToken: calendars.sealed };
     });
   }
 }

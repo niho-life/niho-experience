@@ -59,6 +59,8 @@ export function AdminHosts({ initial }: { initial: readonly ExperienceAdminHost[
       <ul className="space-y-4">
         {hosts.map((host) => {
           const suspended = host.operationsSuspendedAtUtc !== null;
+          // Closed by its OWNER (#942): for good. Its bookings and money stay on the office's other screens; nothing here applies to it.
+          const closed = host.closedAtUtc !== null;
           const reason = reasons[host.providerId] ?? HOST_SUSPENSION_REASONS[0].code;
           return (
             <li key={host.providerId} className="space-y-3 rounded-2xl border border-line-strong p-4">
@@ -66,6 +68,7 @@ export function AdminHosts({ initial }: { initial: readonly ExperienceAdminHost[
                 <h2 className="text-section ">{host.publicDisplayName ?? "（公開名なし）"}</h2>
                 {host.publicDisplayNameEn ? <span className="text-ink">{host.publicDisplayNameEn}</span> : null}
                 <span className="font-mono text-meta text-muted">{host.providerId}</span>
+                {closed ? <span role="status" className="rounded-full bg-sand px-3 py-1 text-caption ">閉じた（{date(host.closedAtUtc)}）</span> : null}
                 {suspended ? <span role="status" className="rounded-full bg-sand px-3 py-1 text-caption ">運営停止中（{hostSuspensionReasonLabel(host.operationsSuspensionCode)}・{date(host.operationsSuspendedAtUtc)}）</span> : null}
               </div>
               <dl className="grid gap-x-6 gap-y-1 text-meta sm:grid-cols-2 lg:grid-cols-3">
@@ -96,7 +99,9 @@ export function AdminHosts({ initial }: { initial: readonly ExperienceAdminHost[
                 </ul>
               </div>
               <div className="flex flex-wrap items-center gap-2 border-t border-line-strong pt-3">
-                {suspended ? (
+                {closed ? (
+                  <p className="text-body text-muted">オーナーが閉じたホストです。元に戻せないので、運営停止もありません。閉じたあとに届いた返金や異議申立ては、予約と売上の画面で扱います。</p>
+                ) : suspended ? (
                   <button type="button" className={BUTTON} disabled={busy} onClick={() => void act(`${host.providerId}/clear-suspension`, {}, "ホストの運営停止を解除します。止めた体験は、オーナーが再開するまで公開も受付も戻りません。よろしいですか。", (r) => `停止を解除しました（${String(r.suspendedProducts ?? 0)}件の体験は、オーナーの再開を待ちます）。`)}>運営停止を解除</button>
                 ) : (
                   <>

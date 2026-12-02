@@ -76,6 +76,7 @@ import {
 import { bookingFromRow, isoValue, overrideFromRow, productFromRow, salesStateFromRow, scheduleRuleFromRow, type DbRow } from "./rows.ts";
 import { countingAgentConsent, nativeDisclosureName } from "./agent-consent.ts";
 import { agentPlanSql, countedAgentConsentSql, isNihoPlatformApprovalSale, nihoSupportPlanSql, salesKindOf } from "./sales-kind.ts";
+import { providerOpenSql } from "./public-publication-scope.ts";
 import { withTransaction } from "./transaction.ts";
 import type { BookingRecord, BookingStatus, ExperienceSalesPlan, GuestCancellationPolicy, HostActor, ProductRecord, ProductSeller, StoredScheduleRule } from "./types.ts";
 import { assertCanonicalInstant, assertMoney, assertNonEmptyText, assertStoreIdentifier, chargeablePlatformFee } from "./validation.ts";
@@ -882,6 +883,7 @@ export async function loadSellable(client: Queryable, slug: string, lock: boolea
       WHERE p.status='PUBLISHED' AND p.seller_niho_account_ref IS NOT NULL
           AND pub.slug=$1 AND s.self_stopped_at IS NULL AND s.operations_suspended_at IS NULL
           AND s.owner_resume_required=false AND (plan_state.phase IS NULL OR plan_state.phase='ACTIVE')
+          AND ${providerOpenSql("p.provider_id")}
       ORDER BY p.provider_id,p.id LIMIT 2${lock ? " FOR SHARE OF p" : ""}`,
     [slug],
   );
@@ -1942,7 +1944,7 @@ export class GuestBookingRepository {
          LEFT JOIN experience_product_sales_plan_versions plan
            ON plan.provider_id=plan_state.provider_id AND plan.product_id=plan_state.product_id
           AND plan.revision=plan_state.current_revision
-        WHERE p.status='PUBLISHED' AND pub.slug=ANY($1::text[]) AND state.self_stopped_at IS NULL
+        WHERE p.status='PUBLISHED' AND pub.slug=ANY($1::text[]) AND state.self_stopped_at IS NULL AND ${providerOpenSql("p.provider_id")}
             AND state.operations_suspended_at IS NULL AND state.owner_resume_required=false
         `,
       [asked],

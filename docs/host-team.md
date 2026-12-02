@@ -19,7 +19,7 @@
 
 - アカウント画面の「やめたいとき」で、OWNER 以外（COHOST・EDITOR・VIEWER）が自分でそのホストから抜けられる。`POST /host/api/team/{providerId}/leave`（本文なし。誰が抜けるかはセッションで決め、欄では受けない）→ `HostTeamRepository.leave`。チームの flag（`EXPERIENCE_HOST_TEAM_ENABLED`）と同じ条件で開く。
 - 抜けると、その行は `active=false` になる（行は消さない。ほかの表が参照している）。team revision を 1 上げるので、OWNER の古い追加・解除は `409` になる。ホストの画面・予約・メッセージ・通知はすぐ閉じ、メンバーのプロフィールは公開に出なくなる（`member-profiles.ts` は現役のメンバーだけを読む）。通知の宛先は、どのホストにも属さなくなった次の job で消える。
-- 2 回押しても害はない（2 回目は `ALREADY_LEFT`）。command の行は作らない（`provider_team_commands` は OWNER の操作の記録で、migration を足さないため）。
+- 2 回押しても害はない（2 回目は `ALREADY_LEFT`）。command の行は作らない（`provider_team_commands` は OWNER の操作の記録のため）。外れた行には、いつ・なぜ（`ended_at`・`ended_reason`：自分で抜けた `LEFT`、外された `REMOVED`、ホストを閉じた `PROVIDER_CLOSED`）が残る（migration `0116`。トリガーが埋め、入り直したら空に戻す）。
 - OWNER は抜けられない（`409 {"error":"owner"}`）。ホストの OWNER は 1 人だけで、引き継ぎはまだ無いので、OWNER は閉じる（[host-closure.md](host-closure.md)）。
 
 ## 招待（#636）

@@ -33,6 +33,8 @@ export interface ReplyLinkView {
   language: "EN" | "JA";
   messages: ReplyLinkMessage[];
   expiresAtUtc: string;
+  /** The host has closed (#942): no reply here; the page sends the guest to NIHO. */
+  hostClosed: boolean;
 }
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -47,7 +49,8 @@ function isMessage(value: unknown): value is ReplyLinkMessage {
 export function parseReplyLink(body: unknown): ReplyLinkView | null {
   const link = isObject(body) ? body.link : undefined;
   if (!isObject(link)) return null;
-  const { experienceTitle, hostDisplayName, guestName, language, messages, expiresAtUtc } = link;
+  const { experienceTitle, hostDisplayName, guestName, language, messages, expiresAtUtc, hostClosed } = link;
+  if (hostClosed !== undefined && typeof hostClosed !== "boolean") return null;
   if ((experienceTitle !== null && !isText(experienceTitle, 300)) || !isText(hostDisplayName, 300) || !isText(guestName, 100) || !isInstant(expiresAtUtc)) return null;
   if (language !== "EN" && language !== "JA") return null;
   if (!Array.isArray(messages) || messages.length > 500 || !messages.every(isMessage)) return null;
@@ -58,6 +61,7 @@ export function parseReplyLink(body: unknown): ReplyLinkView | null {
     language,
     messages: messages.map(({ from, atUtc, body: text }) => ({ from, atUtc, body: text })),
     expiresAtUtc,
+    hostClosed: hostClosed === true,
   };
 }
 

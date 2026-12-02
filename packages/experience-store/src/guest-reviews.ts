@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { StoreConflictError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { requireOwner } from "./guest-questions.ts";
 import { enqueueNewReviewNotification } from "./host-notification-outbox.ts";
-import { CLAIMED_PUBLICATION_SLUGS_CTE, VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
+import { CLAIMED_PUBLICATION_SLUGS_CTE, providerOpenSql, VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
 import type { HostActor } from "./types.ts";
@@ -367,6 +367,7 @@ const PUBLIC_REVIEW_SCOPE_CTES = `
       FROM requested
       JOIN experience_products product ON product.slug=requested.slug AND product.status='PUBLISHED'
      WHERE NOT EXISTS (SELECT 1 FROM claimed_publication_slugs claimed WHERE claimed.slug=requested.slug)
+       AND ${providerOpenSql("product.provider_id")}
   ),
   public_review_scopes AS (
     SELECT slug,ordinality,min(provider_id) AS provider_id,min(product_id) AS product_id,

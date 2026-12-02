@@ -6,6 +6,7 @@ import { sellerOwnerSql } from "./host-sellers.ts";
 import type { HostActor } from "./types.ts";
 import { withTransaction } from "./transaction.ts";
 import { assertStoreIdentifier } from "./validation.ts";
+import { providerOpenSql } from "./public-publication-scope.ts";
 
 /*
  * ホスト紹介文 (bio, #146): one public bio per Experience provider, written by its current OWNER.
@@ -180,6 +181,7 @@ export class ProviderHostBioRepository {
          JOIN provider_host_bios bio ON bio.provider_id=publication.provider_id
         WHERE publication.slug=$1
           AND state.self_stopped_at IS NULL AND state.operations_suspended_at IS NULL AND state.owner_resume_required=false
+          AND ${providerOpenSql("publication.provider_id")}
           AND (
             -- A page without bookings (#705) has no seller: the bio shows while the provider has an active OWNER.
             (state.booking_publication_id IS DISTINCT FROM publication.id AND EXISTS (

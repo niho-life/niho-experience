@@ -6,6 +6,7 @@ import type { GuestBookingConversation, GuestBookingMessage } from "@niho-experi
 import { zonedMoment, zoneName } from "@/lib/booking-words";
 import { zoneNameJa, zonedMomentJa } from "@/lib/booking-words-ja";
 import { BOOKING_MESSAGE_MAX_LENGTH, sendBookingMessage, type BookingMessageResult } from "@/lib/guest-booking-page";
+import { GUEST_CONTACT_EMAIL, guestContactHref } from "@/lib/guest-contact";
 import { HandIcon } from "./HandIcon";
 import { TranslationNotice } from "./TranslationNotice";
 import { Notice, buttonClass } from "./ui";
@@ -159,6 +160,13 @@ export function BookingMessages({ publicBookingId, hostDisplayName, timeZone, co
           {open ? (ja ? `まだメッセージはありません。このご予約について${hostDisplayName}に書けます。返信は、このページとメールでお知らせします。` : `No messages yet. Write to ${hostDisplayName} about this booking: they'll answer here and by email.`) : (ja ? "このご予約についてのメッセージはありません。" : "No messages were sent about this booking.")}
         </p>
       )}
+      {conversation.hostClosed ? (
+        // The host has closed (#942): nobody reads this thread any more. NIHO answers for the booking now (owner decision A).
+        <p className="mt-3 text-meta">
+          {ja ? <>{hostDisplayName}は受付を終えました。このご予約についてのご連絡は、<a href={guestContactHref({ bookingId: publicBookingId })} className="text-moss underline">NIHO（{GUEST_CONTACT_EMAIL}）</a>へお送りください。</>
+            : <>{hostDisplayName} has closed. For anything about this booking, please write to <a href={guestContactHref({ bookingId: publicBookingId })} className="text-moss underline">NIHO ({GUEST_CONTACT_EMAIL})</a>.</>}
+        </p>
+      ) : null}
       <p role="status" className="mt-3 text-moss empty:hidden text-meta">{status}</p>
       {problem ? (
         <div ref={alertBox} tabIndex={-1} role="alert" className="mt-4 outline-none">

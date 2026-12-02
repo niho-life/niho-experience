@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { BookingMessagesClosedError, StoreAccessDeniedError, StoreConflictError, StoreError, StoreNotFoundError, StoreRateLimitedError, StoreValidationError } from "./errors.ts";
 import { enqueueBookingMessageNotification, enqueueGuestQuestionNotification } from "./host-notification-outbox.ts";
 import { LISTED_PUBLIC_MEMBER_JOIN } from "./people-listings.ts";
-import { VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
+import { providerOpenSql, VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
 import { calendarMembershipRole } from "./product-calendar-authorization.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { nihoSupportPlanSql, nihoSupportSnapshotSql, salesKindOf, type SalesKindInput } from "./sales-kind.ts";
@@ -233,6 +233,8 @@ export interface GuestQuestionReplyLink {
   readonly language: GuestQuestionLanguage;
   readonly messages: readonly { readonly from: "guest" | "host" | "support"; readonly atUtc: string; readonly body: string }[];
   readonly expiresAtUtc: string;
+  /** The host has closed (#942): the link takes no reply, and the page sends the guest to NIHO. */
+  readonly hostClosed: boolean;
 }
 
 const RECEIVED = { status: "received" } as const;
@@ -352,10 +354,12 @@ const BOOKING_END = (b: string) => `(${b}.occurrence_snapshot->>'endUtc')::times
 
 /**
  * SQL: the booking `b` still takes messages (#285 slice 6b): confirmed or under payment review, and its experience
- * ended less than 30 days ago (the database's clock).
+ * ended less than 30 days ago (the database's clock), and its host is not closed (#942: nobody would read them; the guest
+ * is sent to NIHO instead).
  */
 export function bookingMessagesOpenSql(b: string): string {
-  return `(${b}.status IN ('CONFIRMED', 'PAYMENT_REVIEW') AND ${BOOKING_END(b)} + make_interval(days => ${GUEST_QUESTION_LIMITS.bookingMessageDaysAfterExperience}) > clock_timestamp())`;
+  return `(${b}.status IN ('CONFIRMED', 'PAYMENT_REVIEW') AND ${BOOKING_END(b)} + make_interval(days => ${GUEST_QUESTION_LIMITS.bookingMessageDaysAfterExperience}) > clock_timestamp()
+    AND ${providerOpenSql(`${b}.provider_id`)})`;
 }
 
 /** One booking's messages at a time (the guest's page and the host console), so its one thread and the hourly count hold. */
@@ -690,7 +694,8 @@ export class GuestQuestionRepository {
     return withTransaction(this.#pool, async (client) => {
       // A slug is unique per provider only: two published experiences with it answer neither.
       const products = await client.query<DbRow>(
-        `SELECT provider_id, id, public_title FROM experience_products WHERE slug = $1 AND status = 'PUBLISHED'
+        `SELECT provider_id, id, public_title FROM experience_products
+          WHERE slug = $1 AND status = 'PUBLISHED' AND ${providerOpenSql("experience_products.provider_id")}
           ORDER BY provider_id, id LIMIT 2 FOR SHARE`,
         [question.productSlug],
       );
@@ -1242,6 +1247,7 @@ export class GuestQuestionRepository {
     if (typeof token !== "string" || !TOKEN.test(token)) return null;
     const found = await this.#pool.query<DbRow>(
       `SELECT r.provider_id, r.thread_id, r.expires_at, r.used_at, r.expires_at > clock_timestamp() AS open,
+              NOT ${providerOpenSql("r.provider_id")} AS host_closed,
               t.guest_name, t.guest_language, p.public_title, COALESCE(p.seller_display_name, t.person_name, person.public_display_name) AS seller_display_name
          FROM guest_question_reply_tokens r
          JOIN guest_question_threads t ON t.provider_id = r.provider_id AND t.id = r.thread_id
@@ -1270,12 +1276,13 @@ export class GuestQuestionRepository {
         body: japanese && message.author === "HOST" && typeof message.body_ja === "string" && message.body_ja !== "" ? message.body_ja : String(message.body),
       })),
       expiresAtUtc: isoValue(row, "expires_at"),
+      hostClosed: row.host_closed === true,
     };
   }
 
   /**
    * The guest's answer through a reply link. The link answers once: the same clientRequestKey again
-   * answers `received`; another answer is StoreConflictError. Unknown or expired: StoreNotFoundError.
+   * answers `received`; another answer is StoreConflictError. Unknown or expired, or its host closed (#942): StoreNotFoundError.
    */
   async submitGuestReply(token: string, input: { message: string; clientRequestKey: string }): Promise<{ status: "received" }> {
     if (typeof token !== "string" || !TOKEN.test(token)) throw new StoreNotFoundError("reply link");
@@ -1284,7 +1291,8 @@ export class GuestQuestionRepository {
     try {
       return await withTransaction(this.#pool, async (client) => {
         const found = await client.query<DbRow>(
-          `SELECT provider_id, thread_id, used_at, used_client_request_key, expires_at > clock_timestamp() AS open
+          `SELECT provider_id, thread_id, used_at, used_client_request_key,
+                  expires_at > clock_timestamp() AND ${providerOpenSql("guest_question_reply_tokens.provider_id")} AS open
              FROM guest_question_reply_tokens WHERE token_hash = $1 FOR UPDATE`,
           [tokenDigest(token)],
         );

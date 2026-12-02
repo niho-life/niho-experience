@@ -99,7 +99,7 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
         </AccountSection>
       ) : null}
 
-      <AccountLeaveSection items={leaveItems} />
+      <AccountLeaveSection items={leaveItems} closed={query.closed === "1"} />
     </HostPageBody>
   );
 }

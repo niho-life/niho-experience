@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { BOOKING_FIELD_INPUT_CLASS_V1, BOOKING_FIELD_LABEL_CLASS_V1 } from "@niho/experience-presentation/v1";
 import { createClientRequestKey } from "@niho-experience/api-client";
+import { GUEST_CONTACT_EMAIL, guestContactHref } from "@/lib/guest-contact";
 import { REPLY_PAGE_MESSAGE_MAX_LENGTH, openReplyLink, sendGuestReply, tokenFromFragment, type ReplyLinkView } from "@/lib/guest-reply";
 import { HandIcon } from "./HandIcon";
 import { TranslationNotice } from "./TranslationNotice";
@@ -184,6 +185,22 @@ export function GuestReply({ translationNotice = false, locale = "en" }: {
   }
 
   const { link } = view;
+  if (link.hostClosed) {
+    // The host has closed (#942): this link takes no reply, and NIHO answers instead.
+    const ja = link.language === "JA";
+    return (
+      <div className="container-page max-w-2xl py-12" lang={ja ? "ja" : undefined}>
+        <h1 className="text-title">{ja ? `${link.hostDisplayName}は受付を終えました` : `${link.hostDisplayName} has closed`}</h1>
+        <p className="mt-3 text-muted">
+          {ja ? <>このリンクからは返信できません。ご連絡は、<a href={guestContactHref()} className="text-moss underline">NIHO（{GUEST_CONTACT_EMAIL}）</a>へお送りください。</>
+            : <>You can&apos;t reply through this link. Please write to <a href={guestContactHref()} className="text-moss underline">NIHO ({GUEST_CONTACT_EMAIL})</a> instead.</>}
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <ButtonLink href={ja ? "/ja/experiences" : "/experiences"} variant="secondary">{ja ? "体験を探す" : "Browse experiences"}</ButtonLink>
+        </div>
+      </div>
+    );
+  }
   if (link.language === "JA") {
     return (
       <div lang="ja" className="container-page max-w-2xl py-12">
