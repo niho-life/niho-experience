@@ -948,8 +948,8 @@ test("本文の道具は、選んだ所にだけ出る：空の行の「＋」�
   const tall = async (button: ReturnType<Page["locator"]>) => expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(43.5);
 
   // 空の行：左の「＋」。押すと、入れるものが並ぶ
-  await page.locator(".write-prosemirror p").last().click();
-  await page.keyboard.press("End");
+  // 本文の終わりへ（クリックの位置は、そのときの配置にたよるので、DOM の選びで決める）。Enter で空の段落になる
+  await caretAtDocumentEnd(page);
   await page.keyboard.press("Enter");
   const plus = page.getByRole("button", { name: "入れるものを選ぶ" });
   await expect(plus).toBeVisible();
@@ -1002,8 +1002,7 @@ test("本文の写真：「＋」から写真選びを開き、写真を押す�
     : route.fallback());
   await page.goto(`/write/write-e2e-fixture/edit-photo/${ID}`);
   await expect(page.locator(".write-prosemirror[contenteditable='true']")).toBeVisible();
-  await page.locator(".write-prosemirror p").last().click();
-  await page.keyboard.press("End");
+  await caretInParagraphEnd(page, page.locator(`${BODY} > p`).last());
   await page.keyboard.press("Enter");
   await page.getByRole("button", { name: "入れるものを選ぶ" }).click();
   await page.getByRole("group", { name: "入れるものの一覧" }).getByRole("button", { name: "写真", exact: true }).click();
@@ -1249,8 +1248,7 @@ test("スマホの下の1行の道具：＋で入れるものと文字の道具�
   await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" });
   const bottom = page.getByRole("navigation", { name: "記事の操作" });
   // 本文の上には、道具の帯も、「＋」も、文字の上の道具も出ない（下の1行だけ）
-  await page.locator(".write-prosemirror p").last().click();
-  await page.keyboard.press("End");
+  await caretAtDocumentEnd(page);
   await page.keyboard.type(" 追記");
   await page.locator(".write-prosemirror p").last().click({ clickCount: 3 });
   await expect(page.locator(".write-float")).toHaveCount(0);
@@ -1309,6 +1307,14 @@ const openBody = async (page: Page, step: string) => {
 const caretAtEnd = async (page: Page, locator: ReturnType<Page["locator"]>) => {
   await locator.click();
   await page.keyboard.press("End");
+};
+/** 段落の終わりへ。クリックの位置は、そのときの配置（文字の読み込みなど）で動くので、選びが本当にその段落に入るまで、やり直す。 */
+const caretInParagraphEnd = async (page: Page, locator: ReturnType<Page["locator"]>) => {
+  await expect(async () => {
+    await locator.click();
+    await page.keyboard.press("End");
+    expect(await locator.evaluate((element) => element.contains(window.getSelection()?.focusNode ?? null))).toBe(true);
+  }).toPass();
 };
 /** 段落の終わりの数文字を選ぶ（三回クリックは、次の段落の頭まで選んでしまうので使わない）。 */
 const selectLastChars = async (page: Page, locator: ReturnType<Page["locator"]>, count = 3) => {

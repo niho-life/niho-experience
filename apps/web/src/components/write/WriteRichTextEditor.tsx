@@ -327,7 +327,9 @@ export function WriteRichTextEditor({
   if (!composing && heldKind !== computed) setHeldKind(computed);
   const kind = composing ? heldKind : computed;
   const open = Boolean(picker || linkOpen || confirmOpen || altOpen);
-  const shown = kind && (focused || open) ? kind : null;
+  // フォーカスは、本文の DOM が持っているかを、描くたびに見る（`focus` の知らせの順番にたよらない）
+  const editorFocused = Boolean(editor && !editor.isDestroyed && editor.view.hasFocus());
+  const shown = kind && (focused || editorFocused || open) ? kind : null;
   useLayoutEffect(() => {
     if (!editor || !shown || !body.current || !tools.current) return;
     const next = placement(editor, body.current, tools.current, shown);
