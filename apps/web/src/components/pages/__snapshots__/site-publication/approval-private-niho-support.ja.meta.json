@@ -1,0 +1,27 @@
+{
+  "title": "合成の体験",
+  "description": "地元の人と囲む、合成の紹介。",
+  "alternates": {
+    "canonical": "https://experience.example.test/ja/experiences/detail-sample",
+    "languages": {
+      "en": "https://experience.example.test/experiences/detail-sample",
+      "ja": "https://experience.example.test/ja/experiences/detail-sample",
+      "x-default": "https://experience.example.test/experiences/detail-sample"
+    }
+  },
+  "openGraph": {
+    "title": "合成の体験",
+    "description": "地元の人と囲む、合成の紹介。",
+    "url": "https://experience.example.test/ja/experiences/detail-sample",
+    "siteName": "NIHO Travel",
+    "type": "website",
+    "locale": "ja_JP",
+    "images": []
+  },
+  "twitter": {
+    "card": "summary",
+    "title": "合成の体験",
+    "description": "地元の人と囲む、合成の紹介。",
+    "images": []
+  }
+}
