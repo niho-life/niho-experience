@@ -79,6 +79,32 @@ describe("Experience-native host team", { skip: databaseUrl === undefined }, () 
     } finally { await db.dispose(); }
   });
 
+  it("lets a member other than the OWNER leave at once, harmlessly twice, and never the OWNER (#942)", async () => {
+    const db = await createIsolatedDatabase(databaseUrl, "host_team_leave", { max: 4 });
+    try {
+      await seed(db.pool);
+      const repository = new HostTeamRepository(db.pool);
+      const owner = { providerId: PROVIDER, hostAccountId: OWNER };
+      await repository.addCohost({ ...owner, targetHostAccountId: CANDIDATE, commandId: ADD, expectedRevision: 0 });
+
+      const left = await repository.leave({ providerId: PROVIDER, hostAccountId: EDITOR });
+      assert.deepEqual(left, { outcome: "LEFT", teamRevision: 2 });
+      assert.deepEqual((await repository.list(owner)).members.map(({ hostAccountId }) => hostAccountId), [OWNER, CANDIDATE]);
+      // The row stays (other tables point at it); only the membership ended.
+      assert.deepEqual((await db.pool.query("SELECT role,active FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2", [PROVIDER, EDITOR])).rows[0], { role: "EDITOR", active: false });
+      assert.deepEqual(await repository.leave({ providerId: PROVIDER, hostAccountId: EDITOR }), { outcome: "ALREADY_LEFT", teamRevision: 2 });
+
+      // The OWNER's command made before the member left now sees a changed team.
+      await assert.rejects(repository.removeCohost({ ...owner, targetHostAccountId: CANDIDATE, commandId: REMOVE, expectedRevision: 1 }), StoreConflictError);
+      assert.equal((await repository.leave({ providerId: PROVIDER, hostAccountId: CANDIDATE })).outcome, "LEFT");
+
+      await assert.rejects(repository.leave(owner), StoreConflictError);
+      assert.equal((await db.pool.query("SELECT active FROM provider_memberships WHERE provider_id=$1 AND member_identity_id=$2", [PROVIDER, OWNER])).rows[0].active, true);
+      // Someone who never belonged to this host cannot leave it.
+      await assert.rejects(repository.leave({ providerId: PROVIDER, hostAccountId: OTHER_OWNER }), StoreAccessDeniedError);
+    } finally { await db.dispose(); }
+  });
+
   it("lists a member without an address instead of failing", async () => {
     const db = await createIsolatedDatabase(databaseUrl, "host_team_noaddr", { max: 2 });
     try {

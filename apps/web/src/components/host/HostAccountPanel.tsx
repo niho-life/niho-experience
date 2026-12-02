@@ -1,11 +1,14 @@
 import type { ReactNode } from "react";
+import { closureBlockerRows, LEAVE_TEXT, type HostClosureView } from "@/host/closure";
 import { config } from "@/lib/config";
+import { providerRoleLabel, type HostProviderRole } from "@/lib/host/providers";
 import { HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
 import { accountLabel, type HostAccountDisplay } from "@/lib/host/account-display";
 import { HostLoginLink } from "./HostAppWindow";
 import { HostContactLink } from "./HostContactLink";
 import { hostActionClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
+import { HostLeaveButton } from "./HostLeave";
 import { AccountAvatar } from "./ui";
 
 /**
@@ -55,13 +58,72 @@ export function AccountRow({ label, labelId, children }: { label: string; labelI
   );
 }
 
-/**
- * やめ方（決定 K、#890 9）：ページと受付は、いつでも自分で止められる。登録の取り消しは事務局へ連絡する。保存の期間は書かない。
- */
-export function AccountLeaveSection() {
+/** One host in やめたいとき: a member may leave it; its OWNER sees what is left to clear before closing it (#942). */
+export interface AccountLeaveItem {
+  readonly providerId: string;
+  readonly providerName: string;
+  readonly role: HostProviderRole | null;
+  /** Leaving is open here (the Experience team and host accounts are on). */
+  readonly leave: boolean;
+  /** The OWNER's closure check; null when it cannot be read here (no Experience host account). */
+  readonly closure: HostClosureView | null;
+}
+
+/** The OWNER's part: what is left to clear, each with the screen that settles it, and what closing does. Closing itself is not open yet. */
+function ClosePanel({ item }: { item: AccountLeaveItem }) {
+  const closure = item.closure!;
+  const rows = closure.status === "live" ? closureBlockerRows(item.providerId, closure.blockers) : [];
   return (
-    <AccountSection id="account-leave" title="やめたいとき">
-      <p className="text-body py-6 text-muted">ページと受付は、いつでも止められます。登録の取り消しは、事務局へ連絡してください。</p>
+    <div className="grid gap-4">
+      <div>
+        <h3 className="text-label">{LEAVE_TEXT.beforeClose}</h3>
+        {closure.status === "error" ? (
+          <p role="status" className="mt-2 text-body text-muted">{LEAVE_TEXT.checkFailed}</p>
+        ) : rows.length === 0 ? (
+          <p className="mt-2 text-body text-muted">{LEAVE_TEXT.nothingLeft}</p>
+        ) : (
+          <ul className="mt-1 divide-y divide-line">
+            {rows.map((row) => (
+              <li key={row.kind} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
+                <span className="text-body">{row.label}<span className="ml-2 text-muted">{row.count}件</span></span>
+                {row.href ? <a href={row.href} className={hostActionClass("link", { small: true })}>開く</a>
+                  : row.office ? <HostContactLink />
+                    : <span className="text-meta text-muted">{LEAVE_TEXT.waits}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <p className="text-body text-muted">{LEAVE_TEXT.closeSummary}</p>
+      {/* Closing comes with its own change (#942, the second part): until then the button is there but cannot be pressed. */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <button type="button" disabled aria-describedby={`close-soon-${item.providerId}`} className={hostActionClass("outline", { small: true, extra: "cursor-not-allowed opacity-50" })}>{LEAVE_TEXT.close}</button>
+        <span id={`close-soon-${item.providerId}`} className="text-meta text-muted">{LEAVE_TEXT.closeSoon}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * やめたいとき (#942; before it 決定 K, #890 9). For each host the person belongs to: a member leaves it here at once; its OWNER sees what is
+ * left to clear before closing it, each thing with the screen that settles it. Deleting the account is still a request to the office (the
+ * third part of #942).
+ */
+export function AccountLeaveSection({ items = [] }: { items?: readonly AccountLeaveItem[] }) {
+  const shown = items.filter((item) => (item.role === "OWNER" ? item.closure !== null : item.leave));
+  return (
+    <AccountSection id="account-leave" title={LEAVE_TEXT.title}>
+      {shown.map((item) => (
+        <AccountRow key={item.providerId} label={item.providerName}>
+          {item.role === "OWNER" ? <ClosePanel item={item} /> : (
+            <div className="grid gap-3">
+              <p className="text-body text-muted">{providerRoleLabel(item.role)}</p>
+              <HostLeaveButton providerId={item.providerId} providerName={item.providerName} />
+            </div>
+          )}
+        </AccountRow>
+      ))}
+      <p className="text-body py-6 text-muted">{LEAVE_TEXT.account}</p>
       <div className="-mt-3 pb-6"><HostContactLink /></div>
     </AccountSection>
   );
