@@ -7,7 +7,7 @@ const TODAY = "2026-12-02";
 const PERIOD = analyticsPeriod(30, TODAY);
 const LINKS = {
   calendar: (id: string | null) => (id ? `/host/calendar?experience=${id}` : "/host/calendar"), experiences: "/host/experiences", experience: (id: string) => `/host/experiences/${id}`,
-  price: (id: string) => `/host/experiences/${id}?edit=price`, shareLinks: "#share-links", demand: "#analytics-demand",
+  price: (id: string) => `/host/experiences/${id}?edit=price`, shareLinks: "#share-links",
 };
 
 const all = (productId: string, event: HostAnalyticsMetricRow["event"], visitors: number, period: "current" | "previous" = "current"): HostAnalyticsMetricRow =>
@@ -38,11 +38,12 @@ function data(overrides: Partial<HostAnalyticsData> = {}): HostAnalyticsData {
   };
 }
 
-function insights(source: HostAnalyticsData, options: { productId?: string | null; availability?: ReadonlyMap<string, ReadonlyMap<string, DayState>>; search?: AnalyticsSearchInput; viewer?: boolean } = {}) {
+function insights(source: HostAnalyticsData, options: { productId?: string | null; availability?: ReadonlyMap<string, ReadonlyMap<string, DayState>>; search?: AnalyticsSearchInput } = {}) {
   const view = analyticsView(source, { period: PERIOD, productId: options.productId ?? null, origin: "https://travel.example.test" });
-  return analyticsInsights(source, view, { today: TODAY, availability: options.availability ?? new Map(), search: options.search ?? { connected: false }, links: LINKS, viewer: options.viewer ?? false });
+  return analyticsInsights(source, view, { today: TODAY, availability: options.availability ?? new Map(), search: options.search ?? { connected: false }, links: LINKS });
 }
-const lens = (result: ReturnType<typeof insights>, key: string) => result.lenses.find((entry) => entry.key === key)!;
+const keys = (result: ReturnType<typeof insights>) => result.insights!.map((insight) => insight.key);
+const insight = (result: ReturnType<typeof insights>, key: string) => result.insights!.find((entry) => entry.key === key);
 
 describe("滞在の中央値（#947）", () => {
   it("10・30・60・180秒を越えた人の割合から、中央値の入る幅。閲覧が30人未満はデータ不足", () => {
@@ -55,104 +56,75 @@ describe("滞在の中央値（#947）", () => {
   });
 });
 
-describe("診断の判定（#947、docs/host-analytics.md の表）", () => {
-  it("認知：閲覧が前の期間より3割以上減った・一覧のクリック率が2%未満・検索のクリック率が1%未満なら要改善。閲覧30人未満はデータ不足", () => {
+describe("インサイト（#947、末尾の NIHO の読み取り。docs/host-analytics.md の表）", () => {
+  it("見つかり方：閲覧が前の期間より3割以上減った・カードのクリック率が2%未満・検索のクリック率が1%未満。根拠の数が無ければ出さない", () => {
     const base = [...funnel("tea", [100, 40, 20, 10]), ...funnel("tea", [100, 40, 20, 10], "previous")];
-    expect(lens(insights(data({ metrics: base })), "awareness").status).toBe("good");
-    expect(lens(insights(data({ metrics: [...funnel("tea", [69, 30, 20, 10]), ...funnel("tea", [100, 40, 20, 10], "previous")] })), "awareness")).toMatchObject({ status: "improve", evidence: expect.stringContaining("閲覧 −31%") });
-    const cards = (clicks: number) => [detail("tea", "impression", "list", 200), detail("tea", "card_click", "list", clicks)];
-    expect(lens(insights(data({ metrics: base, details: cards(3) })), "awareness")).toMatchObject({ status: "improve", evidence: expect.stringContaining("カードの表示 200回、クリック率 1.5%") });
-    expect(lens(insights(data({ metrics: base, details: cards(4) })), "awareness").status).toBe("good");
-    const search: AnalyticsSearchInput = { connected: true, totals: { impressions: 500, clicks: 4 }, byProduct: new Map() };
-    expect(lens(insights(data({ metrics: base }), { search }), "awareness")).toMatchObject({ status: "improve", evidence: expect.stringContaining("検索での表示 500回、クリック率 0.8%") });
-    expect(lens(insights(data({ metrics: funnel("tea", [29, 10, 5, 1]) })), "awareness")).toMatchObject({ status: "short", statusLabel: "データ不足" });
-    // 閲覧が多くても、根拠（前の期間との比較・カード・検索のクリック率）が無ければ良好と言わない
-    expect(lens(insights(data({ metrics: funnel("tea", [500, 100, 40, 20]) })), "awareness")).toMatchObject({ status: "short", evidence: "閲覧 500。判断にはまだ少ない数です。" });
-    expect(lens(insights(data({ metrics: funnel("tea", [500, 100, 40, 20]), details: cards(10) })), "awareness").status).toBe("good");
-  });
-
-  it("魅力：10秒未満で離れた人が6割以上、または料金まで読んだ人が3割未満なら要改善", () => {
-    const metrics = funnel("tea", [100, 40, 20, 10]);
-    expect(lens(insights(data({ metrics, details: reading("tea", 100) })), "appeal")).toMatchObject({ status: "good", evidence: "料金まで読んだ人 50%。滞在の中央値 30秒〜1分。" });
-    expect(lens(insights(data({ metrics, details: reading("tea", 100, { d10: 0.4 }) })), "appeal")).toMatchObject({ status: "improve", evidence: expect.stringContaining("10秒未満で離れた人 60%") });
-    expect(lens(insights(data({ metrics, details: reading("tea", 100, { price: 0.29 }) })), "appeal").status).toBe("improve");
-    expect(lens(insights(data({ metrics: funnel("tea", [20, 5, 1, 0]), details: reading("tea", 20) })), "appeal").status).toBe("short");
-  });
-
-  it("日程：選ばれた日の3割以上が開催なし・満席、または日程を開いた人のうち日付を選んだ人が3割未満なら要改善", () => {
-    const metrics = funnel("tea", [200, 100, 40, 10]);
-    const picks = (unavailable: number) => [pick("tea", "2026-12-12", "none", unavailable), pick("tea", "2026-12-10", "open", 40 - unavailable)];
-    expect(lens(insights(data({ metrics, details: picks(11) })), "schedule").status).toBe("good");
-    expect(lens(insights(data({ metrics, details: picks(12) })), "schedule")).toMatchObject({ status: "improve", evidence: "選ばれた日の3割が、開催なし・満席の日。" });
-    expect(lens(insights(data({ metrics: funnel("tea", [200, 100, 29, 10]) })), "schedule")).toMatchObject({ status: "improve", evidence: "日程を開いた人のうち、日付を選んだのは 29%。" });
-    expect(lens(insights(data({ metrics: funnel("tea", [100, 29, 10, 1]) })), "schedule").status).toBe("short");
-  });
-
-  it("金額：支払いへ進んだ人のうち予約が25%未満、または日付を選んだ人（人数）のうち支払いへ進んだ人が2割未満なら要改善", () => {
-    const metrics = funnel("tea", [400, 200, 100, 40]);
-    expect(lens(insights(data({ metrics, bookings: [booking("tea", 10)] })), "price")).toMatchObject({ status: "good", evidence: "支払いへ進んだ 40人のうち、予約 10件（25%）。" });
-    expect(lens(insights(data({ metrics, bookings: [booking("tea", 9)] })), "price").status).toBe("improve");
-    // 分母は日付を選んだ人数（選ばれた日ごとの行の和ではない：1人が3日を選んでも1人）
-    expect(lens(insights(data({ metrics: funnel("tea", [400, 200, 100, 19]), details: [pick("tea", "2026-12-10", "open", 100), pick("tea", "2026-12-11", "open", 100), pick("tea", "2026-12-12", "open", 100)] })), "price"))
-      .toMatchObject({ status: "improve", evidence: "日付を選んだ人のうち、支払いへ進んだのは 19%。" });
-    expect(lens(insights(data({ metrics: funnel("tea", [400, 200, 100, 20]), details: [pick("tea", "2026-12-10", "open", 300)] })), "price").status).toBe("good");
-    expect(lens(insights(data({ metrics: funnel("tea", [100, 40, 20, 12]) })), "price")).toMatchObject({ status: "short", evidence: "支払いへ進んだ人 12。判断にはまだ少ない数です。" });
-  });
-});
-
-describe("ヒント（#947）", () => {
-  it("いちばん下がる段（3割以上が離れる）と、段に合う事実1つ、次の一手1つ", () => {
-    // 日付の選択 → 支払いへ が最も低く、選ばれた日の多くが開催なし → 日程（カレンダー）
-    const scheduleHint = insights(data({
-      metrics: funnel("tea", [400, 200, 100, 20]), bookings: [booking("tea", 10)],
-      details: [pick("tea", "2026-12-12", "none", 60), pick("tea", "2026-12-10", "open", 40)],
-    }));
-    expect(scheduleHint.hint).toEqual({
-      title: "日にちを選んだ人の8割が、支払いへ進まずに離れています",
-      fact: "選ばれた日の6割が、開催なし・満席の日でした。",
-      action: { label: "カレンダーで開催を足す", href: "/host/calendar" },
-      secondary: { label: "選ばれた日を見る", href: "#analytics-demand" },
+    expect(keys(insights(data({ metrics: base })))).toEqual([]);
+    expect(insight(insights(data({ metrics: [...funnel("tea", [69, 30, 20, 10]), ...funnel("tea", [100, 40, 20, 10], "previous")] })), "views_drop")).toEqual({
+      key: "views_drop", fact: "閲覧が前の30日より 31% 減りました。", reading: "見つけてもらう入口（共有リンクなど）を増やすと、変わるかもしれません。", link: { label: "共有リンクを見てみる", href: "#share-links" },
     });
-    // 同じ段でも、選ばれた日に空きがあれば金額（公開中の体験が1つなら、その体験の料金へ・カレンダーもその体験で）
+    const cards = (clicks: number) => [detail("tea", "impression", "list", 200), detail("tea", "card_click", "list", clicks)];
+    expect(insight(insights(data({ metrics: base, details: cards(3) })), "card_ctr")?.fact).toBe("カードの表示 200回のうち、クリックは 1.5%でした。");
+    expect(keys(insights(data({ metrics: base, details: cards(4) })))).toEqual([]);
+    const search: AnalyticsSearchInput = { connected: true, totals: { impressions: 500, clicks: 4 }, byProduct: new Map() };
+    expect(insight(insights(data({ metrics: base }), { search }), "search_ctr")?.fact).toBe("検索での表示 500回のうち、クリックは 0.8%でした。");
+    // 前の期間が 30 人未満・カードの表示が 100 回未満：言わない
+    expect(keys(insights(data({ metrics: [...funnel("tea", [10, 4, 2, 1]), ...funnel("tea", [29, 10, 5, 1], "previous")], details: [detail("tea", "impression", "list", 99)] })))).toEqual([]);
+  });
+
+  it("体験ページ：10秒未満で離れた人が6割以上・料金の節まで読んだ人が3割未満（閲覧30人以上）", () => {
+    const metrics = funnel("tea", [100, 40, 20, 10]);
+    expect(keys(insights(data({ metrics, details: reading("tea", 100) })))).toEqual([]);
+    expect(insight(insights(data({ metrics, details: reading("tea", 100, { d10: 0.4 }) })), "bounce")?.fact).toBe("10秒未満で離れた人が 60%でした。");
+    expect(insight(insights(data({ metrics, details: reading("tea", 100, { price: 0.29 }) })), "price_reach")?.fact).toBe("料金の節まで読んだ人は 29%でした。");
+    expect(keys(insights(data({ metrics: funnel("tea", [29, 5, 1, 0]), details: reading("tea", 29, { d10: 0.1, price: 0.1 }) })))).toEqual([]);
+    // 滞在・節の数が届いていなければ（区切りの行が無い）、直帰 100% とは読まない
+    expect(keys(insights(data({ metrics })))).toEqual([]);
+  });
+
+  it("日程：日程を開いた人のうち日付を選んだ人が3割未満・選ばれた日の3割以上が選んだときに開催なし・満席", () => {
+    expect(insight(insights(data({ metrics: funnel("tea", [200, 100, 29, 10]) })), "pick_rate")).toMatchObject({ fact: "日程を開いた人のうち、日付を選んだのは 29%でした。", link: { label: "カレンダーを見てみる", href: "/host/calendar" } });
+    const picks = (unavailable: number) => [pick("tea", "2026-12-12", "none", unavailable), pick("tea", "2026-12-10", "open", 40 - unavailable)];
+    expect(keys(insights(data({ metrics: funnel("tea", [200, 100, 40, 10]), details: picks(11) })))).toEqual([]);
+    expect(insight(insights(data({ metrics: funnel("tea", [200, 100, 40, 10]), details: picks(12) })), "unavailable_picks")?.fact).toBe("選ばれた日の3割が、選んだときに開催なし・満席の日でした。");
+  });
+
+  it("金額：日付を選んだ人（人数）のうち支払いへ進んだ人が2割未満・支払いへ進んだ人のうち予約が25%未満", () => {
+    // 分母は日付を選んだ人数（選ばれた日ごとの行の和ではない：1人が3日を選んでも1人）
+    const threeDays = [pick("tea", "2026-12-10", "open", 100), pick("tea", "2026-12-11", "open", 100), pick("tea", "2026-12-12", "open", 100)];
+    expect(insight(insights(data({ metrics: funnel("tea", [400, 200, 100, 19]), details: threeDays })), "proceed")?.fact).toBe("日付を選んだ人のうち、支払いへ進んだのは 19%でした。");
+    expect(keys(insights(data({ metrics: funnel("tea", [400, 200, 100, 20]), details: threeDays })))).toEqual([]);
+    expect(insight(insights(data({ metrics: funnel("tea", [400, 200, 100, 40]), bookings: [booking("tea", 9)] })), "completion")?.fact).toBe("支払いへ進んだ 40人のうち、予約は 9件（23%）でした。");
+    expect(keys(insights(data({ metrics: funnel("tea", [400, 200, 100, 40]), bookings: [booking("tea", 10)] })))).toEqual([]);
+    expect(keys(insights(data({ metrics: funnel("tea", [100, 40, 20, 12]), bookings: [booking("tea", 1)] })))).toEqual([]);
+  });
+
+  it("いちばん下がる段に関わるものを先に、ファネルの順に最大3つ。公開中の体験が1つなら、その体験のカレンダー・料金へ", () => {
     const one = { products: [{ id: "tea", title: "茶道の体験", status: "PUBLISHED" as const, slug: "kamakura-tea" }] };
-    const priceHint = insights(data({ ...one, metrics: funnel("tea", [400, 200, 100, 18]), bookings: [booking("tea", 10)], details: [pick("tea", "2026-12-10", "open", 100)] }));
-    expect(priceHint.hint).toMatchObject({ fact: "日付を選んだ人のうち、支払いへ進んだのは 18%。", action: { label: "料金を見直す", href: "/host/experiences/tea?edit=price" }, secondary: null });
-    expect(lens(priceHint, "schedule").action.href).toBe("/host/calendar?experience=tea");
-    // 閲覧 → 日程の確認 がいちばん低く、魅力が要改善：体験ページ
-    const appealHint = insights(data({ metrics: funnel("tea", [400, 40, 30, 30]), bookings: [booking("tea", 20)], details: reading("tea", 400, { d10: 0.3 }) }));
-    expect(appealHint.hint).toMatchObject({ title: "ページを見た人の9割が、日程を開かずに離れています", fact: "10秒未満で離れた人 70%。料金まで読んだ人 50%。", action: { label: "体験ページを見直す", href: "/host/experiences" } });
-    // 閲覧者（VIEWER）には「見る」
-    expect(insights(data({ metrics: funnel("tea", [400, 40, 30, 30]), bookings: [booking("tea", 20)], details: reading("tea", 400, { d10: 0.3 }) }), { viewer: true }).hint?.action.label).toBe("体験ページを見る");
+    const many = insights(data({
+      ...one,
+      metrics: [...funnel("tea", [400, 200, 40, 30]), ...funnel("tea", [600, 200, 40, 30], "previous")],
+      bookings: [booking("tea", 10)],
+      details: [...reading("tea", 400, { d10: 0.3, price: 0.2 })],
+    }));
+    // 日程の確認 → 日付の選択（20%）がいちばん低い：日程が先、そのあとファネルの順（閲覧の減り → 直帰）で3つまで
+    expect(keys(many)).toEqual(["pick_rate", "views_drop", "bounce"]);
+    expect(insight(many, "pick_rate")?.link?.href).toBe("/host/calendar?experience=tea");
+    const price = insights(data({ ...one, metrics: funnel("tea", [400, 200, 100, 18]) }));
+    expect(insight(price, "proceed")?.link).toEqual({ label: "料金を見てみる", href: "/host/experiences/tea?edit=price" });
+    // インサイトにも、判定（良好・要改善）は無い
+    expect(JSON.stringify(many.insights)).not.toMatch(/良好|要改善/);
   });
 
-  it("いちばん下がる段の見方が良好・データ不足なら、ヒントを出さない（診断と食い違わない）", () => {
-    // 閲覧 → 日程の確認 がいちばん低いが、魅力は良好
-    expect(insights(data({ metrics: funnel("tea", [400, 40, 30, 30]), bookings: [booking("tea", 20)], details: reading("tea", 400) })).hint).toBeNull();
-    // 支払いへ → 予約 がいちばん低い（27%）が、金額は良好（予約 25% 以上、日付を選んだ人の 30% が支払いへ）
-    expect(insights(data({ metrics: funnel("tea", [400, 300, 200, 60]), bookings: [booking("tea", 16)] })).hint).toBeNull();
+  it("数え始める前は、インサイト・日程の需要・エンゲージメント・見つかり方を出さない", () => {
+    expect(insights(data({ countingSince: null, metrics: funnel("tea", [400, 200, 100, 20]) }))).toEqual({ insights: null, demand: null, engagement: null, discovery: null });
   });
 
-  it("数が少ない（割合が2つ未満）・離れる人が3割未満なら出さない", () => {
-    expect(insights(data({ metrics: funnel("tea", [40, 20, 5, 1]) })).hint).toBeNull();
-    expect(insights(data({ metrics: funnel("tea", [100, 80, 64, 52]), bookings: [booking("tea", 40)] })).hint).toBeNull();
-  });
-
-  it("数え始める前は、ヒント・日程の需要・エンゲージメント・検索の一言を出さず、診断はみな「まだ数えていません」（本文は空）", () => {
-    const result = insights(data({ countingSince: null, metrics: funnel("tea", [400, 200, 100, 20]) }));
-    expect(result.hint).toBeNull();
-    expect(result.demand).toBeNull();
-    expect(result.engagement).toBeNull();
-    expect(result.searchNote).toBeNull();
-    expect(result.lenses.map((entry) => [entry.title, entry.statusLabel, entry.evidence])).toEqual([
-      ["認知", "まだ数えていません", ""], ["魅力", "まだ数えていません", ""], ["日程", "まだ数えていません", ""], ["金額", "まだ数えていません", ""],
-    ]);
-  });
-
-  it("検索がつながっていないときは小さな一言（ほかの診断は出す）", () => {
-    const result = insights(data({ metrics: [...funnel("tea", [100, 40, 20, 10]), ...funnel("tea", [100, 40, 20, 10], "previous")] }));
-    expect(result.searchNote).toBe("検索のデータはまだつながっていません");
-    expect(lens(result, "awareness").status).toBe("good");
-    expect(insights(data(), { search: { connected: true, totals: { impressions: 0, clicks: 0 }, byProduct: new Map() } }).searchNote).toBeNull();
+  it("見つかり方（ファクト）：カードの表示とクリック、検索の表示とクリック（つながっていなければ null）", () => {
+    const source = data({ metrics: funnel("tea", [100, 40, 20, 10]), details: [detail("tea", "impression", "list", 200), detail("tea", "card_click", "list", 14)] });
+    expect(insights(source).discovery).toEqual({ cards: { impressions: 200, clicks: 14, rate: "7.0%" }, search: null });
+    expect(insights(source, { search: { connected: true, totals: { impressions: 20, clicks: 1 }, byProduct: new Map() } }).discovery?.search).toEqual({ impressions: 20, clicks: 1, rate: null });
+    expect(insights(data({ metrics: funnel("tea", [100, 40, 20, 10]) })).discovery?.cards).toBeNull();
   });
 });
 
@@ -187,12 +159,14 @@ describe("日程の需要とエンゲージメント（#947）", () => {
     const teaOnly = insights(source, { availability, productId: "tea" }).demand!;
     expect(teaOnly.months.flatMap((month) => month.cells).find((cell) => cell?.date === "2026-12-14")?.state).toBe("none");
     // 4月1日は90日より先（分からない）、12月19日は1人、11月28日は過ぎた日
-    expect(demand.unmet).toEqual(["開催なしで需要あり：12月12日（土）・1月9日（土）", "満席で需要あり：12月11日（金）"]);
-    // スマホ：曜日の上位3つ（選ばれた日の半分以上が開催なし・満席なら、そう書く）
+    expect(demand.unmet).toEqual(["開催の無い日に選ばれた日：12月12日（土）・1月9日（土）", "満席の日に選ばれた日：12月11日（金）"]);
+    // 選ばれた日のうち、選んだときに開催なし・満席だった割合（選ばれた日が 30 未満なので出さない）
+    expect(demand.unavailableShare).toBeNull();
+    // スマホ：曜日の上位3つ（人数と、そのうち選んだときに開催なし・満席だった人数。判定は付けない）
     expect(demand.weekdays).toEqual([
-      { label: "土曜", count: 13, note: "開催なし・満席が多い" },
-      { label: "木曜", count: 9, note: "開催なし・満席が多い" },
-      { label: "金曜", count: 3, note: "開催なし・満席が多い" },
+      { label: "土曜", count: 13, unavailable: 13 },
+      { label: "木曜", count: 9, unavailable: 5 },
+      { label: "金曜", count: 3, unavailable: 3 },
     ]);
   });
 
@@ -209,7 +183,7 @@ describe("日程の需要とエンゲージメント（#947）", () => {
     const day = (date: string) => demand.months.flatMap((month) => month.cells).find((cell) => cell?.date === date)!;
     // 12月12日は茶道だけが選ばれ、茶道には回が無い（坐禅は開催があるが、選ばれていない）
     expect(day("2026-12-12").state).toBe("none");
-    expect(demand.unmet).toEqual(["開催なしで需要あり：12月12日（土・茶道の体験）"]);
+    expect(demand.unmet).toEqual(["開催の無い日に選ばれた日：12月12日（土・茶道の体験）"]);
     // 選ばれていない日は、範囲の体験で：どれかが開催していれば開催あり
     expect(day("2026-12-19").state).toBe("none");
     expect(day("2026-12-10").state).toBe("open");
@@ -233,16 +207,5 @@ describe("日程の需要とエンゲージメント（#947）", () => {
     const few = insights(data({ metrics: funnel("tea", [20, 5, 1, 0]), details: reading("tea", 20) })).engagement!;
     expect(few.reads.map((read) => read.pct)).toEqual(["データ不足", "データ不足", "データ不足", "データ不足"]);
     expect([few.medianDwell, few.bounce, few.english]).toEqual(["データ不足", "データ不足", "データ不足"]);
-  });
-
-  it("体験別の一言：要改善の見方1つ（認知・魅力・日程・金額の順）、判定できた2つ以上がみな良好なら「良好」", () => {
-    const result = insights(data({
-      metrics: [...funnel("tea", [200, 100, 40, 20]), ...funnel("zen", [100, 40, 20, 10])],
-      bookings: [booking("tea", 6), booking("zen", 2)],
-      details: [...reading("tea", 200), ...reading("zen", 100, { d10: 0.3 })],
-    }));
-    expect(result.experienceNotes.get("tea")).toEqual({ text: "良好", tone: "moss" });
-    expect(result.experienceNotes.get("zen")).toEqual({ text: "魅力 要改善", tone: "warn" });
-    expect(insights(data({ metrics: funnel("tea", [200, 100, 40, 20]) }), { productId: "tea" }).experienceNotes.size).toBe(0);
   });
 });

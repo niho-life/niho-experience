@@ -104,7 +104,7 @@ describe("分析の表示（#946）", () => {
     ]);
   });
 
-  it("ファネル：前の段からの割合と、いちばん下がる段に「最大の離脱」。予約は確定した予約", () => {
+  it("ファネル：前の段からの割合と、いちばん下がる段（画面には印を付けず、インサイトの順に使う）。予約は確定した予約", () => {
     const view = analyticsView(full, { period: PERIOD, productId: "tea", origin: ORIGIN });
     expect(view.funnel.map((step) => [step.label, step.countText, step.rateText, step.worst])).toEqual([
       ["閲覧", "1,000", "", false],
@@ -205,7 +205,7 @@ describe("分析の表示（#946）", () => {
     expect(analyticsView(archived, { period: PERIOD, productId: null, origin: ORIGIN }).experiences.map((option) => option.id)).toEqual(["tea", "zen", "draft"]);
   });
 
-  it("人数が少ないと割合を出さない。最大の離脱は割合が2つ以上出るときだけ", () => {
+  it("人数が少ないと割合を出さない。いちばん下がる段は割合が2つ以上出るときだけ", () => {
     const view = analyticsView(data({ metrics: funnel("tea", [40, 12, 3, 1]), bookings: [booking({ productId: "tea", bookings: 1 })] }), { period: PERIOD, productId: null, origin: ORIGIN });
     expect(view.funnel.map((step) => step.rateText)).toEqual(["", "30%", "データ不足", "データ不足", "データ不足"]);
     expect(view.funnel.some((step) => step.worst)).toBe(false);

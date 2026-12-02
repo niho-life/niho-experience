@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { AnalyticsByExperience, AnalyticsCountingNotice, AnalyticsFootnote, AnalyticsFunnel, AnalyticsKpis, AnalyticsSources } from "@/components/host/HostAnalytics";
 import { HostAnalyticsExperienceSelect } from "@/components/host/HostAnalyticsExperienceSelect";
-import { AnalyticsDemandAndEngagement, AnalyticsHintPanel, AnalyticsLenses } from "@/components/host/HostAnalyticsInsights";
+import { AnalyticsDemandAndEngagement, AnalyticsDiscoveryFacts, AnalyticsInsightsSection } from "@/components/host/HostAnalyticsInsights";
 import { HostNotice } from "@/components/host/HostNotice";
 import { HostRegisterPrompt } from "@/components/host/HostRegisterPrompt";
 import { HostReload } from "@/components/host/HostReload";
@@ -97,9 +97,7 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
       experience: (id) => experienceHref(id),
       price: (id) => experienceHref(id, "price"),
       shareLinks: shareLinksHref,
-      demand: "#analytics-demand",
     },
-    viewer: provider.memberRole === "VIEWER",
   });
 
   return (
@@ -115,13 +113,13 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
         )}
         {pageNotice}
         <AnalyticsCountingNotice view={view} />
-        {insights.hint ? <AnalyticsHintPanel hint={insights.hint} /> : null}
         <AnalyticsKpis kpis={view.kpis} />
         <AnalyticsFunnel steps={view.funnel} />
-        <AnalyticsLenses lenses={insights.lenses} searchNote={insights.searchNote} />
-        <AnalyticsSources rows={view.sources} unattributedBookings={view.unattributedBookings} shareLinksHref={shareLinksHref} notCounted={view.counting.kind === "none"} />
+        <AnalyticsSources rows={view.sources} unattributedBookings={view.unattributedBookings} shareLinksHref={shareLinksHref} notCounted={view.counting.kind === "none"}>
+          <AnalyticsDiscoveryFacts discovery={insights.discovery} />
+        </AnalyticsSources>
         <AnalyticsDemandAndEngagement demand={insights.demand} engagement={insights.engagement} />
-        {view.selected === null ? <AnalyticsByExperience rows={view.byExperience} hrefOf={(id) => href({ experience: id })} notCounted={view.counting.kind === "none"} notes={insights.experienceNotes} /> : null}
+        {view.selected === null ? <AnalyticsByExperience rows={view.byExperience} hrefOf={(id) => href({ experience: id })} notCounted={view.counting.kind === "none"} /> : null}
         <HostShareLinks
           links={view.shareLinks}
           canManage={provider.memberRole === "OWNER"}
@@ -131,6 +129,8 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
           origin={siteOrigin()}
           slugs={slugs}
         />
+        {/* ここまでがファクト。NIHO の読み取りは末尾の「インサイト」にだけ（#947、ファクトと意見を分ける） */}
+        <AnalyticsInsightsSection insights={insights.insights} />
         <AnalyticsFootnote />
       </HostPageBody>
     </>

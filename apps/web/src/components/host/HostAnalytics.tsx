@@ -8,7 +8,8 @@ import { HOST_HEADING, HOST_SURFACE } from "./host-ui";
 
 /*
  * 分析タブ（#946）の節：まとめ・ファネル・流入経路・体験別（共有リンクは HostShareLinks）。数は `host/analytics.ts` が作る。
- * 見出しは短い名詞。グラフは横の棒だけで、棒には必ず数を添える（棒は飾り：aria-hidden）。色だけで伝えない（最大の離脱は字でも書く）。
+ * 見出しは短い名詞。グラフは横の棒だけで、棒には必ず数を添える（棒は飾り：aria-hidden）。色だけで伝えない。
+ * ファクトと意見を分ける（#947）：ここの節は数と割合だけで、良好・要改善・目安・色の判定を付けない。NIHO の読み取りは末尾の「インサイト」にだけ。
  */
 
 const SECTION = "mt-12 md:mt-14";
@@ -17,8 +18,8 @@ const PRIVACY_PATH = "/privacy";
 const SECTION_TITLE = `${HOST_HEADING} text-section text-ink`;
 const TRACK = "block h-2.5 overflow-hidden rounded-full bg-sand md:h-3.5";
 
-function Bar({ width, tone = "leaf" }: { width: number; tone?: "leaf" | "warn" | "moss" }) {
-  const fill = tone === "warn" ? "bg-warn" : tone === "moss" ? "bg-moss" : "bg-leaf";
+function Bar({ width, tone = "leaf" }: { width: number; tone?: "leaf" | "moss" }) {
+  const fill = tone === "moss" ? "bg-moss" : "bg-leaf";
   return <span aria-hidden="true" className={TRACK}><span className={`block h-full rounded-full ${fill}`} style={{ width: `${width}%` }} /></span>;
 }
 
@@ -63,7 +64,8 @@ export function AnalyticsKpis({ kpis }: { kpis: readonly AnalyticsKpi[] }) {
         <div key={kpi.key} data-analytics-kpi={kpi.key} className="min-w-0 rounded-[20px] border border-line px-4 py-4 md:px-6 md:py-5">
           <p className="text-meta text-muted">{kpi.label}</p>
           <p className={`mt-1 tabular-nums [overflow-wrap:anywhere] ${kpi.value === ANALYTICS_NOT_COUNTED ? "text-body text-muted" : "text-title font-sans"}`}>{kpi.value}</p>
-          <p className={`text-nav mt-1 tabular-nums ${kpi.compared ? "text-moss" : "text-muted"}`}>{kpi.delta}</p>
+          {/* ファクト：増減に良い・悪いの色を付けない（#947） */}
+          <p className={`text-nav mt-1 tabular-nums ${kpi.compared ? "text-ink" : "text-muted"}`}>{kpi.delta}</p>
         </div>
       ))}
     </section>
@@ -72,12 +74,13 @@ export function AnalyticsKpis({ kpis }: { kpis: readonly AnalyticsKpi[] }) {
 
 function FunnelRow({ step }: { step: AnalyticsFunnelStep }) {
   return (
-    <li data-analytics-funnel={step.key} data-worst={step.worst ? "" : undefined} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 rounded-2xl border px-4 py-3.5 md:grid-cols-[200px_minmax(0,1fr)_150px] md:gap-x-5 md:px-5 ${step.worst ? "border-warn/40 bg-warn-pale" : "border-line"}`}>
+    <li data-analytics-funnel={step.key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2.5 rounded-2xl border border-line px-4 py-3.5 md:grid-cols-[200px_minmax(0,1fr)_150px] md:gap-x-5 md:px-5">
       <span className="text-label">{step.label}</span>
-      <span className="col-span-2 row-start-2 md:col-span-1 md:col-start-2 md:row-start-1"><Bar width={step.width} tone={step.worst ? "warn" : step.key === "booking" ? "moss" : "leaf"} /></span>
+      <span className="col-span-2 row-start-2 md:col-span-1 md:col-start-2 md:row-start-1"><Bar width={step.width} tone={step.key === "booking" ? "moss" : "leaf"} /></span>
       <span className="text-right tabular-nums md:col-start-3 md:row-start-1">
         <span className="text-heading">{step.countText}</span>
-        {step.rateText ? <span className={`text-nav block ${step.worst ? "text-warn" : "text-muted"}`}>{step.rateText}{step.worst ? "　最大の離脱" : null}</span> : null}
+        {/* ファクト：各段の数と前の段からの割合だけ（「最大の離脱」などの印は付けない、#947） */}
+        {step.rateText ? <span className="text-nav block text-muted">{step.rateText}</span> : null}
       </span>
     </li>
   );
@@ -93,7 +96,7 @@ export function AnalyticsFunnel({ steps }: { steps: readonly AnalyticsFunnelStep
   );
 }
 
-export function AnalyticsSources({ rows, unattributedBookings, shareLinksHref, notCounted }: { rows: readonly AnalyticsSourceRow[]; unattributedBookings: number | null; shareLinksHref: string; notCounted: boolean }) {
+export function AnalyticsSources({ rows, unattributedBookings, shareLinksHref, notCounted, children }: { rows: readonly AnalyticsSourceRow[]; unattributedBookings: number | null; shareLinksHref: string; notCounted: boolean; children?: ReactNode }) {
   if (notCounted) {
     return <AnalyticsSection id="analytics-sources" title="流入経路"><p className="text-body text-muted">{ANALYTICS_NOT_COUNTED}</p></AnalyticsSection>;
   }
@@ -138,6 +141,8 @@ export function AnalyticsSources({ rows, unattributedBookings, shareLinksHref, n
           </table>
         </div>
       ) : <p className="text-body text-muted">この期間に見た人は、まだいません。</p>}
+      {/* 見つかり方のファクト（カード・検索の表示とクリック、#947） */}
+      {children}
       <p className="text-meta mt-3 text-muted">
         予約の経路は、予約に印が残るもの（共有リンク・SNS の utm・埋め込み）だけ分かります。ほかの予約は「—」
         {unattributedBookings === null ? "（経路の分からない予約の件数は、伏せた数が分からないように出していません）"
@@ -148,20 +153,14 @@ export function AnalyticsSources({ rows, unattributedBookings, shareLinksHref, n
   );
 }
 
-type ExperienceNote = { readonly text: string; readonly tone: "warn" | "moss" };
-
-function ExperienceRow({ row, href, note }: { row: AnalyticsExperienceRow; href: string; note: ExperienceNote | undefined }) {
+function ExperienceRow({ row, href }: { row: AnalyticsExperienceRow; href: string }) {
   const stat = (label: string, value: string) => (
     <span className="text-right tabular-nums"><span className="text-meta block text-muted">{label}</span><span className="text-label">{value}</span></span>
   );
   return (
     <li className="border-t border-line first:border-t-0">
       <Link href={href} data-analytics-experience={row.id} className="grid grid-cols-[repeat(3,minmax(0,1fr))_20px] items-center gap-x-3 gap-y-2 px-4 py-4 hover:bg-sand md:grid-cols-[minmax(0,1fr)_repeat(3,110px)_24px] md:gap-x-4 md:px-6 md:py-5">
-        <span className="col-span-4 min-w-0 md:col-span-1">
-          <span className="text-label block [overflow-wrap:anywhere]">{row.title}</span>
-          {/* 体験別の一言（#947）：要改善の見方1つ、またはみな良好 */}
-          {note ? <span data-analytics-experience-note className={`text-nav ${note.tone === "warn" ? "text-warn" : "text-moss"}`}>{note.text}</span> : null}
-        </span>
+        <span className="text-label col-span-4 min-w-0 [overflow-wrap:anywhere] md:col-span-1">{row.title}</span>
         {stat("閲覧", row.viewsText)}
         {stat("予約", row.bookingsText)}
         {stat("予約率", row.rateText)}
@@ -171,14 +170,14 @@ function ExperienceRow({ row, href, note }: { row: AnalyticsExperienceRow; href:
   );
 }
 
-export function AnalyticsByExperience({ rows, hrefOf, notCounted, notes = new Map() }: { rows: readonly AnalyticsExperienceRow[]; hrefOf: (id: string) => string; notCounted: boolean; notes?: ReadonlyMap<string, ExperienceNote> }) {
+export function AnalyticsByExperience({ rows, hrefOf, notCounted }: { rows: readonly AnalyticsExperienceRow[]; hrefOf: (id: string) => string; notCounted: boolean }) {
   if (notCounted) {
     return <AnalyticsSection id="analytics-experiences" title="体験別"><p className="text-body text-muted">{ANALYTICS_NOT_COUNTED}</p></AnalyticsSection>;
   }
   return (
     <AnalyticsSection id="analytics-experiences" title="体験別">
       {rows.length
-        ? <ul className={`${HOST_SURFACE} overflow-hidden`}>{rows.map((row) => <ExperienceRow key={row.id} row={row} href={hrefOf(row.id)} note={notes.get(row.id)} />)}</ul>
+        ? <ul className={`${HOST_SURFACE} overflow-hidden`}>{rows.map((row) => <ExperienceRow key={row.id} row={row} href={hrefOf(row.id)} />)}</ul>
         : <p className="text-body text-muted">公開中の体験は、まだありません。</p>}
     </AnalyticsSection>
   );

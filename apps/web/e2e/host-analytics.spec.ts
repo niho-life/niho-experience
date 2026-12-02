@@ -46,9 +46,9 @@ test("the OWNER reads まとめ, ファネル, 流入経路 and 体験別 for a 
   const funnel = section(page, "ファネル");
   await expect(funnel.getByRole("listitem")).toHaveCount(5);
   await expect(funnel.getByRole("listitem").first()).toContainText("閲覧");
-  // The biggest drop is said in words, not only by its colour.
-  await expect(funnel.locator("[data-worst]")).toHaveCount(1);
-  await expect(funnel.locator("[data-worst]")).toContainText("最大の離脱");
+  // Facts only (#947): each step's count and rate from the step before, no "biggest drop" mark.
+  await expect(funnel).not.toContainText("最大の離脱");
+  await expect(funnel.getByRole("listitem").nth(1)).toContainText("%");
 
   const sources = section(page, "流入経路");
   await expect(sources.locator('[data-analytics-source="niho_list"]').getByRole("rowheader")).toHaveText("NIHO Travel一覧・カテゴリ・ほかの体験");
@@ -84,25 +84,23 @@ test("the OWNER reads まとめ, ファネル, 流入経路 and 体験別 for a 
   expect(await overflowX(page)).toBeLessThanOrEqual(0);
 });
 
-test("ヒント・診断・日程の需要・エンゲージメント（#947）：段に合う事実と次の一手、判定は字でも、満席で需要のある日", async ({ page }, testInfo) => {
+test("ファクトとインサイト（#947）：ページはファクトだけ、NIHO の読み取りは末尾の「インサイト」にだけ", async ({ page }, testInfo) => {
   await signIn(page);
   await page.goto("/host/analytics?providerId=sample-provider-kitchen");
-  // 合成データ：日程を開いても日付を選ばない人が多い → 日程のヒント（公開中の体験は1つなので、その体験のカレンダーへ）
-  const hint = page.getByRole("region", { name: "ヒント" });
-  await expect(hint).toContainText("日程を開いた人の8割が、日にちを選ばずに離れています");
-  await expect(hint).toContainText("日程を開いた人のうち、日付を選んだのは");
-  await expect(hint.getByRole("link", { name: "カレンダーで開催を足す" })).toHaveAttribute("href", /\/host\/calendar\?.*experience=community-dinner/);
+  await expect(page.locator("[data-analytics-period]")).toBeVisible();
+  // 判定（良好・要改善）・ヒント・診断・体験別の一言は、どこにも無い
+  await expect(page.getByRole("main")).not.toContainText(/良好|要改善|最大の離脱/);
+  await expect(page.getByRole("region", { name: "ヒント" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "診断" })).toHaveCount(0);
 
-  const lenses = section(page, "診断");
-  await expect(lenses.locator("[data-analytics-lens]")).toHaveCount(4);
-  await expect(lenses.locator('[data-analytics-lens="schedule"]')).toContainText("要改善");
-  await expect(lenses.locator('[data-analytics-lens="awareness"]')).toContainText("カードの表示");
-  // 検索がつながっていない（mock）：小さな一言だけ、ほかの診断は出す
-  await expect(lenses.locator("[data-analytics-search-note]")).toHaveText("検索のデータはまだつながっていません");
+  // 見つかり方のファクト（流入経路の下）：カードの表示とクリック、検索はつながっていない（mock）
+  const discovery = section(page, "流入経路").locator("[data-analytics-discovery]");
+  await expect(discovery).toContainText("カードの表示");
+  await expect(discovery.locator("[data-analytics-search]")).toHaveText("検索のデータはまだつながっていません");
 
   const demand = section(page, "日程の需要");
-  // 暦で選べるのは空きのある日だけ：開催なしの日の需要はほとんど数えられない。満席になった日（10月30日に2人）だけ
-  await expect(demand.locator("[data-analytics-unmet]")).toHaveText("満席で需要あり：10月30日（金）");
+  // 暦で選べるのは空きのある日だけ：開催の無い日はほとんど数えられない。満席になった日（10月30日に2人）だけ
+  await expect(demand.locator("[data-analytics-unmet]")).toHaveText("満席の日に選ばれた日：10月30日（金）");
   if (isDesktop(testInfo.project.name)) {
     const months = demand.getByRole("group", { name: "表示する月" });
     await expect(months.getByRole("button", { name: "11月" })).toHaveAttribute("aria-pressed", "true");
@@ -117,8 +115,16 @@ test("ヒント・診断・日程の需要・エンゲージメント（#947）�
   await expect(engagement.locator('[data-analytics-read="price"]')).toContainText("%");
   await expect(engagement).toContainText("滞在時間（中央値）");
 
-  const experiences = section(page, "体験別");
-  await expect(experiences.locator("[data-analytics-experience-note]")).toHaveText(["日程 要改善", "魅力 要改善"]);
+  // 末尾の「インサイト」：NIHO の読み取りだと書き、事実 → 読み取り → 見てみる先
+  const insights = section(page, "インサイト");
+  await expect(insights).toContainText("数から読み取れることを、NIHO がまとめたものです。");
+  const pickRate = insights.locator('[data-analytics-insight="pick_rate"]');
+  await expect(pickRate).toContainText("日程を開いた人のうち、日付を選んだのは");
+  await expect(pickRate).toContainText("かもしれません");
+  await expect(pickRate.getByRole("link", { name: "カレンダーを見てみる" })).toHaveAttribute("href", /\/host\/calendar\?.*experience=community-dinner/);
+  // インサイトはページの最後の節（ファクトのあと）
+  const sections = await page.getByRole("main").locator("section[aria-labelledby] > div > h2, section[aria-labelledby] > h2").allTextContents();
+  expect(sections.at(-1)).toBe("インサイト");
   expect(await overflowX(page)).toBeLessThanOrEqual(0);
 });
 

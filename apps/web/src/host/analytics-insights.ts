@@ -1,43 +1,44 @@
 import type { HostAnalyticsData } from "@niho-experience/experience-store";
-import { ANALYTICS_DATA_SHORT, ANALYTICS_MIN_BASE, ANALYTICS_NOT_COUNTED, japaneseDay, rateOf, rateText, type AnalyticsView } from "./analytics";
+import { ANALYTICS_DATA_SHORT, ANALYTICS_MIN_BASE, japaneseDay, rateOf, rateText, type AnalyticsView } from "./analytics";
 
 /*
- * 分析タブのヒント・診断・日程の需要・エンゲージメント（#947、Epic #944 の3本目、docs/host-analytics.md「診断（#947）」）。
- * `analyticsView`（#946）と同じ数（store の `read`）から作る純粋な関数。判定は控えめに：元の数が少なければ言わない（データ不足）。
- * ほかのホストとは比べない（目安は、このホストの数だけで決める固定の値）。
+ * 分析タブの日程の需要・エンゲージメント・見つかり方（ファクト）と、ページの末尾の「インサイト」（NIHO の読み取り）（#947、Epic #944 の3本目、
+ * docs/host-analytics.md「ファクトとインサイト（#947）」）。`analyticsView`（#946）と同じ数（store の `read`）から作る純粋な関数。
  *
+ * ファクトと意見を分ける（オーナー方針 2026-12-02）：ページの上から下までは数と割合だけ（良好・要改善・目安・色の判定を付けない）。
+ * NIHO の読み取りは、末尾の「インサイト」にだけ、事実 → 読み取り（言い切らない）→ 見てみる先、の形で最大3つ。根拠の数が少なければ出さない。
+ * ほかのホストとは比べない（目安は、このホストの数だけで決める固定の値）。
  * 少ない数の決まり（#946 と同じ）：体験・期間の合計は正確に、割合は元が 30 人未満なら出さない、数え始める前は「まだ数えていません」。
  * 検索（Search Console、#950）は Google の表示・クリックの回数（人ではない）なので、#950 と同じく回数をそのまま出し、クリック率は表示 30 回以上のときだけ。
  */
 
-export type LensKey = "awareness" | "appeal" | "schedule" | "price";
-export type LensStatus = "good" | "improve" | "short";
-export const LENS_STATUS_LABELS: Readonly<Record<LensStatus, string>> = { good: "良好", improve: "要改善", short: ANALYTICS_DATA_SHORT };
-
-/** 判定の目安（docs/host-analytics.md に同じ表。変えるときは両方とテストを）。 */
-export const LENS_THRESHOLDS = {
-  /** 認知：前の期間より閲覧が3割以上減った（前の期間を全部数えていて、前が 30 人以上のとき）。 */
+/** インサイトを出す目安（docs/host-analytics.md に同じ表。変えるときは両方とテストを）。どれも、元の数が足りるときだけ見る。 */
+export const INSIGHT_THRESHOLDS = {
+  /** 閲覧が前の期間より3割以上減った（前の期間を全部数えていて、前が 30 人以上）。 */
   viewsDrop: 0.3,
-  /** 認知：カードの表示（一覧・カテゴリ・トップ・記事・ほかの体験の和）が 100 回以上あって、クリック率が 2% 未満。 */
-  listImpressions: 100,
-  listCtr: 0.02,
-  /** 認知：検索の表示が 100 回以上あって、クリック率が 1% 未満。 */
+  /** カードの表示（一覧・カテゴリ・トップ・記事・ほかの体験の和）が 100 回以上あって、クリック率が 2% 未満。 */
+  cardImpressions: 100,
+  cardCtr: 0.02,
+  /** 検索の表示が 100 回以上あって、クリック率が 1% 未満。 */
   searchImpressions: 100,
   searchCtr: 0.01,
-  /** 魅力：10秒未満で離れた人が 6割以上、または料金まで読んだ人が 3割未満。 */
+  /** 10秒未満で離れた人が 6割以上（閲覧 30 人以上）。 */
   bounce: 0.6,
+  /** 料金の節まで読んだ人が 3割未満（閲覧 30 人以上）。 */
   priceReach: 0.3,
-  /** 日程：選ばれた日の3割以上が開催なし・満席、または日程を開いた人のうち日付を選んだ人が 3割未満。 */
+  /** 選ばれた日の3割以上が、選んだときに開催なし・満席（選ばれた日 30 以上）。 */
   unavailablePicks: 0.3,
+  /** 日程を開いた人のうち日付を選んだ人が 3割未満（日程の確認 30 人以上）。 */
   pickRate: 0.3,
-  /** 金額：支払いへ進んだ人のうち予約が 25% 未満、または日付を選んだ（合計を見た）人のうち支払いへ進んだ人が 2割未満。 */
-  completion: 0.25,
+  /** 日付を選んだ（合計を見た）人のうち支払いへ進んだ人が 2割未満（日付の選択 30 人以上。分母は人数）。 */
   proceed: 0.2,
-  /** ヒント：いちばん下がる段で 3割以上が離れているときだけ。 */
-  hintDrop: 0.3,
-  /** 日程の需要：この人数以上が選んだ、開催なし・満席の日を「需要あり」と書く。 */
-  demand: 2,
+  /** 支払いへ進んだ人のうち予約が 25% 未満（支払いへ 30 人以上）。 */
+  completion: 0.25,
 } as const;
+/** 開催の無い日・満席の日に選ばれた日として書く、1日の人数の下限。 */
+const DEMAND_MIN = 2;
+/** インサイトの最大の数。 */
+export const INSIGHTS_MAX = 3;
 
 /**
  * 開催の有無（体験ページの日程と同じ読み方）。open：空きのある回がある。full：回はあるがどれも満席。none：回が無い。
@@ -57,26 +58,16 @@ export interface InsightLinks {
   readonly experience: (productId: string) => string;
   readonly price: (productId: string) => string;
   readonly shareLinks: string;
-  readonly demand: string;
 }
 
-export interface AnalyticsLens {
-  readonly key: LensKey;
-  readonly title: string;
-  readonly status: LensStatus;
-  readonly statusLabel: string;
-  /** 判定の元になった数（短い事実）。 */
-  readonly evidence: string;
-  readonly action: { readonly label: string; readonly href: string };
+/** インサイト1つ：事実（数）→ 読み取り（言い切らない）→ 見てみる先。 */
+export interface AnalyticsInsight {
+  readonly key: InsightKey;
+  readonly fact: string;
+  readonly reading: string;
+  readonly link: { readonly label: string; readonly href: string } | null;
 }
-
-export interface AnalyticsHint {
-  readonly title: string;
-  /** その理由として数が示すもの1つ（無ければ null）。 */
-  readonly fact: string | null;
-  readonly action: { readonly label: string; readonly href: string };
-  readonly secondary: { readonly label: string; readonly href: string } | null;
-}
+export type InsightKey = "views_drop" | "card_ctr" | "search_ctr" | "bounce" | "price_reach" | "pick_rate" | "unavailable_picks" | "proceed" | "completion";
 
 export interface DemandDay {
   readonly date: string;
@@ -103,10 +94,12 @@ export interface AnalyticsDemand {
   /** 今月と来月に選ばれた人数（0 なら、暦に一言）。 */
   readonly shownTotal: number;
   readonly months: readonly DemandMonth[];
-  /** 「開催なしで需要あり：12月6日（土）・12月13日（土）」「満席で需要あり：…」の行。無ければ空。 */
+  /** 「開催の無い日に選ばれた日：12月6日（土）・12月13日（土）」「満席の日に選ばれた日：…」の行。無ければ空。 */
   readonly unmet: readonly string[];
-  /** スマホ：曜日の上位3つ。 */
-  readonly weekdays: readonly { readonly label: string; readonly count: number; readonly note: string | null }[];
+  /** スマホ：曜日の上位3つ（人数と、そのうち選んだときに開催なし・満席だった人数）。 */
+  readonly weekdays: readonly { readonly label: string; readonly count: number; readonly unavailable: number }[];
+  /** 選ばれた日のうち、選んだときに開催なし・満席だった割合（選ばれた日が 30 未満なら null）。 */
+  readonly unavailableShare: string | null;
 }
 
 export interface AnalyticsEngagement {
@@ -118,15 +111,19 @@ export interface AnalyticsEngagement {
   readonly japanese: string;
 }
 
+/** 見つかり方（流入経路の下のファクト）：カードの表示とクリック、検索の表示とクリック。 */
+export interface AnalyticsDiscovery {
+  readonly cards: { readonly impressions: number; readonly clicks: number; readonly rate: string | null } | null;
+  /** つながっていなければ null（「検索のデータはまだつながっていません」）。 */
+  readonly search: { readonly impressions: number; readonly clicks: number; readonly rate: string | null } | null;
+}
+
 export interface AnalyticsInsights {
-  readonly hint: AnalyticsHint | null;
-  readonly lenses: readonly AnalyticsLens[];
-  /** 検索がつながっていないときの小さな一言。 */
-  readonly searchNote: string | null;
+  /** 末尾の「インサイト」（最大3つ。無ければ空）。数え始める前は null。 */
+  readonly insights: readonly AnalyticsInsight[] | null;
   readonly demand: AnalyticsDemand | null;
   readonly engagement: AnalyticsEngagement | null;
-  /** 体験別の一言（例：「日程 要改善」）。 */
-  readonly experienceNotes: ReadonlyMap<string, { readonly text: string; readonly tone: "warn" | "moss" }>;
+  readonly discovery: AnalyticsDiscovery | null;
 }
 
 const SECTIONS = [
@@ -213,122 +210,6 @@ export function medianDwellText(views: number, dwell: Readonly<Record<string, nu
   return "3分以上";
 }
 
-function judge(reasons: readonly boolean[], computable: boolean): LensStatus {
-  if (reasons.some(Boolean)) return "improve";
-  return computable ? "good" : "short";
-}
-
-function lenses(agg: Aggregate, input: { comparable: boolean; searchFor: SearchNumbers | null; links: InsightLinks; productId: string | null }): AnalyticsLens[] {
-  const t = LENS_THRESHOLDS;
-  const { links } = input;
-
-  // 認知：閲覧の増減・一覧での表示とクリック率・検索の表示とクリック率
-  const previousBase = input.comparable && agg.previousViews >= ANALYTICS_MIN_BASE;
-  const change = previousBase ? (agg.views - agg.previousViews) / agg.previousViews : null;
-  const listCtr = agg.impressions >= t.listImpressions ? agg.clicks / agg.impressions : null;
-  const search = input.searchFor;
-  const searchCtr = search && search.impressions >= t.searchImpressions ? search.clicks / search.impressions : null;
-  const awarenessFacts = [
-    change === null ? `閲覧 ${number(agg.views)}` : `閲覧 ${change >= 0 ? "+" : "−"}${Math.abs(Math.round(change * 100))}%`,
-    agg.impressions ? `カードの表示 ${number(agg.impressions)}回${listCtr === null ? "" : `、クリック率 ${rateText(listCtr)}`}` : null,
-    search ? `検索での表示 ${number(search.impressions)}回${search.impressions >= ANALYTICS_MIN_BASE ? `、クリック率 ${rateText(search.clicks / search.impressions)}` : ""}` : null,
-  ].filter(Boolean);
-  // 根拠（前の期間との比較・カードのクリック率・検索のクリック率）のどれかがあるときだけ判定する（閲覧が多いだけでは良好と言わない）
-  const awareness = judge(
-    [change !== null && change <= -t.viewsDrop, listCtr !== null && listCtr < t.listCtr, searchCtr !== null && searchCtr < t.searchCtr],
-    change !== null || listCtr !== null || searchCtr !== null,
-  );
-
-  // 魅力：どこまで読んだか・滞在・直帰
-  const readBase = agg.views >= ANALYTICS_MIN_BASE;
-  const priceReach = readBase ? Math.min(1, (agg.sections.price ?? 0) / agg.views) : null;
-  const bounce = readBase ? Math.max(0, 1 - (agg.dwell["10"] ?? 0) / agg.views) : null;
-  const appeal = judge([bounce !== null && bounce >= t.bounce, priceReach !== null && priceReach < t.priceReach], readBase);
-  const appealEvidence = !readBase
-    ? `閲覧 ${number(agg.views)}。判断にはまだ少ない数です。`
-    : bounce !== null && bounce >= t.bounce
-      ? `10秒未満で離れた人 ${rateText(bounce)}。料金まで読んだ人 ${rateText(priceReach)}。`
-      : `料金まで読んだ人 ${rateText(priceReach)}。滞在の中央値 ${medianDwellText(agg.views, agg.dwell)}。`;
-
-  // 日程：選ばれた日のうち開催なし・満席の割合、日程を開いた人のうち日付を選んだ割合
-  const pickTotal = agg.pickResults.open + agg.pickResults.full + agg.pickResults.none;
-  const unavailable = pickTotal >= ANALYTICS_MIN_BASE ? (agg.pickResults.full + agg.pickResults.none) / pickTotal : null;
-  const pickRate = rateOf(agg.picks, agg.dates);
-  const schedule = judge([unavailable !== null && unavailable >= t.unavailablePicks, pickRate !== null && pickRate < t.pickRate], unavailable !== null || pickRate !== null);
-  const busiest = busiestUnavailableWeekday(agg);
-  const scheduleEvidence = unavailable !== null && unavailable >= t.unavailablePicks
-    ? `選ばれた日の${share(unavailable)}が、開催なし・満席の日。${busiest ? `${busiest}に多い。` : ""}`
-    : pickRate !== null
-      ? `日程を開いた人のうち、日付を選んだのは ${rateText(pickRate)}。${unavailable === null ? "" : `開催なし・満席の日は ${rateText(unavailable)}。`}`
-      : `日程を開いた人 ${number(agg.dates)}。判断にはまだ少ない数です。`;
-
-  // 金額：支払いへ進んだあと・合計を見たあとの離脱
-  const completion = rateOf(agg.bookings, agg.checkouts);
-  // 分母は日付を選んだ人数（日ごとの数の、区切りの無い行）。選ばれた日ごとの行（人×日）では割らない
-  const proceed = rateOf(agg.checkouts, agg.picks);
-  const price = judge([completion !== null && completion < t.completion, proceed !== null && proceed < t.proceed], completion !== null || proceed !== null);
-  const priceEvidence = completion !== null
-    ? `支払いへ進んだ ${number(agg.checkouts)}人のうち、予約 ${number(agg.bookings)}件（${rateText(completion)}）。`
-    : proceed !== null
-      ? `日付を選んだ人のうち、支払いへ進んだのは ${rateText(proceed)}。`
-      : `支払いへ進んだ人 ${number(agg.checkouts)}。判断にはまだ少ない数です。`;
-
-  const experience = input.productId ? links.experience(input.productId) : links.experiences;
-  const priceHref = input.productId ? links.price(input.productId) : links.experiences;
-  const lens = (key: LensKey, title: string, status: LensStatus, evidence: string, action: AnalyticsLens["action"]): AnalyticsLens =>
-    ({ key, title, status, statusLabel: LENS_STATUS_LABELS[status], evidence, action });
-  return [
-    lens("awareness", "認知", awareness, `${awarenessFacts.join("。")}。${awareness === "short" ? "判断にはまだ少ない数です。" : ""}`, { label: "共有リンク", href: links.shareLinks }),
-    lens("appeal", "魅力", appeal, appealEvidence, { label: "体験ページ", href: experience }),
-    lens("schedule", "日程", schedule, scheduleEvidence, { label: "カレンダー", href: links.calendar(input.productId) }),
-    lens("price", "金額", price, priceEvidence, { label: "料金", href: priceHref }),
-  ];
-}
-
-/** 開催なし・満席の日に選ばれた人の半分以上が同じ曜日なら、その曜日（「土曜」）。 */
-function busiestUnavailableWeekday(agg: Aggregate): string | null {
-  const byDay = Array.from({ length: 7 }, () => 0);
-  let total = 0;
-  for (const [date, entry] of agg.picked) {
-    byDay[weekdayIndex(date)]! += entry.unavailable;
-    total += entry.unavailable;
-  }
-  if (total < ANALYTICS_MIN_BASE) return null;
-  const top = byDay.indexOf(Math.max(...byDay));
-  return byDay[top]! / total >= 0.5 ? `${WEEKDAYS[top]}曜` : null;
-}
-
-const HINT_TITLES: Readonly<Record<string, (drop: string) => string>> = {
-  dates_open: (drop) => `ページを見た人の${drop}が、日程を開かずに離れています`,
-  date_pick: (drop) => `日程を開いた人の${drop}が、日にちを選ばずに離れています`,
-  checkout_start: (drop) => `日にちを選んだ人の${drop}が、支払いへ進まずに離れています`,
-  booking: (drop) => `支払いへ進んだ人の${drop}が、予約せずに離れています`,
-};
-
-/**
- * ヒントの見方と、その理由として数が示すもの1つ（段に合う事実）。ヒントは閲覧から始まるファネルの段に付くので、認知（共有リンク）は出さない。
- * 閲覧 → 日程の確認：魅力（どこまで読んだか）。日程の確認 → 日付の選択：日程。
- * 日付の選択 → 支払いへ：選ばれた日の多くが開催なし・満席なら日程、そうでなければ金額（日付を選んだあと＝合計を見たあと）。
- * 支払いへ → 予約：金額。
- * その見方が「要改善」のときだけ返す（良好・データ不足なら null：ヒントを出さない。診断と食い違わないように）。
- */
-function hintReason(step: string, agg: Aggregate, lensOf: (key: LensKey) => AnalyticsLens): { lens: LensKey; fact: string } | null {
-  const improve = (key: LensKey) => lensOf(key).status === "improve";
-  const pickTotal = agg.pickResults.open + agg.pickResults.full + agg.pickResults.none;
-  const unavailable = pickTotal >= ANALYTICS_MIN_BASE ? (agg.pickResults.full + agg.pickResults.none) / pickTotal : null;
-  if (step === "dates_open") return improve("appeal") ? { lens: "appeal", fact: lensOf("appeal").evidence } : null;
-  if (step === "date_pick") return improve("schedule") ? { lens: "schedule", fact: lensOf("schedule").evidence } : null;
-  if (step === "checkout_start") {
-    if (unavailable !== null && unavailable >= LENS_THRESHOLDS.unavailablePicks) return { lens: "schedule", fact: `選ばれた日の${share(unavailable)}が、開催なし・満席の日でした。` };
-    if (!improve("price")) return null;
-    const proceed = rateOf(agg.checkouts, agg.picks);
-    return { lens: "price", fact: proceed === null ? lensOf("price").evidence : `日付を選んだ人のうち、支払いへ進んだのは ${rateText(proceed)}。` };
-  }
-  if (!improve("price")) return null;
-  const completion = rateOf(agg.bookings, agg.checkouts);
-  return { lens: "price", fact: completion === null ? lensOf("price").evidence : `支払いへ進んだ ${number(agg.checkouts)}人のうち、予約 ${number(agg.bookings)}件（${rateText(completion)}）。` };
-}
-
 /** 体験ごとの開催の有無（分からない・読んでいない体験は null）。今日から 90 日の外も null。 */
 type StateOf = (productId: string, date: string) => Exclude<DayState, "unknown"> | null;
 
@@ -362,10 +243,10 @@ function demandOf(agg: Aggregate, input: { today: string; scopeIds: readonly str
     }
     return { key: start.slice(0, 7), label: `${Number(start.slice(5, 7))}月`, cells: [...Array.from({ length: weekdayIndex(start) }, () => null), ...days] };
   });
-  // 開催なし・満席で需要あり：（体験, 日）ごとに、その体験の開催で決める。今日から 90 日、LENS_THRESHOLDS.demand 人以上が選んだ日。
+  // 開催の無い日・満席の日に選ばれた日（事実）：（体験, 日）ごとに、その体験の開催で決める。今日から 90 日、DEMAND_MIN 人以上が選んだ日。
   // 暦で選べるのは空きのある日だけなので、今の計測ではほとんど出ない（docs/host-analytics.md）。無ければ何も出さない。
   const unmet = input.scopeIds.flatMap((productId) => [...(agg.pickedByProduct.get(productId) ?? new Map<string, number>()).entries()]
-    .filter(([date, count]) => date >= input.today && count >= LENS_THRESHOLDS.demand)
+    .filter(([date, count]) => date >= input.today && count >= DEMAND_MIN)
     .map(([date]) => ({ date, productId, state: input.stateOf(productId, date) }))
     .filter((entry) => entry.state === "none" || entry.state === "full"))
     .sort((a, b) => a.date.localeCompare(b.date) || a.productId.localeCompare(b.productId));
@@ -374,7 +255,7 @@ function demandOf(agg: Aggregate, input: { today: string; scopeIds: readonly str
       const title = input.showTitles ? input.titleOf(entry.productId) : null;
       return `${japaneseDay(entry.date)}（${WEEKDAYS[weekdayIndex(entry.date)]}${title ? `・${title}` : ""}）`;
     }).join("・");
-  const unmetLines = [list("none") && `開催なしで需要あり：${list("none")}`, list("full") && `満席で需要あり：${list("full")}`].filter((line): line is string => Boolean(line));
+  const unmetLines = [list("none") && `開催の無い日に選ばれた日：${list("none")}`, list("full") && `満席の日に選ばれた日：${list("full")}`].filter((line): line is string => Boolean(line));
   const byDay = Array.from({ length: 7 }, () => ({ count: 0, unavailable: 0 }));
   for (const [date, entry] of agg.picked) {
     const day = byDay[weekdayIndex(date)]!;
@@ -382,11 +263,14 @@ function demandOf(agg: Aggregate, input: { today: string; scopeIds: readonly str
     day.unavailable += entry.unavailable;
   }
   const weekdays = byDay
-    .map((entry, index) => ({ label: `${WEEKDAYS[index]}曜`, count: entry.count, note: entry.count >= LENS_THRESHOLDS.demand && entry.unavailable / entry.count >= 0.5 ? "開催なし・満席が多い" : null }))
+    .map((entry, index) => ({ label: `${WEEKDAYS[index]}曜`, count: entry.count, unavailable: entry.unavailable }))
     .filter((entry) => entry.count > 0)
     .sort((a, b) => b.count - a.count)
     .slice(0, 3);
-  return { total, shownTotal, months, unmet: unmetLines, weekdays };
+  // 選ばれた日のうち、選んだときに開催なし・満席だった割合（選ばれた日が 30 未満なら出さない）
+  const pickTotal = agg.pickResults.open + agg.pickResults.full + agg.pickResults.none;
+  const unavailableShare = pickTotal >= ANALYTICS_MIN_BASE ? rateText((agg.pickResults.full + agg.pickResults.none) / pickTotal) : null;
+  return { total, shownTotal, months, unmet: unmetLines, weekdays, unavailableShare };
 }
 
 function addMonth(firstOfMonth: string): string {
@@ -412,65 +296,92 @@ function engagementOf(agg: Aggregate): AnalyticsEngagement {
   };
 }
 
+/** ファネルの段ごとの、インサイトの順（いちばん下がる段に関わるものを先に）。 */
+const STEP_OF: Readonly<Record<InsightKey, string>> = {
+  views_drop: "view", card_ctr: "view", search_ctr: "view",
+  bounce: "dates_open", price_reach: "dates_open",
+  pick_rate: "date_pick", unavailable_picks: "date_pick",
+  proceed: "checkout_start", completion: "booking",
+};
+const STEP_ORDER = ["view", "dates_open", "date_pick", "checkout_start", "booking"] as const;
+
+/**
+ * インサイト（NIHO の読み取り）：目安を越え、元の数が足りるものだけ。事実（数）→ 読み取り（言い切らない）→ 見てみる先。
+ * いちばん下がる段に関わるものを先に、ファネルの順に最大3つ。判定（良好・要改善）は付けない。
+ */
+function insightsOf(agg: Aggregate, input: { comparable: boolean; days: number; search: SearchNumbers | null; links: InsightLinks; productId: string | null; worstStep: string | null }): AnalyticsInsight[] {
+  const t = INSIGHT_THRESHOLDS;
+  const { links } = input;
+  const experience = input.productId ? links.experience(input.productId) : links.experiences;
+  const price = input.productId ? links.price(input.productId) : links.experiences;
+  const calendar = links.calendar(input.productId);
+  const found: AnalyticsInsight[] = [];
+  const add = (key: InsightKey, fact: string, reading: string, link: AnalyticsInsight["link"]) => found.push({ key, fact, reading, link });
+
+  // 見つかり方
+  if (input.comparable && agg.previousViews >= ANALYTICS_MIN_BASE) {
+    const change = (agg.views - agg.previousViews) / agg.previousViews;
+    if (change <= -t.viewsDrop) add("views_drop", `閲覧が前の${input.days}日より ${Math.abs(Math.round(change * 100))}% 減りました。`, "見つけてもらう入口（共有リンクなど）を増やすと、変わるかもしれません。", { label: "共有リンクを見てみる", href: links.shareLinks });
+  }
+  if (agg.impressions >= t.cardImpressions && agg.clicks / agg.impressions < t.cardCtr) {
+    add("card_ctr", `カードの表示 ${number(agg.impressions)}回のうち、クリックは ${rateText(agg.clicks / agg.impressions)}でした。`, "一覧での写真やタイトルが、ほかの体験に埋もれているのかもしれません。", { label: "体験ページを見てみる", href: experience });
+  }
+  if (input.search && input.search.impressions >= t.searchImpressions && input.search.clicks / input.search.impressions < t.searchCtr) {
+    add("search_ctr", `検索での表示 ${number(input.search.impressions)}回のうち、クリックは ${rateText(input.search.clicks / input.search.impressions)}でした。`, "検索結果に出るタイトルや説明で、内容が伝わりにくいのかもしれません。", { label: "体験ページを見てみる", href: experience });
+  }
+  // 体験ページ（その区切りの数が届いているときだけ読む：無いのを「全員がすぐ離れた」とは読まない）
+  if (agg.views >= ANALYTICS_MIN_BASE && Object.keys(agg.dwell).length) {
+    const bounce = Math.max(0, 1 - (agg.dwell["10"] ?? 0) / agg.views);
+    if (bounce >= t.bounce) add("bounce", `10秒未満で離れた人が ${rateText(bounce)}でした。`, "最初に目に入る写真や見出しで、どんな体験か伝わりにくいのかもしれません。", { label: "体験ページを見てみる", href: experience });
+  }
+  if (agg.views >= ANALYTICS_MIN_BASE && Object.keys(agg.sections).length) {
+    const reach = Math.min(1, (agg.sections.price ?? 0) / agg.views);
+    if (reach < t.priceReach) add("price_reach", `料金の節まで読んだ人は ${rateText(reach)}でした。`, "説明の途中で離れる人もいるのかもしれません。", { label: "体験ページを見てみる", href: experience });
+  }
+  // 日程
+  const pickRate = rateOf(agg.picks, agg.dates);
+  if (pickRate !== null && pickRate < t.pickRate) add("pick_rate", `日程を開いた人のうち、日付を選んだのは ${rateText(pickRate)}でした。`, "合う日が見つからなかった人もいるのかもしれません。", { label: "カレンダーを見てみる", href: calendar });
+  const pickTotal = agg.pickResults.open + agg.pickResults.full + agg.pickResults.none;
+  if (pickTotal >= ANALYTICS_MIN_BASE) {
+    const unavailable = (agg.pickResults.full + agg.pickResults.none) / pickTotal;
+    if (unavailable >= t.unavailablePicks) add("unavailable_picks", `選ばれた日の${share(unavailable)}が、選んだときに開催なし・満席の日でした。`, "よく選ばれる日に、開催を足せる余地があるのかもしれません。", { label: "カレンダーを見てみる", href: calendar });
+  }
+  // 金額（分母は人数）
+  const proceed = rateOf(agg.checkouts, agg.picks);
+  if (proceed !== null && proceed < t.proceed) add("proceed", `日付を選んだ人のうち、支払いへ進んだのは ${rateText(proceed)}でした。`, "合計の金額を見て、考え直す人もいるのかもしれません。", { label: "料金を見てみる", href: price });
+  const completion = rateOf(agg.bookings, agg.checkouts);
+  if (completion !== null && completion < t.completion) add("completion", `支払いへ進んだ ${number(agg.checkouts)}人のうち、予約は ${number(agg.bookings)}件（${rateText(completion)}）でした。`, "支払いの画面で、金額や条件を見て迷う人もいるのかもしれません。", { label: "料金を見てみる", href: price });
+
+  const rank = (insight: AnalyticsInsight) => (STEP_OF[insight.key] === input.worstStep ? -1 : STEP_ORDER.indexOf(STEP_OF[insight.key] as (typeof STEP_ORDER)[number]));
+  return found.map((insight, index) => ({ insight, index })).sort((a, b) => rank(a.insight) - rank(b.insight) || a.index - b.index).map(({ insight }) => insight).slice(0, INSIGHTS_MAX);
+}
+
+function discoveryOf(agg: Aggregate, search: SearchNumbers | null, connected: boolean): AnalyticsDiscovery {
+  return {
+    cards: agg.impressions > 0 ? { impressions: agg.impressions, clicks: agg.clicks, rate: rateOf(agg.clicks, agg.impressions) === null ? null : rateText(rateOf(agg.clicks, agg.impressions)) } : null,
+    search: connected && search ? { impressions: search.impressions, clicks: search.clicks, rate: search.impressions >= ANALYTICS_MIN_BASE ? rateText(search.clicks / search.impressions) : null } : null,
+  };
+}
+
 export function analyticsInsights(data: HostAnalyticsData, view: AnalyticsView, input: {
   readonly today: string;
   /** 体験 → 日 → 開催の有無（今日から 90 日。回の無い日は入っていない＝開催なし）。無い体験は分からない。 */
   readonly availability: ReadonlyMap<string, ReadonlyMap<string, DayState>>;
   readonly search: AnalyticsSearchInput;
   readonly links: InsightLinks;
-  /** 閲覧者（VIEWER）：行き先の名前を「〜を見る」に。 */
-  readonly viewer?: boolean;
 }): AnalyticsInsights {
+  // 数え始める前：ファクトの節は「まだ数えていません」、インサイトも出さない（検索・開催も読まない）
+  if (view.counting.kind === "none") return { insights: null, demand: null, engagement: null, discovery: null };
   const selectedId = view.selected?.id ?? null;
   // 1つの体験へ：選んだ体験、または公開中の体験が1つだけのとき
   const shareable = view.experiences.filter((experience) => experience.shareable);
   const focusId = selectedId ?? (shareable.length === 1 ? shareable[0]!.id : null);
-  if (view.counting.kind === "none") {
-    // 数え始める前：判定の字だけ（本文は空。「まだ数えていません」を2回書かない）。検索も読まない
-    const short = (key: LensKey, title: string, action: AnalyticsLens["action"]): AnalyticsLens =>
-      ({ key, title, status: "short", statusLabel: ANALYTICS_NOT_COUNTED, evidence: "", action });
-    return {
-      hint: null, searchNote: null, demand: null, engagement: null, experienceNotes: new Map(),
-      lenses: [
-        short("awareness", "認知", { label: "共有リンク", href: input.links.shareLinks }),
-        short("appeal", "魅力", { label: "体験ページ", href: focusId ? input.links.experience(focusId) : input.links.experiences }),
-        short("schedule", "日程", { label: "カレンダー", href: input.links.calendar(focusId) }),
-        short("price", "金額", { label: "料金", href: focusId ? input.links.price(focusId) : input.links.experiences }),
-      ],
-    };
-  }
-  const searchNote = input.search.connected ? null : "検索のデータはまだつながっていません";
   const scopeIds = selectedId ? [selectedId] : view.experiences.map((experience) => experience.id);
   const inScope = (productId: string) => selectedId === null || productId === selectedId;
   const agg = aggregate(data, inScope);
-  const comparable = view.previousCounting.kind === "full";
-  const searchFor = (productId: string | null): SearchNumbers | null =>
-    !input.search.connected ? null : productId === null ? input.search.totals : input.search.byProduct.get(productId) ?? { impressions: 0, clicks: 0 };
-  const all = lenses(agg, { comparable, searchFor: searchFor(selectedId), links: input.links, productId: focusId });
-
-  // ヒント：いちばん下がる段と、その理由の見方が「要改善」のときだけ、事実1つと次の一手1つ
-  const worst = view.funnel.find((step) => step.worst);
-  const title = worst ? HINT_TITLES[worst.key] : undefined;
-  let hint: AnalyticsHint | null = null;
-  const reason = worst && title && worst.rate !== null && 1 - worst.rate >= LENS_THRESHOLDS.hintDrop
-    ? hintReason(worst.key, agg, (key) => all.find((entry) => entry.key === key)!)
-    : null;
-  if (worst && title && worst.rate !== null && reason) {
-    const drop = 1 - worst.rate >= 0.95 ? "ほとんど" : share(1 - worst.rate);
-    const viewer = input.viewer === true;
-    const actions: Record<LensKey, AnalyticsHint["action"]> = {
-      schedule: { label: viewer ? "カレンダーを見る" : "カレンダーで開催を足す", href: input.links.calendar(focusId) },
-      appeal: { label: viewer ? "体験ページを見る" : "体験ページを見直す", href: focusId ? input.links.experience(focusId) : input.links.experiences },
-      price: { label: viewer ? "料金を見る" : "料金を見直す", href: focusId ? input.links.price(focusId) : input.links.experiences },
-      awareness: { label: "共有リンク", href: input.links.shareLinks },
-    };
-    hint = {
-      title: title(drop),
-      fact: reason.fact,
-      action: actions[reason.lens],
-      secondary: reason.lens === "schedule" && agg.picked.size ? { label: "選ばれた日を見る", href: input.links.demand } : null,
-    };
-  }
+  const search = !input.search.connected ? null : selectedId === null ? input.search.totals : input.search.byProduct.get(selectedId) ?? { impressions: 0, clicks: 0 };
+  const worst = view.funnel.find((step) => step.worst)?.key ?? null;
+  const insights = insightsOf(agg, { comparable: view.previousCounting.kind === "full", days: view.period.days, search, links: input.links, productId: focusId, worstStep: worst });
 
   // 日程の需要：開催の有無は（体験, 日）ごとに、その体験の開催で決める（回の無い日は開催なし、分からない回の日は印なし）
   const lastKnown = addDays(input.today, 89);
@@ -485,19 +396,5 @@ export function analyticsInsights(data: HostAnalyticsData, view: AnalyticsView, 
   const publicIds = scopeIds.filter((productId) => view.experiences.find((experience) => experience.id === productId)?.shareable);
   const demand = demandOf(agg, { today: input.today, scopeIds, publicIds, stateOf, titleOf: (productId) => titles.get(productId) ?? null, showTitles: selectedId === null && known.length >= 2 });
 
-  // 体験別の一言：要改善があれば最初の1つ（認知・魅力・日程・金額の順）、判定できた2つ以上がみな良好なら「良好」（判定の根拠は診断と同じ）
-  const experienceNotes = new Map<string, { text: string; tone: "warn" | "moss" }>();
-  if (selectedId === null) {
-    for (const experience of view.experiences) {
-      const productLenses = lenses(aggregate(data, (productId) => productId === experience.id), {
-        comparable, searchFor: searchFor(experience.id), links: input.links, productId: experience.id,
-      });
-      const improve = productLenses.find((entry) => entry.status === "improve");
-      const judged = productLenses.filter((entry) => entry.status !== "short");
-      if (improve) experienceNotes.set(experience.id, { text: `${improve.title} 要改善`, tone: "warn" });
-      else if (judged.length >= 2) experienceNotes.set(experience.id, { text: "良好", tone: "moss" });
-    }
-  }
-
-  return { hint, lenses: all, searchNote, demand, engagement: engagementOf(agg), experienceNotes };
+  return { insights, demand, engagement: engagementOf(agg), discovery: discoveryOf(agg, search, input.search.connected) };
 }

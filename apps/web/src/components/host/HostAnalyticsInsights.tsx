@@ -1,57 +1,36 @@
 import Link from "next/link";
-import type { AnalyticsDemand, AnalyticsEngagement, AnalyticsHint, AnalyticsLens, LensStatus } from "@/host/analytics-insights";
+import type { AnalyticsDemand, AnalyticsDiscovery, AnalyticsEngagement, AnalyticsInsight } from "@/host/analytics-insights";
 import { ANALYTICS_NOT_COUNTED } from "@/host/analytics";
 import { AnalyticsSection } from "./HostAnalytics";
 import { HostAnalyticsDemandCalendar } from "./HostAnalyticsDemandCalendar";
-import { HOST_HEADING, hostActionClass } from "./host-ui";
+import { HOST_HEADING } from "./host-ui";
 
 /*
- * 分析タブのヒント・診断・日程の需要・エンゲージメント（#947）。数と判定は `host/analytics-insights.ts` が作る。
- * 見出しは短い名詞。判定は色と字の両方（「要改善」などの字を必ず出す）。棒には必ず数を添える。
+ * 分析タブの日程の需要・エンゲージメント・見つかり方（ファクト）と、末尾の「インサイト」（NIHO の読み取り）（#947）。数は `host/analytics-insights.ts`。
+ * ファクトと意見を分ける：ファクトの節は数と割合だけで、良好・要改善・目安・色の判定を付けない。読み取りは「インサイト」の節にだけ。
+ * 見出しは短い名詞。棒には必ず数を添える。
  */
 
-const CHIP: Readonly<Record<LensStatus, string>> = {
-  good: "bg-leaf-pale text-moss",
-  improve: "bg-warn-pale text-warn",
-  short: "bg-sand text-muted",
-};
 const LINK = "text-action-sm inline-flex min-h-11 items-center underline decoration-1 underline-offset-4 hover:text-moss";
+const FACT_BOX = "rounded-xl bg-sand px-4 py-3";
 
-export function AnalyticsHintPanel({ hint }: { hint: AnalyticsHint }) {
+/** 流入経路の下：カードの表示とクリック、検索の表示とクリック（ファクト）。 */
+export function AnalyticsDiscoveryFacts({ discovery }: { discovery: AnalyticsDiscovery | null }) {
+  if (!discovery) return null;
+  const clicks = (value: { clicks: number; rate: string | null }) => `クリック ${value.clicks.toLocaleString("ja-JP")}${value.rate ? `（${value.rate}）` : ""}`;
   return (
-    <section aria-labelledby="analytics-hint-title" data-analytics-hint className="mt-8 grid gap-5 rounded-[20px] bg-leaf-pale px-5 py-5 md:mt-10 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:gap-6 md:px-8 md:py-7">
-      <div className="min-w-0">
-        <h2 id="analytics-hint-title" className={`${HOST_HEADING} text-heading text-moss`}>ヒント</h2>
-        <p className={`${HOST_HEADING} text-section mt-1.5 text-ink`}>{hint.title}</p>
-        {hint.fact ? <p className="text-body mt-2 text-muted">{hint.fact}</p> : null}
+    <dl data-analytics-discovery className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className={FACT_BOX}>
+        <dt className="text-meta text-muted">カードの表示（一覧・カテゴリ・トップ・記事・ほかの体験）</dt>
+        <dd className="text-label mt-0.5 tabular-nums">{discovery.cards ? `${discovery.cards.impressions.toLocaleString("ja-JP")}回・${clicks(discovery.cards)}` : "まだありません"}</dd>
       </div>
-      <div className="flex flex-col items-stretch gap-1 md:items-center">
-        <Link href={hint.action.href} className={hostActionClass("primary")}>{hint.action.label}</Link>
-        {hint.secondary ? <a href={hint.secondary.href} className={`${LINK} justify-center`}>{hint.secondary.label}</a> : null}
+      <div className={FACT_BOX}>
+        <dt className="text-meta text-muted">検索での表示（Google）</dt>
+        <dd data-analytics-search className={discovery.search ? "text-label mt-0.5 tabular-nums" : "text-meta mt-0.5 text-muted"}>
+          {discovery.search ? `${discovery.search.impressions.toLocaleString("ja-JP")}回・${clicks(discovery.search)}` : "検索のデータはまだつながっていません"}
+        </dd>
       </div>
-    </section>
-  );
-}
-
-export function AnalyticsLenses({ lenses, searchNote }: { lenses: readonly AnalyticsLens[]; searchNote: string | null }) {
-  return (
-    <AnalyticsSection id="analytics-lenses" title="診断">
-      <div className="grid gap-3 sm:grid-cols-2 md:gap-4 lg:grid-cols-4">
-        {lenses.map((lens) => (
-          <article key={lens.key} data-analytics-lens={lens.key} data-status={lens.status} className="flex min-w-0 flex-col gap-2.5 rounded-[20px] border border-line px-5 py-4 md:py-5">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className={`${HOST_HEADING} text-heading`}>{lens.title}</h3>
-              <span className={`text-nav shrink-0 rounded-full px-2.5 py-0.5 ${CHIP[lens.status]}`}>{lens.statusLabel}</span>
-            </div>
-            {lens.evidence ? <p className="text-body flex-1 [overflow-wrap:anywhere]">{lens.evidence}</p> : <span className="flex-1" />}
-            {lens.action.href.startsWith("#")
-              ? <a href={lens.action.href} className={LINK}>{lens.action.label}</a>
-              : <Link href={lens.action.href} className={LINK}>{lens.action.label}</Link>}
-          </article>
-        ))}
-      </div>
-      {searchNote ? <p data-analytics-search-note className="text-meta mt-3 text-muted">{searchNote}</p> : null}
-    </AnalyticsSection>
+    </dl>
   );
 }
 
@@ -64,15 +43,16 @@ function Demand({ demand }: { demand: AnalyticsDemand | null }) {
       <div className="hidden md:block"><HostAnalyticsDemandCalendar months={demand.months} /></div>
       <ul aria-label="よく選ばれた曜日" className="flex flex-col gap-2 md:hidden">
         {demand.weekdays.map((day) => (
-          <li key={day.label} className={`text-body flex justify-between gap-3 rounded-xl px-3 py-2.5 ${day.note ? "bg-warn-pale text-warn" : "bg-sand"}`}>
-            <span>{day.label}</span>
-            <span className="tabular-nums">{day.note ? `${day.note}・` : ""}{day.count.toLocaleString("ja-JP")}人</span>
+          <li key={day.label} className="text-body flex justify-between gap-3 rounded-xl bg-sand px-3 py-2.5">
+            <span className="shrink-0">{day.label}</span>
+            <span className="text-right tabular-nums">{day.count.toLocaleString("ja-JP")}人{day.unavailable ? `（うち開催なし・満席 ${day.unavailable.toLocaleString("ja-JP")}人）` : ""}</span>
           </li>
         ))}
       </ul>
+      {demand.unavailableShare ? <p className="text-meta mt-3 text-muted">選ばれた日のうち、選んだときに開催なし・満席だった日：<span className="tabular-nums">{demand.unavailableShare}</span></p> : null}
       {demand.unmet.length ? (
-        <div data-analytics-unmet className="mt-4 space-y-1 rounded-xl bg-warn-pale px-4 py-3 text-warn">
-          {demand.unmet.map((line) => <p key={line} className="text-label [overflow-wrap:anywhere]">{line}</p>)}
+        <div data-analytics-unmet className={`mt-3 space-y-1 ${FACT_BOX}`}>
+          {demand.unmet.map((line) => <p key={line} className="text-body [overflow-wrap:anywhere]">{line}</p>)}
         </div>
       ) : null}
     </>
@@ -94,14 +74,14 @@ function Engagement({ engagement }: { engagement: AnalyticsEngagement | null }) 
         {engagement.reads.map((read) => (
           <li key={read.key} data-analytics-read={read.key} className="grid grid-cols-[72px_minmax(0,1fr)_auto] items-center gap-3">
             <span>{read.label}</span>
-            <span aria-hidden="true" className="block h-2.5 overflow-hidden rounded-full bg-sand"><span className="block h-full rounded-full bg-moss" style={{ width: `${read.width}%` }} /></span>
+            <span aria-hidden="true" className="block h-2.5 overflow-hidden rounded-full bg-sand"><span className="block h-full rounded-full bg-leaf" style={{ width: `${read.width}%` }} /></span>
             <span className="text-label min-w-12 text-right tabular-nums">{read.pct}</span>
           </li>
         ))}
       </ul>
       <dl className="mt-5 grid grid-cols-2 gap-3">
         {stats.map((stat) => (
-          <div key={stat.label} className="rounded-xl bg-sand px-4 py-3">
+          <div key={stat.label} className={FACT_BOX}>
             <dt className="text-meta text-muted">{stat.label}</dt>
             <dd className={`${HOST_HEADING} text-heading mt-0.5 tabular-nums`}>{stat.value}</dd>
           </div>
@@ -124,5 +104,36 @@ export function AnalyticsDemandAndEngagement({ demand, engagement }: { demand: A
         <Engagement engagement={engagement} />
       </section>
     </div>
+  );
+}
+
+/**
+ * ページの末尾の「インサイト」：ここだけが NIHO の読み取り（見出しの下に、そう書く）。事実 → 読み取り（言い切らない）→ 見てみる先、を最大3つ。
+ * 判定のチップや色は使わない。根拠の数が少なければ出さない。
+ */
+export function AnalyticsInsightsSection({ insights }: { insights: readonly AnalyticsInsight[] | null }) {
+  return (
+    <AnalyticsSection id="analytics-insights" title="インサイト">
+      <p className="text-meta -mt-2 mb-4 text-muted">数から読み取れることを、NIHO がまとめたものです。</p>
+      {insights === null
+        ? <p className="text-body text-muted">{ANALYTICS_NOT_COUNTED}</p>
+        : insights.length === 0
+          ? <p className="text-body text-muted">いまの数から、まとめられることはありません。</p>
+          : (
+            <ol className="flex flex-col gap-3">
+              {insights.map((insight) => (
+                <li key={insight.key} data-analytics-insight={insight.key} className="rounded-[20px] border border-line px-5 py-4 md:px-6">
+                  <p className="text-label [overflow-wrap:anywhere]">{insight.fact}</p>
+                  <p className="text-body mt-1 text-muted [overflow-wrap:anywhere]">{insight.reading}</p>
+                  {insight.link
+                    ? insight.link.href.startsWith("#")
+                      ? <a href={insight.link.href} className={`${LINK} mt-1`}>{insight.link.label}</a>
+                      : <Link href={insight.link.href} className={`${LINK} mt-1`}>{insight.link.label}</Link>
+                    : null}
+                </li>
+              ))}
+            </ol>
+          )}
+    </AnalyticsSection>
   );
 }

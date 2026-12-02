@@ -6,7 +6,7 @@ import { HostSegmented } from "./HostSegmented";
 
 /*
  * 日程の需要の月の表示（#947）：選ばれた日の濃淡（開催のある日。濃いほど多い。日ごとに人数も書く）と、開催の有無（斜線は開催なし、点線は満席）。
- * 開催なし・満席の日は、濃淡の代わりに模様と茶色の字にする（濃い日でも印が消えないように）。人数は字で書く。
+ * 開催なし・満席の日は、濃淡の代わりに模様にする（濃い日でも印が消えないように）。ファクトなので、注意の色（茶・赤）は使わない。人数は字で書く。
  * 色だけで伝えない：人数は字で、開催なし・満席は模様と、読み上げの文で。今月と来月を切り替える（はじめは選ばれた日の多い月）。
  */
 
@@ -17,8 +17,8 @@ const LEVEL: Readonly<Record<DemandDay["level"], string>> = {
   3: "bg-leaf",
   4: "bg-moss text-canvas",
 };
-const NONE = "bg-[repeating-linear-gradient(135deg,var(--color-canvas)_0_5px,var(--color-warn-pale)_5px_8px)] text-warn outline-1 -outline-offset-1 outline-dashed outline-warn";
-const FULL = "bg-warn-pale text-warn outline-2 -outline-offset-2 outline-dotted outline-warn";
+const NONE = "bg-[repeating-linear-gradient(135deg,var(--color-canvas)_0_5px,var(--color-line)_5px_8px)] text-ink outline-1 -outline-offset-1 outline-dashed outline-muted";
+const FULL = "bg-sand text-ink outline-2 -outline-offset-2 outline-dotted outline-ink";
 const WEEKDAYS = ["月", "火", "水", "木", "金", "土", "日"] as const;
 
 function Cell({ day }: { day: DemandDay | null }) {
