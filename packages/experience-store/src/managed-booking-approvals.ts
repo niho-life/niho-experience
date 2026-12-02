@@ -199,13 +199,22 @@ export class ManagedBookingApprovalRepository {
           // claimed it after the old deadline first, the guarded hold update below rejects this approval after it gets the lock.
           await lockManagedRequestExpiry(client, { providerId, publicBookingId });
           await client.query("SELECT set_config('experience.hold_extension', $1, true)", [String(row.id)]);
-          const extended = await client.query<DbRow>(
-            `UPDATE bookings b SET hold_expires_at=${nextHoldSql("$3")}, updated_at=clock_timestamp()
-              WHERE b.provider_id=$1 AND b.id=$2 AND b.status='HOLD' AND b.hold_expires_at > clock_timestamp()
-                AND ${nextHoldSql("$3")} > b.hold_expires_at
-          RETURNING b.hold_expires_at`,
-            [providerId, row.id, APPROVAL_PAYMENT_WINDOW_SECONDS],
-          );
+          let extended: { readonly rows: readonly DbRow[] };
+          try {
+            extended = await client.query<DbRow>(
+              `UPDATE bookings b SET hold_expires_at=${nextHoldSql("$3")}, updated_at=clock_timestamp()
+                WHERE b.provider_id=$1 AND b.id=$2 AND b.status='HOLD' AND b.hold_expires_at > clock_timestamp()
+                  AND ${nextHoldSql("$3")} > b.hold_expires_at
+            RETURNING b.hold_expires_at`,
+              [providerId, row.id, APPROVAL_PAYMENT_WINDOW_SECONDS],
+            );
+          } catch (error) {
+            // The WHERE above and the snapshot trigger (0111) each read clock_timestamp(): a hold that lapses between the two reads
+            // passes the WHERE and is then refused by the trigger as a lapsed hold. That is this approval arriving at the old end,
+            // the same answer as the WHERE matching nothing (the transaction is rolled back either way).
+            if ((error as { code?: string }).code === "23514") throw new StoreConflictError("The request hold has expired.");
+            throw error;
+          }
           await client.query("SELECT set_config('experience.hold_extension', '', true)");
           const lengthened = extended.rows[0];
           if (!lengthened) throw new StoreConflictError("The request hold has expired.");
