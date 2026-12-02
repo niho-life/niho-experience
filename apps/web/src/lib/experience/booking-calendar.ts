@@ -90,6 +90,22 @@ export function initialCalendarMonth(occurrences: readonly CalendarOccurrence[])
   return bookable[0] ?? calendarMonths(occurrences)[0] ?? null;
 }
 
+/**
+ * The bookable days nearest a day with nothing on (#965), before or after it: at most `limit`, each the day's earliest
+ * bookable start, in date order. The nearer day wins; between two as near, the earlier one.
+ */
+export function nearestBookableDays<T extends CalendarOccurrence>(occurrences: readonly T[], date: string, limit = 3): T[] {
+  const at = calendarDayDate(date).getTime();
+  const days = [...new Set(occurrences.filter((occurrence) => occurrence.bookable).map((occurrence) => occurrence.date))]
+    .filter((day) => day !== date && monthOf(day) !== null);
+  return days
+    .map((day) => ({ day, distance: Math.abs(calendarDayDate(day).getTime() - at) }))
+    .sort((a, b) => a.distance - b.distance || a.day.localeCompare(b.day))
+    .slice(0, limit)
+    .sort((a, b) => a.day.localeCompare(b.day))
+    .map(({ day }) => occurrenceOn(occurrences.filter((occurrence) => occurrence.bookable), day)!);
+}
+
 /** The `Date` of a calendar day for formatting with `timeZone: "UTC"` (noon, so no time zone moves it). */
 export function calendarDayDate(date: string): Date {
   return new Date(`${date}T12:00:00Z`);

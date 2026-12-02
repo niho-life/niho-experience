@@ -2,14 +2,17 @@
 
 import { useId, useState } from "react";
 import type { Occurrence } from "@niho-experience/api-client";
-import { calendarDayDate, calendarDayLabel, calendarMonths, initialCalendarMonth, monthOf, monthWeeks, occurrencesOn, placesLeftLabel, type CalendarDay } from "@/lib/experience/booking-calendar";
+import { calendarDayDate, calendarDayLabel, calendarMonths, initialCalendarMonth, monthOf, monthWeeks, nearestBookableDays, occurrencesOn, placesLeftLabel, type CalendarDay } from "@/lib/experience/booking-calendar";
 import { bookingWhenLabel, japanTimeLabel, japanTimeRange } from "@/lib/experience/booking-time";
+import { jstToday } from "@/lib/date-filter";
 
 /*
  * The booking form's date picker (#638, docs/embed.md「旅行者の流れ」): a month of every offer's occurrences, so each 開催枠
  * the host added is a day here. Only a bookable day can be pressed; pressing it chooses that day's earliest bookable start
  * and shows its time (JST) and places left. A day with more than one start asks which. The public booking page and the
  * embedded widget both use it. Failure to read availability shows no grid: the form's own alert says so.
+ * The experience page's picker (#965) also lets a day with nothing on be pressed, from today on (Japan time): it stays grey,
+ * says that day has nothing, and offers the nearest open days. Choosing a date stays as it was: only an open day can be booked.
  */
 
 type Locale = "en" | "ja";
@@ -33,7 +36,7 @@ function closedLabel(occurrence: Occurrence, locale: Locale): string {
   return locale === "ja" ? "予約できません" : "Unavailable";
 }
 
-export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf, locale = "en", loading = false, failed = false }: {
+export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf, locale = "en", loading = false, failed = false, emptyDay = null, onEmptyDay }: {
   /** Every offer's occurrences, as one availability read gave them. */
   occurrences: readonly Occurrence[];
   /** The chosen date and, on it, the chosen offer (its start time). */
@@ -45,13 +48,19 @@ export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf,
   locale?: Locale;
   loading?: boolean;
   failed?: boolean;
+  /** The day with nothing on that was pressed (#965), or null. Only with `onEmptyDay`. */
+  emptyDay?: string | null;
+  /** Given, a day with nothing on can be pressed too (#965): the parent keeps it as `emptyDay`. */
+  onEmptyDay?: (date: string) => void;
 }) {
   const ja = locale === "ja";
   const startsName = useId();
   // The month shown belongs to one availability read: a new read opens its own first month again.
   const [viewed, setViewed] = useState<{ readonly occurrences: readonly Occurrence[]; readonly month: string } | null>(null);
   const months = calendarMonths(occurrences);
-  const selectedMonth = value ? monthOf(value) : null;
+  const shownEmpty = onEmptyDay && !value ? emptyDay : null;
+  const focused = value || shownEmpty;
+  const selectedMonth = focused ? monthOf(focused) : null;
   const month = viewed?.occurrences === occurrences && months.includes(viewed.month)
     ? viewed.month
     : selectedMonth && months.includes(selectedMonth) ? selectedMonth : initialCalendarMonth(occurrences);
@@ -64,6 +73,10 @@ export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf,
   const starts = value ? occurrencesOn(occurrences, value) : [];
   const selected = starts.find((occurrence) => occurrence.offerId === offerId && occurrence.bookable) ?? null;
   const go = (step: -1 | 1) => { const next = months[index + step]; if (next) setViewed({ occurrences, month: next }); };
+  // A day with nothing on can be pressed from today (Japan time); the days before today stay shut.
+  const today = onEmptyDay ? jstToday(new Date()) : null;
+  const nearest = shownEmpty ? nearestBookableDays(occurrences, shownEmpty) : [];
+  const emptyLine = shownEmpty ? ja ? `${calendarDayLabel(shownEmpty, locale)}は開催がありません。` : `Not running on ${calendarDayLabel(shownEmpty, locale)}.` : null;
 
   return <div className="grid min-w-0 grid-cols-1 gap-3 text-body">
     {bookableCount === 0 ? <p role="status" className="rounded-xl bg-sand p-3 text-muted text-meta">{ja ? "現在、予約できる日程はありません。" : "No dates are open for booking right now."}</p> : null}
@@ -77,13 +90,16 @@ export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf,
         {WEEKDAYS[locale].map((weekday, position) => <span key={position} aria-hidden="true" className="py-1 text-muted text-caption">{weekday}</span>)}
         {monthWeeks(month, occurrences).flat().map((day, position) => {
           if (!day) return <span key={`blank-${position}`} aria-hidden="true" />;
-          const pressed = day.state === "bookable" && day.date === value;
-          const look = pressed
-            ? "bg-ink text-white"
-            : day.state === "bookable"
-              ? "cursor-pointer bg-leaf-pale text-ink hover:bg-leaf"
-              : day.state === "unavailable" ? "text-muted line-through" : "text-muted opacity-50";
-          return <button key={day.date} type="button" className={`${DAY} ${look}`} disabled={day.state !== "bookable"} aria-pressed={day.state === "bookable" ? pressed : undefined} aria-label={dayAriaLabel(day, locale)} onClick={() => { if (day.occurrence && !pressed) onChange(day.occurrence); }}>{day.day}</button>;
+          // A day with nothing on stays grey; it only shows it can be pressed on hover, and a ring once pressed (#965).
+          const empty = today !== null && day.state === "none" && day.date >= today;
+          const pressed = day.state === "bookable" ? day.date === value : empty && day.date === shownEmpty;
+          const look = day.state === "bookable"
+            ? pressed ? "bg-ink text-white" : "cursor-pointer bg-leaf-pale text-ink hover:bg-leaf"
+            : day.state === "unavailable" ? "text-muted line-through"
+              : !empty ? "text-muted opacity-50"
+                : pressed ? "text-muted ring-1 ring-inset ring-line-strong" : "cursor-pointer text-muted opacity-50 hover:bg-sand hover:opacity-100";
+          return <button key={day.date} type="button" className={`${DAY} ${look}`} disabled={day.state !== "bookable" && !empty} aria-pressed={day.state === "bookable" || empty ? pressed : undefined} aria-label={dayAriaLabel(day, locale)}
+            onClick={() => { if (pressed) return; if (day.occurrence && day.state === "bookable") onChange(day.occurrence); else if (empty) onEmptyDay?.(day.date); }}>{day.day}</button>;
         })}
       </div>
       <p className="mx-0.5 mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1 text-muted text-caption">
@@ -92,10 +108,18 @@ export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf,
       </p>
     </div> : null}
     {/* Always in the page, so every choice is read out: the day, the start chosen on it, and that other starts exist. */}
-    <p className="sr-only" aria-live="polite">{selected ? ja
+    <p className="sr-only" aria-live="polite">{emptyLine ? `${emptyLine}${nearest.length ? ja
+      ? `近い開催日は${nearest.map((occurrence) => calendarDayLabel(occurrence.date, locale)).join("、")}です。`
+      : ` Nearby dates: ${nearest.map((occurrence) => calendarDayLabel(occurrence.date, locale)).join(", ")}.` : ""}` : selected ? ja
       ? `選択中：${bookingWhenLabel(selected, locale)}、${placesLeftLabel(selected.seatsLeft, locale)}。${starts.length > 1 ? `この日の開始時刻は${starts.length}つあります。` : ""}`
       : `Selected: ${bookingWhenLabel(selected, locale)}, ${placesLeftLabel(selected.seatsLeft, locale)}.${starts.length > 1 ? ` ${starts.length} start times that day.` : ""}` : ""}</p>
-    {bookableCount > 0 ? selected
+    {emptyLine ? <div className="grid gap-2 rounded-xl bg-sand px-3 py-2.5 text-meta">
+      <p>{emptyLine}</p>
+      {nearest.length ? <div className="flex flex-wrap items-center gap-2">
+        <span className="text-muted">{ja ? "近い開催日" : "Nearby dates"}</span>
+        {nearest.map((occurrence) => <button key={occurrence.date} type="button" onClick={() => onChange(occurrence)} className="min-h-11 rounded-full border border-line-strong bg-white px-4 hover:bg-leaf-pale text-action-sm">{calendarDayLabel(occurrence.date, locale)}</button>)}
+      </div> : null}
+    </div> : bookableCount > 0 ? selected
       ? starts.length > 1
         ? <div role="radiogroup" aria-label={ja ? `${calendarDayLabel(selected.date, locale)}の開始時刻` : `Start time on ${calendarDayLabel(selected.date, locale)}`} className="grid grid-cols-1 gap-2 rounded-xl bg-sand px-3 py-2.5 text-meta">
           <p><b>{calendarDayLabel(selected.date, locale)}</b> · {ja ? "開始時刻を選んでください" : "Choose a start time"}</p>

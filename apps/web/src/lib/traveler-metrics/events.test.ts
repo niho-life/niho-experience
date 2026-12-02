@@ -57,6 +57,16 @@ describe("送られてきた本文（#945）", () => {
     expect(metricDetailValid("date_pick", "2028-02-29:none", 1)).toBe(true);
     expect(metricDetailValid("dwell", "10", undefined)).toBe(true);
   });
+
+  it("一覧で日付を絞り込んだ（date_search、#965）も、日付を選んだと同じ形：日付:空き具合、人数は任意", () => {
+    expect(metricDetailValid("date_search", "2026-12-12:none", undefined)).toBe(true);
+    expect(metricDetailValid("date_search", "2026-12-12:full", 2)).toBe(true);
+    expect(metricDetailValid("date_search", "2026-12-12:open", 100)).toBe(false);
+    expect(metricDetailValid("date_search", "2026-12-12", undefined)).toBe(false);
+    expect(metricDetailValid("date_search", undefined, undefined)).toBe(false);
+    expect(parseMetricBatch({ v: "0123456789abcdef", events: [{ e: "date_search", x: "tea-walk", lg: "ja", s: "niho_list", d: "2026-12-12:none", g: 2 }] })?.events)
+      .toEqual([{ e: "date_search", x: "tea-walk", lg: "ja", s: "niho_list", d: "2026-12-12:none", g: 2 }]);
+  });
 });
 
 describe("流入の分類（#945）：ホスト名と utm・共有リンクの印だけから", () => {

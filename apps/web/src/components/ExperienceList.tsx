@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { Occurrence } from "@niho-experience/api-client";
 import type { BookingSources } from "@/lib/booking-source";
@@ -9,6 +9,8 @@ import type { CardModel } from "@/lib/card-model";
 import { dayOption, fitsPartySize, matchingOccurrence } from "@/lib/date-filter";
 import { formatTime, pluralize } from "@/lib/format";
 import { chosenDayLabel } from "@/lib/search-text";
+import { placeSource, sendTravelerMetric } from "@/lib/traveler-metrics/client";
+import { listDateSearches } from "@/lib/traveler-metrics/date-search";
 import { useCardAvailability } from "@/lib/use-card-availability";
 import { ExperienceCard } from "./ExperienceCard";
 import { ExperienceSearchBar, type SearchThemeFilter } from "./ExperienceSearchBar";
@@ -103,6 +105,20 @@ export function ExperienceList({
   }, [ready, date, guests, cards]);
 
   const visible = cards.filter((card) => fitsPartySize(card.offers, guests) && (failed || !matches || matches.has(card.slug)));
+
+  // 分析 (#965)：一覧で日付を絞り込んだことを、その日を探した需要として、絞り込みにかけた体験ごとに数える（`listDateSearches`）。
+  // 開催が読めないときは数えない。体験ごとに、同じ日と人数は、この一覧で1回だけ（カテゴリーを替えて新しく出た体験は数える）。
+  const searched = useRef(new Set<string>());
+  useEffect(() => {
+    if (!date || availability.state !== "ready") return;
+    const sold = new Set(bookingSources.siteOrigin === null ? [] : bookingSources.siteSlugs);
+    for (const search of listDateSearches({ cards: bookableCards, bySlug: availability.bySlug, sold, date, guests })) {
+      const key = `${guests ?? ""}|${search.slug}|${search.detail}`;
+      if (searched.current.has(key)) continue;
+      searched.current.add(key);
+      sendTravelerMetric({ event: "date_search", slug: search.slug, locale, detail: search.detail, ...(guests === null ? {} : { guests }), source: placeSource("list") });
+    }
+  }, [availability, bookableCards, bookingSources, date, guests, locale]);
   const chosenLabel = date ? chosenDayLabel(date, locale) : null;
 
   function syncUrl(nextDate: string | null, nextGuests: number | null) {

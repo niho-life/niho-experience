@@ -342,6 +342,7 @@ describe("visit counts: NIHO Travel's own cookie-less counts, the same in both l
     expect(headings(markup)).toContain("アクセスの計測");
     for (const fact of [
       "ページを開いた、日程を開いた、日付を選んだ（その日・空きがあるか・人数）、支払いへ進んだ",
+      "体験の一覧で日付を選んだときは、一覧の体験ごとに、その日と空きがあるか（人数を選んでいれば人数も）を数えます",
       "クッキーは使いません",
       "IP アドレス、ページの URL、検索した言葉、お名前やメールアドレスは残しません",
       "ブラウザーのタブの中だけで使う 使い捨ての印（sessionStorage の乱数）",
@@ -361,6 +362,7 @@ describe("visit counts: NIHO Travel's own cookie-less counts, the same in both l
     const words = text(html("en", { trafficCounts: true })).replace(/\s+/g, " ");
     for (const fact of [
       "a page being opened, the dates being opened, a date being chosen",
+      "When you choose a date on our experience list, we count that date for each experience on the list, with whether it has places (and the party size, if you chose one)",
       "This uses no cookies",
       "We don’t keep your IP address, page addresses, search terms, name or email address",
       "a random mark for this tab only (in session storage)",

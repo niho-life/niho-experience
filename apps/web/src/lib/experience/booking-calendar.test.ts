@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calendarDayLabel, calendarMonths, dayState, initialCalendarMonth, monthOf, monthWeeks, occurrenceOn, occurrencesOn, type CalendarOccurrence } from "./booking-calendar";
+import { calendarDayLabel, calendarMonths, dayState, initialCalendarMonth, monthOf, monthWeeks, nearestBookableDays, occurrenceOn, occurrencesOn, type CalendarOccurrence } from "./booking-calendar";
 
 const at = (date: string, bookable = true, seatsLeft = 4): CalendarOccurrence => ({ date, bookable, seatsLeft, startAt: `${date}T09:00:00Z` });
 
@@ -39,6 +39,20 @@ describe("booking calendar", () => {
     expect(dayState([morningFull, evening], "2026-12-05")).toBe("bookable");
     expect(occurrencesOn([evening], "2026-12-07")).toEqual([]);
     expect(occurrenceOn([evening], "2026-12-07")).toBeNull();
+  });
+
+  // 開催の無い日を押したとき (#965): the nearest open days, before or after it.
+  it("finds at most three bookable days nearest a day with nothing on, in date order, the nearer and then the earlier first", () => {
+    const occurrences = [at("2026-12-01"), at("2026-12-03"), at("2026-12-04", false), at("2026-12-07"), at("2026-12-07"), at("2026-12-20"), at("2027-01-02")];
+    expect(nearestBookableDays(occurrences, "2026-12-05").map((occurrence) => occurrence.date)).toEqual(["2026-12-01", "2026-12-03", "2026-12-07"]);
+    // Two as near (the 3rd and the 7th, two days each way): both, and then the earlier of the next.
+    expect(nearestBookableDays(occurrences, "2026-12-05", 2).map((occurrence) => occurrence.date)).toEqual(["2026-12-03", "2026-12-07"]);
+    expect(nearestBookableDays(occurrences, "2026-12-29").map((occurrence) => occurrence.date)).toEqual(["2026-12-07", "2026-12-20", "2027-01-02"]);
+    // A day's earliest bookable start stands for it; a full day is never offered.
+    const late = { date: "2026-12-07", bookable: true, seatsLeft: 2, startAt: "2026-12-07T09:00:00Z" };
+    const early = { date: "2026-12-07", bookable: true, seatsLeft: 3, startAt: "2026-12-07T01:00:00Z" };
+    expect(nearestBookableDays([late, early, at("2026-12-06", false)], "2026-12-05")).toEqual([early]);
+    expect(nearestBookableDays([at("2026-12-06", false)], "2026-12-05")).toEqual([]);
   });
 
   it("lays a month out from Sunday with the last day of the month and blanks around it", () => {
