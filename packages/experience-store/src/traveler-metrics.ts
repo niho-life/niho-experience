@@ -8,7 +8,7 @@ import { VISIBLE_PUBLICATIONS_CTE } from "./public-publication-scope.ts";
  * 日ごとの数は2年。IP アドレス・URL のパス・検索語・名前やメールは、どの表にも入らない（入れる列が無い）。
  */
 
-export const TRAVELER_METRIC_EVENTS = ["view", "dates_open", "date_pick", "checkout_start", "section", "dwell", "impression", "card_click"] as const;
+export const TRAVELER_METRIC_EVENTS = ["view", "dates_open", "date_pick", "checkout_start", "section", "dwell", "impression", "card_click", "date_search"] as const;
 export type TravelerMetricEvent = (typeof TRAVELER_METRIC_EVENTS)[number];
 
 export const TRAVELER_METRIC_SOURCES = [

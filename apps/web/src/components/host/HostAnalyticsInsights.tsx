@@ -14,29 +14,87 @@ import { HOST_HEADING } from "./host-ui";
 const LINK = "text-action-sm inline-flex min-h-11 items-center underline decoration-1 underline-offset-4 hover:text-moss";
 const FACT_BOX = "rounded-xl bg-sand px-4 py-3";
 
-/** 流入経路の下：カードの表示とクリック、検索の表示とクリック（ファクト）。 */
+/**
+ * 流入経路の下：カードの表示とクリック（自前の計測）、検索の表示・クリック・平均の掲載順位と主な検索語（Search Console、#950）。ファクトだけ。
+ * 検索は自前の計測と関係なく出す（数え始める前でも）。データの遅れ（最後に取り込んだ日）を小さく添え、止まっていても隠さない。
+ */
 export function AnalyticsDiscoveryFacts({ discovery }: { discovery: AnalyticsDiscovery | null }) {
   if (!discovery) return null;
-  const clicks = (value: { clicks: number; rate: string | null }) => `クリック ${value.clicks.toLocaleString("ja-JP")}${value.rate ? `（${value.rate}）` : ""}`;
+  const count = (value: number) => value.toLocaleString("ja-JP");
+  const clicks = (value: { clicks: number; rate: string | null }) => `クリック ${count(value.clicks)}${value.rate ? `（${value.rate}）` : ""}`;
+  const { cards, search } = discovery;
   return (
-    <dl data-analytics-discovery className="mt-4 grid gap-3 sm:grid-cols-2">
+    <dl data-analytics-discovery className="mt-4 grid items-start gap-3 sm:grid-cols-2">
       <div className={FACT_BOX}>
         <dt className="text-meta text-muted">カードの表示（一覧・カテゴリ・トップ・記事・ほかの体験）</dt>
-        <dd className="text-label mt-0.5 tabular-nums">{discovery.cards ? `${discovery.cards.impressions.toLocaleString("ja-JP")}回・${clicks(discovery.cards)}` : "まだありません"}</dd>
+        <dd className={cards && cards !== "not_counted" ? "text-label mt-0.5 tabular-nums" : "text-meta mt-0.5 text-muted"}>
+          {cards === "not_counted" ? ANALYTICS_NOT_COUNTED : cards ? `${count(cards.impressions)}回・${clicks(cards)}` : "まだありません"}
+        </dd>
       </div>
       <div className={FACT_BOX}>
-        <dt className="text-meta text-muted">検索での表示（Google）</dt>
-        <dd data-analytics-search className={discovery.search ? "text-label mt-0.5 tabular-nums" : "text-meta mt-0.5 text-muted"}>
-          {discovery.search ? `${discovery.search.impressions.toLocaleString("ja-JP")}回・${clicks(discovery.search)}` : "検索のデータはまだつながっていません"}
+        <dt className="text-meta text-muted">検索での表示（Google）{search?.through ? <span data-analytics-search-through>{`　${search.through}`}</span> : null}</dt>
+        <dd data-analytics-search className={search ? "mt-0.5" : "text-meta mt-0.5 text-muted"}>
+          {search ? (
+            <>
+              <span className="text-label block tabular-nums">{`${count(search.impressions)}回・${clicks(search)}${search.position ? `・平均の掲載順位 ${search.position}` : ""}`}</span>
+              {search.note ? <span data-analytics-search-note className="text-meta block text-muted">{search.note}</span> : null}
+              {search.queries.length ? (
+                <details data-analytics-search-queries className="mt-2">
+                  <summary className="text-action-sm inline-flex min-h-11 cursor-pointer items-center underline decoration-1 underline-offset-4 hover:text-moss">主な検索語（{search.queries.length}）</summary>
+                  <table className="text-meta mt-1 w-full table-fixed border-collapse">
+                    <caption className="sr-only">主な検索語の表示とクリック</caption>
+                    <thead className="text-muted">
+                      <tr>
+                        <th scope="col" className="text-nav py-1 text-left">検索語</th>
+                        <th scope="col" className="text-nav w-16 py-1 text-right">表示</th>
+                        <th scope="col" className="text-nav w-16 py-1 text-right">クリック</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {search.queries.map((query) => (
+                        <tr key={query.query} className="border-t border-line">
+                          <th scope="row" className="text-meta py-1.5 pr-2 text-left [overflow-wrap:anywhere]">{query.query}</th>
+                          <td className="py-1.5 text-right tabular-nums">{count(query.impressions)}</td>
+                          <td className="py-1.5 text-right tabular-nums">{count(query.clicks)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </details>
+              ) : null}
+            </>
+          ) : "検索のデータはまだつながっていません"}
         </dd>
       </div>
     </dl>
   );
 }
 
+/** 一覧で日付を探した人（#965、ファクト）：数だけ。判定・目安・色は付けない。 */
+function ListSearch({ listSearch }: { listSearch: AnalyticsDemand["listSearch"] }) {
+  if (!listSearch) return null;
+  const { total, lines } = listSearch;
+  const people = (value: number) => `${value.toLocaleString("ja-JP")}人`;
+  const within = total ? [total.none ? `開催なし ${people(total.none)}` : "", total.full ? `満席 ${people(total.full)}` : ""].filter(Boolean).join("・") : "";
+  return (
+    <div data-analytics-list-search className={`mt-3 space-y-1 ${FACT_BOX}`}>
+      <p className="text-meta text-muted">一覧で日付を探した人</p>
+      {/* 折り返すのは、合計と内訳のあいだ、日と日のあいだだけ（日の中では割らない） */}
+      {total ? <p className="text-label tabular-nums"><span className="inline-block">{people(total.count)}</span>{within ? <span className="inline-block">（うち{within}）</span> : null}</p> : null}
+      {lines.map((line) => (
+        <p key={line.label} className="text-body [overflow-wrap:anywhere]">
+          <span className="inline-block">{line.label}：</span>
+          {line.days.map((day, index) => <span key={day} className="inline-block">{day}{index < line.days.length - 1 ? "・" : ""}</span>)}
+        </p>
+      ))}
+      {!total && !lines.length ? <p className="text-meta text-muted">体験を選ぶと、人数が出ます。</p> : null}
+    </div>
+  );
+}
+
 function Demand({ demand }: { demand: AnalyticsDemand | null }) {
   if (!demand) return <p className="text-body text-muted">{ANALYTICS_NOT_COUNTED}</p>;
-  if (demand.total === 0) return <p className="text-body text-muted">この期間に選ばれた日は、まだありません。</p>;
+  if (demand.total === 0) return <><p className="text-body text-muted">この期間に選ばれた日は、まだありません。</p><ListSearch listSearch={demand.listSearch} /></>;
   return (
     <>
       {demand.shownTotal === 0 ? <p className="text-meta mb-3 text-muted">今月と来月に選ばれた日は、まだありません（選ばれた日は、もっと先の月です）。</p> : null}
@@ -55,6 +113,7 @@ function Demand({ demand }: { demand: AnalyticsDemand | null }) {
           {demand.unmet.map((line) => <p key={line} className="text-body [overflow-wrap:anywhere]">{line}</p>)}
         </div>
       ) : null}
+      <ListSearch listSearch={demand.listSearch} />
     </>
   );
 }

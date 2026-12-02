@@ -93,14 +93,20 @@ test("ファクトとインサイト（#947）：ページはファクトだけ�
   await expect(page.getByRole("region", { name: "ヒント" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "診断" })).toHaveCount(0);
 
-  // 見つかり方のファクト（流入経路の下）：カードの表示とクリック、検索はつながっていない（mock）
+  // 見つかり方のファクト（流入経路の下）：カードの表示とクリック、検索（合成の Search Console：10月18日まで）
   const discovery = section(page, "流入経路").locator("[data-analytics-discovery]");
   await expect(discovery).toContainText("カードの表示");
-  await expect(discovery.locator("[data-analytics-search]")).toHaveText("検索のデータはまだつながっていません");
+  await expect(discovery.locator("[data-analytics-search]")).toContainText("平均の掲載順位");
 
   const demand = section(page, "日程の需要");
-  // 暦で選べるのは空きのある日だけ：開催の無い日はほとんど数えられない。満席になった日（10月30日に2人）だけ
+  // mock の選ばれた日は、開催のある日と、満席になった日（10月30日に2人）だけ
   await expect(demand.locator("[data-analytics-unmet]")).toHaveText("満席の日に選ばれた日：10月30日（金）");
+  // 一覧で日付を探した人（#965、ファクトの数だけ）：mock では夕食だけが一覧で探されている（1つなので合計も）。探したときの空きのまま
+  const listSearch = demand.locator("[data-analytics-list-search]");
+  await expect(listSearch).toContainText("一覧で日付を探した人");
+  await expect(listSearch).toContainText("150人（うち開催なし 105人・満席 4人）");
+  await expect(listSearch).toContainText("開催の無い日を一覧で探した人：10月24日（土）9人・10月25日（日）7人・10月26日（月）3人・10月28日（水）2人・10月31日（土）9人");
+  await expect(listSearch).toContainText("満席の日を一覧で探した人：10月30日（金）4人");
   if (isDesktop(testInfo.project.name)) {
     const months = demand.getByRole("group", { name: "表示する月" });
     await expect(months.getByRole("button", { name: "11月" })).toHaveAttribute("aria-pressed", "true");
@@ -126,6 +132,40 @@ test("ファクトとインサイト（#947）：ページはファクトだけ�
   const sections = await page.getByRole("main").locator("section[aria-labelledby] > div > h2, section[aria-labelledby] > h2").allTextContents();
   expect(sections.at(-1)).toBe("インサイト");
   expect(await overflowX(page)).toBeLessThanOrEqual(0);
+});
+
+test("検索（Search Console、#950）：つながっていれば数と取り込んだ最後の日・主な検索語、つながっていなければそう書く", async ({ page }) => {
+  await signIn(page);
+  await page.goto("/host/analytics?providerId=sample-provider-kitchen");
+  const box = section(page, "流入経路").locator("[data-analytics-discovery]");
+  await expect(box.locator("[data-analytics-search]")).toContainText(/\d[\d,]*回・クリック \d[\d,]*（\d+(\.\d)?%）・平均の掲載順位 \d+\.\d位/);
+  await expect(box.locator("[data-analytics-search-through]")).toHaveText("〜10月18日まで");
+  const queries = box.locator("[data-analytics-search-queries]");
+  await queries.locator("summary").click();
+  await expect(queries.getByRole("rowheader", { name: "kamakura cooking class" })).toBeVisible();
+  // 1つの体験：その体験の検索語だけ
+  await page.goto("/host/analytics?providerId=sample-provider-kitchen&experience=kintsugi");
+  await section(page, "流入経路").locator("[data-analytics-search-queries] summary").click();
+  await expect(section(page, "流入経路").getByRole("rowheader", { name: "kintsugi workshop kamakura" })).toBeVisible();
+  await expect(section(page, "流入経路").getByRole("rowheader", { name: "kamakura cooking class" })).toHaveCount(0);
+
+  await signIn(page, "?mock=search-off");
+  await page.goto("/host/analytics?providerId=sample-provider-kitchen");
+  await expect(section(page, "流入経路").locator("[data-analytics-search]")).toHaveText("検索のデータはまだつながっていません");
+});
+
+test("数え始める前でも、検索の数だけは出す（ほかの節は「まだ数えていません」、#950）", async ({ page }) => {
+  await signIn(page);
+  // サンプル工房（合成）：まだ数え始めていない
+  await page.goto("/host/analytics?providerId=sample-provider-studio");
+  await expect(page.getByRole("status").filter({ hasText: "まだ数えていません" })).toBeVisible();
+  const sources = section(page, "流入経路");
+  await expect(sources).toContainText("まだ数えていません");
+  await expect(sources.locator("[data-analytics-discovery]")).toContainText("カードの表示");
+  await expect(sources.locator("[data-analytics-search]")).toContainText("回・クリック");
+  await expect(sources.locator("[data-analytics-search-through]")).toHaveText("〜10月18日まで");
+  await expect(section(page, "日程の需要")).toContainText("まだ数えていません");
+  await expect(section(page, "インサイト")).toContainText("まだ数えていません");
 });
 
 test("the OWNER makes a share link, copies it, sees its QR code and deletes it", async ({ page, context }, testInfo) => {

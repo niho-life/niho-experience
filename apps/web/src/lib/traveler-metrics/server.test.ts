@@ -7,7 +7,7 @@ vi.mock("@/lib/config", () => ({ config: state.config }));
 vi.mock("@/lib/experience/store-server", () => ({ experiencePool: () => null }));
 
 import {
-  CachedTargetResolver, datePickInRange, doNotCount, isRobotUserAgent, MetricGate, MetricRateLimiter, metricSenderDigest, travelerMetricsResponse,
+  CachedTargetResolver, metricDateInRange, doNotCount, isRobotUserAgent, MetricGate, MetricRateLimiter, metricSenderDigest, travelerMetricsResponse,
   type MetricsDependencies, type MetricTargetResolver,
 } from "./server";
 
@@ -86,17 +86,19 @@ describe("POST /api/public/metrics（#945）", () => {
     expect(d.recorded.flat().map((record) => [record.source, record.shareLink])).toEqual([["share_link", ""], ["share_link", ""], ["share_link", ""], ["share_link", "hostpage"]]);
   });
 
-  it("date_pick の日付は、日本時間の今日 −1日〜+400日だけ", async () => {
-    expect(datePickInRange("2026-12-01:open", NOW)).toBe(true);
-    expect(datePickInRange("2026-11-30:open", NOW)).toBe(false);
-    expect(datePickInRange("2028-01-06:open", NOW)).toBe(true);
-    expect(datePickInRange("2028-01-07:open", NOW)).toBe(false);
+  it("date_pick・date_search の日付は、日本時間の今日 −1日〜+400日だけ", async () => {
+    expect(metricDateInRange("2026-12-01:open", NOW)).toBe(true);
+    expect(metricDateInRange("2026-11-30:open", NOW)).toBe(false);
+    expect(metricDateInRange("2028-01-06:open", NOW)).toBe(true);
+    expect(metricDateInRange("2028-01-07:open", NOW)).toBe(false);
     const d = deps();
     await travelerMetricsResponse(request(batch([
       { e: "date_pick", x: "tea-walk", lg: "en", s: "direct", d: "2099-12-31:open" },
       { e: "date_pick", x: "tea-walk", lg: "en", s: "direct", d: "2026-12-12:full" },
+      { e: "date_search", x: "tea-walk", lg: "en", s: "niho_list", d: "2099-12-31:none" },
+      { e: "date_search", x: "tea-walk", lg: "en", s: "niho_list", d: "2026-12-12:none" },
     ]), CF("203.0.113.7")), d.value);
-    expect(d.recorded.flat().map((record) => record.detail)).toEqual(["2026-12-12:full"]);
+    expect(d.recorded.flat().map((record) => [record.event, record.detail])).toEqual([["date_pick", "2026-12-12:full"], ["date_search", "2026-12-12:none"]]);
   });
 
   it("知らない体験のできごとは数えない（ほかは数える）", async () => {

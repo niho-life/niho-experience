@@ -144,6 +144,26 @@ describe("traveler metrics (#945)", { skip }, () => {
     assert.deepEqual([view?.visitors, view?.events], [3, 6]);
   }));
 
+  it("counts the list's date searches (#965, migration 0118) apart from the date picks: someone who only searched the list is not in the funnel's date step", async () => withDb(async (pool) => {
+    const metrics = new TravelerMetricsRepository(pool);
+    const a = "a".repeat(16);
+    const b = "b".repeat(16);
+    await metrics.record([
+      event({ visitor: a, event: "date_pick", detail: "2026-12-12:none", guests: 2 }),
+      event({ visitor: a, source: "niho_list", event: "date_search", detail: "2026-12-12:none", guests: 2 }),
+      event({ visitor: b, source: "niho_list", event: "date_search", detail: "2026-12-12:none" }),
+    ]);
+    await rawDay(pool, "2026-12-01");
+    assert.equal((await metrics.aggregate(new Date("2026-12-01T15:10:00.000Z"))).aggregated, 3);
+    const counts = async (name: string, detail: string) => (await pool.query(
+      "SELECT visitors, events, guests FROM traveler_metric_daily WHERE locale='all' AND source='all' AND share_link='' AND event=$1 AND detail=$2",
+      [name, detail],
+    )).rows.map((row) => [row.visitors, row.events, row.guests])[0];
+    assert.deepEqual(await counts("date_pick", "2026-12-12:none"), [1, 1, 2]);
+    assert.deepEqual(await counts("date_pick", ""), [1, 1, 2]);
+    assert.deepEqual(await counts("date_search", "2026-12-12:none"), [2, 2, 2]);
+  }));
+
   it("folds at most the given number of (day, experience) groups a run, and two runs at once never count a row twice", async () => withDb(async (pool) => {
     const metrics = new TravelerMetricsRepository(pool);
     for (let product = 0; product < 3; product += 1) {

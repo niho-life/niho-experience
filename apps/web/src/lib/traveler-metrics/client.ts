@@ -13,6 +13,10 @@ import { classifySource, METRIC_BATCH_LIMIT, METRIC_PLACES, type ClassifiedSourc
 const ENDPOINT = "/api/public/metrics";
 const VISITOR_KEY = "niho.metrics.v";
 const SOURCE_KEY = "niho.metrics.s.";
+/** 一覧の日付の絞り込みで、この体験について送った日（#965）。`niho.metrics.d.<slug>` に、日付を `,` でつないで。 */
+const DATE_SEARCH_KEY = "niho.metrics.d.";
+/** 体験ごとに覚える日の数（古い順に忘れる。一覧の暦は60日）。 */
+const DATE_SEARCH_KEEP = 60;
 const FLUSH_MS = 1_500;
 
 /** レイアウトが描く印（`TravelerMetricsSetup`）。off なら無い。描画の順に左右されないよう、送るたびにページから読む。 */
@@ -29,6 +33,7 @@ let memoryVisitor: string | null = null;
 let seenPath: string | null = null;
 let beforePath: string | null = null;
 const memorySources = new Map<string, ClassifiedSource>();
+const memoryDateSearches = new Map<string, readonly string[]>();
 
 function setup(): Setup | null {
   if (override !== undefined) return override;
@@ -166,6 +171,25 @@ export function sendTravelerMetric(input: { readonly event: MetricEventName; rea
 }
 
 /**
+ * 一覧で日付を絞り込んだことを送る（#965、`date_search`）。体験と日ごとに、このタブで1回だけ：人数を替えても、一覧を開き直しても
+ * 送り直さない（1つの送り元の1分の上限で、閲覧などのほかのできごとまで捨てられないように）。送った日は、流入と同じくこのタブの
+ * sessionStorage だけに覚える（off・DNT・GPC なら何も覚えず、送らない）。
+ */
+export function sendDateSearch(input: { readonly slug: string; readonly date: string; readonly detail: string; readonly locale: "en" | "ja"; readonly guests: number | null }): void {
+  if (!travelerMetricsOn() || typeof window === "undefined") return;
+  let sent: readonly string[] = memoryDateSearches.get(input.slug) ?? [];
+  try {
+    const kept = session()?.getItem(`${DATE_SEARCH_KEY}${input.slug}`);
+    if (kept) sent = kept.split(",");
+  } catch { /* 読めないならメモリの分 */ }
+  if (sent.includes(input.date)) return;
+  const next = [...sent, input.date].slice(-DATE_SEARCH_KEEP);
+  memoryDateSearches.set(input.slug, next);
+  try { session()?.setItem(`${DATE_SEARCH_KEY}${input.slug}`, next.join(",")); } catch { /* メモリには残る */ }
+  sendTravelerMetric({ event: "date_search", slug: input.slug, locale: input.locale, detail: input.detail, ...(input.guests === null ? {} : { guests: input.guests }), source: placeSource("list") });
+}
+
+/**
  * 節が「見えた」か：画面に入っている高さが、画面の高さの半分以上、または節の高さの半分以上（短い方）。
  * 節の大きさによらない（画面の何倍も長い説明やレビューでも、画面の半分を占めれば見えた）。
  */
@@ -212,5 +236,5 @@ export function experienceSlugOfHref(href: string, origin: string): string | nul
 /** テスト用：on/off をページの印の代わりに決める（undefined でページの印に戻す）。ためたものと覚えたものも消す。 */
 export function resetTravelerMetricsForTest(options?: { readonly enabled: boolean; readonly embed?: boolean }): void {
   override = options === undefined ? undefined : options.enabled ? { embed: options.embed ?? false } : null;
-  queue = []; if (timer) clearTimeout(timer); timer = null; memoryVisitor = null; seenPath = null; beforePath = null; memorySources.clear();
+  queue = []; if (timer) clearTimeout(timer); timer = null; memoryVisitor = null; seenPath = null; beforePath = null; memorySources.clear(); memoryDateSearches.clear();
 }

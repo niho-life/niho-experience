@@ -13,7 +13,7 @@ import { HostSubHeader } from "@/components/host/HostSubHeader";
 import { HostPageBody } from "@/components/host/ui";
 import { ANALYTICS_DEFAULT_PERIOD, ANALYTICS_PERIODS, analyticsPeriod, analyticsPeriodDays, analyticsView, type AnalyticsPeriodDays } from "@/host/analytics";
 import { analyticsInsights } from "@/host/analytics-insights";
-import { analyticsToday, loadHostAnalytics, loadHostAnalyticsInsightInputs } from "@/host/analytics-server";
+import { analyticsToday, loadHostAnalytics, loadHostAnalyticsAvailability, loadHostAnalyticsSearch } from "@/host/analytics-server";
 import { hostPageContext } from "@/host/data";
 import { HOST_ANALYTICS_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_MENU_PATH, hostCalendarExperiencePath, withQuery } from "@/lib/host/routes";
 import { siteOrigin } from "@/lib/host/server";
@@ -84,14 +84,15 @@ async function HostAnalyticsPage({ searchParams }: { searchParams: Promise<Searc
   const slugs = Object.fromEntries(load.data.products.flatMap((product) => (product.slug ? [[product.id, product.slug] as const] : [])));
   const shareLinksHref = "#share-links";
   // ヒント・診断・日程の需要・エンゲージメント（#947）
-  // 数え始める前は、検索も開催も読まない（出さない）
-  const inputs = view.counting.kind === "none"
-    ? { availability: new Map(), search: { connected: false } as const }
-    : await loadHostAnalyticsInsightInputs(provider, load.data, { from: period.from, to: period.to, productId: view.selected?.id ?? null, today: load.today });
+  // 開催の有無は、数え始める前は読まない。検索（Search Console）は自前の計測と関係なく、期間と体験に合わせていつも読む（#950）
+  const [availability, search] = await Promise.all([
+    view.counting.kind === "none" ? Promise.resolve(new Map()) : loadHostAnalyticsAvailability(provider, load.data, { productId: view.selected?.id ?? null, today: load.today }),
+    loadHostAnalyticsSearch(provider, { from: period.from, to: period.to, productId: view.selected?.id ?? null, mockScenario: context.session.mockScenario }),
+  ]);
   // The console keeps the host chosen (#964): links to its pages name none, but カレンダー's for an experience (it never guesses the host).
   const experienceHref = (id: string, edit?: string) => withQuery(`${HOST_EXPERIENCES_PATH}/${encodeURIComponent(id)}`, { edit });
   const insights = analyticsInsights(load.data, view, {
-    today: load.today, availability: inputs.availability, search: inputs.search,
+    today: load.today, availability, search,
     links: {
       calendar: (id) => id ? hostCalendarExperiencePath(provider.id, id) : HOST_CALENDAR_PATH,
       experiences: HOST_EXPERIENCES_PATH,

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { experienceSlugOfHref, experienceSource, noteTravelerPath, resetTravelerMetricsForTest, sectionSeen, SectionTracker, sendTravelerMetric } from "./client";
+import { experienceSlugOfHref, experienceSource, noteTravelerPath, resetTravelerMetricsForTest, sectionSeen, SectionTracker, sendDateSearch, sendTravelerMetric } from "./client";
 
 class MemoryStorage {
   readonly items = new Map<string, string>();
@@ -142,5 +142,37 @@ describe("節が見えたか（#945）：節の大きさによらない", () => 
     tracker.check("reviews", at(0, 600), VH);
     expect(seen).toEqual(["description", "reviews"]);
     expect(tracker.done).toBe(2);
+  });
+});
+
+describe("一覧で日付を絞り込んだ（#965）", () => {
+  it("体験と日ごとに、このタブで1回だけ：人数を替えても、一覧を開き直しても送り直さない。送った日はこのタブの sessionStorage だけに", async () => {
+    page("https://travel.niho.life/experiences?date=2026-12-12");
+    sendDateSearch({ slug: "tea-walk", date: "2026-12-12", detail: "2026-12-12:none", locale: "ja", guests: null });
+    sendDateSearch({ slug: "tea-walk", date: "2026-12-12", detail: "2026-12-12:full", locale: "ja", guests: 5 });
+    sendDateSearch({ slug: "dinner", date: "2026-12-12", detail: "2026-12-12:open", locale: "ja", guests: 2 });
+    sendDateSearch({ slug: "tea-walk", date: "2026-12-13", detail: "2026-12-13:open", locale: "ja", guests: null });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(sent().flatMap((call) => call.body.events)).toEqual([
+      { e: "date_search", x: "tea-walk", lg: "ja", s: "niho_list", d: "2026-12-12:none" },
+      { e: "date_search", x: "dinner", lg: "ja", s: "niho_list", d: "2026-12-12:open", g: 2 },
+      { e: "date_search", x: "tea-walk", lg: "ja", s: "niho_list", d: "2026-12-13:open" },
+    ]);
+    expect(storage.items.get("niho.metrics.d.tea-walk")).toBe("2026-12-12,2026-12-13");
+    // 一覧を開き直しても（メモリが消えても）、このタブで送った日は送らない
+    resetTravelerMetricsForTest({ enabled: true });
+    sendDateSearch({ slug: "tea-walk", date: "2026-12-12", detail: "2026-12-12:open", locale: "ja", guests: null });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it("off・DNT では送らず、何も覚えない", async () => {
+    nav.doNotTrack = "1";
+    sendDateSearch({ slug: "tea-walk", date: "2026-12-12", detail: "2026-12-12:none", locale: "en", guests: null });
+    resetTravelerMetricsForTest({ enabled: false });
+    sendDateSearch({ slug: "dinner", date: "2026-12-12", detail: "2026-12-12:none", locale: "en", guests: null });
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect([...storage.items.keys()]).toEqual([]);
   });
 });

@@ -5,7 +5,7 @@ import { TravelerMetricsRepository, type TravelerMetricRecord, type TravelerMetr
 import { config } from "@/lib/config";
 import { experiencePool } from "@/lib/experience/store-server";
 import { fromThisSite, publicEmpty, readPublicJsonObject } from "@/lib/experience/public-http";
-import { METRIC_BODY_LIMIT, parseMetricBatch, type MetricEvent } from "./events";
+import { METRIC_BODY_LIMIT, METRIC_DATE_EVENTS, parseMetricBatch, type MetricEvent } from "./events";
 
 /*
  * POST /api/public/metrics（#945、docs/host-analytics.md）：旅行者の画面のできごとを、人を特定せずに数える受け口。
@@ -22,8 +22,8 @@ export const METRIC_RATE_PER_MINUTE = 120;
 export const METRIC_RATE_UNIDENTIFIED_PER_MINUTE = 30;
 /** この処理で同時に走らせる、計測の DB の読み書きの数。越えた送信は捨てる。 */
 export const METRIC_DB_CONCURRENCY = 2;
-/** date_pick の日付として受け取る範囲（日本時間の今日から）。 */
-export const METRIC_DATE_PICK_RANGE = Object.freeze({ pastDays: 1, futureDays: 400 });
+/** date_pick・date_search の日付として受け取る範囲（日本時間の今日から）。 */
+export const METRIC_DATE_RANGE = Object.freeze({ pastDays: 1, futureDays: 400 });
 const RATE_WINDOW_MS = 60_000;
 const RATE_KEYS_MAX = 10_000;
 const CACHE_MS = 10 * 60_000;
@@ -81,13 +81,13 @@ export function metricSenderDigest(headers: Headers, hmacKey: string): string | 
   return createHmac("sha256", hmacKey).update("experience-metrics-sender:v1\0").update(address).digest("hex");
 }
 
-/** date_pick の日付が、日本時間の今日 −1日〜+400日にあるか。 */
-export function datePickInRange(detail: string | undefined, now: number): boolean {
+/** date_pick・date_search の日付が、日本時間の今日 −1日〜+400日にあるか。 */
+export function metricDateInRange(detail: string | undefined, now: number): boolean {
   const day = detail?.split(":")[0];
   if (!day) return false;
   const picked = Date.parse(`${day}T00:00:00.000Z`);
   const today = Date.parse(`${new Date(now + 9 * 3_600_000).toISOString().slice(0, 10)}T00:00:00.000Z`);
-  return picked >= today - METRIC_DATE_PICK_RANGE.pastDays * 86_400_000 && picked <= today + METRIC_DATE_PICK_RANGE.futureDays * 86_400_000;
+  return picked >= today - METRIC_DATE_RANGE.pastDays * 86_400_000 && picked <= today + METRIC_DATE_RANGE.futureDays * 86_400_000;
 }
 
 export interface MetricTargetResolver {
@@ -201,7 +201,7 @@ export async function travelerMetricsResponse(request: Request, dependencies: Me
   if (!batch) return publicEmpty(400);
 
   const now = (dependencies.now ?? Date.now)();
-  const events = batch.events.filter((event) => event.e !== "date_pick" || datePickInRange(event.d, now));
+  const events = batch.events.filter((event) => !(METRIC_DATE_EVENTS as readonly string[]).includes(event.e) || metricDateInRange(event.d, now));
   if (!events.length) return publicEmpty(204);
 
   const needsDefaults = dependencies.resolver === undefined || dependencies.recorder === undefined || dependencies.limiter === undefined || dependencies.gate === undefined;
