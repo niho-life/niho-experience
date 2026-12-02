@@ -125,6 +125,64 @@ describe("deployment candidate hosts", () => {
   });
 });
 
+describe("the host console's ?providerId= (#964)", () => {
+  const request = (path: string, init: { method?: string; headers?: Record<string, string> } = {}) =>
+    new NextRequest(`${SITE}${path}`, { method: init.method ?? "GET", headers: { host: "experience.example.test", ...init.headers } });
+
+  it("runs only for a console address that carries ?providerId=", () => {
+    expect(unstable_doesMiddlewareMatch({ config: proxyConfig, url: "/host/calendar?providerId=provider-a&view=month" })).toBe(true);
+    expect(unstable_doesMiddlewareMatch({ config: proxyConfig, url: "/host/experiences/p-1/embed?providerId=provider-a" })).toBe(true);
+    expect(unstable_doesMiddlewareMatch({ config: proxyConfig, url: "/host/api/badges?providerId=provider-a" })).toBe(false);
+    expect(unstable_doesMiddlewareMatch({ config: proxyConfig, url: "/host/calendar?view=month" })).toBe(false);
+    expect(unstable_doesMiddlewareMatch({ config: proxyConfig, url: "/host/bookings" })).toBe(false);
+  });
+
+  it("keeps the host chosen in a cookie and opens the same page without it, keeping the other query", async () => {
+    const response = await proxy(request("/host/calendar?providerId=provider-a&view=month"));
+    expect(response.status).toBe(303);
+    expect(response.headers.get("location")).toBe(`${SITE}/host/calendar?view=month`);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+    const cookie = response.headers.get("set-cookie") ?? "";
+    expect(cookie).toMatch(/^niho_host_provider=provider-a;/);
+    expect(cookie).toMatch(/Path=\/host/);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/Secure/i);
+    expect(cookie).toMatch(/SameSite=lax/i);
+    const other = await proxy(request("/host/experiences/p-1?edit=sales&providerId=provider-b"));
+    expect(other.headers.get("location")).toBe(`${SITE}/host/experiences/p-1?edit=sales`);
+    expect(other.headers.get("set-cookie")).toMatch(/^niho_host_provider=provider-b;/);
+  });
+
+  it("drops a malformed or doubled value without choosing anything", async () => {
+    for (const path of ["/host/bookings?providerId=..%2Fadmin&filter=past", "/host/bookings?providerId=a&providerId=b&filter=past"]) {
+      const response = await proxy(request(path));
+      expect(response.status, path).toBe(303);
+      expect(response.headers.get("location"), path).toBe(`${SITE}/host/bookings?filter=past`);
+      expect(response.headers.get("set-cookie"), path).toBeNull();
+    }
+  });
+
+  it("asks the router to open the page anew rather than follow a redirect in a client navigation's fetch", async () => {
+    for (const mode of ["cors", "same-origin", "no-cors"]) {
+      const response = await proxy(request("/host/bookings?providerId=provider-a", { headers: { "sec-fetch-mode": mode } }));
+      expect(response.status, mode).toBe(204);
+      expect(response.headers.get("set-cookie"), mode).toBeNull();
+      expect(response.headers.get("location"), mode).toBeNull();
+    }
+    // Opening the page (and a browser that sends no Fetch Metadata) is redirected.
+    expect((await proxy(request("/host/bookings?providerId=provider-a", { headers: { "sec-fetch-mode": "navigate" } }))).status).toBe(303);
+  });
+
+  it("leaves the host APIs, the sign-in and calendar route handlers, and any other method alone", async () => {
+    for (const path of ["/host/api/badges?providerId=provider-a", "/host/auth/login?providerId=provider-a", "/host/calendar/google/connect?providerId=provider-a", "/host/calendar/data?providerId=provider-a", "/host?providerId=provider-a&connect=return"]) {
+      const response = await proxy(request(path));
+      expect(response.headers.get("x-middleware-next"), path).toBe("1");
+      expect(response.headers.get("set-cookie"), path).toBeNull();
+    }
+    expect((await proxy(request("/host/bookings?providerId=provider-a", { method: "POST" }))).headers.get("x-middleware-next")).toBe("1");
+  });
+});
+
 describe("operatorIdentity", () => {
   const expected = { audiences: [AUDIENCE], now: Date.now() };
   it("accepts a verified niho.life account of an accepted client and lower-cases the address", () => {

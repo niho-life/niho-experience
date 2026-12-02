@@ -9,7 +9,7 @@ import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext } from "@/host/data";
 import { GUEST_QUESTION_LOAD_FAILED_TEXT, loadGuestQuestions, type HostGuestQuestionsLoad } from "@/host/guest-questions-server";
 import type { HostProvider } from "@/lib/host/providers";
-import { HOST_MESSAGES_PATH, withProvider, withQuery } from "@/lib/host/routes";
+import { HOST_MESSAGES_PATH, withQuery } from "@/lib/host/routes";
 
 export const metadata: Metadata = { title: "メッセージ" };
 
@@ -38,7 +38,7 @@ function MessagesUnavailable({ isThread, messagesHref, title = UNAVAILABLE.title
 }
 
 /** The threads kept in the experience DB (questions, and this site's bookings' messages) as the client screen shows them. */
-function SiteThreads({ questions, provider, linkProviderId, pageNotice }: { questions: Extract<HostGuestQuestionsLoad, { status: "live" }>; provider: HostProvider; linkProviderId: string | null; pageNotice?: string }) {
+function SiteThreads({ questions, provider, pageNotice }: { questions: Extract<HostGuestQuestionsLoad, { status: "live" }>; provider: HostProvider; pageNotice?: string }) {
   if (questions.requestedMissing) notFound();
   return (
     <HostMessages
@@ -48,7 +48,6 @@ function SiteThreads({ questions, provider, linkProviderId, pageNotice }: { ques
       experiences={questions.experiences}
       today={questions.today}
       now={questions.now}
-      linkProviderId={linkProviderId}
       providerId={provider.id}
       viewer={questions.viewer}
       pageNotice={pageNotice}
@@ -71,18 +70,18 @@ export default async function HostMessagesPage({ searchParams }: { searchParams:
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
-  const { provider, linkProviderId, providerNotFound } = context;
+  const { provider, providerNotFound } = context;
   if (!provider) return <HostRegisterPrompt title="メッセージ" providerNotFound={providerNotFound} />;
   if (provider.memberRole === "EDITOR") notFound();
   // The first `?thread=` (or `?booking=`), as the screen reads it.
   const thread = [query.thread].flat()[0] || null;
   const booking = [query.booking].flat()[0] || null;
-  const messagesHref = withProvider(HOST_MESSAGES_PATH, linkProviderId);
+  const messagesHref = HOST_MESSAGES_PATH;
   const isThread = Boolean(thread || booking);
   const questions = await loadGuestQuestions(provider, thread, booking, context.session);
   // 読み直しは、開いていた会話（?thread= / ?booking=）のまま同じ画面をもう一度開く。
-  const retryHref = withQuery(HOST_MESSAGES_PATH, { providerId: linkProviderId, thread, booking: thread ? null : booking });
+  const retryHref = withQuery(HOST_MESSAGES_PATH, { thread, booking: thread ? null : booking });
   if (questions.status === "error") return <MessagesUnavailable isThread={isThread} messagesHref={messagesHref} title="メッセージを読み込めませんでした" body={GUEST_QUESTION_LOAD_FAILED_TEXT} retryHref={retryHref} />;
   if (questions.status === "closed") return <MessagesUnavailable isThread={isThread} messagesHref={messagesHref} />;
-  return <SiteThreads questions={questions} provider={provider} linkProviderId={linkProviderId} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できるメッセージを表示しています。" : undefined} />;
+  return <SiteThreads questions={questions} provider={provider} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できるメッセージを表示しています。" : undefined} />;
 }

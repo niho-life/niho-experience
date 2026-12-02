@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { HostCalendarData } from "@/experience/calendar-contract";
-import { withProvider } from "@/lib/host/routes";
 import { bookingDeadlineLabel, minutesPhrase, nowMs, occurrenceInTheWay, slotStatus, windowLabel } from "./add-slot";
 import { availabilityLabel, dateLabel, timeLabel, todayInTokyo } from "./calendar-ui";
 import { HostAirbnbGoogleSetup } from "./HostAirbnbGoogleSetup";
@@ -102,7 +101,7 @@ export function HostOccurrenceDetail({
   const channel = channelSummary(channelState, item.id);
   const stateLabel = availabilityLabel(item.availabilityReason);
   const productHref = `${productEditBase}/${encodeURIComponent(item.experienceId)}`;
-  const bookingsHref = canOpenBookings && hasBookings && !blocked ? withProvider("/host/bookings", providerId) : undefined;
+  const bookingsHref = canOpenBookings && hasBookings && !blocked ? "/host/bookings" : undefined;
 
   useEffect(() => {
     if (pane !== "occurrence" || !previousPane.current || !body.current) return;
@@ -148,7 +147,7 @@ export function HostOccurrenceDetail({
         <div className="min-w-0">
           <p className="text-section tabular-nums">{timeLabel(item.startUtc)}–{timeLabel(item.endUtc)}</p>
           {canOpenProduct && !blocked
-            ? <Link href={withProvider(productHref, providerId)} className="text-meta flex min-h-11 items-center text-muted underline underline-offset-4 hover:text-ink">{productTitle}</Link>
+            ? <Link href={productHref} className="text-meta flex min-h-11 items-center text-muted underline underline-offset-4 hover:text-ink">{productTitle}</Link>
             : <p className="text-meta text-muted">{productTitle}</p>}
         </div>
       </div>

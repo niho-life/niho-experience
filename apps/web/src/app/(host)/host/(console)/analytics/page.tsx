@@ -13,7 +13,7 @@ import { HostPageBody } from "@/components/host/ui";
 import { ANALYTICS_DEFAULT_PERIOD, ANALYTICS_PERIODS, analyticsPeriod, analyticsPeriodDays, analyticsView, type AnalyticsPeriodDays } from "@/host/analytics";
 import { analyticsToday, loadHostAnalytics } from "@/host/analytics-server";
 import { hostPageContext } from "@/host/data";
-import { HOST_ANALYTICS_PATH, HOST_MENU_PATH, withProvider, withQuery } from "@/lib/host/routes";
+import { HOST_ANALYTICS_PATH, HOST_MENU_PATH, withQuery } from "@/lib/host/routes";
 import { siteOrigin } from "@/lib/host/server";
 
 export const metadata: Metadata = { title: "分析" };
@@ -32,7 +32,7 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
-  const { provider, linkProviderId, providerNotFound } = context;
+  const { provider, providerNotFound } = context;
   if (!provider) return <HostRegisterPrompt title="分析" providerNotFound={providerNotFound} />;
   if (!provider.memberRole) notFound();
 
@@ -40,11 +40,10 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
   const requestedExperience = first(query.experience);
   const period = analyticsPeriod(days, analyticsToday());
   const href = (values: { period?: AnalyticsPeriodDays; experience?: string | null }) => withQuery(HOST_ANALYTICS_PATH, {
-    providerId: linkProviderId,
     period: (values.period ?? days) === ANALYTICS_DEFAULT_PERIOD ? null : String(values.period ?? days),
     experience: values.experience === undefined ? requestedExperience : values.experience,
   });
-  const menuHref = withProvider(HOST_MENU_PATH, linkProviderId);
+  const menuHref = HOST_MENU_PATH;
   const load = await loadHostAnalytics(provider, { ...period, productId: requestedExperience });
 
   const head = (controls?: ReactNode, subtitle?: string) => (

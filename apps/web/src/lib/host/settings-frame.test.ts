@@ -4,7 +4,7 @@ import { hostSettingsIndexGroups } from "./settings-navigation";
 import type { HostProviderRole } from "./providers";
 
 const labels = (role: HostProviderRole | null, options: { articlesEnabled?: boolean; translationEntry?: boolean } = {}) =>
-  hostSettingsFrameGroups({ providerId: "provider-one", role, articlesEnabled: options.articlesEnabled ?? false, translationEntry: options.translationEntry ?? false })
+  hostSettingsFrameGroups({ role, articlesEnabled: options.articlesEnabled ?? false, translationEntry: options.translationEntry ?? false })
     .map((group) => [group.label, group.items.map((item) => item.label)]);
 
 describe("設定's left list (#844)", () => {
@@ -35,23 +35,23 @@ describe("設定's left list (#844)", () => {
 
   it("goes to the same addresses as the overview cards", () => {
     for (const role of ["OWNER", "COHOST", "EDITOR", "VIEWER"] as const) {
-      const overview = hostSettingsIndexGroups({ providerId: "provider-one", role, articlesEnabled: true, standaloneTranslation: { status: "live", enabled: true } })
+      const overview = hostSettingsIndexGroups({ role, articlesEnabled: true, standaloneTranslation: { status: "live", enabled: true } })
         .flatMap((group) => group.items.map((item) => [item.label, item.href]));
-      const list = hostSettingsFrameGroups({ providerId: "provider-one", role, articlesEnabled: true, translationEntry: true })
+      const list = hostSettingsFrameGroups({ role, articlesEnabled: true, translationEntry: true })
         .flatMap((group) => group.items.map((item) => [item.label, item.href]));
       expect(list).toEqual(overview);
     }
   });
 
   it("leaves メンバー out where members cannot be managed, and nothing else", () => {
-    const base = { providerId: "provider-one", role: "OWNER" as const, articlesEnabled: true, translationEntry: true };
+    const base = { role: "OWNER" as const, articlesEnabled: true, translationEntry: true };
     const keys = (membersEnabled?: boolean) => hostSettingsFrameGroups({ ...base, ...(membersEnabled === undefined ? {} : { membersEnabled }) }).flatMap((group) => group.items.map((item) => item.key));
     expect(keys(false)).toEqual(keys().filter((key) => key !== "members"));
     expect(keys(true)).toEqual(keys());
   });
 
   it("names each item once, so a screen can say which one it is", () => {
-    const keys = hostSettingsFrameGroups({ providerId: "provider-one", role: "OWNER", articlesEnabled: true, translationEntry: true }).flatMap((group) => group.items.map((item) => item.key));
+    const keys = hostSettingsFrameGroups({ role: "OWNER", articlesEnabled: true, translationEntry: true }).flatMap((group) => group.items.map((item) => item.key));
     expect(new Set(keys).size).toBe(keys.length);
     expect(keys).toEqual(["profile", "seller", "payout", "sales", "members", "calendar", "notifications", "articles", "translation"]);
   });
@@ -59,16 +59,16 @@ describe("設定's left list (#844)", () => {
 
 describe("the item 設定 opens on from lg (#844)", () => {
   const first = (role: HostProviderRole | null, options: { articlesEnabled?: boolean; translationEntry?: boolean } = {}) =>
-    hostSettingsDefaultItem(hostSettingsFrameGroups({ providerId: "provider-one", role, articlesEnabled: options.articlesEnabled ?? true, translationEntry: options.translationEntry ?? true }))?.href;
+    hostSettingsDefaultItem(hostSettingsFrameGroups({ role, articlesEnabled: options.articlesEnabled ?? true, translationEntry: options.translationEntry ?? true }))?.href;
 
   it("is プロフィール for the roles that have it", () => {
-    for (const role of ["OWNER", "COHOST", "EDITOR"] as const) expect(first(role)).toBe("/host/profile?providerId=provider-one");
+    for (const role of ["OWNER", "COHOST", "EDITOR"] as const) expect(first(role)).toBe("/host/profile");
   });
 
   it("is the first item that reads nothing from outside for a role without プロフィール: never 受取口座 or カレンダー連携", () => {
     // A viewer has no プロフィール and no 売り方 (the owner's): 通知設定 is what is left that reads nothing from outside.
-    expect(first("VIEWER")).toBe("/host/settings?providerId=provider-one&section=notifications");
-    expect(first(null)).toBe("/host/settings?providerId=provider-one&section=notifications");
+    expect(first("VIEWER")).toBe("/host/settings?section=notifications");
+    expect(first(null)).toBe("/host/settings?section=notifications");
     for (const role of ["OWNER", "COHOST", "EDITOR", "VIEWER", null] as const) {
       const href = first(role) ?? "";
       expect(href).not.toContain("section=payout");

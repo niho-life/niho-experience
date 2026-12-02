@@ -9,8 +9,7 @@ import { hostSettingsIndexGroups, hostSettingsSectionFromHash } from "@/lib/host
 import { HostIcon } from "./HostIcon";
 import { StatusPill } from "./ui";
 
-export function HostSettingsIndex({ providerId, role, articlesEnabled, standaloneTranslation, membersEnabled = true }: {
-  providerId: string;
+export function HostSettingsIndex({ role, articlesEnabled, standaloneTranslation, membersEnabled = true }: {
   role: HostProviderRole | null;
   articlesEnabled: boolean;
   standaloneTranslation: StandaloneTranslationSettingsLoad | null;
@@ -18,7 +17,7 @@ export function HostSettingsIndex({ providerId, role, articlesEnabled, standalon
   /** `false`: the server's facts say this host has no earlier-contract sale, so NIHOサポート is not offered (#891 10). */
 }) {
   const router = useRouter();
-  const groups = hostSettingsIndexGroups({ providerId, role, articlesEnabled, standaloneTranslation, membersEnabled });
+  const groups = hostSettingsIndexGroups({ role, articlesEnabled, standaloneTranslation, membersEnabled });
 
   useEffect(() => {
     const section = hostSettingsSectionFromHash(window.location.hash);

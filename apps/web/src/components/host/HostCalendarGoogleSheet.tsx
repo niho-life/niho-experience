@@ -100,7 +100,7 @@ export function HostCalendarGoogleSheet({ google, state, providerId, anchor, dis
           {google.connected ? <div className="divide-y divide-line border-y border-line">
             {state.kind === "reconnect" ? null : <button type="button" disabled={disabled || controlsPending} onClick={onSync} className="flex min-h-11 w-full items-center text-left text-action-sm  disabled:opacity-50">いま確認する</button>}
             {state.canReconnect && state.kind !== "reconnect" ? <a href={withProvider("/host/calendar/google/connect", providerId)} className="flex min-h-11 items-center text-action-sm ">つなぎ直す</a> : null}
-            <a href={hostSettingsSectionPath(providerId, "calendar")} className="flex min-h-11 items-center justify-between gap-2 text-action-sm ">ほかのカレンダーで見る<HostIcon name="chevronRight" className="size-4 text-muted" /></a>
+            <a href={hostSettingsSectionPath("calendar")} className="flex min-h-11 items-center justify-between gap-2 text-action-sm ">ほかのカレンダーで見る<HostIcon name="chevronRight" className="size-4 text-muted" /></a>
             <button type="button" disabled={disabled || controlsPending} onClick={() => setConfirming(true)} className="text-action min-h-11  text-danger disabled:opacity-50">接続を切る</button>
           </div> : null}
         </> : null}

@@ -8,7 +8,7 @@ import { HostSubHeader } from "@/components/host/HostSubHeader";
 import { HostPageBody, PageHead } from "@/components/host/ui";
 import { hostPageContext, loadHostReviews } from "@/host/data";
 import { GUEST_REVIEW_LOAD_FAILED_TEXT, GUEST_REVIEW_OWNER_ONLY_TEXT, loadGuestReviews } from "@/host/guest-reviews-server";
-import { HOST_MENU_PATH, HOST_REVIEWS_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_MENU_PATH, HOST_REVIEWS_PATH } from "@/lib/host/routes";
 
 export const metadata: Metadata = { title: "レビュー" };
 
@@ -45,9 +45,9 @@ export default async function HostReviewsPage({ searchParams }: { searchParams: 
   const context = await hostPageContext(await searchParams);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
-  const { provider, linkProviderId, providerNotFound } = context;
+  const { provider, providerNotFound } = context;
   if (!provider) return <HostRegisterPrompt title="レビュー" providerNotFound={providerNotFound} />;
-  const homeHref = withProvider(HOST_MENU_PATH, linkProviderId);
+  const homeHref = HOST_MENU_PATH;
   const pageNotice = providerNotFound ? "指定されたホストを開けませんでした。利用できるレビューを表示しています。" : undefined;
   // 予約者のレビュー kept in the experience DB (#108): the OWNER's reviews, each shown (and open to a reply) from when it was written, a page at a time. While closed, the screen below.
   const live = await loadGuestReviews(provider);
@@ -58,19 +58,18 @@ export default async function HostReviewsPage({ searchParams }: { searchParams: 
         reviews={live.reviews}
         experiences={live.experiences}
         now={live.now}
-        linkProviderId={linkProviderId}
         providerId={provider.id}
         pageNotice={pageNotice}
         live={{ revisions: live.revisions, nextCursor: live.nextCursor, counts: live.counts }}
       />
     );
   }
-  if (live.status === "error") return <ReviewsUnavailable homeHref={homeHref} title="レビューを読み込めませんでした" body={GUEST_REVIEW_LOAD_FAILED_TEXT} pageNotice={pageNotice} retryHref={withProvider(HOST_REVIEWS_PATH, linkProviderId)} />;
+  if (live.status === "error") return <ReviewsUnavailable homeHref={homeHref} title="レビューを読み込めませんでした" body={GUEST_REVIEW_LOAD_FAILED_TEXT} pageNotice={pageNotice} retryHref={HOST_REVIEWS_PATH} />;
   if (live.status === "owner-only") return <ReviewsUnavailable homeHref={homeHref} title={GUEST_REVIEW_OWNER_ONLY_TEXT} body="オーナーのアカウントでログインすると、レビューを読んで返信できます。" pageNotice={pageNotice} />;
   const { list, experiences, now } = loadHostReviews(provider);
   if (list.status === "unavailable") return <ReviewsUnavailable homeHref={homeHref} pageNotice={pageNotice} />;
   return (
     // Keyed by provider: another provider's reviews start from their own list.
-    <HostReviews key={provider.id} reviews={list.reviews} experiences={experiences} now={now} linkProviderId={linkProviderId} providerId={provider.id} pageNotice={pageNotice} />
+    <HostReviews key={provider.id} reviews={list.reviews} experiences={experiences} now={now} providerId={provider.id} pageNotice={pageNotice} />
   );
 }

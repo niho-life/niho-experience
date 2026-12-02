@@ -23,7 +23,7 @@ export default async function HostMembersPage({ searchParams }: { searchParams: 
   if (!provider) return <HostRegisterPrompt title="メンバー" />;
   const account = await hostAccountDisplay(session);
   return (
-    <HostSettingsFrame providerId={provider.id} providerName={provider.displayName} role={provider.memberRole} current="members">
+    <HostSettingsFrame providerName={provider.displayName} role={provider.memberRole} current="members">
       <HostPageBody width="form">
         {/* Keyed by provider and role: switching the provider starts from that provider's own team, never from the other one's
             candidate, typed address or ended state. */}

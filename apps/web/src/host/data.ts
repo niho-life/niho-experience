@@ -2,6 +2,7 @@ import "server-only";
 import type { ExperienceHostApiClient as SelectedExperienceHostApiClient } from "@niho-experience/api-client/host";
 import type { ExperienceHostApiClient as LegacyExperienceHostApiClient } from "@niho-experience/api-client/legacy-host";
 import { nihoIdOrNull, selectProvider, type HostProvider } from "@/lib/host/providers";
+import { chosenConsoleProviderId, readChosenProviderId } from "@/lib/host/chosen-provider-server";
 import { hostApiClient, isHostMock, loadHostProviders, readHostSession, selectedHostApiClient } from "@/lib/host/server";
 import { accessTokenUsable, nihoSessionOrNull, type HostSession, type NihoHostSession } from "@/lib/host/session";
 import { experiencePublicationRepository } from "@/lib/experience/store-server";
@@ -33,23 +34,36 @@ export interface HostPageContext {
   providers: HostProvider[];
   /** The provider this page shows; null when the account has none yet. */
   provider: HostProvider | null;
-  /** `?providerId=` named a provider this account cannot open; `provider` is the first one instead. */
+  /**
+   * The host asked for is not one of this account's hosts; `provider` is the first one instead. A product operator's host
+   * (resolveCalendarContext opens it) is one of these. A page's links never carry the host (#964): it stays chosen in a cookie.
+   */
   providerNotFound: boolean;
-  /** The URL's own `?providerId=` (when well formed), carried on every link of the page. */
-  linkProviderId: string | null;
+  /**
+   * This browser chose a host (#964) that this person cannot open (a host they left, another account's choice): it was ignored
+   * and the first host is shown, without a word. What came back for the chosen one (Stripe's way back) is not acted on here.
+   */
+  chosenIgnored: boolean;
 }
 
 /**
  * The signed-in host and the provider a console page shows. Null while the console
  * layout shows sign-in, refresh or error instead (it reads the same cached list).
+ *
+ * The host is the one the request names (`providerId`: a host API's explicit id) or, on a page, the one this browser chose
+ * (#964, chosen-provider.ts) when this person may open it. A host API passes `{ chosen: false }`: it acts on the host its
+ * screen shows, which the screen names, never on a choice made in another tab.
  */
-export async function hostPageContext(query: SearchParams): Promise<HostPageContext | null> {
+export async function hostPageContext(query: SearchParams, options: { readonly chosen?: boolean } = {}): Promise<HostPageContext | null> {
   const [load, session] = await Promise.all([loadHostProviders(), readHostSession()]);
   if (load.status !== "ok" || !session) return null;
-  const requested = typeof query.providerId === "string" ? query.providerId : null;
-  const linkProviderId = nihoIdOrNull(requested);
-  const { provider, requestedMissing } = selectProvider(load.providers, linkProviderId);
-  return { session, providers: load.providers, provider, providerNotFound: requested !== null && (requestedMissing || !linkProviderId), linkProviderId };
+  const named = typeof query.providerId === "string";
+  const chosen = named || options.chosen === false ? null : await readChosenProviderId();
+  const usableChosen = chosen === null ? null : await chosenConsoleProviderId(load);
+  const requested = named ? query.providerId as string : usableChosen;
+  const requestedId = nihoIdOrNull(requested);
+  const { provider, requestedMissing } = selectProvider(load.providers, requestedId);
+  return { session, providers: load.providers, provider, providerNotFound: requested !== null && (requestedMissing || !requestedId), chosenIgnored: chosen !== null && usableChosen === null };
 }
 
 export interface HostConsoleData {

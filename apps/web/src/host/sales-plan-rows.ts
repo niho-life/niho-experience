@@ -92,8 +92,9 @@ function planLabel(plan: NonNullable<SalesPlanProduct["salesPlan"]>, kind: Sales
  * 分からないときは null。保存したが結果を確かめられないときは "checking"：古い手数料を言い切らない）。販売プランが無い体験は、売り方を選ぶ理由が
  * サーバーにあれば「まだ選んでいません」、前の契約のホストなら「前の契約」。
  */
-export function salesPlanRow(product: SalesPlanProduct, context: { readonly providerId: string | null; readonly legacy: boolean | null; readonly legacyFeeBasisPoints: number | null | "checking" }): SalesPlanRow {
-  const href = hostExperienceSalesEditPath(context.providerId, product.id);
+export function salesPlanRow(product: SalesPlanProduct, context: { readonly legacy: boolean | null; readonly legacyFeeBasisPoints: number | null | "checking" }): SalesPlanRow {
+  // The experience's 販売プラン, for the host the console keeps chosen (#964): the link names no host.
+  const href = hostExperienceSalesEditPath(null, product.id);
   const base = { id: product.id, title: product.title || "（題のない体験）", href };
   const plan = product.salesPlan;
   if (plan === null) {

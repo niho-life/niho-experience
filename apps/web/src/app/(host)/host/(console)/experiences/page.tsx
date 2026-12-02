@@ -13,7 +13,6 @@ import { experienceMeta } from "@/host/format";
 import { experiencePath } from "@/host/home";
 import { experienceRating, reviewsHref } from "@/host/reviews";
 import { LISTING_STATUS } from "@/host/status";
-import { withProvider } from "@/lib/host/routes";
 import { providerPagesEnabled } from "@/lib/host/provider-pages-server";
 import { config } from "@/lib/config";
 import { screenProviderId } from "@/lib/host/api-path";
@@ -32,13 +31,13 @@ type SearchParams = Record<string, string | string[] | undefined>;
 export default async function HostExperiencesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const context = await hostPageContext(await searchParams);
   if (!context) return null;
-  const { provider, linkProviderId, providerNotFound } = context;
+  const { provider, providerNotFound } = context;
   if (!provider) return <HostRegisterPrompt title="体験" providerNotFound={providerNotFound} />;
   if (config.experienceHostPublicationApiEnabled) {
     return <HostPublicationWorkspace key={provider.id} providerId={screenProviderId(context)} owner={provider.memberRole === "OWNER"} publicSiteOrigin={new URL(config.siteUrl).origin} embedEnabled={config.embedEnabled} hostName={provider.displayName} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
   }
   if (providerPagesEnabled()) {
-    return <HostLiveExperiences providerId={provider.id} linkProviderId={linkProviderId} ratings={await loadExperienceRatings(provider)} providerNotFound={providerNotFound} />;
+    return <HostLiveExperiences providerId={provider.id} ratings={await loadExperienceRatings(provider)} providerNotFound={providerNotFound} />;
   }
   const { experiences } = await loadHostConsoleData(provider);
   const reviews = loadHostReviews(provider).list;
@@ -48,7 +47,7 @@ export default async function HostExperiencesPage({ searchParams }: { searchPara
     <HostPageBody>
       <PageHead title="体験" dock />
       {providerNotFound ? <p role="alert" className="mb-4 rounded-2xl bg-warn-pale px-4 py-3 text-warn">指定されたホストを開けませんでした。利用できる体験を表示しています。</p> : null}
-      {provider.memberRole === "OWNER" ? <HostPublishProgress hostName={provider.displayName} linkProviderId={linkProviderId} initialProducts={experiences.map((experience) => ({ id: experience.id, title: experience.title, status: experience.status === "live" ? "PUBLISHED" : "DRAFT", publicationBlockers: experience.status === "live" ? [] : experience.missing, pageBlockers: experience.missing, bookingBlockers: experience.missing, bookingOpen: experience.status === "live" }))} /> : null}
+      {provider.memberRole === "OWNER" ? <HostPublishProgress hostName={provider.displayName} providerId={provider.id} initialProducts={experiences.map((experience) => ({ id: experience.id, title: experience.title, status: experience.status === "live" ? "PUBLISHED" : "DRAFT", publicationBlockers: experience.status === "live" ? [] : experience.missing, pageBlockers: experience.missing, bookingBlockers: experience.missing, bookingOpen: experience.status === "live" }))} /> : null}
       <section aria-label="体験の一覧">
         {experiences.length ? (
           <ul className="grid gap-7 md:grid-cols-2 lg:grid-cols-3">
@@ -62,7 +61,7 @@ export default async function HostExperiencesPage({ searchParams }: { searchPara
                   </div>
                   <div className="min-w-0">
                     <Link
-                      href={withProvider(experiencePath(experience.id), linkProviderId)}
+                      href={experiencePath(experience.id)}
                       className="mt-3 block min-h-6 text-action   [overflow-wrap:anywhere] after:absolute after:inset-0 after:content-[''] focus-visible:outline-none focus-visible:after:rounded-[26px] focus-visible:after:outline-3 focus-visible:after:outline-moss"
                     >
                       {experience.title || "題名なし"}
@@ -70,7 +69,7 @@ export default async function HostExperiencesPage({ searchParams }: { searchPara
                     <p className="text-body  text-muted">{experienceMeta(experience)}</p>
                     {rating ? (
                       <Link
-                        href={withProvider(reviewsHref({ experience: experience.id }), linkProviderId)}
+                        href={reviewsHref({ experience: experience.id })}
                         className="relative z-[1] inline-block min-h-6 text-action-sm   whitespace-nowrap text-ink tabular-nums underline-offset-2 hover:text-ink hover:underline"
                       >
                         <span className="sr-only">レビュー </span>

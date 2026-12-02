@@ -71,8 +71,8 @@ const VALUE_HEIGHT = 24;
  * Six months, one color; the chosen month is dark. A negative month hangs under the line (in the warning color), an unknown one is a dashed line, 0 is a thin line:
  * all of them are still drawn (#843). The value sits over each bar; the link's name carries the exact amount.
  */
-export function SalesChart({ page, providerId }: { page: SalesOverview; providerId: string | null }) {
-  const href = (month: SalesMonth) => withQuery(HOST_SALES_PATH, { providerId, month: monthKey(month) });
+export function SalesChart({ page }: { page: SalesOverview }) {
+  const href = (month: SalesMonth) => withQuery(HOST_SALES_PATH, { month: monthKey(month) });
   const max = Math.max(0, ...page.chart.map(({ received }) => received ?? 0));
   const min = Math.min(0, ...page.chart.map(({ received }) => received ?? 0));
   // Nothing but 0 (or unknown) in six months: no bars to scale, so the plot is not left empty (#864); the months stay to choose from.

@@ -473,10 +473,10 @@ test("another provider's experience keeps ?providerId= on its links", async ({ p
   await signIn(page);
   await openEditor(page, "/host/experiences/calligraphy?providerId=sample-provider-studio");
   await expect(page.getByRole("textbox", { name: "題名" })).toHaveValue("鎌倉の書家と、自分の漢字を書く");
-  await expect(page.getByRole("link", { name: "体験へ戻る" })).toHaveAttribute("href", "/host/experiences?providerId=sample-provider-studio");
+  await expect(page.getByRole("link", { name: "体験へ戻る" })).toHaveAttribute("href", "/host/experiences");
   const host = panel(page, "ホストのプロフィール");
   await expect(host).toContainText("サンプル工房");
-  await expect(host.getByRole("link", { name: "紹介を編集" })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-studio");
+  await expect(host.getByRole("link", { name: "紹介を編集" })).toHaveAttribute("href", "/host/settings");
   // The sample kitchen's experiences are not this provider's.
   expect((await page.goto("/host/experiences/community-dinner?providerId=sample-provider-studio"))?.status()).toBe(404);
 });

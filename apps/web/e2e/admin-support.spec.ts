@@ -235,7 +235,7 @@ test("host settings lead to 売り方, where an earlier-contract host reaches it
   await page.goto("/host/settings");
   // 設定's entry is 売り方 now (NIHOサポート, the earlier contract's own screen, is folded inside it).
   const sales = page.locator("main").getByRole("link", { name: /^売り方/ });
-  await expect(sales).toHaveAttribute("href", /\/host\/settings\?providerId=[^&]+&section=sales$/);
+  await expect(sales).toHaveAttribute("href", /\/host\/settings\?section=sales$/);
   await expect(page.locator("main").getByRole("link", { name: /NIHOサポート/ })).toHaveCount(0);
   await sales.click();
   await expect(page.getByRole("heading", { level: 1, name: "売り方", exact: true })).toBeVisible();

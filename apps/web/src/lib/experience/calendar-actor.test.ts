@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ session: null as Record<string, unknown> | null, load: { status: "ok", actorId: "operator-a", providers: [] } as Record<string, unknown>, assignments: vi.fn(), config: { hostMailEnabled: false, otaGuestDetailsEnabled: false } }));
+const mocks = vi.hoisted(() => ({ chosen: null as string | null, session: null as Record<string, unknown> | null, load: { status: "ok", actorId: "operator-a", providers: [] } as Record<string, unknown>, assignments: vi.fn(), config: { hostMailEnabled: false, otaGuestDetailsEnabled: false } }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/config", () => ({ get config() { return mocks.config; } }));
 vi.mock("@/lib/host/server", async () => {
@@ -9,11 +9,13 @@ vi.mock("@/lib/host/server", async () => {
     noStoreJson: (body: unknown, status = 200) => NextResponse.json(body, { status }) };
 });
 vi.mock("@/lib/experience/store-server", () => ({ productOperatorRepository: () => ({ listAssignments: mocks.assignments }) }));
+vi.mock("@/lib/host/chosen-provider-server", () => ({ readChosenProviderId: async () => mocks.chosen }));
 
 import { calendarActor, resolveCalendarContext } from "./calendar-actor";
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.chosen = null;
   mocks.session = { accessToken: "sealed-token", accessTokenExpiresAt: Date.now() + 3600_000 };
   mocks.load = { status: "ok", actorId: "operator-a", providers: [{ id: "owned-provider", actorId: "operator-a", displayName: "Owned provider", memberRole: "OWNER" }] };
   mocks.assignments.mockResolvedValue([{ providerId: "provider-a", productId: "tea", productTitle: "Tea", sellerDisplayName: "Synthetic seller", assignmentLabel: "Teacher", grantVersion: 1 }]);
@@ -35,6 +37,24 @@ describe("calendar actor", () => {
       choice: { kind: "MEMBER", id: "owned-provider", memberRole: "OWNER" },
       providerNotFound: false,
     });
+  });
+
+  it("opens, on a page, the host this browser chose when it is one of the choices; a host API names its own (#964)", async () => {
+    mocks.load = { status: "ok", actorId: "operator-a", providers: [
+      { id: "owner-a", actorId: "operator-a", displayName: "Owner A", memberRole: "OWNER" },
+      { id: "owner-b", actorId: "operator-a", displayName: "Owner B", memberRole: "OWNER" },
+    ] };
+    mocks.chosen = "owner-b";
+    expect(await resolveCalendarContext({})).toMatchObject({ choice: { kind: "MEMBER", id: "owner-b" }, providerNotFound: false });
+    // As a host asked for: the product entry does not guess past it.
+    expect(await resolveCalendarContext({ experience: "product-synthetic" })).toMatchObject({ choice: { id: "owner-b" }, providerNotFound: false });
+    mocks.chosen = "provider-a";
+    expect(await resolveCalendarContext({})).toMatchObject({ choice: { kind: "OPERATOR", id: "provider-a" }, providerNotFound: false });
+    expect(await resolveCalendarContext({ providerId: "owner-a" })).toMatchObject({ choice: { id: "owner-a" } });
+    expect(await resolveCalendarContext({}, { chosen: false })).toMatchObject({ choice: { id: "owner-a" }, providerNotFound: false });
+    // A host this person cannot open is ignored, without a word.
+    mocks.chosen = "someone-else";
+    expect(await resolveCalendarContext({})).toMatchObject({ choice: { id: "owner-a" }, providerNotFound: false });
   });
 
   it("does not guess a workspace when a product entry has no unique OWNER", async () => {

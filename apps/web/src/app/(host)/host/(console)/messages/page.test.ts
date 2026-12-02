@@ -23,7 +23,6 @@ vi.mock("@/host/data", () => ({
     providers: [],
     provider: { id: "sample-provider", displayName: "Synthetic provider", memberRole: state.memberRole },
     providerNotFound: false,
-    linkProviderId: "sample-provider",
   }),
 }));
 vi.mock("@/host/guest-questions-server", () => ({
@@ -67,7 +66,7 @@ describe("Experience messages", () => {
     state.questions = LIVE;
     const view = await page({ booking: BOOKING });
     expect(view.type).toBe(HostMessages);
-    expect(view.props).toMatchObject({ newThread: NEW_THREAD, providerId: "sample-provider", linkProviderId: "sample-provider", live: { loaded: [NEW_THREAD.id], nextCursor: null } });
+    expect(view.props).toMatchObject({ newThread: NEW_THREAD, providerId: "sample-provider", live: { loaded: [NEW_THREAD.id], nextCursor: null } });
     expect(state.loadGuestQuestions).toHaveBeenCalledWith(expect.objectContaining({ id: "sample-provider" }), null, BOOKING, { nihoUserId: "sample-niho-user" });
   });
 
@@ -83,14 +82,14 @@ describe("Experience messages", () => {
     await expect(page({ booking: BOOKING })).rejects.toThrow("NOT_FOUND");
     state.questions = { status: "error" };
     const listError = await page();
-    expect(listError.props).toMatchObject({ isThread: false, messagesHref: "/host/messages?providerId=sample-provider", title: "メッセージを読み込めませんでした" });
+    expect(listError.props).toMatchObject({ isThread: false, messagesHref: "/host/messages", title: "メッセージを読み込めませんでした" });
     const renderUnavailable = (element: ReactElement<Record<string, unknown>>) => (element.type as (props: Record<string, unknown>) => ReactNode)(element.props);
     expect(elements(renderUnavailable(listError)).some((element) => element.type === HostSubHeader)).toBe(false);
     const threadError = await page({ thread: "th-3012" });
-    expect(threadError.props).toMatchObject({ isThread: true, messagesHref: "/host/messages?providerId=sample-provider" });
-    expect(elements(renderUnavailable(threadError)).find((element) => element.type === HostSubHeader)?.props).toMatchObject({ backLabel: "メッセージ", backHref: "/host/messages?providerId=sample-provider" });
+    expect(threadError.props).toMatchObject({ isThread: true, messagesHref: "/host/messages" });
+    expect(elements(renderUnavailable(threadError)).find((element) => element.type === HostSubHeader)?.props).toMatchObject({ backLabel: "メッセージ", backHref: "/host/messages" });
     state.questions = { status: "closed" };
-    expect((await page()).props).toMatchObject({ isThread: false, messagesHref: "/host/messages?providerId=sample-provider" });
+    expect((await page()).props).toMatchObject({ isThread: false, messagesHref: "/host/messages" });
   });
 
   it("読み込めなかったときは「読み直す」を出し、開いていた会話のまま開き直す。準備中は内部の言葉で説明しない（#869）", async () => {
@@ -100,9 +99,9 @@ describe("Experience messages", () => {
       return isValidElement<Record<string, unknown>>(action) && action.type === HostReloadAction ? action : undefined;
     };
     state.questions = { status: "error" };
-    expect(retryLink(await page())?.props.href).toBe("/host/messages?providerId=sample-provider");
-    expect(retryLink(await page({ thread: "th-3012" }))?.props.href).toBe("/host/messages?providerId=sample-provider&thread=th-3012");
-    expect(retryLink(await page({ booking: BOOKING }))?.props.href).toBe(`/host/messages?providerId=sample-provider&booking=${BOOKING}`);
+    expect(retryLink(await page())?.props.href).toBe("/host/messages");
+    expect(retryLink(await page({ thread: "th-3012" }))?.props.href).toBe("/host/messages?thread=th-3012");
+    expect(retryLink(await page({ booking: BOOKING }))?.props.href).toBe(`/host/messages?booking=${BOOKING}`);
     state.questions = { status: "closed" };
     const closed = await page();
     expect(retryLink(closed)).toBeUndefined();

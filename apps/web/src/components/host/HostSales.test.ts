@@ -22,7 +22,7 @@ function overview(values: (number | null)[], overrides: Partial<SalesOverview> =
   };
 }
 
-const chartHtml = (values: (number | null)[]) => renderToStaticMarkup(createElement(SalesChart, { page: overview(values), providerId: "sample-provider" }));
+const chartHtml = (values: (number | null)[]) => renderToStaticMarkup(createElement(SalesChart, { page: overview(values) }));
 const heightOf = (html: string) => Number(html.match(/relative grid grid-cols-6[^>]*style="height:(\d+(?:\.\d+)?)px"/)?.[1]);
 
 describe("売上のグラフ（#864）", () => {

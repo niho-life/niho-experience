@@ -42,7 +42,7 @@ test("設定の通常入口は役割に合う項目で、providerId を保って
   // From lg (the PC project) the overview is the left list of the two panes, and 設定 opens on the first item that reads nothing from outside (#844);
   // below it, the cards (一覧 → 詳細).
   if (desktop) {
-    await page.waitForURL("**/host/profile?providerId=sample-provider-kitchen");
+    await page.waitForURL("**/host/profile");
     await expect(page.getByRole("navigation", { name: "設定の項目", exact: true })).toBeVisible();
     await expect(main).toContainText("サンプルの台所 のメンバー全員に共通");
   } else {
@@ -52,13 +52,13 @@ test("設定の通常入口は役割に合う項目で、providerId を保って
   }
   const index = desktop ? page.getByRole("navigation", { name: "設定の項目", exact: true }) : main;
   await expect(index.getByRole("link")).toHaveCount(desktop ? 7 : 8);
-  await expect(main.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
+  await expect(main.getByRole("link", { name: "アカウント", exact: true })).toHaveAttribute("href", "/host/account");
   for (const label of ["プロフィール", "販売者表示", "受取口座", "通知設定", "カレンダー連携", "売り方", "同時通訳"]) {
     await expect(index.getByRole("link", { name: new RegExp(`^${label}`) }), label).toBeVisible();
   }
-  await expect(index.getByRole("link", { name: /^プロフィール/ })).toHaveAttribute("href", "/host/profile?providerId=sample-provider-kitchen");
-  await expect(index.getByRole("link", { name: /販売者表示/ })).toHaveAttribute("href", "/host/seller?providerId=sample-provider-kitchen");
-  await expect(index.getByRole("link", { name: /^売り方/ })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-kitchen&section=sales");
+  await expect(index.getByRole("link", { name: /^プロフィール/ })).toHaveAttribute("href", "/host/profile");
+  await expect(index.getByRole("link", { name: /販売者表示/ })).toHaveAttribute("href", "/host/seller");
+  await expect(index.getByRole("link", { name: /^売り方/ })).toHaveAttribute("href", "/host/settings?section=sales");
   await expect(index.getByRole("link", { name: /NIHOサポート/ })).toHaveCount(0);
   // This preview has no way to manage members, so 設定 does not offer it (#868); the screen itself is still at its address.
   await expect(index.getByRole("link", { name: /^メンバー/ })).toHaveCount(0);
@@ -71,18 +71,18 @@ test("設定の通常入口は役割に合う項目で、providerId を保って
   await audit(page, "settings index");
 
   await index.getByRole("link", { name: /^通知設定/ }).click();
-  await page.waitForURL("**/host/settings?providerId=sample-provider-kitchen&section=notifications");
+  await page.waitForURL("**/host/settings?section=notifications");
   await expect(page.getByRole("heading", { level: 1, name: "通知設定" })).toBeVisible();
   // One way back (#844): no breadcrumb. PC: the list stays on the left with this item chosen; below lg, the back link.
   await expect(page.getByRole("navigation", { name: "パンくずリスト" })).toHaveCount(0);
   if (isDesktop(testInfo.project.name)) {
     await expect(page.getByRole("navigation", { name: "設定の項目", exact: true }).getByRole("link", { name: "通知設定", exact: true })).toHaveAttribute("aria-current", "page");
   } else {
-    await expect(page.getByRole("link", { name: "設定へ戻る", exact: true })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-kitchen");
+    await expect(page.getByRole("link", { name: "設定へ戻る", exact: true })).toHaveAttribute("href", "/host/settings");
   }
 
   await page.goto("/host/settings?providerId=sample-provider-studio");
-  if (desktop) await page.waitForURL("**/host/profile?providerId=sample-provider-studio");
+  if (desktop) await page.waitForURL("**/host/profile");
   const studioIndex = desktop ? page.getByRole("navigation", { name: "設定の項目", exact: true }) : main;
   await expect(studioIndex.getByRole("link")).toHaveCount(desktop ? 3 : 4);
   for (const label of ["プロフィール", "通知設定", "カレンダー連携"]) {
@@ -95,7 +95,7 @@ test("設定の通常入口は役割に合う項目で、providerId を保って
   await expect(page.getByRole("region", { name: "通知設定", exact: true })).toContainText("オーナーが変えられます");
   // The address is the person's own: changed in their account, not here.
   await expect(page.getByRole("button", { name: "通知メールを変更", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("region", { name: "通知設定", exact: true }).getByRole("link", { name: "アカウントで変える" })).toHaveAttribute("href", "/host/account?providerId=sample-provider-studio");
+  await expect(page.getByRole("region", { name: "通知設定", exact: true }).getByRole("link", { name: "アカウントで変える" })).toHaveAttribute("href", "/host/account");
   await expect(page.getByRole("switch", { name: "新しいレビュー", exact: true })).toHaveCount(0);
   await expect(main.getByRole("switch", { name: "予約なしで同時通訳を使う" })).toHaveCount(0);
 });
@@ -129,7 +129,7 @@ test("予約なしの同時通訳はOWNERが設定でオンにしたときだけ
   await expect(enabled).not.toBeChecked();
   await expect(page.getByRole("status").filter({ hasText: "予約の「通訳」は消えます" })).toBeVisible();
   await page.goto(`/host/translate?providerId=${providerId}`);
-  await expect(page).toHaveURL(new RegExp(`/host/settings\\?providerId=${providerId}&section=translation#settings-advanced$`));
+  await expect(page).toHaveURL(new RegExp(`/host/settings\\?section=translation#settings-advanced$`));
   await expect(page.getByRole("heading", { level: 1, name: "同時通訳" })).toBeVisible();
 });
 
@@ -296,7 +296,7 @@ test("通知設定: 通知の種類の順序と固定条件を保ち、プレビ
   // One line (#868): no row that says "not available here", no address; the way to アカウント only.
   await expect(destinations).toContainText("あなた個人の設定です");
   await expect(destinations).not.toContainText("この環境では設定できません");
-  await expect(destinations.getByRole("link", { name: "アカウントで変える" })).toHaveAttribute("href", "/host/account?providerId=sample-provider-kitchen");
+  await expect(destinations.getByRole("link", { name: "アカウントで変える" })).toHaveAttribute("href", "/host/account");
   await expect(panel.getByRole("textbox")).toHaveCount(0);
   await expect(panel.getByRole("button")).toHaveCount(0);
 
@@ -395,7 +395,8 @@ test("カレンダー and 通知 have no WCAG 2.2 AA violations", async ({ page 
   await audit(page, "/host/settings (not connected, editor)");
 
   await signIn(page, "?mock=calendar-revoked");
-  await page.goto("/host/settings?section=all");
+  // The browser still keeps the studio chosen from the sign-in above (#964): name the kitchen, whose calendar is the revoked one.
+  await page.goto("/host/settings?providerId=sample-provider-kitchen&section=all");
   await expect(calendarPanel(page)).toContainText("接続が切れました");
   await audit(page, "/host/settings (revoked)");
 });
@@ -466,7 +467,8 @@ test.describe("320px narrow phone", () => {
     await inside(calendarPanel(page).getByRole("button", { name: "Google カレンダーをつなぐ" }), "Google カレンダーをつなぐ");
 
     await signIn(page, "?mock=calendar-revoked");
-    await page.goto("/host/settings?section=all");
+    // The studio stays chosen from the sign-in above (#964): name the kitchen, whose calendar is the revoked one.
+    await page.goto("/host/settings?providerId=sample-provider-kitchen&section=all");
     expect(await overflowX(page), "settings (revoked)").toBeLessThanOrEqual(0);
     await inside(calendarPanel(page).getByRole("button", { name: "もう一度つなぐ" }), "もう一度つなぐ");
   });
@@ -497,8 +499,8 @@ test("売り方は体験ごとの売り方を並べ、「変える」でその�
     await expect(row("合成の海辺の散歩")).toContainText("独立販売 10%");
     await expect(row("合成の新しい体験")).toContainText("まだ選んでいません");
     await expect(row("合成の古い体験")).toContainText("前の契約（15%）");
-    await expect(row("合成の茶の湯").getByRole("link", { name: /変える/ })).toHaveAttribute("href", "/host/experiences/p-niho?providerId=sample-provider-kitchen&edit=sales");
-    await expect(row("合成の新しい体験").getByRole("link", { name: /選ぶ/ })).toHaveAttribute("href", "/host/experiences/p-new?providerId=sample-provider-kitchen&edit=sales");
+    await expect(row("合成の茶の湯").getByRole("link", { name: /変える/ })).toHaveAttribute("href", "/host/experiences/p-niho?edit=sales");
+    await expect(row("合成の新しい体験").getByRole("link", { name: /選ぶ/ })).toHaveAttribute("href", "/host/experiences/p-new?edit=sales");
     // 前の契約の体験が同意を待っているので、前の契約の条件は開いている。今の同意（サポート ON・15%）が、そのまま中にある。
     const legacy = page.locator("details[data-legacy-terms]");
     await expect(legacy).toHaveAttribute("open", "");
@@ -511,7 +513,7 @@ test("売り方は体験ごとの売り方を並べ、「変える」でその�
   const change = page.getByRole("region", { name: "体験ごとの売り方" }).getByRole("listitem").filter({ hasText: "合成の海辺の散歩" }).getByRole("link", { name: /変える/ });
   await change.focus();
   await page.keyboard.press("Enter");
-  await page.waitForURL("**/host/experiences/p-own?providerId=sample-provider-kitchen&edit=sales");
+  await page.waitForURL("**/host/experiences/p-own?edit=sales");
 
   // オーナーのほかは、売り方を変えられない：設定の最初へ戻す（NIHOサポートのときと同じ）。
   await page.goto("/host/settings?providerId=sample-provider-studio&section=sales");

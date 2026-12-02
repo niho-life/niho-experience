@@ -139,8 +139,10 @@ export function withQuery(href: string, values: Record<string, string | null | u
 }
 
 /**
- * `path?providerId=…` when a provider is chosen: the query every console link carries between
- * pages. A page's own query (the bookings screen's `?filter=`) stays in front of it.
+ * `path?providerId=…` when a provider is named. A page's own query (the bookings screen's `?filter=`) stays in front of it.
+ * The console's own links between its pages do not name the host: it stays chosen in a cookie (#964, chosen-provider.ts).
+ * A link names it only where it chooses a host: the host switch, a link from outside the console (`/write`, a push, an email,
+ * a sign-in's way back), and the calls of the host APIs (hostApiPath), which act on the host their screen shows.
  */
 export function withProvider(path: string, providerId: string | null | undefined): string {
   return withQuery(path, { providerId });

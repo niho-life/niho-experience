@@ -10,7 +10,7 @@ const settings = { email: { addresses: ["kitchen@example.com"] }, items: [] };
 const render = (role: "OWNER" | "EDITOR") => {
   const view = notificationPanelView(role === "OWNER" ? settings : null, role, "live");
   const rows = view.kind === "owner" ? view.rows : [];
-  return renderToStaticMarkup(createElement(HostNotificationPanel, { view, rows, onToggle: () => {}, providerId: "provider-a" }))
+  return renderToStaticMarkup(createElement(HostNotificationPanel, { view, rows, onToggle: () => {} }))
     .replace(/<!-- -->/g, "");
 };
 
@@ -19,7 +19,7 @@ describe("設定 › 通知設定 › 通知の届け先", () => {
     for (const role of ["OWNER", "EDITOR"] as const) {
       const html = render(role);
       expect(html, role).toContain('aria-label="通知の届け先"');
-      expect(html, role).toContain('href="/host/account?providerId=provider-a"');
+      expect(html, role).toContain('href="/host/account"');
       expect(html, role).toContain("アカウントで変える");
       expect(html, role).toContain("あなた個人の設定です");
       for (const gone of ["この環境では設定できません", "アカウントに設定したメールアドレス", "端末ごとに設定", "kitchen@example.com", "宛先の変更は準備中です", "通知メールの宛先", "この端末のプッシュ通知"]) expect(html, `${role}: ${gone}`).not.toContain(gone);

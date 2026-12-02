@@ -1,5 +1,5 @@
 import { blockerNames, publicationStatusLabel, splitBlockers, type PublicationStatus } from "@/components/host/publication-stages";
-import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostExperienceSalesEditPath, hostPayoutSettingsPath, withProvider, withQuery } from "@/lib/host/routes";
+import { HOST_ACCOUNT_PATH, HOST_CALENDAR_PATH, HOST_EXPERIENCES_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PATH, hostExperienceSalesEditPath, hostPayoutSettingsPath, withQuery } from "@/lib/host/routes";
 
 /*
  * ホームの「公開までの道のり」(#706, epic #700): two stages, ① 体験のページを公開する (no payout account needed) and
@@ -78,11 +78,11 @@ export function checklistFinished(products: readonly ProgressProduct[]): boolean
   return products.length > 0 && nextExperience(products) === null;
 }
 
-export function publishChecklist(products: readonly ProgressProduct[], hostName: string, linkProviderId: string | null): PublishChecklist | null {
+/** The checklist's links name no host: the console keeps the one chosen (#964). */
+export function publishChecklist(products: readonly ProgressProduct[], hostName: string): PublishChecklist | null {
   if (checklistFinished(products)) return null;
   const product = nextExperience(products);
-  const link = (path: string) => withProvider(path, linkProviderId);
-  const editor = product ? link(`${HOST_EXPERIENCES_PATH}/${encodeURIComponent(product.id)}`) : link(`${HOST_EXPERIENCES_PATH}/new`);
+  const editor = product ? `${HOST_EXPERIENCES_PATH}/${encodeURIComponent(product.id)}` : `${HOST_EXPERIENCES_PATH}/new`;
   const { page, booking } = product ? splitBlockers(product) : { page: ["MANUSCRIPT_REQUIRED"], booking: [] };
   const all = [...page, ...booking];
   const pagePublic = product?.status === "PUBLISHED";
@@ -92,10 +92,10 @@ export function publishChecklist(products: readonly ProgressProduct[], hostName:
 
   const addressLeft = product !== null && page.includes("NOTIFICATION_ADDRESS_REQUIRED");
   const stage1Rows: ChecklistRow[] = [
-    { key: "host", title: "ホストの情報", detail: hostName ? `${hostName} として登録しました` : "登録しました", done: true, href: link(HOST_SETTINGS_PATH), action: "見る", next: false },
+    { key: "host", title: "ホストの情報", detail: hostName ? `${hostName} として登録しました` : "登録しました", done: true, href: HOST_SETTINGS_PATH, action: "見る", next: false },
     ...(addressLeft ? [{
       key: "notification", title: "通知メールの宛先の確認", detail: "確認のメールのリンクを開くと、ページを公開できます",
-      done: false, href: `${link(HOST_ACCOUNT_PATH)}#account-notification`, action: "確認する", next: false,
+      done: false, href: `${HOST_ACCOUNT_PATH}#account-notification`, action: "確認する", next: false,
     }] : []),
     {
       key: "page", title: "体験のページを作る",
@@ -136,28 +136,28 @@ export function publishChecklist(products: readonly ProgressProduct[], hostName:
     ...(supportLeft && !planChosen ? [{
       key: "support", title: "売上の受け取り方", done: false,
       detail: hasAny(all, ["FEE_SETTINGS_REQUIRED"]) ? "手数料の設定は運営側で行います" : "サポートの条件と手数料を確かめて、同意します",
-      href: `${link(HOST_SETTINGS_PATH)}#settings-support`, action: "選ぶ", next: false,
+      href: `${HOST_SETTINGS_PATH}#settings-support`, action: "選ぶ", next: false,
     }] : [{
       key: "sales-plan", title: "売り方を選ぶ", done: planDone,
       detail: planName ? `選んだ売り方：${planName}` : planDone ? "選びました" : "NIHO に任せるか、自分で売るかを選びます",
-      href: hostExperienceSalesEditPath(linkProviderId, product.id), action: planDone ? "見る" : "選ぶ", next: false,
+      href: hostExperienceSalesEditPath(null, product.id), action: planDone ? "見る" : "選ぶ", next: false,
     }]),
     {
       key: "payout", title: "受取口座", done: payoutChecked && !payoutLeft,
       detail: !planDone ? verifiedAfterPlan
         : !payoutChecked ? "まだ確かめていません。報酬を受け取るのに必要です"
           : !payoutLeft ? "準備ができました" : "本人確認と口座の登録は Stripe の画面で行います（10分ほど）",
-      href: hostPayoutSettingsPath(linkProviderId), action: payoutChecked && payoutLeft ? "つなぐ" : "見る", next: false,
+      href: hostPayoutSettingsPath(null), action: payoutChecked && payoutLeft ? "つなぐ" : "見る", next: false,
     },
     ...(sellerNeeded ? [{
       key: "seller", title: "販売者表示", done: !sellerLeft,
       detail: !sellerLeft ? "登録しました" : "予約の画面とページの末尾に出る、販売者の情報です",
-      href: link(HOST_SELLER_PATH), action: sellerLeft ? "入れる" : "見る", next: false,
+      href: HOST_SELLER_PATH, action: sellerLeft ? "入れる" : "見る", next: false,
     }] : []),
     {
       key: "schedule", title: "開催枠", done: !scheduleLeft,
       detail: !scheduleLeft ? "入っています" : "予約を受ける日にちと時間を入れます",
-      href: withQuery(HOST_CALENDAR_PATH, { providerId: linkProviderId, experience: product.id }),
+      href: withQuery(HOST_CALENDAR_PATH, { experience: product.id }),
       action: scheduleLeft ? "入れる" : "見る", next: false,
     },
     {

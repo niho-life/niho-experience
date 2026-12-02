@@ -71,7 +71,7 @@ export default async function HostSessionPage({ searchParams }: { searchParams: 
   const context = await hostPageContext(query);
   // The console layout shows sign-in, refresh and error states.
   if (!context) return null;
-  const { provider, linkProviderId, providerNotFound } = context;
+  const { provider, providerNotFound } = context;
   const { mockScenario } = context.session;
   const otaShown = otaBookingsShown(mockScenario);
   const session = sessionQueryOf(query);
@@ -84,11 +84,11 @@ export default async function HostSessionPage({ searchParams }: { searchParams: 
     if (calendar?.choice?.kind !== "OPERATOR") return <HostRegisterPrompt title="予約" providerNotFound={providerNotFound} />;
     if (!session) notFound();
     const ota = await loadOtaSession(calendar.choice.id, null, session, mockScenario);
-    const backHref = bookingsHref({ providerId: linkProviderId });
+    const backHref = bookingsHref();
     if (ota.status === "error") return <SessionUnavailable backHref={backHref} title="参加者を読み込めませんでした" body={OTA_BOOKING_LOAD_FAILED_TEXT} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined} retryHref={selfHref(query)} />;
     const view = ota.status === "live" ? withOtaGuests(null, ota.bookings, session) : null;
     if (!view || ota.status !== "live") notFound();
-    return <HostSession key={key(calendar.choice.id)} session={view} now={ota.now} providerId={linkProviderId} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined} site={{ providerId: calendar.choice.id, messages: false, attendance: false }} ota={{ attendance: ota.attendance }} />;
+    return <HostSession key={key(calendar.choice.id)} session={view} now={ota.now} pageNotice={providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined} site={{ providerId: calendar.choice.id, messages: false, attendance: false }} ota={{ attendance: ota.attendance }} />;
   }
   if (provider.memberRole === "EDITOR") notFound();
   if (!session) notFound();
@@ -97,7 +97,7 @@ export default async function HostSessionPage({ searchParams }: { searchParams: 
   const ota = otaLoad.status === "live" ? { attendance: otaLoad.attendance } : null;
   const otaNow = otaLoad.status === "live" ? otaLoad.now : "";
   const site = await loadSiteSession(provider, session);
-  const backHref = bookingsHref({ providerId: linkProviderId });
+  const backHref = bookingsHref();
   const pageNotice = providerNotFound ? "指定されたホストを開けませんでした。利用できる予約を表示しています。" : undefined;
   if (site.status === "error") return <SessionUnavailable backHref={backHref} title="参加者を読み込めませんでした" body={SITE_SESSION_LOAD_FAILED_TEXT} pageNotice={pageNotice} retryHref={selfHref(query)} />;
   if (site.status === "closed" && !otaGuests.length) return <SessionUnavailable backHref={backHref} pageNotice={pageNotice} />;
@@ -108,7 +108,6 @@ export default async function HostSessionPage({ searchParams }: { searchParams: 
       key={key(provider.id)}
       session={view}
       now={site.status === "live" ? site.now : otaNow}
-      providerId={linkProviderId}
       pageNotice={pageNotice}
       site={{ providerId: provider.id, messages: site.status === "live" && site.messages, attendance: site.status === "live" && site.attendance, preview: site.status === "live" ? site.preview : undefined }}
       ota={ota}

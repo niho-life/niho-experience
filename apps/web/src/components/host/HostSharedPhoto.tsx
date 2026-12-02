@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
-import { HOST_EXPERIENCES_PATH, HOST_PROFILE_PATH, HOST_SHARED_QUERY, withProvider } from "@/lib/host/routes";
+import { HOST_EXPERIENCES_PATH, HOST_PROFILE_PATH, HOST_SHARED_QUERY } from "@/lib/host/routes";
 import { clearSharedPhoto, holdSharedPhoto, markSharedPhotoMissed, sharedPhotoState, subscribeSharedPhoto, takeSharedPhotoFromWorker } from "@/lib/host/shared-photo";
 import { consoleButtonClass } from "./host-ui";
 
@@ -39,11 +39,9 @@ export function HostSharedPhotoReceiver({ enabled }: { enabled: boolean }) {
 export function HostSharedPhotoNotice() {
   const { photo, missed } = useSharedPhoto();
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   if (!photo && !missed) return null;
   const onExperiences = pathname === HOST_EXPERIENCES_PATH || pathname.startsWith(`${HOST_EXPERIENCES_PATH}/`);
   const onProfile = pathname === HOST_PROFILE_PATH;
-  const profileHref = withProvider(HOST_PROFILE_PATH, searchParams.get("providerId"));
   return (
     <div role="status" className={BOX}>
       {photo ? (
@@ -53,7 +51,7 @@ export function HostSharedPhotoNotice() {
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         {photo && !onExperiences ? <Link href={HOST_EXPERIENCES_PATH} className={consoleButtonClass("secondary", "sm")}>体験を開く</Link> : null}
-        {photo && !onProfile ? <Link href={profileHref} className={consoleButtonClass("secondary", "sm")}>プロフィールを開く</Link> : null}
+        {photo && !onProfile ? <Link href={HOST_PROFILE_PATH} className={consoleButtonClass("secondary", "sm")}>プロフィールを開く</Link> : null}
         <button type="button" className={consoleButtonClass("secondary", "sm")} onClick={clearSharedPhoto}>{photo ? "この写真を使わない" : "閉じる"}</button>
       </div>
     </div>

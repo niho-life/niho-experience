@@ -2,7 +2,6 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import type { HostCalendarData } from "@/experience/calendar-contract";
-import { withProvider } from "@/lib/host/routes";
 import { availabilityLabel, dateLabel, timeLabel, WEEKDAY_LABELS } from "./calendar-ui";
 import { HostAirbnbGoogleSetup } from "./HostAirbnbGoogleSetup";
 import { channelSummary, HostCalendarChannelDetails, type HostChannelState } from "./HostCalendarChannels";
@@ -112,7 +111,7 @@ export function HostCalendarOccurrenceSheet({ item, data, providerId, productEdi
     {feedback}
     {pane === "occurrence" ? <>
       <div className="flex min-w-0 items-center gap-3">
-        {canOpenProduct && !blocked ? <Link href={draftPreparation ? productHref : withProvider(productHref, providerId)} className="text-action flex min-h-11 min-w-0 flex-1 items-center gap-3  underline-offset-4 hover:underline">
+        {canOpenProduct && !blocked ? <Link href={productHref} className="text-action flex min-h-11 min-w-0 flex-1 items-center gap-3  underline-offset-4 hover:underline">
           <ProductCover cover={cover} title={item.experienceTitle} />
           <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{item.experienceTitle}</span><DetailArrow />
         </Link> : <><ProductCover cover={cover} title={item.experienceTitle} /><span className="min-w-0 [overflow-wrap:anywhere]">{item.experienceTitle}</span></>}
@@ -145,7 +144,7 @@ export function HostCalendarOccurrenceSheet({ item, data, providerId, productEdi
           className="min-h-11 underline underline-offset-4 disabled:opacity-50">元に戻す</button> : null}
       </div> : null}
       <div ref={rows} className="mt-3 divide-y divide-line border-y border-line">
-        {hasCounts ? <BookingRow item={item} href={!draftPreparation && canOpenBookings && hasBookings && !blocked ? withProvider("/host/bookings", providerId) : null} /> : null}
+        {hasCounts ? <BookingRow item={item} href={!draftPreparation && canOpenBookings && hasBookings && !blocked ? "/host/bookings" : null} /> : null}
         {canReschedule ? <button type="button" disabled={disabled} data-calendar-pane="date" onClick={() => openPane("date")} aria-label="日時を変更" className={ROW}><strong>日時</strong><span className="ml-auto text-muted">{item.localStartTime}</span><DetailArrow /></button> :
           <div className={ROW}><strong>日時</strong>{hasBookings ? <span className="text-meta text-muted">予約があるため変更できません</span> : null}</div>}
         {occurrenceRule && !draftPreparation ? <button type="button" data-calendar-pane="repeat" onClick={() => openPane("repeat")} className={ROW}>

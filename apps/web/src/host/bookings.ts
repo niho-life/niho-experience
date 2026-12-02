@@ -529,7 +529,10 @@ export interface BookingsQuery {
   booking?: string | null;
 }
 
-/** The bookings screen's address: `?providerId=`, the filter, the experience and the booking. */
+/**
+ * The bookings screen's address: the filter, the experience and the booking. A link from outside the console (a push, the calendar
+ * feed) also names the host (`providerId`), which the console then keeps chosen (#964); the console's own links do not.
+ */
 export function bookingsHref({ providerId, filter, experience, booking }: BookingsQuery = {}): string {
   return withQuery(HOST_BOOKINGS_PATH, { providerId, filter: filter === "upcoming" ? null : filter, experience, booking });
 }
@@ -544,7 +547,7 @@ export interface SessionQuery {
   offer: string;
 }
 
-/** この回's address, under 予約: `?providerId=`, then the session. */
+/** この回's address, under 予約: the session (and the host, from outside the console only: see bookingsHref). */
 export function sessionHref({ providerId, ...session }: SessionQuery & { providerId?: string | null }): string {
   return withQuery(HOST_BOOKING_SESSION_PATH, { providerId, date: session.date, start: session.start, experience: session.experience, offer: session.offer });
 }

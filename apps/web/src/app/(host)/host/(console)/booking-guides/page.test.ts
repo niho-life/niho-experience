@@ -8,13 +8,9 @@ import HostBookingGuidesPage from "./page";
 describe("legacy booking guide route", () => {
   beforeEach(() => { state.href = ""; });
 
-  it("redirects to the experience list and preserves the selected provider", async () => {
-    await expect(HostBookingGuidesPage({ searchParams: Promise.resolve({ providerId: "provider-one" }) })).rejects.toThrow("redirected");
-    expect(state.href).toBe("/host/experiences?providerId=provider-one");
-  });
-
-  it("keeps the first providerId when the old URL contains multiple values", async () => {
-    await expect(HostBookingGuidesPage({ searchParams: Promise.resolve({ providerId: ["provider-one", "provider-two"] }) })).rejects.toThrow("redirected");
-    expect(state.href).toBe("/host/experiences?providerId=provider-one");
+  // An old `?providerId=` is taken into the chosen host on the way (proxy, #964); the page itself names no host.
+  it("redirects to the experience list", () => {
+    expect(() => HostBookingGuidesPage()).toThrow("redirected");
+    expect(state.href).toBe("/host/experiences");
   });
 });

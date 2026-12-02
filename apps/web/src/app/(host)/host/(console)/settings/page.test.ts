@@ -11,6 +11,7 @@ const state = vi.hoisted(() => ({
   loadExperiencePayout: vi.fn(),
   providerRole: "OWNER",
   providerNotFound: false,
+  chosenIgnored: false,
   translateEnabled: true,
   loadStandaloneTranslationSetting: vi.fn(),
 }));
@@ -22,7 +23,7 @@ vi.mock("@/host/data", () => ({
     providers: [],
     provider: { id: "provider-one", displayName: "Synthetic provider", memberRole: state.providerRole },
     providerNotFound: state.providerNotFound,
-    linkProviderId: "provider-one",
+    chosenIgnored: state.chosenIgnored,
   }),
   loadHostConsoleData: state.loadConsole,
   loadHostPayout: state.loadPayout,
@@ -67,6 +68,7 @@ beforeEach(() => {
   state.loadAddress.mockReset();
   state.loadExperiencePayout.mockReset();
   state.providerRole = "OWNER";
+  state.chosenIgnored = false;
   state.translateEnabled = true;
   state.loadStandaloneTranslationSetting.mockReset();
   state.loadStandaloneTranslationSetting.mockResolvedValue({ status: "live", enabled: false });
@@ -78,10 +80,10 @@ describe("host settings server assembly", () => {
       try { await HostSettingsPage({ searchParams: Promise.resolve(query) }); } catch (error) { return (error as { digest?: string }).digest ?? String(error); }
       return null;
     };
-    expect(await redirected({ providerId: "provider-one", section: "team" })).toContain("/host/members?providerId=provider-one");
-    expect(await redirected({ providerId: "provider-one", section: "account", niho: ["linked"] })).toContain("/host/account?providerId=provider-one&niho=linked");
-    expect(await redirected({ providerId: "provider-one", section: "device" })).toContain("/host/account?providerId=provider-one#account-device");
-    expect(await redirected({ providerId: "provider-one", section: "meeting" })).toContain("/host/experiences?providerId=provider-one");
+    expect(await redirected({ providerId: "provider-one", section: "team" })).toContain("/host/members");
+    expect(await redirected({ providerId: "provider-one", section: "account", niho: ["linked"] })).toContain("/host/account?niho=linked");
+    expect(await redirected({ providerId: "provider-one", section: "device" })).toContain("/host/account#account-device");
+    expect(await redirected({ providerId: "provider-one", section: "meeting" })).toContain("/host/experiences");
     expect(state.loadConsole).not.toHaveBeenCalled();
   });
 
@@ -91,8 +93,8 @@ describe("host settings server assembly", () => {
       try { await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one", section: "support" }) }); } catch (error) { return (error as { digest?: string }).digest ?? String(error); }
       return null;
     };
-    expect(await redirected("OWNER")).toContain("/host/settings?providerId=provider-one&section=sales");
-    expect(await redirected("EDITOR")).toContain("/host/settings?providerId=provider-one");
+    expect(await redirected("OWNER")).toContain("/host/settings?section=sales");
+    expect(await redirected("EDITOR")).toContain("/host/settings");
     expect(state.loadConsole).not.toHaveBeenCalled();
   });
 
@@ -108,12 +110,23 @@ describe("host settings server assembly", () => {
     }
   });
 
+  it("does not act on Stripe's way back for a host this person cannot open, kept chosen on the way here (#964)", async () => {
+    state.loadConsole.mockResolvedValue({ settings: {}, googleConnection: null });
+    state.loadPayout.mockResolvedValue({ load: { status: "unavailable" }, notice: null, redirectTo: null });
+    state.chosenIgnored = true;
+    // The overview, as for a host that could not be opened: Stripe is not asked for a new link for the host shown instead.
+    await HostSettingsPage({ searchParams: Promise.resolve({ connect: "refresh" }) }).catch(() => undefined);
+    expect(state.loadPayout).not.toHaveBeenCalled();
+    state.chosenIgnored = false;
+    await HostSettingsPage({ searchParams: Promise.resolve({ connect: "refresh" }) }).catch(() => undefined);
+    expect(state.loadPayout).toHaveBeenCalledWith(expect.anything(), { connect: "refresh" });
+  });
+
   it("renders the overview from provider context without loading every setting", async () => {
     const tree = elements(await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one" }) }));
     const settingsIndex = tree.find((element) => element.type === HostSettingsIndex);
     expect(settingsIndex?.key).toBe("provider-one");
     expect(settingsIndex?.props).toMatchObject({
-      providerId: "provider-one",
       role: "OWNER",
       articlesEnabled: true,
       standaloneTranslation: { status: "live", enabled: false },
@@ -131,9 +144,9 @@ describe("host settings server assembly", () => {
       state.providerRole = role;
       return elements(await HostSettingsPage({ searchParams: Promise.resolve({ providerId: "provider-one", ...query }) })).find((element) => element.type === HostSettingsDefaultItem)?.props.href;
     };
-    expect(await opensOn("OWNER")).toBe("/host/profile?providerId=provider-one");
-    expect(await opensOn("EDITOR")).toBe("/host/profile?providerId=provider-one");
-    expect(await opensOn("VIEWER")).toBe("/host/settings?providerId=provider-one&section=notifications");
+    expect(await opensOn("OWNER")).toBe("/host/profile");
+    expect(await opensOn("EDITOR")).toBe("/host/profile");
+    expect(await opensOn("VIEWER")).toBe("/host/settings?section=notifications");
     // A section screen stays where it is (Stripe's way back and the other sections draw no overview at all).
     expect(await opensOn("OWNER", { section: "translation" })).toBeUndefined();
   });

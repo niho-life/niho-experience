@@ -13,7 +13,7 @@ import {
   type ExperiencePayoutLoad,
 } from "@/host/payout-account";
 import { hostApiPath } from "@/lib/host/api-path";
-import { HOST_DIRECT_ONBOARDING_PATH, HOST_DIRECT_SELLER_PATH, HOST_PAYOUT_CONSENT_PATH, HOST_PAYOUT_ONBOARDING_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PAYOUT_ANCHOR, withProvider } from "@/lib/host/routes";
+import { HOST_DIRECT_ONBOARDING_PATH, HOST_DIRECT_SELLER_PATH, HOST_PAYOUT_CONSENT_PATH, HOST_PAYOUT_ONBOARDING_PATH, HOST_SELLER_PATH, HOST_SETTINGS_PAYOUT_ANCHOR } from "@/lib/host/routes";
 import { FieldRow } from "./fields";
 import { HostSettingsSection } from "./HostSettingsSection";
 import { hostActionClass } from "./host-ui";
@@ -130,7 +130,7 @@ function DirectPayout({ providerId, section }: { providerId: string; section: Di
         {ready && section.disclosure === "missing" ? (
           <>
             <p className="text-warn">{PAYOUT_ACCOUNT_TEXT.directDisclosureFirst}</p>
-            <div><a href={withProvider(HOST_SELLER_PATH, providerId)} className={hostActionClass("primary")}>販売者表示を入力する</a></div>
+            <div><a href={HOST_SELLER_PATH} className={hostActionClass("primary")}>販売者表示を入力する</a></div>
           </>
         ) : null}
         {ready && section.disclosure === "ready" && section.accountLast4 && section.consentVersion !== "" ? (

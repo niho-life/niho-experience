@@ -3,7 +3,6 @@
 import { useId, type ReactNode } from "react";
 import Link from "next/link";
 import type { BookingNeed } from "@/host/booking-needs";
-import { withProvider } from "@/lib/host/routes";
 import { hostActionClass } from "./host-ui";
 import { InitialAvatar, StatusPill } from "./ui";
 
@@ -13,9 +12,8 @@ import { InitialAvatar, StatusPill } from "./ui";
  * opens the booking beside the list (承認・返金・取消 are answered there, after the host has read it, so none is a button here).
  * The first row's button is the screen's one leaf button, and only while no booking is open (the open booking has its own).
  */
-export function HostBookingTodos({ needs, providerId, bookingHref, leaf, count = needs.length, extra }: {
+export function HostBookingTodos({ needs, bookingHref, leaf, count = needs.length, extra }: {
   needs: readonly BookingNeed[];
-  providerId: string | null;
   /** The address that opens a booking beside the list (the page moves there without loading again). */
   bookingHref: (bookingId: string) => string;
   /** The first row's button is leaf-colored. */
@@ -35,7 +33,7 @@ export function HostBookingTodos({ needs, providerId, bookingHref, leaf, count =
       </h2>
       <ul>
         {needs.map((need, index) => (
-          <NeedRow key={need.key} need={need} href={need.bookingId ? bookingHref(need.bookingId) : need.action.href ? withProvider(need.action.href, providerId) : null} leaf={leaf && index === 0} />
+          <NeedRow key={need.key} need={need} href={need.bookingId ? bookingHref(need.bookingId) : need.action.href ?? null} leaf={leaf && index === 0} />
         ))}
       </ul>
       {extra}

@@ -13,7 +13,7 @@ const render = (props: Parameters<typeof HostPublishProgress>[0]) => renderToSta
 describe("HostPublishProgress (#706, #891)", () => {
   it("draws the two stages, opens only the one the host is in, and each row links to its screen", () => {
     const html = render({
-      hostName: "合成ホスト", linkProviderId: null,
+      hostName: "合成ホスト", providerId: null,
       initialProducts: [{ id: "p1", title: "Walk", status: "DRAFT", publicationBlockers: ["CONNECT_NOT_READY"], pageBlockers: [], bookingBlockers: ["CONNECT_NOT_READY"], bookingOpen: false }],
     });
     expect(html).toContain("公開までの道のり");
@@ -29,7 +29,7 @@ describe("HostPublishProgress (#706, #891)", () => {
   });
 
   it("before the first experience: the first stage is open, and the second is only its heading and 「あとで行うこと」 (nothing is called done)", () => {
-    const html = render({ hostName: "合成ホスト", linkProviderId: null, initialProducts: [] });
+    const html = render({ hostName: "合成ホスト", providerId: null, initialProducts: [] });
     expect(html).toContain("予約を受けるまで");
     expect(html).toContain("あとで行うこと");
     expect(html.match(/<details/g)).toHaveLength(1);
@@ -38,8 +38,8 @@ describe("HostPublishProgress (#706, #891)", () => {
   });
 
   it("is empty when every experience takes bookings, and nothing is drawn before the list is read", () => {
-    expect(render({ hostName: "x", linkProviderId: null, initialProducts: [{ id: "p1", title: "Walk", status: "PUBLISHED", publicationBlockers: [], bookingOpen: true }] })).toBe("");
-    expect(render({ hostName: "x", linkProviderId: null })).toBe("");
+    expect(render({ hostName: "x", providerId: null, initialProducts: [{ id: "p1", title: "Walk", status: "PUBLISHED", publicationBlockers: [], bookingOpen: true }] })).toBe("");
+    expect(render({ hostName: "x", providerId: null })).toBe("");
   });
 
   it("reads the list API's products and leaves out one that does not look right", () => {

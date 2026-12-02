@@ -8,7 +8,6 @@ import { hostPageContext, loadHostExperienceEditor } from "@/host/data";
 import { experiencePath } from "@/host/home";
 import { config } from "@/lib/config";
 import { screenProviderId } from "@/lib/host/api-path";
-import { withProvider } from "@/lib/host/routes";
 
 export const metadata: Metadata = { title: "自分のサイトに貼る" };
 
@@ -27,13 +26,13 @@ export default async function HostExperienceEmbedPage({ params, searchParams }: 
     const context = await hostPageContext(query);
     if (!context) return null;
     const providerId = screenProviderId(context);
-    return <HostEmbedWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} siteOrigin={siteOrigin} backHref={withProvider(`/host/experiences/${encodeURIComponent(id)}`, providerId)} pageNotice={context.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
+    return <HostEmbedWorkspace key={`${providerId ?? "none"}/${id}`} productId={id} providerId={providerId} siteOrigin={siteOrigin} backHref={`/host/experiences/${encodeURIComponent(id)}`} pageNotice={context.providerNotFound ? "指定されたホストを開けませんでした。利用できる体験を表示しています。" : undefined} />;
   }
   const context = await hostPageContext(query);
   if (!context) return null;
-  const { provider, linkProviderId, providerNotFound } = context;
+  const { provider, providerNotFound } = context;
   if (!provider) return <HostRegisterPrompt title="体験" providerNotFound={providerNotFound} />;
-  const backHref = withProvider(experiencePath(id), linkProviderId);
+  const backHref = experiencePath(id);
   const { editor } = await loadHostExperienceEditor(provider, id);
   if (editor.status === "missing") notFound();
   if (editor.status === "unavailable") {

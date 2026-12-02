@@ -10,7 +10,6 @@ vi.mock("@/host/data", () => ({
     providers: [],
     provider: state.provider,
     providerNotFound: false,
-    linkProviderId: state.provider?.id ?? null,
   }),
 }));
 vi.mock("@/lib/host/provider-operations-server", () => ({ providerOperationsEnabled: () => false }));
@@ -40,7 +39,7 @@ describe("host members page", () => {
     state.hostTeamEnabled = true;
     const tree = elements(await HostMembersPage({ searchParams: Promise.resolve({ providerId: "provider-one" }) }));
     expect(tree.find((element) => element.type === HostOperatingTeamPanel)?.props).toMatchObject({ providerId: "provider-one", providerName: "Synthetic provider", role: "OWNER", mode: "native" });
-    expect(tree.find((element) => element.type === HostSettingsFrame)?.props).toMatchObject({ providerId: "provider-one", providerName: "Synthetic provider", role: "OWNER", current: "members" });
+    expect(tree.find((element) => element.type === HostSettingsFrame)?.props).toMatchObject({ providerName: "Synthetic provider", role: "OWNER", current: "members" });
   });
 
   it("tells the panel whether the owner invites by email (#636): off unless the flag is on", async () => {

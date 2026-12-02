@@ -1,15 +1,19 @@
 import type { ReactNode } from "react";
 import type { AddHostState, HostConsoleChoice } from "@/lib/host/providers";
 import { HostAutomaticBackHeader, HostConsoleChoices, HostTabBar, HostTopHeading } from "./HostNav";
+import { HostSelectedProvider } from "./HostSelectedProvider";
+import { HostChosenProviderSync } from "./HostChosenProviderSync";
 import { HostHeader } from "./HostHeader";
 import { HostBadgesProvider } from "./HostBadges";
 import { HostTranslationProvider } from "./HostTranslationContext";
 import type { HostAccount } from "./ui";
 
 /** Desktop header (72px, `--host-top`) and role-based mobile dock for the signed-in host console. */
-export function HostShell({ account, providers, nihoAppUrl, writePath, preview, pwaEnabled, addHost, reviewsUnavailable = false, translationAvailable = true, children }: { account: HostAccount; providers: readonly HostConsoleChoice[]; nihoAppUrl: string; writePath?: string; preview: boolean; pwaEnabled: boolean; addHost: { state: AddHostState; limit: number }; reviewsUnavailable?: boolean; translationAvailable?: boolean; children: ReactNode }) {
+export function HostShell({ account, providers, providerId, nihoAppUrl, writePath, preview, pwaEnabled, addHost, reviewsUnavailable = false, translationAvailable = true, children }: { account: HostAccount; providers: readonly HostConsoleChoice[]; /** The host shown (#964): the console layout's choice. */ providerId: string | null; nihoAppUrl: string; writePath?: string; preview: boolean; pwaEnabled: boolean; addHost: { state: AddHostState; limit: number }; reviewsUnavailable?: boolean; translationAvailable?: boolean; children: ReactNode }) {
   return (
     <HostConsoleChoices value={providers}>
+      <HostSelectedProvider value={providerId}>
+      <HostChosenProviderSync providerId={providerId} />
       <HostBadgesProvider providers={providers} pwaEnabled={pwaEnabled}>
         <div className="flex flex-1 flex-col text-body  [--host-tabbar:calc(57px_+_max(14px,env(safe-area-inset-bottom)))] [--host-top:0px] md:[--host-top:72px]">
           <HostHeader account={account} providers={providers} nihoAppUrl={nihoAppUrl} writePath={writePath} addHost={addHost} reviewsUnavailable={reviewsUnavailable} />
@@ -26,6 +30,7 @@ export function HostShell({ account, providers, nihoAppUrl, writePath, preview, 
           </div>
         </div>
       </HostBadgesProvider>
+      </HostSelectedProvider>
     </HostConsoleChoices>
   );
 }

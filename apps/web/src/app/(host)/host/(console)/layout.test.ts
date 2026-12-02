@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { HOST_PROVIDER_OWNER_LIMIT } from "@niho-experience/experience-store";
 import type { HostConsoleChoice } from "@/lib/host/providers";
 
-const mocks = vi.hoisted(() => ({ assignments: vi.fn(), selfRegistration: false, sessionKind: "niho", reviewStore: null as object | null, mock: false, apiMode: "mock", guideSource: "static", translation: false }));
+const mocks = vi.hoisted(() => ({ chosen: null as string | null, assignments: vi.fn(), selfRegistration: false, sessionKind: "niho", reviewStore: null as object | null, mock: false, apiMode: "mock", guideSource: "static", translation: false }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ usePathname: () => "/host/bookings", useSearchParams: () => new URLSearchParams() }));
 vi.mock("@/lib/config", () => ({ config: {
@@ -16,6 +16,7 @@ vi.mock("@/lib/config", () => ({ config: {
   get guidePublicSource() { return mocks.guideSource; },
 } }));
 vi.mock("@/lib/experience/store-server", () => ({ productOperatorRepository: () => ({ listAssignments: mocks.assignments }), guestReviewRepository: () => mocks.reviewStore }));
+vi.mock("@/lib/host/chosen-provider-server", () => ({ readChosenProviderId: async () => mocks.chosen }));
 vi.mock("@/lib/host/server", () => ({
   requireHostConsole: vi.fn(), isHostMock: () => mocks.mock,
   readHostSession: async () => ({ kind: mocks.sessionKind, accessToken: "synthetic-access-token", displayName: "Synthetic teacher", iconUrl: null, accessTokenExpiresAt: Date.now() + 3600_000 }),
@@ -31,6 +32,7 @@ import { hostNavForChoice, hostWriterNavAllowed } from "@/components/host/HostNa
 import { HostHeader } from "@/components/host/HostHeader";
 
 beforeEach(() => {
+  mocks.chosen = null;
   mocks.selfRegistration = false;
   mocks.sessionKind = "niho";
   mocks.reviewStore = null;
@@ -45,10 +47,18 @@ async function shellProps() {
   const tree = await HostConsoleLayout({ children: createElement("div", null, "Calendar") });
   const shell = Children.toArray(tree.props.children).find((node) => isValidElement(node) && node.type === HostShell);
   expect(shell).toBeDefined();
-  return (shell as ReactElement<{ providers: readonly HostConsoleChoice[]; reviewsUnavailable?: boolean; translationAvailable?: boolean; writePath?: string; addHost: { state: string; limit: number } }>).props;
+  return (shell as ReactElement<{ providers: readonly HostConsoleChoice[]; providerId: string | null; reviewsUnavailable?: boolean; translationAvailable?: boolean; writePath?: string; addHost: { state: string; limit: number } }>).props;
 }
 
 const shellChoices = async () => (await shellProps()).providers;
+
+it("draws the frame for the host this browser chose (#964), when it is one of the choices; else for the first", async () => {
+  expect((await shellProps()).providerId).toBe("owned-provider");
+  mocks.chosen = "provider-a";
+  expect((await shellProps()).providerId).toBe("provider-a");
+  mocks.chosen = "someone-else";
+  expect((await shellProps()).providerId).toBe("owned-provider");
+});
 
 it("sends the host writer entry to same-origin /write while the article feature is ready", async () => {
   expect((await shellProps()).writePath).toBe("/write");

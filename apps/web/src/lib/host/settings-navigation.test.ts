@@ -16,15 +16,16 @@ describe("host settings navigation", () => {
   });
 
   it("builds section URLs without losing the provider", () => {
-    expect(hostSettingsSectionPath("provider:one", "calendar")).toBe("/host/settings?providerId=provider%3Aone&section=calendar");
+    // The console keeps the host chosen (#964): a section names no host.
+    expect(hostSettingsSectionPath("calendar")).toBe("/host/settings?section=calendar");
   });
 
   it("uses the known translation state for the owner card and omits an unknown state", () => {
-    const input = { providerId: "provider-one", role: "OWNER", articlesEnabled: false } as const;
+    const input = { role: "OWNER", articlesEnabled: false } as const;
     const translationCard = (options: Parameters<typeof hostSettingsIndexGroups>[0]) =>
       hostSettingsIndexGroups(options).find((group) => group.label === "運営")?.items.find((item) => item.label === "同時通訳");
     expect(translationCard({ ...input, standaloneTranslation: { status: "live", enabled: false } })).toMatchObject({
-      href: "/host/settings?providerId=provider-one&section=translation",
+      href: "/host/settings?section=translation",
       status: { label: "オフ" },
     });
     expect(translationCard({ ...input, standaloneTranslation: { status: "live", enabled: true } })?.status?.label).toBe("オン");
@@ -33,7 +34,7 @@ describe("host settings navigation", () => {
   });
 
   it("groups the rows by what they are for and keeps owner-only rows away from other roles", () => {
-    const options = { providerId: "provider-one", articlesEnabled: true };
+    const options = { articlesEnabled: true };
     const rows = (role: "OWNER" | "EDITOR" | "COHOST" | "VIEWER") => hostSettingsIndexGroups({ ...options, role }).map((group) => [group.label, group.items.map((item) => item.label)]);
     expect(rows("OWNER")).toEqual([
       ["旅行者に見せる", ["プロフィール", "販売者表示"]],
@@ -59,26 +60,26 @@ describe("host settings navigation", () => {
     const all = hostSettingsIndexGroups({ ...options, role: "OWNER" }).flatMap((group) => group.items.map((item) => item.label));
     for (const gone of ["ログイン情報", "この端末", "チーム", "通知"]) expect(all).not.toContain(gone);
     const members = hostSettingsIndexGroups({ ...options, role: "OWNER" }).flatMap((group) => group.items).find((item) => item.label === "メンバー");
-    expect(members).toMatchObject({ href: "/host/members?providerId=provider-one" });
+    expect(members).toMatchObject({ href: "/host/members" });
   });
 
-  it("forwards old account, device, team and meeting sections to their current screens", () => {
-    expect(hostSettingsForwardPath({ section: "account", providerId: "provider-one", niho: "linked" })).toBe("/host/account?providerId=provider-one&niho=linked");
-    expect(hostSettingsForwardPath({ section: "account", providerId: ["provider-one", "x"], niho: ["unlinked"], other: "1" })).toBe("/host/account?providerId=provider-one&niho=unlinked");
+  it("forwards old account, device, team and meeting sections to their current screens, without the host (#964: it stays chosen)", () => {
+    expect(hostSettingsForwardPath({ section: "account", providerId: "provider-one", niho: "linked" })).toBe("/host/account?niho=linked");
+    expect(hostSettingsForwardPath({ section: "account", providerId: ["provider-one", "x"], niho: ["unlinked"], other: "1" })).toBe("/host/account?niho=unlinked");
     expect(hostSettingsForwardPath({ section: "account" })).toBe("/host/account");
-    // Unknown outcomes and malformed provider ids are dropped.
+    // Unknown outcomes are dropped.
     expect(hostSettingsForwardPath({ section: "account", providerId: "a b/c", niho: "evil" })).toBe("/host/account");
-    expect(hostSettingsForwardPath({ section: "device", providerId: "provider-one", niho: "linked" })).toBe("/host/account?providerId=provider-one#account-device");
+    expect(hostSettingsForwardPath({ section: "device", providerId: "provider-one", niho: "linked" })).toBe("/host/account#account-device");
     expect(hostSettingsForwardPath({ section: "device" })).toBe("/host/account#account-device");
-    expect(hostSettingsForwardPath({ section: "team", providerId: "provider-one", niho: "linked" })).toBe("/host/members?providerId=provider-one");
-    expect(hostSettingsForwardPath({ section: "meeting", providerId: "provider-one" })).toBe("/host/experiences?providerId=provider-one");
+    expect(hostSettingsForwardPath({ section: "team", providerId: "provider-one", niho: "linked" })).toBe("/host/members");
+    expect(hostSettingsForwardPath({ section: "meeting", providerId: "provider-one" })).toBe("/host/experiences");
     expect(hostSettingsForwardPath({ section: "meeting" })).toBe("/host/experiences");
     for (const section of [undefined, "provider", "notifications", "all", "unknown", ["account"]]) expect(hostSettingsForwardPath({ section, providerId: "provider-one" }), String(section)).toBeNull();
   });
 
   it("lists 売り方 to the OWNER, always, at its section of 設定 (#940; NIHOサポート was listed for the earlier contract only)", () => {
-    const items = (role: "OWNER" | "EDITOR" | "COHOST") => hostSettingsIndexGroups({ providerId: "provider-one", role, articlesEnabled: false }).flatMap((group) => group.items);
-    expect(items("OWNER").find((item) => item.label === "売り方")).toMatchObject({ href: "/host/settings?providerId=provider-one&section=sales", icon: "tag" });
+    const items = (role: "OWNER" | "EDITOR" | "COHOST") => hostSettingsIndexGroups({ role, articlesEnabled: false }).flatMap((group) => group.items);
+    expect(items("OWNER").find((item) => item.label === "売り方")).toMatchObject({ href: "/host/settings?section=sales", icon: "tag" });
     expect(items("OWNER").map((item) => item.label)).not.toContain("NIHOサポート");
     for (const role of ["EDITOR", "COHOST"] as const) expect(items(role).map((item) => item.label)).not.toContain("売り方");
     // The old section and its fragment are still bookmarks: they lead to 売り方 (the page forwards ?section=support).

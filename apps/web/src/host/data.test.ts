@@ -12,8 +12,12 @@ const state = vi.hoisted(() => ({
   notificationLoad: { status: "preparing" } as import("./notification-settings-server").HostNotificationSettingsLoad,
   notificationCalls: [] as { providerId: string; actorId: string }[],
   sessionMode: "niho" as "niho" | "experience" | "none",
+  /** The host this browser chose (#964): the `niho_host_provider` cookie. */
+  chosen: undefined as string | undefined,
+  assignments: [] as { providerId: string }[],
 }));
 vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: (name: string) => (name === "niho_host_provider" && state.chosen !== undefined ? { name, value: state.chosen } : undefined) }) }));
 // The experience DB's 通知 (#109) is its own module; here only what it answers.
 vi.mock("./notification-settings-server", () => ({
   loadNotificationSettings: async (provider: HostProvider) => {
@@ -32,7 +36,7 @@ vi.mock("@/lib/host/server", async (importActual) => {
     readHostSession: async () => state.sessionMode === "none" ? null : state.sessionMode === "experience"
       ? { kind: "experience", hostAccountId: "hst_00000000000000000000000000000001", mockScenario: undefined }
       : ({ ...session, kind: "niho", mockScenario: state.scenario }),
-    loadHostProviders: async () => ({ status: "ok", providers: state.providers }),
+    loadHostProviders: async () => ({ status: "ok", actorId: "sample-user", providers: state.providers }),
     selectedHostApiClient: async (...args: Parameters<typeof actual.selectedHostApiClient>) => {
       if (state.selectedHostClient) return state.selectedHostClient as Awaited<ReturnType<typeof actual.selectedHostApiClient>>;
       return actual.selectedHostApiClient(...args);
@@ -41,7 +45,7 @@ vi.mock("@/lib/host/server", async (importActual) => {
 });
 vi.mock("@/lib/experience/store-server", async (importActual) => {
   const actual = await importActual<typeof import("@/lib/experience/store-server")>();
-  return { ...actual, experiencePublicationRepository: () => state.publicationRepository };
+  return { ...actual, experiencePublicationRepository: () => state.publicationRepository, productOperatorRepository: () => ({ listAssignments: async () => state.assignments }) };
 });
 
 import { hostPageContext, loadHostConsoleData, loadHostExperienceEditor, loadHostPayout, loadHostReviews, loadHostSales } from "./data";
@@ -237,15 +241,40 @@ describe("loadHostReviews", () => {
 });
 
 describe("hostPageContext", () => {
-  it("opens the provider named in ?providerId= and carries it on links", async () => {
-    expect(await hostPageContext({ providerId: STUDIO.id })).toMatchObject({ provider: STUDIO, providerNotFound: false, linkProviderId: STUDIO.id });
-    expect(await hostPageContext({})).toMatchObject({ provider: KITCHEN, providerNotFound: false, linkProviderId: null });
+  beforeEach(() => { state.chosen = undefined; state.assignments = []; });
+
+  it("opens the provider a host API names in ?providerId=, else the first", async () => {
+    expect(await hostPageContext({ providerId: STUDIO.id })).toMatchObject({ provider: STUDIO, providerNotFound: false });
+    expect(await hostPageContext({})).toMatchObject({ provider: KITCHEN, providerNotFound: false });
   });
 
   it("falls back to the first provider, and says so, for ids this account cannot open", async () => {
-    expect(await hostPageContext({ providerId: "someone-else" })).toMatchObject({ provider: KITCHEN, providerNotFound: true, linkProviderId: "someone-else" });
-    expect(await hostPageContext({ providerId: "../admin" })).toMatchObject({ provider: KITCHEN, providerNotFound: true, linkProviderId: null });
-    expect(await hostPageContext({ providerId: [STUDIO.id, KITCHEN.id] })).toMatchObject({ provider: KITCHEN, providerNotFound: false, linkProviderId: null });
+    expect(await hostPageContext({ providerId: "someone-else" })).toMatchObject({ provider: KITCHEN, providerNotFound: true });
+    expect(await hostPageContext({ providerId: "../admin" })).toMatchObject({ provider: KITCHEN, providerNotFound: true });
+    expect(await hostPageContext({ providerId: [STUDIO.id, KITCHEN.id] })).toMatchObject({ provider: KITCHEN, providerNotFound: false });
+  });
+
+  it("opens, on a page, the host this browser chose when this account may open it (#964)", async () => {
+    state.chosen = STUDIO.id;
+    expect(await hostPageContext({})).toMatchObject({ provider: STUDIO, providerNotFound: false });
+    // A name in the request wins; a host API never takes the choice (another tab may have made it).
+    expect(await hostPageContext({ providerId: KITCHEN.id })).toMatchObject({ provider: KITCHEN });
+    expect(await hostPageContext({}, { chosen: false })).toMatchObject({ provider: KITCHEN, providerNotFound: false });
+  });
+
+  it("ignores a chosen host this account cannot open, without a word: a host they left, another account's choice (#964)", async () => {
+    for (const chosen of ["someone-else", "../admin", ""]) {
+      state.chosen = chosen;
+      expect(await hostPageContext({}), chosen).toMatchObject({ provider: KITCHEN, providerNotFound: false, chosenIgnored: chosen === "someone-else" });
+    }
+    state.chosen = STUDIO.id;
+    expect(await hostPageContext({})).toMatchObject({ chosenIgnored: false });
+  });
+
+  it("treats a chosen host whose products this person runs as asked for, so the page opens it as the operator's (#964)", async () => {
+    state.chosen = "sample-provider-elsewhere";
+    state.assignments = [{ providerId: "sample-provider-elsewhere" }];
+    expect(await hostPageContext({})).toMatchObject({ provider: KITCHEN, providerNotFound: true });
   });
 
   it("has no provider for an account that has not registered one", async () => {

@@ -99,7 +99,7 @@ test("desktop and phone open the same native detail and retain the provider on i
     await expect(column.getByRole("heading", { level: 2, name: "Noah Park" })).toBeFocused();
   } else await expect(page.getByRole("dialog", { name: "Noah Park" })).toBeVisible();
   await expect(booking.getByRole("button", { name: /承認する|お断り|取り消して/ })).toHaveCount(0);
-  await expect(booking.getByRole("link", { name: "メッセージを開く" })).toHaveAttribute("href", "/host/messages?providerId=sample-provider-kitchen&booking=00000000-0000-4000-8000-00000000b103");
+  await expect(booking.getByRole("link", { name: "メッセージを開く" })).toHaveAttribute("href", "/host/messages?booking=00000000-0000-4000-8000-00000000b103");
   await booking.getByRole("link", { name: "メッセージを開く" }).click();
   await expect(page.getByRole("heading", { name: "Noah Park さんとの連絡" })).toBeVisible();
 });

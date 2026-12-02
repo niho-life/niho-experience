@@ -47,7 +47,7 @@ export interface HostMessagesProps {
   experiences: readonly HostConversationExperience[];
   today: string;
   now: string;
-  linkProviderId: string | null;
+  /** The provider shown: the one its calls name (its links do not carry it, #964). */
   providerId: string;
   viewer?: HostConversationPerson;
   pageNotice?: string;
@@ -55,7 +55,7 @@ export interface HostMessagesProps {
 }
 
 export function HostMessages(props: HostMessagesProps) {
-  const { threads: initialThreads, newThread, experiences: initialExperiences, today, now, linkProviderId, providerId, viewer, pageNotice, live = null } = props;
+  const { threads: initialThreads, newThread, experiences: initialExperiences, today, now, providerId, viewer, pageNotice, live = null } = props;
   const searchParams = useSearchParams();
   const [threads, setThreads] = useState<readonly HostThread[]>(initialThreads);
   const [loaded, setLoaded] = useState<ReadonlySet<string>>(() => new Set(live?.loaded ?? []));
@@ -88,7 +88,7 @@ export function HostMessages(props: HostMessagesProps) {
   const bookingId = threadId ? null : searchParams.get("booking") || null;
   const opened = threadId ?? bookingId;
   const sub = opened !== null;
-  const listHref = messagesHref({ providerId: linkProviderId });
+  const listHref = messagesHref();
   const sorted = sortThreads(threads);
   const selected = threadId ? (threads.find((thread) => thread.id === threadId) ?? null) : bookingId ? (threads.find((thread) => thread.booking?.id === bookingId) ?? (newThread?.booking?.id === bookingId ? newThread : null)) : null;
   const selectedId = selected?.id ?? null;
@@ -185,7 +185,7 @@ export function HostMessages(props: HostMessagesProps) {
   const open = (event: MouseEvent<HTMLAnchorElement>, id: string) => {
     if (!plainClick(event)) return;
     event.preventDefault();
-    window.history.pushState(null, "", messagesHref({ providerId: linkProviderId, thread: id }));
+    window.history.pushState(null, "", messagesHref({ thread: id }));
     if (!window.matchMedia(TWO_COLUMNS).matches) {
       window.scrollTo(0, 0);
       focusDetail.current = true;
@@ -269,7 +269,7 @@ export function HostMessages(props: HostMessagesProps) {
               <li key={thread.id}>
                 <HostMessageRow
                   id={rowId(thread.id)}
-                  href={messagesHref({ providerId: linkProviderId, thread: thread.id })}
+                  href={messagesHref({ thread: thread.id })}
                   threadId={thread.id}
                   drafts={drafts}
                   chosen={thread.id === selectedId}
@@ -290,7 +290,7 @@ export function HostMessages(props: HostMessagesProps) {
 
       <div className={`min-h-0 min-w-0 ${sub ? "" : "max-lg:hidden"}`}>
         {sub ? <h1 className="sr-only">メッセージ</h1> : null}
-        {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} linkProviderId={linkProviderId} providerId={providerId} drafts={drafts} viewer={viewer} mock={!live} onSend={(reply) => send(shown, reply)} onResolve={(lastGuestMessageId) => resolve(shown, lastGuestMessageId)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null, onRetry: () => retryOpen(shown.id) } : null} />
+        {shown ? <HostMessageThread key={shown.id} thread={shown} experience={experienceOf(shown.experienceId)} today={today} headingId={THREAD_HEADING} backHref={listHref} onBack={(event) => move(event, listHref)} providerId={providerId} drafts={drafts} viewer={viewer} mock={!live} onSend={(reply) => send(shown, reply)} onResolve={(lastGuestMessageId) => resolve(shown, lastGuestMessageId)} loading={live && !loaded.has(shown.id) ? { failed: loadFailed[shown.id] ?? null, onRetry: () => retryOpen(shown.id) } : null} />
           : sub ? <section className="m-4 rounded-2xl border border-line p-5"><a href={listHref} data-messages-move="" onClick={(event) => move(event, listHref)} className="text-body mb-3 inline-block underline lg:hidden">メッセージへ戻る</a><h2 className="text-section">このやりとりは見つかりませんでした</h2><p className="text-body mt-1 text-muted">一覧から選び直してください。</p></section>
             // 開くと既読になるので、選ぶまで右側は空。
             : <div className="flex h-full items-center justify-center">{sorted.length ? <HostEmptyState title="会話を選んでください" text="一覧から選ぶと、やりとりを表示します。" /> : <HostEmptyState title="質問や連絡が届くと、ここに並びます" />}</div>}

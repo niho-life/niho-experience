@@ -473,7 +473,7 @@ test("メッセージ is a top-level section, lists waiting threads first, and h
   await expect(rows.nth(3)).not.toContainText("返信待ち");
   for (const text of ["Kamakura Community Dinner with Locals · 10/24（土）予約", "11:05"]) await expect(rows.nth(1)).toContainText(text);
   for (const text of ["予約前の質問", "Kamakura Community Dinner with Locals", "10/20", "はい、ご用意できます。"]) await expect(rows.nth(3)).toContainText(text);
-  await expect(rows.nth(2)).toHaveAttribute("href", "/host/messages?providerId=sample-provider-kitchen&thread=th-3012");
+  await expect(rows.nth(2)).toHaveAttribute("href", "/host/messages?thread=th-3012");
 
   if (isDesktop(testInfo.project.name)) {
     // 開くと既読になるので、選ぶまでどの会話も開かない（#842）。
@@ -487,18 +487,18 @@ test("メッセージ is a top-level section, lists waiting threads first, and h
     await expect(page.getByRole("link", { name: "ホームへ戻る" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "サンプルの台所（ホストを切り替える）" })).toBeVisible();
     await rows.nth(3).click();
-    await expect(page).toHaveURL(/\?providerId=sample-provider-kitchen&thread=th-3007$/);
+    await expect(page).toHaveURL(/\?thread=th-3007$/);
     await expect(thread(page, "Daniel Fischer さんの質問").getByRole("heading", { level: 2 })).toBeFocused();
     await page.goBack();
     await expect(list(page)).toBeVisible();
     await menu(page).getByRole("link", { name: "予約" }).click();
-    await page.waitForURL(/\/host\/bookings\?providerId=sample-provider-kitchen$/);
+    await page.waitForURL(/\/host\/bookings$/);
     await expect(page.getByRole("heading", { level: 1, name: "予約" })).toBeVisible();
   }
 
   expect((await page.goto("/host/messages?providerId=sample-provider-studio"))?.status()).toBe(404);
   await page.goto("/host/home?providerId=sample-provider-studio");
-  await expect(page).toHaveURL(/\/host\/experiences\?providerId=sample-provider-studio$/);
+  await expect(page).toHaveURL(/\/host\/experiences$/);
   await expect(menu(page).getByRole("link", { name: "メッセージ" })).toHaveCount(0);
 });
 

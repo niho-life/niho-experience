@@ -85,7 +85,7 @@ export default async function HostAccountPage({ searchParams }: { searchParams: 
             </AccountRow>
           ) : null}
           {/* The one way to the host's notice types: they are the host's, shared by its members, and live in 設定. */}
-          {provider ? <HostRow href={hostSettingsSectionPath(provider.id, "notifications")} title={NOTIFICATION_TYPES_LABEL} meta="予約・メッセージ・レビューのどれを知らせるかは、ホストの設定で選びます。" /> : null}
+          {provider ? <HostRow href={hostSettingsSectionPath("notifications")} title={NOTIFICATION_TYPES_LABEL} meta="予約・メッセージ・レビューのどれを知らせるかは、ホストの設定で選びます。" /> : null}
         </AccountSection>
       ) : null}
 

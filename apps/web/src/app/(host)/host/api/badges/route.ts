@@ -10,10 +10,10 @@ export async function GET(request: Request): Promise<Response> {
   const url = new URL(request.url);
   if (url.searchParams.getAll("providerId").length > 1) return Response.json({ error: "not_found" }, { status: 404, headers });
   const providerId = url.searchParams.get("providerId") ?? undefined;
-  const context = await hostPageContext({ providerId });
+  const context = await hostPageContext({ providerId }, { chosen: false });
   if (!context) return Response.json({ error: "unauthorized" }, { status: 401, headers });
   if (context.providerNotFound) return Response.json({ error: "not_found" }, { status: 404, headers });
-  const choice = await resolveCalendarContext({ providerId });
+  const choice = await resolveCalendarContext({ providerId }, { chosen: false });
   if (!context.provider || choice?.choice?.kind !== "MEMBER" || choice.choice.id !== context.provider.id) {
     return Response.json({ error: "not_found" }, { status: 404, headers });
   }

@@ -75,7 +75,7 @@ export function reviewIdFromHash(hash: string): string | null {
   }
 }
 
-/** The reviews screen's address: `?providerId=`, the experience, then `#review-{id}`. */
+/** The reviews screen's address: the experience, then `#review-{id}` (and the host, from outside the console only: see bookingsHref). */
 export function reviewsHref({ providerId, experience, review }: ReviewsQuery = {}): string {
   const href = withQuery(HOST_REVIEWS_PATH, { providerId, experience });
   return review ? `${href}#${reviewAnchor(encodeURIComponent(review))}` : href;

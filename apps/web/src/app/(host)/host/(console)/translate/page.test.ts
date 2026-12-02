@@ -50,6 +50,6 @@ describe("standalone translate page authorization", () => {
   it("guides an OWNER with the provider switch off to the advanced settings", async () => {
     state.setting = { status: "live", enabled: false };
     await expect(HostStandaloneTranslatePage({ searchParams: Promise.resolve({ providerId: "local_provider_1" }) }))
-      .rejects.toThrow("NEXT_REDIRECT:/host/settings?providerId=local_provider_1#settings-advanced");
+      .rejects.toThrow("NEXT_REDIRECT:/host/settings#settings-advanced");
   });
 });

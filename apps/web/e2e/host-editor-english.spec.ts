@@ -134,7 +134,7 @@ test("the calligraphy draft: 英語の確定 is needed; the draft locks the Engl
   await openEditor(page, CALLIGRAPHY);
   const needs = panel(page, "掲載").getByRole("list", { name: "掲載までに必要" }).getByRole("listitem");
   await expect(needs).toHaveText(["表紙写真", "料金", "英語の確定", "売上受取口座"]);
-  await expect(panel(page, "掲載").getByRole("link", { name: "設定で確認する" })).toHaveAttribute("href", "/host/settings?providerId=sample-provider-studio");
+  await expect(panel(page, "掲載").getByRole("link", { name: "設定で確認する" })).toHaveAttribute("href", "/host/settings");
   await expect(englishTab(page)).toHaveAccessibleName(/^英語（公開）\s*未作成$/);
 
   await englishTab(page).click();

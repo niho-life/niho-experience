@@ -6,7 +6,7 @@ import { HostBookingTodos } from "./HostBookingTodos";
 
 const need = (patch: Partial<BookingNeed> = {}): BookingNeed => ({ key: "k", kind: "approval", bookingId: "bk-1", name: "Sofia Rossi", meta: "12月12日（土）18:00 ・ 大人2人", aside: { text: "あと 5 時間", tone: "warn" }, state: { label: "承認待ち", tone: "wait" }, action: { label: "内容を見る", href: null }, ...patch });
 const render = (needs: readonly BookingNeed[], props: Partial<Parameters<typeof HostBookingTodos>[0]> = {}) =>
-  renderToStaticMarkup(createElement(HostBookingTodos, { needs, providerId: "sample-provider", bookingHref: (id) => `/host/bookings?booking=${id}`, leaf: true, ...props })).replace(/<!-- -->/g, "");
+  renderToStaticMarkup(createElement(HostBookingTodos, { needs, bookingHref: (id) => `/host/bookings?booking=${id}`, leaf: true, ...props })).replace(/<!-- -->/g, "");
 
 describe("要対応 (#838)", () => {
   it("is not drawn when nothing waits", () => {
@@ -39,7 +39,9 @@ describe("要対応 (#838)", () => {
     const html = render([need({ key: "p", kind: "todo", bookingId: null, name: "確認待ちの支払いがあります", meta: "席は確保されていません", aside: null, action: { label: "この回を見る", href: "/host/bookings/session?date=2026-11-30" } })]);
     expect(html).toContain("確認待ちの支払いがあります");
     expect(html).toContain("席は確保されていません");
-    expect(html).toContain("/host/bookings/session?date=2026-11-30&amp;providerId=sample-provider");
+    expect(html).toContain("/host/bookings/session?date=2026-11-30");
+    // The console keeps the host chosen (#964): its links do not name it.
+    expect(html).not.toContain("providerId");
   });
 
   it("shows the 担当 below the rows and counts it", () => {

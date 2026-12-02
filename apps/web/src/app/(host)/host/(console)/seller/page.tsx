@@ -16,7 +16,7 @@ export default async function HostSellerPage({ searchParams }: { searchParams: P
   const { provider, providerNotFound } = context;
   const framed = Boolean(provider) && !providerNotFound;
   const body = <HostPageBody width="form">
-    {framed ? null : <HostSettingsBackLink providerId={providerId ?? undefined} />}
+    {framed ? null : <HostSettingsBackLink />}
     <PageHead title="販売者表示" />
     {providerNotFound ? <div className="mt-6"><HostProviderRequiredNotice /></div> : <HostSellerDisclosureForm
       key={providerId ?? "none"}
@@ -27,6 +27,6 @@ export default async function HostSellerPage({ searchParams }: { searchParams: P
   </HostPageBody>;
   // The left list names a host; without one (a person with none, or a host that could not be opened) the screen stands alone as before.
   return provider && framed
-    ? <HostSettingsFrame providerId={provider.id} providerName={provider.displayName} role={provider.memberRole} current="seller">{body}</HostSettingsFrame>
+    ? <HostSettingsFrame providerName={provider.displayName} role={provider.memberRole} current="seller">{body}</HostSettingsFrame>
     : body;
 }

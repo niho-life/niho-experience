@@ -15,7 +15,7 @@ import { HostSettingsFrame } from "./HostSettingsFrame";
 
 async function frame(props: Partial<Parameters<typeof HostSettingsFrame>[0]> = {}) {
   return renderToStaticMarkup(await HostSettingsFrame({
-    providerId: "provider-one", providerName: "合成の台所", role: "OWNER", current: "seller", children: createElement("p", null, "右の中身"), ...props,
+    providerName: "合成の台所", role: "OWNER", current: "seller", children: createElement("p", null, "右の中身"), ...props,
   }));
 }
 
@@ -63,7 +63,7 @@ describe("設定 in two panes (#844)", () => {
   });
 
   it("keeps the account as the one way to the person's own settings, with the provider", async () => {
-    expect(await frame()).toContain('href="/host/account?providerId=provider-one"');
+    expect(await frame()).toContain('href="/host/account"');
   });
 
   it("leads out below lg by one way back: the header on phones plus the link on tablets, the link alone, or none", async () => {

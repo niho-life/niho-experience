@@ -99,7 +99,7 @@ export function HostExperienceList({ products, loaded, error, pageNotice, owner,
         ) : null}
       </section>
       {/* Only once the list is read: before that every step would say まだ, and an owner with experiences would be told to make one. */}
-      {owner && loaded && !error ? <div className="mt-16 empty:hidden"><HostPublishProgress quiet hostName={hostName ?? "このホスト"} linkProviderId={providerId} providerId={providerId} initialProducts={progressProductsFrom({ products })} /></div> : null}
+      {owner && loaded && !error ? <div className="mt-16 empty:hidden"><HostPublishProgress quiet hostName={hostName ?? "このホスト"} providerId={providerId} initialProducts={progressProductsFrom({ products })} /></div> : null}
     </HostPageBody>
   );
 }

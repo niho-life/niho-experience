@@ -4,7 +4,7 @@ import { legacyConsentNeeded, legacyFeeOf, salesPlanProductsFrom, salesPlanRow, 
 const product = (salesPlan: SalesPlanProduct["salesPlan"], blockers: string[] = [], title = "合成の茶の体験"): SalesPlanProduct => ({ id: "product-1", title, salesPlan, blockers });
 const niho = { plan: "NIHO_SUPPORT_15", feeBasisPoints: 1500, chargeMode: "PLATFORM", sellerParty: "NIHO", phase: "ACTIVE", pendingPlan: null };
 const independent = { plan: "INDEPENDENT_10", feeBasisPoints: 1000, chargeMode: "CONNECT_DIRECT", sellerParty: "PROVIDER", phase: "ACTIVE", pendingPlan: null };
-const context = { providerId: "provider-one", legacy: null, legacyFeeBasisPoints: null };
+const context = { legacy: null, legacyFeeBasisPoints: null };
 
 describe("設定 › 売り方: one row per experience (#940)", () => {
   it("names the plan as the experience's 販売プラン does, with who answers the guests and when the money comes", () => {
@@ -22,8 +22,8 @@ describe("設定 › 売り方: one row per experience (#940)", () => {
   });
 
   it("changes a plan at the experience's 販売プラン, by its id and the host", () => {
-    expect(salesPlanRow(product(niho), context).href).toBe("/host/experiences/product-1?providerId=provider-one&edit=sales");
-    expect(salesPlanRow({ ...product(niho), id: "a b" }, { ...context, providerId: null }).href).toBe("/host/experiences/a%20b?edit=sales");
+    expect(salesPlanRow(product(niho), context).href).toBe("/host/experiences/product-1?edit=sales");
+    expect(salesPlanRow({ ...product(niho), id: "a b" }, context).href).toBe("/host/experiences/a%20b?edit=sales");
   });
 
   it("says when a plan is being switched (new bookings stopped), and to what", () => {

@@ -9,7 +9,7 @@ import { reviewRow, saveNeedsReviewConfirm, type HostNotice, type HostPayoutLoad
 import { PROVIDER_REVIEW_STATUS } from "@/host/status";
 import type { HostGoogleConnection, HostSettings } from "@/host/types";
 import type { HostProviderRole } from "@/lib/host/providers";
-import { HOST_CALENDAR_PATH, HOST_SELLER_PATH, withProvider } from "@/lib/host/routes";
+import { HOST_CALENDAR_PATH, HOST_SELLER_PATH } from "@/lib/host/routes";
 import type { HostSettingsSection } from "@/lib/host/settings-navigation";
 import { DISABLED } from "./editor-parts";
 import { FieldRow, FieldSection, INPUT, KindSegment, NARROW } from "./fields";
@@ -191,7 +191,7 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
             <FieldRow label="販売者表示" labelId="settings-seller-label">
               <div role="group" aria-labelledby="settings-seller-label" className="space-y-2">
                 <p className="text-body text-muted">販売者情報は専用画面で公開用の内容と同意を確認して保存します。法的販売者名や受取口座の対応付けはここでは変更できません。</p>
-                {owner ? <Link href={withProvider(HOST_SELLER_PATH, providerId)} className={consoleButtonClass("secondary", "sm")}>販売者情報を確認・編集</Link> : <p className="text-meta text-muted">販売者情報はオーナーが管理します。</p>}
+                {owner ? <Link href={HOST_SELLER_PATH} className={consoleButtonClass("secondary", "sm")}>販売者情報を確認・編集</Link> : <p className="text-meta text-muted">販売者情報はオーナーが管理します。</p>}
               </div>
             </FieldRow>
             {preview ? <FieldRow label="掲載に関する規約" labelId="settings-consent-label">
@@ -242,11 +242,11 @@ export function HostSettingsForm({ providerId, role, settings, payout: initialPa
           <FieldSection id="settings-calendar" title="カレンダー" status={null}>
             {liveCalendar?.status === "error" ? <p role="alert" className="pb-1 text-meta   text-danger">{CALENDAR_LOAD_FAILED_TEXT}</p> : null}
             <FieldRow label="開催枠と Google の予定" labelId="settings-calendar-link">
-              <a href={withProvider(HOST_CALENDAR_PATH, providerId)} className="text-action  text-moss underline underline-offset-4">カレンダーを開く</a>
+              <a href={HOST_CALENDAR_PATH} className="text-action  text-moss underline underline-offset-4">カレンダーを開く</a>
             </FieldRow>
           </FieldSection>) : null}
 
-        {show("notifications") ? <HostNotificationPanel view={notificationView} rows={switches.rows} onToggle={switches.toggle} status={switches.status} error={switches.error} providerId={providerId} standalone={section === "notifications"} /> : null}
+        {show("notifications") ? <HostNotificationPanel view={notificationView} rows={switches.rows} onToggle={switches.toggle} status={switches.status} error={switches.error} standalone={section === "notifications"} /> : null}
       </div>
 
       {section === "all" || ["articles", "support"].includes(section) ? <div className="mt-3.5">{account}</div> : null}

@@ -29,7 +29,7 @@ function stateOf(booking: HostBooking, filter: BookingFilter, today: string): Re
 }
 
 /** One session: its day-time, the experience and the seats, opening the session (この回), above its bookings. */
-function SessionHead({ group, cover, providerId, linked, date }: { group: BookingGroup; cover?: string | null; providerId: string | null; linked: boolean; date: string }) {
+function SessionHead({ group, cover, linked, date }: { group: BookingGroup; cover?: string | null; linked: boolean; date: string }) {
   const end = group.bookings[0]?.end;
   const body = (
     <>
@@ -45,7 +45,7 @@ function SessionHead({ group, cover, providerId, linked, date }: { group: Bookin
   const frame = "flex min-h-[72px] items-center gap-4 md:gap-5";
   return (
     <h3 className="text-heading">
-      {linked ? <Link href={sessionHref({ providerId, ...group })} className={`${frame} rounded-xl hover:bg-sand/50`}>{body}</Link> : <span className={frame}>{body}</span>}
+      {linked ? <Link href={sessionHref(group)} className={`${frame} rounded-xl hover:bg-sand/50`}>{body}</Link> : <span className={frame}>{body}</span>}
     </h3>
   );
 }
@@ -55,12 +55,11 @@ function SessionHead({ group, cover, providerId, linked, date }: { group: Bookin
  * their memo and answers un-folded. A row opens the booking beside the list. Without a heading above it the reader would not
  * know which day a row belongs to, so every day has its own.
  */
-export function HostBookingsDays({ days, filter, today, experiences, providerId, selectedId, bookingHref }: {
+export function HostBookingsDays({ days, filter, today, experiences, selectedId, bookingHref }: {
   days: readonly BookingDay[];
   filter: BookingFilter;
   today: string;
   experiences: readonly BookingExperience[];
-  providerId: string | null;
   selectedId: string | null;
   bookingHref: (bookingId: string) => string;
 }) {
@@ -80,7 +79,6 @@ export function HostBookingsDays({ days, filter, today, experiences, providerId,
                 <SessionHead
                   group={group}
                   cover={experiences.find((experience) => experience.id === group.experience)?.coverUrl}
-                  providerId={providerId}
                   // An OTA booking waiting for staff has no session to open.
                   linked={!group.bookings.every((booking) => booking.ota && !booking.offerId)}
                   date={day.date}
