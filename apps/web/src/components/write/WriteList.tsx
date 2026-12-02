@@ -33,6 +33,7 @@ function ArticleCard({ card, href }: { readonly card: ArticleCardModel; readonly
         </span>
         <span className="text-meta flex flex-wrap items-center gap-x-3 gap-y-1 text-muted">
           <span lang={card.language.language} className="text-caption shrink-0 rounded-full border border-line-strong px-2.5 py-px">{card.language.name}</span>
+          {card.pair ? <span className="text-caption shrink-0">対：<span lang={card.pair.language}>{card.pair.name}</span></span> : null}
           {(card.coverAssetId ? [card.category, ...card.details] : card.details).length
             ? <span className="min-w-0 [overflow-wrap:anywhere]">{(card.coverAssetId ? [card.category, ...card.details] : card.details).join(" ・ ")}</span>
             : null}

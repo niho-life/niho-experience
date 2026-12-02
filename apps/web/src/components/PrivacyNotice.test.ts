@@ -95,10 +95,10 @@ describe("the notice, one component for both languages (#658, #892)", () => {
     }
   });
 
-  it("names no company, address or person in charge, and no legal article or country system (nothing the site has not published)", () => {
+  it("names no legal article, country system or server location, and no postal code (owner decision 2026-12-02)", () => {
     for (const locale of ["en", "ja"] as const) {
       const words = text(html(locale, ALL));
-      expect(words).not.toMatch(/株式会社|合同会社|代表|所在地は|28条|第三者提供|委託|個人情報保護法|asia-northeast1/);
+      expect(words).not.toMatch(/28条|第三者提供|委託|個人情報保護法|asia-northeast1|〒|\b24[78]-?\d{4}\b/);
     }
   });
 });
@@ -189,11 +189,57 @@ describe("the Japanese notice says what the code does (#892)", () => {
     expect(text(html("en"))).toContain("It is set after you open the link in your booking email");
   });
 
-  it("points a question to the booking email or the help page, in the reader's language", () => {
+  it("points a question about a booking to the booking email or the help page, in the reader's language", () => {
     expect(html("ja")).toMatch(/<a[^>]*href="\/ja\/help"[^>]*>予約のヘルプ<\/a>/);
-    expect(text(html("ja"))).toContain("予約のメールに返信するか、予約のヘルプからご連絡ください");
+    expect(text(html("ja"))).toContain("予約についてなら、予約のメールに返信するか、予約のヘルプからもご連絡いただけます");
     expect(html("en")).toMatch(/<a[^>]*href="\/help"[^>]*>Booking help<\/a>/);
-    expect(text(html("en"))).toContain("reply to any booking email");
+    expect(text(html("en"))).toContain("About a booking, you can also reply to any booking email");
+  });
+});
+
+describe("the business and the contact (owner decision 2026-12-02, #892)", () => {
+  const contact = (markup: string) => /<section aria-labelledby="privacy-contact"[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
+  /** The position of each phrase in the text: ascending means the phrases come in that order. */
+  const positions = (words: string, phrases: string[]) => phrases.map((phrase) => words.indexOf(phrase));
+  const ascending = (numbers: number[]) => numbers.every((value, index) => value >= 0 && (index === 0 || value > numbers[index - 1]!));
+
+  it("names the business, its address, the person in charge and the contact, in the same order in both languages", () => {
+    const ja = text(contact(html("ja")));
+    expect(ja).toContain("個人情報を取り扱う事業者：NIHO株式会社");
+    expect(ja).toContain("所在地：神奈川県鎌倉市御成町11-12 2F");
+    expect(ja).toContain("責任者：高浜拓也");
+    expect(ja).toContain("窓口：info@niho.life（情報についての質問、訂正・削除・開示のお願い）");
+    expect(ascending(positions(ja, ["個人情報を取り扱う事業者", "所在地", "責任者", "窓口：", "予約についてなら"]))).toBe(true);
+    const en = text(contact(html("en")));
+    expect(en).toContain("Business that handles your details: NIHO株式会社");
+    expect(en).toContain("Address: 2F, 11-12 Onarimachi, Kamakura, Kanagawa, Japan");
+    expect(en).toContain("Person in charge: Takuya Takahama");
+    expect(en).toContain("Contact: info@niho.life (questions about your details, and requests to correct, delete or disclose them)");
+    // The same four lines in the same order, ahead of the line about a booking.
+    expect(ascending(positions(en, ["Business that handles", "Address:", "Person in charge:", "Contact:", "About a booking"]))).toBe(true);
+  });
+
+  it("keeps the company's name Japanese on the English page (lang=ja), with no English name", () => {
+    expect(contact(html("en"))).toMatch(/<span lang="ja"[^>]*>NIHO株式会社<\/span>/);
+    expect(text(html("en", ALL))).not.toMatch(/NIHO (?:Inc|Co|Corporation|Ltd|K\.K)/i);
+    expect(contact(html("ja"))).not.toContain('lang="ja"');
+    expect(contact(html("ja"))).toContain("NIHO株式会社</span>");
+  });
+
+  it("links the contact address as mailto, here and in every other 'contact us'", () => {
+    for (const locale of ["en", "ja"] as const) {
+      const markup = html(locale, ALL);
+      expect(contact(markup)).toMatch(/<a[^>]*href="mailto:info@niho\.life"[^>]*>info@niho\.life<\/a>/);
+      // The review, account, host (deletion and questions) and writer lines all name the same address.
+      expect([...markup.matchAll(/href="mailto:([^"]+)"/g)].map((match) => match[1])).toEqual(Array(6).fill("info@niho.life"));
+      expect(markup).not.toMatch(/href="mailto:(?!info@niho\.life")/);
+    }
+    expect(text(html("ja", { travelerAccounts: true }))).toContain("消したいときは、このページの最後の窓口（info@niho.life）へご連絡ください");
+    expect(text(html("en", { travelerAccounts: true }))).toContain("contact us at the address at the end of this page (info@niho.life)");
+    expect(text(html("ja", { reviews: true }))).toContain("お願いは、このページの最後の窓口（info@niho.life）へどうぞ");
+    expect(text(html("ja", { host: HOST_ALL }))).toContain("お願いは、このページの最後の窓口（info@niho.life）へご連絡ください");
+    expect(text(html("ja", { host: HOST_ALL }))).not.toContain("下の窓口");
+    expect(text(html("en", { host: HOST_ALL }))).not.toContain("as described below");
   });
 });
 
@@ -349,7 +395,7 @@ describe("the host and writer sections (#892)", () => {
     expect(words).toContain("自動で消す仕組みは、まだありません。退会や削除の手続きも、まだ決まっていません");
     expect(words).toContain("ログインの記録は、使わなければ14日、最長30日で切れます");
     expect(words).toContain("メールアドレスの確認の依頼は、使ったあと24時間で消えます");
-    expect(words).toContain("ホストの画面の「NIHOに問い合わせ」からご連絡ください");
+    expect(words).toContain("訂正・削除・開示のお願いは、このページの最後の窓口（info@niho.life）へご連絡ください。ホストの画面の「NIHOに問い合わせ」からも連絡できます");
   });
 
   it("describe a feature only while it is on", () => {

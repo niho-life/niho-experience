@@ -1,4 +1,4 @@
-import { B, PrivacyList, SubHeading, type PrivacyHostSettings, type PrivacySection, type PrivacySettings } from "./parts";
+import { B, ContactMail, PrivacyList, SubHeading, type PrivacyHostSettings, type PrivacySection, type PrivacySettings } from "./parts";
 
 /**
  * The host's and the writer's part of the privacy notice (#892; draft docs from #903). The host registration form, the host terms and
@@ -133,8 +133,8 @@ function hostSection(s: PrivacySettings, host: PrivacyHostSettings): PrivacySect
       <SubHeading>{ja ? "保存する期間" : "How long we keep it"}</SubHeading>
       <p>
         {ja
-          ? "登録の情報（NIHO アカウントとの結び付け、掲載名、連絡用メールアドレス、同意の記録）、販売者の情報、受取口座の同意、ホストとメンバーのプロフィールを、自動で消す仕組みは、まだありません。退会や削除の手続きも、まだ決まっていません。消したいときは、下の窓口へご連絡ください。"
-          : "There is no automatic deletion yet for your registration details (the link to your NIHO account, listing name, contact email address and record of agreement), seller information, payout consent or host and member profiles, and no withdrawal procedure yet. To have something deleted, contact us as described below."}
+          ? <>登録の情報（NIHO アカウントとの結び付け、掲載名、連絡用メールアドレス、同意の記録）、販売者の情報、受取口座の同意、ホストとメンバーのプロフィールを、自動で消す仕組みは、まだありません。退会や削除の手続きも、まだ決まっていません。消したいときは、このページの最後の窓口（<ContactMail />）へご連絡ください。</>
+          : <>There is no automatic deletion yet for your registration details (the link to your NIHO account, listing name, contact email address and record of agreement), seller information, payout consent or host and member profiles, and no withdrawal procedure yet. To have something deleted, contact us at the address at the end of this page (<ContactMail />).</>}
       </p>
       <p>
         {ja
@@ -151,8 +151,8 @@ function hostSection(s: PrivacySettings, host: PrivacyHostSettings): PrivacySect
       <SubHeading>{ja ? "お問い合わせ" : "Questions"}</SubHeading>
       <p>
         {ja
-          ? "登録した情報についての質問、訂正・削除のお願いは、ホストの画面の「NIHOに問い合わせ」からご連絡ください。"
-          : <>To ask about the details you registered, or to ask us to correct or delete them, use <span lang="ja">「NIHOに問い合わせ」</span> (contact NIHO) in the host screens.</>}
+          ? <>登録した情報についての質問、訂正・削除・開示のお願いは、このページの最後の窓口（<ContactMail />）へご連絡ください。ホストの画面の「NIHOに問い合わせ」からも連絡できます。</>
+          : <>To ask about the details you registered, or to ask us to correct, delete or disclose them, contact us at the address at the end of this page (<ContactMail />). You can also use <span lang="ja">「NIHOに問い合わせ」</span> (contact NIHO) in the host screens.</>}
       </p>
     </>,
   };
@@ -181,8 +181,8 @@ function writerSection(s: PrivacySettings): PrivacySection {
       </p>
       <p>
         {ja
-          ? "公開した記事は、止めると見えなくなりますが、公開した版の記録は残ります。書き手の記録を自動で消す仕組みと、削除の手続きは、まだありません。お願いは、下の窓口へご連絡ください。"
-          : "A published article you stop is no longer shown, but the record of the published version is kept. There is no automatic deletion of a writer’s records and no deletion procedure yet; to ask for something, contact us as described below."}
+          ? <>公開した記事は、止めると見えなくなりますが、公開した版の記録は残ります。書き手の記録を自動で消す仕組みと、削除の手続きは、まだありません。お願いは、このページの最後の窓口（<ContactMail />）へご連絡ください。</>
+          : <>A published article you stop is no longer shown, but the record of the published version is kept. There is no automatic deletion of a writer’s records and no deletion procedure yet; to ask for something, contact us at the address at the end of this page (<ContactMail />).</>}
       </p>
     </>,
   };

@@ -1,4 +1,5 @@
 import type { WriteGuide } from "./client-types";
+import { counterpartFailureCode, type CounterpartFailureCode, type CounterpartMode } from "./counterpart-words";
 import { isWritePublishReason, type WritePublishReason } from "./publish-reason";
 
 /** 保存の断りに、store が足す理由の語（#927）。公開の断りの `reason`（`WritePublishReason`）とは別。 */
@@ -41,3 +42,26 @@ export async function writeApi<T>(path: string, init?: RequestInit): Promise<T> 
 }
 
 export type GuideResponse = { readonly guide: WriteGuide };
+
+export type CounterpartResponse =
+  | { readonly ok: true; readonly guide: WriteGuide; readonly created: boolean; readonly translated: boolean }
+  | { readonly ok: false; readonly status: number; readonly code: CounterpartFailureCode };
+
+/**
+ * もう一方の言語の下書きを作る（#928、`POST /write/api/guides/{id}/counterpart`）。`id` は新しい記事の UUID：同じ id の再送は、作り終えた記事を
+ * そのまま返す（二重に押しても1本）。失敗は例外にせず、理由の語で返す（画面が言葉にする）。
+ */
+export async function createGuideCounterpart(articleId: string, input: { readonly id: string; readonly mode: CounterpartMode }): Promise<CounterpartResponse> {
+  let response: Response;
+  try {
+    response = await fetch(`/write/api/guides/${encodeURIComponent(articleId)}/counterpart`, {
+      method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify(input),
+    });
+  } catch {
+    return { ok: false, status: 0, code: "network" };
+  }
+  const body = await response.json().catch(() => null) as { error?: unknown; guide?: WriteGuide; created?: unknown; translated?: unknown } | null;
+  if (!response.ok || body?.guide === undefined) return { ok: false, status: response.status, code: counterpartFailureCode(response.status, body?.error) };
+  return { ok: true, guide: body.guide, created: body.created === true, translated: body.translated === true };
+}
+

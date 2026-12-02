@@ -16,6 +16,8 @@ export interface WriteChromeProps {
   readonly writerStatus?: WriteWriterStatus;
   /** The server says レビュー is not ready (準備中): the header menu does not offer it. */
   readonly reviewsUnavailable?: boolean;
+  /** 英訳が使える設定か（#912）。使えないとき、「もう一方を訳して作る」を出さない（空から書くだけ）。 */
+  readonly translationAvailable?: boolean;
 }
 
 /**
