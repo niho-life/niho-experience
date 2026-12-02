@@ -98,7 +98,8 @@ export function AnalyticsFunnel({ steps }: { steps: readonly AnalyticsFunnelStep
 
 export function AnalyticsSources({ rows, unattributedBookings, shareLinksHref, notCounted, children }: { rows: readonly AnalyticsSourceRow[]; unattributedBookings: number | null; shareLinksHref: string; notCounted: boolean; children?: ReactNode }) {
   if (notCounted) {
-    return <AnalyticsSection id="analytics-sources" title="流入経路"><p className="text-body text-muted">{ANALYTICS_NOT_COUNTED}</p></AnalyticsSection>;
+    // 数え始める前：自前の計測の表は「まだ数えていません」。検索（Search Console）の数は、過去の分もあるので出す（#950）
+    return <AnalyticsSection id="analytics-sources" title="流入経路"><p className="text-body text-muted">{ANALYTICS_NOT_COUNTED}</p>{children}</AnalyticsSection>;
   }
   return (
     <AnalyticsSection id="analytics-sources" title="流入経路" aside={<a href={shareLinksHref} className="text-action-sm min-h-11 inline-flex items-center underline decoration-1 underline-offset-4 hover:text-moss">共有リンク</a>}>

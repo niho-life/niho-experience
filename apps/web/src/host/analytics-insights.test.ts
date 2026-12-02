@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { HostAnalyticsBookingRow, HostAnalyticsData, HostAnalyticsDetailRow, HostAnalyticsMetricRow } from "@niho-experience/experience-store";
 import { analyticsPeriod, analyticsView } from "./analytics";
-import { analyticsInsights, medianDwellText, type AnalyticsSearchInput, type DayState } from "./analytics-insights";
+import type { HostSearchSummary } from "@niho-experience/experience-store";
+import { analyticsInsights, analyticsSearchInput, medianDwellText, type AnalyticsSearchInput, type DayState } from "./analytics-insights";
 
 const TODAY = "2026-12-02";
 const PERIOD = analyticsPeriod(30, TODAY);
@@ -66,7 +67,7 @@ describe("インサイト（#947、末尾の NIHO の読み取り。docs/host-an
     const cards = (clicks: number) => [detail("tea", "impression", "list", 200), detail("tea", "card_click", "list", clicks)];
     expect(insight(insights(data({ metrics: base, details: cards(3) })), "card_ctr")?.fact).toBe("カードの表示 200回のうち、クリックは 1.5%でした。");
     expect(keys(insights(data({ metrics: base, details: cards(4) })))).toEqual([]);
-    const search: AnalyticsSearchInput = { connected: true, totals: { impressions: 500, clicks: 4 }, byProduct: new Map() };
+    const search: AnalyticsSearchInput = { connected: true, status: "connected", dataThrough: "2026-11-30", totals: { impressions: 500, clicks: 4 }, byProduct: new Map(), topQueries: [] };
     expect(insight(insights(data({ metrics: base }), { search }), "search_ctr")?.fact).toBe("検索での表示 500回のうち、クリックは 0.8%でした。");
     // 前の期間が 30 人未満・カードの表示が 100 回未満：言わない
     expect(keys(insights(data({ metrics: [...funnel("tea", [10, 4, 2, 1]), ...funnel("tea", [29, 10, 5, 1], "previous")], details: [detail("tea", "impression", "list", 99)] })))).toEqual([]);
@@ -116,8 +117,8 @@ describe("インサイト（#947、末尾の NIHO の読み取り。docs/host-an
     expect(JSON.stringify(many.insights)).not.toMatch(/良好|要改善/);
   });
 
-  it("数え始める前は、インサイト・日程の需要・エンゲージメント・見つかり方を出さない", () => {
-    expect(insights(data({ countingSince: null, metrics: funnel("tea", [400, 200, 100, 20]) }))).toEqual({ insights: null, demand: null, engagement: null, discovery: null });
+  it("数え始める前は、インサイト・日程の需要・エンゲージメント・カードの数を出さない（検索は下の #950）", () => {
+    expect(insights(data({ countingSince: null, metrics: funnel("tea", [400, 200, 100, 20]) }))).toEqual({ insights: null, demand: null, engagement: null, discovery: { cards: "not_counted", search: null } });
   });
 
   it("カードの表示・クリックは回数（events）で読む：人数（visitors）で割らない", () => {
@@ -136,7 +137,8 @@ describe("インサイト（#947、末尾の NIHO の読み取り。docs/host-an
   it("見つかり方（ファクト）：カードの表示とクリック、検索の表示とクリック（つながっていなければ null）", () => {
     const source = data({ metrics: funnel("tea", [100, 40, 20, 10]), details: [detail("tea", "impression", "list", 200), detail("tea", "card_click", "list", 14)] });
     expect(insights(source).discovery).toEqual({ cards: { impressions: 200, clicks: 14, rate: "7.0%" }, search: null });
-    expect(insights(source, { search: { connected: true, totals: { impressions: 20, clicks: 1 }, byProduct: new Map() } }).discovery?.search).toEqual({ impressions: 20, clicks: 1, rate: null });
+    const few: AnalyticsSearchInput = { connected: true, status: "connected", dataThrough: "2026-11-30", totals: { impressions: 20, clicks: 1, position: null }, byProduct: new Map(), topQueries: [] };
+    expect(insights(source, { search: few }).discovery?.search).toEqual({ impressions: 20, clicks: 1, rate: null, position: null, through: "〜11月30日まで", note: null, queries: [] });
     expect(insights(data({ metrics: funnel("tea", [100, 40, 20, 10]) })).discovery?.cards).toBeNull();
   });
 });
@@ -220,5 +222,41 @@ describe("日程の需要とエンゲージメント（#947）", () => {
     const few = insights(data({ metrics: funnel("tea", [20, 5, 1, 0]), details: reading("tea", 20) })).engagement!;
     expect(few.reads.map((read) => read.pct)).toEqual(["データ不足", "データ不足", "データ不足", "データ不足"]);
     expect([few.medianDwell, few.bounce, few.english]).toEqual(["データ不足", "データ不足", "データ不足"]);
+  });
+});
+
+describe("検索（Search Console、#950）：自前の計測と関係なく出す", () => {
+  const summary = (connection: Partial<HostSearchSummary["connection"]>): HostSearchSummary => ({
+    connection: { status: "CONNECTED", detail: null, dataThrough: "2026-11-30", lastSuccessAtUtc: "2026-12-02T05:00:00.000Z", ...connection },
+    totals: { impressions: 1_240, clicks: 37, ctr: 37 / 1_240, position: 12.34 },
+    products: [{ productId: "tea", impressions: 1_000, clicks: 30, ctr: 0.03, position: 10 }, { productId: "zen", impressions: 240, clicks: 7, ctr: 7 / 240, position: 22.1 }],
+    topQueries: [{ query: "kamakura tea ceremony", impressions: 400, clicks: 20, ctr: 0.05, position: 6 }, { query: "鎌倉 茶道", impressions: 90, clicks: 4, ctr: null, position: null }],
+  });
+
+  it("つながっている：表示・クリック・クリック率・平均の掲載順位と、取り込んだ最後の日、主な検索語", () => {
+    const search = analyticsSearchInput(summary({}));
+    expect(insights(data({ metrics: funnel("tea", [100, 40, 20, 10]) }), { search }).discovery?.search).toEqual({
+      impressions: 1_240, clicks: 37, rate: "3.0%", position: "12.3位", through: "〜11月30日まで", note: null,
+      queries: [{ query: "kamakura tea ceremony", impressions: 400, clicks: 20 }, { query: "鎌倉 茶道", impressions: 90, clicks: 4 }],
+    });
+    // 1つの体験：その体験の数
+    expect(insights(data({ metrics: funnel("tea", [100, 40, 20, 10]) }), { search, productId: "zen" }).discovery?.search).toMatchObject({ impressions: 240, clicks: 7, position: "22.1位" });
+  });
+
+  it("取り込みが止まっている・つながりが切れた：最後に取り込んだ日までの数を、そうと書いて出す（隠さない）。前に取り込んだ日が無ければ、つながっていない", () => {
+    const stalled = insights(data(), { search: analyticsSearchInput(summary({ status: "FAILED", detail: "UNAVAILABLE" })) }).discovery?.search;
+    expect(stalled).toMatchObject({ through: "〜11月30日まで", note: "取り込みが止まっています（最後に取り込んだ日までの数です）" });
+    expect(insights(data(), { search: analyticsSearchInput(summary({ status: "NOT_CONNECTED", detail: "PERMISSION" })) }).discovery?.search?.note).toBe("いまはつながっていません（最後に取り込んだ日までの数です）");
+    for (const connection of [{ status: "NOT_CONNECTED" as const, dataThrough: null }, { status: "NEVER" as const, dataThrough: null }, { status: "FAILED" as const, dataThrough: null }]) {
+      expect(analyticsSearchInput(summary(connection))).toEqual({ connected: false });
+    }
+    expect(analyticsSearchInput(null)).toEqual({ connected: false });
+  });
+
+  it("数え始める前：自前の計測の節は出さないが、検索の数は出す（カードは「まだ数えていません」）", () => {
+    const result = insights(data({ countingSince: null }), { search: analyticsSearchInput(summary({})) });
+    expect(result).toMatchObject({ insights: null, demand: null, engagement: null });
+    expect(result.discovery).toMatchObject({ cards: "not_counted", search: { impressions: 1_240, through: "〜11月30日まで" } });
+    expect(insights(data({ countingSince: null })).discovery).toEqual({ cards: "not_counted", search: null });
   });
 });
