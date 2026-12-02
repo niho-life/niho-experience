@@ -1,0 +1,26 @@
+{
+  "title": "Detail sample",
+  "description": "A synthetic lead.",
+  "alternates": {
+    "canonical": "https://experience.example.test/experiences/detail-sample",
+    "languages": {
+      "en": "https://experience.example.test/experiences/detail-sample",
+      "x-default": "https://experience.example.test/experiences/detail-sample"
+    }
+  },
+  "openGraph": {
+    "title": "Detail sample",
+    "description": "A synthetic lead.",
+    "url": "https://experience.example.test/experiences/detail-sample",
+    "siteName": "NIHO Travel",
+    "type": "website",
+    "locale": "en_US",
+    "images": []
+  },
+  "twitter": {
+    "card": "summary",
+    "title": "Detail sample",
+    "description": "A synthetic lead.",
+    "images": []
+  }
+}
