@@ -28,7 +28,7 @@ import { PrivacyNotice, type PrivacySettings } from "./PrivacyNotice";
 const POLICY = "https://policy.example/legal/privacy";
 const HOST_ALL = { registration: true, team: true, calendar: true, push: true, translation: true, writers: true } as const;
 /** Every optional feature on. */
-const ALL: Partial<PrivacySettings> = { analytics: true, inquiry: true, twoSalesPlans: true, reviews: true, travelerAccounts: true, people: true, host: HOST_ALL };
+const ALL: Partial<PrivacySettings> = { analytics: true, trafficCounts: true, inquiry: true, twoSalesPlans: true, reviews: true, travelerAccounts: true, people: true, host: HOST_ALL };
 
 const html = (locale: "en" | "ja", settings: Partial<PrivacySettings> = {}) => renderToStaticMarkup(createElement(PrivacyNotice, { policyUrl: "", locale, ...settings }));
 // Block ends become a space; inline tags vanish, so 「<b>ホスト：</b>お名前」 reads as the page does.
@@ -47,7 +47,7 @@ describe("the notice, one component for both languages (#658, #892)", () => {
   it("has the same sections in the same order in English and Japanese, whatever is switched on", () => {
     const cases: Partial<PrivacySettings>[] = [
       {}, ALL,
-      { analytics: true }, { inquiry: true }, { twoSalesPlans: true }, { reviews: true }, { travelerAccounts: true }, { people: true },
+      { analytics: true }, { trafficCounts: true }, { analytics: true, trafficCounts: true }, { inquiry: true }, { twoSalesPlans: true }, { reviews: true }, { travelerAccounts: true }, { people: true },
       { host: { ...HOST_ALL, writers: false } }, { host: { registration: false, team: false, calendar: false, push: false, translation: false, writers: false } },
       { host: { registration: false, team: false, calendar: false, push: false, translation: false, writers: true } },
     ];
@@ -162,7 +162,10 @@ describe("the Japanese notice says what the code does (#892)", () => {
     expect(words).toContain("予約前の質問は、最後のメッセージの1年後に消します");
     expect(words).toContain("パートナーサイトから受け取った情報は、体験の1年後（取り消した予約は、取消の1年後）に消します");
     expect(words).not.toMatch(/2年|二年|730|two years/);
-    expect(text(html("en", ALL))).not.toMatch(/2 years|two years|730/);
+    expect(text(html("en", { ...ALL, trafficCounts: false }))).not.toMatch(/2 years|two years|730/);
+    // The one two-year period is the daily counts of our own visit counts (#945): numbers with nothing about a person.
+    expect(text(html("en", ALL)).match(/two years/g)).toEqual(["two years"]);
+    expect(text(html("en", ALL))).toContain("the daily counts are kept for two years");
   });
 
   it("says how inquiries are really deleted: a year after done, by hand, once a month", () => {
@@ -316,7 +319,7 @@ describe("visit counts: the Japanese pages load no analytics (#892)", () => {
     const markup = html("ja", { analytics: true });
     const words = text(markup);
     expect(headings(markup)).toContain("アクセスの計測");
-    expect(words).toContain("日本語のページ（/ja）では、Google アナリティクスなどのアクセス計測を使いません");
+    expect(words).toContain("日本語のページ（/ja）では、Google アナリティクスを使いません");
     expect(words).toContain("英語のページでは、一部の公開ページの訪問数を数えるために Google アナリティクスを使っています");
     expect(markup).toMatch(/<a[^>]*href="\/privacy#privacy-analytics"[^>]*>英語の Privacy ページ<\/a>/);
     // The Japanese page itself has no switch and none of the English page's detail.
@@ -324,9 +327,51 @@ describe("visit counts: the Japanese pages load no analytics (#892)", () => {
     expect(words).not.toContain("Google LLC");
   });
 
-  it("adds no visit-count section in Japanese while the GA4 tag cannot load", () => {
+  it("adds no visit-count section in Japanese while the GA4 tag cannot load and our own counts are off", () => {
     expect(headings(html("ja"))).not.toContain("アクセスの計測");
     expect(html("ja")).not.toContain("privacy-analytics");
+  });
+});
+
+describe("visit counts: NIHO Travel's own cookie-less counts, the same in both languages (#945)", () => {
+  it("describes what is counted, what is never kept, the tab-only mark, DNT/GPC, two days and two years, in Japanese", () => {
+    const markup = html("ja", { trafficCounts: true });
+    const words = text(markup);
+    expect(headings(markup)).toContain("アクセスの計測");
+    for (const fact of [
+      "ページを開いた、日程を開いた、日付を選んだ（その日・空きがあるか・人数）、支払いへ進んだ",
+      "クッキーは使いません",
+      "IP アドレス、ページの URL、検索した言葉、お名前やメールアドレスは残しません",
+      "ブラウザーのタブの中だけで使う 使い捨ての印（sessionStorage の乱数）",
+      "Do Not Track・Global Privacy Control",
+      "2日以内に日ごとの数",
+      "日ごとの数を2年残します",
+      "自分の体験の数だけです",
+      "予約のあとのページ（予約ページ・返信のページ）",
+    ]) expect(words.replace(/\s+/g, " "), fact).toContain(fact.replace(/\s+/g, " "));
+    // Google アナリティクスが読み込まれない設定では、その話はしない
+    expect(words).not.toContain("Google アナリティクス");
+  });
+
+  it("describes the same in English", () => {
+    const words = text(html("en", { trafficCounts: true })).replace(/\s+/g, " ");
+    for (const fact of [
+      "a page being opened, the dates being opened, a date being chosen",
+      "This uses no cookies",
+      "We don’t keep your IP address, page addresses, search terms, name or email address",
+      "a random mark for this tab only (in session storage)",
+      "If your browser sends Do Not Track or Global Privacy Control, nothing is counted",
+      "Within two days the counted events are folded into daily counts",
+      "the daily counts are kept for two years",
+      "Each host sees only the counts for their own experiences",
+    ]) expect(words, fact).toContain(fact);
+    expect(words).not.toContain("Google Analytics");
+  });
+
+  it("puts Google Analytics after it, as a separate thing, while the tag can load", () => {
+    expect(text(html("en", { trafficCounts: true, analytics: true }))).toContain("Separately, we use Google Analytics (Google LLC)");
+    expect(text(html("en", { analytics: true }))).toContain("We use Google Analytics (Google LLC)");
+    expect(text(html("ja", { trafficCounts: true, analytics: true }))).toContain("英語のページでは、これとは別に、一部の公開ページの訪問数を数えるために Google アナリティクスを使っています");
   });
 });
 
@@ -433,9 +478,13 @@ describe("the /privacy and /ja/privacy pages", () => {
     expect(ja).toContain(`href="${POLICY}"`);
   });
 
-  it("describe the visit counts only while the GA4 tag can load (#70)", async () => {
+  it("describe the visit counts only while the GA4 tag can load (#70) or our own counts are on (#945)", async () => {
     expect(renderToStaticMarkup(await PrivacyPage())).not.toContain("Google Analytics");
     expect(renderToStaticMarkup(await JapanesePrivacyPage())).not.toContain("アクセスの計測");
+    state.config = { ...state.config, travelerMetricsEnabled: true };
+    expect(renderToStaticMarkup(await PrivacyPage())).toContain("This uses no cookies");
+    expect(renderToStaticMarkup(await JapanesePrivacyPage())).toContain("アクセスの計測");
+    state.config = { ...state.config, travelerMetricsEnabled: false };
     state.ga4MeasurementId = "G-TEST123456";
     expect(renderToStaticMarkup(await PrivacyPage())).toContain("Google Analytics");
     expect(renderToStaticMarkup(await JapanesePrivacyPage())).toContain("アクセスの計測");

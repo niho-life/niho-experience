@@ -263,20 +263,64 @@ export function travelerSections(s: PrivacySettings): PrivacySection[] {
     </>,
   };
 
-  const analytics: PrivacySection | null = s.analytics ? {
+  // NIHO Travel の自前の計測（#945、docs/host-analytics.md）：日英とも同じことを言う。Google アナリティクス（英語のページだけ）は別に書く。
+  const ownCounts = s.trafficCounts ? (ja ? <>
+    <p>
+      ホストが自分の体験のページの見られ方を知るために、NIHO Travel は体験のページ（日本語・英語、ホストのサイトに埋め込んだ予約を含む）で、
+      次のことを自分で数えています：ページを開いた、日程を開いた、日付を選んだ（その日・空きがあるか・人数）、支払いへ進んだ、写真・説明・料金・レビューが
+      画面に入った、ページを見ていた時間（10秒・30秒・1分・3分を越えたか）。一覧・トップ・記事では、体験のカードが表示された・押されたことも数えます。
+      どこから来たかは、検索・Instagram などの種類、ホストの共有リンクの印、キャンペーンの印（utm）から、種類だけを数えます。
+    </p>
+    <p>
+      クッキーは使いません。IP アドレス、ページの URL、検索した言葉、お名前やメールアドレスは残しません。人数を数えるために、ブラウザーのタブの中だけで使う
+      使い捨ての印（sessionStorage の乱数）を使い、その日のうちに数えます。日をまたいで同じ人だとは分かりません。速すぎる送信を除くために IP アドレスを
+      その場で使いますが、保存しません。ブラウザーが「トラッキングしない」（Do Not Track・Global Privacy Control）を送っているときは数えません。
+    </p>
+    <p>
+      数えたできごとは、2日以内に日ごとの数（体験・言語・どこから来たか・できごとごと）にまとめて消し、日ごとの数を2年残します。ホストが見られるのは、
+      自分の体験の数だけです。予約のあとのページ（予約ページ・返信のページ）、会員・ホスト・管理のページでは数えません。
+    </p>
+  </> : <>
+    <p>
+      So hosts can see how their experience pages are found and used, NIHO Travel counts a few things itself on experience pages (English and
+      Japanese, including the booking widget on hosts’ own sites): a page being opened, the dates being opened, a date being chosen (the date,
+      whether it has places, and the party size), checkout being started, the photos, description, price or reviews coming into view, and how
+      long the page stays in view (past 10 seconds, 30 seconds, 1 minute and 3 minutes). On our lists, home page and guides we also count an
+      experience card being shown or tapped. For where you came from, we count only the kind of place: a search engine, Instagram and the like,
+      a host’s share link, or campaign tags (utm).
+    </p>
+    <p>
+      This uses no cookies. We don’t keep your IP address, page addresses, search terms, name or email address. To count people, your browser
+      keeps a random mark for this tab only (in session storage), and we count it within the day: it can’t tell us it’s you on another day. We use
+      your IP address only in the moment to filter out floods of requests, and don’t keep it. If your browser sends Do Not Track or Global Privacy
+      Control, nothing is counted.
+    </p>
+    <p>
+      Within two days the counted events are folded into daily counts (per experience, language, kind of source and event) and deleted; the daily
+      counts are kept for two years. Each host sees only the counts for their own experiences. Pages after booking (your booking page and the reply
+      page), and member, host and admin pages are not counted.
+    </p>
+  </>) : null;
+
+  const analytics: PrivacySection | null = s.analytics || s.trafficCounts ? {
     id: "privacy-analytics",
     title: t("Visit counts", "アクセスの計測"),
     // 日本語のページ（/ja）には Google アナリティクスも Umami も読み込まない（(ja)/ja/layout.tsx）。英語のページでだけ数える。
     // The Japanese pages load neither Google Analytics nor Umami, so the Japanese reader is told that, and where English pages differ.
     body: ja ? <>
-      <p>日本語のページ（/ja）では、Google アナリティクスなどのアクセス計測を使いません。</p>
-      <p>
-        英語のページでは、一部の公開ページの訪問数を数えるために Google アナリティクスを使っています。送る内容と、計測をオフにする設定は、
-        <Link href="/privacy#privacy-analytics" lang="en" className={PRIVACY_LINK}>英語の Privacy ページ</Link>にあります。
-      </p>
+      {ownCounts}
+      {s.analytics ? <>
+        <p>日本語のページ（/ja）では、Google アナリティクスを使いません。</p>
+        <p>
+          英語のページでは、{s.trafficCounts ? "これとは別に、" : ""}一部の公開ページの訪問数を数えるために Google アナリティクスを使っています。送る内容と、計測をオフにする設定は、
+          <Link href="/privacy#privacy-analytics" lang="en" className={PRIVACY_LINK}>英語の Privacy ページ</Link>にあります。
+        </p>
+      </> : null}
     </> : <>
+      {ownCounts}
+      {s.analytics ? <>
       <p>
-        We use Google Analytics (Google LLC) by default to count visits to selected public pages. Your browser sends Google the public page path,
+        {s.trafficCounts ? "Separately, we" : "We"} use Google Analytics (Google LLC) by default to count visits to selected public pages. Your browser sends Google the public page path,
         permitted campaign tags, a general page title, the origin of the site you came from, a pseudonymous browser identifier and session details
         from the first-party analytics cookie, and browser and device details. Google may also automatically receive standard events such as
         first_visit and session_start for visit and session counts. Google receives the IP address used to make the connection and says it does not
@@ -290,6 +334,7 @@ export function travelerSections(s: PrivacySettings): PrivacySection[] {
         aggregated reports are not removed by that setting.
       </p>
       <p><AnalyticsPrivacyControl /></p>
+      </> : null}
     </>,
   } : null;
 

@@ -1,7 +1,7 @@
 import "server-only";
 import type { Pool } from "pg";
 import { retrievePlatformCheckout } from "@niho-experience/experience-payments";
-import { AdminSessions, AgentPayoutRepository, BookingCancellations, ExperienceConnectAccounts, ExperienceSupportRepository, ExternalReservationGuests, GroupInquiryRepository, GuestBookingAccess, GuestBookingRepository, GuestMailOutbox, GuestMeetingGuideRepository, GuestQuestionRepository, GuestQuestionTranslations, GuestReviewRepository, HostAccounts, HostInvitations, HostMailOutbox, HostTeamInvitations, HostNotificationAddresses, HostNotificationOutbox, OfficeNotices, ProviderMediaCleanupRepository, isHostEmail } from "@niho-experience/experience-store";
+import { AdminSessions, AgentPayoutRepository, BookingCancellations, ExperienceConnectAccounts, ExperienceSupportRepository, ExternalReservationGuests, GroupInquiryRepository, GuestBookingAccess, GuestBookingRepository, GuestMailOutbox, GuestMeetingGuideRepository, GuestQuestionRepository, GuestQuestionTranslations, GuestReviewRepository, HostAccounts, HostInvitations, HostMailOutbox, HostTeamInvitations, HostNotificationAddresses, HostNotificationOutbox, OfficeNotices, ProviderMediaCleanupRepository, TravelerMetricsRepository, isHostEmail } from "@niho-experience/experience-store";
 import { config } from "@/lib/config";
 import { stripeRefundSubmitter, type RefundSendDeps } from "@/lib/experience/booking-refunds";
 import { experiencePool } from "@/lib/experience/store-server";
@@ -173,6 +173,8 @@ export async function experienceJobsDrainResponse(request: Pick<Request, "header
         repository: new ProviderMediaCleanupRepository(pool),
         storage: mediaStorage,
       } : null,
+      // 分析の数え始め (#945): whatever the flag, so raw counts kept while it was on are still folded and deleted.
+      travelerMetrics: new TravelerMetricsRepository(pool),
       translations: new GuestQuestionTranslations(pool),
       translator: (dependencies.translator ?? (() => anthropicTranslator({ timeoutMs: EXPERIENCE_JOB_LIMITS.translationTimeoutMs })))(),
       mailer,

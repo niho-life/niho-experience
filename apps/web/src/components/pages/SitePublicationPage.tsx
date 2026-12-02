@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { TrackView } from "@/components/Analytics";
+import { TravelerMetricsView } from "@/components/TravelerMetrics";
 import { AskHost } from "@/components/AskHost";
 import { HostAboutSection, HostMonogram } from "@/components/HostAboutSection";
 import { DesktopGallery, MobileGallery } from "@/components/DetailGallery";
@@ -157,15 +158,16 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
     <JsonLd data={structured.touristTrip} />
     <JsonLd data={structured.product} />
     <TrackView event="experience_view" props={{ experience: publication.slug }} />
+    <TravelerMetricsView slug={publication.slug} locale={locale} />
     <div className="overflow-x-clip pb-24 lg:pb-0">
-      <MobileGallery photos={photos} title={title} backHref={ja ? "/ja/experiences" : "/experiences"} />
+      <div data-metrics-section="photos"><MobileGallery photos={photos} title={title} backHref={ja ? "/ja/experiences" : "/experiences"} /></div>
       <div className="container-page">
         <nav aria-label={ja ? "パンくずリスト" : "Breadcrumb"} className="hidden pt-7 text-muted lg:block text-nav">
           <Link href={ja ? "/ja/experiences" : "/experiences"} className="text-ink hover:underline text-action">{ja ? "体験" : "Experiences"}</Link>
           {category ? <><span aria-hidden> / </span><Link href={`${ja ? "/ja" : ""}/experiences?category=${category}`} className="text-ink hover:underline text-action">{categoryLabel(category, locale)}</Link></> : null}
         </nav>
         {cancelled ? <p role="status" className="mt-5 rounded-2xl bg-sand p-4">{ja ? "決済がキャンセルされました。予約は完了していません。" : "Checkout was cancelled. Your booking was not completed."}</p> : null}
-        <div className="hidden pt-6 lg:block"><DesktopGallery photos={photos} title={title} /></div>
+        <div data-metrics-section="photos" className="hidden pt-6 lg:block"><DesktopGallery photos={photos} title={title} /></div>
         <div className="grid gap-x-8 gap-y-8 pt-5 lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-[72px] lg:pt-7">
           <header className="min-w-0 lg:col-start-1 lg:row-start-1">
             {category ? <span className="hand inline-flex items-center gap-1.5"><CategoryIcon id={category} className="size-5" />{categoryHand(category)}</span> : null}
@@ -197,7 +199,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               </li>)}
             </ul> : null}
           </header>
-          <aside className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <aside data-metrics-section="price" className="min-w-0 lg:col-start-2 lg:row-span-2 lg:row-start-1">
             {bookable && lowest !== null
               ? <SitePublicationDatePicker item={item} locale={locale} siteOrigin={new URL(config.siteUrl).origin} bookingHref={bookingHref} nextDates={nextDates} inquiryHref={!bookingQuestion && config.groupInquiryEnabled ? askHref : null} bookingQuestion={bookingQuestion} enabled={bookable} priceFrom={lowest} ratingLabel={headline?.label ?? null} initial={initialSelection} />
               : <section id="book" className="rounded-[var(--radius-card)] border border-line bg-white p-5">
@@ -225,7 +227,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
               </ul> : null}
             </section>
 
-            <section className="border-b border-line py-8 lg:py-10">
+            <section data-metrics-section="description" className="border-b border-line py-8 lg:py-10">
               <h2 className="text-section">{ja ? "体験内容" : "What you’ll do"}</h2>
               <div className="mt-4 space-y-3.5 whitespace-pre-line text-muted">{content?.description ?? publication.content.description}</div>
             </section>
@@ -275,7 +277,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
                   : <p>{ja ? "正確な集合場所は、予約が確定したあとにお伝えします。" : "The exact meeting point is shared after your booking is confirmed."}</p>}
               </div>
             </section> : null}
-            {reviews ? <section id="reviews" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
+            {reviews ? <section id="reviews" data-metrics-section="reviews" className="scroll-mt-24 border-b border-line py-8 lg:py-10">
               <h2 className="text-section">{ja ? "レビュー" : "Reviews"}</h2>
               <div className="mt-4"><ReviewsSection slug={publication.slug} reviews={reviews} locale={locale} preview={false} nihoWebOrigin={config.nihoWebOrigin} /></div>
             </section> : null}
@@ -306,7 +308,7 @@ export async function SitePublicationPage({ item, cancelled = false, locale = "e
         </div>
         {relatedCards.length ? <section aria-labelledby="related-experiences-heading" className="pt-14">
           <h2 id="related-experiences-heading" className="mb-6 text-section">{ja ? "ほかの体験" : "More experiences in Kamakura"}</h2>
-          <ExperienceCardGrid cards={relatedCards} />
+          <div data-metrics-place="related"><ExperienceCardGrid cards={relatedCards} /></div>
         </section> : null}
       </div>
     </div>

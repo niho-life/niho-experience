@@ -3,6 +3,7 @@ import "../../globals.css";
 import "@niho/experience-presentation/v1/styles.css";
 import type { Metadata, Viewport } from "next";
 import { AttributionCapture } from "@/components/AttributionCapture";
+import { TravelerMetricsSetup } from "@/components/TravelerMetrics";
 import { CodeSiteChrome } from "@/components/SiteChrome";
 import { LanguageButton } from "@/components/site/LanguageButton";
 import { SiteLocaleProvider } from "@/components/SiteLocale";
@@ -47,6 +48,7 @@ export default async function JapaneseRootLayout({ children }: { children: React
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-ink focus:px-4 focus:py-2 focus:text-white">{data.copy.copy.text("chrome.skipToContent")}</a>
       <SiteLocaleProvider locale="ja" releaseId={data.copy.releaseId} values={data.copy.values}>
         <AttributionCapture enabled={attributionEnabled()} />
+        <TravelerMetricsSetup enabled={config.travelerMetricsEnabled} />
         <CodeSiteChrome locale="ja" copy={data.copy.copy} preview={isPreview ? config.mockCatalog : null}
           navigation={navigation} signedIn={signedIn}
           languageSwitch={<LanguageButton counterparts={data.counterparts} pairs={pairs} />}

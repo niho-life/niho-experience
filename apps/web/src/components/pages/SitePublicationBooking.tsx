@@ -28,6 +28,7 @@ import type { SitePublicExperience, SitePublicOffer, SitePublicSaleTerms } from 
 import { BOOKING_TERMS_VERSION, bookingTermsPath } from "@/lib/sales-terms";
 import { siteProviderDisplayName, siteSellerDisplayName, siteSellerInformationHref } from "@/lib/experience/site-seller-information";
 import { buttonClass } from "@/components/ui";
+import { sendTravelerMetric } from "@/lib/traveler-metrics/client";
 
 type QuestionAnswers = Record<string, string | string[]>;
 const FIELD_LABEL = "grid min-w-0 grid-cols-1 gap-2 text-action-sm";
@@ -351,6 +352,8 @@ export function SitePublicationBooking({ item, siteOrigin, consentVersion: defau
     const found = validateBookingInput(inputState(), locale);
     if (found.length > 0) { showProblems(found); return; }
     if (!offer || !selectedOccurrence?.bookable || total === null) return;
+    // 分析 (#945)：入力がそろって、支払い（申込み）へ進んだ。名前・メール・答えは送らない。
+    sendTravelerMetric({ event: "checkout_start", slug: publication.slug, locale });
     setProblem("");
     setProblemAction(null);
     setFieldProblems({});

@@ -8,7 +8,8 @@ import type { SiteLocale } from "@/lib/localized-content";
 /**
  * What the privacy notice describes, from this deployment's settings (#892). `/privacy` and `/ja/privacy` both read it, so the two
  * languages always describe the same set of features. A feature appears in the notice only while the code can really do it: the visit-count
- * section while the GA4 tag can load (a measurement ID from NIHO's public settings), the inquiry section while the form is open, and so on.
+ * section while NIHO Travel's own counts are on or the GA4 tag can load (a measurement ID from NIHO's public settings), the inquiry section
+ * while the form is open, and so on.
  */
 export async function privacyNoticeSettings(locale: SiteLocale): Promise<PrivacySettings> {
   const analytics = await getPublicSiteAnalyticsSettings();
@@ -16,6 +17,7 @@ export async function privacyNoticeSettings(locale: SiteLocale): Promise<Privacy
     locale,
     policyUrl: config.privacyPolicyUrl,
     analytics: Boolean(analytics?.ga4MeasurementId),
+    trafficCounts: config.travelerMetricsEnabled,
     inquiry: config.groupInquiryEnabled,
     twoSalesPlans: config.nihoSupportSalesEnabled,
     reviews: reviewWritingEnabled(),

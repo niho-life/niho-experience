@@ -17,6 +17,7 @@ import { bookingMoney } from "@/lib/experience/booking-price";
 import { bookingWhenLabel } from "@/lib/experience/booking-time";
 import { partyRuleNote } from "@/lib/experience/booking-input-limits";
 import { fitSiteParty, guestCountLabel } from "@/lib/experience/booking-party";
+import { sendTravelerMetric } from "@/lib/traveler-metrics/client";
 
 type Props = {
   readonly item: SitePublicExperience;
@@ -106,6 +107,8 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
     setAvailability({ state: "loading", occurrences: [] });
     positionDialog();
     setOpen(true);
+    // 分析 (#945)：日程を開いた。
+    sendTravelerMetric({ event: "dates_open", slug: item.publication.slug, locale });
   }
 
   function closePicker() {
@@ -120,7 +123,9 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
     const fitted = fitSiteParty(nextOffer, occurrence.seatsLeft, party.current.adults, party.current.children);
     setAdults(fitted.adults);
     setChildren(fitted.children);
-  }, [offersById]);
+    // 分析 (#945)：空きのある日を選んだ（その日と人数）。
+    sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${occurrence.date}:open`, guests: Math.min(99, Math.max(1, fitted.adults + fitted.children)) });
+  }, [item.publication.slug, locale, offersById]);
 
   useEffect(() => { party.current = { adults, children }; });
 
@@ -157,7 +162,12 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
       if (requestedDate) {
         const occurrence = fresh.find((candidate) => candidate.bookable && candidate.date === requestedDate.date && (requestedDate.offerId === "" || candidate.offerId === requestedDate.offerId)) ?? null;
         if (occurrence) chooseOccurrence(occurrence);
-        else { setSelected(null); setRequestedGone(true); }
+        else {
+          setSelected(null); setRequestedGone(true);
+          // 分析 (#945)：一覧から持ってきた日が、満席か、開催の無い日だった（暦では空きのある日しか押せないので、ここで数える）。
+          const sameDay = fresh.some((candidate) => candidate.date === requestedDate.date);
+          sendTravelerMetric({ event: "date_pick", slug: item.publication.slug, locale, detail: `${requestedDate.date}:${sameDay ? "full" : "none"}`, guests: Math.min(99, Math.max(1, party.current.adults + party.current.children)) });
+        }
       } else {
         setSelected((current) => current
           ? fresh.find((occurrence) => occurrence.bookable && occurrence.offerId === current.offerId && occurrence.date === current.date) ?? null
@@ -171,7 +181,7 @@ export function SitePublicationDatePicker({ item, locale, siteOrigin, bookingHre
       }
     });
     return () => { active = false; };
-  }, [api, chooseOccurrence, item.publication.slug, offers, open, reads]);
+  }, [api, chooseOccurrence, item.publication.slug, locale, offers, open, reads]);
 
   const setPartyCount = (kind: "adults" | "children", nextValue: number) => {
     if (!offer || !selectedOccurrence) return;
