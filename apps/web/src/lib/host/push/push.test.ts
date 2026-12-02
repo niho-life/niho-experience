@@ -79,7 +79,7 @@ describe("hostPushPayload: what a lock screen may show (#177 P2)", () => {
   it("leaves out what it does not know, and has a title for every kind", () => {
     expect(JSON.parse(hostPushPayload({ providerId: "p", kind: "LISTING_SUSPENSION", url: "/host/experiences", tag: "listing-1" })).body).toBe("");
     expect(JSON.parse(hostPushPayload({ ...event, startsAt: "not a date", seats: 0 })).body).toBe("Kamakura Community Dinner with Locals");
-    expect(Object.keys(HOST_PUSH_TITLES)).toEqual(["NEW_BOOKING", "CANCELLATION", "GUEST_MESSAGE", "DAY_BEFORE_SUMMARY", "NEW_REVIEW", "EMAIL_DELIVERY_FAILED", "LISTING_SUSPENSION", "GOOGLE_CALENDAR_ATTENTION"]);
+    expect(Object.keys(HOST_PUSH_TITLES)).toEqual(["NEW_BOOKING", "CANCELLATION", "GUEST_MESSAGE", "DAY_BEFORE_SUMMARY", "NEW_REVIEW", "EMAIL_DELIVERY_FAILED", "LISTING_SUSPENSION", "GOOGLE_CALENDAR_ATTENTION", "ASSIGNMENT_VACATED"]);
   });
 
   it("says that operations stopped a listing, or cleared it and the OWNER still resumes it, never why (#109)", () => {
