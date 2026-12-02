@@ -51,6 +51,8 @@ export { APPROVAL_PAYMENT_WINDOW_SECONDS, ManagedBookingApprovalRepository } fro
 export type { ApprovedManagedBookingRequest, ManagedBookingApprovalPage, ManagedBookingApprovalPlan, ManagedBookingApprovalRequest } from "./managed-booking-approvals.ts";
 export { HOST_TEAM_CONTRACT_VERSION, HOST_TEAM_RESOLVE_LIMIT, HostTeamRepository, hostAccessFingerprint } from "./host-team.ts";
 export type { HostAccessProjection, HostTeamActor, HostTeamCandidate, HostTeamCommandReceipt, HostTeamLeaveResult, HostTeamMember, HostTeamMemberRole, HostTeamMutationResult, HostTeamOperation, HostTeamSnapshot } from "./host-team.ts";
+export { HostAccountDeletionRepository } from "./host-account-deletion.ts";
+export type { HostAccountDeletionResult, HostAccountDeletionSummary } from "./host-account-deletion.ts";
 export { LATE_PAYMENT_GRACE_HOURS, PROVIDER_CLOSURE_BLOCKERS, ProviderClosureRepository, QUEUED_WINDOW_HOURS, sameProviderName } from "./provider-closure.ts";
 export type { ProviderClosureBlocker, ProviderClosureBlockerKind, ProviderClosureCheck, ProviderClosureSummary, ProviderCloseResult } from "./provider-closure.ts";
 export { ExperiencePublicationBlockedError, ExperiencePublicationRepository, PROVIDER_SUSPENDED_CODE, isSelling, publicationManuscriptReview } from "./experience-publication.ts";

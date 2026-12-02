@@ -151,7 +151,7 @@ type RefusalReason = "IDENTITY_IN_USE" | "ACCOUNT_HAS_IDENTITY" | "RECENT_AUTHEN
 
 async function recordEvent(
   client: PoolClient,
-  input: { readonly hostAccountId: string; readonly kind: "LINKED" | "UNLINKED" | "LINK_REFUSED" | "UNLINK_REFUSED"; readonly subject: string; readonly via: NihoIdentityRoute; readonly reason?: RefusalReason; readonly at: string },
+  input: { readonly hostAccountId: string; readonly kind: "LINKED" | "UNLINKED" | "LINK_REFUSED" | "UNLINK_REFUSED"; readonly subject: string; readonly via: NihoIdentityRoute | "ACCOUNT_DELETION"; readonly reason?: RefusalReason; readonly at: string },
 ): Promise<void> {
   await client.query(
     `INSERT INTO host_account_identity_events (host_account_id, event_kind, provider, subject, via, reason, occurred_at)
@@ -191,6 +191,28 @@ function recentNihoAuthentication(authenticatedAtUtc: unknown, at: string): bool
 async function lockBindings(client: PoolClient, hostAccountId: string, subject: string | null): Promise<void> {
   if (subject !== null) await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, ${SUBJECT_LOCK_SEED}))`, [`niho-identity-subject:${subject}`]);
   await client.query(`SELECT pg_advisory_xact_lock(hashtextextended($1, ${ACCOUNT_LOCK_SEED}))`, [`niho-identity-account:${hostAccountId}`]);
+}
+
+/**
+ * Deleting the account (#942, ADR 0004 §12): unlinks its active NIHO binding in the caller's transaction, recorded as UNLINKED via
+ * ACCOUNT_DELETION (told apart from an unlinking in 設定). The binding row is not deleted: its NIHO user ID stays on the unlinked row and in
+ * the audit trail, and is shown nowhere else. The same NIHO account can then sign in again as a new account. The number unlinked (0 or 1).
+ */
+export async function unlinkForAccountDeletionIn(client: PoolClient, hostAccountId: string, at: string): Promise<number> {
+  await lockBindings(client, hostAccountId, null);
+  const ended = await client.query<DbRow>(
+    `UPDATE host_account_identities SET unlinked_at = GREATEST($2::timestamptz, linked_at)
+      WHERE host_account_id = $1 AND provider = 'NIHO' AND unlinked_at IS NULL
+      RETURNING subject`,
+    [hostAccountId, at],
+  );
+  for (const row of ended.rows) await recordEvent(client, { hostAccountId, kind: "UNLINKED", subject: text(row, "subject"), via: "ACCOUNT_DELETION", at });
+  return ended.rowCount ?? 0;
+}
+
+/** Takes the account's binding lock (as linking and unlinking do), for a caller that changes the account itself. */
+export async function lockAccountBindingsIn(client: PoolClient, hostAccountId: string): Promise<void> {
+  await lockBindings(client, hostAccountId, null);
 }
 
 async function activeAccount(client: PoolClient, hostAccountId: string): Promise<boolean> {

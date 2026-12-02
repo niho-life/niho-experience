@@ -184,6 +184,8 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   // ホストのアカウント (ADR 0003, 0064): an account is suspended, never deleted. Sign-in link requests (their own mail
   // queue) and sessions are deleted by the mail job once they can no longer open or read anything.
   host_accounts: { write: IU },
+  // 本人がアカウントを消した記録 (#942, 0117): one row per deleted account, written with the deletion; a trigger refuses any change.
+  host_account_deletions: { write: I },
   // NIHO アカウントとの結び付け (#593, 0083): a binding is added, then its last sign-in and its unlinking are marked; never deleted.
   // The audit trail of bindings is append-only.
   host_account_identities: { write: I, updateColumns: ["last_login_at", "unlinked_at"] },
@@ -253,8 +255,9 @@ export const RUNTIME_TABLE_GRANTS = Object.freeze({
   // ホスト紹介文 (#146): the current OWNER saves and withdraws (DELETE) the provider's one public bio. No history.
   provider_host_bios: { write: IUD },
   // Member profile drafts, current public snapshots and proxy-input permissions (#680).
-  experience_provider_member_profiles: { write: IU },
-  experience_provider_member_profile_publications: { write: IU },
+  // DELETE: deleting one's account (#942) erases one's own profiles (their name, text and photo), drafts and published copies alike.
+  experience_provider_member_profiles: { write: IUD },
+  experience_provider_member_profile_publications: { write: IUD },
   experience_provider_member_proxy_permissions: { write: IU },
   // Explicit Connect lookup mappings and host-account sellers (0065) are written by the operator registration scripts
   // (the migration identity). The runtime inserts one profile only, for the host's own Stripe account (0099, #726: a trigger

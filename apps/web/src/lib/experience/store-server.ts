@@ -3,7 +3,7 @@ import { config } from "@/lib/config";
 import { logExperienceReadFailure } from "./store-error-logging";
 import { parseChannelAdapters } from "./channel-adapters";
 import { Pool } from "pg";
-import { AdminSessions, AgentPayoutRepository, ExperienceConnectAccounts, OperatorCliRequests, ArticleAuthorityRepository, BookingAttendance, BookingCancellations, BookingChanges, ChannelRuntime, ExperiencePublicationRepository, ExperienceStore, ExperienceSupportRepository, GuestBookingAccess, HostAnalyticsRepository, GuestBookingMessages, GuestBookingRepository, GuestMeetingGuideRepository, GuestQuestionRepository, GuestReviewRatings, GuestReviewRepository, GuideAdminRepository, GroupInquiryRepository, PeopleListingRepository, MemberProfileRepository, GuideRepository, HostAccountIdentities, HostAccounts, HostInvitations, HostTeamInvitations, NihoAccountStatusStore, TravelerAccounts, HostCalendarSettings, HostNotificationAddresses, HostOtaBookings, HostTeamRepository, ManagedBookingApprovalRepository, ProviderClosureRepository, ManagedExperienceSalesRepository, ProviderAgentSales, ProviderNihoSupportSales, SupportPayoutStatements, OfficeThreads, OccurrenceAssignmentRepository, ProductClassificationRepository, ProductOperatorRepository, ProviderHostBioRepository, ProviderPublicNameRepository, ProviderNotificationSettings, ProviderStandaloneTranslationSettings, ProviderDirectSellers, ProviderPayoutAccountConsents, ProviderSellerDisclosureRepository, SearchConsoleRepository, isHostAccountId, type ChannelCapabilities, type GuestThreadKind } from "@niho-experience/experience-store";
+import { AdminSessions, AgentPayoutRepository, ExperienceConnectAccounts, OperatorCliRequests, ArticleAuthorityRepository, BookingAttendance, BookingCancellations, BookingChanges, ChannelRuntime, ExperiencePublicationRepository, ExperienceStore, ExperienceSupportRepository, GuestBookingAccess, HostAnalyticsRepository, GuestBookingMessages, GuestBookingRepository, GuestMeetingGuideRepository, GuestQuestionRepository, GuestReviewRatings, GuestReviewRepository, GuideAdminRepository, GroupInquiryRepository, PeopleListingRepository, MemberProfileRepository, GuideRepository, HostAccountIdentities, HostAccounts, HostInvitations, HostTeamInvitations, NihoAccountStatusStore, TravelerAccounts, HostCalendarSettings, HostNotificationAddresses, HostOtaBookings, HostTeamRepository, ManagedBookingApprovalRepository, HostAccountDeletionRepository, ProviderClosureRepository, ManagedExperienceSalesRepository, ProviderAgentSales, ProviderNihoSupportSales, SupportPayoutStatements, OfficeThreads, OccurrenceAssignmentRepository, ProductClassificationRepository, ProductOperatorRepository, ProviderHostBioRepository, ProviderPublicNameRepository, ProviderNotificationSettings, ProviderStandaloneTranslationSettings, ProviderDirectSellers, ProviderPayoutAccountConsents, ProviderSellerDisclosureRepository, SearchConsoleRepository, isHostAccountId, type ChannelCapabilities, type GuestThreadKind } from "@niho-experience/experience-store";
 
 const globalPool = globalThis as typeof globalThis & { __nihoExperiencePool?: Pool };
 
@@ -255,9 +255,15 @@ export function nihoAccountStatusStore(): NihoAccountStatusStore | null {
   return pool ? new NihoAccountStatusStore(pool) : null;
 }
 
-/** Native provider team and access-fingerprint repository. Closed unless every native boundary is enabled. */
+/** 本人がホストのアカウントを消す (#942): with Experience host accounts and the DB, as closing a host. */
+export function hostAccountDeletionRepository(): HostAccountDeletionRepository | null {
+  if (!config.hostAccountsEnabled || config.apiMode !== "http") return null;
+  const pool = experiencePool();
+  return pool ? new HostAccountDeletionRepository(pool) : null;
+}
+
 /**
- * What stands in the way of closing a host (#942). Read only; its OWNER is an Experience host account, so it needs the host accounts and
+ * What stands in the way of closing a host, and closing it (#942). Its OWNER is an Experience host account, so it needs the host accounts and
  * the experience DB.
  */
 export function providerClosureRepository(): ProviderClosureRepository | null {
@@ -266,6 +272,7 @@ export function providerClosureRepository(): ProviderClosureRepository | null {
   return pool ? new ProviderClosureRepository(pool) : null;
 }
 
+/** Native provider team and access-fingerprint repository. Closed unless every native boundary is enabled. */
 export function hostTeamRepository(): HostTeamRepository | null {
   if (!config.hostTeamEnabled || !config.hostAccountsEnabled || config.apiMode !== "http") return null;
   const pool = experiencePool();

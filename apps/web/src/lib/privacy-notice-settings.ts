@@ -30,6 +30,7 @@ export async function privacyNoticeSettings(locale: SiteLocale): Promise<Privacy
       push: config.hostNotificationSettingsEnabled,
       translation: config.translationEnabled,
       writers: config.hostArticleLinksEnabled || config.nihoWriterEnabled,
+      leaving: config.hostAccountsEnabled && config.apiMode === "http",
     } : null,
   };
 }
