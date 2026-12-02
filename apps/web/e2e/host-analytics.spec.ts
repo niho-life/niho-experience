@@ -84,24 +84,25 @@ test("the OWNER reads まとめ, ファネル, 流入経路 and 体験別 for a 
   expect(await overflowX(page)).toBeLessThanOrEqual(0);
 });
 
-test("ヒント・診断・日程の需要・エンゲージメント（#947）：段に合う事実と次の一手、判定は字でも、開催なしで需要のある日", async ({ page }, testInfo) => {
+test("ヒント・診断・日程の需要・エンゲージメント（#947）：段に合う事実と次の一手、判定は字でも、満席で需要のある日", async ({ page }, testInfo) => {
   await signIn(page);
   await page.goto("/host/analytics?providerId=sample-provider-kitchen");
-  // 合成データ：日付を選んだ人の多くが開催なしの土日 → 日程のヒント（カレンダーへ）
+  // 合成データ：日程を開いても日付を選ばない人が多い → 日程のヒント（公開中の体験は1つなので、その体験のカレンダーへ）
   const hint = page.getByRole("region", { name: "ヒント" });
-  await expect(hint).toContainText("日にちを選んだ人の8割が、支払いへ進まずに離れています");
-  await expect(hint).toContainText("開催なし・満席の日でした。");
-  await expect(hint.getByRole("link", { name: "カレンダーで開催を足す" })).toHaveAttribute("href", /\/host\/calendar/);
+  await expect(hint).toContainText("日程を開いた人の8割が、日にちを選ばずに離れています");
+  await expect(hint).toContainText("日程を開いた人のうち、日付を選んだのは");
+  await expect(hint.getByRole("link", { name: "カレンダーで開催を足す" })).toHaveAttribute("href", /\/host\/calendar\?.*experience=community-dinner/);
 
   const lenses = section(page, "診断");
   await expect(lenses.locator("[data-analytics-lens]")).toHaveCount(4);
   await expect(lenses.locator('[data-analytics-lens="schedule"]')).toContainText("要改善");
-  await expect(lenses.locator('[data-analytics-lens="awareness"]')).toContainText("一覧での表示");
+  await expect(lenses.locator('[data-analytics-lens="awareness"]')).toContainText("カードの表示");
   // 検索がつながっていない（mock）：小さな一言だけ、ほかの診断は出す
   await expect(lenses.locator("[data-analytics-search-note]")).toHaveText("検索のデータはまだつながっていません");
 
   const demand = section(page, "日程の需要");
-  await expect(demand.locator("[data-analytics-unmet]")).toContainText("開催なしで需要あり：");
+  // 暦で選べるのは空きのある日だけ：開催なしの日の需要はほとんど数えられない。満席になった日（10月30日に2人）だけ
+  await expect(demand.locator("[data-analytics-unmet]")).toHaveText("満席で需要あり：10月30日（金）");
   if (isDesktop(testInfo.project.name)) {
     const months = demand.getByRole("group", { name: "表示する月" });
     await expect(months.getByRole("button", { name: "11月" })).toHaveAttribute("aria-pressed", "true");
@@ -109,7 +110,7 @@ test("ヒント・診断・日程の需要・エンゲージメント（#947）�
     await months.getByRole("button", { name: "10月" }).click();
     await expect(demand.getByRole("cell", { name: /10月30日（金）：\d+人・満席/ })).toBeVisible();
   } else {
-    await expect(demand.getByRole("list", { name: "よく選ばれた曜日" }).getByRole("listitem").first()).toContainText("土曜");
+    await expect(demand.getByRole("list", { name: "よく選ばれた曜日" }).getByRole("listitem").first()).toContainText("金曜");
   }
 
   const engagement = section(page, "エンゲージメント");

@@ -84,18 +84,22 @@ export default async function HostAnalyticsPage({ searchParams }: { searchParams
   const slugs = Object.fromEntries(load.data.products.flatMap((product) => (product.slug ? [[product.id, product.slug] as const] : [])));
   const shareLinksHref = "#share-links";
   // ヒント・診断・日程の需要・エンゲージメント（#947）
-  const inputs = await loadHostAnalyticsInsightInputs(provider, load.data, { from: period.from, to: period.to, productId: view.selected?.id ?? null, today: load.today });
+  // 数え始める前は、検索も開催も読まない（出さない）
+  const inputs = view.counting.kind === "none"
+    ? { availability: new Map(), search: { connected: false } as const }
+    : await loadHostAnalyticsInsightInputs(provider, load.data, { from: period.from, to: period.to, productId: view.selected?.id ?? null, today: load.today });
   const experienceHref = (id: string, edit?: string) => withQuery(`${HOST_EXPERIENCES_PATH}/${encodeURIComponent(id)}`, { providerId: linkProviderId, edit });
   const insights = analyticsInsights(load.data, view, {
     today: load.today, availability: inputs.availability, search: inputs.search,
     links: {
-      calendar: withProvider(HOST_CALENDAR_PATH, linkProviderId),
+      calendar: (id) => withQuery(HOST_CALENDAR_PATH, { providerId: linkProviderId, experience: id }),
       experiences: withProvider(HOST_EXPERIENCES_PATH, linkProviderId),
       experience: (id) => experienceHref(id),
       price: (id) => experienceHref(id, "price"),
       shareLinks: shareLinksHref,
       demand: "#analytics-demand",
     },
+    viewer: provider.memberRole === "VIEWER",
   });
 
   return (

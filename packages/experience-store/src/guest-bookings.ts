@@ -1986,10 +1986,12 @@ export class GuestBookingRepository {
    * The window is the Tokyo date of today through 89 days later; `fromDate`/`windowDays` only narrow it.
    * An offer with two occurrences on one date (a move onto a day it already runs) shows both as
    * UNAVAILABLE: checkout names an occurrence by offer and date only. Null when not for sale.
+   * `product` (the host's analytics, #947): null as well when the slug's experience for sale is not that host's experience
+   * (a slug can be another host's page), so a caller never reads another host's sessions as its own.
    */
   async listPublicAvailability(
     slug: string,
-    options: { readonly fromDate?: string; readonly windowDays?: number; readonly now?: string; readonly offerId?: string } = {},
+    options: { readonly fromDate?: string; readonly windowDays?: number; readonly now?: string; readonly offerId?: string; readonly product?: { readonly providerId: string; readonly productId: string } } = {},
   ): Promise<PublicAvailability | null> {
     const windowDays = options.windowDays ?? GUEST_BOOKING_LIMITS.windowDays;
     if (!Number.isInteger(windowDays) || windowDays < 1 || windowDays > GUEST_BOOKING_LIMITS.windowDays) {
@@ -2007,6 +2009,7 @@ export class GuestBookingRepository {
     const sellable = await loadSellable(this.#pool, slug, false);
     if (sellable === null) return null;
     const { providerId, id: productId } = sellable.product;
+    if (options.product && (options.product.providerId !== providerId || options.product.productId !== productId)) return null;
     const nowUtc = options.now ?? await databaseNow(this.#pool);
     const today = tokyoDate(nowUtc);
     const requestedFrom = options.fromDate ?? today;

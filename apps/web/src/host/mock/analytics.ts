@@ -7,7 +7,9 @@ import { MOCK_TODAY } from "./bookings";
  * 分析タブ（#946）の合成データ（mock mode の画面と e2e だけ。実データではない）。今日は MOCK_TODAY（2026-10-21）。
  * 数え始めた日は 2026-08-01：30日は前の期間と比べられ、90日は途中から数えている表示になる。
  * 共有リンクは、この処理のメモリにだけ置く（作る・消すを画面で試せる。再起動で戻る）。
- * 診断・日程の需要（#947）：夕食は火・木・金に開催（10月30日は満席）、土日は開催なしで、土曜がよく選ばれる。金継ぎは、すぐ離れる人が多い。
+ * 診断・日程の需要（#947）：夕食は火・木・金に開催（10月30日は満席）。暦で選べるのは空きのある日だけなので、選ばれる日はほとんど開催のある日で、
+ * 開催なし・満席の日は「近い日が表示のあとに埋まった・消えた」程度に少しだけ。日程を開いても日付を選ばない人が多い（日程 要改善）。
+ * 金継ぎは、すぐ離れる人が多い（魅力 要改善）。
  */
 
 export const MOCK_ANALYTICS_TODAY = MOCK_TODAY;
@@ -46,8 +48,8 @@ const DAILY_VIEWS: readonly { productId: string; source: MetricSource; shareLink
 /** 前の段からの割合（日程の確認・日付の選択・支払いへ）。 */
 const STEPS: readonly { event: HostAnalyticsMetricRow["event"]; ratio: number }[] = [
   { event: "dates_open", ratio: 0.33 },
-  { event: "date_pick", ratio: 0.3 },
-  { event: "checkout_start", ratio: 0.25 },
+  { event: "date_pick", ratio: 0.22 },
+  { event: "checkout_start", ratio: 0.45 },
 ];
 
 /** 閲覧に対する、節を読んだ人・見ていた時間を越えた人の割合、一覧での表示（閲覧あたり）とクリック率、英語のページの割合。 */
@@ -55,8 +57,9 @@ const ENGAGEMENT: Readonly<Record<string, { sections: Readonly<Record<string, nu
   "community-dinner": { sections: { photos: 0.96, description: 0.74, price: 0.55, reviews: 0.29 }, dwell: { 10: 0.72, 30: 0.6, 60: 0.53, 180: 0.2 }, impressionsPerView: 6, ctr: 0.09, english: 0.78 },
   kintsugi: { sections: { photos: 0.9, description: 0.41, price: 0.22, reviews: 0.08 }, dwell: { 10: 0.35, 30: 0.22, 60: 0.15, 180: 0.05 }, impressionsPerView: 9, ctr: 0.04, english: 0.64 },
 };
-/** 選ばれる日の重み（月〜日）。 */
-const PICK_WEIGHTS = [0.6, 0.6, 0.6, 0.8, 1.5, 3, 2] as const;
+/** 選ばれる日の重み（月〜日。開催のある火・木・金）。開催なし・満席の日は、下の数だけ（少し）。 */
+const PICK_WEIGHTS = [0, 1, 0, 1.2, 1.6, 0, 0] as const;
+const UNAVAILABLE_PICKS: Readonly<Record<string, number>> = { "2026-10-24": 1, "2026-10-31": 1, [`2026-10-30`]: 2 };
 const FULL_DAY = "2026-10-30";
 
 /** 合成の開催枠：夕食だけ公開中。火・木・金に開催、10月30日は満席、ほかは開催なし（今日から 90 日）。 */
@@ -128,7 +131,7 @@ export function mockHostAnalytics(providerId: string, period: { readonly from: s
     ? [
       { period: "current", productId: "community-dinner", utm: { utmSource: "share", utmMedium: "share_link", utmContent: "igprofile7k" }, salesChannel: "SITE", counted: true, bookings: 2 },
       { period: "current", productId: "community-dinner", utm: { utmSource: "instagram", utmMedium: "social" }, salesChannel: "SITE", counted: true, bookings: 1 },
-      { period: "current", productId: "community-dinner", utm: null, salesChannel: "SITE", counted: true, bookings: Math.max(1, Math.round(countedDays(period.from, period.to) / 5)) },
+      { period: "current", productId: "community-dinner", utm: null, salesChannel: "SITE", counted: true, bookings: Math.max(1, Math.round(countedDays(period.from, period.to) / 2.5)) },
       { period: "previous", productId: "community-dinner", utm: null, salesChannel: "SITE", counted: true, bookings: Math.max(1, Math.round(countedDays(period.previousFrom, previousTo) / 4)) },
     ]
     : [];
@@ -151,9 +154,9 @@ export function mockHostAnalytics(providerId: string, period: { readonly from: s
     const weight = (date: string) => PICK_WEIGHTS[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]!;
     const sum = dates.reduce((total, date) => total + weight(date), 0);
     for (const date of dates) {
-      const visitors = Math.round((picks * 1.2 * weight(date)) / sum);
       const state = states.get(productId)?.get(date) ?? "none";
-      if (visitors > 0) details.push({ productId, event: "date_pick", detail: `${date}:${state}`, visitors });
+      const visitors = state === "open" ? Math.round((picks * 1.1 * weight(date)) / sum) : productId === "community-dinner" ? UNAVAILABLE_PICKS[date] ?? 0 : 0;
+      if (visitors > 0) details.push({ productId, event: "date_pick", detail: `${date}:${state === "open" ? "open" : state}`, visitors });
     }
   }
   return { countingSince: COUNTING_SINCE, products, metrics, bookings, shareLinks: [...links(providerId)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), details, locales };

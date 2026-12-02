@@ -499,6 +499,10 @@ describe("PostgreSQL guest bookings (#285)", { skip: databaseUrl === undefined }
       assert.deepEqual(terms?.offers.map((offer) => [offer.id, offer.pricing.adultPriceYen]), [[activeOfferId, 3500]]);
       assert.deepEqual(await guests.sellableSlugs(["sample-walk"]), ["sample-walk"]);
       assert.notEqual(await guests.listPublicAvailability("sample-walk"), null);
+      // 分析（#947）：その slug の体験が、照らした（ホスト, 体験）と違えば読まない（ほかのホストの同じ slug を自分の開催と読まない）
+      assert.notEqual(await guests.listPublicAvailability("sample-walk", { product: { providerId: "provider-a", productId: "walk" } }), null);
+      assert.equal(await guests.listPublicAvailability("sample-walk", { product: { providerId: "provider-b", productId: "walk" } }), null);
+      assert.equal(await guests.listPublicAvailability("sample-walk", { product: { providerId: "provider-a", productId: "tea" } }), null);
 
       const updatedTerms = await guests.setSaleTerms(ownerA, "walk", { ...PLAIN_TERMS }, 2);
       assert.equal(updatedTerms.version, 3);

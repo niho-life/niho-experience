@@ -43,7 +43,7 @@ export function AnalyticsLenses({ lenses, searchNote }: { lenses: readonly Analy
               <h3 className={`${HOST_HEADING} text-heading`}>{lens.title}</h3>
               <span className={`text-nav shrink-0 rounded-full px-2.5 py-0.5 ${CHIP[lens.status]}`}>{lens.statusLabel}</span>
             </div>
-            <p className="text-body flex-1 [overflow-wrap:anywhere]">{lens.evidence}</p>
+            {lens.evidence ? <p className="text-body flex-1 [overflow-wrap:anywhere]">{lens.evidence}</p> : <span className="flex-1" />}
             {lens.action.href.startsWith("#")
               ? <a href={lens.action.href} className={LINK}>{lens.action.label}</a>
               : <Link href={lens.action.href} className={LINK}>{lens.action.label}</Link>}
@@ -60,6 +60,7 @@ function Demand({ demand }: { demand: AnalyticsDemand | null }) {
   if (demand.total === 0) return <p className="text-body text-muted">この期間に選ばれた日は、まだありません。</p>;
   return (
     <>
+      {demand.shownTotal === 0 ? <p className="text-meta mb-3 text-muted">今月と来月に選ばれた日は、まだありません（選ばれた日は、もっと先の月です）。</p> : null}
       <div className="hidden md:block"><HostAnalyticsDemandCalendar months={demand.months} /></div>
       <ul aria-label="よく選ばれた曜日" className="flex flex-col gap-2 md:hidden">
         {demand.weekdays.map((day) => (
