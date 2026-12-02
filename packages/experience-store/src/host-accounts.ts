@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
-import { StoreError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
+import { StoreConflictError, StoreError, StoreNotFoundError, StoreValidationError } from "./errors.ts";
 import { isHostEmail } from "./host-mail-shared.ts";
 import { isoValue, type DbRow } from "./rows.ts";
 import { withTransaction } from "./transaction.ts";
@@ -223,7 +223,7 @@ function sameHash(stored: unknown, given: Uint8Array): boolean {
 }
 
 /** Sessions of an account that still read anything, signed out at once (`$1` the account, `$2` the time). */
-const REVOKE_ACCOUNT_SESSIONS = `UPDATE host_sessions
+export const REVOKE_ACCOUNT_SESSIONS = `UPDATE host_sessions
   SET revoked_at = GREATEST($2::timestamptz, created_at), profile_name = NULL, profile_picture_url = NULL
   WHERE host_account_id = $1 AND revoked_at IS NULL`;
 
@@ -231,7 +231,7 @@ const REVOKE_ACCOUNT_SESSIONS = `UPDATE host_sessions
  * Every push subscription of an account (`$1`), deleted with its sessions: a device signed out everywhere or of a
  * suspended account gets no more booking notifications (some carry a guest's name).
  */
-const FORGET_ACCOUNT_PUSH = "DELETE FROM host_push_subscriptions WHERE host_identity_id = $1";
+export const FORGET_ACCOUNT_PUSH = "DELETE FROM host_push_subscriptions WHERE host_identity_id = $1";
 
 /** The push subscriptions of one signed-out session (`$1` its session_ref, which the subscriptions hold as connection_id). */
 const FORGET_SESSION_PUSH = "DELETE FROM host_push_subscriptions WHERE connection_id = $1";
@@ -532,9 +532,11 @@ export class HostAccounts {
     const actor = actorId(input?.actorId);
     const at = now(input.nowUtc);
     return withTransaction(this.#pool, async (client) => {
-      const found = await client.query<DbRow>("SELECT status FROM host_accounts WHERE id = $1 FOR UPDATE", [account]);
+      const found = await client.query<DbRow>("SELECT status,deleted_at FROM host_accounts WHERE id = $1 FOR UPDATE", [account]);
       if (!found.rows[0]) throw new StoreNotFoundError("Host account");
       if (found.rows[0].status === "ACTIVE") return "UNCHANGED";
+      // Its owner deleted it (#942): it never signs in again (a new sign-in makes a new account).
+      if (found.rows[0].deleted_at !== null) throw new StoreConflictError("The host account was deleted by its owner.");
       await client.query(
         `UPDATE host_accounts SET status = 'ACTIVE', suspended_at = NULL, updated_at = GREATEST(updated_at, $2::timestamptz)
           WHERE id = $1`,

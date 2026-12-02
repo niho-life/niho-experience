@@ -42,8 +42,8 @@ export {
   TRAVELER_METRIC_BATCH_LIMIT, TRAVELER_METRIC_EVENTS, TRAVELER_METRIC_GROUPS_PER_RUN, TRAVELER_METRIC_RAW_DAYS, TRAVELER_METRIC_RETENTION_YEARS, TRAVELER_METRIC_SOURCES, TravelerMetricsRepository,
 } from "./traveler-metrics.ts";
 export type { TravelerMetricAggregation, TravelerMetricEvent, TravelerMetricRecord, TravelerMetricSource, TravelerMetricTargets } from "./traveler-metrics.ts";
-export { HOST_ANALYTICS_EVENTS, HOST_SHARE_LINK_LIMIT, HOST_SHARE_LINK_PLACEMENT_MAX, HostAnalyticsRepository, shareLinkPlacement } from "./host-analytics.ts";
-export type { HostAnalyticsBookingRow, HostAnalyticsData, HostAnalyticsEvent, HostAnalyticsMetricRow, HostAnalyticsPeriodKey, HostAnalyticsProduct, HostShareLink, HostShareLinkCreate } from "./host-analytics.ts";
+export { HOST_ANALYTICS_DETAIL_EVENTS, HOST_ANALYTICS_EVENTS, HOST_SHARE_LINK_LIMIT, HOST_SHARE_LINK_PLACEMENT_MAX, HostAnalyticsRepository, shareLinkPlacement } from "./host-analytics.ts";
+export type { HostAnalyticsBookingRow, HostAnalyticsData, HostAnalyticsDetailEvent, HostAnalyticsDetailRow, HostAnalyticsLocaleRow, HostAnalyticsEvent, HostAnalyticsMetricRow, HostAnalyticsPeriodKey, HostAnalyticsProduct, HostShareLink, HostShareLinkCreate } from "./host-analytics.ts";
 export type { AdminProductClassificationRow, PublicClassificationBySlug } from "./product-classifications.ts";
 export { OccurrenceAssignmentRepository } from "./occurrence-assignments.ts";
 export type { AdminAssignmentRow, AssignmentAction, AssignmentAdminActor, AssignmentCandidate, AssignmentHistoryItem, AssignmentOccurrence, AssignmentOutcome, AssignmentRecordedBy, AssignmentResult, HostAssignmentList } from "./occurrence-assignments.ts";
@@ -51,6 +51,8 @@ export { APPROVAL_PAYMENT_WINDOW_SECONDS, ManagedBookingApprovalRepository } fro
 export type { ApprovedManagedBookingRequest, ManagedBookingApprovalPage, ManagedBookingApprovalPlan, ManagedBookingApprovalRequest } from "./managed-booking-approvals.ts";
 export { HOST_TEAM_CONTRACT_VERSION, HOST_TEAM_RESOLVE_LIMIT, HostTeamRepository, hostAccessFingerprint } from "./host-team.ts";
 export type { HostAccessProjection, HostTeamActor, HostTeamCandidate, HostTeamCommandReceipt, HostTeamLeaveResult, HostTeamMember, HostTeamMemberRole, HostTeamMutationResult, HostTeamOperation, HostTeamSnapshot } from "./host-team.ts";
+export { HostAccountDeletionRepository } from "./host-account-deletion.ts";
+export type { HostAccountDeletionResult, HostAccountDeletionSummary } from "./host-account-deletion.ts";
 export { LATE_PAYMENT_GRACE_HOURS, PROVIDER_CLOSURE_BLOCKERS, ProviderClosureRepository, QUEUED_WINDOW_HOURS, sameProviderName } from "./provider-closure.ts";
 export type { ProviderClosureBlocker, ProviderClosureBlockerKind, ProviderClosureCheck, ProviderClosureSummary, ProviderCloseResult } from "./provider-closure.ts";
 export { ExperiencePublicationBlockedError, ExperiencePublicationRepository, PROVIDER_SUSPENDED_CODE, isSelling, publicationManuscriptReview } from "./experience-publication.ts";

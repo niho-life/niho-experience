@@ -72,6 +72,28 @@ export interface HostShareLink {
   readonly createdAt: string;
 }
 
+/** 分析タブの診断・日程の需要・エンゲージメント（#947）が読む区切り。`date_pick` の区切りは「選ばれた日:空き具合」。 */
+export const HOST_ANALYTICS_DETAIL_EVENTS = ["section", "dwell", "impression", "card_click", "date_pick"] as const;
+export type HostAnalyticsDetailEvent = (typeof HOST_ANALYTICS_DETAIL_EVENTS)[number];
+
+/** 期間（今の期間だけ）の、区切りごとの数（まとめの行：`locale='all'`・`source='all'`・`share_link=''`・`detail<>''`）。 */
+export interface HostAnalyticsDetailRow {
+  readonly productId: string;
+  readonly event: HostAnalyticsDetailEvent;
+  readonly detail: string;
+  /** 日ごとの人数の和（節・見ていた時間・選ばれた日は、こちらを読む）。 */
+  readonly visitors: number;
+  /** 回数の和（カードの表示・クリックは「回」なので、こちらを読む。同じタブで5回表示されれば5）。 */
+  readonly events: number;
+}
+
+/** 期間（今の期間だけ）の、ページの言語ごとの閲覧の人数の和。 */
+export interface HostAnalyticsLocaleRow {
+  readonly productId: string;
+  readonly locale: "en" | "ja";
+  readonly visitors: number;
+}
+
 export interface HostAnalyticsData {
   /** 数え始めた日（日本時間。日ごとの数・まだ集計していない生の行の最も古い日）。まだ1件も無ければ null。 */
   readonly countingSince: string | null;
@@ -79,6 +101,10 @@ export interface HostAnalyticsData {
   readonly metrics: readonly HostAnalyticsMetricRow[];
   readonly bookings: readonly HostAnalyticsBookingRow[];
   readonly shareLinks: readonly HostShareLink[];
+  /** 節・見ていた時間・カードの表示とクリック・選ばれた日（#947）。 */
+  readonly details: readonly HostAnalyticsDetailRow[];
+  /** 言語ごとの閲覧（#947）。 */
+  readonly locales: readonly HostAnalyticsLocaleRow[];
 }
 
 export type HostShareLinkCreate =
@@ -203,6 +229,23 @@ export class HostAnalyticsRepository {
           WHERE provider_id=$1 ORDER BY created_at DESC, id LIMIT ${HOST_SHARE_LINK_LIMIT}`,
         [actor.providerId],
       );
+      // 診断・日程の需要・エンゲージメント（#947）：今の期間の、区切りごとのまとめの行と、言語ごとの閲覧。
+      const details = await client.query<DbRow>(
+        `SELECT product_id, event, detail, sum(visitors)::bigint AS visitors, sum(events)::bigint AS events
+           FROM traveler_metric_daily
+          WHERE provider_id=$1 AND day BETWEEN $2::date AND $3::date AND product_id = ANY($4::text[])
+            AND locale='all' AND source='all' AND share_link='' AND detail<>'' AND event = ANY($5::text[])
+          GROUP BY product_id, event, detail`,
+        [actor.providerId, input.from, input.to, productIds, HOST_ANALYTICS_DETAIL_EVENTS],
+      );
+      const locales = await client.query<DbRow>(
+        `SELECT product_id, locale, sum(visitors)::bigint AS visitors
+           FROM traveler_metric_daily
+          WHERE provider_id=$1 AND day BETWEEN $2::date AND $3::date AND product_id = ANY($4::text[])
+            AND locale IN ('en','ja') AND source='all' AND share_link='' AND detail='' AND event='view'
+          GROUP BY product_id, locale`,
+        [actor.providerId, input.from, input.to, productIds],
+      );
       return {
         countingSince,
         products: products.rows.map((row) => ({
@@ -228,6 +271,18 @@ export class HostAnalyticsRepository {
           bookings: Number(row.bookings),
         })),
         shareLinks: links.rows.map(shareLinkOf),
+        details: details.rows.map((row) => ({
+          productId: String(row.product_id),
+          event: String(row.event) as HostAnalyticsDetailEvent,
+          detail: String(row.detail),
+          visitors: Number(row.visitors),
+          events: Number(row.events),
+        })),
+        locales: locales.rows.map((row) => ({
+          productId: String(row.product_id),
+          locale: row.locale === "ja" ? "ja" : "en",
+          visitors: Number(row.visitors),
+        })),
       };
     });
   }

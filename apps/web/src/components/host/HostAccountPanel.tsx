@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { closureBlockerRows, LEAVE_TEXT, type HostClosureView } from "@/host/closure";
+import { closureBlockerRows, DELETE_TEXT, LEAVE_TEXT, type HostClosureView } from "@/host/closure";
 import { config } from "@/lib/config";
 import { providerRoleLabel, type HostProviderRole } from "@/lib/host/providers";
 import { HOST_LOGIN_PATH, withQuery } from "@/lib/host/routes";
@@ -9,6 +9,7 @@ import { HostContactLink } from "./HostContactLink";
 import { hostActionClass } from "./host-ui";
 import { HostIcon } from "./HostIcon";
 import { HostCloseButton } from "./HostClose";
+import { HostDeleteAccountButton } from "./HostDeleteAccount";
 import { HostLeaveButton } from "./HostLeave";
 import { AccountAvatar } from "./ui";
 
@@ -106,10 +107,12 @@ function ClosePanel({ item }: { item: AccountLeaveItem }) {
 
 /**
  * やめたいとき (#942; before it 決定 K, #890 9). For each host the person belongs to: a member leaves it here at once; its OWNER sees what is
- * left to clear before closing it, each thing with the screen that settles it, and closes it. Deleting the account is still a request to the
- * office (the third part of #942). `closed`: a host was just closed (it is no longer among the items).
+ * left to clear before closing it, each thing with the screen that settles it, and closes it. `closed`: a host was just closed (it is no longer among the items).
+ *
+ * Last, the account itself (#942, the third part): `deletion` says it can be deleted here, with the open hosts the person is still the
+ * OWNER of (to close first); null where it cannot (a NIHO-login session, or no Experience host accounts): then it is a request to the office.
  */
-export function AccountLeaveSection({ items = [], closed = false }: { items?: readonly AccountLeaveItem[]; closed?: boolean }) {
+export function AccountLeaveSection({ items = [], closed = false, deletion = null }: { items?: readonly AccountLeaveItem[]; closed?: boolean; deletion?: { readonly ownerOf: readonly string[] } | null }) {
   const shown = items.filter((item) => (item.role === "OWNER" ? item.closure !== null : item.leave));
   return (
     <AccountSection id="account-leave" title={LEAVE_TEXT.title}>
@@ -124,8 +127,16 @@ export function AccountLeaveSection({ items = [], closed = false }: { items?: re
           )}
         </AccountRow>
       ))}
-      <p className="text-body py-6 text-muted">{LEAVE_TEXT.account}</p>
-      <div className="-mt-3 pb-6"><HostContactLink /></div>
+      {deletion ? (
+        <AccountRow label={DELETE_TEXT.title}>
+          <HostDeleteAccountButton ownerOf={deletion.ownerOf} />
+        </AccountRow>
+      ) : (
+        <>
+          <p className="text-body py-6 text-muted">{DELETE_TEXT.office}</p>
+          <div className="-mt-3 pb-6"><HostContactLink /></div>
+        </>
+      )}
     </AccountSection>
   );
 }

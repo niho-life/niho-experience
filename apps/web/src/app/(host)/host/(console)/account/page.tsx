@@ -14,7 +14,7 @@ import { NOTIFICATION_EMAIL_LABEL, NOTIFICATION_PUSH_LABEL, NOTIFICATION_TYPES_L
 import { config } from "@/lib/config";
 import { hostAccountDisplay } from "@/lib/host/account-display-server";
 import { resolveCalendarContext } from "@/lib/experience/calendar-actor";
-import { hostTeamRepository } from "@/lib/experience/store-server";
+import { hostAccountDeletionRepository, hostTeamRepository } from "@/lib/experience/store-server";
 import { isHostMock } from "@/lib/host/server";
 import { hostSettingsSectionPath } from "@/lib/host/settings-navigation";
 import { withShownHost } from "@/host/shown-host";
@@ -57,6 +57,10 @@ async function HostAccountPage({ searchParams }: { searchParams: Promise<SearchP
   // やめたいとき (#942): leaving needs the Experience team; the OWNER's closure check reads money, on the server, per host.
   const hostAccountId = session.kind === "experience" ? session.hostAccountId : null;
   const leaveOpen = isHostMock() || hostTeamRepository() !== null;
+  // アカウントを消す (#942): an Experience host account deletes itself once it is the OWNER of no open host (those are named, to close first).
+  const deletion = isHostMock() || (hostAccountId !== null && hostAccountDeletionRepository() !== null)
+    ? { ownerOf: providers.filter((item) => item.memberRole === "OWNER").map((item) => item.displayName) }
+    : null;
   const leaveItems: AccountLeaveItem[] = await Promise.all(providers.map(async (item) => ({
     providerId: item.id,
     providerName: item.displayName,
@@ -100,7 +104,7 @@ async function HostAccountPage({ searchParams }: { searchParams: Promise<SearchP
         </AccountSection>
       ) : null}
 
-      <AccountLeaveSection items={leaveItems} closed={query.closed === "1"} />
+      <AccountLeaveSection items={leaveItems} closed={query.closed === "1"} deletion={deletion} />
     </HostPageBody>
   );
 }
