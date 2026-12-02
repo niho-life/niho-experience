@@ -40,9 +40,13 @@ function nextMonth(key: string): string {
   return month === 12 ? `${String(year + 1).padStart(4, "0")}-01` : `${String(year).padStart(4, "0")}-${String(month + 1).padStart(2, "0")}`;
 }
 
-/** The months from the first occurrence's month to the last one's, in order. Empty without occurrences. */
-export function calendarMonths(occurrences: readonly CalendarOccurrence[]): string[] {
-  const keys = occurrences.map((occurrence) => monthOf(occurrence.date)).filter((key): key is string => key !== null).sort();
+/**
+ * The months from the first occurrence's month to the last one's, in order. Empty without occurrences. With `days` (the days an
+ * availability read speaks for, #965), every month of those days too: a month with nothing on can still be opened and its days pressed.
+ */
+export function calendarMonths(occurrences: readonly CalendarOccurrence[], days: { readonly first: string; readonly last: string } | null = null): string[] {
+  const keys = [...occurrences.map((occurrence) => occurrence.date), ...(days ? [days.first, days.last] : [])]
+    .map((date) => monthOf(date)).filter((key): key is string => key !== null).sort();
   if (keys.length === 0) return [];
   const last = keys[keys.length - 1]!;
   const months: string[] = [];

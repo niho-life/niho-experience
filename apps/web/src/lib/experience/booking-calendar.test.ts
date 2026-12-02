@@ -14,6 +14,16 @@ describe("booking calendar", () => {
     expect(calendarMonths([at("2027-02-03"), at("2026-11-30"), at("2026-12-01")])).toEqual(["2026-11", "2026-12", "2027-01", "2027-02"]);
   });
 
+  // 開催の無い日の需要 (#965): the experience page's picker opens every month of the days the read speaks for.
+  it("with the days a read speaks for, lists their months too, with one occurrence or none at all", () => {
+    const days = { first: "2026-12-02", last: "2027-03-01" };
+    expect(calendarMonths([at("2026-12-05")], days)).toEqual(["2026-12", "2027-01", "2027-02", "2027-03"]);
+    expect(calendarMonths([], days)).toEqual(["2026-12", "2027-01", "2027-02", "2027-03"]);
+    // An occurrence outside the days still has its month.
+    expect(calendarMonths([at("2027-05-01")], days)).toEqual(["2026-12", "2027-01", "2027-02", "2027-03", "2027-04", "2027-05"]);
+    expect(calendarMonths([at("2026-12-05")], null)).toEqual(["2026-12"]);
+  });
+
   it("opens the first bookable month, else the first month", () => {
     expect(initialCalendarMonth([at("2026-11-30", false), at("2026-12-05"), at("2027-01-02")])).toBe("2026-12");
     expect(initialCalendarMonth([at("2026-12-05", false), at("2026-11-30", false)])).toBe("2026-11");

@@ -35,7 +35,9 @@ const occurrence = (date: string, bookable: boolean, seatsLeft: number) => ({
 
 type Sent = { readonly e: string; readonly x: string; readonly lg: string; readonly d?: string; readonly g?: number };
 
-async function openPage(page: Page, locale: "en" | "ja", options: { date?: string } = {}) {
+const OCCURRENCES = [occurrence("2026-12-05", true, 6), occurrence("2026-12-12", false, 0), occurrence("2026-12-19", true, 4), occurrence("2027-01-09", true, 2), occurrence("2027-03-01", true, 3)];
+
+async function openPage(page: Page, locale: "en" | "ja", options: { date?: string; occurrences?: readonly ReturnType<typeof occurrence>[] } = {}) {
   const sent: Sent[] = [];
   let sends = 0;
   await page.clock.setFixedTime(NOW);
@@ -44,7 +46,7 @@ async function openPage(page: Page, locale: "en" | "ja", options: { date?: strin
   // The read speaks for 2 Dec 2026 to 1 Mar 2027 (90 days from the Tokyo day it was counted).
   await page.route(`${SITE}/api/public/experiences/synthetic-dinner/availability**`, (route) => route.fulfill({ json: {
     generatedAt: NOW.toISOString(), timeZone: "Asia/Tokyo", windowDays: 90,
-    occurrences: [occurrence("2026-12-05", true, 6), occurrence("2026-12-12", false, 0), occurrence("2026-12-19", true, 4), occurrence("2027-01-09", true, 2), occurrence("2027-03-01", true, 3)],
+    occurrences: options.occurrences ?? OCCURRENCES,
   } }));
   await page.route(`${SITE}/api/public/metrics`, async (route) => {
     sends += 1;
@@ -54,7 +56,7 @@ async function openPage(page: Page, locale: "en" | "ja", options: { date?: strin
   await page.goto(`${SITE}/experiences/synthetic-dinner`);
   await page.evaluate(() => Object.defineProperty(globalThis, "process", { value: { env: { NODE_ENV: "development" } } }));
   await page.addScriptTag({ content: bundle });
-  await page.evaluate(([mountLocale, mount]) => window.mountDatePicker(mountLocale, mount), [locale, options] as const);
+  await page.evaluate(([mountLocale, mount]) => window.mountDatePicker(mountLocale, mount), [locale, { date: options.date }] as const);
   return { sent, sends: () => sends, picks: () => sent.filter((event) => event.e === "date_pick").map((event) => [event.d, event.g]) };
 }
 
@@ -104,6 +106,47 @@ test("past the days the read speaks for, a day with nothing on stays shut: it is
   await dialog.getByRole("button", { name: "Previous month" }).click();
   await expect(dialog.getByRole("button", { name: "Sun 28 Feb, not offered" })).toBeEnabled();
 });
+
+test("every month of the days read can be opened, even with one open day: a month with nothing on is pressed and counted too", async ({ page }) => {
+  const { picks } = await openPage(page, "en", { occurrences: [occurrence("2026-12-05", true, 6)] });
+  await page.getByRole("link", { name: "Choose a date" }).click();
+  const dialog = page.getByRole("dialog", { name: "When, and how many?" });
+  const next = dialog.getByRole("button", { name: "Next month" });
+  await expect(dialog.getByText("December 2026")).toBeVisible();
+  for (const month of ["January 2027", "February 2027", "March 2027"]) {
+    await next.click();
+    await expect(dialog.getByText(month)).toBeVisible();
+  }
+  // The read ends on 1 Mar: no month after it, and its later days stay shut.
+  await expect(next).toBeDisabled();
+  await expect(dialog.getByRole("button", { name: "Mon 1 Mar, not offered" })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Tue 2 Mar, not offered" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Previous month" }).click();
+  await dialog.getByRole("button", { name: "Mon 15 Feb, not offered" }).click();
+  await expect(dialog.getByText("Not running on Mon 15 Feb.", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Sat 5 Dec", exact: true })).toBeVisible();
+  await expect.poll(picks).toEqual([["2027-02-15:none", undefined]]);
+});
+
+for (const [locale, words] of [
+  ["en", { open: "Choose a date", dialog: "When, and how many?", none: "No dates are scheduled yet.", day: "Sun 6 Dec, not offered", said: "Not running on Sun 6 Dec.", nearby: "Nearby dates", hint: "Tap a day with nothing on to see the nearest dates" }],
+  ["ja", { open: "日にちを選ぶ", dialog: "日にちと人数を選ぶ", none: "この期間の開催日は、まだありません。", day: "12月6日(日)、開催なし", said: "12月6日(日)は開催がありません。", nearby: "前後の開催日", hint: "開催の無い日を押すと、前後の開催日を案内します" }],
+] as const) {
+  test(`with no dates at all, the calendar is still there and says so (${locale}); a day pressed is counted, with nothing nearby to offer`, async ({ page }) => {
+    const { picks } = await openPage(page, locale, { occurrences: [] });
+    await page.getByRole("link", { name: words.open }).click();
+    const dialog = page.getByRole("dialog", { name: words.dialog });
+    await expect(dialog.getByText(words.none, { exact: true })).toBeVisible();
+    await expect(dialog.getByText(words.hint)).toHaveCount(0);
+    const day = dialog.getByRole("button", { name: words.day });
+    await day.click();
+    await expect(day).toHaveAttribute("aria-pressed", "true");
+    // Only the sentence: nothing nearby to offer (the same words are also read out).
+    await expect(dialog.locator("[data-calendar-empty-day]")).toHaveText(words.said);
+    await expect(dialog.getByText(words.nearby, { exact: true })).toHaveCount(0);
+    await expect.poll(picks).toEqual([["2026-12-06:none", undefined]]);
+  });
+}
 
 test("the days are one Tab stop; the arrow keys, Page Down and Enter work them, and a nearby date takes the focus to its month", async ({ page }) => {
   await openPage(page, "en");

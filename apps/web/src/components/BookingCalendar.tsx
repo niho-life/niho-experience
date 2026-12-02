@@ -72,13 +72,14 @@ export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf,
     const button = dayButtons.current.get(date);
     if (button) { focusNext.current = null; button.focus(); }
   });
-  const months = calendarMonths(occurrences);
+  // The experience page's picker (#965) opens every month of the days the read speaks for, even one with nothing on (or no occurrence at all).
+  const months = calendarMonths(occurrences, onEmptyDay ? emptyDays : null);
   const shownEmpty = onEmptyDay && !value ? emptyDay : null;
   const focused = value || shownEmpty;
   const selectedMonth = focused ? monthOf(focused) : null;
   const month = viewed?.occurrences === occurrences && months.includes(viewed.month)
     ? viewed.month
-    : selectedMonth && months.includes(selectedMonth) ? selectedMonth : initialCalendarMonth(occurrences);
+    : selectedMonth && months.includes(selectedMonth) ? selectedMonth : initialCalendarMonth(occurrences) ?? months[0] ?? null;
 
   if (loading) return <p role="status" className="rounded-xl border border-line-strong p-3 text-muted text-meta">{ja ? "日時を読み込み中…" : "Loading dates…"}</p>;
   if (failed) return null;
@@ -116,7 +117,9 @@ export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf,
   const emptyLine = shownEmpty ? ja ? `${calendarDayLabel(shownEmpty, locale)}は開催がありません。` : `Not running on ${calendarDayLabel(shownEmpty, locale)}.` : null;
 
   return <div className="grid min-w-0 grid-cols-1 gap-3 text-body">
-    {bookableCount === 0 ? <p role="status" className="rounded-xl bg-sand p-3 text-muted text-meta">{ja ? "現在、予約できる日程はありません。" : "No dates are open for booking right now."}</p> : null}
+    {bookableCount === 0 ? <p role="status" className="rounded-xl bg-sand p-3 text-muted text-meta">{occurrences.length === 0 && onEmptyDay && emptyDays
+      ? ja ? "この期間の開催日は、まだありません。" : "No dates are scheduled yet."
+      : ja ? "現在、予約できる日程はありません。" : "No dates are open for booking right now."}</p> : null}
     {month ? <div className="min-w-0 rounded-xl border border-line-strong p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
         <button type="button" className={NAV_BUTTON} aria-label={ja ? "前の月" : "Previous month"} disabled={index <= 0} onClick={() => go(-1)}>‹</button>
@@ -139,7 +142,7 @@ export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf,
           return <button key={day.date} type="button" className={`${DAY} ${look}`}
             ref={(element) => { if (element) dayButtons.current.set(day.date, element); else dayButtons.current.delete(day.date); }}
             tabIndex={day.date === tabStop ? 0 : -1} aria-disabled={pressable ? undefined : true} aria-pressed={pressable ? pressed : undefined}
-            aria-label={dayAriaLabel(day, locale)} aria-describedby={empty ? emptyHint : undefined}
+            aria-label={dayAriaLabel(day, locale)} aria-describedby={empty && bookableCount > 0 ? emptyHint : undefined}
             onFocus={() => setCursor(day.date)} onKeyDown={(event) => moveFrom(day.date, event)}
             onClick={() => { if (!pressable || pressed) return; if (day.occurrence && day.state === "bookable") onChange(day.occurrence); else onEmptyDay?.(day.date); }}>{day.day}</button>;
         })}
@@ -147,7 +150,8 @@ export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf,
       <p className="mx-0.5 mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1 text-muted text-caption">
         <span><i aria-hidden="true" className="mr-1.5 inline-block size-3 rounded-[4px] border border-leaf bg-leaf-pale align-[-1px]" />{ja ? "予約できる日" : "Available"}</span>
         <span><i aria-hidden="true" className="mr-1.5 inline-block size-3 rounded-[4px] border border-line-strong bg-white align-[-1px]" />{ja ? "満席・開催なし" : "Full or not offered"}</span>
-        {onEmptyDay && emptyDays ? <span id={emptyHint}>{ja ? "開催の無い日を押すと、前後の開催日を案内します" : "Tap a day with nothing on to see the nearest dates"}</span> : null}
+        {/* With no open day there is nothing nearby to show: a day with nothing on can still be pressed, without the promise. */}
+        {onEmptyDay && emptyDays && bookableCount > 0 ? <span id={emptyHint}>{ja ? "開催の無い日を押すと、前後の開催日を案内します" : "Tap a day with nothing on to see the nearest dates"}</span> : null}
       </p>
     </div> : null}
     {/* Always in the page, so every choice is read out: the day, the start chosen on it, and that other starts exist. */}
@@ -156,7 +160,7 @@ export function BookingCalendar({ occurrences, value, offerId, onChange, noteOf,
       : ` Nearby dates: ${nearest.map((occurrence) => calendarDayLabel(occurrence.date, locale)).join(", ")}.` : ""}` : selected ? ja
       ? `選択中：${bookingWhenLabel(selected, locale)}、${placesLeftLabel(selected.seatsLeft, locale)}。${starts.length > 1 ? `この日の開始時刻は${starts.length}つあります。` : ""}`
       : `Selected: ${bookingWhenLabel(selected, locale)}, ${placesLeftLabel(selected.seatsLeft, locale)}.${starts.length > 1 ? ` ${starts.length} start times that day.` : ""}` : ""}</p>
-    {emptyLine ? <div className="grid gap-2 rounded-xl bg-sand px-3 py-2.5 text-meta">
+    {emptyLine ? <div data-calendar-empty-day className="grid gap-2 rounded-xl bg-sand px-3 py-2.5 text-meta">
       <p>{emptyLine}</p>
       {nearest.length ? <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted">{ja ? "前後の開催日" : "Nearby dates"}</span>
