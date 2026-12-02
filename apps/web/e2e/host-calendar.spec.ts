@@ -962,10 +962,13 @@ test("the view is in the address and remembered: the address wins, the last one 
   await page.goto("/host/calendar?view=year");
   await expect(page.getByRole("region", { name: "週カレンダー" })).toBeVisible();
   await expect(viewSwitch(page).getByRole("button", { name: "週", exact: true })).toHaveAttribute("aria-pressed", "true");
+  // An old link's host is kept chosen and leaves the address (#964); its view stays, and switching keeps the address free of it.
   await page.goto("/host/calendar?view=month&providerId=sample-provider-kitchen");
+  await expect(page).toHaveURL(/\/host\/calendar\?view=month$/);
   await expect(page.getByRole("group", { name: "日付を選ぶ", exact: true })).toBeVisible();
   await viewSwitch(page).getByRole("button", { name: "日", exact: true }).click();
-  expect(new URL(page.url()).searchParams.get("providerId")).toBe("sample-provider-kitchen");
+  await expect(page).toHaveURL(/[?&]view=day/);
+  expect(new URL(page.url()).searchParams.get("providerId")).toBeNull();
 });
 
 test("the month shows what each day holds, and the chosen day is in front without a second tap on a wide screen", async ({ page }) => {
