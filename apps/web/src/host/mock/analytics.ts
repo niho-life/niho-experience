@@ -1,4 +1,4 @@
-import type { HostAnalyticsBookingRow, HostAnalyticsData, HostAnalyticsDetailRow, HostAnalyticsLocaleRow, HostAnalyticsMetricRow, HostAnalyticsProduct, HostShareLink, HostShareLinkCreate } from "@niho-experience/experience-store";
+import type { HostAnalyticsBookingRow, HostAnalyticsData, HostAnalyticsDetailRow, HostAnalyticsLocaleRow, HostAnalyticsMetricRow, HostAnalyticsProduct, HostSearchSummary, HostShareLink, HostShareLinkCreate } from "@niho-experience/experience-store";
 import type { DayState } from "../analytics-insights";
 import type { MetricSource } from "@/lib/traveler-metrics/events";
 import { MOCK_TODAY } from "./bookings";
@@ -14,6 +14,8 @@ import { MOCK_TODAY } from "./bookings";
 
 export const MOCK_ANALYTICS_TODAY = MOCK_TODAY;
 const COUNTING_SINCE = "2026-08-01";
+/** サンプル工房（EDITOR）は、まだ数え始めていない（自前の計測の節は「まだ数えていません」、検索だけ出る：#950）。 */
+const NOT_COUNTED: ReadonlySet<string> = new Set(["sample-provider-studio"]);
 const DAY_MS = 86_400_000;
 
 const PRODUCTS: Readonly<Record<string, readonly HostAnalyticsProduct[]>> = {
@@ -175,7 +177,44 @@ export function mockHostAnalytics(providerId: string, period: { readonly from: s
       }
     }
   }
-  return { countingSince: COUNTING_SINCE, products, metrics, bookings, shareLinks: [...links(providerId)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), details, locales };
+  return { countingSince: NOT_COUNTED.has(providerId) ? null : COUNTING_SINCE, products, metrics, bookings, shareLinks: [...links(providerId)].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), details, locales };
+}
+
+/** 合成の Search Console（#950）：取り込みは今日の3日前まで。体験ごとの1日あたりの表示・クリック・平均順位と、主な検索語（表示の割合）。 */
+const SEARCH_THROUGH = "2026-10-18";
+const SEARCH_DAILY: Readonly<Record<string, { impressions: number; clicks: number; position: number; queries: readonly [string, number][] }>> = {
+  "community-dinner": { impressions: 110, clicks: 4.4, position: 11.4, queries: [["kamakura cooking class", 0.3], ["鎌倉 料理 体験", 0.2], ["kamakura dinner with locals", 0.12], ["things to do in kamakura at night", 0.1], ["鎌倉 夜 体験", 0.06]] },
+  kintsugi: { impressions: 30, clicks: 0.6, position: 24.2, queries: [["kintsugi workshop kamakura", 0.4]] },
+  calligraphy: { impressions: 9, clicks: 0.3, position: 18.5, queries: [["japanese calligraphy kamakura", 0.5]] },
+};
+
+export function mockSearchSummary(providerId: string, period: { readonly from: string; readonly to: string; readonly productId: string | null }): HostSearchSummary {
+  const ids = (PRODUCTS[providerId] ?? []).map((product) => product.id).filter((id) => period.productId === null || id === period.productId);
+  const to = period.to < SEARCH_THROUGH ? period.to : SEARCH_THROUGH;
+  const days = Math.max(0, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${period.from}T00:00:00Z`)) / DAY_MS) + 1);
+  const totals = (impressions: number, clicks: number, positionSum: number) => ({
+    impressions, clicks, ctr: impressions >= 30 ? clicks / impressions : null, position: impressions >= 30 ? positionSum / impressions : null,
+  });
+  const products = ids.flatMap((productId) => {
+    const daily = SEARCH_DAILY[productId];
+    if (!daily || days === 0) return [];
+    const impressions = Math.round(daily.impressions * days);
+    return [{ productId, ...totals(impressions, Math.round(daily.clicks * days), daily.position * impressions) }];
+  });
+  const sum = (pick: (row: (typeof products)[number]) => number) => products.reduce((total, row) => total + pick(row), 0);
+  const queries = products.flatMap((product) => (SEARCH_DAILY[product.productId]?.queries ?? []).map(([query, share]) => {
+    const impressions = Math.round(product.impressions * share);
+    return { query, ...totals(impressions, Math.round(product.clicks * share * 1.1), (product.position ?? 20) * impressions) };
+  }))
+    .filter((query) => query.impressions >= 5)
+    .sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions)
+    .slice(0, 10);
+  return {
+    connection: { status: "CONNECTED", detail: null, dataThrough: SEARCH_THROUGH, lastSuccessAtUtc: "2026-10-21T05:00:00.000Z" },
+    totals: totals(sum((row) => row.impressions), sum((row) => row.clicks), sum((row) => (row.position ?? 0) * row.impressions)),
+    products,
+    topQueries: queries,
+  };
 }
 
 export function mockCreateShareLink(providerId: string, input: { readonly productId: string; readonly placement: string; readonly locale: "en" | "ja" }): HostShareLinkCreate {

@@ -16,7 +16,7 @@ export function mockToken(prefix: string): string {
 
 /** `?mock=` on /host/auth/mock-login → the session's scenario (anything else is the default). */
 export function hostMockScenario(value: unknown): HostMockScenario {
-  return value === "empty" || value === "payments-pending" || value === "calendar-revoked" || value === "cohost" || value === "site-sales" || value === "site-bookings" || value === "ota-bookings" ? value : "default";
+  return value === "empty" || value === "payments-pending" || value === "calendar-revoked" || value === "cohost" || value === "site-sales" || value === "site-bookings" || value === "ota-bookings" || value === "search-off" ? value : "default";
 }
 
 /**
@@ -35,6 +35,8 @@ export const HOST_MOCK_SCENARIO_MAP: Record<HostMockScenario, MockHostScenario> 
   "site-sales": "two-providers",
   "site-bookings": "two-providers",
   "ota-bookings": "two-providers",
+  // 分析の検索（#950）がつながっていない：ほかは default と同じ
+  "search-off": "two-providers",
 };
 
 const loadMock = () => import("@niho-experience/api-client/legacy-host/mock");

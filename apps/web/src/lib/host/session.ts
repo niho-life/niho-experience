@@ -93,10 +93,11 @@ const ICON_URL_MAX = 1024;
  * Mock sessions only (`?mock=` on /host/auth/mock-login); mock-niho.ts maps them to the api-client mock's scenarios.
  * `calendar-revoked` is the default providers with the kitchen's Google Calendar access taken away in Google (#109);
  * `site-sales` the same providers, with 売上 read from a synthetic ledger of bookings made on this site (#91);
- * `site-bookings` the same providers, with 予約 showing synthetic bookings made on this site (#285, #84).
+ * `site-bookings` the same providers, with 予約 showing synthetic bookings made on this site (#285, #84);
+ * `search-off` the same providers, with 分析's search (Search Console, #950) not connected.
  */
-export type HostMockScenario = "default" | "empty" | "payments-pending" | "calendar-revoked" | "cohost" | "site-sales" | "site-bookings" | "ota-bookings";
-export const HOST_MOCK_SCENARIOS: readonly HostMockScenario[] = ["default", "empty", "payments-pending", "calendar-revoked", "cohost", "site-sales", "site-bookings", "ota-bookings"];
+export type HostMockScenario = "default" | "empty" | "payments-pending" | "calendar-revoked" | "cohost" | "site-sales" | "site-bookings" | "ota-bookings" | "search-off";
+export const HOST_MOCK_SCENARIOS: readonly HostMockScenario[] = ["default", "empty", "payments-pending", "calendar-revoked", "cohost", "site-sales", "site-bookings", "ota-bookings", "search-off"];
 
 /**
  * Where the sign-in started (#177). iOS and macOS Safari copy the browser's cookies into a home-screen

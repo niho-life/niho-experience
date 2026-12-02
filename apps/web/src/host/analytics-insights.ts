@@ -1,4 +1,4 @@
-import type { HostAnalyticsData } from "@niho-experience/experience-store";
+import type { HostAnalyticsData, HostSearchSummary } from "@niho-experience/experience-store";
 import { ANALYTICS_DATA_SHORT, ANALYTICS_MIN_BASE, japaneseDay, rateOf, rateText, type AnalyticsView } from "./analytics";
 
 /*
@@ -46,10 +46,46 @@ export const INSIGHTS_MAX = 3;
  */
 export type DayState = "open" | "full" | "none" | "unknown";
 
+/**
+ * 検索（Search Console、#950）の数。自前の計測の状態（数え始める前か）に関係なく、期間と体験に合わせて読む（過去の分もあるので）。
+ * `connected: true` は、出せる数があるとき：取り込めている（`connected`）、または止まっている・つながりが切れたが前に取り込んだ日がある
+ * （`stalled`・`disconnected`。#950「隠さない」：最後に取り込んだ日を添えて出す）。
+ */
 export type AnalyticsSearchInput =
-  | { readonly connected: true; readonly totals: SearchNumbers; readonly byProduct: ReadonlyMap<string, SearchNumbers> }
+  | {
+    readonly connected: true;
+    readonly status: "connected" | "stalled" | "disconnected";
+    /** GSC に数のある最後の日（画面の「〜11月30日まで」）。 */
+    readonly dataThrough: string | null;
+    readonly totals: SearchNumbers;
+    readonly byProduct: ReadonlyMap<string, SearchNumbers>;
+    /** 主な検索語（クリック・表示の多い順に最大10。表示 5 以上のものだけ。#950）。 */
+    readonly topQueries: readonly (SearchNumbers & { readonly query: string })[];
+  }
   | { readonly connected: false };
-interface SearchNumbers { readonly impressions: number; readonly clicks: number }
+interface SearchNumbers {
+  readonly impressions: number;
+  readonly clicks: number;
+  /** 平均の掲載順位（表示 30 未満なら null。#950）。 */
+  readonly position?: number | null;
+}
+
+/** #950 の要約（`loadHostSearchSummary`）を、画面の検索の数に。読めない・つながったことが無い（前に取り込んだ日も無い）なら、つながっていない。 */
+export function analyticsSearchInput(summary: HostSearchSummary | null): AnalyticsSearchInput {
+  if (!summary) return { connected: false };
+  const { status, dataThrough } = summary.connection;
+  if (status !== "CONNECTED" && dataThrough === null) return { connected: false };
+  const numbers = (totals: { readonly impressions: number; readonly clicks: number; readonly position: number | null }): SearchNumbers =>
+    ({ impressions: totals.impressions, clicks: totals.clicks, position: totals.position });
+  return {
+    connected: true,
+    status: status === "CONNECTED" ? "connected" : status === "FAILED" ? "stalled" : "disconnected",
+    dataThrough,
+    totals: numbers(summary.totals),
+    byProduct: new Map(summary.products.map((product) => [product.productId, numbers(product)])),
+    topQueries: summary.topQueries.map((query) => ({ query: query.query, ...numbers(query) })),
+  };
+}
 
 export interface InsightLinks {
   /** カレンダー（体験を渡せば、その体験で開く）。 */
@@ -129,9 +165,22 @@ export interface AnalyticsEngagement {
 
 /** 見つかり方（流入経路の下のファクト）：カードの表示とクリック、検索の表示とクリック。 */
 export interface AnalyticsDiscovery {
-  readonly cards: { readonly impressions: number; readonly clicks: number; readonly rate: string | null } | null;
-  /** つながっていなければ null（「検索のデータはまだつながっていません」）。 */
-  readonly search: { readonly impressions: number; readonly clicks: number; readonly rate: string | null } | null;
+  /** カード（自前の計測）。数え始める前は "not_counted"、表示が無ければ null。 */
+  readonly cards: { readonly impressions: number; readonly clicks: number; readonly rate: string | null } | null | "not_counted";
+  /** 検索（Search Console）。つながっていなければ null（「検索のデータはまだつながっていません」）。 */
+  readonly search: {
+    readonly impressions: number;
+    readonly clicks: number;
+    /** クリック率（表示 30 回未満なら null）。 */
+    readonly rate: string | null;
+    /** 平均の掲載順位（「12.3位」。表示 30 回未満なら null）。 */
+    readonly position: string | null;
+    /** 「〜11月30日まで」。取り込んだ日が無ければ null。 */
+    readonly through: string | null;
+    /** 取り込みが止まっている・つながりが切れたとき（最後に取り込んだ日までの数を出している）。 */
+    readonly note: string | null;
+    readonly queries: readonly { readonly query: string; readonly impressions: number; readonly clicks: number }[];
+  } | null;
 }
 
 export interface AnalyticsInsights {
@@ -404,10 +453,31 @@ function insightsOf(agg: Aggregate, input: { comparable: boolean; days: number; 
   return found.map((insight, index) => ({ insight, index })).sort((a, b) => rank(a.insight) - rank(b.insight) || a.index - b.index).map(({ insight }) => insight).slice(0, INSIGHTS_MAX);
 }
 
-function discoveryOf(agg: Aggregate, search: SearchNumbers | null, connected: boolean): AnalyticsDiscovery {
+/** 検索の数（ファクト）：判定・目安・色なし。データの遅れ（最後に取り込んだ日）を添える。 */
+function searchFacts(input: AnalyticsSearchInput, search: SearchNumbers | null): AnalyticsDiscovery["search"] {
+  if (!input.connected || !search) return null;
+  const enough = search.impressions >= ANALYTICS_MIN_BASE;
+  return {
+    impressions: search.impressions,
+    clicks: search.clicks,
+    rate: enough ? rateText(search.clicks / search.impressions) : null,
+    position: enough && search.position !== null && search.position !== undefined ? `${search.position.toFixed(1)}位` : null,
+    through: input.dataThrough ? `〜${japaneseDay(input.dataThrough)}まで` : null,
+    note: input.status === "stalled" ? "取り込みが止まっています（最後に取り込んだ日までの数です）" : input.status === "disconnected" ? "いまはつながっていません（最後に取り込んだ日までの数です）" : null,
+    queries: input.topQueries.map((query) => ({ query: query.query, impressions: query.impressions, clicks: query.clicks })),
+  };
+}
+
+/** 範囲の検索の数：すべての体験なら合計、1つの体験ならその体験（読むときに体験で絞っているので、どちらも合う）。 */
+function searchFor(input: AnalyticsSearchInput, selectedId: string | null): SearchNumbers | null {
+  if (!input.connected) return null;
+  return selectedId === null ? input.totals : input.byProduct.get(selectedId) ?? { impressions: 0, clicks: 0, position: null };
+}
+
+function discoveryOf(agg: Aggregate, input: AnalyticsSearchInput, search: SearchNumbers | null): AnalyticsDiscovery {
   return {
     cards: agg.impressions > 0 ? { impressions: agg.impressions, clicks: agg.clicks, rate: rateOf(agg.clicks, agg.impressions) === null ? null : rateText(rateOf(agg.clicks, agg.impressions)) } : null,
-    search: connected && search ? { impressions: search.impressions, clicks: search.clicks, rate: search.impressions >= ANALYTICS_MIN_BASE ? rateText(search.clicks / search.impressions) : null } : null,
+    search: searchFacts(input, search),
   };
 }
 
@@ -418,16 +488,19 @@ export function analyticsInsights(data: HostAnalyticsData, view: AnalyticsView, 
   readonly search: AnalyticsSearchInput;
   readonly links: InsightLinks;
 }): AnalyticsInsights {
-  // 数え始める前：ファクトの節は「まだ数えていません」、インサイトも出さない（検索・開催も読まない）
-  if (view.counting.kind === "none") return { insights: null, demand: null, engagement: null, discovery: null };
   const selectedId = view.selected?.id ?? null;
+  // 数え始める前：自前の計測の節は「まだ数えていません」、インサイトも出さない（開催も読まない）。
+  // 検索（Search Console）は自前の計測と関係なく過去の分もあるので、数え始める前でも出す（#950）
+  if (view.counting.kind === "none") {
+    return { insights: null, demand: null, engagement: null, discovery: { cards: "not_counted", search: searchFacts(input.search, searchFor(input.search, selectedId)) } };
+  }
   // 1つの体験へ：選んだ体験、または公開中の体験が1つだけのとき
   const shareable = view.experiences.filter((experience) => experience.shareable);
   const focusId = selectedId ?? (shareable.length === 1 ? shareable[0]!.id : null);
   const scopeIds = selectedId ? [selectedId] : view.experiences.map((experience) => experience.id);
   const inScope = (productId: string) => selectedId === null || productId === selectedId;
   const agg = aggregate(data, inScope);
-  const search = !input.search.connected ? null : selectedId === null ? input.search.totals : input.search.byProduct.get(selectedId) ?? { impressions: 0, clicks: 0 };
+  const search = searchFor(input.search, selectedId);
   const worst = view.funnel.find((step) => step.worst)?.key ?? null;
   const insights = insightsOf(agg, { comparable: view.previousCounting.kind === "full", days: view.period.days, search, links: input.links, productId: focusId, worstStep: worst });
 
@@ -444,5 +517,5 @@ export function analyticsInsights(data: HostAnalyticsData, view: AnalyticsView, 
   const publicIds = scopeIds.filter((productId) => view.experiences.find((experience) => experience.id === productId)?.shareable);
   const demand = demandOf(agg, { today: input.today, scopeIds, publicIds, stateOf, titleOf: (productId) => titles.get(productId) ?? null, showTitles: selectedId === null && known.length >= 2 });
 
-  return { insights, demand, engagement: engagementOf(agg), discovery: discoveryOf(agg, search, input.search.connected) };
+  return { insights, demand, engagement: engagementOf(agg), discovery: discoveryOf(agg, input.search, search) };
 }

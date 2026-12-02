@@ -4,9 +4,9 @@ import { guestBookingRepository, hostAnalyticsRepository } from "@/lib/experienc
 import type { HostProvider } from "@/lib/host/providers";
 import { isHostMock } from "@/lib/host/server";
 import { ANALYTICS_PRODUCT_ID } from "./analytics";
-import type { AnalyticsSearchInput, DayState } from "./analytics-insights";
+import { analyticsSearchInput, type AnalyticsSearchInput, type DayState } from "./analytics-insights";
 import { todayInJapan } from "./format";
-import { MOCK_ANALYTICS_TODAY, mockAvailability, mockCreateShareLink, mockDeleteShareLink, mockHostAnalytics } from "./mock/analytics";
+import { MOCK_ANALYTICS_TODAY, mockAvailability, mockCreateShareLink, mockDeleteShareLink, mockHostAnalytics, mockSearchSummary } from "./mock/analytics";
 import { loadHostSearchSummary } from "./search-console-server";
 
 /*
@@ -85,28 +85,33 @@ export async function deleteHostShareLink(provider: AnalyticsProvider, id: strin
 const AVAILABILITY_PRODUCTS = 10;
 
 /**
- * 診断・日程の需要（#947）が、日ごとの数のほかに読むもの（数え始める前は呼ばない）：
- * - 検索（Search Console、#950 の表）。つながっていない（取り込んだことが無い・失敗している）・読めないときは `connected: false`。
+ * 日程の需要（#947）が、日ごとの数のほかに読むもの（数え始める前は呼ばない）：
  * - 開催の有無：体験ページの日程と同じ読み方（`listPublicAvailability`、開催枠の正本。今日から 90 日）。今日から先の日が選ばれた体験のうち、
  *   公開中で予約を受けている体験だけ（選ばれた日が無ければ読まない）。slug の体験が（このホスト, 体験）と違えば読まない。
  *   空きがあれば open、回がどれも満席なら full、締め切り・Google の同期の失敗・手で閉じた などは unknown（印を付けない）。回の無い日は入れない（開催なし）。
  *   外部の予約サイトの枠だけで決まる日は、ここでは区別しない。読めない体験は「分からない」（印を付けない）。
  */
-export async function loadHostAnalyticsInsightInputs(
+export async function loadHostAnalyticsAvailability(
   provider: AnalyticsProvider,
   data: HostAnalyticsData,
-  input: { readonly from: string; readonly to: string; readonly productId: string | null; readonly today: string },
-): Promise<{ readonly availability: ReadonlyMap<string, ReadonlyMap<string, DayState>>; readonly search: AnalyticsSearchInput }> {
-  if (isHostMock()) return { availability: mockAvailability(provider.id, input.today), search: { connected: false } };
-  const [search, availability] = await Promise.all([searchInput(provider, input), availabilityOf(provider.id, data, input)]);
-  return { availability, search };
+  input: { readonly productId: string | null; readonly today: string },
+): Promise<ReadonlyMap<string, ReadonlyMap<string, DayState>>> {
+  if (isHostMock()) return mockAvailability(provider.id, input.today);
+  return availabilityOf(provider.id, data, input);
 }
 
-async function searchInput(provider: AnalyticsProvider, input: { readonly from: string; readonly to: string; readonly productId: string | null }): Promise<AnalyticsSearchInput> {
+/**
+ * 検索（Search Console、#950 の表）：自前の計測の状態（数え始める前か）に関係なく、期間と体験に合わせて読む（過去の分もあるので）。
+ * 読めない・つながったことが無いときは `connected: false`。取り込みが止まっている・つながりが切れたときも、前に取り込んだ日があれば
+ * その日までの数を出す（#950「隠さない」）。mock は合成の要約（`?mock=search-off` のときは、つながっていない）。
+ */
+export async function loadHostAnalyticsSearch(
+  provider: AnalyticsProvider,
+  input: { readonly from: string; readonly to: string; readonly productId: string | null; readonly mockScenario?: string | undefined },
+): Promise<AnalyticsSearchInput> {
+  if (isHostMock()) return analyticsSearchInput(input.mockScenario === "search-off" ? null : mockSearchSummary(provider.id, input));
   const load = await loadHostSearchSummary(provider, { from: input.from, to: input.to, ...(input.productId ? { productId: input.productId } : {}) });
-  if (load.status !== "ok" || load.summary.connection.status !== "CONNECTED") return { connected: false };
-  const pick = (totals: { readonly impressions: number; readonly clicks: number }) => ({ impressions: totals.impressions, clicks: totals.clicks });
-  return { connected: true, totals: pick(load.summary.totals), byProduct: new Map(load.summary.products.map((product) => [product.productId, pick(product)])) };
+  return analyticsSearchInput(load.status === "ok" ? load.summary : null);
 }
 
 async function availabilityOf(providerId: string, data: HostAnalyticsData, input: { readonly productId: string | null; readonly today: string }): Promise<ReadonlyMap<string, ReadonlyMap<string, DayState>>> {
